@@ -50,13 +50,17 @@ write to the main checkout's ignored `data/`.
 
 ## On an event
 
-- **The owner corrects Parmenides's ruling at its sources** (rules-qa
-  127.160, the owner's to do): daily, whether KRCG's `vtes.json` and
-  `../vtes-advanced-rules` (`vtes-rulings/rulings/rulings.yaml`,
-  `docs/advanced-rules.md` §1.13.1's example) still carry LSJ
-  20010623-2's "the second is burned". Still there → in the digest;
-  gone from KRCG → Z-add regenerates the ledger (row 2536) and the item
-  is deleted once both sources are corrected.
+- **The owner pushes the advanced rules' Parmenides correction**
+  (rules-qa 127.160; KRCG corrected 2026-11-20): daily, whether
+  `../vtes-advanced-rules`'s `origin/main` contains its §1.13.1 commit
+  (local 1352735, behind `origin/main` by one on 2026-11-28: a rebase
+  first). Not yet → in the digest; pushed → the item is deleted.
+- **vtescsv merges Sargon's text** (the owner's
+  https://github.com/GiottoVerducci/vtescsv/pull/24, waiting on its
+  maintainer): daily, `gh pr view 24 -R GiottoVerducci/vtescsv`. Merged
+  and in KRCG's `vtes.json` → Z-add regenerates `crypt.rs` (gen_crypt)
+  and re-reads Sargon's definition, the item deleted; closed unmerged →
+  the owner; open → nothing.
 - **The platform opened to more players** (owner, 2026-11-09: planned
   for about 2026-11-23; the roadmap's phase): the online A/B — each game
   on engine.krcg.org served the current or the candidate weights at
