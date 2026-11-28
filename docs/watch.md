@@ -50,6 +50,14 @@ write to the main checkout's ignored `data/`.
 
 ## On an event
 
+- **The Rules Director answers the owner's open questions** (round 36,
+  owner 2026-11-28: kept as built "for now"; listed in
+  `../vtes-advanced-rules` `docs/_work/review.md`): Praxis Solomon on a
+  contest whose rivals are gone; Ankha's 2022-05-29 "after combat ends"
+  list, narrowed to Lorenzo only on 2022-06-01, "still in progress".
+  Answered (the owner relays it) → Z-add's `intake`: the reading kept
+  or changed (CLAUDE.md "A settled decision changed"), the rules-qa
+  item and review.md updated, this item deleted once both are answered.
 - **vtescsv merges Sargon's text** (the owner's
   https://github.com/GiottoVerducci/vtescsv/pull/24, waiting on its
   maintainer): daily, `gh pr view 24 -R GiottoVerducci/vtescsv`. Merged
