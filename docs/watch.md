@@ -50,11 +50,6 @@ write to the main checkout's ignored `data/`.
 
 ## On an event
 
-- **The owner pushes the advanced rules' Parmenides correction**
-  (rules-qa 127.160; KRCG corrected 2026-11-20): daily, whether
-  `../vtes-advanced-rules`'s `origin/main` contains its §1.13.1 commit
-  (local 1352735, behind `origin/main` by one on 2026-11-28: a rebase
-  first). Not yet → in the digest; pushed → the item is deleted.
 - **vtescsv merges Sargon's text** (the owner's
   https://github.com/GiottoVerducci/vtescsv/pull/24, waiting on its
   maintainer): daily, `gh pr view 24 -R GiottoVerducci/vtescsv`. Merged
