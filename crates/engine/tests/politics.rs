@@ -625,7 +625,8 @@ fn banishment_keeps_a_created_vampires_card_as_its_slot() {
 
 // Banishment: a ready vampire younger than the acting one goes to its
 // controller's uncontrolled region with its blood.
-// Rulings: [PIB 20140122] [TOM 19951209]; [LSJ 20060213] [LSJ 20060908].
+// Rulings: [PIB 20140122] [TOM 19951209]; [LSJ 20060213] [LSJ 20060908];
+// Lay Low's move the same (`banish_home`): [TOM 19951209] [ANK 20210630].
 #[test]
 fn banishment_sends_a_younger_vampire_to_the_uncontrolled_region() {
     let Table {

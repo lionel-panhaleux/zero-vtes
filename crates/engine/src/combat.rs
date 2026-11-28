@@ -9123,7 +9123,7 @@ impl Engine {
             for &m in &burned {
                 let by = e.combat.as_ref().and_then(|c| c.opponent_of(m));
                 if let Some(by) = by {
-                    e.red_list_burned(by, m);
+                    e.burned_by(by, m);
                 }
                 e.burn_minion(m);
             }
@@ -9820,7 +9820,7 @@ impl Engine {
             if let Some(by) = c.opponent_of(m) {
                 let owner = self.state.minions[m.index()].owner;
                 c.burned_minions.push((by, owner));
-                self.red_list_burned(by, m);
+                self.burned_by(by, m);
             }
             self.burn_minion(m);
         }

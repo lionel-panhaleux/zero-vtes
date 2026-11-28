@@ -466,6 +466,10 @@ below rely on these and do not repeat them.
   minion are directed actions, for every reader of the directed-action bars
   (The Guardian, Rabbat, slaves, Shadowed Eyes) and Daria's surcharge
   (125.15).
+- Round 37: an action directed at a card is also a granted burn or steal of it
+  ("Vampires can steal this location"), its target the card (PIB 20130107):
+  Detect Authority, Ensconced, Consecration Rites, Salt of Thoth read it
+  (129.3).
 
 ### 3.5 A target, a choice
 
@@ -1150,10 +1154,12 @@ limit:
   121.37, 121.26).
 - Round 32's cards: Hanging Fermata: 'during your last turn' its player's
   previous turn, a canceled play counted (D27) (124.105); A vampire bearing a
-  Path card (The Path of Tears, The Path of the Scorched Heart) follows a
-  path: no Sabbat path offered (124.166); Phagian lends basic Necromancy to
-  his controller's vampires for one more blood, a cost; with another grant the
-  player picks (124.169).
+  Path card (The Path of Tears, The Path of the Scorched Heart, Path of the
+  Void: RTR 20250612, owner, 129.1) follows a path: no Sabbat path offered,
+  no other Path card (124.166); the other "Path" cards make no vampire
+  follow one (129.1); Phagian lends basic Necromancy to his controller's
+  vampires for one more blood, a cost; with another grant the player picks
+  (124.169).
 - Round 33's cards: Shared Strength lends Fortitude 'as if': its plays only,
   one missing requirement of a combo (125.191); Tatiana Stepanova plays Brujah
   and Gangrel cards normally only (106.20) (125.205); Mata Hari plays as any
@@ -2676,6 +2682,8 @@ Advanced rules §3.2 (stealth and intercept), §3.3 (blocking).
   clan until the turn ends (`blocker_clan_bans`) (128.107); Immaculate Vitae's
   hunter cannot block its reactor (128.30); Vaulderie fails a Sabbat vampire's
   attempt (128.118).
+- Round 37's cards: Cloak of the Abalone bars every Methuselah's Toreador and
+  Toreador antitribu from blocking its bearer, the clan read live (129.5).
 
 ### 9.2 Only when needed
 
@@ -3770,6 +3778,13 @@ torpor actions, diablerie). Referendums: §13.
 - Round 35's cards: Fleecing the Gaje a move from a younger vampire, no
   requirement (127.93); Kostantin steals another Methuselah's equipment, never
   a second vehicle (127.136).
+- Round 37: "steal this card" never by the card's controller's minions (90.4),
+  the mask built for every such ability (129.2); a control change an action
+  card's effect makes waits for the losing Methuselah's plays once the action
+  is back (129.4); Sound of a Breaking Oath replaces a steal by an action,
+  temporary too, the minion burned instead, not by the acting minion (red,
+  confirmed by the owner) (129.16); The Marrakesh Codex stolen by another
+  Methuselah's vampire (129.11).
 
 ### 11.6 Leave torpor, rescue
 
@@ -3885,6 +3900,12 @@ torpor actions, diablerie). Referendums: §13.
   Samat Ramal-Ra never blood hunted, the Blood Hunt card landing (127.181);
   Husamettin's "burns" Monty Coven's, the contract a Contract card on the
   victim, read as it burns (127.115).
+- Round 37's cards: Lay Low played by the hunted anarch, an action modifier in
+  its own action, a combat card after an Amaranth, else never (D18) (129.10);
+  Rubicon reads a burn history: a diablerie, a combat burn by the opposing
+  minion, a played card's burn; no blood hunt's, cost's or after-combat burn
+  (129.14); Subdued by the Blood undoes a diablerie of more than twice the
+  diablerist's capacity, read before it (129.17).
 
 ### 11.8 Entering combat as an action (rushes)
 
@@ -3957,6 +3978,8 @@ torpor actions, diablerie). Referendums: §13.
   Appearance, Cardinal Sin, Imperial Decree and Judgment: Death to the Brujah!
   rush by printed or granted actions, directed at the target's controller
   (128.122, 128.133, 128.134, 128.144, 128.75, 128.27, 128.108, 128.109).
+- Round 37's cards: Rogue's combat action by another Methuselah's vampire only
+  (17.3), +1 stealth with Auspex (129.13).
 
 ### 11.9 Other rulebook actions: become Anarch, merge
 
@@ -5343,6 +5366,9 @@ prisci's alone (52.9, 70.6) — read "a Methuselah's ballots" in rules-qa as
   hunt on the bearer (The Hunt Club) (128.56); Lyndhurst Estate: X blood for X
   votes once a political action, never a blood hunt (128.79); Vincent Day's Edge
   worth 2 votes (128.151); Conflict of Interests' abstention (128.28).
+- Round 37's cards: Imperator's +3 votes in any blood hunt referendum and its
+  Blood Hunt from hand or ash heap as a prince are Karsh's advanced text,
+  borne (`Modifier::BearerPrints`), beside the 3-vote title (129.8).
 
 ### 13.3 Polling
 
@@ -5663,6 +5689,10 @@ retainers, traits, titles, trait changes).
   (112.27; 58.9 an unlock-phase ability) (127.95); Mummy's Tongue stuns any
   vampire, locked or torpid too, a vampire bearer only (LSJ 19990824)
   (127.154).
+- Round 37's cards: House of Sorrow unlocks a locked non-ally card its
+  controller controls, never itself (48.7), both skipping that controller's
+  next normal unlock (129.7); Path of the Void's "must [discard a master card
+  or lock]" at its bearer's controller's unlock phase (129.12).
 
 ### 14.2 Torpor
 
@@ -6910,6 +6940,8 @@ cards), §1.10 (burn and removal), §6.3 (control of a card in play).
   Forest, Police Department, Dartmoor and Lyndhurst Estate (128.44, 128.74,
   128.67, 128.37, 128.79); Political Seizure and Powerbase: New York (128.68,
   128.69).
+- Round 37's cards: Salt of Thoth on the location whose action it failed, its
+  controller's, burned to fail another (129.15).
 
 ### 16.2 Hunting grounds
 
@@ -7529,6 +7561,8 @@ Advanced rules §1.13 (contests), §5.8 (titles).
 - Round 36's cards: a lost title burns its card (Blood Siege's prince, Wrath's
   justicar, 19.6) (128.89, 128.104); a Praxis Seizure's clan capacity follows
   the effective title (128.97).
+- Round 37's cards: Crusade: Aragon on any Methuselah's Sabbat Lucita in play
+  instead of its caller, her merged title the same (129.6).
 
 ### 18.5 The two-player variant
 
@@ -7774,6 +7808,9 @@ Advanced rules §1.9 (replacement), §6.8 (hand, draw and discard).
   (127.213); Zahir's Contract search (127.234); Husamettin's Discipline master
   from his library only (127.115); Gaspare Giovanni's ash heap vampire to the
   crypt's top (127.98).
+- Round 37's cards: Inceptor's three cards searched from hand, ash heap and
+  library as it resolves, three while any; copies played as if with the
+  Discipline, one requirement a play, the cards they bring in too (129.9).
 
 ## 20. Events and Gehenna
 
@@ -8015,6 +8052,9 @@ mixed item is stated in its section.
   host telling no effect naming it); what the rules make public (the
   Methuselah named) stays public and is what every legality reads (125.4,
   125.36).
+- Round 37: the deck check reads the rules' sizes, a crypt of 12 or more with
+  no maximum, a library of 60 to 90 (rulebook "Deck construction"; tournament
+  rules 6.2): its cap of 40 was the engine's (129.18).
 
 ## 23. Contradictions between sources
 
@@ -8576,7 +8616,7 @@ an owner ruling:
 Every rules-qa item, by batch, with the digest sections citing it: the
 section stating it and those cross-referring to it (§2 the default
 readings, §22 engine modeling, §23 the contradictions, §24 the open
-readings). 3097 items, Batches 1–128 (44.11 was removed, replaced by Batch
+readings). 3115 items, Batches 1–129 (44.11 was removed, replaced by Batch
 45). The index is derived from the citations: a bare `N.M` cites rules-qa
 item N.M in the section it appears in. A new rules-qa item gets its line in
 the section stating it, then its entry here: `python3
@@ -8597,8 +8637,8 @@ index or an item cited nowhere.
   §10.3,§13.3,§19.3; 5.6 §13.1; 5.7 §14.6,§16.4; 5.8
   §3.2,§5.2,§10.4,§11.7,§13.5,§23.3; 5.9 §10.2
 - **6** — 6.1 §5.3,§6.1,§23.3; 6.2
-  §7.2,§8.4,§8.5,§8.6,§13.1,§13.2,§13.3,§23.5; 6.3 §13.1; 6.4 §5.3,§14.2;
-  6.5 §16.2; 6.6 §2,§4.2,§6.1,§6.5,§16.2,§23.3; 6.7 §4.1; 6.8
+  §7.2,§8.4,§8.5,§8.6,§13.1,§13.2,§13.3,§22,§23.5; 6.3 §13.1; 6.4
+  §5.3,§14.2; 6.5 §16.2; 6.6 §2,§4.2,§6.1,§6.5,§16.2,§23.3; 6.7 §4.1; 6.8
   §3.4,§8.2,§8.4,§8.6,§9.1,§16.1; 6.9 §21.2,§23.5
 - **7** — 7.1 §18.1; 7.2 §16.2; 7.3 §18.2; 7.4 §4.2,§16.1; 7.5
   §2,§3.9,§16.4,§16.6,§17.1,§21.1,§23.3,§23.4; 7.6 §14.2; 7.7
@@ -9422,3 +9462,7 @@ index or an item cited nowhere.
   128.142 §3.12; 128.143 §3.15,§9.4; 128.144 §11.8; 128.145 §9.3; 128.146
   §3.15; 128.147 §3.15,§14.9; 128.148 §11.1; 128.149 §9.3; 128.150 §3.15;
   128.151 §13.2; 128.152 §12.12
+- **129** — 129.1 §4.4; 129.2 §11.5; 129.3 §3.4; 129.4 §11.5; 129.5 §9.1;
+  129.6 §18.4; 129.7 §14.1; 129.8 §13.2; 129.9 §19.4; 129.10 §11.7; 129.11
+  §11.5; 129.12 §14.1; 129.13 §11.8; 129.14 §11.7; 129.15 §16.1; 129.16
+  §11.5; 129.17 §11.7; 129.18 §22

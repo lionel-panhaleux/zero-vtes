@@ -561,6 +561,9 @@ pub struct Minion {
     /// Its diableries: (turn, the victim's clan as it was diablerized)
     /// (Carlton Van Wyk, Community Justice).
     pub diableries: SparseVec<(u32, Option<&'static str>)>,
+    /// The non-Red List vampires it burned: (turn, their controller then)
+    /// (Rubicon; LSJ 20090923: in combat, the opposing minion).
+    pub burned_vampires: Unhashed<Vec<(u32, SeatId)>>,
     /// The game turn of its last successful hunt
     /// (`Engine::successful_hunt_riders`; Songs of the Distant Vitae,
     /// rules-qa 89.26).
@@ -884,6 +887,7 @@ impl Minion {
             grafts: 0,
             diablerie_shield: false,
             diableries: SparseVec::default(),
+            burned_vampires: Unhashed(Vec::new()),
             hunted_turn: None,
             hunted_action: Unhashed(0),
             discipline_card_turn: None,
@@ -1283,6 +1287,9 @@ pub struct CardInPlay {
     /// contest: `Engine::cards_out_with`).
     pub out_of_play: bool,
     pub locked: bool,
+    /// "Does not unlock as normal on your next unlock phase" (House of
+    /// Sorrow): 1 until its controller's next unlock phase clears it.
+    pub skip_unlock: Sparse,
     pub counters: u8,
     /// Library cards stored on it, top last (Black Market Cache, Shilmulo
     /// Tarot): burned with the card (LSJ 20021128).
@@ -1415,6 +1422,7 @@ impl CardInPlay {
             out_of_play: false,
             contested: false,
             locked: false,
+            skip_unlock: Sparse(0),
             counters: 0,
             stored: Pile::new(),
             effect_only: false,
@@ -2523,6 +2531,9 @@ pub struct GameState {
     pub equipped_named: Option<(u16, u8)>,
     /// The capacity of the latest vampire diablerized, as it was (Blade Clot).
     pub victim_capacity: u8,
+    /// The latest diablerist's capacity as its diablerie began, before its
+    /// Discipline card (Subdued by the Blood; LSJ 20090415).
+    pub diablerist_capacity: Unhashed<u8>,
     /// The blood on the latest vampire diablerized before it was taken
     /// (Ritual of the Bitter Rose; LSJ 20020411).
     pub victim_blood: Unhashed<u8>,
@@ -3858,7 +3869,7 @@ impl GameState {
     }
 
     /// `m` follows a path: printed, chosen, or a Path card it bears ("a
-    /// vampire can have only one path", The Path of Tears).
+    /// vampire can have only one path", The Path of Tears; RTR 20250612).
     pub fn follows_a_path(&self, m: MinionId) -> bool {
         self.minions[m.index()].path().is_some() || self.bears(m, Modifier::PathCard)
     }
@@ -4421,10 +4432,39 @@ impl GameState {
             })
     }
 
-    /// A vampire in play prints a modifier to `stat`: what a caller asking
+    /// A vampire in play prints a modifier to `stat`, or a card gives its
+    /// bearer one (`Modifier::BearerPrints`): what a caller asking
     /// `printed_mod` of many minions or cards checks first.
     pub fn printed_in_play(&self, stat: Stat) -> bool {
-        self.printers(stat).next().is_some()
+        self.printers(stat).next().is_some() || self.borne_prints(stat).next().is_some()
+    }
+
+    /// The text cards in play give their bearers for `stat`
+    /// (`Modifier::BearerPrints`): (bearer, text), the bearer's own only
+    /// (`PrintedTo::Itself`). Its card present: `layer_active` reads printed
+    /// text, so reading it here would loop.
+    fn borne_prints(
+        &self,
+        stat: Stat,
+    ) -> impl Iterator<Item = (MinionId, &'static cards::Printed)> + '_ {
+        let layers = if cards::borne_printable(stat) {
+            &self.layers[..]
+        } else {
+            &[]
+        };
+        layers.iter().flat_map(move |l| {
+            let (text, bearer) = match l.modifier {
+                Modifier::BearerPrints(t)
+                    if l.scope == Scope::InPlay && self.cards[l.source.index()].present() =>
+                {
+                    (t, self.cards[l.source.index()].bearer())
+                }
+                _ => (&[][..], None),
+            };
+            text.iter()
+                .filter(move |p| p.stat == stat && p.to == cards::PrintedTo::Itself)
+                .filter_map(move |p| bearer.map(|b| (b, p)))
+        })
     }
 
     /// Printed modifiers to `m`'s `stat` from the vampires in play, its own
@@ -4462,6 +4502,14 @@ impl GameState {
                 {
                     total += p.n as i32 * self.printed_count(p.per, source, ctx);
                 }
+            }
+        }
+        for (bearer, p) in self.borne_prints(stat) {
+            if bearer == m
+                && (!per_count || p.per != crate::cards::Per::One)
+                && p.requires.iter().all(|&r| self.printed_holds(r, m, m, ctx))
+            {
+                total += p.n as i32 * self.printed_count(p.per, m, ctx);
             }
         }
         total
@@ -4730,6 +4778,17 @@ impl GameState {
                 && v.crypt_card()
                     .is_some_and(|k| crate::crypt::CRYPT[k as usize].name == name)
         })
+    }
+
+    /// The vampire of this name in play and of this sect, torpor counting
+    /// (Crusade: Aragon's Lucita; unique, so one at most).
+    pub fn in_play_named_of_sect(&self, name: &str, sect: crate::crypt::Sect) -> Option<MinionId> {
+        (0..self.minions.len())
+            .map(|i| MinionId(i as u32))
+            .find(|&m| {
+                let v = &self.minions[m.index()];
+                v.present() && v.is_vampire() && v.name() == name && self.sect_of(m) == Some(sect)
+            })
     }
 
     /// Is a vampire (not a created one, rules-qa 41.5) of this name ready,
@@ -6531,6 +6590,40 @@ impl GameState {
                 && self.cards[l.source.index()]
                     .discipline
                     .is_some_and(|d| d.eq_ignore_ascii_case(t))
+        })
+    }
+
+    /// `m` plays `via` through Inceptor and `card`'s mode `mi` (the card it
+    /// brings in) requires only Disciplines `via` prints: met too (LSJ
+    /// 20080205-2, as Ananasi's Raven Spy).
+    pub fn stored_name_brings(&self, m: MinionId, via: u16, card: u16, mi: usize) -> bool {
+        let tags = LIBRARY[card as usize].modes[cards::library_mode(card, mi)].tags;
+        self.plays_stored_name(m, via)
+            && !tags.is_empty()
+            && tags.iter().all(|t| {
+                LIBRARY[via as usize]
+                    .modes
+                    .iter()
+                    .any(|md| md.tags.iter().any(|v| v.eq_ignore_ascii_case(t)))
+            })
+    }
+
+    /// An action of `to` is under way, by its acting minion: a control
+    /// change to `to` now is its steal (Sound of a Breaking Oath).
+    pub fn stealing_action(&self, to: SeatId) -> Option<MinionId> {
+        self.acting.filter(|&a| self.minions[a.index()].owner == to)
+    }
+
+    /// `m` bears a card letting it play copies of `card` as if it had the
+    /// Discipline (`Modifier::BearerPlaysStoredNamesAsIf`: Inceptor).
+    pub fn plays_stored_name(&self, m: MinionId, card: u16) -> bool {
+        let name = LIBRARY[card as usize].name;
+        self.borne(m).any(|l| {
+            l.modifier == Modifier::BearerPlaysStoredNamesAsIf
+                && self.cards[l.source.index()]
+                    .stored
+                    .iter()
+                    .any(|&c| LIBRARY[c as usize].name == name)
         })
     }
 

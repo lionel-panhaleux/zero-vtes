@@ -340,14 +340,14 @@ pub enum Interrupt {
     /// `left` cards still to move from hand to the bottom of the library,
     /// to its top with `top` (Hourglass of the Mind [tem]).
     Bottom { seat: SeatId, left: u8, top: bool },
-    /// A search onto `card` (Black Market Cache, Mokolé Blood): up to
-    /// `left` more cards matching `filter`, the ash heap's too with `ash`.
+    /// A search onto `card` (Black Market Cache, Mokolé Blood, Inceptor):
+    /// `left` more cards matching `filter`, from the zones `from` names.
     StoreSearch {
         seat: SeatId,
         card: CardId,
         left: u8,
         filter: CardFilter,
-        ash: bool,
+        from: crate::cards::StoreFrom,
     },
     /// War Ghoul's entry burn: another ally or retainer, else itself (RTR
     /// 19961113).
@@ -3778,13 +3778,24 @@ impl Engine {
                     .map(|i| Choice::Bottom(i as u8))
                     .collect(),
             ),
-            Interrupt::StoreSearch { filter, ash, .. } => {
+            Interrupt::StoreSearch { filter, from, .. } => {
+                use crate::cards::StoreFrom;
                 // By card: out of play, it needs no definition to be drawn
                 // later.
                 let found = distinct(&st.seats[s.index()].library, |c| filter.matches(c));
                 let mut options = vec![Choice::Pass];
                 options.extend(found.into_iter().map(Choice::FindCard));
-                if ash {
+                if from == StoreFrom::HandAshOrLibrary {
+                    options.extend(
+                        distinct(&st.seats[s.index()].hand, |c| filter.matches(c))
+                            .into_iter()
+                            .map(|card| Choice::TakeFrom {
+                                zone: crate::decision::Zone::Hand,
+                                card,
+                            }),
+                    );
+                }
+                if from != StoreFrom::Library {
                     options.extend(
                         distinct(&st.seats[s.index()].ash, |c| filter.matches(c))
                             .into_iter()
@@ -3793,6 +3804,10 @@ impl Engine {
                                 card,
                             }),
                     );
+                }
+                // "Put three cards": no stopping while one is there.
+                if from == StoreFrom::HandAshOrLibrary && options.len() > 1 {
+                    options.remove(0);
                 }
                 (WindowLabel::LibrarySearch, options)
             }
@@ -7166,7 +7181,7 @@ impl Engine {
         let zones = [Zone::Library, Zone::Hand];
         let mut out: Vec<(Zone, u16, u16)> = Vec::new();
         for &zone in &zones[..if hand { 2 } else { 1 }] {
-            for (card, mode) in self.employable_from(s, m, Some(filter), false, zone, off) {
+            for (card, mode) in self.employable_from(s, m, Some(filter), false, zone, off, None) {
                 match out.iter_mut().find(|(z, c, _)| *z == zone && *c == card) {
                     Some(found) => found.2 |= 1 << mode,
                     None => out.push((zone, card, 1 << mode)),
@@ -9010,7 +9025,7 @@ impl Engine {
                     card,
                     left,
                     filter,
-                    ash,
+                    from,
                     ..
                 },
                 Choice::FindCard(found),
@@ -9027,7 +9042,7 @@ impl Engine {
                     card,
                     left: left - 1,
                     filter,
-                    ash,
+                    from,
                 };
             }
             (
@@ -9035,32 +9050,38 @@ impl Engine {
                     card,
                     left,
                     filter,
-                    ash,
+                    from,
                     ..
                 },
-                Choice::TakeFrom {
-                    zone: crate::decision::Zone::AshHeap,
-                    card: found,
-                },
-            ) => {
-                let heap = &mut self.state.seats[s.index()].ash;
-                let k = heap
+                Choice::TakeFrom { zone, card: found },
+            ) if matches!(
+                zone,
+                crate::decision::Zone::AshHeap | crate::decision::Zone::Hand
+            ) =>
+            {
+                let hand = zone == crate::decision::Zone::Hand;
+                let seat = &mut self.state.seats[s.index()];
+                let pile = if hand { &mut seat.hand } else { &mut seat.ash };
+                let k = pile
                     .iter()
                     .rposition(|&c| c == found)
-                    .expect("found card in the ash heap");
-                let (_, copy) = heap.take(k);
+                    .expect("found card in its zone");
+                let (_, copy) = pile.take(k);
                 self.state.cards[card.index()].stored.put(found, copy);
+                if hand {
+                    self.replace(s, 1, None);
+                }
                 self.interrupts[0] = Interrupt::StoreSearch {
                     seat: s,
                     card,
                     left: left - 1,
                     filter,
-                    ash,
+                    from,
                 };
             }
             (
                 Interrupt::StoreSearch {
-                    card, filter, ash, ..
+                    card, filter, from, ..
                 },
                 Choice::Pass,
             ) => {
@@ -9069,7 +9090,7 @@ impl Engine {
                     card,
                     left: 0,
                     filter,
-                    ash,
+                    from,
                 };
             }
             (Interrupt::EntryRemoveForLife { .. }, Choice::Pass) => {
@@ -9428,7 +9449,7 @@ impl Engine {
                     // 20080608).
                     MinionPurpose::BurnAllyUpTo(_) => {
                         if let Some(a) = self.state.acting {
-                            self.red_list_burned(a, m);
+                            self.burned_by(a, m);
                         }
                         self.burn_minion(m)
                     }

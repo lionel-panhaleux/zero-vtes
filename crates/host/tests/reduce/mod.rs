@@ -347,6 +347,13 @@ impl Table {
                     m.stored.push(card);
                 } else if let Some(c) = self.in_play_mut(on) {
                     c.stored.push(card);
+                } else if let Some(c) = self.waiting.values_mut().flatten().find_map(|w| match w {
+                    // Its card back before the vampire it is on (Inceptor
+                    // on a banished vampire influenced out: seed 4314).
+                    Item::InPlay(c) if c.card.copy == Some(on) => Some(c),
+                    _ => None,
+                }) {
+                    c.stored.push(card);
                 }
             }
             (Zone::Uncontrolled, None) => {

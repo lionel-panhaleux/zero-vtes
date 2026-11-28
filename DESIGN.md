@@ -1231,7 +1231,7 @@ What the engine does not yet do or does only in part, true today.
 
 The objectives still open are the roadmap's (`docs/roadmap.md`).
 
-Definitions: 2359 library, 1260 vampires
+Definitions: 2372 library, 1260 vampires
 
 ## Outlook: deck building (post-v1)
 

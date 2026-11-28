@@ -1258,6 +1258,7 @@ impl Engine {
                 .map(Some)
                 .into_iter()
                 .collect(),
+            Actor::HuntedVampire => self.hunted_vampire(seat).map(Some).into_iter().collect(),
             // Mustafa: their vampires, in torpor too (no "ready", D25).
             Actor::OtherMethuselahsVampire | Actor::AnyMethuselahsVampire => st
                 .minions_of(seat)
@@ -2171,7 +2172,10 @@ impl Engine {
                             _ => (None, false),
                         };
                         if let Some(label) = label {
-                            if self.employable_from_hand(seat, m, label, ignore).is_empty() {
+                            if self
+                                .employable_from_hand_via(seat, m, label, ignore, card)
+                                .is_empty()
+                            {
                                 continue;
                             }
                         }
@@ -5229,7 +5233,37 @@ impl Engine {
         filter: Option<cards::CardFilter>,
         ignore: bool,
     ) -> Vec<(u16, u8)> {
-        self.employable_from(seat, m, filter, ignore, crate::decision::Zone::Hand, 0)
+        self.employable_from(
+            seat,
+            m,
+            filter,
+            ignore,
+            crate::decision::Zone::Hand,
+            0,
+            None,
+        )
+    }
+
+    /// As `employable_from_hand`, by the play of `via` (Pack Alpha's
+    /// retainer): a Discipline `via` was played with through Inceptor met
+    /// for it too (LSJ 20080205-2).
+    pub(crate) fn employable_from_hand_via(
+        &self,
+        seat: SeatId,
+        m: MinionId,
+        filter: Option<cards::CardFilter>,
+        ignore: bool,
+        via: u16,
+    ) -> Vec<(u16, u8)> {
+        self.employable_from(
+            seat,
+            m,
+            filter,
+            ignore,
+            crate::decision::Zone::Hand,
+            0,
+            Some(via),
+        )
     }
 
     /// The (pool, blood) `m` pays to employ or recruit `card` in `mode`: its
@@ -5246,7 +5280,10 @@ impl Engine {
 
     /// As `employable_from_hand`, from `zone` (the library: Muricia's
     /// Call; the ash heap: Patrizia Giovanni), `off` blood or pool less
-    /// (Children of Stone [VIS]).
+    /// (Children of Stone [VIS]); `via`: the card whose play brings it in, a
+    /// Discipline Inceptor met for that card met for it too
+    /// (`stored_name_brings`).
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn employable_from(
         &self,
         seat: SeatId,
@@ -5255,6 +5292,7 @@ impl Engine {
         ignore: bool,
         zone: crate::decision::Zone,
         off: u8,
+        via: Option<u16>,
     ) -> Vec<(u16, u8)> {
         let st = &self.state;
         let mut out = Vec::new();
@@ -5306,7 +5344,9 @@ impl Engine {
                 let blood = self.blood_if_any(m, card, mi as u8, blood);
                 if st.seats[seat.index()].pool >= pool
                     && st.minions[m.index()].blood >= blood
-                    && ((ignore && mi == 0) || cards::has_disciplines(st, m, card, mi))
+                    && ((ignore && mi == 0)
+                        || cards::has_disciplines(st, m, card, mi)
+                        || via.is_some_and(|v| st.stored_name_brings(m, v, card, mi)))
                 {
                     out.push((card, mi as u8));
                 }
@@ -5327,7 +5367,7 @@ impl Engine {
     ) -> Vec<(u16, u16)> {
         let mut out: Vec<(u16, u16)> = Vec::new();
         let zone = crate::decision::Zone::AshHeap;
-        for (card, mode) in self.employable_from(seat, m, Some(of), false, zone, 0) {
+        for (card, mode) in self.employable_from(seat, m, Some(of), false, zone, 0, None) {
             let (_, blood) = self.employ_cost(seat, m, card, mode);
             if self.blood_if_any(m, card, mode, blood) + extra > self.state.minions[m.index()].blood
             {
@@ -5745,7 +5785,13 @@ impl Engine {
                 }
             },
             Some(Terms::EmployFromHand(filter)) => self
-                .employable_from_hand(ctx.seat, ctx.actor.expect("actor"), Some(filter), false)
+                .employable_from_hand_via(
+                    ctx.seat,
+                    ctx.actor.expect("actor"),
+                    Some(filter),
+                    false,
+                    ctx.card,
+                )
                 .into_iter()
                 .map(|(card, mode)| Choice::EmployFromHand { card, mode })
                 .collect(),
@@ -8518,7 +8564,7 @@ impl Engine {
             match *effect {
                 Effect::Layer(_) if held => {}
                 // Once the card is replaced (rules-qa 12.4).
-                Effect::SearchStore { n, filter, ash } => search = Some((n, filter, ash)),
+                Effect::SearchStore { n, filter, from } => search = Some((n, filter, from)),
                 Effect::CancelPlayed { refund } => {
                     // The play beneath this one on the stack is the card
                     // being played that this cancel targets.
@@ -8788,13 +8834,13 @@ impl Engine {
         // Black Market Cache's search, chosen as it resolves after its
         // replacement is drawn (rules-qa 12.4): queued behind that draw's
         // choices, if any.
-        if let (Some((left, filter, ash)), Some(card)) = (search, in_play) {
+        if let (Some((left, filter, from)), Some(card)) = (search, in_play) {
             self.interrupts.push(Interrupt::StoreSearch {
                 seat: s,
                 card,
                 left,
                 filter,
-                ash,
+                from,
             });
         }
         // Its effects may have ousted the player already (Piper's ally,
@@ -10620,11 +10666,11 @@ impl Engine {
             }
             // An action card's steal, on success: nothing if the target left
             // play meanwhile (PIB 20121031: still successful, and paid).
+            // Through `take_control`: Sound of a Breaking Oath reads it.
             Effect::StealTargetAlly => {
                 if let Target::Minion(m) = ctx.target {
                     if self.state.minions[m.index()].present() {
-                        self.state.minions[m.index()].take_for_good(s);
-                        self.enter_card_contest(m);
+                        self.take_control(m, s, crate::control::ControlTerm::ForGood);
                     }
                 }
             }
@@ -10792,7 +10838,7 @@ impl Engine {
                 };
                 let ok = self.state.minions[m.index()].present()
                     && self
-                        .employable_from_hand(s, m, filter, ignore)
+                        .employable_from_hand_via(s, m, filter, ignore, ctx.card)
                         .contains(&(card, mode));
                 if ok {
                     let (mut pool, mut blood) = (
@@ -11126,6 +11172,21 @@ impl Engine {
                             false,
                         );
                     }
+                }
+            }
+            Effect::PutOnActionTargetCard => {
+                let on = self.action.as_ref().and_then(|a| a.target_card());
+                if let Some(on) = on.filter(|on| self.state.cards[on.index()].present()) {
+                    let host = self.state.cards[on.index()].host;
+                    *in_play = self.place_now(
+                        CardInPlay {
+                            on_card: Some(on),
+                            by: ctx.actor,
+                            ..CardInPlay::entering(ctx.card, *ctx.copy, s, host, ctx.mode)
+                        },
+                        ModeLayers::FromEffects,
+                        false,
+                    );
                 }
             }
             Effect::PutOnTargetCardStoring(of) => {
@@ -12094,6 +12155,32 @@ impl Engine {
                     });
                 }
             }
+            Effect::DiablerieUndone => {
+                let Some(crate::actions::ActionState::AfterDiablerie(d, v)) =
+                    self.action.as_ref().map(|a| a.state)
+                else {
+                    return;
+                };
+                let copy = self.state.minions[v.index()].copy.0;
+                let home = (0..self.state.seats.len()).find_map(|i| {
+                    let k = self.state.seats[i]
+                        .ash_crypt
+                        .pairs()
+                        .position(|(_, c)| c == copy)?;
+                    Some((SeatId(i as u8), k))
+                });
+                if let Some((f, k)) = home {
+                    let m = self.ash_vampire_enters(f, k, 0);
+                    if self.state.minions[d.index()].present() {
+                        let n = self.state.minions[d.index()].blood;
+                        self.state.lose_blood(d, n);
+                        self.state.gain_blood(m, n);
+                    }
+                }
+                if self.state.minions[d.index()].present() {
+                    self.remove_from_game(d);
+                }
+            }
             // Still there, burned from play (rules-qa default readings: chosen
             // as played): a new minion, contesting as any entering vampire.
             Effect::AshVampireToReady => {
@@ -12104,13 +12191,7 @@ impl Engine {
                         .position(|(c, copy)| c == card && seat.was_burned_from_play(copy))
                 });
                 if let Some(k) = found {
-                    let seat = &mut self.state.seats[s.index()];
-                    let (card, copy) = seat.ash_crypt.take(k);
-                    seat.unmark_burned(copy);
-                    let forced = self.state.controls_copy(s, card);
-                    let m = self.add_minion(s, card, 0, false);
-                    self.state.minions[m.index()].copy = crate::copies::Untracked(copy);
-                    self.vampire_entered(s, m, card, forced);
+                    self.ash_vampire_enters(s, k, 0);
                 }
             }
             // Any vampire card of the heap, burned from play or not; what was
@@ -12120,24 +12201,22 @@ impl Engine {
                 let found = ctx
                     .ash
                     .and_then(|(_, card)| seat.ash_crypt.iter().position(|&c| c == card));
-                if let Some(k) = found {
-                    let seat = &mut self.state.seats[s.index()];
-                    let (card, copy) = seat.ash_crypt.take(k);
-                    seat.unmark_burned(copy);
-                    match ready_blood {
-                        None => seat.uncontrolled.push(crate::state::UncontrolledSlot {
+                match (found, ready_blood) {
+                    (Some(k), Some(n)) => {
+                        self.ash_vampire_enters(s, k, n);
+                    }
+                    (Some(k), None) => {
+                        let seat = &mut self.state.seats[s.index()];
+                        let (card, copy) = seat.ash_crypt.take(k);
+                        seat.unmark_burned(copy);
+                        seat.uncontrolled.push(crate::state::UncontrolledSlot {
                             card,
                             copy: crate::copies::Untracked(copy),
                             counters: 0,
                             banished: None,
-                        }),
-                        Some(n) => {
-                            let forced = self.state.controls_copy(s, card);
-                            let m = self.add_minion(s, card, n, false);
-                            self.state.minions[m.index()].copy = crate::copies::Untracked(copy);
-                            self.vampire_entered(s, m, card, forced);
-                        }
+                        });
                     }
+                    _ => {}
                 }
             }
             Effect::BloodToPickedUncontrolled(n) => {
@@ -13891,6 +13970,15 @@ impl Engine {
                     }
                 }
             }
+            Effect::StealReplacedByBurnNow(n) => {
+                if let Some(c) = self.state.control_change.as_mut() {
+                    if Target::Minion(c.minion) == ctx.target {
+                        c.stopped = true;
+                        let (m, to) = (c.minion, c.to);
+                        self.steal_burns_instead(m, to, n);
+                    }
+                }
+            }
             Effect::BloodToTarget(n) => {
                 let t = ctx.target.minion();
                 self.state.gain_blood(t, n);
@@ -14080,7 +14168,7 @@ impl Engine {
                 if let Target::Minion(t) = ctx.target {
                     if self.state.minions[t.index()].in_play {
                         if let Some(a) = ctx.actor {
-                            self.red_list_burned(a, t);
+                            self.burned_by(a, t);
                         }
                         self.burn_minion(t);
                     }
@@ -14858,6 +14946,14 @@ impl Engine {
             AbilitySource::Vampire(_) => None,
         };
         if u.seat != seat {
+            return None;
+        }
+        // "Steal this card": never from oneself (rules-qa 90.4).
+        if card.is_some_and(|c| st.card_controller(c) == seat)
+            && ability
+                .effects
+                .contains(&Effect::DeclareAction(ActionKind::StealCard))
+        {
             return None;
         }
         // Equipment stolen this round: unusable until the next (rulebook
@@ -18838,7 +18934,7 @@ impl Engine {
                         return moved;
                     }
                 }
-                Effect::ReorderTopMayBottom(n) => {
+                Effect::ReorderTopOfLibrary { n, may_bottom } => {
                     let total = (n as usize).min(self.state.seats[ctx.seat.index()].library.len());
                     if total > 1 {
                         self.interrupts.push(Interrupt::Reorder {
@@ -18847,7 +18943,7 @@ impl Engine {
                             placed: 0,
                         });
                     }
-                    if total > 0 {
+                    if may_bottom && total > 0 {
                         self.interrupts.push(Interrupt::MayBottomTop {
                             seat: ctx.seat,
                             card: source.card(),
@@ -19250,6 +19346,17 @@ impl Engine {
                 Effect::LockTargetCard => {
                     if let Target::Card(c) = target {
                         self.lock_card(c);
+                    }
+                }
+                Effect::UnlockTargetCardBothSkipNext => {
+                    if let (Target::Card(c), AbilitySource::Card(me)) = (target, source) {
+                        if self.state.cards[c.index()].present()
+                            && self.state.cards[c.index()].locked
+                        {
+                            self.unlock_card(c);
+                            self.state.cards[c.index()].skip_unlock.0 = 1;
+                            self.state.cards[me.index()].skip_unlock.0 = 1;
+                        }
                     }
                 }
                 Effect::BloodToTargetX => {
@@ -21299,6 +21406,17 @@ impl Engine {
                             card: id,
                             pool: n,
                         });
+                    }
+                    // Path of the Void: "must [discard or lock]" (PIB
+                    // 20140313), its bearer's controller.
+                    Effect::DiscardOfElseLockHost(of) => {
+                        if let Some(m) = self.state.cards[id.index()].bearer() {
+                            self.interrupts.push(Interrupt::LockOrDiscard {
+                                seat: self.state.minions[m.index()].owner,
+                                minion: m,
+                                of: Some(of),
+                            });
+                        }
                     }
                     Effect::LockUnlessDiscard => {
                         let n = self.state.gehenna_in_play();

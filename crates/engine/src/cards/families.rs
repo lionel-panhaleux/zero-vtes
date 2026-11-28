@@ -76,6 +76,7 @@ impl Effect {
         matches!(
             self,
             Effect::PutOnTarget
+                | Effect::StealReplacedByBurnNow(_)
                 | Effect::LockTarget
                 | Effect::UnlockTarget
                 | Effect::TargetToTorpor
@@ -182,7 +183,11 @@ impl Effect {
             | E::DirectedAtSourceController
             | E::BurnEdgeIfBlocked
             | E::BurnSourceIfBlocked
-            | E::CancelCombatIfBlocked => Granted::Passed,
+            | E::CancelCombatIfBlocked
+            | E::If {
+                then: &E::AddStealth(_),
+                ..
+            } => Granted::Passed,
             E::AddCounter(_)
             | E::GreatBeastAtEleven
             | E::RemoveAllSourceCounters
@@ -400,6 +405,7 @@ impl Effect {
             | E::ActingBloodToNewUpTo(..)
             | E::RedeemAshVampire
             | E::AshVampireToReady
+            | E::DiablerieUndone
             | E::BloodToPickedUncontrolled(..)
             | E::PickedUncontrolledToReady
             | E::SearchLibraryToResearch(..)
@@ -433,6 +439,7 @@ impl Effect {
             | E::ActingBloodToNew(..)
             | E::BankBloodToNew(..)
             | E::PutOnTargetCard
+            | E::PutOnActionTargetCard
             | E::PutOnNamedSlot
             | E::UncontrolledToCryptBottom { .. }
             | E::ActorClanFromTerms
@@ -516,6 +523,7 @@ impl Effect {
             | E::TakeControlOfTargetUntilMinionPhaseEnd
             | E::TakeControlOfTargetUntilEndOfTurn
             | E::StopControlChange
+            | E::StealReplacedByBurnNow(..)
             | E::SaveFromHuntBurn { .. }
             | E::SaveFromCombatBurn
             | E::TargetLifeIfNone { .. }
@@ -723,7 +731,7 @@ impl Effect {
             | E::PayPoolToCardController(..)
             | E::GivePoolToTargetController(..)
             | E::ActionEquipmentToTarget
-            | E::ReorderTopMayBottom(..)
+            | E::ReorderTopOfLibrary { .. }
             | E::ReduceBleedX
             | E::SearchMageAlly
             | E::YawpCourtCombat
@@ -816,7 +824,8 @@ impl Effect {
             | E::HiresOnSuccessX
             | E::HostGainsLevel(..)
             | E::TargetRetainerRepresents { .. }
-            | E::TakeControlOfSourceUnlessKept => (Family::Ability, false, None),
+            | E::TakeControlOfSourceUnlessKept
+            | E::UnlockTargetCardBothSkipNext => (Family::Ability, false, None),
             E::TakeOverAction
             | E::CloseEachRoundIfBlocked
             | E::PoolForInterceptThisAction

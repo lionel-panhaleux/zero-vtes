@@ -245,6 +245,7 @@ impl Requirement {
             | R::CombatOpponentYounger
             | R::ActorCryptVampire
             | R::DiablerizedCapacityAtLeast(_)
+            | R::DiablerizedAboveTwiceDiablerist
             | R::ActorUnmergedBase
             | R::DirectedAtOwnClan(_)
             | R::ActingIsAlly
@@ -379,6 +380,7 @@ impl Requirement {
             | R::ContestsACard
             | R::ControlsPrinceOf(..)
             | R::NotInCombat
+            | R::ActorInCombat
             | R::NotContinued
             | R::ActingReady
             | R::NotInDamageResolution
@@ -525,7 +527,6 @@ impl Requirement {
             | R::TargetCorrupted
             | R::TargetLacksActorSuperior
             | R::NotGehennaImmune
-            | R::TargetLocked
             | R::TargetVampire
             | R::TargetMonster
             | R::TargetConvictionUnplayed
@@ -552,6 +553,9 @@ impl Requirement {
             | R::BloodAtMost(..)
             | R::TargetDiablerieSinceYourLastTurn
             | R::TargetDiablerizedActorClanSinceYourLastTurn
+            | R::TargetBurnedYourVampireSinceYourLastTurn
+            | R::TargetStolenByAction
+            | R::TargetFollowsNoPath
             | R::TargetBledSinceYourLastTurn { .. }
             | R::TargetUntitled
             | R::TargetSubtypeIn(..)
@@ -792,9 +796,11 @@ impl Requirement {
             // Any user's ability of a card in play (Shadowed Eyes' burn).
             R::CardMode(..) => &[S::Card, S::Rider, S::Engine(Site::AbilityGateCard)],
             R::TargetBelowCapacity => &[S::MinionTarget],
-            R::TargetNotNamed(..) | R::Controlled | R::NotControlled | R::TargetUnlocked => {
-                &[S::MinionTarget, S::CardTarget]
-            }
+            R::TargetNotNamed(..)
+            | R::Controlled
+            | R::NotControlled
+            | R::TargetUnlocked
+            | R::TargetLocked => &[S::MinionTarget, S::CardTarget],
             R::ActorAndTargetSect(..)
             | R::SameSectAsActor
             | R::TargetBloodHuntable

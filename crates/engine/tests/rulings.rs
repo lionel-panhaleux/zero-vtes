@@ -1522,7 +1522,8 @@ fn banishment_is_undirected() {
 
 // [ANK 20200408-2] [RTR 20000501] A banished vampire "is placed in their
 // last permanent controller's uncontrolled region ... It is removed from
-// the game when the controller is ousted."
+// the game when the controller is ousted." Lay Low's move the same
+// (`banish_home`): [ANK 20200408-2] [ANK 20210630].
 #[test]
 fn banished_vampire_is_removed_when_its_controller_is_ousted() {
     let mut t = politics();
@@ -1548,7 +1549,9 @@ fn banished_vampire_is_removed_when_its_controller_is_ousted() {
 // [LSJ 20010809-3] [LSJ 20010809-2] [TOM 19960210] [RTR 20000501] A
 // banished vampire "will remember all effects applied to them if they are
 // influenced back. This includes gained or lost titles": a prince who
-// yielded his title comes back without it.
+// yielded his title comes back without it. Lay Low's move the same
+// (`banish_home`): [RTR 20000501] [ANK 20210630]; [TOM 19960210] [ANK
+// 20210630].
 #[test]
 fn banished_vampire_remembers_a_lost_title() {
     let mut t = politics();

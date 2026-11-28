@@ -239,7 +239,7 @@ fn add(e: &E, w: Whom, when: Option<When>, out: &mut Vec<Effect>) {
         E::BurnSelf | E::BurnSource => push(on(of(K::Burn), On::Card)),
         E::BurnTargetCard => push(detail(on(of(K::Burn), On::Target), "card")),
         E::BurnAllBoons => push(detail(of(K::Burn), "all_boons")),
-        E::BurnTargetMinion => push(on(of(K::Burn), On::Target)),
+        E::BurnTargetMinion | E::StealReplacedByBurnNow(_) => push(on(of(K::Burn), On::Target)),
         E::BurnChosenMinion => push(on(of(K::Burn), On::Chosen)),
         E::BurnChosenCard => push(detail(on(of(K::Burn), On::Chosen), "card")),
         E::TargetLosesTitle => push(detail(on(of(K::Burn), On::Target), "title")),
@@ -452,6 +452,7 @@ fn add(e: &E, w: Whom, when: Option<When>, out: &mut Vec<Effect>) {
         | E::BankBloodToNew(..)
         | E::ChooseActorAndPicksUnlock
         | E::PutOnTargetCard
+        | E::PutOnActionTargetCard
         | E::PutOnNamedSlot
         | E::HostImmuneToPlayed
         | E::CountersCap(..)
@@ -562,6 +563,7 @@ fn add(e: &E, w: Whom, when: Option<When>, out: &mut Vec<Effect>) {
         | E::PutOnAttemptingNow
         | E::RedeemAshVampire
         | E::AshVampireToReady
+        | E::DiablerieUndone
         | E::BloodToPickedUncontrolled(..)
         | E::PickedUncontrolledToReady
         | E::SearchLibraryToResearch(..)
@@ -822,7 +824,7 @@ fn add(e: &E, w: Whom, when: Option<When>, out: &mut Vec<Effect>) {
         | E::HostLeavesTorpor
         | E::ShuffleHostIntoLibrary
         | E::DamageActingNow(..)
-        | E::ReorderTopMayBottom(..)
+        | E::ReorderTopOfLibrary { .. }
         | E::HostSuperiorChosenUntilMaster
         | E::HostVotes(..)
         | E::LeaveIncapacitated
@@ -855,6 +857,7 @@ fn add(e: &E, w: Whom, when: Option<When>, out: &mut Vec<Effect>) {
         | E::LockHeldForUncontrolledBloodX(..)
         | E::LockHeldToUncontrolledX(..)
         | E::LockTargetCard
+        | E::UnlockTargetCardBothSkipNext
         | E::LockTargetCardHost
         | E::AshCardOfToLibraryTop(..)
         | E::LookAtLibraryTop(..)

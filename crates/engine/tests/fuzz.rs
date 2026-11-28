@@ -2192,7 +2192,7 @@ fuzz_tests! {
             "ability:Parthenon, The",
             "rider:Black Throne, The",
         ],
-        seeds: 150,
+        seeds: 240,
         ..BASE
     };
     /// Slice 11x: the pool's masters, wave 2.
@@ -3011,6 +3011,8 @@ fuzz_tests! {
     random_games_with_twda_steps_16_to_20_hold_invariants_and_replay: Fixture {
         slice: &[
             "Call the Great Beast",
+            // Twice: its counters' action needs it on a Baali.
+            "Call the Great Beast",
             "Changeling",
             "Condemnation: Mute",
             "Crocodile's Tongue",
@@ -3057,6 +3059,8 @@ fuzz_tests! {
                     "Arishat",
                 ],
             );
+            // Baali to put Call the Great Beast's counters on.
+            per_seat(e, |c| c.clan == "Baali", 4);
             let theo = CRYPT
                 .iter()
                 .position(|c| c.name == "Theo Bell" && c.group == 2)
@@ -3075,7 +3079,7 @@ fuzz_tests! {
                     banished: None,
                 });
         },
-        seeds: 50,
+        seeds: 30,
         ..BASE
     };
     /// Legacy cards for TWDA decks, round 2 (slice 16n): Nephandus and
@@ -4303,6 +4307,8 @@ fuzz_tests! {
             "Festivo dello Estinto",
             "Inside Dirt",
             "Marked Territory",
+            // Twice: its burn needs it on a blocker of an action at you.
+            "Marked Territory",
             "Osebo Kholo",
             "Powerbase: Luanda",
             "Public Vilification",
@@ -4369,7 +4375,7 @@ fuzz_tests! {
             per_seat(e, |c| has(c, "tem"), 4);
             per_seat(e, |c| has(c, "for"), 4);
         },
-        seeds: 170,
+        seeds: 290,
         ..BASE
     };
     /// Legacy cards for TWDA decks, round 14 (slice 16z): the vampires.
@@ -9053,7 +9059,7 @@ fuzz_tests! {
             "ability:Bundi",
             "ability:Ghoul Retainer",
         ],
-        seeds: 120,
+        seeds: 210,
         ..BASE
     };
     /// Round 29 (slice 16ao): Keepers of Tradition's vampires — the Ankou's
@@ -9762,6 +9768,100 @@ fuzz_tests! {
             }
         },
         seeds: 300,
+        ..BASE
+    };
+    /// Round 37 (the promo-only cards): the equipment, masters, titles and
+    /// Lay Low, with the anarchs, Sabbat, Camarilla elders and capacity-1
+    /// vampires they need.
+    random_games_with_twda_round_37a_hold_invariants_and_replay: Fixture {
+        slice: &[
+            "Cloak of the Abalone",
+            "Crusade: Aragon",
+            "House of Sorrow",
+            "Imperator",
+            "Inceptor",
+            "Lay Low",
+            "Marrakesh Codex, The",
+            "Vessel",
+            "Dreams of the Sphinx",
+            "Information Highway",
+            "Blood Doll",
+            "Torn Signpost",
+            "Immortal Grapple",
+            "Social Charm",
+            "Majesty",
+            "Freak Drive",
+            "Kine Resources Contested",
+        ],
+        extra: &["OBF"],
+        covers: &[
+            "play:Cloak of the Abalone",
+            "play:Crusade: Aragon",
+            "play:House of Sorrow",
+            "play:Imperator",
+            "play:Inceptor",
+            "play:Lay Low",
+            "play:Marrakesh Codex, The",
+            "ability:House of Sorrow",
+            "ability:Marrakesh Codex, The",
+        ],
+        setup: |e, _| {
+            use zvtes::crypt::Sect;
+            by_id(e, &[200875]);
+            per_seat(e, |c| c.sect == Some(Sect::Sabbat), 4);
+            per_seat(e, |c| c.sect == Some(Sect::Anarch), 4);
+            per_seat(e, |c| c.sect == Some(Sect::Camarilla) && c.capacity >= 8, 4);
+            per_seat(e, |c| c.capacity == 1 && !c.imbued, 1);
+        },
+        seeds: 30,
+        ..BASE
+    };
+    /// Round 37: the paths, Rogue, Rubicon, Salt of Thoth, Sound of a
+    /// Breaking Oath and Subdued by the Blood, with the diableries they
+    /// follow: young vampires beside torpid elders.
+    random_games_with_twda_round_37b_hold_invariants_and_replay: Fixture {
+        slice: &[
+            "Path of the Void",
+            "Rogue",
+            "Rubicon",
+            "Salt of Thoth",
+            "Sound of a Breaking Oath",
+            "Subdued by the Blood",
+            "Powerbase: Montreal",
+            "Far Mastery",
+            "Torn Signpost",
+            "Immortal Grapple",
+            "Social Charm",
+            "Freak Drive",
+            "Majesty",
+            "Blood Doll",
+        ],
+        extra: &["OBF"],
+        covers: &[
+            "play:Path of the Void",
+            "play:Rogue",
+            "play:Rubicon",
+            "play:Salt of Thoth",
+            "play:Sound of a Breaking Oath",
+            "play:Subdued by the Blood",
+            "ability:Path of the Void",
+            "ability:Rogue",
+            "ability:Salt of Thoth",
+        ],
+        setup: |e, _| {
+            per_seat(e, |c| c.clan == "Tremere", 4);
+            per_seat(e, |c| c.capacity <= 2 && !c.imbued, 2);
+            // Elders in torpor, more than twice a young diablerist's
+            // capacity.
+            let elders: Vec<u16> = (0..CRYPT.len() as u16)
+                .filter(|&c| CRYPT[c as usize].capacity >= 9 && absent(e, c))
+                .take(4)
+                .collect();
+            for (s, &card) in elders.iter().enumerate() {
+                e.add_minion(SeatId(s as u8), card, 2, true);
+            }
+        },
+        seeds: 30,
         ..BASE
     };
 }

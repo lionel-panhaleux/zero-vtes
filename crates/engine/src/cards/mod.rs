@@ -379,6 +379,9 @@ pub enum Actor {
     /// torpor too, if the card's type fits: a combatant, or during another
     /// Methuselah's action, unlocked or woken (Abandoning the Flesh; D18).
     BurningVampire,
+    /// The vampire a passed blood hunt would burn, as its controller answers
+    /// the burn (Lay Low; ANK 20170531).
+    HuntedVampire,
     /// Any Methuselah but the vampire's controller, no minion; the vampire
     /// the ability's host (Chas Giovanni Tello: "any other Methuselah can").
     OtherMethuselahOfHost,
@@ -1590,6 +1593,9 @@ pub enum Requirement {
     /// The actor just diablerized a vampire of capacity n or more (Blade
     /// Clot).
     DiablerizedCapacityAtLeast(u8),
+    /// After a diablerie: the victim's capacity was more than twice the
+    /// diablerist's (Subdued by the Blood; LSJ 20090415: before it).
+    DiablerizedAboveTwiceDiablerist,
     /// The actor is a base vampire, unmerged (Epiphany).
     ActorUnmergedBase,
     /// The action targets a minion of this clan its player controls (Joseph
@@ -2977,6 +2983,12 @@ pub enum Requirement {
     ControlledByActive,
     /// No combat is under way (War Ghoul).
     NotInCombat,
+    /// The target's control is about to change to the acting Methuselah, by
+    /// their action (Sound of a Breaking Oath: "an action to steal").
+    TargetStolenByAction,
+    /// The actor is in the combat under way (Lay Low's combat card, ANK
+    /// 20261125).
+    ActorInCombat,
     /// The current block has not been answered by continuing the action as
     /// if unblocked already (Crypt's Sons: once per block).
     NotContinued,
@@ -3076,6 +3088,12 @@ pub enum Requirement {
     /// The target vampire diablerized a vampire of the acting vampire's
     /// clan since the player's last turn (Community Justice; LSJ 20020429).
     TargetDiablerizedActorClanSinceYourLastTurn,
+    /// The target burned a non-Red List vampire the user controlled, since
+    /// the user's last turn ended (Rubicon; LSJ 20020429, 20090923).
+    TargetBurnedYourVampireSinceYourLastTurn,
+    /// The target follows no path, printed, chosen or a Path card ("a
+    /// vampire can have only one path": Path of the Void; RTR 20250612).
+    TargetFollowsNoPath,
     /// The target minion successfully bled for at least `min` since the
     /// user's last turn (its current turn counting; LSJ 20020429), the user
     /// bled if `against_you` (Public Enemy, Retribution).
@@ -4394,6 +4412,9 @@ pub enum RefEffect {
         /// Unless the calling vampire is of this clan, every vampire of the
         /// clan in play locks, torpor too (Praxis Seizure: Istanbul).
         locks_clan_unless_of: Option<&'static str>,
+        /// The card goes instead on the vampire of this name in play, if
+        /// of this sect (Crusade: Aragon's Lucita).
+        instead_on: Option<(&'static str, crate::crypt::Sect)>,
     },
     /// The political action card is put in play, its caller's (Raising the
     /// Portcullis).
@@ -4607,6 +4628,18 @@ pub enum PerMinion {
 }
 
 impl RefEffect {
+    /// Whom `PutOnCaller` puts its card on: the caller, or the vampire it
+    /// goes to instead (Crusade: Aragon's Lucita).
+    pub fn caller_recipient(self, st: &GameState, caller: MinionId) -> MinionId {
+        match self {
+            RefEffect::PutOnCaller {
+                instead_on: Some((name, sect)),
+                ..
+            } => st.in_play_named_of_sect(name, sect).unwrap_or(caller),
+            _ => caller,
+        }
+    }
+
     /// Burned unless each Methuselah repays its pool cost (`RefStep::Choose`
     /// one keep at a time).
     pub fn keeps_by_repaying(self) -> bool {
@@ -4735,7 +4768,8 @@ impl ReferendumDef {
             _ => None,
         };
         let may_gain = |m: MinionId| title.is_none_or(|t| st.may_gain_title(m, t));
-        if matches!(self.effect, RefEffect::PutOnCaller { .. }) && !may_gain(actor) {
+        let recipient = self.effect.caller_recipient(st, actor);
+        if matches!(self.effect, RefEffect::PutOnCaller { .. }) && !may_gain(recipient) {
             return false;
         }
         let on_chosen = matches!(self.effect, RefEffect::PutOnChosen { .. });
@@ -7032,6 +7066,20 @@ pub enum Modifier {
     /// The bearer cannot use ranged weapons, holding them still (Gargoyle
     /// Slave; `GameState::weapon_unusable`).
     HostNoRangedWeapons,
+    /// Text the card gives its bearer, read as the bearer's own printed text
+    /// (`GameState::printed_mod`; Imperator's Blood Hunt plays and votes).
+    BearerPrints(&'static [Printed]),
+    /// The bearer plays other copies of the cards stored on this card as if
+    /// it had the Discipline required, either level, one requirement a play
+    /// (Inceptor; LSJ 20090508, 20100317, 19980303).
+    BearerPlaysStoredNamesAsIf,
+    /// An action stealing the bearer burns it instead, the acting minion
+    /// taking n unpreventable damage (Sound of a Breaking Oath; LSJ
+    /// 20080205: control never changes; LSJ 20080206: any such action).
+    StealReplacedByBurn(u8),
+    /// Burned as its bearer commits diablerie (Path of the Void: "Burn this
+    /// card if this vampire commits diablerie"; an Amaranth's too).
+    BurnsAsBearerDiablerizes,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -7113,6 +7161,18 @@ pub fn grants_intercept(effects: &[Effect]) -> bool {
         Effect::If { then, .. } => grants_intercept(std::slice::from_ref(then)),
         _ => false,
     })
+}
+
+/// The zones a search onto a card takes from (`Effect::SearchStore`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum StoreFrom {
+    /// Up to n, from the library (Black Market Cache).
+    Library,
+    /// Up to n, from the library and the ash heap (Mokolé Blood).
+    LibraryAndAsh,
+    /// Exactly n while there are any, from the hand (replaced), the ash heap
+    /// and the library (Inceptor: "put three cards"; ANK 20220903).
+    HandAshOrLibrary,
 }
 
 /// Effect primitives; `X` is the play's terms.
@@ -7244,6 +7304,19 @@ pub enum Effect {
     BloodToTargetX,
     /// Lock the target card in play (Powerbase: Savannah's cost).
     LockTargetCard,
+    /// The steal of the target under way is replaced: the target burned,
+    /// the acting minion taking n unpreventable damage (Sound of a Breaking
+    /// Oath's reaction; `Modifier::StealReplacedByBurn`).
+    StealReplacedByBurnNow(u8),
+    /// After a diablerie: the victim back from the ash heap to its owner's
+    /// ready region, the diablerist's blood moved to it, the diablerist
+    /// removed from the game (Subdued by the Blood; the victim's old cards
+    /// and counters lost, LSJ 20081120).
+    DiablerieUndone,
+    /// Unlock the target card in play; if it did, neither it nor this card
+    /// unlocks as normal on its controller's next unlock phase (House of
+    /// Sorrow).
+    UnlockTargetCardBothSkipNext,
     /// Ashur Tablets' three-copy payoff, checked as a copy enters play; the
     /// cards chosen then (LSJ 20091030).
     AshurTablets,
@@ -8409,9 +8482,9 @@ pub enum Effect {
     /// so (Eulogio Sánchez de los Reyes; Maris Streck without).
     ReorderTop { n: u8, unlock: bool },
     /// An ability's look at and reorder of the top n library cards, then
-    /// their move to the bottom if its user so chooses (St. Patrick's
-    /// Cathedral).
-    ReorderTopMayBottom(u8),
+    /// their move to the bottom if `may_bottom` and its user so chooses (St.
+    /// Patrick's Cathedral; The Marrakesh Codex without).
+    ReorderTopOfLibrary { n: u8, may_bottom: bool },
     /// After resolution, the actor may burn n blood to unlock the acting
     /// ally (Gifts From Hereafter [DOM]/[OBL]).
     UnlockActingForActorBlood(u8),
@@ -9573,6 +9646,9 @@ pub enum Effect {
     LockChosen,
     /// Put this card on the target card in play (Blood Tempering).
     PutOnTargetCard,
+    /// Put this card on the card in play the action under way targets, a
+    /// reaction's (Salt of Thoth).
+    PutOnActionTargetCard,
     /// The prey burns `per` pool for each card of this name the player
     /// controls, then those burn (Harmony).
     PreyBurnsPoolPerNamed { name: &'static str, per: u8 },
@@ -9763,15 +9839,15 @@ pub enum Effect {
     /// Move the top n library cards onto this card, out of play, as many as
     /// there are (Shilmulo Tarot; rules-qa 11.2).
     StoreTopCards(u8),
-    /// Search up to n cards matching `filter`, from the library (shuffled
-    /// after) and, with `ash`, the ash heap, onto this card, then contest
-    /// (spec §1.13.2); none, burned (rules-qa 11.3). Black Market Cache
-    /// once replaced (rules-qa 12.4, `resolve_play`); Mokolé Blood as
-    /// equipped, before its contest (`put_equipment`; ANK 20221028).
+    /// Search up to n cards matching `filter`, from the zones `from` names
+    /// (the library shuffled after), onto this card, then contest (spec
+    /// §1.13.2); none, burned (rules-qa 11.3). Black Market Cache once
+    /// replaced (rules-qa 12.4, `resolve_play`); Mokolé Blood as equipped,
+    /// before its contest (`put_equipment`; ANK 20221028); Inceptor.
     SearchStore {
         n: u8,
         filter: CardFilter,
-        ash: bool,
+        from: StoreFrom,
     },
     /// Draw-alternative rider: burn this card as its last card is drawn
     /// (Black Market Cache).
@@ -11495,7 +11571,8 @@ pub enum Effect {
     EmployFromOwnAsh(CardFilter),
     /// Master-phase rider: the host's controller discards a hand card
     /// matching the filter, replaced at once, or the host locks
-    /// (`Interrupt::LockOrDiscard`'s `of`; Pariah).
+    /// (`Interrupt::LockOrDiscard`'s `of`; Pariah; at the unlock phase, a
+    /// card's: Path of the Void).
     DiscardOfElseLockHost(CardFilter),
     /// Its user looks at the top n cards of their prey's library (Tiberius,
     /// The Scandalmonger; Steam Tunnels).
@@ -13496,6 +13573,27 @@ pub fn name_stats(card: u16) -> StatSet {
     })[card as usize]
 }
 
+/// A stat some card's borne text prints (`Modifier::BearerPrints`), found
+/// from the definitions once: `GameState::printed_mod` skips the layers for
+/// every other stat.
+pub fn borne_printable(stat: Stat) -> bool {
+    static SET: std::sync::OnceLock<StatSet> = std::sync::OnceLock::new();
+    let set = SET.get_or_init(|| {
+        let mut set = [0; 4];
+        for d in defs::DEFS.iter() {
+            for e in d.modes.iter().flat_map(|m| m.effects) {
+                if let Effect::Layer(Modifier::BearerPrints(text)) = e {
+                    for p in *text {
+                        set[p.stat as usize / 64] |= 1 << (p.stat as usize % 64);
+                    }
+                }
+            }
+        }
+        set
+    });
+    holds_stat(set, stat)
+}
+
 /// `gate` (`GameState::printable`), if any, widened to what crypt card
 /// `card`'s name prints: a minion of that card entering play.
 pub fn widen(gate: &mut Option<StatSet>, card: u16) {
@@ -14043,7 +14141,11 @@ fn disciplines_met(st: &GameState, m: MinionId, card: u16, mi: usize, paid: bool
     }
     // A paid "as if" (Amulet of Temporal Perception, Infernal Familiar) is
     // a grant too.
-    let grant = |t: &str| lent(t) || paid && vampire && !st.grant_payers(m, t).is_empty();
+    let grant = |t: &str| {
+        lent(t)
+            || paid && vampire && !st.grant_payers(m, t).is_empty()
+            || st.plays_stored_name(m, card)
+    };
     if lib.combo || multi {
         // Grants meet one missing requirement at most, however many (LSJ
         // 20011217, LSJ 20020218).
@@ -14103,6 +14205,9 @@ pub fn holds(
         | Requirement::TargetConvictionUnplayed
         | Requirement::TargetDiablerieSinceYourLastTurn
         | Requirement::TargetDiablerizedActorClanSinceYourLastTurn
+        | Requirement::TargetBurnedYourVampireSinceYourLastTurn
+        | Requirement::TargetStolenByAction
+        | Requirement::TargetFollowsNoPath
         | Requirement::TargetBledSinceYourLastTurn { .. }
         | Requirement::TargetUntitled
         | Requirement::TargetInfernal
@@ -14282,8 +14387,8 @@ pub fn holds(
         }),
         Requirement::DirectedAtCard(filters) => action.is_some_and(|a| {
             a.directed_seat(st).is_some()
-                && matches!(a.target, Target::Card(c)
-                    if filters.iter().any(|f| f.matches(st.cards[c.index()].card)))
+                && a.target_card()
+                    .is_some_and(|c| filters.iter().any(|f| f.matches(st.cards[c.index()].card)))
         }),
         Requirement::BlockingActingOfSect(sect) => action.is_some_and(|a| {
             a.blocker.is_some()
@@ -15727,9 +15832,10 @@ pub fn holds(
                     .any(|m| st.minions[m.index()].owner == seat)
         }),
         Requirement::DirectedAtYourCard(filters) => action.is_some_and(|a| {
-            matches!(a.target, Target::Card(c)
-                if st.card_controller(c) == seat
-                    && filters.iter().any(|f| f.matches(st.cards[c.index()].card)))
+            a.target_card().is_some_and(|c| {
+                st.card_controller(c) == seat
+                    && filters.iter().any(|f| f.matches(st.cards[c.index()].card))
+            })
         }),
         Requirement::DirectedAtYourAlly => action.is_some_and(|a| {
             a.directed_seat(st) == Some(seat)
@@ -15754,6 +15860,9 @@ pub fn holds(
         | Requirement::ControlledByActive
         | Requirement::CardLocked => true, // engine / card / target predicates
         Requirement::NotInCombat => combat.is_none(),
+        Requirement::ActorInCombat => combat
+            .zip(actor)
+            .is_some_and(|(c, m)| c.side_of_minion(m).is_some()),
         Requirement::NotContinued => action.is_some_and(|a| !a.continued),
         Requirement::ActingReady => action.is_some_and(|a| st.minions[a.acting.index()].ready()),
         Requirement::NotInDamageResolution => combat.is_none_or(|c| {
@@ -16228,6 +16337,10 @@ pub fn holds(
                 crate::state::MinionKind::Vampire(_)
             )
         }),
+        Requirement::DiablerizedAboveTwiceDiablerist => action.is_some_and(|a| {
+            matches!(a.state, ActionState::AfterDiablerie(..))
+                && st.victim_capacity as u16 > 2 * st.diablerist_capacity.0 as u16
+        }),
         Requirement::DiablerizedCapacityAtLeast(n) => action.is_some_and(|a| match a.state {
             ActionState::AfterDiablerie(d, _) => Some(d) == actor && st.victim_capacity >= n,
             _ => false,
@@ -16433,6 +16546,9 @@ pub fn holds_for_minion(
         Requirement::TargetControlAboutToChange => st
             .control_change
             .is_some_and(|c| c.minion == m && c.from == seat),
+        Requirement::TargetStolenByAction => st
+            .control_change
+            .is_some_and(|c| c.minion == m && c.from == seat && st.stealing_action(c.to).is_some()),
         Requirement::TargetAboutToEnterCombat => action.is_some_and(|a| {
             let blocked = matches!(a.state, crate::actions::ActionState::Blocked(b)
                 if a.acting == m || b == m);
@@ -16458,6 +16574,12 @@ pub fn holds_for_minion(
                     .iter()
                     .any(|&(t, c)| t > st.seats[seat.index()].previous_turn && c == Some(k))
             }),
+        Requirement::TargetBurnedYourVampireSinceYourLastTurn => v
+            .burned_vampires
+            .0
+            .iter()
+            .any(|&(t, s)| t > st.seats[seat.index()].previous_turn && s == seat),
+        Requirement::TargetFollowsNoPath => !st.follows_a_path(m),
         Requirement::TargetBledSinceYourLastTurn { min, against_you } => {
             v.bleeds.iter().any(|&(t, bled, n)| {
                 t > st.seats[seat.index()].previous_turn
@@ -16955,6 +17077,7 @@ pub fn holds_for_card_target(
         }
         // Unlocked, and not a card of that name (Powerbase: Savannah).
         Requirement::TargetUnlocked => !c.locked,
+        Requirement::TargetLocked => c.locked,
         Requirement::TargetNotNamed(n) => LIBRARY[c.card as usize].name != n,
         // A card on a locked non-anarch minion of the predator or prey
         // (Smear Campaign).
@@ -17019,8 +17142,7 @@ pub fn holds_for_card(
                 && c.host.is_some_and(|h| a.target_minions().any(|t| t == h))
         }),
         Requirement::DirectedAtCardItIsOn => action.is_some_and(|a| {
-            a.directed_seat(st).is_some()
-                && c.on_card.is_some_and(|on| a.target == Target::Card(on))
+            a.directed_seat(st).is_some() && c.on_card.is_some_and(|on| a.target_card() == Some(on))
         }),
         Requirement::CardControllerActive => st.card_controller(id) == st.active,
         Requirement::HostOutOfPlay => c.host.is_some_and(|h| {

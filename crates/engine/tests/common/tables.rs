@@ -370,6 +370,7 @@ pub fn table(seed: u64, slice: &[&str], extra: &[&str]) -> Engine {
             contested: false,
             out_of_play: false,
             locked: false,
+            skip_unlock: Default::default(),
             counters: 2,
             stored: Default::default(),
             effect_only: false,

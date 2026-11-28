@@ -30,54 +30,49 @@ fn from() -> u32 {
     std::env::var("HOST_SEED_FROM").map_or(1, |s| s.parse().unwrap())
 }
 
-/// Seeds past the default a deeper sweep failed on, kept: Mask of a Thousand
-/// Faces (145), Victor Pelletier's price (289), the strikes shown after an undo
-/// (137), Spiritual Guidance's play from the ash heap (137); and the table kept
-/// from the events: a vampire banished and back between two views (47), one
-/// influenced into a contest (137), a unique ally played into one (328), a
-/// contested minion's cards (137), a merge (47), training counters (499), a
-/// vampire moved within its uncontrolled region (299), two Methuselahs ousted
-/// at once (2382), a unique card put into a contest (289), a vampire's excess
-/// drained in one (137), an action's intercept changed between two views (143),
-/// a play canceled as it is announced (3572: Andrew Stuart), a cost reduced by
-/// a lasting effect whose card is in the ash heap (139: Inner Essence); and the
-/// causes a deeper sweep found missing: blood to an uncontrolled vampire (375),
-/// a diablerie in a torpor block (321), Yawp Court's yawp (591), a burn to
+/// Seeds kept for a cause a deeper sweep met, each re-probed on its own as
+/// the catalog changes (those at 40 or below play in the default sweep):
+/// Mask of a Thousand Faces (183), Victor Pelletier's price (251), the strikes
+/// shown after an undo (1), Spiritual Guidance's play from the ash heap (178);
+/// and the table kept from the events: a vampire banished and back between
+/// two views (47), one influenced into a contest, a unique ally or card put
+/// into one, a contested minion's cards (31), a merge (32), training counters
+/// (123), a vampire moved within its uncontrolled region (373), two
+/// Methuselahs ousted at once (13), a vampire's excess drained in one (137),
+/// an action's intercept changed between two views (143), a play canceled as
+/// it is announced (273: Andrew Stuart), a cost reduced by a lasting effect
+/// whose card is in the ash heap (168: Inner Essence); and the causes a
+/// deeper sweep found missing: blood to an uncontrolled vampire (375), a
+/// diablerie in a torpor block (1), Yawp Court's yawp (451), a burn to
 /// prevent (2355), a rider fired as its bearer blocks (1733), a diseased
-/// vampire's paid infernal unlock (1320), Assad Salhoum's blood as he blocks
-/// (589), Amelia's or Jason's after-combat burn (766), Burning Touch's burn as
-/// its action is blocked (1057), a searched ally paid once its cost reductions
-/// are asked (1302), a Gehenna rider's pool burn (358: Afifa, The Herald); and
-/// the view paths the events missed: an ally stolen for good (1717:
+/// vampire's paid infernal unlock (1), Assad Salhoum's blood as he blocks
+/// (1183), Amelia's or Jason's after-combat burn (604), Burning Touch's burn
+/// as its action is blocked (376), a searched ally paid once its cost
+/// reductions are asked (1302), a Gehenna rider's pool burn (229: Afifa, The
+/// Herald); and the view paths the events missed: an ally stolen for good (1:
 /// Entrancement), a contested vampire's capacity (5419), Call the Great Beast
-/// become a vampire (1413), a card burned to an ousted owner's ash heap (342,
-/// 445: Disarm), an open hand and cards into it (265, 153), a card drawn face
-/// up into another's hand and gone again (224: Agaitas), a merged vampire's
-/// traits lost (397: Valerius Maior, Hell's Fool); and a line naming no minion:
-/// an advanced vampire merged before a view (472: Helena (ADV)), Anathema's
-/// pool (332); and a marker gone as a vampire returns (2493: Descent into
-/// Darkness); and an action its Methuselah's oust ended mid-way (220: .44
-/// Magnum paid with the last pool), one whose referendum ended the game, its
-/// card out of limbo (2742: Kine Resources Contested); and a minion's title
-/// changed between two views (47); and a turn begun with its skip asked (353:
-/// First Tradition: The Masquerade); and a block attempt its action's end cut
-/// short, told failed before it (742: Shadow Play burning Nocturn); and a
-/// created vampire banished with a card on it (488: Trophy: Progeny); and
-/// an action in another's turn after an as-played window (944: Madness
-/// Network), a neighbour's contest yielded (987: Mina Grotius), a trophy in
-/// play become a vampire (1081: Trophy: Progeny); and an action shown alike
-/// after another ended (837: a hunt again); and an acting vampire merged
-/// mid-action, named as it was before (417: Epiphany on Kemintiri), a
-/// contested card on a minion taken (48: Praxis Seizure: Amsterdam on Uriah
-/// Winter), a nameless ghoul token (1413: Absimiliard's Army), a vampire
-/// into its predator's control as it enters (517: Parmenides), a lasting
-/// effect on no minion entering and burned (642: Deploy the Hand's target
-/// counters), a combat the game's end cut short (798: Direct Intervention
-/// paid with the last pool).
-const KEPT: [u32; 48] = [
-    47, 48, 137, 139, 143, 145, 153, 220, 224, 265, 289, 299, 321, 328, 332, 342, 353, 358, 375,
-    397, 417, 445, 472, 488, 499, 517, 589, 591, 642, 742, 766, 798, 837, 944, 987, 1057, 1081,
-    1302, 1320, 1413, 1717, 1733, 2355, 2382, 2493, 2742, 3572, 5419,
+/// become a vampire (2702), an open hand and cards into it (97, 229), a merged
+/// vampire's traits lost (2979: Valerius Maior, Hell's Fool); and a line
+/// naming no minion: an advanced vampire merged before a view (35), Anathema's
+/// pool (1); and an action its Methuselah's oust ended mid-way (1), one whose
+/// referendum ended the game, its card out of limbo (462: Kine Resources
+/// Contested); and a minion's title changed between two views (47); and a
+/// turn begun with its skip asked (353: First Tradition: The Masquerade); and
+/// a block attempt its action's end cut short (1: Shadow Play); and a created
+/// vampire banished with a card on it, a trophy in play become a vampire (731:
+/// Trophy: Progeny); and an action in another's turn after an as-played window
+/// (305: Madness Network), a neighbour's contest yielded (66: Mina Grotius);
+/// and an action shown alike after another ended (1: a hunt again); and an
+/// acting vampire merged mid-action, named as it was before (4173: Epiphany),
+/// a contested card on a minion taken (2926: Praxis Seizure: Amsterdam), a
+/// nameless ghoul token (673: Absimiliard's Army), a vampire into its
+/// predator's control as it enters (298: Parmenides), a lasting effect on no
+/// minion entering and burned (1481: Deploy the Hand's target counters), a
+/// combat the game's end cut short (5922); and a banished vampire's card back
+/// in play with the cards stored on it (4314: Inceptor).
+const KEPT: [u32; 35] = [
+    47, 66, 97, 123, 137, 143, 168, 178, 183, 229, 251, 273, 298, 305, 353, 373, 375, 376, 451,
+    462, 604, 673, 731, 1183, 1302, 1481, 1733, 2355, 2702, 2926, 2979, 4173, 4314, 5419, 5922,
 ];
 
 /// The sweep's seeds: `HOST_SEED_FROM` to `HOST_SEEDS` (40), the kept

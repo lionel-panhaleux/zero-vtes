@@ -268,9 +268,9 @@ mod tests {
                 n if PRECONS.iter().any(|p| p.0 == n) => (12..=12, 77..=77),
                 n if ANNIVERSARY_PRECONS.iter().any(|p| p.0 == n) => (12..=12, 88..=88),
                 n if SABBAT_PRECONS.iter().any(|p| p.0 == n) => (12..=12, 77..=77),
-                // Tournament-legal (tournament rules: crypt 12+, library
-                // 60–90).
-                _ => (12..=40, 60..=90),
+                // Tournament-legal (tournament rules 6.2: crypt 12+, library
+                // 60–90; rulebook: "no maximum limit" on the crypt).
+                _ => (12..=usize::MAX, 60..=90),
             };
             assert!(crypt_sizes.contains(&crypt.len()), "{}", deck.name);
             assert!(sizes.contains(&library.len()), "{}", deck.name);

@@ -3827,6 +3827,24 @@ ADDED_BATCHES = [
         201490: "Yorik (G2)",
         201497: "Zachary (G2)",
     },
+    # Round 37: the promo-only cards, the last of the pool (owner,
+    # 2026-11-09: "We aim to add all the cards ultimately."; the cards
+    # board's last line).
+    {
+        100361: "Cloak of the Abalone",
+        100452: "Crusade: Aragon",
+        100942: "House of Sorrow",
+        100960: "Imperator",
+        100969: "Inceptor",
+        101075: "Lay Low",
+        101172: "The Marrakesh Codex",
+        101372: "Path of the Void",
+        101647: "Rogue",
+        101657: "Rubicon",
+        101674: "Salt of Thoth",
+        101837: "Sound of a Breaking Oath",
+        101890: "Subdued by the Blood",
+    },
 ]
 ADDED_CARDS = {k: v for batch in ADDED_BATCHES for k, v in batch.items()}
 
@@ -4014,6 +4032,9 @@ RIDERS = [
 # Timing windows: an explicit printed play point. Generic windows: legality
 # derived from the effect (stealth/intercept, bleed modifier, bleed reduction).
 COMBAT_TIMING = [
+    # "Only usable when a blood hunt referendum passes and would burn this
+    # anarch" (Lay Low): a combat card after an Amaranth (ANK 20261125).
+    (r"blood hunt referendum passes and would burn this", "BLOOD_HUNT_WOULD_BURN"),
     # "Before range is chosen" (Disguised Weapon) is the same moment.
     (r"before range is (determined|chosen)", "COMBAT_BEFORE_RANGE"),
     # After range, before strikes (Haymaker), as Immortal Grapple.
@@ -4108,6 +4129,8 @@ ASH_PLAY_WINDOWS = ["COMBAT_BEFORE_RANGE", "COMBAT_DETERMINE_RANGE", "COMBAT_BEF
                     "COMBAT_END_OF_ROUND", "COMBAT_WOULD_END", "COMBAT_UNTIMED"]
 
 MODIFIER_TIMING = [
+    # … and an action modifier in its own action (Lay Low; ANK 20170531).
+    (r"blood hunt referendum passes and would burn this", "BLOOD_HUNT_WOULD_BURN"),
     (r"as (an?|the|this)\b[^.]{0,60}?\bis announced", "ACTION_AS_ANNOUNCED"),
     # "Only usable when the action is announced" (Shell Game); "when the
     # action to recruit a mortal ally is announced" (Ghouled).
@@ -4234,6 +4257,12 @@ REACTION_TIMING = [
     # (Redline); "about to enter combat": as a block succeeds, blocks
     # declined, or the combat Psyche! queued (Obedience's windows).
     (r"control of a vampire you control is about to change", "CONTROL_ABOUT_TO_CHANGE"),
+    # "Play when an action to steal a minion you control is successful"
+    # (Sound of a Breaking Oath): the change about to happen, replaced.
+    (r"play when an action to steal a minion you control is successful", "CONTROL_ABOUT_TO_CHANGE"),
+    # "Play when a vampire diablerizes …, before the blood hunt referendum"
+    # (Subdued by the Blood).
+    (r"play when a vampire diablerizes", "ACTION_AFTER_DIABLERIE"),
     (r"a vampire you control is about to enter combat", "ACTION_BLOCKED"),
     (r"a vampire you control is about to enter combat", "ACTION_BLOCKS_DECLINED"),
     (r"a vampire you control is about to enter combat", "ACTION_QUEUED_COMBAT"),

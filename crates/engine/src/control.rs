@@ -174,6 +174,14 @@ impl Engine {
         if from == to {
             return;
         }
+        let instead = self.state.borne(m).find_map(|l| match l.modifier {
+            crate::cards::Modifier::StealReplacedByBurn(n) => Some(n),
+            _ => None,
+        });
+        if let Some(n) = instead.filter(|_| self.state.stealing_action(to).is_some()) {
+            self.steal_burns_instead(m, to, n);
+            return;
+        }
         self.state.control_change = Some(ControlChange {
             minion: m,
             from,
@@ -182,9 +190,27 @@ impl Engine {
             playing: false,
             stopped: false,
         });
-        if self.control_plays(from).is_empty() {
+        // An action card's effect, the action out of `Engine::action`: its
+        // reactions read once it is back (`settle_control_change`).
+        let later = self.action.is_none()
+            && self.state.acting.is_some()
+            && self.holds_card_for(from, crate::cards::Window::ControlAboutToChange);
+        if !later && self.control_plays(from).is_empty() {
             self.state.control_change = None;
             self.change_control(m, to, term);
+        }
+    }
+
+    /// An action of `to` stealing `m` burns it instead, its acting minion
+    /// taking `n` unpreventable damage (Sound of a Breaking Oath; LSJ
+    /// 20080205).
+    pub(crate) fn steal_burns_instead(&mut self, m: MinionId, to: SeatId, n: u8) {
+        let acting = self.state.stealing_action(to);
+        if self.state.minions[m.index()].present() {
+            self.burn_minion(m);
+        }
+        if let Some(a) = acting.filter(|a| self.state.minions[a.index()].present()) {
+            self.damage_out_of_combat(a, n, false);
         }
     }
 
@@ -578,7 +604,7 @@ impl Engine {
                 if !a.ask.saved && self.state.minions[m.index()].present() {
                     self.lost_together(|e| {
                         if let Some(by) = by {
-                            e.red_list_burned(by, m);
+                            e.burned_by(by, m);
                         }
                         e.burn_minion(m);
                     });
@@ -845,6 +871,14 @@ impl Engine {
             None => {}
         }
         any
+    }
+
+    /// `Actor::HuntedVampire` for `seat`: the vampire the blood hunt would
+    /// burn, `seat`'s, `seat` answering it.
+    pub(crate) fn hunted_vampire(&self, seat: SeatId) -> Option<MinionId> {
+        let (m, a) = self.ask(Wait::Hunt)?;
+        let v = &self.state.minions[m.index()];
+        (a.order.first() == Some(&seat) && v.present() && v.owner == seat).then_some(m)
     }
 
     /// `Actor::BurningVampire` for `seat`; `locked_ok`: "usable by a locked

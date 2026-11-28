@@ -1134,8 +1134,8 @@ impl Prompt<'_> {
                 "steal_pool" => "how much pool to steal".into(),
                 "x_counters" => "how many counters to use".into(),
                 "life_from_target" => format!("how much blood to move from {}", self.minion()?),
-                "ash_card" => "a card in your ash heap".into(),
-                "hand_card" => "a card from the hand".into(),
+                "ash_card" => "the card in your ash heap".into(),
+                "hand_card" => "the card from the hand".into(),
                 "hold_target" => match self.card() {
                     Some(c) => format!("the vampire who gets {c}"),
                     None => "the vampire who gets the card".into(),

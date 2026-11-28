@@ -445,6 +445,19 @@ impl Engine {
         self.state.seats[s.index()].pool <= 0
     }
 
+    /// The vampire at `k` in `s`'s crypt ash heap back in `s`'s ready
+    /// region with `blood`, a new minion, contesting as any entering one.
+    pub(crate) fn ash_vampire_enters(&mut self, s: SeatId, k: usize, blood: u8) -> MinionId {
+        let seat = &mut self.state.seats[s.index()];
+        let (card, copy) = seat.ash_crypt.take(k);
+        seat.unmark_burned(copy);
+        let forced = self.state.controls_copy(s, card);
+        let m = self.add_minion(s, card, blood, false);
+        self.state.minions[m.index()].copy = crate::copies::Untracked(copy);
+        self.vampire_entered(s, m, card, forced);
+        m
+    }
+
     /// A crypt card just put in play as `s`'s vampire `m`: its entry
     /// effects, then any contest (influenced out, or put in play: Summon
     /// History); `forced`: another copy already controlled.

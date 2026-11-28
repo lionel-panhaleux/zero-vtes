@@ -5448,6 +5448,7 @@ impl Engine {
             let id = CardId(ci as u32);
             if self.state.cards[ci].in_play
                 && self.state.card_controller(id) == s
+                && std::mem::take(&mut self.state.cards[ci].skip_unlock.0) == 0
                 && !self.state.layers.iter().any(|l| {
                     l.source == id
                         && l.modifier == crate::cards::Modifier::CardDoesNotUnlock

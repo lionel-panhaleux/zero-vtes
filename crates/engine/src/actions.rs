@@ -1579,6 +1579,17 @@ impl ActionCtx {
         }
     }
 
+    /// The card in play the action targets: its card target, or the card a
+    /// granted burn or steal of it is of ("Vampires can steal this
+    /// location": Detect Authority, Salt of Thoth read it).
+    pub fn target_card(&self) -> Option<CardId> {
+        match (self.kind, self.target, self.source) {
+            (_, Target::Card(c), _) => Some(c),
+            (ActionKind::BurnCard | ActionKind::StealCard, _, Some(s)) => Some(s.card()),
+            _ => None,
+        }
+    }
+
     /// Is the action aimed at `m` or at a card on it: a minion it targets,
     /// a card on `m` it targets, burns or steals (Rabbat).
     pub fn aims_at(&self, st: &crate::state::GameState, m: MinionId) -> bool {
@@ -6816,10 +6827,22 @@ impl Engine {
         if let (true, Some(a)) = (barred, self.action.as_mut()) {
             a.no_blood_hunt = true;
         }
+        // Path of the Void: burned as its vampire diablerizes.
+        let burn: Vec<CardId> = self
+            .state
+            .borne(diablerist)
+            .filter(|l| l.modifier == cards::Modifier::BurnsAsBearerDiablerizes)
+            .map(|l| l.source)
+            .collect();
+        for c in burn {
+            self.burn_card_in_play(c);
+        }
         // Read for Blade Clot as the diablerist's player (Orun's).
         let by = self.state.minions[diablerist.index()].owner;
         self.state.victim_capacity = self.state.capacity_by(victim, by).unwrap_or(0);
-        self.red_list_burned(diablerist, victim);
+        self.state.diablerist_capacity =
+            crate::state::Unhashed(self.state.capacity_by(diablerist, by).unwrap_or(0));
+        self.burned_by(diablerist, victim);
         // Regent: to a Sabbat diablerist, before the victim burns (and the
         // blood hunt is called).
         if self.state.sect_of(diablerist) == Some(crate::crypt::Sect::Sabbat) {
@@ -7040,10 +7063,16 @@ impl Engine {
         }
     }
 
-    /// `by` is burning Red List `victim`: its controller may award a trophy
+    /// `by` is burning `victim`: a non-Red List vampire is recorded on `by`
+    /// (Rubicon); for a Red List one, `by`'s controller may award a trophy
     /// (rulebook "Red List"), before any blood hunt.
-    pub(crate) fn red_list_burned(&mut self, by: MinionId, victim: MinionId) {
-        if self.state.is_red_list(victim) && self.state.minions[by.index()].is_vampire() {
+    pub(crate) fn burned_by(&mut self, by: MinionId, victim: MinionId) {
+        let red_list = self.state.is_red_list(victim);
+        if !red_list && self.state.minions[victim.index()].is_vampire() {
+            let entry = (self.state.turn, self.state.minions[victim.index()].owner);
+            self.state.minions[by.index()].burned_vampires.0.push(entry);
+        }
+        if red_list && self.state.minions[by.index()].is_vampire() {
             let seat = self.state.minions[by.index()].owner;
             self.interrupts.push(crate::draws::Interrupt::AwardTrophy {
                 seat,
@@ -13990,17 +14019,17 @@ impl Engine {
             .effects
             .iter()
             .find_map(|e| match *e {
-                Effect::SearchStore { n, filter, ash } => Some((n, filter, ash)),
+                Effect::SearchStore { n, filter, from } => Some((n, filter, from)),
                 _ => None,
             });
         match (in_play, search) {
-            (Some(card), Some((left, filter, ash))) => {
+            (Some(card), Some((left, filter, from))) => {
                 self.interrupts.push(crate::draws::Interrupt::StoreSearch {
                     seat,
                     card,
                     left,
                     filter,
-                    ash,
+                    from,
                 })
             }
             (Some(id), None) => self.enter_library_contest(id),

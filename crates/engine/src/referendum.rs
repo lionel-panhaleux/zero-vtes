@@ -3825,7 +3825,9 @@ impl Engine {
                 let a = self.action.as_ref().expect("political action");
                 let acting = a.acting;
                 let m = match effect {
-                    RefEffect::PutOnCaller { .. } => Some(a.acting),
+                    RefEffect::PutOnCaller { .. } => {
+                        Some(effect.caller_recipient(&self.state, a.acting))
+                    }
                     _ => self.chosen_still_legal(ctx),
                 };
                 let (seat, play) = (a.seat, a.card.expect("a political action card"));

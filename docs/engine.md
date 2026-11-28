@@ -124,7 +124,8 @@ AbilityUser { seat, host, actor }` (`plays.rs`) is the one answer to who
 uses an ability, read by the enumeration, `resolve_ability`'s header and
 every terms request; `use_ability` takes the seat that chose it.
 `ability_gate(seat, window, source, ability, user)` holds every check: the
-user's seat, phase requirements and phase uses, the limit ledger, cost bars
+user's seat, never a "steal this card" of the seat's own card (rules-qa
+90.4), phase requirements and phase uses, the limit ledger, cost bars
 (an ally pays no blood; `cards::plays_card_as_vampire`), each terms kind
 having an option (cards to discard: `GameState::discard_terms_met`; an
 equipment or retainer from hand; an ash heap card), `cb.allows_from`,
@@ -196,7 +197,9 @@ minion as `next_turn` sweeps it.
 `push_mode_layers`; `GameState::layer_active` suspends a contested card's, and a
 weapon's its bearer cannot use (`weapon_unusable`). Stats are read live through
 them (`in_play_layers`, `global`). Printed vampire text is not layered:
-`GameState::printed_mod` reads it live (§6.12).
+`GameState::printed_mod` reads it live (§6.12), beside the text a card gives
+its bearer as printed (`Modifier::BearerPrints`: Imperator's), read with its
+card present, never `layer_active` (which reads printed text: a loop).
 
 ## 3. Enforced and conventional
 
@@ -588,20 +591,21 @@ sources to the engine's conventions.
 
 - Unlock: DESIGN §10.7 (`Flow::Abilities`, `Pending`). Cards a Methuselah
   controls unlock in their unlock phase. Substitutions: `Minion.skip_unlock`,
-  `Modifier::CounterInsteadOfUnlock`, `HostDoesNotUnlock` (read on the
-  card's bearer: an ally's own card too, Cry Wolf); a card's own unlock
-  (`Effect::UnlockHost`, `HostBurnBloodToUnlock`) unlocks its bearer only
-  once every other such card on it was paid this phase
-  (`Engine::unlock_released`: two Nightmare Curses, 2 pool), a clan's hold
-  too (`Modifier::ClanDoesNotUnlock`, Children of Osiris: its
+  `CardInPlay::skip_unlock` (House of Sorrow, cleared by the controller's next
+  unlock phase), `Modifier::CounterInsteadOfUnlock`, `HostDoesNotUnlock` (read
+  on the card's bearer: an ally's own card too, Cry Wolf); a card's own unlock
+  (`Effect::UnlockHost`, `HostBurnBloodToUnlock`) unlocks its bearer only once
+  every other such card on it was paid this phase (`Engine::unlock_released`:
+  two Nightmare Curses, 2 pool), a clan's hold too
+  (`Modifier::ClanDoesNotUnlock`, Children of Osiris: its
   `Effect::TargetBurnsBloodToUnlock` once per Ministry a phase,
-  `Limit::PerPhaseEachTarget` keyed in `GameState::phase_uses_on`). A
-  clan's unlock toll adds to Extortion's (`Modifier::ClanBloodToUnlock`,
-  Whispers of the Nictuku); an unlock rider on the active Methuselah's
-  vampires of a clan (`Effect::ActiveClanBurnsBloodElseLocked`, Cultivated
-  Blood Shortage); Obsession's `Effect::BurnHostUnlessUnlockPaid` beside
-  Kindred Society Games' move. The rulebook burn option is a discard in any
-  unlock phase (`Seat::burn_option_used`).
+  `Limit::PerPhaseEachTarget` keyed in `GameState::phase_uses_on`). A clan's
+  unlock toll adds to Extortion's (`Modifier::ClanBloodToUnlock`, Whispers of
+  the Nictuku); an unlock rider on the active Methuselah's vampires of a clan
+  (`Effect::ActiveClanBurnsBloodElseLocked`, Cultivated Blood Shortage);
+  Obsession's `Effect::BurnHostUnlessUnlockPaid` beside Kindred Society Games'
+  move. The rulebook burn option is a discard in any unlock phase
+  (`Seat::burn_option_used`).
 - Unlock-phase effects (`start_unlock_effects`, `Flow::Abilities`): one
   ordered impulse sequence clockwise from the active Methuselah, who settles
   their mandatory effects (contest upkeep, every pending rider) in the order
@@ -842,7 +846,11 @@ sources to the engine's conventions.
   chosen Discipline (`Terms::Discipline`, any, one already superior a
   legal no-op) met at either level by its bearer in `disciplines_met`
   (`GameState::plays_chosen_as_superior`), its level unchanged for other
-  readers.
+  readers. `Modifier::BearerPlaysStoredNamesAsIf` (Inceptor): copies of the
+  cards stored on it met at either level in `disciplines_met`'s grant
+  (`GameState::plays_stored_name`), one requirement a play; a card such a
+  play brings in (Pack Alpha's retainer) met too, through
+  `employable_from`'s `via` (`stored_name_brings`), which its callers pass.
 - Blessed Audience [MEL]: `Terms::XMinionPicks { boost }` reads its filter
   without "younger" and makes a vampire pick younger than the actor's
   capacity raised by the points the oldest pick needs
@@ -1136,7 +1144,9 @@ sources to the engine's conventions.
   `DeclareAction(ActionKind::Diablerie)`, the card's target the victim, its
   printed stealth read like any action card's; `diablerie_card_text` applies
   what the card adds as the rulebook steps end, `diablerie_card_votes` its
-  votes as `ReferendumCtx::bonus`. Red List victims: `red_list_burned`.
+  votes as `ReferendumCtx::bonus`. Every burn by a minion: `burned_by` (a Red
+  List victim's trophy; a non-Red List vampire recorded in
+  `Minion::burned_vampires` for Rubicon).
 - A card's action toll (Enrage [PRE], `Modifier::HostActionToll`) joins the
   printed one in `action_toll`: masked as announced, paid at resolution,
   hunts and combat entries free; `ActionCtx::tolled` burns after the action.
@@ -2887,7 +2897,9 @@ sources to the engine's conventions.
   Pander): "gets n votes", the max over the copies, added to the rest.
 - `RefEffect::PutOnCaller::locks_clan_unless_of` (Praxis Seizure:
   Istanbul, Venice: the acting vampire's clan as it passes, the lock even
-  with the card not put on); `PutOnChosen::loses_title` (Wrath of the Inner
+  with the card not put on); `PutOnCaller::instead_on` (Crusade: Aragon's
+  Lucita, `RefEffect::caller_recipient`, read by the play's mask and the
+  effect alike); `PutOnChosen::loses_title` (Wrath of the Inner
   Circle: `lose_title` after the re-check, the capacity its mode layer);
   `BurnPerMinion::base` and `PerMinion::VampireOfClan` (Treaty of Tyre
   Enforced); `ChosenPrinceLosesCityToChosen` (the card placed with its
@@ -3416,10 +3428,12 @@ CryptAlly}`.
   the Name: `ChooseActorAndPicksUnlock` from `Terms::OwnOtherMinionsUpTo`,
   `Modifier::ChosenStat`, its unlock rider `LockChosen`), `on_card` (a card on
   a card: Magazine, Blood Tempering's and Ensconced's `PutOnTargetCard`, `by`
-  its player; an action at it read by `DirectedAtCardItIsOn`; Ensconced's burn
-  used by `by` itself, `Actor::AnyReadyVampire` with `ActingIsBy`), `stored`
-  (library cards held on it, burned with it to `stored_owner`'s ash heap if
-  set: The Erciyes Fragments' prey, Storage Annex's last storer), `counters`,
+  its player; an action at it read by `DirectedAtCardItIsOn`, through
+  `ActionCtx::target_card`, which also names the card of a granted burn or
+  steal of it (rules-qa 129.3); Ensconced's burn used by `by` itself,
+  `Actor::AnyReadyVampire` with `ActingIsBy`), `stored` (library cards held
+  on it, burned with it to `stored_owner`'s ash heap if set: The Erciyes
+  Fragments' prey, Storage Annex's last storer), `counters`,
   `entered`, `effect_only`. Storage Annex stores a hand card as it is played
   (`Interrupt::StoreOwnHand`: `left`, `of`, `replace` — Gift of Proteus'
   several, unreplaced) and swaps one in its master phase
@@ -3512,7 +3526,12 @@ CryptAlly}`.
   created vampire of the awardee's clan and sect, `card_becomes_vampire`,
   Childe of the Revolution's body too, with a Discipline master search);
   `Modifier::BurnsAfterBearerDiablerizes` burns in `end_action` when its
-  host is `ActionCtx::diablerist` (Trophy: Diablerie).
+  host is `ActionCtx::diablerist` (Trophy: Diablerie);
+  `BurnsAsBearerDiablerizes` in `diablerise_to`, as it is committed (Path
+  of the Void). `GameState::diablerist_capacity` beside `victim_capacity`,
+  read before the Discipline card; `Effect::DiablerieUndone` (Subdued by
+  the Blood) in `Window::ActionAfterDiablerie`: the victim back through
+  `ash_vampire_enters`, the diablerist removed, no blood hunt then.
 - A hidden chosen (Betrayer): `Modifier::ChosenHidden` makes `legal_view`
   clear `CardInPlay::chosen` for all but the card's controller
   (`GameState::chosen_seen_by`); legality reads only `against`, which
@@ -3666,6 +3685,10 @@ CryptAlly}`.
   (`CardFilter::BleedActionCard`), none if no top card matches; Inconnu
   Tutelage's `Effect::RemoveUncontrolledTarget` an ability's
   (`remove_uncontrolled`).
+- A passed blood hunt's burn is answered at `Window::BloodHuntWouldBurn`
+  (Redline, Count Zaroff); the hunted anarch's own card (Lay Low) by
+  `Actor::HuntedVampire`, typed by its moment (`ActorActing` and
+  `NotInCombat`, or `ActorInCombat`).
 - A vampire's "would be burned" card (Abandoning the Flesh,
   `Window::VampireWouldBurn`, `Actor::BurningVampire`): `Engine::ask_burn`,
   not asked while a standing replacement applies (it applies instead,
@@ -4605,10 +4628,12 @@ CryptAlly}`.
   intercept as a vampire of the acting side plays an action modifier of
   the Disciplines, at `open_as_played` (before any cancel), once each action
   per copy (`ActionCtx::modifier_intercepts`).
-- `Effect::SearchStore { n, filter, ash }`: Black Market Cache's search
-  (`resolve_play`, once replaced) and Mokolé Blood's (`put_equipment`, any
-  equip, before its contest); `Interrupt::StoreSearch` offers the library's
-  matches (`FindCard`) and, with `ash`, the ash heap's (`TakeFrom`);
+- `Effect::SearchStore { n, filter, from }`: Black Market Cache's search
+  (`resolve_play`, once replaced), Mokolé Blood's (`put_equipment`, any
+  equip, before its contest) and Inceptor's; `Interrupt::StoreSearch` offers
+  the library's matches (`FindCard`) and, as `StoreFrom` says, the ash
+  heap's and the hand's (`TakeFrom`, a hand card replaced), no pass while
+  one is there for `HandAshOrLibrary`;
   Alastor's put runs no search and burns such a card holding nothing.
   `Effect::BearerStore(Bearer)`: only a matching bearer, read live, plays the
   cards on it (Mokolé Blood's Ministry; Gift of Proteus, Blessing of the Beast
@@ -5135,8 +5160,13 @@ CryptAlly}`.
   `GameState::control_change`, the ones behind it in
   `GameState::control_queue`, each asked in turn;
   `Window::ControlAboutToChange`, its loser asked: The Diamond Thunderbolt,
-  `Effect::StopControlChange`), and four queued waits sharing one answer core
-  (`control::Wait`; `Ask`: the Methuselahs asked in turn about the queue's
+  `Effect::StopControlChange`; a change an action card's effect makes, with
+  `Engine::action` out, asked by `settle_control_change` once it is back, if
+  the loser holds such a card; Sound of a Breaking Oath's
+  `Modifier::StealReplacedByBurn` replaces a change to the acting
+  Methuselah in `take_control` itself, its reaction the same by
+  `Effect::StealReplacedByBurnNow`), and four queued waits sharing one answer
+  core (`control::Wait`; `Ask`: the Methuselahs asked in turn about the queue's
   first minion, `next`, `playing`, `saved`; one `settle_answers` /
   `answer_request` / `answer_apply`, the window, the order and the target
   filter by kind; `save_answer` for the cards saving it), each kind keeping
