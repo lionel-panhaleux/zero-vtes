@@ -50,6 +50,13 @@ write to the main checkout's ignored `data/`.
 
 ## On an event
 
+- **The owner corrects Parmenides's ruling at its sources** (rules-qa
+  127.160, the owner's to do): daily, whether KRCG's `vtes.json` and
+  `../vtes-advanced-rules` (`vtes-rulings/rulings/rulings.yaml`,
+  `docs/advanced-rules.md` §1.13.1's example) still carry LSJ
+  20010623-2's "the second is burned". Still there → in the digest;
+  gone from KRCG → Z-add regenerates the ledger (row 2536) and the item
+  is deleted once both sources are corrected.
 - **The platform opened to more players** (owner, 2026-11-09: planned
   for about 2026-11-23; the roadmap's phase): the online A/B — each game
   on engine.krcg.org served the current or the candidate weights at
