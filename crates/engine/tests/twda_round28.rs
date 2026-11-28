@@ -5115,10 +5115,11 @@ fn loving_agony_superior_unlocks_for_blood_after_the_end_of_round() {
     assert_eq!(blood(&e, a), 4 - 1 - 1, "the card's blood, the unlock's");
 }
 
-/// [RTR 20020501] [LSJ 19980109] Loving Agony [VAL]: "If the combat
-/// continues or a new combat begins, no damage is done. The vampire can
-/// still burn 1 blood to unlock." The blocker's Telepathic Tracking starts
-/// a new round: the after-combat damage is gone, the unlock still offered.
+/// [RTR 20020501] [LSJ 19980109] [ANK 20250613] [ANK 20250613-2] Loving Agony
+/// [VAL]: "If the combat continues or a new combat begins, no damage is done.
+/// The vampire can still burn 1 blood to unlock." The blocker's Telepathic
+/// Tracking starts a new round: the after-combat damage is gone, the unlock
+/// still offered.
 #[test]
 fn loving_agony_superior_unlock_survives_a_continued_combat() {
     let mut e = game(2);
@@ -5178,11 +5179,11 @@ fn morphean_blow_puts_itself_on_the_opponent_who_cannot_act_or_block() {
         .contains(&find_library("Morphean Blow")));
 }
 
-/// [RTR 20041202] Morphean Blow [val]: "If the strike is dodged, the card
-/// is not put on the opposing minion." [RTR 20020501] [LSJ 19980109] "If
-/// the combat continues or a new combat begins, the card is not put on the
-/// opposing minion": the blocker's Dodge, or its Telepathic Tracking's new
-/// round, leaves the card in the ash heap.
+/// [RTR 20041202] Morphean Blow [val]: "If the strike is dodged, the card is
+/// not put on the opposing minion." [RTR 20020501] [LSJ 19980109] [ANK
+/// 20250613] [ANK 20250613-2] "If the combat continues or a new combat begins,
+/// the card is not put on the opposing minion": the blocker's Dodge, or its
+/// Telepathic Tracking's new round, leaves the card in the ash heap.
 #[test]
 fn morphean_blow_dodged_or_continued_puts_nothing() {
     for (blocker, card, mode) in [

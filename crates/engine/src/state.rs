@@ -4397,8 +4397,8 @@ impl GameState {
 
     /// Does `m` recruit ally `card` as if it met its requirements, clan,
     /// sect and title (Winterlich, Petaniqua; `cards::plays_as_sect_or_title`):
-    /// to play it from hand only (LSJ 20050119), never for its burn option
-    /// (LSJ 20050225).
+    /// played or recruited by another card too (Piper, The Summoning: LSJ
+    /// 20100413), never for its burn option (LSJ 20050225).
     pub fn recruits_as_if(&self, m: MinionId, card: u16) -> bool {
         let v = &self.minions[m.index()];
         let lib = &LIBRARY[card as usize];

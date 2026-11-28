@@ -520,9 +520,9 @@ fn dawn_operation_does_not_aggravate_catatonic_fears_damage() {
     assert_eq!(blood(&e, z), 3);
 }
 
-// [RTR 20020501] [LSJ 19980109] "If the combat continues or a new combat
-// begins, the after combat effect does not happen": Telepathic Tracking
-// starts a new round instead of ending the combat.
+// [RTR 20020501] [LSJ 19980109] [ANK 20250613] [ANK 20250613-2] "If the combat
+// continues or a new combat begins, the after combat effect does not happen":
+// Telepathic Tracking starts a new round instead of ending the combat.
 #[test]
 fn catatonic_fear_does_nothing_if_the_combat_continues() {
     let (mut e, aaradhya) = table(AARADHYA);
@@ -905,11 +905,12 @@ fn a_contested_regent_provides_no_action() {
     assert!(!req.options.contains(&enter));
 }
 
-// [ANK 20251125] [LSJ 20050221-2] Absolute Tyranny [POT][PRE]: "A vampire
-// can have net negative votes, but net negative votes do not subtract from
-// the total when votes are tallied": two copies (Aaradhya's modifier,
-// Khin Aye's reaction) take Hartmut's 2 votes cast to 0 and a primogen's 1
-// to -1, counted 0; the -1 reaches votes already cast (rules-qa 52.2).
+// [ANK 20251125] [ANK 20251220] [LSJ 20050221-2] Absolute Tyranny [POT][PRE]:
+// "A vampire can have net negative votes, but net negative votes do not
+// subtract from the total when votes are tallied": two copies (Aaradhya's
+// modifier, Khin Aye's reaction) take Hartmut's 2 votes cast to 0 and a
+// primogen's 1 to -1, counted 0; the -1 reaches votes already cast (rules-qa
+// 52.2).
 #[test]
 fn absolute_tyranny_reduces_votes_never_below_nothing() {
     let (mut e, aaradhya) = table(AARADHYA);

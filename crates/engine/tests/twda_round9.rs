@@ -248,9 +248,9 @@ fn oubliette_burns_after_combat_unless_dodged() {
 }
 
 // [RTR 20020501] Oubliette [OBT]: "If the combat continues or a new combat
-// begins, no blood is burned." [RTR 20020501] [LSJ 19980109] "If the combat
-// continues …, the after combat effect does not happen": Telepathic
-// Tracking [AUS] starts a new round; no burn after.
+// begins, no blood is burned." [RTR 20020501] [LSJ 19980109] [ANK 20250613]
+// [ANK 20250613-2] "If the combat continues …, the after combat effect does not
+// happen": Telepathic Tracking [AUS] starts a new round; no burn after.
 #[test]
 fn oubliette_burns_nothing_if_the_combat_continues() {
     let mut e = game(2);
@@ -1654,10 +1654,10 @@ fn legacy_merges_an_advanced_vampire_with_its_base() {
     assert!(ash.contains(&adv) && ash.contains(&base));
 }
 
-// [RTR 20020501] [LSJ 19980109] Shadow Body [OBT]: "If the combat continues
-// or a new combat begins, the after combat effect does not happen":
-// Telepathic Tracking [AUS] starts a new round; the blocked Art Scam is
-// not continued.
+// [RTR 20020501] [LSJ 19980109] [ANK 20250613] [ANK 20250613-2] Shadow Body
+// [OBT]: "If the combat continues or a new combat begins, the after combat
+// effect does not happen": Telepathic Tracking [AUS] starts a new round; the
+// blocked Art Scam is not continued.
 #[test]
 fn shadow_body_does_not_continue_if_the_combat_continues() {
     let mut e = game(2);

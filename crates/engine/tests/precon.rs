@@ -250,10 +250,10 @@ fn foreshadowing_destruction_adds_3_against_9_or_fewer_pool_and_is_limited() {
     assert_eq!(pool(&e, 1), 9 - 1 - 3);
 }
 
-// [PIB 20110817] [RTR 20191031] Foreshadowing Destruction [DOM]: "Can be
-// played against a target with 10 or more pool and does not count against
-// the limit in this case: it will only have a lingering effect (+3 bleed
-// if the target happens to have 9 or less)."
+// [PIB 20110817] [RTR 20191031] [ANK 20191024] [ANK 20191025-2] Foreshadowing
+// Destruction [DOM]: "Can be played against a target with 10 or more pool and
+// does not count against the limit in that case: it will only have a
+// lingering effect (+3 bleed if the target later has 9 or less pool)."
 #[test]
 fn foreshadowing_destruction_against_10_pool_lingers_outside_the_limit() {
     let (mut e, a, _) = foreshadowing(10, 30);
@@ -3057,9 +3057,9 @@ fn dust_up_dodge_is_not_playable_once_the_limited_strike_is_used() {
     assert!(req.options.contains(&play(0, 2, a)));
 }
 
-// Form of the Wolf [PRO]: "This vampire gets +1 strength this combat …
-// and gains 1 optional press this combat." [TOM 19960521]: "The optional
-// press can only be used during the current round."
+// Form of the Wolf [PRO]: "This vampire gets +1 strength this combat … and
+// gains 1 optional press this combat." [TOM 19960521] [ANK 20180110]: "The
+// optional press can only be used during the current round."
 #[test]
 fn form_of_the_wolf_gives_strength_and_a_press_this_round() {
     let mut e = Engine::bare(3);
@@ -3297,10 +3297,10 @@ fn pass_through_shadow_goes_on_the_vampire_after_combat() {
     assert_eq!(pool(&e, 1), 29, "the bleed went through");
 }
 
-// [RTR 20020501] [LSJ 19980109] Pass Through Shadow [OBL]: "If the combat
-// continues or a new combat begins, the after combat effect does not
-// happen" — Telepathic Tracking [AUS] starts a new round instead: the card
-// is discarded.
+// [RTR 20020501] [LSJ 19980109] [ANK 20250613] [ANK 20250613-2] Pass Through
+// Shadow [OBL]: "If the combat continues or a new combat begins, the after
+// combat effect does not happen" — Telepathic Tracking [AUS] starts a new round
+// instead: the card is discarded.
 #[test]
 fn pass_through_shadow_is_lost_if_the_combat_continues() {
     let shadow = find_library("Pass Through Shadow");
@@ -3402,9 +3402,9 @@ fn a_strike_with_a_maneuver_is_not_played_while_strikes_are_barred() {
     never_offered(&mut e, &play(0, 0, a));
 }
 
-// Aid from Bats [ANI]: "Strike: 1R damage, with 1 optional maneuver … with
-// 1 optional press." At the maneuver it takes the range long and commits
-// the strike; [TOM 19960521] the press is usable this round only.
+// Aid from Bats [ANI]: "Strike: 1R damage, with 1 optional maneuver … with 1
+// optional press." At the maneuver it takes the range long and commits the
+// strike; [TOM 19960521] [ANK 20180110] the press is usable this round only.
 #[test]
 fn aid_from_bats_maneuvers_either_way_and_commits_its_strike() {
     let mut e = Engine::bare(3);
@@ -11708,9 +11708,9 @@ fn clan_wide_masters_modify_their_clans() {
         .contains(&use_on(revel, 0, Some(r), Target::None)));
 }
 
-// [ANK 20251125] [LSJ 20050221-2] New Carthage: "A vampire can have net negative votes, but
-// net negative votes do not subtract from the total when votes are
-// tallied."
+// [ANK 20251125] [ANK 20251220] [LSJ 20050221-2] New Carthage: "A vampire
+// can have net negative votes, but net negative votes do not subtract from
+// the total when votes are tallied."
 #[test]
 fn new_carthage_leaves_an_untitled_ventrue_no_votes() {
     let mut e = Engine::bare(3);

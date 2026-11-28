@@ -5840,8 +5840,8 @@ fn backstep_goes_long_and_gives_a_press_if_hit() {
     assert_eq!(blood(&e, a), 4);
 }
 
-/// Backstep's press "can only be used during the current round" [TOM
-/// 19960521]: X declines it as A presses on (Relentless Pursuit [pot]);
+/// Backstep's press "can only be used during the current round" [TOM 19960521]
+/// [ANK 20180110]: X declines it as A presses on (Relentless Pursuit [pot]);
 /// hit again in round 2, X is offered none.
 #[test]
 fn backsteps_press_is_for_its_round_only() {
@@ -10300,14 +10300,15 @@ fn mictlantecuhtli_takes_his_own_bombs_damage() {
     assert_eq!(blood(&e, m), 7 - 5 - 1);
 }
 
-/// An "inflicts" counts damage Mictlantecuhtli is immune to (rules-qa
-/// 116.138): X's Weighted Walking Stick (strength+1) hits him for 2, none
-/// landing, and burns 2 counters; X's Ghoul Retainer swinging it (its use
-/// carries "all side-effects", LSJ 20080210) burns 2 too, only X's hand
-/// strike landing; at long range (his Backstep) X's .44 Magnum hits him,
-/// none landing, and his Improvised Flamethrower backfires ("even if it is
-/// prevented or ignored", LSJ 20040802): burned, its 2 aggravated sending
-/// him to torpor.
+/// An "inflicts" counts damage Mictlantecuhtli is immune to (rules-qa 116.138):
+/// X's Weighted Walking Stick (strength+1) hits him for 2, none landing, and
+/// burns 2 counters; X's Ghoul Retainer swinging it (its use carries "all
+/// side-effects", LSJ 20080210) burns 2 too, only X's hand strike landing; at
+/// long range (his Backstep) X's .44 Magnum hits him, none landing, and his
+/// Improvised Flamethrower backfires ("even if it is prevented or ignored", LSJ
+/// 20040802): burned, its 2 aggravated sending him to torpor. [ANK 20210324-1]
+/// Weighted Walking Stick: "Damage done to a minion who is immune to it is
+/// still inflicted (unsuccessfully), so counters are still burned."
 #[test]
 fn mictlantecuhtlis_immunity_still_counts_as_inflicted() {
     let setup = || {

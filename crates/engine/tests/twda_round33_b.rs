@@ -93,9 +93,9 @@ fn card_in_play(e: &Engine, name: &str) -> Option<CardId> {
 // ---- Backflip ---------------------------------------------------------------
 
 /// Backflip: "Only usable at long range. Strike: dodge, with an optional
-/// press." Close range: not offered. Long range (A's Flash [cel]
-/// maneuver): A dodges; the press is offered in round 1, left unused while
-/// X presses on (Nimble Feet), and gone in round 2 [TOM 19960521].
+/// press." Close range: not offered. Long range (A's Flash [cel] maneuver): A
+/// dodges; the press is offered in round 1, left unused while X presses on
+/// (Nimble Feet), and gone in round 2 [TOM 19960521] [ANK 20180110].
 #[test]
 fn backflip_dodges_at_long_range_with_a_press_this_round() {
     let (mut e, a, x) = duel(&[], &[]);
@@ -805,10 +805,10 @@ fn fear_of_the_void_below_once_each_combat() {
 // ---- Optional presses -------------------------------------------------------
 
 /// "The optional press can only be used during the current round." [TOM
-/// 19960521] Immense Size [VIC], Grasp of the Python [ser] (to continue),
-/// Tranquility [DOM] (to end, on the canceled Terror Frenzy's target): A's
-/// press offered in round 1, left unused while X presses on twice (Nimble
-/// Feet), never offered in rounds 2 and 3.
+/// 19960521] [ANK 20180110] Immense Size [VIC], Grasp of the Python [ser] (to
+/// continue), Tranquility [DOM] (to end, on the canceled Terror Frenzy's
+/// target): A's press offered in round 1, left unused while X presses on twice
+/// (Nimble Feet), never offered in rounds 2 and 3.
 #[test]
 fn round_33_optional_presses_are_this_rounds_only() {
     for card in ["Immense Size", "Grasp of the Python", "Tranquility"] {

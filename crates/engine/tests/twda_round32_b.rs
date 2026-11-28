@@ -849,7 +849,8 @@ fn devil_channel_hands_aggravates_hand_damage() {
 
 /// Dust to Dust [THN]: "Strike: dodge, with an optional press … with an
 /// optional maneuver": X's play at the maneuver takes the range long and
-/// commits its dodge; the press is offered this round [TOM 19960521].
+/// commits its dodge; the press is offered this round [TOM 19960521] [ANK
+/// 20180110].
 #[test]
 fn dust_to_dust_superior_maneuvers_into_a_committed_dodge_and_presses() {
     let (mut e, a, x) = duel(&[], &["thn", "thn"]);
@@ -1688,8 +1689,8 @@ fn riposte_damage_takes_target_vitals_and_dam_the_hearts_river() {
 }
 
 /// Riposte: "If the combat continues …, the after combat effect does not
-/// happen" [RTR 20020501] [LSJ 19980109]: X's Telepathic Tracking [AUS]
-/// starts a new round, Riposte's damage lost.
+/// happen" [RTR 20020501] [LSJ 19980109] [ANK 20250613] [ANK 20250613-2]: X's
+/// Telepathic Tracking [AUS] starts a new round, Riposte's damage lost.
 #[test]
 fn riposte_does_nothing_if_the_combat_continues() {
     let (mut e, a, x) = duel(&["cel"], &["aus", "aus"]);

@@ -1003,7 +1003,7 @@ fn add(e: &E, w: Whom, when: Option<When>, out: &mut Vec<Effect>) {
         | E::PutOnActorIfBleedSuccessful
         | E::PutOnActorIfNoBlock
         | E::QueueCombatAfterBlock { .. }
-        | E::QueueCombatWithAttempting
+        | E::QueueCombatWithAttempting { .. }
         | E::QueueCombatWithLast
         | E::RedirectBleed
         | E::RedirectBleedToActingPrey

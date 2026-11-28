@@ -854,13 +854,13 @@ fn psyche_queues_a_combat_still_in_the_action() {
     assert_eq!(pool(&e)[1], 10 - 1, "continued as if unblocked");
 }
 
-// [LSJ 19980109] [RTR 20020501] Psyche!: "Effects that end combat and then
-// do something else after combat (include continuing the action as if
-// unblocked) will be lost, except for unlock effects." Torrent [CEL]'s
-// strike ends the first combat; Psyche! queues another: no continuation —
-// the bleed stays blocked. [RTR 20020501] [LSJ 19980109] (After Combat
-// Ends): "If the combat continues or a new combat begins, the after combat
-// effect does not happen."
+// [LSJ 19980109] [RTR 20020501] Psyche!: "Effects that end combat and then do
+// something else after combat (include continuing the action as if unblocked)
+// will be lost, except for unlock effects." Torrent [CEL]'s strike ends the
+// first combat; Psyche! queues another: no continuation — the bleed stays
+// blocked. [RTR 20020501] [LSJ 19980109] [ANK 20250613] [ANK 20250613-2] (After
+// Combat Ends): "If the combat continues or a new combat begins, the after
+// combat effect does not happen."
 #[test]
 fn psyche_loses_the_first_combats_continuation() {
     let mut e = game(2);
@@ -875,6 +875,27 @@ fn psyche_loses_the_first_combats_continuation() {
     e.choose(index_of(&req, play(0, 1, a)));
     until(&mut e, SeatId(0), WindowLabel::MinionPhase);
     assert_eq!(pool(&e)[1], 10, "no continuation: blocked");
+}
+
+// [RTR 19980623] [LSJ 20040219] [ANK 20221130] [ANK 20250613] [ANK 20250716]
+// Cats' Guidance "is played after all combats are handled (including queued
+// combats, eg. Hedonism or Psyche!)": the blocker's Cats' Guidance [ani] is
+// first offered once Psyche!'s combat is over, its hand strike landed as
+// the first combat's did.
+#[test]
+fn cats_guidance_waits_for_psyches_combat() {
+    let mut e = game(2);
+    let a = e.add_minion(SeatId(0), vampire_with("CEL", 0), 6, false);
+    e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+    let z = e.add_minion(SeatId(1), plain("Ventrue", 0), 8, false);
+    e.state.minions[z.index()].gained_levels = vec!["ani"];
+    hand(&mut e, 0, &["Psyche!"]);
+    hand(&mut e, 1, &["Cats' Guidance"]);
+    psyche_at_round_end(&mut e, a, z, 0);
+    let first = blood(&e, z);
+    offering(&mut e, play(0, 0, z));
+    assert!(e.combat().is_none());
+    assert!(blood(&e, z) < first, "Psyche!'s combat fought");
 }
 
 // [ANK 20250613] Psyche!'s chain: Form of Mist [PRO] continues "only in the

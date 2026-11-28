@@ -5004,10 +5004,10 @@ fn disengage_presses_only_to_end() {
 // ---- Optional presses -------------------------------------------------------
 
 /// "The optional press can only be used during the current round." [TOM
-/// 19960521] Dissolution [PRO] ("Maneuver, with an optional press"),
-/// Kraken's Kiss [VIC], Mighty Grapple [POT], Shadow Strike [OBT]: the
-/// press left unused in round 1, X continuing (Nimble Feet), none offered
-/// to A in round 2.
+/// 19960521] [ANK 20180110] Dissolution [PRO] ("Maneuver, with an optional
+/// press"), Kraken's Kiss [VIC], Mighty Grapple [POT], Shadow Strike [OBT]: the
+/// press left unused in round 1, X continuing (Nimble Feet), none offered to A
+/// in round 2.
 #[test]
 fn optional_presses_are_this_rounds_only() {
     for (card, disc, mode) in [
@@ -8058,13 +8058,13 @@ fn eric_kressida_burns_the_edge_to_leave_torpor_in_another_discard_phase() {
     assert!(!e.state.seats[0].has_edge);
 }
 
-/// Fabrizia Contreraz: "While your prey controls no ready Camarilla
-/// vampires, Fabrizia gets -2 votes." "She only gets her votes if your prey
-/// controls a ready Camarilla vampire." [PIB 20150713] Her prey's
-/// Camarilla vampire torpid: none; ready: her 2. "A vampire can have net
-/// negative votes, but net negative votes do not subtract from the total"
-/// [ANK 20251125] [LSJ 20050221-2]: made Independent (her title lapses),
-/// she has none, not fewer.
+/// Fabrizia Contreraz: "While your prey controls no ready Camarilla vampires,
+/// Fabrizia gets -2 votes." "She only gets her votes if your prey controls a
+/// ready Camarilla vampire." [PIB 20150713] Her prey's Camarilla vampire
+/// torpid: none; ready: her 2. "A vampire can have net negative votes, but net
+/// negative votes do not subtract from the total" [ANK 20251125] [ANK 20251220]
+/// [LSJ 20050221-2]: made Independent (her title lapses), she has none, not
+/// fewer.
 #[test]
 fn fabrizia_votes_only_while_her_prey_has_a_ready_camarilla_vampire() {
     use zvtes::crypt::Sect;

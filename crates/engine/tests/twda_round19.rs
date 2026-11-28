@@ -750,6 +750,46 @@ fn champion_turns_a_monsters_action_into_a_combat_with_its_imbued() {
     assert_eq!(e.last_outcome, Some(zvtes::actions::Outcome::Failed));
 }
 
+// A failed action loses its queued combat (rules-qa 56.1): Hedonism fails
+// z's attempt at the bleed, then Champion fails the action and the bleeder
+// fights the imbued; Devorah's combat with z never follows.
+#[test]
+fn champion_fails_the_action_and_hedonisms_combat_is_lost() {
+    let mut e = game(2);
+    let m = imbued(&mut e, 0, "Jack \"Hannibal137\" Harmon");
+    let z = e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+    let v = e.add_minion(SeatId(1), plain("Ventrue", 0), 4, false);
+    let devorah = e.add_minion(SeatId(1), find_card("Devorah"), 4, false);
+    let ch = on(&mut e, m, "Champion");
+    on(&mut e, m, "Second Sight");
+    on(&mut e, m, "Second Sight");
+    hand(&mut e, 1, &["Hedonism"]);
+    to_window(&mut e, SeatId(1), WindowLabel::MinionPhase);
+    pick(&mut e, bleed(v));
+    pick_when(&mut e, block(z));
+    pick_when(&mut e, play(0, 0, devorah));
+    let req = offering(
+        &mut e,
+        Choice::UseAbility {
+            source: zvtes::cards::AbilitySource::Card(ch),
+            ability: 0,
+            actor: None,
+            target: Target::None,
+        },
+    );
+    let use_it = uses(&req, ch.0)[0];
+    e.choose(index_of(&req, use_it));
+    request(&mut e);
+    assert_eq!(e.state.combatants, Some([v, m]));
+    to_window(&mut e, SeatId(1), WindowLabel::MinionPhase);
+    assert_eq!(e.last_outcome, Some(zvtes::actions::Outcome::Failed));
+    assert_eq!(
+        (blood(&e, devorah), blood(&e, z)),
+        (4, 4),
+        "no queued combat"
+    );
+}
+
 // Illuminate: "All imbued get +1 intercept when blocking monsters (not
 // cumulative with any other Illuminate in play, nor with The Unmasking). Any
 // monster may enter combat with this imbued as a Ⓓ action."

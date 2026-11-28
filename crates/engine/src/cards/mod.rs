@@ -7985,8 +7985,9 @@ pub enum Effect {
     LockAttempting,
     /// Queue a combat with the minion attempting to block, after block
     /// resolution or a successful action's effects (Hedonism [for]/[pre];
-    /// rules-qa 53.3).
-    QueueCombatWithAttempting,
+    /// rules-qa 53.3); `after_resolution`: once the action resolved, blocked
+    /// too, by card text (Siren's Lure, ANK 20250614).
+    QueueCombatWithAttempting { after_resolution: bool },
     /// On a successful bleed, put this card on the actor after resolution,
     /// one per vampire (Fever Pitch [FOR]/[PRE]).
     PutOnActorIfBleedSuccessful,

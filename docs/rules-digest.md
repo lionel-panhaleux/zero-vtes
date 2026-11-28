@@ -4728,9 +4728,10 @@ round (rulebook "Combat").
   of its resolution: the action blocked, after the block's combat; the
   action successful, after its effects; only one can be queued; lost if the
   action ends first (LSJ 20090826) or if either vampire is not ready then
-  (53.3); a fizzled action still has it, a failed one loses it (56.1). The
-  Status Perfectus's second combat begins as the first ends, the acting
-  minion first, then back to the after-resolution window (71.7).
+  (53.3); the block's combat loses its after-combat effects to it, as to
+  Psyche!'s (53.3); a fizzled action still has it, a failed one loses it
+  (56.1). The Status Perfectus's second combat begins as the first ends,
+  the acting minion first, then back to the after-resolution window (71.7).
   The VEKN thread "Queued combats" (82396, ANK 2025-06-13 to 2025-11-03): an
   action cannot continue while a combat is pending; it continues as if unblocked
   (Form of Mist) only in the final combat; cards "usable after block resolution"
@@ -4807,7 +4808,8 @@ round (rulebook "Combat").
   (124.195); Vitae Block holds as much opposing blood as it has, up to 2/3, on
   the card until its player's unlock phase, back to the vampire (torpid too),
   gone to the bank, excess drained (124.245); Siren's Lure fails the attempt
-  and queues a combat after resolution, as Hedonism (124.209).
+  and fights after the action resolution, by card text: the block's
+  after-combat effects and a continuation first (124.209).
 - Round 33's cards: Follow the Alpha takes over an ending combat, the old
   combat's after-combat effects lost, never with a combat queued (125.82);
   Legacy of Power's torpor lost to a new combat (125.121); Mariel's
@@ -6508,8 +6510,9 @@ readings (vampires, allies, library cards) no mechanism section states.
 - Winterlich: his changeling discount live with Mylan Horseed (77.32,
   revised by 89.24); his "as if he met the requirements": the pool's
   changelings require only a clan, Iara recruited as if Malkavian, at the
-  recruit's clan check alone — no burn option (LSJ 20050225), no card not
-  played normally (LSJ 20050119) (115.3).
+  recruit's clan check alone — no burn option (LSJ 20050225); through The
+  Summoning and Piper too (LSJ 20100413), Petaniqua's likewise (115.3,
+  125.160).
 - Tupdog: a [vis]/[tha] card costs him 1 less blood as [vis] only, the mode
   played (PIB 20150924-2) (115.4).
 - The Fourth Cycle burns every conviction card in play, any Methuselah's,
@@ -9031,17 +9034,17 @@ index or an item cited nowhere.
   §8.4; 125.147 §13.3; 125.148 §9.3; 125.149 §9.3; 125.150 §7.2,§20; 125.151
   §4.6,§14.5; 125.152 §14.10; 125.153 §6.2,§8.2; 125.154 §11.4; 125.155
   §11.4,§14.9; 125.156 §11.1; 125.157 §14.6; 125.158 §16.5; 125.159 §16.5;
-  125.160 §11.4,§12.2,§14.9; 125.161 §11.5; 125.162 §8.7,§11.7; 125.163
-  §8.7; 125.164 §8.7; 125.165 §3.17,§9.1; 125.166 §11.3,§12.13; 125.167
-  §14.4,§18.4; 125.168 §8.6,§14.10; 125.169 §9.6,§10.3; 125.170 §10.3;
-  125.171 §8.2,§9.1,§11.2; 125.172 §11.1; 125.173 §15.2; 125.174 §12.4;
-  125.175 §13.2,§18.4; 125.176 §11.7; 125.177 §9.1; 125.178 §14.10; 125.179
-  §7.3; 125.180 §15.1; 125.181 §3.17; 125.182 §11.8; 125.183 §16.1; 125.184
-  §6.1,§13.5; 125.185 §14.4; 125.186 §13.5; 125.187 §14.5; 125.188 §15.2;
-  125.189 §9.1; 125.190 §8.1; 125.191 §4.4; 125.192 §17.3; 125.193 §12.6;
-  125.194 §9.3,§11.1; 125.195 §12.8; 125.196 §9.1,§14.6,§18.1; 125.197
-  §18.1; 125.198 §17.2; 125.199 §7.2; 125.200 §12.13,§14.8; 125.201 §12.13;
-  125.202 §14.2; 125.203 §11.2; 125.204 §14.4; 125.205 §4.4; 125.206
+  125.160 §11.4,§12.2,§14.9,§15.2; 125.161 §11.5; 125.162 §8.7,§11.7;
+  125.163 §8.7; 125.164 §8.7; 125.165 §3.17,§9.1; 125.166 §11.3,§12.13;
+  125.167 §14.4,§18.4; 125.168 §8.6,§14.10; 125.169 §9.6,§10.3; 125.170
+  §10.3; 125.171 §8.2,§9.1,§11.2; 125.172 §11.1; 125.173 §15.2; 125.174
+  §12.4; 125.175 §13.2,§18.4; 125.176 §11.7; 125.177 §9.1; 125.178 §14.10;
+  125.179 §7.3; 125.180 §15.1; 125.181 §3.17; 125.182 §11.8; 125.183 §16.1;
+  125.184 §6.1,§13.5; 125.185 §14.4; 125.186 §13.5; 125.187 §14.5; 125.188
+  §15.2; 125.189 §9.1; 125.190 §8.1; 125.191 §4.4; 125.192 §17.3; 125.193
+  §12.6; 125.194 §9.3,§11.1; 125.195 §12.8; 125.196 §9.1,§14.6,§18.1;
+  125.197 §18.1; 125.198 §17.2; 125.199 §7.2; 125.200 §12.13,§14.8; 125.201
+  §12.13; 125.202 §14.2; 125.203 §11.2; 125.204 §14.4; 125.205 §4.4; 125.206
   §21.3,§23.6; 125.207 §6.2,§14.10; 125.208 §16.2; 125.209 §6.1,§10.4;
   125.210 §14.10; 125.211 §12.14; 125.212 §16.6; 125.213 §16.6; 125.214
   §11.7,§16.6; 125.215 §16.6; 125.216 §16.6; 125.217 §16.6; 125.218 §16.6;

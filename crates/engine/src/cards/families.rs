@@ -843,7 +843,7 @@ impl Effect {
             | E::BurnIfNoBlock(..)
             | E::BlockTollBlood(..)
             | E::LockAttempting
-            | E::QueueCombatWithAttempting
+            | E::QueueCombatWithAttempting { .. }
             | E::QueueCombatAfterBlock { .. }
             | E::PutOnActorIfBleedSuccessful
             | E::HuntBonusThisAction(..)

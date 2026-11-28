@@ -835,10 +835,10 @@ fn continued_action_card_leaves_the_ash_heap() {
 
 // ---- Combat ------------------------------------------------------------------
 
-// [TOM 19960521] "The optional press can only be used during the current
-// round": Flash, Hidden Strength, Immortal Grapple and Indomitability each
-// bank a press that is offered in their round's press step and gone in
-// the next round (reached on the opponent's press).
+// [TOM 19960521] [ANK 20180110] "The optional press can only be used during the
+// current round": Flash, Hidden Strength, Immortal Grapple and Indomitability
+// each bank a press that is offered in their round's press step and gone in the
+// next round (reached on the opponent's press).
 #[test]
 fn optional_press_is_usable_only_in_its_round() {
     struct Case {

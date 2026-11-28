@@ -946,12 +946,13 @@ fn political_flux_sets_the_next_oust_reward() {
     assert_eq!(e.state.next_oust_pool.0, None, "used up");
 }
 
-/// Political Flux, two Methuselahs ousted at once: every predator paid in
-/// that oust takes the Flux's amount (owner, rules-qa 124.173; LSJ
-/// 20010612 "Both, yes."). A Flux of 12 standing; seat 0's referendum with
-/// Scorn of Adonis, seats 1 and 3 (1 pool each) voting against, both
-/// ousted at the tally: seat 0 (seat 1's predator) and seat 2 (seat 3's)
-/// gain 12 each.
+/// Political Flux, two Methuselahs ousted at once: every predator paid in that
+/// oust takes the Flux's amount (owner, rules-qa 124.173; LSJ 20010612 "Both,
+/// yes."). A Flux of 12 standing; seat 0's referendum with Scorn of Adonis,
+/// seats 1 and 3 (1 pool each) voting against, both ousted at the tally: seat 0
+/// (seat 1's predator) and seat 2 (seat 3's) gain 12 each. [LSJ 20100116] [LSJ
+/// 20010612] "In case of simultaneous ousts, all beneficiaries get the
+/// alternate amount."
 #[test]
 fn political_flux_goes_to_every_predator_of_one_oust() {
     let mut e = game(4);
@@ -6117,6 +6118,85 @@ fn sirens_lure_fails_the_attempt_and_fights_after_resolution() {
     until(&mut e, SeatId(0), WindowLabel::MinionPhase);
     assert_eq!(e.state.seats[1].pool, 9, "the bleed resolved");
     assert_eq!((blood(&e, s), blood(&e, z)), (3, 3), "the queued combat");
+}
+
+/// [ANK 20250614] Siren's Lure: "The new combat starts after action
+/// resolution, by card text. This takes precedence over the rulebook rules
+/// on queued combat." The Lure [mel] fails z's attempt, y blocks: Oubliette
+/// [OBT] ends y's combat and still burns y's blood after it, no combat
+/// following at once (Hedonism's would); the bleed resolved blocked, the
+/// Lure's combat follows. Form of Mist [PRO] ending y's combat instead, the
+/// bleed continues as if unblocked and resolves, then the Lure's combat
+/// (PIB 2012-10-15, https://usenet.krcg.org/t/vekn-36897/#m5: "You continue
+/// your action, and after it's successful / finally blocked, Siren's Lure
+/// kicks in.").
+#[test]
+fn sirens_lure_fights_once_the_action_resolved() {
+    for mist in [false, true] {
+        let mut e = game(2);
+        let a = e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+        e.state.minions[a.index()].gained_levels = if mist {
+            vec!["pro", "pro"]
+        } else {
+            vec!["obt", "obt"]
+        };
+        let s = e.add_minion(SeatId(0), plain("Brujah", 1), 4, false);
+        e.state.minions[s.index()].gained_levels = vec!["mel"];
+        let z = e.add_minion(SeatId(1), plain("Ventrue", 0), 4, false);
+        let y = e.add_minion(SeatId(1), plain("Ventrue", 1), 4, false);
+        let strike = if mist { "Form of Mist" } else { "Oubliette" };
+        hand(&mut e, 0, &[strike, "Siren's Lure"]);
+        pick(&mut e, bleed(a));
+        pick_when(&mut e, block(z));
+        pick_when(&mut e, play(1, 1, s));
+        pick_when(&mut e, block(y));
+        pick_when(&mut e, play(0, 1, a));
+        if mist {
+            pick_when(&mut e, Choice::ContinueAction);
+        }
+        until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+        if mist {
+            assert_eq!(e.state.seats[1].pool, 10 - 1, "continued");
+        } else {
+            assert_eq!(blood(&e, y), 4 - 1, "Oubliette's burn");
+            assert_eq!(e.state.seats[1].pool, 10, "blocked");
+        }
+        assert_eq!((blood(&e, s), blood(&e, z)), (3, 3), "the Lure's combat");
+    }
+}
+
+/// [RTR 19980623] [LSJ 20040219] [ANK 20221130] [ANK 20250613] [ANK 20250716]
+/// Cats' Guidance "is played after all combats are handled": with Siren's
+/// Lure's combat still to come (part of the action, ANK 20170918-2), the
+/// blocker's Cats' Guidance [ani] is first offered once that combat is over
+/// (ANK 2025-07-16, https://usenet.krcg.org/t/vekn-82396/#114968: "Such
+/// cards have to wait until all chained combats are over"); played, it
+/// unlocks the blocker.
+#[test]
+fn cats_guidance_waits_for_the_sirens_lure_combat() {
+    let mut e = game(2);
+    let a = e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+    let s = e.add_minion(SeatId(0), plain("Brujah", 1), 4, false);
+    e.state.minions[s.index()].gained_levels = vec!["mel"];
+    let z = e.add_minion(SeatId(1), plain("Ventrue", 0), 4, false);
+    let y = e.add_minion(SeatId(1), plain("Ventrue", 1), 4, false);
+    e.state.minions[y.index()].gained_levels = vec!["ani"];
+    hand(&mut e, 0, &["Siren's Lure"]);
+    hand(&mut e, 1, &["Cats' Guidance"]);
+    pick(&mut e, bleed(a));
+    pick_when(&mut e, block(z));
+    pick_when(&mut e, play(0, 1, s));
+    pick_when(&mut e, block(y));
+    let req = offering(&mut e, play(0, 0, y));
+    assert_eq!(
+        (blood(&e, s), blood(&e, z)),
+        (3, 3),
+        "the Lure's combat first"
+    );
+    e.choose(index_of(&req, play(0, 0, y)));
+    until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+    assert!(!e.state.minions[y.index()].locked, "unlocked");
+    assert_eq!(e.state.seats[1].pool, 10, "blocked");
 }
 
 /// Siren's Lure [cel]: "Burn 2 blood to get +1 stealth." The blood an

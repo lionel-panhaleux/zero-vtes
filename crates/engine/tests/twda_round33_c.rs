@@ -3021,13 +3021,44 @@ fn petaniqua_merged_keeps_both_texts() {
     let _ = x;
 }
 
-/// Vlad Tepes and Petaniqua by The Summoning [PRE]: [LSJ 20050119] "The
-/// ability cannot be used to fulfill card requirements if they are not
-/// played normally (… The Summoning for an ally)": Cry Wolf (a ready
-/// anarch) is not offered from the library, Vagabond Mystic is.
+/// Vlad Tepes by The Summoning [PRE]: [LSJ 20050119] "The ability cannot be
+/// used to fulfill card requirements if they are not played normally (…
+/// The Summoning for an ally)": Cry Wolf (a ready anarch) is not offered
+/// from the library, Vagabond Mystic is.
 #[test]
-fn vlad_tepes_and_petaniqua_meet_no_requirement_of_a_summoned_ally() {
-    for name in ["Vlad Tepes", "Petaniqua"] {
+fn vlad_tepes_meets_no_requirement_of_a_summoned_ally() {
+    let mut e = game(2);
+    let v = e.add_minion(SeatId(0), find_card("Vlad Tepes"), 4, false);
+    e.state.minions[v.index()].gained_levels = vec!["pre", "pre"];
+    e.add_minion(SeatId(0), plain4(0), 4, false);
+    e.add_minion(SeatId(1), plain4(1), 4, false);
+    let [mystic, wolf] = ["Vagabond Mystic", "Cry Wolf"].map(find_library);
+    for c in [mystic, wolf, find_library("Deflection")] {
+        e.state.seats[0].library.push(c);
+    }
+    hand(&mut e, 0, &["Summoning, The"]);
+    fill_hand(&mut e, 0);
+    pick(&mut e, play(0, 1, v));
+    let req = offering(&mut e, take_from_library(mystic));
+    assert!(!req.options.contains(&take_from_library(wolf)));
+}
+
+fn take_from_library(card: u16) -> Choice {
+    Choice::TakeFrom {
+        zone: zvtes::decision::Zone::Library,
+        card,
+    }
+}
+
+/// [LSJ 20100413] Recruiting an ally as if fulfilling its requirements: "The
+/// recruitment ability applies to non-standard recruitments (e.g. Piper,
+/// The Summoning)." The Summoning [PRE]: Petaniqua is offered Cry Wolf (a
+/// ready anarch) from the library, Winterlich Iara (a Malkavian); Piper:
+/// Petaniqua, an Anarch, recruits Remnant of the Endless Storm (a magaji),
+/// another Anarch not (Vagabond Mystic and Crypt's Sons hired by either).
+#[test]
+fn petaniqua_and_winterlich_recruit_as_if_through_piper_and_the_summoning() {
+    for (name, ally) in [("Petaniqua", "Cry Wolf"), ("Winterlich", "Iara")] {
         let mut e = game(2);
         let card = if name == "Petaniqua" {
             card_adv(name, true)
@@ -3038,19 +3069,58 @@ fn vlad_tepes_and_petaniqua_meet_no_requirement_of_a_summoned_ally() {
         e.state.minions[v.index()].gained_levels = vec!["pre", "pre"];
         e.add_minion(SeatId(0), plain4(0), 4, false);
         e.add_minion(SeatId(1), plain4(1), 4, false);
-        let [mystic, wolf] = ["Vagabond Mystic", "Cry Wolf"].map(find_library);
-        for c in [mystic, wolf, find_library("Deflection")] {
+        e.state.seats[0].pool = 20;
+        let ally = find_library(ally);
+        for c in [
+            ally,
+            find_library("Vagabond Mystic"),
+            find_library("Deflection"),
+        ] {
             e.state.seats[0].library.push(c);
         }
         hand(&mut e, 0, &["Summoning, The"]);
         fill_hand(&mut e, 0);
         pick(&mut e, play(0, 1, v));
-        let take = |card| Choice::TakeFrom {
-            zone: zvtes::decision::Zone::Library,
-            card,
-        };
-        let req = offering(&mut e, take(mystic));
-        assert!(!req.options.contains(&take(wolf)), "{name}");
+        offering(&mut e, take_from_library(ally));
+    }
+
+    let mut e = game(2);
+    let p = e.add_minion(SeatId(0), card_adv("Petaniqua", true), 4, false);
+    let other = e.add_minion(
+        SeatId(0),
+        fixture_vampire(
+            |c| c.title == Title::None && c.sect == Some(zvtes::crypt::Sect::Anarch),
+            0,
+        ),
+        4,
+        false,
+    );
+    for m in [p, other] {
+        e.state.minions[m.index()].sect_override = Some(zvtes::crypt::Sect::Anarch);
+    }
+    e.add_minion(SeatId(1), plain4(1), 4, false);
+    e.state.seats[0].pool = 20;
+    let remnant = find_library("Remnant of the Endless Storm");
+    let hire = Choice::EmployFromHand {
+        card: remnant,
+        mode: 0,
+    };
+    for (m, offered) in [(other, false), (p, true)] {
+        let mut e = e.clone();
+        hand(
+            &mut e,
+            0,
+            &[
+                "Piper",
+                "Remnant of the Endless Storm",
+                "Crypt's Sons",
+                "Vagabond Mystic",
+            ],
+        );
+        e.at_master_phase();
+        pick(&mut e, play(0, 0, m));
+        let req = expect(&mut e, SeatId(0), WindowLabel::PlayTerms);
+        assert_eq!(req.options.contains(&hire), offered, "{offered}");
     }
 }
 

@@ -701,14 +701,14 @@ fn oppugnant_night_lets_the_circle_rush() {
     assert!(!e.state.cards[night.index()].in_play);
 }
 
-// Three's a Crowd: "Requires a ready unlocked Blood Brother of the same
-// circle as another one you control in combat. Only usable before range is
-// determined. The range this round is automatically close, and the Blood
-// Brother in combat gets an optional press, only usable to continue
-// combat." [TOM 19960521] "The optional press can only be used during the
-// current round": Karl plays it for Ilse — close range, a press to
-// continue banked; a locked Truman cannot play it, nor a vampire of another
-// circle [LSJ 20020609] (the Hermana).
+// Three's a Crowd: "Requires a ready unlocked Blood Brother of the same circle
+// as another one you control in combat. Only usable before range is determined.
+// The range this round is automatically close, and the Blood Brother in combat
+// gets an optional press, only usable to continue combat." [TOM 19960521] [ANK
+// 20180110] "The optional press can only be used during the current round":
+// Karl plays it for Ilse — close range, a press to continue banked; a locked
+// Truman cannot play it, nor a vampire of another circle [LSJ 20020609] (the
+// Hermana).
 #[test]
 fn threes_a_crowd_closes_and_presses() {
     let mut e = game(2);

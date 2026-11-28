@@ -1794,6 +1794,35 @@ fn shoulder_drop_adds_a_damage_after_the_strike() {
     assert_eq!(left(false), left(true) + 1);
 }
 
+/// [ANK 20210324-2] Drink the Blood of Ahriman: "Still burns if ranged
+/// aggravated damage is inflicted and the vampire is immune to it."
+/// Mictlantecuhtli, immune to weapons, bears it; X's White Phosphorus
+/// Grenade (2R aggravated) leaves him whole and burns the card.
+#[test]
+fn drink_the_blood_of_ahriman_burns_to_ranged_aggravated_damage_ignored() {
+    let mut e = game(2);
+    let m = e.add_minion(SeatId(0), find_card("Mictlantecuhtli"), 6, false);
+    e.add_minion(SeatId(0), clan("Brujah", 0), 4, false);
+    let x = e.add_minion(SeatId(1), clan("Ventrue", 0), 4, false);
+    e.add_minion(SeatId(1), clan("Ventrue", 1), 4, false);
+    let drink = in_play_with_layers(&mut e, 0, "Drink the Blood of Ahriman", Some(m));
+    let grenade = in_play(&mut e, 1, "White Phosphorus Grenade", Some(x));
+    pick(&mut e, bleed(m));
+    pick_when(&mut e, block(x));
+    pick_when(
+        &mut e,
+        Choice::UseAbility {
+            source: AbilitySource::Card(grenade),
+            ability: 0,
+            actor: None,
+            target: Target::None,
+        },
+    );
+    until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+    assert_eq!(blood(&e, m), 6, "immune");
+    assert!(!e.state.cards[drink.index()].in_play, "burned");
+}
+
 /// Blind Spot: while the chosen vampire acts this turn, the chosen younger
 /// vampire of the prey cannot block; another's action, it can.
 #[test]
@@ -2456,7 +2485,8 @@ fn card_ability(c: CardId, ability: u8) -> Choice {
 /// Arianne: on a later round, her strike ends the combat, 1 damage on the
 /// opposing minion as it has ended: no combat card for it; the combat going
 /// on, none.
-// Rulings: [RTR 20020501] [LSJ 19980109]; [LSJ 20031123]; [LSJ 20100204-2].
+// Rulings: [RTR 20020501] [LSJ 19980109] [ANK 20250613] [ANK 20250613-2]; [LSJ
+// 20031123]; [LSJ 20100204-2].
 #[test]
 fn arianne_ends_the_combat_and_damages_after_it() {
     let start = |e: &mut Engine, z_hand: &[&str]| {
@@ -3260,12 +3290,13 @@ fn baseball_bat_replaced_at_once_unless_played_normally() {
 
 /// Blade Clot moves a counter only on damage successfully inflicted
 /// [LSJ 20080820] (rules-qa 116.138): the anarch's hand strike all
-/// prevented (Armor of Vitality [for]), none; its Baseball Bat on
+/// prevented (Armor of Vitality [for]), none; its hand strike on Tye
+/// Cooper, immune to non-aggravated damage, none; its Baseball Bat on
 /// Mictlantecuhtli, immune to weapons, none; the bat landing on another
 /// vampire, one.
 #[test]
 fn blade_clot_moves_only_on_damage_successfully_inflicted() {
-    for case in ["prevented", "immune", "landed"] {
+    for case in ["prevented", "tye", "immune", "landed"] {
         let mut e = game(2);
         let a = e.add_minion(SeatId(0), anarch(&[], 0), 4, false);
         e.add_minion(SeatId(0), clan("Brujah", 0), 4, false);
@@ -3274,7 +3305,11 @@ fn blade_clot_moves_only_on_damage_successfully_inflicted() {
         } else {
             clan("Ventrue", 0)
         };
-        let b = e.add_minion(SeatId(1), opp, 4, false);
+        let b = if case == "tye" {
+            e.add_ally(SeatId(1), find_library("Tye Cooper"))
+        } else {
+            e.add_minion(SeatId(1), opp, 4, false)
+        };
         e.add_minion(SeatId(1), clan("Ventrue", 1), 4, false);
         e.state.minions[b.index()].gained_levels = vec!["for"];
         let c = in_play_with_layers(&mut e, 0, "Blade Clot", None);
@@ -3287,6 +3322,8 @@ fn blade_clot_moves_only_on_damage_successfully_inflicted() {
         if case == "prevented" {
             pick_when(&mut e, Choice::HandStrike);
             pick_when(&mut e, play(0, 0, b));
+        } else if case == "tye" {
+            pick_when(&mut e, Choice::HandStrike);
         } else {
             pick_when(
                 &mut e,
@@ -3954,7 +3991,7 @@ fn seraphs_second_after_a_block_and_for_a_new_black_hand() {
 
 /// Shoulder Drop: its damage after the strikes, before the press step, and
 /// the opposing minion cannot press this round.
-// Rulings: [ANK 20171225].
+// Rulings: [ANK 20171225] [ANK 20171226].
 #[test]
 fn shoulder_drop_bars_the_opposing_press() {
     let mut e = game(2);

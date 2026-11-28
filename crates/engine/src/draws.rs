@@ -6917,7 +6917,9 @@ impl Engine {
                 lib.types.contains(&crate::library::CardType::Ally) && version.is_some()
             } else {
                 CardFilter::HasLabel(Label::Mage).matches(c)
-            }) && (lib.clans.is_empty() || clan.is_some_and(|k| lib.clans.contains(&k)))
+            }) && (lib.clans.is_empty()
+                || clan.is_some_and(|k| lib.clans.contains(&k))
+                || recruit && st.recruits_as_if(m, c))
                 && pool <= seat.pool
                 && blood <= st.minions[m.index()].blood
                 && !(lib.labels.contains(&Label::Unique)
@@ -6983,8 +6985,9 @@ impl Engine {
     }
 
     /// The versions of ally `card` vampire `m` may recruit, a bit a mode,
-    /// its requirements met as normal, never as if (LSJ 20050119: Vlad
-    /// Tepes's sect and title too), by its Disciplines (LSJ 20080803),
+    /// its requirements met as normal, never by playing as (LSJ 20050119:
+    /// Vlad Tepes's sect and title), but as if met by a recruiter's text
+    /// (LSJ 20100413: Petaniqua), by its Disciplines (LSJ 20080803),
     /// payable (`searched_ally_cost`); none: `None`.
     fn recruit_versions(&self, s: SeatId, m: MinionId, card: u16) -> Option<u16> {
         let st = &self.state;
@@ -7000,9 +7003,11 @@ impl Engine {
                     && def.modes[mi].requires.iter().all(|&r| match r {
                         cards::Requirement::ActorSectIn(sects) => {
                             st.sect_of(m).is_some_and(|x| sects.contains(&x))
+                                || st.recruits_as_if(m, card)
                         }
                         cards::Requirement::ActorTitleIn(classes) => {
                             classes.iter().any(|c| c.matches(st.title_of(m)))
+                                || st.recruits_as_if(m, card)
                         }
                         _ => cards::holds(r, st, s, Some(m), None, None, None, None, false),
                     })

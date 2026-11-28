@@ -285,11 +285,11 @@ fn business_pressure_burns_one_pool_at_a_time_until_all_pass() {
     assert_eq!(r.tally(&e.state), (6, 4));
 }
 
-// [ANK 20251125] [LSJ 20050221-2] "A vampire can have net negative votes,
-// but net negative votes do not subtract from the total when votes are
-// tallied": Camarilla Conclave's -1 vote to each non-Camarilla vampire
-// reaches Hartmut's 2 votes already cast. Unique, a "during" ability: once
-// each political action, the votes or the stealth (rules-qa 51.2).
+// [ANK 20251125] [ANK 20251220] [LSJ 20050221-2] "A vampire can have net
+// negative votes, but net negative votes do not subtract from the total when
+// votes are tallied": Camarilla Conclave's -1 vote to each non-Camarilla
+// vampire reaches Hartmut's 2 votes already cast. Unique, a "during" ability:
+// once each political action, the votes or the stealth (rules-qa 51.2).
 #[test]
 fn camarilla_conclave_takes_votes_from_non_camarilla_vampires_once_an_action() {
     let (mut e, diana) = table("Diana Iadanza");

@@ -121,6 +121,24 @@ pub enum ActionState {
     QueuedCombat,
 }
 
+/// A combat queued in the action: (its vampire, the attempting minion), and
+/// whether it waits for the action's resolution, blocked too, rather than
+/// block resolution (Siren's Lure, ANK 20250614).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct QueuedCombat {
+    pub pair: (MinionId, MinionId),
+    pub after_resolution: bool,
+}
+
+impl QueuedCombat {
+    pub(crate) fn at_block(x: MinionId, y: MinionId) -> Self {
+        QueuedCombat {
+            pair: (x, y),
+            after_resolution: false,
+        }
+    }
+}
+
 /// The combat Psyche! [CEL] queued: its minions and the ended combat's
 /// routing flags.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -597,10 +615,10 @@ pub struct ActionCtx {
     /// Blood only every minion burns to attempt to block this action
     /// (Seeds of Terror): an ally cannot pay it.
     pub block_toll_blood: u8,
-    /// A combat queued by a play (Hedonism): (its vampire, the attempting
-    /// minion), begun after block resolution or the action's effects, lost
-    /// if the action ends first (advanced rules 4.9.3; rules-qa 53.3).
-    pub queued_combat: Option<(MinionId, MinionId)>,
+    /// A combat queued by a play (Hedonism), begun after block resolution
+    /// or the action's effects, lost if the action ends first or fails
+    /// (advanced rules 4.9.3; rules-qa 53.3, 56.1).
+    pub queued_combat: Option<QueuedCombat>,
     /// Psyche!'s combat waiting on Obedience's window (`QueuedCombat`),
     /// with the action's step to restore before it begins.
     pub psyche_next: Option<(PsycheNext, ActionState)>,
@@ -610,9 +628,9 @@ pub struct ActionCtx {
     /// pending in the after-resolution window beside its unlock, in the
     /// controller's order (rules-qa 53.6); applied as the action ends.
     pub momentum: Vec<(CardId, bool)>,
-    /// The queued combat began after the action's effects: its end goes on
+    /// The queued combat begun after the action's effects: its end goes on
     /// to the after-resolution window (rules-qa 53.3).
-    pub queued_at_resolution: bool,
+    pub queued_at_resolution: Option<QueuedCombat>,
     /// Cards put on their vampire after resolution if the bleed was
     /// successful (Fever Pitch [FOR]/[PRE]).
     pub put_if_bleed_successful: Vec<crate::combat::Held>,
@@ -4455,6 +4473,11 @@ impl Engine {
             }
             ActionState::WouldSucceed if !a.failed => vec![Window::ActionWouldBeSuccessful],
             ActionState::WouldSucceed => vec![],
+            // Siren's Lure's combat still to come: "after block resolution"
+            // waits for every chained combat (ANK 20250716).
+            ActionState::AfterCombat if a.queued_combat.is_some_and(|q| q.after_resolution) => {
+                vec![]
+            }
             // A wake after combat or resolution, for the reactions played
             // there (LSJ 20091123: "Can be played or used after action
             // resolution").
@@ -4511,7 +4534,7 @@ impl Engine {
         if a.state == ActionState::AfterCombat
             && seat == a.seat
             && !a.resolved
-            && a.queued_combat.is_none()
+            && a.queued_combat.is_none_or(|q| q.after_resolution)
         {
             if let Some((blood, _)) = a.continuation {
                 let m = &self.state.minions[a.acting.index()];
@@ -4946,8 +4969,10 @@ impl Engine {
         // A combat queued from the after-combat window itself (Fast
         // Reaction, Pocket Out of Time) begins as it closes; Hedonism's
         // began in `after_combat` (rules-qa 53.3).
-        if self.action.as_ref().expect("action context").state == ActionState::AfterCombat
-            && self.begin_queued_combat()
+        let a = self.action.as_ref().expect("action context");
+        if a.state == ActionState::AfterCombat
+            && !a.queued_combat.is_some_and(|q| q.after_resolution)
+            && self.begin_queued_combat().is_some()
         {
             return;
         }
@@ -6133,12 +6158,21 @@ impl Engine {
                 .0
                 .extend(equipped);
         }
-        if successful && self.begin_queued_combat() {
-            self.action
-                .as_mut()
-                .expect("action context")
-                .queued_at_resolution = true;
-            return;
+        // Siren's Lure's, a blocked action's too (ANK 20250614), not one
+        // ended early (LSJ 20090826: Change of Target).
+        let blocked_lure = self.action.as_ref().is_some_and(|a| {
+            a.queued_combat.is_some_and(|q| q.after_resolution)
+                && a.outcome == Some(Outcome::Blocked)
+                && !a.ended_early
+        });
+        if successful || blocked_lure {
+            if let Some(q) = self.begin_queued_combat() {
+                self.action
+                    .as_mut()
+                    .expect("action context")
+                    .queued_at_resolution = Some(q);
+                return;
+            }
         }
         // Familial Bond: the action successful, its Laibon may lock to fight.
         if let Some(a) = self
@@ -6424,18 +6458,30 @@ impl Engine {
         }
     }
 
+    /// The combat queued in the action (Hedonism) would begin after block
+    /// resolution: both its minions still ready and not barred.
+    pub(crate) fn queued_combat_follows(&self) -> bool {
+        let ready = |m: MinionId| {
+            self.state.minions[m.index()].ready() && !self.state.barred_from_new_combat(m)
+        };
+        self.action.as_ref().is_some_and(|a| {
+            !a.failed
+                && a.queued_combat
+                    .is_some_and(|q| !q.after_resolution && ready(q.pair.0) && ready(q.pair.1))
+        })
+    }
+
     /// The combat queued in the action (Hedonism) begins if both its
     /// minions are still ready (advanced rules 4.9.3) and neither is barred
-    /// from a new combat: true if it did.
-    pub(crate) fn begin_queued_combat(&mut self) -> bool {
-        let Some((x, y)) = self.action.as_mut().and_then(|a| a.queued_combat.take()) else {
-            return false;
-        };
+    /// from a new combat: the combat begun, if it did.
+    pub(crate) fn begin_queued_combat(&mut self) -> Option<QueuedCombat> {
+        let q = self.action.as_mut().and_then(|a| a.queued_combat.take())?;
+        let (x, y) = q.pair;
         let ready = |m: MinionId| {
             self.state.minions[m.index()].ready() && !self.state.barred_from_new_combat(m)
         };
         if !ready(x) || !ready(y) {
-            return false;
+            return None;
         }
         self.action
             .as_mut()
@@ -6449,7 +6495,7 @@ impl Engine {
         self.combat.as_mut().expect("combat").queued = true;
         let riders = std::mem::take(&mut self.action.as_mut().expect("action").queued_riders);
         self.combat_riders(&riders);
-        true
+        Some(q)
     }
 
     /// A bleed is over, before its after-resolution window: Forward
@@ -6547,7 +6593,16 @@ impl Engine {
     /// its resolution, the combat begun after its effects.
     pub(crate) fn resume_after_queued_combat(&mut self) {
         let a = self.action.as_mut().expect("action context");
-        if std::mem::take(&mut a.queued_at_resolution) {
+        if let Some(q) = a.queued_at_resolution.take() {
+            // Siren's Lure's after a block: the after-combat window it held
+            // back opens now, the action resolved (ANK 20250716).
+            if q.after_resolution && !a.blocked_by.is_empty() {
+                a.state = ActionState::AfterCombat;
+                a.resolved = true;
+                a.fresh_window();
+                self.flow = Flow::Action;
+                return;
+            }
             self.after_resolution();
             return;
         }
@@ -6560,8 +6615,15 @@ impl Engine {
     /// comes right after the block's, the window once both are over (ANK
     /// 20250613, 20250710).
     pub(crate) fn after_combat(&mut self) {
-        self.action.as_mut().expect("action context").state = ActionState::AfterCombat;
-        if self.begin_queued_combat() {
+        let a = self.action.as_mut().expect("action context");
+        a.state = ActionState::AfterCombat;
+        // A failed action loses it (Champion's combat; rules-qa 56.1).
+        if a.failed {
+            a.queued_combat = None;
+        }
+        if !a.queued_combat.is_some_and(|q| q.after_resolution)
+            && self.begin_queued_combat().is_some()
+        {
             return;
         }
         self.action.as_mut().expect("action context").fresh_window();
@@ -7137,7 +7199,7 @@ impl Engine {
             Effect::DrawIfReferendumPasses => a.draws_if_passed.push(play.seat),
             Effect::QueueCombatWithLast => {
                 if let Some([x, y]) = a.last_combat {
-                    a.queued_combat = Some((x, y));
+                    a.queued_combat = Some(QueuedCombat::at_block(x, y));
                 }
             }
             Effect::UnlockActorIfSuccessful => a.unlock_on_success = true,
@@ -7303,16 +7365,19 @@ impl Engine {
                 } else {
                     a.acting
                 };
-                a.queued_combat = Some((opponent, m));
+                a.queued_combat = Some(QueuedCombat::at_block(opponent, m));
                 let tags = crate::combat::played_tags(play);
                 a.queued_riders = vec![(opponent, cards::BlockRider::NoStrikeFirstRound, tags)];
                 if press {
                     a.queued_riders.push((m, cards::BlockRider::Press, tags));
                 }
             }
-            Effect::QueueCombatWithAttempting => {
+            Effect::QueueCombatWithAttempting { after_resolution } => {
                 if let ActionState::Attempt(m) = a.state {
-                    a.queued_combat = Some((play.actor.expect("actor"), m));
+                    a.queued_combat = Some(QueuedCombat {
+                        pair: (play.actor.expect("actor"), m),
+                        after_resolution,
+                    });
                 }
             }
             Effect::PutOnActorIfBleedSuccessful => {

@@ -5174,7 +5174,8 @@ impl Engine {
             if st.controls_unique_copy(seat, card)
                 || !(ignore
                     || lib.clans.is_empty()
-                    || st.clan_or_creed(m).is_some_and(|c| lib.clans.contains(&c)))
+                    || st.clan_or_creed(m).is_some_and(|c| lib.clans.contains(&c))
+                    || st.recruits_as_if(m, card))
                 || !ignore && lib.path.is_some_and(|p| !st.follows(m, p))
             {
                 continue;
@@ -5187,6 +5188,7 @@ impl Engine {
                         r,
                         cards::Requirement::ActorSectIn(_) | cards::Requirement::ActorTitleIn(_)
                     ) || cards::holds(r, st, seat, Some(m), None, None, None, None, false)
+                        || st.recruits_as_if(m, card)
                 });
                 if !traits {
                     continue;

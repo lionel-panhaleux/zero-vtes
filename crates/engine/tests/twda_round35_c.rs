@@ -2799,10 +2799,11 @@ fn parmenides_stays_with_the_predator_if_his_owner_is_ousted() {
     assert_eq!(v.owner, SeatId(2));
 }
 
-/// A contest breaks temporary control (advanced rules §6.4.1; LSJ
-/// 20030305 "P1 is contested, so Denise's temporary control is broken"):
-/// seat 1 holds a Parmenides; seat 0's goes to seat 2, is contested, and
-/// is seat 0's in the contest, not seat 2's.
+/// A contest breaks temporary control (advanced rules §6.4.1; LSJ 20030305 "P1
+/// is contested, so Denise's temporary control is broken"): seat 1 holds a
+/// Parmenides; seat 0's goes to seat 2, is contested, and is seat 0's in the
+/// contest, not seat 2's. [LSJ 20030304] "If it enters contest when it enters
+/// play, control does not change and it stays contested on his owner's board."
 #[test]
 fn a_contest_breaks_parmenides_temporary_control() {
     let (mut e, card) = parmenides_table();

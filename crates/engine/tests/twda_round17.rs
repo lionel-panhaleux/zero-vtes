@@ -1147,7 +1147,7 @@ fn thin_blood_burns_the_opponents_blood() {
 // Cold Aura [NEC]: "Set the range for this round to long, with 1 optional
 // press, only usable to end combat": the press offered once the opponent
 // presses to continue (Apportation), and it ends the combat.
-// [TOM 19960521] The optional press can only be used this round.
+// [TOM 19960521] [ANK 20180110] The optional press can only be used this round.
 #[test]
 fn cold_aura_sets_long_range_with_an_ending_press() {
     let mut e = game(2);

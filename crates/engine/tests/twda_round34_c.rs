@@ -501,9 +501,9 @@ fn elder_and_younger(a_levels: &[&'static str]) -> (Engine, MinionId, MinionId) 
 }
 
 /// Masque of Judas [aus][obf]: "Maneuver with an optional press." [TOM
-/// 19960521] "The optional press can only be used during the current
-/// round": unused in round 1 (A presses on with Relentless Pursuit), not
-/// offered in round 2.
+/// 19960521] [ANK 20180110] "The optional press can only be used during the
+/// current round": unused in round 1 (A presses on with Relentless Pursuit),
+/// not offered in round 2.
 #[test]
 fn masque_of_judas_press_only_this_round() {
     let (mut e, a, x) = elder_and_younger(&["aus", "obf", "pot"]);
@@ -642,8 +642,8 @@ fn personal_scourge_leaves_the_zip_guns_own_damage() {
     }
 }
 
-/// Personal Scourge [DEM]: "with 1 optional press, only usable to end
-/// combat" [TOM 19960521]: X presses on (Apportation [tha]), A ends the
+/// Personal Scourge [DEM]: "with 1 optional press, only usable to end combat"
+/// [TOM 19960521] [ANK 20180110]: X presses on (Apportation [tha]), A ends the
 /// combat with it.
 #[test]
 fn personal_scourge_superior_press_ends_combat() {
@@ -881,7 +881,7 @@ fn shotgun_ritual_lets_round_one_sorcery_strikes() {
 }
 
 /// Shotgun Ritual [THA]: "with an optional press to continue" [TOM
-/// 19960521]: used in round 1, the combat goes on to round 2.
+/// 19960521] [ANK 20180110]: used in round 1, the combat goes on to round 2.
 #[test]
 fn shotgun_ritual_superior_continue_press_this_round() {
     let (mut e, a, x) = duel(&["tha", "tha"], &[]);

@@ -366,6 +366,34 @@ fn archon_investigation_needs_a_bleed_of_four_and_burns_the_bleeder() {
     assert_eq!(e.profiles[1].get(Count::Hindrances), 1);
 }
 
+// [LSJ 20070203] Archon Investigation "is played only after all blocks have
+// been declined": the bleed at 4 before blocks (Conditioning [DOM] in the
+// acting seat's block window), the bled seat is not offered it while it may
+// still block, only once blocks are declined.
+#[test]
+fn archon_investigation_waits_for_blocks_to_be_declined() {
+    let mut t = table();
+    let e = &mut t.e;
+    e.state.seats[0].hand.push(find_library("Conditioning"));
+    e.state.seats[1]
+        .hand
+        .push(find_library("Archon Investigation"));
+    let archon = Choice::Play {
+        card: 0,
+        mode: 0,
+        actor: None,
+        target: Target::None,
+    };
+    pick(e, bleed(t.a));
+    pick(e, play(0, 1, t.a));
+    let req = expect(e, SeatId(1), WindowLabel::ActionBlock);
+    assert!(req.options.contains(&block(t.b)));
+    assert!(!req.options.contains(&archon), "blocks not yet declined");
+    pick(e, Choice::Pass);
+    let req = until(e, SeatId(1), WindowLabel::ActionBlocksDeclined);
+    assert!(req.options.contains(&archon));
+}
+
 fn archon_sequence(t: &mut Table) -> Choice {
     let e = &mut t.e;
     e.state.seats[0].hand.push(find_library("Conditioning"));

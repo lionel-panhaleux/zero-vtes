@@ -7391,9 +7391,9 @@ fn undead_persistence_lapses_in_a_new_combat() {
     }
 }
 
-/// Undead Persistence: "[for] The optional press can only be used during
-/// the current round." [TOM 19960521] Combat continued by the opponent's
-/// press, none for it the next round.
+/// Undead Persistence: "[for] The optional press can only be used during the
+/// current round." [TOM 19960521] [ANK 20180110] Combat continued by the
+/// opponent's press, none for it the next round.
 #[test]
 fn undead_persistence_press_is_for_its_round_only() {
     let mut e = game(2);

@@ -17265,7 +17265,8 @@ pub static FORWARD_MOMENTUM: CardDef = CardDef {
 /// or [PRE] As above, but queue no combat." (Path of Cathari.) One queued
 /// combat at a time, none if the action ends first (LSJ 20021121, LSJ
 /// 20090826); part of the action (ANK 20170918-2): it begins after block
-/// resolution, or after a successful action's effects (rules-qa 53.3).
+/// resolution, or after a successful action's effects (rules-qa 53.3), the
+/// block's combat's after-combat effects lost (ANK 20250613).
 pub static HEDONISM: CardDef = CardDef {
     name: "Hedonism",
     modes: &[
@@ -17279,7 +17280,9 @@ pub static HEDONISM: CardDef = CardDef {
             ],
             &[
                 Effect::LockAttempting,
-                Effect::QueueCombatWithAttempting,
+                Effect::QueueCombatWithAttempting {
+                    after_resolution: false,
+                },
                 Effect::LockActor,
                 Effect::AttemptFails,
             ],
@@ -60202,9 +60205,10 @@ pub static THOSE_WHO_ENDURE_JUDGE: CardDef = CardDef {
 /// combat. [MEL] As [mel] above, but do not lock this modifying vampire."
 /// Hedonism's: by the acting Methuselah's vampire (LSJ 19990425); one
 /// queued combat at a time, none if the action ends first (LSJ 20021121,
-/// LSJ 20090826), part of the action (ANK 20170918-2), after block
-/// resolution or a successful action's effects (rules-qa 53.3); [cel]'s
-/// blood an effect, needed to play (ANK 20210226).
+/// LSJ 20090826), part of the action (ANK 20170918-2); after the action's
+/// resolution by card text (ANK 20250614), a blocked one's after-combat
+/// effects and continuation first (PIB 20121015: "after it's successful /
+/// finally blocked"); [cel]'s blood an effect, needed to play (ANK 20210226).
 pub static SIRENS_LURE: CardDef = CardDef {
     name: "Siren's Lure",
     modes: &[
@@ -60225,7 +60229,9 @@ pub static SIRENS_LURE: CardDef = CardDef {
             ],
             &[
                 Effect::LockAttempting,
-                Effect::QueueCombatWithAttempting,
+                Effect::QueueCombatWithAttempting {
+                    after_resolution: true,
+                },
                 Effect::LockActor,
                 Effect::AttemptFails,
             ],
@@ -60240,7 +60246,9 @@ pub static SIRENS_LURE: CardDef = CardDef {
             ],
             &[
                 Effect::LockAttempting,
-                Effect::QueueCombatWithAttempting,
+                Effect::QueueCombatWithAttempting {
+                    after_resolution: true,
+                },
                 Effect::AttemptFails,
             ],
         ),

@@ -318,7 +318,9 @@ review finding); one the code or a page now makes impossible leaves it.
   vampire's own sect and title (`recruit_versions`), as a retainer employed
   by a card or from the ash heap reads its sect, title and path
   (`employable_from`): Crypt's Sons and Twisted Bloodhound were offered to
-  anyone.
+  anyone. The one exception is a recruiter's own "as if he met the
+  requirements" (Petaniqua, Winterlich: `recruits_as_if`), which both read
+  for The Summoning and Piper too (LSJ 20100413).
 - While a Winged Second chooses its strike, `CombatCtx::sides[i]` is the
   second's own `Side` and `range` reads close (`second_swap`): a reader of
   the combatant or the range outside that request (the host's view and

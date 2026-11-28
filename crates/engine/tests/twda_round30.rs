@@ -7143,9 +7143,10 @@ fn amria_maneuvers_to_long_range_only() {
 }
 
 /// Amria [CHI]: "Strike: dodge, with 1 optional press, only usable to end
-/// combat." "The optional press can only be used during the current
-/// round." [TOM 19960521] A dodges X's strike; no press for A to continue;
-/// X presses to continue (Relentless Pursuit), A's press ends the combat.
+/// combat." "The optional press can only be used during the current round."
+/// [TOM 19960521] [ANK 20180110] A dodges X's strike; no press for A to
+/// continue; X presses to continue (Relentless Pursuit), A's press ends the
+/// combat.
 #[test]
 fn amria_superior_dodges_with_an_ending_press_this_round() {
     let (mut e, a, x) = duel(&["chi", "chi"], &["pot"]);
@@ -7446,8 +7447,8 @@ fn ages(a_cap: u8, a_levels: &[&'static str], x_cap: u8) -> (Engine, MinionId, M
 
 /// The Jones [ser]: "Only usable in combat with an ally or younger vampire.
 /// Strike: dodge, with 1 optional press, only usable to end combat." "The
-/// optional press can only be used during the current round." [TOM
-/// 19960521] Against a younger X: A dodges, then ends the combat X pressed
+/// optional press can only be used during the current round." [TOM 19960521]
+/// [ANK 20180110] Against a younger X: A dodges, then ends the combat X pressed
 /// to continue. Against an older one, never offered.
 #[test]
 fn the_jones_dodges_with_an_ending_press_against_a_younger_vampire() {
@@ -7716,6 +7717,30 @@ fn revelation_of_wrath_ignores_retainer_and_environmental_damage() {
     bleed_blocked(&mut e, a, x);
     never_offered_until(&mut e, SeatId(0), WindowLabel::MinionPhase, play(0, 0, a));
     assert_eq!(blood(&e, a), 4 - 2, "both landed");
+}
+
+/// [ANK 20210324-2] Revelation of Wrath "also counts damage the minion is
+/// immune to": Mictlantecuhtli [ser], immune to weapons, takes X's two
+/// Kpist m/45 strikes (1R each), none landing: still offered, its counter
+/// on X.
+#[test]
+fn revelation_of_wrath_counts_damage_its_vampire_is_immune_to() {
+    let mut e = game(2);
+    let mid = |c: &zvtes::crypt::CryptCard| (4..=8).contains(&c.capacity);
+    let a = e.add_minion(SeatId(0), find_card("Mictlantecuhtli"), 6, false);
+    e.add_minion(SeatId(0), textless(mid, 1), 4, false);
+    let x = e.add_minion(SeatId(1), textless(mid, 2), 6, false);
+    e.add_minion(SeatId(1), textless(mid, 3), 4, false);
+    e.state.minions[a.index()].gained_levels = vec!["ser"];
+    let kpist = borne(&mut e, "Kpist m/45", x);
+    hand(&mut e, 0, &["Revelation of Wrath"]);
+    bleed_blocked(&mut e, a, x);
+    pick_when(&mut e, card_use(kpist, 0));
+    pick_when(&mut e, card_use(kpist, 0));
+    pick_when(&mut e, play(0, 0, a));
+    until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+    assert_eq!(blood(&e, a), 6, "immune");
+    assert_eq!(e.state.minions[x.index()].corruption_of(SeatId(0)), 1);
 }
 
 /// Revelation of Wrath: "Can be played by a vampire going to torpor."
@@ -8150,9 +8175,10 @@ fn unholy_penance_goes_on_after_combat_at_any_range() {
     assert_eq!(e.state.bleed_against_mod(other, SeatId(1)), 0);
 }
 
-/// Unholy Penance [PRE]: "If the combat continues or a new combat begins,
-/// the after combat effect does not happen" [RTR 20020501] [LSJ 19980109]:
-/// X's Telepathic Tracking continues it; X's Dodge, the card never placed.
+/// Unholy Penance [PRE]: "If the combat continues or a new combat begins, the
+/// after combat effect does not happen" [RTR 20020501] [LSJ 19980109] [ANK
+/// 20250613] [ANK 20250613-2]: X's Telepathic Tracking continues it; X's Dodge,
+/// the card never placed.
 #[test]
 fn unholy_penance_is_lost_if_dodged_or_the_combat_continues() {
     for (levels, card, mode) in [

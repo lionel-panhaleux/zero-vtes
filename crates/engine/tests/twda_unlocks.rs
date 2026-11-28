@@ -463,7 +463,7 @@ fn lam_into_fortitude_commits_its_strike_at_the_maneuver() {
 // damage inherits all of the properties of the base damage": the [pot]
 // strike with Righteous Blade is the Blade's — strength+1 at +2 — and its
 // continue press comes with it.
-// Rulings: [TOM 19960521].
+// Rulings: [TOM 19960521] [ANK 20180110].
 #[test]
 fn lam_into_uses_a_melee_weapon_strike_with_its_riders() {
     let (mut e, a, x) = lam_table(anarch(&["pot"], &["for", "vic"]));
@@ -2492,6 +2492,67 @@ fn conquer_the_beast_forces_its_vampire_to_press_on() {
         .contains(&find_library("Conquer the Beast")));
 }
 
+// [LSJ 19981130] [LSJ 20040618] Conquer the Beast: "The press is provided
+// by the combatant, so an effect preventing the minion from pressing (eg.
+// inferior Terror Frenzy) prevents using it": the blocker's Terror Frenzy
+// [ani] on the vampire that played it [ani]: one round of hand strikes, not
+// four.
+#[test]
+fn conquer_the_beast_presses_not_for_a_vampire_barred_from_pressing() {
+    let mut e = game(2);
+    let a = e.add_minion(SeatId(0), vampire_with("ani", 0), 6, false);
+    e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+    let z = e.add_minion(SeatId(1), plain("Ventrue", 0), 6, false);
+    e.state.minions[z.index()].gained_levels = vec!["ani"];
+    hand(&mut e, 0, &["Conquer the Beast"]);
+    hand(&mut e, 1, &["Terror Frenzy"]);
+    pick(&mut e, bleed(a));
+    pick_when(&mut e, block(z));
+    pick_when(&mut e, play(0, 0, a));
+    pick_when(&mut e, play(0, 0, z));
+    until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+    assert_eq!(blood(&e, z), 6 - 1 - 1, "Terror Frenzy's blood, one strike");
+}
+
+// [LSJ 19981130] Trap: "The press is provided by the combat itself, not by
+// either combatant, so both can press to end." The blocker's Terror Frenzy
+// [ani] bars the Trap's player from pressing to continue: the Trap still
+// carries the combat four rounds. Its player's own press (Psyche! [cel])
+// ends it at the first press step.
+#[test]
+fn trap_presses_for_the_combat_and_either_combatant_may_end_it() {
+    let mut e = game(2);
+    let a = e.add_minion(SeatId(0), plain("Brujah", 0), 6, false);
+    e.add_minion(SeatId(0), plain("Brujah", 1), 4, false);
+    let z = e.add_minion(SeatId(1), plain("Ventrue", 0), 6, false);
+    e.state.minions[z.index()].gained_levels = vec!["ani"];
+    hand(&mut e, 0, &["Trap"]);
+    hand(&mut e, 1, &["Terror Frenzy"]);
+    pick(&mut e, bleed(a));
+    pick_when(&mut e, block(z));
+    pick_when(&mut e, play(0, 0, a));
+    pick_when(&mut e, play(0, 0, z));
+    until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+    assert_eq!(
+        blood(&e, z),
+        6 - 1 - 4,
+        "Terror Frenzy's blood, four strikes"
+    );
+
+    let mut e = game(2);
+    let a = e.add_minion(SeatId(0), plain("Brujah", 0), 6, false);
+    e.state.minions[a.index()].gained_levels = vec!["cel"];
+    e.add_minion(SeatId(0), plain("Brujah", 1), 4, false);
+    let z = e.add_minion(SeatId(1), plain("Ventrue", 0), 6, false);
+    hand(&mut e, 0, &["Trap", "Psyche!"]);
+    pick(&mut e, bleed(a));
+    pick_when(&mut e, block(z));
+    pick_when(&mut e, play(0, 0, a));
+    pick_when(&mut e, play(0, 0, a));
+    until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+    assert_eq!(blood(&e, z), 6 - 1, "ended after one round");
+}
+
 // Ephor [LSJ 20080604] "The action provided by this card is considered to
 // be an action requiring the listed clan/sect/capacity/title": on Lodin,
 // contesting Prince of Chicago with Kevin Jackson, the action makes Kevin
@@ -3144,7 +3205,7 @@ fn crocodiles_tongue_bars_the_blockers_methuselah() {
 // vampire burns 1 blood after a referendum passes": Nergal puts it on
 // Lodin (a prince, 2 votes): none left to cast; Tara's referendum passed
 // costs him a blood. [PIB 20110802] "Only affects votes", and [ANK
-// 20251125] [LSJ 20050221-2] net negative votes count as none.
+// 20251125] [ANK 20251220] [LSJ 20050221-2] net negative votes count as none.
 #[test]
 fn condemnation_mute_silences_and_bleeds_its_vampire() {
     let mut e = game(2);

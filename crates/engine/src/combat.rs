@@ -2070,6 +2070,22 @@ pub(crate) fn requires_any(tags: &[&str], only: &[&str]) -> bool {
 }
 
 impl CombatCtx {
+    /// The combat continues or another follows it: what it would do after
+    /// combat is lost (RTR 20020501; ANK 20250613), the gains kept through a
+    /// continued round, lost to a `new_combat` (rules-qa 65.1).
+    fn lose_after_combat_effects(&mut self, new_combat: bool) {
+        self.after_combat.clear();
+        self.after_combat_damage.clear();
+        self.after_combat_retainer_damage.clear();
+        self.after_combat_stun.clear();
+        self.after_combat_put.clear();
+        self.after_combat_burn.clear();
+        self.torpor_after = false;
+        if new_combat {
+            self.after_combat_gain.clear();
+        }
+    }
+
     /// Side `i` hobbled to `only` (Target Leg): the bank its next maneuver
     /// (or press) comes from, one banked from a card requiring one of
     /// them, in the order they are spent (rules-qa 121.161).
@@ -7866,14 +7882,8 @@ impl Engine {
         if after_combat {
             c.redirect = None;
             c.redirect_first = None;
-            c.after_combat.clear();
-            c.after_combat_damage.clear();
-            c.after_combat_retainer_damage.clear();
-            c.after_combat_stun.clear();
-            c.after_combat_burn.clear();
             c.illusion = None;
-            c.after_combat_put.clear();
-            c.torpor_after = false;
+            c.lose_after_combat_effects(false);
         }
     }
 
@@ -9187,7 +9197,7 @@ impl Engine {
     }
 
     fn close_combat(&mut self) {
-        let ended = self.combat.take();
+        let mut ended = self.combat.take();
         for s in ended.iter().flat_map(|c| c.sides.iter()) {
             self.state.minions[s.minion.index()].as_vampire_spent = false;
         }
@@ -9409,6 +9419,15 @@ impl Engine {
                 let n = self.combat.as_mut().expect("the new combat");
                 n.held_at_block.clear();
                 return;
+            }
+        }
+        // The combat Hedonism queued begins as this one ends (`after_combat`).
+        if let Some(c) = ended
+            .as_mut()
+            .filter(|c| !c.after_resolution && !c.queued && c.yawp.is_none())
+        {
+            if self.queued_combat_follows() {
+                c.lose_after_combat_effects(true);
             }
         }
         // FBI Special Affairs Division: its unpreventable environmental

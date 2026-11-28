@@ -1012,7 +1012,17 @@ sources to the engine's conventions.
   action continues while a combat is queued (`Choice::ContinueAction`
   withheld), and a queued combat beginning drops the continuations before
   it (`drop_continuations`): only the final combat may continue the action
-  (ANK 20250613; RTR 20020501).
+  (ANK 20250613; RTR 20020501). The block's combat loses its after-combat
+  effects to the queued one, as to Psyche!'s
+  (`CombatCtx::lose_after_combat_effects`; ANK 20250613-2). Siren's Lure
+  prints its own start, "after the action resolution"
+  (`QueueCombatWithAttempting`'s `after_resolution`, kept in
+  `ActionCtx::queued_combat`'s `QueuedCombat`; ANK 20250614):
+  the blocked action's after-combat effects and its continuation come first,
+  the "after block resolution" cards wait for the Lure's combat (ANK
+  20250716), and Psyche! and Hidden Lurker stay barred while it is pending.
+  A failed action drops the queued combat, Hedonism's and the Lure's alike
+  (56.1).
 - **Forward Momentum** (`ActionCtx::momentum`, `bleed_ends_riders`,
   `finish_action`): +1 counter after a successful bleed, −1 otherwise (a
   blocked bleed included), pending in the after-resolution window beside
@@ -3682,9 +3692,11 @@ CryptAlly}`.
   clan in `meets_clan` and any sect in `plays_as_sect_or_title`. Allies of a
   label recruited "as if he met the requirements" (Winterlich, Petaniqua:
   `VampireDef::recruits_as_if`) count at the recruit's clan check and its sect
-  and title (`plays_as_sect_or_title`), from hand only, never for a burn option
-  (LSJ 20050225); a searched ally (The Summoning) reads the vampire's own sect
-  and title, never Vlad Tepes's as-if either (`recruit_versions`, LSJ 20050119).
+  and title (`plays_as_sect_or_title`), from hand and for the non-standard
+  recruitments too, The Summoning and Piper (`recruit_versions`,
+  `searched_allies`, `employable_from`; LSJ 20100413), never for a burn
+  option (LSJ 20050225); a summoned ally never meets Vlad Tepes's as-if sect
+  and title (LSJ 20050119).
 - Vampire unlock-phase riders are pending mandatory effects
   (`Pending::Printed`, `Choice::ResolvePrinted`); `Stat::NoDirectedActions`
   filters the minion phase's offers (`Engine::directed_actor`: a Red List

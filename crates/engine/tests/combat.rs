@@ -302,7 +302,8 @@ fn immortal_grapple_bars_non_hand_strikes_and_fixes_next_round_close() {
 // Spec §4.9.1–4.9.2 — Telepathic Tracking [AUS] replaces the would-end
 // event with a new round; the Form of Mist [PRO] after-combat continuation
 // is lost when the combat continues.
-// Rulings: [RTR 20020501] [LSJ 19980109]; [RTR 20030519].
+// Rulings: [RTR 20020501] [LSJ 19980109] [ANK 20250613] [ANK 20250613-2];
+// [RTR 20030519].
 #[test]
 fn would_end_replacement_loses_the_after_combat_rider() {
     let mut t = table();

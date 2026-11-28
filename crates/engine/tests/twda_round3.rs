@@ -1818,10 +1818,10 @@ fn abombwe_needs_protean_only_when_played() {
     assert_eq!(e.state.capacity_of(childe), Some(2));
 }
 
-// [RTR 20020501] [LSJ 19980109] "If the combat continues or a new combat
-// begins, the after combat effect does not happen (e.g. … Telepathic
-// Tracking)": Torrent [CEL] ends the round; the blocker's Telepathic
-// Tracking [AUS] continues the combat; the action stays blocked.
+// [RTR 20020501] [LSJ 19980109] [ANK 20250613] [ANK 20250613-2] "If the combat
+// continues or a new combat begins, the after combat effect does not happen
+// (e.g. … Telepathic Tracking)": Torrent [CEL] ends the round; the blocker's
+// Telepathic Tracking [AUS] continues the combat; the action stays blocked.
 #[test]
 fn torrent_is_lost_if_the_combat_continues() {
     let mut e = game(2);

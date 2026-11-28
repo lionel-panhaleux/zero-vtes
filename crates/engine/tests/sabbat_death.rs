@@ -711,6 +711,41 @@ fn obedience_avoids_the_combat_psyche_queues() {
     assert!(!e.state.minions[young.index()].locked, "[dom]: unlocked");
 }
 
+// [LSJ 19991025] [ANK 20250710] Obedience: "Cannot be used to cancel a
+// combat queued by Hedonism or Siren's Lure, as it is not entering combat
+// with an acting minion." Hedonism [for] (Devorah) and Siren's Lure [mel]
+// fail the older vampire's attempt and queue its combat with their younger
+// vampire:
+// unlocked again, it is never offered Obedience, and the combat is fought.
+#[test]
+fn obedience_cannot_cancel_a_combat_hedonism_or_sirens_lure_queues() {
+    for (name, mode) in [("Hedonism", 0u8), ("Siren's Lure", 1)] {
+        let mut e = game(3);
+        let young = e.add_minion(SeatId(0), with("cel", 4..=4), 4, false);
+        let lure = if name == "Hedonism" {
+            card("Devorah")
+        } else {
+            with("mel", 2..=5)
+        };
+        let lure = e.add_minion(SeatId(0), lure, 4, false);
+        let old = e.add_minion(SeatId(1), with("DOM", 8..=11), 6, false);
+        hand(&mut e, 0, &[name]);
+        hand(&mut e, 1, &["Obedience"]);
+        bleed_blocked(&mut e, young, old);
+        pick_when(&mut e, play(0, mode, lure));
+        request(&mut e);
+        assert!(e.state.minions[old.index()].locked, "{name}");
+        e.state.minions[old.index()].locked = false;
+        never_offered_where(
+            &mut e,
+            SeatId(0),
+            WindowLabel::MinionPhase,
+            |o| matches!(o, Choice::Play { card: 0, actor: Some(m), .. } if *m == old),
+        );
+        assert!(blood(&e, lure) < 4 && blood(&e, old) < 6, "{name}: fought");
+    }
+}
+
 // Obedience against the combat the action itself begins (Abuse of Power's
 // "enter combat with a minion", by Lawbringer of the Path of Caine): played by the target once blocks are
 // declined, by an unlocked (or woken) vampire — a reaction (owner,

@@ -411,10 +411,11 @@ fn forward_momentum_counts_bleeds_and_unlocks() {
 // acting Methuselah as a minion attempts to block — the attempt fails,
 // both lock, and a combat between them is queued. [ANK 20170918-2] "The
 // new combat is still part of the action": it begins once the block step
-// is over (rules-qa 53.3), and the bleed then resolves. [LSJ 20021121]
-// "Other effects that queue a combat cannot be used until the new combat
-// begins": a second Hedonism [pre] is not offered against the next
-// attempt, its [PRE] (no combat) is.
+// is over (rules-qa 53.3), and the bleed then resolves. [LSJ 20021121] [ANK
+// 20250613] "Other effects that queue a combat (eg. Psyche!) cannot be used
+// until the Hedonism combat": a second Hedonism [pre] is not offered against
+// the next attempt, its [PRE] (no combat) is; nor is Psyche! [CEL] in the
+// combat of the block that follows.
 #[test]
 fn hedonism_fails_an_attempt_and_queues_a_combat_in_the_action() {
     let (mut e, bleeder, z) = table("Ximena");
@@ -438,6 +439,17 @@ fn hedonism_fails_an_attempt_and_queues_a_combat_in_the_action() {
         "one queued at a time"
     );
 
+    let (mut e, _, z) = table("Ximena");
+    let cel = e.add_minion(SeatId(0), with("CEL"), 4, false);
+    let devorah = e.add_minion(SeatId(0), card("Devorah"), 4, false);
+    let y = e.add_minion(SeatId(1), plain("Brujah", 2), 4, false);
+    hand(&mut e, 0, &["Hedonism", "Psyche!"]);
+    bleed_blocked(&mut e, cel, z);
+    pick_when(&mut e, play(0, 0, devorah));
+    pick_when(&mut e, block(y));
+    never_offered_until(&mut e, SeatId(0), WindowLabel::MinionPhase, play(0, 1, cel));
+    assert_eq!(blood(&e, devorah), 3, "Hedonism's combat");
+
     // Unblocked after the failed attempt: the bleed resolves, then the
     // queued combat, still part of the action's resolution ("Queue a
     // combat", Sabbat V5 rules; owner, 2026-10-08: rules-qa 53.3).
@@ -458,22 +470,85 @@ fn hedonism_fails_an_attempt_and_queues_a_combat_in_the_action() {
     );
 }
 
-// [LSJ 20090826] Hedonism: "Combat does not occur if the action ends
-// prematurely": another minion blocks, Change of Target ends the action
-// before block resolution — no combat at all. [FOR] or [PRE]: no combat
-// queued.
+// [RTR 20020501] [LSJ 19980109] [ANK 20250613] [ANK 20250613-2] After Combat
+// Ends: "If the combat continues or another combat is queued, the after
+// combat effect does not happen (e.g. … Hedonism)": Hedonism fails z's
+// attempt and y blocks; Oubliette [OBT] ends y's combat, Hedonism's
+// follows: no blood burned after it. Without Hedonism, y burns 1.
 #[test]
-fn hedonisms_combat_is_lost_if_the_action_ends_first() {
+fn hedonisms_combat_loses_the_block_combats_after_combat_effects() {
+    for hedonism in [true, false] {
+        let (mut e, _, z) = table("Ximena");
+        let o = e.add_minion(SeatId(0), with("obt"), 4, false);
+        e.state.minions[o.index()].gained_levels = vec!["obt", "obt"];
+        let devorah = e.add_minion(SeatId(0), card("Devorah"), 4, false);
+        let y = e.add_minion(SeatId(1), plain("Brujah", 2), 4, false);
+        hand(&mut e, 0, &["Oubliette", "Hedonism"]);
+        pick(&mut e, bleed(o));
+        if hedonism {
+            pick(&mut e, block(z));
+            pick_when(&mut e, play(1, 0, devorah));
+        }
+        pick_when(&mut e, block(y));
+        pick_when(&mut e, play(0, 1, o));
+        until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+        assert_eq!(blood(&e, y), if hedonism { 4 } else { 4 - 1 });
+        if hedonism {
+            assert_eq!((blood(&e, devorah), blood(&e, z)), (3, 3));
+        }
+    }
+}
+
+// [ANK 20250613] Hedonism: "Hidden Lurker cannot be used after any
+// subsequent block nor after the queued combat": Hedonism fails z's
+// attempt, y blocks; Hidden Lurker [obf] is offered neither after y's
+// combat nor after Devorah's with z.
+#[test]
+fn hidden_lurker_is_not_played_around_hedonisms_combat() {
     let (mut e, bleeder, z) = table("Ximena");
     let devorah = e.add_minion(SeatId(0), card("Devorah"), 4, false);
+    let lurker = e.add_minion(SeatId(0), with("obf"), 4, false);
     let y = e.add_minion(SeatId(1), plain("Brujah", 2), 4, false);
-    hand(&mut e, 0, &["Hedonism", "Change of Target"]);
+    hand(&mut e, 0, &["Hedonism", "Hidden Lurker"]);
     bleed_blocked(&mut e, bleeder, z);
     pick_when(&mut e, play(0, 0, devorah));
     pick_when(&mut e, block(y));
-    pick_when(&mut e, play(0, 0, bleeder));
-    never_offered_where(&mut e, SeatId(0), WindowLabel::MinionPhase, |_| false);
-    assert_eq!((blood(&e, devorah), blood(&e, z), blood(&e, y)), (4, 4, 4));
+    never_offered_where(
+        &mut e,
+        SeatId(0),
+        WindowLabel::MinionPhase,
+        |o| matches!(o, Choice::Play { card: 0, actor: Some(m), .. } if *m == lurker),
+    );
+    assert_eq!((blood(&e, devorah), blood(&e, z)), (3, 3));
+}
+
+// [LSJ 20090826] Hedonism, Siren's Lure: "Combat does not occur if the
+// action ends prematurely": another minion blocks, Change of Target ends the
+// action before block resolution — no combat at all, Hedonism's [for] nor
+// the Lure's [mel]. [FOR] or [PRE]: no combat queued.
+#[test]
+fn hedonisms_combat_is_lost_if_the_action_ends_first() {
+    for (name, mode) in [("Hedonism", 0u8), ("Siren's Lure", 1)] {
+        let (mut e, bleeder, z) = table("Ximena");
+        let queuer = if name == "Hedonism" {
+            card("Devorah")
+        } else {
+            with("mel")
+        };
+        let queuer = e.add_minion(SeatId(0), queuer, 4, false);
+        let y = e.add_minion(SeatId(1), plain("Brujah", 2), 4, false);
+        hand(&mut e, 0, &[name, "Change of Target"]);
+        bleed_blocked(&mut e, bleeder, z);
+        pick_when(&mut e, play(0, mode, queuer));
+        pick_when(&mut e, block(y));
+        pick_when(&mut e, play(0, 0, bleeder));
+        never_offered_where(&mut e, SeatId(0), WindowLabel::MinionPhase, |_| false);
+        assert_eq!(
+            (blood(&e, queuer), blood(&e, z), blood(&e, y)),
+            (4, 4, 4),
+            "{name}"
+        );
+    }
 
     // [FOR] or [PRE]: both locked, no combat.
     let (mut e, bleeder, z) = table("Ximena");
@@ -487,11 +562,13 @@ fn hedonisms_combat_is_lost_if_the_action_ends_first() {
     assert_eq!(e.state.seats[1].pool, 9);
 }
 
-// The Rules Director on queued combats (VEKN 82396): [ANK 20250613] "The
-// queued combat occurs right after the combat induced by the block"; [ANK
-// 20250710] cards "usable after block resolution" wait until all chained
-// combats are over. Hedonism fails z's attempt, y blocks: Devorah's
-// combat with z comes at once, Cats' Guidance only after it.
+// The Rules Director on queued combats (VEKN 82396): [ANK 20250613] "The queued
+// combat occurs right after the combat induced by the block"; [ANK 20250710]
+// cards "usable after block resolution" wait until all chained combats are
+// over. Hedonism fails z's attempt, y blocks: Devorah's combat with z comes at
+// once, Cats' Guidance only after it. [RTR 19980623] [LSJ 20040219] [ANK
+// 20221130] [ANK 20250613] [ANK 20250716] Cats' Guidance "is played after all
+// combats are handled (including queued combats, eg. Hedonism or Psyche!)".
 #[test]
 fn hedonisms_combat_follows_the_blocks_at_once() {
     let (mut e, bleeder, z) = table("Ximena");
@@ -669,13 +746,13 @@ fn the_hungry_coyote_feeds_sabbat_hunts() {
     assert_eq!(blood(&e, aitana), 1 + 3 + 1);
 }
 
-// Kiss of Cathari [OBF] or [PRE]: combat ends; after it, at close range,
-// the opposing minion is stunned (locked, not unlocking next time). [LSJ
-// 20070124] "If the strike is dodged, the opposing minion is not stunned."
-// [LSJ 20040601] "If the opponent unlocks before combat ends (eg. Majesty),
-// the effect locks them again after it ends." [RTR 20020501] [LSJ
-// 19980109] "If the combat continues or a new combat begins, the after
-// combat effect does not happen": Telepathic Tracking.
+// Kiss of Cathari [OBF] or [PRE]: combat ends; after it, at close range, the
+// opposing minion is stunned (locked, not unlocking next time). [LSJ 20070124]
+// "If the strike is dodged, the opposing minion is not stunned." [LSJ 20040601]
+// "If the opponent unlocks before combat ends (eg. Majesty), the effect locks
+// them again after it ends." [RTR 20020501] [LSJ 19980109] [ANK 20250613] [ANK
+// 20250613-2] "If the combat continues or a new combat begins, the after combat
+// effect does not happen": Telepathic Tracking.
 #[test]
 fn kiss_of_cathari_stuns_after_combat() {
     let (mut e, ximena, z) = table(AGNIESZKA);
