@@ -316,6 +316,7 @@ impl Namer<'_> {
                 minion: Some(self.minion_kind(minion)),
                 contested,
                 effect: false,
+                seat: None,
             },
             Fact::Torpor { minion, enters } => EventKind::Torpor {
                 minion: self.minion(minion),
@@ -355,6 +356,17 @@ impl Namer<'_> {
                     cause: cause.map(|c| self.cause(c)),
                 }
             }
+            Fact::VandalCounters {
+                card,
+                delta,
+                vandal,
+                cause,
+            } => EventKind::VandalCounters {
+                copy: self.copy(Held::Card(card))?,
+                delta,
+                vandal,
+                cause: cause.map(|c| self.cause(c)),
+            },
             Fact::Controller { what, seat } => EventKind::Controller {
                 copy: self.copy(what)?,
                 seat: seat.0,
@@ -404,13 +416,17 @@ impl Namer<'_> {
                 card,
                 to,
                 contested,
-            } => EventKind::LeavesPlay {
-                card: self.in_play(card),
-                to: to.and_then(zone),
-                minion: None,
-                contested,
-                effect: st.cards[card.index()].effect_only,
-            },
+            } => {
+                let k = &st.cards[card.index()];
+                EventKind::LeavesPlay {
+                    card: self.in_play(card),
+                    to: to.and_then(zone),
+                    minion: None,
+                    contested,
+                    effect: k.effect_only,
+                    seat: (k.effect_only && k.host.is_none()).then_some(k.controller.0),
+                }
+            }
             Fact::Zoned {
                 copy,
                 card,

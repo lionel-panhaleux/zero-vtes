@@ -65,6 +65,7 @@ pub fn event(e: &EventKind, n: &Names) -> Option<String> {
         | EventKind::Transfers { .. }
         | EventKind::Locked { .. }
         | EventKind::Counters { .. }
+        | EventKind::VandalCounters { .. }
         | EventKind::Controller { .. }
         | EventKind::Capacity { .. }
         | EventKind::Hand { .. }
@@ -622,6 +623,7 @@ mod tests {
                 minion: None,
                 contested: false,
                 effect: true,
+                seat: None,
             }),
             "Torn Signpost's effect ends"
         );

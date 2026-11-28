@@ -11948,8 +11948,8 @@ fn influence_out(e: &mut Engine, name: &str) -> MinionId {
 
 /// Porphyrion: "As Porphyrion enters play, you can search your library for
 /// a card named <Treaty of Laibach> … (shuffle and discard down
-/// afterward). +1 stealth." The search optional: taken, Treaty of Laibach
-/// out of the pool, it finds nothing and shuffles (rules-qa 80.9);
+/// afterward). +1 stealth." The search optional: taken, no Treaty of
+/// Laibach in the library, it finds nothing and shuffles (rules-qa 80.9);
 /// declined, no shuffle; either before his contest with another
 /// Methuselah's copy [LSJ 20080526]; +1 stealth on his actions.
 #[test]

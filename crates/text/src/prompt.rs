@@ -149,6 +149,23 @@ impl Prompt<'_> {
             P::MayBurnEdgeForPool => format!("You can burn the Edge to gain {} pool", a.n?),
             P::BuyTitle => format!("{}: you may pay pool for a title", self.minion()?),
             P::NameClan => format!("{}: name the clan he changes to", self.minion()?),
+            P::RemoveClanVampireOrBurn => format!(
+                "{}: remove a vampire of your ash heap, or of your uncontrolled region for {} pool, from the game, or burn it",
+                self.card()?,
+                a.n?
+            ),
+            P::TimeAuction => {
+                let lot = self.minion().or_else(|| self.card())?;
+                match (a.seat, a.n) {
+                    (Some(_), Some(n)) => format!(
+                        "Malkavian Time Auction: bid more than {}'s {} pool for {}",
+                        self.seat()?,
+                        n,
+                        lot
+                    ),
+                    _ => format!("Malkavian Time Auction: bid pool for {lot}"),
+                }
+            }
             P::EquipFromHandOnEntry => format!(
                 "{}: you may equip a weapon from your hand, its cost paid",
                 self.minion()?
@@ -358,6 +375,10 @@ impl Prompt<'_> {
                     "blood_from_to" => format!(
                         "Choose a ready {} to receive {} blood",
                         self.clan()?,
+                        a.n?
+                    ),
+                    "blood_to_bishop" => format!(
+                        "Choose a bishop of your predator's not at full capacity to receive {} blood",
                         a.n?
                     ),
                     "cancel_maneuver" => "Cancel the opposing minion's maneuver?".into(),
@@ -786,6 +807,11 @@ impl Prompt<'_> {
                 self.card()?
             ),
             P::MayBurnWeapon => format!("You can burn a weapon {} has", self.minion()?),
+            P::MayBurnAllyForLocation => format!(
+                "You can burn an ally instead of {}",
+                self.card()?
+            ),
+            P::CounterDestination => "Choose the card the counter goes to".into(),
             P::MaySetNextRange => "You can set the range for the next round".into(),
             P::BlockWouldSucceed => format!("{}'s block is about to succeed", self.minion()?),
             P::NamedX => format!(
@@ -1074,6 +1100,7 @@ impl Prompt<'_> {
                 "ash_heap_pick" => "the ash heap to take a card from".into(),
                 "ash_pick" => "the card".into(),
                 "contested_vampire" => "your contested vampire".into(),
+                "contested_card" => "your contested card".into(),
                 "equipment" => "the equipment".into(),
                 "equipment_cost" => format!(
                     "how much of the cost {} pays in blood",
@@ -1177,6 +1204,9 @@ impl Prompt<'_> {
                     "gain_per_clan" => "choose a clan: each Methuselah gains 1 pool per vampire \
                                         of that clan they control"
                         .into(),
+                    "yields_contest" => {
+                        format!("choose the Methuselah who yields {}", self.card()?)
+                    }
                     _ => return None,
                 }
             }
@@ -1257,6 +1287,7 @@ mod tests {
                 Some("become_combatant"),
                 Some("cancel_maneuver"),
                 Some("blood_from_to"),
+                Some("blood_to_bishop"),
                 Some("guess_chosen"),
             ],
             Purpose::ChooseForCard => &[
@@ -1446,6 +1477,8 @@ mod tests {
         Bid,
         NamedX,
         MayBurnInsteadOfUnlock,
+        MayBurnAllyForLocation,
+        CounterDestination,
         MayBurnWeapon,
         MaySetNextRange,
         BlockWouldSucceed,
@@ -1471,6 +1504,8 @@ mod tests {
         PreyReplacement,
         EquipFromHandOnEntry,
         NameClan,
+        TimeAuction,
+        RemoveClanVampireOrBurn,
         KeepSpentBlood,
         BurnReplacement,
         PoolOrMinionBurned,

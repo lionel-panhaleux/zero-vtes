@@ -183,6 +183,10 @@ pub enum EventKind {
         /// its minion), not a card of its own: no copy.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         effect: bool,
+        /// Such an effect on no minion (Deploy the Hand's target counter):
+        /// the Methuselah whose `in_play` it leaves.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        seat: Option<Seat>,
     },
     /// A minion or a card in play locked (true) or unlocked.
     Locked {
@@ -199,6 +203,15 @@ pub enum EventKind {
         slot: Option<SlotRef>,
         delta: i32,
         counters: u8,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        cause: Option<Cause>,
+    },
+    /// The vandal counters on a location in play (`copy`; Dominique), apart
+    /// from its own counters.
+    VandalCounters {
+        copy: CopyId,
+        delta: i32,
+        vandal: u8,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         cause: Option<Cause>,
     },

@@ -701,8 +701,9 @@ D11; the per-card readings: 32.7, 49.5, 69.2, 71.7, 68.10, 70.2, 73.7.
   no action requiring Necromancy in the pool inflicts damage or burns blood
   (Chill of Oblivion, Compel the Spirit, Divine Sign, Ex Nihilo, Keystone
   Kine, Khazar's Diary, Soul Feasting, Whispers from the Dead, Shambling
-  Hordes, Chair of Hades checked); Gualtiero's action branch unbuilt until one
-  does (124.102).
+  Hordes, Chair of Hades, Death Pact, Release of the Shackled Soul checked;
+  round 36: Release burns an ally or retainer, no damage, no blood, 128.113);
+  Gualtiero's action branch unbuilt until one does (124.102).
 - Round 33's cards: Allonzo Montoya's +1 stealth on actions requiring [ser],
   123.1's notion (125.22); Anarch Secession and Go Anarch make a vampire
   Anarch for CrimethInc. (125.25); Mata Hari meets every clan and sect
@@ -711,6 +712,9 @@ D11; the per-card readings: 32.7, 49.5, 69.2, 71.7, 68.10, 70.2, 73.7.
 - Round 35's cards: a location requiring a clan is one printing a clan
   requirement (Al-Ashrad, amber) (127.31); Andrea Giovanni's stealth on an
   action whose mode or grant requires [nec] (127.37).
+- Round 36's cards: Dartmoor, England's stealth on an action whose played mode
+  requires [ani] or [pro] (D29) (128.37); Meshenka's discount on cards played
+  using [vic] (128.142).
 
 ### 3.13 Younger, older
 
@@ -805,6 +809,11 @@ one), 26.8 (younger than the acting vampire), 60.11, 60.13, 71.1.
   title, live (125.108) (127.106); Thrones Crumble the effective title, live
   (127.214); a contract is any card whose type line says so: Violation of
   Trust (113.149) (127.230).
+- Round 36's cards: a merge is one of the ways a title becomes effective,
+  entering the title's contest when another vampire claims it (128.2); Sela (G2)
+  fires as her archbishop title becomes effective, never on one she held (LSJ
+  20031117) (128.147); Vasantasena's untitled table and Sarah Brando's and
+  Rigby's bishops read the effective title, live (128.150, 128.146, 128.143).
 
 ### 3.16 "The same action"
 
@@ -921,6 +930,13 @@ minion. Its strength bonus is a frenzy effect like the rest (70.16).
 - Round 34's cards: Lessons in the Steel after damage successfully inflicted on
   its vampire this round, any source, untimed after the round's damage; its
   press this round (126.112).
+- Round 36's cards: Blood of Acid's damage environmental, equal to what the
+  opposing strikes successfully inflict, after their preventions, preventable
+  itself, landing at once (128.6); Twisting the Knife's point the minion's own,
+  neither environmental nor the strike's, preventable alone, not aggravated with
+  it (LSJ 20030104) (128.23); Body of Sun's damage on its striker environmental,
+  through a dodge, the printed amount (128.8); Shade's damage the retainer's,
+  through a dodge (128.81).
 
 ### 3.21 The acting minion, the opposing minion
 
@@ -948,6 +964,12 @@ after a hand size increase is not (8.3). §19.1.
 - Round 32's cards: Consume the Dead removes a burning minion or retainer
   during another Methuselah's action, never at a diablerie's or a blood hunt's
   burn, nor beside a standing replacement (124.53).
+- Round 36's cards: Reform Body replaces a burn as a combat card or a reaction
+  only, never outside an action or combat (LSJ 20041022), never a contest's burn
+  (128.21); Guardian Ghoul replaces any burn of its controller's location by
+  another Methuselah's card, an unpaid Conquest of Humanity (the event's
+  player's card, not the chooser's: owner, 2026-11-28) and a location emptied
+  of its last counter included (LSJ 20001121) (128.43).
 
 ## 4. Card text and how it reads
 
@@ -1088,7 +1110,8 @@ limit:
 - Meeting a requirement one lacks (advanced rules §1.6.4):
   - Abraham Mellon plays cards requiring a Tremere as one, only for the
     cards he plays, played normally (LSJ 20050119); not his Methuselah's
-    master cards requiring a ready Tremere (41.1).
+    master cards requiring a ready Tremere (41.1); his own minion cards
+    requiring a Tremere since round 36: Outcast Mage (128.81).
   - Lady Scarlett Churchill: her Methuselah's cards requiring a Toreador
     count her as one to be played (Art Museum, Society Hunting Ground,
     Toreador Grand Ball's locked and second Toreador); the card's effects in
@@ -1552,6 +1575,16 @@ simultaneous effects, §2.5 duration). The engine's window primitives are in
   with another Ministry vampire, either way (127.204); Miriam Benyona's blood
   to a ready vampire, from torpor too (127.153); Ur-Shulgi's search once,
   ready, his library not empty (127.224).
+- Round 36's cards: a clan-wide "X do not unlock as normal" (Children of Osiris)
+  holds each vampire of the clan, any Methuselah's, read live; its paid unlock
+  once per vampire per copy in its controller's unlock phase, two copies two
+  holds (RTR 19951017, 121.105) (128.50); Detection's the same on one Lasombra
+  (128.53); "burns 1 blood to unlock or is burned" is Kindred Society Games'
+  shape: payable while unlocked too, unpaid the vampire burns at the phase's end
+  (128.65, 126.106); Cultivated Blood Shortage burns or locks each Ventrue in
+  its own controller's unlock phase, copies each their own (128.52); Whispers of
+  the Nictuku's toll on a Nosferatu's normal unlock (128.77); Shackles of
+  Enkidu's 2 blood in its controller's unlock phase (128.84).
 
 ### 6.2 Master phase
 
@@ -1790,6 +1823,9 @@ simultaneous effects, §2.5 duration). The engine's window primitives are in
   host's controller is that Methuselah's due (127.188); Yusuf unlocks in the
   discard phase after any equip action of an equipment requiring Banu Haqim,
   one finding its equipment too (Vast Wealth, Filchware's) (127.233).
+- Round 36's cards: Idalia unlocks in that turn's discard phase after any
+  successful equip action of hers, a fizzle counting, once, while locked
+  (127.233's shape) (128.136); Cicatriz is Ulugh Beg's (125.228) (128.129).
 
 ### 6.6 End of turn
 
@@ -1801,6 +1837,8 @@ simultaneous effects, §2.5 duration). The engine's window primitives are in
 - Round 34's cards: Last Stand ends the turn after the action, the minion
   phase's end effects run, no influence or discard phase (LSJ 20090731)
   (126.110).
+- Round 36's cards: Carrion Coffin's optional unlock for a blood at every turn's
+  end (128.105).
 
 ## 7. Playing cards, cancellations, costs
 
@@ -2131,6 +2169,12 @@ Advanced rules §1.7 (costs and payment), §1.8 (playing and canceling).
   abilities untaxed (the 2007 text, ANK 20200408-1, D34) (127.231); Eruption
   of Vitae's X capped by the hand and the blood after its cost (127.84);
   Succulent Vitae burned as the reduced [qui] cost is paid (127.201).
+- Round 36's cards: Masochism's counters pay any played card's blood cost
+  (`CostSource::HostCounters`) (128.110); Dragos waives the whole blood cost of
+  a card played as a combat card, surcharges included (Terror Frenzy, LSJ
+  20090107), never a "burn blood" effect (128.131); Little Tailor of Prague's -1
+  on what he recruits or employs himself (128.139); Walks-With-Might's +1 on his
+  controller's master cards (128.86).
 
 ## 8. Actions
 
@@ -2504,6 +2548,9 @@ actions), §3.9 (mandatory actions), §3.10 (changing the acting minion).
 - Round 34's cards: The Portrait's forced bleed is cardless, its +1 bleed and
   +1 stealth on that bleed and its taker only (LSJ 20020221, LSJ 20030922)
   (126.146).
+- Round 36's cards: Triole's Revenge forces a hunt as its Ventrue's first action
+  each of its controller's minion phases, other minions acting first (128.117);
+  Shock Troops' vampires must hunt the turn they are created (128.71).
 
 ### 8.8 Changing the acting minion
 
@@ -2622,6 +2669,13 @@ Advanced rules §3.2 (stealth and intercept), §3.3 (blocking).
   Methuselah's political action (127.81); Blackmail bars its vampire from
   blocking the card's player (127.48); Clan Loyalty cancels a same-clan block
   and bars the clan's blocks for the turn, the clan fixed as played (127.61).
+- Round 36's cards: a clan barred from blocking one vampire (Artistically
+  Inept's Toreador, exact clan, every Methuselah's, live) (128.47); Sacré-Cœur's
+  "allies cannot block" only on a vampire bearer (128.83); Eyes of the Serpent
+  [ser]'s ally bar (128.11); Destructive Secrets bars a minion from blocking a
+  clan until the turn ends (`blocker_clan_bans`) (128.107); Immaculate Vitae's
+  hunter cannot block its reactor (128.30); Vaulderie fails a Sabbat vampire's
+  attempt (128.118).
 
 ### 9.2 Only when needed
 
@@ -2761,6 +2815,9 @@ Advanced rules §3.2 (stealth and intercept), §3.3 (blocking).
   bleed (127.59); Aisha, Andreas's intercept once in each Methuselah's turn
   (127.29); Vaclav Petalengro +1 intercept against a Gangrel's action
   (127.225).
+- Round 36's cards: Anton's and Talley's standing intercept, Hugo's penalty,
+  Samantha's and Walks-With-Might's against a clan, only when needed (128.124,
+  128.149, 128.135, 128.145, 128.86).
 
 ### 9.4 The block loop
 
@@ -2830,6 +2887,9 @@ Advanced rules §3.2 (stealth and intercept), §3.3 (blocking).
   no new attempt from it (124.64).
 - Round 34's cards: Circumspect Revelation and Council of Seraphim fail a
   Sabbat vampire's block attempt, no second attempt (126.50, 126.56).
+- Round 36's cards: a minion "fails" to block when its controller's block
+  attempts end without its block, declined or another minion's block after its
+  attempt; the effect comes before resolution (Rigby, LSJ 20001219) (128.143).
 
 ### 9.5 Block tolls
 
@@ -2875,6 +2935,8 @@ Advanced rules §3.2 (stealth and intercept), §3.3 (blocking).
   none if it is canceled before (LSJ 20010716) (127.56); Angela Preston's toll
   against an older vampire, never an ally (127.38); Ferox's toll on younger
   blockers (127.90).
+- Round 36's cards: Giovanni Discrimination: a clan toll of 1 blood, a cost of
+  the attempt, Giovanni only, not Hecata (128.54).
 
 ### 9.6 When a block succeeds
 
@@ -2979,6 +3041,12 @@ Advanced rules §3.2 (stealth and intercept), §3.3 (blocking).
   blocked (125.84); Psychomachia [pre] ends the blocked action, [dai] fails
   the block (125.169); Justine stays unlocked blocking a vampire of capacity 3
   or less, locks blocking an ally (D30) (125.115).
+- Round 36's cards: Blood Brother Ambush, Conscripted Statue [VIS] and Malleable
+  Visage start their combat at once, no card played between (RTR 20040501, LSJ
+  20010806-2); the ambush's combat not the block's resulting one, its riders
+  lapsing (LSJ 20060223), The Deadliest Sin's +2 too (128.3, 128.26, 128.29);
+  Cardinal Sin: Failure of Mission marks the blocked untitled Sabbat vampire,
+  its player keeping control (128.27).
 
 ### Open or contested
 - Round 31's cards: Lucubratio discards an Auspex card instead of locking to
@@ -3151,6 +3219,12 @@ Vocabulary: §3.2.
   20020111) (127.60); Krassimir ends a blocked action as Change of Target,
   once in each player's turn (127.137); Red Herring ends the blocked action at
   once (127.177).
+- Round 36's cards: Brujah Frenzy fails the unblocked action into a combat with
+  a chosen minion, not a blocker; only the chosen minion's own cards come before
+  it (Obedience leaves it unlocked, LSJ 20090531) (128.49); Alternate
+  Personality's tails is Evan Klein's (16.6) (128.59); Mistaken Identity fails a
+  Ventrue antitribu's hunt into torpor (128.32); Regeneration fizzles out of
+  torpor (128.112).
 
 ### 10.4 After resolution
 
@@ -3427,6 +3501,11 @@ torpor actions, diablerie). Referendums: §13.
   Banner of Neutrality's sects read as played, the -1 kept after a redirect
   (127.46); Matthias reduces a Baali or Ministry vampire's bleed of his
   controller, 1 to 0 (127.149).
+- Round 36's cards: a bar on bleeding a Methuselah also bars redirecting the
+  bleed to them (Oath of Loyalty as Minor Boon; Deflection's RTR 19950622)
+  (128.64); Innocent Bystander after a successful bleed, the Methuselah bled
+  after redirects (128.31); Luther, Peter Blaine and Stravinsky read the bled
+  Methuselah as the bleed resolves (128.140, 128.148).
 
 ### 11.2 Hunt
 
@@ -3874,6 +3953,10 @@ torpor actions, diablerie). Referendums: §13.
   alike (127.64); Ferox rushes another Methuselah's ready Nosferatu (127.90);
   Kemintiri rushed by another Methuselah's Ventrue (17.3) (127.130); Tariq
   rushes a vampire, not an ally (127.208).
+- Round 36's cards: Amelia, Ellen Fence, Huang's rushers, Salinger, Unacceptable
+  Appearance, Cardinal Sin, Imperial Decree and Judgment: Death to the Brujah!
+  rush by printed or granted actions, directed at the target's controller
+  (128.122, 128.133, 128.134, 128.144, 128.75, 128.27, 128.108, 128.109).
 
 ### 11.9 Other rulebook actions: become Anarch, merge
 
@@ -4197,6 +4280,11 @@ round (rulebook "Combat").
 - Round 35's cards: Blood of the Cobra's hand portion close-range only and no
   hand strike to its readers (127.53); Torment the Soul not in round 1
   (127.217).
+- Round 36's cards: Primal Instincts [AUS] cancels the acting vampire's whole
+  strike card, its after-combat effects included, the card spent (RTR 20040501)
+  (128.20); Machine Blitz and Up Yours! read the named weapon without using it:
+  its regular strike at the default strength of 1 (LSJ 20020702), never
+  aggravated, or its printed pool cost (128.15, 128.16).
 
 ### 12.5 Aims and plays on a chosen strike
 
@@ -4387,6 +4475,10 @@ round (rulebook "Combat").
   (127.146); Vascular Explosion's ally bonus unpreventable (127.226);
   Bajazet's hand strikes aggravated for the round, before resolution (127.44);
   Thetmes's hand strikes aggravated (127.212).
+- Round 36's cards: "1 less damage from each strike or damaging effect" reaches
+  every source, before prevention (Walks-With-Might, 84.6) (128.86); immunity to
+  melee weapon damage reads the printed label (Werewolf Pack, 127.236) (128.87);
+  Twisting the Knife after the preventions, 3 successfully inflicted (128.23).
 
 ### 12.8 Prevention and immunity
 
@@ -4538,6 +4630,9 @@ round (rulebook "Combat").
   of the Mountain [FOR] reflects each hand strike's damage, prevented or
   immune (116.44) (127.135); Ublo-Satha prevents 1 damage once over the combat
   (127.222); Aabbt Kindred prevents 1 damage once each combat (127.26).
+- Round 36's cards: Death Pact and Adaptability [pro] treat an aggravated point
+  as normal without changing its type (RTR 20111202) (128.106, 128.4); Bloodform
+  [VIC]'s immunity to non-aggravated damage (128.7).
 
 ### 12.9 Additional strikes
 
@@ -4626,6 +4721,10 @@ round (rulebook "Combat").
 - Round 35's cards: Melek's dodge once each combat (127.151); Dagon's Call
   dodged does nothing in the press step (127.69); Veil of Silence [QUI] bars
   the acting minion's dodge in round 1 (127.227).
+- Round 36's cards: a dodge does not stop a combat-ends strike but stops its
+  after-combat gift to the dodger (Mercy for the Weak, as Unholy Penance)
+  (128.17); Fleshcraft goes on the opponent if prevented, not if dodged
+  (128.14).
 
 ### 12.11 Presses
 
@@ -4836,6 +4935,14 @@ round (rulebook "Combat").
   the combat ending, a queued combat still possible (127.218); Jalal Sayad
   another combat as any combat of his would end, as Psyche! (ANK 20170905)
   (127.124).
+- Round 36's cards: "at the end of combat" applies at its printed time, before a
+  combat Psyche! queues, for every card: Violet Tremain's -1 capacity as the
+  combat ends, once a combat, never below 1 (LSJ 20020915; the 2022 list, ANK
+  20220529, narrowed by ANK 20220601, open for the Rules Director) (128.1,
+  128.152); Mummify's torpor and card and Mercy for the Weak's blood come after
+  combat, lost if it continues, the unlock kept (128.18, 128.17); The Crimson
+  Sentinel's soul counter at the round's end (128.36); Masochism [FOR]'s after
+  the presses (128.110).
 
 ### 12.13 Weapons and equipment in combat
 
@@ -4922,6 +5029,9 @@ round (rulebook "Combat").
   Howler's weapons' strikes, abilities and passive layers barred, their riders
   not; a Ghoul Retainer on her uses them (127.113); Erosion bars a melee
   weapon's strike (127.83).
+- Round 36's cards: Bastard Sword a melee weapon, Chainsaw none, RPG Launcher no
+  gun (127.236) (128.35, 128.81); Gargoyle Slave holds a ranged weapon, uses
+  none (128.40).
 
 ### 12.14 Frenzy cards
 
@@ -5086,6 +5196,12 @@ prisci's alone (52.9, 70.6) — read "a Methuselah's ballots" in rules-qa as
 - Round 33's cards: Bujo: another heap's political card, not played, not
   offered with no legal terms; Delaying Tactics returns nothing (125.43);
   Gillian Krader calls no referendum, as Bela (76.25) (125.86).
+- Round 36's cards: a `ChooseMinions` term after another counts its own picks
+  only (Blood Siege's prince) (128.89); a political card's mode layers
+  (`BarSectVotesInReferendum`, `GrantForReferendum`,
+  `NoActionModifiersRestOfAction`) are read as the referendum opens
+  (Investiture, Blood Siege) (128.94, 128.89); Mark of the Damned's X counted as
+  it passes (128.96).
 
 ### 13.2 Vote sources
 
@@ -5219,6 +5335,14 @@ prisci's alone (52.9, 70.6) — read "a Methuselah's ballots" in rules-qa as
   Lithrac's +2 votes in a blood hunt on him, either side (127.139); Stefano
   Giovanni's vote once a referendum, political only, locked too (127.199);
   Aziz's +1 vote per status counter (127.43).
+- Round 36's cards: votes by effective title for one referendum
+  (`Voters::Title`: Investiture's cardinals) and by clan (Istanbul, Venice)
+  (128.94, 128.98); a set vote that copies do not add (Legacy of Pander) beside
+  a per-title delta netted with the vampire's votes, in political actions only
+  (Beyond Reproach) (128.95, 128.88); no votes in a referendum to call a blood
+  hunt on the bearer (The Hunt Club) (128.56); Lyndhurst Estate: X blood for X
+  votes once a political action, never a blood hunt (128.79); Vincent Day's Edge
+  worth 2 votes (128.151); Conflict of Interests' abstention (128.28).
 
 ### 13.3 Polling
 
@@ -5328,6 +5452,10 @@ prisci's alone (52.9, 70.6) — read "a Methuselah's ballots" in rules-qa as
   (126.190).
 - Round 35's cards: Distant Friend's burns offered for nothing once its
   vampire is gone (125.67 corrected) (127.75).
+- Round 36's cards: Blood Siege bars action modifiers from its referendum to the
+  action's end, never a reaction or a non-modifier (LSJ 20001109); its votes are
+  bought once per vampire per referendum, X chosen (D7; owner, 2026-11-28)
+  (128.89).
 
 ### 13.4 Tally and costs of voting
 
@@ -5667,6 +5795,11 @@ retainers, traits, titles, trait changes).
   controller then: Augustus Giovanni reads his Methuselah's control at the
   burn, Daemonic Possession another's, Blessed Resilience any (127.42,
   127.11).
+- Round 36's cards: Angela Decker's 2 pool on a burn in combat is Mr. Noir's
+  reading: burned while a combatant, whatever the cause; her controller as she
+  burns (128.123); Vicissitude Poisoning burns at the current combat's or
+  action's end (128.76); Kherebutu shuffled into his owner's library, still
+  burned (128.78).
 
 ### 14.4 Blood, capacity
 
@@ -5720,6 +5853,9 @@ retainers, traits, titles, trait changes).
   (49.5) (127.162); Blood Clots stops every gain, a steal's too (127.52);
   Tongue of the Serpent takes what a poorer minion has (127.216); Tariq drains
   to his controlled capacity before any merge (127.208).
+- Round 36's cards: Wrath of the Inner Circle's -1 drains the excess at once
+  (28.4) (128.104); Praxis Seizure's clan capacity follows the effective title
+  (128.97).
 
 ### 14.5 Allies
 
@@ -5832,6 +5968,10 @@ retainers, traits, titles, trait changes).
   vampire; the mummies Akhenaten, Amam and Qetu shuffle into the library when
   burned, not when discarded (127.30); The Ghouls of Plaza Morería are ghouls,
   not mortals (127.99).
+- Round 36's allies: Ghouled Street Thug and Kherebutu play basic Discipline
+  cards as Independent vampires (128.41, 128.78); Blood Brother Ambush's ally
+  has no Potence of its own (128.26); Mehemet, Order of Hermes Cabal, Outcast
+  Mage, Scapelli and Walks-With-Might (128.80, 128.81, 128.86).
 
 ### 14.6 The uncontrolled region, banishment
 
@@ -5988,6 +6128,10 @@ retainers, traits, titles, trait changes).
   Revolution, Thin-Blooded Seer) is burned, its card to its owner's ash heap,
   the cards on it burned (LSJ 20041201-2, LSJ 20041201, SFC 19960919): Memory's
   Fading Glimpse the first to reach it (126.5).
+- Round 36's cards: Shock Troops: Master: Discipline cards from hand become
+  clanless Sabbat capacity-1 vampires at 0 blood, not unique, which must hunt
+  that turn, at -1 stealth, no bleed or political action (128.71); Père Lachaise
+  raises an ash heap vampire at full blood (128.70).
 
 ### 14.8 Retainers
 
@@ -6039,6 +6183,10 @@ retainers, traits, titles, trait changes).
   ready Camarilla vampire, -1 intercept to Camarilla vampires, any employer
   (127.167); Zombie's environmental damage through a dodge (ANK 20180612), +2
   blood to a vampire employer as it burns (127.235).
+- Round 36's retainers: Death Pact becomes a wraith retainer once its vampire
+  burns (128.106); Fortune Teller, Gargoyle Slave, Jackal, Faithful Servant and
+  Shade (128.39, 128.40, 128.45, 128.38, 128.81); Body of Sun reaches both
+  combatants' retainers (128.8).
 
 ### 14.9 Merging and versions
 
@@ -6112,6 +6260,12 @@ retainers, traits, titles, trait changes).
   127.156, 127.184, 127.90, 127.81, 127.130, 127.128). Kemintiri merged a
   justicar for her card only and only where a list names one: others' cards do
   not see her so (Promise of 1528, Versailles) (127.130).
+- Round 36's merges: Dominique, Dylan, Lambach and Sela, their base cards in the
+  pool since this round, merge as 115.5's and 124.268's do: both cards' text and
+  the advanced card's sect and title (ANK 20180524): Dominique the Anarch Baron
+  of Paris, Lambach Independent with 2 votes, Sela Archbishop of Rome; a merge
+  changing the claimed title enters its contest (128.2, 128.147, 128.130,
+  128.132, 128.138).
 
 ### 14.10 Traits, sects, clans
 
@@ -6223,6 +6377,11 @@ retainers, traits, titles, trait changes).
   capacity make a vampire Malkavian antitribu, capacity live; a card's clan
   override governs over them (owner), they over a lasting change (127.210,
   127.211).
+- Round 36's cards: Unacceptable Appearance's "considered a Pander" is a clan
+  override on the stack (126.3), sect kept (128.75); Treaty of Laibach sets one
+  Discipline's level equal to another's, lowered too, read live
+  (`ClanDisciplineAs`) (128.73); round 36's textless Sabbat vampires carry only
+  their sect and title, names like "Consul" no title (D5) (128.121).
 
 ### 14.11 Counters on minions
 
@@ -6647,6 +6806,34 @@ readings (vampires, allies, library cards) no mechanism section states.
   titled vampire (127.60), Erinyi against a Gangrel antitribu (127.82),
   Marianna against a Giovanni (127.144); Hadrian Garrick's printed +1 strength
   (127.108); Kephamos +1 bleed (127.131).
+- Round 36's combat cards: Arms of the Abyss [OBT]'s additional strike the
+  round's limited one (128.5); Call the Lamprey a close strike, an ally's life
+  as blood (128.9); Channeling the Beast and Growing Fury on a hand or melee
+  weapon strike (128.10); Fade from View, Movement of the Mind, Open Grate and
+  Quick Exit's ending presses only against a press to continue (128.12); Fire in
+  the Blood [POT] growing each round (128.13); Nosferatu Putrescence on a
+  Nosferatu combatant, by any Methuselah's minion (128.19); Shadow of the Wolf's
+  +1 on its additional strike only (128.22); Weakness burns a Master: Discipline
+  card named with the strike (128.24); Well-Aimed Car at long range after the
+  first round (128.25); Walk through Arcadia's coin at play (128.33).
+- Round 36's master and political cards: Convergence feeds an uncontrolled
+  Pander (128.51); Goodnight, Sweet Prince any crypt, never an empty one
+  (128.55); Letter from Vienna, Consanguineous Condemnation, Corruption's Purge
+  and Snipe Hunt reach every Methuselah's vampires, torpid ones too (59.9)
+  (128.58, 128.91, 128.92, 128.120); The Malkavian Seven Miseries (128.61);
+  Nosferatu Hosting a look per master phase action (128.63); Out of Control once
+  a game across the table (128.66); Code of Milan Suspended's holder fixed with
+  the terms (LSJ 19980623) (128.90); Regaining the Upper Hand, Screw the
+  Masquerade!, Tradition Upheld and Treaty of Tyre Enforced (128.100, 128.101,
+  128.102, 128.103); Passion, Summon the Abyss and Wave of Insanity at the prey
+  or an ally's controller, read as they resolve (128.111, 128.115, 128.119);
+  Shadow Twin cannot damage Charnas the Imp from its employer (RTR 19941109)
+  (128.114).
+- Round 36's vampires: Aurora Van Brande's fixed 1R strike (128.125); Basil's +1
+  strength to older opponents over the 1997 text (D34) (128.126); Blaise, Corine
+  Marcón and Muriel Foucade +1 strength (128.127); Bronwen's dodge strike once a
+  combat (128.128); Jacko's first-round additional strike outside the limit
+  (128.137); March Halcyon calls no blood hunt at all (LSJ 20020715) (128.141).
 
 ## 16. Cards in play
 
@@ -6716,6 +6903,13 @@ cards), §1.10 (burn and removal), §6.3 (control of a card in play).
   Clan: one blood an action at 0 stealth (LSJ 19991004, LSJ 20000929), any
   Methuselah's Banu Haqim directed at its controller (127.110); Haunt [NEC]
   burns a location (127.109).
+- Round 36's cards: Dominique (G2) burns a location whose vandal counters equal
+  or exceed its cost, blood or pool, less a standing reduction now (Therbold
+  Realty; 126.7), or reach 1 with no cost, while a Dominique is in play, torpid
+  too; none once she is gone (owner, 2026-11-28) (128.130); Inveraray, Twisted
+  Forest, Police Department, Dartmoor and Lyndhurst Estate (128.44, 128.74,
+  128.67, 128.37, 128.79); Political Seizure and Powerbase: New York (128.68,
+  128.69).
 
 ### 16.2 Hunting grounds
 
@@ -6805,6 +6999,11 @@ cards), §1.10 (burn and removal), §6.3 (control of a card in play).
   vampire is gone (LSJ 20011105) (127.45); Darius Styx puts, not equips; one
   he cannot hold burned free to its owner's ash heap (TOM 19950407) (127.71);
   Reg Driscoll never moves the Eye of Hazimel nor a location (127.178).
+- Round 36's cards: Arcanum Investigator burns an equipment, never a locquipment
+  in play; The Bruisers a location, a locquipment included (LSJ 20080114)
+  (128.34); Tara, The Hollow One burns a Ravnos's equipment for its cost in
+  blood (128.85); Reliquary: Shango Remains chooses its Banu Haqim as it enters
+  play (128.82).
 
 ### 16.4 Cards on minions
 
@@ -6933,6 +7132,12 @@ cards), §1.10 (burn and removal), §6.3 (control of a card in play).
   125.217, 125.218, 125.219, 125.220, 125.221).
 - Round 34's cards: Remover's granted action locks any card in play, directed
   at its controller (126.156).
+- Round 36's cards: Tragic Love Affair moves once in its Toreador's controller's
+  master phase, its new host not locked (49.4) (128.72); Aggressive Tactics,
+  Artistically Inept, Bestial Visage, Gangrel Atavism, Detection, Infamous
+  Warlock, Malkavian Derangements, Obsession, Oath of Loyalty and Unacceptable
+  Appearance on minions (128.46, 128.47, 128.48, 128.53, 128.57, 128.59, 128.60,
+  128.65, 128.64, 128.75).
 
 ### 16.7 Counters on cards; moving them
 
@@ -6968,6 +7173,9 @@ cards), §1.10 (burn and removal), §6.3 (control of a card in play).
 - Round 35's cards: Grasp the Ghostly's pathos counters shown (127.104);
   Ambrosius's pathos counters wane in the retainer's controller's unlock phase
   (127.34).
+- Round 36's cards: vandal counters are a kind of their own
+  (`CardInPlay::vandal`), not a card's counters; Goth Band may move them
+  (128.130, 128.42).
 
 ### 16.8 The burn option
 
@@ -7143,6 +7351,10 @@ minions), §6.3 (of a card in play), §6.4 (leaving and re-entering play).
 - Round 35's cards: Lure of the Serpent steals a retainer or ally whatever its
   requirements (TOM 19960226-1) (127.141); a card changing hands re-chooses
   what it chose, Tomb of Rameses III in the new controller's region (127.7).
+- Round 36's cards: Malkavian Time Auction: the player's card, a vampire with
+  its cards, to the highest other bidder, requirements unchecked, the two
+  highest paying (128.62); Shackles of Enkidu follow their user's controller,
+  then stay with the last one (128.84).
 
 ## 18. Contests, uniqueness, titles
 
@@ -7219,6 +7431,13 @@ Advanced rules §1.13 (contests), §5.8 (titles).
   payment short not offered (125.62).
 - Round 35's cards: Horrid Reality's weapon contests nothing either way
   (127.112).
+- Round 36's cards: Political Seizure contests one location copy as if the same
+  card; on its yield the seizer takes it face up, unlocked, its targets
+  re-chosen, an oust included; the Seizure yielded gives nothing (128.68);
+  Praxis Solomon chooses one yielder per contested card, a title never one, a
+  card with no live rival none (open for the Rules Director) (128.99); Thanks
+  for the Donation's prey pays its player's contest cost, a short prey ousted
+  and the card yielded (128.116).
 
 ### 18.3 Title contests
 
@@ -7234,6 +7453,10 @@ Advanced rules §1.13 (contests), §5.8 (titles).
   (62.8). Ephor's action strips a contested title (59.13).
 - Round 34's cards: Wilhelm Waldburg's +1 blood on each rival's contest upkeep,
   in torpor too (126.204).
+- Round 36's cards: a merge whose title changes into a unique title another
+  vampire claims enters its contest; otherwise the title becomes effective at
+  once (128.2); Blood Siege's, the Crusades' and the Praxis Seizures' city
+  titles contested by any title to the city (128.89, 128.93, 128.97, 128.98).
 
 ### 18.4 Titles
 
@@ -7303,6 +7526,9 @@ Advanced rules §1.13 (contests), §5.8 (titles).
   Sutekh, Synesios, Thetmes, Ur-Shulgi (LSJ 20010714) (127.86, 127.131,
   127.33, 127.157, 127.179); Kemintiri's own 3 votes, not a justicar's
   (127.130).
+- Round 36's cards: a lost title burns its card (Blood Siege's prince, Wrath's
+  justicar, 19.6) (128.89, 128.104); a Praxis Seizure's clan capacity follows
+  the effective title (128.97).
 
 ### 18.5 The two-player variant
 
@@ -7463,6 +7689,9 @@ Advanced rules §1.9 (replacement), §6.8 (hand, draw and discard).
 - Round 35's cards: High Priest Angra Mainyu shrinks his prey's hand while
   ready (127.111); Kanimana Belghazi +1 hand size per research counter while
   ready (127.129).
+- Round 36's cards: Aggressive Tactics: -1 per copy on the chosen Methuselah,
+  discarded down at once (128.46); Shango Remains: +2 until the end of the turn,
+  once each turn per copy (128.82).
 
 ### 19.4 Searches and stored cards
 
@@ -7774,10 +8003,10 @@ mixed item is stated in its section.
   question changes no state (68.11); New Blood's circle first left unmodeled
   (67.6, superseded by 68.1); bare traits with no card reading them yet (Red
   List on Ossian until Batch 125, 64.6; Flight until 84.37); "no tenant"
-  clauses (Abraham Mellon's minion clause, 41.1; Elysium, 44.7; no mage ally,
-  41.8, superseded by 62.31; no zombie retainer until round 35, 55.6
-  (corrected 2026-11-20, Batch 127: Zombie, 127.235); no ammo card, 64.10);
-  implementation order of a vampire's text (13.1).
+  clauses (Elysium, 44.7; no mage ally, 41.8, superseded by 62.31; no zombie
+  retainer until round 35, 55.6 (corrected 2026-11-20, Batch 127: Zombie,
+  127.235); no ammo card, 64.10); implementation order of a vampire's text
+  (13.1).
 - Bundles KRCG types "Precon" that are card packs (Secrets of New York, Noites
   Brasileiras) give no precon deck (112.1).
 - Hidden data on a card in play: a choice its text keeps from the other
@@ -8077,6 +8306,10 @@ rules-qa batch.
   since round 33 (Tereza Rostas; corrected 2026-11-19, Batch 125: 125.206;
   test `tereza_rostas_steal_survives_the_edge_burned`) — settled by 90.7
   (owner): the steal still gets it.
+- Open for the Rules Director (owner, 2026-11-28): the 2022 after-combat list
+  (ANK 20220529, narrowed by its author on 20220601), the printed "at the end of
+  combat" kept meanwhile (128.1); Praxis Solomon at a card whose rivals have all
+  gone, no contest meanwhile (128.99).
 
 ### 23.7 Superseded by a Rules Director ruling (owner, 2026-11-11)
 
@@ -8343,7 +8576,7 @@ an owner ruling:
 Every rules-qa item, by batch, with the digest sections citing it: the
 section stating it and those cross-referring to it (§2 the default
 readings, §22 engine modeling, §23 the contradictions, §24 the open
-readings). 2945 items, Batches 1–127 (44.11 was removed, replaced by Batch
+readings). 3097 items, Batches 1–128 (44.11 was removed, replaced by Batch
 45). The index is derived from the citations: a bare `N.M` cites rules-qa
 item N.M in the section it appears in. A new rules-qa item gets its line in
 the section stating it, then its entry here: `python3
@@ -8387,7 +8620,7 @@ index or an item cited nowhere.
   §2,§3.12,§4.2,§5.1,§5.5,§6.2,§6.5,§9.2,§9.3,§11.1,§11.7,§12.1,§13.3,§14.2,§15.1,§23.2,§23.3
 - **16** — 16.1 §2,§4.2,§14.1; 16.2 §9.6,§11.7; 16.3 §4.2,§11.1,§19.1; 16.4
   §2,§3.2,§3.4,§4.2,§10.4,§11.6,§11.7; 16.5
-  §3.10,§6.5,§9.6,§10.4,§12.1,§13.4,§13.5; 16.6 §4.2,§8.5,§14.10,§15.2
+  §3.10,§6.5,§9.6,§10.4,§12.1,§13.4,§13.5; 16.6 §4.2,§8.5,§10.3,§14.10,§15.2
 - **17** — 17.1 §2,§6.3,§8.1,§8.7,§14.4,§15.1,§19.4,§23.3; 17.2
   §2,§3.4,§5.3,§6.3,§8.7,§14.6; 17.3
   §3.1,§3.2,§3.4,§3.15,§9.1,§10.2,§10.5,§11.2,§11.8,§15.1; 17.4
@@ -8454,7 +8687,7 @@ index or an item cited nowhere.
   40.4 §19.1,§20; 40.5 §2,§5.3,§6.5,§20; 40.6 §11.6,§20; 40.7
   §14.4,§16.7,§20; 40.8 §14.2,§20; 40.9 §12.7,§12.12,§20; 40.10
   §2,§3.7,§11.4,§20; 40.11 §2,§3.13,§8.4,§20
-- **41** — 41.1 §4.4,§22; 41.2 §4.4,§16.2; 41.3 §11.7,§13,§13.4,§23.3; 41.4
+- **41** — 41.1 §4.4; 41.2 §4.4,§16.2; 41.3 §11.7,§13,§13.4,§23.3; 41.4
   §2,§3.14,§9.5,§14.5,§23.2; 41.5
   §2,§3.4,§3.6,§8.2,§10.4,§11.7,§12.1,§14.7,§18.1; 41.6 §2,§8.1; 41.7
   §2,§4.2,§14.8,§16.4; 41.8 §2,§3.6,§4.2,§14.4,§14.5,§22,§23.2; 41.9
@@ -8480,7 +8713,7 @@ index or an item cited nowhere.
   48.4 §5.2,§12.3; 48.5 §9.4,§22,§23.2; 48.6 §9.5,§22; 48.7
   §2,§6.3,§6.5,§14.1,§22,§23.2; 48.8 §2,§8.3,§11.6
 - **49** — 49.1 §13.1; 49.2 §13,§13.4,§23.3; 49.3 §4.6,§12.13,§14.8; 49.4
-  §14.3,§16.4,§23.3; 49.5 §2,§3.11,§4.1,§11.2,§14.4,§16.1; 49.6
+  §14.3,§16.4,§16.6,§23.3; 49.5 §2,§3.11,§4.1,§11.2,§14.4,§16.1; 49.6
   §5.1,§6.3,§24.1; 49.7 §3.12,§4.4,§14.10
 - **50** — 50.1 §6.3,§18.1,§24.1; 50.2 §6.3; 50.3 §3.3,§6.3,§11.1; 50.4
   §9.2,§16.1; 50.5 §2,§3.10,§13.1; 50.6 §14.3,§16.4
@@ -8512,10 +8745,11 @@ index or an item cited nowhere.
 - **59** — 59.1 §3.14,§4.2,§8.1,§11.2; 59.2 §4.2,§12.3; 59.3
   §3.4,§8.6,§14.3,§16.4; 59.4 §3.1,§11.2,§12.2,§14.1,§14.11,§16.4; 59.5
   §3.12,§7.3,§11.4; 59.6 §3.10,§12.12; 59.7 §3.15,§11.7,§13.3; 59.8
-  §4.2,§5.1,§12.1,§12.8; 59.9 §3.3,§4.3,§13.5; 59.10 §3.20,§4.2,§12.8; 59.11
-  §3.15,§14.6; 59.12 §7.2,§19.1,§19.4; 59.13 §3.15,§8.6,§16.4,§18.3; 59.14
-  §3.15,§4.4,§18.4,§23.7; 59.15 §9.1,§14.4,§16.3; 59.16 §4.2,§11.1,§19.1;
-  59.17 §4.6,§12.11,§12.12,§16.7; 59.18 §4.2,§13.3; 59.19 §3.15,§4.3,§13.3
+  §4.2,§5.1,§12.1,§12.8; 59.9 §3.3,§4.3,§13.5,§15.2; 59.10 §3.20,§4.2,§12.8;
+  59.11 §3.15,§14.6; 59.12 §7.2,§19.1,§19.4; 59.13 §3.15,§8.6,§16.4,§18.3;
+  59.14 §3.15,§4.4,§18.4,§23.7; 59.15 §9.1,§14.4,§16.3; 59.16
+  §4.2,§11.1,§19.1; 59.17 §4.6,§12.11,§12.12,§16.7; 59.18 §4.2,§13.3; 59.19
+  §3.15,§4.3,§13.3
 - **60** — 60.1 §14.9; 60.2 §5.5,§13.1,§19.3; 60.3 §3.6,§3.18,§7.3,§15.2;
   60.4 §3.8,§3.18,§4.6,§15.2; 60.5 §3.12,§7.3,§14.1; 60.6 §2,§4.2,§14.1;
   60.7 §4.2,§7.3,§24.1; 60.8 §6.4,§14.3; 60.9 §18.1; 60.10 §8.1; 60.11
@@ -8869,13 +9103,13 @@ index or an item cited nowhere.
   §13.2,§18.4; 121.91 §14.5; 121.92 §8.4; 121.93 §12.10,§18.4; 121.94 §7.3;
   121.95 §3.20; 121.96 §12.13; 121.97 §12.3; 121.98 §10.5; 121.99 §9.6;
   121.100 §16.3; 121.101 §18.4; 121.102 §9.1; 121.103 §12.8,§14.3,§14.5;
-  121.104 §11.1; 121.105 §3.4,§14.1; 121.106 §12.8; 121.107 §10.2; 121.108
-  §10.2,§24.1; 121.109 §12.3,§14.5; 121.110 §9.1; 121.111 §14.4; 121.112
-  §11.1; 121.113 §7.3; 121.114 §12.10,§17.2; 121.115 §8.4; 121.116 §3.4;
-  121.117 §19.4; 121.118 §3.2,§3.6,§8.1; 121.119 §9.6,§18.1,§21.3; 121.120
-  §3.2,§8.1,§24.1; 121.121 §8.1,§24.1; 121.122 §6.4; 121.123 §7.2,§9.1;
-  121.124 §12.6; 121.125 §3.2,§11.6; 121.126 §7.3; 121.127 §7.3,§24.1;
-  121.128 §9.6; 121.129 §9.6,§24.1; 121.130 §14.5,§17.2; 121.131
+  121.104 §11.1; 121.105 §3.4,§6.1,§14.1; 121.106 §12.8; 121.107 §10.2;
+  121.108 §10.2,§24.1; 121.109 §12.3,§14.5; 121.110 §9.1; 121.111 §14.4;
+  121.112 §11.1; 121.113 §7.3; 121.114 §12.10,§17.2; 121.115 §8.4; 121.116
+  §3.4; 121.117 §19.4; 121.118 §3.2,§3.6,§8.1; 121.119 §9.6,§18.1,§21.3;
+  121.120 §3.2,§8.1,§24.1; 121.121 §8.1,§24.1; 121.122 §6.4; 121.123
+  §7.2,§9.1; 121.124 §12.6; 121.125 §3.2,§11.6; 121.126 §7.3; 121.127
+  §7.3,§24.1; 121.128 §9.6; 121.129 §9.6,§24.1; 121.130 §14.5,§17.2; 121.131
   §14.5,§24.1; 121.132 §12.12; 121.133 §3.20,§24.1; 121.134 §9.3; 121.135
   §7.3,§9.1; 121.136 §12.6,§14.1,§16.4; 121.137 §12.3; 121.138 §3.4,§14.5;
   121.139 §19.4; 121.140 §12.6,§12.10; 121.141 §14.5; 121.142 §14.1; 121.143
@@ -9056,48 +9290,48 @@ index or an item cited nowhere.
   §14.11; 125.242 §14.10; 125.243 §11.8; 125.244 §14.9,§15.2; 125.245
   §12.7,§12.8; 125.246 §14.5; 125.247 §20
 - **126** — 126.1 §14.6; 126.2 §5.1; 126.3 §14.10; 126.4 §21.1; 126.5 §14.7;
-  126.6 §3.17; 126.7 §7.3; 126.8 §3.15; 126.9 §13.3; 126.10 §19.4; 126.11
-  §3.2; 126.12 §12.4,§12.7,§12.10; 126.13 §5.2; 126.14 §14.9; 126.15 §14.10;
-  126.16 §12.7; 126.17 §14.3; 126.18 §14.9; 126.19 §11.7; 126.20 §12.8;
-  126.21 §12.12; 126.22 §3.1; 126.23 §14.10; 126.24 §6.2; 126.25 §13.2;
-  126.26 §19.3; 126.27 §7.1,§10.4; 126.28 §6.2; 126.29 §9.3; 126.30 §19.4;
-  126.31 §14.5; 126.32 §14.10; 126.33 §11.1; 126.34 §14.6; 126.35 §17.3;
-  126.36 §15.2; 126.37 §7.3; 126.38 §8.3; 126.39 §12.3; 126.40 §14.6; 126.41
-  §4.3,§9.5; 126.42 §8.4; 126.43 §11.1; 126.44 §12.7; 126.45 §8.2; 126.46
-  §8.6; 126.47 §14.10; 126.48 §19.3; 126.49 §19.3; 126.50 §9.4; 126.51
-  §14.10; 126.52 §18.4; 126.53 §9.1; 126.54 §11.1; 126.55 §14.8; 126.56
-  §9.4; 126.57 §12.10; 126.58 §18.4; 126.59 §10.2; 126.60 §3.15; 126.61
-  §3.15; 126.62 §16.8; 126.63 §13.3; 126.64 §19.2; 126.65 §11.1; 126.66
-  §9.5; 126.67 §7.3,§16.1; 126.68 §9.5; 126.69 §3.2; 126.70 §11.7; 126.71
-  §12.7; 126.72 §11.1; 126.73 §11.5; 126.74 §21.1; 126.75 §21.1; 126.76
-  §14.10; 126.77 §12.15; 126.78 §8.4; 126.79 §3.17; 126.80 §12.13; 126.81
-  §14.9; 126.82 §12.13; 126.83 §11.1; 126.84 §13.5; 126.85 §15.1; 126.86
-  §11.5; 126.87 §14.6; 126.88 §3.17; 126.89 §19.3; 126.90 §10.4; 126.91
-  §4.5; 126.92 §11.8; 126.93 §12.13; 126.94 §8.1; 126.95 §14.10; 126.96
-  §19.4; 126.97 §12.8; 126.98 §19.3; 126.99 §11.6,§15.2; 126.100 §9.1;
-  126.101 §12.11; 126.102 §6.2; 126.103 §13.3; 126.104 §14.1; 126.105 §14.1;
-  126.106 §14.1; 126.107 §16.2; 126.108 §16.2; 126.109 §14.5; 126.110
-  §5.1,§6.6; 126.111 §14.10; 126.112 §3.20; 126.113 §21.2; 126.114 §21.2;
-  126.115 §13.3; 126.116 §14.11; 126.117 §14.10; 126.118 §14.5; 126.119
-  §15.2; 126.120 §12.10; 126.121 §12.11; 126.122 §11.2; 126.123 §11.2;
-  126.124 §14.6; 126.125 §12.7; 126.126 §4.4; 126.127 §12.13; 126.128 §14.6;
-  126.129 §11.5; 126.130 §11.1; 126.131 §7.3; 126.132 §4.6; 126.133 §9.3;
-  126.134 §14.6; 126.135 §11.7; 126.136 §6.2; 126.137 §14.3; 126.138 §8.4;
-  126.139 §18.4; 126.140 §17.2; 126.141 §14.3; 126.142 §6.2; 126.143 §12.8;
-  126.144 §14.10; 126.145 §13.5; 126.146 §8.7; 126.147 §18.1; 126.148 §16.7;
-  126.149 §18.4; 126.150 §14.1; 126.151 §16.7; 126.152 §13.3; 126.153 §11.8;
-  126.154 §3.8; 126.155 §11.1; 126.156 §16.6; 126.157 §4.6; 126.158 §12.8;
-  126.159 §14.6; 126.160 §12.7; 126.161 §5.1; 126.162 §5.1; 126.163 §11.7;
-  126.164 §11.7; 126.165 §6.1; 126.166 §6.1; 126.167 §3.17; 126.168 §11.1;
-  126.169 §14.9; 126.170 §8.4; 126.171 §14.10; 126.172 §12.13; 126.173
-  §12.4; 126.174 §12.12; 126.175 §21.3; 126.176 §12.3; 126.177 §16.1;
-  126.178 §9.1,§11.1; 126.179 §11.1; 126.180 §6.2; 126.181 §13.2; 126.182
-  §11.4; 126.183 §9.3; 126.184 §3.13; 126.185 §14.10; 126.186 §7.3; 126.187
-  §14.8; 126.188 §13.4; 126.189 §13.4; 126.190 §13.3; 126.191 §16.1; 126.192
-  §11.1; 126.193 §13.2; 126.194 §5.5; 126.195 §21.3; 126.196 §11.5; 126.197
-  §11.5; 126.198 §9.1; 126.199 §8.2; 126.200 §6.2; 126.201 §13.2; 126.202
-  §5.2,§7.2; 126.203 §19.3; 126.204 §18.3; 126.205 §14.10; 126.206 §14.9;
-  126.207 §14.1; 126.208 §11.1
+  126.6 §3.17; 126.7 §7.3,§16.1; 126.8 §3.15; 126.9 §13.3; 126.10 §19.4;
+  126.11 §3.2; 126.12 §12.4,§12.7,§12.10; 126.13 §5.2; 126.14 §14.9; 126.15
+  §14.10; 126.16 §12.7; 126.17 §14.3; 126.18 §14.9; 126.19 §11.7; 126.20
+  §12.8; 126.21 §12.12; 126.22 §3.1; 126.23 §14.10; 126.24 §6.2; 126.25
+  §13.2; 126.26 §19.3; 126.27 §7.1,§10.4; 126.28 §6.2; 126.29 §9.3; 126.30
+  §19.4; 126.31 §14.5; 126.32 §14.10; 126.33 §11.1; 126.34 §14.6; 126.35
+  §17.3; 126.36 §15.2; 126.37 §7.3; 126.38 §8.3; 126.39 §12.3; 126.40 §14.6;
+  126.41 §4.3,§9.5; 126.42 §8.4; 126.43 §11.1; 126.44 §12.7; 126.45 §8.2;
+  126.46 §8.6; 126.47 §14.10; 126.48 §19.3; 126.49 §19.3; 126.50 §9.4;
+  126.51 §14.10; 126.52 §18.4; 126.53 §9.1; 126.54 §11.1; 126.55 §14.8;
+  126.56 §9.4; 126.57 §12.10; 126.58 §18.4; 126.59 §10.2; 126.60 §3.15;
+  126.61 §3.15; 126.62 §16.8; 126.63 §13.3; 126.64 §19.2; 126.65 §11.1;
+  126.66 §9.5; 126.67 §7.3,§16.1; 126.68 §9.5; 126.69 §3.2; 126.70 §11.7;
+  126.71 §12.7; 126.72 §11.1; 126.73 §11.5; 126.74 §21.1; 126.75 §21.1;
+  126.76 §14.10; 126.77 §12.15; 126.78 §8.4; 126.79 §3.17; 126.80 §12.13;
+  126.81 §14.9; 126.82 §12.13; 126.83 §11.1; 126.84 §13.5; 126.85 §15.1;
+  126.86 §11.5; 126.87 §14.6; 126.88 §3.17; 126.89 §19.3; 126.90 §10.4;
+  126.91 §4.5; 126.92 §11.8; 126.93 §12.13; 126.94 §8.1; 126.95 §14.10;
+  126.96 §19.4; 126.97 §12.8; 126.98 §19.3; 126.99 §11.6,§15.2; 126.100
+  §9.1; 126.101 §12.11; 126.102 §6.2; 126.103 §13.3; 126.104 §14.1; 126.105
+  §14.1; 126.106 §6.1,§14.1; 126.107 §16.2; 126.108 §16.2; 126.109 §14.5;
+  126.110 §5.1,§6.6; 126.111 §14.10; 126.112 §3.20; 126.113 §21.2; 126.114
+  §21.2; 126.115 §13.3; 126.116 §14.11; 126.117 §14.10; 126.118 §14.5;
+  126.119 §15.2; 126.120 §12.10; 126.121 §12.11; 126.122 §11.2; 126.123
+  §11.2; 126.124 §14.6; 126.125 §12.7; 126.126 §4.4; 126.127 §12.13; 126.128
+  §14.6; 126.129 §11.5; 126.130 §11.1; 126.131 §7.3; 126.132 §4.6; 126.133
+  §9.3; 126.134 §14.6; 126.135 §11.7; 126.136 §6.2; 126.137 §14.3; 126.138
+  §8.4; 126.139 §18.4; 126.140 §17.2; 126.141 §14.3; 126.142 §6.2; 126.143
+  §12.8; 126.144 §14.10; 126.145 §13.5; 126.146 §8.7; 126.147 §18.1; 126.148
+  §16.7; 126.149 §18.4; 126.150 §14.1; 126.151 §16.7; 126.152 §13.3; 126.153
+  §11.8; 126.154 §3.8; 126.155 §11.1; 126.156 §16.6; 126.157 §4.6; 126.158
+  §12.8; 126.159 §14.6; 126.160 §12.7; 126.161 §5.1; 126.162 §5.1; 126.163
+  §11.7; 126.164 §11.7; 126.165 §6.1; 126.166 §6.1; 126.167 §3.17; 126.168
+  §11.1; 126.169 §14.9; 126.170 §8.4; 126.171 §14.10; 126.172 §12.13;
+  126.173 §12.4; 126.174 §12.12; 126.175 §21.3; 126.176 §12.3; 126.177
+  §16.1; 126.178 §9.1,§11.1; 126.179 §11.1; 126.180 §6.2; 126.181 §13.2;
+  126.182 §11.4; 126.183 §9.3; 126.184 §3.13; 126.185 §14.10; 126.186 §7.3;
+  126.187 §14.8; 126.188 §13.4; 126.189 §13.4; 126.190 §13.3; 126.191 §16.1;
+  126.192 §11.1; 126.193 §13.2; 126.194 §5.5; 126.195 §21.3; 126.196 §11.5;
+  126.197 §11.5; 126.198 §9.1; 126.199 §8.2; 126.200 §6.2; 126.201 §13.2;
+  126.202 §5.2,§7.2; 126.203 §19.3; 126.204 §18.3; 126.205 §14.10; 126.206
+  §14.9; 126.207 §14.1; 126.208 §11.1
 - **127** — 127.1 §12.7; 127.2 §12.12; 127.3 §14.3; 127.4 §14.6; 127.5 §6.2;
   127.6 §13.5; 127.7 §17.3; 127.8 §3.14; 127.9 §2; 127.10 §12.7; 127.11
   §14.3; 127.12 §3.8; 127.13 §9.6; 127.14 §8.2; 127.15 §12.7; 127.16 §13.4;
@@ -9152,4 +9386,39 @@ index or an item cited nowhere.
   §14.12; 127.222 §3.3,§12.8; 127.223 §14.11; 127.224 §6.1; 127.225 §9.3;
   127.226 §12.7; 127.227 §9.6,§12.10; 127.228 §9.6; 127.229 §9.2; 127.230
   §3.15; 127.231 §2,§7.3; 127.232 §12.11; 127.233 §6.5; 127.234 §19.4;
-  127.235 §14.8,§22; 127.236 §3.17
+  127.235 §14.8,§22; 127.236 §3.17,§12.7,§12.13
+- **128** — 128.1 §12.12,§23.6; 128.2 §3.15,§14.9,§18.3; 128.3 §9.6; 128.4
+  §12.8; 128.5 §15.2; 128.6 §3.20; 128.7 §12.8; 128.8 §3.20,§14.8; 128.9
+  §15.2; 128.10 §15.2; 128.11 §9.1; 128.12 §15.2; 128.13 §15.2; 128.14
+  §12.10; 128.15 §12.4; 128.16 §12.4; 128.17 §12.10,§12.12; 128.18 §12.12;
+  128.19 §15.2; 128.20 §12.4; 128.21 §3.22; 128.22 §15.2; 128.23
+  §3.20,§12.7; 128.24 §15.2; 128.25 §15.2; 128.26 §9.6,§14.5; 128.27
+  §9.6,§11.8; 128.28 §13.2; 128.29 §9.6; 128.30 §9.1; 128.31 §11.1; 128.32
+  §10.3; 128.33 §15.2; 128.34 §16.3; 128.35 §12.13; 128.36 §12.12; 128.37
+  §3.12,§16.1; 128.38 §14.8; 128.39 §14.8; 128.40 §12.13,§14.8; 128.41
+  §14.5; 128.42 §16.7; 128.43 §3.22; 128.44 §16.1; 128.45 §14.8; 128.46
+  §16.6,§19.3; 128.47 §9.1,§16.6; 128.48 §16.6; 128.49 §10.3; 128.50 §6.1;
+  128.51 §15.2; 128.52 §6.1; 128.53 §6.1,§16.6; 128.54 §9.5; 128.55 §15.2;
+  128.56 §13.2; 128.57 §16.6; 128.58 §15.2; 128.59 §10.3,§16.6; 128.60
+  §16.6; 128.61 §15.2; 128.62 §17.3; 128.63 §15.2; 128.64 §11.1,§16.6;
+  128.65 §6.1,§16.6; 128.66 §15.2; 128.67 §16.1; 128.68 §16.1,§18.2; 128.69
+  §16.1; 128.70 §14.7; 128.71 §8.7,§14.7; 128.72 §16.6; 128.73 §14.10;
+  128.74 §16.1; 128.75 §11.8,§14.10,§16.6; 128.76 §14.3; 128.77 §6.1; 128.78
+  §14.3,§14.5; 128.79 §13.2,§16.1; 128.80 §14.5; 128.81
+  §3.20,§4.4,§12.13,§14.5,§14.8; 128.82 §16.3,§19.3; 128.83 §9.1; 128.84
+  §6.1,§17.3; 128.85 §16.3; 128.86 §7.3,§9.3,§12.7,§14.5; 128.87 §12.7;
+  128.88 §13.2; 128.89 §13.1,§13.3,§18.3,§18.4; 128.90 §15.2; 128.91 §15.2;
+  128.92 §15.2; 128.93 §18.3; 128.94 §13.1,§13.2; 128.95 §13.2; 128.96
+  §13.1; 128.97 §14.4,§18.3,§18.4; 128.98 §13.2,§18.3; 128.99 §18.2,§23.6;
+  128.100 §15.2; 128.101 §15.2; 128.102 §15.2; 128.103 §15.2; 128.104
+  §14.4,§18.4; 128.105 §6.6; 128.106 §12.8,§14.8; 128.107 §9.1; 128.108
+  §11.8; 128.109 §11.8; 128.110 §7.3,§12.12; 128.111 §15.2; 128.112 §10.3;
+  128.113 §3.12; 128.114 §15.2; 128.115 §15.2; 128.116 §18.2; 128.117 §8.7;
+  128.118 §9.1; 128.119 §15.2; 128.120 §15.2; 128.121 §14.10; 128.122 §11.8;
+  128.123 §14.3; 128.124 §9.3; 128.125 §15.2; 128.126 §15.2; 128.127 §15.2;
+  128.128 §15.2; 128.129 §6.5; 128.130 §14.9,§16.1,§16.7; 128.131 §7.3;
+  128.132 §14.9; 128.133 §11.8; 128.134 §11.8; 128.135 §9.3; 128.136 §6.5;
+  128.137 §15.2; 128.138 §14.9; 128.139 §7.3; 128.140 §11.1; 128.141 §15.2;
+  128.142 §3.12; 128.143 §3.15,§9.4; 128.144 §11.8; 128.145 §9.3; 128.146
+  §3.15; 128.147 §3.15,§14.9; 128.148 §11.1; 128.149 §9.3; 128.150 §3.15;
+  128.151 §13.2; 128.152 §12.12

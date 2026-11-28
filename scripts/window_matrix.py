@@ -3614,6 +3614,219 @@ ADDED_BATCHES = [
         201495: "Yusuf, Scribe of Alamut (G2)",
         201500: "Zahir, Hand of the Silsila (G2)",
     },
+    # Round 36: the 1994-2000 sets and Print on Demand completed (owner,
+    # 2026-11-09: "We aim to add all the cards ultimately. Let's work set by
+    # set."; the cards board's lines).
+    {
+        100021: "Adaptability",
+        100026: "Aggressive Tactics",
+        100083: "Arcanum Investigator",
+        100091: "Arms of the Abyss",
+        100101: "Artistically Inept",
+        100139: "Bastard Sword",
+        100154: "Bestial Visage",
+        100158: "Beyond Reproach",
+        100195: "Blood Brother Ambush",
+        100203: "Blood of Acid",
+        100210: "Blood Siege",
+        100219: "Bloodform",
+        100231: "Body of Sun",
+        100259: "The Bruisers",
+        100261: "Brujah Frenzy",
+        100281: "Call the Lamprey",
+        100295: "Cardinal Sin: Failure of Mission",
+        100300: "Carrion Coffin",
+        100317: "Chainsaw",
+        100328: "Channeling the Beast",
+        100339: "Children of Osiris",
+        100371: "Code of Milan Suspended",
+        100404: "Conflict of Interests",
+        100411: "Consanguineous Condemnation",
+        100421: "Convergence",
+        100431: "Corruption's Purge",
+        100448: "The Crimson Sentinel",
+        100453: "Crusade: Atlanta",
+        100462: "Crusade: Houston",
+        100465: "Crusade: Mexico City",
+        100480: "Cultivated Blood Shortage",
+        100499: "Dartmoor, England",
+        100505: "The Deadliest Sin",
+        100509: "Death Pact",
+        100531: "Destructive Secrets",
+        100533: "Detection",
+        100684: "Eyes of the Dead",
+        100685: "Eyes of the Night",
+        100686: "Eyes of the Serpent",
+        100688: "Fade from View",
+        100692: "Faithful Servant",
+        100734: "Fire in the Blood",
+        100750: "Fleshcraft",
+        100776: "Fortune Teller",
+        100804: "Gangrel Atavism",
+        100808: "Gargoyle Slave",
+        100821: "Ghouled Street Thug",
+        100830: "Giovanni Discrimination",
+        100843: "Goodnight, Sweet Prince",
+        100844: "Goth Band",
+        100862: "Growing Fury",
+        100867: "Guardian Ghoul",
+        100946: "The Hunt Club",
+        100957: "Immaculate Vitae",
+        100961: "Imperial Decree",
+        100976: "Infamous Warlock",
+        100987: "Innocent Bystander",
+        101002: "Inveraray, Scotland",
+        101003: "Investiture",
+        101017: "Jackal",
+        101029: "Judgment: Death to the Brujah!",
+        101047: "Kherebutu",
+        101087: "Legacy of Pander",
+        101097: "Letter from Vienna",
+        101135: "Lyndhurst Estate, New York",
+        101137: "Machine Blitz",
+        101151: "Malkavian Derangement: Alternate Personality",
+        101152: "Malkavian Derangement: Paranoia",
+        101157: "The Malkavian Seven Miseries",
+        101158: "Malkavian Time Auction",
+        101167: "Mark of the Damned",
+        101180: "Masochism",
+        101194: "Mehemet of the Ahl-i-Batin",
+        101204: "Mercy for the Weak",
+        101227: "Mistaken Identity",
+        101246: "Movement of the Mind",
+        101251: "Mummify",
+        101298: "Nosferatu Hosting",
+        101302: "Nosferatu Putrescence",
+        101308: "Oath of Loyalty",
+        101311: "Obsession",
+        101323: "Open Grate",
+        101329: "Order of Hermes Cabal",
+        101335: "Out of Control",
+        101337: "Outcast Mage",
+        101356: "Passion",
+        101385: "Père Lachaise, France",
+        101410: "Police Department",
+        101416: "Political Seizure",
+        101440: "Powerbase: New York",
+        101447: "Praxis Seizure: Amsterdam",
+        101448: "Praxis Seizure: Athens",
+        101451: "Praxis Seizure: Berlin",
+        101453: "Praxis Seizure: Brussels",
+        101454: "Praxis Seizure: Cairo",
+        101458: "Praxis Seizure: Dublin",
+        101459: "Praxis Seizure: Frankfurt",
+        101460: "Praxis Seizure: Geneva",
+        101461: "Praxis Seizure: Glasgow",
+        101463: "Praxis Seizure: Istanbul",
+        101464: "Praxis Seizure: London",
+        101466: "Praxis Seizure: Monaco",
+        101467: "Praxis Seizure: Paris",
+        101470: "Praxis Seizure: Stockholm",
+        101471: "Praxis Seizure: Venice",
+        101473: "Praxis Solomon",
+        101485: "Primal Instincts",
+        101528: "Quick Exit",
+        101581: "Reform Body",
+        101583: "Regaining the Upper Hand",
+        101585: "Regeneration",
+        101593: "Release of the Shackled Soul",
+        101598: "Reliquary: Shango Remains",
+        101656: "RPG Launcher",
+        101670: "Sacré-Cœur Cathedral, France",
+        101687: "Scapelli, The Family \"Mechanic\"",
+        101699: "Screw the Masquerade!",
+        101733: "Shackles of Enkidu",
+        101734: "Shade",
+        101741: "Shadow of the Wolf",
+        101746: "Shadow Twin",
+        101768: "Shock Troops",
+        101900: "Summon the Abyss",
+        101937: "Tara, The Hollow One",
+        101964: "Thanks for the Donation",
+        102004: "Tradition Upheld",
+        102006: "Tragic Love Affair",
+        102018: "Treaty of Laibach",
+        102019: "Treaty of Tyre Enforced",
+        102025: "Triole's Revenge",
+        102050: "Twisted Forest",
+        102051: "Twisting the Knife",
+        102055: "Unacceptable Appearance",
+        102083: "Up Yours!",
+        102094: "Vaulderie",
+        102117: "Vicissitude Poisoning",
+        102140: "Walk through Arcadia",
+        102141: "Walks-With-Might",
+        102160: "Wave of Insanity",
+        102163: "Weakness",
+        102171: "Well-Aimed Car",
+        102174: "Werewolf Pack",
+        102176: "Whispers of the Nictuku",
+        102195: "Wrath of the Inner Circle",
+        200003: "Aaron Duggan, Cameron's Toady (G2)",
+        200071: "Amelia (G2)",
+        200090: "Angela Decker (G2)",
+        200113: "Anton (G2)",
+        200150: "Aurora Van Brande, Paladin (G2)",
+        200173: "Basil (G2)",
+        200198: "Billy (G2)",
+        200205: "Blaise (G2)",
+        200220: "Bronwen (G2)",
+        200233: "Caitlin (G2)",
+        200236: "Caliban (G2)",
+        200275: "Cicatriz (G2)",
+        200281: "Claven (G2)",
+        200290: "Corine Marcón (G2)",
+        200323: "Darrell Boyce, Consul (G2)",
+        200352: "Dodd (G2)",
+        200357: "Dominique (G2)",
+        200386: "Dragos (G2)",
+        200394: "Dylan (G2)",
+        200416: "Ellen Fence, the Tracker (G2)",
+        200446: "Evangeline (G2)",
+        200483: "Frederick the Weak (G2)",
+        200509: "Gerard (G2)",
+        200544: "Guido Lucciano (G2)",
+        200603: "Horatio (G2)",
+        200609: "Huang, Blood Cultist (G2)",
+        200610: "Hugo (G2)",
+        200620: "Idalia, Prophet of Guadalajara (G2)",
+        200635: "Ingrid Russo (G2)",
+        200659: "Jacko (G2)",
+        200662: "Jacob Bragg (G2)",
+        200729: "Juan Cali (G2)",
+        200810: "Lambach (G2)",
+        200844: "Little Tailor of Prague (G2)",
+        200850: "Lolita Houston (G2)",
+        200889: "Luther (G2)",
+        200911: "March Halcyon (G2)",
+        200940: "Marlene, The Infernalist (G2)",
+        200980: "Meshenka (G2)",
+        201024: "Muriel Foucade (G2)",
+        201058: "Nigel the Shunned (G2)",
+        201088: "Ox, Viceroy of the Hollows (G2)",
+        201114: "Peter Blaine (G2)",
+        201190: "Rigby, Crusade Vanguard (G2)",
+        201219: "Sadie (G2)",
+        201225: "Salinger (G2)",
+        201228: "Samantha (G2)",
+        201237: "Sarah Brando (G2)",
+        201259: "Sela (G2)",
+        201276: "Shannon Price, the Whisperer (G2)",
+        201319: "Stravinsky (G2)",
+        201337: "Talley, The Hound (G2)",
+        201357: "Terrence (G2)",
+        201380: "Tommy (G2)",
+        201425: "Vanessa (G2)",
+        201427: "Vasantasena (G2)",
+        201441: "Victor Revell, Loyalist (G2)",
+        201442: "Victor Tolliver (G2)",
+        201448: "Vincent Day, Paladin and Paragon (G2)",
+        201449: "Violet Tremain (G2)",
+        201466: "Wendy Wade (G2)",
+        201475: "Wren (G2)",
+        201490: "Yorik (G2)",
+        201497: "Zachary (G2)",
+    },
 ]
 ADDED_CARDS = {k: v for batch in ADDED_BATCHES for k, v in batch.items()}
 
@@ -3819,6 +4032,9 @@ COMBAT_TIMING = [
     # on this vampire" (Ignore the Searing Flames [ser]): the strike
     # resolved, its damage awaiting prevention.
     (r"strike inflicts aggravated damage on this vampire", "COMBAT_DAMAGE_PREVENTION"),
+    # "Treats all aggravated damage from the opposing minion's strike as
+    # normal damage" (Adaptability [pro]): the same moment.
+    (r"aggravated damage from the opposing minion's strike as normal", "COMBAT_DAMAGE_PREVENTION"),
     (r"\bmaneuver\b", "COMBAT_DETERMINE_RANGE"),
     # "Grapple." is a label, no timing (Chave de Braço's strike): Immortal
     # Grapple's timing is its "before strikes are chosen".
@@ -3828,6 +4044,12 @@ COMBAT_TIMING = [
     (r"only usable (?:when|if) an ally would be burned in combat", "ALLY_WOULD_BURN_IN_COMBAT"),
     # "Usable after strikes have been chosen" (Sanguinary Wind [CEL]).
     (r"usable after strikes have been chosen", "COMBAT_BEFORE_RESOLUTION"),
+    # "After the opposing minion has chosen his or her strike" (Primal
+    # Instincts [AUS]): both strikes chosen, before they resolve.
+    (r"after the opposing minion has chosen (?:his or her|their) strike", "COMBAT_BEFORE_RESOLUTION"),
+    # "Only usable as damage from a hand or melee weapon strike is resolved"
+    # (Twisting the Knife): after the preventions, before the damage lands.
+    (r"only usable as damage from [^.]{0,40}strike is resolved", "COMBAT_DAMAGE_LANDING"),
     (r"additional strike", "COMBAT_ADDITIONAL_STRIKE"),
     (r"\bstrike(, ranged)?:", "COMBAT_STRIKE_DECLARATION"),
     # Played as a strike ("put this card on the opposing vampire as a hand
@@ -3882,7 +4104,7 @@ ASH_PLAY = r"play a combat card from [^.]*ash heap as if from your hand"
 ASH_PLAY_WINDOWS = ["COMBAT_BEFORE_RANGE", "COMBAT_DETERMINE_RANGE", "COMBAT_BEFORE_STRIKES",
                     "COMBAT_STRIKE_DECLARATION", "COMBAT_STRIKE_ANNOUNCED",
                     "COMBAT_BEFORE_RESOLUTION", "COMBAT_DAMAGE_PREVENTION",
-                    "COMBAT_GOING_TO_TORPOR", "COMBAT_ADDITIONAL_STRIKE", "COMBAT_PRESS",
+                    "COMBAT_GOING_TO_TORPOR", "COMBAT_DAMAGE_LANDING", "COMBAT_ADDITIONAL_STRIKE", "COMBAT_PRESS",
                     "COMBAT_END_OF_ROUND", "COMBAT_WOULD_END", "COMBAT_UNTIMED"]
 
 MODIFIER_TIMING = [
@@ -3965,7 +4187,7 @@ MODIFIER_TIMING = [
     (r"when this anarch diablerizes", "ACTION_AFTER_DIABLERIE"),
     # "Only usable when this vampire successfully bleeds a Methuselah"
     # (Scrying of Secrets): the bleed resolved (its KRCG ruling).
-    (r"only usable when this vampire successfully bleeds", "ACTION_AFTER_RESOLUTION"),
+    (r"only usable when this (?:acting )?vampire successfully bleeds", "ACTION_AFTER_RESOLUTION"),
     # "Only usable after a successful directed action" (Marked Path).
     (r"only usable after a successful (directed )?action", "ACTION_AFTER_RESOLUTION"),
     # "Only usable on a successful referendum" (Cryptic Rider): after the
@@ -4082,6 +4304,8 @@ REACTION_TIMING = [
     # card." (Sins of the Cauchemar): no block needed (LSJ 19990611).
     (r"put this card on the acting vampire\. you still control this card", "REACTION_DURING_ACTION"),
     (r"after blocks are declined", "ACTION_BLOCKS_DECLINED"),
+    # "… takes an action that remains unblocked" (Brujah Frenzy).
+    (r"takes an action that remains unblocked", "ACTION_BLOCKS_DECLINED"),
     # Another Methuselah's, after the acting one's own (Car Bomb; LSJ
     # 20081105).
     # Not "cancel an action modifier" (Shape Mastery [PRO]).
@@ -4097,7 +4321,10 @@ REACTION_TIMING = [
     (r"only usable when a referendum fails", "ACTION_AFTER_RESOLUTION"),
     # "Only usable when a vampire successfully hunts" (XTC-Laced Blood): the
     # hunt resolved, its blood gained.
-    (r"only usable when a vampire successfully hunts", "ACTION_AFTER_RESOLUTION"),
+    # "… controlled by another Methuselah successfully hunts" (Immaculate
+    # Vitae).
+    (r"only usable when a vampire (?:controlled by another methuselah )?successfully hunts",
+     "ACTION_AFTER_RESOLUTION"),
     # "Put this card on a vampire who successfully hunts" (Masquerade
     # Endangered): after the hunt resolved, like XTC-Laced Blood.
     (r"put this card on a vampire who successfully hunts", "ACTION_AFTER_RESOLUTION"),
@@ -4135,6 +4362,9 @@ REACTION_TIMING = [
     # "Only usable when this vampire successfully blocks …" (Minor
     # Irritation); "by a vampire who successfully blocks" (Veil of Silence).
     (r"(when this \w+|by a vampire who) successfully blocks", "ACTION_BLOCKED"),
+    # "Only usable when this vampire has blocked … before combat begins"
+    # (Cardinal Sin: Failure of Mission): the block made.
+    (r"has blocked [^.]{0,60}?before combat begins", "ACTION_BLOCKED"),
     # "Not usable during combat" with no other timing (Angel of Berlin):
     # any time its player holds the impulse, outside combat (owner,
     # rules-qa 103.6).
@@ -4215,7 +4445,11 @@ IN_PLAY_ACTION = (r"\bas an? (?!vampire\b)(?!mortal ally\b)[^.;]{0,40}?\baction\
                   r"|\baction to turn this card into\b"
                   # "… as a +1 stealth action to represent a wraith ally"
                   # (Khazar's Diary).
-                  r"|\baction to represent\b")
+                  r"|\baction to represent\b"
+                  # "Any vampire may take a Ⓓ action to enter combat"
+                  # (Judgment: Death to the Brujah!), "Any Ventrue can take
+                  # an action to burn this card" (Triole's Revenge).
+                  r"|\b(?:any|each) \w+ (?:may|can) take an? (?:Ⓓ )?action to\b")
 
 # "[cel] or [for]" (the Sabbat V5 layout): either Discipline, one mode
 # (rules-qa 52.1); side by side, a combo (rules-qa 25.2).

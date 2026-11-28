@@ -233,6 +233,7 @@ impl Table {
                 controller: r.seat,
                 locked: false,
                 counters: 0,
+                vandal: 0,
                 contested: false,
                 stored: vec![],
             },
@@ -267,8 +268,10 @@ impl Table {
                             numbered: card.numbered.or(told.and_then(|(_, n)| n)),
                             ..card
                         };
+                        // A ghoul token is nameless (Absimiliard's Army).
                         let name = card
                             .id
+                            .filter(|_| kind != MinionKind::Token)
                             .and_then(|id| self.cards.name(id))
                             .unwrap_or_default()
                             .to_string();
@@ -281,7 +284,10 @@ impl Table {
                             locked: false,
                             contested: false,
                             title: None,
-                            owner: None,
+                            // Out of another seat's uncontrolled region
+                            // (Parmenides to the predator): that seat's.
+                            owner: (from.zone == Zone::Uncontrolled && from.seat != r.seat)
+                                .then_some(from.seat),
                             cards,
                             markers: vec![],
                             traits: vec![],
@@ -485,6 +491,37 @@ impl Table {
                     (x.contested, x.locked) = (false, false);
                 }
             }
+            // A lasting effect on no minion (Deploy the Hand's target
+            // counter): in its Methuselah's `in_play`, no copy.
+            EventKind::EntersPlay {
+                card: card @ Card { copy: None, .. },
+                seat,
+                on: None,
+                effect: true,
+                ..
+            } => self.v.seats[*seat as usize].in_play.push(InPlayView {
+                card: *card,
+                controller: *seat,
+                locked: false,
+                counters: 0,
+                vandal: 0,
+                contested: false,
+                stored: vec![],
+            }),
+            EventKind::LeavesPlay {
+                card: Card { copy: None, id, .. },
+                effect: true,
+                seat: Some(seat),
+                ..
+            } => {
+                let in_play = &mut self.v.seats[*seat as usize].in_play;
+                if let Some(i) = in_play
+                    .iter()
+                    .position(|c| c.card.copy.is_none() && c.card.id == *id)
+                {
+                    in_play.remove(i);
+                }
+            }
             EventKind::CardMoves { card, from, to } => {
                 let item = self.take(from, card);
                 self.put(from, to, *card, item);
@@ -557,6 +594,11 @@ impl Table {
                     {
                         u.counters = *counters;
                     }
+                }
+            }
+            EventKind::VandalCounters { copy, vandal, .. } => {
+                if let Some(x) = self.in_play_mut(*copy) {
+                    x.vandal = *vandal;
                 }
             }
             EventKind::Controller { copy, seat } => {

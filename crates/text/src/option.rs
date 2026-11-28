@@ -389,6 +389,11 @@ fn base(
                     format!("{}'s {}", n.minion_bare(m), n.card_id(c.id)),
                     Some(m),
                 ),
+                // A lasting effect on no minion (Deploy the Hand's target
+                // counter): named by its card alone.
+                (Some(c), None) if c.copy.is_none() => {
+                    (format!("{}'s effect", n.card_id(c.id)), None)
+                }
                 (Some(c), _) => {
                     let copy = c.copy?;
                     (n.copy_bare(copy), n.host(copy).or(k.minion))
@@ -968,6 +973,7 @@ fn pass(
         P::MayUnlock => "Stay locked".into(),
         P::MayBurnInsteadOfUnlock => "Unlock as normal".into(),
         P::MayBurnWeapon => "Burn no weapon".into(),
+        P::MayBurnAllyForLocation => "Let the location burn".into(),
         P::MaySetNextRange => "Leave the range".into(),
         P::BlockWouldSucceed => "Let the block succeed".into(),
         P::MayGainBlood => "Gain no blood".into(),
@@ -1409,6 +1415,7 @@ mod tests {
             P::ExtraHires,
             P::MayUnlock,
             P::MayBurnInsteadOfUnlock,
+            P::MayBurnAllyForLocation,
             P::MayBurnWeapon,
             P::MaySetNextRange,
             P::BlockWouldSucceed,

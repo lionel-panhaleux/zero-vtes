@@ -131,7 +131,7 @@ fn round33_c_textless_vampires_carry_only_generated_traits() {
         ("Felicia Mostrom", Title::None),
         ("Gideon Fontaine", Title::None),
         ("Giuliano Vincenzi", Title::None),
-        ("Emerson Bridges", Title::Prince("Washington, DC")),
+        ("Emerson Bridges", Title::Prince("Washington, D.C.")),
         ("Gilbert Duane", Title::Prince("Miami")),
         ("Gitane St. Claire", Title::Primogen),
     ] {

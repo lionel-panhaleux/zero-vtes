@@ -642,8 +642,8 @@ pub struct Minion {
     pub clan_change: Option<&'static str>,
     /// Pact counters on it (Diabolic Lure).
     pub pact: u8,
-    /// Capacity lost for the rest of the game (Dual Form [PRO]; never below
-    /// 1, RTR 19990712).
+    /// Capacity lost for the rest of the game (Dual Form [PRO], Violet
+    /// Tremain; never below 1, RTR 19990712).
     pub capacity_less: u8,
     /// A copy of a vampire (Dual Form [PRO]): its capacity and Discipline
     /// levels (`cards::DISCIPLINE_KEYS`), read from the original as the
@@ -723,6 +723,9 @@ pub struct Minion {
     /// The equipment cards its successful equip actions equipped this turn
     /// (Yusuf).
     pub equipped_this_turn: Unhashed<Vec<u16>>,
+    /// An equip action of its succeeded this turn, one equipping nothing too
+    /// (Idalia).
+    pub equip_action_this_turn: Unhashed<bool>,
 }
 
 /// Identity of an action for the no-repeat-action rule (spec §3.5.2).
@@ -943,6 +946,7 @@ impl Minion {
             counters: SparseVec::default(),
             counter_clan: SparseOption(None),
             equipped_this_turn: Unhashed(Vec::new()),
+            equip_action_this_turn: Unhashed(false),
         }
     }
 
@@ -1369,6 +1373,16 @@ pub struct CardInPlay {
     /// The title it represents, computed as it entered play (Anarch
     /// Secession: baron of its vampire's city), over `cards::card_title`.
     pub title: SparseOption<Title>,
+    /// Vandal counters, apart from its own (Dominique G2; LSJ 20011126: a
+    /// counter's type is game state): burned at its cost
+    /// (`Engine::settle_bound_burns`).
+    pub vandal: Sparse,
+    /// The card it contests as if the same card, whatever its uniqueness
+    /// (Political Seizure; LSJ 20010613).
+    pub contests_as: SparseOption<CardId>,
+    /// The seat whose card took its last counter, its no-counters burn then
+    /// that card's (Guardian Ghoul; LSJ 20001121).
+    pub emptied_by: SparseOption<SeatId>,
 }
 
 impl CardInPlay {
@@ -1431,6 +1445,9 @@ impl CardInPlay {
             chosen_clan: SparseOption(None),
             clan_change: SparseOption(None),
             title: SparseOption(None),
+            vandal: Sparse(0),
+            contests_as: SparseOption(None),
+            emptied_by: SparseOption(None),
         }
     }
 
@@ -2306,6 +2323,9 @@ pub struct GameState {
     /// Abilities (card in play, ability index) used this phase ("during
     /// X": once per phase per copy, rules-qa 6.6); cleared at each phase.
     pub phase_uses: Vec<(AbilitySource, u8)>,
+    /// Phase uses keyed by target minion (`Limit::PerPhaseEachTarget`:
+    /// Children of Osiris).
+    pub phase_uses_on: SparseVec<(AbilitySource, MinionId)>,
     /// Abilities used this turn ("once each turn", `Limit::PerTurn`);
     /// cleared as each Methuselah's turn begins.
     pub turn_uses: Vec<(AbilitySource, u8)>,
@@ -2448,6 +2468,9 @@ pub struct GameState {
     /// (acting vampire, clan): no vampire of the clan may block it the rest
     /// of the turn (Clan Loyalty), cleared as the turn ends.
     pub clan_block_bans: SparseVec<(MinionId, &'static str)>,
+    /// (minion, clan): it cannot block a vampire of the clan the rest of
+    /// the turn (Destructive Secrets), cleared as the turn ends.
+    pub blocker_clan_bans: SparseVec<(MinionId, &'static str)>,
     /// Charming Lobby passed: the next referendum a vampire calls passes
     /// automatically, whenever it comes.
     pub auto_pass_any: Sparse,
@@ -3046,6 +3069,24 @@ impl GameState {
         if self.minions[m.index()].as_mortal_ally.0 > 0 {
             return 0;
         }
+        // Treaty of Laibach: the clan's level of another Discipline, lower
+        // too (LSJ 20080205); a vampire has one clan, so no loop.
+        let mirrored = self.in_play_layers().find_map(|l| match l.modifier {
+            Modifier::ClanDisciplineAs {
+                clan,
+                discipline,
+                from,
+            } if discipline.eq_ignore_ascii_case(d)
+                && self.minions[m.index()].is_vampire()
+                && self.clan_or_creed(m) == Some(clan) =>
+            {
+                Some(from)
+            }
+            _ => None,
+        });
+        if let Some(from) = mirrored {
+            return self.own_discipline_level(m, from);
+        }
         let copied = self.minions[m.index()].copy_of.map(|(_, levels)| {
             cards::DISCIPLINE_KEYS
                 .iter()
@@ -3560,10 +3601,48 @@ impl GameState {
         }
     }
 
+    /// `n` damage successfully inflicted on `m`: a counter per point on each
+    /// card on it counting them (Masochism), at most its capacity.
+    pub fn damage_counters(&mut self, m: MinionId, n: u8) {
+        if n == 0 {
+            return;
+        }
+        let ids: Vec<CardId> = self
+            .in_play_layers()
+            .filter(|l| {
+                l.modifier == Modifier::CountersPerDamageTaken
+                    && self.cards[l.source.index()].host == Some(m)
+            })
+            .map(|l| l.source)
+            .collect();
+        for id in ids {
+            self.cards[id.index()].counters = self.cards[id.index()].counters.saturating_add(n);
+        }
+        self.trim_damage_counters();
+    }
+
+    /// "Remove rush counters in excess of the vampire's capacity", read
+    /// live (LSJ 20000208).
+    pub fn trim_damage_counters(&mut self) {
+        let capped: Vec<(CardId, u8)> = self
+            .in_play_layers()
+            .filter(|l| l.modifier == Modifier::CountersPerDamageTaken)
+            .filter_map(|l| {
+                let host = self.cards[l.source.index()].host?;
+                Some((l.source, self.capacity_of(host)?))
+            })
+            .collect();
+        for (id, cap) in capped {
+            let k = &mut self.cards[id.index()].counters;
+            *k = (*k).min(cap);
+        }
+    }
+
     /// Blood above capacity drains off every vampire in play; out of play,
     /// a vampire keeps it (advanced rules 5.1.1's uncontrolled vampire;
     /// rules-qa 108.1).
     pub fn drain_all_excess(&mut self) {
+        self.trim_damage_counters();
         for i in 0..self.minions.len() {
             let m = MinionId(i as u32);
             let v = &self.minions[i];
@@ -3700,6 +3779,15 @@ impl GameState {
     /// `m` cannot perform political actions (Bela's printed bar).
     pub fn cannot_act_politically(&self, m: MinionId) -> bool {
         self.printed_mod(m, Stat::NoPoliticalActions, PrintedCtx::default()) > 0
+            || self.in_play_layers().any(|l| {
+                matches!(l.modifier, Modifier::TitleStat {
+                    stat: Stat::NoPoliticalActions, titled, ..
+                } if titled.reaches(self.title_of(m)))
+            })
+            || self.minions[m.index()]
+                .timed
+                .iter()
+                .any(|t| t.0 == crate::cards::Lasting::NoBleedOrPolitical)
     }
 
     /// `m` cannot commit diablerie: an ally (one playing cards as a
@@ -4138,7 +4226,9 @@ impl GameState {
                 | crate::cards::Lasting::CannotBlock
                 | crate::cards::Lasting::DisciplineLevel(_)
                 | crate::cards::Lasting::CastsNoVotes
-                | crate::cards::Lasting::FirstRoundSorceryStrikes => (st, sg),
+                | crate::cards::Lasting::FirstRoundSorceryStrikes
+                | crate::cards::Lasting::NoBleedOrPolitical
+                | crate::cards::Lasting::ImmuneNonAggravated => (st, sg),
                 crate::cards::Lasting::StrengthWhileLifeAtLeast { life, n } => {
                     if self.minions[m.index()].blood >= life {
                         (st, sg + n as i32)
@@ -4263,6 +4353,20 @@ impl GameState {
                 .get(c.mode as usize)
                 .is_some_and(|m| m.effects.contains(&cards::Effect::StillYours))
         });
+        // Shackles of Enkidu: its user's controller's (RTR 19960708), its
+        // last one's once the user is gone (RTR 19960112,
+        // `users_last_controller`).
+        let follows = cards::lookup(c.card).is_some_and(|d| {
+            d.modes
+                .get(c.mode as usize)
+                .is_some_and(|m| m.effects.contains(&cards::Effect::ControllerFollowsUser))
+        });
+        if follows {
+            return match c.by.filter(|b| self.minions[b.index()].in_play) {
+                Some(b) => self.minions[b.index()].owner,
+                None => c.controller,
+            };
+        }
         // A trophy on a vampire is its controller's (rulebook "Trophy").
         match c.host {
             Some(h) if (!master || cards::is_trophy(c.card)) && !still_yours => {
@@ -4757,6 +4861,12 @@ impl GameState {
                     v.ready() && v.clan().is_some_and(|c| clans.contains(&c))
                 }) != not
             }),
+            R::TargetSeatControlsYoungerReadyClan(clan) => ctx.target.is_some_and(|s| {
+                self.minions_of(s).any(|m| {
+                    let v = &self.minions[m.index()];
+                    v.ready() && v.clan() == Some(clan) && self.younger_than(m, source)
+                })
+            }),
             R::TargetSeatControlsReadyAlly => ctx.target.is_some_and(|s| {
                 self.minions_of(s).any(|m| {
                     let v = &self.minions[m.index()];
@@ -4916,6 +5026,14 @@ impl GameState {
             }
             R::DirectedAtThisVampire => {
                 ctx.directed == Some(true) && ctx.target_minions.contains(&Some(source))
+            }
+            R::DirectedAtYourOtherMinion => {
+                ctx.directed == Some(true)
+                    && ctx
+                        .target_minions
+                        .iter()
+                        .flatten()
+                        .any(|&m| m != source && self.minions[m.index()].owner == src.owner)
             }
             R::DirectedAtYourClan(clan) => {
                 ctx.directed == Some(true)
@@ -5841,6 +5959,19 @@ impl GameState {
         sum_n!(self.controlled_layers(s), Modifier::LocationDiscount)
     }
 
+    /// The cost of card `c` in play, pool or blood, less its controller's
+    /// standing location reduction now (Therbold Realty; LSJ 20091124); 0
+    /// with no fixed cost (rules-qa 126.7).
+    pub fn location_cost(&self, c: CardId) -> u8 {
+        let lib = &LIBRARY[self.cards[c.index()].card as usize];
+        let off = self.location_discount(self.card_controller(c));
+        match (lib.pool_cost, lib.blood_cost) {
+            (crate::library::Cost::Fixed(p), _) => p.saturating_sub(off),
+            (_, crate::library::Cost::Fixed(b)) => b.saturating_sub(off),
+            _ => 0,
+        }
+    }
+
     /// A Mithraic Mysteries member: a Mithraic Cultist on it.
     pub fn mithraic_member(&self, m: MinionId) -> bool {
         self.bears(m, Modifier::MithraicMember)
@@ -6301,8 +6432,37 @@ impl GameState {
 
     /// `clan_votes` in a referendum, `political` a political action's.
     pub fn clan_votes_in(&self, m: MinionId, political: bool) -> i32 {
-        self.in_play_layers()
+        // "Gets n votes": the copies not adding (LSJ 20010819).
+        let set = self
+            .in_play_layers()
+            .filter_map(|l| match l.modifier {
+                Modifier::ClanVotesSet { clan, n, titled }
+                    if self.minions[m.index()].clan() == Some(clan)
+                        && titled.reaches(self.title_of(m)) =>
+                {
+                    Some(n as i32)
+                }
+                _ => None,
+            })
+            .max()
+            .unwrap_or(0);
+        set + self
+            .in_play_layers()
             .map(|l| match l.modifier {
+                // Netted with its other votes (LSJ 20020507), in a political
+                // action's referendum only (LSJ 20040518).
+                Modifier::TitleStat {
+                    titled,
+                    stat: Stat::Votes,
+                    n,
+                    during,
+                } if (during.is_empty()
+                    || political && during.contains(&crate::decision::ActionKind::Political))
+                    && self.minions[m.index()].is_vampire()
+                    && titled.reaches(self.title_of(m)) =>
+                {
+                    n as i32
+                }
                 // "During political actions" (Ventrue Directorate
                 // Assembly): a political action's referendum only.
                 Modifier::ClanStat {
@@ -6336,7 +6496,7 @@ impl GameState {
                 }
                 _ => 0,
             })
-            .sum()
+            .sum::<i32>()
     }
 
     /// No effect may begin a new combat with `m` (Left for Dead: "as he is
@@ -6406,16 +6566,36 @@ impl GameState {
                 {
                     n as i32
                 }
-                Modifier::BearerStealthOnActionsRequiring { discipline, n, who }
-                    if self.cards[l.source.index()].bearer() == Some(m)
-                        && who.is(self, m)
-                        && req(discipline) =>
+                Modifier::BearerStealthOnActionsRequiring {
+                    disciplines,
+                    n,
+                    who,
+                } if self.cards[l.source.index()].bearer() == Some(m)
+                    && who.is(self, m)
+                    && disciplines.iter().any(|d| req(d)) =>
                 {
                     n as i32
                 }
                 _ => 0,
             })
             .sum()
+    }
+
+    /// The counters card `id` can still take: its printed cap less those on
+    /// it (Inveraray, Scotland), else no limit.
+    pub fn counter_room(&self, id: CardId) -> u8 {
+        let c = &self.cards[id.index()];
+        cards::lookup(c.card)
+            .and_then(|d| {
+                d.modes
+                    .iter()
+                    .flat_map(|m| m.effects)
+                    .find_map(|e| match e {
+                        cards::Effect::CountersCap(n) => Some(n.saturating_sub(c.counters)),
+                        _ => None,
+                    })
+            })
+            .unwrap_or(u8::MAX)
     }
 
     /// Watchtower: The Wolves Feed on Black Hand `m`.
@@ -6609,6 +6789,11 @@ impl GameState {
                 && self.minions[m.index()].is_vampire()
                 && self.sect_of(m) == Some(sect)
                 && during_reads(during) =>
+            {
+                Some((self.cards[l.source.index()].card, n as i32))
+            }
+            Modifier::EveryMinionStat { stat: s, n, during }
+                if s == stat && during_reads(during) =>
             {
                 Some((self.cards[l.source.index()].card, n as i32))
             }
@@ -7244,7 +7429,8 @@ impl GameState {
 
     /// Allies cannot block `m` (Libertas on it; Stanislava's own text).
     pub fn allies_cannot_block(&self, m: MinionId) -> bool {
-        self.hosts(m, Modifier::AlliesCannotBlockBearer)
+        // Sacré-Cœur Cathedral: "this vampire", nothing on an ally.
+        self.minions[m.index()].is_vampire() && self.hosts(m, Modifier::AlliesCannotBlockBearer)
             || self.printed_mod(m, Stat::AlliesCannotBlock, PrintedCtx::default()) > 0
     }
 
@@ -7456,6 +7642,10 @@ impl GameState {
     /// Is `m` immune to non-aggravated damage (Tye Cooper, Ex Nihilo)?
     pub fn immune_non_aggravated(&self, m: MinionId) -> bool {
         self.bears(m, Modifier::BearerImmuneNonAggravated)
+            || self.minions[m.index()]
+                .timed
+                .iter()
+                .any(|(l, ..)| *l == cards::Lasting::ImmuneNonAggravated)
             || self.minions[m.index()].kind.ally_card().is_some_and(|c| {
                 cards::lookup(c).is_some_and(|d| {
                     d.modes
@@ -7569,6 +7759,17 @@ impl GameState {
         if self.blind_spots.contains(&(acting, m)) {
             return true;
         }
+        // Destructive Secrets: the acting vampire's clan read live.
+        let actor = &self.minions[acting.index()];
+        if actor.is_vampire()
+            && self
+                .blocker_clan_bans
+                .0
+                .iter()
+                .any(|&(b, c)| b == m && actor.clan() == Some(c))
+        {
+            return true;
+        }
         // Clan Loyalty: the attempting vampire's clan read live.
         let v = &self.minions[m.index()];
         if v.is_vampire()
@@ -7608,6 +7809,12 @@ impl GameState {
                     && self.minions[m.index()].is_vampire()
                     && self.cards[l.source.index()].chosen_clan.0.is_some()
                     && self.minions[m.index()].clan() == self.cards[l.source.index()].chosen_clan.0
+            })
+            // Artistically Inept: a vampire of the clan, anyone's.
+            || self.borne(acting).any(|l| {
+                matches!(l.modifier, Modifier::ClanCannotBlockBearer(c)
+                    if self.minions[m.index()].is_vampire()
+                        && self.minions[m.index()].clan() == Some(c))
             })
             // True Faith: an infernal minion, read live.
             || self.is_infernal(m)
@@ -7708,6 +7915,10 @@ impl GameState {
                 }
                 Modifier::FirstChosenDoesNotUnlock => {
                     c.chosen.first() == Some(&m) && self.of_card_clan(m, c.card)
+                }
+                Modifier::ClanDoesNotUnlock(clan) => {
+                    self.minions[m.index()].is_vampire()
+                        && self.minions[m.index()].clan() == Some(clan)
                 }
                 _ => false,
             }
@@ -8200,6 +8411,62 @@ impl GameState {
             .any(|m| m.owner == s && m.in_play && m.name() == name)
     }
 
+    /// The cards in contest, by name, each group's copies with a rival
+    /// left, arena order, titles and title cards apart (Praxis Solomon;
+    /// LSJ 20011004, TRW 19950509).
+    pub fn contested_groups(&self) -> Vec<Vec<crate::game::Contest>> {
+        use crate::game::Contest;
+        let mut groups: Vec<(bool, &str, Vec<Contest>)> = Vec::new();
+        let mut add = |minion: bool, name: &'static str, item: Contest| match groups
+            .iter_mut()
+            .find(|g| g.0 == minion && g.1 == name)
+        {
+            Some(g) => g.2.push(item),
+            None => groups.push((minion, name, vec![item])),
+        };
+        for (i, m) in self.minions.iter().enumerate() {
+            let id = MinionId(i as u32);
+            if (m.contested || m.contested_in_play)
+                && m.in_play
+                && !m.out_of_play
+                && !self.card_rivals(id).is_empty()
+            {
+                add(true, m.name(), Contest::Card(id));
+            }
+        }
+        for (i, c) in self.cards.iter().enumerate() {
+            let id = CardId(i as u32);
+            // A title card's contest is its title's (TRW 19950509: "Praxis:
+            // Solomon cannot dictate the outcome of a contested title").
+            if c.in_play
+                && c.contested
+                && crate::contests::contests_as_card(c)
+                && c.represented_title().is_none()
+                && !self.library_rivals(id).is_empty()
+            {
+                add(false, LIBRARY[c.card as usize].name, Contest::Library(id));
+            }
+        }
+        groups.into_iter().map(|g| g.2).collect()
+    }
+
+    /// The Methuselah whose copy a contest is.
+    pub fn contest_owner(&self, item: crate::game::Contest) -> SeatId {
+        use crate::game::Contest;
+        match item {
+            Contest::Card(m) | Contest::Title(m) => self.minions[m.index()].owner,
+            Contest::Library(c) => self.card_controller(c),
+        }
+    }
+
+    /// `s` still holds `item`, still contested by a rival (Praxis Solomon's
+    /// passage; rules-digest D1).
+    pub fn contest_still_owned_by(&self, item: crate::game::Contest, s: SeatId) -> bool {
+        self.contested_groups().iter().flatten().any(|&i| i == item)
+            && self.contest_owner(item) == s
+            && !self.seats[s.index()].ousted
+    }
+
     /// Other seats' in-play copies of `m`'s vampire or unique ally, by name
     /// across minion types (advanced rules 5.1.3).
     pub fn card_rivals(&self, m: MinionId) -> Vec<MinionId> {
@@ -8237,16 +8504,35 @@ impl GameState {
         if self.uncontesting.0.contains(&id) {
             return Vec::new();
         }
+        let rival = |i: usize, o: &CardInPlay| {
+            i != id.index()
+                && !self.uncontesting.0.contains(&CardId(i as u32))
+                && o.in_play
+                && !o.out_of_play
+                && self.card_controller(CardId(i as u32)) != mine
+        };
+        // Political Seizure: its chosen card only; that card has every
+        // seizure aimed at it as a rival, its own name's copies only if
+        // unique.
+        if let Some(x) = me.contests_as.0 {
+            let o = &self.cards[x.index()];
+            return if rival(x.index(), o) {
+                vec![x]
+            } else {
+                Vec::new()
+            };
+        }
+        let seized = self.cards.iter().any(|o| o.contests_as.0 == Some(id));
+        let unique = LIBRARY[me.card as usize].labels.contains(&Label::Unique);
         self.cards
             .iter()
             .enumerate()
             .filter(|(i, o)| {
-                *i != id.index()
-                    && !self.uncontesting.0.contains(&CardId(*i as u32))
-                    && o.in_play
-                    && !o.out_of_play
-                    && self.card_controller(CardId(*i as u32)) != mine
-                    && LIBRARY[o.card as usize].name == name
+                rival(*i, o)
+                    && (o.contests_as.0 == Some(id)
+                        || o.contests_as.0.is_none()
+                            && (unique || !seized)
+                            && LIBRARY[o.card as usize].name == name)
             })
             .map(|(i, _)| CardId(i as u32))
             .collect()
@@ -8277,16 +8563,17 @@ impl GameState {
         };
         // Not `bears`: it reads `in_play_layers`, whose `layer_active`
         // calls back here.
-        let no_melee = || {
-            cards::is_melee_weapon(c.card)
-                && self.layers.iter().any(|l| {
-                    l.modifier == Modifier::HostNoMeleeWeapons
-                        && l.scope == Scope::InPlay
-                        && self.cards[l.source.index()].present()
-                        && self.cards[l.source.index()].bearer() == Some(m)
-                        && !self.text_suppressed(l.source)
-                })
+        let borne = |modifier| {
+            self.layers.iter().any(|l| {
+                l.modifier == modifier
+                    && l.scope == Scope::InPlay
+                    && self.cards[l.source.index()].present()
+                    && self.cards[l.source.index()].bearer() == Some(m)
+                    && !self.text_suppressed(l.source)
+            })
         };
+        let no_melee = || cards::is_melee_weapon(c.card) && borne(Modifier::HostNoMeleeWeapons);
+        let no_ranged = || cards::is_ranged_weapon(c.card) && borne(Modifier::HostNoRangedWeapons);
         self.printed_mod(m, Stat::CannotUseWeapons, PrintedCtx::default()) > 0
             || self.combatants.is_some_and(|pair| {
                 pair.contains(&m)
@@ -8297,6 +8584,7 @@ impl GameState {
                     })
             })
             || no_melee()
+            || no_ranged()
     }
 
     /// The layers of the uncontested cards in play (`Scope::InPlay`).
@@ -8357,8 +8645,12 @@ impl GameState {
     /// `m` takes no damage from weapons, even unpreventable or out of combat
     /// (Mictlantecuhtli; LSJ 20010627): inflicted, never successfully, so
     /// an "inflicts" still counts it (owner, 2026-11-12).
-    pub fn weapon_damage_immune(&self, m: MinionId) -> bool {
+    pub fn weapon_damage_immune(&self, m: MinionId, weapon: Option<u16>) -> bool {
         self.printed_mod(m, Stat::WeaponDamageImmune, PrintedCtx::default()) > 0
+            // Werewolf Pack: a weapon printed "melee weapon" (rules-qa
+            // 127.236).
+            || weapon.is_some_and(cards::is_melee_weapon)
+                && self.bears(m, Modifier::MeleeWeaponDamageImmune)
     }
 
     /// `m` is immune to the damage `from` inflicts (Carolina Vález, Helena):
@@ -8395,10 +8687,16 @@ impl GameState {
         }
         self.borne(m)
             .map(|l| match l.modifier {
-                Modifier::OpposingDamageLess(n) => n,
+                Modifier::OpposingDamageLess(n) | Modifier::DamageLessFromEach(n) => n,
                 _ => 0,
             })
             .sum()
+    }
+
+    /// Damage each damaging effect against `m` inflicts less, whatever its
+    /// source (Walks-With-Might; rules-qa 84.6).
+    pub fn damage_less_each(&self, m: MinionId) -> u8 {
+        sum_n!(self.borne(m), Modifier::DamageLessFromEach)
     }
 
     /// The in-play layers of the cards `m` bears (`CardInPlay::bearer`).
@@ -8445,6 +8743,36 @@ impl GameState {
     pub fn retainer_immune_non_aggravated(&self, r: CardId) -> bool {
         self.in_play_layers()
             .any(|l| l.source == r && l.modifier == cards::Modifier::RetainerImmuneNonAggravated)
+    }
+
+    /// `m` leaves play: the cards whose control follows it stay with its
+    /// controller now (RTR 19960112), unlinked.
+    pub fn users_last_controller(&mut self, m: MinionId) {
+        let owner = self.minions[m.index()].owner;
+        for c in &mut self.cards {
+            let follows = c.by == Some(m)
+                && cards::lookup(c.card).is_some_and(|d| {
+                    d.modes.get(c.mode as usize).is_some_and(|md| {
+                        md.effects.contains(&cards::Effect::ControllerFollowsUser)
+                    })
+                });
+            if follows {
+                c.controller = owner;
+                c.by = None;
+            }
+        }
+    }
+
+    /// Retainer `r` takes no damage from its employer `by` (Charnas the Imp;
+    /// RTR 19941109).
+    pub fn immune_to_employer(&self, r: CardId, by: MinionId) -> bool {
+        let c = &self.cards[r.index()];
+        c.host == Some(by)
+            && cards::lookup(c.card).is_some_and(|d| {
+                d.modes[c.mode as usize]
+                    .effects
+                    .contains(&cards::Effect::ImmuneToHostDamage)
+            })
     }
 
     /// `m` is unique: no created or "Non-unique." vampire, no ally card
@@ -8521,6 +8849,10 @@ impl GameState {
         v.may_bleed()
             && !self.no_bleed_this_turn.0.contains(&v.owner)
             && !self.bears(m, Modifier::BearerCannotBleed)
+            && !v
+                .timed
+                .iter()
+                .any(|t| t.0 == crate::cards::Lasting::NoBleedOrPolitical)
     }
 
     /// `m` cannot bleed `t`, nor have a bleed redirected to them (Minor

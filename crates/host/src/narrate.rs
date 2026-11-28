@@ -99,6 +99,12 @@ pub enum Fact {
         counters: u8,
         cause: Option<Cause>,
     },
+    VandalCounters {
+        card: CardId,
+        delta: i32,
+        vandal: u8,
+        cause: Option<Cause>,
+    },
     /// A minion or a card in play now controlled by `seat`.
     Controller {
         what: Held,
@@ -290,11 +296,12 @@ fn tell(out: &mut Vec<Told>, fact: Fact, told: bool) {
 }
 
 /// The table at a decision, as far as events tell it: the engine's
-/// ledger, the action under way, and what only a decision shows (the
-/// strikes declared).
+/// ledger, the action under way, each minion's face, and what only a
+/// decision shows (the strikes declared).
 #[derive(Clone, Debug)]
 pub(crate) struct Mark {
     pub(crate) ledger: Ledger,
+    pub(crate) faces: Faces,
     pub(crate) action: Option<ActionFact>,
     /// The combat's strikes declared: per side, its minion and the round
     /// and pair it declared in, and what (`None`: not declared yet).
@@ -313,6 +320,7 @@ impl Mark {
     pub(crate) fn of(e: &Engine) -> Mark {
         Mark {
             ledger: e.table(),
+            faces: faces(e),
             action: e.action().map(ActionFact::of),
             strikes: e
                 .combat()
@@ -754,6 +762,25 @@ pub(crate) fn changes(
                 };
                 tell(out, fact, false);
             }
+            // A card in its own contest on it (a contested Praxis Seizure
+            // on Uriah Winter, his prey's now): in no ledger, its
+            // controller the minion's still.
+            for (c, card) in e.state.cards.iter().enumerate() {
+                let c = zvtes::state::CardId(c as u32);
+                if card.host == Some(m) && card.in_play && card.contested {
+                    let seat = e.state.card_controller(c);
+                    if seat != b.controller {
+                        tell(
+                            out,
+                            Fact::Controller {
+                                what: Held::Card(c),
+                                seat,
+                            },
+                            false,
+                        );
+                    }
+                }
+            }
         }
         if now.capacity != b.capacity {
             let fact = Fact::Capacity {
@@ -891,6 +918,15 @@ pub(crate) fn changes(
                         what: Held::Card(c),
                         delta: i32::from(now.counters) - i32::from(b.counters),
                         counters: now.counters,
+                        cause,
+                    };
+                    tell(out, fact, false);
+                }
+                if b.vandal != now.vandal {
+                    let fact = Fact::VandalCounters {
+                        card: c,
+                        delta: i32::from(now.vandal) - i32::from(b.vandal),
+                        vandal: now.vandal,
                         cause,
                     };
                     tell(out, fact, false);

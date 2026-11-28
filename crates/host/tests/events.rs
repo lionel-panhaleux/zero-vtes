@@ -36,7 +36,7 @@ fn from() -> u32 {
 /// from the events: a vampire banished and back between two views (47), one
 /// influenced into a contest (137), a unique ally played into one (328), a
 /// contested minion's cards (137), a merge (47), training counters (499), a
-/// vampire moved within its uncontrolled region (354), two Methuselahs ousted
+/// vampire moved within its uncontrolled region (299), two Methuselahs ousted
 /// at once (2382), a unique card put into a contest (289), a vampire's excess
 /// drained in one (137), an action's intercept changed between two views (143),
 /// a play canceled as it is announced (3572: Andrew Stuart), a cost reduced by
@@ -66,11 +66,18 @@ fn from() -> u32 {
 /// an action in another's turn after an as-played window (944: Madness
 /// Network), a neighbour's contest yielded (987: Mina Grotius), a trophy in
 /// play become a vampire (1081: Trophy: Progeny); and an action shown alike
-/// after another ended (837: a hunt again).
-const KEPT: [u32; 43] = [
-    47, 137, 139, 143, 145, 153, 220, 224, 265, 289, 321, 328, 332, 342, 353, 354, 358, 375, 397,
-    445, 472, 488, 499, 589, 591, 742, 766, 837, 944, 987, 1057, 1081, 1302, 1320, 1413, 1717,
-    1733, 2355, 2382, 2493, 2742, 3572, 5419,
+/// after another ended (837: a hunt again); and an acting vampire merged
+/// mid-action, named as it was before (417: Epiphany on Kemintiri), a
+/// contested card on a minion taken (48: Praxis Seizure: Amsterdam on Uriah
+/// Winter), a nameless ghoul token (1413: Absimiliard's Army), a vampire
+/// into its predator's control as it enters (517: Parmenides), a lasting
+/// effect on no minion entering and burned (642: Deploy the Hand's target
+/// counters), a combat the game's end cut short (798: Direct Intervention
+/// paid with the last pool).
+const KEPT: [u32; 48] = [
+    47, 48, 137, 139, 143, 145, 153, 220, 224, 265, 289, 299, 321, 328, 332, 342, 353, 358, 375,
+    397, 417, 445, 472, 488, 499, 517, 589, 591, 642, 742, 766, 798, 837, 944, 987, 1057, 1081,
+    1302, 1320, 1413, 1717, 1733, 2355, 2382, 2493, 2742, 3572, 5419,
 ];
 
 /// The sweep's seeds: `HOST_SEED_FROM` to `HOST_SEEDS` (40), the kept
@@ -639,6 +646,16 @@ impl Stream {
                 if to.zone == Z::Limbo {
                     self.played_in
                         .insert(card.copy.expect("a card into limbo numbered"));
+                }
+                // The acting vampire merged mid-action (Epiphany: seed
+                // 417): its base card onto the advanced one, the minion
+                // that one's from now on.
+                if let (Some(Some((s, a))), Some(on), true) =
+                    (self.open, to.on, card.crypt && from.zone == Z::Ready)
+                {
+                    if card.copy == Some(a) && to.zone == Z::Ready {
+                        self.open = Some(Some((s, on)));
+                    }
                 }
             }
             // At each change: never the same twice in a row.

@@ -259,6 +259,7 @@ impl Effect {
             | E::LockTargetCard
             | E::SearchPutInPlayPaid(_)
             | E::HostResearchCounter
+            | E::MoveTargetCounterToChosen(..)
             | E::BurnSource => Granted::Own,
             E::StealTargetAlly
             | E::StealPoolFromTarget(_)
@@ -311,6 +312,7 @@ impl Effect {
             | E::DerangeTarget
             | E::PutInPlay
             | E::RemoveActorFromGame
+            | E::TorporInsteadOfBurning
             | E::CancelDiablerie { .. }
             | E::GainHalfBurnedPreyVampireCapacity
             | E::ReadyOfTargetClanBurnBlood(..)
@@ -363,6 +365,13 @@ impl Effect {
             | E::MoveBloodXToUncontrolledTarget
             | E::HoldTargetVampire
             | E::RememberTargetSeatsVotes
+            | E::RememberTargetSeat
+            | E::TargetClanOverride(..)
+            | E::HoldNamedAshVampire
+            | E::AuctionAmongOthers
+            | E::ContestTargetCard
+            | E::NamedHandCardsToCreatedVampires { .. }
+            | E::EntryRemoveClanVampireOrBurn { .. }
             | E::EnterWithCountersPerOwn { .. }
             | E::EnterWithCountersPerOwnAnarch
             | E::CryptClanToUncontrolled { .. }
@@ -383,6 +392,7 @@ impl Effect {
             | E::BloodToEachUncontrolledOfSect(..)
             | E::StealTargetCard
             | E::TargetCardToChosen(..)
+            | E::MoveTargetCounterToChosen(..)
             | E::FuryEnters
             | E::CountersFromActorCapacity { .. }
             | E::GreatBeastAtEleven
@@ -548,6 +558,7 @@ impl Effect {
             | E::BurnEdge
             | E::TargetBecomesBlackHand
             | E::RemoveCryptTop
+            | E::RemoveBledCryptTop
             | E::BurnTargetCryptTop { .. }
             | E::ActorBecomesClan(..)
             | E::TargetBecomesClan(..)
@@ -560,6 +571,7 @@ impl Effect {
             | E::BurnRememberedContract
             | E::DamageTarget(..)
             | E::LockOwnReadyOfClan(..)
+            | E::LockReadyOfClan(..)
             | E::TaintTarget
             | E::StealTargetVampire
             | E::CommandUncontrolled { .. }
@@ -575,15 +587,22 @@ impl Effect {
             | E::DrawThenHandCardAway
             | E::LockActorHeld(..)
             | E::LockTargetCardHost
+            | E::TargetCardHostBurnsBlood(..)
+            | E::TargetCardHostGainsCostAsBlood { .. }
             | E::TargetToUncontrolled
             | E::FailsIntoCombatWithActor
+            | E::FailsIntoCombatWithTarget
             | E::AggravatedDamageTarget(..)
             | E::OathCounterOnTarget
             | E::AddCounterToTargetCard(..)
+            | E::VandalCounterOnTargetCard
             | E::TargetCardCounterToPool
             | E::ReduceActionCost(..)
             | E::RemoveTargetFromGame
             | E::DamageEachReadyMinionOfTargetSeat(_)
+            | E::ReadyVampiresOfTargetSeatBurnBlood(_)
+            | E::TargetCannotBlockClanThisTurn(_)
+            | E::LockAllAllies
             | E::BurnEdgeForTargetPool(_)
             | E::OwnMinionsCannotBleedThisTurn
             | E::OwnMinionsBleedThisTurn(_)
@@ -634,6 +653,9 @@ impl Effect {
             | E::LookAtLibraryTop(..)
             | E::LookAtTargetLibraryTop(..)
             | E::LookAtPreyUncontrolled
+            | E::LookAtTargetSeatUncontrolled
+            | E::BecomeOnOpposing
+            | E::MoveSelfToTarget
             | E::LookAtTurnLibraryTop
             | E::LookAtPreyLibraryTop(..)
             | E::LookAtEachLibraryTop
@@ -911,6 +933,7 @@ impl Effect {
             | E::TargetGetsTitle(..)
             | E::ActorFreedFromSlavery
             | E::CoinFlipBleed(..)
+            | E::CoinFlipUnblockableOrDamage(..)
             | E::BlockerControllerOpenHand
             | E::FailOrFightBond
             | E::YoungerIntercept(..)
@@ -969,7 +992,7 @@ impl Effect {
             | E::EnvironmentalDamageWhileTarget(..)
             | E::UndodgeableStrike
             | E::StunOpponentOnHit
-            | E::RetainerDamageWithStrike(..)
+            | E::RetainerDamageWithStrike { .. }
             | E::UndodgeableThisRound
             | E::DamageAfterCombat(..)
             | E::AggravatedStrike
@@ -1059,6 +1082,9 @@ impl Effect {
             | E::GainBloodLostByOpponent
             | E::ContinueFreeAfterCombat(..)
             | E::BurnAfterCombat(..)
+            | E::OpposingGainsBloodAfterCombat(..)
+            | E::ActorToTorporAfterCombat
+            | E::AdditionalStrikeWithStrength { .. }
             | E::BurnSelfAtCombatEndIfResolved
             | E::ContinueAfterCombat { .. }
             | E::DamageAfterCombatIfClose(..)
@@ -1075,6 +1101,10 @@ impl Effect {
             | E::ImmuneStrikeNonAggravated
             | E::ImmuneEffectNonAggravated
             | E::StrengthThisCombat(..)
+            | E::StrengthGrowingThisCombat(..)
+            | E::ReflectsLandedStrikeDamageThisRound { .. }
+            | E::InflictExtraDamage(..)
+            | E::RechooseOwnStrike
             | E::OrgyOfBlood
             | E::DrawOutBeast { .. }
             | E::OpposingControllerBurnsPool(..)
@@ -1162,7 +1192,8 @@ impl Effect {
             | E::OpposingRegainsLostAfterCombat
             | E::OpposingCardsCostThisRound { .. }
             | E::EquipFirstWeaponFound { .. }
-            | E::IllusionaryCombat { .. } => (Family::Combat, false, None),
+            | E::IllusionaryCombat { .. }
+            | E::AggravatedPointsAsNormal(_) => (Family::Combat, false, None),
             E::Prevent(..)
             | E::PreventXPlus(..)
             | E::PreventNonAggravated(..)
@@ -1332,7 +1363,8 @@ impl Effect {
             | E::ClearCounters
             | E::DamageHost(..)
             | E::MayMoveOffBurnedBearer
-            | E::CoinFlipActionFails
+            | E::CoinFlipActionFails { .. }
+            | E::ActiveClanBurnsBloodElseLocked { .. }
             | E::GoToTorpor
             | E::StunHost
             | E::TransfersThisTurn(..)
@@ -1431,7 +1463,9 @@ impl Effect {
             | E::RetainerDwindlesElseFeeds
             | E::ChooseCardDiscipline(..)
             | E::PeekEdgeLoserHand
-            | E::MoveToYoungerLockedUnlessUnlockPaid => (Family::Rider, false, None),
+            | E::MoveToYoungerLockedUnlessUnlockPaid
+            | E::BurnHostUnlessUnlockPaid
+            | E::HeldVampireToReadyAtCapacity => (Family::Rider, false, None),
             // Read where the action is declared or offered: its kind, its
             // cost, its stealth, its bleed (`declare_action`, `stealth`,
             // `bleed_amount`).
@@ -1491,7 +1525,15 @@ impl Effect {
             | E::NotAgainstFlight
             | E::EquipFromAnyAsh
             | E::TorporIfReferendumFails
-            | E::HostImmuneToPlayed => (Family::Marker, false, None),
+            | E::NoActionModifiersRestOfAction
+            | E::ImmuneToHostDamage
+            | E::HostImmuneToPlayed
+            | E::KeepsCardType
+            | E::ControllerFollowsUser
+            | E::CountersCap(..)
+            | E::StrikePlusSourceCounters
+            | E::CounterAtRoundEndIfHit
+            | E::MayBurnInsteadOfOwnLocation => (Family::Marker, false, None),
             // Read by the referendum Charming Lobby calls (`start_referendum`,
             // the tally).
             E::NextReferendumPassesForAll | E::ActingVotesInReferendum(..) => {
@@ -1583,6 +1625,7 @@ impl Effect {
                 (Family::Marker, false, None)
             }
             E::UnlockActingIfSuccessful(..) => (Family::Ability, false, Some(Unlocks::Acting)),
+            E::TargetBurnsBloodToUnlock => (Family::Ability, false, Some(Unlocks::Target)),
             E::UnlockSelf
             | E::HostBurnBloodToUnlock
             | E::HostAsIfUnlockedForAuspex
@@ -1611,7 +1654,9 @@ impl Effect {
             E::TrophyBlood(..) => (Family::Marker, false, Some(Unlocks::Target)),
             E::UnlockActorIfClanCapacity { .. } => (Family::Play, false, Some(Unlocks::Actor)),
             E::ChooseActorAndPicksUnlock => (Family::Play, false, Some(Unlocks::ActorAndPicks)),
-            E::MayUnlock { .. } => (Family::Rider, false, Some(Unlocks::Host)),
+            E::MayUnlock { .. } | E::HostMayUnlockForBlood(_) => {
+                (Family::Rider, false, Some(Unlocks::Host))
+            }
             E::UnlockTargetHostAtDiscard => (Family::Play, false, Some(Unlocks::Target)),
             E::UnlockTargetAtDiscard => (Family::Play, false, Some(Unlocks::Target)),
             E::RemoveAshPick
@@ -1664,7 +1709,7 @@ impl Effect {
             | E::ReduceBleedPerActingHandCard(..)
             | E::DiscardUpToIfSuccessful(..) => (Family::Action, false, None),
             E::HandSizeThisAction(..) => (Family::Shared, false, None),
-            E::FightsBlockerAsAlly(..) => (Family::Play, false, None),
+            E::FightsBlockerAsAlly { .. } => (Family::Play, false, None),
             E::RemoveBurningFromGame { .. } => (Family::Play, false, None),
             E::MoveChosenBloodX => (Family::Ability, false, None),
             E::StoreActionCardOnActor | E::EquipActionWeaponNow | E::ActsAsMortalAlly => {
@@ -1720,7 +1765,9 @@ impl Effect {
             E::StoreOneFromHandPaid(..) => (Family::Play, false, None),
             E::BearerUsesStoredAsIf { .. } => (Family::Marker, false, None),
             E::ShuffleLibraryTop(..) => (Family::Ability, false, None),
-            E::ReadyOfClanBurnBlood { .. } | E::HostCounter(..) => (Family::Rider, false, None),
+            E::ReadyOfClanBurnBlood { .. }
+            | E::PreyReadyTitledBurnBlood { .. }
+            | E::HostCounter(..) => (Family::Rider, false, None),
             E::GainPoolTargetCardCost => (Family::Ability, false, None),
             E::SearchPutInPlayPaid(..) => (Family::Success, false, None),
             E::UnlockControlledInfernal

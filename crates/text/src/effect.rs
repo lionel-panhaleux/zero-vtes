@@ -90,6 +90,8 @@ pub fn part(e: &Effect, names: &Names) -> Option<String> {
             Some("from_counter") => "1 blood to the vampire".into(),
             Some("ash_ally") => format!("gain {n} blood"),
             Some("ash_ally_unlock") => format!("gain {n} blood and unlock"),
+            Some("target_host") => format!("its vampire burns {a} blood"),
+            Some("each_ready_vampire") => format!("each ready vampire burns {a} blood"),
             _ if e.cost => format!("pay {a} blood"),
             _ => match on {
                 Some(On::Host) if n < 0 => format!("burn {a} blood"),
@@ -126,6 +128,7 @@ pub fn part(e: &Effect, names: &Names) -> Option<String> {
         K::Damage if d == Some("weapon_strike") => format!("a weapon's strike at +{n} damage"),
         K::Damage if d == Some("opponent_strength") => "damage as the opponent's strength".into(),
         K::Damage if d == Some("environmental") => format!("{n} environmental damage"),
+        K::Damage if d == Some("after_prevention") => format!("{n} more damage"),
         K::Damage => format!("{n} damage"),
         K::Strength if d == Some("this_round") => format!("+{n} strength this round"),
         K::Strength => format!("+{n} strength"),

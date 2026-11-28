@@ -146,6 +146,8 @@ pub enum Interrupt {
         seat: SeatId,
         minion: crate::ids::MinionId,
         once_each_turn: bool,
+        /// The blood it burns to unlock (Carrion Coffin).
+        blood: u8,
     },
     /// `left` cards of the filter moved one at a time from `seat`'s ash
     /// heap to the top of their library (Unity), the bottom with `bottom`,
@@ -263,6 +265,7 @@ pub enum Interrupt {
         seat: SeatId,
         card: CardId,
         pool: u8,
+        by: SeatId,
     },
     /// Nightmares upon Nightmares: `minion` locks unless its Methuselah
     /// discards (not replaced until their master phase); with `of`, a card
@@ -1302,6 +1305,21 @@ pub enum Interrupt {
         seat: SeatId,
         minion: crate::ids::MinionId,
     },
+    /// Guardian Ghoul: another Methuselah's card would burn `seat`'s
+    /// `location`: one of their Guardian Ghouls burned instead
+    /// (`BurnInPlay`, the ally's card), or the location (`Pass`).
+    MayBurnAllyForLocation {
+        seat: SeatId,
+        location: CardId,
+        emptied: bool,
+    },
+    /// Goth Band: the card in play `seat` controls the counter goes to,
+    /// named as the action is announced (`ChooseCard`; rules-digest D1),
+    /// meeting `filter`.
+    CounterDestination {
+        seat: SeatId,
+        filter: &'static [crate::cards::Requirement],
+    },
     /// Fata Amria, Putrefaction: `seat` may burn `card` instead of
     /// unlocking `minion` as normal (`BurnInPlay`), or unlock it (`Pass`).
     MayBurnInsteadOfUnlock {
@@ -1569,6 +1587,28 @@ pub enum Interrupt {
         seat: SeatId,
         minion: crate::ids::MinionId,
     },
+    /// Reliquary: Shango Remains entering play: `seat` removes from the
+    /// game a vampire of `clan` of their ash heap (`AshVampire`), or of
+    /// their uncontrolled region for `pool` pool (`Slot`), or burns `card`
+    /// (`Pass`).
+    RemoveClanVampireOrBurn {
+        seat: SeatId,
+        card: CardId,
+        clan: &'static str,
+        pool: u8,
+    },
+    /// Malkavian Time Auction: `seat`, another Methuselah than `player`,
+    /// outbids the `high` bid for control of `lot` (`SetX`, up to their
+    /// pool) or passes; `second` the best bid of another seat than the
+    /// high bidder's, `passes` in a row since the last bid.
+    TimeAuction {
+        seat: SeatId,
+        player: SeatId,
+        lot: crate::cards::Target,
+        high: Option<(SeatId, u8)>,
+        second: Option<(SeatId, u8)>,
+        passes: u8,
+    },
 }
 
 /// What a minion chosen at resolution is for (`Interrupt::MinionOf`).
@@ -1718,6 +1758,9 @@ pub enum MinionPurpose {
     /// too, the card `CardId` moves onto (Kindred Society Games):
     /// mandatory.
     MoveToYoungerLocked(CardId),
+    /// A vampire of `of`'s with the bishop title below its capacity, torpid
+    /// too, not `from`: n blood moves from `from` to it (Rigby): mandatory.
+    BloodToBishopNotFull { from: crate::ids::MinionId, n: u8 },
     /// One of the chooser's two copies of the crypt card, both incoming
     /// at once, burned, the other kept (Parmenides; LSJ 20030305):
     /// mandatory.
@@ -1734,6 +1777,8 @@ impl Interrupt {
             | Interrupt::TakeCountersUpTo { seat, .. }
             | Interrupt::GuessNumber { seat, .. }
             | Interrupt::Bid { seat, .. }
+            | Interrupt::TimeAuction { seat, .. }
+            | Interrupt::RemoveClanVampireOrBurn { seat, .. }
             | Interrupt::DiablerieEquipment { seat, .. }
             | Interrupt::MoveBetween { seat, .. }
             | Interrupt::PayOrBurn { seat, .. }
@@ -1803,6 +1848,8 @@ impl Interrupt {
             | Interrupt::NamedX { seat, .. }
             | Interrupt::ActionX { seat, .. }
             | Interrupt::MayBurnInsteadOfUnlock { seat, .. }
+            | Interrupt::MayBurnAllyForLocation { seat, .. }
+            | Interrupt::CounterDestination { seat, .. }
             | Interrupt::MayBurnWeapon { seat, .. }
             | Interrupt::MaySetNextRange { seat, .. }
             | Interrupt::BlockWouldSucceed { seat, .. }
@@ -3208,9 +3255,15 @@ impl Engine {
                             .contains(&crate::state::once_hand_size_key(minion))
                 }
                 // Burden the Mind's toll payable (D3).
-                Interrupt::MayUnlock { seat, minion, .. } => {
+                Interrupt::MayUnlock {
+                    seat,
+                    minion,
+                    blood,
+                    ..
+                } => {
                     present(minion)
                         && self.state.minions[minion.index()].locked
+                        && self.state.minions[minion.index()].blood >= blood
                         && self.state.unlock_toll_on(minion) <= self.state.seats[seat.index()].pool
                 }
                 Interrupt::MayFailAction { .. } => self.action.is_some(),
@@ -3309,6 +3362,22 @@ impl Engine {
                     true
                 }
                 Interrupt::MayBurnWeapon { minion, .. } => !self.weapons_on(minion).is_empty(),
+                // The location gone, or its ghouls: nothing to replace.
+                Interrupt::MayBurnAllyForLocation { seat, location, .. } => {
+                    if !self.state.cards[location.index()].present() {
+                        self.interrupts.remove(0);
+                        continue;
+                    }
+                    if self.location_guards(seat).is_empty() {
+                        self.interrupts.remove(0);
+                        self.burn_card_in_play(location);
+                        continue;
+                    }
+                    true
+                }
+                Interrupt::CounterDestination { seat, filter } => {
+                    !self.counter_destinations(seat, filter).is_empty()
+                }
                 Interrupt::BlockWouldSucceed { .. } => true,
                 Interrupt::MaySetNextRange { .. } => {
                     self.combat.as_ref().is_some_and(|c| c.next_range_open())
@@ -3508,7 +3577,10 @@ impl Engine {
                     continue;
                 }
                 Interrupt::SecretNumber { .. } | Interrupt::GuessNumber { .. } => true,
-                Interrupt::Bid { .. } => true,
+                Interrupt::Bid { .. } | Interrupt::TimeAuction { .. } => true,
+                Interrupt::RemoveClanVampireOrBurn { card, .. } => {
+                    self.state.cards[card.index()].present()
+                }
                 Interrupt::SearchEquipFor {
                     seat,
                     minion,
@@ -5031,6 +5103,37 @@ impl Engine {
                 WindowLabel::ResolutionChoice,
                 vec![Choice::Pass, Choice::ResolveRider { card: card.0 }],
             ),
+            Interrupt::RemoveClanVampireOrBurn {
+                seat, clan, pool, ..
+            } => {
+                let z = &self.state.seats[seat.index()];
+                let mut options = vec![Choice::Pass];
+                options.extend(
+                    distinct(&z.ash_crypt, |c| {
+                        crate::crypt::CRYPT[c as usize].clan == clan
+                    })
+                    .into_iter()
+                    .map(Choice::AshVampire),
+                );
+                if z.pool >= pool as i32 {
+                    options.extend(
+                        (0..z.uncontrolled.len())
+                            .filter(|&i| self.state.slot_vampire(seat, i).1 == clan)
+                            .map(|i| Choice::Slot(i as u8)),
+                    );
+                }
+                (WindowLabel::EntryEffect, options)
+            }
+            Interrupt::TimeAuction { seat, high, .. } => {
+                let most = self.state.seats[seat.index()].pool.max(0);
+                let low = high.map_or(1, |(_, b)| b as i32 + 1);
+                (
+                    WindowLabel::ResolutionChoice,
+                    std::iter::once(Choice::Pass)
+                        .chain((low..=most.min(u8::MAX as i32)).map(|b| Choice::SetX(b as u8)))
+                        .collect(),
+                )
+            }
             Interrupt::Bid {
                 seat, target, high, ..
             } => {
@@ -5153,6 +5256,23 @@ impl Engine {
             Interrupt::MayBurnInsteadOfUnlock { card, .. } => (
                 WindowLabel::ResolutionChoice,
                 vec![Choice::Pass, Choice::BurnInPlay { card: card.0 }],
+            ),
+            Interrupt::MayBurnAllyForLocation { seat, .. } => (
+                WindowLabel::ResolutionChoice,
+                std::iter::once(Choice::Pass)
+                    .chain(
+                        self.location_guards(seat)
+                            .into_iter()
+                            .map(|c| Choice::BurnInPlay { card: c.0 }),
+                    )
+                    .collect(),
+            ),
+            Interrupt::CounterDestination { seat, filter } => (
+                WindowLabel::ResolutionChoice,
+                self.counter_destinations(seat, filter)
+                    .into_iter()
+                    .map(|c| Choice::ChooseCard(c.0))
+                    .collect(),
             ),
             Interrupt::BlockWouldSucceed { seat, .. } => (
                 WindowLabel::ResolutionChoice,
@@ -5450,6 +5570,7 @@ impl Engine {
                         | MinionPurpose::GainBlood { .. }
                         | MinionPurpose::LockReady
                         | MinionPurpose::BloodFromTo { .. }
+                        | MinionPurpose::BloodToBishopNotFull { .. }
                 ) {
                     options.insert(0, Choice::Pass);
                 }
@@ -5684,6 +5805,71 @@ impl Engine {
         }
     }
 
+    /// Malkavian Time Auction settled: the high bidder and the second
+    /// pay their bids to `player`; the high bidder takes the lot, a vampire
+    /// with its cards (ANK 20221207), a card a new controller; an
+    /// equipment, retainer or location on a minion moved onto one of theirs
+    /// (LSJ 20030606), burned if they have none (advanced rules §6.3.2).
+    fn settle_time_auction(
+        &mut self,
+        player: SeatId,
+        lot: crate::cards::Target,
+        high: Option<(SeatId, u8)>,
+        second: Option<(SeatId, u8)>,
+    ) {
+        let Some((winner, bid)) = high else {
+            return;
+        };
+        let mut loss = vec![0i32; self.state.seats.len()];
+        let mut gain = 0;
+        for (s, b) in [Some((winner, bid)), second].into_iter().flatten() {
+            loss[s.index()] += b as i32;
+            gain += (b as i32).min(self.state.seats[s.index()].pool.max(0));
+        }
+        self.burn_pool_batch(&loss);
+        self.state.gain_pool(player, gain);
+        if self.state.seats[winner.index()].ousted {
+            return;
+        }
+        match lot {
+            crate::cards::Target::Minion(m) => {
+                if self.state.minions[m.index()].present() {
+                    self.take_control(m, winner, crate::control::ControlTerm::ForGood);
+                }
+            }
+            crate::cards::Target::Card(c) => {
+                if !self.state.cards[c.index()].present() {
+                    return;
+                }
+                let k = &self.state.cards[c.index()];
+                let carried = k.host.is_some()
+                    && k.body.is_none()
+                    && (self.state.is_retainer(c)
+                        || crate::library::LIBRARY[k.card as usize]
+                            .types
+                            .contains(&crate::library::CardType::Equipment));
+                self.take_card_control(c, winner);
+                if !carried || !self.state.cards[c.index()].present() {
+                    return;
+                }
+                let purpose = MinionPurpose::HostCardOn(c, crate::cards::Holder::WherePlayable);
+                if self.minion_of_options(winner, winner, purpose).is_empty() {
+                    self.burn_card_in_play(c);
+                } else {
+                    self.interrupts.insert(
+                        0,
+                        Interrupt::MinionOf {
+                            seat: winner,
+                            of: winner,
+                            purpose,
+                        },
+                    );
+                }
+            }
+            _ => unreachable!("a time auction's lot is a minion or a card"),
+        }
+    }
+
     /// Malkavian Prank's reveal, all at once: a right guess takes that
     /// much of that Methuselah's pool, a wrong one gives them the number
     /// they held from the bank.
@@ -5897,6 +6083,12 @@ impl Engine {
                     MinionPurpose::DamageOtherMinion { except, .. } => v.ready() && *m != except,
                     MinionPurpose::BloodFromTo { from, clan, .. } => {
                         *m != from && v.ready() && v.is_vampire() && v.clan() == Some(clan)
+                    }
+                    MinionPurpose::BloodToBishopNotFull { from, .. } => {
+                        *m != from
+                            && v.is_vampire()
+                            && crate::cards::TitleClass::Bishop.matches(st.title_of(*m))
+                            && st.capacity_of(*m).is_some_and(|c| v.blood < c)
                     }
                     MinionPurpose::GuessChosen { .. } => v.is_vampire(),
                     MinionPurpose::BecomeCombatant { .. } => {
@@ -7313,6 +7505,83 @@ impl Engine {
                             seat: self.state.prey(seat),
                             target,
                             high,
+                            passes,
+                        },
+                    );
+                }
+            }
+            (
+                Interrupt::RemoveClanVampireOrBurn {
+                    seat, card, pool, ..
+                },
+                c,
+            ) => {
+                self.interrupts.remove(0);
+                match c {
+                    Choice::AshVampire(v) => {
+                        let z = &mut self.state.seats[seat.index()];
+                        let k = z
+                            .ash_crypt
+                            .iter()
+                            .position(|&x| x == v)
+                            .expect("in the ash heap");
+                        let (_, copy) = z.ash_crypt.take(k);
+                        z.removed_crypt.put(v, copy);
+                    }
+                    Choice::Slot(i) => {
+                        self.state.seats[seat.index()].lose_pool(pool as i32);
+                        self.remove_uncontrolled(seat, i as usize);
+                    }
+                    _ => self.burn_card_in_play(card),
+                }
+            }
+            (
+                Interrupt::TimeAuction {
+                    seat,
+                    player,
+                    lot,
+                    high,
+                    second,
+                    passes,
+                },
+                c,
+            ) => {
+                self.interrupts.remove(0);
+                let (high, second, passes) = match c {
+                    Choice::SetX(b) => {
+                        let second = match high {
+                            Some((h, _)) if h != seat => high,
+                            _ => second,
+                        };
+                        (Some((seat, b)), second, 0)
+                    }
+                    _ => (high, second, passes + 1),
+                };
+                let bidders = self
+                    .state
+                    .clockwise_from(player)
+                    .into_iter()
+                    .filter(|&o| o != player && !self.state.seats[o.index()].ousted)
+                    .count() as u8;
+                let over = match high {
+                    Some(_) => passes + 1 >= bidders,
+                    None => passes >= bidders,
+                };
+                if over {
+                    self.settle_time_auction(player, lot, high, second);
+                } else {
+                    let mut next = self.state.prey(seat);
+                    if next == player {
+                        next = self.state.prey(player);
+                    }
+                    self.interrupts.insert(
+                        0,
+                        Interrupt::TimeAuction {
+                            seat: next,
+                            player,
+                            lot,
+                            high,
+                            second,
                             passes,
                         },
                     );
@@ -9189,7 +9458,7 @@ impl Engine {
                         self.damage_out_of_combat(m, n, false)
                     }
                     MinionPurpose::WeaponDamage(n) => {
-                        if !self.state.weapon_damage_immune(m) {
+                        if !self.state.weapon_damage_immune(m, None) {
                             self.damage_out_of_combat(m, n, false)
                         }
                     }
@@ -9265,7 +9534,8 @@ impl Engine {
                     }
                     MinionPurpose::UnlockAnarch => self.unlock_minion(m),
                     MinionPurpose::GainBlood { n, .. } => self.state.gain_blood(m, n),
-                    MinionPurpose::BloodFromTo { from, n, .. } => {
+                    MinionPurpose::BloodFromTo { from, n, .. }
+                    | MinionPurpose::BloodToBishopNotFull { from, n } => {
                         let k = n.min(self.state.minions[from.index()].blood);
                         self.state.lose_blood(from, k);
                         self.state.gain_blood(m, k);
@@ -9574,6 +9844,32 @@ impl Engine {
                     }
                 }
             }
+            (Interrupt::MayBurnAllyForLocation { location, .. }, Choice::Pass) => {
+                self.interrupts.remove(0);
+                self.burn_card_in_play(location);
+            }
+            (
+                Interrupt::MayBurnAllyForLocation {
+                    location, emptied, ..
+                },
+                Choice::BurnInPlay { card },
+            ) => {
+                self.interrupts.remove(0);
+                if let Some(m) = self.state.cards[card as usize].body {
+                    self.burn_minion(m);
+                }
+                // "It would immediately be burned again, since it has no
+                // counters" (LSJ 20001121).
+                if emptied && self.state.cards[location.index()].counters == 0 {
+                    self.burn_card_in_play(location);
+                }
+            }
+            (Interrupt::CounterDestination { .. }, Choice::ChooseCard(c)) => {
+                self.interrupts.remove(0);
+                if let Some(a) = self.action.as_mut() {
+                    a.counter_to = Some(CardId(c));
+                }
+            }
             (Interrupt::MayBurnInsteadOfUnlock { minion, unlock, .. }, Choice::Pass) => {
                 self.interrupts.remove(0);
                 if unlock {
@@ -9788,10 +10084,14 @@ impl Engine {
                     seat,
                     minion,
                     once_each_turn,
+                    blood,
                 },
                 Choice::ResolvePrinted { .. },
             ) => {
                 self.interrupts.remove(0);
+                if blood > 0 {
+                    self.paying(|e| e.state.burn_blood(minion, blood));
+                }
                 if once_each_turn {
                     self.state
                         .turn_uses
@@ -10025,11 +10325,16 @@ impl Engine {
                 self.state.minions[minion.index()].torture += 1;
             }
             // Not paid: burned.
-            (Interrupt::PayOrBurn { card, .. }, Choice::Pass) => {
+            (Interrupt::PayOrBurn { card, by, .. }, Choice::Pass) => {
                 self.interrupts.remove(0);
-                self.burn_card_in_play(card);
+                self.burn_location_by(card, by);
             }
-            (Interrupt::PayOrBurn { seat, pool, card }, Choice::PayToCancel) => {
+            (
+                Interrupt::PayOrBurn {
+                    seat, pool, card, ..
+                },
+                Choice::PayToCancel,
+            ) => {
                 self.interrupts.remove(0);
                 let upkeep = Cause::Cost(Source::Card(card));
                 self.caused(upkeep, |e| e.pay_pool_for_ability(seat, pool as i32));

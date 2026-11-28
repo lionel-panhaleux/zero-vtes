@@ -98,6 +98,9 @@ pub enum Step {
     AdditionalStrikes,
     Press,
     EndOfRound,
+    /// After the preventions, side `i`'s hand or melee weapon strike damage
+    /// about to land: its striker's moment (Twisting the Knife).
+    DamageLanding(usize),
 }
 
 /// The damage a strike inflicts on the opposing minion if it lands,
@@ -191,9 +194,10 @@ fn strike_reaches(k: StrikeKind, close: bool, harmless: bool) -> bool {
     match k {
         StrikeKind::Hand { .. } => close,
         StrikeKind::Melee { .. } => close && !harmless,
-        StrikeKind::Damage { .. } | StrikeKind::CapacityGap { .. } => {
-            (k.ranged() || close) && !harmless
-        }
+        StrikeKind::Damage { .. }
+        | StrikeKind::CapacityGap { .. }
+        | StrikeKind::ChosenWeaponDamage { .. }
+        | StrikeKind::ChosenWeaponPoolCost => (k.ranged() || close) && !harmless,
         StrikeKind::RangedStrength { .. } => !harmless,
         StrikeKind::BurnEquipment { damage } => damage > 0 && close,
         _ => false,
@@ -427,6 +431,353 @@ fn strike_rider(st: &crate::state::GameState, w: CardId, k: StrikeKind, e: Effec
     })
 }
 
+/// A side's strike choice, as it opened (`pre`) and as the other side's
+/// opened (`post`): a cancel reverts what changed between them and nothing
+/// later (Primal Instincts; RTR 20040501).
+#[derive(Clone, Debug)]
+pub struct StrikeUndo {
+    pre: StrikeSnap,
+    post: Option<StrikeSnap>,
+}
+
+/// What a strike choice can change: both sides and the combat's stores a
+/// strike card writes beyond them (Mummify, Grasp of the Python).
+#[derive(Clone, Debug)]
+struct StrikeSnap {
+    side: Side,
+    opposing: Side,
+    after_combat: usize,
+    torpor_after_combat: usize,
+    next_round_range: Option<Range>,
+    next_round_hand_only: bool,
+}
+
+impl StrikeSnap {
+    fn of(c: &CombatCtx, i: usize) -> Self {
+        StrikeSnap {
+            side: c.sides[i].clone(),
+            opposing: c.sides[1 - i].clone(),
+            after_combat: c.after_combat.len(),
+            torpor_after_combat: c.torpor_after_combat.len(),
+            next_round_range: c.next_round_range,
+            next_round_hand_only: c.next_round_hand_only,
+        }
+    }
+}
+
+/// Each field of `cur` that went from `pre` to `post` and is still at
+/// `post` back to `pre`; a later change is kept. The pattern is exhaustive:
+/// a new `Side` field does not compile until listed.
+macro_rules! revert_side {
+    ($cur:expr, $pre:expr, $post:expr; $($f:ident),* $(,)?) => {{
+        let (cur, pre, post): (&mut Side, &Side, &Side) = ($cur, $pre, $post);
+        let Side { $($f: _),* } = post;
+        $(
+            if pre.$f != post.$f && cur.$f == post.$f {
+                cur.$f = pre.$f.clone();
+            }
+        )*
+    }};
+}
+
+/// The entries pushed between lengths `a` and `b` (a store only grows
+/// within a strike pair).
+fn drain_span<T>(v: &mut Vec<T>, a: usize, b: usize) {
+    let a = a.min(v.len());
+    let b = b.clamp(a, v.len());
+    v.drain(a..b);
+}
+
+fn revert_side(cur: &mut Side, pre: &Side, post: &Side) {
+    revert_side!(cur, pre, post;
+        minion,
+        seat,
+        strike,
+        chosen,
+        maneuvers,
+        presses,
+        additional,
+        limited_used,
+        aggravated_hands,
+        aggravated_hands_combat,
+        lost_to_damage,
+        just_lost,
+        combat_damage,
+        pre_range,
+        pre_range_unpreventable,
+        pre_range_aggravated,
+        pre_range_environmental,
+        strike_shield,
+        celerity_burn_prevent,
+        pending,
+        preventing,
+        torpor_offered,
+        landing_offered,
+        burn_instead_of_torpor,
+        diablerized_instead_of_torpor,
+        taken_instead,
+        steals_opponent,
+        persisting,
+        strength_set,
+        next_round_maneuvers,
+        combat_maneuvers,
+        once_strike_taken,
+        round_prevents,
+        combat_prevents,
+        combat_ends_round,
+        combat_ends_any,
+        no_equipment,
+        continue_rider,
+        continue_free,
+        after_damage_rider,
+        after_damage_any,
+        after_stun_rider,
+        after_put_rider,
+        round_end_put,
+        after_burn_rider,
+        after_gain_rider,
+        burn_self_rider,
+        strike_source,
+        strike_play,
+        strike_copy,
+        discipline_strike_bonus,
+        resolved_with,
+        resolved_inflicted,
+        retainer_with,
+        transfer_on_torpor,
+        strike_at,
+        committed,
+        committed_range_set,
+        committed_ability,
+        initial_with,
+        prevented_watch,
+        all_prevented_watch,
+        preventing_with,
+        strike_prevented_by,
+        out_after,
+        additional_with,
+        additional_like,
+        used_weapons,
+        continue_presses,
+        end_presses,
+        combat_continue_presses,
+        strikes_each_round,
+        free_strikes_each_round,
+        press_blood,
+        no_strike_cards_round,
+        no_strike_cards_combat,
+        no_maneuver_round,
+        no_initial_strike_round,
+        environmental_round,
+        halve_strikes,
+        resolution_damage,
+        more_damage_taken,
+        strike_toll,
+        toll_due,
+        self_strike_damage,
+        maneuver_or_press,
+        round_maneuver_or_press,
+        round_maneuver,
+        combat_presses,
+        no_combat_ends_round,
+        no_dodge_round,
+        burn_to_prevent,
+        burn_to_prevent_asked,
+        no_combat_ends_combat,
+        frozen_round,
+        no_strike_round,
+        strength_option,
+        end_option,
+        mandatory_press,
+        first_round_press,
+        strength_mods,
+        strength_growth,
+        strength_minus,
+        no_additional_strikes,
+        fortitude_proof,
+        nullifies_weapons,
+        no_fortitude_prevention,
+        weapons_harmless,
+        equipment_proof,
+        no_equipment_prevention,
+        burned_blood,
+        round_strike,
+        round_strike_once,
+        combat_strike,
+        combat_strike_once,
+        round_normal_prevents,
+        normal_prevent_each_round,
+        environmental,
+        environmental_close,
+        environmental_while,
+        undodgeable_strike,
+        aggravated_strike,
+        reflects_landed,
+        retainer_strike_damage,
+        retainer_strike_aggravated,
+        retainer_strike_own,
+        undodgeable_round,
+        aim_declined,
+        never_aggravated,
+        unpreventable_if_black_hand,
+        keep_normal,
+        cleaved_hit,
+        costly_hit,
+        mend_cost,
+        costly_aggravated,
+        healed,
+        expiate,
+        expiated,
+        first_strike,
+        first_strike_round,
+        held,
+        held_self,
+        strength_round,
+        prevent_each_round,
+        round_prevents_from,
+        each_round_from,
+        strike_damage,
+        self_damage,
+        unpreventable,
+        strikes_prevented,
+        guard,
+        sent_to_torpor,
+        burns_ally_on_hit,
+        stuns_on_hit,
+        burns_electronic,
+        reflects,
+        committed_card,
+        committed_weapon,
+        additional_only,
+        strike_weapon,
+        no_close_maneuver,
+        no_continue_press,
+        frenzy_no_equipment,
+        no_long_maneuver,
+        no_end_press,
+        no_equipment_round,
+        no_end_press_round,
+        no_frenzy_cancel,
+        frenzy_strength,
+        press_damage,
+        press_damage_round,
+        hand_struck,
+        melee_struck,
+        hand_landed,
+        hand_landed_round,
+        hand_landed_last_round,
+        liquefy_rider,
+        distill_rider,
+        diablerie_round,
+        diablerie_rider,
+        press_damage_rider,
+        no_maneuver,
+        imprisoned,
+        combat_card_surcharge,
+        frenzy_immune,
+        marble,
+        damaged_round,
+        damage_round,
+        damage_last_round,
+        close_maneuvers,
+        long_maneuvers,
+        ends_combat_after,
+        close_maneuver_blood,
+        maneuver_blood,
+        hand_damage_bonus,
+        hand_damage_round,
+        aggravated_as_normal,
+        aggravated_as_normal_points,
+        strike_card_toll,
+        aim,
+        aim_played,
+        library_aim,
+        no_press_round,
+        inflicted_round,
+        inflicted_combat,
+        second,
+        second_strike,
+        strike_at_second,
+        steal_card_on_hit,
+        strike_zero,
+        ends_unless_dodged,
+        hand_strikes_each_round,
+        hand_only_strikes,
+        hand_only_pair,
+        resolution_damage_close,
+        redirect_rider,
+        pool_if_burned,
+        unpreventable_strike,
+        unpreventable_aggravated,
+        continue_press_blood,
+        unlock_blood,
+        restrained,
+        aggravated_as_normal_combat,
+        immune_to,
+        bars_strikes_on_hit,
+        dodged_rider,
+        weapon_bonus,
+        aim_no_press,
+        damage_presses,
+        struck_round,
+        initial_first_strike,
+        hand_size_next_round,
+        also_dodges,
+        no_additional_round,
+        held_only_one,
+        weapon_round,
+        hardened,
+        burn_ally_later,
+        torpor_at_unlock,
+        untouchable_round,
+        mirror,
+        from_retainers,
+        retainer_prevents,
+        hand_shield,
+        first_strike_next_round,
+        aim_hits,
+        weapon_proof,
+        strike_cap,
+        struck_round_aggravated,
+        agony,
+        barred_disciplines,
+        banked_from,
+        strength_minus_round,
+        unlock_opponent_rider,
+        torpor_at,
+        strike_prevent_each_round,
+        round_strike_prevents,
+        preventable_only_by,
+        prevention_only_by,
+        torpor_instead_of_burn,
+        hand_hit_down,
+        press_env,
+        strike_harmless,
+        initial_strength_round,
+        additional_strength,
+        pair_strength,
+        cancels_maneuvers,
+        maneuver_cancel_round,
+        maneuver_cancels_used,
+        end_press_each_round,
+        discards_each_round,
+        barred_labels,
+        strike_aggravated_as_normal,
+        immune_aggravated_round,
+        hand_melee_first_round,
+        plus_vs_ally,
+        aggravate_next_hm,
+        aggravated_melee_combat,
+        strike_extra_normal,
+        reflects_hand_round,
+        burned_capacity,
+        combat_lost,
+        wave,
+        as_ranged_due,
+        as_ranged,
+    );
+}
+
 /// A combat card's delayed "put this card on …" (as its strike lands, after
 /// combat): taken back from the ash heap, else an effect-only card in play
 /// (rules-qa 21.1, 47.1; `Engine::place_held`).
@@ -483,7 +834,7 @@ impl Bank {
     }
 }
 
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Side {
     pub minion: MinionId,
     pub seat: SeatId,
@@ -532,6 +883,8 @@ pub struct Side {
     pub preventing: bool,
     /// The going-to-torpor step offered to this side, this damage.
     pub torpor_offered: bool,
+    /// The damage-landing step offered to this side, this damage.
+    pub landing_offered: bool,
     /// Burned instead of going to torpor by this damage (Decapitate [POT]).
     pub burn_instead_of_torpor: bool,
     /// Diablerized instead of going to torpor by this damage, by the
@@ -593,6 +946,9 @@ pub struct Side {
     /// Oubliette [OBT]: its strike makes the opposing minion burn n blood
     /// or life after combat, at any range, not dodged.
     pub after_burn_rider: Option<u8>,
+    /// Mercy for the Weak: its strike makes the opposing vampire gain n
+    /// blood after combat, at any range, not dodged.
+    pub after_gain_rider: Option<u8>,
     /// Its strike, resolved, burns it as the combat ends (Escaped Mental
     /// Patient).
     pub burn_self_rider: bool,
@@ -752,6 +1108,8 @@ pub struct Side {
     pub first_round_press: u8,
     /// "+n strength that combat" (Kasim Bayar), kept each round.
     pub strength_mods: u8,
+    /// Added to `strength_mods` each new round (Fire in the Blood [POT]).
+    pub strength_growth: u8,
     /// "-n strength this combat" from the opposing side (Blight).
     pub strength_minus: u8,
     /// This combat, no additional strikes and no press to continue (Blight
@@ -803,9 +1161,16 @@ pub struct Side {
     /// minion as it lands (`held`).
     pub undodgeable_strike: bool,
     pub aggravated_strike: bool,
+    /// This round, the opposing minion takes, as each strike resolution's
+    /// damage lands, environmental damage as much as its strikes
+    /// successfully inflict on it, aggravated if set (Blood of Acid).
+    pub reflects_landed: Option<bool>,
     /// Damage its landing damage strike does to each retainer on the
-    /// opposing minion (Hálito Negro).
+    /// opposing minion (Hálito Negro), aggravated, and on its own retainers
+    /// too (Body of Sun).
     pub retainer_strike_damage: u8,
+    pub retainer_strike_aggravated: bool,
+    pub retainer_strike_own: bool,
     /// Its strikes this round cannot be dodged (Sanguinary Wind).
     pub undodgeable_round: bool,
     /// The aim decision after this side's strike was chosen was passed
@@ -981,6 +1346,9 @@ pub struct Side {
     pub hand_damage_round: u8,
     /// This round, aggravated damage to it treated as normal (Jua Vema).
     pub aggravated_as_normal: bool,
+    /// This round, as many aggravated points treated as normal (Death
+    /// Pact's, one each).
+    pub aggravated_as_normal_points: u8,
     /// Ensnare a Beast [ANI]/[CEL]: this minion's strike cards cost +n
     /// blood or life this combat.
     pub strike_card_toll: u8,
@@ -1164,6 +1532,10 @@ pub struct Side {
     pub strike_harmless: bool,
     /// +n strength on its initial strike this round (Swoop).
     pub initial_strength_round: u8,
+    /// +n strength on its next additional strike this round, and on the
+    /// current pair's once it took it (Shadow of the Wolf; LSJ 19970331).
+    pub additional_strength: u8,
+    pub pair_strength: u8,
     /// Once each round of this combat per copy, it may cancel an opposing
     /// maneuver (Rigor Mortis [THN]; D7): the copies, the round it last
     /// did and how many it used that round.
@@ -1488,6 +1860,8 @@ impl Side {
         self.undodgeable_strike = false;
         self.aggravated_strike = false;
         self.retainer_strike_damage = 0;
+        self.retainer_strike_aggravated = false;
+        self.retainer_strike_own = false;
         self.never_aggravated = false;
         self.unpreventable_if_black_hand = false;
         self.aim_declined = false;
@@ -1516,7 +1890,8 @@ impl Side {
         let maneuvers = self.next_round_maneuvers;
         *self = Self {
             strength_set: self.strength_set,
-            strength_mods: self.strength_mods,
+            strength_mods: self.strength_mods + self.strength_growth,
+            strength_growth: self.strength_growth,
             strength_minus: self.strength_minus,
             no_additional_strikes: self.no_additional_strikes,
             combat_damage: self.combat_damage,
@@ -1601,6 +1976,7 @@ impl Side {
             after_damage_rider: None,
             after_stun_rider: false,
             after_burn_rider: None,
+            after_gain_rider: None,
             maneuvers,
             mirror: self.mirror,
             weapon_proof: self.weapon_proof,
@@ -1657,6 +2033,7 @@ impl Side {
         } else {
             0
         };
+        let k = k.max(self.aggravated_as_normal_points.min(d.aggravated));
         d.aggravated -= k;
         d.normal += k;
         d.gun_aggravated = d.gun_aggravated.min(d.aggravated);
@@ -1682,6 +2059,10 @@ enum HitDue {
     /// it (Cobra Fangs [SER]).
     TorporAtUnlock(Held),
 }
+
+/// Each side's damage set aside (pending, strike damage, unpreventable
+/// normal and aggravated), the retainers' (`CombatCtx::damage_shelf`).
+pub type DamageShelf = ([(Damage, Damage, u8, u8); 2], Vec<(CardId, u8)>);
 
 /// A strike effect landed (`CombatCtx::landed`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1779,6 +2160,9 @@ pub struct CombatCtx {
     pub continued: bool,
     /// Card names played per minion, for `Limit::PerRound` / `PerCombat`.
     pub played_round: Vec<(MinionId, &'static str)>,
+    /// For `Limit::PerExchange`, cleared as each pair resolves (Twisting
+    /// the Knife).
+    pub played_exchange: Vec<(MinionId, &'static str)>,
     /// `played_round` of the previous round (`Limit::NotAfterLastRound`).
     pub played_last_round: Vec<(MinionId, &'static str)>,
     /// Cards a minion cannot play again this combat, outside an action
@@ -1833,6 +2217,19 @@ pub struct CombatCtx {
     pub retainer_pending: Vec<(CardId, u8)>,
     /// The others' prevention window of this pair has run.
     pub others_prevented: bool,
+    /// The strikes just resolved: Blood of Acid's reflection is staged once
+    /// their preventions are done.
+    pub reflect_due: bool,
+    /// Each side's strike choice this pair: a strike canceled and chosen
+    /// anew reverts what it changed (Primal Instincts; `StrikeUndo`).
+    pub strike_undo: [Option<Box<StrikeUndo>>; 2],
+    /// Weapons whose strike landed this round, a counter on each as it
+    /// ends (The Crimson Sentinel).
+    pub round_end_counters: Vec<CardId>,
+    /// A prevention of its own under way (Blood of Acid, Twisting the
+    /// Knife): the damage pending set aside meanwhile (ANK 20200517-2, LSJ
+    /// 20070930).
+    pub damage_shelf: Option<DamageShelf>,
     /// Potio Martyrium's damage just dealt, awaiting its prevention before
     /// the combat goes on (LSJ 20100205).
     pub martyrdom: bool,
@@ -1898,6 +2295,11 @@ pub struct CombatCtx {
     /// Oubliette [OBT]: blood or life burned after combat ends, not damage
     /// (LSJ 20080226).
     pub after_combat_burn: Vec<(MinionId, u8, MinionId)>,
+    /// Mercy for the Weak: blood gained after combat, lost if the combat
+    /// continues or another begins (RTR 20020501).
+    pub after_combat_blood: Vec<(MinionId, u8)>,
+    /// Mummify: its striker to torpor after combat, lost alike.
+    pub torpor_after_combat: Vec<MinionId>,
     /// Blood or life gained after combat by a minion still ready: n, or
     /// what it lost to damage past the baseline n (Save Face; Imposing
     /// Phantasm: `Side::combat_lost`); kept through a continued round, lost
@@ -1912,6 +2314,9 @@ pub struct CombatCtx {
     /// Minions removed from the game as this combat ends (Illusions of the
     /// Kindred's vampire; PIB 20110810: burned, it stays burned).
     pub remove_at_end: Vec<MinionId>,
+    /// (victim, striker): -1 capacity as this combat ends, once a combat
+    /// (Violet Tremain; LSJ 20020915).
+    pub shrink_at_end: Vec<(MinionId, MinionId)>,
     /// Burned as the combat ends, still in it, its strike resolved (Escaped
     /// Mental Patient; LSJ 20001127-2, LSJ 20100527).
     pub burn_self_at_end: Vec<MinionId>,
@@ -2070,6 +2475,20 @@ pub(crate) fn requires_any(tags: &[&str], only: &[&str]) -> bool {
 }
 
 impl CombatCtx {
+    /// The damage pending set aside on `damage_shelf` (`DamageShelf`).
+    fn shelve_damage(&mut self) {
+        let sides = self.sides.each_mut().map(|s| {
+            (
+                std::mem::take(&mut s.pending),
+                std::mem::take(&mut s.strike_damage),
+                std::mem::take(&mut s.unpreventable),
+                std::mem::take(&mut s.unpreventable_aggravated),
+            )
+        });
+        let retainers = std::mem::take(&mut self.retainer_pending);
+        self.damage_shelf = Some((sides, retainers));
+    }
+
     /// The combat continues or another follows it: what it would do after
     /// combat is lost (RTR 20020501; ANK 20250613), the gains kept through a
     /// continued round, lost to a `new_combat` (rules-qa 65.1).
@@ -2080,6 +2499,8 @@ impl CombatCtx {
         self.after_combat_stun.clear();
         self.after_combat_put.clear();
         self.after_combat_burn.clear();
+        self.after_combat_blood.clear();
+        self.torpor_after_combat.clear();
         self.torpor_after = false;
         if new_combat {
             self.after_combat_gain.clear();
@@ -2299,7 +2720,7 @@ impl CombatCtx {
         } else {
             0
         };
-        self.strength_now(st, action, i) + initial
+        self.strength_now(st, action, i) + initial + self.sides[i].pair_strength
     }
 
     /// What strike `k` by side `i` inflicts on the opposing minion if it
@@ -2333,8 +2754,9 @@ impl CombatCtx {
         let (s, opp) = (&self.sides[i], self.sides[1 - i].minion);
         let weapon = s
             .strike_source
-            .is_some_and(|w| cards::is_weapon(st.cards[w.index()].card));
-        if !(weapon && st.weapon_damage_immune(opp)
+            .map(|w| st.cards[w.index()].card)
+            .filter(|&w| cards::is_weapon(w));
+        if !(weapon.is_some() && st.weapon_damage_immune(opp, weapon)
             || st.damage_immune(opp, s.minion)
             || st.immune_to.0.contains(&(*s.strike_copy, opp)))
         {
@@ -2472,7 +2894,10 @@ impl CombatCtx {
                     } else {
                         0
                     }
-                });
+                }) + s
+                    .strike_source
+                    .filter(|&w| source_rider(st, Some(w), Effect::StrikePlusSourceCounters))
+                    .map_or(0, |w| st.cards[w.index()].counters);
                 let (more, sword_aggravated) = melee_weapon_damage(strength + bonus + x);
                 StrikeHit {
                     n: with(strength + bonus + x + more).saturating_sub(less),
@@ -2607,6 +3032,28 @@ impl CombatCtx {
                 hit.n = hit.n.min(cap.saturating_sub(taken).max(1));
                 return Some(hit);
             }
+            // Machine Blitz, Up Yours!: the named weapon's definition, read
+            // gone or not, never aggravated (LSJ 20010806-1).
+            StrikeKind::ChosenWeaponDamage { .. } | StrikeKind::ChosenWeaponPoolCost => {
+                let card = s.strike_weapon.map(|w| st.cards[w.index()].card);
+                let n = match k {
+                    StrikeKind::ChosenWeaponDamage { plus } => {
+                        card.and_then(cards::regular_strike_damage)
+                            .map_or(0, |(n, _)| n)
+                            + plus
+                    }
+                    _ => card.map_or(0, |c| match crate::library::LIBRARY[c as usize].pool_cost {
+                        crate::library::Cost::Fixed(n) => n,
+                        _ => 0,
+                    }),
+                };
+                let damage = StrikeKind::Damage {
+                    n,
+                    ranged: k.ranged(),
+                    aggravated: false,
+                };
+                return self.strike_hit_past(st, action, i, damage, strength, past_immunity);
+            }
             _ => return None,
         };
         // Coagulate Blood: an opposing ally as it resolves, on a strike
@@ -2721,7 +3168,10 @@ impl CombatCtx {
         let s = &self.sides[i];
         if (s.weapons_harmless
             || s.strike_harmless
-            || st.weapon_damage_immune(self.sides[1 - i].minion)
+            || st.weapon_damage_immune(
+                self.sides[1 - i].minion,
+                s.strike_source.map(|w| st.cards[w.index()].card),
+            )
             || self.sides[1 - i].weapon_proof)
             && s.strike_source
                 .is_some_and(|w| cards::is_weapon(st.cards[w.index()].card))
@@ -2749,6 +3199,31 @@ impl CombatCtx {
 
     fn fresh_window(&mut self, step: Step) {
         let lost = self.sides.iter().any(|s| s.just_lost == 2);
+        // Primal Instincts: a chosen side's strike as the other side's
+        // choice or the resolution opens (`post`); each side's as its own
+        // opens (`pre`), a maneuver's commitment kept (LSJ 20000914).
+        for j in 0..2 {
+            let after = step == Step::ChooseStrike(1 - j) || step == Step::BeforeResolution;
+            if after
+                && self.sides[j].chosen
+                && self.strike_undo[j]
+                    .as_ref()
+                    .is_some_and(|u| u.post.is_none())
+            {
+                let snap = StrikeSnap::of(self, j);
+                if let Some(u) = self.strike_undo[j].as_mut() {
+                    u.post = Some(snap);
+                }
+            }
+        }
+        if let Step::ChooseStrike(i) = step {
+            if !self.sides[i].chosen && self.second_swap.is_none() {
+                self.strike_undo[i] = Some(Box::new(StrikeUndo {
+                    pre: StrikeSnap::of(self, i),
+                    post: None,
+                }));
+            }
+        }
         self.step = step;
         self.window = OrderedWindow::new(self.order());
         for s in &mut self.sides {
@@ -2775,6 +3250,7 @@ impl CombatCtx {
                 vec![Window::CombatDamagePrevention]
             }
             Step::GoingToTorpor(_) => vec![Window::CombatGoingToTorpor],
+            Step::DamageLanding(_) => vec![Window::CombatDamageLanding],
             Step::AdditionalStrikes => vec![Window::CombatAdditionalStrike, Window::CombatUntimed],
             Step::Press => vec![Window::CombatPress],
             Step::EndOfRound => {
@@ -2794,9 +3270,10 @@ impl CombatCtx {
             Step::BeforeStrikes => WindowLabel::CombatBeforeStrikes,
             Step::ChooseStrike(_) => WindowLabel::CombatStrike,
             Step::BetweenStrikes | Step::BeforeResolution => WindowLabel::CombatBeforeResolution,
-            Step::Prevent(_) | Step::OthersPrevent | Step::GoingToTorpor(_) => {
-                WindowLabel::CombatPrevention
-            }
+            Step::Prevent(_)
+            | Step::OthersPrevent
+            | Step::GoingToTorpor(_)
+            | Step::DamageLanding(_) => WindowLabel::CombatPrevention,
             Step::Allocate { .. } | Step::AllocateSource { .. } => {
                 WindowLabel::CombatPreventionAllocation
             }
@@ -3095,6 +3572,7 @@ impl CombatCtx {
             // additional strike still to make gains no other before that
             // pair resolves (rules-qa 48.2: Quickness after Pursuit's pair).
             Effect::AdditionalStrikes { limited: true, .. }
+            | Effect::AdditionalStrikeWithStrength { limited: true, .. }
             | Effect::AdditionalStrikeWithUsedWeapon
             | Effect::AdditionalStrikesX { limited: true }
             | Effect::AdditionalStrikeOnly { limited: true, .. }
@@ -4046,6 +4524,11 @@ impl Engine {
             return false;
         };
         let seat = c.sides[i].seat;
+        // Primal Instincts: the combatant's own choice ends here.
+        let snap = StrikeSnap::of(c, i);
+        if let Some(u) = c.strike_undo[i].as_mut() {
+            u.post.get_or_insert(snap);
+        }
         let held = std::mem::replace(&mut c.sides[i], Side::new(w, seat));
         let range = std::mem::replace(&mut c.range, Range::Close);
         c.second_swap = Some((i, Box::new(held), range));
@@ -4500,6 +4983,21 @@ impl Engine {
                     options,
                 ))
             }
+            Step::DamageLanding(i) => {
+                let side = &c.sides[i];
+                if side.landing_offered {
+                    return None;
+                }
+                let w = Window::CombatDamageLanding;
+                let mut options = vec![Choice::Pass];
+                options.extend(self.play_options(side.seat, &[w], None));
+                options.extend(self.ability_options(side.seat, w));
+                Some(DecisionRequest::new(
+                    side.seat,
+                    WindowLabel::CombatPrevention,
+                    options,
+                ))
+            }
             Step::GoingToTorpor(i) => {
                 let side = &c.sides[i];
                 if side.torpor_offered {
@@ -4796,6 +5294,14 @@ impl Engine {
                 c.sides[i].torpor_offered = true;
                 None
             }
+            (Step::DamageLanding(i), Choice::Pass) => {
+                c.sides[i].landing_offered = true;
+                None
+            }
+            (Step::DamageLanding(i), Choice::Play { .. }) => {
+                c.sides[i].landing_offered = true;
+                Some(c.sides[i].seat)
+            }
             (Step::GoingToTorpor(i), Choice::Play { .. }) => {
                 c.sides[i].torpor_offered = true;
                 Some(c.sides[i].seat)
@@ -4907,7 +5413,10 @@ impl Engine {
             (Step::Prevent(i), Choice::Play { .. }) => Some(c.sides[i].seat),
             // An ability is not a card play: no as-played window.
             (
-                Step::Prevent(i) | Step::ChooseStrike(i) | Step::GoingToTorpor(i),
+                Step::Prevent(i)
+                | Step::ChooseStrike(i)
+                | Step::GoingToTorpor(i)
+                | Step::DamageLanding(i),
                 Choice::UseAbility { .. },
             ) => Some(c.sides[i].seat),
             (_, Choice::UseAbility { .. }) => {
@@ -5276,6 +5785,10 @@ impl Engine {
                 c.sides[i].torpor_offered = true;
                 self.after_prevention_or_next();
             }
+            Step::DamageLanding(i) => {
+                c.sides[i].landing_offered = true;
+                self.after_prevention_or_next();
+            }
             Step::AdditionalStrikes => {
                 if c.sides
                     .iter()
@@ -5330,6 +5843,30 @@ impl Engine {
                         self.place_held(h, on);
                     }
                 }
+                let c = self.combat.as_mut().expect("combat context");
+                // Masochism [FOR]: after the presses, a round ended early
+                // too (RTR 20030519), its host present still.
+                let damaged: Vec<MinionId> = c
+                    .sides
+                    .iter()
+                    .filter(|s| s.damaged_round)
+                    .map(|s| s.minion)
+                    .collect();
+                for m in damaged {
+                    let ids: Vec<CardId> = self
+                        .state
+                        .in_play_layers()
+                        .filter(|l| {
+                            l.modifier == cards::Modifier::CounterAtRoundEndIfDamaged
+                                && self.state.cards[l.source.index()].host == Some(m)
+                        })
+                        .map(|l| l.source)
+                        .collect();
+                    for id in ids {
+                        self.state.cards[id.index()].counters += 1;
+                    }
+                }
+                self.state.trim_damage_counters();
                 let c = self.combat.as_mut().expect("combat context");
                 // Ossian: a life for each blood the opposing vampire lost to
                 // damage this round.
@@ -5448,6 +5985,9 @@ impl Engine {
                 c.window = OrderedWindow::new(c.ring.clone());
                 return;
             }
+        }
+        if self.stage_reflection() || self.open_damage_landing() {
+            return;
         }
         let c = self.combat.as_mut().expect("combat context");
         let staged = std::mem::take(&mut c.weather_staged);
@@ -5653,6 +6193,109 @@ impl Engine {
         } else {
             c.fresh_window(Step::AdditionalStrikes);
         }
+    }
+
+    /// Blood of Acid: once the strikes' preventions are done, the damage they
+    /// successfully inflict on its vampire (after immunities, rules-qa
+    /// 116.138) staged on the opposing minion with its own prevention, the
+    /// strikes' damage set aside meanwhile; the second time through, all
+    /// of it back to land at once (ANK 20170427, LSJ 20040805): true while
+    /// that prevention runs.
+    fn stage_reflection(&mut self) -> bool {
+        let c = self.combat.as_mut().expect("combat context");
+        if let Some((sides, retainers)) = c.damage_shelf.take() {
+            for (s, (pending, strike, unpreventable, aggravated)) in c.sides.iter_mut().zip(sides) {
+                s.pending.normal += pending.normal;
+                s.pending.aggravated += pending.aggravated;
+                s.pending.gun += pending.gun;
+                s.pending.gun_aggravated += pending.gun_aggravated;
+                s.strike_damage = strike;
+                s.unpreventable += unpreventable;
+                s.unpreventable_aggravated += aggravated;
+            }
+            c.retainer_pending.extend(retainers);
+            return false;
+        }
+        if !std::mem::take(&mut c.reflect_due)
+            || c.sides.iter().all(|s| s.reflects_landed.is_none())
+        {
+            return false;
+        }
+        self.clamp_immunities();
+        let c = self.combat.as_mut().expect("combat context");
+        let landed: [Option<(u8, bool)>; 2] = std::array::from_fn(|j| {
+            let s = &c.sides[j];
+            let n = s.pending.total().min(s.strike_damage.total())
+                + s.unpreventable
+                + s.unpreventable_aggravated;
+            s.reflects_landed.filter(|_| n > 0).map(|agg| (n, agg))
+        });
+        if landed.iter().all(Option::is_none) {
+            return false;
+        }
+        c.shelve_damage();
+        for (j, hit) in landed.into_iter().enumerate() {
+            if let Some((n, aggravated)) = hit {
+                let o = &mut c.sides[1 - j];
+                o.pending.add(n, aggravated);
+                o.preventing = true;
+            }
+        }
+        c.others_prevented = false;
+        self.after_prevention_or_next();
+        true
+    }
+
+    /// Twisting the Knife's moment: a side whose hand or melee weapon strike
+    /// just resolved, the preventions done, its damage (immunities applied,
+    /// rules-qa 116.138) about to land: opened only with a card or ability
+    /// there. True when it opens.
+    fn open_damage_landing(&mut self) -> bool {
+        let mut clamped = false;
+        for i in 0..2 {
+            let c = self.combat.as_ref().expect("combat context");
+            let s = &c.sides[i];
+            if s.landing_offered || !(s.hand_struck || s.melee_struck) {
+                continue;
+            }
+            let seat = s.seat;
+            let w = [Window::CombatDamageLanding];
+            if !clamped {
+                self.clamp_immunities();
+                clamped = true;
+            }
+            if self.play_options(seat, &w, None).is_empty()
+                && self.ability_options(seat, w[0]).is_empty()
+            {
+                continue;
+            }
+            self.combat.as_mut().expect("combat context").step = Step::DamageLanding(i);
+            return true;
+        }
+        false
+    }
+
+    /// Damage `n` from side `i`'s minion, not its strike's, on the opposing
+    /// minion after the preventions: the damage pending set aside meanwhile,
+    /// that point prevented on its own (LSJ 20070930), all of it landing
+    /// together; reduced by the target's own text (Nephandus: LSJ
+    /// 20020108), aggravated by the striker's (`inflicts_aggravated_on`).
+    pub(crate) fn inflict_after_prevention(&mut self, i: usize, n: u8) {
+        let c = self.combat.as_ref().expect("combat context");
+        let (from, to) = (c.sides[i].minion, c.sides[1 - i].minion);
+        let n = n.saturating_sub(self.state.damage_reduction(to, from));
+        let aggravated = self.state.inflicts_aggravated_on(from, to, true);
+        if n == 0 {
+            return;
+        }
+        let c = self.combat.as_mut().expect("combat context");
+        if c.damage_shelf.is_none() {
+            c.shelve_damage();
+        }
+        let o = &mut c.sides[1 - i];
+        o.pending.add(n, aggravated);
+        o.preventing = true;
+        c.others_prevented = false;
     }
 
     /// Flesh of Marble: past a round's first damage, the rest is prevented
@@ -6084,6 +6727,7 @@ impl Engine {
         let at = self.note_at();
         let strikes = Cause::Effect(Source::Rule(Rule::Strikes));
         self.caused(strikes, Self::resolve_strikes);
+        self.combat.as_mut().expect("combat context").reflect_due = true;
         self.apply_landed();
         let due = self
             .combat
@@ -6427,6 +7071,11 @@ impl Engine {
                         c.after_combat_burn.push((c.sides[1 - i].minion, n, from));
                     }
                 }
+                if let Some(n) = c.sides[i].after_gain_rider.take() {
+                    if !evades[1 - i] {
+                        c.after_combat_blood.push((c.sides[1 - i].minion, n));
+                    }
+                }
                 // Blissful Agony [VAL]: undodged (LSJ 20051020); a second
                 // one lost (PIB 20120225).
                 if let Some(t) = c.sides[i].redirect_rider.take() {
@@ -6559,9 +7208,14 @@ impl Engine {
                 if steal {
                     self.steal_equipment(w, striker);
                 } else {
+                    let equipment = LIBRARY[self.state.cards[w.index()].card as usize]
+                        .types
+                        .contains(&crate::library::CardType::Equipment);
                     self.burn_card_in_play(w);
                     // Aye: the striker burned an equipment (rules-qa 109.6).
-                    self.burn_one_burning(striker);
+                    if equipment {
+                        self.burn_one_burning(striker);
+                    }
                 }
             }
         }
@@ -6695,9 +7349,10 @@ impl Engine {
                 if immune {
                     n = 0;
                 }
-                let weapon_immune =
-                    immune || st.weapon_damage_immune(target) || c.sides[1 - i].weapon_proof;
                 for (_, w, strength) in uses {
+                    let weapon_immune = immune
+                        || st.weapon_damage_immune(target, Some(st.cards[w.index()].card))
+                        || c.sides[1 - i].weapon_proof;
                     retainer_weapon_use(st, c, i, w, strength, weapon_immune, &mut retainer_spent);
                 }
                 // Inflict: each damaging retainer takes its damage too.
@@ -6718,9 +7373,11 @@ impl Engine {
                         }
                     }
                 }
-                // Dam the Heart's River: a retainer's damage too.
+                // Dam the Heart's River: a retainer's damage too; Walks-With-
+                // Might's less.
                 if n > 0 {
                     n += c.sides[1 - i].more_damage_taken;
+                    n = n.saturating_sub(st.damage_less_each(c.sides[1 - i].minion));
                 }
                 c.sides[1 - i].pending.add(n, false);
                 c.sides[1 - i].from_retainers += n;
@@ -6783,9 +7440,10 @@ impl Engine {
                     c.sides[1 - i].unpreventable += k + c.sides[1 - i].more_damage_taken;
                 }
                 // Dam the Heart's River: environmental damage too (ANK
-                // 20181128).
+                // 20181128); Walks-With-Might's less.
                 if n > 0 {
                     n += c.sides[1 - i].more_damage_taken;
+                    n = n.saturating_sub(st.damage_less_each(c.sides[1 - i].minion));
                 }
                 c.sides[1 - i].pending.add(n, false);
                 // Fear of the Void Below [DAI]: dodge or not.
@@ -6838,6 +7496,7 @@ impl Engine {
             s.strike_damage = Damage::default();
         }
         c.abilities_used_exchange.clear();
+        c.played_exchange.clear();
         // A dodge has no effect on a strike that cannot be dodged
         // (Aggressive Corpse, Dust Up [ani]; LSJ 20030902-2).
         let dodged: [bool; 2] = std::array::from_fn(|i| {
@@ -6905,8 +7564,10 @@ impl Engine {
                         | StrikeKind::RangedStrength { .. }
                         | StrikeKind::BurnLife { .. }
                         | StrikeKind::Area { .. }
-                        | StrikeKind::CapacityGap { .. },
+                        | StrikeKind::CapacityGap { .. }
+                        | StrikeKind::ChosenWeaponDamage { .. },
                     ) => true,
+                    Some(StrikeKind::ChosenWeaponPoolCost) => close || c.sides[i].as_ranged,
                     Some(StrikeKind::BurnEquipment { .. } | StrikeKind::StealEquipment) => close,
                     Some(StrikeKind::Dodge | StrikeKind::CombatEnds { .. }) | None => false,
                 }
@@ -7064,10 +7725,11 @@ impl Engine {
         // strike adds included (Mictlantecuhtli; TOM 19960225); its retainers
         // still hit.
         let weapon_proof: [bool; 2] = std::array::from_fn(|i| {
-            st.weapon_damage_immune(c.sides[1 - i].minion)
-                && c.sides[i]
-                    .strike_source
-                    .is_some_and(|w| cards::is_weapon(st.cards[w.index()].card))
+            c.sides[i]
+                .strike_source
+                .map(|w| st.cards[w.index()].card)
+                .filter(|&w| cards::is_weapon(w))
+                .is_some_and(|w| st.weapon_damage_immune(c.sides[1 - i].minion, Some(w)))
         });
         let mut steals = [0u8; 2];
         let mut life_burns: Vec<(MinionId, u8)> = Vec::new();
@@ -7387,18 +8049,33 @@ impl Engine {
                         }
                     }
                 }
-                StrikeKind::Damage { .. } | StrikeKind::CapacityGap { .. } => {
+                StrikeKind::Damage { .. }
+                | StrikeKind::CapacityGap { .. }
+                | StrikeKind::ChosenWeaponDamage { .. }
+                | StrikeKind::ChosenWeaponPoolCost => {
                     let reaches = strike_reaches(k, close_i, harmless_i) && !weapon_proof[i];
                     // Hálito Negro: its retainers' damage through a dodge
                     // (rulebook "Dodge"; rules-qa 113.86).
                     let r = c.sides[i].retainer_strike_damage;
-                    if reaches && !void[i] && r > 0 {
+                    let r_aggravated = c.sides[i].retainer_strike_aggravated;
+                    // Body of Sun: the striker's own retainers whatever the
+                    // opposing minion does (a dodge protects only its side).
+                    let own = c.sides[i].retainer_strike_own;
+                    if reaches && r > 0 {
                         for (ri, rc) in st.cards.iter().enumerate() {
+                            let id = CardId(ri as u32);
+                            let opposing = rc.host == Some(c.sides[j].minion) && !void[i];
+                            // Charnas the Imp on the striker: spared (LSJ
+                            // 19971201's example; RTR 19941109).
+                            let mine = own
+                                && rc.host == Some(c.sides[i].minion)
+                                && !st.immune_to_employer(id, c.sides[i].minion);
                             if rc.present()
-                                && rc.host == Some(c.sides[j].minion)
-                                && st.is_retainer(CardId(ri as u32))
+                                && (opposing || mine)
+                                && st.is_retainer(id)
+                                && (r_aggravated || !st.retainer_immune_non_aggravated(id))
                             {
-                                retainer_hits.push((CardId(ri as u32), r, false, i));
+                                retainer_hits.push((id, r, false, i));
                             }
                         }
                     }
@@ -7810,7 +8487,7 @@ impl Engine {
 
     /// Card `w` moves onto vampire `on` and becomes its windowless mode:
     /// that mode's layers replace its own (Enhanced Coagulant).
-    fn become_on(&mut self, w: CardId, on: MinionId) {
+    pub(crate) fn become_on(&mut self, w: CardId, on: MinionId) {
         let c = &self.state.cards[w.index()];
         if !c.present() || !self.state.minions[on.index()].in_play {
             return;
@@ -7986,16 +8663,10 @@ impl Engine {
         }
     }
 
-    fn apply_damage_now(&mut self) -> bool {
-        self.dagger_after_prevention();
-        let mut clots = Vec::new();
-        let mut basilisk_burns: Vec<(MinionId, u8)> = Vec::new();
-        let mut poxed = Vec::new();
-        let mut corrupted = Vec::new();
-        // Immune to non-aggravated damage: none lands, none successfully
-        // inflicted (Tye Cooper; rules-qa 116.138).
-        // Aggravated damage it treats as normal too (Ex Nihilo, LSJ
-        // 20040120; advanced rules §4.5.5).
+    /// Immune to non-aggravated damage: none lands, none successfully
+    /// inflicted (Tye Cooper; rules-qa 116.138), aggravated damage it treats
+    /// as normal too (Ex Nihilo, LSJ 20040120; advanced rules §4.5.5).
+    fn clamp_immunities(&mut self) {
         let action_long: Vec<MinionId> = self
             .action
             .as_ref()
@@ -8038,9 +8709,28 @@ impl Engine {
                     s.unpreventable_aggravated = 0;
                     s.strike_damage.aggravated = 0;
                     s.strike_damage.gun_aggravated = 0;
+                } else if s.aggravated_as_normal_points > 0 {
+                    let k = s.aggravated_as_normal_points.min(s.pending.aggravated);
+                    s.pending.aggravated -= k;
+                    s.pending.gun_aggravated = s.pending.gun_aggravated.min(s.pending.aggravated);
+                    s.strike_damage.aggravated =
+                        s.strike_damage.aggravated.min(s.pending.aggravated);
+                    s.strike_damage.gun_aggravated = s
+                        .strike_damage
+                        .gun_aggravated
+                        .min(s.strike_damage.aggravated);
                 }
             }
         }
+    }
+
+    fn apply_damage_now(&mut self) -> bool {
+        self.dagger_after_prevention();
+        let mut clots = Vec::new();
+        let mut basilisk_burns: Vec<(MinionId, u8)> = Vec::new();
+        let mut poxed = Vec::new();
+        let mut corrupted = Vec::new();
+        self.clamp_immunities();
         // Retainers burn life for the damage left on them (aggravated alike,
         // rulebook "Damage Resolution"); gone or moved by now, no effect.
         let c = self.combat.as_mut().expect("combat context");
@@ -8074,6 +8764,14 @@ impl Engine {
             let torpor = c.sides[1 - i].torpor_at_unlock.take();
             if landed == 0 {
                 continue;
+            }
+            if let Some(w) = c.sides[1 - i]
+                .resolved_with
+                .filter(|&w| source_rider(&self.state, Some(w), Effect::CounterAtRoundEndIfHit))
+            {
+                if !c.round_end_counters.contains(&w) {
+                    c.round_end_counters.push(w);
+                }
             }
             for h in hits {
                 hit_dues.push((i, HitDue::Aim(h)));
@@ -8131,6 +8829,7 @@ impl Engine {
             let from_strikes = d.min(c.sides[i].strike_damage.total()) + unpreventable;
             let d = d + unpreventable;
             c.sides[i].damaged_round |= d > 0;
+            self.state.damage_counters(c.sides[i].minion, d);
             // Sympathetic Agony: from this moment of the round.
             if let Some(additional) = c.sides[i].agony.filter(|_| d > 0) {
                 c.sides[1 - i].no_press_round = true;
@@ -8230,6 +8929,27 @@ impl Engine {
                 }
                 c.sides[1 - i].hand_landed_round = true;
             }
+            // Violet Tremain: one hand strike's damage successfully
+            // inflicted (rules-qa 116.138), a Bundi's too (LSJ 20090902).
+            if c.sides[1 - i].hand_struck
+                && self
+                    .state
+                    .printed_in_play(cards::Stat::HandStrikeShrinksCapacity)
+            {
+                let (striker, victim) = (c.sides[1 - i].minion, c.sides[i].minion);
+                let n = self.state.printed_mod(
+                    striker,
+                    cards::Stat::HandStrikeShrinksCapacity,
+                    crate::state::PrintedCtx::default(),
+                );
+                if n > 0
+                    && from_strikes as i32 >= n
+                    && self.state.minions[victim.index()].is_vampire()
+                    && !c.shrink_at_end.iter().any(|&(v, _)| v == victim)
+                {
+                    c.shrink_at_end.push((victim, striker));
+                }
+            }
             if from_strikes > 0 && (c.sides[1 - i].hand_struck || c.sides[1 - i].melee_struck) {
                 clots.push((
                     c.sides[1 - i].seat,
@@ -8286,6 +9006,7 @@ impl Engine {
             // Lorenzo Detuono: taken instead, whatever it kept.
             let taker = s.taken_instead.take();
             s.torpor_offered = false;
+            s.landing_offered = false;
             // Ashes to Ashes [for]: for the rest of the combat, a vampire
             // burned goes to torpor instead.
             let instead_torpor = s.torpor_instead_of_burn && !m.is_ally();
@@ -8513,12 +9234,8 @@ impl Engine {
     /// the game ended, the turn passed, or the combat ended (DESIGN §10).
     pub(crate) fn combat_ousts(&mut self) -> bool {
         if self.state.living() <= 1 {
-            // The deciding pair's note, if it waited for a held strike.
-            if let Some(n) = self.held_note.take() {
-                self.note(n);
-            }
-            self.combat = None;
-            self.state.leave_combat();
+            // Its `Ends` note flushes the deciding pair's held one.
+            self.cut_combat();
             self.place_action_card();
             self.drop_action();
             self.flow = Flow::GameOver;
@@ -8589,6 +9306,7 @@ impl Engine {
     }
 
     pub(crate) fn new_round(&mut self) {
+        self.round_end_counters();
         // The combat continues: after-combat effects are lost (RTR
         // 20020501).
         self.discard_held(true);
@@ -9113,6 +9831,7 @@ impl Engine {
         for id in stand_ins {
             self.burn_card_in_play(id);
         }
+        self.burn_poisoned();
         self.close_combat();
     }
 
@@ -9196,7 +9915,22 @@ impl Engine {
         }
     }
 
+    /// The Crimson Sentinel: the round over, a counter on each weapon whose
+    /// strike landed in it, still in play.
+    fn round_end_counters(&mut self) {
+        let due = self
+            .combat
+            .as_mut()
+            .map_or(Vec::new(), |c| std::mem::take(&mut c.round_end_counters));
+        for w in due {
+            if self.state.cards[w.index()].present() {
+                self.state.cards[w.index()].counters += 1;
+            }
+        }
+    }
+
     fn close_combat(&mut self) {
+        self.round_end_counters();
         let mut ended = self.combat.take();
         for s in ended.iter().flat_map(|c| c.sides.iter()) {
             self.state.minions[s.minion.index()].as_vampire_spent = false;
@@ -9263,6 +9997,15 @@ impl Engine {
         for m in ended.iter().flat_map(|c| c.remove_at_end.clone()) {
             if self.state.minions[m.index()].in_play {
                 self.remove_from_game(m);
+            }
+        }
+        // Violet Tremain: for good (never below 1, LSJ 20000825), in torpor
+        // too, a Psyche! combat next or not (LSJ 20020915).
+        for (m, by) in ended.iter().flat_map(|c| c.shrink_at_end.clone()) {
+            if self.state.minions[m.index()].in_play {
+                self.caused(Cause::Effect(Source::Minion(by)), |e| {
+                    e.state.minions[m.index()].capacity_less += 1
+                });
             }
         }
         // Darkness Within: half the blood, rounded up, to its vampire; the
@@ -9479,6 +10222,13 @@ impl Engine {
             a.fought(c.natural);
             a.last_contracts = c.contracts.clone();
         }
+        // Mummify: "goes into torpor; put this card on the vampire", in
+        // that order; an ally so sent burns (LSJ 20100413).
+        for m in ended.iter().flat_map(|c| c.torpor_after_combat.clone()) {
+            if self.state.minions[m.index()].ready() {
+                self.minions_to_torpor(&[m]);
+            }
+        }
         // "After combat ends, put this card on this vampire" (Pass Through
         // Shadow [OBL]).
         for h in ended.iter().flat_map(|c| c.after_combat.clone()) {
@@ -9528,6 +10278,12 @@ impl Engine {
                 if v.is_ally() && v.blood == 0 {
                     self.lifeless(m);
                 }
+            }
+        }
+        // Mercy for the Weak: torpid or not (RTR 19970630).
+        for (m, n) in ended.iter().flat_map(|c| c.after_combat_blood.clone()) {
+            if self.state.minions[m.index()].present() {
+                self.state.gain_blood(m, n);
             }
         }
         // Save Face, Imposing Phantasm: a minion still ready, whoever
@@ -10347,7 +11103,9 @@ impl Engine {
                     (
                         StrikeKind::BurnEquipment { .. }
                         | StrikeKind::RangedBurnEquipment
-                        | StrikeKind::StealEquipment,
+                        | StrikeKind::StealEquipment
+                        | StrikeKind::ChosenWeaponDamage { .. }
+                        | StrikeKind::ChosenWeaponPoolCost,
                         cards::Target::Card(w),
                     ) => {
                         s.strike_at = None;
@@ -10524,7 +11282,11 @@ impl Engine {
                 }
             }
             Effect::UndodgeableStrike => c.sides[i].undodgeable_strike = true,
-            Effect::RetainerDamageWithStrike(n) => c.sides[i].retainer_strike_damage = n,
+            Effect::RetainerDamageWithStrike { n, aggravated, own } => {
+                c.sides[i].retainer_strike_damage = n;
+                c.sides[i].retainer_strike_aggravated = aggravated;
+                c.sides[i].retainer_strike_own = own;
+            }
             Effect::UndodgeableThisRound => c.sides[i].undodgeable_round = true,
             Effect::AggravatedStrike => c.sides[i].aggravated_strike = true,
             Effect::BurnElectronicOnCombatants => c.sides[i].burns_electronic = true,
@@ -10573,6 +11335,7 @@ impl Engine {
             Effect::BurnOpposingAllyOnHit => c.sides[i].burns_ally_on_hit = true,
             Effect::StunOpponentOnHit => c.sides[i].stuns_on_hit = true,
             Effect::PutOnActorAfterCombat => c.after_combat.push(Held::from_play(play, actor, 0)),
+            Effect::ActorToTorporAfterCombat => c.torpor_after_combat.push(actor),
             Effect::AimExtraDamage { n, no_press } => {
                 c.sides[i].aim = n;
                 c.sides[i].aim_no_press = no_press;
@@ -10850,6 +11613,7 @@ impl Engine {
             Effect::ManeuverForBlood(n) => c.sides[i].maneuver_blood = n,
             Effect::HandStrikeDamageThisCombat(n) => c.sides[i].hand_damage_bonus += n,
             Effect::AggravatedAsNormal { .. } => c.sides[i].aggravated_as_normal = true,
+            Effect::AggravatedPointsAsNormal(n) => c.sides[i].aggravated_as_normal_points += n,
             Effect::NoFrenzyCancelNorEndPress => {
                 c.sides[i].no_frenzy_cancel = true;
                 c.sides[i].no_end_press = true;
@@ -10966,6 +11730,13 @@ impl Engine {
                 let seat = c.sides[1 - i].seat;
                 self.state.seats[seat.index()].combat_open_hand = true;
             }
+            Effect::AdditionalStrikeWithStrength { strength, limited } => {
+                c.sides[i].additional += 1;
+                c.sides[i].additional_strength += strength;
+                if limited {
+                    c.sides[i].limited_used = true;
+                }
+            }
             Effect::AdditionalStrikes { n, limited } => {
                 c.sides[i].additional += n;
                 if limited {
@@ -10980,6 +11751,34 @@ impl Engine {
             }
             Effect::SetStrength(n) => c.sides[i].strength_set = Some(n),
             Effect::StrengthThisCombat(n) => c.sides[i].strength_mods += n,
+            // Primal Instincts [AUS]: the strike card's whole effect undone,
+            // the card spent (RTR 20040501, LSJ 19980319); chosen again.
+            Effect::RechooseOwnStrike => {
+                if let Some(u) = c.strike_undo[i].take() {
+                    let (pre, post) = (&u.pre, u.post.unwrap_or_else(|| StrikeSnap::of(c, i)));
+                    revert_side(&mut c.sides[i], &pre.side, &post.side);
+                    revert_side(&mut c.sides[1 - i], &pre.opposing, &post.opposing);
+                    drain_span(&mut c.after_combat, pre.after_combat, post.after_combat);
+                    let (a, b) = (pre.torpor_after_combat, post.torpor_after_combat);
+                    drain_span(&mut c.torpor_after_combat, a, b);
+                    if c.next_round_range == post.next_round_range {
+                        c.next_round_range = pre.next_round_range;
+                    }
+                    if c.next_round_hand_only == post.next_round_hand_only {
+                        c.next_round_hand_only = pre.next_round_hand_only;
+                    }
+                    c.sides[i].chosen = false;
+                    c.fresh_window(Step::ChooseStrike(i));
+                }
+            }
+            Effect::InflictExtraDamage(n) => self.inflict_after_prevention(i, n),
+            Effect::ReflectsLandedStrikeDamageThisRound { aggravated } => {
+                c.sides[i].reflects_landed = Some(aggravated);
+            }
+            Effect::StrengthGrowingThisCombat(n) => {
+                c.sides[i].strength_mods += n;
+                c.sides[i].strength_growth += n;
+            }
             Effect::NoEquipmentThisCombat => c.sides[i].bar_equipment(&mut self.state, false),
             Effect::OpposingStrengthMinus(n) => c.sides[1 - i].strength_minus += n,
             Effect::OpposingBarredDisciplines(ds) => {
@@ -11123,6 +11922,7 @@ impl Engine {
                 }
             }
             Effect::BurnAfterCombat(n) => c.sides[i].after_burn_rider = Some(n),
+            Effect::OpposingGainsBloodAfterCombat(n) => c.sides[i].after_gain_rider = Some(n),
             Effect::BurnSelfAtCombatEndIfResolved => c.sides[i].burn_self_rider = true,
             Effect::ContinueAfterCombat { blood, stealth } => {
                 c.sides[i].continue_rider = Some((blood, stealth));
@@ -11291,6 +12091,8 @@ impl CombatCtx {
         if self.step != Step::BeforeStrikes {
             self.pair += 1;
         }
+        // A side with no strike this pair has none to cancel.
+        self.strike_undo = [None, None];
         self.others_prevented = false;
         self.strike_order_swapped = false;
         // "Cannot strike" this round: no strike is chosen, in any pair
@@ -11308,6 +12110,7 @@ impl CombatCtx {
             s.set_strike(None);
             s.hand_only_pair = false;
             s.strike_aggravated_as_normal = false;
+            s.pair_strength = 0;
             let initial = self.pair == 0 && s.no_initial_strike_round == Some(round);
             if barred
                 || faith
@@ -11319,12 +12122,14 @@ impl CombatCtx {
                 if self.pair > 0 {
                     s.additional = s.additional.saturating_sub(1);
                     s.hand_only_strikes = s.hand_only_strikes.saturating_sub(1);
+                    s.additional_strength = 0;
                 }
                 s.chosen = true;
             } else if self.pair == 0 {
                 s.chosen = false;
             } else if s.additional > 0 && !s.no_additional(st) {
                 s.additional -= 1;
+                s.pair_strength = std::mem::take(&mut s.additional_strength);
                 s.chosen = false;
                 s.hand_only_pair = s.hand_only_strikes > 0;
                 s.hand_only_strikes = s.hand_only_strikes.saturating_sub(1);

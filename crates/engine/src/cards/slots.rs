@@ -149,6 +149,7 @@ impl Requirement {
             | R::BleedSuccessful
             | R::BledSeatInGame
             | R::BledLibraryNotEmpty
+            | R::BledCryptNotEmpty
             | R::BleedAmountAtLeast(..)
             | R::BlocksDeclined
             | R::AfterBlocksDeclined
@@ -269,6 +270,8 @@ impl Requirement {
             | R::ReadyImbuedInPlay
             | R::ActingSectIn(..)
             | R::ActingTitleIn(..)
+            | R::ActingUntitled
+            | R::ControlsCardWith(..)
             | R::ActingSectNot(..)
             | R::ActingLacksDiscipline(..)
             | R::ActingHasDiscipline(..)
@@ -355,6 +358,7 @@ impl Requirement {
             | R::ActorPassedReferendumThisTurn
             | R::ActorHiredByActionThisTurn
             | R::ActorEquippedByActionThisTurn(..)
+            | R::ActorEquipActionThisTurn
             | R::OwnUncontrolledVampire
             | R::PlayedByAllyOrCapacityAtMost(..)
             | R::PlayedByVampireCapacityAtMost(..)
@@ -372,6 +376,7 @@ impl Requirement {
             | R::ActorMayBlockActing
             | R::ActorCouldPlayBlockersReactions
             | R::OwnAshHas(..)
+            | R::ContestsACard
             | R::ControlsPrinceOf(..)
             | R::NotInCombat
             | R::NotContinued
@@ -553,7 +558,8 @@ impl Requirement {
             | R::TargetSubtypeNotIn(..)
             | R::TargetUniqueMinion
             | R::TargetNotOfPredator
-            | R::TargetNotOfOpposingController => &[S::MinionTarget],
+            | R::TargetNotOfOpposingController
+            | R::TargetNotOfActingController => &[S::MinionTarget],
             R::YoungerThanPlayer | R::SameSectAsPlayer | R::SameClanAsPlayer => {
                 &[S::Engine(Site::PlayTarget)]
             }
@@ -580,6 +586,7 @@ impl Requirement {
             | R::TargetSeatHasEdgeAsDeclared
             | R::TargetSelf
             | R::TargetLibraryNotEmpty
+            | R::TargetCryptNotEmpty
             | R::PredatorsPredator => &[S::SeatTarget],
             R::CardControlledByPrey
             | R::CardControllerMoreLocations
@@ -588,10 +595,13 @@ impl Requirement {
             | R::TargetOnActor
             | R::TargetCard(..)
             | R::TargetUsesCounters
+            | R::TargetCounterRoom
+            | R::TargetCardCountersAtLeast(..)
             | R::TargetOnReadyMinion
             | R::ActorMayHoldTarget
             | R::TargetWeapon
             | R::TargetOnVampire
+            | R::TargetOnClan(..)
             | R::TargetOnAlly
             | R::TargetOnTorpidVampire
             | R::TargetOnLockedMinion
@@ -621,6 +631,7 @@ impl Requirement {
             | R::OpponentNamed(..)
             | R::ActorOfOtherMethuselah
             | R::DirectedAtYourClan(..)
+            | R::DirectedAtYourOtherMinion
             | R::DirectedAtThisVampire
             | R::CallerTitleIn(..)
             | R::OpponentYounger
@@ -647,6 +658,7 @@ impl Requirement {
             | R::OpponentControllerHasGehenna
             | R::OtherNonHuntAction
             | R::TargetSeatControlsReadyClan { .. }
+            | R::TargetSeatControlsYoungerReadyClan(..)
             | R::TargetSeatControlsReadySect { .. }
             | R::TargetSeatControlsReadyTitled(..)
             | R::TargetSeatControlsTitledOutside(..)
@@ -700,6 +712,9 @@ impl Requirement {
             | R::ActorChosenForContractOnOpponent
             | R::OpponentInflictedThisRound { .. }
             | R::OpponentIsActing
+            | R::ActorMoreBloodThanOpponent
+            | R::StrikeInflictsAtLeast(..)
+            | R::ActorActingInCombat
             | R::PreviousRoundLong
             | R::ActorUndamagedLastRound
             | R::EquipFromHand(..)
@@ -733,7 +748,6 @@ impl Requirement {
             | R::NotFirstRound
             | R::NotPolitical
             | R::ActionDirected
-            | R::PlayedRequiresDiscipline(..)
             | R::PlayedByOtherMinion
             | R::PlayedRequiresAnyDiscipline
             | R::PlayedCard(..)
@@ -777,6 +791,7 @@ impl Requirement {
             | R::EnteredBeforeThisAction => &[S::Card, S::Rider],
             // Any user's ability of a card in play (Shadowed Eyes' burn).
             R::CardMode(..) => &[S::Card, S::Rider, S::Engine(Site::AbilityGateCard)],
+            R::TargetBelowCapacity => &[S::MinionTarget],
             R::TargetNotNamed(..) | R::Controlled | R::NotControlled | R::TargetUnlocked => {
                 &[S::MinionTarget, S::CardTarget]
             }
@@ -905,6 +920,11 @@ impl Requirement {
                 S::Engine(Site::CardRider(Hook::CombatOpponentLeftReady)),
             ],
             R::OneCopyPerTurn => &[S::Engine(Site::CardRider(Hook::UnlockPhase))],
+            R::PlayedRequiresDiscipline(..) => &[
+                S::Play,
+                S::Printed,
+                S::Engine(Site::CardRider(Hook::HostPlaysCard)),
+            ],
             R::TargetOnOpposingCombatant => &[S::Engine(Site::CardTargetQualifies)],
             R::NotPlayedThisGame
             | R::NotPlayedThisGameBySeat
@@ -983,6 +1003,7 @@ impl Requirement {
             R::SourceFounderCountersAtLeast(..) => &[S::Printed],
             R::PlayedActionCardAtYour(..) => &[S::Play, S::Engine(Site::AsPlayed)],
             R::CardUnlocked | R::CardLocked => &[S::Card, S::Engine(Site::AbilityGateCard)],
+            R::CardBecameRetainer => &[S::Card],
             R::ReferendumToBurnThisCard => &[S::Card],
             R::NotFirstChosen | R::TargetHasCorruption => &[S::MinionTarget],
             R::HostCombatOpponentNotReady => &[S::Card, S::Engine(Site::VampireAbility)],

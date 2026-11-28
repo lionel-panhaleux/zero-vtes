@@ -1999,6 +1999,33 @@ fn direct_intervention_cancels_a_strike_card_and_the_minion_strikes_again() {
     assert!(e.state.seats[0].ash.contains(&find_library("Earth Meld")));
 }
 
+// Direct Intervention paid with its player's last pool in a combat: the
+// game over (one Methuselah left), the combat ends with it, told so
+// (rules-qa 45.4).
+#[test]
+fn direct_intervention_with_the_last_pool_ends_the_game_and_its_combat() {
+    let mut e = Engine::bare(2);
+    let a = e.add_minion(SeatId(0), plain("", "pro", 0), 5, false);
+    e.add_minion(SeatId(0), plain("", "", 0), 4, false);
+    let z = e.add_minion(SeatId(1), plain("Ventrue", "", 0), 5, false);
+    hand(&mut e, 0, &["Earth Meld"]);
+    hand(&mut e, 1, &["Direct Intervention"]);
+    e.state.seats[1].pool = 1;
+    e.notes = Some(Vec::new());
+    pick(&mut e, action(a, ActionKind::Bleed));
+    pick(&mut e, Choice::DeclareBlock { minion: z });
+    pick_when(&mut e, play(0, 0, a));
+    pick_when(&mut e, master(0));
+    assert!(matches!(e.run(), zvtes::game::Step::Over(_)));
+    assert!(e.state.seats[1].ousted);
+    assert!(e.combat().is_none(), "the combat ended with the game");
+    let notes = e.notes.take().unwrap_or_default();
+    assert!(notes.iter().any(|n| matches!(
+        n,
+        zvtes::notes::Note::Combat(zvtes::combat::CombatNote::Ends { .. })
+    )));
+}
+
 // Wash: "Cancel a master card played by your predator or prey as it is
 // played, and its cost is not paid. That Methuselah gets +1 master phase
 // action immediately." [ANK 20170124] [LSJ 20090626] Not a trifle's bonus.

@@ -178,8 +178,8 @@ pub static ABRAHAM_DUSABLE: VampireDef = VampireDef {
 
 /// "Abraham can play cards requiring a Tremere as if he were a Tremere.
 /// While he is ready, you get +1 hand size." Cards he plays, played
-/// normally (LSJ 20050119), not his Methuselah's: no minion card in the
-/// engine pool requires a Tremere (rules-qa 41.1).
+/// normally (LSJ 20050119), not his Methuselah's (rules-qa 41.1): Outcast
+/// Mage, recruited.
 pub static ABRAHAM_MELLON: VampireDef = VampireDef {
     name: "Abraham Mellon",
     printed: &[own(Stat::HandSize, 1, &[R::ThisVampireReady])],
@@ -696,7 +696,7 @@ pub static EVAN_KLEIN: VampireDef = VampireDef {
         hook: Hook::ActionAnnouncedAtTarget,
         scope: RiderScope::Every,
         requires: &[R::ActingOtherController],
-        effects: &[Effect::CoinFlipActionFails],
+        effects: &[Effect::CoinFlipActionFails { toll_pool: 0 }],
     }],
     ..VAMP
 };
@@ -1802,7 +1802,7 @@ pub static PARIJAT: VampireDef = VampireDef {
     ..VAMP
 };
 
-pub static VAMPIRES: [&VampireDef; 1226] = [
+pub static VAMPIRES: [&VampireDef; 1260] = [
     &JOSEF_VON_BAUREN,
     &GABRIELLE_DI_RIGHETTI,
     &HAROLD_TANNER,
@@ -3039,6 +3039,41 @@ pub static VAMPIRES: [&VampireDef; 1226] = [
     &SPIDER_KILLER,
     &STEFANO_GIOVANNI,
     &SUTEKH,
+    // Round 36: the 1994–2000 sets' Sabbat vampires
+    &AMELIA,
+    &ANGELA_DECKER,
+    &ANTON,
+    &AURORA_VAN_BRANDE,
+    &BASIL,
+    &BLAISE,
+    &BRONWEN,
+    &CICATRIZ,
+    &CORINE_MARCON,
+    &DOMINIQUE,
+    &DRAGOS,
+    &DYLAN,
+    &ELLEN_FENCE,
+    &HUANG_BLOOD_CULTIST,
+    &HUGO,
+    &IDALIA,
+    &JACKO,
+    &LAMBACH,
+    &LITTLE_TAILOR_OF_PRAGUE,
+    &LUTHER,
+    &MARCH_HALCYON,
+    &MESHENKA,
+    &MURIEL_FOUCADE,
+    &PETER_BLAINE,
+    &RIGBY,
+    &SALINGER,
+    &SAMANTHA,
+    &SARAH_BRANDO,
+    &SELA,
+    &STRAVINSKY,
+    &TALLEY,
+    &VASANTASENA,
+    &VINCENT_DAY,
+    &VIOLET_TREMAIN,
 ];
 
 /// "Anarch Baron of Miami: During your influence phase, Gilbert can burn 1
@@ -5150,7 +5185,8 @@ pub static LUDMIJLA_RAKOCZY: VampireDef = VampireDef {
 
 /// "Camarilla: Damage Petra inflicts on Baali is aggravated. A vampire
 /// burns 1 blood after using a press to continue combat with her." Her
-/// strikes' damage (no pool card has a vampire inflict other damage).
+/// strikes' damage, and the damage she inflicts otherwise (Twisting the
+/// Knife's point: `inflicts_aggravated_on`).
 pub static PETRA: VampireDef = VampireDef {
     name: "Petra",
     printed: &[
@@ -6108,7 +6144,7 @@ pub static APPOLONIUS_MERGED: VampireDef = VampireDef {
 /// Merged vampires (rulebook "Advanced"): the base card's text and the
 /// advanced card's in full, its [MERGED] clauses with them — the
 /// definition `cards::vampire_of` reads for a merged vampire.
-pub static MERGED: [&VampireDef; 61] = [
+pub static MERGED: [&VampireDef; 65] = [
     &APPOLONIUS_MERGED,
     &HELENA_MERGED,
     &XAVIAR_MERGED,
@@ -6172,6 +6208,11 @@ pub static MERGED: [&VampireDef; 61] = [
     &TEGYRIUS_G2_MERGED,
     &NEFERTITI_MERGED,
     &SARRASINE_MERGED,
+    // Round 36: the 1994–2000 sets
+    &DOMINIQUE_MERGED,
+    &DYLAN_MERGED,
+    &LAMBACH_MERGED,
+    &SELA_MERGED,
 ];
 
 // ---- Round 10: the 2025-2026 TWDA decks ------------------------------------
@@ -9055,6 +9096,7 @@ const YONG_SUN_CRYPT_BURN: ModeDef = printed_action(
         Effect::DeclareAction(ActionKind::Ability),
         Effect::BurnTargetCryptTop {
             only_vampire_with: None,
+            pool_if: None,
         },
     ],
 );
@@ -9099,8 +9141,7 @@ pub static GUILLAUME_GIOVANNI: VampireDef = VampireDef {
 /// action (shuffle afterward). [MERGED] Lambach can unlock after
 /// successfully performing an action to put a vampire in play."
 /// (Advanced.) An equip action (TOM 19960130), the Eye's requirements
-/// applying; votes generated (LSJ 20010714). His base card is not in the
-/// pool: the [MERGED] text never applies.
+/// applying; votes generated (LSJ 20010714). Merged: `LAMBACH_MERGED`.
 pub static LAMBACH_ADV: VampireDef = VampireDef {
     name: "Lambach",
     adv: true,
@@ -17189,8 +17230,8 @@ pub static PHAEDYME: VampireDef = VampireDef {
 /// "Independent: As Porphyrion enters play, you can search your library
 /// for a card named <Treaty of Laibach>, reveal it, and move it to your
 /// hand (shuffle and discard down afterward). +1 stealth." Before any
-/// contest (LSJ 20080526); the card out of the pool, the search finds
-/// nothing and shuffles (rules-qa 80.9).
+/// contest (LSJ 20080526); none in the library, the search finds nothing
+/// and shuffles (rules-qa 80.9).
 pub static PORPHYRION: VampireDef = VampireDef {
     name: "Porphyrion",
     printed: &[own(Stat::Stealth, 1, &[])],
@@ -19761,8 +19802,8 @@ pub static DR_JEST: VampireDef = VampireDef {
 };
 
 /// "Advanced, Sabbat. Red List: Dylan gets +1 stealth when bleeding. +1
-/// strength. Infernal." Red List and infernal generated; his base card is
-/// not in the pool.
+/// strength. Infernal." Red List and infernal generated. Merged:
+/// `DYLAN_MERGED`.
 pub static DYLAN_ADV: VampireDef = VampireDef {
     name: "Dylan",
     adv: true,
@@ -21329,8 +21370,8 @@ pub static DOCTOR_STRECK: VampireDef = VampireDef {
 /// "Advanced, Sabbat: During your unlock phase, you may burn a location you
 /// control to gain X pool, where X is the cost of that location. [MERGED]
 /// Anarch Baron of Paris." X its cost, blood or pool (LSJ 20061207), less
-/// Therbold Realty's standing reduction (LSJ 20091124); his base card is not
-/// in the pool: the [MERGED] title never applies.
+/// Therbold Realty's standing reduction (LSJ 20091124). Merged:
+/// `DOMINIQUE_MERGED`.
 pub static DOMINIQUE_ADV: VampireDef = VampireDef {
     name: "Dominique",
     adv: true,
@@ -21718,18 +21759,22 @@ pub static ROSA_MARTINEZ: VampireDef = VampireDef {
     ..VAMP
 };
 
+/// "+1 stealth during actions directed at a Methuselah (or a card they
+/// control) controlling a ready bishop."
+const SELA_STEALTH: Printed = own(
+    Stat::Stealth,
+    1,
+    &[R::TargetSeatControlsReadyTitled(&[TitleClass::Bishop])],
+);
+
 /// "Sabbat Archbishop of Rome: Sela gets +1 stealth during actions directed
 /// at a Methuselah (or a card they control) controlling a ready bishop."
 /// Any of the action's targets (PIB 20150526, rules-qa 84.14); a bishop,
-/// not an archbishop; read live. No base Sela in the pool: never merged.
+/// not an archbishop; read live. Merged: `SELA_MERGED`.
 pub static SELA_ADV: VampireDef = VampireDef {
     name: "Sela",
     adv: true,
-    printed: &[own(
-        Stat::Stealth,
-        1,
-        &[R::TargetSeatControlsReadyTitled(&[TitleClass::Bishop])],
-    )],
+    printed: &[SELA_STEALTH],
     ..VAMP
 };
 
@@ -24176,6 +24221,532 @@ pub static SUTEKH: VampireDef = VampireDef {
             )
         },
     ],
+    ..VAMP
+};
+
+// ---- Round 36: the 1994–2000 sets, Aaron Duggan to Zachary -----------------
+
+// Aaron Duggan, Cameron's Toady, Billy, Caliban, Claven, Darrell Boyce,
+// Consul, Dodd, Evangeline, Frederick the Weak, Gerard, Guido Lucciano,
+// Horatio, Ingrid Russo, Jacob Bragg, Juan Cali, Lolita Houston, Marlene, The
+// Infernalist, Nigel the Shunned, Ox, Viceroy of the Hollows, Sadie, Shannon
+// Price, the Whisperer, Terrence, Tommy, Vanessa, Victor Revell, Loyalist,
+// Victor Tolliver, Wendy Wade, Wren, Yorik and Zachary ("Sabbat.") and Caitlin
+// ("Sabbat bishop.", generated) print no other text.
+
+/// "Sabbat bishop: Amelia can enter combat with a vampire with capacity 3
+/// or less as a +1 stealth Ⓓ action." Roxanne's on any other Methuselah's
+/// ready vampire (rules-qa 17.3), the capacity read again at resolution.
+/// Bishop generated.
+pub static AMELIA: VampireDef = VampireDef {
+    name: "Amelia",
+    abilities: &[printed_action(
+        target(
+            TargetKind::Minion,
+            &[
+                R::NotControlled,
+                R::ActorReady,
+                R::TargetVampire,
+                R::TargetCapacityAtMost(3),
+            ],
+        ),
+        &[
+            Effect::DeclareAction(ActionKind::Ability),
+            Effect::AddStealth(1),
+            Effect::EnterCombatWithTarget,
+        ],
+    )],
+    ..VAMP
+};
+
+/// "Sabbat: After Angela is burned in combat, burn 2 pool." Mr. Noir's
+/// reading (rules-qa 124.145): burned while a combatant, whatever burns her;
+/// her controller as she burns.
+pub static ANGELA_DECKER: VampireDef = VampireDef {
+    name: "Angela Decker",
+    printed: &[own(Stat::ControllerBurnsPoolIfBurnedInCombat, 2, &[])],
+    ..VAMP
+};
+
+/// "Sabbat: +1 intercept."
+pub static ANTON: VampireDef = VampireDef {
+    name: "Anton",
+    printed: IAGO_CASTILLE.printed,
+    ..VAMP
+};
+
+/// "Sabbat: Aurora can strike: 1R damage." Any round, either range, no
+/// limit (Laika's without the blood).
+pub static AURORA_VAN_BRANDE: VampireDef = VampireDef {
+    name: "Aurora Van Brande, Paladin",
+    abilities: &[mode_of(
+        &[Window::CombatStrikeDeclaration],
+        Actor::Host,
+        &[],
+        &[Effect::Strike(StrikeKind::Damage {
+            n: 1,
+            ranged: true,
+            aggravated: false,
+        })],
+    )],
+    ..VAMP
+};
+
+/// "Sabbat: Older vampires get +1 strength in combat with Basil." The
+/// opposing vampire of higher capacity, read live; never an ally.
+pub static BASIL: VampireDef = VampireDef {
+    name: "Basil",
+    printed: &[Printed {
+        stat: Stat::Strength,
+        n: 1,
+        to: PrintedTo::Opponent,
+        per: Per::One,
+        requires: &[R::OpponentYounger],
+    }],
+    ..VAMP
+};
+
+/// "Sabbat: +1 strength."
+pub static BLAISE: VampireDef = VampireDef {
+    name: "Blaise",
+    printed: CALEBOS.printed,
+    ..VAMP
+};
+
+/// "Sabbat priscus: Once each combat, Bronwen can strike: dodge." Chosen as
+/// the strike (rules-qa 14.2). Priscus generated.
+pub static BRONWEN: VampireDef = VampireDef {
+    name: "Bronwen",
+    abilities: &[DODGE_EACH_COMBAT],
+    ..VAMP
+};
+
+/// "Sabbat bishop: If Cicatriz is ready during your discard phase, you get
+/// an additional discard phase action." Ulugh Beg's (rules-qa 125.228).
+/// Bishop generated.
+pub static CICATRIZ: VampireDef = VampireDef {
+    name: "Cicatriz",
+    printed: ULUGH_BEG.printed,
+    ..VAMP
+};
+
+/// "Sabbat: +1 strength."
+pub static CORINE_MARCON: VampireDef = VampireDef {
+    name: "Corine Marcón",
+    printed: CALEBOS.printed,
+    ..VAMP
+};
+
+/// "Sabbat: As a Ⓓ action, Dominique may put a vandal counter on a
+/// location. If a location has a number of vandal counters equal to its
+/// cost (or 1 vandal counter if it has no cost), burn it." Any Methuselah's
+/// location, a locquipment too, her own undirected (Karmenita's); its cost
+/// Therbold Realty's reduction counted (rules-qa 126.7), read live while she
+/// is in play (LSJ 20001118). Merged: `DOMINIQUE_MERGED`.
+pub static DOMINIQUE: VampireDef = VampireDef {
+    name: "Dominique",
+    printed: &[own(Stat::VandalBurns, 1, &[])],
+    abilities: &[printed_action(
+        target(TargetKind::Card, &[R::TargetCard(CardFilter::Location)]),
+        &[
+            Effect::DeclareAction(ActionKind::Ability),
+            Effect::VandalCounterOnTargetCard,
+        ],
+    )],
+    ..VAMP
+};
+
+/// Merged Dominique (rulebook "Advanced"): the base card's vandal action
+/// and burn, the advanced card's unlock-phase burn for pool; Anarch Baron of
+/// Paris, the [MERGED] title (`CryptCard::merged_title`).
+pub static DOMINIQUE_MERGED: VampireDef = VampireDef {
+    name: "Dominique",
+    adv: true,
+    printed: DOMINIQUE.printed,
+    abilities: &[DOMINIQUE.abilities[0], DOMINIQUE_ADV.abilities[0]],
+    ..VAMP
+};
+
+/// "Sabbat: Dragos does not burn blood to pay the cost of combat cards he
+/// plays." Helena's waiver on a card played as a combat card (Adana's,
+/// rules-qa 62.2), any X; never a "burn blood" effect of the card's text
+/// (LSJ 20090107, ANK 20210226).
+pub static DRAGOS: VampireDef = VampireDef {
+    name: "Dragos",
+    printed: &[own(Stat::BloodCostOff, i8::MAX, &[R::PlayedAsCombat])],
+    ..VAMP
+};
+
+/// "Sabbat: +1 bleed." Merged: `DYLAN_MERGED`.
+pub static DYLAN: VampireDef = VampireDef {
+    name: "Dylan",
+    printed: RODOLFO.printed,
+    ..VAMP
+};
+
+/// Merged Dylan (rulebook "Advanced"): the base card's +1 bleed, the
+/// advanced card's stealth on bleeds and +1 strength; Red List and infernal
+/// generated.
+pub static DYLAN_MERGED: VampireDef = VampireDef {
+    name: "Dylan",
+    adv: true,
+    printed: &[
+        own(Stat::Bleed, 1, &[]),
+        own(Stat::Stealth, 1, &[R::IsBleed]),
+        own(Stat::Strength, 1, &[]),
+    ],
+    ..VAMP
+};
+
+/// "Sabbat bishop: Ellen can enter combat with any locked minion controlled
+/// by your predator or prey as a Ⓓ action." Glycon's on Ebanezer's
+/// neighbours, re-checked as it resolves: unlocked by then, a fizzle (ANK
+/// 20210124). Bishop generated.
+pub static ELLEN_FENCE: VampireDef = VampireDef {
+    name: "Ellen Fence, the Tracker",
+    abilities: &[enter_combat(&[
+        R::ControlledByPredatorOrPrey,
+        R::ActorReady,
+        R::TargetLocked,
+    ])],
+    ..VAMP
+};
+
+/// "Sabbat: Any Gangrel antitribu can enter combat with Huang as a Ⓓ
+/// action." Margarite's: another Methuselah's Gangrel antitribu, an action
+/// requiring one (LSJ 20080604), Huang ready (rules-qa 122.118).
+pub static HUANG_BLOOD_CULTIST: VampireDef = VampireDef {
+    name: "Huang, Blood Cultist",
+    abilities: &[ModeDef {
+        target: target(
+            TargetKind::Minion,
+            &[R::TargetIsHost, R::NotControlled, R::ActorReady],
+        ),
+        ..mode_of(
+            &[Window::ActionDeclare],
+            Actor::OtherMethuselahsMinion,
+            &[R::ActorVampire, R::ActorClan("Gangrel antitribu")],
+            &[
+                Effect::DeclareAction(ActionKind::Ability),
+                Effect::EnterCombatWithTarget,
+            ],
+        )
+    }],
+    ..VAMP
+};
+
+/// "Sabbat: Hugo gets -1 intercept against Lasombra and Tzimisce." Richard
+/// Tauber's (rules-qa 80.2).
+pub static HUGO: VampireDef = VampireDef {
+    name: "Hugo",
+    printed: RICHARD_TAUBER.printed,
+    ..VAMP
+};
+
+/// "Sabbat: If Idalia performs a successful equip action, she can unlock
+/// during the next discard phase." Szechenyi Jolán's: that turn's discard
+/// phase, once, while locked (rules-qa 69.9, 48.7); any equip action of
+/// hers, a fizzle counting (56.1, 127.233).
+pub static IDALIA: VampireDef = VampireDef {
+    name: "Idalia, Prophet of Guadalajara",
+    abilities: &[mode_of(
+        &[Window::DiscardPhase],
+        Actor::Host,
+        &[R::HostLocked, R::ActorEquipActionThisTurn],
+        &[Effect::UnlockActor],
+    )],
+    ..VAMP
+};
+
+/// "Sabbat: During the first round of each combat, Jacko gets 1 optional
+/// additional strike not counting against the limit." Joaquin Murietta's,
+/// unlimited as Chun Hei's.
+pub static JACKO: VampireDef = VampireDef {
+    name: "Jacko",
+    abilities: &[ability(
+        &[Window::CombatAdditionalStrike],
+        Actor::Host,
+        &[R::FirstRound],
+        Limit::PerCombat,
+        &[Effect::AdditionalStrikes {
+            n: 1,
+            limited: false,
+        }],
+    )],
+    ..VAMP
+};
+
+/// "Once each combat, Lambach can burn 1 blood to make the damage from his
+/// hand strikes aggravated for the current round": Bajazet's (RTR 19960112).
+const LAMBACH_AGGRAVATES: ModeDef = ability(
+    &[Window::CombatUntimed],
+    Actor::Host,
+    &[R::HostBloodAtLeast(1)],
+    Limit::PerCombat,
+    &[Effect::HostBurnBlood(1), Effect::AggravatedHands],
+);
+
+/// "[MERGED] Lambach can unlock after successfully performing an action to
+/// put a vampire in play": Keegan's after-resolution unlock (a fizzle
+/// counting, ANK 20220218), on the actions the Sterile trait bars.
+const LAMBACH_UNLOCK: ModeDef = mode_of(
+    &[Window::ActionAfterResolution],
+    Actor::Host,
+    &[
+        R::ActorActing,
+        R::ActionSuccessful,
+        R::ActionPutsVampireInPlay,
+        R::HostLocked,
+    ],
+    &[Effect::UnlockActor],
+);
+
+/// "Sabbat cardinal: Once each combat, Lambach can burn 1 blood to make the
+/// damage from his hand strikes aggravated for the current round. +1
+/// strength." Cardinal generated. Merged: `LAMBACH_MERGED`.
+pub static LAMBACH: VampireDef = VampireDef {
+    name: "Lambach",
+    printed: &[own(Stat::Strength, 1, &[])],
+    abilities: &[LAMBACH_AGGRAVATES],
+    ..VAMP
+};
+
+/// Merged Lambach (rulebook "Advanced"): the base card's aggravation and
+/// strength, the advanced card's Eye search and its [MERGED] unlock;
+/// Independent with 2 votes, the advanced card's (ANK 20180524).
+pub static LAMBACH_MERGED: VampireDef = VampireDef {
+    name: "Lambach",
+    adv: true,
+    printed: LAMBACH.printed,
+    abilities: &[LAMBACH_ADV.abilities[0], LAMBACH_AGGRAVATES, LAMBACH_UNLOCK],
+    ..VAMP
+};
+
+/// "Sabbat: Allies and retainers requiring a Tzimisce or Vicissitude [vic]
+/// cost the Tailor -1 blood or pool. +1 bleed." Dr. Oliver Genet's shape,
+/// one reduction even with both; however it is put in play (ANK 20210913).
+pub static LITTLE_TAILOR_OF_PRAGUE: VampireDef = VampireDef {
+    name: "Little Tailor of Prague",
+    printed: &[
+        own(
+            Stat::CostOff,
+            1,
+            &[
+                R::PlayedCard(CardFilter::AllyOrRetainer),
+                R::AnyOf(&[
+                    &[R::PlayedCard(CardFilter::Clan("Tzimisce"))],
+                    &[R::PlayedRequiresDiscipline("vic")],
+                ]),
+            ],
+        ),
+        own(Stat::Bleed, 1, &[]),
+    ],
+    ..VAMP
+};
+
+/// "Sabbat: Luther gets +1 bleed when bleeding a Methuselah who controls a
+/// ready Pander." The bled Methuselah as the bleed resolves (rules-qa 50.3).
+pub static LUTHER: VampireDef = VampireDef {
+    name: "Luther",
+    printed: &[own(
+        Stat::Bleed,
+        1,
+        &[R::TargetSeatControlsReadyClan {
+            clans: &["Pander"],
+            not: false,
+        }],
+    )],
+    ..VAMP
+};
+
+/// "Sabbat: If March is diablerized, no blood hunt can be called." Harlan
+/// Graves's (rules-qa 113.18).
+pub static MARCH_HALCYON: VampireDef = VampireDef {
+    name: "March Halcyon",
+    printed: &[own(Stat::NoBloodHuntIfDiablerized, 1, &[])],
+    ..VAMP
+};
+
+/// "Sabbat priscus: Cards requiring Vicissitude [vic] cost Meshenka -1
+/// blood." The Dracon's. Priscus generated.
+pub static MESHENKA: VampireDef = VampireDef {
+    name: "Meshenka",
+    printed: &[own(
+        Stat::BloodCostOff,
+        1,
+        &[R::PlayedRequiresDiscipline("vic")],
+    )],
+    ..VAMP
+};
+
+/// "Sabbat: +1 strength."
+pub static MURIEL_FOUCADE: VampireDef = VampireDef {
+    name: "Muriel Foucade",
+    printed: CALEBOS.printed,
+    ..VAMP
+};
+
+/// "Sabbat: Peter gets +1 bleed when bleeding a Methuselah who controls a
+/// ready Ventrue." Brunhilde's: the clan named, not Ventrue antitribu.
+pub static PETER_BLAINE: VampireDef = VampireDef {
+    name: "Peter Blaine",
+    printed: &[BRUNHILDE_BASE.printed[0]],
+    ..VAMP
+};
+
+/// "Sabbat: If Rigby attempts to block a Sabbat vampire and fails, move 1
+/// blood from Rigby to one of your predator's bishops who is not at full
+/// capacity (if any)." She fails as blocks end without her block, declined
+/// or another minion's, before resolution, once an action (LSJ 20001219); a
+/// bishop of her controller's predator, torpid too, her controller's pick.
+pub static RIGBY: VampireDef = VampireDef {
+    name: "Rigby, Crusade Vanguard",
+    printed: &[own(Stat::FailedBlockBloodToPredatorsBishop, 1, &[])],
+    ..VAMP
+};
+
+/// "Sabbat Archbishop of Philadelphia: Salinger can enter combat with a
+/// Lasombra or Tzimisce as a Ⓓ action. +1 bleed." Anka's, either clan.
+/// Archbishop generated.
+pub static SALINGER: VampireDef = VampireDef {
+    name: "Salinger",
+    printed: &[own(Stat::Bleed, 1, &[])],
+    abilities: &[enter_combat(&[
+        R::NotControlled,
+        R::ActorReady,
+        R::AnyOf(&[&[R::TargetClan("Lasombra")], &[R::TargetClan("Tzimisce")]]),
+    ])],
+    ..VAMP
+};
+
+/// "Sabbat bishop: Damage from Samantha's hand strikes is aggravated. She
+/// gets +1 intercept against Lasombra." The acting minion's clan, read live
+/// (Adri's). Bishop generated.
+pub static SAMANTHA: VampireDef = VampireDef {
+    name: "Samantha",
+    printed: &[
+        own(Stat::AggravatedHandStrikes, 1, &[]),
+        own(Stat::Intercept, 1, &[R::OpponentClan("Lasombra")]),
+    ],
+    ..VAMP
+};
+
+/// "Sabbat: Sarah gets -1 stealth during actions directed at a Methuselah
+/// (or a card they control) controlling a ready bishop or archbishop."
+/// Sela's reading (rules-qa 84.14, 126.170): any of the action's targets,
+/// those two titles only, effective and ready, read live.
+pub static SARAH_BRANDO: VampireDef = VampireDef {
+    name: "Sarah Brando",
+    printed: &[own(
+        Stat::Stealth,
+        -1,
+        &[R::TargetSeatControlsReadyTitled(&[
+            TitleClass::Bishop,
+            TitleClass::Archbishop,
+        ])],
+    )],
+    ..VAMP
+};
+
+/// "Sabbat Archbishop of Mexico City: Stravinsky gets an additional +1
+/// bleed against a Methuselah who controls a younger ready Tzimisce. +1
+/// bleed." Queen Anne's: the bled Methuselah as the bleed resolves
+/// (rules-qa 50.3), younger than Stravinsky by capacity, read live.
+/// Archbishop generated.
+pub static STRAVINSKY: VampireDef = VampireDef {
+    name: "Stravinsky",
+    printed: &[
+        own(Stat::Bleed, 1, &[]),
+        own(
+            Stat::Bleed,
+            1,
+            &[R::TargetSeatControlsYoungerReadyClan("Tzimisce")],
+        ),
+    ],
+    ..VAMP
+};
+
+/// "After Sela becomes an archbishop, each ready bishop controlled by your
+/// prey burns 1 blood": as she becomes the effective holder of one, not one
+/// already (LSJ 20031117; rules-digest §3.15).
+const SELA_ARCHBISHOP: Rider = Rider {
+    hook: Hook::HostBecomesTitled(TitleClass::Archbishop),
+    scope: RiderScope::Every,
+    requires: &[],
+    effects: &[Effect::PreyReadyTitledBurnBlood {
+        title: TitleClass::Bishop,
+        n: 1,
+    }],
+};
+
+/// "Sabbat bishop: After Sela becomes an archbishop, each ready bishop
+/// controlled by your prey burns 1 blood. +1 bleed." Her base card in play
+/// merged makes her one, the advanced card in play merged not (LSJ
+/// 20031117); her controller's prey as it resolves, the bishop title only,
+/// effective and ready (rules-qa 126.170). Merged: `SELA_MERGED`.
+pub static SELA: VampireDef = VampireDef {
+    name: "Sela",
+    printed: RODOLFO.printed,
+    riders: &[SELA_ARCHBISHOP],
+    ..VAMP
+};
+
+/// Merged Sela (rulebook "Advanced"): the base card's +1 bleed and
+/// archbishop rider, the advanced card's stealth; Archbishop of Rome, the
+/// advanced card's title (ANK 20180524).
+pub static SELA_MERGED: VampireDef = VampireDef {
+    name: "Sela",
+    adv: true,
+    printed: &[SELA_STEALTH, own(Stat::Bleed, 1, &[])],
+    riders: &[SELA_ARCHBISHOP],
+    ..VAMP
+};
+
+/// "Sabbat: Talley gets +1 intercept during actions directed at another
+/// minion you control." Durok's: any one of the action's targets (RTR
+/// 20080808, RTR 20081119), not Talley himself, a torpid one too.
+pub static TALLEY: VampireDef = VampireDef {
+    name: "Talley, The Hound",
+    printed: &[own(Stat::Intercept, 1, &[R::DirectedAtYourOtherMinion])],
+    ..VAMP
+};
+
+/// "Sabbat: Vasantasena gets +1 stealth during bleed actions directed at a
+/// Methuselah controlling no ready titled vampire. +1 bleed." Rain's on her
+/// bleeds (rules-qa 122.151).
+pub static VASANTASENA: VampireDef = VampireDef {
+    name: "Vasantasena",
+    printed: &[
+        own(
+            Stat::Stealth,
+            1,
+            &[
+                R::IsBleed,
+                R::TargetSeatControlsNoReadyTitled(&[TitleClass::Any]),
+            ],
+        ),
+        own(Stat::Bleed, 1, &[]),
+    ],
+    ..VAMP
+};
+
+/// "Sabbat bishop: If Violet successfully inflicts 2 or more damage with a
+/// hand strike to an opposing vampire in combat, that vampire gets -1
+/// capacity at the end of combat." One strike's damage left after
+/// prevention (rules-qa 116.138), a Bundi's a hand strike (LSJ 20090902);
+/// once a combat, as it ends, before a Psyche! combat (LSJ 20020915).
+/// Bishop generated.
+pub static VIOLET_TREMAIN: VampireDef = VampireDef {
+    name: "Violet Tremain",
+    printed: &[own(Stat::HandStrikeShrinksCapacity, 2, &[])],
+    ..VAMP
+};
+
+/// "Sabbat: When you burn the Edge for a vote, you gain an additional
+/// vote." Fiorenza Savona's: his controller's, in torpor too (D25).
+pub static VINCENT_DAY: VampireDef = VampireDef {
+    name: "Vincent Day, Paladin and Paragon",
+    printed: &[own(Stat::EdgeVoteBonus, 1, &[])],
     ..VAMP
 };
 

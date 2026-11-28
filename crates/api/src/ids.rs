@@ -1017,6 +1017,13 @@ ids!(
         /// Fata Amria: `seat` may burn `card` on `minion` instead of
         /// unlocking it as normal (`burn_in_play`), or unlock it (`pass`).
         MayBurnInsteadOfUnlock,
+        /// Guardian Ghoul: another Methuselah's card would burn `seat`'s
+        /// location `card`: one of their Guardian Ghouls burned instead
+        /// (`burn_in_play`), or the location (`pass`).
+        MayBurnAllyForLocation,
+        /// Goth Band: the card `seat` controls its counter goes to, named
+        /// as the action is announced (`choose_card`).
+        CounterDestination,
         /// Target Hand: `seat` may burn a weapon `minion` has
         /// (`burn_in_play`), or none (`pass`).
         MayBurnWeapon,
@@ -1202,6 +1209,15 @@ ids!(
         /// The clan, any other than `minion`'s, its action names as it is
         /// declared (`choose_clan`; Qadir ul-Ghani).
         NameClan,
+        /// Malkavian Time Auction: `seat` bids pool for control of `minion`
+        /// or `card` (`set_x`), above `about.seat`'s high bid of `about.n`
+        /// if any, or passes (`pass`).
+        TimeAuction,
+        /// Reliquary: Shango Remains entering play: `seat` removes from the
+        /// game a vampire of their ash heap (`ash_vampire`) or, for
+        /// `about.n` pool, of their uncontrolled region (`slot`), or burns
+        /// `card` (`pass`).
+        RemoveClanVampireOrBurn,
     }
 );
 ids!(

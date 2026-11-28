@@ -159,6 +159,7 @@ pub struct CardLedger {
     pub host: Option<MinionId>,
     pub locked: bool,
     pub counters: u8,
+    pub vandal: u8,
     pub controller: SeatId,
 }
 
@@ -237,6 +238,7 @@ impl Engine {
                         host: c.host,
                         locked: c.locked,
                         counters: c.counters,
+                        vandal: c.vandal.0,
                         controller: st.card_controller(CardId(i as u32)),
                     })
                 })

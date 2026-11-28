@@ -268,6 +268,10 @@ fn no_todo_in_code() {
 /// stale.
 const DURING_ONCE_ELSEWHERE: &[(&str, &str)] = &[
     (
+        "HUNT_CLUB",
+        "\"may not cast votes or ballots during a referendum\" a bar on its bearer's votes, no ability",
+    ),
+    (
         "QUFUR_AM_HERU",
         "\"during your next influence phase\" one move out of the ash heap, no ability (GameState::ash_returns: one card, gone once moved)",
     ),
@@ -416,6 +420,10 @@ const DURING_ONCE_ELSEWHERE: &[(&str, &str)] = &[
     (
         "SHOTGUN_RITUAL",
         "a combat card's permission for its round (Lasting::FirstRoundSorceryStrikes), no ability",
+    ),
+    (
+        "TWISTING_THE_KNIFE",
+        "\"only one … may be played … during a strike phase\": its play's Limit::PerExchange, no ability",
     ),
 ];
 

@@ -30,6 +30,7 @@ MINI_PRECON_SETS = ["New Blood", "New Blood II", "New Blood III"]
 # A clan named in a title, in its V5 form (rules-digest §1: Kasim Bayar's
 # "Assamite Justicar" is the Banu Haqim Justicar's title).
 V5_CLAN = {"Assamite": "Banu Haqim"}
+CITY_SPELLING = {"Washington, DC": "Washington, D.C."}
 
 # Some advanced printings open with "Advanced, " (Alan Sovereign, Jessica):
 # the crypt's `adv` flag already says so.
@@ -92,6 +93,9 @@ def parse(card):
     if m.group(2):
         # "Washington, D.C.": an abbreviation keeps its last dot.
         city = m.group(3) + ("." if re.search(r"\b[A-Z]\.[A-Z]$", m.group(3)) else "")
+        # Emerson Bridges prints "Washington, DC": the city of Praxis Seizure:
+        # Washington, D.C. and the other D.C. princes.
+        city = CITY_SPELLING.get(city, city)
         title = f'Title::{m.group(2)}("{city}")'
     elif m.group(4):
         title = "Title::Primogen"

@@ -2089,6 +2089,7 @@ static PER_MINION_REFERENDUM: ReferendumDef = ReferendumDef {
     effect: RefEffect::BurnPerMinion {
         of: PerMinion::Any,
         n: 1,
+        base: 0,
     },
     grants: &[],
     non_anarch_titles_minus: false,
@@ -2118,6 +2119,7 @@ static PER_LOCKED_MINION_REFERENDUM: ReferendumDef = ReferendumDef {
     effect: RefEffect::BurnPerMinion {
         of: PerMinion::Locked,
         n: 1,
+        base: 0,
     },
     grants: &[],
     non_anarch_titles_minus: false,
@@ -2658,7 +2660,7 @@ pub static VOTER_CAPTIVATION: CardDef = CardDef {
     ..CARD
 };
 
-pub static DEFS: [&CardDef; 2215] = [
+pub static DEFS: [&CardDef; 2359] = [
     &TAUNT_THE_CAGED_BEAST,
     &PETRA_RESONANCE,
     &WAITING_GAME,
@@ -4881,6 +4883,150 @@ pub static DEFS: [&CardDef; 2215] = [
     &GUARD_DUTY,
     &HAUNT,
     &JAR_THE_SOUL,
+    &BEYOND_REPROACH,
+    &BLOOD_SIEGE,
+    &CODE_OF_MILAN_SUSPENDED,
+    &CONSANGUINEOUS_CONDEMNATION,
+    &CORRUPTIONS_PURGE,
+    &CRUSADE_ATLANTA,
+    &CRUSADE_HOUSTON,
+    &CRUSADE_MEXICO_CITY,
+    &INVESTITURE,
+    &LEGACY_OF_PANDER,
+    &MARK_OF_THE_DAMNED,
+    &PRAXIS_SEIZURE_AMSTERDAM,
+    &PRAXIS_SEIZURE_DUBLIN,
+    &PRAXIS_SEIZURE_FRANKFURT,
+    &PRAXIS_SEIZURE_LONDON,
+    &PRAXIS_SEIZURE_ATHENS,
+    &PRAXIS_SEIZURE_BERLIN,
+    &PRAXIS_SEIZURE_BRUSSELS,
+    &PRAXIS_SEIZURE_CAIRO,
+    &PRAXIS_SEIZURE_GENEVA,
+    &PRAXIS_SEIZURE_GLASGOW,
+    &PRAXIS_SEIZURE_MONACO,
+    &PRAXIS_SEIZURE_PARIS,
+    &PRAXIS_SEIZURE_STOCKHOLM,
+    &PRAXIS_SEIZURE_ISTANBUL,
+    &PRAXIS_SEIZURE_VENICE,
+    &PRAXIS_SOLOMON,
+    &REGAINING_THE_UPPER_HAND,
+    &SCREW_THE_MASQUERADE,
+    &TRADITION_UPHELD,
+    &TREATY_OF_TYRE_ENFORCED,
+    &WRATH_OF_THE_INNER_CIRCLE,
+    &DESTRUCTIVE_SECRETS,
+    &IMPERIAL_DECREE,
+    &PASSION,
+    &REGENERATION,
+    &RELEASE_OF_THE_SHACKLED_SOUL,
+    &SUMMON_THE_ABYSS,
+    &VAULDERIE,
+    &WAVE_OF_INSANITY,
+    &SHADOW_TWIN,
+    &CARRION_COFFIN,
+    &DEATH_PACT,
+    &JUDGMENT_DEATH_TO_THE_BRUJAH,
+    &MASOCHISM,
+    &TRIOLES_REVENGE,
+    &THANKS_FOR_THE_DONATION,
+    &AGGRESSIVE_TACTICS,
+    &ARTISTICALLY_INEPT,
+    &BESTIAL_VISAGE,
+    &BRUJAH_FRENZY,
+    &CHILDREN_OF_OSIRIS,
+    &CONVERGENCE,
+    &CULTIVATED_BLOOD_SHORTAGE,
+    &DETECTION,
+    &GANGREL_ATAVISM,
+    &GIOVANNI_DISCRIMINATION,
+    &GOODNIGHT_SWEET_PRINCE,
+    &HUNT_CLUB,
+    &INFAMOUS_WARLOCK,
+    &LETTER_FROM_VIENNA,
+    &ALTERNATE_PERSONALITY,
+    &PARANOIA,
+    &MALKAVIAN_SEVEN_MISERIES,
+    &NOSFERATU_HOSTING,
+    &OATH_OF_LOYALTY,
+    &OBSESSION,
+    &OUT_OF_CONTROL,
+    &POLICE_DEPARTMENT,
+    &POWERBASE_NEW_YORK,
+    &TRAGIC_LOVE_AFFAIR,
+    &TREATY_OF_LAIBACH,
+    &TWISTED_FOREST,
+    &UNACCEPTABLE_APPEARANCE,
+    &WHISPERS_OF_THE_NICTUKU,
+    &VICISSITUDE_POISONING,
+    &PERE_LACHAISE,
+    &MALKAVIAN_TIME_AUCTION,
+    &POLITICAL_SEIZURE,
+    &SHOCK_TROOPS,
+    &KHEREBUTU,
+    &LYNDHURST_ESTATE,
+    &ORDER_OF_HERMES_CABAL,
+    &OUTCAST_MAGE,
+    &RPG_LAUNCHER,
+    &SACRE_COEUR_CATHEDRAL,
+    &SCAPELLI,
+    &SHADE,
+    &MEHEMET,
+    &TARA,
+    &WALKS_WITH_MIGHT,
+    &WEREWOLF_PACK,
+    &RELIQUARY_SHANGO_REMAINS,
+    &SHACKLES_OF_ENKIDU,
+    &ADAPTABILITY,
+    &ARMS_OF_THE_ABYSS,
+    &CALL_THE_LAMPREY,
+    &CHANNELING_THE_BEAST,
+    &EYES_OF_THE_SERPENT,
+    &FADE_FROM_VIEW,
+    &FLESHCRAFT,
+    &GROWING_FURY,
+    &MOVEMENT_OF_THE_MIND,
+    &OPEN_GRATE,
+    &QUICK_EXIT,
+    &WELL_AIMED_CAR,
+    &ARCANUM_INVESTIGATOR,
+    &BASTARD_SWORD,
+    &THE_BRUISERS,
+    &CHAINSAW,
+    &FORTUNE_TELLER,
+    &GHOULED_STREET_THUG,
+    &CONFLICT_OF_INTERESTS,
+    &THE_DEADLIEST_SIN,
+    &EYES_OF_THE_DEAD,
+    &EYES_OF_THE_NIGHT,
+    &IMMACULATE_VITAE,
+    &MISTAKEN_IDENTITY,
+    &BLOODFORM,
+    &FIRE_IN_THE_BLOOD,
+    &BODY_OF_SUN,
+    &MACHINE_BLITZ,
+    &UP_YOURS,
+    &BLOOD_OF_ACID,
+    &MERCY_FOR_THE_WEAK,
+    &MUMMIFY,
+    &NOSFERATU_PUTRESCENCE,
+    &SHADOW_OF_THE_WOLF,
+    &WEAKNESS,
+    &REFORM_BODY,
+    &TWISTING_THE_KNIFE,
+    &PRIMAL_INSTINCTS,
+    &BLOOD_BROTHER_AMBUSH,
+    &CARDINAL_SIN_FAILURE_OF_MISSION,
+    &INNOCENT_BYSTANDER,
+    &WALK_THROUGH_ARCADIA,
+    &DARTMOOR_ENGLAND,
+    &JACKAL,
+    &FAITHFUL_SERVANT,
+    &GARGOYLE_SLAVE,
+    &INVERARAY_SCOTLAND,
+    &THE_CRIMSON_SENTINEL,
+    &GUARDIAN_GHOUL,
+    &GOTH_BAND,
 ];
 
 // ---- Cards in play with riders and granted actions -------------------------
@@ -8009,6 +8155,7 @@ macro_rules! justicar_referendum {
                 equipment: false,
                 unlocks_caller: false,
                 blood: 0,
+                loses_title: false,
             },
             grants: &[VoteGrant {
                 voters: Voters::Clan($clan),
@@ -8092,6 +8239,7 @@ static ARCHON_REFERENDUM: ReferendumDef = ReferendumDef {
         equipment: false,
         unlocks_caller: false,
         blood: 0,
+        loses_title: false,
     },
     grants: &[],
     non_anarch_titles_minus: false,
@@ -9949,6 +10097,15 @@ pub static REWILDING: CardDef = CardDef {
 const fn strength_on_bearer(n: i8) -> Effect {
     Effect::Layer(Modifier::Bearer {
         stat: Stat::Strength,
+        n,
+        during: &[],
+        who: Bearer::Any,
+    })
+}
+
+const fn stealth_on_bearer(n: i8) -> Effect {
+    Effect::Layer(Modifier::Bearer {
+        stat: Stat::Stealth,
         n,
         during: &[],
         who: Bearer::Any,
@@ -16827,6 +16984,7 @@ static CARDINAL_BENEDICTION_REFERENDUM: ReferendumDef = ReferendumDef {
         equipment: false,
         unlocks_caller: false,
         blood: 0,
+        loses_title: false,
     },
     grants: &[],
     non_anarch_titles_minus: false,
@@ -21869,6 +22027,7 @@ const ASH_PLAY_WINDOWS: &[Window] = &[
     Window::CombatBeforeResolution,
     Window::CombatDamagePrevention,
     Window::CombatGoingToTorpor,
+    Window::CombatDamageLanding,
     Window::CombatAdditionalStrike,
     Window::CombatPress,
     Window::CombatEndOfRound,
@@ -24309,6 +24468,7 @@ static ANATHEMA_REFERENDUM: ReferendumDef = ReferendumDef {
         equipment: false,
         unlocks_caller: false,
         blood: 0,
+        loses_title: false,
     },
     grants: &[],
     non_anarch_titles_minus: false,
@@ -25525,7 +25685,7 @@ pub static ARSON: CardDef = CardDef {
 /// "[qui] Ⓓ Burn an equipment or location on a minion controlled by your
 /// predator or prey. [QUI] Ⓓ Bleed with +2 bleed." (1 blood.) Directed at
 /// the card's controller (LSJ 20090324); a location on a minion is a
-/// locquipment, an equipment card.
+/// locquipment in play (LSJ 20080114).
 pub static LOSS: CardDef = CardDef {
     name: "Loss",
     modes: &[
@@ -25534,7 +25694,12 @@ pub static LOSS: CardDef = CardDef {
             target(
                 TargetKind::Card,
                 &[
-                    Requirement::TargetCard(CardFilter::Type(CardType::Equipment)),
+                    Requirement::AnyOf(&[
+                        &[Requirement::TargetCard(CardFilter::Type(
+                            CardType::Equipment,
+                        ))],
+                        &[Requirement::TargetCard(CardFilter::Location)],
+                    ]),
                     Requirement::TargetOnPredatorOrPreyMinion,
                 ],
             ),
@@ -26529,8 +26694,8 @@ pub static MOLOTOV_COCKTAIL: CardDef = CardDef {
 /// employer is about to be burned, their controller can put Charnas on
 /// another minion." (Tremere.) An employ action whatever its target (ANK
 /// 20230408), on the target only when played (else on the playing minion,
-/// LSJ 20090824); the unlock damage out of combat. No employer's effect in
-/// the pool damages its own retainer: the immunity has nothing to stop yet
+/// LSJ 20090824); the unlock damage out of combat. Its employer's damage
+/// (Shadow Twin, Cryptic Mission) skips it, the action still successful
 /// (RTR 19941109). Moved on, it follows its new employer's controller; an
 /// ousted controller's is removed with their cards (ANK 20180408).
 pub static CHARNAS_THE_IMP: CardDef = CardDef {
@@ -26540,6 +26705,7 @@ pub static CHARNAS_THE_IMP: CardDef = CardDef {
         ..employ(&[
             Effect::DeclareAction(ActionKind::Employ),
             Effect::EmployRetainer { life: 1 },
+            Effect::ImmuneToHostDamage,
         ])
     }],
     riders: &[
@@ -26681,6 +26847,7 @@ static ALASTOR_REFERENDUM: ReferendumDef = ReferendumDef {
         equipment: true,
         unlocks_caller: false,
         blood: 0,
+        loses_title: false,
     },
     grants: &[],
     non_anarch_titles_minus: false,
@@ -28882,6 +29049,7 @@ static PRAXIS_SEIZURE_YORK_REFERENDUM: ReferendumDef = ReferendumDef {
     effect: RefEffect::PutOnCaller {
         unlocks_if: None,
         may: false,
+        locks_clan_unless_of: None,
     },
     grants: &[],
     non_anarch_titles_minus: false,
@@ -30943,6 +31111,7 @@ static CRUSADE_CHICAGO_REFERENDUM: ReferendumDef = ReferendumDef {
     effect: RefEffect::PutOnCaller {
         unlocks_if: None,
         may: false,
+        locks_clan_unless_of: None,
     },
     grants: &[],
     non_anarch_titles_minus: false,
@@ -30973,6 +31142,7 @@ static CRUSADE_ISTANBUL_REFERENDUM: ReferendumDef = ReferendumDef {
     effect: RefEffect::PutOnCaller {
         unlocks_if: Some("Tzimisce"),
         may: false,
+        locks_clan_unless_of: None,
     },
     grants: &[],
     non_anarch_titles_minus: false,
@@ -31003,6 +31173,7 @@ static CRUSADE_LONDON_REFERENDUM: ReferendumDef = ReferendumDef {
     effect: RefEffect::PutOnCaller {
         unlocks_if: Some("Nosferatu antitribu"),
         may: false,
+        locks_clan_unless_of: None,
     },
     grants: &[],
     non_anarch_titles_minus: false,
@@ -35824,6 +35995,7 @@ static HIDING_IN_THE_OPEN_REFERENDUM: ReferendumDef = ReferendumDef {
     effect: RefEffect::PutOnCaller {
         unlocks_if: None,
         may: false,
+        locks_clan_unless_of: None,
     },
     grants: &[],
     non_anarch_titles_minus: false,
@@ -36042,6 +36214,7 @@ static KUTA_REFERENDUM: ReferendumDef = ReferendumDef {
         equipment: false,
         unlocks_caller: false,
         blood: 0,
+        loses_title: false,
     },
     grants: &[],
     non_anarch_titles_minus: false,
@@ -36751,6 +36924,7 @@ static CRUSADE_AMSTERDAM_REFERENDUM: ReferendumDef = ReferendumDef {
     effect: RefEffect::PutOnCaller {
         unlocks_if: Some("Ventrue antitribu"),
         may: false,
+        locks_clan_unless_of: None,
     },
     grants: &[],
     non_anarch_titles_minus: false,
@@ -36782,6 +36956,7 @@ static CRUSADE_BERLIN_REFERENDUM: ReferendumDef = ReferendumDef {
     effect: RefEffect::PutOnCaller {
         unlocks_if: Some("Lasombra"),
         may: false,
+        locks_clan_unless_of: None,
     },
     grants: &[],
     non_anarch_titles_minus: false,
@@ -36812,6 +36987,7 @@ static CRUSADE_DUBLIN_REFERENDUM: ReferendumDef = ReferendumDef {
     effect: RefEffect::PutOnCaller {
         unlocks_if: Some("Gangrel antitribu"),
         may: false,
+        locks_clan_unless_of: None,
     },
     grants: &[],
     non_anarch_titles_minus: false,
@@ -36843,6 +37019,7 @@ static CRUSADE_FRANKFURT_REFERENDUM: ReferendumDef = ReferendumDef {
     effect: RefEffect::PutOnCaller {
         unlocks_if: None,
         may: false,
+        locks_clan_unless_of: None,
     },
     grants: &[],
     non_anarch_titles_minus: false,
@@ -36873,6 +37050,7 @@ static CRUSADE_GENEVA_REFERENDUM: ReferendumDef = ReferendumDef {
     effect: RefEffect::PutOnCaller {
         unlocks_if: Some("Malkavian antitribu"),
         may: false,
+        locks_clan_unless_of: None,
     },
     grants: &[],
     non_anarch_titles_minus: false,
@@ -36903,6 +37081,7 @@ static CRUSADE_PARIS_REFERENDUM: ReferendumDef = ReferendumDef {
     effect: RefEffect::PutOnCaller {
         unlocks_if: None,
         may: false,
+        locks_clan_unless_of: None,
     },
     grants: &[],
     non_anarch_titles_minus: false,
@@ -36933,6 +37112,7 @@ static CRUSADE_WASHINGTON_DC_REFERENDUM: ReferendumDef = ReferendumDef {
     effect: RefEffect::PutOnCaller {
         unlocks_if: Some("Ventrue antitribu"),
         may: false,
+        locks_clan_unless_of: None,
     },
     grants: &[],
     non_anarch_titles_minus: false,
@@ -37943,6 +38123,7 @@ static FIREBRAND_REFERENDUM: ReferendumDef = ReferendumDef {
     effect: RefEffect::PutOnCaller {
         unlocks_if: None,
         may: false,
+        locks_clan_unless_of: None,
     },
     grants: &[],
     non_anarch_titles_minus: false,
@@ -38454,6 +38635,7 @@ static SWEEPER_REFERENDUM: ReferendumDef = ReferendumDef {
         equipment: false,
         unlocks_caller: false,
         blood: 0,
+        loses_title: false,
     },
     grants: &[],
     non_anarch_titles_minus: false,
@@ -38798,6 +38980,7 @@ pub static CHURCH_OF_THE_ORDER_OF_ST_BLAISE: CardDef = CardDef {
                 Requirement::TargetCard(CardFilter::Location),
                 Requirement::Controlled,
                 Requirement::TargetUsesCounters,
+                Requirement::TargetCounterRoom,
             ],
         ),
         ..mode_of(
@@ -41195,7 +41378,11 @@ pub static HALITO_NEGRO: CardDef = CardDef {
                     ranged: true,
                     aggravated: false,
                 }),
-                Effect::RetainerDamageWithStrike(1),
+                Effect::RetainerDamageWithStrike {
+                    n: 1,
+                    aggravated: false,
+                    own: false,
+                },
             ],
         ),
         combat(
@@ -41207,7 +41394,11 @@ pub static HALITO_NEGRO: CardDef = CardDef {
                     ranged: true,
                     aggravated: false,
                 }),
-                Effect::RetainerDamageWithStrike(2),
+                Effect::RetainerDamageWithStrike {
+                    n: 2,
+                    aggravated: false,
+                    own: false,
+                },
             ],
         ),
     ],
@@ -46025,6 +46216,7 @@ static PERSONA_NON_GRATA_REFERENDUM: ReferendumDef = ReferendumDef {
         equipment: false,
         unlocks_caller: false,
         blood: 0,
+        loses_title: false,
     },
     grants: &[],
     non_anarch_titles_minus: false,
@@ -46066,6 +46258,7 @@ static SCOURGE_REFERENDUM: ReferendumDef = ReferendumDef {
         equipment: false,
         unlocks_caller: true,
         blood: 0,
+        loses_title: false,
     },
     grants: &[],
     non_anarch_titles_minus: false,
@@ -50219,9 +50412,9 @@ pub static FATUUS_MASTERY: CardDef = CardDef {
     ..CARD
 };
 
-const FATUUS_COUNTERS: Effect = Effect::Layer(Modifier::CostSource(
-    CostSource::HostDisciplineCounters("chi"),
-));
+const FATUUS_COUNTERS: Effect = Effect::Layer(Modifier::CostSource(CostSource::HostCounters {
+    discipline: Some("chi"),
+}));
 
 /// "+1 stealth action. Frenzy. [pre] Choose X minions and put this card in
 /// play. Each chosen minion gets an optional press each combat and may enter
@@ -52683,6 +52876,7 @@ static HIEROPHANT_REFERENDUM: ReferendumDef = ReferendumDef {
         equipment: false,
         unlocks_caller: false,
         blood: 0,
+        loses_title: false,
     },
     grants: &[],
     non_anarch_titles_minus: false,
@@ -52737,6 +52931,7 @@ static WARRANT_REFERENDUM: ReferendumDef = ReferendumDef {
         equipment: false,
         unlocks_caller: false,
         blood: 0,
+        loses_title: false,
     },
     grants: &[],
     non_anarch_titles_minus: false,
@@ -53232,6 +53427,7 @@ static CRUSADE_REFERENDUM: ReferendumDef = ReferendumDef {
     effect: RefEffect::PutOnCaller {
         unlocks_if: None,
         may: false,
+        locks_clan_unless_of: None,
     },
     grants: &[],
     non_anarch_titles_minus: false,
@@ -53308,6 +53504,7 @@ static CRUSADE_ROME_REFERENDUM: ReferendumDef = ReferendumDef {
     effect: RefEffect::PutOnCaller {
         unlocks_if: Some("Brujah antitribu"),
         may: true,
+        locks_clan_unless_of: None,
     },
     grants: &[],
     non_anarch_titles_minus: false,
@@ -53526,6 +53723,7 @@ static PERPETUAL_CARE_REFERENDUM: ReferendumDef = ReferendumDef {
     effect: RefEffect::BurnPerMinion {
         of: PerMinion::VampireInTorpor,
         n: 2,
+        base: 0,
     },
     grants: &[],
     non_anarch_titles_minus: false,
@@ -53577,6 +53775,7 @@ static SABBAT_INQUISITOR_REFERENDUM: ReferendumDef = ReferendumDef {
         equipment: false,
         unlocks_caller: false,
         blood: 0,
+        loses_title: false,
     },
     grants: &[],
     non_anarch_titles_minus: false,
@@ -53621,6 +53820,7 @@ pub static SABBAT_INQUISITOR: CardDef = CardDef {
                     Effect::DeclareAction(ActionKind::Ability),
                     Effect::BurnTargetCryptTop {
                         only_vampire_with: Some("tha"),
+                        pool_if: None,
                     },
                 ],
             )
@@ -53692,6 +53892,7 @@ static TEMPLAR_REFERENDUM: ReferendumDef = ReferendumDef {
         equipment: false,
         unlocks_caller: false,
         blood: 0,
+        loses_title: false,
     },
     grants: &[],
     non_anarch_titles_minus: false,
@@ -54261,7 +54462,7 @@ pub static MARIJAVA_GHOUL: CardDef = CardDef {
         Effect::DeclareAction(ActionKind::Employ),
         Effect::EmployRetainer { life: 2 },
         Effect::Layer(Modifier::BearerStealthOnActionsRequiring {
-            discipline: "pre",
+            disciplines: &["pre"],
             n: 1,
             who: Bearer::Any,
         }),
@@ -57763,6 +57964,7 @@ static OVERSEER_REFERENDUM: ReferendumDef = ReferendumDef {
     effect: RefEffect::PutOnCaller {
         unlocks_if: None,
         may: false,
+        locks_clan_unless_of: None,
     },
     grants: &[VoteGrant {
         voters: Voters::Clan("Guruhi"),
@@ -59421,11 +59623,14 @@ pub static CONSCRIPTED_STATUE: CardDef = CardDef {
             &[Window::ActionBlocked],
             Actor::ActingMinion,
             &[],
-            &[Effect::FightsBlockerAsAlly(crate::library::Body {
-                life: 2,
-                strength: 2,
-                bleed: 0,
-            })],
+            &[Effect::FightsBlockerAsAlly {
+                body: crate::library::Body {
+                    life: 2,
+                    strength: 2,
+                    bleed: 0,
+                },
+                press: true,
+            }],
         ),
     ],
     ..CARD
@@ -64319,6 +64524,7 @@ static TRUMPED_UP_CHARGES_REFERENDUM: ReferendumDef = ReferendumDef {
         equipment: false,
         unlocks_caller: false,
         blood: 0,
+        loses_title: false,
     },
     grants: &[],
     non_anarch_titles_minus: false,
@@ -66716,6 +66922,7 @@ pub static COVENANT_OF_BLOOD: CardDef = CardDef {
                 Effect::StealthForSect {
                     sect: Sect::Camarilla,
                     n: -1,
+                    except: false,
                 },
                 Effect::BurnSource,
             ],
@@ -68649,6 +68856,7 @@ static CRUSADE_BARCELONA_REFERENDUM: ReferendumDef = ReferendumDef {
     effect: RefEffect::PutOnCaller {
         unlocks_if: Some("Tremere antitribu"),
         may: false,
+        locks_clan_unless_of: None,
     },
     grants: &[],
     non_anarch_titles_minus: false,
@@ -68680,6 +68888,7 @@ static CRUSADE_BRUSSELS_REFERENDUM: ReferendumDef = ReferendumDef {
     effect: RefEffect::PutOnCaller {
         unlocks_if: Some("Toreador antitribu"),
         may: false,
+        locks_clan_unless_of: None,
     },
     grants: &[],
     non_anarch_titles_minus: false,
@@ -68875,6 +69084,7 @@ static SERAPH_REFERENDUM: ReferendumDef = ReferendumDef {
         equipment: false,
         unlocks_caller: false,
         blood: 2,
+        loses_title: false,
     },
     grants: &[],
     non_anarch_titles_minus: false,
@@ -71612,7 +71822,7 @@ pub static GIUSEPPE_GRAVEDIGGER: CardDef = CardDef {
         Effect::DeclareAction(ActionKind::Employ),
         Effect::EmployRetainer { life: 1 },
         Effect::Layer(Modifier::BearerStealthOnActionsRequiring {
-            discipline: "nec",
+            disciplines: &["nec"],
             n: 1,
             who: Bearer::Vampire,
         }),
@@ -73106,12 +73316,7 @@ pub static KING_OF_THE_MOUNTAIN: CardDef = CardDef {
     ..CARD
 };
 
-const PUTREFACTION_STEALTH: Effect = Effect::Layer(Modifier::Bearer {
-    stat: Stat::Stealth,
-    n: -1,
-    during: &[],
-    who: Bearer::Any,
-});
+const PUTREFACTION_STEALTH: Effect = stealth_on_bearer(-1);
 
 /// "[pre] Strike: combat ends. [thn] Strike: 1 damage. Put this card on
 /// the opposing minion. The minion with this card has -1 stealth. He or she
@@ -74585,5 +74790,4388 @@ pub static JAR_THE_SOUL: CardDef = CardDef {
             ],
         ),
     ],
+    ..CARD
+};
+
+// ---- Round 36: Jyhad to Sabbat War, political actions ----------------------
+
+/// "Requires a prince. If this referendum is successful, put this card in
+/// play. Primogen cannot attempt political actions and get one less vote
+/// during political actions. This card may be burned by a referendum
+/// called by any vampire as a +1 stealth political action." Any
+/// Methuselah's primogen, the effective title read live; the -1 netted
+/// with the vampire's other votes (LSJ 20020507), in political actions'
+/// referendums only (LSJ 20040518).
+pub static BEYOND_REPROACH: CardDef = CardDef {
+    name: "Beyond Reproach",
+    modes: &[political(
+        &[Requirement::ActorTitleIn(&[TitleClass::Prince])],
+        &[
+            Effect::DeclareAction(ActionKind::Political),
+            Effect::CallReferendum(&PUT_IN_PLAY_REFERENDUM),
+            Effect::Layer(Modifier::TitleStat {
+                titled: Titled::In(&[TitleClass::Primogen]),
+                stat: Stat::NoPoliticalActions,
+                n: 1,
+                during: &[],
+            }),
+            Effect::Layer(Modifier::TitleStat {
+                titled: Titled::In(&[TitleClass::Primogen]),
+                stat: Stat::Votes,
+                n: -1,
+                during: &[ActionKind::Political],
+            }),
+        ],
+    )],
+    abilities: &[mode_of(
+        &[Window::ActionDeclarePolitical],
+        Actor::ActingCandidate,
+        &[Requirement::ActorVampire],
+        &[
+            Effect::DeclareAction(ActionKind::Political),
+            Effect::AddStealth(1),
+            Effect::CallReferendum(&BURN_THIS_CARD),
+        ],
+    )],
+    ..CARD
+};
+
+static BLOOD_SIEGE_REFERENDUM: ReferendumDef = ReferendumDef {
+    terms: &[
+        Term::ChooseMinions {
+            filter: &[
+                Requirement::ActorReady,
+                Requirement::TargetVampire,
+                Requirement::ActorSectIn(&[Sect::Sabbat]),
+            ],
+            min: 1,
+            max: 1,
+        },
+        Term::ChooseMinions {
+            filter: &[
+                Requirement::ActorReady,
+                Requirement::TargetVampire,
+                Requirement::ActorTitleIn(&[TitleClass::Prince]),
+            ],
+            min: 1,
+            max: 1,
+        },
+    ],
+    effect: RefEffect::ChosenPrinceLosesCityToChosen,
+    grants: &[],
+    non_anarch_titles_minus: false,
+    titled_minus: false,
+    edge_bonus: 0,
+    only_sect: None,
+};
+
+/// "Requires a archbishop, priscus, cardinal or regent. Title. No action
+/// modifiers can be played during or after this referendum. Choose a ready
+/// Sabbat vampire and a ready prince. Successful referendum means that that
+/// prince loses his or her title; put this card on the Sabbat vampire to
+/// represent the unique Sabbat title of Archbishop of that city. Any ready
+/// vampire can gain votes during this referendum by burning one blood per
+/// vote gained." Any Methuselah's vampires, both re-checked as it passes;
+/// not playable without both (LSJ 20100129, ANK 20191228); an effective
+/// prince only (LSJ 20010621); action modifiers only barred, from the
+/// referendum to the action's end (LSJ 20001109); the votes bought once per
+/// vampire, X blood chosen with the use (Bela Kardoza's, LSJ 20030502).
+pub static BLOOD_SIEGE: CardDef = CardDef {
+    name: "Blood Siege",
+    modes: &[political(
+        &[Requirement::ActorTitleIn(&[
+            TitleClass::Archbishop,
+            TitleClass::Priscus,
+            TitleClass::Cardinal,
+            TitleClass::Regent,
+        ])],
+        &[
+            Effect::DeclareAction(ActionKind::Political),
+            Effect::CallReferendum(&BLOOD_SIEGE_REFERENDUM),
+            Effect::NoActionModifiersRestOfAction,
+            Effect::GrantForReferendum,
+        ],
+    )],
+    abilities: &[ModeDef {
+        terms: Some(Terms::XBlood),
+        limit: Some(Limit::PerReferendumEachUser),
+        ..mode_of(
+            &[Window::Referendum],
+            Actor::AnyMethuselahsMinion,
+            &[
+                Requirement::AnyPollingStep,
+                Requirement::ActorVampire,
+                Requirement::ActorReady,
+            ],
+            &[Effect::ActorBurnsBloodX, Effect::AddVotesX],
+        )
+    }],
+    ..CARD
+};
+
+static CODE_OF_MILAN_SUSPENDED_REFERENDUM: ReferendumDef = ReferendumDef {
+    terms: &[Term::ChooseSeat(SeatFilter::HasEdge)],
+    effect: RefEffect::ChosenBurnsPool(1),
+    grants: &[],
+    non_anarch_titles_minus: false,
+    titled_minus: false,
+    edge_bonus: 0,
+    only_sect: None,
+};
+political!(
+    CODE_OF_MILAN_SUSPENDED,
+    "Code of Milan Suspended",
+    "\"Requires a Sabbat vampire. Select the Methuselah with the Edge. If \
+     this referendum is successful, that Methuselah burns 1 pool.\" The \
+     holder identified as the terms are set, an Edge burned later changing \
+     nothing (LSJ 19980623); none then, it fizzles (LSJ 20030409), none as \
+     played, not playable (LSJ 20100129).",
+    &[Requirement::ActorSectIn(&[Sect::Sabbat])],
+    CODE_OF_MILAN_SUSPENDED_REFERENDUM
+);
+
+static CONSANGUINEOUS_CONDEMNATION_REFERENDUM: ReferendumDef = ReferendumDef {
+    terms: &[Term::ChooseClan],
+    effect: RefEffect::LockClanVampires,
+    grants: &[],
+    non_anarch_titles_minus: false,
+    titled_minus: false,
+    edge_bonus: 0,
+    only_sect: None,
+};
+political!(
+    CONSANGUINEOUS_CONDEMNATION,
+    "Consanguineous Condemnation",
+    "\"Choose a clan. Successful referendum locks all vampires of that \
+     clan.\" Every vampire in play of the clan, any Methuselah's, torpor \
+     too (rules-qa 59.9), the clan read as it passes; a clanless one never \
+     (LSJ 19990209).",
+    &[],
+    CONSANGUINEOUS_CONDEMNATION_REFERENDUM
+);
+
+static CORRUPTIONS_PURGE_REFERENDUM: ReferendumDef = ReferendumDef {
+    terms: &[],
+    effect: RefEffect::ClanBurnsBloodThenEmptyToTorpor {
+        clan: "Ministry",
+        n: 2,
+    },
+    grants: &[],
+    non_anarch_titles_minus: false,
+    titled_minus: false,
+    edge_bonus: 0,
+    only_sect: None,
+};
+political!(
+    CORRUPTIONS_PURGE,
+    "Corruption's Purge",
+    "\"Requires a prince, justicar, or Inner Circle member. If this \
+     referendum is successful, each Ministry burns 2 blood. Each Ministry \
+     with zero blood then goes into torpor.\" Any Methuselah's, torpor too \
+     (rules-qa 59.9); every ready one then empty, one empty before too.",
+    &[Requirement::ActorTitleIn(&[
+        TitleClass::Prince,
+        TitleClass::Justicar,
+        TitleClass::InnerCircle,
+    ])],
+    CORRUPTIONS_PURGE_REFERENDUM
+);
+
+/// "Requires a Sabbat vampire. Title. If this referendum passes, put this
+/// card on the acting vampire to represent the unique Sabbat title of
+/// Archbishop of Atlanta. This could lead to a contested title." As
+/// Crusade: Chicago's.
+pub static CRUSADE_ATLANTA: CardDef = CardDef {
+    name: "Crusade: Atlanta",
+    modes: &[political(
+        &[Requirement::ActorSectIn(&[Sect::Sabbat])],
+        &[
+            Effect::DeclareAction(ActionKind::Political),
+            Effect::CallReferendum(&CRUSADE_CHICAGO_REFERENDUM),
+            Effect::RepresentsTitle(crate::crypt::Title::Archbishop("Atlanta")),
+        ],
+    )],
+    ..CARD
+};
+
+/// "Requires a Sabbat vampire. Title. If this referendum passes, put this
+/// card on the acting vampire to represent the unique Sabbat title of
+/// Archbishop of Houston. This could lead to a contested title." As
+/// Crusade: Chicago's.
+pub static CRUSADE_HOUSTON: CardDef = CardDef {
+    name: "Crusade: Houston",
+    modes: &[political(
+        &[Requirement::ActorSectIn(&[Sect::Sabbat])],
+        &[
+            Effect::DeclareAction(ActionKind::Political),
+            Effect::CallReferendum(&CRUSADE_CHICAGO_REFERENDUM),
+            Effect::RepresentsTitle(crate::crypt::Title::Archbishop("Houston")),
+        ],
+    )],
+    ..CARD
+};
+
+/// "Requires a Sabbat vampire. Title. If this referendum passes, put this
+/// card on the acting vampire to represent the unique Sabbat title of
+/// Archbishop of Mexico City. This could lead to a contested title." As
+/// Crusade: Chicago's.
+pub static CRUSADE_MEXICO_CITY: CardDef = CardDef {
+    name: "Crusade: Mexico City",
+    modes: &[political(
+        &[Requirement::ActorSectIn(&[Sect::Sabbat])],
+        &[
+            Effect::DeclareAction(ActionKind::Political),
+            Effect::CallReferendum(&CRUSADE_CHICAGO_REFERENDUM),
+            Effect::RepresentsTitle(crate::crypt::Title::Archbishop("Mexico City")),
+        ],
+    )],
+    ..CARD
+};
+
+static INVESTITURE_REFERENDUM: ReferendumDef = ReferendumDef {
+    terms: &[Term::ChooseMinions {
+        filter: &[
+            Requirement::TargetVampire,
+            Requirement::ActorSectIn(&[Sect::Sabbat]),
+        ],
+        min: 1,
+        max: 1,
+    }],
+    effect: RefEffect::PutOnChosen {
+        equipment: false,
+        unlocks_caller: false,
+        blood: 0,
+        loses_title: false,
+    },
+    grants: &[VoteGrant {
+        voters: Voters::Title(TitleClass::Cardinal),
+        n: 1,
+    }],
+    non_anarch_titles_minus: false,
+    titled_minus: false,
+    edge_bonus: 0,
+    only_sect: None,
+};
+
+/// "Requires a cardinal or regent. Title. In this referendum, each ready
+/// cardinal gets one additional vote. Choose a Sabbat vampire. If this
+/// referendum is successful, put this card on the chosen vampire to
+/// represent the Sabbat title of priscus. Camarilla vampires cannot cast
+/// votes or ballots during this referendum." Any Methuselah's cardinals
+/// and Sabbat vampire, the caller too, effective titles and sects read
+/// live; not playable with none to choose (LSJ 20100129).
+pub static INVESTITURE: CardDef = CardDef {
+    name: "Investiture",
+    modes: &[political(
+        &[Requirement::ActorTitleIn(&[
+            TitleClass::Cardinal,
+            TitleClass::Regent,
+        ])],
+        &[
+            Effect::DeclareAction(ActionKind::Political),
+            Effect::CallReferendum(&INVESTITURE_REFERENDUM),
+            Effect::RepresentsTitle(crate::crypt::Title::Priscus),
+            Effect::BarSectVotesInReferendum(Sect::Camarilla),
+        ],
+    )],
+    ..CARD
+};
+
+/// "Requires a Sabbat vampire. Successful referendum means this card is put
+/// in play. Each non-titled Pander gets 1 vote (this is not a title).
+/// Sabbat vampires can call a referendum to burn this card as a +1 stealth
+/// political action." Copies give 1 vote in total (LSJ 20010819, PIB
+/// 20130723); any Methuselah's Pander, untitled as read live, still
+/// untitled (advanced rules §5.8); the burn an action requiring a Sabbat
+/// vampire (LSJ 20080604).
+pub static LEGACY_OF_PANDER: CardDef = CardDef {
+    name: "Legacy of Pander",
+    modes: &[political(
+        &[Requirement::ActorSectIn(&[Sect::Sabbat])],
+        &[
+            Effect::DeclareAction(ActionKind::Political),
+            Effect::CallReferendum(&PUT_IN_PLAY_REFERENDUM),
+            Effect::Layer(Modifier::ClanVotesSet {
+                clan: "Pander",
+                n: 1,
+                titled: Titled::Untitled,
+            }),
+        ],
+    )],
+    abilities: &[mode_of(
+        &[Window::ActionDeclarePolitical],
+        Actor::ActingCandidate,
+        &[
+            Requirement::ActorVampire,
+            Requirement::ActorSectIn(&[Sect::Sabbat]),
+        ],
+        &[
+            Effect::DeclareAction(ActionKind::Political),
+            Effect::AddStealth(1),
+            Effect::CallReferendum(&BURN_THIS_CARD),
+        ],
+    )],
+    ..CARD
+};
+
+static MARK_OF_THE_DAMNED_REFERENDUM: ReferendumDef = ReferendumDef {
+    terms: &[],
+    effect: RefEffect::BurnPerPreyAshVampires,
+    grants: &[],
+    non_anarch_titles_minus: false,
+    titled_minus: false,
+    edge_bonus: 0,
+    only_sect: None,
+};
+political!(
+    MARK_OF_THE_DAMNED,
+    "Mark of the Damned",
+    "\"If this referendum is successful, each Methuselah burns X pool, \
+     where X is the number of vampires in his or her prey's ash heap.\" \
+     The caller too, prey read as it passes; every vampire card, an imbued \
+     not (Yong-Sun's count); one batch.",
+    &[],
+    MARK_OF_THE_DAMNED_REFERENDUM
+);
+
+/// "Requires a Camarilla vampire. Title. If this referendum is successful,
+/// put this card on the acting vampire to represent the unique Camarilla
+/// title of Prince of Amsterdam. This could lead to a contested title." As
+/// Praxis Seizure: York's.
+pub static PRAXIS_SEIZURE_AMSTERDAM: CardDef = CardDef {
+    name: "Praxis Seizure: Amsterdam",
+    modes: &[political(
+        &[Requirement::ActorSectIn(&[Sect::Camarilla])],
+        &[
+            Effect::DeclareAction(ActionKind::Political),
+            Effect::CallReferendum(&PRAXIS_SEIZURE_YORK_REFERENDUM),
+            Effect::RepresentsTitle(crate::crypt::Title::Prince("Amsterdam")),
+        ],
+    )],
+    ..CARD
+};
+
+/// "Requires a Camarilla vampire. Title. If this referendum is successful,
+/// put this card on the acting vampire to represent the unique Camarilla
+/// title of Prince of Dublin. This could lead to a contested title." As
+/// Praxis Seizure: York's.
+pub static PRAXIS_SEIZURE_DUBLIN: CardDef = CardDef {
+    name: "Praxis Seizure: Dublin",
+    modes: &[political(
+        &[Requirement::ActorSectIn(&[Sect::Camarilla])],
+        &[
+            Effect::DeclareAction(ActionKind::Political),
+            Effect::CallReferendum(&PRAXIS_SEIZURE_YORK_REFERENDUM),
+            Effect::RepresentsTitle(crate::crypt::Title::Prince("Dublin")),
+        ],
+    )],
+    ..CARD
+};
+
+/// "Requires a Camarilla vampire. Title. If this referendum is successful,
+/// put this card on the acting vampire to represent the unique Camarilla
+/// title of Prince of Frankfurt. This could lead to a contested title." As
+/// Praxis Seizure: York's.
+pub static PRAXIS_SEIZURE_FRANKFURT: CardDef = CardDef {
+    name: "Praxis Seizure: Frankfurt",
+    modes: &[political(
+        &[Requirement::ActorSectIn(&[Sect::Camarilla])],
+        &[
+            Effect::DeclareAction(ActionKind::Political),
+            Effect::CallReferendum(&PRAXIS_SEIZURE_YORK_REFERENDUM),
+            Effect::RepresentsTitle(crate::crypt::Title::Prince("Frankfurt")),
+        ],
+    )],
+    ..CARD
+};
+
+/// "Requires a Camarilla vampire. Title. If this referendum is successful,
+/// put this card on the acting vampire to represent the unique Camarilla
+/// title of Prince of London. This could lead to a contested title." As
+/// Praxis Seizure: York's.
+pub static PRAXIS_SEIZURE_LONDON: CardDef = CardDef {
+    name: "Praxis Seizure: London",
+    modes: &[political(
+        &[Requirement::ActorSectIn(&[Sect::Camarilla])],
+        &[
+            Effect::DeclareAction(ActionKind::Political),
+            Effect::CallReferendum(&PRAXIS_SEIZURE_YORK_REFERENDUM),
+            Effect::RepresentsTitle(crate::crypt::Title::Prince("London")),
+        ],
+    )],
+    ..CARD
+};
+
+/// "Requires a Camarilla vampire. Title. If this referendum is successful,
+/// put this card on the acting vampire to represent the unique Camarilla
+/// title of Prince of Athens. This could lead to a contested title. If the
+/// prince is Tremere, his or her capacity increases by 1." As Praxis
+/// Seizure: Barcelona (TOM 19960210), the exact clan.
+pub static PRAXIS_SEIZURE_ATHENS: CardDef = CardDef {
+    name: "Praxis Seizure: Athens",
+    modes: &[political(
+        &[Requirement::ActorSectIn(&[Sect::Camarilla])],
+        &[
+            Effect::DeclareAction(ActionKind::Political),
+            Effect::CallReferendum(&PRAXIS_SEIZURE_YORK_REFERENDUM),
+            Effect::RepresentsTitle(crate::crypt::Title::Prince("Athens")),
+            Effect::Layer(Modifier::BearerCapacity {
+                n: 1,
+                who: Bearer::ClanTitled {
+                    clan: "Tremere",
+                    title: crate::crypt::Title::Prince("Athens"),
+                },
+            }),
+        ],
+    )],
+    ..CARD
+};
+
+/// "Requires a Camarilla vampire. Title. If this referendum is successful,
+/// put this card on the acting vampire to represent the unique Camarilla
+/// title of Prince of Berlin. This could lead to a contested title. If the
+/// prince is Ventrue, his or her capacity increases by 1." As Praxis
+/// Seizure: Barcelona (TOM 19960210), the exact clan.
+pub static PRAXIS_SEIZURE_BERLIN: CardDef = CardDef {
+    name: "Praxis Seizure: Berlin",
+    modes: &[political(
+        &[Requirement::ActorSectIn(&[Sect::Camarilla])],
+        &[
+            Effect::DeclareAction(ActionKind::Political),
+            Effect::CallReferendum(&PRAXIS_SEIZURE_YORK_REFERENDUM),
+            Effect::RepresentsTitle(crate::crypt::Title::Prince("Berlin")),
+            Effect::Layer(Modifier::BearerCapacity {
+                n: 1,
+                who: Bearer::ClanTitled {
+                    clan: "Ventrue",
+                    title: crate::crypt::Title::Prince("Berlin"),
+                },
+            }),
+        ],
+    )],
+    ..CARD
+};
+
+/// "Requires a Camarilla vampire. Title. If this referendum is successful,
+/// put this card on the acting vampire to represent the unique Camarilla
+/// title of Prince of Brussels. This could lead to a contested title. If
+/// the prince is Nosferatu, his or her capacity increases by 1." As Praxis
+/// Seizure: Barcelona (TOM 19960210), the exact clan.
+pub static PRAXIS_SEIZURE_BRUSSELS: CardDef = CardDef {
+    name: "Praxis Seizure: Brussels",
+    modes: &[political(
+        &[Requirement::ActorSectIn(&[Sect::Camarilla])],
+        &[
+            Effect::DeclareAction(ActionKind::Political),
+            Effect::CallReferendum(&PRAXIS_SEIZURE_YORK_REFERENDUM),
+            Effect::RepresentsTitle(crate::crypt::Title::Prince("Brussels")),
+            Effect::Layer(Modifier::BearerCapacity {
+                n: 1,
+                who: Bearer::ClanTitled {
+                    clan: "Nosferatu",
+                    title: crate::crypt::Title::Prince("Brussels"),
+                },
+            }),
+        ],
+    )],
+    ..CARD
+};
+
+/// "Requires a Camarilla vampire. Title. If this referendum is successful,
+/// put this card on the acting vampire to represent the unique Camarilla
+/// title of Prince of Cairo. This could lead to a contested title. If the
+/// prince is Ventrue, his or her capacity increases by 1." As Praxis
+/// Seizure: Barcelona (TOM 19960210), the exact clan.
+pub static PRAXIS_SEIZURE_CAIRO: CardDef = CardDef {
+    name: "Praxis Seizure: Cairo",
+    modes: &[political(
+        &[Requirement::ActorSectIn(&[Sect::Camarilla])],
+        &[
+            Effect::DeclareAction(ActionKind::Political),
+            Effect::CallReferendum(&PRAXIS_SEIZURE_YORK_REFERENDUM),
+            Effect::RepresentsTitle(crate::crypt::Title::Prince("Cairo")),
+            Effect::Layer(Modifier::BearerCapacity {
+                n: 1,
+                who: Bearer::ClanTitled {
+                    clan: "Ventrue",
+                    title: crate::crypt::Title::Prince("Cairo"),
+                },
+            }),
+        ],
+    )],
+    ..CARD
+};
+
+/// "Requires a Camarilla vampire. Title. If this referendum is successful,
+/// put this card on the acting vampire to represent the unique Camarilla
+/// title of Prince of Geneva. This could lead to a contested title. If the
+/// prince is Ventrue, his or her capacity increases by 1." As Praxis
+/// Seizure: Barcelona (TOM 19960210), the exact clan.
+pub static PRAXIS_SEIZURE_GENEVA: CardDef = CardDef {
+    name: "Praxis Seizure: Geneva",
+    modes: &[political(
+        &[Requirement::ActorSectIn(&[Sect::Camarilla])],
+        &[
+            Effect::DeclareAction(ActionKind::Political),
+            Effect::CallReferendum(&PRAXIS_SEIZURE_YORK_REFERENDUM),
+            Effect::RepresentsTitle(crate::crypt::Title::Prince("Geneva")),
+            Effect::Layer(Modifier::BearerCapacity {
+                n: 1,
+                who: Bearer::ClanTitled {
+                    clan: "Ventrue",
+                    title: crate::crypt::Title::Prince("Geneva"),
+                },
+            }),
+        ],
+    )],
+    ..CARD
+};
+
+/// "Requires a Camarilla vampire. Title. If this referendum is successful,
+/// put this card on the acting vampire to represent the unique Camarilla
+/// title of Prince of Glasgow. This could lead to a contested title. If the
+/// prince is Gangrel, his or her capacity increases by 1." As Praxis
+/// Seizure: Barcelona (TOM 19960210), the exact clan.
+pub static PRAXIS_SEIZURE_GLASGOW: CardDef = CardDef {
+    name: "Praxis Seizure: Glasgow",
+    modes: &[political(
+        &[Requirement::ActorSectIn(&[Sect::Camarilla])],
+        &[
+            Effect::DeclareAction(ActionKind::Political),
+            Effect::CallReferendum(&PRAXIS_SEIZURE_YORK_REFERENDUM),
+            Effect::RepresentsTitle(crate::crypt::Title::Prince("Glasgow")),
+            Effect::Layer(Modifier::BearerCapacity {
+                n: 1,
+                who: Bearer::ClanTitled {
+                    clan: "Gangrel",
+                    title: crate::crypt::Title::Prince("Glasgow"),
+                },
+            }),
+        ],
+    )],
+    ..CARD
+};
+
+/// "Requires a Camarilla vampire. Title. If this referendum is successful,
+/// put this card on the acting vampire to represent the unique Camarilla
+/// title of Prince of Monaco. This could lead to a contested title. If the
+/// prince is Toreador, his or her capacity increases by 1." As Praxis
+/// Seizure: Barcelona (TOM 19960210), the exact clan.
+pub static PRAXIS_SEIZURE_MONACO: CardDef = CardDef {
+    name: "Praxis Seizure: Monaco",
+    modes: &[political(
+        &[Requirement::ActorSectIn(&[Sect::Camarilla])],
+        &[
+            Effect::DeclareAction(ActionKind::Political),
+            Effect::CallReferendum(&PRAXIS_SEIZURE_YORK_REFERENDUM),
+            Effect::RepresentsTitle(crate::crypt::Title::Prince("Monaco")),
+            Effect::Layer(Modifier::BearerCapacity {
+                n: 1,
+                who: Bearer::ClanTitled {
+                    clan: "Toreador",
+                    title: crate::crypt::Title::Prince("Monaco"),
+                },
+            }),
+        ],
+    )],
+    ..CARD
+};
+
+/// "Requires a Camarilla vampire. Title. If this referendum is successful,
+/// put this card on the acting vampire to represent the unique Camarilla
+/// title of Prince of Paris. This could lead to a contested title. If the
+/// prince is Toreador, his or her capacity increases by 1." As Praxis
+/// Seizure: Barcelona (TOM 19960210), the exact clan.
+pub static PRAXIS_SEIZURE_PARIS: CardDef = CardDef {
+    name: "Praxis Seizure: Paris",
+    modes: &[political(
+        &[Requirement::ActorSectIn(&[Sect::Camarilla])],
+        &[
+            Effect::DeclareAction(ActionKind::Political),
+            Effect::CallReferendum(&PRAXIS_SEIZURE_YORK_REFERENDUM),
+            Effect::RepresentsTitle(crate::crypt::Title::Prince("Paris")),
+            Effect::Layer(Modifier::BearerCapacity {
+                n: 1,
+                who: Bearer::ClanTitled {
+                    clan: "Toreador",
+                    title: crate::crypt::Title::Prince("Paris"),
+                },
+            }),
+        ],
+    )],
+    ..CARD
+};
+
+/// "Requires a Camarilla vampire. Title. If this referendum is successful,
+/// put this card on the acting vampire to represent the unique Camarilla
+/// title of Prince of Stockholm. This could lead to a contested title. If
+/// the prince is Malkavian, his or her capacity increases by 1." As Praxis
+/// Seizure: Barcelona (TOM 19960210), the exact clan.
+pub static PRAXIS_SEIZURE_STOCKHOLM: CardDef = CardDef {
+    name: "Praxis Seizure: Stockholm",
+    modes: &[political(
+        &[Requirement::ActorSectIn(&[Sect::Camarilla])],
+        &[
+            Effect::DeclareAction(ActionKind::Political),
+            Effect::CallReferendum(&PRAXIS_SEIZURE_YORK_REFERENDUM),
+            Effect::RepresentsTitle(crate::crypt::Title::Prince("Stockholm")),
+            Effect::Layer(Modifier::BearerCapacity {
+                n: 1,
+                who: Bearer::ClanTitled {
+                    clan: "Malkavian",
+                    title: crate::crypt::Title::Prince("Stockholm"),
+                },
+            }),
+        ],
+    )],
+    ..CARD
+};
+
+static PRAXIS_SEIZURE_ISTANBUL_REFERENDUM: ReferendumDef = ReferendumDef {
+    terms: &[],
+    effect: RefEffect::PutOnCaller {
+        unlocks_if: None,
+        may: false,
+        locks_clan_unless_of: Some("Banu Haqim"),
+    },
+    grants: &[VoteGrant {
+        voters: Voters::Clan("Banu Haqim"),
+        n: 1,
+    }],
+    non_anarch_titles_minus: false,
+    titled_minus: false,
+    edge_bonus: 0,
+    only_sect: None,
+};
+
+/// "Title. Requires a Camarilla vampire. Successful referendum means this
+/// card is put on this vampire to represent the unique Camarilla title of
+/// Prince of Istanbul, and if this vampire is not an Banu Haqim, lock all
+/// Banu Haqim. In this referendum, each ready Banu Haqim gets +1 vote."
+/// Every Banu Haqim in play, the exact clan, any Methuselah's, torpor too
+/// (rules-qa 125.87); the acting vampire's clan read as it passes, its last
+/// one if it left play (the lock then still applies, the card not put on).
+pub static PRAXIS_SEIZURE_ISTANBUL: CardDef = CardDef {
+    name: "Praxis Seizure: Istanbul",
+    modes: &[political(
+        &[Requirement::ActorSectIn(&[Sect::Camarilla])],
+        &[
+            Effect::DeclareAction(ActionKind::Political),
+            Effect::CallReferendum(&PRAXIS_SEIZURE_ISTANBUL_REFERENDUM),
+            Effect::RepresentsTitle(crate::crypt::Title::Prince("Istanbul")),
+        ],
+    )],
+    ..CARD
+};
+
+static PRAXIS_SEIZURE_VENICE_REFERENDUM: ReferendumDef = ReferendumDef {
+    terms: &[],
+    effect: RefEffect::PutOnCaller {
+        unlocks_if: None,
+        may: false,
+        locks_clan_unless_of: Some("Giovanni"),
+    },
+    grants: &[VoteGrant {
+        voters: Voters::Clan("Giovanni"),
+        n: 1,
+    }],
+    non_anarch_titles_minus: false,
+    titled_minus: false,
+    edge_bonus: 0,
+    only_sect: None,
+};
+
+/// "Title. Requires a Camarilla vampire. Successful referendum means this
+/// card is put on this vampire to represent the unique Camarilla title of
+/// Prince of Venice, and if this vampire is not Giovanni, lock all
+/// Giovanni. In this referendum, each ready Giovanni gets +1 vote." Every
+/// Giovanni in play, the exact clan, any Methuselah's, torpor too (rules-qa
+/// 125.87); the acting vampire's clan read as it passes, its last one if it
+/// left play (the lock then still applies, the card not put on).
+pub static PRAXIS_SEIZURE_VENICE: CardDef = CardDef {
+    name: "Praxis Seizure: Venice",
+    modes: &[political(
+        &[Requirement::ActorSectIn(&[Sect::Camarilla])],
+        &[
+            Effect::DeclareAction(ActionKind::Political),
+            Effect::CallReferendum(&PRAXIS_SEIZURE_VENICE_REFERENDUM),
+            Effect::RepresentsTitle(crate::crypt::Title::Prince("Venice")),
+        ],
+    )],
+    ..CARD
+};
+
+static PRAXIS_SOLOMON_REFERENDUM: ReferendumDef = ReferendumDef {
+    terms: &[Term::ChooseYielderPerContest],
+    effect: RefEffect::ChosenSeatsYield,
+    grants: &[],
+    non_anarch_titles_minus: false,
+    titled_minus: false,
+    edge_bonus: 0,
+    only_sect: None,
+};
+political!(
+    PRAXIS_SOLOMON,
+    "Praxis Solomon",
+    "\"Only usable if at least one card is contested. For each contested \
+     card, choose which Methuselah should yield. Successful referendum \
+     means that the chosen Methuselahs yield as you selected.\" One yielder \
+     per card, however many contest it (LSJ 20011002, 20011004), yielding \
+     at once (LSJ 20011003), the card to the ash heap (LSJ 20090713), the \
+     others back at their next unlock phase (LSJ 20051105); a contested \
+     title is no card.",
+    &[],
+    PRAXIS_SOLOMON_REFERENDUM
+);
+
+static REGAINING_THE_UPPER_HAND_REFERENDUM: ReferendumDef = ReferendumDef {
+    terms: &[Term::ChooseSeat(SeatFilter::Any)],
+    effect: RefEffect::ChosenGainsEdge,
+    grants: &[],
+    non_anarch_titles_minus: false,
+    titled_minus: false,
+    edge_bonus: 0,
+    only_sect: None,
+};
+political!(
+    REGAINING_THE_UPPER_HAND,
+    "Regaining the Upper Hand",
+    "\"Choose a Methuselah. Successful referendum means the chosen \
+     Methuselah gets the Edge.\" The caller too; a holder's no change (LSJ \
+     19971002).",
+    &[],
+    REGAINING_THE_UPPER_HAND_REFERENDUM
+);
+
+static SCREW_THE_MASQUERADE_REFERENDUM: ReferendumDef = ReferendumDef {
+    terms: &[Term::ChooseSeat(SeatFilter::Any)],
+    effect: RefEffect::BurnEachPlusChosen { each: 1, more: 1 },
+    grants: &[],
+    non_anarch_titles_minus: false,
+    titled_minus: false,
+    edge_bonus: 0,
+    only_sect: None,
+};
+political!(
+    SCREW_THE_MASQUERADE,
+    "Screw the Masquerade!",
+    "\"Choose a Methuselah. Successful referendum means each Methuselah \
+     burns 1 pool and the chosen Methuselah burns an additional pool.\" The \
+     caller too, chosen or not; one batch.",
+    &[],
+    SCREW_THE_MASQUERADE_REFERENDUM
+);
+
+static TRADITION_UPHELD_REFERENDUM: ReferendumDef = ReferendumDef {
+    terms: &[Term::ChooseMinions {
+        filter: &[
+            Requirement::ActorReady,
+            Requirement::TargetVampire,
+            Requirement::TargetClan("Caitiff"),
+        ],
+        min: 1,
+        max: 1,
+    }],
+    effect: RefEffect::BurnChosenMinion,
+    grants: &[],
+    non_anarch_titles_minus: false,
+    titled_minus: false,
+    edge_bonus: 0,
+    only_sect: None,
+};
+political!(
+    TRADITION_UPHELD,
+    "Tradition Upheld",
+    "\"Requires a prince, justicar, or Inner Circle member. Choose a ready \
+     Caitiff. If this referendum is successful, burn that Caitiff.\" Any \
+     Methuselah's, re-checked as it passes; not playable without one (LSJ \
+     20100129); the referendum's burn, not the actor's (RTR 19960124).",
+    &[Requirement::ActorTitleIn(&[
+        TitleClass::Prince,
+        TitleClass::Justicar,
+        TitleClass::InnerCircle,
+    ])],
+    TRADITION_UPHELD_REFERENDUM
+);
+
+static TREATY_OF_TYRE_ENFORCED_REFERENDUM: ReferendumDef = ReferendumDef {
+    terms: &[],
+    effect: RefEffect::BurnPerMinion {
+        of: PerMinion::VampireOfClan("Banu Haqim"),
+        n: 1,
+        base: 1,
+    },
+    grants: &[],
+    non_anarch_titles_minus: false,
+    titled_minus: false,
+    edge_bonus: 0,
+    only_sect: None,
+};
+political!(
+    TREATY_OF_TYRE_ENFORCED,
+    "Treaty of Tyre Enforced",
+    "\"If this referendum is successful, each Methuselah burns X+1 pool, \
+     where X is the number of Banu Haqim he or she controls.\" The caller \
+     too; torpor too, the exact clan (rules-qa 125.87), counted as it \
+     passes; one batch.",
+    &[],
+    TREATY_OF_TYRE_ENFORCED_REFERENDUM
+);
+
+static WRATH_OF_THE_INNER_CIRCLE_REFERENDUM: ReferendumDef = ReferendumDef {
+    terms: &[Term::ChooseMinions {
+        filter: &[
+            Requirement::ActorReady,
+            Requirement::TargetVampire,
+            Requirement::ActorTitleIn(&[TitleClass::Justicar]),
+        ],
+        min: 1,
+        max: 1,
+    }],
+    effect: RefEffect::PutOnChosen {
+        equipment: false,
+        unlocks_caller: false,
+        blood: 0,
+        loses_title: true,
+    },
+    grants: &[],
+    non_anarch_titles_minus: false,
+    titled_minus: false,
+    edge_bonus: 0,
+    only_sect: None,
+};
+
+/// "Requires an Inner Circle member. Choose a ready justicar. If the
+/// referendum is successful, put this card on that justicar. The justicar
+/// loses his or her title, and his or her capacity decreases by 1. (A
+/// vampire's capacity cannot go below 1.)" Any Methuselah's effective
+/// justicar, re-checked as it passes (PIB 20111121); not playable without
+/// one (LSJ 20100129); the capacity while the card is on it (LSJ
+/// 19981218), copies stacking (LSJ 20050124).
+pub static WRATH_OF_THE_INNER_CIRCLE: CardDef = CardDef {
+    name: "Wrath of the Inner Circle",
+    modes: &[political(
+        &[Requirement::ActorTitleIn(&[TitleClass::InnerCircle])],
+        &[
+            Effect::DeclareAction(ActionKind::Political),
+            Effect::CallReferendum(&WRATH_OF_THE_INNER_CIRCLE_REFERENDUM),
+            Effect::Layer(Modifier::HostCapacityDown(1)),
+        ],
+    )],
+    ..CARD
+};
+
+// ---- Round 36: Jyhad to Sabbat War, action cards ---------------------------
+
+/// "+1 stealth action. Ⓓ Choose any minion; the chosen minion cannot block
+/// Nosferatu until the end of the turn." (1 blood; Nosferatu.) Any minion,
+/// one's own undirected (D12); the clan Nosferatu, the acting vampire's
+/// read at each attempt.
+pub static DESTRUCTIVE_SECRETS: CardDef = CardDef {
+    name: "Destructive Secrets",
+    modes: &[action_at(
+        &[],
+        target(TargetKind::Minion, &[]),
+        &[
+            Effect::DeclareAction(ActionKind::Card),
+            Effect::AddStealth(1),
+            Effect::TargetCannotBlockClanThisTurn("Nosferatu"),
+        ],
+    )],
+    ..CARD
+};
+
+/// "Requires a ready justicar or Inner Circle member. +1 stealth action.
+/// Put this card in play. As a Ⓓ action, any Camarilla vampire may enter
+/// combat with any Non-Camarilla vampire controlled by another Methuselah.
+/// Any vampire may burn this card as a Ⓓ action; Non-Camarilla vampires
+/// get -1 stealth when attempting that action." (1 blood.) Covenant of
+/// Blood's mirror (rules-qa 125.57): the actions not cross-restrictive, a
+/// ready combat target (85.6), sects read as each is declared; the combat
+/// action one requiring a Camarilla vampire (LSJ 20080604).
+pub static IMPERIAL_DECREE: CardDef = CardDef {
+    name: "Imperial Decree",
+    modes: &[action_at(
+        &[Requirement::ActorTitleIn(&[
+            TitleClass::Justicar,
+            TitleClass::InnerCircle,
+        ])],
+        None,
+        &[
+            Effect::DeclareAction(ActionKind::Card),
+            Effect::AddStealth(1),
+            Effect::PutInPlay,
+        ],
+    )],
+    abilities: &[
+        ModeDef {
+            target: target(
+                TargetKind::Minion,
+                &[
+                    Requirement::NotControlled,
+                    Requirement::ActorReady,
+                    Requirement::TargetVampire,
+                    Requirement::TargetSectNot(Sect::Camarilla),
+                ],
+            ),
+            ..mode_of(
+                &[Window::ActionDeclare],
+                Actor::ActingCandidate,
+                &[
+                    Requirement::ActorVampire,
+                    Requirement::ActorSectIn(&[Sect::Camarilla]),
+                ],
+                &[
+                    Effect::DeclareAction(ActionKind::Ability),
+                    Effect::EnterCombatWithTarget,
+                ],
+            )
+        },
+        mode_of(
+            &[Window::ActionDeclare],
+            Actor::ActingCandidate,
+            &[Requirement::ActorVampire],
+            &[
+                Effect::DeclareAction(ActionKind::BurnCard),
+                Effect::StealthForSect {
+                    sect: Sect::Camarilla,
+                    n: -1,
+                    except: true,
+                },
+                Effect::BurnSource,
+            ],
+        ),
+    ],
+    ..CARD
+};
+
+/// "[dem] Ⓓ Lock a minion controlled by your prey. [DEM] As above, with +1
+/// stealth." The prey read as it resolves (rules-qa 124.42); a locked one
+/// a legal no-op.
+pub static PASSION: CardDef = CardDef {
+    name: "Passion",
+    modes: &[
+        action_at(
+            &[],
+            target(TargetKind::Minion, &[Requirement::ControlledByPrey]),
+            &[Effect::DeclareAction(ActionKind::Card), Effect::LockTarget],
+        ),
+        action_at(
+            &[],
+            target(TargetKind::Minion, &[Requirement::ControlledByPrey]),
+            &[
+                Effect::DeclareAction(ActionKind::Card),
+                Effect::AddStealth(1),
+                Effect::LockTarget,
+            ],
+        ),
+    ],
+    ..CARD
+};
+
+/// "+1 stealth action. Only usable by a vampire in torpor. [for] The acting
+/// vampire gains 4 blood from the blood bank. (Remove excess blood.) If
+/// this action is blocked, there is no combat; if the blocking minion is a
+/// vampire who can commit diablerie, that vampire may diablerize the acting
+/// vampire. [FOR] As above, but the acting vampire gains 5 blood from the
+/// blood bank." It stays in torpor; out of torpor before it resolves, it
+/// fizzles (ANK 20220218); never by an untorpid vampire (advanced rules
+/// §1.6.2).
+pub static REGENERATION: CardDef = CardDef {
+    name: "Regeneration",
+    modes: &[
+        action_at(
+            &[Requirement::ActorInTorpor, Requirement::ActorVampire],
+            None,
+            &[
+                Effect::DeclareAction(ActionKind::Card),
+                Effect::AddStealth(1),
+                Effect::ActorGainsBlood(4),
+            ],
+        ),
+        action_at(
+            &[Requirement::ActorInTorpor, Requirement::ActorVampire],
+            None,
+            &[
+                Effect::DeclareAction(ActionKind::Card),
+                Effect::AddStealth(1),
+                Effect::ActorGainsBlood(5),
+            ],
+        ),
+    ],
+    ..CARD
+};
+
+const PREY_ALLY: Option<TargetSpec> = target(
+    TargetKind::Minion,
+    &[Requirement::TargetAlly, Requirement::ControlledByPrey],
+);
+const PREY_RETAINER: Option<TargetSpec> = target(
+    TargetKind::Card,
+    &[
+        Requirement::TargetCard(CardFilter::Type(CardType::Retainer)),
+        Requirement::CardControlledByPrey,
+    ],
+);
+
+/// "[nec] Ⓓ Burn an ally or retainer controlled by your prey. [NEC] As
+/// above, with +1 stealth." (1 blood.) A card become a retainer is one
+/// (rules-qa 121.143); the prey read as it resolves (124.42).
+pub static RELEASE_OF_THE_SHACKLED_SOUL: CardDef = CardDef {
+    name: "Release of the Shackled Soul",
+    lines: &[0, 0, 1, 1],
+    modes: &[
+        action_at(
+            &[],
+            PREY_ALLY,
+            &[
+                Effect::DeclareAction(ActionKind::Card),
+                Effect::BurnTargetMinion,
+            ],
+        ),
+        action_at(
+            &[],
+            PREY_RETAINER,
+            &[
+                Effect::DeclareAction(ActionKind::Card),
+                Effect::BurnTargetCard,
+            ],
+        ),
+        action_at(
+            &[],
+            PREY_ALLY,
+            &[
+                Effect::DeclareAction(ActionKind::Card),
+                Effect::AddStealth(1),
+                Effect::BurnTargetMinion,
+            ],
+        ),
+        action_at(
+            &[],
+            PREY_RETAINER,
+            &[
+                Effect::DeclareAction(ActionKind::Card),
+                Effect::AddStealth(1),
+                Effect::BurnTargetCard,
+            ],
+        ),
+    ],
+    ..CARD
+};
+
+/// "[obt] Ⓓ Each ready vampire controlled by your prey burns 1 blood. [OBT]
+/// As above, and this is a +1 stealth action." (2 blood.) The prey and its
+/// ready vampires read as it resolves (124.42), a blood burn, no damage.
+pub static SUMMON_THE_ABYSS: CardDef = CardDef {
+    name: "Summon the Abyss",
+    modes: &[
+        action_at(
+            &[],
+            target(TargetKind::Seat, &[Requirement::TargetPrey]),
+            &[
+                Effect::DeclareAction(ActionKind::Card),
+                Effect::ReadyVampiresOfTargetSeatBurnBlood(1),
+            ],
+        ),
+        action_at(
+            &[],
+            target(TargetKind::Seat, &[Requirement::TargetPrey]),
+            &[
+                Effect::DeclareAction(ActionKind::Card),
+                Effect::AddStealth(1),
+                Effect::ReadyVampiresOfTargetSeatBurnBlood(1),
+            ],
+        ),
+    ],
+    ..CARD
+};
+
+/// "Requires a ready archbishop, priscus, cardinal or regent. +1 stealth
+/// action. Put this card on the acting vampire. You may burn this card when
+/// a Sabbat vampire attempts to block the vampire with this card. That
+/// blocking attempt fails; that minion cannot attempt to block this action
+/// again. Continue with the action as normal." Any action of its vampire;
+/// a Sabbat ally no vampire.
+pub static VAULDERIE: CardDef = CardDef {
+    name: "Vaulderie",
+    modes: &[action_at(
+        &[Requirement::ActorTitleIn(&[
+            TitleClass::Archbishop,
+            TitleClass::Priscus,
+            TitleClass::Cardinal,
+            TitleClass::Regent,
+        ])],
+        None,
+        &[
+            Effect::DeclareAction(ActionKind::Card),
+            Effect::AddStealth(1),
+            Effect::PutOnActor,
+        ],
+    )],
+    abilities: &[mode_of(
+        &[Window::ActionBlockAttempt],
+        Actor::Host,
+        &[
+            Requirement::ActorActing,
+            Requirement::AttemptingVampire,
+            Requirement::AttemptingSectIn(&[Sect::Sabbat]),
+        ],
+        &[Effect::BurnSelf, Effect::AttemptFails],
+    )],
+    ..CARD
+};
+
+/// "This is a +1 stealth action. [dem] Ⓓ Lock an ally. [DEM] Lock all
+/// allies." [DEM] directed at every other Methuselah controlling an ally
+/// (LSJ 20080809-1, RTR 20081119); the actor's own locked too, the allies
+/// read as it resolves.
+pub static WAVE_OF_INSANITY: CardDef = CardDef {
+    name: "Wave of Insanity",
+    modes: &[
+        action_at(
+            &[],
+            target(TargetKind::Minion, &[Requirement::TargetAlly]),
+            &[
+                Effect::DeclareAction(ActionKind::Card),
+                Effect::AddStealth(1),
+                Effect::LockTarget,
+            ],
+        ),
+        action_at(
+            &[],
+            None,
+            &[
+                Effect::DeclareAction(ActionKind::Card),
+                Effect::AddStealth(1),
+                Effect::LockAllAllies,
+            ],
+        ),
+    ],
+    ..CARD
+};
+
+const ANY_RETAINER: Option<TargetSpec> = target(
+    TargetKind::Card,
+    &[Requirement::TargetCard(CardFilter::Type(
+        CardType::Retainer,
+    ))],
+);
+
+/// "+1 stealth action. [obt] Ⓓ Inflict 1 unpreventable damage on any minion
+/// or retainer. [OBT] As above, and put this card on the target minion; you
+/// still control this card. The attached minion gets -1 stealth. Burn this
+/// card during your unlock phase." [OBT] on a retainer only damages (LSJ
+/// 20010503); any minion, one's own too; a minion the damage burns leaves
+/// the card to the ash heap.
+pub static SHADOW_TWIN: CardDef = CardDef {
+    name: "Shadow Twin",
+    lines: &[0, 0, 1, 1],
+    modes: &[
+        action_at(
+            &[],
+            target(TargetKind::Minion, &[]),
+            &[
+                Effect::DeclareAction(ActionKind::Card),
+                Effect::AddStealth(1),
+                Effect::DamageTarget(1),
+            ],
+        ),
+        action_at(
+            &[],
+            ANY_RETAINER,
+            &[
+                Effect::DeclareAction(ActionKind::Card),
+                Effect::AddStealth(1),
+                Effect::TargetRetainerBurnsLife(1),
+            ],
+        ),
+        action_at(
+            &[],
+            target(TargetKind::Minion, &[]),
+            &[
+                Effect::DeclareAction(ActionKind::Card),
+                Effect::AddStealth(1),
+                Effect::DamageTarget(1),
+                Effect::StillYours,
+                Effect::PutOnTarget,
+                stealth_on_bearer(-1),
+            ],
+        ),
+        action_at(
+            &[],
+            ANY_RETAINER,
+            &[
+                Effect::DeclareAction(ActionKind::Card),
+                Effect::AddStealth(1),
+                Effect::TargetRetainerBurnsLife(1),
+            ],
+        ),
+    ],
+    riders: &[Rider {
+        hook: Hook::UnlockPhase,
+        scope: RiderScope::Controller,
+        requires: &[],
+        effects: &[Effect::BurnSelf],
+    }],
+    ..CARD
+};
+
+/// "[pro] Put this card on the acting vampire. The vampire with this card
+/// may burn 1 blood to unlock at the end of any Methuselah's turn. Any
+/// vampire can burn this card as a Ⓓ action. [PRO] As above, but this
+/// action is at +1 stealth." Every turn's end, its controller's too, a
+/// torpid vampire too; the burn needs no Discipline (LSJ 19970924).
+pub static CARRION_COFFIN: CardDef = CardDef {
+    name: "Carrion Coffin",
+    modes: &[
+        action_at(
+            &[],
+            None,
+            &[Effect::DeclareAction(ActionKind::Card), Effect::PutOnActor],
+        ),
+        action_at(
+            &[],
+            None,
+            &[
+                Effect::DeclareAction(ActionKind::Card),
+                Effect::AddStealth(1),
+                Effect::PutOnActor,
+            ],
+        ),
+    ],
+    abilities: &[VAMPIRES_BURN_THIS],
+    riders: &[Rider {
+        hook: Hook::EndOfTurn,
+        scope: RiderScope::Every,
+        requires: &[],
+        effects: &[Effect::HostMayUnlockForBlood(1)],
+    }],
+    ..CARD
+};
+
+const DEATH_PACT_TARGET: Option<TargetSpec> = target(
+    TargetKind::Minion,
+    &[Requirement::TargetVampire, Requirement::ActorReady],
+);
+
+/// "This card is an action card that becomes a retainer card. +1 stealth
+/// action. [nec] Ⓓ Put this card on a ready vampire. If that vampire is
+/// burned, put this card on the vampire who brought this card into play.
+/// This card then represents a wraith retainer with 2 life. Once each
+/// combat, the vampire with this retainer may treat one aggravated damage
+/// inflicted on him or her as normal. [NEC] As above, but the retainer has
+/// 3 life." A retainer only once its first vampire burns (LSJ 20020917),
+/// not recruited (LSJ 20001130); one point per copy (LSJ 20020918), in
+/// combat only (LSJ 20100527), still aggravated for every other reader (RTR
+/// 20111202).
+pub static DEATH_PACT: CardDef = CardDef {
+    name: "Death Pact",
+    modes: &[
+        action_at(
+            &[],
+            DEATH_PACT_TARGET,
+            &[
+                Effect::DeclareAction(ActionKind::Card),
+                Effect::AddStealth(1),
+                Effect::PutOnTarget,
+            ],
+        ),
+        action_at(
+            &[],
+            DEATH_PACT_TARGET,
+            &[
+                Effect::DeclareAction(ActionKind::Card),
+                Effect::AddStealth(1),
+                Effect::PutOnTarget,
+            ],
+        ),
+    ],
+    abilities: &[ModeDef {
+        limit: Some(Limit::PerCombat),
+        ..mode_of(
+            &[Window::CombatDamagePrevention],
+            Actor::Host,
+            &[Requirement::CardBecameRetainer],
+            &[Effect::AggravatedPointsAsNormal(1)],
+        )
+    }],
+    riders: &[
+        Rider {
+            hook: Hook::BearerBurned,
+            scope: RiderScope::Every,
+            requires: &[Requirement::CardMode(0)],
+            effects: &[Effect::BecomesRetainerOnBy {
+                life: 2,
+                subtype: Label::Wraith,
+                layers: &[],
+            }],
+        },
+        Rider {
+            hook: Hook::BearerBurned,
+            scope: RiderScope::Every,
+            requires: &[Requirement::CardMode(1)],
+            effects: &[Effect::BecomesRetainerOnBy {
+                life: 3,
+                subtype: Label::Wraith,
+                layers: &[],
+            }],
+        },
+    ],
+    ..CARD
+};
+
+/// "Requires a ready prince or justicar. +1 stealth action. Put this card
+/// in play. Any vampire may take a Ⓓ action to enter combat with any Brujah
+/// controlled by another Methuselah. Any Methuselah may burn this card by
+/// burning a Brujah he or she controls during his or her minion phase. Only
+/// one Death to the Brujah! card may be played during a game." (1 blood.)
+/// The combat Covenant of Blood's (rules-qa 125.57), at a ready Brujah
+/// (85.6); the burn no action, any time in one's own minion phase, a torpid
+/// Brujah too (D28); only one a game, any Methuselah's play (D27).
+pub static JUDGMENT_DEATH_TO_THE_BRUJAH: CardDef = CardDef {
+    name: "Judgment: Death to the Brujah!",
+    modes: &[action_at(
+        &[PRINCE_OR_JUSTICAR, Requirement::NotPlayedThisGame],
+        None,
+        &[
+            Effect::DeclareAction(ActionKind::Card),
+            Effect::AddStealth(1),
+            Effect::PutInPlay,
+        ],
+    )],
+    abilities: &[
+        ModeDef {
+            target: target(
+                TargetKind::Minion,
+                &[
+                    Requirement::NotControlled,
+                    Requirement::ActorReady,
+                    Requirement::TargetVampire,
+                    Requirement::TargetClan("Brujah"),
+                ],
+            ),
+            ..mode_of(
+                &[Window::ActionDeclare],
+                Actor::ActingCandidate,
+                &[Requirement::ActorVampire],
+                &[
+                    Effect::DeclareAction(ActionKind::Ability),
+                    Effect::EnterCombatWithTarget,
+                ],
+            )
+        },
+        ModeDef {
+            target: target(
+                TargetKind::Minion,
+                &[
+                    Requirement::Controlled,
+                    Requirement::TargetVampire,
+                    Requirement::TargetClan("Brujah"),
+                ],
+            ),
+            ..mode_of(
+                &[Window::AnyImpulse],
+                Actor::Methuselah,
+                &[Requirement::OwnMinionPhase],
+                &[Effect::BurnTargetMinion, Effect::BurnSelf],
+            )
+        },
+    ],
+    ..CARD
+};
+
+const MASOCHISM_COUNTERS: Effect = Effect::Layer(Modifier::CostSource(CostSource::HostCounters {
+    discipline: None,
+}));
+
+/// "+1 stealth action. [for] Put this card on the acting vampire. Whenever
+/// damage is successfully inflicted on this vampire, put 1 rush counter on
+/// this card for each point of damage. Remove rush counters in excess of
+/// the vampire's capacity. Whenever this vampire plays a card, you may
+/// remove X rush counters from this card to reduce that card's blood cost
+/// by X. [FOR] As above, but put an additional rush counter on this card at
+/// the end of any round of combat in which this vampire takes damage."
+/// Every point landed, in or out of combat (LSJ 20030603), capped live
+/// (LSJ 20000208); any card's blood cost, X too (LSJ 20010723), announced
+/// as played (LSJ 20070211); [FOR]'s after the presses, a round ended early
+/// too (RTR 20030519).
+pub static MASOCHISM: CardDef = CardDef {
+    name: "Masochism",
+    modes: &[
+        action_at(
+            &[],
+            None,
+            &[
+                Effect::DeclareAction(ActionKind::Card),
+                Effect::AddStealth(1),
+                Effect::PutOnActor,
+                Effect::Layer(Modifier::CountersPerDamageTaken),
+                MASOCHISM_COUNTERS,
+            ],
+        ),
+        action_at(
+            &[],
+            None,
+            &[
+                Effect::DeclareAction(ActionKind::Card),
+                Effect::AddStealth(1),
+                Effect::PutOnActor,
+                Effect::Layer(Modifier::CountersPerDamageTaken),
+                MASOCHISM_COUNTERS,
+                Effect::Layer(Modifier::CounterAtRoundEndIfDamaged),
+            ],
+        ),
+    ],
+    ..CARD
+};
+
+/// "+1 stealth action. Ⓓ Put this card on a Ventrue who is not at full
+/// capacity. A Ventrue suffering Triole's Revenge must hunt once each
+/// minion phase as his or her first action. If the Ventrue hunts while at
+/// full capacity, he or she is burned. Any Ventrue can take an action to
+/// burn this card." (2 blood; Brujah.) Burned on an unblocked hunt, even
+/// one gaining nothing (TOM 19951212-3), a card's hunt too (advanced rules
+/// §3.7.2); other minions act before its hunt (TOM 19951214); the card
+/// always its player's, its burn directed at them (RTR 19960112).
+pub static TRIOLES_REVENGE: CardDef = CardDef {
+    name: "Triole's Revenge",
+    modes: &[action_at(
+        &[],
+        target(
+            TargetKind::Minion,
+            &[
+                Requirement::TargetVampire,
+                Requirement::TargetClan("Ventrue"),
+                Requirement::TargetBelowCapacity,
+            ],
+        ),
+        &[
+            Effect::DeclareAction(ActionKind::Card),
+            Effect::AddStealth(1),
+            Effect::StillYours,
+            Effect::PutOnTarget,
+            Effect::Layer(Modifier::HostHuntsFirst),
+            Effect::Layer(Modifier::HostBurnedIfHuntsAtCapacity),
+        ],
+    )],
+    abilities: &[mode_of(
+        &[Window::ActionDeclare],
+        Actor::ActingCandidate,
+        &[Requirement::ActorVampire, Requirement::ActorClan("Ventrue")],
+        &[
+            Effect::DeclareAction(ActionKind::BurnCard),
+            Effect::BurnSource,
+        ],
+    )],
+    ..CARD
+};
+
+/// "+1 stealth action. [dom] Put this card into play and choose a card you
+/// are contesting with another Methuselah. Your cost to avoid yielding the
+/// contested card is now paid by your prey. (You still decide whether you
+/// will yield.) Any minion may burn this card as a Ⓓ action." A short prey
+/// pays what it has, is ousted, and the card is yielded (RTR 20010711;
+/// advanced rules §6.5); the whole cost, the prey read at each payment; a
+/// card's contest only, a title not; the burn needs no Discipline (LSJ
+/// 19970924).
+pub static THANKS_FOR_THE_DONATION: CardDef = CardDef {
+    name: "Thanks for the Donation",
+    modes: &[ModeDef {
+        terms: Some(Terms::OwnContestedCard),
+        ..action_at(
+            &[Requirement::ContestsACard],
+            None,
+            &[
+                Effect::DeclareAction(ActionKind::Card),
+                Effect::AddStealth(1),
+                Effect::PutInPlay,
+                Effect::ChooseTermsMinion,
+                Effect::Layer(Modifier::ContestCostPaidByPrey),
+            ],
+        )
+    }],
+    abilities: &[BURN_ACTION],
+    ..CARD
+};
+
+// ---- Round 36, track B: masters (Aggressive Tactics to Seven Miseries) -----
+
+/// "Put this card in play and choose a Methuselah. While this card is in
+/// play, the chosen Methuselah's hand size is reduced by one. Any vampire
+/// may burn this card as a Ⓓ action." Any Methuselah, its player too (as
+/// Hand Intervention's, rules-qa 70.1); gone with the card (PIB 20121028).
+pub static AGGRESSIVE_TACTICS: CardDef = CardDef {
+    name: "Aggressive Tactics",
+    modes: &[ModeDef {
+        target: target(TargetKind::Seat, &[]),
+        ..mode_of(
+            &[Window::MasterPhase],
+            Actor::Methuselah,
+            &[],
+            &[
+                Effect::PutInPlay,
+                Effect::RememberTargetSeat,
+                Effect::Layer(Modifier::HandSizeForChosen(-1)),
+            ],
+        )
+    }],
+    abilities: &[burn_this_by(&[Requirement::ActorVampire])],
+    ..CARD
+};
+
+/// "Put this card on any ready Brujah. Toreador cannot attempt to block
+/// the actions of that vampire. This card may be burned by any Toreador as
+/// a Ⓓ action." (1 pool; Brujah.) Any Methuselah's Brujah; every
+/// Methuselah's Toreador, the clan read live; the burn an action requiring
+/// a Toreador (LSJ 20080604).
+pub static ARTISTICALLY_INEPT: CardDef = CardDef {
+    name: "Artistically Inept",
+    modes: &[ModeDef {
+        target: target(
+            TargetKind::Minion,
+            &[
+                Requirement::TargetVampire,
+                Requirement::TargetClan("Brujah"),
+                Requirement::ActorReady,
+            ],
+        ),
+        ..mode_of(
+            &[Window::MasterPhase],
+            Actor::Methuselah,
+            &[],
+            &[
+                Effect::PutOnTarget,
+                Effect::Layer(Modifier::ClanCannotBlockBearer("Toreador")),
+            ],
+        )
+    }],
+    abilities: &[burn_this_by(&[Requirement::ActorClan("Toreador")])],
+    ..CARD
+};
+
+/// "Put this card on a Gangrel antitribu. The vampire with this card gets
+/// -1 stealth." Any Methuselah's, torpid too.
+pub static BESTIAL_VISAGE: CardDef = CardDef {
+    name: "Bestial Visage",
+    modes: &[ModeDef {
+        target: target(
+            TargetKind::Minion,
+            &[
+                Requirement::TargetVampire,
+                Requirement::TargetClan("Gangrel antitribu"),
+            ],
+        ),
+        ..mode_of(
+            &[Window::MasterPhase],
+            Actor::Methuselah,
+            &[],
+            &[Effect::PutOnTarget, stealth_on_bearer(-1)],
+        )
+    }],
+    ..CARD
+};
+
+/// "Master: out-of-turn. Frenzy. Only usable when a ready Brujah
+/// controlled by another Methuselah takes an action that remains
+/// unblocked. The Brujah's action is unsuccessful. Choose a ready unlocked
+/// minion in play; the minion and the Brujah cannot have the same
+/// controller. The Brujah enters combat with that minion, locking him or
+/// her." A ready acting Brujah only (RTR 19980623); none to choose, not
+/// played (RTR 19980928); no modifier or reaction before the combat (TOM
+/// 19950829) but the chosen's to its coming combat, unlocked if it ends
+/// the action (Obedience, LSJ 20090531); the action failed (LSJ 20011016),
+/// the minion no blocker (RTR 19950906).
+pub static BRUJAH_FRENZY: CardDef = CardDef {
+    name: "Brujah Frenzy",
+    out_of_turn: true,
+    modes: &[ModeDef {
+        target: target(
+            TargetKind::Minion,
+            &[
+                Requirement::ActorReady,
+                Requirement::TargetUnlocked,
+                Requirement::TargetNotOfActingController,
+            ],
+        ),
+        ..mode_of(
+            &[Window::ActionBlocksDeclined],
+            Actor::Methuselah,
+            &[
+                Requirement::NotOwnTurn,
+                Requirement::ActingOtherController,
+                Requirement::ActingClan("Brujah"),
+                Requirement::ActingReady,
+                Requirement::BlocksDeclined,
+            ],
+            &[Effect::FailsIntoCombatWithTarget],
+        )
+    }],
+    ..CARD
+};
+
+/// "Put this card in play. Ministries do not unlock as normal. Each
+/// Ministry may burn 1 blood to unlock during each of his or her
+/// controller's unlock phases. This card may be burned by any vampire as a
+/// Ⓓ action; Ministries get -1 stealth when attempting that action." (2
+/// pool.) Every Methuselah's Ministries, the clan read live; an infernal
+/// one's pool still unlocks it (LSJ 20050114); with another card's hold,
+/// unlocked once every hold is paid (rules-qa 121.105).
+pub static CHILDREN_OF_OSIRIS: CardDef = CardDef {
+    name: "Children of Osiris",
+    modes: &[master_in_play(
+        &[],
+        &[
+            Effect::PutInPlay,
+            Effect::Layer(Modifier::ClanDoesNotUnlock("Ministry")),
+        ],
+    )],
+    abilities: &[
+        ModeDef {
+            target: target(
+                TargetKind::Minion,
+                &[
+                    Requirement::Controlled,
+                    Requirement::TargetVampire,
+                    Requirement::TargetClan("Ministry"),
+                    Requirement::TargetLocked,
+                    Requirement::BloodAtLeast(1),
+                ],
+            ),
+            limit: Some(Limit::PerPhaseEachTarget),
+            ..mode_of(
+                &[Window::UnlockPhaseOwn],
+                Actor::Methuselah,
+                &[],
+                &[Effect::TargetBurnsBloodToUnlock],
+            )
+        },
+        mode_of(
+            &[Window::ActionDeclare],
+            Actor::ActingCandidate,
+            &[Requirement::ActorVampire],
+            &[
+                Effect::DeclareAction(ActionKind::BurnCard),
+                Effect::StealthForClan {
+                    clan: "Ministry",
+                    n: -1,
+                },
+                Effect::BurnSource,
+            ],
+        ),
+    ],
+    ..CARD
+};
+
+/// "Move 1 blood from each ready Pander you control to a Pander in your
+/// uncontrolled region." (Pander.) As Bay and Howl's.
+pub static CONVERGENCE: CardDef = CardDef {
+    name: "Convergence",
+    modes: &[ModeDef {
+        target: target(
+            TargetKind::Uncontrolled,
+            &[Requirement::TargetClan("Pander")],
+        ),
+        ..mode_of(
+            &[Window::MasterPhase],
+            Actor::Methuselah,
+            &[],
+            &[Effect::OwnReadyOfClanBloodToUncontrolledTarget("Pander")],
+        )
+    }],
+    ..CARD
+};
+
+/// "Put this card in play. Each Ventrue burns 1 blood during his or her
+/// controller's unlock phase, and each Ventrue who cannot burn a blood is
+/// locked instead. Any vampire can burn this card as a +1 stealth Ⓓ
+/// action." Every Methuselah's Ventrue, torpid too, in their own unlock
+/// phase.
+pub static CULTIVATED_BLOOD_SHORTAGE: CardDef = CardDef {
+    name: "Cultivated Blood Shortage",
+    modes: &[master_in_play(&[], &[Effect::PutInPlay])],
+    abilities: &[mode_of(
+        &[Window::ActionDeclare],
+        Actor::ActingCandidate,
+        &[Requirement::ActorVampire],
+        &[
+            Effect::DeclareAction(ActionKind::BurnCard),
+            Effect::AddStealth(1),
+            Effect::BurnSource,
+        ],
+    )],
+    riders: &[Rider {
+        hook: Hook::UnlockPhase,
+        scope: RiderScope::Every,
+        requires: &[],
+        effects: &[Effect::ActiveClanBurnsBloodElseLocked {
+            clan: "Ventrue",
+            n: 1,
+        }],
+    }],
+    ..CARD
+};
+
+/// "Put this card on a Lasombra. The vampire with this card does not
+/// unlock as normal. During his or her controller's unlock phase, this
+/// vampire may burn 1 blood to unlock. This vampire cannot cast votes or
+/// ballots. He or she may burn this card as a Ⓓ action." Any Methuselah's
+/// Lasombra; an infernal one's pool still unlocks it (LSJ 20050114).
+pub static DETECTION: CardDef = CardDef {
+    name: "Detection",
+    modes: &[ModeDef {
+        target: target(
+            TargetKind::Minion,
+            &[
+                Requirement::TargetVampire,
+                Requirement::TargetClan("Lasombra"),
+            ],
+        ),
+        ..mode_of(
+            &[Window::MasterPhase],
+            Actor::Methuselah,
+            &[],
+            &[
+                Effect::PutOnTarget,
+                Effect::Layer(Modifier::HostDoesNotUnlock),
+                Effect::Layer(Modifier::CastsNoVotes),
+            ],
+        )
+    }],
+    abilities: &[
+        mode_of(
+            &[Window::UnlockPhaseOwn],
+            Actor::Host,
+            &[Requirement::HostLocked, Requirement::HostBloodAtLeast(1)],
+            &[Effect::HostBurnBloodToUnlock],
+        ),
+        burn_this_by(&[Requirement::ActorIsHost]),
+    ],
+    ..CARD
+};
+
+/// "Put this card on a Gangrel. This vampire gets -1 bleed."
+pub static GANGREL_ATAVISM: CardDef = CardDef {
+    name: "Gangrel Atavism",
+    modes: &[ModeDef {
+        target: target(
+            TargetKind::Minion,
+            &[
+                Requirement::TargetVampire,
+                Requirement::TargetClan("Gangrel"),
+            ],
+        ),
+        ..mode_of(
+            &[Window::MasterPhase],
+            Actor::Methuselah,
+            &[],
+            &[
+                Effect::PutOnTarget,
+                Effect::Layer(Modifier::Bearer {
+                    stat: Stat::Bleed,
+                    n: -1,
+                    during: &[],
+                    who: Bearer::Any,
+                }),
+            ],
+        )
+    }],
+    ..CARD
+};
+
+/// "Unique master. Put this card in play. Any Giovanni burns 1 additional
+/// blood when attempting to block an action. This card may be burned by any
+/// minion as a Ⓓ action." A cost of the attempt (advanced rules §3.3.3).
+pub static GIOVANNI_DISCRIMINATION: CardDef = CardDef {
+    name: "Giovanni Discrimination",
+    modes: &[master_in_play(
+        &[],
+        &[
+            Effect::PutInPlay,
+            Effect::Layer(Modifier::ClanBlockToll {
+                clan: "Giovanni",
+                n: 1,
+            }),
+        ],
+    )],
+    abilities: &[burn_this_by(&[])],
+    ..CARD
+};
+
+/// "Only usable if you have at least one unlocked Ravnos in play. Lock one
+/// of your Ravnos. Move the top card in the crypt of any Methuselah to that
+/// Methuselah's ash heap. If the card you place in the ash heap is a
+/// prince, gain 2 pool." (2 pool; Ravnos.) Any crypt, one's own too (TOM
+/// 19960419); not at an empty one (RTR 20000501, LSJ 20070411-2).
+pub static GOODNIGHT_SWEET_PRINCE: CardDef = CardDef {
+    name: "Goodnight, Sweet Prince",
+    modes: &[ModeDef {
+        target: target(TargetKind::Seat, &[Requirement::TargetCryptNotEmpty]),
+        ..mode_of(
+            &[Window::MasterPhase],
+            Actor::AnyReadyVampire,
+            &[Requirement::ActorUnlocked],
+            &[
+                Effect::LockActor,
+                Effect::BurnTargetCryptTop {
+                    only_vampire_with: None,
+                    pool_if: Some((TitleClass::Prince, 2)),
+                },
+            ],
+        )
+    }],
+    ..CARD
+};
+
+/// "Unique master. Put this card on any ready vampire. This vampire gets +1
+/// stealth when attempting to commit diablerie. This vampire may not cast
+/// votes or ballots during a referendum to call a blood hunt on this
+/// vampire."
+pub static HUNT_CLUB: CardDef = CardDef {
+    name: "Hunt Club, The",
+    modes: &[ModeDef {
+        target: target(
+            TargetKind::Minion,
+            &[Requirement::TargetVampire, Requirement::ActorReady],
+        ),
+        ..mode_of(
+            &[Window::MasterPhase],
+            Actor::Methuselah,
+            &[],
+            &[
+                Effect::PutOnTarget,
+                Effect::Layer(Modifier::Bearer {
+                    stat: Stat::Stealth,
+                    n: 1,
+                    during: &[ActionKind::Diablerie],
+                    who: Bearer::Any,
+                }),
+                Effect::Layer(Modifier::CastsNoVotesInBloodHuntOnBearer),
+            ],
+        )
+    }],
+    ..CARD
+};
+
+/// "Put this card on a Tremere antitribu with a title. The vampire with
+/// this card cannot cast votes or ballots." The title read as played.
+pub static INFAMOUS_WARLOCK: CardDef = CardDef {
+    name: "Infamous Warlock",
+    modes: &[ModeDef {
+        target: target(
+            TargetKind::Minion,
+            &[
+                Requirement::TargetVampire,
+                Requirement::TargetClan("Tremere antitribu"),
+                Requirement::TargetTitleIn(&[TitleClass::Any]),
+            ],
+        ),
+        ..mode_of(
+            &[Window::MasterPhase],
+            Actor::Methuselah,
+            &[],
+            &[Effect::PutOnTarget, Effect::Layer(Modifier::CastsNoVotes)],
+        )
+    }],
+    ..CARD
+};
+
+/// "Lock all ready Tremere." Every Methuselah's.
+pub static LETTER_FROM_VIENNA: CardDef = CardDef {
+    name: "Letter from Vienna",
+    modes: &[master_in_play(&[], &[Effect::LockReadyOfClan("Tremere")])],
+    ..CARD
+};
+
+/// "Choose a ready Malkavian. Put this card on the vampire. Each time the
+/// Malkavian takes an action, his or her controller flips a coin. If the
+/// result is heads, continue with the action. If the result is tails, the
+/// action fails: his or her controller burns 1 pool and locks the
+/// Malkavian." (2 pool.) Flipped as the as-announced window closes (Evan
+/// Klein's, rules-qa 16.6); failed, not blocked (LSJ 20070219), its NRA
+/// and caps counted (ANK 20211015, RTR 20180719).
+pub static ALTERNATE_PERSONALITY: CardDef = CardDef {
+    name: "Malkavian Derangement: Alternate Personality",
+    modes: &[ModeDef {
+        target: target(
+            TargetKind::Minion,
+            &[
+                Requirement::TargetVampire,
+                Requirement::TargetClan("Malkavian"),
+                Requirement::ActorReady,
+            ],
+        ),
+        ..mode_of(
+            &[Window::MasterPhase],
+            Actor::Methuselah,
+            &[],
+            &[Effect::PutOnTarget],
+        )
+    }],
+    riders: &[Rider {
+        hook: Hook::HostActionAnnounced,
+        scope: RiderScope::Every,
+        requires: &[],
+        effects: &[Effect::CoinFlipActionFails { toll_pool: 1 }],
+    }],
+    ..CARD
+};
+
+/// "Put this card on a Malkavian antitribu. This vampire cannot perform
+/// actions. Vampires can burn this card as a Ⓓ action." No action of any
+/// kind (rules-qa 113.39's reading).
+pub static PARANOIA: CardDef = CardDef {
+    name: "Malkavian Derangement: Paranoia",
+    modes: &[ModeDef {
+        target: target(
+            TargetKind::Minion,
+            &[
+                Requirement::TargetVampire,
+                Requirement::TargetClan("Malkavian antitribu"),
+            ],
+        ),
+        ..mode_of(
+            &[Window::MasterPhase],
+            Actor::Methuselah,
+            &[],
+            &[
+                Effect::PutOnTarget,
+                Effect::Layer(Modifier::OnlyActions(&[])),
+            ],
+        )
+    }],
+    abilities: &[burn_this_by(&[Requirement::ActorVampire])],
+    ..CARD
+};
+
+/// "Put this card in play. Any minion attempting a political action gets
+/// -1 stealth. This card may be burned by any minion who is not Tremere as
+/// a Ⓓ action." (1 pool; Malkavian.)
+pub static MALKAVIAN_SEVEN_MISERIES: CardDef = CardDef {
+    name: "Malkavian Seven Miseries, The",
+    modes: &[master_in_play(
+        &[],
+        &[
+            Effect::PutInPlay,
+            Effect::Layer(Modifier::EveryMinionStat {
+                stat: Stat::Stealth,
+                n: -1,
+                during: &[ActionKind::Political],
+            }),
+        ],
+    )],
+    abilities: &[burn_this_by(&[Requirement::ActorNotClan("Tremere")])],
+    ..CARD
+};
+
+// ---- Round 36, track B: masters (Nosferatu Hosting to Whispers) ------------
+
+/// "You may use a master phase action to look at one vampire in another
+/// Methuselah's uncontrolled region. Any minion who is not Toreador may
+/// burn Nosferatu Hosting as a Ⓓ action." (1 pool; Nosferatu.) As often
+/// as master phase actions last; the exact clan bars the burn.
+pub static NOSFERATU_HOSTING: CardDef = CardDef {
+    name: "Nosferatu Hosting",
+    modes: &[master_in_play(&[], &[Effect::PutInPlay])],
+    abilities: &[
+        ModeDef {
+            target: target(TargetKind::Seat, &[Requirement::NotSelf]),
+            ..mode_of(
+                &[Window::MasterPhase],
+                Actor::Controller,
+                &[Requirement::MasterPhaseActionLeft],
+                &[
+                    Effect::SpendMasterPhaseAction,
+                    Effect::LookAtTargetSeatUncontrolled,
+                ],
+            )
+        },
+        ModeDef {
+            requires: &[Requirement::ActorNotClan("Toreador")],
+            ..BURN_ACTION
+        },
+    ],
+    ..CARD
+};
+
+/// "Put this card on an Banu Haqim controlled by another Methuselah. That
+/// Banu Haqim cannot attempt to bleed you. This card can be burned by
+/// another Banu Haqim as a Ⓓ action." No redirection to its player either
+/// (Minor Boon's, PIB 20130711); the burn an action requiring a Banu Haqim
+/// (LSJ 20080604).
+pub static OATH_OF_LOYALTY: CardDef = CardDef {
+    name: "Oath of Loyalty",
+    modes: &[ModeDef {
+        target: target(
+            TargetKind::Minion,
+            &[
+                Requirement::TargetVampire,
+                Requirement::TargetClan("Banu Haqim"),
+                Requirement::NotControlled,
+            ],
+        ),
+        ..mode_of(
+            &[Window::MasterPhase],
+            Actor::Methuselah,
+            &[],
+            &[
+                Effect::PutOnTarget,
+                Effect::Layer(Modifier::HostCannotBleed),
+            ],
+        )
+    }],
+    abilities: &[ModeDef {
+        requires: &[Requirement::ActorClan("Banu Haqim"), Requirement::NotHost],
+        ..BURN_ACTION
+    }],
+    ..CARD
+};
+
+/// "Put this card on a ready Toreador antitribu. The vampire with this
+/// card does not unlock as normal. During his or her controller's unlock
+/// phase, he or she burns 1 blood to unlock or is burned. If the vampire
+/// goes into torpor, this card is burned." (2 pool.) Kindred Society
+/// Games' shape: paid by the phase's end or burned (rules-qa 126.106).
+pub static OBSESSION: CardDef = CardDef {
+    name: "Obsession",
+    modes: &[ModeDef {
+        target: target(
+            TargetKind::Minion,
+            &[
+                Requirement::TargetVampire,
+                Requirement::TargetClan("Toreador antitribu"),
+                Requirement::ActorReady,
+            ],
+        ),
+        ..mode_of(
+            &[Window::MasterPhase],
+            Actor::Methuselah,
+            &[],
+            &[
+                Effect::PutOnTarget,
+                Effect::Layer(Modifier::HostDoesNotUnlock),
+            ],
+        )
+    }],
+    abilities: &[mode_of(
+        &[Window::UnlockPhaseOwn],
+        Actor::Host,
+        &[Requirement::HostBloodAtLeast(1)],
+        &[Effect::HostBurnBloodToUnlock],
+    )],
+    riders: &[
+        Rider {
+            hook: Hook::UnlockPhaseEnd,
+            scope: RiderScope::Every,
+            requires: &[Requirement::HostControllerActive],
+            effects: &[Effect::BurnHostUnlessUnlockPaid],
+        },
+        Rider {
+            hook: Hook::HostToTorpor,
+            scope: RiderScope::Every,
+            requires: &[],
+            effects: &[Effect::BurnSelf],
+        },
+    ],
+    ..CARD
+};
+
+/// "Only one Out of Control can be played in a game. Burn a Brujah
+/// antitribu with capacity 5 or less." (2 pool.)
+pub static OUT_OF_CONTROL: CardDef = CardDef {
+    name: "Out of Control",
+    modes: &[ModeDef {
+        target: target(
+            TargetKind::Minion,
+            &[
+                Requirement::TargetVampire,
+                Requirement::TargetClan("Brujah antitribu"),
+                Requirement::TargetCapacityAtMost(5),
+            ],
+        ),
+        ..mode_of(
+            &[Window::MasterPhase],
+            Actor::Methuselah,
+            &[Requirement::NotPlayedThisGame],
+            &[Effect::BurnTargetMinion],
+        )
+    }],
+    ..CARD
+};
+
+/// "Master: unique location. Lock to give a press, only usable to end
+/// combat, to a minion you control."
+pub static POLICE_DEPARTMENT: CardDef = CardDef {
+    name: "Police Department",
+    modes: &[LOCATION],
+    abilities: &[mode_of(
+        &[Window::CombatPress],
+        Actor::ForOwnCombatant,
+        &[Requirement::CardUnlocked, Requirement::ContinuePressStands],
+        &[Effect::LockSelf, Effect::Press],
+    )],
+    ..CARD
+};
+
+/// "Master: unique location. As a master phase action, you may burn 1 pool
+/// to move 3 blood counters from the blood bank to this card or move 1
+/// blood counter from this card to your pool. Any Sabbat vampire
+/// controlled by another Methuselah can take a Ⓓ action to move all the
+/// blood on the 'base to his or her controller's blood pool. Burn this card
+/// when the last blood counter on it is removed." (1 pool.) Not by its
+/// controller's own vampires (RTR 19980928); the raid requires a Sabbat
+/// vampire (LSJ 20080604).
+pub static POWERBASE_NEW_YORK: CardDef = CardDef {
+    name: "Powerbase: New York",
+    modes: &[master_in_play(&[], &[Effect::PutInPlay])],
+    abilities: &[
+        mode_of(
+            &[Window::MasterPhase],
+            Actor::Controller,
+            &[
+                Requirement::MasterPhaseActionLeft,
+                Requirement::PoolAtLeast(1),
+            ],
+            &[
+                Effect::SpendMasterPhaseAction,
+                Effect::PayPool(1),
+                Effect::AddCounter(3),
+            ],
+        ),
+        mode_of(
+            &[Window::MasterPhase],
+            Actor::Controller,
+            &[
+                Requirement::MasterPhaseActionLeft,
+                Requirement::CountersAtLeast(1),
+            ],
+            &[
+                Effect::SpendMasterPhaseAction,
+                Effect::CounterToPool,
+                Effect::BurnSelfWithoutCounters,
+            ],
+        ),
+        mode_of(
+            &[Window::ActionDeclare],
+            Actor::ActingCandidate,
+            &[
+                Requirement::ActorVampire,
+                Requirement::ActorSectIn(&[Sect::Sabbat]),
+                Requirement::OthersControlThisCard,
+            ],
+            &[
+                Effect::DeclareAction(ActionKind::Ability),
+                Effect::DirectedAtSourceController,
+                Effect::CountersToPool,
+            ],
+        ),
+    ],
+    ..CARD
+};
+
+/// "Put this card on a Toreador. Lock that Toreador. The Toreador suffering
+/// the Tragic Love Affair does not unlock during the unlock phase. The
+/// Toreador's controller may burn 1 pool during his or her master phase to
+/// transfer this card to another Toreador. A Methuselah can burn the Edge
+/// to burn this card." Any Methuselah's Toreador; moved, its new host not
+/// locked (rules-qa 49.4).
+pub static TRAGIC_LOVE_AFFAIR: CardDef = CardDef {
+    name: "Tragic Love Affair",
+    modes: &[ModeDef {
+        target: target(
+            TargetKind::Minion,
+            &[
+                Requirement::TargetVampire,
+                Requirement::TargetClan("Toreador"),
+            ],
+        ),
+        ..mode_of(
+            &[Window::MasterPhase],
+            Actor::Methuselah,
+            &[],
+            &[
+                Effect::PutOnTarget,
+                Effect::LockTarget,
+                Effect::Layer(Modifier::HostDoesNotUnlock),
+            ],
+        )
+    }],
+    abilities: &[
+        ModeDef {
+            target: target(
+                TargetKind::Minion,
+                &[
+                    Requirement::TargetVampire,
+                    Requirement::TargetClan("Toreador"),
+                    Requirement::NotHost,
+                ],
+            ),
+            ..mode_of(
+                &[Window::MasterPhase],
+                Actor::Host,
+                &[Requirement::PoolAtLeast(1)],
+                &[Effect::PayPool(1), Effect::MoveSelfToTarget],
+            )
+        },
+        mode_of(
+            &[Window::AnyImpulse],
+            Actor::Methuselah,
+            &[Requirement::HasEdge],
+            &[Effect::BurnEdge, Effect::BurnSelf],
+        ),
+    ],
+    ..CARD
+};
+
+/// "Unique. Requires both Ministry and Tremere. Put this card in play.
+/// Each Ministry is considered to have a level of Blood Sorcery [tha] equal
+/// to their level of Serpentis [ser]. Each Tremere is considered to have a
+/// level of Serpentis equal to theirs level of Blood Sorcery." Lowered too
+/// (LSJ 20080205).
+pub static TREATY_OF_LAIBACH: CardDef = CardDef {
+    name: "Treaty of Laibach",
+    modes: &[master_in_play(
+        &[
+            Requirement::ControlsReadyClan("Ministry", 1),
+            Requirement::ControlsReadyClan("Tremere", 1),
+        ],
+        &[
+            Effect::PutInPlay,
+            Effect::Layer(Modifier::ClanDisciplineAs {
+                clan: "Ministry",
+                discipline: "tha",
+                from: "ser",
+            }),
+            Effect::Layer(Modifier::ClanDisciplineAs {
+                clan: "Tremere",
+                discipline: "ser",
+                from: "tha",
+            }),
+        ],
+    )],
+    ..CARD
+};
+
+stealth_location!(
+    TWISTED_FOREST,
+    "Twisted Forest",
+    "Gangrel antitribu",
+    "\"Master: unique location. Lock to give a Gangrel antitribu you control +1 stealth.\" (2 pool; Gangrel antitribu.)"
+);
+
+/// "Put this card on a Nosferatu antitribu. This vampire is considered a
+/// Pander, and any Nosferatu antitribu can enter combat with them as a Ⓓ
+/// action. This vampire can burn this card as a Ⓓ action that costs 2
+/// blood." A Pander, no longer a Nosferatu antitribu (LSJ 19970703); the
+/// latest clan card governs, the earlier back as it burns (LSJ 20000328);
+/// the rush requires a Nosferatu antitribu (LSJ 20080604).
+pub static UNACCEPTABLE_APPEARANCE: CardDef = CardDef {
+    name: "Unacceptable Appearance",
+    modes: &[ModeDef {
+        target: target(
+            TargetKind::Minion,
+            &[
+                Requirement::TargetVampire,
+                Requirement::TargetClan("Nosferatu antitribu"),
+            ],
+        ),
+        ..mode_of(
+            &[Window::MasterPhase],
+            Actor::Methuselah,
+            &[],
+            &[Effect::PutOnTarget, Effect::TargetClanOverride("Pander")],
+        )
+    }],
+    abilities: &[
+        ModeDef {
+            target: target(
+                TargetKind::Minion,
+                &[Requirement::TargetIsHost, Requirement::NotControlled],
+            ),
+            ..mode_of(
+                &[Window::ActionDeclare],
+                Actor::ActingCandidate,
+                &[Requirement::ActorClan("Nosferatu antitribu")],
+                &[
+                    Effect::DeclareAction(ActionKind::Ability),
+                    Effect::EnterCombatWithTarget,
+                ],
+            )
+        },
+        mode_of(
+            &[Window::ActionDeclare],
+            Actor::Host,
+            &[Requirement::ActorVampire, Requirement::ActorBloodAtLeast(2)],
+            &[
+                Effect::DeclareAction(ActionKind::BurnCard),
+                Effect::PayBlood(2),
+                Effect::BurnSource,
+            ],
+        ),
+    ],
+    ..CARD
+};
+
+/// "Unique Master. Put this card in play. Every Nosferatu burns 1
+/// additional blood to unlock during his or her controller's unlock phase.
+/// Any Methuselah can burn this card by burning 1 pool and spending four
+/// transfers during his or her influence phase." Extortion's toll: with
+/// the blood it unlocks, without it stays locked (LSJ 20020604).
+pub static WHISPERS_OF_THE_NICTUKU: CardDef = CardDef {
+    name: "Whispers of the Nictuku",
+    modes: &[master_in_play(
+        &[],
+        &[
+            Effect::PutInPlay,
+            Effect::Layer(Modifier::ClanBloodToUnlock {
+                clan: "Nosferatu",
+                n: 1,
+            }),
+        ],
+    )],
+    abilities: &[mode_of(
+        &[Window::Transfers],
+        Actor::Methuselah,
+        &[Requirement::PoolAtLeast(1)],
+        &[
+            Effect::SpendTransfers(4),
+            Effect::PayPool(1),
+            Effect::BurnSelf,
+        ],
+    )],
+    ..CARD
+};
+
+/// "Put this card on a Tzimisce. Put 1 poison counter on this card each
+/// time this vampire plays a card requiring Vicissitude [vic]. If the
+/// number of poison counters on this card is greater than this vampire's
+/// capacity, burn this vampire at the end of the current action or
+/// combat." Burned after the bleed it used [vic] for (LSJ 19970228); again
+/// after a replaced burn (LSJ 20001122).
+pub static VICISSITUDE_POISONING: CardDef = CardDef {
+    name: "Vicissitude Poisoning",
+    modes: &[ModeDef {
+        target: target(
+            TargetKind::Minion,
+            &[
+                Requirement::TargetVampire,
+                Requirement::TargetClan("Tzimisce"),
+            ],
+        ),
+        ..mode_of(
+            &[Window::MasterPhase],
+            Actor::Methuselah,
+            &[],
+            &[
+                Effect::PutOnTarget,
+                Effect::Layer(Modifier::HostBurnedAtCountersOverCapacity),
+            ],
+        )
+    }],
+    riders: &[Rider {
+        hook: Hook::HostPlaysCard,
+        scope: RiderScope::Every,
+        requires: &[Requirement::PlayedRequiresDiscipline("vic")],
+        effects: &[Effect::AddCounter(1)],
+    }],
+    ..CARD
+};
+
+/// "Unique location. When this card is played, you can move a vampire from
+/// your ash heap to this card, face down. You can use a master phase action
+/// to add 1 blood to this vampire. If the blood on the vampire equals the
+/// vampire's capacity, put the vampire in the ready region at the end of
+/// the master phase and burn this card. Any minion can burn this card and
+/// move the vampire on it to the ash heap as a Ⓓ action." (3 pool.) Any
+/// vampire of the ash heap, chosen as played (LSJ 20020413), out of play
+/// while held (LSJ 20040812); its blood the card's counters (LSJ 20040518).
+pub static PERE_LACHAISE: CardDef = CardDef {
+    name: "Père Lachaise, France",
+    lines: &[0, 0],
+    modes: &[
+        LOCATION,
+        ModeDef {
+            terms: Some(Terms::OwnAshVampire),
+            ..master_in_play(
+                &[Requirement::OwnAshVampire],
+                &[Effect::PutInPlay, Effect::HoldNamedAshVampire],
+            )
+        },
+    ],
+    abilities: &[
+        mode_of(
+            &[Window::MasterPhase],
+            Actor::Controller,
+            &[Requirement::MasterPhaseActionLeft],
+            &[Effect::SpendMasterPhaseAction, Effect::AddCounter(1)],
+        ),
+        BURN_ACTION,
+    ],
+    riders: &[Rider {
+        hook: Hook::MasterPhaseEnd,
+        scope: RiderScope::Controller,
+        requires: &[],
+        effects: &[Effect::HeldVampireToReadyAtCapacity],
+    }],
+    ..CARD
+};
+
+/// "Choose a card you control. Starting to your left and proceeding
+/// clockwise, other Methuselahs may bid pool for control of that card.
+/// Highest bidder takes control of the card. You collect pool from the two
+/// highest bidders." (Malkavian.) A vampire too (LSJ 20000717), its cards
+/// following (ANK 20221207); the player never bids (LSJ 20030604); the new
+/// controller's requirements not checked (TOM 19960226-1); an equipment
+/// moved onto the winner's minion (LSJ 20030606).
+pub static MALKAVIAN_TIME_AUCTION: CardDef = CardDef {
+    name: "Malkavian Time Auction",
+    lines: &[0, 0],
+    modes: &[
+        ModeDef {
+            target: target(
+                TargetKind::Minion,
+                &[Requirement::Controlled, Requirement::TargetVampire],
+            ),
+            ..mode_of(
+                &[Window::MasterPhase],
+                Actor::Methuselah,
+                &[],
+                &[Effect::AuctionAmongOthers],
+            )
+        },
+        ModeDef {
+            target: target(TargetKind::Card, &[Requirement::Controlled]),
+            ..mode_of(
+                &[Window::MasterPhase],
+                Actor::Methuselah,
+                &[],
+                &[Effect::AuctionAmongOthers],
+            )
+        },
+    ],
+    ..CARD
+};
+
+/// "Choose a location controlled by another Methuselah. This card contests
+/// the chosen location as if it were the same card, even if the other
+/// location is not unique. If the last copy of that location would be
+/// yielded, instead burn this card and take control of the other card, face
+/// up." (2 pool; Lasombra.) Only the chosen copy (LSJ 20010613); yielded
+/// itself, nothing gained (LSJ 19980223); taken unlocked (LSJ 19970703),
+/// on an oust too (LSJ 19980811).
+pub static POLITICAL_SEIZURE: CardDef = CardDef {
+    name: "Political Seizure",
+    modes: &[ModeDef {
+        target: target(
+            TargetKind::Card,
+            &[
+                Requirement::TargetCard(CardFilter::Location),
+                Requirement::NotControlled,
+            ],
+        ),
+        ..mode_of(
+            &[Window::MasterPhase],
+            Actor::Methuselah,
+            &[],
+            &[Effect::PutInPlay, Effect::ContestTargetCard],
+        )
+    }],
+    ..CARD
+};
+
+/// "Requires a ready archbishop, cardinal or regent. Put X Master:
+/// Discipline cards from your hand into play. These cards represent
+/// clanless Sabbat vampires of 1 capacity with those respective Disciplines
+/// and do not count as Master: Discipline cards while in play. These
+/// vampires are not unique, must hunt the turn they are created, have -1
+/// stealth on all actions and cannot attempt bleeds or political actions."
+/// (X pool.) X 0 too (LSJ 20030502); the cards named as played (LSJ
+/// 20001103); an Agent of Power gives none, not unique, kept at the
+/// discard phase (LSJ 20071001-1, LSJ 20100422).
+pub static SHOCK_TROOPS: CardDef = CardDef {
+    name: "Shock Troops",
+    modes: &[ModeDef {
+        terms: Some(Terms::XHandCards(CardFilter::Labeled(
+            CardType::Master,
+            Label::Discipline,
+        ))),
+        ..master_in_play(
+            &[Requirement::ControlsReadyTitled(&[
+                TitleClass::Archbishop,
+                TitleClass::Cardinal,
+                TitleClass::Regent,
+            ])],
+            &[Effect::NamedHandCardsToCreatedVampires { sect: Sect::Sabbat }],
+        )
+    }],
+    ..CARD
+};
+
+// ---- Round 36, track B: allies, equipment, retainers (misc_b) --------------
+
+/// "Unique mummy with 3 life. 3 strength, 2 bleed. Kherebutu can play cards
+/// requiring basic Necromancy [nec] as a vampire with capacity 3.
+/// Kherebutu can burn himself and a Tremere with capacity 4 or less
+/// controlled by your prey as a Ⓓ action. If he is burned, shuffle him in
+/// his owner's library." (Ministry; 5 pool.) As Nephren-Ka's grant (LSJ
+/// 20020503, LSJ 20011217, ANK 20180111, LSJ 19980303); shuffled, still
+/// burned (ANK 20200813), never when discarded (RTR 20010711); the burns
+/// together as the action succeeds (Dauntain's, rules-qa 55.4).
+pub static KHEREBUTU: CardDef = CardDef {
+    name: "Kherebutu",
+    modes: &[recruit(&[
+        Effect::DeclareAction(ActionKind::Recruit),
+        Effect::Layer(Modifier::PlaysAsVampire(AsVampire {
+            disciplines: &["nec"],
+            capacity: 3,
+            non_action: false,
+            non_ally: false,
+            sect: Sect::Independent,
+            strike_only: false,
+            once_per_combat: false,
+            combat_only: false,
+            once_per_turn: false,
+            one_of_combo: false,
+        })),
+    ])],
+    abilities: &[printed_action(
+        target(
+            TargetKind::Minion,
+            &[
+                Requirement::TargetVampire,
+                Requirement::ControlledByPrey,
+                Requirement::TargetClan("Tremere"),
+                Requirement::TargetCapacityAtMost(4),
+            ],
+        ),
+        &[
+            Effect::DeclareAction(ActionKind::Ability),
+            Effect::BurnTargetMinion,
+            Effect::BurnSource,
+        ],
+    )],
+    riders: &[Rider {
+        hook: Hook::SelfBurned,
+        scope: RiderScope::Controller,
+        requires: &[],
+        effects: &[Effect::ShuffleSourceIntoLibrary],
+    }],
+    ..CARD
+};
+
+/// "This equipment card represents a location and does not count as
+/// equipment when in play. Unique. Once during each political action, the
+/// vampire with this location can burn X blood to gain X additional
+/// votes." (3 blood.) A political action's referendum, never a blood hunt;
+/// X chosen with the use (Bela Kardoza's); nothing on an ally.
+pub static LYNDHURST_ESTATE: CardDef = CardDef {
+    name: "Lyndhurst Estate, New York",
+    modes: &[EQUIP],
+    abilities: &[ModeDef {
+        terms: Some(Terms::XBlood),
+        limit: Some(Limit::PerReferendum),
+        ..mode_of(
+            &[Window::Referendum],
+            Actor::Host,
+            &[Requirement::PollingStep, Requirement::HostVampire],
+            &[Effect::ActorBurnsBloodX, Effect::AddVotesX],
+        )
+    }],
+    ..CARD
+};
+
+/// "Unique mage with 2 life. 0 strength, 1 bleed. Cabal may strike for 1R
+/// aggravated damage. Cabal may enter combat with any Tremere controlled by
+/// another Methuselah as a Ⓓ action." (4 pool.)
+pub static ORDER_OF_HERMES_CABAL: CardDef = CardDef {
+    name: "Order of Hermes Cabal",
+    modes: &[recruit(&[Effect::DeclareAction(ActionKind::Recruit)])],
+    abilities: &[
+        mode_of(
+            &[Window::CombatStrikeDeclaration],
+            Actor::Host,
+            &[],
+            &[Effect::Strike(StrikeKind::Damage {
+                n: 1,
+                ranged: true,
+                aggravated: true,
+            })],
+        ),
+        enter_combat(&[
+            Requirement::NotControlled,
+            Requirement::ActorReady,
+            Requirement::TargetVampire,
+            Requirement::TargetClan("Tremere"),
+        ]),
+    ],
+    ..CARD
+};
+
+/// "Mage with 2 life. 0 strength, 1 bleed. Outcast Mage may strike for 2R
+/// damage. Outcast Mage gets one optional maneuver each combat." (Tremere;
+/// 3 pool.)
+pub static OUTCAST_MAGE: CardDef = CardDef {
+    name: "Outcast Mage",
+    modes: &[recruit(&[Effect::DeclareAction(ActionKind::Recruit)])],
+    abilities: &[
+        mode_of(
+            &[Window::CombatStrikeDeclaration],
+            Actor::Host,
+            &[],
+            &[Effect::Strike(StrikeKind::Damage {
+                n: 2,
+                ranged: true,
+                aggravated: false,
+            })],
+        ),
+        MANEUVER_EACH_COMBAT,
+    ],
+    ..CARD
+};
+
+/// "Weapon. 6R damage each strike; only usable after the first round of
+/// combat; only usable at long range." (2 pool.) No gun, no melee weapon
+/// (rules-qa 127.236).
+pub static RPG_LAUNCHER: CardDef = CardDef {
+    name: "RPG Launcher",
+    modes: &[EQUIP],
+    abilities: &[weapon_strike(
+        &[Requirement::NotFirstRound, Requirement::RangeLong],
+        &[Effect::Strike(StrikeKind::Damage {
+            n: 6,
+            ranged: true,
+            aggravated: false,
+        })],
+    )],
+    ..CARD
+};
+
+/// "This equipment card represents a location and does not count as
+/// equipment while in play. Unique. Allies cannot block this vampire." (2
+/// blood.) On an ally, nothing ("this vampire").
+pub static SACRE_COEUR_CATHEDRAL: CardDef = CardDef {
+    name: "Sacré-Cœur Cathedral, France",
+    modes: &[ModeDef {
+        effects: &[
+            Effect::DeclareAction(ActionKind::Equip),
+            Effect::Layer(Modifier::AlliesCannotBlockBearer),
+        ],
+        ..EQUIP
+    }],
+    ..CARD
+};
+
+/// "Unique mortal with 3 life. 0 strength, 1 bleed. Scapelli may strike for
+/// 2R damage. Once each combat, Scapelli may press to continue combat."
+/// (Giovanni; 3 pool.)
+pub static SCAPELLI: CardDef = CardDef {
+    name: "Scapelli, The Family \"Mechanic\"",
+    modes: &[recruit(&[Effect::DeclareAction(ActionKind::Recruit)])],
+    abilities: &[
+        mode_of(
+            &[Window::CombatStrikeDeclaration],
+            Actor::Host,
+            &[],
+            &[Effect::Strike(StrikeKind::Damage {
+                n: 2,
+                ranged: true,
+                aggravated: false,
+            })],
+        ),
+        ability(
+            &[Window::CombatPress],
+            Actor::Host,
+            &[Requirement::NoContinuePress],
+            Limit::PerCombat,
+            &[Effect::Press],
+        ),
+    ],
+    ..CARD
+};
+
+/// "Demon with 2 life. [obt] Shade inflicts 1 damage on the opposing minion
+/// each round of combat during normal strike resolution at close range.
+/// [OBT] As above, but Shade has 3 life." (1 blood.) Environmental, the
+/// retainer its source (ANK 20180612, ANK 20211127); the version as
+/// employed (RTR 19941109).
+pub static SHADE: CardDef = CardDef {
+    name: "Shade",
+    modes: &[
+        employ(&[
+            Effect::DeclareAction(ActionKind::Employ),
+            Effect::EmployRetainer { life: 2 },
+            Effect::Layer(Modifier::RetainerDamageClose {
+                n: 1,
+                when: RetainerWhen::ALWAYS,
+            }),
+        ]),
+        employ(&[
+            Effect::DeclareAction(ActionKind::Employ),
+            Effect::EmployRetainer { life: 3 },
+            Effect::Layer(Modifier::RetainerDamageClose {
+                n: 1,
+                when: RetainerWhen::ALWAYS,
+            }),
+        ]),
+    ],
+    ..CARD
+};
+
+/// "Unique mage with 2 life. 0 strength, 0 bleed. Mehemet can strike: 2R
+/// damage. Mehemet can burn 1 blood and a master discipline card on a
+/// vampire controlled by your prey as a Ⓓ action." The blood the vampire's,
+/// none needed; a Discipline card needed (LSJ 20010816, LSJ 20010623); the
+/// targets chosen (LSJ 20080809); at both controllers (PIB 20110929).
+pub static MEHEMET: CardDef = CardDef {
+    name: "Mehemet of the Ahl-i-Batin",
+    modes: &[recruit(&[Effect::DeclareAction(ActionKind::Recruit)])],
+    abilities: &[
+        mode_of(
+            &[Window::CombatStrikeDeclaration],
+            Actor::Host,
+            &[],
+            &[Effect::Strike(StrikeKind::Damage {
+                n: 2,
+                ranged: true,
+                aggravated: false,
+            })],
+        ),
+        printed_action(
+            target(
+                TargetKind::Card,
+                &[
+                    Requirement::TargetCard(CardFilter::Labeled(
+                        CardType::Master,
+                        Label::Discipline,
+                    )),
+                    Requirement::TargetOnVampire,
+                    Requirement::TargetOnPreyMinion,
+                ],
+            ),
+            &[
+                Effect::DeclareAction(ActionKind::Ability),
+                Effect::TargetCardHostBurnsBlood(1),
+                Effect::BurnTargetCard,
+            ],
+        ),
+    ],
+    ..CARD
+};
+
+/// "Unique mage with 2 life. 0 strength, 0 bleed. Tara can strike: 1R
+/// damage. Tara can burn an equipment on a Ravnos as a Ⓓ action; that
+/// Ravnos gains blood equal to the cost of the equipment, 1 blood instead
+/// if the equipment has no cost." (Ravnos; 3 pool.) Any Methuselah's
+/// Ravnos; the printed cost, pool or blood.
+pub static TARA: CardDef = CardDef {
+    name: "Tara, The Hollow One",
+    modes: &[recruit(&[Effect::DeclareAction(ActionKind::Recruit)])],
+    abilities: &[
+        mode_of(
+            &[Window::CombatStrikeDeclaration],
+            Actor::Host,
+            &[],
+            &[Effect::Strike(StrikeKind::Damage {
+                n: 1,
+                ranged: true,
+                aggravated: false,
+            })],
+        ),
+        printed_action(
+            target(
+                TargetKind::Card,
+                &[
+                    Requirement::TargetCard(CardFilter::Type(CardType::Equipment)),
+                    Requirement::TargetOnClan("Ravnos"),
+                ],
+            ),
+            &[
+                Effect::DeclareAction(ActionKind::Ability),
+                Effect::TargetCardHostGainsCostAsBlood { no_cost: 1 },
+                Effect::BurnTargetCard,
+            ],
+        ),
+    ],
+    ..CARD
+};
+
+/// "Unique werewolf with 4 life. 3 strength, 0 bleed. Walks-With-Might gets
+/// +1 intercept against Ministries. Master cards cost you 1 additional pool
+/// to play. Each strike or damaging effect made against him inflicts 1 less
+/// damage on him." (2 pool.) His controller's masters (LSJ 20081124-1);
+/// every source of damage, before prevention (Dam the Heart's River's
+/// mirror wording, rules-qa 84.6; unpreventable too, LSJ 20100519).
+pub static WALKS_WITH_MIGHT: CardDef = CardDef {
+    name: "Walks-With-Might",
+    modes: &[recruit(&[
+        Effect::DeclareAction(ActionKind::Recruit),
+        Effect::Layer(Modifier::HostInterceptVsActingClan {
+            n: 1,
+            clan: "Ministry",
+        }),
+        Effect::Layer(Modifier::ControllerMasterSurcharge(1)),
+        Effect::Layer(Modifier::DamageLessFromEach(1)),
+    ])],
+    ..CARD
+};
+
+/// "Unique werewolf with 3 life. 3 strength, 0 bleed. Werewolf Pack is not
+/// affected by damage from melee weapons." (Gangrel; 4 pool.) Immune:
+/// inflicted, never successfully (rules-qa 116.138), only a weapon printed
+/// "melee weapon" (rules-qa 127.236), what the strike adds included (TOM
+/// 19960225).
+pub static WEREWOLF_PACK: CardDef = CardDef {
+    name: "Werewolf Pack",
+    modes: &[recruit(&[
+        Effect::DeclareAction(ActionKind::Recruit),
+        Effect::Layer(Modifier::MeleeWeaponDamageImmune),
+    ])],
+    ..CARD
+};
+
+/// "Choose an Banu Haqim in your ash heap or burn 1 pool to choose an Banu
+/// Haqim in your uncontrolled region. Remove the chosen Banu Haqim from the
+/// game or burn this equipment. Once each turn, except during combat, if
+/// the Banu Haqim bearer is ready, they can burn 1 blood to give you +2
+/// hand size until the end of the turn." (Banu Haqim.) Chosen as it enters
+/// play, however (Shambling Hordes' "remove … or burn this", LSJ
+/// 20030701-2); once each turn per copy (LSJ 20080205, LSJ 20080909); a
+/// non-Banu Haqim bearer gets nothing (ANK 20180719-3).
+pub static RELIQUARY_SHANGO_REMAINS: CardDef = CardDef {
+    name: "Reliquary: Shango Remains",
+    modes: &[ModeDef {
+        effects: &[
+            Effect::DeclareAction(ActionKind::Equip),
+            Effect::EntryRemoveClanVampireOrBurn {
+                clan: "Banu Haqim",
+                uncontrolled_pool: 1,
+            },
+        ],
+        ..EQUIP
+    }],
+    abilities: &[ModeDef {
+        limit: Some(Limit::PerTurn),
+        ..mode_of(
+            &[Window::AnyImpulse],
+            Actor::Host,
+            &[
+                Requirement::HostReady,
+                Requirement::HostClan("Banu Haqim"),
+                Requirement::NotInCombat,
+                Requirement::HostBloodAtLeast(1),
+            ],
+            &[
+                Effect::HostBurnBlood(1),
+                Effect::HandSizeBonusUntilEndOfTurn(2),
+            ],
+        )
+    }],
+    ..CARD
+};
+
+/// "Unique equipment. Before range is chosen in a round of combat, you may
+/// put the Shackles on any minion opposing the vampire with this card; you
+/// still controls this card, however. Combat ends. The Shackled minion does
+/// not unlock as normal during his or her unlock phases; he or she burns 2
+/// blood during each of your unlock phases. Any minion may burn this card
+/// as a Ⓓ action." (Gangrel; 2 pool.) Never on the Gangrel (TOM
+/// 19951212-2); onto a minion with no equipment, burned (LSJ 19980831); an
+/// equipment after (LSJ 20100527), burnable then only (LSJ 20080715), on
+/// whoever takes it (LSJ 19990602, PIB 20130226); its user's controller's
+/// (RTR 19960708), its last one's once the user is gone (RTR 19960112); an
+/// ally burns nothing (RTR 19971201).
+pub static SHACKLES_OF_ENKIDU: CardDef = CardDef {
+    name: "Shackles of Enkidu",
+    lines: &[0, 0],
+    modes: &[
+        EQUIP,
+        mode_of(
+            &[],
+            Actor::Host,
+            &[],
+            &[
+                Effect::KeepsCardType,
+                Effect::ControllerFollowsUser,
+                Effect::Layer(Modifier::HostDoesNotUnlock),
+            ],
+        ),
+    ],
+    abilities: &[
+        mode_of(
+            &[Window::CombatBeforeRange],
+            Actor::Host,
+            &[Requirement::CardMode(0), Requirement::HostVampire],
+            &[Effect::BecomeOnOpposing, Effect::EndCombat],
+        ),
+        mode_of(
+            &[Window::ActionDeclare],
+            Actor::ActingCandidate,
+            &[Requirement::CardMode(1)],
+            &[
+                Effect::DeclareAction(ActionKind::BurnCard),
+                Effect::BurnSource,
+            ],
+        ),
+    ],
+    riders: &[Rider {
+        hook: Hook::UnlockPhase,
+        scope: RiderScope::Controller,
+        requires: &[Requirement::CardMode(1), Requirement::HostVampire],
+        effects: &[Effect::HostBurnBlood(2)],
+    }],
+    ..CARD
+};
+
+// ---- Round 36, track A: 1994-2000 combat cards ------------------------------
+
+/// "[pro] This vampire treats all aggravated damage from the opposing
+/// minion's strike as normal damage. [PRO] Prevent all aggravated damage from
+/// the opposing minion's strike." Both with the strike's aggravated damage
+/// pending (LSJ 20010818, LSJ 20001114); [pro]'s points still aggravated for
+/// prevention (RTR 20111202, PIB 20130327).
+pub static ADAPTABILITY: CardDef = CardDef {
+    name: "Adaptability",
+    modes: &[
+        combat(
+            &[Window::CombatDamagePrevention],
+            &[Requirement::StrikeAggravatedDamagePending],
+            &[Effect::StrikeAggravatedAsNormal],
+        ),
+        combat(
+            &[Window::CombatDamagePrevention],
+            &[Requirement::StrikeAggravatedDamagePending],
+            &[Effect::PreventStrikeAggravated],
+        ),
+    ],
+    ..CARD
+};
+
+/// "[obt] Strike: dodge. [OBT] As above, with 1 additional strike (limited)."
+pub static ARMS_OF_THE_ABYSS: CardDef = CardDef {
+    name: "Arms of the Abyss",
+    modes: &[
+        combat(
+            &[Window::CombatStrikeDeclaration],
+            &[],
+            &[Effect::Strike(StrikeKind::Dodge)],
+        ),
+        combat(
+            &[Window::CombatStrikeDeclaration],
+            &[],
+            &[
+                Effect::Strike(StrikeKind::Dodge),
+                Effect::AdditionalStrikes {
+                    n: 1,
+                    limited: true,
+                },
+            ],
+        ),
+    ],
+    ..CARD
+};
+
+/// "[pro] Strike: 3 aggravated damage if at close range or 1R aggravated
+/// damage if at long range. The same amount of aggravated damage is
+/// inflicted on this striking minion and on all retainers employed by either
+/// combatant. [PRO] As above, but this striking minion takes no damage from
+/// this card, although his or her retainers still do." (4 blood.) Each level
+/// split by the range, set before strikes; the striker's damage
+/// environmental, through a dodge (LSJ 19970801, as Burst of Sunlight); the
+/// retainers' through a dodge (rules-qa 126.12).
+pub static BODY_OF_SUN: CardDef = CardDef {
+    name: "Body of Sun",
+    lines: &[0, 0, 1, 1],
+    modes: &[
+        combat(
+            &[Window::CombatStrikeDeclaration],
+            &[Requirement::RangeClose],
+            &[
+                Effect::Strike(StrikeKind::Damage {
+                    n: 3,
+                    ranged: false,
+                    aggravated: true,
+                }),
+                Effect::StrikeSelfDamage {
+                    n: 3,
+                    close_only: false,
+                    aggravated: true,
+                },
+                Effect::RetainerDamageWithStrike {
+                    n: 3,
+                    aggravated: true,
+                    own: true,
+                },
+            ],
+        ),
+        combat(
+            &[Window::CombatStrikeDeclaration],
+            &[Requirement::RangeLong],
+            &[
+                Effect::Strike(StrikeKind::Damage {
+                    n: 1,
+                    ranged: true,
+                    aggravated: true,
+                }),
+                Effect::StrikeSelfDamage {
+                    n: 1,
+                    close_only: false,
+                    aggravated: true,
+                },
+                Effect::RetainerDamageWithStrike {
+                    n: 1,
+                    aggravated: true,
+                    own: true,
+                },
+            ],
+        ),
+        combat(
+            &[Window::CombatStrikeDeclaration],
+            &[Requirement::RangeClose],
+            &[
+                Effect::Strike(StrikeKind::Damage {
+                    n: 3,
+                    ranged: false,
+                    aggravated: true,
+                }),
+                Effect::RetainerDamageWithStrike {
+                    n: 3,
+                    aggravated: true,
+                    own: true,
+                },
+            ],
+        ),
+        combat(
+            &[Window::CombatStrikeDeclaration],
+            &[Requirement::RangeLong],
+            &[
+                Effect::Strike(StrikeKind::Damage {
+                    n: 1,
+                    ranged: true,
+                    aggravated: true,
+                }),
+                Effect::RetainerDamageWithStrike {
+                    n: 1,
+                    aggravated: true,
+                    own: true,
+                },
+            ],
+        ),
+    ],
+    ..CARD
+};
+
+/// "[obt] Strike: steal 1 blood from the opposing ally. Only usable during
+/// combat with an ally. [OBT] Strike: steal 1 blood from the opposing
+/// minion." An ally's life taken as blood (rules-qa 73.5); against a vampire
+/// with no blood too (RTR 20010711).
+pub static CALL_THE_LAMPREY: CardDef = CardDef {
+    name: "Call the Lamprey",
+    modes: &[
+        combat(
+            &[Window::CombatStrikeDeclaration],
+            &[Requirement::OpponentAlly],
+            &[Effect::Strike(StrikeKind::StealBlood {
+                n: 1,
+                ranged: false,
+            })],
+        ),
+        combat(
+            &[Window::CombatStrikeDeclaration],
+            &[],
+            &[Effect::Strike(StrikeKind::StealBlood {
+                n: 1,
+                ranged: false,
+            })],
+        ),
+    ],
+    ..CARD
+};
+
+/// "Strike: hand strike or use a melee weapon strike. This strike is at +1
+/// damage." Split in two, the hand strike or a melee weapon of this
+/// vampire's; the +1 the strike's kind (RTR 19960221, RTR 19970630, TOM
+/// 19960225).
+pub static CHANNELING_THE_BEAST: CardDef = CardDef {
+    name: "Channeling the Beast",
+    lines: &[0, 0],
+    modes: &[
+        combat(
+            &[Window::CombatStrikeDeclaration],
+            &[],
+            &[Effect::Strike(StrikeKind::Hand { bonus: 1 })],
+        ),
+        ModeDef {
+            target: MELEE_WEAPON_STRIKE,
+            ..combat(
+                &[Window::CombatStrikeDeclaration],
+                &[Requirement::ActorMayUseEquipment],
+                &[Effect::WeaponStrikePlus(1)],
+            )
+        },
+    ],
+    ..CARD
+};
+
+/// "[ser] This acting minion cannot be blocked by allies until the end of
+/// this action. [SER] Strike: combat ends. Only usable in combat with an
+/// ally."
+pub static EYES_OF_THE_SERPENT: CardDef = CardDef {
+    name: "Eyes of the Serpent",
+    modes: &[
+        modifier(&[], &[Effect::AlliesCannotBlock]),
+        combat(
+            &[Window::CombatStrikeDeclaration],
+            &[Requirement::OpponentAlly],
+            &[Effect::Strike(StrikeKind::CombatEnds { unlock: false })],
+        ),
+    ],
+    ..CARD
+};
+
+/// "[obf] Press. [OBF] Strike: dodge."
+pub static FADE_FROM_VIEW: CardDef = CardDef {
+    name: "Fade from View",
+    modes: &[
+        combat(&[Window::CombatPress], &[], &[Effect::Press]),
+        combat(
+            &[Window::CombatStrikeDeclaration],
+            &[],
+            &[Effect::Strike(StrikeKind::Dodge)],
+        ),
+    ],
+    ..CARD
+};
+
+/// "[vic] Strike: 1 damage and put this card on the opposing minion. The
+/// attached minion gets -1 stealth. The attached minion can burn this card
+/// as a +1 stealth action. [VIC] As above, but the attached minion minion
+/// gets -2 stealth." On if prevented, not if dodged (LSJ 19990106-2); the
+/// burn action under the penalty too (LSJ 19970224); no cost, so an ally
+/// may burn it.
+pub static FLESHCRAFT: CardDef = CardDef {
+    name: "Fleshcraft",
+    modes: &[
+        combat(
+            &[Window::CombatStrikeDeclaration],
+            &[],
+            &[
+                Effect::Strike(StrikeKind::Damage {
+                    n: 1,
+                    ranged: false,
+                    aggravated: false,
+                }),
+                Effect::PutOnOpponentOnHit {
+                    counters: 0,
+                    only_one: false,
+                },
+                stealth_on_bearer(-1),
+            ],
+        ),
+        combat(
+            &[Window::CombatStrikeDeclaration],
+            &[],
+            &[
+                Effect::Strike(StrikeKind::Damage {
+                    n: 1,
+                    ranged: false,
+                    aggravated: false,
+                }),
+                Effect::PutOnOpponentOnHit {
+                    counters: 0,
+                    only_one: false,
+                },
+                stealth_on_bearer(-2),
+            ],
+        ),
+    ],
+    abilities: &[mode_of(
+        &[Window::ActionDeclare],
+        Actor::Host,
+        &[],
+        &[
+            Effect::DeclareAction(ActionKind::BurnCard),
+            Effect::AddStealth(1),
+            Effect::BurnSource,
+        ],
+    )],
+    ..CARD
+};
+
+/// "Only usable at close range before strikes are chosen. A vampire can
+/// play only one Blood of Acid each round. [vic] During each strike
+/// resolution this round, the opposing minion takes environmental damage
+/// equal to the amount of damage they successfully inflict on this vampire.
+/// [VIC] As above, but the damage is aggravated." (2 blood.) The opposing
+/// strikes' damage left after their preventions (environmental damage not
+/// counted: RTR 19970630; nor a retainer's, rules-qa 121.133), then its own
+/// prevention, all of it landing at once (ANK 20170427, LSJ 20040805, ANK
+/// 20200517-2), torpor or not (PIB 20150426).
+pub static BLOOD_OF_ACID: CardDef = CardDef {
+    name: "Blood of Acid",
+    modes: &[
+        ModeDef {
+            limit: Some(Limit::PerRound),
+            ..combat(
+                &[Window::CombatBeforeStrikes],
+                &[Requirement::RangeClose],
+                &[Effect::ReflectsLandedStrikeDamageThisRound { aggravated: false }],
+            )
+        },
+        ModeDef {
+            limit: Some(Limit::PerRound),
+            ..combat(
+                &[Window::CombatBeforeStrikes],
+                &[Requirement::RangeClose],
+                &[Effect::ReflectsLandedStrikeDamageThisRound { aggravated: true }],
+            )
+        },
+    ],
+    ..CARD
+};
+
+/// "[vic] Only usable in combat with an ally. Strike: combat ends. [VIC]
+/// Only usable before range is determined. This round, this vampire is
+/// immune to non-aggravated damage, cannot strike and gets 1 optional press,
+/// only usable to end combat." Immune: none inflicted, unpreventable too
+/// (LSJ 20010627); no strike's maneuver (LSJ 20001126), additional strikes
+/// gained uselessly (LSJ 19970814-2); the press this round (TOM 19960521).
+pub static BLOODFORM: CardDef = CardDef {
+    name: "Bloodform",
+    modes: &[
+        combat(
+            &[Window::CombatStrikeDeclaration],
+            &[Requirement::OpponentAlly],
+            &[Effect::Strike(StrikeKind::CombatEnds { unlock: false })],
+        ),
+        combat(
+            &[Window::CombatBeforeRange],
+            &[],
+            &[
+                Effect::ActorNoStrikeThisRound,
+                Effect::ActorLasting(Lasting::ImmuneNonAggravated, Expiry::Round),
+                Effect::EndPressThisRound,
+            ],
+        ),
+    ],
+    ..CARD
+};
+
+/// "Only usable before range is chosen. [pot] This vampire gets +1 strength
+/// for the remainder of combat. [POT] As above, but increase strength by 1
+/// each round for the remainder of combat (e.g., this vampire will get +2
+/// strength on the next round)." (1 blood.)
+pub static FIRE_IN_THE_BLOOD: CardDef = CardDef {
+    name: "Fire in the Blood",
+    modes: &[
+        combat(
+            &[Window::CombatBeforeRange],
+            &[],
+            &[Effect::StrengthThisCombat(1)],
+        ),
+        combat(
+            &[Window::CombatBeforeRange],
+            &[],
+            &[Effect::StrengthGrowingThisCombat(1)],
+        ),
+    ],
+    ..CARD
+};
+
+/// "[pot] Strike: hand strike or use a melee weapon strike. This strike is
+/// at +2 damage. Not usable first round of combat. [POT] Strike: hand or use
+/// a melee weapon strike. This strike is at +3 damage. Not usable first
+/// round of combat." As Pushing the Limit's (RTR 19960221, RTR 19970630, TOM
+/// 19960225).
+pub static GROWING_FURY: CardDef = CardDef {
+    name: "Growing Fury",
+    lines: &[0, 0, 1, 1],
+    modes: &[
+        combat(
+            &[Window::CombatStrikeDeclaration],
+            &[Requirement::NotFirstRound],
+            &[Effect::Strike(StrikeKind::Hand { bonus: 2 })],
+        ),
+        ModeDef {
+            target: MELEE_WEAPON_STRIKE,
+            ..combat(
+                &[Window::CombatStrikeDeclaration],
+                &[
+                    Requirement::NotFirstRound,
+                    Requirement::ActorMayUseEquipment,
+                ],
+                &[Effect::WeaponStrikePlus(2)],
+            )
+        },
+        combat(
+            &[Window::CombatStrikeDeclaration],
+            &[Requirement::NotFirstRound],
+            &[Effect::Strike(StrikeKind::Hand { bonus: 3 })],
+        ),
+        ModeDef {
+            target: MELEE_WEAPON_STRIKE,
+            ..combat(
+                &[Window::CombatStrikeDeclaration],
+                &[
+                    Requirement::NotFirstRound,
+                    Requirement::ActorMayUseEquipment,
+                ],
+                &[Effect::WeaponStrikePlus(3)],
+            )
+        },
+    ],
+    ..CARD
+};
+
+/// A weapon possessed by the opposing combatant, named with the strike
+/// (Machine Blitz, Up Yours!).
+const OPPOSING_WEAPON: Option<TargetSpec> = target(
+    TargetKind::Card,
+    &[
+        Requirement::TargetWeapon,
+        Requirement::TargetOnOpposingCombatant,
+    ],
+);
+
+/// "[tha] Choose a weapon possessed by the opposing minion. Strike: ranged;
+/// X damage, where X is the amount of damage the chosen weapon would
+/// inflict as a strike. [THA] As above, with +1R damage." X its regular
+/// strike's against a generic opponent, strength 1 (RTR 19980623, LSJ
+/// 20020702), of the weapon named as it is played (LSJ 19970224), never
+/// aggravated, the weapon not used (LSJ 20010806-1).
+pub static MACHINE_BLITZ: CardDef = CardDef {
+    name: "Machine Blitz",
+    modes: &[
+        ModeDef {
+            target: OPPOSING_WEAPON,
+            ..combat(
+                &[Window::CombatStrikeDeclaration],
+                &[Requirement::OpposingWeapon],
+                &[Effect::Strike(StrikeKind::ChosenWeaponDamage { plus: 0 })],
+            )
+        },
+        ModeDef {
+            target: OPPOSING_WEAPON,
+            ..combat(
+                &[Window::CombatStrikeDeclaration],
+                &[Requirement::OpposingWeapon],
+                &[Effect::Strike(StrikeKind::ChosenWeaponDamage { plus: 1 })],
+            )
+        },
+    ],
+    ..CARD
+};
+
+/// "Strike: combat ends. Only usable if this vampire has more blood than the
+/// opposing vampire. Opposing vampire gains 1 blood (even at long range)."
+/// (2 blood.) The blood compared as played, before its cost (LSJ
+/// 20000821); gained after combat (RTR 19970630), not if dodged, nor if
+/// the combat continues or a new one begins (RTR 20020501).
+pub static MERCY_FOR_THE_WEAK: CardDef = CardDef {
+    name: "Mercy for the Weak",
+    modes: &[combat(
+        &[Window::CombatStrikeDeclaration],
+        &[
+            Requirement::OpponentVampire,
+            Requirement::ActorMoreBloodThanOpponent,
+        ],
+        &[
+            Effect::Strike(StrikeKind::CombatEnds { unlock: false }),
+            Effect::OpposingGainsBloodAfterCombat(1),
+        ],
+    )],
+    ..CARD
+};
+
+/// "[tha] Press, only usable to end combat. [THA] Maneuver."
+pub static MOVEMENT_OF_THE_MIND: CardDef = CardDef {
+    name: "Movement of the Mind",
+    modes: &[
+        combat(
+            &[Window::CombatPress],
+            &[Requirement::ContinuePressStands],
+            &[Effect::Press],
+        ),
+        combat(&[Window::CombatDetermineRange], &[], &[Effect::Maneuver]),
+    ],
+    ..CARD
+};
+
+/// "[ser] Strike: combat ends. This vampire unlocks and goes into torpor;
+/// put this card on the vampire. This vampire cannot attempt a leave torpor
+/// action. Burn this card if the vampire leaves torpor. [SER] As above, but
+/// this vampire may attempt a leave torpor action." The unlock with the
+/// strike, kept if the combat goes on; the torpor and the card after
+/// combat, lost then (RTR 19970630, RTR 20020501, LSJ 20020505); no leave
+/// torpor action, a card's included, a rescue allowed (LSJ 19980126).
+pub static MUMMIFY: CardDef = CardDef {
+    name: "Mummify",
+    modes: &[
+        combat(
+            &[Window::CombatStrikeDeclaration],
+            &[],
+            &[
+                Effect::Strike(StrikeKind::CombatEnds { unlock: true }),
+                Effect::ActorToTorporAfterCombat,
+                Effect::PutOnActorAfterCombat,
+                Effect::Layer(Modifier::HostNoLeaveTorporAction),
+            ],
+        ),
+        combat(
+            &[Window::CombatStrikeDeclaration],
+            &[],
+            &[
+                Effect::Strike(StrikeKind::CombatEnds { unlock: true }),
+                Effect::ActorToTorporAfterCombat,
+                Effect::PutOnActorAfterCombat,
+            ],
+        ),
+    ],
+    riders: &[Rider {
+        hook: Hook::HostLeavesTorpor,
+        scope: RiderScope::Every,
+        requires: &[],
+        effects: &[Effect::BurnSelf],
+    }],
+    ..CARD
+};
+
+const PUTRESCENCE_ON: Option<TargetSpec> = target(
+    TargetKind::Minion,
+    &[
+        Requirement::TargetCombatant,
+        Requirement::TargetClan("Nosferatu"),
+    ],
+);
+
+/// "Put this card on a Nosferatu in combat. The Nosferatu with this card has
+/// -1 strength each combat. You may play this card even if you are not
+/// involved in the current combat." Either combatant Nosferatu, by a
+/// combatant or any Methuselah's minion out of the combat (ANK 20181101),
+/// in torpor too (LSJ 20020416); copies stack. Modes: a combatant's, an
+/// out-of-combat minion's.
+pub static NOSFERATU_PUTRESCENCE: CardDef = CardDef {
+    name: "Nosferatu Putrescence",
+    lines: &[0, 0],
+    modes: &[
+        ModeDef {
+            target: PUTRESCENCE_ON,
+            ..combat(
+                &[Window::CombatUntimed],
+                &[],
+                &[Effect::PutOnTarget, strength_on_bearer(-1)],
+            )
+        },
+        ModeDef {
+            target: PUTRESCENCE_ON,
+            ..mode_of(
+                &[Window::CombatUntimed],
+                Actor::OutOfCombatMinion,
+                &[],
+                &[Effect::PutOnTarget, strength_on_bearer(-1)],
+            )
+        },
+    ],
+    ..CARD
+};
+
+/// "Press, only usable to end combat."
+pub static OPEN_GRATE: CardDef = CardDef {
+    name: "Open Grate",
+    modes: &[combat(
+        &[Window::CombatPress],
+        &[Requirement::ContinuePressStands],
+        &[Effect::Press],
+    )],
+    ..CARD
+};
+
+/// "[aus] Strike: dodge. [AUS] Only usable by the acting vampire after the
+/// opposing minion has chosen his or her strike. Cancel this acting
+/// vampire's strike and choose a new one." (1 blood.) The whole strike card
+/// canceled, its cost spent, the card not back (RTR 20040501, LSJ
+/// 19980319); the same strike again allowed (LSJ 20000425); a maneuver used
+/// still binds the new strike (LSJ 20000914).
+pub static PRIMAL_INSTINCTS: CardDef = CardDef {
+    name: "Primal Instincts",
+    modes: &[
+        combat(
+            &[Window::CombatStrikeDeclaration],
+            &[],
+            &[Effect::Strike(StrikeKind::Dodge)],
+        ),
+        combat(
+            &[Window::CombatBeforeResolution],
+            &[Requirement::ActorActingInCombat, Requirement::ActorVampire],
+            &[Effect::RechooseOwnStrike],
+        ),
+    ],
+    ..CARD
+};
+
+/// "[obf] Press, only usable to end combat. [OBF] Strike: dodge."
+pub static QUICK_EXIT: CardDef = CardDef {
+    name: "Quick Exit",
+    modes: &[
+        combat(
+            &[Window::CombatPress],
+            &[Requirement::ContinuePressStands],
+            &[Effect::Press],
+        ),
+        combat(
+            &[Window::CombatStrikeDeclaration],
+            &[],
+            &[Effect::Strike(StrikeKind::Dodge)],
+        ),
+    ],
+    ..CARD
+};
+
+/// "[pot] Only usable as damage from a hand or melee weapon strike is
+/// resolved; only usable if this vampire inflicts 3 or more damage. He or
+/// she inflicts an additional point of damage. Only one Twisting the Knife
+/// may be played by a vampire during a strike phase. [POT] As above, with an
+/// optional press." (1 blood.) After the preventions, 3 or more
+/// successfully inflicted (LSJ 20020215; rules-qa 116.138); the point the
+/// minion's, not the strike's nor environmental (LSJ 20020108, LSJ
+/// 20030104), preventable on its own (LSJ 20070930).
+pub static TWISTING_THE_KNIFE: CardDef = CardDef {
+    name: "Twisting the Knife",
+    modes: &[
+        ModeDef {
+            limit: Some(Limit::PerExchange),
+            ..combat(
+                &[Window::CombatDamageLanding],
+                &[Requirement::StrikeInflictsAtLeast(3)],
+                &[Effect::InflictExtraDamage(1)],
+            )
+        },
+        ModeDef {
+            limit: Some(Limit::PerExchange),
+            ..combat(
+                &[Window::CombatDamageLanding],
+                &[Requirement::StrikeInflictsAtLeast(3)],
+                &[Effect::InflictExtraDamage(1), Effect::PressThisRound],
+            )
+        },
+    ],
+    ..CARD
+};
+
+/// "Only usable at close range. Choose a weapon possessed by the opposing
+/// minion. Strike: X damage, where X is the pool cost of the chosen
+/// weapon." The weapon named as played; X its printed pool cost (none: 0),
+/// read if the weapon left meanwhile.
+pub static UP_YOURS: CardDef = CardDef {
+    name: "Up Yours!",
+    modes: &[ModeDef {
+        target: OPPOSING_WEAPON,
+        ..combat(
+            &[Window::CombatStrikeDeclaration],
+            &[Requirement::RangeClose, Requirement::OpposingWeapon],
+            &[Effect::Strike(StrikeKind::ChosenWeaponPoolCost)],
+        )
+    }],
+    ..CARD
+};
+
+/// "Only usable if this vampire would be burned. Usable by a vampire in
+/// torpor. Usable by a locked vampire. [vic] Instead, this vampire goes to
+/// torpor. [VIC] As above, and this vampire gains 2 blood." As Abandoning
+/// the Flesh: not against a blood hunt (LSJ 20070417), its controller's
+/// only (LSJ 19970224); a diablerie so saved unsuccessful, no blood hunt
+/// (LSJ 19970224; rules-qa 121.20).
+pub static REFORM_BODY: CardDef = CardDef {
+    name: "Reform Body",
+    modes: &[
+        mode_of(
+            &[Window::VampireWouldBurn],
+            Actor::BurningVampire,
+            &[Requirement::MayBeLocked],
+            &[Effect::TorporInsteadOfBurning],
+        ),
+        mode_of(
+            &[Window::VampireWouldBurn],
+            Actor::BurningVampire,
+            &[Requirement::MayBeLocked],
+            &[Effect::TorporInsteadOfBurning, Effect::ActorGainsBlood(2)],
+        ),
+    ],
+    ..CARD
+};
+
+/// "Only usable before range is chosen. [pro] This vampire gets an
+/// additional strike (limited) with +1 strength during this round of
+/// combat. [PRO] As above, with an optional press." (2 blood.) The +1 on the
+/// additional strike only (LSJ 19970331); the press this round (TOM
+/// 19960521).
+pub static SHADOW_OF_THE_WOLF: CardDef = CardDef {
+    name: "Shadow of the Wolf",
+    modes: &[
+        combat(
+            &[Window::CombatBeforeRange],
+            &[],
+            &[Effect::AdditionalStrikeWithStrength {
+                strength: 1,
+                limited: true,
+            }],
+        ),
+        combat(
+            &[Window::CombatBeforeRange],
+            &[],
+            &[
+                Effect::AdditionalStrikeWithStrength {
+                    strength: 1,
+                    limited: true,
+                },
+                Effect::PressThisRound,
+            ],
+        ),
+    ],
+    ..CARD
+};
+
+const WEAKNESS_BURNABLE: &[Requirement] = &[MASTER_DISCIPLINE_CARD];
+
+const WEAKNESS_ON: Option<TargetSpec> = target(
+    TargetKind::Card,
+    &[
+        Requirement::TargetOnOpposingCombatant,
+        MASTER_DISCIPLINE_CARD,
+    ],
+);
+
+/// "[qui] Strike: burn one Master Discipline card on the opposing vampire
+/// (Remove excess blood). [QUI] As above, and the opposing vampire also
+/// takes one damage." (1 blood.) The card named with the strike, burned as
+/// it lands at close range if still there (Spontaneous Power counting, LSJ
+/// 20011205-2), the excess drained; [QUI]'s damage a damaging strike's,
+/// with none to burn the damage alone (as Absorb the Mind [MYT], rules-qa
+/// 113.43). Modes: [qui], [QUI], [QUI] with none to burn.
+pub static WEAKNESS: CardDef = CardDef {
+    name: "Weakness",
+    lines: &[0, 1, 1],
+    modes: &[
+        ModeDef {
+            target: WEAKNESS_ON,
+            ..combat(
+                &[Window::CombatStrikeDeclaration],
+                &[Requirement::OpponentVampire],
+                &[Effect::Strike(StrikeKind::BurnEquipment { damage: 0 })],
+            )
+        },
+        ModeDef {
+            target: WEAKNESS_ON,
+            ..combat(
+                &[Window::CombatStrikeDeclaration],
+                &[Requirement::OpponentVampire],
+                &[Effect::Strike(StrikeKind::BurnEquipment { damage: 1 })],
+            )
+        },
+        combat(
+            &[Window::CombatStrikeDeclaration],
+            &[
+                Requirement::OpponentVampire,
+                Requirement::OpponentHoldsNoCard(WEAKNESS_BURNABLE),
+            ],
+            &[Effect::Strike(StrikeKind::Damage {
+                n: 1,
+                ranged: false,
+                aggravated: false,
+            })],
+        ),
+    ],
+    ..CARD
+};
+
+/// "[pot] Strike: 4R damage; only usable at long range. Not usable first
+/// round of combat. [POT] As above, with an optional press." The press this
+/// round (TOM 19960521).
+pub static WELL_AIMED_CAR: CardDef = CardDef {
+    name: "Well-Aimed Car",
+    modes: &[
+        combat(
+            &[Window::CombatStrikeDeclaration],
+            &[Requirement::RangeLong, Requirement::NotFirstRound],
+            &[Effect::Strike(StrikeKind::Damage {
+                n: 4,
+                ranged: true,
+                aggravated: false,
+            })],
+        ),
+        combat(
+            &[Window::CombatStrikeDeclaration],
+            &[Requirement::RangeLong, Requirement::NotFirstRound],
+            &[
+                Effect::Strike(StrikeKind::Damage {
+                    n: 4,
+                    ranged: true,
+                    aggravated: false,
+                }),
+                Effect::PressThisRound,
+            ],
+        ),
+    ],
+    ..CARD
+};
+
+// ---- Round 36, track A: allies, retainers and equipment ---------------------
+
+/// "Mortal with 2 life. 1 strength, 0 bleed. As a Ⓓ action, Arcanum
+/// Investigator can burn an equipment card possessed by a minion controlled
+/// by your predator or prey." Directed at the equipment's controller (LSJ
+/// 20090324); a locquipment in play is no equipment (LSJ 20080114).
+pub static ARCANUM_INVESTIGATOR: CardDef = CardDef {
+    name: "Arcanum Investigator",
+    modes: &[recruit(&[Effect::DeclareAction(ActionKind::Recruit)])],
+    abilities: &[printed_action(
+        target(
+            TargetKind::Card,
+            &[
+                Requirement::TargetCard(CardFilter::Type(CardType::Equipment)),
+                Requirement::TargetOnPredatorOrPreyMinion,
+            ],
+        ),
+        &[
+            Effect::DeclareAction(ActionKind::Ability),
+            Effect::BurnTargetCard,
+        ],
+    )],
+    ..CARD
+};
+
+/// "Melee weapon. Strength+1 damage each strike."
+pub static BASTARD_SWORD: CardDef = CardDef {
+    name: "Bastard Sword",
+    modes: &[EQUIP],
+    abilities: &[weapon_strike(
+        &[],
+        &[Effect::Strike(StrikeKind::Melee {
+            bonus: 1,
+            aggravated: false,
+        })],
+    )],
+    ..CARD
+};
+
+/// "Unique mortal with 2 life. 2 strength, 0 bleed. This ally can burn a
+/// location controlled by your prey as a Ⓓ action." Directed at the prey
+/// (group "Directed at a card").
+pub static THE_BRUISERS: CardDef = CardDef {
+    name: "Bruisers, The",
+    modes: &[recruit(&[Effect::DeclareAction(ActionKind::Recruit)])],
+    abilities: &[printed_action(
+        target(
+            TargetKind::Card,
+            &[
+                Requirement::TargetCard(CardFilter::Location),
+                Requirement::CardControlledByPrey,
+            ],
+        ),
+        &[
+            Effect::DeclareAction(ActionKind::Ability),
+            Effect::BurnTargetCard,
+        ],
+    )],
+    ..CARD
+};
+
+/// "Weapon. 3 damage as a strike, only usable once each combat." Per copy
+/// (ANK 20230316); no melee weapon, its type line printing none (rules-qa
+/// 127.236).
+pub static CHAINSAW: CardDef = CardDef {
+    name: "Chainsaw",
+    modes: &[EQUIP],
+    abilities: &[ModeDef {
+        limit: Some(Limit::PerCombat),
+        ..weapon_strike(
+            &[],
+            &[Effect::Strike(StrikeKind::Damage {
+                n: 3,
+                ranged: false,
+                aggravated: false,
+            })],
+        )
+    }],
+    ..CARD
+};
+
+/// "Mortal with 1 life. If the vampire with this retainer is in torpor, he
+/// or she gains 1 blood at the beginning of his or her minion phase." (2
+/// blood.) Read as the phase begins, mandatory.
+pub static FAITHFUL_SERVANT: CardDef = CardDef {
+    name: "Faithful Servant",
+    modes: &[employ(&[
+        Effect::DeclareAction(ActionKind::Employ),
+        Effect::EmployRetainer { life: 1 },
+    ])],
+    riders: &[Rider {
+        hook: Hook::MinionPhaseStart,
+        scope: RiderScope::Controller,
+        requires: &[Requirement::HostVampire, Requirement::HostInTorpor],
+        effects: &[Effect::AddHostBlood(1)],
+    }],
+    ..CARD
+};
+
+/// "Mortal with 1 life. During your minion phase, you may look at one card
+/// picked at random from your prey's hand." Once in the phase; the employer
+/// locked or in torpor too (no "ready" printed).
+pub static FORTUNE_TELLER: CardDef = CardDef {
+    name: "Fortune Teller",
+    modes: &[employ(&[
+        Effect::DeclareAction(ActionKind::Employ),
+        Effect::EmployRetainer { life: 1 },
+    ])],
+    abilities: &[ModeDef {
+        limit: Some(Limit::PerTurn),
+        ..mode_of(
+            &[Window::AnyImpulse],
+            Actor::Controller,
+            &[Requirement::OwnMinionPhase],
+            &[Effect::LookAtRandomPreyHandCard { discard_if: None }],
+        )
+    }],
+    ..CARD
+};
+
+/// "Unique melee weapon. Strength+1 damage as a strike. If this weapon
+/// successfully inflicts damage on an opponent in combat, add a soul counter
+/// to it at the end of that round. This weapon does one additional point of
+/// damage each strike for each soul counter on this card. Remove all soul
+/// counters from this card if another minion gains control of it." The
+/// counters its strikes' only (LSJ 19980112); a torpid opponent kept in
+/// combat counted (LSJ 20020509); one counter a round.
+pub static THE_CRIMSON_SENTINEL: CardDef = CardDef {
+    name: "Crimson Sentinel, The",
+    modes: &[ModeDef {
+        effects: &[
+            Effect::DeclareAction(ActionKind::Equip),
+            Effect::CountersClearOnNewBearer,
+        ],
+        ..EQUIP
+    }],
+    abilities: &[weapon_strike(
+        &[],
+        &[
+            Effect::Strike(StrikeKind::Melee {
+                bonus: 1,
+                aggravated: false,
+            }),
+            Effect::StrikePlusSourceCounters,
+            Effect::CounterAtRoundEndIfHit,
+        ],
+    )],
+    ..CARD
+};
+
+/// "This equipment card represents a location and does not count as
+/// equipment while in play. Unique. The vampire with this location gets +1
+/// stealth on any action requiring Animalism [ani] or Protean [pro]." +1
+/// once, the played mode's Disciplines (rules-digest D29).
+pub static DARTMOOR_ENGLAND: CardDef = CardDef {
+    name: "Dartmoor, England",
+    modes: &[ModeDef {
+        effects: &[
+            Effect::DeclareAction(ActionKind::Equip),
+            Effect::Layer(Modifier::BearerStealthOnActionsRequiring {
+                disciplines: &["ani", "pro"],
+                n: 1,
+                who: Bearer::Vampire,
+            }),
+        ],
+        ..EQUIP
+    }],
+    ..CARD
+};
+
+/// "Ghoul with 1 life. 1 strength, 0 bleed. If a card played or controlled
+/// by another Methuselah would burn a location you control, you can instead
+/// burn Guardian Ghoul." Its controller's choice, locked or not; another
+/// Methuselah's card only.
+pub static GUARDIAN_GHOUL: CardDef = CardDef {
+    name: "Guardian Ghoul",
+    modes: &[recruit(&[
+        Effect::DeclareAction(ActionKind::Recruit),
+        Effect::MayBurnInsteadOfOwnLocation,
+    ])],
+    ..CARD
+};
+
+const GOTH_BAND_TO: &[Requirement] = &[
+    Requirement::TargetCard(CardFilter::Type(CardType::Master)),
+    Requirement::TargetUsesCounters,
+    Requirement::TargetCounterRoom,
+];
+
+/// "Unique mortal with 2 life. 1 strength, 0 bleed. As a +1 stealth Ⓓ
+/// action, the Goth Band may move one counter from any master card
+/// controlled by another Methuselah to a master card you control that uses
+/// counters. The counter is changed to a counter of the type appropriate to
+/// the new card." Never from one's own (RTR 19980707), the counter's type
+/// the new card's (RTR 19970306); the destination named as the action is
+/// announced.
+pub static GOTH_BAND: CardDef = CardDef {
+    name: "Goth Band",
+    modes: &[recruit(&[Effect::DeclareAction(ActionKind::Recruit)])],
+    abilities: &[ModeDef {
+        requires: &[Requirement::ControlsCardWith(GOTH_BAND_TO)],
+        ..printed_action(
+            target(
+                TargetKind::Card,
+                &[
+                    Requirement::TargetCard(CardFilter::Type(CardType::Master)),
+                    Requirement::NotControlled,
+                    Requirement::TargetCardCountersAtLeast(1),
+                ],
+            ),
+            &[
+                Effect::DeclareAction(ActionKind::Ability),
+                Effect::AddStealth(1),
+                Effect::MoveTargetCounterToChosen(GOTH_BAND_TO),
+            ],
+        )
+    }],
+    ..CARD
+};
+
+/// "This equipment card represents a location and does not count as
+/// equipment while in play. Unique. The vampire with this location may move
+/// 1 blood to this card as an action; no more than 3 blood may be put on
+/// this card. This vampire gets +X bleed, where X is the amount of blood on
+/// this card." Vampires only (LSJ 20000505, LSJ 20000506), read live while
+/// held (LSJ 20000509); none past 3, Church of the Order of St. Blaise's
+/// included (LSJ 20040518).
+pub static INVERARAY_SCOTLAND: CardDef = CardDef {
+    name: "Inveraray, Scotland",
+    modes: &[ModeDef {
+        effects: &[
+            Effect::DeclareAction(ActionKind::Equip),
+            Effect::Layer(Modifier::BearerPerCounter {
+                stat: Stat::Bleed,
+                who: Bearer::Vampire,
+            }),
+            Effect::CountersCap(3),
+        ],
+        ..EQUIP
+    }],
+    abilities: &[ModeDef {
+        requires: &[
+            Requirement::ActorIsHost,
+            Requirement::ActorVampire,
+            Requirement::CountersAtMost(2),
+        ],
+        ..printed_action(
+            None,
+            &[
+                Effect::DeclareAction(ActionKind::Ability),
+                Effect::ActorBloodToSourceCard(1),
+            ],
+        )
+    }],
+    ..CARD
+};
+
+const JACKAL_PREY: Bearer = Bearer::PreyControlsReadyClan(&["Ministry", "Banu Haqim"]);
+
+/// "Animal with 1 life. [ani] If your prey controls a ready Ministry or
+/// Banu Haqim, the minion with this retainer gets +1 stealth. [ANI] As
+/// above, but this minion gets +2 stealth." The version the level employing
+/// it (RTR 19941109, ANK 20180612); any employer (RTR 19960531).
+pub static JACKAL: CardDef = CardDef {
+    name: "Jackal",
+    modes: &[
+        employ(&[
+            Effect::DeclareAction(ActionKind::Employ),
+            Effect::EmployRetainer { life: 1 },
+            Effect::Layer(Modifier::Bearer {
+                stat: Stat::Stealth,
+                n: 1,
+                during: &[],
+                who: JACKAL_PREY,
+            }),
+        ]),
+        employ(&[
+            Effect::DeclareAction(ActionKind::Employ),
+            Effect::EmployRetainer { life: 1 },
+            Effect::Layer(Modifier::Bearer {
+                stat: Stat::Stealth,
+                n: 2,
+                during: &[],
+                who: JACKAL_PREY,
+            }),
+        ]),
+    ],
+    ..CARD
+};
+
+/// "Ally with 3 life. 2 strength, 0 bleed. Gargoyle Slave cannot use ranged
+/// weapons. Gargoyle may prevent one damage each combat. If Gargoyle has
+/// less than 3 life, he or she can gain one life as a +1 stealth action."
+/// No slave nor Gargoyle (LSJ 20011210-4); a ranged weapon held, unusable
+/// (rules-qa 127.17, 127.83); the life checked as the action is declared.
+pub static GARGOYLE_SLAVE: CardDef = CardDef {
+    name: "Gargoyle Slave",
+    modes: &[recruit(&[
+        Effect::DeclareAction(ActionKind::Recruit),
+        Effect::Layer(Modifier::HostNoRangedWeapons),
+    ])],
+    abilities: &[
+        ModeDef {
+            limit: Some(Limit::PerCombat),
+            ..mode_of(
+                &[Window::CombatDamagePrevention],
+                Actor::Host,
+                &[Requirement::DamagePending],
+                &[Effect::Prevent(1)],
+            )
+        },
+        ModeDef {
+            requires: &[Requirement::HostBelowStartingLife],
+            ..printed_action(
+                None,
+                &[
+                    Effect::DeclareAction(ActionKind::Ability),
+                    Effect::AddStealth(1),
+                    Effect::AddHostBlood(1),
+                ],
+            )
+        },
+    ],
+    ..CARD
+};
+
+/// "Ghoul with 2 life. 1 strength, 0 bleed. This ally can strike: 1R damage.
+/// This ally can play cards requiring basic Potence [pot] as a 2-capacity
+/// vampire." Independent (LSJ 20020503).
+pub static GHOULED_STREET_THUG: CardDef = CardDef {
+    name: "Ghouled Street Thug",
+    modes: &[recruit(&[
+        Effect::DeclareAction(ActionKind::Recruit),
+        Effect::Layer(Modifier::PlaysAsVampire(AsVampire {
+            disciplines: &["pot"],
+            capacity: 2,
+            non_action: false,
+            non_ally: false,
+            sect: Sect::Independent,
+            strike_only: false,
+            once_per_combat: false,
+            combat_only: false,
+            once_per_turn: false,
+            one_of_combo: false,
+        })),
+    ])],
+    abilities: &[mode_of(
+        &[Window::CombatStrikeDeclaration],
+        Actor::Host,
+        &[],
+        &[Effect::Strike(StrikeKind::Damage {
+            n: 1,
+            ranged: true,
+            aggravated: false,
+        })],
+    )],
+    ..CARD
+};
+
+// ---- Round 36, track A: modifiers and reactions -----------------------------
+
+/// "Only usable if this vampire is blocked, before block resolution.
+/// Instead of resolving the block, put this card in play (the action is
+/// still blocked); it becomes an ally with 3 life and 2 strength who can
+/// strike: 2R damage; this ally and the blocking minion enter combat. This
+/// ally can play cards requiring basic Potence [pot] as a 3-capacity
+/// vampire. If this combat is canceled or at the end of this combat, burn
+/// this card." (2 blood.) The combat at once, nothing more played (LSJ
+/// 20010806-2); not the block's resulting combat (LSJ 20060223); for a
+/// torpid acting vampire too, no diablerie (RTR 20010711); burned by its
+/// text no one's burn, by the blocker the blocker's (LSJ 20090922, ANK
+/// 20220916).
+pub static BLOOD_BROTHER_AMBUSH: CardDef = CardDef {
+    name: "Blood Brother Ambush",
+    modes: &[mode_of(
+        &[Window::ActionBlocked],
+        Actor::ActingMinion,
+        &[],
+        &[
+            Effect::FightsBlockerAsAlly {
+                body: crate::library::Body {
+                    life: 3,
+                    strength: 2,
+                    bleed: 0,
+                },
+                press: false,
+            },
+            Effect::Layer(Modifier::PlaysAsVampire(AsVampire {
+                disciplines: &["pot"],
+                capacity: 3,
+                non_action: false,
+                non_ally: false,
+                sect: Sect::Independent,
+                strike_only: false,
+                once_per_combat: false,
+                combat_only: false,
+                once_per_turn: false,
+                one_of_combo: false,
+            })),
+        ],
+    )],
+    abilities: &[mode_of(
+        &[Window::CombatStrikeDeclaration],
+        Actor::Host,
+        &[],
+        &[Effect::Strike(StrikeKind::Damage {
+            n: 2,
+            ranged: true,
+            aggravated: false,
+        })],
+    )],
+    ..CARD
+};
+
+/// "Requires a ready archbishop, cardinal or regent. Only usable when this
+/// vampire has blocked a Sabbat vampire without a title, before combat
+/// begins. Put this card on that vampire. You still control this card. Any
+/// Sabbat vampire controlled by another Methuselah may enter combat with
+/// the vampire with this card as a Ⓓ action. Any Sabbat vampire can burn
+/// this card as a Ⓓ action." (2 blood.) The rush by a Sabbat vampire not
+/// controlled by the host's controller, the card's player's too; the burn
+/// directed at the card's controller (RTR 19991001); both actions require a
+/// Sabbat vampire (LSJ 20080604).
+pub static CARDINAL_SIN_FAILURE_OF_MISSION: CardDef = CardDef {
+    name: "Cardinal Sin: Failure of Mission",
+    modes: &[mode_of(
+        &[Window::ActionBlocked],
+        Actor::ReactingMinion,
+        &[
+            Requirement::ActorTitleIn(&[
+                TitleClass::Archbishop,
+                TitleClass::Cardinal,
+                TitleClass::Regent,
+            ]),
+            Requirement::MayBeLocked,
+            Requirement::ActorHasBlocked,
+            Requirement::ActingVampire,
+            Requirement::ActingSectIn(&[Sect::Sabbat]),
+            Requirement::ActingUntitled,
+        ],
+        &[Effect::PutOnActingNow, Effect::StillYours],
+    )],
+    abilities: &[
+        ModeDef {
+            target: target(
+                TargetKind::Minion,
+                &[
+                    Requirement::TargetIsHost,
+                    Requirement::NotControlled,
+                    Requirement::ActorReady,
+                ],
+            ),
+            ..mode_of(
+                &[Window::ActionDeclare],
+                Actor::ActingCandidate,
+                &[
+                    Requirement::ActorVampire,
+                    Requirement::ActorSectIn(&[Sect::Sabbat]),
+                ],
+                &[
+                    Effect::DeclareAction(ActionKind::Ability),
+                    Effect::EnterCombatWithTarget,
+                ],
+            )
+        },
+        mode_of(
+            &[Window::ActionDeclare],
+            Actor::ActingCandidate,
+            &[
+                Requirement::ActorVampire,
+                Requirement::ActorSectIn(&[Sect::Sabbat]),
+            ],
+            &[
+                Effect::DeclareAction(ActionKind::BurnCard),
+                Effect::BurnSource,
+            ],
+        ),
+    ],
+    ..CARD
+};
+
+/// "Only usable during a referendum. Cancel the votes and ballots of a
+/// vampire who belongs to the same clan as this reacting minion." Any
+/// Methuselah's vampire of the clan, itself too; one abstaining already a
+/// legal no-op (rules-qa 17.4); in the polling step (PIB 20150105, LSJ
+/// 19980107).
+pub static CONFLICT_OF_INTERESTS: CardDef = CardDef {
+    name: "Conflict of Interests",
+    modes: &[ModeDef {
+        target: target(
+            TargetKind::Minion,
+            &[Requirement::TargetVampire, Requirement::SameClanAsPlayer],
+        ),
+        ..polling_mode!(
+            Actor::ReactingMinion,
+            &[Requirement::AnyPollingStep],
+            &[Effect::Abstain {
+                lock: false,
+                burn: 0,
+            }]
+        )
+    }],
+    ..CARD
+};
+
+/// "Requires a ready vampire. Only usable when a vampire attempts to commit
+/// diablerie. This reacting vampire gets +2 intercept. If this vampire
+/// successfully blocks and combat occurs, this reacting vampire gets +2
+/// strength until the end of combat."
+pub static THE_DEADLIEST_SIN: CardDef = CardDef {
+    name: "Deadliest Sin, The",
+    modes: &[intercept(
+        &[
+            Requirement::InterceptNeeded,
+            Requirement::IsDiablerie,
+            Requirement::ActorVampire,
+        ],
+        &[
+            Effect::AddIntercept(2),
+            Effect::IfBlocks(BlockRider::Strength(2)),
+        ],
+    )],
+    ..CARD
+};
+
+const EYES_OF_THE_DEAD_ON: &[Requirement] = &[
+    Requirement::InterceptNeeded,
+    Requirement::IsDiablerie,
+    Requirement::DirectedAtYou,
+    Requirement::ActorVampire,
+];
+
+/// "Only usable when a reacting vampire you control attempts to block a
+/// vampire who is attempting to diablerize one of your vampires. [nec] This
+/// reacting vampire gets +1 intercept. [NEC] As above, but with +2
+/// intercept." A diablerie is directed at its victim's controller.
+pub static EYES_OF_THE_DEAD: CardDef = CardDef {
+    name: "Eyes of the Dead",
+    modes: &[
+        intercept(EYES_OF_THE_DEAD_ON, &[Effect::AddIntercept(1)]),
+        intercept(EYES_OF_THE_DEAD_ON, &[Effect::AddIntercept(2)]),
+    ],
+    ..CARD
+};
+
+/// "[obt] +1 intercept. [OBT] As above, with 1 optional maneuver or press
+/// during the resulting combat if this vampire blocks."
+pub static EYES_OF_THE_NIGHT: CardDef = CardDef {
+    name: "Eyes of the Night",
+    modes: &[
+        intercept(&[Requirement::InterceptNeeded], &[Effect::AddIntercept(1)]),
+        intercept(
+            &[Requirement::InterceptNeeded],
+            &[
+                Effect::AddIntercept(1),
+                Effect::IfBlocks(BlockRider::ManeuverOrPress),
+            ],
+        ),
+    ],
+    ..CARD
+};
+
+const IMMACULATE_VITAE_ON: Option<TargetSpec> = target(
+    TargetKind::Minion,
+    &[Requirement::TargetVampire, Requirement::TargetIsActing],
+);
+
+/// "Only usable when a vampire controlled by another Methuselah successfully
+/// hunts. [qui] Put this card on that vampire; that vampire cannot block
+/// this reacting vampire. Burn this card if that vampire goes into torpor.
+/// [QUI] As above, but the acting vampire does not gain blood from the
+/// current hunting action." After the hunt gained blood (LSJ 20050720-2);
+/// [QUI]'s blood back to the bank (RTR 20030519, as Masquerade Endangered).
+pub static IMMACULATE_VITAE: CardDef = CardDef {
+    name: "Immaculate Vitae",
+    modes: &[
+        ModeDef {
+            target: IMMACULATE_VITAE_ON,
+            ..mode_of(
+                &[Window::ActionAfterResolution],
+                Actor::ReactingMinion,
+                &[Requirement::ActionHuntSucceeded],
+                &[
+                    Effect::PutOnTarget,
+                    Effect::Layer(Modifier::HostCannotBlockBy),
+                ],
+            )
+        },
+        ModeDef {
+            target: IMMACULATE_VITAE_ON,
+            ..mode_of(
+                &[Window::ActionAfterResolution],
+                Actor::ReactingMinion,
+                &[Requirement::ActionHuntSucceeded],
+                &[
+                    Effect::PutOnTarget,
+                    Effect::TargetLosesHuntBlood,
+                    Effect::Layer(Modifier::HostCannotBlockBy),
+                ],
+            )
+        },
+    ],
+    riders: &[Rider {
+        hook: Hook::HostToTorpor,
+        scope: RiderScope::Every,
+        requires: &[],
+        effects: &[Effect::BurnSelf],
+    }],
+    ..CARD
+};
+
+/// "Only usable when this acting vampire successfully bleeds a Methuselah.
+/// Remove the top card of that Methuselah's crypt from the game." The
+/// Methuselah bled after redirects; none with an empty crypt or ousted
+/// (RTR 20000501, LSJ 20070411-2).
+pub static INNOCENT_BYSTANDER: CardDef = CardDef {
+    name: "Innocent Bystander",
+    modes: &[mode_of(
+        &[Window::ActionAfterResolution],
+        Actor::ActingMinion,
+        &[
+            Requirement::IsBleed,
+            Requirement::BleedSuccessful,
+            Requirement::BledCryptNotEmpty,
+        ],
+        &[Effect::RemoveBledCryptTop],
+    )],
+    ..CARD
+};
+
+/// "Flip a coin. If it is heads, this action is unblockable. If it is
+/// tails, this vampire takes 1 unpreventable environmental damage." (1
+/// blood.)
+pub static WALK_THROUGH_ARCADIA: CardDef = CardDef {
+    name: "Walk through Arcadia",
+    modes: &[modifier(&[], &[Effect::CoinFlipUnblockableOrDamage(1)])],
+    ..CARD
+};
+
+/// "Only usable if a Ventrue antitribu is hunting. The action fails and the
+/// acting vampire goes to torpor." Not during a block attempt nor after a
+/// block (ANK 20260316, LSJ 20041022).
+pub static MISTAKEN_IDENTITY: CardDef = CardDef {
+    name: "Mistaken Identity",
+    modes: &[ModeDef {
+        target: target(
+            TargetKind::Minion,
+            &[Requirement::TargetIsActing, Requirement::TargetVampire],
+        ),
+        ..mode_of(
+            &[Window::ReactionDuringAction],
+            Actor::ReactingMinion,
+            &[
+                Requirement::IsHunt,
+                Requirement::ActingClan("Ventrue antitribu"),
+                Requirement::NoBlockAttempt,
+            ],
+            &[Effect::ActionFails, Effect::TargetToTorpor],
+        )
+    }],
     ..CARD
 };

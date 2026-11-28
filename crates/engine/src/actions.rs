@@ -319,6 +319,9 @@ pub struct ActionCtx {
     /// The minion chosen as the action was announced to receive its target
     /// card (Arcane Appraiser, `Effect::TargetCardToChosen`).
     pub holder: Option<MinionId>,
+    /// The card named as the action was announced to receive a counter
+    /// (Goth Band, `Effect::MoveTargetCounterToChosen`).
+    pub counter_to: Option<CardId>,
     /// The acting minion's strength this action (Invigorate [ani]).
     pub strength_bonus: u8,
     /// The acting minion's hand strikes are aggravated this action
@@ -490,8 +493,15 @@ pub struct ActionCtx {
     /// Framing).
     pub framed: Option<MinionId>,
     /// The ally Conscripted Statue [VIS] put in play to fight the blocker
-    /// (`framed` too): burned after that combat or if it cannot occur.
+    /// (`framed` too): burned after that combat or if it cannot occur;
+    /// `statue_press`: with its optional press ([VIS]; not Blood Brother
+    /// Ambush).
     pub statue: Option<MinionId>,
+    pub statue_press: bool,
+    /// A card put another minion in the block's combat: it resolves with
+    /// nothing more played (LSJ 20010806-2, RTR 20040501; not the slave
+    /// rule, ANK 20171212).
+    pub combat_at_once: bool,
     /// The vampire the political action card goes on instead of the ash
     /// heap (Echo of Harmonies [MEL]).
     pub store_card_on: Option<MinionId>,
@@ -622,6 +632,10 @@ pub struct ActionCtx {
     /// Psyche!'s combat waiting on Obedience's window (`QueuedCombat`),
     /// with the action's step to restore before it begins.
     pub psyche_next: Option<(PsycheNext, ActionState)>,
+    /// The minion the queued combat locks as it begins (Brujah Frenzy's
+    /// chosen; not locked if Obedience ends the action first, LSJ
+    /// 20090531).
+    pub lock_at_combat: Option<MinionId>,
     /// Riders on the queued combat's combatants (Fast Reaction).
     pub queued_riders: Vec<Rider>,
     /// Forward Momentum's counter after the bleed (+1 successful, -1 not),
@@ -664,6 +678,9 @@ pub struct ActionCtx {
     /// Each failed attempt's situation (`attempt_print`): the same minion
     /// attempts again only once it changed (rules-qa 48.6).
     pub failed_attempts: Vec<(MinionId, u64)>,
+    /// The failed blockers whose failure moved blood this action, once each
+    /// (Rigby; `Engine::failed_block_feeds`).
+    pub failed_block_fed: Vec<MinionId>,
     /// Library cards a forced attempt costs, paid once the card forcing it
     /// is replaced (Parijat, ANK 20260317).
     pub library_toll: Vec<(SeatId, u8)>,
@@ -787,6 +804,9 @@ pub struct ActionCtx {
     /// The Disciplines whose action modifier cards the acting minion cannot
     /// play until the action ends (Arnulf Jormungandrsson's attempt).
     pub modifier_bars: Vec<&'static str>,
+    /// No action modifier may be played for the rest of the action (Blood
+    /// Siege).
+    pub no_modifiers: bool,
     /// The Disciplines whose combat cards the acting minion cannot play
     /// until the action ends (Valerius Maior's attempt).
     pub combat_bars: Vec<&'static str>,
@@ -1040,7 +1060,9 @@ impl ActionCtx {
                     {
                         n as i32
                     }
-                    Effect::StealthForSect { sect, n } if st.sect_of(self.acting) == Some(sect) => {
+                    Effect::StealthForSect { sect, n, except }
+                        if (st.sect_of(self.acting) == Some(sect)) != except =>
+                    {
                         n as i32
                     }
                     Effect::StealthForTitled(n)
@@ -1355,6 +1377,13 @@ impl ActionCtx {
                     Some(n as i32)
                 }
                 cards::Modifier::HostInterceptVsMithraic(n) if at_mithraic => Some(n as i32),
+                // Walks-With-Might: the acting vampire's clan read live.
+                cards::Modifier::HostInterceptVsActingClan { n, clan }
+                    if st.minions[self.acting.index()].is_vampire()
+                        && st.minions[self.acting.index()].clan() == Some(clan) =>
+                {
+                    Some(n as i32)
+                }
                 // Any directed action, at anyone (Defender of the Haven).
                 cards::Modifier::HostInterceptVsDirected(n) if self.directed_seat(st).is_some() => {
                     Some(n as i32)
@@ -1860,6 +1889,26 @@ impl ActionCtx {
             .picked_seats(st)
             .into_iter()
             .fold(set, crate::ids::SeatSet::with);
+        // Mehemet: at the vampire's controller too (PIB 20110929).
+        let set = match (self.source, self.ability, self.target) {
+            (Some(src), Some(ab), Target::Card(c))
+                if self.card.is_none()
+                    && src
+                        .mode(st, ab)
+                        .effects
+                        .iter()
+                        .any(|e| matches!(e, Effect::TargetCardHostBurnsBlood(_))) =>
+            {
+                match st.cards[c.index()]
+                    .host
+                    .map(|h| st.minions[h.index()].owner)
+                {
+                    Some(o) if o != self.seat => set.with(o),
+                    _ => set,
+                }
+            }
+            _ => set,
+        };
         match self.second_directed_seat(st) {
             Some(s) => set.with(s),
             None => set,
@@ -1877,6 +1926,16 @@ impl ActionCtx {
         let Some(play) = self.card.as_ref() else {
             return Vec::new();
         };
+        // Wave of Insanity [DEM]: every other controller of an ally.
+        if self.card_effects().contains(&Effect::LockAllAllies) {
+            return st
+                .clockwise_from(self.seat)
+                .into_iter()
+                .filter(|&s| {
+                    s != self.seat && st.minions_of(s).any(|m| st.minions[m.index()].is_ally())
+                })
+                .collect();
+        }
         if let Some(label) = self.card_effects().iter().find_map(|e| match *e {
             Effect::BurnOthersInPlayLabeled(label) => Some(label),
             _ => None,
@@ -3305,7 +3364,20 @@ impl Engine {
             .max(0) as u8;
         let vampire_toll = if v.is_ally() { 0 } else { a.vampire_block_toll };
         let small = st.small_vampire_block_toll(a.acting, m);
-        let blood = veil + printed + a.block_toll_extra + a.block_toll_blood + vampire_toll + small;
+        // Giovanni Discrimination: the clan read live.
+        let clan: u8 = st
+            .in_play_layers()
+            .filter_map(|l| match l.modifier {
+                cards::Modifier::ClanBlockToll { clan, n }
+                    if v.is_vampire() && v.clan() == Some(clan) =>
+                {
+                    Some(n)
+                }
+                _ => None,
+            })
+            .sum();
+        let blood =
+            veil + printed + a.block_toll_extra + a.block_toll_blood + vampire_toll + small + clan;
         if (veil > 0 || a.block_toll_blood > 0) && v.is_ally() || v.blood < blood {
             return None;
         }
@@ -3573,11 +3645,17 @@ impl Engine {
     }
 
     /// A card in play whose text burns it without counters (Secret Horde,
-    /// Swiss Cut), emptied by another card's effect: burned now.
+    /// Swiss Cut), emptied by another card's effect: burned now, unless its
+    /// burn waits for its unlock phase's end (Powerbase: Barranquilla, LSJ
+    /// 20050105-1).
     pub(crate) fn burn_if_emptied(&mut self, c: CardId) {
         let card = &self.state.cards[c.index()];
-        if card.present() && card.counters == 0 && cards::burns_without_counters(card.card) {
-            self.burn_card_in_play(c);
+        if card.present()
+            && card.counters == 0
+            && cards::burns_without_counters(card.card)
+            && !cards::burns_empty_at_unlock_phase_end(card.card)
+        {
+            self.burn_without_counters(c);
         }
     }
 
@@ -3588,6 +3666,7 @@ impl Engine {
         for &(c, n) in used {
             let card = &mut self.state.cards[c.index()];
             card.counters -= n.min(card.counters);
+            card.emptied_by.0 = None;
             if card.counters == 0
                 && matches!(
                     self.state.cost_source_of(c),
@@ -3632,7 +3711,7 @@ impl Engine {
             S::SunsetStrip if free => Some((Off::Either, Taken::Lock)),
             S::LockPool(_) if free => Some((Off::Either, Taken::Lock)),
             S::Billionaire => Some((Off::Either, Taken::LockBody)),
-            S::Carnival(_) | S::Hackerspace | S::BearerEquip | S::HostDisciplineCounters(_) => {
+            S::Carnival(_) | S::Hackerspace | S::BearerEquip | S::HostCounters { .. } => {
                 Some((Off::Counters, Taken::Kept))
             }
             S::FocusBlood | S::HostBurnedForDiscipline(_) => Some((Off::Blood, Taken::Burned)),
@@ -4489,7 +4568,7 @@ impl Engine {
             ActionState::QueuedCombat => vec![Window::ActionQueuedCombat],
             // Continued as if unblocked (Crypt's Sons): no combat to react
             // to (ANK 20210131).
-            ActionState::Blocked(_) if a.continued => vec![],
+            ActionState::Blocked(_) if a.continued || a.combat_at_once => vec![],
             ActionState::Blocked(_) => vec![Window::ActionBlocked],
         }
     }
@@ -4995,6 +5074,7 @@ impl Engine {
                 a.state = ActionState::Declined;
                 a.fresh_window();
                 self.flow = Flow::Action;
+                self.failed_block_feeds();
             }
             ActionState::Attempt(blocker) => {
                 // Locked during its attempt without waking (Visions of
@@ -5122,7 +5202,11 @@ impl Engine {
             ActionState::QueuedCombat => {
                 let (next, resume) = a.psyche_next.take().expect("Psyche!'s combat");
                 a.state = resume;
+                let lock = a.lock_at_combat.take();
                 if !a.ended_early {
+                    if let Some(m) = lock.filter(|m| self.state.minions[m.index()].ready()) {
+                        self.state.minions[m.index()].locked = true;
+                    }
                     self.begin_psyche_combat(next);
                 } else if a.blocked_by.is_empty() {
                     // Obedience against a rush's: failed, NRA (LSJ 20070709).
@@ -5165,11 +5249,16 @@ impl Engine {
                 } else if a.entrant_to.is_some() && a.slave.is_none() {
                     // Set's Call: successful, its cost paid, no combat.
                     self.succeed();
-                } else if a.kind == ActionKind::LeaveTorpor || a.from_torpor {
+                } else if (a.kind == ActionKind::LeaveTorpor || a.from_torpor)
+                    // A statue's combat replaces the torpor block: no
+                    // diablerie (RTR 20010711).
+                    && !(a.statue.is_some() && a.framed == a.statue)
+                {
                     self.flow = Flow::TorporBlock;
                 } else if let Some(f) = a.framed {
                     // The Framing: no combat if that one cannot occur.
                     let statue = a.statue == Some(f);
+                    let press = a.statue_press;
                     let v = &self.state.minions[f.index()];
                     if f != blocker
                         && v.ready()
@@ -5180,7 +5269,9 @@ impl Engine {
                         c.held_at_block.clear();
                         if statue {
                             c.burn_allies_at_end.push(f);
-                            self.combat_riders(&[(f, cards::BlockRider::Press, &[])]);
+                            if press {
+                                self.combat_riders(&[(f, cards::BlockRider::Press, &[])]);
+                            }
                         }
                     } else {
                         if statue && self.state.minions[f.index()].present() {
@@ -6132,7 +6223,8 @@ impl Engine {
             // another minion, found: Vast Wealth, TOM 19960130).
             let st = &self.state;
             let mut equipped = Vec::new();
-            if a.is_equip_action(st) {
+            let equip_action = a.is_equip_action(st);
+            if equip_action {
                 match (a.card, a.target) {
                     (Some(p), _)
                         if LIBRARY[p.card as usize]
@@ -6157,6 +6249,9 @@ impl Engine {
                 .equipped_this_turn
                 .0
                 .extend(equipped);
+            if equip_action {
+                self.state.minions[m.index()].equip_action_this_turn = crate::state::Unhashed(true);
+            }
         }
         // Siren's Lure's, a blocked action's too (ANK 20250614), not one
         // ended early (LSJ 20090826: Change of Target).
@@ -7135,6 +7230,14 @@ impl Engine {
                     a.bleed_mods += n;
                 }
             }
+            // Heads 0, as Esau's.
+            Effect::CoinFlipUnblockableOrDamage(n) => {
+                if self.rng.below(2) == 0 {
+                    a.unblockable = true;
+                } else {
+                    damaged = Some((a.acting, n));
+                }
+            }
             Effect::BlockerControllerOpenHand => {
                 let blocker = a.blocker.or(match a.state {
                     ActionState::Attempt(m) => Some(m),
@@ -7946,7 +8049,10 @@ impl Engine {
                 }
             }
             Effect::BarSameActionForOwnVampires => a.nra_seatwide = true,
-            Effect::ActorTakesBlockedCombat => a.slave = play.actor,
+            Effect::ActorTakesBlockedCombat => {
+                a.slave = play.actor;
+                a.combat_at_once = true;
+            }
             // Shilmulo Deception: the original stays locked (LSJ 20071210),
             // the new blocker locks (LSJ 20050304).
             Effect::ActorBecomesBlocker => {
@@ -8062,43 +8168,61 @@ impl Engine {
         }
     }
 
-    /// Riders printed on the vampire an action targets, fired as the
-    /// as-announced window closes (Evan Klein's coin flip). Returns true
-    /// when the action ended.
+    /// Riders printed on the vampire an action targets, and those of the
+    /// cards on the acting minion, fired as the as-announced window closes
+    /// (Evan Klein's coin flip, Alternate Personality's). Returns true when
+    /// the action ended.
     fn announced_at_target_riders(&mut self) -> bool {
         let a = self.action.as_ref().expect("action context");
-        let Some(target) = a.directed_minion() else {
-            return false;
-        };
-        if !self.state.minions[target.index()].present() {
-            return false;
-        }
-        // Highway Haven: RV on an anarch: a vampire attempting an action at
-        // it does not unlock as normal next, successful or not.
         let acting = a.acting;
-        if self.state.sect_of(target) == Some(crate::crypt::Sect::Anarch)
-            && self.state.minions[acting.index()].is_vampire()
-            && self
-                .state
-                .bears(target, cards::Modifier::ActingAtAnarchBearerSkipsUnlock)
-        {
-            self.state.minions[acting.index()].skip_unlock = true;
-        }
-        let effects: Vec<Effect> = self
-            .printed_riders(target, Hook::ActionAnnouncedAtTarget, None)
+        let on_acting: Vec<Effect> = self
+            .fired_riders(
+                Hook::HostActionAnnounced,
+                &crate::plays::HookAt::on(&|c| c.bearer() == Some(acting)),
+            )
             .into_iter()
-            .flat_map(|r| r.effects.iter().copied())
+            .flat_map(|(_, r)| r.effects.iter().copied())
             .collect();
+        let target = a
+            .directed_minion()
+            .filter(|t| self.state.minions[t.index()].present());
+        let mut effects = Vec::new();
+        if let Some(target) = target {
+            // Highway Haven: RV on an anarch: a vampire attempting an action
+            // at it does not unlock as normal next, successful or not.
+            if self.state.sect_of(target) == Some(crate::crypt::Sect::Anarch)
+                && self.state.minions[acting.index()].is_vampire()
+                && self
+                    .state
+                    .bears(target, cards::Modifier::ActingAtAnarchBearerSkipsUnlock)
+            {
+                self.state.minions[acting.index()].skip_unlock = true;
+            }
+            effects.extend(
+                self.printed_riders(target, Hook::ActionAnnouncedAtTarget, None)
+                    .into_iter()
+                    .flat_map(|r| r.effects.iter().copied()),
+            );
+        }
+        effects.extend(on_acting);
         for e in effects {
             match e {
                 // Tails: the action fails at once — no block, no cost — the
                 // acting minion locked and the action counted for NRA
-                // (rules-qa 16.6).
-                Effect::CoinFlipActionFails if self.rng.below(2) == 0 => {
+                // (rules-qa 16.6); Alternate Personality's toll to its
+                // controller, an oust possible.
+                Effect::CoinFlipActionFails { toll_pool } if self.rng.below(2) == 0 => {
+                    if toll_pool > 0 {
+                        let s = self.state.minions[acting.index()].owner;
+                        self.state.seats[s.index()].lose_pool(toll_pool as i32);
+                    }
+                    if self.state.minions[acting.index()].present() {
+                        self.state.minions[acting.index()].locked = true;
+                    }
                     self.resolved_as(Outcome::Failed);
                     return true;
                 }
-                Effect::CoinFlipActionFails => {}
+                Effect::CoinFlipActionFails { .. } => {}
                 other => unreachable!("not an announce rider effect: {other:?}"),
             }
         }
@@ -8384,6 +8508,7 @@ impl Engine {
             self.after_resolution();
             return;
         }
+        self.failed_block_feeds();
         self.host_blocks_riders(acting, blocker);
         // The blocker burned by its own rider (Member of the Entourage):
         // blocked with no combat (rules-qa 53.1).
@@ -9183,6 +9308,56 @@ impl Engine {
             })
     }
 
+    /// Rigby: her attempt to block a Sabbat vampire failed once blocks end
+    /// without her block, declined or another's block succeeding, before
+    /// resolution, once an action (LSJ 20001219); the acting vampire's sect
+    /// read now; her controller picks the bishop, none: nothing.
+    fn failed_block_feeds(&mut self) {
+        let st = &self.state;
+        if !st.printed_in_play(cards::Stat::FailedBlockBloodToPredatorsBishop) {
+            return;
+        }
+        let a = self.action.as_ref().expect("action context");
+        let acting = &st.minions[a.acting.index()];
+        if !acting.is_vampire() || st.sect_of(a.acting) != Some(crate::crypt::Sect::Sabbat) {
+            return;
+        }
+        let mut fed: Vec<(MinionId, u8)> = Vec::new();
+        for &(m, _) in &a.failed_attempts {
+            if a.blocked_by.contains(&m)
+                || a.failed_block_fed.contains(&m)
+                || fed.iter().any(|&(f, _)| f == m)
+                || !st.minions[m.index()].present()
+            {
+                continue;
+            }
+            let n = st.printed_mod(
+                m,
+                cards::Stat::FailedBlockBloodToPredatorsBishop,
+                crate::state::PrintedCtx::default(),
+            );
+            if n > 0 {
+                fed.push((m, n as u8));
+            }
+        }
+        for (m, n) in fed {
+            self.action
+                .as_mut()
+                .expect("action context")
+                .failed_block_fed
+                .push(m);
+            let seat = self.state.minions[m.index()].owner;
+            let of = self.state.predator(seat);
+            let purpose = crate::draws::MinionPurpose::BloodToBishopNotFull { from: m, n };
+            if self.state.minions[m.index()].blood > 0
+                && !self.minion_of_options(seat, of, purpose).is_empty()
+            {
+                self.interrupts
+                    .push(crate::draws::Interrupt::MinionOf { seat, of, purpose });
+            }
+        }
+    }
+
     /// Ogwon: each failed attempt to block burns its minion's blood or life
     /// before resolution, a minion failing twice burning twice (rules-qa
     /// 121.108).
@@ -9332,6 +9507,25 @@ impl Engine {
             return self.fizzle(a);
         }
 
+        // Triole's Revenge: at full capacity as its unblocked hunt resolves,
+        // a card's too (TOM 19951212-3; advanced rules §3.7.2).
+        let m = a.acting;
+        if a.is_hunt()
+            && self.state.minions[m.index()].present()
+            && self
+                .state
+                .hosts(m, cards::Modifier::HostBurnedIfHuntsAtCapacity)
+            && self
+                .state
+                .capacity_of(m)
+                .is_some_and(|c| self.state.minions[m.index()].blood >= c)
+        {
+            self.mark_resolved(m, a.kind);
+            self.action = Some(a);
+            self.burn_minion(m);
+            self.after_resolution();
+            return;
+        }
         // Its target lost or its effect prevented, the action is not paid
         // (ANK 20210124; rules-qa 117.3); these two go on to what their
         // cards still do.
@@ -10688,7 +10882,9 @@ impl Engine {
                         self.burn_card_in_play(src);
                     }
                 } else {
-                    self.burn_card_in_play(src);
+                    // Another Methuselah's vampire burning a location by its
+                    // text: Guardian Ghoul's (rules-qa 128.43).
+                    self.burn_location_by(src, a.seat);
                 }
                 // Burden the Mind: "burn this card and unlock".
                 if effects.contains(&Effect::UnlockActor)
@@ -10922,6 +11118,12 @@ impl Engine {
                                     let n =
                                         std::mem::take(&mut self.state.cards[c.index()].counters);
                                     self.state.gain_pool(seat, n as i32);
+                                    // Powerbase: New York: "when the last
+                                    // blood counter on it is removed".
+                                    if n > 0 {
+                                        self.note_emptied(c, seat);
+                                        self.burn_if_emptied(c);
+                                    }
                                 }
                             }
                             Effect::SearchToHand { filter, shown } => {
@@ -11056,6 +11258,22 @@ impl Engine {
                                         && st.can_hold(h, st.cards[c.index()].card, &[])
                                 }) {
                                     self.move_card_onto(c, h);
+                                }
+                            }
+                            // Goth Band: the counter still there, the
+                            // destination still the player's with room (D1).
+                            Effect::MoveTargetCounterToChosen(filter) => {
+                                let c = target.card();
+                                let to = self.action.as_ref().and_then(|a| a.counter_to);
+                                if let Some(to) = to.filter(|&to| {
+                                    self.counter_destinations(seat, filter).contains(&to)
+                                }) {
+                                    if self.state.cards[c.index()].counters > 0 {
+                                        self.state.cards[c.index()].counters -= 1;
+                                        self.state.cards[to.index()].counters += 1;
+                                        self.note_emptied(c, seat);
+                                        self.burn_if_emptied(c);
+                                    }
                                 }
                             }
                             // Still contested (re-checked above).
@@ -11533,7 +11751,9 @@ impl Engine {
                             // Jar of Skin Eaters: as much as the actor has.
                             Effect::ActorBloodToSourceCard(n) => {
                                 let from = ctx.actor.expect("the acting minion");
-                                let k = n.min(self.state.minions[from.index()].blood);
+                                let k = n
+                                    .min(self.state.minions[from.index()].blood)
+                                    .min(self.state.counter_room(src.card()));
                                 if self.state.cards[src.card().index()].present() {
                                     self.state.lose_blood(from, k);
                                     self.state.cards[src.card().index()].counters += k;
@@ -11741,9 +11961,16 @@ impl Engine {
                             }
                             // Highway Haven: RV: burned as the action succeeds,
                             // the combat with its former bearer after.
+                            // Not while a Guardian Ghoul's offer for it is
+                            // pending (Powerbase: Mexico City, emptied by
+                            // this action).
                             Effect::BurnSource => {
                                 let c = src.card();
-                                if self.state.cards[c.index()].present() {
+                                if self.state.cards[c.index()].present()
+                                    && !self.interrupts.iter().any(|i| {
+                                        matches!(i, crate::draws::Interrupt::MayBurnAllyForLocation { location, .. } if *location == c)
+                                    })
+                                {
                                     self.burn_card_in_play(c);
                                 }
                             }
@@ -11879,11 +12106,26 @@ impl Engine {
                     })
                     .expect("political action card calls a referendum");
                 let ready = self.state.minions[a.acting.index()].ready();
+                // The card's own rules for its referendum (Investiture,
+                // Blood Siege): read here, its other effects never run.
+                let mut grant = false;
+                for e in mode.effects {
+                    match *e {
+                        Effect::BarSectVotesInReferendum(s) => a.barred_vote_sect = Some(s),
+                        Effect::NoActionModifiersRestOfAction => a.no_modifiers = true,
+                        Effect::GrantForReferendum => grant = true,
+                        _ => {}
+                    }
+                }
+                let play = a.card;
                 self.action = Some(a);
                 if self.release_held_oust() {
                     return;
                 }
                 if ready {
+                    if let Some(play) = play.filter(|_| grant) {
+                        self.grant_for_referendum(&play);
+                    }
                     self.start_referendum(RefKind::Political, seat, Some(referendum));
                 } else {
                     self.after_resolution();
@@ -11913,6 +12155,7 @@ impl Engine {
                                 seat,
                                 minion: m,
                                 once_each_turn,
+                                blood: 0,
                             });
                         }
                     }
@@ -12625,7 +12868,10 @@ impl Engine {
                 .and_then(|c| c.sides.iter().find(|s| s.minion == m))
                 .map_or(0, |s| s.more_damage_taken);
             let n = if n > 0 { n + more } else { 0 };
+            // Walks-With-Might: each damaging effect 1 less.
+            let n = n.saturating_sub(self.state.damage_less_each(m));
             let n = self.state.damage_cap(m).map_or(n, |cap| n.min(cap));
+            self.state.damage_counters(m, n);
             let mut d = crate::combat::Damage::default();
             // Armor of Terra: out of combat too (no "in combat" printed).
             let as_normal = if self.state.bearer_always(m, Stat::AggravatedAsNormal) > 0 {
@@ -12899,7 +13145,32 @@ impl Engine {
         }
     }
 
+    /// Vicissitude Poisoning: a bearer whose live capacity is below its
+    /// card's counters burned as the action or combat ends (LSJ 19970228;
+    /// burned again after a replaced burn, LSJ 20001122).
+    pub(crate) fn burn_poisoned(&mut self) {
+        let st = &self.state;
+        let burn: Vec<(CardId, MinionId)> = st
+            .in_play_layers()
+            .filter(|l| l.modifier == cards::Modifier::HostBurnedAtCountersOverCapacity)
+            .filter_map(|l| {
+                let c = &st.cards[l.source.index()];
+                let m = c.bearer()?;
+                let over = st.minions[m.index()].present()
+                    && st.capacity_of(m).is_some_and(|k| c.counters > k);
+                over.then_some((l.source, m))
+            })
+            .collect();
+        for (c, m) in burn {
+            if self.state.minions[m.index()].present() {
+                let cause = Cause::Effect(crate::notes::Source::Card(c));
+                self.caused(cause, |e| e.burn_minion(m));
+            }
+        }
+    }
+
     pub(crate) fn end_action(&mut self) {
+        self.burn_poisoned();
         for c in self.failed_block_burns() {
             self.burn_card_in_play(c);
         }
@@ -13032,6 +13303,7 @@ impl Engine {
                     seat: v.owner,
                     minion: m,
                     once_each_turn: true,
+                    blood: 0,
                 });
             }
         }
@@ -13217,7 +13489,7 @@ impl Engine {
 
     /// The card granting the action, still in play, moves to `to`;
     /// Derange's clan and sect move with it (LSJ 20070707).
-    fn move_source_card(&mut self, c: CardId, to: MinionId) {
+    pub(crate) fn move_source_card(&mut self, c: CardId, to: MinionId) {
         if !self.state.cards[c.index()].present() {
             return;
         }
@@ -14067,6 +14339,33 @@ impl Engine {
         let Some((card, copy)) = taken else {
             return;
         };
+        let clan = self.state.minions[sire.index()].clan();
+        let sect = self
+            .state
+            .sect_of(sire)
+            .unwrap_or(crate::crypt::Sect::Independent);
+        let (m, _) = self.created_vampire_from_card(seat, card, copy, clan, sect);
+        self.state.minions[m.index()].tethered_to = Some(sire);
+        self.entered_play_riders(m);
+        let z = &mut self.state.seats[seat.index()];
+        let n = z.hand.len();
+        while let Some((c, copy)) = z.hand.take_top() {
+            z.to_ash(c, copy);
+        }
+        self.replace(seat, n, None);
+    }
+
+    /// A master Discipline card entering play as a 1-capacity vampire of
+    /// `clan` and `sect` with 1 level of the card's Discipline (none for
+    /// Agent of Power: LSJ 20100422), no blood (Legion, Shock Troops).
+    pub(crate) fn created_vampire_from_card(
+        &mut self,
+        seat: SeatId,
+        card: u16,
+        copy: crate::copies::CopyId,
+        clan: Option<&'static str>,
+        sect: crate::crypt::Sect,
+    ) -> (MinionId, CardId) {
         let tag = cards::lookup(card)
             .and_then(|d| {
                 d.modes[0].effects.iter().find_map(|e| match e {
@@ -14076,37 +14375,23 @@ impl Engine {
             })
             .unwrap_or("");
         let born = crate::state::fledgling(tag);
-        let clan = self.state.minions[sire.index()].clan();
-        let sect = self
-            .state
-            .sect_of(sire)
-            .unwrap_or(crate::crypt::Sect::Independent);
         let id = self.enter_play(crate::state::CardInPlay::entering(
             card, copy, seat, None, 0,
         ));
         let m = MinionId(self.state.minions.len() as u32);
-        self.state.minions.push(crate::state::Minion {
-            tethered_to: Some(sire),
-            ..crate::state::Minion::new(
-                seat,
-                crate::state::MinionKind::Created {
-                    card,
-                    id,
-                    clan,
-                    sect,
-                    born,
-                },
-                0,
-            )
-        });
+        self.state.minions.push(crate::state::Minion::new(
+            seat,
+            crate::state::MinionKind::Created {
+                card,
+                id,
+                clan,
+                sect,
+                born,
+            },
+            0,
+        ));
         self.state.cards[id.index()].body = Some(m);
-        self.entered_play_riders(m);
-        let z = &mut self.state.seats[seat.index()];
-        let n = z.hand.len();
-        while let Some((c, copy)) = z.hand.take_top() {
-            z.to_ash(c, copy);
-        }
-        self.replace(seat, n, None);
+        (m, id)
     }
 
     /// Guide and Mentor: the X pool its archetype `card` costs beyond its own,
@@ -14530,6 +14815,7 @@ impl Engine {
         let mut out: Vec<Due> = self
             .starving(req.seat, None)
             .into_iter()
+            .chain(self.hunts_first(req.seat))
             .filter(|&m| req.options.iter().any(|o| hunts(o, m)))
             .map(Due::Hunt)
             .collect();
@@ -14596,7 +14882,7 @@ impl Engine {
     /// `s`'s actions, a handed-off action due the only ones (Massassi's
     /// Honor): its minion's, matching it.
     fn seat_action_options(&self, s: SeatId, only: Option<MinionId>) -> Vec<Choice> {
-        let options = self.free_action_options(s, only);
+        let options = self.hunt_first(s, self.free_action_options(s, only));
         let Some(h) = self.handoff_due(s) else {
             return options;
         };
@@ -14610,6 +14896,40 @@ impl Engine {
         } else {
             forced
         }
+    }
+
+    /// `s`'s minions that must hunt as their first action this minion
+    /// phase (Triole's Revenge), not yet hunted.
+    fn hunts_first(&self, s: SeatId) -> Vec<MinionId> {
+        let st = &self.state;
+        st.minions_of(s)
+            .filter(|&m| {
+                !st.minions[m.index()].hunted && st.hosts(m, cards::Modifier::HostHuntsFirst)
+            })
+            .collect()
+    }
+
+    /// Triole's Revenge: its vampire's other actions masked before its hunt,
+    /// none at all with no hunt to take; with one, the phase not ending
+    /// (TOM 19951214: other minions act freely).
+    fn hunt_first(&self, s: SeatId, mut options: Vec<Choice>) -> Vec<Choice> {
+        for m in self.hunts_first(s) {
+            let hunts = |o: &Choice| {
+                self.option_action(s, o)
+                    .is_some_and(|(a, k, card_hunt)| a == m && is_hunt(k, card_hunt))
+            };
+            let by_m = |o: &Choice| {
+                matches!(*o, Choice::TakeAction { minion, .. } if minion == m)
+                    || matches!(*o, Choice::Play { actor: Some(a), .. }
+                        | Choice::UseAbility { actor: Some(a), .. } if a == m)
+            };
+            let hunt_offered = options.iter().any(hunts);
+            options.retain(|o| !by_m(o) || hunts(o));
+            if hunt_offered {
+                options.retain(|o| *o != Choice::Pass);
+            }
+        }
+        options
     }
 
     /// The handed-off action `s` owes, not yet declared, its card in play.
@@ -14870,7 +15190,10 @@ impl Engine {
                 // Leave torpor: its blood cost must be payable; a hostage
                 // cannot be moved to the ready region (Carver's Meat
                 // Packing and Storage).
-                if m.blood >= st.leave_torpor_cost(id) && m.hostage == 0 {
+                if m.blood >= st.leave_torpor_cost(id)
+                    && m.hostage == 0
+                    && !st.hosts(id, cards::Modifier::HostNoLeaveTorporAction)
+                {
                     options.push(Choice::TakeAction {
                         minion: id,
                         action: ActionKind::LeaveTorpor,

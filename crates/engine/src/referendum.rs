@@ -204,6 +204,9 @@ pub struct TermsState {
     /// The uncontrolled slots the Methuselahs chose as it passed (Might of
     /// the Camarilla).
     pub slot_picks: Vec<(SeatId, u8)>,
+    /// The copy each contested card's chosen Methuselah yields
+    /// (`ChooseYielderPerContest`).
+    pub yields: Vec<(crate::game::Contest, SeatId)>,
 }
 
 #[derive(Clone, Debug)]
@@ -393,6 +396,13 @@ impl ReferendumCtx {
             RefEffect::CallerContestsChosenTitle => {
                 self.terms.minions.first().map(|&m| st.title_of(m))
             }
+            RefEffect::ChosenPrinceLosesCityToChosen => match self.terms.minions.get(1) {
+                Some(&m) => match st.title_of(m) {
+                    crate::crypt::Title::Prince(c) => Some(crate::crypt::Title::Archbishop(c)),
+                    _ => None,
+                },
+                None => None,
+            },
             _ => None,
         }
     }
@@ -584,6 +594,8 @@ impl ReferendumCtx {
             && !v.expelled
             && !self.abstaining.contains(&m)
             && !st.bears(m, crate::cards::Modifier::CastsNoVotes)
+            && !(self.blood_hunt_on() == Some(m)
+                && st.bears(m, crate::cards::Modifier::CastsNoVotesInBloodHuntOnBearer))
             && !st.minions[m.index()]
                 .timed
                 .iter()
@@ -1163,6 +1175,34 @@ impl Engine {
         }
     }
 
+    /// The card's abilities for the referendum: an effect-only stand-in on
+    /// its actor, burned as the referendum ends (Rant!, Blood Siege).
+    pub(crate) fn grant_for_referendum(&mut self, play: &crate::cards::PlayCtx) {
+        let actor = play.actor.expect("the acting vampire");
+        let chosen = match play.target {
+            crate::cards::Target::Minion(t) => vec![t],
+            _ => Vec::new(),
+        };
+        let id = self.place_now(
+            crate::state::CardInPlay {
+                effect_only: true,
+                chosen,
+                ..crate::state::CardInPlay::entering(
+                    play.card,
+                    crate::copies::CopyId::NONE,
+                    play.seat,
+                    Some(actor),
+                    play.mode,
+                )
+            },
+            crate::plays::ModeLayers::Push,
+            false,
+        );
+        if let (Some(id), Some(a)) = (id, self.action.as_mut()) {
+            a.referendum_grants.push(id);
+        }
+    }
+
     /// Move on to the next term with something to choose, or the polling.
     fn next_term(&self, ctx: &mut ReferendumCtx) {
         loop {
@@ -1391,12 +1431,32 @@ impl Engine {
     /// The first chosen minion, still choosable as the referendum resolves
     /// (rules-digest D1: illegal, no effect).
     fn chosen_still_legal(&self, ctx: &ReferendumCtx) -> Option<MinionId> {
-        let m = *ctx.terms.minions.first()?;
-        let filter = ctx.def?.terms.iter().find_map(|t| match t {
-            Term::ChooseMinions { filter, .. } => Some(*filter),
-            _ => None,
-        })?;
+        self.chosen_legal_at(ctx, 0)
+    }
+
+    /// The minion the `i`-th one-minion `ChooseMinions` term chose, still
+    /// choosable by its filter (Blood Siege's two).
+    fn chosen_legal_at(&self, ctx: &ReferendumCtx, i: usize) -> Option<MinionId> {
+        let m = *ctx.terms.minions.get(i)?;
+        let filter = ctx
+            .def?
+            .terms
+            .iter()
+            .filter_map(|t| match t {
+                Term::ChooseMinions { filter, .. } => Some(*filter),
+                _ => None,
+            })
+            .nth(i)?;
         self.choosable_minion(ctx, filter, m).then_some(m)
+    }
+
+    /// Lock every vampire in play of `clan`, any Methuselah's, torpor too.
+    fn lock_clan_vampires(&mut self, clan: &str) {
+        for v in self.state.minions.iter_mut() {
+            if v.present() && v.is_vampire() && v.clan() == Some(clan) {
+                v.locked = true;
+            }
+        }
     }
 
     /// Minions a `ChooseMinions` term may pick, arena order.
@@ -1510,12 +1570,15 @@ impl Engine {
                 })
                 .map(Choice::ChooseSeat)
                 .collect(),
+            // The term's own picks: a term before it may have chosen some
+            // (Blood Siege's two).
             Term::ChooseMinions { filter, min, max } => {
                 let mut options = Vec::new();
-                if ctx.terms.minions.len() as u8 >= min {
+                let picked = (ctx.terms.minions.len() - ctx.terms.term_start) as u8;
+                if picked >= min {
                     options.push(Choice::Pass);
                 }
-                if (ctx.terms.minions.len() as u8) < max {
+                if picked < max {
                     options.extend(
                         self.minion_choices(ctx, filter)
                             .into_iter()
@@ -1555,6 +1618,16 @@ impl Engine {
                 options
             }
             Term::ChooseNumber { min, max } => (min..=max).map(Choice::SetX).collect(),
+            // The owner of each copy of the next contested card, mandatory.
+            Term::ChooseYielderPerContest => st
+                .contested_groups()
+                .get(ctx.terms.yields.len())
+                .map(|g| {
+                    g.iter()
+                        .map(|&item| Choice::ChooseSeat(st.contest_owner(item)))
+                        .collect()
+                })
+                .unwrap_or_default(),
             Term::ChooseCard(filter) => (0..st.cards.len())
                 .filter(|&i| chooseable_card(st, crate::state::CardId(i as u32), filter))
                 .map(|i| Choice::ChooseCard(i as u32))
@@ -2015,7 +2088,7 @@ impl Engine {
             }
             (Term::ChooseMinions { max, .. }, Choice::ChooseMinion(m)) => {
                 ctx.terms.minions.push(*m);
-                ctx.terms.minions.len() as u8 >= max
+                (ctx.terms.minions.len() - ctx.terms.term_start) as u8 >= max
             }
             (Term::ChooseMinions { .. } | Term::ChooseMinionsX { .. }, Choice::Pass) => true,
             (Term::ChooseMinionsX { .. }, Choice::ChooseMinion(m)) => {
@@ -2043,6 +2116,16 @@ impl Engine {
             (Term::ChooseNumber { .. }, Choice::SetX(n)) => {
                 ctx.terms.number = Some(*n);
                 true
+            }
+            (Term::ChooseYielderPerContest, Choice::ChooseSeat(s)) => {
+                let groups = self.state.contested_groups();
+                let item = groups[ctx.terms.yields.len()]
+                    .iter()
+                    .copied()
+                    .find(|&i| self.state.contest_owner(i) == *s)
+                    .expect("a copy of the chosen Methuselah");
+                ctx.terms.yields.push((item, *s));
+                ctx.terms.yields.len() >= groups.len()
             }
             (Term::ChooseAshCards { n, .. }, Choice::FindCard(c)) => {
                 ctx.terms.ash.push(*c);
@@ -3165,12 +3248,18 @@ impl Engine {
                         loss[chosen.index()] += n as i32;
                     }
                 }
-                RefEffect::BurnPerMinion { of, n } => {
+                RefEffect::BurnPerMinion { of, n, base } => {
+                    for s in st.clockwise_from(ctx.caller) {
+                        loss[s.index()] += base as i32;
+                    }
                     for m in &st.minions {
                         let counted = match of {
                             cards::PerMinion::Any => true,
                             cards::PerMinion::Locked => m.locked,
                             cards::PerMinion::VampireInTorpor => m.is_vampire() && m.in_torpor,
+                            cards::PerMinion::VampireOfClan(c) => {
+                                m.is_vampire() && m.clan() == Some(c)
+                            }
                         };
                         if m.present() && counted {
                             loss[m.owner.index()] += n as i32;
@@ -3349,6 +3438,11 @@ impl Engine {
                 | RefEffect::CounterAgainstEachChosenSeat { .. }
                 | RefEffect::SourceAllyBecomesRedList
                 | RefEffect::ChosenSeatLocksAllSkipUnlock
+                | RefEffect::ChosenPrinceLosesCityToChosen
+                | RefEffect::LockClanVampires
+                | RefEffect::ClanBurnsBloodThenEmptyToTorpor { .. }
+                | RefEffect::ChosenGainsEdge
+                | RefEffect::ChosenSeatsYield
                 | RefEffect::ReverseTurnOrder => {}
                 RefEffect::CallerGainsPool(n) => gain[ctx.caller.index()] += n as i32,
                 RefEffect::CallerPoolPerReadyClanVotersBlood(clan) => {
@@ -3388,9 +3482,29 @@ impl Engine {
                         }
                     }
                 }
-                RefEffect::ChosenBurnsPoolCardBurned(n) => {
+                // The holder chosen as the terms are set, not re-read (LSJ
+                // 19980623).
+                RefEffect::ChosenBurnsPoolCardBurned(n) | RefEffect::ChosenBurnsPool(n) => {
                     if let Some(s) = ctx.terms.chosen {
                         loss[s.index()] += n as i32;
+                    }
+                }
+                RefEffect::BurnEachPlusChosen { each, more } => {
+                    for s in st.clockwise_from(ctx.caller) {
+                        loss[s.index()] += each as i32;
+                    }
+                    if let Some(s) = ctx.terms.chosen {
+                        loss[s.index()] += more as i32;
+                    }
+                }
+                // Every vampire card in the prey's ash heap, an imbued not.
+                RefEffect::BurnPerPreyAshVampires => {
+                    for s in st.clockwise_from(ctx.caller) {
+                        loss[s.index()] += st.seats[st.prey(s).index()]
+                            .ash_crypt
+                            .iter()
+                            .filter(|&&c| !crate::crypt::CRYPT[c as usize].imbued)
+                            .count() as i32;
                     }
                 }
                 // Each controller once (the card's cap), of the cards still
@@ -3680,7 +3794,7 @@ impl Engine {
             RefEffect::ChosenBurnsPoolCardBurned(_) => {
                 if let Some(&c) = ctx.terms.cards.first() {
                     if self.state.cards[c.index()].present() {
-                        self.burn_card_in_play(c);
+                        self.burn_location_by(c, ctx.caller);
                     }
                 }
             }
@@ -3709,11 +3823,33 @@ impl Engine {
             }
             RefEffect::PutOnChosen { .. } | RefEffect::PutOnCaller { .. } => {
                 let a = self.action.as_ref().expect("political action");
+                let acting = a.acting;
                 let m = match effect {
                     RefEffect::PutOnCaller { .. } => Some(a.acting),
                     _ => self.chosen_still_legal(ctx),
                 };
                 let (seat, play) = (a.seat, a.card.expect("a political action card"));
+                // "And if this vampire is not <clan>, lock all <clan>": the
+                // acting vampire's clan as it passes, its last one if gone.
+                if let RefEffect::PutOnCaller {
+                    locks_clan_unless_of: Some(clan),
+                    ..
+                } = effect
+                {
+                    if self.state.minions[acting.index()].clan() != Some(clan) {
+                        self.lock_clan_vampires(clan);
+                    }
+                }
+                // Read before the title it changes (docs/hazards.md).
+                if let (
+                    RefEffect::PutOnChosen {
+                        loses_title: true, ..
+                    },
+                    Some(m),
+                ) = (effect, m)
+                {
+                    self.lose_title(m);
+                }
                 if let Some(m) = m.filter(|m| self.state.minions[m.index()].present()) {
                     self.action
                         .as_mut()
@@ -3736,6 +3872,7 @@ impl Engine {
                         equipment,
                         unlocks_caller,
                         blood,
+                        ..
                     } = effect
                     {
                         if let Some(id) = placed.filter(|_| blood > 0) {
@@ -3759,6 +3896,7 @@ impl Engine {
                     if let RefEffect::PutOnCaller {
                         unlocks_if: Some(clan),
                         may,
+                        ..
                     } = effect
                     {
                         let v = &mut self.state.minions[m.index()];
@@ -3785,11 +3923,12 @@ impl Engine {
                 }
             }
             RefEffect::PutInPlay | RefEffect::PutInPlayLockBelow(_) => {
+                // "All vampires": torpor too (rules-qa 59.9).
                 if let RefEffect::PutInPlayLockBelow(n) = effect {
                     for i in 0..self.state.minions.len() {
                         let m = MinionId(i as u32);
                         let v = &self.state.minions[i];
-                        if v.ready()
+                        if v.present()
                             && v.is_vampire()
                             && self.state.capacity_of(m).is_some_and(|k| k < n)
                         {
@@ -3846,6 +3985,88 @@ impl Engine {
                                 crate::copies::CopyId::NONE,
                                 seat,
                                 Some(m),
+                                play.mode,
+                            )
+                        },
+                        ModeLayers::Push,
+                        false,
+                    );
+                }
+            }
+            // Torpor too (rules-qa 59.9), the clan read as it passes.
+            RefEffect::LockClanVampires => {
+                if let Some(clan) = ctx.terms.clan {
+                    self.lock_clan_vampires(clan);
+                }
+            }
+            RefEffect::ClanBurnsBloodThenEmptyToTorpor { clan, n } => {
+                let of_clan: Vec<MinionId> = (0..self.state.minions.len())
+                    .map(|i| MinionId(i as u32))
+                    .filter(|&m| {
+                        let v = &self.state.minions[m.index()];
+                        v.present() && v.is_vampire() && v.clan() == Some(clan)
+                    })
+                    .collect();
+                for &m in &of_clan {
+                    self.state.burn_blood(m, n);
+                }
+                let empty: Vec<MinionId> = of_clan
+                    .into_iter()
+                    .filter(|&m| {
+                        let v = &self.state.minions[m.index()];
+                        v.ready() && v.blood == 0
+                    })
+                    .collect();
+                if !empty.is_empty() {
+                    self.minions_to_torpor(&empty);
+                }
+            }
+            // A holder's re-gain is no change (LSJ 19971002).
+            RefEffect::ChosenGainsEdge => {
+                if let Some(s) = ctx
+                    .terms
+                    .chosen
+                    .filter(|s| !self.state.seats[s.index()].ousted)
+                {
+                    self.gain_edge(s);
+                }
+            }
+            RefEffect::ChosenSeatsYield => {
+                for &(item, s) in &ctx.terms.yields {
+                    if self.state.contest_still_owned_by(item, s) {
+                        self.yield_contest(item);
+                    }
+                }
+            }
+            // Both re-checked (rules-digest D1); the city read as it passes.
+            RefEffect::ChosenPrinceLosesCityToChosen => {
+                let (Some(sabbat), Some(prince)) =
+                    (self.chosen_legal_at(ctx, 0), self.chosen_legal_at(ctx, 1))
+                else {
+                    return;
+                };
+                let crate::crypt::Title::Prince(city) = self.state.title_of(prince) else {
+                    return;
+                };
+                self.lose_title(prince);
+                let a = self.action.as_ref().expect("political action");
+                let (seat, play) = (a.seat, a.card.expect("a political action card"));
+                let title = crate::crypt::Title::Archbishop(city);
+                if self.state.minions[sabbat.index()].present()
+                    && self.state.may_gain_title(sabbat, title)
+                {
+                    self.action
+                        .as_mut()
+                        .expect("political action")
+                        .card_entered_play = true;
+                    self.place_now(
+                        crate::state::CardInPlay {
+                            title: crate::state::SparseOption(Some(title)),
+                            ..crate::state::CardInPlay::entering(
+                                play.card,
+                                *play.copy,
+                                seat,
+                                Some(sabbat),
                                 play.mode,
                             )
                         },
@@ -3961,7 +4182,7 @@ impl Engine {
             RefEffect::BurnChosenCard => {
                 let c = ctx.terms.cards[0];
                 if self.state.cards[c.index()].present() {
-                    self.burn_card_in_play(c);
+                    self.burn_location_by(c, ctx.caller);
                 }
             }
             RefEffect::ChosenTakesChosenCard => {
@@ -3987,7 +4208,7 @@ impl Engine {
                     .filter(|c| !ctx.terms.kept_cards.iter().any(|(_, k)| k == c))
                     .collect();
                 for c in all {
-                    self.burn_card_in_play(c);
+                    self.burn_location_by(c, ctx.caller);
                 }
             }
             RefEffect::BurnAlliesUnlessKept => {
@@ -4159,6 +4380,7 @@ impl Engine {
             self.by_left_ready(m);
         }
         let copy = crate::copies::minion_copy(&self.state, m.index());
+        self.state.users_last_controller(m);
         let v = &mut self.state.minions[m.index()];
         v.in_play = false;
         let card = v.crypt_card().unwrap_or(crate::state::CREATED);
@@ -4751,31 +4973,7 @@ impl Engine {
                     None => ctx.bonus.push((m, n)),
                 }
             }
-            cards::Effect::GrantForReferendum => {
-                let actor = play.actor.expect("the acting vampire");
-                let chosen = match play.target {
-                    crate::cards::Target::Minion(t) => vec![t],
-                    _ => Vec::new(),
-                };
-                let id = self.place_now(
-                    crate::state::CardInPlay {
-                        effect_only: true,
-                        chosen,
-                        ..crate::state::CardInPlay::entering(
-                            play.card,
-                            crate::copies::CopyId::NONE,
-                            play.seat,
-                            Some(actor),
-                            play.mode,
-                        )
-                    },
-                    crate::plays::ModeLayers::Push,
-                    false,
-                );
-                if let (Some(id), Some(a)) = (id, self.action.as_mut()) {
-                    a.referendum_grants.push(id);
-                }
-            }
+            cards::Effect::GrantForReferendum => self.grant_for_referendum(play),
             cards::Effect::PutInPlayIfNarrowPass(modifier) => {
                 if let Some(m) = play.actor {
                     ctx.narrow_pass

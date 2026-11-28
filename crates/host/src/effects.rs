@@ -165,6 +165,12 @@ fn add(e: &E, w: Whom, when: Option<When>, out: &mut Vec<Effect>) {
         }
         E::PayConviction => push(cost(detail(on(n(K::Burn, 1), On::Actor), "conviction"))),
         E::TargetBurnsBlood(v) => push(on(n(K::Blood, -i(v)), On::Target)),
+        E::TargetCardHostBurnsBlood(v) => {
+            push(detail(on(n(K::Blood, -i(v)), On::Target), "target_host"))
+        }
+        E::ReadyVampiresOfTargetSeatBurnBlood(v) => {
+            push(detail(on(n(K::Blood, -i(v)), On::Target), "each_ready_vampire"))
+        }
         E::TargetBloodToPool(v) => push(detail(on(n(K::Blood, -i(v)), On::Target), "to_pool")),
         E::PoolToTargetBlood(v) => push(detail(on(n(K::Blood, i(v)), On::Target), "from_pool")),
         E::HostBloodToTarget(v) => push(detail(on(n(K::Blood, i(v)), On::Target), "from_host")),
@@ -271,11 +277,13 @@ fn add(e: &E, w: Whom, when: Option<When>, out: &mut Vec<Effect>) {
             push(detail(on(n(K::Damage, i(v)), On::Target), "aggravated"))
         }
         E::DamageOpponentByStrength => push(detail(of(K::Damage), "opponent_strength")),
+        E::InflictExtraDamage(v) => push(detail(n(K::Damage, i(v)), "after_prevention")),
         E::EnvironmentalDamage { n: v, .. }
         | E::EnvironmentalDamageThisRound(v)
         | E::EnvironmentalDamageWhileTarget(v) => push(detail(n(K::Damage, i(v)), "environmental")),
         E::StrengthThisRound(v) => push(detail(n(K::Strength, i(v)), "this_round")),
         E::StrengthThisCombat(v) => push(n(K::Strength, i(v))),
+        E::StrengthGrowingThisCombat(v) => push(detail(n(K::Strength, i(v)), "growing")),
         E::Prevent(v) => push(n(K::Prevent, i(v))),
         E::PreventGunStrikeAllowance(v) => push(detail(n(K::Prevent, i(v)), "guns")),
         E::PreventMeleeWeaponStrike(v) => push(detail(n(K::Prevent, i(v)), "melee_weapon_strike")),
@@ -335,6 +343,7 @@ fn add(e: &E, w: Whom, when: Option<When>, out: &mut Vec<Effect>) {
             ..on(of(K::Unlock), On::Acting)
         }),
         E::HostBurnBloodToUnlock => push(detail(on(of(K::Unlock), On::Host), "burn_blood")),
+        E::TargetBurnsBloodToUnlock => push(detail(on(of(K::Unlock), On::Target), "burn_blood")),
         E::LockHost => push(on(of(K::Lock), On::Host)),
         E::LockTarget => push(on(of(K::Lock), On::Target)),
         E::LockPreyVampires(v) => push(on(n(K::Lock, i(v)), On::Prey)),
@@ -425,7 +434,7 @@ fn add(e: &E, w: Whom, when: Option<When>, out: &mut Vec<Effect>) {
         // Play (a card played resolving).
         E::BloodToOwnUncontrolled { .. }
         | E::PutOnActionCard
-        | E::FightsBlockerAsAlly(..)
+        | E::FightsBlockerAsAlly { .. }
         | E::HandOffAction
         | E::JoinAsSecond
         | E::RemoveBurningFromGame { .. }
@@ -445,6 +454,10 @@ fn add(e: &E, w: Whom, when: Option<When>, out: &mut Vec<Effect>) {
         | E::PutOnTargetCard
         | E::PutOnNamedSlot
         | E::HostImmuneToPlayed
+        | E::CountersCap(..)
+        | E::StrikePlusSourceCounters
+        | E::CounterAtRoundEndIfHit
+        | E::MayBurnInsteadOfOwnLocation
         | E::UncontrolledToCryptBottom { .. }
         | E::ShowHandButOne { .. }
         | E::ActorClanFromTerms
@@ -523,6 +536,7 @@ fn add(e: &E, w: Whom, when: Option<When>, out: &mut Vec<Effect>) {
         | E::PoolToVampires
         | E::PutInPlay
         | E::RemoveActorFromGame
+        | E::TorporInsteadOfBurning
         | E::CancelDiablerie { .. }
         | E::GainHalfBurnedPreyVampireCapacity
         | E::BurnedCardHostLosesBloodOrLife(..)
@@ -552,6 +566,20 @@ fn add(e: &E, w: Whom, when: Option<When>, out: &mut Vec<Effect>) {
         | E::PickedUncontrolledToReady
         | E::SearchLibraryToResearch(..)
         | E::RememberTargetSeatsVotes
+        | E::RememberTargetSeat
+        | E::TargetClanOverride(..)
+        | E::HoldNamedAshVampire
+        | E::AuctionAmongOthers
+        | E::ContestTargetCard
+        | E::NamedHandCardsToCreatedVampires { .. }
+        | E::EntryRemoveClanVampireOrBurn { .. }
+        | E::HeldVampireToReadyAtCapacity
+        | E::LookAtTargetSeatUncontrolled
+        | E::BecomeOnOpposing
+        | E::KeepsCardType
+        | E::ControllerFollowsUser
+        | E::MoveSelfToTarget
+        | E::BurnHostUnlessUnlockPaid
         | E::RemoveBleedTargetAshCards(..)
         | E::RemovePreyAshToBurnPool { .. }
         | E::RetainerToStartingLife
@@ -565,6 +593,7 @@ fn add(e: &E, w: Whom, when: Option<When>, out: &mut Vec<Effect>) {
         | E::StealTargetAlly
         | E::StealTargetCard
         | E::TargetCardToChosen(..)
+        | E::MoveTargetCounterToChosen(..)
         | E::RetainerUsesWeapon { .. }
         | E::StolenToReadyForBlood(..)
         | E::StoreFromOwnHand
@@ -643,6 +672,8 @@ fn add(e: &E, w: Whom, when: Option<When>, out: &mut Vec<Effect>) {
         | E::BurnPreyLibraryTop(..)
         | E::SpendOutOfTurnMaster
         | E::DamageEachReadyMinionOfTargetSeat(_)
+        | E::TargetCannotBlockClanThisTurn(_)
+        | E::LockAllAllies
         | E::BurnEdgeForTargetPool(_)
         | E::OwnMinionsCannotBleedThisTurn
         | E::OwnMinionsBleedThisTurn(_)
@@ -675,6 +706,7 @@ fn add(e: &E, w: Whom, when: Option<When>, out: &mut Vec<Effect>) {
         | E::CancelableForPoolByAny(..)
         | E::PreyBurnsPoolIfRicher(..)
         | E::AddCounterToTargetCard(..)
+        | E::VandalCounterOnTargetCard
         | E::BlockerBurnsBlood { .. }
         | E::EachOtherDiscardsAtRandom(..)
         | E::EachOtherLocksYoungerVampire
@@ -699,6 +731,8 @@ fn add(e: &E, w: Whom, when: Option<When>, out: &mut Vec<Effect>) {
         | E::HandSizeThisAction(..)
         | E::LockActor
         | E::LockOwnReadyOfClan(..)
+        | E::LockReadyOfClan(..)
+        | E::ActiveClanBurnsBloodElseLocked { .. }
         | E::MayBleedAgainThisTurn
         | E::PeekNeighborHands
         | E::PeekActingControllersHand
@@ -776,6 +810,7 @@ fn add(e: &E, w: Whom, when: Option<When>, out: &mut Vec<Effect>) {
         | E::ExchangeForAnarchCard
         | E::FailsIntoCombatWithHost
         | E::FailsIntoCombatWithActor
+        | E::FailsIntoCombatWithTarget
         | E::GainConviction { .. }
         | E::GainMasterPhaseAction
         | E::GhoulFromLibraryTop(..)
@@ -806,6 +841,7 @@ fn add(e: &E, w: Whom, when: Option<When>, out: &mut Vec<Effect>) {
         | E::LockActorHeldX(..)
         | E::NamedPaysForStealth(..)
         | E::CoinFlipBleed(..)
+        | E::CoinFlipUnblockableOrDamage(..)
         | E::BlockerControllerOpenHand
         | E::UnlockAndControlTargetUntilEndOfTurn
         | E::LookAtRandomPreyHandCard { .. }
@@ -857,6 +893,7 @@ fn add(e: &E, w: Whom, when: Option<When>, out: &mut Vec<Effect>) {
         | E::RaiseAllyWhenEmpty(..)
         | E::RaiseNamedAllyFromAsh(..)
         | E::RemoveCryptTopAnarch(..)
+        | E::RemoveBledCryptTop
         | E::RemoveOwnAshCards(..)
         | E::ReturnHost { .. }
         | E::RevealCryptTopForCopy { .. }
@@ -884,6 +921,7 @@ fn add(e: &E, w: Whom, when: Option<When>, out: &mut Vec<Effect>) {
         | E::LockOwnCopies
         | E::ShuffleLibraryTop(..)
         | E::ReadyOfClanBurnBlood { .. }
+        | E::PreyReadyTitledBurnBlood { .. }
         | E::GainPoolTargetCardCost
         | E::SearchPutInPlayPaid(..)
         | E::HostChosenLevelUntilUnlock
@@ -1053,7 +1091,8 @@ fn add(e: &E, w: Whom, when: Option<When>, out: &mut Vec<Effect>) {
         | E::PoolForInterceptThisAction
         | E::YoungerIntercept(..) => {}
         // Combat (the combat underway).
-        E::ActorBurnsBloodX
+        E::AggravatedPointsAsNormal(_)
+        | E::ActorBurnsBloodX
         | E::CombatantVampiresToTorporAfterCombat
         | E::ActorBurnsBlood(..)
         | E::OpposingNoAdditionalStrikes
@@ -1071,6 +1110,9 @@ fn add(e: &E, w: Whom, when: Option<When>, out: &mut Vec<Effect>) {
         | E::AggravatedStrike
         | E::AimExtraDamage { .. }
         | E::BurnAfterCombat(..)
+        | E::OpposingGainsBloodAfterCombat(..)
+        | E::ActorToTorporAfterCombat
+        | E::AdditionalStrikeWithStrength { .. }
         | E::BurnSelfAtCombatEndIfResolved
         | E::BurnElectronicOnCombatants
         | E::BurnOpponentInsteadOfTorpor
@@ -1190,7 +1232,9 @@ fn add(e: &E, w: Whom, when: Option<When>, out: &mut Vec<Effect>) {
         | E::PutOnOpponentAtRoundEndIfMore
         | E::UndodgeableStrike
         | E::StunOpponentOnHit
-        | E::RetainerDamageWithStrike(..)
+        | E::RetainerDamageWithStrike { .. }
+        | E::ReflectsLandedStrikeDamageThisRound { .. }
+        | E::RechooseOwnStrike
         | E::UndirectedAction
         | E::EquipActionUnlocksEndOfTurn
         | E::EquipActionUnlocksAtDiscard
@@ -1416,7 +1460,7 @@ fn add(e: &E, w: Whom, when: Option<When>, out: &mut Vec<Effect>) {
         | E::BindLocationOnEntry
         | E::ChooseCircleOnEntry
         | E::ClearCounters
-        | E::CoinFlipActionFails
+        | E::CoinFlipActionFails { .. }
         | E::ControllerChoosesMinionDamaged(..)
         | E::ControllerChoosesVampireGainsBlood(..)
         | E::BurnHostMinion
@@ -1463,6 +1507,7 @@ fn add(e: &E, w: Whom, when: Option<When>, out: &mut Vec<Effect>) {
         | E::MayBurnForNewCombat
         | E::MayMoveOffBurnedBearer
         | E::MayUnlock { .. }
+        | E::HostMayUnlockForBlood(_)
         | E::NoEntryConviction
         | E::OtherReadyImbuedDamaged(..)
         | E::PreyBurnsLibraryTopHostGainsIf { .. }
@@ -1480,6 +1525,7 @@ fn add(e: &E, w: Whom, when: Option<When>, out: &mut Vec<Effect>) {
         | E::BurnPoolTowardBurnSelf { .. }
         | E::ActionStealthThisTurn { .. }
         | E::DamageTargetCardHost(..)
+        | E::TargetCardHostGainsCostAsBlood { .. }
         | E::LookTopTakeToHand { .. }
         | E::RememberAshNamed
         | E::BurnActorConvictions
@@ -1520,6 +1566,8 @@ fn add(e: &E, w: Whom, when: Option<When>, out: &mut Vec<Effect>) {
         | E::PeekEdgeLoserHand => {}
         // Marker (read by name where offered, declared or played).
         E::CountersWhenAwarded(..)
+        | E::NoActionModifiersRestOfAction
+        | E::ImmuneToHostDamage
         | E::ReturnsHostCardToHand
         | E::AwardBecomesVampire { .. }
         | E::AdditionalStrikeWithSource
@@ -1665,6 +1713,22 @@ mod tests {
             }
         }
         assert!(seen > 20, "{seen}");
+    }
+
+    // Twisting the Knife's damage, Mehemet's and Summon the Abyss's blood
+    // burns told by their amounts.
+    #[test]
+    fn extra_damage_and_remote_blood_burns_are_told() {
+        let told = |e: E| curated(&[e], Whom::default())[0].clone();
+        let t = told(E::InflictExtraDamage(1));
+        assert_eq!((t.kind, t.n), (K::Damage, Some(1)));
+        for e in [
+            E::TargetCardHostBurnsBlood(1),
+            E::ReadyVampiresOfTargetSeatBurnBlood(1),
+        ] {
+            let t = told(e);
+            assert_eq!((t.kind, t.n, t.on), (K::Blood, Some(-1), Some(On::Target)));
+        }
     }
 
     // Zayyat's three counts (abilities 0–2, rules-qa 111.51) told apart by

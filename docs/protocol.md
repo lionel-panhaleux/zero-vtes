@@ -18,7 +18,7 @@ is created by one request and played over one WebSocket. Every game is
 recorded, anonymously, and kept two years to train and test the engine
 (§11).
 
-Version **2.36.0**. The types: the models of the
+Version **2.37.0**. The types: the models of the
 [API reference](https://engine.krcg.org/docs), also as
 [JSON Schema](https://engine.krcg.org/schema.json) (2020-12) and
 [TypeScript](https://engine.krcg.org/protocol.ts).
@@ -489,7 +489,10 @@ seat 2; burn 2 pool to keep card 9.)
     `from_pool`, `per_counter`, `then_bottom`, `master_phase`,
     `conviction` (a burn of the imbued's convictions, `n` of them),
     `all_boons` (a `burn` of every boon in play, any Methuselah's: Blood
-    Trade), `opponent_strength`….
+    Trade), `opponent_strength`, `after_prevention` (damage, not strike
+    damage, inflicted once the preventions are done: Twisting the Knife),
+    `target_host` (the target card's vampire), `each_ready_vampire` (each
+    of the target Methuselah's)….
   - A vote's: `votes` (`n` cast, `favor`; `detail: prisci_ballot` the
     ballots a priscus casts with them; `on: card` the political action
     card's own vote); in Business Pressure's round, a `cast_card_vote`
@@ -643,11 +646,12 @@ card is in the ash heap (a marker on its minion, §6), no copy of its own.
 | `enters_play` | `card`, `seat` (its controller), `on`?, `minion`? (its kind, for a minion), `effect`? |
 | `moves` | `card`, `on`?, `effect`? |
 | `card_moves` | `card` (as the recipient may know it: a back, `{}`, where neither place shows it), `from`, `to` (`{seat, zone, on?}`: `zone` a §6 place, `stored` on a card or a minion (Hukros), `training`; `on` the card or minion it is stored on, the minion it is on, a banished vampire's slot its cards are with, the minion a merged vampire's card is now): every card's move between places, in play included (drawn, discarded, played into limbo, entering or leaving play, a card on a minion moved to another, a card or minion changing hands, a merge: the base card onto its minion, in no view's list; a vampire moved within its uncontrolled region, a reshuffle's); `seat` the place's holder as it moved (a zone's seat, a card's controller, a minion's, the minion's for a card on it); `slot`, in an uncontrolled region: `from`'s which of its cards left (a face-down one's too), `to`'s where it goes, each from the first, the moves told before applied |
-| `leaves_play` | `card`, `to`? (the zone it went to), `minion`? (its kind), `contested`? (into a contest: a vampire, a unique card, or the cards on a contested minion with it, each told `enters_play` again as the contest resolves in its favor; with no `to` and not contested, out of play with its minion: Descent into Darkness, its `out_of_play` marker, `enters_play` again on return), `effect`? |
+| `leaves_play` | `card`, `to`? (the zone it went to), `minion`? (its kind), `contested`? (into a contest: a vampire, a unique card, or the cards on a contested minion with it, each told `enters_play` again as the contest resolves in its favor; with no `to` and not contested, out of play with its minion: Descent into Darkness, its `out_of_play` marker, `enters_play` again on return), `effect`?, `seat`? (an effect on no minion, Deploy the Hand's target counter: the seat whose `in_play` it leaves) |
 | `torpor` | `minion`, `enters` |
 | `incapacitated` | `minion`, `enters`: an imbued into the incapacitated region (true) or out of it |
 | `locked` | `copy`, `locked`: a minion or a card in play locked or unlocked, or one in a contest (its unlock phase) |
 | `counters` | `copy`? (a card in play or in training), `slot`? (`{seat, slot}`: an uncontrolled vampire, its place in the region as the events have kept it when told; another seat's a back), `delta`, `counters`, `cause`? (as `pool`'s) |
+| `vandal_counters` | `copy` (a location in play), `delta`, `vandal`, `cause`?: its vandal counters (Dominique), apart from its own `counters` |
 | `controller` | `copy`, `seat`: a minion or a card in play now controlled by `seat` (a minion taken, The Coven's predator) |
 | `capacity` | `minion`, `capacity`?: a minion's capacity now |
 | `title` | `minion`, `title`? (absent: none): a vampire's title now |
@@ -712,19 +716,21 @@ tests hold every view to it. What it applies:
   counters, a card in play its own, a minion its own), a hidden place (a
   library, a crypt, another seat's hand but while a `hand` event told it
   `open`) shows it as a back, its face told or not; an uncontrolled vampire
-  comes into play with its counters as blood, a minion or card leaving play
-  into the uncontrolled region is banished there (face up), a minion taken
-  keeps its `owner`, a card onto a minion is in its `cards`; a merge makes the
-  minion the base vampire's under the advanced card (the advanced card's
-  counters burned), its `numbered` the move's;
+  comes into play with its counters as blood (into another seat's ready
+  region, Parmenides to the predator: its region's seat its `owner`), a
+  minion or card leaving play into the uncontrolled region is banished there
+  (face up), a minion taken keeps its `owner`, a card onto a minion is in its
+  `cards`; a merge makes the minion the base vampire's under the advanced
+  card (the advanced card's counters burned), its `numbered` the move's;
 - a minion or card coming into play (or back from a contest, or into
   one at once) has what it brought (a vampire its counters, a minion
   back its own blood, else nothing; unlocked; a card its place's holder
   as controller, a card back its counters), then each difference told
   after its move: `blood`, `locked`, `counters`, `controller`, and a
   minion's `capacity`, `title`, `markers` and `traits` as the view
-  finds them (its name is its card's, its kind its `enters_play`'s, its
-  `numbered` its move's or its `enters_play`'s);
+  finds them (its name is its card's, none for a nameless `token`:
+  Absimiliard's Army; its kind its `enters_play`'s, its `numbered` its
+  move's or its `enters_play`'s);
 - a contest: `leaves_play` `contested` puts a minion out of play there (no
   title nor capacity while it lasts) or a card in its own contest
   (`contested`; the cards on a contested minion are out of play with it,
@@ -733,12 +739,14 @@ tests hold every view to it. What it applies:
 - the rest by the event of its field: `pool`, `blood`, `torpor` (ready or in
   torpor), `incapacitated` (ready or incapacitated), `locked` (a card or
   minion in a contest too), `counters` (a card's, in training too; a slot by
-  its place), `controller`, `capacity`, `title`, `markers`, `traits`, `hand`
-  (a hand turned face up or down for the viewer), `victory_points`, `edge`,
-  `turn` (its unlock phase), `turn_order` and `phase`, `transfers` (none once a
-  phase begins), a decision's number after `decided` and `auto_passed`, and the
-  action, combat and referendum under way: `*_state` to set it, `action_ends`,
-  `combat_ends`, `referendum_ends` to end it; `over`'s view the phase `over`;
+  its place), `vandal_counters` (a location's `vandal`), `controller` (a
+  card in a contest on a minion taken too), `capacity`, `title`, `markers`,
+  `traits`, `hand` (a hand turned face up or down for the viewer),
+  `victory_points`, `edge`, `turn` (its unlock phase), `turn_order` and
+  `phase`, `transfers` (none once a phase begins), a decision's number
+  after `decided` and `auto_passed`, and the action, combat and referendum
+  under way: `*_state` to set it, `action_ends`, `combat_ends`,
+  `referendum_ends` to end it; `over`'s view the phase `over`;
 - what follows from other events: prey and predator from the seats
   `ousted` or `withdrew` (each seat's next still in the game, a gone
   one's too), every card of a seat `ousted` or `withdrew` gone from its

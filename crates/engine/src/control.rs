@@ -100,6 +100,10 @@ pub enum BurnThen {
     /// The retainer card on the waiting minion burns (Consume the Dead's
     /// "a minion or retainer").
     Retainer(CardId),
+    /// Jimmy Dunn's first copy, burned by the rule: saved by a card into
+    /// torpor, burned anyhow since he cannot be contested (LSJ 19990719,
+    /// RTR 19991001).
+    Uncontested,
 }
 
 /// What a replacing card saves from its burn (Consume the Dead).
@@ -813,7 +817,10 @@ impl Engine {
             && self.holds_card_for(seat, Window::VampireWouldBurn);
         let any = matches!(
             then,
-            BurnThen::Burn | BurnThen::Sacrifice { .. } | BurnThen::Retainer(_)
+            BurnThen::Burn
+                | BurnThen::Sacrifice { .. }
+                | BurnThen::Retainer(_)
+                | BurnThen::Uncontested
         ) && (0..self.state.seats.len()).any(|i| {
             !self.state.seats[i].ousted
                 && self.holds_card_for(SeatId(i as u8), Window::MinionWouldBurn)
@@ -865,7 +872,7 @@ impl Engine {
     /// The burn not replaced: as if never asked.
     fn burn_goes_on(&mut self, m: MinionId, then: BurnThen) {
         match then {
-            BurnThen::Burn => self.burn_minion_now(m),
+            BurnThen::Burn | BurnThen::Uncontested => self.burn_minion_now(m),
             BurnThen::DiablerieAction { diablerist } => self.diablerie_action(diablerist, m),
             BurnThen::TorporBlock { blocker } => self.torpor_block_diablerie(blocker, m),
             BurnThen::CombatDiablerie {
@@ -896,6 +903,11 @@ impl Engine {
                     }
                 }
             }
+            BurnThen::Uncontested => {
+                if self.state.minions[m.index()].in_play {
+                    self.burn_minion_now(m);
+                }
+            }
             BurnThen::Burn
             | BurnThen::CombatDiablerie { .. }
             | BurnThen::Sacrifice { .. }
@@ -909,7 +921,10 @@ impl Engine {
             BurnThen::DiablerieAction { diablerist }
             | BurnThen::CombatDiablerie { diablerist, .. } => Some(diablerist),
             BurnThen::TorporBlock { blocker } => Some(blocker),
-            BurnThen::Burn | BurnThen::Sacrifice { .. } | BurnThen::Retainer(_) => None,
+            BurnThen::Burn
+            | BurnThen::Sacrifice { .. }
+            | BurnThen::Retainer(_)
+            | BurnThen::Uncontested => None,
         }
     }
 }

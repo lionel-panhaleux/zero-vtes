@@ -54,6 +54,11 @@ impl Engine {
             Contest::Card(m) if st.card_rivals(m).is_empty() => vec![],
             Contest::Title(m) if st.title_rivals(m).is_empty() => vec![],
             Contest::Library(c) if st.library_rivals(c).is_empty() => vec![],
+            // Thanks for the Donation: the prey pays, short or not; the
+            // decision the contester's.
+            Contest::Card(_) | Contest::Library(_) if self.contest_paid_by_prey(item).is_some() => {
+                vec![Choice::PayContest(item), Choice::YieldContest(item)]
+            }
             Contest::Card(_) | Contest::Library(_) => {
                 let blood: i32 = match item {
                     Contest::Card(m) => self
@@ -99,13 +104,14 @@ impl Engine {
             }
             Contest::Title(m) => {
                 self.set_title_contested(m, false);
-                self.title_became_effective(m);
+                self.title_became_effective(m, crate::crypt::Title::None);
             }
             // "Unlocked and turned face up during your next unlock phase".
             Contest::Library(c) => {
                 let card = &mut self.state.cards[c.index()];
                 card.contested = false;
                 card.locked = false;
+                card.contests_as.0 = None;
                 // A title card face up again: its vampire gains the title.
                 if let (Some(t), Some(h)) = (card.represented_title(), card.host) {
                     self.gain_title(h, t, Some(c));
@@ -117,10 +123,68 @@ impl Engine {
         }
     }
 
+    /// The prey paying `item`'s contest for the active Methuselah: a card
+    /// of theirs in play chose it (Thanks for the Donation), the prey read
+    /// as it is paid.
+    pub(crate) fn contest_paid_by_prey(&self, item: Contest) -> Option<crate::ids::SeatId> {
+        let st = &self.state;
+        let s = st.active;
+        st.in_play_layers()
+            .any(|l| {
+                let c = &st.cards[l.source.index()];
+                l.modifier == crate::cards::Modifier::ContestCostPaidByPrey
+                    && st.card_controller(l.source) == s
+                    && match item {
+                        Contest::Card(m) => c.chosen.contains(&m),
+                        Contest::Library(id) => c.chosen_card.0 == Some(id),
+                        Contest::Title(_) => false,
+                    }
+            })
+            .then(|| st.prey(s))
+            .filter(|&p| p != s)
+    }
+
+    /// Yield a contested card outside its upkeep (Praxis Solomon): burned,
+    /// no burn from play (rules-qa 126.17); its rivals return at their
+    /// next unlock phase (LSJ 20051105).
+    pub(crate) fn yield_contest(&mut self, item: Contest) {
+        match item {
+            Contest::Card(m) => self.burn_minion(m),
+            // Political Seizure: the seized card's last copy yielded, the
+            // seizure burns and its player takes the card, face up.
+            Contest::Library(c) if self.seizer_of(c).is_some() => {
+                let by = self.seizer_of(c).expect("a seizer");
+                self.seize(c, by);
+            }
+            Contest::Library(c) => self.burn_card_in_play(c),
+            Contest::Title(m) => {
+                self.set_title_contested(m, false);
+                self.lose_title(m);
+            }
+        }
+    }
+
     /// Pay or yield one contest. Returns true when the active Methuselah
     /// paid themselves to 0: ousted, the turn has passed.
     pub(crate) fn settle_contest(&mut self, item: Contest, pay: bool) -> bool {
         let s = self.state.active;
+        // Thanks for the Donation: a short prey pays all, is ousted, and the
+        // card is yielded anyway (RTR 20010711).
+        if let (true, Some(prey)) = (pay, self.contest_paid_by_prey(item)) {
+            let cost = self.state.card_contest_cost(item) as i32;
+            let has = self.state.seats[prey.index()].pool.max(0);
+            let contest = Cause::Cost(Source::Rule(Rule::Contest));
+            self.caused(contest, |e| {
+                e.state.seats[prey.index()].lose_pool(cost.min(has))
+            });
+            if has < cost {
+                self.oust(prey);
+                self.yield_contest(item);
+            } else if self.state.seats[prey.index()].pool == 0 {
+                self.oust(prey);
+            }
+            return self.state.seats[s.index()].ousted;
+        }
         match (item, pay) {
             // Olugbenga: blood as pool, chosen as it is paid.
             (Contest::Card(m), true) if !self.contest_blood_sources(m).is_empty() => {
@@ -144,19 +208,50 @@ impl Engine {
                 self.caused(contest, |e| e.state.lose_blood(m, cost));
             }
             // Yielded: burned with everything on it (not ready: no "ready
-            // minion burned" rider).
-            (Contest::Card(m), false) => self.burn_minion(m),
-            (Contest::Title(m), false) => {
-                self.set_title_contested(m, false);
-                self.lose_title(m);
-            }
-            // Yielded: burned, counters and all.
-            (Contest::Library(c), false) => self.burn_card_in_play(c),
+            // minion burned" rider), a card counters and all.
+            (_, false) => self.yield_contest(item),
         }
         if self.state.seats[s.index()].pool == 0 {
             return self.oust_and_pass(s);
         }
         false
+    }
+
+    /// The Political Seizure in play contesting card `c`, of another
+    /// Methuselah, and no other copy of `c` contested with it.
+    pub(crate) fn seizer_of(&self, c: CardId) -> Option<CardId> {
+        let st = &self.state;
+        let mine = st.card_controller(c);
+        let others = st
+            .library_rivals(c)
+            .into_iter()
+            .any(|r| st.cards[r.index()].contests_as.0.is_none());
+        if others {
+            return None;
+        }
+        (0..st.cards.len()).map(|i| CardId(i as u32)).find(|&s| {
+            let k = &st.cards[s.index()];
+            k.in_play
+                && !k.out_of_play
+                && k.contests_as.0 == Some(c)
+                && st.card_controller(s) != mine
+        })
+    }
+
+    /// Political Seizure: `by` burned, its controller takes `c` face up
+    /// (LSJ 19970703: "untapped"), its choices re-made (LSJ 20030120).
+    pub(crate) fn seize(&mut self, c: CardId, by: CardId) {
+        let to = self.state.card_controller(by);
+        self.state.cards[by.index()].contests_as.0 = None;
+        self.burn_card_in_play(by);
+        let card = &mut self.state.cards[c.index()];
+        card.contested = false;
+        card.locked = false;
+        self.give_card_control(c, to);
+        let rivals = self.state.library_rivals(c);
+        if !rivals.is_empty() {
+            self.state.cards[c.index()].contested = true;
+        }
     }
 
     /// The vampires whose blood may pay the contest of vampire `m` as pool
@@ -226,7 +321,9 @@ impl Engine {
             let card_burned = self.card_burns.as_ref().map(Vec::len);
             self.lost_together(|e| {
                 for o in firsts {
-                    e.burn_minion(o);
+                    if !e.ask_burn(o, crate::control::BurnThen::Uncontested) {
+                        e.burn_minion_now(o);
+                    }
                 }
             });
             if let (Some(a), Some(n)) = (self.action.as_mut(), burned) {
@@ -271,7 +368,7 @@ impl Engine {
             for r in self.state.title_rivals(m) {
                 if self.state.title_rivals(r).is_empty() {
                     self.set_title_contested(r, false);
-                    self.title_became_effective(r);
+                    self.title_became_effective(r, crate::crypt::Title::None);
                 }
             }
         }
@@ -517,6 +614,16 @@ impl Engine {
         if card.is_none() && !self.state.may_gain_title(m, title) {
             return;
         }
+        // The title held before, the gained card already on it set aside.
+        let before = match card.filter(|c| self.state.cards[c.index()].in_play) {
+            Some(c) => {
+                self.state.cards[c.index()].in_play = false;
+                let t = self.state.title_of(m);
+                self.state.cards[c.index()].in_play = true;
+                t
+            }
+            None => self.state.title_of(m),
+        };
         let old = self
             .state
             .title_card_on(m)
@@ -533,18 +640,56 @@ impl Engine {
         v.granted_title = if card.is_some() { None } else { Some(title) };
         self.enter_title_contest(m);
         if !self.state.minions[m.index()].title_contested {
-            self.title_became_effective(m);
+            self.title_became_effective(m, before);
         }
     }
 
     /// `m` now holds its claimed title, uncontested: its printed
     /// `HostGainsTitle` riders (Damaskenos; a contested gain makes no holder,
     /// rules-qa 76.3).
-    pub(crate) fn title_became_effective(&mut self, m: MinionId) {
+    pub(crate) fn title_became_effective(&mut self, m: MinionId, before: crate::crypt::Title) {
         if !self.state.minions[m.index()].present() {
             return;
         }
         let title = self.state.claimed_title(m);
+        // "Becomes an archbishop": not already one (LSJ 20031117).
+        let now = self.state.title_of(m);
+        let mut classes: Vec<crate::cards::TitleClass> = Vec::new();
+        for r in
+            crate::cards::vampire_of(&self.state.minions[m.index()]).map_or(&[][..], |d| d.riders)
+        {
+            if let crate::cards::Hook::HostBecomesTitled(c) = r.hook {
+                if c.matches(now) && !c.matches(before) && !classes.contains(&c) {
+                    classes.push(c);
+                }
+            }
+        }
+        let became: Vec<&'static crate::cards::Rider> = classes
+            .into_iter()
+            .flat_map(|c| self.printed_riders(m, crate::cards::Hook::HostBecomesTitled(c), None))
+            .collect();
+        for r in became {
+            for &e in r.effects {
+                match e {
+                    crate::cards::Effect::PreyReadyTitledBurnBlood { title, n } => {
+                        let prey = self.state.prey(self.state.minions[m.index()].owner);
+                        let ready: Vec<MinionId> = self
+                            .state
+                            .minions_of(prey)
+                            .filter(|&v| {
+                                let x = &self.state.minions[v.index()];
+                                x.ready() && x.is_vampire() && title.matches(self.state.title_of(v))
+                            })
+                            .collect();
+                        let by = Cause::Effect(Source::Minion(m));
+                        for v in ready {
+                            self.caused(by, |e| e.state.burn_blood(v, n));
+                        }
+                    }
+                    other => unreachable!("not a title-class rider effect: {other:?}"),
+                }
+            }
+        }
         for r in self.printed_riders(m, crate::cards::Hook::HostGainsTitle(title), None) {
             for &e in r.effects {
                 match e {
@@ -571,7 +716,7 @@ impl Engine {
 /// A card in play whose `contested` is its own library contest: not an
 /// ally's card (contested as its minion) nor a non-unique title card
 /// (contested as its vampire's title, rules-qa 19.1).
-fn contests_as_card(c: &crate::state::CardInPlay) -> bool {
+pub(crate) fn contests_as_card(c: &crate::state::CardInPlay) -> bool {
     c.body.is_none()
         && (c.represented_title().is_none()
             || LIBRARY[c.card as usize].labels.contains(&Label::Unique))

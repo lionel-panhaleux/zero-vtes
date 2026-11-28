@@ -592,8 +592,16 @@ sources to the engine's conventions.
   card's bearer: an ally's own card too, Cry Wolf); a card's own unlock
   (`Effect::UnlockHost`, `HostBurnBloodToUnlock`) unlocks its bearer only
   once every other such card on it was paid this phase
-  (`Engine::unlock_released`: two Nightmare Curses, 2 pool). The rulebook burn
-  option is a discard in any unlock phase (`Seat::burn_option_used`).
+  (`Engine::unlock_released`: two Nightmare Curses, 2 pool), a clan's hold
+  too (`Modifier::ClanDoesNotUnlock`, Children of Osiris: its
+  `Effect::TargetBurnsBloodToUnlock` once per Ministry a phase,
+  `Limit::PerPhaseEachTarget` keyed in `GameState::phase_uses_on`). A
+  clan's unlock toll adds to Extortion's (`Modifier::ClanBloodToUnlock`,
+  Whispers of the Nictuku); an unlock rider on the active Methuselah's
+  vampires of a clan (`Effect::ActiveClanBurnsBloodElseLocked`, Cultivated
+  Blood Shortage); Obsession's `Effect::BurnHostUnlessUnlockPaid` beside
+  Kindred Society Games' move. The rulebook burn option is a discard in any
+  unlock phase (`Seat::burn_option_used`).
 - Unlock-phase effects (`start_unlock_effects`, `Flow::Abilities`): one
   ordered impulse sequence clockwise from the active Methuselah, who settles
   their mandatory effects (contest upkeep, every pending rider) in the order
@@ -627,7 +635,9 @@ sources to the engine's conventions.
   "two (instead of one)" neither to Anson's second nor to another copy's.
   "At the end of your master phase" riders fire as it closes
   (`Hook::MasterPhaseEnd`, `master_phase_end_riders`; Winchester Mansion's
-  `Requirement::NoMasterCardPlayed`, `Seat::master_played`).
+  `Requirement::NoMasterCardPlayed`, `Seat::master_played`); the minion
+  phase's begin after them (`Hook::MinionPhaseStart`,
+  `minion_phase_start_riders`: Faithful Servant).
 - Rowan Ring's and Wooden Stake's hold (`Minion::no_unlock_in_torpor`):
   no normal unlock while in torpor (§6.7).
 - An ally's unlock-phase damage on its controller's ready vampire
@@ -701,7 +711,8 @@ sources to the engine's conventions.
   `Effect::LockCanceledActor` locks the minion that played the card
   canceled (Evil Eye [MAL]); `Requirement::PlayedFrenzy` cancels any frenzy
   card (`frenzy_on`), by a combatant, any Methuselah's vampire out of the
-  combat (`Actor::OutOfCombatVampire`: locked or in torpor too) or a
+  combat (`Actor::OutOfCombatVampire`: locked or in torpor too;
+  `OutOfCombatMinion` an ally too: Nosferatu Putrescence) or a
   reacting minion (Bliss). `Effect::BarCanceledForActorThisAction` (Shape
   Mastery) bars the canceled card by name for its minion this action
   (`ActionCtx::barred_for_minion`, `CombatCtx`'s outside an action); a
@@ -847,17 +858,18 @@ sources to the engine's conventions.
 
 - An action's two ends, `declare_action` and `drop_action` (resolved, or cut
   short by an oust, the turn's end or the game's: `run` drops it before
-  `Step::Over`, and the game's end first puts its card where the action's end
-  would, `place_action_card`), are noted (`Note::Action`, `ActionNote`: the
-  context then), which the host tells as `action_starts` and `action_ends`; Mask
-  of a Thousand Faces' takeover as `Note::Acting` (`acting_changes`). An action
-  ends only through `drop_action`; a `self.action.take()` that puts it back is
-  no end. Its resolution (`succeed`) and its window's choices (`action_apply`)
-  run as its effect (`ActionCtx::cause_source`), its costs inside as costs
-  (`paying`). Taken out, the action is not `self.action`: what reads it there
-  misses it — an action card's burns go through `Engine::card_burns` into
-  `ActionCtx::burned_owners` (Predator's Transformation [ABO], the Trophies;
-  rules-qa 94.5).
+  `Step::Over`, after ending a combat under way, `cut_combat` (its
+  `CombatNote::Ends` told), and the game's end first puts its card where the
+  action's end would, `place_action_card`), are noted (`Note::Action`,
+  `ActionNote`: the context then), which the host tells as `action_starts` and
+  `action_ends`; Mask of a Thousand Faces' takeover as `Note::Acting`
+  (`acting_changes`). An action ends only through `drop_action`; a
+  `self.action.take()` that puts it back is no end. Its resolution (`succeed`)
+  and its window's choices (`action_apply`) run as its effect
+  (`ActionCtx::cause_source`), its costs inside as costs (`paying`). Taken out,
+  the action is not `self.action`: what reads it there misses it — an action
+  card's burns go through `Engine::card_burns` into `ActionCtx::burned_owners`
+  (Predator's Transformation [ABO], the Trophies; rules-qa 94.5).
 - A card "only usable by a vampire in torpor" is a torpid unlocked
   vampire's (rulebook: "Only unlocked minions can perform actions"), a
   locked one's with `Requirement::LockedActor` (Movement of the Slow Body)
@@ -1159,6 +1171,15 @@ sources to the engine's conventions.
   `ActionCtx::fail_combat`; `action_request` yields to `action_advance`,
   which starts that combat once the play or use resolving is over (both
   still ready), the action going on until it ends, failed, not blocked.
+  Brujah Frenzy's (`Effect::FailsIntoCombatWithTarget`) queues it instead
+  as Psyche!'s (`ActionState::QueuedCombat`), its chosen minion's
+  Obedience first (LSJ 20090531), locked as the combat begins
+  (`ActionCtx::lock_at_combat`); `frenzy_on` names the acting Brujah.
+- Riders of the cards on the acting minion as the as-announced window
+  closes, beside its target's printed ones (`announced_at_target_riders`):
+  `Hook::HostActionAnnounced`, Alternate Personality's
+  `CoinFlipActionFails { toll_pool }` (its controller's pool, the minion
+  locked, then `resolved_as(Failed)`).
 - "About to enter combat with an ally" (Gift of Sleep [obe]):
   `ActionCtx::acting_foe` is the minion the acting one is about to fight
   (its blocker, its rush's target, Psyche!'s opponent), read by
@@ -1399,7 +1420,13 @@ sources to the engine's conventions.
   Conscripted Statue [VIS]'s `FightsBlockerAsAlly(Body)` puts its card in
   play as an ally and sets `ActionCtx::framed`/`statue`: the framed combat
   gives it a press and burns it at the end (`burn_allies_at_end`), at once
-  if that combat cannot occur. Gift of Bellona [VAL]'s
+  if that combat cannot occur.
+  `FightsBlockerAsAlly { body, press }` (`ActionCtx::statue_press`: the
+  statue's press, none for Blood Brother Ambush) and Malleable Visage's
+  `ActorTakesBlockedCombat` set `ActionCtx::combat_at_once`: the blocked
+  window closes with nothing more played (LSJ 20010806-2, RTR 20040501; not
+  the slave rule, ANK 20171212); a statue's combat for a torpid acting
+  vampire replaces the torpor block (RTR 20010711). Gift of Bellona [VAL]'s
   `EquipActionWeaponNow` equips the blocked equip's weapon
   (`action_weapon_cost`: requirements, printed reductions only), the card
   entered play, `ActionCtx::idle_weapon` barring its use in round 1. Echo of
@@ -1473,6 +1500,18 @@ sources to the engine's conventions.
 - A discard-phase rider requiring `HostControllerActive` (Sensory Overload)
   is its host's controller's due in their discard phase, though the card is
   another's (`discard_dues`).
+
+- Triole's Revenge: `Modifier::HostHuntsFirst`, its vampire's other
+  actions masked until it has hunted this turn, none at all with no hunt
+  to take, the phase's Pass withheld while one is (`Engine::hunt_first`
+  over `seat_action_options`, a `Due::Hunt` in `dues`), the seat's other
+  minions free (not `must_hunt`'s seat-wide gate);
+  `Modifier::HostBurnedIfHuntsAtCapacity` read in `succeed` before
+  resolution, any hunt (`ActionCtx::is_hunt`).
+- Wave of Insanity [DEM]: `Effect::LockAllAllies`, directed at each other
+  controller of an ally (`ActionCtx::picked_seats`). Imperial Decree:
+  `Effect::StealthForSect { except: true }`, the stealth for every other
+  sect. Summon the Abyss: `Effect::ReadyVampiresOfTargetSeatBurnBlood`.
 
 ### 6.6 Block loop
 
@@ -1603,6 +1642,10 @@ sources to the engine's conventions.
   blocked" riders for any Methuselah's acting minion
   (`Requirement::ActingCapacityBelowCounters` read on the rider's card).
 
+- Destructive Secrets: `GameState::blocker_clan_bans` (minion, clan),
+  read in `cannot_block` against the acting vampire's clan live, cleared in
+  `next_turn` beside Clan Loyalty's `clan_block_bans`.
+
 ### 6.7 Combat
 
 `combat.rs`: `CombatCtx`, `Side`, `Step`, `Damage`, `Held`.
@@ -1675,6 +1718,40 @@ sources to the engine's conventions.
   the opposing minion and its retainers take the aggravated damage as
   pending damage; `CombatCtx::martyrdom` sends `after_prevention_or_next`
   back to their prevention before the combat goes on.
+- A prevention of its own after the strikes' (`CombatCtx::damage_shelf`):
+  every side's pending damage set aside, the new damage alone pending and
+  prevented, then all of it back to land at once. Blood of Acid
+  (`Side::reflects_landed`, staged by `stage_reflection` once a strike
+  resolution's preventions are done, `CombatCtx::reflect_due`): the damage
+  the opposing strikes successfully inflict (after `clamp_immunities`)
+  reflected as environmental damage (ANK 20170427, ANK 20200517-2).
+  Twisting the Knife: `Step::DamageLanding(i)` (`Window::CombatDamageLanding`,
+  label `CombatPrevention`, `Side::landing_offered`), opened after the
+  preventions for a side whose hand or melee strike resolved, only with a
+  play or ability there; `Effect::InflictExtraDamage` is the minion's
+  damage, not the strike's (`inflict_after_prevention`: reduced by the
+  target's text, aggravated by the striker's; LSJ 20070930);
+  `Limit::PerExchange` on a card play (`CombatCtx::played_exchange`).
+- Primal Instincts: `CombatCtx::strike_undo` (`StrikeUndo`), a
+  `StrikeSnap` of both sides and the combat's stores a strike card writes
+  beyond them (Mummify's after-combat torpor and card, Grasp of the
+  Python's next round) as the side's strike choice opens (`pre`) and, its
+  strike chosen, as the other side's choice or the resolution opens
+  (`post`, `fresh_window`), cleared each pair (`begin_pair`: no strike, no
+  cancel);
+  `Effect::RechooseOwnStrike` reverts what changed between the two and
+  is unchanged since (`revert_side`, exhaustive over `Side`'s fields; the
+  stores' entries pushed between), so the strike card's whole effect is
+  undone and what was played after it kept (the opponent's strike, an
+  untimed card), a maneuver's commitment kept; then asks the strike
+  again. A strike card storing elsewhere joins `StrikeSnap`.
+- Strike riders after combat, lost if it continues or another begins
+  (`discard_held`): Mercy for the Weak's `OpposingGainsBloodAfterCombat`
+  (`CombatCtx::after_combat_blood`, not if dodged), Mummify's
+  `ActorToTorporAfterCombat` (`CombatCtx::torpor_after_combat`, before the
+  `after_combat` placements); its `Modifier::HostNoLeaveTorporAction` masks
+  the leave-torpor action and the cards with `ActorLeavesTorpor`, and
+  `Hook::HostLeavesTorpor` fires in `Engine::leave_torpor`.
 - Charge of the Buffalo's `BlockRider::RangeFirstRound(Close)` sets round
   1's range as the combat begins and `InitialHandStrikeFirstRound(n)` commits
   the initial strike (`committed_card`). Presses cost a Decompose [THN] host
@@ -1797,20 +1874,22 @@ sources to the engine's conventions.
   aim decision, aims only (`ash_plays_fit`, shared by `ash_play_due`); a
   strike card played canceled leaves the strike choice owed. Damage reduction
   is not prevention: `GameState::damage_reduction(m, from)` (Nephandus,
-  `Modifier::OpposingDamageLess`; to 0 against a Baali, Saulot's
-  `Stat::NoDamageFromOpponent`; to 0 on an immunity, `GameState::damage_immune`,
-  the strike inflicted all the same: `CombatCtx::immune_hit`) lowers each
-  opposing strike's damage, and a minion's own non-strike damage (Pulled
-  Fangs), before it is pending — unpreventable and after-combat strike
-  damage included, environmental not. A vampire in torpor is wounded
-  (rulebook "Wounded"): `resolve_damage_healing`'s `in_torpor` has him mend
-  normal damage, each aggravated point burning 1 blood or him, and reports
+  `Modifier::OpposingDamageLess`, `DamageLessFromEach` from any source,
+  retainers', environmental and out-of-combat damage too
+  (`GameState::damage_less_each`, Walks-With-Might); to 0 against a Baali,
+  Saulot's `Stat::NoDamageFromOpponent`; to 0 on an immunity,
+  `GameState::damage_immune`, the strike inflicted all the same:
+  `CombatCtx::immune_hit`) lowers each opposing strike's damage, and a minion's
+  own non-strike damage (Pulled Fangs), before it is pending — unpreventable and
+  after-combat strike damage included, environmental not. A vampire in torpor is
+  wounded (rulebook "Wounded"): `resolve_damage_healing`'s `in_torpor` has him
+  mend normal damage, each aggravated point burning 1 blood or him, and reports
   only a vampire newly wounded. Its `heal` is the points one blood mends,
   `GameState::heal_per_blood` (Regenerative Blood's 2, `HostHealsPerBlood`).
-  `Side::keep_normal` keeps a never-aggravated strike's damage (Psychic
-  Assault) normal under Dawn Operation. `StrikeKind::Corrupt` (Contagion)
-  adds the striker's counter as it lands and queues the corruption steal,
-  which ends the combat when taken.
+  `Side::keep_normal` keeps a never-aggravated strike's damage (Psychic Assault)
+  normal under Dawn Operation. `StrikeKind::Corrupt` (Contagion) adds the
+  striker's counter as it lands and queues the corruption steal, which ends the
+  combat when taken.
 - A "combat ends" strike resolves before the other strikes (no damage
   beside it); `Effect::EndCombat` on a played card ends the combat before
   range (Alpha Glint [ANI][FOR], Weather Control's damage first).
@@ -1964,16 +2043,26 @@ sources to the engine's conventions.
   (`Minion::clots`) move on hand or melee damage (`Interrupt::MoveClot`) and
   bite in `start_unlock_effects`.
 - In combat: a damage strike's retainers hit (`Side::retainer_strike_damage`:
-  Hálito Negro); a strike card held to the round's end, put on the opponent at
-  close range with more damage inflicted, settled as the end-of-round step
-  closes (`Side::round_end_put`: Chave de Braço); a card-effect strike that
-  stuns as it lands (`Landed::Stun`: Father Anthony); a once-a-combat corruption
-  as a combatant's strike damage lands (`Stat::CorruptOnDamageOncePerCombat`:
-  Elie Sansaricq); unpreventable damage on the minion opposing the user's
-  combatant (`Effect::DamageOpposingOwnCombatantNow`: Ron Zertnert);
-  aggravated-only prevention (`Effect::PreventAggravated`); printed riders as a
-  combat begins (`Hook::HostEntersCombat`: Caique, Padraic Conroy's
-  `BlocksOlder`).
+  Hálito Negro); a strike card held to the round's end, Body of Sun's
+  `RetainerDamageWithStrike { aggravated, own }` the striker's retainers
+  too, whatever the dodge, aggravated past Shell Break's immunity; Machine
+  Blitz's and Up Yours!'s `StrikeKind::ChosenWeaponDamage` /
+  `ChosenWeaponPoolCost` read the weapon named with the strike
+  (`Side::strike_weapon`) in `strike_hit`, gone or not; Fire in the Blood's
+  `Side::strength_growth` added each new round; Shadow of the Wolf's
+  `additional_strength` moved to `pair_strength` by the pair taking it;
+  The Crimson Sentinel's `StrikePlusSourceCounters` and `CounterAtRoundEndIfHit`
+  (`CombatCtx::round_end_counters`, added as the round or the combat ends);
+  Bloodform's `Lasting::ImmuneNonAggravated` read by
+  `GameState::immune_non_aggravated`; a strike card put on the opponent at close
+  range with more damage inflicted, settled as the end-of-round step closes
+  (`Side::round_end_put`: Chave de Braço); a card-effect strike that stuns as it
+  lands (`Landed::Stun`: Father Anthony); a once-a-combat corruption as a
+  combatant's strike damage lands (`Stat::CorruptOnDamageOncePerCombat`: Elie
+  Sansaricq); unpreventable damage on the minion opposing the user's combatant
+  (`Effect::DamageOpposingOwnCombatantNow`: Ron Zertnert); aggravated-only
+  prevention (`Effect::PreventAggravated`); printed riders as a combat begins
+  (`Hook::HostEntersCombat`: Caique, Padraic Conroy's `BlocksOlder`).
 - Round 28's combat cards: the card named with a strike taken as it lands
   (`Side::steal_card_on_hit`, Absorb the Mind [MYT]: a Discipline card,
   `GameState::card_discipline`; `Requirement::OpponentHoldsNoCard` masks
@@ -2531,6 +2620,18 @@ sources to the engine's conventions.
   React with Conviction's `PlayedTakesControlOfActor` reading a corruption steal
   (Corruption).
 
+- Death Pact: `Effect::AggravatedPointsAsNormal(n)` adds to
+  `Side::aggravated_as_normal_points` for the round (`landing` moves that
+  many aggravated points to normal, the immunity branch of
+  `apply_damage_now` too), its ability gated by
+  `Requirement::CardBecameRetainer`.
+- Masochism: `Modifier::CountersPerDamageTaken`, a counter per point
+  landed (`GameState::damage_counters`, from `apply_damage_now` and
+  `damage_minions_out_of_combat`), trimmed to the host's capacity live
+  (`trim_damage_counters`, in `drain_all_excess`);
+  `Modifier::CounterAtRoundEndIfDamaged` at `Step::EndOfRound` (after the
+  presses, a round ended early too).
+
 ### 6.8 Referendums
 
 `referendum.rs`: `ReferendumCtx`, `RefKind`, `RefStep`, `Source`,
@@ -2767,6 +2868,34 @@ sources to the engine's conventions.
   an ally's own `HostRedList`: Ossian) and not lifted
   (`Minion::red_list_lifted`); `Engine::lift_red_list` (Priority Shift)
   burns the cards on it making it so.
+- A `ChooseMinions` term counts its own picks (from `TermsState::term_start`):
+  two one-minion terms in a row (Blood Siege's Sabbat vampire and prince);
+  `chosen_legal_at(ctx, i)` re-checks the i-th one's pick by its filter as
+  it passes (D1).
+- A political card's own rules for its referendum, read by name in
+  `succeed`'s political branch as the referendum opens (its other effects
+  never run): `Effect::BarSectVotesInReferendum` (Investiture),
+  `Effect::GrantForReferendum` (Blood Siege: its abilities on an
+  effect-only stand-in, `Engine::grant_for_referendum`, burned as the
+  referendum ends, Rant!'s shape), `Effect::NoActionModifiersRestOfAction`
+  (`ActionCtx::no_modifiers`, read in `play_options` beside Arnulf's bars:
+  any card played as an action modifier, by its acting-minion mode).
+- `Modifier::TitleStat { titled, stat, n, during }` (Beyond Reproach): the
+  effective title class's vampires, votes netted in `clan_votes_in` (the
+  total floored, LSJ 20020507) and `NoPoliticalActions` in
+  `GameState::cannot_act_politically`. `Modifier::ClanVotesSet` (Legacy of
+  Pander): "gets n votes", the max over the copies, added to the rest.
+- `RefEffect::PutOnCaller::locks_clan_unless_of` (Praxis Seizure:
+  Istanbul, Venice: the acting vampire's clan as it passes, the lock even
+  with the card not put on); `PutOnChosen::loses_title` (Wrath of the Inner
+  Circle: `lose_title` after the re-check, the capacity its mode layer);
+  `BurnPerMinion::base` and `PerMinion::VampireOfClan` (Treaty of Tyre
+  Enforced); `ChosenPrinceLosesCityToChosen` (the card placed with its
+  computed `CardInPlay::title`, Anarch Secession's shape), `ChosenBurnsPool`
+  with `SeatFilter::HasEdge` (the holder fixed as the terms are set),
+  `LockClanVampires` and `ClanBurnsBloodThenEmptyToTorpor` (torpor too,
+  59.9), `BurnPerPreyAshVampires`, `BurnEachPlusChosen`, `ChosenGainsEdge`;
+  `Voters::Title` (Investiture's cardinals).
 
 ### 6.9 Contests and titles
 
@@ -2795,6 +2924,12 @@ sources to the engine's conventions.
   `Effect::IncomingCopyBurns` (San Nicolás de los Servitas) is never contested:
   the copy entering against it burns in `enter_library_contest`, its own burn
   effects firing.
+- Political Seizure: `CardInPlay::contests_as` makes a card the rival of
+  the card it names, whatever its uniqueness, and only of it
+  (`GameState::library_rivals`; the named card's same-name rivals then
+  only if unique); that card's last copy yielded (`Engine::seizer_of`), or
+  its controller ousted, `Engine::seize` burns the seizure and gives the
+  card to its player face up and unlocked.
 - Titles are read live (`GameState::title_of`): **claimed** (`claimed_title`: a
   title card on the vampire, else `Minion.granted_title`, else printed unless
   lost) vs **effective** (none while contested, out of play, off-sect, its sect
@@ -2809,10 +2944,15 @@ sources to the engine's conventions.
   `Engine::title_became_effective` fires a vampire's printed
   `Hook::HostGainsTitle(title)` riders as it becomes the holder: a gain left
   uncontested (`gain_title`), a contest released to it (`release_contest`,
-  `leave_contests`) — never as it takes the title contested (rules-qa 76.3;
-  Damaskenos's `ReadyOfClanBurnBlood`). `set_title_contested` finds the
-  title card before it changes the flag (`title_card_on` hides a contested
-  card once the vampire's title is not).
+  `leave_contests`), a merge (`Engine::merge`) — never as it takes the title
+  contested (rules-qa 76.3; Damaskenos's `ReadyOfClanBurnBlood`); its
+  `Hook::HostBecomesTitled(class)` riders only if the title it held just
+  before (`before`: none out of a contest, a gained card set aside) was not
+  of the class (Sela G2's `PreyReadyTitledBurnBlood`, LSJ 20031117). A merge
+  changing the claimed title enters its contest first (rulebook "Contested
+  Titles": merged Julius against Antonio Delgado). `set_title_contested`
+  finds the title card before it changes the flag (`title_card_on` hides a
+  contested card once the vampire's title is not).
 - Donatien: `Seat::failed_bleed_turn` (a bleed action blocked or failed, set
   in `end_action`) for `Requirement::TargetSeatFailedBleedSinceYourLastTurn`.
   Dominique's `GainPoolTargetCardCost` and Bulscu's `CostAtMost` read a
@@ -2851,6 +2991,18 @@ sources to the engine's conventions.
   `Effect::TargetSeatYieldsContestedVampire` burns the rival copies of
   that Methuselah (a yield) and, no rival left, releases the contest at
   once (`release_contest`), the vampire unlocked.
+- Praxis Solomon: `GameState::contested_groups` (the copies in contest by
+  name, a rival left, titles apart), `Term::ChooseYielderPerContest` (one
+  owner per group, stepwise, `TermsState::yields`), `RefEffect::
+  ChosenSeatsYield`: each chosen copy still contested yields at once
+  (`Engine::yield_contest`, the upkeep's no-pay arms), the others released
+  at their owner's next unlock phase by the usual upkeep.
+- Thanks for the Donation: `Terms::OwnContestedCard` (a minion or a library
+  card of `contested_groups`, `PlayCtx::chosen` / `chosen_card`, copied to
+  the card by `ChooseTermsMinion`), `Requirement::ContestsACard` masking it;
+  `Modifier::ContestCostPaidByPrey` read by `contest_paid_by_prey` in
+  `contest_choices` (pay always offered) and `settle_contest` (the prey
+  pays, short: all it has, ousted, the card yielded).
 
 ### 6.10 Minions
 
@@ -3076,7 +3228,11 @@ CryptAlly}`.
   `minion_to_crypt_bottom` only) is recorded in `GameState::titled_left`
   (votes read then; cleared each turn) and offers `Interrupt::ReadyTitledLeft`
   (`Window::ReadyTitledLeft`: Leadership Vacuum) to the other Methuselahs
-  holding such a card. A fledgling tethered to its vampire
+  holding such a card. A master Discipline card made a vampire
+  (`Engine::created_vampire_from_card`: Legion's tethered fledgling, Shock
+  Troops' clanless Sabbat ones from `Terms::XHandCards`, their bars
+  `Lasting::Stealth(-1)` and `Lasting::NoBleedOrPolitical`, `Expiry::Never`:
+  the body card's own text is suppressed). A fledgling tethered to its vampire
   (`Minion::tethered_to`, Legion) acts, blocks and plays cards only while that
   vampire is ready (`GameState::tether_holds`, read at the action, block and
   play offers).
@@ -3108,7 +3264,12 @@ CryptAlly}`.
   (and `starving`) true until the vampire hunted this turn. Hostile
   Takeover: `Interrupt::Bid` walks clockwise from its player, ended when the
   others passed in a row after the last bid; `settle_auction` pays and calls
-  `take_control`. Malkavian Prank: `Interrupt::SecretNumber` picks, then
+  `take_control`. Malkavian Time Auction: `Interrupt::TimeAuction`, the
+  player out, clockwise from their prey, tracking the second bid of another
+  seat; `settle_time_auction` takes both bids, a minion's control for good,
+  a card's (`take_card_control`), an equipment, retainer or location on a
+  minion then moved onto one of the winner's (`MinionPurpose::HostCardOn`),
+  burned with none. Malkavian Prank: `Interrupt::SecretNumber` picks, then
   `Interrupt::GuessNumber`, the last revealing (`Engine::guesses`).
   Instability: `Interrupt::MayTakeEdge` (`ChooseSeat`).
 - Plays as a vampire: `AsVampire::once_per_turn` (Ananasi Vampirephile;
@@ -3158,7 +3319,9 @@ CryptAlly}`.
   (Priestess of Sekhmet, `host_intercept`'s `against`, so `block_can_reach`
   counts it through `intercept_of`); `HostBleedAgainstSeatWithReadySect`
   (`GameState::bleed_against_mod`); `BearerStealthOnActionsRequiring::who`
-  ("this vampire": Giuseppe, `Bearer::Vampire`).
+  ("this vampire": Giuseppe, `Bearer::Vampire`), its Disciplines any one,
+  +n once (Dartmoor, England); `Bearer::PreyControlsReadyClan` read live
+  (Jackal).
 
 ### 6.11 Cards in play
 
@@ -3167,10 +3330,46 @@ CryptAlly}`.
 - Host: `GameState::set_host` is the one way a card changes minion (every
   move, steal and transfer); a card marked `CountersClearOnNewBearer`
   (Seal of Veddartha) loses its counters there.
-  A granted action moving its card does it through `move_source_card`
-  (`Effect::MoveSourceToTarget`, `MoveSourceToActor`: Houngan; the card
-  stays its player's, `Requirement::CardControllerActive` reading their
-  turn).
+- Counters: `Effect::CountersCap(n)` caps a card (`GameState::counter_room`,
+  read by `ActorBloodToSourceCard`, `AddCounterToTargetCard` and
+  `Requirement::TargetCounterRoom`: Inveraray, Scotland, LSJ 20040518). Goth
+  Band's destination is named as its action is declared
+  (`Interrupt::CounterDestination`, `ActionCtx::counter_to`,
+  `Effect::MoveTargetCounterToChosen`).
+- Guardian Ghoul: a location burned by another Methuselah's card
+  (`Engine::burn_location_by`: `Effect::BurnTargetCard`, a location's own burn
+  action taken by another's minion, an unpaid `Interrupt::PayOrBurn`'s `by` (the
+  granting card's controller: Conquest of Humanity's player), Dominique's vandal
+  burn (her controller's), a referendum's burn (the caller's: Cold War,
+  Montecalme, Jericho Founding), a no-counters burn after another's card took
+  the last counter: `CardInPlay::emptied_by`, `note_emptied`, cleared as the
+  card's own text takes one, `burn_without_counters`; such a burn waits for an
+  unlock-phase-end rider, Barranquilla's, else is at once, `burn_if_emptied`)
+  waits for its controller's `Interrupt::MayBurnAllyForLocation` while a ghoul
+  (`Effect::MayBurnInsteadOfOwnLocation`) is in play; an emptied one saved burns
+  again at once (LSJ 20001121), a vandalized one still at its cost is offered
+  again or burns. A granted action moving its card does it through
+  `move_source_card` (`Effect::MoveSourceToTarget`, `MoveSourceToActor`:
+  Houngan; the card stays its player's, `Requirement::CardControllerActive`
+  reading their turn); an ability through `Effect::MoveSelfToTarget` (Tragic
+  Love Affair).
+- Clan-wide layers read live: `ClanCannotBlockBearer` (in `cannot_block`),
+  `ClanBlockToll` (in `block_toll`, a cost of the attempt),
+  `EveryMinionStat` (in the clan/sect stat iterator),
+  `HostInterceptVsActingClan` (in `host_intercept`);
+  `CastsNoVotesInBloodHuntOnBearer` in `may_vote`; `AlliesCannotBlockBearer`
+  only on a vampire bearer (Sacré-Cœur Cathedral). Card-target host effects:
+  `TargetCardHostBurnsBlood` (Mehemet, his action also directed at the vampire's
+  controller in `directed_seats`), `TargetCardHostGainsCostAsBlood` (Tara).
+- Card-placed vampire bits: `Effect::TargetClanOverride` (Unacceptable
+  Appearance: `clan_override`, gone with the card); `Modifier::ClanDisciplineAs`
+  read first in `own_discipline_level` (Treaty of Laibach); a held crypt
+  card on a location (`HoldNamedAshVampire`, Père Lachaise) entering ready
+  at its counters' capacity at the controller's master phase end
+  (`HeldVampireToReadyAtCapacity`); `HostBurnedAtCountersOverCapacity`
+  (Vicissitude Poisoning, its `Hook::HostPlaysCard` counter from
+  `open_as_played`) burns its bearer as the action or combat ends
+  (`Engine::burn_poisoned`).
 - An unlock earned by burning a ready vampire or sending one to torpor, in
   combat or by a directed action (`Modifier::UnlockAfterMinionPhaseForClan`,
   Code of Samiel): `unlock_after_minion_phase_earned` in `leave_riders`
@@ -3420,15 +3619,15 @@ CryptAlly}`.
   `BearerNoReactions` (actor and reaction candidates),
   `BearerImmuneNonAggravated` (with `immune_non_aggravated`, aggravated damage
   treated as normal included, LSJ 20040120) and `BearerInflictsNoCombatDamage`
-  (`damage_reduced`); `CostSource::HostDisciplineCounters` (Fatuus Mastery)
-  pays its host's blood costs of cards played with the Discipline; a vampire
-  bearing an `AsVampire` grant meets one combat card requirement with it
+  (`damage_reduced`); `CostSource::HostCounters { discipline }` (Fatuus
+  Mastery) pays its host's blood costs of cards played with the Discipline; a
+  vampire bearing an `AsVampire` grant meets one combat card requirement with it
   (`grant_fits`, Bestow Vigor); `Requirement::ChosenInPlay` and
   `Effect::BurnChosenMinion` hold The Eternal Mask to the incarnation it raised;
   `CardInPlay::chosen_card`, `Requirement::ChosenCardInPlay` and
-  `Effect::BurnChosenCard` hold Bauble to the equipment it put on (a card
-  back in play is a new id: LSJ 20040726), `ChosenCardBearerNotYours` its
-  burn once that bearer is another Methuselah's.
+  `Effect::BurnChosenCard` hold Bauble to the equipment it put on (a card back
+  in play is a new id: LSJ 20040726), `ChosenCardBearerNotYours` its burn once
+  that bearer is another Methuselah's.
 - Charigger, The Axe: `Modifier::RemovesPreyBurningMinions` removes from the
   game a minion its controller's prey controls as it would burn
   (`Engine::prey_burn_remover`), before anything keyed to the burn, a counter
@@ -3477,11 +3676,13 @@ CryptAlly}`.
   controller holds a play: `BurnWait` in `GameState::burn_wait`, behind any
   burn already waiting (two vampires burned together, each its controller's
   asked in turn); the vampire gone once the play ends
-  (`Effect::RemoveActorFromGame`), the site's "replaced" end runs
+  (`Effect::RemoveActorFromGame`), the site's "replaced" end runs (Reform
+  Body's `TorporInsteadOfBurning` sends it to torpor instead; Jimmy Dunn's
+  first copy, `BurnThen::Uncontested`, burns anyhow once saved: LSJ 19990719)
   (`burn_saved`: an unsuccessful diablerie), else the burn goes on
-  (`burn_goes_on`), at once on a pass. The card's type gates its actor (D18):
-  a combatant, or another Methuselah's action under way (`GameState::acting`,
-  an action card's effects resolving with the action out of `Engine::action`).
+  (`burn_goes_on`), at once on a pass. The card's type gates its actor (D18): a
+  combatant, or another Methuselah's action under way (`GameState::acting`, an
+  action card's effects resolving with the action out of `Engine::action`).
 - Jungle Hunting Ground: `Effect::AddCounterBelow(n)` and
   `CountersToTargetBloodFed` (the counters as blood, fed either way). The
   Slaughterhouse: `Effect::BurnPreyLibraryTop`. Secret Passage's
@@ -3642,6 +3843,15 @@ CryptAlly}`.
   `GameState::continue_presses_vs`, banked as `combat_continue_presses` by
   `init_side`), `ControllersWeaponStrikeDamage` (Mass Reality, in
   `combat::strike_plus` beside Janni's weapon bonus).
+
+- Carrion Coffin: `Effect::HostMayUnlockForBlood(n)`, an `EndOfTurn` rider
+  pushing `Interrupt::MayUnlock { blood }`; it is asked after the turn has
+  passed, so the next Methuselah's vampire, unlocked by then, is asked
+  nothing.
+- Charnas the Imp: `Effect::ImmuneToHostDamage` (a marker on its mode),
+  read by `GameState::immune_to_employer` where an effect damages a
+  retainer (`TargetRetainerBurnsLife`, Body of Sun's own-side retainer
+  damage): its employer's damage skips it, the action still successful.
 
 ### 6.12 Printed vampire text
 
@@ -3813,19 +4023,20 @@ CryptAlly}`.
   Edge, not once they are ousted; `Stat::BurnsHavensReceived` (Lynn Thompson)
   burns a `Label::Haven` card on her in `settle_bound_burns`, however it came;
   `Stat::WeaponDamageImmune` (Mictlantecuhtli,
-  `GameState::weapon_damage_immune`): a weapon's strike lands nothing on him
-  in `resolve_strikes` (inflicted, not successfully: `CombatCtx::immune_hit`
-  counts it for an "inflicts", rules-qa 116.138; its added damage too; his
-  retainers still hit), nor a Ghoul Retainer's weapon use, nor Talbot's
-  Chainsaw's unlock damage (`MinionPurpose::WeaponDamage`, picked by a weapon's
+  `GameState::weapon_damage_immune`, given the weapon: a borne
+  `Modifier::MeleeWeaponDamageImmune` only for a printed melee weapon, Werewolf
+  Pack): a weapon's strike lands nothing on him in `resolve_strikes` (inflicted,
+  not successfully: `CombatCtx::immune_hit` counts it for an "inflicts",
+  rules-qa 116.138; its added damage too; his retainers still hit), nor a Ghoul
+  Retainer's weapon use, nor Talbot's Chainsaw's unlock damage
+  (`MinionPurpose::WeaponDamage`, picked by a weapon's
   `ControllerChoosesMinionDamaged`), while a weapon's own damage on its bearer
   stays environmental; `Stat::OwnReadyVampiresGainOnDiablerie` in
   `diablerie_burns`, before the blood hunt, printed or borne (Codex of the
-  Damned, with `Stat::OwnYoungerVampiresMasterOnDiablerie`: a
-  `DisciplineSearch` each, the younger read before the victim burns; not
-  under an equipment bar); `R::DirectedAtThisVampire` (MacAlister:
-  `PrintedCtx::target_minions` holds the text's vampire);
-  `ControlTerm::UntilMinionPhaseEnd` (Miguel Cordovera, an
+  Damned, with `Stat::OwnYoungerVampiresMasterOnDiablerie`: a `DisciplineSearch`
+  each, the younger read before the victim burns; not under an equipment bar);
+  `R::DirectedAtThisVampire` (MacAlister: `PrintedCtx::target_minions` holds the
+  text's vampire); `ControlTerm::UntilMinionPhaseEnd` (Miguel Cordovera, an
   `Actor::HostControllersPredator` ability:
   `Minion::temp_until_minion_phase_end`, returned by
   `Engine::minion_phase_controls_end` as the minion phase ends, a cut-short one
@@ -4174,23 +4385,23 @@ CryptAlly}`.
   directed action (`settle_commands`, LSJ 20040518-2). Weapons held, never used:
   `GameState::weapon_unusable` (`Stat::CannotUseWeapons`: Howler;
   `OpponentsNoWeapons` against `GameState::combatants`, set before the sides
-  read their cards: Count Germaine; `HostNoMeleeWeapons`: Erosion) masks the
-  weapon's strikes and abilities in `ability_gate` and its layers in
-  `layer_active` (a press, a hunt bar, a Discipline: LSJ 20040608, PIB 20110928;
-  rules-qa 124.252), its riders still firing (the Chainsaw's bite); "after he
-  burns a vampire with a contract on them"
-  (`Requirement::ActorBurnedContracted`: `CombatCtx::burned_contracted`,
-  `ActionCtx::burned_contracted`, read as it burns, `GameState::bears_contract`)
-  and a library-only master search onto the host
-  (`Effect::SearchDisciplineMasterOntoHost`, `Interrupt::DisciplineSearch {
-  library_only }`: Husamettin); pool given to a target minion's controller
-  (`Effect::GivePoolToTargetController`: Intisar); a weapon equipped from hand
-  as a vampire leaves the uncontrolled region (`Effect::EquipFromHandOnEntry`,
-  `Interrupt::EquipFromHandOnEntry` raised by `vampire_entered_from(..,
-  from_uncontrolled)` in `slot_to_ready` only, its contests staged after: Jack
-  Dawson); a granted action's research counter (`HostResearchCounter` in
-  `Granted::Own`: Kanimana Belghazi); Akram's and Jalal Sayad's
-  `COMBAT_AGAIN_ONCE_EACH_TURN`. Counters from a granted action
+  read their cards: Count Germaine; `HostNoMeleeWeapons`: Erosion;
+  `HostNoRangedWeapons`: Gargoyle Slave) masks the weapon's strikes and
+  abilities in `ability_gate` and its layers in `layer_active` (a press, a hunt
+  bar, a Discipline: LSJ 20040608, PIB 20110928; rules-qa 124.252), its riders
+  still firing (the Chainsaw's bite); "after he burns a vampire with a contract
+  on them" (`Requirement::ActorBurnedContracted`:
+  `CombatCtx::burned_contracted`, `ActionCtx::burned_contracted`, read as it
+  burns, `GameState::bears_contract`) and a library-only master search onto the
+  host (`Effect::SearchDisciplineMasterOntoHost`,
+  `Interrupt::DisciplineSearch { library_only }`: Husamettin); pool given to a
+  target minion's controller (`Effect::GivePoolToTargetController`: Intisar); a
+  weapon equipped from hand as a vampire leaves the uncontrolled region
+  (`Effect::EquipFromHandOnEntry`, `Interrupt::EquipFromHandOnEntry` raised by
+  `vampire_entered_from(.., from_uncontrolled)` in `slot_to_ready` only, its
+  contests staged after: Jack Dawson); a granted action's research counter
+  (`HostResearchCounter` in `Granted::Own`: Kanimana Belghazi); Akram's and
+  Jalal Sayad's `COMBAT_AGAIN_ONCE_EACH_TURN`. Counters from a granted action
   (`Effect::ActorCounter`, `TargetCounter` in `Granted::Own`, through
   `GameState::add_minion_counter`); a clan from counters
   (`Minion::counter_clan`, set by `GameState::settle_counter_clans` against the
@@ -4226,11 +4437,47 @@ CryptAlly}`.
   entered this action or taken, not pinned nor a location;
   `Requirement::ActingGotEquipment`, `TargetHoldsActionEquipment`,
   `Effect::ActionEquipmentToTarget` through `move_card_onto`: Reg Driscoll).
+- Round 36's Sabbat vampires: Angela Decker's
+  `Stat::ControllerBurnsPoolIfBurnedInCombat` beside Mr. Noir's in
+  `burned_in_combat_gift`, through `burn_pool_batch` (an oust at once).
+  Dominique G2's vandal counters are `CardInPlay::vandal`, apart from the
+  card's own `counters` (a counter's type is game state, LSJ 20011126):
+  `Effect::VandalCounterOnTargetCard` adds one, and `settle_bound_burns` burns
+  a card in play at `vandal >= GameState::location_cost(c).max(1)` while a
+  minion printing `Stat::VandalBurns` is in play (torpor too), caused by her;
+  `location_cost` (pool, else blood, less `location_discount`) is
+  `GainPoolTargetCardCost`'s too; the api tells them (`InPlayView::vandal`,
+  `Event::VandalCounters`). Idalia's `Minion::equip_action_this_turn` (any
+  equip action of hers, one equipping nothing too, set beside
+  `equipped_this_turn`) for `Requirement::ActorEquipActionThisTurn`. Rigby's
+  `Stat::FailedBlockBloodToPredatorsBishop`: `Engine::failed_block_feeds`, as
+  blocks end without her block (`ActionState::Open` → `Declined`, or another
+  minion's block in `blocked`, before its riders), once an action
+  (`ActionCtx::failed_block_fed`), the acting vampire Sabbat then; her
+  controller picks the bishop (`MinionPurpose::BloodToBishopNotFull`, the
+  predator's, torpid too, below capacity; none: not asked). Stravinsky's
+  `Requirement::TargetSeatControlsYoungerReadyClan`, Talley's
+  `DirectedAtYourOtherMinion` (any one target, not himself). Violet Tremain's
+  `Stat::HandStrikeShrinksCapacity`: one hand strike's damage left after
+  prevention, at least its n, on a vampire, recorded in
+  `CombatCtx::shrink_at_end` (once a combat) and paid as `capacity_less` in
+  `close_combat`, before a Psyche! combat (LSJ 20020915).
 
 ### 6.13 Equipment
 
 `plays.rs`, `actions.rs`.
 
+- Shackles of Enkidu: `Effect::BecomeOnOpposing` puts the card on the
+  opposing combatant as its windowless mode (`become_on`; burned on one
+  with no equipment), still equipment (`Effect::KeepsCardType`, read by
+  `cards::became`), controlled by its user's controller, its last one once
+  the user has left play (`ControllerFollowsUser` in `card_controller`,
+  `CardInPlay::by`; the user leaving play, the card's controller set to
+  its controller then and unlinked: `GameState::users_last_controller`, at
+  each vampire's leaving: burn, removal, crypt bottom, banishment, a held
+  vampire, its controller's oust).
+  Reliquary: Shango Remains' entry: `Interrupt::RemoveClanVampireOrBurn`
+  (`put_equipment` runs the mode's effects, however it enters).
 - Equip from hand: +1 stealth plus printed, cost at resolution (unpayable or no
   longer holdable: fizzle), NRA by name. From another own minion
   (`EquipFrom`): free, no requirement check, each taken card's equip stealth
@@ -4631,6 +4878,8 @@ CryptAlly}`.
   (`Terms::CopiesControlled`, …) or, beside terms that name a card,
   `CardDef::x_counts` (`XCount::CopiesInOwnAsh`: Sibyl's Tongue), read
   where the play is offered and again as an action card's cost is paid.
+- `Modifier::ControllerMasterSurcharge` (Walks-With-Might) in
+  `cards::pool_cost`: its controller's master cards.
 - An action's own reductions: Charisma's layer and Erichtho's printed
   `Stat::ActionRecruitCostOff`, both in `GameState::recruit_discount`, read
   only where the recruit action pays (not Piper's recruit, LSJ 20090115-1).
@@ -4759,6 +5008,10 @@ CryptAlly}`.
   `printed_cost_off_x` for a played mode requiring any Discipline;
   `Effect::HandSizeThisAction` on the seat's timed `Expiry::Action`,
   expired with the action's scope.
+
+- `CostSource::HostCounters { discipline }`: Fatuus Mastery's counters on
+  its host's [chi] cards, Masochism's (`None`) on any card its host plays,
+  an X cost too.
 
 ### 6.16 Events
 

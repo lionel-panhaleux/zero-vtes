@@ -1,6 +1,6 @@
-/* zvtes protocol 2.36.0 (docs/protocol.md): generated from
+/* zvtes protocol 2.37.0 (docs/protocol.md): generated from
  * crates/api/schema.json by scripts/gen_ts.py, do not edit. */
-export const PROTOCOL_VERSION = '2.36.0'
+export const PROTOCOL_VERSION = '2.37.0'
 
 /**
  * A command as sent: an optional client id, echoed by an `error` it
@@ -865,6 +865,11 @@ export type Event = {
         effect?: boolean
         kind: 'leaves_play'
         minion?: MinionKind | null
+        /**
+         * Such an effect on no minion (Deploy the Hand's target counter):
+         * the Methuselah whose `in_play` it leaves.
+         */
+        seat?: number | null
         to?: Zone | null
     }
     | {
@@ -879,6 +884,13 @@ export type Event = {
         delta: number
         kind: 'counters'
         slot?: SlotRef | null
+    }
+    | {
+        cause?: Cause | null
+        copy: number
+        delta: number
+        kind: 'vandal_counters'
+        vandal: number
     }
     | {
         copy: number
@@ -1034,6 +1046,8 @@ export type InPlayView = {
     locked: boolean
     /** Cards stored on it (face down ones hidden to others), top last. */
     stored?: Card[]
+    /** Vandal counters (Dominique), apart from its own. */
+    vandal?: number
 }
 
 /** The answer to `join`. */
@@ -1489,6 +1503,8 @@ export type Purpose =
     | 'burn_copies_pick'
     | 'replace_from_ash'
     | 'may_burn_instead_of_unlock'
+    | 'may_burn_ally_for_location'
+    | 'counter_destination'
     | 'may_burn_weapon'
     | 'may_set_next_range'
     | 'block_would_succeed'
@@ -1539,6 +1555,8 @@ export type Purpose =
     | 'prey_replacement'
     | 'equip_from_hand_on_entry'
     | 'name_clan'
+    | 'time_auction'
+    | 'remove_clan_vampire_or_burn'
     | 'unknown'
 
 export type Range = 'close' | 'long' | 'unknown'

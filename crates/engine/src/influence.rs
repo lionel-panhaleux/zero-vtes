@@ -755,13 +755,26 @@ impl Engine {
     }
 
     /// Merge `m` with crypt card `card` (rulebook "Advanced"): the advanced
-    /// card on top, its sect taking over any other (advanced rules 5.1.2).
+    /// card on top, its sect taking over any other (advanced rules 5.1.2); a
+    /// title it now claims contested if another claims it (rulebook
+    /// "Contested Titles"), else effective (Sela G2, LSJ 20031117).
     pub(crate) fn merge(
         &mut self,
         m: crate::ids::MinionId,
         card: u16,
         copy: crate::copies::CopyId,
     ) {
+        let (before_claimed, before) = (self.state.claimed_title(m), self.state.title_of(m));
+        self.merge_cards(m, card, copy);
+        if self.state.claimed_title(m) != before_claimed {
+            self.enter_title_contest(m);
+            if !self.state.minions[m.index()].title_contested {
+                self.title_became_effective(m, before);
+            }
+        }
+    }
+
+    fn merge_cards(&mut self, m: crate::ids::MinionId, card: u16, copy: crate::copies::CopyId) {
         let v = &mut self.state.minions[m.index()];
         let own = (v.crypt_card().expect("a crypt vampire"), *v.copy);
         let ((adv, adv_copy), (base, base_copy)) = if CRYPT[card as usize].adv {

@@ -533,6 +533,7 @@ impl Build<'_> {
             controller: st.card_controller(CardId(i as u32)).0,
             locked: c.locked,
             counters: c.counters,
+            vandal: c.vandal.0,
             contested: c.contested,
             stored: self.pile(&c.stored, false),
         }
@@ -900,6 +901,12 @@ pub(crate) fn strike(k: Sk, card: Option<u32>) -> Strike {
             s.ranged = true;
             StrikeKind::Damage
         }
+        // Machine Blitz, Up Yours!: a damage strike, its amount told live.
+        Sk::ChosenWeaponDamage { .. } => {
+            s.ranged = true;
+            StrikeKind::Damage
+        }
+        Sk::ChosenWeaponPoolCost => StrikeKind::Damage,
     };
     s
 }

@@ -1041,9 +1041,10 @@ impl Engine {
     /// shuns; a haven on Lynn Thompson; the vampire under an Infernal Familiar
     /// with more counters than its capacity; a card with as many counters as
     /// the Methuselahs in the game (Strained Vitae Supply); a mortal under
-    /// Mercy for Seth; Glass Walker Pact. Read with them: The Treatment's
-    /// damage on its prince's unlock, Betrayer's `against` following its
-    /// chosen.
+    /// Mercy for Seth; Glass Walker Pact; a location with vandal counters
+    /// reaching its cost while a Dominique G2 is in play. Read with them: The
+    /// Treatment's damage on its prince's unlock, Betrayer's `against`
+    /// following its chosen.
     fn settle_bound_burns(&mut self) {
         for c in self.failed_block_burns() {
             self.burn_card_in_play(c);
@@ -1256,6 +1257,35 @@ impl Engine {
                 continue;
             }
             self.burn_card_in_play(id);
+        }
+        // Dominique G2: her text, while she is in play (in torpor too); the
+        // cost read now, at least 1 (LSJ 20001118).
+        if self.state.printed_in_play(cards::Stat::VandalBurns) {
+            let st = &self.state;
+            let dominique = (0..st.minions.len())
+                .map(|i| MinionId(i as u32))
+                .find(|&m| {
+                    st.minions[m.index()].present()
+                        && st.printed_mod(m, cards::Stat::VandalBurns, Default::default()) > 0
+                });
+            if let Some(d) = dominique {
+                let vandalized: Vec<CardId> = (0..st.cards.len())
+                    .map(|i| CardId(i as u32))
+                    .filter(|&c| {
+                        let card = &st.cards[c.index()];
+                        card.present()
+                            && card.vandal.0 > 0
+                            && card.vandal.0 >= st.location_cost(c).max(1)
+                    })
+                    .collect();
+                // Her controller's card burning it: a Guardian Ghoul saving it
+                // leaves it at its cost, offered again (rules-qa 128.43).
+                let by = st.minions[d.index()].owner;
+                let cause = crate::notes::Cause::Effect(crate::notes::Source::Minion(d));
+                for c in vandalized {
+                    self.caused(cause, |e| e.burn_location_by(c, by));
+                }
+            }
         }
     }
 
@@ -1609,8 +1639,10 @@ impl Engine {
                 continue;
             }
             if matches!(self.flow, Flow::GameOver) {
-                // An action the game's end cut short ends with it, its card
-                // placed as it would have been.
+                // An action and a combat the game's end cut short end with
+                // it (rules-qa 45.4), the action's card placed as it would
+                // have been.
+                self.cut_combat();
                 self.place_action_card();
                 self.drop_action();
                 // Gambit Accepted: its victory points to its standing player.
@@ -2441,6 +2473,7 @@ impl Engine {
     pub(crate) fn minion_to_crypt_bottom(&mut self, m: MinionId) {
         self.titled_leaving(&[m]);
         self.about_to_leave_ready(&[m]);
+        self.state.users_last_controller(m);
         let v = &mut self.state.minions[m.index()];
         v.in_play = false;
         v.clear_blood();
@@ -2600,8 +2633,8 @@ impl Engine {
     }
 
     /// Burned in combat against `foe`: Hector Trelane's pool to `foe`'s
-    /// controller, Mr. Noir's to his own (a blood hunt's burn in it too, LSJ
-    /// 20091210); Aziz's counter on `foe`.
+    /// controller, Mr. Noir's to his own, Angela Decker's burned from hers (a
+    /// blood hunt's burn in it too, LSJ 20091210); Aziz's counter on `foe`.
     pub(crate) fn burned_in_combat_gift(&mut self, m: MinionId, foe: MinionId) {
         let outer = self.begin_cause(Cause::Effect(crate::notes::Source::Minion(m)));
         let gift = self.state.printed_mod(
@@ -2639,6 +2672,18 @@ impl Engine {
         if own > 0 {
             let s = self.state.minions[m.index()].owner;
             self.state.gain_pool(s, own);
+        }
+        // Angela Decker: "burn 2 pool", her controller as she burns, an oust
+        // read at once (Sandra White's burn).
+        let n = self.state.printed_mod(
+            m,
+            cards::Stat::ControllerBurnsPoolIfBurnedInCombat,
+            Default::default(),
+        );
+        if n > 0 {
+            let mut loss = vec![0; self.state.seats.len()];
+            loss[self.state.minions[m.index()].owner.index()] = n;
+            self.burn_pool_batch(&loss);
         }
         // Aziz, Unre: a counter on the vampire in combat with it, even if it
         // left in the same event (advanced rules §6.4.4).
@@ -2914,6 +2959,7 @@ impl Engine {
         }
         self.titled_leaving(&[m]);
         self.about_to_leave_ready(&[m]);
+        self.state.users_last_controller(m);
         {
             let v = &mut self.state.minions[m.index()];
             v.in_play = false;
@@ -3650,6 +3696,7 @@ impl Engine {
     /// not burned, so no burn rider fires.
     pub(crate) fn remove_from_game(&mut self, m: MinionId) {
         self.about_to_leave_ready(&[m]);
+        self.state.users_last_controller(m);
         let v = &mut self.state.minions[m.index()];
         v.in_play = false;
         v.corruption.clear();
@@ -4070,12 +4117,14 @@ impl Engine {
                 self.state.optional_action = false;
                 self.state.in_minion_phase = true;
                 self.state.in_master_phase = crate::state::Sparse(0);
+                self.minion_phase_start_riders();
                 self.flow = Flow::MinionPhase
             }
             Flow::MinionPhase => {
                 self.end_minion_phase();
                 // "During your influence phase" abilities: once per phase.
                 self.state.phase_uses.clear();
+                self.state.phase_uses_on.0.clear();
                 let a = self.state.active;
                 let earned = transfers_for_turn(self.state.turn, self.state.format)
                     + self.state.transfer_bonus(a)
@@ -4190,6 +4239,42 @@ impl Engine {
                         if let Some(m) = self.state.cards[id.index()].bearer() {
                             let card = Cause::Effect(Source::Card(id));
                             self.caused(card, |e| e.state.burn_blood(m, n));
+                        }
+                    }
+                    cards::Effect::HeldVampireToReadyAtCapacity => {
+                        let c = &self.state.cards[id.index()];
+                        let Some((v, copy, _)) = c.held_vampire.filter(|_| c.present()) else {
+                            continue;
+                        };
+                        if c.counters < crate::crypt::CRYPT[v as usize].capacity {
+                            continue;
+                        }
+                        let blood = c.counters;
+                        self.state.cards[id.index()].held_vampire = None;
+                        let forced = self.state.controls_copy(s, v);
+                        let m = self.add_minion(s, v, blood, false);
+                        self.state.minions[m.index()].copy = copy;
+                        self.vampire_entered(s, m, v, forced);
+                        self.burn_card_in_play(id);
+                    }
+                    other => self.apply_rider_effect(id, other, hook),
+                }
+            }
+        }
+    }
+
+    /// The active Methuselah's minion phase begins: its cards' riders, a
+    /// torpid host fed (Faithful Servant), mandatory.
+    fn minion_phase_start_riders(&mut self) {
+        let s = self.state.active;
+        let hook = cards::Hook::MinionPhaseStart;
+        for (id, r) in self.fired_riders(hook, &HookAt::of(s)) {
+            for &e in r.effects {
+                match e {
+                    cards::Effect::AddHostBlood(n) => {
+                        if let Some(m) = self.state.cards[id.index()].bearer() {
+                            let card = Cause::Effect(Source::Card(id));
+                            self.caused(card, |e| e.state.gain_blood(m, n));
                         }
                     }
                     other => self.apply_rider_effect(id, other, hook),
@@ -4315,6 +4400,7 @@ impl Engine {
                     seat,
                     minion: MinionId(i as u32),
                     once_each_turn: false,
+                    blood: 0,
                 });
             }
         }
@@ -4710,6 +4796,21 @@ impl Engine {
             .iter()
             .map(|&(s, pred)| (pred, self.gambits_of(s)))
             .collect();
+        // Political Seizure: an ousted Methuselah yields all, the seized
+        // cards taken (LSJ 19980811).
+        for &s in seats {
+            let seized: Vec<(CardId, CardId)> = (0..self.state.cards.len())
+                .map(|i| CardId(i as u32))
+                .filter(|&c| {
+                    self.state.cards[c.index()].in_play && self.state.card_controller(c) == s
+                })
+                .filter_map(|c| Some((c, self.seizer_of(c)?)))
+                .filter(|&(_, by)| !seats.contains(&self.state.card_controller(by)))
+                .collect();
+            for (c, by) in seized {
+                self.seize(c, by);
+            }
+        }
         let oust = Cause::Effect(Source::Rule(Rule::Oust));
         for &s in seats {
             self.caused(oust, |e| e.remove_seat(s));
@@ -4891,6 +4992,9 @@ impl Engine {
         // (owner, 2026-09-06).
         let leaving: Vec<MinionId> = self.state.minions_of(s).collect();
         self.about_to_leave_ready(&leaving);
+        for &m in &leaving {
+            self.state.users_last_controller(m);
+        }
         for m in &mut self.state.minions {
             if m.owner == s {
                 m.in_play = false;
@@ -4948,6 +5052,7 @@ impl Engine {
         self.state.red_list_marks.clear();
         self.state.blind_spots.clear();
         self.state.clan_block_bans.0.clear();
+        self.state.blocker_clan_bans.0.clear();
         self.state.turn_peeks.0.clear();
         self.state.chosen_this_turn.clear();
         self.state.clan_bleed_this_turn.clear();
@@ -5127,6 +5232,7 @@ impl Engine {
             .collect();
         self.state.unlock_marks = keep;
         self.state.phase_uses.clear();
+        self.state.phase_uses_on.0.clear();
         self.state.turn_uses.clear();
         self.state.veil_superior = false;
         // "Do not replace until your next unlock phase": drawn before
@@ -5148,6 +5254,7 @@ impl Engine {
             m.recruited_ally_this_turn = false;
             m.hired_this_turn = crate::state::Unhashed(false);
             m.equipped_this_turn.0.clear();
+            m.equip_action_this_turn = crate::state::Unhashed(false);
             m.expelled = false;
             m.hunting_ground_fed = false;
             m.conviction_played = false;
@@ -5282,6 +5389,7 @@ impl Engine {
                     seat: s,
                     minion: id,
                     once_each_turn: false,
+                    blood: 0,
                 });
                 continue;
             }
@@ -5294,7 +5402,22 @@ impl Engine {
                     cards::Modifier::HostBloodToUnlock(n) => n,
                     _ => 0,
                 })
-                .sum();
+                .sum::<u8>()
+                // Whispers of the Nictuku: every vampire of the clan, read
+                // live.
+                + self
+                    .state
+                    .in_play_layers()
+                    .map(|l| match l.modifier {
+                        cards::Modifier::ClanBloodToUnlock { clan, n }
+                            if self.state.minions[i].is_vampire()
+                                && self.state.minions[i].clan() == Some(clan) =>
+                        {
+                            n
+                        }
+                        _ => 0,
+                    })
+                    .sum::<u8>();
             if toll > 0 && self.state.minions[i].locked {
                 let v = &self.state.minions[i];
                 if v.is_vampire() && v.blood >= toll {
@@ -5514,7 +5637,7 @@ mod tests {
     #[test]
     fn crypt_data_is_complete() {
         // The 200 V5 vampires, then the owner's legacy additions.
-        assert_eq!(CRYPT.len(), 1756);
+        assert_eq!(CRYPT.len(), 1820);
         assert_eq!(PRECONS.len(), 14);
         for (name, list) in PRECONS.iter() {
             let n: u32 = list.iter().map(|&(_, k)| k as u32).sum();

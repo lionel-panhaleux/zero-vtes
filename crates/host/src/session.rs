@@ -394,10 +394,22 @@ impl Session {
             }
             self.snapshots.clear();
         }
-        if !told.is_empty() {
-            let faces = crate::narrate::faces(&self.engine);
-            for t in &mut told {
-                t.faces = faces.clone();
+        // A minion merged in this run (Epiphany's acting vampire) is named
+        // as it was by the facts before its merge.
+        let before = self.mark.as_ref().map(|m| m.faces.clone());
+        let mut faces = now.faces.clone();
+        for t in told.iter_mut().rev() {
+            t.faces = faces.clone();
+            if let Fact::Zoned {
+                to: Place::Minion { id, merged: true },
+                ..
+            } = t.fact
+            {
+                if let Some(&was) = before.as_ref().and_then(|b| b.get(id as usize)) {
+                    let mut f = faces.to_vec();
+                    f[id as usize] = was;
+                    faces = f.into();
+                }
             }
         }
         self.told.extend(told);

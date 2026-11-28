@@ -225,6 +225,9 @@ pub struct InPlayView {
     pub locked: bool,
     #[serde(default, skip_serializing_if = "is_zero")]
     pub counters: u8,
+    /// Vandal counters (Dominique), apart from its own.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub vandal: u8,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub contested: bool,
     /// Cards stored on it (face down ones hidden to others), top last.

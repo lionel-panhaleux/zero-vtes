@@ -1,7 +1,7 @@
 //! The checked-in contract files are current (`cargo test -p zvtes-api
 //! --features schema`): `schema.json` and `openapi.json` what the types
 //! generate (regenerate with the `schema` example), protocol §2's client
-//! the runnable script.
+//! the runnable script, the page's version the crate's.
 #![cfg(feature = "schema")]
 
 #[test]
@@ -35,5 +35,18 @@ fn the_minimal_client_is_the_runnable_one() {
     assert!(
         doc[start..end] == *script.trim_end(),
         "docs/protocol.md §2's client differs from scripts/minimal_client.py"
+    );
+}
+
+/// docs/protocol.md's "Version **X**" is `PROTOCOL_VERSION`.
+#[test]
+fn the_pages_version_is_the_protocols() {
+    let doc = include_str!("../../../docs/protocol.md");
+    let at = doc.find("Version **").expect("the page's version") + "Version **".len();
+    let end = doc[at..].find("**").expect("its end") + at;
+    assert_eq!(
+        &doc[at..end],
+        zvtes_api::PROTOCOL_VERSION,
+        "docs/protocol.md's version line"
     );
 }

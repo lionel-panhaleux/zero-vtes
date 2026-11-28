@@ -6,6 +6,40 @@ server runs.
 `python3 scripts/schema_compat.py` lists what a schema change adds or
 removes; its `--check` fails a removal without a major version.
 
+## 2.37.0
+
+- Round 36 adds the `Purpose` ids `may_burn_ally_for_location` (Guardian
+  Ghoul: another Methuselah's card would burn `seat`'s location `card`:
+  one of their Guardian Ghouls burned instead, `burn_in_play`, or the
+  location, `pass`), `counter_destination` (Goth Band: the card `seat`
+  controls its counter goes to, named as the action is announced,
+  `choose_card`), `time_auction` (Malkavian Time Auction: `seat` bids pool
+  for control of `minion` or `card`, `set_x`, above `about.seat`'s high
+  bid of `about.n` if any, or passes) and `remove_clan_vampire_or_burn`
+  (Reliquary: Shango Remains entering play: a vampire of `seat`'s ash heap
+  removed from the game, `ash_vampire`, or for `about.n` pool one of the
+  uncontrolled region, `slot`, or `card` burned, `pass`). No id removed.
+- The `about.detail` values `blood_to_bishop` (Rigby: `about.n` blood
+  to a bishop below capacity, the minion chosen), `contested_card` (Thanks
+  for the Donation's play terms: the contested card chosen) and
+  `yields_contest` (Praxis Solomon's terms: the Methuselah yielding
+  `about.card`).
+- The event `vandal_counters` (`copy`, `delta`, `vandal`, `cause`?) and the
+  in-play card's `vandal`: the vandal counters on a location (Dominique),
+  apart from its own `counters`.
+- `leaves_play` gains `seat`?: a lasting effect on no minion (Deploy the
+  Hand's target counter), the Methuselah whose `in_play` it leaves; an
+  option's effect on such an effect names no copy.
+- A card in a contest on a minion taken is told its new `controller`; a
+  vampire put into another seat's ready region from its own uncontrolled
+  one (Parmenides) has that region's seat as its `owner`; the events of a
+  run before a merge (Epiphany on the acting vampire) name the minion as it
+  was; a ghoul `token` (Absimiliard's Army) is nameless, its `name` empty.
+- An option's effects tell three more: Twisting the Knife's damage as
+  `damage` `detail: after_prevention`, Mehemet of the Ahl-i-Batin's burn as
+  `blood` −n `on: target` `detail: target_host`, and Summon the Abyss's as
+  `blood` −n `detail: each_ready_vampire`.
+
 ## 2.36.0
 
 - Round 35 adds the `Purpose` ids `may_gain_pool_for_card` (The Realm of

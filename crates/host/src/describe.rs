@@ -294,7 +294,8 @@ fn found_in(e: &Engine, req: &DecisionRequest) -> Option<ZoneRef> {
             | Interrupt::NameTargetAshCard { of: seat, .. }
             | Interrupt::StoreFromAshOf { from: seat, .. }
             | Interrupt::PlayedCardToHand { seat, .. }
-            | Interrupt::ExchangeLooked { of: seat, .. },
+            | Interrupt::ExchangeLooked { of: seat, .. }
+            | Interrupt::RemoveClanVampireOrBurn { seat, .. },
         ) => return at(seat, Zone::AshHeap),
         Some(Interrupt::StorePreyAsh { seat, .. }) => return at(e.state.prey(seat), Zone::AshHeap),
         // Khazar's Diary: the heap chosen first, any Methuselah's.
@@ -331,6 +332,10 @@ fn found_in(e: &Engine, req: &DecisionRequest) -> Option<ZoneRef> {
     }
     if let Some(p) = e.play_terms() {
         let terms = zvtes::cards::lookup(p.card).and_then(|d| d.modes[p.mode as usize].terms);
+        // Shock Troops: the player's hand.
+        if matches!(terms, Some(Terms::XHandCards(_))) {
+            return at(p.seat, Zone::Hand);
+        }
         let heap = match (p.ash, p.target) {
             (Some((s, _)), _) => s,
             (None, T::Seat(t)) if terms == Some(Terms::HoldCardOfTarget) => t,
@@ -464,7 +469,10 @@ fn effects_of(
                 AbilitySource::Card(c) => {
                     let k = &st.cards[c.index()];
                     let abilities = zvtes::cards::lookup(k.card).map_or(&[][..], |d| d.abilities);
-                    (abilities, k.host.map(|m| x.minion(m)), Some(x.card(c)))
+                    // A lasting effect whose card is in the ash heap (Deploy
+                    // the Hand's target counter, its burn): no copy.
+                    let card = (!k.effect_only).then(|| x.card(c));
+                    (abilities, k.host.map(|m| x.minion(m)), card)
                 }
                 AbilitySource::Vampire(m) => {
                     let v = &st.minions[m.index()];
@@ -822,7 +830,9 @@ fn asked(x: &Ctx<impl Names>, i: Interrupt, choice: &Choice) -> Vec<Effect> {
             P::EquipFoundOn { .. } => chosen(EffectKind::Move),
             P::Rearrange(_) => chosen(EffectKind::Move),
             P::BloodTo { n: d, .. } => n(-(d as i32), chosen(EffectKind::Blood)),
-            P::BloodFromTo { n: d, .. } => n(d as i32, chosen(EffectKind::Blood)),
+            P::BloodFromTo { n: d, .. } | P::BloodToBishopNotFull { n: d, .. } => {
+                n(d as i32, chosen(EffectKind::Blood))
+            }
             P::GuessChosen { pool, .. } => Effect {
                 n: Some(-(pool as i32)),
                 detail: Some("guess".into()),
@@ -977,6 +987,32 @@ fn asked(x: &Ctx<impl Names>, i: Interrupt, choice: &Choice) -> Vec<Effect> {
             copy: Some(x.minion(minion)),
             ..Effect::new(EffectKind::Burn)
         }],
+        // Guardian Ghoul: the location burned, or the ghoul instead (and
+        // the location still, if emptied: LSJ 20001121).
+        (Interrupt::MayBurnAllyForLocation { location, .. }, Choice::Pass) => vec![Effect {
+            copy: Some(x.card(location)),
+            ..Effect::new(EffectKind::Burn)
+        }],
+        (
+            Interrupt::MayBurnAllyForLocation {
+                location, emptied, ..
+            },
+            Choice::BurnInPlay { card },
+        ) => {
+            let mut v = vec![Effect {
+                copy: Some(x.card(CardId(card))),
+                ..Effect::new(EffectKind::Burn)
+            }];
+            v.push(Effect {
+                copy: Some(x.card(location)),
+                ..Effect::new(if emptied {
+                    EffectKind::Burn
+                } else {
+                    EffectKind::Keep
+                })
+            });
+            v
+        }
         // A card burned unless its pool is paid.
         (Interrupt::PayOrBurn { card, .. }, Choice::Pass) => vec![Effect {
             copy: Some(x.card(card)),
@@ -1462,6 +1498,11 @@ pub fn about(e: &Engine, req: &DecisionRequest, names: &impl Names) -> Option<Ab
                 minion: m(minion),
                 ..a()
             },
+            I::MayBurnAllyForLocation { location, .. } => About {
+                card: card(location),
+                ..a()
+            },
+            I::CounterDestination { .. } => a(),
             I::CombatStandIn {
                 card: c, replaced, ..
             } => About {
@@ -1500,6 +1541,24 @@ pub fn about(e: &Engine, req: &DecisionRequest, names: &impl Names) -> Option<Ab
             },
             I::BoonAuction { target, high, .. } => About {
                 seat: Some(target.0),
+                n: high.map(|(_, b)| b),
+                ..a()
+            },
+            I::RemoveClanVampireOrBurn { card: c, pool, .. } => About {
+                card: card(c),
+                n: Some(pool),
+                ..a()
+            },
+            I::TimeAuction { lot, high, .. } => About {
+                minion: match lot {
+                    zvtes::cards::Target::Minion(t) => m(t),
+                    _ => None,
+                },
+                card: match lot {
+                    zvtes::cards::Target::Card(c) => card(c),
+                    _ => None,
+                },
+                seat: high.map(|(s, _)| s.0),
                 n: high.map(|(_, b)| b),
                 ..a()
             },
@@ -1707,6 +1766,9 @@ pub fn about(e: &Engine, req: &DecisionRequest, names: &impl Names) -> Option<Ab
                     P::CancelManeuver(_) => ("cancel_maneuver", None, None, None),
                     P::BloodFromTo { n: d, clan: k, .. } => {
                         ("blood_from_to", Some(k), None, Some(d))
+                    }
+                    P::BloodToBishopNotFull { n: d, .. } => {
+                        ("blood_to_bishop", None, None, Some(d))
                     }
                     P::GuessChosen { card: g, pool } => ("guess_chosen", None, card(g), Some(pool)),
                     P::SecessionCity(h) => ("baron_city", None, card(h), None),
@@ -2451,6 +2513,10 @@ pub fn about(e: &Engine, req: &DecisionRequest, names: &impl Names) -> Option<Ab
                         detail: detail("contested_vampire"),
                         ..a()
                     },
+                    Terms::OwnContestedCard => About {
+                        detail: detail("contested_card"),
+                        ..a()
+                    },
                     Terms::EquipFromHand { .. } => match p.named {
                         None => About {
                             detail: detail("equipment"),
@@ -2639,6 +2705,35 @@ pub fn about(e: &Engine, req: &DecisionRequest, names: &impl Names) -> Option<Ab
                     ("lock_chosen", None, None)
                 }
                 (Term::ChooseClan, R::GainPerClanVampire) => ("gain_per_clan", None, None),
+                // Praxis Solomon: the contested card the step is for, by name
+                // (face down).
+                (Term::ChooseYielderPerContest, R::ChosenSeatsYield) => {
+                    let st = &e.state;
+                    let item = *st.contested_groups().get(r.terms.yields.len())?.first()?;
+                    let id = match item {
+                        zvtes::game::Contest::Card(m) => {
+                            let (card, crypt) = crate::view::minion_face(&st.minions[m.index()]);
+                            if crypt {
+                                CRYPT[card as usize].id
+                            } else {
+                                LIBRARY[card as usize].id
+                            }
+                        }
+                        zvtes::game::Contest::Library(c) => {
+                            LIBRARY[st.cards[c.index()].card as usize].id
+                        }
+                        zvtes::game::Contest::Title(_) => return None,
+                    };
+                    return Some(About {
+                        detail: detail("yields_contest"),
+                        card: Some(CardRef {
+                            id: Some(id),
+                            copy: None,
+                            from: None,
+                        }),
+                        ..a()
+                    });
+                }
                 _ => return None,
             };
             Some(About {

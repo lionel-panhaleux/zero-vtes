@@ -77,8 +77,9 @@ rounds, set by set (the `add-cards` skill, the cards board).
   trained on; the singles-only cards (Fall of London, Echoes of Gehenna,
   part of Shadows of Berlin — all the events) are in no precon.
 - **No V5 tenant**: burn replacement, bidding free-for-alls, torpor
-  replacement outside combat (legacy cards serve the last two: Hostile
-  Takeover's bids, Minor Boon; in combat the going-to-torpor step,
+  replacement outside combat (legacy cards serve all three: Reform Body's
+  and Guardian Ghoul's burns replaced, Hostile Takeover's and Malkavian Time
+  Auction's bids, Minor Boon; in combat the going-to-torpor step,
   `Step::GoingToTorpor`, serves Decapitate and Undying Tenacity).
 
 The set list is configuration: extending toward legacy means adding cards and
@@ -512,7 +513,8 @@ Recorded so nobody mistakes them for oversights:
    observational equivalence is an invariant; live-play pacing tells are a client
    concern.
 4. **Deferred windows**: burn replacement, bidding and torpor replacement
-   outside combat — nothing in the pool opens them (§3).
+   outside combat — no V5 card opens them; the legacy cards that do bring
+   their own interrupts, no general window (§3).
 5. **Fixed decklists**: the training decks of §3; deck building is out of v1.
 6. **Tournament scoring as reward**: VPs + GW. Time limit `TURN_LIMIT` = 100
    player turns (owner), checked at the turn boundary, 0.5 VP per
@@ -1194,9 +1196,7 @@ its entry when it ends — the training skill's "A run")
 
 What the engine does not yet do or does only in part, true today.
 
-- **Inert clauses, no pool tenant**: self-damaging weapons (rows n/a); an
-  advanced vampire's [MERGED] text while its base card is not in the pool
-  (rules-qa 104.20).
+- **Inert clauses, no pool tenant**: self-damaging weapons (rows n/a).
 - **Paths in the observations**: the policy sees a vampire's sect, not its
   path, and the networks never follow one (`zvtes_policy::untrained`):
   the next run's, docs/watch.md "The platform opened".
@@ -1229,7 +1229,7 @@ What the engine does not yet do or does only in part, true today.
 
 The objectives still open are the roadmap's (`docs/roadmap.md`).
 
-Definitions: 2215 library, 1226 vampires
+Definitions: 2359 library, 1260 vampires
 
 ## Outlook: deck building (post-v1)
 

@@ -399,6 +399,9 @@ pub fn table(seed: u64, slice: &[&str], extra: &[&str]) -> Engine {
             chosen_clan: Default::default(),
             clan_change: Default::default(),
             title: Default::default(),
+            vandal: Default::default(),
+            contests_as: Default::default(),
+            emptied_by: Default::default(),
         });
     }
     untwin(&mut e);
