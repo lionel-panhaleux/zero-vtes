@@ -76,9 +76,11 @@ Before review, in the change itself:
   fixed, or, when the citation is right (a name that lives on
   elsewhere), said in the commit. Its re-read list (a function whose
   body changed under an unchanged doc, a page line citing a changed
-  function or variant) is gone through: each still true after the
-  change, or fixed. In the shared tree it also reads the other
-  sessions' uncommitted edits: a hit in a file not yours is theirs.
+  function or variant, a line citing a rules-qa item whose line changed:
+  a superseded or narrowed reading's pages, digest entries, ledger rows
+  and comments) is gone through: each still true after the change, or
+  fixed. In the shared tree it also reads the other sessions' uncommitted
+  edits: a hit in a file not yours is theirs.
 
 ## 4. Egress review
 

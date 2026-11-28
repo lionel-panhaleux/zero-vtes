@@ -18,4 +18,4 @@ zvtes-py = { path = "crates/py" }
 server-setup = { git = "https://github.com/lionel-panhaleux/server-setup", tag = "v2.2.1" }
 
 [tool.pytest.ini_options]
-testpaths = ["train/tests"]
+testpaths = ["train/tests", "scripts/tests"]

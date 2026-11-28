@@ -116,15 +116,16 @@ with its board companion), as applied here:
   a third round still blocking goes to the owner; before it, `harness.py
   stale` finds the names the diff removed that a page or a comment still
   cites, the added lines past the width and the stub lines a reflow
-  leaves, and lists what to re-read); `upkeep` (every 20 deleted lines
-  or monthly: eviction over lines, milestones, plan and watch items, the
-  docs review, and the retrospective — the only way the harness changes:
-  the `Friction:` trailers and the sessions' transcripts read, the same
-  friction twice a proposed rule with its evidence and one line of why,
-  lapsed or reasonless rules proposed for removal, nothing added because
-  it seems useful). `scripts/harness.py` counts (size, line age, `due`,
-  orphan pages, milestone tokens: `levels`, the friction since the last
-  pass: `friction`) and checks (`stale`).
+  leaves, and lists what to re-read, a changed rules-qa item's citations
+  among it); `upkeep` (every 20 deleted lines or monthly: eviction over
+  lines, milestones, plan and watch items, the docs review, and the
+  retrospective — the only way the harness changes: the `Friction:`
+  trailers and the sessions' transcripts read, the same friction twice a
+  proposed rule with its evidence and one line of why, lapsed or
+  reasonless rules proposed for removal, nothing added because it seems
+  useful). `scripts/harness.py` counts (size, line age, `due`, orphan
+  pages, milestone tokens: `levels`, the friction since the last pass:
+  `friction`) and checks (`stale`).
 - **Comments are for traps** (docs/engine.md "Comment policy"); no to-do
   comments (`tests/lint.rs`): found work is done now, in the change, or,
   clearly outside its line, goes through `intake`. Before review, a

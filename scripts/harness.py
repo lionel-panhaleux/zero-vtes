@@ -23,7 +23,8 @@ carrying an `Upkeep:` trailer.
         the lines it adds to a wrapped page or a whole-line comment past the
         width, and the stub lines a reflow leaves; then, not failing, what to
         re-read: each function whose body it changes with its doc unchanged,
-        each page line citing a function it changes or a variant it defines;
+        each page line citing a function it changes or a variant it defines,
+        each line citing a rules-qa item whose line it changes;
         `<base>` alone compares the merge-base of `<base>` and HEAD (`stale
         main` on trunk: HEAD) with the working tree (ship step 3)
 """
@@ -725,6 +726,46 @@ def reread(start, end, tree, removed, added):
     return out
 
 
+RULES_QA = "docs/rules-qa.md"
+DIGEST = "docs/rules-digest.md"
+LEDGER = "data/rulings-v5.csv"
+ITEM = re.compile(r"^\*\*(\d+\.\d+)\*\*")
+# `rules-qa 31.2`, `rules-qa 31.2, 32.12`, `rules-qa 122.214/76.10`.
+CITED = re.compile(r"rules-qa ((?:\d+\.\d+(?:, |/|,? and )?)+)")
+NUMBER = re.compile(r"(?<![\d.§])(\d+\.\d+)(?![\d]|\.\d)")
+
+
+def items_cited(tree, removed, added):
+    """(path, line, note) of each line citing a rules-qa item whose line
+    the change rewrites or removes (a superseded or narrowed reading): the
+    pages, the code, the ledger as `rules-qa N.M`, rules-qa, the digest and
+    DESIGN by the number alone too, as they cite items; a new item is no
+    change."""
+    changed = {
+        m.group(1)
+        for path, _r, t in removed
+        if path == RULES_QA and (m := ITEM.match(t))
+    }
+    if not changed:
+        return []
+    touched = {(p, i) for p, i, _t in added}
+    paths = [p for p in tree.paths if p not in HISTORY] + [LEDGER]
+    tree.read_all(paths)
+    out = []
+    for path in paths:
+        bare = path in (RULES_QA, DIGEST, "DESIGN.md")
+        for i, line in enumerate(tree.read(path).split("\n"), 1):
+            if (path, i) in touched or ("rules-qa" not in line and not bare):
+                continue
+            if bare:
+                cited = set(NUMBER.findall(ITEM.sub("", line)))
+            else:
+                cited = {n for g in CITED.findall(line) for n in NUMBER.findall(g)}
+            for n in sorted(cited & changed):
+                out.append((path, i, f"cites rules-qa {n}, changed"))
+    return out
+
+
 def stale():
     if len(sys.argv) != 3:
         sys.exit(__doc__)
@@ -743,6 +784,7 @@ def stale():
     if not found and not wide and not short:
         print("no removed name cited, no added line past the width, no stub")
     notes = reread(start, end, tree, removed, added)
+    notes += items_cited(tree, removed, added)
     if notes:
         print(f"to re-read ({len(notes)}, not failing): still true after the change?")
         for path, i, note in notes:

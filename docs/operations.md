@@ -54,8 +54,9 @@ Before calling work done (ship step 3):
   a rules-qa or digest change); the count line at the end of DESIGN §11.
 - Online play (`crates/host`, `crates/text`, `crates/server`):
   `docs/human-play.md` "Checks" (the server is not a default member).
-- Python side (`crates/py`, `train/`): `uv sync` builds the extension (it
-  rebuilds when Rust sources change); `uv run pytest -q`;
+- Python side (`crates/py`, `train/`, `scripts/harness.py`): `uv sync`
+  builds the extension (it rebuilds when Rust sources change); `uv run
+  pytest -q` (`train/tests`, `scripts/tests`);
   `PYO3_PYTHON=$PWD/.venv/bin/python cargo clippy -p zvtes-py --profile
   ci -- -D warnings` (the py crate is not a default workspace member:
   plain cargo commands stay engine-only).
