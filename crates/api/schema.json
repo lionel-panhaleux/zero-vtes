@@ -3899,7 +3899,7 @@
           "const": "trap_counters"
         },
         {
-          "description": "Pathos counters on an equipment it bears (`card`: which, `n`;\nGrasp the Ghostly: removed from the game at none).",
+          "description": "Pathos counters on a card it bears (`card`: which, `n`; Grasp the\nGhostly's equipment, Ambrosius's retainer: removed at none).",
           "type": "string",
           "const": "pathos_counters"
         },
@@ -5742,7 +5742,7 @@
           "const": "prey_replacement"
         },
         {
-          "description": "`minion` entering out of the uncontrolled region may equip a card\nfrom `seat`'s hand, its cost paid (`employ_from_hand`), or pass\n(Jack Dawson).",
+          "description": "`minion` entering out of the uncontrolled region may equip a weapon\ncard from `seat`'s hand, its cost paid (`employ_from_hand`), or pass\n(Jack Dawson).",
           "type": "string",
           "const": "equip_from_hand_on_entry"
         },

@@ -30,8 +30,9 @@ removes; its `--check` fails a removal without a major version.
   `choose_clan`). No id removed.
 - Round 35 adds the `MarkerKind` ids `status_counters` (Aziz),
   `allegiance_counters` (Tegyrius), `derangement_counters` (Theron),
-  `trap_counters` (Unre) and `pathos_counters` (Grasp the Ghostly: on the
-  minion bearing the equipment, `card` that equipment, `n` its counters).
+  `trap_counters` (Unre) and `pathos_counters` (Grasp the Ghostly's
+  equipment, Ambrosius's retainer: on the minion bearing the card, `card`
+  that card, `n` its counters).
 - A card drawn face up (Agaitas's replacement from the prey's library) is
   shown in another seat's hand to every viewer, its id and copy.
 - The influence phase may offer `ash_vampire` (Qufur am-Heru: back from

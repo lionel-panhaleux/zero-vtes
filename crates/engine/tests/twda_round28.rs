@@ -10753,6 +10753,41 @@ fn slag_sees_the_replacements_drawn_in_a_referendum() {
     }
 }
 
+/// Slag: a card played in a referendum (Bewitching Oration in the polling
+/// step) is replaced, and Slag's controller is shown the card drawn
+/// (`draw_up_after_replacing`, Agaitas's replacement's draw-up too).
+#[test]
+fn slag_sees_the_replacement_of_a_card_played_in_the_polling() {
+    let mut e = game(2);
+    let caller = e.add_minion(SeatId(0), plain("Toreador", 0), 5, false);
+    e.state.minions[caller.index()].gained_levels = vec!["pre"];
+    e.add_minion(SeatId(0), plain("Ventrue", 2), 4, false);
+    e.add_minion(SeatId(1), find_card("Slag"), 4, false);
+    e.add_minion(SeatId(1), plain("Ventrue", 0), 4, false);
+    hand(
+        &mut e,
+        0,
+        &["Kine Resources Contested", "Bewitching Oration"],
+    );
+    fill_hand(&mut e, 0);
+    fill_hand(&mut e, 1);
+    library(&mut e, 0, &["Villein", "Leverage"]);
+    pick(&mut e, play(0, 0, caller));
+    until(&mut e, SeatId(0), WindowLabel::ReferendumPolling);
+    e.notes = Some(Vec::new());
+    let top = *e.state.seats[0].library.last().expect("a card left");
+    pick(&mut e, play(0, 0, caller));
+    request(&mut e);
+    let looks = noted_looks(&mut e);
+    assert_eq!(looks.len(), 1, "{looks:?}");
+    let l = &looks[0];
+    assert_eq!(
+        (l.viewer, l.seat, l.zone),
+        (SeatId(1), SeatId(0), zvtes::game::LookedZone::Hand)
+    );
+    assert_eq!(l.cards, vec![top]);
+}
+
 /// Slag: the replacement taken through a draw alternative (Black Market
 /// Cache's Kevlar Vest, not the library's Villein) is shown too: whatever
 /// the replacement put into the hand.

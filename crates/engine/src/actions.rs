@@ -10597,9 +10597,7 @@ impl Engine {
                 if let Some(h) =
                     host.filter(|h| host_loss > 0 && self.state.minions[h.index()].present())
                 {
-                    self.state.burn_blood(h, host_loss);
-                    let v = &self.state.minions[h.index()];
-                    if v.is_ally() && v.blood == 0 {
+                    if self.state.burn_blood_or_life(h, host_loss) {
                         self.lifeless(h);
                     }
                 }
@@ -11493,9 +11491,6 @@ impl Engine {
                                         burn_at,
                                     });
                             }
-                            // San Lorenzo de El Escorial: the minion named,
-                            // still there, gives what it has of the amount
-                            // named; Cairo Int'l Airport's to the bank.
                             // Gisela Harden: X read as it resolves
                             // (rules-digest D20); grown past her blood, she
                             // pays what she can and the action fizzles
@@ -11513,7 +11508,7 @@ impl Engine {
                                     let blood = self.state.minions[by.index()].blood;
                                     match x {
                                         Some(x) if blood >= x => {
-                                            self.state.burn_blood(by, x);
+                                            self.paying(|e| e.state.burn_blood(by, x));
                                             self.state.seats[of.index()].uncontrolled[i as usize]
                                                 .counters = 0;
                                             self.state.gain_pool(of, x as i32);
@@ -11529,6 +11524,9 @@ impl Engine {
                                     }
                                 }
                             }
+                            // San Lorenzo de El Escorial: the minion named,
+                            // still there, gives what it has of the amount
+                            // named; Cairo Int'l Airport's to the bank.
                             Effect::StealFromTargetSeatSlot(_)
                             | Effect::BurnFromTargetSeatSlot(_) => {
                                 let named = self.action.as_ref().and_then(|a| a.slot_steal);
@@ -12291,6 +12289,7 @@ impl Engine {
         self.place_action_card();
         let a = self.action.as_ref().expect("action context");
         let acting = a.acting;
+        let before = self.state.minions[acting.index()].acted.len();
         if let Some(play) = a.card {
             // Canceled before resolution, the same action may be taken
             // again — not one blocked and continued before (ANK 20211015).
@@ -12319,7 +12318,7 @@ impl Engine {
         // Red Herring: every vampire of the acting Methuselah, in torpor
         // too (rules-digest D28).
         if seatwide {
-            let ids = self.state.minions[acting.index()].acted.clone();
+            let ids = self.state.minions[acting.index()].acted[before..].to_vec();
             let seat = self.state.minions[acting.index()].owner;
             let own: Vec<MinionId> = self
                 .state

@@ -10284,7 +10284,7 @@ pub static LIBRARY: [LibraryCard; 2215] = [
         conviction_cost: Cost::None,
         burn_option: false,
         combo: false,
-        labels: &[],
+        labels: &[Label::Melee],
         body: None,
         modes: &[
             Mode {
@@ -23522,7 +23522,7 @@ pub static LIBRARY: [LibraryCard; 2215] = [
         conviction_cost: Cost::None,
         burn_option: false,
         combo: false,
-        labels: &[],
+        labels: &[Label::Melee],
         body: None,
         modes: &[
             Mode {
@@ -52346,17 +52346,17 @@ pub static LIBRARY: [LibraryCard; 2215] = [
         modes: &[
             Mode {
                 tags: &["qui"],
-                windows: &["ACTION_AFTER_DIABLERIE", "COMBAT_END_OF_ROUND"],
+                windows: &["ACTION_AFTER_RESOLUTION", "ACTION_AFTER_DIABLERIE", "COMBAT_END_OF_ROUND"],
                 flags: &[],
             },
             Mode {
                 tags: &["aus", "qui"],
-                windows: &["ACTION_AFTER_DIABLERIE", "COMBAT_END_OF_ROUND"],
+                windows: &["ACTION_AFTER_RESOLUTION", "ACTION_AFTER_DIABLERIE", "COMBAT_END_OF_ROUND"],
                 flags: &[],
             },
             Mode {
                 tags: &["AUS", "QUI"],
-                windows: &["ACTION_AFTER_DIABLERIE", "COMBAT_END_OF_ROUND"],
+                windows: &["ACTION_AFTER_RESOLUTION", "ACTION_AFTER_DIABLERIE", "COMBAT_END_OF_ROUND"],
                 flags: &[],
             },
         ],

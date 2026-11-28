@@ -118,8 +118,31 @@ fn zone_totals(e: &Engine) -> Vec<usize> {
                 })
                 .filter(|s| s.index() == i)
                 .count();
+            // A hand card drawn from another's library (Agaitas) is its
+            // owner's (`foreign`): its owner ousted, it is in none.
+            let hand: usize = e
+                .state
+                .seats
+                .iter()
+                .enumerate()
+                .map(|(j, t)| {
+                    t.hand
+                        .copies()
+                        .iter()
+                        .filter(|&&c| {
+                            let owner = e
+                                .state
+                                .foreign
+                                .iter()
+                                .find(|(f, _)| c != CopyId::NONE && f.0 == c)
+                                .map_or(j, |&(_, o)| o.index());
+                            owner == i
+                        })
+                        .count()
+                })
+                .sum();
             s.library.len()
-                + s.hand.len()
+                + hand
                 + s.ash.len()
                 + s.removed.len()
                 + s.research.len()
@@ -394,7 +417,8 @@ fn invariants(e: &Engine, totals: &[usize], seed: u64, req: &DecisionRequest) {
             );
             // Uniqueness: a seat never has two copies of a vampire, or of a
             // unique ally, in play (a created vampire, an Absimiliard's
-            // Army ghoul or a Khazar's Diary wraith is non-unique).
+            // Army ghoul or a Khazar's Diary wraith is non-unique; Illusions
+            // of the Kindred's vampire contests nothing, rules-qa 127.116).
             let created = match m.kind {
                 zvtes::state::MinionKind::Created { .. }
                 | zvtes::state::MinionKind::Token { .. } => true,
@@ -407,9 +431,15 @@ fn invariants(e: &Engine, totals: &[usize], seed: u64, req: &DecisionRequest) {
                         .labels
                         .contains(&zvtes::library::Label::Unique)
                 });
+            let illusion = |k: usize| st.illusions.0.contains(&MinionId(k as u32));
             let dup = unique
+                && !illusion(i)
                 && st.minions.iter().enumerate().any(|(j, o)| {
-                    j != i && o.owner == m.owner && o.in_play && o.name() == m.name()
+                    j != i
+                        && !illusion(j)
+                        && o.owner == m.owner
+                        && o.in_play
+                        && o.name() == m.name()
                 });
             assert!(!dup, "seat holds two copies of {} (seed {seed})", m.name());
         }
@@ -7908,6 +7938,679 @@ fuzz_tests! {
             }
         },
         seeds: 300,
+        ..BASE
+    };
+    /// Round 35 (Bloodlines, Final Nights): the combat cards, the allies,
+    /// retainers and equipment, the modifiers and reactions, on the round's
+    /// vampires A to K.
+    random_games_with_twda_round_35a_hold_invariants_and_replay: Fixture {
+        slice: &[
+            "Blessing of Durga Syn",
+            "Blood Agony",
+            "Blood Sweat",
+            "Blood of the Cobra",
+            "Bond with the Mountain",
+            "Coagulate Blood",
+            "Crimson Fury",
+            "Dagon's Call",
+            "Denial of Aphrodite's Favor",
+            "Disease",
+            "Eruption of Vitae",
+            "Exuding Blood",
+            "Far Fatuus",
+            "Horrid Reality",
+            "Illusions of the Kindred",
+            "Imposing Phantasm",
+            "King of the Mountain",
+            "Putrefaction",
+            "Save Face",
+            "Shadow Parasite",
+            "Tongue of the Serpent",
+            "Torment the Soul",
+            "Tortured Confession",
+            "Vascular Explosion",
+            "Wave of Lethargy",
+            "Akhenaten, The Sun Pharaoh",
+            "Amam the Devourer",
+            "Ambrosius, The Ferryman",
+            "Brigitte Gebauer",
+            "Ghouls of Plaza Morería, The",
+            "Leonardo, Mortician",
+            "Puppeteer",
+            "Qetu the Evil Doer",
+            "Giuseppe, Gravedigger",
+            "Masquer",
+            "Priestess of Sekhmet",
+            "Zombie",
+            "Ancestor's Talisman, The",
+            "Baleful Doll",
+            "Canopic Jar",
+            "Mummy's Tongue",
+            "Smoke Grenade",
+            "Clan Loyalty",
+            "Draught of the Soul",
+            "Form of the Serpent",
+            "Malleable Visage",
+            "Red Herring",
+            "Shroud Mastery",
+            "Soul Stealing",
+            "Succulent Vitae",
+            "Venenation",
+            "Banner of Neutrality",
+            "Extortion",
+            "Iron Heart",
+            "Set's Call",
+            "Shilmulo Deception",
+            "Veil of Silence",
+            "Venetian Conference",
+            "Entrancement",
+            "Aire of Elation",
+            "Majesty",
+            ".44 Magnum",
+            "Flash",
+        ],
+        covers: &[
+            "play:Akhenaten, The Sun Pharaoh",
+            "play:Amam the Devourer",
+            "play:Ambrosius, The Ferryman",
+            "play:Ancestor's Talisman, The",
+            "play:Baleful Doll",
+            "play:Banner of Neutrality",
+            "play:Blessing of Durga Syn",
+            "play:Blood Agony",
+            "play:Blood Sweat",
+            "play:Blood of the Cobra",
+            "play:Bond with the Mountain",
+            "play:Brigitte Gebauer",
+            "play:Canopic Jar",
+            "play:Clan Loyalty",
+            "play:Coagulate Blood",
+            "play:Crimson Fury",
+            "play:Dagon's Call",
+            "play:Denial of Aphrodite's Favor",
+            "play:Disease",
+            "play:Draught of the Soul",
+            "play:Eruption of Vitae",
+            "play:Extortion",
+            "play:Exuding Blood",
+            "play:Far Fatuus",
+            "play:Form of the Serpent",
+            "play:Ghouls of Plaza Morería, The",
+            "play:Giuseppe, Gravedigger",
+            "play:Horrid Reality",
+            "play:Illusions of the Kindred",
+            "play:Imposing Phantasm",
+            "play:Iron Heart",
+            "play:King of the Mountain",
+            "play:Leonardo, Mortician",
+            "play:Malleable Visage",
+            "play:Masquer",
+            "play:Mummy's Tongue",
+            "play:Priestess of Sekhmet",
+            "play:Puppeteer",
+            "play:Putrefaction",
+            "play:Qetu the Evil Doer",
+            "play:Red Herring",
+            "play:Save Face",
+            "play:Set's Call",
+            "play:Shadow Parasite",
+            "play:Shilmulo Deception",
+            "play:Shroud Mastery",
+            "play:Smoke Grenade",
+            "play:Soul Stealing",
+            "play:Succulent Vitae",
+            "play:Tongue of the Serpent",
+            "play:Torment the Soul",
+            "play:Tortured Confession",
+            "play:Vascular Explosion",
+            "play:Veil of Silence",
+            "play:Venenation",
+            "play:Venetian Conference",
+            "play:Wave of Lethargy",
+            "play:Zombie",
+            "ability:Aabbt Kindred",
+            "ability:Aisha",
+            "ability:Akhenaten, The Sun Pharaoh",
+            "ability:Amam the Devourer",
+            "ability:Ambrosius, The Ferryman",
+            "ability:Amisa",
+            "ability:Angela Preston",
+            "ability:Anisa Marianna Lopez",
+            "ability:Augustus Giovanni",
+            "ability:Bajazet al-Nasir",
+            "ability:Baleful Doll",
+            "ability:Brigitte Gebauer",
+            "ability:Canopic Jar",
+            "ability:Carlotta Giovanni",
+            "ability:Darius Styx",
+            // (Enzo's blocks and intercept are printed: no decision.)
+            "ability:Extortion",
+            "ability:Ezmerelda",
+            "ability:Ferox, The Rock Lord",
+            "ability:Fida'i",
+            "ability:Gabrin",
+            "ability:Gaspare Giovanni",
+            "ability:Ghouls of Plaza Morería, The",
+            "ability:Gisela Harden, The Winnower",
+            "ability:Gustav Mallenhous",
+            "ability:Haakon Mortensen",
+            "ability:High Priest Angra Mainyu",
+            "ability:Howler",
+            "ability:Huitzilopochtli",
+            // ("ability:Husamettin" needs him to burn a contracted vampire,
+            // not by diablerie, and a Discipline master in his library.)
+            "ability:Intisar",
+            "ability:Ivan Krenyenko",
+            "ability:Jalal Sayad",
+            "ability:Kalinda",
+            "ability:Kanimana Belghazi",
+            "ability:Kemintiri",
+            "ability:Kostantin, Baro of the Caravan",
+            "ability:Krassimir",
+            "ability:Leonardo, Mortician",
+            "ability:Masquer",
+            "ability:Mummy's Tongue",
+            "ability:Puppeteer",
+            "ability:Qetu the Evil Doer",
+            "ability:Smoke Grenade",
+            "ability:Zombie",
+            // Jack Dawson's entry equip from the uncontrolled region.
+            "employ_from_hand",
+            // (The mummies' shuffles and Putrefaction's damage are
+            // mandatory, no decision; Amam's gain is `resolve_printed`.)
+            "rider:Extortion",
+        ],
+        setup: |e, seed| {
+            named(
+                e,
+                &[
+                    "Aabbt Kindred",
+                    "Abd al-Rashid",
+                    "Agaitas, The Scholar of Antiquities",
+                    "Aisha",
+                    "Amisa",
+                    "Andrea Giovanni",
+                    "Angela Preston",
+                    "Anisa Marianna Lopez",
+                    "Ankla Hotep",
+                    "Anwar",
+                    "Augustus Giovanni",
+                    "Aziz, Dammar of Istanbul",
+                    "Badr al-Budur",
+                    "Bajazet al-Nasir",
+                    "Béatrice L'Angou",
+                    "Blanche Hill",
+                    "Carlotta Giovanni",
+                    "Céleste, The Voice of a Secret",
+                    "Celine Chevalier",
+                    "Count Ormonde",
+                    "Cynthia Ingold",
+                    "Danny Larkshill",
+                    "Darius Styx",
+                    "Dedefra",
+                    "Delilah Monroe",
+                    "Doris McMillon",
+                    "Egothha",
+                    "Erinyi",
+                    "Ezmerelda",
+                    "Fida'i",
+                    "Francesca Giovanni",
+                    "Gabrin",
+                    "Gaspare Giovanni",
+                    "Gaël Pilet",
+                    "George Frederick",
+                    "Gillespi Giovanni",
+                    "Gisela Harden, The Winnower",
+                    "Gloria Giovanni",
+                    "Gustav Mallenhous",
+                    "Haakon Mortensen",
+                    "Hadrian Garrick",
+                    "Harika Guljan",
+                    "High Priest Angra Mainyu",
+                    "Howler",
+                    "Huitzilopochtli",
+                    "Husamettin",
+                    "Intisar",
+                    "Isabel Giovanni",
+                    "Jalal Sayad",
+                    "Joaquina Amaya",
+                    "Jorge De La Muerte, The Agent",
+                    "Juanita Santiago",
+                    "Julian Sanders",
+                    "Kanimana Belghazi",
+                    "Kanya Akhtar",
+                    "Kephamos, High Priest of Marrakech",
+                    "Kervos, The Lieutenant",
+                    "Khalil Anvari",
+                    "Khay'tall, Snake of Eden",
+                    "Kostantin, Baro of the Caravan",
+                    "Krassimir",
+                ],
+            );
+            per_seat(
+                e,
+                |c| {
+                    !c.adv
+                        && c.group == 2
+                        && [
+                        "Ambrogino Giovanni",
+                        "Enzo Giovanni, Pentex Board of Directors",
+                        "Ferox, The Rock Lord",
+                        ]
+                        .contains(&c.name)
+                },
+                4,
+            );
+            per_seat(
+                e,
+                |c| {
+                    !c.adv
+                        && c.group == 2
+                        && [
+                        "Ivan Krenyenko",
+                        "Kalinda",
+                        "Kemintiri",
+                        ]
+                        .contains(&c.name)
+                },
+                4,
+            );
+            // Partners: a Nosferatu for Ferox and a Ventrue for Kemintiri to
+            // enter combat with, a bishop or archbishop whose title Gustav
+            // removes, a Gangrel uncontrolled for Haakon's blood.
+            per_seat(e, |c| c.clan == "Nosferatu", 4);
+            per_seat(e, |c| c.clan == "Ventrue", 4);
+            // Shadow Parasite's Obtenebration, Malleable Visage's Vicissitude:
+            // the named hold one vampire each, a seat now holds one of each.
+            per_seat(e, |c| c.disciplines.contains(&"OBT"), 4);
+            per_seat(e, |c| c.disciplines.contains(&"VIC"), 4);
+            per_seat(
+                e,
+                |c| {
+                    matches!(
+                        c.title,
+                        zvtes::crypt::Title::Bishop | zvtes::crypt::Title::Archbishop(_)
+                    )
+                },
+                4,
+            );
+            let uncontrolled: Vec<u16> = CRYPT
+                .iter()
+                .enumerate()
+                .filter(|(i, c)| {
+                    matches!(c.clan, "Gangrel" | "Gangrel antitribu") && absent(e, *i as u16)
+                })
+                .map(|(i, _)| i as u16)
+                .take(4)
+                .collect();
+            for (s, card) in uncontrolled.into_iter().enumerate() {
+                e.state.seats[s].uncontrolled.push(zvtes::state::UncontrolledSlot {
+                    card,
+                    copy: Default::default(),
+                    counters: 0,
+                    banished: None,
+                });
+            }
+            // Sixteen vampires a seat: a card needing one of a few of them
+            // in a combat or a block is seldom in hand then. In every hand
+            // a Set's Call, an Eruption of Vitae and a Flash (the press to
+            // its second round), and two of the others, rotating with the
+            // seed; Qetu in play, to end a combat pressed on.
+            const RARE: [&str; 5] = [
+                "Blessing of Durga Syn",
+                "Exuding Blood",
+                "Shadow Parasite",
+                "Crimson Fury",
+                "Canopic Jar",
+            ];
+            for (s, seat) in e.state.seats.iter_mut().enumerate() {
+                let rotating = (0..2).map(|k| RARE[(seed as usize + 2 * s + k) % RARE.len()]);
+                let fixed = ["Set's Call", "Eruption of Vitae", "Flash"];
+                for name in fixed.into_iter().chain(rotating) {
+                    seat.hand.take(1);
+                    seat.hand.push(zvtes::state::find_library(name));
+                }
+            }
+            e.add_ally(
+                SeatId((seed % 4) as u8),
+                zvtes::state::find_library("Qetu the Evil Doer"),
+            );
+            // Long range: a .44 Magnum's maneuver on every Quietus and
+            // Obtenebration vampire, a Smoke Grenade on the latter.
+            for i in 0..e.state.minions.len() {
+                let m = &e.state.minions[i];
+                let Some(v) = m.vampire().filter(|_| m.in_play && !m.in_torpor) else {
+                    continue;
+                };
+                let has = |d: &str| v.disciplines.iter().any(|x| x.eq_ignore_ascii_case(d));
+                let (seat, host) = (m.owner.index() as u8, Some(MinionId(i as u32)));
+                if has("qui") || has("obt") {
+                    common::in_play(e, seat, ".44 Magnum", host);
+                }
+                if has("obt") {
+                    common::in_play(e, seat, "Smoke Grenade", host);
+                }
+            }
+            // Jack Dawson fully funded in seat 0's uncontrolled region, a
+            // .44 Magnum in its hand to equip him with as he comes out.
+            let jack = (0..CRYPT.len() as u16)
+                .find(|&c| {
+                    let v = &CRYPT[c as usize];
+                    v.name == "Jack Dawson" && !v.adv && v.group == 2
+                })
+                .expect("Jack Dawson");
+            e.state.seats[0].uncontrolled.push(zvtes::state::UncontrolledSlot {
+                card: jack,
+                copy: Default::default(),
+                counters: CRYPT[jack as usize].capacity,
+                banished: None,
+            });
+            let hand = &mut e.state.seats[0].hand;
+            hand.take(0);
+            hand.push(zvtes::state::find_library(".44 Magnum"));
+        },
+        seeds: 240,
+        ..BASE
+    };
+    /// Round 35 (Bloodlines, Final Nights): the actions and the masters, on
+    /// the round's vampires L to Z.
+    random_games_with_twda_round_35b_hold_invariants_and_replay: Fixture {
+        slice: &[
+            "Atonement",
+            "Blackmail",
+            "Blood Clots",
+            "Condemnation: Betrayed",
+            "Condemnation: Doomed",
+            "Condemnation: Languid",
+            "Corruption",
+            "Daemonic Possession",
+            "Dismemberment of Osiris",
+            "Draba",
+            "Edge Vitiation",
+            "Elemental Stoicism",
+            "Erosion",
+            "Feline Saboteur",
+            "Fleecing the Gaje",
+            "Grasp the Ghostly",
+            "Guard Duty",
+            "Haunt",
+            "Jar the Soul",
+            "Khabar: Loyalty",
+            "Lure of the Serpent",
+            "Madman's Quill",
+            "Mark of Damnation",
+            "Mass Reality",
+            "Patshiv",
+            "Phobia",
+            "Reality",
+            "Sensory Deprivation",
+            "Sensory Overload",
+            "Sleight of Hand",
+            "Soul Painting",
+            "Summon Soul",
+            "Summon the Serpent",
+            "Thrones Crumble",
+            "Trick of the Danya, The",
+            "Violation of Trust",
+            "Contract",
+            "Grand Temple of Set",
+            "Heartblood of the Clan",
+            "Inbase Discotek, Frankfurt",
+            "Mausoleum, Venice, The",
+            "Path of Typhon, The",
+            "Powerbase: Rome",
+            "Realm of the Black Sun, The",
+            "Stranger Among Us, The",
+            "Tomb of Rameses III",
+            "Tower of London",
+            "True Faith",
+            ".44 Magnum",
+            "Meat Cleaver",
+            "Mr. Winthrop",
+            "Carlton Van Wyk",
+            "Tajdid",
+            "Kine Resources Contested",
+            "Felix \"Fix\" Hessian",
+            "Ascendance",
+            "Kali's Fang",
+            "Ancestor's Talisman, The",
+        ],
+        covers: &[
+            "play:Atonement",
+            "play:Blackmail",
+            "play:Blood Clots",
+            "play:Condemnation: Betrayed",
+            "play:Condemnation: Doomed",
+            "play:Condemnation: Languid",
+            "play:Contract",
+            "play:Corruption",
+            "play:Daemonic Possession",
+            "play:Dismemberment of Osiris",
+            "play:Draba",
+            "play:Edge Vitiation",
+            "play:Elemental Stoicism",
+            "play:Erosion",
+            "play:Felix \"Fix\" Hessian",
+            "play:Feline Saboteur",
+            "play:Fleecing the Gaje",
+            "play:Grand Temple of Set",
+            "play:Grasp the Ghostly",
+            "play:Guard Duty",
+            "play:Haunt",
+            "play:Heartblood of the Clan",
+            "play:Inbase Discotek, Frankfurt",
+            "play:Jar the Soul",
+            "play:Khabar: Loyalty",
+            "play:Lure of the Serpent",
+            "play:Madman's Quill",
+            "play:Mark of Damnation",
+            "play:Mass Reality",
+            "play:Mausoleum, Venice, The",
+            "play:Path of Typhon, The",
+            "play:Patshiv",
+            "play:Phobia",
+            "play:Powerbase: Rome",
+            "play:Reality",
+            "play:Realm of the Black Sun, The",
+            "play:Sensory Deprivation",
+            "play:Sensory Overload",
+            "play:Sleight of Hand",
+            "play:Soul Painting",
+            "play:Stranger Among Us, The",
+            "play:Summon Soul",
+            "play:Summon the Serpent",
+            "play:Thrones Crumble",
+            "play:Tomb of Rameses III",
+            "play:Tower of London",
+            "play:Trick of the Danya, The",
+            "play:True Faith",
+            "play:Violation of Trust",
+            "ability:Al-Ashrad, Amr of Alamut",
+            "ability:Atonement",
+            "ability:Blackmail",
+            "ability:Blood Clots",
+            "ability:Chas Giovanni Tello",
+            "ability:Contract",
+            "ability:Draba",
+            "ability:Edge Vitiation",
+            "ability:Erosion",
+            "ability:Felix \"Fix\" Hessian",
+            "ability:Fidus, The Shrunken Beast",
+            "ability:Grand Temple of Set",
+            "ability:Guard Duty",
+            "ability:Haunt",
+            "ability:Heartblood of the Clan",
+            "ability:Inbase Discotek, Frankfurt",
+            "ability:Luma, Stone Beauty",
+            "ability:Madman's Quill",
+            "ability:Mark of Damnation",
+            "ability:Mary the Black",
+            "ability:Mass Reality",
+            "ability:Mausoleum, Venice, The",
+            "ability:Melek",
+            "ability:Melisande",
+            "ability:Miriam Benyona",
+            "ability:Nefertiti",
+            "ability:Nehsi",
+            "ability:Path of Typhon, The",
+            "ability:Phobia",
+            "ability:Pochtli",
+            "ability:Powerbase: Rome",
+            "ability:Pugfar",
+            "ability:Qadir ul-Ghani",
+            "ability:Raful al-Zarqa",
+            "ability:Reality",
+            "ability:Realm of the Black Sun, The",
+            "ability:Reg Driscoll",
+            "ability:Saqqaf, Keeper of the Grand Temple of Set",
+            "ability:Sargon",
+            "ability:Sarrasine",
+            "ability:Saxum, Master of Slaves",
+            "ability:Soul Painting",
+            "ability:Stefano Giovanni",
+            "ability:Sutekh, The Dark God",
+            "ability:Tariq, The Silent",
+            "ability:Tegyrius, Vizier",
+            "ability:Theron",
+            "ability:Thomas Steed, The Angry",
+            "ability:Tower of London",
+            "ability:Ublo-Satha",
+            "ability:Ur-Shulgi, The Shepherd",
+            "ability:Wolf Valentine",
+            "ability:Yusuf, Scribe of Alamut",
+            "ability:Zahir, Hand of the Silsila",
+            // (Condemnation: Doomed's pool, Elemental Stoicism's and Sensory
+            // Deprivation's burns are mandatory: no decision.)
+            "rider:Condemnation: Betrayed",
+            "rider:Realm of the Black Sun, The",
+            "rider:Sensory Overload",
+        ],
+        setup: |e, seed| {
+            named(
+                e,
+                &[
+                    "Lalitha",
+                    "Lithrac",
+                    "Luma, Stone Beauty",
+                    "Marianna",
+                    "Mario Giovanni",
+                    "Mary the Black",
+                    "Matthias",
+                    "Max Lowell",
+                    "Melek",
+                    "Melisande",
+                    "Miriam Benyona",
+                    "Muse",
+                    "Natalia",
+                    "Nehsi",
+                    "Nepata",
+                    "Nettie Hale",
+                    "Obsidian",
+                    "Parmenides",
+                    "Parnassus",
+                    "Paul DiCarlo, The Alpha",
+                    "Pochtli",
+                    "Pugfar",
+                    "Qadir ul-Ghani",
+                    "Qufur am-Heru",
+                    "Raful al-Zarqa",
+                    "Reg Driscoll",
+                    "Regina Giovanni, The Right Hand of Augustus",
+                    "Rudolfo Giovanni",
+                    "Samat Ramal-Ra, Archon",
+                    "Saqqaf, Keeper of the Grand Temple of Set",
+                    "Sargon",
+                    "Sarisha Veliku",
+                    "Saxum, Master of Slaves",
+                    "Siamese, The",
+                    "Silvia Giovanni",
+                    "Sir Marriot D'Urban",
+                    "Spider-Killer",
+                    "Stefano Giovanni",
+                    "Sutekh, The Dark God",
+                    "Synesios",
+                    "Tansu Bekir",
+                    "Theron",
+                    "Thetmes, Caliph of Alamut",
+                    "Thomas Steed, The Angry",
+                    "Ublo-Satha",
+                    "Unre, Keeper of Golgotha",
+                    "Ur-Shulgi, The Shepherd",
+                    "Vaclav Petalengro",
+                    "Vittorio Giovanni",
+                    "Wolf Valentine",
+                    "Yusuf, Scribe of Alamut",
+                    "Zahir, Hand of the Silsila",
+                    "Chas Giovanni Tello",
+                    "Fidus, The Shrunken Beast",
+                ],
+            );
+            per_seat(
+                e,
+                |c| {
+                    !c.adv
+                        && c.group == 2
+                        && [
+                        "Nefertiti",
+                        "Sarrasine",
+                        "Tariq, The Silent",
+                        "Tegyrius, Vizier",
+                        ]
+                        .contains(&c.name)
+                },
+                4,
+            );
+            per_seat(
+                e,
+                |c| !c.adv && c.group == 2 && c.name == "Al-Ashrad, Amr of Alamut",
+                4,
+            );
+            // Partners: a Tremere antitribu for Pugfar's press, a Tremere for
+            // Wolf Valentine's and Fidus', a younger Banu Haqim uncontrolled
+            // (Khabar: Loyalty, Heartblood of the Clan).
+            per_seat(e, |c| c.clan == "Tremere antitribu", 4);
+            per_seat(e, |c| c.clan == "Tremere", 4);
+            let uncontrolled: Vec<u16> = CRYPT
+                .iter()
+                .enumerate()
+                .filter(|(i, c)| c.clan == "Banu Haqim" && c.capacity <= 4 && absent(e, *i as u16))
+                .map(|(i, _)| i as u16)
+                .take(4)
+                .collect();
+            for (s, card) in uncontrolled.into_iter().enumerate() {
+                e.state.seats[s].uncontrolled.push(zvtes::state::UncontrolledSlot {
+                    card,
+                    copy: Default::default(),
+                    counters: 0,
+                    banished: None,
+                });
+            }
+            // Felix in play from the start: recruited late, he rarely meets
+            // a location. The Realm with seat 3, an Ascendance in its prey's
+            // hand for the first master phase (burned soon after by anyone).
+            e.add_ally(
+                SeatId((seed % 4) as u8),
+                zvtes::state::find_library("Felix \"Fix\" Hessian"),
+            );
+            common::in_play(e, 3, "Realm of the Black Sun, The", None);
+            let hand = &mut e.state.seats[0].hand;
+            hand.take(0);
+            hand.push(zvtes::state::find_library("Ascendance"));
+            // Yusuf's Methuselah holds both equipment requiring a Banu Haqim.
+            let yusuf = e
+                .state
+                .minions
+                .iter()
+                .find(|m| m.name() == "Yusuf, Scribe of Alamut")
+                .expect("Yusuf")
+                .owner;
+            let hand = &mut e.state.seats[yusuf.index()].hand;
+            for name in ["Kali's Fang", "Ancestor's Talisman, The"] {
+                hand.take(1);
+                hand.push(zvtes::state::find_library(name));
+            }
+        },
+        seeds: 280,
         ..BASE
     };
     /// Round 30 (slice 16ap): Lords of the Night's Ravnos and Giovanni —

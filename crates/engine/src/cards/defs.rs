@@ -837,12 +837,12 @@ pub static RAPTOR: CardDef = CardDef {
         employ(&[
             Effect::DeclareAction(ActionKind::Employ),
             Effect::EmployRetainer { life: 1 },
-            EMPLOYER_INTERCEPT,
+            BEARER_INTERCEPT,
         ]),
         employ(&[
             Effect::DeclareAction(ActionKind::Employ),
             Effect::EmployRetainer { life: 1 },
-            EMPLOYER_INTERCEPT,
+            BEARER_INTERCEPT,
             Effect::Layer(Modifier::OpponentHandSizeInCombat(1)),
         ]),
     ],
@@ -1421,8 +1421,8 @@ const fn employ(effects: &'static [Effect]) -> ModeDef {
     }
 }
 
-/// "The employer gets +1 intercept."
-const EMPLOYER_INTERCEPT: Effect = Effect::Layer(Modifier::Bearer {
+/// "The employer / this vampire gets +1 intercept."
+const BEARER_INTERCEPT: Effect = Effect::Layer(Modifier::Bearer {
     stat: Stat::Intercept,
     n: 1,
     during: &[],
@@ -1435,7 +1435,7 @@ pub static MR_WINTHROP: CardDef = CardDef {
     modes: &[employ(&[
         Effect::DeclareAction(ActionKind::Employ),
         Effect::EmployRetainer { life: 1 },
-        EMPLOYER_INTERCEPT,
+        BEARER_INTERCEPT,
     ])],
     ..CARD
 };
@@ -1473,12 +1473,12 @@ pub static RAVEN_SPY: CardDef = CardDef {
         employ(&[
             Effect::DeclareAction(ActionKind::Employ),
             Effect::EmployRetainer { life: 1 },
-            EMPLOYER_INTERCEPT,
+            BEARER_INTERCEPT,
         ]),
         employ(&[
             Effect::DeclareAction(ActionKind::Employ),
             Effect::EmployRetainer { life: 2 },
-            EMPLOYER_INTERCEPT,
+            BEARER_INTERCEPT,
         ]),
     ],
     ..CARD
@@ -1491,7 +1491,7 @@ pub static REVENANT: CardDef = CardDef {
     modes: &[employ(&[
         Effect::DeclareAction(ActionKind::Employ),
         Effect::EmployRetainer { life: 2 },
-        EMPLOYER_INTERCEPT,
+        BEARER_INTERCEPT,
     ])],
     ..CARD
 };
@@ -4772,7 +4772,7 @@ pub static DEFS: [&CardDef; 2215] = [
     &SHATTERING_BLOW,
     &SHOTGUN_RITUAL,
     &SONG_IN_THE_DARK,
-    // Round 35, track A
+    // Round 35: Bloodlines and Final Nights, Contract to Violation of Trust
     &CONTRACT,
     &GRAND_TEMPLE_OF_SET,
     &HEARTBLOOD_OF_THE_CLAN,
@@ -4820,7 +4820,7 @@ pub static DEFS: [&CardDef; 2215] = [
     &THRONES_CRUMBLE,
     &THE_TRICK_OF_THE_DANYA,
     &VIOLATION_OF_TRUST,
-    // Round 35, track B
+    // Round 35: Bloodlines and Final Nights, Blessing of Durga Syn onward
     &BLESSING_OF_DURGA_SYN,
     &BLOOD_AGONY,
     &BLOOD_SWEAT,
@@ -65031,7 +65031,7 @@ pub static TROPHY_DOMAIN: CardDef = CardDef {
     name: "Trophy: Domain",
     modes: &[master_in_play(
         &[],
-        &[Effect::PutInPlay, Effect::Trophy, EMPLOYER_INTERCEPT],
+        &[Effect::PutInPlay, Effect::Trophy, BEARER_INTERCEPT],
     )],
     abilities: &[ModeDef {
         waives_needed: true,
@@ -70756,7 +70756,7 @@ pub static SONG_IN_THE_DARK: CardDef = CardDef {
     ..CARD
 };
 
-// ---- Round 35, track A ----
+// ---- Round 35: Bloodlines and Final Nights, Contract to Violation of Trust
 
 /// "Contract. Choose an Banu Haqim and put this card on a ready minion. The
 /// chosen Banu Haqim can enter combat with the attached minion as a +1
@@ -71644,13 +71644,13 @@ pub static MASQUER: CardDef = CardDef {
             Effect::DeclareAction(ActionKind::Employ),
             Effect::EmployRetainer { life: 1 },
             Effect::Layer(Modifier::RetainerImmuneNonAggravated),
-            EMPLOYER_INTERCEPT,
+            BEARER_INTERCEPT,
         ]),
         employ(&[
             Effect::DeclareAction(ActionKind::Employ),
             Effect::EmployRetainer { life: 2 },
             Effect::Layer(Modifier::RetainerImmuneNonAggravated),
-            EMPLOYER_INTERCEPT,
+            BEARER_INTERCEPT,
         ]),
     ],
     abilities: &[mode_of(
@@ -72479,7 +72479,7 @@ pub static VIOLATION_OF_TRUST: CardDef = CardDef {
     ..CARD
 };
 
-// ---- Round 35, track B ----
+// ---- Round 35: Bloodlines and Final Nights, Blessing of Durga Syn onward ----
 
 const DURGA_SYN_EQUIPMENT: Option<TargetSpec> = target(
     TargetKind::Card,
@@ -72778,22 +72778,19 @@ pub static DISEASE: CardDef = CardDef {
     ..CARD
 };
 
-const DRAUGHT_INTERCEPT: Effect = Effect::Layer(Modifier::Bearer {
-    stat: Stat::Intercept,
-    n: 1,
-    during: &[],
-    who: Bearer::Any,
-});
-
-/// A Draught of the Soul line: after the acting vampire's diablerie, an
-/// action modifier; after it burned the opposing vampire in combat, a
-/// combat card (LSJ 20090922; rules-qa 88.4).
+/// A Draught of the Soul line: after the acting vampire's diablerie or an
+/// action of its burning a vampire, an action modifier; after it burned the
+/// opposing vampire in combat, a combat card (LSJ 20090922; rules-qa 88.4,
+/// 127.77).
 const fn draught(effects: &'static [Effect]) -> [ModeDef; 2] {
     [
         mode_of(
-            &[Window::ActionAfterDiablerie],
+            &[Window::ActionAfterResolution, Window::ActionAfterDiablerie],
             Actor::ActingMinion,
-            &[Requirement::DiablerizedCapacityAtLeast(0)],
+            &[Requirement::AnyOf(&[
+                &[Requirement::DiablerizedCapacityAtLeast(0)],
+                &[Requirement::ActorBurnedVampireByAction],
+            ])],
             effects,
         ),
         combat(
@@ -72808,12 +72805,12 @@ const DRAUGHT_QUI: [ModeDef; 2] = draught(&[Effect::ActorGainsBlood(1)]);
 const DRAUGHT_AUS: [ModeDef; 2] = draught(&[
     Effect::ActorGainsBlood(1),
     Effect::PutOnActor,
-    DRAUGHT_INTERCEPT,
+    BEARER_INTERCEPT,
 ]);
 const DRAUGHT_AUS_SUP: [ModeDef; 2] = draught(&[
     Effect::ActorGainsBlood(1),
     Effect::PutOnActor,
-    DRAUGHT_INTERCEPT,
+    BEARER_INTERCEPT,
     Effect::RememberBurnedController,
     Effect::Layer(Modifier::HostBleedAgainstRemembered(1)),
 ]);
@@ -73539,7 +73536,8 @@ pub static DRABA: CardDef = CardDef {
     ..CARD
 };
 
-const EXTORTION_BY: &[Requirement] = &[
+/// A vampire who has blocked, locked or not (Extortion, Set's Call).
+const BLOCKER_BY: [Requirement; 3] = [
     Requirement::ActorVampire,
     Requirement::MayBeLocked,
     Requirement::ActorHasBlocked,
@@ -73561,7 +73559,7 @@ pub static EXTORTION: CardDef = CardDef {
         mode_of(
             &[Window::ActionAfterCombat],
             Actor::ReactingMinion,
-            EXTORTION_BY,
+            &BLOCKER_BY,
             &[
                 Effect::PutOnActingNow,
                 Effect::Layer(Modifier::HostBloodToUnlock(1)),
@@ -73570,7 +73568,7 @@ pub static EXTORTION: CardDef = CardDef {
         mode_of(
             &[Window::ActionAfterCombat],
             Actor::ReactingMinion,
-            EXTORTION_BY,
+            &BLOCKER_BY,
             &[Effect::PutInPlay, Effect::ActingSeatTakesCard],
         ),
     ],
@@ -73691,12 +73689,6 @@ pub static RED_HERRING: CardDef = CardDef {
     ..CARD
 };
 
-const SETS_CALL_BY: [Requirement; 3] = [
-    Requirement::ActorVampire,
-    Requirement::MayBeLocked,
-    Requirement::ActorHasBlocked,
-];
-
 /// "[ser] Only usable if this vampire blocks an employ retainer action,
 /// before block resolution. This action is successful (and the cost is
 /// paid), but this vampire steals the retainer and combat does not occur.
@@ -73712,9 +73704,9 @@ pub static SETS_CALL: CardDef = CardDef {
             &[Window::ActionBlocked],
             Actor::ReactingMinion,
             &[
-                SETS_CALL_BY[0],
-                SETS_CALL_BY[1],
-                SETS_CALL_BY[2],
+                BLOCKER_BY[0],
+                BLOCKER_BY[1],
+                BLOCKER_BY[2],
                 Requirement::IsEmploy,
             ],
             &[Effect::BlockedActionSucceedsForBlocker],
@@ -73723,9 +73715,9 @@ pub static SETS_CALL: CardDef = CardDef {
             &[Window::ActionBlocked],
             Actor::ReactingMinion,
             &[
-                SETS_CALL_BY[0],
-                SETS_CALL_BY[1],
-                SETS_CALL_BY[2],
+                BLOCKER_BY[0],
+                BLOCKER_BY[1],
+                BLOCKER_BY[2],
                 Requirement::IsRecruit,
             ],
             &[Effect::BlockedActionSucceedsForBlocker],
@@ -73927,7 +73919,7 @@ pub static ATONEMENT: CardDef = CardDef {
             Effect::DeclareAction(ActionKind::Card),
             Effect::AddStealth(1),
             Effect::PutOnActor,
-            EMPLOYER_INTERCEPT,
+            BEARER_INTERCEPT,
             Effect::Layer(Modifier::HostNoLockBlockingNotOlder),
         ],
     )],

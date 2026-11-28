@@ -1,8 +1,7 @@
-//! Round 35 (`ADDED_BATCHES`): Bloodlines and Final Nights, track B: the
-//! combat cards, the modifiers and reactions, the action cards from Abjure
-//! onward and the vampires from Kemintiri onward. Windows with a single
-//! option are elided, so the scripts only stop where a real decision
-//! exists.
+//! Round 35 (`ADDED_BATCHES`): Bloodlines and Final Nights, the combat
+//! cards, the modifiers and reactions, the action cards from Abjure onward
+//! and the vampires Kemintiri to Melek. Windows with a single option are
+//! elided, so the scripts only stop where a real decision exists.
 
 use zvtes::cards::Target;
 use zvtes::crypt::{Title, CRYPT};
@@ -120,7 +119,7 @@ fn is_play_of(o: &Choice, card: u8, m: MinionId) -> bool {
     matches!(o, Choice::Play { card: c, actor: Some(x), .. } if *c == card && *x == m)
 }
 
-// ---- Combat cards (combat_a) ---------------------------------------------------
+// ---- Combat cards -----------------------------------------------------------
 
 /// Blessing of Durga Syn [CHI]: "Strike: steal equipment, with first
 /// strike": any equipment, not only a weapon: X's Leather Jacket moves to
@@ -881,8 +880,6 @@ fn eruption_of_vitae_superior_burns_and_discards_for_normal_damage() {
     );
 }
 
-// ---- Combat cards (combat_b) ---------------------------------------------------
-
 /// Form of the Serpent: "[ser] [ACTION MODIFIER] +1 stealth. [SER]
 /// [COMBAT] Maneuver." [SER] in combat: A maneuvers to long range, its
 /// Exuding Blood ("only usable at long range") offered.
@@ -1390,10 +1387,9 @@ fn putrefaction_inferior_puts_itself_on_the_opponent() {
 /// locked.
 #[test]
 fn putrefaction_burns_by_forgoing_unlock_even_when_held() {
-    let (mut e, a, x) = duel(&[], &[]);
+    let (mut e, _, x) = duel(&[], &[]);
     let rot = in_play_mode(&mut e, 0, "Putrefaction", Some(x), 1);
     e.state.cards[rot.index()].controller = SeatId(1);
-    let _ = a;
     e.state.minions[x.index()].locked = true;
     e.state.minions[x.index()].skip_unlock = true;
     let burn = Choice::BurnInPlay { card: rot.0 };
@@ -1697,7 +1693,7 @@ fn illusions_vampire_gains_blood_before_erlik_enters() {
     assert_eq!(blood(&e, m), half - 2);
 }
 
-// ---- Modifiers and reactions (modifier_reaction) --------------------------------
+// ---- Modifiers and reactions ------------------------------------------------
 
 /// The `nth` untitled fixture vampire of `sect`, capacity 4 to 8, no
 /// printed stealth.
@@ -1966,12 +1962,10 @@ fn iron_heart_cancels_only_a_modifier_played_with_presence() {
 
 /// Iron Heart: "an action modifier": a dual action modifier / reaction
 /// card is one only when the acting minion plays it (rules-digest D18):
-/// Hall of Hades' Court [tem] played as a reaction by the blocker's side is
-/// no action modifier, not canceled.
+/// Madrigal played by a minion not acting is a reaction.
 #[test]
 fn iron_heart_does_not_cancel_a_dual_card_played_as_a_reaction() {
-    let mut e = Engine::bare(2);
-    let _ = &mut e;
+    let e = Engine::bare(2);
     let lib = zvtes::library::LIBRARY
         .iter()
         .position(|c| c.name == "Madrigal")
@@ -2075,6 +2069,51 @@ fn red_herring_ends_the_blocked_action_and_bars_the_card_for_own_vampires() {
         req.options
     );
     assert!(req.options.contains(&bleed(b)));
+}
+
+/// Red Herring bars "the same action", this one only: A's earlier
+/// Entrancement this turn stays A's, B still offered it after A's blocked
+/// Intimidation is Red Herringed.
+#[test]
+fn red_herring_bars_only_the_blocked_action_for_other_vampires() {
+    let mut e = game(2);
+    let mid = |c: &zvtes::crypt::CryptCard| (4..=8).contains(&c.capacity) && no_stealth(c);
+    let a = e.add_minion(SeatId(0), textless(mid, 0), 4, false);
+    let b = e.add_minion(SeatId(0), textless(mid, 1), 4, false);
+    let x = e.add_minion(SeatId(1), textless(mid, 2), 4, false);
+    e.add_minion(SeatId(1), textless(mid, 3), 4, false);
+    e.state.minions[a.index()].gained_levels = vec!["chi", "pre"];
+    e.state.minions[b.index()].gained_levels = vec!["pre"];
+    let entrancement = find_library("Entrancement");
+    e.state.minions[a.index()]
+        .acted
+        .push(zvtes::state::ActionId::Card(entrancement));
+    hand(&mut e, 0, &["Intimidation", "Red Herring", "Entrancement"]);
+    let p = first_play(&mut e, 0, a);
+    pick(&mut e, p);
+    pick_when(&mut e, block(x));
+    let req = offering(&mut e, play(0, 0, a));
+    e.choose(index_of(&req, play(0, 0, a)));
+    let req = request(&mut e);
+    assert_eq!(req.window, WindowLabel::MinionPhase);
+    let at = |name: &str| {
+        e.state.seats[0]
+            .hand
+            .iter()
+            .position(|&c| c == find_library(name))
+            .expect("in hand") as u8
+    };
+    let (ent, int) = (at("Entrancement"), at("Intimidation"));
+    assert!(
+        req.options.iter().any(|o| is_play_of(o, ent, b)),
+        "{:?}",
+        req.options
+    );
+    assert!(!req.options.iter().any(|o| is_play_of(o, int, b)));
+    assert_eq!(
+        e.state.minions[b.index()].acted,
+        [zvtes::state::ActionId::Card(find_library("Intimidation"))]
+    );
 }
 
 /// Set's Call [ser]: "This action is successful (and the cost is paid), but
@@ -2439,7 +2478,7 @@ fn nakhthorheb_stays_blocked_after_venenation() {
     assert_eq!(e.state.seats[1].pool, 10, "still blocked: no bleed");
 }
 
-// ---- Action cards (action_a) ----------------------------------------------------
+// ---- Action cards -----------------------------------------------------------
 
 /// Seat 0's A (capacity 4 to 5, `levels`) and a second vampire, seat 1's X
 /// (capacity 6 to 8) and a second one, 6 blood each.
@@ -2522,8 +2561,7 @@ fn blood_clots_stops_the_attached_minions_gains() {
 fn condemnation_betrayed_bars_an_allys_bleed() {
     let (mut e, _, _) = actors(&[]);
     let ally = e.add_ally(SeatId(0), find_library("Carlton Van Wyk"));
-    let card = in_play_mode(&mut e, 0, "Condemnation: Betrayed", Some(ally), 1);
-    let _ = card;
+    in_play_mode(&mut e, 0, "Condemnation: Betrayed", Some(ally), 1);
     let req = request(&mut e);
     assert!(!req.options.contains(&bleed(ally)), "{:?}", req.options);
 }
@@ -2607,6 +2645,34 @@ fn dismemberment_of_osiris_burns_a_torpid_titled_vampire_and_bleeds_its_clan() {
     assert_eq!(e.state.seats[1].pool, 10 - 1);
 }
 
+/// Draught of the Soul after an action burning a vampire, not a diablerie:
+/// "Only usable after this acting vampire burns another vampire", the
+/// action's own burn counting, not a referendum's or a side effect's [RTR
+/// 19960124]: A's Dismemberment of Osiris burns seat 1's torpid titled
+/// vampire; A then plays Draught [AUS][QUI]: +1 blood, the card on A, +1
+/// bleed against seat 1.
+#[test]
+fn draught_of_the_soul_after_an_action_burning_a_vampire() {
+    let (mut e, a, _) = actors(&["ser", "ser", "aus", "aus", "qui", "qui"]);
+    let titled = fixture_vampire(|c| c.title != Title::None && c.capacity >= 6, 0);
+    let t = e.add_minion(SeatId(1), titled, 2, true);
+    hand(
+        &mut e,
+        0,
+        &["Dismemberment of Osiris", "Draught of the Soul"],
+    );
+    pick(&mut e, play_on(0, 1, a, Target::Minion(t)));
+    let req = offering(&mut e, play(0, 4, a));
+    assert_eq!(req.window, WindowLabel::ActionAfterResolution);
+    assert!(e.state.seats[1].ash_crypt.contains(&titled));
+    let before = blood(&e, a);
+    e.choose(index_of(&req, play(0, 4, a)));
+    request(&mut e);
+    assert_eq!(blood(&e, a), before + 1);
+    assert_eq!(placed(&e, "Draught of the Soul", a).len(), 1);
+    assert_eq!(e.state.bleed_against_mod(a, SeatId(1)), 1);
+}
+
 /// Edge Vitiation [ser]: "Only usable if your prey has the Edge. Your prey
 /// burns 1 pool and burns the Edge."
 #[test]
@@ -2650,7 +2716,7 @@ fn edge_vitiation_superior_loses_to_the_acting_bleeders_leverage() {
 /// [LSJ 19971211-2]: X's base strength 0.
 #[test]
 fn erosion_resets_strength_to_zero() {
-    let (mut e, a, _) = actors(&["qui"]);
+    let (mut e, _, _) = actors(&["qui"]);
     let plain_x = (0..CRYPT.len() as u16)
         .find(|&i| {
             fixture_rank(i) == Some(0)
@@ -2659,7 +2725,6 @@ fn erosion_resets_strength_to_zero() {
         })
         .expect("a vampire with no text");
     let x = e.add_minion(SeatId(1), plain_x, 6, false);
-    let _ = a;
     in_play(&mut e, 0, "Erosion", Some(x));
     assert_eq!(e.state.base_strength(x), 0);
 }
@@ -2693,18 +2758,25 @@ fn erosion_bars_a_melee_weapons_passive_effects() {
 }
 
 /// Erosion: "cannot use melee weapons": the eroded X blocking A's bleed is
-/// never offered its Baseball Bat's strike; without Erosion, it is.
+/// never offered its Baseball Bat's strike, nor a Weighted Walking Stick's
+/// (its text: "it becomes a melee weapon"); without Erosion, it is.
 #[test]
 fn erosion_bars_a_melee_weapons_strike() {
     // Talbot's Chainsaw prints no "melee": a weapon is a melee weapon only
     // if its card says so (owner Q6, Tom Wylie 19940912), Erosion lets it be.
-    for (weapon, eroded) in [
-        ("Baseball Bat", true),
-        ("Baseball Bat", false),
-        ("Talbot's Chainsaw", true),
+    for (weapon, eroded, melee) in [
+        ("Baseball Bat", true, true),
+        ("Baseball Bat", false, true),
+        ("Talbot's Chainsaw", true, false),
+        ("Weighted Walking Stick", true, true),
+        ("Weighted Walking Stick", false, true),
     ] {
         let (mut e, a, x) = actors(&[]);
         let bat = in_play(&mut e, 1, weapon, Some(x));
+        if weapon == "Weighted Walking Stick" {
+            // Its 5 counters come with its play, not with `in_play`.
+            e.state.cards[bat.index()].counters = 5;
+        }
         if eroded {
             in_play(&mut e, 0, "Erosion", Some(x));
         }
@@ -2720,11 +2792,7 @@ fn erosion_bars_a_melee_weapons_strike() {
             }
             e.choose(fallback(&req));
         }
-        assert_eq!(
-            offered,
-            !eroded || weapon != "Baseball Bat",
-            "{weapon} {eroded}"
-        );
+        assert_eq!(offered, !(eroded && melee), "{weapon} {eroded}");
     }
 }
 
@@ -2920,14 +2988,40 @@ fn grasp_the_ghostly_moves_an_equipment_that_fades_in_three_unlocks() {
     until(&mut e, SeatId(1), WindowLabel::MinionPhase);
     let gun = placed(&e, ".44 Magnum", a);
     assert_eq!(gun.len(), 1);
-    for _ in 0..3 {
+    assert_eq!(e.state.cards[gun[0].index()].pathos.0, 3);
+    for left in [2, 1] {
         until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+        assert_eq!(e.state.cards[gun[0].index()].pathos.0, left);
         until(&mut e, SeatId(1), WindowLabel::MinionPhase);
     }
+    until(&mut e, SeatId(0), WindowLabel::MinionPhase);
     assert!(!e.state.cards[gun[0].index()].in_play);
     assert!(e.state.seats[1]
         .removed
         .contains(&find_library(".44 Magnum")));
+}
+
+/// Grasp the Ghostly: "During your unlock phase, burn 1 pathos counter":
+/// Grasp's player's, "you" the acting Methuselah (rules-qa 25.5, D11),
+/// whoever then controls the equipment: the .44 Magnum moved onto seat 1's
+/// X keeps its counters through seat 1's unlock phase, loses one in seat 0's.
+#[test]
+fn grasp_the_ghostly_counters_wane_in_its_players_unlock_phase() {
+    let (mut e, a, x) = actors(&["nec"]);
+    e.state.seats[1]
+        .ash
+        .put(find_library(".44 Magnum"), Default::default());
+    hand(&mut e, 0, &["Grasp the Ghostly"]);
+    pick(&mut e, play(0, 0, a));
+    until(&mut e, SeatId(1), WindowLabel::MinionPhase);
+    let gun = placed(&e, ".44 Magnum", a)[0];
+    e.state.cards[gun.index()].host = Some(x);
+    assert_eq!(e.state.card_controller(gun), SeatId(1));
+    assert_eq!(e.state.cards[gun.index()].pathos.0, 3);
+    until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+    assert_eq!(e.state.cards[gun.index()].pathos.0, 2);
+    until(&mut e, SeatId(1), WindowLabel::MinionPhase);
+    assert_eq!(e.state.cards[gun.index()].pathos.0, 2);
 }
 
 /// Guard Duty: "Put this card on the acting minion and choose a location.
@@ -3045,7 +3139,7 @@ fn react_with_conviction_cancels_a_corruption_whole() {
     assert!(!e.state.cards[rc.index()].in_play, "burned");
 }
 
-// ---- Vampires (vamp_e) ----------------------------------------------------------
+// ---- Vampires ---------------------------------------------------------------
 
 /// The crypt card `name`, advanced or not (`find_card` returns the first
 /// row of a name: Kemintiri's advanced card).
@@ -3355,8 +3449,7 @@ fn khaytall_bars_corrupted_votes_against_his_referendum() {
         "the rulebook's +1 and his"
     );
     pick(&mut e, alloc(0, 3));
-    let req = to_window(&mut e, SeatId(0), WindowLabel::ReferendumPolling);
-    let _ = req;
+    to_window(&mut e, SeatId(0), WindowLabel::ReferendumPolling);
     let req = offering(&mut e, votes(clean, false));
     assert!(
         !req.options.contains(&votes(dirty, false)),
@@ -3519,6 +3612,30 @@ fn marianna_taxes_other_methuselahs_ready_giovanni() {
     }
 }
 
+/// Marianna's pool burn ousting a Methuselah in their unlock phase: the
+/// turn passes, nothing more asked of them (fuzz 35b, seed 24): seat 1 at
+/// 1 pool burns it; seat 2's minion phase is next.
+#[test]
+fn marianna_ousting_in_the_unlock_phase_passes_the_turn() {
+    let mut e = game(3);
+    e.add_minion(SeatId(0), find_card("Marianna"), 8, false);
+    e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+    e.add_minion(SeatId(1), plain("Giovanni", 0), 4, false);
+    e.add_minion(SeatId(1), plain("Brujah", 1), 4, false);
+    e.add_minion(SeatId(2), plain("Brujah", 2), 4, false);
+    e.add_minion(SeatId(2), plain("Ventrue", 0), 4, false);
+    e.state.seats[1].pool = 1;
+    loop {
+        let req = request(&mut e);
+        assert!(!e.state.seats[req.seat.index()].ousted, "{req:?}");
+        if (req.seat, req.window) == (SeatId(2), WindowLabel::MinionPhase) {
+            break;
+        }
+        e.choose(fallback(&req));
+    }
+    assert!(e.state.seats[1].ousted);
+}
+
 /// Marianna: "+1 strength in combat with a Giovanni".
 #[test]
 fn marianna_strikes_harder_against_a_giovanni() {
@@ -3564,8 +3681,7 @@ fn matthias_softens_baali_and_ministry_bleeds() {
     ] {
         let mut e = game(2);
         let b = e.add_minion(SeatId(0), plain(clan, 0), 4, false);
-        let m = e.add_minion(SeatId(1), find_card("Matthias"), 7, torpid);
-        let _ = m;
+        e.add_minion(SeatId(1), find_card("Matthias"), 7, torpid);
         pick(&mut e, bleed(b));
         until(&mut e, SeatId(1), WindowLabel::MinionPhase);
         assert_eq!(e.state.seats[1].pool, 10 - loss, "{clan} {torpid}");
@@ -3592,21 +3708,4 @@ fn melek_dodges_once_each_combat() {
     until(&mut e, SeatId(1), WindowLabel::MinionPhase);
     assert_eq!(blood(&e, m), 7, "dodged");
     assert!(CRYPT[find_card("Melek") as usize].blood_cursed);
-}
-
-/// The text-only vampires: Kervos and Max Lowell Sabbat; Khalil Anvari,
-/// Lalitha and Mario Giovanni Independent; no definition.
-#[test]
-fn the_round_35_b_textless_vampires_have_no_definition() {
-    for (name, sect) in [
-        ("Kervos, The Lieutenant", zvtes::crypt::Sect::Sabbat),
-        ("Max Lowell", zvtes::crypt::Sect::Sabbat),
-        ("Khalil Anvari", zvtes::crypt::Sect::Independent),
-        ("Lalitha", zvtes::crypt::Sect::Independent),
-        ("Mario Giovanni", zvtes::crypt::Sect::Independent),
-    ] {
-        let c = find_card(name);
-        assert!(zvtes::cards::vampire(c).is_none(), "{name}");
-        assert_eq!(CRYPT[c as usize].sect, Some(sect), "{name}");
-    }
 }

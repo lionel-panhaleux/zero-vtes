@@ -1195,8 +1195,8 @@ ids!(
         /// A played card's replacement (Agaitas): from `seat`'s own library
         /// (`draw_library`) or their prey's (`choose_seat`), face up.
         PreyReplacement,
-        /// `minion` entering out of the uncontrolled region may equip a card
-        /// from `seat`'s hand, its cost paid (`employ_from_hand`), or pass
+        /// `minion` entering out of the uncontrolled region may equip a weapon
+        /// card from `seat`'s hand, its cost paid (`employ_from_hand`), or pass
         /// (Jack Dawson).
         EquipFromHandOnEntry,
         /// The clan, any other than `minion`'s, its action names as it is
@@ -1271,8 +1271,8 @@ ids!(
         DerangementCounters,
         /// Trap counters (`n`; Unre: +1 intercept each).
         TrapCounters,
-        /// Pathos counters on an equipment it bears (`card`: which, `n`;
-        /// Grasp the Ghostly: removed from the game at none).
+        /// Pathos counters on a card it bears (`card`: which, `n`; Grasp the
+        /// Ghostly's equipment, Ambrosius's retainer: removed at none).
         PathosCounters,
     }
 );

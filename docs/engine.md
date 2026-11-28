@@ -2439,7 +2439,9 @@ sources to the engine's conventions.
   `burn_saved` sending Amaranth's victim back to torpor; `BurnDiablerist`
   burns the diablerist now, `diablerise_to` then burning the victim once, no
   hunt: Crimson Fury); the burned vampire's controller remembered by the card
-  put in play (`RememberBurnedController`: Draught of the Soul).
+  put in play (`RememberBurnedController`: Draught of the Soul, after an
+  action burning one by its own effects too, `ActorBurnedVampireByAction`,
+  the controller then read from the action's `burned_owners`).
 - Round 35's combat cards, continued: blood or life gained after combat by a
   minion still ready, kept through continued rounds, lost to a new combat
   (`CombatCtx::after_combat_gain`, `Side::combat_lost`:
@@ -2509,12 +2511,15 @@ sources to the engine's conventions.
   (`AshPick::OthersMinionBurnedSinceYourLastTurn`, `AshPickToReady`: Daemonic
   Possession; another controlling it at the burn, any heap the player's own
   included: LSJ 20081014) and equipment moved with pathos counters
-  (`AshPick::OthersNonLocationEquipment`, `AshEquipmentMovedToActor`,
-  `GameState::pathos` swept in `begin_turn`: Grasp the Ghostly); the location
-  targeted remembered by the card (`RememberTargetCard`,
-  `Requirement::DirectedAtChosenCardYouControl`, `HostInterceptWouldBeNeeded`:
-  Guard Duty); `CardFilter::NotClan` (Haunt); React with Conviction's
-  `PlayedTakesControlOfActor` reading a corruption steal (Corruption).
+  (`AshPick::OthersNonLocationEquipment`, `AshEquipmentMovedToActor`: Grasp the
+  Ghostly; `CardInPlay::pathos`, Ambrosius's retainers' too, burned by
+  `Engine::wane_pathos` as the unlock phase of their controller, or of
+  `CardInPlay::pathos_seat` (Grasp's player), begins, the card removed from the
+  game at none); the location targeted remembered by the card
+  (`RememberTargetCard`, `Requirement::DirectedAtChosenCardYouControl`,
+  `HostInterceptWouldBeNeeded`: Guard Duty); `CardFilter::NotClan` (Haunt);
+  React with Conviction's `PlayedTakesControlOfActor` reading a corruption steal
+  (Corruption).
 
 ### 6.8 Referendums
 
@@ -3613,9 +3618,6 @@ CryptAlly}`.
   `CombatOpponentLeftReady`, the card on or being the opposing minion
   (`bearer()`), still ready, its `MayAddHostBlood` offered as
   `Interrupt::MayGainBlood`.
-- `CardInPlay::pathos` (Ambrosius's `AshRetainerOntoTarget`): counters apart
-  from a retainer's life, burned by `Engine::wane_pathos` as their
-  controller's unlock phase begins, the card removed from the game at none.
 - `Effect::BurnedChosenBurnsBlood` (Canopic Jar [SER]) is read in
   `burn_card_in_play_now` beside `BurnedLocksBearer`: any burn of the card;
   a zombie retainer burned there fires `Hook::OwnZombieBurned` too
@@ -3757,8 +3759,9 @@ CryptAlly}`.
   in `Engine::others_master_draws` beside Sascha Vykos's draw;
   `Stat::ShowsReferendumReplacements` (Slag) notes what another seat's
   replacements put into its hand during a referendum
-  (`Engine::show_referendum_replacements`, from `replace` and from a
-  political card burned for a vote, where the referendum context is out;
+  (`Engine::show_referendum_replacements`, from
+  `Engine::draw_up_after_replacing` and from a political card burned for a
+  vote, where the referendum context is out;
   `show_referendum_choice` for one chosen in an interrupt: a draw
   alternative, the ash heap, the research area);
   `Stat::StrikesOnlyDodgeOrCombatEnds` (Tanginé against a Salubri,
@@ -4139,22 +4142,22 @@ CryptAlly}`.
   in `holds_for_host`: Marianna); Kemintiri merged (`KEMINTIRI_MERGED`, her
   base card in the pool) on Karl Schrekt's, Victor Gerard's and Gem Ghastly's
   plays-as grants.
-- Round 35's vampires (track C): counters of a kind printed text puts on a
-  minion (`cards::MinionCounter`, `Minion::counters`, `counter` / `add_counter`,
-  `Per::Counters`, `Effect::HostCounter`; api markers `status_counters`,
-  `allegiance_counters`, `derangement_counters`, `trap_counters`); "after a
-  minion opposing him is burned in combat" (`Hook::CombatOpponentBurned`, the
-  printed riders of the opponent fired in `burned_in_combat_gift`, a burn
-  replaced firing none; the rider's `OpponentVampire` read there on the burned
-  one: Aziz); a rescue cost signed on the rescued vampire (`Stat::RescueCost`,
-  `rescue_cost_now` floored at 0, read by the rescue's offer too: Mitchell,
-  Ankla Hotep); a burned vampire of the ash heap named as a printed action is
-  announced (`Interrupt::NameAshVampire { burned }`,
-  `ActionCtx::ash_vampire_named` into the granted success's `PlayCtx::ash`;
-  `OwnAshBurnedVampire { yours_since_last_turn }`, burned under the player's
-  control, `GameState::ash_burned_vampires`: Augustus Giovanni); a location
-  printing a clan requirement (`CardFilter::RequiresClan`: Al-Ashrad); a ready
-  named mummy counts for `GameState::ready_named` (LSJ 20070928-2: Aabbt
+- Round 35's vampires, counters and weapon bars: counters of a kind printed text
+  puts on a minion (`cards::MinionCounter`, `Minion::counters`, `counter` /
+  `add_counter`, `Per::Counters`, `Effect::HostCounter`; api markers
+  `status_counters`, `allegiance_counters`, `derangement_counters`,
+  `trap_counters`); "after a minion opposing him is burned in combat"
+  (`Hook::CombatOpponentBurned`, the printed riders of the opponent fired in
+  `burned_in_combat_gift`, a burn replaced firing none; the rider's
+  `OpponentVampire` read there on the burned one: Aziz); a rescue cost signed on
+  the rescued vampire (`Stat::RescueCost`, `rescue_cost_now` floored at 0, read
+  by the rescue's offer too: Mitchell, Ankla Hotep); a burned vampire of the ash
+  heap named as a printed action is announced (`Interrupt::NameAshVampire {
+  burned }`, `ActionCtx::ash_vampire_named` into the granted success's
+  `PlayCtx::ash`; `OwnAshBurnedVampire { yours_since_last_turn }`, burned under
+  the player's control, `GameState::ash_burned_vampires`: Augustus Giovanni); a
+  location printing a clan requirement (`CardFilter::RequiresClan`: Al-Ashrad);
+  a ready named mummy counts for `GameState::ready_named` (LSJ 20070928-2: Aabbt
   Kindred); a command ends at once when none of its vampires may perform a
   directed action (`settle_commands`, LSJ 20040518-2). Weapons held, never used:
   `GameState::weapon_unusable` (`Stat::CannotUseWeapons`: Howler;
@@ -4167,15 +4170,15 @@ CryptAlly}`.
   (`Requirement::ActorBurnedContracted`: `CombatCtx::burned_contracted`,
   `ActionCtx::burned_contracted`, read as it burns, `GameState::bears_contract`)
   and a library-only master search onto the host
-  (`Effect::SearchDisciplineMasterOntoHost`,
-  `Interrupt::DisciplineSearch { library_only }`: Husamettin); pool given to a
-  target minion's controller (`Effect::GivePoolToTargetController`: Intisar); a
-  weapon equipped from hand as a vampire leaves the uncontrolled region
-  (`Effect::EquipFromHandOnEntry`, `Interrupt::EquipFromHandOnEntry` raised by
-  `vampire_entered_from(.., from_uncontrolled)` in `slot_to_ready` only, its
-  contests staged after: Jack Dawson); a granted action's research counter
-  (`HostResearchCounter` in `Granted::Own`: Kanimana Belghazi); Akram's and
-  Jalal Sayad's `COMBAT_AGAIN_ONCE_EACH_TURN`. Counters from a granted action
+  (`Effect::SearchDisciplineMasterOntoHost`, `Interrupt::DisciplineSearch {
+  library_only }`: Husamettin); pool given to a target minion's controller
+  (`Effect::GivePoolToTargetController`: Intisar); a weapon equipped from hand
+  as a vampire leaves the uncontrolled region (`Effect::EquipFromHandOnEntry`,
+  `Interrupt::EquipFromHandOnEntry` raised by `vampire_entered_from(..,
+  from_uncontrolled)` in `slot_to_ready` only, its contests staged after: Jack
+  Dawson); a granted action's research counter (`HostResearchCounter` in
+  `Granted::Own`: Kanimana Belghazi); Akram's and Jalal Sayad's
+  `COMBAT_AGAIN_ONCE_EACH_TURN`. Counters from a granted action
   (`Effect::ActorCounter`, `TargetCounter` in `Granted::Own`, through
   `GameState::add_minion_counter`); a clan from counters
   (`Minion::counter_clan`, set by `GameState::settle_counter_clans` against the
@@ -4364,13 +4367,15 @@ CryptAlly}`.
   card (Polaris Coach), an ally's toll burning it. `DisciplineSearch {
   no_hand }`: Deviki Prasanta's library or ash heap
   (`Effect::SearchDisciplineMasterOntoTarget`).
-- Round 34 (equipment): a printed "melee weapon" carries `Label::Melee`
-  (gen_library): `cards::melee_strike` takes its fixed close damage strike
-  (Gas-Powered Chainsaw: a melee weapon strike for `Side::melee_struck` and
-  `melee_weapon_damage` in `strike_hit_past`'s `Damage` arm),
-  `cards::is_melee_weapon` its type line (Rowan Ring) for
-  `GameState::melee_weapon`, `CardFilter::MeleeWeapon`, `Holding::MeleeWeapon`,
-  `Requirement::StrikingWithMeleeWeapon`. `StrikeSelfDamage { aggravated }`
+- Round 34 (equipment): a card saying it is a melee weapon carries
+  `Label::Melee` (gen_library: its type line, or its text making it one:
+  Weighted Walking Stick, Cleave; rules-qa 127.236): `cards::is_melee_weapon`
+  reads only it (Rowan Ring), for `GameState::melee_weapon`,
+  `CardFilter::MeleeWeapon`, `Holding::MeleeWeapon`,
+  `Requirement::StrikingWithMeleeWeapon`; `cards::melee_strike` is such a
+  weapon's strength, hand or fixed close damage strike (Gas-Powered Chainsaw: a
+  melee weapon strike for `Side::melee_struck` and `melee_weapon_damage` in
+  `strike_hit_past`'s `Damage` arm). `StrikeSelfDamage { aggravated }`
   (Grenade's normal). Inscription: `StoreOneFromHandPaid` asks `StoreOwnHand`
   with a `payer` (only payable cards, paid as stored; the hand as it resolves
   when searched), `BearerUsesStoredAsIf` puts the store in its bearer's virtual
@@ -4418,10 +4423,14 @@ CryptAlly}`.
   asks `DrawLibrary` (then `replace`) or `ChooseSeat(prey)`: the prey's top
   card into the hand, `GameState::foreign` its owner, `Seat::face_up` (seen
   by all, §6.21); the hand then drawn up, an Infernal Pursuit's extra cards
-  from the own library (LSJ 20011202). A held replacement never asks (LSJ
+  from the own library (LSJ 20011202), as `replace` does
+  (`Engine::draw_up_after_replacing`). A held replacement never asks (LSJ
   20020718). A face-up card leaving the hand is face down;
   `settle_foreign_cards` sends one back in another's hand to its owner's
-  (`GameState::left_face_up`; RTR 19970425).
+  (`GameState::left_face_up`; RTR 19970425). Its drawer ousted, the card is
+  removed to its owner (`remove_seat`), as another's card in play; played
+  into play, it is its owner's from its entry (`enter_play` reads
+  `foreign`), before any settle.
 - Draw alternatives (`Hook::WouldDraw`): a choice per card drawn (rules-qa 9.4);
   beside Visit from the Capuchin a replacement is the Capuchin's counter or a
   stored card.
@@ -4834,7 +4843,10 @@ CryptAlly}`.
 - `oust_and_pass` returns whether the oust applied: its callers return (the
   turn passed) only then, else go on as if the pool had not run out. A
   batch oust (`oust_batch`, `burn_pool_batch`) passes no turn: a play
-  ousting its own player so settles it in `resolve_play` (Cyscek).
+  ousting its own player so settles it in `resolve_play` (Cyscek), whose
+  effects loop stops at the player's oust (True Faith's 2 pool: nothing
+  more of the card resolves); a printed unlock rider ousting the active
+  seat passes the turn in `ResolvePrinted` (Marianna).
   A cost the acting Methuselah pays for their action goes through
   `acting_pool_out` instead: off their turn (Enkil Cog, Madness Network)
   the action ends with them and the active Methuselah's phase goes on

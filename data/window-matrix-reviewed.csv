@@ -2136,7 +2136,7 @@ id,name,types,disciplines,in_precon,windows,flags,needs_review,review
 100553,Disease,Combat,qui,no,COMBAT_BEFORE_RANGE,,,
 100556,Dismemberment of Osiris,Action,ser,no,ACTION_DECLARE,,,
 100578,Draba,Action/Reaction,chi,no,ACTION_DECLARE;REACTION_DURING_ACTION,,,
-100584,Draught of the Soul,Action Modifier/Combat,aus/qui,no,ACTION_AFTER_DIABLERIE;COMBAT_END_OF_ROUND,,,
+100584,Draught of the Soul,Action Modifier/Combat,aus/qui,no,ACTION_AFTER_RESOLUTION;ACTION_AFTER_DIABLERIE;COMBAT_END_OF_ROUND,,,
 100614,Edge Vitiation,Action,ser,no,ACTION_DECLARE,in_play_action,,
 100625,Elemental Stoicism,Action/Combat,for/obf,no,COMBAT_DAMAGE_PREVENTION;COMBAT_UNTIMED;ACTION_DECLARE,,yes,
 100658,Erosion,Action,qui,no,ACTION_DECLARE,in_play_action,,

@@ -199,7 +199,7 @@ def check(path):
     cards = implemented()
     found = tests()
     bad, used = 0, set()
-    # CRLF, as regeneration writes it: round 34 committed it LF (e105727).
+    # CRLF, as regeneration writes it.
     raw = open(path, "rb").read()
     lf = raw.count(b"\n") - raw.count(b"\r\n")
     if lf:

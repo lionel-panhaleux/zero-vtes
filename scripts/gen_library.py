@@ -109,9 +109,11 @@ LABELS = [
     # Cut and Alan Sovereign key on them; Wall Street Night takes their
     # counters).
     ("Investment", r"(^|\. )(unique )?investment\."),
-    # "Melee weapon." on the type line (Gas-Powered Chainsaw, Rowan Ring):
-    # a melee weapon whatever its strike (Wendell's +2, Decapitate).
-    ("Melee", r"^(unique )?melee weapon\b"),
+    # A melee weapon is a card that says so (rules-qa 127.236): "Melee
+    # weapon." on the type line (Gas-Powered Chainsaw, Rowan Ring), whatever
+    # its strike, or a card becoming or representing one (Weighted Walking
+    # Stick, Cleave).
+    ("Melee", r"^(unique )?melee weapon\b|\b(becomes|to represent) a melee weapon\b"),
 ]
 # An ally's or retainer's type line: "Unique mortal with 2 life. 1 strength,
 # 0 bleed." (a retainer prints its life only).

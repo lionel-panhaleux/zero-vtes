@@ -4938,7 +4938,6 @@ impl Engine {
                     },
                 )
             }
-            // Each price, payable down to 0 pool (a cost, Default readings).
             Interrupt::EquipFromHandOnEntry {
                 seat,
                 minion,
@@ -4952,6 +4951,7 @@ impl Engine {
                 );
                 (WindowLabel::EntryEffect, options)
             }
+            // Each price, payable down to 0 pool (a cost, Default readings).
             Interrupt::BuyTitle { offers, .. } => (
                 WindowLabel::EntryEffect,
                 std::iter::once(Choice::Pass)
@@ -5220,14 +5220,10 @@ impl Engine {
             Interrupt::Redraw { .. } => {
                 (WindowLabel::Draw, vec![Choice::Pass, Choice::DrawLibrary])
             }
-            Interrupt::PreyReplacement { seat, .. } => {
-                let prey = st.prey(seat);
-                let mut options = vec![Choice::DrawLibrary];
-                if prey != seat && !st.seats[prey.index()].library.is_empty() {
-                    options.push(Choice::ChooseSeat(prey));
-                }
-                (WindowLabel::Draw, options)
-            }
+            Interrupt::PreyReplacement { seat, .. } => (
+                WindowLabel::Draw,
+                vec![Choice::DrawLibrary, Choice::ChooseSeat(st.prey(seat))],
+            ),
             Interrupt::NameAshVampire { seat, burned } => (
                 WindowLabel::ResolutionChoice,
                 self.ash_vampire_names(seat, burned)
@@ -9317,10 +9313,10 @@ impl Engine {
                             .unlock_marks
                             .push((crate::state::UnlockMark::Blocks, m, by))
                     }
+                    MinionPurpose::BurnSelfContested(_) => self.burn_minion(m),
                     // Capacity 6 or more: that Methuselah ignores it for the
                     // rest of the game.
                     // Karen chosen: not burned (LSJ 20081120-2).
-                    MinionPurpose::BurnSelfContested(_) => self.burn_minion(m),
                     MinionPurpose::BurnOfCrowdedClan(by) => {
                         if self.state.capacity_by(m, by).is_some_and(|c| c >= 6) {
                             self.state.seats[seat.index()].recalled_ignored = true;
@@ -9425,25 +9421,15 @@ impl Engine {
             // own library (LSJ 20011202).
             (Interrupt::PreyReplacement { seat, .. }, Choice::ChooseSeat(prey)) => {
                 self.interrupts.remove(0);
-                if let Some((card, copy)) = self.state.seats[prey.index()].library.take_top() {
-                    let st = &mut self.state;
-                    st.seats[seat.index()].hand.put(card, copy);
-                    st.seats[seat.index()].face_up.0.push(copy);
-                    st.foreign.push((crate::copies::Untracked(copy), prey));
-                }
-                self.draw_up(seat);
-                let k = self.state.seats[seat.index()]
-                    .timed
-                    .total(crate::state::TimedStat::ExtraDraws);
-                if k > 0 && self.combat.is_some() {
-                    for _ in 0..k {
-                        let s = &mut self.state.seats[seat.index()];
-                        match s.library.take_top() {
-                            Some((c, copy)) => s.hand.put(c, copy),
-                            None => break,
-                        }
-                    }
-                }
+                let st = &mut self.state;
+                let (card, copy) = st.seats[prey.index()]
+                    .library
+                    .take_top()
+                    .expect("the prey has a card");
+                st.seats[seat.index()].hand.put(card, copy);
+                st.seats[seat.index()].face_up.0.push(copy);
+                st.foreign.push((crate::copies::Untracked(copy), prey));
+                self.draw_up_after_replacing(seat, 1, true);
             }
             (Interrupt::MayGainPool { seat, n, minion }, Choice::ResolvePrinted { .. }) => {
                 self.interrupts.remove(0);

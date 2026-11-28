@@ -2936,7 +2936,7 @@ pub static VAMPIRES: [&VampireDef; 1226] = [
     &KAZIMIR_SAVOSTIN,
     &KENDRICK,
     &KLAUS_VAN_DER_VEKEN,
-    // Round 35, track A
+    // Round 35: Bloodlines and Final Nights, Blanche Hill to Hadrian Garrick
     &EZMERELDA,
     &FEROX_THE_ROCK_LORD,
     &FIDAI,
@@ -2961,7 +2961,7 @@ pub static VAMPIRES: [&VampireDef; 1226] = [
     &EGOTHHA,
     &ENZO_GIOVANNI,
     &ERINYI,
-    // Round 35, track B
+    // Round 35: Bloodlines and Final Nights, Kemintiri to Melek
     &KEMINTIRI,
     &KEPHAMOS,
     &KHAYTALL,
@@ -2973,7 +2973,7 @@ pub static VAMPIRES: [&VampireDef; 1226] = [
     &MARY_THE_BLACK,
     &MATTHIAS,
     &MELEK,
-    // Round 35, track C
+    // Round 35: Bloodlines and Final Nights, Aabbt Kindred onward
     &AABBT_KINDRED,
     &AGAITAS,
     &AISHA,
@@ -6160,12 +6160,10 @@ pub static MERGED: [&VampireDef; 61] = [
     &YONG_SUN_MERGED,
     &JAN_PIETERZOON_MERGED,
     &JAVIER_MONTOYA_MERGED,
-    // Round 35, track A
+    // Round 35: Bloodlines and Final Nights
     &FEROX_THE_ROCK_LORD_MERGED,
     &ENZO_GIOVANNI_MERGED,
-    // Round 35, track B
     &KEMINTIRI_MERGED,
-    // Round 35, track C
     &AL_ASHRAD_MERGED,
     &AMBROGINO_GIOVANNI_MERGED,
     &IVAN_KRENYENKO_MERGED,
@@ -13553,7 +13551,8 @@ pub static ILIANA: VampireDef = VampireDef {
 /// "Camarilla: Minions opposing Germaine in combat cannot use weapons.
 /// Germaine can enter combat with any Toreador controlled by another
 /// Methuselah as a Ⓓ action." The weapons' strikes and maneuvers, a strike
-/// card using one too.
+/// card using one too, and their passive effects; their riders not
+/// (rules-qa 127.17).
 pub static COUNT_GERMAINE: VampireDef = VampireDef {
     name: "Count Germaine",
     printed: &[own(Stat::OpponentsNoWeapons, 1, &[])],
@@ -22229,7 +22228,7 @@ pub static KLAUS_VAN_DER_VEKEN: VampireDef = VampireDef {
     ..VAMP
 };
 
-// ---- Round 35, track A ----
+// ---- Round 35: Bloodlines and Final Nights, Blanche Hill to Hadrian Garrick
 //
 // Francesca Giovanni, George Frederick and Gloria Giovanni print no text;
 // Harika Guljan ("Independent: Blood cursed.") a crypt trait only.
@@ -22697,7 +22696,7 @@ pub static ERINYI: VampireDef = VampireDef {
     ..VAMP
 };
 
-// ---- Round 35, track B ----
+// ---- Round 35: Bloodlines and Final Nights, Kemintiri to Melek --------------
 //
 // Kervos, Max Lowell ("Sabbat."), Khalil Anvari, Lalitha, Mario Giovanni
 // ("Independent.") print no text.
@@ -22921,7 +22920,7 @@ pub static MELEK: VampireDef = VampireDef {
     ..VAMP
 };
 
-// ---- Round 35, track C ----
+// ---- Round 35: Bloodlines and Final Nights, Aabbt Kindred onward ------------
 //
 // Abd al-Rashid, Anwar and Badr al-Budur print only "Independent: Blood
 // cursed." (generated).
@@ -23224,8 +23223,8 @@ pub static HIGH_PRIEST_ANGRA_MAINYU: VampireDef = VampireDef {
 
 /// "Sabbat: Howler gets 1 optional maneuver each combat. She cannot use
 /// weapons. +1 strength. Sterile." She holds and equips weapons, never uses
-/// them (LSJ 20100321): their strikes and abilities barred as Count
-/// Germaine's, a passive bonus not (rules-qa 111.44); a Ghoul Retainer on
+/// them (LSJ 20100321): their strikes, abilities and passive effects
+/// barred, their riders not (rules-qa 127.113, 127.17); a Ghoul Retainer on
 /// her uses one (LSJ 20040607). Sterile generated.
 pub static HOWLER: VampireDef = VampireDef {
     name: "Howler",
@@ -23406,20 +23405,17 @@ pub static JULIAN_SANDERS: VampireDef = VampireDef {
 pub static KALINDA_G2: VampireDef = VampireDef {
     name: "Kalinda",
     group: Some(2),
-    abilities: &[ModeDef {
-        requires: &[R::ActorBloodAtLeast(2)],
-        ..mode_of(
-            &[Window::ActionDeclare],
-            Actor::Host,
-            &[],
-            &[
-                Effect::DeclareAction(ActionKind::Bleed),
-                Effect::PayBlood(2),
-                Effect::AddStealth(1),
-                bleed(1, false),
-            ],
-        )
-    }],
+    abilities: &[mode_of(
+        &[Window::ActionDeclare],
+        Actor::Host,
+        &[R::ActorBloodAtLeast(2)],
+        &[
+            Effect::DeclareAction(ActionKind::Bleed),
+            Effect::PayBlood(2),
+            Effect::AddStealth(1),
+            bleed(1, false),
+        ],
+    )],
     ..VAMP
 };
 
@@ -23459,7 +23455,7 @@ pub static KANIMANA_BELGHAZI: VampireDef = VampireDef {
 /// out-of-turn master card to get +1 master phase action at the start of
 /// your next master phase. Synesios cannot use cards requiring Celerity
 /// [cel]. Scarce." Announced with the card, paid with its cost; a card
-/// canceled as played buys nothing (rules-qa Batch 127); never a second
+/// canceled as played buys nothing (rules-qa 127.206); never a second
 /// out-of-turn master before that phase (ANK 20191004); a card's other
 /// mode playable (LSJ 20050322-2). Title and scarce generated.
 pub static SYNESIOS: VampireDef = VampireDef {
@@ -23495,20 +23491,16 @@ pub static TARIQ_MERGED: VampireDef = VampireDef {
     ..VAMP
 };
 
-const TEGYRIUS_ALLEGIANCE: ModeDef = ModeDef {
-    windows: &[Window::ActionDeclare],
-    actor: Actor::AnyMethuselahsMinion,
-    requires: &[R::HostReady, R::ActorVampire, R::ActorClan("Banu Haqim")],
-    target: None,
-    terms: None,
-    waives_needed: false,
-    limit: None,
-    effects: &[
+const TEGYRIUS_ALLEGIANCE: ModeDef = mode_of(
+    &[Window::ActionDeclare],
+    Actor::AnyMethuselahsMinion,
+    &[R::HostReady, R::ActorVampire, R::ActorClan("Banu Haqim")],
+    &[
         Effect::DeclareAction(ActionKind::Ability),
         Effect::AddStealth(1),
         Effect::ActorCounter(MinionCounter::Allegiance),
     ],
-};
+);
 
 /// "Camarilla: If Tegyrius is ready, any Banu Haqim can put 1 allegiance
 /// counter on themselves as a +1 stealth action. Any Banu Haqim with any
@@ -23547,7 +23539,7 @@ pub const DERANGED_CLAN: &str = "Malkavian antitribu";
 /// antitribu." Any Methuselah's vampire, torpid too; the capacity read live
 /// (LSJ 20060209, PIB 20110918; `GameState::settle_counter_clans`), the
 /// counters at work after he leaves (LSJ 20060209); a card's clan governs
-/// (rules-qa Batch 127); the clan only, not the sect.
+/// (rules-qa 127.211); the clan only, not the sect.
 pub static THERON: VampireDef = VampireDef {
     name: "Theron",
     abilities: &[printed_action(
@@ -23730,16 +23722,7 @@ pub static ZAHIR: VampireDef = VampireDef {
 /// once in each combat's first round.
 pub static MELISANDE: VampireDef = VampireDef {
     name: "Melisande",
-    abilities: &[ability(
-        &[Window::CombatAdditionalStrike],
-        Actor::Host,
-        &[R::FirstRound],
-        Limit::PerCombat,
-        &[Effect::AdditionalStrikes {
-            n: 1,
-            limited: true,
-        }],
-    )],
+    abilities: JOAQUIN_MURIETTA.abilities,
     ..VAMP
 };
 

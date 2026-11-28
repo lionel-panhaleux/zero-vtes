@@ -860,15 +860,21 @@ impl Engine {
         }
     }
 
-    /// Ambrosius's retainers in their controller `s`'s unlock phase: 1
-    /// pathos counter burned, removed from the game with none left; after
-    /// he left play too (rules-qa 74.2, rules-digest D33).
+    /// Pathos counters in `s`'s unlock phase, their card's controller's or
+    /// its `pathos_seat`: 1 burned, the card removed from the game with none
+    /// left (Ambrosius's retainers, after he left play too: rules-qa 74.2,
+    /// rules-digest D33; Grasp the Ghostly's player's, 127.104).
     fn wane_pathos(&mut self, s: SeatId) {
         let waning: Vec<CardId> = (0..self.state.cards.len())
             .map(|i| CardId(i as u32))
             .filter(|&id| {
                 let c = &self.state.cards[id.index()];
-                c.pathos.0 > 0 && c.present() && self.state.card_controller(id) == s
+                c.pathos.0 > 0
+                    && c.present()
+                    && c.pathos_seat
+                        .0
+                        .unwrap_or_else(|| self.state.card_controller(id))
+                        == s
             })
             .collect();
         for id in waning {
@@ -4854,6 +4860,22 @@ impl Engine {
         }
         // Losing the Edge as it leaves (Sennadurek).
         self.lose_edge(s);
+        // Another's card in the hand (Agaitas's draw from the prey) is
+        // removed to its owner, as another's card in play.
+        let st = &mut self.state;
+        for k in (0..st.seats[s.index()].hand.len()).rev() {
+            let copy = st.seats[s.index()].hand.copies()[k];
+            let owner = st
+                .foreign
+                .iter()
+                .find(|(c, _)| copy != crate::copies::CopyId::NONE && c.0 == copy)
+                .map(|&(_, o)| o);
+            if let Some(o) = owner.filter(|&o| o != s) {
+                let (card, copy) = st.seats[s.index()].hand.take(k);
+                st.seats[o.index()].removed.put(card, copy);
+                st.foreign.retain(|(c, _)| c.0 != copy);
+            }
+        }
         {
             let seat = &mut self.state.seats[s.index()];
             seat.ousted = true;
@@ -5196,29 +5218,6 @@ impl Engine {
         for (m, n) in gains {
             let gain = Cause::Effect(Source::Minion(m));
             self.caused(gain, |e| e.state.gain_pool(s, n));
-        }
-        // Grasp the Ghostly: a pathos counter off in its player's unlock
-        // phase, the equipment removed from the game at none.
-        let mut faded = Vec::new();
-        for e in self.state.pathos.0.iter_mut().filter(|e| e.1 == s) {
-            e.2 = e.2.saturating_sub(1);
-            if e.2 == 0 {
-                faded.push(e.0);
-            }
-        }
-        let st = &self.state;
-        let kept: Vec<_> = st
-            .pathos
-            .0
-            .iter()
-            .copied()
-            .filter(|e| e.2 > 0 && st.cards[e.0.index()].in_play)
-            .collect();
-        self.state.pathos.0 = kept;
-        for id in faded {
-            if self.state.cards[id.index()].in_play {
-                self.remove_card_in_play(id);
-            }
         }
         // Unlock phase: the active seat's minions unlock (torpor included).
         for i in 0..self.state.minions.len() {

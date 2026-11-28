@@ -1475,6 +1475,8 @@ mod tests {
             P::MayCancelHuntingGround,
             P::MayGainPoolForCard,
             P::MayReadyChosen,
+            P::EquipFromHandOnEntry,
+            P::MayPutDiscardedOnActor,
             P::MayTakeEdge,
             P::TorporMassacre,
             P::Bid,

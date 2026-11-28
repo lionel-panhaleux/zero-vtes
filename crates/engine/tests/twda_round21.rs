@@ -948,6 +948,32 @@ fn cleave_spares_the_living_wood_staff() {
     assert!(e.state.cards[staff.index()].in_play, "spared");
 }
 
+// Cleave put on "to represent a melee weapon" is one (its card says so,
+// rules-qa 127.236): a second Cleave may choose it as "a melee weapon this
+// imbued has".
+#[test]
+fn cleave_put_on_as_a_weapon_is_a_melee_weapon() {
+    let mut e = game(2);
+    let john = imbued(&mut e, 0, "John \"Cop90\" O'Malley");
+    e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+    let z = e.add_minion(SeatId(1), plain("Ventrue", 0), 6, false);
+    e.add_minion(SeatId(1), plain("Ventrue", 1), 4, false);
+    convictions(&mut e, john, 1);
+    hand(&mut e, 0, &["Cleave", "Cleave"]);
+    pick(&mut e, bleed(john));
+    pick_when(&mut e, block(z));
+    pick_when(&mut e, play_at(0, 1, Some(john), Target::None));
+    request(&mut e);
+    let cleave = CardId(
+        e.state
+            .cards
+            .iter()
+            .position(|c| c.in_play && c.card == find_library("Cleave"))
+            .expect("Cleave in play") as u32,
+    );
+    pick_when(&mut e, play_at(0, 0, Some(john), Target::Card(cleave)));
+}
+
 // Cleave put on as a weapon for a conviction: an equipment (LSJ
 // 20060608), striking for strength + 1 past Tye Cooper's immunity to
 // non-aggravated damage, burned as the action ends.

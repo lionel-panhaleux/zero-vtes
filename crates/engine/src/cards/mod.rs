@@ -499,8 +499,8 @@ pub enum Ammo {
 pub enum Holding {
     Label(crate::library::Label),
     Named(&'static str),
-    /// A weapon with a melee strike (Castiel: "does not have a melee
-    /// weapon").
+    /// A melee weapon (Castiel: "does not have a melee weapon";
+    /// `is_melee_weapon`).
     MeleeWeapon,
     /// A gun, printed or one in play (`is_gun`: Suppressing Fire's "with a
     /// gun").
@@ -657,7 +657,7 @@ pub enum CardFilter {
     Location,
     /// A master location, not a locquipment (Danylo; LSJ 20080114).
     MasterLocation,
-    /// A weapon with a melee strike, Weighted Walking Stick included.
+    /// A melee weapon (`is_melee_weapon`), Weighted Walking Stick included.
     MeleeWeapon,
     /// A non-unique equipment card.
     NonUniqueEquipment,
@@ -746,7 +746,7 @@ impl CardFilter {
                 c.types.contains(&CardType::Master)
                     && c.labels.contains(&crate::library::Label::Location)
             }
-            CardFilter::MeleeWeapon => melee_strike(card).is_some() || is_melee_weapon(card),
+            CardFilter::MeleeWeapon => is_melee_weapon(card),
             CardFilter::RangedWeapon => weapon_damage_strike(card).is_some_and(|(_, k)| k.ranged()),
             CardFilter::BleedActionCard => {
                 c.types.contains(&CardType::Action)
@@ -3894,6 +3894,9 @@ pub enum Requirement {
     /// vampire burned this round, or this action's burn (Soul Stealing;
     /// LSJ 20090922).
     ActorBurnedPreyVampire,
+    /// This action's actor burned a vampire by it, a diablerie apart
+    /// (Draught of the Soul; RTR 19960124).
+    ActorBurnedVampireByAction,
     /// The modified minion carries corruption counters, anyone's
     /// (Khay'tall).
     ActorCorrupted,
@@ -11584,7 +11587,7 @@ pub enum Effect {
     AshPickToReady { lock: bool },
     /// The ash heap equipment moved onto the actor, no cost, at its inferior
     /// version, its owner kept, 3 pathos counters on it (Grasp the
-    /// Ghostly; LSJ 20060209; `GameState::pathos`).
+    /// Ghostly; LSJ 20060209; `CardInPlay::pathos`).
     AshEquipmentMovedToActor,
     /// The card put in play remembers the card the action targets (Guard
     /// Duty's location; `CardInPlay::chosen_card`).
@@ -12218,27 +12221,29 @@ pub fn requires_imbued(card: u16) -> bool {
         })
 }
 
-/// A melee weapon's printed strike (Anticipation): its `Melee` strike
-/// ability, or a weapon's hand strike, both kinds (Bundi; LSJ 20090114).
+/// A melee weapon's printed strike (Anticipation): its strength, hand or
+/// close fixed-damage strike (Bundi; LSJ 20090114; rules-qa 126.6).
 pub fn melee_strike(card: u16) -> Option<(usize, StrikeKind)> {
-    // A printed "melee weapon" dealing fixed damage (Gas-Powered Chainsaw).
-    let melee = LIBRARY[card as usize]
-        .labels
-        .contains(&crate::library::Label::Melee);
+    if !is_melee_weapon(card) {
+        return None;
+    }
     weapon_damage_strike(card).filter(|(_, k)| {
-        matches!(k, StrikeKind::Melee { .. } | StrikeKind::Hand { .. })
-            || melee && matches!(k, StrikeKind::Damage { ranged: false, .. })
+        matches!(
+            k,
+            StrikeKind::Melee { .. }
+                | StrikeKind::Hand { .. }
+                | StrikeKind::Damage { ranged: false, .. }
+        )
     })
 }
 
-/// A melee weapon: its strike a melee one, or printed "melee weapon" (Rowan
-/// Ring's torpor strike).
+/// A melee weapon: a weapon whose card says so, `Label::Melee` (rules-qa
+/// 127.236).
 pub fn is_melee_weapon(card: u16) -> bool {
     is_weapon(card)
-        && (melee_strike(card).is_some()
-            || LIBRARY[card as usize]
-                .labels
-                .contains(&crate::library::Label::Melee))
+        && LIBRARY[card as usize]
+            .labels
+            .contains(&crate::library::Label::Melee)
 }
 
 /// A weapon's damaging strike, melee or not, a weapon's hand strike too
@@ -14235,7 +14240,7 @@ pub fn holds(
             played.is_some_and(|p| st.played_as(p.actor, p.card, p.mode) == Some(t))
         }
         Requirement::PlayedNotCardType(t) => {
-            played.is_some_and(|p| !LIBRARY[p.card as usize].types.contains(&t))
+            played.is_some_and(|p| st.played_as(p.actor, p.card, p.mode) != Some(t))
         }
         Requirement::PlayedCard(f) => played.is_some_and(|p| f.matches(p.card)),
         Requirement::PlayedByMinionWithout(h) => played
@@ -15215,6 +15220,13 @@ pub fn holds(
         Requirement::OpposingVampireBurned => combat
             .zip(side)
             .is_some_and(|(c, i)| c.sides[1 - i].burned_blood.is_some()),
+        Requirement::ActorBurnedVampireByAction => actor.is_some_and(|m| {
+            action.is_some_and(|a| {
+                a.acting == m
+                    && a.diablerist != Some(m)
+                    && a.burned_owners.iter().any(|&(_, _, k)| k.is_some())
+            })
+        }),
         Requirement::ActorBurnedPreyVampire => actor.is_some_and(|m| {
             let prey = st.prey(st.minions[m.index()].owner);
             match (combat, side) {

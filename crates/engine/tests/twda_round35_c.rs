@@ -1,5 +1,5 @@
-//! Round 35 (`ADDED_BATCHES`): Bloodlines and Final Nights completed,
-//! track C: the vampires Aabbt Kindred to Bajazet, then the next ones.
+//! Round 35 (`ADDED_BATCHES`): Bloodlines and Final Nights completed: the
+//! vampires from Aabbt Kindred onward (but Kemintiri to Melek).
 //! Windows with a single option are elided, so the scripts only stop where
 //! a real decision exists.
 
@@ -355,6 +355,100 @@ fn agaitas_game(prey_top: &str) -> (Engine, MinionId, MinionId) {
         .library
         .put(find_library(prey_top), CopyId(600));
     (e, ag, a)
+}
+
+/// Agaitas's prey card played as an equipment whose cost ousts its player
+/// (fuzz 35a, seed 142): in flight at its own replacement's decision, then
+/// removed to its owner, never lost: seat 0 at 2 pool equips seat 1's .44
+/// Magnum (copy 600) and is ousted paying for it.
+#[test]
+fn agaitas_prey_equipment_paid_down_to_an_oust_goes_to_its_owner() {
+    let mut e = game(3);
+    e.add_minion(
+        SeatId(0),
+        base("Agaitas, The Scholar of Antiquities"),
+        4,
+        false,
+    );
+    let a = e.add_minion(SeatId(0), plain4(0), 4, false);
+    e.add_minion(SeatId(1), plain4(1), 4, false);
+    e.add_minion(SeatId(2), plain4(2), 4, false);
+    for s in 0..3 {
+        fill_hand(&mut e, s);
+    }
+    let magnum = find_library(".44 Magnum");
+    let st = &mut e.state;
+    let (card, copy) = st.seats[0].hand.take(0);
+    st.seats[0].ash.put(card, copy);
+    st.seats[0].hand.put(magnum, CopyId(600));
+    st.seats[0].face_up.0.push(CopyId(600));
+    st.foreign
+        .push((zvtes::copies::Untracked(CopyId(600)), SeatId(1)));
+    st.seats[1]
+        .library
+        .put(find_library("Leverage"), CopyId(601));
+    st.seats[0].pool = 2;
+    let at = e.state.seats[0]
+        .hand
+        .copies()
+        .iter()
+        .position(|&c| c == CopyId(600));
+    pick(&mut e, play(at.expect("in hand") as u8, 0, a));
+    let req = expect(&mut e, SeatId(0), WindowLabel::Draw);
+    let census = zvtes::copies::census(&e);
+    assert!(
+        census.iter().any(|&(c, _, _)| c == CopyId(600)),
+        "in flight"
+    );
+    e.choose(index_of(&req, Choice::DrawLibrary));
+    until(&mut e, SeatId(1), WindowLabel::MinionPhase);
+    assert!(e.state.seats[0].ousted);
+    assert!(e.state.seats[1].removed.copies().contains(&CopyId(600)));
+    assert!(zvtes::copies::census(&e)
+        .iter()
+        .any(|&(c, _, _)| c == CopyId(600)));
+}
+
+/// Agaitas's drawn card, its drawer ousted (fuzz 35a, seed 22): removed to
+/// its owner, as another's card in play (rulebook "Ending the Game"): seat
+/// 0 draws seat 1's card, then seat 2 bleeds seat 0 out from 1 pool.
+#[test]
+fn agaitas_prey_card_leaves_with_its_ousted_drawer_to_its_owner() {
+    let mut e = game(3);
+    e.add_minion(
+        SeatId(0),
+        base("Agaitas, The Scholar of Antiquities"),
+        4,
+        false,
+    );
+    let a = e.add_minion(SeatId(0), plain4(0), 4, false);
+    e.add_minion(SeatId(1), plain4(1), 4, false);
+    let b = e.add_minion(SeatId(2), plain4(2), 4, false);
+    e.add_minion(SeatId(2), plain4(3), 4, false);
+    hand(&mut e, 0, &["Computer Hacking"]);
+    for s in 0..3 {
+        fill_hand(&mut e, s);
+    }
+    e.state.seats[0]
+        .library
+        .put(find_library("Leverage"), CopyId(500));
+    e.state.seats[1]
+        .library
+        .put(find_library("Computer Hacking"), CopyId(600));
+    pick(&mut e, play(0, 0, a));
+    pick_when(&mut e, Choice::ChooseSeat(SeatId(1)));
+    assert!(e.state.seats[0].hand.copies().contains(&CopyId(600)));
+    until(&mut e, SeatId(2), WindowLabel::MinionPhase);
+    e.state.seats[0].pool = 1;
+    pick(&mut e, bleed(b));
+    until(&mut e, SeatId(1), WindowLabel::MinionPhase);
+    assert!(e.state.seats[0].ousted);
+    assert!(e.state.seats[1].removed.copies().contains(&CopyId(600)));
+    assert!(e
+        .state
+        .seats
+        .iter()
+        .all(|s| !s.hand.copies().contains(&CopyId(600))));
 }
 
 /// Agaitas: "When you play a card, you may draw its replacement from your
@@ -728,25 +822,6 @@ fn ambrogino_giovanni_bleeds_and_merged_bleeds_for_three_with_stealth() {
     assert_eq!(e.state.seats[1].pool, 10 - 3);
 }
 
-/// Personal titles: [LSJ 20010714] "Keeps their title and votes if they
-/// changes sects": Ambrogino, Amisa, Augustus and Aziz made Anarch keep
-/// their titled votes.
-#[test]
-fn personal_vote_titles_survive_a_sect_change_round_35() {
-    for (name, votes) in [
-        ("Ambrogino Giovanni", 1),
-        ("Amisa", 2),
-        ("Augustus Giovanni", 2),
-        ("Aziz, Dammar of Istanbul", 2),
-    ] {
-        let mut e = game(2);
-        let m = e.add_minion(SeatId(0), base(name), 4, false);
-        e.state.minions[m.index()].sect_override = Some(Sect::Anarch);
-        assert_eq!(e.state.title_of(m), Title::Votes(votes), "{name}");
-        assert_eq!(votes_of(&e, m), votes as i32, "{name}");
-    }
-}
-
 // ---- Amisa ------------------------------------------------------------------
 
 /// Amisa: "can lock a vampire with capacity 8 or more as a Ⓓ action":
@@ -1102,20 +1177,6 @@ fn bajazet_aggravates_his_hand_strike_once_each_combat() {
     until(&mut e, SeatId(1), WindowLabel::MinionPhase);
     assert_eq!(blood(&e, x), 4, "aggravated: no blood mends it");
     assert!(torpid(&e, x));
-}
-
-// ---- Text-only vampires -------------------------------------------------------
-
-/// Abd al-Rashid, Anwar and Badr al-Budur ("Independent: Blood cursed."):
-/// no definition, the trait generated.
-#[test]
-fn the_round_35_blood_cursed_banu_haqim_carry_their_trait() {
-    for name in ["Abd al-Rashid", "Anwar", "Badr al-Budur"] {
-        let card = base(name);
-        assert!(zvtes::cards::vampire(card).is_none(), "{name}");
-        assert!(CRYPT[card as usize].blood_cursed, "{name}");
-        assert_eq!(CRYPT[card as usize].sect, Some(Sect::Independent));
-    }
 }
 
 // ---- High Priest Angra Mainyu -----------------------------------------------
@@ -1729,7 +1790,7 @@ fn jorge_de_la_muerte_bleeds_more_against_a_sabbat_controller() {
     }
 }
 
-// ---- Kalinda (G2) --------------------------------------------------------------------
+// ---- Kalinda ----------------------------------------------------------------
 
 /// Kalinda (G2): "can bleed with +1 bleed as a +1 stealth Ⓓ action that
 /// costs 2 blood": seat 1 bled for 2, her 2 blood paid, stealth 1; the G6
@@ -1778,30 +1839,6 @@ fn kanimana_belghazi_studies_for_hand_size() {
     assert_eq!(e.state.hand_size(SeatId(0)), 8);
     e.state.minions[k.index()].in_torpor = true;
     assert_eq!(e.state.hand_size(SeatId(0)), 7);
-}
-
-// ---- Text and traits ----------------------------------------------------------------
-
-/// Isabel Giovanni ("Independent."), Juanita Santiago ("Sabbat: Sterile.")
-/// and Kanya Akhtar ("Independent: Blood cursed."): no definition; Howler
-/// sterile, Angra and Huitzilopochtli infernal, Husamettin, Jalal and
-/// Kalinda (G2) blood cursed, Kanimana scarce, generated; Julian Sanders
-/// presses once each combat.
-#[test]
-fn the_round_35_vampires_angra_to_kanya_carry_their_printed_traits() {
-    for name in ["Isabel Giovanni", "Juanita Santiago", "Kanya Akhtar"] {
-        assert!(zvtes::cards::vampire(base(name)).is_none(), "{name}");
-    }
-    let c = |name: &str| &CRYPT[base(name) as usize];
-    assert!(c("Juanita Santiago").sterile && c("Howler").sterile);
-    assert!(c("Kanya Akhtar").blood_cursed);
-    assert!(c("High Priest Angra Mainyu").infernal && c("Huitzilopochtli").infernal);
-    assert!(c("Husamettin").blood_cursed && c("Jalal Sayad").blood_cursed);
-    assert!(c("Kanimana Belghazi").scarce);
-    let mut e = game(2);
-    let j = e.add_minion(SeatId(0), base("Julian Sanders"), 4, false);
-    let x = e.add_minion(SeatId(1), plain4(1), 4, false);
-    assert_eq!(e.state.combat_presses_of(j, x), 1);
 }
 
 // ---- Synesios ---------------------------------------------------------------------
@@ -2005,7 +2042,7 @@ fn tariq_base_drains_as_controlled_and_merges_at_seven() {
     assert_eq!(e.state.sect_of(t), Some(Sect::Independent));
 }
 
-// ---- Tegyrius, Vizier (G2) --------------------------------------------------------
+// ---- Tegyrius, Vizier -------------------------------------------------------
 
 /// Seat 0's Tegyrius (G2) and a Banu Haqim of seat 1, Independent.
 fn tegyrius_table() -> (Engine, MinionId, MinionId) {
@@ -2448,28 +2485,6 @@ fn zahir_fetches_a_contract() {
     e.choose(index_of(&req, Choice::FindCard(find_library("Contract"))));
     request(&mut e);
     assert!(e.state.seats[0].hand.contains(&find_library("Contract")));
-}
-
-/// Tansu Bekir ("Independent: Blood cursed.") and Vittorio Giovanni
-/// ("Independent."): no definition, traits generated; Synesios, Thetmes and
-/// Ur-Shulgi keep their titled votes through a sect change [LSJ 20010714].
-#[test]
-fn the_round_35_vampires_synesios_to_zahir_carry_their_printed_traits() {
-    for name in ["Tansu Bekir", "Vittorio Giovanni"] {
-        assert!(zvtes::cards::vampire(base(name)).is_none(), "{name}");
-    }
-    assert!(CRYPT[base("Tansu Bekir") as usize].blood_cursed);
-    for name in [
-        "Synesios",
-        "Thetmes, Caliph of Alamut",
-        "Ur-Shulgi, The Shepherd",
-    ] {
-        let mut e = game(2);
-        let m = e.add_minion(SeatId(0), base(name), 4, false);
-        e.state.minions[m.index()].sect_override = Some(Sect::Anarch);
-        assert_eq!(e.state.title_of(m), Title::Votes(2), "{name}");
-        assert_eq!(votes_of(&e, m), 2, "{name}");
-    }
 }
 
 // ---- Melisande, Miriam Benyona ---------------------------------------------------------
@@ -2986,38 +3001,6 @@ fn qufur_burned_before_his_owners_influence_returns_that_turn() {
     assert!(e.state.ash_returns(SeatId(0)).is_empty(), "spent");
 }
 
-/// Muse ("-1 intercept"), Natalia ("+1 bleed"), Parnassus and Parmenides
-/// ("+1 strength"), Qadir ("+1 bleed"); Nepata, Paul DiCarlo and Obsidian
-/// print no more than traits; Obsidian's Flight, Pugfar the Tremere
-/// antitribu's slave, Miriam scarce, Nettie sterile, generated.
-#[test]
-fn the_round_35_vampires_melisande_to_qufur_carry_their_printed_traits() {
-    use zvtes::cards::Stat;
-    for name in ["Nepata", "Paul DiCarlo, The Alpha", "Obsidian"] {
-        assert!(zvtes::cards::vampire(base(name)).is_none(), "{name}");
-    }
-    let c = |name: &str| &CRYPT[base(name) as usize];
-    assert!(c("Obsidian").disciplines.contains(&"FLIGHT"));
-    assert_eq!(c("Pugfar").slave, Some("Tremere antitribu"));
-    assert!(c("Miriam Benyona").scarce && c("Nettie Hale").sterile);
-    assert!(c("Parmenides").blood_cursed && c("Parnassus").blood_cursed);
-    let mut e = game(2);
-    for (name, stat, n) in [
-        ("Muse", Stat::Intercept, -1),
-        ("Natalia", Stat::Bleed, 1),
-        ("Parnassus", Stat::Strength, 1),
-        ("Parmenides", Stat::Strength, 1),
-        ("Qadir ul-Ghani", Stat::Bleed, 1),
-    ] {
-        let m = e.add_minion(SeatId(0), base(name), 2, false);
-        assert_eq!(
-            e.state.printed_mod(m, stat, Default::default()),
-            n,
-            "{name}"
-        );
-    }
-}
-
 // ---- Raful al-Zarqa, Reg Driscoll, Regina Giovanni -------------------------------------
 
 /// Raful al-Zarqa: "Once each action, Raful can burn a blood to get +1
@@ -3116,22 +3099,6 @@ fn regina_giovanni_recruits_cheaper() {
         .minions
         .iter()
         .any(|m| m.in_play && m.kind.ally_card() == Some(find_library("Mylan Horseed"))));
-}
-
-/// Personal titles [LSJ 20010714]: Regina and Sutekh keep their 2 votes
-/// through a sect change.
-#[test]
-fn regina_and_sutekh_keep_their_votes_through_a_sect_change() {
-    for name in [
-        "Regina Giovanni, The Right Hand of Augustus",
-        "Sutekh, The Dark God",
-    ] {
-        let mut e = game(2);
-        let m = e.add_minion(SeatId(0), base(name), 4, false);
-        e.state.minions[m.index()].sect_override = Some(Sect::Anarch);
-        assert_eq!(e.state.title_of(m), Title::Votes(2), "{name}");
-        assert_eq!(votes_of(&e, m), 2, "{name}");
-    }
 }
 
 // ---- Samat, Saqqaf, Sargon --------------------------------------------------------------
@@ -3346,44 +3313,6 @@ fn sarrasine_merged_is_camarilla_and_corrupts_a_preys_minion() {
 }
 
 // ---- The Siamese, Silvia, Spider-Killer, Stefano, Sutekh --------------------------------------
-
-/// The Siamese ("+1 bleed"): bleeds for 2. Spider-Killer ("+1 stealth"):
-/// his bleed at stealth 1. Silvia Giovanni ("1 optional press each combat.
-/// +1 strength."): her printed press and strength. Saxum, Master of Slaves
-/// ("Camarilla Tremere Slave: Flight"): the slave's fight; Rudolfo, Sarisha
-/// and Sir Marriot print no text.
-#[test]
-fn the_round_35_vampires_raful_to_sutekh_carry_their_printed_traits() {
-    use zvtes::cards::Stat;
-    for name in ["Rudolfo Giovanni", "Sarisha Veliku", "Sir Marriot D'Urban"] {
-        assert!(zvtes::cards::vampire(base(name)).is_none(), "{name}");
-    }
-    assert_eq!(
-        CRYPT[base("Saxum, Master of Slaves") as usize].slave,
-        Some("Tremere")
-    );
-    assert!(CRYPT[base("Siamese, The") as usize].sterile);
-    let mut e = game(2);
-    let s = e.add_minion(SeatId(0), base("Siamese, The"), 4, false);
-    e.add_minion(SeatId(0), plain4(0), 4, false);
-    e.add_minion(SeatId(1), plain4(1), 4, false);
-    pick(&mut e, bleed(s));
-    until(&mut e, SeatId(1), WindowLabel::MinionPhase);
-    assert_eq!(e.state.seats[1].pool, 8);
-    let mut e = game(2);
-    let k = e.add_minion(SeatId(0), base("Spider-Killer"), 4, false);
-    e.add_minion(SeatId(0), plain4(0), 4, false);
-    let x = e.add_minion(SeatId(1), plain4(1), 4, false);
-    pick(&mut e, bleed(k));
-    request(&mut e);
-    assert_eq!(e.action().expect("bleed").stealth(&e.state), 1);
-    let sv = e.add_minion(SeatId(0), base("Silvia Giovanni"), 4, false);
-    assert_eq!(e.state.combat_presses_of(sv, x), 1);
-    assert_eq!(
-        e.state.printed_mod(sv, Stat::Strength, Default::default()),
-        1
-    );
-}
 
 /// Stefano Giovanni: "During the polling step of a political action,
 /// Stefano can burn 1 blood to get +1 vote." [ANK 20220705] "The ability

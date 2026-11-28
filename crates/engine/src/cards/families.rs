@@ -1720,15 +1720,13 @@ impl Effect {
             E::StoreOneFromHandPaid(..) => (Family::Play, false, None),
             E::BearerUsesStoredAsIf { .. } => (Family::Marker, false, None),
             E::ShuffleLibraryTop(..) => (Family::Ability, false, None),
-            E::ReadyOfClanBurnBlood { .. } => (Family::Rider, false, None),
+            E::ReadyOfClanBurnBlood { .. } | E::HostCounter(..) => (Family::Rider, false, None),
             E::GainPoolTargetCardCost => (Family::Ability, false, None),
             E::SearchPutInPlayPaid(..) => (Family::Success, false, None),
             E::UnlockControlledInfernal
             | E::AttemptingInterceptX
             | E::AddCountersPerX(..)
             | E::DamageActingNowPerCounter => (Family::Ability, false, None),
-            // ---- Round 35, track C ----
-            E::HostCounter(..) => (Family::Rider, false, None),
         }
     }
 }

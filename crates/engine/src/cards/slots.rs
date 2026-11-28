@@ -367,6 +367,7 @@ impl Requirement {
             | R::OpposingVampireBurned
             | R::BeingDiablerized
             | R::ActorBurnedPreyVampire
+            | R::ActorBurnedVampireByAction
             | R::BlockerVampireOfActingClan
             | R::ActorMayBlockActing
             | R::ActorCouldPlayBlockersReactions

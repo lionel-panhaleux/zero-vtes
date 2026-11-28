@@ -363,13 +363,23 @@ impl Engine {
             self.interrupts.push(Interrupt::DrawUp { seat: s });
             return;
         }
+        self.draw_up_after_replacing(s, n, drawing);
+    }
+
+    /// `s` drawn up after `n` cards replaced, the draws shown to Slag in a
+    /// referendum, then Infernal Pursuit's extra draws if `drawing` (no
+    /// replacement rider took them).
+    pub(crate) fn draw_up_after_replacing(&mut self, s: SeatId, n: usize, drawing: bool) {
         let library_before = self.state.seats[s.index()].library.len();
         self.draw_up(s);
         if self.referendum.is_some() {
             self.show_referendum_replacements(s, library_before);
         }
+        let k = self.state.seats[s.index()]
+            .timed
+            .total(TimedStat::ExtraDraws) as usize;
         if drawing && k > 0 && self.combat.is_some() {
-            for _ in 0..n * k as usize {
+            for _ in 0..n * k {
                 let seat = &mut self.state.seats[s.index()];
                 match seat.library.take_top() {
                     Some((c, copy)) => seat.hand.put(c, copy),
@@ -8314,6 +8324,11 @@ impl Engine {
         });
         let outer = self.begin_cause(Cause::Effect(played));
         for effect in mode.effects.iter().filter(|_| !payer_burned) {
+            // Ousted by an effect (True Faith's 2 pool): nothing more of the
+            // card resolves, its cards having left play.
+            if self.state.seats[s.index()].ousted {
+                break;
+            }
             match *effect {
                 Effect::Layer(_) if held => {}
                 // Once the card is replaced (rules-qa 12.4).
@@ -8649,6 +8664,17 @@ impl Engine {
     /// A library card enters play (the single entry point: contests are
     /// checked by the caller once the card's entry effects resolved).
     pub(crate) fn enter_play(&mut self, mut card: CardInPlay) -> CardId {
+        // Another's card in hand (Agaitas's draw) is still theirs in play,
+        // at once: an oust before `settle_foreign_cards` reads the owner.
+        let copy = *card.copy;
+        if let Some(&(_, o)) = self
+            .state
+            .foreign
+            .iter()
+            .find(|(c, _)| copy != crate::copies::CopyId::NONE && c.0 == copy)
+        {
+            card.owner = o;
+        }
         card.entered = self.state.turn;
         card.entered_action = self.state.action_serial;
         let (c, stand_in) = (card.card, card.effect_only);
@@ -10142,8 +10168,10 @@ impl Engine {
                     ..PlayCtx::new(s, card, 0, Some(m), Target::Minion(m), 0)
                 };
                 if let Some(id) = self.put_equipment(s, m, p) {
-                    self.state.cards[id.index()].owner = from;
-                    self.state.pathos.0.push((id, s, 3));
+                    let c = &mut self.state.cards[id.index()];
+                    c.owner = from;
+                    c.pathos = crate::state::Sparse(3);
+                    c.pathos_seat = crate::state::SparseOption(Some(s));
                 }
             }
             Effect::RememberBurnedController => {
@@ -10151,12 +10179,21 @@ impl Engine {
                     let i = c.side_of_minion(ctx.actor?)?;
                     Some(c.sides[1 - i].minion)
                 });
-                let burned = in_combat.or_else(|| match self.action.as_ref()?.state {
-                    crate::actions::ActionState::AfterDiablerie(_, v) => Some(v),
-                    _ => None,
+                let st = &self.state;
+                let burned = in_combat.map(|v| st.minions[v.index()].owner).or_else(|| {
+                    let a = self.action.as_ref()?;
+                    match a.state {
+                        crate::actions::ActionState::AfterDiablerie(_, v) => {
+                            Some(st.minions[v.index()].owner)
+                        }
+                        _ => a
+                            .burned_owners
+                            .iter()
+                            .find(|&&(_, _, k)| k.is_some())
+                            .map(|&(s, _, _)| s),
+                    }
                 });
-                if let (Some(id), Some(v)) = (*in_play, burned) {
-                    let owner = self.state.minions[v.index()].owner;
+                if let (Some(id), Some(owner)) = (*in_play, burned) {
                     self.state.cards[id.index()].against = crate::ids::SeatSet::single(owner);
                 }
             }
@@ -17266,7 +17303,6 @@ impl Engine {
                     .map(Choice::ChooseDiscipline)
                     .collect()
             }
-            // One choice per card name: copies are alike.
             // Gaspare Giovanni: a vampire of the user's ash heap.
             Some(Terms::OwnAshVampire) => {
                 let seat = self.ability_user(source, ability, seat, user).seat;
@@ -17275,6 +17311,7 @@ impl Engine {
                     .map(Choice::AshVampire)
                     .collect()
             }
+            // One choice per card name: copies are alike.
             Some(Terms::AshCard) => distinct(&self.state.seats[seat.index()].ash, |_| true)
                 .into_iter()
                 .map(Choice::FindCard)
@@ -18025,8 +18062,6 @@ impl Engine {
                     }
                 }
                 Effect::LockSelf => self.lock_card(source.card()),
-                // Deviki Prasanta: put, not played (D2), the level capped
-                // (ANK 20200320).
                 // Husamettin: his library only.
                 Effect::SearchDisciplineMasterOntoHost => {
                     self.interrupts.push(Interrupt::DisciplineSearch {
@@ -18036,10 +18071,12 @@ impl Engine {
                         left: 1,
                         entering: false,
                         hand_or_burn: false,
-                        no_hand: true,
+                        no_hand: false,
                         library_only: true,
                     });
                 }
+                // Deviki Prasanta: put, not played (D2), the level capped
+                // (ANK 20200320).
                 Effect::SearchDisciplineMasterOntoTarget => {
                     if let Target::Minion(t) = target {
                         self.interrupts.push(Interrupt::DisciplineSearch {
@@ -20439,6 +20476,15 @@ impl Engine {
                     }
                 }
                 self.end_cause(outer);
+                // A pool burn ousted the active Methuselah (Marianna): the
+                // turn passes.
+                let s = self.state.active;
+                if self.state.seats[s.index()].ousted {
+                    if self.state.living() > 1 {
+                        self.next_turn();
+                    }
+                    return;
+                }
             }
             Choice::ResolveRider { card } => {
                 pending.retain(|p| *p != Pending::Rider(CardId(*card)));

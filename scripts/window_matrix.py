@@ -4301,12 +4301,14 @@ def classify_mode(mtype, text, as_above=False):
     if mtype == "Combat" and re.search(r"before strike resolution", text, re.I):
         hits = ["COMBAT_BEFORE_STRIKES", "COMBAT_BEFORE_RESOLUTION"]
     # "… a vampire being burned either by diablerie or while in combat with
-    # this vampire" (Ritual of the Bitter Rose); "after this acting vampire
-    # burns another vampire" (Draught of the Soul): the diablerie, or the
-    # round's end as the opposing vampire burns.
-    if re.search(r"being burned either by diablerie or while in combat"
-                 r"|after this acting vampire burns another vampire", text, re.I):
+    # this vampire" (Ritual of the Bitter Rose): the diablerie, or the
+    # round's end as the opposing vampire burns; "after this acting vampire
+    # burns another vampire" (Draught of the Soul): also after the
+    # resolution of an action burning one (RTR 19960124).
+    if re.search(r"being burned either by diablerie or while in combat", text, re.I):
         hits = ["ACTION_AFTER_DIABLERIE", "COMBAT_END_OF_ROUND"]
+    if re.search(r"after this acting vampire burns another vampire", text, re.I):
+        hits = ["ACTION_AFTER_RESOLUTION", "ACTION_AFTER_DIABLERIE", "COMBAT_END_OF_ROUND"]
     # Blade Clot's combat half: timed by the diablerie, no combat step.
     if mtype == "Combat" and re.search(r"when this anarch diablerizes", text, re.I):
         hits = ["ACTION_AFTER_DIABLERIE"]

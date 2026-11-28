@@ -1341,8 +1341,11 @@ pub struct CardInPlay {
     /// of Rameses III; `GameState::chosen_slot`).
     pub chosen_copy: Untracked<CopyId>,
     /// Pathos counters, apart from a retainer's life (Ambrosius, The
-    /// Ferryman; `Engine::wane_pathos`).
+    /// Ferryman; Grasp the Ghostly; `Engine::wane_pathos`).
     pub pathos: Sparse,
+    /// The Methuselah whose unlock phase burns them, if not the card's
+    /// controller: Grasp the Ghostly's player (rules-qa 25.5, D11).
+    pub pathos_seat: SparseOption<SeatId>,
     /// The library card named as it was played (Victim of Habit).
     pub named: SparseOption<u16>,
     /// Pool its controller burned by its effect (First Tradition: The
@@ -1414,6 +1417,7 @@ impl CardInPlay {
             chosen_crypt: None,
             chosen_copy: Untracked(CopyId::NONE),
             pathos: Sparse(0),
+            pathos_seat: SparseOption(None),
             discipline: None,
             sect_change: None,
             chosen: Vec::new(),
@@ -2436,16 +2440,14 @@ pub struct GameState {
     /// `crate::control`).
     pub burn_wait: SparseOption<crate::control::BurnWait>,
     /// Cards in play contesting nothing and contested by nothing (Horrid
-    /// Reality's weapon), and minions (Illusions of the Kindred's vampire,
-    /// "considered different for all purposes", LSJ 20100213).
+    /// Reality's weapon).
     pub uncontesting: SparseVec<CardId>,
+    /// Minions contesting nothing (Illusions of the Kindred's vampire,
+    /// "considered different for all purposes", LSJ 20100213).
     pub illusions: SparseVec<MinionId>,
     /// (acting vampire, clan): no vampire of the clan may block it the rest
     /// of the turn (Clan Loyalty), cleared as the turn ends.
     pub clan_block_bans: SparseVec<(MinionId, &'static str)>,
-    /// Grasp the Ghostly's equipment: (card, its player, pathos counters),
-    /// one off in that player's unlock phase, removed from the game at none.
-    pub pathos: SparseVec<(CardId, SeatId, u8)>,
     /// Charming Lobby passed: the next referendum a vampire calls passes
     /// automatically, whenever it comes.
     pub auto_pass_any: Sparse,
@@ -8273,6 +8275,8 @@ impl GameState {
         let Some(m) = c.bearer() else {
             return false;
         };
+        // Not `bears`: it reads `in_play_layers`, whose `layer_active`
+        // calls back here.
         let no_melee = || {
             cards::is_melee_weapon(c.card)
                 && self.layers.iter().any(|l| {

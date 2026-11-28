@@ -606,8 +606,9 @@ below rely on these and do not repeat them.
   intercept needing no need (126.154).
 - A requirement on the card type reads the type the card was played as (D18,
   `played_as`): Iron Heart cancels only a card played as an action modifier, a
-  dual card played as a reaction or in combat not; Shape Mastery [PRO] and
-  Ophidian Gaze read it too (127.12, 127.120).
+  dual card played as a reaction or in combat not; Shape Mastery [PRO],
+  Ophidian Gaze and Touch of Clarity's "non-combat card" read it too (127.12,
+  127.120).
 
 ### 3.9 Controller, owner
 
@@ -835,9 +836,10 @@ rulebook actions by kind and target for card texts (23.2). §8.5.
   (64.2) (124.128).
 - Round 33's cards: Polaris Coach a haven and a vehicle, one haven a vampire
   (89.10) (125.165).
-- A card whose type line says "Melee weapon" is a melee weapon for every reader,
-  and no other is: Talbot's Chainsaw, a fixed-damage strike printing no "melee",
-  is none, usable under Erosion (127.236): a close fixed-damage strike from one
+- A card saying it is a melee weapon, on its type line or in its text (Weighted
+  Walking Stick, Cleave), is one for every reader, and no other is: Talbot's
+  Chainsaw, a fixed-damage strike printing no "melee", is none, usable under
+  Erosion (127.236): a strength, hand or close fixed-damage strike from one
   is a melee weapon strike (Bundi's prevention, Armor of Vitality, Silence of
   Death) and takes the melee weapon damage bonuses: Gas-Powered Chainsaw; Rowan
   Ring's torpor strike takes Baal's Bloody Talons and Strike at the True Flesh
@@ -3798,7 +3800,8 @@ torpor actions, diablerie). Referendums: §13.
 - Round 35's cards: Crimson Fury asked as Abandoning the Flesh at each
   diablerie site; [ANI] the victim burned once, no hunt, the diablerist's own
   burn asked (127.66); Draught of the Soul after a diablerie before its hunt,
-  or after a combat burn by the acting vampire, never a referendum's (127.77);
+  a combat burn by the acting vampire or the resolution of an action burning a
+  vampire, never a referendum's (127.77);
   Soul Stealing reads the burned vampire's capacity as it burned (127.198);
   Samat Ramal-Ra never blood hunted, the Blood Hunt card landing (127.181);
   Husamettin's "burns" Monty Coven's, the contract a Contract card on the

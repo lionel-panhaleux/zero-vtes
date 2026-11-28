@@ -9383,10 +9383,11 @@ impl Engine {
                     n.remove_at_end.push(m);
                     return;
                 }
-                match self.action.as_mut() {
-                    Some(a) => a.remove_at_end.push(m),
-                    None => self.remove_from_game(m),
-                }
+                self.action
+                    .as_mut()
+                    .expect("an action")
+                    .remove_at_end
+                    .push(m);
             }
         }
         // Blissful Agony [VAL]: the opposing vampire, still ready, enters

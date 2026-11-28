@@ -121,7 +121,35 @@ fn directed_at(e: &mut Engine, choice: Choice) -> Option<SeatId> {
     e.action().expect("an action").directed_seat(&e.state)
 }
 
-// ---- Master cards (master) --------------------------------------------------
+// ---- Master cards -----------------------------------------------------------
+
+/// Touch of Clarity cancels "a non-combat card", the type as played
+/// (rules-digest D18, rules-qa 127.12): Force of Personality [PRE], a
+/// combat and action modifier card, played as the bleed is announced is
+/// canceled; the canceler locks.
+#[test]
+fn touch_of_clarity_cancels_a_combat_card_played_as_an_action_modifier() {
+    let mut e = game(2);
+    let mid = |c: &zvtes::crypt::CryptCard| (4..=8).contains(&c.capacity);
+    let a = e.add_minion(SeatId(0), textless(mid, 0), 4, false);
+    e.add_minion(SeatId(0), textless(mid, 1), 4, false);
+    let t = e.add_minion(SeatId(1), textless(mid, 2), 4, false);
+    e.state.minions[a.index()].gained_levels = vec!["pre", "pre"];
+    e.state.minions[t.index()].gained_levels = vec!["dem"];
+    hand(&mut e, 0, &["Force of Personality"]);
+    hand(&mut e, 1, &["Touch of Clarity"]);
+    pick(&mut e, bleed(a));
+    pick_when(&mut e, play(0, 1, a));
+    pick_when(&mut e, play(0, 0, t));
+    let req = request(&mut e);
+    assert_eq!(
+        (req.seat, req.window),
+        (SeatId(0), WindowLabel::MinionPhase)
+    );
+    assert!(e.state.minions[t.index()].locked);
+    assert!(ash_has(&e, 0, "Force of Personality"));
+    assert!(ash_has(&e, 1, "Touch of Clarity"));
+}
 
 /// Contract: "Choose an Banu Haqim and put this card on a ready minion. The
 /// chosen Banu Haqim can enter combat with the attached minion as a +1
@@ -347,8 +375,7 @@ fn inbase_discotek_adds_blood_after_any_successful_hunt_from_the_bank() {
 /// The Mausoleum, Venice: "Lock during the polling step of a political
 /// action to get +1 vote, with an additional +1 vote if the card named
 /// Ventrue Headquarters is not in play." +2 without one; +1 with another
-/// Methuselah's; never in a blood hunt (rules-digest D8: "political
-/// action").
+/// Methuselah's.
 #[test]
 fn the_mausoleum_venice_votes_two_unless_ventrue_headquarters_is_in_play() {
     for vhq in [false, true] {
@@ -406,7 +433,7 @@ fn the_path_of_typhon_discounts_serpentis_and_bites_its_burner() {
     let mut e = game(2);
     let m = e.add_minion(SeatId(0), of_clan("Ministry", 4..=11, 0), 4, false);
     let b = e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
-    let z = e.add_minion(SeatId(1), plain("Ventrue", 0), 4, false);
+    e.add_minion(SeatId(1), plain("Ventrue", 0), 4, false);
     e.add_minion(SeatId(1), plain("Ventrue", 1), 4, false);
     let p = in_play(&mut e, 1, "Path of Typhon, The", None);
     let temptation = find_library("Temptation");
@@ -417,7 +444,6 @@ fn the_path_of_typhon_discounts_serpentis_and_bites_its_burner() {
     until(&mut e, SeatId(0), WindowLabel::MinionPhase);
     assert!(ash_has(&e, 1, "Path of Typhon, The"));
     assert_eq!(blood(&e, b), 3);
-    let _ = z;
 }
 
 /// Powerbase: Rome: "You can use a master phase action to add 1 counter to
@@ -793,6 +819,25 @@ fn true_faith_goes_on_a_mortal_ally_free_or_any_minion_for_two_pool() {
     assert_eq!(e.state.seats[0].pool, 9);
 }
 
+/// True Faith's 2 pool ousting its player (fuzz 35b, seeds 31 and 32): at
+/// 3 pool, the card and its burn paid, seat 0 is ousted and the card does
+/// not stay in play under them.
+#[test]
+fn true_faith_paid_down_to_an_oust_leaves_nothing_in_play() {
+    let mut e = game(3);
+    let v = e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+    e.add_minion(SeatId(1), plain("Ventrue", 0), 4, false);
+    e.add_minion(SeatId(2), plain("Ventrue", 1), 4, false);
+    e.state.seats[0].pool = 3;
+    hand(&mut e, 0, &["True Faith", "Ascendance"]);
+    e.at_master_phase();
+    pick(&mut e, master_at(0, 1, Target::Minion(v)));
+    request(&mut e);
+    assert!(e.state.seats[0].ousted);
+    let faith = find_library("True Faith");
+    assert!(!e.state.cards.iter().any(|c| c.present() && c.card == faith));
+}
+
 /// True Faith: "This minion cannot be the target of directed actions
 /// requiring Dominate [dom] or Presence [pre]": Exile [pre] not offered on
 /// its bearer, offered on it without.
@@ -933,7 +978,7 @@ fn the_crusader_sword_strikes_for_a_true_faith_bearer() {
     }
 }
 
-// ---- Allies, equipment and retainers (misc) ---------------------------------
+// ---- Allies, equipment and retainers ----------------------------------------
 
 /// A card from hand slot `card` played by `actor` in `mode` on `target`.
 fn play_on(card: u8, mode: u8, actor: MinionId, target: Target) -> Choice {
@@ -1367,7 +1412,7 @@ fn brigitte_burning_her_last_life_is_no_burn_by_the_acting_vampire() {
 fn canopic_jar_intercepts_the_chosen_minion_and_cancels_its_block_combat() {
     let mut e = game(2);
     let a = e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
-    let o = e.add_minion(SeatId(0), plain("Brujah", 1), 4, false);
+    e.add_minion(SeatId(0), plain("Brujah", 1), 4, false);
     let z = e.add_minion(SeatId(1), plain("Ventrue", 0), 4, false);
     e.add_minion(SeatId(1), plain("Ventrue", 1), 4, false);
     let jar = in_play(&mut e, 1, "Canopic Jar", Some(z));
@@ -1384,7 +1429,6 @@ fn canopic_jar_intercepts_the_chosen_minion_and_cancels_its_block_combat() {
     assert!(ash_has(&e, 1, "Canopic Jar"));
     assert!(!e.state.minions[z.index()].locked, "unlocked");
     assert_eq!((blood(&e, a), blood(&e, z)), (4, 4), "no combat");
-    let _ = o;
 }
 
 /// Canopic Jar [SER]: "As above, and the chosen minion burns 1 blood or
@@ -1511,7 +1555,7 @@ fn giuseppe_sneaks_his_vampires_necromancy_actions() {
 fn leonardo_adds_a_blood_to_a_ready_vampire() {
     let mut e = game(2);
     let l = e.add_ally(SeatId(0), find_library("Leonardo, Mortician"));
-    let v = e.add_minion(SeatId(0), plain("Brujah", 0), 2, false);
+    e.add_minion(SeatId(0), plain("Brujah", 0), 2, false);
     let z = e.add_minion(SeatId(1), plain("Ventrue", 0), 2, false);
     let card = body(&e, l);
     pick(&mut e, use_on(card, 0, Some(l), Target::Minion(z)));
@@ -1522,7 +1566,6 @@ fn leonardo_adds_a_blood_to_a_ready_vampire() {
     );
     until(&mut e, SeatId(1), WindowLabel::MinionPhase);
     assert_eq!(blood(&e, z), 3);
-    let _ = v;
 }
 
 /// Masquer: "[nec] Masquer is immune to non-aggravated damage. The employer
@@ -1872,7 +1915,7 @@ fn ashur_uballit_gives_an_employed_zombie_retainer_a_life() {
     assert_eq!(e.state.cards[z.index()].counters, 3);
 }
 
-// ---- Action cards (action_b) ------------------------------------------------
+// ---- Action cards -----------------------------------------------------------
 
 /// Khabar: Loyalty: "Add 2 blood to a younger Banu Haqim in your
 /// uncontrolled region": an older one and a younger non-Banu Haqim not
@@ -2139,7 +2182,7 @@ fn reality_bars_its_vampire_but_for_burning_it() {
     let a = e.add_minion(SeatId(0), plain("Toreador", 0), 4, false);
     e.state.minions[a.index()].gained_levels = vec!["pre"];
     let r = e.add_minion(SeatId(0), textless(|c| c.capacity <= 2, 0), 2, false);
-    let z = e.add_minion(SeatId(1), textless(|c| c.capacity <= 2, 1), 2, false);
+    e.add_minion(SeatId(1), textless(|c| c.capacity <= 2, 1), 2, false);
     let y = e.add_minion(SeatId(1), plain("Toreador", 1), 4, false);
     e.state.minions[y.index()].gained_levels = vec!["pre"];
     let card = in_play(&mut e, 0, "Reality", Some(r));
@@ -2155,7 +2198,6 @@ fn reality_bars_its_vampire_but_for_burning_it() {
         .any(|o| matches!(o, Choice::TakeAction { minion, .. } if *minion == r)));
     let burn = use_on(card, 0, Some(r), Target::None);
     assert!(req.options.contains(&burn));
-    let _ = z;
     // Another Methuselah's directed action at it.
     let mut e = game(2);
     e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
@@ -2657,7 +2699,7 @@ fn violation_of_trust_burns_a_contract_on_an_own_minion() {
     assert!(ash_has(&e, 1, "Contract"));
 }
 
-// ---- Vampires (vamp_c) ------------------------------------------------------
+// ---- Vampires ---------------------------------------------------------------
 
 /// The crypt card `name` at the `adv` level.
 #[track_caller]
@@ -2668,53 +2710,131 @@ fn crypt_card(name: &str, adv: bool) -> u16 {
         .unwrap_or_else(|| panic!("no {name}")) as u16
 }
 
-/// The round's text-only vampires resolve to their crypt cards, no
-/// definition, their traits generated: sect, blood cursed (Harika Guljan,
-/// Fida'i), non-unique (Fida'i), priscus (Gisela, Gustav), 2 votes
-/// (Ezmerelda), Flight and slave (Fidus).
+/// The round's vampires' generated traits, and the printed stats of those
+/// with nothing more: the text-only ones resolve to their crypt cards with
+/// no definition (rules-qa 127.27, 127.47, 127.121, 127.132, 127.155,
+/// 127.180, 127.193, 127.207).
 #[test]
-fn the_round_35_text_only_vampires_carry_their_printed_traits() {
-    for name in [
-        "Francesca Giovanni",
-        "George Frederick",
-        "Gloria Giovanni",
-        "Harika Guljan",
-        "Béatrice L'Angou",
-        "Celine Chevalier",
-        "Count Ormonde",
-        "Doris McMillon",
-    ] {
-        let c = crypt_card(name, false);
-        assert!(zvtes::cards::vampire(c).is_none(), "{name}");
+fn the_round_35_vampires_carry_their_printed_traits() {
+    use zvtes::cards::Stat;
+    #[derive(Clone, Copy)]
+    enum T {
+        NoDefinition,
+        InSect(Sect),
+        Cursed,
+        Sterile,
+        Infernal,
+        Scarce,
+        NotUnique,
+        Titled(Title),
+        Slave(&'static str),
+        Flight,
     }
-    assert_eq!(
-        CRYPT[crypt_card("George Frederick", false) as usize].sect,
-        Some(Sect::Camarilla)
-    );
-    assert!(CRYPT[crypt_card("Harika Guljan", false) as usize].blood_cursed);
-    for (name, sect) in [
-        ("Béatrice L'Angou", Some(Sect::Sabbat)),
-        ("Doris McMillon", Some(Sect::Sabbat)),
-        ("Celine Chevalier", Some(Sect::Independent)),
-        ("Count Ormonde", Some(Sect::Independent)),
-    ] {
-        assert_eq!(CRYPT[crypt_card(name, false) as usize].sect, sect, "{name}");
+    use T::*;
+    const IND: T = InSect(Sect::Independent);
+    const SAB: T = InSect(Sect::Sabbat);
+    let table: &[(&str, &[T])] = &[
+        ("Francesca Giovanni", &[NoDefinition]),
+        ("George Frederick", &[NoDefinition, InSect(Sect::Camarilla)]),
+        ("Gloria Giovanni", &[NoDefinition]),
+        ("Harika Guljan", &[NoDefinition, Cursed]),
+        ("Béatrice L'Angou", &[NoDefinition, SAB]),
+        ("Doris McMillon", &[NoDefinition, SAB]),
+        ("Celine Chevalier", &[NoDefinition, IND]),
+        ("Count Ormonde", &[NoDefinition, IND]),
+        ("Fida'i", &[Cursed, NotUnique]),
+        ("Gisela Harden, The Winnower", &[Titled(Title::Priscus)]),
+        ("Gustav Mallenhous", &[Titled(Title::Priscus)]),
+        ("Ezmerelda", &[Titled(Title::Votes(2))]),
+        ("Fidus, The Shrunken Beast", &[Slave("Tremere"), Flight]),
+        ("Kervos, The Lieutenant", &[NoDefinition, SAB]),
+        ("Max Lowell", &[NoDefinition, SAB]),
+        ("Khalil Anvari", &[NoDefinition, IND]),
+        ("Lalitha", &[NoDefinition, IND]),
+        ("Mario Giovanni", &[NoDefinition, IND]),
+        ("Abd al-Rashid", &[NoDefinition, Cursed, IND]),
+        ("Anwar", &[NoDefinition, Cursed, IND]),
+        ("Badr al-Budur", &[NoDefinition, Cursed, IND]),
+        ("Isabel Giovanni", &[NoDefinition]),
+        ("Juanita Santiago", &[NoDefinition, Sterile]),
+        ("Kanya Akhtar", &[NoDefinition, Cursed]),
+        ("Howler", &[Sterile]),
+        ("High Priest Angra Mainyu", &[Infernal]),
+        ("Huitzilopochtli", &[Infernal]),
+        ("Husamettin", &[Cursed]),
+        ("Jalal Sayad", &[Cursed]),
+        ("Kanimana Belghazi", &[Scarce]),
+        ("Tansu Bekir", &[NoDefinition, Cursed]),
+        ("Vittorio Giovanni", &[NoDefinition]),
+        ("Nepata", &[NoDefinition]),
+        ("Paul DiCarlo, The Alpha", &[NoDefinition]),
+        ("Obsidian", &[NoDefinition, Flight]),
+        ("Pugfar", &[Slave("Tremere antitribu")]),
+        ("Miriam Benyona", &[Scarce]),
+        ("Nettie Hale", &[Sterile]),
+        ("Parmenides", &[Cursed]),
+        ("Parnassus", &[Cursed]),
+        ("Rudolfo Giovanni", &[NoDefinition]),
+        ("Sarisha Veliku", &[NoDefinition]),
+        ("Sir Marriot D'Urban", &[NoDefinition]),
+        ("Saxum, Master of Slaves", &[Slave("Tremere")]),
+        ("Siamese, The", &[Sterile]),
+    ];
+    for &(name, traits) in table {
+        let card = find_card(name);
+        let c = &CRYPT[card as usize];
+        for &t in traits {
+            let ok = match t {
+                NoDefinition => zvtes::cards::vampire(card).is_none(),
+                InSect(s) => c.sect == Some(s),
+                Cursed => c.blood_cursed,
+                Sterile => c.sterile,
+                Infernal => c.infernal,
+                Scarce => c.scarce,
+                NotUnique => !c.unique,
+                Titled(t) => c.title == t,
+                Slave(clan) => c.slave == Some(clan),
+                Flight => c.disciplines.contains(&"FLIGHT") || c.disciplines.contains(&"flight"),
+            };
+            assert!(ok, "{name}");
+        }
     }
-    let fidai = &CRYPT[crypt_card("Fida'i", false) as usize];
-    assert!(fidai.blood_cursed && !fidai.unique);
-    for name in ["Gisela Harden, The Winnower", "Gustav Mallenhous"] {
+    let mut e = game(2);
+    let x = e.add_minion(SeatId(1), textless(|c| c.capacity >= 4, 1), 4, false);
+    for (name, stat, n) in [
+        ("Muse", Stat::Intercept, -1),
+        ("Natalia", Stat::Bleed, 1),
+        ("Parnassus", Stat::Strength, 1),
+        ("Parmenides", Stat::Strength, 1),
+        ("Qadir ul-Ghani", Stat::Bleed, 1),
+        ("Silvia Giovanni", Stat::Strength, 1),
+    ] {
+        let m = e.add_minion(SeatId(0), find_card(name), 2, false);
         assert_eq!(
-            CRYPT[crypt_card(name, false) as usize].title,
-            Title::Priscus
+            e.state.printed_mod(m, stat, Default::default()),
+            n,
+            "{name}"
         );
     }
-    assert_eq!(
-        CRYPT[crypt_card("Ezmerelda", false) as usize].title,
-        Title::Votes(2)
-    );
-    let fidus = &CRYPT[crypt_card("Fidus, The Shrunken Beast", false) as usize];
-    assert_eq!(fidus.slave, Some("Tremere"));
-    assert!(fidus.disciplines.contains(&"FLIGHT") || fidus.disciplines.contains(&"flight"));
+    for name in ["Julian Sanders", "Silvia Giovanni"] {
+        let m = e.add_minion(SeatId(0), find_card(name), 4, false);
+        assert_eq!(e.state.combat_presses_of(m, x), 1, "{name}");
+    }
+    // The Siamese bleeds for 2; Spider-Killer's bleed at stealth 1.
+    let mut e = game(2);
+    let s = e.add_minion(SeatId(0), find_card("Siamese, The"), 4, false);
+    e.add_minion(SeatId(0), textless(|c| c.capacity >= 4, 0), 4, false);
+    e.add_minion(SeatId(1), textless(|c| c.capacity >= 4, 1), 4, false);
+    pick(&mut e, bleed(s));
+    until(&mut e, SeatId(1), WindowLabel::MinionPhase);
+    assert_eq!(e.state.seats[1].pool, 8);
+    let mut e = game(2);
+    let k = e.add_minion(SeatId(0), find_card("Spider-Killer"), 4, false);
+    e.add_minion(SeatId(0), textless(|c| c.capacity >= 4, 0), 4, false);
+    e.add_minion(SeatId(1), textless(|c| c.capacity >= 4, 1), 4, false);
+    pick(&mut e, bleed(k));
+    request(&mut e);
+    assert_eq!(e.action().expect("bleed").stealth(&e.state), 1);
 }
 
 /// Ezmerelda: "If Ezmerelda is ready during your unlock phase, you can
@@ -2753,16 +2873,34 @@ fn ezmerelda_leaves_the_game_for_eleven_pool() {
     }
 }
 
-/// Ezmerelda made Anarch keeps her 2 votes (titled).
-/// Ledger: [LSJ 20010714].
+/// Personal titles [LSJ 20010714] "Keeps their title and votes if they
+/// changes sects": the round's titled vampires made Anarch keep their
+/// titled votes; Ezmerelda's 2 counted in a referendum.
 #[test]
 fn round35_personal_titles_survive_a_sect_change() {
+    for (name, votes) in [
+        ("Ezmerelda", 2),
+        ("Ambrogino Giovanni", 1),
+        ("Amisa", 2),
+        ("Augustus Giovanni", 2),
+        ("Aziz, Dammar of Istanbul", 2),
+        ("Regina Giovanni, The Right Hand of Augustus", 2),
+        ("Sutekh, The Dark God", 2),
+        ("Synesios", 2),
+        ("Thetmes, Caliph of Alamut", 2),
+        ("Ur-Shulgi, The Shepherd", 2),
+    ] {
+        let mut e = game(2);
+        let m = e.add_minion(SeatId(0), find_card(name), 4, false);
+        e.state.minions[m.index()].sect_override = Some(Sect::Anarch);
+        assert_eq!(e.state.title_of(m), Title::Votes(votes), "{name}");
+        assert_eq!(e.state.votes_held(m), votes, "{name}");
+    }
     let mut e = game(2);
     let caller = e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
-    let z = e.add_minion(SeatId(0), crypt_card("Ezmerelda", false), 4, false);
+    let z = e.add_minion(SeatId(0), find_card("Ezmerelda"), 4, false);
     e.add_minion(SeatId(1), plain("Ventrue", 0), 4, false);
     e.state.minions[z.index()].sect_override = Some(Sect::Anarch);
-    assert_eq!(e.state.title_of(z), Title::Votes(2));
     hand(&mut e, 0, &["Kine Resources Contested"]);
     pick(&mut e, play(0, 0, caller));
     pick(&mut e, alloc(0, 3));
@@ -2845,8 +2983,7 @@ fn fidai_stays_locked_unless_a_great_banu_haqim_pays() {
         actor: None,
         target: Target::Minion(m),
     };
-    let req = to_window(&mut e, SeatId(1), WindowLabel::MinionPhase);
-    let _ = req;
+    to_window(&mut e, SeatId(1), WindowLabel::MinionPhase);
     let req = until(&mut e, SeatId(0), WindowLabel::UnlockAbilities);
     assert!(e.state.minions[fi.index()].locked, "not as normal");
     assert!(req.options.contains(&use_by(big)));
@@ -3206,8 +3343,6 @@ fn hadrian_garrick_strikes_harder() {
     let strength = zvtes::cards::Stat::Strength;
     assert_eq!(e.state.printed_mod(h, strength, Default::default()), 1);
 }
-
-// ---- Vampires (vamp_b) ------------------------------------------------------
 
 /// The printed strength `m` gets in combat with `foe`.
 fn strength_vs(e: &Engine, m: MinionId, foe: MinionId) -> i32 {

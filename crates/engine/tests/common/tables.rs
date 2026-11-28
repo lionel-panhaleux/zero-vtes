@@ -389,6 +389,7 @@ pub fn table(seed: u64, slice: &[&str], extra: &[&str]) -> Engine {
             chosen_crypt: None,
             chosen_copy: zvtes::copies::Untracked(zvtes::copies::CopyId::NONE),
             pathos: zvtes::state::Sparse(0),
+            pathos_seat: zvtes::state::SparseOption(None),
             chosen: Vec::new(),
             tally: Default::default(),
             became: Default::default(),
