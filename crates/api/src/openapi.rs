@@ -214,7 +214,7 @@ fn create() -> Value {
                          "player": {"type": "human", "settings": {"text": true}}},
                         {"name": "Bot 1", "deck": {"201538": 2, "100031": 2},
                          "player": {"type": "bot", "profile": "network"}},
-                        {"name": "Bot 2", "deck": {"201538": 2, "100031": 2},
+                        {"name": "Bot 2",
                          "player": {"type": "bot", "profile": "wall"}},
                     ],
                     "client": "my-client 0.1",
@@ -224,12 +224,15 @@ fn create() -> Value {
         "responses": {
             "200": ok("The game is dealt.", json!({
                 "type": "object",
-                "required": ["game", "seat", "token"],
+                "required": ["game", "seat", "token", "dealt"],
                 "properties": {
                     "game": {"type": "string", "description": "The game's id."},
                     "seat": {"type": "integer", "description": "The human's seat."},
                     "token": {"type": "string",
                         "description": "The human seat's token: keep it, never in a URL."},
+                    "dealt": {"type": "array", "items": {"type": ["string", "null"]},
+                        "description": "Each seat's deck the server dealt, by its catalog \
+                            name (a bot seat sent with no deck); null: the deck sent."},
                 },
             })),
             "400": ok("The spec is refused: a deck, a profile, the seats, the time limit.",

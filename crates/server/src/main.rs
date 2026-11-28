@@ -21,6 +21,7 @@
 //!   playtest's fixed deal); absent: no admin routes, the server's seeds
 //!   always
 
+mod deal;
 mod games;
 mod store;
 
@@ -67,6 +68,10 @@ struct App {
     policy: Option<Arc<zvtes_policy::profiles::Served>>,
     /// The served weights' measure by deck (`GET /catalog/taught`).
     taught: Option<zvtes_api::TaughtDecks>,
+    /// The decks a bot seat sent with none is dealt from.
+    bot_pool: Vec<deal::Pooled>,
+    /// The same at two seats: VEKN's two-player lists.
+    two_player_pool: Vec<deal::Pooled>,
     store: mpsc::UnboundedSender<Put>,
     /// Records of games no longer live.
     records: Store,
@@ -141,6 +146,8 @@ async fn main() {
         },
         games: Games::default(),
         policy,
+        bot_pool: deal::pool(measure.as_ref()),
+        two_player_pool: deal::two_player_pool(),
         taught: measure,
         store: tx,
         records: store,
@@ -382,6 +389,7 @@ async fn create(
     if !admin(&app, &headers) {
         spec.seed = Some(games::random_seed());
     }
+    let seed = *spec.seed.get_or_insert_with(games::random_seed);
     if spec.time_limit.is_some_and(|t| t > app.config.time_limit) {
         return refuse(
             StatusCode::BAD_REQUEST,
@@ -418,6 +426,11 @@ async fn create(
         }
         mine.push(Instant::now());
     }
+    let pool = match spec.seats.len() {
+        2 => &app.two_player_pool,
+        _ => &app.bot_pool,
+    };
+    let dealt = deal::deal(&mut spec, pool, seed);
     match games::start(
         &app.games,
         spec,
@@ -428,7 +441,8 @@ async fn create(
     .await
     {
         Ok((game, seat, token)) => {
-            Json(json!({"game": game, "seat": seat, "token": token})).into_response()
+            Json(json!({"game": game, "seat": seat, "token": token, "dealt": dealt}))
+                .into_response()
         }
         Err(e) => {
             // The cards players ask for (ids and counts only, no player

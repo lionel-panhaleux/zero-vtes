@@ -37,6 +37,11 @@ pub struct SeatSpec {
     /// Shown to the table; a human seat's is not recorded (records say
     /// "human").
     pub name: String,
+    /// Left out (or empty) on a bot seat, the server deals one (from
+    /// 2.38.0; at two seats a two-player list): no vampire shared with
+    /// another seat but Anarch Convert and one other at 1–2 copies
+    /// (protocol §10 `POST /games`).
+    #[serde(default, skip_serializing_if = "DeckList::is_empty")]
     pub deck: DeckList,
     pub player: Player,
 }

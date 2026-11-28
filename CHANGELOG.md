@@ -6,6 +6,16 @@ server runs.
 `python3 scripts/schema_compat.py` lists what a schema change adds or
 removes; its `--check` fails a removal without a major version.
 
+## 2.38.0
+
+- A seat's `deck` may be left out on a bot seat: `POST /games` deals one
+  from the bot pool (the precons, and the tournament winners the served
+  weights take a VP share of at least 0.15 with; at two seats VEKN's
+  two-player lists), no two seats sharing a vampire but Anarch Convert and one
+  other at 1–2 copies, else the draw sharing least; its answer gains
+  `dealt`, each seat's dealt deck by its catalog name (`null`: the deck
+  sent).
+
 ## 2.37.0
 
 - Round 36 adds the `Purpose` ids `may_burn_ally_for_location` (Guardian

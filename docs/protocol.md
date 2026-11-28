@@ -18,7 +18,7 @@ is created by one request and played over one WebSocket. Every game is
 recorded, anonymously, and kept two years to train and test the engine
 (§11).
 
-Version **2.37.0**. The types: the models of the
+Version **2.38.0**. The types: the models of the
 [API reference](https://engine.krcg.org/docs), also as
 [JSON Schema](https://engine.krcg.org/schema.json) (2020-12) and
 [TypeScript](https://engine.krcg.org/protocol.ts).
@@ -154,8 +154,9 @@ def get(path):
 async def main():
     decks = dict(get("/catalog"))
     deck = decks["Toreador (Fifth Edition)"]
+    # The bots sent with no deck: the server deals theirs.
     seats = [{"name": "Me", "deck": deck, "player": {"type": "human"}}] + [
-        {"name": f"Bot {i}", "deck": deck, "player": {"type": "bot", "profile": "wall"}}
+        {"name": f"Bot {i}", "player": {"type": "bot", "profile": "wall"}}
         for i in range(1, 4)
     ]
     body = json.dumps({"seats": seats, "client": "my-client 0.1"}).encode()
@@ -784,7 +785,7 @@ its strikes, then ended; every card `resolved` or `canceled` told played
 | `GET /catalog/taught` | the decks the bot plays worst: the training line's measure of the served `network` weights on the catalog's tournament-winning decks (`TaughtDecks`): `weights` (`GET /version`'s), `engine`, `measured` (a day), `measure` (how, one line), `decks` the lowest VP share first, each its catalog `name`, its `title` (the deck's own name: `name` without ` (event, date)`), `list`, `twda` id, `event`, `date`, `recent` (within two years of `measured`), `games`, `wins`, `vp` (a game), `vp_share` (0.25 even at four seats). 404 while the served weights have no measure |
 | `GET /cards` | the cards the engine plays, `[id, name]`: KRCG id, and the name a decklist may give for it (a vampire whose name several carry with KRCG's suffix: `Theo Bell (G2)`, `Theo Bell (G6)`; `(ADV)` an advanced vampire) |
 | `POST /decks/check?seats=` | body: a decklist (`DeckList`, as a seat's `deck`); `{"playable": true}`, or the `SpecError` (400) a game of `seats` (default 4; 2: the two-player variant, §1) would refuse it with, its `seat` 0: `unsupported` naming each card outside the pool, `deck_size`, `two_player_deck`. A deck checked is not counted at `/admin/unsupported` |
-| `POST /games` | body: a `GameSpec` (one human seat); `{game, seat, token}`, or a `SpecError` (400). The deal's seed is the server's, 53 random bits (too many to try from a known opening hand): a spec's `seed` is kept only with the admin token (a playtest's fixed deal), at most `SEED_MAX` (2^53 − 1, exact as a JSON number), else `SpecError` `seed` (its `max`) |
+| `POST /games` | body: a `GameSpec` (one human seat); `{game, seat, token, dealt}`, or a `SpecError` (400). The deal's seed is the server's, 53 random bits (too many to try from a known opening hand): a spec's `seed` is kept only with the admin token (a playtest's fixed deal), at most `SEED_MAX` (2^53 − 1, exact as a JSON number), else `SpecError` `seed` (its `max`). A bot seat sent with no `deck` is dealt one (from 2.38.0), by the seed: a precon or a tournament winner the served weights take a VP share of at least 0.15 with (`GET /catalog/taught`), at two seats one of VEKN's two-player lists (`GET /catalog?seats=2`), so that no two seats, the human's included, share a vampire (by name: advanced and base, every group, one) but Anarch Convert and one other at 1–2 copies in each crypt holding it, else the draw sharing least; `dealt` names each seat's dealt deck as `GET /catalog` does (`null`: a deck sent, played as sent) |
 | `GET /games/{game}/ws` | WebSocket: one JSON command or message per text frame; the first command is `join` with the token. 404 to any request once the game has left the server (the idle timeout passed, after its end or with no command, or a server restart ended it), so a client whose socket will not reopen can `fetch` it to tell |
 | `GET /games/{game}/record` | the game's record (§11), `Authorization: Bearer <token>`, once the game is over (409 before: the record replayed would show the hidden cards) |
 | `GET /admin/games?since=&engine=&limit=` | the games recorded, oldest first: `id`, `engine`, `client`, `started`, `ended` (absent: going on the server now), `result`, `entries` (the operator's: `Authorization: Bearer <admin token>`) |

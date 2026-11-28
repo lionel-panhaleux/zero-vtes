@@ -949,14 +949,16 @@ errors)
   — the server serves the file only while it names the weights served — the
   engine, the day, the measure in a line, and per deck, weakest first, its
   catalog name, TWDA id, event, date, `recent` (within two years), games, game
-  wins, VP a game and VP share, 0.25 even). It also sets the fork's bot pool
-  (owner, 2026-11-08: beside the precons, the decks dated within six months
-  with a VP share of at least 0.15; a deck the file lacks stays out until
-  measured), hence the re-measure when the kept TWDA decks gain one. p17's
-  (2026-11-11 at `b1de838`, 216 decks, 100 games a deck, ~5 h on a shared
-  machine): a TWDA deck at one seat wins 15.1% and takes a VP share of 0.18,
-  the decks from 0.005 to 0.71, 75 under 0.10; a deck's win rate at 100 games
-  carries about ± 6 points.
+  wins, VP a game and VP share, 0.25 even). It also sets the server's bot pool
+  (owner, 2026-11-08: beside the precons, the TWDA decks with a VP share of at
+  least 0.15, the kept ones since 2026-11-28; a deck the file lacks stays out
+  until measured; dealt to a bot seat sent with no deck, no two seats sharing
+  a vampire but Anarch Convert and one other at 1–2 copies, owner, 2026-11-28;
+  protocol 2.38.0), hence the re-measure when the kept TWDA decks gain one.
+  p17's (2026-11-11 at `b1de838`, 216 decks, 100 games a deck, ~5 h on a
+  shared machine): a TWDA deck at one seat wins 15.1% and takes a VP share of
+  0.18, the decks from 0.005 to 0.71, 75 under 0.10; a deck's win rate at 100
+  games carries about ± 6 points.
 
 **Settled by measurement** (one line each; the entry or run named holds the
 numbers)

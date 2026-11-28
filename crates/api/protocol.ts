@@ -1,6 +1,6 @@
-/* zvtes protocol 2.37.0 (docs/protocol.md): generated from
+/* zvtes protocol 2.38.0 (docs/protocol.md): generated from
  * crates/api/schema.json by scripts/gen_ts.py, do not edit. */
-export const PROTOCOL_VERSION = '2.37.0'
+export const PROTOCOL_VERSION = '2.38.0'
 
 /**
  * A command as sent: an optional client id, echoed by an `error` it
@@ -1603,7 +1603,13 @@ export type SeatInfo = {
 }
 
 export type SeatSpec = {
-    deck: Record<string, number>
+    /**
+     * Left out (or empty) on a bot seat, the server deals one (from
+     * 2.38.0; at two seats a two-player list): no vampire shared with
+     * another seat but Anarch Convert and one other at 1–2 copies
+     * (protocol §10 `POST /games`).
+     */
+    deck?: Record<string, number>
     /**
      * Shown to the table; a human seat's is not recorded (records say
      * "human").

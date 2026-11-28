@@ -15,8 +15,9 @@ def get(path):
 async def main():
     decks = dict(get("/catalog"))
     deck = decks["Toreador (Fifth Edition)"]
+    # The bots sent with no deck: the server deals theirs.
     seats = [{"name": "Me", "deck": deck, "player": {"type": "human"}}] + [
-        {"name": f"Bot {i}", "deck": deck, "player": {"type": "bot", "profile": "wall"}}
+        {"name": f"Bot {i}", "player": {"type": "bot", "profile": "wall"}}
         for i in range(1, 4)
     ]
     body = json.dumps({"seats": seats, "client": "my-client 0.1"}).encode()
