@@ -72,7 +72,8 @@ write to the main checkout's ignored `data/`.
   owner asked in the digest; started with a candidate → Z-engine's
   `intake` (the server's random choice of weights, the report's split by
   arm) and Z-train's (the candidate), and the item is deleted; no
-  candidate yet → the item stays until one exists. The candidate's run
+  candidate yet → the item stays until one exists (none prepared before
+  the opening: the next run is another model's, owner, 2026-11-29). The candidate's run
   (owner, 2026-11-18, the eighth upkeep) also brings paths into the
   observation: a vampire's path (`Minion::path`, read live) as a
   minion-token feature (added to `obs::Version::V4` while no network

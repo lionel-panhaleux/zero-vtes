@@ -64,8 +64,10 @@ decision: the owner's.
   (owner, 2026-11-15, after p20): training has reached a plateau; the
   next step needs the open beta's human play, far more than the 89
   counted games (about 500 games a weights to tell a 5-point change in
-  the humans' 79% at two standard errors). Until then no run; the harvest
-  and promotion go on, p18 stays served.
+  the humans' 79% at two standard errors). Until then no run and no candidate
+  prepared ("we're not training yet, another model will take over on
+  that", owner, 2026-11-29); the harvest and promotion go on, p18 stays
+  served.
 
 ## Objectives
 
