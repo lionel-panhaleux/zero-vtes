@@ -41,9 +41,10 @@ that could go on two boards:
 3. An ask of the owner or of a person outside, early: it waits on someone.
 4. The milestones in their order below; a line serving none (a defect,
    maintenance) after them, unless 1 or 2 lifts it.
-5. Then the objectives in order: A (a great opponent) and B (every card)
-   are the lines' own; C and the architecture move with the platforms'
-   and contributors' demand.
+5. Then the objectives in order: A (a great opponent) is the lines' own
+   (B, every card, is done: a new set is taken in as it is released); C
+   and the architecture move with the platforms' and contributors'
+   demand.
 
 ## Milestones
 
@@ -83,22 +84,14 @@ sample the report marks as large enough; the owner's waste counters
 without a counter; strong on decks it never trained with. Measured on the
 "positions where a human beat the bot" set, never trained on.
 
-### B. Every card
+### B. Every card — done
 
-The owner: include all the cards, with a seamless integration loop where
-the owner almost never intervenes; easily add new cards as they are
-released. So a player can use a bot at their table when missing a
-player, or play a full bot table to train and test decks.
-
-Scope (owner, 2026-10-14): the Imbued and their cards are in; the banned
-cards are out. Size: the cards board's header.
-
-Done means: every card in scope defined with all its text, its ledger
-rows `test:` or `n/a:` (no `blocked:`), its readings graded and only red
-ones asked (add-cards §4); a new set taken in by the recipe with the owner
-answering only red readings; the round choice a script; the coverage
-report at 100%; a player's own deck accepted, a bot in a free seat, a full
-bot table to test a deck.
+Done (owner, 2026-11-29): every card in scope (the Imbued in, the banned
+out, owner 2026-10-14) is defined, crypt 1,820 and library 2,372 at 100%
+in `coverage.py` (round 37, f261e40d); new sets went through the recipe
+with the owner answering only red readings (Secrets of New York and
+Noites Brasileiras, round 27). What stays: each new set taken in by the
+add-cards recipe as it is released, a cards-board line through `intake`.
 
 ### C. The engine every platform uses
 
