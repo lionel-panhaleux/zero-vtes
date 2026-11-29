@@ -5474,7 +5474,10 @@ pub static THREESTAR_CAB_COMPANY: CardDef = CardDef {
                 &[Window::UnlockPhaseOwn],
                 Actor::Controller,
                 &[Requirement::CardUnlocked],
-                &[Effect::LockSelf, Effect::CounterToTargetBloodFed],
+                &[
+                    Effect::LockSelf,
+                    Effect::CountersToTargetBloodFed { all: false },
+                ],
             )
         },
     ],
@@ -6182,7 +6185,13 @@ pub static STEAM_TUNNELS: CardDef = CardDef {
             Requirement::CardUnlocked,
             Requirement::LookedLibraryNotEmpty(LibraryOf::Prey),
         ],
-        &[Effect::LockSelf, Effect::LookAtPreyLibraryTop(3)],
+        &[
+            Effect::LockSelf,
+            Effect::LookAtLibraryTop {
+                of: LibraryOf::Prey,
+                n: 3,
+            },
+        ],
     )],
     ..CARD
 };

@@ -5915,7 +5915,7 @@ fn charigger_or_the_burning_minions_own_replacement_as_the_acting_methuselah_cho
         let b = &e.state.minions[byzar.index()];
         if own {
             assert!(b.in_play && b.in_torpor);
-            assert_eq!(b.burn_counters.0, 1);
+            assert_eq!(b.counter(zvtes::cards::MinionCounter::Burn), 1);
             assert_eq!(e.state.cards[charigger.index()].counters, 0);
         } else {
             assert!(!b.in_play);
@@ -6706,10 +6706,13 @@ fn gwen_brand_gathers_founder_counters_under_anothers_gehenna() {
             in_play(&mut e, s, "Fall of the Sabbat", None);
         }
         until(&mut e, SeatId(1), WindowLabel::MinionPhase);
-        assert_eq!(e.state.minions[gwen.index()].founder_counters.0, 0);
+        assert_eq!(
+            e.state.minions[gwen.index()].counter(zvtes::cards::MinionCounter::Founder),
+            0
+        );
         until(&mut e, SeatId(0), WindowLabel::MinionPhase);
         assert_eq!(
-            e.state.minions[gwen.index()].founder_counters.0,
+            e.state.minions[gwen.index()].counter(zvtes::cards::MinionCounter::Founder),
             counters,
             "event of {seat:?}"
         );
@@ -6725,7 +6728,7 @@ fn gwen_brand_founded_at_four_counters() {
         let gwen = e.add_minion(SeatId(0), find_card("Gwen Brand"), 3, false);
         e.add_minion(SeatId(0), textless(|c| c.capacity >= 4, 0), 4, false);
         e.add_minion(SeatId(1), textless(|c| c.capacity >= 4, 1), 4, false);
-        e.state.minions[gwen.index()].founder_counters.0 = n;
+        e.state.minions[gwen.index()].add_counter(zvtes::cards::MinionCounter::Founder, n);
         assert_eq!(e.state.discipline_level(gwen, "ani"), sup, "{n}");
         assert_eq!(e.state.discipline_level(gwen, "for"), sup, "{n}");
         assert_eq!(e.state.discipline_level(gwen, "aus"), sup.max(1), "{n}");
@@ -13800,7 +13803,7 @@ fn gwen_brand_keeps_founder_counters_through_torpor_not_leaving_play() {
     let gwen = e.add_minion(SeatId(0), card, 3, false);
     let a = e.add_minion(SeatId(0), vampire_with("NEC", 0), 4, false);
     e.add_minion(SeatId(1), textless(|c| c.capacity >= 4, 1), 4, false);
-    e.state.minions[gwen.index()].founder_counters.0 = 4;
+    e.state.minions[gwen.index()].add_counter(zvtes::cards::MinionCounter::Founder, 4);
     e.state.minions[gwen.index()].in_torpor = true;
     assert_eq!(e.state.capacity_of(gwen), Some(4), "founded in torpor");
     e.burn(gwen);
@@ -13809,7 +13812,10 @@ fn gwen_brand_keeps_founder_counters_through_torpor_not_leaving_play() {
     until(&mut e, SeatId(0), WindowLabel::MinionPhase);
     let back = minion_of(&e, 0, card);
     assert_ne!(back, gwen);
-    assert_eq!(e.state.minions[back.index()].founder_counters.0, 0);
+    assert_eq!(
+        e.state.minions[back.index()].counter(zvtes::cards::MinionCounter::Founder),
+        0
+    );
     assert_eq!(e.state.capacity_of(back), Some(3));
 }
 

@@ -177,21 +177,21 @@ ends. Other shapes stay fields (`combat_open_hand`, `no_transfers_next`,
 
 **Timed minion bonuses.** `Minion::timed`: `(Lasting, Expiry, SeatId)`
 entries — `Lasting::{Stealth, Strength, Superior(discipline), Bleed,
-AggravatedHands, UnlockAtEndOfTurn, Votes}` — read by `GameState::lasting`
-(stealth, strength), `lasting_bleed` (Andre LeRoux's bleed this turn),
-`lasting_votes` (Political Struggle's, `Expiry::Never`, summed into both
-vote formulas), the Discipline level and the combat's hand strike damage
-(aggravated), swept beside `Seat::timed`: `EndOfTurn` in `next_turn`,
-`UnlockPhase` in `begin_turn` and `MasterPhase` in `start_master_phase` for the
-seat recorded (the controller's, "until your unlock phase", Camarilla Vitae
-Slave's "until their next master phase"); `Round` in `new_round` (Patagia's
-flight, a superior Discipline for the round), `Round` and `Combat` for
-every minion in `GameState::leave_combat`, which every combat end passes
-through (a Psyche! or Coordinate Attacks combat next included). Not `Timed` (a numeric table,
-and a Discipline is not a number) nor a layer (`Scope` has no turn
-scope). Dive into Madness [dem], Gear Up. An `UnlockAtEndOfTurn` entry
-(`GameState::unlock_at_end_of_turn`: Enkidu, The Noah's employ) unlocks its
-minion as `next_turn` sweeps it.
+AggravatedHands, UnlockAtEndOfTurn, Votes, AsMortalAlly, Expelled, …}` — read
+by `GameState::lasting` (stealth, strength), `lasting_bleed` (Andre LeRoux's
+bleed this turn), `lasting_votes` (Political Struggle's, `Expiry::Never`,
+summed into both vote formulas), the Discipline level and the combat's hand
+strike damage (aggravated), swept beside `Seat::timed`: `EndOfTurn` in
+`next_turn`, `UnlockPhase` in `begin_turn` and `MasterPhase` in
+`start_master_phase` for the seat recorded (the controller's, "until your
+unlock phase", Camarilla Vitae Slave's "until their next master phase");
+`Round` in `new_round` (Patagia's flight, a superior Discipline for the round),
+`Round` and `Combat` for every minion in `GameState::leave_combat`, which every
+combat end passes through (a Psyche! or Coordinate Attacks combat next
+included). Not `Timed` (a numeric table, and a Discipline is not a number) nor
+a layer (`Scope` has no turn scope). Dive into Madness [dem], Gear Up. An
+`UnlockAtEndOfTurn` entry (`GameState::unlock_at_end_of_turn`: Enkidu, The
+Noah's employ) unlocks its minion as `next_turn` sweeps it.
 
 **Layers.** `Layer { scope: InPlay | Action, modifier, source }` in
 `GameState::layers`, pushed by `Effect::Layer` / `Effect::ActionLayer` and
@@ -695,9 +695,10 @@ sources to the engine's conventions.
   by the resource.
 - A temporarily controlled minion returns through `return_temporary`: its owner
   set back first, then removed if that Methuselah is ousted (`remove_from_game`:
-  every card on it burns, rules-qa 27.4). Malkavian Dementia's
-  (`Minion::temp_until_unlock`) returns as its taker's unlock phase opens;
-  Puppet Master's at the turn's end.
+  every card on it burns, rules-qa 27.4). Temporary control lives in
+  `Minion::temp` (`TempControl { from, until: TempUntil }`): Malkavian
+  Dementia's (`TempUntil::Unlock`) returns as its taker's unlock phase opens;
+  Puppet Master's (`TempUntil::EndOfTurn(0)`) at the turn's end.
 - A turn may be skipped (`Modifier::TurnSkippable`: First Tradition): after
   the withdrawal checks, `start_turn` asks `Interrupt::MaySkipTurn`
   (`Choice::SkipTurn`) and waits; a pass runs `begin_turn`, a skip
@@ -1418,24 +1419,24 @@ sources to the engine's conventions.
   heap's, the action's blood included), employed at success if still there
   (`retainer_found`, no library shuffled); her printed action, so not the same
   action as an employ from hand. Spirit Marionette [OBE]:
-  `Effect::TakeControlOfTargetUntilNextActionEnd` sets
-  `Minion::temp_until_action_end` (2 when taken during an action, aged to 1 as
-  that one ends; back as the next action ends, any minion's,
-  `Engine::next_action_ended` from `end_action`, or an action card is canceled,
-  `settle_canceled`; else with the turn; rules-qa 124.218) and
-  `GameState::forced_bleeds` (`mandatory_actions` offers only its bleeds of the
-  taker's prey, `forced_bleed_option`, unless it must hunt; beside a must-hunt
-  hunt, `free_action_options`' starving branch offers both); [obe]'s
-  `Effect::LockMinionOfPrey` pushes `MinionPurpose::LockReady` as the bleed
-  resolves. Travelers Obey the Tenets:
+  `Effect::TakeControlOfTargetUntilNextActionEnd` sets `TempUntil::ActionEnd`
+  (2 when taken during an action, aged to 1 as that one ends; back as the next
+  action ends, any minion's, `Engine::next_action_ended` from `end_action`, or
+  an action card is canceled, `settle_canceled`; else with the turn; rules-qa
+  124.218) and `GameState::forced_bleeds` (`mandatory_actions` offers only its
+  bleeds of the taker's prey, `forced_bleed_option`, unless it must hunt;
+  beside a must-hunt hunt, `free_action_options`' starving branch offers both);
+  [obe]'s `Effect::LockMinionOfPrey` pushes `MinionPurpose::LockReady` as the
+  bleed resolves. Travelers Obey the Tenets:
   `Modifier::DamagesSuccessfulDirectedVampires` adds to `damage_after` beside
-  Shemti's. An action card's own "do not replace until …" (Pandora's Whisper) is
-  held at its declaration as a play's is.
+  Shemti's. An action card's own "do not replace until …" (Pandora's Whisper)
+  is held at its declaration as a play's is.
 
 - Round 32 (modifiers, reactions): The Grandest Trick's
-  `Effect::ActsAsMortalAlly` sets `Minion::as_mortal_ally` for the action
-  (`is_ally`, `is_mortal` true, own Discipline levels 0, cleared in
-  `release_action_scope`), offered on `Requirement::ActionAllyCouldTake`.
+  `Effect::ActsAsMortalAlly` pushes `Lasting::AsMortalAlly` (`Expiry::Action`)
+  into `Minion::timed` (`is_ally`, `is_mortal` true, own Discipline levels 0,
+  swept in `release_action_scope`), offered on
+  `Requirement::ActionAllyCouldTake`.
   High Aye's `DiscardUpToIfSuccessful` waits in
   `ActionCtx::discard_if_successful` for after resolution and its combats;
   The Art of Memory's `ActionCtx::memory` beside it, asking
@@ -3171,14 +3172,15 @@ CryptAlly}`.
   (`Seat.ash_crypt`; its owner's, `Minion::origin`, even under stolen control).
   A burn replaced is checked first (`Engine::burn_replaced`, §6.11; Byzar's
   `Engine::replace_burn`, the torpor left to its caller unless `to_torpor`;
-  his `Stat::TorporInsteadOfBurn`: a burn counter, `Minion::burn_counters`,
-  and torpor; removed from the game at the printed count), so no burn rider
-  fires; a site reading the burn's outcome reads `in_play` after it.
+  his `Stat::TorporInsteadOfBurn`: a burn counter (`MinionCounter::Burn` in
+  `Minion::counters`), and torpor; removed from the game at the printed count),
+  so no burn rider fires; a site reading the burn's outcome reads `in_play`
+  after it.
 - Control: permanent (`Minion::take_for_good`: its owner kept as `origin`,
   a temporary control over; every steal for good, a vampire's or an
   ally's, Form of Corruption's, an ally's card given), temporary
-  (`Minion.temp_from`, `Engine::take_control`: returns at the end of the taker's
-  turn, removed if its Methuselah was ousted). Banishment (`Engine::banish`,
+  (`Minion::temp`, `Engine::take_control`: returns when its `TempUntil`
+  expires, removed if its Methuselah was ousted). Banishment (`Engine::banish`,
   through `Engine::banish_home`: the temporary control broken first, to the
   last permanent controller's region, ANK 20200408-2; Banishment, Pit of
   Contemplation, Exile, Count Zaroff, Yavu Matebo) keeps the vampire's blood as
@@ -3199,9 +3201,9 @@ CryptAlly}`.
   unlock phase while any of their vampires has one; released once no such
   card is in play, `GameState::release_torture`), `nightmare`,
   `diablerie_shield`, `must_hunt`, `played_since_unlock` (wake limits),
-  `unlock_at_discard`, `unlock_at_discard_if` (a clan read at that discard
-  phase: Crusade: Istanbul's `RefEffect::PutOnCaller { unlocks_if }`),
-  `diablerized_older` (Smudge's `Requirement::DiablerizedOlder`).
+  `pending_discard_unlock` (`PendingDiscardUnlock::{Always, IfClan, MayIfClan}`,
+  a clan read at that discard phase: Feral Hound, Crusade: Istanbul, Crusade:
+  Rome), `diablerized_older` (Smudge's `Requirement::DiablerizedOlder`).
 - Black Hand: printed (`CryptCard::black_hand`) or gained
   (`Minion::gained_black_hand`, Mateusz), read by `GameState::is_black_hand`.
   Pulled Fangs' "if they must hunt, torpor instead": `Engine::run`'s
@@ -4077,10 +4079,9 @@ CryptAlly}`.
   each, the younger read before the victim burns; not under an equipment bar);
   `R::DirectedAtThisVampire` (MacAlister: `PrintedCtx::target_minions` holds the
   text's vampire); `ControlTerm::UntilMinionPhaseEnd` (Miguel Cordovera, an
-  `Actor::HostControllersPredator` ability:
-  `Minion::temp_until_minion_phase_end`, returned by
-  `Engine::minion_phase_controls_end` as the minion phase ends, a cut-short one
-  in `next_turn` too); `RefEffect::BurnChosenCard` (Montecalme);
+  `Actor::HostControllersPredator` ability: `TempUntil::MinionPhaseEnd`,
+  returned by `Engine::minion_phase_controls_end` as the minion phase ends, a
+  cut-short one in `next_turn` too); `RefEffect::BurnChosenCard` (Montecalme);
   `Effect::RemoveHostFromGame` used by a vampire removes the vampire (Philippe
   de Marseilles). `Stat::MasterDisciplineTrifles` (Reiner Stoschka,
   `GameState::master_discipline_trifle`) at the trifle refund in `resolve_play`;
@@ -4133,8 +4134,8 @@ CryptAlly}`.
   attempt, forced ones too): `Effect::ActingNoModifiersRequiring` fills
   `ActionCtx::modifier_bars`, read in `play_options` on the acting minion's
   action modifiers by the mode played, outliving Arnulf;
-  `Minion::founder_counters` (`Effect::HostFounderCounter`, an unlock rider
-  under `GehennaOfOthersInPlay`, now a host predicate too;
+  `MinionCounter::Founder` (`Effect::HostCounter(MinionCounter::Founder)`, an
+  unlock rider under `GehennaOfOthersInPlay`, now a host predicate too;
   `R::SourceFounderCountersAtLeast`) and `VampireDef::superior_while`, read in
   `granted_level` (Gwen Brand); `Effect::DiscardRandomReplaceFromAsh` and
   `Interrupt::ReplaceFromAsh` (Lady Constancia: the random discard's
@@ -4327,14 +4328,16 @@ CryptAlly}`.
   `start_unlock_effects`: `take_control` for good to the prey. Printed
   `Requirement::HostInCombat` (merged Dancin' Dana's hand size) and
   `TargetSeatControlsTitledOutside` (Count Germaine: any titled vampire,
-  torpor included, of none of the sects); `Effect::LookAtPreyLibraryTop`
-  (Tiberius).
-- Round 34's vampires: counters of a kind on a minion (`Minion::research`,
-  `Per::ResearchCounters`, `Effect::HostResearchCounter`: Nahir;
-  `Minion::seduction`, `Effect::SeduceTarget`, `BurnActorSeduction`,
-  `Requirement::ActorSeduced` and the printed `OpponentSeduced`: Makarios; api
-  markers `research_counters`, `seduction_counters`); a strike's amount less at
-  long range (`Stat::StrikeDamageLessAtLong`, added to Nephandus's `less` in
+  torpor included, of none of the sects); `Effect::LookAtLibraryTop { of:
+  LibraryOf::Prey, .. }` (Tiberius).
+- Round 34's vampires: counters of a kind on a minion
+  (`MinionCounter::Research`, `Per::Counters(MinionCounter::Research)`,
+  `Effect::HostCounter(MinionCounter::Research)`: Nahir;
+  `MinionCounter::Seduction`, `Effect::TargetCounter(MinionCounter::Seduction)`,
+  `BurnActorSeduction`, `Requirement::ActorSeduced` and the printed
+  `OpponentSeduced`: Makarios; api markers `research_counters`,
+  `seduction_counters`); a strike's amount less at long range
+  (`Stat::StrikeDamageLessAtLong`, added to Nephandus's `less` in
   `strike_hit_past`, both now taken off a `Damage` strike after its ammo and gun
   bonuses: Mateusz Gryzbowsky); damage to the opponent as it burns in combat
   (`Stat::DamageToOpponentIfBurnedInCombat` in `burned_in_combat_gift`,
@@ -4433,17 +4436,17 @@ CryptAlly}`.
   on them" (`Requirement::ActorBurnedContracted`:
   `CombatCtx::burned_contracted`, `ActionCtx::burned_contracted`, read as it
   burns, `GameState::bears_contract`) and a library-only master search onto the
-  host (`Effect::SearchDisciplineMasterOntoHost`,
-  `Interrupt::DisciplineSearch { library_only }`: Husamettin); pool given to a
-  target minion's controller (`Effect::GivePoolToTargetController`: Intisar); a
-  weapon equipped from hand as a vampire leaves the uncontrolled region
-  (`Effect::EquipFromHandOnEntry`, `Interrupt::EquipFromHandOnEntry` raised by
-  `vampire_entered_from(.., from_uncontrolled)` in `slot_to_ready` only, its
-  contests staged after: Jack Dawson); a granted action's research counter
-  (`HostResearchCounter` in `Granted::Own`: Kanimana Belghazi); Akram's and
-  Jalal Sayad's `COMBAT_AGAIN_ONCE_EACH_TURN`. Counters from a granted action
-  (`Effect::ActorCounter`, `TargetCounter` in `Granted::Own`, through
-  `GameState::add_minion_counter`); a clan from counters
+  host (`Effect::SearchDisciplineMaster { to_target: false, library_only: true
+  }`, `Interrupt::DisciplineSearch { library_only }`: Husamettin); pool given
+  to a target minion's controller (`Effect::GivePoolToTargetController`:
+  Intisar); a weapon equipped from hand as a vampire leaves the uncontrolled
+  region (`Effect::EquipFromHandOnEntry`, `Interrupt::EquipFromHandOnEntry`
+  raised by `vampire_entered_from(.., from_uncontrolled)` in `slot_to_ready`
+  only, its contests staged after: Jack Dawson); a granted action's research
+  counter (`ActorCounter(MinionCounter::Research)` in `Granted::Own`: Kanimana
+  Belghazi); Akram's and Jalal Sayad's `COMBAT_AGAIN_ONCE_EACH_TURN`. Counters
+  from a granted action (`Effect::ActorCounter`, `TargetCounter` in
+  `Granted::Own`, through `GameState::add_minion_counter`); a clan from counters
   (`Minion::counter_clan`, set by `GameState::settle_counter_clans` against the
   live capacity before every decision and as a counter lands — cached, as
   `capacity_of` reads the clan; read in `Minion::clan()` under the cards'
@@ -4456,7 +4459,7 @@ CryptAlly}`.
   (`Minion::equipped_this_turn`, set in `after_resolution`,
   `Requirement::ActorEquippedByActionThisTurn`: Yusuf). Tegyrius and Kalinda
   bind by group (G6 / G2). Temporary control back at its giver's unlock phase
-  (`ControlTerm::UntilGiversUnlock`, `Minion::temp_until_givers_unlock`,
+  (`ControlTerm::UntilGiversUnlock`, `TempUntil::GiversUnlock`,
   returned in `next_turn` beside Malkavian Dementia's) taken as a vampire enters
   (`Effect::ToPredatorUntilYourUnlock` in `vampire_entered_from`, before the
   contests: Parmenides); a contest taking a minion out of play breaks its
@@ -4667,7 +4670,7 @@ CryptAlly}`.
   marker. `HostBurnsBloodOrBurnSelf { to_card }` moves the blood onto the
   card (Polaris Coach), an ally's toll burning it. `DisciplineSearch {
   no_hand }`: Deviki Prasanta's library or ash heap
-  (`Effect::SearchDisciplineMasterOntoTarget`).
+  (`Effect::SearchDisciplineMaster { to_target: true, library_only: false }`).
 - Round 34 (equipment): a card saying it is a melee weapon carries
   `Label::Melee` (gen_library: its type line, or its text making it one:
   Weighted Walking Stick, Cleave; rules-qa 127.236): `cards::is_melee_weapon`
@@ -4736,9 +4739,9 @@ CryptAlly}`.
   beside Visit from the Capuchin a replacement is the Capuchin's counter or a
   stored card.
 - "Draw up to n" (La Viuda Blanca, `Effect::DrawUpToThenDiscardDown`):
-  `Interrupt::DrawUpTo` asks the number as the action resolves
-  (`Choice::SetX`, capped by the library; rules-qa 11.1), drawn as Kaymakli
-  Fragment's, the hand discarded down as it settles.
+  `Interrupt::DrawUpTo` asks the number (0 to n, rules-qa 130.2) as the action
+  resolves (`Choice::SetX`, capped by the library; rules-qa 11.1), drawn as
+  Kaymakli Fragment's, the hand discarded down as it settles.
 - Moise Kasavubu's search equips the action's target (`SearchEquipForTarget`)
   and offers the hand too (`Flow::LibrarySearch::hand`: `EmployFromHand`,
   the library unshuffled). Unity's picks: `Interrupt::AshToLibraryTop`, then
@@ -4811,10 +4814,11 @@ CryptAlly}`.
   draws chosen made at once after the last; re-keyed to `MinionPhaseEnd`
   when the Meddling holds the draw. A canceled card never reaches the hold.
 - A look, then a choice on what was seen (Weirding Stone): the ability's
-  `Effect::LookAtTurnLibraryTop` then `Effect::MayBurnLookedMaster`, which
-  asks `Interrupt::MayBurnLookedMaster` only on a master — no option shows
-  the card before the look. Courier: `LookAtBledLibraryTop`, then
-  `Interrupt::MayLockToDiscardLooked` while the Courier is unlocked.
+  `Effect::LookAtLibraryTop { of: LibraryOf::Active, n: 1 }` then
+  `Effect::MayBurnLookedMaster`, which asks `Interrupt::MayBurnLookedMaster`
+  only on a master — no option shows the card before the look. Courier:
+  `LookAtBledLibraryTop`, then `Interrupt::MayLockToDiscardLooked` while the
+  Courier is unlocked.
 - A mode's own blood off (`Effect::CostsLessBlood`, Hay Ride [SAN]):
   `mode_blood_off`, before the other reductions, in `play_cost` and as
   paid.

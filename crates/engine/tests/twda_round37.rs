@@ -1001,7 +1001,10 @@ fn inceptor_pack_alpha_employs_a_raven_spy() {
 fn lay_low_breaks_a_temporary_control() {
     let mut e = game(2);
     let a = e.add_minion(SeatId(0), anarch(0), 2, false);
-    e.state.minions[a.index()].temp_from = Some(SeatId(1));
+    e.state.minions[a.index()].temp = Some(zvtes::state::TempControl {
+        from: SeatId(1),
+        until: zvtes::state::TempUntil::EndOfTurn(0),
+    });
     e.add_minion(SeatId(0), anarch(1), 4, false);
     let v = e.add_minion(SeatId(1), of_sect(Sect::Camarilla, 4..=7, 0), 1, true);
     let p = e.add_minion(SeatId(1), of_sect(Sect::Camarilla, 4..=7, 1), 4, false);

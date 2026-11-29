@@ -226,7 +226,6 @@ impl Effect {
             | E::SearchEquipFree(_)
             | E::BurnCorruptionFromTarget
             | E::GraftOnTarget
-            | E::SeduceTarget
             | E::ActorCounter(..)
             | E::TargetCounter(..)
             | E::NamedAshCardsToLibraryShuffled(..)
@@ -263,7 +262,6 @@ impl Effect {
             | E::GainEdge
             | E::LockTargetCard
             | E::SearchPutInPlayPaid(_)
-            | E::HostResearchCounter
             | E::MoveTargetCounterToChosen(..)
             | E::BurnSource => Granted::Own,
             E::StealTargetAlly
@@ -647,26 +645,22 @@ impl Effect {
             | E::PayPool(..)
             | E::PayConviction
             | E::SpendMasterPhaseAction
-            | E::HostResearchCounter
+            | E::HostCounter(..)
             | E::HostBurnBloodPlayedCost
             | E::ActorBurnsBloodXPlus(..)
             | E::LockSelf
-            | E::SearchDisciplineMasterOntoTarget
-            | E::SearchDisciplineMasterOntoHost
+            | E::SearchDisciplineMaster { .. }
             | E::BurnConviction(..)
             | E::BurnTargetConviction(..)
             | E::FailsIntoCombatWithHost
             | E::MayCancelCombat
             | E::DamageOpponentByStrength
-            | E::LookAtLibraryTop(..)
+            | E::LookAtLibraryTop { .. }
             | E::LookAtTargetLibraryTop(..)
             | E::LookAtPreyUncontrolled
             | E::LookAtTargetSeatUncontrolled
             | E::BecomeOnOpposing
             | E::MoveSelfToTarget
-            | E::LookAtTurnLibraryTop
-            | E::LookAtPreyLibraryTop(..)
-            | E::LookAtEachLibraryTop
             | E::LookAtTargetLibraryTopBurnOne(..)
             | E::StealFromTargetSeatSlot(..)
             | E::BurnFromTargetSeatSlot(..)
@@ -1315,7 +1309,6 @@ impl Effect {
             | E::TargetMethuselahDiscards(..)
             | E::BurnCorruptionFromTarget
             | E::GraftOnTarget
-            | E::SeduceTarget
             | E::ActorCounter(..)
             | E::TargetCounter(..)
             | E::NamedAshCardsToLibraryShuffled(..)
@@ -1463,7 +1456,6 @@ impl Effect {
             | E::BecomesRetainerOnBy { .. }
             | E::ActingNoModifiersRequiring(..)
             | E::ActingNoCombatCardsRequiring(..)
-            | E::HostFounderCounter
             | E::HostGoesToTorpor
             | E::BurnSelfIfControllerBlocks
             | E::ChosenGainsHostVotes
@@ -1706,7 +1698,7 @@ impl Effect {
             E::UnlockAtEndIfReady => (Family::Success, false, Some(Unlocks::Acting)),
             E::ReorderTop { unlock: true, .. } => (Family::Success, false, Some(Unlocks::Actor)),
             E::MethuselahVotesPerReadyClan { .. }
-            | E::CountersToTargetBloodFed
+            | E::CountersToTargetBloodFed { .. }
             | E::AddCounterBelow(..) => (Family::Ability, false, None),
             E::BurnPreyLibraryTop(..) => (Family::Shared, false, None),
             E::TargetBurnsBloodUpTo(..) => (Family::Success, false, None),
@@ -1743,7 +1735,6 @@ impl Effect {
             E::OwnReadyOfClanBloodToUncontrolledTarget(..) | E::DiscardOwnHandReplaced => {
                 (Family::Play, false, None)
             }
-            E::CounterToTargetBloodFed => (Family::Ability, false, None),
             E::HostHuntingGroundBlood(..) => (Family::Rider, false, None),
             E::SearchEmploy { .. } => (Family::Shared, false, None),
             E::BurnOwnLocationsForPool
@@ -1775,8 +1766,7 @@ impl Effect {
             E::BearerUsesStoredAsIf { .. } => (Family::Marker, false, None),
             E::ShuffleLibraryTop(..) => (Family::Ability, false, None),
             E::ReadyOfClanBurnBlood { .. }
-            | E::PreyReadyTitledBurnBlood { .. }
-            | E::HostCounter(..) => (Family::Rider, false, None),
+            | E::PreyReadyTitledBurnBlood { .. } => (Family::Rider, false, None),
             E::GainPoolTargetCardCost => (Family::Ability, false, None),
             E::SearchPutInPlayPaid(..) => (Family::Success, false, None),
             E::UnlockControlledInfernal

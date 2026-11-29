@@ -426,6 +426,41 @@ impl MinionKind {
 /// game's identity).
 pub type DiscardUnlock = (&'static str, u8, Untracked<Option<(u16, CopyId)>>);
 
+/// Unlock scheduled for the next discard phase
+/// (`Minion::pending_discard_unlock`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum PendingDiscardUnlock {
+    /// Unlocks automatically (Feral Hound [ani]).
+    Always,
+    /// Unlocks automatically if still of this clan (Crusade: Istanbul).
+    IfClan(&'static str),
+    /// Controller may unlock it if still of this clan (Crusade: Rome).
+    MayIfClan(&'static str),
+}
+
+/// When a temporary control ends (`TempControl`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum TempUntil {
+    /// End of its controller's turn; `skip` extra ends outlasted (Ayelea: 1).
+    EndOfTurn(u8),
+    /// Its controller's next unlock phase (Malkavian Dementia).
+    Unlock,
+    /// Its giver's next unlock phase (Parmenides; LSJ 20010622).
+    GiversUnlock,
+    /// End of the minion phase it was taken in (Miguel Cordovera).
+    MinionPhaseEnd,
+    /// End of the next action, any minion's (`2` when taken during an action,
+    /// `1` after; Spirit Marionette [OBE], rules-qa 124.218), else end of turn.
+    ActionEnd(u8),
+}
+
+/// Temporary control held over a minion (`Minion::temp`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct TempControl {
+    pub from: SeatId,
+    pub until: TempUntil,
+}
+
 /// A minion in play: a vampire or an ally.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Minion {
@@ -491,9 +526,6 @@ pub struct Minion {
     /// Announced a recruit ally action this turn (Marlena: "only 1 …
     /// each turn").
     pub recruited_ally_this_turn: bool,
-    /// Expulsion: cannot play reaction cards, block or cast votes or
-    /// ballots this turn.
-    pub expelled: bool,
     /// Gained blood from a hunting ground this turn ("a vampire can gain
     /// blood from only one hunting ground each turn").
     pub hunting_ground_fed: bool,
@@ -528,13 +560,9 @@ pub struct Minion {
     /// "This ally cannot gain life (instead, any life it would gain goes
     /// to the blood bank)" (Aggressive Corpse, Rotting Behemoth).
     pub no_life_gain: bool,
-    /// "Unlock this vampire during the next discard phase" (Feral Hound
-    /// [ani]): cleared by that phase.
-    pub unlock_at_discard: bool,
-    /// As `unlock_at_discard`, if then of this clan (Crusade: Istanbul).
-    pub unlock_at_discard_if: Option<&'static str>,
-    /// As `unlock_at_discard_if`, its controller's choice (Crusade: Rome).
-    pub may_unlock_at_discard_if: SparseOption<&'static str>,
+    /// Unlock scheduled for the next discard phase (Feral Hound [ani],
+    /// Crusade: Istanbul, Crusade: Rome): cleared by that phase.
+    pub pending_discard_unlock: Option<PendingDiscardUnlock>,
     /// Became Black Hand in play (Mateusz Kazimirski).
     pub gained_black_hand: bool,
     /// Bonuses lasting until an expiry, the seat whose phase ends them
@@ -585,9 +613,6 @@ pub struct Minion {
     /// Took a hunt action this turn (Thirst: "who did not hunt during that
     /// minion phase").
     pub hunted: bool,
-    /// It announced an action this turn, whatever became of it (Tori
-    /// Longwood; "performed" as rules-qa 32.10 reads it).
-    pub announced_action: bool,
     /// It cannot act, block or play cards while this vampire is not ready
     /// (Legion's fledgling).
     pub tethered_to: Option<MinionId>,
@@ -596,28 +621,10 @@ pub struct Minion {
     pub slave_of: Option<&'static str>,
     /// No longer a slave (Virstania, The Great Mother).
     pub freed_slave: bool,
-    /// Held on temporary control: the Methuselah it returns to at the end
-    /// of its controller's turn (Puppet Master [DOM]).
-    pub temp_from: Option<SeatId>,
-    /// Ends of its controller's turn the temporary control outlasts
-    /// ("until the end of your next turn", Ayelea: 1).
-    pub temp_skip: u8,
-    /// The temporary control ends as its controller's next unlock phase
-    /// begins, not at a turn's end (Malkavian Dementia).
-    pub temp_until_unlock: bool,
-    /// Under temporary control until its giver's (`temp_from`) next unlock
-    /// phase (Parmenides).
-    pub temp_until_givers_unlock: Sparse,
-    /// The temporary control ends as the minion phase it was taken in ends
-    /// (Miguel Cordovera).
-    pub temp_until_minion_phase_end: Sparse,
-    /// A vampire treated as a mortal ally for the action under way, its
-    /// blood its life (The Grandest Trick): 1 while it lasts.
-    pub as_mortal_ally: Sparse,
-    /// 2 when taken during an action, 1 after; back as the next action
-    /// ends, any minion's (Spirit Marionette [OBE], rules-qa 124.218), else
-    /// with the turn.
-    pub temp_until_action_end: Sparse,
+    /// Held under temporary control (`TempControl`: Puppet Master [DOM],
+    /// Ayelea, Malkavian Dementia, Parmenides, Miguel Cordovera, Spirit
+    /// Marionette [OBE]).
+    pub temp: Option<TempControl>,
     /// The minion's owner, when its control changed for good
     /// (`take_for_good`: Graverobbing, Entrancement): its ash heap is the
     /// owner's.
@@ -685,8 +692,6 @@ pub struct Minion {
     pub torture: u8,
     /// Nightmare counters (Week of Nightmares).
     pub nightmare: u8,
-    /// Burn counters (Byzar, `Stat::TorporInsteadOfBurn`).
-    pub burn_counters: Sparse,
     /// The location chosen as it entered play (Grotesque,
     /// `Effect::BindLocationOnEntry`).
     pub bound_location: SparseOption<CardId>,
@@ -699,8 +704,6 @@ pub struct Minion {
     /// The requirements met once each game and the card each was spent on
     /// (Vidal Jarbeaux: `Stat::MeetsRequirementsOncePerGame`).
     pub met_once: SparseVec<(cards::MetKey, u16)>,
-    /// Founder counters (Gwen Brand).
-    pub founder_counters: Sparse,
     /// `GameState::turn` as it last entered play, stamped with `entered_at`
     /// (Toy Chest Test's "put into play since your last turn").
     pub entered_turn: Unhashed<u32>,
@@ -716,15 +719,11 @@ pub struct Minion {
     /// Transfusion counters on it, by the Methuselah that put them
     /// (Transfusion [THN]).
     pub transfusion: SparseVec<(SeatId, u8)>,
-    /// Research counters (Nahir): +1 hand size each to its controller.
-    pub research: Sparse,
-    /// Seduction counters (Makarios): it cannot block him; it may burn one
-    /// as an action.
-    pub seduction: Sparse,
     /// A recruit or employ action of its succeeded this turn (Szechenyi
     /// Jolán).
     pub hired_this_turn: Unhashed<bool>,
-    /// Counters printed text puts on it, by kind (Aziz's status).
+    /// Counters printed text puts on it, by kind (Aziz's status, Byzar's
+    /// burn, Gwen Brand's founder, Nahir's research, Makarios's seduction).
     pub counters: SparseVec<(cards::MinionCounter, u8)>,
     /// The clan its derangement counters make it, as last settled against
     /// its live capacity (Theron; `GameState::settle_counter_clans`).
@@ -768,10 +767,15 @@ impl ActionId {
 }
 
 impl Minion {
+    /// The Methuselah it returns to when temporary control ends, if any.
+    pub fn temp_from(&self) -> Option<SeatId> {
+        self.temp.map(|t| t.from)
+    }
+
     /// The Methuselah whose ash heap it goes to: its owner, whoever
-    /// controls it now (`origin`, `temp_from`).
+    /// controls it now (`origin`, `temp`).
     pub fn owner_seat(&self) -> SeatId {
-        self.origin.or(self.temp_from).unwrap_or(self.owner)
+        self.origin.or(self.temp_from()).unwrap_or(self.owner)
     }
 
     /// Controlled by `s` for good: its owner kept (`origin`, its ash heap
@@ -779,11 +783,22 @@ impl Minion {
     pub fn take_for_good(&mut self, s: SeatId) {
         let origin = self.owner_seat();
         self.origin = (origin != s).then_some(origin);
-        self.temp_from = None;
-        self.temp_until_minion_phase_end = Sparse(0);
-        self.temp_until_action_end = Sparse(0);
-        self.temp_until_givers_unlock = Sparse(0);
+        self.temp = None;
         self.owner = s;
+    }
+
+    /// Expelled this turn (`Lasting::Expelled`).
+    pub fn is_expelled(&self) -> bool {
+        self.timed
+            .iter()
+            .any(|&(l, ..)| l == crate::cards::Lasting::Expelled)
+    }
+
+    /// Treated as a mortal ally for the action under way (The Grandest Trick).
+    pub fn is_as_mortal_ally(&self) -> bool {
+        self.timed
+            .iter()
+            .any(|&(l, ..)| l == crate::cards::Lasting::AsMortalAlly)
     }
 
     /// May it bleed this turn: under the once-a-turn cap, or with a bleed
@@ -869,7 +884,6 @@ impl Minion {
             referendum_passed_turn: false,
             political_this_turn: false,
             recruited_ally_this_turn: false,
-            expelled: false,
             hunting_ground_fed: false,
             skip_unlock: false,
             torpor_after_combat: false,
@@ -881,9 +895,7 @@ impl Minion {
             as_vampire_spent: false,
             as_vampire_turn: SparseOption(None),
             played_since_unlock: Vec::new(),
-            unlock_at_discard: false,
-            unlock_at_discard_if: None,
-            may_unlock_at_discard_if: SparseOption(None),
+            pending_discard_unlock: None,
             gained_black_hand: false,
             timed: Vec::new(),
             next_action_stealth: 0,
@@ -905,17 +917,10 @@ impl Minion {
             gained_levels: Vec::new(),
             clots: 0,
             clots_by: None,
-            announced_action: false,
             tethered_to: None,
             slave_of: None,
             freed_slave: false,
-            temp_from: None,
-            temp_until_unlock: false,
-            temp_until_givers_unlock: Sparse(0),
-            temp_until_minion_phase_end: Sparse(0),
-            as_mortal_ally: Sparse(0),
-            temp_until_action_end: Sparse(0),
-            temp_skip: 0,
+            temp: None,
             origin: None,
             capacity_less: 0,
             copy_of: None,
@@ -938,20 +943,16 @@ impl Minion {
             hostage: 0,
             torture: 0,
             nightmare: 0,
-            burn_counters: Sparse(0),
             bound_location: SparseOption(None),
             oaths: SparseVec(Vec::new()),
             no_unlock_in_torpor: Sparse(0),
             met_once: SparseVec(Vec::new()),
-            founder_counters: Sparse(0),
             entered_at: 0,
             entered_turn: Unhashed(0),
             was_contested: Unhashed(false),
             stored: SparsePile::default(),
             scarce_paid: Sparse(0),
             transfusion: SparseVec::default(),
-            research: Sparse(0),
-            seduction: Sparse(0),
             hired_this_turn: Unhashed(false),
             counters: SparseVec::default(),
             counter_clan: SparseOption(None),
@@ -971,10 +972,21 @@ impl Minion {
 
     /// `n` more counters of kind `k` on it.
     pub fn add_counter(&mut self, k: cards::MinionCounter, n: u8) {
+        if n == 0 {
+            return;
+        }
         match self.counters.0.iter_mut().find(|(c, _)| *c == k) {
             Some((_, m)) => *m = m.saturating_add(n),
             None => self.counters.0.push((k, n)),
         }
+    }
+
+    /// Remove up to `n` counters of kind `k` from it.
+    pub fn sub_counter(&mut self, k: cards::MinionCounter, n: u8) {
+        if let Some((_, m)) = self.counters.0.iter_mut().find(|(c, _)| *c == k) {
+            *m = m.saturating_sub(n);
+        }
+        self.counters.0.retain(|&(_, m)| m > 0);
     }
 
     /// The vampire's crypt card; `None` for an ally (no clan, sect,
@@ -1020,7 +1032,7 @@ impl Minion {
                 | MinionKind::Imbued(_)
                 | MinionKind::CryptAlly(_)
                 | MinionKind::Represented { .. }
-        ) || self.as_mortal_ally.0 > 0
+        ) || self.is_as_mortal_ally()
     }
 
     /// An imbued (rulebook "Appendix: Imbued Rules").
@@ -2748,7 +2760,7 @@ impl GameState {
         }
         let v = &self.minions[m.index()];
         v.is_imbued()
-            || v.as_mortal_ally.0 > 0
+            || v.is_as_mortal_ally()
             || v.kind
                 .ally_card()
                 .is_some_and(|c| LIBRARY[c as usize].labels.contains(&Label::Mortal))
@@ -3083,7 +3095,7 @@ impl GameState {
     /// 2 superior.
     fn own_discipline_level(&self, m: MinionId, d: &str) -> u8 {
         // The Grandest Trick: no Discipline while a mortal ally.
-        if self.minions[m.index()].as_mortal_ally.0 > 0 {
+        if self.minions[m.index()].is_as_mortal_ally() {
             return 0;
         }
         // Treaty of Laibach: the clan's level of another Discipline, lower
@@ -4245,7 +4257,9 @@ impl GameState {
                 | crate::cards::Lasting::CastsNoVotes
                 | crate::cards::Lasting::FirstRoundSorceryStrikes
                 | crate::cards::Lasting::NoBleedOrPolitical
-                | crate::cards::Lasting::ImmuneNonAggravated => (st, sg),
+                | crate::cards::Lasting::ImmuneNonAggravated
+                | crate::cards::Lasting::AsMortalAlly
+                | crate::cards::Lasting::Expelled => (st, sg),
                 crate::cards::Lasting::StrengthWhileLifeAtLeast { life, n } => {
                     if self.minions[m.index()].blood >= life {
                         (st, sg + n as i32)
@@ -5042,7 +5056,7 @@ impl GameState {
                 }),
             R::OpponentNotInfernal => ctx.opponent.is_some_and(|o| !self.is_infernal(o)),
             R::OpponentNotSubtype(l) => ctx.opponent.is_some_and(|o| !self.ally_of(o, &[l])),
-            R::SourceFounderCountersAtLeast(n) => src.founder_counters.0 >= n,
+            R::SourceFounderCountersAtLeast(n) => src.counter(cards::MinionCounter::Founder) >= n,
             R::NoGehennaInPlay => self.gehenna_in_play() == 0,
             R::FirstRound => ctx.round == 1,
             R::OtherNonHuntAction => ctx.kind.is_some() && !ctx.is_hunt() && !ctx.own_printed,
@@ -5132,7 +5146,9 @@ impl GameState {
             R::ActorCorruptedBySource => me.corruption_of(src.owner) > 0,
             R::ActorCorrupted => me.corruption.iter().any(|&(_, n)| n > 0),
             R::OpponentCorruptedBySource => opp.is_some_and(|o| o.corruption_of(src.owner) > 0),
-            R::OpponentSeduced => opp.is_some_and(|o| o.seduction.0 > 0),
+            R::OpponentSeduced => {
+                opp.is_some_and(|o| o.counter(cards::MinionCounter::Seduction) > 0)
+            }
             R::OpponentTitled => ctx
                 .opponent
                 .is_some_and(|o| self.title_of(o) != Title::None),
@@ -5231,7 +5247,6 @@ impl GameState {
             cards::Per::One => 1,
             cards::Per::GehennaInPlay => self.gehenna_in_play() as i32,
             cards::Per::Diableries => self.minions[source.index()].diableries.0.len() as i32,
-            cards::Per::ResearchCounters => self.minions[source.index()].research.0 as i32,
             cards::Per::Counters(k) => self.minions[source.index()].counter(k) as i32,
             cards::Per::VampiresInTargetAsh => ctx.target.map_or(0, |t| {
                 self.seats[t.index()]

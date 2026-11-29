@@ -189,7 +189,6 @@ pub fn purpose(i: &Interrupt) -> Purpose {
         I::TakeChosen { .. } => Purpose::TakeChosen,
         I::ChooseCardCircle { .. } => Purpose::ChooseCardCircle,
         I::BurnOrFail { .. } => Purpose::BurnOrFail,
-        I::PreySlotHalf { .. } => Purpose::PreySlotHalf,
         I::MayNewCombat { .. } => Purpose::MayNewCombat,
         I::SwapEquipFromPrey { .. } => Purpose::SwapEquipFromPrey,
         I::AshurPicks { .. } => Purpose::AshurPicks,

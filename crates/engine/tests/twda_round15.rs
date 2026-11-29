@@ -2010,13 +2010,16 @@ fn descent_into_darkness_breaks_temporary_control_and_skips_the_dawn() {
     superior(&mut e, a, "for");
     e.add_minion(SeatId(1), plain("Ventrue", 0), 4, false);
     e.state.minions[a.index()].owner = SeatId(0);
-    e.state.minions[a.index()].temp_from = Some(SeatId(1));
+    e.state.minions[a.index()].temp = Some(zvtes::state::TempControl {
+        from: SeatId(1),
+        until: zvtes::state::TempUntil::EndOfTurn(0),
+    });
     hand(&mut e, 0, &["Descent into Darkness", "Daring the Dawn"]);
     pick(&mut e, play_at(0, 0, a, Target::None));
     pick_when(&mut e, play(0, 0, a));
     until(&mut e, SeatId(0), WindowLabel::MinionPhase);
     let v = &e.state.minions[a.index()];
-    assert_eq!((v.owner, v.temp_from), (SeatId(1), None));
+    assert_eq!((v.owner, v.temp_from()), (SeatId(1), None));
     assert!(v.out_of_play);
     assert_eq!(v.blood, 4 - 1, "its cost only: no dawn damage");
     let descent = find_library("Descent into Darkness");

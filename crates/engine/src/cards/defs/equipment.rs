@@ -1738,7 +1738,13 @@ pub static WEIRDING_STONE: CardDef = CardDef {
         &[Window::UnlockPhaseAny],
         Actor::Host,
         &[Requirement::LookedLibraryNotEmpty(LibraryOf::Active)],
-        &[Effect::LookAtTurnLibraryTop, Effect::MayBurnLookedMaster(1)],
+        &[
+            Effect::LookAtLibraryTop {
+                of: LibraryOf::Active,
+                n: 1,
+            },
+            Effect::MayBurnLookedMaster(1),
+        ],
     )],
     ..CARD
 };

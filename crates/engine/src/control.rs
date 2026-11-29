@@ -245,22 +245,23 @@ impl Engine {
             }
             _ => {
                 self.take_control_now(m, to);
-                let v = &mut self.state.minions[m.index()];
-                match term {
-                    ControlTerm::UntilNextTurn => v.temp_skip = 1,
-                    ControlTerm::UntilUnlock => v.temp_until_unlock = true,
-                    ControlTerm::UntilGiversUnlock => {
-                        v.temp_until_givers_unlock = crate::state::Sparse(1)
-                    }
-                    ControlTerm::UntilMinionPhaseEnd => {
-                        v.temp_until_minion_phase_end = crate::state::Sparse(1)
-                    }
+                let until = match term {
+                    ControlTerm::UntilNextTurn => crate::state::TempUntil::EndOfTurn(1),
+                    ControlTerm::UntilUnlock => crate::state::TempUntil::Unlock,
+                    ControlTerm::UntilGiversUnlock => crate::state::TempUntil::GiversUnlock,
+                    ControlTerm::UntilMinionPhaseEnd => crate::state::TempUntil::MinionPhaseEnd,
                     // Taken during an action: that one is not the next.
                     ControlTerm::UntilNextActionEnd => {
-                        v.temp_until_action_end =
-                            crate::state::Sparse(if self.state.acting.is_some() { 2 } else { 1 })
+                        crate::state::TempUntil::ActionEnd(if self.state.acting.is_some() {
+                            2
+                        } else {
+                            1
+                        })
                     }
-                    _ => {}
+                    _ => crate::state::TempUntil::EndOfTurn(0),
+                };
+                if let Some(t) = self.state.minions[m.index()].temp.as_mut() {
+                    t.until = until;
                 }
             }
         }

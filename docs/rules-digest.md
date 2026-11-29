@@ -493,8 +493,11 @@ below rely on these and do not repeat them.
   played otherwise than from hand (RTR 20001020) (77.12).
 - A seat target never names an ousted Methuselah (Curse of Nitocris's
   choice) (78.52).
-- La Viuda Blanca's "draw up to 2": picked as the action resolves, before the
-  draw, as Dual Form's granted amount (113.23).
+- La Viuda Blanca's "draw up to 2": picked as the action resolves (0 to 2,
+  D14), before the draw, as Dual Form's granted amount (113.23, 130.2).
+- The World's a Canvas [dom]: the prey's uncontrolled slot is chosen at
+  declaration (`Terms::PreySlot`, D1, LSJ 20040728), not offered when the prey
+  has no uncontrolled cards (130.1, revising 107.22).
 - Will-o'-the-Wisp's points and picks are chosen, so targets: a minion other
   Methuselahs' actions cannot target (Secure Haven) gets neither (121.174).
 - Johann Matheson: XTC-Laced Blood choosing him targets him (121.74); Ecstasy
@@ -6948,7 +6951,9 @@ cards), §1.10 (burn and removal), §6.3 (control of a card in play).
 - "Gain blood from only one hunting ground each turn" is per vampire: two
   grounds may feed two vampires; the vampire is chosen as the ability
   resolves (6.5). A pick on a vampire at capacity is legal (no effect) and
-  counts as its one hunting ground this turn (7.2). Corporate Hunting Ground
+  counts as its one hunting ground this turn (7.2). Likewise Blood Doll and
+  Vessel may move 1 blood from pool onto a vampire at capacity, the excess
+  draining immediately (130.3). Corporate Hunting Ground
   as the others (62.20). Once per phase per copy (6.6).
 - Lady Scarlett does not take a hunting ground's blood for a Toreador
   (41.2). Neserian counts hunting grounds as locations (13.2).
@@ -8428,11 +8433,11 @@ read, for the owner to confirm or correct:
   111.52 red, answered by the owner, 2026-11-08: 111.2 corrected, 111.6,
   111.9, 111.21, 111.47 and 111.52 confirmed).
 - Batch 113 (round 28) graded green or amber but its reds: 113.57, 113.86 and
-  113.120 corrected, 113.1, 113.47, 113.64, 113.69, 113.81, 113.84, 113.95,
-  113.112, 113.141 and 113.151 confirmed by the owner (2026-11-10); 113.99 open
-  with the owner's lean; 113.10, 113.25, 113.87, 113.135 and 113.155
-  answered by the owner (2026-11-11); 113.60, 113.68, 113.77 and 113.142
-  asked 2026-11-10, built as stated.
+  113.120 corrected, 113.1, 113.47, 113.60, 113.64, 113.68, 113.69, 113.77,
+  113.81, 113.84, 113.95, 113.112, 113.141, 113.142 and 113.151 confirmed by
+  the owner (2026-11-10/11); 113.99 open with the owner's lean; 113.10, 113.25,
+  113.87, 113.135 and 113.155 answered by the owner (2026-11-11); 113.23
+  revised by 130.2 (owner, 2026-11-29).
 - Batch 116 (round 29) graded green or amber but its reds, answered by the owner
   (2026-11-12): 116.66, 116.129 and 116.130 corrected; 116.44 confirmed after a
   first answer withdrawn; 116.2, 116.6, 116.29, 116.34, 116.38, 116.41, 116.42,
@@ -8616,7 +8621,7 @@ an owner ruling:
 Every rules-qa item, by batch, with the digest sections citing it: the
 section stating it and those cross-referring to it (§2 the default
 readings, §22 engine modeling, §23 the contradictions, §24 the open
-readings). 3115 items, Batches 1–129 (44.11 was removed, replaced by Batch
+readings). 3118 items, Batches 1–130 (44.11 was removed, replaced by Batch
 45). The index is derived from the citations: a bare `N.M` cites rules-qa
 item N.M in the section it appears in. A new rules-qa item gets its line in
 the section stating it, then its entry here: `python3
@@ -8987,7 +8992,7 @@ index or an item cited nowhere.
   107.6 §15.2,§24.3; 107.7 §15.2; 107.8 §15.2; 107.9 §11.4,§15.2; 107.10
   §15.2; 107.11 §15.2; 107.12 §15.2; 107.13 §15.2; 107.14 §15.2; 107.15
   §15.2; 107.16 §15.2; 107.17 §15.2; 107.18 §15.2; 107.19 §15.2; 107.20
-  §15.2,§24.3; 107.21 §15.2; 107.22 §15.2; 107.23 §15.2; 107.24 §15.2;
+  §15.2,§24.3; 107.21 §15.2; 107.22 §3.5,§15.2; 107.23 §15.2; 107.24 §15.2;
   107.25 §15.2,§24.3; 107.26 §15.2; 107.27 §15.2; 107.28 §15.2; 107.29
   §15.2,§24.3; 107.30 §12.8,§15.2,§24.3; 107.31 §15.2; 107.32 §15.2,§24.3;
   107.33 §15.2; 107.34 §15.2,§24.3
@@ -9035,7 +9040,7 @@ index or an item cited nowhere.
   §11.8; 113.9 §11.7,§14.3; 113.10 §11.7,§12.8,§24.1,§24.3; 113.11 §12.12;
   113.12 §12.8; 113.13 §7.3; 113.14 §8.3,§9.5,§19.4; 113.15 §4.2,§12.3;
   113.16 §6.1; 113.17 §14.3,§16.1; 113.18 §9.3,§11.7; 113.19 §11.3; 113.20
-  §4.2,§9.3; 113.21 §11.1; 113.22 §8.3,§11.5; 113.23 §3.5; 113.24
+  §4.2,§9.3; 113.21 §11.1; 113.22 §8.3,§11.5; 113.23 §3.5,§24.1; 113.24
   §3.18,§15.2,§19.4; 113.25 §15.2,§24.1; 113.26 §4.2; 113.27 §4.2,§6.2,§7.3;
   113.28 §12.5; 113.29 §12.4,§12.10; 113.30 §4.2,§6.1,§19.3; 113.31
   §11.2,§14.10; 113.32 §9.3; 113.33 §4.2; 113.34 §4.2,§6.5; 113.35
@@ -9466,3 +9471,4 @@ index or an item cited nowhere.
   129.6 §18.4; 129.7 §14.1; 129.8 §13.2; 129.9 §19.4; 129.10 §11.7; 129.11
   §11.5; 129.12 §14.1; 129.13 §11.8; 129.14 §11.7; 129.15 §16.1; 129.16
   §11.5; 129.17 §11.7; 129.18 §22
+- **130** — 130.1 §3.5; 130.2 §3.5,§24.1; 130.3 §16.2

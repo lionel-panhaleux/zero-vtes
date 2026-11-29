@@ -758,9 +758,6 @@ pub enum Interrupt {
         /// The blood moves onto `card` (Polaris Coach).
         to_card: bool,
     },
-    /// The World's a Canvas [dom]: `seat` picks the crypt card of `of`'s
-    /// uncontrolled region that burns half its blood.
-    PreySlotHalf { seat: SeatId, of: SeatId },
     /// "That vampire may burn a blood to become anarch" (Jack Drake).
     BurnBloodToAnarch {
         seat: SeatId,
@@ -1243,8 +1240,8 @@ pub enum Interrupt {
         minion: crate::ids::MinionId,
         card: u16,
     },
-    /// La Viuda Blanca: 1 up to `max` cards drawn (`SetX`), capped by the
-    /// library, the hand then discarded down.
+    /// La Viuda Blanca: 0 up to `max` cards drawn (`SetX`), capped by the
+    /// library, the hand then discarded down (rules-qa 130.2).
     DrawUpTo { seat: SeatId, max: u8 },
     /// Grotesque entering play: the location bound to `minion`
     /// (`ChooseCard`); none left, it is removed from the game (LSJ
@@ -1881,7 +1878,6 @@ impl Interrupt {
             | Interrupt::BurnLocationsForPool { seat, .. }
             | Interrupt::PlacedClan { seat, .. }
             | Interrupt::BurnOrFail { seat, .. }
-            | Interrupt::PreySlotHalf { seat, .. }
             | Interrupt::MayNewCombat { seat, .. }
             | Interrupt::GainVictimDiscipline { seat, .. }
             | Interrupt::MayJoinCombat { seat, .. }
@@ -3512,10 +3508,6 @@ impl Engine {
                     let v = &self.state.minions[minion.index()];
                     v.present() && v.merged.is_none()
                 }
-                Interrupt::PreySlotHalf { of, .. } => self.state.seats[of.index()]
-                    .uncontrolled
-                    .iter()
-                    .any(|s| s.counters > 1),
                 Interrupt::PreySlotToPool { of, transfers, .. } => {
                     (0..self.state.seats[of.index()].uncontrolled.len())
                         .any(|i| self.state.slot_gives_blood(of, i, transfers))
@@ -4186,7 +4178,7 @@ impl Engine {
             }
             Interrupt::DrawUpTo { seat, max } => (
                 WindowLabel::ResolutionChoice,
-                (1..=max.min(st.seats[seat.index()].library.len().min(255) as u8))
+                (0..=max.min(st.seats[seat.index()].library.len().min(255) as u8))
                     .map(Choice::SetX)
                     .collect(),
             ),
@@ -4705,13 +4697,6 @@ impl Engine {
                             .into_iter()
                             .map(Choice::AshVampire),
                     )
-                    .collect(),
-            ),
-            Interrupt::PreySlotHalf { of, .. } => (
-                WindowLabel::ResolutionChoice,
-                (0..st.seats[of.index()].uncontrolled.len())
-                    .filter(|&i| st.seats[of.index()].uncontrolled[i].counters > 1)
-                    .map(|i| Choice::Slot(i as u8))
                     .collect(),
             ),
             Interrupt::StoreFromAshOf { from, of, .. } => (
@@ -7729,11 +7714,6 @@ impl Engine {
                 if let Some(id) = self.place_now(entering, crate::plays::ModeLayers::Push, false) {
                     self.enter_library_contest(id);
                 }
-            }
-            (Interrupt::PreySlotHalf { of, .. }, Choice::Slot(i)) => {
-                self.interrupts.remove(0);
-                let slot = &mut self.state.seats[of.index()].uncontrolled[i as usize];
-                slot.counters -= slot.counters / 2;
             }
             (
                 Interrupt::BurnOrFail {

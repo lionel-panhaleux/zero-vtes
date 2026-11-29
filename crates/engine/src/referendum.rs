@@ -591,7 +591,7 @@ impl ReferendumCtx {
     pub(crate) fn may_vote(&self, st: &crate::state::GameState, m: MinionId) -> bool {
         let v = &st.minions[m.index()];
         v.ready()
-            && !v.expelled
+            && !v.is_expelled()
             && !self.abstaining.contains(&m)
             && !st.bears(m, crate::cards::Modifier::CastsNoVotes)
             && !(self.blood_hunt_on() == Some(m)
@@ -3772,7 +3772,12 @@ impl Engine {
             }
             RefEffect::Expel => {
                 for &m in &ctx.terms.minions {
-                    self.state.minions[m.index()].expelled = true;
+                    let owner = self.state.minions[m.index()].owner;
+                    self.state.minions[m.index()].timed.push((
+                        crate::cards::Lasting::Expelled,
+                        crate::state::Expiry::EndOfTurn,
+                        owner,
+                    ));
                 }
             }
             // The equipment moves onto the chosen vampire, if both are
@@ -3902,10 +3907,14 @@ impl Engine {
                     } = effect
                     {
                         let v = &mut self.state.minions[m.index()];
-                        if may {
-                            v.may_unlock_at_discard_if = crate::state::SparseOption(Some(clan));
-                        } else {
-                            v.unlock_at_discard_if = Some(clan);
+                        if v.pending_discard_unlock
+                            != Some(crate::state::PendingDiscardUnlock::Always)
+                        {
+                            v.pending_discard_unlock = Some(if may {
+                                crate::state::PendingDiscardUnlock::MayIfClan(clan)
+                            } else {
+                                crate::state::PendingDiscardUnlock::IfClan(clan)
+                            });
                         }
                     }
                 }

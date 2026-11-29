@@ -602,10 +602,6 @@ impl Build<'_> {
             (MarkerKind::Torture, m.torture),
             (MarkerKind::Pact, m.pact),
             (MarkerKind::Taint, m.taint),
-            (MarkerKind::BurnCounters, m.burn_counters.0),
-            (MarkerKind::FounderCounters, m.founder_counters.0),
-            (MarkerKind::ResearchCounters, m.research.0),
-            (MarkerKind::SeductionCounters, m.seduction.0),
         ] {
             if n > 0 {
                 markers.push(marker(kind, n));
@@ -617,6 +613,10 @@ impl Build<'_> {
                 zvtes::cards::MinionCounter::Allegiance => MarkerKind::AllegianceCounters,
                 zvtes::cards::MinionCounter::Derangement => MarkerKind::DerangementCounters,
                 zvtes::cards::MinionCounter::Trap => MarkerKind::TrapCounters,
+                zvtes::cards::MinionCounter::Burn => MarkerKind::BurnCounters,
+                zvtes::cards::MinionCounter::Founder => MarkerKind::FounderCounters,
+                zvtes::cards::MinionCounter::Research => MarkerKind::ResearchCounters,
+                zvtes::cards::MinionCounter::Seduction => MarkerKind::SeductionCounters,
             };
             if n > 0 {
                 markers.push(marker(kind, n));
@@ -640,7 +640,7 @@ impl Build<'_> {
         for (kind, on) in [
             (MarkerKind::Disease, m.disease),
             (MarkerKind::TitleContested, m.title_contested),
-            (MarkerKind::Expelled, m.expelled),
+            (MarkerKind::Expelled, m.is_expelled()),
             (MarkerKind::OutOfPlay, m.out_of_play),
             (MarkerKind::Contested, m.contested_in_play),
         ] {

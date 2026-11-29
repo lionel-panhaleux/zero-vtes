@@ -2069,7 +2069,20 @@ fn the_worlds_a_canvas_burns_uncontrolled_blood() {
     e.add_minion(SeatId(0), clan("Brujah", 0), 4, false);
     e.add_minion(SeatId(1), clan("Ventrue", 0), 4, false);
     e.add_minion(SeatId(1), clan("Ventrue", 1), 4, false);
-    e.state.seats[1]
+    hand(&mut e, 0, &["World's a Canvas, The"]);
+    // Not offered when prey has no uncontrolled cards (D1, rules-qa 130.1).
+    let req = request(&mut e);
+    assert!(
+        !req.options.contains(&play_at(0, 0, Some(a), Target::None)),
+        "not offered with empty prey uncontrolled region"
+    );
+    // Slot chosen at declaration (Terms::PreySlot; D1, rules-qa 130.1).
+    let mut e2 = game(2);
+    let a = e2.add_minion(SeatId(0), anarch(&["dom"], 0), 4, false);
+    e2.add_minion(SeatId(0), clan("Brujah", 0), 4, false);
+    e2.add_minion(SeatId(1), clan("Ventrue", 0), 4, false);
+    e2.add_minion(SeatId(1), clan("Ventrue", 1), 4, false);
+    e2.state.seats[1]
         .uncontrolled
         .push(zvtes::state::UncontrolledSlot {
             card: clan("Toreador", 0),
@@ -2077,10 +2090,22 @@ fn the_worlds_a_canvas_burns_uncontrolled_blood() {
             counters: 5,
             banished: None,
         });
-    hand(&mut e, 0, &["World's a Canvas, The"]);
-    pick(&mut e, play_at(0, 0, Some(a), Target::Seat(SeatId(1))));
-    until(&mut e, SeatId(1), WindowLabel::MinionPhase);
-    assert_eq!(e.state.seats[1].uncontrolled[0].counters, 3);
+    e2.state.seats[1]
+        .uncontrolled
+        .push(zvtes::state::UncontrolledSlot {
+            card: clan("Toreador", 1),
+            copy: Default::default(),
+            counters: 4,
+            banished: None,
+        });
+    hand(&mut e2, 0, &["World's a Canvas, The"]);
+    pick(&mut e2, play_at(0, 0, Some(a), Target::None));
+    let terms = expect(&mut e2, SeatId(0), WindowLabel::PlayTerms);
+    assert_eq!(terms.options, vec![Choice::Slot(0), Choice::Slot(1)]);
+    pick(&mut e2, Choice::Slot(0));
+    until(&mut e2, SeatId(1), WindowLabel::MinionPhase);
+    assert_eq!(e2.state.seats[1].uncontrolled[0].counters, 3);
+    assert_eq!(e2.state.seats[1].uncontrolled[1].counters, 4);
 }
 
 /// Enrage [PRE]: 2 blood to attempt an action, not to hunt; burned after the

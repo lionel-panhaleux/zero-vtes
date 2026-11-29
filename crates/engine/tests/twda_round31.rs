@@ -11518,7 +11518,7 @@ fn kai_simmons_is_stolen_by_another_methuselahs_titled_sabbat_vampire() {
     until(&mut e, SeatId(0), WindowLabel::MinionPhase);
     let k = &e.state.minions[kai.index()];
     assert_eq!(k.owner, SeatId(1));
-    assert_eq!(k.temp_from, None, "for good");
+    assert_eq!(k.temp_from(), None, "for good");
 }
 
 /// Konrad Fleischer: "Once each round, Konrad may treat 1 aggravated damage

@@ -775,8 +775,7 @@ fn add(e: &E, w: Whom, when: Option<When>, out: &mut Vec<Effect>) {
         // played.
         E::ActingControllerDiscardsAtRandom
         | E::MethuselahVotesPerReadyClan { .. }
-        | E::CountersToTargetBloodFed
-        | E::CounterToTargetBloodFed
+        | E::CountersToTargetBloodFed { .. }
         | E::BurnOwnLocationsForPool
         | E::BurnOwnLibraryTopBurnSelfIf(..)
         | E::TargetBloodToReadyOfClan { .. }
@@ -860,13 +859,10 @@ fn add(e: &E, w: Whom, when: Option<When>, out: &mut Vec<Effect>) {
         | E::UnlockTargetCardBothSkipNext
         | E::LockTargetCardHost
         | E::AshCardOfToLibraryTop(..)
-        | E::LookAtLibraryTop(..)
+        | E::LookAtLibraryTop { .. }
         | E::LookAtTargetLibraryTop(..)
         | E::LookAtPreyUncontrolled
-        | E::LookAtTurnLibraryTop
-        | E::LookAtPreyLibraryTop(..)
         | E::TakeControlOfSourceUnlessKept
-        | E::LookAtEachLibraryTop
         | E::LookAtTargetLibraryTopBurnOne(..)
         | E::StealFromTargetSeatSlot(..)
         | E::BurnFromTargetSeatSlot(..)
@@ -938,7 +934,6 @@ fn add(e: &E, w: Whom, when: Option<When>, out: &mut Vec<Effect>) {
         | E::WatchDamagesActing(..)
         | E::MarkTargetCardThisTurn
         | E::YawpCourtCombat
-        | E::HostResearchCounter
         | E::ActionEquipmentToTarget
         | E::ActorBurnsBloodXPlus(..)
         | E::HostBurnBloodPlayedCost
@@ -1347,8 +1342,7 @@ fn add(e: &E, w: Whom, when: Option<When>, out: &mut Vec<Effect>) {
         | E::ReorderTop { .. }
         | E::SearchArchetypeOntoActor
         | E::SearchDisciplineMasterOntoActor(..)
-        | E::SearchDisciplineMasterOntoTarget
-        | E::SearchDisciplineMasterOntoHost
+        | E::SearchDisciplineMaster { .. }
         | E::ActorCounter(..)
         | E::TargetCounter(..)
         | E::NamedAshCardsToLibraryShuffled(..)
@@ -1362,7 +1356,6 @@ fn add(e: &E, w: Whom, when: Option<When>, out: &mut Vec<Effect>) {
         | E::TargetYieldsTitle
         | E::TauntCombat(..)
         | E::UnlockAtEndIfReady
-        | E::SeduceTarget
         | E::BurnActorSeduction
         | E::StealTargetRetainerLife
         | E::ExchangeRandomHandForNamedAsh
@@ -1432,7 +1425,6 @@ fn add(e: &E, w: Whom, when: Option<When>, out: &mut Vec<Effect>) {
         | E::Version(..) => {}
         // Rider (a rider's hook).
         E::BecomesRetainerOnBy { .. }
-        | E::HostFounderCounter
         | E::ActingBurnsBloodOrLife(..)
         | E::MarkHunterForHost
         | E::RemoveSelfWithoutCounters

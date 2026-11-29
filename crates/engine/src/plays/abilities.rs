@@ -1102,7 +1102,7 @@ impl Engine {
                     let v = &st.minions[h.index()];
                     a.seat != v.owner
                         && v.ready()
-                        && !v.expelled
+                        && !v.is_expelled()
                         && !a.no_reaction_powers.contains(&h)
                         && !st.blind_spots.contains(&(a.acting, h))
                         && (!v.locked || a.woken.contains(&h) || a.aus_unlocked.contains(&h))
@@ -1112,7 +1112,7 @@ impl Engine {
             (R::HostMayReactLocked, _) => self.action.as_ref().is_some_and(|a| {
                 u.host.is_some_and(|h| {
                     let v = &st.minions[h.index()];
-                    a.seat != v.owner && v.ready() && v.locked && !v.expelled
+                    a.seat != v.owner && v.ready() && v.locked && !v.is_expelled()
                 })
             }),
             (R::HostInCombat, _) => self
@@ -3230,9 +3230,8 @@ impl Engine {
                 }
                 // Burned as the as-played window took the use.
                 Effect::HostBurnBloodPlayedCost => {}
-                Effect::HostResearchCounter => {
-                    let v = &mut self.state.minions[host.expect("host").index()];
-                    v.research.0 = v.research.0.saturating_add(1);
+                Effect::HostCounter(k) => {
+                    self.state.add_minion_counter(host.expect("host"), k);
                 }
                 // As an action card is played, its action not declared yet
                 // (rules-qa 96.4): Gracetius.
@@ -3265,32 +3264,30 @@ impl Engine {
                     }
                 }
                 Effect::LockSelf => self.lock_card(source.card()),
-                // Husamettin: his library only.
-                Effect::SearchDisciplineMasterOntoHost => {
-                    self.interrupts.push(Interrupt::DisciplineSearch {
-                        seat: ctx.seat,
-                        minion: host.expect("host"),
-                        named: &[],
-                        left: 1,
-                        entering: false,
-                        hand_or_burn: false,
-                        no_hand: false,
-                        library_only: true,
-                    });
-                }
-                // Deviki Prasanta: put, not played (D2), the level capped
-                // (ANK 20200320).
-                Effect::SearchDisciplineMasterOntoTarget => {
-                    if let Target::Minion(t) = target {
+                // Husamettin (host, library only) / Deviki Prasanta (target,
+                // library or ash, put not played: D2, ANK 20200320).
+                Effect::SearchDisciplineMaster {
+                    to_target,
+                    library_only,
+                } => {
+                    let minion = if to_target {
+                        match target {
+                            Target::Minion(t) => Some(t),
+                            _ => None,
+                        }
+                    } else {
+                        Some(host.expect("host"))
+                    };
+                    if let Some(minion) = minion {
                         self.interrupts.push(Interrupt::DisciplineSearch {
                             seat: ctx.seat,
-                            minion: t,
+                            minion,
                             named: &[],
                             left: 1,
                             entering: false,
                             hand_or_burn: false,
-                            no_hand: true,
-                            library_only: false,
+                            no_hand: !library_only,
+                            library_only,
                         });
                     }
                 }
@@ -3328,7 +3325,16 @@ impl Engine {
                         self.damage_out_of_combat(o, n, false);
                     }
                 }
-                Effect::LookAtLibraryTop(n) => self.look_library_top(seat, seat, n),
+                Effect::LookAtLibraryTop { of, n } => match of {
+                    cards::LibraryOf::Own => self.look_library_top(seat, seat, n),
+                    cards::LibraryOf::Prey => self.look_library_top(seat, self.state.prey(seat), n),
+                    cards::LibraryOf::Active => self.look_library_top(seat, self.state.active, n),
+                    cards::LibraryOf::Any => {
+                        for s in self.state.clockwise_from(seat) {
+                            self.look_library_top(seat, s, n);
+                        }
+                    }
+                },
                 Effect::LookAtTargetLibraryTop(n) => {
                     if let Target::Seat(t) = target {
                         self.look_library_top(seat, t, n);
@@ -3338,12 +3344,6 @@ impl Engine {
                     self.state.seats[seat.index()]
                         .library
                         .shuffle_top(n as usize, &mut self.rng);
-                }
-                Effect::LookAtTurnLibraryTop => {
-                    self.look_library_top(seat, self.state.active, 1);
-                }
-                Effect::LookAtPreyLibraryTop(n) => {
-                    self.look_library_top(seat, self.state.prey(seat), n);
                 }
                 Effect::LookAtPreyUncontrolled => {
                     let of = self.state.prey(seat);
@@ -3373,12 +3373,6 @@ impl Engine {
                 Effect::MoveSelfToTarget => {
                     if self.state.minions[target.minion().index()].present() {
                         self.move_source_card(source.card(), target.minion());
-                    }
-                }
-                // Sweeper: each Methuselah's, its own too.
-                Effect::LookAtEachLibraryTop => {
-                    for s in self.state.clockwise_from(seat) {
-                        self.look_library_top(seat, s, 1);
                     }
                 }
                 // Asked only on a master its vampire can pay for (the
@@ -3956,15 +3950,12 @@ impl Engine {
                     self.state.lose_blood(h, moved);
                     self.state.gain_pool(ctx.seat, moved as i32);
                 }
+                // Moving pool onto a full vampire is legal, excess draining to
+                // the bank (rules-qa 130.3).
                 Effect::PoolToHostBlood(n) => {
-                    let cap = self.state.capacity_of(host.expect("host"));
-                    let h = &mut self.state.minions[host.expect("host").index()];
-                    let room = cap.map_or(u8::MAX, |c| c.saturating_sub(h.blood));
-                    let moved = n
-                        .min(room)
-                        .min(self.state.seats[ctx.seat.index()].pool.max(0) as u8);
-                    let b = h.blood + moved;
-                    self.state.set_blood(host.expect("host"), b);
+                    let host = host.expect("host");
+                    let moved = n.min(self.state.seats[ctx.seat.index()].pool.max(0) as u8);
+                    self.state.gain_blood(host, moved);
                     self.state.seats[ctx.seat.index()].lose_pool(moved as i32);
                     if self.state.seats[ctx.seat.index()].pool == 0 {
                         self.oust_and_pass(ctx.seat);
@@ -4711,20 +4702,17 @@ impl Engine {
                         });
                     }
                 }
-                Effect::CounterToTargetBloodFed => {
+                // Excess over capacity drains (`HuntingGroundBlood`'s).
+                Effect::CountersToTargetBloodFed { all } => {
                     if let Target::Minion(t) = target {
                         let c = &mut self.state.cards[source.card().index()];
-                        let n = c.counters.min(1);
-                        c.counters -= n;
-                        self.state.gain_blood(t, n);
-                        self.state.minions[t.index()].hunting_ground_fed = true;
-                    }
-                }
-                // Excess over capacity drains (`HuntingGroundBlood`'s).
-                Effect::CountersToTargetBloodFed => {
-                    if let Target::Minion(t) = target {
-                        let n =
-                            std::mem::take(&mut self.state.cards[source.card().index()].counters);
+                        let n = if all {
+                            std::mem::take(&mut c.counters)
+                        } else {
+                            let k = c.counters.min(1);
+                            c.counters -= k;
+                            k
+                        };
                         self.state.gain_blood(t, n);
                         self.state.minions[t.index()].hunting_ground_fed = true;
                     }

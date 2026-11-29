@@ -3566,7 +3566,10 @@ fn yavu_matebo_returns_home_from_temporary_control() {
     let a = e.add_minion(SeatId(0), textless(|c| c.capacity == 4, 0), 4, false);
     e.add_minion(SeatId(0), mid(0), 4, false);
     let y = e.add_minion(SeatId(2), find_card("Yavu Matebo"), 4, false);
-    e.state.minions[y.index()].temp_from = Some(SeatId(1));
+    e.state.minions[y.index()].temp = Some(zvtes::state::TempControl {
+        from: SeatId(1),
+        until: zvtes::state::TempUntil::EndOfTurn(0),
+    });
     e.add_minion(SeatId(1), mid(1), 4, false);
     e.add_minion(SeatId(2), mid(2), 4, false);
     pick(&mut e, bleed(a));
@@ -3586,7 +3589,10 @@ fn banishment_sends_a_temporarily_controlled_vampire_home() {
     let mut e = game(2);
     let caller = e.add_minion(SeatId(0), find_card("Sobayifa"), 4, false);
     let t = e.add_minion(SeatId(0), textless(|c| c.capacity == 4, 0), 4, false);
-    e.state.minions[t.index()].temp_from = Some(SeatId(1));
+    e.state.minions[t.index()].temp = Some(zvtes::state::TempControl {
+        from: SeatId(1),
+        until: zvtes::state::TempUntil::EndOfTurn(0),
+    });
     e.add_minion(SeatId(1), mid(1), 4, false);
     hand(&mut e, 0, &["Banishment"]);
     pick(&mut e, play(0, 0, caller));

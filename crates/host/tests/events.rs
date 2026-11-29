@@ -1520,9 +1520,15 @@ fn every_option_and_choice_is_told() {
                 "seed {seed}: {what}: a gap in {text:?}"
             );
             // What the table may not know (another seat's library search,
-            // a card put under the library or drawn from a store) and
-            // words that name no card ("equip from a minion").
-            let hidden = ["Bottom in", "DrawStored in", "in LibrarySearch"];
+            // a card put under the library, drawn from a store, or taken
+            // from hand/library) and words that name no card ("equip from
+            // a minion").
+            let hidden = [
+                "Bottom in",
+                "DrawStored in",
+                "in LibrarySearch",
+                "decided hidden TakeFrom in",
+            ];
             if hidden.iter().any(|h| what.contains(h)) {
                 return;
             }
@@ -1569,7 +1575,19 @@ fn every_option_and_choice_is_told() {
                             );
                             if let Some(t) = t {
                                 decided += 1;
-                                check(format!("decided {:?} in {window:?}", choice.key.kind), t);
+                                // Another seat's hand/library TakeFrom is
+                                // hidden (`game::narrated`); AshHeap is public.
+                                let what = if choice.key.kind == OptionKind::TakeFrom
+                                    && choice
+                                        .key
+                                        .zone
+                                        .is_some_and(|z| z.zone != zvtes_api::ids::Zone::AshHeap)
+                                {
+                                    format!("decided hidden TakeFrom in {window:?}")
+                                } else {
+                                    format!("decided {:?} in {window:?}", choice.key.kind)
+                                };
+                                check(what, t);
                             }
                         } else if let Some(t) = &e.text {
                             check(format!("{:?}", std::mem::discriminant(&e.kind)), t);

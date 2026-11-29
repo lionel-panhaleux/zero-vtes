@@ -1834,7 +1834,10 @@ fn kanimana_belghazi_studies_for_hand_size() {
     e.add_minion(SeatId(1), plain4(1), 4, false);
     pick_use(&mut e, k, 0);
     until(&mut e, SeatId(1), WindowLabel::MinionPhase);
-    assert_eq!(e.state.minions[k.index()].research.0, 1);
+    assert_eq!(
+        e.state.minions[k.index()].counter(zvtes::cards::MinionCounter::Research),
+        1
+    );
     assert_eq!(blood(&e, k), 3);
     assert_eq!(e.state.hand_size(SeatId(0)), 8);
     e.state.minions[k.index()].in_torpor = true;
@@ -2690,13 +2693,13 @@ fn parmenides_enters_under_the_predators_control_and_returns_at_unlock() {
     let p = influence_parmenides(&mut e, card);
     request(&mut e);
     let v = &e.state.minions[p.index()];
-    assert_eq!((v.owner, v.temp_from), (SeatId(2), Some(SeatId(0))));
+    assert_eq!((v.owner, v.temp_from()), (SeatId(2), Some(SeatId(0))));
     until(&mut e, SeatId(2), WindowLabel::MinionPhase);
     assert_eq!(e.state.minions[p.index()].owner, SeatId(2), "still held");
     e.state.minions[p.index()].locked = true;
     until(&mut e, SeatId(0), WindowLabel::MinionPhase);
     let v = &e.state.minions[p.index()];
-    assert_eq!((v.owner, v.temp_from), (SeatId(0), None));
+    assert_eq!((v.owner, v.temp_from()), (SeatId(0), None));
     assert!(!v.locked, "unlocked as normal");
 }
 
@@ -2745,7 +2748,7 @@ fn a_second_parmenides_breaks_the_hold_and_its_owner_burns_one() {
     assert!(e.state.seats[0].ash_crypt.contains(&card));
     let v = &e.state.minions[second.index()];
     assert!(v.in_play);
-    assert_eq!((v.owner, v.temp_from), (SeatId(0), None));
+    assert_eq!((v.owner, v.temp_from()), (SeatId(0), None));
     assert_eq!(
         e.state
             .minions_of(SeatId(2))
@@ -2812,7 +2815,7 @@ fn a_contest_breaks_parmenides_temporary_control() {
     request(&mut e);
     let v = &e.state.minions[p.index()];
     assert!(v.contested, "contested");
-    assert_eq!((v.owner, v.temp_from), (SeatId(0), None));
+    assert_eq!((v.owner, v.temp_from()), (SeatId(0), None));
     assert!(e.state.minions[theirs.index()].contested);
 }
 

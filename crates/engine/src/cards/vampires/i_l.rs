@@ -176,7 +176,7 @@ pub static LARISSA_MOREIRA: VampireDef = VampireDef {
 pub static LENELLE: VampireDef = VampireDef {
     name: "Lenelle, Mambo of Birmingham",
     abilities: &[ModeDef {
-        requires: &[R::HandHas(CardFilter::Any, 1), R::AshNotEmpty],
+        requires: &[R::HandHas(CardFilter::Any, 1), R::OwnAshNotEmpty],
         ..printed_action(
             None,
             &[
@@ -1146,7 +1146,7 @@ pub static JOE_BOOT_HILL: VampireDef = VampireDef {
             filter: &[
                 R::NotControlled,
                 R::ActorReady,
-                R::TargetSubtypeIn(&[Label::Werewolf]),
+                R::TargetAllyOf(&[Label::Werewolf]),
             ],
         }),
         &[
@@ -1860,7 +1860,10 @@ pub static KURT_DENSCH: VampireDef = VampireDef {
         Actor::Host,
         &[R::LibraryAtLeast(1)],
         &[
-            Effect::LookAtLibraryTop(1),
+            Effect::LookAtLibraryTop {
+                of: LibraryOf::Own,
+                n: 1,
+            },
             Effect::MayBottomLookedForBlood(1),
         ],
     )],
@@ -3968,7 +3971,7 @@ pub static KANIMANA_BELGHAZI: VampireDef = VampireDef {
         stat: Stat::HandSize,
         n: 1,
         to: PrintedTo::Itself,
-        per: Per::ResearchCounters,
+        per: Per::Counters(MinionCounter::Research),
         requires: &[R::ThisVampireReady],
     }],
     abilities: &[ModeDef {
@@ -3979,7 +3982,7 @@ pub static KANIMANA_BELGHAZI: VampireDef = VampireDef {
                 Effect::DeclareAction(ActionKind::Ability),
                 Effect::AddStealth(1),
                 Effect::PayBlood(1),
-                Effect::HostResearchCounter,
+                Effect::ActorCounter(MinionCounter::Research),
             ],
         )
     }],

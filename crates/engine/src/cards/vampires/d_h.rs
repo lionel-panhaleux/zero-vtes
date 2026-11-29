@@ -2882,7 +2882,7 @@ pub static GWEN_BRAND: VampireDef = VampireDef {
         hook: Hook::UnlockPhase,
         scope: RiderScope::Controller,
         requires: &[R::GehennaOfOthersInPlay(1)],
-        effects: &[Effect::HostFounderCounter],
+        effects: &[Effect::HostCounter(MinionCounter::Founder)],
     }],
     superior_while: Some(SuperiorWhile {
         disciplines: &["ani", "aus", "chi", "for"],
@@ -3719,9 +3719,8 @@ pub static HANNIBAL_MERGED: VampireDef = VampireDef {
 /// "Camarilla Nosferatu Inner Circle: During your unlock phase, you may
 /// look at a card in your prey's uncontrolled region. +2 bleed." Once in
 /// the phase, from torpor too (D25); the card picked by position as the
-/// look resolves (The World's a Canvas, rules-qa 107.22), the look private;
-/// not offered with the prey's region empty (rules-qa 122.139). Title
-/// generated.
+/// look resolves (rules-qa 126.87), the look private; not offered with the
+/// prey's region empty (rules-qa 122.139). Title generated.
 pub static HARROD: VampireDef = VampireDef {
     name: "Harrod",
     printed: &[own(Stat::Bleed, 2, &[])],
@@ -4348,7 +4347,10 @@ pub static HUITZILOPOCHTLI: VampireDef = VampireDef {
 
 const HUSAMETTIN_BURNED: &[R] = &[R::ActorBurnedContracted, R::LibraryAtLeast(1)];
 
-const HUSAMETTIN_SEARCH: &[Effect] = &[Effect::SearchDisciplineMasterOntoHost];
+const HUSAMETTIN_SEARCH: &[Effect] = &[Effect::SearchDisciplineMaster {
+    to_target: false,
+    library_only: true,
+}];
 
 /// "Independent: After Husamettin burns a vampire with a contract on them,
 /// you can search your library for a master Discipline card and put it on

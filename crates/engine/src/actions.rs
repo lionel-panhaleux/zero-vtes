@@ -2355,7 +2355,6 @@ impl Engine {
         if kind == ActionKind::Hunt {
             self.state.minions[minion.index()].hunted = true;
         }
-        self.state.minions[minion.index()].announced_action = true;
         self.state.action_vps = self.state.seats.iter().map(|s| s.half_vps).collect();
         // "When the action is announced, … lock X Orun" (Brutal Influence).
         if let Some(p) = card {
@@ -2871,7 +2870,6 @@ impl Engine {
         for m in &mut self.state.minions {
             m.timed
                 .retain(|&(_, until, _)| until != crate::state::Expiry::Action);
-            m.as_mortal_ally = crate::state::Sparse(0);
         }
     }
 
@@ -3272,9 +3270,9 @@ impl Engine {
             let name = self.state.minions[m.index()].name();
             let held = self.state.minions_of(to).find(|&o| {
                 let v = &self.state.minions[o.index()];
-                o != m && v.name() == name && v.temp_from == Some(from)
+                o != m && v.name() == name && v.temp_from() == Some(from)
             });
-            if let Some(o) = held.filter(|_| self.state.minions[m.index()].temp_from.is_none()) {
+            if let Some(o) = held.filter(|_| self.state.minions[m.index()].temp.is_none()) {
                 self.return_temporary(o.index(), from);
                 let card = self.state.minions[m.index()]
                     .crypt_card()
@@ -3291,7 +3289,11 @@ impl Engine {
         }
         let v = &mut self.state.minions[m.index()];
         v.owner = to;
-        v.temp_from = Some(v.temp_from.unwrap_or(from));
+        let back = v.temp_from().unwrap_or(from);
+        v.temp = Some(crate::state::TempControl {
+            from: back,
+            until: crate::state::TempUntil::EndOfTurn(0),
+        });
     }
 
     /// `to` takes `m` for good, its cards with it, a combat it is in ended
@@ -3907,7 +3909,7 @@ impl Engine {
                 let v = &st.minions[m.index()];
                 !v.in_torpor
                     && !v.incapacitated
-                    && !v.expelled
+                    && !v.is_expelled()
                     && (ignore_lock
                         || !v.locked
                         || a.woken.contains(m)
@@ -7345,7 +7347,12 @@ impl Engine {
                 .push((play.seat, play.actor.expect("acting minion"))),
             Effect::ActsAsMortalAlly => {
                 if let Some(m) = play.actor {
-                    self.state.minions[m.index()].as_mortal_ally = crate::state::Sparse(1);
+                    let owner = self.state.minions[m.index()].owner;
+                    self.state.minions[m.index()].timed.push((
+                        cards::Lasting::AsMortalAlly,
+                        crate::state::Expiry::Action,
+                        owner,
+                    ));
                 }
             }
             // The card the referendum was called with, still bound for the
@@ -11545,11 +11552,6 @@ impl Engine {
                                 let named = self.action.as_ref().and_then(|a| a.named_master);
                                 self.fledgling_from_named_master(seat, acting, named);
                             }
-                            // Kanimana Belghazi: on herself.
-                            Effect::HostResearchCounter => {
-                                let v = &mut self.state.minions[acting.index()];
-                                v.research.0 = v.research.0.saturating_add(1);
-                            }
                             Effect::SearchDisciplineMasterOntoActor(named) => {
                                 self.interrupts
                                     .push(crate::draws::Interrupt::DisciplineSearch {
@@ -11685,13 +11687,9 @@ impl Engine {
                             Effect::TargetCounter(k) => {
                                 self.state.add_minion_counter(target.minion(), k)
                             }
-                            Effect::SeduceTarget => {
-                                let v = &mut self.state.minions[target.minion().index()];
-                                v.seduction.0 = v.seduction.0.saturating_add(1);
-                            }
                             Effect::BurnActorSeduction => {
-                                let v = &mut self.state.minions[acting.index()];
-                                v.seduction.0 = v.seduction.0.saturating_sub(1);
+                                self.state.minions[acting.index()]
+                                    .sub_counter(cards::MinionCounter::Seduction, 1);
                             }
                             Effect::GraftOnTarget => {
                                 let v = &mut self.state.minions[target.minion().index()];
@@ -12527,7 +12525,8 @@ impl Engine {
             && a.outcome == Some(Outcome::Successful)
             && own_terms(Effect::EquipActionUnlocksAtDiscard)
         {
-            self.state.minions[a.acting.index()].unlock_at_discard = true;
+            self.state.minions[a.acting.index()].pending_discard_unlock =
+                Some(crate::state::PendingDiscardUnlock::Always);
         }
         let a = self.action.as_ref().expect("action context");
         let own_terms = own_terms(Effect::EquipActionUnlocksEndOfTurn);
@@ -13191,10 +13190,20 @@ impl Engine {
     pub(crate) fn next_action_ended(&mut self) {
         for i in 0..self.state.minions.len() {
             let v = &mut self.state.minions[i];
-            match (v.temp_from, v.temp_until_action_end.0, v.in_play) {
-                (Some(back), 1, true) => self.return_temporary(i, back),
-                (Some(_), 2, true) => v.temp_until_action_end = crate::state::Sparse(1),
-                _ => {}
+            if !v.in_play {
+                continue;
+            }
+            if let Some(t) = v.temp.as_mut() {
+                match t.until {
+                    crate::state::TempUntil::ActionEnd(1) => {
+                        let back = t.from;
+                        self.return_temporary(i, back);
+                    }
+                    crate::state::TempUntil::ActionEnd(2) => {
+                        t.until = crate::state::TempUntil::ActionEnd(1);
+                    }
+                    _ => {}
+                }
             }
         }
     }

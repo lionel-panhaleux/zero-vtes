@@ -2131,9 +2131,6 @@ pub enum Requirement {
     /// This card was not put in play this round of the combat ("not usable
     /// the round it is put in play", Molotov Cocktail): engine-checked.
     NotPlacedThisRound,
-    /// The target minion bears corruption counters, anyone's (Rise of the
-    /// Fallen).
-    TargetHasCorruption,
     /// Terms after the first: not the minion the first term chose (Public
     /// Vilification's "other vampires").
     NotFirstChosen,
@@ -2441,9 +2438,6 @@ pub enum Requirement {
     NoActionAnnouncedThisTurn,
     /// The player has played a master card this master phase (Nonu Dis).
     MasterCardPlayed,
-    /// The player's ash heap holds a library card, burned vampires aside
-    /// (Lenelle, Mora; `Seat::ash_crypt`).
-    AshNotEmpty,
     /// The current action requires an Anarch or makes its vampire Anarch
     /// (CrimethInc.; `ActionCtx::requires_anarch`).
     ActionRequiresAnarch,
@@ -3166,8 +3160,6 @@ pub enum Requirement {
     /// The bleed's current target has n or fewer pool (Foreshadowing
     /// Destruction [DOM]).
     BleedTargetPoolAtMost(u8),
-    /// Target minion is of one of these subtypes (Shadow Sentinel [OBL]).
-    TargetSubtypeIn(&'static [crate::library::Label]),
     /// Target minion is of none of these subtypes (Shell Break).
     TargetSubtypeNotIn(&'static [crate::library::Label]),
     /// Target minion is unique (`GameState::is_unique_minion`; Shell
@@ -3876,7 +3868,8 @@ pub enum Requirement {
     /// The action's acting minion and its blocker are in combat, in round n
     /// (The Spawning Pool).
     BlockCombatRound(u8),
-    /// The actor has a seduction counter (Makarios; `Minion::seduction`).
+    /// The actor has a seduction counter (Makarios;
+    /// `MinionCounter::Seduction`).
     ActorSeduced,
     /// Printed: the opposing minion, a blocker too, has a seduction counter
     /// (Makarios).
@@ -4016,9 +4009,12 @@ pub enum Requirement {
     ControlsCardWith(&'static [Requirement]),
 }
 
-/// Whose library a look reads (`Requirement::LookedLibraryNotEmpty`).
+/// Whose library a look reads (`Requirement::LookedLibraryNotEmpty`,
+/// `Effect::LookAtLibraryTop`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum LibraryOf {
+    /// The player's own (Anna "Dictatrix11" Suljic).
+    Own,
     /// The player's prey's (Tiberius).
     Prey,
     /// The active Methuselah's (Weirding Stone).
@@ -5741,6 +5737,12 @@ pub enum Lasting {
     /// Immune to non-aggravated damage (Bloodform [VIC];
     /// `GameState::immune_non_aggravated`).
     ImmuneNonAggravated,
+    /// Treated as a mortal ally for the action under way, its blood its life
+    /// (The Grandest Trick; `Expiry::Action`).
+    AsMortalAlly,
+    /// Cannot play reaction cards, block, or cast votes or ballots this turn
+    /// (Expulsion; `Expiry::EndOfTurn`).
+    Expelled,
 }
 
 /// Continuous-effect modifiers carried by layers.
@@ -7399,14 +7401,9 @@ pub enum Effect {
     /// Rider: the host imbued burns n conviction, its player choosing which
     /// (Earl "Shaka74" Deams).
     HostBurnsConviction(u8),
-    /// Its user looks at the top n cards of its library (Anna "Dictatrix11"
-    /// Suljic).
-    LookAtLibraryTop(u8),
-    /// Its user looks at the top card of the library of the Methuselah
-    /// whose turn it is (Weirding Stone).
-    LookAtTurnLibraryTop,
-    /// Look at the top card of each Methuselah's library (Sweeper).
-    LookAtEachLibraryTop,
+    /// Its user looks at the top n cards of `of`'s library (Anna Suljic,
+    /// Tiberius, Weirding Stone, Sweeper).
+    LookAtLibraryTop { of: LibraryOf, n: u8 },
     /// Look at the top n cards of the target Methuselah's library and burn
     /// up to one of them (Tapestry of Blood; `Interrupt::BurnFromLibraryTop`).
     LookAtTargetLibraryTopBurnOne(u8),
@@ -7512,8 +7509,9 @@ pub enum Effect {
     /// On a successful bleed: an ally of the prey costing no more than the
     /// bleed may be burned (Keystone Kine [obf]).
     BurnPreyAllyUpToBleed,
-    /// Half the blood, rounded down, on a crypt card in the prey's
-    /// uncontrolled region burned (The World's a Canvas [dom]).
+    /// Half the blood, rounded down, on the uncontrolled card named by
+    /// `Terms::PreySlot`, still there (The World's a Canvas [dom]; rules-qa
+    /// 130.1).
     BurnHalfPreySlot,
     /// The host burns n blood (`to_card`: moves it onto this card, a
     /// vampire host only) or this card burns, its controller's choice
@@ -8058,7 +8056,7 @@ pub enum Effect {
     /// (Angelica, The Canonicus).
     AddInterceptX,
     /// Take control of the target until the end of the user's next turn
-    /// (Ayelea, The Manipulator; `Minion::temp_skip`; `takes_control`).
+    /// (Ayelea, The Manipulator; `TempUntil::EndOfTurn`; `takes_control`).
     TakeControlOfTargetUntilNextTurn,
     /// Move 1 blood from a crypt card in the prey's uncontrolled region to
     /// one in the user's (Lázár Dobrescu).
@@ -10364,9 +10362,9 @@ pub enum Effect {
     /// Equipped from hand: another copy of it from the hand or ash heap may
     /// be put on the minion too (Dagger; LSJ 20100421).
     MaySecondCopyFromHandOrAsh,
-    /// Draw 1 up to n cards, the number picked as it resolves before the
-    /// draw (`Interrupt::DrawUpTo`; rules-qa 11.1), then discard down (La
-    /// Viuda Blanca).
+    /// Draw 0 up to n cards, the number picked as it resolves before the
+    /// draw (`Interrupt::DrawUpTo`; rules-qa 130.2, 11.1), then discard down
+    /// (La Viuda Blanca).
     DrawUpToThenDiscardDown(u8),
     /// As the vampire enters play, a location its controller controls not
     /// bound to another present vampire of its name is bound to it
@@ -10676,8 +10674,6 @@ pub enum Effect {
     /// cards requiring these Disciplines, by the mode played (Arnulf
     /// Jormungandrsson's attempt; `ActionCtx::modifier_bars`).
     ActingNoModifiersRequiring(&'static [&'static str]),
-    /// Put 1 founder counter on the vampire (Gwen Brand's unlock rider).
-    HostFounderCounter,
     /// Discard 1 card at random; its replacement is a library card of the
     /// ash heap but that one, picked (Lady Constancia;
     /// `Interrupt::ReplaceFromAsh`).
@@ -11008,10 +11004,10 @@ pub enum Effect {
     /// The user gets +1 vote for each ready vampire of the clan they
     /// control, counted as it resolves (Bastille Opera House).
     MethuselahVotesPerReadyClan { clan: &'static str, favor: bool },
-    /// All the counters on this card go to the target as blood, the excess
-    /// over its capacity draining; the target fed by a hunting ground this
-    /// turn either way (Jungle Hunting Ground; rules-qa 6.5).
-    CountersToTargetBloodFed,
+    /// Counters from this card (`all`: all, else 1) go to the target vampire
+    /// as blood, the target fed by a hunting ground this turn either way
+    /// (Jungle Hunting Ground, Threestar Cab Company; rules-qa 6.5).
+    CountersToTargetBloodFed { all: bool },
     /// +1 counter on this card if it has fewer than n, else nothing (Jungle
     /// Hunting Ground).
     AddCounterBelow(u8),
@@ -11082,7 +11078,7 @@ pub enum Effect {
     /// Dead [REACTION]).
     RemoveBurningFromGame { vampire_blood: u8, cost_plus: u8 },
     /// The acting vampire is treated as a mortal ally until the action
-    /// ends, its blood its life (The Grandest Trick; `Minion::as_mortal_ally`).
+    /// ends, its blood its life (The Grandest Trick; `Lasting::AsMortalAlly`).
     ActsAsMortalAlly,
     /// Starting with the player's prey, each Methuselah with a ready titled
     /// vampire may cast all its vampires' votes and ballots in favor for
@@ -11368,19 +11364,16 @@ pub enum Effect {
     /// 124.4) as it resolves, gets -n strength this combat (Powder of
     /// Rigidity).
     OpposingWerewolfStrengthMinus(u8),
-    /// The ability's target vampire takes a Discipline master its user
-    /// searches from their library (shuffled after) or ash heap (Deviki
-    /// Prasanta; `Interrupt::DisciplineSearch`).
-    SearchDisciplineMasterOntoTarget,
+    /// Search for a master Discipline card (`library_only`: library only,
+    /// else library or ash heap) and put it on the target or host
+    /// (`Interrupt::DisciplineSearch`; Deviki Prasanta, Husamettin).
+    SearchDisciplineMaster { to_target: bool, library_only: bool },
     /// Each ready vampire of the clan the player controls burns 1 blood, the
     /// target uncontrolled vampire gains as much (Bay and Howl).
     OwnReadyOfClanBloodToUncontrolledTarget(&'static str),
     /// The player discards the whole hand, each card replaced (Deal with the
     /// Devil; rules-qa 122.40).
     DiscardOwnHandReplaced,
-    /// One counter from this card to the target vampire as blood, the
-    /// vampire fed by a hunting ground (Threestar Cab Company; rules-qa 6.5).
-    CounterToTargetBloodFed,
     /// Rider: the host vampire gains n blood from a hunting ground unless
     /// fed by one this turn (Trophy: Hunting Ground; rules-qa 6.5).
     HostHuntingGroundBlood(u8),
@@ -11574,9 +11567,6 @@ pub enum Effect {
     /// (`Interrupt::LockOrDiscard`'s `of`; Pariah; at the unlock phase, a
     /// card's: Path of the Void).
     DiscardOfElseLockHost(CardFilter),
-    /// Its user looks at the top n cards of their prey's library (Tiberius,
-    /// The Scandalmonger; Steam Tunnels).
-    LookAtPreyLibraryTop(u8),
     /// Until the action ends, its acting minion cannot play combat cards
     /// requiring these Disciplines, by the mode played (Valerius Maior's
     /// attempt; `ActionCtx::combat_bars`).
@@ -11739,11 +11729,6 @@ pub enum Effect {
     /// latest diablerized victim's before its blood was taken (Ritual of the
     /// Bitter Rose; LSJ 20020411, LSJ 19970410).
     ReadyVampiresGainBurnedBlood,
-    /// One research counter on the host (Nahir; `Minion::research`).
-    HostResearchCounter,
-    /// One seduction counter on the target minion (Makarios;
-    /// `Minion::seduction`).
-    SeduceTarget,
     /// The acting minion burns one of its seduction counters (Makarios).
     BurnActorSeduction,
     /// The target combatant gets 1 optional maneuver usable in any round of
@@ -11931,11 +11916,8 @@ pub enum Effect {
     /// host-blocked rider).
     HostControllerBurnsPool(u8),
     /// One counter of this kind on the host (`Minion::counters`; Aziz,
-    /// Unre).
+    /// Unre, Gwen Brand).
     HostCounter(MinionCounter),
-    /// Search the library for a master Discipline card and put it on the
-    /// host (`Interrupt::DisciplineSearch { library_only }`: Husamettin).
-    SearchDisciplineMasterOntoHost,
     /// The user gives n pool to the target minion's controller (Intisar).
     GivePoolToTargetController(u8),
     /// Entering play out of the uncontrolled region, it may equip a card of
@@ -13232,6 +13214,14 @@ pub enum MinionCounter {
     Derangement,
     /// Unre, Keeper of Golgotha: +1 intercept each.
     Trap,
+    /// Byzar (`Stat::TorporInsteadOfBurn`).
+    Burn,
+    /// Gwen Brand.
+    Founder,
+    /// Nahir, Kanimana Belghazi: +1 hand size each to its controller.
+    Research,
+    /// Makarios: cannot block him; burn one as an action.
+    Seduction,
 }
 
 /// How many times a printed modifier counts.
@@ -13268,12 +13258,10 @@ pub enum Per {
     /// Per ready titled vampire its controller controls, itself included,
     /// the title read live (Ayo Igoli; rules-digest 3.15).
     OwnReadyTitled,
-    /// Per research counter on it (Nahir; `Minion::research`).
-    ResearchCounters,
     /// Per vampire in the target Methuselah's ash heap, each copy, imbued
     /// not (Yong-Sun, Harmonist).
     VampiresInTargetAsh,
-    /// Per counter of this kind on it (`Minion::counters`: Aziz, Unre).
+    /// Per counter of this kind on it (`Minion::counters`: Aziz, Unre, Nahir).
     Counters(MinionCounter),
 }
 
@@ -14726,7 +14714,6 @@ pub fn holds(
         | Requirement::CardUnlocked
         | Requirement::ReferendumToBurnThisCard
         | Requirement::NotFirstChosen
-        | Requirement::TargetHasCorruption
         | Requirement::NotHuntingGroundFed
         | Requirement::TargetWithout(_)
         | Requirement::TargetTitleIn(_)
@@ -15043,7 +15030,9 @@ pub fn holds(
                 .and_then(|m| c.side_of_minion(m))
                 .is_some_and(|i| c.sides[i].used_weapon(st).is_some())
         }),
-        Requirement::ActorSeduced => actor.is_some_and(|m| st.minions[m.index()].seduction.0 > 0),
+        Requirement::ActorSeduced => {
+            actor.is_some_and(|m| st.minions[m.index()].counter(MinionCounter::Seduction) > 0)
+        }
         Requirement::ActorDamagedThisRound => combat.is_some_and(|c| {
             actor
                 .and_then(|m| c.side_of_minion(m))
@@ -15377,8 +15366,7 @@ pub fn holds(
             action.is_some_and(|a| a.seat == st.predator_keeping(seat, a.seat) && a.seat != seat)
         }
         Requirement::MoreThanTwoLeft => st.living() > 2,
-        Requirement::TargetSubtypeIn(_)
-        | Requirement::TargetSubtypeNotIn(_)
+        Requirement::TargetSubtypeNotIn(_)
         | Requirement::TargetUniqueMinion
         | Requirement::TargetSlave
         | Requirement::MayBeLocked => true,
@@ -15727,11 +15715,11 @@ pub fn holds(
         Requirement::DiscardPhaseActionLeft => st.seats[seat.index()].dpa > 0,
         Requirement::NoActionAnnouncedThisTurn => !st.seats[seat.index()].acted_this_turn,
         Requirement::MasterCardPlayed => st.seats[seat.index()].master_played,
-        Requirement::AshNotEmpty => !st.seats[seat.index()].ash.is_empty(),
         Requirement::LibraryAtLeast(n) => st.seats[seat.index()].library.len() >= n as usize,
         Requirement::LookedLibraryNotEmpty(of) => {
             let held = |s: SeatId| !st.seats[s.index()].library.is_empty();
             match of {
+                LibraryOf::Own => held(seat),
                 LibraryOf::Prey => held(st.prey(seat)),
                 LibraryOf::Active => held(st.active),
                 LibraryOf::Any => st.clockwise_from(seat).into_iter().any(held),
@@ -16603,7 +16591,6 @@ pub fn holds_for_minion(
         Requirement::ActorNotBlackHand => !st.is_black_hand(m),
         Requirement::ActorSlave => st.slave_clan(m).is_some(),
         Requirement::TargetActedSuccessfully => st.turn_successes.contains(&m),
-        Requirement::TargetHasCorruption => !v.corruption.is_empty(),
         Requirement::NotFirstChosen => {
             referendum.is_none_or(|r| r.terms.term == 0 || r.terms.minions.first() != Some(&m))
         }
@@ -16774,7 +16761,6 @@ pub fn holds_for_minion(
         Requirement::TargetIsActing => action.is_some_and(|a| a.acting == m),
         Requirement::TargetTitle(t) => st.title_of(m) == t,
         Requirement::TargetTitleContested => v.title_contested,
-        Requirement::TargetSubtypeIn(labels) => st.ally_of(m, labels),
         Requirement::TargetSubtypeNotIn(labels) => !st.ally_of(m, labels),
         Requirement::TargetUniqueMinion => st.is_unique_minion(m),
         Requirement::TargetSlave => st.slave_clan(m).is_some(),
@@ -17350,7 +17336,7 @@ pub fn holds_for_host(req: Requirement, st: &GameState, host: MinionId) -> bool 
         Requirement::HostControllerPoolAtLeast(n) => st.seats[v.owner.index()].pool >= n as i32,
         Requirement::HostInTorpor => v.in_play && v.in_torpor,
         Requirement::HostDidNotHunt => !v.hunted,
-        Requirement::HostAnnouncedNoAction => !v.announced_action,
+        Requirement::HostAnnouncedNoAction => !v.attempted_this_turn,
         Requirement::GehennaInPlay(n) => st.gehenna_in_play() >= n as usize,
         Requirement::NamedInPlay(name) => st.named_in_play(name),
         Requirement::NoneNamedInPlay(name) => !st.named_in_play(name),

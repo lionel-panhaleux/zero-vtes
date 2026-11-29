@@ -69,10 +69,9 @@ macro_rules! blood_shuttle {
             mode_of(
                 &[$window],
                 Actor::Host,
-                &[
-                    Requirement::HostBelowCapacity,
-                    Requirement::HostControllerPoolAtLeast(1),
-                ],
+                // Moving 1 pool onto a vampire at capacity is legal, the excess
+                // draining immediately (rules-qa 130.3).
+                &[Requirement::HostControllerPoolAtLeast(1)],
                 &[Effect::PoolToHostBlood(1)],
             ),
         ]

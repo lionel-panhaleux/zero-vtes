@@ -4307,7 +4307,10 @@ fn a_stolen_vampires_ability_reads_orun_as_its_player() {
     master_on(&mut e, "Orun", l);
     let v = &mut e.state.minions[ap.index()];
     v.owner = SeatId(1);
-    v.temp_from = Some(SeatId(0));
+    v.temp = Some(zvtes::state::TempControl {
+        from: SeatId(0),
+        until: zvtes::state::TempUntil::EndOfTurn(0),
+    });
     let steal = Choice::UseAbility {
         source: zvtes::cards::AbilitySource::Vampire(ap),
         ability: 0,
@@ -4349,7 +4352,10 @@ fn a_stolen_abderrahim_reads_orun_as_his_player() {
         e.add_minion(SeatId(1), plain("Ventrue", 1), 4, false);
         let v = &mut e.state.minions[a.index()];
         v.owner = SeatId(1);
-        v.temp_from = Some(SeatId(0));
+        v.temp = Some(zvtes::state::TempControl {
+            from: SeatId(0),
+            until: zvtes::state::TempUntil::EndOfTurn(0),
+        });
         if orun {
             in_play_with_layers(&mut e, 1, "Orun", Some(l));
         }

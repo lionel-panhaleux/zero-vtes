@@ -2919,7 +2919,7 @@ pub static TRANSFUSION: CardDef = CardDef {
         ModeDef {
             target: target(
                 TargetKind::Minion,
-                &[Requirement::TargetSubtypeIn(&[Label::Ghoul])],
+                &[Requirement::TargetAllyOf(&[Label::Ghoul])],
             ),
             ..mode_of(
                 &[Window::ActionAfterResolution],

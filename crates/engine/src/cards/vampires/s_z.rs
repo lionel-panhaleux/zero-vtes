@@ -3611,7 +3611,10 @@ pub static TIBERIUS: VampireDef = VampireDef {
         &[Window::UnlockPhaseOwn],
         Actor::Host,
         &[R::HostReady, R::LookedLibraryNotEmpty(LibraryOf::Prey)],
-        &[Effect::LookAtPreyLibraryTop(1)],
+        &[Effect::LookAtLibraryTop {
+            of: LibraryOf::Prey,
+            n: 1,
+        }],
     )],
     ..VAMP
 };

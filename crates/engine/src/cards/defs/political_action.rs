@@ -2219,7 +2219,10 @@ pub static SWEEPER: CardDef = CardDef {
             Requirement::HostReady,
             Requirement::LookedLibraryNotEmpty(LibraryOf::Any),
         ],
-        &[Effect::LookAtEachLibraryTop],
+        &[Effect::LookAtLibraryTop {
+            of: LibraryOf::Any,
+            n: 1,
+        }],
     )],
     ..CARD
 };

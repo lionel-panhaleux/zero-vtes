@@ -3902,7 +3902,8 @@ impl Engine {
             Effect::UnlockTargetAtDiscard => {
                 let t = ctx.target.minion();
                 if self.state.minions[t.index()].present() {
-                    self.state.minions[t.index()].unlock_at_discard = true;
+                    self.state.minions[t.index()].pending_discard_unlock =
+                        Some(crate::state::PendingDiscardUnlock::Always);
                 }
             }
             Effect::EnslaveTargetToActingClan => {
@@ -3920,7 +3921,8 @@ impl Engine {
                         .host
                         .filter(|h| self.state.minions[h.index()].present())
                     {
-                        self.state.minions[h.index()].unlock_at_discard = true;
+                        self.state.minions[h.index()].pending_discard_unlock =
+                            Some(crate::state::PendingDiscardUnlock::Always);
                     }
                 }
             }
@@ -5033,7 +5035,8 @@ impl Engine {
                 m.extra_bleeds = m.extra_bleeds.saturating_add(1);
             }
             Effect::UnlockActorAtDiscard => {
-                self.state.minions[ctx.actor.expect("actor").index()].unlock_at_discard = true;
+                self.state.minions[ctx.actor.expect("actor").index()].pending_discard_unlock =
+                    Some(crate::state::PendingDiscardUnlock::Always);
             }
             // As much as the library holds (LSJ 20060620).
             Effect::DrawThenDiscardDown(n) => {
@@ -5781,10 +5784,15 @@ impl Engine {
                     purpose: crate::draws::MinionPurpose::LockOtherAnarch(actor),
                 });
             }
+            // The World's a Canvas [dom]: slot named at declaration (D1;
+            // rules-qa 130.1).
             Effect::BurnHalfPreySlot => {
-                let of = self.state.prey(ctx.seat);
-                self.interrupts
-                    .push(Interrupt::PreySlotHalf { seat: ctx.seat, of });
+                if let (Some((t, _)), Some((j, card))) = (ctx.ash, ctx.commanded[0]) {
+                    let region = &mut self.state.seats[t.index()].uncontrolled;
+                    if let Some(u) = region.get_mut(j as usize).filter(|u| u.card == card) {
+                        u.counters -= u.counters / 2;
+                    }
+                }
             }
             Effect::MergeWithAdvanced => {
                 if let Some(m) = ctx.actor {

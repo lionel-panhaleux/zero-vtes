@@ -402,7 +402,7 @@ impl Engine {
         // Out of play, temporary control broken: face down to its permanent
         // controller (advanced rules §6.4.1; LSJ 20030305).
         if let Some(back) = self.state.minions[m.index()]
-            .temp_from
+            .temp_from()
             .filter(|_| contested)
         {
             self.return_temporary(m.index(), back);

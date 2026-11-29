@@ -1626,6 +1626,43 @@ fn blood_doll_usable_with_the_host_in_torpor() {
     assert_eq!(abilities(&req), vec![ability(0, 0), ability(0, 1)]);
 }
 
+// Moving 1 pool onto a vampire at capacity is legal via Blood Doll and Vessel,
+// the excess draining immediately (rules-qa 130.3).
+#[test]
+fn blood_doll_and_vessel_move_pool_onto_a_full_vampire() {
+    let Table { mut e, alexa, .. } = table();
+    let cap = e.state.capacity_of(alexa).unwrap();
+    e.state.minions[alexa.index()].blood = cap;
+    e.state.cards.push(CardInPlay::new(
+        find_library("Blood Doll"),
+        SeatId(0),
+        Some(alexa),
+        0,
+    ));
+    let req = expect(&mut e, SeatId(0), WindowLabel::MasterPhase);
+    assert_eq!(abilities(&req), vec![ability(0, 0), ability(0, 1)]);
+    pick(&mut e, ability(0, 1));
+    assert_eq!((blood(&e, alexa), e.state.seats[0].pool), (cap, 9));
+
+    let Table { mut e, alexa, .. } = table();
+    let cap = e.state.capacity_of(alexa).unwrap();
+    e.state.minions[alexa.index()].blood = cap;
+    e.state.cards.push(CardInPlay::new(
+        find_library("Vessel"),
+        SeatId(0),
+        Some(alexa),
+        0,
+    ));
+    let req = until(&mut e, SeatId(0), WindowLabel::UnlockAbilities);
+    assert!(abilities(&req).contains(&ability(0, 1)));
+    let pool_before = e.state.seats[0].pool;
+    pick(&mut e, ability(0, 1));
+    assert_eq!(
+        (blood(&e, alexa), e.state.seats[0].pool),
+        (cap, pool_before - 1)
+    );
+}
+
 // Vessel: a trifle put on any vampire (another Methuselah's included);
 // "you can burn a card named Blood Doll (if any)" — any Blood Doll in play
 // (rules-qa 6.7), announced with the play as its terms (known in the

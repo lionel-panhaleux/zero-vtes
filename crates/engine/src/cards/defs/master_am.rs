@@ -3331,7 +3331,7 @@ pub static MAABARA: CardDef = CardDef {
         mode_of(
             &[Window::AnyImpulse],
             Actor::Controller,
-            &[Requirement::CardUnlocked, Requirement::AshNotEmpty],
+            &[Requirement::CardUnlocked, Requirement::OwnAshNotEmpty],
             &[Effect::LockSelf, Effect::StoreFromOwnAsh],
         ),
         mode_of(
@@ -4274,7 +4274,7 @@ pub static IN_MEMORY_OF_THE_TWO_LANDS: CardDef = CardDef {
                 TargetKind::Minion,
                 &[
                     Requirement::Controlled,
-                    Requirement::TargetSubtypeIn(&[Label::Mummy]),
+                    Requirement::TargetAllyOf(&[Label::Mummy]),
                 ],
             ),
             limit: Some(Limit::PerActionCard),
@@ -7128,7 +7128,10 @@ pub static JUNGLE_HUNTING_GROUND: CardDef = CardDef {
                 &[Window::UnlockPhaseOwn],
                 Actor::Controller,
                 &[Requirement::CardUnlocked],
-                &[Effect::LockSelf, Effect::CountersToTargetBloodFed],
+                &[
+                    Effect::LockSelf,
+                    Effect::CountersToTargetBloodFed { all: true },
+                ],
             )
         },
     ],

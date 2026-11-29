@@ -132,7 +132,6 @@ impl<N: Names> Ctx<'_, N> {
             ) => seat,
             Some(
                 Interrupt::PreySlotToPool { of, .. }
-                | Interrupt::PreySlotHalf { of, .. }
                 | Interrupt::NameSlotPair { of, from: None, .. }
                 | Interrupt::StealFromSlot { of, slot: None, .. }
                 | Interrupt::LookPreySlot { of, .. },
@@ -1798,7 +1797,6 @@ pub fn about(e: &Engine, req: &DecisionRequest, names: &impl Names) -> Option<Ab
                 ..a()
             },
             I::PreySlotToPool { of, .. }
-            | I::PreySlotHalf { of, .. }
             | I::NameAshPair { of, .. }
             | I::NameTargetAshCard { of, .. } => About {
                 seat: Some(of.0),

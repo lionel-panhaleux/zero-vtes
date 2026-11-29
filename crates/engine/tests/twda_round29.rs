@@ -10491,7 +10491,7 @@ fn miguel_cordovera_is_borrowed_by_the_predator_for_a_minion_phase() {
     e.choose(index_of(&req, Choice::Pass));
     expect(&mut e, SeatId(0), WindowLabel::InfluenceTransfers);
     assert_eq!(e.state.minions[g.index()].owner, SeatId(1));
-    assert!(e.state.minions[g.index()].temp_from.is_none());
+    assert!(e.state.minions[g.index()].temp_from().is_none());
 }
 
 /// Miguel Cordovera: no "if ready" (rules-digest D25): his predator may
@@ -10538,7 +10538,7 @@ fn miguel_cordovera_borrowed_with_the_last_pool_stays_put() {
     assert!(e.state.seats[0].ousted);
     let v = &e.state.minions[g.index()];
     assert_eq!(v.owner, SeatId(1));
-    assert!(v.temp_from.is_none());
+    assert!(v.temp_from().is_none());
 }
 
 /// Pass the political action's referendum, `caller` voting for.

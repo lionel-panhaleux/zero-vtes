@@ -97,7 +97,7 @@ fn zone_totals(e: &Engine) -> Vec<usize> {
                 .filter(|m| {
                     m.in_play
                         && matches!(m.kind, zvtes::state::MinionKind::Token { .. })
-                        && m.origin.or(m.temp_from).unwrap_or(m.owner).index() == i
+                        && m.owner_seat().index() == i
                 })
                 .count();
             // Cards stored face down on a minion (Hukros), its
@@ -165,7 +165,7 @@ fn dealt_copies(e: &Engine) -> HashMap<CopyId, (u16, usize)> {
                 Place::Card { id, .. } => e.state.cards[id as usize].owner.index(),
                 Place::Minion { id, .. } | Place::MinionStored(id) => {
                     let m = &e.state.minions[id as usize];
-                    m.origin.or(m.temp_from).unwrap_or(m.owner).index()
+                    m.owner_seat().index()
                 }
                 Place::InFlight(s) | Place::Banished { seat: s, .. } | Place::Training(s) => {
                     s as usize

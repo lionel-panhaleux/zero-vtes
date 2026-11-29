@@ -1809,7 +1809,7 @@ pub static RISE_OF_THE_FALLEN: CardDef = CardDef {
             &[
                 Requirement::Controlled,
                 Requirement::TargetVampire,
-                Requirement::TargetHasCorruption,
+                Requirement::TargetCorrupted,
             ],
         ),
         ..mode_of(
@@ -2676,18 +2676,21 @@ pub static PRAETORIAN_BACKER: CardDef = CardDef {
 /// "Requires an Anarch. [dom] Ⓓ Burn half the blood rounded down on a crypt
 /// card in your prey's uncontrolled region. [obf] +1 stealth action. Ⓓ Burn a
 /// location. [vic] Ⓓ Burn 4 blood from a ready titled non-Anarch vampire."
-/// (2 blood.) The crypt card picked at resolution.
+/// (2 blood.) The crypt card chosen as played (D1; rules-qa 130.1).
 pub static THE_WORLDS_A_CANVAS: CardDef = CardDef {
     name: "World's a Canvas, The",
     modes: &[
-        action_at(
-            &[ANARCH],
-            target(TargetKind::Seat, &[Requirement::TargetPrey]),
-            &[
-                Effect::DeclareAction(ActionKind::Card),
-                Effect::BurnHalfPreySlot,
-            ],
-        ),
+        ModeDef {
+            terms: Some(Terms::PreySlot),
+            ..action_at(
+                &[ANARCH, Requirement::PreyHasUncontrolled],
+                None,
+                &[
+                    Effect::DeclareAction(ActionKind::Card),
+                    Effect::BurnHalfPreySlot,
+                ],
+            )
+        },
         action_at(
             &[ANARCH],
             target(
@@ -4255,7 +4258,7 @@ pub static SOUL_FEASTING: CardDef = CardDef {
                 TargetKind::Minion,
                 &[
                     Requirement::TargetAlly,
-                    Requirement::TargetSubtypeIn(&[Label::Wraith]),
+                    Requirement::TargetAllyOf(&[Label::Wraith]),
                 ],
             ),
             &[
@@ -4299,7 +4302,7 @@ pub static SOUL_FEASTING: CardDef = CardDef {
                 TargetKind::Minion,
                 &[
                     Requirement::TargetAlly,
-                    Requirement::TargetSubtypeIn(&[Label::Wraith]),
+                    Requirement::TargetAllyOf(&[Label::Wraith]),
                 ],
             ),
             &[

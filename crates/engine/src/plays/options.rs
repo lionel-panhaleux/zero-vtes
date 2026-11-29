@@ -325,7 +325,7 @@ impl Engine {
                         // the Bestial Soul: none this action.
                         if v.in_torpor
                             || v.incapacitated
-                            || v.expelled
+                            || v.is_expelled()
                             || a.no_reactions.contains(m)
                             || self.state.blind_spots.contains(&(a.acting, *m))
                         {
@@ -377,7 +377,7 @@ impl Engine {
                         let v = &st.minions[m.index()];
                         let unlocked = !v.locked || self.state.pre_woken.contains(m);
                         v.ready()
-                            && !v.expelled
+                            && !v.is_expelled()
                             && (cancel && unlocked
                                 || wake && v.locked
                                 || wake_other && (unlocked || locked_ok))

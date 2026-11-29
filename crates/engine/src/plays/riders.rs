@@ -448,8 +448,8 @@ impl Engine {
                             // Lucina, with the Edge as it resolves.
                             Effect::AddHostBlood(n) => self.state.gain_blood(*minion, n),
                             // Gwen Brand: one counter, whatever the events.
-                            Effect::HostFounderCounter => {
-                                self.state.minions[minion.index()].founder_counters.0 += 1;
+                            Effect::HostCounter(k) => {
+                                self.state.minions[minion.index()].add_counter(k, 1);
                             }
                             // Jeremy Talbot: the pool total read now.
                             Effect::BloodByPoolParity { even, odd } => {

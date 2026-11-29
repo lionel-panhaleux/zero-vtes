@@ -4716,7 +4716,7 @@ pub static THE_AILING_SPIRIT: CardDef = CardDef {
                             Requirement::TargetVampire,
                             Requirement::TargetClan("Malkavian antitribu"),
                         ],
-                        &[Requirement::TargetSubtypeIn(&[Label::Mortal, Label::Mage])],
+                        &[Requirement::TargetAllyOf(&[Label::Mortal, Label::Mage])],
                     ]),
                 ],
             ),
@@ -7275,7 +7275,7 @@ pub static CONSUME_THE_DEAD: CardDef = CardDef {
                 &[
                     Requirement::NotControlled,
                     Requirement::ActorReady,
-                    Requirement::TargetSubtypeIn(&[Label::Wraith]),
+                    Requirement::TargetAllyOf(&[Label::Wraith]),
                 ],
             ),
             &[

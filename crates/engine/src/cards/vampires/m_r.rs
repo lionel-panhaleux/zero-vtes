@@ -129,7 +129,7 @@ pub static MORA_THE_DEATH_SEER: VampireDef = VampireDef {
         ..mode_of(
             &[Window::DiscardPhase],
             Actor::Host,
-            &[R::HostReady, R::AshNotEmpty],
+            &[R::HostReady, R::OwnAshNotEmpty],
             &[Effect::AshCardToLibraryBottom],
         )
     }],
@@ -2964,7 +2964,10 @@ pub static MYRNA_GOLDMAN: VampireDef = VampireDef {
         &[Window::UnlockPhaseOwn],
         Actor::Host,
         &[R::LibraryAtLeast(1)],
-        &[Effect::LookAtLibraryTop(3)],
+        &[Effect::LookAtLibraryTop {
+            of: LibraryOf::Own,
+            n: 3,
+        }],
     )],
     ..VAMP
 };
@@ -4347,7 +4350,7 @@ pub static MAKARIOS: VampireDef = VampireDef {
             ),
             &[
                 Effect::DeclareAction(ActionKind::Ability),
-                Effect::SeduceTarget,
+                Effect::TargetCounter(MinionCounter::Seduction),
             ],
         ),
         mode_of(
@@ -4470,7 +4473,7 @@ pub static NAHIR: VampireDef = VampireDef {
             stat: Stat::HandSize,
             n: 1,
             to: PrintedTo::Itself,
-            per: Per::ResearchCounters,
+            per: Per::Counters(MinionCounter::Research),
             requires: &[],
         },
         own(Stat::Bleed, 1, &[]),
@@ -4482,7 +4485,7 @@ pub static NAHIR: VampireDef = VampireDef {
         &[
             Effect::SpendMasterPhaseAction,
             Effect::PayPool(1),
-            Effect::HostResearchCounter,
+            Effect::HostCounter(MinionCounter::Research),
         ],
     )],
     ..VAMP
@@ -4798,7 +4801,7 @@ pub static PARNASSUS: VampireDef = VampireDef {
 pub static POCHTLI: VampireDef = VampireDef {
     name: "Pochtli",
     abilities: &[ModeDef {
-        requires: &[R::AshNotEmpty],
+        requires: &[R::OwnAshNotEmpty],
         ..printed_action(
             None,
             &[

@@ -289,7 +289,6 @@ impl Requirement {
             | R::DiscardPhaseActionLeft
             | R::NoActionAnnouncedThisTurn
             | R::MasterCardPlayed
-            | R::AshNotEmpty
             | R::ActionRequiresAnarch
             | R::LibraryAtLeast(..)
             | R::LookedLibraryNotEmpty(..)
@@ -558,7 +557,6 @@ impl Requirement {
             | R::TargetFollowsNoPath
             | R::TargetBledSinceYourLastTurn { .. }
             | R::TargetUntitled
-            | R::TargetSubtypeIn(..)
             | R::TargetSubtypeNotIn(..)
             | R::TargetUniqueMinion
             | R::TargetNotOfPredator
@@ -1011,7 +1009,7 @@ impl Requirement {
             R::CardUnlocked | R::CardLocked => &[S::Card, S::Engine(Site::AbilityGateCard)],
             R::CardBecameRetainer => &[S::Card],
             R::ReferendumToBurnThisCard => &[S::Card],
-            R::NotFirstChosen | R::TargetHasCorruption => &[S::MinionTarget],
+            R::NotFirstChosen => &[S::MinionTarget],
             R::HostCombatOpponentNotReady => &[S::Card, S::Engine(Site::VampireAbility)],
             R::SuperiorVersion => &[S::Card, S::Rider],
             R::NotHost => &[
@@ -1487,7 +1485,10 @@ mod tests {
             matches!(
                 e,
                 Effect::SearchLibraryToHand { .. }
-                    | Effect::SearchDisciplineMasterOntoHost
+                    | Effect::SearchDisciplineMaster {
+                        library_only: true,
+                        ..
+                    }
                     | Effect::SearchLibraryToHandOrHavenOnActor(..)
                     | Effect::SearchLibraryToResearch(..)
                     | Effect::SearchLibraryToTop(..)
@@ -1537,18 +1538,11 @@ mod tests {
     fn every_library_look_needs_a_card_there() {
         use super::super::LibraryOf;
         let needs = |e: &Effect| match e {
-            Effect::LookAtLibraryTop(_) | Effect::LookAtLibraryTopPerGehenna => {
-                Some(Requirement::LibraryAtLeast(1))
+            Effect::LookAtLibraryTop {
+                of: LibraryOf::Own, ..
             }
-            Effect::LookAtPreyLibraryTop(_) => {
-                Some(Requirement::LookedLibraryNotEmpty(LibraryOf::Prey))
-            }
-            Effect::LookAtTurnLibraryTop => {
-                Some(Requirement::LookedLibraryNotEmpty(LibraryOf::Active))
-            }
-            Effect::LookAtEachLibraryTop => {
-                Some(Requirement::LookedLibraryNotEmpty(LibraryOf::Any))
-            }
+            | Effect::LookAtLibraryTopPerGehenna => Some(Requirement::LibraryAtLeast(1)),
+            Effect::LookAtLibraryTop { of, .. } => Some(Requirement::LookedLibraryNotEmpty(*of)),
             Effect::LookAtBledLibraryTop(_) => Some(Requirement::BledLibraryNotEmpty),
             _ => None,
         };

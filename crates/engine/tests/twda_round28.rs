@@ -8903,7 +8903,7 @@ fn any_vampire(f: impl Fn(&zvtes::crypt::CryptCard) -> bool, nth: usize) -> u16 
 
 /// The burn counters on Byzar.
 fn burn_counters(e: &Engine, m: MinionId) -> u8 {
-    e.state.minions[m.index()].burn_counters.0
+    e.state.minions[m.index()].counter(zvtes::cards::MinionCounter::Burn)
 }
 
 /// [LSJ 20091217] [LSJ 20091217-2] Byzar's ability "is a replacement
@@ -9017,7 +9017,7 @@ fn byzar_burned_by_aggravated_damage_takes_one_counter() {
 fn byzar_leaves_the_game_at_his_third_burn_counter() {
     let mut e = game(2);
     let by = e.add_minion(SeatId(0), find_card("Byzar"), 3, false);
-    e.state.minions[by.index()].burn_counters.0 = 2;
+    e.state.minions[by.index()].add_counter(zvtes::cards::MinionCounter::Burn, 2);
     let vest = in_play(&mut e, 0, "Kevlar Vest", Some(by));
     e.burn(by);
     let byzar = find_card("Byzar");
@@ -10043,12 +10043,32 @@ fn la_viuda_blanca_draws_two_and_discards_down() {
     e.state.seats[0].library = vec![find_library("Bonding"); 5].into();
     pick(&mut e, vampire_action(lv, 0, Target::None));
     let req = offering(&mut e, Choice::SetX(2));
-    assert_eq!(req.options, vec![Choice::SetX(1), Choice::SetX(2)]);
+    assert_eq!(
+        req.options,
+        vec![Choice::SetX(0), Choice::SetX(1), Choice::SetX(2)]
+    );
     pick(&mut e, Choice::SetX(2));
     until(&mut e, SeatId(0), WindowLabel::MinionPhase);
     assert_eq!(e.state.seats[0].library.len(), 3);
     assert_eq!(e.state.seats[0].hand.len(), size);
     assert_eq!(e.state.seats[0].ash.len(), 2);
+
+    // 0 is also a legal choice (D14; rules-qa 130.2).
+    let mut e0 = game(2);
+    let lv0 = e0.add_minion(SeatId(0), find_card("La Viuda Blanca"), 4, false);
+    e0.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+    e0.add_minion(SeatId(1), plain("Ventrue", 0), 4, false);
+    fill_hand(&mut e0, 0);
+    let size0 = e0.state.seats[0].hand.len();
+    e0.state.seats[0].library = vec![find_library("Bonding"); 5].into();
+    pick(&mut e0, vampire_action(lv0, 0, Target::None));
+    let req0 = offering(&mut e0, Choice::SetX(0));
+    assert!(req0.options.contains(&Choice::SetX(0)));
+    pick(&mut e0, Choice::SetX(0));
+    until(&mut e0, SeatId(0), WindowLabel::MinionPhase);
+    assert_eq!(e0.state.seats[0].library.len(), 5);
+    assert_eq!(e0.state.seats[0].hand.len(), size0);
+    assert_eq!(e0.state.seats[0].ash.len(), 0);
 }
 
 /// Langa: "Langa may enter combat with a vampire controlled by another

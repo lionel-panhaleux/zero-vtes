@@ -419,7 +419,7 @@ pub static SHADOW_SENTINEL: CardDef = CardDef {
                 &[
                     Requirement::Controlled,
                     Requirement::TargetLocked,
-                    Requirement::TargetSubtypeIn(&[Label::Wraith, Label::Zombie]),
+                    Requirement::TargetAllyOf(&[Label::Wraith, Label::Zombie]),
                 ],
             ),
             ..wake!(
@@ -1725,7 +1725,7 @@ pub static FUNERAL_WAKE: CardDef = CardDef {
                 TargetKind::Minion,
                 &[
                     Requirement::Controlled,
-                    Requirement::TargetSubtypeIn(MUMMY_WRAITH_ZOMBIE),
+                    Requirement::TargetAllyOf(MUMMY_WRAITH_ZOMBIE),
                 ],
             ),
             ..mode_of(
@@ -1740,7 +1740,7 @@ pub static FUNERAL_WAKE: CardDef = CardDef {
                 TargetKind::Minion,
                 &[
                     Requirement::Controlled,
-                    Requirement::TargetSubtypeIn(MUMMY_WRAITH_ZOMBIE),
+                    Requirement::TargetAllyOf(MUMMY_WRAITH_ZOMBIE),
                 ],
             ),
             terms: Some(Terms::OwnAllyOfSubtype(MUMMY_WRAITH_ZOMBIE)),

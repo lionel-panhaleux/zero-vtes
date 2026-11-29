@@ -997,7 +997,10 @@ fn makarios_seduces_a_ventrue_of_his_prey() {
         Some(SeatId(1))
     );
     until(&mut e, SeatId(0), WindowLabel::MinionPhase);
-    assert_eq!(e.state.minions[v.index()].seduction.0, 1);
+    assert_eq!(
+        e.state.minions[v.index()].counter(zvtes::cards::MinionCounter::Seduction),
+        1
+    );
 }
 
 /// Makarios: "Makarios cannot be blocked by a vampire with a seduction
@@ -1011,7 +1014,7 @@ fn a_seduced_vampire_cannot_block_makarios_until_it_burns_the_counter() {
     e.add_minion(SeatId(0), plain4(0), 4, false);
     let v = e.add_minion(SeatId(1), plain("Ventrue", 0), 4, false);
     let o = e.add_minion(SeatId(1), plain("Ventrue", 1), 4, false);
-    e.state.minions[v.index()].seduction.0 = 1;
+    e.state.minions[v.index()].add_counter(zvtes::cards::MinionCounter::Seduction, 1);
     pick(&mut e, bleed(mak));
     let req = expect(&mut e, SeatId(1), WindowLabel::ActionBlock);
     assert!(!req.options.contains(&block(v)), "{:?}", req.options);
@@ -1022,7 +1025,10 @@ fn a_seduced_vampire_cannot_block_makarios_until_it_burns_the_counter() {
     let burn = printed_use(mak, 1, Some(v), Target::None);
     pick_when(&mut e, burn);
     until(&mut e, SeatId(1), WindowLabel::MinionPhase);
-    assert_eq!(e.state.minions[v.index()].seduction.0, 0);
+    assert_eq!(
+        e.state.minions[v.index()].counter(zvtes::cards::MinionCounter::Seduction),
+        0
+    );
 }
 
 /// Mateusz Gryzbowsky: "At long range, Mateusz's strikes inflict 1 less
@@ -1375,7 +1381,10 @@ fn nahir_buys_research_counters_with_each_master_phase_action() {
     use_printed(&mut e, n, 0);
     use_printed(&mut e, n, 0);
     request(&mut e);
-    assert_eq!(e.state.minions[n.index()].research.0, 2);
+    assert_eq!(
+        e.state.minions[n.index()].counter(zvtes::cards::MinionCounter::Research),
+        2
+    );
     assert_eq!(e.state.seats[0].pool, 10 - 2);
     assert_eq!(e.state.hand_size(SeatId(0)), size + 2);
     e.state.minions[n.index()].in_torpor = true;

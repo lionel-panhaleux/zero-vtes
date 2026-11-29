@@ -318,7 +318,7 @@ pub static APOLONIA_CZARNECKI: VampireDef = VampireDef {
 
 /// "If Ayse is ready, you can use a discard phase action to add 1 blood to
 /// her": each use spends one, not once per phase; not offered at capacity
-/// (as the blood shuttles of cards in play).
+/// (rules-qa 15.2).
 pub static AYSE_DHANIAL: VampireDef = VampireDef {
     name: "Ayse Dhanial",
     abilities: &[mode_of(
@@ -1512,7 +1512,7 @@ pub static ABDELSOBEK: VampireDef = VampireDef {
             TargetKind::Minion,
             &[
                 R::Controlled,
-                R::AnyOf(&[&[R::TargetVampire], &[R::TargetSubtypeIn(&[Label::Mummy])]]),
+                R::AnyOf(&[&[R::TargetVampire], &[R::TargetAllyOf(&[Label::Mummy])]]),
             ],
         ),
         &[
@@ -1828,7 +1828,10 @@ pub static ANNA_DICTATRIX11_SULJIC: VampireDef = VampireDef {
             &[Window::UnlockPhaseOwn],
             Actor::Host,
             &[R::LibraryAtLeast(1)],
-            &[Effect::LookAtLibraryTop(3)],
+            &[Effect::LookAtLibraryTop {
+                of: LibraryOf::Own,
+                n: 3,
+            }],
         ),
         RECOVER,
         RECOVER_GRANTED,
@@ -1951,7 +1954,7 @@ pub static ART_MORGAN: VampireDef = VampireDef {
     abilities: &[ModeDef {
         target: target(
             TargetKind::Minion,
-            &[R::Controlled, R::TargetSubtypeIn(&[Label::Werewolf])],
+            &[R::Controlled, R::TargetAllyOf(&[Label::Werewolf])],
         ),
         limit: Some(Limit::PerTurn),
         ..mode_of(
@@ -3954,7 +3957,13 @@ pub static ANATOLE: VampireDef = VampireDef {
         &[Window::MasterPhase],
         Actor::Host,
         &[R::HostReady, R::LibraryAtLeast(1)],
-        &[Effect::LookAtLibraryTop(5), Effect::ShuffleLibraryTop(5)],
+        &[
+            Effect::LookAtLibraryTop {
+                of: LibraryOf::Own,
+                n: 5,
+            },
+            Effect::ShuffleLibraryTop(5),
+        ],
     )],
     ..VAMP
 };

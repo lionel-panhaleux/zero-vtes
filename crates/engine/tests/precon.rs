@@ -5619,7 +5619,7 @@ fn puppet_master_superior_takes_a_vampire_for_the_next_turn() {
     until(&mut e, SeatId(1), WindowLabel::MinionPhase);
     let v = &e.state.minions[z.index()];
     assert_eq!(v.owner, SeatId(1));
-    assert_eq!(v.temp_from, None);
+    assert_eq!(v.temp_from(), None);
 }
 
 // The Diamond Thunderbolt: [LSJ 20040518] [LSJ 20040518-2] "Will not extend
@@ -11589,7 +11589,10 @@ fn a_great_beast_returning_to_an_ousted_owner_is_removed_with_its_card() {
         zvtes::state::MinionKind::GreatBeast { card, id },
         9,
     );
-    m.temp_from = Some(SeatId(1));
+    m.temp = Some(zvtes::state::TempControl {
+        from: SeatId(1),
+        until: zvtes::state::TempUntil::EndOfTurn(0),
+    });
     e.state.minions.push(m);
     e.state.cards[id.index()].body = Some(beast);
     e.state.seats[1].ousted = true;
@@ -12208,7 +12211,11 @@ fn legal_no_ops_are_offered_and_known_to_gain_nothing() {
     let votes = use_on(dp, 1, Some(l), Target::None);
     offering(&mut e, votes);
     assert!(!e.gains_nothing(SeatId(0), &votes));
-    e.state.minions[l.index()].expelled = true;
+    e.state.minions[l.index()].timed.push((
+        zvtes::cards::Lasting::Expelled,
+        zvtes::state::Expiry::EndOfTurn,
+        SeatId(0),
+    ));
     assert!(request(&mut e).options.contains(&votes), "still offered");
     assert!(e.gains_nothing(SeatId(0), &votes));
 }

@@ -3421,7 +3421,13 @@ pub static DEVIKI_PRASANTA: CardDef = CardDef {
             &[Window::MasterPhase],
             Actor::Controller,
             &[Requirement::CardUnlocked],
-            &[Effect::LockSelf, Effect::SearchDisciplineMasterOntoTarget],
+            &[
+                Effect::LockSelf,
+                Effect::SearchDisciplineMaster {
+                    to_target: true,
+                    library_only: false,
+                },
+            ],
         )
     }],
     ..CARD

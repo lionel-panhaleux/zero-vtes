@@ -2617,9 +2617,8 @@ impl Engine {
         if n <= 0 {
             return false;
         }
-        let counters = &mut self.state.minions[m.index()].burn_counters;
-        counters.0 += 1;
-        let left = counters.0 < n as u8;
+        self.state.minions[m.index()].add_counter(cards::MinionCounter::Burn, 1);
+        let left = self.state.minions[m.index()].counter(cards::MinionCounter::Burn) < n as u8;
         if left && !to_torpor {
             return true;
         }
@@ -4561,21 +4560,21 @@ impl Engine {
         self.state.seats[s.index()]
             .timed
             .expire(Expiry::DiscardPhase);
-        // "Unlock this vampire during the next discard phase" (Feral Hound).
+        // "Unlock this vampire during the next discard phase" (Feral Hound,
+        // Crusade: Istanbul, Crusade: Rome; rules-qa 69.9, 26.5).
         for i in 0..self.state.minions.len() {
             let v = &mut self.state.minions[i];
-            let forced = v
-                .unlock_at_discard_if
-                .take()
-                .is_some_and(|c| v.clan() == Some(c));
-            // "They can unlock during your next discard phase" (Crusade:
-            // Rome): any time in it, once, the clan read then (rules-qa
-            // 69.9, 26.5; Fiendish Tongue's grant at no blood).
-            if let Some(clan) = v.may_unlock_at_discard_if.0.take() {
-                v.discard_unlock = Some((clan, 0, crate::copies::Untracked(None)));
-            }
-            if std::mem::take(&mut v.unlock_at_discard) | forced {
-                self.unlock_minion(MinionId(i as u32));
+            match v.pending_discard_unlock.take() {
+                Some(crate::state::PendingDiscardUnlock::Always) => {
+                    self.unlock_minion(MinionId(i as u32));
+                }
+                Some(crate::state::PendingDiscardUnlock::IfClan(c)) if v.clan() == Some(c) => {
+                    self.unlock_minion(MinionId(i as u32));
+                }
+                Some(crate::state::PendingDiscardUnlock::MayIfClan(clan)) => {
+                    v.discard_unlock = Some((clan, 0, crate::copies::Untracked(None)));
+                }
+                _ => {}
             }
         }
         self.flow = Flow::Discard;
@@ -4599,17 +4598,20 @@ impl Engine {
         // meanwhile (ANK 20181110).
         for i in 0..self.state.minions.len() {
             let m = &self.state.minions[i];
-            let Some(back) = m.temp_from.filter(|_| m.owner == s && m.in_play) else {
+            let Some(t) = m.temp.filter(|_| m.owner == s && m.in_play) else {
                 continue;
             };
-            if m.temp_until_unlock || m.temp_until_givers_unlock.0 > 0 {
-                continue;
+            match t.until {
+                crate::state::TempUntil::Unlock | crate::state::TempUntil::GiversUnlock => {
+                    continue;
+                }
+                crate::state::TempUntil::EndOfTurn(skip) if skip > 0 => {
+                    self.state.minions[i].temp.as_mut().unwrap().until =
+                        crate::state::TempUntil::EndOfTurn(skip - 1);
+                    continue;
+                }
+                _ => self.return_temporary(i, t.from),
             }
-            if m.temp_skip > 0 {
-                self.state.minions[i].temp_skip -= 1;
-                continue;
-            }
-            self.return_temporary(i, back);
         }
         self.state.forced_bleeds.0.clear();
         self.state.cardless_bleeds.0.clear();
@@ -4640,15 +4642,8 @@ impl Engine {
     /// of play, temporary control broken — it and `card` to its permanent
     /// controller (LSJ 20040526).
     pub(crate) fn descend(&mut self, m: MinionId, card: CardId) {
-        if let Some(back) = self.state.minions[m.index()].temp_from {
-            let v = &mut self.state.minions[m.index()];
-            v.temp_from = None;
-            v.temp_until_unlock = false;
-            v.temp_skip = 0;
-            v.temp_until_minion_phase_end = crate::state::Sparse(0);
-            v.temp_until_action_end = crate::state::Sparse(0);
-            v.temp_until_givers_unlock = crate::state::Sparse(0);
-            v.owner = back;
+        if let Some(t) = self.state.minions[m.index()].temp.take() {
+            self.state.minions[m.index()].owner = t.from;
         }
         let owner = self.state.minions[m.index()].owner;
         self.state.cards[card.index()].controller = owner;
@@ -4681,11 +4676,11 @@ impl Engine {
     fn minion_phase_controls_end(&mut self) {
         for i in 0..self.state.minions.len() {
             let m = &self.state.minions[i];
-            if let Some(back) = m
-                .temp_from
-                .filter(|_| m.temp_until_minion_phase_end.0 > 0 && m.in_play)
+            if let Some(t) = m
+                .temp
+                .filter(|t| t.until == crate::state::TempUntil::MinionPhaseEnd && m.in_play)
             {
-                self.return_temporary(i, back);
+                self.return_temporary(i, t.from);
             }
         }
     }
@@ -4694,7 +4689,7 @@ impl Engine {
     /// temporary control broken first (Banishment, ANK 20200408-2; Yavu
     /// Matebo).
     pub(crate) fn banish_home(&mut self, m: MinionId) {
-        if let Some(back) = self.state.minions[m.index()].temp_from {
+        if let Some(back) = self.state.minions[m.index()].temp_from() {
             self.return_temporary(m.index(), back);
         }
         // Removed from the game, its Methuselah ousted meanwhile.
@@ -4709,7 +4704,7 @@ impl Engine {
     /// Exile [PRE], Pit of Contemplation), a temporary control broken first;
     /// removed from the game if that owner was ousted (ANK 20181110).
     pub(crate) fn banish_to_owner(&mut self, m: MinionId) {
-        if let Some(back) = self.state.minions[m.index()].temp_from {
+        if let Some(back) = self.state.minions[m.index()].temp_from() {
             self.return_temporary(m.index(), back);
         }
         let v = &self.state.minions[m.index()];
@@ -4731,11 +4726,7 @@ impl Engine {
     /// the game if `back` was ousted meanwhile (ANK 20181110).
     pub(crate) fn return_temporary(&mut self, i: usize, back: SeatId) {
         let m = &mut self.state.minions[i];
-        m.temp_from = None;
-        m.temp_until_unlock = false;
-        m.temp_until_minion_phase_end = crate::state::Sparse(0);
-        m.temp_until_action_end = crate::state::Sparse(0);
-        m.temp_until_givers_unlock = crate::state::Sparse(0);
+        m.temp = None;
         m.owner = back;
         self.state.forced_bleeds.0.retain(|&(f, _)| f.index() != i);
         self.state
@@ -5202,14 +5193,21 @@ impl Engine {
         // unlock or contest (ANK 20200629-2), as it is (LSJ 20010119).
         for i in 0..self.state.minions.len() {
             let m = &self.state.minions[i];
-            if let Some(back) = m.temp_from.filter(|_| m.temp_until_unlock && m.owner == s) {
-                self.return_temporary(i, back);
-            } else if let Some(back) = m
-                .temp_from
-                .filter(|&g| m.temp_until_givers_unlock.0 > 0 && g == s && m.in_play)
-            {
+            match m.temp {
+                Some(crate::state::TempControl {
+                    from,
+                    until: crate::state::TempUntil::Unlock,
+                }) if m.owner == s => {
+                    self.return_temporary(i, from);
+                }
                 // Parmenides: his giver's unlock phase (LSJ 20010622).
-                self.return_temporary(i, back);
+                Some(crate::state::TempControl {
+                    from,
+                    until: crate::state::TempUntil::GiversUnlock,
+                }) if from == s && m.in_play => {
+                    self.return_temporary(i, from);
+                }
+                _ => {}
             }
         }
         // Juliet Parr's and Babalawo Alafin's hand sizes, Sunset Strip's
@@ -5255,11 +5253,9 @@ impl Engine {
             m.hired_this_turn = crate::state::Unhashed(false);
             m.equipped_this_turn.0.clear();
             m.equip_action_this_turn = crate::state::Unhashed(false);
-            m.expelled = false;
             m.hunting_ground_fed = false;
             m.conviction_played = false;
             m.hunted = false;
-            m.announced_action = false;
             m.acted.clear();
             m.repeats.clear();
             m.recruited = false;
