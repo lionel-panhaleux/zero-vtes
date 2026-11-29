@@ -5365,6 +5365,10 @@ pub enum Terms {
         filter: CardFilter,
         blood_share: bool,
     },
+    /// A non-ranged strike card in hand requiring this Discipline, played
+    /// as if ranged when this card resolves (Blood of the Cobra [QUI];
+    /// owner, rules-qa 131.5).
+    StrikeFromHand(&'static str),
     /// The prey's vampire is the target, the predator's `PlayCtx::picks[0]`,
     /// both targets (Taunt the Caged Beast [ANI]; rules-qa 71.21).
     TauntPair,
@@ -11820,9 +11824,9 @@ pub enum Effect {
     /// actor just burned (Draught of the Soul [AUS][QUI];
     /// `CardInPlay::against`).
     RememberBurnedController,
-    /// The actor plays at once a non-ranged strike card from the hand
-    /// requiring this Discipline, used as if ranged (Blood of the Cobra
-    /// [QUI]; RTR 20010711; `Engine::as_ranged_play_due`).
+    /// The actor plays at once the non-ranged strike card named at
+    /// `Terms::StrikeFromHand` as if ranged, with no as-played cancel window
+    /// (Blood of the Cobra [QUI]; RTR 20010711, owner rules-qa 131.5).
     PlayStrikeFromHandAsRanged(&'static str),
     /// The opposing minion's hand strikes this round inflicting damage,
     /// prevented or not, deal it as much, normal, in strike resolution

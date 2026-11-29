@@ -3527,12 +3527,17 @@ impl Engine {
         self.state
             .printed_cost_off_x(a.acting, play.card, play.mode, x)
             .apply(&mut pool, &mut blood);
-        // A card rescue's cost takes the rescue discounts (owner, rules-qa
-        // 124.204).
+        // A card rescue takes both rescue discounts and rescue surcharges
+        // (owner, rules-qa 124.204, 131.2).
         if let (true, Target::Minion(t)) =
             (mode.effects.contains(&Effect::RescueAction), play.target)
         {
-            blood = blood.saturating_sub(self.state.rescue_discount(a.acting, t).0);
+            let own =
+                self.state
+                    .printed_mod(t, Stat::RescueCost, crate::state::PrintedCtx::default());
+            let surcharge = self.state.torpid_surcharge(Some(a.acting), t) as i32;
+            let discount = self.state.rescue_discount(a.acting, t).0 as i32;
+            blood = (blood as i32 + own + surcharge - discount).max(0) as u8;
         }
         let once = self.once_off_amount(&play, blood);
         let (pool, cost, used) = self.reduced_cost_with(a, pool, blood - once);
@@ -5641,6 +5646,9 @@ impl Engine {
     /// corrected, 124.42): a seat target chosen as the prey becomes the
     /// acting Methuselah's prey now, the first one ousted.
     fn reread_prey_target(&self, a: &mut ActionCtx) {
+        if a.slot_steal.is_some() {
+            return;
+        }
         let prey = self.state.prey(a.seat);
         let is_prey = |spec: Option<cards::TargetSpec>| {
             spec.is_some_and(|s| s.filter.contains(&cards::Requirement::TargetPrey))
@@ -5648,13 +5656,17 @@ impl Engine {
         match (a.kind, a.card.as_mut(), a.source, a.ability) {
             (ActionKind::Card, Some(play), _, _) => {
                 let mode = &cards::lookup(play.card).expect("definition").modes[play.mode as usize];
-                if matches!(play.target, Target::Seat(t) if t != prey) && is_prey(mode.target) {
+                if matches!(play.target, Target::Seat(t) if t != prey)
+                    && is_prey(mode.target)
+                    && mode.terms != Some(cards::Terms::PreySlot)
+                {
                     play.target = Target::Seat(prey);
                 }
             }
             (ActionKind::Ability, _, Some(src), Some(ability))
                 if matches!(a.target, Target::Seat(t) if t != prey)
-                    && is_prey(src.mode(&self.state, ability).target) =>
+                    && is_prey(src.mode(&self.state, ability).target)
+                    && src.mode(&self.state, ability).terms != Some(cards::Terms::PreySlot) =>
             {
                 a.target = Target::Seat(prey);
             }
@@ -7025,6 +7037,7 @@ impl Engine {
                     hand_or_burn: false,
                     no_hand: false,
                     library_only: false,
+                    by_card: false,
                 });
         }
         for minion in taught {
@@ -7039,6 +7052,7 @@ impl Engine {
                         hand_or_burn: false,
                         no_hand: false,
                         library_only: false,
+                        by_card: true,
                     });
             }
         }
@@ -11563,6 +11577,7 @@ impl Engine {
                                         hand_or_burn: false,
                                         no_hand: false,
                                         library_only: false,
+                                        by_card: true,
                                     });
                             }
                             Effect::SearchPutInPlayPaid(filters) => {
@@ -13876,6 +13891,7 @@ impl Engine {
                             hand_or_burn: true,
                             no_hand: false,
                             library_only: false,
+                            by_card: true,
                         });
                 }
                 Effect::EntryRemoveFromAshOrBurn => {
@@ -14511,6 +14527,7 @@ impl Engine {
             self.caused(found, |e| e.state.seats[seat.index()].lose_pool(pool));
             let c = crate::state::CardInPlay::entering(card, copy, seat, Some(minion), 0);
             self.place_now(c, crate::plays::ModeLayers::Push, false);
+            self.others_master_draws_for(seat, card);
             self.state.seats[seat.index()]
                 .library
                 .shuffle(&mut self.rng);
@@ -14568,6 +14585,7 @@ impl Engine {
             if let Some(id) = self.place_now(c, crate::plays::ModeLayers::Push, false) {
                 self.enter_library_contest(id);
             }
+            self.others_master_draws_for(seat, card);
             self.state.seats[seat.index()]
                 .library
                 .shuffle(&mut self.rng);

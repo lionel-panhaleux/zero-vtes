@@ -2338,8 +2338,8 @@ pub static JACOB_THE_GLITCH: VampireDef = VampireDef {
 /// and move it to himself or herself as a +1 stealth action." Any
 /// Methuselah's Gangrel, Lord Ashton in torpor too (rules-digest D25); an
 /// action requiring a Gangrel (LSJ 20080604); the card moved by his
-/// ability, not played in the normal fashion (rules-qa 119.3), never onto
-/// a vampire with that Discipline superior; shuffled after.
+/// ability, not played in the normal fashion (rules-qa 119.1, 131.4), never
+/// onto a vampire with that Discipline superior; shuffled after.
 pub static LORD_ASHTON: VampireDef = VampireDef {
     name: "Lord Ashton",
     abilities: &[ModeDef {

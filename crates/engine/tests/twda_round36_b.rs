@@ -569,27 +569,22 @@ fn children_of_osiris_holds_ministries_for_a_blood() {
     placed(&e, "Children of Osiris", None);
 }
 
-/// "Each copy exerts its own effect. Unlocking the vampire normally would
-/// require a total of 2 blood." [RTR 19951017] (Kindred Society Games;
-/// rules-qa 121.105, 128.50) Two copies: a locked Ministry pays one, still
-/// locked, then the other, unlocked, 2 blood spent.
+/// Children of Osiris: two copies in play still cost only 1 blood to unlock
+/// a Ministry (owner, rules-qa 131.1, revising 128.50).
 #[test]
-fn children_of_osiris_two_copies_cost_two_blood() {
+fn children_of_osiris_two_copies_cost_one_blood() {
     let mut e = game(2);
     let m = e.add_minion(SeatId(1), of_clan("Ministry", 0), 3, false);
     e.add_minion(SeatId(1), of_clan("Brujah", 0), 3, false);
     e.add_minion(SeatId(0), of_clan("Brujah", 1), 3, false);
     e.state.minions[m.index()].locked = true;
     let one = in_play(&mut e, 0, "Children of Osiris", None);
-    let two = in_play(&mut e, 0, "Children of Osiris", None);
+    let _two = in_play(&mut e, 0, "Children of Osiris", None);
     let req = until(&mut e, SeatId(1), WindowLabel::UnlockAbilities);
     e.choose(index_of(&req, use_at(one, 0, None, Target::Minion(m))));
-    let req = expect(&mut e, SeatId(1), WindowLabel::UnlockAbilities);
-    assert!(e.state.minions[m.index()].locked, "the other copy holds it");
-    e.choose(index_of(&req, use_at(two, 0, None, Target::Minion(m))));
     request(&mut e);
     assert!(!e.state.minions[m.index()].locked);
-    assert_eq!(blood(&e, m), 3 - 2);
+    assert_eq!(blood(&e, m), 3 - 1);
 }
 
 /// Children of Osiris: a Ministry burning it at -1 stealth.

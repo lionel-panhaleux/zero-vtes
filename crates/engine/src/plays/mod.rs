@@ -263,12 +263,15 @@ fn use_card(id: CardId, ai: usize, actor: Option<MinionId>, target: Target) -> C
     }
 }
 
-/// A card playing another from hand (Piper, Contraband): the reductions
-/// and payers are the named card's.
+/// A card playing another from hand (Piper, Contraband, Blood of the Cobra
+/// [QUI]): the reductions and payers are the named card's.
 fn names_another(mode: &cards::ModeDef) -> bool {
-    mode.effects
-        .iter()
-        .any(|e| matches!(e, Effect::EmployNamed | Effect::EquipNamed))
+    mode.effects.iter().any(|e| {
+        matches!(
+            e,
+            Effect::EmployNamed | Effect::EquipNamed | Effect::PlayStrikeFromHandAsRanged(..)
+        )
+    })
 }
 
 /// Charisma's discount for `m` playing `mode`: a mode declaring a recruit

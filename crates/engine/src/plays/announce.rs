@@ -401,7 +401,6 @@ impl Engine {
         }
         self.freeze_auspex_foes();
         self.bar_small_foes_first_round();
-        self.note_play_limits(s, card, mode);
         // An action modifier or a reaction, once per minion per action; an
         // inscribed card's use no play of it (ANK 20180627-1).
         let used = from.is_some_and(|f| store_used_free(&self.state, f));
@@ -413,57 +412,7 @@ impl Engine {
                 a.reactions_by.push((m, card, mode));
             }
         }
-        if let (Some(limit), Some(m)) = (def.modes[mode as usize].limit, actor) {
-            let name = LIBRARY[card as usize].name;
-            match limit {
-                Limit::PerRound | Limit::NotAfterLastRound => {
-                    if let Some(c) = self.combat.as_mut() {
-                        c.played_round.push((m, name));
-                    }
-                }
-                Limit::PerCombat | Limit::OnePerCombat => {
-                    if let Some(c) = self.combat.as_mut() {
-                        c.played_combat.push((m, name));
-                    }
-                }
-                Limit::PerCombatThisMode => {
-                    if let Some(c) = self.combat.as_mut() {
-                        c.played_combat_modes.push((m, card, mode));
-                    }
-                }
-                Limit::PerAction | Limit::OnePerAction => {
-                    if let Some(a) = self.action.as_mut() {
-                        a.played.push((m, name));
-                    }
-                }
-                Limit::OnePerActionThisMode => {
-                    if let Some(a) = self.action.as_mut() {
-                        a.played_modes.push((card, mode));
-                    }
-                }
-                Limit::BetweenUnlockPhases => {
-                    self.state.minions[m.index()].played_since_unlock.push(card);
-                }
-                Limit::PerTurn => self.state.turn_plays.push((m, card)),
-                Limit::PerExchange => {
-                    if let Some(c) = self.combat.as_mut() {
-                        c.played_exchange.push((m, name));
-                    }
-                }
-                Limit::PerPhaseEach
-                | Limit::PerPhaseEachTarget
-                | Limit::PerReferendum
-                | Limit::PerReferendumCard
-                | Limit::PerReferendumEachUser
-                | Limit::PerReferendumEachSeat
-                | Limit::PerActionCard
-                | Limit::PerCombatCard
-                | Limit::PerRoundCard
-                | Limit::PerTurnCard
-                | Limit::PerGame
-                | Limit::TwicePerCombat => {}
-            }
-        }
+        self.record_play_limits(s, card, mode, actor);
         // Out of turn only outside the master phase: Mundane's other mode is
         // a plain master.
         if def.out_of_turn
@@ -1255,10 +1204,108 @@ impl Engine {
         (pool, blood)
     }
 
+    /// Record card-level and mode-level play limits (called both by
+    /// `announce_paid` and when another card plays a card from hand;
+    /// rules-qa 119.2, 127.53).
+    pub(super) fn record_play_limits(
+        &mut self,
+        s: SeatId,
+        card: u16,
+        mode: u8,
+        actor: Option<MinionId>,
+    ) {
+        self.note_play_limits(s, card, mode);
+        let Some(def) = cards::lookup(card) else {
+            return;
+        };
+        if let (Some(limit), Some(m)) = (def.modes[mode as usize].limit, actor) {
+            let name = LIBRARY[card as usize].name;
+            match limit {
+                Limit::PerRound | Limit::NotAfterLastRound => {
+                    if let Some(c) = self.combat.as_mut() {
+                        c.played_round.push((m, name));
+                    }
+                }
+                Limit::PerCombat | Limit::OnePerCombat => {
+                    if let Some(c) = self.combat.as_mut() {
+                        c.played_combat.push((m, name));
+                    }
+                }
+                Limit::PerCombatThisMode => {
+                    if let Some(c) = self.combat.as_mut() {
+                        c.played_combat_modes.push((m, card, mode));
+                    }
+                }
+                Limit::PerAction | Limit::OnePerAction => {
+                    if let Some(a) = self.action.as_mut() {
+                        a.played.push((m, name));
+                    }
+                }
+                Limit::OnePerActionThisMode => {
+                    if let Some(a) = self.action.as_mut() {
+                        a.played_modes.push((card, mode));
+                    }
+                }
+                Limit::BetweenUnlockPhases => {
+                    self.state.minions[m.index()].played_since_unlock.push(card);
+                }
+                Limit::PerTurn => self.state.turn_plays.push((m, card)),
+                Limit::PerExchange => {
+                    if let Some(c) = self.combat.as_mut() {
+                        c.played_exchange.push((m, name));
+                    }
+                }
+                Limit::PerPhaseEach
+                | Limit::PerPhaseEachTarget
+                | Limit::PerReferendum
+                | Limit::PerReferendumCard
+                | Limit::PerReferendumEachUser
+                | Limit::PerReferendumEachSeat
+                | Limit::PerActionCard
+                | Limit::PerCombatCard
+                | Limit::PerRoundCard
+                | Limit::PerTurnCard
+                | Limit::PerGame
+                | Limit::TwicePerCombat => {}
+            }
+        }
+    }
+
     /// Can the card's cost be paid with the reductions picked so far (an
     /// unaffordable card must announce them: LSJ 20090705)?
-    fn affordable_with_discounts(&self, ctx: &PlayCtx) -> bool {
+    pub(super) fn affordable_with_discounts(&self, ctx: &PlayCtx) -> bool {
         let st = &self.state;
+        // Blood of the Cobra [QUI]: reductions are announced for the named
+        // strike card, so affordability must check the named strike too
+        // (rules-qa 41.13, 119.2).
+        if let Some((nc, nm)) = ctx.named {
+            if cards::lookup(ctx.card).is_some_and(|d| {
+                d.modes[ctx.mode as usize]
+                    .effects
+                    .iter()
+                    .any(|e| matches!(e, Effect::PlayStrikeFromHandAsRanged(..)))
+            }) {
+                let inner = PlayCtx {
+                    discounts: ctx.discounts,
+                    once_off: ctx.once_off,
+                    locker: ctx.locker,
+                    reducer: ctx.reducer,
+                    blood_payer: ctx.blood_payer,
+                    blood_locker: ctx.blood_locker,
+                    ..PlayCtx::new(
+                        ctx.seat,
+                        nc,
+                        nm,
+                        ctx.actor,
+                        ctx.chosen_card.map_or(Target::None, Target::Card),
+                        0,
+                    )
+                };
+                if !self.affordable_with_discounts(&inner) {
+                    return false;
+                }
+            }
+        }
         let (pool, blood) = self.play_cost(ctx);
         // An ally has no blood to pay with, unless playing this card "as a
         // vampire".
@@ -1848,6 +1895,32 @@ impl Engine {
                     (min..=max).map(Choice::SetX).collect()
                 }
             },
+            Some(Terms::StrikeFromHand(d)) => {
+                let m = ctx.actor.expect("actor");
+                let all = self.strike_from_hand_targets(ctx.seat, m, d);
+                match ctx.named {
+                    None => {
+                        let mut seen = Vec::new();
+                        for (card, mode, _) in all {
+                            if !seen.contains(&(card, mode)) {
+                                seen.push((card, mode));
+                            }
+                        }
+                        seen.into_iter()
+                            .map(|(card, mode)| Choice::EmployFromHand { card, mode })
+                            .collect()
+                    }
+                    Some((card, mode)) => all
+                        .into_iter()
+                        .filter_map(|(c, md, t)| match t {
+                            Target::Card(w) if c == card && md == mode => {
+                                Some(Choice::ChooseCard(w.0))
+                            }
+                            _ => None,
+                        })
+                        .collect(),
+                }
+            }
             Some(Terms::EmployFromHand(filter)) => self
                 .employable_from_hand_via(
                     ctx.seat,
@@ -2752,9 +2825,24 @@ impl Engine {
                     };
                     return;
                 }
+                if matches!(terms, Some(Terms::StrikeFromHand(_)))
+                    && cards::lookup(*card)
+                        .is_some_and(|d| d.modes[*mode as usize].target.is_some())
+                {
+                    self.flow = Flow::PlayTerms {
+                        ctx,
+                        resume: Box::new(resume),
+                    };
+                    return;
+                }
             }
             Choice::ChooseMinion(m) => ctx.chosen = Some(*m),
-            Choice::ChooseCard(c) if terms == Some(Terms::OwnContestedCard) => {
+            Choice::ChooseCard(c)
+                if matches!(
+                    terms,
+                    Some(Terms::OwnContestedCard | Terms::StrikeFromHand(_))
+                ) =>
+            {
                 ctx.chosen_card = Some(CardId(*c))
             }
             Choice::ChooseDiscipline(d) => ctx.discipline = Some(*d),
@@ -3994,12 +4082,13 @@ impl Engine {
         let Some(m) = ctx.actor else {
             return false;
         };
+        let (card, mode) = ctx.named.unwrap_or((ctx.card, ctx.mode));
         let pctx = crate::state::PrintedCtx {
-            card: Some((ctx.card, ctx.mode)),
+            card: Some((card, mode)),
             ..Default::default()
         };
         !ctx.once_off
-            && cards::blood_cost(st, ctx.card, ctx.x) > 0
+            && cards::blood_cost(st, card, ctx.x) > 0
             && !st.turn_uses.contains(&crate::state::once_cost_off_key(m))
             && st.printed_mod(m, cards::Stat::BloodCostOffOncePerTurn, pctx) > 0
     }

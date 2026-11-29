@@ -1286,6 +1286,9 @@ pub struct CardInPlay {
     /// The Methuselah controlling it — its player until a control change
     /// (The Coven); for a minion card on a minion see `card_controller`.
     pub controller: SeatId,
+    /// Stolen while attached to another's minion (Shepherd's Innocence;
+    /// owner, rules-qa 131.3): 1 overrides host-derived control.
+    pub controller_override: Sparse,
     /// Minion the card is on, if any.
     pub host: Option<MinionId>,
     /// An ally: the minion this card is (not a card on that minion — its
@@ -1432,6 +1435,7 @@ impl CardInPlay {
             copy: Untracked(copy),
             owner,
             controller: owner,
+            controller_override: Sparse(0),
             host,
             body: None,
             mode,
@@ -4400,7 +4404,11 @@ impl GameState {
         }
         // A trophy on a vampire is its controller's (rulebook "Trophy").
         match c.host {
-            Some(h) if (!master || cards::is_trophy(c.card)) && !still_yours => {
+            Some(h)
+                if (!master || cards::is_trophy(c.card))
+                    && !still_yours
+                    && c.controller_override.0 == 0 =>
+            {
                 self.minions[h.index()].owner
             }
             _ => c.controller,

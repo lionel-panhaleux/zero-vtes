@@ -4832,8 +4832,8 @@ fn shepherds_innocence_takes_an_ally_requiring_animalism() {
 }
 
 /// Shepherd's Innocence [ani] at Tier of Souls [ANI] on seat 1's X (neither
-/// equipment nor retainer): the card's controller changes, its control in
-/// play still its host's (`GameState::card_controller`; amber, a gap).
+/// equipment nor retainer): stays on its host, with control overriding to
+/// the thief (`GameState::card_controller`; owner, rules-qa 131.3).
 #[test]
 fn shepherds_innocence_on_a_card_on_another_s_vampire_changes_its_controller_only() {
     let (mut e, [a, _, x, _]) = four(|_| true);
@@ -4844,7 +4844,7 @@ fn shepherds_innocence_on_a_card_on_another_s_vampire_changes_its_controller_onl
     until(&mut e, SeatId(1), WindowLabel::MinionPhase);
     assert_eq!(e.state.cards[tier.index()].host, Some(x));
     assert_eq!(e.state.cards[tier.index()].controller, SeatId(0));
-    assert_eq!(e.state.card_controller(tier), SeatId(1));
+    assert_eq!(e.state.card_controller(tier), SeatId(0));
 }
 
 // ---- Tumnimos ---------------------------------------------------------------

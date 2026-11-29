@@ -92,11 +92,13 @@ impl Engine {
             *held = held.saturating_add(n as u8);
             return;
         }
+        let mut drawn = 0usize;
         for _ in 0..n {
             if self.state.seats[s.index()].library.is_empty() {
                 break;
             }
             let Some(id) = self.replacement_rider(s, except) else {
+                drawn += 1;
                 continue;
             };
             if self.draws_interrupt(s) {
@@ -106,23 +108,21 @@ impl Engine {
                 self.apply_replacement_rider(id);
             }
         }
-        let drawing = !self.state.seats[s.index()].library.is_empty()
-            && self.replacement_rider(s, except).is_none();
         // Infernal Pursuit [CEL]: k more drawn per card replaced, as many
         // as the library has (LSJ 20060620), then discarded down; several
         // replaced at once go one at a time (ANK 20180925-1).
         let k = self.state.seats[s.index()]
             .timed
             .total(TimedStat::ExtraDraws) as u8;
-        if drawing && k > 0 && self.combat.is_some() && n > 1 {
-            for _ in 0..n {
+        if drawn > 0 && k > 0 && self.combat.is_some() && drawn > 1 {
+            for _ in 0..drawn {
                 self.interrupts
                     .push(Interrupt::PursuitDraw { seat: s, extra: k });
             }
             self.interrupts.push(Interrupt::DrawUp { seat: s });
             return;
         }
-        self.draw_up_after_replacing(s, n, drawing);
+        self.draw_up_after_replacing(s, drawn, drawn > 0);
     }
 
     /// `s` drawn up after `n` cards replaced, the draws shown to Slag in a
@@ -260,18 +260,23 @@ impl Engine {
     }
 
     /// "You can draw 1 card after another Methuselah plays a master card"
-    /// (Sascha Vykos): a canceled one too, played as announced. Troglodytia's
-    /// look at that hand, after its replacement (ANK 20180512), unasked: a
-    /// look is never worse (rules-qa 106.21).
+    /// (Sascha Vykos): a canceled one too, played as announced, and one put
+    /// in play by another card (owner, rules-qa 131.4). Troglodytia's look
+    /// at that hand, after its replacement (ANK 20180512), unasked: a look
+    /// is never worse (rules-qa 106.21).
     pub(super) fn others_master_draws(&mut self, ctx: &PlayCtx) {
-        if !LIBRARY[ctx.card as usize].types.contains(&CardType::Master) {
+        self.others_master_draws_for(ctx.seat, ctx.card);
+    }
+
+    pub(crate) fn others_master_draws_for(&mut self, seat: SeatId, card: u16) {
+        if !LIBRARY[card as usize].types.contains(&CardType::Master) {
             return;
         }
         let mut viewers: Vec<SeatId> = Vec::new();
         for m in (0..self.state.minions.len()).map(|i| MinionId(i as u32)) {
             let owner = self.state.minions[m.index()].owner;
             if self.state.minions[m.index()].present()
-                && owner != ctx.seat
+                && owner != seat
                 && !viewers.contains(&owner)
                 && self.state.printed_mod(
                     m,
@@ -283,22 +288,22 @@ impl Engine {
             }
         }
         for o in viewers {
-            self.peek(o, ctx.seat);
+            self.peek(o, seat);
         }
         for i in 0..self.state.minions.len() {
             let m = MinionId(i as u32);
             let owner = self.state.minions[i].owner;
             let draws = self.state.minions[i].present()
-                && owner != ctx.seat
+                && owner != seat
                 && self.state.printed_mod(
                     m,
                     cards::Stat::DrawAfterOthersMaster,
                     crate::state::PrintedCtx::default(),
                 ) > 0;
             if draws {
-                let seat = &mut self.state.seats[owner.index()];
-                seat.draw_group += 1;
-                let group = seat.draw_group;
+                let st_seat = &mut self.state.seats[owner.index()];
+                st_seat.draw_group += 1;
+                let group = st_seat.draw_group;
                 self.offer_extra_draw(owner, DrawSource::Vampire(m), false, group);
             }
         }

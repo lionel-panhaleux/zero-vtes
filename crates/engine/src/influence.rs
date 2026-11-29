@@ -671,6 +671,7 @@ impl Engine {
                     hand_or_burn: false,
                     no_hand: false,
                     library_only: false,
+                    by_card: true,
                 });
         } else if let Some(filter) = entry_effects(card)
             .find_map(|e| match *e {

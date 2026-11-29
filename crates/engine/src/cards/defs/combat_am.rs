@@ -6548,14 +6548,17 @@ pub static BLOOD_OF_THE_COBRA: CardDef = CardDef {
                 aggravated: false,
             })],
         ),
-        combat(
-            &[Window::CombatStrikeDeclaration],
-            &[],
-            &[
-                Effect::Strike(StrikeKind::CardEffect { ranged: true }),
-                Effect::PlayStrikeFromHandAsRanged("qui"),
-            ],
-        ),
+        ModeDef {
+            terms: Some(Terms::StrikeFromHand("qui")),
+            ..combat(
+                &[Window::CombatStrikeDeclaration],
+                &[],
+                &[
+                    Effect::Strike(StrikeKind::CardEffect { ranged: true }),
+                    Effect::PlayStrikeFromHandAsRanged("qui"),
+                ],
+            )
+        },
     ],
     ..CARD
 };

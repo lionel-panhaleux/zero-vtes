@@ -399,6 +399,11 @@ impl Engine {
     /// so do the cards on it, unless it is out of play already (rules-qa
     /// 83.1).
     fn set_minion_contested(&mut self, m: MinionId, contested: bool) {
+        // Righteous Aura etc. burn before the vampire leaves the ready
+        // region into a contest (ANK 20180511-1; rules-qa 80.20).
+        if contested && self.state.minions[m.index()].ready() {
+            self.by_left_ready(m);
+        }
         // Out of play, temporary control broken: face down to its permanent
         // controller (advanced rules §6.4.1; LSJ 20030305).
         if let Some(back) = self.state.minions[m.index()]

@@ -672,7 +672,7 @@ D11; the per-card readings: 32.7, 49.5, 69.2, 71.7, 68.10, 70.2, 73.7.
   put on him (owner) (116.56, 116.57). A card Charming Lobby names keeps its
   requirements apart from the action's (116.24, 116.25).
 - Card applications: 122.84, 122.85, 123.1, 124.102, 124.127, 125.22, 125.25,
-  125.134, 125.135, 127.31, 127.37, 128.37, 128.113, 128.142.
+  125.134, 125.135, 127.31, 127.37, 128.37, 128.113, 128.142, 131.8.
 
 ### 3.13 Younger, older
 
@@ -1364,11 +1364,15 @@ simultaneous effects, §2.5 duration). The engine's window primitives are in
   Marie's damage, Philippe de Marseilles's exit (116.61, 116.125, 116.120).
 - Gwen Brand's founder counter: a mandatory rider of her controller's unlock
   phase, one a phase, read as it resolves, kept through torpor (121.60).
+- Children of Osiris: two copies prevent normal unlock redundantly like
+  Infernal; paying one copy's 1-blood unlock unlocks the Ministry unless a
+  distinct hold (e.g. Derange) remains (owner, 2026-11-29; 131.1, revising
+  128.50).
 - Card applications: 27.1, 102.4, 116.120, 121.45, 121.105, 122.31, 122.49,
   122.149, 122.152, 124.6, 124.49, 124.189, 124.190, 125.45, 125.70, 125.88,
   125.112, 125.184, 125.209, 125.231, 126.106, 126.165, 126.166, 127.79,
   127.85, 127.86, 127.91, 127.119, 127.144, 127.153, 127.170, 127.187,
-  127.204, 127.224, 128.50, 128.52, 128.53, 128.65, 128.77, 128.84.
+  127.204, 127.224, 128.50, 128.52, 128.53, 128.65, 128.77, 128.84, 131.6.
 
 ### 6.2 Master phase
 
@@ -1563,15 +1567,16 @@ Advanced rules §1.7 (costs and payment), §1.8 (playing and canceling).
 
 ### 7.1 Playing a card
 
-- A card another card plays or puts in play is played by that card, not
-  in the normal fashion: no as-played window, and nothing keyed to who
-  plays a card sees it — a minion (Veil of Darkness, Andrew Stuart, Ira
-  Rivers, Marthe Dizier; 119.1) or a Methuselah (Troglodytia's look,
-  Sascha Vykos's draw; 119.3); a limit on the card itself counts it
-  (Flaming Candle's one a game), and what it costs the minion paying it
-  follows it (the reductions, Darlene Killian's surcharge; 119.2). The
-  diablerie's Discipline card and Absimiliard's Army's ghoul are played by
-  no card (119.4).
+- A card another card plays or puts in play is played by that card, not in the
+  normal fashion: no as-played window, and nothing keyed to a minion playing a
+  card sees it (Veil of Darkness, Andrew Stuart, Ira Rivers, Marthe Dizier;
+  119.1), while a master card put in play by another card is played and fires
+  Methuselah-keyed master-play triggers (Troglodytia's look, Sascha Vykos's
+  draw; owner, 2026-11-29; 131.4, revising 119.3); a limit on the card itself
+  counts it (Flaming Candle's one a game), and what it costs the minion paying
+  it follows it (the reductions, Darlene Killian's surcharge; 119.2). The
+  diablerie's Discipline card and Absimiliard's Army's ghoul are played by no
+  card (119.4).
 - A played card is played however it came (D2, 41.13); a card played from
   another zone "as if from your hand" is played immediately as the
   resolution of the card that plays it, the impulse not going around; its
@@ -1588,7 +1593,11 @@ Advanced rules §1.7 (costs and payment), §1.8 (playing and canceling).
   Concealed Weapon's weapon is named as the card is played, still in hand
   until it resolves, then paid and shown (63.9, LSJ 20100130); Pack Alpha's
   retainer, named among those the vampire could employ now, is paid and put
-  in play if still in hand, replaced as if played from hand (22.2).
+  in play if still in hand, replaced as if played from hand (22.2); Blood of
+  the Cobra [QUI]'s non-ranged Quietus strike is named from hand as Cobra is
+  played (Cobra cancelable as played) and played by Cobra on resolution with
+  no second as-played cancel window (owner, 2026-11-29; 131.5, revising
+  127.53).
 - Piper's locked Anarch is the card's actor: it meets the ally's or
   retainer's requirements, pays the blood cost, its Disciplines pick the
   version; Piper stays a master card (Sudden Reversal can cancel it); not
@@ -1827,7 +1836,7 @@ Advanced rules §1.7 (costs and payment), §1.8 (playing and canceling).
   122.135, 122.136, 122.202, 124.7, 124.13, 124.21, 124.109, 124.131, 124.175,
   124.186, 124.197, 124.262, 125.30, 125.38, 125.129, 125.143, 125.179,
   126.131, 126.186, 127.84, 127.95, 127.161, 127.179, 127.201, 127.231,
-  128.86, 128.110, 128.131, 128.139.
+  128.86, 128.110, 128.131, 128.139, 131.10.
 
 ## 8. Actions
 
@@ -3011,7 +3020,7 @@ torpor actions, diablerie). Referendums: §13.
   (121.72).
 - Card applications: 62.4, 90.4, 122.186, 125.21, 125.77, 125.161, 126.73,
   126.86, 126.129, 126.196, 126.197, 127.93, 127.136, 129.2, 129.4, 129.11,
-  129.16.
+  129.16, 131.9.
 
 ### 11.6 Leave torpor, rescue
 
@@ -3038,8 +3047,9 @@ torpor actions, diablerie). Referendums: §13.
   Warding the Beast [val], Root of Vitality [vic], Healing Touch [OBE], Sense
   Vitality, Resume the Coil [NEC] (113.106, 113.154); each is a rescue to every
   rescue reader (Ritual Goblet, Humanitas, Catacombs, Saulot's Healing Touch,
-  Minor Boon, Blade Clot, Boss Callihan), its card's cost taking the rescue
-  discounts (owner, 2026-11-19) (124.204).
+  Minor Boon, Blade Clot, Boss Callihan), its card's cost taking both rescue
+  discounts and rescue surcharges (Torpid Blood, Mitchell, Isanwayen; owner,
+  2026-11-19, 2026-11-29; 124.204, 131.2).
 - Resume the Coil pays no rulebook blood, either mode (ANK 20181017) (121.125).
 - Card applications: 122.158, 124.106, 124.203, 124.258, 126.99, 127.40,
   127.153.
@@ -3396,7 +3406,7 @@ round (rulebook "Combat").
   hand strike and a dodge (116.84); Brute Force's levels (116.20); Still the
   Mortal Flesh [DOM] against an ally only (116.83).
 - Card applications: 89.8, 124.70, 124.253, 125.90, 125.105, 125.174, 126.173,
-  127.53, 127.217, 128.15, 128.16, 128.20.
+  127.53, 127.217, 128.15, 128.16, 128.20, 131.5.
 
 ### 12.5 Aims and plays on a chosen strike
 
@@ -5168,7 +5178,7 @@ readings (vampires, allies, library cards) no mechanism section states.
   122.145, 124.1, 124.41, 124.66, 124.269, 125.19, 125.27, 125.72, 125.75,
   125.99, 125.127, 125.173, 125.188, 125.236, 126.36, 126.119, 127.60, 127.67,
   127.82, 127.108, 127.131, 127.144, 128.5, 128.9, 128.10, 128.12, 128.13,
-  128.19, 128.22, 128.24, 128.25, 128.33.
+  128.19, 128.22, 128.24, 128.25, 128.33, 131.7.
 - Round 36's master and political cards: Convergence feeds an uncontrolled
   Pander (128.51); Goodnight, Sweet Prince any crypt, never an empty one
   (128.55); Letter from Vienna, Consanguineous Condemnation, Corruption's Purge
@@ -5558,6 +5568,9 @@ minions), §6.3 (of a card in play), §6.4 (leaving and re-entering play).
   card's owner (113.149).
 - Tutu the Doubly Evil One's steal of a torpid vampire's equipment is a move,
   checking only "can hold" (121.166).
+- Shepherd's Innocence taking a non-equipment, non-retainer card hosted on
+  another Methuselah's vampire leaves it on that host with its controller
+  overridden to the thief (owner, 2026-11-29; 131.3, revising 125.192).
 - Card applications: 124.205, 125.18, 125.77, 125.192, 126.35, 127.7, 127.141,
   128.62, 128.84.
 
@@ -6502,9 +6515,9 @@ read, for the owner to confirm or correct:
   the step from a snapshot).
 - Batch 119 (a card put in play by another card is played): 119.1 green;
   119.2 green but a Flaming Candle put in play barring a later equip,
-  amber; 119.3 (an effect keyed to a Methuselah playing a card does not
-  see it either) and 119.4 (the diablerie's Discipline card and
-  Absimiliard's Army's ghoul played by no card) amber.
+  amber; 119.3 revised by 131.4 (a master card put in play by another card
+  fires Methuselah-keyed master-play triggers); 119.4 (the diablerie's
+  Discipline card and Absimiliard's Army's ghoul played by no card) amber.
 - Batch 122 (round 31) graded green or amber; its 20 reds answered by the
   owner (2026-11-16). Confirmed as built, stated here: 122.9 (Mercy, Knight
   Inquisitor is no Inquisitor by her name), 122.10 (Auto-da-fé offers X pool
@@ -6641,7 +6654,7 @@ an owner ruling:
 Every rules-qa item, by batch, with the digest sections citing it: the
 section stating it and those cross-referring to it (§2 the default
 readings, §22 engine modeling, §23 the contradictions, §24 the open
-readings). 3118 items, Batches 1–130 (44.11 was removed, replaced by Batch
+readings). 3128 items, Batches 1–131 (44.11 was removed, replaced by Batch
 45). The index is derived from the citations: a bare `N.M` cites rules-qa
 item N.M in the section it appears in. A new rules-qa item gets its line in
 the section stating it, then its entry here: `python3
@@ -7492,3 +7505,5 @@ index or an item cited nowhere.
   §11.5; 129.12 §14.1; 129.13 §11.8; 129.14 §11.7; 129.15 §16.1; 129.16
   §11.5; 129.17 §11.7; 129.18 §22
 - **130** — 130.1 §3.5; 130.2 §3.5,§24.1; 130.3 §16.2
+- **131** — 131.1 §6.1; 131.2 §11.6; 131.3 §17.3; 131.4 §7.1,§24.1; 131.5
+  §7.1,§12.4; 131.6 §6.1; 131.7 §15.2; 131.8 §3.12; 131.9 §11.5; 131.10 §7.3

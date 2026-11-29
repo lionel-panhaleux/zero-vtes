@@ -63,12 +63,14 @@ dropped, and waiting is not exemption from that verdict.
 
 - **When**: The Rules Director answers the owner's open questions recorded in
   `../vtes-advanced-rules` `docs/_work/review.md`: Praxis Solomon on a contest
-  whose rivals are gone, and Ankha's 2022-05-29 / 2022-06-01 "after combat
-  ends" list (narrowed to Lorenzo, "still in progress").
-- **Check**: Ask the owner whether either ruling has been answered.
+  whose rivals are gone, Ankha's 2022-05-29 / 2022-06-01 "after combat ends"
+  list (narrowed to Lorenzo, "still in progress"), and *Obsession* on an
+  already-unlocked bearer during its controller's unlock phase (kept as built
+  per `docs/rules-qa.md` `128.65` / `131.6`, no usenet ruling found).
+- **Check**: Ask the owner whether any of the three rulings has been answered.
 - **Fired**: Through `/intake` — confirm or update the engine reading (following
   the blast-radius audit in `docs/principles.md`), update `docs/rules-qa.md`
-  and `review.md`, and delete this item once both are answered.
+  and `review.md`, and delete this item once all three are answered.
 
 ## `vtescsv` merges Sargon's text
 

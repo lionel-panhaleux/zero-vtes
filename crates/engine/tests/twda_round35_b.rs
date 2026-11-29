@@ -341,12 +341,15 @@ fn far_fatuus_superior_prevents_the_opposing_strikes_this_round() {
 /// Blood of the Cobra [QUI]: "Play a non-ranged strike that requires
 /// Quietus [qui] from your hand and use that strike as if it were ranged":
 /// "the hand or melee weapon portion of the strike is still only effective
-/// at close range" [RTR 20010711]. At long range (Fake Out), Scorpion's
-/// Touch played through it: no hand damage on X, the card itself on X (not
-/// a stand-in, out of the ash heap), its 1 blood paid.
+/// at close range" [RTR 20010711]. Scorpion's Touch announced as Cobra is
+/// played (Concealed Weapon style; owner, rules-qa 131.5), played with no
+/// as-played cancel window; at long range (Fake Out) no hand damage on X,
+/// the card itself on X (not a stand-in, out of the ash heap), its 1 blood
+/// paid.
 #[test]
 fn blood_of_the_cobra_scorpions_touch_at_long_range_lands_without_damage() {
     let (mut e, a, x) = duel(&["qui", "qui"], &[]);
+    let st = find_library("Scorpion's Touch");
     hand(
         &mut e,
         0,
@@ -355,16 +358,15 @@ fn blood_of_the_cobra_scorpions_touch_at_long_range_lands_without_damage() {
     fight(&mut e, a, x);
     pick_when(&mut e, play(0, 0, a));
     pick_when(&mut e, play(0, 1, a));
-    let req = request(&mut e);
-    assert_eq!(req.seat, SeatId(0));
+    let req = expect(&mut e, SeatId(0), WindowLabel::PlayTerms);
     assert!(
         req.options
             .iter()
-            .all(|o| matches!(o, Choice::Play { card: 0, .. })),
-        "only the strike to play: {:?}",
+            .all(|o| matches!(o, Choice::EmployFromHand { card, .. } if *card == st)),
+        "only the strike to name: {:?}",
         req.options
     );
-    e.choose(index_of(&req, play(0, 0, a)));
+    e.choose(index_of(&req, Choice::EmployFromHand { card: st, mode: 0 }));
     until(&mut e, SeatId(0), WindowLabel::MinionPhase);
     assert_eq!(placed(&e, "Scorpion's Touch", x).len(), 1);
     assert!(!ash_has(&e, 0, "Scorpion's Touch"));

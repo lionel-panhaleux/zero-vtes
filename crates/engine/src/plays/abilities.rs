@@ -61,11 +61,26 @@ impl Engine {
                             }) && st.phase_uses.contains(&phase_key(src, k as u8, a.limit))
                         })
                     }
+                    // Two copies of Children of Osiris cost 1 blood total
+                    // (owner, rules-qa 131.1): paying any copy releases the
+                    // clan hold.
                     cards::Modifier::ClanDoesNotUnlock(clan)
                         if st.minions[h.index()].is_vampire()
                             && st.minions[h.index()].clan() == Some(clan) =>
                     {
-                        st.phase_uses_on.0.contains(&(src, h))
+                        by.is_some_and(|b| {
+                            matches!(
+                                b,
+                                AbilitySource::Card(c)
+                                    if st.cards[c.index()].card == st.cards[l.source.index()].card
+                            )
+                        }) || st.in_play_layers().any(|o| {
+                            o.modifier == cards::Modifier::ClanDoesNotUnlock(clan)
+                                && st
+                                    .phase_uses_on
+                                    .0
+                                    .contains(&(AbilitySource::Card(o.source), h))
+                        })
                     }
                     _ => true,
                 }
@@ -3288,6 +3303,7 @@ impl Engine {
                             hand_or_burn: false,
                             no_hand: !library_only,
                             library_only,
+                            by_card: true,
                         });
                     }
                 }
@@ -4465,7 +4481,13 @@ impl Engine {
                     let contests = chosen.is_some_and(|c| self.state.name_in_play(c));
                     if let (Some(i), false) = (slot, contests) {
                         let m = self.slot_to_ready(owner, i);
-                        self.entry_tolls(owner, m);
+                        if self.entry_tolls(owner, m) {
+                            if owner == self.state.active {
+                                self.oust_and_pass(owner);
+                            } else {
+                                self.oust(owner);
+                            }
+                        }
                     }
                 }
                 // The Holds: a copy of the card on it, discarded and replaced.

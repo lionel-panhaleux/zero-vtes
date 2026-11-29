@@ -773,7 +773,6 @@ fn revert_side(cur: &mut Side, pre: &Side, post: &Side) {
         burned_capacity,
         combat_lost,
         wave,
-        as_ranged_due,
         as_ranged,
     );
 }
@@ -1578,11 +1577,8 @@ pub struct Side {
     /// This round its maneuver and press cards cost 1 more blood, and its
     /// strike cards if set (Wave of Lethargy).
     pub wave: Option<bool>,
-    /// A non-ranged strike card requiring this Discipline due from the hand,
-    /// to be used as if ranged (Blood of the Cobra [QUI]); `as_ranged` the
-    /// strike so played: its hand or melee weapon damage at close range
-    /// only, not a hand strike (RTR 20010711).
-    pub as_ranged_due: Option<&'static str>,
+    /// Strike played through Blood of the Cobra [QUI]: its hand or melee
+    /// weapon damage at close range only, not a hand strike (RTR 20010711).
     pub as_ranged: bool,
 }
 
@@ -3235,7 +3231,7 @@ impl CombatCtx {
     /// Play windows open at the current step: untimed cards before the
     /// resolution they affect (rules-qa 2.2); additional strikes after each
     /// pair, both combatants ready (rules-qa 47.2, 48.2).
-    fn windows(&self) -> Vec<Window> {
+    pub(crate) fn windows(&self) -> Vec<Window> {
         match self.step {
             Step::BeforeRange => vec![Window::CombatBeforeRange, Window::CombatUntimed],
             Step::DetermineRange => vec![Window::CombatDetermineRange, Window::CombatUntimed],
@@ -4485,24 +4481,6 @@ impl Engine {
         (!options.is_empty()).then_some((side.seat, options))
     }
 
-    /// Blood of the Cobra [QUI] resolved: its side's plays of a non-ranged
-    /// strike card from the hand requiring the Discipline, due at once.
-    pub(crate) fn as_ranged_play_due(&self) -> Option<(SeatId, Vec<Choice>)> {
-        let c = self.combat.as_ref()?;
-        let Step::ChooseStrike(i) = c.step else {
-            return None;
-        };
-        let side = &c.sides[i];
-        let d = side.as_ranged_due?;
-        let hand = self.virtual_hand(side.seat);
-        let options: Vec<Choice> = self
-            .play_options(side.seat, &c.windows(), None)
-            .into_iter()
-            .filter(|o| crate::plays::strike_as_ranged(&hand, o, side.minion, d))
-            .collect();
-        (!options.is_empty()).then_some((side.seat, options))
-    }
-
     /// Winged Second: its side's strike chosen in the normal pair, the
     /// second chooses its own, its `Side` standing in for the side's
     /// (`CombatCtx::second_swap`); chosen, the side's own put back and the
@@ -4683,11 +4661,7 @@ impl Engine {
         let c = self.combat.as_ref().expect("combat context");
         // Spiritual Guidance's play from the ash heap: its resolution, the
         // impulse not going around (owner, 2026-10-12: rules-qa 67.4).
-        if let Some((seat, options)) = self
-            .ash_play_due()
-            .or_else(|| self.library_play_due())
-            .or_else(|| self.as_ranged_play_due())
-        {
+        if let Some((seat, options)) = self.ash_play_due().or_else(|| self.library_play_due()) {
             return Some(DecisionRequest::new(seat, c.label(), options));
         }
         if c.marking {
@@ -5154,9 +5128,7 @@ impl Engine {
                 target,
             },
         ) = (
-            self.ash_play_due()
-                .or_else(|| self.library_play_due())
-                .or_else(|| self.as_ranged_play_due()),
+            self.ash_play_due().or_else(|| self.library_play_due()),
             choice,
         ) {
             self.announce_play(seat, *card, *mode, *actor, *target, Flow::Combat);
@@ -7836,6 +7808,12 @@ impl Engine {
                 c.sides[i].additional_like = Some(like);
             }
             let dodged = dodged[i] || void[i];
+            // Resilient Mind: the opposing minion is immune to this strike
+            // card's non-damage effects too (rules-qa 126.157).
+            let card_immune = st
+                .immune_to
+                .0
+                .contains(&(*c.sides[i].strike_copy, c.sides[j].minion));
             // Blood of the Cobra: a fixed-damage strike reaches at long range,
             // a hand or melee weapon's damage at close only (RTR 20010711).
             let close_i = close
@@ -8188,12 +8166,12 @@ impl Engine {
                 }
                 // Argent Baton: life burned, not damage.
                 StrikeKind::BurnLife { n } => {
-                    if !dodged {
+                    if !dodged && !card_immune {
                         life_burns.push((c.sides[j].minion, n));
                     }
                 }
                 StrikeKind::StealBlood { n, ranged } => {
-                    if (ranged || close) && !dodged {
+                    if (ranged || close) && !dodged && !card_immune {
                         let ctx = crate::state::PrintedCtx {
                             opponent: Some(c.sides[j].minion),
                             card: c.sides[i].strike_play,
@@ -8215,24 +8193,28 @@ impl Engine {
                     }
                 }
                 StrikeKind::TorporOrBurn => {
-                    if close && !dodged {
+                    if close && !dodged && !card_immune {
                         c.sides[j].sent_to_torpor = true;
                     }
                 }
                 StrikeKind::Corrupt => {
-                    if close && !dodged {
+                    if close && !dodged && !card_immune {
                         corrupts.push(i);
                     }
                 }
                 // Taken as the round's damage is done (`apply_damage`).
                 StrikeKind::StealOpponent { at_most } => {
-                    if close && !dodged {
+                    if close && !dodged && !card_immune {
                         c.sides[i].steals_opponent = Some(at_most);
                     }
                 }
                 // Coma: a vampire only, wounded as it is sent.
                 StrikeKind::Torpor { skip_unlock } => {
-                    if close && !dodged && st.minions[c.sides[j].minion.index()].is_vampire() {
+                    if close
+                        && !dodged
+                        && !card_immune
+                        && st.minions[c.sides[j].minion.index()].is_vampire()
+                    {
                         c.sides[j].sent_to_torpor = true;
                         let w = c.sides[i].strike_source;
                         if source_rider(st, w, Effect::TransfersToTorporedOpponent) {
@@ -8257,7 +8239,7 @@ impl Engine {
                             }
                         }
                     }
-                    if reaches {
+                    if reaches && !card_immune {
                         if let Some(w) = c.sides[i].strike_weapon {
                             let wc = &st.cards[w.index()];
                             // A dodge spares no retainer (rulebook "Dodge";
@@ -8277,7 +8259,7 @@ impl Engine {
                     }
                 }
                 StrikeKind::StealEquipment => {
-                    if !dodged && close {
+                    if !dodged && !card_immune && close {
                         if let Some(w) = c.sides[i].strike_weapon {
                             let wc = &st.cards[w.index()];
                             if wc.present() && wc.host == Some(c.sides[j].minion) {
@@ -11101,7 +11083,6 @@ impl Engine {
                 let second = c.sides[1 - i].second;
                 let s = &mut c.sides[i];
                 s.set_strike(Some(k));
-                s.as_ranged = s.as_ranged_due.take().is_some();
                 s.strike_play = Some((play.card, play.mode));
                 s.strike_copy = play.copy;
                 s.toll_due = !card;
@@ -11955,7 +11936,6 @@ impl Engine {
             Effect::AggravatedNextHandOrMeleeStrike => c.sides[i].aggravate_next_hm = true,
             Effect::AggravatedMeleeThisCombat => c.sides[i].aggravated_melee_combat = true,
             Effect::StrikePlusNormalX => c.sides[i].strike_extra_normal = play.x,
-            Effect::PlayStrikeFromHandAsRanged(d) => c.sides[i].as_ranged_due = Some(d),
             Effect::LiquefyOnHit(n) => c.sides[i].liquefy_rider = Some(n),
             Effect::DistillOnHit(n) => c.sides[i].distill_rider = Some(n),
             Effect::DiablerizeOnHit => c.sides[i].diablerie_rider = true,

@@ -362,6 +362,7 @@ pub fn table(seed: u64, slice: &[&str], extra: &[&str]) -> Engine {
             copy: Default::default(),
             owner: SeatId(rng.below(4) as u8),
             controller: SeatId(rng.below(4) as u8),
+            controller_override: Default::default(),
             host: None,
             body: None,
             mode: 0,

@@ -517,6 +517,31 @@ impl Engine {
         out
     }
 
+    /// Playable non-ranged strike `(card, mode, target)` triples from `seat`'s
+    /// real hand requiring `disc` for `actor` (Blood of the Cobra [QUI];
+    /// owner, rules-qa 131.5).
+    pub(crate) fn strike_from_hand_targets(
+        &self,
+        seat: SeatId,
+        actor: MinionId,
+        disc: &str,
+    ) -> Vec<(u16, u8, Target)> {
+        let Some(c) = self.combat.as_ref() else {
+            return Vec::new();
+        };
+        let hand = self.virtual_hand(seat);
+        self.play_options(seat, &c.windows(), None)
+            .into_iter()
+            .filter(|o| strike_as_ranged(&hand, o, actor, disc))
+            .filter_map(|o| match o {
+                Choice::Play {
+                    card, mode, target, ..
+                } => Some((hand[card as usize].0, mode, target)),
+                _ => None,
+            })
+            .collect()
+    }
+
     /// `mode` of `card` plays from an ash heap at once (Spiritual Guidance,
     /// Reality Mirror): whether a card it would play is playable by `seat`
     /// in `windows` now (`played` the card whose as-played window it is),

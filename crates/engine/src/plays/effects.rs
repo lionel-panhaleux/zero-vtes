@@ -1357,6 +1357,7 @@ impl Engine {
                             hand_or_burn: false,
                             no_hand: false,
                             library_only: false,
+                            by_card: true,
                         });
                     if let (Some(from), n @ 1..) = (ctx.actor, blood_from_sire) {
                         self.interrupts.push(crate::draws::Interrupt::MayMoveBlood {
@@ -2396,6 +2397,53 @@ impl Engine {
                     }
                 }
             }
+            // Blood of the Cobra [QUI]: named strike played by Cobra, not in
+            // the normal way (no as-played cancel window; owner, rules-qa
+            // 131.5).
+            Effect::PlayStrikeFromHandAsRanged(d) => {
+                let Some((card, mode)) = ctx.named else {
+                    unreachable!("a ranged strike without its named card");
+                };
+                let actor = ctx.actor.expect("actor");
+                let inner_target = ctx.chosen_card.map_or(Target::None, Target::Card);
+                let side = self.combat.as_ref().and_then(|c| c.side_of_minion(actor));
+                if let Some(side) = side {
+                    self.combat.as_mut().unwrap().sides[side].chosen = false;
+                    let ok = self.strike_from_hand_targets(s, actor, d).contains(&(
+                        card,
+                        mode,
+                        inner_target,
+                    ));
+                    let probe = PlayCtx {
+                        discounts: ctx.discounts,
+                        once_off: ctx.once_off,
+                        locker: ctx.locker,
+                        reducer: ctx.reducer,
+                        blood_payer: ctx.blood_payer,
+                        blood_locker: ctx.blood_locker,
+                        ..PlayCtx::new(s, card, mode, Some(actor), inner_target, 0)
+                    };
+                    if ok && self.affordable_with_discounts(&probe) {
+                        let hand = &mut self.state.seats[s.index()].hand;
+                        if let Some(i) = hand.iter().position(|&c| c == card) {
+                            let (_, copy) = hand.take(i);
+                            let inner = PlayCtx {
+                                copy: crate::copies::Untracked(copy),
+                                ..probe
+                            };
+                            self.record_play_limits(s, card, mode, Some(actor));
+                            self.resolve_play(inner, &mut []);
+                            if let Some(c) = self.combat.as_mut() {
+                                if let Some(si) = c.side_of_minion(actor) {
+                                    c.sides[si].as_ranged = true;
+                                }
+                            }
+                            return;
+                        }
+                    }
+                    self.combat.as_mut().unwrap().sides[side].chosen = true;
+                }
+            }
             // Summon Spirit Beast: put in play, not employed (LSJ 20100204):
             // no requirement, the inferior version.
             Effect::AshRetainersOnActor { next_own_phase } => {
@@ -2530,7 +2578,15 @@ impl Engine {
             Effect::TakeControlOfTargetCard => {
                 if let Target::Card(c) = ctx.target {
                     if self.state.cards[c.index()].present() && self.state.card_controller(c) != s {
+                        let k = &self.state.cards[c.index()];
+                        let hosted_other = k.host.is_some()
+                            && k.body.is_none()
+                            && !(self.state.is_retainer(c) || cards::is_equipment_in_play(k.card));
                         self.give_card_control(c, s);
+                        if hosted_other {
+                            self.state.cards[c.index()].controller_override =
+                                crate::state::Sparse(1);
+                        }
                     }
                 }
             }
@@ -2553,7 +2609,12 @@ impl Engine {
                         v.is_vampire() && v.owner == s
                     });
                     if self.state.card_controller(c) != s && !(held && k.host.is_some()) {
+                        let hosted_other = k.host.is_some() && k.body.is_none() && !held;
                         self.give_card_control(c, s);
+                        if hosted_other {
+                            self.state.cards[c.index()].controller_override =
+                                crate::state::Sparse(1);
+                        }
                     }
                     if held && !on_own_vampire {
                         let purpose =
@@ -2613,7 +2674,9 @@ impl Engine {
                     let (capacity, _) = self.state.slot_vampire(s, i);
                     if self.state.seats[s.index()].uncontrolled[i].counters >= capacity {
                         let m = self.slot_to_ready(s, i);
-                        self.entry_tolls(s, m);
+                        if self.entry_tolls(s, m) {
+                            self.oust(s);
+                        }
                     }
                 }
             }
@@ -3859,7 +3922,9 @@ impl Engine {
             Effect::PickedUncontrolledToReady => {
                 if let Some(i) = self.picked_uncontrolled(ctx) {
                     let m = self.slot_to_ready(s, i);
-                    self.entry_tolls(s, m);
+                    if self.entry_tolls(s, m) {
+                        self.oust(s);
+                    }
                 }
             }
             Effect::SearchLibraryToResearch(n) => {
@@ -5108,6 +5173,7 @@ impl Engine {
                 let (s, than) = (ctx.seat, ctx.actor.expect("the acting vampire"));
                 let mut taken: Vec<u8> = Vec::new();
                 let mut members = Vec::new();
+                let mut oust = false;
                 for &(k, card) in ctx.commanded.iter().flatten() {
                     let i = k - taken.iter().filter(|&&t| t < k).count() as u8;
                     let here = self.state.seats[s.index()]
@@ -5117,10 +5183,13 @@ impl Engine {
                     if here && self.commandable(s, than).contains(&i) {
                         taken.push(k);
                         let m = self.slot_to_ready(s, i as usize);
-                        self.entry_tolls(s, m);
+                        oust |= self.entry_tolls(s, m);
                         self.state.gain_blood(m, blood);
                         members.push(m);
                     }
+                }
+                if oust {
+                    self.oust(s);
                 }
                 self.state.commands.push(crate::state::Command {
                     seat: s,

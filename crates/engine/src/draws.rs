@@ -487,6 +487,9 @@ pub enum Interrupt {
         no_hand: bool,
         /// From the library only (Husamettin).
         library_only: bool,
+        /// Put in play by a card (not rulebook diablerie): triggers
+        /// Methuselah-keyed master plays (owner, rules-qa 131.4).
+        by_card: bool,
     },
     /// Learjet, Ira Rivers, Duality: `seat` may draw an additional card
     /// (`DrawLibrary`), the hand then discarded down; or pass.
@@ -2162,6 +2165,7 @@ impl Engine {
                                 hand_or_burn: false,
                                 no_hand: false,
                                 library_only: false,
+                                by_card: true,
                             },
                         );
                         self.state.gain_blood(m, bank_blood);
@@ -7855,7 +7859,13 @@ impl Engine {
                 self.interrupts.remove(0);
                 if let Some(i) = self.state.chosen_slot(card) {
                     let m = self.slot_to_ready(seat, i);
-                    self.entry_tolls(seat, m);
+                    if self.entry_tolls(seat, m) {
+                        if seat == self.state.active {
+                            self.oust_and_pass(seat);
+                        } else {
+                            self.oust(seat);
+                        }
+                    }
                 }
             }
             (Interrupt::MayReadyChosen { .. }, Choice::Pass) => {
@@ -8285,6 +8295,7 @@ impl Engine {
                 let copy = self.take_from_zone(seat, Zone::Hand, card);
                 self.put_on_minion(seat, card, copy, minion);
                 self.replace(seat, 1, None);
+                self.others_master_draws_for(seat, card);
             }
             (Interrupt::LookedToHand { seat, .. }, Choice::Pass) => {
                 self.interrupts.remove(0);
@@ -8512,7 +8523,26 @@ impl Engine {
                     None => {
                         let count = (rest + draws) as usize;
                         let taken = self.replacements_taken(seat, except, count);
-                        self.replace(seat, count, except);
+                        let research = {
+                            let st_seat = &mut self.state.seats[seat.index()];
+                            let k = st_seat
+                                .research_holds
+                                .0
+                                .iter()
+                                .filter(|&&r| r == at)
+                                .count();
+                            st_seat.research_holds.0.retain(|&r| r != at);
+                            if st_seat.research.is_empty() {
+                                0
+                            } else {
+                                k.min(count)
+                            }
+                        };
+                        for _ in 0..research {
+                            self.interrupts
+                                .push(Interrupt::ReplaceFromResearch { seat, except });
+                        }
+                        self.replace(seat, count - research, except);
                         let due = self.state.seats[seat.index()]
                             .take_held_draws(at, jet.min(rest + draws) as usize);
                         self.offer_held_draws(seat, due, count - taken);
@@ -8854,6 +8884,7 @@ impl Engine {
                             {
                                 self.enter_library_contest(id);
                             }
+                            self.others_master_draws_for(s, card);
                         }
                     }
                     // The crypt's copy if there is one (as Legacy's merge).
@@ -8890,6 +8921,7 @@ impl Engine {
                     hand_or_burn,
                     no_hand,
                     library_only,
+                    by_card,
                 },
                 c,
             ) => {
@@ -8901,6 +8933,9 @@ impl Engine {
                             let copy = self.take_from_zone(s, zone, card);
                             self.put_on_minion(s, card, copy, minion);
                             self.replace(s, 1, None);
+                            if by_card {
+                                self.others_master_draws_for(s, card);
+                            }
                         }
                         _ => {
                             if self.state.minions[minion.index()].present() {
@@ -8925,6 +8960,7 @@ impl Engine {
                                 hand_or_burn,
                                 no_hand,
                                 library_only,
+                                by_card,
                             },
                         );
                     }
@@ -8932,6 +8968,9 @@ impl Engine {
                     // 6.8).
                     if zone == Zone::Hand {
                         self.replace(s, 1, None);
+                    }
+                    if by_card {
+                        self.others_master_draws_for(s, card);
                     }
                     if left > 1 {
                         return;
@@ -10222,6 +10261,7 @@ impl Engine {
                         hand_or_burn: false,
                         no_hand: false,
                         library_only: false,
+                        by_card: true,
                     },
                 );
             }
@@ -11079,6 +11119,7 @@ impl Engine {
                 if zone == Zone::Hand {
                     self.replace(seat, 1, None);
                 }
+                self.others_master_draws_for(seat, card);
             }
             // Put on: no cost, no fetch of its own; a hand card replaced
             // (spec §6.8.3).
@@ -11614,6 +11655,7 @@ impl Engine {
         self.note_pool_burned(seat);
         let placed = crate::state::CardInPlay::entering(card, copy, seat, Some(minion), 0);
         self.place_now(placed, crate::plays::ModeLayers::Push, false);
+        self.others_master_draws_for(seat, card);
         if pool > 0 && self.state.seats[seat.index()].pool <= 0 {
             self.acting_pool_out(seat);
         }

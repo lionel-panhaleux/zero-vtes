@@ -614,11 +614,12 @@ sources to the engine's conventions.
   (`Effect::UnlockHost`, `HostBurnBloodToUnlock`) unlocks its bearer only once
   every other such card on it was paid this phase (`Engine::unlock_released`:
   two Nightmare Curses, 2 pool), a clan's hold too
-  (`Modifier::ClanDoesNotUnlock`, Children of Osiris: its
-  `Effect::TargetBurnsBloodToUnlock` once per Ministry a phase,
-  `Limit::PerPhaseEachTarget` keyed in `GameState::phase_uses_on`). A clan's
-  unlock toll adds to Extortion's (`Modifier::ClanBloodToUnlock`, Whispers of
-  the Nictuku); an unlock rider on the active Methuselah's vampires of a clan
+  (`Modifier::ClanDoesNotUnlock`, Children of Osiris: paying any one copy's
+  `Effect::TargetBurnsBloodToUnlock` satisfies all copies of that card,
+  rules-qa 131.1; once per Ministry a phase, `Limit::PerPhaseEachTarget` keyed
+  in `GameState::phase_uses_on`). A clan's unlock toll adds to Extortion's
+  (`Modifier::ClanBloodToUnlock`, Whispers of the Nictuku); an unlock rider on
+  the active Methuselah's vampires of a clan
   (`Effect::ActiveClanBurnsBloodElseLocked`, Cultivated Blood Shortage);
   Obsession's `Effect::BurnHostUnlessUnlockPaid` beside Kindred Society Games'
   move. The rulebook burn option is a discard in any unlock phase
@@ -961,10 +962,11 @@ sources to the engine's conventions.
   Vitality [val], Healing Touch [OBE], …) is a rescue to every reader
   (`ActionCtx::is_rescue`; bearer modifiers `during` a rescue through
   `bearer_kind`; Ritual Goblet's `RescuedFromTorpor`; Boss Callihan's bar in
-  `free_action_options`); its card cost takes `rescue_discount`
-  (`action_card_cost`); resolved, `Engine::rescue_clots` and
-  `Engine::rescued` (Saulot's gain, `HostRescuesYours` riders) as the
-  rulebook rescue's `rescue_apply` (rules-qa 124.204).
+  `free_action_options`); its card cost takes both `rescue_discount` and
+  rescue surcharges (`Stat::RescueCost`, `torpid_surcharge` in
+  `action_card_cost`; rules-qa 124.204, 131.2); resolved,
+  `Engine::rescue_clots` and `Engine::rescued` (Saulot's gain,
+  `HostRescuesYours` riders) as the rulebook rescue's `rescue_apply`.
 - Directedness is `ActionCtx::directed_seat`: bleed target; rescue/diablerie of
   another's vampire; a minion, seat or card target's controller unless the acting
   Methuselah (a card target never makes the action directed at its minion). The
@@ -2552,12 +2554,14 @@ sources to the engine's conventions.
   `AggravatedMeleeThisCombat`: Blood Agony); press-step damage on any minion
   each round (`PressDamageIfClose { each_round, vampire_only }` into
   `Side::press_damage`: Dagon's Call), Dam the Heart's River's +1 on the press
-  step's damage (`press_step_damage`); a strike card from hand played as if
-  ranged (`Effect::PlayStrikeFromHandAsRanged`, `Side::as_ranged_due` /
-  `as_ranged`, `Engine::as_ranged_play_due`; `plays::strike_as_ranged` also
-  masks the card with none to play: its hand or melee damage at close only,
-  no hand strike: Blood of the Cobra); X normal damage beside an aggravated
-  strike, Dam once (`StrikePlusNormalX`), X discards at random replaced
+  step's damage (`press_step_damage`); a strike card from hand named at
+  announcement (`Terms::StrikeFromHand`) and played as if ranged by the
+  resolving card with no second as-played cancel window
+  (`Effect::PlayStrikeFromHandAsRanged`, `Side::as_ranged`;
+  `plays::strike_as_ranged` also masks the card with none to play: its hand or
+  melee damage at close only, no hand strike: Blood of the Cobra, rules-qa
+  131.5); X normal damage beside an aggravated strike, Dam once
+  (`StrikePlusNormalX`), X discards at random replaced
   (`ActorDiscardsXAtRandom`, `Terms::XBloodWithinHand`: Eruption of Vitae);
   aggravated as normal in combat only (`Stat::AggravatedAsNormalInCombat`:
   Elemental Stoicism); a diablerie canceled or its diablerist burned by its
@@ -3423,17 +3427,20 @@ CryptAlly}`.
 - Control: `CardInPlay.controller` is state; `GameState::card_controller` routes
   a minion card to its host's controller, a master card stays its player's
   (rules-qa 7.5) but a trophy on a vampire (Trophies, below) and a stolen
-  one (`GameState::take_card`, every steal of a card: Ethan Locke, Absorb
-  the Mind [MYT]; advanced rules §6.3.3), `Effect::StillYours` keeps a card its
-  player's on another's minion. `Engine::give_card_control` / `give_location` (a
-  location on a minion moves onto a minion of the new controller that can hold
-  it, a torpid one too, else burns: rules-qa 88.9). The Admonitions passes in
-  its controller's discard phase, a due (`Effect::PassesToSect`:
-  counter-clockwise, its controller last, else burned). A card entering play
-  (`place_now`) fires the other cards' `Hook::LabelEntersPlay` riders for each
-  of its labels (a watchtower burns for another). A once-each-turn bonus records
-  its turn on the card (`CardInPlay::spent_turn`: Harvest Rites, spent in
-  `GameState::hunt_blood`, a hunt at capacity too: rules-qa 89.1).
+  one (`GameState::take_card`, every steal of a card: Ethan Locke, Absorb the
+  Mind [MYT]; advanced rules §6.3.3), `Effect::StillYours` keeps a card its
+  player's on another's minion, and `CardInPlay::controller_override` overrides
+  host-derived control when a hosted non-equipment/non-retainer card is stolen
+  in place (Shepherd's Innocence, rules-qa 131.3). `Engine::give_card_control`
+  / `give_location` (a location on a minion moves onto a minion of the new
+  controller that can hold it, a torpid one too, else burns: rules-qa 88.9).
+  The Admonitions passes in its controller's discard phase, a due
+  (`Effect::PassesToSect`: counter-clockwise, its controller last, else
+  burned). A card entering play (`place_now`) fires the other cards'
+  `Hook::LabelEntersPlay` riders for each of its labels (a watchtower burns for
+  another). A once-each-turn bonus records its turn on the card
+  (`CardInPlay::spent_turn`: Harvest Rites, spent in `GameState::hunt_blood`,
+  a hunt at capacity too: rules-qa 89.1).
 - A master: Discipline put on rather than played (`put_on_minion`: Childe
   of the Revolution, a diablerist) with `Terms::AnyDiscipline` asks its
   Discipline then (`Interrupt::PlacedDiscipline`); one standing for
@@ -4020,7 +4027,9 @@ CryptAlly}`.
   applies).
 - Round 28's looks and bars: `Stat::LooksAfterMaster` (Troglodytia) peeks
   at the hand of a Methuselah who played a master, after its replacement,
-  in `Engine::others_master_draws` beside Sascha Vykos's draw;
+  in `Engine::others_master_draws` / `others_master_draws_for` beside
+  Sascha Vykos's draw (including master cards put in play by another card,
+  rules-qa 131.4; rulebook diablerie excluded via `by_card: false`);
   `Stat::ShowsReferendumReplacements` (Slag) notes what another seat's
   replacements put into its hand during a referendum
   (`Engine::show_referendum_replacements`, from

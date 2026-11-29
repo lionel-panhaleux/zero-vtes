@@ -583,6 +583,7 @@ impl Effect {
             | E::CommandUncontrolled { .. }
             | E::EmployNamed
             | E::EquipNamed
+            | E::PlayStrikeFromHandAsRanged(..)
             // A wake's ally rider, in an action or before it (rules-qa 96.4).
             | E::AllySkipsNextUnlock
             | E::DiscardUpTo(..)
@@ -1187,7 +1188,6 @@ impl Effect {
             | E::AggravatedMeleeThisCombat
             | E::StrikePlusNormalX
             | E::ActorDiscardsXAtRandom
-            | E::PlayStrikeFromHandAsRanged(..)
             | E::ReflectsHandDamageThisRound
             | E::CombatEndsAsDamageLands
             | E::TargetMandatoryContinuePress
