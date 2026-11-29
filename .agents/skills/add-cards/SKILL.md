@@ -13,7 +13,7 @@ All 51 historical sets (`1,820` crypt, `2,372` library, non-banned) are
 implemented. Use this procedure when Black Chantry / VEKN releases a new set or
 promo bundle (`BOARD.md` line via `/intake`).
 
-Read first: `CLAUDE.md`, `docs/engine.md` §2–5, and `docs/rules-digest.md`
+Read first: `AGENTS.md`, `docs/engine.md` §2–5, and `docs/rules-digest.md`
 ("Default readings" and "What counts as X" always).
 
 - **Never from memory.** Read and quote every card text, ruling, and

@@ -49,11 +49,11 @@ Shadows of Berlin, Echoes of Gehenna — plus legacy cards the owner added
 (`EXTRA_CARDS` in `scripts/window_matrix.py`, read by every generator and the
 ledger), and every other card (roadmap objective B), appended after the V5
 tables in batches so existing indices stay put (`ADDED_BATCHES`, merged as
-`ADDED_CARDS`). The script holds the lists; the cards line adds them in
-rounds, set by set (the `add-cards` skill, the cards board).
+`ADDED_CARDS`). The script holds the lists; new sets are added incrementally
+(the `add-cards` skill).
 
-- **The pool's counts**: DESIGN §11's count line (definitions) and the
-  cards board's header (the pool against KRCG's, the TWDA decks in it).
+- **The pool's counts**: DESIGN §11's count line (definitions) and
+  `scripts/coverage.py` (the pool against KRCG's, the TWDA decks in it).
   V5 library by type: Master 124, Combat 63, Action 59, Action Modifier 53,
   Reaction 40, Equipment 23, Event 20, Ally 19, Political Action 19, Retainer 12
   (multi-type cards counted per type).

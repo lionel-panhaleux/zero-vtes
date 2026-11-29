@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """PreToolUse(write_file|edit_file|...): refuse parked-work markers in code.
 
-Antigravity mirror of .claude/hooks/todo-lint.py. Skips KRCG-generated tables.
+Skips KRCG-generated tables.
 """
 
 import json
@@ -53,7 +53,7 @@ def main() -> int:
     reason = (
         f"{path} introduces a parked-work marker:\n  "
         + "\n  ".join(hits[:5])
-        + "\n\nThis repo forbids parked-work markers (CLAUDE.md, docs/principles.md). "
+        + "\n\nThis repo forbids parked-work markers (AGENTS.md, docs/principles.md). "
         "Either do the work now, or run /intake so it becomes a board line."
     )
     print(json.dumps({"decision": "deny", "reason": reason}))

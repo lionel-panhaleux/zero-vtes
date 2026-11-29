@@ -3,7 +3,7 @@
 ## Environments
 
 - **This machine**: trunk-based work in the main checkout on `main`; isolated
-  worktrees under `.claude/worktrees/<name>` for pinned training runs (`pN`),
+  worktrees under `.worktrees/<name>` for pinned training runs (`pN`),
   clean `main` sweeps/harvests, or explicit parallel transitions. Shared-tree
   and shared-machine hazards: [`hazards.md`](hazards.md).
 - **`frankfurt`**: an OVH VPS, 6 vCPU / 12 GB, shared with Archon beta and the
@@ -97,5 +97,4 @@ current documentation — never answer from memory:
   (`resolve-library-id` -> `query-docs`), falling back to `docs.rs` or official
   project docs.
 - **Agent harnesses**: `agy-customizations` / `antigravity-guide` skills or
-  `https://antigravity.google/docs` for Antigravity; `code.claude.com/docs` for
-  Claude Code. Auto-memory outside the repo stays off.
+  `https://antigravity.google/docs`. Auto-memory outside the repo stays off.

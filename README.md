@@ -54,7 +54,7 @@ node crates/server/tests/client.mjs http://127.0.0.1:8040   # plays a game (Node
 The `network` bot profile needs weights (`ZVTES_POLICY`, a `.zvp` file);
 without them the server offers its scripted bots only. Training: `uv sync`, then
 `uv run python -m train.ppo --out runs/<name>` (the training skill,
-`.claude/skills/training/SKILL.md`).
+`.agents/skills/training/SKILL.md`).
 
 ## Contributing
 

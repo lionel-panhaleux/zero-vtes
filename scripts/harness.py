@@ -190,7 +190,7 @@ HEADING = re.compile(r"^#{1,6}\s+(.+?)\s*#*\s*$")
 
 
 def is_page(path):
-    """Every tracked markdown file is a page: docs, CLAUDE.md, AGENTS.md, skills."""
+    """Every tracked markdown file is a page: docs, AGENTS.md, skills."""
     return path.endswith(".md")
 
 
@@ -749,7 +749,7 @@ def stale():
     return 1 if found or wide or short else 0
 
 
-SHIP = ".claude/skills/ship/SKILL.md"
+SHIP = ".agents/skills/ship/SKILL.md"
 OLDER = {"Advisory": "review", "Grading-missed": "reading"}
 
 

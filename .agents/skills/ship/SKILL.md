@@ -18,7 +18,7 @@ Other agents may work this checkout at the same time on their own paths:
 - **A file can change between your read and your edit.** Re-read and re-apply
   your hunk; never overwrite from a stale copy.
 - **No separate worktree by default** unless parallel work overlaps heavily or
-  pins an engine commit for a training run (`.claude/worktrees/<name>`).
+  pins an engine commit for a training run (`.worktrees/<name>`).
 - **Tree-wide mutators run on your paths only** when sharing a dirty checkout
   (`cargo fmt -- <files>`, and check `crates/engine/src` is clean before a
   `GOLDEN_BLESS=1` or table regeneration).

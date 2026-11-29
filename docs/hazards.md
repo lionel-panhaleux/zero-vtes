@@ -358,7 +358,7 @@ review finding); one the code or a page now makes impossible leaves it.
 
 ## The shared tree
 
-Agents work trunk-based in the checkout on `main` (`CLAUDE.md` "Git").
+Agents work trunk-based in the checkout on `main` (`AGENTS.md`).
 
 - A build, a check or a test run compiles every sibling's uncommitted
   edits, not only yours: never revert, format, or clean away edits in
@@ -371,7 +371,7 @@ Agents work trunk-based in the checkout on `main` (`CLAUDE.md` "Git").
 - `git commit -- <file>` takes the whole working file, including any
   sibling hunks in shared files (`BOARD.md`, `docs/`). Diff shared files
   in the same shell call as the commit, or move heavily overlapping work
-  to a temporary worktree under `.claude/worktrees/<name>`.
+  to a temporary worktree under `.worktrees/<name>`.
 - Green checks in a dirty shared tree prove the tree, not your commit:
   depend only on committed code and your own files.
 - The harvest and deep sweeps need `main`'s tip with no edit: run them

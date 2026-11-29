@@ -305,7 +305,7 @@ generators' `--check` (`gen_crypt.py`, `gen_library.py`, `gen_twda.py`).
   the card names, cited with its ruling.
 - Placement timing: `place_now` vs `place_held` is chosen per effect; the
   test asserts the card in play is not `effect_only` and is out of the ash
-  heap (CLAUDE.md).
+  heap (`AGENTS.md`).
 - "Only one" is checked twice by design: a mask from definition data as
   the card is played (`ActorWithout`, `TargetWithout`), a legal no-op as it
   resolves (`holds_its_name`).
@@ -390,7 +390,7 @@ generators' `--check` (`gen_crypt.py`, `gen_library.py`, `gen_twda.py`).
 8. **Unsettled readings**: a reading no ruling settles is implemented and
    recorded as a question in a new rules-qa batch; an issue met on the way
    is fixed in the change, or, clearly outside its line, goes through the
-   `intake` skill (CLAUDE.md "Findings").
+   `intake` skill (`AGENTS.md`).
 9. **Elsewhere**: a new effect is told in `crates/host/src/effects.rs` or
    named in its untold arms (the host does not compile until it is); a new
    `Choice` kind needs its obs slot (§6.21); the checks in `docs/operations.md`
@@ -402,7 +402,7 @@ The owner's policy (2026-10-14, applied to the engine in one pass), for
 every crate and script (owner, 2026-10-22). Code comments are limited to:
 
 - (a) the card's printed text on its definition (every vampire ends with
-  all its text, CLAUDE.md);
+  all its text, `AGENTS.md`);
 - (b) ruling citations on the code they justify (`rules-qa N.M`, `LSJ
   yyyymmdd`, `ANK yyyymmdd`, `PIB …`, `RTR …`, advanced rules §);
 - (c) a one-line "why" where the code cannot say it.

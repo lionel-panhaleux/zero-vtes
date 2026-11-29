@@ -61,7 +61,6 @@ on a date, recurrence, or outside trigger sits in [`../WATCH.md`](../WATCH.md).
   (`mise.toml`), releases and deploys, and documentation lookup sources.
 - [`hazards.md`](hazards.md) — non-local traps by subsystem. Read before
   touching anything it names.
-- Harness: [`../CLAUDE.md`](../CLAUDE.md), [`../AGENTS.md`](../AGENTS.md),
-  `.claude/skills/` (`intake`, `ship`, `upkeep`, `watch-check`, `engine-review`,
-  `add-cards`, `training`, `sc-change`), and `.agents/agents/` (`reviewer`,
-  `mass-edit`, `miner`).
+- Harness: [`../AGENTS.md`](../AGENTS.md), `.agents/skills/` (`intake`, `ship`,
+  `upkeep`, `watch-check`, `engine-review`, `add-cards`, `training`,
+  `sc-change`), and `.agents/agents/` (`reviewer`, `mass-edit`, `miner`).

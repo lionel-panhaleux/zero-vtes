@@ -26,7 +26,7 @@ python3 scripts/window_matrix.py --check data/window-matrix-reviewed.csv
 
 - **Contradictions** — cross-check overlapping pages: `DESIGN.md` vs
   `docs/engine.md` vs `docs/protocol.md` vs `docs/principles.md` vs
-  `CLAUDE.md`.
+  `AGENTS.md`.
 - **Claims stale against code** — sample load-bearing symbol names, file paths,
   counts (`DESIGN.md` §11's definitions line), and CLI commands across `docs/`.
 - **Domain claims** — check KRCG data currency and `../vtes-advanced-rules`
@@ -61,8 +61,8 @@ harness problem, not a code problem.**
 
 ```sh
 git log --since=30.days --format='%h %s%n%(trailers:key=Friction,valueonly)'
-find ~/.claude/projects/"$(pwd | tr / -)" -maxdepth 1 -name '*.jsonl' -mtime -30
 find ~/.gemini/antigravity*/brain -name 'transcript.jsonl' -mtime -30
+find ~/.claude/projects/"$(pwd | tr / -)" -maxdepth 1 -name '*.jsonl' -mtime -30 2>/dev/null
 ```
 
 **Judge.** Group recurring review findings, owner corrections, or rediscovered
@@ -72,7 +72,7 @@ line, a `reviewer` charter line, a `docs/hazards.md` entry, a skill edit, or —
 for a correction repeated twice — a mechanical check in `tests/lint.rs`,
 `scripts/harness.py`, or `.agents/hooks/`.
 
-**Remove.** Walk `CLAUDE.md`, `AGENTS.md`, `docs/principles.md`, the skills,
+**Remove.** Walk `AGENTS.md`, `docs/principles.md`, the skills,
 the agents, and the hooks: propose removal of any rule whose cause is gone or
 that carries no reason. **Nothing joins the harness because it seems useful.**
 

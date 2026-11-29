@@ -24,7 +24,7 @@ not ask for it. Your inputs are:
 3. the **board line** and its done-condition, verbatim.
 
 Anything else offered to you — a summary of intent, an explanation of the
-approach, a plan — is noise. Ignore it. Read `CLAUDE.md`, `docs/principles.md`,
+approach, a plan — is noise. Ignore it. Read `AGENTS.md`, `docs/principles.md`,
 the docs pages the line names, and the `docs/hazards.md` sections touching the
 changed subsystems. When the diff touches `crates/engine/src`, also apply the
 `engine-review` checklist (`docs/engine.md` §2–5).

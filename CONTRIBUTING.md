@@ -1,10 +1,9 @@
 # Contributing
 
 `zero-vtes` is built with AI coding agents working to the rules in
-[`CLAUDE.md`](CLAUDE.md) / [`AGENTS.md`](AGENTS.md),
-[`docs/principles.md`](docs/principles.md), and the skills under
-`.claude/skills/`. Those pages are the contributor's guide for people and
-agents alike; this page is the quick way in.
+[`AGENTS.md`](AGENTS.md), [`docs/principles.md`](docs/principles.md), and the
+skills under `.agents/skills/`. Those pages are the contributor's guide for
+people and agents alike; this page is the quick way in.
 
 ## Where the work is
 

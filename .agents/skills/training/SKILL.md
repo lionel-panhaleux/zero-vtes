@@ -26,7 +26,7 @@ records), and `BOARD.md`.
    `p10` anchor games plus human wins harvested after the served checkpoint's
    launch). New training code carries a pytest in `train/tests/` and passes
    `mise run test`.
-3. **Launch from a pinned worktree** (`.claude/worktrees/pN` at the launch sha,
+3. **Launch from a pinned worktree** (`.worktrees/pN` at the launch sha,
    with its own `uv sync` `.venv` so `uv run` never rebuilds against edits in
    the main checkout) or on a rented RTX 5090 / L40S instance for `p21`–`p23`,
    writing outputs to `runs/<name>`.

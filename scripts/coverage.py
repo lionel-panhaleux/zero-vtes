@@ -4,8 +4,7 @@ tables) against the full KRCG card list, by type and by set; the TWDA decks
 of gen_twda.py's window, those fully in the pool and those kept (`twda.rs`,
 gen_twda.py's rules); and the card ids players asked for, most asked first,
 when a demand file is given.
-The cards board's header quotes its summary (add-cards §1 runs it before
-choosing a round).
+`add-cards` §1 runs it before adding a newly released set.
 
 Banned cards are out of scope (owner, 2026-10-14): counted apart, never as
 missing. A demand file is the server's count of the ids its refusals named

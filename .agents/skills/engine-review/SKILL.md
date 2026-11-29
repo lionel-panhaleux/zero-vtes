@@ -30,7 +30,7 @@ Run before landing any change under `crates/engine/src` except the generated
 
 ## Engine checklist for `reviewer`
 
-Read `CLAUDE.md`, `docs/engine.md` (§2–5 whole, plus §6 for each touched
+Read `AGENTS.md`, `docs/engine.md` (§2–5 whole, plus §6 for each touched
 mechanism), and any cited `rules-qa` items and `data/rulings-v5.csv` rows. For
 each card added or modified, read its definition, its KRCG rulings, and its
 `../vtes-advanced-rules` entry:

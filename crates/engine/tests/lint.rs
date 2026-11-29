@@ -59,7 +59,7 @@ fn literals(src: &str) -> Vec<(usize, String)> {
 }
 
 /// Card names in engine code, each with its reason: everything else a card
-/// prints lives in its definition (CLAUDE.md, docs/engine.md §4). An entry
+/// prints lives in its definition (AGENTS.md, docs/engine.md §4). An entry
 /// no longer found fails as stale.
 const CARD_NAMES_ALLOWED: &[(&str, &str, &str)] = &[
     (
@@ -199,7 +199,7 @@ fn the_edge_is_lost_through_lose_edge() {
 }
 
 /// No to-do markers in the repository's code: work found on the way is
-/// done now or goes on `BOARD.md` through `/intake` (CLAUDE.md,
+/// done now or goes on `BOARD.md` through `/intake` (AGENTS.md,
 /// docs/principles.md). The markers are spelled in pieces so this file passes.
 #[test]
 fn no_todo_in_code() {

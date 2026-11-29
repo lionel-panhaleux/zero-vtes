@@ -1,8 +1,5 @@
 #!/usr/bin/env python3
-"""PostToolUse + PostInvocation: flag touched test files for reviewer attention.
-
-Antigravity mirror of .claude/hooks/test-diff-flag.py.
-"""
+"""PostToolUse + PostInvocation: flag touched test files for reviewer attention."""
 
 import hashlib
 import json
