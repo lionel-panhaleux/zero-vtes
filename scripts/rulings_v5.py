@@ -1,33 +1,5 @@
 #!/usr/bin/env python3
-"""Extract the rulings backlog for the V5 pool from vtes-rulings.
-
-Every ruling in ../vtes-advanced-rules/vtes-rulings/rulings/rulings.yaml that
-is keyed to a V5 card, or that mentions one in braces ({id|name}), becomes a
-row: the P1 "rulings as tests" backlog (DESIGN §7). Rulings are prose with
-provenance, so each row is hand-translated into a scenario test; `status`
-tracks that (empty = not yet):
-
-  test:<fn>        backed by `#[test] fn <fn>` under crates/engine/tests/,
-                   whose doc comment cites the row's references
-  n/a:<reason>     not engine-observable, or the V5 card is incidental
-
-No `blocked:` status: a gap a ruling names is built with its card (six
-rulings sat unapplied behind `blocked:untested` rows until Batch 94).
-
-Regeneration keeps the statuses of unchanged rows (keyed on the full row
-text); a reworded ruling loses its status and is printed as stale, since it
-needs re-verification.
-
-Usage: python3 scripts/rulings_v5.py [path/to/vtes.json] > data/rulings-v5.csv
-       python3 scripts/rulings_v5.py --check data/rulings-v5.csv
-
-`--check` (offline) verifies the ledger against the engine: every row on an
-implemented card (crates/engine/src/cards/defs/ `DEFS`) has a status, and
-no `blocked:` one; an `n/a:` row saying its mentioning card is "not in" the
-pool fails once that card is implemented; every `test:` name is exactly one
-test function whose doc comment cites the references; every test in
-tests/rulings.rs backs at least one row; every line ends CRLF.
-"""
+"""Extract and check the VTES rulings ledger (data/rulings-v5.csv)."""
 import csv
 import os
 import re
@@ -64,11 +36,7 @@ def parse_groups(path):
 
 
 def parse(path):
-    """Yield ((key_id, key_name), ruling_text) from the hand-formatted YAML.
-
-    A group ruling may be a mapping, `overrides:` (card key: its own text)
-    then `text:` (the others'); it is yielded raw, for `split_overrides`.
-    """
+    """Yield ((key_id, key_name), ruling_text) from hand-formatted YAML."""
     key = None
     buf = None
     for line in open(path, encoding="utf-8"):
@@ -143,7 +111,7 @@ def read_rs_dir(path):
 
 
 def implemented():
-    """Printed names of the cards in `DEFS`, from the defs source."""
+    """Printed names of all implemented cards (DEFS, VAMPIRES, MERGED, CRYPT)."""
     src = read_rs_dir(os.path.join(ENGINE, "src", "cards", "defs"))
     # A name may hold escaped quotes ("Felix \"Fix\" Hessian").
     names = {k: v.replace('\\"', '"') for k, v in re.findall(
@@ -170,7 +138,21 @@ def implemented():
         idents += found_here
     missing = [i for i in idents if i not in vnames]
     assert not missing, f"cannot read the printed name of {missing}"
-    return found | {vnames[i] for i in idents}
+    csrc = open(os.path.join(ENGINE, "src", "crypt.rs"), encoding="utf-8").read()
+    cnames = {
+        v.replace('\\"', '"')
+        for v in re.findall(
+            r'CryptCard \{\s*id: \d+,\s*name: "((?:[^"\\]|\\.)*)"', csrc
+        )
+    }
+    return found | {vnames[i] for i in idents} | cnames
+
+
+def in_cards(name, cards):
+    """True if `name` (or its KRCG article-trailing form) is in `cards`."""
+    return name in cards or (
+        name.startswith("The ") and (name[4:] + ", The") in cards
+    )
 
 
 def tests():
@@ -252,7 +234,7 @@ def check(path):
             print(f"{r['card']!r} {r['references']}: unknown status {st!r}")
             bad += 1
         elif (r["via"].startswith("mention in ") and "not in" in st
-              and r["via"][len("mention in "):] in cards):
+              and in_cards(r["via"][len("mention in "):], cards)):
             print(f"{r['card']!r} {r['references']}: {st!r}, but "
                   f"{r['via'][len('mention in '):]} is implemented now: test it")
             bad += 1

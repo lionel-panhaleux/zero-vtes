@@ -344,12 +344,7 @@ below rely on these and do not repeat them.
   (59.4): a hunt stealing blood still takes it, to the blood bank (LSJ
   20010809-1).
 - Hunting grounds are not hunts (§16.2).
-- Round 34's cards: Amadeo +1 blood on every hunt of his, a card's hunt too,
-  from its target (126.22).
-- Round 35's cards: Blanche Hill unlocks after a successful hunt of hers as
-  the action ends, this action's hunt only (127.49); Inbase Discotek,
-  Frankfurt after any vampire's successful hunt, a card's too, a diseased hunt
-  not successful (127.118).
+- Card applications: 126.22, 127.49, 127.118.
 
 ### 3.2 Success, failure, fizzle, cancel (of an action)
 
@@ -411,11 +406,7 @@ below rely on these and do not repeat them.
   bleed" add on top (42.7, 30.5, 44.3).
 - "The current bleed" is the base bleed with printed text, cards borne and
   layers, no action modifier (59.9).
-- Round 32's cards: Frozen Object: [TEM] after a successful bleed of at least
-  1 (124.91).
-- Round 35's cards: Jorge De La Muerte's +1 bleed read against the target
-  after redirects (127.127); Ublo-Satha's +1 bleed for a Brujah bleeding his
-  controller, the target read as the bleed resolves (127.222).
+- Card applications: 124.91, 127.127, 127.222.
 
 ### 3.4 A directed action, and at whom
 
@@ -457,16 +448,12 @@ below rely on these and do not repeat them.
   directed (121.80); Nightmare Curse, Set's Curse, Shell Break and Temptation on
   one's own minion undirected (121.105, 121.138, 121.143, 121.162); Haqim's Law:
   Leadership undirected (121.64).
-- Round 31's cards: Nostoket wounds a ready minion of his predator or prey
-  (122.134).
-- Round 33's cards: Incriminating Videotape's equip choosing a prey's minion
-  is directed at the prey, 121.59's naming aside (125.107); Lifeless Tongues
-  undirected, an ash heap pick (17.2) (125.124).
+- Card applications: 17.2, 121.59, 122.134, 125.107, 125.124.
 - The rulebook Red List hunt and an imbued's burn at another Methuselah's
   minion are directed actions, for every reader of the directed-action bars
   (The Guardian, Rabbat, slaves, Shadowed Eyes) and Daria's surcharge
   (125.15).
-- Round 37: an action directed at a card is also a granted burn or steal of it
+- An action directed at a card is also a granted burn or steal of it
   ("Vampires can steal this location"), its target the card (PIB 20130107):
   Detect Authority, Ensconced, Consecration Rites, Salt of Thoth read it
   (129.3).
@@ -534,9 +521,7 @@ below rely on these and do not repeat them.
 - A card raised to represent an ally (Khazar's Diary's wraith) is nameless,
   contesting nothing (owner) (121.81); Spell of Life's mummies unique by name, a
   vampire in the ash heap once burned (121.148, 121.118).
-- Round 32's cards: Emergency Rations' mortal: an ally or retainer labeled
-  mortal, or an imbued; a ghoul no (87.8) (124.75); Aiyana, The Wolfcatcher:
-  any Methuselah's (Aiyana) (124.4).
+- Card applications: 87.8, 124.4, 124.75.
 
 ### 3.7 Played, put in play, moved, equipped
 
@@ -575,13 +560,7 @@ below rely on these and do not repeat them.
   forced move (a weapon's transfer, Arcane Appraiser's own clause) burns the
   incoming copy (116.6, 116.74). The Becoming's Discipline cards are put, not
   played (116.12).
-- Round 31's cards: Toy Chest Test burns a young Sabbat vampire put in play
-  since last turn (122.197).
-- Round 32's cards: New in Town: entered your ready region during (124.150);
-  Static Virtue moves Aye and Orun in pairs, not played: no cost, requirements
-  unread, a hand card replaced (124.220).
-- Round 35's cards: Grasp the Ghostly a move, not an equip: no cost, the
-  inferior version, its owner kept (127.104).
+- Card applications: 122.197, 124.150, 124.220, 127.104.
 
 ### 3.8 Action modifier, reaction, combat card
 
@@ -607,10 +586,7 @@ below rely on these and do not repeat them.
   ally, equipment, retainer (60.4).
 - Army of Apparitions [chi], a reaction, another Methuselah's ready vampire,
   locked too, never torpid (121.6).
-- Round 32's cards: Ancestor's Insight a reaction reducing a bleed or an
-  action modifier adding one, by mode (124.10).
-- Round 34's cards: Random Patterns' levels each their own card type, its -1
-  intercept needing no need (126.154).
+- Card applications: 124.10, 126.154.
 - A requirement on the card type reads the type the card was played as (D18,
   `played_as`): Iron Heart cancels only a card played as an action modifier, a
   dual card played as a reaction or in combat not; Shape Mastery [PRO],
@@ -631,11 +607,7 @@ below rely on these and do not repeat them.
   stored on another's card stays its owner's (60.19, 67.1).
 - "Owner's uncontrolled region" for a temporarily controlled vampire: the
   region of the Methuselah it would return to (27.7).
-- Round 33's cards: a stolen master Discipline card is controlled by the
-  taker's Methuselah (Absorb the Mind [MYT], Ethan Locke; 7.5 corrected)
-  (125.18).
-- Round 35's cards: Daemonic Possession reads the controller at the burn,
-  whatever ash heap the minion lies in (127.68).
+- Card applications: 7.5, 125.18, 127.68.
 
 ### 3.10 Ready, ready region, unlocked, torpor
 
@@ -699,29 +671,8 @@ D11; the per-card readings: 32.7, 49.5, 69.2, 71.7, 68.10, 70.2, 73.7.
   requirement, any mode; "on themselves" bars only such a card targeting him or
   put on him (owner) (116.56, 116.57). A card Charming Lobby names keeps its
   requirements apart from the action's (116.24, 116.25).
-- Round 31's cards: Infernal Familiar: a counter to play a missing Discipline at
-  basic (122.84); with two grants able to pay (two Familiars, a Familiar and an
-  Amulet of Temporal Perception), the player chooses which pays, copies alike
-  asking nothing (owner) (122.85).
-- Round 32's cards: Kduva's Mask taxes the reactions played using [aus], a
-  dual card only as a reaction (124.127); Pool claim (re-checked each round):
-  no action requiring Necromancy in the pool inflicts damage or burns blood
-  (Chill of Oblivion, Compel the Spirit, Divine Sign, Ex Nihilo, Keystone
-  Kine, Khazar's Diary, Soul Feasting, Whispers from the Dead, Shambling
-  Hordes, Chair of Hades, Death Pact, Release of the Shackled Soul checked;
-  round 36: Release burns an ally or retainer, no damage, no blood, 128.113);
-  Gualtiero's action branch unbuilt until one does (124.102).
-- Round 33's cards: Allonzo Montoya's +1 stealth on actions requiring [ser],
-  123.1's notion (125.22); Anarch Secession and Go Anarch make a vampire
-  Anarch for CrimethInc. (125.25); Mata Hari meets every clan and sect
-  requirement of the card she plays (125.134); Maureen's pool after an action
-  requiring Baali or [dai] (125.135).
-- Round 35's cards: a location requiring a clan is one printing a clan
-  requirement (Al-Ashrad, amber) (127.31); Andrea Giovanni's stealth on an
-  action whose mode or grant requires [nec] (127.37).
-- Round 36's cards: Dartmoor, England's stealth on an action whose played mode
-  requires [ani] or [pro] (D29) (128.37); Meshenka's discount on cards played
-  using [vic] (128.142).
+- Card applications: 122.84, 122.85, 123.1, 124.102, 124.127, 125.22, 125.25,
+  125.134, 125.135, 127.31, 127.37, 128.37, 128.113, 128.142.
 
 ### 3.13 Younger, older
 
@@ -732,15 +683,7 @@ one), 26.8 (younger than the acting vampire), 60.11, 60.13, 71.1.
 - "Younger" than the reacting vampire, an acting ally always: Army of
   Apparitions [CHI], Lost in Translation; Fillip's than the vampire playing it;
   Hard Case's than the blocker (121.6, 121.89, 121.48, 121.65).
-- Round 32's cards: Basilisk's Touch: younger than its player's vampire,
-  checked at play (124.25).
-- Round 34's cards: Terrell Harding steals from any younger vampire, torpid or
-  empty too (126.184).
-- Round 35's cards: Danny Larkshill's strength against a younger vampire,
-  Delilah Monroe's intercept against an older one, read live (127.70); Amisa
-  locks a vampire of capacity 8 or more, read live, torpid too (127.35);
-  Khabar: Loyalty feeds an uncontrolled vampire younger than the actor, by its
-  printed capacity, over capacity allowed (127.133).
+- Card applications: 124.25, 126.184, 127.35, 127.70, 127.133.
 
 ### 3.14 A cost, an effect, a toll
 
@@ -760,12 +703,7 @@ one), 26.8 (younger than the acting vampire), 60.11, 60.13, 71.1.
 - A payment named as the card is played (the removal of two copies,
   Trochomancy's ash heap) is the play's price: not playable without it
   (59.1, 67.7).
-- Round 32's cards: Art's Traumatic Essence [MEL] burns at each announcement
-  and block attempt as an effect, not a toll: an empty vampire still acts
-  (124.17).
-- Round 35's cards: a burn that is a card's cost stays usable once the vampire
-  its effect reaches is gone, for no effect: Baleful Doll, Distant Friend (LSJ
-  20011105) (127.8).
+- Card applications: 124.17, 127.8.
 
 ### 3.15 A title; titled
 
@@ -801,26 +739,14 @@ one), 26.8 (younger than the acting vampire), 60.11, 60.13, 71.1.
   its bearer still a primogen (116.92).
 - Haqim's Law: Judgment's "considered chosen" Banu Haqim are seen by every
   contract reader (121.63).
-- Round 32's cards: Belonging Grants Protection: 'requires a ready magaji':
-  the actor's effective title (124.30).
-- Round 33's cards: Anarch Secession turns a city title into Baron of that
-  city, Vlad Tepes's city made up or held in play (PIB 20150306), another
-  title dormant (125.25); Count Germaine reads an effective title (125.56);
-  Mata Hari titled in the sect she plays as (125.134).
+- Card applications: 124.30, 125.25, 125.56, 125.134.
 - A vampire "becomes" a title holder when the title becomes effective for him:
   an uncontested gain, a title contest released to him, or every rival leaving
   the contest; a title taken contested fires nothing (owner, 2026-11-20; 76.3):
   Damaskenos; a released contested title card gives its title again (126.8,
   126.60, 126.61).
-- Round 35's cards: Gustav Mallenhous reads the effective bishop or archbishop
-  title, live (125.108) (127.106); Thrones Crumble the effective title, live
-  (127.214); a contract is any card whose type line says so: Violation of
-  Trust (113.149) (127.230).
-- Round 36's cards: a merge is one of the ways a title becomes effective,
-  entering the title's contest when another vampire claims it (128.2); Sela (G2)
-  fires as her archbishop title becomes effective, never on one she held (LSJ
-  20031117) (128.147); Vasantasena's untitled table and Sarah Brando's and
-  Rigby's bishops read the effective title, live (128.150, 128.146, 128.143).
+- Card applications: 113.149, 125.108, 127.106, 127.214, 127.230, 128.2,
+  128.143, 128.146, 128.147, 128.150.
 
 ### 3.16 "The same action"
 
@@ -848,10 +774,7 @@ rulebook actions by kind and target for card texts (23.2). §8.5.
   once the equipment left the actor (76.9).
 - "Weapon, gun." on the type line is a gun (116.10, 116.11). "A haven" is a card
   labelled Haven (Brick Laying, Lynn Thompson) (116.18, 116.116).
-- Round 32's cards: Kerrie: 'Ranged weapons' are weapons with a ranged strike
-  (64.2) (124.128).
-- Round 33's cards: Polaris Coach a haven and a vehicle, one haven a vampire
-  (89.10) (125.165).
+- Card applications: 64.2, 89.10, 124.128, 125.165.
 - A card saying it is a melee weapon, on its type line or in its text (Weighted
   Walking Stick, Cleave), is one for every reader, and no other is: Talbot's
   Chainsaw, a fixed-damage strike printing no "melee", is none, usable under
@@ -860,8 +783,7 @@ rulebook actions by kind and target for card texts (23.2). §8.5.
   Death) and takes the melee weapon damage bonuses: Gas-Powered Chainsaw; Rowan
   Ring's torpor strike takes Baal's Bloody Talons and Strike at the True Flesh
   (126.6, 126.79, 126.167).
-- Round 34's cards: Hawg a press each combat, the bearer read live, never a
-  second vehicle (126.88).
+- Card applications: 126.88.
 
 ### 3.18 Ash heap cards, card kinds
 
@@ -871,10 +793,7 @@ rulebook actions by kind and target for card texts (23.2). §8.5.
 - An ally with no card (a token) costs 0 (71.2).
 - Scarlet Lore's "minion card": any library card but a master or an event; Lord
   Ephraim's "action card": every action card type (113.132, 113.24).
-- Round 32's cards: Emergency Rations: any ash heap, undirected (124.75);
-  Resurrection takes a card burned from play since its player's last turn,
-  named as played; put in play basic, unlocked; Charnas the Imp declined off
-  its employer counts as burned from play (124.191).
+- Card applications: 124.75, 124.191.
 
 ### 3.19 A frenzy card "played on"
 
@@ -885,8 +804,7 @@ minion. Its strength bonus is a frenzy effect like the rest (70.16).
 - Bloodlust's Frenzy is played on each chosen minion, not its actor: a
   frenzy-immune pick not offered, a frenzy-immune actor may still play it, the
   cancels "played on this vampire" read the picks (121.14).
-- Round 32's cards: Devil-Channel: Back and Hands played on their own vampire
-  (question 12; Feet, 109.11) (124.63).
+- Card applications: 109.11, 124.63.
 
 ### 3.20 Damage "successfully inflicted"; strike damage; environmental
 
@@ -916,34 +834,9 @@ minion. Its strength bonus is a frenzy effect like the rest (70.16).
   use is its environmental damage, through a dodge (owner) (116.41); a
   weapon's own damage on its bearer, Burst of Sunlight's on its striker,
   environmental (116.117, 116.22).
-- Round 30: Cobra Fangs, Sympathetic Agony and the Target aims' clauses on
-  damage successfully inflicted (121.24, 121.155, 121.158); Mayaparisatya's
-  opposing weapons "inflict no damage": not inflicted, not an immunity, so
-  Revelation of Wrath and Haymaker count none (121.95); Revelation of Wrath
-  counts only the opposing minion's strikes on this vampire, prevented or immune
-  counting, never its retainers' or environmental damage (owner) (121.133).
-- Round 31's cards: Kraken's Kiss counts damage landed after prevention, from
-  its play (122.97); Sunrise Service's aggravated damage sends a ready vampire
-  to torpor (122.187).
-- Round 32's cards: Legend of the Leopard's 1 damage out of combat,
-  environmental, no prevention step (65.2) (124.134); Basilisk's Touch counts
-  hand-strike damage neither dodged, prevented nor ignored by immunity
-  (116.138), every hand strike of the round (124.25); Crawling Chamber [VIS]:
-  environmental 1R in each press step, preventable, none once the combat ended
-  (124.54); Spike-Thrower's hit on a vampire, successfully inflicted, skips
-  its next unlock (124.215); Conscripted Statue: [vis]'s close-range damage
-  environmental (124.52); Transfusion [THN] counts strike damage successfully
-  inflicted over a combat (124.236).
-- Round 34's cards: Lessons in the Steel after damage successfully inflicted on
-  its vampire this round, any source, untimed after the round's damage; its
-  press this round (126.112).
-- Round 36's cards: Blood of Acid's damage environmental, equal to what the
-  opposing strikes successfully inflict, after their preventions, preventable
-  itself, landing at once (128.6); Twisting the Knife's point the minion's own,
-  neither environmental nor the strike's, preventable alone, not aggravated with
-  it (LSJ 20030104) (128.23); Body of Sun's damage on its striker environmental,
-  through a dodge, the printed amount (128.8); Shade's damage the retainer's,
-  through a dodge (128.81).
+- Card applications: 65.2, 116.138, 121.24, 121.95, 121.133, 121.155, 121.158,
+  122.97, 122.187, 124.25, 124.52, 124.54, 124.134, 124.215, 124.236, 126.112,
+  128.6, 128.8, 128.23, 128.81.
 
 ### 3.21 The acting minion, the opposing minion
 
@@ -965,18 +858,7 @@ after a hand size increase is not (8.3). §19.1.
 - Lorenzo Detuono's replacement at Amaranth's moment, the first replacement
   averting the others; it takes an ally about to burn, and a vampire about to be
   burned (owner) (121.87, 121.88).
-- Round 31's cards: Abandoning the Flesh removes a burning vampire; a diablerie
-  unsuccessful (122.1); not offered while a standing replacement applies
-  (Charigger's, Byzar's own, the Book's), which applies instead (owner) (122.2).
-- Round 32's cards: Consume the Dead removes a burning minion or retainer
-  during another Methuselah's action, never at a diablerie's or a blood hunt's
-  burn, nor beside a standing replacement (124.53).
-- Round 36's cards: Reform Body replaces a burn as a combat card or a reaction
-  only, never outside an action or combat (LSJ 20041022), never a contest's burn
-  (128.21); Guardian Ghoul replaces any burn of its controller's location by
-  another Methuselah's card, an unpaid Conquest of Humanity (the event's
-  player's card, not the chooser's: owner, 2026-11-28) and a location emptied
-  of its last counter included (LSJ 20001121) (128.43).
+- Card applications: 122.1, 122.2, 124.53, 128.21, 128.43.
 
 ## 4. Card text and how it reads
 
@@ -1061,9 +943,7 @@ limit:
   Goldman and Nahum Enosh once each unlock phase; Federico di Padua once each
   combat (113.26, 113.41, 113.36, 113.20, 113.33, 113.27, 113.34, 113.30,
   113.15).
-- Round 32's cards: Recurring Contemplation once a turn across the table, a
-  canceled play counted (124.185); Speak with Spirits [SPI] burns 1 blood once
-  this action for +1 intercept, as Eyes of the Wild (79.1) (124.214).
+- Card applications: 79.1, 124.185, 124.214.
 
 ### 4.3 Live reading and fixed amounts
 
@@ -1085,13 +965,7 @@ limit:
 - Read twice where the card is read twice: Malabranca's "if your prey has
   more pool" as announced and as resolved (70.21); Fiendish Tongue's clan as
   the bleed succeeds and again in the discard phase (54.5).
-- Round 31's cards: Slave Auction holds a blood per Methuselah, fixed as played
-  (122.180).
-- Round 33's cards: per-count votes counted again to the tally, plain and
-  title votes fixed at the cast (125.1, 125.224).
-- Round 35's cards: copies of a card with no printed limit each apply their
-  effect: two King of the Mountain [FOR] reflect a hand strike twice (126.41,
-  LSJ 19970707) (127.18).
+- Card applications: 122.180, 125.1, 125.224, 126.41, 127.18.
 
 ### 4.4 Requirements
 
@@ -1155,23 +1029,8 @@ limit:
   play (advanced rules §1.6.5); Enticement not offered without the Edge (owner);
   Community Justice's Independent or Anarch re-checked as it resolves (121.28,
   121.37, 121.26).
-- Round 32's cards: Hanging Fermata: 'during your last turn' its player's
-  previous turn, a canceled play counted (D27) (124.105); A vampire bearing a
-  Path card (The Path of Tears, The Path of the Scorched Heart, Path of the
-  Void: RTR 20250612, owner, 129.1) follows a path: no Sabbat path offered,
-  no other Path card (124.166); the other "Path" cards make no vampire
-  follow one (129.1); Phagian lends basic Necromancy to his controller's
-  vampires for one more blood, a cost; with another grant the player picks
-  (124.169).
-- Round 33's cards: Shared Strength lends Fortitude 'as if': its plays only,
-  one missing requirement of a combo (125.191); Tatiana Stepanova plays Brujah
-  and Gangrel cards normally only (106.20) (125.205); Mata Hari plays as any
-  sect and clan for the card she plays, her Methuselah's master cards too; an
-  in-play chooser never takes her for playing as the clan (125.134).
-- Round 34's cards: Matteus, Flesh Sculptor meets an archbishop-or-cardinal
-  requirement, an either/or included, for that card only, the blood burned as
-  he plays it, kept if blocked or canceled, offered when already titled (LSJ
-  20090722, LSJ 20020223) (126.126).
+- Card applications: 106.20, 124.105, 124.166, 124.169, 125.134, 125.191,
+  125.205, 126.126, 129.1.
 
 ### 4.5 Discipline layouts and modes
 
@@ -1205,15 +1064,8 @@ limit:
   keeps [nec]'s single move; Divine Image both levels as announced (121.174,
   121.145, 121.30). Blood Awakening a reaction or a modifier by who plays it
   (121.12).
-- Round 31's cards: Haven Affinity: a blocking Tzimisce plays its combat cards
-  at superior (122.74); Infernal Pact plays a chosen Discipline at superior
-  (122.86).
-- Round 32's cards: Glare of Lies a combo, both Disciplines (124.97).
-- Round 34's cards: Ian Forestal's printed grant meets one requirement of a
-  combo card at most, no Infernal Familiar counter beside it (122.84, 122.85),
-  and only Master: Discipline cards raise him to superior (126.91).
-- Round 35's cards: Madman's Quill and Soul Painting combination cards
-  (127.142, 127.197).
+- Card applications: 122.74, 122.84, 122.85, 122.86, 124.97, 126.91, 127.142,
+  127.197.
 
 ### 4.6 Bars, immunities, "cannot"
 
@@ -1259,27 +1111,8 @@ limit:
 - Arnulf Jormungandrsson's bar: from any attempt, a forced one too, to the
   action's end, the acting minion only, outliving him; "requiring X" by the mode
   played, a combo barred on any barred tag (121.7).
-- Round 31's cards: Blessing of Chaos bars opposing vampires' and the blocked
-  actor's Disciplines (122.18); Skin Trap [VIC]: a blood or no strike this round
-  (122.179); Total Insanity's superior bars all five action card types
-  (122.196); Vial of Garou Blood bars its bearer's other equipment, Disciplines
-  included (122.205).
-- Round 32's cards: The Wildebeest's 'cannot use equipment' bars every
-  equipment effect, in or out of combat, equipping allowed (red, 124.251);
-  Aimee Laroux's 'cannot play reaction cards' bars a dual modifier/reaction
-  card only played as a reaction (D18) (124.3).
-- Round 33's cards: Orb of Ulain: directed actions requiring its five
-  Disciplines cannot target its ally (125.151).
-- Round 34's cards: Mind of a Child bars cards played using a Discipline (D29),
-  its [DEM] -1 capacity floored at 1 (126.132); Resilient Mind's immunity to
-  the one card played, offered on every play of any action card type (60.4), a
-  card meant to go on it falling off (LSJ 20040729, PIB 20120519) (126.157).
-- Round 35's cards: Reality: no directed action at its vampire, undirected
-  ones reaching it (ANK 20200619); two copies leave it no action (advanced
-  rules §1.15) (127.175); Erosion's "cannot use melee weapons" bars a melee
-  weapon's strikes and passive effects (124.252) (127.83); Howler holds and
-  equips weapons, uses none (127.113); Aabbt Kindred's bar on directed actions
-  read continuously, a ready mummy named Nefertiti counting (127.26).
+- Card applications: 60.4, 122.18, 122.179, 122.196, 122.205, 124.3, 124.251,
+  124.252, 125.151, 126.132, 126.157, 127.26, 127.83, 127.113, 127.175.
 
 ## 5. Timing: impulse, windows, ordering, duration
 
@@ -1329,10 +1162,7 @@ simultaneous effects, §2.5 duration). The engine's window primitives are in
   Last Stand cuts the turn after the action, the next turn the predator of the
   first Methuselah ousted clockwise from the active one's left (LSJ 20090731,
   LSJ 20050808) (126.2, 126.110, 126.161, 126.162).
-- Round 34's cards: Reversal of Fortunes reverses the turns only, prey and
-  predator unchanged, the impulse and polling still clockwise, a second copy
-  restoring the order, the view told by a `turn_order` event (owner, question
-  2; LSJ 20001012, PIB 20121217, PIB 20121029) (126.161, 126.162).
+- Card applications: 126.161, 126.162.
 
 ### 5.2 Windows
 
@@ -1396,12 +1226,7 @@ simultaneous effects, §2.5 duration). The engine's window primitives are in
   Indomitability, Resist Earth's Grasp have real "or press" modes); riders
   firing after the card's own play step add no window (2.5). Slam [POT]:
   48.4.
-- Round 32's cards: Tracker's Mark: its 'Play when … burns blood or life due to
-  damage' offered in the window right after that damage resolution only, a
-  window of its own (owner): the next untimed window when it opens right
-  there, else one opened for it (the press step's damage) (124.235); The
-  Grandest Trick in the as-announced window, before other modifiers
-  (124.100).
+- Card applications: 124.100, 124.235.
 - Going to torpor is a combat window: Amaranth and Decapitate [POT] played as
   the opponent goes to torpor are combat cards to every reader of a combat card
   played (Asguresh's and Watenda's cancels, Focus the Blood, Eye of Hazimel,
@@ -1455,8 +1280,7 @@ simultaneous effects, §2.5 duration). The engine's window primitives are in
   those of separate triggers do not (118.2).
 - A cost paid with several counters is burned all at once (Cave of Apples,
   35.2).
-- Round 31's cards: Transfer of Power compares every pool once, then steals at
-  once (122.199).
+- Card applications: 122.199.
 
 ### 5.5 Duration
 
@@ -1480,12 +1304,7 @@ simultaneous effects, §2.5 duration). The engine's window primitives are in
   gain stays after its source leaves (Benjamin Rose, 58.15).
 - A hand size ending or dropping discards down at once (8.2, 53.4, 54.8,
   13.2). §19.3.
-- Round 32's cards: The Eldest Command Undeath: 'cannot gain blood this
-  action' holds from the announcement, a blocked action's combat too (124.73);
-  High Orun: a player's 'for this action' effects end with the action
-  (124.109).
-- Round 34's cards: Vial of Elder Vitae's superior level until its controller's
-  next unlock phase, outliving the card (ANK 20200616) (126.194).
+- Card applications: 124.73, 124.109, 126.194.
 
 ### Open or contested
 
@@ -1545,55 +1364,11 @@ simultaneous effects, §2.5 duration). The engine's window primitives are in
   Marie's damage, Philippe de Marseilles's exit (116.61, 116.125, 116.120).
 - Gwen Brand's founder counter: a mandatory rider of her controller's unlock
   phase, one a phase, read as it resolves, kept through torpor (121.60).
-- Round 31's cards: Club Zombie feeds a vampire only if unlocked as the turn
-  began (122.31); Deploy the Hand's counter damages a ready minion each unlock
-  phase (122.49); Radu Bistri gains a blood each unlock phase with Purchase Pact
-  (122.149); Raphael Catarari unlocks as normal only with even blood (122.152).
-- Round 32's cards: Concert Tour's burn in the next unlock phase, built
-  mandatory (27.1), open (red) (124.49); Reliquary: Akunanse Remains'
-  Discipline chosen each of its controller's unlock phases, for an Akunanse
-  bearer only (124.189); Reliquary: Biague shows a library's top card, an
-  empty library a legal no-op (124.190); Al-Muntaquim burns a Caitiff he
-  controls, torpid too, once each unlock phase, for +1 bleed for good (124.6).
-- Round 33's cards: Caiaphas Smith's turn-start unlock read on his body,
-  before anything unlocks (125.45); Glass Walker Pact's top card the cost, a
-  master burning it as well (125.88); Sabbat Threat's counters a Methuselah's,
-  Deploy the Hand's stand-in, a pool each unlock phase, cleared by the Edge's
-  burn (125.184); Dr. Jest's 'unlocked at the start of your turn' read before
-  the unlock, as Bartholomew's (102.4) (125.70); Jayne Jonestown moves a
-  Society of Leopold in the unlock phase, never to its bearer, its rider due
-  that phase (D10) (125.112); Tiberius's look not offered with the prey's
-  library empty (125.209); Uriah Winter defects for good at the start of the
-  unlock phase, before ordered effects, unlocked, a torpid one staying torpid
-  (125.231).
-- Round 34's cards: Rötschreck's burn rider on another Methuselah's vampire
-  fires in that vampire's controller's unlock phase, as Left for Dead's (LSJ
-  20080821) (126.166); Rosa Martínez's blood once each unlock phase while
-  another ready vampire of hers is regent, from torpor too (126.165).
-- Round 35's cards: Egothha's unlock rider mandatory, ready read as it
-  resolves (127.79); Ezmerelda removes herself for a fixed 11 pool, ready
-  (116.120's shape) (127.86); Fida'i unlocked by a ready Banu Haqim of
-  capacity 7 or more paying 1 blood, once each unlock phase per copy (127.91);
-  Sensory Deprivation bars the normal unlock only: wakes, Freak Drive and an
-  infernal's paid unlock stay, no Fata Amria burn (127.187); Extortion's toll
-  mandatory, an empty vampire or an ally staying locked, one Edge burning them
-  all (127.85); Marianna's 1 pool in each other Methuselah's unlock phase,
-  read live (127.144); Putrefaction burned instead of unlocking even when held
-  (RTR 20070707), Fata Amria not (121.45) (127.170); Intisar pays a pool to
-  lock a rival's minion, once each unlock phase (127.119); Sutekh's blood move
-  with another Ministry vampire, either way (127.204); Miriam Benyona's blood
-  to a ready vampire, from torpor too (127.153); Ur-Shulgi's search once,
-  ready, his library not empty (127.224).
-- Round 36's cards: a clan-wide "X do not unlock as normal" (Children of Osiris)
-  holds each vampire of the clan, any Methuselah's, read live; its paid unlock
-  once per vampire per copy in its controller's unlock phase, two copies two
-  holds (RTR 19951017, 121.105) (128.50); Detection's the same on one Lasombra
-  (128.53); "burns 1 blood to unlock or is burned" is Kindred Society Games'
-  shape: payable while unlocked too, unpaid the vampire burns at the phase's end
-  (128.65, 126.106); Cultivated Blood Shortage burns or locks each Ventrue in
-  its own controller's unlock phase, copies each their own (128.52); Whispers of
-  the Nictuku's toll on a Nosferatu's normal unlock (128.77); Shackles of
-  Enkidu's 2 blood in its controller's unlock phase (128.84).
+- Card applications: 27.1, 102.4, 116.120, 121.45, 121.105, 122.31, 122.49,
+  122.149, 122.152, 124.6, 124.49, 124.189, 124.190, 125.45, 125.70, 125.88,
+  125.112, 125.184, 125.209, 125.231, 126.106, 126.165, 126.166, 127.79,
+  127.85, 127.86, 127.91, 127.119, 127.144, 127.153, 127.170, 127.187,
+  127.204, 127.224, 128.50, 128.52, 128.53, 128.65, 128.77, 128.84.
 
 ### 6.2 Master phase
 
@@ -1638,46 +1413,16 @@ simultaneous effects, §2.5 duration). The engine's window primitives are in
   Winchester Mansion's burn after a master phase with no master played (116.89);
   Reiner Stoschka's master Discipline trifles (116.122); Zoning Board's choice
   (116.93).
-- Round 31's cards: Rico Loco moves a Bomb onto himself or takes a wound
-  (122.162).
-- Round 32's cards: Art's Traumatic Essence: its removal in the master phase
-  by the minion's controller, lock and 1 pool, no MPA (D9) (124.17); Hanging
-  Fermata: an out-of-turn master in its own turn counts against the next
-  master phase (advanced rules §6.6.2) (124.105); Frenzy: Contingency
-  Planning, Special Report, XTC-Laced Blood, Minor Boon, Frenzy: out-of-turn
-  masters, never on their player's own turn unless printed … (124.90); Uchenna
-  burns a blood and a hand card once in the master phase, in torpor too, the
-  card replaced as a discard (124.238).
-- Round 33's cards: Deviki Prasanta: a master-phase ability, her lock the
-  cost, no master phase action spent (125.63); The Textbook Damnation burns as
-  a master-phase due while its vampire is locked, read live, ordered among the
-  phase's effects (125.207); Basir's +1 blood after a master Discipline card
-  played on him in his controller's master phase (125.32); Pariah's
-  master-phase discard or lock (125.153).
-- Round 34's cards: Ascendance gains its player 1 pool (126.28); Anatole
-  shuffles the top five only, the rest in place, not with an empty library
-  (126.24); Path of Evil Revelations unlocks infernals, not the infernal unlock
-  (Ruins of Charizel collects none), and saves The Textbook Damnation (125.207)
-  (126.142); Steam Tunnels not with the prey's library empty (126.180);
-  Watchtower: Chosen are Called draws what a short library holds (126.200);
-  Kendrick discards and replaces a political action card he sees (126.102);
-  Nahir's research counters once per master phase action, +1 hand size each,
-  not while contested (126.136).
+- Card applications: 122.162, 124.17, 124.90, 124.105, 124.238, 125.32,
+  125.63, 125.153, 125.207, 126.24, 126.28, 126.102, 126.136, 126.142,
+  126.180, 126.200.
 - "Any other Methuselah can" on a vampire: a Methuselah other than its
   controller uses the ability, no minion acting; a discard "as an out-of-turn
   master" is no play (no Sudden Reversal, no Synesios, LSJ 20020419) and
   spends that Methuselah's next master phase action, barring another
   out-of-turn card until then (LSJ 20010523, 3.3): Chas Giovanni Tello (127.5,
   127.60).
-- Round 35's cards: Gaspare Giovanni's return once a master phase, no action,
-  no master phase action, from torpor too (127.98); Phobia's counter once in
-  its controller's own master phase (127.163); The Realm of the Black Sun once
-  per prey's master phase, any pool gain, optional (127.176);
-  Huitzilopochtli's +1 master phase action once a phase, the last pool payable
-  (127.114); Sarrasine burns the Edge for a master phase action, once each
-  master phase (127.184); Synesios buys a master phase action with an
-  out-of-turn master, net 0, never a second out-of-turn master before that
-  phase, a discarded master buying nothing (127.205).
+- Card applications: 127.98, 127.114, 127.163, 127.176, 127.184, 127.205.
 
 ### 6.3 Minion phase
 
@@ -1722,9 +1467,7 @@ simultaneous effects, §2.5 duration). The engine's window primitives are in
   phase (49.6's moment; owner) (116.97, 116.98); Miguel Cordovera borrowed by
   the predator any time in their minion phase, from torpor too (116.118); Al's
   Army Apparatus inside actions too (116.4).
-- Round 32's cards: Uncontrolled Impulse reads the same words, the action
-  under way not performed yet (red, question 26); every mandatory action
-  excepted, printed or card-imposed (124.241).
+- Card applications: 124.241.
 
 ### 6.4 Influence phase
 
@@ -1758,21 +1501,8 @@ simultaneous effects, §2.5 duration). The engine's window primitives are in
   Ladder's removal due before passing, a torpid host too (116.79).
 - Proxy Kissed any time in its player's influence phase after the move, on a
   Giovanni entered that phase, spending the next master phase action (121.122).
-- Round 32's cards: Choir burns as a due of this turn's influence phase,
-  ordered by its controller (28.9); Hanging Fermata spares it (124.41,
-  124.105); Hanging Fermata, a master played in its player's own influence
-  phase, spares Choir's due (124.105); Aimee Laroux buys a Melpominee level
-  for 1 pool and 4 transfers, as often as paid, from torpor, a no-op at
-  superior still offered (124.3).
-- Round 35's cards: Tomb of Rameses III counts only transfers to its chosen
-  vampire (the text since RTR 19990105; LSJ 20030312), brings it out in the
-  influence phase's end part, re-chooses on a change of control (127.215);
-  Heartblood of the Clan's X to an uncontrolled vampire once each influence
-  phase (127.110); Grand Temple of Set's steal once per influence phase
-  (127.103); Angela Preston once each influence phase, from torpor, the phase
-  she is influenced out too (127.38); Qufur am-Heru back from the ash heap in
-  his owner's next influence phase, the same turn's when burned before it
-  (127.173).
+- Card applications: 28.9, 124.3, 124.41, 124.105, 127.38, 127.103, 127.110,
+  127.173, 127.215.
 
 ### 6.5 Discard phase
 
@@ -1814,27 +1544,9 @@ simultaneous effects, §2.5 duration). The engine's window primitives are in
   any number, none too (116.122); Eyes of the Beast stays until its controller's
   discard phase (116.36); White Nights Massacre at the next discard phase
   (116.91).
-- Round 31's cards: Crusade: Rome lets its Brujah antitribu unlock in the
-  discard phase (122.42); Eric Kressida burns the Edge to leave torpor in
-  another's discard phase (122.59); Waste Management Operation recycles an ash
-  heap card in the discard phase (122.208).
-- Round 32's cards: Cleansing Ritual [OBE] unlocks the minion in this turn's
-  discard phase, not after a fizzle (121.22) (124.44); Ibn Khaldun unlocks
-  once in his controller's discard phase for a blood, from torpor, only while
-  locked (124.112).
-- Round 33's cards: Cagliostro +1 discard phase action if ready as the phase
-  begins (62.15) (125.44); Doyle Fincher's discard-phase rider, in torpor too
-  (125.69); Gunther unlocks once in the discard phase for a blood, from torpor
-  (125.93); Masika unlocks once in each Methuselah's discard phase (125.133);
-  Ulugh Beg's extra discard phase action read as the phase begins
-  (Sreelekha's, 62.15) (125.228).
-- Round 35's cards: Sensory Overload: a discard-phase rider keyed to the
-  host's controller is that Methuselah's due (127.188); Yusuf unlocks in the
-  discard phase after any equip action of an equipment requiring Banu Haqim,
-  one finding its equipment too (Vast Wealth, Filchware's) (127.233).
-- Round 36's cards: Idalia unlocks in that turn's discard phase after any
-  successful equip action of hers, a fizzle counting, once, while locked
-  (127.233's shape) (128.136); Cicatriz is Ulugh Beg's (125.228) (128.129).
+- Card applications: 62.15, 121.22, 122.42, 122.59, 122.208, 124.44, 124.112,
+  125.44, 125.69, 125.93, 125.133, 125.228, 127.188, 127.233, 128.129,
+  128.136.
 
 ### 6.6 End of turn
 
@@ -1843,11 +1555,7 @@ simultaneous effects, §2.5 duration). The engine's window primitives are in
   unless a Toreador's action succeeded first (51.7).
 - "Your next turn" is the one after the turn the effect resolves in
   (Ayelea's control until the end of your next turn, 69.3).
-- Round 34's cards: Last Stand ends the turn after the action, the minion
-  phase's end effects run, no influence or discard phase (LSJ 20090731)
-  (126.110).
-- Round 36's cards: Carrion Coffin's optional unlock for a blood at every turn's
-  end (128.105).
+- Card applications: 126.110, 128.105.
 
 ## 7. Playing cards, cancellations, costs
 
@@ -1900,15 +1608,7 @@ Advanced rules §1.7 (costs and payment), §1.8 (playing and canceling).
 - The same modifier or reaction once per action: D26 (46.1).
 - The Eternals of Sirius' first branch is a legal no-op without a ready
   Ministry, the gain read as it resolves (121.39).
-- Round 31's cards: Reality Mirror plays an opposing ash heap combat card,
-  lending one Discipline (122.154), Burning Wrath as its strike with basic
-  Potence (122.155).
-- Round 34's cards: The Art of Memory's removal: a card removed from the game
-  once played leaves the game as it resolves, whatever its type (126.27).
-- Round 35's cards: Blood of the Cobra's inner card played from the hand opens
-  its as-played window (119.1, LSJ 20060106) (127.53); Summon Soul [NEC]
-  removed from the game as it resolves, beyond Shroudsight (ANK 20170331)
-  (127.202).
+- Card applications: 119.1, 122.154, 122.155, 126.27, 127.53, 127.202.
 
 ### 7.2 Cancellation
 
@@ -1993,27 +1693,8 @@ Advanced rules §1.7 (costs and payment), §1.8 (playing and canceling).
   pick): the action card's cost unpaid, though Grove prints "(cost is still
   paid)", its ruling naming non-action cards only (ANK 20260216) (owner)
   (121.180).
-- Round 31's cards: Disengage cancels an opposing grapple card as played
-  (122.51).
-- Round 32's cards: The Erciyes Fragments: a card of any kind played from The
-  Erciyes Fragments is cancelable as played, as Fleshforge Chamber's (LSJ
-  20060106) (124.77); Hall of Hades' Court: [tem] cancels a younger
-  non-Temporis vampire's reaction (124.104); Terra Incognita cancels a
-  non-Laibon's redirect of a bleed to you for a blood, the canceled cost
-  unpaid (124.230).
-- Round 33's cards: Not to Be cancels an event out of turn, its master phase
-  action on its player's same next master phase (125.150); Soul Decoration
-  [OBF][VIC] cancels an Auspex card once each action, unpaid (125.199); Louhi
-  cancels her predator's vampire's action card, unpaid, once each turn, never
-  a card another card plays nor an ally's (125.126).
-- Round 34's cards: Watenda cancels a combat card for its cost as the opposing
-  minion pays it, every modification in, a pool cost in blood, the card's own
-  cost still paid, once each combat in his own combat, going to torpor too (LSJ
-  20091124, LSJ 20071015-2, ANK 20221021) (126.202).
-- Round 35's cards: Denial of Aphrodite's Favor's canceled action card barred
-  for its vampire this turn, the card over "free to attempt the same action
-  again" (127.72); an out-of-turn master canceled as played pays Synesios
-  nothing (owner) (127.206).
+- Card applications: 122.51, 124.77, 124.104, 124.230, 125.126, 125.150,
+  125.199, 126.202, 127.72, 127.206.
 
 ### 7.3 Costs and reductions
 
@@ -2142,48 +1823,11 @@ Advanced rules §1.7 (costs and payment), §1.8 (playing and canceling).
   cost (121.70).
 - Margaret Milliner's [for] surcharge and Sajid al Misbah's [qui] reduction on
   cards played using the Discipline (121.94, 121.135).
-- Round 31's cards: Concealed Weapon reads Jennifer Vidisania's weapon reduction
-  before its cost check (122.33); Conrad Adoula taxes younger vampires'
-  reactions a blood (122.35); Jane Sims pays +1 blood for a card not played as
-  combat (122.91); The Path of Metamorphosis discounts Vicissitude by one blood
-  (122.135); The Path of Night and the Feral Heart discount their clan's cards
-  (122.136); Uta Kovacs pays one less blood for cards played using [tha]
-  (122.202).
-- Round 32's cards: Alastor's half cost: each half its payer's reductions, the
-  pool half the caller's, the blood half the chosen vampire's (owner) (124.7);
-  Kiss of Lachesis [TEM]'s half cost takes the reductions, halved before the
-  discounts (36.5) (124.131); A searched ally (Antonio d'Erlette) takes the cost
-  reductions before its cost is paid: The Shard, Tshwane, Sunset Strip (LSJ
-  20090920-2) (124.13); Powerbase: Tshwane takes 1 pool off any card its
-  controller plays, a minion card, Piper's and a searched ally too, locked from
-  announcement to payment, unlocked if canceled (124.175); Redcap Wilder: an
-  employ action card's own mode reduction applies to the action's cost
-  (124.186); Aversion [val]'s pool an effect, not a cost (124.21); High Orun
-  lowers Discipline cards' blood costs for the action, never an effect's blood
-  (124.109); Rosemarie pays one more blood for combat cards played without
-  Fortitude, a 0-cost one too (124.197); an ability whose discard terms the hand
-  cannot pay is not offered (D3; Velya's press, 13526ce) (124.262).
-- Round 33's cards: Azaneal: 1 off an action card putting a vampire in play
-  (76.18) (125.30); Black Cat's pool off equipment, pool only (125.38);
-  Magdelena Schaefer's +1 blood on a card played in a [tha] mode (42.2)
-  (125.129); Mitru the Hunter: 1 blood less on a [cel] mode (125.143); Rex
-  pays +1 blood for combat cards by the type played as (125.179).
-- Round 34's cards: Thin-Blooded Seer doubles blood costs before reductions
-  (PIB 20150917), an X cost once chosen (70.17) (126.186); Miller Delmardigan's
-  [cel] cards 1 blood less, the mode played (126.131).
-- Round 35's cards: The Path of Typhon discounts Serpentis modes' blood costs
-  for any Methuselah's Ministry (127.161); Gabrin's [chi] cards 1 blood less
-  (127.95); Regina Giovanni's -1 on allies and retainers however played
-  (127.179); Wave of Lethargy taxes cards giving a maneuver or press, +1 once,
-  abilities untaxed (the 2007 text, ANK 20200408-1, D34) (127.231); Eruption
-  of Vitae's X capped by the hand and the blood after its cost (127.84);
-  Succulent Vitae burned as the reduced [qui] cost is paid (127.201).
-- Round 36's cards: Masochism's counters pay any played card's blood cost
-  (`CostSource::HostCounters`) (128.110); Dragos waives the whole blood cost of
-  a card played as a combat card, surcharges included (Terror Frenzy, LSJ
-  20090107), never a "burn blood" effect (128.131); Little Tailor of Prague's -1
-  on what he recruits or employs himself (128.139); Walks-With-Might's +1 on his
-  controller's master cards (128.86).
+- Card applications: 36.5, 42.2, 70.17, 76.18, 122.33, 122.35, 122.91,
+  122.135, 122.136, 122.202, 124.7, 124.13, 124.21, 124.109, 124.131, 124.175,
+  124.186, 124.197, 124.262, 125.30, 125.38, 125.129, 125.143, 125.179,
+  126.131, 126.186, 127.84, 127.95, 127.161, 127.179, 127.201, 127.231,
+  128.86, 128.110, 128.131, 128.139.
 
 ## 8. Actions
 
@@ -2253,23 +1897,8 @@ actions), §3.9 (mandatory actions), §3.10 (changing the acting minion).
 - Precision's name chosen as declared among every library name (owner) (121.120,
   121.121); Possession's, Whispers from the Dead's and Khazar's Diary's card
   named as declared (121.118, 121.173, 121.80).
-- Round 31's cards: Esbat: two blood to one vampire or one to each of two
-  (122.60).
-- Round 32's cards: Blessed Audience [MEL]'s capacity points computed from the
-  picks, announced with them, re-read at resolution (124.33); Clio's Kiss:
-  [tem] names both cards as announced (LSJ 20011023) (124.45); Sires Command's
-  pair of Laibon of one clan and controller, each re-checked at resolution
-  (124.210); Unburdening the Bestial Soul: an announced blood amount is capped
-  by the giver's blood at play: Unburdening the Bestial Soul, Grooming the
-  Protégé (124.240).
-- Round 33's cards: Inquisition picks bishops of any Methuselah as played,
-  directed at each pick's controller (125.108); Shared Nightmare [CHI] picks
-  exactly three, not offered with fewer (owner) (125.190).
-- Round 34's cards: Imogen names the Methuselah and a library card of the ash
-  heap at announcement, the hand card random at resolution; an exchange, not a
-  discard (LSJ 19971027) (126.94).
-- Round 35's cards: Carlotta names both cards as she announces (LSJ 20000222)
-  (127.58); Pochtli's ash heap cards named at declaration, 0 to 2 (127.164).
+- Card applications: 122.60, 124.33, 124.45, 124.210, 124.240, 125.108,
+  125.190, 126.94, 127.58, 127.164.
 
 ### 8.2 Directed actions
 
@@ -2307,26 +1936,14 @@ actions), §3.9 (mandatory actions), §3.10 (changing the acting minion).
   Barrenness and Minor Curse on another's minion, Annazir at the card's
   controller not its bearer; Defender of the Haven's +2 against any directed
   action (113.6, 113.49, 113.79, 113.111).
-- Round 32's cards: Cleansing Ritual: [obe]'s card target's controller the
-  directed one (D5) (124.44).
-- Round 33's cards: Bloodstone on another Methuselah's minion is a directed
-  equip, still an equip (D12) (125.41); Fire Dance directed by its target's
-  controller (RTR 19980707) (125.80); Pariah: leave torpor an undirected
-  action (LSJ 20050508) (125.153); Rabbat blocks only actions aimed at her or
-  a card on her (125.171).
+- Card applications: 124.44, 125.41, 125.80, 125.153, 125.171.
 - A directed action includes the rulebook Red List hunt and an imbued's burn
   at another's minion (125.15).
-- Round 34's cards: Celestial Harmony [AUS] directed at every other Methuselah
-  (80.35), its target hiding one card as it resolves, a look noted (126.45);
-  Watch Commander needs a directed action, read live (126.199).
+- Card applications: 80.35, 126.45, 126.199.
 - Choosing another Methuselah's card in play directs the action at them, the
   card its target (35.1, LSJ 20031010, D12): Guard Duty choosing another's
   location is directed, legal, and does nothing (127.14, 127.105).
-- Round 35's cards: Powerbase: Madrid's counter burn directed at its
-  controller (6.8) (127.165); Anisa's predator or prey re-read at resolution,
-  a fizzle (127.39); Haunt [NEC] directed at the location's controller
-  (127.109); Felix "Fix" Hessian burns a location, directed at its controller,
-  his own undirected (LSJ 20090324) (127.89).
+- Card applications: 6.8, 127.39, 127.89, 127.109, 127.165.
 
 ### 8.3 An action's costs
 
@@ -2376,17 +1993,8 @@ actions), §3.9 (mandatory actions), §3.10 (changing the acting minion).
 - A granted action's printed blood (Bakr, Jayakumar, Saankaláxt, Hel-Blá)
   payable as the action is announced, toll or not, else not offered (121.9,
   121.72).
-- Round 31's cards: San Nicolás taxes actions directed at its Lasombra; burned,
-  damages him (122.166).
-- Round 33's cards: Lorrie Dunsirn's surcharge, a last pool paid with the
-  effect (125.125, 125.12).
-- Round 34's cards: Bureaucratic Overload's +1 blood on every political action,
-  granted referendums included, a surcharge at resolution (42.6, 117.2), none
-  on a blood hunt (126.38).
-- Round 35's cards: Gisela Harden's grown X paid as far as it goes, a fizzle
-  (3.6, 117.1) (127.101); Powerbase: Rome's move of up to 2 blood chosen as
-  the action resolves (111.13) (127.166); Kalinda (G2)'s bleed action paid at
-  resolution, a blocked one unpaid (127.128).
+- Card applications: 3.6, 42.6, 111.13, 117.1, 117.2, 122.166, 125.12,
+  125.125, 126.38, 127.101, 127.128, 127.166.
 
 ### 8.4 An action's stealth
 
@@ -2413,36 +2021,10 @@ actions), §3.9 (mandatory actions), §3.10 (changing the acting minion).
   (121.21, 121.31); Halim Bey's standing stealth for his mummies (121.62).
 - Phaedyme's standing stealth bleeding a Methuselah with a ready Camarilla
   vampire, live (121.115).
-- Round 31's cards: Hidden Pathways: +1 stealth on non-bleed actions directed at
-  the prey (122.79); Humo gives Greensleeves +1 stealth once each action
-  (122.81); Joseph Cambridge: +1 stealth on political actions (122.92); Marijava
-  Ghoul: +1 stealth on actions played with a Presence mode (122.119); Rain
-  sneaks on Methuselahs controlling no ready titled vampire (122.151); Stealth
-  Ritus burns another Sabbat vampire's blood for stealth (122.184).
-- Round 32's cards: Swiftness of the Stag [SPI] an action modifier only,
-  stealth when needed (124.228); High Aye's stealth only when needed, +2
-  undirected, read as played (124.108); Soar's stealth on an undirected action
-  only (124.213); Gualtiero gives another Giovanni's Necromancy action +1
-  stealth as it is announced, even if not needed, once each turn either branch
-  (124.102); Iniko's +1 stealth stands on every action of his (124.117).
-- Round 33's cards: Dylan's +1 stealth on bleeds only (125.72); Natasha
-  Volfchek's +1 stealth on any political action, a card's too (125.146).
-- Round 34's cards: Carthage Remembered's +1 stealth for Brujah (not antitribu)
-  effective princes and justicars on bleeds only, read live (126.42); Forest of
-  Shadows' X capped one above the attempting minion's intercept, checked at
-  use, again once unlocked (TOM 19960109) (126.78); Nosferatu Performance Art's
-  +1 stealth read live on the actor's capacity, an action card's conditional
-  stealth read in the action's stealth (126.138); Sela's +1 stealth against a
-  Methuselah with a ready bishop, the bishop title only, any directed target
-  (126.170).
-- Round 35's cards: Fidus +1 stealth on undirected actions (127.92); Giuseppe
-  +1 stealth on his employer's [nec]-mode actions, an ally employer none
-  (127.102); Raful al-Zarqa's stealth once each action, when needed (127.174);
-  Draba burned by its controller during the attached minion's action, a fixed
-  reduction of the stealth then (127.76); Lithrac +1 stealth on any action to
-  enter combat (127.139); Shroud Mastery [nec] stealth only when needed, [NEC]
-  as the action is announced (127.192); Spider-Killer's +1 stealth a standing
-  bonus (127.193).
+- Card applications: 122.79, 122.81, 122.92, 122.119, 122.151, 122.184,
+  124.102, 124.108, 124.117, 124.213, 124.228, 125.72, 125.146, 126.42,
+  126.78, 126.138, 126.170, 127.76, 127.92, 127.102, 127.139, 127.174,
+  127.192, 127.193.
 
 ### 8.5 No repeat action (NRA)
 
@@ -2475,9 +2057,7 @@ actions), §3.9 (mandatory actions), §3.10 (changing the acting minion).
   (58.13).
 - One action of two kinds, once whichever kind: Annazir, Tanginé (113.6,
   113.37).
-- Round 35's cards: Amam's and Powerbase: Rome's two actions not
-  cross-restrictive (LSJ 20100909) (127.32); Red Herring's NRA over all its
-  player's vampires (127.177).
+- Card applications: 127.32, 127.177.
 
 ### 8.6 Actions provided by cards in play
 
@@ -2504,29 +2084,15 @@ actions), §3.9 (mandatory actions), §3.10 (changing the acting minion).
 - "Use a master phase action to …": D9.
 - The Oath's action needs a counter from its giver already (116.65); Scourge's
   rush (116.75).
-- Round 31's cards: Sabbat Inquisitor burns a Blood Sorcerer off a crypt's top
-  (122.164).
-- Round 32's cards: Masai Blood Milk's 'burn this card' action burns it as it
-  resolves, kept if blocked (87.39), its strength outliving it (D33)
-  (124.139); Ghoul Messenger's move, +1 stealth, directed when another's;
-  blocked, it burns among the 'if blocked' effects, no combat (124.95); Falhu
-  Shibaba's lock-and-skip action, taken by any Methuselah's Laibon, Falhu
-  included, directed when another's, its 1 blood paid at resolution (124.81).
-- Round 33's cards: Keystone Kine's ally burn awards a Red List trophy
-  (125.117); Priority Shift lifts every Red List source, burning the cards
-  that make it so (125.168); Trumped-Up Charges makes its minion Red List only
-  while on it (125.223).
+- Card applications: 87.39, 122.164, 124.81, 124.95, 124.139, 125.117,
+  125.168, 125.223.
 - The Red List: a minion is Red List when made so (Public Enemy, Samuel
   Haight's referendum), while a card on it makes it so (Trumped-Up Charges),
   or by its printed trait (a crypt card's, an ally's: Ossian), unless lifted;
   every reader reads that; Priority Shift lifts every source, burning the
   cards that make it so; a later Public Enemy or Trumped-Up Charges makes it
   Red List again (125.2; corrects 64.6, 71.22).
-- Round 34's cards: Chalice of Kinship's action needs the title live, fizzles
-  without the Chalice (RTR 19960221), feeds each other ready Sabbat vampire
-  (126.46).
-- Round 35's cards: The Ghouls of Plaza Morería's granted action names its X
-  as announced, taking what is left at resolution (127.99).
+- Card applications: 126.46, 127.99.
 
 ### 8.7 Mandatory actions
 
@@ -2543,23 +2109,8 @@ actions), §3.9 (mandatory actions), §3.10 (changing the acting minion).
   (28.8). Advanced rules §3.9 (stuck, recurrence).
 - Chain of Command's vampires must bleed, the minion phase withheld while
   one can (111.10); Cry Wolf must enter combat (17.2's shape; 111.22).
-- Round 31's cards: Lunatic Eruption forces a rush on the prey before other
-  actions (122.114).
-- Round 32's cards: Massassi's Honor hands a blocked action to another Osebo
-  who could take it (the action card's Disciplines and clan, checked as
-  chosen), his next action, mandatory, before any other (124.142);
-  Uncontrolled Impulse: card-imposed mandatory actions count mandatory for
-  those readers (124.142).
-- Round 33's cards: Undying Thirst leaves only diableries while a victim lies
-  in torpor, read live (125.230); Phillipe Rigaud must take a diablerie action
-  while one at an older torpid vampire is offered; any diablerie discharges
-  it, at his own Methuselah's vampire too (owner) (125.162, 125.163, 125.164).
-- Round 34's cards: The Portrait's forced bleed is cardless, its +1 bleed and
-  +1 stealth on that bleed and its taker only (LSJ 20020221, LSJ 20030922)
-  (126.146).
-- Round 36's cards: Triole's Revenge forces a hunt as its Ventrue's first action
-  each of its controller's minion phases, other minions acting first (128.117);
-  Shock Troops' vampires must hunt the turn they are created (128.71).
+- Card applications: 122.114, 124.142, 125.162, 125.163, 125.164, 125.230,
+  126.146, 128.71, 128.117.
 
 ### 8.8 Changing the acting minion
 
@@ -2638,55 +2189,15 @@ Advanced rules §3.2 (stealth and intercept), §3.3 (blocking).
 - Nakhthorheb's corrupted cannot block him, his controller's counters read at
   each attempt (121.102); Sajid al Misbah cannot block older vampires, by
   capacity, live (121.135).
-- Round 31's cards: Caroline Bishops cannot block non-Camarilla vampires, sect
-  read live (122.29); Ryszard cannot block titled vampires (122.163); Sha-Ennu
-  unblockable by vampires of capacity 3 or less (122.172).
-- Round 32's cards: No Secrets From the Magaji's locked attempt against
-  vampires while its host holds a magaji title, read live, burned on a failed
-  attempt (124.152); Infection [THN]'s victim, struck successfully, cannot
-  block its player (124.115); Falcon's Eye [SPI] blocks as Eagle's Sight
-  (124.80); King's Favor: its acting vampire may not block that Guruhi
-  (124.130); Neutral Guard [OBE] bars allies and younger vampires (124.149);
-  Predator's Mastery [ABO] bars non-mortal allies and vampires of capacity
-  below 5, live (124.178); Strange Day bars vampires, not allies, once a game
-  across the table (124.224); Antoinette Dubois cannot be blocked by a
-  Toreador or Toreador antitribu, any Methuselah's, read live (124.12); Yseult
-  cannot block vampires of capacity 5 or more (124.257).
-- Round 33's cards: Incriminating Videotape's chosen minion cannot block its
-  bearer; only the prey's minions may block its equip (125.106); Polaris
-  Coach's 'actions … not directed at this vampire' bars blocks and reactions
-  off his own target (125.165); Veiled Sight [chi] the stealth to 0, [CHI] in
-  the block's combat, by a vampire attempting to block, as Pseudo-Blindness
-  (121.123) (125.237, 125.238); Blood Bond bars only the vampire that played
-  it from blocking its bearer (125.40); Red List's target cannot block from
-  the declaration (125.177); Shared Nightmare's picks cannot block (125.189);
-  Sonja Blue blocks as an ally (125.196); Rabbat a block only at an action at
-  her or a card on her (125.171); Valerius Maior (ADV) bars [chi]/[obf]
-  modifiers and combat cards from his block attempt to the action's end (LSJ
-  20050607-1) (125.233).
+- Card applications: 121.123, 122.29, 122.163, 122.172, 124.12, 124.80,
+  124.115, 124.130, 124.149, 124.152, 124.178, 124.224, 124.257, 125.40,
+  125.106, 125.165, 125.171, 125.177, 125.189, 125.196, 125.233, 125.237,
+  125.238.
 - 'Cannot block undirected actions' (Allonzo Montoya, Benedict Giovanni,
   Phillipe Rigaud) reads the action's own directedness, the same for every
   Methuselah (LSJ 20080809) (125.6).
-- Round 34's cards: Communal Haven: Temple's +1 intercept only for its
-  controller's Sabbat blockers against an action targeting a Sabbat vampire
-  they control, a bleed of them not one (126.53); Kaymakli Barrier's vampire
-  blocks no undirected action, directed actions at it +1 blood (Kuta's toll)
-  (126.100); Speed of Thought bars blockers without Celerity, allies too
-  (113.66's shape) (126.178); Volker cannot block a primogen, the effective
-  title (126.198).
-- Round 35's cards: Enzo Giovanni lifts only who may block another
-  Methuselah's political action (127.81); Blackmail bars its vampire from
-  blocking the card's player (127.48); Clan Loyalty cancels a same-clan block
-  and bars the clan's blocks for the turn, the clan fixed as played (127.61).
-- Round 36's cards: a clan barred from blocking one vampire (Artistically
-  Inept's Toreador, exact clan, every Methuselah's, live) (128.47); Sacré-Cœur's
-  "allies cannot block" only on a vampire bearer (128.83); Eyes of the Serpent
-  [ser]'s ally bar (128.11); Destructive Secrets bars a minion from blocking a
-  clan until the turn ends (`blocker_clan_bans`) (128.107); Immaculate Vitae's
-  hunter cannot block its reactor (128.30); Vaulderie fails a Sabbat vampire's
-  attempt (128.118).
-- Round 37's cards: Cloak of the Abalone bars every Methuselah's Toreador and
-  Toreador antitribu from blocking its bearer, the clan read live (129.5).
+- Card applications: 113.66, 126.53, 126.100, 126.178, 126.198, 127.48,
+  127.61, 127.81, 128.11, 128.30, 128.47, 128.83, 128.107, 128.118, 129.5.
 
 ### 9.2 Only when needed
 
@@ -2741,23 +2252,8 @@ Advanced rules §3.2 (stealth and intercept), §3.3 (blocking).
 - While needed: Strix [str] even if not needed (its text); Scry the Hearthstone,
   Steadfastness, New Moon Sigil [SPI], Masca [STR], Virtuosa [mel]'s stealth
   only while needed (113.145, 113.136, 113.144, 113.114, 113.109, 113.152).
-- Round 31's cards: DeSalle lets each Sabbat blocker burn blood for intercept
-  (122.50); Father Juan Carlos trades a bleed for stealth only when needed
-  (122.65); Information Network gives a blocking Nosferatu antitribu intercept
-  (122.87); Morrow the Sage buys stealth once an action, only when needed
-  (122.128).
-- Round 32's cards: Ahrimane Protectorate: its +1 intercept to an attempting
-  Ahrimane that needs it (77.20) (124.2); Paris Opera House: stealth to its
-  acting Daughter, or to any acting minion by locking a Daughter, only when
-  needed (124.165); Shaman shuffles into its owner's library for stealth only
-  when needed (124.207); Predator's Communion [abo] +1 intercept only against
-  an acting vampire; [ABO] an unlock reaction (124.177); Tourette's Voice
-  gives an attempting minion needing it +1 intercept, as Masika (77.20)
-  (124.233).
-- Round 33's cards: Harzomatuili's intercept only when needed, his life the
-  cost (125.94).
-- Round 35's cards: Venetian Conference's +2 intercept only when needed,
-  against a Camarilla actor, read as played (127.229).
+- Card applications: 77.20, 122.50, 122.65, 122.87, 122.128, 124.2, 124.165,
+  124.177, 124.207, 124.233, 125.94, 127.229.
 
 ### 9.3 Values
 
@@ -2795,40 +2291,10 @@ Advanced rules §3.2 (stealth and intercept), §3.3 (blocking).
   counted; Rooftop Shadow's intercept against a minion short of its Celerity,
   read as played (121.68, 121.134).
 - Kabede Maru's +1 intercept during any political action (121.77).
-- Round 31's cards: Legwork gives intercept only to a vampire at 0 intercept
-  (122.104); Political Antagonist locks for +1 intercept to a blocking Ventrue
-  antitribu (122.142).
-- Round 32's cards: Psychic Projection's intercept standing until its
-  controller's next unlock phase (124.181); The Missing Voice lowers small
-  vampires' intercept by capacity as the acting player reads it, or allies'
-  and younger vampires' (124.144); Squirrel Balance [spi] lowers minions
-  without flight or Spiritus, as Acheron Vortex (124.219); Jubal's +1
-  intercept against an acting Ministry vampire, clan read live (124.124);
-  Olugbenga: +1 intercept during any bleed, Kabede's shape (124.155).
-- Round 33's cards: Nightshades -1 intercept on a chosen younger minion, [OBT]
-  at the attempt too (125.148); Sins of the Cauchemar's intercept against its
-  bearer's bleeds of you, a redirect counting (125.194); Warning Sirens'
-  intercept to the targeted minion attempting to block (125.239); Andreas
-  burns for intercept once in each Methuselah's turn (125.26); Leon's and
-  Miranda Sanova's -1 intercept to their clan's blockers, from torpor too
-  (125.123); Nik's intercept to clan Brujah blockers, from torpor (125.149);
-  Tura Vaughn's intercept against clan Brujah only (80.2) (125.226).
-- Round 34's cards: Babble's intercept to another Methuselah's blocker, its
-  unlock any other ready minion (126.29); Ministry's extra intercept against a
-  Sabbat actor read live, locked as the action ends unless it blocked (ANK
-  20190416) (126.133); Teresita, The Godmother's intercept against a Camarilla
-  actor read live (ANK 20190416) (126.183).
-- Round 35's cards: The Ancestor's Talisman +1 intercept, not +2, against an
-  action whose played mode requires [dom] or [pre] (127.36); Gaël Pilet's
-  intercept summed, then capped at 1 (owner) (127.96, 127.97); Masquer burned
-  for +1 intercept to any blocker (127.147); Soul Painting: Auspex vampires +1
-  intercept against its bearer (127.197); Céleste -1 intercept blocking any
-  bleed (127.59); Aisha, Andreas's intercept once in each Methuselah's turn
-  (127.29); Vaclav Petalengro +1 intercept against a Gangrel's action
-  (127.225).
-- Round 36's cards: Anton's and Talley's standing intercept, Hugo's penalty,
-  Samantha's and Walks-With-Might's against a clan, only when needed (128.124,
-  128.149, 128.135, 128.145, 128.86).
+- Card applications: 80.2, 122.104, 122.142, 124.124, 124.144, 124.155,
+  124.181, 124.219, 125.26, 125.123, 125.148, 125.149, 125.194, 125.226,
+  125.239, 126.29, 126.133, 126.183, 127.29, 127.36, 127.59, 127.96, 127.97,
+  127.147, 127.197, 127.225, 128.86, 128.124, 128.135, 128.145, 128.149.
 
 ### 9.4 The block loop
 
@@ -2891,16 +2357,7 @@ Advanced rules §3.2 (stealth and intercept), §3.3 (blocking).
 - Heart's Desire fails only an attempt pending as it resolves, an ally's or a
   younger vampire's (121.66); Blood Awakening [QUI] a younger vampire's only
   (121.12).
-- Round 31's cards: Command fails an ally's block attempt and locks it (122.34);
-  Starshell Grenade Launcher locks a minion before resolution, no strike
-  committed (122.183).
-- Round 32's cards: Devil-Channel: Throat fails a younger blocker's attempt,
-  no new attempt from it (124.64).
-- Round 34's cards: Circumspect Revelation and Council of Seraphim fail a
-  Sabbat vampire's block attempt, no second attempt (126.50, 126.56).
-- Round 36's cards: a minion "fails" to block when its controller's block
-  attempts end without its block, declined or another minion's block after its
-  attempt; the effect comes before resolution (Rigby, LSJ 20001219) (128.143).
+- Card applications: 122.34, 122.183, 124.64, 126.50, 126.56, 128.143.
 
 ### 9.5 Block tolls
 
@@ -2927,27 +2384,8 @@ Advanced rules §3.2 (stealth and intercept), §3.3 (blocking).
   an ally paying life (owner) (113.14, 113.144, 113.81).
 - Hafsa, The Watcher's toll on Camarilla blockers, any Methuselah's, paid as the
   attempt is declared, never refunded (121.61).
-- Round 31's cards: Sabbat Priest tolls its vampire's blockers for the game
-  (122.165).
-- Round 32's cards: Redcap Wilder tolls each block attempt of a vampire below
-  capacity 7, read by its player; two copies, two tolls (124.186); Neutral
-  Guard [for] tolls vampire blockers only (124.149); Those Who Endure Judge
-  tolls a younger blocker 1 blood as its block would succeed; unable, the
-  block fails, unbarred (121.85, 48.6) (124.231); Kamiri tolls younger vampire
-  blockers 1 blood, Mithras's toll (124.126).
-- Round 34's cards: Camarilla Exemplary, Sabbat Priest's stand-in toll at the
-  attempt, copies adding, a 0-blood blocker still blocking; Unleash Hell's Fury
-  may block it (ANK 20230226) (126.41); Dominion's toll a cost (advanced rules
-  §3.3.3: a blood-less vampire offered no attempt), "this Black Hand vampire"
-  read live (D31) (126.66); Dónal O'Connor (G2)'s blocker burns 1 on the block,
-  combat or not, an empty one still blocking (RTR 19960530, TOM 19951215-1)
-  (126.68).
-- Round 35's cards: Brigitte Gebauer's life paid as the block's combat begins,
-  none if it is canceled before (LSJ 20010716) (127.56); Angela Preston's toll
-  against an older vampire, never an ally (127.38); Ferox's toll on younger
-  blockers (127.90).
-- Round 36's cards: Giovanni Discrimination: a clan toll of 1 blood, a cost of
-  the attempt, Giovanni only, not Hecata (128.54).
+- Card applications: 48.6, 121.85, 122.165, 124.126, 124.149, 124.186,
+  124.231, 126.41, 126.66, 126.68, 127.38, 127.56, 127.90, 128.54.
 
 ### 9.6 When a block succeeds
 
@@ -3034,49 +2472,17 @@ Advanced rules §3.2 (stealth and intercept), §3.3 (blocking).
   Despair: the acting minion gone before block resolution leaves the blocker
   unlocked; [SER]'s steal leaves the block standing and the blocker locked, no
   combat between the two now the same Methuselah's (121.128, 121.129).
-- Round 32's cards: Frozen Object [tem] damages the actor before block
-  resolution; the actor gone, the action ends, the blocker not locked (124.91);
-  Ohoyo Hopoksia takes the combat of a block or a rush with the acting minion,
-  the blocker still locked (ANK 20200714), she not the blocking minion
-  (124.153), her combat not the block's resulting one: every effect bound to it
-  lapses, either side's (owner) (124.154); Conscripted Statue [VIS] fights the
-  blocker as an ally in the actor's stead, the action still blocked (124.52);
-  Phantom Speaker after a successful block only: [chi] cancels its combat; [mel]
-  fails it, the blocker unlocked and barred (121.85) (124.170); Assad Salhoum's
-  block blood is his own effect's (124.20).
-- Round 33's cards: Caiaphas Smith burns any vampire blocking him after the
-  combat, with no combat as the action ends, an ally blocker untouched
-  (125.45, 125.46); Dr. Marisa Fletcher, CDC burns a small vampire blocked
-  hunting among the 'if blocked' effects, with Millicent Smith's (125.71);
-  Ghoul Escort burns to cancel the block's own combat, the action still
-  blocked (125.84); Psychomachia [pre] ends the blocked action, [dai] fails
-  the block (125.169); Justine stays unlocked blocking a vampire of capacity 3
-  or less, locks blocking an ally (D30) (125.115).
-- Round 36's cards: Blood Brother Ambush, Conscripted Statue [VIS] and Malleable
-  Visage start their combat at once, no card played between (RTR 20040501, LSJ
-  20010806-2); the ambush's combat not the block's resulting one, its riders
-  lapsing (LSJ 20060223), The Deadliest Sin's +2 too (128.3, 128.26, 128.29);
-  Cardinal Sin: Failure of Mission marks the blocked untitled Sabbat vampire,
-  its player keeping control (128.27).
+- Card applications: 121.85, 124.20, 124.52, 124.91, 124.153, 124.154,
+  124.170, 125.45, 125.46, 125.71, 125.84, 125.115, 125.169, 128.3, 128.26,
+  128.27, 128.29.
 
 ### Open or contested
-- Round 31's cards: Lucubratio discards an Auspex card instead of locking to
-  block (122.112); Schuyler blocked lets his controller's prey restack a card
-  (122.169); Tears burns a blood when his bleed or political action is blocked
-  (122.192).
+- Card applications: 122.112, 122.169, 122.192.
 - A block whose combat a card replaces by a steal of the entrant (Set's Call)
   stays a block: the action still blocked for every reader (Cry Wolf, LSJ
   20090901), the blocker locked (rulebook; advanced rules §3.3.2);
   Venenation's steal likewise (127.13, 127.189).
-- Round 35's cards: Canopic Jar cancels the block's combat, the action still
-  blocked, the bearer unlocked (advanced rules §3.5.4) (127.57); Atonement's
-  bearer stays unlocked after blocking a vampire not older, read as the block
-  succeeds (127.41); Malleable Visage's combat replaces the block's, once, its
-  block riders lapsing (127.143); Shilmulo Deception's vampire the blocker,
-  both locked (127.191); Veil of Silence by the locked blocker before combat
-  (127.227); Venenation's steal leaves the action blocked, the blocker locked,
-  Crypt's Sons or Momentary Delay continuing it (127.228).
-
+- Card applications: 127.41, 127.57, 127.143, 127.191, 127.227, 127.228.
 
 ## 10. Action outcomes
 
@@ -3161,19 +2567,13 @@ Vocabulary: §3.2.
 - Ogwon burns each failed ally or younger blocker as the action resolves, as
   Faceless Night's lock (ANK 20171017), nothing if blocked; a minion failing
   twice burns twice, once for each failed attempt (121.107, 121.108).
-- Round 32's cards: Blessed Audience: picks gone illegal spared, all gone a
-  fizzle, unpaid (117.1) (124.33); Choir [MEL]/Harmony read the prey at
-  resolution (owner) (124.42); Fire on the Mountain: a diablerie fizzles with
-  no blood hunt (28.7) (124.83).
-- Round 34's cards: Cryptic Mission's fizzle runs no effect, [THA]'s gain
-  included; a no-op still gains (D14) (126.59).
+- Card applications: 28.7, 117.1, 124.33, 124.42, 124.83, 126.59.
 - A directed action whose actor can no longer perform directed actions by
   resolution fizzles (Aabbt Kindred with Nefertiti gone, The Guardian,
   Shadowed Eyes; LSJ 20081120, LSJ 20090518, D13); Chain of Command ends a
   command whose vampires cannot perform directed actions (LSJ 20040518-2;
   111.10) (127.25, 127.26).
-- Round 35's cards: Haakon Mortensen's action fizzles at a vampire locked by
-  resolution (127.107).
+- Card applications: 127.107.
 
 ### 10.3 Failed, ended, canceled
 
@@ -3207,35 +2607,9 @@ Vocabulary: §3.2.
   Sleep ends it at once (113.84, 113.97, 113.133, 113.91).
 - Army of Apparitions [CHI]'s failed action resolved, not blocked, after-action
   cards usable (121.6).
-- Round 32's cards: Ahrimane Protectorate: its fail during an action at its
-  controller's ally or location, while no block is attempted or made: failed,
-  not blocked (113.84) (124.2); Secret Passage burned against a directed
-  action at its ready host, never in a block attempt: the action fails as
-  resolved (124.200); Bind the Night-Walker ends an action unsuccessfully, no
-  cost paid, nothing played after (124.32); Unseen Hibernation fails an action
-  directed at its vampire by a not-older minion before any block (124.243);
-  Maskini burns 1 blood at the end of an action he attempted unsuccessfully
-  (blocked or failed; a fizzle succeeds, a cancel has no outcome) or a block
-  attempt of his failed, once per action, none if a later attempt of his
-  blocked (124.140; the several-attempts case red, 124.141 item); Yavu Matebo
-  burns a blood to fail an ally's or younger vampire's action as announced,
-  the action spent, then banishes himself home (124.256).
-- Round 33's cards: Bloodstorm of Chorazin ends a blocked action at once, the
-  actor locked, its 1 damage on the minion and each retainer (125.42);
-  Psychomachia [pre]'s end reaches resolution for NRA, the actor unlocked
-  (125.169); Purification fails a [dom]/[pre] action targeting your minion
-  (125.170); Consecration Rites fails an action at its location before any
-  block (125.54).
-- Round 35's cards: Chas Giovanni Tello's action fails, he stays locked (LSJ
-  20020111) (127.60); Krassimir ends a blocked action as Change of Target,
-  once in each player's turn (127.137); Red Herring ends the blocked action at
-  once (127.177).
-- Round 36's cards: Brujah Frenzy fails the unblocked action into a combat with
-  a chosen minion, not a blocker; only the chosen minion's own cards come before
-  it (Obedience leaves it unlocked, LSJ 20090531) (128.49); Alternate
-  Personality's tails is Evan Klein's (16.6) (128.59); Mistaken Identity fails a
-  Ventrue antitribu's hunt into torpor (128.32); Regeneration fizzles out of
-  torpor (128.112).
+- Card applications: 16.6, 113.84, 124.2, 124.32, 124.140, 124.141, 124.200,
+  124.243, 124.256, 125.42, 125.54, 125.169, 125.170, 127.60, 127.137,
+  127.177, 128.32, 128.49, 128.59, 128.112.
 
 ### 10.4 After resolution
 
@@ -3298,37 +2672,13 @@ Vocabulary: §3.2.
 - Shemti's damage after a successful directed action, a fizzle included, ordered
   among the after-resolution effects, ready and unlocked read as the window
   opens (121.144).
-- Round 31's cards: The Damned burns a blood after each successful bleed, of 0
-  too (122.44); Danse Macabre unlocks its Sabbat vampire after a successful
-  action (122.45); Patterns in the Chaos: after a successful bleed, look at
-  their cards, [dem] not with their library empty, neither after the bleed
-  ousted them, Hecate's library burn alike (122.139).
-- Round 32's cards: Ahrimane Protectorate's unlock at the end of the action
-  only after a successful one, a blocked action offering nothing (71.22)
-  (124.2); Travelers Obey the Tenets damages after resolution, a fizzle too
-  (124.237); Transfusion gives 1 blood or a ghoul 1 life after a successful
-  action (124.236); Eze unlocks, mandatory, as the turn's first successful
-  non-hunt action ends (a fizzle counts, 16.4; a card hunt is a hunt), the
-  once spent even if that action unlocked him (124.79); Zygodat burns two
-  cards of the bled library after her successful bleed, Hecate's shape
-  (124.260).
-- Round 33's cards: Esteem takes the Edge after a successful action directed
-  at its holder (125.76); Maureen gains a pool after an action requiring Baali
-  or [dai], once a turn (41.12) (125.135).
+- Card applications: 16.4, 41.12, 71.22, 122.44, 122.45, 122.139, 124.2,
+  124.79, 124.236, 124.237, 124.260, 125.76, 125.135.
 - An in-play look at a library's top card is not offered with that library
   empty, 122.139 extended (Tiberius, Kurt Densch, Anna Suljic, Myrna Goldman,
   Reverend Adams, Weirding Stone, Sweeper, Courier; Tapestry of Blood's action
   a legal no-op) (125.13, 125.209).
-- Round 34's cards: Henry Taylor returns a combat card he played in the
-  action's combats to the library's top, a dual card played as an action
-  modifier not one (LSJ 20031221) (126.90); The Art of Memory after the action
-  and its combats, a card the vampire played this action chosen as it applies,
-  nothing when blocked (LSJ 20031112) (126.27).
-- Round 35's cards: Tower of London after a successful action requiring
-  Necromancy, a granted one too (127.219); Saqqaf's optional pool after a
-  [ser] action, a fizzle too, once each turn (127.182); Sargon's Edge
-  optional, his controller's, after resolution (the 2023-03-06 change, D34)
-  (127.183).
+- Card applications: 126.27, 126.90, 127.182, 127.183, 127.219.
 
 ### 10.5 Continuing as if unblocked
 
@@ -3356,14 +2706,7 @@ Vocabulary: §3.2.
   burn at the next block mandatory, first (121.2, 121.57).
 - Mirror Image [CHI] continues a blocked non-bleed action; by the blocker it
   only ends combat (121.98).
-- Round 32's cards: Chameleon's Colors [SPI] continues a blocked non-bleed
-  action; Flow Within the Mountain [VIS] any, a bleed too (124.39, 124.84);
-  Toreador's Bane [MEL] continues a blocked action ([mel] not a bleed or
-  political), mandatory, Torrent's group (63.6) (124.232); Peacemaker locks
-  its blocker and continues the action, -n bleed and strength for all minions,
-  [OBE] no weapon for any minion (124.167); Wamukota locks to let another
-  Laibon continue a blocked equip, recruit or employ as if unblocked, locking
-  the blocker; not from torpor (124.248).
+- Card applications: 63.6, 124.39, 124.84, 124.167, 124.232, 124.248.
 
 ## 11. The kinds of action
 
@@ -3465,58 +2808,12 @@ torpor actions, diablerie). Referendums: §13.
   before resolution, once, not the limited bonus (group G00117) (121.86,
   121.112, 121.151); Vasiliy Vasilevich's "your prey" is the bleed's target as
   resolved (121.169).
-- Round 31's cards: Courier looks at the bled library top, locks to discard it
-  (122.39); Greensleeves gives Humo +1 bleed once in his bleed (122.71); Harold
-  Zettler: Giovanni bleeding his controller bleed one more (122.73); Hexaped's
-  link counter: +1 stealth, +1 bleed bleeding that Methuselah (122.76); Icarus
-  sees the hand of the Methuselah actually bled (122.82); Pentex Loves You! lets
-  a chosen Sabbat bleeder burn a blood for +1 bleed (122.140).
-- Round 32's cards: Aversion [val] burns X pool, the whole pool offered, for
-  2X+1; [VAL] rides the bleeder, -1 bleed against its controller read live
-  (124.21); Terra Incognita reduces a non-Laibon predator's bleed by 1
-  (124.230); Ganhuru gains a pool after each successful bleed of his prey
-  while any Methuselah's Ubende is ready; a deflected bleed not (50.3)
-  (124.92); Gentha Shale's bleed bonus reads the bled Methuselah's ready
-  Ministry vampire live, a redirect re-reading it (124.93); Otieno bleeds one
-  more against a Methuselah controlling a ready Guruhi, the target as the
-  bleed resolves (124.158); Prejudice removes an ally or retainer from the
-  prey's ash heap for +2 bleed during his own bleed, the removal a cost
-  (124.179); Shasa bleeds one more with a Presence action card, a granted
-  action not counting (124.208).
-- Round 33's cards: Dirty Little Secrets burns a library card per pool the
-  bleed's final target loses (125.66); Sins of the Cauchemar's intercept reads
-  the bleed's current target (125.194); Concordance [ser] caps a bleed at 1
-  (125.53); Count Germaine's +2 bleed reads an effective title on a
-  non-Independent, non-Anarch vampire, torpid ones too (125.56); Paul Forrest:
-  Toby's shape on his own Methuselah's bleeds (125.156); Rafaele's bleed at
-  his predator stays on the predator declared, fizzling if ousted (24.1)
-  (125.172).
-- Round 34's cards: Bloodwork caps the pool burned at 2, the amount kept, its
-  stealth read live on the bleed's target; Cat Burglary [CEL] and Speed of
-  Thought cap it at 1 (80.23's shape) (126.33, 126.43, 126.178); Greta Kircher
-  reduces a bleed at her controller by a younger vampire or an ally, Kaiser's
-  frame (112.17) (126.83); Doctor Streck's random discard from the bled
-  Methuselah, replaced at once (126.65); Constanza Vinti and Elisabetta Romano
-  read the bled Methuselah after redirects (50.3) (126.54, 126.72); Scrying of
-  Secrets after a successful bleed, an action card with a bleed mode discarded
-  (126.168); Miguel Santo Domingo's +1 bleed once each bleed to another acting
-  Sabbat vampire, from torpor too (126.130); Ranjan Rishi, Rebekka and Sigrid
-  Bekker +1 bleed against a ready vampire of the clan named, read at resolution
-  (126.155); Spiridonas after the blocks, once each player's turn, X from 0
-  (126.179); Vasilis's +1 bleed to every Giovanni against a Methuselah with a
-  ready Brujah (126.192); Yong-Sun's bleed per crypt vampire in the target's
-  ash heap, read at resolution (126.208).
-- Round 35's cards: Céleste +1 bleed at a Methuselah controlling a ready
-  Toreador, read as the bleed resolves (127.59); Gillespi +1 bleed at a
-  Methuselah controlling a ready Camarilla vampire (109.37's shape) (127.100);
-  Banner of Neutrality's sects read as played, the -1 kept after a redirect
-  (127.46); Matthias reduces a Baali or Ministry vampire's bleed of his
-  controller, 1 to 0 (127.149).
-- Round 36's cards: a bar on bleeding a Methuselah also bars redirecting the
-  bleed to them (Oath of Loyalty as Minor Boon; Deflection's RTR 19950622)
-  (128.64); Innocent Bystander after a successful bleed, the Methuselah bled
-  after redirects (128.31); Luther, Peter Blaine and Stravinsky read the bled
-  Methuselah as the bleed resolves (128.140, 128.148).
+- Card applications: 24.1, 50.3, 80.23, 109.37, 112.17, 122.39, 122.71,
+  122.73, 122.76, 122.82, 122.140, 124.21, 124.92, 124.93, 124.158, 124.179,
+  124.208, 124.230, 125.53, 125.56, 125.66, 125.156, 125.172, 125.194, 126.33,
+  126.43, 126.54, 126.65, 126.72, 126.83, 126.130, 126.155, 126.168, 126.178,
+  126.179, 126.192, 126.208, 127.46, 127.59, 127.100, 127.149, 128.31, 128.64,
+  128.140, 128.148.
 
 ### 11.2 Hunt
 
@@ -3575,27 +2872,9 @@ torpor actions, diablerie). Referendums: §13.
 - Foul Blood: a hunt that would gain at least 1 blood, after blocks declined;
   brought to 0 not a successful hunt, a second Foul Blood then barred; 1 less on
   a stealing hunt; its damage after resolution even at 0 (121.52).
-- Round 31's cards: Legacy of Caine replaces its vampire's hunt with a theft
-  (122.103); Strained Vitae Supply strips the rulebook hunt's stealth (122.185).
-- Round 32's cards: Earth-Feeder, a card hunt at +2 stealth, stays on a
-  successful hunter, at capacity too (89.26), a bearer's second not put on
-  (99.2) (124.71); Ghost-Eater: its X the printed capacity or starting life,
-  hunt bonuses added (89.26) (124.94); Vulture's Buffet's hunt removes a named
-  ash heap minion at resolution, its unlock on a successful hunt (63.2)
-  (124.247); Excellent Thirst at Foul Blood's moment, a card's hunt too
-  (124.78); The Guruhi Are the Land's additional blood a hunt bonus, a card's
-  hunt too (124.103); Wanderer's Counsel adds 1 blood to a successful hunt at
-  Foul Blood's moment, a card hunt's from its target (124.249).
-- Round 33's cards: Tainted Vitae when about to successfully hunt, a bleed
-  toll after (125.203); Igo's rulebook hunt loses its +1, a card hunt keeps
-  its stealth (72.2) (125.104); Jayne Jonestown +1 stealth on every hunt, a
-  card's too (125.112); Rabbat's hunt blood may go to the pool (125.171).
-- Round 34's cards: Masquerade Endangered played after the hunt: the blood it
-  left back to the bank, the hunt still successful, copies by others stacking
-  (owner, 2026-11-20); not on a hunt that gained nothing (LSJ 20050720-2)
-  (126.122, 126.123).
-- Round 35's cards: Succulent Vitae on a vampire about to hunt successfully
-  (127.201).
+- Card applications: 63.2, 72.2, 89.26, 99.2, 122.103, 122.185, 124.71,
+  124.78, 124.94, 124.103, 124.247, 124.249, 125.104, 125.112, 125.171,
+  125.203, 126.122, 126.123, 127.201.
 
 ### 11.3 Equip
 
@@ -3642,23 +2921,8 @@ torpor actions, diablerie). Referendums: §13.
 - Forger's Hammer played once blocks are declined, before the weapon's cost;
   onto the weapon from the ash heap; its +1 follows the weapon, the strike's
   kind (121.51).
-- Round 31's cards: Leather Jacket unlocks after any equip action; burns to
-  prevent a strike (122.100).
-- Round 32's cards: an equip from hand offers each version its vampire's
-  Disciplines meet, a found or stored equipment enters at the version its
-  player chooses among those (Tinglestripe) (124.11, corrected 2026-11-19,
-  Batch 125: 125.17); Gift of Bellona [VAL] equips a blocked weapon before
-  combat, not the equip action, idle the first round (124.96).
-- Round 33's cards: Bloodstone on another's minion a directed equip, the
-  equipper's +2 intercept against its bearer, an ally equipper nothing; its
-  recipient gone, it fizzles (125.41); Incriminating Videotape's minion chosen
-  as equipped, by a search at resolution (125.106); Powder of Rigidity's equip
-  unlocks at the next discard phase (125.166).
-- Round 35's cards: Sleight of Hand is no equip action (owner: the 2021 text
-  over TOM 19960130, D34) (127.195); Jack Dawson equips a weapon from hand as
-  he leaves the uncontrolled region, no equip action (127.123); Joaquina
-  Amaya's stealth on equip actions (127.126); Reg Driscoll moves what his
-  equip action got, all to one ready minion, a move not an equip (127.178).
+- Card applications: 122.100, 124.11, 124.96, 125.17, 125.41, 125.106,
+  125.166, 127.123, 127.126, 127.178, 127.195.
 
 ### 11.4 Employ and recruit
 
@@ -3693,37 +2957,15 @@ torpor actions, diablerie). Referendums: §13.
 - The Summoning [PRE] recruits as normal, a recruit action, the recruiter's
   surcharges paid (116.76, 119.2); Childling Muse's bleed on a Malkavian
   employer only (116.26).
-- Round 31's cards: Lobotomy goes on the recruited ally: -1 bleed, no maneuver
-  (122.108).
-- Round 32's cards: Children of Stone [vis]/[VIS]'s search is an employ
-  action, the retainer employed as it resolves (TOM 19960130) (124.40);
-  Muricia's Call employs a retainer found as it resolves, at the version its
-  player chooses (124.147, corrected 2026-11-19, Batch 125: 125.17), its
-  additional life a starting life as Tainted Spring [ANI]'s (124.147);
-  Children of Stone [vis]/[VIS]: an employ action of the retainer found
-  (124.40, 107.9); Children of Stone [vis]/[VIS] is an employ action of the
-  retainer it finds in library or hand (TOM 19960130) (124.40); Swarm's and
-  Ilomba's '+1 stealth Ⓓ' is the employ's own (76.8); blocked, Swarm goes on
-  the acting minion (124.227); Jibade sneaks every recruit or employ action, a
-  card's (The Summoning [PRE]) and an action the Sterile trait bars too, and
-  pays 1 less for each ally or retainer, never below 0 (124.123); Zhenga burns
-  X after a successful recruit or employ to hire X more, not played normally,
-  Charisma's action reduction not reaching them (124.259).
-- Round 33's cards: Patrizia names the ash heap retainer at declaration, the
-  version her player's choice (owner) (125.154, 125.155); Petaniqua recruits a
-  werewolf as if meeting every requirement (115.3 widened) (125.160).
+- Card applications: 76.8, 107.9, 115.3, 122.108, 124.40, 124.123, 124.147,
+  124.227, 124.259, 125.17, 125.154, 125.155, 125.160.
 - A retainer employed by a card or ability fetching it (Jack of Both Sides,
   Pack Alpha, Muricia's Call, Zhenga, Patrizia Giovanni) meets its path icon
   and its sect and title requirements, not only its clan (125.16); a card put
   in play by a search or from storage enters at the version its player chooses
   among those the vampire's Disciplines meet, as from hand (LSJ 20080803;
   owner, 2026-11-19) (125.17).
-- Round 34's cards: Szechenyi Jolán unlocks in the discard phase after her
-  recruit or employ action, fizzled too; a card put in play by another card is
-  not one (126.182).
-- Round 35's cards: Shroud Mastery not on The Summoning (127.192); Nettie
-  Hale's stealth on recruits and employs, an action card's too (127.158);
-  Sutekh's pool after any mummy recruit, a fizzle too (127.204).
+- Card applications: 126.182, 127.158, 127.192, 127.204.
 
 ### 11.5 Steal actions
 
@@ -3767,27 +3009,9 @@ torpor actions, diablerie). Referendums: §13.
   through the action (116.102); New Management (116.63).
 - Jayakumar steals another Methuselah's equipment only, no second vehicle
   (121.72).
-- Round 31's cards: Succubus steals blood or life; burns life for +1 bleed once
-  a turn (122.186).
-- Round 33's cards: Alexis Sorokin steals another Methuselah's equipment, no
-  equip action (125.21); Ethan Locke's steal is directed at the card's
-  controller (125.77); Petru Sipos steals a blood from a torpid vampire
-  (125.161).
-- Round 34's cards: Hannibal's "up to 2" and Etrius's "up to 3" chosen at
-  resolution (62.4) (126.86, 126.73); Mesmerize not offered with no equipment
-  to take (RTR 19980928) (126.129); Virgil steals a retainer or all its life,
-  Ilomba's replacement applying, his blood burned before the gain (owner)
-  (126.196, 126.197).
-- Round 35's cards: Fleecing the Gaje a move from a younger vampire, no
-  requirement (127.93); Kostantin steals another Methuselah's equipment, never
-  a second vehicle (127.136).
-- Round 37: "steal this card" never by the card's controller's minions (90.4),
-  the mask built for every such ability (129.2); a control change an action
-  card's effect makes waits for the losing Methuselah's plays once the action
-  is back (129.4); Sound of a Breaking Oath replaces a steal by an action,
-  temporary too, the minion burned instead, not by the acting minion (red,
-  confirmed by the owner) (129.16); The Marrakesh Codex stolen by another
-  Methuselah's vampire (129.11).
+- Card applications: 62.4, 90.4, 122.186, 125.21, 125.77, 125.161, 126.73,
+  126.86, 126.129, 126.196, 126.197, 127.93, 127.136, 129.2, 129.4, 129.11,
+  129.16.
 
 ### 11.6 Leave torpor, rescue
 
@@ -3817,18 +3041,8 @@ torpor actions, diablerie). Referendums: §13.
   Minor Boon, Blade Clot, Boss Callihan), its card's cost taking the rescue
   discounts (owner, 2026-11-19) (124.204).
 - Resume the Coil pays no rulebook blood, either mode (ANK 20181017) (121.125).
-- Round 31's cards: Recure of the Homeland leaves torpor locked or unlocked, for
-  free (122.158).
-- Round 32's cards: Healing Touch [OBE] rescues for the card's blood only,
-  fizzling off torpor unpaid (ANK 20181017) (124.106); Sense Vitality rescues
-  without the rulebook's blood (ANK 20181017) (124.203); Zhara leaves torpor
-  for one blood less, her own action only (124.258).
-- Round 34's cards: Javier Montoya's rescue discount whoever pays, read by
-  every rescue path (PIB 20110918, LSJ 20020304-2) (126.99).
-- Round 35's cards: Ankla Hotep rescued 2 fewer, any rescuer, after the torpid
-  surcharge, floored at 0; a rescue offered only at a cost the rescuer can
-  pay, the rescued vampire's change read (Mitchell, Isanwayen) (127.40);
-  Miriam Benyona's rescue discount whoever pays (127.153).
+- Card applications: 122.158, 124.106, 124.203, 124.258, 126.99, 127.40,
+  127.153.
 
 ### 11.7 Diablerie and the blood hunt
 
@@ -3875,40 +3089,9 @@ torpor actions, diablerie). Referendums: §13.
   Garrote's burn is no diablerie, nor part of its strike (121.55).
 - Tajdid lifts only the diablerie bar; its Banu Haqim stay blood cursed for
   every other reader (121.156).
-- Round 31's cards: Codex of the Damned teaches younger vampires after a
-  diablerie (122.32); Dogs of War cancels a passed blood hunt before the burn
-  (122.53); Gangrel Conspiracy cancels a blood hunt once it has passed (122.68);
-  Mugur Sabau bleeds one more for each diablerie he commits (122.130).
-- Round 32's cards: Fire on the Mountain: a Diablerie card fizzles on a target
-  unlocked or out of torpor by resolution, its whole target filter re-read
-  (ANK 20210124) (124.83).
-- Round 33's cards: Rebirth after a Red List vampire's diablerie action only,
-  no blood hunt (125.176); Trophy: Diablerie bars the Red List victim's blood
-  hunt and Abactor's (125.214); Phillipe Rigaud's forced diablerie (125.162);
-  The Name Forgotten makes a diablerie unsuccessful (121.20) (125.145).
-- Round 34's cards: Absolution of the Diabolist and Ebony Fox Hunt cancel a
-  passed blood hunt at Gangrel Conspiracy's moment, after the votes, before the
-  burn, own turn too (122.68) (126.19, 126.70); Ritual of the Bitter Rose gives
-  the victim's blood before it was taken, in combat the blood on the vampire as
-  it burns (0 after an aggravated burn, LSJ 19970410), at the after-diablerie
-  window for an in-combat diablerie; two copies both pay (owner) (126.163,
-  126.164); Muaziz: no blood hunt referendum on her, the Blood Hunt card still
-  lands (TOM 19960604) (126.135).
-- Round 35's cards: Crimson Fury asked as Abandoning the Flesh at each
-  diablerie site; [ANI] the victim burned once, no hunt, the diablerist's own
-  burn asked (127.66); Draught of the Soul after a diablerie before its hunt,
-  a combat burn by the acting vampire or the resolution of an action burning a
-  vampire, never a referendum's (127.77);
-  Soul Stealing reads the burned vampire's capacity as it burned (127.198);
-  Samat Ramal-Ra never blood hunted, the Blood Hunt card landing (127.181);
-  Husamettin's "burns" Monty Coven's, the contract a Contract card on the
-  victim, read as it burns (127.115).
-- Round 37's cards: Lay Low played by the hunted anarch, an action modifier in
-  its own action, a combat card after an Amaranth, else never (D18) (129.10);
-  Rubicon reads a burn history: a diablerie, a combat burn by the opposing
-  minion, a played card's burn; no blood hunt's, cost's or after-combat burn
-  (129.14); Subdued by the Blood undoes a diablerie of more than twice the
-  diablerist's capacity, read before it (129.17).
+- Card applications: 121.20, 122.32, 122.53, 122.68, 122.130, 124.83, 125.145,
+  125.162, 125.176, 125.214, 126.19, 126.70, 126.135, 126.163, 126.164,
+  127.66, 127.77, 127.115, 127.181, 127.198, 129.10, 129.14, 129.17.
 
 ### 11.8 Entering combat as an action (rushes)
 
@@ -3953,36 +3136,10 @@ torpor actions, diablerie). Referendums: §13.
 - Haqim's Law: Judgment's rush counts as an action requiring an Anarch, its sect
   list naming Anarch (121.63); Warrant's rush at a bearer no longer ready:
   successful, no effect, unpaid (121.172).
-- Round 31's cards: Jacques Molay rushes an ally or younger vampire, +1 strength
-  (122.89); Lady Zara Slatikov rushes a Baali (122.98); Margarite is rushed by
-  another Methuselah's Tzimisce (122.118); Purity of the Beast rushes a prey's
-  ally at +2 strength (122.147); Redbone McCray rushes younger Camarilla
-  vampires of other Methuselahs (122.159); Templar grants its Sabbat vampire a
-  +1 stealth rush (122.193); War Party lets any other Methuselah's vampire rush
-  its bearer (122.207).
-- Round 32's cards: High Top's and Stone Dog's rushes take a ready minion of
-  another Methuselah (17.3) (124.110, 124.222); Stone Dog's rush requires a
-  Gargoyle bearer (124.222); Nangila Were rushes another Methuselah's minion
-  (124.148).
-- Round 33's cards: Covenant of Blood's rush at a ready Camarilla vampire
-  (85.6) (125.57); Roxanne rushes a ready small vampire of her predator or
-  prey (125.182); Ebanezer Roush rushes a neighbour's ready vampire of
-  capacity 3 or less, fizzling if it grows to 4 (125.73); Wynn's rush at a
-  neighbour's ready vampire, never a torpid one (17.3, §4.9.3) (125.243).
-- Round 34's cards: Ignazio Giovanni rushes a ready vampire of capacity 6 or
-  less of his predator or prey (125.182's filter) (126.92); Radeyah's rush as
-  Janni's: another Methuselah's ready Ministry (126.153).
-- Round 35's cards: Contract's chosen Banu Haqim rushes the attached minion,
-  the clan read live; not offered with no Banu Haqim to choose, Dirty Contract
-  alike (127.64); Ferox rushes another Methuselah's ready Nosferatu (127.90);
-  Kemintiri rushed by another Methuselah's Ventrue (17.3) (127.130); Tariq
-  rushes a vampire, not an ally (127.208).
-- Round 36's cards: Amelia, Ellen Fence, Huang's rushers, Salinger, Unacceptable
-  Appearance, Cardinal Sin, Imperial Decree and Judgment: Death to the Brujah!
-  rush by printed or granted actions, directed at the target's controller
-  (128.122, 128.133, 128.134, 128.144, 128.75, 128.27, 128.108, 128.109).
-- Round 37's cards: Rogue's combat action by another Methuselah's vampire only
-  (17.3), +1 stealth with Auspex (129.13).
+- Card applications: 17.3, 85.6, 122.89, 122.98, 122.118, 122.147, 122.159,
+  122.193, 122.207, 124.110, 124.148, 124.222, 125.57, 125.73, 125.182,
+  125.243, 126.92, 126.153, 127.64, 127.90, 127.130, 127.208, 128.27, 128.75,
+  128.108, 128.109, 128.122, 128.133, 128.134, 128.144, 129.13.
 
 ### 11.9 Other rulebook actions: become Anarch, merge
 
@@ -4032,16 +3189,7 @@ round (rulebook "Combat").
 - Harold Tanner: the hand of the controller of the minion in combat with
   him is open to every Methuselah for that combat (71.17).
 - Caique's random discard as each combat he enters begins (112.6).
-- Round 32's cards: Free Fight swaps a locked Blood Brother into the combat once
-  a round, as before-range closes or as the combat would end; the newcomer
-  starts a fresh side with its own "each combat" bonuses, the old combatant's
-  effects lapsing (question 13, 124.88), the side staying reading its
-  opponent-dependent bonuses against the newcomer before the first round's
-  range (124.88); after a mid-round torpor the newcomer goes on where the old
-  combatant left, the press step, a new round only by a press (owner)
-  (124.89); the acting minion stays the original; [SAN]'s press banked on each
-  swapped-in Brother that round; Amelia burns the last opposing minion (ANK
-  20200420-1) (124.87).
+- Card applications: 124.87, 124.88, 124.89.
 
 ### 12.2 Before range
 
@@ -4074,15 +3222,7 @@ round (rulebook "Combat").
 - Pre-range damage is staged and mended together (Alejandro Aguirre, Portia; ANK
   20170930) (116.133, 116.121); Elysium: The Arboretum ends a Camarilla combat
   before range (116.35).
-- Round 31's cards: Monomancy's target may end combat before range, taking the
-  card (122.127); Purchase Pact ends a combat between two Sabbat vampires before
-  range (122.146).
-- Round 32's cards: Winged Second's flier enters another of its player's
-  minions' combat as it begins, a reaction (124.253).
-- Round 33's cards: Legacy of Power as combat is entered, the first sub-phase
-  (LSJ 19980126) (125.121); Petaniqua's before-range damage (125.160).
-- Round 35's cards: Phobia's counters burned before range in any round of its
-  bearer's blocked action's combat (127.163).
+- Card applications: 122.127, 122.146, 124.253, 125.121, 125.160, 127.163.
 
 ### 12.3 Range and maneuvers
 
@@ -4156,48 +3296,10 @@ round (rulebook "Combat").
   each recording its card's Disciplines, and bars the rest (121.160, 121.161).
 - Omael Kuman sets the first round's range once, a range set first keeping
   priority (121.109).
-- Round 31's cards: Gang Tactics closes every round of the block's combat
-  (122.66); Leo Washington's older opponent gets a first-round maneuver
-  (122.105); Mowgli never maneuvers to long range, from any source (122.129);
-  Saturday-Night Special's maneuver commits its strike, not offered when barred
-  (122.168); Shadow of the Beast gives a maneuver each combat, superior a press
-  too (122.174); Shadow Step sets the range for 2 blood, never over a set range
-  (122.175); Shadow Strike's maneuver commits its strike, not offered when
-  barred (122.176); Survivalist locks to give a Brujah antitribu in combat a
-  maneuver (122.188); Ysador keeps non-infernal, non-demon opponents from
-  maneuvering to close (122.212).
-- Round 32's cards: Leapfrog [SPI] carries no maneuver (124.133); Rigor Mortis
-  [THN] cancels an opposing maneuver once each round per copy in effect (D7):
-  the range as before, the maneuver's committed strike kept, its banked press
-  canceled, a Swoop's strength kept (§1.8.4); the minion may maneuver again
-  with another source (red) (124.194); Stone Quills: no maneuver
-  where its strike is barred; [tha] none (124.223); Swoop closes only, not
-  offered at close; +1 strength to the round's initial strike only (124.229);
-  Asanbonsam Ghoul: a block's range setters apply in play order, the first
-  winning: the acting side's as announced (Gang Tactics, Storm Sewers), then
-  the blocker's own (Asanbonsam Ghoul), then Neutral Guard's default (PIB
-  20120214) (124.18); Internal Recursion [tem] sets the first round's range,
-  an earlier setter first (124.118); Neutral Guard sets every round of every
-  combat of the action long, after the block's riders and before in-combat and
-  next-round setters (PIB 20120214); a first-round rider keeps round 1 only
-  (124.149); Skin of the Chameleon gives a maneuver or press if blocked, as
-  Mind Tricks (124.211); Squirrel Balance [cel] sets the block's first round
-  long, first of the riders; against Gang Tactics the first played (124.219);
-  The Kikiyaon burns 1 blood for a maneuver once each combat, Tharmas's
-  (124.129).
-- Round 33's cards: Fear of the Void Below [dai] a long default, no set range;
-  a set range wins; the Flamethrower backfires at it (85.20) (125.78); Grasp
-  of the Python [SER] fixes the next round close and hand-only, both
-  combatants even dodged (owner; open for the Rules Director) (125.90,
-  125.91); Don Cruez buys one maneuver for a blood over the whole combat
-  (125.68); Michael diCarlo's long range in his own action's combat, an
-  earlier setter first (84.1) (125.139).
-- Round 34's cards: Cailean sets each round's range, an earlier setter
-  prevailing (126.39); Song in the Dark's close strike offered at long range, a
-  no-op (126.176).
-- Round 35's cards: Form of the Serpent's type as played (D18) (127.94);
-  Shadow Parasite at long range only (127.190); Nehsi's maneuver once each
-  combat (127.157).
+- Card applications: 84.1, 85.20, 122.66, 122.105, 122.129, 122.168, 122.174,
+  122.175, 122.176, 122.188, 122.212, 124.18, 124.118, 124.129, 124.133,
+  124.149, 124.194, 124.211, 124.219, 124.223, 124.229, 125.68, 125.78,
+  125.90, 125.91, 125.139, 126.39, 126.176, 127.94, 127.157, 127.190.
 
 ### 12.4 Choosing strikes
 
@@ -4293,24 +3395,8 @@ round (rulebook "Combat").
 - Haymaker commits the initial hand strike (116.43); Stutter-Step [CEL] is a
   hand strike and a dodge (116.84); Brute Force's levels (116.20); Still the
   Mortal Flesh [DOM] against an ally only (116.83).
-- Round 32's cards: Earth Swords: ranged strikes 1R–3R (124.70); Winged
-  Second: its own strike choice each round after its combatant's, in the
-  normal pair, as if at close range: none, a hand strike, a melee weapon it
-  bears, or a hand or melee strike card, no aim, its riders unused (124.253).
-- Round 33's cards: Grasp of the Python a grapple card (89.8) (125.90);
-  Immense Size bars grapples from the play on, a grapple in force standing
-  (125.105); Rapid Thought [CEL] swaps who chooses first, once a pair, beside
-  a committed strike (125.174).
-- Round 34's cards: Shotgun Ritual opens its vampire's round-1 [tha] strike
-  cards, Blood to Water (no strike) still barred (126.173).
-- Round 35's cards: Blood of the Cobra's hand portion close-range only and no
-  hand strike to its readers (127.53); Torment the Soul not in round 1
-  (127.217).
-- Round 36's cards: Primal Instincts [AUS] cancels the acting vampire's whole
-  strike card, its after-combat effects included, the card spent (RTR 20040501)
-  (128.20); Machine Blitz and Up Yours! read the named weapon without using it:
-  its regular strike at the default strength of 1 (LSJ 20020702), never
-  aggravated, or its printed pool cost (128.15, 128.16).
+- Card applications: 89.8, 124.70, 124.253, 125.90, 125.105, 125.174, 126.173,
+  127.53, 127.217, 128.15, 128.16, 128.20.
 
 ### 12.5 Aims and plays on a chosen strike
 
@@ -4343,10 +3429,7 @@ round (rulebook "Combat").
   their cost paid (121.158, 121.159, 121.160). Baal's Bloody Talons and Strike
   at the True Flesh on their player's own melee weapon strike, after strikes are
   chosen (121.8, 121.149).
-- Round 32's cards: Darkling Trickery [MYT] after a ranged weapon strike is
-  chosen: no damage from it, 1R to its striker through a dodge (124.56);
-  Gualtiero, out of the combat, raises a Giovanni's chosen [nec] strike by 1
-  in its own kind (TOM 19960225), a no-damage strike a legal no-op (124.102).
+- Card applications: 124.56, 124.102.
 
 ### 12.6 Strike resolution, first strike
 
@@ -4369,13 +3452,7 @@ round (rulebook "Combat").
   strike on the next round's initial strike, kept through a dodge (121.50);
   Shadow Feint's first strike this round (121.140); Scorpion's Touch landing
   first weakens the opposing strength strike (121.136).
-- Round 31's cards: Backstab's first strike: initial strike only, before
-  resolution (122.12); Escaped Mental Patient burns at combat's end only if his
-  strike resolved (122.61).
-- Round 32's cards: Jack Dawson strikes first against a Werewolf-subtype ally
-  (124.121).
-- Round 33's cards: Silence of Death: first strike with hand and melee weapon
-  strikes (125.193).
+- Card applications: 122.12, 122.61, 124.121, 125.193.
 
 ### 12.7 Damage
 
@@ -4458,30 +3535,12 @@ round (rulebook "Combat").
 - Gotsdam treats aggravated damage as normal at a combat's damage resolution
   (116.95); Bomb's bearer damage (116.16); Repair the Undead Flesh heals
   aggravated damage (116.73).
-- Round 31's cards: Body Arsenal makes this round's hand strikes aggravated
-  (122.22); Burning Wrath: all the hand strike's damage aggravated, bonus
-  included (122.25); Hektor's hand strikes aggravated; Baali bleed his
-  controller harder (122.75).
-- Round 32's cards: Devil-Channel: Hands aggravates hand damage for the
-  combat; Increased Strength's extra aggravated on it (84.19) (124.63);
-  Strength of the Bear's copies add up; it, Bear's Skin, Invoking the Beast's
-  strength and Vitae Block [ani]: an ally plays them as a vampire, getting
-  them (D16, 121.179), none plays them otherwise (122.181) (124.225);
-  Elephant Guardian's 2 damage to the acting minion at close range,
-  environmental through a dodge (124.74).
-- Round 33's cards: Janey Pickman's aggravated hand strikes bought after both
-  strikes are chosen (125.110); Janni's +1 on a weapon's damaging strike,
-  Bundi's hand strike included (116.21); none on a strike dealing none
-  (125.111).
+- Card applications: 84.19, 116.21, 121.179, 122.22, 122.25, 122.75, 122.181,
+  124.63, 124.74, 124.225, 125.110, 125.111.
 - Going to torpor is read on the damage as it will land, after immunity and
   the aggravated-as-normal conversion: a vampire mending it is not going into
   torpor, so Decapitate is not offered (125.5).
-- Round 34's cards: Cauldron of Blood's +2/+4 hand strike inherits aggravated
-  hands (TOM 19960225) (126.44); Eldritch Glimmer's X burned as the strike is
-  played, kept if dodged or canceled, +X ranged of the strike's kind (126.71);
-  Mateusz Gryzbowsky's strikes at long range 1 less, off the loaded strike's
-  whole amount (126.125); Reverend Blackwood: a strike requiring [tha] is a
-  strike card played using it, a weapon's none (126.160).
+- Card applications: 126.44, 126.71, 126.125, 126.160.
 - "Damage aggravated against" a kind of minion is read at every damage site in
   the combat, strikes, grapple and pre-range damage, never after-combat damage
   (advanced rules §4.4.3; ANK 20210620): True Faith on an infernal, Akhenaten
@@ -4490,21 +3549,8 @@ round (rulebook "Combat").
   retainer it is aimed at (advanced rules §4.2.3) (127.10). Dam the Heart's
   River's +1 reaches the press step's damage, once per side and step (84.6;
   PIB 20150520, ANK 20181128) (127.15).
-- Round 35's cards: Akhenaten's damage on a Ministry aggravated in combat,
-  never after it (advanced rules §4.4.3) (127.30); Mass Reality adds damage of
-  the strike's kind to its controller's minions' weapon strikes, copies
-  stacking (127.148); Blood Agony [qui] spent by the next hand or melee weapon
-  strike to resolve, dodged too, lapsing with the combat (127.51); Coagulate
-  Blood's +1 against an ally, reaching the ally's retainer it is aimed at
-  (127.62); Dagon's Call's press-step damage, Dam the Heart's River's +1 on it
-  once per step (127.69); Mary the Black has Lady Vadislava's ability
-  (127.146); Vascular Explosion's ally bonus unpreventable (127.226);
-  Bajazet's hand strikes aggravated for the round, before resolution (127.44);
-  Thetmes's hand strikes aggravated (127.212).
-- Round 36's cards: "1 less damage from each strike or damaging effect" reaches
-  every source, before prevention (Walks-With-Might, 84.6) (128.86); immunity to
-  melee weapon damage reads the printed label (Werewolf Pack, 127.236) (128.87);
-  Twisting the Knife after the preventions, 3 successfully inflicted (128.23).
+- Card applications: 84.6, 127.30, 127.44, 127.51, 127.62, 127.69, 127.146,
+  127.148, 127.212, 127.226, 127.236, 128.23, 128.86, 128.87.
 
 ### 12.8 Prevention and immunity
 
@@ -4603,62 +3649,11 @@ round (rulebook "Combat").
 - Dmitri Borodin prevents all of one opposing strike's damage, once each combat,
   only with strike damage pending (121.31).
 - Lizette prevents 1 damage once over the combat (121.86).
-- Round 31's cards: Ablative Skin prevents with its counters, never a
-  Fortitude-proof strike (122.3); Resilience [FOR] never prevents aggravated
-  damage, even treated as normal (122.160); Konrad Fleischer treats 1
-  aggravated as normal in his prevention step, once each round, and outside
-  his combat once per damaging effect, his player asked (owner) (122.96).
-- Round 32's cards: Armor of Terra treats aggravated damage as normal in
-  combat and out, a bearer layer (122.96) (124.16); Armor of Caine's Fury's
-  allowance each round of the combat, strike damage only, the aggravated
-  first, copies adding (124.15); Burning Touch [tha] bars Fortitude prevention
-  cards, abilities and allowances that round (124.37); Death of the Drum: only
-  cards requiring Fortitude or Visceratika prevent, their allowances included
-  (124.59, 124.266); Prevention allowances by the granting card's Discipline:
-  an allowance carries its granting card's Discipline: Death of the Drum
-  admits a Fortitude or Visceratika card's, a Fortitude-proof strike bars a
-  Fortitude card's (122.3 extended) (124.266); Heaven's Gate [nec] prevents a
-  damage to an ally, from outside the combat, damage pending only (124.107);
-  Infection [for] prevents every opposing strike's damage this round; [thn]
-  saves a ghoul from outside the combat, as Bliss (124.115); Poker burns when
-  [for] cards prevented every point of its strike, the allocation step's share
-  counted (124.171); Aiyana prevents all of a werewolf's strikes on her that
-  round, offered only with strike damage pending, once each round, a
-  werewolf's other damage (Riposte's after combat, unpreventable) beyond it
-  (124.4, 125.245); Ganhuru prevents 1 non-aggravated damage once each
-  combat, never aggravated treated as normal (124.92).
-- Round 33's cards: Fire Dance: 1 aggravated as normal once each combat, in
-  combat only, unlike Konrad (122.96) (125.80, 125.81); Ignore the Searing
-  Flames [ser] after the strike resolves, its points aggravated for
-  prevention; [DAI] immune to aggravated damage in combat, as-normal too
-  (125.102, 125.103); Concordance's effects stay after the vampire stops being
-  infernal (125.53); Dead Hand [NEC] Fortitude-proof, a lent [for] card too
-  (125.60); Heart of Darkness takes aggravated as normal, [SER] two copies
-  preventing twice (125.96); Leathery Hide prevents only non-aggravated strike
-  damage (125.120); Skin of the Adder prevents any damage each round, a
-  strike's or not (125.195); 'once each combat' abilities work in combat only
-  (Merrill Molitor, LSJ 19981105), Konrad's 'once each round' outside too
-  (122.96) (125.138).
-- Round 34's cards: Abyssal Hunter's damage an ally's, Carolina Vález immune to
-  it out of combat too (ANK 20210228); his burn on any ranged aggravated damage
-  inflicted, prevented, at close range, Smite's and Dragon's Breath Rounds'
-  included (126.20); Personal Scourge bars Fortitude prevention cards and
-  equipment prevention abilities for the round, an ally's weapons untouched, a
-  Zip Gun's own damage still landing (126.143); Resplendent Protector prevents
-  1 of its employer's damage each combat (126.158); Jalan-Aajav as Konrad
-  Fleischer (122.96), outside combat once per damaging effect, in combat all
-  aggravated damage that round for 1 blood (LSJ 20110102) (126.97).
-- Round 35's cards: Masquer immune: non-aggravated damage not inflicted (LSJ
-  20010627) (127.147); Blood Sweat and Exuding Blood unpreventable at long
-  range, dodgeable (127.54); Elemental Stoicism never prevents aggravated
-  damage, even treated as normal (127.80); Far Fatuus [CHI]'s prevention
-  stands though dodged, covering the round's additional strikes (127.87); King
-  of the Mountain [FOR] reflects each hand strike's damage, prevented or
-  immune (116.44) (127.135); Ublo-Satha prevents 1 damage once over the combat
-  (127.222); Aabbt Kindred prevents 1 damage once each combat (127.26).
-- Round 36's cards: Death Pact and Adaptability [pro] treat an aggravated point
-  as normal without changing its type (RTR 20111202) (128.106, 128.4); Bloodform
-  [VIC]'s immunity to non-aggravated damage (128.7).
+- Card applications: 116.44, 122.3, 122.96, 122.160, 124.4, 124.15, 124.16,
+  124.37, 124.59, 124.92, 124.107, 124.115, 124.171, 124.266, 125.53, 125.60,
+  125.80, 125.81, 125.96, 125.102, 125.103, 125.120, 125.138, 125.195,
+  125.245, 126.20, 126.97, 126.143, 126.158, 127.26, 127.54, 127.80, 127.87,
+  127.135, 127.147, 127.222, 128.4, 128.7, 128.106.
 
 ### 12.9 Additional strikes
 
@@ -4694,23 +3689,8 @@ round (rulebook "Combat").
 - Kpist m/45's additional strike is AK-47's: limited, with the Kpist only,
   granted after its strike, dodged or not (121.83).
 - Kiradin's additional strike once each round, limited (121.82).
-- Round 31's cards: Acrobatics [CEL] dodges, its limited additional strike
-  barred by Blight (122.4); Black Spiral Buddy's mandatory additional strike,
-  once each combat, after round one's pair (122.17); Lernean buys a limited
-  additional strike each round (122.106); Sword of Judgment's additional strike,
-  its clan's holder only (122.189).
-- Round 32's cards: Devil-Channel: Back's hand-only limited additional strike,
-  its canceled play leaving the limit unused (124.61); Rigor Mortis bars the
-  opposing additional-strike cards this round, Groundfighting not canceling it
-  (124.193); Jack Dawson's limited extra strike is with a weapon he used
-  this round and still bears, or none (124.121): struck with, or any other
-  use (Bundi's prevention); a vampire that cannot use equipment or weapons
-  cannot use Bundi's prevention either (owner) (124.122).
-- Round 33's cards: Lorrie Dunsirn's mandatory additional strike (125.125);
-  Valerius Maior's limited additional strike after a Blood Sorcery strike,
-  dodged too (125.232).
-- Round 35's cards: Melisande's additional strike in each combat's first round
-  (127.152); Imposing Phantasm [CHI]'s limited additional strike (127.117).
+- Card applications: 122.4, 122.17, 122.106, 122.189, 124.61, 124.121,
+  124.122, 124.193, 125.125, 125.232, 127.117, 127.152.
 
 ### 12.10 Dodge
 
@@ -4725,15 +3705,8 @@ round (rulebook "Combat").
   only to end, this round (121.4, 121.76); Flesh Bond (121.49).
 - Marcia Felicia Licinia's dodge for 1 blood once over the combat (121.93);
   Pentweret's strike dodged like any (121.114).
-- Round 31's cards: Bonecraft goes on its opponent unless dodged, prevented
-  included (122.23).
-- Round 32's cards: Dust to Dust [THN]'s maneuver commits the dodge, the press
-  this round (124.69, 78.23).
-- Round 33's cards: Warning Sirens' dodge mode (125.239); Alexis Sorokin's
-  dodge once each combat (125.21); Backflip dodges at long range, any
-  combatant, an ally too (125.31); Crusher's dodge as Marie Faucigny's
-  (125.58); Elihu's melee weapon strikes cannot be dodged, a melee weapon's
-  ranged strike and Bundi's hand strike included (LSJ 20091006) (125.74).
+- Card applications: 78.23, 122.23, 124.69, 125.21, 125.31, 125.58, 125.74,
+  125.239.
 - A dodge protects the dodging minion and their possessions, retainers excepted
   (rulebook "Dodge": "Retainers are not protected, however."; TOM 960403;
   owner, 113.86): a strike burning or damaging a retainer lands on it through a
@@ -4741,16 +3714,8 @@ round (rulebook "Combat").
   Blades) spares both: Mask Empathy [pre], Morlock (113.29), Donnybrook [obf]'s
   retainer half (44.9), Hálito Negro (112.46); 122.214's "possessions" are
   retainers excepted (126.12, 126.120).
-- Round 34's cards: Creep Show gains on the opposing minion's resolved dodge (a
-  dodging strike too) or its combat-ending strike, once each turn (126.57);
-  Mask Empathy [pre]'s retainer burns through a dodge (126.120).
-- Round 35's cards: Melek's dodge once each combat (127.151); Dagon's Call
-  dodged does nothing in the press step (127.69); Veil of Silence [QUI] bars
-  the acting minion's dodge in round 1 (127.227).
-- Round 36's cards: a dodge does not stop a combat-ends strike but stops its
-  after-combat gift to the dodger (Mercy for the Weak, as Unholy Penance)
-  (128.17); Fleshcraft goes on the opponent if prevented, not if dodged
-  (128.14).
+- Card applications: 126.57, 126.120, 127.69, 127.151, 127.227, 128.14,
+  128.17.
 
 ### 12.11 Presses
 
@@ -4784,34 +3749,10 @@ round (rulebook "Combat").
   copies two presses (121.14).
 - Sympathetic Agony bars the press from the moment damage lands on its vampire
   (121.155).
-- Round 31's cards: Dissolution [PRO]'s optional press is this round's only
-  (122.52); Konrad Fleischer's optional press each combat (122.95); Nimble Feet
-  presses either way; [CEL] a limited additional strike (122.133).
-- Round 32's cards: Circle presses either way, its maneuver only if another
-  round follows (124.43); Collapse the Arches: the block's combat only
-  (122.74), a dodge played to no effect (124.48); Blight [NEC]'s bar on
-  presses to continue is its additional-strike ban, no frenzy effect:
-  Tranquility Shield does not lift it (124.34); Vampiric Speed [CEL]'s press
-  this round only (124.244); Ananasi Vampirephile burns a life for a press,
-  setting the next round's range as she uses it, an earlier setter first
-  (124.8); Matata's one optional press each combat, Rocia's (124.143);
-  Sayshila bars her opponent's presses to continue, a provided press (Frenzy)
-  still counting (124.198).
-- Round 33's cards: Backflip's press this round only (125.31); Gleam of Red
-  Eyes [pro] a press (125.89); Vanish from the Mind's Eye [obf] presses only
-  to end combat (125.235); Lazarus merged: the [MERGED] press in the press
-  step only, to continue (125.119); Terry's press for Marty Lechtansi
-  (125.132); Lorrie Dunsirn's mandatory press (125.125).
-- Round 34's cards: Masque of Judas [AUS][OBF]'s random discards not replaced
-  until the combat ends; its press this round (126.121); Kazimir Savostin's
-  press only in the combat his block began (126.101).
-- Round 35's cards: Mark of Damnation: its bearer's opponents' optional press
-  once each combat (LSJ 19981113, 121.14) (127.145); Qetu presses only to end
-  combat, once a combat (127.172); Pugfar's press to a Tremere antitribu, the
-  press step only, as often as paid (127.168); Wolf Valentine's press to
-  continue against a Tremere, once each combat (127.232); Save Face's younger
-  and same clan read against its player's vampire, one per combat by anyone
-  (127.185).
+- Card applications: 121.14, 122.52, 122.74, 122.95, 122.133, 124.8, 124.34,
+  124.43, 124.48, 124.143, 124.198, 124.244, 125.31, 125.89, 125.119, 125.125,
+  125.132, 125.235, 126.101, 126.121, 127.145, 127.168, 127.172, 127.185,
+  127.232.
 
 ### 12.12 End of round, end of combat, after combat
 
@@ -4923,52 +3864,16 @@ round (rulebook "Combat").
   after the presses, one each round per minion (121.132); Unholy Penance after
   combat ends at any range, lost if dodged or the combat continues (121.167);
   Cobra Fangs' struck ally burned as the action ends (121.24).
-- Round 31's cards: Cardinal Sin: Insubordination torpors an untitled Sabbat
-  opponent after combat (122.27), of any combat of the action (owner)
-  (122.28); Meld with the Land's unlock outlives the combat; a dodge spares it
-  (122.124).
-- Round 32's cards: Riposte's after-combat damage at close range unless
-  dodged, lost if combat continues, Target Vitals and Dam the Heart's River
-  adding to it (as Catatonic Fear's and Loving Agony's), its vampire's damage
-  (124.195); Vitae Block holds as much opposing blood as it has, up to 2/3, on
-  the card until its player's unlock phase, back to the vampire (torpid too),
-  gone to the bank, excess drained (124.245); Siren's Lure fails the attempt
-  and fights after the action resolution, by card text: the block's
-  after-combat effects and a continuation first (124.209).
-- Round 33's cards: Follow the Alpha takes over an ending combat, the old
-  combat's after-combat effects lost, never with a combat queued (125.82);
-  Legacy of Power's torpor lost to a new combat (125.121); Mariel's
-  after-combat damage to each combatant and retainer, lost to a continued or
-  queued combat (125.131).
-- Round 34's cards: Akram's combat after his own, as any combat of his would
-  end, queued as Psyche!'s (corrected 2026-11-20, Batch 127: 127.124), the
-  first's continuation lost (126.21); Sociopath feeds its vampire as its
-  opponent leaves the ready region, once each player's turn (126.174).
+- Card applications: 122.27, 122.28, 122.124, 124.195, 124.209, 124.245,
+  125.82, 125.121, 125.131, 126.21, 126.174, 127.124.
 - A minion opposing another in combat burned, not sent to torpor, whoever
   burned it, triggers card and printed riders alike (Amam, Aziz, Unre),
   nothing if the rider's bearer burns in the same event (LSJ 20080701;
   advanced rules §6.4.4) (127.2). Akram and Jalal Sayad work as Psyche!:
   offered as any combat of theirs would end, an action's or not, both ready,
   no combat queued, once in each Methuselah's turn (ANK 20170905) (127.23).
-- Round 35's cards: Amam may gain a life as an opposing minion burns in
-  combat, whoever burned it, nothing if he burns with it (127.32); Smoke
-  Grenade burns unless the combat ended before strike resolution (127.196);
-  Bond with the Mountain [vis] unlocks before combat ends, a dodging opponent
-  not (122.214), the unlocks kept into a continued combat (127.55); Illusions
-  of the Kindred's vampire not ready as its combat ends: no Psyche! for it
-  (LSJ 20031008) (127.116); Imposing Phantasm's gain counted from the play,
-  lost to a new combat (65.1) (127.117); Tortured Confession's torpor lands,
-  the combat ending, a queued combat still possible (127.218); Jalal Sayad
-  another combat as any combat of his would end, as Psyche! (ANK 20170905)
-  (127.124).
-- Round 36's cards: "at the end of combat" applies at its printed time, before a
-  combat Psyche! queues, for every card: Violet Tremain's -1 capacity as the
-  combat ends, once a combat, never below 1 (LSJ 20020915; the 2022 list, ANK
-  20220529, narrowed by ANK 20220601, open for the Rules Director) (128.1,
-  128.152); Mummify's torpor and card and Mercy for the Weak's blood come after
-  combat, lost if it continues, the unlock kept (128.18, 128.17); The Crimson
-  Sentinel's soul counter at the round's end (128.36); Masochism [FOR]'s after
-  the presses (128.110).
+- Card applications: 65.1, 122.214, 127.32, 127.55, 127.116, 127.117, 127.124,
+  127.196, 127.218, 128.1, 128.17, 128.18, 128.36, 128.110, 128.152.
 
 ### 12.13 Weapons and equipment in combat
 
@@ -5013,51 +3918,20 @@ round (rulebook "Combat").
   to steal, never a unique copy her player controls (Fast Hands, Spider too),
   one she cannot hold staying; no lock blocking an ally or a small vampire, read
   as the block succeeds (121.33).
-- Round 31's cards: Black Gloves hurt their bearer once each combat, dodged too
-  (122.16); Brass Knuckles: once each combat per copy (122.24); Mighty Grapple
-  [POT]: the weapon's strike at +1 of its kind (122.126); White Phosphorus
-  Grenade burns its bearer at close range, dodged or not (122.209).
-- Round 32's cards: Darkling Trickery: that weapon's later strikes (question
-  11) (124.56); Fractured Armament burns an opposing equipment, [POT] with 1
-  damage dodged or prevented with the strike (124.86); Manstopper Rounds: +1
-  on each strike of the user's own gun this combat, at either range, of the
-  strike's kind (124.137); Projectile strikes with a ranged weapon only, a
-  maneuver-committed gun's too, through a dodge, its riders and ammo applying
-  (124.180); Duma Rafiki burns a weapon on the opposing minion (its strike
-  still resolving) or bites for 1, its controller choosing before the close
-  round's strikes resolve; a face-down weapon is none to burn (124.67);
-  Kerrie: a face-down weapon, out of play, is held by no one (124.128).
-- Round 33's cards: Powder of Rigidity bars [pro]/[vic] plays, joining
-  Pseudo-Blindness's bar (125.166); Spiritual Protector bars the block's
-  opponent's equipment (125.200); Submachine Gun's gun maneuver not used while
-  its strike is barred (125.201); Elihu's melee weapon strikes (125.74);
-  Janni's weapon strikes read the strike's source (125.111); Lucian steals
-  equipment he may hold (125.128).
+- Card applications: 122.16, 122.24, 122.126, 122.209, 124.56, 124.67, 124.86,
+  124.128, 124.137, 124.180, 125.74, 125.111, 125.128, 125.166, 125.200,
+  125.201.
 - Stolen equipment is unusable by its new bearer until the next round, none of
   its abilities (LSJ 19980206; Spider, Durga Syn, Fast Hands, Lucian); a
   minion that cannot have equipment is offered no strike stealing it (125.14,
   125.128).
-- Round 34's cards: Illegal Search and Seizure reads a weapon's regular strike
-  against a generic opponent and its cost as modified in play (RTR 19980623,
-  ANK 20181215) (126.93); Glaser Rounds from the gun's second use, a maneuver
-  or a committed strike a use (124.122), the striker's own gun, one ammo a gun
-  (126.80); Grenade burns and hurts its bearer dodged too, kept if the combat
-  ends first (126.82); Meat Cleaver strength+1, a melee weapon (126.127);
-  Shattering Blow's named equipment, dodged like any strike, [POT] burning a
-  gun before it fires (126.172).
+- Card applications: 124.122, 126.80, 126.82, 126.93, 126.127, 126.172.
 - "Cannot use (melee) weapons" bars the weapon's every effect, its strikes,
   maneuvers and passive effects (a stat, a press, a hunt bar, a Discipline),
   its riders not: Howler, Count Germaine, Erosion (LSJ 20040608, PIB 20110928,
   124.252) (127.17).
-- Round 35's cards: Blessing of Durga Syn steals any equipment, not offered
-  with none (127.50); Horrid Reality's weapon contests nothing, burned if its
-  requirements fail, its fate at combat's end wherever it is (127.112);
-  Howler's weapons' strikes, abilities and passive layers barred, their riders
-  not; a Ghoul Retainer on her uses them (127.113); Erosion bars a melee
-  weapon's strike (127.83).
-- Round 36's cards: Bastard Sword a melee weapon, Chainsaw none, RPG Launcher no
-  gun (127.236) (128.35, 128.81); Gargoyle Slave holds a ranged weapon, uses
-  none (128.40).
+- Card applications: 127.50, 127.83, 127.112, 127.113, 127.236, 128.35,
+  128.40, 128.81.
 
 ### 12.14 Frenzy cards
 
@@ -5078,23 +3952,8 @@ round (rulebook "Combat").
   (Groundfighting, 71.6); not played against an ally (70.16).
 - Bliss cancels a frenzy card from out of the combat, in torpor too; Scourge of
   Alecto is a frenzy card (113.55, 113.134).
-- Round 31's cards: Lord Aaron's frenzy-card toll paid in blood or pool
-  (122.111); Sire's Index Finger, Blade of Enoch: no frenzy shield under an
-  equipment bar (122.178).
-- Round 32's cards: Armor of Caine's Fury: its frenzy bar lasts the combat,
-  Tranquility Shield's (29.5) (124.15); Invoking the Beast's reflex cancels a
-  frenzy card on its vampire, cost paid; only one each combat binds the
-  strength modes only (124.119); Whistling Up the Beast: no close maneuver, no
-  press to continue, lifted by Tranquility Shield; not against an ally (70.16)
-  (124.250); Battle Frenzy, out of turn, gives an Osebo a mandatory extra
-  strike each round and burns 1 blood each press step, none if the combat ends
-  first (124.29); Predator's Communion, Predator's Mastery and Unseen
-  Hibernation carry Predator's Transformation's [abo] reflex (124.177);
-  Predator's Communion, Predator's Mastery and Unseen Hibernation: their [abo]
-  reflex is Predator's Transformation's, one shared definition, canceling a
-  frenzy card played on their vampire (124.176).
-- Round 33's cards: Tranquility cancels a frenzy card from outside the combat;
-  [DOM] presses for its target (125.211).
+- Card applications: 29.5, 70.16, 122.111, 122.178, 124.15, 124.29, 124.119,
+  124.176, 124.177, 124.250, 125.211.
 
 ### 12.15 Combat-wide effects and hand size
 
@@ -5119,12 +3978,7 @@ round (rulebook "Combat").
 - Uriel's open hand in combat (113.41).
 - Relentless Pursuit's hand size, the excess discarded as the combat ends
   (116.72).
-- Round 32's cards: The Death of My Conscience burns X hand cards for X
-  strength this combat, chosen as played, replaced after combat (124.58).
-- Round 33's cards: Fear of the Void Below [DAI]'s random discards each round
-  (125.78).
-- Round 34's cards: Fists of Death's strength for the combat, copies stacking
-  (126.77).
+- Card applications: 124.58, 125.78, 126.77.
 
 ### Open or contested
 
@@ -5132,7 +3986,7 @@ round (rulebook "Combat").
   "before or after" the strike it adds to, against 47.2 (§23).
 - 29.8 (X = 0 consumes no limited slot) has no ruling; LSJ 20030224 (a
   canceled limited effect does not use the limit) supports it by analogy.
-- Round 35's cards: Disease's copies stack, floored at 0 (127.73).
+- Card applications: 127.73.
 
 ## 13. Referendums and votes
 
@@ -5211,23 +4065,8 @@ prisci's alone (52.9, 70.6) — read "a Methuselah's ballots" in rules-qa as
   allows) as it is played, played at success; the next referendum a vampire
   calls passes, never a blood hunt (116.24, 116.25); Montecalme's location in
   the terms (116.119).
-- Round 31's cards: Auto-da-fé's terms: any vampire of capacity below 8,
-  re-checked (122.8).
-- Round 32's cards: Dirty Contract's Samedi chosen in its terms, the player's
-  own plays-as Samedi by control; its rush requires a Samedi, read live, at
-  another Methuselah's minion (124.65); The Eldest Command Undeath's vampire a
-  term, re-checked as it passes, not called with no vampire of the prey
-  (124.73); The Secret Must Be Kept's allies and retainers chosen in the
-  terms, a card gone by the pass burning nothing (124.199).
-- Round 33's cards: Bujo: another heap's political card, not played, not
-  offered with no legal terms; Delaying Tactics returns nothing (125.43);
-  Gillian Krader calls no referendum, as Bela (76.25) (125.86).
-- Round 36's cards: a `ChooseMinions` term after another counts its own picks
-  only (Blood Siege's prince) (128.89); a political card's mode layers
-  (`BarSectVotesInReferendum`, `GrantForReferendum`,
-  `NoActionModifiersRestOfAction`) are read as the referendum opens
-  (Investiture, Blood Siege) (128.94, 128.89); Mark of the Damned's X counted as
-  it passes (128.96).
+- Card applications: 76.25, 122.8, 124.65, 124.73, 124.199, 125.43, 125.86,
+  128.89, 128.94, 128.96.
 
 ### 13.2 Vote sources
 
@@ -5316,62 +4155,18 @@ prisci's alone (52.9, 70.6) — read "a Methuselah's ballots" in rules-qa as
 - Luna Giovanni: political action cards removed from any ash heap one at a time,
   X her own votes; locked or torpid, once per referendum, never on an automatic
   pass, not offered with none in any heap (121.90).
-- Round 31's cards: Bela Kardoza burns X blood for X votes, once a referendum
-  (122.15); Fabrizia Contreraz votes only while her prey has a ready Camarilla
-  vampire (122.64); Laszlo Mirac silences a younger vampire in his referendum
-  (122.99); Political Struggle gives its vampire's votes as it burns or goes to
-  torpor (122.143); Vox Senis gives every Methuselah a vote, or three out of
-  turn (122.206).
-- Round 32's cards: Bastille Opera House: the Methuselah's own votes, one
-  side, a political action's polling only, a vote per ready Daughter counted
-  at the lock and again to the tally (corrected 2026-11-19, Batch 125: 125.1),
-  or +1 burned with none (124.27); Conductor gives every unlocked or acting
-  Daughter +1 vote while its host is unlocked or acting and still a Daughter,
-  read live (124.51); Overseer gives each Guruhi a vote and ignores a magaji's
-  votes in favor, a card's vote the Methuselah's (124.159); Echo of Harmonies
-  [mel] by the acting Methuselah's other vampires (124.72); Those Who Endure
-  Judge gives +2 votes in any referendum during the action, blood hunts
-  included (124.231); Ayo Igoli +1 vote per ready titled vampire his
-  controller controls, read live, a bonus vote, no title (124.22); Nkule bars
-  every Lasombra's votes and ballots in his referendums, his controller's own
-  included, and makes his controller's Edge worth 3 votes in any referendum
-  while he is ready (124.151); Sayshila locks to give another titled vampire
-  two votes, once a referendum (124.198).
-- Round 33's cards: City Gangrel Connections gives its controller a vote in a
-  political action's referendum, its blood hunt too, never a diablerie's
-  (125.52); Trumped-Up Charges gives the chosen minion's controller 2 votes
-  per Red List minion, counted to the tally (125.222, 125.224); Amaravati's
-  grant per ready Banu Haqim read live, never in a blood hunt (19.3) (125.23);
-  Rastacourere's title worth 1 vote less (125.175).
+- Card applications: 19.3, 122.15, 122.64, 122.99, 122.143, 122.206, 124.22,
+  124.27, 124.51, 124.72, 124.151, 124.159, 124.198, 124.231, 125.1, 125.23,
+  125.52, 125.175, 125.222, 125.224.
 - Per-count votes (Aisha az-Zahra, Powerbase: Madrid, Bastille Opera House,
   Trumped-Up Charges, Ayo Igoli, Gerald Windham, Carter Vanderweyden, Xeper)
   are counted again until the tally, the count at the tally deciding, floored
   at 0; plain votes, title votes and fixed bonuses stay fixed at the cast
   (owner, 2026-11-19) (125.1; overturns 124.27's count and Aisha's, read as
   they resolve).
-- Round 34's cards: Animal Magnetism in any referendum's polling, none in a
-  blood hunt (124.261); Surprise Influence in a political action's polling only
-  (126.25, 126.181); Ventrue Directorate Assembly's votes in a political
-  action's referendum only, none in a blood hunt (advanced rules §3.7.8.2)
-  (126.193); Watchtower: Greatest Fall +2 votes per ready Seraph, burned as
-  another watchtower enters (126.201).
-- Round 35's cards: The Mausoleum, Venice: two votes in political actions
-  only, never a blood hunt, unless Ventrue Headquarters, a contested one not
-  in play (127.150); Powerbase: Rome's X counters for +X votes (127.166);
-  Lithrac's +2 votes in a blood hunt on him, either side (127.139); Stefano
-  Giovanni's vote once a referendum, political only, locked too (127.199);
-  Aziz's +1 vote per status counter (127.43).
-- Round 36's cards: votes by effective title for one referendum
-  (`Voters::Title`: Investiture's cardinals) and by clan (Istanbul, Venice)
-  (128.94, 128.98); a set vote that copies do not add (Legacy of Pander) beside
-  a per-title delta netted with the vampire's votes, in political actions only
-  (Beyond Reproach) (128.95, 128.88); no votes in a referendum to call a blood
-  hunt on the bearer (The Hunt Club) (128.56); Lyndhurst Estate: X blood for X
-  votes once a political action, never a blood hunt (128.79); Vincent Day's Edge
-  worth 2 votes (128.151); Conflict of Interests' abstention (128.28).
-- Round 37's cards: Imperator's +3 votes in any blood hunt referendum and its
-  Blood Hunt from hand or ash heap as a prince are Karsh's advanced text,
-  borne (`Modifier::BearerPrints`), beside the 3-vote title (129.8).
+- Card applications: 124.261, 126.25, 126.181, 126.193, 126.201, 127.43,
+  127.139, 127.150, 127.166, 127.199, 128.28, 128.56, 128.79, 128.88, 128.94,
+  128.95, 128.98, 128.151, 129.8.
 
 ### 13.3 Polling
 
@@ -5450,41 +4245,9 @@ prisci's alone (52.9, 70.6) — read "a Methuselah's ballots" in rules-qa as
   automatically; Slag sees the replacements drawn during a referendum; Warding
   the Beast [VAL]'s blood hunt open in favor to Baali and Tremere only (113.73,
   113.35, 113.154).
-- Round 31's cards: Gravitnir forces a political action's acting vampire to
-  abstain (122.70); Kindred Manipulation restricts or turns a younger vampire's
-  votes (122.94).
-- Round 32's cards: Vox Domini fails a political action's referendum, out of
-  turn, once a game a Methuselah (124.246); Akunanse Kholo, Guruhi Kholo,
-  Ishtarri Kholo: the Kholos' requirement any referendum (124.5); Bribes, Osebo
-  Kholo, Poison Pill: 'Only usable during a referendum' read as any referendum,
-  corrected (124.35); Igoli's Loyalty auctions its Methuselahs' votes from the
-  prey, clockwise (124.113); Quicksilver Contemplation makes a younger vampire
-  abstain in a political action's polling step only (124.183); Wanderer's
-  Counsel in any referendum's polling step, by a locked Akunanse too (124.249);
-  "during a referendum" reads any referendum (advanced rules §3.7.8.2): the
-  Kholos, King's Favor, Igoli's Loyalty, Wanderer's Counsel, Osebo Kholo,
-  Bribes, Poison Pill and the other minion cards so printed, yet none is played
-  in a blood hunt, whose polling takes no minion card (63.3): no change of play;
-  "the polling step of a political action" keeps the political requirement
-  (124.261).
-- Round 33's cards: Distant Friend changes its vampire's cast in polling
-  (125.67); Neferu, as Kindred Manipulation, restricts an uncast vampire,
-  never compels it (122.94) (125.147).
-- Round 34's cards: Disarming Presence locks each vampire as it first casts, a
-  ballot-only priscus too (LSJ 20050607) (126.63); Kindred Coercion [DOM]
-  treats each pick its own way, chosen as it applies, mixed allowed (PIB
-  20131014); Helena picks freely; a turned cast pays no De Sade toll (77.25)
-  (126.9, 126.103); Loyalist's and Wrong and Crosswise's against-only votes
-  drop while the cast is turned in favor (LSJ 20031115) (126.115); Pulling
-  Strings cancels a cast, keeps an uncast vampire abstaining (126.152); Under
-  the Skin's pick younger than the actor, locked at the end on a pass
-  (126.190).
-- Round 35's cards: Distant Friend's burns offered for nothing once its
-  vampire is gone (125.67 corrected) (127.75).
-- Round 36's cards: Blood Siege bars action modifiers from its referendum to the
-  action's end, never a reaction or a non-modifier (LSJ 20001109); its votes are
-  bought once per vampire per referendum, X chosen (D7; owner, 2026-11-28)
-  (128.89).
+- Card applications: 63.3, 77.25, 122.70, 122.94, 124.5, 124.35, 124.113,
+  124.183, 124.246, 124.249, 124.261, 125.67, 125.147, 126.9, 126.63, 126.103,
+  126.115, 126.152, 126.190, 127.75, 128.89.
 
 ### 13.4 Tally and costs of voting
 
@@ -5514,33 +4277,18 @@ prisci's alone (52.9, 70.6) — read "a Methuselah's ballots" in rules-qa as
 - Elder Kindred Network: 1 plus each vote difference against, 1 for a referendum
   forced to fail with more votes for (owner) (116.33, 116.34); Carlak and
   Johannes Castelein (116.103, 116.111).
-- Round 31's cards: Cheval de Bataille burns a blood from each vampire voting
-  against (122.30); Terrifisto wounds a vampire that voted against his
-  referendum (122.194).
-- Round 32's cards: Hall of Hades' Court [TEM] doubles the acting vampire's
-  votes, not its Methuselah's ballots, one multiplier an action, barred by
-  Orlando (124.104); Igoli's Loyalty: its 2 blood at the tally an effect
-  (49.2) (124.113); King's Favor enters play on a pass by its Guruhi's votes
-  or fewer (124.130); Madrigal [MEL]'s blood by final dispositions, ballots
-  moving none (124.136); Aren burns a blood from each vampire voting against
-  his referendum at the tally, as Hartmut Stover (49.2) (124.14).
-- Round 33's cards: Astrid Thomas moves every casting Tremere to her side at
-  the tally, the last change in either order, Protected District's against
-  votes silenced (125.7, 125.28, 125.29); Melissa Barton gains blood whenever
-  the Edge is burned for a vote (125.136).
+- Card applications: 49.2, 122.30, 122.194, 124.14, 124.104, 124.113, 124.130,
+  124.136, 125.7, 125.28, 125.29, 125.136.
 - A tally-time side change (Astrid Thomas) is the last change: written into
   the referendum's records, an earlier set or turned side (Kindred
   Manipulation, Distant Friend) giving way in either order, a 'cannot' keeping
   its side, votes gained only against silenced when the record moves in favor
   (LSJ 20090304-2, LSJ 20031115; 122.94) (125.7).
-- Round 34's cards: Treachery [PRE] burns every Methuselah in favor but the
-  caller's controller, its own player too, at the tally (owner, 2026-11-20)
-  (126.188, 126.189).
+- Card applications: 126.188, 126.189.
 - A cast whose vampire a corruption counter gained after casting bars from
   votes leaves the tally: the whole cast under Velvet Tongue [SER] (106.16),
   the cast against under Khay'tall (PIB 20141026-2) (127.16).
-- Round 35's cards: Khay'tall's corrupted voters' casts against leave the
-  tally, a counter gained after casting included (127.134).
+- Card applications: 127.134.
 
 ### 13.5 After the referendum
 
@@ -5583,23 +4331,13 @@ prisci's alone (52.9, 70.6) — read "a Methuselah's ballots" in rules-qa as
 - Jericho Founding as Kindred Segregation and Peace Treaty: callable with
   nothing to burn, the pool cost repaid, a location with none kept or burned at
   its player's choice (RTR 20010711) (121.73).
-- Round 33's cards: The Final Nights burns a blood from every vampire in play,
-  torpor too; failed (not canceled), the actor's (125.79); Sabbat Threat's
-  counters (125.184); Sacrifice reads the actor's actual clan (125.186).
-- Round 34's cards: Guru's blood after the passed referendum's effects (LSJ
-  20090115-2) (126.84); Political Backlash on a political referendum held and
-  failed, never a blood hunt or a canceled one, copies adding (126.145).
+- Card applications: 125.79, 125.184, 125.186, 126.84, 126.145.
 
 ### Open or contested
 
 - Vote floors: rules-qa's "stop at 0" (51.2, 52.2, 70.6) and ANK 20251125's
   net negative votes (§23).
-- Round 31's cards: Armin Brenner gains a pool after all his referendum's
-  effects (122.6); Perpetual Care counts every torpid vampire as it passes
-  (122.141); Rabble Razing bleeds every small vampire in play (122.148);
-  Tithings taxes each Methuselah without an elder vampire (122.195).
-- Round 35's cards: "if a referendum fails": any referendum held and failed, a
-  forced fail too, never a canceled one: merged Enzo Giovanni (127.6, 127.81).
+- Card applications: 122.6, 122.141, 122.148, 122.195, 127.6, 127.81.
 
 ## 14. Minions and their states
 
@@ -5674,28 +4412,9 @@ retainers, traits, titles, trait changes).
   block as if unlocked, out of its controller's turn costs its user 1 pool more
   per copy, a group unlock and a printed self-unlock included; never offered
   unpayable, an ability's toll paying the last pool ousting (121.15, 121.16).
-- Round 31's cards: Luke Fellows unlocks after a successful bleed (122.113);
-  Melinda Galbraith (advanced) locks a small Sabbat vampire each unlock phase
-  (122.125); Patronage unlocks a younger Toreador antitribu and its actor, once
-  a turn (122.138); Restructure holds an ally locked until its controller pays a
-  pool (122.161).
-- Round 32's cards: Panacea [OBE] unlocks its ally in this turn's discard
-  phase, as Feral Hound (124.161); Internal Recursion: [TEM] skips the actor's
-  next unlock (124.118).
-- Round 34's cards: Kindred Society Games paid in its controller's unlock
-  phase, an unlocked host too (owner, question 10), else moved to a younger
-  locked vampire; two copies 2 blood, one paid and one moved unlocking (owner,
-  question 8) (126.104, 126.105, 126.106); Precognizant Mobility [AUS] may
-  unlock the actor itself (121.10) (126.150); Yitzak's lock on a torpid or
-  locked younger vampire still skips its unlock (LSJ 20040321) (126.207).
-- Round 35's cards: Gabrin's lock action reaches a younger vampire in torpor
-  (112.27; 58.9 an unlock-phase ability) (127.95); Mummy's Tongue stuns any
-  vampire, locked or torpid too, a vampire bearer only (LSJ 19990824)
-  (127.154).
-- Round 37's cards: House of Sorrow unlocks a locked non-ally card its
-  controller controls, never itself (48.7), both skipping that controller's
-  next normal unlock (129.7); Path of the Void's "must [discard a master card
-  or lock]" at its bearer's controller's unlock phase (129.12).
+- Card applications: 48.7, 58.9, 112.27, 121.10, 122.113, 122.125, 122.138,
+  122.161, 124.118, 124.161, 126.104, 126.105, 126.106, 126.150, 126.207,
+  127.95, 127.154, 129.7, 129.12.
 
 ### 14.2 Torpor
 
@@ -5727,23 +4446,8 @@ retainers, traits, titles, trait changes).
 - Minor Boon holds a torpor while other Methuselahs are asked, saved before any
   torpor rider; the torpors declined land together (116.58); Blood of Sandman
   burns as its vampire goes to torpor (116.15).
-- Round 31's cards: Jaggedy Andy discards two at random going to torpor
-  (122.90).
-- Round 32's cards: Ashes to Ashes [thn]'s torpor through the damage step,
-  Amaranth and Decapitate first, Undying Tenacity deferring it; [for] by a
-  vampire being burned (going down: damage, Decapitate, Amaranth, Liquefy
-  [VIC], a cap), never against a blood hunt; the going-to-torpor step opens
-  for a side's own going-down vampire (124.19); Basilisk's Touch's torpor
-  opens it as a damage torpor does (owner) (124.26);
-  Brother's Blood heals 1 normal point or pays a wounded combatant's
-  destruction blood for 1 aggravated point, with the donor's blood; never
-  torpor-proofing, not damage prevention (Death of the Drum does not bar it)
-  (124.36).
-- Round 33's cards: Sylvester Simms going to torpor: every Methuselah burns 1
-  pool, together (118.2) (125.202); Hasina Kesi's controller burns a pool at
-  each torpor entry, mandatory (125.95).
-- Round 35's cards: Tortured Confession not by a vampire going to torpor
-  (127.218).
+- Card applications: 118.2, 122.90, 124.19, 124.26, 124.36, 125.95, 125.202,
+  127.218.
 
 ### 14.3 Burning minions
 
@@ -5796,43 +4500,21 @@ retainers, traits, titles, trait changes).
   shuffled into the library when burned, not when discarded (121.103, 121.166).
 - Sundervere burns his controller's pool after any burn while in play, nothing
   while contested (121.151).
-- Round 31's cards: Left for Dead saves an ally burned by combat damage
-  (122.101); Young Bloods burned in combat or by an action feed that vampire
-  (122.211).
-- Round 32's cards: Ghost-Eater: 'burned from play' recorded per seat; a
-  yield, a representation or a discard is none (Ghost-Eater) (124.94);
-  Heaven's Gate saves a burning ally from outside the combat at Left for
-  Dead's moment, before Charigger, and sidelines it for the turn (124.107);
-  Kamiri's blocking ally that fought him burns as the action ends, if still in
-  play, triggered as the combat begins and kept though he leaves play (D33,
-  74.2), not Kamiri burning it (124.126); Mr. Noir pays his controller when
-  burned while a combatant, whatever the cause, Hector Trelane's scope
-  (124.145).
+- Card applications: 74.2, 122.101, 122.211, 124.94, 124.107, 124.126,
+  124.145.
 - A yielded contested vampire is no controlled vampire burned from play
   (advanced rules §1.13.3; 124.94's reading): Mina Grotius and Virolax Facility
   gain nothing from a contest yield (126.17); Path of Death and the Soul's burn
   from play of another Methuselah's minion likewise, a contest yield none
   (126.141).
-- Round 34's cards: Nakova burned in combat deals 4 unpreventable at once, none
-  if the burn is replaced, after the blood hunt of an in-combat diablerie
-  (126.137).
+- Card applications: 126.137.
 - Cursed Abattoir counts a burned zombie retainer too (55.6 corrected):
   Zombie, the pool's first; Ashur-uballit's zombie bonus (125.49) (127.3). One
   record of a minion burned from play, its copy, turn and controller then; a
   vampire burned in combat or by a diablerie burned by the acting vampire, its
   capacity as it burned; a referendum's or a side effect's burn opens no such
   window (LSJ 20090922, RTR 19960124, ANK 20181022) (127.11).
-- Round 35's cards: Dismemberment of Osiris no diablerie, its clan's ready
-  vampires read before the burn (127.74); Jar the Soul no damage, an ally
-  burned the action's burn (127.125); a burn from play recorded with its
-  controller then: Augustus Giovanni reads his Methuselah's control at the
-  burn, Daemonic Possession another's, Blessed Resilience any (127.42,
-  127.11).
-- Round 36's cards: Angela Decker's 2 pool on a burn in combat is Mr. Noir's
-  reading: burned while a combatant, whatever the cause; her controller as she
-  burns (128.123); Vicissitude Poisoning burns at the current combat's or
-  action's end (128.76); Kherebutu shuffled into his owner's library, still
-  burned (128.78).
+- Card applications: 127.11, 127.42, 127.74, 127.125, 128.76, 128.78, 128.123.
 
 ### 14.4 Blood, capacity
 
@@ -5866,29 +4548,9 @@ retainers, traits, titles, trait changes).
   blood bank: Heidelberg Castle, Theft of Vitae (ANK 20221019-2) (116.135).
 - Paolo Sardenzo gains blood as any wraith enters play, optional, in torpor too
   (121.111).
-- Round 31's cards: Blood Feast feeds each ready Sabbat vampire of its player
-  (122.19); Drain Essence steals what there is, an ally's life (122.56); Media
-  Influence [PRE] feeds each unlocked vampire of its player (122.123); Rave
-  moves the actor's blood and equipment, one move at a time (122.153); Sermon of
-  Caine spreads one vampire's blood among its player's others (122.170).
-- Round 32's cards: Regenerative Blood: its Samedi mends 2 normal damage per
-  blood at every heal by blood, in and out of combat (124.187); "up to n"
-  blood moves offer 0, a legal no-op (D14: Ugadja, Zayyat, The Sandstorm,
-  Casino Reeds) (124.267).
-- Round 33's cards: Glass Walker Pact moves blood between two vampires
-  (125.88); Praxis Seizure's +1 capacity drained when lost (125.167);
-  Ambrogino Giovanni's blood capped at his capacity (125.24); blood moved to a
-  vampire above capacity drains, every mover (41.8) (125.185); Doyle Fincher
-  feeds a vampire below its live capacity (125.69); a negative printed
-  capacity (Tariq -4 while controlled, merged Valerius Maior -2), the excess
-  draining at once (125.204).
-- Round 35's cards: Patshiv feeds every ready unlocked Ravnos at resolution
-  (49.5) (127.162); Blood Clots stops every gain, a steal's too (127.52);
-  Tongue of the Serpent takes what a poorer minion has (127.216); Tariq drains
-  to his controlled capacity before any merge (127.208).
-- Round 36's cards: Wrath of the Inner Circle's -1 drains the excess at once
-  (28.4) (128.104); Praxis Seizure's clan capacity follows the effective title
-  (128.97).
+- Card applications: 28.4, 41.8, 49.5, 122.19, 122.56, 122.123, 122.153,
+  122.170, 124.187, 124.267, 125.24, 125.69, 125.88, 125.167, 125.185,
+  125.204, 127.52, 127.162, 127.208, 127.216, 128.97, 128.104.
 
 ### 14.5 Allies
 
@@ -5967,44 +4629,10 @@ retainers, traits, titles, trait changes).
 - An ally playing a card as a vampire meets that card's "this vampire" and is
   younger-compared by its granted capacity (Herald of Topheth's Inspire
   Greatness); any other reader sees an ally (Powerbase: Zürich) (73.6, 121.179).
-- Round 31's cards: Corrupt Construction removes minion cards from hand and ash
-  heap for life (122.36); Rafastio Ghoul plays basic Blood Sorcery as a
-  capacity-3 vampire (122.150); Song of Serenity's per-vampire limit binds an
-  ally playing as one (122.181); Talaq plays basic Quietus and Blood Sorcery as
-  a vampire (122.190).
-- Round 32's cards: Putrescent Servitude gives an ally 1 life uncapped and
-  basic Potence as a capacity-1 Independent vampire (Leech's grant); its
-  retainer move a move, not an employ (124.182); Rayzeel's Song's and
-  Panacea's blood an effect, not offered without it (ANK 20210226) (124.184);
-  Ananasi Vampirephile plays one [ani] card a turn as a vampire, the grant
-  spent once the play resolved (124.8); Bima plays as a vampire the Discipline
-  of the master Discipline card on it, which gives the ally no level; sent to
-  torpor by a card it plays as a vampire (Day Operation), it burns (121.179)
-  (124.31); Informant, which neither acts nor blocks, shows its controller's
-  hand to the Ishtarri players and passes to the predator at the discard phase
-  (124.116); The Grandest Trick: a vampire treated as a mortal ally: no
-  starting life, Left for Dead usable (124.100).
-- Round 33's cards: Harzomatuili pays his last life for intercept, burns and
-  fails (125.94); Orb of Ulain shields its ally from directed actions of five
-  Disciplines and taxes those reactions (125.151); Samuel Haight plays basic
-  [cel]/[tha] as a capacity-1 vampire, one Discipline of a combo; his
-  referendum makes him Red List (125.187); an "X or Y" grant meets one
-  Discipline of a combo card, Talaq's and Grey Thorne's too (LSJ 20011217)
-  (125.246); Carmine's wraiths enter with +1 life, recorded as starting life
-  (125.49).
-- Round 34's cards: Blood to Water [tha] burns an opposing ally (sent to
-  torpor, an ally burns), [THA] has no object in one (126.31); The Knights and
-  The Slashers vanilla (126.109); Marijava Thuggee plays basic [obf] as an
-  Independent vampire of capacity 1, one Discipline of a combo, locking when
-  outnumbering its controller's Black Hand, torpid ones counted (126.118).
-- Round 35's cards: Akhenaten plays basic [nec] as a 3-capacity Independent
-  vampire; the mummies Akhenaten, Amam and Qetu shuffle into the library when
-  burned, not when discarded (127.30); The Ghouls of Plaza Morería are ghouls,
-  not mortals (127.99).
-- Round 36's allies: Ghouled Street Thug and Kherebutu play basic Discipline
-  cards as Independent vampires (128.41, 128.78); Blood Brother Ambush's ally
-  has no Potence of its own (128.26); Mehemet, Order of Hermes Cabal, Outcast
-  Mage, Scapelli and Walks-With-Might (128.80, 128.81, 128.86).
+- Card applications: 121.179, 122.36, 122.150, 122.181, 122.190, 124.8,
+  124.31, 124.100, 124.116, 124.182, 124.184, 125.49, 125.94, 125.151,
+  125.187, 125.246, 126.31, 126.109, 126.118, 127.30, 127.99, 128.26, 128.41,
+  128.78, 128.80, 128.81, 128.86.
 
 ### 14.6 The uncontrolled region, banishment
 
@@ -6065,58 +4693,18 @@ retainers, traits, titles, trait changes).
   its printed capacity, from the bank, uncapped (113.105, 113.147).
 - Honor the Elders feeds uncontrolled vampires by printed capacity (116.48);
   Count Zaroff moved as banished, his cards kept (116.104).
-- Round 31's cards: The Call feeds a younger uncontrolled Dementation vampire,
-  over capacity (122.26); Gang Territory adds blood to an uncontrolled Brujah
-  antitribu (122.67); Recruiting Party feeds every Ventrue antitribu in its
-  player's uncontrolled region (122.156).
-- Round 32's cards: Belonging Grants Protection feeds a younger uncontrolled
-  Laibon 2 blood, capped (D30) (124.30); Founders of the Ebony Kingdom on an
-  uncontrolled Laibon, burned as it leaves the region in any way (124.85); Ayo
-  Igoli's move of 2 blood to an uncontrolled Laibon (printed sect), not
-  offered under 2 blood (as Menele, 109.43) (124.22); Banishment, Count
-  Zaroff: the vampire goes to its permanent controller's uncontrolled region,
-  Pit of Contemplation, Exile [PRE] to its owner's, temporary control broken
-  first (removed from the game if that Methuselah was ousted) (ANK
-  20200408-2; 124.24); a banished scarce vampire's toll by its apparent clan
-  (LSJ 20011015) (124.263); Ugadja moves up to 2 blood to a younger
-  uncontrolled Laibon, 0 a legal no-op (124.239).
-- Round 33's cards: Bay and Howl drains every ready Gangrel antitribu, locked
-  too, never a torpid one, into an uncontrolled one past its capacity
-  (125.33); Might of the Camarilla burns an uncontrolled vampire of each
-  Methuselah's, not burned from play (125.140); The Peace of Khetamon banishes
-  a torpid vampire, re-checked at the passage as Banishment's now is
-  (125.157); 'moved to the ready region in your influence phase': any entry
-  then, Gather too, never Undue Influence (RTR 20080809) (125.101); Undue
-  Influence: no influence, taxed by BCAN; [chi] directed at another region's
-  owner (125.229); Sonja Blue removed from the game as she leaves play,
-  banished too (125.196).
+- Card applications: 109.43, 122.26, 122.67, 122.156, 124.22, 124.24, 124.30,
+  124.85, 124.239, 124.263, 125.33, 125.101, 125.140, 125.157, 125.196,
+  125.229.
 - A card naming a card of the prey's uncontrolled region names it by position
   as played (D1, LSJ 20040728), directed at the prey (17.2), re-checked by card
   at resolution; a card may sit on another Methuselah's uncontrolled slot,
   burned with the region as its Methuselah is ousted (advanced rules §6.5.3); a
   banished created vampire's slot is its own library card: Brainwash, Cairo
   Int'l Airport, Memory's Fading Glimpse, Harrod (126.1).
-- Round 34's cards: Brainwash put on the prey's uncontrolled slot, no transfers
-  to or from it, banished too (LSJ 20010211), Solomon Batanea's transfer-paid
-  move barred there (126.34); Cairo Int'l Airport burns 1 blood from a prey's
-  uncontrolled slot named as announced, an empty slot a legal no-op (126.40);
-  Harrod's look at a prey's uncontrolled card, picked by position, private, not
-  offered with the region empty (122.139 extended) (126.87); Masquerade
-  Enforcement's pool an effect on every uncontrolled-to-controlled vampire
-  move, a merge none (LSJ 20030527) (126.124); Memory's Fading Glimpse sends a
-  prey's uncontrolled card to its crypt's bottom, a merged one both cards, a
-  created vampire burned, fizzling once its prey is ousted (124.42) (126.128);
-  Reunion Kamut's blood uncapped in the uncontrolled region (28.3) (126.159);
-  Mistrust banishes to the last permanent controller's region (124.263), the
-  scarce trait printed (113.3) (126.134).
-- Round 35's cards: Gisela Harden and The Trick of the Danya name the prey's
-  uncontrolled card as played (126.1) (127.4, 127.101, 127.220); Haakon feeds
-  an uncontrolled Gangrel or Gangrel antitribu once each unlock phase
-  (127.107); Reality [CHI] sends a vampire to its controller's uncontrolled
-  region (127.175); Tomb of Rameses III's vampire "entered during the
-  influence phase" (LSJ RT 20080809) (127.215); Jack Dawson's equip as he
-  leaves the uncontrolled region, before any contest, not by a merge
-  (127.123).
+- Card applications: 28.3, 113.3, 122.139, 124.42, 124.263, 126.1, 126.34,
+  126.40, 126.87, 126.124, 126.128, 126.134, 126.159, 127.4, 127.101, 127.107,
+  127.123, 127.175, 127.215, 127.220.
 
 ### 14.7 Created and new vampires
 
@@ -6153,18 +4741,12 @@ retainers, traits, titles, trait changes).
   Thicker than Blood's circle-mate, able to act (113.74, 113.62, 113.52,
   113.148).
 - Abomination, The Becoming (116.1, 116.2, 116.12).
-- Round 32's cards: Call the Great Beast's 11th counter needs a non-sterile
-  Baali (LSJ 20060815) (124.38).
-- Round 33's cards: Tumnimos: a young Ravnos who must hunt, a master
-  Discipline card put on it (119.1) (125.225).
+- Card applications: 119.1, 124.38, 125.225.
 - A created vampire sent to a crypt (Embrace, Waters of Duat, Childe of the
   Revolution, Thin-Blooded Seer) is burned, its card to its owner's ash heap,
   the cards on it burned (LSJ 20041201-2, LSJ 20041201, SFC 19960919): Memory's
   Fading Glimpse the first to reach it (126.5).
-- Round 36's cards: Shock Troops: Master: Discipline cards from hand become
-  clanless Sabbat capacity-1 vampires at 0 blood, not unique, which must hunt
-  that turn, at -1 stealth, no bleed or political action (128.71); Père Lachaise
-  raises an ash heap vampire at full blood (128.70).
+- Card applications: 128.70, 128.71.
 
 ### 14.8 Retainers
 
@@ -6181,45 +4763,14 @@ retainers, traits, titles, trait changes).
 - Shell Break's wraith retainer is a retainer for every retainer-wide read while
   in play, immune to non-aggravated damage; in the ash heap an action card again
   (121.143).
-- Round 31's cards: Wolf Companion follows Dread Mastiff's retainer rulings
-  (122.210).
-- Round 32's cards: The Wildebeest's bearer holds no retainer (124.251);
-  Summon Spirit Beast [spi] puts named ash heap animal retainers in play,
-  inferior, until this minion phase ends ([SPI] the player's next); [ani]
-  discards X for X blood, each replaced (124.226); Asanbonsam Ghoul, a ghoul,
-  is a monster, no mortal (124.18); Winged Second: targetable as a retainer
-  could be (Target Retainer, a ranged strike at long range; its damage out of
-  combat), not in combat (124.253); Demdemeh turns an animal retainer into a
-  nameless represented animal ally: its life counters kept, its version's
-  printed starting life remembered, its text and continuous effects lost (an
-  additional starting life too), not an entry, its card to the ash heap if
-  burned, not burned from play (121.27) (124.60).
-- Round 33's cards: the ghouls D'habi Revenant, Deviki Prasanta, Hellhound are
-  no mortals (125.64, 125.63, 125.100); Ilomba's controller orders damage
-  dealt to it and its host at once only where the order decides the host's
-  fate (125.42); Ghoul Escort a ghoul (125.84); Spiritual Protector immune to
-  non-aggravated damage (125.200); Weather Control's points on an Ilomba each
-  its host's, Ilomba first in combat (125.240); Carmine's wraiths +1 life as
-  they enter, a Shell Break becoming a wraith none (owner; open for the Rules
-  Director) (125.49, 125.50).
+- Card applications: 121.27, 122.210, 124.18, 124.60, 124.226, 124.251,
+  124.253, 125.42, 125.49, 125.50, 125.63, 125.64, 125.84, 125.100, 125.200,
+  125.240.
 - An entry life bonus (Carmine Giovanni's wraiths, Ashur-uballit's zombies) is
   starting life, recorded as the card enters, never re-read at a restore
   (124.147) (125.8).
-- Round 34's cards: Trainer silences other minions' animal retainers while
-  acting or in combat, Midget's (49.3) (126.187); Corpse Balloon's first-round
-  maneuver granted at the block, kept if it leaves (126.55).
-- Round 35's cards: Ambrosius puts a retainer in play, not employed (its
-  inferior version, no requirements, X = 0), its pathos counters waning after
-  he left play too (74.2, D33) (127.34); Giuseppe's employer's stealth
-  (127.102); Leonardo adds blood to any Methuselah's ready vampire, capped by
-  capacity (127.138); Priestess of Sekhmet: +1 bleed at a Methuselah with a
-  ready Camarilla vampire, -1 intercept to Camarilla vampires, any employer
-  (127.167); Zombie's environmental damage through a dodge (ANK 20180612), +2
-  blood to a vampire employer as it burns (127.235).
-- Round 36's retainers: Death Pact becomes a wraith retainer once its vampire
-  burns (128.106); Fortune Teller, Gargoyle Slave, Jackal, Faithful Servant and
-  Shade (128.39, 128.40, 128.45, 128.38, 128.81); Body of Sun reaches both
-  combatants' retainers (128.8).
+- Card applications: 49.3, 74.2, 126.55, 126.187, 127.34, 127.102, 127.138,
+  127.167, 127.235, 128.8, 128.38, 128.39, 128.40, 128.45, 128.81, 128.106.
 
 ### 14.9 Merging and versions
 
@@ -6248,26 +4799,9 @@ retainers, traits, titles, trait changes).
   (Goratrix's, not ranged), Tegyrius's G6 base votes and strength (his G2 base
   merging with its own since round 35, corrected 2026-11-20, Batch 127:
   127.209), Nergal's and Reverend Adams's base text (115.5).
-- Round 31's cards: Dr. Julius Sutphen merged keeps the base's toll and adds
-  [MERGED] (122.55).
-- Round 32's cards: Batsheva merged: +1 strength against a Tzimisce (base),
-  against a Malkavian (advanced), and the [MERGED] +1 (124.28); Jibade
-  el-Bahrawi, Kamiri wa Itherero and Batsheva merge, their base cards in the
-  pool (124.268); Maria Stone (ADV): -1 strength (124.138); merged since round
-  33, her base card in the pool (corrected 2026-11-19, Batch 125: 125.130).
-- Round 33's cards: Ambrogino Giovanni (ADV) (125.24), merged since round 35,
-  his base card in the pool (corrected 2026-11-20, Batch 127: 127.33); Count
-  Germaine merged Anarch (125.56); merged Dancin' Dana holds +1 hand size
-  while a combatant, read live (125.59); Gilbert Duane's G6 text bound to
-  group 6, the G1 card textless (125.85); merged Jeremy MacNeil is Anarch
-  (125.114); Kemintiri (ADV) (125.116), merged since round 35, her base card
-  in the pool (corrected 2026-11-20, Batch 127: 127.130); Lazarus merges
-  (125.119); Maria Stone merges, her base card in the pool (125.130); Masika
-  merges (125.133); Patrizia's retainer at the version her player chooses
-  (125.155); Petaniqua merges (125.160); Tusk merges (125.227); merged
-  Valerius Maior: Independent, neither infernal nor Red List, capacity 5; a
-  Red List mark moot once off the list (125.234); Zack North merges,
-  Crossbreaker's ability under [MERGED] (125.244).
+- Card applications: 122.55, 124.28, 124.138, 124.268, 125.24, 125.56, 125.59,
+  125.85, 125.114, 125.116, 125.119, 125.130, 125.133, 125.155, 125.160,
+  125.227, 125.234, 125.244, 127.33, 127.130.
 - Round 33's merges: Dancin' Dana, Zack North, Tusk, Valerius Maior, Count
   Germaine, Maria Stone, Masika and Petaniqua, their base cards in the pool; a
   merged vampire's sect is the one its [MERGED] clause prints, else the
@@ -6280,10 +4814,7 @@ retainers, traits, titles, trait changes).
   20180524): Yazid Anarch, Jan Independent, Javier the Anarch Baron of
   Barcelona, Goratrix Camarilla, an anarch token burned (126.18); a trait the
   base card prints (Seraph) is the merged vampire's (126.14).
-- Round 34's cards: Goratrix merged Camarilla, an anarch token burned (ANK
-  20180524), his [MERGED] +1 bleed Sundervere's (121.151) (126.81); Sébastien
-  Goulet's [MERGED] steal only merged (126.169); Yazid Tamari merged Anarch,
-  Black Hand, Seraph through his base (126.206).
+- Card applications: 121.151, 126.81, 126.169, 126.206.
 - Round 35's merges: Al-Ashrad, Ambrogino Giovanni, Ivan Krenyenko, Jack
   Dawson, Tariq, Tegyrius (G2), Nefertiti, Sarrasine, Ferox, Enzo Giovanni and
   Kemintiri, their base cards in the pool since this round, merge as 115.5's
@@ -6357,24 +4888,9 @@ retainers, traits, titles, trait changes).
   Haqim read live (121.53, 121.71, 121.61).
 - Round 30's text-only vampires: Layla bint-Nadr and Sukainah blood cursed
   (121.178).
-- Round 31's cards: Little Willie, Louis de Maisonneuve, Lucy Markowitz, Lula
-  Burch text-only (122.107).
-- Round 32's cards: Feral Spirit: a second clan-and-sect override beside
-  Derange: the latest of the two applies, the earlier back as it leaves
-  (111.54, 104.3, extended to clan); sterile, +1 Spiritus, no capacity while
-  on (124.82); Muricia makes a Gangrel antitribu of her controller's Ahrimane
-  and sterile for good, +1 Spiritus level capped at superior, once per unlock
-  phase per Muricia, in torpor too; it outlives her (124.146).
-- Round 33's cards: The Textbook Damnation makes only a vampire bearer
-  infernal (125.207); the Acceptance cards' sect change is actual, offered to
-  each vampire of the exact clan not already of the sect by its actual sect,
-  at the passage and on entry (125.87); Writ of Acceptance an override over
-  the actual sect, the latest override applying (125.242); Revelation of the
-  Sire's clan fixed at resolution, held by the card (125.178); textless
-  vampires carry only generated traits (125.65, 125.98, 125.144, 125.210);
-  standing +1s, not the limited bonus (42.7); a personal title kept through a
-  sect change (125.127); merged Valerius Maior loses infernal and Red List
-  (125.234).
+- Card applications: 42.7, 104.3, 111.54, 122.107, 124.82, 124.146, 125.65,
+  125.87, 125.98, 125.127, 125.144, 125.178, 125.207, 125.210, 125.234,
+  125.242.
 - Sects, actual and effective: one sect-change path for every 'become <sect>'
   (Out of the Frying Pan, the Acceptance cards), an actual change outliving
   its card (111.32); 'is considered <sect>' an override stacked over it (Writ
@@ -6383,38 +4899,16 @@ retainers, traits, titles, trait changes).
   change anything the actual one (125.3).
 - "Black Hand Seraph:" on a crypt card is both traits, Black Hand and Seraph
   (Jalan-Aajav, Teresita, The Godmother) (126.15).
-- Round 34's cards: Blooding's Black Hand only while Sabbat, read live (LSJ
-  20070322) (126.32); Clan Impersonation a clan-only override on the
-  clan-override stack, the latest of it, Derange and Feral Spirit governing,
-  sect and slave status kept, a justicar or Inner Circle title idle off its
-  clan (RTR 20201130, LSJ 20060904) (126.3, 126.51); Malkavian Dementia's
-  Malkavian goes back whatever its clan (ANK 20221208-2) (126.117); Seraph a
-  trait while the card is on, non-Sabbat vampires casting nothing in its
-  referendum (126.171); the text-only vampires, traits generated, Black Hand
-  kept through a sect change (LSJ 20070322, ANK 20180807): Ezekiel and the
-  others (126.76), Ana Rita Montaña and the others (126.23), Charice Fontaigne
-  and the others (126.47), Ingram Frizer and the others (126.95), Laurent de
-  Valois and the others (126.111), Piotr Andreikov and the others (126.144),
-  Thelonius, Tock, Wah Chun-Yuen (126.185), Yasmin the Black (126.205).
+- Card applications: 126.3, 126.23, 126.32, 126.47, 126.51, 126.76, 126.95,
+  126.111, 126.117, 126.144, 126.171, 126.185, 126.205.
 - A vampire's clan by precedence: a card's clan override (the latest first),
   Derange's, Theron's derangement counters, a lasting clan change (Barbaro,
   Qadir ul-Ghani), the printed clan (owner, 2026-11-20; advanced rules §5.9.1)
   (127.20); Tegyrius's allegiance a considered sect stacked in arrival order
   with the cards' sect overrides, read live on the vampire being Banu Haqim
   (advanced rules §5.9.2) (127.21).
-- Round 35's cards: Fidus, Luma, Saxum and Ublo-Satha Tremere slaves (127.92,
-  127.140, 127.186); Abd al-Rashid, Anwar, Badr al-Budur blood cursed,
-  generated (127.27); Qadir's named clan for good, under a card's override and
-  Theron's counters (127.171); Tegyrius's allegiance counters: Camarilla while
-  Banu Haqim, after he leaves too (127.209); Theron's derangement counters at
-  capacity make a vampire Malkavian antitribu, capacity live; a card's clan
-  override governs over them (owner), they over a lasting change (127.210,
-  127.211).
-- Round 36's cards: Unacceptable Appearance's "considered a Pander" is a clan
-  override on the stack (126.3), sect kept (128.75); Treaty of Laibach sets one
-  Discipline's level equal to another's, lowered too, read live
-  (`ClanDisciplineAs`) (128.73); round 36's textless Sabbat vampires carry only
-  their sect and title, names like "Consul" no title (D5) (128.121).
+- Card applications: 126.3, 127.27, 127.92, 127.140, 127.171, 127.186,
+  127.209, 127.210, 127.211, 128.73, 128.75, 128.121.
 
 ### 14.11 Counters on minions
 
@@ -6439,18 +4933,10 @@ retainers, traits, titles, trait changes).
   blood (a token's 0), burned to make it infernal; [DAI] the pool burned
   whether or not (LSJ 20100205-2, ANK 20221007) (corrected: a blood-cost
   ally's cost counts) (78.45).
-- Round 33's cards: Weigh the Heart's corruption counter on a target
-  Methuselah's minion chosen after success (125.241); Cagliostro corrupts his
-  blocker after the block's combat (125.44).
-- Round 34's cards: Makarios's seduction counters stack, one burned per action;
-  the block bar read at each attempt (126.116).
+- Card applications: 125.44, 125.241, 126.116.
 - Counters on minions are one kind (status, allegiance, derangement, trap),
   each told as a marker (protocol 2.36.0) (127.19).
-- Round 35's cards: Corruption canceled whole by React with Conviction, The
-  Diamond Thunderbolt stopping only its steal (127.65); Nefertiti's corruption
-  counter on her prey's minion (127.156); Aziz's status counters (127.43);
-  Unre's trap counters, one per opposing minion burned, +1 intercept each
-  (127.223); Kanimana Belghazi's research counters Nahir's (127.129).
+- Card applications: 127.43, 127.65, 127.129, 127.156, 127.223.
 
 ### 14.12 The Imbued
 
@@ -6511,9 +4997,7 @@ retainers, traits, titles, trait changes).
 - Leech by an imbued burns its convictions (116.53).
 - Ambulance's burn of an incapacitated imbued is its own action, not the
   rulebook's: no equipment taken, no avenge by the other imbued (121.3).
-- Round 35's cards: True Faith: a non-infernal mortal ally or any minion for 2
-  more pool; infernals cannot block it nor strike against it; its damage on an
-  infernal aggravated in combat (127.221).
+- Card applications: 127.221.
 
 ## 15. Vampires' printed text; other card readings
 
@@ -6540,21 +5024,9 @@ readings (vampires, allies, library cards) no mechanism section states.
 - Printed actions: §8, §11 (Sakhar, Dominica, Seraphina, Lenelle, Elen
   Kamjian: 17.1; rushes: 17.3; steals: 17.4).
 - A printed title, "n votes (titled)": §18.4.
-- Round 31's cards: Nine round-31 text-only vampires: traits generated, no
-  definition (122.11); Five round-31 Sabbat text-only vampires: traits generated
-  (122.137).
-- Round 32's cards: Ismitta, Kamaria, Kamau Jafari, Kenyatta, Lumumba, Meno
-  Ngari, Misrak: seven text-only Laibon (Ismitta … Misrak): traits generated,
-  no definition (124.120); Six round-32 Laibon text-only vampires: traits
-  generated, no definition (124.164).
-- Round 33's cards: text-only vampires carry only generated traits, Skryta
-  Zyleta's Black Hand off-sect (125.20, 125.39, 125.180).
-- Round 34's cards: Gwendolyn's +2 bleed a plain printed bonus (13.2) (126.85).
-- Round 35's cards: text-only vampires, traits generated: Béatrice L'Angou …
-  Harika Guljan (127.47), Kervos … Max Lowell (127.132), Isabel Giovanni …
-  Kanya Akhtar (127.121), Muse … Paul DiCarlo (127.155), Rudolfo Giovanni,
-  Sarisha Veliku, Sir Marriot D'Urban (127.180), The Siamese, Silvia Giovanni
-  (127.193), Tansu Bekir, Vittorio Giovanni (127.207).
+- Card applications: 13.2, 122.11, 122.137, 124.120, 124.164, 125.20, 125.39,
+  125.180, 126.85, 127.47, 127.121, 127.132, 127.155, 127.180, 127.193,
+  127.207.
 
 ### 15.2 Card readings not stated elsewhere
 
@@ -6563,81 +5035,21 @@ readings (vampires, allies, library cards) no mechanism section states.
   Methuselah bled, the +1 once each action (102.4). Faerie Wards: directed at
   its player, [MYT] leaving an infernal its paid unlock, none during a block
   attempt (102.5).
-- Round 22's cards: Field Training's Discipline and vampire chosen as played,
-  its level no capacity, kept with equipment barred (104.1, 105.2); Thirst's
-  burn told with its cause (105.1); Daliah once each combat as it begins, a
-  second combat in the action too (104.11, 105.5); Gengis's skipped unlock,
-  the title read as he is blocked (104.12); Javier Montoya's younger than him,
-  any Methuselah's (104.13); Vulture's unfizzled vehicle equip, once each turn
-  (104.19); [MERGED] text inert without the base card (104.20; Louis Fortier,
-  Gengis and Marguerite Foccart merge since their base cards came in, 115.5;
-  Dancin' Dana and Zack North since round 33, corrected 2026-11-19, Batch 125:
-  125.59, 125.244; Javier Montoya since round 34, corrected 2026-11-20, Batch
-  126: 126.99; Sarrasine, Ambrogino Giovanni and Jack Dawson since round 35,
-  corrected 2026-11-20, Batch 127: 127.184, 127.33, 127.123).
-- Round 26's cards: combat Discipline cards' levels and presses (111.24);
-  Aura of Invincibility's counter and Bear-Baiting's bound bonus (111.27);
-  the Crusades' unlock, Curmudgeon, Ecstatic Agony, Esgrima (111.30);
-  Firebrand's legal no-op, Flash Grenade, Force of Will, Frenzy, The Mole
-  (111.31); Improvised Tactics' long range (111.35); Jack of Both Sides an
-  employ action (111.36); Liberty Club Intrigue, Loner, Loose Cannon,
-  Elysium: Sforzesco Castle (111.37); Revelation of Desire kept on a
-  redirect, Smoke and Mirrors on an ally blocker, Sowing Dissension, Siphon,
-  Sweeper, Paragon (111.40); the sets' vampires (111.43, 111.44, 111.45,
-  111.46, 111.48, 111.49, 111.50, 111.51): Amenophobis on any Methuselah's
-  action, Christopher Houghton's mark, Hazimel's toll as announced, Lord
-  Ashton's master, Matthew Romans's torpid target, Zayyat's amount as
-  declared.
-- Round 25's cards: Orun's capacity for other Methuselahs' cards played, read
-  live by cards already in play as their player reads it, by a vampire's
-  ability requirement too as the vampire's player reads it, its votes by
-  three (109.1, 109.3, 109.50); Orun and Aye over capacity, the controller
-  picking which burns (109.2); Orun burned after a bleed over
-  2 or a fight's combat (109.4); Aye's cancel, grant and burn trigger, any
-  burn he causes (109.5, 109.6); Bamba and the starving rule (109.7); combat cards of the Laibon:
-  environmental damage while a retainer stays, a hand striker's burn,
-  aggravated as normal, strikes inheriting (109.8, 109.9, 109.16); X Orun or
-  Aye locked as costs (109.10, 109.11, 109.12); Familial Bond's fail or fight
-  (109.13); titles, toll and referendum terms (109.14, 109.17); Ilomba's life
-  from its host, Impundulu undirected on his own (109.15); Make an Example's
-  end (109.18); masters out of turn, range set (109.19); searches, Ishtarri
-  actions, the Remnant (109.20); reaction blood and polling (109.21); a strike
-  card canceled, chosen again (109.22); flight, Transcendent Laibon's burn
-  option (109.23); a theft's damage with the strikes (109.24); Smiling Jack's
-  rider on vampires only (109.25); the sets' vampires (109.26, 109.27, 109.28,
-  109.29, 109.30, 109.31, 109.32, 109.33, 109.34, 109.35, 109.37, 109.41,
-  109.42, 109.43, 109.45, 109.46): Kyoko's hunt, Lucas's block, Lucian's toll,
-  Rachel's discards, Tyler's once a turn, Undele's ash cards by name,
-  Virstania's Gargoyles (109.36, 109.38, 109.39, 109.40, 109.44, 109.47,
-  109.48, 109.49).
-- Round 24's cards: sets whole, promos out, round 23's review fixed in it
-  (107.1, 107.2). Held replacements read live, the longest delay winning
-  (107.3); extra draws by source, keyed to the draw or the play, per card
-  (107.8). Younger entrants, Calvin's blood across Methuselahs, Topaz's swap,
-  Marie-Pierre after a clanmate (107.4, 107.5, 107.6, 107.7). Equip actions of
-  a named card, their terms holding (107.9); bleeds read live (107.10);
-  press-step damage (107.11); diablerie by card (107.12); grapples after the
-  strike and turn bars (107.13); burn counters and combat swaps (107.14,
-  107.15, 107.16); cancels with the cost paid (107.17); Seraph actors
-  (107.18); anarch actions (107.19, 107.20, 107.21, 107.22); action tolls,
-  Daria's mechanism (107.23); unlock upkeep and burn triggers (107.24, 107.25,
-  107.26); titles and tallies (107.27, 107.28); moved cards, strikes,
-  stand-ins (107.29, 107.30, 107.31); trophies by the Red List rule (107.32);
-  ambers on record (107.33); Blessings of the Loa (107.34).
-- Round 23's cards: Hall of Mirrors' blood an effect (106.1); Ophidian Gaze
-  after the action succeeded too (106.2); From a Sinking Ship read live,
-  once a game (106.3); Funeral Wake by a locked vampire (106.4); Blight for
-  the combat, no additional strike card (106.5); In Memory's counters as it
-  enters, one use each action (106.6); Gift of Proteus' cards earmarked
-  before its replacement (106.7); Nar-Sheptha's hand size and combat order,
-  over Deep Song, reverting at once, FBI reading that order (106.8, 106.9,
-  106.10, 106.11); Serpent's Numbing Kiss after combat, not dodged (106.12);
-  Skaald's votes read live (106.13); Steely Tenacity taken back as its
-  action ends (106.14); Suspension of Disbelief's surcharge on any minion
-  card changing the bleed (106.15); Velvet Tongue's live bar (106.16);
-  Weirding Stone's burn on a master only (106.17); Conniver on any pool lost
-  (106.18); the printed vampires (106.19), Lisandro's two clans (106.20),
-  the abilities (106.21); Vestgeir's plays from another's ash heap (106.22).
+- Card applications: 104.1, 104.11, 104.12, 104.13, 104.19, 104.20, 105.1,
+  105.2, 105.5, 106.1, 106.2, 106.3, 106.4, 106.5, 106.6, 106.7, 106.8, 106.9,
+  106.10, 106.11, 106.12, 106.13, 106.14, 106.15, 106.16, 106.17, 106.18,
+  106.19, 106.20, 106.21, 106.22, 107.1, 107.2, 107.3, 107.4, 107.5, 107.6,
+  107.7, 107.8, 107.9, 107.10, 107.11, 107.12, 107.13, 107.14, 107.15, 107.16,
+  107.17, 107.18, 107.19, 107.20, 107.21, 107.22, 107.23, 107.24, 107.25,
+  107.26, 107.27, 107.28, 107.29, 107.30, 107.31, 107.32, 107.33, 107.34,
+  109.1, 109.2, 109.3, 109.4, 109.5, 109.6, 109.7, 109.8, 109.9, 109.10,
+  109.11, 109.12, 109.13, 109.14, 109.15, 109.16, 109.17, 109.18, 109.19,
+  109.20, 109.21, 109.22, 109.23, 109.24, 109.25, 109.26, 109.27, 109.28,
+  109.29, 109.30, 109.31, 109.32, 109.33, 109.34, 109.35, 109.36, 109.37,
+  109.38, 109.39, 109.40, 109.41, 109.42, 109.43, 109.44, 109.45, 109.46,
+  109.47, 109.48, 109.49, 109.50, 111.24, 111.27, 111.30, 111.31, 111.35,
+  111.36, 111.37, 111.40, 111.43, 111.44, 111.45, 111.46, 111.48, 111.49,
+  111.50, 111.51, 115.5, 125.59, 125.244, 126.99, 127.33, 127.123, 127.184.
 - Alabástrom: once per turn, any other ready Gargoyle (16.6); Flight read
   since 84.37.
 - Valkyrie: "unless /Brunhilde/ is ready" — any ready Brunhilde in play, any
@@ -6734,121 +5146,29 @@ readings (vampires, allies, library cards) no mechanism section states.
   Tamari (ADV: a standing bonus, not 79.1's once); Round 16's text-only
   vampires (80.2). Okulos: once in each Methuselah's turn, on any impulse,
   in torpor too (80.11).
-- Round 17's cards, each read in its rules-qa item: Cold Aura not offered
-  once the range is set (84.1); Waxen Poetica burned when dodged, kept when
-  combat ends first (84.2); Botched Move against any played card (84.3);
-  Alvusia's strength to any slave Gargoyle in any action, its bleed to one
-  bleeding (84.4); Angelo's circle for the
-  Blood Brother playing (84.5); Gianna (84.7); Raw Recruit, its Gargoyle a
-  slave, its second action read live (84.9); Victor Pelletier (84.10);
-  Filchware's Pawn Shop (84.11); Baldesar (84.12); Public Enemy and
-  Retribution, "since your last turn" (84.13); Kestrelle Hayes, any target
-  (84.14); Leadership Vacuum (84.15); Legion's fledgling (84.16);
-  Spontaneous Power (84.17); Call the Wild Hunt (84.18); Increased Strength
-  (84.19); Promise of 1528 (84.20); Provision of the Silsila (84.21); Hand
-  Contract and Shakar (84.22); Guide and Mentor (84.23); Port Authority and
-  Prophecies of Gehenna (84.24); the two Paths (84.25); Ruins of Villers
-  Abbey (84.26); the combat cards (84.27); locations and costs (84.28);
-  bleed modifiers (84.29); Black Sunrise, As the Crow, Dive Bomb (84.30);
-  Crematorium, Morgue Hunting Ground, Giulia, Infamous Insurgent (84.31);
-  printed vampire stats (84.32), unlocks (84.33), combat and actions
-  (84.34); Tremere slaves (84.35); inert and text-only (84.36); Hesha's
-  groups (84.38); Coordinate Attacks' filter (84.39); found while testing
-  (84.40).
-- Round 18's cards, each read in its rules-qa item: Helicopter locked
-  however equipped, taken from another minion too (85.1); Julius burned once
-  in torpor, its triggers fired (85.2); Antoinette DuChamp (85.3); Chandler,
-  Christine, Navar (85.4); Eurayle (85.5); Fergus (85.6); Greensleeves with Humo
-  (85.7); Smudge (85.8); text-only (85.9); The Admonitions' control passing
-  (85.10); Communal Haven: Cathedral (85.11); Conflagration (85.12);
-  Creation Rites (85.13); the Crusades (85.14); Dodge (85.15); Eternal
-  Vigilance (85.16); Hatch the Viper (85.17); Helicopter's unlock (85.18);
-  Hidden Lurker (85.19); Improvised Flamethrower's backfire (85.20);
-  Leverage (85.21); Nosferatu Justicar (85.22); NSA Trio (85.23);
-  Sacrificial Lamb (85.24); The Secret Library of Alexandria (85.25); Shanty
-  Town Hunting Ground (85.26); Storage Annex (85.27; its card taken in hand
-  still its owner's, 96.2); directed at another's minion (85.28); "your next
-  discard phase" (85.29); Hatch put in play (85.30); found while testing
-  (85.31, 85.33, 85.34).
-- Round 20's cards, each read in its rules-qa item: Harvest Rites spent by
-  a hunt at capacity too (89.1, 89.13); Quincy's two actions kept across
-  turns while both stay in play (89.2); Chanjelin Ward's blood on any target,
-  never an ally's (89.3), its burn to fail (89.4); Great Symposium's search
-  and bank blood (89.5); Stone Travel [MYT]'s cancel, the action blocked
-  (89.6); the blood-for-effect modes (89.7); a grapple card prints
-  "Grapple." (89.8); Gremlins' melee weapons (89.9); Goblinism's haven put
-  on instead of the hand, before the discard (89.10); Guarded Rubrics'
-  Gehenna tax while the bearer is ready (89.11); Humanitas and Catacombs
-  for the acting rescuer (89.12); Nocturn (89.14) and its [OBT] repeats at
-  +1 blood each (89.15); Ravager's changelings (89.16); Song of Pan
-  (89.17); Watchtower: Four Ride Forth (89.18); the Fee Stakes (89.19);
-  Isanwayen (89.20); The Arcadian, Omme, Pherydima (89.21); Roderick's
-  equip actions (89.22); text-only (89.23); Mylan Horseed a changeling:
-  Winterlich's discount and Black Forest Base's burn live (89.24);
-  Foresee's cancel offered as a cancel (89.25); "successfully hunts" at
-  capacity (89.26).
+- Card applications: 84.1, 84.2, 84.3, 84.4, 84.5, 84.7, 84.9, 84.10, 84.11,
+  84.12, 84.13, 84.14, 84.15, 84.16, 84.17, 84.18, 84.19, 84.20, 84.21, 84.22,
+  84.23, 84.24, 84.25, 84.26, 84.27, 84.28, 84.29, 84.30, 84.31, 84.32, 84.33,
+  84.34, 84.35, 84.36, 84.38, 84.39, 84.40, 85.1, 85.2, 85.3, 85.4, 85.5,
+  85.6, 85.7, 85.8, 85.9, 85.10, 85.11, 85.12, 85.13, 85.14, 85.15, 85.16,
+  85.17, 85.18, 85.19, 85.20, 85.21, 85.22, 85.23, 85.24, 85.25, 85.26, 85.27,
+  85.28, 85.29, 85.30, 85.31, 85.33, 85.34, 89.1, 89.2, 89.3, 89.4, 89.5,
+  89.6, 89.7, 89.8, 89.9, 89.10, 89.11, 89.12, 89.13, 89.14, 89.15, 89.16,
+  89.17, 89.18, 89.19, 89.20, 89.21, 89.22, 89.23, 89.24, 89.25, 89.26, 96.2.
 - Heirs to the Blood readings: Harmony's no-op without a Choir; Visionquest's
   Spiritus level; the Paths of Harmony, Retribution and Service; Psalm of the
   Damned (Unleashing the Bestial Soul no longer bars powers); Capitalist's
   mandatory gain; Lord Ephraim's mill, "the card" any copy of the milled
   card in the ash heap as the action succeeds; Coroner's Contact
   (113.94, 113.153, 113.118, 113.124, 113.63, 113.24, 113.25, 113.72).
-- Round 29's cards: Bounty's payouts (116.17); Can't Take it with You (116.23);
-  High Museum of Art, Atlanta's +4 again on a contest won back (owner) (116.46,
-  116.47); Hostile Takeover's open auction (owner) (116.49, 116.50);
-  Instability, King's Rising (116.51); Malkavian Prank's wrong guess pays the
-  number held (owner) (116.54, 116.55); Specialization (116.79); Victim of Habit
-  (116.90); Soul Scan, Sixth Tradition (116.71); Arms Dealer (116.8); Dark
-  Mirror of the Mind (116.30); Tomaine's "you prey" (116.127); Lynn Thompson
-  (116.116); Brick Laying (116.18); Mouthpiece (116.60).
-- Round 30's cards: Blithe Acceptance's standing stealth and combat-entry burn
-  (121.11); Dream World's [PRE] action and live bonus (121.32); Fatuus Mastery's
-  counters on Chimerstry costs (121.47); Gramle's name and its destinations,
-  replaced as the action ends (121.58).
-- Round 30's cards: Haqim's Law: Leadership's oldest ready Banu Haqim, anyone's
-  (121.64); Truth of Blood's discard (121.165); Spell of Life's five copies
-  picked by its user (121.148).
-- Round 30's combat cards: The Khabar: Honor's contract read live, Shakar's
-  chosen counting (121.79); Blood Trade's mask on a boon putting itself on a
-  minion (121.13).
-- Round 30's cards: Svadharma (121.152); the Trophies, no effect until awarded,
-  No Questions' counters (121.163).
-- Round 31's cards: Dominique Santo Paulo strikes harder against Nosferatu of
-  either clan (122.54); Malkavian Game: ties replay for one more pool, unbounded
-  (122.117); Nickolai learns a Discipline another ready vampire of his has
-  superior (122.132); Pulse of the Canaille shows every other hand until the
-  turn ends (122.145).
-- Round 32's cards: Choir [MEL] and Harmony: per Choir its player controls,
-  another's counting nothing (113.94) (124.41); Agru Kabera and Amavi +1
-  bleed, Bupe Kuila and Dela Eden +1 intercept or strength, as printed, read
-  live (124.1); Dolie, Hasani, Honorine Ateba: text-only, sect generated
-  (124.66); pool claim GU-10: no action requiring Necromancy in the pool
-  inflicts damage or burns blood, so Gualtiero Ghiberti's action branch is not
-  built (124.269).
-- Round 33's cards: Adrianne and Ankh-sen-Sutekh a standing +1 bleed (125.19);
-  Angus and Bianca +1 strength, Basilia's aggravated hand strikes (125.27);
-  Sebastian Marley +1 strength (125.188); Dylan's +1 strength (125.72); Eliott
-  Sinclair +1 strength (125.75); Helena Casimir +1 bleed (125.99); Luccia
-  Paciola and kin: standing bonuses (125.127); Rake's and Ransam's strength
-  against a clan, antitribu excluded (125.173); Vardar Vardarian -1 strength
-  against Ministry (125.236).
-- Round 34's cards: Bryan Van Duesen and Calebos as printed (126.36); Marino
-  Reymundo Vásquez +1 bleed (126.119).
-- Round 35's cards: conditioned strength, read live: Cynthia Ingold and
-  Dedefra against a Camarilla vampire (127.67), Chas Giovanni Tello against a
-  titled vampire (127.60), Erinyi against a Gangrel antitribu (127.82),
-  Marianna against a Giovanni (127.144); Hadrian Garrick's printed +1 strength
-  (127.108); Kephamos +1 bleed (127.131).
-- Round 36's combat cards: Arms of the Abyss [OBT]'s additional strike the
-  round's limited one (128.5); Call the Lamprey a close strike, an ally's life
-  as blood (128.9); Channeling the Beast and Growing Fury on a hand or melee
-  weapon strike (128.10); Fade from View, Movement of the Mind, Open Grate and
-  Quick Exit's ending presses only against a press to continue (128.12); Fire in
-  the Blood [POT] growing each round (128.13); Nosferatu Putrescence on a
-  Nosferatu combatant, by any Methuselah's minion (128.19); Shadow of the Wolf's
-  +1 on its additional strike only (128.22); Weakness burns a Master: Discipline
-  card named with the strike (128.24); Well-Aimed Car at long range after the
-  first round (128.25); Walk through Arcadia's coin at play (128.33).
+- Card applications: 113.94, 116.8, 116.17, 116.18, 116.23, 116.30, 116.46,
+  116.47, 116.49, 116.50, 116.51, 116.54, 116.55, 116.60, 116.71, 116.79,
+  116.90, 116.116, 116.127, 121.11, 121.13, 121.32, 121.47, 121.58, 121.64,
+  121.79, 121.148, 121.152, 121.163, 121.165, 122.54, 122.117, 122.132,
+  122.145, 124.1, 124.41, 124.66, 124.269, 125.19, 125.27, 125.72, 125.75,
+  125.99, 125.127, 125.173, 125.188, 125.236, 126.36, 126.119, 127.60, 127.67,
+  127.82, 127.108, 127.131, 127.144, 128.5, 128.9, 128.10, 128.12, 128.13,
+  128.19, 128.22, 128.24, 128.25, 128.33.
 - Round 36's master and political cards: Convergence feeds an uncontrolled
   Pander (128.51); Goodnight, Sweet Prince any crypt, never an empty one
   (128.55); Letter from Vienna, Consanguineous Condemnation, Corruption's Purge
@@ -6862,11 +5182,7 @@ readings (vampires, allies, library cards) no mechanism section states.
   or an ally's controller, read as they resolve (128.111, 128.115, 128.119);
   Shadow Twin cannot damage Charnas the Imp from its employer (RTR 19941109)
   (128.114).
-- Round 36's vampires: Aurora Van Brande's fixed 1R strike (128.125); Basil's +1
-  strength to older opponents over the 1997 text (D34) (128.126); Blaise, Corine
-  Marcón and Muriel Foucade +1 strength (128.127); Bronwen's dodge strike once a
-  combat (128.128); Jacko's first-round additional strike outside the limit
-  (128.137); March Halcyon calls no blood hunt at all (LSJ 20020715) (128.141).
+- Card applications: 128.125, 128.126, 128.127, 128.128, 128.137, 128.141.
 
 ## 16. Cards in play
 
@@ -6918,33 +5234,9 @@ cards), §1.10 (burn and removal), §6.3 (control of a card in play).
   113.84).
 - New Management, Montecalme, Themistocles, Bomb at locations (116.63, 116.119,
   116.16); Kalila (116.113).
-- Round 31's cards: Darvag burns any location, directed at its controller
-  (122.47); Local 1111's blood action: a Sabbat holder, read live (122.110).
-- Round 32's cards: Glutton costs its ash heap copies, locks any time to
-  unlock a ready Ishtarri, a bloodless or unlocked one too (124.99); The
-  Slaughterhouse on an empty library: offered, a legal no-op, not a search
-  (D14) (124.212).
-- Round 33's cards: Insurance Scam burns X locations picked as it resolves
-  (125.109); Ruins of Charizel banks only the infernal trait's unlock pool
-  (125.183).
-- Round 34's cards: Unnatural Disaster any location, its own too, a locquipment
-  included (126.191); The Spawning Pool's unpreventable damage in round 2 of
-  the block's combat (126.177); Dominique gains a location's blood or pool cost
-  less the standing reduction now (LSJ 20061207, LSJ 20091124) (126.67).
-- Round 35's cards: Grand Temple of Set banks pool once a master phase, steals
-  a vampire of the prey for good, torpid too (127.103); Heartblood of the
-  Clan: one blood an action at 0 stealth (LSJ 19991004, LSJ 20000929), any
-  Methuselah's Banu Haqim directed at its controller (127.110); Haunt [NEC]
-  burns a location (127.109).
-- Round 36's cards: Dominique (G2) burns a location whose vandal counters equal
-  or exceed its cost, blood or pool, less a standing reduction now (Therbold
-  Realty; 126.7), or reach 1 with no cost, while a Dominique is in play, torpid
-  too; none once she is gone (owner, 2026-11-28) (128.130); Inveraray, Twisted
-  Forest, Police Department, Dartmoor and Lyndhurst Estate (128.44, 128.74,
-  128.67, 128.37, 128.79); Political Seizure and Powerbase: New York (128.68,
-  128.69).
-- Round 37's cards: Salt of Thoth on the location whose action it failed, its
-  controller's, burned to fail another (129.15).
+- Card applications: 122.47, 122.110, 124.99, 124.212, 125.109, 125.183,
+  126.7, 126.67, 126.177, 126.191, 127.103, 127.109, 127.110, 128.37, 128.44,
+  128.67, 128.68, 128.69, 128.74, 128.79, 128.130, 129.15.
 
 ### 16.2 Hunting grounds
 
@@ -6961,18 +5253,8 @@ cards), §1.10 (burn and removal), §6.3 (control of a card in play).
 - Circulatory System Outlet feeds only a vampire with no blood (112.39).
 - Vassily Taltos burns any Methuselah's hunting ground or Blood Doll, directed
   at its controller (121.170).
-- Round 31's cards: Amusement Park Hunting Ground is a hunting ground, clan
-  Brujah antitribu (122.5).
-- Round 32's cards: Jungle Hunting Ground stores to 3 (the add at 3 a legal
-  no-op) or moves all to a ready Laibon, its one hunting ground that turn
-  (124.125); Palace Hunting Ground feeds only a Guruhi with blood (124.160);
-  Port Hunting Ground: an Ishtarri to play, any vampire fed (124.174).
-- Round 33's cards: Campground Hunting Ground as every ground (125.48);
-  Kingston Penitentiary feeds another Methuselah's vampire for a pool
-  (125.118); Threestar Cab Company's master-phase lock no action (125.208).
-- Round 34's cards: Klaus van der Veken cancels each use of a prey's hunting
-  ground, the use spent, from torpor too (owner, question 1) (126.107,
-  126.108).
+- Card applications: 122.5, 124.125, 124.160, 124.174, 125.48, 125.118,
+  125.208, 126.107, 126.108.
 
 ### 16.3 Equipment
 
@@ -7027,20 +5309,8 @@ cards), §1.10 (burn and removal), §6.3 (control of a card in play).
   once) or moved; only a Ministry bearer plays from it, read live; its cards
   burned with it (121.100). Karavalanisha Vrana's "this Ravnos" the current
   bearer (121.78).
-- Round 31's cards: Bauble puts a searched equipment on another minion, idles
-  its vampire (122.13); Enchanted Marionette's bleed and stealth: standing, its
-  clan's holder only (122.58).
-- Round 32's cards: Kiss of Lachesis: put on from any ash heap, inferior,
-  another's heap free (LSJ 20100204) (124.131).
-- Round 35's cards: Baleful Doll's burn offered for nothing once its chosen
-  vampire is gone (LSJ 20011105) (127.45); Darius Styx puts, not equips; one
-  he cannot hold burned free to its owner's ash heap (TOM 19950407) (127.71);
-  Reg Driscoll never moves the Eye of Hazimel nor a location (127.178).
-- Round 36's cards: Arcanum Investigator burns an equipment, never a locquipment
-  in play; The Bruisers a location, a locquipment included (LSJ 20080114)
-  (128.34); Tara, The Hollow One burns a Ravnos's equipment for its cost in
-  blood (128.85); Reliquary: Shango Remains chooses its Banu Haqim as it enters
-  play (128.82).
+- Card applications: 122.13, 122.58, 124.131, 127.45, 127.71, 127.178, 128.34,
+  128.82, 128.85.
 
 ### 16.4 Cards on minions
 
@@ -7077,28 +5347,9 @@ cards), §1.10 (burn and removal), §6.3 (control of a card in play).
   (116.78, 116.36); Anima Gathering's bearer (116.5).
 - Fata Amria, Scorpion's Touch and Unholy Penance put themselves on the struck
   minion, a second played but not put on (121.45, 121.136, 121.167).
-- Round 31's cards: Blood of the Sabbat: +1 blood after each successful directed
-  action (122.20).
-- Round 32's cards: Armor of Terra: [vis]/[VIS] on any acting Gargoyle, slave
-  or not; [tha] on a slave Gargoyle, torpid too (124.16); Enforcer's +1
-  strength to an Osebo bearer read live (124.76); Steal the Mind's intercept
-  to the minion that played it against the bearer, standing, copies adding
-  (124.221); Creeping Infection goes on the opposing minion as the strike
-  lands, prevented too, not dodged (122.214); its block bar for one action;
-  [THN]'s bleed read live (124.55); Tracker's Mark: +1 intercept for its
-  Salubri antitribu against the bearer, a rush at a Tremere or Baali bearer;
-  the bearer burns it as a +1 stealth action (124.234); Withering goes on the
-  minion its strike lands on, its -1 until its controller's next discard
-  phase; [THN] bars every card played with a Discipline (124.255).
-- Round 33's cards: Callirus burns any card on him, never an effect-only
-  stand-in (21.1) (125.47); Consignment to Duat drains its bearer each unlock,
-  burned as its actor enters combat (125.55); Mind of a Killer [DEM] locks
-  after any burn (owner) (125.141, 125.142).
-- Round 35's cards: Madman's Quill: Dementation vampires +1 bleed against the
-  attached minion's controller, one per prey, a play bar read live (127.142);
-  the Condemnations: Betrayed's blood toll bars an ally's bleed (89.3),
-  Doomed's pool among the "if blocked" effects, Languid bars both presses
-  (127.63).
+- Card applications: 21.1, 89.3, 122.20, 122.214, 124.16, 124.55, 124.76,
+  124.221, 124.234, 124.255, 125.47, 125.55, 125.141, 125.142, 127.63,
+  127.142.
 
 ### 16.5 "Put this card on …"
 
@@ -7125,14 +5376,7 @@ cards), §1.10 (burn and removal), §6.3 (control of a card in play).
 - The card itself put on: The Black Beast, Spirit Claws, Darkness Within,
   Morphean Blow, Safe Passage [OBE], Ensconced (113.51, 113.143, 113.76,
   113.113, 113.131, 113.84).
-- Round 31's cards: Darksight goes on a blocked acting minion: -1 bleed against
-  you (122.46); Martial Ritus arms a younger Sabbat vampire until an unlock
-  phase (122.120); Vendetta marks a minion that bled you for 3 or more
-  (122.203).
-- Round 33's cards: Permanency [chi] returns the latest [chi] modifier of the
-  action; [CHI] on this action's [chi] card, sent to hand instead of burned
-  (125.158, 125.159); Mercy for Seth goes on if its strike lands, prevented
-  too (125.137).
+- Card applications: 122.46, 122.120, 122.203, 125.137, 125.158, 125.159.
 
 ### 16.6 Master cards on minions
 
@@ -7149,17 +5393,8 @@ cards), §1.10 (burn and removal), §6.3 (control of a card in play).
   Obtenebration and Thaumaturgy (113.44, 113.108).
 - Chimerstry, Necromancy, Quietus, Serpentis as Obtenebration and Thaumaturgy:
   any Methuselah's vampire, +1 level and +1 capacity (121.23).
-- Round 31's cards: Dauntain moves a master Discipline card, never onto a
-  superior vampire (122.48); Talons of the Dead aggravates hand strikes and
-  tolls directed actions (122.191).
-- Round 32's cards: Ancestor Spirit's +1 bleed and +1 vote in its Laibon's own
-  referendums, only while the bearer is Laibon (D31) (124.9); Lazarene
-  Inquisitor's 'up to 2' chosen at resolution among what the target has, 0 not
-  offered (124.132); New in Town: any entry stamped in an influence phase
-  since the player's last turn, a put in play too (124.150).
-- Round 33's cards: The Treatment reads its prince at each unlock (125.212);
-  Basir gains after his own master Discipline card's capacity (125.32); Jayne
-  Jonestown's moved Society of Leopold (125.112).
+- Card applications: 122.48, 122.191, 124.9, 124.132, 124.150, 125.32,
+  125.112, 125.212.
 - Trophies: no effect until moved to a vampire, then controlled by its
   bearer's controller (an exception to D5); an unawarded trophy moved onto a
   Red List diablerist is 'placed' (Trophy: Wealth's counters, Trophy:
@@ -7167,14 +5402,8 @@ cards), §1.10 (burn and removal), §6.3 (control of a card in play).
   counts for Poacher's Hunting Ground unawarded; Trophy: Domain, Discipline,
   Retainers, Safe Passage as their text (125.213, 125.214, 125.215, 125.216,
   125.217, 125.218, 125.219, 125.220, 125.221).
-- Round 34's cards: Remover's granted action locks any card in play, directed
-  at its controller (126.156).
-- Round 36's cards: Tragic Love Affair moves once in its Toreador's controller's
-  master phase, its new host not locked (49.4) (128.72); Aggressive Tactics,
-  Artistically Inept, Bestial Visage, Gangrel Atavism, Detection, Infamous
-  Warlock, Malkavian Derangements, Obsession, Oath of Loyalty and Unacceptable
-  Appearance on minions (128.46, 128.47, 128.48, 128.53, 128.57, 128.59, 128.60,
-  128.65, 128.64, 128.75).
+- Card applications: 49.4, 126.156, 128.46, 128.47, 128.48, 128.53, 128.57,
+  128.59, 128.60, 128.64, 128.65, 128.72, 128.75.
 
 ### 16.7 Counters on cards; moving them
 
@@ -7201,18 +5430,8 @@ cards), §1.10 (burn and removal), §6.3 (control of a card in play).
   payment and [MERGED] move; Wall Street Night's action; an investment emptied
   burns at once by its own text (121.1, 121.171). Swiss Cut's blood its
   counters, its own play adding none (owner) (121.153, 121.154).
-- Round 31's cards: Powerbase: Mexico City pays a blood each unlock, raided by
-  Sabbat (122.144); Ventrue Investment holds a blood per Ventrue antitribu its
-  player controls (122.204).
-- Round 34's cards: Powerbase: Washington, D.C. one of two abilities each
-  unlock phase, X from 0 (126.148); Protracted and Short-Term Investment pay
-  per master phase action (126.151).
-- Round 35's cards: Grasp the Ghostly's pathos counters shown (127.104);
-  Ambrosius's pathos counters wane in the retainer's controller's unlock phase
-  (127.34).
-- Round 36's cards: vandal counters are a kind of their own
-  (`CardInPlay::vandal`), not a card's counters; Goth Band may move them
-  (128.130, 128.42).
+- Card applications: 122.144, 122.204, 126.148, 126.151, 127.34, 127.104,
+  128.42, 128.130.
 
 ### 16.8 The burn option
 
@@ -7240,21 +5459,8 @@ cards), §1.10 (burn and removal), §6.3 (control of a card in play).
 - The burn option with every vampire of the level in torpor (Barrenness, Evil
   Eye, Minor Curse, Strix: no action modifier); unique has no bearing on it
   (Code of Samiel, Command Performance, Draeven) (113.49, 113.69, 113.70).
-- Round 32's cards: Riddle Phantastique's lock a substitution of the unlock,
-  for half the actor's capacity fixed at resolution (124.192); Lazarene
-  Inquisitor, Paris Opera House, Regenerative Blood: burn options, a copy in
-  play no bar (LSJ 20100203-2) (124.132); The burn option reads a minion's own
-  clan: a plays-as vampire (Lisandro, Lady Scarlett, Abraham Mellon, Gem,
-  Philip) never bars it (LSJ 20050225) (124.135); A card requiring a Laibon
-  with three or more Aye or Orun is barred only by a Laibon with the count,
-  torpid too (ANK 20240610): High Aye, High Orun, Neebi, Unholy Radiance,
-  Supernatural Resistance, Dusk Work, Riddle Phantastique (124.68); the burn
-  option reads a minion's own clan, never a plays-as clan (Lisandro Giovanni
-  and a Samedi master, LSJ 20050225) (124.264); a card requiring "a Laibon
-  with three or more Aye" (or Orun) is burnable unless its player controls
-  such a Laibon, any other Laibon no bar (ANK 20240610) (124.265).
-- Round 34's cards: Deep Cover Agent's burn option only with no ready Seraph,
-  torpid ones not counting (LSJ 20091203, ANK 20240610) (126.62).
+- Card applications: 124.68, 124.132, 124.135, 124.192, 124.264, 124.265,
+  126.62.
 
 ## 17. Control and ownership
 
@@ -7271,8 +5477,7 @@ minions), §6.3 (of a card in play), §6.4 (leaving and re-entering play).
   its owner's ash heap — as another's card on a removed minion does — not
   out of every zone (67.1).
 - Advanced rules §6.1.2: control decides what an oust removes.
-- Round 35's cards: a card of another's returning to a hand goes to its
-  owner's hand: Agaitas's face-up cards (127.28).
+- Card applications: 127.28.
 
 ### 17.2 Taking control of minions
 
@@ -7330,37 +5535,15 @@ minions), §6.3 (of a card in play), §6.4 (leaving and re-entering play).
 - Lorenzo Detuono and Pentweret take the opposing minion for good, after the
   round's damage, the combat over (LSJ 20020618) (121.87, 121.114); an imbued's
   cost its starting life, a token ally's 0 (121.114).
-- Round 31's cards: The Art of Love borrows another Methuselah's ally until the
-  turn ends (122.7); Drusilla Euphemia takes another Methuselah's ready Ventrue
-  until turn's end (122.57); Kai Simmons stolen by another Methuselah's titled
-  Sabbat vampire's referendum (122.93); Mary Johnson stolen by an older Presence
-  vampire (122.122).
-- Round 32's cards: Legend of the Leopard: its steal for good, requirements
-  ignored (TOM 19960226-1) (124.134); Reindoctrination takes a younger
-  Gargoyle for good, enslaved to the actor's clan, out of torpor without a
-  rescue (124.188); Spirit Marionette [OBE]'s minion bleeds before any other
-  non-mandatory action of the taker's, its bleed ordered with the must-hunt
-  hunts, control back as the next action ends, any minion's (owner)
-  (124.218), removed from the game if its Methuselah was ousted (124.216);
-  Transfusion's third counter of a player takes the minion for
-  good, requirements ignored (124.236).
-- Round 33's cards: Benedict Giovanni stolen by an older Giovanni, Feo Ramos's
-  shape (78.8) (125.34); Sonja Blue taken by the predator from torpor, into
-  their ready region (owner) (125.198); Uriah Winter defects for good
-  (125.231).
-- Round 34's cards: Olga Triminov taken for good by another Methuselah's Black
-  Hand vampire, the pool paid at resolution (126.140).
+- Card applications: 78.8, 122.7, 122.57, 122.93, 122.122, 124.134, 124.188,
+  124.216, 124.218, 124.236, 125.34, 125.198, 125.231, 126.140.
 - A contest taking a minion out of play breaks any temporary control of it,
   face down to its permanent controller (advanced rules §6.4.1, RTR 20000501,
   LSJ 20030305); a two-player or title contest not; a forced self-contest
   still burns the incoming copy (58.19) but for a copy whose Methuselah's
   other copy the taker holds temporarily: that Methuselah chooses which burns
   (owner, 2026-11-20) (127.22).
-- Round 35's cards: Puppeteer borrows another's ally or vampire of capacity 4
-  or less until the turn ends, torpid too (127.169); Parmenides to the
-  predator as he enters, before any contest, back at his owner's unlock
-  (127.159); two Parmenides in one turn: the hold breaks, the owner burns one
-  (owner, LSJ 2003) (127.160).
+- Card applications: 127.159, 127.160, 127.169.
 
 ### 17.3 Taking control of cards in play
 
@@ -7375,23 +5558,8 @@ minions), §6.3 (of a card in play), §6.4 (leaving and re-entering play).
   card's owner (113.149).
 - Tutu the Doubly Evil One's steal of a torpid vampire's equipment is a move,
   checking only "can hold" (121.166).
-- Round 32's cards: Shadow of Taint moves another Methuselah's card off the
-  player's minion, a move keeping its controller, mode and counters, the
-  destination chosen as played (124.205).
-- Round 33's cards: a stolen master Discipline card goes under the Methuselah
-  of the vampire that took it (advanced rules §6.3.3; Ethan Locke, Absorb the
-  Mind [MYT]) (125.18, 125.77); Shepherd's Innocence takes an ally requiring
-  Animalism (PIB 20121028) (125.192).
-- Round 34's cards: Brothers Grimm taken by another Methuselah for a master
-  phase action and a master card discarded, kept by its controller's master
-  discard, the counters staying (126.35).
-- Round 35's cards: Lure of the Serpent steals a retainer or ally whatever its
-  requirements (TOM 19960226-1) (127.141); a card changing hands re-chooses
-  what it chose, Tomb of Rameses III in the new controller's region (127.7).
-- Round 36's cards: Malkavian Time Auction: the player's card, a vampire with
-  its cards, to the highest other bidder, requirements unchecked, the two
-  highest paying (128.62); Shackles of Enkidu follow their user's controller,
-  then stay with the last one (128.84).
+- Card applications: 124.205, 125.18, 125.77, 125.192, 126.35, 127.7, 127.141,
+  128.62, 128.84.
 
 ## 18. Contests, uniqueness, titles
 
@@ -7423,12 +5591,7 @@ Advanced rules §1.13 (contests), §5.8 (titles).
   whose copy their player controls; another's copy is contested (121.38).
 - Powerbase: Zürich and every "take this card" ability are not offered to a
   Methuselah controlling another copy (121.119).
-- Round 33's cards: Sonja Blue: no self-contest (57.9, owner); contested by
-  another, the copy in play removed (125.196, 125.197).
-- Round 34's cards: Powerbase: Berlin's steal referendum never into a
-  self-contest (121.119) (126.147).
-- Round 35's cards: Illusions of the Kindred's vampire contests nothing, Jimmy
-  Dunn not burned (127.116).
+- Card applications: 57.9, 121.119, 125.196, 125.197, 126.147, 127.116.
 
 ### 18.2 Contested cards
 
@@ -7456,25 +5619,8 @@ Advanced rules §1.13 (contests), §5.8 (titles).
   blood not drained, its cards out of play (owner, confirmed) (78.54).
 - Agent of Power contested still gives its trifle; Fanfare for Elysium [MEL]
   contests another's copy (113.44, 113.88).
-- Round 32's cards: Clio's Kiss [dom] reads any contested card, a title none;
-  [TEM] the rival's yield (124.45); Clio's Kiss [TEM], the vampire turned face
-  up unlocked at once; a contested copy contested no title: the yield makes
-  none, another vampire in play holding it contests it (owner) (124.46);
-  Olugbenga pays a vampire's contest in pool or in blood from the contested
-  vampire or himself; contested himself, his text is suspended (7.3) (124.155).
-- Round 33's cards: Betrayer is nullified while its in-play vampire is
-  contested, its player's yielded copy ending nothing (125.35, 125.37);
-  Democritus adds 1 pool to each rival's card contest, never a title's; a
-  payment short not offered (125.62).
-- Round 35's cards: Horrid Reality's weapon contests nothing either way
-  (127.112).
-- Round 36's cards: Political Seizure contests one location copy as if the same
-  card; on its yield the seizer takes it face up, unlocked, its targets
-  re-chosen, an oust included; the Seizure yielded gives nothing (128.68);
-  Praxis Solomon chooses one yielder per contested card, a title never one, a
-  card with no live rival none (open for the Rules Director) (128.99); Thanks
-  for the Donation's prey pays its player's contest cost, a short prey ousted
-  and the card yielded (128.116).
+- Card applications: 7.3, 124.45, 124.46, 124.155, 125.35, 125.37, 125.62,
+  127.112, 128.68, 128.99, 128.116.
 
 ### 18.3 Title contests
 
@@ -7488,12 +5634,7 @@ Advanced rules §1.13 (contests), §5.8 (titles).
 - Rafael de Corazon: each title rival of his yields in its controller's
   unlock phase (no pay option); Rafael himself pays or yields as usual
   (62.8). Ephor's action strips a contested title (59.13).
-- Round 34's cards: Wilhelm Waldburg's +1 blood on each rival's contest upkeep,
-  in torpor too (126.204).
-- Round 36's cards: a merge whose title changes into a unique title another
-  vampire claims enters its contest; otherwise the title becomes effective at
-  once (128.2); Blood Siege's, the Crusades' and the Praxis Seizures' city
-  titles contested by any title to the city (128.89, 128.93, 128.97, 128.98).
+- Card applications: 126.204, 128.2, 128.89, 128.93, 128.97, 128.98.
 
 ### 18.4 Titles
 
@@ -7540,34 +5681,10 @@ Advanced rules §1.13 (contests), §5.8 (titles).
   bishop only (90.8), one per burn moment (121.101). Personal titles kept
   through a sect change (Luna Giovanni, Marcia Felicia Licinia, Shemti) (121.90,
   121.93, 121.144).
-- Round 31's cards: Bloodbath: +2 blood, +1 vote while its vampire is untitled
-  (122.21); A city's Crusade makes its Sabbat caller that city's archbishop
-  (122.41); Excommunication strips a ready archbishop's title for good (122.63).
-- Round 32's cards: Overseer: magaji is not unique, never contested (rulebook)
-  (124.159); Akunanse, Guruhi and Ishtarri Kholo are Osebo Kholo's title for
-  their clan, moving as his (124.5).
-- Round 33's cards: Gangrel Justicar on an effective Camarilla Gangrel, the
-  exact clan (125.83); Praxis Seizure's +1 capacity while the title is held
-  effectively (125.167); Inquisition strips a bishop's title after its damage
-  (125.108); Rastacourere on a titled vampire (125.175); Lena Rowe takes no
-  title, a title card on her not played, a cardless one a legal no-op (116.67)
-  (125.122).
-- Round 34's cards: Command of the Harpies takes the effective prince title,
-  its title card burned (19.6), not played with no ready prince (126.52);
-  Crusades Barcelona, Brussels, Miami and Praxis Seizures Boston, Cleveland,
-  Dallas, Seattle as Istanbul's and York's, distinct cities not contesting
-  (126.58, 126.149); Of Noble Blood on another's vampire directed (ANK
-  20190606) (126.139).
-- Round 35's cards: votes kept through a sect change: Ezmerelda, Kephamos,
-  Ambrogino Giovanni, Amisa, Augustus Giovanni, Aziz, Nehsi, Regina Giovanni,
-  Sutekh, Synesios, Thetmes, Ur-Shulgi (LSJ 20010714) (127.86, 127.131,
-  127.33, 127.157, 127.179); Kemintiri's own 3 votes, not a justicar's
-  (127.130).
-- Round 36's cards: a lost title burns its card (Blood Siege's prince, Wrath's
-  justicar, 19.6) (128.89, 128.104); a Praxis Seizure's clan capacity follows
-  the effective title (128.97).
-- Round 37's cards: Crusade: Aragon on any Methuselah's Sabbat Lucita in play
-  instead of its caller, her merged title the same (129.6).
+- Card applications: 19.6, 116.67, 122.21, 122.41, 122.63, 124.5, 124.159,
+  125.83, 125.108, 125.122, 125.167, 125.175, 126.52, 126.58, 126.139,
+  126.149, 127.33, 127.86, 127.130, 127.131, 127.157, 127.179, 128.89, 128.97,
+  128.104, 129.6.
 
 ### 18.5 The two-player variant
 
@@ -7630,22 +5747,8 @@ Advanced rules §1.9 (replacement), §6.8 (hand, draw and discard).
 - Lady Constancia's replacement from the ash heap: picked freely after the
   random discard, not offered with none there, chosen against Visit from the
   Capuchin's (121.84).
-- Round 31's cards: Cracking the Wall's loser discards the whole hand, replaced
-  (122.40); Cull the Herd discards ally and retainer cards, replaced unseen
-  (122.43); Lupine Assault: every Methuselah discards five and draws up
-  (122.116).
-- Round 32's cards: Pandora's Whisper is held from its declaration to its
-  player's next unlock phase, replaced before cards unlock; its [myt] others
-  draw 2 or none before its player draws 5 (124.162); Roll is taken back by
-  its still-ready minion as Steely Tenacity, else drawn for; beside the
-  Capuchin its player chooses (106.14) (124.196).
-- Round 33's cards: Deal with the Devil discards the hand, then draws up
-  (125.61).
-- Round 35's cards: a card another's effect takes from a hand is replaced at
-  once: Darius Styx, Sleight of Hand's discards (127.71, 127.194); Feline
-  Saboteur discards, burns four, then replaces (127.88); Agaitas replaces a
-  played card from his prey's library, face up, at once; extra draws his own;
-  any delay none (127.28).
+- Card applications: 106.14, 122.40, 122.43, 122.116, 124.162, 124.196,
+  125.61, 127.28, 127.71, 127.88, 127.194.
 
 ### 19.2 Extra draws and draw alternatives
 
@@ -7684,13 +5787,7 @@ Advanced rules §1.9 (replacement), §6.8 (hand, draw and discard).
 - Katherine Stoddard: once during her controller's turn, ready (locked
   allowed): a card printing Auspex discarded from hand, then a draw up to
   hand size (78.15).
-- Round 31's cards: Count Vladimir draws again after replacing a combat card
-  (122.37).
-- Round 32's cards: Hourglass of the Mind: [tem] draws what the library holds
-  (LSJ 20060620) (124.111); Yseult draws an extra card after a Melpominee
-  card's replacement (124.257).
-- Round 34's cards: Distraction [cel] draws what the library holds (LSJ
-  20060620) (126.64).
+- Card applications: 122.37, 124.111, 124.257, 126.64.
 
 ### 19.3 Hand size
 
@@ -7710,27 +5807,9 @@ Advanced rules §1.9 (replacement), §6.8 (hand, draw and discard).
   of Nitocris's pick (78.51).
 - Luana do Lago's +1, Rey's and Tereza Rossi's strength: printed, live (112.30).
 - Nitidas' +1 hand size until the turn ends (113.30).
-- Round 31's cards: Hand Intervention lowers a chosen Methuselah's hand size
-  (122.72); Servius widens each hand by its big ready vampires (122.171).
-- Round 32's cards: Hourglass of the Mind [TEM]'s hand size only while its
-  vampire is ready, read live (124.111); Wise Spider's +1 hand size while its
-  bearer is a ready Akunanse, read live (124.254); Nangila Were: +1 hand size
-  while ready (124.148).
-- Round 33's cards: Cassandra's +1 hand size while ready (125.51); merged
-  Dancin' Dana's hand size while a combatant (125.59).
-- Round 34's cards: Chronicle of the Lost Tribe's +1 hand size follows its
-  controller, the old one discarding down at once (TOM 19951212) (126.49);
-  Henri Lavenant's +1 hand size in combat, Dancin' Dana's (125.59) (126.89);
-  Aristotle de Laurent widens every hand while ready (126.26); Christanius
-  Lionel's +1 hand size while ready (126.48); Weeping Stone's +1 hand size
-  suspended while contested (126.203); Jan Pieterzoon's -1 hand size on every
-  Methuselah while ready, merged Independent (126.98).
-- Round 35's cards: High Priest Angra Mainyu shrinks his prey's hand while
-  ready (127.111); Kanimana Belghazi +1 hand size per research counter while
-  ready (127.129).
-- Round 36's cards: Aggressive Tactics: -1 per copy on the chosen Methuselah,
-  discarded down at once (128.46); Shango Remains: +2 until the end of the turn,
-  once each turn per copy (128.82).
+- Card applications: 122.72, 122.171, 124.111, 124.148, 124.254, 125.51,
+  125.59, 126.26, 126.48, 126.49, 126.89, 126.98, 126.203, 127.111, 127.129,
+  128.46, 128.82.
 
 ### 19.4 Searches and stored cards
 
@@ -7772,24 +5851,8 @@ Advanced rules §1.9 (replacement), §6.8 (hand, draw and discard).
 - Porphyrion's optional search, declined with no shuffle, before any contest;
   Seterpenre's four masters put from hand, ash heap or library, the hand
   replaced at once (121.117, 121.139).
-- Round 31's cards: Hukros stashes a card each unlock phase, played only by him
-  (122.80); Inconnu Tutelage trades four transfers and a vampire for any card
-  (122.83); Recruitment moves a searched vampire to the uncontrolled region, not
-  with an empty crypt (122.157); Shadow Court Satyr stores a combat card, uses
-  it once each combat (122.173); Sibyl's Tongue costs a blood per copy in the
-  ash heap, fetches a named card (122.177); Spirit Summoning Chamber burns a
-  Tremere antitribu's blood to search a sorcery card (122.182).
-- Round 32's cards: Clotho's Gift [obf] draws from an empty crypt, a draw and
-  no search (LSJ 20060620) (124.47); Persistent Echo stores a Melpominee card
-  earmarked as declared, picked as it resolves (Gift of Proteus's 106.7),
-  played by its controller's vampires as if from hand, basic, cancelable as
-  played (124.168); Echo of Harmonies [MEL] stores the political card on its
-  vampire, played as if from hand (124.72); Massassi's Honor stores the acting
-  Osebo's cards of the action, the action card from the ash heap, played by
-  the chosen Osebo as if from hand, burned with it at the action's end
-  (124.142).
-- Round 33's cards: Deviki Prasanta's card from library or ash heap, the
-  library shuffled (125.63).
+- Card applications: 106.7, 122.80, 122.83, 122.157, 122.173, 122.177,
+  122.182, 124.47, 124.72, 124.142, 124.168, 125.63.
 - A standing look ('while ready, look at the top card of your crypt /
   library': Grendel the Worm-Eaten, Tusk) is no option: the controller sees
   the top card while it holds, read live, never stored, other seats seeing it
@@ -7801,21 +5864,8 @@ Advanced rules §1.9 (replacement), §6.8 (hand, draw and discard).
   records and no D26 count (LSJ 20031203: "It is not a card play."; ANK
   20180627-1); Inscription's used card then goes to its owner's ash heap
   (126.10, 126.96).
-- Round 34's cards: Bindusara puts a library card in play paying its pool cost,
-  standing reductions applied, no as-played window, a unique in play not
-  offered (126.30); Inscription stores a [tha] card earmarked as declared, paid
-  by the actor (126.96).
-- Round 35's cards: The Stranger Among Us searches a vampire printing
-  "Scarce.", the search may fail (127.200); Summon Soul's 0 to 2 cards picked
-  at resolution (127.202); Summon the Serpent: a Serpentis vampire, none found
-  a shuffle (127.203); Ivan Krenyenko's unlock-phase equipment search,
-  shuffled (127.122); Thomas Steed's melee weapon search, unrevealed
-  (127.213); Zahir's Contract search (127.234); Husamettin's Discipline master
-  from his library only (127.115); Gaspare Giovanni's ash heap vampire to the
-  crypt's top (127.98).
-- Round 37's cards: Inceptor's three cards searched from hand, ash heap and
-  library as it resolves, three while any; copies played as if with the
-  Discipline, one requirement a play, the cards they bring in too (129.9).
+- Card applications: 126.30, 126.96, 127.98, 127.115, 127.122, 127.200,
+  127.202, 127.203, 127.213, 127.234, 129.9.
 
 ## 20. Events and Gehenna
 
@@ -7854,11 +5904,7 @@ Rulebook "Event Cards"; advanced rules §6.8.2.
   still played, applied before any cancel; not an ally's (111.11).
 - Hunger Moon's counters; The Rising withholds a gain without the Edge or a VP,
   waits for the prey ousted; Research (113.100, 113.128, 113.127).
-- Round 32's cards: Al-Muntaquim unlocks after any Gehenna event played, a
-  canceled one too (111.2) (124.6); Demdemeh, once each unlock phase while a
-  Gehenna event is in play; the ally outlives the event (124.60).
-- Round 33's cards: Dr. Marisa Fletcher, CDC's counters each unlock (125.71);
-  Not to Be cancels an event (125.150).
+- Card applications: 111.2, 124.6, 124.60, 125.71, 125.150.
 
 ## 21. Pool, ousting, victory points
 
@@ -7916,9 +5962,7 @@ Advanced rules §6.5 (pool, the Edge and ousting).
   player: confirmed by the owner (111.9).
 - Shatter the Gate's counters outlast their giver's oust and may oust (113.139).
 - First Tradition short of 2 pool ousts (116.37).
-- Round 32's cards: Political Flux's amount replaces the 6 pool of the next
-  oust paying a predator (124.172), every predator a simultaneous oust pays
-  (owner; LSJ 20010612) (124.173).
+- Card applications: 124.172, 124.173.
 - An action's cost paid at resolution and its effect are one event (rulebook
   6.2.3; PIB 2013 vekn-50461): a last pool paid for it (a surcharge: Lorrie
   Dunsirn's, Ambrosio's, Alia's, San Nicolás's; an action card's or ability's
@@ -7930,10 +5974,7 @@ Advanced rules §6.5 (pool, the Edge and ousting).
   once; the held oust is released on every resolution path, never dropped
   with its action, an oust by the action's own pool checks being that one
   (125.12, 125.125; revises 45.1, 69.8).
-- Round 34's cards: Extremis Boon, played by the Methuselah being ousted in the
-  oust's decision point; an auction clockwise from their left, +1 raises, a
-  pass final, the high bidder paying (owner, question 7); no bid ousts (126.74,
-  126.75).
+- Card applications: 126.74, 126.75.
 
 ### 21.2 Victory points, game end
 
@@ -7971,9 +6012,7 @@ Advanced rules §6.5 (pool, the Edge and ousting).
 - Gambit Accepted's victory point lost an effect, its end-of-game point
   counted toward the game win (amber); a withdrawal gives the predator its
   point too (RTR 20040501) (111.33).
-- Round 34's cards: Lextalionis's "received a victory point" a whole point
-  since the caller's last turn, halves summed (owner, question 11; 109.11); its
-  locks skip the next normal unlock (126.113, 126.114).
+- Card applications: 109.11, 126.113, 126.114.
 
 ### 21.3 The Edge
 
@@ -7992,26 +6031,8 @@ Advanced rules §6.5 (pool, the Edge and ousting).
   stands (121.36).
 - Powerbase: Zürich's "while you have the Edge" read as declared and at
   resolution (121.119).
-- Round 31's cards: Isouda de Blaise burns the Edge to unlock (122.88); Urraca
-  bleeds one more while her controller has the Edge (122.200); Using the
-  Advantage locks for a pool in the unlock phase with the Edge (122.201).
-- Round 32's cards: Sennadurek unlocks and looks whenever a Methuselah loses
-  the Edge outside his controller's turn, every loss through one funnel
-  (124.201); an ousted holder's loss counted (red, 124.202).
-- Round 33's cards: Esteem's Edge (125.76); pool 'from the Edge' is the unlock
-  phase's Edge pool only, never pool from burning the Edge (LSJ 19980526);
-  Heather may bank it on herself, at capacity too, the excess draining
-  (125.97); Jazz Wentworth takes an uncontrolled Edge, not offered while one
-  holds it (125.113); Tereza Rostas steals the Edge, still got when burned
-  mid-action (90.7, now reachable) (125.206).
-- Round 34's cards: Soldat and Victoria burn the Edge only while holding it
-  (PIB 20130306); Soldat's maneuver to a Black Hand combatant, out of the
-  combat too (126.175, 126.195).
-- Round 35's cards: Edge Vitiation [SER] gives its player the Edge their
-  predator would get, the acting Methuselah ordering it after Leverage
-  (advanced rules §2.4) (127.78); Sargon's Edge optional (KRCG's text stale)
-  (127.183); High Priest Angra Mainyu burns the Edge for stealth, Enticement's
-  bleeds still barred (LSJ 20100527) (127.111).
+- Card applications: 90.7, 122.88, 122.200, 122.201, 124.201, 124.202, 125.76,
+  125.97, 125.113, 125.206, 126.175, 126.195, 127.78, 127.111, 127.183.
 
 ## 22. Engine modeling (see docs/engine.md)
 
@@ -8057,9 +6078,9 @@ mixed item is stated in its section.
   host telling no effect naming it); what the rules make public (the
   Methuselah named) stays public and is what every legality reads (125.4,
   125.36).
-- Round 37: the deck check reads the rules' sizes, a crypt of 12 or more with
-  no maximum, a library of 60 to 90 (rulebook "Deck construction"; tournament
-  rules 6.2): its cap of 40 was the engine's (129.18).
+- The deck check reads the rules' sizes, a crypt of 12 or more with no maximum,
+  a library of 60 to 90 (rulebook "Deck construction"; tournament rules 6.2):
+  its cap of 40 was the engine's (129.18).
 
 ## 23. Contradictions between sources
 
@@ -8615,7 +6636,6 @@ an owner ruling:
   Turnip across Methuselahs (107.25, 107.29); Liquefy [VIC]'s strike a choice
   (107.30; its diablerie inside the combat, 113.10); Trophy: Chosen's Seraph
   while on it (107.32); Blessings of the Loa's prey (107.34).
-
 ## 25. Index of rules-qa items
 
 Every rules-qa item, by batch, with the digest sections citing it: the

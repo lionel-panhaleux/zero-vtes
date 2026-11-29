@@ -281,8 +281,8 @@ keeps the goldens and perft green without `GOLDEN_BLESS`; a bless names
 the moved seeds and decision ranges.
 
 **Enforced by scripts.** `scripts/rulings_v5.py --check
-data/rulings-v5.csv` (every ledger row on an implemented card backed:
-`test:` / `n/a:`, never `blocked:`); `scripts/window_matrix.py --check
+data/rulings-v5.csv` (every ledger row across all `LIBRARY` + `CRYPT` cards
+backed: `test:` / `n/a:`, never `blocked:`); `scripts/window_matrix.py --check
 data/window-matrix-reviewed.csv`; the
 generators' `--check` (`gen_crypt.py`, `gen_library.py`, `gen_twda.py`).
 

@@ -1176,3 +1176,98 @@ fn lay_low_after_an_amaranth_is_a_combat_card() {
     until(&mut e, SeatId(0), WindowLabel::MinionPhase);
     assert!(!e.state.minions[a.index()].in_play, "laid low");
 }
+
+/// Two copies of Sound of a Breaking Oath on one minion replace a steal only
+/// once: the first burns the minion, averting the second (1 damage, not 2;
+/// rules-qa 129.16).
+#[test]
+fn two_sound_of_a_breaking_oath_copies_replace_once() {
+    let mut e = game(2);
+    e.add_minion(SeatId(0), of_clan("Brujah", 4..=11, 0), 4, false);
+    let ally = e.add_ally(SeatId(0), find_library("Outcast Mage"));
+    in_play(&mut e, 0, "Sound of a Breaking Oath", Some(ally));
+    in_play(&mut e, 0, "Sound of a Breaking Oath", Some(ally));
+    let thief = e.add_minion(SeatId(1), of_clan("Toreador", 4..=11, 0), 4, false);
+    e.state.minions[thief.index()].gained_levels = vec!["pre", "pre"];
+    e.add_minion(SeatId(1), of_clan("Toreador", 4..=11, 1), 4, false);
+    hand(&mut e, 1, &["Entrancement"]);
+    let req = until(&mut e, SeatId(1), WindowLabel::MinionPhase);
+    e.choose(index_of(&req, play_at(0, 1, thief, Target::Minion(ally))));
+    until(&mut e, SeatId(1), WindowLabel::MinionPhase);
+    assert!(!e.state.minions[ally.index()].in_play, "burned");
+    assert_eq!(blood(&e, thief), 3, "1 damage, not 2");
+}
+
+/// Abandoning the Flesh is not playable against a blood hunt's burn
+/// [LSJ 20070417] (rules-qa 122.1).
+#[test]
+fn abandoning_the_flesh_not_offered_against_blood_hunt() {
+    let mut e = game(2);
+    let a = e.add_minion(SeatId(0), of_sect(Sect::Camarilla, 4..=7, 0), 4, false);
+    e.state.minions[a.index()].gained_levels = vec!["dem"];
+    e.add_minion(SeatId(0), of_sect(Sect::Camarilla, 4..=7, 1), 4, false);
+    let victim = e.add_minion(SeatId(1), of_sect(Sect::Camarilla, 4..=7, 0), 1, true);
+    let prince = e.add_minion(SeatId(1), of_sect(Sect::Camarilla, 4..=7, 1), 4, false);
+    e.state.minions[prince.index()].granted_title = Some(Title::Prince("Paris"));
+    hand(&mut e, 0, &["Abandoning the Flesh"]);
+    pick_when(
+        &mut e,
+        Choice::TakeAction {
+            minion: a,
+            action: ActionKind::Diablerie,
+            target: Some(victim),
+        },
+    );
+    pick_when(&mut e, votes(prince, true));
+    let atf = find_library("Abandoning the Flesh");
+    never_offered_until(&mut e, SeatId(0), WindowLabel::MinionPhase, play(0, 0, a));
+    assert!(!e.state.minions[a.index()].in_play, "burned by blood hunt");
+    assert!(e.state.seats[0].hand.contains(&atf), "never played");
+}
+
+/// Armin Brenner gains pool after all referendum effects, including an oust
+/// and its 6 pool [LSJ 20090115-2] (rules-qa 122.6).
+#[test]
+fn armin_brenner_gains_pool_after_referendum_oust() {
+    let mut e = game(3);
+    let armin = e.add_minion(SeatId(0), find_card("Armin Brenner"), 6, false);
+    let prince = e.add_minion(SeatId(0), of_sect(Sect::Camarilla, 4..=7, 0), 4, false);
+    e.state.minions[prince.index()].granted_title = Some(Title::Prince("Paris"));
+    e.add_minion(SeatId(1), of_sect(Sect::Camarilla, 4..=7, 1), 4, false);
+    e.add_minion(SeatId(2), of_sect(Sect::Camarilla, 4..=7, 2), 4, false);
+    e.state.seats[0].pool = 10;
+    e.state.seats[1].pool = 2;
+    e.state.seats[2].pool = 10;
+    hand(&mut e, 0, &["Kine Resources Contested"]);
+    pick_when(&mut e, play_at(0, 0, armin, Target::None));
+    pick_when(
+        &mut e,
+        Choice::AllocateTo {
+            seat: SeatId(0),
+            n: 0,
+        },
+    );
+    pick_when(
+        &mut e,
+        Choice::AllocateTo {
+            seat: SeatId(1),
+            n: 2,
+        },
+    );
+    pick_when(&mut e, votes(prince, true));
+    let armin_gain = Choice::UseAbility {
+        source: zvtes::cards::AbilitySource::Vampire(armin),
+        ability: 0,
+        actor: None,
+        target: Target::None,
+    };
+    let req = offering(&mut e, armin_gain);
+    assert!(
+        e.state.seats[1].ousted,
+        "prey already ousted before Armin's gain"
+    );
+    assert_eq!(pool(&e)[0], 16, "10 + 6 oust already applied before Armin");
+    e.choose(index_of(&req, armin_gain));
+    until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+    assert_eq!(pool(&e)[0], 17, "10 + 6 oust + 1 Armin Brenner");
+}

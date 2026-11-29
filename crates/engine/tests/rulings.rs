@@ -2745,3 +2745,31 @@ fn a_wake_in_an_action_cards_as_played_window_lets_it_be_canceled() {
         assert_eq!(pool(&e)[1], 10, "{cancel}: canceled");
     }
 }
+
+/// Magic of the Smith [LSJ 19971001-2] "Can fetch an equipment that is a
+/// location when in play": fetches Palatial Estate from the library.
+#[test]
+fn magic_of_the_smith_fetches_locquipment() {
+    let mut e = game(2);
+    let a = e.add_minion(SeatId(0), plain("Tremere", 0), 4, false);
+    e.state.minions[a.index()].gained_levels = vec!["tha", "tha"];
+    e.add_minion(SeatId(0), plain("Tremere", 1), 4, false);
+    e.add_minion(SeatId(1), plain("Brujah", 0), 4, false);
+    let estate = find_library("Palatial Estate");
+    let filler = find_library("Form of Mist");
+    e.state.seats[0].library = vec![
+        estate, filler, filler, filler, filler, filler, filler, filler,
+    ]
+    .into();
+    hand(&mut e, 0, &["Magic of the Smith"]);
+    pick(&mut e, play(0, 0, a));
+    pick_when(&mut e, Choice::FindCard(estate));
+    until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+    assert!(
+        e.state
+            .cards
+            .iter()
+            .any(|c| c.in_play && c.card == estate && c.owner == SeatId(0)),
+        "Palatial Estate fetched into play"
+    );
+}
