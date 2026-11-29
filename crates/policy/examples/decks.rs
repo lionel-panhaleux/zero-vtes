@@ -20,8 +20,8 @@
 //! even), weakest first, written beside the weights as
 //! `<served>.decks.json` with their SHA-256, the engine and the date: what
 //! the server serves at `GET /catalog/taught` (`ZVTES_DECKS`), written as
-//! the `zvtes_api::DecksMeasure` it reads; "recent": a deck dated within
-//! two years of the measure (the training skill's "Serve" writes the file).
+//! the `zvtes_api::DecksMeasure` it reads (the training skill's "Serve"
+//! writes the file).
 //!
 //! `cargo run -p zvtes-policy --profile ci --example decks -- <A.zvp>
 //! <B.zvp> <games per measure>`, or `-- --file <served.zvp> <games a
@@ -269,10 +269,6 @@ fn deck_file(path: &str, games: u64) {
         rows
     });
     let measured = today();
-    let year: i32 = measured[..4].parse().expect("a year");
-    // Dated within two years: the date two years back, compared as text.
-    let since = format!("{}{}", year - 2, &measured[4..]);
-    let recent = |d: usize| TWDA[d].date >= since.as_str();
     let share = |d: usize| rows[&d].0 as f64 / rows[&d].3.max(1) as f64;
     let mut order: Vec<usize> = rows.keys().copied().collect();
     order.sort_by(|&a, &b| share(a).total_cmp(&share(b)));
@@ -287,7 +283,8 @@ fn deck_file(path: &str, games: u64) {
                 twda: deck.id.into(),
                 event: deck.event.into(),
                 date: deck.date.into(),
-                recent: recent(d),
+                #[allow(deprecated)]
+                recent: true,
                 games: n as u32,
                 wins: w as u32,
                 vp: round(h as f64 / 2.0 / n as f64),
@@ -318,23 +315,15 @@ fn deck_file(path: &str, games: u64) {
         order.len(),
         &file.weights[..12]
     );
-    for keep in [true, false] {
-        let set: Vec<usize> = order
-            .iter()
-            .copied()
-            .filter(|&d| recent(d) == keep)
-            .collect();
-        let (h, all) = set
-            .iter()
-            .fold((0, 0), |a, d| (a.0 + rows[d].0, a.1 + rows[d].3));
-        println!(
-            "{}: {} decks, VP share {:.3}",
-            if keep { "recent" } else { "older" },
-            set.len(),
-            h as f64 / all.max(1) as f64
-        );
-    }
-    for &d in order.iter().filter(|&&d| recent(d)).take(10) {
+    let (h, all) = order
+        .iter()
+        .fold((0, 0), |a, d| (a.0 + rows[d].0, a.1 + rows[d].3));
+    println!(
+        "{} decks, VP share {:.3}",
+        order.len(),
+        h as f64 / all.max(1) as f64
+    );
+    for &d in order.iter().take(10) {
         println!("{:.3} ({} wins) {}", share(d), rows[&d].1, TWDA[d].name);
     }
 }

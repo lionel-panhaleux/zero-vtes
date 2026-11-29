@@ -85,9 +85,10 @@ fn catalog() -> Value {
         "tags": ["Server"],
         "summary": "The decks",
         "description": "The decklists the engine ships (the V5 preconstructed decks and \
-            tournament-winning decks within its card pool), as `[name, deck]` pairs: a \
-            deck goes as is in a seat of `POST /games`. With `seats=2`, VEKN's suggested \
-            two-player decklists, the decks a 2-seat game takes.",
+            the last 18 months' tournament-winning decks within its card pool), as \
+            `[name, deck]` pairs: a deck goes as is in a seat of `POST /games`. With \
+            `seats=2`, VEKN's suggested two-player decklists, the decks a 2-seat game \
+            takes.",
         "operationId": "catalog",
         "parameters": [{
             "name": "seats", "in": "query", "required": false,

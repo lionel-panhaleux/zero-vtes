@@ -1,6 +1,6 @@
-/* zvtes protocol 2.39.0 (docs/protocol.md): generated from
+/* zvtes protocol 2.40.0 (docs/protocol.md): generated from
  * crates/api/schema.json by scripts/gen_ts.py, do not edit. */
-export const PROTOCOL_VERSION = '2.39.0'
+export const PROTOCOL_VERSION = '2.40.0'
 
 /**
  * A command as sent: an optional client id, echoed by an `error` it
@@ -1833,7 +1833,10 @@ export type TaughtDeck = {
     list: Record<string, number>
     /** The deck's name in `GET /catalog`. */
     name: string
-    /** Within two years of `measured`. */
+    /**
+     * Deprecated (2.40.0): always true, every catalog TWDA deck being of
+     * the last 18 months; kept on the wire until a major.
+     */
     recent: boolean
     /** The deck's own name: `name` without its ` (event, date)`. */
     title: string

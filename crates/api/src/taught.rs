@@ -47,7 +47,9 @@ pub struct DeckMeasure {
     pub event: String,
     /// The event's day, `YYYY-MM-DD`.
     pub date: String,
-    /// Within two years of `measured`.
+    /// Deprecated (2.40.0): always true, every catalog TWDA deck being of
+    /// the last 18 months; kept on the wire until a major.
+    #[deprecated = "always true: the catalog is the last 18 months' decks"]
     pub recent: bool,
     /// Games played with it.
     pub games: u32,

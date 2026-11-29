@@ -6,6 +6,12 @@ server runs.
 `python3 scripts/schema_compat.py` lists what a schema change adds or
 removes; its `--check` fails a removal without a major version.
 
+## 2.40.0
+
+- `DeckMeasure.recent` (`GET /catalog/taught`) is deprecated: always true,
+  every catalog TWDA deck being of the last 18 months. It stays on the
+  wire until a major; the schema marks it deprecated.
+
 ## 2.39.0
 
 - `card_moves` gains `face_down`?: a minion from play into an uncontrolled
