@@ -70,7 +70,19 @@ Cards stored on a card on a minion (Shilmulo Tarot's) are a pile of
 their own on the top row, each a name strip below the newest and in
 front, a new pile past the middle row, clear of the ready region's
 cards in torpor (`storedPilePosition`, projection.ts, fork 8a2ad17; owner,
-2026-10-25): in the minion's stack its cards hid them.
+2026-10-25): in the minion's stack its cards hid them. Cards stored on
+a minion itself (Hukros, Shadow Court Satyr) make the same pile, face
+down to the seats the view hides them from. A location's vandal
+counters (Dominique) are a chip of their own on it; a Winged Second
+is shown under its side in the combat panel, with its strike; a joint
+block's second vampire (Coterie Tactics) is named beside the blocker in
+the action panel (the engine store's `jointBlocker`). The log tells the
+second's strike from its `strike_declared` (`strikes` tells only the
+two combatants), a vampire returned face down (The Capuchin) named
+again ("… face down": its cards' `leaves_play` come between its own and
+its move), a joint block's pair once (the blocker and the second swap
+roles when one is chosen), and a minion's owner when it is not the
+controller (Banishment).
 
 The re-cut (`engine-game`) gives SC files hooks only: one `useEngineMode()`
 (`src/client/engine/mode.ts`), `useUIFeatures` flags

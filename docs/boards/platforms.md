@@ -14,6 +14,3 @@ A shrinking list (CLAUDE.md "Harness"; the milestone tokens: roadmap
 on its own as a separate platform, bots only for now): what the community beta
 needs from the fork first, then the fork's remaining interface items, then other
 platforms.
-
-
-- The fork shows protocol 2.28–2.33's view additions it ignores today: a card's `stored` face-down cards (Hukros, hidden to others), a combat side's `second` and `second_strike` (Winged Second), a block's `joint_blocker` (Coterie Tactics); and 2.37–2.39's: `vandal_counters` and the in-play `vandal` (Dominique), `card_moves.face_down` (The Capuchin, Anarch Convert back face down), `enters_play.owner` (Banishment home). Done when each is drawn on the table or in the combat panel, and logged. Pages: docs/platforms/sc.md.
