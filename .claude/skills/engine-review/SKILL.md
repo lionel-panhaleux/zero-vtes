@@ -41,7 +41,7 @@ each card added or modified, read its definition, its KRCG rulings, and its
    are a finding; two variants that look alike for distinct rules reasons carry
    a one-line trap comment stating why.
 2. **Data in definitions.** Card-printed numbers, names, clans, and Disciplines
-   live in `cards/defs.rs` / `cards/vampires.rs`, never in engine code
+   live in `cards/defs/` / `cards/vampires/`, never in engine code
    (`tests/lint.rs`). Every vampire carries all its text.
 3. **Rulings.** Every ruling on touched cards (KRCG ledger, `rules-qa`,
    advanced rules) holds and is backed by a test where required; default

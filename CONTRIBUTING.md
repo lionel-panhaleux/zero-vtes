@@ -37,9 +37,9 @@ agents alike; this page is the quick way in.
 One change completes one board line whole: the code and its tests, every page
 the line names updated, and the board line deleted (`/ship`):
 
-- Card-printed data lives in `crates/engine/src/cards/defs.rs` and
-  `vampires.rs`, never in engine code; conditions are read live; legal no-ops
-  stay offered.
+- Card-printed data lives in `crates/engine/src/cards/defs/` and
+  `cards/vampires/`, never in engine code; conditions are read live; legal
+  no-ops stay offered.
 - Generated files are generated, never edited by hand: `crypt.rs`,
   `library.rs`, `twda.rs` (`scripts/gen_*.py`); `crates/api/schema.json` and
   `openapi.json` (`cargo run -p zvtes-api --features schema --example schema

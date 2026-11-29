@@ -67,11 +67,6 @@ multi-human wire contract once before touching either frontend.
   - **Suspect arbitration**: flag special cases violating general defaults
     (`D1`–`D34`, `../vtes-advanced-rules`) for owner judge review so engine
     code becomes more consistent and smaller simultaneously.
-- **Monolith sharding**: split `cards/defs.rs` (~79.7k LOC, by primary
-  `CardType` with A–M/N–Z sub-shards above 250 cards), `cards/vampires.rs`
-  (~24.8k LOC, ~5 alphabetical shards), and `plays.rs` (~23.2k LOC, by
-  responsibility) into focused submodules sized for human and LLM context
-  windows.
 
 ### 1.2 Replay, training, and RNG resilience (`rng.rs`, `replay.rs`)
 

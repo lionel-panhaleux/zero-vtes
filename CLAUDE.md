@@ -76,10 +76,10 @@ The full statement is [`docs/principles.md`](docs/principles.md) and
   tracks every KRCG ruling as `test:<fn>` or `n/a:<reason>` (never `blocked:`,
   checked by `scripts/rulings_v5.py --check`); `data/window-matrix-reviewed.csv`
   (CRLF) pins card windows (`scripts/window_matrix.py --check`).
-- **Card-printed data lives in definitions** (`defs.rs` / `vampires.rs`), never
-  in engine code (`tests/lint.rs`). Every vampire definition quotes all its
-  printed text. Conditions are evaluated live, never snapshotted. Legal no-ops
-  stay offered (`rules-qa 17.4`, exception `122.215`).
+- **Card-printed data lives in definitions** (`cards/defs/`, `cards/vampires/`),
+  never in engine code (`tests/lint.rs`). Every vampire definition quotes all
+  its printed text. Conditions are evaluated live, never snapshotted. Legal
+  no-ops stay offered (`rules-qa 17.4`, exception `122.215`).
 - **Changing a settled reading requires a blast-radius audit first**: grep
   `rules-qa.md`, `rules-digest.md`, `data/rulings-v5.csv`, card definitions,
   and docs for everything resting on it, list cards sharing its mechanism and

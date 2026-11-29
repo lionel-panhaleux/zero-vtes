@@ -45,7 +45,7 @@ Seven checks. Nothing outside them is your business.
 
 **1. Done-condition and rules fidelity.** Does the diff satisfy the line's
 "Done when" clause? For engine or card changes: card-printed data stays in
-`defs.rs`/`vampires.rs` (never engine code); conditions read live (never
+`cards/defs/`/`cards/vampires/` (never engine code); conditions read live (never
 snapshotted); legal no-ops remain offered (`rules-qa 17.4`, exception
 `122.215`); every ruling on touched cards (`data/rulings-v5.csv`,
 `docs/rules-qa.md`, `../vtes-advanced-rules`) holds; new `Effect` variants map

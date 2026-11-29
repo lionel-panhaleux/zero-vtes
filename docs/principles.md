@@ -14,8 +14,8 @@ primitives (`Rotation<Ordered>` for impulse/sequencing, `Rotation<Polling>` for
 commitments) express all VTES timing.
 
 **Card legality and execution derive from one representation.** Every card's
-modes, abilities, requirements, and riders live as data (`cards/defs.rs`,
-`cards/vampires.rs`) over KRCG's generated static tables (`crypt.rs`,
+modes, abilities, requirements, and riders live as data (`cards/defs/`,
+`cards/vampires/`) over KRCG's generated static tables (`crypt.rs`,
 `library.rs`). Action masks are generated from those definitions — never
 hand-written.
 
@@ -39,7 +39,7 @@ remind a player of a forgotten trigger, effect, or strategic threat.
 ## Rules and cards
 
 **Card-printed data lives in definitions, never engine code.** Printed numbers,
-card names, clans, and Disciplines belong in `defs.rs` and `vampires.rs`
+card names, clans, and Disciplines belong in `cards/defs/` and `cards/vampires/`
 (`tests/lint.rs` enforces the card-name ban). Every vampire definition quotes
 all its printed text (`rules-qa 13.1`).
 

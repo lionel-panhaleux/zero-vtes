@@ -38,15 +38,16 @@ passes (DESIGN §4.2). `Window` (`cards/mod.rs`) is a definition's timing;
 `WindowLabel` (`decision.rs`) is the request's.
 
 **Definitions.** One representation per card (DESIGN §4.5):
-`cards/defs.rs` (`DEFS`: `CardDef { modes, abilities, riders,
-delayed_replacement, … }`), `cards/vampires.rs` (`VAMPIRES`: `VampireDef`,
-printed text: stat modifiers, abilities, riders), over the generated static
-half (`library.rs`, `crypt.rs`: costs, Disciplines, labels; §6.18). A mode
-or an ability is a `ModeDef { windows, actor, requires, target, terms,
-limit, effects }`; a rider is `Rider { hook, scope, requires, effects }`.
-Options are generated from these, never hand-written:
+`cards/defs/` (`DEFS`: `CardDef { modes, abilities, riders,
+delayed_replacement, … }`, sharded by primary `CardType`), `cards/vampires/`
+(`VAMPIRES`: `VampireDef`, alphabetical shards `a_c`–`s_z`, printed text: stat
+modifiers, abilities, riders), over the generated static half (`library.rs`,
+`crypt.rs`: costs, Disciplines, labels; §6.18). A mode or an ability is a
+`ModeDef { windows, actor, requires, target, terms, limit, effects }`; a rider
+is `Rider { hook, scope, requires, effects }`. Options are generated from
+these, never hand-written:
 
-- card plays: `Engine::play_options` (`plays.rs`) walks the hand's modes
+- card plays: `Engine::play_options` (`plays/options.rs`) walks the hand's modes
   open in the current windows (actor, Discipline tags, `requires`, target
   filter, costs through layers and potential reductions, limits,
   out-of-turn);
@@ -73,7 +74,7 @@ names its interpreter:
 
 | Family | Interpreter |
 |---|---|
-| `Play` | `Engine::apply_card_effect`'s own arms (`plays.rs`) |
+| `Play` | `Engine::apply_card_effect`'s own arms (`plays/effects.rs`) |
 | `Shared` | `Engine::apply_shared_effect`: the same body from a play and an ability (`By::Play` / `By::Ability` where the reading differs) |
 | `Ability` | `Engine::resolve_ability`'s own arms, costs included |
 | `Action` | `Engine::apply_action_effect` (`actions.rs`), an action under way |
@@ -107,7 +108,7 @@ implies (`LockSelf` → `CardUnlocked`, `LockHost` → `HostUnlocked`,
 `ActorBloodAtLeast(n)` where the user pays); abilities only, a rider burns
 what there is.
 
-**Riders.** `Engine::fired_riders(hook, &HookAt)` (`plays.rs`) is the one
+**Riders.** `Engine::fired_riders(hook, &HookAt)` (`plays/riders.rs`) is the one
 collector of card riders: present, text not lost, on the cards
 `HookAt::on` names, scope read against `HookAt::seat`, requirements by
 `rider_holds` — or in the action's context at a `Hook::reads_action` hook
@@ -120,8 +121,8 @@ hook (`BurnSelf`, `AddCounter`, `RemoveCounter`, `BurnSelfWithoutCounters`,
 §6.11 has the semantics.
 
 **Ability legality.** `ability_user(source, ability, seat, user) ->
-AbilityUser { seat, host, actor }` (`plays.rs`) is the one answer to who
-uses an ability, read by the enumeration, `resolve_ability`'s header and
+AbilityUser { seat, host, actor }` (`plays/abilities.rs`) is the one answer to
+who uses an ability, read by the enumeration, `resolve_ability`'s header and
 every terms request; `use_ability` takes the seat that chose it.
 `ability_gate(seat, window, source, ability, user)` holds every check: the
 user's seat, never a "steal this card" of the seat's own card (rules-qa
@@ -257,6 +258,12 @@ tables; `limit_slot` matches every `Limit`.
   (a `Limit`, phase windows only, a cost spending the card or its host's
   unlock) or says in `DURING_ONCE_ELSEWHERE` how it is once, a rider of a
   played card included (rules-digest D7); a stale entry fails.
+- `defs_shards_match_primary_card_type` and
+  `vampires_shards_match_alphabetical_range` (`tests/lint.rs`): every library
+  card definition sits in the `cards/defs/` shard matching `library.rs`
+  `types[0]` (A–M / N–Z above 250 cards), and every crypt vampire sits in its
+  alphabetical `cards/vampires/` shard (`a_c`–`s_z`), with only synthetic
+  templates in `vampires/mod.rs`.
 - `circle_requirements_read_angelo_only_on_sanguinus_cards`
   (`tests/twda_round17.rs`): a circle requirement's `sanguinus` flag is
   the card's Sanguinus requirement, never on a vampire, and the circle
@@ -311,7 +318,7 @@ generators' `--check` (`gen_crypt.py`, `gen_library.py`, `gen_twda.py`).
   2026-10-25).
 - Card-name literals in engine code: three sites with a reason (Mithraic,
   Anarch Convert, Life Boon) and the Blood Brother circle checks; any other
-  name or printed number belongs in `cards/defs.rs`.
+  name or printed number belongs in `cards/defs/`.
 - Conditions are read live, never snapshotted (`principles.md`): no
   test can see a snapshot that nothing changes yet.
 - Third-party intercept and stealth strips must be counted by
@@ -336,7 +343,7 @@ generators' `--check` (`gen_crypt.py`, `gen_library.py`, `gen_twda.py`).
 2. **Find an existing primitive** before adding a variant. Search
    `Effect` by family: the arms of `Effect::family` in `cards/families.rs`
    list every variant of a family together; grep a sibling card's
-   definition in `cards/defs.rs` (sections by slice) for its spelling.
+   definition in `cards/defs/` (sharded by primary `CardType`) for its spelling.
    Search `Requirement` by slot in `cards/slots.rs` (the evaluator the
    position runs). A `Modifier` behind `Effect::Layer` /
    `Effect::ActionLayer` covers most "+n X" text; a timed seat amount is a
@@ -426,7 +433,7 @@ HostBurnBlood(u8),
 HostBurnBlood(u8),
 ```
 
-**Before** (`plays.rs`, `Engine::replace`):
+**Before** (`plays/replace.rs`, `Engine::replace`):
 
 ```rust
 /// `n` cards that left the seat's hand are replaced now (rulebook
@@ -449,7 +456,7 @@ HostBurnBlood(u8),
 /// rider (spec §6.8.3; rules-qa 8.3, 9.4; ANK 20200905).
 ```
 
-**Already right** (`plays.rs`, `limit_slot`): an arm with its ruling
+**Already right** (`plays/mod.rs`, `limit_slot`): an arm with its ruling
 and nothing else.
 
 ```rust
@@ -469,9 +476,12 @@ code or the rulebook.
 
 `crates/engine/src`: `game.rs` (`Engine`, `Flow`, run loop, turn
 structure, `public_choice`), `window.rs` (primitives), `decision.rs`
-(`Choice`, `WindowLabel`, `ActionKind`), `plays.rs` (card plays,
-abilities, costs, riders' collector, `apply_card_effect`), `actions.rs`
-(`ActionCtx`, block loop, resolution, `succeed`), `combat.rs`
+(`Choice`, `WindowLabel`, `ActionKind`), `plays/` (sharded across `mod.rs`
+shared types/helpers, `replace.rs` replacements/holds, `options.rs` offers and
+master/discard phases, `announce.rs` terms/costs/as-played stack, `effects.rs`
+`resolve_play`/`apply_card_effect`/`apply_shared_effect`, `abilities.rs`
+in-play and vampire abilities, `riders.rs` unlock/phase rotations and riders),
+`actions.rs` (`ActionCtx`, block loop, resolution, `succeed`), `combat.rs`
 (`CombatCtx`, `Side`), `referendum.rs` (`ReferendumCtx`), `contests.rs`,
 `influence.rs`, `draws.rs` (`Interrupt`, draws, searches), `ousting.rs`
 (the oust decision point), `state.rs` (`GameState`, `Minion`,
@@ -483,9 +493,11 @@ seat's public choices counted, `Engine::profiles`), `decks.rs` and
 `Terms`, `Effect`, `Modifier`, `Hook`, `Limit`, `Until`, `CardDef`,
 `ModeDef`, `Rider`), `cards/families.rs` (`Effect::family`),
 `cards/slots.rs` (`Requirement::slots`, `implied_requirement`),
-`cards/defs.rs` and `cards/vampires.rs` (definitions),
-`crypt.rs`/`library.rs` (generated). Tests: one file per family under
-`crates/engine/tests/` (`precon.rs` holds the slice-11 cards by section).
+`cards/defs/` (library definitions sharded by primary `CardType`, A–M/N–Z
+above 250 cards) and `cards/vampires/` (vampire definitions in alphabetical
+shards `a_c`–`s_z`, synthetic templates in `mod.rs`), `crypt.rs`/`library.rs`
+(generated). Tests: one file per family under `crates/engine/tests/`
+(`precon.rs` holds the slice-11 cards by section).
 
 The engine crate holds the rules only; what sits between it and an agent
 is `crates/env` (`zvtes_env`, over the engine's public API): `obs.rs`
@@ -592,7 +604,7 @@ sources to the engine's conventions.
 
 ### 6.3 Turn and phases
 
-`game.rs`, `contests.rs`, `influence.rs`, `plays.rs`.
+`game.rs`, `contests.rs`, `influence.rs`, `plays/`.
 
 - Unlock: DESIGN §10.7 (`Flow::Abilities`, `Pending`). Cards a Methuselah
   controls unlock in their unlock phase. Substitutions: `Minion.skip_unlock`,
@@ -705,7 +717,7 @@ sources to the engine's conventions.
 
 ### 6.4 Card plays
 
-`plays.rs`: `PendingPlay`, `PlayCtx`.
+`plays/`: `PendingPlay`, `PlayCtx`.
 
 - Offers are enumerated from definitions: windows, actor, requirements,
   targets, limits, affordability counting potential reductions.
@@ -3883,7 +3895,7 @@ CryptAlly}`.
 
 ### 6.12 Printed vampire text
 
-`cards/vampires.rs`: `VampireDef`, `Printed`.
+`cards/vampires/`: `VampireDef`, `Printed`.
 
 - `crypt.rs` stays generated; behavior is `VampireDef` keyed by name. Plain stat
   modifiers are **not layers** (a vampire is not a card in play): read live by
@@ -4493,7 +4505,7 @@ CryptAlly}`.
 
 ### 6.13 Equipment
 
-`plays.rs`, `actions.rs`.
+`plays/`, `actions.rs`.
 
 - Shackles of Enkidu: `Effect::BecomeOnOpposing` puts the card on the
   opposing combatant as its windowless mode (`become_on`; burned on one
@@ -4679,7 +4691,7 @@ CryptAlly}`.
 
 ### 6.14 Replacement, hand size, draws, searches
 
-`plays.rs`, `draws.rs`.
+`plays/replace.rs`, `draws.rs`.
 
 - Hand size is derived (`GameState::hand_size`: seven, `Seat::timed`'s
   `HandSize`, its vampires' printed hand size and its predator's on it, any
@@ -4902,7 +4914,7 @@ CryptAlly}`.
 
 ### 6.15 Costs and reductions
 
-`plays.rs`.
+`plays/announce.rs`, `plays/options.rs`.
 
 - An X the state counts (`cards::terms_x`): the mode's terms
   (`Terms::CopiesControlled`, …) or, beside terms that name a card,
@@ -5045,7 +5057,7 @@ CryptAlly}`.
 
 ### 6.16 Events
 
-`plays.rs`; `defs.rs` section "Events".
+`plays/options.rs`, `plays/replace.rs`; `cards/defs/event.rs`.
 
 - A discard phase action, one per phase (`Seat::event_played`), each event once a
   game per player (`GameState::once_played`), controlled by its player.
@@ -5309,8 +5321,7 @@ CryptAlly}`.
 
 ### 6.20 Legacy additions
 
-Slice 16a; `defs.rs` section "Legacy cards for tournament decks",
-`tests/legacy.rs`; rules-qa Batch 44.
+Slice 16a; `cards/defs/`, `tests/legacy.rs`; rules-qa Batch 44.
 
 - First strike (`Effect::FirstStrike`, `Side::first_strike`): resolved in
   `resolve_strikes` after strikes: combat ends and before the others; the

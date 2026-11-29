@@ -25,15 +25,12 @@ fn engine_sources() -> Vec<(String, String)> {
                     "{prefix}{}",
                     path.strip_prefix(root).unwrap().to_string_lossy()
                 );
-                let skip = [
-                    "cards/defs.rs",
-                    "cards/vampires.rs",
-                    "crypt.rs",
-                    "library.rs",
-                    "twda.rs",
-                    "decks.rs",
-                ];
-                if rel.ends_with(".rs") && !skip.contains(&rel.as_str()) {
+                let skip_files = ["crypt.rs", "library.rs", "twda.rs", "decks.rs"];
+                let skip_dirs = ["cards/defs/", "cards/vampires/"];
+                if rel.ends_with(".rs")
+                    && !skip_files.contains(&rel.as_str())
+                    && !skip_dirs.iter().any(|d| rel.starts_with(d))
+                {
                     out.push((rel, std::fs::read_to_string(&path).unwrap()));
                 }
             }
@@ -440,12 +437,26 @@ fn limited(ab: &zvtes::cards::ModeDef) -> bool {
             .any(|e| matches!(e, E::LockSelf | E::LockHost | E::BurnSelf | E::BurnSource))
 }
 
+/// Sorted `(filename, source)` pairs for every `.rs` file in `dir`.
+fn rs_files(dir: &str) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    for entry in std::fs::read_dir(dir).unwrap() {
+        let path = entry.unwrap().path();
+        if path.extension().is_some_and(|e| e == "rs") {
+            let name = path.file_name().unwrap().to_string_lossy().to_string();
+            out.push((name, std::fs::read_to_string(&path).unwrap()));
+        }
+    }
+    out.sort_by(|a, b| a.0.cmp(&b.0));
+    out
+}
+
 /// "During X, … can …" is once per X (rules-digest D7, rules-qa 79.1): a
-/// definition whose quoted text grants a "during" ability has an ability
-/// of its own `limited`, or says how it is once in `DURING_ONCE_ELSEWHERE`.
-/// It reads the `pub static` definitions (the macro families carry no
-/// quoted text); it cannot tell which ability the text's sentence is, nor
-/// read what an effect grants (a rider's once-ness is its exception's reason and its
+/// definition whose quoted text grants a "during" ability has an ability of
+/// its own `limited`, or says how it is once in `DURING_ONCE_ELSEWHERE`. It
+/// reads the `pub static` definitions (the macro families carry no quoted
+/// text); it cannot tell which ability the text's sentence is, nor read what
+/// an effect grants (a rider's once-ness is its exception's reason and its
 /// test's, add-cards §4).
 #[test]
 fn during_abilities_are_once() {
@@ -454,52 +465,53 @@ fn during_abilities_are_once() {
     // (const, name, adv, group) of each definition granting a "during"
     // ability.
     let mut granting = Vec::new();
-    for file in ["defs.rs", "vampires.rs"] {
-        let src = std::fs::read_to_string(format!("{root}{file}")).unwrap();
-        let lines: Vec<&str> = src.lines().collect();
-        let mut doc = String::new();
-        for (i, line) in lines.iter().enumerate() {
-            if let Some(d) = line.strip_prefix("///") {
-                doc.push(' ');
-                doc.push_str(d.trim());
-                continue;
+    for dir in ["defs", "vampires"] {
+        for (_file, src) in rs_files(&format!("{root}{dir}")) {
+            let lines: Vec<&str> = src.lines().collect();
+            let mut doc = String::new();
+            for (i, line) in lines.iter().enumerate() {
+                if let Some(d) = line.strip_prefix("///") {
+                    doc.push(' ');
+                    doc.push_str(d.trim());
+                    continue;
+                }
+                if line.starts_with("#[") {
+                    continue;
+                }
+                let def = line
+                    .strip_prefix("pub static ")
+                    .filter(|l| l.contains(": CardDef = ") || l.contains(": VampireDef = "));
+                let text = std::mem::take(&mut doc);
+                let Some(def) = def else { continue };
+                let quoted = text.split('"').nth(1).unwrap_or("");
+                let grants = quoted.split(['.', ':']).any(|s| {
+                    let s = s.to_lowercase();
+                    let words: Vec<&str> = s.split(|c: char| !c.is_alphanumeric()).collect();
+                    words.contains(&"during")
+                        && (words.contains(&"can") || words.contains(&"may"))
+                        && !s.contains("only usable during")
+                });
+                if !grants {
+                    continue;
+                }
+                let body: Vec<&str> = lines[i..]
+                    .iter()
+                    .take_while(|l| **l != "};")
+                    .copied()
+                    .collect();
+                let field = |key: &str| {
+                    body.iter()
+                        .find_map(|l| l.trim().strip_prefix(key))
+                        .map(|v| v.trim_end_matches(',').to_string())
+                };
+                let name = field("name: ").map(|n| n.trim_matches('"').replace("\\\"", "\""));
+                granting.push((
+                    def.split(':').next().unwrap().to_string(),
+                    name.expect("a name"),
+                    field("adv: ").as_deref() == Some("true"),
+                    field("group: Some(").map(|g| g.trim_end_matches(')').to_string()),
+                ));
             }
-            if line.starts_with("#[") {
-                continue;
-            }
-            let def = line
-                .strip_prefix("pub static ")
-                .filter(|l| l.contains(": CardDef = ") || l.contains(": VampireDef = "));
-            let text = std::mem::take(&mut doc);
-            let Some(def) = def else { continue };
-            let quoted = text.split('"').nth(1).unwrap_or("");
-            let grants = quoted.split(['.', ':']).any(|s| {
-                let s = s.to_lowercase();
-                let words: Vec<&str> = s.split(|c: char| !c.is_alphanumeric()).collect();
-                words.contains(&"during")
-                    && (words.contains(&"can") || words.contains(&"may"))
-                    && !s.contains("only usable during")
-            });
-            if !grants {
-                continue;
-            }
-            let body: Vec<&str> = lines[i..]
-                .iter()
-                .take_while(|l| **l != "};")
-                .copied()
-                .collect();
-            let field = |key: &str| {
-                body.iter()
-                    .find_map(|l| l.trim().strip_prefix(key))
-                    .map(|v| v.trim_end_matches(',').to_string())
-            };
-            let name = field("name: ").map(|n| n.trim_matches('"').replace("\\\"", "\""));
-            granting.push((
-                def.split(':').next().unwrap().to_string(),
-                name.expect("a name"),
-                field("adv: ").as_deref() == Some("true"),
-                field("group: Some(").map(|g| g.trim_end_matches(')').to_string()),
-            ));
         }
     }
     let mut flagged = Vec::new();
@@ -593,4 +605,228 @@ fn steals_never_target_ones_own_cards() {
         }
     }
     assert!(bad.is_empty(), "steals without NotControlled: {bad:?}");
+}
+
+fn fold_initial(name: &str) -> char {
+    let ch = name
+        .chars()
+        .find(|c| c.is_alphanumeric())
+        .expect("non-empty card name");
+    match ch {
+        'À'..='Å' | 'à'..='å' | 'Æ' | 'æ' => 'A',
+        'Ç' | 'ç' | 'Ć' | 'ć' | 'Č' | 'č' => 'C',
+        'Đ' | 'đ' => 'D',
+        'È'..='Ë' | 'è'..='ë' => 'E',
+        'Ì'..='Ï' | 'ì'..='ï' => 'I',
+        'Ł' | 'ł' => 'L',
+        'Ñ' | 'ñ' => 'N',
+        'Ò'..='Ö' | 'ò'..='ö' | 'Ø' | 'ø' | 'Œ' | 'œ' => 'O',
+        'Ś' | 'ś' | 'Š' | 'š' => 'S',
+        'Ù'..='Ü' | 'ù'..='ü' => 'U',
+        'Ý' | 'ý' | 'ÿ' => 'Y',
+        'Ź' | 'ź' | 'Ż' | 'ż' | 'Ž' | 'ž' => 'Z',
+        other => other.to_ascii_uppercase(),
+    }
+}
+
+fn unescape_quoted(s: &str) -> Option<String> {
+    let mut chars = s.chars();
+    let mut out = String::new();
+    while let Some(c) = chars.next() {
+        if c == '\\' {
+            out.push(chars.next()?);
+        } else if c == '"' {
+            return Some(out);
+        } else {
+            out.push(c);
+        }
+    }
+    None
+}
+
+fn expected_defs_shard(name: &str, primary: zvtes::library::CardType) -> &'static str {
+    use zvtes::library::CardType as T;
+    let am = fold_initial(name) <= 'M';
+    match primary {
+        T::Master => {
+            if am {
+                "master_am.rs"
+            } else {
+                "master_nz.rs"
+            }
+        }
+        T::Action => {
+            if am {
+                "action_am.rs"
+            } else {
+                "action_nz.rs"
+            }
+        }
+        T::ActionModifier => {
+            if am {
+                "action_modifier_am.rs"
+            } else {
+                "action_modifier_nz.rs"
+            }
+        }
+        T::Combat => {
+            if am {
+                "combat_am.rs"
+            } else {
+                "combat_nz.rs"
+            }
+        }
+        T::Reaction => "reaction.rs",
+        T::PoliticalAction => "political_action.rs",
+        T::Ally => "ally.rs",
+        T::Equipment => "equipment.rs",
+        T::Retainer => "retainer.rs",
+        T::Event => "event.rs",
+        T::Power => "power.rs",
+        T::Conviction => "conviction.rs",
+    }
+}
+
+/// Every library card definition sits in the `cards/defs/` shard matching its
+/// primary `CardType` (`library::LIBRARY` `types[0]`, split A–M / N–Z above
+/// 250 cards), never in `mod.rs` (docs/engine.md §3).
+#[test]
+fn defs_shards_match_primary_card_type() {
+    use std::collections::HashMap;
+    use zvtes::cards::defs::DEFS;
+
+    let by_name: HashMap<&str, zvtes::library::CardType> =
+        LIBRARY.iter().map(|c| (c.name, c.types[0])).collect();
+    let card_macros = [
+        "political!(",
+        "hunting_ground!(",
+        "stealth_location!(",
+        "vote_location!(",
+        "discipline_master!(",
+        "influence_location!(",
+        "any_stealth_location!(",
+        "fee_stake!(",
+        "crusade!(",
+    ];
+    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/src/cards/defs");
+    let mut bad = Vec::new();
+    let mut seen = 0usize;
+
+    for (file, src) in rs_files(dir) {
+        let lines: Vec<&str> = src.lines().collect();
+        for (i, line) in lines.iter().enumerate() {
+            let name = if line.starts_with("pub static ") && line.contains(": CardDef = ") {
+                lines[i..]
+                    .iter()
+                    .take_while(|l| **l != "};")
+                    .find_map(|l| l.trim().strip_prefix("name: \""))
+                    .and_then(unescape_quoted)
+            } else if card_macros.iter().any(|m| line.starts_with(m)) {
+                let mut joined = String::new();
+                for l in &lines[i..] {
+                    joined.push_str(l);
+                    joined.push(' ');
+                    if l.trim_end().ends_with(");") {
+                        break;
+                    }
+                }
+                joined
+                    .split_once('"')
+                    .and_then(|(_, rest)| unescape_quoted(rest))
+            } else {
+                None
+            };
+            let Some(name) = name else { continue };
+            seen += 1;
+            let Some(&primary) = by_name.get(name.as_str()) else {
+                bad.push(format!("{file}:{}: unknown library card {name:?}", i + 1));
+                continue;
+            };
+            let want = expected_defs_shard(&name, primary);
+            if file != want {
+                bad.push(format!(
+                    "{file}:{}: {name:?} ({primary:?}) belongs in {want}",
+                    i + 1
+                ));
+            }
+        }
+    }
+    assert!(bad.is_empty(), "misplaced defs:\n{}", bad.join("\n"));
+    assert_eq!(
+        seen,
+        DEFS.len(),
+        "parsed {seen} card defs across cards/defs/, expected {}",
+        DEFS.len()
+    );
+}
+
+fn expected_vampires_shard(name: &str) -> &'static str {
+    match fold_initial(name) {
+        'A'..='C' => "a_c.rs",
+        'D'..='H' => "d_h.rs",
+        'I'..='L' => "i_l.rs",
+        'M'..='R' => "m_r.rs",
+        'S'..='Z' => "s_z.rs",
+        other => panic!("unexpected vampire initial {other:?} in {name:?}"),
+    }
+}
+
+/// Every crypt vampire definition sits in the `cards/vampires/` alphabetical
+/// shard matching its folded first letter (`a_c`..`s_z`); only synthetic
+/// non-crypt templates live in `mod.rs` (docs/engine.md §3).
+#[test]
+fn vampires_shards_match_alphabetical_range() {
+    use zvtes::cards::vampires::{MERGED, VAMPIRES};
+
+    let synthetic = ["GREAT_BEAST", "REPRESENTED_RUSH", "RECRUITED_SLAVE"];
+    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/src/cards/vampires");
+    let mut bad = Vec::new();
+    let mut sharded = 0usize;
+
+    for (file, src) in rs_files(dir) {
+        let lines: Vec<&str> = src.lines().collect();
+        for (i, line) in lines.iter().enumerate() {
+            let Some(rest) = line.strip_prefix("pub static ") else {
+                continue;
+            };
+            if !rest.contains(": VampireDef = ") {
+                continue;
+            }
+            let ident = rest.split(':').next().unwrap().trim();
+            if synthetic.contains(&ident) {
+                if file != "mod.rs" {
+                    bad.push(format!(
+                        "{file}:{}: synthetic template {ident} belongs in mod.rs",
+                        i + 1
+                    ));
+                }
+                continue;
+            }
+            sharded += 1;
+            let name = lines[i..]
+                .iter()
+                .take_while(|l| **l != "};")
+                .find_map(|l| l.trim().strip_prefix("name: \""))
+                .and_then(unescape_quoted)
+                .unwrap_or_else(|| panic!("{file}:{}: no name in {ident}", i + 1));
+            let want = expected_vampires_shard(&name);
+            if file != want {
+                bad.push(format!(
+                    "{file}:{}: {ident} ({name:?}) belongs in {want}",
+                    i + 1
+                ));
+            }
+        }
+    }
+    assert!(
+        bad.is_empty(),
+        "misplaced vampire defs:\n{}",
+        bad.join("\n")
+    );
+    assert_eq!(
+        sharded,
+        VAMPIRES.len() + MERGED.len(),
+        "parsed {sharded} vampire defs across cards/vampires/, expected {}",
+        VAMPIRES.len() + MERGED.len()
+    );
 }

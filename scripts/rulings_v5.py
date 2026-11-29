@@ -22,7 +22,7 @@ Usage: python3 scripts/rulings_v5.py [path/to/vtes.json] > data/rulings-v5.csv
        python3 scripts/rulings_v5.py --check data/rulings-v5.csv
 
 `--check` (offline) verifies the ledger against the engine: every row on an
-implemented card (crates/engine/src/cards/defs.rs `DEFS`) has a status, and
+implemented card (crates/engine/src/cards/defs/ `DEFS`) has a status, and
 no `blocked:` one; an `n/a:` row saying its mentioning card is "not in" the
 pool fails once that card is implemented; every `test:` name is exactly one
 test function whose doc comment cites the references; every test in
@@ -133,9 +133,18 @@ CSV_PATH = os.path.join(os.path.dirname(__file__), "..", "data", "rulings-v5.csv
 KEY = ("card_id", "via", "references", "ruling")
 
 
+def read_rs_dir(path):
+    """Concatenate every `.rs` file in a sharded source directory."""
+    return "\n".join(
+        open(os.path.join(path, fn), encoding="utf-8").read()
+        for fn in sorted(os.listdir(path))
+        if fn.endswith(".rs")
+    )
+
+
 def implemented():
     """Printed names of the cards in `DEFS`, from the defs source."""
-    src = open(os.path.join(ENGINE, "src", "cards", "defs.rs"), encoding="utf-8").read()
+    src = read_rs_dir(os.path.join(ENGINE, "src", "cards", "defs"))
     # A name may hold escaped quotes ("Felix \"Fix\" Hessian").
     names = {k: v.replace('\\"', '"') for k, v in re.findall(
         r'pub static ([A-Z_0-9]+): CardDef = CardDef \{\s*name: "((?:[^"\\]|\\.)*)"', src)}
@@ -147,8 +156,8 @@ def implemented():
     missing = [i for i in idents if i not in names]
     assert not missing, f"cannot read the printed name of {missing}"
     found = {names[i] for i in idents}
-    # Vampires with printed text (crates/engine/src/cards/vampires.rs `VAMPIRES`).
-    src = open(os.path.join(ENGINE, "src", "cards", "vampires.rs"), encoding="utf-8").read()
+    # Vampires with printed text (crates/engine/src/cards/vampires/ `VAMPIRES`).
+    src = read_rs_dir(os.path.join(ENGINE, "src", "cards", "vampires"))
     # A name may hold escaped quotes ("\"Mother\" Anja Giovanni").
     vnames = {k: v.replace('\\"', '"') for k, v in re.findall(
         r'pub static ([A-Z_0-9]+): VampireDef = VampireDef \{\s*name: "((?:[^"\\]|\\.)*)"', src)}

@@ -253,10 +253,11 @@ legality filter.
   **execution half** is interpreted primitives (`Effect`, `RefEffect`) with
   custom arms where needed. In-play abilities have the same shape with an
   in-play source; continuous effects are layers; riders bind to named `Hook`s.
-  Behavior is authored as Rust data tables (`cards::defs`, `cards::vampires`)
-  keyed by printed name, checked by the compiler against the generated static
-  half. Numeric terms are stepwise sub-decisions at play (Villein) or at the
-  referendum's terms step (rules-qa 3.5).
+  Behavior is authored as sharded Rust data tables (`cards::defs` by primary
+  `CardType`, `cards::vampires` alphabetically) keyed by printed name, checked
+  by the compiler against the generated static half. Numeric terms are stepwise
+  sub-decisions at play (Villein) or at the referendum's terms step (rules-qa
+  3.5).
 - **Mask policy** (owner, rules-qa 4.3): the mask removes only what the rules or
   the card forbid — alternation, per-scope limits, "only when needed" (stealth/
   intercept plays carry `StealthNeeded`/`InterceptNeeded` unless waived, rules-qa
