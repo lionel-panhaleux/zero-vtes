@@ -78,11 +78,12 @@ is shown under its side in the combat panel, with its strike; a joint
 block's second vampire (Coterie Tactics) is named beside the blocker in
 the action panel (the engine store's `jointBlocker`). The log tells the
 second's strike from its `strike_declared` (`strikes` tells only the
-two combatants), a vampire returned face down (The Capuchin) named
-again ("… face down": its cards' `leaves_play` come between its own and
-its move), a joint block's pair once (the blocker and the second swap
-roles when one is chosen), and a minion's owner when it is not the
-controller (Banishment).
+two combatants), a vampire returned face down named again ("… face
+down": from play, The Capuchin, its cards' `leaves_play` between its own
+and its move; a banished one turned face down in its region, Kaymakli
+Nightmares, with no `leaves_play`), a joint block's pair once (the
+blocker and the second swap roles when one is chosen), and a minion's
+owner when it is not the controller (Banishment).
 
 The re-cut (`engine-game`) gives SC files hooks only: one `useEngineMode()`
 (`src/client/engine/mode.ts`), `useUIFeatures` flags
