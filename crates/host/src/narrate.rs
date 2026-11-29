@@ -291,6 +291,52 @@ pub(crate) fn faces(e: &Engine) -> Faces {
         .collect()
 }
 
+/// Minion `m` in another seat's hands: its controller, its move to that
+/// seat's region, and a card in its own contest on it (a contested Praxis
+/// Seizure on Uriah Winter, his prey's now: in no ledger, its controller
+/// the minion's still).
+fn changed_hands(
+    e: &Engine,
+    (before, after): (&Ledger, &Ledger),
+    m: MinionId,
+    out: &mut Vec<Told>,
+) {
+    let i = m.index();
+    let (b, now) = (before.minions[i], after.minions[i]);
+    let fact = Fact::Controller {
+        what: Held::Minion(m),
+        seat: now.controller,
+    };
+    tell(out, fact, false);
+    let copy = minion_copy(&e.state, i);
+    let found = after.census.iter().find(|&&(c, _, _)| c == copy);
+    if let Some(&(copy, card, at)) = found.filter(|_| copy != CopyId::NONE) {
+        let fact = Fact::Zoned {
+            copy,
+            card,
+            crypt: crate::view::minion_face(&e.state.minions[i]).1,
+            from: at,
+            to: at,
+            at: [spot(e, before, at, copy), spot(e, after, at, copy)],
+            slots: [None; 2],
+        };
+        tell(out, fact, false);
+    }
+    for (c, card) in e.state.cards.iter().enumerate() {
+        let c = zvtes::state::CardId(c as u32);
+        if card.host == Some(m) && card.in_play && card.contested {
+            let seat = e.state.card_controller(c);
+            if seat != b.controller {
+                let fact = Fact::Controller {
+                    what: Held::Card(c),
+                    seat,
+                };
+                tell(out, fact, false);
+            }
+        }
+    }
+}
+
 fn tell(out: &mut Vec<Told>, fact: Fact, told: bool) {
     out.push(Told::new(fact, told));
 }
@@ -703,9 +749,23 @@ pub(crate) fn changes(
                     to: place(minion_copy(&e.state, i)),
                 };
                 tell(out, fact, told);
+                // Into a contest on its owner's board (a Parmenides
+                // taken by his predator, LSJ 20030304).
+                if e.state.minions[i].contested && now.controller != b.controller {
+                    changed_hands(e, (before, after), m, out);
+                }
                 continue;
             }
             (false, false) => {
+                // Back from its slot straight into a contest (a banished
+                // vampire influenced out while another copy is in play):
+                // as one come into a contest at once.
+                let copy = minion_copy(&e.state, i);
+                let in_slot = before.slots.iter().any(|&(_, c, _)| c == copy);
+                if in_slot && e.state.minions[i].in_play && e.state.minions[i].contested {
+                    contested_in.push(m);
+                    continue;
+                }
                 // Contested yet in play: the view shows it in its region,
                 // its blood too (Vampiric Disease's as it unlocks).
                 if e.state.minions[i].in_play && now.blood != b.blood {
@@ -716,6 +776,9 @@ pub(crate) fn changes(
                         cause,
                     };
                     tell(out, fact, told);
+                }
+                if e.state.minions[i].in_play && now.controller != b.controller {
+                    changed_hands(e, (before, after), m, out);
                 }
                 continue;
             }
@@ -756,45 +819,7 @@ pub(crate) fn changes(
             );
         }
         if now.controller != b.controller {
-            let fact = Fact::Controller {
-                what: Held::Minion(m),
-                seat: now.controller,
-            };
-            tell(out, fact, false);
-            // Its place another seat's: moved.
-            let copy = minion_copy(&e.state, i);
-            let found = after.census.iter().find(|&&(c, _, _)| c == copy);
-            if let Some(&(copy, card, at)) = found.filter(|_| copy != CopyId::NONE) {
-                let fact = Fact::Zoned {
-                    copy,
-                    card,
-                    crypt: crate::view::minion_face(&e.state.minions[i]).1,
-                    from: at,
-                    to: at,
-                    at: [spot(e, before, at, copy), spot(e, after, at, copy)],
-                    slots: [None; 2],
-                };
-                tell(out, fact, false);
-            }
-            // A card in its own contest on it (a contested Praxis Seizure
-            // on Uriah Winter, his prey's now): in no ledger, its
-            // controller the minion's still.
-            for (c, card) in e.state.cards.iter().enumerate() {
-                let c = zvtes::state::CardId(c as u32);
-                if card.host == Some(m) && card.in_play && card.contested {
-                    let seat = e.state.card_controller(c);
-                    if seat != b.controller {
-                        tell(
-                            out,
-                            Fact::Controller {
-                                what: Held::Card(c),
-                                seat,
-                            },
-                            false,
-                        );
-                    }
-                }
-            }
+            changed_hands(e, (before, after), m, out);
         }
         if now.capacity != b.capacity {
             let fact = Fact::Capacity {
@@ -992,7 +1017,12 @@ pub(crate) fn changes(
         // taken by Disputed Territory).
         let handed = matches!(from, Place::Card { stored: true, .. })
             && spot(e, before, from, copy).seat != spot(e, after, to, copy).seat;
-        if from == to && !handed
+        // A banished vampire back face down in its region (Kaymakli
+        // Nightmares shuffling it in and drawing it out again).
+        let hidden = matches!(from, Place::Uncontrolled(_))
+            && before.banished.contains(&copy)
+            && !after.banished.contains(&copy);
+        if from == to && !handed && !hidden
             || seat(from).is_some_and(|s| after.ousted[s.index()]) && !live(to)
             || seat(to).is_some_and(gone)
         {

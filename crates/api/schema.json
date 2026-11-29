@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "zvtes protocol",
-  "version": "2.40.0",
+  "version": "2.41.0",
   "$defs": {
     "About": {
       "description": "What a choice is about (`Decision::about`): each field given where\nthe purpose (or the terms) has it (docs/protocol.md §5).",
@@ -2540,7 +2540,7 @@
               "$ref": "#/$defs/Card"
             },
             "face_down": {
-              "description": "From play into an uncontrolled region face down, a new vampire\nthere with nothing kept (The Capuchin, Anarch Convert burned);\nelse a card leaving play for it is banished there, face up.",
+              "description": "Into an uncontrolled region face down, a new vampire there with\nnothing kept: from play (The Capuchin, Anarch Convert burned), or\na banished vampire back face down within it (from 2.41.0:\nKaymakli Nightmares); else a card leaving play for it is\nbanished there, face up.",
               "type": "boolean"
             },
             "from": {

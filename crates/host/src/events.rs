@@ -468,6 +468,10 @@ impl Namer<'_> {
                         .uncontrolled
                         .iter()
                         .any(|u| *u.copy == copy && u.banished.is_none()),
+                    // Banished there (face up to all), face down now.
+                    (Place::Uncontrolled(_), Place::Uncontrolled(_)) => {
+                        was.shown == crate::narrate::ALL && now.shown != crate::narrate::ALL
+                    }
                     _ => false,
                 };
                 EventKind::CardMoves {

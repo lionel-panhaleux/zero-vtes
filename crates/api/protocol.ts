@@ -1,6 +1,6 @@
-/* zvtes protocol 2.40.0 (docs/protocol.md): generated from
+/* zvtes protocol 2.41.0 (docs/protocol.md): generated from
  * crates/api/schema.json by scripts/gen_ts.py, do not edit. */
-export const PROTOCOL_VERSION = '2.40.0'
+export const PROTOCOL_VERSION = '2.41.0'
 
 /**
  * A command as sent: an optional client id, echoed by an `error` it
@@ -848,9 +848,11 @@ export type Event = {
     | {
         card: Card
         /**
-         * From play into an uncontrolled region face down, a new vampire
-         * there with nothing kept (The Capuchin, Anarch Convert burned);
-         * else a card leaving play for it is banished there, face up.
+         * Into an uncontrolled region face down, a new vampire there with
+         * nothing kept: from play (The Capuchin, Anarch Convert burned), or
+         * a banished vampire back face down within it (from 2.41.0:
+         * Kaymakli Nightmares); else a card leaving play for it is
+         * banished there, face up.
          */
         face_down?: boolean
         from: ZoneRef2

@@ -161,9 +161,11 @@ pub enum EventKind {
         card: Card,
         from: ZoneRef,
         to: ZoneRef,
-        /// From play into an uncontrolled region face down, a new vampire
-        /// there with nothing kept (The Capuchin, Anarch Convert burned);
-        /// else a card leaving play for it is banished there, face up.
+        /// Into an uncontrolled region face down, a new vampire there with
+        /// nothing kept: from play (The Capuchin, Anarch Convert burned), or
+        /// a banished vampire back face down within it (from 2.41.0:
+        /// Kaymakli Nightmares); else a card leaving play for it is
+        /// banished there, face up.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         face_down: bool,
     },

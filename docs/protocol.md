@@ -18,7 +18,7 @@ is created by one request and played over one WebSocket. Every game is
 recorded, anonymously, and kept two years to train and test the engine
 (§11).
 
-Version **2.40.0**. The types: the models of the
+Version **2.41.0**. The types: the models of the
 [API reference](https://engine.krcg.org/docs), also as
 [JSON Schema](https://engine.krcg.org/schema.json) (2020-12) and
 [TypeScript](https://engine.krcg.org/protocol.ts).
@@ -651,7 +651,7 @@ card is in the ash heap (a marker on its minion, §6), no copy of its own.
 | `blood` | `minion`, `delta`, `blood` (an ally's life), `cause`? |
 | `enters_play` | `card`, `seat` (its controller), `on`?, `minion`? (its kind, for a minion), `effect`?, `owner`? (a minion's owner when not its controller: a vampire banished to its last controller's region, Banishment, and influenced back) |
 | `moves` | `card`, `on`?, `effect`? |
-| `card_moves` | `card` (as the recipient may know it: a back, `{}`, where neither place shows it), `from`, `to` (`{seat, zone, on?}`: `zone` a §6 place, `stored` on a card or a minion (Hukros), `training`; `on` the card or minion it is stored on, the minion it is on, a banished vampire's slot its cards are with, the minion a merged vampire's card is now): every card's move between places, in play included (drawn, discarded, played into limbo, entering or leaving play, a card on a minion moved to another, a card or minion changing hands (the cards stored on a card with it, their faces to its new controller: Storage Annex), a merge: the base card onto its minion, in no view's list; a vampire moved within its uncontrolled region, a reshuffle's); `seat` the place's holder as it moved (a zone's seat, a card's controller, a minion's, the minion's for a card on it); `slot`, in an uncontrolled region: `from`'s which of its cards left (a face-down one's too), `to`'s where it goes, each from the first, the moves told before applied; `face_down`? (from play into an uncontrolled region face down, a new vampire there with nothing kept: The Capuchin, Anarch Convert burned) |
+| `card_moves` | `card` (as the recipient may know it: a back, `{}`, where neither place shows it), `from`, `to` (`{seat, zone, on?}`: `zone` a §6 place, `stored` on a card or a minion (Hukros), `training`; `on` the card or minion it is stored on, the minion it is on, a banished vampire's slot its cards are with, the minion a merged vampire's card is now): every card's move between places, in play included (drawn, discarded, played into limbo, entering or leaving play, a card on a minion moved to another, a card or minion changing hands (the cards stored on a card with it, their faces to its new controller: Storage Annex), a merge: the base card onto its minion, in no view's list; a vampire moved within its uncontrolled region, a reshuffle's); `seat` the place's holder as it moved (a zone's seat, a card's controller, a minion's, the minion's for a card on it); `slot`, in an uncontrolled region: `from`'s which of its cards left (a face-down one's too), `to`'s where it goes, each from the first, the moves told before applied; `face_down`? (into an uncontrolled region face down, a new vampire there with nothing kept: from play, The Capuchin, Anarch Convert burned; or a banished vampire back face down within it, Kaymakli Nightmares) |
 | `leaves_play` | `card`, `to`? (the zone it went to), `minion`? (its kind), `contested`? (into a contest: a vampire, a unique card, or the cards on a contested minion with it, each told `enters_play` again as the contest resolves in its favor; with no `to` and not contested, out of play with its minion: Descent into Darkness, its `out_of_play` marker, `enters_play` again on return), `effect`?, `seat`? (an effect on no minion, Deploy the Hand's target counter: the seat whose `in_play` it leaves) |
 | `torpor` | `minion`, `enters` |
 | `incapacitated` | `minion`, `enters`: an imbued into the incapacitated region (true) or out of it |
@@ -715,30 +715,31 @@ applied in order, is the next decision's (`over`'s too) — the host's
 tests hold every view to it. What it applies:
 
 - each card's place by its `card_moves` (a reducer reads those; `draw`,
-  `enters_play`, `leaves_play`, `moves` and `resolved` tell the same moves for
-  a log, in words): a card told into a place goes last (into an uncontrolled
-  region, at its `slot`: the region's order is the events', which `counters`
-  name places by); it keeps its state from place to place (a slot its
-  counters, a card in play its own, a minion its own), a hidden place (a
-  library, a crypt, another seat's hand but while a `hand` event told it
-  `open`) shows it as a back, its face told or not; an uncontrolled vampire
-  comes into play with its counters as blood (its `owner` its
+  `enters_play`, `leaves_play`, `moves` and `resolved` tell the same moves
+  for a log, in words): a card told into a place goes last (into an
+  uncontrolled region, at its `slot`: the region's order is the events',
+  which `counters` name places by); it keeps its state from place to place
+  (a slot its counters, a card in play its own, a minion its own), a hidden
+  place (a library, a crypt, another seat's hand but while a `hand` event
+  told it `open`) shows it as a back, its face told or not; an uncontrolled
+  vampire comes into play with its counters as blood (its `owner` its
   `enters_play`'s, else its region's seat when not its controller's:
   Parmenides to the predator), a minion or card leaving play into the
-  uncontrolled region is banished there (face up), but one told
-  `face_down`, a new vampire there with nothing kept (The Capuchin), a
-  minion taken keeps its `owner`, a card onto a minion is in its
-  `cards`; a merge makes the minion the base vampire's under the advanced
-  card (the advanced card's counters burned), its `numbered` the move's;
-- a minion or card coming into play (or back from a contest, or into
-  one at once) has what it brought (a vampire its counters, a minion
-  back its own blood, else nothing; unlocked; a card its place's holder
-  as controller, a card back its counters), then each difference told
-  after its move: `blood`, `locked`, `counters`, `controller`, and a
-  minion's `capacity`, `title`, `markers` and `traits` as the view
-  finds them (its name is its card's, none for a nameless `token`:
-  Absimiliard's Army; its kind its `enters_play`'s, its `numbered` its
-  move's or its `enters_play`'s);
+  uncontrolled region is banished there (face up), but one told `face_down`
+  into it, a new vampire there with nothing kept (The Capuchin; a banished
+  vampire drawn back out face down, Kaymakli Nightmares), a minion taken
+  keeps its `owner`, a card onto a minion is in its `cards`; a merge makes
+  the minion the base vampire's under the advanced card (the advanced card's
+  counters burned), its `numbered` the move's;
+- a minion or card coming into play (or back from a contest, or into one at
+  once) has what it brought (a vampire its counters, a minion back its own
+  blood, else nothing; unlocked; a card its place's holder as controller, a
+  card back its counters), then each difference told after its move:
+  `blood`, `locked`, `counters`, `controller`, and a minion's `capacity`,
+  `title`, `markers` and `traits` as the view finds them (its name is its
+  card's, none for a nameless `token`: Absimiliard's Army; its kind its
+  `enters_play`'s, or the `leaves_play`'s of one into a contest at once, its
+  `numbered` its move's or its `enters_play`'s);
 - a contest: `leaves_play` `contested` puts a minion out of play there (no
   title, capacity nor traits while it lasts) or a card in its own contest
   (`contested`; the cards on a contested minion are out of play with it,

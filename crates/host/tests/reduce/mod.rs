@@ -548,6 +548,7 @@ impl Table {
             EventKind::LeavesPlay {
                 card: card @ Card { copy: Some(c), .. },
                 contested: true,
+                minion,
                 ..
             } => {
                 let on_contested = self.v.seats.iter().any(|s| {
@@ -555,6 +556,11 @@ impl Table {
                         .any(|m| m.contested && m.cards.iter().any(|x| x.card.copy == Some(*c)))
                 });
                 if let Some(m) = self.minion_mut(*c) {
+                    // Into a contest at once, its kind told here (no
+                    // `enters_play`: an imbued, not a vampire).
+                    if let Some(kind) = minion {
+                        m.kind = *kind;
+                    }
                     m.contested = true;
                     m.title = None;
                     m.capacity = None;

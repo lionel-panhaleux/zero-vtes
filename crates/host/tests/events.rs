@@ -30,71 +30,170 @@ fn from() -> u32 {
     std::env::var("HOST_SEED_FROM").map_or(1, |s| s.parse().unwrap())
 }
 
-/// Seeds kept for a cause a deeper sweep met, each re-probed on its own as
-/// the catalog changes (those at 40 or below play in the default sweep):
-/// Mask of a Thousand Faces (183), Victor Pelletier's price (251), the strikes
-/// shown after an undo (1), Spiritual Guidance's play from the ash heap (178);
-/// and the table kept from the events: a vampire banished and back between
-/// two views (47), one influenced into a contest, a unique ally or card put
-/// into one, a contested minion's cards (31), a merge (32), training counters
-/// (123), a vampire moved within its uncontrolled region (373), two
-/// Methuselahs ousted at once (13), a vampire's excess drained in one (137),
-/// an action's intercept changed between two views (143), a play canceled as
-/// it is announced (273: Andrew Stuart), a cost reduced by a lasting effect
-/// whose card is in the ash heap (168: Inner Essence); and the causes a
-/// deeper sweep found missing: blood to an uncontrolled vampire (375), a
-/// diablerie in a torpor block (1), Yawp Court's yawp (451), a burn to
-/// prevent (2355), a rider fired as its bearer blocks (1733), a diseased
-/// vampire's paid infernal unlock (1), Assad Salhoum's blood as he blocks
-/// (1183), Amelia's or Jason's after-combat burn (604), Burning Touch's burn
-/// as its action is blocked (376), a searched ally paid once its cost
-/// reductions are asked (1302), a Gehenna rider's pool burn (229: Afifa, The
-/// Herald); and the view paths the events missed: an ally stolen for good (1:
-/// Entrancement), a contested vampire's capacity (5419), Call the Great Beast
-/// become a vampire (2702), an open hand and cards into it (523, 229), a merged
-/// vampire's traits lost (2979: Valerius Maior, Hell's Fool); and a line
-/// naming no minion: an advanced vampire merged before a view (35), Anathema's
-/// pool (1); and an action its Methuselah's oust ended mid-way (1), one whose
-/// referendum ended the game, its card out of limbo (462: Kine Resources
-/// Contested); and a minion's title changed between two views (47); and a
-/// turn begun with its skip asked (353: First Tradition: The Masquerade); and
-/// a block attempt its action's end cut short (1: Shadow Play); and a created
-/// vampire banished with a card on it, a trophy in play become a vampire (731:
-/// Trophy: Progeny); and an action in another's turn after an as-played window
-/// (305: Madness Network), a neighbour's contest yielded (66: Mina Grotius);
-/// and an action shown alike after another ended (1: a hunt again); and an
-/// acting vampire merged mid-action, named as it was before (4173: Epiphany),
-/// a contested card on a minion taken (2926: Praxis Seizure: Amsterdam), a
-/// nameless ghoul token (673: Absimiliard's Army), a vampire into its
-/// predator's control as it enters (298: Parmenides), a lasting effect on no
-/// minion entering and burned (1481: Deploy the Hand's target counters), a
-/// combat the game's end cut short (5922); and a banished vampire's card back
-/// in play with the cards stored on it (4314: Inceptor); and the events and
-/// views the per-seed sweep found untold: Charming Lobby in limbo until its
-/// action ends (466), another's card in an ousted hand removed to its owner
-/// (234), the cards stored on an ally's card, numbered as cards (2939), The
-/// Capuchin back face down (4724), a card in its own contest going out with its
-/// minion (5598: Pentex(TM) Subversion), a vampire's path trait while contested
-/// (1548), a copy gone with its ousted Methuselah: a vote's (76), the card
-/// granting an action (310), and a target out of play (3402: Harass), Unleash
-/// Hell's Fury blocking (901); and the causes: an after-combat gain (1909), Eye
-/// of Unforgiving Heaven's pool (2820), Heather Florent's Edge blood (2461),
-/// Brigitte Gebauer's life (10534); and a banished vampire sent to its crypt
-/// (498: Kaymakli Nightmares).
-const KEPT: [u32; 50] = [
-    47, 66, 76, 123, 137, 143, 168, 178, 183, 229, 234, 251, 273, 298, 305, 310, 353, 373, 375,
-    376, 451, 462, 466, 498, 523, 604, 673, 731, 901, 1183, 1302, 1481, 1548, 1733, 1909, 2355,
-    2461, 2702, 2820, 2926, 2939, 2979, 3402, 4173, 4314, 4724, 5419, 5598, 5922, 10534,
+/// Seeds kept for a cause a deeper sweep met, each re-probed on its own as the
+/// catalog changes (those at 40 or below play in the default sweep; a cause
+/// whose cards the catalog no longer deals is in `PINNED`): Mask of a Thousand
+/// Faces (58), Victor Pelletier's price (88), the strikes shown after an undo
+/// (39), Spiritual Guidance's play from the ash heap (70); and the table kept
+/// from the events: a vampire banished and back between two views (13), one
+/// influenced into a contest (53), a unique ally or card put into one (23), a
+/// contested minion's cards (51), a merge (40), a vampire moved within its
+/// uncontrolled region (8), two Methuselahs ousted at once (238), a vampire's
+/// excess drained in one (20), an action's intercept changed between two views
+/// (8), a play canceled as it is announced (2074: Andrew Stuart), a cost
+/// reduced by a lasting effect whose card is in the ash heap (831: Inner
+/// Essence); and the causes a deeper sweep found missing: blood to an
+/// uncontrolled vampire (375), a diablerie in a torpor block (409), Yawp
+/// Court's yawp (426), a burn to prevent (113), a diseased vampire's paid
+/// infernal unlock (2777), a searched ally paid once its cost reductions are
+/// asked (376); and the view paths the events missed: an ally stolen for good
+/// (499: Entrancement), Call the Great Beast become a vampire (196), an open
+/// hand and cards into it (523), an advanced vampire merged before a view (40),
+/// Anathema's pool (709); and an action its Methuselah's oust ended mid-way
+/// (25), one whose referendum ended the game, its card out of limbo (19); and a
+/// minion's title changed between two views (15); and a created vampire
+/// banished with a card on it (78); and a neighbour's contest yielded (66: Mina
+/// Grotius); and an action shown alike after another ended (22: a hunt again);
+/// and a contested card on a minion taken (233), a combat the game's end cut
+/// short (75); and the cards stored on an ally's card, numbered as cards (130),
+/// a card in its own contest going out with its minion (593), a copy gone with
+/// its ousted Methuselah: the card granting an action (908), and a target out
+/// of play (4275: Harass), Unleash Hell's Fury blocking (3472); and an
+/// after-combat gain (147: Imposing Phantasm); and a banished vampire sent to
+/// its crypt (498: Kaymakli Nightmares), and one drawn back out face down
+/// (2704).
+const KEPT: [u32; 30] = [
+    51, 53, 58, 66, 70, 75, 78, 88, 113, 130, 147, 196, 233, 238, 375, 376, 409, 426, 498, 499,
+    523, 593, 709, 831, 908, 2074, 2704, 2777, 3472, 4275,
 ];
 
 /// The sweep's seeds: `HOST_SEED_FROM` to `HOST_SEEDS` (40), the kept
-/// ones past it, the imbued and the two-player ones.
+/// ones past it, the pinned, the imbued and the two-player ones.
 fn seeds() -> Vec<u32> {
     let to: u32 = std::env::var("HOST_SEEDS").map_or(40, |s| s.parse().unwrap());
     let kept = KEPT.into_iter().filter(|&s| s > to && from() == 1);
+    let pinned = PINNED.iter().map(|&(s, _)| s).filter(|_| from() == 1);
     let imbued = IMBUED.into_iter().filter(|_| from() == 1);
     let two = TWO.filter(|_| from() == 1);
-    (from()..=to).chain(kept).chain(imbued).chain(two).collect()
+    (from()..=to)
+        .chain(kept)
+        .chain(pinned)
+        .chain(imbued)
+        .chain(two)
+        .collect()
+}
+
+/// Seeds dealing every seat its catalog deck with the cards a kept cause needs
+/// added (four of a library card, two of a vampire), for the causes whose cards
+/// the catalog no longer deals: the cards stay, the decks they join reshuffle,
+/// so each seed is re-probed as the catalog changes, as KEPT's. Past the swept
+/// range (from 30001), in order: training counters (Web of Knives Recruit),
+/// Assad Salhoum's blood as he blocks, Amelia's or Jason's after-combat burn,
+/// Burning Touch's burn as its action is blocked, a Gehenna rider's pool burn
+/// (Afifa, The Herald), a turn begun with its skip asked (First Tradition: The
+/// Masquerade), an action in another's turn after an as-played window (Madness
+/// Network), an acting vampire merged mid-action (Epiphany), a nameless ghoul
+/// token (Absimiliard's Army), a vampire into its predator's control as it
+/// enters and its contest on its owner's board (Parmenides), a lasting effect
+/// on no minion entering and burned (Deploy the Hand), a banished vampire's
+/// card back in play with the cards stored on it (Inceptor), Eye of Unforgiving
+/// Heaven's pool, Heather Florent's Edge blood, The Capuchin back face down,
+/// Charming Lobby in limbo until its action ends, another's card in an ousted
+/// hand removed to its owner (Agaitas), a banished vampire influenced back into
+/// a contest, a merged vampire's traits lost (Valerius Maior), a trophy in play
+/// become a vampire (Trophy: Progeny), a path trait while contested, a
+/// contested vampire's capacity (Dementation), a vote's copy gone with its
+/// ousted Methuselah (Oxford University), a block attempt its action's end cut
+/// short (Shadow Play), a rider fired as its bearer blocks and imbued into a
+/// contest at once (Lock), Brigitte Gebauer's life.
+const PINNED: [(u32, &[&str]); 26] = [
+    (30067, &["Web of Knives Recruit"]),
+    (31003, &["Assad Salhoum"]),
+    (
+        32002,
+        &["Amelia, The Blood Red Tears", "Jason, The World's Voice"],
+    ),
+    (33043, &["Burning Touch", "Lailah", "Langa", "Aredhel"]),
+    (34001, &["Afifa, The Herald", "Thirst", "Blood Weakens"]),
+    (
+        35002,
+        &[
+            "First Tradition: The Masquerade",
+            "Victor Pelletier",
+            "Warmaksan",
+        ],
+    ),
+    (36011, &["Madness Network", "Assad Salhoum"]),
+    (37012, &["Epiphany", "Gengis", "Gengis (ADV)"]),
+    (38001, &["Absimiliard's Army", "Thirst", "Blood Weakens"]),
+    (39001, &["Parmenides"]),
+    (40012, &["Deploy the Hand", "Fabrizia Contreraz"]),
+    (41005, &["Inceptor", "Afifa, The Herald", "Banishment"]),
+    (42073, &["Eye of Unforgiving Heaven", "Lailah"]),
+    (43001, &["Heather Florent, The Opportunist"]),
+    (45049, &["Capuchin, The"]),
+    (
+        46066,
+        &[
+            "Charming Lobby",
+            "Kine Resources Contested",
+            "Victor Pelletier",
+            "Heather Florent, The Opportunist",
+        ],
+    ),
+    (47017, &["Agaitas, The Scholar of Antiquities"]),
+    (
+        48011,
+        &[
+            "Lock",
+            "François \"Warden\" Loehr",
+            "Lupe \"Cabbie22\" Droin",
+        ],
+    ),
+    (
+        49001,
+        &[
+            "Valerius Maior, Hell's Fool",
+            "Valerius Maior, Hell's Fool (ADV)",
+        ],
+    ),
+    (50045, &["Trophy: Progeny", "Jayne Jonestown", "Banishment"]),
+    (51001, &["Suwira", "Lika, The Purger"]),
+    (54012, &["Dementation", "Suwira"]),
+    (55754, &["Oxford University, England", "Ferraille"]),
+    (
+        56280,
+        &[
+            "Shadow Play",
+            "Nocturn",
+            "Claudia",
+            "Aaron Duggan, Cameron's Toady",
+        ],
+    ),
+    (
+        58333,
+        &[
+            "Lock",
+            "François \"Warden\" Loehr",
+            "Lupe \"Cabbie22\" Droin",
+        ],
+    ),
+    (64057, &["Brigitte Gebauer", "Alek König"]),
+];
+
+/// `list` with `seed`'s pinned cards added.
+fn pinned(seed: u32, mut list: zvtes_api::DeckList) -> zvtes_api::DeckList {
+    let crypt = |name: &str| {
+        zvtes_host::cards()
+            .iter()
+            .any(|(id, n)| n == name && zvtes::crypt::CRYPT.iter().any(|c| c.id == *id))
+    };
+    for (_, cards) in PINNED.iter().filter(|&&(s, _)| s == seed) {
+        for &name in cards.iter() {
+            *list.entry(name.to_string()).or_default() += if crypt(name) { 2 } else { 4 };
+        }
+    }
+    list
 }
 
 /// Seeds whose seat after the human's plays the imbued: one
@@ -230,7 +329,7 @@ fn game(seed: u64, settings: Settings) -> Game {
                 };
                 SeatSpec {
                     name,
-                    deck: list,
+                    deck: pinned(seed as u32, list),
                     player: if i == human {
                         Player::Human { settings }
                     } else {

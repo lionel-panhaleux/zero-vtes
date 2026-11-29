@@ -100,10 +100,12 @@ review finding); one the code or a page now makes impossible leaves it.
   seed modulo the catalog's size: a catalog size change (a TWDA refresh, a
   round changing the kept decks) reshuffles every `KEPT` seed's game while
   the test may stay green. Re-probe each kept seed's cause on its own
-  (`HOST_SEED_FROM=n HOST_SEEDS=n HOST_REDUCE=1`, the sweep stopping at its
-  first failing seed; run alone, a seed fails the cross-seed totals, to
-  ignore: only the checks inside its game count) and replace the ones that
-  lost it.
+  (`HOST_SEED_FROM=n HOST_SEEDS=n HOST_REDUCE=1`, the sweep stopping at
+  its first failing seed; run alone, a seed fails the cross-seed totals,
+  to ignore: only the checks inside its game count) and replace the ones
+  that lost it; a cause whose cards no catalog deck deals any more goes to
+  `PINNED` (its cards added to every seat), whose seeds reshuffle too and
+  are re-probed the same way.
 - Refactors: the fuzz golden replays and perft counts (`tests/golden/`,
   DESIGN §7.3/§7.5) must stay green; a failure names the seed and
   decision range (`FUZZ_TRACE=1 SEED_FROM=n` traces it, on one thread).

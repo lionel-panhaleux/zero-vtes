@@ -194,9 +194,9 @@ fn every_option_s_key_names_what_it_is_about() {
 /// in it; none only for a card named without taking it (Master:
 /// Discipline) or one stored on a card. A library search, the seat's own
 /// ash heap and another seat's (Trochomancy) are each met; a deeper
-/// sweep's seeds kept: Undele's referendum naming its caller's ash heap
-/// cards (178), a card looked at on top of the library taken to hand
-/// (239).
+/// sweep's seed kept: Undele's referendum naming its caller's ash heap
+/// cards (129); and a card looked at on top of the library taken to hand,
+/// Scrounging's, added to the Trochomancy deck (the catalog deals none).
 #[test]
 fn a_found_card_names_the_zone_it_is_in() {
     use zvtes::decision::Choice;
@@ -216,17 +216,26 @@ fn a_found_card_names_the_zone_it_is_in() {
         .expect("a deck with Necromancy")
         .1;
     *troch.entry("102026".into()).or_default() += 8;
+    let mut scrounge = troch.clone();
+    *scrounge.entry("101700".into()).or_default() += 8;
     let troch = zvtes_host::deck::resolve(0, &troch).expect("Trochomancy's deck");
+    let scrounge = zvtes_host::deck::resolve(0, &scrounge).expect("Scrounging's deck");
     let lists = vec![(troch.crypt.as_slice(), troch.library.as_slice()); 4];
+    let scrounging = vec![(scrounge.crypt.as_slice(), scrounge.library.as_slice()); 4];
     let mut met: HashMap<(Zone, bool), usize> = HashMap::new();
-    let kept = [178, 239].into_iter().filter(|&s| s > seeds);
-    let deck = (seeds + 1..=seeds + 12).map(|s| (s, true));
-    let played = (1..=seeds).chain(kept).map(|s| (s, false)).chain(deck);
-    for (seed, with_troch) in played {
-        let mut e = if with_troch {
-            Engine::with_lists(seed, &lists)
-        } else {
-            engine(seed)
+    let mut looked = 0;
+    let kept = [129].into_iter().filter(|&s| s > seeds);
+    let deck = (seeds + 1..=seeds + 12).map(|s| (s, Some(&lists)));
+    let scrounged = (seeds + 13..=seeds + 24).map(|s| (s, Some(&scrounging)));
+    let played = (1..=seeds)
+        .chain(kept)
+        .map(|s| (s, None))
+        .chain(deck)
+        .chain(scrounged);
+    for (seed, lists) in played {
+        let mut e = match lists {
+            Some(lists) => Engine::with_lists(seed, lists),
+            None => engine(seed),
         };
         let mut agent = RandomLegal::new(seed);
         for _ in 0..20_000 {
@@ -267,6 +276,10 @@ fn a_found_card_names_the_zone_it_is_in() {
                             req.window
                         );
                         *met.entry((z.zone, z.seat == req.seat.0)).or_default() += 1;
+                        looked += usize::from(matches!(
+                            e.interrupt(),
+                            Some(Interrupt::LookedToHand { .. })
+                        ));
                     }
                     let pick = agent.choose(&req);
                     e.choose(pick);
@@ -282,6 +295,7 @@ fn a_found_card_names_the_zone_it_is_in() {
     ] {
         assert!(met.contains_key(&want), "{want:?} never met: {met:?}");
     }
+    assert!(looked > 0, "no card looked at taken to hand");
 }
 
 /// A play's terms naming a card, taking none (Precision, Gramle).

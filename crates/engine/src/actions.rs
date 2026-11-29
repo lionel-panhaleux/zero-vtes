@@ -8513,8 +8513,22 @@ impl Engine {
                 // burns it, blocked with no combat (rules-qa 53.1).
                 cards::BlockRider::BlockerBurnsBloodOrLife(n) => {
                     if self.state.minions[blocker.index()].present() {
-                        let by = Cause::Effect(crate::notes::Source::Minion(acting));
-                        self.caused(by, |e| e.state.burn_blood(blocker, n));
+                        // Its card: the modifier carrying the rider.
+                        let a = self.action.as_ref().expect("its action");
+                        let rides = |&&(_, card, _, mode): &&(MinionId, u16, _, u8)| {
+                            cards::lookup(card).is_some_and(|d| {
+                                d.modes[mode as usize]
+                                    .effects
+                                    .contains(&Effect::IfBlocks(r))
+                            })
+                        };
+                        let &(_, card, copy, _) = a
+                            .resolved_modifiers
+                            .iter()
+                            .find(rides)
+                            .expect("its modifier");
+                        let by = crate::notes::Source::Played { card, copy };
+                        self.caused(Cause::Effect(by), |e| e.state.burn_blood(blocker, n));
                         let v = &self.state.minions[blocker.index()];
                         if v.is_ally() && v.blood == 0 {
                             self.lifeless(blocker);

@@ -18,4 +18,3 @@ Club fork works around, then the API for outside platforms and contributors,
 then the training layer split, the remaining mechanisms, the review leftovers,
 the harness.
 
-- **Re-probe `KEPT`'s seeds on the 18-month roster** (Z-add, 2026-11-29: the catalog's TWDA decks went from 811 to 122, so every host sweep seed deals other decks; `KEPT`'s comment: each seed "re-probed on its own as the catalog changes"; only seed 97 → 523, "no card into an open hand", was redone): each of the other 48 seeds' named causes (731 Trophy: Progeny, 4314 Inceptor, …) reached again by its seed, or by a new seed in its place; `crates/host/tests/keys.rs`'s kept seeds too (178 Undele, 239 look-to-hand: not asserted one by one, Z-add 2026-11-29). Done when every `KEPT` seed in `crates/host/tests/events.rs` and each kept seed in `keys.rs` is shown (`HOST_TRACE=1` or the reducer) to reach its named cause. Docs: none.

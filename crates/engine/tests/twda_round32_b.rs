@@ -368,6 +368,35 @@ fn burning_touch_burns_the_blocker_and_bars_fortitude_prevention() {
     assert_eq!(blood(&e, x), 4 - 1 - 1);
 }
 
+/// Burning Touch [val]'s burn as its bleed is blocked is told by the card,
+/// not the acting vampire.
+#[test]
+fn burning_touch_burn_is_told_by_its_card() {
+    let (mut e, a, x) = duel(&["val"], &[]);
+    hand(&mut e, 0, &["Burning Touch"]);
+    e.notes = Some(Vec::new());
+    let before = e.table();
+    pick(&mut e, bleed(a));
+    pick_when(&mut e, play(0, 1, a));
+    pick_when(&mut e, block(x));
+    request(&mut e);
+    // The burn before combat begins, then the combat's damage.
+    let burns: Vec<_> = noted_changes(&mut e, before)
+        .into_iter()
+        .filter(|&(_, at, n)| at == Err(x) && n == -1)
+        .map(|(cause, ..)| cause)
+        .collect();
+    let touch = find_library("Burning Touch");
+    assert!(
+        matches!(
+            burns[..],
+            [Some(zvtes::notes::Cause::Effect(zvtes::notes::Source::Played { card, .. })), ..]
+                if card == touch
+        ),
+        "{burns:?}"
+    );
+}
+
 /// Burning Touch [VAL]: "Only usable during a bleed action. +1 bleed
 /// (limited)."
 #[test]

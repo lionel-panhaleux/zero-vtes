@@ -6,6 +6,16 @@ server runs.
 `python3 scripts/schema_compat.py` lists what a schema change adds or
 removes; its `--check` fails a removal without a major version.
 
+## 2.41.0
+
+- `card_moves.face_down` also marks a banished vampire back face down
+  within its uncontrolled region, nothing kept (Kaymakli Nightmares
+  shuffling it into the crypt and drawing it out again).
+- Told now: a minion's change of hands while it goes into a contest or
+  stays in one (a Parmenides on its owner's board), a banished vampire
+  influenced back into a contest at once; the reduction takes a minion's
+  kind from the `leaves_play` of one into a contest at once (an imbued).
+
 ## 2.40.0
 
 - `DeckMeasure.recent` (`GET /catalog/taught`) is deprecated: always true,
