@@ -203,11 +203,17 @@ fn a_found_card_names_the_zone_it_is_in() {
     use zvtes::draws::Interrupt;
     use zvtes_api::ids::Zone;
     let seeds: u64 = std::env::var("HOST_SEEDS").map_or(60, |s| s.parse().unwrap());
-    // Another seat's ash heap: Trochomancy's, added to the deck playing it.
+    // Another seat's ash heap: Trochomancy's, added to a deck with
+    // Necromancy.
+    let nec = |id: &String| {
+        zvtes::crypt::CRYPT.iter().any(|c| {
+            c.id.to_string() == *id && c.disciplines.iter().any(|d| d.eq_ignore_ascii_case("nec"))
+        })
+    };
     let mut troch = zvtes_host::catalog()
         .into_iter()
-        .find(|(_, d)| d.contains_key("102026"))
-        .expect("a deck with Trochomancy")
+        .find(|(_, d)| d.keys().any(nec))
+        .expect("a deck with Necromancy")
         .1;
     *troch.entry("102026".into()).or_default() += 8;
     let troch = zvtes_host::deck::resolve(0, &troch).expect("Trochomancy's deck");

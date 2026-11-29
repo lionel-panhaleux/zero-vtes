@@ -422,13 +422,16 @@ type Source = (Option<u32>, Option<u32>);
 /// or target, so a client asking "which ability?" names each by it; two
 /// abilities of one source offered together are told apart by it (Wider
 /// View's transfer and its burn, Dreams of the Sphinx's hand size and its
-/// blood) — never by the English text (docs/protocol.md §7).
+/// blood) — never by the English text (docs/protocol.md §7). Two
+/// abilities of one source are first offered together at seed 109, kept
+/// past the sweep.
 #[test]
 fn an_ability_is_told_apart_from_its_siblings_by_data() {
     // A minion's ability is rare in these random games: 40 seeds.
     let seeds: u32 = std::env::var("HOST_SEEDS").map_or(40, |s| s.parse().unwrap());
+    let kept = [109].into_iter().filter(|&k| k > seeds);
     let mut apart_offered = 0;
-    each_decision(1..=seeds, |seed, d| {
+    each_decision((1..=seeds).chain(kept), |seed, d| {
         // Each (source, ability) offered: its `apart`.
         let mut seen: Vec<(Source, u8, &[Effect])> = Vec::new();
         for o in abilities(d) {
