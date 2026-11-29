@@ -757,7 +757,8 @@ mod tests {
 
     /// `GET /catalog/decks`: the catalog's decks in its order, each with
     /// its kind (the New Blood starters apart from the precons) and title,
-    /// a tournament winner with its archive's id, event and date.
+    /// a tournament winner with its archive's id, event and date, the
+    /// last 18 months' only (owner, 2026-11-28).
     #[tokio::test]
     async fn the_catalog_says_what_each_deck_is() {
         let Json(decks) = catalog_decks().await;
@@ -776,6 +777,17 @@ mod tests {
             (&precon.twda, &precon.event, &precon.date),
             (&None, &None, &None)
         );
+        let months = |d: &str| {
+            let n = |r: std::ops::Range<usize>| d[r].parse::<u32>().unwrap();
+            (n(0..4) * 12 + n(5..7), n(8..10))
+        };
+        let twda: Vec<&str> = decks
+            .iter()
+            .filter(|d| d.kind == zvtes_api::DeckKind::Twda)
+            .map(|d| d.date.as_deref().expect("a TWDA date"))
+            .collect();
+        let (newest, day) = months(twda.iter().max().expect("TWDA decks"));
+        assert!(twda.iter().all(|d| months(d) >= (newest - 18, day.min(28))));
         let bell = decks
             .iter()
             .find(|d| d.name == "Ring that Bell v2.0 (WoN Event 1 2025, 2025-06-15)")
@@ -787,18 +799,12 @@ mod tests {
         assert_eq!(bell.date.as_deref(), Some("2025-06-15"));
         // A title and an event with parentheses of their own.
         let named = |n: &str| decks.iter().find(|d| d.name == n).expect("a TWDA deck");
-        let fistful = named(
-            "Fistful of Salmiakki (Sérgio made me do it) (Fee Stake: Jyväskylä 6, 2024-11-30)",
-        );
-        assert_eq!(fistful.title, "Fistful of Salmiakki (Sérgio made me do it)");
-        assert_eq!(fistful.event.as_deref(), Some("Fee Stake: Jyväskylä 6"));
-        let shadows =
-            named("What we do in the shadows (Liga Chilanga 2024 Jornada 2 (MX), 2024-04-28)");
-        assert_eq!(shadows.title, "What we do in the shadows");
-        assert_eq!(
-            shadows.event.as_deref(),
-            Some("Liga Chilanga 2024 Jornada 2 (MX)")
-        );
+        let kemet = named("Brasília (Kemet) (Six Seven, 2026-07-26)");
+        assert_eq!(kemet.title, "Brasília (Kemet)");
+        assert_eq!(kemet.event.as_deref(), Some("Six Seven"));
+        let apedemak = named("Unnamed (Rage of Apedemak (JOL), 2025-12-15)");
+        assert_eq!(apedemak.title, "Unnamed");
+        assert_eq!(apedemak.event.as_deref(), Some("Rage of Apedemak (JOL)"));
         let starter = decks
             .iter()
             .find(|d| d.name == zvtes::decks::Deck::mini(0).name)
@@ -854,7 +860,7 @@ mod tests {
             names,
             [
                 "Ring that Bell v2.0 (WoN Event 1 2025, 2025-06-15)",
-                "30th Stanislava (TCG Club Year-end event, 2024-12-28)",
+                "Brasília (Kemet) (Six Seven, 2026-07-26)",
             ]
         );
         let titles: Vec<&str> = v["decks"]
@@ -863,7 +869,7 @@ mod tests {
             .iter()
             .map(|d| d["title"].as_str().unwrap())
             .collect();
-        assert_eq!(titles, ["Ring that Bell v2.0", "30th Stanislava"]);
+        assert_eq!(titles, ["Ring that Bell v2.0", "Brasília (Kemet)"]);
         let catalog: HashMap<_, _> = zvtes_host::catalog().into_iter().collect();
         assert_eq!(
             v["decks"][0]["list"],

@@ -51,7 +51,7 @@ fn from() -> u32 {
 /// reductions are asked (1302), a Gehenna rider's pool burn (229: Afifa, The
 /// Herald); and the view paths the events missed: an ally stolen for good (1:
 /// Entrancement), a contested vampire's capacity (5419), Call the Great Beast
-/// become a vampire (2702), an open hand and cards into it (97, 229), a merged
+/// become a vampire (2702), an open hand and cards into it (523, 229), a merged
 /// vampire's traits lost (2979: Valerius Maior, Hell's Fool); and a line
 /// naming no minion: an advanced vampire merged before a view (35), Anathema's
 /// pool (1); and an action its Methuselah's oust ended mid-way (1), one whose
@@ -81,9 +81,9 @@ fn from() -> u32 {
 /// of Unforgiving Heaven's pool (2820), Heather Florent's Edge blood (2461),
 /// Brigitte Gebauer's life (10534).
 const KEPT: [u32; 49] = [
-    47, 66, 76, 97, 123, 137, 143, 168, 178, 183, 229, 234, 251, 273, 298, 305, 310, 353, 373, 375,
-    376, 451, 462, 466, 604, 673, 731, 901, 1183, 1302, 1481, 1548, 1733, 1909, 2355, 2461, 2702,
-    2820, 2926, 2939, 2979, 3402, 4173, 4314, 4724, 5419, 5598, 5922, 10534,
+    47, 66, 76, 123, 137, 143, 168, 178, 183, 229, 234, 251, 273, 298, 305, 310, 353, 373, 375,
+    376, 451, 462, 466, 523, 604, 673, 731, 901, 1183, 1302, 1481, 1548, 1733, 1909, 2355, 2461,
+    2702, 2820, 2926, 2939, 2979, 3402, 4173, 4314, 4724, 5419, 5598, 5922, 10534,
 ];
 
 /// The sweep's seeds: `HOST_SEED_FROM` to `HOST_SEEDS` (40), the kept

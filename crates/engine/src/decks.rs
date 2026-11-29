@@ -1,7 +1,8 @@
 //! Decklists: the 14 full-size V5 precons (the v1 training roster, DESIGN
 //! §3), the 14 New Blood mini-starters, the anniversary decks (reviewed
 //! decklists), joined from the generated crypt and library tables, and the
-//! tournament-winning decks fully in the pool (`twda.rs`).
+//! recent tournament-winning decks fully in the pool (`twda.rs`,
+//! gen_twda.py's `WINDOW_MONTHS`).
 
 use crate::crypt::{ANNIVERSARY_PRECONS, MINI_PRECONS, PRECONS, SABBAT_PRECONS};
 use crate::library::{ANNIVERSARY_LIBRARIES, MINI_LIBRARIES, PRECON_LIBRARIES, SABBAT_LIBRARIES};

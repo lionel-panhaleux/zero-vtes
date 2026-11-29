@@ -5,12 +5,12 @@ pool does to the TWDA corpus, read through gen_twda.py's own rules
 extended in memory, nothing written.
 
 Printed, for the owner to pick the cut:
-- the ceiling: every recent (2025+) deck's missing cards added at once,
-  since more cards can displace kept decks (VERSIONS, SAME_CRYPT,
-  SAME_LIBRARY);
+- the ceiling: every recent deck's (gen_twda.py's window) missing cards
+  added at once, since more cards can displace kept decks (VERSIONS,
+  SAME_CRYPT, SAME_LIBRARY);
 - the greedy steps: from the recent decks missing at most `--bundle` cards,
-  the bundle adding the most recent kept decks per new card, step after
-  step: the cards (by id), kept, recent kept, the cost per recent deck;
+  the bundle adding the most kept decks per new card, step after step: the
+  cards (by id), kept, the cost per kept deck;
 - with `--set NAME` (repeated): each set's missing cards, and what
   completing them does, alone and together;
 - with `--demand FILE` (coverage.py's): the asked ids among the cards
@@ -31,8 +31,6 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import coverage  # noqa: E402  (the demand reader)
 import gen_twda  # noqa: E402
 import krcg  # noqa: E402
-
-RECENT = coverage.RECENT
 
 
 class Pool:
@@ -86,18 +84,18 @@ def main():
     by_id = {c["id"]: c for c in cards}
     banned = {c["id"] for c in cards if c.get("banned")}
     pool = Pool(cards)
-    date = {d["id"]: d["date"] for d in twda}
-    recent = {d["id"] for d in twda if d["date"] >= RECENT}
+    start = gen_twda.window_start(twda)
+    recent = {d["id"] for d in twda if d["date"] >= start}
 
     def measure(extra):
         decks, keep = pool.select(twda, extra)
-        return len(decks), len(keep), len(keep & recent)
+        return len(decks), len(keep)
 
     def missing(d):
         return frozenset(i for i in deck_ids(d) if i not in pool.ids)
 
     base = measure(set())
-    print(f"# Round choice: in the pool {base[0]}, kept {base[1]}, recent ({RECENT}+) kept {base[2]}")
+    print(f"# Round choice: in the pool {base[0]}, kept {base[1]} (decks from {start})")
 
     wanted = [missing(d) for d in twda if d["id"] in recent]
     ceiling = set().union(*wanted) - banned
@@ -113,18 +111,18 @@ def main():
             if not new:
                 continue
             got = measure(extra | new)
-            score = ((got[2] - current[2]) / len(new), got[1])
+            score = (got[1] - current[1]) / len(new)
             if best is None or score > best[0]:
                 best = (score, new, got)
-        if best is None or best[0][0] <= 0:
+        if best is None or best[0] <= 0:
             break
         _, new, current = best
         extra |= new
         chosen.append(sorted(new))
-        cost = len(extra) / max(1, current[2] - base[2])
+        cost = len(extra) / max(1, current[1] - base[1])
         names = ", ".join(krcg.full_name(by_id[i]) for i in sorted(new))
-        print(f"{step:>2}. +{len(new)} ({len(extra)} in all): kept {current[1]}, recent kept "
-              f"{current[2]}, {cost:.1f} cards a recent deck: {names}")
+        print(f"{step:>2}. +{len(new)} ({len(extra)} in all): kept {current[1]}, "
+              f"{cost:.1f} cards a kept deck: {names}")
 
     set_ids = set()
     if sets:

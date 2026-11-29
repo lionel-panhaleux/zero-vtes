@@ -4,7 +4,7 @@
   "measured": "2026-11-06",
   "measure": "the deck at one seat, the served weights on precons at the other three, 4 seats, the served settings, 100 games a deck",
   "decks": [
-    {"name": "30th Stanislava (TCG Club Year-end event, 2024-12-28)", "twda": "11920", "event": "TCG Club Year-end event", "date": "2024-12-28", "recent": true,
+    {"name": "Brasília (Kemet) (Six Seven, 2026-07-26)", "twda": "13446", "event": "Six Seven", "date": "2026-07-26", "recent": true,
      "games": 100, "wins": 18, "vp": 1.1, "vp_share": 0.22},
     {"name": "A deck the catalog no longer ships", "twda": "1", "event": "Gone", "date": "2025-01-01", "recent": true,
      "games": 100, "wins": 2, "vp": 0.2, "vp_share": 0.05},

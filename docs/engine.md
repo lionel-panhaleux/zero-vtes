@@ -5292,9 +5292,10 @@ CryptAlly}`.
   default yet; `Deck::category` (a Sabbat deck's path, else its clan) is
   what a seat draws first.
 - `TWDA` (`twda.rs`, `scripts/gen_twda.py` from KRCG twda.json and the
-  generated tables' `id:` order): every tournament-winning deck whose cards
-  are all in the pool, tournament-legal sizes (crypt 12+, library 60–90),
-  versions capped (`SAME_CRYPT` 25%, `VERSIONS` 3, `SAME_LIBRARY` 50%; the
+  generated tables' `id:` order): every tournament-winning deck of the
+  last `WINDOW_MONTHS` (18, to the archive's newest deck) whose cards are
+  all in the pool, tournament-legal sizes (crypt 12+, library 60–90),
+  versions capped (`SAME_CRYPT` 25%, `VERSIONS` 3, `SAME_LIBRARY` 30%; the
   largest event's winner first, then the newest; generic vampires such as
   Anarch Convert not counted), TWDA order; each a `twda::Decklist`, its
   catalog `name` (`title (event, date)`) beside the archive's own title,

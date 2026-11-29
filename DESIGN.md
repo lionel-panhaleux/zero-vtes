@@ -66,16 +66,18 @@ rounds, set by set (the `add-cards` skill, the cards board).
   full-size precons (Fifth Edition 7 · Anarch 4 · Companion 3, from KRCG's
   precon bundles, `krcg.sets`: 379 unique cards), the reviewed anniversary
   decks (`Deck::anniversary`), the Sabbat V5 precons (`Deck::sabbat`) and the
-  TWDA decks fully in the pool (`Deck::twda`, `scripts/gen_twda.py`),
-  capped at 3 versions of a deck (owner: decks sharing more than 25% of
-  their crypt are the same deck; a precon is its deck's first version; a
-  further version only with a library sharing at most 50% with each kept
-  one). A seat draws a clan uniformly, then a deck of it, and a deck
-  sharing more than 20% of its crypt with one already at the table is
-  redrawn (contests). The New Blood mini-starters are decklist data
-  (`Deck::mini`) outside the roster — half decks, not legal (owner): never
-  trained on; the singles-only cards (Fall of London, Echoes of Gehenna,
-  part of Shadows of Berlin — all the events) are in no precon.
+  TWDA decks of the last 18 months (owner, 2026-11-28; counted back from
+  the archive's newest deck) fully in the pool (`Deck::twda`,
+  `scripts/gen_twda.py`), capped at 3 versions of a deck (owner: decks
+  sharing more than 25% of their crypt are the same deck; a precon is its
+  deck's first version, else the biggest event's winner; a further version
+  only with a library sharing at most 30% with each kept one). A seat
+  draws a clan uniformly, then a deck of it, and a deck sharing more than
+  20% of its crypt with one already at the table is redrawn (contests).
+  The New Blood mini-starters are decklist data (`Deck::mini`) outside the
+  roster — half decks, not legal (owner): never trained on; the
+  singles-only cards (Fall of London, Echoes of Gehenna, part of Shadows of
+  Berlin — all the events) are in no precon.
 - **No V5 tenant**: burn replacement, bidding free-for-alls, torpor
   replacement outside combat (legacy cards serve all three: Reform Body's
   and Guardian Ghoul's burns replaced, Hostile Takeover's and Malkavian Time

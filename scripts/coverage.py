@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Card coverage: the engine pool (the generated `crypt.rs` and `library.rs`
 tables) against the full KRCG card list, by type and by set; the TWDA decks
-fully in the pool and those kept (`twda.rs`, gen_twda.py's rules); and the
-card ids players asked for, most asked first, when a demand file is given.
+of gen_twda.py's window, those fully in the pool and those kept (`twda.rs`,
+gen_twda.py's rules); and the card ids players asked for, most asked first,
+when a demand file is given.
 The cards board's header quotes its summary (add-cards §1 runs it before
 choosing a round).
 
@@ -27,7 +28,6 @@ import krcg  # noqa: E402
 
 SRC = gen_twda.SRC
 CRYPT_TYPES = {"Vampire", "Imbued"}
-RECENT = "2025"  # the owner's metric (2026-10-14): recent decks, 2025 on
 
 
 def is_crypt(card):
@@ -96,13 +96,11 @@ def main():
             print(f"{s['date'][:10]} {name}: {ratio(s['done'], s['n'])}")
 
     decks, keep = gen_twda.select(twda)
-    date = {d["id"]: d["date"] for d in twda}
+    start = gen_twda.window_start(twda)
+    window = [d for d in twda if d["date"] >= start]
     print("\n## TWDA")
-    print(f"decks in the pool: {ratio(len(decks), len(twda))}; kept {len(keep)}")
-    recent = [d for d in twda if d["date"] >= RECENT]
-    recent_in = [d for d in decks if d[5] >= RECENT]
-    recent_kept = [i for i in keep if date[i] >= RECENT]
-    print(f"recent ({RECENT}+): {ratio(len(recent_in), len(recent))} in the pool; kept {len(recent_kept)}")
+    print(f"{len(twda)} decks, {len(window)} from {start}: {ratio(len(decks), len(window))} "
+          f"in the pool; kept {len(keep)}")
 
     print("\n## Demand")
     if not demand_path:
