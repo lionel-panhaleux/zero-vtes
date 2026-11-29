@@ -125,7 +125,7 @@ leaves its `id` out (`know`, projection.ts; owner, 2026-10-26: Magic of
 the Smith's library opened face down).
 
 The deck screen's "Teach the bot" tab (`DeckPanel.vue`; owner,
-2026-10-26) lists `GET /catalog/taught`'s recent decks, the served bot's
+2026-10-26) lists `GET /catalog/taught`'s decks, the served bot's
 weakest first, each with its event, date and measure; a pick is the
 player's deck as a precon is (`getOrImportPrecon`, `twda-<id>`). No
 tab while the server answers 404 (no measure for the served weights) or
