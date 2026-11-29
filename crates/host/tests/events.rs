@@ -79,11 +79,12 @@ fn from() -> u32 {
 /// granting an action (310), and a target out of play (3402: Harass), Unleash
 /// Hell's Fury blocking (901); and the causes: an after-combat gain (1909), Eye
 /// of Unforgiving Heaven's pool (2820), Heather Florent's Edge blood (2461),
-/// Brigitte Gebauer's life (10534).
-const KEPT: [u32; 49] = [
+/// Brigitte Gebauer's life (10534); and a banished vampire sent to its crypt
+/// (498: Kaymakli Nightmares).
+const KEPT: [u32; 50] = [
     47, 66, 76, 123, 137, 143, 168, 178, 183, 229, 234, 251, 273, 298, 305, 310, 353, 373, 375,
-    376, 451, 462, 466, 523, 604, 673, 731, 901, 1183, 1302, 1481, 1548, 1733, 1909, 2355, 2461,
-    2702, 2820, 2926, 2939, 2979, 3402, 4173, 4314, 4724, 5419, 5598, 5922, 10534,
+    376, 451, 462, 466, 498, 523, 604, 673, 731, 901, 1183, 1302, 1481, 1548, 1733, 1909, 2355,
+    2461, 2702, 2820, 2926, 2939, 2979, 3402, 4173, 4314, 4724, 5419, 5598, 5922, 10534,
 ];
 
 /// The sweep's seeds: `HOST_SEED_FROM` to `HOST_SEEDS` (40), the kept

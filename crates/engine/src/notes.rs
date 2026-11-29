@@ -134,6 +134,8 @@ pub struct Ledger {
     pub cards: Vec<Option<CardLedger>>,
     /// Each uncontrolled vampire: its seat, copy and counters.
     pub slots: Vec<(SeatId, CopyId, u8)>,
+    /// The banished ones (face up to every seat), by copy.
+    pub banished: Vec<CopyId>,
     /// Per seat, the seats that see its hand (a bit each: its own, an
     /// open hand's viewers).
     pub hands_seen: Vec<u8>,
@@ -270,6 +272,13 @@ impl Engine {
                         .iter()
                         .map(move |u| (SeatId(s as u8), *u.copy, u.counters))
                 })
+                .collect(),
+            banished: st
+                .seats
+                .iter()
+                .flat_map(|seat| &seat.uncontrolled)
+                .filter(|u| u.banished.is_some())
+                .map(|u| *u.copy)
                 .collect(),
             census: census(self),
             referendum: self.referendum().map(|r| RefLedger {

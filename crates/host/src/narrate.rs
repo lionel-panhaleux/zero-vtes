@@ -439,16 +439,12 @@ fn spot(e: &Engine, l: &Ledger, p: Place, copy: CopyId) -> Spot {
             ALL
         }
         Place::Zone(s, "hand") => l.hands_seen.get(s as usize).copied().unwrap_or(1 << s),
-        Place::Uncontrolled(s) => {
-            let slots = &st.seats[s as usize].uncontrolled;
-            match slots
-                .iter()
-                .any(|u| *u.copy == copy && u.banished.is_some())
-            {
-                true => ALL,
-                false => 1 << s,
-            }
-        }
+        // Banished as the ledger had it: face up, its slot gone since too
+        // (Kaymakli Nightmares sending it to the crypt).
+        Place::Uncontrolled(s) => match l.banished.contains(&copy) {
+            true => ALL,
+            false => 1 << s,
+        },
         Place::Card { id, stored: true }
         | Place::Banished {
             stored: Some(id), ..

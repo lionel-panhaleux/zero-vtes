@@ -554,23 +554,23 @@ sources to the engine's conventions.
   presence, torpor, blood, lock, capacity and title, cards in play with
   their minion, lock, counters and controller (a card that is a minion,
   an ally's or a blocking Fury's, as the minion:
-  `GameState::minion_of_card`), uncontrolled vampires' counters, the
-  census, a referendum under way; a handler running parks the flow as
-  `GameOver`, so a ledger noted then keeps the phase and transfers it
-  left) with what changed it (`Cause`: a cost or an effect, of a card
-  played or in play, a minion, or a rule). The host diffs two ledgers in
-  a row, so a change is told in its place and with its cause. A pool or
-  blood change runs inside a cause: `caused` (a closure, early returns
-  safe), or `begin_cause`/`end_cause` around a stretch with none;
-  `paying` turns the effect under way into its cost; a cause nested
-  inside another names its own source (a cost inside an action's effect,
-  a card's rider inside combat damage). An interrupt keeps the cause it
-  was queued under (`interrupt_causes`, tagged at each cause's bounds),
-  its answer and its settling noted as that cause's; one that is its
-  card's own effect or cost names it in its arm; so does a change made
-  later than its card (an after-combat gain, Fiendish Tongue's
-  discard-phase unlock, Eye of Unforgiving Heaven's pool): the deferred
-  record keeps the card's `Source`. The host sweep
+  `GameState::minion_of_card`), uncontrolled vampires' counters and the
+  banished ones, the census, a referendum under way; a handler running
+  parks the flow as `GameOver`, so a ledger noted then keeps the phase
+  and transfers it left) with what changed it (`Cause`: a cost or an
+  effect, of a card played or in play, a minion, or a rule). The host
+  diffs two ledgers in a row, so a change is told in its place and with
+  its cause. A pool or blood change runs inside a cause: `caused` (a
+  closure, early returns safe), or `begin_cause`/`end_cause` around a
+  stretch with none; `paying` turns the effect under way into its cost;
+  a cause nested inside another names its own source (a cost inside an
+  action's effect, a card's rider inside combat damage). An interrupt
+  keeps the cause it was queued under (`interrupt_causes`, tagged at
+  each cause's bounds), its answer and its settling noted as that
+  cause's; one that is its card's own effect or cost names it in its
+  arm; so does a change made later than its card (an after-combat gain,
+  Fiendish Tongue's discard-phase unlock, Eye of Unforgiving Heaven's
+  pool): the deferred record keeps the card's `Source`. The host sweep
   (`crates/host/tests/events.rs`) fails a `pool` or `blood` event with
   no cause, a cost gained, or a rule moving what it cannot (a transfer
   off the active seat's pool). A strike pair's note is inserted before
