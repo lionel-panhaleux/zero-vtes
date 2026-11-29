@@ -2,26 +2,16 @@
 //! from the bot pool, the precons and the tournament winners the served
 //! weights play well (a measured VP share of `MIN_VP_SHARE` or more; owner,
 //! 2026-11-08), at two seats VEKN's two-player lists (the variant's only
-//! decks, protocol §1), so that no two seats, the human's included, share a
-//! vampire but Anarch Convert and one other at 1–2 copies in each crypt
-//! holding it (owner, 2026-11-28); the draw sharing least when no deal
-//! qualifies.
+//! decks, protocol §1), around every seat's crypt, the human's included,
+//! by `zvtes_host::deck::deal`.
 
-use std::collections::HashMap;
-
-use zvtes::crypt::CRYPT;
 use zvtes::rng::Rng;
 use zvtes_api::{DeckKind, DeckList, GameSpec, Player};
+use zvtes_host::deck::{self, Crypt};
 
 /// The least VP share the served weights take with a tournament winner
 /// for the bots to play it.
 const MIN_VP_SHARE: f64 = 0.15;
-
-/// Shared by any number of seats (its card's text makes it no contest).
-const FREE: &str = "Anarch Convert";
-
-/// Random draws tried before the least-sharing one is kept.
-const TRIES: usize = 256;
 
 /// A deck of the pool: its catalog name and list, and its crypt.
 pub struct Pooled {
@@ -30,18 +20,10 @@ pub struct Pooled {
     crypt: Crypt,
 }
 
-/// A crypt by vampire name (a contest's: advanced and base, every group,
-/// one vampire), its copies.
-type Crypt = HashMap<&'static str, u32>;
-
 fn crypt(list: &DeckList) -> Crypt {
-    let mut out = Crypt::new();
-    if let Ok(d) = zvtes_host::deck::resolve(0, list) {
-        for (i, n) in d.crypt {
-            *out.entry(CRYPT[i as usize].name).or_default() += u32::from(n);
-        }
-    }
-    out
+    deck::resolve(0, list)
+        .map(|d| deck::crypt(&d.crypt))
+        .unwrap_or_default()
 }
 
 /// The bot pool: the catalog's precons, then the measured winners.
@@ -72,26 +54,6 @@ fn pooled(decks: impl Iterator<Item = (String, DeckList)>) -> Vec<Pooled> {
         .collect()
 }
 
-/// What a table's crypts share: the vampires beyond the one allowed, and
-/// the copies shared (the draw sharing least the lowest); none beyond,
-/// the deal qualifies.
-fn sharing(table: &[&Crypt]) -> (usize, u32) {
-    let mut held: HashMap<&str, Vec<u32>> = HashMap::new();
-    for c in table {
-        for (&name, &n) in c.iter() {
-            held.entry(name).or_default().push(n);
-        }
-    }
-    let shared: Vec<&Vec<u32>> = held
-        .iter()
-        .filter(|(&name, h)| name != FREE && h.len() > 1)
-        .map(|(_, h)| h)
-        .collect();
-    let over_two = shared.iter().filter(|h| h.iter().any(|&n| n > 2)).count();
-    let beyond = shared.len().saturating_sub(1) + over_two;
-    (beyond, shared.iter().map(|h| h.iter().sum::<u32>()).sum())
-}
-
 /// Deals every bot seat of `spec` sent with no deck, the others' decks
 /// as sent; each seat's dealt deck by its catalog name.
 pub fn deal(spec: &mut GameSpec, pool: &[Pooled], seed: u64) -> Vec<Option<String>> {
@@ -108,37 +70,13 @@ pub fn deal(spec: &mut GameSpec, pool: &[Pooled], seed: u64) -> Vec<Option<Strin
         .filter(|i| !open.contains(i))
         .map(|i| crypt(&spec.seats[i].deck))
         .collect();
-    let mut rng = Rng::new(seed ^ 0x5EA7_DEA1);
-    let mut best: Option<((usize, u32), Vec<usize>)> = None;
-    for _ in 0..TRIES {
-        let mut order: Vec<usize> = (0..pool.len()).collect();
-        rng.shuffle(&mut order);
-        let mut picked: Vec<usize> = Vec::new();
-        for _ in &open {
-            let table = |extra: usize| {
-                let mut t: Vec<&Crypt> = sent.iter().collect();
-                t.extend(picked.iter().chain([&extra]).map(|&p| &pool[p].crypt));
-                sharing(&t)
-            };
-            let free = order.iter().copied().filter(|p| !picked.contains(p));
-            let pick = free
-                .clone()
-                .find(|&p| table(p).0 == 0)
-                .or_else(|| free.min_by_key(|&p| table(p)))
-                .expect("a bot pool larger than the table");
-            picked.push(pick);
-        }
-        let mut t: Vec<&Crypt> = sent.iter().collect();
-        t.extend(picked.iter().map(|&p| &pool[p].crypt));
-        let cost = sharing(&t);
-        if best.as_ref().is_none_or(|(b, _)| cost < *b) {
-            best = Some((cost, picked));
-        }
-        if best.as_ref().is_some_and(|(b, _)| b.0 == 0) {
-            break;
-        }
-    }
-    let (_, picked) = best.expect("a draw tried");
+    let crypts: Vec<&Crypt> = pool.iter().map(|p| &p.crypt).collect();
+    let picked = deck::deal(
+        &sent,
+        &crypts,
+        open.len(),
+        &mut Rng::new(seed ^ 0x5EA7_DEA1),
+    );
     for (&seat, p) in open.iter().zip(picked) {
         spec.seats[seat].deck = pool[p].list.clone();
         dealt[seat] = Some(pool[p].name.clone());
@@ -150,6 +88,7 @@ pub fn deal(spec: &mut GameSpec, pool: &[Pooled], seed: u64) -> Vec<Option<Strin
 mod tests {
     use super::*;
     use zvtes_api::spec::SeatSpec;
+    use zvtes_host::deck::contest;
 
     fn table(human: &DeckList) -> GameSpec {
         GameSpec {
@@ -192,7 +131,7 @@ mod tests {
             assert_eq!(spec.seats[1].deck, human.list);
             let crypts: Vec<Crypt> = spec.seats.iter().map(|s| crypt(&s.deck)).collect();
             let t: Vec<&Crypt> = crypts.iter().collect();
-            assert_eq!(sharing(&t).0, 0, "around {}: {dealt:?}", human.name);
+            assert_eq!(contest(&t).0, 0, "around {}: {dealt:?}", human.name);
         }
     }
 
@@ -210,7 +149,7 @@ mod tests {
             zvtes_host::deck::playable(0, &spec.seats[0].deck, 2).expect("a two-player deck");
             let crypts: Vec<Crypt> = spec.seats.iter().map(|s| crypt(&s.deck)).collect();
             assert_eq!(
-                sharing(&[&crypts[0], &crypts[1]]).0,
+                contest(&[&crypts[0], &crypts[1]]).0,
                 0,
                 "around {}",
                 human.name
@@ -253,8 +192,8 @@ mod tests {
         assert!(dealt[2].is_none() && dealt[0].is_some() && dealt[3].is_some());
         let crypts: Vec<Crypt> = spec.seats.iter().map(|s| crypt(&s.deck)).collect();
         let t: Vec<&Crypt> = crypts.iter().collect();
-        let (beyond, _) = sharing(&t);
-        let twins = sharing(&[&crypts[1], &crypts[2]]).0;
+        let (beyond, _) = contest(&t);
+        let twins = contest(&[&crypts[1], &crypts[2]]).0;
         assert_eq!(
             beyond, twins,
             "the dealt seats add no sharing to the twins'"

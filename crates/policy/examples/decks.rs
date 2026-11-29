@@ -1,9 +1,10 @@
 //! How a network does with each deck (owner, 2026-10-09: "quite good
 //! with the pure bleed decks, decent with vote decks … really
 //! underperforming with wall/combat or more toolboxy decks"), 4-seat
-//! tables, decks drawn with at most 20% of their crypt shared (as
-//! training draws them), games ending at 75 player turns (the server's
-//! end at the engine's `TURN_LIMIT`, 100). Two measures over the training
+//! tables, decks dealt as the server deals its bot seats (no vampire
+//! contested but the rule's one, `zvtes_host::deck::contest`), games
+//! ending at 75 player turns (the server's end at the engine's
+//! `TURN_LIMIT`, 100). Two measures over the training
 //! precons (V5, anniversary, Sabbat):
 //! - self-play of network A: per deck, the VPs and game wins of its seats
 //!   (the deck under the network's play, against the same play);
@@ -35,6 +36,7 @@ use zvtes::decks::Deck;
 use zvtes::game::{Engine, Step};
 use zvtes::rng::Rng;
 use zvtes::twda::TWDA;
+use zvtes_host::deck::{self, Crypt};
 use zvtes_policy::profiles::NETWORK;
 use zvtes_policy::{Net, NetAgent};
 
@@ -46,21 +48,25 @@ fn precons() -> Vec<Deck> {
         .collect()
 }
 
-/// Four decks, `first` (if any) at a seat drawn uniformly, none sharing
-/// more than 20% of their crypt.
+/// Four decks dealt as the server deals its bot seats
+/// (`zvtes_host::deck::deal`), `first` (if any) at a seat drawn uniformly
+/// and the others dealt around it.
 fn table(rng: &mut Rng, decks: &[Deck], first: Option<usize>) -> (Vec<usize>, usize) {
-    loop {
-        let mut picks: Vec<usize> = (0..4).map(|_| rng.below(decks.len())).collect();
-        let at = rng.below(4);
-        if let Some(d) = first {
-            picks[at] = d;
-        }
-        let clash =
-            (0..4).any(|i| (i + 1..4).any(|j| decks[picks[i]].crypt_share(&decks[picks[j]]) > 0.2));
-        if !clash {
-            return (picks, at);
-        }
-    }
+    let crypts: Vec<Crypt> = decks.iter().map(|d| deck::crypt(d.crypt)).collect();
+    let at = rng.below(4);
+    let sent: Vec<Crypt> = first.iter().map(|&d| crypts[d].clone()).collect();
+    let pool: Vec<usize> = (0..decks.len()).filter(|&d| Some(d) != first).collect();
+    let refs: Vec<&Crypt> = pool.iter().map(|&d| &crypts[d]).collect();
+    let mut dealt = deck::deal(&sent, &refs, 4 - sent.len(), rng)
+        .into_iter()
+        .map(|i| pool[i]);
+    let picks = (0..4)
+        .map(|s| match first {
+            Some(d) if s == at => d,
+            _ => dealt.next().expect("a deck a seat"),
+        })
+        .collect();
+    (picks, at)
 }
 
 /// (VPs in half points, game wins, seats, squared half points) per deck index.
@@ -231,8 +237,6 @@ fn deck_file(path: &str, games: u64) {
                 scope.spawn(move || {
                     let mut rows = Rows::new();
                     for &(d, g) in tasks.iter().skip(t).step_by(threads) {
-                        // The deck last: a seat drawing it again clashes
-                        // with it, so the others are precons.
                         let mut decks = precons();
                         decks.push(Deck::twda(d));
                         let seed = 100_000 + d as u64 * games + g;
@@ -297,7 +301,8 @@ fn deck_file(path: &str, games: u64) {
         measured,
         measure: format!(
             "the deck at one seat drawn uniformly, precons (V5, anniversary, Sabbat) at the \
-             three others, none sharing more than 20% of their crypt; 4 seats, every seat the \
+             three others dealt as the server deals bots, no vampire contested but Anarch Convert \
+             and one other at 1-2 copies; 4 seats, every seat the \
              served bot (temperature {}, its nudges); games ending at 75 player turns; {games} \
              games a deck",
             NETWORK.temperature

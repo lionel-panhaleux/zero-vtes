@@ -1,10 +1,14 @@
 //! Decklists as clients hold them: KRCG card ids and copies (Succubus
 //! Club's `DeckList = Record<KrcgId, number>`; KRCG deck JSON's
-//! `cards[].{id, count}`), resolved against the engine's pool.
+//! `cards[].{id, count}`), resolved against the engine's pool; and the
+//! bots' deal (`contest`, `deal`) the server and the deck measure share.
+
+use std::collections::HashMap;
 
 use zvtes::crypt::CRYPT;
 use zvtes::decks::Deck;
 use zvtes::library::LIBRARY;
+use zvtes::rng::Rng;
 use zvtes::state::{HAND_SIZE, UNCONTROLLED_START};
 use zvtes_api::message::SpecError;
 use zvtes_api::{DeckList, Seat};
@@ -163,6 +167,84 @@ pub fn playable(seat: Seat, list: &DeckList, seats: usize) -> Result<Resolved, S
         two_player_legal(seat, &deck)?;
     }
     Ok(deck)
+}
+
+/// Shared by any number of seats (its card's text makes it no contest).
+const FREE: &str = "Anarch Convert";
+
+/// A crypt by vampire name (a contest's: advanced and base, every group,
+/// one vampire), its copies.
+pub type Crypt = HashMap<&'static str, u32>;
+
+/// A crypt (CRYPT index, copies), by vampire name.
+pub fn crypt(cards: &[(u16, u8)]) -> Crypt {
+    let mut out = Crypt::new();
+    for &(i, n) in cards {
+        *out.entry(CRYPT[i as usize].name).or_default() += u32::from(n);
+    }
+    out
+}
+
+/// What a table's crypts contest (the bots' deal, owner, 2026-11-28: no
+/// two seats share a vampire but Anarch Convert and one other at 1–2
+/// copies in each crypt holding it): the vampires beyond that, and the
+/// copies shared (a draw sharing less the lower); none beyond, the table
+/// qualifies.
+pub fn contest(table: &[&Crypt]) -> (usize, u32) {
+    let mut held: HashMap<&str, Vec<u32>> = HashMap::new();
+    for c in table {
+        for (&name, &n) in c.iter() {
+            held.entry(name).or_default().push(n);
+        }
+    }
+    let shared: Vec<&Vec<u32>> = held
+        .iter()
+        .filter(|(&name, h)| name != FREE && h.len() > 1)
+        .map(|(_, h)| h)
+        .collect();
+    let over_two = shared.iter().filter(|h| h.iter().any(|&n| n > 2)).count();
+    let beyond = shared.len().saturating_sub(1) + over_two;
+    (beyond, shared.iter().map(|h| h.iter().sum::<u32>()).sum())
+}
+
+/// Random draws tried before the least-sharing one is kept.
+const TRIES: usize = 256;
+
+/// `open` decks of `pool` for the seats around the crypts `sent`, each
+/// at most once, contesting nothing beyond the rule (`contest`): the
+/// pool shuffled, each seat its first deck qualifying, the draw sharing
+/// least of `TRIES` when none qualifies.
+pub fn deal(sent: &[Crypt], pool: &[&Crypt], open: usize, rng: &mut Rng) -> Vec<usize> {
+    let mut best: Option<((usize, u32), Vec<usize>)> = None;
+    for _ in 0..TRIES {
+        let mut order: Vec<usize> = (0..pool.len()).collect();
+        rng.shuffle(&mut order);
+        let mut picked: Vec<usize> = Vec::new();
+        for _ in 0..open {
+            let table = |extra: usize| {
+                let mut t: Vec<&Crypt> = sent.iter().collect();
+                t.extend(picked.iter().chain([&extra]).map(|&p| pool[p]));
+                contest(&t)
+            };
+            let free = order.iter().copied().filter(|p| !picked.contains(p));
+            let pick = free
+                .clone()
+                .find(|&p| table(p).0 == 0)
+                .or_else(|| free.min_by_key(|&p| table(p)))
+                .expect("a bot pool larger than the table");
+            picked.push(pick);
+        }
+        let mut t: Vec<&Crypt> = sent.iter().collect();
+        t.extend(picked.iter().map(|&p| pool[p]));
+        let cost = contest(&t);
+        if best.as_ref().is_none_or(|(b, _)| cost < *b) {
+            best = Some((cost, picked));
+        }
+        if best.as_ref().is_some_and(|(b, _)| b.0 == 0) {
+            break;
+        }
+    }
+    best.expect("a draw tried").1
 }
 
 /// The decklist of one of the engine's decks (precons, minis, TWDA).

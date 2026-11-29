@@ -141,15 +141,17 @@ def test_vocabulary_keys_and_deck_families():
     assert pool.n_games == 4
 
 
-def test_tables_avoid_decks_sharing_their_crypt():
+def test_tables_deal_contested_crypts_as_they_come():
+    """Owner, 2026-11-28 ("for training, let's allow for contest between
+    crypts if that happens"): no redraw, a deck drawn twice at a table
+    contests its whole crypt."""
     families = dict(zvtes_py.deck_families())
     pool = zvtes_py.GamePool(64, ["policy"] * 5, seed=2, decks=families["precons"])
     rng = np.random.default_rng(2)
     done = []
     while len(done) < 32:
         done += pool.act(random_actions(pool.observe(), rng))
-    for ep in done:
-        assert len(set(ep["decks"])) == len(ep["decks"]), "a precon twice at a table"
+    assert any(len(set(ep["decks"])) < len(ep["decks"]) for ep in done), "no precon twice in 32 tables: contests redrawn"
 
 
 def test_each_network_reads_its_encoding():
@@ -307,7 +309,7 @@ def test_nudges_bias_their_options_only():
 
 def test_a_seat_given_a_deck_keeps_it():
     """`decks` with None entries: the seats given one keep it, the others
-    are drawn, never sharing much of a crypt with it."""
+    are drawn."""
     pool = zvtes_py.GamePool(4, ["policy"] * 4, seed=5, decks=list(range(14)))
     pool.queue([{"seats": ["net:0", "random", "random", "random"], "decks": [None, 12, None, None]}] * 8)
     rng = np.random.default_rng(5)
@@ -316,5 +318,5 @@ def test_a_seat_given_a_deck_keeps_it():
         # The pool's first games (dealt as it is made) are its default table.
         done += [ep for ep in pool.act(random_actions(pool.observe(), rng)) if ep["seats"][1] == "random"]
     for ep in done:
-        assert ep["decks"][1] == 12 and ep["decks"].count(12) == 1
+        assert ep["decks"][1] == 12
     assert len({ep["decks"][0] for ep in done}) > 1, "the others drawn"

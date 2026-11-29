@@ -109,25 +109,6 @@ impl Deck {
             .chain((0..TWDA.len()).map(Deck::twda))
     }
 
-    /// The share of crypt two decks have in common: shared copies over the
-    /// smaller crypt. Tables avoid seating decks sharing more than 20%
-    /// (owner, 2026-09-28: crippling contests; `crates/py`).
-    pub fn crypt_share(&self, other: &Deck) -> f32 {
-        let shared: u32 = self
-            .crypt
-            .iter()
-            .filter_map(|&(c, n)| {
-                other
-                    .crypt
-                    .iter()
-                    .find(|&&(o, _)| o == c)
-                    .map(|&(_, m)| n.min(m) as u32)
-            })
-            .sum();
-        let size = |d: &Deck| d.crypt.iter().map(|&(_, n)| n as u32).sum::<u32>();
-        shared as f32 / size(self).min(size(other)).max(1) as f32
-    }
-
     /// The deck's clan: the clan with the most crypt copies (ties: the
     /// first in crypt order). Training draws a clan, then a deck of it.
     pub fn clan(&self) -> &'static str {
@@ -216,22 +197,6 @@ mod tests {
         for t in &crate::twda::TWDA {
             assert_eq!(t.name, format!("{} ({}, {})", t.title, t.event, t.date));
         }
-    }
-
-    #[test]
-    fn crypt_share_counts_copies_over_the_smaller_crypt() {
-        let a = Deck::precon(0);
-        assert_eq!(a.crypt_share(&a), 1.0);
-        let b = Deck {
-            name: "half",
-            crypt: &[],
-            library: &[],
-            kind: Kind::Starter,
-        };
-        assert_eq!(a.crypt_share(&b), 0.0);
-        // Distinct precons of one clan share some vampires, others none.
-        let shares: Vec<f32> = (1..14).map(|i| a.crypt_share(&Deck::precon(i))).collect();
-        assert!(shares.iter().all(|&x| (0.0..=1.0).contains(&x)));
     }
 
     #[test]

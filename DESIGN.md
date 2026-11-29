@@ -72,8 +72,9 @@ rounds, set by set (the `add-cards` skill, the cards board).
   sharing more than 25% of their crypt are the same deck; a precon is its
   deck's first version, else the biggest event's winner; a further version
   only with a library sharing at most 30% with each kept one). A seat
-  draws a clan uniformly, then a deck of it, and a deck sharing more than
-  20% of its crypt with one already at the table is redrawn (contests).
+  draws a clan uniformly, then a deck of it, contested crypts dealt as they
+  come (owner, 2026-11-28; the server's bots are dealt none beyond its
+  rule, "Bots on any deck").
   The New Blood mini-starters are decklist data (`Deck::mini`) outside the
   roster — half decks, not legal (owner): never trained on; the
   singles-only cards (Fall of London, Echoes of Gehenna, part of Shadows of
@@ -945,22 +946,22 @@ errors)
   the recent TWDA decks it plays worst; served at `GET /catalog/taught`,
   protocol 2.22.0). `decks.rs --file <served.zvp> <games a deck>`: every TWDA
   deck the engine keeps at one seat, precons (V5, anniversary, Sabbat) at the
-  three others, none sharing more than 20% of their crypt, every seat the
-  served bot (`NETWORK`), games ending at 75 player turns. Written beside the
-  weights as `<served>.decks.json` (a `zvtes_api::DecksMeasure`: their SHA-256
-  — the server serves the file only while it names the weights served — the
-  engine, the day, the measure in a line, and per deck, weakest first, its
-  catalog name, TWDA id, event, date, `recent` (within two years), games, game
-  wins, VP a game and VP share, 0.25 even). It also sets the server's bot pool
-  (owner, 2026-11-08: beside the precons, the TWDA decks with a VP share of at
-  least 0.15, the kept ones since 2026-11-28; a deck the file lacks stays out
-  until measured; dealt to a bot seat sent with no deck, no two seats sharing
-  a vampire but Anarch Convert and one other at 1–2 copies, owner, 2026-11-28;
-  protocol 2.38.0), hence the re-measure when the kept TWDA decks gain one.
-  p17's (2026-11-11 at `b1de838`, 216 decks, 100 games a deck, ~5 h on a
-  shared machine): a TWDA deck at one seat wins 15.1% and takes a VP share of
-  0.18, the decks from 0.005 to 0.71, 75 under 0.10; a deck's win rate at 100
-  games carries about ± 6 points.
+  three others dealt as the server deals its bots (`zvtes_host::deck::deal`),
+  every seat the served bot (`NETWORK`), games ending at 75 player turns.
+  Written beside the weights as `<served>.decks.json` (a
+  `zvtes_api::DecksMeasure`: their SHA-256 — the server serves the file only
+  while it names the weights served — the engine, the day, the measure in a
+  line, and per deck, weakest first, its catalog name, TWDA id, event, date,
+  `recent` (within two years), games, game wins, VP a game and VP share, 0.25
+  even). It also sets the server's bot pool (owner, 2026-11-08: beside the
+  precons, the TWDA decks with a VP share of at least 0.15, the kept ones since
+  2026-11-28; a deck the file lacks stays out until measured; dealt to a bot
+  seat sent with no deck, no two seats sharing a vampire but Anarch Convert and
+  one other at 1–2 copies, owner, 2026-11-28; protocol 2.38.0), hence the
+  re-measure when the kept TWDA decks gain one. p17's (2026-11-11 at `b1de838`,
+  216 decks, 100 games a deck, ~5 h on a shared machine): a TWDA deck at one
+  seat wins 15.1% and takes a VP share of 0.18, the decks from 0.005 to 0.71, 75
+  under 0.10; a deck's win rate at 100 games carries about ± 6 points.
 
 **Settled by measurement** (one line each; the entry or run named holds the
 numbers)

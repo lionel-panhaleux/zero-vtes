@@ -587,32 +587,14 @@ impl GamePool {
         clan[self.rng.below(clan.len())]
     }
 
-    /// A table's decks, drawn from the pool seat by seat (`draw_deck`): a deck sharing
-    /// more than 20% of its crypt with one already seated is redrawn
-    /// (owner, 2026-09-28: crippling contests; the same deck twice shares
-    /// all of it), up to a few tries — a small pool may have to accept one.
-    /// Seats given a deck (`pinned`, one entry a seat) keep it; the
-    /// others are drawn against every deck already chosen, pinned ones too.
+    /// A table's decks, drawn from the pool seat by seat (`draw_deck`),
+    /// contested crypts dealt as they come (owner, 2026-11-28: "good to
+    /// still train on it if needed"). Seats given a deck (`pinned`, one
+    /// entry a seat) keep it.
     fn draw_decks(&mut self, pinned: Vec<Option<usize>>) -> Vec<usize> {
-        let mut out: Vec<usize> = pinned.iter().flatten().copied().collect();
-        let fixed = out.len();
-        for _ in pinned.iter().filter(|d| d.is_none()) {
-            let mut pick = self.draw_deck();
-            for _ in 0..32 {
-                let clash = out
-                    .iter()
-                    .any(|&d| all_decks()[d].crypt_share(&all_decks()[pick]) > 0.2);
-                if !clash {
-                    break;
-                }
-                pick = self.draw_deck();
-            }
-            out.push(pick);
-        }
-        let mut drawn = out.split_off(fixed).into_iter();
         pinned
             .into_iter()
-            .map(|d| d.unwrap_or_else(|| drawn.next().expect("a deck a seat")))
+            .map(|d| d.unwrap_or_else(|| self.draw_deck()))
             .collect()
     }
 

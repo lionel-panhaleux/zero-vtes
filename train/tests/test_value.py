@@ -33,7 +33,7 @@ def test_games_are_counted_as_they_began():
     # never yielded — counted as they end, a long game still running
     # would give its place to a shorter refill.
     policy, critic = nets()
-    ended = [g for g, _, _ in play(policy, critic, CFG, 3, 4, 1, CPU, parallel=2, keep=0.1)]
+    ended = [g for g, _, _ in play(policy, critic, CFG, 3, 4, 4, CPU, parallel=2, keep=0.1)]
     assert sorted(ended) == [0, 1, 2]
     assert ended != sorted(ended), "this seed ends a later game first"
 

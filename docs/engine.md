@@ -5301,9 +5301,8 @@ CryptAlly}`.
   catalog `name` (`title (event, date)`) beside the archive's own title,
   event, date and id, which a deck's `decks::Kind::Twda` carries (beside
   `Precon` and `Starter`, the New Blood minis; the server's
-  `GET /catalog/decks`); `Deck::crypt_share`, `Deck::clan` (most
-  crypt copies); regenerated after a pool change, it picks up the decks
-  the additions complete.
+  `GET /catalog/decks`); `Deck::clan` (most crypt copies); regenerated
+  after a pool change, it picks up the decks the additions complete.
 - `Engine::with_decks(seed, decks)` seats them in order; `Engine::new` draws
   random precons with the same random sequence as before (goldens
   unchanged).
