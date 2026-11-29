@@ -119,16 +119,17 @@ player's deck as a precon is (`getOrImportPrecon`, `twda-<id>`). No
 tab while the server answers 404 (no measure for the served weights) or
 is out of reach.
 
-The bots' decks (`botDeck`, setup.ts; owner, 2026-11-08) are drawn from
-`GET /catalog/decks` by its `kind` and `date`, never by the name: the
-`precon` decks and the `twda` decks of the last six months the served
-bot takes at least 0.15 of the VPs with (`GET /catalog/taught`'s
-`vp_share`; a deck not measured yet, or every one while the server has
-no measure, waits for it), no `starter` (half decks), never the
-player's own; each bot is named by its deck's `title`.
-The recent decks below the floor are left for the players to teach: the
-Teach the bot tab, weakest first, lists them ahead of any the bot plays
-at or above the floor.
+The bots' seats are sent with no deck (setup.ts; owner, 2026-11-28): the
+server deals them, as few vampires shared at the table, the player's
+crypt included, as its pool allows (protocol §10 `POST /games`: the
+precons and the tournament winners the served bot takes at least 0.15 of
+the VPs with). Each bot is named by its deck's `title` in
+`GET /catalog/decks`, found by the answer's `dealt`; the names are kept
+with the tab's seat (`Seat.names`, host.ts), as the server knows only
+the spec's `Bot1`. A fixed deal still sends its bots' decks. The decks
+below the floor are left for the players to teach: the Teach the bot
+tab, weakest first, lists them ahead of any the bot plays at or above
+the floor.
 
 ## Where the owner plays
 

@@ -16,6 +16,4 @@ needs from the fork first, then the fork's remaining interface items, then other
 platforms.
 
 
-- The fork shows protocol 2.28–2.33's view additions it ignores today: a card's `stored` face-down cards (Hukros, hidden to others), a combat side's `second` and `second_strike` (Winged Second), a block's `joint_blocker` (Coterie Tactics). Done when each is drawn on the table or in the combat panel, and logged. Pages: docs/platforms/sc.md.
-
-- **The fork leaves its bots' decks to the server** (owner, 2026-11-28: the bots' crypts not contested with each other nor with the player): after the engine board's "The server deals a bot seat's deck", `setup.ts` sends its bot seats without a deck (a fixed deal still names them) and drops its own pool (`botDeck`: 6 months, a VP share of 0.15: the server's now, its TWDA decks the catalog's), titling each bot from the answer's `dealt` (protocol 2.38.0, 04ef84f; docs/platforms/sc.md:122-128). Done when the fork's spec carries no bot deck and a game starts on sc-bot.krcg.org. Docs: docs/platforms/sc.md.
+- The fork shows protocol 2.28–2.33's view additions it ignores today: a card's `stored` face-down cards (Hukros, hidden to others), a combat side's `second` and `second_strike` (Winged Second), a block's `joint_blocker` (Coterie Tactics); and 2.37–2.39's: `vandal_counters` and the in-play `vandal` (Dominique), `card_moves.face_down` (The Capuchin, Anarch Convert back face down), `enters_play.owner` (Banishment home). Done when each is drawn on the table or in the combat panel, and logged. Pages: docs/platforms/sc.md.
