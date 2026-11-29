@@ -602,7 +602,7 @@ fn effects_of(
             let copy = Some(x.minion(minion));
             let paid = st.minions[minion.index()]
                 .discard_unlock
-                .map_or(0, |(_, n)| n);
+                .map_or(0, |(_, n, _)| n);
             let blood = (paid > 0).then(|| Effect {
                 n: Some(-(paid as i32)),
                 copy,

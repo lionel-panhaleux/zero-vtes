@@ -34,6 +34,10 @@ fn block_window(action: ActionKind) -> (Engine, MinionId, (Vec<Effect>, String))
     let m = e.add_minion(SeatId(0), find_card("Madison"), 4, false);
     e.add_minion(SeatId(0), find_card("Crystal Lynn"), 4, false);
     let z = e.add_minion(SeatId(1), find_card("Donny Kowalczyk"), 4, false);
+    // Numbered copies: a view names only those (the blocker among them).
+    for (i, v) in e.state.minions.iter_mut().enumerate() {
+        v.copy = zvtes::copies::Untracked(CopyId(i as u16 + 1));
+    }
     let senses = find_library("Enhanced Senses");
     e.state.seats[1].hand.put(senses, CopyId::NONE);
     e.state.seats[1].library.put(senses, CopyId::NONE);

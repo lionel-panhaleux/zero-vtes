@@ -9773,12 +9773,16 @@ impl Engine {
             }
             (Interrupt::MayMoveEdgePool { seat, minion }, choice) => {
                 self.interrupts.remove(0);
-                let edge = Cause::Effect(Source::Rule(crate::notes::Rule::Edge));
                 match choice {
+                    // Her own ability takes the Edge's pool: blood by her.
                     Choice::ResolvePrinted { .. } => {
-                        self.caused(edge, |e| e.state.gain_blood(minion, 1));
+                        let heather = Cause::Effect(Source::Minion(minion));
+                        self.caused(heather, |e| e.state.gain_blood(minion, 1));
                     }
-                    _ => self.caused(edge, |e| e.state.gain_pool(seat, 1)),
+                    _ => {
+                        let edge = Cause::Effect(Source::Rule(crate::notes::Rule::Edge));
+                        self.caused(edge, |e| e.state.gain_pool(seat, 1));
+                    }
                 }
             }
             (Interrupt::MayGainHandSize { seat, minion, n }, Choice::ResolvePrinted { .. }) => {

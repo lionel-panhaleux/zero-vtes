@@ -14448,7 +14448,7 @@ impl Engine {
         // discard phase (rules-qa 54.5); Crusade: Rome's, at no blood.
         for m in self.state.minions_of(s) {
             let v = &self.state.minions[m.index()];
-            if v.discard_unlock.is_some_and(|(clan, n)| {
+            if v.discard_unlock.is_some_and(|(clan, n, _)| {
                 v.clan() == Some(clan) && v.ready() && v.locked && v.blood >= n
             }) {
                 options.push(Choice::UnlockForBlood { minion: m });
@@ -14528,11 +14528,12 @@ impl Engine {
                 self.open_phase_rotation(Flow::Discard)
             }
             Choice::UnlockForBlood { minion } => {
-                let paid = self.state.minions[minion.index()]
-                    .discard_unlock
-                    .take()
-                    .map_or(0, |(_, n)| n);
-                self.state.lose_blood(*minion, paid);
+                let unlock = self.state.minions[minion.index()].discard_unlock.take();
+                // Crusade: Rome's at no blood, no card: nothing paid.
+                if let Some((_, paid, crate::copies::Untracked(Some((card, copy))))) = unlock {
+                    let cost = Cause::Cost(Source::Played { card, copy });
+                    self.caused(cost, |e| e.state.lose_blood(*minion, paid));
+                }
                 self.unlock_minion(*minion);
                 self.flow = Flow::Discard;
             }

@@ -421,6 +421,11 @@ impl MinionKind {
     }
 }
 
+/// Fiendish Tongue's unlock (`Minion::discard_unlock`): the clan, the
+/// blood, and the card and copy granting it (its cause, no part of the
+/// game's identity).
+pub type DiscardUnlock = (&'static str, u8, Untracked<Option<(u16, CopyId)>>);
+
 /// A minion in play: a vampire or an ally.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Minion {
@@ -541,8 +546,9 @@ pub struct Minion {
     /// The circle New Blood chose as he entered play (`Minion::circle`).
     pub chosen_circle: Option<&'static str>,
     /// Fiendish Tongue: the clan it must still be and the blood it can burn
-    /// in the next discard phase to unlock (Crusade: Rome's at 0).
-    pub discard_unlock: Option<(&'static str, u8)>,
+    /// in the next discard phase to unlock, and its card and copy, the
+    /// blood's cause (Crusade: Rome's at 0, none).
+    pub discard_unlock: Option<DiscardUnlock>,
     /// Corruption counters, by the Methuselah whose they are; a banished
     /// vampire keeps them (owner, 2026-09-26: rules-qa 25.1).
     pub corruption: Vec<(SeatId, u8)>,
@@ -9027,6 +9033,27 @@ impl GameState {
     /// Does a card on `m` give `modifier`?
     pub fn hosts(&self, m: MinionId, modifier: Modifier) -> bool {
         self.hosted(m).any(|l| l.modifier == modifier)
+    }
+
+    /// The minion card `c` is or was: an ally, a created vampire, the
+    /// Great Beast, a Fury (in play only while it blocks, its card's `body`
+    /// never set).
+    pub fn card_minion(&self, c: CardId) -> Option<MinionId> {
+        self.minions
+            .iter()
+            .position(|m| {
+                matches!(m.kind, MinionKind::Ally { id, .. }
+                    | MinionKind::Created { id, .. }
+                    | MinionKind::GreatBeast { id, .. }
+                    | MinionKind::Fury { id, .. } if id == c)
+            })
+            .map(|i| MinionId(i as u32))
+    }
+
+    /// The minion in play card `c` is (`card_minion`).
+    pub fn minion_of_card(&self, c: CardId) -> Option<MinionId> {
+        self.card_minion(c)
+            .filter(|m| self.minions[m.index()].in_play)
     }
 
     /// The title card on vampire `m` and its title: under a title contest

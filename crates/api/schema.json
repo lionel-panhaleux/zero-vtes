@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "zvtes protocol",
-  "version": "2.38.0",
+  "version": "2.39.0",
   "$defs": {
     "About": {
       "description": "What a choice is about (`Decision::about`): each field given where\nthe purpose (or the terms) has it (docs/protocol.md §5).",
@@ -2508,6 +2508,16 @@
               "format": "uint32",
               "minimum": 0
             },
+            "owner": {
+              "description": "A minion's owner, when not its controller (a vampire banished to\nits last controller's region, Banishment): else the seat of the\nregion it came from, as the view's `owner`.",
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0
+            },
             "seat": {
               "description": "Its controller.",
               "type": "integer",
@@ -2528,6 +2538,10 @@
           "properties": {
             "card": {
               "$ref": "#/$defs/Card"
+            },
+            "face_down": {
+              "description": "From play into an uncontrolled region face down, a new vampire\nthere with nothing kept (The Capuchin, Anarch Convert burned);\nelse a card leaving play for it is banished there, face up.",
+              "type": "boolean"
             },
             "from": {
               "$ref": "#/$defs/ZoneRef2"

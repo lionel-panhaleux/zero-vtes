@@ -88,6 +88,16 @@ impl From<AbilitySource> for Source {
     }
 }
 
+impl crate::cards::PlayCtx {
+    /// The card played, as a cause's source.
+    pub(crate) fn source(&self) -> Source {
+        Source::Played {
+            card: self.card,
+            copy: *self.copy,
+        }
+    }
+}
+
 impl ActionCtx {
     /// What the action is of: its card, the card or vampire granting it,
     /// or its acting minion.
@@ -233,7 +243,8 @@ impl Engine {
                 .iter()
                 .enumerate()
                 .map(|(i, c)| {
-                    (c.present() && c.body.is_none()).then(|| CardLedger {
+                    let minion = || st.minion_of_card(crate::state::CardId(i as u32));
+                    (c.present() && c.body.is_none() && minion().is_none()).then(|| CardLedger {
                         card: c.card,
                         host: c.host,
                         locked: c.locked,

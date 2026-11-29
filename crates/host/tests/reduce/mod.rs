@@ -33,7 +33,7 @@ pub struct Table {
     pub v: TableView,
     /// Each minion's kind and name's number, as its `enters_play` told
     /// them (docs/protocol.md §3: `numbered` on a minion entering play).
-    kinds: HashMap<u32, (MinionKind, Option<u8>)>,
+    kinds: HashMap<u32, (MinionKind, Option<u8>, Option<u8>)>,
     /// Cards told onto a minion or a banished vampire not on the table
     /// yet (it comes next in the same step).
     waiting: HashMap<u32, Vec<Item>>,
@@ -262,10 +262,10 @@ impl Table {
                             } else {
                                 MinionKind::Ally
                             },
-                            |(k, _)| k,
+                            |(k, _, _)| k,
                         );
                         let card = Card {
-                            numbered: card.numbered.or(told.and_then(|(_, n)| n)),
+                            numbered: card.numbered.or(told.and_then(|(_, n, _)| n)),
                             ..card
                         };
                         // A ghoul token is nameless (Absimiliard's Army).
@@ -284,10 +284,13 @@ impl Table {
                             locked: false,
                             contested: false,
                             title: None,
-                            // Out of another seat's uncontrolled region
-                            // (Parmenides to the predator): that seat's.
-                            owner: (from.zone == Zone::Uncontrolled && from.seat != r.seat)
-                                .then_some(from.seat),
+                            // As told, else out of another seat's
+                            // uncontrolled region (Parmenides to the
+                            // predator): that seat's.
+                            owner: told
+                                .and_then(|(_, _, o)| o)
+                                .or((from.zone == Zone::Uncontrolled && from.seat != r.seat)
+                                    .then_some(from.seat)),
                             cards,
                             markers: vec![],
                             traits: vec![],
@@ -476,10 +479,11 @@ impl Table {
             EventKind::EntersPlay {
                 card,
                 minion: Some(kind),
+                owner,
                 ..
             } => {
                 if let Some(c) = card.copy {
-                    self.kinds.insert(c, (*kind, card.numbered));
+                    self.kinds.insert(c, (*kind, card.numbered, *owner));
                     // Back from a contest: unlocked, else told so.
                     if let Some(m) = self.minion_mut(c) {
                         m.kind = *kind;
@@ -529,8 +533,14 @@ impl Table {
                     in_play.remove(i);
                 }
             }
-            EventKind::CardMoves { card, from, to } => {
-                let item = self.take(from, card);
+            EventKind::CardMoves {
+                card,
+                from,
+                to,
+                face_down,
+            } => {
+                // Face down, a new vampire: nothing kept.
+                let item = self.take(from, card).filter(|_| !face_down);
                 self.put(from, to, *card, item);
             }
             // Out of play in a contest: a minion with no title, a card on
@@ -548,9 +558,11 @@ impl Table {
                     m.contested = true;
                     m.title = None;
                     m.capacity = None;
+                    m.traits.clear();
                     m.card.numbered = card.numbered;
-                } else if let Some(x) = self.in_play_mut(*c).filter(|_| !on_contested) {
-                    x.contested = true;
+                } else if let Some(x) = self.in_play_mut(*c) {
+                    // With its minion, unmarked: its own contest over.
+                    x.contested = !on_contested;
                 }
             }
             EventKind::Torpor { minion, enters } => {

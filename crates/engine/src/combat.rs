@@ -947,8 +947,8 @@ pub struct Side {
     /// or life after combat, at any range, not dodged.
     pub after_burn_rider: Option<u8>,
     /// Mercy for the Weak: its strike makes the opposing vampire gain n
-    /// blood after combat, at any range, not dodged.
-    pub after_gain_rider: Option<u8>,
+    /// blood after combat, at any range, not dodged; its card the cause.
+    pub after_gain_rider: Option<(u8, Source)>,
     /// Its strike, resolved, burns it as the combat ends (Escaped Mental
     /// Patient).
     pub burn_self_rider: bool,
@@ -1401,8 +1401,8 @@ pub struct Side {
     /// combat ends strike resolves undodged (Blissful Agony [VAL]).
     pub redirect_rider: Option<MinionId>,
     /// Pool its controller gains if the striker is burned by this strike's
-    /// resolution (Eye of Unforgiving Heaven).
-    pub pool_if_burned: u8,
+    /// resolution (Eye of Unforgiving Heaven), and its card, the cause.
+    pub pool_if_burned: Option<(u8, Source)>,
     /// This strike's damage is unpreventable (Hexe [STR]); of the
     /// unpreventable damage on this side, the aggravated part.
     pub unpreventable_strike: bool,
@@ -2211,7 +2211,7 @@ pub struct CombatCtx {
     pub after_hunt_damage: Vec<(MinionId, u8, bool, MinionId)>,
     /// Games of Instinct: at the end, the only ready combatant gains blood
     /// equal to the opposing vampire's capacity.
-    pub lone_ready_gains_capacity: bool,
+    pub lone_ready_gains_capacity: Option<Source>,
     /// Damage aimed at retainers in this strike pair, waiting for
     /// prevention like the combatants' (Martyr's Resilience).
     pub retainer_pending: Vec<(CardId, u8)>,
@@ -2297,14 +2297,14 @@ pub struct CombatCtx {
     pub after_combat_burn: Vec<(MinionId, u8, MinionId)>,
     /// Mercy for the Weak: blood gained after combat, lost if the combat
     /// continues or another begins (RTR 20020501).
-    pub after_combat_blood: Vec<(MinionId, u8)>,
+    pub after_combat_blood: Vec<(MinionId, u8, Source)>,
     /// Mummify: its striker to torpor after combat, lost alike.
     pub torpor_after_combat: Vec<MinionId>,
     /// Blood or life gained after combat by a minion still ready: n, or
     /// what it lost to damage past the baseline n (Save Face; Imposing
     /// Phantasm: `Side::combat_lost`); kept through a continued round, lost
-    /// to a new combat (rules-qa 65.1).
-    pub after_combat_gain: Vec<(MinionId, u8, bool)>,
+    /// to a new combat (rules-qa 65.1); its card the cause.
+    pub after_combat_gain: Vec<(MinionId, u8, bool, Source)>,
     /// Horrid Reality's weapons, burned (or shuffled back) as this combat
     /// ends, a new one queued or not (LSJ 20020313).
     pub end_fate: Vec<(CardId, bool)>,
@@ -2354,8 +2354,8 @@ pub struct CombatCtx {
     /// ready, the controller of the other burns n pool.
     pub one_ready_burn: Option<(u8, Source)>,
     /// Taunt the Caged Beast [ANI]: at the end of the combat, if only one
-    /// combatant is ready, it gains n blood.
-    pub one_ready_gains: Option<u8>,
+    /// combatant is ready, it gains n blood; its card the cause.
+    pub one_ready_gains: Option<(u8, Source)>,
     /// Pillars Fall: the card put on the acting vampire at the end of the
     /// combat if the opposing vampire is not ready.
     pub put_if_opposing_down: Option<Held>,
@@ -7071,9 +7071,9 @@ impl Engine {
                         c.after_combat_burn.push((c.sides[1 - i].minion, n, from));
                     }
                 }
-                if let Some(n) = c.sides[i].after_gain_rider.take() {
+                if let Some((n, by)) = c.sides[i].after_gain_rider.take() {
                     if !evades[1 - i] {
-                        c.after_combat_blood.push((c.sides[1 - i].minion, n));
+                        c.after_combat_blood.push((c.sides[1 - i].minion, n, by));
                     }
                 }
                 // Blissful Agony [VAL]: undodged (LSJ 20051020); a second
@@ -9063,12 +9063,16 @@ impl Engine {
             }
         }
         // Eye of Unforgiving Heaven: its striker burned by this resolution.
-        for s in &mut c.sides {
-            let n = std::mem::take(&mut s.pool_if_burned);
-            if n > 0 && burned.contains(&s.minion) {
-                self.state.gain_pool(s.seat, n as i32);
-            }
+        let eye: Vec<_> = c
+            .sides
+            .iter_mut()
+            .filter_map(|s| Some((s.seat, s.pool_if_burned.take()?, s.minion)))
+            .filter(|(_, _, m)| burned.contains(m))
+            .collect();
+        for (seat, (n, by), _) in eye {
+            self.caused(Cause::Effect(by), |e| e.state.gain_pool(seat, n as i32));
         }
+        let c = self.combat.as_mut().expect("combat context");
         // A vampire burned by the strike of the opposing weapon (Sword of the
         // Archangel's unlock).
         for i in 0..2 {
@@ -10281,14 +10285,14 @@ impl Engine {
             }
         }
         // Mercy for the Weak: torpid or not (RTR 19970630).
-        for (m, n) in ended.iter().flat_map(|c| c.after_combat_blood.clone()) {
+        for (m, n, by) in ended.iter().flat_map(|c| c.after_combat_blood.clone()) {
             if self.state.minions[m.index()].present() {
-                self.state.gain_blood(m, n);
+                self.caused(Cause::Effect(by), |e| e.state.gain_blood(m, n));
             }
         }
         // Save Face, Imposing Phantasm: a minion still ready, whoever
         // controls it now (ANK 20220525).
-        for (m, n, lost) in ended.iter().flat_map(|c| c.after_combat_gain.clone()) {
+        for (m, n, lost, by) in ended.iter().flat_map(|c| c.after_combat_gain.clone()) {
             let gain = if lost {
                 ended
                     .iter()
@@ -10299,7 +10303,7 @@ impl Engine {
                 n
             };
             if gain > 0 && self.state.minions[m.index()].ready() {
-                self.state.gain_blood(m, gain);
+                self.caused(Cause::Effect(by), |e| e.state.gain_blood(m, gain));
             }
         }
         // Legacy of Power: together, an ally untouched (RTR 19960112).
@@ -10400,11 +10404,12 @@ impl Engine {
                     self.caused(Cause::Effect(card), |e| e.burn_pool_batch(&loss));
                 }
             }
-            if let Some(n) = c.one_ready_gains {
+            if let Some((n, card)) = c.one_ready_gains {
                 let ready = |m: MinionId| self.state.minions[m.index()].ready();
                 let [a, b] = [c.sides[0].minion, c.sides[1].minion];
                 if ready(a) != ready(b) {
-                    self.state.gain_blood(if ready(a) { a } else { b }, n);
+                    let m = if ready(a) { a } else { b };
+                    self.caused(Cause::Effect(card), |e| e.state.gain_blood(m, n));
                 }
             }
             // Pillars Fall: "if the opposing vampire is not ready, you can
@@ -10438,7 +10443,10 @@ impl Engine {
         }
         self.state.leave_combat();
         // Games of Instinct: after the combat (LSJ 20100324).
-        if let Some(c) = ended.as_ref().filter(|c| c.lone_ready_gains_capacity) {
+        if let Some((c, by)) = ended
+            .as_ref()
+            .and_then(|c| c.lone_ready_gains_capacity.map(|by| (c, by)))
+        {
             let [a, b] = [c.sides[0].minion, c.sides[1].minion];
             let ready = |m: MinionId| self.state.minions[m.index()].ready();
             let winner = match (ready(a), ready(b)) {
@@ -10449,7 +10457,7 @@ impl Engine {
             if let Some((w, l)) = winner {
                 if self.state.minions[l.index()].is_vampire() {
                     let n = self.state.capacity_of(l).unwrap_or(0);
-                    self.state.gain_blood(w, n);
+                    self.caused(Cause::Effect(by), |e| e.state.gain_blood(w, n));
                 }
             }
         }
@@ -11052,7 +11060,9 @@ impl Engine {
                 return;
             }
             Effect::TargetGainsAfterCombat(n) => {
-                c.after_combat_gain.push((play.target.minion(), n, false));
+                let by = play.source();
+                c.after_combat_gain
+                    .push((play.target.minion(), n, false, by));
                 return;
             }
             // Each replaced at once (rules-digest §3.22, rules-qa 124.226).
@@ -11422,7 +11432,10 @@ impl Engine {
                         });
                 }
             }
-            Effect::PoolIfStrikerBurned(n) => c.sides[i].pool_if_burned = n,
+            Effect::PoolIfStrikerBurned(n) => {
+                let by = play.source();
+                c.sides[i].pool_if_burned = Some((n, by));
+            }
             Effect::StrengthThisRoundVotes => {
                 c.sides[i].strength_round += self.state.votes_held(actor);
             }
@@ -11886,7 +11899,9 @@ impl Engine {
             }
             Effect::OpposingRegainsLostAfterCombat => {
                 let o = &c.sides[1 - i];
-                c.after_combat_gain.push((o.minion, o.combat_lost, true));
+                let by = play.source();
+                c.after_combat_gain
+                    .push((o.minion, o.combat_lost, true, by));
             }
             Effect::OpposingCardsCostThisRound { strike_cards } => {
                 if self.state.minions[c.sides[1 - i].minion.index()].is_vampire() {
@@ -11922,7 +11937,10 @@ impl Engine {
                 }
             }
             Effect::BurnAfterCombat(n) => c.sides[i].after_burn_rider = Some(n),
-            Effect::OpposingGainsBloodAfterCombat(n) => c.sides[i].after_gain_rider = Some(n),
+            Effect::OpposingGainsBloodAfterCombat(n) => {
+                let by = play.source();
+                c.sides[i].after_gain_rider = Some((n, by));
+            }
             Effect::BurnSelfAtCombatEndIfResolved => c.sides[i].burn_self_rider = true,
             Effect::ContinueAfterCombat { blood, stealth } => {
                 c.sides[i].continue_rider = Some((blood, stealth));

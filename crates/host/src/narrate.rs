@@ -398,6 +398,9 @@ pub struct Spot {
     /// The ledger had this card in play on no minion: still a card to it,
     /// whatever it is now (a minion's body since: Trophy: Progeny).
     pub was_card: bool,
+    /// A card that is a minion there (an ally; a Fury while it blocks, as
+    /// the ledger had it): in the minion's region, not in play.
+    pub minion: bool,
 }
 
 /// Every seat.
@@ -460,6 +463,7 @@ fn spot(e: &Engine, l: &Ledger, p: Place, copy: CopyId) -> Spot {
         on,
         shown,
         was_card: false,
+        minion: false,
     };
     match p {
         Place::Zone(s, _)
@@ -472,7 +476,14 @@ fn spot(e: &Engine, l: &Ledger, p: Place, copy: CopyId) -> Spot {
             let c = CardId(id);
             match (
                 l.cards.get(c.index()).copied().flatten(),
-                e.state.cards[c.index()].body,
+                // The minion it is now, or was in the ledger (a Fury
+                // gone back to a card since).
+                e.state.cards[c.index()].body.or_else(|| {
+                    e.state.card_minion(c).filter(|m| {
+                        e.state.minions[m.index()].in_play
+                            || l.minions.get(m.index()).is_some_and(|x| x.present)
+                    })
+                }),
             ) {
                 // A card in the ledger was no minion yet (one become a
                 // minion since: Call the Great Beast).
@@ -483,7 +494,10 @@ fn spot(e: &Engine, l: &Ledger, p: Place, copy: CopyId) -> Spot {
                         ..at((card.controller, crate::view::Region::Ready), None)
                     },
                 },
-                (None, Some(m)) => at(minion(m), None),
+                (None, Some(m)) => Spot {
+                    minion: true,
+                    ..at(minion(m), None)
+                },
                 (None, None) => at(
                     (e.state.card_controller(c), crate::view::Region::Ready),
                     e.state.cards[c.index()].host,
@@ -662,6 +676,7 @@ pub(crate) fn changes(
     // Come into a contest at once (a second copy influenced out): told
     // contested once on the table.
     let mut contested_in = Vec::new();
+    let mut contested_out = Vec::new();
     for (i, now) in after.minions.iter().enumerate() {
         let m = MinionId(i as u32);
         if gone(e.state.minions[i].owner) {
@@ -683,6 +698,9 @@ pub(crate) fn changes(
                 continue;
             }
             (true, false) => {
+                if e.state.minions[i].contested {
+                    contested_out.push(m);
+                }
                 let fact = Fact::MinionLeaves {
                     minion: m,
                     contested: e.state.minions[i].contested,
@@ -830,8 +848,7 @@ pub(crate) fn changes(
             // told with the minions; moved from its place to the minion's
             // (the census names both by the card).
             (Some(_), None)
-                if e.state.cards[i]
-                    .body
+                if crate::view::face_of(&e.state, i)
                     .is_some_and(|m| e.state.minions[m.index()].present()) =>
             {
                 let card = &e.state.cards[i];
@@ -971,9 +988,16 @@ pub(crate) fn changes(
         // none): nothing moving among them is told, nor a card going with
         // a Methuselah ousted now (`ousted` tells it); one leaving a live
         // place for an earlier ousted owner's is (Disarm burned: gone from
-        // the table, §9).
-        if from == to
-            || seat(from).is_some_and(|s| after.ousted[s.index()])
+        // the table, §9), and one leaving an ousted place for a live seat's
+        // (Agaitas's draw from the prey, removed to its owner).
+        let live = |p: Place| seat(p).is_some_and(|s| !after.ousted[s.index()]);
+        // A card stored on a card changing hands goes with it (§7
+        // `card_moves`), its face to its new controller (Storage Annex
+        // taken by Disputed Territory).
+        let handed = matches!(from, Place::Card { stored: true, .. })
+            && spot(e, before, from, copy).seat != spot(e, after, to, copy).seat;
+        if from == to && !handed
+            || seat(from).is_some_and(|s| after.ousted[s.index()]) && !live(to)
             || seat(to).is_some_and(gone)
         {
             continue;
@@ -1093,16 +1117,18 @@ pub(crate) fn changes(
         }
     }
     // A card come into a contest at once (a unique card put on a minion
-    // while another copy is in play), told contested once on the table,
-    // its counters before (Mr. Winthrop's life: no ledger holds a
-    // contested card's).
+    // while another copy is in play, or back with its minion from the
+    // minion's contest into one of its own: Fame), told contested once on
+    // the table, its counters before (Mr. Winthrop's life: no ledger holds
+    // a contested card's).
     let on_table = |copy: CopyId, census: &[(CopyId, u16, Place)]| {
         census
             .iter()
             .any(|&(k, _, p)| k == copy && matches!(p, Place::Card { .. }))
     };
     for (i, c) in e.state.cards.iter().enumerate() {
-        let new = !matches!(was.get(&c.copy), Some(Place::Card { .. }));
+        let new = !matches!(was.get(&c.copy), Some(Place::Card { .. }))
+            || c.host.is_some_and(|m| minions_in.contains(&m));
         if c.in_play && c.contested && c.body.is_none() && new && on_table(*c.copy, &after.census) {
             let card = CardId(i as u32);
             if c.counters > 0 {
@@ -1116,6 +1142,20 @@ pub(crate) fn changes(
             }
             let fact = Fact::CardLeaves {
                 card,
+                to: None,
+                contested: true,
+            };
+            tell(out, fact, told);
+        }
+    }
+    // A card in its own contest on a minion going into one: its contest
+    // over, out of play with its minion (Pentex(TM) Subversion, its other
+    // copy left alone in play), told leaving with it.
+    for (i, c) in e.state.cards.iter().enumerate() {
+        let with = c.host.is_some_and(|m| contested_out.contains(&m));
+        if with && c.in_play && !c.contested && before.cards.get(i).copied().flatten().is_none() {
+            let fact = Fact::CardLeaves {
+                card: CardId(i as u32),
                 to: None,
                 contested: true,
             };
@@ -1248,6 +1288,109 @@ mod tests {
 
     fn pick(e: &mut Engine, want: Choice) {
         until(e, |r| r.options.iter().position(|o| *o == want));
+    }
+
+    /// The facts of the change `f` makes to the table.
+    fn facts(e: &mut Engine, f: impl FnOnce(&mut Engine)) -> Vec<super::Told> {
+        let before = Mark::of(e);
+        f(e);
+        let after = Mark::of(e).ledger;
+        let mut out = Vec::new();
+        super::changes(
+            e,
+            (&before.ledger, &after),
+            None,
+            true,
+            None,
+            &mut Default::default(),
+            &mut out,
+        );
+        out
+    }
+
+    fn copy(n: u16) -> zvtes::copies::Untracked<zvtes::copies::CopyId> {
+        zvtes::copies::Untracked(zvtes::copies::CopyId(n))
+    }
+
+    /// A card stored on a card changing hands moves with it (protocol §9
+    /// `card_moves`: Storage Annex taken by Disputed Territory).
+    #[test]
+    fn a_card_stored_on_a_card_changing_hands_is_told_with_it() {
+        let mut e = Engine::bare(2);
+        e.add_minion(SeatId(0), find_card("Farah Sarroub"), 4, false);
+        e.add_minion(SeatId(1), find_card("Monica Giovanni"), 4, false);
+        let mut annex = CardInPlay::new(find_library("Storage Annex"), SeatId(1), None, 0);
+        annex.copy = copy(900);
+        annex
+            .stored
+            .put(find_library("Fame"), zvtes::copies::CopyId(901));
+        e.state.cards.push(annex);
+        let i = e.state.cards.len() - 1;
+        let out = facts(&mut e, |e| e.state.cards[i].controller = SeatId(0));
+        assert!(
+            out.iter().any(|t| matches!(
+                t.fact,
+                super::Fact::Zoned { copy, at: [was, now], .. }
+                    if copy == zvtes::copies::CopyId(901)
+                        && (was.seat, now.seat) == (SeatId(1), SeatId(0))
+            )),
+            "{out:?}"
+        );
+    }
+
+    /// A card in its own contest on a minion back from the minion's contest
+    /// is told contested again (Fame, another copy in play).
+    #[test]
+    fn a_card_back_with_its_minion_into_its_own_contest_is_told_contested() {
+        let mut e = Engine::bare(2);
+        let m = e.add_minion(SeatId(0), find_card("Farah Sarroub"), 4, false);
+        e.add_minion(SeatId(1), find_card("Monica Giovanni"), 4, false);
+        let mut fame = CardInPlay::new(find_library("Fame"), SeatId(1), Some(m), 0);
+        fame.copy = copy(902);
+        fame.contested = true;
+        e.state.cards.push(fame);
+        let card = zvtes::state::CardId(e.state.cards.len() as u32 - 1);
+        e.state.minions[m.index()].contested = true;
+        let out = facts(&mut e, |e| e.state.minions[m.index()].contested = false);
+        assert!(
+            out.iter().any(|t| matches!(
+                t.fact,
+                super::Fact::CardLeaves { card: c, contested: true, .. } if c == card
+            )),
+            "{out:?}"
+        );
+    }
+
+    /// A vampire entering play under a Methuselah who is not its owner
+    /// names its owner (a vampire banished to its last controller's region
+    /// and influenced back: Banishment, Uriah Winter).
+    #[test]
+    fn a_minion_entering_under_another_than_its_owner_names_its_owner() {
+        let mut e = Engine::bare(2);
+        e.add_minion(SeatId(0), find_card("Farah Sarroub"), 4, false);
+        let m = e.add_minion(SeatId(1), find_card("Uriah Winter"), 1, false);
+        e.state.minions[m.index()].origin = Some(SeatId(0));
+        e.state.minions[m.index()].in_play = false;
+        let out = facts(&mut e, |e| e.state.minions[m.index()].in_play = true);
+        let decks = crate::numbering::Decks::dealt(&e);
+        let mut viewer = crate::view::Viewer::new(None);
+        let entered: Vec<_> = out
+            .into_iter()
+            .map(|t| super::Told {
+                faces: super::faces(&e),
+                ..t
+            })
+            .filter_map(|t| viewer.event(&e, &decks, &t))
+            .filter_map(|k| match k {
+                zvtes_api::EventKind::EntersPlay {
+                    minion: Some(_),
+                    owner,
+                    ..
+                } => Some(owner),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(entered, [Some(0)]);
     }
 
     /// The cards on a minion going into a contest are told leaving

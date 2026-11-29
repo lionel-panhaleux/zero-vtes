@@ -1327,6 +1327,29 @@ fn taunt_the_caged_beast_pits_prey_against_predator() {
     assert_eq!(blood(&e, p), (4 - 1 + 4).min(cap));
 }
 
+/// Taunt the Caged Beast's end-of-combat blood is told by its card.
+#[test]
+fn taunt_the_caged_beast_gain_is_told_by_its_card() {
+    use zvtes::notes::{Cause, Source};
+    let (mut e, a, p, q) = taunt_table();
+    e.notes = Some(Vec::new());
+    let before = e.table();
+    pick(&mut e, play_at(0, 1, a, Target::Minion(p)));
+    until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+    assert!(e.state.minions[q.index()].in_torpor);
+    let gains: Vec<_> = noted_changes(&mut e, before)
+        .into_iter()
+        .filter(|&(_, at, n)| at == Err(p) && n > 0)
+        .map(|(cause, ..)| cause)
+        .collect();
+    let taunt = find_library("Taunt the Caged Beast");
+    assert!(
+        matches!(gains.as_slice(), [Some(Cause::Effect(Source::Played { card, .. }))]
+            if *card == taunt),
+        "{gains:?}"
+    );
+}
+
 // Shadow Cast [OBL] remembering a set of two Methuselahs: Taunt the Caged
 // Beast, directed at both (rules-qa 71.21), is "an action directed at the
 // same set of Methuselahs" — its stealth offered against the prey's block.

@@ -4572,7 +4572,7 @@ impl Engine {
             // Rome): any time in it, once, the clan read then (rules-qa
             // 69.9, 26.5; Fiendish Tongue's grant at no blood).
             if let Some(clan) = v.may_unlock_at_discard_if.0.take() {
-                v.discard_unlock = Some((clan, 0));
+                v.discard_unlock = Some((clan, 0, crate::copies::Untracked(None)));
             }
             if std::mem::take(&mut v.unlock_at_discard) | forced {
                 self.unlock_minion(MinionId(i as u32));

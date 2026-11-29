@@ -1219,7 +1219,7 @@ impl Game {
         let merged: HashMap<u32, u32> = named
             .iter()
             .filter_map(|(_, k)| match k {
-                Some(EventKind::CardMoves { card, from, to })
+                Some(EventKind::CardMoves { card, from, to, .. })
                     if card.crypt
                         && from.zone == zvtes_api::ids::Zone::Ready
                         && matches!(
@@ -2082,7 +2082,7 @@ mod tests {
         let card = events(&outs)
             .into_iter()
             .find_map(|k| match k {
-                EventKind::CardMoves { card, from, to }
+                EventKind::CardMoves { card, from, to, .. }
                     if from.zone == Zone::Hand && to.zone == Zone::Stored =>
                 {
                     assert_eq!((from.seat, to.seat, to.on), (human, human, Some(on)));

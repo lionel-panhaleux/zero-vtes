@@ -116,7 +116,6 @@ impl Namer<'_> {
     /// stored card's, the card it is on; a card on a minion's, the
     /// minion; a banished vampire's cards', it.
     fn zone_ref(&mut self, p: Place, at: Spot) -> Option<ZoneRef> {
-        let st = &self.e.state;
         let minion = at.region.zone();
         let (zone, on) = match p {
             Place::Zone(..) | Place::Uncontrolled(_) => (zone(p)?, None),
@@ -134,11 +133,7 @@ impl Namer<'_> {
             // the ledger had it in `at`, on its old host (Call the Great
             // Beast) or on none (`was_card`: Trophy: Progeny): told in play
             // there.
-            Place::Card { id, .. }
-                if st.cards[id as usize].body.is_some() && at.on.is_none() && !at.was_card =>
-            {
-                (minion, None)
-            }
+            Place::Card { .. } if at.minion => (minion, None),
             Place::Card { .. } => (Zone::InPlay, at.on.map(|m| self.minion(m))),
             // A merged vampire's base card: on the minion it is now.
             Place::Minion { id, merged: true } => (minion, Some(self.minion(MinionId(id)))),
@@ -299,13 +294,17 @@ impl Namer<'_> {
             Fact::Edge { seat } => EventKind::Edge {
                 seat: seat.map(|s| s.0),
             },
-            Fact::MinionEnters { minion } => EventKind::EntersPlay {
-                card: self.minion_named(minion),
-                seat: st.minions[minion.index()].owner.0,
-                on: None,
-                minion: Some(self.minion_kind(minion)),
-                effect: false,
-            },
+            Fact::MinionEnters { minion } => {
+                let m = &st.minions[minion.index()];
+                EventKind::EntersPlay {
+                    card: self.minion_named(minion),
+                    seat: m.owner.0,
+                    on: None,
+                    minion: Some(self.minion_kind(minion)),
+                    effect: false,
+                    owner: Some(m.owner_seat().0).filter(|&o| o != m.owner.0),
+                }
+            }
             Fact::MinionLeaves {
                 minion,
                 contested,
@@ -411,6 +410,7 @@ impl Namer<'_> {
                 on: on.map(|m| self.minion(m)),
                 minion: None,
                 effect: st.cards[card.index()].effect_only,
+                owner: None,
             },
             Fact::CardLeaves {
                 card,
@@ -442,7 +442,7 @@ impl Namer<'_> {
                     // number told by no `enters_play`): numbered by its name.
                     let minion = match to {
                         Place::Minion { id, merged: false } => Some(MinionId(id)),
-                        Place::Card { id, .. } => st.cards[id as usize].body,
+                        Place::Card { id, stored: false } => st.cards[id as usize].body,
                         _ => None,
                     };
                     if let (Some(m), Some(w)) = (minion, c.copy) {
@@ -460,6 +460,16 @@ impl Namer<'_> {
                         numbered: None,
                     }
                 };
+                let face_down = match (from, to) {
+                    (
+                        Place::Minion { merged: false, .. } | Place::Card { stored: false, .. },
+                        Place::Uncontrolled(s),
+                    ) => st.seats[s as usize]
+                        .uncontrolled
+                        .iter()
+                        .any(|u| *u.copy == copy && u.banished.is_none()),
+                    _ => false,
+                };
                 EventKind::CardMoves {
                     card,
                     from: ZoneRef {
@@ -470,6 +480,7 @@ impl Namer<'_> {
                         slot: into,
                         ..self.zone_ref(to, now)?
                     },
+                    face_down,
                 }
             }
             Fact::Moves { card, on } => EventKind::Moves {

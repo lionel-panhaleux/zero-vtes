@@ -201,9 +201,22 @@ impl Build<'_> {
     }
 
     fn wire(&self, c: CopyId) -> u32 {
-        self.numbering
-            .and_then(|(n, _)| n.get(c))
-            .map_or(u32::MAX, |(w, _)| w)
+        self.known(c).unwrap_or(u32::MAX)
+    }
+
+    /// A copy the viewer numbers: none once it left the viewer's sight (its
+    /// Methuselah ousted: the vampire whose votes still count, the card
+    /// granting the action, its blocker; a target gone: Harass's).
+    fn known(&self, c: CopyId) -> Option<u32> {
+        self.numbering.and_then(|(n, _)| n.get(c)).map(|(w, _)| w)
+    }
+
+    fn known_minion(&self, m: MinionId) -> Option<u32> {
+        self.known(minion_copy(self.st, m.index()))
+    }
+
+    fn known_card(&self, c: CardId) -> Option<u32> {
+        self.known(*self.st.cards[c.index()].copy)
     }
 
     fn table(&self) -> TableView {
@@ -230,7 +243,7 @@ impl Build<'_> {
                     mode: a.card.as_ref().map(|p| mode(p.card, p.mode)),
                     x: a.card.as_ref().map(|p| p.x).filter(|&x| x > 0),
                     source: match a.source {
-                        Some(AbilitySource::Card(c)) => Some(self.card_ref(c)),
+                        Some(AbilitySource::Card(c)) => self.known_card(c),
                         _ => None,
                     },
                     target: self
@@ -239,14 +252,14 @@ impl Build<'_> {
                     bleed_target: a.bleed_target.map(|s| s.0),
                     bleed: (a.kind == Ak::Bleed).then(|| a.bleed_amount(&e.state)),
                     stealth: a.stealth(&e.state),
-                    blocker: blocker.map(|m| self.minion_ref(m)),
+                    blocker: blocker.and_then(|m| self.known_minion(m)),
                     intercept: blocker.map(|m| a.intercept_of(&e.state, m)),
                     joint_blocker: match a.state {
                         ActionState::Attempt(_) => a.joint,
                         ActionState::Blocked(_) => a.joint_blocked.map(|(j, _)| j),
                         _ => None,
                     }
-                    .map(|m| self.minion_ref(m)),
+                    .and_then(|m| self.known_minion(m)),
                     declined: a.declined.iter().map(|s| s.0).collect(),
                     declining: a.declining(&e.state),
                 }
@@ -354,16 +367,12 @@ impl Build<'_> {
                         .iter()
                         .map(|v| {
                             let (source, copy) = match v.source {
-                                Source::Vampire(m) => {
-                                    (VoteSource::Vampire, Some(self.minion_ref(m)))
-                                }
-                                Source::Printed(m) => {
-                                    (VoteSource::Printed, Some(self.minion_ref(m)))
-                                }
+                                Source::Vampire(m) => (VoteSource::Vampire, self.known_minion(m)),
+                                Source::Printed(m) => (VoteSource::Printed, self.known_minion(m)),
                                 Source::Edge(_) => (VoteSource::Edge, None),
                                 Source::Card(_) => (VoteSource::Card, None),
                                 Source::InPlay(c) | Source::Counters(c) | Source::Event(c) => {
-                                    (VoteSource::InPlay, Some(self.card_ref(c)))
+                                    (VoteSource::InPlay, self.known_card(c))
                                 }
                                 Source::Pool(_) => (VoteSource::Pool, None),
                                 Source::Granted(_) => (VoteSource::Granted, None),
@@ -387,14 +396,14 @@ impl Build<'_> {
         Some(match t {
             T::None => return None,
             T::Minion(m) => Target::Card {
-                copy: self.minion_ref(m),
+                copy: self.known_minion(m)?,
             },
             T::Seat(s) => Target::Seat { seat: s.0 },
             // An uncontrolled vampire, by its position in its owner's
             // region: named by its copy when the viewer sees it.
             T::Uncontrolled(_) => return None,
             T::Card(c) => Target::Card {
-                copy: self.card_ref(c),
+                copy: self.known_card(c)?,
             },
         })
     }
@@ -499,8 +508,8 @@ impl Build<'_> {
         v
     }
 
-    /// The cards the seat is playing, then the action's card while it is
-    /// held (until it enters play or returns to hand).
+    /// The cards the seat is playing, then the action's cards while it holds
+    /// them, as the engine's census places them (`copies::census`).
     fn limbo(&self, s: usize) -> Vec<Card> {
         let e = self.e;
         let flight = e.in_flight();
@@ -509,12 +518,17 @@ impl Build<'_> {
             .filter(|p| p.seat.index() == s)
             .map(|p| self.card(*p.copy, p.card, false))
             .collect();
-        let held = e
-            .action()
+        let action = e.action();
+        let lobby = action.and_then(|a| a.lobby.as_ref());
+        let card = action
             .filter(|a| !a.card_entered_play && !a.card_returned)
-            .and_then(|a| a.card.as_ref())
-            .filter(|p| p.seat.index() == s);
-        if let Some(p) = held {
+            .filter(|a| a.lobby.is_none() || a.named_played)
+            .and_then(|a| a.card.as_ref());
+        for p in lobby
+            .into_iter()
+            .chain(card)
+            .filter(|p| p.seat.index() == s)
+        {
             if !flight
                 .iter()
                 .any(|q| q.seat == p.seat && q.card == p.card && q.actor == p.actor)
@@ -670,8 +684,19 @@ impl Build<'_> {
                 .map(|c| self.in_play(c))
                 .collect(),
             markers,
-            traits: traits(st, id),
-            stored: self.pile(&m.stored.0, false),
+            // Out of play in a contest: none, as no title nor capacity.
+            traits: if m.contested { vec![] } else { traits(st, id) },
+            // An ally's or a created minion's cards stored on its card in
+            // play, as on the minion.
+            stored: self
+                .pile(&m.stored.0, false)
+                .into_iter()
+                .chain(
+                    (0..st.cards.len())
+                        .filter(|&c| st.cards[c].in_play && face_of(st, c) == Some(id))
+                        .flat_map(|c| self.pile(&st.cards[c].stored, false)),
+                )
+                .collect(),
         }
     }
 }
@@ -769,15 +794,16 @@ pub(crate) fn minion_face(m: &zvtes::state::Minion) -> (u16, bool) {
 /// Deploy the Hand's target counter, is shown with no copy).
 fn shown_card(st: &GameState, i: usize) -> bool {
     let c = &st.cards[i];
-    c.in_play
-        && (!c.effect_only || c.host.is_none())
-        && c.body.is_none()
-        && !st.minions.iter().any(|m| {
-            m.in_play
-                && matches!(m.kind, Mk::Created { id, .. }
-                    | Mk::GreatBeast { id, .. }
-                    | Mk::Fury { id, .. } if id.index() == i)
-        })
+    c.in_play && (!c.effect_only || c.host.is_none()) && face_of(st, i).is_none()
+}
+
+/// The minion card `i` is: its `body` (an ally's, kept as it leaves
+/// play), else the one in play it is (`GameState::minion_of_card`: a
+/// Fury's card is one only while it blocks, its `body` never set).
+pub(crate) fn face_of(st: &GameState, i: usize) -> Option<MinionId> {
+    st.cards[i]
+        .body
+        .or_else(|| st.minion_of_card(CardId(i as u32)))
 }
 
 pub fn snake(s: &str) -> String {

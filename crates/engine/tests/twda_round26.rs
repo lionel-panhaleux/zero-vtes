@@ -2421,6 +2421,41 @@ fn games_of_instinct_feeds_the_lone_survivor() {
     assert_eq!(blood(&e, a), cap.min(e.state.capacity_of(a).unwrap()));
 }
 
+/// Games of Instinct's capacity of blood is told by its card.
+#[test]
+fn games_of_instinct_gain_is_told_by_its_card() {
+    use zvtes::notes::{Cause, Source};
+    let mut e = game(2);
+    let a = e.add_minion(
+        SeatId(0),
+        textless(
+            |c| c.sect == Some(Sect::Sabbat) && (5..=6).contains(&c.capacity),
+            0,
+        ),
+        1,
+        false,
+    );
+    e.add_minion(SeatId(0), plain("Brujah", 1), 4, false);
+    let t = e.add_minion(SeatId(1), elder(), 0, false);
+    e.add_minion(SeatId(1), plain("Ventrue", 1), 4, false);
+    hand(&mut e, 0, &["Games of Instinct"]);
+    e.notes = Some(Vec::new());
+    let before = e.table();
+    pick_when(&mut e, play_at(0, 0, Some(a), Target::Minion(t)));
+    to_window(&mut e, SeatId(1), WindowLabel::MinionPhase);
+    let gains: Vec<_> = noted_changes(&mut e, before)
+        .into_iter()
+        .filter(|&(_, at, n)| at == Err(a) && n > 1)
+        .map(|(cause, ..)| cause)
+        .collect();
+    let games = find_library("Games of Instinct");
+    assert!(
+        matches!(gains.as_slice(), [Some(Cause::Effect(Source::Played { card, .. }))]
+            if *card == games),
+        "{gains:?}"
+    );
+}
+
 /// Border Skirmish: "Each other Methuselah discards one card at random from
 /// his or her hand, and this anarch unlocks at the end of the turn."
 #[test]

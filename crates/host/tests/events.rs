@@ -69,10 +69,21 @@ fn from() -> u32 {
 /// predator's control as it enters (298: Parmenides), a lasting effect on no
 /// minion entering and burned (1481: Deploy the Hand's target counters), a
 /// combat the game's end cut short (5922); and a banished vampire's card back
-/// in play with the cards stored on it (4314: Inceptor).
-const KEPT: [u32; 35] = [
-    47, 66, 97, 123, 137, 143, 168, 178, 183, 229, 251, 273, 298, 305, 353, 373, 375, 376, 451,
-    462, 604, 673, 731, 1183, 1302, 1481, 1733, 2355, 2702, 2926, 2979, 4173, 4314, 5419, 5922,
+/// in play with the cards stored on it (4314: Inceptor); and the events and
+/// views the per-seed sweep found untold: Charming Lobby in limbo until its
+/// action ends (466), another's card in an ousted hand removed to its owner
+/// (234), the cards stored on an ally's card, numbered as cards (2939), The
+/// Capuchin back face down (4724), a card in its own contest going out with its
+/// minion (5598: Pentex(TM) Subversion), a vampire's path trait while contested
+/// (1548), a copy gone with its ousted Methuselah: a vote's (76), the card
+/// granting an action (310), and a target out of play (3402: Harass), Unleash
+/// Hell's Fury blocking (901); and the causes: an after-combat gain (1909), Eye
+/// of Unforgiving Heaven's pool (2820), Heather Florent's Edge blood (2461),
+/// Brigitte Gebauer's life (10534).
+const KEPT: [u32; 49] = [
+    47, 66, 76, 97, 123, 137, 143, 168, 178, 183, 229, 234, 251, 273, 298, 305, 310, 353, 373, 375,
+    376, 451, 462, 466, 604, 673, 731, 901, 1183, 1302, 1481, 1548, 1733, 1909, 2355, 2461, 2702,
+    2820, 2926, 2939, 2979, 3402, 4173, 4314, 4724, 5419, 5598, 5922, 10534,
 ];
 
 /// The sweep's seeds: `HOST_SEED_FROM` to `HOST_SEEDS` (40), the kept
@@ -615,7 +626,7 @@ impl Stream {
             // A card as the viewer may know it: a back where neither place
             // shows it (a library, a crypt, another's face-down vampires),
             // its face where one plainly does.
-            EventKind::CardMoves { card, from, to } => {
+            EventKind::CardMoves { card, from, to, .. } => {
                 use zvtes_api::ids::Zone as Z;
                 self.moved[0] += 1;
                 self.moved[1] += usize::from(card.id.is_none());

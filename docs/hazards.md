@@ -190,6 +190,12 @@ review finding); one the code or a page now makes impossible leaves it.
   `virtual_source` arm if cards are played from it: an index into
   `cards` from a `PlayCtx::from` that is no card in play panics (a
   Charming Lobby return did, guarded now).
+- A card that is a minion: an ally's, a created vampire's and the Great
+  Beast's card carry `body`, a Fury's never does (its minion names it,
+  `MinionKind::Fury { id }`, and is in play only while it blocks): where a
+  card may be a minion (the notes' ledger, the host's `face_of`), read
+  `GameState::card_minion` / `minion_of_card`, not `body` alone (Unleash
+  Hell's Fury left in `in_play` as it blocked).
 - A layer's `source` is `CardId::NONE` for a layer of no card in play (an
   action's): match the modifier before indexing `cards[l.source]`.
 - While a polling commitment applies, the referendum context is out of

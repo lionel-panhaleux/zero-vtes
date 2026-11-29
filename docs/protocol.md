@@ -18,7 +18,7 @@ is created by one request and played over one WebSocket. Every game is
 recorded, anonymously, and kept two years to train and test the engine
 (§11).
 
-Version **2.38.0**. The types: the models of the
+Version **2.39.0**. The types: the models of the
 [API reference](https://engine.krcg.org/docs), also as
 [JSON Schema](https://engine.krcg.org/schema.json) (2020-12) and
 [TypeScript](https://engine.krcg.org/protocol.ts).
@@ -322,41 +322,43 @@ the previous one, never the engine's state.
   seat's transfers left, during its influence phase), `turns_reversed`?
   (turns go to the right, to each seat's predator: Reversal of Fortunes;
   the prey still to the left).
-- `seats[]`: `name`, `pool`, `vp_halves`, `ousted` (out of the game:
-  ousted, or withdrawn), `withdrawing`? (a withdrawal announced, not
-  broken), `withdrew`? (out by a withdrawal), `edge`, `shattered`? (the
-  pool a shattered counter burns each unlock phase, Shatter the Gate),
-  `prey`, `predator`; zones as cards `{copy?, id?, crypt?, nth?, numbered?}` —
+- `seats[]`: `name`, `pool`, `vp_halves`, `ousted` (out of the game: ousted,
+  or withdrawn), `withdrawing`? (a withdrawal announced, not broken),
+  `withdrew`? (out by a withdrawal), `edge`, `shattered`? (the pool a
+  shattered counter burns each unlock phase, Shatter the Gate), `prey`,
+  `predator`; zones as cards `{copy?, id?, crypt?, nth?, numbered?}` —
   `crypt`, `library` (top last; while the seat searches it, the cards it may
   take show their `id`; the top of its own crypt or library a seat sees,
   Grendel the Worm-Eaten's or Tusk's, shows its `id` and number to that
-  seat), `hand`, `research`? (Research's face-down area: backs
-  to the other seats; zone `research`), `ash_heap`, `removed`, `limbo` (cards
-  being played); an ousted seat's places empty (its cards out of the game);
-  `training[]` (library cards in the uncontrolled region with training counters,
-  Web of Knives Recruit: as `in_play[]`'s, the counters the training's);
-  `uncontrolled[]` (`card`, `counters`, `banished`, `cards`: the cards on a
-  banished vampire, a created one's own its `card`); `ready[]`,
-  `torpor[]` and `incapacitated[]` minions (an imbued that lost its last life,
-  controlled and not ready, its `blood` the life it has gained there since
-  (Rejuvenate): the rulebook's incapacitated region, its own zone
-  `incapacitated`); `in_play[]` (cards on no minion; a lasting effect whose
-  card is in the ash heap, Deploy the Hand's target counter, with no number).
-- Minion: `card`, `kind` (`vampire`, `ally`: a library card, or a crypt
-  one for an imbued raised as an ally (Pressing Flesh), `created`, `token`,
+  seat), `hand`, `research`? (Research's face-down area: backs to the other
+  seats; zone `research`), `ash_heap`, `removed`, `limbo` (cards being
+  played; Charming Lobby until its action ends); an ousted seat's places
+  empty (its cards out of the game); `training[]` (library cards in the
+  uncontrolled region with training counters, Web of Knives Recruit: as
+  `in_play[]`'s, the counters the training's); `uncontrolled[]` (`card`,
+  `counters`, `banished`, `cards`: the cards on a banished vampire, a
+  created one's own its `card`); `ready[]`, `torpor[]` and `incapacitated[]`
+  minions (an imbued that lost its last life, controlled and not ready, its
+  `blood` the life it has gained there since (Rejuvenate): the rulebook's
+  incapacitated region, its own zone `incapacitated`); `in_play[]` (cards on
+  no minion; a lasting effect whose card is in the ash heap, Deploy the
+  Hand's target counter, with no number).
+- Minion: `card`, `kind` (`vampire`, `ally`: a library card, or a crypt one
+  for an imbued raised as an ally (Pressing Flesh), `created`, `token`,
   `imbued`: a crypt card as a mortal ally, its `blood` its life), `name`,
-  `blood`, `capacity`, `locked`, `contested`, `title` (id), `owner`,
-  `cards[]` (in play on it), `markers[]` (`kind`, `seat`, `n`, `card`),
-  `traits[]` (`black_hand`, `infernal`, `red_list`, `blood_cursed`,
-  `scarce`, `sterile`, `seraph`, `path_of_caine`, `path_of_cathari`,
-  `path_of_death_and_the_soul`, `path_of_power_and_the_inner_voice`: as
-  they stand, Black Hand gained, infernal made and a path followed
-  included; a Red List minion marked this turn carries a
-  `red_list_mark` marker, its `seat` the marking Methuselah; a minion out
-  of play with its cards, an `out_of_play` one; one contested yet in play,
-  a `contested` one, its `contested` field false: a two-player game, §1),
-  `stored[]` (cards stored on it face down, Hukros: hidden to the other
-  seats, top last).
+  `blood`, `capacity`, `locked`, `contested`, `title` (id), `owner` (its
+  card's Methuselah, when not its controller), `cards[]` (in play on it),
+  `markers[]` (`kind`, `seat`, `n`, `card`), `traits[]` (`black_hand`,
+  `infernal`, `red_list`, `blood_cursed`, `scarce`, `sterile`, `seraph`,
+  `path_of_caine`, `path_of_cathari`, `path_of_death_and_the_soul`,
+  `path_of_power_and_the_inner_voice`: as they stand, Black Hand gained,
+  infernal made and a path followed included, none while it is contested; a
+  Red List minion marked this turn carries a `red_list_mark` marker, its
+  `seat` the marking Methuselah; a minion out of play with its cards, an
+  `out_of_play` one; one contested yet in play, a `contested` one, its
+  `contested` field false: a two-player game, §1), `stored[]` (cards stored
+  on it face down, Hukros, or on an ally's card, Shadow Court Satyr: hidden
+  to the other seats, top last).
 - `action`: `seat`, `acting`, `kind` (`bleed`, `hunt`, …, `card`), `step`
   (`announced`, `open`, `attempt`, `declined`, `would_succeed`,
   `blocked`, `after_combat`, `resolved`, `diablerie`: the cards played
@@ -369,6 +371,8 @@ the previous one, never the engine's state.
   `declined`, `declining` (the attempt under way is short of the stealth and its
   Methuselah passed: blocks are not declined yet, and it declines unless
   the table helps the attempt before the round ends, rules-qa 82.1).
+  A copy gone from the viewer's sight (with its ousted Methuselah: the card
+  granting the action, a blocker; a target out of play) is none.
   `acting` is a minion on the table: the action ends (`action_ends`,
   `ousted`) once its Methuselah is ousted, mid-way too (a cost paying
   the last pool: rules-qa 51.5), and the effects under way
@@ -388,7 +392,8 @@ the previous one, never the engine's state.
 - `referendum`: `caller`, `step` (`terms`, `polling`, `shortfall`),
   `calling`, `card`, `votes_for`, `votes_against`, `terms` (`seats`,
   `cards`, `clan`, `allocated`), every `vote` cast (`seat`, `source`,
-  `copy`, `favor`, `n`, `canceled`). A vote counted per something (ready
+  `copy`: none once gone with its ousted Methuselah, its votes still
+  counted, `favor`, `n`, `canceled`). A vote counted per something (ready
   Anarchs, counters, Red List minions) is counted again until the tally:
   its `n`, and the totals, are the count now, not the count at the cast.
 
@@ -644,9 +649,9 @@ card is in the ash heap (a marker on its minion, §6), no copy of its own.
 | `canceled` | `seat`, `card`: a card played canceled (still played: to the ash heap) |
 | `pool` | `seat`, `delta`, `pool`, `cause`? |
 | `blood` | `minion`, `delta`, `blood` (an ally's life), `cause`? |
-| `enters_play` | `card`, `seat` (its controller), `on`?, `minion`? (its kind, for a minion), `effect`? |
+| `enters_play` | `card`, `seat` (its controller), `on`?, `minion`? (its kind, for a minion), `effect`?, `owner`? (a minion's owner when not its controller: a vampire banished to its last controller's region, Banishment, and influenced back) |
 | `moves` | `card`, `on`?, `effect`? |
-| `card_moves` | `card` (as the recipient may know it: a back, `{}`, where neither place shows it), `from`, `to` (`{seat, zone, on?}`: `zone` a §6 place, `stored` on a card or a minion (Hukros), `training`; `on` the card or minion it is stored on, the minion it is on, a banished vampire's slot its cards are with, the minion a merged vampire's card is now): every card's move between places, in play included (drawn, discarded, played into limbo, entering or leaving play, a card on a minion moved to another, a card or minion changing hands, a merge: the base card onto its minion, in no view's list; a vampire moved within its uncontrolled region, a reshuffle's); `seat` the place's holder as it moved (a zone's seat, a card's controller, a minion's, the minion's for a card on it); `slot`, in an uncontrolled region: `from`'s which of its cards left (a face-down one's too), `to`'s where it goes, each from the first, the moves told before applied |
+| `card_moves` | `card` (as the recipient may know it: a back, `{}`, where neither place shows it), `from`, `to` (`{seat, zone, on?}`: `zone` a §6 place, `stored` on a card or a minion (Hukros), `training`; `on` the card or minion it is stored on, the minion it is on, a banished vampire's slot its cards are with, the minion a merged vampire's card is now): every card's move between places, in play included (drawn, discarded, played into limbo, entering or leaving play, a card on a minion moved to another, a card or minion changing hands (the cards stored on a card with it, their faces to its new controller: Storage Annex), a merge: the base card onto its minion, in no view's list; a vampire moved within its uncontrolled region, a reshuffle's); `seat` the place's holder as it moved (a zone's seat, a card's controller, a minion's, the minion's for a card on it); `slot`, in an uncontrolled region: `from`'s which of its cards left (a face-down one's too), `to`'s where it goes, each from the first, the moves told before applied; `face_down`? (from play into an uncontrolled region face down, a new vampire there with nothing kept: The Capuchin, Anarch Convert burned) |
 | `leaves_play` | `card`, `to`? (the zone it went to), `minion`? (its kind), `contested`? (into a contest: a vampire, a unique card, or the cards on a contested minion with it, each told `enters_play` again as the contest resolves in its favor; with no `to` and not contested, out of play with its minion: Descent into Darkness, its `out_of_play` marker, `enters_play` again on return), `effect`?, `seat`? (an effect on no minion, Deploy the Hand's target counter: the seat whose `in_play` it leaves) |
 | `torpor` | `minion`, `enters` |
 | `incapacitated` | `minion`, `enters`: an imbued into the incapacitated region (true) or out of it |
@@ -717,10 +722,12 @@ tests hold every view to it. What it applies:
   counters, a card in play its own, a minion its own), a hidden place (a
   library, a crypt, another seat's hand but while a `hand` event told it
   `open`) shows it as a back, its face told or not; an uncontrolled vampire
-  comes into play with its counters as blood (into another seat's ready
-  region, Parmenides to the predator: its region's seat its `owner`), a
-  minion or card leaving play into the uncontrolled region is banished there
-  (face up), a minion taken keeps its `owner`, a card onto a minion is in its
+  comes into play with its counters as blood (its `owner` its
+  `enters_play`'s, else its region's seat when not its controller's:
+  Parmenides to the predator), a minion or card leaving play into the
+  uncontrolled region is banished there (face up), but one told
+  `face_down`, a new vampire there with nothing kept (The Capuchin), a
+  minion taken keeps its `owner`, a card onto a minion is in its
   `cards`; a merge makes the minion the base vampire's under the advanced
   card (the advanced card's counters burned), its `numbered` the move's;
 - a minion or card coming into play (or back from a contest, or into
@@ -733,10 +740,12 @@ tests hold every view to it. What it applies:
   Absimiliard's Army; its kind its `enters_play`'s, its `numbered` its
   move's or its `enters_play`'s);
 - a contest: `leaves_play` `contested` puts a minion out of play there (no
-  title nor capacity while it lasts) or a card in its own contest
+  title, capacity nor traits while it lasts) or a card in its own contest
   (`contested`; the cards on a contested minion are out of play with it,
-  unmarked), told after its move when it comes into the contest at once (a
-  second copy influenced out, a unique card played); `enters_play` ends it;
+  unmarked: one in its own contest told so as its minion goes, its own
+  contest over), told after its move when it comes into the contest at
+  once (a second copy influenced out, a unique card played, a card back
+  with its minion into a contest of its own); `enters_play` ends it;
 - the rest by the event of its field: `pool`, `blood`, `torpor` (ready or in
   torpor), `incapacitated` (ready or incapacitated), `locked` (a card or
   minion in a contest too), `counters` (a card's, in training too; a slot by

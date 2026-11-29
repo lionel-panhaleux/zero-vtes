@@ -1070,6 +1070,31 @@ fn mercy_for_the_weak_ends_combat_and_feeds_the_opponent_after() {
     assert_eq!((blood(&e, a), blood(&e, x)), (6 - 2, 2 + 1));
 }
 
+/// Mercy for the Weak's after-combat blood is told by its card.
+#[test]
+fn mercy_for_the_weak_gain_is_told_by_its_card() {
+    use zvtes::notes::{Cause, Source};
+    let (mut e, a, x) = duel(&[], &[]);
+    e.state.minions[x.index()].blood = 2;
+    hand(&mut e, 0, &["Mercy for the Weak"]);
+    e.notes = Some(Vec::new());
+    let before = e.table();
+    fight(&mut e, a, x);
+    pick_when(&mut e, play(0, 0, a));
+    finish(&mut e);
+    let gains: Vec<_> = noted_changes(&mut e, before)
+        .into_iter()
+        .filter(|&(_, at, n)| at == Err(x) && n > 0)
+        .map(|(cause, ..)| cause)
+        .collect();
+    let mercy = find_library("Mercy for the Weak");
+    assert!(
+        matches!(gains.as_slice(), [Some(Cause::Effect(Source::Played { card, .. }))]
+            if *card == mercy),
+        "{gains:?}"
+    );
+}
+
 /// Mercy for the Weak: "more blood than the opposing vampire", compared
 /// as it is played, before its 2 blood (LSJ 20000821): A 3 against X 2
 /// offered; A 2 against X 2 never; never against an ally.

@@ -427,13 +427,38 @@ fn fiendish_tongue_bleeds_and_unlocks_a_tzimisce_later() {
     let (mut e, _, _) = table(LAWBRINGER);
     let brujah = MinionId(1);
     e.state.minions[brujah.index()].locked = true;
-    e.state.minions[brujah.index()].discard_unlock = Some(("Tzimisce", 1));
+    e.state.minions[brujah.index()].discard_unlock =
+        Some(("Tzimisce", 0, zvtes::copies::Untracked(None)));
     hand(&mut e, 0, &["Abbot"]);
     never_offered_until(
         &mut e,
         SeatId(1),
         WindowLabel::MinionPhase,
         Choice::UnlockForBlood { minion: brujah },
+    );
+}
+
+/// Fiendish Tongue's discard-phase unlock is paid as its card's cost.
+#[test]
+fn fiendish_tongue_unlock_blood_is_told_by_its_card() {
+    use zvtes::notes::{Cause, Source};
+    let (mut e, lawbringer, _) = table(LAWBRINGER);
+    hand(&mut e, 0, &["Fiendish Tongue", "Abbot"]);
+    pick(&mut e, play(0, 0, lawbringer));
+    until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+    e.notes = Some(Vec::new());
+    let before = e.table();
+    pick_when(&mut e, Choice::UnlockForBlood { minion: lawbringer });
+    let paid: Vec<_> = noted_changes(&mut e, before)
+        .into_iter()
+        .filter(|&(_, at, _)| at == Err(lawbringer))
+        .map(|(cause, ..)| cause)
+        .collect();
+    let tongue = find_library("Fiendish Tongue");
+    assert!(
+        matches!(paid.as_slice(), [Some(Cause::Cost(Source::Played { card, .. }))]
+            if *card == tongue),
+        "{paid:?}"
     );
 }
 

@@ -1,6 +1,6 @@
-/* zvtes protocol 2.38.0 (docs/protocol.md): generated from
+/* zvtes protocol 2.39.0 (docs/protocol.md): generated from
  * crates/api/schema.json by scripts/gen_ts.py, do not edit. */
-export const PROTOCOL_VERSION = '2.38.0'
+export const PROTOCOL_VERSION = '2.39.0'
 
 /**
  * A command as sent: an optional client id, echoed by an `error` it
@@ -836,11 +836,23 @@ export type Event = {
         /** A minion, of this kind (not a card on the table). */
         minion?: MinionKind | null
         on?: number | null
+        /**
+         * A minion's owner, when not its controller (a vampire banished to
+         * its last controller's region, Banishment): else the seat of the
+         * region it came from, as the view's `owner`.
+         */
+        owner?: number | null
         /** Its controller. */
         seat: number
     }
     | {
         card: Card
+        /**
+         * From play into an uncontrolled region face down, a new vampire
+         * there with nothing kept (The Capuchin, Anarch Convert burned);
+         * else a card leaving play for it is banished there, face up.
+         */
+        face_down?: boolean
         from: ZoneRef2
         kind: 'card_moves'
         to: ZoneRef2

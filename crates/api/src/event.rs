@@ -147,6 +147,11 @@ pub enum EventKind {
         /// its minion), not a card of its own: no copy.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         effect: bool,
+        /// A minion's owner, when not its controller (a vampire banished to
+        /// its last controller's region, Banishment): else the seat of the
+        /// region it came from, as the view's `owner`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        owner: Option<Seat>,
     },
     /// A card moves from a place to another: drawn, discarded, played
     /// into limbo, burned from a library, stored on a card, into play or
@@ -156,6 +161,11 @@ pub enum EventKind {
         card: Card,
         from: ZoneRef,
         to: ZoneRef,
+        /// From play into an uncontrolled region face down, a new vampire
+        /// there with nothing kept (The Capuchin, Anarch Convert burned);
+        /// else a card leaving play for it is banished there, face up.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        face_down: bool,
     },
     /// A card in play moves to another minion (or off one).
     Moves {

@@ -3,7 +3,7 @@
 use zvtes_api::event::{
     ActionOutcome, ActionRef, Cause, CauseKind, CauseRule, EventKind, ReferendumOutcome,
 };
-use zvtes_api::ids::{ActionKind, MarkerKind, Range, StrikeKind};
+use zvtes_api::ids::{ActionKind, MarkerKind, Range, StrikeKind, Zone};
 use zvtes_api::view::{Marker, Strike};
 
 use crate::Names;
@@ -181,10 +181,19 @@ pub fn event(e: &EventKind, n: &Names) -> Option<String> {
             card,
             minion,
             contested,
+            to,
             ..
         } => match (minion, card.copy) {
             (Some(_), Some(c)) if *contested => format!("{} is contested", n.minion(c)),
-            (Some(_), Some(c)) => format!("{} is burned", n.minion(c)),
+            (Some(_), Some(c)) => {
+                let how = match to {
+                    Some(Zone::AshHeap) => "is burned",
+                    Some(Zone::Uncontrolled) => "goes to the uncontrolled region",
+                    Some(Zone::Removed) => "is removed from the game",
+                    _ => "leaves play",
+                };
+                format!("{} {how}", n.minion(c))
+            }
             _ => format!("{} leaves play", n.card(card)),
         },
         EventKind::Torpor { minion, enters } => {
@@ -500,6 +509,7 @@ mod tests {
             },
             from: at(Zone::Uncontrolled, Some(0)),
             to: at(Zone::Ready, None),
+            face_down: false,
         });
         assert_eq!(n.minion(7), "Lucian (2)");
         n.hear(&EventKind::EntersPlay {
@@ -508,8 +518,50 @@ mod tests {
             on: None,
             minion: None,
             effect: false,
+            owner: None,
         });
         assert_eq!(n.minion(9), "Torn Signpost");
+    }
+
+    // A minion leaving play is told by where it goes: burned to the ash
+    // heap, else to the uncontrolled region (The Capuchin) or out of the
+    // game.
+    #[test]
+    fn a_minion_leaving_play_is_told_by_where_it_goes() {
+        use zvtes_api::ids::Zone;
+        let cards = Two;
+        let mut n = Names::new(&cards);
+        n.hear(&EventKind::EntersPlay {
+            card: Card {
+                crypt: true,
+                ..card(1, Some(7))
+            },
+            seat: 0,
+            on: None,
+            minion: Some(MinionKind::Vampire),
+            effect: false,
+            owner: None,
+        });
+        let leaves = |to| {
+            let e = EventKind::LeavesPlay {
+                card: Card {
+                    crypt: true,
+                    ..card(1, Some(7))
+                },
+                to: Some(to),
+                minion: Some(MinionKind::Vampire),
+                contested: false,
+                effect: false,
+                seat: None,
+            };
+            super::event(&e, &n).expect("told")
+        };
+        assert_eq!(leaves(Zone::AshHeap), "Lucian is burned");
+        assert_eq!(
+            leaves(Zone::Uncontrolled),
+            "Lucian goes to the uncontrolled region"
+        );
+        assert_eq!(leaves(Zone::Removed), "Lucian is removed from the game");
     }
 
     // A round's line keeps the strike's damage apart from the rest (its
@@ -528,6 +580,7 @@ mod tests {
             on: None,
             minion: Some(MinionKind::Vampire),
             effect: false,
+            owner: None,
         });
         let hands = Strike {
             kind: StrikeKind::Hand,
@@ -596,6 +649,7 @@ mod tests {
             on: None,
             minion: Some(MinionKind::Vampire),
             effect: false,
+            owner: None,
         });
         let told = |e: EventKind| super::event(&e, &n).expect("told");
         assert_eq!(
@@ -605,6 +659,7 @@ mod tests {
                 on: Some(7),
                 minion: None,
                 effect: true,
+                owner: None,
             }),
             "Torn Signpost's effect begins on Lucian"
         );
@@ -635,6 +690,7 @@ mod tests {
                 on: Some(7),
                 minion: None,
                 effect: false,
+                owner: None,
             }),
             "Torn Signpost comes into play on Lucian"
         );

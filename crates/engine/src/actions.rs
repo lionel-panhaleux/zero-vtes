@@ -5406,8 +5406,9 @@ impl Engine {
                     // Brigitte Gebauer: her last life a side effect, no
                     // minion's burn (LSJ 20090922, ANK 20181022).
                     for (m, n) in burns {
+                        let own = Cause::Effect(crate::notes::Source::Minion(m));
                         if self.state.minions[m.index()].present()
-                            && self.state.burn_blood_or_life(m, n)
+                            && self.caused(own, |e| e.state.burn_blood_or_life(m, n))
                         {
                             self.burn_minion(m);
                         }
@@ -5485,6 +5486,7 @@ impl Engine {
     /// an action's resolution began); the unlocks for blood they grant
     /// after it.
     fn combat_riders(&mut self, riders: &[Rider]) -> Vec<(MinionId, u8)> {
+        let action = self.action.as_ref().map(|a| a.cause_source());
         let c = self.combat.as_mut().expect("combat");
         let mut unlocks = Vec::new();
         let mut barred = Vec::new();
@@ -5558,7 +5560,9 @@ impl Engine {
                 cards::BlockRider::UncontrolledBloodIfWon { clan, n } => {
                     c.won_uncontrolled_blood = Some((m, clan, n))
                 }
-                cards::BlockRider::LoneReadyGainsCapacity => c.lone_ready_gains_capacity = true,
+                cards::BlockRider::LoneReadyGainsCapacity => {
+                    c.lone_ready_gains_capacity = Some(action.expect("its action"))
+                }
                 // In order, the first setter's (PIB 20120214); the Determine
                 // Range step skipped (RTR 19970630).
                 cards::BlockRider::RangeFirstRound(r) => {
@@ -9836,8 +9840,14 @@ impl Engine {
                                 })
                         });
                         let m = &mut self.state.minions[a.acting.index()];
-                        if let Some(u) = unlock.filter(|&(clan, _)| m.clan() == Some(clan)) {
-                            m.discard_unlock = Some(u);
+                        if let Some((clan, blood)) =
+                            unlock.filter(|&(clan, _)| m.clan() == Some(clan))
+                        {
+                            m.discard_unlock = Some((
+                                clan,
+                                blood,
+                                crate::copies::Untracked(Some((play.card, *play.copy))),
+                            ));
                         }
                     }
                 }
@@ -10678,7 +10688,8 @@ impl Engine {
                         if ready(p) && ready(q) && self.state.may_rush(p, q) {
                             self.action = Some(a);
                             if self.start_combat_at_resolution(p, q) {
-                                self.combat.as_mut().expect("combat").one_ready_gains = Some(n);
+                                self.combat.as_mut().expect("combat").one_ready_gains =
+                                    Some((n, ctx.source()));
                             }
                             return;
                         }

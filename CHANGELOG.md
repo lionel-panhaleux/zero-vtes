@@ -6,6 +6,27 @@ server runs.
 `python3 scripts/schema_compat.py` lists what a schema change adds or
 removes; its `--check` fails a removal without a major version.
 
+## 2.39.0
+
+- `card_moves` gains `face_down`?: a minion from play into an uncontrolled
+  region face down, a new vampire there with nothing kept (The Capuchin,
+  Anarch Convert burned); else one leaving play for it is banished there.
+- `enters_play` gains `owner`?: a minion's owner when not its controller (a
+  vampire banished to its last controller's region, Banishment, and
+  influenced back by that Methuselah).
+- Told now: a card stored on a card changing hands moves with it, its face
+  to the new controller (Storage Annex); another Methuselah's card in an
+  ousted seat's hand removed to its owner; a card back with its minion from
+  the minion's contest into one of its own, and one in its own contest
+  leaving it as its minion goes into a contest (`leaves_play` `contested`,
+  unmarked).
+- The view: a contested minion has no `traits`; a minion's `stored` holds
+  the cards stored on its own card in play (an ally's: Shadow Court
+  Satyr); `limbo` holds Charming Lobby until its action ends; an optional
+  copy gone from the viewer's sight (with its ousted Methuselah: an
+  action's `source` or `blocker`, a vote's `copy`; an action's `target`
+  out of play) is none.
+
 ## 2.38.0
 
 - A seat's `deck` may be left out on a bot seat: `POST /games` deals one
