@@ -48,6 +48,10 @@ multi-human wire contract once before touching either frontend.
 | Bots in SC human rooms | Engine-backed room (`>= 1` bot runs state on `engine.krcg.org`) | Bots cannot parse un-refereed free-drag mutations; SC keeps Lobby, Presence, and Chat while `engine.krcg.org` runs the table. |
 | Shuffling policy | 100% pure unbiased Fisher-Yates (no hand smoother) | Hand smoothing warps 60-vs-90 VTES deck math; keep uniform permutations backed by statistical verification tests. |
 | Bot compute budget | Strict `< €100` cap (`€0` M6 ablations + `~€50–€70` cloud GPUs) | Validate architecture locally on a 5-deck `bench` first; only consider raising €2k+ community/sponsor compute after clearing the Human-Level Gate. |
+| Protocol versioning | Clean breaking Protocol `3.0.0` | No external platforms have integrated yet; bundle multi-human claims, redaction fixes, Window Stops, and 128-bit hex seeds into `3.0.0`, update `sc-bot.krcg.org` in lockstep, and keep `Replay` reading `1.x`/`2.x` records. |
+| RNG and turn snapshots | Pure-Rust zero-dep keyed `ChaCha8` sub-streams + per-turn compressed JSON `Entry::Checkpoint` | `ChaCha8` (128-bit hex seed) keeps `crates/engine` zero-dep, spans 60–90 card libraries, and resists state inversion in multi-human play; Unlock-boundary `Entry::Checkpoint` via optional `snapshot` `serde` feature (`#[serde(default)]`) survives additive `GameState` edits and loses at most one turn on divergence. |
+| Monolith sharding | `cards/defs/` by primary `CardType` (A–M/N–Z above 250), `cards/vampires/` alphabetical, `plays/` by responsibility | Co-locates shared card mechanics for the KISS audit (~13 files of 3–9k LOC in `defs/`), keeps uniform ~5k LOC vampire shards, and isolates `plays/` responsibilities without changing `DEFS`/`VAMPIRES` exports. |
+| `zvtes-web` topology | Monorepo (`web/` + `sdk/ts/` for `@krcg/zvtes-client`) | Shares `crates/api/protocol.ts`, `mise.toml` (`node = "24"`), CI, and `deploy/` atomically while keeping `@krcg/zvtes-client` publishable for external platforms. |
 
 ## Stage 1: Core engine, rulings audit, replay resilience, and API
 
@@ -63,48 +67,55 @@ multi-human wire contract once before touching either frontend.
   - **Suspect arbitration**: flag special cases violating general defaults
     (`D1`–`D34`, `../vtes-advanced-rules`) for owner judge review so engine
     code becomes more consistent and smaller simultaneously.
-- **Monolith sharding**: split `cards/defs.rs` (~74.6k LOC),
-  `cards/vampires.rs` (~24.2k LOC), and `plays.rs` (~22.6k LOC) into focused
-  submodules sized for human and LLM context windows.
+- **Monolith sharding**: split `cards/defs.rs` (~79.7k LOC, by primary
+  `CardType` with A–M/N–Z sub-shards above 250 cards), `cards/vampires.rs`
+  (~24.8k LOC, ~5 alphabetical shards), and `plays.rs` (~23.2k LOC, by
+  responsibility) into focused submodules sized for human and LLM context
+  windows.
 
 ### 1.2 Replay, training, and RNG resilience (`rng.rs`, `replay.rs`)
 
-1. **Per-`(Seat, Zone)` keyed RNG sub-streams + unbiased sampling**: replace
-   the single shared `Engine.rng` stream with independent deterministic streams
-   (`library_rng[seat]`, `crypt_rng[seat]`, `effect_rng`) seeded from 128-bit
-   OS CSPRNG, using Lemire exact multiply-shift in `below()` and a 100k-deal
-   `tests/shuffle.rs` uniformity/autocorrelation suite. A shuffle added or
-   removed on Seat 2 never alters Seat 0's draws.
+1. **Per-`(Seat, Zone)` keyed `ChaCha8` sub-streams + unbiased sampling**:
+   replace the single shared `Engine.rng` stream with independent deterministic
+   pure-Rust zero-dep `ChaCha8` streams (`library_rng[seat]`, `crypt_rng[seat]`,
+   `effect_rng`) seeded from a 128-bit OS CSPRNG hex seed (retaining legacy
+   `u64` `SplitMix64` replay for `1.x`/`2.x` records), using Lemire exact
+   multiply-shift in `below()` and a 100k-deal `tests/shuffle.rs`
+   uniformity/autocorrelation suite. A shuffle added or removed on Seat 2 never
+   alters Seat 0's draws.
 2. **Generic `Pass`-imputation on newly added windows**: if a newer engine
    opens an optional window absent at a record's version and `Choice::Pass`
    reaches the next recorded `(seat, window, ChoiceKey, digest)`, auto-impute
    `Pass` marked `imputed: true` (excluded from BC loss, preserving downstream
    trajectory steps).
-3. **Turn-boundary state snapshots in `GameRecord`**: store compact
-   `GameState` checkpoints so `replay_decisions` can resync at Turn `T+1` past
-   a localized card cost/effect fix, salvaging the rest of the game for
-   training.
+3. **Turn-boundary state snapshots in `GameRecord`**: emit per-turn
+   Unlock-boundary `Entry::Checkpoint` snapshots (gzip/zstd+base64 JSON via an
+   optional `snapshot` `serde` feature on `crates/engine` with
+   `#[serde(default)]`) so `replay_decisions` can resync at Turn `T+1` past a
+   localized card cost/effect fix, salvaging the rest of the game for training.
 
-### 1.3 Turnkey Engine-as-a-Service API and developer surfaces
+### 1.3 Turnkey Engine-as-a-Service API (`Protocol 3.0.0`) and developer surfaces
 
-- **Multi-human room and claim lifecycle**: `POST /games` supports 2–5 seats
-  (`human`, named `bot` profile, or `external_agent`), issuing one-time
-  per-seat `claim` codes (so room creators never see other humans' seat tokens)
-  plus public/delayed spectator tokens; games run until *all* humans are
-  ousted.
-- **Redaction and guidance audit**: close `PlayCtx::named`, `limbo`,
+- **Multi-human room and claim lifecycle (`3.0.0`)**: `POST /games` supports
+  2–5 seats (`human`, named bot tiers *Neophyte / Ancilla / Elder*, or
+  `external_agent`), issuing one-time per-seat `claim` codes (so room creators
+  never see other humans' seat tokens) plus public/delayed spectator tokens;
+  games run until *all* humans are ousted; `sc-bot.krcg.org` updates in
+  lockstep while `Replay` keeps reading `1.x`/`2.x` records.
+- **Redaction and guidance audit (`3.0.0`)**: close `PlayCtx::named`, `limbo`,
   `ActionView.card`, and "waiting on seat X" tells; formalize *Guidance vs.
   Advantage* in `docs/protocol.md` §8 plus per-seat **Window Stops / Auto-Pass
   preferences**.
-- **Live table sync primitives**: seat presence events, optional action timers,
-  multiplayer consent undo (`propose_undo`), host/timeout recovery
-  (`replace_seat_with_bot`), named bot tiers (*Neophyte / Ancilla / Elder*),
-  and optional stateless REST/webhook hooks for async play.
+- **Live table sync primitives (`3.x` additive)**: seat presence events,
+  optional action timers, multiplayer consent undo (`propose_undo`),
+  host/timeout recovery (`replace_seat_with_bot`), and optional stateless
+  REST/webhook hooks for async play.
 - **Developer and LLM surfaces**:
   1. Exported card AST (`defs.json` + JSON Schema), generated and `--check`ed.
   2. Single-game Python/Rust SDK (`Game` wrapper with `.clone()`, `.step()`,
      and YAML/dict scenario builder) alongside `GamePool`.
-  3. Reference TypeScript client (`@krcg/zvtes-client`) and `zvtes` MCP server.
+  3. Reference TypeScript client in monorepo `sdk/ts/` (`@krcg/zvtes-client`,
+     shared with `web/`) and `zvtes` MCP server.
 
 ## Stage 2A: Succubus Club upstream pass and first-party WoD web client
 
@@ -155,20 +166,3 @@ Cross-Attention + Combat Outcome Head, `B3` Per-Seat GRU Memory, `B4`
 Coalition & VP-Threat Politics, `B5` 16-Rollout Determinized Combat
 Micro-Search), followed by three cloud full-pool runs (`p21`–`p23`) toward the
 35–45% human win-rate Proof Gate.
-
-## Queued `/grill-me` choices to kick off Stage 1
-
-Before populating `BOARD.md` via `/intake`, resolve four Stage 1 design
-choices with the owner:
-
-1. **Protocol versioning**: bundle multi-human `claim`, timers, consent-undo,
-   and stops into **Protocol `3.0.0`** (clean break before external adoption)
-   vs. additive `2.x` extensions?
-2. **RNG and snapshot format**: keyed `ChaCha8` vs. `SplitMix64` sub-streams
-   per `(seat, zone)`, and exact cadence/encoding of `GameRecord` turn-boundary
-   snapshots.
-3. **Monolith split layout**: sharding `cards/defs/` (by primary `CardType` vs.
-   alphabetical/set groups) and `plays/` so generator/ledger checks stay
-   frictionless.
-4. **Repo topology for `zvtes-web`**: inside this monorepo (`web/`, sharing
-   `crates/api/protocol.ts` in one CI step) vs. a sibling repository.
