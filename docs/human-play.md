@@ -8,9 +8,9 @@ built, [`online-plan.md`](online-plan.md); the fork's working log
 (Thomas's style, branches, PRs, recipes, traps),
 [`platforms/sc.md`](platforms/sc.md). This page: the decisions on human
 play, what the host does for the human seat beyond what the protocol
-states, the fork's interface, the checks and running the fork. Open
-work is in the boards; stops and auto-pass preferences, the redaction
-audit and spectators are the roadmap's "Deferred by the owner".
+states, the fork's interface, the checks and running the fork. Active
+work sits in [`../BOARD.md`](../BOARD.md); multi-human redaction, stops,
+and spectators are scoped in [`roadmap.md`](roadmap.md) Stage 1.3.
 
 ## Settled
 
@@ -121,7 +121,7 @@ is sc.md "The integration's shape".
 
 Served at `https://sc-bot.krcg.org`: the fork's `zero-vtes-engine`, the
 bots-only edition (the engine game, decks, preferences, About), built on
-frankfurt by `deploy/sc_bot.py` (`SC_COMMIT=<sha>`; Z-main deploys).
+frankfurt by `deploy/sc_bot.py` (`SC_COMMIT=<sha>`, `operations.md`).
 
 Locally, the fork plays on `https://engine.krcg.org` by default (the server's
 network bots: temperature 0.5 and the nudges their weights trained with,

@@ -1,113 +1,86 @@
 ---
 name: upkeep
-description: >
-  The maintenance loop of zero-vtes: eviction over board lines, milestones,
-  plan and watch items, the docs review, and the retrospective that alone
-  changes the harness, every 20 completed board lines or monthly, whichever
-  comes first (python3 scripts/harness.py due). Use when the watch file's
-  check reports upkeep due, when the owner asks for a maintenance pass, or
-  when the boards or docs feel stale.
+description: The maintenance loop — lint the docs against the code and its sources, run oldest-first eviction verdicts on the board, and turn recurring review findings and owner corrections into standing rules. Use every 20 completed board lines or monthly, or when asked to do a maintenance, cleanup or health-check pass.
 ---
 
 # Upkeep
 
-Intake is easy, eviction is not. A cycle is one board line deleted; a
-pass is due after 20 cycles or 30 days (`python3 scripts/harness.py due`,
-a daily watch item). Deterministic counts come from `scripts/harness.py`;
-long scans run in subagents (Haiku for sweeps and transcripts, the
-session's model for verdicts). A finding small and settled is fixed in
-the pass; one someone must decide is proposed to them, never fixed in
-place.
+A recurring pass over three surfaces. **The unit of time is a completed board
+line**; this runs every 20 completed lines, or monthly, whichever comes first
+(`python3 scripts/harness.py due`).
 
-## 1. Eviction
+Run `/watch-check` first: a fired trigger may add a line this pass then ranks.
+Everything this pass proposes goes through `/intake` — **it does not write new
+work to the board directly**.
 
-- **Lines.** `python3 scripts/harness.py age` lists every line with the
-  cycles since it was last touched; 20 or more is "on trial". Walk each
-  board oldest first, every on-trial line getting a verdict: **do**
-  (still wanted: reword or reorder it, which touches it), **watch** (it
-  waits on a date, a person or an event: it becomes a `docs/watch.md`
-  item), **promote** (not completable after all: its content goes to a
-  page, the line is deleted), **drop** (deleted). Drops and reorderings
-  are the owner's: propose them; a drop that was a promise to someone is
-  something to say to them (through the owner).
-- **Milestones.** `python3 scripts/harness.py levels`: each open
-  milestone's lines by board, the tokens no milestone names, the
-  milestones no line serves. A milestone nobody served since the last
-  pass is a subject or a drop, proposed to the owner like a line.
-- **Watch items.** Each recurring one still needed, each dated one not
-  past its date unfired.
-- `harness.py size` against the last pass: the boards should shrink.
+## 1. Docs lint
 
-## 2. Docs review
+- **Reachability and mechanical indexes**:
 
-The pages `docs/index.md` lists, plus CLAUDE.md, the skills and the
-agent:
+```sh
+python3 scripts/harness.py orphans
+python3 scripts/digest_index.py --check
+python3 scripts/rulings_v5.py --check data/rulings-v5.csv
+python3 scripts/window_matrix.py --check data/window-matrix-reviewed.csv
+```
 
-- **contradictions** between pages that overlap by construction (a
-  DESIGN decision vs engine.md vs protocol.md vs a skill vs CLAUDE.md);
-- **stale claims**: sample the load-bearing ones against the code; names,
-  paths, counts (DESIGN §11's count line, the boards' headers), lists and
-  step-by-step procedures rot fastest;
-- **domain claims** have only their sources: the KRCG data's date, the
-  advanced-rules repo; rules-qa readings are the owner's and do not age,
-  but a contradiction with a newer ruling goes to the digest's §23;
-- **orphans**: `harness.py orphans` clean; pages nothing cited or changed
-  for 20 cycles challenged: still standing knowledge, or merged or
-  deleted;
-- **size**: a page that became a summary of a summary folds into its
-  parent; a journal (done-row tables, dated plans, reasoning trails) cut
-  to what is;
-- **hazards**: an entry the code or a page now makes impossible leaves
-  `docs/hazards.md`;
-- the weekly sweeps ran: a report a week in the main checkout's
-  `data/sweeps/` (docs/watch.md), each failure through `intake`.
+- **Contradictions** — cross-check overlapping pages: `DESIGN.md` vs
+  `docs/engine.md` vs `docs/protocol.md` vs `docs/principles.md` vs
+  `CLAUDE.md`.
+- **Claims stale against code** — sample load-bearing symbol names, file paths,
+  counts (`DESIGN.md` §11's definitions line), and CLI commands across `docs/`.
+- **Domain claims** — check KRCG data currency and `../vtes-advanced-rules`
+  alignment; `docs/rules-qa.md` items are the owner's rulings and do not age,
+  unless a newer director ruling contradicts one (`docs/rules-digest.md` §23).
+- **Eviction and size** — fold pages that became summaries of summaries; cut
+  done-row journals or reasoning trails down to *what is*; remove
+  `docs/hazards.md` entries that the code now makes impossible.
+
+## 2. Board and watch eviction
+
+Walk active lines in `BOARD.md` **oldest first** (`python3 scripts/harness.py
+age` or `git blame BOARD.md`). Every line on trial (≥20 cycles) gets one of
+four verdicts:
+
+- **do** — still right and wanted; keep or reorder by ranking rules;
+- **watch** — real, but gated on a date or outside event; move to `WATCH.md`
+  with a named trigger;
+- **promote** — a subject rather than an ask; fold into `docs/` and delete;
+- **drop** — no longer wanted; delete (if promised on a GitHub issue, reply).
+
+Give every `WATCH.md` item the same keep-or-drop scrutiny. If `BOARD.md` is at
+its 15-line cap, the pass must produce at least one drop or promotion.
 
 ## 3. Retrospective
 
-The only way the harness changes (CLAUDE.md "Harness"). Its inputs since
-the last pass:
+The only way the harness changes. **Two occurrences of the same class is a
+harness problem, not a code problem.**
 
-- `python3 scripts/harness.py friction`: the `Friction:` trailers by kind
-  (the ship skill's "Friction kinds"; the older `Advisory:` and
-  `Grading-missed:` trailers read as `review` and `reading`);
-- where available, the sessions' transcripts
-  (`~/.claude/projects/<the checkout's path, its / as ->/*.jsonl`), read
-  by a Haiku subagent that returns, verbatim and dated, the owner's
-  corrections and restated rules and the steps a session redid.
+**Mine.** Run `python3 scripts/harness.py friction` and spawn the read-only
+`miner` subagent over the last 30 days across both transcript stores:
 
-Then:
+```sh
+git log --since=30.days --format='%h %s%n%(trailers:key=Friction,valueonly)'
+find ~/.claude/projects/"$(pwd | tr / -)" -maxdepth 1 -name '*.jsonl' -mtime -30
+find ~/.gemini/antigravity*/brain -name 'transcript.jsonl' -mtime -30
+```
 
-- **The same friction twice** (two trailers or quotes naming the same
-  thing, not merely the same kind) becomes a proposed rule: its text, the
-  evidence (the commits, the quotes), one line of why, and where it goes
-  (a CLAUDE.md rule, a skill line, a `docs/hazards.md` entry, an egress
-  charter line, a default reading). A correction the owner has had to
-  repeat becomes a mechanical check: a test in `crates/engine/tests/lint.rs`
-  or a `harness.py` check (this repo's hooks, CLAUDE.md "Harness").
-- **Lapsed rules.** Walk CLAUDE.md, the loop skills and the agent: a rule
-  whose cause is gone, or with no reason anyone can give, is proposed for
-  removal, as readily as a rule is added. A reason too long for the rule
-  belongs on the page the rule cites.
-- Nothing joins the harness because it seems useful.
+**Judge.** Group recurring review findings, owner corrections, or rediscovered
+traps by root cause. Each class seen **twice** becomes a proposed amendment
+with its evidence (shas or session quotes) and **one line of why**: a principle
+line, a `reviewer` charter line, a `docs/hazards.md` entry, a skill edit, or —
+for a correction repeated twice — a mechanical check in `tests/lint.rs`,
+`scripts/harness.py`, or `.agents/hooks/`.
 
-Proposals go to the owner in Z-main's digest (CLAUDE.md "Ask the owner":
-one decision a message, the recommendation first), their text in the
-pass's commit message; the answer awaited is a dated watch item; each
-accepted one is made in the pass, or becomes an engine-board line when it
-is code.
+**Remove.** Walk `CLAUDE.md`, `AGENTS.md`, `docs/principles.md`, the skills,
+the agents, and the hooks: propose removal of any rule whose cause is gone or
+that carries no reason. **Nothing joins the harness because it seems useful.**
 
-## 4. The frame (monthly)
+## 4. Land and report
 
-Is the plan still true (docs/roadmap.md): who it is for, the phase (has
-its trigger happened?), the objectives and the ranking; should anything
-in "Deferred by the owner" come back; is total board size trending down?
-Questions for the owner, short, with a recommendation; a phase change is
-the owner's and may change the harness.
-
-## 5. Land
-
-One commit, through ship §3–5 (a pass of pages only skips the review),
-with the trailer that marks the pass for `harness.py`:
+Present lint fixes, eviction verdicts, mined friction classes, and proposed
+harness amendments/removals concisely to the owner. Land approved upkeep edits
+in one commit carrying the upkeep marker trailer:
 
 ```
 Upkeep: <cycles> cycles, <n> lines evicted, <m> pages reviewed, <k> rules proposed, <r> removals proposed

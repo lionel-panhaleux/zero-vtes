@@ -1,92 +1,104 @@
 ---
 name: intake
-description: >
-  The ingress loop of zero-vtes: challenge an incoming request, idea or
-  discovery before it reaches a board (docs/boards/*.md), then place it as
-  one line with a done-condition and its doc-impact, or fix it now, or
-  write it into a wiki page instead. Use for anything met on the way (an
-  engine bug, a choice offered twice, a rough edge, a playtest note, a
-  harvest report's weakness, feedback, a peer's request, an upkeep
-  proposal) and when the owner asks for new work.
+description: The intake loop — challenge an incoming request, idea or discovery before it reaches BOARD.md, then either add a line, fold it into an existing one, promote it to the docs, or refuse it. Use whenever new work is proposed, a discovery surfaces mid-task, or the user asks to add something to the board.
 ---
 
 # Intake
 
-No work reaches a board unchallenged, and nothing found is left
-untracked: an issue met on the way is fixed in the change at hand; only
-what is clearly outside it, or found with no change in flight, becomes a
-board line here (owner, 2026-10-13, 2026-10-15). A board is a shrinking
-list; refusing a line at the door is cheaper than evicting it later.
+No work reaches the board unchallenged. Refusing a line is much cheaper than
+evicting one later.
 
-## For each candidate
+An issue met on the way (an engine bug, a stale page, a rough edge sharing the
+change's abstraction) is fixed inside the current change, not parked here. Only
+genuinely separable work outside the current task, or new work proposed with no
+change in flight, enters `/intake`. Intake **proposes**; the owner accepts
+before writing new scope to `BOARD.md`.
 
-1. **On the way?** What the current unit of work can take (it shares its
-   code, its pages or its review) is fixed in it, whatever its size, with
-   its test (owner, 2026-10-15). Not a line. During a ship, intake is for
-   what is clearly outside the line, and rare.
-2. **Conflict.** Does it contradict a standing decision (DESIGN.md's
-   resolved questions and §10, rules-qa, CLAUDE.md's owner rules,
-   `docs/protocol.md`) or duplicate a line (`grep -n` the four boards and
-   the roadmap's "Deferred by the owner")? Say so. Changing a decision is
-   valid work: the line names the page it edits, and a ruling or an owner
-   rule changes only on the owner's word. A duplicate merges into the
-   existing line.
-3. **Completability.** State "done when …", machine-checkable where
-   possible (a test passes, a `--check` is clean, a grep is empty, a field
-   is in the schema). No done-condition means it is knowledge: write it
-   into the page it belongs to (`docs/index.md` lists them) and stop. A
-   standing rule ("factored only when several more come") is a page's
-   sentence, not a line.
-4. **Scope.** One line per piece that reads alone, split on real
-   boundaries (the line that does it, the crate, the contract) so an agent
-   holds each in context; never split to defer. Work for another line is
-   that line's board, ordered after what it waits on ("after the engine
-   board's '<its ask>'").
-5. **Doc-impact.** Name the pages the work will change, or "none" when
-   nothing standing changes.
-6. **Waiting is watched.** What waits on a date, a person or an event
-   (and anything to check rather than do: a schedule, a trial to watch)
-   is a `docs/watch.md` item — when, what to check, what each outcome
-   does — never a board line nor a waiting state. Chasing someone outside
-   is outward-facing: the item's outcome is an ask of the owner.
-7. **Level.** The milestone it serves (roadmap "Milestones"), its token
-   on the line; none for a defect or maintenance. Work fitting no open
-   milestone and no defect is either the start of a new milestone or a
-   plan change: both are scope, the owner's (CLAUDE.md "Ask the owner").
-8. **Place it** on the board of the line that does it (CLAUDE.md "Lines
-   of work"; the harness itself is the engine board's), at the position
-   the board's "Order:" and the roadmap's "Ranking" give it, and say so in
-   the turn's report so the owner sees what came in. A session writes its
-   own board only: a line for another board goes as a message to that
-   line's session, one crossing lines to Z-main (CLAUDE.md "Sessions").
+## 1. Read the board first
 
-## The line
-
-```
-- **<the ask, a verb phrase>**[ [M:<slug>]][ [doing: <session>]]: <what and why, the
-  owner's words when they are the source, where the context is>. Done when
-  <condition>. Docs: <pages | none>.
+```sh
+cat BOARD.md
 ```
 
-One line however long; the bold ask is how other lines and the roadmap
-refer to it (no ids). No status, no "later", no done section: the only
-state is `[doing: <session>]`, done is deleted. Context too long for a
-line belongs in a page the line points at, or in the task's own notes
-(the session's job tmp), which die with the task.
+The header carries the ranking rules, the hard limit, and the no-waiting-state
+rule. Everything below depends on them.
 
-## Sources
+## 2. Four challenges
 
-The owner's asks; discoveries during a task; peers' messages; playtests
-and the server's records; the harvest report (training skill); the
-players' feedback (`GET https://engine.krcg.org/admin/feedback?since=`
-with the admin token from `~/.config/zvtes/admin_token`, never printed:
-each report's game, engine and decision, its record replayed with
-`--example replay` at that decision); the egress reviewer's out-of-scope
-notes; the upkeep's review and retrospective proposals; the watch
-file's fired items (docs/watch.md); GitHub issues and pull
-requests (`gh issue list`, `gh pr list`: Z-main reads them, as
-CONTRIBUTING.md promises outsiders; an outside pull request gets the
-`egress-reviewer` before the owner merges it); the fork's issues, where
-its notice and Report dialog send players (`gh issue list -R
-lionel-panhaleux/succubus-club`: Z-main and Z-succubus). Each goes
-through the steps above; a source's raw notes are not kept once triaged.
+Run all four. Any one of them can end the intake.
+
+**Conflict** — does this contradict a decision already recorded in `docs/`,
+`DESIGN.md`, `docs/rules-qa.md`, or `docs/protocol.md`, or duplicate an
+existing line? Grep for it:
+
+```sh
+grep -rin '<keyword>' docs/ DESIGN.md BOARD.md WATCH.md
+```
+
+Changing a standing decision is valid work; **silently violating one is not**.
+If it conflicts, say so explicitly and make the decision change the ask, not a
+side effect (and for a settled ruling, run the blast-radius check in
+`docs/principles.md` first). If it duplicates, fold it into the existing line.
+
+**Completability** — can you state "done" for it, machine-verifiably where
+possible (a test passes, a `--check` is clean, a grep is empty, a field is in
+`schema.json`)? If not, it is a subject, not an ask: it belongs on a docs page.
+A subject promoted to `docs/` is a *successful* intake, not a rejection.
+
+Waiting work does not go on the board — the board holds no waiting state. If
+the ask is real and completable but waits on a date, recurs, or waits on
+something outside our control, it becomes an item in `WATCH.md`: its **When**
+(a named trigger, never "later"), how to **Check** it, and what happens when it
+has **Fired**. `/watch-check` reads the file; a fired item returns through this
+loop as an ordinary line.
+
+**Scope** — split only on real abstraction boundaries (crate, wire contract,
+independent subsystem) so an agent holds each part in context. **Never split to
+defer.** A large cohesive change is one line.
+
+**Doc-impact** — name the docs pages this work will touch before it starts.
+Review checks that list. "None" is a legitimate answer and must be justified.
+Domain rulings (`docs/rules-qa.md`) change only when the owner rules or a
+source was misread.
+
+## 3. Check the limit
+
+The board holds at most **15 lines**. If it is full, adding one means dropping
+or promoting another — present that trade to the owner as part of the proposal,
+oldest-first among candidates. Do not quietly exceed it.
+
+## 4. Rank it
+
+Place the line by the board's ranking rules, applied top to bottom:
+
+1. player-reported defects and wrong card or rule behavior
+2. engine, replay, and protocol correctness
+3. blocking work, Stage 1 architecture, and useful refactorings
+4. bot strength and evaluation
+5. polish and new platform or developer capability
+
+Position *is* the priority — there are no tags, no estimates, no ids, no
+created dates. The line's own text identifies it and git history knows its age.
+
+## 5. Shape the line
+
+One physical line, however long. Open with the bold ask (`- **<ask>**: …`),
+carry a **Done when** clause, and record the **doc-impact durably** (`Docs:
+<pages | none>` on the line, or in `board/<slug>.md` when bulky elaboration —
+scope, hazards, measured evidence — needs a temporary file that dies with the
+line). Never use `#N` for anything other than a GitHub issue.
+
+## 6. Propose, then act
+
+Present as **plain text that ends the turn**: the ask in one line, what the
+four challenges found, the doc-impact list, the proposed position, and the line
+verbatim. Once accepted, write `BOARD.md`.
+
+## Sources that feed this loop
+
+- **Conversation** — the owner, or a genuinely separable discovery mid-task.
+- **Player reports & GitHub** — `/admin/feedback` records and GitHub issues on
+  `zero-vtes` or `lionel-panhaleux/succubus-club`.
+- **Harvest & sweeps** — recurring bot weaknesses or invariant failures.
+- **`/upkeep`** and **`/watch-check`** — docs lint findings, retrospective
+  amendments, and fired watch triggers.

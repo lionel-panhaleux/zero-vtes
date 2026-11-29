@@ -2,7 +2,7 @@
 
 The non-local traps: behaviour not evident where it lives, mistakes made
 once already. Read the sections naming what a change touches before
-starting it; the egress reviewer checks the diff against them. A hazard
+starting it; the `reviewer` checks the diff against them. A hazard
 joins this page only from a real incident (upkeep's retrospective, a
 review finding); one the code or a page now makes impossible leaves it.
 
@@ -358,34 +358,24 @@ review finding); one the code or a page now makes impossible leaves it.
 
 ## The shared tree
 
-Every line works in the one checkout on `main` (CLAUDE.md "Sessions").
+Agents work trunk-based in the checkout on `main` (`CLAUDE.md` "Git").
 
-- A build, a check or a test run compiles every session's uncommitted
-  edits, not only yours: a failure in a file you did not touch is
-  another session's work in progress; tell it (SendMessage), never fix or
-  revert its file.
+- A build, a check or a test run compiles every sibling's uncommitted
+  edits, not only yours: never revert, format, or clean away edits in
+  files you did not touch.
 - A golden re-bless (`GOLDEN_BLESS=1`) or a regenerated table records
-  the whole tree: only with no other session's uncommitted edit under
-  `crates/engine/src` (`git status -- crates/engine/src`, each file
-  yours), else asked of the sessions first.
-- `git commit -a` or a bare `git commit` after `git add .` takes the
-  others' files: commit by path (`git commit -- <paths>`). The index is
-  shared too: never partial staging (`git add -p`, `git apply --cached`)
-  then a bare `git commit`, which takes whatever another session staged.
-- `git commit -- <file>` takes the whole working file, another session's
-  hunks in it too (the cards and engine lines share `crates/engine/src`,
-  docs/engine.md, rules-qa, the ledger). Before writing a shared file,
-  `git diff -- <file>` shows others' hunks; a file you commit holding
-  another session's hunks waits until that session agrees they go in, or
-  commits first, or the change moves to a temporary worktree (CLAUDE.md
-  "Harness", owner 2026-11-10). Imperfect isolation is accepted where
-  files overlap; silent inclusion is not.
-- Green checks in the shared tree prove the tree, not your commit: a
-  change reading another session's uncommitted file (a helper, a table,
-  a schema) lands a broken `main`. Your change uses only committed code
-  and your own files.
-- The harvest and the sweeps need `main`'s tip with no edit: they run on
-  a detached checkout (docs/watch.md), never in the shared tree.
+  the whole tree: run only with no foreign uncommitted edit under
+  `crates/engine/src` (`git status -- crates/engine/src`).
+- `git commit -a` or a bare `git commit` after `git add .` takes a
+  sibling's staged files: commit by path (`git commit -- <paths>`).
+- `git commit -- <file>` takes the whole working file, including any
+  sibling hunks in shared files (`BOARD.md`, `docs/`). Diff shared files
+  in the same shell call as the commit, or move heavily overlapping work
+  to a temporary worktree under `.claude/worktrees/<name>`.
+- Green checks in a dirty shared tree prove the tree, not your commit:
+  depend only on committed code and your own files.
+- The harvest and deep sweeps need `main`'s tip with no edit: run them
+  on a clean detached checkout (`WATCH.md`), never in a dirty tree.
 
 ## The shared machine
 

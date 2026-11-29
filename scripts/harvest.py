@@ -9,8 +9,7 @@ no turn count: the report replays it on this script's checkout for its
 turns and caches them in the corpus for good, so the script refuses a
 checkout not at `main`'s tip or with uncommitted edits under `crates/`
 (`--no-turns` skips the replay and the check): run it from a detached
-checkout at `main` (docs/watch.md), the shared one holding the lines'
-work in progress.
+checkout at `main` (WATCH.md).
 
 Usage: python3 scripts/harvest.py [--out DIR] [report options…]
 (the other options go to `games_report.py`). Exits non-zero when either

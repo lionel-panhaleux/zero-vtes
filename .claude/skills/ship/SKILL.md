@@ -1,154 +1,134 @@
 ---
 name: ship
-description: >
-  The execution loop of zero-vtes: take the top line of your line's board
-  (docs/boards/*.md), do it with the line's own skill, and land it as one
-  change — code, the doc-impact pages, the board line deleted — reviewed
-  by a fresh-context egress reviewer before the commit. Use when starting
-  or finishing any unit of board work.
+description: Take a line off BOARD.md and land it as one change — code, docs, and the deleted board line — then send the diff to a fresh-context reviewer. Use when asked to work the board, pick up the next thing, or implement a specific board line.
 ---
 
 # Ship
 
-A unit of work lands as one change: code changed, the line's doc-impact
-pages updated (or "none" justified), the board line deleted. Wiki
-currency is mechanical, not aspirational.
+One line in, one change out. The unit of work is **one change**: code changed,
+doc-impact docs pages updated, board line deleted — in one commit.
 
-## 1. Take the line
+## You are not alone in the tree
 
-The top line of your board without a `[doing: …]` marker, unless the
-owner names another. Mark it `[doing: <session>]`. Read what the line
-points at, the pages it names, and the sections of `docs/hazards.md`
-naming what it touches. A session edits its own board only: a
-line for another board is sent to that line's session (or to Z-main when
-it crosses lines), which runs `intake` on it.
+Other agents may work this checkout at the same time on their own paths:
 
-## 2. Do it
+- **A change you did not make is a sibling's work in progress, not debris.**
+  Never discard it: no revert, `git stash`, `git checkout --`, `git restore`,
+  `git reset`, or `git clean` over it.
+- **A file can change between your read and your edit.** Re-read and re-apply
+  your hunk; never overwrite from a stale copy.
+- **No separate worktree by default** unless parallel work overlaps heavily or
+  pins an engine commit for a training run (`.claude/worktrees/<name>`).
+- **Tree-wide mutators run on your paths only** when sharing a dirty checkout
+  (`cargo fmt -- <files>`, and check `crates/engine/src` is clean before a
+  `GOLDEN_BLESS=1` or table regeneration).
 
-Follow the line's skill: `add-cards` (cards), `engine-review` (engine
-commits), `training`, `sc-change`. Work in the shared checkout on `main`
-(CLAUDE.md "Sessions": trunk-based, the tree shared; "Harness" names the
-two temporary worktrees). Task notes (plan, progress, hazards) go in the
-session's job tmp; they die with the task.
+## 1. Claim the line
 
-Scope grows in place (owner, 2026-10-15): what the work discovers (a
-bug, a rough edge, a stale page, a missing test) and every relevant
-review finding are done in this change, the minor ones too. `intake`
-takes only what is clearly outside the line (work for another line:
-code another session works in, the engine crates being shared by the
-cards and engine lines; or new work beyond the line's charter, a new
-objective or feature, never a defect, gap or stale page the change
-met): a rare event, not a way to defer.
-Never leave the board longer than you found it, minus the line you
-completed.
-
-## 3. Land the trinity
-
-Before review, in the change itself:
-
-- the code and its tests, the checks green (docs/operations.md
-  "Checks"); the tests that only drove the work dropped, the main path
-  and the failure modes that matter kept (CLAUDE.md "Harness");
-- every comment repeating a page, another comment or the code deleted;
-- every guard, clamp or fallback for a state no input of today's pool
-  or protocol reaches deleted (the reviewer's item 5; owner,
-  2026-11-09: it removed one in 10 commits between two upkeeps);
-- each assertion pinned to the behaviour claimed (the zone reached, the
-  cause and its source, the action ended), never a weaker predicate the
-  defect also passes (`!in_play` for "in the ash heap", any cause for
-  "this source's"; owner, 2026-11-09: 7 such tests passed without their
-  fix between two upkeeps);
-- for each behaviour the change writes into a standing page (a rule, a
-  guarantee, a "never"), a test that fails without it, shown so: a stub
-  probe (the behaviour removed or broken, the test failing, then
-  restored), named in the commit message. The Succubus Club fork has no
-  test suite: a behaviour the engine or the protocol guarantees is probed
-  on a zvtes test (the engine's or the host's); one of the fork alone is
-  named in the commit as "no fork test suite: checked by reading (egress)
-  and vue-tsc";
-- each page the line named updated, or the commit says why none moved;
-- the board line deleted (not marked done; git keeps it);
-- `python3 scripts/harness.py stale main` clean: no name the diff
-  removes (an identifier, a heading, a path) still cited by a page, the
-  harness or a code comment; no line it adds to a wrapped page or a
-  whole-line comment past 80 columns, nor a stub line next to a line it
-  adds (a paragraph or comment block of three lines or more); a hit is
-  fixed, or, when the citation is right (a name that lives on
-  elsewhere), said in the commit. Its re-read list (a function whose
-  body changed under an unchanged doc, a page line citing a changed
-  function or variant, a line citing a rules-qa item whose line changed:
-  a superseded or narrowed reading's pages, digest entries, ledger rows
-  and comments) is gone through: each still true after the change, or
-  fixed. In the shared tree it also reads the other sessions' uncommitted
-  edits: a hit in a file not yours is theirs.
-
-## 4. Egress review
-
-A change of pages only (no code, test, script, skill or agent) skips
-review: its trailer is `Egress: none (docs only)`. Any other change is
-reviewed.
-
-Spawn the `egress-reviewer` agent (`.claude/agents/egress-reviewer.md`)
-with, and only with: the checkout and the diff's range (the change's
-paths, uncommitted: `-- <paths>`, new files named), the board line's text
-as it was, the doc-impact pages, the sections of `docs/hazards.md` the
-diff touches, the test files the diff touches, and the stub probe of each
-behaviour the change writes into a standing page (the test, what was
-broken). Not the conversation: a fresh reader sees what the author's
-context hides. A diff touching `crates/engine/src` (generated tables
-aside) also gets the `engine-review` charter: pass the skill's checklist
-in the same prompt, or run that skill's reviewer alongside.
-
-The line that closes a milestone (the last line carrying its
-`[M:<slug>]`, roadmap "Milestones") is reviewed with the whole
-milestone: add its done-condition and its commits (`git log --grep
-'M:<slug>'`), the reviewer checking the condition over all they changed;
-the milestone is deleted from the roadmap in the same change.
-
-Then:
-
-- **Blocking** findings: fix, re-run the checks, review again.
-- **Advisory** findings: fixed in this change too, unless clearly outside
-  its line (then `intake`, and the trailer says so).
-- A third round still blocking: stop and take it to the owner,
-  compressed to the one decision it turns on; three rounds that fail
-  point at the approach, not its details (owner, 2026-10-25). Blocking
-  rounds followed by one with no blocking finding need nobody: commit.
-
-## 5. Commit
-
-Once the checks are green and the review has no blocking finding left:
-the owner's standing word (CLAUDE.md "Owner rules"); a red reading is
-answered by the owner first. On `main`, your files only, by path
-(`git commit -- <paths>`; CLAUDE.md "Sessions"). The message names the
-line's milestone token when it has one, and ends with its trailers,
-which the upkeep's retrospective reads:
-
-```
-Egress: clean | <n> blocking fixed | none (docs only)
-Friction: <kind>: <one line>      (one per friction met, see below)
-Friction: review: <one line> (intake: <board>)   (a finding taken out of scope)
-Friction: none                    (when the change met none)
-Grading: <n> readings, <r> red asked, <c> corrected    (card rounds)
+```sh
+cat BOARD.md
+git status --short
 ```
 
-Then the usual attribution trailers. Tell the lines what the commit
-changes for them ("Between lines") and Z-main what it changes for a
-deploy; Z-main pushes.
+Take the **top** line unless the owner named a different one. Read its
+`board/<slug>.md` if present, the docs pages it names, and `docs/hazards.md`
+for every subsystem you are about to touch (plus `docs/engine.md` §2–5 for
+engine work).
+
+**Commit explicit paths — `git commit -- <paths>`**, never `git add -A` or
+`git commit -a`. Diff `BOARD.md` and shared `docs/` files in the same shell
+invocation as the commit so a sibling's concurrent edit cannot ride along
+unnoticed. Never run bare `git commit --amend --no-edit` over a shared index.
+
+## 2. Confirm the contract
+
+Before writing code, confirm:
+
+- the **done-condition**, from the line;
+- the **doc-impact**: which docs pages change, or why none do;
+- anything the line assumed that turns out to be false (if the premise is
+  wrong, send it back through `/intake` rather than silently reinterpreting).
+
+## 3. Execute
+
+Follow the relevant domain skill when touching its surface: `engine-review`
+(`crates/engine/src`), `add-cards` (new card sets), `training` (self-play runs
+and evaluation), `sc-change` (`../succubus-club`).
+
+**Scope grows in place.** When exploration reveals adjacent necessary work, an
+engine bug, a missing event mapping, or a stale page sharing the same
+abstraction, fix it inside this task. Only genuinely separable discoveries go
+through `/intake`. Never leave the board longer than you found it, minus the
+line you completed.
+
+### Key code rules (`docs/principles.md`)
+
+- **Comments are for traps, ruling citations, and card text only**
+  (`docs/engine.md` §5). Keep printed card text on definitions, ruling
+  citations (`rules-qa N.M`, director dates, advanced rules §), 1–2 line
+  variant docs, and one-line non-local traps. Delete mechanism narration and
+  any comment restating a docs page or the code. **No parked-work markers.**
+- **Locality over DRY.** Factor facts (schemas, constants, rules); keep
+  causally unrelated shapes separate.
+- **Delete as you go.** Remove dead branches, shims, and guards no input of
+  today's pool or protocol can trigger.
+- **Tests at boundaries, no mocks.** Assert exact zones, causes, and behaviors
+  at engine/host/server interfaces, one test per invariant, traceable to a
+  ruling, `rules-qa` item, protocol clause, or docs claim.
+
+## 4. Land it as one change
+
+1. **Gates.** Run `mise run test` and `python3 scripts/harness.py stale main`
+   (or the targeted checks in `docs/operations.md` plus `mise run lint-check`)
+   and confirm green. Re-read every item `harness.py stale` lists under `to
+   re-read` (including citations of any modified `rules-qa` item).
+2. **Docs.** Update the named pages in the same change. Pivots overwrite old
+   statements cleanly — never leave "Resolved:" or deprecated history in prose.
+3. **Board.** Delete the line from `BOARD.md`, and delete `board/<slug>.md` if
+   it had one.
+4. **Comment pass.** Inspect `git diff` for added/adjacent comments and strip
+   anything the docs or code already says.
+5. **Commit** (when checks and review are green, or per the owner's ask) with
+   explicit paths and `Friction:` trailers:
+
+```
+Friction: correction — <owner correction or restated rule>
+Friction: review — <blocking|advisory>, <finding class> (round N)
+Friction: surprise — <false assumption or hazard>
+Friction: check — <gate that failed unexpectedly and why>
+Friction: reading — <round/rules-qa item missed by grading>
+```
+
+Use `Friction: none` when none occurred. Reference user-reported GitHub issues
+as `Reported in #N.` (never closing keywords).
 
 ### Friction kinds
 
-What slowed the change or would have gone wrong, one trailer each, the
-one line saying what happened, specifically enough that the same
-friction met twice can be recognised (the file, the rule, the check):
+- `correction`: the owner corrected the approach or restated a rule.
+- `review`: a finding from the reviewer, blocking or advisory.
+- `surprise`: code, docs, or tooling behaved counter to expectation.
+- `check`: a verification gate went red unexpectedly.
+- `reading`: a card reading graded green or amber later proved wrong.
 
-- `correction`: the owner corrected the session or restated a rule
-  (their words, short).
-- `review`: a finding of the egress or engine review, blocking or
-  advisory, fixed or taken through `intake`.
-- `round`: a review round beyond the first, and what made it needed.
-- `surprise`: the code, a page or a tool was not what it seemed (a trap:
-  a docs/hazards.md candidate).
-- `check`: a check failed other than as the change meant it to, and why.
-- `reading`: a reading graded green or amber found wrong later (the
-  round, the rules-qa item).
+## 5. Review
+
+A docs-only change skips subagent review and reports directly to the owner.
+Every code change spawns the fresh-context `reviewer` subagent with **only**:
+
+- the diff (`git diff <base>..HEAD` or uncommitted `-- <paths>`);
+- `docs/` and `DESIGN.md` (plus the `engine-review` checklist when touching
+  `crates/engine/src`);
+- the board line's text and done-condition, verbatim.
+
+Never pass your conversation history, plan, or explanation of intent.
+
+- **Blocking** findings: fix, re-run gates, and run `reviewer` again.
+- **Advisory** findings: fix in this same change (or file via `/intake` if
+  genuinely separable).
+- **After two rejection rounds, stop and escalate to the owner** compressed to
+  the single disagreement and your recommendation.
+
+## 6. Report
+
+State concisely what shipped, which docs pages moved, which board line was
+deleted, and how each review finding was resolved.

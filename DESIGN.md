@@ -1048,14 +1048,12 @@ the owner) win 79% of their games against p14 (39 games, 2.79 VP a seat; a
 fair share 25%). At p14's tables its ledger: A&B 1.60 a round (the owner
 3.03), its prey's R −2.18 a turn (the owner's prey −6.06), its own −2.81, its
 predator's −0.34. p18, served since 2026-11-12 on a gain at bot tables only,
-is read against the humans daily (docs/watch.md). Training has reached a
-plateau: no run until the open beta's human play (owner, 2026-11-15; the
-roadmap's M:stronger-bot). The order of work: the training board.
+is read against the humans daily (WATCH.md). Training has reached a
+structural plateau: the diagnosis and Bot v2 plan live in `docs/bot-v2.md`.
 
 **The runs** (one entry a run, oldest first: its launch, the flags it changed,
 its numbers, what it settled; the last run's command in full, the next
-starting from it; a run is prepared as a "pN, prepared" entry here and becomes
-its entry when it ends — the training skill's "A run")
+starting from it; see the `training` skill)
 - **Self-play and the league runs** (2026-09-27/28): self-play beats random
   seats, not the scripted bots (0.4–0.7 VP against aggro/wall/aggro);
   the league runs' gains were the fixed seating's noise (hence `eval_tables`);
@@ -1122,7 +1120,7 @@ its entry when it ends — the training skill's "A run")
   ledger worse beyond two errors on A&B at 5 seats (2.42 / 2.51) and its
   prey's R at 4 and 5 seats (−3.48 / −3.70, −3.79 / −3.97). The not-degrading
   test failed; served as a trial (owner, 2026-11-06; back to p14 if the human
-  games worsen, docs/watch.md), `runs/p17/last.zvp` (`f426338f6c80`), the
+  games worsen, WATCH.md), `runs/p17/last.zvp` (`f426338f6c80`), the
   previous `runs/served-prev-2026-11-06-p14.zvp` (`a78e74292acb`).
 - **p18** (`runs/p18`, launched 2026-11-11 at `c8d753e`, the engine of
   2.26.1; 5581 → 5880; owner, 2026-11-09 and 11-11: a run against exploiters,
@@ -1205,7 +1203,7 @@ What the engine does not yet do or does only in part, true today.
 - **Inert clauses, no pool tenant**: self-damaging weapons (rows n/a).
 - **Paths in the observations**: the policy sees a vampire's sect, not its
   path, and the networks never follow one (`zvtes_policy::untrained`):
-  the next run's, docs/watch.md "The platform opened".
+  folded into Bot v2 `B1` (`docs/bot-v2.md`).
 - **Mechanisms missing**: immunity to damage from a source.
 - **Known edges**:
   - Waiting for a pool card (none reaches them):

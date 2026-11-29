@@ -4,11 +4,8 @@ The engine and its bots served online at `https://engine.krcg.org`, so
 the games other players play grow the testing vector without anyone
 exporting a replay. The contract a client reads is
 [`protocol.md`](protocol.md); this page is how it is built and served,
-and what the owner settled. Open work is in the boards
-([`boards/engine.md`](boards/engine.md),
-[`boards/platforms.md`](boards/platforms.md)) and the
-[roadmap](roadmap.md) (its ranking and "Deferred by the owner"): the
-order of work is theirs.
+and what the owner settled. Active work sits in [`../BOARD.md`](../BOARD.md)
+and Stage 1–2A sequencing in [`roadmap.md`](roadmap.md).
 
 ## Settled
 
@@ -21,9 +18,9 @@ them:
    every game names its commit. The server is the only host (owner,
    2026-10-14: the in-browser wasm engine removed, Succubus Club's with
    it).
-2. **One human and bots** a game; the API per seat from the start, so
-   several humans are additive, gated on a redaction audit (roadmap
-   "Deferred by the owner").
+2. **Per-seat API**: currently solo human + bots, expanding in Stage 1
+   ([`roadmap.md`](roadmap.md)) to 2–5 multi-human seats and spectators
+   behind per-seat claim codes and the redaction audit.
 3. **Domain**: `engine.krcg.org`.
 4. **Game records in Postgres** on frankfurt, backed up nightly.
 5. **Retention**: games kept 2 years for training, as the client's
@@ -180,9 +177,9 @@ end, result, failure) and `game_entries` appended per command; without
 purge drops the games past the retention (730 days). The server's errors
 go to the journal (Loki `tag="zvtes"`). Records are pulled by the admin routes:
 `scripts/fetch_games.py` writes `data/server-records/<id>.json`, read by
-training like `data/records`; the daily harvest and its report are the
-training skill's ("Harvest"). On frankfurt, `sudo -u zvtes psql zvtes`
-(peer auth).
+training like `data/records`; the daily harvest and its report are covered
+in the `training` skill ("Learning from human games"). On frankfurt,
+`sudo -u zvtes psql zvtes` (peer auth).
 
 ## Deploy
 

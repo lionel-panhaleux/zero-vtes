@@ -229,7 +229,7 @@ fn malabranca_takes_a_pool_from_a_richer_prey() {
     }
 }
 
-// Malabranca: the condition read live (CLAUDE.md "Owner rules"): a prey no
+// Malabranca: the condition read live (docs/principles.md): a prey no
 // longer richer as the action resolves (its pool spent meanwhile) gives
 // nothing, the action fizzling as an action card's would.
 #[test]

@@ -202,8 +202,8 @@ fn the_edge_is_lost_through_lose_edge() {
 }
 
 /// No to-do markers in the repository's code: work found on the way is
-/// done now or goes on a board through the `intake` skill (CLAUDE.md
-/// "Harness"). The markers are spelled in pieces so this file passes.
+/// done now or goes on `BOARD.md` through `/intake` (CLAUDE.md,
+/// docs/principles.md). The markers are spelled in pieces so this file passes.
 #[test]
 fn no_todo_in_code() {
     let repo = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");

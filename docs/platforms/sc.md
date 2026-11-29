@@ -6,7 +6,7 @@ lionel-panhaleux/succubus-club) plays engine games against
 `engine.krcg.org`. Agreed with Thomas (owner, 2026-10-21): the fork is
 its own platform, bots only for now, served at `https://sc-bot.krcg.org`
 (human-play.md "Running the fork"): the engine game and decks, the rest
-of SC removed; upstream deferred (roadmap "Deferred by the owner").
+of SC removed; bounded upstream pass planned in Stage 2A (`roadmap.md`).
 Before an engine game its notice (`EngineNotice.vue`, until "Don't show
 again") says where the game runs, that it is recorded, anonymously, for
 two years, and where to send feedback (the fork's GitHub issues); in
@@ -149,11 +149,11 @@ the floor.
 On `https://sc-bot.krcg.org` (owner, 2026-10-23: no local dev server
 for now): the fork's `zero-vtes-engine` at a pinned commit, built on the
 box (`deploy/sc_bot.py`, `SC_COMMIT`), against `engine.krcg.org`. A fix
-reaches the owner when Z-main redeploys it, once the commit is on
-GitHub. A redeploy changes the bundle under an open tab: the game goes
-on until the tab reloads (traps below). The fork's games are 4 seats,
-the human and 3 bots (`setup.ts`, `ENGINE_NB_BOTS`): no two-player
-games on the fork (owner, 2026-10-24).
+reaches the owner when redeployed once the commit is on GitHub. A
+redeploy changes the bundle under an open tab: the game goes on until
+the tab reloads (traps below). The fork's games are 4 seats, the human
+and 3 bots (`setup.ts`, `ENGINE_NB_BOTS`): no two-player games on the
+fork (owner, 2026-10-24).
 
 ## Branches
 
@@ -165,8 +165,8 @@ games on the fork (owner, 2026-10-24).
 Tags (local): `engine-game-pre-recut`, `recut-flat`, `engine-game-pre-dev`
 (the tip on `master` before the move to `dev`). `zero-vtes-engine` and
 `engine-game` diverge by design: every later fork fix is re-cut again (a
-translation into the re-cut's structure, not a rebase), once the owner
-brings upstream back (roadmap "Deferred by the owner"). `engine-game` tracks `fork/engine-game`,
+translation into the re-cut's structure, not a rebase) during Stage 2A
+(`roadmap.md`). `engine-game` tracks `fork/engine-game`,
 `zero-vtes-engine` `fork/zero-vtes-engine`.
 
 ## PRs
@@ -224,7 +224,7 @@ becomes of it is the owner's word.
   it; a dropped socket alone is joined again, `host.ts` `rejoin`, for a
   minute, or until the server answers 404: the game gone; a server
   restart, a deploy, resumes the game, so the rejoin finds it, a fresh
-  `joined`. Z-main redeploys only with no game live (docs/operations.md
+  `joined`. Redeploy only with no game live (docs/operations.md
   "Releases and deploys").
 - A refresh joins with a plain `join` (no `after`): the server answers
   `joined` (seats, the view) and the pending decision, and the table is

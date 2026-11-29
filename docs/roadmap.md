@@ -1,173 +1,174 @@
 # zero-vtes roadmap
 
-The plan: who the work is for, the phase it is in, the objectives, how
-to rank work across lines, the open milestones, and what the owner has
-put off. Rewritten, never appended (CLAUDE.md "Harness": levels). The
-work itself is on four boards, one per line of work (CLAUDE.md "Lines
-of work"): [cards](boards/cards.md), [engine](boards/engine.md),
-[training](boards/training.md), [platforms](boards/platforms.md).
+What `zero-vtes` is building next, in what order, and what has been settled or
+explicitly rejected. Active asks live in [`../BOARD.md`](../BOARD.md); items
+waiting on a date, recurrence, or external party live in
+[`../WATCH.md`](../WATCH.md).
 
 ## Who it is for
 
-VTES players: a bot in a free seat when a player is missing, a full bot
-table to test a deck, an opponent worth playing. Online platforms: the
-rules enforced by one engine they plug in. The objectives below say how
-we would know.
+- **VTES players**: a rules-enforced table to test any deck solo against bots
+  or play live 2–5 player games with bot seat-fillers, backed by an opponent
+  worth playing.
+- **Online platforms and AI developers**: one open-source rules oracle and
+  sync API (`engine.krcg.org`), exported card AST data, SDKs, and MCP tools any
+  client or agent can plug into.
 
-## The phase: a community beta
+## Baseline: 100% card pool complete
 
-The owner (2026-10-14): a working VTES bot online; bot + Succubus Club is
-good enough to beta test with players of the community. Testers play at
-`https://sc-bot.krcg.org`, the fork as its own platform, bots only
-(agreed with Thomas, owner 2026-10-21). Players' reports (the protocol's
-`feedback`, the fork's GitHub issues) come in through `intake`; the cards
-refused decks name (`/admin/unsupported`) steer the cards rounds
-(add-cards §1). Not the beta's: the demo video (platforms/sc.md "A fixed
-deal"; the owner records it).
+Objective B (every non-banned VTES card, Imbued included) is complete as of
+Round 37 (`coverage.py` at 100% across all 51 KRCG v5 sets: `1,820` crypt and
+`2,372` library cards; 18-month TWDA window 536/536 in pool). Newly released
+sets enter incrementally via the `add-cards` skill.
 
-Ends when the owner opens the bots to the whole community beyond the
-testers (owner, 2026-11-08; planned for about 2026-11-23, ideally with
-more cards in by then, owner 2026-11-09): a phase change reorders the
-objectives and may change the harness. Until then the humans' games are
-mostly the owner's.
+## Sequencing: Stage 1 first, then Stage 2A and Stage 2B in parallel
 
-## Ranking
+1. **Stage 1 — Core Engine KISS, Rulings Consistency, Replay/RNG Resilience,
+   and Turnkey Engine-as-a-Service API** (sequential foundation).
+2. **Stage 2A — Platforms**: bounded Succubus Club upstream pass followed by
+   the first-party adaptive World of Darkness web client (`zvtes-web`) and
+   Open Beta launch.
+3. **Stage 2B — Bot v2 (`< €100` cap)**: local Apple M6 5-archetype ablations
+   (`B1`–`B5`, `€0`) followed by rented RTX 5090 / L40S full-pool runs
+   (`p21`–`p23`, `~€50–€70`) targeting the 35–45% human win-rate Proof Gate
+   ([`bot-v2.md`](bot-v2.md)).
 
-Each board's header ranks its own lines. Between lines, and for a line
-that could go on two boards:
+Running Stage 1 sequentially first prevents post-launch rules fixes from
+truncating harvested human replays (`bc_stopped`), finalizes the card AST
+vocabulary before Bot v2's compositional encoder (`B1`), and locks the
+multi-human wire contract once before touching either frontend.
 
-1. What the community beta's players meet, before anything else.
-2. A line another line waits on, before the waiting line's own work.
-3. An ask of the owner or of a person outside, early: it waits on someone.
-4. The milestones in their order below; a line serving none (a defect,
-   maintenance) after them, unless 1 or 2 lifts it.
-5. Then the objectives in order: A (a great opponent) is the lines' own
-   (B, every card, is done: a new set is taken in as it is released); C
-   and the architecture move with the platforms' and contributors'
-   demand.
+## Settled decisions and explicit rejections
 
-## Milestones
+| Topic | Decision | Rationale |
+|---|---|---|
+| Lean 4 formal proofs | Dropped permanently | Proving 4,200 English card defs lacks an independent spec; property sweeps (`fuzz`, `elision`, `events`, `rulings-v5.csv`) cover invariants pragmatically. |
+| Frontend strategy | Dual-track (minimal SC upstream + flagship first-party WoD client) | Free-move sandboxes cannot match engine-native UX, yet upstream SC bot support stays valuable with minimal hook-only touch. |
+| Shared engine commons | Open Engine-as-a-Service (`engine.krcg.org`) | One rules-correct oracle any platform (SC, `zvtes-web`, Elysium, Meia Lua, JOL) can host games on. |
+| Bots in SC human rooms | Engine-backed room (`>= 1` bot runs state on `engine.krcg.org`) | Bots cannot parse un-refereed free-drag mutations; SC keeps Lobby, Presence, and Chat while `engine.krcg.org` runs the table. |
+| Shuffling policy | 100% pure unbiased Fisher-Yates (no hand smoother) | Hand smoothing warps 60-vs-90 VTES deck math; keep uniform permutations backed by statistical verification tests. |
+| Bot compute budget | Strict `< €100` cap (`€0` M6 ablations + `~€50–€70` cloud GPUs) | Validate architecture locally on a 5-deck `bench` first; only consider raising €2k+ community/sponsor compute after clearing the Human-Level Gate. |
 
-At most three open, each named by what someone can do afterwards, with
-its done-condition; done is deleted. A board line serving one carries its
-token (`[M:<slug>]`, greppable); a defect or a maintenance line carries
-none. The current milestone is lined out on the boards; a later one is a
-bullet in the objectives until it opens. The line that closes a milestone
-is reviewed with the whole milestone (ship §4). Opening one is a scope
-decision: the owner's.
+## Stage 1: Core engine, rulings audit, replay resilience, and API
 
-- **M:stronger-bot** — beta players face a bot stronger than p14. Done
-  when a run is served with a gain on the human-facing measures
-  (`humanset` on held-out human wins; the online A/B once the platform
-  opens to more players), bot-against-bot not degrading (owner,
-  2026-11-09: the head-to-head against p14, flat since p10 and blind to
-  the humans' 79%, is the not-degrading check only). The way there
-  (owner, 2026-11-15, after p20): training has reached a plateau; the
-  next step needs the open beta's human play, far more than the 89
-  counted games (about 500 games a weights to tell a 5-point change in
-  the humans' 79% at two standard errors). Until then no run and no candidate
-  prepared ("we're not training yet, another model will take over on
-  that", owner, 2026-11-29); the harvest and promotion go on, p18 stays
-  served.
+### 1.1 KISS and rulings consistency audit ("code smell <-> ruling smell")
 
-## Objectives
+- Mechanically inventory every `Effect`, `Requirement`, `Window`, `Interrupt`,
+  and `Seat`/`Minion` field in `crates/engine/src/cards/mod.rs` and `state.rs`
+  with **<= 2 card tenants**, alongside unconfirmed readings in
+  `docs/rules-digest.md` (§24.1):
+  - **Pure compression**: merge redundant primitives introduced across separate
+    card rounds; fold stray `Seat` booleans into `Seat::timed` / `Minion::timed`
+    where clean.
+  - **Suspect arbitration**: flag special cases violating general defaults
+    (`D1`–`D34`, `../vtes-advanced-rules`) for owner judge review so engine
+    code becomes more consistent and smaller simultaneously.
+- **Monolith sharding**: split `cards/defs.rs` (~74.6k LOC),
+  `cards/vampires.rs` (~24.2k LOC), and `plays.rs` (~22.6k LOC) into focused
+  submodules sized for human and LLM context windows.
 
-### A. A great opponent
+### 1.2 Replay, training, and RNG resilience (`rng.rs`, `replay.rs`)
 
-The owner: the bot is already convincing; make it a really great
-opponent.
+1. **Per-`(Seat, Zone)` keyed RNG sub-streams + unbiased sampling**: replace
+   the single shared `Engine.rng` stream with independent deterministic streams
+   (`library_rng[seat]`, `crypt_rng[seat]`, `effect_rng`) seeded from 128-bit
+   OS CSPRNG, using Lemire exact multiply-shift in `below()` and a 100k-deal
+   `tests/shuffle.rs` uniformity/autocorrelation suite. A shuffle added or
+   removed on Seat 2 never alters Seat 0's draws.
+2. **Generic `Pass`-imputation on newly added windows**: if a newer engine
+   opens an optional window absent at a record's version and `Choice::Pass`
+   reaches the next recorded `(seat, window, ChoiceKey, digest)`, auto-impute
+   `Pass` marked `imputed: true` (excluded from BC loss, preserving downstream
+   trajectory steps).
+3. **Turn-boundary state snapshots in `GameRecord`**: store compact
+   `GameState` checkpoints so `replay_decisions` can resync at Turn `T+1` past
+   a localized card cost/effect fix, salvaging the rest of the game for
+   training.
 
-Done means: human win rates against the served bot at or below a bar the
-owner sets (a table's fair share, 1 in 4 or 5, is the natural one) over a
-sample the report marks as large enough; the owner's waste counters
-(`waste`) at the owner's own rates; no recurring weakness in the harvest
-without a counter; strong on decks it never trained with. Measured on the
-"positions where a human beat the bot" set, never trained on.
+### 1.3 Turnkey Engine-as-a-Service API and developer surfaces
 
-### B. Every card — done
+- **Multi-human room and claim lifecycle**: `POST /games` supports 2–5 seats
+  (`human`, named `bot` profile, or `external_agent`), issuing one-time
+  per-seat `claim` codes (so room creators never see other humans' seat tokens)
+  plus public/delayed spectator tokens; games run until *all* humans are
+  ousted.
+- **Redaction and guidance audit**: close `PlayCtx::named`, `limbo`,
+  `ActionView.card`, and "waiting on seat X" tells; formalize *Guidance vs.
+  Advantage* in `docs/protocol.md` §8 plus per-seat **Window Stops / Auto-Pass
+  preferences**.
+- **Live table sync primitives**: seat presence events, optional action timers,
+  multiplayer consent undo (`propose_undo`), host/timeout recovery
+  (`replace_seat_with_bot`), named bot tiers (*Neophyte / Ancilla / Elder*),
+  and optional stateless REST/webhook hooks for async play.
+- **Developer and LLM surfaces**:
+  1. Exported card AST (`defs.json` + JSON Schema), generated and `--check`ed.
+  2. Single-game Python/Rust SDK (`Game` wrapper with `.clone()`, `.step()`,
+     and YAML/dict scenario builder) alongside `GamePool`.
+  3. Reference TypeScript client (`@krcg/zvtes-client`) and `zvtes` MCP server.
 
-Done (owner, 2026-11-29): every card in scope (the Imbued in, the banned
-out, owner 2026-10-14) is defined, crypt 1,820 and library 2,372 at 100%
-in `coverage.py` (round 37, f261e40d); new sets went through the recipe
-with the owner answering only red readings (Secrets of New York and
-Noites Brasileiras, round 27). What stays: each new set taken in by the
-add-cards recipe as it is released, a cards-board line through `intake`.
+## Stage 2A: Succubus Club upstream pass and first-party WoD web client
 
-### C. The engine every platform uses
+### 2A.1 Bounded Succubus Club upstream pass
 
-The owner: improve the engine–platform integration — the engine so good
-every online platform uses it, even without bots; easy to plug in. The
-platform must not help players too much: they may forget effects or miss
-opportunities; the frontier between good guidance and an unnatural
-advantage is thin.
+- Re-cut cleanly onto SC `origin/dev` (`docs/platforms/sc.md`): extract
+  `CardGO.vue` chip lines into `<EngineCardChips/>`, replace inline
+  `GameType.Engine` checks with `useEngineMode()` / `useUIFeatures`, honor
+  Thomas's `AGENTS.md` strictly, and pitch optional *Solo vs. Bots /
+  Engine-Backed Bot Seat* support (tracked in `WATCH.md`).
 
-Done means: a platform plugs in from `docs/protocol.md` and the schema
-alone, with a runnable minimal client; no platform infers what the
-protocol could say (sc.md's leak list empty); all-human engine tables;
-the guidance rule written in protocol §8 and every setting and the fork
-checked against it; a second platform considered (JOL, Elysium).
+### 2A.2 First-party adaptive WoD web client (`zvtes-web`)
 
-### Architecture
+- **Design workflow**: Art Direction & Spatial UX study codified into a
+  `wod-ui` skill, backed by a **Stress-Fixture Harness** rendering extreme real
+  `TableView` states (*5p, 20+ minions, swarm Embraces, 10-attachment Voltron
+  star, 12 Masters, active combat, 5-way referendum*) across `1366x768`,
+  `1440x900`, and `1920x1080`.
+- **Aesthetic**: understated World of Darkness / Black Chantry V5 — cold
+  architectural darks (obsidian, wet slate, concrete charcoal, bone text), zero
+  gold filigree or casino glow, semantic crimson strictly for blood/pool/damage,
+  cold silver for impulse.
+- **Vector-hybrid card rendering (3 automatic LODs over `static.krcg.org`)**:
+  - *Compact Table LOD*: cropped card art + crisp native DOM/SVG frame (sharp
+    title, `/svg/disc/` icons, `/svg/clan/` crest, capacity/blood badge,
+    title/lock chips — zero blurry shrunk rules text).
+  - *Medium Hand / Stage LOD*: art crop + vector header/icons + crisp typeset
+    mode/effect summary.
+  - *Full Hover Loupe LOD*: instant full-size `.webp` scan with toggle to
+    typeset oracle text.
+- **Content-adaptive 4–5p layout (CSS Grid/Flexbox + FLIP transitions)**:
+  - Self along bottom (~38%), Predator (left) and Prey (right) prominent on
+    flanks, cross-table (1–2 seats) in a compact auto-expanding top bar, and a
+    morphing **Central Stage** (*Stealth vs. Intercept*, *Combat Duel*,
+    *Referendum Parliament*).
+  - *Elastic seat weighting* by live footprint, *state-equivalent stacking*
+    (`x6` badged stacks splitting on state divergence), and *adaptive Voltron
+    attachment rails* (tucked strips at 1–2, compact side chip rail at 4+).
+- **Open Beta essentials**: 1-click *Play vs. Bots*, 2–5p shareable rooms with
+  bot seat-fillers (*Neophyte / Ancilla / Elder*), optional brisk clocks, and
+  an integrated Replay + `train.assess` inspector.
 
-The owner: the engine clearly separated, complete and legal, agnostic of
-humans and bots; a convenient API, easy for AI agents and human
-developers; an open-source definition of the game's interactions,
-effects and windows; bots plug in as an option; high performance for the
-training loop; a layer between the engine and the network for
-training-only optimizations (elision, critic …); platform changes
-agnostic of engine and bot; open to external contributions and use.
+## Stage 2B: Bot v2 R&D (`< €100` cap)
 
-Done means: the engine crate holds the rules only (observations, habits
-and scripted bots in `zvtes-env`), bots behind `host`'s `Bots` with named
-profiles; every rulebook mechanism implemented; every card's definition
-exported as documented data; every legal play offered (owner,
-2026-10-14), a host or the training layer filtering; performance measured
-against DESIGN §9; the repository open with a contributor's guide; the
-protocol versioned with a changelog and a schema-diff check.
+Detailed in [`bot-v2.md`](bot-v2.md): five local M6 ablations (`B1`
+Compositional Card AST Encoder + Structured Deck Summary, `B2` Option-to-Hand
+Cross-Attention + Combat Outcome Head, `B3` Per-Seat GRU Memory, `B4`
+Coalition & VP-Threat Politics, `B5` 16-Rollout Determinized Combat
+Micro-Search), followed by three cloud full-pool runs (`p21`–`p23`) toward the
+35–45% human win-rate Proof Gate.
 
-## Deferred by the owner
+## Queued `/grill-me` choices to kick off Stage 1
 
-Put off by the owner (2026-10-14: "a later step", unless dated otherwise),
-not on any board; the owner brings each back:
+Before populating `BOARD.md` via `/intake`, resolve four Stage 1 design
+choices with the owner:
 
-- Guidance vs advantage written down: protocol §8 gains the rule (the host
-  may hide what play leaves out of its moment and help a player act; never
-  remind of an effect or a trigger the player forgot), every setting
-  checked against it, the border cases to the owner; then the fork's
-  engine mode audited against it.
-- The redaction audit, the multi-human gate: cards named from hand,
-  `limbo`, `ActionView.card`, the "waiting on seat X" tell (hide, delay or
-  accept).
-- Several humans at one table, bots in the free seats, after the audit;
-  spectators (public only, or omniscient with a delay); then all-human
-  engine tables, and the same in SC.
-- Stops and auto-pass preferences per window or card, within the guidance
-  rule.
-- Training: strength levels players pick (named server profiles), to
-  discuss on the training side.
-- Upstream Succubus Club (2026-10-21: the fork goes out on its own, bots
-  only, agreed with Thomas): #285 as it stands; the `engine-game`
-  re-cut caught up with the fork's fixes after `a7515b1`, its controls
-  commit carrying the Opportunities control (sc.md recipe).
-- Definitions exported as data (2026-10-24): every card's definition
-  (modes, requirements, effects, windows) as documented JSON with a
-  schema, generated and `--check`ed. It needs the engine's 51 definition
-  types serialized: optional serde and schemars behind a feature off by
-  default (online-plan.md's engine has no dependencies), or a converter
-  of the derived `{:#?}` dump without a typed schema.
-
-## Later tracks
-
-Named, not planned yet:
-
-- **A judge bot**: improve `../vtes-advanced-rules`, the rules docs and
-  the skills toward a "judge" bot, tested against players' rules
-  questions on Discord and the official judges' answers. First inputs:
-  the advanced-rules corrections (rules-digest §23) and the exported
-  definitions (deferred above).
-- **Deck evaluation and deck building**: bot simulations to measure a
-  deck's strength and weaknesses in a meta, advise, and build strong
-  decks (DESIGN "Outlook: deck building": a co-evolved metagame,
-  decklist-conditioned pilots, the TWDA as a prior; the precon-tuning
-  bridge study first).
-- **An MCP server** over these tools, for anyone's agentic AI.
+1. **Protocol versioning**: bundle multi-human `claim`, timers, consent-undo,
+   and stops into **Protocol `3.0.0`** (clean break before external adoption)
+   vs. additive `2.x` extensions?
+2. **RNG and snapshot format**: keyed `ChaCha8` vs. `SplitMix64` sub-streams
+   per `(seat, zone)`, and exact cadence/encoding of `GameRecord` turn-boundary
+   snapshots.
+3. **Monolith split layout**: sharding `cards/defs/` (by primary `CardType` vs.
+   alphabetical/set groups) and `plays/` so generator/ledger checks stay
+   frictionless.
+4. **Repo topology for `zvtes-web`**: inside this monorepo (`web/`, sharing
+   `crates/api/protocol.ts` in one CI step) vs. a sibling repository.

@@ -1,45 +1,34 @@
 #!/usr/bin/env python3
-"""The harness's counts (CLAUDE.md "Harness"), read from git.
+"""Harness checks and board metrics read from git.
 
 A board line is a list item opening with a bold ask (`- **ask**: …`) in
-`docs/boards/*.md`; the ask is its key. A cycle is one line deleted (a key
-gone from every board in a commit: a line moved between boards is not a
-cycle, nor is an ask reworded in place). The last upkeep is the last commit
-carrying an `Upkeep:` trailer.
+`BOARD.md` (with historical fallback across the single-board migration). A
+cycle is one line deleted. The last upkeep is the latest commit carrying an
+`Upkeep:` trailer.
 
-    python3 scripts/harness.py size      lines per board
-    python3 scripts/harness.py age       each line's cycles since it was touched
+    python3 scripts/harness.py size      active lines in BOARD.md
+    python3 scripts/harness.py age       each line's cycles since touched
     python3 scripts/harness.py due       whether an upkeep pass is due
     python3 scripts/harness.py orphans   docs pages docs/index.md does not reach
-    python3 scripts/harness.py levels    each roadmap milestone's lines by board,
-        the tokens no milestone names, the milestones no line serves
-    python3 scripts/harness.py friction  the `Friction:` trailers since the last
-        upkeep by kind (the ship skill's "Friction kinds"; the older
-        `Advisory:` and `Grading-missed:` read as `review` and `reading`),
-        for the retrospective to read
+    python3 scripts/harness.py friction  Friction: trailers since last upkeep
     python3 scripts/harness.py stale <base>|<a>..<b>
-        the names a change removes (code identifiers, headings, paths) that
-        the pages, CLAUDE.md, the skills and the code's comments still cite,
-        the lines it adds to a wrapped page or a whole-line comment past the
-        width, and the stub lines a reflow leaves; then, not failing, what to
-        re-read: each function whose body it changes with its doc unchanged,
-        each page line citing a function it changes or a variant it defines,
-        each line citing a rules-qa item whose line it changes;
-        `<base>` alone compares the merge-base of `<base>` and HEAD (`stale
-        main` on trunk: HEAD) with the working tree (ship step 3)
+        names a change removes (code identifiers, headings, paths) that pages
+        or code comments still cite, added lines past width, reflow stubs, and
+        what to re-read (changed fns/variants and modified rules-qa items)
 """
 
 import datetime
 import difflib
-import re
 import io
+import re
 import subprocess
-import tokenize
 import sys
+import tokenize
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-BOARDS = "docs/boards"
+BOARD = "BOARD.md"
+LEGACY_BOARDS = "docs/boards"
 KEY = re.compile(r"^- \*\*(.+?)\*\*")
 CYCLES_DUE = 20
 DAYS_DUE = 30
@@ -56,9 +45,13 @@ def keys(text):
 
 
 def board_keys(rev):
-    """Every board line's key at `rev` (empty before the boards existed)."""
+    """Every board line's key at `rev` (reads BOARD.md and legacy docs/boards)."""
+    if not rev:
+        return set()
     out = set()
-    listing = git("ls-tree", "--name-only", rev, "--", f"{BOARDS}/") if rev else ""
+    if git("ls-tree", "--name-only", rev, "--", BOARD).strip():
+        out |= keys(git("show", f"{rev}:{BOARD}"))
+    listing = git("ls-tree", "--name-only", rev, "--", f"{LEGACY_BOARDS}/")
     for path in listing.split():
         if path.endswith(".md"):
             out |= keys(git("show", f"{rev}:{path}"))
@@ -79,9 +72,9 @@ def deleted(before, after):
 
 
 def board_commits():
-    """(sha, date, cycles, upkeep) of each commit touching the boards or
-    marking a pass (one may touch no board), oldest first."""
-    kept = set(git("log", "--format=%H", "--", BOARDS).split())
+    """(sha, date, cycles, upkeep) of each commit touching the board or
+    marking an upkeep pass, oldest first."""
+    kept = set(git("log", "--format=%H", "--", BOARD, LEGACY_BOARDS).split())
     kept |= set(git("log", "--format=%H", "-E", "--grep=^Upkeep:").split())
     log = git("log", "--reverse", "--format=%H %cs").split("\n")
     out = []
@@ -99,7 +92,7 @@ def board_commits():
 
 
 def last_upkeep(commits):
-    """Index of the last upkeep commit; the first list-shaped board if none."""
+    """Index of the last upkeep commit; first non-empty board commit if none."""
     for i in range(len(commits) - 1, -1, -1):
         if commits[i][3]:
             return i
@@ -110,36 +103,34 @@ def last_upkeep(commits):
 
 
 def size():
-    total = 0
-    for path in sorted((ROOT / BOARDS).glob("*.md")):
-        n = len(keys(path.read_text()))
-        total += n
-        print(f"{path.stem:<10} {n}")
-    print(f"{'total':<10} {total}")
+    path = ROOT / BOARD
+    n = len(keys(path.read_text())) if path.is_file() else 0
+    print(f"board      {n}")
 
 
 def age():
+    path = ROOT / BOARD
+    if not path.is_file() or not keys(path.read_text()):
+        print("board empty")
+        return
     commits = board_commits()
     index = {sha: i for i, (sha, *_rest) in enumerate(commits)}
-    # Cycles after each board commit, to the tip.
     after = [0] * (len(commits) + 1)
     for i in range(len(commits) - 1, -1, -1):
         after[i] = after[i + 1] + commits[i][2]
     rows = []
-    for path in sorted((ROOT / BOARDS).glob("*.md")):
-        rel = path.relative_to(ROOT).as_posix()
-        blame = git("blame", "--line-porcelain", "HEAD", "--", rel)
-        sha = None
-        for line in blame.splitlines():
-            if re.match(r"^[0-9a-f]{40} ", line):
-                sha = line.split()[0]
-            elif line.startswith("\t") and (m := KEY.match(line[1:])):
-                i = index.get(sha)
-                untouched = after[i + 1] if i is not None else 0
-                rows.append((untouched, path.stem, m.group(1)))
-    for untouched, board, key in sorted(rows, key=lambda r: (-r[0], r[1], r[2])):
+    blame = git("blame", "--line-porcelain", "HEAD", "--", BOARD)
+    sha = None
+    for line in blame.splitlines():
+        if re.match(r"^[0-9a-f]{40} ", line):
+            sha = line.split()[0]
+        elif line.startswith("\t") and (m := KEY.match(line[1:])):
+            i = index.get(sha)
+            untouched = after[i + 1] if i is not None else 0
+            rows.append((untouched, m.group(1)))
+    for untouched, key in sorted(rows, key=lambda r: (-r[0], r[1])):
         flag = "  on trial" if untouched >= CYCLES_DUE else ""
-        print(f"{untouched:>3}  {board:<10} {key}{flag}")
+        print(f"{untouched:>3}  {key}{flag}")
 
 
 def due():
@@ -187,7 +178,7 @@ def orphans():
 # History: it names what was, by design.
 HISTORY = {"CHANGELOG.md"}
 # One line an item, never wrapped.
-ONE_LINE = ("docs/rules-qa.md", "docs/boards/")
+ONE_LINE = ("docs/rules-qa.md", "BOARD.md")
 WIDTH = 80
 SLASHES = (".rs", ".ts", ".js", ".mjs")
 HASHES = (".py", ".sh", ".toml")
@@ -199,7 +190,7 @@ HEADING = re.compile(r"^#{1,6}\s+(.+?)\s*#*\s*$")
 
 
 def is_page(path):
-    """Every tracked markdown file is a page: the docs, CLAUDE.md, the skills."""
+    """Every tracked markdown file is a page: docs, CLAUDE.md, AGENTS.md, skills."""
     return path.endswith(".md")
 
 
@@ -261,12 +252,11 @@ def split_comments(path, text):
     if path.endswith(SLASHES):
         out = []
         for line in lines:
-            code, sep, comment = line.partition("//")
+            code, _sep, comment = line.partition("//")
             out.append((code, comment))
         return out
     if not path.endswith(".py"):
         return [(c, m) for c, _s, m in (line.partition("#") for line in lines)]
-    # Python: comments and docstrings, by its own tokenizer.
     out = [[line, ""] for line in lines]
     try:
         toks = list(tokenize.generate_tokens(io.StringIO(text).readline))
@@ -333,8 +323,7 @@ def diff_lines(start, end):
 
 
 def shaped(name):
-    """A name that reads as code even outside backticks and paths (a
-    capitalized word may only open a sentence)."""
+    """A name that reads as code even outside backticks and paths."""
     return "_" in name or any(c.isupper() for c in name[1:])
 
 
@@ -354,15 +343,12 @@ def heading_texts(text):
 def removed_names(start, end, tree, removed):
     """{name: why} of what the change removes."""
     names = {}
-    # Code identifiers no code file has any more.
     corpus = set()
     code_files = [p for p in tree.paths if is_code(p)]
     tree.read_all(code_files)
     for path in code_files:
         for code, _comment in split_comments(path, tree.read(path)):
             corpus.update(WORD.findall(code))
-    # A removed line read within its old file, where a docstring is seen
-    # whole: its words are no code names.
     old = Tree(start)
     old.read_all({p for p, _row, _line in removed if is_code(p)})
     olds = {}
@@ -374,7 +360,6 @@ def removed_names(start, end, tree, removed):
             for name in WORD.findall(code):
                 if len(name) >= 4 and name not in corpus:
                     names[("word", name)] = "gone from the code"
-    # Headings gone from their page.
     renames = {}
     status = ["diff", "--name-status", "-M", start] + ([end] if end else [])
     gone_paths = []
@@ -392,7 +377,6 @@ def removed_names(start, end, tree, removed):
             if m.group(1) not in now and bare not in now:
                 for text in {m.group(1), bare}:
                     names[("heading", text)] = f"a heading gone from {path}"
-    # Paths gone, and the directories they leave empty.
     after = set(
         git("ls-tree", "-r", "--name-only", end).split("\n")
         if end
@@ -452,14 +436,21 @@ def citations(names, tree):
 
 def too_wide(added, tree):
     """(path, line number, columns) of each added line of a wrapped page past
-    the width; code blocks, tables, headings and URLs aside."""
+    the width; frontmatter, code blocks, tables, headings and URLs aside."""
     out = []
     for path in sorted({p for p, _i, _t in added}):
         if not is_page(path) or path.startswith(ONE_LINE):
             continue
         rows = {i for p, i, _t in added if p == path}
         fence = False
+        front = False
         for i, line in enumerate(tree.read(path).split("\n"), 1):
+            if i == 1 and line == "---":
+                front = True
+                continue
+            if front:
+                front = line != "---"
+                continue
             if line.lstrip().startswith(("```", "~~~")):
                 fence = not fence
                 continue
@@ -480,18 +471,12 @@ LIST_START = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s")
 
 
 def comment_prefix(path, line):
-    """The line-comment marker a whole-line comment opens with, else None."""
     pattern = LINE_COMMENT if path.endswith(SLASHES) else HASH_COMMENT
     m = pattern.match(line) if is_code(path) else None
     return m.group(1) if m else None
 
 
 def paragraphs(path, lines):
-    """Runs of (line number, line, its text without its marker) wrapped as
-    one paragraph: a page's prose or a quote's (`>` its marker), or a block
-    of whole-line comments sharing a marker. Fences, tables, headings, front
-    matter, list starts, blank lines (a bare marker too) and hard breaks end
-    a run."""
     runs, run, fence, front = [], [], False, False
     marker = None
     for i, line in enumerate(lines, 1):
@@ -532,10 +517,6 @@ def paragraphs(path, lines):
 
 
 def stubs(added, tree):
-    """(path, line number) of each line a reflow left short, next to a line
-    the change adds, in a paragraph of three lines or more: not its last
-    line, under three quarters of the paragraph's second-longest line, the
-    next line's first word fitting on it."""
     out = []
     for path in sorted({p for p, _i, _t in added}):
         if path in HISTORY or path.startswith(ONE_LINE) or not (
@@ -550,8 +531,6 @@ def stubs(added, tree):
             for (i, line, _x), (j, _after, text) in zip(run, run[1:]):
                 if i not in rows and j not in rows:
                     continue
-                # A code span is one word, never broken across lines: a
-                # line leaving one open is no stub.
                 if line.count("`") % 2:
                     continue
                 rest = text.lstrip()
@@ -559,7 +538,6 @@ def stubs(added, tree):
                 if word.count("`") % 2:
                     close = rest.find("`", word.find("`") + 1)
                     word = rest if close < 0 else rest[: close + 1]
-                # A sentence ended before a break is a writer's choice.
                 if "://" in line + word or line.rstrip().endswith(tuple(".:;?!")):
                     continue
                 if len(line) < widths[1] * 3 / 4 and len(line) + 1 + len(
@@ -570,8 +548,6 @@ def stubs(added, tree):
 
 
 def wide_comments(added):
-    """(path, line number, columns) of each added whole-line comment past the
-    width."""
     return [
         (p, i, len(t))
         for p, i, t in added
@@ -588,9 +564,6 @@ VARIANT = re.compile(r"^(\s+)([A-Z][A-Za-z0-9]+)\b\s*(?:[,({=]|$)")
 
 
 def functions(path, text):
-    """[(name, doc rows, body rows)] of each function in a Rust or Python
-    file, in order; a doc is the `///` lines over a Rust fn (attributes
-    between) or a Python def's docstring."""
     lines = text.split("\n")
     pattern = RUST_FN if path.endswith(".rs") else PY_DEF
     out = []
@@ -600,7 +573,6 @@ def functions(path, text):
             continue
         indent = len(m.group(1))
         end = n
-        # A one-line fn, or a trait's without a body, ends on its line.
         one = path.endswith(".rs") and line.rstrip().endswith(("}", ";"))
         for k in range(n + 1, 0 if one else len(lines) + 1):
             row = lines[k - 1]
@@ -638,8 +610,6 @@ def functions(path, text):
 
 
 def keyed(entries):
-    """{(name, occurrence): (doc, body)}: a name defined twice in a file (two
-    impls' `new`) is two functions."""
     seen, out = {}, {}
     for name, doc, body in entries:
         seen[name] = seen.get(name, -1) + 1
@@ -648,7 +618,6 @@ def keyed(entries):
 
 
 def variants(path, text, rows):
-    """The enum variants a Rust file defines on `rows`."""
     lines = text.split("\n")
     out = set()
     for r in rows:
@@ -665,13 +634,10 @@ def variants(path, text, rows):
 
 
 def reread(start, end, tree, removed, added):
-    """What a change leaves to re-read: (path, line, note) of each function
-    whose body it changes with its doc unchanged, and of each page line
-    citing in backticks a function it changes or a variant it defines."""
-    changed = {}  # (path, (name, occurrence)) -> [body changed, doc changed]
+    changed = {}
     names = set()
     old = Tree(start)
-    for side, lines, at in (("old", removed, old), ("new", added, tree)):
+    for _side, lines, at in (("old", removed, old), ("new", added, tree)):
         by_path = {}
         for path, row, _t in lines:
             if path.endswith((".rs", ".py")):
@@ -684,8 +650,6 @@ def reread(start, end, tree, removed, added):
                 hit[1] |= bool(rows & doc)
             if path.endswith(".rs"):
                 names |= variants(path, text, rows)
-    # A name defined more than once in the code (`main`, `new`) is no
-    # citation of this one.
     defined = {}
     code = [p for p in tree.paths if p.endswith((".rs", ".py"))]
     tree.read_all(code)
@@ -715,7 +679,6 @@ def reread(start, end, tree, removed, added):
         for i, line in enumerate(tree.read(path).split("\n"), 1):
             if (path, i) in touched or "`" not in line:
                 continue
-            # The token is the name: `f`, `f()`, `m::f`, `X::V`, `s.f`.
             ticked = {
                 re.sub(r"\(.*$", "", t).replace("::", ".").split(".")[-1]
                 for t in TICKS.findall(line)
@@ -730,17 +693,11 @@ RULES_QA = "docs/rules-qa.md"
 DIGEST = "docs/rules-digest.md"
 LEDGER = "data/rulings-v5.csv"
 ITEM = re.compile(r"^\*\*(\d+\.\d+)\*\*")
-# `rules-qa 31.2`, `rules-qa 31.2, 32.12`, `rules-qa 122.214/76.10`.
 CITED = re.compile(r"rules-qa ((?:\d+\.\d+(?:, |/|,? and )?)+)")
 NUMBER = re.compile(r"(?<![\d.§])(\d+\.\d+)(?![\d]|\.\d)")
 
 
 def items_cited(tree, removed, added):
-    """(path, line, note) of each line citing a rules-qa item whose line
-    the change rewrites or removes (a superseded or narrowed reading): the
-    pages, the code, the ledger as `rules-qa N.M`, rules-qa, the digest and
-    DESIGN by the number alone too, as they cite items; a new item is no
-    change."""
     changed = {
         m.group(1)
         for path, _r, t in removed
@@ -793,15 +750,10 @@ def stale():
 
 
 SHIP = ".claude/skills/ship/SKILL.md"
-ROADMAP = "docs/roadmap.md"
-TOKEN = re.compile(r"\[M:([a-z0-9-]+)\]")
-MILESTONE = re.compile(r"^- \*\*M:([a-z0-9-]+)\*\*")
-# Spellings before the Friction trailer, read as their kind.
 OLDER = {"Advisory": "review", "Grading-missed": "reading"}
 
 
 def kinds():
-    """The kinds the ship skill's "Friction kinds" lists, in order."""
     part = (ROOT / SHIP).read_text().split("### Friction kinds", 1)[1]
     return re.findall(r"^- `([a-z-]+)`", part, re.M)
 
@@ -813,7 +765,9 @@ def friction():
     known = kinds()
     found = {}
     for line in log.splitlines():
-        if m := re.match(r"^Friction: ([a-z-]+): (.+)", line):
+        if line.strip() == "Friction: none":
+            continue
+        if m := re.match(r"^Friction: ([a-z-]+)\s*(?:—|--|:)\s*(.+)", line):
             kind, text = m.groups()
         elif m := re.match(r"^(Advisory|Grading-missed): (.+)", line):
             kind, text = OLDER[m.group(1)], m.group(2)
@@ -830,31 +784,6 @@ def friction():
             print(f"  {text}")
 
 
-def levels():
-    milestones = []
-    for line in (ROOT / ROADMAP).read_text().splitlines():
-        if m := MILESTONE.match(line):
-            milestones.append(m.group(1))
-    served = {}
-    for path in sorted((ROOT / BOARDS).glob("*.md")):
-        for line in path.read_text().splitlines():
-            if (m := KEY.match(line)) and (t := TOKEN.search(line)):
-                served.setdefault(t.group(1), []).append((path.stem, m.group(1)))
-    bad = False
-    for slug in milestones:
-        rows = served.get(slug, [])
-        print(f"M:{slug}: {len(rows)} line{'s' if len(rows) != 1 else ''}")
-        for board, key in rows:
-            print(f"  {board:<10} {key}")
-        if not rows:
-            print("  no line serves it")
-    for slug in sorted(set(served) - set(milestones)):
-        bad = True
-        for board, key in served[slug]:
-            print(f"no milestone M:{slug}: {board} {key}")
-    return 1 if bad else 0
-
-
 if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else ""
     commands = {
@@ -862,7 +791,6 @@ if __name__ == "__main__":
         "age": age,
         "due": due,
         "orphans": orphans,
-        "levels": levels,
         "friction": friction,
         "stale": stale,
     }

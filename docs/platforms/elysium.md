@@ -49,8 +49,8 @@ of free gestures and self-managed values in one file; names, not ids.
 
 ## Asks of the engine's API
 
-Deferred by the owner already (roadmap "Deferred by the owner"): several
-humans at one table and spectators. Beyond those:
+Scoped in Stage 1.3 (`roadmap.md`): several humans at one table and
+spectators. Beyond those:
 
 - Seats answered by a client the platform runs (its own bots, any
   third-party agent), not only the server's bot profiles.

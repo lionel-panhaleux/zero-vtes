@@ -49,9 +49,9 @@ seat's token, its pings fired by a pending decision. The obstacles:
 
 ## Asks of the engine's API
 
-Deferred by the owner already (roadmap "Deferred by the owner"): several
-humans at one table and spectators; stops and auto-pass preferences (the
-standing answers). Beyond those:
+Scoped in Stage 1.3 (`roadmap.md`): several humans at one table,
+spectators, and stops / auto-pass preferences (standing answers). Beyond
+those:
 
 - Long-lived games: an idle time set per game in days, and a game kept
   playable across deploys (pinned to its engine, or carried over a rules

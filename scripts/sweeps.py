@@ -8,8 +8,7 @@ sweep (`KEPT` in crates/host/tests/events.rs, a fixture's `seeds`).
 Refused while a training run shares the machine (`pgrep -f train.ppo`: a
 deep sweep's load beside one is what docs/hazards.md forbids) and from a
 checkout not at `main`'s tip or with uncommitted edits (the sweep is of
-`main`'s tip): Z-main runs it from a detached checkout at `main`
-(docs/watch.md), the shared one holding the lines' work in progress.
+`main`'s tip): run it from a detached checkout at `main` (WATCH.md).
 
 Usage: python3 scripts/sweeps.py [--fuzz N] [--host N] [--out DIR]
 Exits non-zero when a sweep fails or is refused; the last line names the

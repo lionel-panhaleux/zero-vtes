@@ -1,0 +1,74 @@
+[settings]
+idiomatic_version_file_enable_tools = ["python"]
+
+[tools]
+rust = { version = "stable", components = "rustfmt,clippy" }
+node = "24"
+uv = "latest"
+
+[tasks.test]
+description = "Run fast test suite (Rust ci profile skipping full random_games sweep + server + pytest + lint-check)"
+run = [
+  "cargo test --profile ci -q -- --skip random_games",
+  "cargo test -p zvtes-server --profile ci -q",
+  "uv run pytest -q",
+  { task = "lint-check" },
+]
+
+[tasks.lint-check]
+description = "Check formatting, clippy, wire schema, and domain gates (no file changes)"
+run = [
+  "cargo fmt --check",
+  "cargo clippy --all-targets --profile ci -- -D warnings",
+  "cargo clippy -p zvtes-server --all-targets --profile ci -- -D warnings",
+  { task = "gates" },
+]
+
+[tasks.lint]
+description = "Auto-format Rust and run clippy + domain gates"
+run = [
+  "cargo fmt",
+  "cargo clippy --all-targets --profile ci -- -D warnings",
+  "cargo clippy -p zvtes-server --all-targets --profile ci -- -D warnings",
+  { task = "gates" },
+]
+
+[tasks.gates]
+description = "Run wire-schema, rulings-ledger, window-matrix, digest-index, and docs-orphan checks"
+run = [
+  { task = "schema-check" },
+  "python3 scripts/rulings_v5.py --check data/rulings-v5.csv",
+  "python3 scripts/window_matrix.py --check data/window-matrix-reviewed.csv",
+  "python3 scripts/digest_index.py --check",
+  "python3 scripts/harness.py orphans",
+]
+
+[tasks.schema-check]
+description = "Verify crates/api JSON Schema, OpenAPI, TypeScript types, and semver compatibility"
+run = [
+  "cargo test -p zvtes-api --features schema --profile ci -q",
+  "python3 scripts/gen_ts.py --check crates/api/protocol.ts",
+  "python3 scripts/schema_compat.py --check",
+]
+
+[tasks.stale]
+description = "Check diff against main for stale identifier/path/heading citations, line width, and re-read items"
+run = "python3 scripts/harness.py stale main"
+
+[tasks.fuzz-quick]
+description = "Run quick fuzz invariant and replay check across fixtures"
+run = "FUZZ_QUICK=1 cargo test --profile ci -p zero-vtes-engine --test fuzz"
+
+[tasks.fuzz]
+description = "Run full fuzz golden sweep and perft counts"
+run = "cargo test --profile ci -p zero-vtes-engine --test fuzz --test perft"
+
+[tasks.train]
+description = "Run PPO self-play training (pass flags after --)"
+run = "uv run python -m train.ppo"
+
+[tasks.deploy]
+description = "Deploy zvtes-server to frankfurt via pyinfra (shows diff first)"
+dir = "deploy"
+interactive = true
+run = "uv run --group deploy pyinfra inventory.py deploy.py --diff"

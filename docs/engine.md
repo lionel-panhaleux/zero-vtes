@@ -312,7 +312,7 @@ generators' `--check` (`gen_crypt.py`, `gen_library.py`, `gen_twda.py`).
 - Card-name literals in engine code: three sites with a reason (Mithraic,
   Anarch Convert, Life Boon) and the Blood Brother circle checks; any other
   name or printed number belongs in `cards/defs.rs`.
-- Conditions are read live, never snapshotted (CLAUDE.md "Owner rules"): no
+- Conditions are read live, never snapshotted (`principles.md`): no
   test can see a snapshot that nothing changes yet.
 - Third-party intercept and stealth strips must be counted by
   `block_can_reach` (§6.6), or the host's opportunities filter hides a live
@@ -325,7 +325,7 @@ generators' `--check` (`gen_crypt.py`, `gen_library.py`, `gen_twda.py`).
 
 ## 4. Adding a card
 
-1. **Read the rulings first** (CLAUDE.md "Owner rules"): the card's KRCG
+1. **Read the rulings first** (`principles.md`): the card's KRCG
    rulings, its rows in `data/rulings-v5.csv`, `../vtes-advanced-rules`,
    and rules-qa (its topical index, then the "Default readings": choices
    at declaration; a card another card plays or puts in play is played,
@@ -386,8 +386,8 @@ generators' `--check` (`gen_crypt.py`, `gen_library.py`, `gen_twda.py`).
    `intake` skill (CLAUDE.md "Findings").
 9. **Elsewhere**: a new effect is told in `crates/host/src/effects.rs` or
    named in its untold arms (the host does not compile until it is); a new
-   `Choice` kind needs its obs slot (§6.21); the checks of docs/operations.md
-   "Checks" before calling it done.
+   `Choice` kind needs its obs slot (§6.21); the checks in `docs/operations.md`
+   pass before calling it done.
 
 ## 5. Comment policy
 
