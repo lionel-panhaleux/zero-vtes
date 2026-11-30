@@ -18,9 +18,11 @@ them:
    every game names its commit. The server is the only host (owner,
    2026-10-14: the in-browser wasm engine removed, Succubus Club's with
    it).
-2. **Per-seat API**: currently solo human + bots, expanding in Stage 1
-   ([`roadmap.md`](roadmap.md)) to 2–5 multi-human seats and spectators
-   behind per-seat claim codes and the redaction audit.
+2. **Per-seat API (3.0.0)**: 2–5 seats supporting `human`, `external_agent`,
+   and named bot tiers (`neophyte`, `ancilla`, `elder`, `network`), plus
+   live/delayed public spectators (`GameState::public_view()`), behind
+   one-time per-seat claim codes (`POST /games/{game}/claim`) and the
+   3.0.0 redaction audit.
 3. **Domain**: `engine.krcg.org`.
 4. **Game records in Postgres** on frankfurt, backed up nightly.
 5. **Retention**: games kept 2 years for training, as the client's
@@ -34,7 +36,9 @@ them:
 9. **Data first**: the platform composes its display; English text is
    an optional rendering (the `text` setting), by a renderer that reads
    only `api` types.
-10. **The only human ousted ends the game** (the bots do not play on).
+10. **Play continues until all interactive seats are ousted** (`humans_ousted`
+    only when every `human` and `external_agent` seat is out; bots do not
+    play on alone).
 11. **Clean boundaries over the shortest path**: minimal dependencies
     between crates, refactors welcome.
 
@@ -70,10 +74,12 @@ commands stay off their dependencies.
   "The host's human ergonomics"), Unlock-boundary checkpoints (`checkpoint.rs`,
   base64+gzip JSON over `zero-vtes-engine`'s optional `snapshot` feature),
   records and their reading (`replay.rs`), training starts from records
-  (`start.rs`). One entrypoint, `Game::handle(seat, In) -> Vec<Out>`, emitting
-  step by step; an injected `Clock`; a step budget (an engine loop ends the
-  game `engine_error`, recorded); a panic caught per command ends it
-  the same way. Bots through its `Bots` trait, so no `policy`
+  (`start.rs`). Entrypoints `Game::handle_all(seat, In) -> Delivery` (pushing
+  redacted updates to every interactive seat and the public spectator stream),
+  `Game::spectator_join(after) -> Vec<Out>`, and single-seat wrapper
+  `Game::handle(seat, In) -> Vec<Out>`; an injected `Clock`; a step budget (an
+  engine loop ends the game `engine_error`, recorded); a panic caught per
+  command ends it the same way. Bots through its `Bots` trait, so no `policy`
   dependency; the scripted styles are its `BUILT_IN`.
 - **`text`**: options, events, strikes, markers and prompts told from
   the data a client was sent alone, card names by a `Cards` trait,
@@ -157,17 +163,24 @@ Weights come as a `.zvp` file (`python -m train.export`);
 equal, so a change to `Policy.forward` that `crates/policy` lacks fails
 it. A checkpoint older than the observation's features still loads but
 plays off its training. `scripts/export_onnx.py` is the ONNX export
-check. The server's network profile is `zvtes_policy::profiles::NETWORK`
-(temperature 0.5, the nudges its weights trained with); the scripted
-bots (`zvtes_env::bots`) are the host's `BUILT_IN` profiles.
+check. The server's neural profiles are `zvtes_policy::profiles::PROFILES`:
+`neophyte` (temperature 1.5, no nudges), `ancilla` (temperature 0.85, trained
+nudges), `elder` (temperature 0.5, trained nudges), and `network`
+(temperature 0.5, trained nudges, kept for existing tools and records); the
+scripted bots (`zvtes_env::bots`) are the host's `BUILT_IN` profiles.
 
 ## The server
 
 `crates/server`: `GET /version`, `/catalog`, `/cards`, `POST
-/decks/check`, `POST /games` (one human seat, no bot-only games), the
-game's WebSocket (its first frame `join {token}`), its record, the
-admin routes (protocol §10). Each live game runs on its own thread,
-reached by a channel; the record streams to the store as the game goes.
+/decks/check`, `POST /games` (2–5 seats, 1–5 interactive seats, no
+bot-only games; returns one-time per-seat `claim` codes and a
+`spectator_token`), `POST /games/{id}/claim` (redeems a claim once for a
+private seat token), the game's WebSocket (first frame `join {token}`
+with a claimed seat token or `spectator_token`; live push across all
+connected seats and optional `spectator_delay` buffering for spectators),
+its record, the admin routes (protocol §10). Each live game runs on its
+own thread, reached by a channel; the record and claimed token hashes
+(`game_tokens`) stream to the store as the game goes.
 Its configuration, from the environment, is `crates/server/src/main.rs`'s
 header: live games (64), games an hour per address, the idle timeout,
 the time limit, commands a second, the page origins (empty: any, as
@@ -180,10 +193,12 @@ going from their records (protocol §2).
 ## Records and logging
 
 Postgres `zvtes`: `games` (versions, spec, bot profiles, client, start,
-end, result, failure) and `game_entries` appended per command; without
-`ZVTES_DATABASE_URL`, JSON lines in a directory. On Postgres, a daily
-purge drops the games past the retention (730 days). The server's errors
-go to the journal (Loki `tag="zvtes"`). Records are pulled by the admin routes:
+end, result, failure), `game_entries` appended per command, and
+`game_tokens` (claimed seat and spectator token hashes for multi-human
+restart recovery and record access); without `ZVTES_DATABASE_URL`, JSON
+lines in a directory. On Postgres, a daily purge drops the games past
+the retention (730 days). The server's errors go to the journal (Loki
+`tag="zvtes"`). Records are pulled by the admin routes:
 `scripts/fetch_games.py` writes `data/server-records/<id>.json`, read by
 training like `data/records`; the daily harvest and its report are covered
 in the `training` skill ("Learning from human games"). On frankfurt,

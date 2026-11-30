@@ -39,8 +39,9 @@ fn spec(seed: u64, human: usize, settings: Settings) -> GameSpec {
     let decks = zvtes_host::catalog();
     let styles = ["aggro_bleed", "wall", "random"];
     GameSpec {
-        seed: Some(seed),
+        seed: Some(zvtes_api::format_seed(u128::from(seed))),
         time_limit: Some(40),
+        spectator_delay: None,
         client: Some("tests".into()),
         seats: (0..4)
             .map(|i| {
@@ -49,7 +50,9 @@ fn spec(seed: u64, human: usize, settings: Settings) -> GameSpec {
                     name: name.to_string(),
                     deck: list.clone(),
                     player: if i == human {
-                        Player::Human { settings }
+                        Player::Human {
+                            settings: settings.clone(),
+                        }
                     } else {
                         Player::Bot {
                             profile: styles[(seed as usize + i) % 3].into(),
@@ -115,21 +118,21 @@ fn check(outs: &[Out], last: &mut u64) {
     }
 }
 
-/// The decisions the messages tell taken.
-fn told(outs: &[Out]) -> usize {
+/// The decision numbers the messages tell taken.
+fn told_decisions(outs: &[Out]) -> Vec<u64> {
     outs.iter()
         .filter_map(|o| match &o.message {
             Message::Events { events, .. } => Some(events),
             _ => None,
         })
         .flatten()
-        .filter(|e| {
-            matches!(
-                e.kind,
-                EventKind::Decided { .. } | EventKind::AutoPassed { .. }
-            )
+        .filter_map(|e| match e.kind {
+            EventKind::Decided { decision, .. } | EventKind::AutoPassed { decision, .. } => {
+                Some(decision)
+            }
+            _ => None,
         })
-        .count()
+        .collect()
 }
 
 fn pending(outs: &[Out]) -> Option<&zvtes_api::Decision> {
@@ -150,7 +153,10 @@ fn games_play_to_their_end_through_handle() {
         let mut outs = g.handle(human, join());
         check(&outs, &mut last);
         assert!(matches!(outs[0].message, Message::Joined(_)));
-        let mut decided = told(&outs);
+        let mut decided = std::collections::HashSet::new();
+        for d in told_decisions(&outs) {
+            assert!(decided.insert(d), "seed {seed}: decision {d} told twice");
+        }
         let mut steps = 0;
         while !g.is_over() {
             steps += 1;
@@ -183,7 +189,9 @@ fn games_play_to_their_end_through_handle() {
                     Message::Error(Error::Stale { .. }) | Message::Error(Error::NotYourTurn)
                 ));
             }
-            decided += told(&outs);
+            for d in told_decisions(&outs) {
+                assert!(decided.insert(d), "seed {seed}: decision {d} told twice");
+            }
         }
         let over = outs
             .iter()
@@ -202,14 +210,26 @@ fn games_play_to_their_end_through_handle() {
         // The turn it ended on, recorded (the report reads no replay).
         let turns = r.result.as_ref().unwrap().turns;
         assert!(turns.is_some_and(|t| t >= 1), "seed {seed}: {turns:?}");
-        let entries = r
-            .entries
-            .iter()
-            .filter(|e| matches!(e, Entry::Decision { .. }))
-            .count();
-        // Every decision is told once (the first, before the human
-        // joined, too).
-        assert_eq!(entries, decided, "seed {seed}");
+        // Every decision is told once except other seats' silent hidden-hand
+        // passes, which are suppressed to prevent "waiting on seat X" tells.
+        for e in &r.entries {
+            if let Entry::Decision {
+                decision,
+                seat,
+                choice,
+                ..
+            } = e
+            {
+                if !decided.contains(decision) {
+                    assert_ne!(*seat, human, "seed {seed}: own decision {decision} omitted");
+                    assert_eq!(
+                        choice.kind,
+                        OptionKind::Pass,
+                        "seed {seed}: non-pass decision {decision} omitted: {choice:?}"
+                    );
+                }
+            }
+        }
         assert_ne!(over.reason, EndReason::EngineError, "seed {seed}");
     }
 }

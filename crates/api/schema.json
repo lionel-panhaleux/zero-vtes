@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "zvtes protocol",
-  "version": "2.42.0",
+  "version": "3.0.0",
   "$defs": {
     "About": {
       "description": "What a choice is about (`Decision::about`): each field given where\nthe purpose (or the terms) has it (docs/protocol.md §5).",
@@ -552,9 +552,14 @@
           "const": "order"
         },
         {
-          "description": "A lone pass, the seat's settings hiding the rest.",
+          "description": "A lone pass, the seat's settings hiding the rest (or a window stop\nset to `auto_pass`).",
           "type": "string",
           "const": "auto"
+        },
+        {
+          "description": "An external agent seat (`Player::ExternalAgent`).",
+          "type": "string",
+          "const": "external_agent"
         },
         {
           "description": "A value this reader does not know.",
@@ -946,6 +951,43 @@
         "kind"
       ]
     },
+    "ClaimRequest": {
+      "title": "ClaimRequest",
+      "description": "Request body for `POST /games/{game}/claim`.",
+      "type": "object",
+      "properties": {
+        "claim": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "claim"
+      ]
+    },
+    "ClaimResponse": {
+      "title": "ClaimResponse",
+      "description": "Response to `POST /games/{game}/claim`: private seat token for `join`.",
+      "type": "object",
+      "properties": {
+        "game": {
+          "type": "string"
+        },
+        "seat": {
+          "type": "integer",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0
+        },
+        "token": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "game",
+        "seat",
+        "token"
+      ]
+    },
     "CombatSide": {
       "type": "object",
       "properties": {
@@ -1046,6 +1088,41 @@
         "minions",
         "round",
         "sides"
+      ]
+    },
+    "CreatedGame": {
+      "title": "CreatedGame",
+      "description": "Response to `POST /games`: game id, per-seat one-time claim codes, public\nspectator token, and any bot decks dealt by the server.",
+      "type": "object",
+      "properties": {
+        "dealt": {
+          "description": "Each seat's deck the server dealt, by its catalog name (`null`: sent).",
+          "type": "array",
+          "items": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "game": {
+          "type": "string"
+        },
+        "seats": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SeatClaim"
+          }
+        },
+        "spectator_token": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "game",
+        "seats",
+        "spectator_token",
+        "dealt"
       ]
     },
     "Decision": {
@@ -3538,20 +3615,27 @@
           ]
         },
         "seats": {
-          "description": "In seating order: 2 to 6.",
+          "description": "In seating order: 2 to 5.",
           "type": "array",
           "items": {
             "$ref": "#/$defs/SeatSpec"
           }
         },
         "seed": {
-          "description": "The deal's seed; the host picks one when absent (and records it).\nThe server always draws its own, unless the request carries the\nadmin token (a fixed deal for a playtest): a seed a player chose\nor guessed would let them replay the deal. At most\n`SEED_MAX` (2^53 − 1), 53 bits: too many to try, exact as a\nJSON number in every language.",
+          "description": "The deal's 128-bit hex seed (32 lowercase hex digits); the host picks\none from OS CSPRNG when absent (and records it). The server always draws\nits own unless the request carries the admin token (a fixed deal for a\nplaytest). Historical 1.x/2.x integer seeds also deserialize for replay.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[0-9a-fA-F]{1,32}$"
+        },
+        "spectator_delay": {
+          "description": "Optional broadcast delay in seconds for spectator connections (absent or\n0: live public spectators with zero delay).",
           "type": [
             "integer",
             "null"
           ],
-          "format": "uint64",
-          "maximum": 9007199254740991,
+          "format": "uint32",
           "minimum": 0
         },
         "time_limit": {
@@ -3830,7 +3914,11 @@
           "type": "string"
         },
         "seat": {
-          "type": "integer",
+          "description": "The seat taken (`None` for a public spectator).",
+          "type": [
+            "integer",
+            "null"
+          ],
           "format": "uint8",
           "maximum": 255,
           "minimum": 0
@@ -3844,6 +3932,10 @@
         "settings": {
           "$ref": "#/$defs/Settings"
         },
+        "spectator": {
+          "description": "True when joined with the spectator token (read-only public view).",
+          "type": "boolean"
+        },
         "view": {
           "$ref": "#/$defs/TableView"
         }
@@ -3852,7 +3944,6 @@
         "protocol",
         "engine",
         "game",
-        "seat",
         "seats",
         "settings",
         "view"
@@ -4746,7 +4837,7 @@
           ]
         },
         {
-          "description": "A bot, by profile name: one the host offers (`/version` lists\nthem): a network policy at a temperature, or a scripted style.",
+          "description": "A bot, by profile name: one the host offers (`/version` lists them):\nnamed tiers (`neophyte`, `ancilla`, `elder`), `network`, or a scripted\nstyle (`aggro_bleed`, `wall`, `random`).",
           "type": "object",
           "properties": {
             "profile": {
@@ -4760,6 +4851,27 @@
           "required": [
             "type",
             "profile"
+          ]
+        },
+        {
+          "description": "An external agent playing over the same WebSocket protocol with its own\none-time claim code and seat token, recorded as `external_agent`.",
+          "type": "object",
+          "properties": {
+            "settings": {
+              "$ref": "#/$defs/Settings",
+              "default": {
+                "opportunities": true,
+                "text": false,
+                "views": "decisions"
+              }
+            },
+            "type": {
+              "type": "string",
+              "const": "external_agent"
+            }
+          },
+          "required": [
+            "type"
           ]
         }
       ]
@@ -6061,29 +6173,71 @@
         }
       ]
     },
+    "SeatClaim": {
+      "description": "One interactive seat's one-time claim code (`POST /games`).",
+      "type": "object",
+      "properties": {
+        "claim": {
+          "description": "One-time claim code exchanged at `POST /games/{game}/claim` for a\nprivate seat token.",
+          "type": "string"
+        },
+        "seat": {
+          "type": "integer",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0
+        }
+      },
+      "required": [
+        "seat",
+        "claim"
+      ]
+    },
     "SeatInfo": {
       "type": "object",
       "properties": {
         "bot": {
-          "description": "The bot profile; absent for a human.",
+          "description": "The bot profile; absent for a human or external agent.",
           "type": [
             "string",
             "null"
           ]
+        },
+        "kind": {
+          "$ref": "#/$defs/SeatKind"
         },
         "name": {
           "type": "string"
         }
       },
       "required": [
-        "name"
+        "name",
+        "kind"
+      ]
+    },
+    "SeatKind": {
+      "description": "Who controls a seat at the table (`SeatInfo::kind`).",
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "human",
+            "bot",
+            "external_agent"
+          ]
+        },
+        {
+          "description": "A value this reader does not know.",
+          "type": "string",
+          "const": "unknown"
+        }
       ]
     },
     "SeatSpec": {
       "type": "object",
       "properties": {
         "deck": {
-          "description": "Left out (or empty) on a bot seat, the server deals one (from\n2.38.0; at two seats a two-player list): no vampire shared with\nanother seat but Anarch Convert and one other at 1–2 copies\n(protocol §10 `POST /games`).",
+          "description": "Left out (or empty) on a bot seat, the server deals one (at two seats a\ntwo-player list): no vampire shared with another seat but Anarch Convert\nand one other at 1–2 copies (protocol §10 `POST /games`).",
           "type": "object",
           "additionalProperties": {
             "type": "integer",
@@ -6268,28 +6422,35 @@
       ]
     },
     "Settings": {
-      "description": "A human seat's preferences (fields left out take their default);\nchanged during the game by `Command::Settings`.",
+      "description": "A seat's preferences (fields left out take their default); changed during\nthe game by `Command::Settings` (docs/protocol.md §8).",
       "type": "object",
       "properties": {
         "opportunities": {
-          "description": "Asked about every opportunity (true), or only in its moment\n(false): a wake outside an action that concerns the seat, a block\ndenial short of the action's stealth, an any-time ability where\nnothing else is on offer are passed over; a decision left with a\npass alone passes by itself.",
+          "description": "Asked about every opportunity (true), or only in its moment (false): a\nwake outside an action that concerns the seat, a block denial short of\nthe action's stealth, an any-time ability where nothing else is on offer\nare passed over; a decision left with a pass alone passes by itself.",
           "type": "boolean",
           "default": true
         },
+        "stops": {
+          "description": "Per-window stop / auto-pass overrides: absent windows follow\n`opportunities`.",
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/StopMode"
+          }
+        },
         "text": {
-          "description": "English renderings beside the data (`text` on options, events,\nmarkers, strikes; a decision's `prompt`): for a client that does\nnot compose its own.",
+          "description": "English renderings beside the data (`text` on options, events, markers,\nstrikes; a decision's `prompt`): for a client that does not compose its\nown.",
           "type": "boolean",
           "default": false
         },
         "views": {
-          "description": "Table views sent on every step (bots' included: a client\nanimating each move) or only with the seat's decisions and the\ngame's end.",
+          "description": "Table views sent on every step (bots' included: a client animating each\nmove) or only with the seat's decisions and the game's end.",
           "$ref": "#/$defs/Views",
           "default": "decisions"
         }
       }
     },
     "SettingsPatch": {
-      "description": "Some settings to change; the others stay.",
+      "description": "Some settings to change; the others stay. In `stops`, a `null` value clears\nthat window's override back to the default (`opportunities`).",
       "type": "object",
       "properties": {
         "opportunities": {
@@ -6297,6 +6458,22 @@
             "boolean",
             "null"
           ]
+        },
+        "stops": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/StopMode"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
         },
         "text": {
           "type": [
@@ -6531,7 +6708,7 @@
           ]
         },
         {
-          "description": "Version 1 hosts one human seat per game, and no bot-only game.",
+          "description": "No human or external agent seat in the spec (the server hosts no\nbot-only games).",
           "type": "object",
           "properties": {
             "error": {
@@ -6570,24 +6747,37 @@
           ]
         },
         {
-          "description": "A seed over `SEED_MAX` (2^53 − 1).",
+          "description": "Not a valid 128-bit hex seed (1 to 32 hex digits).",
           "type": "object",
           "properties": {
             "error": {
               "type": "string",
               "const": "seed"
-            },
-            "max": {
-              "type": "integer",
-              "format": "uint64",
-              "maximum": 9007199254740991,
-              "minimum": 0
             }
           },
           "required": [
-            "error",
-            "max"
+            "error"
           ]
+        }
+      ]
+    },
+    "StopMode": {
+      "description": "Per-window stop / auto-pass override (`Settings::stops`,\ndocs/protocol.md §8).",
+      "oneOf": [
+        {
+          "description": "Always pause on this window whenever the seat has a legal decision\n(bypassing `opportunities` filtering).",
+          "type": "string",
+          "const": "stop"
+        },
+        {
+          "description": "Automatically pass whenever `Pass` is a legal option in this window\n(mandatory windows without `Pass` still prompt).",
+          "type": "string",
+          "const": "auto_pass"
+        },
+        {
+          "description": "A value this reader does not know.",
+          "type": "string",
+          "const": "unknown"
         }
       ]
     },
@@ -6900,11 +7090,6 @@
           "description": "The deck's name in `GET /catalog`.",
           "type": "string"
         },
-        "recent": {
-          "description": "Deprecated (2.40.0): always true, every catalog TWDA deck being of\nthe last 18 months; kept on the wire until a major.",
-          "type": "boolean",
-          "deprecated": true
-        },
         "title": {
           "description": "The deck's own name: `name` without its ` (event, date)`.",
           "type": "string"
@@ -6936,7 +7121,6 @@
         "twda",
         "event",
         "date",
-        "recent",
         "games",
         "wins",
         "vp",

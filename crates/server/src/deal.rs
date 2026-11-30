@@ -56,7 +56,7 @@ fn pooled(decks: impl Iterator<Item = (String, DeckList)>) -> Vec<Pooled> {
 
 /// Deals every bot seat of `spec` sent with no deck, the others' decks
 /// as sent; each seat's dealt deck by its catalog name.
-pub fn deal(spec: &mut GameSpec, pool: &[Pooled], seed: u64) -> Vec<Option<String>> {
+pub fn deal(spec: &mut GameSpec, pool: &[Pooled], seed: u128) -> Vec<Option<String>> {
     let open: Vec<usize> = (0..spec.seats.len())
         .filter(|&i| {
             matches!(spec.seats[i].player, Player::Bot { .. }) && spec.seats[i].deck.is_empty()
@@ -75,7 +75,7 @@ pub fn deal(spec: &mut GameSpec, pool: &[Pooled], seed: u64) -> Vec<Option<Strin
         &sent,
         &crypts,
         open.len(),
-        &mut Rng::new(seed ^ 0x5EA7_DEA1),
+        &mut Rng::from_seed(seed, 0x5EA7_DEA1, 0),
     );
     for (&seat, p) in open.iter().zip(picked) {
         spec.seats[seat].deck = pool[p].list.clone();
@@ -94,6 +94,7 @@ mod tests {
         GameSpec {
             seed: None,
             time_limit: None,
+            spectator_delay: None,
             client: None,
             seats: (0..4)
                 .map(|i| SeatSpec {
@@ -125,7 +126,7 @@ mod tests {
         let pool = pool(None);
         for (seed, human) in pool.iter().enumerate() {
             let mut spec = table(&human.list);
-            let dealt = deal(&mut spec, &pool, seed as u64);
+            let dealt = deal(&mut spec, &pool, seed as u128);
             assert_eq!(dealt.iter().flatten().count(), 3);
             assert!(dealt[1].is_none(), "the human's deck as sent");
             assert_eq!(spec.seats[1].deck, human.list);
@@ -144,7 +145,7 @@ mod tests {
         for (seed, human) in pool.iter().enumerate() {
             let mut spec = table(&human.list);
             spec.seats.truncate(2);
-            let dealt = deal(&mut spec, &pool, seed as u64);
+            let dealt = deal(&mut spec, &pool, seed as u128);
             assert!(dealt[0].is_some() && dealt[1].is_none());
             zvtes_host::deck::playable(0, &spec.seats[0].deck, 2).expect("a two-player deck");
             let crypts: Vec<Crypt> = spec.seats.iter().map(|s| crypt(&s.deck)).collect();

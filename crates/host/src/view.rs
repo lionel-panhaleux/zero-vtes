@@ -30,10 +30,21 @@ use zvtes_api::view::{
 
 use crate::numbering::{Decks, MinionNames, Numbering, Seen};
 
+/// Who is viewing the table: one seat (`legal_view`), a public spectator
+/// (`public_view`, all private zones hidden), or omniscient (offline replay /
+/// internal tests only, never sent to a live client).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ViewerKind {
+    #[default]
+    Omniscient,
+    Public,
+    Seat(SeatId),
+}
+
 /// One viewer's view of the game: its numbering kept across views.
 #[derive(Clone, Debug, Default)]
 pub struct Viewer {
-    pub seat: Option<SeatId>,
+    pub kind: ViewerKind,
     pub numbering: Numbering,
     pub names: MinionNames,
 }
@@ -41,21 +52,41 @@ pub struct Viewer {
 impl Viewer {
     pub fn new(seat: Option<SeatId>) -> Viewer {
         Viewer {
-            seat,
+            kind: match seat {
+                Some(s) => ViewerKind::Seat(s),
+                None => ViewerKind::Omniscient,
+            },
             numbering: Numbering::default(),
             names: MinionNames::default(),
         }
     }
 
+    pub fn public() -> Viewer {
+        Viewer {
+            kind: ViewerKind::Public,
+            numbering: Numbering::default(),
+            names: MinionNames::default(),
+        }
+    }
+
+    pub fn seat(&self) -> Option<SeatId> {
+        match self.kind {
+            ViewerKind::Seat(s) => Some(s),
+            ViewerKind::Public | ViewerKind::Omniscient => None,
+        }
+    }
+
     /// The table now, the numbering brought up to date.
     pub fn view(&mut self, e: &Engine, decks: &Decks, names: &[String]) -> TableView {
-        let st = match self.seat {
-            Some(v) => e.state.legal_view(v),
-            None => e.state.clone(),
+        let st = match self.kind {
+            ViewerKind::Seat(v) => e.state.legal_view(v),
+            ViewerKind::Public => e.state.public_view(),
+            ViewerKind::Omniscient => e.state.clone(),
         };
+        let viewer = self.seat();
         let probe = Build {
             e,
-            viewer: self.seat,
+            viewer,
             st: &st,
             names,
             numbering: None,
@@ -67,7 +98,7 @@ impl Viewer {
         let minion_names = RefCell::new(std::mem::take(&mut self.names));
         let v = Build {
             e,
-            viewer: self.seat,
+            viewer,
             st: &st,
             names,
             numbering: Some((&self.numbering, &minion_names)),
@@ -234,21 +265,37 @@ impl Build<'_> {
                     ActionState::Attempt(m) | ActionState::Blocked(m) => Some(m),
                     _ => None,
                 };
+                // While Charming Lobby's named card is still in hand, show
+                // Charming Lobby itself for card, mode, x, and target; once
+                // an action card has returned to a hidden zone, drop its copy
+                // so Numbering forgets it (protocol §3).
+                let active_card = if a.lobby.is_some() && !a.named_played {
+                    a.lobby.as_ref()
+                } else {
+                    a.card.as_ref()
+                };
                 ActionView {
                     seat: a.seat.0,
                     acting: self.minion_ref(a.acting),
                     kind: action_kind(a.kind),
                     step: action_step(a.state),
-                    card: a.card.as_ref().map(|p| self.card(*p.copy, p.card, false)),
-                    mode: a.card.as_ref().map(|p| mode(p.card, p.mode)),
-                    x: a.card.as_ref().map(|p| p.x).filter(|&x| x > 0),
+                    card: active_card.map(|p| {
+                        let copy = if a.card_returned {
+                            CopyId::NONE
+                        } else {
+                            *p.copy
+                        };
+                        self.card(copy, p.card, false)
+                    }),
+                    mode: active_card.map(|p| mode(p.card, p.mode)),
+                    x: active_card.map(|p| p.x).filter(|&x| x > 0),
                     source: match a.source {
                         Some(AbilitySource::Card(c)) => self.known_card(c),
                         _ => None,
                     },
                     target: self
                         .target(a.target)
-                        .or_else(|| a.card.as_ref().and_then(|p| self.target(p.target))),
+                        .or_else(|| active_card.and_then(|p| self.target(p.target))),
                     bleed_target: a.bleed_target.map(|s| s.0),
                     bleed: (a.kind == Ak::Bleed).then(|| a.bleed_amount(&e.state)),
                     stealth: a.stealth(&e.state),
@@ -1343,5 +1390,141 @@ mod tests {
         assert_eq!(ready[4].traits, vec![Trait::Sterile]);
         assert_eq!(v.seats[0].torpor[0].traits, vec![Trait::BloodCursed]);
         assert!(v.seats[1].ready[0].traits.is_empty());
+    }
+
+    #[test]
+    fn public_view_hides_private_hands_and_lobby_hides_unplayed_hand_card() {
+        use zvtes::decision::{Choice, WindowLabel};
+        use zvtes::game::Step;
+        use zvtes::ids::SeatId;
+        use zvtes::state::find_library;
+
+        let mut e = Engine::bare(3);
+        e.state.turn = 4;
+        // François Villon ([CEL] [OBF] [PRE], 2 blood) plays Charming Lobby
+        // naming Reckless Agitation (2 blood); Seat 1 attempts to block,
+        // François Villon plays Forgotten Labyrinth (1 blood) so Reckless
+        // Agitation is unpayable at resolution -> fizzle_short opens
+        // ActionAfterResolution for Forced March ([cel], 0 blood) while
+        // a.lobby is set and !a.named_played.
+        let actor = e.add_minion(
+            SeatId(0),
+            zvtes::state::find_card("François Villon"),
+            2,
+            false,
+        );
+        e.state.minions[actor.index()].sect_override = Some(zvtes::crypt::Sect::Anarch);
+        e.state.minions[actor.index()].gained_levels = vec!["obf", "for"];
+        let blocker = e.add_minion(
+            SeatId(1),
+            zvtes::state::find_card("Isabel de Leon"),
+            4,
+            false,
+        );
+        e.state.minions[actor.index()].copy = zvtes::copies::Untracked(zvtes::copies::CopyId(1));
+        e.state.minions[blocker.index()].copy = zvtes::copies::Untracked(zvtes::copies::CopyId(2));
+        let lobby_idx = find_library("Charming Lobby");
+        let reckless_idx = find_library("Reckless Agitation");
+        let lab_idx = find_library("Forgotten Labyrinth");
+        let march_idx = find_library("Forced March");
+        let senses_idx = find_library("Enhanced Senses");
+        e.state.seats[0].hand.push(lobby_idx);
+        e.state.seats[0].hand.push(reckless_idx);
+        e.state.seats[0].hand.push(lab_idx);
+        e.state.seats[0].hand.push(march_idx);
+        e.state.seats[1].hand.push(senses_idx);
+        let names = vec!["a".to_string(), "b".to_string(), "c".to_string()];
+        let decks = Decks::dealt(&e);
+
+        let pub_v = Viewer::public().view(&e, &decks, &names);
+        assert_eq!(pub_v.viewer, None);
+        assert_eq!(pub_v.seats[0].hand.len(), 4);
+        assert!(
+            pub_v.seats[0]
+                .hand
+                .iter()
+                .all(|c| c.id.is_none() && c.copy.is_none()),
+            "public_view must hide private hands"
+        );
+
+        let mut seat1 = Viewer::new(Some(SeatId(1)));
+        let mut saw_lobby_action = false;
+        let mut attempted_block = false;
+        let mut played_senses = false;
+        let mut played_lab = false;
+        for _ in 0..80 {
+            let Step::Decision(req) = e.run() else {
+                break;
+            };
+            if let Some(a) = e.action() {
+                if a.lobby.is_some() && !a.named_played {
+                    saw_lobby_action = true;
+                    let v = seat1.view(&e, &decks, &names);
+                    let av = v.action.as_ref().unwrap();
+                    let shown = av.card.as_ref().unwrap();
+                    assert_eq!(
+                        shown.id,
+                        Some(zvtes::library::LIBRARY[lobby_idx as usize].id),
+                        "must show Charming Lobby, not unplayed hand card"
+                    );
+                    assert_eq!(
+                        av.mode,
+                        a.lobby.as_ref().map(|l| super::mode(l.card, l.mode)),
+                        "must show Charming Lobby's mode, not unplayed hand card's"
+                    );
+                    assert_eq!(av.x, None);
+                }
+            }
+            if req.window == WindowLabel::MinionPhase {
+                if let Some(i) = req.options.iter().position(|o| {
+                    matches!(o, Choice::Play { card, .. }
+                        if e.state.seats[0].hand.get(*card as usize) == Some(&lobby_idx))
+                }) {
+                    e.choose(i);
+                    continue;
+                }
+            }
+            if req.window == WindowLabel::PlayTerms {
+                e.choose(0);
+                continue;
+            }
+            if !attempted_block && req.seat == SeatId(1) && req.window == WindowLabel::ActionBlock {
+                if let Some(i) = req
+                    .options
+                    .iter()
+                    .position(|o| matches!(o, Choice::DeclareBlock { .. }))
+                {
+                    attempted_block = true;
+                    e.choose(i);
+                    continue;
+                }
+            }
+            if !played_senses && req.seat == SeatId(1) && e.action().is_some() {
+                if let Some(i) = req.options.iter().position(|o| {
+                    matches!(o, Choice::Play { card, .. }
+                        if e.state.seats[1].hand.get(*card as usize) == Some(&senses_idx))
+                }) {
+                    played_senses = true;
+                    e.choose(i);
+                    continue;
+                }
+            }
+            if !played_lab && req.seat == SeatId(0) && e.action().is_some() {
+                if let Some(i) = req.options.iter().position(|o| {
+                    matches!(o, Choice::Play { card, .. }
+                        if e.state.seats[0].hand.get(*card as usize) == Some(&lab_idx))
+                }) {
+                    played_lab = true;
+                    e.choose(i);
+                    continue;
+                }
+            }
+            let pass = req.options.iter().position(|o| *o == Choice::Pass);
+            e.choose(pass.unwrap_or(0));
+        }
+        assert!(
+            saw_lobby_action,
+            "test must pause while a.lobby is set and !a.named_played (attempted={attempted_block}, played_lab={played_lab})"
+        );
     }
 }

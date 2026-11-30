@@ -124,8 +124,11 @@ crate::ids::ids!(
         Bot,
         /// A standing order (`vote_all`) or an allocation answered whole.
         Order,
-        /// A lone pass, the seat's settings hiding the rest.
+        /// A lone pass, the seat's settings hiding the rest (or a window stop
+        /// set to `auto_pass`).
         Auto,
+        /// An external agent seat (`Player::ExternalAgent`).
+        ExternalAgent,
     }
 );
 

@@ -453,10 +453,21 @@ pub struct Spot {
 pub const ALL: u8 = u8::MAX;
 
 impl Spot {
-    /// Whether `viewer` sees a card there (every seat to a viewer of the
-    /// whole table).
-    pub fn seen_by(&self, viewer: Option<SeatId>) -> bool {
-        viewer.is_none_or(|v| self.shown & 1 << v.0 != 0)
+    /// Whether `viewer` sees a card there (every seat to an omniscient viewer;
+    /// all seats' intersection for a public spectator).
+    pub fn seen_by(&self, viewer: crate::view::ViewerKind, n_seats: usize) -> bool {
+        match viewer {
+            crate::view::ViewerKind::Omniscient => true,
+            crate::view::ViewerKind::Public => {
+                let mask = if n_seats >= 8 {
+                    u8::MAX
+                } else {
+                    (1u8 << n_seats) - 1
+                };
+                (self.shown & mask) == mask
+            }
+            crate::view::ViewerKind::Seat(v) => self.shown & (1 << v.0) != 0,
+        }
     }
 }
 

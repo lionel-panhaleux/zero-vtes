@@ -29,18 +29,25 @@ pub use catalog::{CatalogDeck, DeckKind};
 pub use command::{Command, In};
 pub use event::{Event, EventKind};
 pub use ids::*;
-pub use message::{Decision, EndReason, Error, Joined, Message, Out, Over, SpecError};
+pub use message::{
+    ClaimRequest, ClaimResponse, CreatedGame, Decision, EndReason, Error, Joined, Message, Out,
+    Over, SeatClaim, SeatInfo, SpecError,
+};
 pub use option::{ChoiceKey, OptionView};
 pub use record::GameRecord;
-pub use spec::{DeckList, GameSpec, Player, SeatSpec, Settings, SettingsPatch};
+pub use spec::{
+    format_seed, parse_seed, DeckList, GameSpec, Player, SeatSpec, Settings, SettingsPatch,
+    StopMode,
+};
 pub use taught::{DeckMeasure, DecksMeasure, TaughtDeck, TaughtDecks};
 pub use view::TableView;
 
 /// The protocol's version (semver): a client checks the major in
 /// [`Joined::protocol`].
-pub const PROTOCOL_VERSION: &str = "2.42.0";
+pub const PROTOCOL_VERSION: &str = "3.0.0";
 
-/// The largest seed, 2^53 − 1: the most a JSON number holds exactly.
+/// The largest 53-bit bot sampling seed, 2^53 − 1: the most a JSON number
+/// holds exactly (`BotRecord::seed`).
 pub const SEED_MAX: u64 = (1 << 53) - 1;
 
 /// The contract as one JSON Schema document: commands, messages, the
@@ -68,6 +75,9 @@ pub mod schema {
             ("In", schema_for!(crate::In)),
             ("Out", schema_for!(crate::Out)),
             ("GameSpec", schema_for!(crate::GameSpec)),
+            ("CreatedGame", schema_for!(crate::CreatedGame)),
+            ("ClaimRequest", schema_for!(crate::ClaimRequest)),
+            ("ClaimResponse", schema_for!(crate::ClaimResponse)),
             ("SpecError", schema_for!(crate::SpecError)),
             ("GameRecord", schema_for!(crate::GameRecord)),
             ("CatalogDeck", schema_for!(crate::CatalogDeck)),

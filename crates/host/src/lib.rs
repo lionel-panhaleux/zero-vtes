@@ -26,7 +26,7 @@ mod targets_told;
 #[cfg(test)]
 mod terms_told;
 
-pub use game::{Bots, Clock, Game, SystemClock, BUILT_IN};
+pub use game::{Bots, Clock, Delivery, Game, Recipient, SystemClock, BUILT_IN};
 
 use zvtes_api::DeckList;
 

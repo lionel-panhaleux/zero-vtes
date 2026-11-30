@@ -45,8 +45,39 @@ pub const NETWORK: Profile = Profile {
     },
 };
 
-/// The network profiles offered.
-pub const PROFILES: [Profile; 1] = [NETWORK];
+/// Novice policy tier: high sampling temperature and no strategic nudges.
+pub const NEOPHYTE: Profile = Profile {
+    name: "neophyte",
+    temperature: 1.5,
+    nudges: Nudges {
+        rescue: 0.0,
+        pass: 0.0,
+        reaction: 0.0,
+        bleed: 0.0,
+        idle: 0.0,
+        draw: 0.0,
+        stuck: 0.0,
+        nightmare: 0.0,
+    },
+};
+
+/// Intermediate policy tier: moderate temperature with served nudges.
+pub const ANCILLA: Profile = Profile {
+    name: "ancilla",
+    temperature: 0.85,
+    nudges: NETWORK.nudges,
+};
+
+/// Strongest served policy tier: matches `NETWORK` (temperature 0.5 + nudges).
+pub const ELDER: Profile = Profile {
+    name: "elder",
+    temperature: NETWORK.temperature,
+    nudges: NETWORK.nudges,
+};
+
+/// The network profiles offered: named tiers (`neophyte`, `ancilla`, `elder`)
+/// plus `network` kept for existing records and tools.
+pub const PROFILES: [Profile; 4] = [NEOPHYTE, ANCILLA, ELDER, NETWORK];
 
 impl Profile {
     /// Its agent over `net`, sampling from `seed`.
@@ -126,8 +157,27 @@ mod tests {
             net: Arc::new(crate::tests::uniform_net()),
             hash: "abc".into(),
         })));
-        assert_eq!(served.profiles(), ["network"]);
+        assert_eq!(
+            served.profiles(),
+            ["neophyte", "ancilla", "elder", "network"]
+        );
         assert!(served.make("wall", 7).is_none());
+        let (_, r) = served.make("elder", 7).expect("elder made");
+        assert_eq!((r.profile.as_str(), r.kind.as_str()), ("elder", "network"));
+        assert_eq!(r.temperature, Some(0.5));
+        let (_, r) = served.make("ancilla", 7).expect("ancilla made");
+        assert_eq!(
+            (r.profile.as_str(), r.kind.as_str()),
+            ("ancilla", "network")
+        );
+        assert_eq!(r.temperature, Some(0.85));
+        let (_, r) = served.make("neophyte", 7).expect("neophyte made");
+        assert_eq!(
+            (r.profile.as_str(), r.kind.as_str()),
+            ("neophyte", "network")
+        );
+        assert_eq!(r.temperature, Some(1.5));
+        assert!(r.nudges.is_empty());
         let (_, r) = served.make("network", 7).expect("the network made");
         assert_eq!(
             (r.profile.as_str(), r.kind.as_str()),

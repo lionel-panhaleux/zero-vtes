@@ -41,8 +41,9 @@ fn version() -> Value {
         "tags": ["Server"],
         "summary": "Versions, bots and limits",
         "description": "The protocol version, the engine commit, the bot profiles a seat \
-            may name (`network` is the trained policy; `aggro_bleed`, `wall` and `random` \
-            are scripted) and the server's limits.",
+            may name (named tiers `neophyte`, `ancilla`, `elder` and `network` for the \
+            trained policy; `aggro_bleed`, `wall` and `random` scripted) and the server's \
+            limits.",
         "operationId": "version",
         "responses": {"200": ok("The server's versions and limits.", json!({
             "type": "object",
@@ -53,13 +54,14 @@ fn version() -> Value {
                 "profiles": {"type": "array", "items": {"type": "string"},
                     "description": "The bot profiles offered."},
                 "weights": {"type": ["string", "null"],
-                    "description": "The SHA-256 of the `network` profile's weights."},
+                    "description": "The SHA-256 of the served policy weights."},
                 "limits": {
                     "type": "object",
                     "properties": {
                         "seats": {"type": "array", "items": {"type": "integer"},
                             "description": "The fewest and the most seats."},
-                        "humans": {"type": "integer", "description": "Human seats per game."},
+                        "humans": {"type": "array", "items": {"type": "integer"},
+                            "description": "The fewest and the most human or external agent seats."},
                         "time_limit": {"type": "integer",
                             "description": "The longest time limit, in player turns."},
                         "idle_timeout": {"type": "integer",
@@ -70,10 +72,10 @@ fn version() -> Value {
                 },
             },
             "example": {
-                "protocol": "2.0.0", "engine": "331ce66d7d55",
-                "profiles": ["aggro_bleed", "wall", "random", "network"],
+                "protocol": "3.0.0", "engine": "331ce66d7d55",
+                "profiles": ["aggro_bleed", "wall", "random", "neophyte", "ancilla", "elder", "network"],
                 "weights": "b9035931a5276ec68d7c8c03b516861df8502d475a670579b9615cdc6c870d65",
-                "limits": {"seats": [2, 6], "humans": 1, "time_limit": 200,
+                "limits": {"seats": [2, 5], "humans": [1, 5], "time_limit": 200,
                     "idle_timeout": 1800, "games_per_hour": 30},
             },
         }))},
@@ -93,7 +95,7 @@ fn catalog() -> Value {
         "parameters": [{
             "name": "seats", "in": "query", "required": false,
             "description": "2: the two-player variant's decklists.",
-            "schema": {"type": "integer", "minimum": 2, "maximum": 6},
+            "schema": {"type": "integer", "minimum": 2, "maximum": 5},
         }],
         "responses": {"200": ok("The decks, by name.", json!({
             "type": "array",
@@ -174,7 +176,7 @@ fn check_deck() -> Value {
         "parameters": [{
             "name": "seats", "in": "query", "required": false,
             "description": "The game's seats (default 4); 2: the two-player variant's rules.",
-            "schema": {"type": "integer", "minimum": 2, "maximum": 6},
+            "schema": {"type": "integer", "minimum": 2, "maximum": 5},
         }],
         "requestBody": {
             "required": true,
@@ -198,12 +200,14 @@ fn create() -> Value {
     json!({
         "tags": ["Games"],
         "summary": "Create a game",
-        "description": "Deals a game: 2 to 6 seats in seating order, one human, the others \
-            bots (a profile from `GET /version`), each with a deck (from `GET /catalog`, or \
-            any deck within the engine's pool, at least 4 crypt and 7 library cards to \
-            deal; at 2 seats, VEKN's two-player variant: a library of 40 to 60 cards, \
-            each on its list, else `two_player_deck`). The answer's token is the human seat's: send it in `join` on the \
-            game's WebSocket. Not tried from this page: each call creates a recorded game.",
+        "description": "Deals a game: 2 to 5 seats in seating order, 1 to 5 interactive seats \
+            (`human` or `external_agent`), the rest bots (a profile from `GET /version`), each \
+            with a deck (from `GET /catalog`, or any deck within the engine's pool, at least 4 \
+            crypt and 7 library cards to deal; at 2 seats, VEKN's two-player variant: a library \
+            of 40 to 60 cards, each on its list, else `two_player_deck`). Returns one-time \
+            per-seat claim codes (exchanged at `POST /games/{game}/claim` for private seat \
+            tokens so creators never see another human's seat token) and a public spectator \
+            token. Not tried from this page: each call creates a recorded game.",
         "operationId": "createGame",
         "requestBody": {
             "required": true,
@@ -214,7 +218,7 @@ fn create() -> Value {
                         {"name": "Me", "deck": {"201538": 2, "100031": 2},
                          "player": {"type": "human", "settings": {"text": true}}},
                         {"name": "Bot 1", "deck": {"201538": 2, "100031": 2},
-                         "player": {"type": "bot", "profile": "network"}},
+                         "player": {"type": "bot", "profile": "elder"}},
                         {"name": "Bot 2",
                          "player": {"type": "bot", "profile": "wall"}},
                     ],
@@ -223,20 +227,8 @@ fn create() -> Value {
             }},
         },
         "responses": {
-            "200": ok("The game is dealt.", json!({
-                "type": "object",
-                "required": ["game", "seat", "token", "dealt"],
-                "properties": {
-                    "game": {"type": "string", "description": "The game's id."},
-                    "seat": {"type": "integer", "description": "The human's seat."},
-                    "token": {"type": "string",
-                        "description": "The human seat's token: keep it, never in a URL."},
-                    "dealt": {"type": "array", "items": {"type": ["string", "null"]},
-                        "description": "Each seat's deck the server dealt, by its catalog \
-                            name (a bot seat sent with no deck); null: the deck sent."},
-                },
-            })),
-            "400": ok("The spec is refused: a deck, a profile, the seats, the time limit.",
+            "200": ok("The game is dealt.", model("CreatedGame")),
+            "400": ok("The spec is refused: a deck, a profile, the seats, the time limit, or the seed.",
                 model("SpecError")),
             "429": plain("Too many games from this address this hour."),
             "503": plain("The server is full: try again later."),
@@ -244,16 +236,40 @@ fn create() -> Value {
     })
 }
 
+fn claim() -> Value {
+    json!({
+        "tags": ["Games"],
+        "summary": "Claim a seat",
+        "description": "Exchanges a one-time per-seat claim code from `POST /games` for a \
+            private seat token to use in `join` on the game's WebSocket. Each claim code may be \
+            used once (a second attempt returns 409 Conflict).",
+        "operationId": "claimSeat",
+        "parameters": [game_id()],
+        "requestBody": {
+            "required": true,
+            "content": {"application/json": {
+                "schema": model("ClaimRequest"),
+            }},
+        },
+        "responses": {
+            "200": ok("The seat is claimed.", model("ClaimResponse")),
+            "401": {"description": "Unknown claim code."},
+            "404": {"description": "No live game with this id."},
+            "409": {"description": "This seat was already claimed."},
+        },
+    })
+}
+
 fn socket() -> Value {
     json!({
         "tags": ["Games"],
-        "summary": "Play (WebSocket)",
+        "summary": "Play or spectate (WebSocket)",
         "description": "Upgrade to a WebSocket (`wss://`). One JSON object per text frame: \
             the client sends commands (the `In` model), the host sends messages (the `Out` \
-            model). The first command is `join` with the token from `POST /games`; after a \
-            disconnection, `join` again with `after`, the last `seq` received, and the host \
-            sends what followed. A browser page must come from an origin the server serves \
-            (403 otherwise); other clients send no `Origin`.",
+            model). The first command is `join` with a claimed seat token or the game's \
+            `spectator_token`; after a disconnection, `join` again with `after`, the last \
+            `seq` received, and the host sends what followed. A browser page must come from \
+            an origin the server serves (403 otherwise); other clients send no `Origin`.",
         "operationId": "play",
         "parameters": [game_id()],
         "responses": {
@@ -271,7 +287,8 @@ fn record() -> Value {
         "summary": "A game's record",
         "description": "The game as recorded: the spec with its seed, the bot profiles, \
             every decision answered, the result. Once the game is over only: replaying the \
-            record would show the hidden cards. Authorized by the seat's token.",
+            record would show the hidden cards. Authorized by any claimed seat token or the \
+            game's spectator token.",
         "operationId": "gameRecord",
         "parameters": [game_id()],
         "security": [{"seat": []}],
@@ -322,6 +339,7 @@ pub fn json() -> String {
         ],
         "paths": {
             "/games": {"post": create()},
+            "/games/{game}/claim": {"post": claim()},
             "/games/{game}/ws": {"get": socket()},
             "/games/{game}/record": {"get": record()},
             "/version": {"get": version()},

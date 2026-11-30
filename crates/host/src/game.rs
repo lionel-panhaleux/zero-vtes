@@ -10,22 +10,34 @@ use zvtes::decision::{Choice, DecisionRequest, Zone};
 use zvtes::library::LIBRARY;
 use zvtes::referendum::Recipient as R;
 use zvtes_api::event::{Event, EventKind};
-use zvtes_api::ids::{OptionKind, Phase, Purpose, Window};
+use zvtes_api::ids::{OptionKind, Phase, Purpose, SeatKind, Window};
 use zvtes_api::message::{AllocationError, EndReason, Error, Joined, Over, SeatInfo, SpecError};
-use zvtes_api::option::{Allocation, ChoiceKey, OptionView, Recipient, VoteTotals};
+use zvtes_api::option::{
+    Allocation, ChoiceKey, OptionView, Recipient as AllocRecipient, VoteTotals,
+};
 use zvtes_api::record::{BotRecord, By, Entry, GameRecord, GameResult};
 use zvtes_api::view::Target;
 use zvtes_api::{Command, Decision, GameSpec, In, Message, Out, Player, Seat, Settings, TableView};
 use zvtes_env::bots::{Scripted, Style};
 
 use crate::describe::{self, EngineNames, Names};
-use crate::narrate::Fact;
+use crate::narrate::{Fact, Told as Narrated};
 use crate::numbering::Decks;
 use crate::session::{searched, Next, Refused, Session, Taken};
 use crate::view::Viewer;
 
 /// The built-in scripted bot profiles.
 pub const BUILT_IN: [&str; 3] = ["aggro_bleed", "wall", "random"];
+
+/// Who receives messages from a game step.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Recipient {
+    Seat(Seat),
+    Spectator,
+}
+
+/// Messages produced by handling one command, keyed by recipient.
+pub type Delivery = BTreeMap<Recipient, Vec<Out>>;
 
 /// An event to tell, or where a decision was taken among them.
 enum Told {
@@ -77,585 +89,331 @@ pub trait Bots {
     fn make(&self, profile: &str, seed: u64) -> Option<(Box<dyn Agent>, BotRecord)>;
 }
 
-pub struct Game {
-    id: String,
-    session: Session,
-    human: Seat,
-    names: Vec<String>,
-    /// The human seat's view: its copy numbering.
+/// Per-viewer state: one per interactive seat (`Human` / `ExternalAgent`) and
+/// one shared public spectator stream (`ViewerKind::Public`).
+struct ViewerState {
+    seat: Option<Seat>,
     viewer: Viewer,
-    decks: Decks,
     settings: Settings,
     seq: u64,
     sent: VecDeque<Out>,
-    pending: Option<Decision>,
-    started: bool,
-    over: Option<Over>,
-    last_view: Option<TableView>,
-    /// What happened since the messages last told it, named as the view
-    /// that took it in numbered it; the decisions taken among it marked.
-    backlog: VecDeque<Told>,
-    /// The viewer's numbering and minions' names at each decision it was
-    /// asked, by number: an undo restores both, the view asked again the
-    /// view first sent.
-    numberings: BTreeMap<u64, (crate::numbering::Numbering, crate::numbering::MinionNames)>,
-    /// The decisions taken and not told yet, by number (`text` only).
-    asked: HashMap<u64, Asked>,
-    record: GameRecord,
-    clock: Box<dyn Clock>,
-    t0: u64,
-    /// The names the human seat's client knows, from the messages it was
-    /// sent: what the English renderer reads.
-    known: zvtes_text::Names<'static>,
-    /// A record played back into the game (`Game::resume`): its entries,
-    /// the next one, what stopped it.
-    resuming: Option<Resuming>,
-    /// Resumed, not yet joined: the first join is a fresh start (the
-    /// client's numbering is the lost process's).
+    joined: bool,
     resumed: bool,
-    /// Rendering panics (a test's way into `handle`'s guard).
-    #[cfg(test)]
-    render_panics: bool,
+    last_view: Option<TableView>,
+    backlog: VecDeque<Told>,
+    numberings: BTreeMap<u64, (crate::numbering::Numbering, crate::numbering::MinionNames)>,
+    asked: HashMap<u64, Asked>,
+    known: zvtes_text::Names<'static>,
 }
 
-struct Resuming {
-    entries: Vec<Entry>,
-    next: usize,
-    failed: Option<String>,
-}
-
-impl Resuming {
-    fn skip_checkpoints(&mut self) {
-        while matches!(self.entries.get(self.next), Some(Entry::Checkpoint { .. })) {
-            self.next += 1;
-        }
-    }
-
-    fn next_entry(&self) -> Option<(usize, &Entry)> {
-        let mut i = self.next;
-        while matches!(self.entries.get(i), Some(Entry::Checkpoint { .. })) {
-            i += 1;
-        }
-        self.entries.get(i).map(|e| (i, e))
-    }
-}
-
-impl Game {
-    /// A game from its spec: one human seat (version 1), bots by profile.
-    pub fn new(
-        id: String,
-        mut spec: GameSpec,
-        bots: &dyn Bots,
-        clock: Box<dyn Clock>,
-    ) -> Result<Game, SpecError> {
-        let n = spec.seats.len();
-        if !(2..=6).contains(&n) {
-            return Err(SpecError::Seats { n: n as u8 });
-        }
-        let humans: Vec<usize> = (0..n)
-            .filter(|&i| matches!(spec.seats[i].player, Player::Human { .. }))
-            .collect();
-        if humans.len() != 1 {
-            return Err(SpecError::Humans {
-                n: humans.len() as u8,
-            });
-        }
-        let human = humans[0] as Seat;
-        if spec.seed.is_some_and(|s| s > zvtes_api::SEED_MAX) {
-            return Err(SpecError::Seed {
-                max: zvtes_api::SEED_MAX,
-            });
-        }
-        let t0 = clock.now();
-        let seed = *spec.seed.get_or_insert(t0 & zvtes_api::SEED_MAX);
-        let settings = match &spec.seats[human as usize].player {
-            Player::Human { settings } => *settings,
-            Player::Bot { .. } => unreachable!(),
+impl ViewerState {
+    fn new(seat: Option<Seat>, settings: Settings) -> ViewerState {
+        let viewer = match seat {
+            Some(s) => Viewer::new(Some(zvtes::ids::SeatId(s))),
+            None => Viewer::public(),
         };
-        let mut agents: Vec<Option<Box<dyn Agent>>> = Vec::new();
-        let mut records = Vec::new();
-        for (seat, s) in spec.seats.iter().enumerate() {
-            let Player::Bot { profile } = &s.player else {
-                agents.push(None);
-                continue;
-            };
-            // Each bot's own: the formula before 2.0.0 on the low 32 bits,
-            // the seed's high bits kept, so a seed under 2^32 keeps its
-            // bots (`resume` compares them with the record's).
-            let low = (seed as u32)
-                .wrapping_mul(0x9e37_79b9)
-                .wrapping_add(seat as u32);
-            let bot_seed = seed & !0xffff_ffff | low as u64;
-            let (agent, mut r): (Box<dyn Agent>, BotRecord) = match profile.as_str() {
-                "aggro_bleed" | "wall" | "random" => (
-                    match profile.as_str() {
-                        "aggro_bleed" => Box::new(Scripted::new(Style::AggroBleed, bot_seed)),
-                        "wall" => Box::new(Scripted::new(Style::Wall, bot_seed)),
-                        _ => Box::new(RandomLegal::new(bot_seed)),
-                    },
-                    BotRecord {
-                        seat: 0,
-                        profile: profile.clone(),
-                        kind: profile.clone(),
-                        weights: None,
-                        temperature: None,
-                        seed: bot_seed,
-                        nudges: Default::default(),
-                    },
-                ),
-                _ => bots
-                    .make(profile, bot_seed)
-                    .ok_or_else(|| SpecError::Profile {
-                        seat: seat as Seat,
-                        profile: profile.clone(),
-                    })?,
-            };
-            r.seat = seat as Seat;
-            records.push(r);
-            agents.push(Some(agent));
-        }
-        for (seat, s) in spec.seats.iter_mut().enumerate() {
-            s.deck = crate::deck::by_id(seat as Seat, &s.deck)?;
-        }
-        let decks = spec
-            .seats
-            .iter()
-            .enumerate()
-            .map(|(seat, s)| crate::deck::playable(seat as Seat, &s.deck, n))
-            .collect::<Result<Vec<_>, _>>()?;
-        let names = spec.seats.iter().map(|s| s.name.clone()).collect();
-        let mut session = Session::new(seed, spec.time_limit, decks, agents);
-        session.enable_checkpoints();
-        session.set_opportunities(settings.opportunities);
-        let mut recorded = spec.clone();
-        for (i, s) in recorded.seats.iter_mut().enumerate() {
-            if i == human as usize {
-                s.name = "human".into();
-            }
-        }
-        let decks = Decks::dealt(session.engine());
-        Ok(Game {
-            id,
-            session,
-            human,
-            names,
-            viewer: Viewer::new(Some(zvtes::ids::SeatId(human))),
-            decks,
+        ViewerState {
+            seat,
+            viewer,
             settings,
             seq: 0,
             sent: VecDeque::new(),
-            pending: None,
-            started: false,
-            over: None,
+            joined: false,
+            resumed: false,
             last_view: None,
             backlog: VecDeque::new(),
-            numberings: Default::default(),
+            numberings: BTreeMap::new(),
             asked: HashMap::new(),
             known: zvtes_text::Names::new(crate::cards::cards()),
-            record: GameRecord {
-                protocol: zvtes_api::PROTOCOL_VERSION.into(),
-                engine: crate::ENGINE.into(),
-                spec: recorded,
-                bots: records,
-                started: t0,
-                ended: None,
-                entries: vec![],
-                result: None,
-            },
-            clock,
-            t0,
-            resuming: None,
-            resumed: false,
-            #[cfg(test)]
-            render_panics: false,
+        }
+    }
+
+    fn recipient(&self) -> Recipient {
+        match self.seat {
+            Some(s) => Recipient::Seat(s),
+            None => Recipient::Spectator,
+        }
+    }
+
+    fn resend(&self, after: u64) -> Option<Vec<Out>> {
+        if after > self.seq {
+            return None;
+        }
+        let first = self.sent.front().map_or(self.seq + 1, |o| o.seq);
+        (after + 1 >= first).then(|| {
+            self.sent
+                .iter()
+                .filter(|o| o.seq > after)
+                .cloned()
+                .collect()
         })
     }
 
-    /// A game rebuilt from the record of one left going (a server
-    /// restarted): dealt again from its spec, its decisions taken again as
-    /// recorded, by key (bots' and passes' as the game takes them, the
-    /// human's answers, settings, undos and feedback as commands), then
-    /// live. Its bots must be made as recorded (the same weights, the same
-    /// nudges); its entries stay the record's. An error when it cannot be
-    /// (a rules change, a bot no longer served): the game is ended instead.
-    pub fn resume(
-        id: String,
-        record: &GameRecord,
-        bots: &dyn Bots,
-        clock: Box<dyn Clock>,
-    ) -> Result<Game, String> {
-        if record.result.is_some() {
-            return Err("the game is over".into());
+    fn snapshot_view(
+        &mut self,
+        e: &zvtes::game::Engine,
+        decks: &Decks,
+        names: &[String],
+        req: Option<&DecisionRequest>,
+        struck: Option<CombatNote>,
+    ) -> TableView {
+        let mut v = self.viewer.view(e, decks, names);
+        v.viewer = self.seat;
+        if let (Some(seat), Some(req)) = (self.seat, req) {
+            searched_view(e, req, seat, &mut v);
         }
-        if record.spec.seed.is_none() {
-            return Err("a record without its seed".into());
-        }
-        let mut g =
-            Game::new(id, record.spec.clone(), bots, clock).map_err(|e| format!("{e:?}"))?;
-        if g.record.bots != record.bots {
-            return Err("its bots are no longer made as recorded".into());
-        }
-        g.resuming = Some(Resuming {
-            entries: record.entries.clone(),
-            next: 0,
-            failed: None,
-        });
-        let human = g.human;
-        let send = |g: &mut Game, command: Command| {
-            g.handle(human, In { id: None, command });
-        };
-        send(
-            &mut g,
-            Command::Join {
-                token: None,
-                after: None,
-            },
-        );
-        loop {
-            if let Some(e) = &g.resuming.as_ref().expect("resuming").failed {
-                return Err(e.clone());
-            }
-            g.resume_check()?;
-            let r = g.resuming.as_ref().expect("resuming");
-            let Some(entry) = r.entries.get(r.next).cloned() else {
-                break;
-            };
-            g.resuming.as_mut().expect("resuming").next += 1;
-            match entry {
-                Entry::Decision { decision, by, .. } => {
-                    let Some(req) = g.session.request().cloned() else {
-                        return Err(format!("decision {decision}: the game is over"));
-                    };
-                    let at = g.resuming.as_ref().expect("resuming").next - 1;
-                    let d = crate::replay::Recorded::of(at, &entry).expect("a decision");
-                    let favor = d.choice.favor;
-                    let i = crate::replay::recorded_option(
-                        g.session.engine(),
-                        &req,
-                        &d,
-                        crate::replay::Then::default(),
-                    )?;
-                    let decision = g.session.decision();
-                    // An allocation answered whole: its steps taken as
-                    // `Command::Allocate` takes them (the undo depth reads
-                    // them so).
-                    if by == By::Order && g.session.allocation(&req).is_some() {
-                        let m = g.replay_allocation(i)?;
-                        g.emit(human, None, m, true);
-                        continue;
-                    }
-                    // A vote order: its first cast; the rest taken as the
-                    // order casts them (`recorded_take`).
-                    if by == By::Order
-                        && matches!(
-                            d.choice.kind,
-                            OptionKind::CastVotes | OptionKind::CastCardVote
-                        )
-                    {
-                        let Some(favor) = favor else {
-                            return Err(format!("decision {decision}: a vote with no side"));
-                        };
-                        if g.session.casts(&req, favor).first().map(|&(c, _)| c) != Some(i) {
-                            return Err(format!(
-                                "decision {decision}: a vote order cast otherwise"
-                            ));
-                        }
-                        send(&mut g, Command::VoteAll { decision, favor });
-                        continue;
-                    }
-                    let (option, card) = match req.options[i] {
-                        Choice::FindCard(l) if describe::names_any_card(g.session.engine()) => {
-                            (0, Some(zvtes::library::LIBRARY[l as usize].id))
-                        }
-                        _ => (i as u32, None),
-                    };
-                    send(
-                        &mut g,
-                        Command::Answer {
-                            decision,
-                            option,
-                            card,
-                        },
-                    );
-                }
-                Entry::Undo { to, .. } => {
-                    let decision = g.session.decision();
-                    let at = g.record.entries.len();
-                    send(&mut g, Command::Undo { decision });
-                    // Its own entry first, then what the game took on from
-                    // it (read from the record's entries after it).
-                    if !matches!(g.record.entries.get(at), Some(Entry::Undo { to: t, .. }) if *t == to)
-                    {
-                        return Err(format!("an undo to decision {to} went elsewhere"));
-                    }
-                }
-                Entry::Settings { settings, .. } => send(
-                    &mut g,
-                    Command::Settings(zvtes_api::SettingsPatch {
-                        opportunities: Some(settings.opportunities),
-                        views: Some(settings.views),
-                        text: Some(settings.text),
-                    }),
-                ),
-                Entry::Feedback { text, .. } => send(&mut g, Command::Feedback { text }),
-                Entry::Checkpoint { .. } | Entry::Refused { .. } | Entry::Unknown => {}
-            }
-        }
-        g.resuming = None;
-        // The record as it was, its times its own (an end the replay
-        // reached kept).
-        g.record = GameRecord {
-            entries: record.entries.clone(),
-            ended: g.record.ended,
-            result: g.record.result.clone(),
-            ..record.clone()
-        };
-        g.t0 = record.started;
-        g.sent.clear();
-        g.resumed = true;
-        Ok(g)
+        struck_view(e, struck, &mut v);
+        self.last_view = Some(v.clone());
+        v
     }
 
-    /// While resuming, an allocation answered whole: its first step `i`
-    /// the human's, each next recorded step of it an order's, as
-    /// `Command::Allocate` takes them; then the game advances.
-    fn replay_allocation(&mut self, i: usize) -> Result<Vec<Message>, String> {
-        let left = |g: &Game| g.session.engine().allocation().map(|a| a.recipients.len());
-        let mut before = left(self);
-        let taken = self.session.human();
-        let mut m = self.take(i, taken, By::Order);
-        loop {
-            self.session.ready();
-            // The same allocation while its recipients still to allocate
-            // shrink (a next one starts from them all).
-            let now = left(self);
-            if !now.is_some_and(|n| before.is_some_and(|b| n < b)) {
-                break;
-            }
-            before = now;
-            let Some(req) = self.session.request().cloned() else {
-                break;
-            };
-            self.resume_check()?;
-            let r = self.resuming.as_mut().expect("resuming");
-            r.skip_checkpoints();
-            let step = match r
-                .entries
-                .get(r.next)
-                .and_then(|e| crate::replay::Recorded::of(r.next, e))
-            {
-                Some(d)
-                    if d.by == By::Order
-                        && d.seat == self.human
-                        && req.seat.0 == self.human
+    fn update_view(
+        &mut self,
+        e: &zvtes::game::Engine,
+        decks: &Decks,
+        names: &[String],
+        req: Option<&DecisionRequest>,
+        struck: Option<CombatNote>,
+        told: &[Narrated],
+    ) -> TableView {
+        let (mut v, named) = self.viewer.tell(e, decks, names, told.to_vec());
+        v.viewer = self.seat;
+        if let (Some(seat), Some(req)) = (self.seat, req) {
+            searched_view(e, req, seat, &mut v);
+        }
+        struck_view(e, struck, &mut v);
+        let entered: Vec<u32> = named
+            .iter()
+            .filter_map(|(_, k)| match k {
+                Some(EventKind::EntersPlay {
+                    card,
+                    minion: Some(_),
+                    ..
+                }) => card.copy,
+                _ => None,
+            })
+            .collect();
+        let merged: HashMap<u32, u32> = named
+            .iter()
+            .filter_map(|(_, k)| match k {
+                Some(EventKind::CardMoves { card, from, to, .. })
+                    if card.crypt
+                        && from.zone == zvtes_api::ids::Zone::Ready
                         && matches!(
-                            d.choice.kind,
-                            OptionKind::AllocateTo | OptionKind::AllocateToCard
+                            to.zone,
+                            zvtes_api::ids::Zone::Ready | zvtes_api::ids::Zone::Torpor
                         ) =>
                 {
-                    d
+                    Some((to.on?, card.copy?))
                 }
-                _ => break,
-            };
-            self.resuming.as_mut().expect("resuming").next += 1;
-            let i = crate::replay::recorded_option(
-                self.session.engine(),
-                &req,
-                &step,
-                crate::replay::Then::default(),
-            )?;
-            m.extend(self.take(i, Taken::Order, By::Order));
-        }
-        m.extend(self.advance());
-        Ok(m)
-    }
-
-    /// While resuming, the recorded option of a decision the game takes
-    /// without asking (a bot's, a pass, an order's), in place of `index`.
-    fn recorded_take(&mut self, index: usize) -> usize {
-        if self.resuming.as_ref().is_none_or(|r| r.failed.is_some()) {
-            return index;
-        }
-        if let Err(e) = self.resume_check() {
-            self.resuming.as_mut().expect("resuming").failed = Some(e);
-            return index;
-        }
-        let r = self.resuming.as_mut().expect("resuming");
-        r.skip_checkpoints();
-        let Some(d) = r
-            .entries
-            .get(r.next)
-            .and_then(|e| crate::replay::Recorded::of(r.next, e))
-        else {
-            r.failed = Some(format!(
-                "entry {}: a decision taken the record does not hold",
-                r.next
-            ));
-            return index;
-        };
-        r.next += 1;
-        let req = self.session.request().expect("a decision").clone();
-        match crate::replay::recorded_option(
-            self.session.engine(),
-            &req,
-            &d,
-            crate::replay::Then::default(),
-        ) {
-            Ok(i) => i,
-            Err(e) => {
-                self.resuming.as_mut().expect("resuming").failed = Some(e);
-                index
-            }
-        }
-    }
-
-    /// While resuming, the record's next decision checked against the
-    /// decision asked (`replay::past`): an error where the game is no
-    /// longer the game recorded. Never read past, unlike a replay: the
-    /// record's decision numbers would no longer be the session's (an
-    /// undo's `to`, the entries kept), so a Pass in a window gone ends the
-    /// game at the restart too.
-    fn resume_check(&self) -> Result<(), String> {
-        let (Some(r), Some(req)) = (self.resuming.as_ref(), self.session.request()) else {
-            return Ok(());
-        };
-        let Some(d) = r
-            .next_entry()
-            .and_then(|(i, e)| crate::replay::Recorded::of(i, e))
-        else {
-            return Ok(());
-        };
-        // Alone, the decision is never read past: a window gone errs.
-        crate::replay::past(self.session.engine(), req, std::slice::from_ref(&d)).map(|_| ())
-    }
-
-    pub fn id(&self) -> &str {
-        &self.id
-    }
-
-    pub fn human(&self) -> Seat {
-        self.human
-    }
-
-    pub fn is_over(&self) -> bool {
-        self.over.is_some()
-    }
-
-    pub fn record(&self) -> &GameRecord {
-        &self.record
-    }
-
-    pub fn engine(&self) -> &zvtes::game::Engine {
-        self.session.engine()
-    }
-
-    /// A command as JSON text (`In`), answered as a JSON array of `Out`;
-    /// text that is not a command is answered by a `malformed` error.
-    pub fn handle_json(&mut self, seat: Seat, text: &str) -> String {
-        let outs = match serde_json::from_str::<In>(text) {
-            Ok(input) => self.handle(seat, input),
-            Err(e) => self.emit(
-                seat,
-                None,
-                vec![Message::Error(Error::Malformed {
-                    reason: e.to_string(),
-                })],
-                true,
-            ),
-        };
-        serde_json::to_string(&outs).expect("messages serialize")
-    }
-
-    /// The seat's command, answered: the messages for it, in order. A
-    /// panic past the engine's own guard (`command`), rendering the reply
-    /// or a resend, ends the game `engine_error`, its end sent unrendered:
-    /// never a game left going.
-    pub fn handle(&mut self, seat: Seat, input: In) -> Vec<Out> {
-        let id = input.id;
-        match catch_unwind(AssertUnwindSafe(|| self.serve(seat, input))) {
-            Ok(outs) => outs,
-            Err(panic) => {
-                if self.over.is_none() {
-                    self.fail(panic_text(&panic));
-                }
-                // The end alone: events would carry their text unfilled.
-                let over = self.over.clone().map(Message::Over).into_iter().collect();
-                self.emit(seat, id, over, false)
-            }
-        }
-    }
-
-    fn serve(&mut self, seat: Seat, input: In) -> Vec<Out> {
-        if let Command::Join {
-            after: Some(after), ..
-        } = input.command
-        {
-            if seat == self.human && !self.resumed {
-                if let Some(rest) = self.resend(after) {
-                    return rest;
-                }
-            }
-        }
-        let messages = if seat != self.human {
-            vec![Message::Error(Error::NotYourTurn)]
-        } else {
-            match catch_unwind(AssertUnwindSafe(|| self.command(input.command.clone()))) {
-                Ok(m) => m,
-                Err(panic) => self.fail(panic_text(&panic)),
-            }
-        };
-        self.emit(seat, input.id, messages, true)
-    }
-
-    /// Messages numbered (`render`: their names and English told), kept
-    /// for a rejoin; refusals recorded.
-    fn emit(
-        &mut self,
-        seat: Seat,
-        id: Option<u64>,
-        messages: Vec<Message>,
-        render: bool,
-    ) -> Vec<Out> {
-        let at = self.at();
-        let mut out = Vec::with_capacity(messages.len());
-        for mut m in messages {
-            if render {
-                self.tell(&mut m);
-            }
-            let reply_to = match &m {
-                Message::Error(e) => {
-                    self.record.entries.push(Entry::Refused {
-                        seat,
-                        at,
-                        error: e.clone(),
-                    });
-                    id
-                }
-                Message::Noted { .. } => id,
                 _ => None,
+            })
+            .collect();
+        let ended =
+            |f: fn(&EventKind) -> bool| named.iter().any(|(_, k)| k.as_ref().is_some_and(f));
+        let action_ended = ended(|k| matches!(k, EventKind::ActionEnds { .. }));
+        let combat_ended = ended(|k| matches!(k, EventKind::CombatEnds));
+        let referendum_ended = ended(|k| matches!(k, EventKind::ReferendumEnds { .. }));
+        for (t, kind) in named {
+            let told = match kind {
+                Some(kind) => Told::Event(Box::new(Event {
+                    kind,
+                    text: (t.told && self.settings.text).then(String::new),
+                })),
+                None => match t.fact {
+                    Fact::Decided(n) => Told::Decided(n),
+                    _ => continue,
+                },
             };
-            self.seq += 1;
-            let o = Out {
-                seq: self.seq,
-                reply_to,
-                message: m,
-            };
-            self.sent.push_back(o.clone());
-            if self.sent.len() > KEPT {
-                self.sent.pop_front();
-            }
-            out.push(o);
+            self.backlog.push_back(told);
         }
-        out
+        let last = self.last_view.as_ref();
+        let mut state = Vec::new();
+        if let Some(a) = v
+            .action
+            .as_ref()
+            .filter(|&a| action_ended || last.and_then(|l| l.action.as_ref()) != Some(a))
+        {
+            state.push(EventKind::ActionState {
+                action: Box::new(a.clone()),
+            });
+        }
+        if let Some(c) = v
+            .combat
+            .as_ref()
+            .filter(|&c| combat_ended || last.and_then(|l| l.combat.as_ref()) != Some(c))
+        {
+            state.push(EventKind::CombatState {
+                combat: Box::new(c.clone()),
+            });
+        }
+        if let Some(r) = v
+            .referendum
+            .as_ref()
+            .filter(|&r| referendum_ended || last.and_then(|l| l.referendum.as_ref()) != Some(r))
+        {
+            state.push(EventKind::ReferendumState {
+                referendum: Box::new(r.clone()),
+            });
+        }
+        fn minions(v: &TableView) -> HashMap<u32, &zvtes_api::view::MinionView> {
+            v.seats
+                .iter()
+                .flat_map(|s| s.minions())
+                .filter_map(|m| Some((m.card.copy?, m)))
+                .collect()
+        }
+        fn locks(v: &TableView) -> HashMap<u32, (bool, bool)> {
+            let minions = v.seats.iter().flat_map(|s| s.minions());
+            let on = minions
+                .clone()
+                .flat_map(|m| m.cards.iter().map(move |c| (c, m.contested)));
+            let cards = v
+                .seats
+                .iter()
+                .flat_map(|s| s.in_play.iter().map(|c| (c, false)));
+            let cards = cards
+                .chain(on)
+                .map(|(c, x)| (c.card.copy, (c.contested || x, c.locked)));
+            let minions = minions.map(|m| (m.card.copy, (m.contested, m.locked)));
+            cards
+                .chain(minions)
+                .filter_map(|(c, x)| Some((c?, x)))
+                .collect()
+        }
+        if let Some(l) = last {
+            for (s, was) in v.seats.iter().zip(&l.seats) {
+                if s.vp_halves != was.vp_halves {
+                    let (seat, vp_halves) = (s.seat, s.vp_halves);
+                    state.push(EventKind::VictoryPoints { seat, vp_halves });
+                }
+            }
+        }
+        if let Some(l) = last {
+            let had: HashMap<u32, u8> = l
+                .seats
+                .iter()
+                .flat_map(|s| &s.training)
+                .filter_map(|c| Some((c.card.copy?, c.counters)))
+                .collect();
+            for c in v.seats.iter().flat_map(|s| &s.training) {
+                let (Some(copy), was) = (c.card.copy, c.card.copy.and_then(|k| had.get(&k))) else {
+                    continue;
+                };
+                let was = was.copied().unwrap_or(0);
+                if was != c.counters {
+                    state.push(EventKind::Counters {
+                        copy: Some(copy),
+                        slot: None,
+                        delta: i32::from(c.counters) - i32::from(was),
+                        counters: c.counters,
+                        cause: Some(zvtes_api::event::Cause {
+                            kind: zvtes_api::event::CauseKind::Effect,
+                            card: Some(c.card),
+                            rule: None,
+                        }),
+                    });
+                }
+            }
+        }
+        if let Some(was) = last.map(locks) {
+            let mut now: Vec<_> = locks(&v).into_iter().collect();
+            now.sort();
+            for (copy, (contested, locked)) in now {
+                if contested && was.get(&copy).is_some_and(|&(x, k)| x && k != locked) {
+                    state.push(EventKind::Locked { copy, locked });
+                }
+            }
+        }
+        if let Some(was) = last.map(minions) {
+            let mut now: Vec<_> = minions(&v).into_iter().collect();
+            now.sort_by_key(|&(c, _)| c);
+            for (minion, m) in now {
+                let b = was.get(&minion);
+                let back = b.is_some_and(|b| b.contested) || entered.contains(&minion);
+                if b.is_none() || back && !m.contested {
+                    let base = merged.get(&minion).and_then(|c| was.get(c));
+                    if let Some(capacity) = m.capacity {
+                        let capacity = Some(capacity);
+                        state.push(EventKind::Capacity { minion, capacity });
+                    }
+                    if base.map_or(m.title.is_some(), |x| x.title != m.title) {
+                        let title = m.title.clone();
+                        state.push(EventKind::Title { minion, title });
+                    }
+                    if b.is_some() || base.map_or(!m.markers.is_empty(), |x| x.markers != m.markers)
+                    {
+                        let markers = m.markers.clone();
+                        state.push(EventKind::Markers { minion, markers });
+                    }
+                    if b.is_some() || base.map_or(!m.traits.is_empty(), |x| x.traits != m.traits) {
+                        let traits = m.traits.clone();
+                        state.push(EventKind::Traits { minion, traits });
+                    }
+                    continue;
+                }
+                let Some(b) = b.filter(|b| !b.contested && !m.contested) else {
+                    continue;
+                };
+                if b.markers != m.markers {
+                    let markers = m.markers.clone();
+                    state.push(EventKind::Markers { minion, markers });
+                }
+                if b.traits != m.traits {
+                    let traits = m.traits.clone();
+                    state.push(EventKind::Traits { minion, traits });
+                }
+            }
+        }
+        for kind in state {
+            self.backlog
+                .push_back(Told::Event(Box::new(Event { kind, text: None })));
+        }
+        self.last_view = Some(v.clone());
+        v
     }
 
-    /// The client's names brought up to date with a message, and its
-    /// English told from the data where the text setting asks it.
-    fn tell(&mut self, m: &mut Message) {
+    fn told_with(&mut self, decision: u64, decided: Option<Event>) -> Vec<Event> {
+        let mut events = Vec::new();
+        let mut decided = decided;
+        let mut passed = false;
+        while let Some(t) = self.backlog.pop_front() {
+            match t {
+                Told::Decided(n) if n == decision && !passed => {
+                    passed = true;
+                    events.extend(decided.take());
+                }
+                Told::Decided(n) if passed => {
+                    self.backlog.push_front(Told::Decided(n));
+                    break;
+                }
+                Told::Decided(_) => {}
+                Told::Event(e) => events.push(*e),
+            }
+        }
+        events.extend(decided);
+        events
+    }
+
+    fn flush(&mut self) -> Option<Message> {
+        let events: Vec<Event> = self
+            .backlog
+            .drain(..)
+            .filter_map(|t| match t {
+                Told::Event(e) => Some(*e),
+                Told::Decided(_) => None,
+            })
+            .collect();
+        (!events.is_empty()).then_some(Message::Events { events, view: None })
+    }
+
+    fn tell(&mut self, m: &mut Message, render_panics: bool) {
         #[cfg(test)]
-        if self.render_panics {
+        if render_panics {
             panic!("render");
         }
+        #[cfg(not(test))]
+        let _ = render_panics;
         let text = self.settings.text;
         let known = &mut self.known;
         match m {
@@ -673,9 +431,6 @@ impl Game {
                     }
                     tell_state(&mut e.kind, known);
                     e.text = match &e.kind {
-                        // A decision taken: its option's line, a pass
-                        // only where it does something (ends a phase,
-                        // declines a block).
                         EventKind::Decided {
                             decision, choice, ..
                         } => self.asked.remove(decision).and_then(|a| {
@@ -736,141 +491,918 @@ impl Game {
         }
     }
 
-    /// The messages after `after`, if all are still kept.
-    fn resend(&self, after: u64) -> Option<Vec<Out>> {
-        if after > self.seq {
-            return None;
+    fn emit_one(
+        &mut self,
+        id: Option<u64>,
+        mut m: Message,
+        render: bool,
+        render_panics: bool,
+    ) -> Out {
+        if render {
+            self.tell(&mut m, render_panics);
         }
-        let first = self.sent.front().map_or(self.seq + 1, |o| o.seq);
-        (after + 1 >= first).then(|| {
-            self.sent
-                .iter()
-                .filter(|o| o.seq > after)
+        let reply_to = match &m {
+            Message::Error(_) | Message::Noted { .. } => id,
+            _ => None,
+        };
+        self.seq += 1;
+        let o = Out {
+            seq: self.seq,
+            reply_to,
+            message: m,
+        };
+        self.sent.push_back(o.clone());
+        if self.sent.len() > KEPT {
+            self.sent.pop_front();
+        }
+        o
+    }
+}
+
+pub struct Game {
+    id: String,
+    session: Session,
+    /// Interactive (`Human` / `ExternalAgent`) seats in seating order.
+    interactive: Vec<Seat>,
+    kinds: Vec<SeatKind>,
+    names: Vec<String>,
+    decks: Decks,
+    /// Per-interactive-seat view & message buffer.
+    viewers: BTreeMap<Seat, ViewerState>,
+    /// Shared public spectator view & message buffer (`ViewerKind::Public`).
+    spectator: ViewerState,
+    pending: Option<Decision>,
+    started: bool,
+    over: Option<(Vec<u32>, Option<Seat>, EndReason)>,
+    record: GameRecord,
+    clock: Box<dyn Clock>,
+    t0: u64,
+    resuming: Option<Resuming>,
+    #[cfg(test)]
+    render_panics: bool,
+}
+
+struct Resuming {
+    entries: Vec<Entry>,
+    next: usize,
+    failed: Option<String>,
+}
+
+impl Resuming {
+    fn skip_checkpoints(&mut self) {
+        while matches!(self.entries.get(self.next), Some(Entry::Checkpoint { .. })) {
+            self.next += 1;
+        }
+    }
+
+    fn next_entry(&self) -> Option<(usize, &Entry)> {
+        let mut i = self.next;
+        while matches!(self.entries.get(i), Some(Entry::Checkpoint { .. })) {
+            i += 1;
+        }
+        self.entries.get(i).map(|e| (i, e))
+    }
+}
+
+impl Game {
+    /// A game from its spec: 2 to 5 seats, 1 to 5 interactive seats (`human` or
+    /// `external_agent`), the rest bots by profile.
+    pub fn new(
+        id: String,
+        mut spec: GameSpec,
+        bots: &dyn Bots,
+        clock: Box<dyn Clock>,
+    ) -> Result<Game, SpecError> {
+        let n = spec.seats.len();
+        if !(2..=5).contains(&n) {
+            return Err(SpecError::Seats { n: n as u8 });
+        }
+        let interactive: Vec<Seat> = (0..n)
+            .filter(|&i| spec.seats[i].player.is_interactive())
+            .map(|i| i as Seat)
+            .collect();
+        if interactive.is_empty() {
+            return Err(SpecError::Humans { n: 0 });
+        }
+        let t0 = clock.now();
+        let seed: u128 = match &spec.seed {
+            Some(s) => zvtes_api::parse_seed(s).ok_or(SpecError::Seed)?,
+            None => u128::from(t0),
+        };
+        spec.seed = Some(zvtes_api::format_seed(seed));
+        let mut agents: Vec<Option<Box<dyn Agent>>> = Vec::new();
+        let mut records = Vec::new();
+        let kinds: Vec<SeatKind> = spec.seats.iter().map(|s| s.player.kind()).collect();
+        for (seat, s) in spec.seats.iter().enumerate() {
+            let Player::Bot { profile } = &s.player else {
+                agents.push(None);
+                continue;
+            };
+            // Low-64 formula preserved when seed >> 64 == 0 so resumed 2.x
+            // games reproduce identical bot seeds; full 128-bit seeds fold both
+            // halves and mask to `SEED_MAX`.
+            let s64 = (seed as u64) ^ ((seed >> 64) as u64);
+            let low = (s64 as u32)
+                .wrapping_mul(0x9e37_79b9)
+                .wrapping_add(seat as u32);
+            let bot_seed = ((s64 & !0xffff_ffff) | u64::from(low)) & zvtes_api::SEED_MAX;
+            let (agent, mut r): (Box<dyn Agent>, BotRecord) = match profile.as_str() {
+                "aggro_bleed" | "wall" | "random" => (
+                    match profile.as_str() {
+                        "aggro_bleed" => Box::new(Scripted::new(Style::AggroBleed, bot_seed)),
+                        "wall" => Box::new(Scripted::new(Style::Wall, bot_seed)),
+                        _ => Box::new(RandomLegal::new(bot_seed)),
+                    },
+                    BotRecord {
+                        seat: 0,
+                        profile: profile.clone(),
+                        kind: profile.clone(),
+                        weights: None,
+                        temperature: None,
+                        seed: bot_seed,
+                        nudges: Default::default(),
+                    },
+                ),
+                _ => bots
+                    .make(profile, bot_seed)
+                    .ok_or_else(|| SpecError::Profile {
+                        seat: seat as Seat,
+                        profile: profile.clone(),
+                    })?,
+            };
+            r.seat = seat as Seat;
+            records.push(r);
+            agents.push(Some(agent));
+        }
+        for (seat, s) in spec.seats.iter_mut().enumerate() {
+            s.deck = crate::deck::by_id(seat as Seat, &s.deck)?;
+        }
+        let decks = spec
+            .seats
+            .iter()
+            .enumerate()
+            .map(|(seat, s)| crate::deck::playable(seat as Seat, &s.deck, n))
+            .collect::<Result<Vec<_>, _>>()?;
+        let names = spec.seats.iter().map(|s| s.name.clone()).collect();
+        let mut session = Session::new(seed, spec.time_limit, decks, agents);
+        session.enable_checkpoints();
+        let mut viewers = BTreeMap::new();
+        for &seat in &interactive {
+            let settings = spec.seats[seat as usize]
+                .player
+                .settings()
                 .cloned()
-                .collect()
+                .unwrap_or_default();
+            session.set_seat_settings(
+                zvtes::ids::SeatId(seat),
+                settings.opportunities,
+                settings.stops.clone(),
+            );
+            viewers.insert(seat, ViewerState::new(Some(seat), settings));
+        }
+        let spectator = ViewerState::new(
+            None,
+            Settings {
+                opportunities: true,
+                views: zvtes_api::spec::Views::Steps,
+                text: true,
+                stops: BTreeMap::new(),
+            },
+        );
+        let mut recorded = spec.clone();
+        for s in &mut recorded.seats {
+            match s.player {
+                Player::Human { .. } => s.name = "human".into(),
+                Player::ExternalAgent { .. } => s.name = "external_agent".into(),
+                Player::Bot { .. } => {}
+            }
+        }
+        let decks = Decks::dealt(session.engine());
+        Ok(Game {
+            id,
+            session,
+            interactive,
+            kinds,
+            names,
+            decks,
+            viewers,
+            spectator,
+            pending: None,
+            started: false,
+            over: None,
+            record: GameRecord {
+                protocol: zvtes_api::PROTOCOL_VERSION.into(),
+                engine: crate::ENGINE.into(),
+                spec: recorded,
+                bots: records,
+                started: t0,
+                ended: None,
+                entries: vec![],
+                result: None,
+            },
+            clock,
+            t0,
+            resuming: None,
+            #[cfg(test)]
+            render_panics: false,
         })
+    }
+
+    /// A game rebuilt from the record of one left going (a server restarted):
+    /// dealt again from its spec, its decisions taken again as recorded, by key
+    /// across all interactive seats, then live. Its bots must be made as
+    /// recorded; its entries stay the record's.
+    pub fn resume(
+        id: String,
+        record: &GameRecord,
+        bots: &dyn Bots,
+        clock: Box<dyn Clock>,
+    ) -> Result<Game, String> {
+        if record.result.is_some() {
+            return Err("the game is over".into());
+        }
+        if record.spec.seed.is_none() {
+            return Err("a record without its seed".into());
+        }
+        let mut g =
+            Game::new(id, record.spec.clone(), bots, clock).map_err(|e| format!("{e:?}"))?;
+        if g.record.bots != record.bots {
+            return Err("its bots are no longer made as recorded".into());
+        }
+        g.resuming = Some(Resuming {
+            entries: record.entries.clone(),
+            next: 0,
+            failed: None,
+        });
+        let send = |g: &mut Game, seat: Seat, command: Command| {
+            g.handle_all(seat, In { id: None, command });
+        };
+        for seat in g.interactive.clone() {
+            send(
+                &mut g,
+                seat,
+                Command::Join {
+                    token: None,
+                    after: None,
+                },
+            );
+        }
+        loop {
+            if let Some(e) = &g.resuming.as_ref().expect("resuming").failed {
+                return Err(e.clone());
+            }
+            g.resume_check()?;
+            let r = g.resuming.as_ref().expect("resuming");
+            let Some(entry) = r.entries.get(r.next).cloned() else {
+                break;
+            };
+            g.resuming.as_mut().expect("resuming").next += 1;
+            match entry {
+                Entry::Decision {
+                    decision, seat, by, ..
+                } => {
+                    let Some(req) = g.session.request().cloned() else {
+                        return Err(format!("decision {decision}: the game is over"));
+                    };
+                    let at = g.resuming.as_ref().expect("resuming").next - 1;
+                    let d = crate::replay::Recorded::of(at, &entry).expect("a decision");
+                    let favor = d.choice.favor;
+                    let i = crate::replay::recorded_option(
+                        g.session.engine(),
+                        &req,
+                        &d,
+                        crate::replay::Then::default(),
+                    )?;
+                    let decision = g.session.decision();
+                    if by == By::Order && g.session.allocation(&req).is_some() {
+                        let mut msgs = BTreeMap::new();
+                        g.replay_allocation(seat, i, &mut msgs)?;
+                        g.emit_all(None, msgs, true);
+                        continue;
+                    }
+                    if by == By::Order
+                        && matches!(
+                            d.choice.kind,
+                            OptionKind::CastVotes | OptionKind::CastCardVote
+                        )
+                    {
+                        let Some(favor) = favor else {
+                            return Err(format!("decision {decision}: a vote with no side"));
+                        };
+                        if g.session.casts(&req, favor).first().map(|&(c, _)| c) != Some(i) {
+                            return Err(format!(
+                                "decision {decision}: a vote order cast otherwise"
+                            ));
+                        }
+                        send(&mut g, seat, Command::VoteAll { decision, favor });
+                        continue;
+                    }
+                    let (option, card) = match req.options[i] {
+                        Choice::FindCard(l) if describe::names_any_card(g.session.engine()) => {
+                            (0, Some(zvtes::library::LIBRARY[l as usize].id))
+                        }
+                        _ => (i as u32, None),
+                    };
+                    send(
+                        &mut g,
+                        seat,
+                        Command::Answer {
+                            decision,
+                            option,
+                            card,
+                        },
+                    );
+                }
+                Entry::Undo { seat, to, .. } => {
+                    let decision = g.session.decision();
+                    let at = g.record.entries.len();
+                    send(&mut g, seat, Command::Undo { decision });
+                    if !matches!(g.record.entries.get(at), Some(Entry::Undo { to: t, .. }) if *t == to)
+                    {
+                        return Err(format!("an undo to decision {to} went elsewhere"));
+                    }
+                }
+                Entry::Settings { seat, settings, .. } => {
+                    let mut patch = BTreeMap::new();
+                    if let Some(vs) = g.viewers.get(&seat) {
+                        for &w in vs.settings.stops.keys() {
+                            if !settings.stops.contains_key(&w) {
+                                patch.insert(w, None);
+                            }
+                        }
+                    }
+                    for (&w, &m) in &settings.stops {
+                        patch.insert(w, Some(m));
+                    }
+                    send(
+                        &mut g,
+                        seat,
+                        Command::Settings(zvtes_api::SettingsPatch {
+                            opportunities: Some(settings.opportunities),
+                            views: Some(settings.views),
+                            text: Some(settings.text),
+                            stops: (!patch.is_empty()).then_some(patch),
+                        }),
+                    );
+                }
+                Entry::Feedback { seat, text, .. } => {
+                    send(&mut g, seat, Command::Feedback { text })
+                }
+                Entry::Checkpoint { .. } | Entry::Refused { .. } | Entry::Unknown => {}
+            }
+        }
+        g.resuming = None;
+        g.record = GameRecord {
+            entries: record.entries.clone(),
+            ended: g.record.ended,
+            result: g.record.result.clone(),
+            ..record.clone()
+        };
+        g.t0 = record.started;
+        for vs in g.viewers.values_mut() {
+            vs.sent.clear();
+            vs.resumed = true;
+        }
+        g.spectator.sent.clear();
+        g.spectator.resumed = true;
+        Ok(g)
+    }
+
+    fn replay_allocation(
+        &mut self,
+        seat: Seat,
+        i: usize,
+        msgs: &mut BTreeMap<Recipient, Vec<Message>>,
+    ) -> Result<(), String> {
+        let left = |g: &Game| g.session.engine().allocation().map(|a| a.recipients.len());
+        let mut before = left(self);
+        let taken = self.session.human();
+        self.take(i, taken, By::Order, msgs);
+        loop {
+            self.session.ready();
+            let now = left(self);
+            if !now.is_some_and(|n| before.is_some_and(|b| n < b)) {
+                break;
+            }
+            before = now;
+            let Some(req) = self.session.request().cloned() else {
+                break;
+            };
+            self.resume_check()?;
+            let r = self.resuming.as_mut().expect("resuming");
+            r.skip_checkpoints();
+            let step = match r
+                .entries
+                .get(r.next)
+                .and_then(|e| crate::replay::Recorded::of(r.next, e))
+            {
+                Some(d)
+                    if d.by == By::Order
+                        && d.seat == seat
+                        && req.seat.0 == seat
+                        && matches!(
+                            d.choice.kind,
+                            OptionKind::AllocateTo | OptionKind::AllocateToCard
+                        ) =>
+                {
+                    d
+                }
+                _ => break,
+            };
+            self.resuming.as_mut().expect("resuming").next += 1;
+            let i = crate::replay::recorded_option(
+                self.session.engine(),
+                &req,
+                &step,
+                crate::replay::Then::default(),
+            )?;
+            self.take(i, Taken::Order, By::Order, msgs);
+        }
+        self.advance(msgs);
+        Ok(())
+    }
+
+    fn recorded_take(&mut self, index: usize) -> usize {
+        if self.resuming.as_ref().is_none_or(|r| r.failed.is_some()) {
+            return index;
+        }
+        if let Err(e) = self.resume_check() {
+            self.resuming.as_mut().expect("resuming").failed = Some(e);
+            return index;
+        }
+        let r = self.resuming.as_mut().expect("resuming");
+        r.skip_checkpoints();
+        let Some(d) = r
+            .entries
+            .get(r.next)
+            .and_then(|e| crate::replay::Recorded::of(r.next, e))
+        else {
+            r.failed = Some(format!(
+                "entry {}: a decision taken the record does not hold",
+                r.next
+            ));
+            return index;
+        };
+        r.next += 1;
+        let req = self.session.request().expect("a decision").clone();
+        match crate::replay::recorded_option(
+            self.session.engine(),
+            &req,
+            &d,
+            crate::replay::Then::default(),
+        ) {
+            Ok(i) => i,
+            Err(e) => {
+                self.resuming.as_mut().expect("resuming").failed = Some(e);
+                index
+            }
+        }
+    }
+
+    fn resume_check(&self) -> Result<(), String> {
+        let (Some(r), Some(req)) = (self.resuming.as_ref(), self.session.request()) else {
+            return Ok(());
+        };
+        let Some(d) = r
+            .next_entry()
+            .and_then(|(i, e)| crate::replay::Recorded::of(i, e))
+        else {
+            return Ok(());
+        };
+        crate::replay::past(self.session.engine(), req, std::slice::from_ref(&d)).map(|_| ())
+    }
+
+    pub fn id(&self) -> &str {
+        &self.id
+    }
+
+    /// The first interactive seat (convenience for single-human callers).
+    pub fn human(&self) -> Seat {
+        self.interactive[0]
+    }
+
+    /// Every interactive (`human` or `external_agent`) seat in seating order.
+    pub fn interactive(&self) -> &[Seat] {
+        &self.interactive
+    }
+
+    pub fn is_over(&self) -> bool {
+        self.over.is_some()
+    }
+
+    pub fn record(&self) -> &GameRecord {
+        &self.record
+    }
+
+    pub fn engine(&self) -> &zvtes::game::Engine {
+        self.session.engine()
+    }
+
+    /// A command as JSON text (`In`), answered as a JSON array of `Out`;
+    /// text that is not a command is answered by a `malformed` error.
+    pub fn handle_json(&mut self, seat: Seat, text: &str) -> String {
+        let outs = match serde_json::from_str::<In>(text) {
+            Ok(input) => self.handle(seat, input),
+            Err(e) => {
+                let mut msgs = BTreeMap::new();
+                msgs.insert(
+                    Recipient::Seat(seat),
+                    vec![Message::Error(Error::Malformed {
+                        reason: e.to_string(),
+                    })],
+                );
+                self.emit_all(None, msgs, true)
+                    .remove(&Recipient::Seat(seat))
+                    .unwrap_or_default()
+            }
+        };
+        serde_json::to_string(&outs).expect("messages serialize")
+    }
+
+    /// Handle one seat's command and return only that seat's outgoing messages
+    /// (convenience wrapper over [`Game::handle_all`]).
+    pub fn handle(&mut self, seat: Seat, input: In) -> Vec<Out> {
+        self.handle_all(seat, input)
+            .remove(&Recipient::Seat(seat))
+            .unwrap_or_default()
+    }
+
+    /// Handle one seat's command and return outgoing messages for every
+    /// affected recipient (joined interactive seats and the public spectator
+    /// stream). A panic ends the game `engine_error`, delivered unrendered.
+    pub fn handle_all(&mut self, seat: Seat, input: In) -> Delivery {
+        let id = input.id;
+        match catch_unwind(AssertUnwindSafe(|| self.serve(seat, input))) {
+            Ok(delivery) => delivery,
+            Err(panic) => {
+                let mut msgs = BTreeMap::new();
+                if self.over.is_none() {
+                    self.fail(panic_text(&panic), &mut msgs);
+                } else {
+                    msgs.insert(
+                        Recipient::Seat(seat),
+                        vec![Message::Over(self.over_for(Recipient::Seat(seat)))],
+                    );
+                }
+                self.emit_all(id, msgs, false)
+            }
+        }
+    }
+
+    /// Handle a public spectator's `join` (with optional `after` sequence for
+    /// incremental catch-up). Never mutates game state or reveals hidden zones.
+    pub fn spectator_join(&mut self, after: Option<u64>) -> Vec<Out> {
+        if let Some(after) = after {
+            if !self.spectator.resumed {
+                if let Some(rest) = self.spectator.resend(after) {
+                    return rest;
+                }
+            }
+        }
+        self.spectator.resumed = false;
+        self.spectator.joined = true;
+        let view = match &self.spectator.last_view {
+            Some(v) => v.clone(),
+            None => self.spectator.snapshot_view(
+                self.session.engine(),
+                &self.decks,
+                &self.names,
+                self.session.request(),
+                self.session.struck(),
+            ),
+        };
+        let mut msgs = vec![Message::Joined(Joined {
+            protocol: zvtes_api::PROTOCOL_VERSION.into(),
+            engine: crate::ENGINE.into(),
+            game: self.id.clone(),
+            seat: None,
+            spectator: true,
+            seats: self.seat_infos(),
+            settings: self.spectator.settings.clone(),
+            idle_timeout: None,
+            view,
+        })];
+        if self.over.is_some() {
+            msgs.push(Message::Over(self.over_for(Recipient::Spectator)));
+        }
+        let render_panics = self.render_panics_flag();
+        let mut out = Vec::with_capacity(msgs.len());
+        for mut m in msgs {
+            self.spectator.tell(&mut m, render_panics);
+            // Fresh spectator join gets a snapshot without advancing the
+            // shared broadcast `seq` so concurrent spectators stay aligned.
+            let seq = self.spectator.seq;
+            out.push(Out {
+                seq,
+                reply_to: None,
+                message: m,
+            });
+        }
+        out
+    }
+
+    fn render_panics_flag(&self) -> bool {
+        #[cfg(test)]
+        {
+            self.render_panics
+        }
+        #[cfg(not(test))]
+        {
+            false
+        }
+    }
+
+    fn seat_infos(&self) -> Vec<SeatInfo> {
+        self.names
+            .iter()
+            .enumerate()
+            .map(|(i, name)| SeatInfo {
+                name: name.clone(),
+                kind: self.kinds[i],
+                bot: self
+                    .record
+                    .bots
+                    .iter()
+                    .find(|b| b.seat as usize == i)
+                    .map(|b| b.profile.clone()),
+            })
+            .collect()
+    }
+
+    fn serve(&mut self, seat: Seat, input: In) -> Delivery {
+        if let Command::Join {
+            after: Some(after), ..
+        } = input.command
+        {
+            if let Some(vs) = self.viewers.get(&seat) {
+                if !vs.resumed {
+                    if let Some(rest) = vs.resend(after) {
+                        let mut d = Delivery::new();
+                        d.insert(Recipient::Seat(seat), rest);
+                        return d;
+                    }
+                }
+            }
+        }
+        let mut msgs: BTreeMap<Recipient, Vec<Message>> = BTreeMap::new();
+        if !self.viewers.contains_key(&seat) {
+            msgs.insert(
+                Recipient::Seat(seat),
+                vec![Message::Error(Error::NotYourTurn)],
+            );
+        } else {
+            let cmd = input.command.clone();
+            match catch_unwind(AssertUnwindSafe(|| self.command(seat, cmd, &mut msgs))) {
+                Ok(()) => {}
+                Err(panic) => {
+                    msgs.clear();
+                    self.fail(panic_text(&panic), &mut msgs);
+                }
+            }
+        }
+        self.emit_all(input.id, msgs, true)
+    }
+
+    /// Number, render, and buffer messages for every recipient; record
+    /// refusals.
+    fn emit_all(
+        &mut self,
+        id: Option<u64>,
+        msgs: BTreeMap<Recipient, Vec<Message>>,
+        render: bool,
+    ) -> Delivery {
+        let at = self.at();
+        let render_panics = self.render_panics_flag();
+        let mut out = Delivery::new();
+        for (recipient, list) in msgs {
+            if list.is_empty() {
+                continue;
+            }
+            let mut rendered = Vec::with_capacity(list.len());
+            for m in list {
+                if let (Recipient::Seat(seat), Message::Error(e)) = (recipient, &m) {
+                    self.record.entries.push(Entry::Refused {
+                        seat,
+                        at,
+                        error: e.clone(),
+                    });
+                }
+                let o = match recipient {
+                    Recipient::Seat(seat) => match self.viewers.get_mut(&seat) {
+                        Some(vs) => vs.emit_one(id, m, render, render_panics),
+                        None => Out {
+                            seq: 0,
+                            reply_to: id,
+                            message: m,
+                        },
+                    },
+                    Recipient::Spectator => self.spectator.emit_one(None, m, render, render_panics),
+                };
+                rendered.push(o);
+            }
+            out.insert(recipient, rendered);
+        }
+        out
     }
 
     fn at(&self) -> u64 {
         self.clock.now().saturating_sub(self.t0)
     }
 
-    fn command(&mut self, c: Command) -> Vec<Message> {
+    fn by_of(&self, seat: Seat) -> By {
+        match self.kinds.get(seat as usize) {
+            Some(SeatKind::ExternalAgent) => By::ExternalAgent,
+            _ => By::Human,
+        }
+    }
+
+    fn command(&mut self, seat: Seat, c: Command, msgs: &mut BTreeMap<Recipient, Vec<Message>>) {
+        let push = |msgs: &mut BTreeMap<Recipient, Vec<Message>>, m: Message| {
+            msgs.entry(Recipient::Seat(seat)).or_default().push(m);
+        };
         if let Command::Join { .. } = c {
-            self.resumed = false;
-            return self.join();
+            if let Some(vs) = self.viewers.get_mut(&seat) {
+                vs.resumed = false;
+            }
+            self.join(seat, msgs);
+            return;
         }
         if let Command::Feedback { text } = c {
-            if !self.started {
-                return vec![Message::Error(Error::NotJoined)];
+            if !self.viewers.get(&seat).is_some_and(|v| v.joined) {
+                push(msgs, Message::Error(Error::NotJoined));
+                return;
             }
-            return self.feedback(&text);
+            push(msgs, self.feedback(seat, &text));
+            return;
         }
         if self.over.is_some() {
-            return vec![Message::Error(Error::Over)];
+            push(msgs, Message::Error(Error::Over));
+            return;
         }
-        if !self.started {
-            return vec![Message::Error(Error::NotJoined)];
+        if !self.viewers.get(&seat).is_some_and(|v| v.joined) {
+            push(msgs, Message::Error(Error::NotJoined));
+            return;
         }
-        let Some(pending) = self.pending.as_ref().map(|d| d.decision) else {
-            return vec![Message::Error(Error::NotYourTurn)];
+        // Settings and Leave do not require holding the pending decision.
+        if let Command::Settings(patch) = c {
+            let updated = {
+                let vs = self.viewers.get_mut(&seat).expect("interactive seat");
+                vs.settings.apply(patch);
+                vs.settings.clone()
+            };
+            self.session.set_seat_settings(
+                zvtes::ids::SeatId(seat),
+                updated.opportunities,
+                updated.stops.clone(),
+            );
+            self.record.entries.push(Entry::Settings {
+                seat,
+                at: self.at(),
+                settings: updated,
+            });
+            if self.pending.as_ref().is_some_and(|d| d.seat == seat) {
+                self.advance(msgs);
+            }
+            return;
+        }
+        if let Command::Leave = c {
+            let seat_ousted = self.session.engine().state.seats[seat as usize].ousted;
+            let others_alive = self
+                .interactive
+                .iter()
+                .any(|&s| s != seat && !self.session.engine().state.seats[s as usize].ousted);
+            if seat_ousted && others_alive {
+                push(msgs, Message::Error(Error::NotYourTurn));
+                return;
+            }
+            self.end_all(EndReason::Abandoned { seat }, None, msgs);
+            return;
+        }
+        let Some(pending) = self.pending.as_ref().map(|d| (d.decision, d.seat)) else {
+            push(msgs, Message::Error(Error::NotYourTurn));
+            return;
         };
+        if pending.1 != seat {
+            push(msgs, Message::Error(Error::NotYourTurn));
+            return;
+        }
+        let sid = zvtes::ids::SeatId(seat);
         match c {
-            Command::Join { .. } | Command::Feedback { .. } => unreachable!(),
+            Command::Join { .. }
+            | Command::Feedback { .. }
+            | Command::Settings(_)
+            | Command::Leave => unreachable!(),
             Command::Answer {
                 decision,
                 option,
                 card,
             } => {
-                let index = match self.session.check(decision, option as usize, card) {
+                let index = match self.session.check(sid, decision, option as usize, card) {
                     Ok(i) => i,
-                    Err(e) => return vec![Message::Error(refused(e, option))],
+                    Err(e) => {
+                        push(msgs, Message::Error(refused(e, option)));
+                        return;
+                    }
                 };
                 let taken = self.session.human();
-                let mut m = self.take(index, taken, By::Human);
-                m.extend(self.advance());
-                m
+                let by = self.by_of(seat);
+                self.take(index, taken, by, msgs);
+                self.advance(msgs);
             }
             Command::Allocate { decision, amounts } => {
-                match self.session.allocate(decision, &amounts) {
+                match self.session.allocate(sid, decision, &amounts) {
                     Ok(picks) => {
-                        let mut m = Vec::new();
                         for (step, i) in picks.into_iter().enumerate() {
                             let taken = if step == 0 {
                                 self.session.human()
                             } else {
                                 Taken::Order
                             };
-                            m.extend(self.take(i, taken, By::Order));
+                            self.take(i, taken, By::Order, msgs);
                         }
-                        m.extend(self.advance());
-                        m
+                        self.advance(msgs);
                     }
-                    Err(e) => vec![Message::Error(refused(e, 0))],
+                    Err(e) => push(msgs, Message::Error(refused(e, 0))),
                 }
             }
-            Command::VoteAll { decision, favor } => match self.session.vote_all(decision, favor) {
-                Ok(i) => {
-                    let taken = self.session.human();
-                    let mut m = self.take(i, taken, By::Order);
-                    m.extend(self.advance());
-                    m
+            Command::VoteAll { decision, favor } => {
+                match self.session.vote_all(sid, decision, favor) {
+                    Ok(i) => {
+                        let taken = self.session.human();
+                        self.take(i, taken, By::Order, msgs);
+                        self.advance(msgs);
+                    }
+                    Err(e) => push(msgs, Message::Error(refused(e, 0))),
                 }
-                Err(e) => vec![Message::Error(refused(e, 0))],
-            },
+            }
             Command::Undo { decision } => {
-                if decision != pending {
-                    return vec![Message::Error(Error::Stale { expected: pending })];
+                if decision != pending.0 {
+                    push(
+                        msgs,
+                        Message::Error(Error::Stale {
+                            expected: pending.0,
+                        }),
+                    );
+                    return;
                 }
                 match self.session.undo() {
                     Ok(_) => {
-                        self.backlog.clear();
-                        self.asked.clear();
-                        // The client drops what it was shown since: the
-                        // view after the undo is its table.
-                        self.last_view = None;
                         let to = self.session.decision();
-                        let _ = self.numberings.split_off(&(to + 1));
-                        if let Some((n, names)) = self.numberings.get(&to) {
-                            self.viewer.numbering.restore(n);
-                            self.viewer.names = names.clone();
+                        let reset = |vs: &mut ViewerState| {
+                            vs.backlog.clear();
+                            vs.asked.clear();
+                            vs.last_view = None;
+                            let _ = vs.numberings.split_off(&(to + 1));
+                            if let Some((n, names)) = vs.numberings.get(&to) {
+                                vs.viewer.numbering.restore(n);
+                                vs.viewer.names = names.clone();
+                            }
+                        };
+                        for vs in self.viewers.values_mut() {
+                            if vs.joined {
+                                reset(vs);
+                            }
                         }
-                        // Recorded before what the game takes on from it:
-                        // the human's decision a setting now passes, the
-                        // bots after it (their numbers repeating from `to`).
+                        if self.spectator.joined {
+                            reset(&mut self.spectator);
+                        }
                         self.record.entries.push(Entry::Undo {
-                            seat: self.human,
+                            seat,
                             at: self.at(),
                             to,
                         });
-                        let mut m = self.advance();
-                        m.insert(0, self.events(vec![undone(self.human, to)], None));
-                        m
+                        for (&s, vs) in &self.viewers {
+                            if vs.joined {
+                                msgs.entry(Recipient::Seat(s))
+                                    .or_default()
+                                    .push(Message::Events {
+                                        events: vec![undone(seat, to)],
+                                        view: None,
+                                    });
+                            }
+                        }
+                        if self.spectator.joined {
+                            msgs.entry(Recipient::Spectator)
+                                .or_default()
+                                .push(Message::Events {
+                                    events: vec![undone(seat, to)],
+                                    view: None,
+                                });
+                        }
+                        self.advance(msgs);
                     }
-                    Err(e) => vec![Message::Error(refused(e, 0))],
+                    Err(e) => push(msgs, Message::Error(refused(e, 0))),
                 }
             }
-            Command::Settings(patch) => {
-                self.settings.apply(patch);
-                self.session.set_opportunities(self.settings.opportunities);
-                self.record.entries.push(Entry::Settings {
-                    seat: self.human,
-                    at: self.at(),
-                    settings: self.settings,
-                });
-                self.advance()
-            }
-            Command::Leave => self.end(EndReason::Abandoned { seat: self.human }, None),
         }
     }
 
-    /// The player's report, kept in the record at the decision it is about.
-    fn feedback(&mut self, text: &str) -> Vec<Message> {
+    fn feedback(&mut self, seat: Seat, text: &str) -> Message {
         let text = text.trim();
         if text.is_empty() || text.chars().count() > FEEDBACK_CHARS {
-            return vec![Message::Error(Error::Malformed {
+            return Message::Error(Error::Malformed {
                 reason: format!("feedback: 1 to {FEEDBACK_CHARS} characters"),
-            })];
+            });
         }
         let decision = self
             .pending
@@ -888,63 +1420,130 @@ impl Game {
                     .unwrap_or(0)
             });
         self.record.entries.push(Entry::Feedback {
-            seat: self.human,
+            seat,
             at: self.at(),
             decision,
             text: text.into(),
         });
-        vec![Message::Noted { decision }]
+        Message::Noted { decision }
     }
 
-    fn join(&mut self) -> Vec<Message> {
-        let mut m = Vec::new();
-        let view = self.view();
-        m.push(Message::Joined(Joined {
+    fn join(&mut self, seat: Seat, msgs: &mut BTreeMap<Recipient, Vec<Message>>) {
+        let first_start = !self.started;
+        let first_join = !self.viewers[&seat].joined;
+        let seats = self.seat_infos();
+        let view = if first_start {
+            let told = self.session.take_told();
+            let e = self.session.engine();
+            let req = self.session.request();
+            let struck = self.session.struck();
+            self.spectator.joined = true;
+            self.spectator
+                .snapshot_view(e, &self.decks, &self.names, req, struck);
+            let vs = self.viewers.get_mut(&seat).expect("interactive seat");
+            vs.joined = true;
+            vs.update_view(e, &self.decks, &self.names, req, struck, &told)
+        } else {
+            let told = if first_join {
+                Vec::new()
+            } else {
+                self.session.take_told()
+            };
+            let e = self.session.engine();
+            let req = self.session.request();
+            let struck = self.session.struck();
+            let vs = self.viewers.get_mut(&seat).expect("interactive seat");
+            vs.joined = true;
+            if first_join {
+                vs.snapshot_view(e, &self.decks, &self.names, req, struck)
+            } else {
+                vs.update_view(e, &self.decks, &self.names, req, struck, &told)
+            }
+        };
+        let settings = self.viewers[&seat].settings.clone();
+        let entry = msgs.entry(Recipient::Seat(seat)).or_default();
+        entry.push(Message::Joined(Joined {
             protocol: zvtes_api::PROTOCOL_VERSION.into(),
             engine: crate::ENGINE.into(),
             game: self.id.clone(),
-            seat: self.human,
-            seats: self
-                .names
-                .iter()
-                .enumerate()
-                .map(|(i, name)| SeatInfo {
-                    name: name.clone(),
-                    bot: self
-                        .record
-                        .bots
-                        .iter()
-                        .find(|b| b.seat as usize == i)
-                        .map(|b| b.profile.clone()),
-                })
-                .collect(),
-            settings: self.settings,
+            seat: Some(seat),
+            spectator: false,
+            seats,
+            settings,
             idle_timeout: None,
             view,
         }));
-        if let Some(over) = &self.over {
-            m.push(Message::Over(over.clone()));
-        } else if !self.started {
+        if self.over.is_some() {
+            let over = self.over_for(Recipient::Seat(seat));
+            msgs.entry(Recipient::Seat(seat))
+                .or_default()
+                .push(Message::Over(over));
+        } else if first_start {
             self.started = true;
-            m.extend(self.advance());
+            self.advance(msgs);
         } else if let Some(d) = &self.pending {
-            m.push(Message::Decision(d.clone()));
+            if d.seat == seat {
+                // Rebuild the pending decision with this seat's current
+                // numbering if they just joined for the first time.
+                let pending = if first_join {
+                    let p = self.build_decision(seat, d.undo);
+                    let vs = self.viewers.get_mut(&seat).expect("interactive seat");
+                    vs.numberings
+                        .entry(p.decision)
+                        .or_insert_with(|| (vs.viewer.numbering.clone(), vs.viewer.names.clone()));
+                    p
+                } else {
+                    d.clone()
+                };
+                self.pending = Some(pending.clone());
+                msgs.entry(Recipient::Seat(seat))
+                    .or_default()
+                    .push(Message::Decision(pending));
+            }
         }
-        m
     }
 
-    /// Option `i` of `req` as the viewer knows it (its copies), what it
-    /// does; a decision of another seat's told as the table may know it.
-    fn option(&self, req: &DecisionRequest, i: usize) -> OptionView {
-        let mut view = option_view(
-            self.session.engine(),
-            req,
-            i,
-            &self.viewer.numbering,
-            self.human,
-        );
-        unnamed(self.session.engine(), &mut view);
-        view
+    fn build_decision(&self, seat: Seat, undo: bool) -> Decision {
+        let req = self.session.request().expect("asked");
+        let shown = self.session.shown(req);
+        self.build_decision_shown(seat, &shown, undo)
+    }
+
+    fn build_decision_shown(&self, seat: Seat, shown: &[usize], undo: bool) -> Decision {
+        let req = self.session.request().expect("asked");
+        let e = self.session.engine();
+        let vs = &self.viewers[&seat];
+        let names = &vs.viewer.numbering;
+        let decision = self.session.decision();
+        let view = vs
+            .last_view
+            .clone()
+            .unwrap_or_else(|| empty_view(Some(seat)));
+        Decision {
+            decision,
+            seat: req.seat.0,
+            window: crate::ids::window(req.window),
+            source: describe::source(e, req, names),
+            purpose: e.interrupt().map(|i| crate::ids::purpose(&i)),
+            about: describe::about(e, req, names),
+            due: describe::dues(e, req, names),
+            options: shown
+                .iter()
+                .map(|&i| {
+                    let mut v = option_view(e, req, i, names, Some(seat));
+                    unnamed(e, &mut v);
+                    v
+                })
+                .collect(),
+            undo,
+            allocation: self.allocation(seat, req),
+            votes: self
+                .session
+                .votes(req)
+                .map(|(favor, against)| VoteTotals { favor, against }),
+            prompt: None,
+            view,
+        }
     }
 
     /// Emit any Unlock-boundary checkpoints captured since the last drain.
@@ -976,49 +1575,58 @@ impl Game {
         }
     }
 
-    /// Runs the game to the human's next decision or the end.
-    fn advance(&mut self) -> Vec<Message> {
-        let mut m = Vec::new();
+    fn all_interactive_ousted(&self) -> bool {
+        let seats = &self.session.engine().state.seats;
+        !self.interactive.iter().any(|&s| !seats[s as usize].ousted)
+    }
+
+    /// Runs the game to the next interactive decision or the end.
+    fn advance(&mut self, msgs: &mut BTreeMap<Recipient, Vec<Message>>) {
         self.pending = None;
+        if self.all_interactive_ousted() {
+            self.end_all(EndReason::HumansOusted, None, msgs);
+            return;
+        }
         for _ in 0..BUDGET {
             let next = self.session.advance();
             self.record_checkpoints();
             match next {
                 Next::Ask { shown, undo } => {
-                    let view = self.view();
-                    let req = self.session.request().expect("asked").clone();
-                    let e = self.session.engine();
-                    let names = &self.viewer.numbering;
+                    self.update_views();
+                    let req_seat = self.session.request().expect("asked").seat.0;
                     let decision = self.session.decision();
-                    let d = Decision {
-                        decision,
-                        seat: req.seat.0,
-                        window: crate::ids::window(req.window),
-                        source: describe::source(e, &req, names),
-                        purpose: e.interrupt().map(|i| crate::ids::purpose(&i)),
-                        about: describe::about(e, &req, names),
-                        due: describe::dues(e, &req, names),
-                        options: shown.iter().map(|&i| self.option(&req, i)).collect(),
-                        undo,
-                        allocation: self.allocation(&req),
-                        votes: self
-                            .session
-                            .votes(&req)
-                            .map(|(favor, against)| VoteTotals { favor, against }),
-                        prompt: None,
-                        view: view.clone(),
-                    };
-                    self.numberings.insert(
-                        decision,
-                        (self.viewer.numbering.clone(), self.viewer.names.clone()),
-                    );
-                    if self.numberings.len() > 256 {
-                        self.numberings.pop_first();
+                    for vs in self.viewers.values_mut() {
+                        if vs.joined {
+                            vs.numberings.insert(
+                                decision,
+                                (vs.viewer.numbering.clone(), vs.viewer.names.clone()),
+                            );
+                            if vs.numberings.len() > 256 {
+                                vs.numberings.pop_first();
+                            }
+                        }
                     }
+                    if self.spectator.joined {
+                        self.spectator.numberings.insert(
+                            decision,
+                            (
+                                self.spectator.viewer.numbering.clone(),
+                                self.spectator.viewer.names.clone(),
+                            ),
+                        );
+                        if self.spectator.numberings.len() > 256 {
+                            self.spectator.numberings.pop_first();
+                        }
+                    }
+                    let d = self.build_decision_shown(req_seat, &shown, undo);
                     self.pending = Some(d.clone());
-                    m.extend(self.flush());
-                    m.push(Message::Decision(d));
-                    return m;
+                    self.flush_all(msgs);
+                    if self.viewers[&req_seat].joined {
+                        msgs.entry(Recipient::Seat(req_seat))
+                            .or_default()
+                            .push(Message::Decision(d));
+                    }
+                    return;
                 }
                 Next::Take { index, taken } => {
                     let index = self.recorded_take(index);
@@ -1027,51 +1635,54 @@ impl Game {
                         Taken::Passed => By::Auto,
                         _ => By::Order,
                     };
-                    m.extend(self.take(index, taken, by));
-                    if self
-                        .last_view
-                        .as_ref()
-                        .is_some_and(|v| v.seats[self.human as usize].ousted)
-                    {
-                        m.extend(self.end(EndReason::HumansOusted, None));
-                        return m;
+                    self.take(index, taken, by, msgs);
+                    if self.all_interactive_ousted() {
+                        self.end_all(EndReason::HumansOusted, None, msgs);
+                        return;
                     }
                 }
                 Next::Over => {
-                    let v = self.view();
-                    let standing = v.seats.iter().filter(|s| !s.ousted).count();
+                    self.update_views();
+                    let standing = self
+                        .session
+                        .engine()
+                        .state
+                        .seats
+                        .iter()
+                        .filter(|s| !s.ousted)
+                        .count();
                     let reason = if standing <= 1 {
                         EndReason::LastStanding
                     } else {
                         EndReason::TimeLimit
                     };
-                    m.extend(self.end(reason, None));
-                    return m;
+                    self.end_all(reason, None, msgs);
+                    return;
                 }
             }
         }
-        m.extend(self.end(EndReason::EngineError, Some("step budget exhausted".into())));
-        m
+        self.end_all(
+            EndReason::EngineError,
+            Some("step budget exhausted".into()),
+            msgs,
+        );
     }
 
-    /// The allocation under way, while the decision asks its first
-    /// recipient: answered whole by `allocate`.
-    fn allocation(&self, req: &DecisionRequest) -> Option<Allocation> {
+    fn allocation(&self, seat: Seat, req: &DecisionRequest) -> Option<Allocation> {
         let a = self.session.allocation(req)?;
         let e = self.session.engine();
+        let numbering = &self.viewers[&seat].viewer.numbering;
         Some(Allocation {
             points: a.points,
             recipients: a
                 .recipients
                 .iter()
                 .zip(&a.caps)
-                .map(|(&r, &cap)| Recipient {
+                .map(|(&r, &cap)| AllocRecipient {
                     to: match r {
                         R::Seat(s) => Target::Seat { seat: s.0 },
                         R::Card(k) => Target::Card {
-                            copy: self
-                                .viewer
-                                .numbering
+                            copy: numbering
                                 .copy(*e.state.cards[k.index()].copy)
                                 .unwrap_or(u32::MAX),
                         },
@@ -1084,65 +1695,33 @@ impl Game {
         })
     }
 
-    /// The pending decision's option `index` taken (`taken` for undo,
-    /// `by` for the record): its record entry, its event.
-    fn take(&mut self, index: usize, taken: Taken, by: By) -> Vec<Message> {
+    /// Apply the pending decision's option `index`, record it, and push
+    /// per-viewer redacted events to every joined interactive seat and the
+    /// public spectator stream.
+    fn take(
+        &mut self,
+        index: usize,
+        taken: Taken,
+        by: By,
+        msgs: &mut BTreeMap<Recipient, Vec<Message>>,
+    ) {
         self.session.ready();
         let req = self.session.request().expect("a decision pending").clone();
         let decision = self.session.decision();
         let seat = req.seat.0;
         let window = crate::ids::window(req.window);
         let digest = crate::digest::digest(self.session.engine());
-        // What it chose for, as its decision tells it to its seat.
         let purpose = self
             .session
             .engine()
             .interrupt()
             .map(|i| crate::ids::purpose(&i));
-        let text = self.settings.text && by != By::Auto;
-        // As the events tell it: a card come into play since the last view
-        // numbered fresh. Its English (the decision's particulars and
-        // options) numbered on a copy: the text setting leaves the numbers
-        // as they are.
-        let e = self.session.engine();
-        let human = self.human;
-        let (option, source) = {
-            let telling = describe::Telling {
-                numbering: std::cell::RefCell::new(&mut self.viewer.numbering),
-                decks: &self.decks,
-                e,
-            };
-            (
-                option_view(e, &req, index, &telling, human),
-                describe::source(e, &req, &telling),
-            )
-        };
-        let mut scratch = text.then(|| self.viewer.numbering.clone());
-        let asked = scratch.as_mut().map(|n| {
-            let telling = describe::Telling {
-                numbering: std::cell::RefCell::new(n),
-                decks: &self.decks,
-                e,
-            };
-            let offered = match describe::names_any_card(e) {
-                true => {
-                    let mut v = option_view(e, &req, 0, &telling, human);
-                    unnamed(e, &mut v);
-                    vec![v]
-                }
-                false => (0..req.options.len())
-                    .map(|i| option_view(e, &req, i, &telling, human))
-                    .collect::<Vec<_>>(),
-            };
-            (describe::about(e, &req, &telling), offered)
-        });
         let key = describe::key(
             self.session.engine(),
             &req,
             &req.options[index],
             &EngineNames,
         );
-        // The options the seat was shown, when its settings hid some.
         let shown = self
             .pending
             .as_ref()
@@ -1153,21 +1732,98 @@ impl Game {
                     && !describe::names_any_card(self.session.engine())
             })
             .map(|d| d.options.iter().map(|o| o.index).collect());
-        if let Some((about, offered)) = asked {
-            self.asked.insert(
-                decision,
-                Asked {
-                    window,
-                    purpose,
-                    about,
-                    seat,
-                    offered,
-                },
-            );
+        let mut per_viewer: BTreeMap<Recipient, Option<Event>> = BTreeMap::new();
+        {
+            let e = self.session.engine();
+            let decks = &self.decks;
+            let mut prepare = |vs: &mut ViewerState| {
+                if !vs.joined {
+                    return;
+                }
+                let r = vs.recipient();
+                let v_seat = vs.seat;
+                // AutoPassed is strictly private to the seat that auto-passed
+                // (never broadcast to other seats or spectators).
+                if by == By::Auto {
+                    let ev = (v_seat == Some(seat)).then_some(Event {
+                        kind: EventKind::AutoPassed {
+                            decision,
+                            seat,
+                            window,
+                        },
+                        text: None,
+                    });
+                    per_viewer.insert(r, ev);
+                    return;
+                }
+                let (option, source) = {
+                    let telling = describe::Telling {
+                        numbering: std::cell::RefCell::new(&mut vs.viewer.numbering),
+                        decks,
+                        e,
+                    };
+                    (
+                        option_view(e, &req, index, &telling, v_seat),
+                        describe::source(e, &req, &telling),
+                    )
+                };
+                // Suppress other seats' effectless passes in hidden-hand
+                // impulse windows so no player learns who held a playable card.
+                if v_seat != Some(seat) && is_silent_hidden_pass(window, &option) {
+                    per_viewer.insert(r, None);
+                    return;
+                }
+                if vs.settings.text {
+                    let mut scratch = vs.viewer.numbering.clone();
+                    let telling = describe::Telling {
+                        numbering: std::cell::RefCell::new(&mut scratch),
+                        decks,
+                        e,
+                    };
+                    let offered = match describe::names_any_card(e) {
+                        true => {
+                            let mut v = option_view(e, &req, 0, &telling, v_seat);
+                            unnamed(e, &mut v);
+                            vec![v]
+                        }
+                        false => (0..req.options.len())
+                            .map(|i| option_view(e, &req, i, &telling, v_seat))
+                            .collect::<Vec<_>>(),
+                    };
+                    let about = describe::about(e, &req, &telling);
+                    vs.asked.insert(
+                        decision,
+                        Asked {
+                            window,
+                            purpose,
+                            about,
+                            seat,
+                            offered,
+                        },
+                    );
+                }
+                per_viewer.insert(
+                    r,
+                    Some(Event {
+                        kind: EventKind::Decided {
+                            decision,
+                            seat,
+                            window,
+                            source,
+                            purpose,
+                            choice: Box::new(option),
+                        },
+                        text: None,
+                    }),
+                );
+            };
+            for vs in self.viewers.values_mut() {
+                prepare(vs);
+            }
+            prepare(&mut self.spectator);
         }
         self.session.take(index, taken);
-        // The table after it (the numbering follows every step).
-        let view = self.view();
+        let views = self.update_views();
         self.record.entries.push(Entry::Decision {
             decision,
             seat,
@@ -1181,390 +1837,116 @@ impl Game {
             digest: Some(digest),
         });
         self.record_checkpoints();
-        let event = if by == By::Auto {
-            EventKind::AutoPassed {
-                decision,
-                seat,
-                window,
+        let mut deliver = |vs: &mut ViewerState| {
+            if !vs.joined {
+                return;
             }
-        } else {
-            EventKind::Decided {
-                decision,
-                seat,
-                window,
-                source,
-                purpose,
-                choice: Box::new(option),
+            let r = vs.recipient();
+            let decided = per_viewer.remove(&r).flatten();
+            let events = vs.told_with(decision, decided);
+            if events.is_empty() {
+                return;
             }
+            let steps = vs.settings.views == zvtes_api::spec::Views::Steps;
+            let view = steps.then(|| views.get(&r).cloned()).flatten();
+            msgs.entry(r)
+                .or_default()
+                .push(Message::Events { events, view });
         };
-        let steps = self.settings.views == zvtes_api::spec::Views::Steps;
-        let decided = Event {
-            kind: event,
-            text: None,
-        };
-        let events = self.told_with(decision, decided);
-        vec![self.events(events, steps.then_some(view))]
+        for vs in self.viewers.values_mut() {
+            deliver(vs);
+        }
+        deliver(&mut self.spectator);
     }
 
-    fn events(&self, events: Vec<Event>, view: Option<TableView>) -> Message {
-        Message::Events { events, view }
-    }
-
-    /// The events up to the decision taken (`decided` in its place) and
-    /// what it did, up to the next decision taken.
-    fn told_with(&mut self, decision: u64, decided: Event) -> Vec<Event> {
-        let mut events = Vec::new();
-        let mut decided = Some(decided);
-        while let Some(t) = self.backlog.pop_front() {
-            match t {
-                Told::Decided(n) if n == decision && decided.is_some() => {
-                    events.extend(decided.take());
+    fn flush_all(&mut self, msgs: &mut BTreeMap<Recipient, Vec<Message>>) {
+        for (&s, vs) in &mut self.viewers {
+            if vs.joined {
+                if let Some(m) = vs.flush() {
+                    msgs.entry(Recipient::Seat(s)).or_default().push(m);
                 }
-                // The next decision's: what follows is its.
-                Told::Decided(n) if decided.is_none() => {
-                    self.backlog.push_front(Told::Decided(n));
-                    break;
-                }
-                Told::Decided(_) => {}
-                Told::Event(e) => events.push(*e),
             }
         }
-        events.extend(decided);
-        events
+        if self.spectator.joined {
+            if let Some(m) = self.spectator.flush() {
+                msgs.entry(Recipient::Spectator).or_default().push(m);
+            }
+        }
     }
 
-    /// Everything not told yet, as one message.
-    fn flush(&mut self) -> Option<Message> {
-        let events: Vec<Event> = self
-            .backlog
-            .drain(..)
-            .filter_map(|t| match t {
-                Told::Event(e) => Some(*e),
-                Told::Decided(_) => None,
-            })
-            .collect();
-        (!events.is_empty()).then(|| self.events(events, None))
-    }
-
-    /// The table now, the numbering brought up to date; what happened
-    /// since the last view named as it numbers it.
-    fn view(&mut self) -> TableView {
+    fn update_views(&mut self) -> BTreeMap<Recipient, TableView> {
         let told = self.session.take_told();
         let e = self.session.engine();
-        let (mut v, named) = self.viewer.tell(e, &self.decks, &self.names, told);
-        v.viewer = Some(self.human);
-        self.searched_view(&mut v);
-        self.struck_view(&mut v);
-        // The minions told entering play since the last view (gone and
-        // back between two views too: banished and influenced out again).
-        let entered: Vec<u32> = named
-            .iter()
-            .filter_map(|(_, k)| match k {
-                Some(EventKind::EntersPlay {
-                    card,
-                    minion: Some(_),
-                    ..
-                }) => card.copy,
-                _ => None,
-            })
-            .collect();
-        // The merges since: the minion a base vampire's card went onto,
-        // that base's copy.
-        let merged: HashMap<u32, u32> = named
-            .iter()
-            .filter_map(|(_, k)| match k {
-                Some(EventKind::CardMoves { card, from, to, .. })
-                    if card.crypt
-                        && from.zone == zvtes_api::ids::Zone::Ready
-                        && matches!(
-                            to.zone,
-                            zvtes_api::ids::Zone::Ready | zvtes_api::ids::Zone::Torpor
-                        ) =>
-                {
-                    Some((to.on?, card.copy?))
-                }
-                _ => None,
-            })
-            .collect();
-        // The reducer clears the action, combat or referendum at its `*_ends`
-        // (protocol §9): the one shown after an end is told even alike (a
-        // vampire hunting again).
-        let ended =
-            |f: fn(&EventKind) -> bool| named.iter().any(|(_, k)| k.as_ref().is_some_and(f));
-        let action_ended = ended(|k| matches!(k, EventKind::ActionEnds { .. }));
-        let combat_ended = ended(|k| matches!(k, EventKind::CombatEnds));
-        let referendum_ended = ended(|k| matches!(k, EventKind::ReferendumEnds { .. }));
-        for (t, kind) in named {
-            let told = match kind {
-                Some(kind) => Told::Event(Box::new(Event {
-                    kind,
-                    // Filled by `tell` where a log tells it.
-                    text: (t.told && self.settings.text).then(String::new),
-                })),
-                None => match t.fact {
-                    Fact::Decided(n) => Told::Decided(n),
-                    _ => continue,
-                },
-            };
-            self.backlog.push_back(told);
-        }
-        // The action's, the combat's and the referendum's state, where it
-        // moved since the last view: computed values (stealth, intercept,
-        // the bleed, the votes), told as the view has them.
-        let last = self.last_view.as_ref();
-        let mut state = Vec::new();
-        if let Some(a) = v
-            .action
-            .as_ref()
-            .filter(|&a| action_ended || last.and_then(|l| l.action.as_ref()) != Some(a))
-        {
-            state.push(EventKind::ActionState {
-                action: Box::new(a.clone()),
-            });
-        }
-        if let Some(c) = v
-            .combat
-            .as_ref()
-            .filter(|&c| combat_ended || last.and_then(|l| l.combat.as_ref()) != Some(c))
-        {
-            state.push(EventKind::CombatState {
-                combat: Box::new(c.clone()),
-            });
-        }
-        if let Some(r) = v
-            .referendum
-            .as_ref()
-            .filter(|&r| referendum_ended || last.and_then(|l| l.referendum.as_ref()) != Some(r))
-        {
-            state.push(EventKind::ReferendumState {
-                referendum: Box::new(r.clone()),
-            });
-        }
-        // Each minion's markers and traits, likewise (read live: a Red
-        // List mark, Black Hand gained).
-        fn minions(v: &TableView) -> HashMap<u32, &zvtes_api::view::MinionView> {
-            v.seats
-                .iter()
-                .flat_map(|s| s.minions())
-                .filter_map(|m| Some((m.card.copy?, m)))
-                .collect()
-        }
-        // Each minion and card in play by its copy: contested, locked.
-        fn locks(v: &TableView) -> HashMap<u32, (bool, bool)> {
-            let minions = v.seats.iter().flat_map(|s| s.minions());
-            // A card on a contested minion is out of play with it.
-            let on = minions
-                .clone()
-                .flat_map(|m| m.cards.iter().map(move |c| (c, m.contested)));
-            let cards = v
-                .seats
-                .iter()
-                .flat_map(|s| s.in_play.iter().map(|c| (c, false)));
-            let cards = cards
-                .chain(on)
-                .map(|(c, x)| (c.card.copy, (c.contested || x, c.locked)));
-            let minions = minions.map(|m| (m.card.copy, (m.contested, m.locked)));
-            cards
-                .chain(minions)
-                .filter_map(|(c, x)| Some((c?, x)))
-                .collect()
-        }
-        // Each seat's victory points, likewise: Methuselahs ousted at once
-        // score each predator as the table stood before them, which the
-        // `ousted` events in a row cannot say.
-        if let Some(l) = last {
-            for (s, was) in v.seats.iter().zip(&l.seats) {
-                if s.vp_halves != was.vp_halves {
-                    let (seat, vp_halves) = (s.seat, s.vp_halves);
-                    state.push(EventKind::VictoryPoints { seat, vp_halves });
-                }
+        let req = self.session.request();
+        let struck = self.session.struck();
+        let mut views = BTreeMap::new();
+        for (&s, vs) in &mut self.viewers {
+            if vs.joined {
+                let v = vs.update_view(e, &self.decks, &self.names, req, struck, &told);
+                views.insert(Recipient::Seat(s), v);
             }
         }
-        // A card's training counters (Web of Knives Recruit), out of play:
-        // in none of the engine's facts.
-        if let Some(l) = last {
-            let had: HashMap<u32, u8> = l
-                .seats
-                .iter()
-                .flat_map(|s| &s.training)
-                .filter_map(|c| Some((c.card.copy?, c.counters)))
-                .collect();
-            for c in v.seats.iter().flat_map(|s| &s.training) {
-                let (Some(copy), was) = (c.card.copy, c.card.copy.and_then(|k| had.get(&k))) else {
-                    continue;
-                };
-                let was = was.copied().unwrap_or(0);
-                if was != c.counters {
-                    state.push(EventKind::Counters {
-                        copy: Some(copy),
-                        slot: None,
-                        delta: i32::from(c.counters) - i32::from(was),
-                        counters: c.counters,
-                        cause: Some(zvtes_api::event::Cause {
-                            kind: zvtes_api::event::CauseKind::Effect,
-                            card: Some(c.card),
-                            rule: None,
-                        }),
-                    });
-                }
-            }
+        if self.spectator.joined {
+            let v = self
+                .spectator
+                .update_view(e, &self.decks, &self.names, req, struck, &told);
+            views.insert(Recipient::Spectator, v);
         }
-        // A minion or card out of play in a contest, locked or unlocked
-        // there (its unlock phase): in none of the engine's facts.
-        if let Some(was) = last.map(locks) {
-            let mut now: Vec<_> = locks(&v).into_iter().collect();
-            now.sort();
-            for (copy, (contested, locked)) in now {
-                if contested && was.get(&copy).is_some_and(|&(x, k)| x && k != locked) {
-                    state.push(EventKind::Locked { copy, locked });
-                }
-            }
-        }
-        if let Some(was) = last.map(minions) {
-            let mut now: Vec<_> = minions(&v).into_iter().collect();
-            now.sort_by_key(|&(c, _)| c);
-            for (minion, m) in now {
-                // New to the view (in a contest perhaps), or come into play
-                // since (back from a contest, from banishment): its
-                // capacity, title, markers and traits told as the view has
-                // them; a minion staying in a contest, none. Its blood and
-                // lock are the other half: `narrate::changes`.
-                let b = was.get(&minion);
-                let back = b.is_some_and(|b| b.contested) || entered.contains(&minion);
-                if b.is_none() || back && !m.contested {
-                    // A merged vampire is the base's state (protocol §9):
-                    // what differs from the base's told, a trait lost too
-                    // (Valerius Maior merged, neither infernal nor Red List).
-                    let base = merged.get(&minion).and_then(|c| was.get(c));
-                    if let Some(capacity) = m.capacity {
-                        let capacity = Some(capacity);
-                        state.push(EventKind::Capacity { minion, capacity });
-                    }
-                    if base.map_or(m.title.is_some(), |x| x.title != m.title) {
-                        let title = m.title.clone();
-                        state.push(EventKind::Title { minion, title });
-                    }
-                    // On a return, every list: an empty one too (an
-                    // `out_of_play` marker gone).
-                    if b.is_some() || base.map_or(!m.markers.is_empty(), |x| x.markers != m.markers)
-                    {
-                        let markers = m.markers.clone();
-                        state.push(EventKind::Markers { minion, markers });
-                    }
-                    if b.is_some() || base.map_or(!m.traits.is_empty(), |x| x.traits != m.traits) {
-                        let traits = m.traits.clone();
-                        state.push(EventKind::Traits { minion, traits });
-                    }
-                    continue;
-                }
-                let Some(b) = b.filter(|b| !b.contested && !m.contested) else {
-                    continue;
-                };
-                if b.markers != m.markers {
-                    let markers = m.markers.clone();
-                    state.push(EventKind::Markers { minion, markers });
-                }
-                if b.traits != m.traits {
-                    let traits = m.traits.clone();
-                    state.push(EventKind::Traits { minion, traits });
-                }
-            }
-        }
-        for kind in state {
-            self.backlog
-                .push_back(Told::Event(Box::new(Event { kind, text: None })));
-        }
-        self.last_view = Some(v.clone());
-        v
+        views
     }
 
-    /// The library cards the human seat may take, shown to it while it
-    /// searches (owner: "reveal only the matching cards").
-    fn searched_view(&self, v: &mut TableView) {
-        let Some(req) = self.session.request() else {
-            return;
-        };
-        let found = searched(req);
-        if req.seat.0 != self.human || found.is_empty() {
-            return;
-        }
-        let library = &self.session.engine().state.seats[self.human as usize].library;
-        if let Some(s) = v.seats.iter_mut().find(|s| s.seat == self.human) {
-            for (c, &card) in s.library.iter_mut().zip(library) {
-                if found.contains(&card) {
-                    c.id = Some(LIBRARY[card as usize].id);
-                }
-            }
-        }
+    #[cfg(test)]
+    fn view(&mut self) -> TableView {
+        let human = self.human();
+        let views = self.update_views();
+        views
+            .get(&Recipient::Seat(human))
+            .cloned()
+            .unwrap_or_else(|| empty_view(Some(human)))
     }
 
-    /// A strike spent as it resolved, kept in the combat's view until the
-    /// next pair, with the damage it dealt; between a first strike and the
-    /// strike it held back, the held one as declared, not yet resolved.
-    fn struck_view(&self, v: &mut TableView) {
-        let e = self.session.engine();
-        let waiting = e.waiting_strikes().copied();
-        let (
-            Some(c),
-            Some(cv),
-            Some(CombatNote::Strikes {
-                minions,
-                round,
-                pair,
-                strikes,
-                told,
-                strike_damage,
-                ..
-            }),
-        ) = (
-            e.combat(),
-            v.combat.as_mut(),
-            waiting.or(self.session.struck()),
-        )
-        else {
-            return;
+    fn over_for(&self, r: Recipient) -> Over {
+        let (vp_halves, winner, reason) = self.over.clone().expect("game is over");
+        let last = match r {
+            Recipient::Seat(s) => self.viewers.get(&s).and_then(|v| v.last_view.clone()),
+            Recipient::Spectator => self.spectator.last_view.clone(),
         };
-        if c.round != round || c.pair != pair {
-            return;
-        }
-        let held = waiting
-            .and(c.held_strike.as_ref())
-            .map(|&(i, _)| c.sides[i].minion);
-        for (side, view) in (0..2).map(|i| c.combatant_side(i)).zip(&mut cv.sides) {
-            let Some(j) = minions.iter().position(|&m| m == side.minion) else {
-                continue;
-            };
-            if let (true, None, Some(k)) = (side.chosen, side.strike, strikes[j]) {
-                // As told when it resolved: resolving cleared its riders.
-                let mut s = crate::view::told(crate::view::strike(k, None), told[j]);
-                s.resolved = (held != Some(side.minion)).then_some(strike_damage[j]);
-                view.strike = Some(s);
-            }
-        }
-    }
-
-    fn end(&mut self, reason: EndReason, failure: Option<String>) -> Vec<Message> {
-        let view = match failure {
-            Some(_) => self.last_view.clone(),
-            None => catch_unwind(AssertUnwindSafe(|| self.view()))
-                .ok()
-                .or(self.last_view.clone()),
+        let viewer_seat = match r {
+            Recipient::Seat(s) => Some(s),
+            Recipient::Spectator => None,
         };
-        let mut view = view.unwrap_or_else(|| empty_view(self.human));
-        // Over, however it ended (the humans ousted mid-phase too).
+        let mut view = last.unwrap_or_else(|| empty_view(viewer_seat));
         view.phase = Phase::Over;
         view.transfers = None;
-        let told = self.flush();
-        let vp_halves: Vec<u32> = view.seats.iter().map(|s| s.vp_halves).collect();
-        let winner = winner(&vp_halves);
-        let over = Over {
-            vp_halves: vp_halves.clone(),
+        Over {
+            vp_halves,
             winner,
             reason,
             view,
-        };
+        }
+    }
+
+    fn end_all(
+        &mut self,
+        reason: EndReason,
+        failure: Option<String>,
+        msgs: &mut BTreeMap<Recipient, Vec<Message>>,
+    ) {
+        if failure.is_none() {
+            let _ = catch_unwind(AssertUnwindSafe(|| self.update_views()));
+        }
+        self.flush_all(msgs);
+        let vp_halves: Vec<u32> = self
+            .session
+            .engine()
+            .state
+            .seats
+            .iter()
+            .map(|s| s.half_vps)
+            .collect();
+        let winner = winner(&vp_halves);
         self.pending = None;
-        self.over = Some(over.clone());
+        self.over = Some((vp_halves.clone(), winner, reason));
         self.record.ended = Some(self.clock.now());
         let turns = Some(self.session.engine().state.turn);
         self.record.result = Some(GameResult {
@@ -1574,20 +1956,94 @@ impl Game {
             failure,
             turns,
         });
-        told.into_iter().chain([Message::Over(over)]).collect()
-    }
-
-    /// The idle timeout (docs/protocol.md §2): the game ends abandoned by
-    /// its human, joined or not (the seat's `leave` is refused before its
-    /// join).
-    pub fn abandon(&mut self) {
-        if self.over.is_none() {
-            self.end(EndReason::Abandoned { seat: self.human }, None);
+        let recipients: Vec<Recipient> = self
+            .viewers
+            .iter()
+            .filter(|(_, vs)| vs.joined)
+            .map(|(&s, _)| Recipient::Seat(s))
+            .chain(self.spectator.joined.then_some(Recipient::Spectator))
+            .collect();
+        for r in recipients {
+            msgs.entry(r)
+                .or_default()
+                .push(Message::Over(self.over_for(r)));
         }
     }
 
-    fn fail(&mut self, why: String) -> Vec<Message> {
-        self.end(EndReason::EngineError, Some(why))
+    /// The idle timeout (docs/protocol.md §2): ends the game abandoned by the
+    /// pending seat (or the first interactive seat if none is pending) and
+    /// returns the `over` delivery for connected viewers.
+    pub fn abandon(&mut self) -> Delivery {
+        if self.over.is_some() {
+            return Delivery::new();
+        }
+        let seat = self
+            .pending
+            .as_ref()
+            .map(|d| d.seat)
+            .unwrap_or_else(|| self.human());
+        let mut msgs = BTreeMap::new();
+        self.end_all(EndReason::Abandoned { seat }, None, &mut msgs);
+        self.emit_all(None, msgs, true)
+    }
+
+    fn fail(&mut self, why: String, msgs: &mut BTreeMap<Recipient, Vec<Message>>) {
+        self.end_all(EndReason::EngineError, Some(why), msgs);
+    }
+}
+
+/// The library cards the seat may take, shown to it while it searches (owner:
+/// "reveal only the matching cards").
+fn searched_view(e: &zvtes::game::Engine, req: &DecisionRequest, seat: Seat, v: &mut TableView) {
+    let found = searched(req);
+    if req.seat.0 != seat || found.is_empty() {
+        return;
+    }
+    let library = &e.state.seats[seat as usize].library;
+    if let Some(s) = v.seats.iter_mut().find(|s| s.seat == seat) {
+        for (c, &card) in s.library.iter_mut().zip(library) {
+            if found.contains(&card) {
+                c.id = Some(LIBRARY[card as usize].id);
+            }
+        }
+    }
+}
+
+/// A strike spent as it resolved, kept in the combat's view until the next
+/// pair, with the damage it dealt.
+fn struck_view(e: &zvtes::game::Engine, struck: Option<CombatNote>, v: &mut TableView) {
+    let waiting = e.waiting_strikes().copied();
+    let (
+        Some(c),
+        Some(cv),
+        Some(CombatNote::Strikes {
+            minions,
+            round,
+            pair,
+            strikes,
+            told,
+            strike_damage,
+            ..
+        }),
+    ) = (e.combat(), v.combat.as_mut(), waiting.or(struck))
+    else {
+        return;
+    };
+    if c.round != round || c.pair != pair {
+        return;
+    }
+    let held = waiting
+        .and(c.held_strike.as_ref())
+        .map(|&(i, _)| c.sides[i].minion);
+    for (side, view) in (0..2).map(|i| c.combatant_side(i)).zip(&mut cv.sides) {
+        let Some(j) = minions.iter().position(|&m| m == side.minion) else {
+            continue;
+        };
+        if let (true, None, Some(k)) = (side.chosen, side.strike, strikes[j]) {
+            let mut s = crate::view::told(crate::view::strike(k, None), told[j]);
+            s.resolved = (held != Some(side.minion)).then_some(strike_damage[j]);
+            view.strike = Some(s);
+        }
     }
 }
 
@@ -1598,25 +2054,30 @@ pub(crate) fn winner(vp_halves: &[u32]) -> Option<Seat> {
         .then(|| vp_halves.iter().position(|&v| v == best).unwrap() as Seat)
 }
 
-/// An option as `names` tells it (`human`: the viewer's seat).
+/// An option as `names` tells it (`viewer`: `Some(seat)` for a player, `None`
+/// for a public spectator).
 fn option_view(
     e: &zvtes::game::Engine,
     req: &DecisionRequest,
     i: usize,
     names: &impl describe::Names,
-    human: Seat,
+    viewer: Option<Seat>,
 ) -> OptionView {
     let c = &req.options[i];
     let mut key = describe::key(e, req, c, names);
-    // Game of Malkav: another seat chose a number, not which — no
-    // amount, and the index (the number less one) told as 0.
-    let secret = req.seat.0 != human
+    let own = viewer == Some(req.seat.0);
+    // Secret numeric picks (Game of Malkav, Rock-Paper-Scissors, Malkavian
+    // Prank guesses): another viewer learns a choice was made, not which.
+    let secret = !own
         && matches!(
             e.interrupt(),
-            Some(zvtes::draws::Interrupt::SecretNumber { .. })
+            Some(
+                zvtes::draws::Interrupt::SecretNumber { .. }
+                    | zvtes::draws::Interrupt::GuessNumber { .. }
+            )
         );
-    if req.seat.0 != human {
-        narrated(&mut key, c, req.window);
+    if !own {
+        narrated(e, req, &mut key, c);
     }
     if secret {
         key.amount = None;
@@ -1648,22 +2109,75 @@ fn unnamed(e: &zvtes::game::Engine, view: &mut OptionView) {
     }
 }
 
-/// Another seat's choice as the table may know it: the card a library
-/// search took, a card put under the library, a card drawn from a store,
-/// unnamed.
-fn narrated(key: &mut ChoiceKey, c: &Choice, window: zvtes::decision::WindowLabel) {
+/// Redact another seat's hidden-zone choice for viewers who cannot see that
+/// card (library searches/reorders, bottoming, face-down storage/research
+/// picks, hidden crypt top picks).
+fn narrated(e: &zvtes::game::Engine, req: &DecisionRequest, key: &mut ChoiceKey, c: &Choice) {
+    use zvtes::draws::Interrupt as I;
     let hidden = match *c {
-        // A library search's: an ash heap's pick is public.
-        Choice::FindCard(_) => window == zvtes::decision::WindowLabel::LibrarySearch,
+        Choice::FindCard(_) => {
+            req.window == zvtes::decision::WindowLabel::LibrarySearch
+                || matches!(
+                    e.interrupt(),
+                    Some(
+                        I::Reorder { .. }
+                            | I::LibraryToHand { .. }
+                            | I::StoreSearch { .. }
+                            | I::LookedToHand { .. }
+                            | I::StoreOwnHand { .. }
+                            | I::StoreUpTo {
+                                from_ash: false,
+                                ..
+                            }
+                            | I::StoredToLibraryTop { .. }
+                            | I::ReplaceFromResearch { .. }
+                            | I::SearchOnto { .. }
+                            | I::ExchangeLooked { .. }
+                    )
+                )
+        }
+        Choice::Discard(_) => {
+            matches!(e.interrupt(), Some(I::HideOneCard { .. }))
+                || e.ability_terms().is_some_and(|(_, m, _)| {
+                    m.effects.contains(&zvtes::cards::Effect::StorePickedOnHost)
+                })
+        }
         Choice::Bottom(_) | Choice::DrawStored { .. } => true,
         Choice::TakeFrom { zone, .. } => zone != Zone::AshHeap,
+        Choice::AshVampire(_) => matches!(
+            e.interrupt(),
+            Some(I::CryptTopPick { .. } | I::CryptSearch { .. })
+        ),
         _ => false,
     };
     if hidden {
         if let Some(card) = key.card.as_mut() {
             card.id = None;
+            card.copy = None;
         }
     }
+}
+
+/// Effectless passes in hidden-hand optional impulse windows are suppressed
+/// for other seats and spectators so no player learns who held a playable
+/// reaction or cancel (closes the "waiting on seat X" tell).
+fn is_silent_hidden_pass(window: Window, choice: &OptionView) -> bool {
+    choice.key.kind == OptionKind::Pass
+        && choice.effects.is_empty()
+        && matches!(
+            window,
+            Window::CardAsPlayed
+                | Window::PhaseImpulse
+                | Window::ActionAsAnnounced
+                | Window::ActionAfterResolution
+                | Window::ActionBlocksDeclined
+                | Window::ActionBlocked
+                | Window::ActionAfterCombat
+                | Window::CombatBeforeRange
+                | Window::CombatBeforeStrikes
+                | Window::CombatBeforeResolution
+                | Window::CombatEndOfRound
+        )
 }
 
 fn undone(seat: Seat, to: u64) -> Event {
@@ -1673,9 +2187,9 @@ fn undone(seat: Seat, to: u64) -> Event {
     }
 }
 
-fn empty_view(viewer: Seat) -> TableView {
+fn empty_view(viewer: Option<Seat>) -> TableView {
     TableView {
-        viewer: Some(viewer),
+        viewer,
         decision: 0,
         turn: 0,
         active: 0,
@@ -1784,8 +2298,9 @@ mod tests {
         let decks = crate::catalog();
         let styles = ["aggro_bleed", "wall", "random"];
         let spec = GameSpec {
-            seed: Some(seed),
+            seed: Some(zvtes_api::format_seed(u128::from(seed))),
             time_limit: Some(40),
+            spectator_delay: None,
             client: None,
             seats: (0..4)
                 .map(|i| SeatSpec {
@@ -1860,8 +2375,9 @@ mod tests {
         deck.insert(precision.to_string(), 40);
         let decks = crate::catalog();
         let spec = GameSpec {
-            seed: Some(7),
+            seed: Some(zvtes_api::format_seed(7)),
             time_limit: Some(40),
+            spectator_delay: None,
             client: None,
             seats: (0..4)
                 .map(|i| SeatSpec {
@@ -2031,18 +2547,18 @@ mod tests {
             assert!(steps < 500, "no vampire came into play");
         };
         g.view();
-        g.backlog.clear();
+        g.viewers.get_mut(&human).unwrap().backlog.clear();
         g.session.engine_mut().state.minions[m].gained_black_hand = true;
         g.view();
-        let told = g.backlog.iter().any(|t| {
+        let told = g.viewers[&human].backlog.iter().any(|t| {
             matches!(t, Told::Event(e) if matches!(&e.kind, EventKind::Traits { traits, .. }
                 if traits.contains(&zvtes_api::ids::Trait::BlackHand)))
         });
         assert!(told, "no traits told");
         // Told once: the next view finds it as the last.
-        g.backlog.clear();
+        g.viewers.get_mut(&human).unwrap().backlog.clear();
         g.view();
-        assert!(g.backlog.is_empty(), "told again");
+        assert!(g.viewers[&human].backlog.is_empty(), "told again");
     }
 
     fn join(g: &mut Game) -> Vec<Out> {
@@ -2380,7 +2896,10 @@ mod tests {
             // windows as recorded (rules-qa 73.8).
             let replay = crate::replay::Replay::new(g.record()).unwrap();
             assert_eq!(replay.read(usize::MAX).1, n, "seed {seed}");
-            assert_eq!(g.record().spec.seed, Some(seed));
+            assert_eq!(
+                g.record().spec.seed,
+                Some(zvtes_api::format_seed(u128::from(seed)))
+            );
             assert!(g
                 .record()
                 .bots
@@ -2422,29 +2941,24 @@ mod tests {
         );
     }
 
-    /// A seed past `SEED_MAX` is refused (protocol 2.0.0): a JSON number
-    /// would not hold it exactly.
+    /// An invalid hex seed (non-hex or > 32 chars) is refused.
     #[test]
-    fn a_seed_past_53_bits_is_refused() {
-        let mut spec = game(1).record().spec.clone();
-        spec.seed = Some(zvtes_api::SEED_MAX + 1);
-        let refused = Game::new("t".into(), spec, &NoBots, Box::new(SystemClock)).err();
-        assert_eq!(
-            refused,
-            Some(SpecError::Seed {
-                max: zvtes_api::SEED_MAX
-            })
-        );
+    fn an_invalid_hex_seed_is_refused() {
+        for bad in ["", "not-hex", "0123456789abcdef0123456789abcdef0"] {
+            let mut spec = game(1).record().spec.clone();
+            spec.seed = Some(bad.into());
+            let refused = Game::new("t".into(), spec, &NoBots, Box::new(SystemClock)).err();
+            assert_eq!(refused, Some(SpecError::Seed), "bad seed {bad:?}");
+        }
     }
 
-    /// A seed's bits past 32 reach the deal (protocol 2.0.0): the same
-    /// spec dealt with the largest seed and with its low 32 bits.
+    /// A 128-bit seed's upper 64 bits reach the deal (protocol 3.0.0).
     #[test]
     fn a_seeds_high_bits_change_the_deal() {
         let spec = game(1).record().spec.clone();
-        let libraries = |seed: u64| {
+        let libraries = |seed: u128| {
             let spec = GameSpec {
-                seed: Some(seed),
+                seed: Some(zvtes_api::format_seed(seed)),
                 ..spec.clone()
             };
             let g = Game::new("t".into(), spec, &NoBots, Box::new(SystemClock)).unwrap();
@@ -2456,8 +2970,8 @@ mod tests {
                 .map(|s| s.library.clone())
                 .collect::<Vec<_>>()
         };
-        let max = zvtes_api::SEED_MAX;
-        assert_ne!(libraries(max), libraries(max & 0xffff_ffff));
+        let high = (1u128 << 100) | 7;
+        assert_ne!(libraries(high), libraries(7));
     }
 
     /// Opportunities turned off while a decision is shown: it stays the
@@ -2547,5 +3061,209 @@ mod tests {
         // Decisions an earlier server passed by themselves once shown
         assert!(kept > 0, "no decision left with a lone pass by the setting");
         eprintln!("{kept} decisions shown kept through the opportunities turned off");
+    }
+
+    #[test]
+    fn play_continues_until_all_interactive_seats_are_ousted() {
+        let decks = crate::catalog();
+        let spec = GameSpec {
+            seed: Some(zvtes_api::format_seed(99)),
+            time_limit: Some(20),
+            spectator_delay: None,
+            client: Some("test".into()),
+            seats: vec![
+                SeatSpec {
+                    name: "H0".into(),
+                    deck: decks[0].1.clone(),
+                    player: Player::Human {
+                        settings: Settings::default(),
+                    },
+                },
+                SeatSpec {
+                    name: "H1".into(),
+                    deck: decks[1].1.clone(),
+                    player: Player::Human {
+                        settings: Settings::default(),
+                    },
+                },
+                SeatSpec {
+                    name: "Bot".into(),
+                    deck: decks[2].1.clone(),
+                    player: Player::Bot {
+                        profile: "wall".into(),
+                    },
+                },
+            ],
+        };
+        let mut g = Game::new("oust2".into(), spec, &NoBots, Box::new(SystemClock)).unwrap();
+        let _ = g.handle_all(
+            0,
+            In {
+                id: None,
+                command: Command::Join {
+                    token: None,
+                    after: None,
+                },
+            },
+        );
+        let _ = g.handle_all(
+            1,
+            In {
+                id: None,
+                command: Command::Join {
+                    token: None,
+                    after: None,
+                },
+            },
+        );
+        // Oust seat 0 only: seat 1 is still alive, so the game does NOT end
+        // HumansOusted, and seat 0 cannot Leave to abort seat 1's game.
+        g.session.engine_mut().state.seats[0].ousted = true;
+        assert!(!g.all_interactive_ousted());
+        let leave = g.handle_all(
+            0,
+            In {
+                id: None,
+                command: Command::Leave,
+            },
+        );
+        assert!(matches!(
+            leave[&Recipient::Seat(0)][0].message,
+            Message::Error(Error::NotYourTurn)
+        ));
+        assert!(!g.is_over());
+        // Oust seat 1 too: now all interactive seats are ousted.
+        g.session.engine_mut().state.seats[1].ousted = true;
+        assert!(g.all_interactive_ousted());
+    }
+
+    #[test]
+    fn hidden_discard_picks_redact_card_for_other_viewers() {
+        use crate::describe::Telling;
+        use zvtes::decision::{Choice, WindowLabel};
+        use zvtes::game::{Engine, Step};
+        use zvtes::ids::SeatId;
+        use zvtes::state::{find_card, find_library};
+
+        // 1. Celestial Harmony (Interrupt::HideOneCard): Choice::Discard hides
+        // the chosen card from other seats.
+        let mut e = Engine::bare(2);
+        e.state.turn = 4;
+        e.add_minion(SeatId(0), find_card("Isabel de Leon"), 5, false);
+        let ch = find_library("Celestial Harmony");
+        let gov = find_library("Govern the Unaligned");
+        e.state.seats[0].hand.push(ch);
+        e.state.seats[1].hand.push(gov);
+        e.state.seats[1].hand.push(find_library("Deflection"));
+        e.state.seats[1].hand.push(find_library("Blood Doll"));
+        let mut checked_ch = false;
+        for _ in 0..80 {
+            let Step::Decision(req) = e.run() else {
+                break;
+            };
+            if matches!(
+                e.interrupt(),
+                Some(zvtes::draws::Interrupt::HideOneCard { .. })
+            ) {
+                let i = req
+                    .options
+                    .iter()
+                    .position(|c| matches!(c, Choice::Discard(_)))
+                    .expect("HideOneCard offers Discard");
+                let decks = Decks::dealt(&e);
+                let mut viewer = Viewer::new(Some(SeatId(0)));
+                let telling = Telling {
+                    numbering: std::cell::RefCell::new(&mut viewer.numbering),
+                    decks: &decks,
+                    e: &e,
+                };
+                let mut key = describe::key(&e, &req, &req.options[i], &telling);
+                assert!(
+                    key.card.as_ref().is_some_and(|c| c.id.is_some()),
+                    "pre-redaction HideOneCard key carries card id"
+                );
+                narrated(&e, &req, &mut key, &req.options[i]);
+                let card = key.card.as_ref().unwrap();
+                assert_eq!(card.id, None, "HideOneCard must redact card id");
+                assert_eq!(card.copy, None, "HideOneCard must redact card copy");
+                checked_ch = true;
+                break;
+            }
+            if req.window == WindowLabel::MinionPhase {
+                if let Some(i) = req.options.iter().position(|c| {
+                    matches!(
+                        c,
+                        Choice::Play {
+                            card: 0,
+                            target: zvtes::cards::Target::Seat(SeatId(1)),
+                            ..
+                        }
+                    )
+                }) {
+                    e.choose(i);
+                    continue;
+                }
+            }
+            let pass = req.options.iter().position(|c| *c == Choice::Pass);
+            e.choose(pass.unwrap_or(0));
+        }
+        assert!(checked_ch, "Celestial Harmony reached HideOneCard");
+
+        // 2. Hukros (Effect::StorePickedOnHost): Choice::Discard in
+        // AbilityTerms hides the face-down stored card from other seats.
+        let mut e = Engine::bare(2);
+        e.state.turn = 4;
+        let hukros = e.add_minion(SeatId(0), find_card("Hukros"), 5, false);
+        e.state.seats[0].hand.push(gov);
+        e.state.seats[0].hand.push(find_library("Deflection"));
+        e.state.seats[0].library.push(gov);
+        let mut checked_hukros = false;
+        for _ in 0..80 {
+            let Step::Decision(req) = e.run() else {
+                break;
+            };
+            if e.ability_terms().is_some_and(|(_, m, _)| {
+                m.effects.contains(&zvtes::cards::Effect::StorePickedOnHost)
+            }) {
+                let i = req
+                    .options
+                    .iter()
+                    .position(|c| matches!(c, Choice::Discard(_)))
+                    .expect("Hukros offers Discard");
+                let decks = Decks::dealt(&e);
+                let mut viewer = Viewer::new(Some(SeatId(1)));
+                let telling = Telling {
+                    numbering: std::cell::RefCell::new(&mut viewer.numbering),
+                    decks: &decks,
+                    e: &e,
+                };
+                let mut key = describe::key(&e, &req, &req.options[i], &telling);
+                assert!(
+                    key.card.as_ref().is_some_and(|c| c.id.is_some()),
+                    "pre-redaction StorePickedOnHost key carries card id"
+                );
+                narrated(&e, &req, &mut key, &req.options[i]);
+                let card = key.card.as_ref().unwrap();
+                assert_eq!(card.id, None, "StorePickedOnHost must redact card id");
+                assert_eq!(card.copy, None, "StorePickedOnHost must redact card copy");
+                checked_hukros = true;
+                break;
+            }
+            if let Some(i) = req.options.iter().position(|c| {
+                matches!(
+                    c,
+                    Choice::UseAbility {
+                        source: zvtes::cards::AbilitySource::Vampire(m),
+                        ..
+                    } if *m == hukros
+                )
+            }) {
+                e.choose(i);
+                continue;
+            }
+            let pass = req.options.iter().position(|c| *c == Choice::Pass);
+            e.choose(pass.unwrap_or(0));
+        }
+        assert!(checked_hukros, "Hukros reached StorePickedOnHost terms");
     }
 }

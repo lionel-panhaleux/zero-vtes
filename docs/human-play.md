@@ -9,8 +9,9 @@ built, [`online-plan.md`](online-plan.md); the fork's working log
 [`platforms/sc.md`](platforms/sc.md). This page: the decisions on human
 play, what the host does for the human seat beyond what the protocol
 states, the fork's interface, the checks and running the fork. Active
-work sits in [`../BOARD.md`](../BOARD.md); multi-human redaction, stops,
-and spectators are scoped in [`roadmap.md`](roadmap.md) Stage 1.3.
+work sits in [`../BOARD.md`](../BOARD.md); multi-human redaction,
+per-window stops, and spectators landed in Protocol `3.0.0`
+([`protocol.md`](protocol.md) §2, §8, §9).
 
 ## Settled
 
@@ -54,10 +55,16 @@ them:
   vote bonus reaches only a vampire that has not cast yet: play cards
   before ordering the votes.
 - **Undo** against bots (owner, 2026-10-18: "cancel anything anytime"):
-  the session keeps the engine before each human decision, the bots
-  with it so they answer again alike, 64 at most (an engine clone late
-  in a game is 20–30 KB: 64 games of 64 about 120 MB, under the
-  service's 3 GB); past them, no undo.
+  in solo games (`solo`), the session keeps the engine before each human
+  decision, the bots with it so they answer again alike, 64 at most (an
+  engine clone late in a game is 20–30 KB: 64 games of 64 about 120 MB,
+  under the service's 3 GB); past them, no undo. In multi-human games,
+  undo is limited to the seat's own previous decision when no other seat
+  acted and nothing hidden was revealed since.
+- **Window Stops** (`Settings.stops`, protocol §8): per-window `stop` or
+  `auto_pass` overrides take precedence over `opportunities` (mandatory
+  windows without `Pass` always prompt); `auto_passed` events are private
+  to the seat and never broadcast.
 
 ## The fork's interface
 

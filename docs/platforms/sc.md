@@ -148,7 +148,10 @@ the floor.
 
 On `https://sc-bot.krcg.org` (owner, 2026-10-23: no local dev server
 for now): the fork's `zero-vtes-engine` at a pinned commit, built on the
-box (`deploy/sc_bot.py`, `SC_COMMIT`), against `engine.krcg.org`. A fix
+box (`deploy/sc_bot.py`, `SC_COMMIT`), against `engine.krcg.org` (updated
+in lockstep for Protocol `3.0.0`: `EngineHost.create` redeems the seat's
+one-time claim via `POST /games/{game}/claim`, `FixedDeal.seed` is a hex
+string, and `resumeEngineGame` guards nullable `Joined.seat`). A fix
 reaches the owner when redeployed once the commit is on GitHub. A
 redeploy changes the bundle under an open tab: the game goes on until
 the tab reloads (traps below). The fork's games are 4 seats, the human

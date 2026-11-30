@@ -4,7 +4,7 @@
 //! by snapshots, and the facts the table's changes tell (`narrate`). No
 //! words: the game names and describes (`game.rs`, `describe.rs`).
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 use zvtes::copies::{CopyId, Place};
 
@@ -121,8 +121,24 @@ pub enum Refused {
     Card(Option<u32>),
 }
 
+/// Per-seat opportunity filtering and Window Stop overrides.
+#[derive(Clone, Debug)]
+struct SeatPrefs {
+    opportunities: bool,
+    stops: BTreeMap<zvtes_api::ids::Window, zvtes_api::spec::StopMode>,
+}
+
+impl Default for SeatPrefs {
+    fn default() -> Self {
+        SeatPrefs {
+            opportunities: true,
+            stops: BTreeMap::new(),
+        }
+    }
+}
+
 pub struct Session {
-    seed: u64,
+    seed: u128,
     time_limit: Option<u32>,
     decks: Vec<Resolved>,
     engine: Engine,
@@ -135,8 +151,8 @@ pub struct Session {
     /// The order `vote_all` gives, standing once its decision is taken
     /// (after the snapshot: an undo there must not bring it back).
     ordered: Option<(SeatId, bool)>,
-    /// Human seats passing on their opportunities (`set_opportunities`).
-    quiet: Vec<SeatId>,
+    /// Per-seat opportunity & window-stop preferences (`set_seat_settings`).
+    prefs: Vec<SeatPrefs>,
     /// The decision a human seat was asked, and the options it was shown:
     /// asked again as it was until taken (a settings change applies from
     /// the next decision, never passing one already shown).
@@ -164,13 +180,13 @@ pub struct Session {
     dealt: Decks,
 }
 
-/// The game as dealt: from the seed, nothing decided yet.
-pub fn deal(seed: u64, time_limit: Option<u32>, decks: &[Resolved]) -> Engine {
+/// The game as dealt: from the 128-bit seed, nothing decided yet.
+pub fn deal(seed: u128, time_limit: Option<u32>, decks: &[Resolved]) -> Engine {
     let lists: Vec<_> = decks
         .iter()
         .map(|d| (d.crypt.as_slice(), d.library.as_slice()))
         .collect();
-    let mut engine = Engine::with_lists(seed, &lists);
+    let mut engine = Engine::with_lists_128(seed, &lists);
     if let Some(t) = time_limit {
         engine.time_limit = t;
     }
@@ -200,9 +216,9 @@ fn wakes(mode: &ModeDef) -> bool {
 }
 
 impl Session {
-    /// `agents[seat]`: the bot answering it, `None` for a human seat.
+    /// `agents[seat]`: the bot answering it, `None` for a human/external seat.
     pub fn new(
-        seed: u64,
+        seed: u128,
         time_limit: Option<u32>,
         decks: Vec<Resolved>,
         agents: Vec<Option<Box<dyn Agent>>>,
@@ -221,12 +237,20 @@ impl Session {
     ) -> Session {
         let engine = deal_legacy(seed, time_limit, &decks);
         let dealt = Decks::dealt(&engine);
-        Self::with_engine(seed, time_limit, decks, agents, engine, dealt, false)
+        Self::with_engine(
+            u128::from(seed),
+            time_limit,
+            decks,
+            agents,
+            engine,
+            dealt,
+            false,
+        )
     }
 
     /// Session resumed at a restored Unlock-boundary [`Engine`] snapshot.
     pub(crate) fn from_engine(
-        seed: u64,
+        seed: u128,
         time_limit: Option<u32>,
         decks: Vec<Resolved>,
         agents: Vec<Option<Box<dyn Agent>>>,
@@ -238,7 +262,7 @@ impl Session {
     }
 
     fn with_engine(
-        seed: u64,
+        seed: u128,
         time_limit: Option<u32>,
         decks: Vec<Resolved>,
         agents: Vec<Option<Box<dyn Agent>>>,
@@ -247,6 +271,7 @@ impl Session {
         marked: bool,
     ) -> Session {
         let solo = agents.iter().filter(|a| a.is_none()).count() == 1;
+        let prefs = vec![SeatPrefs::default(); agents.len()];
         let (mark, places) = if marked {
             let m = Mark::of(&engine);
             let p = m.ledger.census.iter().map(|&(c, _, p)| (c, p)).collect();
@@ -264,7 +289,7 @@ impl Session {
             over: None,
             standing: Vec::new(),
             ordered: None,
-            quiet: Vec::new(),
+            prefs,
             asked: None,
             struck: None,
             mark,
@@ -327,17 +352,26 @@ impl Session {
         self.struck
     }
 
-    /// Whether the human seats are asked on their opportunities (on by
-    /// default; owner, 2026-10-11: "it's very awkward to play with all the
-    /// interruptions"). Off, an option out of its moment is not shown, and
-    /// a decision left with only a pass passes by itself.
+    /// Whether all interactive seats are asked on their opportunities (helper
+    /// for unit tests).
     pub fn set_opportunities(&mut self, on: bool) {
-        self.quiet.clear();
-        if !on {
-            self.quiet = (0..self.agents.len())
-                .filter(|&i| self.agents[i].is_none())
-                .map(|i| SeatId(i as u8))
-                .collect();
+        for (i, pref) in self.prefs.iter_mut().enumerate() {
+            if self.agents[i].is_none() {
+                pref.opportunities = on;
+            }
+        }
+    }
+
+    /// Update one seat's opportunity filtering and Window Stop overrides.
+    pub fn set_seat_settings(
+        &mut self,
+        seat: SeatId,
+        opportunities: bool,
+        stops: BTreeMap<zvtes_api::ids::Window, zvtes_api::spec::StopMode>,
+    ) {
+        if let Some(pref) = self.prefs.get_mut(seat.index()) {
+            pref.opportunities = opportunities;
+            pref.stops = stops;
         }
     }
 
@@ -523,6 +557,20 @@ impl Session {
                         };
                     }
                 }
+                // Explicit per-window AutoPass override: take Pass whenever
+                // legal in this window (mandatory windows without Pass still
+                // prompt).
+                let win = crate::ids::window(req.window);
+                if self.prefs[req.seat.index()].stops.get(&win)
+                    == Some(&zvtes_api::spec::StopMode::AutoPass)
+                {
+                    if let Some(pass) = req.options.iter().position(|c| *c == Choice::Pass) {
+                        return Next::Take {
+                            index: pass,
+                            taken: Taken::Passed,
+                        };
+                    }
+                }
                 let shown = self.shown(&req);
                 // Only a pass left: the seat passes on the opportunity.
                 if shown.len() < req.options.len()
@@ -553,11 +601,12 @@ impl Session {
     /// option to take.
     pub fn check(
         &mut self,
+        seat: SeatId,
         decision: u64,
         index: usize,
         card: Option<u32>,
     ) -> Result<usize, Refused> {
-        self.seat_asked(decision)?;
+        self.seat_asked(seat, decision)?;
         let req = self.pending.as_ref().expect("checked");
         if index >= req.options.len() {
             return Err(Refused::Option);
@@ -570,18 +619,18 @@ impl Session {
         }
     }
 
-    /// The pending decision is `decision`, a human seat's.
-    fn seat_asked(&mut self, decision: u64) -> Result<(), Refused> {
+    /// The pending decision is `decision`, owned by interactive seat `seat`.
+    fn seat_asked(&mut self, seat: SeatId, decision: u64) -> Result<(), Refused> {
         self.step();
         let Some(req) = self.pending.as_ref() else {
             return Err(Refused::Over);
         };
+        if req.seat != seat || self.agents[req.seat.index()].is_some() {
+            return Err(Refused::NotYours);
+        }
         let expected = self.decision();
         if decision != expected {
             return Err(Refused::Stale { expected });
-        }
-        if self.agents[req.seat.index()].is_some() {
-            return Err(Refused::NotYours);
         }
         Ok(())
     }
@@ -995,7 +1044,9 @@ impl Session {
             return vec![0];
         }
         let all = (0..req.options.len()).collect::<Vec<_>>();
-        if !self.quiet.contains(&req.seat) {
+        let pref = &self.prefs[req.seat.index()];
+        let win = crate::ids::window(req.window);
+        if pref.stops.get(&win) == Some(&zvtes_api::spec::StopMode::Stop) || pref.opportunities {
             return all;
         }
         let kinds: Vec<_> = req
@@ -1062,8 +1113,8 @@ impl Session {
     /// comes in this polling: the first cast's option, to `take` as the
     /// seat's own answer (`human()`); the order stands from then on, its
     /// later casts `Taken::Order`.
-    pub fn vote_all(&mut self, decision: u64, favor: bool) -> Result<usize, Refused> {
-        self.seat_asked(decision)?;
+    pub fn vote_all(&mut self, seat: SeatId, decision: u64, favor: bool) -> Result<usize, Refused> {
+        self.seat_asked(seat, decision)?;
         let req = self.pending.as_ref().expect("checked");
         let Some(&(i, _)) = self.casts(req, favor).first() else {
             return Err(Refused::NoVotes);
@@ -1090,8 +1141,13 @@ impl Session {
     /// The options answering the allocation under way with `amounts` (in
     /// its recipients' order), one per step the engine asks — a recipient
     /// with a single possible amount is not asked — found on a copy.
-    pub fn allocate(&mut self, decision: u64, amounts: &[u8]) -> Result<Vec<usize>, Refused> {
-        self.seat_asked(decision)?;
+    pub fn allocate(
+        &mut self,
+        seat: SeatId,
+        decision: u64,
+        amounts: &[u8],
+    ) -> Result<Vec<usize>, Refused> {
+        self.seat_asked(seat, decision)?;
         let req = self.pending.clone().expect("checked");
         let a = self.allocation(&req).ok_or(Refused::NoAllocation)?;
         if amounts.len() != a.recipients.len()

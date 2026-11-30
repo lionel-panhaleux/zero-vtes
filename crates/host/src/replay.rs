@@ -99,7 +99,7 @@ impl Recorded {
 /// A record's game: its deal and its decisions, the ones an undo took
 /// back left out.
 pub struct Replay {
-    seed: u64,
+    seed: u128,
     time_limit: Option<u32>,
     decks: Vec<Resolved>,
     pub decisions: Vec<Recorded>,
@@ -263,7 +263,11 @@ impl Replay {
             .map(|(seat, s)| crate::deck::resolve(seat as Seat, &s.deck))
             .collect::<Result<Vec<_>, _>>()
             .map_err(|e| format!("{e:?}"))?;
-        let seed = spec.seed.ok_or("a record without its seed")?;
+        let seed = spec
+            .seed
+            .as_deref()
+            .and_then(zvtes_api::parse_seed)
+            .ok_or("a record without a valid seed")?;
         let mut decisions: Vec<Recorded> = Vec::new();
         let mut checkpoints: Vec<Checkpoint> = Vec::new();
         for (i, entry) in record.entries.iter().enumerate() {
@@ -355,7 +359,7 @@ impl Replay {
     /// (`Engine::elided_passes`).
     pub fn deal(&self) -> Engine {
         let mut e = if self.legacy_rng {
-            deal_legacy(self.seed, self.time_limit, &self.decks)
+            deal_legacy(self.seed as u64, self.time_limit, &self.decks)
         } else {
             deal(self.seed, self.time_limit, &self.decks)
         };
@@ -920,7 +924,12 @@ impl Replayer {
         let replay = Replay::new(record)?;
         let agents = (0..replay.seats()).map(|_| None).collect();
         let mut session = if replay.legacy_rng {
-            Session::new_legacy(replay.seed, replay.time_limit, replay.decks.clone(), agents)
+            Session::new_legacy(
+                replay.seed as u64,
+                replay.time_limit,
+                replay.decks.clone(),
+                agents,
+            )
         } else {
             Session::new(replay.seed, replay.time_limit, replay.decks.clone(), agents)
         };

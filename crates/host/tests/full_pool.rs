@@ -359,10 +359,12 @@ fn full_pool_property_sweep() {
             opportunities: false,
             views: Views::Steps,
             text: false,
+            stops: Default::default(),
         };
         let spec = GameSpec {
-            seed: Some(seed),
+            seed: Some(zvtes_api::format_seed(u128::from(seed))),
             time_limit: Some(15),
+            spectator_delay: None,
             client: Some("full-pool".into()),
             seats: decks
                 .into_iter()
@@ -371,7 +373,9 @@ fn full_pool_property_sweep() {
                     name: format!("seat-{i}"),
                     deck,
                     player: if i == human_seat {
-                        Player::Human { settings }
+                        Player::Human {
+                            settings: settings.clone(),
+                        }
                     } else {
                         Player::Bot {
                             profile: styles[(game_idx + i) % styles.len()].into(),

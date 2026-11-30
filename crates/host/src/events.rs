@@ -109,7 +109,7 @@ impl Namer<'_> {
     }
 
     fn sees(&self, at: Spot) -> bool {
-        at.seen_by(self.viewer.seat)
+        at.seen_by(self.viewer.kind, self.e.state.seats.len())
     }
 
     /// A place as a seat's zone, held as the fact found it (`Spot`): a
@@ -214,7 +214,7 @@ impl Namer<'_> {
                 card: self.card(CopyId::NONE, card, crypt),
             },
             Fact::Looked(l) => {
-                if self.viewer.seat != Some(l.viewer) {
+                if self.viewer.seat() != Some(l.viewer) {
                     return None;
                 }
                 EventKind::Looked {
@@ -372,11 +372,26 @@ impl Namer<'_> {
             },
             // Told the viewers it turned face up or down for.
             Fact::HandSeen { seat, seen, cards } => {
-                let bit = 1 << self.viewer.seat?.0;
-                if seen[0] & bit == seen[1] & bit {
-                    return None;
-                }
-                let shown = seen[1] & bit != 0;
+                let shown = match self.viewer.kind {
+                    crate::view::ViewerKind::Omniscient => return None,
+                    crate::view::ViewerKind::Public => {
+                        let n = st.seats.len();
+                        let mask = if n >= 8 { u8::MAX } else { (1u8 << n) - 1 };
+                        let was = (seen[0] & mask) == mask;
+                        let now = (seen[1] & mask) == mask;
+                        if was == now {
+                            return None;
+                        }
+                        now
+                    }
+                    crate::view::ViewerKind::Seat(v) => {
+                        let bit = 1 << v.0;
+                        if seen[0] & bit == seen[1] & bit {
+                            return None;
+                        }
+                        seen[1] & bit != 0
+                    }
+                };
                 let cards = cards
                     .into_iter()
                     .map(|(copy, card)| match shown {

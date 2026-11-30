@@ -24,7 +24,12 @@ async function game(i) {
         body: JSON.stringify(spec),
     })
     if (res.status != 200) return { refused: res.status }
-    const { game, token } = await res.json()
+    const { game, seats: claims } = await res.json()
+    const { token } = await (await fetch(`${base}/games/${game}/claim`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ claim: claims[0].claim }),
+    })).json()
     const ws = new WebSocket(`${base.replace('http', 'ws')}/games/${game}/ws`)
     const inbox = []
     let wake

@@ -7321,6 +7321,84 @@ impl GameState {
         v
     }
 
+    /// Public spectator view: hides every seat's private zones (libraries,
+    /// crypts, research areas, face-down uncontrolled vampires, private hands,
+    /// face-down stored cards, and hidden chosen minions).
+    pub fn public_view(&self) -> GameState {
+        let mut v = self.clone();
+        let n_seats = self.seats.len();
+        let open_hands: Vec<bool> = (0..n_seats)
+            .map(|i| {
+                let s = SeatId(i as u8);
+                (0..n_seats).all(|other| self.hand_visible_to(s, SeatId(other as u8)))
+            })
+            .collect();
+        v.foreign.retain(|(c, _)| {
+            v.seats.iter().enumerate().any(|(i, s)| {
+                s.face_up.0.contains(&c.0) || (open_hands[i] && s.hand.copies().contains(&c.0))
+            })
+        });
+        let hide = |cards: &mut Pile| {
+            for i in 0..cards.len() {
+                cards.set_card(i, HIDDEN);
+            }
+            cards.set_copies(CopyId::NONE);
+        };
+        for (i, seat) in v.seats.iter_mut().enumerate() {
+            hide(&mut seat.library);
+            hide(&mut seat.crypt);
+            hide(&mut seat.research);
+            if !open_hands[i] {
+                let cards = seat.hand.take_all();
+                for (card, copy) in cards {
+                    if seat.face_up.0.contains(&copy) {
+                        seat.hand.put(card, copy);
+                    } else {
+                        seat.hand.put(HIDDEN, CopyId::NONE);
+                    }
+                }
+            }
+            for slot in &mut seat.uncontrolled {
+                if slot.banished.is_none() {
+                    slot.card = HIDDEN;
+                    slot.copy = Untracked(CopyId::NONE);
+                }
+            }
+        }
+        for (i, c) in v.cards.iter_mut().enumerate() {
+            let cid = CardId(i as u32);
+            if !self.stored_face_up(cid) {
+                hide(&mut c.stored);
+            }
+            if self
+                .layers
+                .iter()
+                .any(|l| l.source == cid && l.modifier == Modifier::ChosenHidden)
+            {
+                c.chosen.clear();
+            }
+        }
+        for m in &mut v.minions {
+            hide(&mut m.stored.0);
+        }
+        v
+    }
+
+    /// Whether cards stored on `c` are face up (public to every seat and
+    /// spectator).
+    pub fn stored_face_up(&self, c: CardId) -> bool {
+        !cards::lookup(self.cards[c.index()].card).is_some_and(|d| {
+            d.modes.iter().chain(d.abilities).any(|m| {
+                m.effects.iter().any(|e| {
+                    matches!(
+                        e,
+                        cards::Effect::StoreTopCards(_) | cards::Effect::StoreFromOwnHand
+                    )
+                })
+            })
+        })
+    }
+
     /// Whether `viewer` sees the minion `c` chose: its controller only for
     /// a card hiding it (Betrayer).
     pub fn chosen_seen_by(&self, c: CardId, viewer: SeatId) -> bool {
@@ -7354,17 +7432,7 @@ impl GameState {
     /// Whether `viewer` sees the cards stored on `c`: stored face up, or
     /// face down (Shilmulo Tarot, Storage Annex) on a card they control.
     pub fn stored_seen_by(&self, c: CardId, viewer: SeatId) -> bool {
-        let face_down = cards::lookup(self.cards[c.index()].card).is_some_and(|d| {
-            d.modes.iter().chain(d.abilities).any(|m| {
-                m.effects.iter().any(|e| {
-                    matches!(
-                        e,
-                        cards::Effect::StoreTopCards(_) | cards::Effect::StoreFromOwnHand
-                    )
-                })
-            })
-        });
-        !face_down || self.card_controller(c) == viewer
+        self.stored_face_up(c) || self.card_controller(c) == viewer
     }
 
     /// Whether `viewer` sees `seat`'s hand: their own, or an open hand

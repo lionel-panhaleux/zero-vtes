@@ -25,7 +25,7 @@ mod deal;
 mod games;
 mod store;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::net::SocketAddr;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -39,11 +39,11 @@ use axum::routing::{any, get, post};
 use axum::{Json, Router};
 use serde_json::json;
 use sha2::{Digest, Sha256};
-use tokio::sync::{mpsc, oneshot, watch};
+use tokio::sync::{broadcast, mpsc, oneshot, watch};
 use tower_http::cors::{AllowOrigin, CorsLayer};
 use zvtes_api::message::{Error, SpecError};
 use zvtes_api::record::GameRecord;
-use zvtes_api::{Command, GameSpec, In, Message, Out, Player};
+use zvtes_api::{Command, GameSpec, In, Message, Out, Seat};
 use zvtes_host::Bots;
 
 use crate::games::{Games, Job};
@@ -179,6 +179,7 @@ async fn main() {
         .route("/cards", get(cards))
         .route("/decks/check", post(check_deck))
         .route("/games", post(create))
+        .route("/games/{id}/claim", post(claim))
         .route("/games/{id}/ws", any(socket))
         .route("/games/{id}/record", get(record))
         .route("/admin/games", get(admin_games))
@@ -334,7 +335,7 @@ async fn check_deck(
     Json(list): Json<zvtes_api::DeckList>,
 ) -> Response {
     let seats = q.seats.unwrap_or(4);
-    if !(2..=6).contains(&seats) {
+    if !(2..=5).contains(&seats) {
         return refuse(StatusCode::BAD_REQUEST, SpecError::Seats { n: seats });
     }
     match zvtes_host::check_deck(&list, seats as usize) {
@@ -352,8 +353,8 @@ async fn version(State(app): State<Shared>) -> Json<serde_json::Value> {
         "profiles": profiles,
         "weights": app.policy.as_ref().map(|p| p.hash.clone()),
         "limits": {
-            "seats": [2, 6],
-            "humans": 1,
+            "seats": [2, 5],
+            "humans": [1, 5],
             "time_limit": app.config.time_limit,
             "idle_timeout": app.config.idle.as_secs(),
             "games_per_hour": app.config.per_hour,
@@ -387,9 +388,12 @@ async fn create(
     // clock) would let its player replay the deal and read the hidden
     // cards. A fixed one for the operator's playtests only.
     if !admin(&app, &headers) {
-        spec.seed = Some(games::random_seed());
+        spec.seed = Some(games::random_seed_128());
     }
-    let seed = *spec.seed.get_or_insert_with(games::random_seed);
+    let seed_str = spec.seed.get_or_insert_with(games::random_seed_128);
+    let Some(seed) = zvtes_api::parse_seed(seed_str) else {
+        return refuse(StatusCode::BAD_REQUEST, SpecError::Seed);
+    };
     if spec.time_limit.is_some_and(|t| t > app.config.time_limit) {
         return refuse(
             StatusCode::BAD_REQUEST,
@@ -398,16 +402,21 @@ async fn create(
             },
         );
     }
-    let humans = spec
-        .seats
-        .iter()
-        .filter(|s| matches!(s.player, Player::Human { .. }))
-        .count();
-    if humans != 1 {
+    if !(2..=5).contains(&spec.seats.len()) {
         return refuse(
             StatusCode::BAD_REQUEST,
-            SpecError::Humans { n: humans as u8 },
+            SpecError::Seats {
+                n: spec.seats.len().min(u8::MAX as usize) as u8,
+            },
         );
+    }
+    let interactive = spec
+        .seats
+        .iter()
+        .filter(|s| s.player.is_interactive())
+        .count();
+    if interactive == 0 {
+        return refuse(StatusCode::BAD_REQUEST, SpecError::Humans { n: 0 });
     }
     if app.games.live() >= app.config.max_games {
         return (
@@ -434,16 +443,14 @@ async fn create(
     match games::start(
         &app.games,
         spec,
+        dealt,
         app.policy.clone(),
         app.store.clone(),
         app.config.idle,
     )
     .await
     {
-        Ok((game, seat, token)) => {
-            Json(json!({"game": game, "seat": seat, "token": token, "dealt": dealt}))
-                .into_response()
-        }
+        Ok(created) => Json(created).into_response(),
         Err(e) => {
             // The cards players ask for (ids and counts only, no player
             // data), for the cards line's round choice.
@@ -455,6 +462,27 @@ async fn create(
             }
             refuse(StatusCode::BAD_REQUEST, e)
         }
+    }
+}
+
+/// Redeems a seat's one-time claim code for its private WebSocket token.
+async fn claim(
+    State(app): State<Shared>,
+    Path(id): Path<String>,
+    Json(req): Json<zvtes_api::ClaimRequest>,
+) -> Response {
+    let Some(h) = app.games.get(&id) else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    match h.claim(&id, &req.claim, &app.store) {
+        Ok((seat, token)) => Json(zvtes_api::ClaimResponse {
+            game: id,
+            seat,
+            token,
+        })
+        .into_response(),
+        Err(games::ClaimError::Invalid) => StatusCode::UNAUTHORIZED.into_response(),
+        Err(games::ClaimError::AlreadyClaimed) => StatusCode::CONFLICT.into_response(),
     }
 }
 
@@ -488,7 +516,7 @@ async fn record(State(app): State<Shared>, Path(id): Path<String>, headers: Head
         None => StatusCode::CONFLICT.into_response(),
     };
     if let Some(h) = app.games.get(&id) {
-        if store::hash(bearer) != h.token_hash {
+        if !h.authorize_record(&store::hash(bearer)) {
             return StatusCode::UNAUTHORIZED.into_response();
         }
         let (tx, rx) = oneshot::channel();
@@ -642,16 +670,38 @@ fn unnumbered(e: Error) -> Ws {
     )
 }
 
-/// This connection's join, while it holds the seat: its number among the
-/// seat's joins, watched for a later one.
-struct Holding {
-    mine: u64,
-    joins: watch::Receiver<u64>,
+/// Authenticated WebSocket role: either an interactive seat (with eviction
+/// watch and live push channel) or a public spectator (with optional delay
+/// buffer).
+enum Role {
+    Seat {
+        seat: Seat,
+        mine: u64,
+        joins: watch::Receiver<u64>,
+        push: mpsc::UnboundedReceiver<Vec<Out>>,
+    },
+    Spectator {
+        rx: broadcast::Receiver<(Instant, Vec<Out>)>,
+        delay: Duration,
+        queue: VecDeque<(Instant, Vec<Out>)>,
+        last_seq: u64,
+    },
 }
 
-impl Holding {
-    fn taken(&self) -> bool {
-        *self.joins.borrow() != self.mine
+/// Detaches a seat's push channel when its WebSocket task exits.
+struct SeatDetach {
+    app: Shared,
+    game: String,
+    seat: Option<(Seat, u64)>,
+}
+
+impl Drop for SeatDetach {
+    fn drop(&mut self) {
+        if let Some((seat, mine)) = self.seat {
+            if let Some(h) = self.app.games.get(&self.game) {
+                h.detach_seat(seat, mine);
+            }
+        }
     }
 }
 
@@ -661,23 +711,121 @@ async fn taken(mut ws: WebSocket) {
     let _ = ws.send(Ws::Close(None)).await;
 }
 
+async fn send_outs(ws: &mut WebSocket, outs: &[Out]) -> bool {
+    for f in frame(outs) {
+        if ws.send(f).await.is_err() {
+            return false;
+        }
+    }
+    true
+}
+
+/// Whether a spectator `join` snapshot/catch-up must wait out `delay` before
+/// delivery (true whenever the game is live, `delay > 0`, and the frames carry
+/// post-start state `seq > 0`).
+fn delay_spectator_join(delay: Duration, live: bool, outs: &[Out]) -> bool {
+    !delay.is_zero() && live && outs.iter().any(|o| o.seq > 0)
+}
+
 async fn serve(app: Shared, id: String, mut ws: WebSocket) {
-    let mut joined: Option<Holding> = None;
+    let mut role: Option<Role> = None;
+    let mut detach = SeatDetach {
+        app: app.clone(),
+        game: id.clone(),
+        seat: None,
+    };
     let mut window = (Instant::now(), 0usize);
     let mut ping = tokio::time::interval(Duration::from_secs(30));
     loop {
-        let msg = tokio::select! {
-            m = ws.recv() => m,
-            // A newer join of the seat (`changed` fails once the game is
-            // gone: then only the client's next command finds it over).
-            Some(true) = async {
-                let h = joined.as_mut()?;
-                h.joins.changed().await.ok()?;
-                Some(h.taken())
-            } => return taken(ws).await,
-            _ = ping.tick() => {
-                if ws.send(Ws::Ping(Default::default())).await.is_err() { return; }
-                continue;
+        let msg = match &mut role {
+            None => tokio::select! {
+                m = ws.recv() => m,
+                _ = ping.tick() => {
+                    if ws.send(Ws::Ping(Default::default())).await.is_err() { return; }
+                    continue;
+                }
+            },
+            Some(Role::Seat {
+                mine, joins, push, ..
+            }) => tokio::select! {
+                m = ws.recv() => m,
+                // A newer join of the seat (`changed` fails once the game is
+                // gone: then only the client's next command finds it over).
+                Ok(()) = joins.changed() => {
+                    if *joins.borrow() != *mine {
+                        return taken(ws).await;
+                    }
+                    continue;
+                }
+                Some(outs) = push.recv() => {
+                    if !send_outs(&mut ws, &outs).await {
+                        return;
+                    }
+                    continue;
+                }
+                _ = ping.tick() => {
+                    if ws.send(Ws::Ping(Default::default())).await.is_err() { return; }
+                    continue;
+                }
+            },
+            Some(Role::Spectator {
+                rx,
+                delay,
+                queue,
+                last_seq,
+            }) => {
+                let next_due = queue.front().map(|(at, _)| *at);
+                tokio::select! {
+                    m = ws.recv() => m,
+                    res = rx.recv() => {
+                        match res {
+                            Ok((ts, outs)) => {
+                                let fresh: Vec<Out> = outs
+                                    .into_iter()
+                                    .filter(|o| o.seq > *last_seq)
+                                    .collect();
+                                if fresh.is_empty() {
+                                    continue;
+                                }
+                                if let Some(last) = fresh.last() {
+                                    *last_seq = last.seq;
+                                }
+                                if delay.is_zero() {
+                                    if !send_outs(&mut ws, &fresh).await {
+                                        return;
+                                    }
+                                } else {
+                                    queue.push_back((ts + *delay, fresh));
+                                }
+                            }
+                            Err(broadcast::error::RecvError::Lagged(_)) => {
+                                let _ = ws.send(Ws::Close(None)).await;
+                                return;
+                            }
+                            Err(broadcast::error::RecvError::Closed) => return,
+                        }
+                        continue;
+                    }
+                    Some(()) = async {
+                        let at = next_due?;
+                        tokio::time::sleep_until(tokio::time::Instant::from_std(at)).await;
+                        Some(())
+                    } => {
+                        let now = Instant::now();
+                        while queue.front().is_some_and(|(at, _)| *at <= now) {
+                            if let Some((_, outs)) = queue.pop_front() {
+                                if !outs.is_empty() && !send_outs(&mut ws, &outs).await {
+                                    return;
+                                }
+                            }
+                        }
+                        continue;
+                    }
+                    _ = ping.tick() => {
+                        if ws.send(Ws::Ping(Default::default())).await.is_err() { return; }
+                        continue;
+                    }
+                }
             }
         };
         let text = match msg {
@@ -710,20 +858,110 @@ async fn serve(app: Shared, id: String, mut ws: WebSocket) {
                 continue;
             }
         };
-        match &joined {
-            Some(holding) if holding.taken() => return taken(ws).await,
-            Some(_) => {}
+        match &role {
+            Some(Role::Seat { mine, joins, .. }) if *joins.borrow() != *mine => {
+                return taken(ws).await;
+            }
+            Some(Role::Seat { .. }) => {}
+            Some(Role::Spectator { .. }) => {
+                match input.command {
+                    Command::Join { after, .. } => {
+                        let (tx, rx) = oneshot::channel();
+                        if h.jobs
+                            .send(Job::SpectatorJoin { after, reply: tx })
+                            .is_err()
+                        {
+                            return;
+                        }
+                        let Ok(outs) = rx.await else { return };
+                        let live = !h.over.load(std::sync::atomic::Ordering::Relaxed);
+                        if let Some(Role::Spectator {
+                            delay,
+                            queue,
+                            last_seq,
+                            ..
+                        }) = role.as_mut()
+                        {
+                            if let Some(last) = outs.last() {
+                                *last_seq = (*last_seq).max(last.seq);
+                            }
+                            if delay_spectator_join(*delay, live, &outs) {
+                                queue.push_back((Instant::now() + *delay, outs));
+                                continue;
+                            }
+                        }
+                        if !send_outs(&mut ws, &outs).await {
+                            return;
+                        }
+                    }
+                    _ => {
+                        if ws.send(unnumbered(Error::NotYourTurn)).await.is_err() {
+                            return;
+                        }
+                    }
+                }
+                continue;
+            }
             None => match &input.command {
-                Command::Join { token: Some(t), .. } if store::hash(t) == h.token_hash => {
-                    let mut mine = 0;
-                    h.joins.send_modify(|n| {
-                        *n += 1;
-                        mine = *n;
-                    });
-                    joined = Some(Holding {
-                        mine,
-                        joins: h.joins.subscribe(),
-                    });
+                Command::Join {
+                    token: Some(t),
+                    after,
+                } => {
+                    let hash = store::hash(t);
+                    if let Some(conn) = h.join_seat(&hash) {
+                        detach.seat = Some((conn.seat, conn.mine));
+                        if h.jobs
+                            .send(Job::Join {
+                                seat: conn.seat,
+                                mine: conn.mine,
+                                push: conn.push_tx,
+                                input,
+                            })
+                            .is_err()
+                        {
+                            return;
+                        }
+                        role = Some(Role::Seat {
+                            seat: conn.seat,
+                            mine: conn.mine,
+                            joins: conn.joins,
+                            push: conn.push_rx,
+                        });
+                        continue;
+                    } else if h.is_spectator(&hash) {
+                        // Subscribe before snapshotting so no live event is
+                        // missed; `last_seq` deduplicates overlap.
+                        let bcast = h.spectator_tx.subscribe();
+                        let (tx, rx) = oneshot::channel();
+                        if h.jobs
+                            .send(Job::SpectatorJoin {
+                                after: *after,
+                                reply: tx,
+                            })
+                            .is_err()
+                        {
+                            return;
+                        }
+                        let Ok(outs) = rx.await else { return };
+                        let last_seq = outs.last().map_or(0, |o| o.seq);
+                        let live = !h.over.load(std::sync::atomic::Ordering::Relaxed);
+                        let mut queue = VecDeque::new();
+                        if delay_spectator_join(h.spectator_delay, live, &outs) {
+                            queue.push_back((Instant::now() + h.spectator_delay, outs));
+                        } else if !send_outs(&mut ws, &outs).await {
+                            return;
+                        }
+                        role = Some(Role::Spectator {
+                            rx: bcast,
+                            delay: h.spectator_delay,
+                            queue,
+                            last_seq,
+                        });
+                        continue;
+                    } else {
+                        let _ = ws.send(unnumbered(Error::NotJoined)).await;
+                        continue;
+                    }
                 }
                 _ => {
                     let _ = ws.send(unnumbered(Error::NotJoined)).await;
@@ -731,22 +969,19 @@ async fn serve(app: Shared, id: String, mut ws: WebSocket) {
                 }
             },
         }
-        let (tx, rx) = oneshot::channel();
+        let seat = match &role {
+            Some(Role::Seat { seat, .. }) => *seat,
+            _ => continue,
+        };
         if h.jobs
             .send(Job::Command {
-                seat: h.seat,
+                seat,
                 input,
-                reply: tx,
+                reply: None,
             })
             .is_err()
         {
             return;
-        }
-        let Ok(outs) = rx.await else { return };
-        for f in frame(&outs) {
-            if ws.send(f).await.is_err() {
-                return;
-            }
         }
     }
 }
@@ -954,10 +1189,10 @@ mod tests {
             (status, &body["error"]),
             (StatusCode::BAD_REQUEST, &json!("two_player_deck"))
         );
-        let (status, body) = checked(Some(7), precon.clone()).await;
+        let (status, body) = checked(Some(6), precon.clone()).await;
         assert_eq!(
             (status, body),
-            (StatusCode::BAD_REQUEST, json!({"error": "seats", "n": 7}))
+            (StatusCode::BAD_REQUEST, json!({"error": "seats", "n": 6}))
         );
         let two = zvtes_host::two_player_catalog()[0].1.clone();
         assert_eq!(
@@ -979,5 +1214,19 @@ mod tests {
                 assert!(ids.contains(&id.parse().unwrap()), "{name}: {id}");
             }
         }
+    }
+
+    #[test]
+    fn spectator_delay_gates_midgame_join_snapshots() {
+        let dummy = |seq| Out {
+            seq,
+            reply_to: None,
+            message: Message::Error(Error::Over),
+        };
+        let d = Duration::from_secs(5);
+        assert!(!delay_spectator_join(Duration::ZERO, true, &[dummy(3)]));
+        assert!(!delay_spectator_join(d, true, &[dummy(0)]));
+        assert!(delay_spectator_join(d, true, &[dummy(3)]));
+        assert!(!delay_spectator_join(d, false, &[dummy(3)]));
     }
 }

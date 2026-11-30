@@ -24,10 +24,16 @@ async def main():
     request = urllib.request.Request(
         f"{SERVER}/games", body, {"Content-Type": "application/json"}
     )
-    game = json.load(urllib.request.urlopen(request))
+    created = json.load(urllib.request.urlopen(request))
+    game = created["game"]
+    claim_body = json.dumps({"claim": created["seats"][0]["claim"]}).encode()
+    claim_req = urllib.request.Request(
+        f"{SERVER}/games/{game}/claim", claim_body, {"Content-Type": "application/json"}
+    )
+    claimed = json.load(urllib.request.urlopen(claim_req))
     socket = SERVER.replace("http", "ws", 1)
-    async with websockets.connect(f"{socket}/games/{game['game']}/ws") as ws:
-        await ws.send(json.dumps({"type": "join", "token": game["token"]}))
+    async with websockets.connect(f"{socket}/games/{game}/ws") as ws:
+        await ws.send(json.dumps({"type": "join", "token": claimed["token"]}))
         answer = None
         async for frame in ws:
             message = json.loads(frame)

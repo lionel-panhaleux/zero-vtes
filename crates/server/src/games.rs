@@ -6,37 +6,186 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
-use tokio::sync::{mpsc::UnboundedSender, oneshot, watch};
-use zvtes_api::message::SpecError;
+use tokio::sync::{
+    broadcast,
+    mpsc::{UnboundedReceiver, UnboundedSender},
+    oneshot, watch,
+};
+use zvtes_api::message::{CreatedGame, SeatClaim, SpecError};
 use zvtes_api::record::{Entry, GameRecord};
 use zvtes_api::{GameSpec, In, Out, Seat};
-use zvtes_host::{Game, SystemClock};
+use zvtes_host::{Game, Recipient, SystemClock};
 use zvtes_policy::profiles::{Profiles, Served};
 
-use crate::store::{Put, Store};
+use crate::store::{Put, Store, StoredTokens};
 
 /// A request to a game's thread.
 pub enum Job {
+    /// Atomically attaches a WebSocket's ordered push channel on the game
+    /// thread and handles its `Join` command.
+    Join {
+        seat: Seat,
+        mine: u64,
+        push: UnboundedSender<Vec<Out>>,
+        input: In,
+    },
+    /// Handles a seat command. When `reply` is `None`, all outputs (including
+    /// `seat`'s) go through each seat's single ordered push channel.
     Command {
         seat: Seat,
         input: In,
+        reply: Option<oneshot::Sender<Vec<Out>>>,
+    },
+    SpectatorJoin {
+        after: Option<u64>,
         reply: oneshot::Sender<Vec<Out>>,
     },
     Record(oneshot::Sender<GameRecord>),
 }
 
-pub struct Handle {
-    /// The seat token's SHA-256 (`store::hash`): all a resumed game has.
-    pub token_hash: String,
+/// Seat connection handle returned when a claimed token joins over WebSocket.
+pub struct SeatConn {
     pub seat: Seat,
+    pub mine: u64,
+    pub joins: watch::Receiver<u64>,
+    pub push_tx: UnboundedSender<Vec<Out>>,
+    pub push_rx: UnboundedReceiver<Vec<Out>>,
+}
+
+/// Failure redeeming a seat's one-time claim code.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ClaimError {
+    Invalid,
+    AlreadyClaimed,
+}
+
+/// Auth and live WebSocket state for one interactive seat (`human` or
+/// `external_agent`).
+pub struct SeatSlot {
+    /// One-time claim code SHA-256 (`None` on resumed games).
+    claim_hash: Option<String>,
+    /// Claimed seat token SHA-256 (`None` until `POST /games/{id}/claim`).
+    token_hash: Option<String>,
+    /// The seat's joins, counted: the connection holding the latest plays
+    /// the seat, an older one is closed (docs/protocol.md §2).
+    joins: watch::Sender<u64>,
+    /// Active WebSocket push sink keyed by join generation so an old socket
+    /// closing never detaches its replacement.
+    push: Option<(u64, UnboundedSender<Vec<Out>>)>,
+}
+
+impl SeatSlot {
+    fn unclaimed(claim_hash: String) -> Self {
+        Self {
+            claim_hash: Some(claim_hash),
+            token_hash: None,
+            joins: watch::channel(0).0,
+            push: None,
+        }
+    }
+
+    fn resumed(token_hash: Option<String>) -> Self {
+        Self {
+            claim_hash: None,
+            token_hash,
+            joins: watch::channel(0).0,
+            push: None,
+        }
+    }
+}
+
+pub struct Handle {
+    pub seats: Arc<Mutex<HashMap<Seat, SeatSlot>>>,
+    pub spectator_hash: Option<String>,
+    pub spectator_delay: Duration,
+    /// Broadcast channel for live public spectator frames `(created_at, outs)`.
+    pub spectator_tx: broadcast::Sender<(Instant, Vec<Out>)>,
     pub jobs: mpsc::Sender<Job>,
     /// Over: kept for a rejoin or its record, no longer counted live.
     pub over: Arc<AtomicBool>,
-    /// The seat's joins, counted: the connection holding the latest plays
-    /// the seat, an older one is closed (docs/protocol.md §2).
-    pub joins: watch::Sender<u64>,
+}
+
+impl Handle {
+    /// Atomically redeems a one-time claim code for a private seat token.
+    pub fn claim(
+        &self,
+        game_id: &str,
+        claim_code: &str,
+        store: &UnboundedSender<Put>,
+    ) -> Result<(Seat, String), ClaimError> {
+        let h = crate::store::hash(claim_code);
+        let mut seats = self.seats.lock().unwrap();
+        let Some((&seat, slot)) = seats
+            .iter_mut()
+            .find(|(_, s)| s.claim_hash.as_deref() == Some(h.as_str()))
+        else {
+            return Err(ClaimError::Invalid);
+        };
+        if slot.token_hash.is_some() {
+            return Err(ClaimError::AlreadyClaimed);
+        }
+        let token = random_hex::<16>();
+        let token_hash = crate::store::hash(&token);
+        slot.token_hash = Some(token_hash.clone());
+        let _ = store.send(Put::Token {
+            game: game_id.to_string(),
+            seat: Some(seat),
+            token_hash,
+        });
+        Ok((seat, token))
+    }
+
+    /// Authenticates a claimed seat token for WebSocket play, replacing any
+    /// previous socket on that seat. The returned `push_tx` is attached on the
+    /// game thread via `Job::Join` so no live push precedes `Joined` or
+    /// duplicates `after` catch-up.
+    pub fn join_seat(&self, token_hash: &str) -> Option<SeatConn> {
+        let mut seats = self.seats.lock().unwrap();
+        let (&seat, slot) = seats
+            .iter_mut()
+            .find(|(_, s)| s.token_hash.as_deref() == Some(token_hash))?;
+        let mut mine = 0;
+        slot.joins.send_modify(|n| {
+            *n += 1;
+            mine = *n;
+        });
+        let (push_tx, push_rx) = tokio::sync::mpsc::unbounded_channel();
+        Some(SeatConn {
+            seat,
+            mine,
+            joins: slot.joins.subscribe(),
+            push_tx,
+            push_rx,
+        })
+    }
+
+    /// Detaches a closing WebSocket's push channel if no newer socket has
+    /// replaced it.
+    pub fn detach_seat(&self, seat: Seat, mine: u64) {
+        let mut seats = self.seats.lock().unwrap();
+        if let Some(slot) = seats.get_mut(&seat) {
+            if slot.push.as_ref().is_some_and(|(g, _)| *g == mine) {
+                slot.push = None;
+            }
+        }
+    }
+
+    pub fn is_spectator(&self, token_hash: &str) -> bool {
+        self.spectator_hash.as_deref() == Some(token_hash)
+    }
+
+    /// Whether `token_hash` belongs to any claimed seat or the spectator token.
+    pub fn authorize_record(&self, token_hash: &str) -> bool {
+        if self.is_spectator(token_hash) {
+            return true;
+        }
+        let seats = self.seats.lock().unwrap();
+        seats
+            .values()
+            .any(|s| s.token_hash.as_deref() == Some(token_hash))
+    }
 }
 
 #[derive(Clone, Default)]
@@ -66,24 +215,31 @@ impl Games {
     }
 }
 
-/// Starts a game on its thread; its id and the human's token once dealt.
+/// Starts a game on its thread; returns its id, one-time seat claims, and
+/// public spectator token once dealt.
 pub async fn start(
     games: &Games,
     spec: GameSpec,
+    dealt: Vec<Option<String>>,
     policy: Option<Arc<Served>>,
     store: UnboundedSender<Put>,
     idle: Duration,
-) -> Result<(String, Seat, String), SpecError> {
+) -> Result<CreatedGame, SpecError> {
     let id = random_hex::<8>();
-    let token = random_hex::<16>();
+    let spectator_token = random_hex::<16>();
+    let spectator_hash = crate::store::hash(&spectator_token);
+    let spectator_delay = Duration::from_secs(spec.spectator_delay.unwrap_or(0) as u64);
     let (ready_tx, ready_rx) = oneshot::channel();
     let (jobs_tx, jobs_rx) = mpsc::channel::<Job>();
+    let seats = Arc::new(Mutex::new(HashMap::new()));
+    let (spectator_tx, _) = broadcast::channel(256);
     let thread_id = id.clone();
     let registry = games.clone();
     let over = Arc::new(AtomicBool::new(false));
     let thread_over = over.clone();
-    let token_hash = crate::store::hash(&token);
-    let token_hash_kept = token_hash.clone();
+    let thread_seats = seats.clone();
+    let thread_spectator_tx = spectator_tx.clone();
+    let store_spectator_hash = spectator_hash.clone();
     std::thread::Builder::new()
         .name(format!("game-{id}"))
         .spawn(move || {
@@ -97,48 +253,83 @@ pub async fn start(
             };
             let _ = store.send(Put::Start {
                 game: thread_id.clone(),
-                token_hash,
+                token_hash: store_spectator_hash.clone(),
                 record: GameRecord {
                     entries: vec![],
                     ..game.record().clone()
                 },
             });
-            let _ = ready_tx.send(Ok(game.human()));
-            run(&mut game, &jobs_rx, &store, idle, &thread_over, 0);
+            let _ = store.send(Put::Token {
+                game: thread_id.clone(),
+                seat: None,
+                token_hash: store_spectator_hash,
+            });
+            let _ = ready_tx.send(Ok(game.interactive().to_vec()));
+            run(
+                &mut game,
+                &jobs_rx,
+                &store,
+                idle,
+                &thread_over,
+                &thread_seats,
+                &thread_spectator_tx,
+                0,
+            );
             registry.remove(&thread_id);
         })
         .expect("a game thread");
-    let seat = ready_rx.await.expect("the game thread answers")?;
+    let interactive = ready_rx.await.expect("the game thread answers")?;
+    let mut claims = Vec::with_capacity(interactive.len());
+    {
+        let mut map = seats.lock().unwrap();
+        for seat in interactive {
+            let claim = random_hex::<16>();
+            map.insert(seat, SeatSlot::unclaimed(crate::store::hash(&claim)));
+            claims.push(SeatClaim { seat, claim });
+        }
+    }
     games.insert(
         id.clone(),
         Handle {
-            token_hash: token_hash_kept,
-            seat,
+            seats,
+            spectator_hash: Some(spectator_hash),
+            spectator_delay,
+            spectator_tx,
             jobs: jobs_tx,
             over,
-            joins: watch::channel(0).0,
         },
     );
-    Ok((id, seat, token))
+    Ok(CreatedGame {
+        game: id,
+        seats: claims,
+        spectator_token,
+        dealt,
+    })
 }
 
 /// A game left going by a previous process, resumed on its thread from
-/// its record (`Game::resume`), its seat's token known by its hash.
+/// its record (`Game::resume`), with its persisted seat and spectator token
+/// hashes restored.
 pub async fn resume(
     games: &Games,
     id: String,
     record: GameRecord,
-    token_hash: String,
+    tokens: StoredTokens,
     policy: Option<Arc<Served>>,
     store: UnboundedSender<Put>,
     idle: Duration,
 ) -> Result<(), String> {
+    let spectator_delay = Duration::from_secs(record.spec.spectator_delay.unwrap_or(0) as u64);
     let (ready_tx, ready_rx) = oneshot::channel();
     let (jobs_tx, jobs_rx) = mpsc::channel::<Job>();
+    let seats = Arc::new(Mutex::new(HashMap::new()));
+    let (spectator_tx, _) = broadcast::channel(256);
     let thread_id = id.clone();
     let registry = games.clone();
     let over = Arc::new(AtomicBool::new(false));
     let thread_over = over.clone();
+    let thread_seats = seats.clone();
+    let thread_spectator_tx = spectator_tx.clone();
     std::thread::Builder::new()
         .name(format!("game-{id}"))
         .spawn(move || {
@@ -158,23 +349,51 @@ pub async fn resume(
                     return;
                 }
             };
-            let _ = ready_tx.send(Ok(game.human()));
+            let _ = ready_tx.send(Ok(game.interactive().to_vec()));
             let flushed = record.entries.len();
-            run(&mut game, &jobs_rx, &store, idle, &thread_over, flushed);
+            run(
+                &mut game,
+                &jobs_rx,
+                &store,
+                idle,
+                &thread_over,
+                &thread_seats,
+                &thread_spectator_tx,
+                flushed,
+            );
             registry.remove(&thread_id);
         })
         .expect("a game thread");
-    let seat = ready_rx
+    let interactive = ready_rx
         .await
         .map_err(|_| "the game thread ended".to_string())??;
+    let legacy_single =
+        tokens.seats.is_empty() && tokens.spectator.is_none() && interactive.len() == 1;
+    let spectator_hash = if legacy_single {
+        None
+    } else {
+        tokens.spectator.or(Some(tokens.legacy.clone()))
+    };
+    {
+        let mut map = seats.lock().unwrap();
+        for seat in interactive {
+            let hash = if legacy_single {
+                Some(tokens.legacy.clone())
+            } else {
+                tokens.seats.get(&seat).cloned()
+            };
+            map.insert(seat, SeatSlot::resumed(hash));
+        }
+    }
     games.insert(
         id,
         Handle {
-            token_hash,
-            seat,
+            seats,
+            spectator_hash,
+            spectator_delay,
+            spectator_tx,
             jobs: jobs_tx,
             over,
-            joins: watch::channel(0).0,
         },
     );
     Ok(())
@@ -206,8 +425,8 @@ pub async fn restore(
     let mut ending = Vec::new();
     for (game, seats) in going {
         let record = store.record(&game, None).await;
-        let token_hash = store.token_hash(&game).await;
-        let (Some(record), Some(token_hash)) = (record, token_hash) else {
+        let tokens = store.tokens(&game).await;
+        let (Some(record), Some(tokens)) = (record, tokens) else {
             ending.push((game, seats));
             continue;
         };
@@ -218,7 +437,7 @@ pub async fn restore(
         }
         let (games, policy, put) = (games.clone(), policy.clone(), put.clone());
         tasks.spawn(async move {
-            let done = resume(&games, game.clone(), record, token_hash, policy, put, idle).await;
+            let done = resume(&games, game.clone(), record, tokens, policy, put, idle).await;
             (game, seats, done)
         });
     }
@@ -255,15 +474,44 @@ fn entry_at(e: &Entry) -> u64 {
     }
 }
 
+fn deliver(
+    delivery: zvtes_host::Delivery,
+    seats: &Mutex<HashMap<Seat, SeatSlot>>,
+    spectator_tx: &broadcast::Sender<(Instant, Vec<Out>)>,
+) {
+    let now = Instant::now();
+    for (recipient, outs) in delivery {
+        if outs.is_empty() {
+            continue;
+        }
+        match recipient {
+            Recipient::Seat(seat) => {
+                let guard = seats.lock().unwrap();
+                if let Some(slot) = guard.get(&seat) {
+                    if let Some((_, tx)) = slot.push.as_ref() {
+                        let _ = tx.send(outs);
+                    }
+                }
+            }
+            Recipient::Spectator => {
+                let _ = spectator_tx.send((now, outs));
+            }
+        }
+    }
+}
+
 /// Serves a game's jobs until it is idle too long; then it ends (as
 /// abandoned if not over) and the thread exits. `flushed`: the record's
 /// entries already stored.
+#[allow(clippy::too_many_arguments)]
 fn run(
     game: &mut Game,
     jobs: &mpsc::Receiver<Job>,
     store: &UnboundedSender<Put>,
     idle: Duration,
     over: &AtomicBool,
+    seats: &Mutex<HashMap<Seat, SeatSlot>>,
+    spectator_tx: &broadcast::Sender<(Instant, Vec<Out>)>,
     mut flushed: usize,
 ) {
     let mut ended = false;
@@ -272,14 +520,44 @@ fn run(
     over.store(game.is_over(), Ordering::Relaxed);
     loop {
         match jobs.recv_timeout(idle) {
+            Ok(Job::Join {
+                seat,
+                mine,
+                push,
+                input,
+            }) => {
+                let attached = {
+                    let mut guard = seats.lock().unwrap();
+                    match guard.get_mut(&seat) {
+                        Some(slot) if *slot.joins.borrow() == mine => {
+                            slot.push = Some((mine, push));
+                            true
+                        }
+                        _ => false,
+                    }
+                };
+                if attached {
+                    let delivery = game.handle_all(seat, input);
+                    deliver(delivery, seats, spectator_tx);
+                }
+            }
             Ok(Job::Command { seat, input, reply }) => {
-                let _ = reply.send(game.handle(seat, input));
+                let mut delivery = game.handle_all(seat, input);
+                if let Some(reply) = reply {
+                    let mine = delivery.remove(&Recipient::Seat(seat)).unwrap_or_default();
+                    let _ = reply.send(mine);
+                }
+                deliver(delivery, seats, spectator_tx);
+            }
+            Ok(Job::SpectatorJoin { after, reply }) => {
+                let _ = reply.send(game.spectator_join(after));
             }
             Ok(Job::Record(reply)) => {
                 let _ = reply.send(game.record().clone());
             }
             Err(RecvTimeoutError::Timeout) | Err(RecvTimeoutError::Disconnected) => {
-                game.abandon();
+                let delivery = game.abandon();
+                deliver(delivery, seats, spectator_tx);
                 flush(game, store, &mut flushed, &mut ended);
                 return;
             }
@@ -321,9 +599,10 @@ fn random_bytes<const N: usize>() -> [u8; N] {
     b
 }
 
-/// A deal's seed from the system's randomness, 53 bits (`SEED_MAX`).
-pub fn random_seed() -> u64 {
-    u64::from_le_bytes(random_bytes()) & zvtes_api::SEED_MAX
+/// A deal's seed from the system's randomness, 128 bits as 32 lowercase hex
+/// digits (protocol 3.0.0).
+pub fn random_seed_128() -> String {
+    random_hex::<16>()
 }
 
 fn random_hex<const N: usize>() -> String {
@@ -340,20 +619,25 @@ mod tests {
 
     use super::*;
 
-    /// The server's seeds are 53 bits (protocol 2.0.0): none past
-    /// `SEED_MAX`, and past 32 bits all but always.
+    /// The server's seeds are 128-bit lowercase hex strings (protocol 3.0.0):
+    /// 32 hex chars, parsing to 128 bits with non-zero high half.
     #[test]
-    fn a_seed_is_drawn_from_53_bits() {
-        let seeds: Vec<u64> = (0..64).map(|_| random_seed()).collect();
-        assert!(seeds.iter().all(|&s| s <= zvtes_api::SEED_MAX));
-        assert!(seeds.iter().any(|&s| s > u32::MAX as u64));
+    fn a_seed_is_drawn_from_128_bits() {
+        let seeds: Vec<String> = (0..64).map(|_| random_seed_128()).collect();
+        assert!(seeds
+            .iter()
+            .all(|s| s.len() == 32 && zvtes_api::parse_seed(s).is_some()));
+        assert!(seeds
+            .iter()
+            .any(|s| zvtes_api::parse_seed(s).unwrap() > u64::MAX as u128));
     }
 
     fn spec() -> GameSpec {
         let (_, deck) = zvtes_host::catalog().remove(0);
         GameSpec {
-            seed: Some(7),
+            seed: Some(zvtes_api::format_seed(7)),
             time_limit: None,
+            spectator_delay: None,
             client: None,
             seats: (0..4)
                 .map(|i| SeatSpec {
@@ -373,13 +657,13 @@ mod tests {
         }
     }
 
-    async fn ask(h: &Handle, command: Command) -> Vec<Out> {
+    async fn ask(h: &Handle, seat: Seat, command: Command) -> Vec<Out> {
         let (reply, rx) = oneshot::channel();
         h.jobs
             .send(Job::Command {
-                seat: h.seat,
+                seat,
                 input: In { id: None, command },
-                reply,
+                reply: Some(reply),
             })
             .unwrap();
         rx.await.unwrap()
@@ -403,9 +687,18 @@ mod tests {
         let (put, rx) = tokio::sync::mpsc::unbounded_channel();
         tokio::spawn(store.clone().run(rx));
         let games = Games::default();
-        let (id, seat, _) = start(&games, spec(), None, put, Duration::from_millis(50))
-            .await
-            .unwrap();
+        let created = start(
+            &games,
+            spec(),
+            vec![None; 4],
+            None,
+            put,
+            Duration::from_millis(50),
+        )
+        .await
+        .unwrap();
+        let id = created.game;
+        let seat = created.seats[0].seat;
         let mut ended = None;
         for _ in 0..300 {
             ended = store.record(&id, None).await.filter(|r| r.ended.is_some());
@@ -424,9 +717,47 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    // A server restart resumes a game left going (docs/protocol.md §2): the
-    // seat's token joins it again, a fresh start at the decision it was
-    // at, the same options, and it plays on; a game past its idle time is
+    // A one-time claim succeeds once and refuses a second redeem with
+    // AlreadyClaimed (409); a wrong code fails with Invalid (401).
+    #[tokio::test]
+    async fn a_claim_code_is_redeemed_once() {
+        let dir = std::env::temp_dir().join(format!("zvtes-claim-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let store = Store::open(None, dir.clone()).await;
+        let (put, rx) = tokio::sync::mpsc::unbounded_channel();
+        tokio::spawn(store.clone().run(rx));
+        let games = Games::default();
+        let created = start(
+            &games,
+            spec(),
+            vec![None; 4],
+            None,
+            put.clone(),
+            Duration::from_secs(60),
+        )
+        .await
+        .unwrap();
+        let h = games.get(&created.game).unwrap();
+        assert_eq!(
+            h.claim(&created.game, "wrong", &put),
+            Err(ClaimError::Invalid)
+        );
+        let (seat, token) = h
+            .claim(&created.game, &created.seats[0].claim, &put)
+            .unwrap();
+        assert_eq!(seat, created.seats[0].seat);
+        assert_eq!(
+            h.claim(&created.game, &created.seats[0].claim, &put),
+            Err(ClaimError::AlreadyClaimed)
+        );
+        assert!(h.authorize_record(&crate::store::hash(&token)));
+        assert!(h.authorize_record(&crate::store::hash(&created.spectator_token)));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    // A server restart resumes a game left going (docs/protocol.md §2): each
+    // claimed seat's token joins it again, a fresh start at the decision it
+    // was at, the same options, and it plays on; a game past its idle time is
     // ended `server_restart` instead.
     #[tokio::test]
     async fn a_game_left_going_is_resumed_at_its_decision() {
@@ -437,12 +768,15 @@ mod tests {
         tokio::spawn(store.clone().run(rx));
         let idle = Duration::from_secs(60);
         let games = Games::default();
-        let (id, _, token) = start(&games, spec(), None, put.clone(), idle)
+        let created = start(&games, spec(), vec![None; 4], None, put.clone(), idle)
             .await
             .unwrap();
+        let id = created.game;
         let h = games.get(&id).unwrap();
+        let (seat, token) = h.claim(&id, &created.seats[0].claim, &put).unwrap();
         let mut outs = ask(
             &h,
+            seat,
             Command::Join {
                 token: Some(token.clone()),
                 after: None,
@@ -453,6 +787,7 @@ mod tests {
             let d = pending(&outs).expect("a decision");
             outs = ask(
                 &h,
+                seat,
                 Command::Answer {
                     decision: d.decision,
                     option: d.options[0].index,
@@ -462,13 +797,10 @@ mod tests {
             .await;
         }
         let before = pending(&outs).expect("a decision");
-        // The client's numbering is the replay's own (nothing refused):
-        // a join after it still a fresh start, never a resend of nothing.
         let seq = outs.last().unwrap().seq;
         let (tx, rx) = oneshot::channel();
         h.jobs.send(Job::Record(tx)).unwrap();
         let record = rx.await.unwrap();
-        // The store caught up; a copy of the game started two idle times ago.
         while store.record(&id, None).await.map_or(0, |r| r.entries.len()) < record.entries.len() {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
@@ -502,8 +834,14 @@ mod tests {
         let (resumed, ended, failed) = restore(&restarted, &store, None, put, idle).await;
         assert_eq!((resumed, ended, failed), (1, 1, vec![]));
         let h = restarted.get(&id).expect("resumed");
+        let joined = h
+            .join_seat(&crate::store::hash(&token))
+            .expect("claimed seat token restored");
+        assert_eq!(joined.seat, seat);
+        assert!(h.is_spectator(&crate::store::hash(&created.spectator_token)));
         let outs = ask(
             &h,
+            seat,
             Command::Join {
                 token: Some(token),
                 after: Some(seq),
@@ -520,6 +858,7 @@ mod tests {
         assert_eq!(keys(&after), keys(&before));
         let next = ask(
             &h,
+            seat,
             Command::Answer {
                 decision: after.decision,
                 option: after.options[0].index,
@@ -537,6 +876,190 @@ mod tests {
             stale.result.expect("ended").reason,
             EndReason::ServerRestart
         );
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    // Two-human game: claiming both seats, joining both, answering from the
+    // active seat pushes updates to the other seat's push channel and the
+    // spectator broadcast channel, and both seat tokens + spectator token
+    // survive a server restart.
+    #[tokio::test]
+    async fn multi_human_push_and_restart_recovery() {
+        let dir = std::env::temp_dir().join(format!("zvtes-multi-push-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let store = Store::open(None, dir.clone()).await;
+        let (put, rx) = tokio::sync::mpsc::unbounded_channel();
+        tokio::spawn(store.clone().run(rx));
+        let idle = Duration::from_secs(60);
+        let mut s = spec();
+        s.spectator_delay = Some(2);
+        s.seats[1].player = Player::Human {
+            settings: Settings::default(),
+        };
+        let games = Games::default();
+        let created = start(&games, s, vec![None; 4], None, put.clone(), idle)
+            .await
+            .unwrap();
+        assert_eq!(created.seats.len(), 2);
+        let id = created.game.clone();
+        let h = games.get(&id).unwrap();
+        assert_eq!(h.spectator_delay, Duration::from_secs(2));
+        let (s0, t0) = h.claim(&id, &created.seats[0].claim, &put).unwrap();
+        let (s1, t1) = h.claim(&id, &created.seats[1].claim, &put).unwrap();
+        let mut spec_rx = h.spectator_tx.subscribe();
+        let conn0 = h.join_seat(&crate::store::hash(&t0)).unwrap();
+        let conn1 = h.join_seat(&crate::store::hash(&t1)).unwrap();
+        let mut push0 = conn0.push_rx;
+        let mut push1 = conn1.push_rx;
+
+        let (tx, rx_spec) = oneshot::channel();
+        h.jobs
+            .send(Job::SpectatorJoin {
+                after: None,
+                reply: tx,
+            })
+            .unwrap();
+        let spec_join = rx_spec.await.unwrap();
+        assert!(matches!(
+            &spec_join[0].message,
+            Message::Joined(j) if j.spectator && j.seat.is_none()
+        ));
+
+        h.jobs
+            .send(Job::Join {
+                seat: s0,
+                mine: conn0.mine,
+                push: conn0.push_tx,
+                input: In {
+                    id: None,
+                    command: Command::Join {
+                        token: Some(t0.clone()),
+                        after: None,
+                    },
+                },
+            })
+            .unwrap();
+        h.jobs
+            .send(Job::Join {
+                seat: s1,
+                mine: conn1.mine,
+                push: conn1.push_tx,
+                input: In {
+                    id: None,
+                    command: Command::Join {
+                        token: Some(t1.clone()),
+                        after: None,
+                    },
+                },
+            })
+            .unwrap();
+        let o0 = push0.recv().await.unwrap();
+        let o1 = push1.recv().await.unwrap();
+        let seq0 = o0.last().unwrap().seq;
+        let seq1 = o1.last().unwrap().seq;
+        let (active, d) = if let Some(d) = pending(&o0) {
+            (s0, d)
+        } else {
+            (s1, pending(&o1).expect("pending on s0 or s1"))
+        };
+        // Send an out-of-turn settings command concurrently with the active
+        // seat's answer through the single ordered push channel (reply: None),
+        // then rejoin with `after` to verify strict monotonic, duplicate-free
+        // `seq` ordering.
+        let other = if active == s0 { s1 } else { s0 };
+        h.jobs
+            .send(Job::Command {
+                seat: active,
+                input: In {
+                    id: None,
+                    command: Command::Answer {
+                        decision: d.decision,
+                        option: d.options[0].index,
+                        card: None,
+                    },
+                },
+                reply: None,
+            })
+            .unwrap();
+        h.jobs
+            .send(Job::Command {
+                seat: other,
+                input: In {
+                    id: None,
+                    command: Command::Settings(zvtes_api::SettingsPatch {
+                        text: Some(true),
+                        ..Default::default()
+                    }),
+                },
+                reply: None,
+            })
+            .unwrap();
+        let pushed_other = if other == s0 {
+            push0.recv().await.unwrap()
+        } else {
+            push1.recv().await.unwrap()
+        };
+        let mut other_seq = if other == s0 { seq0 } else { seq1 };
+        for o in &pushed_other {
+            assert_eq!(o.seq, other_seq + 1, "ordered push seq");
+            other_seq = o.seq;
+        }
+        let pushed_active = if active == s0 {
+            push0.recv().await.unwrap()
+        } else {
+            push1.recv().await.unwrap()
+        };
+        let mut active_seq = if active == s0 { seq0 } else { seq1 };
+        for o in &pushed_active {
+            assert_eq!(o.seq, active_seq + 1, "ordered reply seq");
+            active_seq = o.seq;
+        }
+        assert!(spec_rx.try_recv().is_ok(), "spectator received broadcast");
+
+        // Reconnect `other` with `after` while another command is queued:
+        // atomic Job::Join attach guarantees no duplicate or out-of-order seq.
+        let other_token = if other == s0 { &t0 } else { &t1 };
+        let conn_re = h.join_seat(&crate::store::hash(other_token)).unwrap();
+        let mut push_re = conn_re.push_rx;
+        let after_seq = other_seq.saturating_sub(1);
+        h.jobs
+            .send(Job::Join {
+                seat: other,
+                mine: conn_re.mine,
+                push: conn_re.push_tx,
+                input: In {
+                    id: None,
+                    command: Command::Join {
+                        token: Some(other_token.clone()),
+                        after: Some(after_seq),
+                    },
+                },
+            })
+            .unwrap();
+        let resent = push_re.recv().await.unwrap();
+        let mut expect = after_seq;
+        for o in &resent {
+            assert_eq!(o.seq, expect + 1, "rejoin after seq");
+            expect = o.seq;
+        }
+        assert_eq!(expect, other_seq);
+
+        // Flush to store, then verify multi-human restart restores both tokens
+        // and spectator token.
+        let (tx, rx_rec) = oneshot::channel();
+        h.jobs.send(Job::Record(tx)).unwrap();
+        let rec = rx_rec.await.unwrap();
+        while store.record(&id, None).await.map_or(0, |r| r.entries.len()) < rec.entries.len() {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        let restarted = Games::default();
+        let (resumed, ended, failed) = restore(&restarted, &store, None, put, idle).await;
+        assert_eq!((resumed, ended, failed), (1, 0, vec![]));
+        let rh = restarted.get(&id).unwrap();
+        assert_eq!(rh.spectator_delay, Duration::from_secs(2));
+        assert!(rh.join_seat(&crate::store::hash(&t0)).is_some());
+        assert!(rh.join_seat(&crate::store::hash(&t1)).is_some());
+        assert!(rh.is_spectator(&crate::store::hash(&created.spectator_token)));
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }

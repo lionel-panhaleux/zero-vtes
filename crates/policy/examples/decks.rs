@@ -283,8 +283,6 @@ fn deck_file(path: &str, games: u64) {
                 twda: deck.id.into(),
                 event: deck.event.into(),
                 date: deck.date.into(),
-                #[allow(deprecated)]
-                recent: true,
                 games: n as u32,
                 wins: w as u32,
                 vp: round(h as f64 / 2.0 / n as f64),

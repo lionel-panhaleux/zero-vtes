@@ -33,7 +33,7 @@ if (taught.status == 200) {
 const bot = version.profiles.includes('network') ? 'network' : 'aggro_bleed'
 // A seed asked for: the server deals its own (a player's would let them
 // replay the deal), unless the operator asks.
-const asked_seed = 12345
+const asked_seed = '00000000000000000000000000012345'
 const spec = {
     seed: asked_seed,
     time_limit: 40,
@@ -44,9 +44,12 @@ const spec = {
         player: i == 0 ? { type: 'human', settings: { text: true } } : { type: 'bot', profile: bot },
     })),
 }
-const two = await fetch(`${base}/games`, { method: 'POST', headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ ...spec, seats: spec.seats.map(s => ({ ...s, player: { type: 'human' } })) }) })
-if (two.status != 400) throw new Error('four humans accepted')
+const zero = await fetch(`${base}/games`, { method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ ...spec, seats: spec.seats.map(s => ({ ...s, player: { type: 'bot', profile: bot } })) }) })
+if (zero.status != 400) throw new Error('all-bot game accepted')
+const six = await fetch(`${base}/games`, { method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ ...spec, seats: [...spec.seats, spec.seats[1], spec.seats[2]] }) })
+if (six.status != 400) throw new Error('six-seat game accepted')
 // A card outside the pool: refused, its id counted for the admin.
 const outside = '299999'
 const asked = await fetch(`${base}/games`, { method: 'POST', headers: { 'content-type': 'application/json' },
@@ -65,7 +68,21 @@ if (!(await (await check(named)).json()).playable) throw new Error('a deck by na
 const unplayable = await check({ ...named, [outside]: 1 })
 if (unplayable.status != 400 || !(await unplayable.text()).includes(outside)) throw new Error('a checked deck\'s unsupported card not named')
 const res = await fetch(`${base}/games`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(spec) })
-const { game, seat, token } = await res.json()
+const created = await res.json()
+const { game, seats: claims, spectator_token } = created
+const claimRes = await fetch(`${base}/games/${game}/claim`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ claim: claims[0].claim }),
+})
+if (claimRes.status != 200) throw new Error(`claim failed: ${claimRes.status}`)
+const { seat, token } = await claimRes.json()
+const againClaim = await fetch(`${base}/games/${game}/claim`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ claim: claims[0].claim }),
+})
+if (againClaim.status != 409) throw new Error(`second claim answered ${againClaim.status}`)
 console.log(`game ${game}, seat ${seat}`)
 const ws = new WebSocket(`${base.replace('http', 'ws')}/games/${game}/ws`)
 const inbox = []
@@ -107,6 +124,8 @@ for (;;) {
 }
 console.log(`over: ${last.reason.type} after ${decisions} decisions, ${seq} messages, vp_halves ${last.vp_halves}`)
 const rec = await (await fetch(`${base}/games/${game}/record`, { headers: { authorization: `Bearer ${token}` } })).json()
+const specRec = await fetch(`${base}/games/${game}/record`, { headers: { authorization: `Bearer ${spectator_token}` } })
+if (specRec.status != 200) throw new Error(`spectator record answered ${specRec.status}`)
 if (!rec.result || rec.spec.seats[seat].name != 'human') throw new Error('bad record')
 if (rec.spec.seed === asked_seed) throw new Error('the client chose the seed')
 // Complete: the turn it ended on, each network bot's nudges.
@@ -125,7 +144,9 @@ if (process.env.ZVTES_ADMIN_TOKEN) {
     // Each game created, its seed read (once stored), then left.
     const seed_of = async headers => {
         const r = await fetch(`${base}/games`, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(spec) })
-        const { game: g, token: t } = await r.json()
+        const { game: g, seats: cs } = await r.json()
+        const cr = await fetch(`${base}/games/${g}/claim`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ claim: cs[0].claim }) })
+        const { token: t } = await cr.json()
         let stored
         for (let i = 0; i < 50 && !stored?.ok; i++) {
             if (i) await new Promise(r => setTimeout(r, 100))

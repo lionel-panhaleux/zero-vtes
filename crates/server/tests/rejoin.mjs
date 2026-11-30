@@ -20,7 +20,12 @@ const spec = {
     })),
 }
 const res = await fetch(`${base}/games`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(spec) })
-const { game, token } = await res.json()
+const { game, seats: claims } = await res.json()
+const { token } = await (await fetch(`${base}/games/${game}/claim`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ claim: claims[0].claim }),
+})).json()
 const check = (ok, what) => { if (!ok) throw new Error(what) }
 // A client whose socket will not reopen tells a game gone by its socket's
 // URL fetched: 404 for no such game, 400 (no upgrade) for a live one.

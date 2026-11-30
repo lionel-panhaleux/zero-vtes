@@ -14,28 +14,31 @@ zero-vtes engine: a rules-enforcing engine with bots, served at
 `https://engine.krcg.org`. The client shows
 the table and turns its user's moves into answers; the engine decides
 what is legal, runs the bots and says what happened. No account: a game
-is created by one request and played over one WebSocket. Every game is
-recorded, anonymously, and kept two years to train and test the engine
-(§11).
+is created by one request, each interactive seat claims its own private
+token once, and each plays over a WebSocket. Every game is recorded,
+anonymously, and kept two years to train and test the engine (§11).
 
-Version **2.42.0**. The types: the models of the
+Version **3.0.0**. The types: the models of the
 [API reference](https://engine.krcg.org/docs), also as
 [JSON Schema](https://engine.krcg.org/schema.json) (2020-12) and
 [TypeScript](https://engine.krcg.org/protocol.ts).
 
 ## 1. Model
 
-- A **game** has 2 to 6 seats in seating order (0, 1, …), each a human
-  or a bot. The server hosts one human per game. A game of 2 seats plays
-  VEKN's two-player variant: a contested vampire stays in play and acts
-  (a `contested` marker, its contest cost, 1 pool or more by Democritus,
-  in each of its controller's unlock phases or yielded; no `leaves_play`),
-  two contested copies' title is not contested, and the first player gets 3
-  transfers in their first influence phase, then everyone 4. Its decks follow
-  the variant: a library of 40 to 60 cards, every card on VEKN's list of allowed
-  cards in 2-player VTES (else `SpecError` `two_player_deck`: `seat`, `cards`
-  off the list, `library`); `GET /catalog?seats=2` lists VEKN's suggested
-  2-player decklists.
+- A **game** has 2 to 5 seats in seating order (0, 1, …), each a `human`,
+  an `external_agent`, or a `bot` (at least one interactive seat: `human`
+  or `external_agent`). Named bot tiers (`neophyte`, `ancilla`, `elder`,
+  plus `network`) run the served neural policy at distinct temperatures;
+  scripted profiles (`aggro_bleed`, `wall`, `random`) remain built in.
+  A game of 2 seats plays VEKN's two-player variant: a contested vampire
+  stays in play and acts (a `contested` marker, its contest cost, 1 pool
+  or more by Democritus, in each of its controller's unlock phases or
+  yielded; no `leaves_play`), two contested copies' title is not contested,
+  and the first player gets 3 transfers in their first influence phase,
+  then everyone 4. Its decks follow the variant: a library of 40 to 60
+  cards, every card on VEKN's list of allowed cards in 2-player VTES (else
+  `SpecError` `two_player_deck`: `seat`, `cards` off the list, `library`);
+  `GET /catalog?seats=2` lists VEKN's suggested 2-player decklists.
 - A Methuselah whose library is exhausted and whose turn began short of
   a full hand may announce a **withdrawal** in their unlock phase
   (`withdraw_from_game`): kept until their next turn begins — no pool
@@ -83,6 +86,8 @@ for a client that asks (the `text` setting, §8).
 ```
 client                                  host
   POST /games  {spec}          ──────▶   validates, deals
+               ◀──────  {game, seats: [{seat, claim}], spectator_token, dealt}
+  POST /games/{game}/claim {claim} ──▶   redeems one-time claim
                ◀──────  {game, seat, token}
   WS /games/{game}/ws          ──────▶
   {"type":"join","token":"…"}  ──────▶
@@ -98,10 +103,29 @@ client                                  host
                ◀──────  over {vp_halves, winner, reason, view}
 ```
 
+- `POST /games` returns one-time `claim` codes (one per `human` or
+  `external_agent` seat) and a `spectator_token` for read-only public
+  spectators. Each participant redeems its own claim once at
+  `POST /games/{game}/claim` to receive a private WebSocket `token`
+  (a second redeem answers 409, so the creator cannot hold another
+  player's token once claimed).
 - Every message carries `seq`, numbered per seat from 1. After a
   disconnection the client sends `join` with `after`: the last `seq` it
   received. The host resends what followed (or, if it no longer holds
   it, `joined` and the pending decision: a fresh start from the view).
+- In multi-human games, when one seat answers a decision, the host pushes
+  the resulting redacted `events` (and next `decision`, if applicable)
+  immediately over every other connected seat's WebSocket.
+- A **spectator** connects to the same `/games/{game}/ws` endpoint and
+  sends `join` with `spectator_token`. Spectators receive `joined` with
+  `seat: null`, `spectator: true`, and `seq` set to the current public
+  broadcast cursor (`0` before the first public event, or `N` mid-game,
+  so subsequent broadcast messages continue at `N + 1` and `after: N`
+  resumes cleanly). Spectators share read-only public views (never
+  evicting each other, never receiving `decision`, `looked`, or
+  `auto_passed`, and any non-`join` command refused with `not_your_turn`).
+  When `spec.spectator_delay` is set (seconds), live spectator frames are
+  buffered for that duration before delivery.
 - A seat plays on one connection: the newest `join` takes it. The
   connection it was on gets `seat_taken` (unnumbered) and is closed; a
   client receiving it must not join again from there (another tab or
@@ -116,16 +140,19 @@ client                                  host
   a command is refused with `rate_limited` (unnumbered: `seq` 0, no
   `reply_to`). It was not taken: send it again a moment later. A client
   answering at once, with no user in the loop, meets it.
-- The game ends when one Methuselah is left, at the time limit, when the
-  human is ousted (the bots do not play on), when the human leaves, or
-  after the idle timeout (`joined.idle_timeout`). A server restart
-  resumes the games going, rebuilt from their records: the seat joining
-  again (its token as before) gets a fresh start, `joined` and the
-  pending decision, the human's seat named `human` (a record keeps no
-  name). One the restart cannot resume (its idle time run out, a rules
-  change its record no longer replays on, a bot no longer served as
-  recorded) is ended, `server_restart` (§11): joining it then finds no
-  game (its socket's URL answers 404, §10).
+- The game ends when one Methuselah is left, at the time limit, when
+  every interactive seat (`human` and `external_agent`) has been ousted
+  (`humans_ousted`; when one human is ousted while another remains in the
+  game, play continues), when an active interactive seat leaves, or after
+  the idle timeout (`joined.idle_timeout`). A server restart resumes the
+  games going, rebuilt from their records: every claimed seat (and
+  spectator) joining again with its token gets a fresh start, `joined`
+  and any pending decision, interactive seats named `human` or
+  `external_agent` (a record keeps no display name). One the restart
+  cannot resume (its idle time run out, a rules change its record no
+  longer replays on, a bot no longer served as recorded) is ended,
+  `server_restart` (§11): joining it then finds no game (its socket's
+  URL answers 404, §10).
 
 ### A minimal client
 
@@ -163,10 +190,16 @@ async def main():
     request = urllib.request.Request(
         f"{SERVER}/games", body, {"Content-Type": "application/json"}
     )
-    game = json.load(urllib.request.urlopen(request))
+    created = json.load(urllib.request.urlopen(request))
+    game = created["game"]
+    claim_body = json.dumps({"claim": created["seats"][0]["claim"]}).encode()
+    claim_req = urllib.request.Request(
+        f"{SERVER}/games/{game}/claim", claim_body, {"Content-Type": "application/json"}
+    )
+    claimed = json.load(urllib.request.urlopen(claim_req))
     socket = SERVER.replace("http", "ws", 1)
-    async with websockets.connect(f"{socket}/games/{game['game']}/ws") as ws:
-        await ws.send(json.dumps({"type": "join", "token": game["token"]}))
+    async with websockets.connect(f"{socket}/games/{game}/ws") as ws:
+        await ws.send(json.dumps({"type": "join", "token": claimed["token"]}))
         answer = None
         async for frame in ws:
             message = json.loads(frame)
@@ -234,9 +267,9 @@ an `error`).
 | `answer` | `decision`, `option`, `card`? | take an option; a `name_card` option with `card`, the library card named (a KRCG id of `GET /cards`) |
 | `allocate` | `decision`, `amounts` | an allocation of points answered whole (one amount per `allocation.recipients`) |
 | `vote_all` | `decision`, `favor` | all the votes `votes` counts, one way; holds for the rest of the polling |
-| `undo` | `decision` | take back the seat's previous decision, from the pending `decision` (when `undo` is true); sent twice, undoes once. With every bot decision, vote order (`vote_all`'s, taken back with its decision) and pass since, whatever was revealed or drawn since; one decision of its own back at each undo, as far as 64 of them; the bots answer again as they did (a game has one human seat); the view as first sent at that decision, the numbers given since never given again (§3) |
-| `settings` | `opportunities`?, `views`?, `text`? | change some settings (§8); the pending decision is sent again |
-| `leave` | — | end the game, recorded as abandoned |
+| `undo` | `decision` | take back the seat's previous decision, from the pending `decision` (when `undo` is true); sent twice, undoes once. In a solo game (one interactive seat against bots), takes back up to 64 of its own decisions with every bot decision, vote order (`vote_all`'s) and pass since (the bots answer again as they did); in a multi-human game, only when no other seat or bot acted and nothing hidden was revealed or drawn since; the view as first sent at that decision, the numbers given since never given again (§3) |
+| `settings` | `opportunities`?, `views`?, `text`?, `stops`? | change some settings (§8); allowed at any time (even when not this seat's turn); if this seat has a pending decision, it is sent again |
+| `leave` | — | end the game, recorded as abandoned (refused with `not_your_turn` if this seat is already ousted while another interactive seat remains) |
 | `feedback` | `text` (1 to 4,000 characters, trimmed) | a problem or a remark, kept in the record at the pending decision (else the last one), also once the game is over; answered `noted` |
 
 ## 5. Messages (host → client)
@@ -245,7 +278,7 @@ A JSON object with `seq`, `reply_to`? and a `type`:
 
 | `type` | Fields |
 |---|---|
-| `joined` | `protocol`, `engine` (commit), `game`, `seat`, `seats` (`name`, `bot` profile), `settings`, `idle_timeout`, `view` |
+| `joined` | `protocol`, `engine` (commit), `game`, `seat` (`null` for a spectator), `spectator` (`true` for a spectator), `seats` (`name`, `kind`: `human` / `bot` / `external_agent`, `bot` profile), `settings`, `idle_timeout`, `view` |
 | `events` | `events`: one step — a decision taken and what it did until the next — or the engine's run before a decision or the end (§9); `view` after a step when `views` is `steps` |
 | `decision` | `decision`, `seat`, `window`, `source`?, `purpose`?, `about`?, `due`?, `options`, `undo`, `allocation`?, `votes`?, `view`; `prompt` with `text` |
 | `over` | `vp_halves` (per seat), `winner`? (the most VPs, at least 2, alone), `reason` (`{"type": …}`: `last_standing`, `time_limit`, `humans_ousted`, `abandoned` + `seat`, `engine_error`; in a record only, `server_restart`), `view` |
@@ -574,8 +607,9 @@ seat 2; burn 2 pool to keep card 9.)
 
 ## 8. Settings
 
-Per human seat, in the spec (`player.settings`; fields left out take
-their default) and changed by `settings`:
+Per interactive seat (`human` or `external_agent`), in the spec
+(`player.settings`; fields left out take their default) and changed at
+any time by `settings`:
 
 - `opportunities` (default `true`): `false` hides the options that interrupt
   play out of their moment — a wake or a reaction's unlock (Deep Ecology,
@@ -597,7 +631,16 @@ their default) and changed by `settings`:
   that cannot vote, Gathii's reveal before stealth is needed), a block
   attempt that cannot reach the action's stealth (every legal attempt is
   offered: with no intercept to gain, it fails). A decision left with a pass
-  alone passes by itself (`auto_passed`).
+  alone passes by itself (`auto_passed`, sent privately to this seat only).
+- `stops` (default `{}`): map of `Window` → `StopMode` (`stop` or
+  `auto_pass`). Per-window overrides take precedence over `opportunities`:
+  - `stop`: always prompt in that window with every legal option, even
+    when `opportunities` is `false`.
+  - `auto_pass`: automatically take `pass` whenever `pass` is legal in
+    that window (emitting a private `auto_passed` event to this seat
+    alone); mandatory windows where `pass` is not legal still prompt.
+  - In `SettingsPatch.stops`, setting a window to `null` clears its
+    override back to the default `opportunities` rule.
 - `views` (default `decisions`): `steps` adds the view to every `events`
   message — a client animating each move. Larger: compression
   (permessage-deflate) is on at the server.
@@ -605,8 +648,25 @@ their default) and changed by `settings`:
   on options, events, strikes and markers, a decision's `prompt` (a
   minion phase's: what it owes first, its `due`) — for a client that
   does not compose its own. Options and events are told from the
-data sent alone, the names the client was shown, as a client could
-tell them itself.
+  data sent alone, the names the client was shown, as a client could
+  tell them itself.
+
+### Guidance vs. Advantage
+
+The host enforces one fairness boundary across all clients and UIs:
+
+- **Guidance (permitted):** displaying legal options, costs, modifiers,
+  active effects, public counts, card text, and personal stop/auto-pass
+  preferences derived strictly from the seat's protocol stream.
+- **Advantage (prohibited):** computing win probabilities, recommended
+  moves, bluff/hand-content inference from timing or pass patterns, or
+  exposing hidden-zone information not present in the seat's view.
+
+The server enforces the hidden-information half of this boundary on the
+wire (§9): no seat or spectator sees another seat's `auto_passed` events,
+hidden-zone picks, secret/guessed numbers, unplayed hand cards in
+`ActionView.card`, or silent effectless passes in hidden-hand impulse
+windows (no "waiting on seat X" tells).
 
 ## 9. Events
 
@@ -623,14 +683,41 @@ ousting bleed's `pool` and `ousted` before its end), a minion's
 events of that turn. `text` is set on the events the English log tells
 (it leaves out what a decision's own text says).
 
-Events are public: a card they name is shown (`id`), numbered as the
-recipient knows it (§3), a card that came and went between two views
-numbered fresh; but a `card_moves` (and a `looked`) is told to each
-seat as it may know the card: a back where neither place shows it to
-that seat, as its places showed it when it moved (a card from a library
-into another seat's hand told with its face was drawn face up, Agaitas:
-it stays face up there until it leaves). `effect`: a lasting effect whose
-card is in the ash heap (a marker on its minion, §6), no copy of its own.
+Events are redacted per recipient (each interactive seat receives its own
+view; spectators receive `GameState::public_view()` where all private
+hands, libraries, crypts, research areas, non-banished uncontrolled
+vampires, and face-down stored cards are hidden). A card an event names
+is shown (`id`), numbered as the recipient knows it (§3), a card that
+came and went between two views numbered fresh; `card_moves` is told as
+the recipient may know the card (a back where neither place shows it,
+except a card drawn face up into another seat's hand, Agaitas).
+Additionally:
+
+- `auto_passed` is sent **only** to the seat that auto-passed, never to
+  other seats or spectators.
+- Another seat's effectless `pass` in a hidden-hand optional impulse
+  window (`card_as_played`, `phase_impulse`, `action_as_announced`,
+  `action_after_resolution`, `action_blocks_declined`, `action_blocked`,
+  `action_after_combat`, `combat_before_range`, `combat_before_strikes`,
+  `combat_before_resolution`, `combat_end_of_round`) is suppressed from
+  other seats' and spectators' event streams so passing never reveals
+  that a seat held a legal reaction or cancel. Note that global
+  `DecisionNo` values (`view.decision` / `decision.decision`) remain
+  indexed to the engine's full decision log for deterministic records, so
+  suppressed passes can advance the counter between visible events.
+- Another seat's hidden-zone `decided` picks (`find_card` in
+  `library_search` and hidden `resolution_choice` interrupts, `bottom`,
+  `draw_stored`, non-ash-heap `take_from`, hidden `discard` in
+  `hide_one_card` / face-down host storage, and `ash_vampire` in
+  crypt-pick/crypt-search) omit both `card.id` and `card.copy`; secret
+  and guessed numbers (`secret_number`, `guess_number`) omit `amount`,
+  `index`, and `effects`.
+- `action.card` (along with `action.mode`, `action.x`, and `action.target`)
+  shows `Charming Lobby` until its named hand card is actually played, and
+  drops `copy` once an action's card has returned to hand.
+- `looked` is sent only to the looking seat, never to spectators.
+- `effect`: a lasting effect whose card is in the ash heap (a marker on
+  its minion, §6), no copy of its own.
 
 | `kind` | Fields |
 |---|---|
@@ -755,9 +842,11 @@ tests hold every view to it. What it applies:
   `traits`, `hand` (a hand turned face up or down for the viewer),
   `victory_points`, `edge`, `turn` (its unlock phase), `turn_order` and
   `phase`, `transfers` (none once a phase begins), a decision's number
-  after `decided` and `auto_passed`, and the action, combat and referendum
-  under way: `*_state` to set it, `action_ends`, `combat_ends`,
-  `referendum_ends` to end it; `over`'s view the phase `over`;
+  after `decided` and `auto_passed` (which may trail `view.decision` by
+  suppressed hidden-hand silent passes of other seats), and the action,
+  combat and referendum under way: `*_state` to set it, `action_ends`,
+  `combat_ends`, `referendum_ends` to end it; `over`'s view the phase
+  `over`;
 - what follows from other events: prey and predator from the seats
   `ousted` or `withdrew` (each seat's next still in the game, a gone
   one's too), every card of a seat `ousted` or `withdrew` gone from its
@@ -789,15 +878,16 @@ its strikes, then ended; every card `resolved` or `canceled` told played
 |---|---|
 | `GET /docs` | the API reference: this document, the routes and the types (its test requests are reads only) |
 | `GET /openapi.json`, `/schema.json`, `/protocol.ts` | the API reference's document, and the types as JSON Schema and TypeScript |
-| `GET /version` | protocol, engine commit, bot profiles offered, the `network` profile's weights' SHA-256 (`weights`, null without one), limits (seats, time limit, idle timeout) |
+| `GET /version` | protocol, engine commit, bot profiles offered (`neophyte`, `ancilla`, `elder`, `network`, plus built-ins), the neural policy weights' SHA-256 (`weights`, null without one), limits (`seats: [2, 5]`, `humans: [1, 5]`, time limit, idle timeout, games per hour) |
 | `GET /catalog` | the decklists the engine ships, `[name, list]`; `?seats=2`: VEKN's suggested 2-player decklists (the variant's, §1) |
 | `GET /catalog/decks` | what each of `GET /catalog`'s decks is, in its order (`CatalogDeck`): its `name`, `title` (the deck's own name: `name` without its ` (set)`, `Hecata`, or a tournament winner's ` (event, date)`), `kind` (`precon`: the V5 precons, the anniversary and Sabbat V5 decks; `starter`: a New Blood mini-starter, a half deck; `twda`: a tournament-winning deck), `list`, and a `twda` deck's `twda` id, `event` and `date` (`YYYY-MM-DD`) |
-| `GET /catalog/taught` | the decks the bot plays worst: the training line's measure of the served `network` weights on the catalog's tournament-winning decks (`TaughtDecks`): `weights` (`GET /version`'s), `engine`, `measured` (a day), `measure` (how, one line), `decks` the lowest VP share first, each its catalog `name`, its `title` (the deck's own name: `name` without ` (event, date)`), `list`, `twda` id, `event`, `date`, `recent` (deprecated, always true: every catalog TWDA deck is of the last 18 months), `games`, `wins`, `vp` (a game), `vp_share` (0.25 even at four seats). 404 while the served weights have no measure |
+| `GET /catalog/taught` | the decks the bot plays worst: the training line's measure of the served weights on the catalog's tournament-winning decks (`TaughtDecks`): `weights` (`GET /version`'s), `engine`, `measured` (a day), `measure` (how, one line), `decks` the lowest VP share first, each its catalog `name`, its `title` (the deck's own name: `name` without ` (event, date)`), `list`, `twda` id, `event`, `date`, `games`, `wins`, `vp` (a game), `vp_share` (0.25 even at four seats). 404 while the served weights have no measure |
 | `GET /cards` | the cards the engine plays, `[id, name]`: KRCG id, and the name a decklist may give for it (a vampire whose name several carry with KRCG's suffix: `Theo Bell (G2)`, `Theo Bell (G6)`; `(ADV)` an advanced vampire) |
-| `POST /decks/check?seats=` | body: a decklist (`DeckList`, as a seat's `deck`); `{"playable": true}`, or the `SpecError` (400) a game of `seats` (default 4; 2: the two-player variant, §1) would refuse it with, its `seat` 0: `unsupported` naming each card outside the pool, `deck_size`, `two_player_deck`. A deck checked is not counted at `/admin/unsupported` |
-| `POST /games` | body: a `GameSpec` (one human seat); `{game, seat, token, dealt}`, or a `SpecError` (400). The deal's seed is the server's, 53 random bits (too many to try from a known opening hand): a spec's `seed` is kept only with the admin token (a playtest's fixed deal), at most `SEED_MAX` (2^53 − 1, exact as a JSON number), else `SpecError` `seed` (its `max`). A bot seat sent with no `deck` is dealt one (from 2.38.0), by the seed: a precon or a tournament winner the served weights take a VP share of at least 0.15 with (`GET /catalog/taught`), at two seats one of VEKN's two-player lists (`GET /catalog?seats=2`), so that no two seats, the human's included, share a vampire (by name: advanced and base, every group, one) but Anarch Convert and one other at 1–2 copies in each crypt holding it, else the draw sharing least; `dealt` names each seat's dealt deck as `GET /catalog` does (`null`: a deck sent, played as sent) |
-| `GET /games/{game}/ws` | WebSocket: one JSON command or message per text frame; the first command is `join` with the token. 404 to any request once the game has left the server (the idle timeout passed, after its end or with no command, or a server restart ended it), so a client whose socket will not reopen can `fetch` it to tell |
-| `GET /games/{game}/record` | the game's record (§11), `Authorization: Bearer <token>`, once the game is over (409 before: the record replayed would show the hidden cards) |
+| `POST /decks/check?seats=` | body: a decklist (`DeckList`, as a seat's `deck`); `{"playable": true}`, or the `SpecError` (400) a game of `seats` (2 to 5, default 4; 2: the two-player variant, §1) would refuse it with, its `seat` 0: `unsupported` naming each card outside the pool, `deck_size`, `two_player_deck`. A deck checked is not counted at `/admin/unsupported` |
+| `POST /games` | body: a `GameSpec` (2 to 5 seats, 1 to 5 interactive seats, optional `spectator_delay` in seconds); returns `CreatedGame` (`{game, seats: [{seat, claim}], spectator_token, dealt}`), or a `SpecError` (400). The deal's seed is the server's, 128 random bits from OS CSPRNG formatted as 32 lowercase hex digits: a spec's `seed` is kept only with the admin token (a playtest's fixed deal), 1–32 hex digits, else `SpecError` `seed`. A bot seat sent with no `deck` is dealt one, by the seed: a precon or a tournament winner the served weights take a VP share of at least 0.15 with (`GET /catalog/taught`), at two seats one of VEKN's two-player lists (`GET /catalog?seats=2`), so that no two seats share a vampire (by name: advanced and base, every group, one) but Anarch Convert and one other at 1–2 copies in each crypt holding it, else the draw sharing least; `dealt` names each seat's dealt deck as `GET /catalog` does (`null`: a deck sent, played as sent) |
+| `POST /games/{game}/claim` | body: `{"claim": "…"}`; exchanges one interactive seat's one-time claim code for `{"game", "seat", "token"}` (200), or 404 (no such game), 401 (bad claim), 409 (already claimed) |
+| `GET /games/{game}/ws` | WebSocket: one JSON command or message per text frame; the first command is `join` with either a claimed seat `token` or `spectator_token`. 404 to any request once the game has left the server (the idle timeout passed, after its end or with no command, or a server restart ended it), so a client whose socket will not reopen can `fetch` it to tell |
+| `GET /games/{game}/record` | the game's record (§11), `Authorization: Bearer <token>` (any claimed seat token or `spectator_token`), once the game is over (409 before: the record replayed would show the hidden cards) |
 | `GET /admin/games?since=&engine=&limit=` | the games recorded, oldest first: `id`, `engine`, `client`, `started`, `ended` (absent: going on the server now), `result`, `entries` (the operator's: `Authorization: Bearer <admin token>`) |
 | `GET /admin/games/{game}/record` | any game's record, as far as it went (the operator's) |
 | `GET /admin/feedback?since=&limit=` | the players' feedback, oldest first: `game`, `engine`, `at` (Unix ms), `decision`, `text` (the operator's) |
@@ -809,77 +899,87 @@ token is the gate, no cookie or credential rides a request.
 
 ## 11. Records
 
-Every game served is recorded (`GameRecord`), and served to its seat once the
-game is over (§10): the spec with its seed (53 bits from 2.0.0, 32 before;
-human names replaced; its decks by KRCG ids, a card the request named by its id
-from 2.12.0), the bot profiles (weights' hash, temperature, seed, also at most
-`SEED_MAX`, a network's nudges by name), each decision answered — seat, time,
-option index, its key with the engine's copy numbers (a `name_card` answer as
-the `find_card` of its card), by whom (`human`, `bot`, `order`, `auto`), the
-options shown when settings hid some, from 2.4.0 its window and the digest of
-the position it was taken on — from 2.42.0 per-turn Unlock-boundary
-`checkpoint` entries (`turn`, `decision`, `state`: base64+gzip JSON snapshot of
-the engine at the turn boundary, skipped by live server restarts and used by
-offline replay to resync at Turn `T+1` after a mid-turn rules divergence),
-undos (recorded before the decisions the game takes on from them, decision
-numbers then repeating from `to`: a reader drops what they take back), settings
-changes, refused commands, the players' feedback (at its decision), the result
-(with the turn the game ended on, `turns`; for a game a restart ended, the turn
-its record reads to) and any engine failure. A game going when its server
-restarts is resumed from its record, its entries kept (the record names the
-engine it started on); one the restart cannot resume is ended at the restart,
-`server_restart`: its victory points where its record reads to on the restarted
-server's engine, `failure` saying why when it does not read to its end (rules
-fixes change the engine, §14). A decision's `digest` is 16 hex digits of FNV-1a
-64 over the position as KRCG ids, the same on every engine while the position
-is: for each seat in table order its pool, hand, library ash heap and crypt ash
-heap (sorted), library and crypt (bottom first), uncontrolled region (sorted,
-with counters; a banished created vampire by its library card), cards in play
-on no minion (sorted), and its minions in play (sorted, each with its blood,
-lock, torpor and the cards on it, sorted; contested and out-of-play ones
-included). An opaque hash: the record holds no hidden card in plain while the
-game runs. Its definition is frozen: changed, it would stop every record
-written since 2.4.0, so a new one is read by the record's `protocol`. A record
-read on a later engine stops at the first decision whose position differs (a
-rules change that moved hidden state with no decision, as a shuffle: the game
-read is no longer the game played, though its choices are still offered), or
-that was taken in a window other than the one asked (a window newly asked). A
-replay reads past the Passes recorded in a window the engine no longer asks
-when the decision after them is the one asked, in its window and position; a
-resumed game ends there instead, `server_restart`, as its decision numbers
-would no longer be the session's. The digest is strict: a fixed cost or gain
-stops the records it touches too. A record replays by index on its engine
-commit, and reads by key on a later engine (a key written before its kind's
-fields grew matches the option whose fields it has, alike: a bleed's before it
-named its seat; a record from before every block attempt was offered reads past
-the block windows its engine skipped; one from before rules-qa 82.1 (protocol
-before 1.9.0), whose engine reopened the block window at the acting Methuselah
-after an attempt failed short of the stealth, reads past the passes it recorded
-there, and after a play there (read as the engine asks it) the round of passes
-that closed it; the engines from 22cf131 to it, never deployed, left no record
-read; one from before rules-qa 88.5, whose engine ordered Anarch Revolt's burn
-among the unlock-phase riders, reads past the rider orders the engine no longer
-offers by their key, a last one too as the game ends before it; one from before
-2.12.0 passes unread the burn option of a master card requiring a ready Seraph
-(Watchtower: Four Ride Forth), never offered then; one from before rules-qa 98
+Every game served is recorded (`GameRecord`), and served to its seats
+and spectators once the game is over (§10): the spec with its seed
+(128-bit lowercase hex string from 3.0.0; historical 53-bit and 32-bit
+integer seeds from 2.x/1.x still deserialize and replay identically;
+interactive seat names replaced with `human` or `external_agent`; its
+decks by KRCG ids, a card the request named by its id from 2.12.0), the
+bot profiles (weights' hash, temperature, seed, also at most `SEED_MAX`,
+a network's nudges by name), each decision answered — seat, time, option
+index, its key with the engine's copy numbers (a `name_card` answer as
+the `find_card` of its card), by whom (`human`, `bot`, `order`, `auto`,
+`external_agent`), the options shown when settings hid some, from 2.4.0
+its window and the digest of the position it was taken on — from 2.42.0
+per-turn Unlock-boundary `checkpoint` entries (`turn`, `decision`,
+`state`: base64+gzip JSON snapshot of the engine at the turn boundary,
+skipped by live server restarts and used by offline replay to resync at
+Turn `T+1` after a mid-turn rules divergence), undos (recorded before
+the decisions the game takes on from them, decision numbers then
+repeating from `to`: a reader drops what they take back), settings
+changes, refused commands, the players' feedback (at its decision), the
+result (with the turn the game ended on, `turns`; for a game a restart
+ended, the turn its record reads to) and any engine failure. A game
+going when its server restarts is resumed from its record, its entries
+kept (the record names the engine it started on); one the restart cannot
+resume is ended at the restart, `server_restart`: its victory points
+where its record reads to on the restarted server's engine, `failure`
+saying why when it does not read to its end (rules fixes change the
+engine, §14). A decision's `digest` is 16 hex digits of FNV-1a 64 over
+the position as KRCG ids, the same on every engine while the position
+is: for each seat in table order its pool, hand, library ash heap and
+crypt ash heap (sorted), library and crypt (bottom first), uncontrolled
+region (sorted, with counters; a banished created vampire by its library
+card), cards in play on no minion (sorted), and its minions in play
+(sorted, each with its blood, lock, torpor and the cards on it, sorted;
+contested and out-of-play ones included). An opaque hash: the record
+holds no hidden card in plain while the game runs. Its definition is
+frozen: changed, it would stop every record written since 2.4.0, so a
+new one is read by the record's `protocol`. A record read on a later
+engine stops at the first decision whose position differs (a rules change
+that moved hidden state with no decision, as a shuffle: the game read is
+no longer the game played, though its choices are still offered), or
+that was taken in a window other than the one asked (a window newly
+asked). A replay reads past the Passes recorded in a window the engine
+no longer asks when the decision after them is the one asked, in its
+window and position; a resumed game ends there instead, `server_restart`,
+as its decision numbers would no longer be the session's. The digest is
+strict: a fixed cost or gain stops the records it touches too. A record
+replays by index on its engine commit, and reads by key on a later
+engine (a key written before its kind's fields grew matches the option
+whose fields it has, alike: a bleed's before it named its seat; a record
+from before every block attempt was offered reads past the block windows
+its engine skipped; one from before rules-qa 82.1 (protocol before
+1.9.0), whose engine reopened the block window at the acting Methuselah
+after an attempt failed short of the stealth, reads past the passes it
+recorded there, and after a play there (read as the engine asks it) the
+round of passes that closed it; the engines from 22cf131 to it, never
+deployed, left no record read; one from before rules-qa 88.5, whose
+engine ordered Anarch Revolt's burn among the unlock-phase riders, reads
+past the rider orders the engine no longer offers by their key, a last
+one too as the game ends before it; one from before 2.12.0 passes unread
+the burn option of a master card requiring a ready Seraph (Watchtower:
+Four Ride Forth), never offered then; one from before rules-qa 98
 (protocol before 2.15.0), whose engine polled the combatants' Methuselahs
-alone, passes unread a combat's ordered window asked of a Methuselah outside
-the combat; one from before rules-qa 64.12's correction (2026-11-13), whose
-engine gave an undirected action's impulse clockwise from the acting
-Methuselah, the predator last, reads the decision of the seat asked now when
-the passes before it are those of seats that order asked first and the prey,
-then the predator, order asks after it, those passes read at their seats' turns
-(a play among them, the record stops); and any record reads past a Pass
-recorded by a seat this engine elides there, as sure as the digest of the
-decision after it: a second Wall of Filth before rules-qa 99.1, refused, left
-the seat a lone Pass; from 2.42.0 the engine uses keyed `ChaCha8` sub-streams
-(`library[seat]`, `crypt[seat]`, `effect`) with Lemire exact bounded sampling
-while pre-2.42.0 records continue to replay under legacy single-stream
-`SplitMix64`; generic `Pass`-imputation (`imputed: true`) speculatively passes
-up to 8 newly added optional windows when doing so lands on the exact next
-recorded `(seat, window, choice, digest)` without advancing the record entry;
-and offline replay resyncs past a mid-turn divergence to the next valid Turn
-`T+1` `checkpoint`). Kept two years, to train and test the engine; anonymous.
+alone, passes unread a combat's ordered window asked of a Methuselah
+outside the combat; one from before rules-qa 64.12's correction
+(2026-11-13), whose engine gave an undirected action's impulse clockwise
+from the acting Methuselah, the predator last, reads the decision of the
+seat asked now when the passes before it are those of seats that order
+asked first and the prey, then the predator, order asks after it, those
+passes read at their seats' turns (a play among them, the record stops);
+and any record reads past a Pass recorded by a seat this engine elides
+there, as sure as the digest of the decision after it: a second Wall of
+Filth before rules-qa 99.1, refused, left the seat a lone Pass; from
+2.42.0 the engine uses keyed `ChaCha8` sub-streams (`library[seat]`,
+`crypt[seat]`, `effect`) with Lemire exact bounded sampling while
+pre-2.42.0 records continue to replay under legacy single-stream
+`SplitMix64`; generic `Pass`-imputation (`imputed: true`) speculatively
+passes up to 8 newly added optional windows when doing so lands on the
+exact next recorded `(seat, window, choice, digest)` without advancing
+the record entry; and offline replay resyncs past a mid-turn divergence
+to the next valid Turn `T+1` `checkpoint`). Kept two years, to train and
+test the engine; anonymous.
 
 ## 12. Open sets
 
@@ -911,7 +1011,10 @@ the protocol: the engine's internal state, card images, layout.
 (readers ignore what they do not know), and so is a route's new refusal by a
 status its clients already handle, or a request field the server now decides
 itself (`POST /games`'s seed); a removed or renamed field or a changed meaning,
-a major one (2.0.0: the seeds' range widened past 32 bits). An option kind a
+a major one (2.0.0: the seeds' range widened past 32 bits; 3.0.0:
+multi-human claim handshake, 128-bit hex seeds, 2–5 seats, spectators,
+redaction audit, per-window stops, and removal of deprecated
+`TaughtDeck.recent` and `SpecError.seed.max`). An option kind a
 client cannot answer is the exception to ignoring: its decision waits on that
 client (2.33.0's `name_card` needs `card`), so the host serves one only once its
 known clients answer it. The api crate's own readers, 1.3.0 on, read past a

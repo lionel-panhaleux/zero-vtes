@@ -319,8 +319,9 @@ fn game(seed: u64, settings: Settings) -> Game {
     let styles = ["aggro_bleed", "wall", "random"];
     let human = seed as usize % n;
     let spec = GameSpec {
-        seed: Some(seed),
+        seed: Some(zvtes_api::format_seed(u128::from(seed))),
         time_limit: Some(40),
+        spectator_delay: None,
         client: Some("tests".into()),
         seats: (0..n)
             .map(|i| {
@@ -342,7 +343,9 @@ fn game(seed: u64, settings: Settings) -> Game {
                     name,
                     deck: pinned(seed as u32, list),
                     player: if i == human {
-                        Player::Human { settings }
+                        Player::Human {
+                            settings: settings.clone(),
+                        }
                     } else {
                         Player::Bot {
                             profile: styles[(seed as usize + i) % 3].into(),
@@ -1208,8 +1211,9 @@ fn the_events_tell_what_the_views_show() {
             opportunities: seed % 3 != 0,
             views: Views::Steps,
             text: seed.is_multiple_of(2),
+            stops: Default::default(),
         };
-        let mut g = game(seed.into(), settings);
+        let mut g = game(seed.into(), settings.clone());
         let human = g.human();
         let mut rng = Rng(seed as u64 * 7 + 1);
         let mut s = Stream {
@@ -1501,6 +1505,7 @@ fn every_option_and_choice_is_told() {
             opportunities: seed % 3 != 0,
             views: Views::Decisions,
             text: true,
+            stops: Default::default(),
         };
         let mut g = game(seed.into(), settings);
         let human = g.human();
@@ -1539,6 +1544,8 @@ fn every_option_and_choice_is_told() {
                 "DrawStored in",
                 "in LibrarySearch",
                 "decided hidden TakeFrom in",
+                "decided hidden FindCard in",
+                "decided hidden AshVampire in",
             ];
             if hidden.iter().any(|h| what.contains(h)) {
                 return;
@@ -1574,7 +1581,13 @@ fn every_option_and_choice_is_told() {
                                 }
                             }
                         }
-                        if let EventKind::Decided { choice, window, .. } = &e.kind {
+                        if let EventKind::Decided {
+                            seat,
+                            choice,
+                            window,
+                            ..
+                        } = &e.kind
+                        {
                             let t = e.text.as_deref();
                             // A pass told only where it does something.
                             let told =
@@ -1586,8 +1599,11 @@ fn every_option_and_choice_is_told() {
                             );
                             if let Some(t) = t {
                                 decided += 1;
-                                // Another seat's hand/library TakeFrom is
-                                // hidden (`game::narrated`); AshHeap is public.
+                                // Another seat's hidden-zone picks are redacted
+                                // (`game::narrated`); own picks and AshHeap
+                                // still name their card.
+                                let redacted = *seat != human
+                                    && choice.key.card.as_ref().is_some_and(|c| c.id.is_none());
                                 let what = if choice.key.kind == OptionKind::TakeFrom
                                     && choice
                                         .key
@@ -1595,6 +1611,13 @@ fn every_option_and_choice_is_told() {
                                         .is_some_and(|z| z.zone != zvtes_api::ids::Zone::AshHeap)
                                 {
                                     format!("decided hidden TakeFrom in {window:?}")
+                                } else if redacted
+                                    && matches!(
+                                        choice.key.kind,
+                                        OptionKind::FindCard | OptionKind::AshVampire
+                                    )
+                                {
+                                    format!("decided hidden {:?} in {window:?}", choice.key.kind)
                                 } else {
                                     format!("decided {:?} in {window:?}", choice.key.kind)
                                 };

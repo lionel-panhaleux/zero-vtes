@@ -115,6 +115,7 @@ fn commands_read_from_json() {
                 opportunities: Some(false),
                 views: None,
                 text: None,
+                stops: None,
             }),
         ),
         (json!({"type": "leave"}), Command::Leave),
@@ -310,6 +311,39 @@ fn a_spec_defaults_a_human_seat_settings() {
         opportunities: Some(false),
         views: None,
         text: None,
+        stops: Some([(Window::CardAsPlayed, Some(StopMode::AutoPass))].into()),
     });
     assert!(!s.opportunities && !s.text);
+    assert_eq!(
+        s.stops.get(&Window::CardAsPlayed),
+        Some(&StopMode::AutoPass)
+    );
+    s.apply(SettingsPatch {
+        stops: Some([(Window::CardAsPlayed, None)].into()),
+        ..SettingsPatch::default()
+    });
+    assert!(s.stops.is_empty());
+
+    // 128-bit hex seed and legacy 1.x/2.x integer seed both deserialize.
+    let hex: GameSpec = serde_json::from_value(json!({
+        "seed": "00000000000000000000000000000007",
+        "seats": [
+            {"name": "A", "deck": {}, "player": {"type": "human"}},
+            {"name": "B", "deck": {}, "player": {"type": "external_agent"}},
+        ]
+    }))
+    .unwrap();
+    assert_eq!(
+        hex.seed.as_deref(),
+        Some("00000000000000000000000000000007")
+    );
+    let legacy: GameSpec = serde_json::from_value(json!({
+        "seed": 7,
+        "seats": [
+            {"name": "A", "deck": {}, "player": {"type": "human"}},
+            {"name": "B", "deck": {}, "player": {"type": "bot", "profile": "wall"}},
+        ]
+    }))
+    .unwrap();
+    assert_eq!(legacy.seed, hex.seed);
 }

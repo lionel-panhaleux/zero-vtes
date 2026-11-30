@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::event::Event;
-use crate::ids::{CopyId, DecisionNo, DueKind, KrcgId, Purpose, Seat, Window};
+use crate::ids::{CopyId, DecisionNo, DueKind, KrcgId, Purpose, Seat, SeatKind, Window};
 use crate::option::{Allocation, CardRef, OptionView, VoteTotals};
 use crate::spec::Settings;
 use crate::view::TableView;
@@ -56,7 +56,12 @@ pub struct Joined {
     /// The engine's version: its commit.
     pub engine: String,
     pub game: String,
-    pub seat: Seat,
+    /// The seat taken (`None` for a public spectator).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seat: Option<Seat>,
+    /// True when joined with the spectator token (read-only public view).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub spectator: bool,
     pub seats: Vec<SeatInfo>,
     pub settings: Settings,
     /// Seconds without a command before the game ends as abandoned.
@@ -69,9 +74,48 @@ pub struct Joined {
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct SeatInfo {
     pub name: String,
-    /// The bot profile; absent for a human.
+    pub kind: SeatKind,
+    /// The bot profile; absent for a human or external agent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bot: Option<String>,
+}
+
+/// One interactive seat's one-time claim code (`POST /games`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct SeatClaim {
+    pub seat: Seat,
+    /// One-time claim code exchanged at `POST /games/{game}/claim` for a
+    /// private seat token.
+    pub claim: String,
+}
+
+/// Response to `POST /games`: game id, per-seat one-time claim codes, public
+/// spectator token, and any bot decks dealt by the server.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct CreatedGame {
+    pub game: String,
+    pub seats: Vec<SeatClaim>,
+    pub spectator_token: String,
+    /// Each seat's deck the server dealt, by its catalog name (`null`: sent).
+    pub dealt: Vec<Option<String>>,
+}
+
+/// Request body for `POST /games/{game}/claim`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct ClaimRequest {
+    pub claim: String,
+}
+
+/// Response to `POST /games/{game}/claim`: private seat token for `join`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct ClaimResponse {
+    pub game: String,
+    pub seat: Seat,
+    pub token: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -302,7 +346,8 @@ pub enum SpecError {
         seat: Seat,
         profile: String,
     },
-    /// Version 1 hosts one human seat per game, and no bot-only game.
+    /// No human or external agent seat in the spec (the server hosts no
+    /// bot-only games).
     Humans {
         n: u8,
     },
@@ -310,9 +355,6 @@ pub enum SpecError {
     TimeLimit {
         max: u32,
     },
-    /// A seed over `SEED_MAX` (2^53 − 1).
-    Seed {
-        #[cfg_attr(feature = "schema", schemars(range(max = crate::SEED_MAX)))]
-        max: u64,
-    },
+    /// Not a valid 128-bit hex seed (1 to 32 hex digits).
+    Seed,
 }

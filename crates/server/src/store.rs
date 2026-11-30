@@ -2,6 +2,7 @@
 //! the game. Postgres in production (`games`, `game_entries`), a
 //! directory of JSON lines in development.
 
+use std::collections::BTreeMap;
 use std::io::Write;
 use std::path::PathBuf;
 
@@ -9,15 +10,24 @@ use sqlx::PgPool;
 use tokio::sync::mpsc::UnboundedReceiver;
 use zvtes_api::message::EndReason;
 use zvtes_api::record::{Entry, GameRecord, GameResult};
+use zvtes_api::Seat;
 
 /// What a game sends its store.
 pub enum Put {
-    /// The game begins: its record without entries, and its seat
-    /// token's hash (who may read the record later).
+    /// The game begins: its record without entries, and its primary token's
+    /// hash (the spectator token on 3.0+, or the sole seat token on legacy
+    /// rows).
     Start {
         game: String,
         token_hash: String,
         record: GameRecord,
+    },
+    /// A claimed interactive seat's token hash (`Some(seat)`) or the public
+    /// spectator token hash (`None`).
+    Token {
+        game: String,
+        seat: Option<Seat>,
+        token_hash: String,
     },
     /// Entries from position `from` (positions count from 0).
     Entries {
@@ -27,6 +37,15 @@ pub enum Put {
     },
     /// The game ended: its record whole (result, end time).
     End { game: String, record: GameRecord },
+}
+
+/// Token hashes persisted for a game, used to restore active seats and
+/// spectators after a server restart.
+#[derive(Clone, Debug, Default)]
+pub struct StoredTokens {
+    pub legacy: String,
+    pub spectator: Option<String>,
+    pub seats: BTreeMap<Seat, String>,
 }
 
 /// A game's row in the admin's list: id, engine, client, started and
@@ -91,6 +110,12 @@ create table if not exists game_entries (
     entry jsonb not null,
     primary key (game, n)
 );
+create table if not exists game_tokens (
+    game text not null references games(id) on delete cascade,
+    seat smallint,
+    token_hash text not null,
+    primary key (game, token_hash)
+);
 create index if not exists games_started on games (started);
 create table if not exists unsupported (
     card bigint primary key,
@@ -138,6 +163,11 @@ impl Store {
                         token_hash,
                         record,
                     } => (game, json(&("start", token_hash, record))),
+                    Put::Token {
+                        game,
+                        seat,
+                        token_hash,
+                    } => (game, json(&("token", seat, token_hash))),
                     Put::Entries {
                         game,
                         from,
@@ -168,6 +198,21 @@ impl Store {
                 .bind(value(&record.spec))
                 .bind(value(&record.bots))
                 .bind(record.started as f64)
+                .bind(&token_hash)
+                .execute(pool)
+                .await
+                .map(|_| ())
+                .map_err(|e| e.to_string()),
+                Put::Token {
+                    game,
+                    seat,
+                    token_hash,
+                } => sqlx::query(
+                    "insert into game_tokens (game, seat, token_hash) values ($1, $2, $3)
+                     on conflict do nothing",
+                )
+                .bind(&game)
+                .bind(seat.map(i16::from))
                 .bind(&token_hash)
                 .execute(pool)
                 .await
@@ -218,7 +263,11 @@ impl Store {
                     "select spec, bots, protocol, engine,
                                 extract(epoch from started)::double precision * 1000,
                                 extract(epoch from ended)::double precision * 1000, result
-                         from games where id = $1 and ($2::text is null or token_hash = $2)",
+                         from games where id = $1
+                           and ($2::text is null
+                                or token_hash = $2
+                                or exists (select 1 from game_tokens t
+                                           where t.game = games.id and t.token_hash = $2))",
                 )
                 .bind(game)
                 .bind(token_hash)
@@ -252,11 +301,20 @@ impl Store {
             Store::Files(dir) => {
                 let text = std::fs::read_to_string(dir.join(format!("{game}.jsonl"))).ok()?;
                 let mut record: Option<GameRecord> = None;
+                let mut allowed: Vec<String> = Vec::new();
                 for line in text.lines() {
                     let v: serde_json::Value = serde_json::from_str(line).ok()?;
                     match v[0].as_str()? {
-                        "start" if token_hash.is_none_or(|h| v[1].as_str() == Some(h)) => {
+                        "start" => {
+                            if let Some(h) = v[1].as_str() {
+                                allowed.push(h.to_string());
+                            }
                             record = serde_json::from_value(v[2].clone()).ok();
+                        }
+                        "token" => {
+                            if let Some(h) = v[2].as_str() {
+                                allowed.push(h.to_string());
+                            }
                         }
                         "entries" => {
                             let more: Vec<Entry> = serde_json::from_value(v[2].clone()).ok()?;
@@ -270,6 +328,9 @@ impl Store {
                         }
                         _ => {}
                     }
+                }
+                if token_hash.is_some_and(|h| !allowed.iter().any(|a| a == h)) {
+                    return None;
                 }
                 record
             }
@@ -494,22 +555,67 @@ impl Store {
         }
     }
 
-    /// A game's seat token hash.
-    pub async fn token_hash(&self, game: &str) -> Option<String> {
+    /// A game's persisted token hashes (legacy primary token, spectator token,
+    /// and claimed interactive seats).
+    pub async fn tokens(&self, game: &str) -> Option<StoredTokens> {
         match self {
             Store::Postgres(pool) => {
-                sqlx::query_as::<_, (String,)>("select token_hash from games where id = $1")
-                    .bind(game)
-                    .fetch_optional(pool)
-                    .await
-                    .ok()?
-                    .map(|(h,)| h)
+                let legacy =
+                    sqlx::query_as::<_, (String,)>("select token_hash from games where id = $1")
+                        .bind(game)
+                        .fetch_optional(pool)
+                        .await
+                        .ok()?
+                        .map(|(h,)| h)?;
+                let rows: Vec<(Option<i16>, String)> =
+                    sqlx::query_as("select seat, token_hash from game_tokens where game = $1")
+                        .bind(game)
+                        .fetch_all(pool)
+                        .await
+                        .ok()?;
+                let mut out = StoredTokens {
+                    legacy,
+                    ..Default::default()
+                };
+                for (seat, hash) in rows {
+                    match seat {
+                        Some(s) if (0..=u8::MAX as i16).contains(&s) => {
+                            out.seats.insert(s as Seat, hash);
+                        }
+                        None => out.spectator = Some(hash),
+                        _ => {}
+                    }
+                }
+                Some(out)
             }
             Store::Files(dir) => {
                 let text = std::fs::read_to_string(dir.join(format!("{game}.jsonl"))).ok()?;
+                let mut lines = text.lines();
                 let start: (String, String, serde_json::Value) =
-                    serde_json::from_str(text.lines().next()?).ok()?;
-                (start.0 == "start").then_some(start.1)
+                    serde_json::from_str(lines.next()?).ok()?;
+                if start.0 != "start" {
+                    return None;
+                }
+                let mut out = StoredTokens {
+                    legacy: start.1,
+                    ..Default::default()
+                };
+                for line in lines {
+                    let Ok(v) = serde_json::from_str::<serde_json::Value>(line) else {
+                        continue;
+                    };
+                    if v[0].as_str() == Some("token") {
+                        let Some(h) = v[2].as_str() else { continue };
+                        match v[1].as_u64() {
+                            Some(s) if s <= u8::MAX as u64 => {
+                                out.seats.insert(s as Seat, h.to_string());
+                            }
+                            None if v[1].is_null() => out.spectator = Some(h.to_string()),
+                            _ => {}
+                        }
+                    }
+                }
+                Some(out)
             }
         }
     }

@@ -850,6 +850,12 @@ pub fn check(
     unordered: &mut BTreeMap<&'static str, usize>,
 ) -> Vec<(String, String)> {
     order_as(reduced, view, unordered);
+    // Other seats' silent hidden-hand passes are suppressed from Events
+    // (docs/protocol.md §9), so the reduced decision counter may trail
+    // the view's without diverging on table state.
+    if reduced.decision <= view.decision {
+        reduced.decision = view.decision;
+    }
     // A search's cards shown in its seat's library: the decision's (the
     // viewer's own, another's never shown).
     for (s, t) in reduced.seats.iter_mut().zip(&view.seats) {

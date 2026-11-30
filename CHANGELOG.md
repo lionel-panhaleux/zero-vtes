@@ -6,6 +6,42 @@ server runs.
 `python3 scripts/schema_compat.py` lists what a schema change adds or
 removes; its `--check` fails a removal without a major version.
 
+## 3.0.0
+
+Breaking major release for multi-human Engine-as-a-Service, redaction
+hardening, and per-window stops (historical `1.x`/`2.x` records continue
+to deserialize and replay intact):
+
+- **Multi-human `POST /games` & one-time claim handshake**: 2–5 seats
+  (previously 2–6), 1–5 interactive seats (`human` or `external_agent`,
+  recording `By::ExternalAgent`), plus named neural bot tiers (`neophyte`,
+  `ancilla`, `elder`, alongside `network`). `POST /games` returns
+  `CreatedGame` (`{game, seats: [{seat, claim}], spectator_token, dealt}`)
+  and each interactive seat exchanges its one-time claim at
+  `POST /games/{game}/claim` for a private WebSocket `token` (409 on
+  second redeem). Live multi-human push delivers redacted updates across
+  all connected seats; games continue until all interactive seats are
+  ousted (`humans_ousted`).
+- **128-bit hex `GameSpec.seed`**: 32-character lowercase hex string drawn
+  from OS CSPRNG (`SpecError::Seed` drops `max`; legacy `1.x`/`2.x`
+  integer seeds still deserialize for replay).
+- **Live & delayed public spectators**: connect on `/games/{game}/ws`
+  using `spectator_token` (`Joined.seat: null`, `Joined.spectator: true`,
+  `SeatInfo.kind`), backed by `GameState::public_view()` and optional
+  `GameSpec.spectator_delay` buffering (seconds).
+- **Redaction audit & Guidance vs. Advantage**: `AutoPassed` is private to
+  its seat; other seats' effectless `Pass` in hidden-hand impulse windows
+  is suppressed (no "waiting on seat X" tells); hidden-zone `Decided`
+  picks (`FindCard` in hidden `ResolutionChoice`, `AshVampire` in
+  crypt-pick/search, `GuessNumber` alongside `SecretNumber`) redact card
+  id/copy and amounts; `ActionView.card` hides Charming Lobby's unplayed
+  hand card and drops `copy` on returned hand cards.
+- **Per-seat Window Stops**: `Settings.stops` (`BTreeMap<Window, StopMode>`
+  with `stop` / `auto_pass`) and `SettingsPatch.stops` (with `null` to
+  clear), accepted out-of-turn.
+- **Removed deprecated wire fields**: `TaughtDeck.recent` (`2.40.0`) and
+  `SpecError::Seed.max`.
+
 ## 2.42.0
 
 - `GameRecord` adds `checkpoint` entries (`turn`, `decision`, `state`:

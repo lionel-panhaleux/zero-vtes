@@ -1,6 +1,6 @@
-/* zvtes protocol 2.42.0 (docs/protocol.md): generated from
+/* zvtes protocol 3.0.0 (docs/protocol.md): generated from
  * crates/api/schema.json by scripts/gen_ts.py, do not edit. */
-export const PROTOCOL_VERSION = '2.42.0'
+export const PROTOCOL_VERSION = '3.0.0'
 
 /**
  * A command as sent: an optional client id, echoed by an `error` it
@@ -81,19 +81,46 @@ export type Out = {
 export type GameSpec = {
     /** The client's self-description ("succubus-club 1.4"), recorded. */
     client?: string | null
-    /** In seating order: 2 to 6. */
+    /** In seating order: 2 to 5. */
     seats: SeatSpec[]
     /**
-     * The deal's seed; the host picks one when absent (and records it).
-     * The server always draws its own, unless the request carries the
-     * admin token (a fixed deal for a playtest): a seed a player chose
-     * or guessed would let them replay the deal. At most
-     * `SEED_MAX` (2^53 − 1), 53 bits: too many to try, exact as a
-     * JSON number in every language.
+     * The deal's 128-bit hex seed (32 lowercase hex digits); the host picks
+     * one from OS CSPRNG when absent (and records it). The server always draws
+     * its own unless the request carries the admin token (a fixed deal for a
+     * playtest). Historical 1.x/2.x integer seeds also deserialize for replay.
      */
-    seed?: number | null
+    seed?: string | null
+    /**
+     * Optional broadcast delay in seconds for spectator connections (absent or
+     * 0: live public spectators with zero delay).
+     */
+    spectator_delay?: number | null
     /** In player turns; the engine's default when absent. */
     time_limit?: number | null
+}
+
+/**
+ * Response to `POST /games`: game id, per-seat one-time claim codes, public
+ * spectator token, and any bot decks dealt by the server.
+ */
+export type CreatedGame = {
+    /** Each seat's deck the server dealt, by its catalog name (`null`: sent). */
+    dealt: (string | null)[]
+    game: string
+    seats: SeatClaim[]
+    spectator_token: string
+}
+
+/** Request body for `POST /games/{game}/claim`. */
+export type ClaimRequest = {
+    claim: string
+}
+
+/** Response to `POST /games/{game}/claim`: private seat token for `join`. */
+export type ClaimResponse = {
+    game: string
+    seat: number
+    token: string
 }
 
 /** Why a game spec is refused (`POST /games`). */
@@ -130,7 +157,6 @@ export type SpecError = {
     max: number
 } | {
     error: 'seed'
-    max: number
 }
 
 export type GameRecord = {
@@ -317,7 +343,7 @@ export type BotRecord = {
 }
 
 /** Who answered a decision. */
-export type By = 'human' | 'bot' | 'order' | 'auto' | 'unknown'
+export type By = 'human' | 'bot' | 'order' | 'auto' | 'external_agent' | 'unknown'
 
 /**
  * A physical card: its copy where the viewer may follow it, its KRCG id
@@ -1078,9 +1104,12 @@ export type Joined = {
     idle_timeout?: number | null
     /** `PROTOCOL_VERSION` of the host. */
     protocol: string
-    seat: number
+    /** The seat taken (`None` for a public spectator). */
+    seat?: number | null
     seats: SeatInfo[]
     settings: Settings
+    /** True when joined with the spectator token (read-only public view). */
+    spectator?: boolean
     view: TableView
 }
 
@@ -1348,6 +1377,9 @@ export type Player = {
 } | {
     profile: string
     type: 'bot'
+} | {
+    settings?: Settings
+    type: 'external_agent'
 }
 
 /**
@@ -1615,18 +1647,31 @@ export type Role =
     | 'camarilla'
     | 'unknown'
 
+/** One interactive seat's one-time claim code (`POST /games`). */
+export type SeatClaim = {
+    /**
+     * One-time claim code exchanged at `POST /games/{game}/claim` for a
+     * private seat token.
+     */
+    claim: string
+    seat: number
+}
+
 export type SeatInfo = {
-    /** The bot profile; absent for a human. */
+    /** The bot profile; absent for a human or external agent. */
     bot?: string | null
+    kind: SeatKind
     name: string
 }
 
+/** Who controls a seat at the table (`SeatInfo::kind`). */
+export type SeatKind = 'human' | 'bot' | 'external_agent' | 'unknown'
+
 export type SeatSpec = {
     /**
-     * Left out (or empty) on a bot seat, the server deals one (from
-     * 2.38.0; at two seats a two-player list): no vampire shared with
-     * another seat but Anarch Convert and one other at 1–2 copies
-     * (protocol §10 `POST /games`).
+     * Left out (or empty) on a bot seat, the server deals one (at two seats a
+     * two-player list): no vampire shared with another seat but Anarch Convert
+     * and one other at 1–2 copies (protocol §10 `POST /games`).
      */
     deck?: Record<string, number>
     /**
@@ -1694,35 +1739,42 @@ export type SeatView = {
 }
 
 /**
- * A human seat's preferences (fields left out take their default);
- * changed during the game by `Command::Settings`.
+ * A seat's preferences (fields left out take their default); changed during
+ * the game by `Command::Settings` (docs/protocol.md §8).
  */
 export type Settings = {
     /**
-     * Asked about every opportunity (true), or only in its moment
-     * (false): a wake outside an action that concerns the seat, a block
-     * denial short of the action's stealth, an any-time ability where
-     * nothing else is on offer are passed over; a decision left with a
-     * pass alone passes by itself.
+     * Asked about every opportunity (true), or only in its moment (false): a
+     * wake outside an action that concerns the seat, a block denial short of
+     * the action's stealth, an any-time ability where nothing else is on offer
+     * are passed over; a decision left with a pass alone passes by itself.
      */
     opportunities?: boolean
     /**
-     * English renderings beside the data (`text` on options, events,
-     * markers, strikes; a decision's `prompt`): for a client that does
-     * not compose its own.
+     * Per-window stop / auto-pass overrides: absent windows follow
+     * `opportunities`.
+     */
+    stops?: Record<string, StopMode>
+    /**
+     * English renderings beside the data (`text` on options, events, markers,
+     * strikes; a decision's `prompt`): for a client that does not compose its
+     * own.
      */
     text?: boolean
     /**
-     * Table views sent on every step (bots' included: a client
-     * animating each move) or only with the seat's decisions and the
-     * game's end.
+     * Table views sent on every step (bots' included: a client animating each
+     * move) or only with the seat's decisions and the game's end.
      */
     views?: Views
 }
 
-/** Some settings to change; the others stay. */
+/**
+ * Some settings to change; the others stay. In `stops`, a `null` value clears
+ * that window's override back to the default (`opportunities`).
+ */
 export type SettingsPatch = {
     opportunities?: boolean | null
+    stops?: Record<string, StopMode | null> | null
     text?: boolean | null
     views?: Views | null
 }
@@ -1744,6 +1796,12 @@ export type SlotView = {
     cards?: Card[]
     counters: number
 }
+
+/**
+ * Per-window stop / auto-pass override (`Settings::stops`,
+ * docs/protocol.md §8).
+ */
+export type StopMode = 'stop' | 'auto_pass' | 'unknown'
 
 export type Strike = {
     aggravated?: boolean
@@ -1840,11 +1898,6 @@ export type TaughtDeck = {
     list: Record<string, number>
     /** The deck's name in `GET /catalog`. */
     name: string
-    /**
-     * Deprecated (2.40.0): always true, every catalog TWDA deck being of
-     * the last 18 months; kept on the wire until a major.
-     */
-    recent: boolean
     /** The deck's own name: `name` without its ` (event, date)`. */
     title: string
     /** Its TWDA id. */

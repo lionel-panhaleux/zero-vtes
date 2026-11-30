@@ -27,7 +27,7 @@ pub type DecisionNo = u64;
 macro_rules! ids {
     ($(#[$m:meta])* $name:ident { $($(#[$vm:meta])* $v:ident),* $(,)? }) => {
         $(#[$m])*
-        #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+        #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
         #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
         #[serde(rename_all = "snake_case")]
         pub enum $name {
@@ -39,6 +39,15 @@ macro_rules! ids {
     };
 }
 pub(crate) use ids;
+
+ids!(
+    /// Who controls a seat at the table (`SeatInfo::kind`).
+    SeatKind {
+        Human,
+        Bot,
+        ExternalAgent,
+    }
+);
 
 ids!(
     /// The active Methuselah's phase.
