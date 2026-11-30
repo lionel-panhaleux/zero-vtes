@@ -4194,7 +4194,10 @@ MODIFIER_TIMING = [
     # "Only usable after a combat between the acting minion you control and
     # a blocking minion" (Hidden Lurker).
     (r"only usable after a combat between", "ACTION_AFTER_COMBAT"),
-    # "Usable after combat" (Pocket Out of Time [TEM]).
+    # "Only usable after combat" (Transfusion [THN]): after combat only;
+    # additive "Usable after combat" (Pocket Out of Time [TEM]) keeps the
+    # action-during window too.
+    (r"(?<!only )\busable after combat\b", "ACTION_DURING"),
     (r"\busable after combat\b", "ACTION_AFTER_COMBAT"),
     (r"would be successful", "ACTION_WOULD_BE_SUCCESSFUL"),
     (r"only usable after (the )?(action )?resol", "ACTION_AFTER_RESOLUTION"),

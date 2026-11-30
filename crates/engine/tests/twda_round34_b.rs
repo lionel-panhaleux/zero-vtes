@@ -2829,8 +2829,9 @@ fn akram_loses_the_first_combats_continuation() {
 }
 
 /// "His ability cannot be used to start a new combat if there is already a
-/// pending combat queued." [RTR 20020501] Pocket Out of Time's combat queued
-/// first: Akram's not offered. Nor with the opponent gone to torpor.
+/// pending combat queued." [RTR 20020501] Psyche!'s combat queued first:
+/// Akram's not offered in that combat's would-end window. Nor with the
+/// opponent gone to torpor.
 #[test]
 fn akram_needs_no_queued_combat_and_a_ready_opponent() {
     let mut e = game(2);
@@ -2838,14 +2839,25 @@ fn akram_needs_no_queued_combat_and_a_ready_opponent() {
     e.add_minion(SeatId(0), mid(1), 4, false);
     let k = e.add_minion(SeatId(1), find_card("Akram"), 6, false);
     e.add_minion(SeatId(1), mid(2), 4, false);
-    e.state.minions[a.index()].gained_levels = vec!["tem", "tem"];
-    hand(&mut e, 0, &["Pocket Out of Time"]);
+    e.state.minions[a.index()].gained_levels = vec!["cel", "cel"];
+    hand(&mut e, 0, &["Psyche!"]);
     pick(&mut e, bleed(a));
     pick_when(&mut e, block(k));
-    let pocket = offering(&mut e, play(0, 1, a));
-    e.choose(index_of(&pocket, play(0, 1, a)));
+    let psyche = offering(&mut e, play(0, 1, a));
+    assert_eq!(blood(&e, k), 6 - 1, "first combat done");
+    e.choose(index_of(&psyche, play(0, 1, a)));
+    // Akram is skipped while Psyche!'s combat is queued; the next offer of
+    // his ability comes only after the second combat has been fought.
     let req = request(&mut e);
-    assert!(vamp_use(&req, k, 0).is_none(), "a combat queued");
+    assert_eq!(
+        blood(&e, k),
+        6 - 2,
+        "second combat fought before Akram asked"
+    );
+    assert!(
+        vamp_use(&req, k, 0).is_some(),
+        "offered after queued combat"
+    );
 
     let mut e = game(2);
     let a = e.add_minion(SeatId(0), mid(0), 1, false);

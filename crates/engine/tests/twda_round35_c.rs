@@ -1728,7 +1728,8 @@ fn jalal_sayad_loses_the_first_combats_continuation() {
     assert_eq!(pool(&e)[1], 10, "no continuation: blocked");
 }
 
-/// [RTR 20020501] Pocket Out of Time's combat queued: not offered.
+/// [RTR 20020501] Psyche!'s combat queued: Jalal Sayad not offered while
+/// queued.
 #[test]
 fn jalal_sayad_needs_no_queued_combat_and_a_ready_opponent() {
     let mut e = game(2);
@@ -1736,13 +1737,23 @@ fn jalal_sayad_needs_no_queued_combat_and_a_ready_opponent() {
     e.add_minion(SeatId(0), plain4(1), 4, false);
     let k = e.add_minion(SeatId(1), base("Jalal Sayad"), 6, false);
     e.add_minion(SeatId(1), plain4(2), 4, false);
-    e.state.minions[a.index()].gained_levels = vec!["tem", "tem"];
-    hand(&mut e, 0, &["Pocket Out of Time"]);
+    e.state.minions[a.index()].gained_levels = vec!["cel", "cel"];
+    hand(&mut e, 0, &["Psyche!"]);
     pick(&mut e, bleed(a));
     pick_when(&mut e, block(k));
-    pick_when(&mut e, play(0, 1, a));
+    let psyche = offering(&mut e, play(0, 1, a));
+    assert_eq!(blood(&e, k), 6 - 1, "first combat done");
+    e.choose(index_of(&psyche, play(0, 1, a)));
     let req = request(&mut e);
-    assert!(!req.options.iter().any(|o| uses_printed(o, k, 0)), "queued");
+    assert_eq!(
+        blood(&e, k),
+        6 - 2,
+        "second combat fought before Jalal asked"
+    );
+    assert!(
+        req.options.iter().any(|o| uses_printed(o, k, 0)),
+        "offered after queued combat"
+    );
 }
 
 // ---- Joaquina Amaya, Jorge De La Muerte, Julian Sanders ---------------------------

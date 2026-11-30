@@ -3847,10 +3847,12 @@ round (rulebook "Combat").
   minion then (70.7).
 - After combat: the after-combat window opens once after the last combat of
   the action (2.1); Form of Mist's continuation inside it (4.1).
-- Pocket Out of Time: [obt]'s blood is no cost (ANK 20210226); [TEM] after
-  each combat of the action, the one just ended included, 1 blood for a new
-  combat with the opposing minion, not with a combat queued (RTR 20020501)
-  nor either minion not ready (ANK 20220429) (78.40).
+- Pocket Out of Time: [obt]'s blood is no cost (ANK 20210226); [TEM]
+  additive "Usable after combat" — playable during the action (before combat)
+  or after combat, on the vampire until the action ends; after each combat of
+  the action, the one just ended included, 1 blood for a new combat with the
+  opposing minion, not with a combat queued (RTR 20020501) nor either minion
+  not ready (ANK 20220429) (78.40).
 - Righteous Aura: in the end-of-round window (Hell-for-Leather's, 44.1);
   burned before its vampire leaves the ready region (ANK 20180511-1,
   untested) (80.20). Fast Reaction: after the combat between the acting

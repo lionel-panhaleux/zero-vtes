@@ -1482,6 +1482,8 @@ fn taking_the_skin_on_a_diablerie_comes_before_the_blood_hunt() {
 // Pocket Out of Time: "[TEM] Usable after combat. After each combat this
 // action, this vampire can burn 1 blood to start a new combat with the
 // opposing minion (if both combatants are still ready)."
+// Played in the after-combat window: starts a second combat and burns at
+// action end.
 #[test]
 fn pocket_out_of_time_starts_another_combat() {
     let mut e = game(2);
@@ -1492,8 +1494,14 @@ fn pocket_out_of_time_starts_another_combat() {
     hand(&mut e, 0, &["Pocket Out of Time"]);
     pick(&mut e, bleed(a));
     pick_when(&mut e, block(z));
-    pick_when(&mut e, play(0, 2, a));
-    let req = request(&mut e);
+    // Decline pre-combat play so the first combat runs first.
+    let after = until(&mut e, SeatId(0), WindowLabel::ActionAfterCombat);
+    assert!(
+        after.options.contains(&play(0, 2, a)),
+        "[TEM] playable after combat"
+    );
+    e.choose(index_of(&after, play(0, 2, a)));
+    let req = expect(&mut e, SeatId(0), WindowLabel::ActionAfterCombat);
     let again = req
         .options
         .iter()
@@ -1511,6 +1519,93 @@ fn pocket_out_of_time_starts_another_combat() {
     pick(&mut e, again);
     until(&mut e, SeatId(0), WindowLabel::MinionPhase);
     assert_eq!(blood(&e, z), 6 - 2, "two combats, two hand strikes");
+    assert!(
+        ash_has(&e, 0, "Pocket Out of Time"),
+        "burned as the action ends"
+    );
+}
+
+// Pocket Out of Time: "[TEM] Usable after combat. …" is additive — also
+// playable during the action before combat (on a blocked action, an
+// unblocked action as a legal no-op, or a rush action before combat begins).
+#[test]
+fn pocket_out_of_time_playable_during_action_before_combat() {
+    let ability_of = |req: &DecisionRequest| {
+        req.options.iter().copied().find(|o| {
+            matches!(
+                o,
+                Choice::UseAbility {
+                    source: AbilitySource::Card(_),
+                    ..
+                }
+            )
+        })
+    };
+
+    // 1. Played during ActionBlock (before any block) on a blocked bleed.
+    let mut e = game(2);
+    let a = e.add_minion(SeatId(0), plain("Brujah", 0), 5, false);
+    superior(&mut e, a, "TEM");
+    e.add_minion(SeatId(0), plain("Brujah", 1), 4, false);
+    let z = e.add_minion(SeatId(1), plain("Ventrue", 0), 6, false);
+    hand(&mut e, 0, &["Pocket Out of Time"]);
+    pick(&mut e, bleed(a));
+    let open = expect(&mut e, SeatId(0), WindowLabel::ActionBlock);
+    assert!(
+        open.options.contains(&play(0, 2, a)),
+        "[TEM] playable before combat"
+    );
+    e.choose(index_of(&open, play(0, 2, a)));
+    assert!(
+        !ash_has(&e, 0, "Pocket Out of Time"),
+        "on the acting vampire until the action ends"
+    );
+    pick_when(&mut e, block(z));
+    let after = expect(&mut e, SeatId(0), WindowLabel::ActionAfterCombat);
+    let again = ability_of(&after).expect("its burn for a new combat");
+    pick(&mut e, again);
+    until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+    assert_eq!(blood(&e, z), 6 - 2, "two combats, two hand strikes");
+    assert!(
+        ash_has(&e, 0, "Pocket Out of Time"),
+        "burned as the action ends"
+    );
+
+    // 2. Played during ActionBlock on an unblocked bleed (legal no-op, burns
+    // at action end).
+    let mut e = game(2);
+    let a = e.add_minion(SeatId(0), plain("Brujah", 0), 5, false);
+    superior(&mut e, a, "TEM");
+    e.add_minion(SeatId(0), plain("Brujah", 1), 4, false);
+    e.add_minion(SeatId(1), plain("Ventrue", 0), 6, false);
+    hand(&mut e, 0, &["Pocket Out of Time"]);
+    pick(&mut e, bleed(a));
+    let open = expect(&mut e, SeatId(0), WindowLabel::ActionBlock);
+    e.choose(index_of(&open, play(0, 2, a)));
+    until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+    assert_eq!(e.state.seats[1].pool, 9, "unblocked bleed landed");
+    assert!(
+        ash_has(&e, 0, "Pocket Out of Time"),
+        "burned as the action ends"
+    );
+
+    // 3. Played during ActionBlock on a rush action (Bum's Rush), before
+    // combat starts at resolution.
+    let mut e = game(2);
+    let a = e.add_minion(SeatId(0), plain("Brujah", 0), 5, false);
+    superior(&mut e, a, "TEM");
+    e.add_minion(SeatId(0), plain("Brujah", 1), 4, false);
+    let z = e.add_minion(SeatId(1), plain("Ventrue", 0), 6, false);
+    hand(&mut e, 0, &["Bum's Rush", "Pocket Out of Time"]);
+    pick(&mut e, play_at(0, 0, a, Target::Minion(z)));
+    let open = expect(&mut e, SeatId(0), WindowLabel::ActionBlock);
+    assert!(open.options.contains(&play(0, 2, a)));
+    e.choose(index_of(&open, play(0, 2, a)));
+    let after = until(&mut e, SeatId(0), WindowLabel::ActionAfterCombat);
+    let again = ability_of(&after).expect("its burn after the rush combat");
+    pick(&mut e, again);
+    until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+    assert_eq!(blood(&e, z), 6 - 2, "rush combat plus queued combat");
     assert!(
         ash_has(&e, 0, "Pocket Out of Time"),
         "burned as the action ends"
@@ -2202,6 +2297,18 @@ fn outside_the_hourglass_lands_as_the_combat_ends_before_range() {
 // not ready." [ANK 20220429]
 #[test]
 fn pocket_out_of_time_needs_no_queued_combat_and_a_ready_opponent() {
+    let is_pocket_use = |o: &Choice| {
+        matches!(
+            o,
+            Choice::UseAbility {
+                source: AbilitySource::Card(_),
+                ..
+            }
+        )
+    };
+
+    // 1a. Queued by Pocket Out of Time itself: not offered a second time
+    // while queued, then offered again after the queued combat finishes.
     let mut e = game(2);
     let a = e.add_minion(SeatId(0), plain("Brujah", 0), 5, false);
     superior(&mut e, a, "TEM");
@@ -2209,29 +2316,66 @@ fn pocket_out_of_time_needs_no_queued_combat_and_a_ready_opponent() {
     let z = e.add_minion(SeatId(1), plain("Ventrue", 0), 6, false);
     hand(&mut e, 0, &["Pocket Out of Time"]);
     pick(&mut e, bleed(a));
+    pick(&mut e, play(0, 2, a));
     pick_when(&mut e, block(z));
-    pick_when(&mut e, play(0, 2, a));
-    let req = request(&mut e);
+    let req = expect(&mut e, SeatId(0), WindowLabel::ActionAfterCombat);
     let again = req
         .options
         .iter()
         .copied()
-        .find(|o| {
-            matches!(
-                o,
-                Choice::UseAbility {
-                    source: AbilitySource::Card(_),
-                    ..
-                }
-            )
-        })
+        .find(is_pocket_use)
         .expect("its burn");
     pick(&mut e, again);
     assert!(e.action().expect("action").queued_combat.is_some());
-    // The queued one fought: offered again after it, after each combat.
-    let req = request(&mut e);
+    // Not offered while queued: the queued combat runs first, then offered
+    // again after it.
+    let req = expect(&mut e, SeatId(0), WindowLabel::ActionAfterCombat);
+    assert_eq!(blood(&e, z), 6 - 2, "second combat already fought");
     assert!(req.options.contains(&again));
-    // The opponent no longer ready after a combat: none.
+
+    // 1b. Queued by another card (Fast Reaction) in ActionAfterCombat:
+    // Pocket Out of Time's ability is not offered while that combat is queued.
+    let mut e = game(2);
+    let a = e.add_minion(SeatId(0), plain("Brujah", 0), 5, false);
+    superior(&mut e, a, "TEM");
+    e.add_minion(SeatId(0), plain("Brujah", 1), 4, false);
+    let z = e.add_minion(SeatId(1), plain("Ventrue", 0), 6, false);
+    let w = e.add_minion(SeatId(1), plain("Ventrue", 1), 6, false);
+    superior(&mut e, w, "AUS");
+    hand(&mut e, 0, &["Pocket Out of Time"]);
+    hand(&mut e, 1, &["Fast Reaction"]);
+    pick(&mut e, bleed(a));
+    pick(&mut e, play(0, 2, a));
+    pick_when(&mut e, block(z));
+    let req = expect(&mut e, SeatId(0), WindowLabel::ActionAfterCombat);
+    assert_eq!(blood(&e, a), 5 - 1, "first combat with z done");
+    assert!(req.options.iter().any(is_pocket_use));
+    e.choose(index_of(&req, Choice::Pass));
+    pick(&mut e, play(0, 0, w));
+    // Pocket Out of Time's ability is barred while Fast Reaction's combat is
+    // queued; the next ActionAfterCombat is after w's combat (w took 0
+    // because a could not strike in round 1, a took 1 from w's hand strike).
+    let req = expect(&mut e, SeatId(0), WindowLabel::ActionAfterCombat);
+    assert_eq!(blood(&e, a), 5 - 2, "a fought z then w before re-offer");
+    assert!(req.options.iter().any(is_pocket_use));
+
+    // 2a. Opponent no longer ready after combat (played pre-combat):
+    // Pocket Out of Time's ability is never offered.
+    let mut e = game(2);
+    let a = e.add_minion(SeatId(0), plain("Brujah", 0), 5, false);
+    superior(&mut e, a, "TEM");
+    e.add_minion(SeatId(0), plain("Brujah", 1), 4, false);
+    let z = e.add_minion(SeatId(1), plain("Ventrue", 0), 0, false);
+    e.add_minion(SeatId(1), plain("Ventrue", 1), 4, false);
+    hand(&mut e, 0, &["Pocket Out of Time"]);
+    pick(&mut e, bleed(a));
+    pick(&mut e, play(0, 2, a));
+    pick_when(&mut e, block(z));
+    never_offered_where(&mut e, SeatId(0), WindowLabel::MinionPhase, is_pocket_use);
+    assert!(e.state.minions[z.index()].in_torpor);
+
+    // 2b. Opponent no longer ready after combat (played after combat as a
+    // legal play, rules-qa 17.4): its new-combat ability is still not offered.
     let mut e = game(2);
     let a = e.add_minion(SeatId(0), plain("Brujah", 0), 5, false);
     superior(&mut e, a, "TEM");
@@ -2241,7 +2385,10 @@ fn pocket_out_of_time_needs_no_queued_combat_and_a_ready_opponent() {
     hand(&mut e, 0, &["Pocket Out of Time"]);
     pick(&mut e, bleed(a));
     pick_when(&mut e, block(z));
-    never_offered_until(&mut e, SeatId(0), WindowLabel::MinionPhase, play(0, 2, a));
+    let after = until(&mut e, SeatId(0), WindowLabel::ActionAfterCombat);
+    assert!(after.options.contains(&play(0, 2, a)));
+    e.choose(index_of(&after, play(0, 2, a)));
+    never_offered_where(&mut e, SeatId(0), WindowLabel::MinionPhase, is_pocket_use);
     assert!(e.state.minions[z.index()].in_torpor);
 }
 

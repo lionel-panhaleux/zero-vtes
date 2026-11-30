@@ -3928,10 +3928,11 @@ pub static COUNT_GERMAINE_MERGED: VampireDef = VampireDef {
 
 /// "Camarilla primogen: Once each turn after completing combat, if Akram and
 /// the opposing minion are still ready, Akram may burn 1 blood to begin
-/// another combat with the opposing minion." Pocket Out of Time's new combat
-/// (rules-qa 78.40): the first combat's "end and then" effects lost, unlocks
-/// kept (LSJ 19980109, RTR 20020501); not with a combat queued (RTR
-/// 20020501); each player's turn (ANK 20180719-4). Primogen generated.
+/// another combat with the opposing minion." Psyche!'s new combat (ANK
+/// 20170905; rules-qa 126.21, 127.124): the first combat's "end and then"
+/// effects lost, unlocks kept (LSJ 19980109, RTR 20020501); not with a
+/// combat queued (RTR 20020501); each player's turn (ANK 20180719-4).
+/// Primogen generated.
 pub static AKRAM: VampireDef = VampireDef {
     name: "Akram",
     abilities: &[COMBAT_AGAIN_ONCE_EACH_TURN],

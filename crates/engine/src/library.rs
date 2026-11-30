@@ -20217,7 +20217,7 @@ pub static LIBRARY: [LibraryCard; 2372] = [
             },
             Mode {
                 tags: &["TEM"],
-                windows: &["ACTION_AFTER_COMBAT"],
+                windows: &["ACTION_DURING", "ACTION_AFTER_COMBAT"],
                 flags: &[],
             },
         ],

@@ -1584,9 +1584,9 @@ const POCKET_OUT_OF_TIME_COMBAT: ModeDef = mode_of(
 /// after combat. After each combat this action, this vampire can burn 1
 /// blood to start a new combat with the opposing minion (if both
 /// combatants are still ready)." The [obt] blood is no cost (ANK
-/// 20210226); [TEM] on the vampire for the action, burned as it ends; not
-/// with a combat queued (RTR 20020501) nor the opponent not ready (ANK
-/// 20220429).
+/// 20210226); [TEM] playable during the action or after combat, on the
+/// vampire until it ends; its new-combat ability not with a combat queued
+/// (RTR 20020501) nor either combatant not ready (ANK 20220429).
 pub static POCKET_OUT_OF_TIME: CardDef = CardDef {
     name: "Pocket Out of Time",
     modes: &[
@@ -1599,12 +1599,9 @@ pub static POCKET_OUT_OF_TIME: CardDef = CardDef {
         },
         stealth(&[Effect::AddStealth(1)]),
         mode_of(
-            &[Window::ActionAfterCombat],
+            &[Window::ActionDuring, Window::ActionAfterCombat],
             Actor::ActingMinion,
-            &[
-                Requirement::LastCombatantsReady,
-                Requirement::NoCombatQueued,
-            ],
+            &[],
             &[Effect::PutOnActorNowStacking, Effect::BurnAtActionEnd],
         ),
     ],
