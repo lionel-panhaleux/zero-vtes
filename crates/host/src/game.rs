@@ -527,6 +527,10 @@ impl Game {
         &self.record
     }
 
+    pub fn engine(&self) -> &zvtes::game::Engine {
+        self.session.engine()
+    }
+
     /// A command as JSON text (`In`), answered as a JSON array of `Out`;
     /// text that is not a command is answered by a `malformed` error.
     pub fn handle_json(&mut self, seat: Seat, text: &str) -> String {

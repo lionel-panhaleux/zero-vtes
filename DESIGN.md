@@ -442,6 +442,12 @@ distinct card) ends the comparison. Coverage keys per window and role: blocks
 and reactions, modifiers, strike, maneuver, press, polling, Sudden Reversal and
 Direct Intervention out of turn, as-played cancels.
 
+`crates/host/tests/full_pool.rs`: full-pool property sweep partitioning all
+`LIBRARY` and `CRYPT` cards across 20 5-player games and checking copy
+conservation (`zvtes::copies::census`), non-empty decision requests with no
+panics, `GameState::legal_view` non-leakage for every seat, and host
+event-reducer consistency (`reduce::Table` / `reduce::check`) on every step.
+
 ### 7.3 Golden replays
 
 `tests/golden/<fuzz test>.txt` pins every §7.2 game, checked in the same sweep

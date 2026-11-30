@@ -149,13 +149,6 @@ review finding); one the code or a page now makes impossible leaves it.
 
 ## Cards
 
-- "Put this card on … / in play" (a recurring miss, owner): the card
-  itself enters play, never the ash heap. As the card resolves,
-  `Engine::place_now` puts it in play (Wall of Filth, Morbidity); the
-  `Held` / `place_held` stand-in is only for a placement after the card
-  reached the ash heap (after combat, on a hit). Its test asserts the
-  card in play is not `effect_only` and the ash heap lacks it —
-  "something is on the vampire" passes for a stand-in too.
 - `scripts/window_matrix.py --check` compares each card's windows as a
   union: a generator change can move another card's per-mode windows
   (library.rs) with no divergence. Diff `scripts/gen_library.py`'s output
@@ -178,13 +171,6 @@ review finding); one the code or a page now makes impossible leaves it.
 - A library mode's requirement tag other than a three-letter Discipline
   (`FLIGHT`) was once read as no requirement: `cards::has_disciplines`
   filters the tags it checks, so a new kind of tag needs its arm there.
-- A new interrupt or `Terms` offering `FindCard` needs its zone in
-  `crates/host/src/describe.rs` `found_in` (whose seat's library, hand or
-  ash heap): its catch-alls give none, or for play terms the player's own
-  heap, silently; the keys sweep (`a_found_card_names_the_zone_it_is_in`)
-  meets it only on the seeds that reach it, and a wrong heap only where the
-  card is absent from it (Undele and round 29's look-to-hand found by the
-  weekly sweep; Victim of Habit's prey heap and Marthe Dizier by review).
 - A new place a card can sit (Hukros's `Minion::stored`) needs its
   `copies::Place` in `census` (fuzz's copy conservation, its two owner
   maps), the host's `zone_ref` and narrator `spot` (who sees it), the
@@ -234,10 +220,6 @@ review finding); one the code or a page now makes impossible leaves it.
   declares the action and returns before `Flow::AbilityTerms`, so a term
   with no arm in its `DeclareAction` branch is silently skipped (Talbot's
   master discard was; it is now paid as the action resolves, `succeed`).
-- An ability whose terms can have no option (cards to discard, an
-  equipment or retainer from hand, an ash heap card) needs its check among
-  `ability_gate`'s terms checks, or it opens an empty request (Velya's
-  discard, served v2.31.1).
 - An action window opened where none opened before (a hunt's
   would-be-successful window, for Foul Blood) is offered to every card and
   ability already timed there: fuzz trajectories move and recorded games
@@ -280,9 +262,6 @@ review finding); one the code or a page now makes impossible leaves it.
   the acting Methuselah's moment after blocks are declined is
   `Window::ActionDuring` with `Requirement::BlocksDeclined` (Forger's
   Hammer). A card timed there never offered is this.
-- `Effect::FirstStrike` before its `Effect::Strike` in a mode is lost: a
-  strike chosen resets the side's strike state (`Side::set_strike`). Meat
-  Hook's [POT] tear lost its first strike so; list it after the strike.
 - An ally's own card locks through its body (`Engine::lock_card`,
   `Requirement::CardUnlocked`): a reader of `CardInPlay::locked` misses it
   (`location_intercept_reach` did, for Political Antagonist).

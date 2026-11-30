@@ -585,68 +585,8 @@ impl Engine {
         {
             return None;
         }
-        // A Discipline to choose at inferior (Camarilla Vitae Slave): none
-        // left, nothing to choose.
-        let card_host = card.and_then(|id| st.cards[id.index()].host);
-        // Nickolai: none to name.
-        if matches!(ability.terms, Some(Terms::OtherOwnReadySuperiorDiscipline))
-            && !u
-                .actor
-                .is_some_and(|m| !st.others_superior_disciplines(m).is_empty())
-        {
-            return None;
-        }
-        if matches!(ability.terms, Some(Terms::InferiorDiscipline))
-            && !card_host
-                .or(u.host)
-                .is_some_and(|h| !st.inferior_disciplines(h).is_empty())
-        {
-            return None;
-        }
-        // A retainer to employ from hand (Nosferatu Bestial): none, nothing
-        // to choose.
-        if let Some(Terms::EmployFromHand(f) | Terms::EmployFromHandIgnoring(f)) = ability.terms {
-            let ignore = matches!(ability.terms, Some(Terms::EmployFromHandIgnoring(_)));
-            if !u.actor.is_some_and(|m| {
-                !self
-                    .employable_from_hand(seat, m, Some(f), ignore)
-                    .is_empty()
-            }) {
-                return None;
-            }
-        }
-        // Luna Giovanni: nothing to remove (rules-qa 78.20).
-        if let Some(Terms::RemoveFromAnyAsh { of }) = ability.terms {
-            if self.ash_heaps_with(of).is_empty() {
-                return None;
-            }
-        }
-        // Prejudice: none in the prey's ash heap (rules-digest D14).
-        if let Some(Terms::RemoveFromPreyAsh { of }) = ability.terms {
-            if !self.ash_heaps_with(of).contains(&st.prey(u.seat)) {
-                return None;
-            }
-        }
-        // Sergei Voshkov: no card of the kind in the acting hand.
-        if let Some(Terms::ActingHandCard(f)) = ability.terms {
-            if !self
-                .action
-                .as_ref()
-                .is_some_and(|a| st.seats[a.seat.index()].hand.iter().any(|&c| f.matches(c)))
-            {
-                return None;
-            }
-        }
-        // Marthe Dizier: no card of hers from the combat to take back;
-        // Henry Taylor, from the action.
-        if let Some(t @ (Terms::CombatPlayedAshCard | Terms::ActionCombatPlayedAshCard)) =
-            ability.terms
-        {
-            let action = t == Terms::ActionCombatPlayedAshCard;
-            if !u
-                .host
-                .is_some_and(|h| !self.played_in_ash(seat, h, action).is_empty())
-            {
+        if let Some(terms) = ability.terms {
+            if !self.ability_terms_feasible(seat, card, u, terms) {
                 return None;
             }
         }
@@ -687,33 +627,6 @@ impl Engine {
                     .ash_retainers(seat, m, of, action_blood(ability.effects))
                     .is_empty()
             }) {
-                return None;
-            }
-        }
-        // An equipment to equip from hand (Fatima al-Faqadi): none,
-        // nothing to choose.
-        if let Some(Terms::EquipFromHand { filter, .. }) = ability.terms {
-            if !u
-                .actor
-                .is_some_and(|m| !self.equippable_from_hand(seat, m, filter, false).is_empty())
-            {
-                return None;
-            }
-        }
-        // Cards to discard from hand (Velya's card requiring Auspex): too
-        // few, nothing to choose.
-        if !st.discard_terms_met(seat, ability.terms) {
-            return None;
-        }
-        // Forest of Shadows: blood to burn, under the cap.
-        if ability.terms == Some(Terms::XBloodToOneAboveIntercept)
-            && self.stealth_to_one_above() == 0
-        {
-            return None;
-        }
-        // X held cards to lock (Jibade's Aye): none unlocked, no X.
-        if let Some(Terms::XUnlockedHeld(h)) = ability.terms {
-            if !u.host.is_some_and(|m| st.holds_unlocked(m, h) > 0) {
                 return None;
             }
         }
@@ -5269,5 +5182,215 @@ impl Engine {
         self.oust(seat);
         // A combatant's: the combat ends at once (rules-qa 45.4).
         self.combat.is_some() && self.combat_ousts()
+    }
+
+    /// Exhaustive feasibility check for an in-play ability's `Terms` (no `_`
+    /// arm: a new `Terms` variant does not compile until classified here).
+    fn ability_terms_feasible(
+        &self,
+        seat: SeatId,
+        card: Option<CardId>,
+        u: AbilityUser,
+        terms: Terms,
+    ) -> bool {
+        let st = &self.state;
+        let card_host = card.and_then(|id| st.cards[id.index()].host);
+        match terms {
+            Terms::OtherOwnReadySuperiorDiscipline => u
+                .actor
+                .is_some_and(|m| !st.others_superior_disciplines(m).is_empty()),
+            Terms::InferiorDiscipline => card_host
+                .or(u.host)
+                .is_some_and(|h| !st.inferior_disciplines(h).is_empty()),
+            Terms::AnyDiscipline => card_host.or(u.host).is_some_and(|h| {
+                crate::state::disciplines()
+                    .into_iter()
+                    .any(|d| st.discipline_level(h, d) < 2)
+            }),
+            Terms::EmployFromHand(f) => u.actor.is_some_and(|m| {
+                !self
+                    .employable_from_hand(seat, m, Some(f), false)
+                    .is_empty()
+            }),
+            Terms::EmployFromHandIgnoring(f) => u
+                .actor
+                .is_some_and(|m| !self.employable_from_hand(seat, m, Some(f), true).is_empty()),
+            Terms::EquipFromHand { filter, .. } => u
+                .actor
+                .is_some_and(|m| !self.equippable_from_hand(seat, m, filter, false).is_empty()),
+            Terms::RemoveFromAnyAsh { of } => !self.ash_heaps_with(of).is_empty(),
+            Terms::RemoveFromPreyAsh { of } => self.ash_heaps_with(of).contains(&st.prey(u.seat)),
+            Terms::ActingHandCard(f) => self
+                .action
+                .as_ref()
+                .is_some_and(|a| st.seats[a.seat.index()].hand.iter().any(|&c| f.matches(c))),
+            Terms::DirectedHandCard => self
+                .action
+                .as_ref()
+                .and_then(|a| a.directed_seat(st))
+                .is_some_and(|t| !st.seats[t.index()].hand.is_empty()),
+            Terms::CombatPlayedAshCard => u
+                .host
+                .is_some_and(|h| !self.played_in_ash(seat, h, false).is_empty()),
+            Terms::ActionCombatPlayedAshCard => u
+                .host
+                .is_some_and(|h| !self.played_in_ash(seat, h, true).is_empty()),
+            Terms::AshCard => !st.seats[u.seat.index()].ash.is_empty(),
+            Terms::OwnAshVampire => !st.seats[u.seat.index()].ash_crypt.is_empty(),
+            Terms::PreyAshPair => {
+                let ash = &st.seats[st.prey(u.seat).index()].ash;
+                ash.iter()
+                    .any(|c| ash.iter().filter(|&x| x == c).count() >= 2)
+            }
+            Terms::Discard { .. } | Terms::DiscardAny { .. } | Terms::DiscardSameName(_) => {
+                st.discard_terms_met(seat, Some(terms))
+            }
+            Terms::XBloodToOneAboveIntercept => self.stealth_to_one_above() > 0,
+            Terms::XUnlockedHeld(h) => u.host.is_some_and(|m| st.holds_unlocked(m, h) > 0),
+            Terms::XPool => st.seats[u.seat.index()].pool >= 1,
+            Terms::XCounters => card.is_some_and(|id| st.cards[id.index()].counters >= 1),
+            Terms::Count { min, max } => min <= max,
+            // Always non-empty (0 allowed) or filtered per target in
+            // `ability_options` / `ability_targets`.
+            Terms::XPoolUpTo(_)
+            | Terms::XBlood
+            | Terms::XCountersAboveTargetCapacity
+            | Terms::LifeFromTarget
+            | Terms::VampireToHoldTarget { .. } => true,
+            // Play-only terms (checked statically not to appear on abilities).
+            Terms::BloodRange { .. }
+            | Terms::UpToTargetBlood
+            | Terms::XBloodIn { .. }
+            | Terms::XConvictions
+            | Terms::XHeldForTarget(_)
+            | Terms::UpToMargin(_)
+            | Terms::CopiesControlled
+            | Terms::OwnReadyUnlockedOfClan(_)
+            | Terms::BurnNamedInPlay(_)
+            | Terms::PreyAshCard
+            | Terms::AnyAshAlly
+            | Terms::AnyAshBurnedAlly
+            | Terms::RecruitOrEmployFromHand
+            | Terms::TauntPair
+            | Terms::OptionalSecondTarget { .. }
+            | Terms::OwnOfClan { .. }
+            | Terms::OwnAllyOfSubtype(_)
+            | Terms::XAnimalsInHand
+            | Terms::AnyBlackHandVampire
+            | Terms::CirclePicks(_)
+            | Terms::OwnOtherMinionsUpTo(_)
+            | Terms::SuperiorDiscipline
+            | Terms::ActorSuperiorDiscipline
+            | Terms::ActorGain
+            | Terms::HandCards(_)
+            | Terms::BoonPool
+            | Terms::TargetCapacity
+            | Terms::OwnAshBurnedVampire { .. }
+            | Terms::OwnUncontrolled(_)
+            | Terms::AshCards(_)
+            | Terms::CommandPicks
+            | Terms::HoldCardOfTarget
+            | Terms::NamePlayedThisCombat
+            | Terms::NamedReferendum
+            | Terms::AnyCardName
+            | Terms::XMinionPicks { .. }
+            | Terms::ChooseYoungerClan
+            | Terms::OwnAshMinionCardBurnedSinceLastTurn
+            | Terms::NameInPlayOrAsh
+            | Terms::AnyAshUniqueVampireWithBlood
+            | Terms::XPointsAmongMinions { .. }
+            | Terms::Discipline
+            | Terms::SecondTarget { .. }
+            | Terms::AnyVampireOfClan(_)
+            | Terms::AnyAshPick(_)
+            | Terms::OwnContestedVampire
+            | Terms::OwnContestedCard
+            | Terms::CardDestination(_)
+            | Terms::XHandCardsUpTo(_)
+            | Terms::XOwnAshCards(_)
+            | Terms::XHandCards(_)
+            | Terms::Clan
+            | Terms::MinionPicks { .. }
+            | Terms::OthersAshReferendum
+            | Terms::UncontrolledSourceAny
+            | Terms::PreySlot
+            | Terms::XBloodWithinHand
+            | Terms::StrikeFromHand(_) => false,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Every `Terms` appearing on an in-play or vampire ability is handled in
+    /// `Engine::ability_terms_feasible` (never a play-only variant).
+    #[test]
+    fn every_ability_terms_is_covered_by_ability_gate() {
+        let supported = |t: Terms| {
+            matches!(
+                t,
+                Terms::OtherOwnReadySuperiorDiscipline
+                    | Terms::InferiorDiscipline
+                    | Terms::AnyDiscipline
+                    | Terms::EmployFromHand(_)
+                    | Terms::EmployFromHandIgnoring(_)
+                    | Terms::EquipFromHand {
+                        blood_share: false,
+                        ..
+                    }
+                    | Terms::RemoveFromAnyAsh { .. }
+                    | Terms::RemoveFromPreyAsh { .. }
+                    | Terms::ActingHandCard(_)
+                    | Terms::DirectedHandCard
+                    | Terms::CombatPlayedAshCard
+                    | Terms::ActionCombatPlayedAshCard
+                    | Terms::AshCard
+                    | Terms::OwnAshVampire
+                    | Terms::PreyAshPair
+                    | Terms::Discard { .. }
+                    | Terms::DiscardAny { .. }
+                    | Terms::DiscardSameName(_)
+                    | Terms::XBloodToOneAboveIntercept
+                    | Terms::XUnlockedHeld(_)
+                    | Terms::XPool
+                    | Terms::XCounters
+                    | Terms::Count { .. }
+                    | Terms::XPoolUpTo(_)
+                    | Terms::XBlood
+                    | Terms::XCountersAboveTargetCapacity
+                    | Terms::LifeFromTarget
+                    | Terms::VampireToHoldTarget { .. }
+            )
+        };
+        let mut checked = 0;
+        let mut unsupported = Vec::new();
+        for d in cards::defs::DEFS.iter() {
+            for a in d.abilities {
+                if let Some(t) = a.terms {
+                    checked += 1;
+                    if !supported(t) {
+                        unsupported.push(format!("{}: {t:?}", d.name));
+                    }
+                }
+            }
+        }
+        for v in cards::vampires::VAMPIRES.iter() {
+            for a in v.abilities {
+                if let Some(t) = a.terms {
+                    checked += 1;
+                    if !supported(t) {
+                        unsupported.push(format!("{}: {t:?}", v.name));
+                    }
+                }
+            }
+        }
+        assert!(checked > 20, "expected abilities with terms, saw {checked}");
+        assert!(
+            unsupported.is_empty(),
+            "abilities with ungated/play-only terms:\n{}",
+            unsupported.join("\n")
+        );
     }
 }

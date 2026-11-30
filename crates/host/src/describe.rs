@@ -252,15 +252,13 @@ fn found_in(e: &Engine, req: &DecisionRequest) -> Option<ZoneRef> {
     if req.window == W::LibrarySearch {
         return at(req.seat, Zone::Library);
     }
-    match e.interrupt() {
-        Some(
+    if let Some(intr) = e.interrupt() {
+        return match intr {
             Interrupt::Reorder { seat, .. }
             | Interrupt::LibraryToHand { seat, .. }
             | Interrupt::StoreSearch { seat, .. }
             | Interrupt::LookedToHand { seat, .. }
-            | Interrupt::BurnFromLibraryTop { of: seat, .. },
-        ) => return at(seat, Zone::Library),
-        Some(
+            | Interrupt::BurnFromLibraryTop { of: seat, .. } => at(seat, Zone::Library),
             Interrupt::DiscardFromHandOf { of: Some(seat), .. }
             | Interrupt::PutFoundOn { seat, .. }
             | Interrupt::StoreOwnHand { seat, .. }
@@ -268,9 +266,7 @@ fn found_in(e: &Engine, req: &DecisionRequest) -> Option<ZoneRef> {
                 seat,
                 from_ash: false,
                 ..
-            },
-        ) => return at(seat, Zone::Hand),
-        Some(
+            } => at(seat, Zone::Hand),
             Interrupt::RemoveFromAsh { of: seat, .. }
             | Interrupt::AshurPicks { seat, .. }
             | Interrupt::AshToLibraryTop { seat, .. }
@@ -294,22 +290,205 @@ fn found_in(e: &Engine, req: &DecisionRequest) -> Option<ZoneRef> {
             | Interrupt::StoreFromAshOf { from: seat, .. }
             | Interrupt::PlayedCardToHand { seat, .. }
             | Interrupt::ExchangeLooked { of: seat, .. }
-            | Interrupt::RemoveClanVampireOrBurn { seat, .. },
-        ) => return at(seat, Zone::AshHeap),
-        Some(Interrupt::StorePreyAsh { seat, .. }) => return at(e.state.prey(seat), Zone::AshHeap),
-        // Khazar's Diary: the heap chosen first, any Methuselah's.
-        Some(Interrupt::NameAnyAshMinion { from: Some(t), .. }) => return at(t, Zone::AshHeap),
-        Some(Interrupt::SwapEquipFromPrey { seat, .. }) => {
-            return at(e.state.prey(seat), Zone::Hand);
-        }
-        Some(Interrupt::ReplaceFromResearch { seat, .. }) => return at(seat, Zone::Research),
-        Some(
+            | Interrupt::RemoveClanVampireOrBurn { seat, .. } => at(seat, Zone::AshHeap),
+            Interrupt::StorePreyAsh { seat, .. } => at(e.state.prey(seat), Zone::AshHeap),
+            // Khazar's Diary: the heap chosen first, any Methuselah's.
+            Interrupt::NameAnyAshMinion { from: Some(t), .. } => at(t, Zone::AshHeap),
+            Interrupt::SwapEquipFromPrey { seat, .. } => at(e.state.prey(seat), Zone::Hand),
+            Interrupt::ReplaceFromResearch { seat, .. } => at(seat, Zone::Research),
             Interrupt::ExchangeAnarch { .. }
             | Interrupt::EntryRemoveOrBurn { .. }
-            | Interrupt::EntryRemoveForLife { .. },
-        ) => return at(req.seat, Zone::AshHeap),
-        Some(_) => return None,
-        None => {}
+            | Interrupt::EntryRemoveForLife { .. } => at(req.seat, Zone::AshHeap),
+            // Handled by `W::LibrarySearch` above, stored on a card, named
+            // without taking, or offers no `FindCard`.
+            Interrupt::MoveCardToTitled { .. }
+            | Interrupt::SearchEquipFor { .. }
+            | Interrupt::HandCardAway { .. }
+            | Interrupt::SearchOnto { .. }
+            | Interrupt::MayFailAction { .. }
+            | Interrupt::MayLockToFight { .. }
+            | Interrupt::MayReturnDiscards { .. }
+            | Interrupt::MayBurnForBlock { .. }
+            | Interrupt::MayBottomLooked { .. }
+            | Interrupt::MayMoveBlood { .. }
+            | Interrupt::MayUnlock { .. }
+            | Interrupt::CutLibrary { .. }
+            | Interrupt::DualFormKept { .. }
+            | Interrupt::ReductionAtResolution { .. }
+            | Interrupt::GiveCardTo { .. }
+            | Interrupt::BurnOrder { .. }
+            | Interrupt::ShortfallPicks { .. }
+            | Interrupt::MayPreventForBlood { .. }
+            | Interrupt::MoveCardToOldest { .. }
+            | Interrupt::PutInPlaySearch { .. }
+            | Interrupt::SecretNumber { .. }
+            | Interrupt::MoveOffBurnedBearer { .. }
+            | Interrupt::GiveBlood { .. }
+            | Interrupt::DiablerieEquipment { .. }
+            | Interrupt::MoveBetween { .. }
+            | Interrupt::PayOrBurn { .. }
+            | Interrupt::LockOrDiscard { .. }
+            | Interrupt::StoredToLibraryTop { .. }
+            | Interrupt::BloodOrCamarilla { .. }
+            | Interrupt::BloodOrBurned { .. }
+            | Interrupt::Replacement { .. }
+            | Interrupt::DrawUp { .. }
+            | Interrupt::DrawRise { .. }
+            | Interrupt::Draws { .. }
+            | Interrupt::Bottom { .. }
+            | Interrupt::EntryBurn { .. }
+            | Interrupt::BurnOverCapacity { .. }
+            | Interrupt::BlockToll { .. }
+            | Interrupt::CancelAttempt { .. }
+            | Interrupt::MarginPool { .. }
+            | Interrupt::MarginBlood { .. }
+            | Interrupt::MinionOf { .. }
+            | Interrupt::CorruptionOwner { .. }
+            | Interrupt::AvoidDamage { .. }
+            | Interrupt::DiscardFromHandOf { of: None, .. }
+            | Interrupt::DiscardChosen { .. }
+            | Interrupt::DisciplineSearch { .. }
+            | Interrupt::MayDrawExtra { .. }
+            | Interrupt::PlacedDiscipline { .. }
+            | Interrupt::PursuitDraw { .. }
+            | Interrupt::PursuitDiscard { .. }
+            | Interrupt::PurgePick { .. }
+            | Interrupt::MoveBloodUpTo { .. }
+            | Interrupt::StealUpTo { .. }
+            | Interrupt::AvengeImbued { .. }
+            | Interrupt::NameConviction { .. }
+            | Interrupt::PowerSearch { .. }
+            | Interrupt::MayCancelCombat { .. }
+            | Interrupt::RetainerDamageOrder { .. }
+            | Interrupt::BurnConvictions { .. }
+            | Interrupt::XConvictions { .. }
+            | Interrupt::GainConviction { .. }
+            | Interrupt::AllySearch { .. }
+            | Interrupt::RemoveUncontrolled { .. }
+            | Interrupt::MayReadyChosen { .. }
+            | Interrupt::ChooseUncontrolledForCard { .. }
+            | Interrupt::ChooseForCard { .. }
+            | Interrupt::PoolForCard { .. }
+            | Interrupt::LockForPool { .. }
+            | Interrupt::StealForCorruption { .. }
+            | Interrupt::MakeAnarch { .. }
+            | Interrupt::MayNewCombat { .. }
+            | Interrupt::ChooseCardCircle { .. }
+            | Interrupt::AwardTrophy { .. }
+            | Interrupt::TakeChosen { .. }
+            | Interrupt::MoveClot { .. }
+            | Interrupt::ClotFate { .. }
+            | Interrupt::MayJoinCombat { .. }
+            | Interrupt::GainVictimDiscipline { .. }
+            | Interrupt::BurnOrFail { .. }
+            | Interrupt::BurnBloodToAnarch { .. }
+            | Interrupt::BecomesAnarch { .. }
+            | Interrupt::AnarchConvert { .. }
+            | Interrupt::UncontrolledBlood { .. }
+            | Interrupt::PoolOrVampire { .. }
+            | Interrupt::ResearchSearch { .. }
+            | Interrupt::PoolOrNoTransfers { .. }
+            | Interrupt::BloodOrPool { .. }
+            | Interrupt::LockOrPay { .. }
+            | Interrupt::CryptSearch { .. }
+            | Interrupt::CryptTopPick { .. }
+            | Interrupt::PreySlotToPool { .. }
+            | Interrupt::DistributeFrom { .. }
+            | Interrupt::CircleBlood { .. }
+            | Interrupt::PoolToVampires { .. }
+            | Interrupt::BaseSearch { .. }
+            | Interrupt::ChooseCircle { .. }
+            | Interrupt::MayRecycleCanceled { .. }
+            | Interrupt::NameUncontrolled { .. }
+            | Interrupt::NameSlotPair { .. }
+            | Interrupt::BeastDisciplines { .. }
+            | Interrupt::NameAshVampire { .. }
+            | Interrupt::MayCancelHuntingGround { .. }
+            | Interrupt::MayTakeTitle { .. }
+            | Interrupt::MastersFromHand { .. }
+            | Interrupt::MayPutOn { .. }
+            | Interrupt::MayAddCounter { .. }
+            | Interrupt::MayStoreAim { .. }
+            | Interrupt::MayBottomTop { .. }
+            | Interrupt::MayTorture { .. }
+            | Interrupt::MayBurnLookedMaster { .. }
+            | Interrupt::MayLockCardForBlock { .. }
+            | Interrupt::BloodToCardUpTo { .. }
+            | Interrupt::BloodForVotes { .. }
+            | Interrupt::FavorAuction { .. }
+            | Interrupt::StealFromSlot { .. }
+            | Interrupt::CryptToReady { .. }
+            | Interrupt::MayLockForBlood { .. }
+            | Interrupt::MayGainPoolForCard { .. }
+            | Interrupt::MayGainPool { .. }
+            | Interrupt::SecondCopyOnto { .. }
+            | Interrupt::ReturnBeforeBurn { .. }
+            | Interrupt::RedirectFirst { .. }
+            | Interrupt::DrainBeforeSteals { .. }
+            | Interrupt::MayBurnEdgeForPool { .. }
+            | Interrupt::NameAnyAshMinion { from: None, .. }
+            | Interrupt::BurnCopiesPick { .. }
+            | Interrupt::KeepSpentBlood { .. }
+            | Interrupt::BurnReplacement { .. }
+            | Interrupt::RepresentPicks { .. }
+            | Interrupt::MayBurnBloodToBurnPool { .. }
+            | Interrupt::ReadyTitledLeft { .. }
+            | Interrupt::NameMasterDiscipline { .. }
+            | Interrupt::NameAshEquipment { from: None, .. }
+            | Interrupt::BuyTitle { .. }
+            | Interrupt::MayGainHandSize { .. }
+            | Interrupt::MoveForBlood { .. }
+            | Interrupt::Redraw { .. }
+            | Interrupt::DrawUpTo { .. }
+            | Interrupt::BindLocation { .. }
+            | Interrupt::MayMillCopy { .. }
+            | Interrupt::MaySkipTurn { .. }
+            | Interrupt::MayTakeEdge { .. }
+            | Interrupt::TorporMassacre { .. }
+            | Interrupt::TakeCountersUpTo { .. }
+            | Interrupt::GuessNumber { .. }
+            | Interrupt::Bid { .. }
+            | Interrupt::ActionX { .. }
+            | Interrupt::NamedX { .. }
+            | Interrupt::MayBurnAllyForLocation { .. }
+            | Interrupt::CounterDestination { .. }
+            | Interrupt::MayBurnInsteadOfUnlock { .. }
+            | Interrupt::MayBurnWeapon { .. }
+            | Interrupt::MaySetNextRange { .. }
+            | Interrupt::BlockWouldSucceed { .. }
+            | Interrupt::MayGainBlood { .. }
+            | Interrupt::PoolOrMinionBurned { .. }
+            | Interrupt::MayLockToDiscardLooked { .. }
+            | Interrupt::BloodOrNoStrike { .. }
+            | Interrupt::NameActionDiscipline { .. }
+            | Interrupt::NamedOntoOrDamage { .. }
+            | Interrupt::DamageVoterForBlood { .. }
+            | Interrupt::MayDiscardForBlock { .. }
+            | Interrupt::MayTakeAggravatedAsNormal { .. }
+            | Interrupt::RetainerBurnsWeaponOrDamage { .. }
+            | Interrupt::MayBurnBloodToPeek { .. }
+            | Interrupt::CombatStandIn { .. }
+            | Interrupt::BurnBloodUpTo { .. }
+            | Interrupt::RetainerSearch { .. }
+            | Interrupt::ContestPayment { .. }
+            | Interrupt::ExtraHires { .. }
+            | Interrupt::MayJoinSect { .. }
+            | Interrupt::BurnLocationsForPool { .. }
+            | Interrupt::PlacedClan { .. }
+            | Interrupt::MayMoveEdgePool { .. }
+            | Interrupt::FoundVersion { .. }
+            | Interrupt::MayHuntBloodToPool { .. }
+            | Interrupt::MayDiscardToKeep { .. }
+            | Interrupt::BoonAuction { .. }
+            | Interrupt::HideOneCard { .. }
+            | Interrupt::LookPreySlot { .. }
+            | Interrupt::MayLockForDisciplineSearch { .. }
+            | Interrupt::CoercedSide { .. }
+            | Interrupt::PreyReplacement { .. }
+            | Interrupt::EquipFromHandOnEntry { .. }
+            | Interrupt::NameClan { .. }
+            | Interrupt::TimeAuction { .. } => None,
+        };
     }
     // Lenelle's exchange; Psychophagia's heap once chosen, Sudario
     // Refraction's own.
@@ -326,34 +505,192 @@ fn found_in(e: &Engine, req: &DecisionRequest) -> Option<ZoneRef> {
     if let Some(r) = e.referendum().filter(ash_named) {
         return at(r.caller, Zone::AshHeap);
     }
-    if names_only(e) {
-        return None;
-    }
     if let Some(p) = e.play_terms() {
         let terms = zvtes::cards::lookup(p.card).and_then(|d| d.modes[p.mode as usize].terms);
-        // Shock Troops: the player's hand.
-        if matches!(terms, Some(Terms::XHandCards(_))) {
-            return at(p.seat, Zone::Hand);
-        }
-        let heap = match (p.ash, p.target) {
-            (Some((s, _)), _) => s,
-            (None, T::Seat(t)) if terms == Some(Terms::HoldCardOfTarget) => t,
-            (None, _) if terms == Some(Terms::PreyAshCard) => e.state.prey(p.seat),
-            _ => p.seat,
+        return match terms? {
+            // Shock Troops: the player's hand.
+            Terms::XHandCards(_) => at(p.seat, Zone::Hand),
+            // Precision, Gramle: names without taking.
+            Terms::AnyCardName | Terms::NameInPlayOrAsh => None,
+            Terms::PreyAshCard => at(e.state.prey(p.seat), Zone::AshHeap),
+            Terms::HoldCardOfTarget => match p.target {
+                T::Seat(t) => at(t, Zone::AshHeap),
+                _ => None,
+            },
+            Terms::AnyAshAlly
+            | Terms::AnyAshBurnedAlly
+            | Terms::AnyAshPick(_)
+            | Terms::AnyAshUniqueVampireWithBlood
+            | Terms::OthersAshReferendum => p.ash.and_then(|(s, _)| at(s, Zone::AshHeap)),
+            Terms::AshCards(_)
+            | Terms::OwnAshMinionCardBurnedSinceLastTurn
+            | Terms::XOwnAshCards(_) => at(p.seat, Zone::AshHeap),
+            // Does not offer `FindCard` in `PlayTerms`.
+            Terms::BloodRange { .. }
+            | Terms::UpToTargetBlood
+            | Terms::XBlood
+            | Terms::XBloodIn { .. }
+            | Terms::XConvictions
+            | Terms::XUnlockedHeld(_)
+            | Terms::XHeldForTarget(_)
+            | Terms::UpToMargin(_)
+            | Terms::CopiesControlled
+            | Terms::OwnReadyUnlockedOfClan(_)
+            | Terms::BurnNamedInPlay(_)
+            | Terms::Discard { .. }
+            | Terms::DiscardAny { .. }
+            | Terms::Count { .. }
+            | Terms::LifeFromTarget
+            | Terms::AshCard
+            | Terms::CombatPlayedAshCard
+            | Terms::PreyAshPair
+            | Terms::VampireToHoldTarget { .. }
+            | Terms::XPool
+            | Terms::XCounters
+            | Terms::EmployFromHand(_)
+            | Terms::EmployFromHandIgnoring(_)
+            | Terms::RecruitOrEmployFromHand
+            | Terms::DirectedHandCard
+            | Terms::EquipFromHand { .. }
+            | Terms::StrikeFromHand(_)
+            | Terms::TauntPair
+            | Terms::OptionalSecondTarget { .. }
+            | Terms::OwnOfClan { .. }
+            | Terms::OwnAllyOfSubtype(_)
+            | Terms::XAnimalsInHand
+            | Terms::AnyBlackHandVampire
+            | Terms::CirclePicks(_)
+            | Terms::OwnOtherMinionsUpTo(_)
+            | Terms::SuperiorDiscipline
+            | Terms::ActorSuperiorDiscipline
+            | Terms::AnyDiscipline
+            | Terms::InferiorDiscipline
+            | Terms::ActorGain
+            | Terms::HandCards(_)
+            | Terms::BoonPool
+            | Terms::TargetCapacity
+            | Terms::OwnAshVampire
+            | Terms::OwnAshBurnedVampire { .. }
+            | Terms::OwnUncontrolled(_)
+            | Terms::CommandPicks
+            | Terms::NamePlayedThisCombat
+            | Terms::DiscardSameName(_)
+            | Terms::ActingHandCard(_)
+            | Terms::NamedReferendum
+            | Terms::XMinionPicks { .. }
+            | Terms::ChooseYoungerClan
+            | Terms::XPointsAmongMinions { .. }
+            | Terms::RemoveFromAnyAsh { .. }
+            | Terms::Discipline
+            | Terms::OtherOwnReadySuperiorDiscipline
+            | Terms::SecondTarget { .. }
+            | Terms::AnyVampireOfClan(_)
+            | Terms::OwnContestedVampire
+            | Terms::OwnContestedCard
+            | Terms::CardDestination(_)
+            | Terms::XHandCardsUpTo(_)
+            | Terms::RemoveFromPreyAsh { .. }
+            | Terms::Clan
+            | Terms::MinionPicks { .. }
+            | Terms::UncontrolledSourceAny
+            | Terms::PreySlot
+            | Terms::XBloodToOneAboveIntercept
+            | Terms::ActionCombatPlayedAshCard
+            | Terms::XPoolUpTo(_)
+            | Terms::XCountersAboveTargetCapacity
+            | Terms::XBloodWithinHand => None,
         };
-        return at(heap, Zone::AshHeap);
     }
-    match e.ability_terms()?.1.terms {
-        Some(Terms::AshCard | Terms::CombatPlayedAshCard | Terms::ActionCombatPlayedAshCard) => {
+    match e.ability_terms()?.1.terms? {
+        Terms::AshCard | Terms::CombatPlayedAshCard | Terms::ActionCombatPlayedAshCard => {
             at(req.seat, Zone::AshHeap)
         }
         // Luna Giovanni: the heap picked first; Prejudice: his prey's.
-        Some(Terms::RemoveFromAnyAsh { .. } | Terms::RemoveFromPreyAsh { .. }) => {
+        Terms::RemoveFromAnyAsh { .. } | Terms::RemoveFromPreyAsh { .. } => {
             at(e.ability_terms_heap()?, Zone::AshHeap)
         }
-        Some(Terms::DirectedHandCard) => at(e.action()?.directed_seat(&e.state)?, Zone::Hand),
-        Some(Terms::ActingHandCard(_)) => at(e.action()?.seat, Zone::Hand),
-        _ => None,
+        Terms::DirectedHandCard => at(e.action()?.directed_seat(&e.state)?, Zone::Hand),
+        Terms::ActingHandCard(_) => at(e.action()?.seat, Zone::Hand),
+        // Does not offer `FindCard` in `AbilityTerms`.
+        Terms::BloodRange { .. }
+        | Terms::UpToTargetBlood
+        | Terms::XBlood
+        | Terms::XBloodIn { .. }
+        | Terms::XConvictions
+        | Terms::XUnlockedHeld(_)
+        | Terms::XHeldForTarget(_)
+        | Terms::UpToMargin(_)
+        | Terms::CopiesControlled
+        | Terms::OwnReadyUnlockedOfClan(_)
+        | Terms::BurnNamedInPlay(_)
+        | Terms::Discard { .. }
+        | Terms::DiscardAny { .. }
+        | Terms::Count { .. }
+        | Terms::LifeFromTarget
+        | Terms::PreyAshPair
+        | Terms::PreyAshCard
+        | Terms::VampireToHoldTarget { .. }
+        | Terms::XPool
+        | Terms::XCounters
+        | Terms::AnyAshAlly
+        | Terms::AnyAshBurnedAlly
+        | Terms::EmployFromHand(_)
+        | Terms::EmployFromHandIgnoring(_)
+        | Terms::RecruitOrEmployFromHand
+        | Terms::EquipFromHand { .. }
+        | Terms::StrikeFromHand(_)
+        | Terms::TauntPair
+        | Terms::OptionalSecondTarget { .. }
+        | Terms::OwnOfClan { .. }
+        | Terms::OwnAllyOfSubtype(_)
+        | Terms::XAnimalsInHand
+        | Terms::AnyBlackHandVampire
+        | Terms::CirclePicks(_)
+        | Terms::OwnOtherMinionsUpTo(_)
+        | Terms::SuperiorDiscipline
+        | Terms::ActorSuperiorDiscipline
+        | Terms::AnyDiscipline
+        | Terms::InferiorDiscipline
+        | Terms::ActorGain
+        | Terms::HandCards(_)
+        | Terms::BoonPool
+        | Terms::TargetCapacity
+        | Terms::OwnAshVampire
+        | Terms::OwnAshBurnedVampire { .. }
+        | Terms::OwnUncontrolled(_)
+        | Terms::AshCards(_)
+        | Terms::CommandPicks
+        | Terms::HoldCardOfTarget
+        | Terms::NamePlayedThisCombat
+        | Terms::DiscardSameName(_)
+        | Terms::NamedReferendum
+        | Terms::AnyCardName
+        | Terms::XMinionPicks { .. }
+        | Terms::ChooseYoungerClan
+        | Terms::OwnAshMinionCardBurnedSinceLastTurn
+        | Terms::NameInPlayOrAsh
+        | Terms::AnyAshUniqueVampireWithBlood
+        | Terms::XPointsAmongMinions { .. }
+        | Terms::Discipline
+        | Terms::OtherOwnReadySuperiorDiscipline
+        | Terms::SecondTarget { .. }
+        | Terms::AnyVampireOfClan(_)
+        | Terms::AnyAshPick(_)
+        | Terms::OwnContestedVampire
+        | Terms::OwnContestedCard
+        | Terms::CardDestination(_)
+        | Terms::XHandCardsUpTo(_)
+        | Terms::XOwnAshCards(_)
+        | Terms::XHandCards(_)
+        | Terms::Clan
+        | Terms::MinionPicks { .. }
+        | Terms::OthersAshReferendum
+        | Terms::UncontrolledSourceAny
+        | Terms::PreySlot
+        | Terms::XBloodToOneAboveIntercept
+        | Terms::XPoolUpTo(_)
+        | Terms::XCountersAboveTargetCapacity
+        | Terms::XBloodWithinHand => None,
     }
 }
 
@@ -2528,7 +2865,8 @@ pub fn about(e: &Engine, req: &DecisionRequest, names: &impl Names) -> Option<Ab
                     },
                     Terms::EmployFromHand(_)
                     | Terms::EmployFromHandIgnoring(_)
-                    | Terms::RecruitOrEmployFromHand => About {
+                    | Terms::RecruitOrEmployFromHand
+                    | Terms::StrikeFromHand(_) => About {
                         detail: detail("put_in_play"),
                         ..a()
                     },

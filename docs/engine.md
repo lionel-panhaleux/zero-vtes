@@ -209,7 +209,10 @@ are exhaustive; `Effect::prevents` is classified in `family`'s own match
 (the one prevention class, never a list by hand; the host's
 `every_prevention_is_told` fails for one it has no arm for);
 `Release`, `TimedStat`, `Expiry` are enums indexing their
-tables; `limit_slot` matches every `Limit`.
+tables; `limit_slot` matches every `Limit`; `Engine::ability_terms_feasible`
+(`plays/abilities.rs`) matches every `Terms` variant; `found_in`
+(`crates/host/src/describe.rs`) matches every `Interrupt` and `Terms`
+variant exhaustively.
 
 **Enforced by tests over every definition** (unit tests in the engine's
 `--lib`, the rest under `crates/engine/tests/`):
@@ -219,7 +222,15 @@ tables; `limit_slot` matches every `Limit`.
   its family (a mode, an action card's mode, an ability, a rider, an `If`
   bonus, an `IfBleedSuccessful` body); a granted action's, what
   `Effect::granted` lists, or for another kind what its resolver,
-  stealth or declaration reads by name (the test's list by kind);
+  stealth or declaration reads by name (the test's list by kind); every
+  card and vampire rider's `(Hook, Effect)` pair is verified exhaustively
+  against its hook's dispatch site (`rider_resolves`, exhaustive on `Hook`);
+- `first_strike_follows_strike` (`cards/families.rs`): `Effect::FirstStrike`
+  follows `Effect::Strike` / `Effect::CommittedStrike` in every mode and
+  ability (`Side::set_strike` resets first strike);
+- `every_ability_terms_is_covered_by_ability_gate` (`plays/abilities.rs`):
+  every ability `Terms` in `DEFS`/`VAMPIRES` is gated by
+  `Engine::ability_terms_feasible`;
 - `abilities_changing_the_action_are_used_in_one` (same file): an
   ability's `Action` effect is offered in an action's windows only (a
   wake outside one has its own arm: Gracetius);
@@ -264,6 +275,9 @@ tables; `limit_slot` matches every `Limit`.
   `types[0]` (A–M / N–Z above 250 cards), and every crypt vampire sits in its
   alphabetical `cards/vampires/` shard (`a_c`–`s_z`), with only synthetic
   templates in `vampires/mod.rs`.
+- `immediate_placement_uses_place_now` (`tests/lint.rs`): `plays/effects.rs`
+  never calls `place_held`, and deferred `place_held` effects sit only on
+  cards whose printed text carries a deferred trigger (`rules-qa 21.1, 47.1`).
 - `circle_requirements_read_angelo_only_on_sanguinus_cards`
   (`tests/twda_round17.rs`): a circle requirement's `sanguinus` flag is
   the card's Sanguinus requirement, never on a vampire, and the circle
@@ -276,9 +290,12 @@ keys taken by random play) and their goldens (`tests/golden/`, DESIGN
 equivalent); `crates/env/tests/obs.rs` and `bots.rs` (nothing read beyond the
 legal view); `crates/host/tests/keys.rs` (no choice offered twice, a key
 per option); `crates/host/tests/events.rs` (each decision's view the
-last one with the events since applied, protocol.md §9). A refactor
-keeps the goldens and perft green without `GOLDEN_BLESS`; a bless names
-the moved seeds and decision ranges.
+last one with the events since applied, protocol.md §9);
+`crates/host/tests/full_pool.rs` (full-pool sweep dealing all `LIBRARY` and
+`CRYPT` cards across 20 5-player games for copy conservation, non-empty
+requests, `legal_view` non-leakage, and host event-reducer consistency). A
+refactor keeps the goldens and perft green without `GOLDEN_BLESS`; a bless
+names the moved seeds and decision ranges.
 
 **Enforced by scripts.** `scripts/rulings_v5.py --check
 data/rulings-v5.csv` (every ledger row across all `LIBRARY` + `CRYPT` cards
@@ -288,9 +305,6 @@ generators' `--check` (`gen_crypt.py`, `gen_library.py`, `gen_twda.py`).
 
 **Still convention** (recurring hazards no check enforces):
 
-- A `Rider`-family effect, or a shared one at a new hook: the families test
-  checks its position, not that the hook's site handles it; a site not
-  knowing it panics in a game (`apply_rider_effect`'s `unreachable!`).
 - A predicate meaningful on printed text: `holds` and `printed_holds` are
   two evaluators; `slots` checks where a requirement sits, not that both
   agree. Shared readings go through one helper (`ActionCtx::is_hunt` /
@@ -303,9 +317,6 @@ generators' `--check` (`gen_crypt.py`, `gen_library.py`, `gen_twda.py`).
 - A new seat number "until …" of another shape than `Seat::timed`
   (a flag, a grant consumed later) is a field with its reset at the line
   the card names, cited with its ruling.
-- Placement timing: `place_now` vs `place_held` is chosen per effect; the
-  test asserts the card in play is not `effect_only` and is out of the ash
-  heap (`AGENTS.md`).
 - "Only one" is checked twice by design: a mask from definition data as
   the card is played (`ActorWithout`, `TargetWithout`), a legal no-op as it
   resolves (`holds_its_name`).

@@ -1799,8 +1799,8 @@ mod tests {
         /// An ability declaring an action of this kind: its effects resolve
         /// as the action succeeds (`succeed`), read at its declaration.
         Granted(ActionKind),
-        /// A rider: the loop firing its hook.
-        Rider,
+        /// A rider: the loop firing its hook (`printed`: vampire text vs card).
+        Rider(super::super::Hook, bool),
         /// `If`'s bonus, read live for the rest of the action.
         If,
         /// `IfBleedSuccessful`'s body (`bleed_successful_effects`).
@@ -1814,9 +1814,425 @@ mod tests {
             At::ActionMode => allowed(At::Mode, f) || f == Success,
             At::Ability => matches!(f, Shared | Ability | Action | Combat | Vote | Marker),
             At::Granted(_) => unreachable!("read by `granted_resolves`"),
-            At::Rider => !matches!(f, Play | Combat | Vote | Success | Entry),
+            At::Rider(..) => !matches!(f, Play | Combat | Vote | Success | Entry),
             At::If => f == Action,
             At::BleedSuccessful => matches!(f, Shared | Success),
+        }
+    }
+
+    /// Effects handled by `Engine::apply_rider_effect` for any card hook that
+    /// delegates to it.
+    fn shared_card_rider_effect(e: Effect) -> bool {
+        use Effect as E;
+        matches!(
+            e,
+            E::HostMayUnlockForBlood(_)
+                | E::BurnSelf
+                | E::HostBurnsBloodOrBurnSelf { .. }
+                | E::ClearChosen
+                | E::ChosenGainsHostVotes
+                | E::AddCounter(_)
+                | E::ClearCounters
+                | E::RemoveCounter(_)
+                | E::BurnSelfWithoutCounters
+                | E::RemoveSelfWithoutCounters
+                | E::BurnSelfWithoutStored
+                | E::LockSelf
+                | E::AddHostBlood(_)
+                | E::DrawThenDiscardDown(_)
+        )
+    }
+
+    /// Exhaustive `(Hook, printed, Effect)` check: every hook variant names the
+    /// effects its dispatch site handles (and whether card riders fall through
+    /// to `apply_rider_effect`), so a new `Hook` does not compile until
+    /// classified and an unhandled `(Hook, Effect)` fails here instead of
+    /// panicking in a game.
+    fn rider_resolves(hook: super::super::Hook, printed: bool, e: Effect) -> bool {
+        use super::super::Hook as H;
+        use Effect as E;
+        let shared = !printed && shared_card_rider_effect(e);
+        match (hook, printed) {
+            (H::ActionAnnouncedAtTarget, true) => matches!(e, E::CoinFlipActionFails { .. }),
+            (H::ActionAnnouncedAtTarget, false) => false,
+            (H::ActionEnds, false) => shared,
+            (H::ActionEnds, true) => false,
+            (H::AllyOrRetainerEntersPlay(_), true) => matches!(e, E::MayAddHostBlood(_)),
+            (H::AllyOrRetainerEntersPlay(_), false) => false,
+            (H::AnyReferendumFailed, true) => matches!(e, E::PreyBurnsPool(_)),
+            (H::AnyReferendumFailed, false) => false,
+            (H::AnyReferendumPassed, false) => shared || matches!(e, E::HostBurnBlood(_)),
+            (H::AnyReferendumPassed, true) => false,
+            (H::BearerBurned, false) => matches!(
+                e,
+                E::BecomesRetainerOnBy { .. }
+                    | E::CountersToVanquisher { .. }
+                    | E::MayMoveOffBurnedBearer
+                    | E::SoulGemDraw
+            ),
+            (H::BearerBurned, true) => false,
+            (H::BearerVotedAgainstFailed, false) => matches!(e, E::AddHostBlood(_)),
+            (H::BearerVotedAgainstFailed, true) => false,
+            (H::BledSuccessfully, true) => matches!(e, E::ActingBurnsBloodOrLife(_)),
+            (H::BledSuccessfully, false) => false,
+            (H::ByEntersCombat, false) => shared,
+            (H::ByEntersCombat, true) => false,
+            (H::ByLeavesReady, false) => shared,
+            (H::ByLeavesReady, true) => false,
+            (H::ChosenMinionBlocked, false) => shared,
+            (H::ChosenMinionBlocked, true) => false,
+            (H::ClanActionSuccessful(_), false) => shared,
+            (H::ClanActionSuccessful(_), true) => false,
+            (H::CombatOpponentBurned, false) => matches!(e, E::MayAddHostBlood(_)),
+            (H::CombatOpponentBurned, true) => matches!(e, E::HostCounter(..)),
+            (H::CombatOpponentEvades, false) => matches!(e, E::AddHostBlood(_)),
+            (H::CombatOpponentEvades, true) => false,
+            (H::CombatOpponentLeftReady, false) => matches!(e, E::AddHostBlood(_)),
+            (H::CombatOpponentLeftReady, true) => matches!(
+                e,
+                E::MayGainPool(_) | E::MayHandSizeOncePerTurn(_) | E::TheirControllerBurnsPool(_)
+            ),
+            (H::CombatOpponentOfAnarchLeft, false) => {
+                matches!(e, E::AnarchControllerMayBloodToUncontrolled(_))
+            }
+            (H::CombatOpponentOfAnarchLeft, true) => false,
+            (H::CombatOpponentOfOwnClanLeft(_), false) => shared,
+            (H::CombatOpponentOfOwnClanLeft(_), true) => false,
+            (H::ContractHostLeaves, false) => matches!(e, E::GainPool(_)),
+            (H::ContractHostLeaves, true) => false,
+            (H::CorruptionBurnedInAction, false) => matches!(e, E::PreyBurnsPool(_)),
+            (H::CorruptionBurnedInAction, true) => false,
+            (H::DiscardPhase, false) => {
+                shared
+                    || matches!(
+                        e,
+                        E::DamageUnbledThisTurn { .. }
+                            | E::OtherReadyMinionDamaged(_)
+                            | E::PassesToSect(_)
+                            | E::PredatorTakesControl
+                            | E::TorporMassacre
+                    )
+            }
+            (H::DiscardPhase, true) => matches!(
+                e,
+                E::LockActor
+                    | E::OtherVampireBloodOrPool { .. }
+                    | E::PreyBelowCapacityVampireAndHostGainBlood(_)
+            ),
+            (H::EndOfTurn, false) => shared,
+            (H::EndOfTurn, true) => false,
+            (H::EntersPlay, true) => matches!(
+                e,
+                E::BindLocationOnEntry
+                    | E::BurnPool(_)
+                    | E::BurnsBloodOrIsBurnedOnEntry(_)
+                    | E::BuyTitleOnEntry(_)
+                    | E::ChooseCircleOnEntry
+                    | E::CryptSearchOnEntry { .. }
+                    | E::DisciplineMastersOnEntry(_)
+                    | E::DistributeToUncontrolled { .. }
+                    | E::DrawCryptOnEntry
+                    | E::EquipFromHandOnEntry(..)
+                    | E::GainPool(_)
+                    | E::NoEntryConviction
+                    | E::SearchLibraryOnEntry { .. }
+                    | E::SearchPowerOnEntry(..)
+                    | E::ToPredatorUntilYourUnlock
+            ),
+            (H::EntersPlay, false) => false,
+            (H::GainsEdgeAnew, false) => {
+                matches!(e, E::ControllerGivesCard | E::MayAddCounter)
+            }
+            (H::GainsEdgeAnew, true) => false,
+            (H::GehennaPlayed, false) => shared,
+            (H::GehennaPlayed, true) => matches!(
+                e,
+                E::GainEdge
+                    | E::GainPool(_)
+                    | E::GehennaPlayerBurnsPool(_)
+                    | E::HostBurnBlood(_)
+                    | E::MayUnlock { .. }
+                    | E::PreyBurnsPool(_)
+                    | E::UnlockHost
+            ),
+            (H::HostAboutToBleedRemembered, false) => {
+                matches!(e, E::BleedMod { .. } | E::BurnSelf)
+            }
+            (H::HostAboutToBleedRemembered, true) => false,
+            (H::HostActionAnnounced, false) => matches!(e, E::CoinFlipActionFails { .. }),
+            (H::HostActionAnnounced, true) => false,
+            (H::HostActionSuccessful | H::HostDirectedActionSuccessful, false) => shared,
+            (H::HostActionSuccessful | H::HostDirectedActionSuccessful, true) => false,
+            (H::HostAnnouncesAction, false) => {
+                shared || matches!(e, E::DamageHost(_) | E::HostBloodToBy(_))
+            }
+            (H::HostAnnouncesAction, true) => false,
+            (H::HostAttemptsBlock, true) => matches!(
+                e,
+                E::ActingNoCombatCardsRequiring(_) | E::ActingNoModifiersRequiring(_)
+            ),
+            (H::HostAttemptsBlock, false) => false,
+            (H::HostBecomesTitled(_), true) => matches!(e, E::PreyReadyTitledBurnBlood { .. }),
+            (H::HostBecomesTitled(_), false) => false,
+            (H::HostBlocked, false) => matches!(
+                e,
+                E::BlockerBurnsBlood { .. }
+                    | E::BlockerControllerBurnsPool(_)
+                    | E::BurnSelf
+                    | E::BurnSelfIfControllerBlocks
+                    | E::FramesBlocker
+                    | E::HostBurnBlood(_)
+                    | E::HostControllerBurnsPool(_)
+            ),
+            (H::HostBlocked, true) => matches!(
+                e,
+                E::BlockerBurnsBlood { .. }
+                    | E::BlockerControllerBurnsPool(_)
+                    | E::EnvironmentalDamageBeforeRange(_)
+                    | E::HostBurnBlood(_)
+                    | E::PreyAshToLibraryTop
+                    | E::SkipNextUnlock
+            ),
+            (H::HostBlocks, false) => matches!(
+                e,
+                E::ActingBurnsBloodOrLife(_)
+                    | E::AddHostBlood(_)
+                    | E::BlockedCombatRider(_)
+                    | E::BurnSelf
+            ),
+            (H::HostBlocks, true) => matches!(e, E::AddHostBlood(_)),
+            (H::HostBurnedOrToTorpor, false) => shared,
+            (H::HostBurnedOrToTorpor, true) => false,
+            (H::HostCombatEnded, false) => shared,
+            (H::HostCombatEnded, true) => false,
+            (H::HostEntersCombat, false) => shared || matches!(e, E::BurnHostMinion),
+            (H::HostEntersCombat, true) => {
+                matches!(e, E::DiscardAtRandom(_) | E::DrawThenDiscardDown(_))
+            }
+            (H::HostGainsTitle(_), true) => matches!(e, E::ReadyOfClanBurnBlood { .. }),
+            (H::HostGainsTitle(_), false) => false,
+            (H::HostIncapacitated | H::HostLeavesTorpor, false) => shared,
+            (H::HostIncapacitated | H::HostLeavesTorpor, true) => false,
+            (H::HostLeftReady, true) => {
+                matches!(e, E::BurnAllPox | E::DiscardAtRandom(_) | E::DiscardHand)
+            }
+            (H::HostLeftReady, false) => false,
+            (H::HostPlaysCard, false) => shared,
+            (H::HostPlaysCard, true) => matches!(e, E::RevealTopCancels { .. }),
+            (H::HostRecruitsOrEmploys, true) => matches!(e, E::MayUnlock { .. }),
+            (H::HostRecruitsOrEmploys, false) => false,
+            (H::HostRescuesYours, false) => shared,
+            (H::HostRescuesYours, true) => false,
+            (H::HostToTorpor, false) => {
+                shared
+                    || matches!(
+                        e,
+                        E::CountersToVanquisher { .. } | E::TheirControllerBurnsPool(_)
+                    )
+            }
+            (H::HostToTorpor, true) => matches!(
+                e,
+                E::DiscardAtRandom(_)
+                    | E::EachMethuselahBurnsPool(_)
+                    | E::TheirControllerBurnsPool(_)
+            ),
+            (H::InvestmentPlayed, false) => shared,
+            (H::InvestmentPlayed, true) => matches!(e, E::AddCounter(_)),
+            (H::LabelEntersPlay(_), false) => shared,
+            (H::LabelEntersPlay(_), true) => false,
+            (H::MasterDisciplineOnHostByMpa, true) => matches!(e, E::AddHostBlood(_)),
+            (H::MasterDisciplineOnHostByMpa, false) => false,
+            (H::MasterLocationEntersPlay, true) => matches!(e, E::UnlockHost),
+            (H::MasterLocationEntersPlay, false) => false,
+            (H::MasterPhaseEnd, false) => {
+                shared || matches!(e, E::HeldVampireToReadyAtCapacity | E::HostBurnBlood(_))
+            }
+            (H::MasterPhaseEnd, true) => false,
+            (H::MasterPhaseStart, false) => matches!(
+                e,
+                E::AddHostBlood(_)
+                    | E::BurnSelf
+                    | E::HostBurnsBloodOrIsBurned(_)
+                    | E::LockOldestOfClan(_)
+            ),
+            (H::MasterPhaseStart, true) => {
+                matches!(
+                    e,
+                    E::DiscardOfElseLockHost(_) | E::NamedOntoHostElseDamage { .. }
+                )
+            }
+            (H::MethuselahLosesEdge, true) => {
+                matches!(e, E::PeekEdgeLoserHand | E::UnlockHost)
+            }
+            (H::MethuselahLosesEdge, false) => false,
+            (H::MinionBurned, false) => matches!(e, E::MayLockForDisciplineSearch { .. }),
+            (H::MinionBurned, true) => false,
+            (H::MinionPhaseEnd, false) => shared,
+            (H::MinionPhaseEnd, true) => matches!(
+                e,
+                E::BurnHostCryptTopOut | E::HostBurnBlood(_) | E::LockHost
+            ),
+            (H::MinionPhaseStart, false) => shared,
+            (H::MinionPhaseStart, true) => false,
+            (H::NeighborVampireBurned, true) => matches!(e, E::AddHostBlood(_)),
+            (H::NeighborVampireBurned, false) => false,
+            (H::NonAnarchVampireActs, false) => shared,
+            (H::NonAnarchVampireActs, true) => false,
+            (H::OwnAnarchArrives, false) => shared,
+            (H::OwnAnarchArrives, true) => false,
+            (H::OwnAnarchCombatEnded, false) => matches!(e, E::MayBurnForNewCombat),
+            (H::OwnAnarchCombatEnded, true) => false,
+            (H::OwnBleedEnds, false) => matches!(e, E::BleedOutcomeCounters),
+            (H::OwnBleedEnds, true) => false,
+            (H::OwnBleedSuccessful, false) => matches!(
+                e,
+                E::BearerBloodIfBledPrey(_) | E::CountersFromOwnBleed(..) | E::PeekBledHandIfBearer
+            ),
+            (H::OwnBleedSuccessful, true) => matches!(
+                e,
+                E::DamageBledAnarchs(_)
+                    | E::GainPool(_)
+                    | E::HandSizeUntilDiscard(_)
+                    | E::PeekBledHandIfBearer
+                    | E::SkipNextUnlock
+                    | E::TargetSeatDiscardsAtRandom(_)
+                    | E::TransfersThisTurn(_)
+            ),
+            (H::OwnClanCombatEnded, true) => matches!(e, E::MayJoinCombat(..)),
+            (H::OwnClanCombatEnded, false) => false,
+            (H::OwnNonCamarillaSendsToTorpor, false) => matches!(e, E::MayLockForTorture),
+            (H::OwnNonCamarillaSendsToTorpor, true) => false,
+            (H::OwnReferendumFailed, false) => matches!(e, E::BurnSelf | E::GoToTorpor),
+            (H::OwnReferendumFailed, true) => matches!(e, E::GoToTorpor | E::StunHost),
+            (H::OwnReferendumPassed, false) => matches!(e, E::AddCounter(_)),
+            (H::OwnReferendumPassed, true) => matches!(e, E::HandSizeUntilUnlock(_)),
+            (H::OwnReferendumPassedAfterEffects, false) => matches!(e, E::AddHostBlood(_)),
+            (H::OwnReferendumPassedAfterEffects, true) => false,
+            (H::OwnVampireBlocked, false) => matches!(e, E::BurnActingMinion | E::BurnSelf),
+            (H::OwnVampireBlocked, true) => false,
+            (H::OwnVampireBurned, false) => matches!(e, E::CryptVampireToReady { .. }),
+            (H::OwnVampireBurned, true) => false,
+            (H::OwnVampireEntersInInfluence, false) => {
+                matches!(e, E::AddCounterForEnteringClan(_))
+            }
+            (H::OwnVampireEntersInInfluence, true) => false,
+            (H::OwnVampireInfluenced, false) => matches!(e, E::MayMakeAnarchForCounter),
+            (H::OwnVampireInfluenced, true) => false,
+            (H::OwnZombieBurned, false) => matches!(e, E::MayAddCounter),
+            (H::OwnZombieBurned, true) => false,
+            (H::PoliticalReferendumPassed, true) => {
+                matches!(e, E::HostBurnBlood(_) | E::PreyBurnsPool(_))
+            }
+            (H::PoliticalReferendumPassed, false) => false,
+            (H::PreyGainsPoolInMasterPhase, false) => matches!(e, E::MayGainPool(_)),
+            (H::PreyGainsPoolInMasterPhase, true) => false,
+            (H::PreyLosesPool, false) => shared,
+            (H::PreyLosesPool, true) => false,
+            (H::PreyOusted, false) => matches!(e, E::BurnSelf | E::GainPool(_)),
+            (H::PreyOusted, true) => false,
+            (H::ReadyMinionBurnedOrTorpor, false) => matches!(
+                e,
+                E::ControllerGainsPoolIfPrey(_)
+                    | E::HostageOnTorpor(..)
+                    | E::TheirControllerBurnsPool(_)
+            ),
+            (H::ReadyMinionBurnedOrTorpor, true) => false,
+            (H::SelfBurned, false) => matches!(e, E::ShuffleSourceIntoLibrary),
+            (H::SelfBurned, true) => false,
+            (H::SuccessfulHunt, false) => matches!(e, E::BurnSelf),
+            (H::SuccessfulHunt, true) => matches!(e, E::SkipNextUnlock),
+            (H::UniqueMinionBurned, false) => shared,
+            (H::UniqueMinionBurned, true) => false,
+            (H::UnlockPhase | H::UnlockPhaseEnd, false) => {
+                shared
+                    || matches!(
+                        e,
+                        E::ActiveBurnsPoolFixedX
+                            | E::ActiveChoosesVampireDamaged(_)
+                            | E::ActiveClanBurnsBloodElseLocked { .. }
+                            | E::AnarchMayHealHost
+                            | E::AnarchsBloodOrCamarillaAlliesBurn
+                            | E::AtCountersBurnAndGain { .. }
+                            | E::BurnBodyIfExcessCreated { .. }
+                            | E::BurnHostUnlessUnlockPaid
+                            | E::BurnOfCrowdedClan
+                            | E::BurnPool(_)
+                            | E::BurnPoolPerCounter
+                            | E::BurnPoolPerGehennaOrSelf
+                            | E::BurnPoolPerHuntingGround
+                            | E::BurnPoolTowardBurnSelf { .. }
+                            | E::BurnPoolUnlessBurnVampire { .. }
+                            | E::BurnSelfAtCounters(_)
+                            | E::BurnSelfIfActiveControlsReadyCapacityOrTitled(_)
+                            | E::BurnSelfUnlessPool(_)
+                            | E::ByBurnsBloodOrThisBurns(_)
+                            | E::ChooseCardDiscipline(..)
+                            | E::ControllerChoosesMinionDamaged(_)
+                            | E::ControllerChoosesVampireGainsBlood(_)
+                            | E::CounterToPool
+                            | E::CountersToChosenAsBlood
+                            | E::DamageHost(_)
+                            | E::DiscardOfElseLockHost(_)
+                            | E::GuessChosenForPool(_)
+                            | E::HandSeenByReadyClanControllers(..)
+                            | E::HostBloodToCapacity
+                            | E::HostBurnBlood(_)
+                            | E::HostBurnsBloodOrBurnedThenMoves(_)
+                            | E::HostBurnsBloodOrIsBurned(_)
+                            | E::HostBurnsBloodOrLifeElseTorpor(_)
+                            | E::HostBurnsBloodOrThisBurns(_)
+                            | E::HostControllerBurnsLibraryTop(_)
+                            | E::HostDamagesOwnReadyVampire(_)
+                            | E::HostGoesToTorpor
+                            | E::HostHuntingGroundBlood(..)
+                            | E::LockChosen
+                            | E::LockOrBurnPool(_)
+                            | E::LockOwnCopies
+                            | E::LockUnlessDiscard
+                            | E::MoveToYoungerLockedUnlessUnlockPaid
+                            | E::PoolOrAshCardsPerCounter
+                            | E::PoolOrBloodPerCounter
+                            | E::PoolOrRandomCardsPerCounter
+                            | E::PoolToCounter(_)
+                            | E::PredatorTakesControl
+                            | E::PreyBurnsPool(_)
+                            | E::PreyBurnsPoolPerTorpor
+                            | E::PreyPoolToController(_)
+                            | E::Purge { .. }
+                            | E::RetainerDwindlesElseFeeds
+                            | E::TortureBurnPool(_)
+                            | E::UnlockBurnPoolUnlessReady { .. }
+                    )
+            }
+            (H::UnlockPhase, true) => matches!(
+                e,
+                E::AddHostBlood(_)
+                    | E::BloodByPoolParity { .. }
+                    | E::BurnHostVampire
+                    | E::BurnOneHeld(_)
+                    | E::BurnPool(_)
+                    | E::BurnPoolOrNoTransfers(_)
+                    | E::ChooseBlockMark
+                    | E::HostBurnsConviction(..)
+                    | E::HostCounter(..)
+                    | E::OtherReadyImbuedDamaged(_)
+                    | E::OtherReadyMinionDamaged(_)
+                    | E::OtherReadyVampireDamaged(_)
+                    | E::PoxDamage(..)
+                    | E::PreyBurnsLibraryTopHostGainsIf { .. }
+                    | E::PreyChoosesMinionDamaged(_)
+                    | E::PreyPaysOrBurnsLocations(_)
+                    | E::UnlockDieRoll(..)
+            ),
+            (H::UnlockPhaseEnd, true) => false,
+            (H::VampireBlocked, false) => matches!(e, E::BurnActingMinion | E::ClearCounters),
+            (H::VampireBlocked, true) => false,
+            (H::VampireHuntsSuccessfully, false) => matches!(e, E::HunterBloodToCounters { .. }),
+            (H::VampireHuntsSuccessfully, true) => matches!(e, E::MarkHunterForHost),
+            (H::WouldDraw, false) => shared,
+            (H::WouldDraw, true) => false,
+            (H::WouldReplace, false) => shared,
+            (H::WouldReplace, true) => false,
         }
     }
 
@@ -1902,6 +2318,9 @@ mod tests {
                 self.checked += 1;
                 let sits = match at {
                     At::Granted(kind) => granted_resolves(kind, e),
+                    At::Rider(hook, printed) => {
+                        allowed(at, e.family()) && rider_resolves(hook, printed, e)
+                    }
                     at => allowed(at, e.family()),
                 };
                 if !sits {
@@ -2062,7 +2481,7 @@ mod tests {
                 w.ability(d.name, a);
             }
             for r in d.riders {
-                w.effects(d.name, At::Rider, r.effects);
+                w.effects(d.name, At::Rider(r.hook, false), r.effects);
             }
         }
         for v in VAMPIRES.iter() {
@@ -2070,7 +2489,7 @@ mod tests {
                 w.ability(v.name, a);
             }
             for r in v.riders {
-                w.effects(v.name, At::Rider, r.effects);
+                w.effects(v.name, At::Rider(r.hook, true), r.effects);
             }
         }
         assert!(w.checked > 2500, "{} effects walked", w.checked);
@@ -2120,6 +2539,45 @@ mod tests {
             }
         }
         assert!(checked > 50, "{checked} action effects walked");
+        assert!(failures.is_empty(), "{}", failures.join("\n"));
+    }
+
+    // `Side::set_strike` resets first strike: `Effect::FirstStrike` before
+    // `Effect::Strike` / `Effect::CommittedStrike` in the same mode or ability
+    // is silently lost (Meat Hook [POT]).
+    #[test]
+    fn first_strike_follows_strike() {
+        let mut failures = Vec::new();
+        let mut checked = 0;
+        let mut check = |name: &str, effects: &[Effect]| {
+            let strike_pos = effects
+                .iter()
+                .rposition(|e| matches!(e, Effect::Strike(_) | Effect::CommittedStrike(_)));
+            let first_pos = effects.iter().position(|e| *e == Effect::FirstStrike);
+            if let (Some(s), Some(f)) = (strike_pos, first_pos) {
+                checked += 1;
+                if f < s {
+                    failures.push(format!("{name}: FirstStrike at {f} before strike at {s}"));
+                }
+            }
+        };
+        for d in DEFS.iter() {
+            for m in d.modes {
+                check(d.name, m.effects);
+            }
+            for a in d.abilities {
+                check(d.name, a.effects);
+            }
+        }
+        for v in VAMPIRES.iter() {
+            for a in v.abilities {
+                check(v.name, a.effects);
+            }
+        }
+        assert!(
+            checked > 0,
+            "expected modes/abilities with Strike + FirstStrike"
+        );
         assert!(failures.is_empty(), "{}", failures.join("\n"));
     }
 }

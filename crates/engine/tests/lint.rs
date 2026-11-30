@@ -830,3 +830,119 @@ fn vampires_shards_match_alphabetical_range() {
         VAMPIRES.len() + MERGED.len()
     );
 }
+
+/// "Put this card on … / in play" enters play immediately via `place_now`;
+/// `place_held` (effect-only stand-in after the card reached the ash heap) is
+/// only for deferred placement (after combat, on a strike hit, on action or
+/// referendum success, on block/no-block) and never called from
+/// `plays/effects.rs` (docs/engine.md §2–3; rules-qa 21.1, 47.1).
+#[test]
+fn immediate_placement_uses_place_now() {
+    use zvtes::cards::{defs::DEFS, Effect};
+    use zvtes::library::LIBRARY;
+
+    let mut bad_calls = Vec::new();
+    for (file, src) in engine_sources() {
+        if file != "plays/effects.rs" {
+            continue;
+        }
+        let code = src.split("#[cfg(test)]").next().unwrap_or(&src);
+        for (n, line) in code.lines().enumerate() {
+            let line = line.split("//").next().unwrap_or("");
+            if line.contains("place_held") {
+                bad_calls.push(format!("{file}:{}: {}", n + 1, line.trim()));
+            }
+        }
+    }
+    assert!(
+        bad_calls.is_empty(),
+        "place_held called during immediate card resolution in plays/effects.rs:\n{}",
+        bad_calls.join("\n")
+    );
+
+    let is_deferred_place = |e: &Effect| {
+        matches!(
+            e,
+            Effect::PutOnOpponentOnHit { .. }
+                | Effect::PutOnOpponentAfterCombat { .. }
+                | Effect::PutOnActorAfterCombat
+                | Effect::PutOnActorIfBleedSuccessful
+                | Effect::PutOnActorIfHuntSuccessful
+                | Effect::PutOnRecruitedIfSuccessful { .. }
+                | Effect::PutOnEquippedIfSuccessful
+                | Effect::PutOnCallingIfPasses(_)
+                | Effect::PutOnActorIfNoBlock
+                | Effect::PutOnActingIfBlocks
+                | Effect::PutInPlayIfNarrowPass(_)
+                | Effect::PutOnActorIfOpposingNotReadyAfterCombat
+                | Effect::PutOnOpponentAtRoundEndIfMore
+                | Effect::PutOnSelfAsStrikeResolves
+        )
+    };
+    let deferred_triggers = [
+        "strike:",
+        "as a hand strike",
+        "after combat",
+        "at the end of",
+        "is successful",
+        "referendum passes",
+        "if this vampire blocks",
+        "does not block",
+    ];
+    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/src/cards/defs");
+    let mut doc_by_name = std::collections::HashMap::new();
+    for (_, src) in rs_files(dir) {
+        let lines: Vec<&str> = src.lines().collect();
+        for (i, line) in lines.iter().enumerate() {
+            if !(line.starts_with("pub static ") && line.contains(": CardDef = ")) {
+                continue;
+            }
+            let mut j = i;
+            let mut comments = Vec::new();
+            while j > 0 && lines[j - 1].trim_start().starts_with("//") {
+                j -= 1;
+                comments.push(lines[j].trim_start().trim_start_matches('/').trim());
+            }
+            comments.reverse();
+            let name = lines[i..]
+                .iter()
+                .take_while(|l| **l != "};")
+                .find_map(|l| l.trim().strip_prefix("name: \""))
+                .and_then(unescape_quoted);
+            if let Some(name) = name {
+                doc_by_name.insert(name, comments.join(" ").to_ascii_lowercase());
+            }
+        }
+    }
+
+    let mut bad_defs = Vec::new();
+    let mut checked = 0usize;
+    for d in DEFS.iter() {
+        let uses_deferred = d
+            .modes
+            .iter()
+            .any(|m| m.effects.iter().any(is_deferred_place));
+        if !uses_deferred {
+            continue;
+        }
+        checked += 1;
+        let text = doc_by_name.get(d.name).map(String::as_str).unwrap_or("");
+        let has_trigger = deferred_triggers.iter().any(|t| text.contains(t));
+        let is_lib = LIBRARY.iter().any(|c| c.name == d.name);
+        if !is_lib || !has_trigger {
+            bad_defs.push(format!(
+                "{}: uses deferred place_held effect without deferred trigger in printed text",
+                d.name
+            ));
+        }
+    }
+    assert!(
+        checked > 20,
+        "expected >20 deferred placement cards, got {checked}"
+    );
+    assert!(
+        bad_defs.is_empty(),
+        "immediate \"Put this card on/in play\" card using place_held instead of place_now:\n{}",
+        bad_defs.join("\n")
+    );
+}

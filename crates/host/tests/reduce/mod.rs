@@ -94,6 +94,7 @@ impl Table {
             Zone::Library | Zone::Crypt => true,
             Zone::Hand => Some(r.seat) != self.v.viewer && !self.open.contains(&r.seat),
             Zone::Uncontrolled => r.on.is_none() && Some(r.seat) != self.v.viewer,
+            Zone::Research => Some(r.seat) != self.v.viewer,
             _ => false,
         }
     }
@@ -198,6 +199,7 @@ impl Table {
                     Zone::Crypt => &mut seat.crypt,
                     Zone::AshHeap => &mut seat.ash_heap,
                     Zone::Removed => &mut seat.removed,
+                    Zone::Research => &mut seat.research,
                     Zone::Limbo => &mut seat.limbo,
                     _ => return None,
                 };
@@ -399,6 +401,7 @@ impl Table {
                     Zone::Crypt => &mut seat.crypt,
                     Zone::AshHeap => &mut seat.ash_heap,
                     Zone::Removed => &mut seat.removed,
+                    Zone::Research => &mut seat.research,
                     Zone::Limbo => &mut seat.limbo,
                     _ => return,
                 };
@@ -417,6 +420,7 @@ impl Table {
             &mut gone.hand,
             &mut gone.ash_heap,
             &mut gone.removed,
+            &mut gone.research,
             &mut gone.limbo,
         ] {
             z.clear();
