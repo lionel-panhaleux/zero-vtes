@@ -19,10 +19,10 @@ them:
    2026-10-14: the in-browser wasm engine removed, Succubus Club's with
    it).
 2. **Per-seat API (3.0.0)**: 2–5 seats supporting `human`, `external_agent`,
-   and named bot tiers (`neophyte`, `ancilla`, `elder`, `network`), plus
-   live/delayed public spectators (`GameState::public_view()`), behind
-   one-time per-seat claim codes (`POST /games/{game}/claim`) and the
-   3.0.0 redaction audit.
+   and bots (`network` plus built-in scripted profiles; single strongest neural
+   bot only, no weaker tiers — owner, 2026-12-01), plus live/optional-delay
+   public spectators (`GameState::public_view()`), behind one-time per-seat
+   claim codes (`POST /games/{game}/claim`) and the 3.0.0 redaction audit.
 3. **Domain**: `engine.krcg.org`.
 4. **Game records in Postgres** on frankfurt, backed up nightly.
 5. **Retention**: games kept 2 years for training, as the client's
@@ -163,10 +163,8 @@ Weights come as a `.zvp` file (`python -m train.export`);
 equal, so a change to `Policy.forward` that `crates/policy` lacks fails
 it. A checkpoint older than the observation's features still loads but
 plays off its training. `scripts/export_onnx.py` is the ONNX export
-check. The server's neural profiles are `zvtes_policy::profiles::PROFILES`:
-`neophyte` (temperature 1.5, no nudges), `ancilla` (temperature 0.85, trained
-nudges), `elder` (temperature 0.5, trained nudges), and `network`
-(temperature 0.5, trained nudges, kept for existing tools and records); the
+check. The server's neural profile is `zvtes_policy::profiles::PROFILES`
+(`network`, temperature 0.5 + trained nudges; no lower-grade bot tiers); the
 scripted bots (`zvtes_env::bots`) are the host's `BUILT_IN` profiles.
 
 ## The server

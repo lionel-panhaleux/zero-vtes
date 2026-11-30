@@ -108,8 +108,7 @@ pub enum Player {
         settings: Settings,
     },
     /// A bot, by profile name: one the host offers (`/version` lists them):
-    /// named tiers (`neophyte`, `ancilla`, `elder`), `network`, or a scripted
-    /// style (`aggro_bleed`, `wall`, `random`).
+    /// `network`, or a scripted style (`aggro_bleed`, `wall`, `random`).
     Bot { profile: String },
     /// An external agent playing over the same WebSocket protocol with its own
     /// one-time claim code and seat token, recorded as `external_agent`.

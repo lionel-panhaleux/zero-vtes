@@ -86,7 +86,7 @@ avoiding local MPS shape-compilation overhead.
 | Stage 0 (`B1`–`B5` ablations) | Local Apple M6 (32 GB) | Five 200-iter runs on 5-archetype `bench` (*Rush, Star, Vote, Wall, S&B*) + 0-training `B5` test | ~3.75h/run (~19h) | `€0` | Each kept lever beats `p18` beyond `2 SE` on its target metric (`decks.rs` unseen transfer, `waste` takedowns/sculpting). |
 | Stage 1 (`p21` scaling) | 1x RTX 5090 / L40S | Full TWDA + precons, `d=256, L=4` + winning `B1`–`B4` (~70M dec) | ~12–15h | `~€8–€12` | Unseen TWDA VP share `0.18 -> >= 0.22`; Rush VP share `0.14 -> >= 0.20`. |
 | Stage 2 (`p22` league + Reanalyze) | 1x RTX 5090 / L40S | Archetype exploiters + `NashPG` KL + distilled `B5` combat targets + beta games (~180M dec) | ~30–35h | `~€20–€28` | Beats `p21` decisively; strong `humanset` gain on actions, crypt draws, and combat entry. |
-| Stage 3 (`p23` hardening & tiers) | 1x RTX 5090 / L40S | Broader beta harvest (`--starts` / `--bc`) + export *Neophyte / Ancilla / Elder* profiles | ~30–35h | `~€20–€28` | Clears the Human-Level Proof Gate below (**total: `~€48–€68`**, `< €100`). |
+| Stage 3 (`p23` hardening) | 1x RTX 5090 / L40S | Broader beta harvest (`--starts` / `--bc`) + export single strongest `network` profile | ~30–35h | `~€20–€28` | Clears the Human-Level Proof Gate below (**total: `~€48–€68`**, `< €100`). |
 
 ## 4. The "convincing human-level" Proof Gate
 

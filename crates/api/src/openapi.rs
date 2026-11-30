@@ -41,9 +41,8 @@ fn version() -> Value {
         "tags": ["Server"],
         "summary": "Versions, bots and limits",
         "description": "The protocol version, the engine commit, the bot profiles a seat \
-            may name (named tiers `neophyte`, `ancilla`, `elder` and `network` for the \
-            trained policy; `aggro_bleed`, `wall` and `random` scripted) and the server's \
-            limits.",
+            may name (`network` for the trained policy; `aggro_bleed`, `wall` and `random` \
+            scripted) and the server's limits.",
         "operationId": "version",
         "responses": {"200": ok("The server's versions and limits.", json!({
             "type": "object",
@@ -73,7 +72,7 @@ fn version() -> Value {
             },
             "example": {
                 "protocol": "3.0.0", "engine": "331ce66d7d55",
-                "profiles": ["aggro_bleed", "wall", "random", "neophyte", "ancilla", "elder", "network"],
+                "profiles": ["aggro_bleed", "wall", "random", "network"],
                 "weights": "b9035931a5276ec68d7c8c03b516861df8502d475a670579b9615cdc6c870d65",
                 "limits": {"seats": [2, 5], "humans": [1, 5], "time_limit": 200,
                     "idle_timeout": 1800, "games_per_hour": 30},

@@ -13,9 +13,8 @@ hardening, and per-window stops (historical `1.x`/`2.x` records continue
 to deserialize and replay intact):
 
 - **Multi-human `POST /games` & one-time claim handshake**: 2–5 seats
-  (previously 2–6), 1–5 interactive seats (`human` or `external_agent`,
-  recording `By::ExternalAgent`), plus named neural bot tiers (`neophyte`,
-  `ancilla`, `elder`, alongside `network`). `POST /games` returns
+  (previously 2–6) and 1–5 interactive seats (`human` or `external_agent`,
+  recording `By::ExternalAgent`). `POST /games` returns
   `CreatedGame` (`{game, seats: [{seat, claim}], spectator_token, dealt}`)
   and each interactive seat exchanges its one-time claim at
   `POST /games/{game}/claim` for a private WebSocket `token` (409 on

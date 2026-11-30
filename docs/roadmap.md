@@ -52,6 +52,8 @@ multi-human wire contract once before touching either frontend.
 | RNG and turn snapshots | Pure-Rust zero-dep keyed `ChaCha8` sub-streams + per-turn compressed JSON `Entry::Checkpoint` | `ChaCha8` (128-bit hex seed) keeps `crates/engine` zero-dep, spans 60–90 card libraries, and resists state inversion in multi-human play; Unlock-boundary `Entry::Checkpoint` via optional `snapshot` `serde` feature (`#[serde(default)]`) survives additive `GameState` edits and loses at most one turn on divergence. |
 | Monolith sharding | `cards/defs/` by primary `CardType` (A–M/N–Z above 250), `cards/vampires/` alphabetical, `cards/` vocabulary/queries/eval, `plays/`, `draws/`, `actions/`, and `combat/` by responsibility | Co-locates shared card mechanics (~13 files of 3–9k LOC in `defs/`), keeps uniform ~5k LOC vampire shards, separates `Interrupt` definitions/dispatch from draws/search, and isolates card AST types, actions, and combat for snapshot `serde` derives and `defs.json` export without changing crate exports. |
 | `zvtes-web` topology | Monorepo (`web/` + `sdk/ts/` for `@krcg/zvtes-client`) | Shares `crates/api/protocol.ts`, `mise.toml` (`node = "24"`), CI, and `deploy/` atomically while keeping `@krcg/zvtes-client` publishable for external platforms. |
+| Bot difficulty tiers | Dropped (single strongest `network` bot only; owner, 2026-12-01) | Current model is not fit for tiering and weaker artificial bots add little table value; focus exclusively on making the single `network` bot as strong as possible for the foreseeable future. |
+| Spectator delay | Optional (`spectator_delay` defaults to `None` / live zero-delay; owner, 2026-12-01) | Casual games (friends watching) and tournament judge intervention need live zero-delay views; keep delay opt-in for future competitive play. |
 
 ## Stage 1: Core engine, rulings audit, replay resilience, and API
 
@@ -92,11 +94,11 @@ multi-human wire contract once before touching either frontend.
 ### 1.3 Turnkey Engine-as-a-Service API (`Protocol 3.0.0`) and developer surfaces
 
 - **Multi-human room and claim lifecycle (`3.0.0`)**: `POST /games` supports
-  2–5 seats (`human`, named bot tiers *Neophyte / Ancilla / Elder*, or
-  `external_agent`), issuing one-time per-seat `claim` codes (so room creators
-  never see other humans' seat tokens) plus public/delayed spectator tokens;
-  games run until *all* humans are ousted; `sc-bot.krcg.org` updates in
-  lockstep while `Replay` keeps reading `1.x`/`2.x` records.
+  2–5 seats (`human`, `bot`, or `external_agent`), issuing one-time per-seat
+  `claim` codes (so room creators never see other humans' seat tokens) plus
+  live/optional-delay public spectator tokens; games run until *all* humans are
+  ousted; `sc-bot.krcg.org` updates in lockstep while `Replay` keeps reading
+  `1.x`/`2.x` records.
 - **Redaction and guidance audit (`3.0.0`)**: close `PlayCtx::named`, `limbo`,
   `ActionView.card`, and "waiting on seat X" tells; formalize *Guidance vs.
   Advantage* in `docs/protocol.md` §8 plus per-seat **Window Stops / Auto-Pass

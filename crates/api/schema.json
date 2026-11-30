@@ -4837,7 +4837,7 @@
           ]
         },
         {
-          "description": "A bot, by profile name: one the host offers (`/version` lists them):\nnamed tiers (`neophyte`, `ancilla`, `elder`), `network`, or a scripted\nstyle (`aggro_bleed`, `wall`, `random`).",
+          "description": "A bot, by profile name: one the host offers (`/version` lists them):\n`network`, or a scripted style (`aggro_bleed`, `wall`, `random`).",
           "type": "object",
           "properties": {
             "profile": {

@@ -27,8 +27,7 @@ Version **3.0.0**. The types: the models of the
 
 - A **game** has 2 to 5 seats in seating order (0, 1, …), each a `human`,
   an `external_agent`, or a `bot` (at least one interactive seat: `human`
-  or `external_agent`). Named bot tiers (`neophyte`, `ancilla`, `elder`,
-  plus `network`) run the served neural policy at distinct temperatures;
+  or `external_agent`). `network` runs the served neural policy;
   scripted profiles (`aggro_bleed`, `wall`, `random`) remain built in.
   A game of 2 seats plays VEKN's two-player variant: a contested vampire
   stays in play and acts (a `contested` marker, its contest cost, 1 pool
@@ -878,7 +877,7 @@ its strikes, then ended; every card `resolved` or `canceled` told played
 |---|---|
 | `GET /docs` | the API reference: this document, the routes and the types (its test requests are reads only) |
 | `GET /openapi.json`, `/schema.json`, `/protocol.ts` | the API reference's document, and the types as JSON Schema and TypeScript |
-| `GET /version` | protocol, engine commit, bot profiles offered (`neophyte`, `ancilla`, `elder`, `network`, plus built-ins), the neural policy weights' SHA-256 (`weights`, null without one), limits (`seats: [2, 5]`, `humans: [1, 5]`, time limit, idle timeout, games per hour) |
+| `GET /version` | protocol, engine commit, bot profiles offered (`network` plus built-ins), the neural policy weights' SHA-256 (`weights`, null without one), limits (`seats: [2, 5]`, `humans: [1, 5]`, time limit, idle timeout, games per hour) |
 | `GET /catalog` | the decklists the engine ships, `[name, list]`; `?seats=2`: VEKN's suggested 2-player decklists (the variant's, §1) |
 | `GET /catalog/decks` | what each of `GET /catalog`'s decks is, in its order (`CatalogDeck`): its `name`, `title` (the deck's own name: `name` without its ` (set)`, `Hecata`, or a tournament winner's ` (event, date)`), `kind` (`precon`: the V5 precons, the anniversary and Sabbat V5 decks; `starter`: a New Blood mini-starter, a half deck; `twda`: a tournament-winning deck), `list`, and a `twda` deck's `twda` id, `event` and `date` (`YYYY-MM-DD`) |
 | `GET /catalog/taught` | the decks the bot plays worst: the training line's measure of the served weights on the catalog's tournament-winning decks (`TaughtDecks`): `weights` (`GET /version`'s), `engine`, `measured` (a day), `measure` (how, one line), `decks` the lowest VP share first, each its catalog `name`, its `title` (the deck's own name: `name` without ` (event, date)`), `list`, `twda` id, `event`, `date`, `games`, `wins`, `vp` (a game), `vp_share` (0.25 even at four seats). 404 while the served weights have no measure |
