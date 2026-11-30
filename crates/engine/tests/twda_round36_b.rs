@@ -907,6 +907,42 @@ fn alternate_personality_failed_action_opens_after_resolution() {
     assert_eq!(e.last_outcome, Some(zvtes::actions::Outcome::Failed));
 }
 
+/// Alternate Personality: burning the controller's last pool on tails ousts
+/// them immediately instead of leaving a living seat at 0 pool.
+#[test]
+fn alternate_personality_tails_ousts_at_one_pool() {
+    let mut ousted = false;
+    for seed in 0..16 {
+        let mut e = Engine::bare_seeded(seed, 3);
+        e.state.seats[0].pool = 1;
+        e.state.seats[1].pool = 10;
+        e.state.seats[2].pool = 10;
+        e.state.turn = 4;
+        let m = e.add_minion(SeatId(0), of_clan("Malkavian", 0), 4, false);
+        e.add_minion(SeatId(0), of_clan("Brujah", 0), 4, false);
+        e.add_minion(SeatId(1), of_clan("Brujah", 1), 4, false);
+        e.add_minion(SeatId(2), of_clan("Ventrue", 0), 4, false);
+        in_play(
+            &mut e,
+            1,
+            "Malkavian Derangement: Alternate Personality",
+            Some(m),
+        );
+        pick(&mut e, bleed(m));
+        let req = request(&mut e);
+        if e.state.seats[0].pool == 0 {
+            assert!(
+                e.state.seats[0].ousted,
+                "burning last pool on tails ousts seat 0"
+            );
+            assert_ne!(req.seat, SeatId(0));
+            ousted = true;
+            break;
+        }
+    }
+    assert!(ousted, "expected a tails seed to burn seat 0's last pool");
+}
+
 // ---- Masters: master_b ------------------------------------------------------
 
 /// Nosferatu Hosting: a master phase action spent to look at one of

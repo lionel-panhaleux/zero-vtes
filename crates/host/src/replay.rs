@@ -23,8 +23,35 @@ use zvtes_api::{Player, Seat};
 use crate::deck::Resolved;
 use crate::describe::{self, EngineNames};
 use crate::numbering::Decks;
-use crate::session::{deal, Next, Session, Taken};
+use crate::session::{deal, deal_legacy, Next, Session, Taken};
 use crate::view::Viewer;
+
+/// Maximum consecutive `Choice::Pass` steps tested when imputing a newly added
+/// optional window absent at the record's version.
+const MAX_IMPUTE_PASSES: usize = 8;
+
+/// An Unlock-boundary checkpoint recorded at the start of `turn`.
+#[derive(Clone, Debug)]
+pub struct Checkpoint {
+    pub turn: u32,
+    pub decision: u64,
+    pub state: String,
+}
+
+/// A Turn `T+1` resync performed from an `Entry::Checkpoint`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Resync {
+    pub turn: u32,
+    pub decision: u64,
+}
+
+/// One step resolved by [`Reader::next_step`].
+#[derive(Clone, Copy, Debug)]
+pub struct Picked {
+    pub option: usize,
+    pub imputed: bool,
+    pub taken: Option<usize>,
+}
 
 /// A decision as recorded: its number, seat, option and key, the window
 /// and the position's digest (records from 2.4.0).
@@ -76,9 +103,12 @@ pub struct Replay {
     time_limit: Option<u32>,
     decks: Vec<Resolved>,
     pub decisions: Vec<Recorded>,
+    pub checkpoints: Vec<Checkpoint>,
     /// Seat names (the human's as recorded) and the seats a human played.
     pub names: Vec<String>,
     pub humans: Vec<Seat>,
+    /// Played on an engine before 2.42.0 (single-stream SplitMix64).
+    legacy_rng: bool,
     /// Played on an engine before rules-qa 73.8, which elided the block
     /// windows offering only attempts that cannot reach the stealth: read
     /// past them (`Replay::elided`), as the record reads further so.
@@ -235,11 +265,24 @@ impl Replay {
             .map_err(|e| format!("{e:?}"))?;
         let seed = spec.seed.ok_or("a record without its seed")?;
         let mut decisions: Vec<Recorded> = Vec::new();
+        let mut checkpoints: Vec<Checkpoint> = Vec::new();
         for (i, entry) in record.entries.iter().enumerate() {
             match entry {
                 Entry::Decision { .. } => decisions.extend(Recorded::of(i, entry)),
+                Entry::Checkpoint {
+                    turn,
+                    decision,
+                    state,
+                } => checkpoints.push(Checkpoint {
+                    turn: *turn,
+                    decision: *decision,
+                    state: state.clone(),
+                }),
                 // The game went on from `to`: what followed is taken back.
-                Entry::Undo { to, .. } => decisions.retain(|d| d.decision < *to),
+                Entry::Undo { to, .. } => {
+                    decisions.retain(|d| d.decision < *to);
+                    checkpoints.retain(|c| c.decision <= *to);
+                }
                 Entry::Settings { .. }
                 | Entry::Refused { .. }
                 | Entry::Feedback { .. }
@@ -251,11 +294,13 @@ impl Replay {
             time_limit: spec.time_limit,
             decks,
             decisions,
+            checkpoints,
             names: spec.seats.iter().map(|s| s.name.clone()).collect(),
             humans: (0..spec.seats.len())
                 .filter(|&i| matches!(spec.seats[i].player, Player::Human { .. }))
                 .map(|i| i as Seat)
                 .collect(),
+            legacy_rng: before(&record.protocol, (2, 42)),
             elides: false,
             reopens: before(&record.protocol, (1, 9)),
             then: Then::of(&record.protocol),
@@ -289,12 +334,16 @@ impl Replay {
                 e.choose(pass);
                 continue;
             }
-            match reader.next(&e, &req) {
-                Some(Ok(i)) => e.choose(i),
+            match reader.next_step(&e, &req) {
+                Some(Ok(p)) => {
+                    e.choose(p.option);
+                    if !p.imputed {
+                        n += 1;
+                        consumed = reader.position();
+                    }
+                }
                 _ => break,
             }
-            n += 1;
-            consumed = reader.position();
         }
         // The game goes on from here as any other (`Start::position`).
         e.short_declines = None;
@@ -305,7 +354,11 @@ impl Replay {
     /// The game as dealt, keeping its elided Passes for the reader
     /// (`Engine::elided_passes`).
     pub fn deal(&self) -> Engine {
-        let mut e = deal(self.seed, self.time_limit, &self.decks);
+        let mut e = if self.legacy_rng {
+            deal_legacy(self.seed, self.time_limit, &self.decks)
+        } else {
+            deal(self.seed, self.time_limit, &self.decks)
+        };
         e.elided_passes = Some(Vec::new());
         if self.reopens {
             e.short_declines = Some(Vec::new());
@@ -439,10 +492,26 @@ impl Reader<'_> {
     /// recorded index among several alike). `None` when the record ends;
     /// an error when no option is it (the rules changed).
     pub fn next(&mut self, e: &Engine, req: &DecisionRequest) -> Option<Result<usize, String>> {
+        self.next_step(e, req).map(|r| r.map(|p| p.option))
+    }
+
+    /// Like [`Reader::next`], returning whether an optional newly-added window
+    /// was resolved by generic `Pass`-imputation (`Picked::imputed`).
+    pub fn next_step(
+        &mut self,
+        e: &Engine,
+        req: &DecisionRequest,
+    ) -> Option<Result<Picked, String>> {
         if let Some(k) = self.deferred_pass(req) {
             self.taken = k;
             let d = &self.replay.decisions[k];
-            return Some(recorded_option(e, req, d, self.replay.then));
+            return Some(
+                recorded_option(e, req, d, self.replay.then).map(|option| Picked {
+                    option,
+                    imputed: false,
+                    taken: Some(k),
+                }),
+            );
         }
         // Before rules-qa 82.1, an attempt failed short of the stealth
         // reopened the block window at the acting Methuselah, the seats
@@ -508,16 +577,54 @@ impl Reader<'_> {
                 self.next += 1;
             }
         }
+        let saved_next = self.next;
+        let saved_deferred = self.deferred.clone();
         self.reordered(e, req);
         let rest = self.replay.decisions.get(self.next..).unwrap_or_default();
         match past(e, req, rest) {
             Ok(n) => self.next += n,
-            Err(why) => return Some(Err(why)),
+            Err(why) => {
+                if let Some(d) = self.replay.decisions.get(saved_next) {
+                    if let Some(pass) = impute_pass(e, req, d) {
+                        self.next = saved_next;
+                        self.deferred = saved_deferred;
+                        return Some(Ok(Picked {
+                            option: pass,
+                            imputed: true,
+                            taken: None,
+                        }));
+                    }
+                }
+                return Some(Err(why));
+            }
         }
         let d = self.replay.decisions.get(self.next)?;
-        self.taken = self.next;
-        self.next += 1;
-        Some(recorded_option(e, req, d, self.replay.then))
+        match recorded_option(e, req, d, self.replay.then) {
+            Ok(option) => {
+                let taken = self.next;
+                self.taken = taken;
+                self.next += 1;
+                Some(Ok(Picked {
+                    option,
+                    imputed: false,
+                    taken: Some(taken),
+                }))
+            }
+            Err(why) => {
+                if let Some(target) = self.replay.decisions.get(saved_next) {
+                    if let Some(pass) = impute_pass(e, req, target) {
+                        self.next = saved_next;
+                        self.deferred = saved_deferred;
+                        return Some(Ok(Picked {
+                            option: pass,
+                            imputed: true,
+                            taken: None,
+                        }));
+                    }
+                }
+                Some(Err(why))
+            }
+        }
     }
 
     /// The deferred pass of the seat `req` asks in its window, if it is
@@ -738,6 +845,41 @@ pub struct Read {
     /// The record's entry it took (its index in `entries`): not the n-th
     /// decision entry, Passes read past and undos taken back between.
     pub entry: Option<usize>,
+    /// True when `Choice::Pass` was auto-imputed on an optional window absent
+    /// at the record's version (excluded from BC imitation loss).
+    pub imputed: bool,
+}
+
+/// Speculatively checks if passing this optional window (up to
+/// `MAX_IMPUTE_PASSES` consecutive passes) reaches the exact next recorded
+/// `(seat, window, ChoiceKey, digest)`.
+fn impute_pass(e: &Engine, req: &DecisionRequest, d: &Recorded) -> Option<usize> {
+    if d.choice.kind == zvtes_api::ids::OptionKind::Unknown {
+        return None;
+    }
+    let want_window = d.window?;
+    let want_digest = d.digest.as_deref()?;
+    let pass = req.options.iter().position(|o| *o == Choice::Pass)?;
+    let mut sim = e.clone();
+    sim.notes = None;
+    sim.short_declines = None;
+    sim.elided_passes = None;
+    sim.choose(pass);
+    for _ in 0..MAX_IMPUTE_PASSES {
+        let game::Step::Decision(next_req) = sim.run() else {
+            return None;
+        };
+        if next_req.seat.0 == d.seat
+            && crate::ids::window(next_req.window) == want_window
+            && crate::digest::digest(&sim) == want_digest
+            && offered(&sim, &next_req, d)
+        {
+            return Some(pass);
+        }
+        let next_pass = next_req.options.iter().position(|o| *o == Choice::Pass)?;
+        sim.choose(next_pass);
+    }
+    None
 }
 
 /// What reading a record comes to next.
@@ -770,14 +912,18 @@ pub struct Replayer {
     dealt: Decks,
     known: zvtes_text::Names<'static>,
     pending: Option<usize>,
+    last_resync_turn: u32,
 }
 
 impl Replayer {
     pub fn new(record: &GameRecord) -> Result<Replayer, String> {
         let replay = Replay::new(record)?;
         let agents = (0..replay.seats()).map(|_| None).collect();
-        let mut session =
-            Session::new(replay.seed, replay.time_limit, replay.decks.clone(), agents);
+        let mut session = if replay.legacy_rng {
+            Session::new_legacy(replay.seed, replay.time_limit, replay.decks.clone(), agents)
+        } else {
+            Session::new(replay.seed, replay.time_limit, replay.decks.clone(), agents)
+        };
         session.keep_elided_passes();
         if replay.reopens {
             session.keep_short_declines();
@@ -798,7 +944,67 @@ impl Replayer {
             dealt,
             known,
             pending: None,
+            last_resync_turn: 0,
         })
+    }
+
+    /// After [`Step::Stopped`], attempt to jump to the next Turn `T+1`
+    /// Unlock-boundary `Entry::Checkpoint` so downstream decisions remain
+    /// usable for training/evaluation.
+    pub fn resync(&mut self) -> Option<Resync> {
+        let min_turn = self.session.engine().state.turn.max(self.last_resync_turn);
+        for cp in &self.replay.checkpoints {
+            if cp.turn <= min_turn {
+                continue;
+            }
+            let Some(next_idx) = self
+                .replay
+                .decisions
+                .iter()
+                .position(|d| d.decision >= cp.decision)
+            else {
+                continue;
+            };
+            let Ok(snap) = crate::checkpoint::decode(&cp.state) else {
+                continue;
+            };
+            if !snap.is_valid_for(self.replay.seats()) {
+                continue;
+            }
+            let mut engine = Engine::from_snapshot(snap);
+            engine.elided_passes = Some(Vec::new());
+            if self.replay.reopens {
+                engine.short_declines = Some(Vec::new());
+            }
+            let agents = (0..self.replay.seats()).map(|_| None).collect();
+            self.session = Session::from_engine(
+                self.replay.seed,
+                self.replay.time_limit,
+                self.replay.decks.clone(),
+                agents,
+                engine,
+                self.dealt.clone(),
+            );
+            self.viewer = Viewer::new(None);
+            self.known = zvtes_text::Names::new(crate::cards::cards());
+            self.known.see(&self.viewer.view(
+                self.session.engine(),
+                &self.dealt,
+                &self.replay.names,
+            ));
+            self.next = next_idx;
+            self.declines = 0;
+            self.elided = 0;
+            self.round = None;
+            self.deferred.clear();
+            self.pending = None;
+            self.last_resync_turn = cp.turn;
+            return Some(Resync {
+                turn: cp.turn,
+                decision: cp.decision,
+            });
+        }
+        None
     }
 
     /// The record's decisions read so far, the passes read past included
@@ -921,6 +1127,7 @@ impl Replayer {
             before,
             chosen: None,
             entry: None,
+            imputed: false,
         };
         let mut reader = Reader {
             replay: &self.replay,
@@ -931,18 +1138,19 @@ impl Replayer {
             deferred: self.deferred.clone(),
             taken: 0,
         };
-        match reader.next(e, &req) {
+        match reader.next_step(e, &req) {
             None => Step::Decision(read),
             Some(Err(why)) => Step::Stopped { why, last: read },
-            Some(Ok(i)) => {
+            Some(Ok(p)) => {
                 self.next = reader.next;
                 self.declines = reader.declines;
                 self.elided = reader.elided;
                 self.round = reader.round;
                 self.deferred = reader.deferred;
-                self.pending = Some(i);
-                read.chosen = Some(i);
-                read.entry = Some(self.replay.decisions[reader.taken].entry);
+                self.pending = Some(p.option);
+                read.chosen = Some(p.option);
+                read.imputed = p.imputed;
+                read.entry = p.taken.map(|k| self.replay.decisions[k].entry);
                 Step::Decision(read)
             }
         }

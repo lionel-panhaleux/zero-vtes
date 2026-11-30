@@ -67,10 +67,11 @@ commands stay off their dependencies.
   per-viewer copies (`view.rs`, `numbering.rs`), decks by KRCG id and
   the catalog (`deck.rs`), the human seat's ergonomics (undo,
   opportunities, allocations, vote orders: `session.rs`; human-play.md
-  "The host's human ergonomics"), records and their reading
-  (`replay.rs`), training starts from records (`start.rs`). One
-  entrypoint, `Game::handle(seat, In) -> Vec<Out>`, emitting step by
-  step; an injected `Clock`; a step budget (an engine loop ends the
+  "The host's human ergonomics"), Unlock-boundary checkpoints (`checkpoint.rs`,
+  base64+gzip JSON over `zero-vtes-engine`'s optional `snapshot` feature),
+  records and their reading (`replay.rs`), training starts from records
+  (`start.rs`). One entrypoint, `Game::handle(seat, In) -> Vec<Out>`, emitting
+  step by step; an injected `Clock`; a step budget (an engine loop ends the
   game `engine_error`, recorded); a panic caught per command ends it
   the same way. Bots through its `Bots` trait, so no `policy`
   dependency; the scripted styles are its `BUILT_IN`.
@@ -117,12 +118,19 @@ an undo's view the view first sent (`events.rs`).
 Versions, the spec (human names replaced), the bot profiles (weights'
 hash, a network's nudges), one entry per decision (seat, time, index,
 `ChoiceKey` with the engine's copies, by whom, the options shown when
-filtered), undos, settings, typed refusals, feedback, the result (its
+filtered), per-turn Unlock-boundary `Entry::Checkpoint` snapshots (from
+2.42.0), undos, settings, typed refusals, feedback, the result (its
 end turn) and any failure (protocol §11). Stored as entries appended (a
 `game_entries` row each), not a JSONB document rewritten as it grows.
 `train/assess.py`, `zvtes_py.replay_decisions` and the host's `replay`
-example read records through `host`'s `Replay` / `Replayer`. The
-weights served are archived by hash on the host and the binaries are
+example read records through `host`'s `Replay` / `Replayer`: pre-`2.42.0`
+records replay under legacy `SplitMix64`, `2.42.0+` under keyed `ChaCha8`
+sub-streams; generic `Pass`-imputation (`imputed: true`, skipped in BC loss
+and `train/assess.py`) bridges newly added optional windows when speculative
+passes land on the next recorded `(seat, window, key, digest)`; and
+`Replayer::resync()` recovers from a mid-turn divergence at the next Turn
+`T+1` `Entry::Checkpoint` (reported under `resyncs` by `replay_decisions`).
+The weights served are archived by hash on the host and the binaries are
 release assets by tag, so a record replays on its commit.
 
 ### Copies

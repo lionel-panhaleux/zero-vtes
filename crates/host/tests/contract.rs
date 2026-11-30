@@ -284,7 +284,7 @@ fn another_seats_secret_number_is_not_told() {
     let mut deck = precon.clone();
     *deck.entry("100800".into()).or_default() += 8;
     let (mut hidden, mut own) = (0, 0);
-    for seed in 1..=12u32 {
+    for seed in 1..=30u32 {
         let spec = GameSpec {
             seed: Some(seed.into()),
             time_limit: Some(12),

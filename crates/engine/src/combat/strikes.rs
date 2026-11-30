@@ -1033,7 +1033,7 @@ impl Engine {
             if c.sides[j].untouchable_round {
                 void_ends[i] = true;
             } else if c.sides[j].mirror {
-                if self.rng.below(2) == 0 {
+                if self.rng.effect().below(2) == 0 {
                     void_ends[i] = true;
                 } else {
                     c.sides[j].mirror = false;
@@ -1635,7 +1635,7 @@ impl Engine {
             if c.sides[j].untouchable_round {
                 void[i] = true;
             } else if c.sides[j].mirror && !on_cards {
-                if self.rng.below(2) == 0 {
+                if self.rng.effect().below(2) == 0 {
                     void[i] = true;
                 } else {
                     c.sides[j].mirror = false;

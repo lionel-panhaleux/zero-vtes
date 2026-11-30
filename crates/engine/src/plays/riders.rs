@@ -188,17 +188,22 @@ impl Engine {
     ) {
         match choice {
             Choice::Pass => {
-                // Contests left without a rival: released now.
-                let stale: Vec<crate::game::Contest> = pending
+                // Contests whose object left play mid-phase are dropped;
+                // live ones left without a rival are released now.
+                let stale: Vec<(crate::game::Contest, bool)> = pending
                     .iter()
                     .filter_map(|p| match *p {
-                        Pending::Contest(i) if self.contest_choices(i).is_empty() => Some(i),
+                        Pending::Contest(i) if self.contest_choices(i).is_empty() => {
+                            Some((i, self.contest_live(i)))
+                        }
                         _ => None,
                     })
                     .collect();
-                for i in stale {
+                for (i, live) in stale {
                     pending.retain(|p| *p != Pending::Contest(i));
-                    self.release_contest(i);
+                    if live {
+                        self.release_contest(i);
+                    }
                 }
                 let due: Vec<CardId> = pending
                     .iter()
@@ -472,7 +477,7 @@ impl Engine {
                             // Ozzy: until his controller's next unlock phase.
                             Effect::UnlockDieRoll(table) => {
                                 let s = self.state.active;
-                                let roll = (self.rng.below(6) + 1) as u8;
+                                let roll = (self.rng.effect().below(6) + 1) as u8;
                                 let lasting = table
                                     .iter()
                                     .filter(|&&(low, high, _)| (low..=high).contains(&roll))
@@ -1541,7 +1546,7 @@ impl Engine {
                 // the rest from the pool.
                 for _ in 0..*k {
                     let seat = &mut self.state.seats[s.index()];
-                    let i = self.rng.below(seat.ash.len());
+                    let i = self.rng.effect().below(seat.ash.len());
                     let (c, copy) = seat.ash.take(i);
                     seat.removed.put(c, copy);
                 }

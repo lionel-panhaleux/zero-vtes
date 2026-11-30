@@ -189,7 +189,7 @@ impl Engine {
             let lib = &mut self.state.seats[seat.index()].library;
             let found = lib.iter().rposition(|&c| cards::is_weapon(c));
             let found = found.map(|k| lib.take(k));
-            lib.shuffle(&mut self.rng);
+            self.shuffle_library(seat);
             let Some((card, copy)) = found else {
                 return;
             };

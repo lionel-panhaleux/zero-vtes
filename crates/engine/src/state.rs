@@ -207,7 +207,7 @@ pub struct PrintedCtx {
     pub action_ability: Option<(cards::AbilitySource, u8)>,
     /// The labels of the ally or retainer entering play (Carmine
     /// Giovanni's wraiths): its card's, or what it represents.
-    pub entrant: &'static [Label],
+    pub entrant: crate::StaticSlice<Label>,
 }
 
 impl PrintedCtx {
@@ -221,6 +221,8 @@ impl PrintedCtx {
 /// What a minion's printed text takes off a card's cost
 /// (`GameState::printed_cost_off`): pool, blood, "blood or pool".
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[cfg_attr(feature = "snapshot", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "snapshot", serde(default, bound(deserialize = "")))]
 pub struct CostOff {
     pub pool: u8,
     pub blood: u8,
@@ -243,6 +245,8 @@ impl CostOff {
 /// `CardInPlay::body` points back) with its entering version's type line
 /// (`body`; rulebook "Ally cards", advanced rules 5.5.2).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "snapshot", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "snapshot", serde(bound(deserialize = "")))]
 pub enum MinionKind {
     Vampire(u16),
     /// An imbued (CRYPT index): a mortal ally from the crypt, its blood its
@@ -273,9 +277,11 @@ pub enum MinionKind {
         id: CardId,
         /// Its clan; none, a clanless one's copy (Dual Form on the Great
         /// Beast).
-        clan: Option<&'static str>,
+        #[cfg_attr(feature = "snapshot", serde(with = "crate::snapshot::opt_static_str"))]
+        clan: Option<crate::StaticStr>,
         sect: Sect,
-        born: &'static Born,
+        #[cfg_attr(feature = "snapshot", serde(with = "crate::snapshot::static_ref"))]
+        born: crate::StaticRef<Born>,
     },
     /// "A nameless, textless ghoul ally" (Absimiliard's Army, `source`): no
     /// card in play, no contest (LSJ 20040623); removed as it leaves.
@@ -295,13 +301,16 @@ pub enum MinionKind {
         card: u16,
         crypt: bool,
         body: Body,
-        of: &'static Represent,
+        #[cfg_attr(feature = "snapshot", serde(with = "crate::snapshot::static_ref"))]
+        of: crate::StaticRef<Represent>,
     },
 }
 
 /// What a represented minion is, as the card putting it in play prints it
 /// (`MinionKind::Represented`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "snapshot", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "snapshot", serde(default))]
 pub struct Represent {
     pub subtype: crate::library::Label,
     /// Its life; `None`, its card's capacity (Spell of Life).
@@ -316,17 +325,45 @@ pub struct Represent {
     pub rush: bool,
 }
 
+#[cfg(feature = "snapshot")]
+impl Default for Represent {
+    fn default() -> Self {
+        Represent {
+            subtype: Label::Mortal,
+            life: None,
+            strength: 0,
+            bleed: 0,
+            stealth: 0,
+            named: false,
+            rush: false,
+        }
+    }
+}
+
 /// What a created vampire is beyond its clan and sect, as its card prints
 /// it: "a 3-capacity (non-unique) Independent Assamite with Celerity [cel],
 /// Obfuscate [obf], Potence [pot], Quietus [qui] and 3 blood who is Blood
 /// cursed" (Web of Knives Recruit).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "snapshot", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "snapshot", serde(default, bound(deserialize = "")))]
 pub struct Born {
     pub capacity: u8,
-    pub disciplines: &'static [&'static str],
+    #[cfg_attr(
+        feature = "snapshot",
+        serde(with = "crate::snapshot::static_str_slice")
+    )]
+    pub disciplines: crate::StaticSlice<crate::StaticStr>,
     pub blood_cursed: bool,
     /// A unique vampire, contested as one (Abomination).
     pub unique: bool,
+}
+
+#[cfg(feature = "snapshot")]
+impl Default for Born {
+    fn default() -> Self {
+        NEWBORN
+    }
 }
 
 /// `unique` hashed only when set: the fuzz goldens' hashes kept.
@@ -424,22 +461,27 @@ impl MinionKind {
 /// Fiendish Tongue's unlock (`Minion::discard_unlock`): the clan, the
 /// blood, and the card and copy granting it (its cause, no part of the
 /// game's identity).
-pub type DiscardUnlock = (&'static str, u8, Untracked<Option<(u16, CopyId)>>);
+pub type DiscardUnlock = (crate::StaticStr, u8, Untracked<Option<(u16, CopyId)>>);
 
 /// Unlock scheduled for the next discard phase
 /// (`Minion::pending_discard_unlock`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "snapshot", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "snapshot", serde(bound(deserialize = "")))]
 pub enum PendingDiscardUnlock {
     /// Unlocks automatically (Feral Hound [ani]).
     Always,
     /// Unlocks automatically if still of this clan (Crusade: Istanbul).
-    IfClan(&'static str),
+    #[cfg_attr(feature = "snapshot", serde(with = "crate::snapshot::static_str"))]
+    IfClan(crate::StaticStr),
     /// Controller may unlock it if still of this clan (Crusade: Rome).
-    MayIfClan(&'static str),
+    #[cfg_attr(feature = "snapshot", serde(with = "crate::snapshot::static_str"))]
+    MayIfClan(crate::StaticStr),
 }
 
 /// When a temporary control ends (`TempControl`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "snapshot", derive(serde::Serialize, serde::Deserialize))]
 pub enum TempUntil {
     /// End of its controller's turn; `skip` extra ends outlasted (Ayelea: 1).
     EndOfTurn(u8),
@@ -456,6 +498,7 @@ pub enum TempUntil {
 
 /// Temporary control held over a minion (`Minion::temp`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "snapshot", derive(serde::Serialize, serde::Deserialize))]
 pub struct TempControl {
     pub from: SeatId,
     pub until: TempUntil,
@@ -463,6 +506,8 @@ pub struct TempControl {
 
 /// A minion in play: a vampire or an ally.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "snapshot", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "snapshot", serde(default, bound(deserialize = "")))]
 pub struct Minion {
     /// `GameState::entry_clock` as it last entered play, 0 out of play
     /// (Chameleon); a merge or a control change is no entry.
@@ -572,10 +617,15 @@ pub struct Minion {
     /// (Tangle Atropos' Hand [TEM]).
     pub next_action_stealth: u8,
     /// The circle New Blood chose as he entered play (`Minion::circle`).
-    pub chosen_circle: Option<&'static str>,
+    #[cfg_attr(feature = "snapshot", serde(with = "crate::snapshot::opt_static_str"))]
+    pub chosen_circle: Option<crate::StaticStr>,
     /// Fiendish Tongue: the clan it must still be and the blood it can burn
     /// in the next discard phase to unlock, and its card and copy, the
     /// blood's cause (Crusade: Rome's at 0, none).
+    #[cfg_attr(
+        feature = "snapshot",
+        serde(with = "crate::snapshot::opt_discard_unlock")
+    )]
     pub discard_unlock: Option<DiscardUnlock>,
     /// Corruption counters, by the Methuselah whose they are; a banished
     /// vampire keeps them (owner, 2026-09-26: rules-qa 25.1).
@@ -594,7 +644,11 @@ pub struct Minion {
     pub red_list_lifted: Sparse,
     /// Its diableries: (turn, the victim's clan as it was diablerized)
     /// (Carlton Van Wyk, Community Justice).
-    pub diableries: SparseVec<(u32, Option<&'static str>)>,
+    #[cfg_attr(
+        feature = "snapshot",
+        serde(with = "crate::snapshot::sparse_vec_u32_opt_str")
+    )]
+    pub diableries: SparseVec<(u32, Option<crate::StaticStr>)>,
     /// The non-Red List vampires it burned: (turn, their controller then)
     /// (Rubicon; LSJ 20090923: in combat, the opposing minion).
     pub burned_vampires: Unhashed<Vec<(u32, SeatId)>>,
@@ -618,7 +672,8 @@ pub struct Minion {
     pub tethered_to: Option<MinionId>,
     /// The clan a created vampire is enslaved to (Raw Recruit's Gargoyle);
     /// a crypt vampire's is `CryptCard::slave`.
-    pub slave_of: Option<&'static str>,
+    #[cfg_attr(feature = "snapshot", serde(with = "crate::snapshot::opt_static_str"))]
+    pub slave_of: Option<crate::StaticStr>,
     /// No longer a slave (Virstania, The Great Mother).
     pub freed_slave: bool,
     /// Held under temporary control (`TempControl`: Puppet Master [DOM],
@@ -632,7 +687,8 @@ pub struct Minion {
     /// A sect a card made it (Twilight Camp: "make that vampire Anarch").
     pub sect_override: Option<Sect>,
     /// Levels gained for good, a name each (Cloak of Blood).
-    pub gained_levels: Vec<&'static str>,
+    #[cfg_attr(feature = "snapshot", serde(with = "crate::snapshot::vec_static_str"))]
+    pub gained_levels: Vec<crate::StaticStr>,
     /// Clot counters: torpor or burned each unlock phase (Blade Clot).
     pub clots: u8,
     /// The Methuselah whose Blade Clot moved the last clot here: an
@@ -641,7 +697,11 @@ pub struct Minion {
     /// "Considered the same clan and sect as" a vampire, while the card
     /// stays on it (Derange): over the underlying clan and sect (LSJ
     /// 20100811), set as played, moving with the card (LSJ 20070707).
-    pub deranged: Option<(&'static str, Sect, CardId)>,
+    #[cfg_attr(
+        feature = "snapshot",
+        serde(with = "crate::snapshot::opt_str_sect_card")
+    )]
+    pub deranged: Option<(crate::StaticStr, Sect, CardId)>,
     /// The sect overrides on it in arrival order, the latest applying
     /// (`GameState::considered_sect`: Derange, Writ of Acceptance; LSJ
     /// 20100811, rules-qa 111.54).
@@ -649,13 +709,18 @@ pub struct Minion {
     /// The clan overrides on it in arrival order once a clan-only one
     /// joins (Clan Impersonation beside Derange), the latest applying
     /// (LSJ 20021209, adv. §5.9.2; `Engine::clan_override`).
-    pub clan_overrides: SparseVec<(&'static str, CardId)>,
+    #[cfg_attr(
+        feature = "snapshot",
+        serde(with = "crate::snapshot::sparse_vec_str_card")
+    )]
+    pub clan_overrides: SparseVec<(crate::StaticStr, CardId)>,
     /// Taint counters (Barbaro Lucchese): at 2, burned and it becomes
     /// infernal.
     pub taint: u8,
     /// The clan it changed to (Barbaro Lucchese), for good; Derange still
     /// overrides it while on it (advanced rules §5.9).
-    pub clan_change: Option<&'static str>,
+    #[cfg_attr(feature = "snapshot", serde(with = "crate::snapshot::opt_static_str"))]
+    pub clan_change: Option<crate::StaticStr>,
     /// Pact counters on it (Diabolic Lure).
     pub pact: u8,
     /// Capacity lost for the rest of the game (Dual Form [PRO], Violet
@@ -664,6 +729,7 @@ pub struct Minion {
     /// A copy of a vampire (Dual Form [PRO]): its capacity and Discipline
     /// levels (`cards::DISCIPLINE_KEYS`), read from the original as the
     /// action resolved (ANK 20170226).
+    #[cfg_attr(feature = "snapshot", serde(with = "crate::snapshot::opt_copy_of"))]
     pub copy_of: Option<(u8, [u8; crate::cards::DISCIPLINE_KEYS.len()])>,
     /// The vampire this copy was made of (Dual Form): if either leaves the
     /// ready region, the others are burned (LSJ 20050117).
@@ -678,11 +744,16 @@ pub struct Minion {
     /// The base card's copy, when merged.
     pub merged_copy: Untracked<CopyId>,
     /// The Great Beast's three Disciplines, superior.
-    pub beast_disciplines: [Option<&'static str>; 3],
+    #[cfg_attr(
+        feature = "snapshot",
+        serde(with = "crate::snapshot::arr3_opt_static_str")
+    )]
+    pub beast_disciplines: [Option<crate::StaticStr>; 3],
     /// The Sabbat path it follows when not the one printed on it (Black
     /// Chantry, 2025-06-12: one path at a time): one followed in an
     /// influence phase (`Choice::FollowPath`).
-    pub path_override: Option<&'static str>,
+    #[cfg_attr(feature = "snapshot", serde(with = "crate::snapshot::opt_static_str"))]
+    pub path_override: Option<crate::StaticStr>,
     /// "Must hunt this turn" (Childe of the Revolution): as a vampire with
     /// no blood, until it hunts or the turn ends.
     pub must_hunt: bool,
@@ -727,6 +798,10 @@ pub struct Minion {
     pub counters: SparseVec<(cards::MinionCounter, u8)>,
     /// The clan its derangement counters make it, as last settled against
     /// its live capacity (Theron; `GameState::settle_counter_clans`).
+    #[cfg_attr(
+        feature = "snapshot",
+        serde(with = "crate::snapshot::sparse_opt_static_str")
+    )]
     pub counter_clan: SparseOption<&'static str>,
     /// The equipment cards its successful equip actions equipped this turn
     /// (Yusuf).
@@ -736,8 +811,16 @@ pub struct Minion {
     pub equip_action_this_turn: Unhashed<bool>,
 }
 
+#[cfg(feature = "snapshot")]
+impl Default for Minion {
+    fn default() -> Self {
+        Minion::new(SeatId(0), MinionKind::Vampire(0), 0)
+    }
+}
+
 /// Identity of an action for the no-repeat-action rule (spec §3.5.2).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "snapshot", derive(serde::Serialize, serde::Deserialize))]
 pub enum ActionId {
     /// An action card played from hand: same printed name.
     Card(u16),
@@ -1272,6 +1355,8 @@ impl Minion {
 
 /// A library card in play (a master on a vampire, a location, …).
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "snapshot", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "snapshot", serde(default, bound(deserialize = "")))]
 pub struct CardInPlay {
     pub card: u16,
     /// On this slot of this seat's uncontrolled region (an index, kept as
@@ -1345,7 +1430,8 @@ pub struct CardInPlay {
     pub fixed_x: u8,
     /// The Discipline it was played for (Sanguine Instruction:
     /// `Modifier::ChosenDisciplineLevel`).
-    pub discipline: Option<&'static str>,
+    #[cfg_attr(feature = "snapshot", serde(with = "crate::snapshot::opt_static_str"))]
+    pub discipline: Option<crate::StaticStr>,
     /// The sect its host had and the sect it wrote (Field Training, The Red
     /// Question): the change ends with the card, unless another replaced
     /// it since (owner, 2026-10-28: rules-qa 104.3).
@@ -1354,7 +1440,8 @@ pub struct CardInPlay {
     /// back (advanced rules 6.4.3; The Rack, Toreador Grand Ball).
     pub chosen: Vec<MinionId>,
     /// The circle chosen for it (Achilles' Heel).
-    pub chosen_circle: Option<&'static str>,
+    #[cfg_attr(feature = "snapshot", serde(with = "crate::snapshot::opt_static_str"))]
+    pub chosen_circle: Option<crate::StaticStr>,
     /// In the uncontrolled region with training counters (Web of Knives
     /// Recruit), out of play.
     pub training: bool,
@@ -1393,10 +1480,18 @@ pub struct CardInPlay {
     /// [ANI], Muricia's Call [ani][spi]; rules-qa 74.12).
     pub extra_life: Sparse,
     /// The clan chosen as it entered play (Trophy: Clan Respect).
+    #[cfg_attr(
+        feature = "snapshot",
+        serde(with = "crate::snapshot::sparse_opt_static_str")
+    )]
     pub chosen_clan: SparseOption<&'static str>,
     /// The clan its host had and the clan it wrote (Revelation of the
     /// Sire): the change ends with the card, unless another replaced it
     /// since (as `sect_change`, rules-qa 104.3).
+    #[cfg_attr(
+        feature = "snapshot",
+        serde(with = "crate::snapshot::sparse_opt_opt_str_str")
+    )]
     pub clan_change: SparseOption<(Option<&'static str>, &'static str)>,
     /// The title it represents, computed as it entered play (Anarch
     /// Secession: baron of its vampire's city), over `cards::card_title`.
@@ -1499,7 +1594,18 @@ impl CardInPlay {
     }
 }
 
+#[cfg(feature = "snapshot")]
+impl Default for CardInPlay {
+    fn default() -> Self {
+        CardInPlay::entering(0, CopyId::NONE, SeatId(0), None, 0)
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "snapshot",
+    derive(Default, serde::Serialize, serde::Deserialize)
+)]
 pub struct CardId(pub u32);
 
 /// The virtual-hand source of a combat card played from the ash heap as if
@@ -1625,6 +1731,11 @@ pub const CREATED: u16 = u16::MAX;
 pub const HIDDEN: u16 = u16::MAX - 1;
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "snapshot",
+    derive(Default, serde::Serialize, serde::Deserialize)
+)]
+#[cfg_attr(feature = "snapshot", serde(default))]
 pub struct UncontrolledSlot {
     pub card: u16,
     pub copy: Untracked<CopyId>,
@@ -1636,6 +1747,11 @@ pub struct UncontrolledSlot {
 
 /// A banished vampire's arena entry and the cards on it as it left.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "snapshot",
+    derive(Default, serde::Serialize, serde::Deserialize)
+)]
+#[cfg_attr(feature = "snapshot", serde(default))]
 pub struct Banished {
     pub minion: MinionId,
     pub cards: Vec<CardId>,
@@ -1644,6 +1760,11 @@ pub struct Banished {
 /// An out-of-turn master card played since the seat's last master phase
 /// (rulebook "Out-of-turn"; rules-qa 3.3).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "snapshot",
+    derive(Default, serde::Serialize, serde::Deserialize)
+)]
+#[cfg_attr(feature = "snapshot", serde(default))]
 pub struct OutOfTurn {
     pub trifle: bool,
 }
@@ -1651,6 +1772,7 @@ pub struct OutOfTurn {
 /// When cards held back by a delayed replacement are replaced
 /// (`Until::release`, Blood Weakens, The Meddling of Semsith).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "snapshot", derive(serde::Serialize, serde::Deserialize))]
 pub enum Release {
     /// "Do not replace until your next unlock phase" (Old Friends).
     NextUnlockPhase,
@@ -1704,7 +1826,7 @@ pub enum Release {
 }
 
 impl Release {
-    const COUNT: usize = Release::InfluencePhase as usize + 1;
+    pub(crate) const COUNT: usize = Release::InfluencePhase as usize + 1;
     const ALL: [Release; Release::COUNT] = [
         Release::NextUnlockPhase,
         Release::NextDiscardPhase,
@@ -1731,7 +1853,11 @@ impl Release {
 /// Cards played but not replaced yet, by the moment their replacement is
 /// drawn (spec §1.9.2).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Held([u8; Release::COUNT]);
+#[cfg_attr(feature = "snapshot", derive(serde::Serialize, serde::Deserialize))]
+pub struct Held(
+    #[cfg_attr(feature = "snapshot", serde(with = "crate::snapshot::held_arr"))]
+    [u8; Release::COUNT],
+);
 
 /// The counters' bytes in order, as a struct of `u8` fields hashed: the
 /// fuzz goldens' state hashes.
@@ -1749,6 +1875,7 @@ impl std::hash::Hash for Held {
 /// A list hashed only when not empty (as `Sparse`:
 /// `Seat::research_holds`).
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "snapshot", derive(serde::Serialize, serde::Deserialize))]
 pub struct SparseVec<T>(pub Vec<T>);
 
 impl<T> Default for SparseVec<T> {
@@ -1768,6 +1895,7 @@ impl<T: std::hash::Hash> std::hash::Hash for SparseVec<T> {
 /// A count hashed only when not 0: state added after the fuzz goldens
 /// leaves their hashes alone while unused (`Seat::shattered`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[cfg_attr(feature = "snapshot", derive(serde::Serialize, serde::Deserialize))]
 pub struct Sparse(pub u8);
 
 impl std::hash::Hash for Sparse {
@@ -1780,6 +1908,7 @@ impl std::hash::Hash for Sparse {
 
 /// A pile hashed only when not empty (as `Sparse`: `Minion::stored`).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[cfg_attr(feature = "snapshot", derive(serde::Serialize, serde::Deserialize))]
 pub struct SparsePile(pub Pile);
 
 impl std::hash::Hash for SparsePile {
@@ -1794,6 +1923,7 @@ impl std::hash::Hash for SparsePile {
 /// which only a card's condition reads (`Minion::entered_turn`,
 /// `Minion::was_contested`: Toy Chest Test).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[cfg_attr(feature = "snapshot", derive(serde::Serialize, serde::Deserialize))]
 pub struct Unhashed<T>(pub T);
 
 impl<T> std::hash::Hash for Unhashed<T> {
@@ -1802,6 +1932,7 @@ impl<T> std::hash::Hash for Unhashed<T> {
 
 /// An option hashed only when set (as `Sparse`: `Seat::next_from_ash`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "snapshot", derive(serde::Serialize, serde::Deserialize))]
 pub struct SparseOption<T>(pub Option<T>);
 
 impl<T> Default for SparseOption<T> {
@@ -1844,6 +1975,7 @@ impl Held {
 
 /// A seat's number that a timed modifier raises or lowers.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "snapshot", derive(serde::Serialize, serde::Deserialize))]
 pub enum TimedStat {
     /// Hand size, over or under the rulebook's 7 (Dreams of the Sphinx,
     /// Fotini Katsikaris, Rage of Apedemak).
@@ -1862,6 +1994,7 @@ pub enum TimedStat {
 
 /// What a minion in `GameState::unlock_marks` is marked for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "snapshot", derive(serde::Serialize, serde::Deserialize))]
 pub enum UnlockMark {
     /// Attempting to bleed, it moves 1 blood to the vampire (Donatello
     /// Giovanni).
@@ -1872,6 +2005,7 @@ pub enum UnlockMark {
 
 /// When a timed modifier ends (`Timed::expire`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "snapshot", derive(serde::Serialize, serde::Deserialize))]
 pub enum Expiry {
     /// The end of their turn (the end of their discard phase).
     EndOfTurn,
@@ -1895,7 +2029,11 @@ pub enum Expiry {
 /// A seat's timed modifiers: the amount added to each stat until each
 /// expiry.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Timed([[i8; Expiry::Never as usize + 1]; TimedStat::VampireActionStealth as usize + 1]);
+#[cfg_attr(feature = "snapshot", derive(serde::Serialize, serde::Deserialize))]
+pub struct Timed(
+    #[cfg_attr(feature = "snapshot", serde(with = "crate::snapshot::timed_arr"))]
+    [[i8; Expiry::Never as usize + 1]; TimedStat::VampireActionStealth as usize + 1],
+);
 
 /// The stats before `MinionActionStealth`: hashed as the table was, the
 /// later ones only when set (the fuzz goldens' hashes kept).
@@ -1948,6 +2086,7 @@ pub const SABBAT_PATHS: [&str; 4] = [
 /// vampire's blood lost or spent, or one of their minions entering combat,
 /// before their next unlock phase, which it ends with them out of the game.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "snapshot", derive(serde::Serialize, serde::Deserialize))]
 pub enum Withdrawal {
     #[default]
     None,
@@ -1965,6 +2104,8 @@ impl Withdrawal {
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "snapshot", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "snapshot", serde(default, bound(deserialize = "")))]
 pub struct Seat {
     pub pool: i32,
     pub withdrawal: Withdrawal,
@@ -2017,6 +2158,10 @@ pub struct Seat {
     pub top_discards: SparseVec<CopyId>,
     /// No card of this name burns during this turn's influence phase
     /// (Hanging Fermata).
+    #[cfg_attr(
+        feature = "snapshot",
+        serde(with = "crate::snapshot::sparse_opt_str_u32")
+    )]
     pub spared_at_influence: SparseOption<(&'static str, u32)>,
     /// The copies of `ash`'s allies burned from play as themselves
     /// (`Seat::to_ash` clears; Pressing Flesh, LSJ 20100325-2).
@@ -2311,6 +2456,11 @@ impl Seat {
 /// bottom of their crypt — one burned meanwhile stays in the ash heap (LSJ
 /// 20040616).
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(
+    feature = "snapshot",
+    derive(Default, serde::Serialize, serde::Deserialize)
+)]
+#[cfg_attr(feature = "snapshot", serde(default))]
 pub struct Command {
     pub seat: SeatId,
     pub members: Vec<MinionId>,
@@ -2319,10 +2469,13 @@ pub struct Command {
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "snapshot", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "snapshot", serde(default, bound(deserialize = "")))]
 pub struct GameState {
     /// Bleed bonuses for the rest of the turn to every vampire of a clan,
     /// one arriving later too (Annabelle Triabell G3; LSJ 20030811).
-    pub clan_bleed_this_turn: Vec<(&'static str, i8)>,
+    #[cfg_attr(feature = "snapshot", serde(with = "crate::snapshot::vec_str_i8"))]
+    pub clan_bleed_this_turn: Vec<(crate::StaticStr, i8)>,
     /// Bleed bonuses for the rest of the turn, or until a bleed action is
     /// blocked, to every minion of a seat, one arriving later too (Dream
     /// World [PRE]).
@@ -2345,6 +2498,9 @@ pub struct GameState {
     /// The stats the crypt texts in play so far may print, widened as each
     /// enters (`add_minion`, a crypt ally; `cards::widen`): `printers` skips
     /// the others without a scan. `None` (a bare fixture) gates nothing.
+    // Recomputed from live minions in `Engine::from_snapshot`: raw `Stat`
+    // bit positions shift across engine versions (`docs/hazards.md`).
+    #[cfg_attr(feature = "snapshot", serde(skip))]
     pub printable: Untracked<Option<cards::StatSet>>,
     /// Arena: minions are never removed, only marked out of play.
     pub minions: Vec<Minion>,
@@ -2406,7 +2562,11 @@ pub struct GameState {
     pub once_played_by: Vec<(SeatId, u16)>,
     /// Clans whose blood cursed vampires may commit diablerie for the rest
     /// of the game (Tajdid; D33).
-    pub curse_lifted: SparseVec<&'static str>,
+    #[cfg_attr(
+        feature = "snapshot",
+        serde(with = "crate::snapshot::sparse_vec_static_str")
+    )]
+    pub curse_lifted: SparseVec<crate::StaticStr>,
     /// Cards played this turn that "can be played only once each turn"
     /// (Ashur Tablets), by LIBRARY index; cleared as each turn begins.
     pub turn_played: Vec<u16>,
@@ -2497,10 +2657,18 @@ pub struct GameState {
     pub illusions: SparseVec<MinionId>,
     /// (acting vampire, clan): no vampire of the clan may block it the rest
     /// of the turn (Clan Loyalty), cleared as the turn ends.
-    pub clan_block_bans: SparseVec<(MinionId, &'static str)>,
+    #[cfg_attr(
+        feature = "snapshot",
+        serde(with = "crate::snapshot::sparse_vec_minion_str")
+    )]
+    pub clan_block_bans: SparseVec<(MinionId, crate::StaticStr)>,
     /// (minion, clan): it cannot block a vampire of the clan the rest of
     /// the turn (Destructive Secrets), cleared as the turn ends.
-    pub blocker_clan_bans: SparseVec<(MinionId, &'static str)>,
+    #[cfg_attr(
+        feature = "snapshot",
+        serde(with = "crate::snapshot::sparse_vec_minion_str")
+    )]
+    pub blocker_clan_bans: SparseVec<(MinionId, crate::StaticStr)>,
     /// Charming Lobby passed: the next referendum a vampire calls passes
     /// automatically, whenever it comes.
     pub auto_pass_any: Sparse,
@@ -2619,6 +2787,8 @@ pub struct GameState {
 /// Honor): the same kind, target, action card or granting ability; `begun`
 /// once that minion declares it, the card burned as it ends.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "snapshot", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "snapshot", serde(default))]
 pub struct HandOff {
     pub card: CardId,
     pub minion: MinionId,
@@ -2630,8 +2800,25 @@ pub struct HandOff {
     pub begun: bool,
 }
 
+#[cfg(feature = "snapshot")]
+impl Default for HandOff {
+    fn default() -> Self {
+        HandOff {
+            card: CardId(0),
+            minion: MinionId(0),
+            kind: ActionKind::Bleed,
+            torpor_target: None,
+            target: crate::cards::Target::None,
+            action_card: None,
+            ability: None,
+            begun: false,
+        }
+    }
+}
+
 /// The rules a game is played under.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "snapshot", derive(serde::Serialize, serde::Deserialize))]
 pub enum Format {
     /// The rulebook's, for 3 to 6 Methuselahs.
     #[default]

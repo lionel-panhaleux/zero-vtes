@@ -4,6 +4,7 @@
 //! server is a thin shell over it.
 
 pub mod cards;
+pub mod checkpoint;
 pub mod deck;
 pub mod describe;
 pub mod digest;

@@ -689,7 +689,12 @@ def imitation(replays, obs, holdout, games=()):
         winner = result.get("winner") if players_game(record) else None
         deck = deck_index(record["spec"]["seats"][winner]) if winner is not None else None
         for d in game["decisions"]:
-            if d["chosen"] is None or d["seat"] != winner or d["seat"] not in game["humans"]:
+            if (
+                d["chosen"] is None
+                or d.get("imputed")
+                or d["seat"] != winner
+                or d["seat"] not in game["humans"]
+            ):
                 continue
             # The entry the read took, never the n-th: a pass the reader
             # reads past (rules-qa 82.1's short declines, a window no longer

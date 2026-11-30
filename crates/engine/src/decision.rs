@@ -4,6 +4,7 @@ use crate::ids::{MinionId, SeatId};
 
 /// Action kinds: the card-free rulebook actions, plus card actions.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "snapshot", derive(serde::Serialize, serde::Deserialize))]
 pub enum ActionKind {
     #[default]
     Bleed,
@@ -66,7 +67,11 @@ pub enum ActionKind {
 /// One indexed option inside a decision request. `Pass` is always explicit;
 /// its meaning is window-specific (decline to block, end phase, keep the
 /// Edge, forfeit remaining transfers, cast no more votes this rotation).
+use crate::StaticStr;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "snapshot", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "snapshot", serde(bound(deserialize = "")))]
 pub enum Choice {
     Pass,
     /// Unlock phase: "if you have the Edge, you may gain 1 pool" (the Edge
@@ -203,11 +208,14 @@ pub enum Choice {
     /// Referendum terms: choose this minion.
     ChooseMinion(MinionId),
     /// Referendum terms: choose this clan.
-    ChooseClan(&'static str),
+    #[cfg_attr(feature = "snapshot", serde(with = "crate::snapshot::static_str"))]
+    ChooseClan(StaticStr),
     /// A Blood Brother circle (New Blood entering play).
-    ChooseCircle(&'static str),
+    #[cfg_attr(feature = "snapshot", serde(with = "crate::snapshot::static_str"))]
+    ChooseCircle(StaticStr),
     /// A Discipline, lower case (Sanguine Instruction).
-    ChooseDiscipline(&'static str),
+    #[cfg_attr(feature = "snapshot", serde(with = "crate::snapshot::static_str"))]
+    ChooseDiscipline(StaticStr),
     /// Referendum terms: choose this card in play (arena index; Disputed
     /// Territory's location).
     ChooseCard(u32),
@@ -363,6 +371,7 @@ pub enum Choice {
 
 /// Where a card is taken from (`Choice::TakeFrom`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "snapshot", derive(serde::Serialize, serde::Deserialize))]
 pub enum Zone {
     Library,
     Hand,
@@ -371,6 +380,7 @@ pub enum Zone {
 
 /// One name per legality filter (DESIGN §4.4).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "snapshot", derive(serde::Serialize, serde::Deserialize))]
 pub enum WindowLabel {
     /// The unlock-phase effects window (rules-qa 3.7, 6.1, 7.8): the active
     /// Methuselah settles their mandatory effects, ordered among their

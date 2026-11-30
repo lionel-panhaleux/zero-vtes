@@ -1384,9 +1384,7 @@ impl Engine {
                     .rposition(|&c| c == card)
                     .expect("found card in the library");
                 let (_, copy) = library.take(k);
-                self.state.seats[seat.index()]
-                    .library
-                    .shuffle(&mut self.rng);
+                self.shuffle_library(seat);
                 let ctx = found_play(seat, minion, card, copy);
                 if free {
                     let versions = self.equip_versions(minion, card);
@@ -1400,9 +1398,7 @@ impl Engine {
             Choice::Pass => {}
             other => unreachable!("illegal search choice {other:?}"),
         }
-        self.state.seats[seat.index()]
-            .library
-            .shuffle(&mut self.rng);
+        self.shuffle_library(seat);
         self.after_resolution();
     }
 
@@ -1579,16 +1575,12 @@ impl Engine {
             let c = crate::state::CardInPlay::entering(card, copy, seat, Some(minion), 0);
             self.place_now(c, crate::plays::ModeLayers::Push, false);
             self.others_master_draws_for(seat, card);
-            self.state.seats[seat.index()]
-                .library
-                .shuffle(&mut self.rng);
+            self.shuffle_library(seat);
             if pool > 0 && self.state.seats[seat.index()].pool <= 0 && self.acting_pool_out(seat) {
                 return;
             }
         } else {
-            self.state.seats[seat.index()]
-                .library
-                .shuffle(&mut self.rng);
+            self.shuffle_library(seat);
         }
         self.after_resolution();
     }
@@ -1637,16 +1629,12 @@ impl Engine {
                 self.enter_library_contest(id);
             }
             self.others_master_draws_for(seat, card);
-            self.state.seats[seat.index()]
-                .library
-                .shuffle(&mut self.rng);
+            self.shuffle_library(seat);
             if pool > 0 && self.state.seats[seat.index()].pool <= 0 && self.acting_pool_out(seat) {
                 return;
             }
         } else {
-            self.state.seats[seat.index()]
-                .library
-                .shuffle(&mut self.rng);
+            self.shuffle_library(seat);
         }
         self.after_resolution();
     }

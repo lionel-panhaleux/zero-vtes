@@ -18,7 +18,7 @@ is created by one request and played over one WebSocket. Every game is
 recorded, anonymously, and kept two years to train and test the engine
 (§11).
 
-Version **2.41.0**. The types: the models of the
+Version **2.42.0**. The types: the models of the
 [API reference](https://engine.krcg.org/docs), also as
 [JSON Schema](https://engine.krcg.org/schema.json) (2020-12) and
 [TypeScript](https://engine.krcg.org/protocol.ts).
@@ -809,55 +809,57 @@ token is the gate, no cookie or credential rides a request.
 
 ## 11. Records
 
-Every game served is recorded (`GameRecord`), and served to its seat
-once the game is over (§10): the spec with its seed (53 bits from 2.0.0,
-32 before; human names replaced; its decks by KRCG ids, a card the
-request named by its id from 2.12.0), the bot profiles (weights' hash,
-temperature, seed, also at most `SEED_MAX`, a network's nudges by name), each
-decision answered — seat, time, option index, its key with the engine's copy
-numbers (a `name_card` answer as the `find_card` of its card), by whom
-(`human`, `bot`, `order`, `auto`), the options shown when settings hid some,
-from 2.4.0 its window and the digest of the position it was taken on —
+Every game served is recorded (`GameRecord`), and served to its seat once the
+game is over (§10): the spec with its seed (53 bits from 2.0.0, 32 before;
+human names replaced; its decks by KRCG ids, a card the request named by its id
+from 2.12.0), the bot profiles (weights' hash, temperature, seed, also at most
+`SEED_MAX`, a network's nudges by name), each decision answered — seat, time,
+option index, its key with the engine's copy numbers (a `name_card` answer as
+the `find_card` of its card), by whom (`human`, `bot`, `order`, `auto`), the
+options shown when settings hid some, from 2.4.0 its window and the digest of
+the position it was taken on — from 2.42.0 per-turn Unlock-boundary
+`checkpoint` entries (`turn`, `decision`, `state`: base64+gzip JSON snapshot of
+the engine at the turn boundary, skipped by live server restarts and used by
+offline replay to resync at Turn `T+1` after a mid-turn rules divergence),
 undos (recorded before the decisions the game takes on from them, decision
-numbers then repeating from `to`: a reader drops what they take
-back), settings changes, refused commands, the players' feedback (at
-its decision), the result (with the turn the game ended on, `turns`; for a
-game a restart ended, the turn its record reads to) and any engine failure. A
-game going when its server restarts is resumed from its record, its entries
-kept (the record names the engine it started on); one the restart cannot
-resume is ended at the restart, `server_restart`: its victory points where its
-record reads to on the restarted server's engine, `failure` saying why when it
-does not read to its end (rules fixes change the engine, §14). A decision's
-`digest` is 16 hex digits of FNV-1a 64 over the position as KRCG ids, the same
-on every engine while the position is: for each seat in table order its pool,
-hand, library ash heap and crypt ash heap (sorted), library and crypt (bottom
-first), uncontrolled region (sorted, with counters; a banished created vampire
-by its library card), cards in play on no minion (sorted), and its minions in
-play (sorted, each with its blood, lock, torpor and the cards on it, sorted;
-contested and out-of-play ones included). An opaque hash: the record holds no
-hidden card in plain while the game runs. Its definition is frozen: changed,
-it would stop every record written since 2.4.0, so a new one is read by the
-record's `protocol`. A record read on a later engine stops at the first
-decision whose position differs (a rules change that moved hidden state with
-no decision, as a shuffle: the game read is no longer the game played, though
-its choices are still offered), or that was taken in a window other than the
-one asked (a window newly asked). A replay reads past the Passes recorded in a
-window the engine no longer asks when the decision after them is the one
-asked, in its window and position; a resumed game ends there instead,
-`server_restart`, as its decision numbers would no longer be the session's.
-The digest is strict: a fixed cost or gain stops the records it touches too. A
-record replays by index on its engine commit, and reads by key on a later
-engine (a key written before its kind's fields grew matches the option whose
-fields it has, alike: a bleed's before it named its seat; a record from before
-every block attempt was offered reads past the block windows its engine
-skipped; one from before rules-qa 82.1 (protocol before 1.9.0), whose engine
-reopened the block window at the acting Methuselah after an attempt failed
-short of the stealth, reads past the passes it recorded there, and after a
-play there (read as the engine asks it) the round of passes that closed it;
-the engines from 22cf131 to it, never deployed, left no record read; one from
-before rules-qa 88.5, whose engine ordered Anarch Revolt's burn among the
-unlock-phase riders, reads past the rider orders the engine no longer offers
-by their key, a last one too as the game ends before it; one from before
+numbers then repeating from `to`: a reader drops what they take back), settings
+changes, refused commands, the players' feedback (at its decision), the result
+(with the turn the game ended on, `turns`; for a game a restart ended, the turn
+its record reads to) and any engine failure. A game going when its server
+restarts is resumed from its record, its entries kept (the record names the
+engine it started on); one the restart cannot resume is ended at the restart,
+`server_restart`: its victory points where its record reads to on the restarted
+server's engine, `failure` saying why when it does not read to its end (rules
+fixes change the engine, §14). A decision's `digest` is 16 hex digits of FNV-1a
+64 over the position as KRCG ids, the same on every engine while the position
+is: for each seat in table order its pool, hand, library ash heap and crypt ash
+heap (sorted), library and crypt (bottom first), uncontrolled region (sorted,
+with counters; a banished created vampire by its library card), cards in play
+on no minion (sorted), and its minions in play (sorted, each with its blood,
+lock, torpor and the cards on it, sorted; contested and out-of-play ones
+included). An opaque hash: the record holds no hidden card in plain while the
+game runs. Its definition is frozen: changed, it would stop every record
+written since 2.4.0, so a new one is read by the record's `protocol`. A record
+read on a later engine stops at the first decision whose position differs (a
+rules change that moved hidden state with no decision, as a shuffle: the game
+read is no longer the game played, though its choices are still offered), or
+that was taken in a window other than the one asked (a window newly asked). A
+replay reads past the Passes recorded in a window the engine no longer asks
+when the decision after them is the one asked, in its window and position; a
+resumed game ends there instead, `server_restart`, as its decision numbers
+would no longer be the session's. The digest is strict: a fixed cost or gain
+stops the records it touches too. A record replays by index on its engine
+commit, and reads by key on a later engine (a key written before its kind's
+fields grew matches the option whose fields it has, alike: a bleed's before it
+named its seat; a record from before every block attempt was offered reads past
+the block windows its engine skipped; one from before rules-qa 82.1 (protocol
+before 1.9.0), whose engine reopened the block window at the acting Methuselah
+after an attempt failed short of the stealth, reads past the passes it recorded
+there, and after a play there (read as the engine asks it) the round of passes
+that closed it; the engines from 22cf131 to it, never deployed, left no record
+read; one from before rules-qa 88.5, whose engine ordered Anarch Revolt's burn
+among the unlock-phase riders, reads past the rider orders the engine no longer
+offers by their key, a last one too as the game ends before it; one from before
 2.12.0 passes unread the burn option of a master card requiring a ready Seraph
 (Watchtower: Four Ride Forth), never offered then; one from before rules-qa 98
 (protocol before 2.15.0), whose engine polled the combatants' Methuselahs
@@ -866,12 +868,18 @@ the combat; one from before rules-qa 64.12's correction (2026-11-13), whose
 engine gave an undirected action's impulse clockwise from the acting
 Methuselah, the predator last, reads the decision of the seat asked now when
 the passes before it are those of seats that order asked first and the prey,
-then the predator, order asks after it, those passes read at their seats'
-turns (a play among them, the record stops); and any record reads past a Pass
+then the predator, order asks after it, those passes read at their seats' turns
+(a play among them, the record stops); and any record reads past a Pass
 recorded by a seat this engine elides there, as sure as the digest of the
 decision after it: a second Wall of Filth before rules-qa 99.1, refused, left
-the seat a lone Pass). Kept two years, to train and test the engine;
-anonymous.
+the seat a lone Pass; from 2.42.0 the engine uses keyed `ChaCha8` sub-streams
+(`library[seat]`, `crypt[seat]`, `effect`) with Lemire exact bounded sampling
+while pre-2.42.0 records continue to replay under legacy single-stream
+`SplitMix64`; generic `Pass`-imputation (`imputed: true`) speculatively passes
+up to 8 newly added optional windows when doing so lands on the exact next
+recorded `(seat, window, choice, digest)` without advancing the record entry;
+and offline replay resyncs past a mid-turn divergence to the next valid Turn
+`T+1` `checkpoint`). Kept two years, to train and test the engine; anonymous.
 
 ## 12. Open sets
 

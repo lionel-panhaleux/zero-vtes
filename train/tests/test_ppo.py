@@ -464,6 +464,43 @@ def test_imitation_leaves_out_a_game_read_partway(tmp_path):
     assert stopped == ["cut.json"] and len(train) == len(whole)
 
 
+def test_imitation_excludes_imputed_passes_and_keeps_downstream_choices(tmp_path):
+    """Generic `Pass`-imputation marks auto-imputed passes `imputed=True`:
+    `imitation()` excludes them from BC loss while preserving every downstream
+    human decision."""
+    path = "data/records/5a98a36c86873c35.json"
+    rec = json.loads(open(path).read())
+    human = next(s for s, seat in enumerate(rec["spec"]["seats"]) if seat["player"]["type"] == "human")
+    rec["result"] = {
+        "vp_halves": [6 if s == human else 0 for s in range(len(rec["spec"]["seats"]))],
+        "winner": human,
+        "reason": {"type": "last_standing"},
+        "turns": rec["result"]["turns"],
+    }
+    base = tmp_path / "whole.json"
+    base.write_text(json.dumps(rec))
+    whole, _, _, stopped0, _, _, _ = imitation(load_replays(str(base)), 3, 0)
+    assert whole and stopped0 == []
+    # Remove a human Pass decision with >= 2 shown alternatives so it would have
+    # been a BC training row before deletion.
+    ref = zvtes_py.replay_decisions(json.dumps(rec), 3)["decisions"]
+    target = next(
+        d["entry"]
+        for d in ref
+        if d["chosen"] is not None
+        and d["seat"] == human
+        and len(d["options"]) > 1
+        and rec["entries"][d["entry"]]["choice"]["kind"] == "pass"
+        and not rec["entries"][d["entry"]].get("shown")
+    )
+    rec["entries"].pop(target)
+    edited = tmp_path / "imputed.json"
+    edited.write_text(json.dumps(rec))
+    rows, _, _, stopped, _, _, _ = imitation(load_replays(str(edited)), 3, 0)
+    assert stopped == []
+    assert len(rows) == len(whole) - 1
+
+
 def test_imitation_keeps_the_winners_shown_choices(tmp_path):
     """Owner, 2026-10-15: only the human who won a game played out is
     imitated (a lost, unfinished or abandoned game gives nothing, its

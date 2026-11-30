@@ -138,7 +138,7 @@ fn a_habit_switched_off_is_not_played() {
     assert_eq!(Set::parse("rescue,burn,diablerie,home"), Ok(Set::ALL));
     assert!(Set::parse("rush").is_err());
     let mut rescues = 0;
-    for seed in 0..20u64 {
+    for seed in 0..40u64 {
         let mut e = Engine::with_decks(seed, &precons(seed));
         e.time_limit = 60;
         let mut agents: Vec<Habits> = (0..4)

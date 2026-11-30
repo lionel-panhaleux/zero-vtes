@@ -15,6 +15,12 @@ macro_rules! sum_n {
     };
 }
 
+/// Transparent static aliases so `serde_derive` does not infer `'de: 'static`
+/// borrow bounds on fields deserialized via `crate::snapshot`.
+pub(crate) type StaticStr = &'static str;
+pub(crate) type StaticSlice<T> = &'static [T];
+pub(crate) type StaticRef<T> = &'static T;
+
 pub mod actions;
 pub mod agent;
 pub mod cards;
@@ -36,6 +42,8 @@ pub mod plays;
 pub mod profile;
 pub mod referendum;
 pub mod rng;
+#[cfg(feature = "snapshot")]
+pub mod snapshot;
 pub mod state;
 pub mod twda;
 pub mod window;

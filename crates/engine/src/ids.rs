@@ -1,4 +1,5 @@
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Default, PartialOrd, Ord)]
+#[cfg_attr(feature = "snapshot", derive(serde::Serialize, serde::Deserialize))]
 pub struct SeatId(pub u8);
 
 impl SeatId {
@@ -8,6 +9,7 @@ impl SeatId {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Default)]
+#[cfg_attr(feature = "snapshot", derive(serde::Serialize, serde::Deserialize))]
 pub struct MinionId(pub u32);
 
 impl MinionId {
@@ -19,6 +21,7 @@ impl MinionId {
 /// A set of Methuselahs, by seat ("the same set of Methuselahs", Shadow
 /// Cast [OBL]).
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Default)]
+#[cfg_attr(feature = "snapshot", derive(serde::Serialize, serde::Deserialize))]
 pub struct SeatSet(pub u8);
 
 impl SeatSet {

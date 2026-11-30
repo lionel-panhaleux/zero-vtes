@@ -251,7 +251,7 @@ fn entry_at(e: &Entry) -> u64 {
         | Entry::Settings { at, .. }
         | Entry::Refused { at, .. }
         | Entry::Feedback { at, .. } => *at,
-        Entry::Unknown => 0,
+        Entry::Checkpoint { .. } | Entry::Unknown => 0,
     }
 }
 

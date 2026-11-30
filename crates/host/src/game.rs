@@ -124,6 +124,22 @@ struct Resuming {
     failed: Option<String>,
 }
 
+impl Resuming {
+    fn skip_checkpoints(&mut self) {
+        while matches!(self.entries.get(self.next), Some(Entry::Checkpoint { .. })) {
+            self.next += 1;
+        }
+    }
+
+    fn next_entry(&self) -> Option<(usize, &Entry)> {
+        let mut i = self.next;
+        while matches!(self.entries.get(i), Some(Entry::Checkpoint { .. })) {
+            i += 1;
+        }
+        self.entries.get(i).map(|e| (i, e))
+    }
+}
+
 impl Game {
     /// A game from its spec: one human seat (version 1), bots by profile.
     pub fn new(
@@ -209,6 +225,7 @@ impl Game {
             .collect::<Result<Vec<_>, _>>()?;
         let names = spec.seats.iter().map(|s| s.name.clone()).collect();
         let mut session = Session::new(seed, spec.time_limit, decks, agents);
+        session.enable_checkpoints();
         session.set_opportunities(settings.opportunities);
         let mut recorded = spec.clone();
         for (i, s) in recorded.seats.iter_mut().enumerate() {
@@ -381,7 +398,7 @@ impl Game {
                     }),
                 ),
                 Entry::Feedback { text, .. } => send(&mut g, Command::Feedback { text }),
-                Entry::Refused { .. } | Entry::Unknown => {}
+                Entry::Checkpoint { .. } | Entry::Refused { .. } | Entry::Unknown => {}
             }
         }
         g.resuming = None;
@@ -420,7 +437,8 @@ impl Game {
                 break;
             };
             self.resume_check()?;
-            let r = self.resuming.as_ref().expect("resuming");
+            let r = self.resuming.as_mut().expect("resuming");
+            r.skip_checkpoints();
             let step = match r
                 .entries
                 .get(r.next)
@@ -463,6 +481,7 @@ impl Game {
             return index;
         }
         let r = self.resuming.as_mut().expect("resuming");
+        r.skip_checkpoints();
         let Some(d) = r
             .entries
             .get(r.next)
@@ -501,9 +520,8 @@ impl Game {
             return Ok(());
         };
         let Some(d) = r
-            .entries
-            .get(r.next)
-            .and_then(|e| crate::replay::Recorded::of(r.next, e))
+            .next_entry()
+            .and_then(|(i, e)| crate::replay::Recorded::of(i, e))
         else {
             return Ok(());
         };
@@ -929,12 +947,43 @@ impl Game {
         view
     }
 
+    /// Emit any Unlock-boundary checkpoints captured since the last drain.
+    fn record_checkpoints(&mut self) {
+        let snaps = self.session.take_checkpoints();
+        if self.resuming.is_some() || snaps.is_empty() {
+            return;
+        }
+        let mut collapsed: Vec<zvtes::snapshot::TurnSnapshot> = Vec::new();
+        for s in snaps {
+            if collapsed
+                .last()
+                .is_some_and(|prev| prev.decision == s.decision)
+            {
+                *collapsed.last_mut().unwrap() = s;
+            } else {
+                collapsed.push(s);
+            }
+        }
+        for snap in collapsed {
+            let turn = snap.turn;
+            let decision = snap.decision;
+            let state = crate::checkpoint::encode(&snap);
+            self.record.entries.push(Entry::Checkpoint {
+                turn,
+                decision,
+                state,
+            });
+        }
+    }
+
     /// Runs the game to the human's next decision or the end.
     fn advance(&mut self) -> Vec<Message> {
         let mut m = Vec::new();
         self.pending = None;
         for _ in 0..BUDGET {
-            match self.session.advance() {
+            let next = self.session.advance();
+            self.record_checkpoints();
+            match next {
                 Next::Ask { shown, undo } => {
                     let view = self.view();
                     let req = self.session.request().expect("asked").clone();
@@ -1131,6 +1180,7 @@ impl Game {
             window: Some(window),
             digest: Some(digest),
         });
+        self.record_checkpoints();
         let event = if by == By::Auto {
             EventKind::AutoPassed {
                 decision,

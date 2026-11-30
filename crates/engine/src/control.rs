@@ -9,6 +9,7 @@ use crate::state::CardId;
 
 /// How long the control taken lasts.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "snapshot", derive(serde::Serialize, serde::Deserialize))]
 pub enum ControlTerm {
     /// Until the end of the turn (Puppet Master [DOM], Gengis).
     UntilEndOfTurn,
@@ -32,6 +33,7 @@ pub enum ControlTerm {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "snapshot", derive(serde::Serialize, serde::Deserialize))]
 pub struct ControlChange {
     pub minion: MinionId,
     pub from: SeatId,
@@ -48,6 +50,8 @@ pub struct ControlChange {
 /// deciding, `playing` while their card resolves, `saved` once a card
 /// saved it.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "snapshot", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "snapshot", serde(default))]
 pub struct Ask {
     pub order: Vec<SeatId>,
     pub next: usize,
@@ -57,6 +61,7 @@ pub struct Ask {
 
 /// A queued wait: `queue[0]` asked, the others in turn after it.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "snapshot", derive(serde::Serialize, serde::Deserialize))]
 pub struct Answers<T> {
     pub queue: Vec<T>,
     pub ask: Ask,
@@ -65,6 +70,7 @@ pub struct Answers<T> {
 /// A passed blood hunt about to burn `minion` (one hunt resolves at a
 /// time).
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "snapshot", derive(serde::Serialize, serde::Deserialize))]
 pub struct HuntBurn {
     pub minion: MinionId,
     pub ask: Ask,
@@ -77,6 +83,7 @@ pub type CombatBurnWait = Answers<(MinionId, Option<MinionId>)>;
 /// What a vampire's burn, waiting on its controller (`BurnWait`), goes on
 /// with: a plain burn, or a diablerie's at its site.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "snapshot", derive(serde::Serialize, serde::Deserialize))]
 pub enum BurnThen {
     Burn,
     /// The diablerie action's resolution.
@@ -123,6 +130,7 @@ pub type BurnWait = Answers<(MinionId, BurnThen)>;
 /// Vampires about to go to torpor, provisionally there (a combat ends on
 /// it), their torpor waiting on the other Methuselahs.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "snapshot", derive(serde::Serialize, serde::Deserialize))]
 pub struct TorporWait {
     pub answers: Answers<MinionId>,
     /// Sent there in the combat under way: asked as it ends (RTR

@@ -72,7 +72,10 @@ const _: () = assert!(PROFILE.len() == Count::Hindrances as usize + 1 && PROFILE
 
 /// A seat's counts (`Count`).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[cfg_attr(feature = "snapshot", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "snapshot", serde(default))]
 pub struct Profile {
+    #[cfg_attr(feature = "snapshot", serde(with = "crate::snapshot::profile_counts"))]
     pub counts: [u16; PROFILE.len()],
 }
 

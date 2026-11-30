@@ -439,7 +439,7 @@ impl Engine {
                         return;
                     }
                     self.interrupts.remove(0);
-                    self.state.seats[s.index()].library.shuffle(&mut self.rng);
+                    self.shuffle_library(s);
                     continue;
                 }
                 Interrupt::NameConviction { minion, .. } => {
@@ -523,7 +523,7 @@ impl Engine {
                     }
                     self.interrupts.remove(0);
                     if library {
-                        self.state.seats[s.index()].library.shuffle(&mut self.rng);
+                        self.shuffle_library(s);
                     }
                     continue;
                 }
@@ -534,7 +534,7 @@ impl Engine {
                         return;
                     }
                     self.interrupts.remove(0);
-                    self.state.seats[s.index()].library.shuffle(&mut self.rng);
+                    self.shuffle_library(s);
                     continue;
                 }
                 Interrupt::RetainerSearch {
@@ -552,7 +552,7 @@ impl Engine {
                         return;
                     }
                     self.interrupts.remove(0);
-                    self.state.seats[s.index()].library.shuffle(&mut self.rng);
+                    self.shuffle_library(s);
                     continue;
                 }
                 Interrupt::ShortfallPicks { from, to, .. } => {
@@ -616,7 +616,9 @@ impl Engine {
                         }
                         continue;
                     }
-                    self.state.seats[s.index()].library.shuffle(&mut self.rng);
+                    self.state.seats[s.index()]
+                        .library
+                        .shuffle(self.rng.library(s));
                     if entering && present(minion) {
                         self.stage_contests(minion);
                     }
@@ -746,9 +748,7 @@ impl Engine {
                 Interrupt::LookedToHand { seat, n, left } => {
                     if n == 0 || left == 0 || self.state.seats[seat.index()].library.is_empty() {
                         self.interrupts.remove(0);
-                        self.state.seats[seat.index()]
-                            .library
-                            .shuffle(&mut self.rng);
+                        self.shuffle_library(seat);
                         continue;
                     }
                     true
@@ -1101,7 +1101,7 @@ impl Engine {
                         true
                     } else {
                         self.interrupts.remove(0);
-                        self.state.seats[s.index()].library.shuffle(&mut self.rng);
+                        self.shuffle_library(s);
                         continue;
                     }
                 }
@@ -1118,7 +1118,7 @@ impl Engine {
                 Interrupt::CryptSearch { seat, .. } => {
                     if self.crypt_of_clan(front).is_empty() {
                         self.interrupts.remove(0);
-                        self.state.seats[seat.index()].crypt.shuffle(&mut self.rng);
+                        self.shuffle_crypt(seat);
                         continue;
                     }
                     true
@@ -1198,9 +1198,7 @@ impl Engine {
                     }
                     self.interrupts.remove(0);
                     if to_library {
-                        self.state.seats[seat.index()]
-                            .library
-                            .shuffle(&mut self.rng);
+                        self.shuffle_library(seat);
                     }
                     continue;
                 }
@@ -1220,9 +1218,7 @@ impl Engine {
                         true
                     } else {
                         self.interrupts.remove(0);
-                        self.state.seats[seat.index()]
-                            .library
-                            .shuffle(&mut self.rng);
+                        self.shuffle_library(seat);
                         continue;
                     }
                 }

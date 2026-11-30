@@ -2071,9 +2071,7 @@ impl Engine {
                             .is_none_or(|l| crate::library::LIBRARY[c as usize].labels.contains(&l))
                 });
                 let found = found.map(|k| self.state.seats[seat.index()].library.take(k));
-                self.state.seats[seat.index()]
-                    .library
-                    .shuffle(&mut self.rng);
+                self.shuffle_library(seat);
                 // Repo Man: on any ready minion of its controller's that
                 // meets it, chosen once found.
                 if let (Some((card, copy)), true) = (found, on_any_own) {
@@ -2516,7 +2514,7 @@ impl Engine {
                         })
                         .collect();
                     if !monsters.is_empty() && self.state.minions[a.acting.index()].ready() {
-                        let t = monsters[self.rng.below(monsters.len())];
+                        let t = monsters[self.rng.effect().below(monsters.len())];
                         let acting = a.acting;
                         self.action = Some(a);
                         self.start_combat_at_resolution(acting, t);
@@ -3349,7 +3347,7 @@ impl Engine {
                                     let s = &mut self.state.seats[of.index()];
                                     let at = s.ash.iter().rposition(|&c| c == card);
                                     if let (Some(at), false) = (at, s.hand.is_empty()) {
-                                        let i = self.rng.below(s.hand.len());
+                                        let i = self.rng.effect().below(s.hand.len());
                                         let (h, hc) = s.hand.take(i);
                                         let (a, ac) = s.ash.take(at);
                                         s.to_ash(h, hc);
@@ -3385,9 +3383,7 @@ impl Engine {
                                         s.library.put(card, copy);
                                     }
                                 }
-                                self.state.seats[seat.index()]
-                                    .library
-                                    .shuffle(&mut self.rng);
+                                self.shuffle_library(seat);
                             }
                             Effect::ActorBecomesNamedClan => {
                                 if let Some(clan) = self.action.as_ref().and_then(|a| a.clan_named)
@@ -4519,7 +4515,7 @@ impl Engine {
                 s.library.put(lobby.card, *lobby.copy);
             } else if a.card_to_library {
                 s.library.put(lobby.card, *lobby.copy);
-                s.library.shuffle(&mut self.rng);
+                self.shuffle_library(seat);
             } else {
                 s.ash.put(lobby.card, *lobby.copy);
             }
@@ -4561,7 +4557,7 @@ impl Engine {
                 // Epikasta Rigatos: to the library instead, shuffled.
                 let lib = &mut self.state.seats[seat.index()].library;
                 lib.put(play.card, *play.copy);
-                lib.shuffle(&mut self.rng);
+                self.shuffle_library(seat);
             } else if !a.card_entered_play
                 && !a.card_returned
                 && a.store_card_in

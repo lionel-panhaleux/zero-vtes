@@ -1469,7 +1469,7 @@ fuzz_tests! {
             // no key.)
         ],
         ousts: true,
-        seeds: 230,
+        seeds: 300,
         ..BASE
     };
     /// Slice 10: random tables whose libraries are the allies and retainers.
@@ -1688,7 +1688,7 @@ fuzz_tests! {
                 e.add_minion(SeatId((seed % 4) as u8), valerius, 4, false);
             }
         },
-        seeds: 110,
+        seeds: 240,
         ..BASE
     };
     /// Slice 11f: the combat staples, with weapons, dodges, additional strikes
@@ -1865,7 +1865,7 @@ fuzz_tests! {
                 ],
             )
         },
-        seeds: 100,
+        seeds: 210,
         ..BASE
     };
     /// Slice 11p and the hunting grounds: the second wave of action cards,
@@ -1933,7 +1933,7 @@ fuzz_tests! {
                 ],
             )
         },
-        seeds: 240,
+        seeds: 310,
         ..BASE
     };
     /// Slice 11q: the precon masters (and Childe of the Revolution, which
@@ -2227,7 +2227,7 @@ fuzz_tests! {
             "ability:Twilight Camp",
             "ability:WMRH Talk Radio",
         ],
-        seeds: 80,
+        seeds: 200,
         ..BASE
     };
     /// Slice 11y: the pool's masters, wave 3.
@@ -2444,7 +2444,7 @@ fuzz_tests! {
                 ],
             )
         },
-        seeds: 50,
+        seeds: 100,
         ..BASE
     };
     /// Slices 16a and 16b: the legacy additions for tournament decks, Life
@@ -3259,7 +3259,7 @@ fuzz_tests! {
                 ],
             );
         },
-        seeds: 50,
+        seeds: 150,
         ..BASE
     };
     /// Legacy cards for TWDA decks, rounds 4–5 (slices 16p–16q): the Gangrel
@@ -4293,7 +4293,7 @@ fuzz_tests! {
                 e.add_ally(SeatId(s), zvtes::state::find_library("Aggressive Corpse"));
             }
         },
-        seeds: 40,
+        seeds: 130,
         ..BASE
     };
     /// Legacy cards for TWDA decks, round 14 (slice 16z): the library cards.
@@ -5411,7 +5411,7 @@ fuzz_tests! {
                 ],
             );
         },
-        seeds: 50,
+        seeds: 90,
         ..BASE
     };
     /// Legacy cards, round 20 (slice 16af): Stone Travel [MYT]'s cancel of
@@ -5423,7 +5423,7 @@ fuzz_tests! {
         setup: |e, _| {
             per_seat(e, |c| c.clan == "Kiasyd", 4);
         },
-        seeds: 30,
+        seeds: 210,
         ..BASE
     };
     /// Legacy cards, round 21 (slice 16ag): Nights of Reckoning's cards,
@@ -6278,8 +6278,17 @@ fuzz_tests! {
                     "Laszlo Mirac",
                 ],
             );
+            // Sword of Judgment's ability is only usable by a Brujah antitribu;
+            // Hexaped's ability requires a Hexaped ally in play.
+            if let Some(i) = e.state.minions.iter().position(|m| {
+                m.in_play && m.clan() == Some("Brujah antitribu")
+            }) {
+                let s = e.state.minions[i].owner.index() as u8;
+                common::in_play(e, s, "Sword of Judgment", Some(MinionId(i as u32)));
+            }
+            e.add_ally(SeatId(0), zvtes::state::find_library("Hexaped"));
         },
-        seeds: 230,
+        seeds: 300,
         ..BASE
     };
     /// Round 31 (slice 16aq): Third Edition's masters, political actions
@@ -6495,7 +6504,7 @@ fuzz_tests! {
                 ],
             );
         },
-        seeds: 140,
+        seeds: 310,
         ..BASE
     };
     /// Round 32 (slice 16ar): Legacies of Blood's combat cards, equipment,
@@ -6769,7 +6778,7 @@ fuzz_tests! {
                 }
             }
         },
-        seeds: 300,
+        seeds: 350,
         ..BASE
     };
     /// Round 32 (slice 16ar): Legacies of Blood's masters, political
@@ -7057,8 +7066,13 @@ fuzz_tests! {
                     });
                 }
             }
+            // Resurrection needs an Obeah vampire after a minion burned.
+            for seat in e.state.seats.iter_mut().take(2) {
+                seat.hand.take(0);
+                seat.hand.push(zvtes::state::find_library("Resurrection"));
+            }
         },
-        seeds: 240,
+        seeds: 340,
         ..BASE
     };
     /// Round 33 (Kindred Most Wanted, Tenth Anniversary): the combat cards,
@@ -7256,8 +7270,12 @@ fuzz_tests! {
             per_seat(e, |c| c.clan == "Nosferatu antitribu", 4);
             per_seat(e, |c| c.clan == "Banu Haqim", 4);
             per_seat(e, |c| c.clan == "Giovanni", 4);
+            // Carmine Giovanni's +1 stealth ability requires an acting ally.
+            for s in 0..e.state.seats.len() {
+                e.add_ally(SeatId(s as u8), zvtes::state::find_library("Ghoul Escort"));
+            }
         },
-        seeds: 100,
+        seeds: 120,
         ..BASE
     };
     /// Round 33 (Kindred Most Wanted, Tenth Anniversary): the actions, the
@@ -7493,7 +7511,7 @@ fuzz_tests! {
             per_seat(e, |c| c.clan == "Giovanni", 4);
             per_seat(e, |c| c.clan == "Baali", 4);
         },
-        seeds: 110,
+        seeds: 300,
         ..BASE
     };
     /// Round 34 (Black Hand, Camarilla Edition): the combat cards, the
@@ -8338,7 +8356,7 @@ fuzz_tests! {
             hand.take(0);
             hand.push(zvtes::state::find_library(".44 Magnum"));
         },
-        seeds: 240,
+        seeds: 300,
         ..BASE
     };
     /// Round 35 (Bloodlines, Final Nights): the actions and the masters, on
@@ -8801,8 +8819,15 @@ fuzz_tests! {
                     "Vassily Taltos",
                 ],
             );
+            // Durga Syn's steal-equipment strike needs an equipped opponent.
+            for s in 0..e.state.seats.len() {
+                let m = e.state.minions_of(SeatId(s as u8)).next();
+                if let Some(m) = m {
+                    common::in_play(e, s as u8, "Garrote", Some(m));
+                }
+            }
         },
-        seeds: 150,
+        seeds: 210,
         ..BASE
     };
     /// Round 30 (slice 16ap): Lords of the Night's Banu Haqim and Ministry —
@@ -8997,8 +9022,15 @@ fuzz_tests! {
                     "Sundervere, The Devil Brahmin",
                 ],
             );
+            // Pentweret's strike steals an opponent of capacity/cost <= 3;
+            // Strike at the True Flesh is a rare strike in a large slice.
+            per_seat(e, |c| c.capacity <= 3, 4);
+            e.state.seats[0].hand.take(0);
+            e.state.seats[0]
+                .hand
+                .push(zvtes::state::find_library("Strike at the True Flesh"));
         },
-        seeds: 140,
+        seeds: 300,
         ..BASE
     };
     /// Round 29 (slice 16ao): Keepers of Tradition's library — Veles' Hunt
@@ -9146,7 +9178,7 @@ fuzz_tests! {
                 ],
             );
         },
-        seeds: 180,
+        seeds: 310,
         ..BASE
     };
     /// Round 25 (slice 16ak): Ebony Kingdom's Orun and Aye and the cards
@@ -9583,8 +9615,15 @@ fuzz_tests! {
             for clan in ["Tremere antitribu", "Giovanni", "Toreador antitribu"] {
                 per_seat(e, |c| c.clan == clan, 4);
             }
+            // Machine Blitz needs an opposing weapon with regular damage.
+            for s in 0..e.state.seats.len() {
+                let m = e.state.minions_of(SeatId(s as u8)).next();
+                if let Some(m) = m {
+                    common::in_play(e, s as u8, ".44 Magnum", Some(m));
+                }
+            }
         },
-        seeds: 230,
+        seeds: 240,
         ..BASE
     };
     /// Round 36: the actions, masters and political actions, on the round's
@@ -9767,7 +9806,7 @@ fuzz_tests! {
                 per_seat(e, |c| c.clan == clan, 4);
             }
         },
-        seeds: 300,
+        seeds: 330,
         ..BASE
     };
     /// Round 37 (the promo-only cards): the equipment, masters, titles and

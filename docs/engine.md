@@ -286,13 +286,16 @@ variant exhaustively.
 **Enforced by play.** The fuzz fixtures (`tests/fuzz.rs`: invariants,
 conservation of copies, replay of every 4th seed, each fixture's `covers`
 keys taken by random play) and their goldens (`tests/golden/`, DESIGN
-§7.3); perft counts (§7.5); `tests/elision.rs` (elision is observationally
-equivalent); `crates/env/tests/obs.rs` and `bots.rs` (nothing read beyond the
-legal view); `crates/host/tests/keys.rs` (no choice offered twice, a key
-per option); `crates/host/tests/events.rs` (each decision's view the
-last one with the events since applied, protocol.md §9);
-`crates/host/tests/full_pool.rs` (full-pool sweep dealing all `LIBRARY` and
-`CRYPT` cards across 20 5-player games for copy conservation, non-empty
+§7.3); perft counts (§7.5); `tests/shuffle.rs` (100k-deal 60-card library and
+12-card crypt Fisher-Yates chi-squared uniformity, opening-hand frequencies,
+90-card intra-deal and cross-seed autocorrelation, Lemire `below()`
+uniformity, and per-seat/zone sub-stream isolation); `tests/elision.rs`
+(elision is observationally equivalent); `crates/env/tests/obs.rs` and
+`bots.rs` (nothing read beyond the legal view); `crates/host/tests/keys.rs`
+(no choice offered twice, a key per option); `crates/host/tests/events.rs`
+(each decision's view the last one with the events since applied, protocol.md
+§9); `crates/host/tests/full_pool.rs` (full-pool sweep dealing all `LIBRARY`
+and `CRYPT` cards across 20 5-player games for copy conservation, non-empty
 requests, `legal_view` non-leakage, and host event-reducer consistency). A
 refactor keeps the goldens and perft green without `GOLDEN_BLESS`; a bless
 names the moved seeds and decision ranges.
@@ -5476,3 +5479,26 @@ are in DESIGN §11.2.
   zone; the host's narrator reads one place a copy, a missing one its last
   (`narrate::one_place`, `Session::places`), and tells every move between two
   places (`card_moves`).
+
+### 6.23 RNG sub-streams and Unlock-boundary snapshots
+
+`rng.rs`: zero-dependency pure-Rust `ChaCha8` (`djb` 128-bit key
+`"expand 16-byte k"`, 8 rounds, 64-bit counter, 64-bit `[domain, seat]` stream
+id) with Lemire exact multiply-shift `below(n)` for unbiased Fisher-Yates
+shuffling and bounded sampling.
+
+- `GameRng::Streams` isolates `library[seat]`, `crypt[seat]`, and `effect`
+  into independent keyed sub-streams (`Engine::with_lists` /
+  `Engine::with_lists_128`), so a localized rules change or extra coin flip on
+  `effect` never shifts any seat's library or crypt shuffles.
+- `GameRng::Legacy` retains the pre-`2.42.0` single-stream `SplitMix64`
+  (modulo `below()`) via `Engine::with_lists_legacy` so historical `1.x` and
+  pre-`2.42.0` records continue to replay deterministically.
+- `snapshot.rs` (behind the optional `snapshot = ["dep:serde"]` Cargo feature;
+  default `crates/engine` keeps zero external runtime dependencies):
+  `TurnSnapshot` (`#[serde(default)]` for forward-compatible schema drift)
+  captures `GameState`, `GameRng`, public history, reveals, profiles, and turn
+  counters at each Turn Unlock boundary (`Engine::next_turn`, right before
+  `start_turn(next)`, when transient action/combat/referendum/interrupt state
+  is empty). Enabled by `Engine::enable_checkpoints()`, drained via
+  `Engine::take_checkpoints()`, and restored via `Engine::from_snapshot(...)`.

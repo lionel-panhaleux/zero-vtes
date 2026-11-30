@@ -112,7 +112,7 @@ impl Engine {
                     .rposition(|&c| c == card)
                     .expect("library card");
                 let copy = seat.library.take(k).1;
-                seat.library.shuffle(&mut self.rng);
+                self.shuffle_library(s);
                 copy
             }
             Some(loc) if crate::state::minion_store_of(loc).is_some() => {

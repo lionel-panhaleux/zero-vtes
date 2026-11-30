@@ -109,13 +109,13 @@ impl Engine {
             }
             Effect::LockActorHeldX(h) => self.lock_held(a.acting, h, play.x, None),
             Effect::CoinFlipBleed(n) => {
-                if self.rng.below(2) == 0 {
+                if self.rng.effect().below(2) == 0 {
                     a.bleed_mods += n;
                 }
             }
             // Heads 0, as Esau's.
             Effect::CoinFlipUnblockableOrDamage(n) => {
-                if self.rng.below(2) == 0 {
+                if self.rng.effect().below(2) == 0 {
                     a.unblockable = true;
                 } else {
                     damaged = Some((a.acting, n));
@@ -1063,18 +1063,23 @@ impl Engine {
     pub(super) fn announced_at_target_riders(&mut self) -> bool {
         let a = self.action.as_ref().expect("action context");
         let acting = a.acting;
-        let on_acting: Vec<Effect> = self
+        let on_acting: Vec<(crate::notes::Source, Effect)> = self
             .fired_riders(
                 Hook::HostActionAnnounced,
                 &crate::plays::HookAt::on(&|c| c.bearer() == Some(acting)),
             )
             .into_iter()
-            .flat_map(|(_, r)| r.effects.iter().copied())
+            .flat_map(|(card, r)| {
+                r.effects
+                    .iter()
+                    .copied()
+                    .map(move |e| (crate::notes::Source::Card(card), e))
+            })
             .collect();
         let target = a
             .directed_minion()
             .filter(|t| self.state.minions[t.index()].present());
-        let mut effects = Vec::new();
+        let mut effects: Vec<(crate::notes::Source, Effect)> = Vec::new();
         if let Some(target) = target {
             // Highway Haven: RV on an anarch: a vampire attempting an action
             // at it does not unlock as normal next, successful or not.
@@ -1089,23 +1094,33 @@ impl Engine {
             effects.extend(
                 self.printed_riders(target, Hook::ActionAnnouncedAtTarget, None)
                     .into_iter()
-                    .flat_map(|r| r.effects.iter().copied()),
+                    .flat_map(|r| {
+                        r.effects
+                            .iter()
+                            .copied()
+                            .map(move |e| (crate::notes::Source::Minion(target), e))
+                    }),
             );
         }
         effects.extend(on_acting);
-        for e in effects {
+        for (src, e) in effects {
             match e {
                 // Tails: the action fails at once — no block, no cost — the
                 // acting minion locked and the action counted for NRA
                 // (rules-qa 16.6); Alternate Personality's toll to its
                 // controller, an oust possible.
-                Effect::CoinFlipActionFails { toll_pool } if self.rng.below(2) == 0 => {
-                    if toll_pool > 0 {
-                        let s = self.state.minions[acting.index()].owner;
-                        self.state.seats[s.index()].lose_pool(toll_pool as i32);
-                    }
+                Effect::CoinFlipActionFails { toll_pool } if self.rng.effect().below(2) == 0 => {
                     if self.state.minions[acting.index()].present() {
                         self.state.minions[acting.index()].locked = true;
+                    }
+                    if toll_pool > 0 {
+                        let s = self.state.minions[acting.index()].owner;
+                        self.caused(Cause::Effect(src), |e| {
+                            e.state.seats[s.index()].lose_pool(toll_pool as i32);
+                        });
+                        if self.state.seats[s.index()].pool <= 0 && self.acting_pool_out(s) {
+                            return true;
+                        }
                     }
                     self.resolved_as(Outcome::Failed);
                     return true;

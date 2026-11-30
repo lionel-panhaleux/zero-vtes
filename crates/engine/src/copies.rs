@@ -252,6 +252,7 @@ pub fn minion_copy(st: &GameState, i: usize) -> CopyId {
 /// A card copy's number; `NONE` (the default) for a card with none (a
 /// test fixture's).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[cfg_attr(feature = "snapshot", derive(serde::Serialize, serde::Deserialize))]
 pub struct CopyId(pub u16);
 
 impl CopyId {
@@ -266,6 +267,7 @@ impl Default for CopyId {
 
 /// A value kept beside the game's identity: always equal, never hashed.
 #[derive(Clone, Copy, Debug, Default)]
+#[cfg_attr(feature = "snapshot", derive(serde::Serialize, serde::Deserialize))]
 pub struct Untracked<T>(pub T);
 
 impl<T> PartialEq for Untracked<T> {
@@ -291,6 +293,8 @@ impl<T> Deref for Untracked<T> {
 /// copies. Reads go through the card ids (`Deref` to `[u16]`); every move
 /// takes and puts a card with its copy.
 #[derive(Clone, Debug, Default)]
+#[cfg_attr(feature = "snapshot", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "snapshot", serde(default))]
 pub struct Pile {
     cards: Vec<u16>,
     copies: Vec<CopyId>,
@@ -559,6 +563,7 @@ impl<'a> IntoIterator for &'a Pile {
 /// Copies dealt in order from a counter: the decklists' cards first, then
 /// whatever the game creates.
 #[derive(Clone, Copy, Debug, Default)]
+#[cfg_attr(feature = "snapshot", derive(serde::Serialize, serde::Deserialize))]
 pub struct CopyCounter(pub u16);
 
 impl CopyCounter {

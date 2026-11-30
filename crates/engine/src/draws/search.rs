@@ -564,11 +564,10 @@ impl Engine {
 
     /// The pile Summon History searched, shuffled afterward.
     pub(super) fn shuffle_searched(&mut self, s: SeatId, vampire: bool) {
-        let seat = &mut self.state.seats[s.index()];
         if vampire {
-            seat.crypt.shuffle(&mut self.rng);
+            self.shuffle_crypt(s);
         } else {
-            seat.library.shuffle(&mut self.rng);
+            self.shuffle_library(s);
         }
     }
 
@@ -606,7 +605,7 @@ impl Engine {
         if from_hand {
             self.replace(s, 1, None);
         }
-        self.state.seats[s.index()].library.shuffle(&mut self.rng);
+        self.shuffle_library(s);
         // Its pool paid last: an oust ends the search.
         if pool > 0 {
             let mut loss = vec![0i32; self.state.seats.len()];
@@ -643,7 +642,7 @@ impl Engine {
         self.state.cards[id.index()].extra_life.0 += extra_life;
         self.recruits_or_employs_riders(minion);
         if searched {
-            self.state.seats[s.index()].library.shuffle(&mut self.rng);
+            self.shuffle_library(s);
         }
         // Its pool paid last: an oust ends the search.
         if pool > 0 {

@@ -393,11 +393,13 @@ pub const CITY_TITLES: &[TitleClass] = &[
 
 /// Which titles a clan-wide modifier reaches (`Modifier::ClanStat`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "snapshot", derive(serde::Serialize, serde::Deserialize))]
 pub enum Titled {
     Any,
     Titled,
     Untitled,
     /// The effective title of one of these classes (Carthage Remembered).
+    #[cfg_attr(feature = "snapshot", serde(with = "crate::snapshot::static_slice"))]
     In(&'static [TitleClass]),
 }
 
@@ -429,6 +431,7 @@ impl std::hash::Hash for Titled {
 
 /// A class of printed title, for title requirements.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "snapshot", derive(serde::Serialize, serde::Deserialize))]
 pub enum TitleClass {
     Any,
     Primogen,
@@ -492,9 +495,12 @@ pub enum Ammo {
 
 /// What a minion may hold only one of (a vehicle, a Kevlar Vest).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "snapshot", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "snapshot", serde(bound(deserialize = "")))]
 pub enum Holding {
     Label(crate::library::Label),
-    Named(&'static str),
+    #[cfg_attr(feature = "snapshot", serde(with = "crate::snapshot::static_str"))]
+    Named(crate::StaticStr),
     /// A melee weapon (Castiel: "does not have a melee weapon";
     /// `is_melee_weapon`).
     MeleeWeapon,
@@ -506,9 +512,15 @@ pub enum Holding {
 /// A minion's permission to play cards "as a vampire": an ally's, a
 /// vampire's from a card it bears (Bestow Vigor).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "snapshot", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "snapshot", serde(bound(deserialize = "")))]
 pub struct AsVampire {
     /// The basic Discipline it meets (one).
-    pub disciplines: &'static [&'static str],
+    #[cfg_attr(
+        feature = "snapshot",
+        serde(with = "crate::snapshot::static_str_slice")
+    )]
+    pub disciplines: crate::StaticSlice<crate::StaticStr>,
     /// Its capacity for the cards it so plays (1 unless printed).
     pub capacity: u8,
     /// Only non-action cards (Spectral Servitor).
@@ -562,6 +574,7 @@ impl std::hash::Hash for AsVampire {
 /// `who`, against the acting minion only with `vs_acting`. Hashed only
 /// when it is not `ALWAYS` (a `Modifier` field, `AsVampire`'s way).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "snapshot", derive(serde::Serialize, serde::Deserialize))]
 pub struct RetainerWhen {
     pub who: Bearer,
     pub vs_acting: bool,
@@ -586,12 +599,16 @@ impl std::hash::Hash for RetainerWhen {
 /// The trait printed text names the bearer by ("this Ravnos"), read on the
 /// current bearer: one without it gets nothing (rules-qa 9.1).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "snapshot", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "snapshot", serde(bound(deserialize = "")))]
 pub enum Bearer {
     Any,
-    Clan(&'static str),
+    #[cfg_attr(feature = "snapshot", serde(with = "crate::snapshot::static_str"))]
+    Clan(crate::StaticStr),
     Sect(Sect),
     /// Lower case at any level, upper case superior only.
-    Discipline(&'static str),
+    #[cfg_attr(feature = "snapshot", serde(with = "crate::snapshot::static_str"))]
+    Discipline(crate::StaticStr),
     /// While it has no title, read live (Bloodbath; LSJ 19970224).
     Untitled,
     /// While it holds a title of the class, Vlad Tepes meeting any (No
@@ -602,7 +619,8 @@ pub enum Bearer {
     /// Of the clan while it holds this very title, effective (Praxis
     /// Seizure: Barcelona; TOM 19960210, advanced rules §5.8.1).
     ClanTitled {
-        clan: &'static str,
+        #[cfg_attr(feature = "snapshot", serde(with = "crate::snapshot::static_str"))]
+        clan: crate::StaticStr,
         title: crate::crypt::Title,
     },
     /// A vampire, never an ally ("this vampire": The Textbook Damnation;
@@ -610,7 +628,11 @@ pub enum Bearer {
     Vampire,
     /// While its controller's prey controls a ready vampire of one of these
     /// clans, read live (Jackal).
-    PreyControlsReadyClan(&'static [&'static str]),
+    #[cfg_attr(
+        feature = "snapshot",
+        serde(with = "crate::snapshot::static_str_slice")
+    )]
+    PreyControlsReadyClan(crate::StaticSlice<crate::StaticStr>),
 }
 
 impl Bearer {
@@ -804,6 +826,7 @@ impl CardFilter {
 
 /// A minion statistic a card in play modifies on its bearer.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "snapshot", derive(serde::Serialize, serde::Deserialize))]
 pub enum Stat {
     /// Its damage is aggravated (Petra, the opponent read by the
     /// requirements).
@@ -1664,6 +1687,8 @@ pub enum FirstRoundBar {
 
 /// How a card in play reduces its controller's costs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "snapshot", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "snapshot", serde(bound(deserialize = "")))]
 pub enum CostSource {
     /// Lock: an action card a vampire plays costs 1 blood less (The Line).
     Line,
@@ -1671,7 +1696,8 @@ pub enum CostSource {
     Shard,
     /// Its counters pay the blood of an action card a vampire of this clan
     /// plays (Ravnos Carnival).
-    Carnival(&'static str),
+    #[cfg_attr(feature = "snapshot", serde(with = "crate::snapshot::static_str"))]
+    Carnival(crate::StaticStr),
     /// Lock: its counters pay an equip's blood or pool (Ravnos Cache).
     Cache,
     /// An investment card, its controller's vampire printing
@@ -1694,11 +1720,18 @@ pub enum CostSource {
     /// Burned: recruiting an ally or employing a retainer requiring the
     /// clan costs up to n blood or pool less, as an action or not (Soul of
     /// the Earth: a Gargoyle; ANK 20210928).
-    HireRequiringClan { clan: &'static str, n: u8 },
+    HireRequiringClan {
+        #[cfg_attr(feature = "snapshot", serde(with = "crate::snapshot::static_str"))]
+        clan: crate::StaticStr,
+        n: u8,
+    },
     /// Its counters pay some or all of the blood cost of the cards its host
     /// plays, requiring this Discipline if one is named (Fatuus Mastery;
     /// Masochism, X costs too: LSJ 20010723).
-    HostCounters { discipline: Option<&'static str> },
+    HostCounters {
+        #[cfg_attr(feature = "snapshot", serde(with = "crate::snapshot::opt_static_str"))]
+        discipline: Option<crate::StaticStr>,
+    },
     /// Lock: a card its controller plays costs n pool less, minion cards
     /// too (Powerbase: Tshwane; ANK 20221102, advanced rules §1.7.3).
     LockPool(u8),
@@ -1707,7 +1740,8 @@ pub enum CostSource {
     BearerEquip,
     /// Burned: a card its host plays requiring the Discipline (the mode
     /// played) costs 1 blood less (Succulent Vitae; rules-digest D29).
-    HostBurnedForDiscipline(&'static str),
+    #[cfg_attr(feature = "snapshot", serde(with = "crate::snapshot::static_str"))]
+    HostBurnedForDiscipline(crate::StaticStr),
 }
 
 /// Whom a conditional bonus reads its condition on.
@@ -2649,6 +2683,7 @@ pub enum CirclePick {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "snapshot", derive(serde::Serialize, serde::Deserialize))]
 pub enum TargetKind {
     Minion,
     Seat,
@@ -2666,6 +2701,7 @@ pub struct TargetSpec {
 
 /// A resolved target of a play.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "snapshot", derive(serde::Serialize, serde::Deserialize))]
 pub enum Target {
     #[default]
     None,
@@ -2702,6 +2738,7 @@ impl Target {
 /// Where an ability used with `Choice::UseAbility` is printed: a card in
 /// play (arena index) or a vampire's own text (`cards::vampires`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "snapshot", derive(serde::Serialize, serde::Deserialize))]
 pub enum AbilitySource {
     Card(CardId),
     Vampire(MinionId),
@@ -3179,11 +3216,14 @@ pub enum RpsStakes {
 /// A bonus lasting on a minion until an expiry (`Minion::timed`): Dive
 /// into Madness [dem], Gear Up.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "snapshot", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "snapshot", serde(bound(deserialize = "")))]
 pub enum Lasting {
     Stealth(i8),
     Strength(i8),
     /// Superior level in this Discipline (lower case).
-    Superior(&'static str),
+    #[cfg_attr(feature = "snapshot", serde(with = "crate::snapshot::static_str"))]
+    Superior(crate::StaticStr),
     /// Its hand strikes' damage is aggravated (Mantle of the Bestial
     /// Majesty).
     AggravatedHands,
@@ -3201,7 +3241,11 @@ pub enum Lasting {
     PlaysAsVampire(AsVampire),
     /// Maneuvers and presses only from cards played requiring one of these
     /// (Target Leg).
-    Hobbled(&'static [&'static str]),
+    #[cfg_attr(
+        feature = "snapshot",
+        serde(with = "crate::snapshot::static_str_slice")
+    )]
+    Hobbled(crate::StaticSlice<crate::StaticStr>),
     /// After a successful action of its, once, while of `sect` (read
     /// then), may burn `blood` to unlock (Danse Macabre; spent on use,
     /// `ActionCtx::lasting_unlock`).
@@ -3227,7 +3271,8 @@ pub enum Lasting {
     /// `superior` both, without having it (Shared Strength;
     /// `GameState::lasting_plays_as`).
     PlaysDisciplineAs {
-        discipline: &'static str,
+        #[cfg_attr(feature = "snapshot", serde(with = "crate::snapshot::static_str"))]
+        discipline: crate::StaticStr,
         superior: bool,
     },
     /// Cannot block (Shared Nightmare; `GameState::cannot_block`).
@@ -3237,7 +3282,8 @@ pub enum Lasting {
     CastsNoVotes,
     /// +1 level of this Discipline (lower case), a vampire's, superior at
     /// most, no capacity (Vial of Elder Vitae).
-    DisciplineLevel(&'static str),
+    #[cfg_attr(feature = "snapshot", serde(with = "crate::snapshot::static_str"))]
+    DisciplineLevel(crate::StaticStr),
     /// Plays the strikes requiring Blood Sorcery not usable in the first
     /// round in it (Shotgun Ritual; `GameState::sorcery_first_round`).
     FirstRoundSorceryStrikes,
@@ -3357,8 +3403,11 @@ impl From<Option<MinionId>> for Target {
 /// Jarbeaux): a clan, a sect, a title, a vampire trait (LSJ 20081120-1;
 /// a Sabbat path, slave and circle too: owner, 2026-11-12).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "snapshot", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "snapshot", serde(bound(deserialize = "")))]
 pub enum MetKey {
-    Clan(&'static str),
+    #[cfg_attr(feature = "snapshot", serde(with = "crate::snapshot::static_str"))]
+    Clan(crate::StaticStr),
     Sect(Sect),
     Title(TitleClass),
     BlackHand,
@@ -3370,7 +3419,8 @@ pub enum MetKey {
     Slave,
     /// "A Blood Brother of the same circle as" the other one.
     Circle,
-    Path(&'static str),
+    #[cfg_attr(feature = "snapshot", serde(with = "crate::snapshot::static_str"))]
+    Path(crate::StaticStr),
     /// "Non-" requirements: vampire traits too (LSJ 20081120-1).
     Untitled,
     NotRedList,

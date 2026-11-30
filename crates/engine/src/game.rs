@@ -16,7 +16,7 @@ use crate::influence::transfers_for_turn;
 use crate::notes::{Cause, Rule, Source};
 use crate::plays::{HookAt, PendingPlay};
 use crate::referendum::ReferendumCtx;
-use crate::rng::Rng;
+use crate::rng::GameRng;
 use crate::state::{
     CardId, Expiry, GameState, Minion, MinionKind, Release, Seat, UncontrolledSlot, HAND_SIZE,
     START_POOL, UNCONTROLLED_START,
@@ -31,6 +31,7 @@ pub const TURN_LIMIT: u32 = 100;
 /// One contested object of the active seat, resolved during its unlock
 /// phase (rulebook "Contested Cards" / "Contested Titles").
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "snapshot", derive(serde::Serialize, serde::Deserialize))]
 pub enum Contest {
     Card(MinionId),
     Title(MinionId),
@@ -327,9 +328,9 @@ pub struct Engine {
     pub(crate) held_at: Option<(usize, u64)>,
     /// How many times the notes were drained (`take_notes`).
     pub(crate) notes_drained: u64,
-    /// The game's random source after setup (random discards): replay is
-    /// the seed plus the decision log.
-    pub(crate) rng: Rng,
+    /// Per-(seat, zone) keyed ChaCha8 sub-streams (or legacy SplitMix64 for
+    /// pre-2.42 records).
+    pub(crate) rng: GameRng,
     /// The last [`HISTORY`] public choices, oldest first (observations'
     /// memory, `zvtes_env::obs::Version::V2`).
     pub history: std::collections::VecDeque<Event>,
@@ -340,6 +341,10 @@ pub struct Engine {
     /// Each seat's public play over the whole game, counted (`profile`,
     /// the observations' seats' context).
     pub profiles: Vec<crate::profile::Profile>,
+    #[cfg(feature = "snapshot")]
+    pub(crate) capture_checkpoints: bool,
+    #[cfg(feature = "snapshot")]
+    pub(crate) pending_checkpoints: Vec<crate::snapshot::TurnSnapshot>,
 }
 
 /// How many public choices [`Engine::history`] keeps.
@@ -352,6 +357,7 @@ pub const REVEALS: usize = 8;
 /// index named (`Play`, `Discard`, `BurnForVote`: the index is dead once
 /// the card has left the hand).
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[cfg_attr(feature = "snapshot", derive(serde::Serialize, serde::Deserialize))]
 pub struct Event {
     pub seat: SeatId,
     pub turn: u32,
@@ -428,6 +434,7 @@ pub fn public_choice(c: &Choice) -> bool {
 /// library (its index in the crypt or library table): public that moment,
 /// wherever it goes after.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "snapshot", derive(serde::Serialize, serde::Deserialize))]
 pub struct Reveal {
     pub seat: SeatId,
     pub card: u16,
@@ -610,12 +617,17 @@ impl Engine {
     /// "Setup", as [`Engine::with_decks`]).
     pub fn new(seed: u64, n_seats: usize) -> Self {
         assert!((2..=6).contains(&n_seats));
-        let mut rng = Rng::new(seed);
+        let mut rng = GameRng::new(seed as u128, n_seats);
         let mut copies = CopyCounter::default();
         let seats = (0..n_seats)
-            .map(|_| {
-                let precon = rng.below(PRECONS.len());
-                Self::seat_from(&mut rng, &mut copies, &Deck::precon(precon))
+            .map(|i| {
+                let precon = rng.effect().below(PRECONS.len());
+                Self::seat_from(
+                    &mut rng,
+                    SeatId(i as u8),
+                    &mut copies,
+                    &Deck::precon(precon),
+                )
             })
             .collect();
         Self::from_seats(rng, copies, seats)
@@ -632,33 +644,68 @@ impl Engine {
     /// (a decklist a client submits): per seat, crypt and library as
     /// (CRYPT / LIBRARY index, copies).
     pub fn with_lists(seed: u64, lists: &[(CardList, CardList)]) -> Self {
+        Self::with_lists_128(seed as u128, lists)
+    }
+
+    /// As [`Engine::with_lists`], from a 128-bit seed using per-(seat, zone)
+    /// keyed ChaCha8 sub-streams.
+    pub fn with_lists_128(seed: u128, lists: &[(CardList, CardList)]) -> Self {
         assert!((2..=6).contains(&lists.len()));
-        let mut rng = Rng::new(seed);
+        let mut rng = GameRng::new(seed, lists.len());
         let mut copies = CopyCounter::default();
         let seats = lists
             .iter()
-            .map(|&(crypt, library)| {
-                Self::seat_from_lists(&mut rng, &mut copies, expand(crypt), expand(library))
+            .enumerate()
+            .map(|(i, &(crypt, library))| {
+                Self::seat_from_lists(
+                    &mut rng,
+                    SeatId(i as u8),
+                    &mut copies,
+                    expand(crypt),
+                    expand(library),
+                )
             })
             .collect();
         Self::from_seats(rng, copies, seats)
     }
 
-    fn seat_from(rng: &mut Rng, copies: &mut CopyCounter, deck: &Deck) -> Seat {
-        Self::seat_from_lists(rng, copies, deck.crypt_cards(), deck.library_cards())
+    /// Legacy single-stream SplitMix64 deal for pre-2.42 record replay.
+    pub fn with_lists_legacy(seed: u64, lists: &[(CardList, CardList)]) -> Self {
+        assert!((2..=6).contains(&lists.len()));
+        let mut rng = GameRng::legacy(seed);
+        let mut copies = CopyCounter::default();
+        let seats = lists
+            .iter()
+            .enumerate()
+            .map(|(i, &(crypt, library))| {
+                Self::seat_from_lists(
+                    &mut rng,
+                    SeatId(i as u8),
+                    &mut copies,
+                    expand(crypt),
+                    expand(library),
+                )
+            })
+            .collect();
+        Self::from_seats(rng, copies, seats)
+    }
+
+    fn seat_from(rng: &mut GameRng, seat: SeatId, copies: &mut CopyCounter, deck: &Deck) -> Seat {
+        Self::seat_from_lists(rng, seat, copies, deck.crypt_cards(), deck.library_cards())
     }
 
     /// A seat dealt from its decklists: copies numbered in the lists'
     /// order (`copies`), then crypt and library shuffled.
     fn seat_from_lists(
-        rng: &mut Rng,
+        rng: &mut GameRng,
+        seat: SeatId,
         copies: &mut CopyCounter,
         crypt: Vec<u16>,
         library: Vec<u16>,
     ) -> Seat {
         let mut crypt = copies.number(crypt);
         let mut library = copies.number(library);
-        crypt.shuffle(rng);
+        crypt.shuffle(rng.crypt(seat));
         let uncontrolled = (0..UNCONTROLLED_START)
             .map(|_| {
                 let (card, copy) = crypt.take_top().expect("crypt larger than initial draw");
@@ -670,7 +717,7 @@ impl Engine {
                 }
             })
             .collect();
-        library.shuffle(rng);
+        library.shuffle(rng.library(seat));
         let hand = library.take_from(library.len() - HAND_SIZE);
         Seat {
             pool: START_POOL,
@@ -682,7 +729,25 @@ impl Engine {
         }
     }
 
-    fn from_seats(rng: Rng, copies: CopyCounter, seats: Vec<Seat>) -> Self {
+    pub(crate) fn shuffle_library(&mut self, seat: SeatId) {
+        self.state.seats[seat.index()]
+            .library
+            .shuffle(self.rng.library(seat));
+    }
+
+    pub(crate) fn shuffle_library_top(&mut self, seat: SeatId, n: usize) {
+        self.state.seats[seat.index()]
+            .library
+            .shuffle_top(n, self.rng.library(seat));
+    }
+
+    pub(crate) fn shuffle_crypt(&mut self, seat: SeatId) {
+        self.state.seats[seat.index()]
+            .crypt
+            .shuffle(self.rng.crypt(seat));
+    }
+
+    fn from_seats(rng: GameRng, copies: CopyCounter, seats: Vec<Seat>) -> Self {
         let format = match seats.len() {
             2 => crate::state::Format::TwoPlayer,
             _ => crate::state::Format::Standard,
@@ -730,8 +795,92 @@ impl Engine {
             history: Default::default(),
             reveals: Default::default(),
             profiles: vec![Default::default(); n],
+            #[cfg(feature = "snapshot")]
+            capture_checkpoints: false,
+            #[cfg(feature = "snapshot")]
+            pending_checkpoints: Vec::new(),
         };
         engine.start_turn(engine.state.active);
+        engine
+    }
+
+    #[cfg(feature = "snapshot")]
+    pub fn enable_checkpoints(&mut self) {
+        self.capture_checkpoints = true;
+    }
+
+    #[cfg(feature = "snapshot")]
+    pub fn take_checkpoints(&mut self) -> Vec<crate::snapshot::TurnSnapshot> {
+        std::mem::take(&mut self.pending_checkpoints)
+    }
+
+    #[cfg(feature = "snapshot")]
+    pub fn clear_checkpoints(&mut self) {
+        self.pending_checkpoints.clear();
+    }
+
+    /// Restore an engine at a turn's Unlock boundary from a serialized
+    /// [`crate::snapshot::TurnSnapshot`].
+    #[cfg(feature = "snapshot")]
+    pub fn from_snapshot(mut snap: crate::snapshot::TurnSnapshot) -> Self {
+        let n = snap.state.seats.len();
+        // Recompute `printable` from the current engine's vampire definitions
+        // so cross-version `Stat` enum shifts never hide a printed stat.
+        let mut printable = Some([0u64; 4]);
+        for m in &snap.state.minions {
+            if let Some(card) = m.crypt_card() {
+                crate::cards::widen(&mut printable, card);
+            }
+            if let Some(base) = m.merged {
+                crate::cards::widen(&mut printable, base);
+            }
+        }
+        snap.state.printable = crate::copies::Untracked(printable);
+        let profiles = if snap.profiles.len() == n {
+            snap.profiles
+        } else {
+            vec![Default::default(); n]
+        };
+        let mut engine = Self {
+            state: snap.state,
+            log: vec![0; snap.decision as usize],
+            decisions: snap.decisions,
+            time_limit: snap.time_limit,
+            flow: Flow::GameOver,
+            action: None,
+            card_burns: None,
+            uncontested_entry: false,
+            combat: None,
+            referendum: None,
+            ousted_during_play: false,
+            in_as_played: false,
+            window_draws: Vec::new(),
+            opening: None,
+            interrupts: Vec::new(),
+            ousting: None,
+            burn_order: None,
+            burns_collected: false,
+            purge_picks: Vec::new(),
+            secret_numbers: Vec::new(),
+            guesses: Vec::new(),
+            rng: snap.rng,
+            last_outcome: None,
+            notes: None,
+            noted: None,
+            cause: None,
+            interrupt_causes: Vec::new(),
+            short_declines: None,
+            elided_passes: None,
+            held_note: None,
+            held_at: None,
+            notes_drained: 0,
+            history: snap.history,
+            reveals: snap.reveals,
+            profiles,
+            capture_checkpoints: false,
+            pending_checkpoints: Vec::new(),
+        };
+        engine.start_turn(snap.next_seat);
         engine
     }
 
@@ -2599,7 +2748,7 @@ impl Engine {
                             i += 1;
                         }
                     }
-                    self.state.seats[t].crypt.shuffle(&mut self.rng);
+                    self.shuffle_crypt(SeatId(t as u8));
                 }
             }
         }
@@ -2754,6 +2903,9 @@ impl Engine {
     /// `burn_minion`, its controller's card asked already or not to be
     /// (a blood hunt's burn, LSJ 20070417; a diablerie's, asked before it).
     pub(crate) fn burn_minion_now(&mut self, m: MinionId) {
+        if !self.state.minions[m.index()].in_play {
+            return;
+        }
         if self.burn_replaced(m, true) {
             return;
         }
@@ -3694,6 +3846,9 @@ impl Engine {
     /// ally's or a created vampire's, its body), the cards on it burned;
     /// not burned, so no burn rider fires.
     pub(crate) fn remove_from_game(&mut self, m: MinionId) {
+        if !self.state.minions[m.index()].in_play {
+            return;
+        }
         self.about_to_leave_ready(&[m]);
         self.state.users_last_controller(m);
         let v = &mut self.state.minions[m.index()];
@@ -3707,6 +3862,29 @@ impl Engine {
             if let Some((base, base_copy)) = merged {
                 removed.put(base, base_copy);
             }
+        }
+        let stash = std::mem::take(&mut v.stored.0);
+        let controller = v.owner;
+        for (card, copy) in stash.pairs() {
+            self.state.seats[controller.index()].to_ash(card, copy);
+        }
+        let v = &self.state.minions[m.index()];
+        match v.kind {
+            crate::state::MinionKind::Token { card, .. } => {
+                let (owner, copy) = (v.owner_seat(), *v.copy);
+                self.state.seats[owner.index()].removed.put(card, copy);
+            }
+            crate::state::MinionKind::Represented { card, crypt, .. } => {
+                let (owner, copy) = (v.owner_seat(), *v.copy);
+                if crypt {
+                    self.state.seats[owner.index()]
+                        .removed_crypt
+                        .put(card, copy);
+                } else {
+                    self.state.seats[owner.index()].removed.put(card, copy);
+                }
+            }
+            _ => {}
         }
         for ci in 0..self.state.cards.len() {
             let c = &self.state.cards[ci];
@@ -3925,7 +4103,7 @@ impl Engine {
             seat.removed.put(card, copy);
         } else {
             seat.library.put(card, copy);
-            seat.library.shuffle(&mut self.rng);
+            self.shuffle_library(owner);
         }
         self.state
             .layers
@@ -4424,7 +4602,7 @@ impl Engine {
             })
             .collect();
         if !events.is_empty() {
-            let i = self.rng.below(events.len());
+            let i = self.rng.effect().below(events.len());
             self.burn_card_in_play(events[i]);
         }
     }
@@ -5092,6 +5270,28 @@ impl Engine {
             .0
             .take()
             .unwrap_or_else(|| self.state.next_in_turn(self.state.active));
+        #[cfg(feature = "snapshot")]
+        if self.capture_checkpoints
+            && self.interrupts.is_empty()
+            && self.ousting.is_none()
+            && self.burn_order.is_none()
+            && self.opening.is_none()
+            && self.window_draws.is_empty()
+        {
+            self.pending_checkpoints
+                .push(crate::snapshot::TurnSnapshot {
+                    turn: self.state.turn + 1,
+                    decision: self.log.len() as u64,
+                    next_seat: next,
+                    time_limit: self.time_limit,
+                    decisions: self.decisions,
+                    state: self.state.clone(),
+                    rng: self.rng.clone(),
+                    history: self.history.clone(),
+                    reveals: self.reveals.clone(),
+                    profiles: self.profiles.clone(),
+                });
+        }
         self.start_turn(next);
     }
 

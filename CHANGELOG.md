@@ -6,6 +6,22 @@ server runs.
 `python3 scripts/schema_compat.py` lists what a schema change adds or
 removes; its `--check` fails a removal without a major version.
 
+## 2.42.0
+
+- `GameRecord` adds `checkpoint` entries (`turn`, `decision`, `state`:
+  base64+gzip JSON snapshot captured at each Turn Unlock boundary via
+  `crates/engine`'s optional `snapshot` feature); live server restarts skip
+  them while offline replay (`Replayer::resync` / `zvtes_py.replay_decisions`)
+  uses them to recover at Turn `T+1` after a mid-turn rules divergence.
+- Engine RNG moves from single-stream `SplitMix64` to zero-dep pure-Rust keyed
+  `ChaCha8` sub-streams (`library[seat]`, `crypt[seat]`, `effect`) with Lemire
+  exact `below()`; records with `protocol < 2.42.0` retain legacy `SplitMix64`
+  replay.
+- Offline replay adds generic `Pass`-imputation (`imputed: true`) across up to
+  8 newly added optional windows when speculative passes land on the exact next
+  recorded `(seat, window, choice, digest)`; imputed passes are excluded from
+  BC loss and human agreement metrics.
+
 ## 2.41.0
 
 - `card_moves.face_down` also marks a banished vampire back face down

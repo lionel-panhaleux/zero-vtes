@@ -11,6 +11,11 @@ name = "zvtes"
 # Zones built from bare card ids (cards with no copy): test fixtures only.
 # The engine's own code always moves a card with its copy.
 fixtures = []
+# Optional serde snapshots for Unlock-boundary game checkpoints.
+snapshot = ["dep:serde"]
+
+[dependencies]
+serde = { version = "1", features = ["derive"], optional = true }
 
 [dev-dependencies]
 zero-vtes-engine = { path = ".", features = ["fixtures"] }

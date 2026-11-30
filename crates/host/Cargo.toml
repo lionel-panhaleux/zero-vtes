@@ -11,9 +11,11 @@ license = "MIT"
 name = "zvtes_host"
 
 [dependencies]
-zero-vtes-engine = { path = "../engine" }
+zero-vtes-engine = { path = "../engine", features = ["snapshot"] }
 zvtes-env = { path = "../env" }
 zvtes-api = { path = "../api" }
+base64 = "0.22"
+flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # The English renderings (the `text` setting), over the contract alone.

@@ -1,16 +1,22 @@
 # position depth: leaves / window nodes options
-opening/1 depth 5: 5250 leaves
-  DiscardPhase 635 nodes 4440 options
-  InfluenceTransfers 361 nodes 1805 options
-midgame/3 depth 6: 96271 leaves
-  DiscardPhase 1379 nodes 9513 options
-  InfluenceTransfers 7996 nodes 74446 options
-  MinionPhase 6391 nodes 28077 options
-midgame/5 depth 4: 7410 leaves
-  DiscardPhase 1 nodes 6 options
-  InfluenceTransfers 6 nodes 18 options
-  MasterPhase 654 nodes 4056 options
-  MinionPhase 216 nodes 4206 options
+opening/1 depth 5: 5390 leaves
+  DiscardPhase 740 nodes 5180 options
+  InfluenceTransfers 176 nodes 880 options
+  MasterPhase 245 nodes 490 options
+midgame/3 depth 6: 66710 leaves
+  ActionBlock 1190 nodes 2380 options
+  ActionBlocksDeclined 14 nodes 28 options
+  DiscardPhase 615 nodes 4389 options
+  InfluenceTransfers 4052 nodes 43684 options
+  MinionPhase 6118 nodes 24472 options
+  PlayTerms 14 nodes 42 options
+  UnlockAbilities 3717 nodes 7434 options
+midgame/5 depth 4: 654 leaves
+  ActionAsAnnounced 120 nodes 240 options
+  InfluenceTransfers 6 nodes 54 options
+  MasterPhase 2 nodes 6 options
+  MinionPhase 36 nodes 516 options
+  UnlockAbilities 1 nodes 2 options
 action depth 7: 1656 leaves
   ActionAfterCombat 26 nodes 52 options
   ActionAfterResolution 12 nodes 24 options

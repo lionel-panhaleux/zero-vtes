@@ -44,11 +44,38 @@ impl Engine {
         items
     }
 
+    /// Whether `item` is still in play, controlled by the active seat, and
+    /// contested (an earlier unlock effect may have burned or moved it).
+    pub(crate) fn contest_live(&self, item: Contest) -> bool {
+        let st = &self.state;
+        let s = st.active;
+        match item {
+            Contest::Card(m) => {
+                let v = &st.minions[m.index()];
+                v.owner == s && v.in_play && !v.out_of_play && (v.contested || v.contested_in_play)
+            }
+            Contest::Title(m) => {
+                let v = &st.minions[m.index()];
+                v.owner == s && v.in_play && !v.out_of_play && v.title_contested && !v.contested
+            }
+            Contest::Library(c) => {
+                let card = &st.cards[c.index()];
+                card.in_play
+                    && card.contested
+                    && contests_as_card(card)
+                    && st.card_controller(c) == s
+            }
+        }
+    }
+
     /// The upkeep choices for one contested object: none without a rival,
     /// a forced yield for a title on a torpid or empty vampire or a card
     /// whose cost its Methuselah lacks (Democritus's toll; Olugbenga's
     /// blood counted), else pay or yield (paying down to 0 is legal, D3).
     pub(crate) fn contest_choices(&self, item: Contest) -> Vec<Choice> {
+        if !self.contest_live(item) {
+            return vec![];
+        }
         let st = &self.state;
         match item {
             Contest::Card(m) if st.card_rivals(m).is_empty() => vec![],

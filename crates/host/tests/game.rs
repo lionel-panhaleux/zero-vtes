@@ -1348,10 +1348,10 @@ fn the_position_digests_of_a_fixed_deal_are_pinned() {
     assert_eq!(
         digests,
         [
-            "20b6371c3bbc3b7d",
-            "cec658129cbe7f4b",
-            "8b757eb4b61ac97d",
-            "401e8bb61595b17f"
+            "c46aac0b80f0bc21",
+            "4235f3dba17d4aff",
+            "3eb21c80cade145d",
+            "8122b40624215637"
         ]
     );
 }
@@ -1416,7 +1416,50 @@ fn the_digest_of_a_built_position_is_pinned() {
     st.seats[3]
         .ash_crypt
         .put(crypt("Elisha Tucker"), CopyId::NONE);
-    assert_eq!(zvtes_host::digest::digest(&e), "10d41669a03aeac7");
+    assert_eq!(zvtes_host::digest::digest(&e), "037bba017cbf8ed3");
+    // Legacy pre-2.42 SplitMix64 deal keeps the original pinned digest.
+    let mut legacy = record;
+    legacy.protocol = "2.41.0".into();
+    let mut e_legacy = zvtes_host::replay::Replay::new(&legacy).unwrap().deal();
+    let st = &mut e_legacy.state;
+    let first = st.minions.len() as u32;
+    st.minions.push(Minion::new(
+        SeatId(0),
+        MinionKind::Vampire(crypt("Martina Srnankova")),
+        3,
+    ));
+    st.minions.push(Minion {
+        locked: true,
+        ..Minion::new(SeatId(0), MinionKind::Vampire(crypt("Joaquín de Cádiz")), 1)
+    });
+    st.minions.push(Minion {
+        in_torpor: true,
+        ..Minion::new(SeatId(1), MinionKind::Vampire(crypt("Jean-François")), 0)
+    });
+    st.cards.push(CardInPlay::entering(
+        library("Laptop Computer"),
+        CopyId::NONE,
+        SeatId(0),
+        Some(MinionId(first)),
+        0,
+    ));
+    st.cards.push(CardInPlay::entering(
+        library("Baltimore Purge"),
+        CopyId::NONE,
+        SeatId(1),
+        None,
+        0,
+    ));
+    st.seats[2].uncontrolled.push(UncontrolledSlot {
+        card: crypt("Tabitha Fisk"),
+        copy: Untracked(CopyId::NONE),
+        counters: 2,
+        banished: None,
+    });
+    st.seats[3]
+        .ash_crypt
+        .put(crypt("Elisha Tucker"), CopyId::NONE);
+    assert_eq!(zvtes_host::digest::digest(&e_legacy), "10d41669a03aeac7");
 }
 
 /// A created vampire banished to an uncontrolled region (its slot has no
@@ -1954,4 +1997,214 @@ fn a_title_claim_names_the_title_by_its_id() {
             e.choose(i);
         }
     }
+}
+
+/// Cross-version generic `Pass`-imputation (docs/protocol.md §11): deleting
+/// one or two recorded optional `Pass` windows (simulating an older engine
+/// that never opened them) auto-imputes `Choice::Pass` marked `imputed: true`
+/// (`entry: None`) when passing reaches the next recorded
+/// `(seat, window, ChoiceKey, digest)`, preserving downstream decisions.
+#[test]
+fn generic_pass_imputation_bridges_an_unrecorded_optional_window() {
+    let record = midgame(2, 40);
+    let at = decision_entries(&record);
+    // Find a recorded Pass with a following decision (single-window test) and
+    // two consecutive Passes (multi-seat optional window test).
+    let single = (1..at.len() - 1)
+        .find(|&k| {
+            matches!(
+                &record.entries[at[k]],
+                Entry::Decision { choice, .. } if choice.kind == OptionKind::Pass
+            )
+        })
+        .expect("a recorded Pass");
+
+    let mut older = record.clone();
+    older.entries.remove(at[single]);
+    let mut r = zvtes_host::replay::Replayer::new(&older).unwrap();
+    let (mut imputed, mut real) = (0usize, 0usize);
+    loop {
+        match r.step() {
+            zvtes_host::replay::Step::Decision(d) => {
+                if d.chosen.is_none() {
+                    break;
+                }
+                if d.imputed {
+                    assert!(d.entry.is_none(), "imputed step has no record entry");
+                    imputed += 1;
+                } else {
+                    assert!(d.entry.is_some());
+                    real += 1;
+                }
+                r.take();
+            }
+            zvtes_host::replay::Step::Over { .. } => break,
+            zvtes_host::replay::Step::Stopped { why, .. } => {
+                panic!("imputation failed to bridge deleted Pass: {why}")
+            }
+        }
+    }
+    assert_eq!(imputed, 1, "one optional Pass imputed");
+    assert_eq!(real, at.len() - 1, "all remaining recorded decisions read");
+
+    // Multi-seat consecutive optional window: remove two consecutive Passes.
+    if let Some(pair) = (1..at.len() - 2).find(|&k| {
+        matches!(
+            (&record.entries[at[k]], &record.entries[at[k + 1]]),
+            (
+                Entry::Decision { choice: c1, .. },
+                Entry::Decision { choice: c2, .. }
+            ) if c1.kind == OptionKind::Pass && c2.kind == OptionKind::Pass
+        )
+    }) {
+        let mut older2 = record.clone();
+        older2.entries.remove(at[pair + 1]);
+        older2.entries.remove(at[pair]);
+        let mut r2 = zvtes_host::replay::Replayer::new(&older2).unwrap();
+        let (mut imp2, mut real2) = (0usize, 0usize);
+        loop {
+            match r2.step() {
+                zvtes_host::replay::Step::Decision(d) => {
+                    if d.chosen.is_none() {
+                        break;
+                    }
+                    if d.imputed {
+                        assert!(d.entry.is_none());
+                        imp2 += 1;
+                    } else {
+                        real2 += 1;
+                    }
+                    r2.take();
+                }
+                zvtes_host::replay::Step::Over { .. } => break,
+                zvtes_host::replay::Step::Stopped { why, .. } => {
+                    panic!("multi-pass imputation stopped: {why}")
+                }
+            }
+        }
+        assert_eq!(imp2, 2, "two consecutive optional Passes imputed");
+        assert_eq!(real2, at.len() - 2);
+    }
+}
+
+/// Unlock-boundary `Entry::Checkpoint` snapshots and Turn `T+1` resync
+/// (docs/protocol.md §11): a game emits compressed JSON checkpoints at turn
+/// boundaries; when Turn `T` diverges, `Replayer::resync()` restores Turn `T+1`
+/// (tolerating additive/missing fields via `#[serde(default)]`) and replays
+/// the remainder of the game verbatim.
+#[test]
+fn unlock_boundary_checkpoints_resync_at_turn_t_plus_1() {
+    let record = midgame(1, 60);
+    let checkpoints: Vec<(usize, u32, u64)> = record
+        .entries
+        .iter()
+        .enumerate()
+        .filter_map(|(i, e)| match e {
+            Entry::Checkpoint { turn, decision, .. } => Some((i, *turn, *decision)),
+            _ => None,
+        })
+        .collect();
+    assert!(
+        checkpoints.len() >= 2,
+        "expected >= 2 Unlock-boundary checkpoints, got {}",
+        checkpoints.len()
+    );
+    // Pick a checkpoint (turn T+1) that has decisions both before and after it.
+    let &(cp_idx, cp_turn, cp_dec) = checkpoints
+        .iter()
+        .find(|&&(_, _, d)| {
+            record
+                .entries
+                .iter()
+                .any(|e| matches!(e, Entry::Decision { decision, .. } if *decision < d))
+                && record
+                    .entries
+                    .iter()
+                    .any(|e| matches!(e, Entry::Decision { decision, .. } if *decision >= d))
+        })
+        .expect("a midgame checkpoint");
+
+    // Reference decisions from Turn T+1 onward on the unmodified record.
+    let mut ref_after = Vec::new();
+    let mut r_ref = zvtes_host::replay::Replayer::new(&record).unwrap();
+    while let zvtes_host::replay::Step::Decision(d) = r_ref.step() {
+        let Some(chosen) = d.chosen else { break };
+        if d.decision >= cp_dec {
+            ref_after.push((d.decision, d.seat, d.turn, d.window, chosen));
+        }
+        r_ref.take();
+    }
+    assert!(!ref_after.is_empty());
+
+    // Diverge Turn T by corrupting a decision digest right before `cp_dec`,
+    // and strip a defaultable field + add a future field in the checkpoint
+    // JSON to prove `#[serde(default)]` forward/backward tolerance.
+    let mut diverged = record.clone();
+    let bad_idx = diverged
+        .entries
+        .iter()
+        .position(|e| matches!(e, Entry::Decision { decision, .. } if *decision + 1 == cp_dec))
+        .expect("decision before checkpoint");
+    if let Entry::Decision { digest, .. } = &mut diverged.entries[bad_idx] {
+        *digest = Some("deadbeefcafebabe".into());
+    }
+    if let Entry::Checkpoint { state, .. } = &mut diverged.entries[cp_idx] {
+        let snap = zvtes_host::checkpoint::decode(state).expect("checkpoint decodes");
+        let mut val = serde_json::to_value(&snap).unwrap();
+        assert!(
+            val["state"].get("printable").is_none(),
+            "printable bitmask is skipped in wire snapshots and recomputed on load"
+        );
+        val.as_object_mut()
+            .unwrap()
+            .insert("future_field".into(), serde_json::json!(42));
+        val["state"]
+            .as_object_mut()
+            .unwrap()
+            .remove("end_bonus_paid");
+        let roundtrip: zvtes::snapshot::TurnSnapshot =
+            serde_json::from_value(val).expect("#[serde(default)] tolerates schema drift");
+        *state = zvtes_host::checkpoint::encode(&roundtrip);
+    }
+    // A truncated checkpoint (0 seats / 0 RNG streams) before the valid one is
+    // skipped without panicking.
+    diverged.entries.insert(
+        cp_idx,
+        Entry::Checkpoint {
+            turn: cp_turn,
+            decision: cp_dec,
+            state: zvtes_host::checkpoint::encode(&zvtes::snapshot::TurnSnapshot::default()),
+        },
+    );
+
+    let mut r = zvtes_host::replay::Replayer::new(&diverged).unwrap();
+    let mut resynced = Vec::new();
+    let mut after = Vec::new();
+    loop {
+        match r.step() {
+            zvtes_host::replay::Step::Decision(d) => {
+                let Some(chosen) = d.chosen else { break };
+                if !resynced.is_empty() {
+                    after.push((d.decision, d.seat, d.turn, d.window, chosen));
+                }
+                r.take();
+            }
+            zvtes_host::replay::Step::Stopped { .. } => {
+                let rs = r.resync().expect("Turn T+1 checkpoint resyncs");
+                resynced.push(rs);
+            }
+            zvtes_host::replay::Step::Over { .. } => break,
+        }
+    }
+    assert_eq!(
+        resynced,
+        vec![zvtes_host::replay::Resync {
+            turn: cp_turn,
+            decision: cp_dec,
+        }]
+    );
+    assert_eq!(
+        after, ref_after,
+        "Turn T+1 resync reproduces every downstream decision identically"
+    );
 }

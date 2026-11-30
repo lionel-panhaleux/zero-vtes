@@ -562,6 +562,7 @@ pub enum PrintedTo {
 
 /// A kind of counter printed text puts on a minion (`Minion::counters`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "snapshot", derive(serde::Serialize, serde::Deserialize))]
 pub enum MinionCounter {
     /// Aziz, Dammar of Istanbul: +1 vote each.
     Status,

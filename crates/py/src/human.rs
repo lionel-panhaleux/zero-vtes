@@ -88,6 +88,7 @@ pub fn replay_decisions<'py>(
         serde_json::from_str(record).map_err(|e| PyValueError::new_err(format!("record: {e}")))?;
     let mut r = Replayer::new(&record).map_err(PyValueError::new_err)?;
     let mut samples: Vec<Bound<'py, PyDict>> = Vec::new();
+    let mut resyncs: Vec<Bound<'py, PyDict>> = Vec::new();
     let out = PyDict::new(py);
     let read = |py: Python<'py>, r: &Replayer, d: &Read| -> PyResult<Bound<'py, PyDict>> {
         let x = PyDict::new(py);
@@ -99,6 +100,7 @@ pub fn replay_decisions<'py>(
         x.set_item("before", d.before.clone())?;
         x.set_item("options", d.options.clone())?;
         x.set_item("cards", d.cards.clone())?;
+        x.set_item("imputed", d.imputed)?;
         let req = r.request().expect("a decision is pending");
         let policy = encode(r.engine(), req, v);
         x.set_item("ctx", PyArray1::from_vec(py, policy.ctx.clone()))?;
@@ -131,9 +133,17 @@ pub fn replay_decisions<'py>(
                     }
                 }
             }
-            // The engine changed what the game asks: the game so far, and
-            // why it stops.
+            // The engine changed what the game asks: try to resync at the next
+            // Turn T+1 Unlock-boundary checkpoint before giving up.
             Step::Stopped { why, last } => {
+                if let Some(resync) = r.resync() {
+                    let item = PyDict::new(py);
+                    item.set_item("turn", resync.turn)?;
+                    item.set_item("decision", resync.decision)?;
+                    item.set_item("why", why)?;
+                    resyncs.push(item);
+                    continue;
+                }
                 let x = read(py, &r, &last)?;
                 x.set_item("chosen", py.None())?;
                 samples.push(x);
@@ -156,6 +166,7 @@ pub fn replay_decisions<'py>(
         }
     }
     out.set_item("decisions", samples)?;
+    out.set_item("resyncs", resyncs)?;
     out.set_item("names", r.names().to_vec())?;
     out.set_item(
         "humans",

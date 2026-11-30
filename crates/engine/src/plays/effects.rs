@@ -1245,7 +1245,7 @@ impl Engine {
                         }
                     } else if shuffle {
                         seat.crypt.put(card, copy);
-                        seat.crypt.shuffle(&mut self.rng);
+                        self.shuffle_crypt(s);
                     } else {
                         seat.crypt.put_at(0, card, copy);
                     }
@@ -1521,9 +1521,7 @@ impl Engine {
                             owed: None,
                         });
                     } else {
-                        self.state.seats[ctx.seat.index()]
-                            .library
-                            .shuffle(&mut self.rng);
+                        self.shuffle_library(ctx.seat);
                     }
                 }
             }
@@ -1914,10 +1912,8 @@ impl Engine {
                         .map(|&c| crate::crypt::CRYPT[c as usize].capacity)
                 };
                 let (mine, other) = (top(&self.state, s), top(&self.state, theirs));
-                self.state.seats[s.index()].crypt.shuffle(&mut self.rng);
-                self.state.seats[theirs.index()]
-                    .crypt
-                    .shuffle(&mut self.rng);
+                self.shuffle_crypt(s);
+                self.shuffle_crypt(theirs);
                 if mine.zip(other).is_some_and(|(m, o)| m < o) {
                     // Environmental damage (RTR 19970630).
                     self.damage_out_of_combat(acting, damage, false);
@@ -3159,7 +3155,7 @@ impl Engine {
                             n += 1;
                         }
                     }
-                    self.state.seats[t.index()].crypt.shuffle(&mut self.rng);
+                    self.shuffle_crypt(t);
                     for _ in 0..n {
                         let seat = &mut self.state.seats[t.index()];
                         let Some((card, copy)) = seat.crypt.take_top() else {
@@ -3209,7 +3205,7 @@ impl Engine {
                         loss[loser.index()] = taken;
                     }
                     for &(t, _) in &shown {
-                        self.state.seats[t.index()].crypt.shuffle(&mut self.rng);
+                        self.shuffle_crypt(t);
                     }
                     self.burn_pool_batch(&loss);
                 }
@@ -4856,7 +4852,7 @@ impl Engine {
                 let prey = self.state.prey(ctx.seat);
                 let n = self.state.seats[prey.index()].hand.len();
                 if prey != ctx.seat && n > 0 {
-                    let i = self.rng.below(n);
+                    let i = self.rng.effect().below(n);
                     let card = self.state.seats[prey.index()].hand[i];
                     self.push_note(crate::notes::Note::Look(crate::game::Look {
                         viewer: ctx.seat,
@@ -4882,7 +4878,7 @@ impl Engine {
                 if t == ctx.seat || n == 0 {
                     return;
                 }
-                let i = self.rng.below(n);
+                let i = self.rng.effect().below(n);
                 let card = self.state.seats[t.index()].hand[i];
                 self.push_note(crate::notes::Note::Look(crate::game::Look {
                     viewer: ctx.seat,

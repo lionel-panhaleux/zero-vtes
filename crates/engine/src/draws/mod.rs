@@ -19,6 +19,7 @@ pub use interrupt::{Interrupt, MinionPurpose, MoveAmong, SecretGame};
 
 /// What brings an extra draw (`Interrupt::MayDrawExtra`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "snapshot", derive(serde::Serialize, serde::Deserialize))]
 pub enum DrawSource {
     Learjet,
     /// A vampire's text (Ira Rivers, Duality).
@@ -266,7 +267,7 @@ impl Engine {
     /// else a unique copy enters contest now that its cards are on it
     /// (spec §1.13.2).
     pub(super) fn finish_store_search(&mut self, s: SeatId, card: CardId) {
-        self.state.seats[s.index()].library.shuffle(&mut self.rng);
+        self.shuffle_library(s);
         if self.state.cards[card.index()].stored.is_empty() {
             self.burn_card_in_play(card);
         } else {

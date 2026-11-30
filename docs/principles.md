@@ -7,11 +7,12 @@ valid work — violating one silently is not.
 ## Architecture
 
 **The engine is a pure decision-request state machine.** `Engine`
-(`crates/engine`, zero external runtime dependencies) advances until a player
-owes a choice among two or more legal options (`DecisionRequest`),
-auto-applying single-option windows (elision, `DESIGN.md` §4.3). Two window
-primitives (`Rotation<Ordered>` for impulse/sequencing, `Rotation<Polling>` for
-commitments) express all VTES timing.
+(`crates/engine`, zero external runtime dependencies on default features; an
+optional `snapshot` `serde` feature supports host Unlock-boundary checkpoints)
+advances until a player owes a choice among two or more legal options
+(`DecisionRequest`), auto-applying single-option windows (elision, `DESIGN.md`
+§4.3). Two window primitives (`Rotation<Ordered>` for impulse/sequencing,
+`Rotation<Polling>` for commitments) express all VTES timing.
 
 **Card legality and execution derive from one representation.** Every card's
 modes, abilities, requirements, and riders live as data (`cards/defs/`,
@@ -28,9 +29,11 @@ wire contract (`docs/protocol.md`, `schema.json`, `openapi.json`,
 
 **Pure, unbiased Fisher-Yates shuffling.** No hand smoother or artificial draw
 shaping: altering opening-hand or draw distributions warps 60-vs-90 card VTES
-library math and crypt grouping. Randomness uses unbiased bounded sampling and
-isolated deterministic sub-streams so localized rules fixes preserve replay
-trajectories.
+library math and crypt grouping. Randomness uses pure-Rust keyed `ChaCha8`
+sub-streams (`library[seat]`, `crypt[seat]`, `effect`) with Lemire exact
+bounded sampling (`crates/engine/src/rng.rs`, guarded by `tests/shuffle.rs`) so
+localized rules fixes preserve replay trajectories (retaining legacy
+`SplitMix64` only for pre-`2.42.0` record replay).
 
 **Guidance, never an unnatural advantage.** Interfaces may help a player act on
 table objects and filter out-of-moment noise (`opportunities`), but must never

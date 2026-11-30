@@ -541,7 +541,7 @@ impl Engine {
         (0..n)
             .map(|_| {
                 let s = &mut self.state.seats[seat.index()];
-                let i = self.rng.below(s.hand.len());
+                let i = self.rng.effect().below(s.hand.len());
                 let (c, copy) = s.hand.take(i);
                 s.to_ash(c, copy);
                 (c, copy)

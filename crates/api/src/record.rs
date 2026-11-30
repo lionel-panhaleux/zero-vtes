@@ -102,6 +102,15 @@ pub enum Entry {
         decision: DecisionNo,
         text: String,
     },
+    /// Unlock-boundary engine snapshot emitted at the start of `turn` (from
+    /// 2.42.0): base64-encoded gzip-compressed JSON of the engine's
+    /// `TurnSnapshot`, so offline replay can resync at Turn `T+1` past a
+    /// localized rules change.
+    Checkpoint {
+        turn: u32,
+        decision: DecisionNo,
+        state: String,
+    },
     /// An entry of a later host this reader does not know: read past
     /// (docs/protocol.md §14). Never written.
     #[serde(other)]

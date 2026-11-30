@@ -105,8 +105,9 @@ fn seeds() -> Vec<u32> {
 /// contested vampire's capacity (Dementation), a vote's copy gone with its
 /// ousted Methuselah (Oxford University), a block attempt its action's end cut
 /// short (Shadow Play), a rider fired as its bearer blocks and imbued into a
-/// contest at once (Lock), Brigitte Gebauer's life.
-const PINNED: [(u32, &[&str]); 26] = [
+/// contest at once (Lock), Brigitte Gebauer's life, an open hand and cards into
+/// it (Revelations, Owl Companion).
+const PINNED: [(u32, &[&str]); 27] = [
     (30067, &["Web of Knives Recruit"]),
     (31003, &["Assad Salhoum"]),
     (
@@ -179,6 +180,16 @@ const PINNED: [(u32, &[&str]); 26] = [
         ],
     ),
     (64057, &["Brigitte Gebauer", "Alek König"]),
+    (
+        65006,
+        &[
+            "Revelations",
+            "Isabel de Leon",
+            "Veejay Vinod",
+            "Zöe",
+            "Martin Franckel",
+        ],
+    ),
 ];
 
 /// `list` with `seed`'s pinned cards added.

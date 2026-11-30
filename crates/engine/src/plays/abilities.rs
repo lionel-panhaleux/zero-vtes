@@ -2864,7 +2864,7 @@ impl Engine {
             });
             self.reveal(s, card, true);
         }
-        self.state.seats[s.index()].crypt.shuffle(&mut self.rng);
+        self.shuffle_crypt(s);
     }
 
     /// The hand card chosen for an ability's employ terms (Nosferatu
@@ -3270,9 +3270,7 @@ impl Engine {
                     }
                 }
                 Effect::ShuffleLibraryTop(n) => {
-                    self.state.seats[seat.index()]
-                        .library
-                        .shuffle_top(n as usize, &mut self.rng);
+                    self.shuffle_library_top(seat, n as usize);
                 }
                 Effect::LookAtPreyUncontrolled => {
                     let of = self.state.prey(seat);
@@ -4010,7 +4008,7 @@ impl Engine {
                     let pred = self.state.predator(ctx.seat);
                     let n = self.state.seats[pred.index()].hand.len();
                     if pred != ctx.seat && n > 0 {
-                        let card = self.state.seats[pred.index()].hand[self.rng.below(n)];
+                        let card = self.state.seats[pred.index()].hand[self.rng.effect().below(n)];
                         self.push_note(crate::notes::Note::Look(crate::game::Look {
                             viewer: ctx.seat,
                             seat: pred,
@@ -4103,8 +4101,7 @@ impl Engine {
                     let h = host.expect("host");
                     self.reveal_top(ctx.seat, true);
                     let top = self.state.seats[ctx.seat.index()].crypt.last().copied();
-                    let seat = &mut self.state.seats[ctx.seat.index()];
-                    seat.crypt.shuffle(&mut self.rng);
+                    self.shuffle_crypt(ctx.seat);
                     let name = self.state.minions[h.index()].name();
                     match top {
                         Some(c) if crate::crypt::CRYPT[c as usize].name == name => {
@@ -4204,9 +4201,7 @@ impl Engine {
                         let cb = self.combat.as_mut().expect("combat context");
                         cb.sides[i].library_aim = None;
                         cb.sides[i].aim_played = true;
-                        self.state.seats[seat.index()]
-                            .library
-                            .shuffle(&mut self.rng);
+                        self.shuffle_library(seat);
                     }
                 }
                 // Journal of Hrorsh: its Salubri, the cost; Philippe de
@@ -4302,9 +4297,7 @@ impl Engine {
                     let hand = std::mem::take(&mut seat.hand);
                     let n = hand.len();
                     seat.library.put_all(hand);
-                    self.state.seats[ctx.seat.index()]
-                        .library
-                        .shuffle(&mut self.rng);
+                    self.shuffle_library(ctx.seat);
                     self.replace(ctx.seat, n, None);
                 }
                 Effect::PreyUncontrolledBloodToPool(n) => {

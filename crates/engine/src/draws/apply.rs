@@ -1125,7 +1125,7 @@ impl Engine {
             (Interrupt::AshurPicks { to_library, .. }, Choice::Pass) => {
                 self.interrupts.remove(0);
                 if to_library {
-                    self.state.seats[s.index()].library.shuffle(&mut self.rng);
+                    self.shuffle_library(s);
                 }
             }
             (
@@ -1224,9 +1224,7 @@ impl Engine {
                     .expect("in the ash heap");
                 let (_, copy) = s.ash.take(i);
                 s.library.put(card, copy);
-                self.state.seats[seat.index()]
-                    .library
-                    .shuffle(&mut self.rng);
+                self.shuffle_library(seat);
             }
             (
                 Interrupt::MayRecycleCanceled { .. } | Interrupt::MayMillCopy { .. },
@@ -1249,9 +1247,7 @@ impl Engine {
                         a.copy_back = Some(card);
                     }
                 }
-                self.state.seats[seat.index()]
-                    .library
-                    .shuffle(&mut self.rng);
+                self.shuffle_library(seat);
             }
             (
                 Interrupt::NameSlotPair {
@@ -1542,9 +1538,7 @@ impl Engine {
             }
             (Interrupt::LookedToHand { seat, .. }, Choice::Pass) => {
                 self.interrupts.remove(0);
-                self.state.seats[seat.index()]
-                    .library
-                    .shuffle(&mut self.rng);
+                self.shuffle_library(seat);
             }
             (Interrupt::LookedToHand { seat, n, left }, Choice::FindCard(card)) => {
                 let lib = &mut self.state.seats[seat.index()].library;
@@ -1628,9 +1622,7 @@ impl Engine {
                     .rposition(|&c| c == card)
                     .expect("found card in the library");
                 let (_, copy) = library.take(k);
-                self.state.seats[seat.index()]
-                    .library
-                    .shuffle(&mut self.rng);
+                self.shuffle_library(seat);
                 let (pool, blood) = match linked {
                     Some(_) => (0, 0),
                     None => self.alastor_cost(seat, minion, card),
@@ -1661,9 +1653,7 @@ impl Engine {
             }
             (Interrupt::SearchEquipFor { seat, .. }, Choice::Pass) => {
                 self.interrupts.remove(0);
-                self.state.seats[seat.index()]
-                    .library
-                    .shuffle(&mut self.rng);
+                self.shuffle_library(seat);
             }
             (Interrupt::GuessNumber { seat, of, last, .. }, Choice::SetX(n)) => {
                 self.interrupts.remove(0);
@@ -1950,7 +1940,7 @@ impl Engine {
                         self.put_equipment(s, minion, play);
                     }
                 }
-                self.state.seats[s.index()].library.shuffle(&mut self.rng);
+                self.shuffle_library(s);
             }
             (Interrupt::NameConviction { .. }, Choice::BurnInPlay { card }) => {
                 self.interrupts.remove(0);
@@ -1996,7 +1986,7 @@ impl Engine {
                     }
                 }
                 if library {
-                    self.state.seats[s.index()].library.shuffle(&mut self.rng);
+                    self.shuffle_library(s);
                 }
             }
             (
@@ -2026,7 +2016,7 @@ impl Engine {
                     };
                     self.found_version(ctx, versions.unwrap_or(1), then, None);
                 } else {
-                    self.state.seats[s.index()].library.shuffle(&mut self.rng);
+                    self.shuffle_library(s);
                 }
             }
             (
@@ -2067,7 +2057,7 @@ impl Engine {
                     let then = crate::plays::CostThen::RetainerFound { extra_life, off };
                     self.found_version(ctx, versions, then, None);
                 } else {
-                    self.state.seats[s.index()].library.shuffle(&mut self.rng);
+                    self.shuffle_library(s);
                 }
             }
             (Interrupt::ShortfallPicks { seat, from, mut to }, Choice::ChooseMinion(m)) => {
@@ -2219,7 +2209,7 @@ impl Engine {
                         return;
                     }
                 }
-                self.state.seats[s.index()].library.shuffle(&mut self.rng);
+                self.shuffle_library(s);
                 if entering && self.state.minions[minion.index()].present() {
                     self.stage_contests(minion);
                 }
@@ -3281,7 +3271,7 @@ impl Engine {
                             s.library.put(card, copy);
                         }
                     }
-                    s.library.shuffle(&mut self.rng);
+                    self.shuffle_library(seat);
                 }
                 self.end_turn();
             }
@@ -3547,7 +3537,7 @@ impl Engine {
                     .position(|&c| c == card)
                     .expect("in the crypt");
                 let (_, copy) = st.crypt.take(k);
-                st.crypt.shuffle(&mut self.rng);
+                self.shuffle_crypt(seat);
                 let forced = self.state.controls_copy(seat, card);
                 let m = self.add_minion(seat, card, blood, false);
                 let v = &mut self.state.minions[m.index()];
@@ -3557,7 +3547,7 @@ impl Engine {
             }
             (Interrupt::CryptToReady { seat, .. }, Choice::Pass) => {
                 self.interrupts.remove(0);
-                self.state.seats[seat.index()].crypt.shuffle(&mut self.rng);
+                self.shuffle_crypt(seat);
             }
             // "Burn up to one": none.
             (Interrupt::BurnFromLibraryTop { .. }, Choice::Pass) => {
@@ -3860,7 +3850,7 @@ impl Engine {
                     counters: blood.min(crate::crypt::CRYPT[card as usize].capacity),
                     banished: None,
                 });
-                self.state.seats[seat.index()].crypt.shuffle(&mut self.rng);
+                self.shuffle_crypt(seat);
             }
             (Interrupt::PutFoundOn { seat, minion, card }, Choice::FindCard(_)) => {
                 self.interrupts.remove(0);
@@ -3898,7 +3888,7 @@ impl Engine {
                     .rposition(|&c| c == card)
                     .expect("found card in the library");
                 let (_, copy) = s.library.take(k);
-                s.library.shuffle(&mut self.rng);
+                self.shuffle_library(seat);
                 let s = &mut self.state.seats[seat.index()];
                 if top {
                     s.library.put(card, copy);
@@ -3948,9 +3938,7 @@ impl Engine {
             }
             (Interrupt::LibraryToHand { seat, .. }, Choice::Pass) => {
                 self.interrupts.remove(0);
-                self.state.seats[seat.index()]
-                    .library
-                    .shuffle(&mut self.rng);
+                self.shuffle_library(seat);
             }
             (Interrupt::FavorAuction { seat, offer, by }, c) => {
                 self.interrupts.remove(0);
@@ -3980,7 +3968,7 @@ impl Engine {
             }
             (Interrupt::CryptSearch { seat, .. }, Choice::Pass) => {
                 self.interrupts.remove(0);
-                self.state.seats[seat.index()].crypt.shuffle(&mut self.rng);
+                self.shuffle_crypt(seat);
             }
             (
                 Interrupt::BloodForVotes {
@@ -4207,7 +4195,7 @@ impl Engine {
                     }
                     _ => None,
                 };
-                self.state.seats[seat.index()].crypt.shuffle(&mut self.rng);
+                self.shuffle_crypt(seat);
                 if let Some((card, copy)) = card {
                     self.merge(minion, card, copy);
                 }
@@ -4351,9 +4339,7 @@ impl Engine {
                 } else {
                     zone == Zone::Library
                 } {
-                    self.state.seats[seat.index()]
-                        .library
-                        .shuffle(&mut self.rng);
+                    self.shuffle_library(seat);
                 }
                 let entering =
                     crate::state::CardInPlay::entering(card, copy, seat, Some(minion), 0);
@@ -4440,9 +4426,7 @@ impl Engine {
             }
             (Interrupt::SearchOnto { seat, .. }, Choice::Pass) => {
                 self.interrupts.remove(0);
-                self.state.seats[seat.index()]
-                    .library
-                    .shuffle(&mut self.rng);
+                self.shuffle_library(seat);
             }
             (Interrupt::AwardTrophy { seat, minion, .. }, Choice::TakeFrom { zone, card }) => {
                 use crate::decision::Zone;
@@ -4459,9 +4443,7 @@ impl Engine {
                 let (card, copy) = pile.take(i);
                 // Reshuffle a library searched (rulebook "Red List").
                 if zone == Zone::Library {
-                    self.state.seats[seat.index()]
-                        .library
-                        .shuffle(&mut self.rng);
+                    self.shuffle_library(seat);
                 }
                 let entering =
                     crate::state::CardInPlay::entering(card, copy, seat, Some(minion), 0);

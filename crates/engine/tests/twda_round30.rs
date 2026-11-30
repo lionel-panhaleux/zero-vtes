@@ -1750,6 +1750,57 @@ fn khazars_diary_raises_a_wraith_that_acts_at_once() {
     assert!(req.options.contains(&bleed(w)), "acts this turn");
 }
 
+/// Charigger, The Axe replacing the burn of a represented minion (Khazar's
+/// Diary wraith) removes the underlying card to its owner's removed pile
+/// instead of dropping its copy.
+#[test]
+fn charigger_removing_a_khazars_diary_wraith_conserves_its_copy() {
+    let mut e = game(3);
+    let g1 = e.add_minion(SeatId(0), giovanni(0), 4, false);
+    let g2 = e.add_minion(SeatId(0), giovanni(1), 4, false);
+    e.add_minion(SeatId(1), plain("Ventrue", 0), 4, false);
+    let pred_vamp = e.add_minion(SeatId(2), plain("Ventrue", 1), 4, false);
+    let crypt_card = plain("Toreador", 0);
+    let ally_card = find_library("City Star Taxi");
+    e.state.seats[2].ash_crypt = vec![crypt_card].into();
+    e.state.seats[2].ash = vec![ally_card].into();
+    let d = diary(&mut e, 0, 7);
+    // Seat 2 is Seat 0's predator; Charigger removes Seat 0's burning minions.
+    let axe = in_play(&mut e, 2, "Charigger, The Axe", Some(pred_vamp));
+    // Crypt card raised as a wraith -> removed_crypt of its owner (Seat 2).
+    pick(&mut e, granted(d.0, g1));
+    let req = request(&mut e);
+    if req.window == WindowLabel::ResolutionChoice {
+        let i = req
+            .options
+            .iter()
+            .position(|o| matches!(o, Choice::AshVampire(c) if *c == crypt_card))
+            .expect("choose crypt card from ash");
+        e.choose(i);
+    }
+    until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+    let w1 = represented(&e, crypt_card, true).expect("crypt wraith");
+    e.burn(w1);
+    assert!(!e.state.minions[w1.index()].in_play);
+    assert!(
+        e.state.seats[2].removed_crypt.contains(&crypt_card),
+        "represented crypt card must land in owner's removed_crypt"
+    );
+    assert_eq!(e.state.cards[axe.index()].counters, 1);
+
+    // Library minion card raised as a wraith -> owner's removed pile.
+    pick(&mut e, granted(d.0, g2));
+    until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+    let w2 = represented(&e, ally_card, false).expect("library wraith");
+    e.burn(w2);
+    assert!(!e.state.minions[w2.index()].in_play);
+    assert!(
+        e.state.seats[2].removed.contains(&ally_card),
+        "represented library card must land in owner's removed"
+    );
+    assert_eq!(e.state.cards[axe.index()].counters, 2);
+}
+
 /// The Diary's wraith burned: its card back to its owner's ash heap, not
 /// burned from play (Pressing Flesh cannot take it as a burned ally).
 /// [PIB 20130128-2] [LSJ 20100325-2] Back to the owner's ash heap, not an
@@ -3632,6 +3683,64 @@ fn eternal_mask_burns_itself_and_its_vampire_in_any_unlock_phase() {
     e.burn(a);
     assert!(!e.state.cards[card.index()].present());
     assert!(e.state.minions[m.index()].in_play);
+}
+
+/// The Eternal Mask burning a contested chosen vampire during its controller's
+/// unlock phase drops the pending contest instead of offering YieldContest on
+/// the already-burned minion (which would push its copy to the ash heap twice).
+#[test]
+fn eternal_mask_burning_a_contested_vampire_drops_its_pending_contest() {
+    let mut e = game(2);
+    let a = e.add_minion(SeatId(0), vampire_with("SER", 0), 4, false);
+    e.add_minion(SeatId(0), plain("Brujah", 1), 4, false);
+    let v = ash_unique(&mut e, 0, 0);
+    // Seat 1 already controls a copy of `v`, so the Mask's enters contested.
+    e.add_minion(SeatId(1), v, 4, false);
+    mask(&mut e, a, 0, v, 1);
+    until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+    let card = placed_on(&e, "Eternal Mask, The", Some(a));
+    let m = minion_of(&e, 0, v);
+    assert!(e.state.minions[m.index()].contested);
+    // Advance to Seat 0's next UnlockAbilities window (Seat 0's turn).
+    let req = request(&mut e);
+    e.choose(index_of(&req, Choice::Pass));
+    let req = loop {
+        let req = request(&mut e);
+        if e.state.active == SeatId(0)
+            && req.window == WindowLabel::UnlockAbilities
+            && req.seat == SeatId(0)
+        {
+            break req;
+        }
+        e.choose(fallback(&req));
+    };
+    let burn_idx = req
+        .options
+        .iter()
+        .position(|o| matches!(o, Choice::UseAbility { source: AbilitySource::Card(c), .. } if *c == card))
+        .expect("Eternal Mask unlock ability offered");
+    e.choose(burn_idx);
+    let next = request(&mut e);
+    assert!(!e.state.minions[m.index()].in_play);
+    assert!(
+        !next.options.iter().any(|o| matches!(
+            o,
+            Choice::PayContest(zvtes::game::Contest::Card(x))
+                | Choice::YieldContest(zvtes::game::Contest::Card(x))
+                if *x == m
+        )),
+        "burned contested vampire must no longer have a pending contest: {:?}",
+        next.options
+    );
+    assert_eq!(
+        e.state.seats[0]
+            .ash_crypt
+            .iter()
+            .filter(|&&c| c == v)
+            .count(),
+        1,
+        "vampire card lands in ash_crypt exactly once"
+    );
 }
 
 /// The Eternal Mask [SER] and Blessed Resilience: a unique vampire whose

@@ -109,9 +109,15 @@ declaration protocol (play procedures §X.1).
 
 **Determinism & replay**: a game is `(seed, [answers])`, the seed 53 bits (the
 server's: too many to search from a known opening hand); all randomness (shuffles,
-random discards, coin flips) comes from the engine's own `Rng`. The decision log
-(`Engine.log`, real decisions only) is the replay format and the corpus of
-human games. Rewind = truncate + resimulate (the mechanism behind undo, §8).
+random discards, coin flips) comes from the engine's own zero-dep pure-Rust
+keyed `ChaCha8` sub-streams (`library[seat]`, `crypt[seat]`, `effect`) with
+Lemire exact `below()` (`rng.rs`; pre-`2.42.0` records retain legacy
+single-stream `SplitMix64` replay). The decision log (`Engine.log`, real
+decisions only) is the replay format and the corpus of human games; host
+records from `2.42.0` also emit per-turn Unlock-boundary `Entry::Checkpoint`
+snapshots (base64+gzip JSON via `crates/engine`'s optional `snapshot` feature)
+so offline replay can resync at Turn `T+1` after a mid-turn rules divergence.
+Rewind = truncate + resimulate (the mechanism behind undo, §8).
 
 ### 4.2 Two window primitives
 
@@ -447,6 +453,12 @@ Direct Intervention out of turn, as-played cancels.
 conservation (`zvtes::copies::census`), non-empty decision requests with no
 panics, `GameState::legal_view` non-leakage for every seat, and host
 event-reducer consistency (`reduce::Table` / `reduce::check`) on every step.
+
+`crates/engine/tests/shuffle.rs`: 100k-deal statistical suite guarding the
+keyed `ChaCha8` Fisher-Yates shuffle and Lemire `below()` — 60-card library and
+12-card crypt chi-squared uniformity, opening-hand card frequencies, 90-card
+intra-deal and cross-seed autocorrelation, Lemire `below()` uniformity, and
+per-seat/zone sub-stream isolation + 128-bit key sensitivity.
 
 ### 7.3 Golden replays
 
@@ -803,12 +815,16 @@ run. The full run journal to p17, cut on 2026-11-09: `git show
   vector"): a record replays exactly, every decision as (observation,
   options, choice) for any seat (`zvtes_py.replay_decisions`,
   `crates/py/src/human.rs`), by meaning (a decision entry's `choice`, its
-  option key, not its index, so an option change does not stop a game; a rule
-  change the game met does). `uv run python -m train.assess <replay.json>
-  [checkpoint]` shows the human's choices the policy finds least likely. The
-  corpus: `data/records/` (curated, committed, README) and the harvest
-  (`data/server-records/`, ignored); a record from protocol 2.4.0 on carries a
-  position digest and stops at the first divergence.
+  option key, not its index, so an option change does not stop a game; generic
+  `Pass`-imputation marks newly added optional windows `imputed: true` so BC
+  loss in `train/ppo.py` and agreement metrics in `train/assess.py` skip them;
+  a mid-turn rule divergence recovers via `Replayer::resync` at the next Turn
+  `T+1` `Entry::Checkpoint`, reported in `resyncs`).
+  `uv run python -m train.assess <replay.json> [checkpoint]` shows the human's
+  choices the policy finds least likely. The corpus: `data/records/` (curated,
+  committed, README) and the harvest (`data/server-records/`, ignored); a
+  record from protocol 2.4.0 on carries a position digest and stops (or resyncs
+  at Turn `T+1`) at the first divergence.
 
 **The bot layer** (agent behaviour around the forward pass, applied alike by
 the training pool, `NetAgent` (the server) and the examples; every option

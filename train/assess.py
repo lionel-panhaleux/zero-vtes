@@ -77,7 +77,10 @@ def human_report(game, probs, trained, top):
         mine = [
             (d, p)
             for d, p in zip(game["decisions"], probs)
-            if d["seat"] == seat and d["chosen"] is not None and len(d["options"]) > 1
+            if d["seat"] == seat
+            and d["chosen"] is not None
+            and not d.get("imputed")
+            and len(d["options"]) > 1
         ]
         if not mine:
             continue

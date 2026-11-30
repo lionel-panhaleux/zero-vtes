@@ -179,6 +179,20 @@ pub fn deal(seed: u64, time_limit: Option<u32>, decks: &[Resolved]) -> Engine {
     engine
 }
 
+/// Legacy single-stream SplitMix64 deal for pre-2.42 record replay.
+pub fn deal_legacy(seed: u64, time_limit: Option<u32>, decks: &[Resolved]) -> Engine {
+    let lists: Vec<_> = decks
+        .iter()
+        .map(|d| (d.crypt.as_slice(), d.library.as_slice()))
+        .collect();
+    let mut engine = Engine::with_lists_legacy(seed, &lists);
+    if let Some(t) = time_limit {
+        engine.time_limit = t;
+    }
+    engine.notes = Some(Vec::new());
+    engine
+}
+
 fn wakes(mode: &ModeDef) -> bool {
     mode.effects
         .iter()
@@ -195,7 +209,51 @@ impl Session {
     ) -> Session {
         let engine = deal(seed, time_limit, &decks);
         let dealt = Decks::dealt(&engine);
+        Self::with_engine(seed, time_limit, decks, agents, engine, dealt, false)
+    }
+
+    /// Legacy SplitMix64 session for pre-2.42 record replay.
+    pub(crate) fn new_legacy(
+        seed: u64,
+        time_limit: Option<u32>,
+        decks: Vec<Resolved>,
+        agents: Vec<Option<Box<dyn Agent>>>,
+    ) -> Session {
+        let engine = deal_legacy(seed, time_limit, &decks);
+        let dealt = Decks::dealt(&engine);
+        Self::with_engine(seed, time_limit, decks, agents, engine, dealt, false)
+    }
+
+    /// Session resumed at a restored Unlock-boundary [`Engine`] snapshot.
+    pub(crate) fn from_engine(
+        seed: u64,
+        time_limit: Option<u32>,
+        decks: Vec<Resolved>,
+        agents: Vec<Option<Box<dyn Agent>>>,
+        mut engine: Engine,
+        dealt: Decks,
+    ) -> Session {
+        engine.notes = Some(Vec::new());
+        Self::with_engine(seed, time_limit, decks, agents, engine, dealt, true)
+    }
+
+    fn with_engine(
+        seed: u64,
+        time_limit: Option<u32>,
+        decks: Vec<Resolved>,
+        agents: Vec<Option<Box<dyn Agent>>>,
+        engine: Engine,
+        dealt: Decks,
+        marked: bool,
+    ) -> Session {
         let solo = agents.iter().filter(|a| a.is_none()).count() == 1;
+        let (mark, places) = if marked {
+            let m = Mark::of(&engine);
+            let p = m.ledger.census.iter().map(|&(c, _, p)| (c, p)).collect();
+            (Some(m), p)
+        } else {
+            (None, HashMap::new())
+        };
         Session {
             seed,
             time_limit,
@@ -209,14 +267,22 @@ impl Session {
             quiet: Vec::new(),
             asked: None,
             struck: None,
-            mark: None,
-            places: HashMap::new(),
+            mark,
+            places,
             told: Vec::new(),
             history: Vec::new(),
             snapshots: Vec::new(),
             solo,
             dealt,
         }
+    }
+
+    pub(crate) fn enable_checkpoints(&mut self) {
+        self.engine.enable_checkpoints();
+    }
+
+    pub(crate) fn take_checkpoints(&mut self) -> Vec<zvtes::snapshot::TurnSnapshot> {
+        self.engine.take_checkpoints()
     }
 
     /// Keep the engine's short declines (`Engine::short_declines`), for a
@@ -697,6 +763,8 @@ impl Session {
         };
         // The combats, reveals, looks, plays and actions since were told already.
         engine.notes = Some(Vec::new());
+        engine.clear_checkpoints();
+        engine.enable_checkpoints();
         self.engine = engine;
         self.history.truncate(at);
         self.pending = None;

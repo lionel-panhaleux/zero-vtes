@@ -757,7 +757,7 @@ impl Engine {
                 .position(|&c| advanced(c))
                 .map(|i| seat.ash_crypt.take(i))
         };
-        self.state.seats[s.index()].crypt.shuffle(&mut self.rng);
+        self.shuffle_crypt(s);
         if let Some((card, copy)) = found {
             self.merge(m, card, copy);
             let merge = Cause::Effect(Source::Minion(m));

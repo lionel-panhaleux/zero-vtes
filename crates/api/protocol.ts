@@ -1,6 +1,6 @@
-/* zvtes protocol 2.41.0 (docs/protocol.md): generated from
+/* zvtes protocol 2.42.0 (docs/protocol.md): generated from
  * crates/api/schema.json by scripts/gen_ts.py, do not edit. */
-export const PROTOCOL_VERSION = '2.41.0'
+export const PROTOCOL_VERSION = '2.42.0'
 
 /**
  * A command as sent: an optional client id, echoed by an `error` it
@@ -687,6 +687,11 @@ export type Entry = {
     seat: number
     text: string
     type: 'feedback'
+} | {
+    decision: number
+    state: string
+    turn: number
+    type: 'checkpoint'
 } | {
     type: 'unknown'
 }
