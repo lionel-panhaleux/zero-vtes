@@ -50,7 +50,7 @@ multi-human wire contract once before touching either frontend.
 | Bot compute budget | Strict `< €100` cap (`€0` M6 ablations + `~€50–€70` cloud GPUs) | Validate architecture locally on a 5-deck `bench` first; only consider raising €2k+ community/sponsor compute after clearing the Human-Level Gate. |
 | Protocol versioning | Clean breaking Protocol `3.0.0` | No external platforms have integrated yet; bundle multi-human claims, redaction fixes, Window Stops, and 128-bit hex seeds into `3.0.0`, update `sc-bot.krcg.org` in lockstep, and keep `Replay` reading `1.x`/`2.x` records. |
 | RNG and turn snapshots | Pure-Rust zero-dep keyed `ChaCha8` sub-streams + per-turn compressed JSON `Entry::Checkpoint` | `ChaCha8` (128-bit hex seed) keeps `crates/engine` zero-dep, spans 60–90 card libraries, and resists state inversion in multi-human play; Unlock-boundary `Entry::Checkpoint` via optional `snapshot` `serde` feature (`#[serde(default)]`) survives additive `GameState` edits and loses at most one turn on divergence. |
-| Monolith sharding | `cards/defs/` by primary `CardType` (A–M/N–Z above 250), `cards/vampires/` alphabetical, `plays/` by responsibility | Co-locates shared card mechanics for the KISS audit (~13 files of 3–9k LOC in `defs/`), keeps uniform ~5k LOC vampire shards, and isolates `plays/` responsibilities without changing `DEFS`/`VAMPIRES` exports. |
+| Monolith sharding | `cards/defs/` by primary `CardType` (A–M/N–Z above 250), `cards/vampires/` alphabetical, `cards/` vocabulary/queries/eval, `plays/`, `draws/`, `actions/`, and `combat/` by responsibility | Co-locates shared card mechanics (~13 files of 3–9k LOC in `defs/`), keeps uniform ~5k LOC vampire shards, separates `Interrupt` definitions/dispatch from draws/search, and isolates card AST types, actions, and combat for snapshot `serde` derives and `defs.json` export without changing crate exports. |
 | `zvtes-web` topology | Monorepo (`web/` + `sdk/ts/` for `@krcg/zvtes-client`) | Shares `crates/api/protocol.ts`, `mise.toml` (`node = "24"`), CI, and `deploy/` atomically while keeping `@krcg/zvtes-client` publishable for external platforms. |
 
 ## Stage 1: Core engine, rulings audit, replay resilience, and API
@@ -58,9 +58,9 @@ multi-human wire contract once before touching either frontend.
 ### 1.1 KISS and rulings consistency audit ("code smell <-> ruling smell")
 
 - Mechanically inventory every `Effect`, `Requirement`, `Window`, `Interrupt`,
-  and `Seat`/`Minion` field in `crates/engine/src/cards/mod.rs` and `state.rs`
-  with **<= 2 card tenants**, alongside unconfirmed readings in
-  `docs/rules-digest.md` (§24.1):
+  and `Seat`/`Minion` field in `crates/engine/src/cards/`,
+  `draws/interrupt.rs`, and `state.rs` with **<= 2 card tenants**, alongside
+  unconfirmed readings in `docs/rules-digest.md` (§24.1):
   - **Pure compression**: merge redundant primitives introduced across separate
     card rounds; fold stray `Seat` booleans into `Seat::timed` / `Minion::timed`
     where clean.

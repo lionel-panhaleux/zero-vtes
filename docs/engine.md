@@ -20,8 +20,8 @@ said otherwise.
 
 **Decision requests.** `Engine::run` (`game.rs`) settles what needs no
 choice (interrupts, a deferred oust, draw-up, excess blood, hostages), then
-asks `Engine::request`: an `Interrupt` first (`draws.rs`: a choice owed by
-one player in the middle of a resolution), then a waiting oust
+asks `Engine::request`: an `Interrupt` first (`draws/interrupt.rs`: a choice
+owed by one player in the middle of a resolution), then a waiting oust
 (`ousting.rs`), a discard-down, then the current `Flow`. A request is a
 `DecisionRequest { seat, window, options: Vec<Choice> }` (`decision.rs`),
 each option listed once. A request with one option is applied at once and
@@ -34,7 +34,7 @@ input: changing them is not a refactor.
 **Windows.** `window.rs`: `Rotation<Ordered>` (impulse and sequencing:
 a play resets the impulse to the acting Methuselah) and `Rotation<Polling>`
 (commitments, no reset); both close on a full rotation of consecutive
-passes (DESIGN §4.2). `Window` (`cards/mod.rs`) is a definition's timing;
+passes (DESIGN §4.2). `Window` (`cards/vocab.rs`) is a definition's timing;
 `WindowLabel` (`decision.rs`) is the request's.
 
 **Definitions.** One representation per card (DESIGN §4.5):
@@ -62,7 +62,7 @@ these, never hand-written:
 as-played window, a nested cancel stack) → `resolve_play`, which runs the
 mode's effects one by one through `apply_card_effect`. An action card
 declares its action (`Effect::DeclareAction`); its effects resolve as the
-action succeeds (`actions.rs` `succeed`). An ability: `use_ability(seat,
+action succeeds (`actions/resolve.rs` `succeed`). An ability: `use_ability(seat,
 …)` → `Flow::AbilityTerms` → `resolve_ability` (`resolve_ability_with`
 when the terms named a hand card: Nosferatu Bestial's employ, through
 `ability_employ_apply`; `ability_gate` masks the ability with none to
@@ -77,8 +77,8 @@ names its interpreter:
 | `Play` | `Engine::apply_card_effect`'s own arms (`plays/effects.rs`) |
 | `Shared` | `Engine::apply_shared_effect`: the same body from a play and an ability (`By::Play` / `By::Ability` where the reading differs) |
 | `Ability` | `Engine::resolve_ability`'s own arms, costs included |
-| `Action` | `Engine::apply_action_effect` (`actions.rs`), an action under way |
-| `Combat` | `Engine::apply_combat_effect` (`combat.rs`) |
+| `Action` | `Engine::apply_action_effect` (`actions/effects.rs`), an action under way |
+| `Combat` | `Engine::apply_combat_effect` (`combat/effects.rs`) |
 | `Vote` | `Engine::apply_vote_effect` (`referendum.rs`) |
 | `Success` | `Engine::succeed`: an action card's, a granted action's, a successful bleed's (`bleed_successful_effects`) |
 | `Entry` | `Engine::apply_entry_effects`: an ally or retainer entering play |
@@ -150,7 +150,7 @@ play; a title card's title; "a vampire can have only one" as a legal no-op
 through `GameState::holds_its_name`). `ModeLayers::FromEffects`: the mode's
 own `Effect::Layer`s follow the placement in the effect loop;
 `ModeLayers::Push`: no loop runs them (a referendum's card, Pillars Fall
-after combat). `place_held` (`combat.rs`) only for a card already in the
+after combat). `place_held` (`combat/strikes.rs`) only for a card already in the
 ash heap (after combat, on a hit): an effect-only stand-in
 (`CardInPlay::effect_only`; rules-qa 21.1, 47.1). `enter_play` is the
 primitive under both.
@@ -422,7 +422,7 @@ Doc comments on vocabulary variants (`Effect`, `Requirement`, `Hook`,
 `Modifier`, `Stat`, …) are one or two lines: what it does, which cards,
 the ruling. Mechanism explanations live here, not in the code.
 
-**Before** (`cards/mod.rs`, `Effect::HostBurnBlood`):
+**Before** (`cards/effect.rs`, `Effect::HostBurnBlood`):
 
 ```rust
 /// The host of this card in play burns n blood: blood for a vampire,
@@ -492,23 +492,35 @@ shared types/helpers, `replace.rs` replacements/holds, `options.rs` offers and
 master/discard phases, `announce.rs` terms/costs/as-played stack, `effects.rs`
 `resolve_play`/`apply_card_effect`/`apply_shared_effect`, `abilities.rs`
 in-play and vampire abilities, `riders.rs` unlock/phase rotations and riders),
-`actions.rs` (`ActionCtx`, block loop, resolution, `succeed`), `combat.rs`
-(`CombatCtx`, `Side`), `referendum.rs` (`ReferendumCtx`), `contests.rs`,
-`influence.rs`, `draws.rs` (`Interrupt`, draws, searches), `ousting.rs`
-(the oust decision point), `state.rs` (`GameState`, `Minion`,
-`CardInPlay`, `Seat`, `Held`, `Timed`, live stat reads, `legal_view`),
-`copies.rs` (copy identities and their census, §6.22), `profile.rs` (each
-seat's public choices counted, `Engine::profiles`), `decks.rs` and
-`twda.rs` (decklists), `agent.rs` (the `Agent` trait, `RandomLegal`),
-`cards/mod.rs` (the vocabulary: `Window`, `Actor`, `Requirement`,
-`Terms`, `Effect`, `Modifier`, `Hook`, `Limit`, `Until`, `CardDef`,
-`ModeDef`, `Rider`), `cards/families.rs` (`Effect::family`),
-`cards/slots.rs` (`Requirement::slots`, `implied_requirement`),
-`cards/defs/` (library definitions sharded by primary `CardType`, A–M/N–Z
-above 250 cards) and `cards/vampires/` (vampire definitions in alphabetical
-shards `a_c`–`s_z`, synthetic templates in `mod.rs`), `crypt.rs`/`library.rs`
-(generated). Tests: one file per family under `crates/engine/tests/`
-(`precon.rs` holds the slice-11 cards by section).
+`actions/` (sharded across `mod.rs` shared types/helpers, `ctx.rs` `ActionCtx`
+and live queries, `declare.rs` declaration/scoping/costs, `blocking.rs` block
+loop and reachability, `effects.rs` `apply_action_effect`, `resolve.rs`
+`succeed`/void/completion, `outcomes.rs` diablerie/rescue/out-of-combat
+damage/entry/search, `options.rs` minion-phase options and `dues`), `combat/`
+(sharded across `mod.rs` shared helpers/tests, `side.rs` `Side`/`Damage`/`Held`,
+`ctx.rs` `CombatCtx`/`Step`/damage math, `flow.rs` entry/requests/apply/advance,
+`strikes.rs` strike resolution/`place_held`/damage application, `close.rs`
+round transitions/close, `effects.rs` `apply_combat_effect`), `referendum.rs`
+(`ReferendumCtx`), `contests.rs`, `influence.rs`, `draws/` (sharded across
+`mod.rs` draws/replacements/stores, `interrupt.rs` `Interrupt` definitions,
+`settle.rs`/`request.rs`/`apply.rs` interrupt dispatch, `search.rs`
+library/crypt/ash searches), `ousting.rs` (the oust decision point),
+`state.rs` (`GameState`, `Minion`, `CardInPlay`, `Seat`, `Held`, `Timed`, live
+stat reads, `legal_view`), `copies.rs` (copy identities and their census,
+§6.22), `profile.rs` (each seat's public choices counted, `Engine::profiles`),
+`decks.rs` and `twda.rs` (decklists), `agent.rs` (the `Agent` trait,
+`RandomLegal`), `cards/` (sharded across `mod.rs` AST containers
+`CardDef`/`ModeDef`/`Rider`/`Hook`/`Until`/`VampireDef`/`PlayCtx`, `vocab.rs`
+`Window`/`Actor`/`Stat`/`Terms`/targets/referendums, `requirement.rs`
+`Requirement`, `modifier.rs` `Modifier`/`Layer`, `effect.rs` `Effect`,
+`query.rs` static/live card queries, `eval.rs`
+`holds`/`holds_for_*`/`has_disciplines`), `cards/families.rs`
+(`Effect::family`), `cards/slots.rs` (`Requirement::slots`,
+`implied_requirement`), `cards/defs/` (library definitions sharded by primary
+`CardType`, A–M/N–Z above 250 cards) and `cards/vampires/` (vampire definitions
+in alphabetical shards `a_c`–`s_z`, synthetic templates in `mod.rs`),
+`crypt.rs`/`library.rs` (generated). Tests: one file per family under
+`crates/engine/tests/` (`precon.rs` holds the slice-11 cards by section).
 
 The engine crate holds the rules only; what sits between it and an agent
 is `crates/env` (`zvtes_env`, over the engine's public API): `obs.rs`
@@ -520,7 +532,7 @@ sources to the engine's conventions.
 
 ### 6.2 Run loop and interrupts
 
-`game.rs`, `draws.rs`.
+`game.rs`, `draws/`.
 
 - `Engine::run`: settle interrupts and a deferred oust, draw up, drain
   excess blood (`drain_all_excess`), release hostages and torture, settle
@@ -892,7 +904,8 @@ sources to the engine's conventions.
 
 ### 6.5 Actions
 
-`actions.rs`: `ActionCtx`, `ActionState`; `ActionKind`, `ActionId`.
+`actions/` (`ctx.rs`, `declare.rs`, `effects.rs`, `resolve.rs`, `outcomes.rs`,
+`options.rs`): `ActionCtx`, `ActionState`; `ActionKind`, `ActionId`.
 
 - An action's two ends, `declare_action` and `drop_action` (resolved, or cut
   short by an oust, the turn's end or the game's: `run` drops it before
@@ -1328,9 +1341,9 @@ sources to the engine's conventions.
 - Round 30's picks and names: `Terms::XMinionPicks` picks minions of any
   Methuselah, X the picks less `extra` or plus `fewer` (Bloodlust X or X+1,
   Command the Legion X-1, `one_exempt` its [DOM] older pick); each picked
-  minion's controller is directed at (`picked_seats` in `actions.rs`), a frenzy
-  card is played on each pick (`GameState::frenzy_immune` masks them), and
-  `Requirement::ActorAmongChosen` gates Bloodlust's rush.
+  minion's controller is directed at (`picked_seats` in `actions/ctx.rs`), a
+  frenzy card is played on each pick (`GameState::frenzy_immune` masks them),
+  and `Requirement::ActorAmongChosen` gates Bloodlust's rush.
   `Terms::ChooseYoungerClan` (Condemn the Sins of the Father, `PlayCtx::clan`,
   directed at every controller of a younger vampire of it,
   `GameState::younger_of_clan`); `Terms::NameInPlayOrAsh` (Gramle: a library
@@ -1499,7 +1512,7 @@ sources to the engine's conventions.
   `second_strike_request` (pass, hand, a borne melee weapon's, a hand or melee
   strike card); chosen, the side is put back and the second's kept in
   `Side::second_strike`, its hit read with it swapped in again as the strikes
-  resolve (a dodge avoiding it). Readers outside combat.rs use
+  resolve (a dodge avoiding it). Readers outside `combat/` use
   `combatant_side`/`second_side`/`combat_range`, never `sides` during the swap.
   Its targeting "as a retainer could be": Target Retainer's third mode
   (`Requirement::TargetOpposingSecond`) and `with_retainer_targets` set
@@ -1556,7 +1569,7 @@ sources to the engine's conventions.
 
 ### 6.6 Block loop
 
-`actions.rs`.
+`actions/blocking.rs`.
 
 - Eligibility: prey/predator/target rule (`eligible_blockers`), widened per
   attempt by `can_attempt_block_anyone` (Eagle's Sight: one attempt, not the
@@ -1689,7 +1702,8 @@ sources to the engine's conventions.
 
 ### 6.7 Combat
 
-`combat.rs`: `CombatCtx`, `Side`, `Step`, `Damage`, `Held`.
+`combat/` (`side.rs`, `ctx.rs`, `flow.rs`, `strikes.rs`, `close.rs`,
+`effects.rs`): `CombatCtx`, `Side`, `Step`, `Damage`, `Held`.
 
 - Round steps (rulebook "Combat Sequence"): before range → determine range
   (alternating maneuvers) → before strikes → strike choice (acting first) →
@@ -3371,7 +3385,7 @@ CryptAlly}`.
 
 ### 6.11 Cards in play
 
-`state.rs` `CardInPlay`; `cards/mod.rs`.
+`state.rs` `CardInPlay`; `cards/`.
 
 - Host: `GameState::set_host` is the one way a card changes minion (every
   move, steal and transfer); a card marked `CountersClearOnNewBearer`
@@ -4528,7 +4542,7 @@ CryptAlly}`.
 
 ### 6.13 Equipment
 
-`plays/`, `actions.rs`.
+`plays/`, `actions/`.
 
 - Shackles of Enkidu: `Effect::BecomeOnOpposing` puts the card on the
   opposing combatant as its windowless mode (`become_on`; burned on one
@@ -4714,7 +4728,7 @@ CryptAlly}`.
 
 ### 6.14 Replacement, hand size, draws, searches
 
-`plays/replace.rs`, `draws.rs`.
+`plays/replace.rs`, `draws/`.
 
 - Hand size is derived (`GameState::hand_size`: seven, `Seat::timed`'s
   `HandSize`, its vampires' printed hand size and its predator's on it, any

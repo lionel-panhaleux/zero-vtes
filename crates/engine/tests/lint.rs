@@ -63,12 +63,12 @@ fn literals(src: &str) -> Vec<(usize, String)> {
 /// no longer found fails as stale.
 const CARD_NAMES_ALLOWED: &[(&str, &str, &str)] = &[
     (
-        "actions.rs",
+        "actions/ctx.rs",
         "Mithraeum, London, The",
         "the Mithraic Mysteries membership test",
     ),
     (
-        "actions.rs",
+        "actions/ctx.rs",
         "Mithraic Cultist",
         "the Mithraic Mysteries membership test",
     ),
