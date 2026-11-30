@@ -1,0 +1,222 @@
+# Zero VTES (`zvtes-web`): UI and art direction spec
+
+Standing design specification for Stage 2A.2 ([`roadmap.md`](roadmap.md)): the
+first-party World of Darkness web client backed by `engine.krcg.org`
+([`protocol.md`](protocol.md), [`human-play.md`](human-play.md)).
+
+## 1. Stack, fonts, and viewport
+
+- **Stack (`web/`)**: **Svelte 5 + Vite + TypeScript** static SPA consuming
+  `@krcg/zvtes-client` from monorepo `sdk/ts/`. Svelte 5 provides built-in
+  `svelte/animate` FLIP and `crossfade` for zone moves and stack splits, zero
+  VDOM diffing overhead on hover-heavy 40-card boards, clean scoped CSS/SVG
+  compositing, and a small static bundle with no SSR runtime.
+- **Open-licensed web fonts (SIL OFL, self-hosted)**:
+  - **Card titles** (`Matrix-ExtraBold` lookalike): `Philosopher` Bold
+    (mixed-case chiseled wedge serifs; fallback check: `Cinzel` Bold).
+  - **Card numbers** — capacity, group, blood/pool cost (`ITC Quorum Black`
+    lookalike): `Fraunces` Black (800/900) or `Alegreya` Black.
+  - **Card body and UI** (`Gill Sans Medium / Bold / Italic` lookalike):
+    `Cabin` Medium (500) / Bold (700) / Italic or `Gillius ADF`.
+- **Viewport floor**: desktop-first (`1366x768` floor up to `1920x1080+`),
+  mouse plus keyboard shortcuts (`Space` Pass, `Backspace` Undo, `Esc` or
+  right-click cancel).
+
+## 2. Aesthetic direction and semantic tokens
+
+Theme: **Black Chantry V5 Print Charcoal**.
+
+- **App title**: `Zero VTES`.
+- **Anti-clutter rule**: no marketing subtitles, explanatory blurbs, redundant
+  panel captions, or heavy player container boxes.
+- **Interaction rule**: *"The natural move is the input"*
+  ([`human-play.md`](human-play.md)) — clicking or dragging on the board
+  narrows engine options in table order; multi-mode choices anchor directly
+  above the staged card using real discipline SVGs.
+
+| Role | Value | Usage rule |
+|---|---|---|
+| Void / rail chrome | `#0a090a` / `#171516` | Outer app shell, fixed right column, dark matte footer |
+| Tabletop cloth | `#131112` (subtle radial matte) | One continuous flat Lackey/TTS-style playing surface |
+| Out-of-play strip | `rgba(8, 7, 8, 0.44)` | Quiet outer perimeter strip for badges, Uncontrolled, Torpor, Edge |
+| Elevated surface | `#211e20` / `#2a2629` | Buttons, popovers, staged mode pills |
+| Hairline borders | `#2b272a` / `#463f43` | 1px dividers only — zero gold filigree, zero casino glow |
+| Typography ink | `#ede8e0` / `#a89f98` / `#6e6661` | Warm bone and ash hierarchy |
+| **Primary UI accent** | **Steel-blue** `#37667d` / `#427894` / border `#5a94b0` | **Primary CTAs (*Start Table*, *Pass*, *Confirm*), active tabs, active toggles** |
+| **Semantic crimson** | `#a81c28` / `#cf2a38` | **Strictly reserved for Blood, Pool, Damage, Torpor, Warnings — never primary buttons** |
+| Impulse / active | Cold silver `#dce2e8` | Active turn/phase, self seat letter pill |
+| Interaction rims | Usable `#c6d0da` · Staged `#f5efe6` · Candidate `#5fa8c2` | Card zones keep `>= 4px` inner padding so glow rims never clip |
+
+## 3. Authentic 4-layer VTES card compositor
+
+Never redesign VTES cards into custom UI tiles. Every card is composited from
+authentic layers so it looks unmistakably like a real printed VTES card and
+stays sharp at any scale:
+
+1. **Layer 0 — Pure cropped art (new `static.krcg.org` dataset)**:
+   - Art-box-only `.webp` crops (~10 KB/card) extracted from
+     `static.krcg.org/card/*.jpg` (`358x500`: Crypt oval `258x324+73+57`,
+     Library rect `258x224+74+57`), with a small fixup table for alternate
+     printings.
+2. **Layer 1 — Naked transparent-window frames (`static.krcg.org` dataset)**:
+   - ~55 edge-to-edge transparent-window `.webp` frames (`692x990`, ~12 KB
+     each):
+     - `vandal1/pyvtesmaker` (`Template/Classic Vampire/Alt*Frame.png` and
+       `Template/Classic Minion/Alt*Frame.png`): 14 modern V5 clans plus all
+       single and twin-type Library frames.
+     - `Linnefer/VTES-MSE` (`VTES-fullart.mse-style/2020_Crypt_*.png`, outer
+       bleed trimmed): remaining 24 legacy clans and bloodlines.
+3. **Layer 2 — Official vector icons and V5 cost badges**:
+   - **Disciplines and card types**: load `static.krcg.org/svg/{disc,icon}/`.
+     Tighten `viewBox` on all `inf` discipline and square card-type SVGs from
+     `-10 0 1010 1000` to `84 84 832 832` to strip the 11.4% built-in margin
+     and preserve the thin crisp white print border.
+   - **Clan crests**: render `static.krcg.org/svg/clan/*.svg` in `#0b0a0c` with
+     an SVG `<feMorphology operator="dilate">` uniform white halo (no miter
+     spikes across all 38 clans).
+   - **V5 cost icons**: modern V5 white-outlined blood teardrop preserving its
+     upper inflexion (`pyvtesmaker/Template/Minion/Blood.png`) and modern V5
+     white skull-diamond pool icon (`Pool.png`).
+   - **Crypt discipline order**: **Inferior A–Z on top, Superior A–Z below**.
+4. **Layer 3 — Vectorized card text (`static.krcg.org/data/v5/vtes.json`)**:
+   - **V5 text hierarchy**: card names left-aligned; requirements first line
+     **bold** (no discipline prefix); inferior **non-bold** (medium ink
+     fullness); superior **bold**; parentheticals *italic*.
+   - **Directed action `(D)` symbol**: crisp inline SVG white disc, thin black
+     ring, and centered serif `D`, sized `0.96em x 0.96em`,
+     `vertical-align: -0.12em`, symmetric `margin: 0 0.06em`, and
+     `line-height: 0` — centered cleanly in text flow without inflating line
+     spacing above or below.
+   - **Inline discipline icons**: crisp white square (`inf`) or white diamond
+     (`sup`) backing aligned to cap height.
+   - **Auto-fit and adaptive padding**:
+     - **Library cards**: centered; generous padding (`~4.8%` X / `~4.2%` Y) on
+       short cards, tightening automatically (`~2.4%` X / `~1.8%` Y) when dense
+       text (*Dreams of the Sphinx*, *Deflection*) shrinks below 80% of cap.
+     - **Crypt cards**: left-aligned, auto-scaled to fill box depth, using a
+       bottom-line-only right float clearance (`56% + 32% = 88% < 100%` height)
+       around the red Capacity orb, with a slight optical rightward offset on
+       capacity numbers starting with `1` (e.g. `11`).
+5. **Layer 4 — Proportions, miniatures, created vampires, and lock slots**:
+   - **Always Full 5:7** proportions across board, hand, and Loupe (no
+     portrait-crop LOD).
+   - **Miniatures (`< 175px`)**: display crisp CSS-scaled tiny rules text so
+     board cards read as real cards, while hiding card-type text labels
+     (`ACTION`/`MASTER`) and illustrator/copyright footers outside the Loupe.
+   - **Created vampires (*The Embrace*, etc.)**: keep the normal authentic
+     library card layout, adding a compact live Clan + Sect overlay chip and
+     crimson blood counter when in play.
+   - **In-place 90° lock clearance**: lockable cards occupy fixed square slots
+     (`cardH x cardH`) so locking (`90°`) and unlocking (`0°`) rotate smoothly
+     in place without shifting neighbors.
+
+## 4. Symmetric-inward 2-lane flat tabletop
+
+Physical VTES clockwise seating (`crates/api/protocol.ts`): **Prey on LEFT,
+Predator on RIGHT**.
+
+```text
++----------------------------------------------------------+--------------+
+| TOP LANE: Other 2 or 3 Seats Clockwise (e.g., E · A · B) |              |
+|   [Outer Top Strip: Badge + H/L/C/A + Unc/Torpor + Edge] |  FLUSH 244px |
+|   [Minions Lane (fixed square lock slots)]               |  RIGHT COL   |
+|   [Non-Minion Permanents Lane -- closest to center]      |              |
++----------------------------------------------------------+ [244px Loupe]|
+| BOTTOM LANE: Prey (Left, e.g. D) · Self (Right, e.g. C)  | [Stage/Flow] |
+|   [Non-Minion Permanents Lane -- closest to center]      | [A-E Log +   |
+|   [Minions Lane (fixed square lock slots)]               |  Disc SVGs]  |
+|   [Outer Bottom Strip: Badge + Torpor + Unc + Edge]      | [SmartPass + |
++----------------------------------------------------------+  Report +    |
+| BOTTOM DOCK: [Flush-Pop Hand Row] | [Self Lib · Cry · Ash]| Undo/Pass]  |
++----------------------------------------------------------+--------------+
+```
+
+- **Symmetric-inward lanes**: Top Lane puts each seat's out-of-play strip on
+  the **top edge**; Bottom Lane puts Prey (left) and Self (right) with their
+  out-of-play strip on the **bottom edge**. Active cards meet seamlessly toward
+  the center without artificial dividers.
+- **Two in-play sub-lanes per player**: non-minion permanents (Masters, Events,
+  Locations) sit **closer to center**; Minions sit behind them with a positive
+  default gap.
+- **Uniform physical card size**: all in-play cards across Top Lane, Bottom
+  Lane, Minions, Masters, and Hand share one uniform card width; only
+  Uncontrolled, Torpor, and Piles sit smaller.
+- **Flat board only (zero scrolling in player areas)**: seat containers never
+  scroll vertically. Crowding resolves strictly in order:
+  1. **Multiple real title-bar shingled stacks** (identical copies and grouped
+     permanents).
+  2. **Elastic horizontal growth** at less-crowded neighbors' expense.
+  3. **Uniform board-wide card-width reduction** only as a last resort so the
+     full table stays flat and visible at a glance.
+- **Global seat lettering (`A`–`E`)**: letters are identical for all players
+  and spectators (`A` = first player, not always "you"). Self carries the cold
+  silver `.is-self` badge highlight wherever seated.
+- **Physical Edge token**: rendered as a distinct medallion (`Edge`) in the
+  holder's outer info / uncontrolled strip — never a bare `"E"` badge that
+  collides with Seat `E`.
+- **Clickable zone badges (`H# L# C# A#`) and click-outside dismissal**:
+  clicking `A#` (or Self's Ash Heap pile) opens the Ash Heap popover; clicking
+  anywhere else on the board or pressing `Esc` closes it immediately.
+- **Flush peeking bottom Hand dock and Self piles**: hand cards sit in a single
+  horizontal row peeking above the bottom rim at rest; hovering or staging
+  lifts a card by its exact overhang (`cardH - dockH`) so its bottom edge sits
+  flush with the viewport bottom (no awkward gap below). Anchored
+  discipline-choice pills use real KRCG SVGs. Self's Library, Crypt, and
+  clickable face-up Ash Heap sit beside the Hand.
+
+## 5. Flush exact-Loupe-width right column (`244px`)
+
+- **Width = exact Loupe card width (`244px`)**: flush edge-to-edge Loupe at
+  top with zero padding and no floating popups over the board.
+- **Contextual Stage block**: active Action (Stealth vs. Intercept), Combat
+  Duel, Referendum Polling (`Vote All`), Point Allocation (`Command::Allocate`),
+  and `name_card` autocomplete live predictably below the Loupe. One-click
+  Library and Ash Heap search overlays the center cloth.
+- **Compact engine log**: uses global seat letters (`A`–`E`) and inline KRCG
+  discipline SVGs (never trigrams).
+- **Streamlined footer**:
+  - Turn + Phase badge and a **`Report`** button (`Command::Feedback`).
+  - Unambiguous **Smart pass** slider toggle (ON by default; auto-passes
+    trivial windows — no phase-by-phase stop pips).
+  - `Undo` (`Backspace`) and steel-blue **`Pass [Space]`**.
+
+## 6. v1 front door (bots-only) and future milestones
+
+### v1 front door (`Zero VTES`)
+
+- **Clean header**: `Zero VTES` plus `4 Players` / `5 Players` toggle; zero
+  subtitles.
+- **Your Deck**: **Deckbuilder Link** (saved links from `vdb.im`,
+  `amaranth.vtes.co.nz`, `vtesdecks.com`, etc., **auto-refreshed from the
+  provider before each game**), **Teach the Bot** (`GET /catalog/taught`,
+  weakest-first), and **Precons**. No raw decklist paste box and no human TWDA
+  tab (players pull TWDA links via deckbuilders).
+- **Opponents (no bot difficulty tiers in v1)**: per-seat supertype (`Any`,
+  `Bleed`, `Wall`, `Rush`, `Politics`, `Toolbox`) or **Choose Deck** via a
+  compact **TWDA Vector / Precons / Teach the Bot** picker.
+- **Primary action and footer**: steel-blue **Start Table** CTA plus a quiet
+  Dark Pack and 2-year anonymous recording notice.
+
+### Scoped future milestones (out of v1)
+
+- **Multi-human tables**: mixed 2–5 seats, **Copy Invite Link** (avoiding
+  "Claim" in user-facing copy), **Action Clock + Game Clock**, and **Live
+  Spectators** with zero delay.
+- **Replay and `train.assess` inspector**: reuses the real 2-lane tabletop
+  above a turn/decision scrubber (`Entry::Checkpoint` and `imputed` markers),
+  an `All` vs. `A`–`E` perspective toggle, and a `244px` right-column Policy
+  softmax vs. Chosen move + VP-share readout.
+
+## 7. Stage 2A implementation and validation checklist
+
+1. Generate and host the `static.krcg.org` cropped-art and ~55 naked-frame
+   WebP dataset (`vandal1/pyvtesmaker` + trimmed `Linnefer/VTES-MSE`).
+2. Scaffold `web/` with Svelte 5 + Vite + TypeScript wired to `sdk/ts/`
+   (`@krcg/zvtes-client`) and `mise.toml`.
+3. Build a **Stress-Fixture Harness** rendering extreme real `TableView` states
+   (*5p, 20+ minions, swarm Embraces, 10-attachment Voltron star, 12 Masters,
+   active combat, 5-way referendum*) across `1366x768`, `1440x900`, and
+   `1920x1080` to verify flat-board crowding, in-place 90° lock clearance, and
+   4-layer card parity against real scans.
+4. Empirically playtest shingling thresholds vs. sub-lane density on live games
+   once bootstrapped.

@@ -47,6 +47,9 @@ on a date, recurrence, or outside trigger sits in [`../WATCH.md`](../WATCH.md).
 
 ## Platforms
 
+- [`web-ui.md`](web-ui.md) — Stage 2A first-party web client (`Zero VTES` /
+  `zvtes-web`) UI, 4-layer VTES card compositor, 2-lane flat tabletop, and v1
+  front-door design spec.
 - [`human-play.md`](human-play.md) — human seat ergonomics in `zvtes-host`, the
   Succubus Club fork interface, online checks, and running the fork locally.
 - [`platforms/sc.md`](platforms/sc.md) — Succubus Club integration log,

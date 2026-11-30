@@ -124,34 +124,27 @@ multi-human wire contract once before touching either frontend.
 
 ### 2A.2 First-party adaptive WoD web client (`zvtes-web`)
 
-- **Design workflow**: Art Direction & Spatial UX study codified into a
-  `wod-ui` skill, backed by a **Stress-Fixture Harness** rendering extreme real
-  `TableView` states (*5p, 20+ minions, swarm Embraces, 10-attachment Voltron
-  star, 12 Masters, active combat, 5-way referendum*) across `1366x768`,
-  `1440x900`, and `1920x1080`.
-- **Aesthetic**: understated World of Darkness / Black Chantry V5 — cold
-  architectural darks (obsidian, wet slate, concrete charcoal, bone text), zero
-  gold filigree or casino glow, semantic crimson strictly for blood/pool/damage,
-  cold silver for impulse.
-- **Vector-hybrid card rendering (3 automatic LODs over `static.krcg.org`)**:
-  - *Compact Table LOD*: cropped card art + crisp native DOM/SVG frame (sharp
-    title, `/svg/disc/` icons, `/svg/clan/` crest, capacity/blood badge,
-    title/lock chips — zero blurry shrunk rules text).
-  - *Medium Hand / Stage LOD*: art crop + vector header/icons + crisp typeset
-    mode/effect summary.
-  - *Full Hover Loupe LOD*: instant full-size `.webp` scan with toggle to
-    typeset oracle text.
-- **Content-adaptive 4–5p layout (CSS Grid/Flexbox + FLIP transitions)**:
-  - Self along bottom (~38%), Predator (left) and Prey (right) prominent on
-    flanks, cross-table (1–2 seats) in a compact auto-expanding top bar, and a
-    morphing **Central Stage** (*Stealth vs. Intercept*, *Combat Duel*,
-    *Referendum Parliament*).
-  - *Elastic seat weighting* by live footprint, *state-equivalent stacking*
-    (`x6` badged stacks splitting on state divergence), and *adaptive Voltron
-    attachment rails* (tucked strips at 1–2, compact side chip rail at 4+).
-- **Open Beta essentials**: 1-click *Play vs. Bots*, 2–5p shareable rooms with
-  bot seat-fillers (*Neophyte / Ancilla / Elder*), optional brisk clocks, and
-  an integrated Replay + `train.assess` inspector.
+Detailed in [`web-ui.md`](web-ui.md):
+
+- **Stack and aesthetic**: Svelte 5 + Vite + TypeScript static SPA in `web/`
+  consuming `@krcg/zvtes-client` (`sdk/ts/`), styled in Black Chantry V5 Print
+  Charcoal with steel-blue primary CTAs, strict semantic crimson (blood, pool,
+  damage, torpor, warnings only), and self-hosted OFL fonts.
+- **Authentic 4-layer VTES card compositor**: cropped art + ~55 naked
+  transparent-window V5 frames hosted on `static.krcg.org`, tightened official
+  KRCG SVGs, vectorized V5 text hierarchy, Full 5:7 proportions across board,
+  hand, and Loupe, and fixed square slots for in-place 90° locking.
+- **Symmetric-inward 2-lane flat tabletop**: physical clockwise seating (**Prey
+  on left, Predator on right**), uniform in-play card size, two sub-lanes per
+  player (non-minion permanents closer to center, minions behind), zero-scroll
+  flat crowding escalation (shingled stacks -> elastic growth -> uniform scale),
+  global `A`–`E` seat letters, physical Edge token, flush peeking Hand dock,
+  and a flush `244px` Loupe / Stage / SVG-Log / Smart-Pass right column.
+- **v1 launch and follow-ons**: bots-only v1 (`Zero VTES`) with auto-refreshing
+  deckbuilder links, Teach the Bot, Precons, bot supertype/deck selection,
+  `Report` feedback, and a `1366x768`–`1920x1080` Stress-Fixture Harness;
+  multi-human invite rooms (Action + Game clocks, live zero-delay spectators)
+  and the Replay + `train.assess` inspector follow on the same tabletop shell.
 
 ## Stage 2B: Bot v2 R&D (`< €100` cap)
 
