@@ -44,11 +44,13 @@ Four code bottlenecks drive those numbers:
 
 - **`B1` — Compositional Card & Vampire Encoder + Structured Deck Summary**:
   compile-time ~64–96d mechanical feature vectors extracted directly from
-  `CRYPT`/`LIBRARY` and `DEFS`/`VAMPIRES` ASTs (CardType, costs, Disciplines,
-  clan/sect/path, title/votes, windows, action kinds, stealth/intercept/bleed/
-  vote/combat/bounce/wake/tutor bits), combined as `Linear(mech) +
-  SmallResidualEmbedding(vocab_id)` with 20–30% ID dropout during training,
-  plus role-bucketed remaining-deck counts replacing `with_deck`'s flat mean.
+  `data/defs.json` (the canonical, schema-validated `CRYPT`/`LIBRARY` and
+  `DEFS`/`VAMPIRES`/`MERGED` AST export, schema in `data/defs.schema.json`,
+  carrying CardType, costs, Disciplines, clan/sect/path, title/votes, windows,
+  action kinds, stealth/intercept/bleed/vote/combat/bounce/wake/tutor bits),
+  combined as `Linear(mech) + SmallResidualEmbedding(vocab_id)` with 20–30% ID
+  dropout during training, plus role-bucketed remaining-deck counts replacing
+  `with_deck`'s flat mean.
 - **`B2` — Option-to-Hand/Board Cross-Attention + Combat Outcome Head**:
   replace the additive MLP scorer with a cross-attention layer where candidate
   options attend over `T_HAND` and board tokens, paired with a self-play

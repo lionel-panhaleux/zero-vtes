@@ -311,6 +311,7 @@ pub enum MinionKind {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "snapshot", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "snapshot", serde(default))]
+#[cfg_attr(feature = "export", derive(schemars::JsonSchema))]
 pub struct Represent {
     pub subtype: crate::library::Label,
     /// Its life; `None`, its card's capacity (Spell of Life).
@@ -347,11 +348,12 @@ impl Default for Represent {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(feature = "snapshot", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "snapshot", serde(default, bound(deserialize = "")))]
+#[cfg_attr(feature = "export", derive(schemars::JsonSchema))]
 pub struct Born {
     pub capacity: u8,
     #[cfg_attr(
         feature = "snapshot",
-        serde(with = "crate::snapshot::static_str_slice")
+        serde(deserialize_with = "crate::snapshot::static_str_slice::deserialize")
     )]
     pub disciplines: crate::StaticSlice<crate::StaticStr>,
     pub blood_cursed: bool,
@@ -1773,6 +1775,7 @@ pub struct OutOfTurn {
 /// (`Until::release`, Blood Weakens, The Meddling of Semsith).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "snapshot", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "export", derive(schemars::JsonSchema))]
 pub enum Release {
     /// "Do not replace until your next unlock phase" (Old Friends).
     NextUnlockPhase,
@@ -2006,6 +2009,7 @@ pub enum UnlockMark {
 /// When a timed modifier ends (`Timed::expire`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "snapshot", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "export", derive(schemars::JsonSchema))]
 pub enum Expiry {
     /// The end of their turn (the end of their discard phase).
     EndOfTurn,
@@ -2606,6 +2610,7 @@ pub struct GameState {
     /// Those takings still usable, kept as `blood_gains` are (The Oath).
     pub blood_taken: SparseVec<(MinionId, MinionId, Option<crate::decision::WindowLabel>)>,
     /// Continuous effects (DESIGN §4.5 scope layers).
+    #[cfg_attr(feature = "snapshot", serde(with = "crate::snapshot::layers"))]
     pub layers: Vec<Layer>,
     pub active: SeatId,
     /// Game turn counter, 1-based once the first turn starts.

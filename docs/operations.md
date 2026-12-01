@@ -32,17 +32,25 @@ Before calling work done (`/ship` step 4), run `mise run test` and
 `mise run stale` (or the underlying commands directly):
 
 - **Rust & server**: `cargo fmt --check`, `cargo clippy --all-targets --profile
-  ci -- -D warnings`, `cargo clippy -p zvtes-server --all-targets --profile ci
-  -- -D warnings`, `cargo test --profile ci -q -- --skip random_games`, and
-  `cargo test -p zvtes-server --profile ci -q` (`ci` profile gives release
-  speed with debug assertions and overflow checks). Full fuzz + perft runs via
-  `mise run fuzz` (`mise run fuzz-quick` for fast seed checks).
+  ci -- -D warnings`, `cargo clippy -p zero-vtes-engine --features export
+  --all-targets --profile ci -- -D warnings`, `cargo clippy -p zvtes-server
+  --all-targets --profile ci -- -D warnings`, `cargo test --profile ci -q --
+  --skip random_games`, and `cargo test -p zvtes-server --profile ci -q` (`ci`
+  profile gives release speed with debug assertions and overflow checks). Full
+  fuzz + perft runs via `mise run fuzz` (`mise run fuzz-quick` for fast seed
+  checks).
 - **Wire contract (`mise run schema-check`)**: `cargo test -p zvtes-api
   --features schema --profile ci -q` (`schema.json` and `openapi.json`, which
   embeds `docs/protocol.md`), `python3 scripts/gen_ts.py --check
   crates/api/protocol.ts`, and `python3 scripts/schema_compat.py --check`
   (major bump required for breaking removals/renames; every bump updates
   `CHANGELOG.md`).
+- **Card AST export (`mise run defs-check`)**: `cargo run -p zero-vtes-engine
+  --features export --profile ci --example export_defs -- --check` and
+  `cargo test -p zero-vtes-engine --features export --profile ci --test export
+  -q` (verifies `data/defs.json` and `data/defs.schema.json` match the engine
+  definitions and validates every `LIBRARY`/`CRYPT` card against the JSON
+  Schema; regenerate with `--write`).
 - **Domain ledgers & docs (`mise run gates` / `mise run stale`)**:
   `python3 scripts/rulings_v5.py --check data/rulings-v5.csv`,
   `python3 scripts/window_matrix.py --check data/window-matrix-reviewed.csv`,

@@ -8,6 +8,7 @@ use crate::notes::Source;
 use crate::state::{CardId, GameState};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "export", derive(serde::Serialize, schemars::JsonSchema))]
 pub enum Range {
     #[default]
     Close,

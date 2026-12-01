@@ -13,9 +13,18 @@ name = "zvtes"
 fixtures = []
 # Optional serde snapshots for Unlock-boundary game checkpoints.
 snapshot = ["dep:serde"]
+# Optional card AST export (`data/defs.json` + `data/defs.schema.json`).
+export = ["snapshot", "dep:serde_json", "dep:schemars"]
 
 [dependencies]
 serde = { version = "1", features = ["derive"], optional = true }
+serde_json = { version = "1", optional = true }
+schemars = { version = "1", optional = true }
 
 [dev-dependencies]
 zero-vtes-engine = { path = ".", features = ["fixtures"] }
+jsonschema = { version = "0.30", default-features = false }
+
+[[example]]
+name = "export_defs"
+required-features = ["export"]

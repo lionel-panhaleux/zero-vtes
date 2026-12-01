@@ -24,6 +24,8 @@ pub use eval::{
     plays_hand_card_as_vampire, stored_use_source, uncontrolled_picks,
 };
 pub use modifier::{Layer, Modifier, Scope, Trained};
+#[cfg(feature = "export")]
+pub(crate) use query::merged_def;
 pub use query::{
     ability_disciplines, any_of_once_keys, ash_ally, became, becomes_weapon, blood_cost,
     borne_printable, burns_at_action_end, burns_at_combat_end, burns_empty_at_unlock_phase_end,
@@ -57,6 +59,7 @@ use crate::state::{CardId, GameState};
 /// Trigger points where riders of cards in play fire (mandatory
 /// effects in canonical order).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "export", derive(serde::Serialize, schemars::JsonSchema))]
 pub enum Hook {
     /// A vampire of the controller's is blocked, before block resolution,
     /// ordered with the acting minion's "if blocked" riders (Millicent
@@ -318,6 +321,7 @@ pub enum Hook {
 
 /// Whose turn a phase rider fires on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "export", derive(serde::Serialize, schemars::JsonSchema))]
 pub enum RiderScope {
     /// Every Methuselah's (Anarch Revolt).
     Every,
@@ -334,6 +338,7 @@ pub enum RiderScope {
 
 /// A mandatory effect of a card in play, fired at its hook.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "export", derive(serde::Serialize, schemars::JsonSchema))]
 pub struct Rider {
     pub hook: Hook,
     pub scope: RiderScope,
@@ -375,6 +380,7 @@ impl Hook {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "export", derive(serde::Serialize, schemars::JsonSchema))]
 pub struct ModeDef {
     pub windows: &'static [Window],
     pub actor: Actor,
@@ -390,6 +396,7 @@ pub struct ModeDef {
 
 /// When a card's replacement may take it back from the ash heap instead.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "export", derive(serde::Serialize, schemars::JsonSchema))]
 pub enum Retake {
     /// Steely Tenacity.
     Always,
@@ -403,6 +410,7 @@ pub enum Retake {
 /// condition is met, ahead of any other effect (spec §1.9.2); a canceled
 /// card at once (§1.9.3).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "export", derive(serde::Serialize, schemars::JsonSchema))]
 pub enum Until {
     /// "Until your next unlock phase": before cards unlock.
     NextUnlockPhase,
@@ -510,6 +518,7 @@ pub const CARD: CardDef = CardDef {
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "export", derive(serde::Serialize, schemars::JsonSchema))]
 pub struct CardDef {
     /// Printed name; matched against `library::LIBRARY`.
     pub name: &'static str,
@@ -542,6 +551,7 @@ pub struct CardDef {
 
 /// An X a card counts from the state as its cost is read.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "export", derive(serde::Serialize, schemars::JsonSchema))]
 pub enum XCount {
     /// The copies of the card in its player's ash heap (Sibyl's Tongue).
     CopiesInOwnAsh,
@@ -549,6 +559,8 @@ pub enum XCount {
 
 /// Whom a vampire's printed modifier applies to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "snapshot", derive(serde::Serialize))]
+#[cfg_attr(feature = "export", derive(schemars::JsonSchema))]
 pub enum PrintedTo {
     /// The vampire itself.
     Itself,
@@ -563,6 +575,7 @@ pub enum PrintedTo {
 /// A kind of counter printed text puts on a minion (`Minion::counters`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "snapshot", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "export", derive(schemars::JsonSchema))]
 pub enum MinionCounter {
     /// Aziz, Dammar of Istanbul: +1 vote each.
     Status,
@@ -584,6 +597,8 @@ pub enum MinionCounter {
 
 /// How many times a printed modifier counts.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "snapshot", derive(serde::Serialize))]
+#[cfg_attr(feature = "export", derive(schemars::JsonSchema))]
 pub enum Per {
     One,
     /// The Gehenna cards in play (Beckett advanced, Emergency Powers).
@@ -626,6 +641,8 @@ pub enum Per {
 /// A vampire's printed modifier, read live (`GameState::printed_mod`) while
 /// it is in play, torpor included (LSJ 20011022), not while contested.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "snapshot", derive(serde::Serialize))]
+#[cfg_attr(feature = "export", derive(schemars::JsonSchema))]
 pub struct Printed {
     pub stat: Stat,
     pub n: i8,
@@ -637,6 +654,7 @@ pub struct Printed {
 /// Plays cards requiring a clan as if of it (Abraham Mellon); with
 /// `methuselah`, its Methuselah's cards too (Lady Scarlett Churchill).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "export", derive(serde::Serialize, schemars::JsonSchema))]
 pub struct PlaysAs {
     /// The clans it plays as (Lisandro Giovanni: two).
     pub clans: &'static [&'static str],
@@ -646,6 +664,7 @@ pub struct PlaysAs {
 /// Disciplines a vampire has superior while every requirement holds on it
 /// (`GameState::granted_level`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "export", derive(serde::Serialize, schemars::JsonSchema))]
 pub struct SuperiorWhile {
     pub disciplines: &'static [&'static str],
     pub requires: &'static [Requirement],
@@ -676,6 +695,7 @@ pub const VAMP: VampireDef = VampireDef {
 /// Behavior of a vampire's printed text (`crypt.rs` stays the generated
 /// printed data: sect, title, disciplines).
 #[derive(Debug)]
+#[cfg_attr(feature = "export", derive(serde::Serialize, schemars::JsonSchema))]
 pub struct VampireDef {
     /// Printed name; matched against `crypt::CRYPT`.
     pub name: &'static str,
@@ -720,6 +740,7 @@ pub struct VampireDef {
 
 /// `VampireDef::merged_loses`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "export", derive(serde::Serialize, schemars::JsonSchema))]
 pub struct MergedLoses {
     pub infernal: bool,
     pub red_list: bool,
@@ -728,6 +749,7 @@ pub struct MergedLoses {
 /// A Discipline lent at the basic level to its controller's vampires, its
 /// cards' cost increased (`VampireDef::lends_basic`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "export", derive(serde::Serialize, schemars::JsonSchema))]
 pub struct LendsBasic {
     pub discipline: &'static str,
     pub surcharge: u8,
@@ -736,6 +758,7 @@ pub struct LendsBasic {
 /// Action cards requiring one of these titles played as if, for `blood`
 /// more (`VampireDef::plays_as_title`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "export", derive(serde::Serialize, schemars::JsonSchema))]
 pub struct PlaysAsTitle {
     pub classes: &'static [TitleClass],
     pub blood: u8,

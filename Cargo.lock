@@ -2566,7 +2566,10 @@ dependencies = [
 name = "zero-vtes-engine"
 version = "0.0.1"
 dependencies = [
+ "jsonschema",
+ "schemars",
  "serde",
+ "serde_json",
  "zero-vtes-engine",
 ]
 

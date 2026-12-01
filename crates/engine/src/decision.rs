@@ -5,6 +5,7 @@ use crate::ids::{MinionId, SeatId};
 /// Action kinds: the card-free rulebook actions, plus card actions.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "snapshot", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "export", derive(schemars::JsonSchema))]
 pub enum ActionKind {
     #[default]
     Bleed,

@@ -14,6 +14,7 @@ use crate::library::CardType;
 
 /// Effect primitives; `X` is the play's terms.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "export", derive(serde::Serialize, schemars::JsonSchema))]
 pub enum Effect {
     /// Move 1 counter from this card to the target minion; none left, each
     /// vampire of the clan burns 1 blood per counter or is burned (Week of

@@ -20,6 +20,7 @@ description = "Check formatting, clippy, wire schema, and domain gates (no file 
 run = [
   "cargo fmt --check",
   "cargo clippy --all-targets --profile ci -- -D warnings",
+  "cargo clippy -p zero-vtes-engine --features export --all-targets --profile ci -- -D warnings",
   "cargo clippy -p zvtes-server --all-targets --profile ci -- -D warnings",
   { task = "gates" },
 ]
@@ -29,18 +30,27 @@ description = "Auto-format Rust and run clippy + domain gates"
 run = [
   "cargo fmt",
   "cargo clippy --all-targets --profile ci -- -D warnings",
+  "cargo clippy -p zero-vtes-engine --features export --all-targets --profile ci -- -D warnings",
   "cargo clippy -p zvtes-server --all-targets --profile ci -- -D warnings",
   { task = "gates" },
 ]
 
 [tasks.gates]
-description = "Run wire-schema, rulings-ledger, window-matrix, digest-index, and docs-orphan checks"
+description = "Run wire-schema, card-AST export, rulings-ledger, window-matrix, digest-index, and docs-orphan checks"
 run = [
   { task = "schema-check" },
+  { task = "defs-check" },
   "python3 scripts/rulings_v5.py --check data/rulings-v5.csv",
   "python3 scripts/window_matrix.py --check data/window-matrix-reviewed.csv",
   "python3 scripts/digest_index.py --check",
   "python3 scripts/harness.py orphans",
+]
+
+[tasks.defs-check]
+description = "Verify data/defs.json and data/defs.schema.json match engine definitions and validate against the schema"
+run = [
+  "cargo run -p zero-vtes-engine --features export --profile ci --example export_defs -- --check",
+  "cargo test -p zero-vtes-engine --features export --profile ci --test export -q",
 ]
 
 [tasks.schema-check]

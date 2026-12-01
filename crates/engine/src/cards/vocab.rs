@@ -15,6 +15,7 @@ use crate::state::{CardId, GameState};
 /// Play windows: the names of data/window-matrix-reviewed.csv, plus the
 /// in-play ability hooks the engine opens (`UnlockPhaseAny`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "export", derive(serde::Serialize, schemars::JsonSchema))]
 pub enum Window {
     MasterPhase,
     CardAsPlayed,
@@ -288,6 +289,7 @@ impl Window {
 
 /// Who may use a mode.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "export", derive(serde::Serialize, schemars::JsonSchema))]
 pub enum Actor {
     /// The Methuselah, no minion (masters, events).
     Methuselah,
@@ -394,12 +396,16 @@ pub const CITY_TITLES: &[TitleClass] = &[
 /// Which titles a clan-wide modifier reaches (`Modifier::ClanStat`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(feature = "snapshot", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "export", derive(schemars::JsonSchema))]
 pub enum Titled {
     Any,
     Titled,
     Untitled,
     /// The effective title of one of these classes (Carthage Remembered).
-    #[cfg_attr(feature = "snapshot", serde(with = "crate::snapshot::static_slice"))]
+    #[cfg_attr(
+        feature = "snapshot",
+        serde(deserialize_with = "crate::snapshot::static_slice::deserialize")
+    )]
     In(&'static [TitleClass]),
 }
 
@@ -432,6 +438,7 @@ impl std::hash::Hash for Titled {
 /// A class of printed title, for title requirements.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "snapshot", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "export", derive(schemars::JsonSchema))]
 pub enum TitleClass {
     Any,
     Primogen,
@@ -470,6 +477,8 @@ impl TitleClass {
 
 /// The Methuselah a Hold is given to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "snapshot", derive(serde::Serialize))]
+#[cfg_attr(feature = "export", derive(schemars::JsonSchema))]
 pub enum Recipient {
     /// The target Methuselah (Cold Amber's Hold).
     Target,
@@ -481,6 +490,7 @@ pub enum Recipient {
 
 /// An ammo card's effect on a gun for the rest of a combat.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "export", derive(serde::Serialize, schemars::JsonSchema))]
 pub enum Ammo {
     /// Once each round, striking with it, an optional additional strike
     /// (limited), only with it.
@@ -497,9 +507,13 @@ pub enum Ammo {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "snapshot", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "snapshot", serde(bound(deserialize = "")))]
+#[cfg_attr(feature = "export", derive(schemars::JsonSchema))]
 pub enum Holding {
     Label(crate::library::Label),
-    #[cfg_attr(feature = "snapshot", serde(with = "crate::snapshot::static_str"))]
+    #[cfg_attr(
+        feature = "snapshot",
+        serde(deserialize_with = "crate::snapshot::static_str::deserialize")
+    )]
     Named(crate::StaticStr),
     /// A melee weapon (Castiel: "does not have a melee weapon";
     /// `is_melee_weapon`).
@@ -514,11 +528,12 @@ pub enum Holding {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(feature = "snapshot", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "snapshot", serde(bound(deserialize = "")))]
+#[cfg_attr(feature = "export", derive(schemars::JsonSchema))]
 pub struct AsVampire {
     /// The basic Discipline it meets (one).
     #[cfg_attr(
         feature = "snapshot",
-        serde(with = "crate::snapshot::static_str_slice")
+        serde(deserialize_with = "crate::snapshot::static_str_slice::deserialize")
     )]
     pub disciplines: crate::StaticSlice<crate::StaticStr>,
     /// Its capacity for the cards it so plays (1 unless printed).
@@ -575,6 +590,7 @@ impl std::hash::Hash for AsVampire {
 /// when it is not `ALWAYS` (a `Modifier` field, `AsVampire`'s way).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(feature = "snapshot", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "export", derive(schemars::JsonSchema))]
 pub struct RetainerWhen {
     pub who: Bearer,
     pub vs_acting: bool,
@@ -601,13 +617,20 @@ impl std::hash::Hash for RetainerWhen {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "snapshot", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "snapshot", serde(bound(deserialize = "")))]
+#[cfg_attr(feature = "export", derive(schemars::JsonSchema))]
 pub enum Bearer {
     Any,
-    #[cfg_attr(feature = "snapshot", serde(with = "crate::snapshot::static_str"))]
+    #[cfg_attr(
+        feature = "snapshot",
+        serde(deserialize_with = "crate::snapshot::static_str::deserialize")
+    )]
     Clan(crate::StaticStr),
     Sect(Sect),
     /// Lower case at any level, upper case superior only.
-    #[cfg_attr(feature = "snapshot", serde(with = "crate::snapshot::static_str"))]
+    #[cfg_attr(
+        feature = "snapshot",
+        serde(deserialize_with = "crate::snapshot::static_str::deserialize")
+    )]
     Discipline(crate::StaticStr),
     /// While it has no title, read live (Bloodbath; LSJ 19970224).
     Untitled,
@@ -619,7 +642,10 @@ pub enum Bearer {
     /// Of the clan while it holds this very title, effective (Praxis
     /// Seizure: Barcelona; TOM 19960210, advanced rules §5.8.1).
     ClanTitled {
-        #[cfg_attr(feature = "snapshot", serde(with = "crate::snapshot::static_str"))]
+        #[cfg_attr(
+            feature = "snapshot",
+            serde(deserialize_with = "crate::snapshot::static_str::deserialize")
+        )]
         clan: crate::StaticStr,
         title: crate::crypt::Title,
     },
@@ -630,7 +656,7 @@ pub enum Bearer {
     /// clans, read live (Jackal).
     #[cfg_attr(
         feature = "snapshot",
-        serde(with = "crate::snapshot::static_str_slice")
+        serde(deserialize_with = "crate::snapshot::static_str_slice::deserialize")
     )]
     PreyControlsReadyClan(crate::StaticSlice<crate::StaticStr>),
 }
@@ -660,6 +686,8 @@ impl Bearer {
 
 /// The cards a cost or a requirement names ("a card requiring Dominate").
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "snapshot", derive(serde::Serialize))]
+#[cfg_attr(feature = "export", derive(schemars::JsonSchema))]
 pub enum CardFilter {
     Any,
     Type(CardType),
@@ -827,6 +855,7 @@ impl CardFilter {
 /// A minion statistic a card in play modifies on its bearer.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "snapshot", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "export", derive(schemars::JsonSchema))]
 pub enum Stat {
     /// Its damage is aggravated (Petra, the opponent read by the
     /// requirements).
@@ -1555,6 +1584,8 @@ pub enum Stat {
 /// Whose library a look reads (`Requirement::LookedLibraryNotEmpty`,
 /// `Effect::LookAtLibraryTop`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "snapshot", derive(serde::Serialize))]
+#[cfg_attr(feature = "export", derive(schemars::JsonSchema))]
 pub enum LibraryOf {
     /// The player's own (Anna "Dictatrix11" Suljic).
     Own,
@@ -1568,6 +1599,7 @@ pub enum LibraryOf {
 
 /// A reaction's gift to its minion in the combat a block begins.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "export", derive(serde::Serialize, schemars::JsonSchema))]
 pub enum BlockRider {
     /// 1 optional maneuver in the resulting combat (Spirit's Touch).
     Maneuver,
@@ -1678,6 +1710,7 @@ pub enum BlockRider {
 /// What the opposing minion cannot do in the first round of a combat a
 /// coordinated attack begins (`Effect::CoordinateAttack`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "export", derive(serde::Serialize, schemars::JsonSchema))]
 pub enum FirstRoundBar {
     /// Play strike cards (Coordinate Attacks).
     StrikeCards,
@@ -1689,6 +1722,7 @@ pub enum FirstRoundBar {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "snapshot", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "snapshot", serde(bound(deserialize = "")))]
+#[cfg_attr(feature = "export", derive(schemars::JsonSchema))]
 pub enum CostSource {
     /// Lock: an action card a vampire plays costs 1 blood less (The Line).
     Line,
@@ -1696,7 +1730,10 @@ pub enum CostSource {
     Shard,
     /// Its counters pay the blood of an action card a vampire of this clan
     /// plays (Ravnos Carnival).
-    #[cfg_attr(feature = "snapshot", serde(with = "crate::snapshot::static_str"))]
+    #[cfg_attr(
+        feature = "snapshot",
+        serde(deserialize_with = "crate::snapshot::static_str::deserialize")
+    )]
     Carnival(crate::StaticStr),
     /// Lock: its counters pay an equip's blood or pool (Ravnos Cache).
     Cache,
@@ -1721,7 +1758,10 @@ pub enum CostSource {
     /// clan costs up to n blood or pool less, as an action or not (Soul of
     /// the Earth: a Gargoyle; ANK 20210928).
     HireRequiringClan {
-        #[cfg_attr(feature = "snapshot", serde(with = "crate::snapshot::static_str"))]
+        #[cfg_attr(
+            feature = "snapshot",
+            serde(deserialize_with = "crate::snapshot::static_str::deserialize")
+        )]
         clan: crate::StaticStr,
         n: u8,
     },
@@ -1729,7 +1769,10 @@ pub enum CostSource {
     /// plays, requiring this Discipline if one is named (Fatuus Mastery;
     /// Masochism, X costs too: LSJ 20010723).
     HostCounters {
-        #[cfg_attr(feature = "snapshot", serde(with = "crate::snapshot::opt_static_str"))]
+        #[cfg_attr(
+            feature = "snapshot",
+            serde(deserialize_with = "crate::snapshot::opt_static_str::deserialize")
+        )]
         discipline: Option<crate::StaticStr>,
     },
     /// Lock: a card its controller plays costs n pool less, minion cards
@@ -1740,12 +1783,16 @@ pub enum CostSource {
     BearerEquip,
     /// Burned: a card its host plays requiring the Discipline (the mode
     /// played) costs 1 blood less (Succulent Vitae; rules-digest D29).
-    #[cfg_attr(feature = "snapshot", serde(with = "crate::snapshot::static_str"))]
+    #[cfg_attr(
+        feature = "snapshot",
+        serde(deserialize_with = "crate::snapshot::static_str::deserialize")
+    )]
     HostBurnedForDiscipline(crate::StaticStr),
 }
 
 /// Whom a conditional bonus reads its condition on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "export", derive(serde::Serialize, schemars::JsonSchema))]
 pub enum On {
     /// The minion playing the card.
     Actor,
@@ -1755,6 +1802,7 @@ pub enum On {
 
 /// How many points a referendum allocates.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "export", derive(serde::Serialize, schemars::JsonSchema))]
 pub enum Points {
     Fixed(u8),
     /// The Methuselahs in the game (Conservative Agitation).
@@ -1769,6 +1817,7 @@ pub enum Points {
 
 /// Which Methuselahs may receive points.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "export", derive(serde::Serialize, schemars::JsonSchema))]
 pub enum Among {
     /// Any Methuselah, the caller included.
     Any,
@@ -1782,6 +1831,7 @@ pub enum Among {
 
 /// Which Methuselahs a `ChooseSeat` term may pick.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "export", derive(serde::Serialize, schemars::JsonSchema))]
 pub enum SeatFilter {
     Any,
     /// One with more pool than the caller (Parity Shift).
@@ -1805,6 +1855,7 @@ pub enum SeatFilter {
 /// One term of a referendum, chosen stepwise by the caller once the action
 /// succeeds (rulebook "The Referendum" step 1; rules-qa 3.5).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "export", derive(serde::Serialize, schemars::JsonSchema))]
 pub enum Term {
     /// Allocate points among at least `min_seats` Methuselahs (a point
     /// total may exceed a Methuselah's pool: KRC rulings).
@@ -1873,6 +1924,7 @@ pub enum Term {
 
 /// What `Effect::MoveBetweenVampires` moves, and between whom.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "export", derive(serde::Serialize, schemars::JsonSchema))]
 pub struct Moves {
     /// Retainers too, not only blood and equipment.
     pub retainers: bool,
@@ -1882,6 +1934,7 @@ pub struct Moves {
 
 /// What a passed referendum does.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "export", derive(serde::Serialize, schemars::JsonSchema))]
 pub enum RefEffect {
     /// The calling vampire takes this title (Horatio Ballard, Maxwell).
     CallerTitle(crate::crypt::Title),
@@ -2161,6 +2214,7 @@ pub enum RefEffect {
 
 /// Whose minions `RefEffect::BurnPerMinion` counts.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "export", derive(serde::Serialize, schemars::JsonSchema))]
 pub enum PerMinion {
     Any,
     Locked,
@@ -2216,6 +2270,7 @@ impl RefEffect {
 /// A political action card's referendum: its terms, its effect, and the
 /// votes it grants while it lasts (Toreador Justicar).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "export", derive(serde::Serialize, schemars::JsonSchema))]
 pub struct ReferendumDef {
     pub terms: &'static [Term],
     pub effect: RefEffect,
@@ -2252,6 +2307,7 @@ impl Penalized {
 /// The vampires a vote grant reaches, read live while the referendum lasts
 /// (one that has already cast adds them to its cast).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "export", derive(serde::Serialize, schemars::JsonSchema))]
 pub enum Voters {
     /// A clan's vampires (Toreador Justicar, Power Structure).
     Clan(&'static str),
@@ -2269,6 +2325,7 @@ pub enum Voters {
 /// +n votes to each vampire `voters` names (of the granting Methuselah's
 /// when the grant comes from a card in play).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "export", derive(serde::Serialize, schemars::JsonSchema))]
 pub struct VoteGrant {
     pub voters: Voters,
     pub n: u8,
@@ -2498,6 +2555,7 @@ pub fn seat_filter_holds(filter: SeatFilter, st: &GameState, caller: SeatId, s: 
 
 /// A strike (rulebook "Strike Effects"), from the hands, a card or a weapon.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "export", derive(serde::Serialize, schemars::JsonSchema))]
 pub enum StrikeKind {
     /// Hand strike: strength (+bonus) damage at close range.
     Hand { bonus: u8 },
@@ -2604,6 +2662,7 @@ impl StrikeKind {
 /// "Only one X each round / combat / action": one play of the card name per
 /// minion per scope, a canceled play counting (Immortal Grapple rulings).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "export", derive(serde::Serialize, schemars::JsonSchema))]
 pub enum Limit {
     PerRound,
     PerCombat,
@@ -2670,6 +2729,7 @@ pub enum Limit {
 /// Which Blood Brothers of the actor's circle a `Terms::CirclePicks`
 /// offers (all ready, controlled by the player).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "export", derive(serde::Serialize, schemars::JsonSchema))]
 pub enum CirclePick {
     /// Others, unlocked: they lock (Shell Game).
     OthersUnlocked,
@@ -2684,6 +2744,7 @@ pub enum CirclePick {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "snapshot", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "export", derive(schemars::JsonSchema))]
 pub enum TargetKind {
     Minion,
     Seat,
@@ -2694,6 +2755,7 @@ pub enum TargetKind {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "export", derive(serde::Serialize, schemars::JsonSchema))]
 pub struct TargetSpec {
     pub kind: TargetKind,
     pub filter: &'static [Requirement],
@@ -2821,6 +2883,7 @@ impl AbilitySource {
 
 /// Numeric terms chosen as the card is played (rules-qa 3.5).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "export", derive(serde::Serialize, schemars::JsonSchema))]
 pub enum Terms {
     /// An integer in `min..=max`, what is taken at resolution capped by
     /// what is there (Villein rulings).
@@ -3143,6 +3206,8 @@ pub enum Terms {
 
 /// What `Terms::AnyAshPick` names in an ash heap.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "snapshot", derive(serde::Serialize))]
+#[cfg_attr(feature = "export", derive(schemars::JsonSchema))]
 pub enum AshPick {
     /// A mortal ally or retainer, or an imbued (rules-digest §3.6; ANK
     /// 20200203-2: a ghoul is none).
@@ -3174,6 +3239,7 @@ pub enum AshPick {
 /// player's ready minions (Arcane Appraiser) or vampires, torpid ones too
 /// (Dauntain Black Magician; rules-digest D28).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "export", derive(serde::Serialize, schemars::JsonSchema))]
 pub enum Holder {
     ReadyMinion,
     Vampire,
@@ -3204,6 +3270,7 @@ impl Holder {
 /// What a rock-paper-scissors game (`Effect::RockPaperScissors`) is played
 /// for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "export", derive(serde::Serialize, schemars::JsonSchema))]
 pub enum RpsStakes {
     /// A tie: each discards `tie_random` at random; else the loser
     /// discards their hand; all replaced (Cracking the Wall).
@@ -3218,11 +3285,15 @@ pub enum RpsStakes {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "snapshot", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "snapshot", serde(bound(deserialize = "")))]
+#[cfg_attr(feature = "export", derive(schemars::JsonSchema))]
 pub enum Lasting {
     Stealth(i8),
     Strength(i8),
     /// Superior level in this Discipline (lower case).
-    #[cfg_attr(feature = "snapshot", serde(with = "crate::snapshot::static_str"))]
+    #[cfg_attr(
+        feature = "snapshot",
+        serde(deserialize_with = "crate::snapshot::static_str::deserialize")
+    )]
     Superior(crate::StaticStr),
     /// Its hand strikes' damage is aggravated (Mantle of the Bestial
     /// Majesty).
@@ -3243,7 +3314,7 @@ pub enum Lasting {
     /// (Target Leg).
     #[cfg_attr(
         feature = "snapshot",
-        serde(with = "crate::snapshot::static_str_slice")
+        serde(deserialize_with = "crate::snapshot::static_str_slice::deserialize")
     )]
     Hobbled(crate::StaticSlice<crate::StaticStr>),
     /// After a successful action of its, once, while of `sect` (read
@@ -3271,7 +3342,10 @@ pub enum Lasting {
     /// `superior` both, without having it (Shared Strength;
     /// `GameState::lasting_plays_as`).
     PlaysDisciplineAs {
-        #[cfg_attr(feature = "snapshot", serde(with = "crate::snapshot::static_str"))]
+        #[cfg_attr(
+            feature = "snapshot",
+            serde(deserialize_with = "crate::snapshot::static_str::deserialize")
+        )]
         discipline: crate::StaticStr,
         superior: bool,
     },
@@ -3282,7 +3356,10 @@ pub enum Lasting {
     CastsNoVotes,
     /// +1 level of this Discipline (lower case), a vampire's, superior at
     /// most, no capacity (Vial of Elder Vitae).
-    #[cfg_attr(feature = "snapshot", serde(with = "crate::snapshot::static_str"))]
+    #[cfg_attr(
+        feature = "snapshot",
+        serde(deserialize_with = "crate::snapshot::static_str::deserialize")
+    )]
     DisciplineLevel(crate::StaticStr),
     /// Plays the strikes requiring Blood Sorcery not usable in the first
     /// round in it (Shotgun Ritual; `GameState::sorcery_first_round`).
@@ -3302,6 +3379,7 @@ pub enum Lasting {
 
 /// The zones a search onto a card takes from (`Effect::SearchStore`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "export", derive(serde::Serialize, schemars::JsonSchema))]
 pub enum StoreFrom {
     /// Up to n, from the library (Black Market Cache).
     Library,
@@ -3314,6 +3392,7 @@ pub enum StoreFrom {
 
 /// A created vampire's clan (`Effect::BecomesVampire`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "export", derive(serde::Serialize, schemars::JsonSchema))]
 pub enum BornClan {
     Sire,
     Of(&'static str),
@@ -3323,6 +3402,7 @@ pub enum BornClan {
 /// The Portrait's printed bands, by the revealed crypt card's clan and
 /// cost (`Effect::RevealPreyCryptTopBands`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "export", derive(serde::Serialize, schemars::JsonSchema))]
 pub struct CryptBands {
     /// Of this clan, the actor burns `clan_burn` blood.
     pub clan: &'static str,
@@ -3341,6 +3421,7 @@ pub struct CryptBands {
 
 /// The allies `Effect::CannotBlockThisAction` bars.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "export", derive(serde::Serialize, schemars::JsonSchema))]
 pub enum AllyBar {
     None,
     All,
@@ -3349,6 +3430,7 @@ pub enum AllyBar {
 
 /// The vampires `Effect::CannotBlockThisAction` bars.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "export", derive(serde::Serialize, schemars::JsonSchema))]
 pub enum VampireBar {
     None,
     YoungerThanActing,
@@ -3358,6 +3440,7 @@ pub enum VampireBar {
 /// An aim's clause as its strike's damage is successfully inflicted
 /// (`Effect::AimOnHit`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "export", derive(serde::Serialize, schemars::JsonSchema))]
 pub enum AimHit {
     /// No additional strikes nor presses this round (Target Head; LSJ
     /// 20011214-5).
@@ -3380,6 +3463,7 @@ pub enum AimHit {
 
 /// Who gets the optional press of `Effect::RoundPressByDamage`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "export", derive(serde::Serialize, schemars::JsonSchema))]
 pub enum DamagePress {
     /// The opposing minion, if its strikes successfully inflicted any damage
     /// on the actor this round (Backstep).

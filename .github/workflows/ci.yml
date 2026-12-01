@@ -17,8 +17,11 @@ jobs:
           components: rustfmt, clippy
       - run: cargo fmt --all --check
       - run: cargo clippy --all-targets --profile ci -- -D warnings
+      - run: cargo clippy -p zero-vtes-engine --features export --all-targets --profile ci -- -D warnings
       - run: cargo clippy -p zvtes-server --all-targets --profile ci -- -D warnings
       - run: cargo test --profile ci
       - run: cargo test -p zvtes-api --features schema --profile ci
+      - run: cargo run -p zero-vtes-engine --features export --profile ci --example export_defs -- --check
+      - run: cargo test -p zero-vtes-engine --features export --profile ci --test export
       - run: python3 scripts/gen_ts.py --check crates/api/protocol.ts
       - run: python3 scripts/rulings_v5.py --check data/rulings-v5.csv

@@ -13,6 +13,7 @@ use crate::state::CardId;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "snapshot", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "snapshot", serde(bound(deserialize = "")))]
+#[cfg_attr(feature = "export", derive(schemars::JsonSchema))]
 pub enum Modifier {
     /// +n votes for the host in referendums younger vampires call
     /// (Paragon).
@@ -90,7 +91,10 @@ pub enum Modifier {
     /// Cards of this name cost n more blood (Becoming of Ennoia: Earth
     /// Meld), but to a vampire Gehenna events do not affect.
     NamedCardsCost(
-        #[cfg_attr(feature = "snapshot", serde(with = "crate::snapshot::static_str"))]
+        #[cfg_attr(
+            feature = "snapshot",
+            serde(deserialize_with = "crate::snapshot::static_str::deserialize")
+        )]
         crate::StaticStr,
         u8,
     ),
@@ -99,7 +103,10 @@ pub enum Modifier {
     /// The host gets n votes while its controller controls the named
     /// vampire (Mithraic Cultist).
     HostVotesWhileControlling {
-        #[cfg_attr(feature = "snapshot", serde(with = "crate::snapshot::static_str"))]
+        #[cfg_attr(
+            feature = "snapshot",
+            serde(deserialize_with = "crate::snapshot::static_str::deserialize")
+        )]
         name: crate::StaticStr,
         n: i8,
     },
@@ -151,9 +158,15 @@ pub enum Modifier {
     /// blood, any Methuselah's (The Path of Bone: Necromancy, Giovanni);
     /// `slave`: slave ones only, read live (The Path of Service).
     ClanDisciplineBloodOff {
-        #[cfg_attr(feature = "snapshot", serde(with = "crate::snapshot::static_str"))]
+        #[cfg_attr(
+            feature = "snapshot",
+            serde(deserialize_with = "crate::snapshot::static_str::deserialize")
+        )]
         clan: crate::StaticStr,
-        #[cfg_attr(feature = "snapshot", serde(with = "crate::snapshot::static_str"))]
+        #[cfg_attr(
+            feature = "snapshot",
+            serde(deserialize_with = "crate::snapshot::static_str::deserialize")
+        )]
         discipline: crate::StaticStr,
         n: u8,
         slave: bool,
@@ -170,7 +183,7 @@ pub enum Modifier {
     /// Scorched Heart: Presence; rules-qa 38.4).
     #[cfg_attr(
         feature = "snapshot",
-        serde(with = "crate::snapshot::static_str_slice")
+        serde(deserialize_with = "crate::snapshot::static_str_slice::deserialize")
     )]
     DisciplineBarAround(crate::StaticSlice<crate::StaticStr>),
     /// The bearer vampire is infernal while the card is on it, nothing on
@@ -189,16 +202,25 @@ pub enum Modifier {
     },
     /// Minions of the clan get 1 optional maneuver each combat (Brujah
     /// Debate).
-    #[cfg_attr(feature = "snapshot", serde(with = "crate::snapshot::static_str"))]
+    #[cfg_attr(
+        feature = "snapshot",
+        serde(deserialize_with = "crate::snapshot::static_str::deserialize")
+    )]
     ClanCombatManeuver(crate::StaticStr),
     /// The host, while it meets one of these, gets +1 vote in referendums
     /// it calls (Fee Stake: Boston, Ancestor Spirit).
-    #[cfg_attr(feature = "snapshot", serde(with = "crate::snapshot::static_slice"))]
+    #[cfg_attr(
+        feature = "snapshot",
+        serde(deserialize_with = "crate::snapshot::static_slice::deserialize")
+    )]
     HostVoteWhenCalling(crate::StaticSlice<Bearer>),
     /// The host, while untitled and of the clan, gets +n votes in
     /// referendums a vampire of the clan calls, read live (Skaald).
     HostVotesWhenCallerOfClan {
-        #[cfg_attr(feature = "snapshot", serde(with = "crate::snapshot::static_str"))]
+        #[cfg_attr(
+            feature = "snapshot",
+            serde(deserialize_with = "crate::snapshot::static_str::deserialize")
+        )]
         clan: crate::StaticStr,
         n: u8,
     },
@@ -217,13 +239,19 @@ pub enum Modifier {
     /// title classes (Carthage Remembered); `during`: in its actions of
     /// these kinds (The Khabar: Community).
     ClanStat {
-        #[cfg_attr(feature = "snapshot", serde(with = "crate::snapshot::static_str"))]
+        #[cfg_attr(
+            feature = "snapshot",
+            serde(deserialize_with = "crate::snapshot::static_str::deserialize")
+        )]
         clan: crate::StaticStr,
         stat: Stat,
         n: i8,
         own: bool,
         titled: Titled,
-        #[cfg_attr(feature = "snapshot", serde(with = "crate::snapshot::static_slice"))]
+        #[cfg_attr(
+            feature = "snapshot",
+            serde(deserialize_with = "crate::snapshot::static_slice::deserialize")
+        )]
         during: crate::StaticSlice<ActionKind>,
     },
     /// The card's controller's minions get n of `stat` (Esprit de Corps),
@@ -233,7 +261,10 @@ pub enum Modifier {
         stat: Stat,
         n: i8,
         vampires: bool,
-        #[cfg_attr(feature = "snapshot", serde(with = "crate::snapshot::static_slice"))]
+        #[cfg_attr(
+            feature = "snapshot",
+            serde(deserialize_with = "crate::snapshot::static_slice::deserialize")
+        )]
         during: crate::StaticSlice<ActionKind>,
     },
     /// Every Methuselah's vampires of the sect get n of `stat` during
@@ -242,14 +273,20 @@ pub enum Modifier {
         sect: Sect,
         stat: Stat,
         n: i8,
-        #[cfg_attr(feature = "snapshot", serde(with = "crate::snapshot::static_slice"))]
+        #[cfg_attr(
+            feature = "snapshot",
+            serde(deserialize_with = "crate::snapshot::static_slice::deserialize")
+        )]
         during: crate::StaticSlice<ActionKind>,
     },
     /// A vampire of the sect successfully hunting gains enough blood from
     /// the bank to reach its capacity (Festivo dello Estinto; RTR 20030519).
     SectHuntToCapacity(Sect),
     /// Minions of the clan do not hunt as normal (Week of Nightmares).
-    #[cfg_attr(feature = "snapshot", serde(with = "crate::snapshot::static_str"))]
+    #[cfg_attr(
+        feature = "snapshot",
+        serde(deserialize_with = "crate::snapshot::static_str::deserialize")
+    )]
     ClanCannotHunt(crate::StaticStr),
     /// The controller's vampires of the sect get +n hunt (The Hungry
     /// Coyote).
@@ -267,7 +304,10 @@ pub enum Modifier {
     /// blood if the card required the Discipline `disc` (Veil of
     /// Darkness).
     FirstDisciplineCardRevealsTop {
-        #[cfg_attr(feature = "snapshot", serde(with = "crate::snapshot::static_str"))]
+        #[cfg_attr(
+            feature = "snapshot",
+            serde(deserialize_with = "crate::snapshot::static_str::deserialize")
+        )]
         disc: crate::StaticStr,
         burn: u8,
     },
@@ -293,7 +333,10 @@ pub enum Modifier {
     FirstChosenDoesNotUnlock,
     /// +1 level of the Discipline and +1 capacity on the host (Discipline
     /// masters: Oblivion).
-    #[cfg_attr(feature = "snapshot", serde(with = "crate::snapshot::static_str"))]
+    #[cfg_attr(
+        feature = "snapshot",
+        serde(deserialize_with = "crate::snapshot::static_str::deserialize")
+    )]
     DisciplineLevel(crate::StaticStr),
     /// A successful equip action's minion unlocks at the end of the turn,
     /// read as the action ends (NRA PAC).
@@ -303,14 +346,23 @@ pub enum Modifier {
     ChosenDisciplineLevel,
     /// The bearer vampire gets +1 level of the Discipline, no capacity,
     /// nothing on an ally (Ritual Goblet).
-    #[cfg_attr(feature = "snapshot", serde(with = "crate::snapshot::static_str"))]
+    #[cfg_attr(
+        feature = "snapshot",
+        serde(deserialize_with = "crate::snapshot::static_str::deserialize")
+    )]
     BearerDisciplineLevel(crate::StaticStr),
     /// As `BearerDisciplineLevel`, the bearer of this clan only (Vial of
     /// Zapathasura's Vitae; rules-digest D31).
     BearerClanDisciplineLevel {
-        #[cfg_attr(feature = "snapshot", serde(with = "crate::snapshot::static_str"))]
+        #[cfg_attr(
+            feature = "snapshot",
+            serde(deserialize_with = "crate::snapshot::static_str::deserialize")
+        )]
         clan: crate::StaticStr,
-        #[cfg_attr(feature = "snapshot", serde(with = "crate::snapshot::static_str"))]
+        #[cfg_attr(
+            feature = "snapshot",
+            serde(deserialize_with = "crate::snapshot::static_str::deserialize")
+        )]
         discipline: crate::StaticStr,
     },
     /// As `BearerDisciplineLevel`, of the Discipline chosen as the card
@@ -325,30 +377,45 @@ pub enum Modifier {
     /// for, for; LSJ 20070320-2).
     #[cfg_attr(
         feature = "snapshot",
-        serde(with = "crate::snapshot::static_str_slice")
+        serde(deserialize_with = "crate::snapshot::static_str_slice::deserialize")
     )]
     BearerCounterLevels(crate::StaticSlice<crate::StaticStr>),
     /// Every vampire of the clan gets n stealth on its actions requiring the
     /// Discipline (Tremere Convocation: Tremere, Blood Sorcery).
     ClanStealthOnActionsRequiring {
-        #[cfg_attr(feature = "snapshot", serde(with = "crate::snapshot::static_str"))]
+        #[cfg_attr(
+            feature = "snapshot",
+            serde(deserialize_with = "crate::snapshot::static_str::deserialize")
+        )]
         clan: crate::StaticStr,
-        #[cfg_attr(feature = "snapshot", serde(with = "crate::snapshot::static_str"))]
+        #[cfg_attr(
+            feature = "snapshot",
+            serde(deserialize_with = "crate::snapshot::static_str::deserialize")
+        )]
         discipline: crate::StaticStr,
         n: i8,
     },
     /// Vampires with the Discipline at basic play combat cards requiring it
     /// as if superior (Tremere Convocation: Blood Sorcery).
-    #[cfg_attr(feature = "snapshot", serde(with = "crate::snapshot::static_str"))]
+    #[cfg_attr(
+        feature = "snapshot",
+        serde(deserialize_with = "crate::snapshot::static_str::deserialize")
+    )]
     BasicPlaysSuperiorCombat(crate::StaticStr),
     /// The bearer vampire has the Discipline at superior, nothing on an ally
     /// (The Sargon Fragment).
-    #[cfg_attr(feature = "snapshot", serde(with = "crate::snapshot::static_str"))]
+    #[cfg_attr(
+        feature = "snapshot",
+        serde(deserialize_with = "crate::snapshot::static_str::deserialize")
+    )]
     BearerSuperiorDiscipline(crate::StaticStr),
     /// Cards of this name cost `pool` more (or less); `on_host_only`: played
     /// on the source's host; `owner_only`: for its controller only.
     CostMod {
-        #[cfg_attr(feature = "snapshot", serde(with = "crate::snapshot::static_str"))]
+        #[cfg_attr(
+            feature = "snapshot",
+            serde(deserialize_with = "crate::snapshot::static_str::deserialize")
+        )]
         name: crate::StaticStr,
         on_host_only: bool,
         owner_only: bool,
@@ -364,7 +431,7 @@ pub enum Modifier {
     InterceptModWithout {
         #[cfg_attr(
             feature = "snapshot",
-            serde(with = "crate::snapshot::static_str_slice")
+            serde(deserialize_with = "crate::snapshot::static_str_slice::deserialize")
         )]
         without: crate::StaticSlice<crate::StaticStr>,
         n: i8,
@@ -412,7 +479,10 @@ pub enum Modifier {
     Bearer {
         stat: Stat,
         n: i8,
-        #[cfg_attr(feature = "snapshot", serde(with = "crate::snapshot::static_slice"))]
+        #[cfg_attr(
+            feature = "snapshot",
+            serde(deserialize_with = "crate::snapshot::static_slice::deserialize")
+        )]
         during: crate::StaticSlice<ActionKind>,
         who: Bearer,
     },
@@ -459,7 +529,7 @@ pub enum Modifier {
     /// host (Shadow Cloak [OBL]).
     #[cfg_attr(
         feature = "snapshot",
-        serde(with = "crate::snapshot::static_str_slice")
+        serde(deserialize_with = "crate::snapshot::static_str_slice::deserialize")
     )]
     DirectedOnlyBy(crate::StaticSlice<crate::StaticStr>),
     /// The host burns a counter instead of unlocking (Touch of Oblivion): a
@@ -470,7 +540,10 @@ pub enum Modifier {
     /// gives `gain` blood (Saulot's Healing Touch; PIB 20110918, LSJ
     /// 20020304-2).
     RescueDiscount {
-        #[cfg_attr(feature = "snapshot", serde(with = "crate::snapshot::opt_static_str"))]
+        #[cfg_attr(
+            feature = "snapshot",
+            serde(deserialize_with = "crate::snapshot::opt_static_str::deserialize")
+        )]
         not_clan: Option<crate::StaticStr>,
         n: u8,
         gain: u8,
@@ -504,11 +577,17 @@ pub enum Modifier {
     CastsNoVotes,
     /// The minion this card is performs only these actions: none ("cannot
     /// act", Ponticulus), hunts (Nosferatu Bestial).
-    #[cfg_attr(feature = "snapshot", serde(with = "crate::snapshot::static_slice"))]
+    #[cfg_attr(
+        feature = "snapshot",
+        serde(deserialize_with = "crate::snapshot::static_slice::deserialize")
+    )]
     OnlyActions(crate::StaticSlice<crate::decision::ActionKind>),
     /// The host cannot have or use a weapon with a ranged strike (LSJ
     /// 20060825) but the named one (Anachronism).
-    #[cfg_attr(feature = "snapshot", serde(with = "crate::snapshot::static_str"))]
+    #[cfg_attr(
+        feature = "snapshot",
+        serde(deserialize_with = "crate::snapshot::static_str::deserialize")
+    )]
     NoRangedWeaponsExcept(crate::StaticStr),
     /// A vampire that played an Auspex card this action (any action, LSJ
     /// 20050201) has no maneuver or strike in the first round, read as cards
@@ -545,7 +624,10 @@ pub enum Modifier {
     /// (Revelations [AUS]).
     PreyOpenHand,
     /// The bearer cannot play cards of this name (Preternatural Strength).
-    #[cfg_attr(feature = "snapshot", serde(with = "crate::snapshot::static_str"))]
+    #[cfg_attr(
+        feature = "snapshot",
+        serde(deserialize_with = "crate::snapshot::static_str::deserialize")
+    )]
     BearerCannotPlay(crate::StaticStr),
     /// Two master phase actions for the Methuselahs the card remembers
     /// (`CardInPlay::against`; Rumors of Gehenna).
@@ -569,7 +651,7 @@ pub enum Modifier {
     /// requiring these Disciplines (Aggressive Corpse: Dominate, Presence).
     #[cfg_attr(
         feature = "snapshot",
-        serde(with = "crate::snapshot::static_str_slice")
+        serde(deserialize_with = "crate::snapshot::static_str_slice::deserialize")
     )]
     ImmuneToDirectedActions(crate::StaticSlice<crate::StaticStr>),
     /// The ally plays cards requiring basic X as a vampire, `non_action`
@@ -608,7 +690,7 @@ pub enum Modifier {
     DisciplineSurchargeAround(
         #[cfg_attr(
             feature = "snapshot",
-            serde(with = "crate::snapshot::static_str_slice")
+            serde(deserialize_with = "crate::snapshot::static_str_slice::deserialize")
         )]
         crate::StaticSlice<crate::StaticStr>,
         u8,
@@ -640,7 +722,10 @@ pub enum Modifier {
     /// The card burns while its host, of this sect, holds more of these
     /// cards than its capacity (Orun, Aye): `Engine::settle_over_capacity`.
     BurnOverCapacity(
-        #[cfg_attr(feature = "snapshot", serde(with = "crate::snapshot::static_slice"))]
+        #[cfg_attr(
+            feature = "snapshot",
+            serde(deserialize_with = "crate::snapshot::static_slice::deserialize")
+        )]
         crate::StaticSlice<Holding>,
         Sect,
     ),
@@ -667,7 +752,10 @@ pub enum Modifier {
     /// matching `who` (Drink the Blood of Ahriman; Karavalanisha Vrana's
     /// "this Ravnos", rules-qa 9.1).
     HostDisciplineBloodOff {
-        #[cfg_attr(feature = "snapshot", serde(with = "crate::snapshot::static_str"))]
+        #[cfg_attr(
+            feature = "snapshot",
+            serde(deserialize_with = "crate::snapshot::static_str::deserialize")
+        )]
         discipline: crate::StaticStr,
         n: u8,
         who: Bearer,
@@ -734,7 +822,10 @@ pub enum Modifier {
     /// bleed against their prey per vampire that prey controls in torpor
     /// (Blessings of the Loa).
     ClanBleedPerPreyTorpor {
-        #[cfg_attr(feature = "snapshot", serde(with = "crate::snapshot::static_str"))]
+        #[cfg_attr(
+            feature = "snapshot",
+            serde(deserialize_with = "crate::snapshot::static_str::deserialize")
+        )]
         clan: crate::StaticStr,
         min: u8,
     },
@@ -750,7 +841,10 @@ pub enum Modifier {
     /// The card burns once its host is not ready or holds fewer than n of
     /// any of these kinds (Transcendent Laibon): `settle_over_capacity`.
     BurnUnlessHostHolds {
-        #[cfg_attr(feature = "snapshot", serde(with = "crate::snapshot::static_slice"))]
+        #[cfg_attr(
+            feature = "snapshot",
+            serde(deserialize_with = "crate::snapshot::static_slice::deserialize")
+        )]
         held: crate::StaticSlice<Holding>,
         n: u8,
     },
@@ -768,16 +862,22 @@ pub enum Modifier {
     InterceptModFor {
         #[cfg_attr(
             feature = "snapshot",
-            serde(with = "crate::snapshot::static_str_slice")
+            serde(deserialize_with = "crate::snapshot::static_str_slice::deserialize")
         )]
         disciplines: crate::StaticSlice<crate::StaticStr>,
-        #[cfg_attr(feature = "snapshot", serde(with = "crate::snapshot::static_slice"))]
+        #[cfg_attr(
+            feature = "snapshot",
+            serde(deserialize_with = "crate::snapshot::static_slice::deserialize")
+        )]
         subtypes: crate::StaticSlice<crate::library::Label>,
         n: i8,
     },
     /// Minions without the Discipline cannot block this action, allies
     /// included (Cheat the Fates [tem]).
-    #[cfg_attr(feature = "snapshot", serde(with = "crate::snapshot::static_str"))]
+    #[cfg_attr(
+        feature = "snapshot",
+        serde(deserialize_with = "crate::snapshot::static_str::deserialize")
+    )]
     CannotBlockWithout(crate::StaticStr),
     /// The host vampire is sterile (Barrenness [mal]; `GameState::is_sterile`).
     HostSterile,
@@ -838,7 +938,10 @@ pub enum Modifier {
     /// `discipline` as if it had it, once each turn per copy (Amulet of
     /// Temporal Perception; LSJ 19980303, ANK 20180719-4).
     BearerPaysToPlayAsBasic {
-        #[cfg_attr(feature = "snapshot", serde(with = "crate::snapshot::static_str"))]
+        #[cfg_attr(
+            feature = "snapshot",
+            serde(deserialize_with = "crate::snapshot::static_str::deserialize")
+        )]
         discipline: crate::StaticStr,
         blood: u8,
     },
@@ -849,13 +952,16 @@ pub enum Modifier {
     /// bearer acts, blocks or is in combat, nor target it (Draeven Softfoot).
     #[cfg_attr(
         feature = "snapshot",
-        serde(with = "crate::snapshot::static_str_slice")
+        serde(deserialize_with = "crate::snapshot::static_str_slice::deserialize")
     )]
     ShunsDiscipline(crate::StaticSlice<crate::StaticStr>),
     /// Marker: a vampire of the clan burning a ready vampire or sending one to
     /// torpor, in combat or by a directed action, may unlock after that minion
     /// phase (Code of Samiel; `Lasting::MayUnlockAfterMinionPhase`).
-    #[cfg_attr(feature = "snapshot", serde(with = "crate::snapshot::static_str"))]
+    #[cfg_attr(
+        feature = "snapshot",
+        serde(deserialize_with = "crate::snapshot::static_str::deserialize")
+    )]
     UnlockAfterMinionPhaseForClan(crate::StaticStr),
     /// The card burns once its host is not infernal, read live (Maleficia,
     /// Striga).
@@ -914,7 +1020,7 @@ pub enum Modifier {
     /// 20100329).
     #[cfg_attr(
         feature = "snapshot",
-        serde(with = "crate::snapshot::static_str_slice")
+        serde(deserialize_with = "crate::snapshot::static_str_slice::deserialize")
     )]
     BearerInterceptOnModifier(crate::StaticSlice<crate::StaticStr>),
     /// The bearer cannot have nor be the target of a card requiring one of
@@ -923,12 +1029,12 @@ pub enum Modifier {
     BearerShunsRequiring {
         #[cfg_attr(
             feature = "snapshot",
-            serde(with = "crate::snapshot::static_str_slice")
+            serde(deserialize_with = "crate::snapshot::static_str_slice::deserialize")
         )]
         disciplines: crate::StaticSlice<crate::StaticStr>,
         #[cfg_attr(
             feature = "snapshot",
-            serde(with = "crate::snapshot::static_str_slice")
+            serde(deserialize_with = "crate::snapshot::static_str_slice::deserialize")
         )]
         clans: crate::StaticSlice<crate::StaticStr>,
     },
@@ -943,7 +1049,7 @@ pub enum Modifier {
     /// the Quick Blood; the first such card on it).
     #[cfg_attr(
         feature = "snapshot",
-        serde(with = "crate::snapshot::static_str_slice")
+        serde(deserialize_with = "crate::snapshot::static_str_slice::deserialize")
     )]
     SpentBloodToCard(crate::StaticSlice<crate::StaticStr>),
     /// This retainer takes no non-aggravated damage (Shell Break).
@@ -951,9 +1057,15 @@ pub enum Modifier {
     /// Every vampire of the clan, anyone's, has the Discipline at superior
     /// while this card holds at least that many counters (Khazar's Diary).
     ClanSuperiorAtCounters {
-        #[cfg_attr(feature = "snapshot", serde(with = "crate::snapshot::static_str"))]
+        #[cfg_attr(
+            feature = "snapshot",
+            serde(deserialize_with = "crate::snapshot::static_str::deserialize")
+        )]
         clan: crate::StaticStr,
-        #[cfg_attr(feature = "snapshot", serde(with = "crate::snapshot::static_str"))]
+        #[cfg_attr(
+            feature = "snapshot",
+            serde(deserialize_with = "crate::snapshot::static_str::deserialize")
+        )]
         discipline: crate::StaticStr,
         counters: u8,
     },
@@ -1023,7 +1135,7 @@ pub enum Modifier {
     BearerStealthOnActionsRequiring {
         #[cfg_attr(
             feature = "snapshot",
-            serde(with = "crate::snapshot::static_str_slice")
+            serde(deserialize_with = "crate::snapshot::static_str_slice::deserialize")
         )]
         disciplines: crate::StaticSlice<crate::StaticStr>,
         n: i8,
@@ -1046,7 +1158,10 @@ pub enum Modifier {
     /// Vampires of `clan` get +n strength in combat with the bearer
     /// (Vendetta; `GameState::strength_against`).
     ClanStrengthVsBearer {
-        #[cfg_attr(feature = "snapshot", serde(with = "crate::snapshot::static_str"))]
+        #[cfg_attr(
+            feature = "snapshot",
+            serde(deserialize_with = "crate::snapshot::static_str::deserialize")
+        )]
         clan: crate::StaticStr,
         n: u8,
     },
@@ -1056,12 +1171,15 @@ pub enum Modifier {
     /// the bearer: aimed at it, it fizzles (Lobotomy; `card_void`).
     #[cfg_attr(
         feature = "snapshot",
-        serde(with = "crate::snapshot::static_str_slice")
+        serde(deserialize_with = "crate::snapshot::static_str_slice::deserialize")
     )]
     NoEffectFromActionsRequiring(crate::StaticSlice<crate::StaticStr>),
     /// The bearer vampire with the Discipline at any level has it at
     /// superior (Codex of the Damned; `GameState::granted_level`).
-    #[cfg_attr(feature = "snapshot", serde(with = "crate::snapshot::static_str"))]
+    #[cfg_attr(
+        feature = "snapshot",
+        serde(deserialize_with = "crate::snapshot::static_str::deserialize")
+    )]
     BearerSuperiorIfHas(crate::StaticStr),
     /// The rulebook hunt gets no +1 stealth, whatever the copies (Strained
     /// Vitae Supply; PIB 20120204: card hunts keep theirs).
@@ -1078,7 +1196,7 @@ pub enum Modifier {
     /// 20080818).
     #[cfg_attr(
         feature = "snapshot",
-        serde(with = "crate::snapshot::static_str_slice")
+        serde(deserialize_with = "crate::snapshot::static_str_slice::deserialize")
     )]
     BarsOpposingDisciplines(crate::StaticSlice<crate::StaticStr>),
     /// Vampires of capacity below `below` (as the card's owner reads it)
@@ -1089,7 +1207,7 @@ pub enum Modifier {
     BearerActingReactionSurcharge {
         #[cfg_attr(
             feature = "snapshot",
-            serde(with = "crate::snapshot::static_str_slice")
+            serde(deserialize_with = "crate::snapshot::static_str_slice::deserialize")
         )]
         disciplines: crate::StaticSlice<crate::StaticStr>,
         n: u8,
@@ -1109,7 +1227,10 @@ pub enum Modifier {
     /// The bearer of this clan has an additional level of the Discipline
     /// the card chose (`CardInPlay::discipline`; Reliquary: Akunanse
     /// Remains).
-    #[cfg_attr(feature = "snapshot", serde(with = "crate::snapshot::static_str"))]
+    #[cfg_attr(
+        feature = "snapshot",
+        serde(deserialize_with = "crate::snapshot::static_str::deserialize")
+    )]
     BearerClanChosenDisciplineLevel(crate::StaticStr),
     /// The bearer meeting `who` gains n capacity, older for every reader
     /// (Reliquary: Akunanse Remains; rules-digest D30).
@@ -1121,7 +1242,10 @@ pub enum Modifier {
     /// While its host is unlocked or acting, each unlocked or acting vampire
     /// of the clan gets +n votes, read live (Conductor).
     ClanVotesUnlockedOrActing {
-        #[cfg_attr(feature = "snapshot", serde(with = "crate::snapshot::static_str"))]
+        #[cfg_attr(
+            feature = "snapshot",
+            serde(deserialize_with = "crate::snapshot::static_str::deserialize")
+        )]
         clan: crate::StaticStr,
         n: u8,
     },
@@ -1178,7 +1302,10 @@ pub enum Modifier {
     /// A vampire of the clan entering play may join the sect
     /// (`Interrupt::MayJoinSect`; Ravnos Acceptance, Revocation of Tyre).
     ClanMayJoinSect {
-        #[cfg_attr(feature = "snapshot", serde(with = "crate::snapshot::static_str"))]
+        #[cfg_attr(
+            feature = "snapshot",
+            serde(deserialize_with = "crate::snapshot::static_str::deserialize")
+        )]
         clan: crate::StaticStr,
         sect: Sect,
     },
@@ -1210,7 +1337,7 @@ pub enum Modifier {
     /// Ulain's "this ally").
     #[cfg_attr(
         feature = "snapshot",
-        serde(with = "crate::snapshot::static_str_slice")
+        serde(deserialize_with = "crate::snapshot::static_str_slice::deserialize")
     )]
     AllyImmuneToDirectedActions(crate::StaticSlice<crate::StaticStr>),
     /// The bearer, while ready, cannot be the target of other Methuselahs'
@@ -1312,7 +1439,7 @@ pub enum Modifier {
     DisciplineSurchargeActingOrFighting(
         #[cfg_attr(
             feature = "snapshot",
-            serde(with = "crate::snapshot::static_str_slice")
+            serde(deserialize_with = "crate::snapshot::static_str_slice::deserialize")
         )]
         crate::StaticSlice<crate::StaticStr>,
         u8,
@@ -1341,14 +1468,17 @@ pub enum Modifier {
     ChosenUncontrolledBound,
     /// In combat with a minion of this clan, damage the bearer inflicts is
     /// aggravated (Akhenaten; `GameState::inflicts_aggravated_on`).
-    #[cfg_attr(feature = "snapshot", serde(with = "crate::snapshot::static_str"))]
+    #[cfg_attr(
+        feature = "snapshot",
+        serde(deserialize_with = "crate::snapshot::static_str::deserialize")
+    )]
     BearerAggravatedVsClan(crate::StaticStr),
     /// The host gets +n intercept during actions requiring any of these
     /// Disciplines (The Ancestor's Talisman; `ActionCtx::host_intercept`).
     HostInterceptOnActionsRequiring {
         #[cfg_attr(
             feature = "snapshot",
-            serde(with = "crate::snapshot::static_str_slice")
+            serde(deserialize_with = "crate::snapshot::static_str_slice::deserialize")
         )]
         disciplines: crate::StaticSlice<crate::StaticStr>,
         n: i8,
@@ -1432,29 +1562,44 @@ pub enum Modifier {
         titled: Titled,
         stat: Stat,
         n: i8,
-        #[cfg_attr(feature = "snapshot", serde(with = "crate::snapshot::static_slice"))]
+        #[cfg_attr(
+            feature = "snapshot",
+            serde(deserialize_with = "crate::snapshot::static_slice::deserialize")
+        )]
         during: crate::StaticSlice<crate::decision::ActionKind>,
     },
     /// The clan's vampires `titled` reaches get n votes, copies not adding
     /// (Legacy of Pander; LSJ 20010819, advanced rules §1.15).
     ClanVotesSet {
-        #[cfg_attr(feature = "snapshot", serde(with = "crate::snapshot::static_str"))]
+        #[cfg_attr(
+            feature = "snapshot",
+            serde(deserialize_with = "crate::snapshot::static_str::deserialize")
+        )]
         clan: crate::StaticStr,
         n: u8,
         titled: Titled,
     },
     /// Vampires of the clan cannot attempt to block the bearer's actions,
     /// the clan read live (Artistically Inept).
-    #[cfg_attr(feature = "snapshot", serde(with = "crate::snapshot::static_str"))]
+    #[cfg_attr(
+        feature = "snapshot",
+        serde(deserialize_with = "crate::snapshot::static_str::deserialize")
+    )]
     ClanCannotBlockBearer(crate::StaticStr),
     /// Every Methuselah's vampires of the clan do not unlock as normal, the
     /// clan read live (Children of Osiris).
-    #[cfg_attr(feature = "snapshot", serde(with = "crate::snapshot::static_str"))]
+    #[cfg_attr(
+        feature = "snapshot",
+        serde(deserialize_with = "crate::snapshot::static_str::deserialize")
+    )]
     ClanDoesNotUnlock(crate::StaticStr),
     /// A vampire of the clan burns n more blood to attempt a block, a cost
     /// of the attempt (Giovanni Discrimination; advanced rules §3.3.3).
     ClanBlockToll {
-        #[cfg_attr(feature = "snapshot", serde(with = "crate::snapshot::static_str"))]
+        #[cfg_attr(
+            feature = "snapshot",
+            serde(deserialize_with = "crate::snapshot::static_str::deserialize")
+        )]
         clan: crate::StaticStr,
         n: u8,
     },
@@ -1466,23 +1611,38 @@ pub enum Modifier {
     EveryMinionStat {
         stat: Stat,
         n: i8,
-        #[cfg_attr(feature = "snapshot", serde(with = "crate::snapshot::static_slice"))]
+        #[cfg_attr(
+            feature = "snapshot",
+            serde(deserialize_with = "crate::snapshot::static_slice::deserialize")
+        )]
         during: crate::StaticSlice<ActionKind>,
     },
     /// Every Methuselah's vampires of the clan have the level of `from` in
     /// `discipline`, lowered too (Treaty of Laibach; LSJ 20080205).
     ClanDisciplineAs {
-        #[cfg_attr(feature = "snapshot", serde(with = "crate::snapshot::static_str"))]
+        #[cfg_attr(
+            feature = "snapshot",
+            serde(deserialize_with = "crate::snapshot::static_str::deserialize")
+        )]
         clan: crate::StaticStr,
-        #[cfg_attr(feature = "snapshot", serde(with = "crate::snapshot::static_str"))]
+        #[cfg_attr(
+            feature = "snapshot",
+            serde(deserialize_with = "crate::snapshot::static_str::deserialize")
+        )]
         discipline: crate::StaticStr,
-        #[cfg_attr(feature = "snapshot", serde(with = "crate::snapshot::static_str"))]
+        #[cfg_attr(
+            feature = "snapshot",
+            serde(deserialize_with = "crate::snapshot::static_str::deserialize")
+        )]
         from: crate::StaticStr,
     },
     /// Every Methuselah's vampires of the clan burn n more blood to unlock,
     /// as Extortion's toll (Whispers of the Nictuku).
     ClanBloodToUnlock {
-        #[cfg_attr(feature = "snapshot", serde(with = "crate::snapshot::static_str"))]
+        #[cfg_attr(
+            feature = "snapshot",
+            serde(deserialize_with = "crate::snapshot::static_str::deserialize")
+        )]
         clan: crate::StaticStr,
         n: u8,
     },
@@ -1499,7 +1659,10 @@ pub enum Modifier {
     /// read live (Walks-With-Might).
     HostInterceptVsActingClan {
         n: i8,
-        #[cfg_attr(feature = "snapshot", serde(with = "crate::snapshot::static_str"))]
+        #[cfg_attr(
+            feature = "snapshot",
+            serde(deserialize_with = "crate::snapshot::static_str::deserialize")
+        )]
         clan: crate::StaticStr,
     },
     /// Master cards cost this card's controller n more pool (Walks-With-
@@ -1514,7 +1677,13 @@ pub enum Modifier {
     HostNoRangedWeapons,
     /// Text the card gives its bearer, read as the bearer's own printed text
     /// (`GameState::printed_mod`; Imperator's Blood Hunt plays and votes).
-    #[cfg_attr(feature = "snapshot", serde(with = "crate::snapshot::bearer_prints"))]
+    // Trap: `Serialize` emits `[Printed]` (for `defs.json`) while `snapshot`
+    // deserializes by card name via `snapshot::layers`; never serialize
+    // `Modifier`/`Layer` directly in snapshots.
+    #[cfg_attr(
+        feature = "snapshot",
+        serde(deserialize_with = "crate::snapshot::bearer_prints::deserialize")
+    )]
     BearerPrints(crate::StaticSlice<Printed>),
     /// The bearer plays other copies of the cards stored on this card as if
     /// it had the Discipline required, either level, one requirement a play
@@ -1551,8 +1720,12 @@ pub struct Layer {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "snapshot", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "snapshot", serde(bound(deserialize = "")))]
+#[cfg_attr(feature = "export", derive(schemars::JsonSchema))]
 pub struct Trained {
-    #[cfg_attr(feature = "snapshot", serde(with = "crate::snapshot::static_str"))]
+    #[cfg_attr(
+        feature = "snapshot",
+        serde(deserialize_with = "crate::snapshot::static_str::deserialize")
+    )]
     pub clan: crate::StaticStr,
     pub sect: Sect,
     pub born: crate::state::Born,

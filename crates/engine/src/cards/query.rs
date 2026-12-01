@@ -729,7 +729,7 @@ fn text_of(m: &crate::state::Minion) -> Option<TextOf> {
 
 /// The merged definition of base card `base`, by its group: the advanced
 /// card merges with any group's base (ANK 20220805-2).
-fn merged_def(base: u16) -> Option<&'static VampireDef> {
+pub(crate) fn merged_def(base: u16) -> Option<&'static VampireDef> {
     let b = &crate::crypt::CRYPT[base as usize];
     vampires::MERGED
         .iter()

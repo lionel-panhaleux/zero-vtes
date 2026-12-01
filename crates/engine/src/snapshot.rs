@@ -210,10 +210,6 @@ pub(crate) mod arr3_opt_static_str {
 pub(crate) mod static_str_slice {
     use super::*;
 
-    pub fn serialize<S: Serializer>(v: &&'static [&'static str], s: S) -> Result<S::Ok, S::Error> {
-        v.serialize(s)
-    }
-
     pub fn deserialize<'de, D: Deserializer<'de>>(
         d: D,
     ) -> Result<&'static [&'static str], D::Error> {
@@ -227,13 +223,6 @@ pub(crate) mod static_str_slice {
 
 pub(crate) mod static_slice {
     use super::*;
-
-    pub fn serialize<T: Serialize, S: Serializer>(
-        v: &&'static [T],
-        s: S,
-    ) -> Result<S::Ok, S::Error> {
-        v.serialize(s)
-    }
 
     pub fn deserialize<'de, T, D>(d: D) -> Result<&'static [T], D::Error>
     where
@@ -413,13 +402,14 @@ pub(crate) mod sparse_vec_minion_str {
     }
 }
 
-/// Serializes `Modifier::BearerPrints(&'static [Printed])` by the defining
-/// card's name in `cards::DEFS`, avoiding hardcoded card names and `Requirement`
-/// deserialization.
+/// Deserializes `Modifier::BearerPrints(&'static [Printed])` by the defining
+/// card's name in `cards::DEFS`, avoiding `Requirement` deserialization;
+/// `layers` encodes it the same way in snapshots while `Modifier::serialize`
+/// keeps the full `Printed` AST for `defs.json`.
 pub(crate) mod bearer_prints {
     use super::*;
 
-    fn card_name(target: &'static [Printed]) -> Option<&'static str> {
+    pub(super) fn card_name(target: &'static [Printed]) -> Option<&'static str> {
         DEFS.iter().find_map(|def| {
             def.modes
                 .iter()
@@ -441,17 +431,59 @@ pub(crate) mod bearer_prints {
         })
     }
 
-    pub fn serialize<S: Serializer>(v: &&'static [Printed], s: S) -> Result<S::Ok, S::Error> {
-        let name = card_name(v).ok_or_else(|| {
-            serde::ser::Error::custom("BearerPrints slice has no matching card definition")
-        })?;
-        s.serialize_str(name)
-    }
-
     pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<&'static [Printed], D::Error> {
         let name = String::deserialize(d)?;
         slice_for(&name)
             .ok_or_else(|| serde::de::Error::custom(format!("unknown BearerPrints card {name:?}")))
+    }
+}
+
+/// Serializes `GameState::layers` in snapshots, encoding `BearerPrints` by card
+/// name to match `bearer_prints::deserialize`.
+pub(crate) mod layers {
+    use super::*;
+    use crate::cards::{Layer, Scope};
+    use crate::state::CardId;
+
+    #[derive(Serialize)]
+    struct BearerPrintsLayer<'a> {
+        scope: Scope,
+        modifier: BearerPrintsMod<'a>,
+        source: CardId,
+    }
+
+    #[derive(Serialize)]
+    enum BearerPrintsMod<'a> {
+        BearerPrints(&'a str),
+    }
+
+    pub fn serialize<S: Serializer>(v: &Vec<Layer>, s: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeSeq;
+        let mut seq = s.serialize_seq(Some(v.len()))?;
+        for l in v {
+            let Layer {
+                scope,
+                modifier,
+                source,
+            } = *l;
+            if let Modifier::BearerPrints(p) = modifier {
+                let name = bearer_prints::card_name(p).ok_or_else(|| {
+                    serde::ser::Error::custom("BearerPrints slice has no matching card definition")
+                })?;
+                seq.serialize_element(&BearerPrintsLayer {
+                    scope,
+                    modifier: BearerPrintsMod::BearerPrints(name),
+                    source,
+                })?;
+            } else {
+                seq.serialize_element(l)?;
+            }
+        }
+        seq.end()
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<Layer>, D::Error> {
+        Vec::<Layer>::deserialize(d)
     }
 }
 
@@ -522,6 +554,7 @@ pub(crate) mod profile_counts {
 // generated tables remain untouched.
 
 #[derive(Serialize, Deserialize)]
+#[cfg_attr(feature = "export", derive(schemars::JsonSchema))]
 enum SectWire {
     Camarilla,
     Anarch,
@@ -556,6 +589,7 @@ impl<'de> Deserialize<'de> for Sect {
 }
 
 #[derive(Serialize, Deserialize)]
+#[cfg_attr(feature = "export", derive(schemars::JsonSchema))]
 enum TitleWire {
     None,
     Primogen,
@@ -641,6 +675,7 @@ impl<'de> Deserialize<'de> for Title {
 }
 
 #[derive(Serialize, Deserialize)]
+#[cfg_attr(feature = "export", derive(schemars::JsonSchema))]
 enum CardTypeWire {
     Master,
     Action,
@@ -696,6 +731,7 @@ impl<'de> Deserialize<'de> for CardType {
 }
 
 #[derive(Serialize, Deserialize)]
+#[cfg_attr(feature = "export", derive(schemars::JsonSchema))]
 enum LabelWire {
     Unique,
     Location,
@@ -838,6 +874,7 @@ impl<'de> Deserialize<'de> for Label {
 }
 
 #[derive(Serialize, Deserialize)]
+#[cfg_attr(feature = "export", derive(schemars::JsonSchema))]
 struct BodyWire {
     life: u8,
     strength: u8,
@@ -865,6 +902,36 @@ impl<'de> Deserialize<'de> for Body {
         })
     }
 }
+
+#[cfg(feature = "export")]
+macro_rules! impl_wire_schema {
+    ($ty:ty, $wire:ty, $name:literal) => {
+        impl schemars::JsonSchema for $ty {
+            fn schema_name() -> std::borrow::Cow<'static, str> {
+                std::borrow::Cow::Borrowed($name)
+            }
+
+            fn schema_id() -> std::borrow::Cow<'static, str> {
+                std::borrow::Cow::Borrowed(concat!(module_path!(), "::", $name))
+            }
+
+            fn json_schema(g: &mut schemars::SchemaGenerator) -> schemars::Schema {
+                <$wire as schemars::JsonSchema>::json_schema(g)
+            }
+        }
+    };
+}
+
+#[cfg(feature = "export")]
+impl_wire_schema!(Sect, SectWire, "Sect");
+#[cfg(feature = "export")]
+impl_wire_schema!(Title, TitleWire, "Title");
+#[cfg(feature = "export")]
+impl_wire_schema!(CardType, CardTypeWire, "CardType");
+#[cfg(feature = "export")]
+impl_wire_schema!(Label, LabelWire, "Label");
+#[cfg(feature = "export")]
+impl_wire_schema!(Body, BodyWire, "Body");
 
 pub(crate) mod opt_copy_of {
     use super::*;

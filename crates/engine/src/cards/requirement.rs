@@ -8,6 +8,8 @@ use crate::library::CardType;
 /// Legality predicates, the closed vocabulary, evaluated over the state and
 /// context; a target predicate reads the candidate target.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "snapshot", derive(serde::Serialize))]
+#[cfg_attr(feature = "export", derive(schemars::JsonSchema))]
 pub enum Requirement {
     /// On a rider: one copy per controller resolves it each turn (Army of
     /// Rats).

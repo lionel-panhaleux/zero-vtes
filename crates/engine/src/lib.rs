@@ -32,6 +32,8 @@ pub mod crypt;
 pub mod decision;
 pub mod decks;
 pub mod draws;
+#[cfg(feature = "export")]
+pub mod export;
 pub mod game;
 pub mod ids;
 pub mod influence;

@@ -10,6 +10,7 @@ impl SeatId {
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Default)]
 #[cfg_attr(feature = "snapshot", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "export", derive(schemars::JsonSchema))]
 pub struct MinionId(pub u32);
 
 impl MinionId {
