@@ -1183,47 +1183,58 @@ fn vampire_only_bearer_modifiers_check_vampire() {
     );
 }
 
-/// Every library card mode/ability with `Effect::EnterCombatWithTarget` and a
-/// minion target filter must require `Requirement::ActorReady` (torpid minions
-/// cannot enter combat, rules-qa 17.3), and any `TargetIsHost` rush must also
-/// forbid self/controlled targets via `Requirement::NotControlled`.
+/// Every library card or vampire mode/ability with
+/// `Effect::EnterCombatWithTarget` and a minion target filter must require
+/// `Requirement::ActorReady` (torpid minions cannot enter combat, rules-qa
+/// 17.3), and any `TargetIsHost` rush must also forbid self/controlled targets
+/// via `Requirement::NotControlled`.
 #[test]
-fn library_enter_combat_targets_require_ready() {
-    use zvtes::cards::{defs::DEFS, Effect, Requirement, TargetKind};
+fn enter_combat_targets_require_ready() {
+    use zvtes::cards::{
+        defs::DEFS,
+        vampires::{MERGED, VAMPIRES},
+        Effect, ModeDef, Requirement, TargetKind,
+    };
     let mut bad = Vec::new();
+    let mut check = |name: &str, m: &ModeDef| {
+        if !m.effects.contains(&Effect::EnterCombatWithTarget) {
+            return;
+        }
+        let Some(spec) = m.target else {
+            return;
+        };
+        if spec.kind != TargetKind::Minion {
+            return;
+        }
+        let has_ready = spec.filter.contains(&Requirement::ActorReady)
+            || spec.filter.iter().any(|r| {
+                matches!(
+                    r,
+                    Requirement::AnyOf(branches)
+                        if branches.iter().all(|b| b.contains(&Requirement::ActorReady))
+                )
+            });
+        if !has_ready {
+            bad.push(format!(
+                "{name}: missing ActorReady on EnterCombatWithTarget"
+            ));
+        }
+        if spec.filter.contains(&Requirement::TargetIsHost)
+            && !spec.filter.contains(&Requirement::NotControlled)
+        {
+            bad.push(format!(
+                "{name}: TargetIsHost EnterCombatWithTarget missing NotControlled"
+            ));
+        }
+    };
     for d in DEFS.iter() {
         for m in d.modes.iter().chain(d.abilities) {
-            if !m.effects.contains(&Effect::EnterCombatWithTarget) {
-                continue;
-            }
-            let Some(spec) = m.target else {
-                continue;
-            };
-            if spec.kind != TargetKind::Minion {
-                continue;
-            }
-            let has_ready = spec.filter.contains(&Requirement::ActorReady)
-                || spec.filter.iter().any(|r| {
-                    matches!(
-                        r,
-                        Requirement::AnyOf(branches)
-                            if branches.iter().all(|b| b.contains(&Requirement::ActorReady))
-                    )
-                });
-            if !has_ready {
-                bad.push(format!(
-                    "{}: missing ActorReady on EnterCombatWithTarget",
-                    d.name
-                ));
-            }
-            if spec.filter.contains(&Requirement::TargetIsHost)
-                && !spec.filter.contains(&Requirement::NotControlled)
-            {
-                bad.push(format!(
-                    "{}: TargetIsHost EnterCombatWithTarget missing NotControlled",
-                    d.name
-                ));
-            }
+            check(d.name, m);
+        }
+    }
+    for v in VAMPIRES.iter().chain(MERGED.iter()) {
+        for m in v.abilities {
+            check(v.name, m);
         }
     }
     assert!(

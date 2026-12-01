@@ -281,7 +281,7 @@ variant exhaustively.
 - `trifles_match_printed_text`, `usable_by_locked_allows_locked_actor`,
   `enters_play_in_influence_phase_is_gated`,
   `vampire_only_bearer_modifiers_check_vampire`, and
-  `library_enter_combat_targets_require_ready` (`tests/lint.rs`): master
+  `enter_combat_targets_require_ready` (`tests/lint.rs`): master
   trifle flags, "Usable by a locked" permissions, influence-phase `EntersPlay`
   riders, vampire-only retainer/equipment bearer modifiers, and
   `EnterCombatWithTarget` rush filters match each definition's printed text
@@ -4304,15 +4304,17 @@ CryptAlly}`.
   (Falhu Shibaba); printed `OwnBleedSuccessful` riders read `ReadyNamed`
   (`holds_for_host`) and `BleedAgainstPrey` on the bled seat, and gain pool
   (Ganhuru); `Requirement::TargetStrikeRequiresDiscipline`
-  (`CombatCtx::strike_tags`) and `Effect::TargetStrikeDamagePlus`
-  (`Side::raise_strike`), one use with the action branch by
-  `Limit::PerTurnCard` (Gualtiero Ghiberti); a retainer become a
-  `MinionKind::Represented` ally (`Effect::TargetRetainerRepresents`: off its
-  host, its card out of play with its layers, `raise_represented`'s `life`
-  the version's `cards::retainer_starting_life` plus `CardInPlay::extra_life`
-  (Tainted Spring [ANI], Muricia's Call [ani][spi]: a starting life), its
-  counters its life, `Lasting::StrengthWhileLifeAtLeast` read live by
-  `GameState::lasting`: Demdemeh).
+  (`CombatCtx::strike_tags`), `Effect::TargetStrikeDamagePlus`
+  (`Side::raise_strike`), `Requirement::ActionBurnsBloodOrInflictsDamage`, and
+  `Effect::ActionBurnPlus` (`ActionCtx::action_burn_plus`), one use across the
+  stealth, strike, and action-burn branches by `Limit::PerTurnCard` (Gualtiero
+  Ghiberti); a retainer become a `MinionKind::Represented` ally
+  (`Effect::TargetRetainerRepresents`: off its host, its card out of play with
+  its layers, `raise_represented`'s `life` the version's
+  `cards::retainer_starting_life` plus `CardInPlay::extra_life` (Tainted
+  Spring [ANI], Muricia's Call [ani][spi]: a starting life), its counters its
+  life, `Lasting::StrengthWhileLifeAtLeast` read live by `GameState::lasting`:
+  Demdemeh).
 - Round 33's vampires, Adrianne to Bianca: `cannot_block` reads
   the action's own directedness, so a printed `CannotBlock` may require
   `ActionUndirected` (Allonzo Montoya, Benedict Giovanni, Phillipe

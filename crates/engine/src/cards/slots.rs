@@ -427,7 +427,8 @@ impl Requirement {
             | R::IsEquipLabeledFromHand(..)
             | R::ControlsReadyBlackHand
             | R::ControlsReadySeraph
-            | R::OpponentHoldsNoCard(..) => &[S::Play],
+            | R::OpponentHoldsNoCard(..)
+            | R::ActionBurnsBloodOrInflictsDamage => &[S::Play],
             R::OpponentVampire => &[
                 S::Play,
                 S::Printed,

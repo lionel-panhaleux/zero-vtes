@@ -2245,7 +2245,8 @@ Advanced rules §3.2 (stealth and intercept), §3.3 (blocking).
   any time during the action before resolution, no block attempt nor need
   required (LSJ 20020612; 1.3, 15.2, 66.1): a third party's strip, an
   in-play ability's, Smoke and Mirrors [obt] played before any attempt;
-  Gwenllian Arwyn's and Mélusine d'Anjou's against any attempt.
+  Gwenllian Arwyn's against a blocking vampire and Mélusine d'Anjou's against
+  any attempt.
 - Changeling Skin Mask, Marked Territory: the intercept burn only once the
   bearer's block attempt needs it (D15); Marked Territory's during an action
   directed at its controller (77.18); Changeling Skin Mask's "the vampire
@@ -3157,9 +3158,10 @@ torpor actions, diablerie). Referendums: §13.
   non-Anarch vampire, +1 stealth, undirected; offered only if its cost is
   payable as announced, the cost paid at resolution (2 blood, 1 if its
   Methuselah controls another ready Anarch, read then). Brunhilde's "costs
-  vampires you control 0 blood" reaches her Methuselah's other vampires,
-  read at resolution, in torpor too, not while contested (58.1). It is an
-  action requiring an Anarch for CrimethInc. (62.21).
+  vampires you control 0 blood" reaches all of her Methuselah's vampires
+  (herself too if non-Anarch), read at resolution, in torpor too, not while
+  contested (58.1). It is an action requiring an Anarch for CrimethInc.
+  (62.21).
 - Merging: §14.9.
 - Taking control as an action (Puppet Master, Ayelea, Chameleon): §17.2.
 

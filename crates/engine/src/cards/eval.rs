@@ -1717,6 +1717,17 @@ pub fn holds(
         Requirement::ActionRequiresDiscipline(disc) => {
             action.is_some_and(|a| a.requires_discipline(st, disc))
         }
+        Requirement::ActionBurnsBloodOrInflictsDamage => action.is_some_and(|a| {
+            a.mode_effects(st).iter().any(|e| match e {
+                Effect::TargetBurnsBlood(_)
+                | Effect::DamageTarget(_)
+                | Effect::AggravatedDamageTarget(_) => true,
+                Effect::TargetBurnLife(_) => a
+                    .target_minion()
+                    .is_some_and(|m| st.minions[m.index()].is_vampire()),
+                _ => false,
+            })
+        }),
         Requirement::ActionRequiresClanOrDiscipline(clan, disc) => action.is_some_and(|a| {
             let from_card = a
                 .card

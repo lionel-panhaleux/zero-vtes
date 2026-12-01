@@ -1124,15 +1124,19 @@ fn cyscek_ousting_the_active_player_passes_the_turn() {
     assert_eq!((e.state.active, next.seat), (SeatId(1), SeatId(1)));
 }
 
-/// Marcel de Breau: with the Edge, a pool for a Gehenna card played.
+/// Marcel de Breau: with the Edge, may gain a pool for a Gehenna card played.
 #[test]
 fn marcel_de_breau_gains_with_the_edge() {
     for edge in [true, false] {
         let mut e = game(2);
-        e.add_minion(SeatId(1), find_card("Marcel de Breau"), 4, false);
+        let m = e.add_minion(SeatId(1), find_card("Marcel de Breau"), 4, false);
         e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
         e.state.seats[1].has_edge = edge;
         play_gehenna(&mut e);
+        if edge {
+            pick(&mut e, Choice::ResolvePrinted { minion: m });
+            request(&mut e);
+        }
         assert_eq!(e.state.seats[1].pool, 10 + edge as i32, "edge {edge}");
     }
 }
@@ -1177,7 +1181,7 @@ fn emergency_preparations_cancels_a_gehenna_card() {
 #[test]
 fn a_canceled_gehenna_card_fires_the_gehenna_triggers() {
     let mut e = game(2);
-    e.add_minion(SeatId(1), find_card("Marcel de Breau"), 4, false);
+    let m = e.add_minion(SeatId(1), find_card("Marcel de Breau"), 4, false);
     e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
     e.state.seats[1].has_edge = true;
     hand(&mut e, 0, &["Fueled by Heart's Blood"]);
@@ -1185,6 +1189,7 @@ fn a_canceled_gehenna_card_fires_the_gehenna_triggers() {
     to_window(&mut e, SeatId(0), WindowLabel::DiscardPhase);
     pick(&mut e, play_at(0, 0, None, Target::None));
     pick_when(&mut e, play_at(0, 0, None, Target::None));
+    pick_when(&mut e, Choice::ResolvePrinted { minion: m });
     request(&mut e);
     assert_eq!(e.state.gehenna_in_play(), 0, "canceled");
     assert_eq!(
@@ -1985,6 +1990,7 @@ fn michael_luther_draws_entering_combat() {
     fill_hand(&mut e, 0);
     let lib = e.state.seats[0].library.len();
     bleed_blocked(&mut e, m, b);
+    pick_when(&mut e, Choice::DrawLibrary);
     request(&mut e);
     assert_eq!(e.state.seats[0].library.len(), lib - 1);
 }

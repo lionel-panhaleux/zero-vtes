@@ -248,7 +248,7 @@ pub static GUARDIAN_THE: VampireDef = VampireDef {
 pub static GWENLLIAN_ARWYN: VampireDef = VampireDef {
     name: "Gwenllian Arwyn",
     printed: &[own(Stat::Strength, 1, &[])],
-    // The minion attempting to block her action, for the rest of the
+    // The vampire attempting to block her action, for the rest of the
     // action, stealth needed or not (a reduction: LSJ 20020612); once per
     // action (rules-qa 15.2).
     abilities: &[ModeDef {
@@ -256,7 +256,7 @@ pub static GWENLLIAN_ARWYN: VampireDef = VampireDef {
         ..mode_of(
             &[Window::ActionBlockAttempt],
             Actor::Host,
-            &[R::ActorActing, R::HostBloodAtLeast(1)],
+            &[R::ActorActing, R::AttemptingVampire, R::HostBloodAtLeast(1)],
             &[Effect::HostBurnBlood(1), Effect::AttemptingIntercept(-1)],
         )
     }],
@@ -2149,7 +2149,7 @@ pub static FARUQ: VampireDef = VampireDef {
     abilities: &[printed_action(
         Some(TargetSpec {
             kind: TargetKind::Minion,
-            filter: &[R::NotControlled, R::TargetClan("Banu Haqim")],
+            filter: &[R::NotControlled, R::ActorReady, R::TargetClan("Banu Haqim")],
         }),
         &[
             Effect::DeclareAction(ActionKind::Ability),
@@ -3335,9 +3335,8 @@ pub static GENTHA_SHALE: VampireDef = VampireDef {
 /// Any Methuselah's Giovanni (D11), each player's turn (ANK 20180719-4), one
 /// use whichever branch (`Limit::PerTurnCard`, rules-qa 62.32); the strike
 /// raised in its own kind (TOM 19960225), from out of the combat (Randall's)
-/// in the windows after it is chosen. No action requiring Necromancy in
-/// the pool inflicts damage or burns blood: that branch is never offered
-/// (re-checked each round, add-cards §6).
+/// in the windows after it is chosen; action blood-burn raised by
+/// `ActionBurnPlus(1)` (Jar the Soul [NEC]).
 pub static GUALTIERO_GHIBERTI: VampireDef = VampireDef {
     name: "Gualtiero Ghiberti",
     abilities: &[
@@ -3376,6 +3375,18 @@ pub static GUALTIERO_GHIBERTI: VampireDef = VampireDef {
                 &[Effect::HostBurnBlood(1), Effect::TargetStrikeDamagePlus(1)],
             )
         },
+        ability(
+            &[Window::ActionAsAnnounced, Window::ReactionAsAnnounced],
+            Actor::Host,
+            &[
+                R::HostBloodAtLeast(1),
+                R::OtherActingClan("Giovanni"),
+                R::ActionRequiresDiscipline("nec"),
+                R::ActionBurnsBloodOrInflictsDamage,
+            ],
+            Limit::PerTurnCard,
+            &[Effect::HostBurnBlood(1), Effect::ActionBurnPlus(1)],
+        ),
     ],
     ..VAMP
 };

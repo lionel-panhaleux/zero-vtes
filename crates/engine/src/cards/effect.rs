@@ -4934,4 +4934,7 @@ pub enum Effect {
     /// card named as it was announced among those meeting the filter, if
     /// still there with room (Goth Band; `Interrupt::CounterDestination`).
     MoveTargetCounterToChosen(&'static [Requirement]),
+    /// Increase the action's damage inflicted or blood burned by n
+    /// (Gualtiero Ghiberti).
+    ActionBurnPlus(u8),
 }

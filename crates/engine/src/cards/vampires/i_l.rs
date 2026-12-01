@@ -1675,7 +1675,7 @@ pub static JARA_DRORY: VampireDef = VampireDef {
     abilities: &[mode_of(
         &[Window::UnlockPhaseOwn],
         Actor::Host,
-        &[R::HostReady],
+        &[],
         &[Effect::LookAtRandomPredatorHandMayExchange],
     )],
     ..VAMP
@@ -1882,7 +1882,10 @@ pub static KYOKO_SHINSEGAWA: VampireDef = VampireDef {
     abilities: &[ModeDef {
         limit: Some(Limit::PerTurn),
         ..printed_action(
-            target(TargetKind::Minion, &[R::TargetVampire, R::OtherThanActor]),
+            target(
+                TargetKind::Minion,
+                &[R::TargetVampire, R::ActorReady, R::OtherThanActor],
+            ),
             &[
                 Effect::DeclareAction(ActionKind::Ability),
                 Effect::AddStealth(1),
@@ -2070,6 +2073,7 @@ pub static JEREMY_MACNEIL_ADV: VampireDef = VampireDef {
     adv: true,
     abilities: &[enter_combat(&[
         R::TargetVampire,
+        R::ActorReady,
         R::ControlledByPredatorOrPrey,
         R::Younger,
     ])],
@@ -2141,7 +2145,7 @@ const JAN_GEHENNA_CANCEL: ModeDef = mode_of(
     ],
     &[
         Effect::HostBurnBlood(3),
-        Effect::CancelPlayed { refund: true },
+        Effect::CancelPlayed { refund: false },
     ],
 );
 
@@ -2155,6 +2159,7 @@ pub static KARSH: VampireDef = VampireDef {
     abilities: &[
         enter_combat(&[
             R::TargetVampire,
+            R::ActorReady,
             R::NotControlled,
             R::TargetLocked,
             R::TargetSectNot(Sect::Camarilla),

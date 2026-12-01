@@ -587,13 +587,16 @@ pub static ALONSO_PETRODON: VampireDef = VampireDef {
 pub static BRUNHILDE: VampireDef = VampireDef {
     name: "Brunhilde",
     adv: true,
-    printed: &[Printed {
-        stat: Stat::BecomeAnarchFree,
-        n: 1,
-        to: PrintedTo::OthersControlled,
-        per: Per::One,
-        requires: &[],
-    }],
+    printed: &[
+        own(Stat::BecomeAnarchFree, 1, &[]),
+        Printed {
+            stat: Stat::BecomeAnarchFree,
+            n: 1,
+            to: PrintedTo::OthersControlled,
+            per: Per::One,
+            requires: &[],
+        },
+    ],
     ..VAMP
 };
 
@@ -2061,7 +2064,11 @@ pub static ANGELIQUE: VampireDef = VampireDef {
         own(
             Stat::BloodCostOff,
             1,
-            &[R::ThisVampireReady, R::PlayedRequiresDiscipline("nec")],
+            &[
+                R::ThisVampireReady,
+                R::ActorClan("Harbinger of Skulls"),
+                R::PlayedRequiresDiscipline("nec"),
+            ],
         ),
         Printed {
             stat: Stat::BloodCostOff,
@@ -2132,7 +2139,7 @@ pub static AISATA_SWANOU: VampireDef = VampireDef {
     abilities: &[mode_of(
         &[Window::MasterPhase],
         Actor::Host,
-        &[R::HostReady],
+        &[],
         &[Effect::DrawThenHandCardAway],
     )],
     ..VAMP
@@ -2593,9 +2600,11 @@ pub static BRUNHILDE_MERGED: VampireDef = VampireDef {
         BRUNHILDE_BASE.printed[0],
         BRUNHILDE_BASE.printed[1],
         BRUNHILDE.printed[0],
+        BRUNHILDE.printed[1],
     ],
     abilities: &[enter_combat(&[
         R::TargetVampire,
+        R::ActorReady,
         R::NotControlled,
         R::TargetSectNot(Sect::Anarch),
     ])],

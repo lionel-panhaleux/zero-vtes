@@ -270,11 +270,12 @@ impl Engine {
                     }
                     crate::cards::Effect::DrawThenDiscardDown(n) => {
                         for _ in 0..n {
-                            let seat = &mut self.state.seats[owner.index()];
-                            if let Some((c, copy)) = seat.library.take_top() {
-                                seat.hand.put(c, copy);
-                                self.offer_redraw(owner, c);
-                            }
+                            self.offer_extra_draw(
+                                owner,
+                                crate::draws::DrawSource::Vampire(m),
+                                false,
+                                0,
+                            );
                         }
                     }
                     other => unreachable!("not an enters-combat effect: {other:?}"),

@@ -972,7 +972,8 @@ impl Effect {
             | E::ResolvedModifierToHand(..)
             | E::CorruptMinionOfTargetIfSuccessful
             | E::AttemptingMayCancel
-            | E::ActingBurnsXForStealthThisTurn => (Family::Action, false, None),
+            | E::ActingBurnsXForStealthThisTurn
+            | E::ActionBurnPlus(..) => (Family::Action, false, None),
             E::Strike(..)
             | E::Maneuver
             | E::Press
@@ -1950,9 +1951,9 @@ mod tests {
             (H::GehennaPlayed, true) => matches!(
                 e,
                 E::GainEdge
-                    | E::GainPool(_)
                     | E::GehennaPlayerBurnsPool(_)
                     | E::HostBurnBlood(_)
+                    | E::MayGainPool(_)
                     | E::MayUnlock { .. }
                     | E::PreyBurnsPool(_)
                     | E::UnlockHost

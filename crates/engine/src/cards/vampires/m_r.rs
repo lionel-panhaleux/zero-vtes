@@ -255,7 +255,11 @@ pub static OSKAR_ANASOV: VampireDef = VampireDef {
         ..mode_of(
             &[Window::ActionStealthIntercept],
             Actor::Host,
-            &[R::YourAttemptNeedsIntercept, R::HostBloodAtLeast(1)],
+            &[
+                R::YourAttemptNeedsIntercept,
+                R::AttemptingVampire,
+                R::HostBloodAtLeast(1),
+            ],
             &[Effect::HostBurnBlood(1), Effect::AttemptingIntercept(1)],
         )
     }],
@@ -2361,7 +2365,10 @@ pub static OLIVER_THRACE: VampireDef = VampireDef {
 pub static PIETER_VAN_DORN: VampireDef = VampireDef {
     name: "Pieter van Dorn",
     abilities: &[printed_action(
-        target(TargetKind::Minion, &[R::TargetClan("Tremere")]),
+        target(
+            TargetKind::Minion,
+            &[R::ActorReady, R::TargetClan("Tremere")],
+        ),
         &[
             Effect::DeclareAction(ActionKind::Ability),
             Effect::TargetBurnsBlood(1),
@@ -2482,8 +2489,8 @@ pub static MATTHEW_ROMANS: VampireDef = VampireDef {
     ..VAMP
 };
 
-/// "Sabbat Archbishop of Paris: If you have the Edge, you gain a pool when
-/// any Methuselah plays a Gehenna card. +1 bleed."
+/// "Sabbat Archbishop of Paris: After a Gehenna event is played, if you have
+/// the Edge, you can gain 1 pool. +1 bleed."
 pub static MARCEL_DE_BREAU: VampireDef = VampireDef {
     name: "Marcel de Breau",
     printed: &[own(Stat::Bleed, 1, &[])],
@@ -2491,7 +2498,7 @@ pub static MARCEL_DE_BREAU: VampireDef = VampireDef {
         hook: Hook::GehennaPlayed,
         scope: RiderScope::Every,
         requires: &[R::HasEdge],
-        effects: &[Effect::GainPool(1)],
+        effects: &[Effect::MayGainPool(1)],
     }],
     ..VAMP
 };

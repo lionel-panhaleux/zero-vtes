@@ -2477,4 +2477,7 @@ pub enum Requirement {
     /// The player controls a card in play meeting these card-target
     /// requirements (Goth Band's destination).
     ControlsCardWith(&'static [Requirement]),
+    /// The action inflicts damage or burns blood from its target (Gualtiero
+    /// Ghiberti on Jar the Soul [NEC]).
+    ActionBurnsBloodOrInflictsDamage,
 }

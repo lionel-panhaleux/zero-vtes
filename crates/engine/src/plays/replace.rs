@@ -716,7 +716,13 @@ impl Engine {
                                 loss[en.state.prey(owner).index()] = k as i32;
                                 en.burn_pool_batch(&loss);
                             }
-                            Effect::GainPool(k) => en.state.gain_pool(owner, k as i32),
+                            Effect::MayGainPool(k) => {
+                                en.interrupts.push(crate::draws::Interrupt::MayGainPool {
+                                    seat: owner,
+                                    minion: m,
+                                    n: k,
+                                });
+                            }
                             // Al-Muntaquim: offered only while locked (rules-qa
                             // 48.7; the interrupt's own check).
                             Effect::MayUnlock { once_each_turn } => {

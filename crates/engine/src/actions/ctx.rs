@@ -217,6 +217,9 @@ pub struct ActionCtx {
     pub host_card_applied: bool,
     pub base_stealth: u8,
     pub stealth_mods: u8,
+    /// Extra damage inflicted or blood burned by the action (Gualtiero
+    /// Ghiberti).
+    pub action_burn_plus: u8,
     /// Stealth taken off the acting minion (Screamer).
     pub stealth_reduce: u8,
     /// "Allies cannot block this action" (Visions of Gehenna).
@@ -1637,7 +1640,7 @@ impl ActionCtx {
     }
 
     /// The effects of the action's card mode or granting ability.
-    fn mode_effects(&self, st: &crate::state::GameState) -> &'static [Effect] {
+    pub(crate) fn mode_effects(&self, st: &crate::state::GameState) -> &'static [Effect] {
         match (&self.card, self.source, self.ability) {
             (Some(p), _, _) => {
                 cards::lookup(p.card).map_or(&[][..], |d| d.modes[p.mode as usize].effects)

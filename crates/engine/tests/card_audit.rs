@@ -1797,3 +1797,612 @@ fn wave2_invoke_poison_glands_burns_imbued_and_mundane_cancels_virtue() {
         );
     }
 }
+
+#[test]
+fn crypt_self_inclusive_printed_bonuses() {
+    // 1. Brunhilde (adv): Become Anarch costs 0 blood for Brunhilde herself.
+    {
+        let mut e = game(2);
+        let br_id = CRYPT
+            .iter()
+            .position(|c| c.name == "Brunhilde" && c.adv)
+            .expect("Brunhilde adv") as u16;
+        let br = e.add_minion(SeatId(0), br_id, 2, false);
+        e.state.minions[br.index()].sect_override = Some(Sect::Camarilla);
+        e.add_minion(SeatId(1), textless(|_| true, 0), 4, false);
+        until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+        pick(&mut e, action(br, ActionKind::BecomeAnarch));
+        until(&mut e, SeatId(1), WindowLabel::MinionPhase);
+        assert_eq!(e.state.sect_of(br), Some(Sect::Anarch));
+        assert_eq!(
+            e.state.minions[br.index()].blood,
+            2,
+            "Brunhilde (adv) goes Anarch for 0 blood herself"
+        );
+    }
+
+    // 2. Brunhilde (merged): other controlled vampires also go Anarch for free.
+    {
+        let mut e = game(2);
+        let br_id = CRYPT
+            .iter()
+            .position(|c| c.name == "Brunhilde" && c.adv)
+            .expect("Brunhilde adv") as u16;
+        let br = e.add_minion(SeatId(0), br_id, 4, false);
+        e.state.minions[br.index()].merged = Some(find_crypt("Brunhilde"));
+        let ally_v = e.add_minion(
+            SeatId(0),
+            textless(|c| c.sect == Some(Sect::Camarilla), 0),
+            2,
+            false,
+        );
+        e.add_minion(SeatId(1), textless(|_| true, 1), 4, false);
+        until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+        pick(&mut e, action(ally_v, ActionKind::BecomeAnarch));
+        until(&mut e, SeatId(1), WindowLabel::MinionPhase);
+        assert_eq!(e.state.sect_of(ally_v), Some(Sect::Anarch));
+        assert_eq!(
+            e.state.minions[ally_v.index()].blood,
+            2,
+            "Brunhilde (merged) grants free Go Anarch to other vampires"
+        );
+    }
+
+    // 3. Weirich Waldburg: gets +1 stealth himself if he gains Primogen.
+    {
+        let mut e = game(2);
+        let w = e.add_minion(SeatId(0), find_crypt("Weirich Waldburg"), 4, false);
+        e.state.minions[w.index()].granted_title = Some(Title::Primogen);
+        e.add_minion(SeatId(1), textless(|_| true, 0), 4, false);
+        until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+        pick(&mut e, bleed(w));
+        let a = e.action().expect("active bleed");
+        assert_eq!(
+            a.stealth(&e.state),
+            1,
+            "Weirich Waldburg must get +1 stealth himself when Primogen"
+        );
+    }
+
+    // 4. Vasilis: gets +1 bleed himself when made Giovanni against a Brujah.
+    {
+        let mut e = game(2);
+        let v = e.add_minion(
+            SeatId(0),
+            find_crypt("Vasilis, The Traitor of Don Cruez"),
+            4,
+            false,
+        );
+        e.state.minions[v.index()]
+            .clan_overrides
+            .0
+            .push(("Giovanni", zvtes::state::CardId(u32::MAX)));
+        e.add_minion(SeatId(1), textless(|c| c.clan == "Brujah", 0), 4, false);
+        until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+        pick(&mut e, bleed(v));
+        until(&mut e, SeatId(1), WindowLabel::MinionPhase);
+        assert_eq!(
+            e.state.seats[1].pool, 8,
+            "Vasilis must get +1 bleed himself when Giovanni against a Brujah"
+        );
+    }
+
+    // 5. Angelique: loses her -1 [nec] discount if her clan is changed.
+    {
+        let mut e = game(2);
+        let ang = e.add_minion(SeatId(0), find_crypt("Angelique"), 4, false);
+        e.state.minions[ang.index()]
+            .clan_overrides
+            .0
+            .push(("Ventrue", zvtes::state::CardId(u32::MAX)));
+        let def = e.add_minion(SeatId(1), textless(|_| true, 0), 4, false);
+        for seat in &mut e.state.seats {
+            seat.library.extend([find_library("Blood Doll"); 6]);
+        }
+        hand(&mut e, 0, &["Cold Aura"]);
+        start_combat(&mut e, ang, def);
+        // Cold Aura costs 1 blood; Angelique as Ventrue pays the full 1.
+        pick_when(&mut e, play(0, 0, ang));
+        request(&mut e);
+        assert_eq!(
+            e.state.minions[ang.index()].blood,
+            3,
+            "Angelique must not discount [nec] cards when not Harbinger"
+        );
+    }
+}
+
+#[test]
+fn crypt_torpor_abilities_and_attempting_vampire_intercept() {
+    // 1. Aisata Swanou: MasterPhase ability works in torpor (D25).
+    {
+        let mut e = game(2);
+        let a = e.add_minion(SeatId(0), find_crypt("Aisata Swanou"), 4, true);
+        e.add_minion(SeatId(1), textless(|_| true, 0), 4, false);
+        e.state.seats[0]
+            .library
+            .extend([find_library("Blood Doll"); 10]);
+        let req = until(&mut e, SeatId(0), WindowLabel::MasterPhase);
+        assert!(
+            req.options.contains(&Choice::UseAbility {
+                source: AbilitySource::Vampire(a),
+                ability: 0,
+                actor: None,
+                target: Target::None,
+            }),
+            "Aisata Swanou's MasterPhase ability must work in torpor"
+        );
+    }
+
+    // 2. Jara Drory: UnlockPhaseOwn ability works in torpor (D25).
+    {
+        let mut e = game(2);
+        let j = e.add_minion(SeatId(0), find_crypt("Jara Drory"), 4, true);
+        e.add_minion(SeatId(1), textless(|_| true, 0), 4, false);
+        hand(&mut e, 1, &["Blood Doll"]);
+        e.state.seats[1].ash.push(find_library("Soak"));
+        let req = until(&mut e, SeatId(0), WindowLabel::UnlockAbilities);
+        assert!(
+            req.options.contains(&Choice::UseAbility {
+                source: AbilitySource::Vampire(j),
+                ability: 0,
+                actor: None,
+                target: Target::None,
+            }),
+            "Jara Drory's UnlockPhaseOwn ability must work in torpor"
+        );
+    }
+
+    // 3. Gwenllian Arwyn: -1 intercept against vampires only, not allies.
+    {
+        let mut e = game(2);
+        let g = e.add_minion(SeatId(0), find_crypt("Gwenllian Arwyn"), 4, false);
+        let ally = e.add_ally(SeatId(1), find_library("Nephandus"));
+        until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+        pick(&mut e, bleed(g));
+        // Ally blocks: Gwenllian's ability must NOT be offered.
+        pick_when(&mut e, block(ally));
+        let req = request(&mut e);
+        let gwen_ab = Choice::UseAbility {
+            source: AbilitySource::Vampire(g),
+            ability: 0,
+            actor: None,
+            target: Target::None,
+        };
+        assert!(
+            !req.options.contains(&gwen_ab),
+            "Gwenllian Arwyn must not reduce an ally's intercept"
+        );
+        // Fresh game: vampire blocks -> offered.
+        let mut e2 = game(2);
+        let g2 = e2.add_minion(SeatId(0), find_crypt("Gwenllian Arwyn"), 4, false);
+        let v2 = e2.add_minion(SeatId(1), textless(|_| true, 0), 4, false);
+        until(&mut e2, SeatId(0), WindowLabel::MinionPhase);
+        pick(&mut e2, bleed(g2));
+        pick_when(&mut e2, block(v2));
+        let req2 = offering(
+            &mut e2,
+            Choice::UseAbility {
+                source: AbilitySource::Vampire(g2),
+                ability: 0,
+                actor: None,
+                target: Target::None,
+            },
+        );
+        assert_eq!(req2.seat, SeatId(0));
+    }
+
+    // 4. Oskar Anasov: +1 intercept to blocking vampires only, not allies.
+    {
+        let mut e2 = game(2);
+        let act2 = e2.add_minion(SeatId(0), vampire_with("nec", 0), 4, false);
+        let osk2 = e2.add_minion(SeatId(1), find_crypt("Oskar Anasov"), 4, false);
+        e2.state.minions[osk2.index()].locked = true;
+        let ally2 = e2.add_ally(SeatId(1), find_library("Nephandus"));
+        let vamp2 = e2.add_minion(SeatId(1), textless(|_| true, 1), 4, false);
+        hand(&mut e2, 0, &["Jar the Soul"]);
+        until(&mut e2, SeatId(0), WindowLabel::MinionPhase);
+        // Jar the Soul [nec] is a +1 stealth action directed at Seat 1.
+        pick(
+            &mut e2,
+            Choice::Play {
+                card: 0,
+                mode: 0,
+                actor: Some(act2),
+                target: Target::Minion(vamp2),
+            },
+        );
+        let osk_ab = Choice::UseAbility {
+            source: AbilitySource::Vampire(osk2),
+            ability: 0,
+            actor: None,
+            target: Target::None,
+        };
+        // Ally attempts to block at 1 stealth: Oskar must NOT be offered.
+        pick_when(&mut e2, block(ally2));
+        let req_ally = request(&mut e2);
+        assert!(
+            !req_ally.options.contains(&osk_ab),
+            "Oskar Anasov must not give +1 intercept to an ally"
+        );
+        // After ally's attempt fails, vampire blocks: Oskar IS offered.
+        pick_when(&mut e2, block(vamp2));
+        let req_vamp = offering(&mut e2, osk_ab);
+        assert_eq!(req_vamp.seat, SeatId(1));
+    }
+}
+
+#[test]
+fn crypt_ready_target_restrictions() {
+    // 1. Faruq: cannot rush a torpid Banu Haqim.
+    {
+        let mut e = game(2);
+        let f = e.add_minion(SeatId(0), find_crypt("Faruq"), 4, false);
+        let torp = e.add_minion(SeatId(1), textless(|c| c.clan == "Banu Haqim", 0), 4, true);
+        let rdy = e.add_minion(SeatId(1), textless(|c| c.clan == "Banu Haqim", 1), 4, false);
+        let req = until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+        assert!(!req.options.contains(&Choice::UseAbility {
+            source: AbilitySource::Vampire(f),
+            ability: 0,
+            actor: Some(f),
+            target: Target::Minion(torp),
+        }));
+        assert!(req.options.contains(&Choice::UseAbility {
+            source: AbilitySource::Vampire(f),
+            ability: 0,
+            actor: Some(f),
+            target: Target::Minion(rdy),
+        }));
+    }
+
+    // 2. Kyoko Shinsegawa: cannot target a torpid vampire.
+    {
+        let mut e = game(2);
+        let k = e.add_minion(SeatId(0), find_crypt("Kyoko Shinsegawa"), 4, false);
+        let torp = e.add_minion(SeatId(1), textless(|_| true, 0), 4, true);
+        let rdy = e.add_minion(SeatId(1), textless(|_| true, 1), 4, false);
+        let req = until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+        assert!(!req.options.contains(&Choice::UseAbility {
+            source: AbilitySource::Vampire(k),
+            ability: 0,
+            actor: Some(k),
+            target: Target::Minion(torp),
+        }));
+        assert!(req.options.contains(&Choice::UseAbility {
+            source: AbilitySource::Vampire(k),
+            ability: 0,
+            actor: Some(k),
+            target: Target::Minion(rdy),
+        }));
+    }
+
+    // 3. Jeremy MacNeil (adv): cannot rush a torpid younger vampire.
+    {
+        let mut e = game(2);
+        let jm_id = CRYPT
+            .iter()
+            .position(|c| c.name == "Jeremy MacNeil" && c.adv)
+            .expect("Jeremy MacNeil adv") as u16;
+        let jm = e.add_minion(SeatId(0), jm_id, 6, false);
+        let torp = e.add_minion(SeatId(1), textless(|c| c.capacity <= 4, 0), 4, true);
+        let rdy = e.add_minion(SeatId(1), textless(|c| c.capacity <= 4, 1), 4, false);
+        let req = until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+        assert!(!req.options.contains(&Choice::UseAbility {
+            source: AbilitySource::Vampire(jm),
+            ability: 0,
+            actor: Some(jm),
+            target: Target::Minion(torp),
+        }));
+        assert!(req.options.contains(&Choice::UseAbility {
+            source: AbilitySource::Vampire(jm),
+            ability: 0,
+            actor: Some(jm),
+            target: Target::Minion(rdy),
+        }));
+    }
+
+    // 4. Karsh & Brunhilde (merged): cannot rush torpid targets.
+    {
+        let mut e = game(2);
+        let k = e.add_minion(SeatId(0), find_crypt("Karsh"), 6, false);
+        let br_id = CRYPT
+            .iter()
+            .position(|c| c.name == "Brunhilde" && c.adv)
+            .expect("Brunhilde adv") as u16;
+        let br = e.add_minion(SeatId(0), br_id, 6, false);
+        e.state.minions[br.index()].merged = Some(find_crypt("Brunhilde"));
+        let torp = e.add_minion(
+            SeatId(1),
+            textless(|c| c.sect == Some(Sect::Sabbat), 0),
+            4,
+            true,
+        );
+        e.state.minions[torp.index()].locked = true;
+        let rdy = e.add_minion(
+            SeatId(1),
+            textless(|c| c.sect == Some(Sect::Sabbat), 1),
+            4,
+            false,
+        );
+        e.state.minions[rdy.index()].locked = true;
+        let req = until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+        assert!(!req.options.contains(&Choice::UseAbility {
+            source: AbilitySource::Vampire(k),
+            ability: 0,
+            actor: Some(k),
+            target: Target::Minion(torp),
+        }));
+        assert!(req.options.contains(&Choice::UseAbility {
+            source: AbilitySource::Vampire(k),
+            ability: 0,
+            actor: Some(k),
+            target: Target::Minion(rdy),
+        }));
+        assert!(!req.options.contains(&Choice::UseAbility {
+            source: AbilitySource::Vampire(br),
+            ability: 0,
+            actor: Some(br),
+            target: Target::Minion(torp),
+        }));
+        assert!(req.options.contains(&Choice::UseAbility {
+            source: AbilitySource::Vampire(br),
+            ability: 0,
+            actor: Some(br),
+            target: Target::Minion(rdy),
+        }));
+    }
+
+    // 5. Pieter van Dorn: cannot target a torpid Tremere.
+    {
+        let mut e = game(2);
+        let p = e.add_minion(SeatId(0), find_crypt("Pieter van Dorn"), 4, false);
+        let torp = e.add_minion(SeatId(1), textless(|c| c.clan == "Tremere", 0), 4, true);
+        let rdy = e.add_minion(SeatId(1), textless(|c| c.clan == "Tremere", 1), 4, false);
+        let req = until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+        assert!(!req.options.contains(&Choice::UseAbility {
+            source: AbilitySource::Vampire(p),
+            ability: 0,
+            actor: Some(p),
+            target: Target::Minion(torp),
+        }));
+        assert!(req.options.contains(&Choice::UseAbility {
+            source: AbilitySource::Vampire(p),
+            ability: 0,
+            actor: Some(p),
+            target: Target::Minion(rdy),
+        }));
+    }
+
+    // 6. Umdava: cannot target a torpid Laibon in MasterPhase.
+    {
+        let mut e = game(2);
+        let u = e.add_minion(SeatId(0), find_crypt("Umdava"), 6, false);
+        let torp = e.add_minion(
+            SeatId(1),
+            textless(|c| c.sect == Some(Sect::Laibon), 0),
+            4,
+            true,
+        );
+        let rdy = e.add_minion(
+            SeatId(1),
+            textless(|c| c.sect == Some(Sect::Laibon), 1),
+            4,
+            false,
+        );
+        e.state.seats[0].ash.push(find_library("Orun"));
+        let req = until(&mut e, SeatId(0), WindowLabel::MasterPhase);
+        assert!(!req.options.contains(&Choice::UseAbility {
+            source: AbilitySource::Vampire(u),
+            ability: 0,
+            actor: None,
+            target: Target::Minion(torp),
+        }));
+        assert!(req.options.contains(&Choice::UseAbility {
+            source: AbilitySource::Vampire(u),
+            ability: 0,
+            actor: None,
+            target: Target::Minion(rdy),
+        }));
+    }
+}
+
+#[test]
+fn crypt_optional_triggers_and_action_limits() {
+    // 1. Marcel de Breau: pool gain on Gehenna is optional (can Pass).
+    {
+        let mut e = game(2);
+        let m = e.add_minion(SeatId(1), find_crypt("Marcel de Breau"), 4, false);
+        e.add_minion(SeatId(0), textless(|_| true, 0), 4, false);
+        e.state.seats[1].has_edge = true;
+        hand(&mut e, 0, &["Fueled by Heart's Blood"]);
+        until(&mut e, SeatId(0), WindowLabel::DiscardPhase);
+        pick(
+            &mut e,
+            Choice::Play {
+                card: 0,
+                mode: 0,
+                actor: None,
+                target: Target::None,
+            },
+        );
+        let req = offering(&mut e, Choice::ResolvePrinted { minion: m });
+        assert!(req.options.contains(&Choice::Pass));
+        pick(&mut e, Choice::Pass);
+        request(&mut e);
+        assert_eq!(
+            e.state.seats[1].pool, 10,
+            "Marcel de Breau may decline the Gehenna pool gain"
+        );
+    }
+
+    // 2. Michael Luther: combat-entry draw is optional (can Pass).
+    {
+        let mut e = game(2);
+        let m = e.add_minion(SeatId(0), find_crypt("Michael Luther"), 4, false);
+        let b = e.add_minion(SeatId(1), textless(|_| true, 0), 4, false);
+        hand(&mut e, 0, &["Blood Doll"; 7]);
+        for _ in 0..5 {
+            e.state.seats[0].library.push(find_library("Blood Doll"));
+        }
+        start_combat(&mut e, m, b);
+        let req = offering(&mut e, Choice::DrawLibrary);
+        assert!(req.options.contains(&Choice::Pass));
+        pick(&mut e, Choice::Pass);
+        request(&mut e);
+        assert_eq!(
+            e.state.seats[0].library.len(),
+            5,
+            "Michael Luther may decline the combat-entry draw"
+        );
+    }
+
+    // 3. Sheela Na Gig: Limit::PerAction + ActingClan (own Tremere antitribu).
+    {
+        let mut e = game(2);
+        let s = e.add_minion(SeatId(0), find_crypt("Sheela Na Gig"), 4, false);
+        let t = e.add_minion(
+            SeatId(0),
+            textless(|c| c.clan == "Tremere antitribu", 0),
+            4,
+            false,
+        );
+        e.add_minion(SeatId(1), textless(|_| true, 0), 4, false);
+        until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+        pick(&mut e, bleed(t));
+        let ab = Choice::UseAbility {
+            source: AbilitySource::Vampire(s),
+            ability: 0,
+            actor: None,
+            target: Target::None,
+        };
+        let req = offering(&mut e, ab);
+        assert!(req.options.contains(&ab));
+        pick(&mut e, ab);
+        // Even if unlocked mid-action, Limit::PerAction bars a second use.
+        e.state.minions[s.index()].locked = false;
+        let req2 = request(&mut e);
+        assert!(
+            !req2.options.contains(&ab),
+            "Sheela Na Gig's bleed boost is Limit::PerAction"
+        );
+
+        // ActingClan (not OtherActingClan): if Sheela herself is made
+        // Tremere antitribu and unlocked mid-bleed, she may boost herself.
+        let mut e2 = game(2);
+        let s2 = e2.add_minion(SeatId(0), find_crypt("Sheela Na Gig"), 4, false);
+        e2.state.minions[s2.index()]
+            .clan_overrides
+            .0
+            .push(("Tremere antitribu", zvtes::state::CardId(u32::MAX)));
+        e2.add_minion(SeatId(1), textless(|_| true, 0), 4, false);
+        until(&mut e2, SeatId(0), WindowLabel::MinionPhase);
+        pick(&mut e2, bleed(s2));
+        e2.state.minions[s2.index()].locked = false;
+        let ab2 = Choice::UseAbility {
+            source: AbilitySource::Vampire(s2),
+            ability: 0,
+            actor: None,
+            target: Target::None,
+        };
+        let req_self = offering(&mut e2, ab2);
+        assert!(req_self.options.contains(&ab2));
+    }
+
+    // 4. Gualtiero Ghiberti: +1 blood burned on Jar the Soul [NEC] targeting
+    // a vampire, shares Limit::PerTurnCard with stealth, skipped on an ally.
+    {
+        let mut e = game(2);
+        let gual = e.add_minion(SeatId(0), find_crypt("Gualtiero Ghiberti"), 6, false);
+        let gio = e.add_minion(
+            SeatId(0),
+            textless(
+                |c| c.clan == "Giovanni" && c.disciplines.contains(&"NEC"),
+                0,
+            ),
+            6,
+            false,
+        );
+        let tgt = e.add_minion(SeatId(1), textless(|c| c.capacity >= 5, 0), 4, false);
+        for seat in &mut e.state.seats {
+            seat.library.extend([find_library("Blood Doll"); 6]);
+        }
+        hand(&mut e, 0, &["Jar the Soul"]);
+        until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+        pick(
+            &mut e,
+            Choice::Play {
+                card: 0,
+                mode: 1,
+                actor: Some(gio),
+                target: Target::Minion(tgt),
+            },
+        );
+        let burn_ab = Choice::UseAbility {
+            source: AbilitySource::Vampire(gual),
+            ability: 2,
+            actor: None,
+            target: Target::None,
+        };
+        let stealth_ab = Choice::UseAbility {
+            source: AbilitySource::Vampire(gual),
+            ability: 0,
+            actor: None,
+            target: Target::None,
+        };
+        let req = offering(&mut e, burn_ab);
+        assert!(req.options.contains(&stealth_ab));
+        pick(&mut e, burn_ab);
+        // Limit::PerTurnCard shared: stealth branch no longer offered.
+        let req2 = request(&mut e);
+        assert!(
+            !req2.options.contains(&stealth_ab),
+            "Gualtiero's action branches must share Limit::PerTurnCard"
+        );
+        until(&mut e, SeatId(1), WindowLabel::MinionPhase);
+        assert_eq!(
+            e.state.minions[tgt.index()].blood,
+            2,
+            "Jar the Soul [NEC] with Gualtiero must burn 2 blood (4 -> 2)"
+        );
+        assert_eq!(e.state.minions[gual.index()].blood, 5);
+
+        // Against an ally, Jar the Soul [NEC] burns life (not blood):
+        // Gualtiero's burn branch must not be offered (only stealth).
+        let mut e2 = game(2);
+        let gual2 = e2.add_minion(SeatId(0), find_crypt("Gualtiero Ghiberti"), 6, false);
+        let gio2 = e2.add_minion(
+            SeatId(0),
+            textless(
+                |c| c.clan == "Giovanni" && c.disciplines.contains(&"NEC"),
+                0,
+            ),
+            6,
+            false,
+        );
+        let ally = e2.add_ally(SeatId(1), find_library("Vagabond Mystic"));
+        hand(&mut e2, 0, &["Jar the Soul"]);
+        until(&mut e2, SeatId(0), WindowLabel::MinionPhase);
+        pick(
+            &mut e2,
+            Choice::Play {
+                card: 0,
+                mode: 1,
+                actor: Some(gio2),
+                target: Target::Minion(ally),
+            },
+        );
+        let req_ally = request(&mut e2);
+        assert!(req_ally.options.contains(&Choice::UseAbility {
+            source: AbilitySource::Vampire(gual2),
+            ability: 0,
+            actor: None,
+            target: Target::None,
+        }));
+        assert!(!req_ally.options.contains(&Choice::UseAbility {
+            source: AbilitySource::Vampire(gual2),
+            ability: 2,
+            actor: None,
+            target: Target::None,
+        }));
+    }
+}

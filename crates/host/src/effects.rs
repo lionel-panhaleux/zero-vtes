@@ -1089,6 +1089,7 @@ fn add(e: &E, w: Whom, when: Option<When>, out: &mut Vec<Effect>) {
         | E::WakeTarget
         | E::CloseEachRoundIfBlocked
         | E::PoolForInterceptThisAction
+        | E::ActionBurnPlus(..)
         | E::YoungerIntercept(..) => {}
         // Combat (the combat underway).
         E::AggravatedPointsAsNormal(_)

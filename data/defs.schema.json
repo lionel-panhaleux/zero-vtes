@@ -19245,6 +19245,22 @@
           "required": [
             "MoveTargetCounterToChosen"
           ]
+        },
+        {
+          "description": "Increase the action's damage inflicted or blood burned by n\n(Gualtiero Ghiberti).",
+          "type": "object",
+          "properties": {
+            "ActionBurnPlus": {
+              "type": "integer",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "ActionBurnPlus"
+          ]
         }
       ]
     },
@@ -34625,6 +34641,11 @@
           "required": [
             "ControlsCardWith"
           ]
+        },
+        {
+          "description": "The action inflicts damage or burns blood from its target (Gualtiero\nGhiberti on Jar the Soul [NEC]).",
+          "type": "string",
+          "const": "ActionBurnsBloodOrInflictsDamage"
         }
       ]
     },

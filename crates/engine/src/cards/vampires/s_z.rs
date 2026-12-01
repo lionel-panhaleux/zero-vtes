@@ -233,16 +233,26 @@ pub static VALERIYA_ZINOVIEVA: VampireDef = VampireDef {
 
 pub static WEIRICH_WALDBURG: VampireDef = VampireDef {
     name: "Weirich Waldburg",
-    printed: &[Printed {
-        stat: Stat::Stealth,
-        n: 1,
-        to: PrintedTo::OthersControlled,
-        per: Per::One,
-        requires: &[
-            R::ThisVampireReady,
-            R::ActorTitleIn(&[TitleClass::Primogen]),
-        ],
-    }],
+    printed: &[
+        own(
+            Stat::Stealth,
+            1,
+            &[
+                R::ThisVampireReady,
+                R::ActorTitleIn(&[TitleClass::Primogen]),
+            ],
+        ),
+        Printed {
+            stat: Stat::Stealth,
+            n: 1,
+            to: PrintedTo::OthersControlled,
+            per: Per::One,
+            requires: &[
+                R::ThisVampireReady,
+                R::ActorTitleIn(&[TitleClass::Primogen]),
+            ],
+        },
+    ],
     ..VAMP
 };
 
@@ -1555,15 +1565,16 @@ pub static TOPAZ: VampireDef = VampireDef {
 pub static SHEELA_NA_GIG: VampireDef = VampireDef {
     name: "Sheela Na Gig",
     abilities: &[
-        mode_of(
+        ability(
             &[Window::ActionDuring],
             Actor::Host,
             &[
                 R::HostUnlocked,
-                R::OtherActingClan("Tremere antitribu"),
+                R::ActingClan("Tremere antitribu"),
                 R::OwnActing,
                 R::IsBleed,
             ],
+            Limit::PerAction,
             &[Effect::LockActor, bleed(1, false)],
         ),
         SLAVE_FIGHTS,
@@ -1815,7 +1826,10 @@ pub static TYLER: VampireDef = VampireDef {
 pub static UMDAVA: VampireDef = VampireDef {
     name: "Umdava",
     abilities: &[ModeDef {
-        target: target(TargetKind::Minion, &[R::TargetSect(Sect::Laibon)]),
+        target: target(
+            TargetKind::Minion,
+            &[R::ActorReady, R::TargetSect(Sect::Laibon)],
+        ),
         ..mode_of(
             &[Window::MasterPhase],
             Actor::Host,
@@ -3990,20 +4004,34 @@ pub static TERRELL_HARDING: VampireDef = VampireDef {
 /// (D11), the bleed's target as it resolves (D13).
 pub static VASILIS: VampireDef = VampireDef {
     name: "Vasilis, The Traitor of Don Cruez",
-    printed: &[Printed {
-        stat: Stat::Bleed,
-        n: 1,
-        to: PrintedTo::Others,
-        per: Per::One,
-        requires: &[
-            R::ThisVampireReady,
-            R::ActorClan("Giovanni"),
-            R::TargetSeatControlsReadyClan {
-                clans: &["Brujah"],
-                not: false,
-            },
-        ],
-    }],
+    printed: &[
+        own(
+            Stat::Bleed,
+            1,
+            &[
+                R::ThisVampireReady,
+                R::ActorClan("Giovanni"),
+                R::TargetSeatControlsReadyClan {
+                    clans: &["Brujah"],
+                    not: false,
+                },
+            ],
+        ),
+        Printed {
+            stat: Stat::Bleed,
+            n: 1,
+            to: PrintedTo::Others,
+            per: Per::One,
+            requires: &[
+                R::ThisVampireReady,
+                R::ActorClan("Giovanni"),
+                R::TargetSeatControlsReadyClan {
+                    clans: &["Brujah"],
+                    not: false,
+                },
+            ],
+        },
+    ],
     ..VAMP
 };
 

@@ -2255,7 +2255,8 @@ impl Engine {
                                 | Effect::AshEquipmentToActor
                         )
                 }) {
-                    self.apply_card_effect(*e, &ctx, &mut in_play);
+                    let eff = self.boost_action_burn(*e, ctx.target, a.action_burn_plus);
+                    self.apply_card_effect(eff, &ctx, &mut in_play);
                 }
                 if target_ok
                     && mode
@@ -2857,7 +2858,11 @@ impl Engine {
                         // The target re-checked above, as a card's (Mylan
                         // Horseed, Victoria Ash: a locked target's lock a
                         // no-op, rules-qa 57.10; Le Dinh Tho, PIB 20121031).
-                        Granted::Shared => self.apply_shared_effect(*e, &ctx, By::Ability(src)),
+                        Granted::Shared => {
+                            let plus = self.action.as_ref().map_or(0, |a| a.action_burn_plus);
+                            let eff = self.boost_action_burn(*e, ctx.target, plus);
+                            self.apply_shared_effect(eff, &ctx, By::Ability(src));
+                        }
                         Granted::Play => self.apply_card_effect(*e, &ctx, &mut None),
                         Granted::Own => match *e {
                             // "Add 1 counter to this card" (The Gate of
@@ -4987,6 +4992,27 @@ impl Engine {
             if p == seat && a.seat != seat {
                 a.prey_burned = true;
             }
+        }
+    }
+
+    /// Add `ActionCtx::action_burn_plus` to an action's target blood-burn or
+    /// damage effect (Gualtiero Ghiberti).
+    fn boost_action_burn(&self, e: Effect, target: Target, plus: u8) -> Effect {
+        match e {
+            Effect::TargetBurnsBlood(n) => Effect::TargetBurnsBlood(n.saturating_add(plus)),
+            Effect::TargetBurnLife(n)
+                if matches!(
+                    target,
+                    Target::Minion(m) if self.state.minions[m.index()].is_vampire()
+                ) =>
+            {
+                Effect::TargetBurnLife(n.saturating_add(plus))
+            }
+            Effect::DamageTarget(n) => Effect::DamageTarget(n.saturating_add(plus)),
+            Effect::AggravatedDamageTarget(n) => {
+                Effect::AggravatedDamageTarget(n.saturating_add(plus))
+            }
+            other => other,
         }
     }
 }

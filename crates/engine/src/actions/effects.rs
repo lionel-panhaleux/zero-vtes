@@ -49,6 +49,7 @@ impl Engine {
                 self.push_note(crate::notes::Note::Acting { seat, minion });
             }
             Effect::AddStealth(n) => a.stealth_mods += n,
+            Effect::ActionBurnPlus(n) => a.action_burn_plus = a.action_burn_plus.saturating_add(n),
             // "The chosen vampire burns 1 blood, or this card has no effect"
             // (Stealth Ritus): all or nothing, as Gestalt.
             Effect::StealthIfTargetBurnsBlood { blood, stealth } => {

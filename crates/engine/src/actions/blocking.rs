@@ -1002,6 +1002,7 @@ impl Engine {
                             cards::Requirement::AttemptingSectIn(s) => {
                                 st.sect_of(m).is_some_and(|x| s.contains(&x))
                             }
+                            cards::Requirement::AttemptingVampire => v.is_vampire(),
                             cards::Requirement::NotFirstActionOfPhase => st.phase_actions >= 2,
                             cards::Requirement::IsPolitical => political,
                             _ => true,
@@ -1056,6 +1057,8 @@ impl Engine {
                         || ab
                             .requires
                             .contains(&cards::Requirement::AnyAttemptNeedsIntercept))
+                    && (!ab.requires.contains(&cards::Requirement::AttemptingVampire)
+                        || st.minions[m.index()].is_vampire())
             }) {
                 let per_use: u8 = ab
                     .effects
