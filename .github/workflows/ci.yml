@@ -15,6 +15,11 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: sdk/ts/package-lock.json
       - run: cargo fmt --all --check
       - run: cargo clippy --all-targets --profile ci -- -D warnings
       - run: cargo clippy -p zero-vtes-engine --features export --all-targets --profile ci -- -D warnings
@@ -25,3 +30,7 @@ jobs:
       - run: cargo test -p zero-vtes-engine --features export --profile ci --test export
       - run: python3 scripts/gen_ts.py --check crates/api/protocol.ts
       - run: python3 scripts/rulings_v5.py --check data/rulings-v5.csv
+      - run: npm ci --prefix sdk/ts
+      - run: npm run check --prefix sdk/ts
+      - run: cargo build -p zvtes-server --profile ci
+      - run: npm test --prefix sdk/ts

@@ -25,5 +25,4 @@ goes in `board/<slug>.md`, deleted with the line.
 
 Board changes ride the commit that earns them.
 
-- **Reference TypeScript client (`sdk/ts/` `@krcg/zvtes-client`)**: create the monorepo `sdk/ts/` package re-exporting `crates/api/protocol.ts` with typed HTTP/WS session, claim, reconnect, and command helpers, wired into `mise.toml` and CI as the shared foundation for Stage 2A `web/` and external platforms. Done when `tsc --strict` and integration tests against a local `zvtes-server` pass in `mise run test` / CI. Docs: `docs/protocol.md`, `docs/operations.md`, `docs/index.md`.
 - **Bounded Succubus Club upstream re-cut & PR**: re-cut cleanly onto SC `origin/dev` (`docs/platforms/sc.md`), extract `CardGO.vue` chips into `<EngineCardChips/>`, replace inline `GameType.Engine` checks with `useEngineMode()` / `useUIFeatures`, and prepare the upstream PR to Thomas (owner approves before opening the PR). Done when `../succubus-club` checks (`vue-tsc`, `eslint`, `prettier`) pass on the clean re-cut and the PR draft is ready for owner sign-off. Docs: `docs/platforms/sc.md`.

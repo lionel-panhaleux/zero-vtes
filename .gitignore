@@ -9,3 +9,5 @@ data/server-records/
 data/sweeps/
 /.worktrees/
 /.claude/
+node_modules/
+/sdk/ts/dist

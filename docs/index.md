@@ -30,7 +30,8 @@ on a date, recurrence, or outside trigger sits in [`../WATCH.md`](../WATCH.md).
   conventional, adding cards, comment policy (§5), and reference by mechanism
   (§6).
 - [`protocol.md`](protocol.md) — wire contract between `zvtes-server` and
-  clients (semver; embedded in `crates/api/openapi.json`).
+  clients (semver; embedded in `crates/api/openapi.json`; reference
+  TypeScript client in `sdk/ts/`, `@krcg/zvtes-client`).
 - [`online-plan.md`](online-plan.md) — authoritative server architecture on
   `engine.krcg.org`, crate boundaries, Postgres records, weights, and deploy.
 - [`bot-v2.md`](bot-v2.md) — Bot v2 root-cause diagnosis, `B1`–`B5` neural and

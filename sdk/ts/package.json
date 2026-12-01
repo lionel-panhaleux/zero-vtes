@@ -1,0 +1,29 @@
+{
+  "name": "@krcg/zvtes-client",
+  "version": "3.1.0",
+  "description": "Reference TypeScript client for the zero-vtes authoritative VTES rules engine server (engine.krcg.org)",
+  "type": "module",
+  "license": "MIT",
+  "exports": {
+    ".": {
+      "types": "./dist/sdk/ts/src/index.d.ts",
+      "import": "./dist/sdk/ts/src/index.js"
+    }
+  },
+  "types": "./dist/sdk/ts/src/index.d.ts",
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "check": "tsc -p tsconfig.json && tsc -p tsconfig.test.json",
+    "test": "tsc -p tsconfig.json && node --test tests/*.test.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "typescript": "^5.8.0"
+  }
+}

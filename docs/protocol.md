@@ -21,7 +21,11 @@ anonymously, and kept two years to train and test the engine (§11).
 Version **3.1.0**. The types: the models of the
 [API reference](https://engine.krcg.org/docs), also as
 [JSON Schema](https://engine.krcg.org/schema.json) (2020-12) and
-[TypeScript](https://engine.krcg.org/protocol.ts).
+[TypeScript](https://engine.krcg.org/protocol.ts). A zero-dependency
+reference TypeScript client (`@krcg/zvtes-client`, `sdk/ts/`) re-exports the
+generated types and wraps the HTTP routes, one-time claim handshake,
+WebSocket session (`after` catch-up, auto-reconnect, `rate_limited` retry,
+`seat_taken` handling, `presence`, `feedback`), and typed commands.
 
 ## 1. Model
 

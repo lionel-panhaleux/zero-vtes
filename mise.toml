@@ -7,11 +7,12 @@ node = "24"
 uv = "latest"
 
 [tasks.test]
-description = "Run fast test suite (Rust ci profile skipping full random_games sweep + server + pytest + lint-check)"
+description = "Run fast test suite (Rust ci profile skipping full random_games sweep + server + pytest + ts-test + lint-check)"
 run = [
   "cargo test --profile ci -q -- --skip random_games",
   "cargo test -p zvtes-server --profile ci -q",
   "uv run pytest -q",
+  { task = "ts-test" },
   { task = "lint-check" },
 ]
 
@@ -36,14 +37,26 @@ run = [
 ]
 
 [tasks.gates]
-description = "Run wire-schema, card-AST export, rulings-ledger, window-matrix, digest-index, and docs-orphan checks"
+description = "Run wire-schema, card-AST export, sdk/ts check, rulings-ledger, window-matrix, digest-index, and docs-orphan checks"
 run = [
   { task = "schema-check" },
   { task = "defs-check" },
+  { task = "ts-check" },
   "python3 scripts/rulings_v5.py --check data/rulings-v5.csv",
   "python3 scripts/window_matrix.py --check data/window-matrix-reviewed.csv",
   "python3 scripts/digest_index.py --check",
   "python3 scripts/harness.py orphans",
+]
+
+[tasks.ts-check]
+description = "Type-check and build sdk/ts (@krcg/zvtes-client) with tsc --strict"
+run = "npm run check --prefix sdk/ts"
+
+[tasks.ts-test]
+description = "Build zvtes-server (ci profile) and run sdk/ts integration tests against it"
+run = [
+  "cargo build -p zvtes-server --profile ci",
+  "npm test --prefix sdk/ts",
 ]
 
 [tasks.defs-check]

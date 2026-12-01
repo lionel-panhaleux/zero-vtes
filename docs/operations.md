@@ -51,6 +51,13 @@ Before calling work done (`/ship` step 4), run `mise run test` and
   -q` (verifies `data/defs.json` and `data/defs.schema.json` match the engine
   definitions and validates every `LIBRARY`/`CRYPT` card against the JSON
   Schema; regenerate with `--write`).
+- **TypeScript client (`mise run ts-check` / `mise run ts-test`)**:
+  `npm ci --prefix sdk/ts` installs `sdk/ts` dev dependencies once;
+  `npm run check --prefix sdk/ts` builds `@krcg/zvtes-client` and
+  type-checks `src/` and `tests/` with `tsc --strict` (re-exporting
+  `crates/api/protocol.ts`); `mise run ts-test` builds `zvtes-server`
+  (`ci` profile) and runs `npm test --prefix sdk/ts` against an ephemeral
+  local server.
 - **Domain ledgers & docs (`mise run gates` / `mise run stale`)**:
   `python3 scripts/rulings_v5.py --check data/rulings-v5.csv`,
   `python3 scripts/window_matrix.py --check data/window-matrix-reviewed.csv`,

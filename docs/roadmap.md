@@ -29,8 +29,6 @@ table (`zvtes-web` v1)**, keeping `Stage 1` trimmed to the exact enablers those
 two and the bounded Succubus Club upstream pass depend on:
 
 1. **Immediate queue (`BOARD.md`, in order)**:
-   - Reference TypeScript client (`sdk/ts/` `@krcg/zvtes-client`) feeding
-     `zvtes-web` v1.
    - Bounded Succubus Club upstream re-cut & PR to Thomas (owner approval
      before opening the PR).
 2. **Stage 2A + 2B in parallel**:
@@ -150,8 +148,9 @@ Do not build any of the following without an explicit owner decision:
   1. **Shipped**: canonical card AST export (`data/defs.json` +
      `data/defs.schema.json`, generated and `--check`ed via
      `mise run defs-check`).
-  2. **Now**: reference TypeScript client in monorepo `sdk/ts/`
-     (`@krcg/zvtes-client`, shared with `web/`).
+  2. **Shipped**: reference TypeScript client in monorepo `sdk/ts/`
+     (`@krcg/zvtes-client`, re-exporting `crates/api/protocol.ts` and shared
+     with `web/`).
   3. **Deferred**: single-game Python/Rust SDK (`Game` wrapper with `.clone()`,
      `.step()`, and YAML/dict scenario builder) alongside `GamePool`, and
      `zvtes` MCP server.
