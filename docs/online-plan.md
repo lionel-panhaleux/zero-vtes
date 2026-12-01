@@ -76,6 +76,8 @@ commands stay off their dependencies.
   records and their reading (`replay.rs`), training starts from records
   (`start.rs`). Entrypoints `Game::handle_all(seat, In) -> Delivery` (pushing
   redacted updates to every interactive seat and the public spectator stream),
+  `Game::disconnect(seat) -> Delivery` (emitting `3.1.0` seat presence
+  notifications to other joined seats and spectators),
   `Game::spectator_join(after) -> Vec<Out>`, and single-seat wrapper
   `Game::handle(seat, In) -> Vec<Out>`; an injected `Clock`; a step budget (an
   engine loop ends the game `engine_error`, recorded); a panic caught per
@@ -175,10 +177,12 @@ bot-only games; returns one-time per-seat `claim` codes and a
 `spectator_token`), `POST /games/{id}/claim` (redeems a claim once for a
 private seat token), the game's WebSocket (first frame `join {token}`
 with a claimed seat token or `spectator_token`; live push across all
-connected seats and optional `spectator_delay` buffering for spectators),
-its record, the admin routes (protocol §10). Each live game runs on its
-own thread, reached by a channel; the record and claimed token hashes
-(`game_tokens`) stream to the store as the game goes.
+connected seats, `3.1.0` seat connect/disconnect `presence` notifications on
+socket attach/detach without flickering across `seat_taken` takeovers, and
+optional `spectator_delay` buffering for spectators), its record, the admin
+routes (protocol §10). Each live game runs on its own thread, reached by a
+channel; the record and claimed token hashes (`game_tokens`) stream to the
+store as the game goes.
 Its configuration, from the environment, is `crates/server/src/main.rs`'s
 header: live games (64), games an hour per address, the idle timeout,
 the time limit, commands a second, the page origins (empty: any, as

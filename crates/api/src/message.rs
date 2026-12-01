@@ -45,6 +45,11 @@ pub enum Message {
     Noted {
         decision: DecisionNo,
     },
+    /// An interactive seat connected or disconnected (docs/protocol.md §5).
+    Presence {
+        seat: Seat,
+        connected: bool,
+    },
 }
 
 /// The answer to `join`.
@@ -78,6 +83,9 @@ pub struct SeatInfo {
     /// The bot profile; absent for a human or external agent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bot: Option<String>,
+    /// Whether an interactive seat is currently connected; absent for a bot.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub connected: Option<bool>,
 }
 
 /// One interactive seat's one-time claim code (`POST /games`).

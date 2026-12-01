@@ -18,7 +18,7 @@ is created by one request, each interactive seat claims its own private
 token once, and each plays over a WebSocket. Every game is recorded,
 anonymously, and kept two years to train and test the engine (§11).
 
-Version **3.0.0**. The types: the models of the
+Version **3.1.0**. The types: the models of the
 [API reference](https://engine.krcg.org/docs), also as
 [JSON Schema](https://engine.krcg.org/schema.json) (2020-12) and
 [TypeScript](https://engine.krcg.org/protocol.ts).
@@ -130,6 +130,14 @@ client                                  host
   client receiving it must not join again from there (another tab or
   device has the seat). A refreshed page wins over a socket the host has
   not yet seen die.
+- While a game is live, connecting, disconnecting, or reconnecting an
+  interactive seat (`human` or `external_agent`) emits a numbered
+  `presence` message (`{seat, connected}`) to every other joined
+  interactive seat and spectator (buffered under `spectator_delay` when
+  set). A seat never receives `presence` for itself, replacing a live
+  socket on the same seat (`seat_taken`) emits no disconnect, and
+  `joined.seats[].connected` reports each interactive seat's current
+  connection state (absent for bots).
 - A command accepted has no reply of its own: its effect comes as
   events (an `answer` as an `events` message starting with `decided`);
   but `feedback`, answered `noted`. A refused command changes nothing
@@ -277,11 +285,12 @@ A JSON object with `seq`, `reply_to`? and a `type`:
 
 | `type` | Fields |
 |---|---|
-| `joined` | `protocol`, `engine` (commit), `game`, `seat` (`null` for a spectator), `spectator` (`true` for a spectator), `seats` (`name`, `kind`: `human` / `bot` / `external_agent`, `bot` profile), `settings`, `idle_timeout`, `view` |
+| `joined` | `protocol`, `engine` (commit), `game`, `seat` (`null` for a spectator), `spectator` (`true` for a spectator), `seats` (`name`, `kind`: `human` / `bot` / `external_agent`, `bot` profile, `connected`? for interactive seats), `settings`, `idle_timeout`, `view` |
 | `events` | `events`: one step — a decision taken and what it did until the next — or the engine's run before a decision or the end (§9); `view` after a step when `views` is `steps` |
 | `decision` | `decision`, `seat`, `window`, `source`?, `purpose`?, `about`?, `due`?, `options`, `undo`, `allocation`?, `votes`?, `view`; `prompt` with `text` |
 | `over` | `vp_halves` (per seat), `winner`? (the most VPs, at least 2, alone), `reason` (`{"type": …}`: `last_standing`, `time_limit`, `humans_ousted`, `abandoned` + `seat`, `engine_error`; in a record only, `server_restart`), `view` |
 | `noted` | `decision`: the seat's `feedback` recorded, at that decision (`reply_to` its `id`) |
+| `presence` | `seat`, `connected`: an interactive seat connected (`true`) or disconnected (`false`), sent to other joined interactive seats and spectators while the game is live |
 | `error` | `error`: `stale` (+ `expected`), `not_your_turn`, `option` (+ `index`), `card` (+ `id`: a `name_card` answer without a library card of the host's, or a card sent with another option), `no_undo`, `allocation` (+ `reason`: `none`, `length`, `total`, `cap`, `min_nonzero`), `no_votes`, `over`, `not_joined`, `malformed` (+ `reason`), `rate_limited`, `seat_taken` |
 
 `window` is a stable id (`minion_phase`, `action_block`, `combat_strike`,

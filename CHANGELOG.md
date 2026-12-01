@@ -6,6 +6,20 @@ server runs.
 `python3 scripts/schema_compat.py` lists what a schema change adds or
 removes; its `--check` fails a removal without a major version.
 
+## 3.1.0
+
+Additive seat presence notifications for multi-human tables and spectators (no
+field or id removed):
+
+- `Message::Presence` (`{"type": "presence", "seat", "connected"}`): numbered
+  notification emitted to other joined interactive seats and spectators
+  whenever an interactive seat connects, disconnects, or reconnects while the
+  game is live (never sent to the seat itself, never flickered across
+  `seat_taken` socket takeovers, omitted after `over`, and delayed alongside
+  events when `spectator_delay` is set).
+- `SeatInfo.connected`: optional boolean on `joined.seats[]` reporting each
+  interactive seat's current connection state (absent for bots).
+
 ## 3.0.0
 
 Breaking major release for multi-human Engine-as-a-Service, redaction

@@ -741,3 +741,426 @@ fn multi_human_external_agent_spectator_and_stops_contract() {
     assert_eq!(rec.spec.seats[0].name, "human");
     assert_eq!(rec.spec.seats[1].name, "external_agent");
 }
+
+/// 3.1.0 seat presence notifications: connect, disconnect, `after` and fresh
+/// reconnects, idempotency, post-resume accuracy, and post-over suppression,
+/// all schema-valid and without leaking hidden state or self-presence.
+#[test]
+fn seat_presence_connect_disconnect_reconnect_without_hidden_leaks() {
+    use std::collections::BTreeMap;
+    use zvtes_api::ids::SeatKind;
+    use zvtes_host::Recipient;
+
+    let decks = zvtes_host::catalog();
+    let spec = GameSpec {
+        seed: Some(zvtes_api::format_seed(0x0003_0001_0000_0042)),
+        time_limit: Some(20),
+        spectator_delay: None,
+        client: Some("presence-test".into()),
+        seats: vec![
+            SeatSpec {
+                name: "Alice".into(),
+                deck: decks[0].1.clone(),
+                player: Player::Human {
+                    settings: Settings::default(),
+                },
+            },
+            SeatSpec {
+                name: "BotClient".into(),
+                deck: decks[1].1.clone(),
+                player: Player::ExternalAgent {
+                    settings: Settings::default(),
+                },
+            },
+            SeatSpec {
+                name: "Wall".into(),
+                deck: decks[2].1.clone(),
+                player: Player::Bot {
+                    profile: "wall".into(),
+                },
+            },
+            SeatSpec {
+                name: "Aggro".into(),
+                deck: decks[3].1.clone(),
+                player: Player::Bot {
+                    profile: "aggro_bleed".into(),
+                },
+            },
+        ],
+    };
+
+    let out_schema = schema("Out");
+    let mut g = Game::new(
+        "pres1".into(),
+        spec,
+        &NoBots,
+        Box::new(Ticks(Default::default())),
+    )
+    .unwrap();
+    let mut seqs: BTreeMap<Recipient, u64> = BTreeMap::new();
+
+    let check_view = |r: Recipient, v: &zvtes_api::TableView| {
+        let viewer = match r {
+            Recipient::Seat(s) => Some(s),
+            Recipient::Spectator => None,
+        };
+        assert_eq!(v.viewer, viewer, "{r:?} view viewer mismatch");
+        for s in &v.seats {
+            if viewer == Some(s.seat) {
+                continue;
+            }
+            assert!(
+                s.hand.iter().all(|c| c.id.is_none() && c.copy.is_none()),
+                "{r:?} leaked seat {} hand",
+                s.seat
+            );
+            assert!(
+                s.library.iter().all(|c| c.id.is_none() && c.copy.is_none()),
+                "{r:?} leaked seat {} library",
+                s.seat
+            );
+            assert!(
+                s.crypt.iter().all(|c| c.id.is_none() && c.copy.is_none()),
+                "{r:?} leaked seat {} crypt",
+                s.seat
+            );
+            assert!(
+                s.research
+                    .iter()
+                    .all(|c| c.id.is_none() && c.copy.is_none()),
+                "{r:?} leaked seat {} research",
+                s.seat
+            );
+            for u in &s.uncontrolled {
+                if !u.banished {
+                    assert!(
+                        u.card.id.is_none() && u.card.copy.is_none(),
+                        "{r:?} leaked seat {} uncontrolled slot",
+                        s.seat
+                    );
+                }
+            }
+            for m in s.minions() {
+                assert!(
+                    m.stored.iter().all(|c| c.id.is_none() && c.copy.is_none()),
+                    "{r:?} leaked seat {} stored cards",
+                    s.seat
+                );
+            }
+        }
+    };
+
+    let validate = |seqs: &mut BTreeMap<Recipient, u64>,
+                    strict_zero: bool,
+                    delivery: &BTreeMap<Recipient, Vec<Out>>| {
+        use zvtes_api::event::EventKind;
+        for (&r, outs) in delivery {
+            for o in outs {
+                let val = serde_json::to_value(o).unwrap();
+                if let Some(err) = out_schema.iter_errors(&val).next() {
+                    panic!("{r:?} invalid Out: {err} at {}", err.instance_path);
+                }
+                if !(r == Recipient::Spectator && matches!(o.message, Message::Joined(_))) {
+                    match seqs.get_mut(&r) {
+                        Some(prev) => {
+                            assert_eq!(o.seq, *prev + 1, "{r:?} non-monotonic seq");
+                            *prev = o.seq;
+                        }
+                        None => {
+                            if strict_zero {
+                                assert_eq!(o.seq, 1, "{r:?} first seq must be 1");
+                            } else {
+                                assert!(o.seq > 0, "{r:?} resumed seq must be > 0");
+                            }
+                            seqs.insert(r, o.seq);
+                        }
+                    }
+                }
+                match &o.message {
+                    Message::Joined(j) => check_view(r, &j.view),
+                    Message::Decision(d) => {
+                        assert_eq!(r, Recipient::Seat(d.seat), "Decision leaked to {r:?}");
+                        check_view(r, &d.view);
+                    }
+                    Message::Events { events, view } => {
+                        if let Some(v) = view {
+                            check_view(r, v);
+                        }
+                        for ev in events {
+                            match &ev.kind {
+                                EventKind::AutoPassed { seat, .. } => {
+                                    assert_eq!(r, Recipient::Seat(*seat), "AutoPassed leaked");
+                                }
+                                EventKind::Looked { .. } => {
+                                    assert_ne!(r, Recipient::Spectator, "Looked leaked");
+                                }
+                                _ => {}
+                            }
+                        }
+                    }
+                    Message::Over(over) => check_view(r, &over.view),
+                    Message::Presence { seat, .. } => {
+                        assert_ne!(
+                            r,
+                            Recipient::Seat(*seat),
+                            "seat {seat} must not receive its own presence"
+                        );
+                    }
+                    Message::Error(e) => panic!("{r:?} unexpected error: {e:?}"),
+                    Message::Noted { .. } => {}
+                }
+            }
+        }
+    };
+
+    // Unjoined `after: Some(0)` must fall through to a full `Joined`.
+    let spec_join = g.spectator_join(Some(0));
+    validate(
+        &mut seqs,
+        true,
+        &BTreeMap::from([(Recipient::Spectator, spec_join.clone())]),
+    );
+    let Message::Joined(sj) = &spec_join[0].message else {
+        panic!("expected spectator Joined");
+    };
+    assert_eq!(
+        sj.seats
+            .iter()
+            .map(|s| (s.kind, s.connected))
+            .collect::<Vec<_>>(),
+        vec![
+            (SeatKind::Human, Some(false)),
+            (SeatKind::ExternalAgent, Some(false)),
+            (SeatKind::Bot, None),
+            (SeatKind::Bot, None),
+        ]
+    );
+
+    let d0 = g.handle_all(
+        0,
+        cmd(Command::Join {
+            token: None,
+            after: Some(0),
+        }),
+    );
+    validate(&mut seqs, true, &d0);
+    assert!(!d0.contains_key(&Recipient::Seat(1)));
+    let Message::Joined(j0) = &d0[&Recipient::Seat(0)][0].message else {
+        panic!("expected seat 0 Joined");
+    };
+    assert_eq!(j0.seats[0].connected, Some(true));
+    assert_eq!(j0.seats[1].connected, Some(false));
+    assert_eq!(j0.seats[2].connected, None);
+    assert_eq!(
+        d0[&Recipient::Spectator][0].message,
+        Message::Presence {
+            seat: 0,
+            connected: true
+        }
+    );
+
+    let d1 = g.handle_all(
+        1,
+        cmd(Command::Join {
+            token: None,
+            after: Some(0),
+        }),
+    );
+    validate(&mut seqs, true, &d1);
+    let Message::Joined(j1) = &d1[&Recipient::Seat(1)][0].message else {
+        panic!("expected seat 1 Joined");
+    };
+    assert_eq!(j1.seats[0].connected, Some(true));
+    assert_eq!(j1.seats[1].connected, Some(true));
+    for r in [Recipient::Seat(0), Recipient::Spectator] {
+        assert_eq!(d1[&r].len(), 1, "{r:?} should get only Presence");
+        assert_eq!(
+            d1[&r][0].message,
+            Message::Presence {
+                seat: 1,
+                connected: true
+            }
+        );
+    }
+
+    let disc1 = g.disconnect(1);
+    validate(&mut seqs, true, &disc1);
+    assert!(!disc1.contains_key(&Recipient::Seat(1)));
+    for r in [Recipient::Seat(0), Recipient::Spectator] {
+        assert_eq!(disc1[&r].len(), 1);
+        assert_eq!(
+            disc1[&r][0].message,
+            Message::Presence {
+                seat: 1,
+                connected: false
+            }
+        );
+    }
+    assert!(g.disconnect(1).is_empty(), "disconnect is idempotent");
+    assert!(g.disconnect(2).is_empty(), "bot disconnect is a no-op");
+
+    let seq0_before = seqs[&Recipient::Seat(0)];
+    let seq1_before = seqs[&Recipient::Seat(1)];
+    let disc0 = g.disconnect(0);
+    validate(&mut seqs, true, &disc0);
+    assert!(!disc0.contains_key(&Recipient::Seat(0)));
+    assert_eq!(
+        disc0[&Recipient::Seat(1)][0].message,
+        Message::Presence {
+            seat: 0,
+            connected: false
+        }
+    );
+    let reconn0 = g.handle_all(
+        0,
+        cmd(Command::Join {
+            token: None,
+            after: Some(seq0_before),
+        }),
+    );
+    validate(&mut seqs, true, &reconn0);
+    assert!(
+        reconn0[&Recipient::Seat(0)].is_empty(),
+        "seat 0 missed nothing and must not receive its own presence"
+    );
+    assert_eq!(
+        reconn0[&Recipient::Seat(1)][0].message,
+        Message::Presence {
+            seat: 0,
+            connected: true
+        }
+    );
+    assert_eq!(
+        reconn0[&Recipient::Spectator][0].message,
+        Message::Presence {
+            seat: 0,
+            connected: true
+        }
+    );
+
+    let reconn1 = g.handle_all(
+        1,
+        cmd(Command::Join {
+            token: None,
+            after: Some(seq1_before),
+        }),
+    );
+    let r1_catchup = &reconn1[&Recipient::Seat(1)];
+    assert_eq!(r1_catchup.len(), 2);
+    let mut catchup_seqs = BTreeMap::from([(Recipient::Seat(1), seq1_before)]);
+    validate(
+        &mut catchup_seqs,
+        false,
+        &BTreeMap::from([(Recipient::Seat(1), r1_catchup.clone())]),
+    );
+    assert_eq!(
+        r1_catchup[0].message,
+        Message::Presence {
+            seat: 0,
+            connected: false
+        }
+    );
+    assert_eq!(
+        r1_catchup[1].message,
+        Message::Presence {
+            seat: 0,
+            connected: true
+        }
+    );
+    let reconn1_others: BTreeMap<_, _> = reconn1
+        .iter()
+        .filter(|(&r, _)| r != Recipient::Seat(1))
+        .map(|(&r, v)| (r, v.clone()))
+        .collect();
+    validate(&mut seqs, true, &reconn1_others);
+    for r in [Recipient::Seat(0), Recipient::Spectator] {
+        assert_eq!(reconn1_others[&r].len(), 1);
+        assert_eq!(
+            reconn1_others[&r][0].message,
+            Message::Presence {
+                seat: 1,
+                connected: true
+            }
+        );
+    }
+
+    let dup = g.handle_all(
+        1,
+        cmd(Command::Join {
+            token: None,
+            after: None,
+        }),
+    );
+    validate(&mut seqs, true, &dup);
+    assert!(!dup.contains_key(&Recipient::Seat(0)));
+    assert!(!dup.contains_key(&Recipient::Spectator));
+
+    let disc0_again = g.disconnect(0);
+    validate(&mut seqs, true, &disc0_again);
+    let fresh0 = g.handle_all(
+        0,
+        cmd(Command::Join {
+            token: None,
+            after: None,
+        }),
+    );
+    validate(&mut seqs, true, &fresh0);
+    assert!(matches!(
+        fresh0[&Recipient::Seat(0)][0].message,
+        Message::Joined(_)
+    ));
+    for r in [Recipient::Seat(1), Recipient::Spectator] {
+        assert_eq!(fresh0[&r].len(), 1);
+        assert_eq!(
+            fresh0[&r][0].message,
+            Message::Presence {
+                seat: 0,
+                connected: true
+            }
+        );
+    }
+
+    let mut resumed = Game::resume(
+        "pres1".into(),
+        g.record(),
+        &NoBots,
+        Box::new(Ticks(Default::default())),
+    )
+    .unwrap();
+    let mut resumed_seqs = BTreeMap::new();
+    let rj0 = resumed.handle_all(
+        0,
+        cmd(Command::Join {
+            token: None,
+            after: None,
+        }),
+    );
+    validate(&mut resumed_seqs, false, &rj0);
+    let Message::Joined(resumed_j0) = &rj0[&Recipient::Seat(0)][0].message else {
+        panic!("expected resumed Joined for seat 0");
+    };
+    assert_eq!(resumed_j0.seats[0].connected, Some(true));
+    assert_eq!(resumed_j0.seats[1].connected, Some(false));
+    assert!(!rj0.contains_key(&Recipient::Seat(1)));
+    let rj1 = resumed.handle_all(
+        1,
+        cmd(Command::Join {
+            token: None,
+            after: None,
+        }),
+    );
+    validate(&mut resumed_seqs, false, &rj1);
+    assert_eq!(
+        rj1[&Recipient::Seat(0)][0].message,
+        Message::Presence {
+            seat: 1,
+            connected: true
+        }
+    );
+
+    let over = g.handle_all(0, cmd(Command::Leave));
+    validate(&mut seqs, true, &over);
+    assert!(g.is_over());
+    assert!(g.disconnect(0).is_empty());
+    assert!(g.disconnect(1).is_empty());
+}

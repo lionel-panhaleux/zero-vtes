@@ -29,8 +29,6 @@ table (`zvtes-web` v1)**, keeping `Stage 1` trimmed to the exact enablers those
 two and the bounded Succubus Club upstream pass depend on:
 
 1. **Immediate queue (`BOARD.md`, in order)**:
-   - `3.1.0` seat disconnect/reconnect presence events (bundled with `3.0.0`
-     into one deploy when the owner gives the word).
    - Exported card AST (`defs.json` + JSON Schema) feeding Bot v2 `B1`.
    - Reference TypeScript client (`sdk/ts/` `@krcg/zvtes-client`) feeding
      `zvtes-web` v1.
@@ -142,7 +140,9 @@ Do not build any of the following without an explicit owner decision:
   Advantage* in `docs/protocol.md` §8 plus per-seat **Window Stops / Auto-Pass
   preferences**.
 - **Live table sync primitives (`3.x` additive)**:
-  - **Now (`3.1.0`)**: seat disconnect/reconnect presence events.
+  - **Shipped (`3.1.0`, bundled with `3.0.0` at deploy)**: seat
+    connect/disconnect/reconnect `presence` notifications and
+    `joined.seats[].connected`.
   - **Deferred (when multi-human / async play is pulled in)**: optional action
     timers, multiplayer consent undo (`propose_undo`), host/timeout recovery
     (`replace_seat_with_bot`), and optional stateless REST/webhook hooks for

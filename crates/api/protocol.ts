@@ -1,6 +1,6 @@
-/* zvtes protocol 3.0.0 (docs/protocol.md): generated from
+/* zvtes protocol 3.1.0 (docs/protocol.md): generated from
  * crates/api/schema.json by scripts/gen_ts.py, do not edit. */
-export const PROTOCOL_VERSION = '3.0.0'
+export const PROTOCOL_VERSION = '3.1.0'
 
 /**
  * A command as sent: an optional client id, echoed by an `error` it
@@ -75,6 +75,11 @@ export type Out = {
     | {
         decision: number
         type: 'noted'
+    }
+    | {
+        connected: boolean
+        seat: number
+        type: 'presence'
     }
 )
 
@@ -1660,6 +1665,8 @@ export type SeatClaim = {
 export type SeatInfo = {
     /** The bot profile; absent for a human or external agent. */
     bot?: string | null
+    /** Whether an interactive seat is currently connected; absent for a bot. */
+    connected?: boolean | null
     kind: SeatKind
     name: string
 }

@@ -98,6 +98,7 @@ struct ViewerState {
     seq: u64,
     sent: VecDeque<Out>,
     joined: bool,
+    connected: bool,
     resumed: bool,
     last_view: Option<TableView>,
     backlog: VecDeque<Told>,
@@ -119,6 +120,7 @@ impl ViewerState {
             seq: 0,
             sent: VecDeque::new(),
             joined: false,
+            connected: false,
             resumed: false,
             last_view: None,
             backlog: VecDeque::new(),
@@ -487,7 +489,7 @@ impl ViewerState {
                     tell_view(&mut o.view, known);
                 }
             }
-            Message::Error(_) | Message::Noted { .. } => {}
+            Message::Error(_) | Message::Noted { .. } | Message::Presence { .. } => {}
         }
     }
 
@@ -861,6 +863,7 @@ impl Game {
         g.t0 = record.started;
         for vs in g.viewers.values_mut() {
             vs.sent.clear();
+            vs.connected = false;
             vs.resumed = true;
         }
         g.spectator.sent.clear();
@@ -1053,7 +1056,7 @@ impl Game {
     /// incremental catch-up). Never mutates game state or reveals hidden zones.
     pub fn spectator_join(&mut self, after: Option<u64>) -> Vec<Out> {
         if let Some(after) = after {
-            if !self.spectator.resumed {
+            if self.spectator.joined && !self.spectator.resumed {
                 if let Some(rest) = self.spectator.resend(after) {
                     return rest;
                 }
@@ -1112,19 +1115,63 @@ impl Game {
         }
     }
 
+    /// Marks an interactive seat disconnected (its transport closed) and emits
+    /// a `presence` notification to other joined interactive seats and
+    /// spectators. Idempotent if the seat is not interactive, already
+    /// disconnected, or the game is over.
+    pub fn disconnect(&mut self, seat: Seat) -> Delivery {
+        let Some(vs) = self.viewers.get_mut(&seat) else {
+            return Delivery::new();
+        };
+        if !vs.connected {
+            return Delivery::new();
+        }
+        vs.connected = false;
+        let mut msgs = BTreeMap::new();
+        self.push_presence(seat, false, &mut msgs);
+        self.emit_all(None, msgs, true)
+    }
+
+    fn push_presence(
+        &self,
+        seat: Seat,
+        connected: bool,
+        msgs: &mut BTreeMap<Recipient, Vec<Message>>,
+    ) {
+        if self.over.is_some() || self.resuming.is_some() {
+            return;
+        }
+        for (&s, vs) in &self.viewers {
+            if s != seat && vs.joined && !vs.resumed {
+                msgs.entry(Recipient::Seat(s))
+                    .or_default()
+                    .push(Message::Presence { seat, connected });
+            }
+        }
+        if self.spectator.joined && !self.spectator.resumed {
+            msgs.entry(Recipient::Spectator)
+                .or_default()
+                .push(Message::Presence { seat, connected });
+        }
+    }
+
     fn seat_infos(&self) -> Vec<SeatInfo> {
         self.names
             .iter()
             .enumerate()
-            .map(|(i, name)| SeatInfo {
-                name: name.clone(),
-                kind: self.kinds[i],
-                bot: self
-                    .record
-                    .bots
-                    .iter()
-                    .find(|b| b.seat as usize == i)
-                    .map(|b| b.profile.clone()),
+            .map(|(i, name)| {
+                let seat = i as Seat;
+                SeatInfo {
+                    name: name.clone(),
+                    kind: self.kinds[i],
+                    bot: self
+                        .record
+                        .bots
+                        .iter()
+                        .find(|b| b.seat as usize == i)
+                        .map(|b| b.profile.clone()),
+                    connected: self.viewers.get(&seat).map(|vs| vs.connected),
+                }
             })
             .collect()
     }
@@ -1135,9 +1182,20 @@ impl Game {
         } = input.command
         {
             if let Some(vs) = self.viewers.get(&seat) {
-                if !vs.resumed {
+                if vs.joined && !vs.resumed {
                     if let Some(rest) = vs.resend(after) {
-                        let mut d = Delivery::new();
+                        let was_connected = vs.connected;
+                        self.viewers
+                            .get_mut(&seat)
+                            .expect("interactive seat")
+                            .connected = true;
+                        let mut d = if !was_connected {
+                            let mut msgs = BTreeMap::new();
+                            self.push_presence(seat, true, &mut msgs);
+                            self.emit_all(None, msgs, true)
+                        } else {
+                            Delivery::new()
+                        };
                         d.insert(Recipient::Seat(seat), rest);
                         return d;
                     }
@@ -1431,6 +1489,11 @@ impl Game {
     fn join(&mut self, seat: Seat, msgs: &mut BTreeMap<Recipient, Vec<Message>>) {
         let first_start = !self.started;
         let first_join = !self.viewers[&seat].joined;
+        let was_connected = self.viewers[&seat].connected;
+        self.viewers
+            .get_mut(&seat)
+            .expect("interactive seat")
+            .connected = true;
         let seats = self.seat_infos();
         let view = if first_start {
             let told = self.session.take_told();
@@ -1460,6 +1523,9 @@ impl Game {
                 vs.update_view(e, &self.decks, &self.names, req, struck, &told)
             }
         };
+        if !was_connected {
+            self.push_presence(seat, true, msgs);
+        }
         let settings = self.viewers[&seat].settings.clone();
         let entry = msgs.entry(Recipient::Seat(seat)).or_default();
         entry.push(Message::Joined(Joined {

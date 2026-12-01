@@ -31,6 +31,12 @@ pub enum Job {
         push: UnboundedSender<Vec<Out>>,
         input: In,
     },
+    /// Detaches a closing WebSocket if no newer socket has replaced it, and
+    /// emits a seat disconnect presence notification.
+    Disconnect {
+        seat: Seat,
+        mine: u64,
+    },
     /// Handles a seat command. When `reply` is `None`, all outputs (including
     /// `seat`'s) go through each seat's single ordered push channel.
     Command {
@@ -162,13 +168,22 @@ impl Handle {
     }
 
     /// Detaches a closing WebSocket's push channel if no newer socket has
-    /// replaced it.
+    /// replaced it, and notifies the game thread to emit disconnect presence.
     pub fn detach_seat(&self, seat: Seat, mine: u64) {
-        let mut seats = self.seats.lock().unwrap();
-        if let Some(slot) = seats.get_mut(&seat) {
-            if slot.push.as_ref().is_some_and(|(g, _)| *g == mine) {
-                slot.push = None;
+        let should_notify = {
+            let mut seats = self.seats.lock().unwrap();
+            match seats.get_mut(&seat) {
+                Some(slot) => {
+                    if slot.push.as_ref().is_some_and(|(g, _)| *g == mine) {
+                        slot.push = None;
+                    }
+                    *slot.joins.borrow() == mine
+                }
+                None => false,
             }
+        };
+        if should_notify {
+            let _ = self.jobs.send(Job::Disconnect { seat, mine });
         }
     }
 
@@ -538,6 +553,24 @@ fn run(
                 };
                 if attached {
                     let delivery = game.handle_all(seat, input);
+                    deliver(delivery, seats, spectator_tx);
+                }
+            }
+            Ok(Job::Disconnect { seat, mine }) => {
+                let is_latest = {
+                    let mut guard = seats.lock().unwrap();
+                    match guard.get_mut(&seat) {
+                        Some(slot) if *slot.joins.borrow() == mine => {
+                            if slot.push.as_ref().is_some_and(|(g, _)| *g == mine) {
+                                slot.push = None;
+                            }
+                            true
+                        }
+                        _ => false,
+                    }
+                };
+                if is_latest {
+                    let delivery = game.disconnect(seat);
                     deliver(delivery, seats, spectator_tx);
                 }
             }
@@ -955,7 +988,20 @@ mod tests {
             .unwrap();
         let o0 = push0.recv().await.unwrap();
         let o1 = push1.recv().await.unwrap();
-        let seq0 = o0.last().unwrap().seq;
+        let p0_s1 = push0.recv().await.unwrap();
+        assert_eq!(
+            p0_s1.len(),
+            1,
+            "seat 0 gets seat 1 connect presence: {p0_s1:?}"
+        );
+        assert_eq!(
+            p0_s1[0].message,
+            Message::Presence {
+                seat: s1,
+                connected: true
+            }
+        );
+        let seq0 = p0_s1.last().unwrap().seq;
         let seq1 = o1.last().unwrap().seq;
         let (active, d) = if let Some(d) = pending(&o0) {
             (s0, d)
@@ -1060,6 +1106,198 @@ mod tests {
         assert!(rh.join_seat(&crate::store::hash(&t0)).is_some());
         assert!(rh.join_seat(&crate::store::hash(&t1)).is_some());
         assert!(rh.is_spectator(&crate::store::hash(&created.spectator_token)));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    // Server presence boundary: seat connect/disconnect/reconnect delivers
+    // Presence notifications to other seats and spectators, never to self, and
+    // socket takeover (`SeatTaken`) never emits a spurious disconnect flicker.
+    #[tokio::test]
+    async fn seat_disconnect_reconnect_and_takeover_presence() {
+        let dir = std::env::temp_dir().join(format!("zvtes-presence-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let store = Store::open(None, dir.clone()).await;
+        let (put, rx) = tokio::sync::mpsc::unbounded_channel();
+        tokio::spawn(store.clone().run(rx));
+        let idle = Duration::from_secs(60);
+        let mut s = spec();
+        s.seats[1].player = Player::Human {
+            settings: Settings::default(),
+        };
+        let games = Games::default();
+        let created = start(&games, s, vec![None; 4], None, put.clone(), idle)
+            .await
+            .unwrap();
+        let id = created.game.clone();
+        let h = games.get(&id).unwrap();
+        let (s0, t0) = h.claim(&id, &created.seats[0].claim, &put).unwrap();
+        let (s1, t1) = h.claim(&id, &created.seats[1].claim, &put).unwrap();
+
+        let mut spec_rx = h.spectator_tx.subscribe();
+        let (tx, rx_spec) = oneshot::channel();
+        h.jobs
+            .send(Job::SpectatorJoin {
+                after: None,
+                reply: tx,
+            })
+            .unwrap();
+        let spec_join = rx_spec.await.unwrap();
+        assert!(matches!(
+            &spec_join[0].message,
+            Message::Joined(j) if j.seats[s0 as usize].connected == Some(false)
+                && j.seats[s1 as usize].connected == Some(false)
+        ));
+
+        let conn0 = h.join_seat(&crate::store::hash(&t0)).unwrap();
+        let conn1 = h.join_seat(&crate::store::hash(&t1)).unwrap();
+        let mut push0 = conn0.push_rx;
+        let mut push1 = conn1.push_rx;
+        h.jobs
+            .send(Job::Join {
+                seat: s0,
+                mine: conn0.mine,
+                push: conn0.push_tx,
+                input: In {
+                    id: None,
+                    command: Command::Join {
+                        token: Some(t0.clone()),
+                        after: None,
+                    },
+                },
+            })
+            .unwrap();
+        let o0 = push0.recv().await.unwrap();
+        let mut seq0 = o0.last().unwrap().seq;
+        let (_, spec_s0) = spec_rx.recv().await.unwrap();
+        assert_eq!(
+            spec_s0[0].message,
+            Message::Presence {
+                seat: s0,
+                connected: true
+            }
+        );
+
+        h.jobs
+            .send(Job::Join {
+                seat: s1,
+                mine: conn1.mine,
+                push: conn1.push_tx,
+                input: In {
+                    id: None,
+                    command: Command::Join {
+                        token: Some(t1.clone()),
+                        after: None,
+                    },
+                },
+            })
+            .unwrap();
+        let o1 = push1.recv().await.unwrap();
+        let seq1 = o1.last().unwrap().seq;
+        let p0_join = push0.recv().await.unwrap();
+        assert_eq!(p0_join.len(), 1);
+        assert_eq!(p0_join[0].seq, seq0 + 1);
+        assert_eq!(
+            p0_join[0].message,
+            Message::Presence {
+                seat: s1,
+                connected: true
+            }
+        );
+        seq0 = p0_join[0].seq;
+        let (_, spec_s1) = spec_rx.recv().await.unwrap();
+        assert_eq!(
+            spec_s1[0].message,
+            Message::Presence {
+                seat: s1,
+                connected: true
+            }
+        );
+
+        h.detach_seat(s1, conn1.mine);
+        let p0_disc = push0.recv().await.unwrap();
+        assert_eq!(p0_disc.len(), 1);
+        assert_eq!(p0_disc[0].seq, seq0 + 1);
+        assert_eq!(
+            p0_disc[0].message,
+            Message::Presence {
+                seat: s1,
+                connected: false
+            }
+        );
+        seq0 = p0_disc[0].seq;
+        let (_, spec_disc) = spec_rx.recv().await.unwrap();
+        assert_eq!(
+            spec_disc[0].message,
+            Message::Presence {
+                seat: s1,
+                connected: false
+            }
+        );
+
+        let conn1_re = h.join_seat(&crate::store::hash(&t1)).unwrap();
+        let mut push1_re = conn1_re.push_rx;
+        h.jobs
+            .send(Job::Join {
+                seat: s1,
+                mine: conn1_re.mine,
+                push: conn1_re.push_tx,
+                input: In {
+                    id: None,
+                    command: Command::Join {
+                        token: Some(t1.clone()),
+                        after: Some(seq1),
+                    },
+                },
+            })
+            .unwrap();
+        let p0_re = push0.recv().await.unwrap();
+        assert_eq!(p0_re.len(), 1);
+        assert_eq!(p0_re[0].seq, seq0 + 1);
+        assert_eq!(
+            p0_re[0].message,
+            Message::Presence {
+                seat: s1,
+                connected: true
+            }
+        );
+        let (_, spec_re) = spec_rx.recv().await.unwrap();
+        assert_eq!(
+            spec_re[0].message,
+            Message::Presence {
+                seat: s1,
+                connected: true
+            }
+        );
+        assert!(push1_re.try_recv().is_err(), "no self-presence on after");
+
+        // Displaced socket detaches before the replacement's Job::Join runs.
+        let conn1_takeover = h.join_seat(&crate::store::hash(&t1)).unwrap();
+        let mut push1_takeover = conn1_takeover.push_rx;
+        h.detach_seat(s1, conn1_re.mine);
+        h.jobs
+            .send(Job::Join {
+                seat: s1,
+                mine: conn1_takeover.mine,
+                push: conn1_takeover.push_tx,
+                input: In {
+                    id: None,
+                    command: Command::Join {
+                        token: Some(t1),
+                        after: None,
+                    },
+                },
+            })
+            .unwrap();
+        let joined_takeover = push1_takeover.recv().await.unwrap();
+        assert!(matches!(joined_takeover[0].message, Message::Joined(_)));
+        assert!(
+            push0.try_recv().is_err(),
+            "takeover must not flicker seat 0 presence"
+        );
+        assert!(
+            spec_rx.try_recv().is_err(),
+            "takeover must not flicker spectator presence"
+        );
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }

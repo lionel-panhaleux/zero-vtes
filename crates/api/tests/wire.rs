@@ -347,3 +347,50 @@ fn a_spec_defaults_a_human_seat_settings() {
     .unwrap();
     assert_eq!(legacy.seed, hex.seed);
 }
+
+#[test]
+fn presence_message_and_seat_info_roundtrip() {
+    for connected in [false, true] {
+        let m = Out {
+            seq: 9,
+            reply_to: None,
+            message: Message::Presence { seat: 1, connected },
+        };
+        let j = serde_json::to_value(&m).unwrap();
+        assert_eq!(
+            j,
+            json!({"seq": 9, "type": "presence", "seat": 1, "connected": connected})
+        );
+        assert_eq!(serde_json::from_value::<Out>(j).unwrap(), m);
+    }
+
+    let human = SeatInfo {
+        name: "Alice".into(),
+        kind: SeatKind::Human,
+        bot: None,
+        connected: Some(true),
+    };
+    let hj = serde_json::to_value(&human).unwrap();
+    assert_eq!(
+        hj,
+        json!({"name": "Alice", "kind": "human", "connected": true})
+    );
+    assert_eq!(serde_json::from_value::<SeatInfo>(hj).unwrap(), human);
+
+    let bot = SeatInfo {
+        name: "Bot 1".into(),
+        kind: SeatKind::Bot,
+        bot: Some("network".into()),
+        connected: None,
+    };
+    let bj = serde_json::to_value(&bot).unwrap();
+    assert_eq!(
+        bj,
+        json!({"name": "Bot 1", "kind": "bot", "bot": "network"})
+    );
+    assert_eq!(serde_json::from_value::<SeatInfo>(bj).unwrap(), bot);
+
+    // 3.0.0 SeatInfo without `connected` still deserializes cleanly.
+    let v30: SeatInfo = serde_json::from_value(json!({"name": "Old", "kind": "human"})).unwrap();
+    assert_eq!(v30.connected, None);
+}

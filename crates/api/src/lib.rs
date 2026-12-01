@@ -44,7 +44,7 @@ pub use view::TableView;
 
 /// The protocol's version (semver): a client checks the major in
 /// [`Joined::protocol`].
-pub const PROTOCOL_VERSION: &str = "3.0.0";
+pub const PROTOCOL_VERSION: &str = "3.1.0";
 
 /// The largest 53-bit bot sampling seed, 2^53 − 1: the most a JSON number
 /// holds exactly (`BotRecord::seed`).

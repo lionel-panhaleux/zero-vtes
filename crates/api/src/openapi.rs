@@ -71,7 +71,7 @@ fn version() -> Value {
                 },
             },
             "example": {
-                "protocol": "3.0.0", "engine": "331ce66d7d55",
+                "protocol": "3.1.0", "engine": "331ce66d7d55",
                 "profiles": ["aggro_bleed", "wall", "random", "network"],
                 "weights": "b9035931a5276ec68d7c8c03b516861df8502d475a670579b9615cdc6c870d65",
                 "limits": {"seats": [2, 5], "humans": [1, 5], "time_limit": 200,
