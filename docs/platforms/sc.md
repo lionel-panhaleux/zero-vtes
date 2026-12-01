@@ -87,16 +87,20 @@ owner when it is not the controller (Banishment).
 
 The re-cut (`engine-game`) gives SC files hooks only: `useEngineMode()` and
 `isEngineGame()` (`src/client/engine/mode.ts`), `useUIFeatures` flags
-(`manualControlsEnabled`, `automaticCostPaymentEnabled`,
-`autoReplaceCardsEnabled`), `<EngineCentral/>`, `<EngineCardChips/>`,
-`<EngineLog/>`, `<EngineReport/>`, and `<EngineNotice/>`; never
-`gameState.gameType == GameType.Engine` inline in SC files. The fork
-(`zero-vtes-engine`) tests `GameType.Engine` inline (about 25 places); a re-cut
-translates those tests into the hooks and keeps fork-only features (`DeckPanel`
-"Teach the bot" tab and fork GitHub issue links) off upstream SC. Its bots-only
-edition keeps SC's manual-play branches engine games no longer reach (free
-table, the non-engine side of those tests), so the fork stays close to upstream
-(owner, 2026-10-21).
+(`manualControlsEnabled`, `glowInPlayEnabled`, `automaticCostPaymentEnabled`,
+`autoReplaceCardsEnabled`), `<EngineCentral/>`, `<EngineCardChipsGO/>`, and
+`<EngineNotice/>`; never `gameState.gameType == GameType.Engine` inline in SC
+files. It minimizes changes to SC's existing interface: zero modifications to
+global/general layout or section placement, zero edits to SC's native log
+(engine-projected mutations are marked non-cancellable so `LogUndoButton` does
+not appear), smart proposals only (`opportunities: false`, no toggle button),
+and no debug full-options panel or fork-only features (`EngineReport.vue`,
+Export Replay, `fixedDeal`, `DeckPanel` "Teach the bot" tab, fork GitHub issue
+links). The fork (`zero-vtes-engine`) tests `GameType.Engine` inline (about 25
+places); a re-cut translates those tests into the hooks and keeps fork-only
+features off upstream SC. Its bots-only edition keeps SC's manual-play branches
+engine games no longer reach (free table, the non-engine side of those tests),
+so the fork stays close to upstream (owner, 2026-10-21).
 
 The fork reads the protocol's data, never its English: a pass's meaning
 from its `effects`, an ability from its `apart`, a terms answer by
@@ -166,7 +170,7 @@ fork (owner, 2026-10-24).
 | Branch | Where | What |
 |---|---|---|
 | `zero-vtes-engine` | fork (public, its default branch) | the bots-only edition: the source of `sc-bot.krcg.org`, where the owner plays; every fix lands here first |
-| `engine-game` | local branch (not pushed; PR #285 target) | clean 6-commit upstream re-cut onto SC `origin/dev` (`16d50570`, 1.2.0): game type + flags; server client (protocol `3.1.0`); projection/driver/log/stacks; central box + engine log; table interaction + `<EngineCardChips/>`; controls, report, notice + menu entry |
+| `engine-game` | local branch (not pushed; PR #285 target) | minimal 6-commit upstream re-cut onto SC `origin/dev` (`16d50570`, 1.2.0): game type + flags; server client (protocol `3.1.0`); projection/driver/gestures/interaction (native SC log untouched); central box (no debug fallback); table interaction + `<EngineCardChipsGO/>`; controls, notice + menu entry (smart proposals only, zero layout CSS changes) |
 
 `zero-vtes-engine` and `engine-game` diverge by design: later fork fixes are
 translated into the re-cut's hook-only structure rather than rebased.
@@ -180,7 +184,7 @@ The open ones; what the closed taught is in "How he reviews".
 
 | # | Branch | State | Asked of Thomas | Reactions |
 |---|---|---|---|---|
-| 285 | engine-game | open on `dev` (re-cut ready locally on `origin/dev` `16d50570`, awaiting owner sign-off to push/update) | counted-marker chips extracted out of `CardGO.vue` into `<EngineCardChips/>`; hooks only via `useEngineMode()` / `useUIFeatures` | tried the original cut (CORS fixed same day); settled outside the PR that the fork goes out on its own (2026-10-21) |
+| 285 | engine-game | open on `dev` (minimal re-cut ready locally on `origin/dev` `16d50570`, awaiting owner sign-off to push/update) | counted-marker chips extracted out of `CardGO.vue` into `<EngineCardChipsGO/>`; hooks only via `useEngineMode()` / `useUIFeatures`; zero layout/log changes, smart proposals only | tried the original cut (CORS fixed same day); settled outside the PR that the fork goes out on its own (2026-10-21) |
 
 The re-cut's 6 commits carry `Co-Authored-By` trailers; nothing is pushed or
 posted to PR #285 without the owner's word.
