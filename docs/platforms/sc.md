@@ -170,7 +170,7 @@ fork (owner, 2026-10-24).
 | Branch | Where | What |
 |---|---|---|
 | `zero-vtes-engine` | fork (public, its default branch) | the bots-only edition: the source of `sc-bot.krcg.org`, where the owner plays; every fix lands here first |
-| `engine-game` | fork (`26dc3aa7`, PR #285 target) | minimal 6-commit upstream re-cut onto SC `origin/dev` (`16d50570`, 1.2.0): game type + flags; server client (protocol `3.1.0`); projection/driver/gestures/interaction (native SC log untouched); central box (no debug fallback); table interaction + `<EngineCardChipsGO/>`; controls, notice + menu entry (smart proposals only, zero layout CSS changes) |
+| `engine-game` | fork (`c8833e19`, PR #285 target) | minimal 6-commit upstream re-cut onto SC `origin/dev` (`16d50570`, 1.2.0): game type + flags; server client (protocol `3.1.0`); projection/driver/gestures/interaction (native SC log untouched); central box (no debug fallback); table interaction + `<EngineCardChipsGO/>`; controls, notice + menu entry (smart proposals only, zero layout CSS changes) |
 
 `zero-vtes-engine` and `engine-game` diverge by design: later fork fixes are
 translated into the re-cut's hook-only structure rather than rebased.
@@ -184,7 +184,7 @@ The open ones; what the closed taught is in "How he reviews".
 
 | # | Branch | State | Asked of Thomas | Reactions |
 |---|---|---|---|---|
-| 285 | engine-game | open on `dev` (minimal re-cut pushed at `26dc3aa7` onto `origin/dev` `16d50570`, PR updated 2026-12-01) | counted-marker chips extracted out of `CardGO.vue` into `<EngineCardChipsGO/>`; hooks only via `useEngineMode()` / `useUIFeatures`; zero layout/log changes, smart proposals only | tried the original cut (CORS fixed same day); settled outside the PR that the fork goes out on its own (2026-10-21) |
+| 285 | engine-game | open on `dev` (minimal re-cut pushed at `c8833e19` onto `origin/dev` `16d50570`, PR updated 2026-12-01) | counted-marker chips extracted out of `CardGO.vue` into `<EngineCardChipsGO/>`; hooks only via `useEngineMode()` / `useUIFeatures`; zero layout/log changes, smart proposals only | tried the original cut (CORS fixed same day); settled outside the PR that the fork goes out on its own (2026-10-21) |
 
 The re-cut's 6 commits carry `Co-Authored-By` trailers; nothing is pushed or
 posted to PR #285 without the owner's word.
