@@ -21,22 +21,60 @@ Round 37 (`coverage.py` at 100% across all 51 KRCG v5 sets: `1,820` crypt and
 `2,372` library cards; 18-month TWDA window 536/536 in pool). Newly released
 sets enter incrementally via the `add-cards` skill.
 
-## Sequencing: Stage 1 first, then Stage 2A and Stage 2B in parallel
+## Sequencing: focused enablers first, then Bot v2 and `zvtes-web` v1
 
-1. **Stage 1 — Core Engine KISS, Rulings Consistency, Replay/RNG Resilience,
-   and Turnkey Engine-as-a-Service API** (sequential foundation).
-2. **Stage 2A — Platforms**: bounded Succubus Club upstream pass followed by
-   the first-party adaptive World of Darkness web client (`zvtes-web`) and
-   Open Beta launch.
-3. **Stage 2B — Bot v2 (`< €100` cap)**: local Apple M6 5-archetype ablations
-   (`B1`–`B5`, `€0`) followed by rented RTX 5090 / L40S full-pool runs
-   (`p21`–`p23`, `~€50–€70`) targeting the 35–45% human win-rate Proof Gate
-   ([`bot-v2.md`](bot-v2.md)).
+Near-term milestone (owner alignment, 2026-12-01): **make the single `network`
+bot genuinely strong (`Bot v2`) and ship the first-party 4p/5p solo-vs-bots web
+table (`zvtes-web` v1)**, keeping `Stage 1` trimmed to the exact enablers those
+two and the bounded Succubus Club upstream pass depend on:
 
-Running Stage 1 sequentially first prevents post-launch rules fixes from
-truncating harvested human replays (`bc_stopped`), finalizes the card AST
-vocabulary before Bot v2's compositional encoder (`B1`), and locks the
-multi-human wire contract once before touching either frontend.
+1. **Immediate queue (`BOARD.md`, in order)**:
+   - `3.1.0` seat disconnect/reconnect presence events (bundled with `3.0.0`
+     into one deploy when the owner gives the word).
+   - Exported card AST (`defs.json` + JSON Schema) feeding Bot v2 `B1`.
+   - Reference TypeScript client (`sdk/ts/` `@krcg/zvtes-client`) feeding
+     `zvtes-web` v1.
+   - Bounded Succubus Club upstream re-cut & PR to Thomas (owner approval
+     before opening the PR).
+2. **Stage 2A + 2B in parallel**:
+   - **Stage 2A (`zvtes-web` v1)**: 4p/5p solo-vs-bots table with the authentic
+     4-layer VTES card compositor (`static.krcg.org` cropped art + V5 frames +
+     vector icons/text; [`web-ui.md`](web-ui.md)).
+   - **Stage 2B (`Bot v2`, `< €100` cap)**: local Apple M6 5-archetype
+     ablations (`B1`–`B4`, plus `B5` combat micro-search kept only if it beats
+     pure neural beyond `2 SE` within `< 10 ms`), then rented RTX 5090 / L40S
+     full-pool runs (`p21`–`p23`, `~€50–€70`) toward the 35–45% human win-rate
+     Proof Gate ([`bot-v2.md`](bot-v2.md)).
+3. **Deferred (on the roadmap, off `BOARD.md` until explicitly pulled in)**:
+   - Multi-human `3.x` table controls (action timers, consent undo
+     `propose_undo`, `replace_seat_with_bot`, and stateless REST/webhook async
+     play).
+   - Developer/LLM extras: single-game Python/Rust `Game` SDK + scenario
+     builder, and `zvtes` MCP server.
+   - `zvtes-web` post-v1 milestones: 2p/3p tables, multi-human invite rooms,
+     Replay + `train.assess` inspector, and (only if the owner pivots
+     `zvtes-web` later) chat/lobby/tournament layers.
+   - Persisting unclaimed `claim` codes across server reboots (claimed seat
+     tokens already persist in Postgres; unclaimed codes only matter if
+     slow-start/async invites are added later).
+
+## Explicit non-goals and guardrails
+
+Do not build any of the following without an explicit owner decision:
+
+- **No accounts, login, matchmaking, or ELO/ratings on `engine.krcg.org`**:
+  the engine server stays anonymous; external platforms own accounts/lobbies.
+- **No bot difficulty tiers or artificially weakened bots**: single strongest
+  `network` bot only (plus the built-in scripted profiles).
+- **No mobile/phone layout or built-in deckbuilder in `zvtes-web`**: desktop
+  `1366x768+` only, using auto-refreshed external deckbuilder links, Precons,
+  and Teach the Bot.
+- **No speculative protocol or server features without an immediate consumer**:
+  never add wire fields, modes, or endpoints until `zvtes-web`, SC, or an
+  explicit owner ask requires them.
+- **No past event-log replay on full snapshot / server restart**: `Joined`
+  delivers live `TableView` + pending `Decision`; brief disconnects use the
+  4,096-frame `after` buffer.
 
 ## Settled decisions and explicit rejections
 
@@ -103,16 +141,19 @@ multi-human wire contract once before touching either frontend.
   `ActionView.card`, and "waiting on seat X" tells; formalize *Guidance vs.
   Advantage* in `docs/protocol.md` §8 plus per-seat **Window Stops / Auto-Pass
   preferences**.
-- **Live table sync primitives (`3.x` additive)**: seat presence events,
-  optional action timers, multiplayer consent undo (`propose_undo`),
-  host/timeout recovery (`replace_seat_with_bot`), and optional stateless
-  REST/webhook hooks for async play.
+- **Live table sync primitives (`3.x` additive)**:
+  - **Now (`3.1.0`)**: seat disconnect/reconnect presence events.
+  - **Deferred (when multi-human / async play is pulled in)**: optional action
+    timers, multiplayer consent undo (`propose_undo`), host/timeout recovery
+    (`replace_seat_with_bot`), and optional stateless REST/webhook hooks for
+    async play.
 - **Developer and LLM surfaces**:
-  1. Exported card AST (`defs.json` + JSON Schema), generated and `--check`ed.
-  2. Single-game Python/Rust SDK (`Game` wrapper with `.clone()`, `.step()`,
-     and YAML/dict scenario builder) alongside `GamePool`.
-  3. Reference TypeScript client in monorepo `sdk/ts/` (`@krcg/zvtes-client`,
-     shared with `web/`) and `zvtes` MCP server.
+  1. **Now**: exported card AST (`defs.json` + JSON Schema, generated and
+     `--check`ed) and reference TypeScript client in monorepo `sdk/ts/`
+     (`@krcg/zvtes-client`, shared with `web/`).
+  2. **Deferred**: single-game Python/Rust SDK (`Game` wrapper with `.clone()`,
+     `.step()`, and YAML/dict scenario builder) alongside `GamePool`, and
+     `zvtes` MCP server.
 
 ## Stage 2A: Succubus Club upstream pass and first-party WoD web client
 
