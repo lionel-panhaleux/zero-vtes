@@ -1499,7 +1499,7 @@ impl Engine {
                         .push((turn, prey, amount));
                     // The bleed action's own pool comes before its Edge
                     // (The Rising; LSJ 20100206-2).
-                    let n = std::mem::take(&mut a.pool_if_successful);
+                    let n = std::mem::take(&mut a.bleed_pool_if_successful);
                     if n > 0 {
                         let gain = Cause::Effect(a.cause_source());
                         self.caused(gain, |e| e.state.gain_pool(seat, n as i32));

@@ -2202,7 +2202,9 @@ impl Engine {
         let a = self.action.as_ref().expect("action context");
         let blocker = a.blocker.expect("blocker");
         let mut options = vec![Choice::Pass];
-        if !self.state.cannot_diablerize(blocker) {
+        if !self.state.cannot_diablerize(blocker)
+            && self.state.minions[a.acting.index()].hostage == 0
+        {
             options.push(Choice::Diablerise);
         }
         DecisionRequest::new(

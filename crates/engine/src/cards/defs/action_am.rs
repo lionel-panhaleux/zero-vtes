@@ -1347,7 +1347,10 @@ pub static ABBOT: CardDef = CardDef {
             Effect::AddStealth(1),
             Effect::PutOnActor,
             Effect::UnlockActor,
-            Effect::Layer(Modifier::HostInterceptDirectedAtYou(1)),
+            Effect::Layer(Modifier::HostInterceptDirectedAtYou {
+                n: 1,
+                who: Bearer::Sect(Sect::Sabbat),
+            }),
         ],
     )],
     ..CARD
@@ -2049,7 +2052,7 @@ pub static LOKIS_GIFT: CardDef = CardDef {
 pub static THE_EMBRACE: CardDef = CardDef {
     name: "Embrace, The",
     modes: &[action_at(
-        &[Requirement::ActorNotSterile],
+        &[Requirement::ActorVampire, Requirement::ActorNotSterile],
         None,
         &[
             Effect::DeclareAction(ActionKind::Card),

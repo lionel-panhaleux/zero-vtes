@@ -827,12 +827,6 @@ pub fn holds(
             action.is_some_and(|a| st.minions[a.acting.index()].clan() == Some(c))
         }
         Requirement::NotFirstActionOfPhase => st.phase_actions >= 2,
-        Requirement::AnarchHuntedYours => action.is_some_and(|a| {
-            a.is_hunt()
-                && a.hunt_successful
-                && a.seat == seat
-                && st.sect_of(a.acting) == Some(Sect::Anarch)
-        }),
         Requirement::PoolAtLeast(n) => st.seats[seat.index()].pool >= n as i32,
         Requirement::OutOfTurnMasterLeft => st.seats[seat.index()].out_of_turn.is_none(),
         Requirement::PoolAtMost(n) => st.seats[seat.index()].pool <= n as i32,
@@ -3364,7 +3358,7 @@ pub fn holds_for_card(
             })
         }
         // Emerald Legionnaire: the copies its controller controls in play,
-        // against the ready vampires of the clan they control.
+        // against the ready unique vampires of the clan they control.
         Requirement::FewerCopiesThanReadyOfClan(clan) => {
             let controller = st.card_controller(id);
             let copies = st
@@ -3381,7 +3375,7 @@ pub fn holds_for_card(
                 .minions_of(controller)
                 .filter(|&m| {
                     let v = &st.minions[m.index()];
-                    v.is_vampire() && v.ready() && v.clan() == Some(clan)
+                    v.vampire().is_some_and(|c| c.unique) && v.ready() && v.clan() == Some(clan)
                 })
                 .count();
             copies < ready

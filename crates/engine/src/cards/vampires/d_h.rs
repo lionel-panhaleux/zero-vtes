@@ -1105,6 +1105,7 @@ pub static GRIMGROTH: VampireDef = VampireDef {
             2,
             &[
                 R::ThisVampireReady,
+                R::ActorClan("Tremere"),
                 R::PlayedCard(CardFilter::Labeled(CardType::Ally, Label::Mage)),
             ],
         ),

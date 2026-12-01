@@ -871,7 +871,7 @@ impl Engine {
 
     pub(crate) fn leave_torpor(&mut self, m: MinionId) {
         let v = &mut self.state.minions[m.index()];
-        if v.in_torpor {
+        if v.in_torpor && v.hostage == 0 {
             v.in_torpor = false;
             v.no_unlock_in_torpor = crate::state::Sparse(0);
             self.release_held(Release::LeavesTorpor);

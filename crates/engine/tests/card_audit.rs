@@ -1,0 +1,1296 @@
+//! Boundary tests for card-text-vs-definition audit fixes (Layer 1 & Layer 2).
+
+use zvtes::cards::{AbilitySource, Target};
+use zvtes::crypt::{Sect, Title, CRYPT};
+use zvtes::decision::{ActionKind, Choice, WindowLabel};
+use zvtes::game::Engine;
+use zvtes::ids::{MinionId, SeatId};
+use zvtes::state::{find_library, UncontrolledSlot};
+
+mod common;
+use common::*;
+
+fn start_combat(e: &mut Engine, atk: MinionId, def: MinionId) {
+    until(e, SeatId(0), WindowLabel::MinionPhase);
+    pick(e, bleed(atk));
+    pick_when(e, block(def));
+}
+
+fn game(n: usize) -> Engine {
+    let mut e = Engine::bare(n);
+    for s in &mut e.state.seats {
+        s.pool = 10;
+    }
+    e.state.turn = 4;
+    e
+}
+
+#[track_caller]
+fn find_crypt(name: &str) -> u16 {
+    CRYPT
+        .iter()
+        .position(|c| c.name == name && !c.adv)
+        .unwrap_or_else(|| panic!("no {name}")) as u16
+}
+
+#[track_caller]
+fn textless(f: impl Fn(&zvtes::crypt::CryptCard) -> bool, nth: usize) -> u16 {
+    fixture_vampire(|c| f(c) && c.title == Title::None, nth)
+}
+
+#[test]
+fn curmudgeon_and_traditionalist_are_trifles() {
+    for card_name in ["Curmudgeon", "Traditionalist"] {
+        let mut e = game(2);
+        let v = e.add_minion(SeatId(0), textless(|_| true, 0), 4, false);
+        e.add_minion(SeatId(1), textless(|_| true, 1), 4, false);
+        hand(&mut e, 0, &[card_name, "Blood Doll"]);
+        e.state.seats[0].library.extend([find_library("Soak"); 6]);
+        e.state.seats[1].library.extend([find_library("Soak"); 6]);
+        let req = until(&mut e, SeatId(0), WindowLabel::MasterPhase);
+        assert_eq!(e.state.seats[0].mpa, 1);
+        let play_trifle = Choice::Play {
+            card: 0,
+            mode: 0,
+            actor: None,
+            target: Target::Minion(v),
+        };
+        assert!(req.options.contains(&play_trifle));
+        pick(&mut e, play_trifle);
+        // Trifle refunds 1 master phase action, so Blood Doll is playable right after.
+        let req2 = expect(&mut e, SeatId(0), WindowLabel::MasterPhase);
+        assert_eq!(e.state.seats[0].mpa, 1);
+        assert!(
+            req2.options.iter().any(|o| matches!(
+                o,
+                Choice::Play {
+                    target: Target::Minion(_),
+                    ..
+                }
+            )),
+            "{card_name} should grant a bonus master phase action"
+        );
+    }
+}
+
+#[test]
+fn two_wrongs_is_out_of_turn_trifle() {
+    // 4-player table (0 -> 1 -> 2 -> 3 -> 0): Seat 0 bleeds Seat 1, Seat 1 deflects
+    // to Seat 2 (Seat 0 is not Seat 2's predator), Seat 2 plays Two Wrongs out of turn.
+    let mut e = game(4);
+    let v0 = e.add_minion(SeatId(0), textless(|_| true, 0), 4, false);
+    let v1 = e.add_minion(
+        SeatId(1),
+        fixture_vampire(
+            |c| c.disciplines.iter().any(|&d| d == "dom" || d == "DOM"),
+            0,
+        ),
+        5,
+        false,
+    );
+    e.add_minion(SeatId(2), textless(|_| true, 2), 4, false);
+    e.add_minion(SeatId(3), textless(|_| true, 3), 4, false);
+    hand(&mut e, 1, &["Deflection"]);
+    hand(&mut e, 2, &["Two Wrongs", "Blood Doll"]);
+    for seat in &mut e.state.seats {
+        seat.library.extend([find_library("Soak"); 8]);
+    }
+    until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+    pick(&mut e, bleed(v0));
+    pick_when(
+        &mut e,
+        Choice::Play {
+            card: 0,
+            mode: 0,
+            actor: Some(v1),
+            target: Target::Seat(SeatId(2)),
+        },
+    );
+    pick_when(&mut e, master_play(0));
+    // Out-of-turn trifle refunds the master phase action consumed for the next turn.
+    let req = until(&mut e, SeatId(2), WindowLabel::MasterPhase);
+    assert_eq!(
+        e.state.seats[2].mpa, 1,
+        "Two Wrongs (out-of-turn trifle) must leave Seat 2 with 1 master phase action on its next turn"
+    );
+    assert!(!plays(&req).is_empty());
+}
+
+#[test]
+fn unholy_radiance_usable_by_locked_reacting_laibon() {
+    let mut e = game(2);
+    let caller = e.add_minion(SeatId(0), textless(|_| true, 0), 5, false);
+    let laibon = e.add_minion(
+        SeatId(1),
+        fixture_vampire(|c| c.sect == Some(Sect::Laibon), 0),
+        5,
+        false,
+    );
+    for _ in 0..3 {
+        in_play(&mut e, 1, "Orun", Some(laibon));
+    }
+    e.state.minions[laibon.index()].locked = true;
+    hand(&mut e, 0, &["Kine Resources Contested"]);
+    hand(&mut e, 1, &["Unholy Radiance"]);
+    for seat in &mut e.state.seats {
+        seat.library.extend([find_library("Soak"); 6]);
+    }
+    until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+    pick(&mut e, play(0, 0, caller));
+    let play_ur = play(0, 0, laibon);
+    let req = offering(&mut e, play_ur);
+    assert_eq!(req.seat, SeatId(1));
+    assert_eq!(req.window, WindowLabel::ReferendumPolling);
+    pick(&mut e, play_ur);
+    // Cast the 4 votes gained by Unholy Radiance (for Seat 1's locked Laibon).
+    let req2 = until(&mut e, SeatId(1), WindowLabel::ReferendumPolling);
+    assert!(
+        req2.options.contains(&Choice::CastVotes {
+            minion: laibon,
+            favor: false,
+        }),
+        "Unholy Radiance should grant castable votes to the locked reacting Laibon: {:?}",
+        req2.options
+    );
+}
+
+#[test]
+fn new_blood_and_paulo_de_castille_gate_entry_on_own_influence_phase() {
+    // 1. New Blood entering play outside its controller's influence phase (via
+    // Soul Gem of Etrius) must NOT prompt ChooseCircle or draw a crypt card.
+    {
+        let mut e = game(2);
+        let bearer = e.add_minion(SeatId(0), textless(|c| c.capacity >= 6, 0), 6, false);
+        e.add_minion(SeatId(0), textless(|_| true, 1), 4, false);
+        e.add_minion(SeatId(1), textless(|_| true, 2), 4, false);
+        in_play(&mut e, 0, "Soul Gem of Etrius", Some(bearer));
+        let nb = find_crypt("New Blood");
+        let extra = textless(|_| true, 3);
+        // Crypt top is popped from the back (`take_top` uses `pop`), so `nb` goes last.
+        e.state.seats[0].crypt = vec![extra, nb].into();
+        e.burn(bearer);
+        assert!(
+            e.state
+                .minions
+                .iter()
+                .any(|m| m.owner == SeatId(0) && m.in_play && m.crypt_card() == Some(nb)),
+            "Soul Gem of Etrius must bring New Blood into play"
+        );
+        never_offered_where(&mut e, SeatId(0), WindowLabel::MinionPhase, |o| {
+            matches!(o, Choice::ChooseCircle(_))
+        });
+        assert_eq!(
+            e.state.seats[0].uncontrolled.len(),
+            0,
+            "New Blood entering play outside influence phase must not draw from crypt"
+        );
+        assert_eq!(e.state.seats[0].crypt.len(), 1);
+    }
+
+    // 2. Paulo de Castille entering play outside its controller's influence phase
+    // (via Soul Gem of Etrius) must NOT offer distributing blood to an uncontrolled Lasombra.
+    {
+        let mut e = game(2);
+        let bearer = e.add_minion(SeatId(0), textless(|c| c.capacity >= 8, 0), 8, false);
+        e.add_minion(SeatId(0), textless(|_| true, 1), 4, false);
+        e.add_minion(SeatId(1), textless(|_| true, 2), 4, false);
+        in_play(&mut e, 0, "Soul Gem of Etrius", Some(bearer));
+        let paulo = find_crypt("Paulo de Castille");
+        let las = textless(|c| c.clan == "Lasombra", 0);
+        e.state.seats[0].crypt = vec![paulo].into();
+        e.state.seats[0].uncontrolled.push(UncontrolledSlot {
+            card: las,
+            copy: Default::default(),
+            counters: 1,
+            banished: None,
+        });
+        e.burn(bearer);
+        assert!(
+            e.state
+                .minions
+                .iter()
+                .any(|m| m.owner == SeatId(0) && m.in_play && m.crypt_card() == Some(paulo)),
+            "Soul Gem of Etrius must bring Paulo de Castille into play"
+        );
+        never_offered_where(&mut e, SeatId(0), WindowLabel::MinionPhase, |o| {
+            matches!(o, Choice::ChooseCard(_))
+        });
+        assert_eq!(
+            e.state.seats[0].uncontrolled[0].counters, 1,
+            "Paulo de Castille entering play outside influence phase must not distribute blood"
+        );
+    }
+}
+
+#[test]
+fn ambrosio_unlocks_another_methuselahs_ready_lasombra() {
+    let mut e = game(2);
+    let ambrosio = e.add_minion(
+        SeatId(0),
+        find_crypt("Ambrosio Luis Monçada, Plenipotentiary"),
+        10,
+        false,
+    );
+    let other_las = e.add_minion(SeatId(1), textless(|c| c.clan == "Lasombra", 0), 5, false);
+    e.state.minions[other_las.index()].locked = true;
+    for seat in &mut e.state.seats {
+        seat.library.extend([find_library("Soak"); 6]);
+    }
+    let req = until(&mut e, SeatId(0), WindowLabel::DiscardPhase);
+    let unlock_other = Choice::UseAbility {
+        source: AbilitySource::Vampire(ambrosio),
+        ability: 0,
+        actor: None,
+        target: Target::Minion(other_las),
+    };
+    assert!(
+        req.options.contains(&unlock_other),
+        "Ambrosio must be allowed to unlock another Methuselah's locked ready Lasombra"
+    );
+    pick(&mut e, unlock_other);
+    request(&mut e);
+    assert!(!e.state.minions[other_las.index()].locked);
+}
+
+#[test]
+fn robert_carter_and_living_manse_give_bleed_only_to_vampires() {
+    let mut e = game(2);
+    let vamp = e.add_minion(SeatId(0), textless(|_| true, 0), 5, false);
+    let ally = e.add_ally(SeatId(0), find_library("Bima"));
+    e.add_minion(SeatId(1), textless(|_| true, 1), 5, false);
+    in_play(&mut e, 0, "Robert Carter", Some(ally));
+    in_play(&mut e, 0, "Living Manse", Some(ally));
+    assert_eq!(
+        e.state.current_bleed(ally),
+        1,
+        "Ally hosting Robert Carter and Living Manse must not get their vampire-only bleed bonuses"
+    );
+    in_play(&mut e, 0, "Robert Carter", Some(vamp));
+    in_play(&mut e, 0, "Living Manse", Some(vamp));
+    assert_eq!(
+        e.state.current_bleed(vamp),
+        4,
+        "Vampire hosting Robert Carter (+2) and Living Manse (+1) must bleed for 4"
+    );
+}
+
+#[test]
+fn powerbase_la_unlocks_other_methuselahs_anarch_and_silas_does_not_trigger_unlock() {
+    // 1. Powerbase: Los Angeles can unlock another Methuselah's locked ready Anarch.
+    {
+        let mut e = game(2);
+        e.add_minion(SeatId(0), textless(|_| true, 0), 4, false);
+        let other_anarch = e.add_minion(
+            SeatId(1),
+            fixture_vampire(|c| c.sect == Some(Sect::Anarch), 0),
+            4,
+            false,
+        );
+        e.state.minions[other_anarch.index()].locked = true;
+        hand(&mut e, 0, &["Soak", "Bait and Switch"]);
+        let la = in_play(&mut e, 0, "Powerbase: Los Angeles", None);
+        until(&mut e, SeatId(0), WindowLabel::DiscardPhase);
+        pick(&mut e, ability(la.0, 0));
+        pick(&mut e, Choice::Discard(0));
+        let k = e.state.seats[0]
+            .hand
+            .iter()
+            .position(|&c| c == find_library("Bait and Switch"))
+            .unwrap() as u8;
+        pick(&mut e, Choice::Discard(k));
+        let req = expect(&mut e, SeatId(0), WindowLabel::ResolutionChoice);
+        assert!(
+            req.options.contains(&Choice::ChooseMinion(other_anarch)),
+            "Powerbase: Los Angeles must offer another Methuselah's ready Anarch"
+        );
+        pick(&mut e, Choice::ChooseMinion(other_anarch));
+        request(&mut e);
+        assert!(!e.state.minions[other_anarch.index()].locked);
+    }
+
+    // 2. Silas's granted discard phase action must NOT trigger Powerbase: Los Angeles's Anarch unlock.
+    {
+        let mut e = game(2);
+        let silas = e.add_minion(SeatId(0), find_crypt("Silas"), 5, false);
+        let my_anarch = e.add_minion(
+            SeatId(0),
+            fixture_vampire(|c| c.sect == Some(Sect::Anarch), 0),
+            4,
+            false,
+        );
+        e.add_minion(SeatId(1), textless(|_| true, 1), 4, false);
+        e.state.minions[my_anarch.index()].locked = true;
+        hand(&mut e, 0, &["Soak", "Bait and Switch"]);
+        for seat in &mut e.state.seats {
+            seat.library.extend([find_library("Soak"); 6]);
+        }
+        until(&mut e, SeatId(0), WindowLabel::DiscardPhase);
+        pick(
+            &mut e,
+            Choice::UseAbility {
+                source: AbilitySource::Vampire(silas),
+                ability: 0,
+                actor: None,
+                target: Target::None,
+            },
+        );
+        assert_eq!(e.state.seats[0].dpa, 2);
+        assert_eq!(e.state.seats[0].granted_dpa, 0);
+        pick(&mut e, Choice::Discard(0));
+        let k = e.state.seats[0]
+            .hand
+            .iter()
+            .position(|&c| c == find_library("Bait and Switch"))
+            .unwrap() as u8;
+        pick(&mut e, Choice::Discard(k));
+        let req = request(&mut e);
+        assert_ne!(
+            req.window,
+            WindowLabel::ResolutionChoice,
+            "Silas's granted discard phase action must not trigger Powerbase: Los Angeles's Anarch unlock"
+        );
+        assert!(e.state.minions[my_anarch.index()].locked);
+    }
+}
+
+#[test]
+fn wave1a_forced_awakening_and_embrace_reject_allies() {
+    // 1. Forced Awakening: "Only usable by a locked vampire." Locked ally must not be offered it.
+    {
+        let mut e = game(2);
+        let acting = e.add_minion(SeatId(0), textless(|_| true, 0), 4, false);
+        let ally = e.add_ally(SeatId(1), find_library("Bima"));
+        e.add_minion(SeatId(1), textless(|_| true, 1), 4, false);
+        e.state.minions[ally.index()].locked = true;
+        hand(&mut e, 1, &["Forced Awakening"]);
+        for seat in &mut e.state.seats {
+            seat.library.extend([find_library("Soak"); 6]);
+        }
+        until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+        pick(&mut e, bleed(acting));
+        never_offered_where(
+            &mut e,
+            SeatId(1),
+            WindowLabel::MinionPhase,
+            |o| matches!(o, Choice::Play { actor: Some(m), .. } if *m == ally),
+        );
+    }
+
+    // 2. The Embrace: "Requires a non-sterile vampire." Even with The Shard, London + Edge
+    // reducing blood cost to 0, an ally must not be offered The Embrace (prevented a panic).
+    {
+        let mut e = game(2);
+        let ally = e.add_ally(SeatId(0), find_library("Bima"));
+        e.add_minion(SeatId(0), textless(|_| true, 0), 4, false);
+        e.add_minion(SeatId(1), textless(|_| true, 1), 4, false);
+        in_play(&mut e, 0, "Shard, London, The", None);
+        e.state.seats[0].has_edge = true;
+        hand(&mut e, 0, &["Embrace, The"]);
+        let req = until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+        assert!(
+            !req.options
+                .iter()
+                .any(|o| matches!(o, Choice::Play { actor: Some(m), .. } if *m == ally)),
+            "Ally must not be offered The Embrace even with The Shard, London"
+        );
+    }
+}
+
+#[test]
+fn wave1a_kindred_spirits_zero_bleed_grants_no_pool() {
+    let mut e = game(2);
+    let actor = e.add_minion(SeatId(0), vampire_with("dem", 0), 5, false);
+    let blocker = e.add_minion(SeatId(1), vampire_with("aus", 0), 5, false);
+    hand(&mut e, 0, &["Kindred Spirits"]);
+    hand(&mut e, 1, &["Telepathic Counter"]);
+    for seat in &mut e.state.seats {
+        seat.library.extend([find_library("Soak"); 6]);
+    }
+    until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+    let before = e.state.seats[0].pool;
+    pick(
+        &mut e,
+        Choice::Play {
+            card: 0,
+            mode: 0,
+            actor: Some(actor),
+            target: Target::Seat(SeatId(1)),
+        },
+    );
+    // Seat 1 reduces the 1-bleed to 0 via Telepathic Counter [aus].
+    pick_when(&mut e, play(0, 0, blocker));
+    until(&mut e, SeatId(1), WindowLabel::MinionPhase);
+    assert_eq!(
+        e.state.seats[0].pool, before,
+        "Kindred Spirits reduced to 0 bleed must not gain 1 pool"
+    );
+}
+
+#[test]
+fn wave1a_anarch_free_press_locks_on_other_methuselahs_anarch_hunt() {
+    let mut e = game(2);
+    let other_anarch = e.add_minion(
+        SeatId(0),
+        fixture_vampire(|c| c.sect == Some(Sect::Anarch) && c.capacity >= 5, 0),
+        3,
+        false,
+    );
+    e.add_minion(SeatId(1), textless(|_| true, 0), 4, false);
+    let afp = in_play(&mut e, 1, "Anarch Free Press, The", None);
+    for seat in &mut e.state.seats {
+        seat.library.extend([find_library("Soak"); 6]);
+    }
+    until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+    pick(
+        &mut e,
+        action(other_anarch, zvtes::decision::ActionKind::Hunt),
+    );
+    // Seat 1 (controlling The Anarch Free Press) must be offered locking it to feed Seat 0's Anarch.
+    pick_when(&mut e, ability(afp.0, 1));
+    request(&mut e);
+    assert!(e.state.cards[afp.0 as usize].locked);
+    assert_eq!(
+        blood(&e, other_anarch),
+        5,
+        "3 + 1 hunt + 1 Anarch Free Press"
+    );
+}
+
+#[test]
+fn wave1a_telepathic_vote_counting_abbot_crypts_sons_saulot_and_alamut() {
+    // 1. Telepathic Vote Counting [AUS]: must not target an ally.
+    {
+        let mut e = game(2);
+        let caller = e.add_minion(SeatId(0), vampire_with("AUS", 0), 6, false);
+        let ally = e.add_ally(SeatId(1), find_library("Bima"));
+        e.add_minion(SeatId(1), textless(|_| true, 0), 4, false);
+        hand(
+            &mut e,
+            0,
+            &["Kine Resources Contested", "Telepathic Vote Counting"],
+        );
+        for seat in &mut e.state.seats {
+            seat.library.extend([find_library("Soak"); 6]);
+        }
+        until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+        pick(&mut e, play(0, 0, caller));
+        to_referendum(&mut e);
+        let req = request(&mut e);
+        assert!(
+            !req.options.iter().any(|o| matches!(
+                o,
+                Choice::Play {
+                    target: Target::Minion(m),
+                    ..
+                } if *m == ally
+            )),
+            "Telepathic Vote Counting [AUS] must not offer targeting an ally"
+        );
+    }
+
+    // 2. Abbot: bearer losing Sabbat sect loses the +1 intercept.
+    {
+        let mut e = game(2);
+        let attacker = e.add_minion(SeatId(0), textless(|_| true, 0), 4, false);
+        let sabbat = e.add_minion(
+            SeatId(1),
+            fixture_vampire(|c| c.sect == Some(Sect::Sabbat), 0),
+            4,
+            false,
+        );
+        in_play(&mut e, 1, "Abbot", Some(sabbat));
+        e.state.minions[sabbat.index()].sect_override = Some(Sect::Camarilla);
+        until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+        pick(&mut e, bleed(attacker));
+        pick_when(&mut e, block(sabbat));
+        assert_eq!(
+            e.action().expect("action").attempt_intercept(&e.state),
+            0,
+            "Non-Sabbat bearer of Abbot must not get +1 intercept"
+        );
+    }
+
+    // 3. Alamut: torpid controlled vampire stays a legal target (D28 / legal no-op).
+    {
+        let mut e = game(2);
+        let caller = e.add_minion(SeatId(0), textless(|_| true, 0), 4, false);
+        let torpid = e.add_minion(SeatId(0), textless(|_| true, 1), 4, true);
+        e.add_minion(SeatId(1), textless(|_| true, 2), 4, false);
+        let al = in_play(&mut e, 0, "Alamut", None);
+        e.state.cards[al.index()].counters = 2;
+        hand(&mut e, 0, &["Kine Resources Contested"]);
+        until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+        pick(&mut e, play(0, 0, caller));
+        let use_torpid = Choice::UseAbility {
+            source: AbilitySource::Card(al),
+            ability: 0,
+            actor: None,
+            target: Target::Minion(torpid),
+        };
+        let req = offering(&mut e, use_torpid);
+        assert_eq!(req.window, WindowLabel::ReferendumPolling);
+    }
+
+    // 4. Saulot's Guiding Wisdom: torpid vampire is a legal Abstain target.
+    {
+        let mut e = game(2);
+        let caller = e.add_minion(SeatId(0), textless(|_| true, 0), 5, false);
+        let salubri = e.add_minion(SeatId(0), textless(|c| c.clan == "Salubri", 0), 5, false);
+        let torpid = e.add_minion(SeatId(1), textless(|_| true, 1), 4, true);
+        let sgw = in_play(&mut e, 0, "Saulot's Guiding Wisdom", Some(salubri));
+        hand(&mut e, 0, &["Kine Resources Contested"]);
+        until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+        pick(&mut e, play(0, 0, caller));
+        let abstain_torpid = Choice::UseAbility {
+            source: AbilitySource::Card(sgw),
+            ability: 0,
+            actor: None,
+            target: Target::Minion(torpid),
+        };
+        let req = offering(&mut e, abstain_torpid);
+        assert_eq!(req.window, WindowLabel::ReferendumPolling);
+    }
+
+    // 5. Crypt's Sons: non-Anarch bearer cannot use its continue-unblocked ability; Anarch bearer can.
+    {
+        let mut e = game(2);
+        let non_anarch = e.add_minion(
+            SeatId(0),
+            fixture_vampire(|c| c.sect == Some(Sect::Camarilla), 0),
+            5,
+            false,
+        );
+        let defender = e.add_minion(SeatId(1), textless(|_| true, 0), 5, false);
+        let cs = in_play(&mut e, 0, "Crypt's Sons", Some(non_anarch));
+        e.state.cards[cs.index()].counters = 3;
+        start_combat(&mut e, non_anarch, defender);
+        never_offered_where(
+            &mut e,
+            SeatId(1),
+            WindowLabel::MinionPhase,
+            |o| matches!(o, Choice::UseAbility { source: AbilitySource::Card(id), .. } if *id == cs),
+        );
+    }
+    {
+        let mut e = game(2);
+        let anarch = e.add_minion(
+            SeatId(0),
+            fixture_vampire(|c| c.sect == Some(Sect::Anarch), 0),
+            5,
+            false,
+        );
+        let defender = e.add_minion(SeatId(1), textless(|_| true, 0), 5, false);
+        let cs = in_play(&mut e, 0, "Crypt's Sons", Some(anarch));
+        e.state.cards[cs.index()].counters = 3;
+        start_combat(&mut e, anarch, defender);
+        let req = until(&mut e, SeatId(0), WindowLabel::ActionBlocked);
+        assert!(
+            !uses(&req, cs.0).is_empty(),
+            "Anarch bearer must be offered Crypt's Sons' continue-unblocked ability"
+        );
+    }
+}
+
+#[test]
+fn wave1a_blood_tears_carvers_hostage_and_powerbase_luanda() {
+    // 1. Blood Tears of Kephran: ally bearer cannot burn it for blood/life.
+    {
+        let mut e = game(2);
+        let ally = e.add_ally(SeatId(0), find_library("Bima"));
+        e.add_minion(SeatId(0), textless(|_| true, 1), 4, false);
+        e.add_minion(SeatId(1), textless(|_| true, 0), 4, false);
+        let bt = in_play(&mut e, 0, "Blood Tears of Kephran", Some(ally));
+        let req = until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+        assert!(
+            uses(&req, bt.0).is_empty(),
+            "Ally bearing Blood Tears of Kephran must not be offered its vampire-only ability"
+        );
+    }
+
+    // 2. Carver's hostage vampire cannot play Rapid Healing to leave torpor.
+    {
+        let mut e = game(2);
+        let torpid = e.add_minion(SeatId(0), vampire_with("for", 0), 4, true);
+        in_play(&mut e, 1, "Carver's Meat Packing and Storage", None);
+        e.state.minions[torpid.index()].hostage = 1;
+        e.add_minion(SeatId(0), textless(|_| true, 0), 4, false);
+        e.add_minion(SeatId(1), textless(|_| true, 1), 4, false);
+        hand(&mut e, 0, &["Rapid Healing"]);
+        let req = until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+        assert!(
+            !req.options
+                .iter()
+                .any(|o| matches!(o, Choice::Play { actor: Some(m), .. } if *m == torpid)),
+            "Hostage vampire must not be offered Rapid Healing to leave torpor"
+        );
+    }
+
+    // 3. Powerbase: Luanda clears its chosen vampire at end of turn.
+    {
+        let mut e = game(2);
+        let v = e.add_minion(SeatId(0), textless(|_| true, 0), 5, false);
+        e.add_minion(SeatId(1), textless(|_| true, 1), 5, false);
+        for seat in &mut e.state.seats {
+            seat.library.extend([find_library("Soak"); 6]);
+        }
+        let luanda = in_play(&mut e, 0, "Powerbase: Luanda", None);
+        until(&mut e, SeatId(0), WindowLabel::MasterPhase);
+        pick(
+            &mut e,
+            Choice::UseAbility {
+                source: AbilitySource::Card(luanda),
+                ability: 0,
+                actor: None,
+                target: Target::Minion(v),
+            },
+        );
+        assert_eq!(e.state.cards[luanda.index()].chosen, vec![v]);
+        until(&mut e, SeatId(1), WindowLabel::MinionPhase);
+        assert!(
+            e.state.cards[luanda.index()].chosen.is_empty(),
+            "Powerbase: Luanda must clear chosen vampire at end of turn"
+        );
+    }
+}
+
+#[test]
+fn wave1c_opikun_zizi_grimgroth_marcellus_and_maldavis() {
+    // 1. Zizi unlocked in torpor with ready Viri can lock to unlock another circle Blood Brother.
+    {
+        let mut e = game(2);
+        let zizi = e.add_minion(SeatId(0), find_crypt("Zizi"), 3, true);
+        let viri = e.add_minion(SeatId(0), find_crypt("Viri"), 3, false);
+        e.state.minions[viri.index()].locked = true;
+        e.add_minion(SeatId(0), textless(|_| true, 1), 4, false);
+        e.add_minion(SeatId(1), textless(|_| true, 0), 4, false);
+        let req = until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+        let zizi_use = Choice::UseAbility {
+            source: AbilitySource::Vampire(zizi),
+            ability: 0,
+            actor: None,
+            target: Target::Minion(viri),
+        };
+        assert!(
+            req.options.contains(&zizi_use),
+            "Unlocked Zizi in torpor with ready Viri must be offered her unlock ability"
+        );
+    }
+
+    // 2. Grimgroth changed away from Tremere no longer gets his own -2 pool mage ally discount.
+    {
+        let mut e = game(2);
+        let grim = e.add_minion(SeatId(0), find_crypt("Grimgroth"), 10, false);
+        e.add_minion(SeatId(1), textless(|_| true, 0), 4, false);
+        for seat in &mut e.state.seats {
+            seat.library.extend([find_library("Soak"); 6]);
+        }
+        hand(&mut e, 0, &["Thadius Zho"]);
+        // While Tremere: Thadius Zho (3-pool Mage ally) discounted by 2 -> playable at 1 pool.
+        e.state.seats[0].pool = 1;
+        let req = until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+        assert!(req.options.contains(&play(0, 0, grim)));
+        // Change Grimgroth's clan away from Tremere -> no longer discounted!
+        e.state.minions[grim.index()]
+            .clan_overrides
+            .0
+            .push(("Brujah", zvtes::state::CardId(u32::MAX)));
+        until(&mut e, SeatId(1), WindowLabel::MinionPhase);
+        let req2 = until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+        assert!(
+            !req2.options.contains(&play(0, 0, grim)),
+            "Non-Tremere Grimgroth must not get the Tremere mage ally discount"
+        );
+    }
+
+    // 3. Opikun: ally bleeding prey cannot burn Opikun's blood for +1 stealth.
+    {
+        let mut e = game(2);
+        let opikun = e.add_minion(SeatId(0), find_crypt("Opikun"), 6, false);
+        let ally = e.add_ally(SeatId(0), find_library("Political Ally"));
+        e.state.minions[ally.index()].entered_at = 0;
+        e.add_minion(SeatId(1), textless(|_| true, 0), 4, false);
+        until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+        pick(&mut e, bleed(ally));
+        let req = request(&mut e);
+        assert!(
+            !req.options.iter().any(|o| matches!(
+                o,
+                Choice::UseAbility {
+                    source: AbilitySource::Vampire(v),
+                    ..
+                } if *v == opikun
+            )),
+            "Opikun must not offer +1 stealth on an ally's bleed"
+        );
+    }
+
+    // 4. Marcellus: pays +1 blood himself when calling a political action as a Nosferatu.
+    {
+        let mut e = game(2);
+        let marc = e.add_minion(SeatId(0), find_crypt("Marcellus"), 3, false);
+        e.state.minions[marc.index()]
+            .clan_overrides
+            .0
+            .push(("Nosferatu", zvtes::state::CardId(u32::MAX)));
+        e.add_minion(SeatId(1), textless(|_| true, 0), 4, false);
+        for seat in &mut e.state.seats {
+            seat.library.extend([find_library("Soak"); 6]);
+        }
+        hand(&mut e, 0, &["Kine Resources Contested"]);
+        until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+        pick(&mut e, play(0, 0, marc));
+        to_referendum(&mut e);
+        assert_eq!(
+            blood(&e, marc),
+            2,
+            "Nosferatu Marcellus must pay his own +1 blood political surcharge (3 -> 2)"
+        );
+    }
+
+    // 5. Maldavis (adv): gets +1 vote herself in a referendum she calls if she has Primogen.
+    {
+        let mut e = game(2);
+        let mal_adv = CRYPT
+            .iter()
+            .position(|c| c.name == "Maldavis" && c.adv)
+            .expect("Maldavis adv") as u16;
+        let mal = e.add_minion(SeatId(0), mal_adv, 5, false);
+        e.state.minions[mal.index()].sect_override = Some(Sect::Camarilla);
+        e.state.minions[mal.index()].granted_title = Some(Title::Primogen);
+        e.add_minion(SeatId(1), textless(|_| true, 0), 4, false);
+        for seat in &mut e.state.seats {
+            seat.library.extend([find_library("Soak"); 6]);
+        }
+        hand(&mut e, 0, &["Kine Resources Contested"]);
+        until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+        pick(&mut e, play(0, 0, mal));
+        to_referendum(&mut e);
+        assert_eq!(
+            e.referendum().expect("ref").votes_of(&e.state, mal),
+            2,
+            "Primogen Maldavis (adv) must get +1 vote in her own referendum (1 Primogen + 1 printed = 2)"
+        );
+    }
+}
+
+#[test]
+fn wave1b_restricted_vitae_louvre_faerie_wards_razor_bat_and_textbook() {
+    // 1. Restricted Vitae hunt action has 0 base stealth (not +1).
+    {
+        let mut e = game(2);
+        let starving = e.add_minion(SeatId(0), textless(|c| c.capacity >= 6, 0), 0, false);
+        let prey_v = e.add_minion(SeatId(1), textless(|c| c.capacity <= 4, 0), 4, false);
+        let rv = in_play(&mut e, 0, "Restricted Vitae", None);
+        until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+        pick(
+            &mut e,
+            Choice::UseAbility {
+                source: AbilitySource::Card(rv),
+                ability: 0,
+                actor: Some(starving),
+                target: Target::Minion(prey_v),
+            },
+        );
+        assert_eq!(
+            e.action().expect("action").stealth(&e.state),
+            0,
+            "Restricted Vitae's directed hunt action must have 0 base stealth"
+        );
+    }
+
+    // 2. The Louvre, Paris can lock a Toreador in torpor.
+    {
+        let mut e = game(2);
+        e.add_minion(SeatId(0), textless(|_| true, 0), 4, false);
+        let torpid_tor = e.add_minion(SeatId(1), textless(|c| c.clan == "Toreador", 0), 4, true);
+        let louvre = in_play(&mut e, 0, "Louvre, Paris, The", None);
+        let req = until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+        let lock_tor = Choice::UseAbility {
+            source: AbilitySource::Card(louvre),
+            ability: 0,
+            actor: None,
+            target: Target::Minion(torpid_tor),
+        };
+        assert!(
+            req.options.contains(&lock_tor),
+            "The Louvre must allow locking an unlocked Toreador in torpor"
+        );
+    }
+
+    // 3. Faerie Wards [myt] is NOT usable by a locked unwoken vampire.
+    {
+        let mut e = game(2);
+        let acting = e.add_minion(SeatId(0), textless(|c| c.capacity <= 4, 0), 4, false);
+        let locked_myt = e.add_minion(SeatId(1), textless(|c| c.capacity >= 6, 0), 6, false);
+        e.state.minions[locked_myt.index()]
+            .gained_levels
+            .push("myt");
+        e.state.minions[locked_myt.index()].locked = true;
+        e.add_minion(SeatId(1), textless(|_| true, 2), 4, false);
+        hand(&mut e, 1, &["Faerie Wards"]);
+        until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+        pick(&mut e, bleed(acting));
+        never_offered_where(
+            &mut e,
+            SeatId(1),
+            WindowLabel::MinionPhase,
+            |o| matches!(o, Choice::Play { actor: Some(m), mode, .. } if *m == locked_myt && *mode >= 1),
+        );
+    }
+
+    // 4. Razor Bat deals 0 retainer damage on a non-Gargoyle bearer, 1 on a Gargoyle.
+    {
+        let mut e = game(2);
+        let non_garg = e.add_minion(SeatId(0), textless(|c| c.clan != "Gargoyle", 0), 4, false);
+        let garg = e.add_minion(SeatId(0), textless(|c| c.clan == "Gargoyle", 0), 4, false);
+        e.add_minion(SeatId(1), textless(|_| true, 0), 4, false);
+        in_play(&mut e, 0, "Razor Bat", Some(non_garg));
+        in_play(&mut e, 0, "Razor Bat", Some(garg));
+        assert_eq!(e.state.retainer_damage(non_garg), 0);
+        assert_eq!(e.state.retainer_damage(garg), 1);
+    }
+
+    // 5. The Textbook Damnation does NOT burn during master phase when borne by a locked ally.
+    {
+        let mut e = game(2);
+        let ally = e.add_ally(SeatId(0), find_library("Political Ally"));
+        e.add_minion(SeatId(0), textless(|_| true, 0), 4, false);
+        e.add_minion(SeatId(1), textless(|_| true, 1), 4, false);
+        for seat in &mut e.state.seats {
+            seat.library.extend([find_library("Soak"); 6]);
+        }
+        let tb = in_play(&mut e, 0, "Textbook Damnation, The", Some(ally));
+        hand(&mut e, 0, &["Blood Doll"]);
+        until(&mut e, SeatId(1), WindowLabel::DiscardPhase);
+        e.state.minions[ally.index()].locked = true;
+        e.state.minions[ally.index()].skip_unlock = true;
+        until(&mut e, SeatId(0), WindowLabel::MasterPhase);
+        assert!(
+            e.state.minions[ally.index()].locked,
+            "ally should still be locked in master phase"
+        );
+        assert!(
+            e.state.cards[tb.index()].in_play,
+            "The Textbook Damnation must not burn on a locked ally host (ally in_play={})",
+            e.state.minions[ally.index()].in_play
+        );
+    }
+}
+
+#[test]
+fn wave1_combat_indomitability_death_of_drum_glancing_blow_death_seeker_patagia_and_target_retainer(
+) {
+    // 1. Indomitability [FOR] stays playable as a press in Step::Press after a
+    //    Fortitude-proof strike (Blood Rage), while barred in Step::Prevent.
+    {
+        let mut e = game(2);
+        let atk = e.add_minion(SeatId(0), vampire_with("THA", 0), 6, false);
+        let def = e.add_minion(SeatId(1), vampire_with("FOR", 0), 6, false);
+        for seat in &mut e.state.seats {
+            seat.library.extend([find_library("Soak"); 6]);
+        }
+        hand(&mut e, 0, &["Blood Rage"]);
+        hand(&mut e, 1, &["Indomitability"]);
+        start_combat(&mut e, atk, def);
+        until(&mut e, SeatId(0), WindowLabel::CombatStrike);
+        pick(&mut e, play(0, 0, atk));
+        let req_press = until(&mut e, SeatId(1), WindowLabel::CombatPress);
+        assert!(
+            req_press
+                .options
+                .iter()
+                .any(|o| matches!(o, Choice::Play { actor: Some(m), mode: 1, .. } if *m == def)),
+            "Indomitability [FOR] must be offered as a press in Step::Press after Blood Rage"
+        );
+    }
+
+    // 2. Death of the Drum [MEL] bars Apparition (Window::CombatUntimed prevention)
+    //    even outside Step::Prevent (LSJ 20050628).
+    {
+        let mut e = game(2);
+        let atk = e.add_minion(SeatId(0), vampire_with("MEL", 0), 6, false);
+        let def = e.add_minion(SeatId(1), vampire_with("CHI", 0), 6, false);
+        e.state.minions[atk.index()].gained_levels.push("cel");
+        for seat in &mut e.state.seats {
+            seat.library.extend([find_library("Blood Doll"); 6]);
+        }
+        hand(&mut e, 0, &["Death of the Drum", "Flash"]);
+        hand(&mut e, 1, &["Apparition"]);
+        start_combat(&mut e, atk, def);
+        let req = until(&mut e, SeatId(0), WindowLabel::CombatDetermineRange);
+        let flash = req
+            .options
+            .iter()
+            .find(|o| matches!(o, Choice::Play { card, .. } if *card == 1))
+            .copied()
+            .expect("Flash maneuver to long");
+        pick(&mut e, flash);
+        until(&mut e, SeatId(0), WindowLabel::CombatStrike);
+        pick(&mut e, play(0, 1, atk));
+        // Pass CombatBeforeResolution (before Death of the Drum lands).
+        let req_br = until(&mut e, SeatId(1), WindowLabel::CombatBeforeResolution);
+        pick(&mut e, Choice::Pass);
+        let _ = req_br;
+        // Once Death of the Drum [MEL] lands, Apparition (CHI, not in DRUM) must never be offered
+        // in Step::Prevent OR Step::AdditionalStrikes / subsequent steps (LSJ 20050628).
+        never_offered_where(
+            &mut e,
+            SeatId(0),
+            WindowLabel::DiscardPhase,
+            |o| matches!(o, Choice::Play { actor: Some(m), .. } if *m == def),
+        );
+    }
+
+    // 3. Glancing Blow prevents 1 aggravated strike damage.
+    {
+        let mut e = game(2);
+        let atk = e.add_minion(SeatId(0), vampire_with("NEC", 0), 6, false);
+        let def = e.add_minion(SeatId(1), textless(|_| true, 0), 6, false);
+        for seat in &mut e.state.seats {
+            seat.library.extend([find_library("Soak"); 6]);
+        }
+        hand(&mut e, 0, &["Breath of Thanatos"]);
+        hand(&mut e, 1, &["Glancing Blow"]);
+        start_combat(&mut e, atk, def);
+        until(&mut e, SeatId(0), WindowLabel::CombatStrike);
+        pick(&mut e, play(0, 1, atk));
+        let req = until(&mut e, SeatId(1), WindowLabel::CombatPrevention);
+        let gb = req
+            .options
+            .iter()
+            .find(|o| matches!(o, Choice::Play { actor: Some(m), .. } if *m == def))
+            .copied()
+            .expect("Glancing Blow offered against aggravated strike damage");
+        pick(&mut e, gb);
+        until(&mut e, SeatId(0), WindowLabel::DiscardPhase);
+        assert!(
+            !e.state.minions[def.index()].in_torpor,
+            "Glancing Blow must prevent 1 aggravated strike damage (Breath of Thanatos 1 agg -> 0)"
+        );
+    }
+
+    // 4. Death Seeker is only playable when the opposing minion plays a combat card,
+    //    not when your own minion plays one.
+    {
+        let mut e = game(2);
+        let atk = e.add_minion(
+            SeatId(0),
+            fixture_vampire(|c| c.clan == "Salubri antitribu", 0),
+            6,
+            false,
+        );
+        let def = e.add_minion(
+            SeatId(1),
+            fixture_vampire(|c| c.clan == "Salubri antitribu", 1),
+            6,
+            false,
+        );
+        e.state.minions[atk.index()].gained_levels.push("cel");
+        for seat in &mut e.state.seats {
+            seat.library.extend([find_library("Soak"); 6]);
+        }
+        hand(&mut e, 0, &["Flash", "Death Seeker"]);
+        hand(&mut e, 1, &["Death Seeker"]);
+        start_combat(&mut e, atk, def);
+        until(&mut e, SeatId(0), WindowLabel::CombatDetermineRange);
+        pick(&mut e, play(0, 0, atk));
+        // Seat 0 must NOT be offered its own Death Seeker on its own Flash; Seat 1 MUST be.
+        let req = request(&mut e);
+        assert_eq!(req.seat, SeatId(1));
+        assert!(
+            req.options
+                .iter()
+                .any(|o| matches!(o, Choice::Play { actor: Some(m), .. } if *m == def)),
+            "Opponent must be offered Death Seeker on opposing combat card"
+        );
+    }
+
+    // 5. Patagia is playable in Window::CombatPress (Step::Press).
+    {
+        let mut e = game(2);
+        let atk = e.add_minion(SeatId(0), textless(|_| true, 0), 6, false);
+        let def = e.add_minion(SeatId(1), textless(|_| true, 1), 6, false);
+        let pat = in_play(
+            &mut e,
+            0,
+            "Patagia: Flaps Allowing Limited Flight",
+            Some(atk),
+        );
+        start_combat(&mut e, atk, def);
+        let req = until(&mut e, SeatId(0), WindowLabel::CombatPress);
+        assert!(
+            !uses(&req, pat.0).is_empty(),
+            "Patagia must be offered in Step::Press"
+        );
+    }
+
+    // 6. Waxen Poetica cannot be aimed at a retainer via Target Retainer,
+    //    while Garrote melee strike CAN be aimed at a retainer.
+    {
+        let mut e = game(2);
+        let atk = e.add_minion(SeatId(0), textless(|_| true, 0), 6, false);
+        let def = e.add_minion(SeatId(1), textless(|_| true, 1), 6, false);
+        let wp = in_play(&mut e, 0, "Waxen Poetica", Some(atk));
+        in_play(&mut e, 1, "Ghoul Retainer", Some(def));
+        hand(&mut e, 0, &["Target Retainer"]);
+        start_combat(&mut e, atk, def);
+        until(&mut e, SeatId(0), WindowLabel::CombatStrike);
+        pick(
+            &mut e,
+            Choice::UseAbility {
+                source: AbilitySource::Card(wp),
+                ability: 0,
+                actor: None,
+                target: Target::None,
+            },
+        );
+        never_offered_where(
+            &mut e,
+            SeatId(1),
+            WindowLabel::MinionPhase,
+            |o| matches!(o, Choice::Play { actor: Some(m), mode: 0, .. } if *m == atk),
+        );
+    }
+    {
+        let mut e = game(2);
+        let atk = e.add_minion(SeatId(0), textless(|_| true, 0), 6, false);
+        let def = e.add_minion(SeatId(1), textless(|_| true, 1), 6, false);
+        let gar = in_play(&mut e, 0, "Garrote", Some(atk));
+        let ret = in_play(&mut e, 1, "Ghoul Retainer", Some(def));
+        hand(&mut e, 0, &["Target Retainer"]);
+        start_combat(&mut e, atk, def);
+        until(&mut e, SeatId(0), WindowLabel::CombatStrike);
+        pick(
+            &mut e,
+            Choice::UseAbility {
+                source: AbilitySource::Card(gar),
+                ability: 0,
+                actor: None,
+                target: Target::None,
+            },
+        );
+        let aim_ret = Choice::Play {
+            card: 0,
+            mode: 0,
+            actor: Some(atk),
+            target: Target::Card(ret),
+        };
+        let req = offering(&mut e, aim_ret);
+        assert_eq!(req.window, WindowLabel::CombatStrike);
+    }
+}
+
+#[test]
+fn wave1_smoke_and_mirrors_emerald_legionnaire_saatet_ta_and_carvers_hostage_paths() {
+    // 1. Smoke and Mirrors [obt]: legal no-op against blocking ally (intercept stays 1);
+    //    reduces intercept against blocking vampire.
+    {
+        let mut e = game(2);
+        let atk = e.add_minion(SeatId(0), vampire_with("obt", 0), 6, false);
+        e.state.minions[atk.index()].sect_override = Some(Sect::Anarch);
+        let ally = e.add_ally(SeatId(1), find_library("Political Ally"));
+        e.add_minion(SeatId(1), textless(|_| true, 0), 4, false);
+        for seat in &mut e.state.seats {
+            seat.library.extend([find_library("Soak"); 6]);
+        }
+        in_play(&mut e, 1, "KRCG News Radio", None);
+        hand(&mut e, 0, &["Smoke and Mirrors"]);
+        until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+        pick(&mut e, bleed(atk));
+        pick_when(&mut e, block(ally));
+        let sm = play(0, 2, atk);
+        let req = offering(&mut e, sm);
+        assert_eq!(req.seat, SeatId(0));
+        let before = e.action().expect("action").attempt_intercept(&e.state);
+        pick(&mut e, sm);
+        assert_eq!(
+            e.action().expect("action").attempt_intercept(&e.state),
+            before,
+            "Smoke and Mirrors [obt] must not reduce an ally blocker's intercept"
+        );
+    }
+
+    // 2. Emerald Legionnaire: non-unique Harbinger (Created vampire) does NOT count toward
+    //    ready unique Harbingers of Skulls.
+    {
+        let mut e = game(2);
+        let harb = e.add_minion(
+            SeatId(0),
+            fixture_vampire(|c| c.clan == "Harbinger of Skulls", 0),
+            6,
+            false,
+        );
+        e.add_minion(SeatId(1), textless(|_| true, 0), 4, false);
+        for seat in &mut e.state.seats {
+            seat.library.extend([find_library("Soak"); 6]);
+        }
+        hand(&mut e, 0, &["Embrace, The"]);
+        until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+        pick(&mut e, play(0, 0, harb));
+        until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+        in_play(&mut e, 0, "Emerald Legionnaire", None);
+        e.state.seats[0]
+            .ash
+            .push(find_library("Emerald Legionnaire"));
+        until(&mut e, SeatId(1), WindowLabel::MinionPhase);
+        never_offered_where(&mut e, SeatId(0), WindowLabel::MinionPhase, |o| {
+            matches!(o, Choice::UseAbility { .. })
+        });
+    }
+
+    // 3. Saatet-ta: limited to once per action even if unlocked mid-action.
+    {
+        let mut e = game(2);
+        let atk = e.add_minion(SeatId(0), vampire_with("OBF", 0), 4, false);
+        let def = e.add_minion(SeatId(1), textless(|c| c.clan == "Ministry", 0), 4, false);
+        let st_ally = e.add_ally(SeatId(1), find_library("Saatet-ta"));
+        let st_card = zvtes::state::CardId(
+            e.state
+                .cards
+                .iter()
+                .position(|c| c.body == Some(st_ally))
+                .expect("Saatet-ta card") as u32,
+        );
+        for seat in &mut e.state.seats {
+            seat.library.extend([find_library("Soak"); 6]);
+        }
+        hand(&mut e, 0, &["Lost in Crowds"]);
+        until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+        pick(&mut e, bleed(atk));
+        pick_when(&mut e, block(def));
+        pick(&mut e, play(0, 1, atk));
+        let lock_once = Choice::UseAbility {
+            source: AbilitySource::Card(st_card),
+            ability: 1,
+            actor: None,
+            target: Target::None,
+        };
+        let req = offering(&mut e, lock_once);
+        assert!(req.options.contains(&lock_once));
+        pick(&mut e, lock_once);
+        e.state.cards[st_card.index()].locked = false;
+        e.state.minions[st_ally.index()].locked = false;
+        let req2 = request(&mut e);
+        assert!(
+            !req2.options.contains(&lock_once),
+            "Saatet-ta must not activate a second time in the same action even if unlocked"
+        );
+    }
+
+    // 4. Carver's hostage blocks HostLeavesTorpor abilities (Venere Carboni) and
+    //    blocks diablerie in TorporBlock.
+    {
+        let mut e = game(2);
+        let venere = e.add_minion(SeatId(0), find_crypt("Venere Carboni"), 4, true);
+        in_play(&mut e, 1, "Carver's Meat Packing and Storage", None);
+        e.state.minions[venere.index()].hostage = 1;
+        e.add_minion(SeatId(0), textless(|_| true, 0), 4, false);
+        e.add_minion(SeatId(1), textless(|_| true, 1), 4, false);
+        until(&mut e, SeatId(1), WindowLabel::MinionPhase);
+        never_offered_where(
+            &mut e,
+            SeatId(0),
+            WindowLabel::MinionPhase,
+            |o| matches!(o, Choice::UseAbility { source: AbilitySource::Vampire(v), .. } if *v == venere),
+        );
+    }
+    {
+        let mut e = game(2);
+        let hostage = e.add_minion(SeatId(0), textless(|_| true, 1), 4, true);
+        let blocker = e.add_minion(SeatId(1), textless(|_| true, 2), 4, false);
+        in_play(&mut e, 1, "Carver's Meat Packing and Storage", None);
+        until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+        pick(&mut e, action(hostage, ActionKind::LeaveTorpor));
+        // Mark hostage before block resolves so torpor_block_request guard is exercised directly.
+        e.state.minions[hostage.index()].hostage = 1;
+        pick_when(&mut e, block(blocker));
+        never_offered_where(&mut e, SeatId(1), WindowLabel::MinionPhase, |o| {
+            matches!(o, Choice::Diablerise)
+        });
+    }
+}
+
+#[test]
+fn wave1_waters_of_duat_concoction_lost_in_translation_and_path_of_tears() {
+    // 1. Waters of Duat: sterile vampire cannot play it.
+    {
+        let mut e = game(2);
+        let sterile = e.add_minion(SeatId(0), vampire_with("ser", 0), 6, false);
+        e.state.minions[sterile.index()].made_sterile = zvtes::state::Sparse(1);
+        e.add_minion(SeatId(1), textless(|_| true, 0), 4, false);
+        hand(&mut e, 0, &["Waters of Duat"]);
+        let req = until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+        assert!(
+            !req.options
+                .iter()
+                .any(|o| matches!(o, Choice::Play { actor: Some(m), .. } if *m == sterile)),
+            "Sterile vampire must not be offered Waters of Duat"
+        );
+    }
+
+    // 2. Concoction of Vitality: ally bearer cannot burn it for blood.
+    {
+        let mut e = game(2);
+        let ally = e.add_ally(SeatId(0), find_library("Bima"));
+        e.add_minion(SeatId(0), textless(|_| true, 0), 4, false);
+        e.add_minion(SeatId(1), textless(|_| true, 1), 4, false);
+        let cv = in_play(&mut e, 0, "Concoction of Vitality", Some(ally));
+        let req = until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+        assert!(
+            uses(&req, cv.0).is_empty(),
+            "Ally bearing Concoction of Vitality must not be offered its vampire-only burn ability"
+        );
+    }
+
+    // 3. Lost in Translation: ally cannot play it even with Shard + Edge reducing 1-blood cost to 0.
+    {
+        let mut e = game(2);
+        let acting = e.add_minion(SeatId(0), textless(|_| true, 0), 4, false);
+        let ally = e.add_ally(SeatId(1), find_library("Bima"));
+        e.add_minion(SeatId(1), textless(|_| true, 1), 4, false);
+        in_play(&mut e, 1, "Shard, London, The", None);
+        e.state.seats[1].has_edge = true;
+        hand(&mut e, 1, &["Lost in Translation"]);
+        until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+        pick(&mut e, bleed(acting));
+        never_offered_where(
+            &mut e,
+            SeatId(1),
+            WindowLabel::MinionPhase,
+            |o| matches!(o, Choice::Play { actor: Some(m), .. } if *m == ally),
+        );
+    }
+
+    // 4. The Path of Tears: cannot target a Salubri already following a path.
+    {
+        let mut e = game(2);
+        let sal_card = textless(|c| c.clan == "Salubri", 0);
+        let cap = CRYPT[sal_card as usize].capacity;
+        e.add_minion(SeatId(0), textless(|c| c.clan == "Salubri", 1), 5, false);
+        e.add_minion(SeatId(1), textless(|_| true, 0), 4, false);
+        for seat in &mut e.state.seats {
+            seat.library.extend([find_library("Soak"); 6]);
+        }
+        e.state.seats[0].uncontrolled.push(UncontrolledSlot {
+            card: sal_card,
+            copy: Default::default(),
+            counters: cap,
+            banished: None,
+        });
+        hand(&mut e, 0, &["Path of Tears, The", "Path of Tears, The"]);
+        until(&mut e, SeatId(0), WindowLabel::InfluenceTransfers);
+        pick(&mut e, Choice::InfluenceOut { slot: 0 });
+        let req = request(&mut e);
+        let first = req
+            .options
+            .iter()
+            .find(|o| matches!(o, Choice::Play { .. }))
+            .copied()
+            .expect("First Path of Tears offered");
+        pick(&mut e, first);
+        // Second Path of Tears must NOT be offered on the same Salubri (already follows a path).
+        never_offered_where(&mut e, SeatId(0), WindowLabel::DiscardPhase, |o| {
+            matches!(o, Choice::Play { .. })
+        });
+    }
+}

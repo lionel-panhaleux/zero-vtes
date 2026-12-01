@@ -7820,11 +7820,11 @@ fn revelation_of_wrath_superior_adds_one_for_three() {
 }
 
 /// Revelation of Wrath: "Does not count environmental damage." [ANK
-/// 20200925] X's hand strike's 1 and its Razor Bat's 1: not offered.
+/// 20200925] X's hand strike's 1 and its Murder of Crows's 1: not offered.
 #[test]
 fn revelation_of_wrath_ignores_retainer_and_environmental_damage() {
     let (mut e, a, x) = duel(&["ser"], &[]);
-    borne(&mut e, "Razor Bat", x);
+    borne(&mut e, "Murder of Crows", x);
     hand(&mut e, 0, &["Revelation of Wrath"]);
     bleed_blocked(&mut e, a, x);
     never_offered_until(&mut e, SeatId(0), WindowLabel::MinionPhase, play(0, 0, a));
@@ -8786,12 +8786,12 @@ fn geminis_mirror_superior_once_each_combat() {
 // ---- Eyes of Blades ---------------------------------------------------------
 
 /// Eyes of Blades [aus][cel]: "Strike: dodge, and this vampire may prevent 1
-/// damage from a retainer." X's hand strike dodged; its Razor Bat's 1
+/// damage from a retainer." X's hand strike dodged; its Murder of Crows's 1
 /// prevented.
 #[test]
 fn eyes_of_blades_dodges_and_prevents_a_retainers_damage() {
     let (mut e, a, x) = duel(&["aus", "cel"], &[]);
-    borne(&mut e, "Razor Bat", x);
+    borne(&mut e, "Murder of Crows", x);
     hand(&mut e, 0, &["Eyes of Blades"]);
     bleed_blocked(&mut e, a, x);
     pick_when(&mut e, play(0, 0, a));
@@ -13257,7 +13257,7 @@ fn false_resonance_is_played_by_the_acting_minion_only() {
 }
 
 /// Divine Image: its prevention covers environmental damage in combat:
-/// X's hand strike dodged, its Razor Bat's 1 prevented.
+/// X's hand strike dodged, its Murder of Crows's 1 prevented.
 /// [rules-qa 30.6] Beast Meld's "prevents 1 damage … at any point of the
 /// combat": any damage to the vampire.
 #[test]
@@ -13267,7 +13267,7 @@ fn divine_image_prevents_environmental_damage() {
     e.add_minion(SeatId(0), plain("Brujah", 1), 4, false);
     let b = e.add_minion(SeatId(1), plain("Ventrue", 0), 4, false);
     e.add_minion(SeatId(1), plain("Ventrue", 1), 4, false);
-    borne(&mut e, "Razor Bat", b);
+    borne(&mut e, "Murder of Crows", b);
     hand(&mut e, 0, &["Divine Image", "Dodge"]);
     pick(&mut e, bleed(a));
     expect(&mut e, SeatId(0), WindowLabel::ActionAsAnnounced);

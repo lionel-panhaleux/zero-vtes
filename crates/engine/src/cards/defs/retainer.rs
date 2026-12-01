@@ -101,6 +101,7 @@ pub static CRYPTS_SONS: CardDef = CardDef {
         &[
             Requirement::ActorActing,
             Requirement::ActorReady,
+            Requirement::ActorSectIn(&[Sect::Anarch]),
             Requirement::NotContinued,
             Requirement::LifeAtLeast(1),
         ],
@@ -409,7 +410,7 @@ pub static ROBERT_CARTER: CardDef = CardDef {
             stat: Stat::Bleed,
             n: 2,
             during: &[],
-            who: Bearer::Any,
+            who: Bearer::Vampire,
         }),
     ])],
     riders: &[Rider {
@@ -636,7 +637,10 @@ pub static RAZOR_BAT: CardDef = CardDef {
             during: &[],
             who: Bearer::Clan("Gargoyle"),
         }),
-        Effect::Layer(Modifier::RetainerDamage(1)),
+        Effect::Layer(Modifier::RetainerDamageWhen {
+            n: 1,
+            who: Bearer::Clan("Gargoyle"),
+        }),
     ])],
     ..CARD
 };

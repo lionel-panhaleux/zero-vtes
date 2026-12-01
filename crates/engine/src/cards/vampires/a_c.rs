@@ -1055,7 +1055,6 @@ pub static AMBROSIO: VampireDef = VampireDef {
             kind: TargetKind::Minion,
             filter: &[
                 R::TargetVampire,
-                R::Controlled,
                 R::ActorReady,
                 R::TargetLocked,
                 R::TargetClan("Lasombra"),

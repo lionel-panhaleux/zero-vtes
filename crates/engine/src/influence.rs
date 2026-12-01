@@ -516,9 +516,12 @@ impl Engine {
         if self.state.sect_of(m) == Some(crate::crypt::Sect::Anarch) {
             self.anarch_arrives(s);
         }
+        // "Moved to the ready region in your influence phase": any way
+        // there in it (RTR 20080809).
+        let own_influence = self.state.in_influence_phase.0 && self.state.active == s;
         // Porphyrion: "you can search", before any contest (LSJ 20080526);
         // none with an empty library (rules-qa 78.20).
-        if let Some((filter, shown)) = entry_effects(card).find_map(|e| match *e {
+        if let Some((filter, shown)) = entry_effects(card, own_influence).find_map(|e| match *e {
             crate::cards::Effect::SearchLibraryOnEntry { filter, shown } => Some((filter, shown)),
             _ => None,
         }) {
@@ -535,7 +538,7 @@ impl Engine {
             }
         }
         // Inez: a power requiring her virtue, from library or hand.
-        if let Some(virtue) = entry_effects(card).find_map(|e| match *e {
+        if let Some(virtue) = entry_effects(card, own_influence).find_map(|e| match *e {
             crate::cards::Effect::SearchPowerOnEntry(v) => Some(v),
             _ => None,
         }) {
@@ -549,7 +552,7 @@ impl Engine {
         // "Appendix: Imbued Rules" 2), but Liz.
         if self.state.minions[m.index()].is_imbued()
             && self.state.convictions(m).is_empty()
-            && !entry_has(card, crate::cards::Effect::NoEntryConviction)
+            && !entry_has(card, own_influence, crate::cards::Effect::NoEntryConviction)
         {
             self.interrupts
                 .push(crate::draws::Interrupt::GainConviction {
@@ -560,19 +563,24 @@ impl Engine {
         }
         // Grotesque: its location chosen as it enters, before any contest
         // (LSJ 20080526).
-        if entry_has(card, crate::cards::Effect::BindLocationOnEntry) {
+        if entry_has(
+            card,
+            own_influence,
+            crate::cards::Effect::BindLocationOnEntry,
+        ) {
             self.interrupts
                 .push(crate::draws::Interrupt::BindLocation { seat: s, minion: m });
         }
         // New Blood: "choose any circle and draw 1 card from your
-        // crypt" as he enters.
-        if entry_has(card, crate::cards::Effect::ChooseCircleOnEntry) {
+        // crypt" as he enters during your influence phase.
+        if entry_has(
+            card,
+            own_influence,
+            crate::cards::Effect::ChooseCircleOnEntry,
+        ) {
             self.interrupts
                 .push(crate::draws::Interrupt::ChooseCircle { seat: s, minion: m });
         }
-        // "Moved to the ready region in your influence phase": any way
-        // there in it (RTR 20080809).
-        let own_influence = self.state.in_influence_phase.0 && self.state.active == s;
         // Hermana Hambrienta: "burns 2 blood or is burned", after
         // the excess drained (LSJ 20051126).
         if let Some(n) = entry_burn(card, own_influence) {
@@ -584,7 +592,7 @@ impl Engine {
                     card: None,
                 });
         }
-        if entry_has(card, crate::cards::Effect::DrawCryptOnEntry) {
+        if entry_has(card, own_influence, crate::cards::Effect::DrawCryptOnEntry) {
             let st = &mut self.state.seats[s.index()];
             if let Some((card, copy)) = st.crypt.take_top() {
                 st.uncontrolled.push(crate::state::UncontrolledSlot {
@@ -597,7 +605,7 @@ impl Engine {
         }
         // Dr. Solomon Grey: before any contest (LSJ 20080526); the last
         // pool ousts, and nothing more of his entry follows.
-        if let Some(n) = entry_pool(card) {
+        if let Some(n) = entry_pool(card, own_influence) {
             let mut loss = vec![0; self.state.seats.len()];
             loss[s.index()] = n as i32;
             self.caused(Cause::Effect(Source::Minion(m)), |e| {
@@ -616,7 +624,7 @@ impl Engine {
         }
         // Verbruch: "as he enters play, you can search your crypt", before
         // any contest (LSJ 20080526); the search reads nothing of him.
-        if let Some(clan) = entry_crypt_search(card) {
+        if let Some(clan) = entry_crypt_search(card, own_influence) {
             self.interrupts.push(crate::draws::Interrupt::CryptSearch {
                 seat: s,
                 clan: Some(clan),
@@ -631,7 +639,11 @@ impl Engine {
         // Parmenides: to the predator before any contest (LSJ 20010623); a
         // copy the predator holds from this Methuselah goes back, one burned
         // (LSJ 20030305; `take_control_now`).
-        if entry_has(card, crate::cards::Effect::ToPredatorUntilYourUnlock) {
+        if entry_has(
+            card,
+            own_influence,
+            crate::cards::Effect::ToPredatorUntilYourUnlock,
+        ) {
             let to = self.state.predator(s);
             self.take_control(m, to, crate::control::ControlTerm::UntilGiversUnlock);
             if !self.state.minions[m.index()].in_play {
@@ -647,7 +659,7 @@ impl Engine {
                     forced,
                     chosen: None,
                 });
-        } else if let Some(offers) = entry_title_offers(card) {
+        } else if let Some(offers) = entry_title_offers(card, own_influence) {
             // Victor Pelletier: the title bought before any contest (LSJ
             // 20080526, LSJ 20100902).
             self.interrupts.push(crate::draws::Interrupt::BuyTitle {
@@ -655,7 +667,7 @@ impl Engine {
                 minion: m,
                 offers,
             });
-        } else if let Some(n) = entry_effects(card).find_map(|e| match *e {
+        } else if let Some(n) = entry_effects(card, own_influence).find_map(|e| match *e {
             crate::cards::Effect::DisciplineMastersOnEntry(n) => Some(n),
             _ => None,
         }) {
@@ -673,7 +685,7 @@ impl Engine {
                     library_only: false,
                     by_card: true,
                 });
-        } else if let Some(filter) = entry_effects(card)
+        } else if let Some(filter) = entry_effects(card, own_influence)
             .find_map(|e| match *e {
                 crate::cards::Effect::EquipFromHandOnEntry(f) => Some(f),
                 _ => None,
@@ -687,7 +699,7 @@ impl Engine {
                     minion: m,
                     filter,
                 });
-        } else if let Some((n, clan)) = entry_distribution(card) {
+        } else if let Some((n, clan)) = entry_distribution(card, own_influence) {
             // Erlik: before any contest (LSJ 20080526).
             self.interrupts
                 .push(crate::draws::Interrupt::DistributeFrom {
@@ -810,15 +822,10 @@ fn is_anarch_convert(card: u16) -> bool {
     card != crate::state::CREATED && CRYPT[card as usize].name == "Anarch Convert"
 }
 
-/// The effects of a crypt card's entry riders (none for a created
-/// vampire), but those gated on its controller's influence phase.
-fn entry_effects(card: u16) -> impl Iterator<Item = &'static crate::cards::Effect> {
-    entry_effects_in(card, false)
-}
-
-/// As `entry_effects`, those gated on the controller's influence phase
-/// (`Requirement::InOwnInfluencePhase`) too if `own_influence`.
-fn entry_effects_in(
+/// The effects of a crypt card's entry riders (none for a created vampire),
+/// including `Requirement::InOwnInfluencePhase` riders only when
+/// `own_influence`.
+fn entry_effects(
     card: u16,
     own_influence: bool,
 ) -> impl Iterator<Item = &'static crate::cards::Effect> {
@@ -838,9 +845,10 @@ fn entry_effects_in(
 }
 
 /// A vampire's "as he enters play, you can distribute up to n blood from
-/// him to your uncontrolled <clan>" (Erlik): its entry rider.
-fn entry_distribution(card: u16) -> Option<(u8, &'static str)> {
-    entry_effects(card).find_map(|e| match *e {
+/// him to your uncontrolled <clan>" (Erlik, Paulo de Castille): its entry
+/// rider.
+fn entry_distribution(card: u16, own_influence: bool) -> Option<(u8, &'static str)> {
+    entry_effects(card, own_influence).find_map(|e| match *e {
         crate::cards::Effect::DistributeToUncontrolled { n, clan } => Some((n, clan)),
         _ => None,
     })
@@ -849,7 +857,7 @@ fn entry_distribution(card: u16) -> Option<(u8, &'static str)> {
 /// A vampire's "when moved to the ready region in your influence phase,
 /// this vampire burns n blood or is burned" (Hermana Hambrienta).
 fn entry_burn(card: u16, own_influence: bool) -> Option<u8> {
-    entry_effects_in(card, own_influence).find_map(|e| match *e {
+    entry_effects(card, own_influence).find_map(|e| match *e {
         crate::cards::Effect::BurnsBloodOrIsBurnedOnEntry(n) => Some(n),
         _ => None,
     })
@@ -858,15 +866,15 @@ fn entry_burn(card: u16, own_influence: bool) -> Option<u8> {
 /// A vampire's "gain n pool when moved to the ready region in your
 /// influence phase" (Sonja Blue).
 fn entry_pool_gain(card: u16, own_influence: bool) -> Option<u8> {
-    entry_effects_in(card, own_influence).find_map(|e| match *e {
+    entry_effects(card, own_influence).find_map(|e| match *e {
         crate::cards::Effect::GainPool(n) => Some(n),
         _ => None,
     })
 }
 
 /// A vampire's "burn n pool as he enters play" (Dr. Solomon Grey).
-fn entry_pool(card: u16) -> Option<u8> {
-    entry_effects(card).find_map(|e| match *e {
+fn entry_pool(card: u16, own_influence: bool) -> Option<u8> {
+    entry_effects(card, own_influence).find_map(|e| match *e {
         crate::cards::Effect::BurnPool(n) => Some(n),
         _ => None,
     })
@@ -874,8 +882,11 @@ fn entry_pool(card: u16) -> Option<u8> {
 
 /// A vampire's "when he enters play, you may pay n pool to make him
 /// <title>" (Victor Pelletier): its entry rider's offers.
-fn entry_title_offers(card: u16) -> Option<&'static [(u8, crate::crypt::Title)]> {
-    entry_effects(card).find_map(|e| match *e {
+fn entry_title_offers(
+    card: u16,
+    own_influence: bool,
+) -> Option<&'static [(u8, crate::crypt::Title)]> {
+    entry_effects(card, own_influence).find_map(|e| match *e {
         crate::cards::Effect::BuyTitleOnEntry(offers) => Some(offers),
         _ => None,
     })
@@ -883,14 +894,14 @@ fn entry_title_offers(card: u16) -> Option<&'static [(u8, crate::crypt::Title)]>
 
 /// A vampire's "as he enters play, you can search your crypt for a <clan>
 /// and move it to your uncontrolled region" (Verbruch): its entry rider.
-fn entry_crypt_search(card: u16) -> Option<&'static str> {
-    entry_effects(card).find_map(|e| match *e {
+fn entry_crypt_search(card: u16, own_influence: bool) -> Option<&'static str> {
+    entry_effects(card, own_influence).find_map(|e| match *e {
         crate::cards::Effect::CryptSearchOnEntry(clan) => Some(clan),
         _ => None,
     })
 }
 
 /// Does `effect` figure among the vampire's entry riders (New Blood)?
-fn entry_has(card: u16, effect: crate::cards::Effect) -> bool {
-    entry_effects(card).any(|e| *e == effect)
+fn entry_has(card: u16, own_influence: bool, effect: crate::cards::Effect) -> bool {
+    entry_effects(card, own_influence).any(|e| *e == effect)
 }

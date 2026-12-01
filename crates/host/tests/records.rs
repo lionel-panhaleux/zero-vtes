@@ -79,6 +79,12 @@ const KNOWN_STOPS: &[(&str, u64, &str)] = &[
         "rules-qa 110.1: the On the Qui Vive played here was the \
          replacement of the one played at 239, drawn in the as-played window",
     ),
+    (
+        "zero-vtes-replay-2026-10-09T23-20-20-474Z.json",
+        181,
+        "The Anarch Free Press: locks after another Methuselah's Anarch \
+         successfully hunts (D11)",
+    ),
 ];
 
 /// Played before a bleed card's printed stealth counted (The Platinum

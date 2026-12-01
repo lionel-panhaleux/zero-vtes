@@ -808,38 +808,47 @@ pub static SAATET_TA: CardDef = CardDef {
     name: "Saatet-ta",
     modes: &[recruit(&[Effect::DeclareAction(ActionKind::Recruit)])],
     abilities: &[
-        mode_of(
-            &[Window::ActionDuring],
-            Actor::Controller,
-            &[
-                Requirement::CardUnlocked,
-                Requirement::OtherActingControlled,
-                Requirement::OtherActingClan("Ministry"),
-                Requirement::StealthNeeded,
-            ],
-            &[Effect::LockSelf, Effect::AddStealth(1)],
-        ),
-        mode_of(
-            &[Window::ActionStealthIntercept],
-            Actor::Controller,
-            &[
-                Requirement::CardUnlocked,
-                Requirement::YourAttemptNeedsIntercept,
-                Requirement::AttemptingClan("Ministry"),
-            ],
-            &[Effect::LockSelf, Effect::AttemptingIntercept(1)],
-        ),
-        mode_of(
-            &[Window::ActionDuring],
-            Actor::Controller,
-            &[
-                Requirement::CardUnlocked,
-                Requirement::IsBleed,
-                Requirement::OtherActingControlled,
-                Requirement::OtherActingClan("Ministry"),
-            ],
-            &[Effect::LockSelf, bleed(1, false)],
-        ),
+        ModeDef {
+            limit: Some(Limit::PerActionCard),
+            ..mode_of(
+                &[Window::ActionDuring],
+                Actor::Controller,
+                &[
+                    Requirement::CardUnlocked,
+                    Requirement::OtherActingControlled,
+                    Requirement::OtherActingClan("Ministry"),
+                    Requirement::StealthNeeded,
+                ],
+                &[Effect::LockSelf, Effect::AddStealth(1)],
+            )
+        },
+        ModeDef {
+            limit: Some(Limit::PerActionCard),
+            ..mode_of(
+                &[Window::ActionStealthIntercept],
+                Actor::Controller,
+                &[
+                    Requirement::CardUnlocked,
+                    Requirement::YourAttemptNeedsIntercept,
+                    Requirement::AttemptingClan("Ministry"),
+                ],
+                &[Effect::LockSelf, Effect::AttemptingIntercept(1)],
+            )
+        },
+        ModeDef {
+            limit: Some(Limit::PerActionCard),
+            ..mode_of(
+                &[Window::ActionDuring],
+                Actor::Controller,
+                &[
+                    Requirement::CardUnlocked,
+                    Requirement::IsBleed,
+                    Requirement::OtherActingControlled,
+                    Requirement::OtherActingClan("Ministry"),
+                ],
+                &[Effect::LockSelf, bleed(1, false)],
+            )
+        },
     ],
     riders: &[Rider {
         hook: Hook::SelfBurned,
@@ -1532,7 +1541,10 @@ pub static PONTICULUS: CardDef = CardDef {
     name: "Ponticulus",
     modes: &[recruit(&[
         Effect::DeclareAction(ActionKind::Recruit),
-        Effect::Layer(Modifier::HostInterceptDirectedAtYou(1)),
+        Effect::Layer(Modifier::HostInterceptDirectedAtYou {
+            n: 1,
+            who: Bearer::Any,
+        }),
         Effect::ImmuneNonAggravated,
         Effect::Layer(Modifier::NoEquipmentHeld),
         Effect::Layer(Modifier::OnlyActions(&[])),

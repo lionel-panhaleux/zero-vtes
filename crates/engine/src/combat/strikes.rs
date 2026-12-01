@@ -1468,6 +1468,11 @@ impl Engine {
                     for l in st.in_play_layers() {
                         let k = match l.modifier {
                             cards::Modifier::RetainerDamage(k) => k,
+                            cards::Modifier::RetainerDamageWhen { n: k, who }
+                                if who.is(st, striker) =>
+                            {
+                                k
+                            }
                             cards::Modifier::RetainerDamageClose { .. }
                                 if c.range == Range::Close =>
                             {

@@ -876,6 +876,9 @@ impl Engine {
             cards::Modifier::RetainerDamage(_) if l.source == id => {
                 Some(cards::Modifier::RetainerDamage(n))
             }
+            cards::Modifier::RetainerDamageWhen { who, .. } if l.source == id => {
+                Some(cards::Modifier::RetainerDamageWhen { n, who })
+            }
             cards::Modifier::RetainerDamageClose { when, .. } if l.source == id => {
                 Some(cards::Modifier::RetainerDamageClose { n, when })
             }

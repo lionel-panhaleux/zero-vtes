@@ -125,7 +125,7 @@ pub static SCORN_OF_ADONIS: CardDef = CardDef {
     ..CARD
 };
 
-const ANY_VAMPIRE: Option<TargetSpec> = target(TargetKind::Minion, &[]);
+const ANY_VAMPIRE: Option<TargetSpec> = target(TargetKind::Minion, &[Requirement::TargetVampire]);
 
 /// "Only usable during the polling step of a political action. [aus] Cancel
 /// the referendum. If you played a political action card to call this
@@ -1933,6 +1933,7 @@ pub static UNHOLY_RADIANCE: CardDef = CardDef {
         Actor::ActingOrReactingMinion,
         &[
             Requirement::AnyPollingStep,
+            Requirement::MayBeLocked,
             Requirement::ActorSectIn(&[Sect::Laibon]),
             Requirement::ActorHoldsAtLeast(Holding::Named("Orun"), 3),
         ],
@@ -2005,7 +2006,7 @@ pub static SMOKE_AND_MIRRORS: CardDef = CardDef {
         // (LSJ 20020612).
         ModeDef {
             requires: &[ANARCH],
-            ..stealth(&[Effect::AttemptingIntercept(-1)])
+            ..stealth(&[Effect::AttemptingVampireIntercept(-1)])
         },
     ],
     ..CARD

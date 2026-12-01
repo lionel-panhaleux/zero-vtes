@@ -685,9 +685,6 @@ pub enum Requirement {
     ActionUndirected,
     /// Not the first action announced in this minion phase (Channel 10).
     NotFirstActionOfPhase,
-    /// The current action is a successful hunt (`ActionCtx::hunt_successful`)
-    /// by an Anarch the user controls (The Anarch Free Press).
-    AnarchHuntedYours,
     /// The user's ash heap holds a card requiring an Anarch, and their hand
     /// a card (Garibaldi-Meucci Museum).
     AnarchCardInAshAndHand,
@@ -1755,7 +1752,7 @@ pub enum Requirement {
     /// Card target: not a card the filter matches (Smear Campaign).
     TargetCardNot(CardFilter),
     /// On a card's ability: its controller controls fewer copies of it than
-    /// ready vampires of this clan (Emerald Legionnaire).
+    /// ready unique vampires of this clan (Emerald Legionnaire).
     FewerCopiesThanReadyOfClan(&'static str),
     /// The prey's uncontrolled region holds blood (Gemini), on a slot open
     /// to transfers with `transfers` (Solomon Batanea; Brainwash).

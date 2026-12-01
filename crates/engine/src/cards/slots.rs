@@ -211,7 +211,6 @@ impl Requirement {
             | R::OthersAttemptNeedsIntercept
             | R::ActingClan(..)
             | R::NotFirstActionOfPhase
-            | R::AnarchHuntedYours
             | R::AnarchCardInAshAndHand
             | R::SectCombatWithYours(..)
             | R::PoolAtLeast(..)
@@ -1417,11 +1416,22 @@ mod tests {
                 Effect::ReduceStealth(_)
                     | Effect::ReduceStealthToZero
                     | Effect::ActionStealthMinus(_)
-            ) || matches!(e, Effect::AttemptingIntercept(n) | Effect::YoungerIntercept(n) | Effect::PointsInterceptThisAction(n) if *n < 0)
+            ) || matches!(
+                e,
+                Effect::AttemptingIntercept(n)
+                    | Effect::AttemptingVampireIntercept(n)
+                    | Effect::YoungerIntercept(n)
+                    | Effect::PointsInterceptThisAction(n)
+                    if *n < 0
+            )
         };
         let adds = |e: &Effect| {
             matches!(e, Effect::AddStealth(_) | Effect::AddIntercept(_))
-                || matches!(e, Effect::AttemptingIntercept(n) if *n > 0)
+                || matches!(
+                    e,
+                    Effect::AttemptingIntercept(n) | Effect::AttemptingVampireIntercept(n)
+                        if *n > 0
+                )
         };
         let modes = DEFS
             .iter()

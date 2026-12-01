@@ -690,7 +690,7 @@ pub static LIVING_MANSE: CardDef = CardDef {
                 stat: Stat::Bleed,
                 n: 1,
                 during: &[],
-                who: Bearer::Any,
+                who: Bearer::Vampire,
             }),
         ],
         ..EQUIP
@@ -1005,13 +1005,13 @@ pub static BLOOD_TEARS_OF_KEPHRAN: CardDef = CardDef {
         mode_of(
             &[Window::CombatDamagePrevention],
             Actor::Host,
-            &[Requirement::DamagePending],
+            &[Requirement::ActorVampire, Requirement::DamagePending],
             &[Effect::BurnSelf, Effect::Prevent(2)],
         ),
         mode_of(
             &[Window::AnyImpulse],
             Actor::Host,
-            &[],
+            &[Requirement::ActorVampire],
             &[Effect::BurnSelf, Effect::AddHostBlood(2)],
         ),
     ],
@@ -1034,7 +1034,7 @@ pub static CONCOCTION_OF_VITALITY: CardDef = CardDef {
     abilities: &[mode_of(
         &[Window::ActionAsAnnounced],
         Actor::ActingMinion,
-        &[Requirement::ActingIsHost],
+        &[Requirement::ActingIsHost, Requirement::HostVampire],
         &[
             Effect::BurnSelf,
             Effect::VampiresCannotBlock,
@@ -3979,7 +3979,7 @@ pub static THE_TEXTBOOK_DAMNATION: CardDef = CardDef {
     riders: &[Rider {
         hook: Hook::MasterPhaseStart,
         scope: RiderScope::Controller,
-        requires: &[Requirement::HostLocked],
+        requires: &[Requirement::HostVampire, Requirement::HostLocked],
         effects: &[Effect::BurnSelf],
     }],
     ..CARD

@@ -992,15 +992,20 @@ impl Session {
     /// intercept"); the acting seat is asked again if the blocker gains
     /// intercept.
     fn denial(&self, effects: &[Effect]) -> Option<Opportunity> {
-        let denies = effects.iter().any(|f| {
-            matches!(f, Effect::AttemptFails)
-                || matches!(f, Effect::AttemptingIntercept(n) if *n < 0)
-        });
         let a = self.engine.action()?;
         let ActionState::Attempt(x) = a.state else {
             return None;
         };
         let st = &self.engine.state;
+        let denies = effects.iter().any(|f| {
+            matches!(f, Effect::AttemptFails)
+                || matches!(f, Effect::AttemptingIntercept(n) if *n < 0)
+                || matches!(
+                    f,
+                    Effect::AttemptingVampireIntercept(n)
+                        if *n < 0 && st.minions[x.index()].is_vampire()
+                )
+        });
         denies.then(|| Opportunity::Denial(a.intercept_of(st, x) >= a.stealth(st)))
     }
 

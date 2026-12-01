@@ -797,7 +797,11 @@ pub static ANARCH_FREE_PRESS: CardDef = CardDef {
         mode_of(
             &[Window::ActionAfterResolution],
             Actor::Controller,
-            &[Requirement::CardUnlocked, Requirement::AnarchHuntedYours],
+            &[
+                Requirement::CardUnlocked,
+                Requirement::ActionHuntSucceeded,
+                Requirement::ActingSectIn(&[Sect::Anarch]),
+            ],
             &[Effect::LockSelf, Effect::BloodToActing(1)],
         ),
     ],
@@ -1674,11 +1678,15 @@ pub static ALAMUT: CardDef = CardDef {
     modes: &[LOCATION],
     // "During the polling step": once in it (rules-qa 58.7).
     abilities: &[ModeDef {
+        target: target(
+            TargetKind::Minion,
+            &[Requirement::Controlled, Requirement::TargetVampire],
+        ),
         terms: Some(Terms::XCounters),
         limit: Some(Limit::PerReferendum),
         ..mode_of(
             &[Window::Referendum],
-            Actor::AnyReadyVampire,
+            Actor::Controller,
             &[
                 Requirement::PollingStep,
                 Requirement::CountersAtLeast(1),
@@ -2189,10 +2197,7 @@ pub static THE_LOUVRE: CardDef = CardDef {
     modes: &[LOCATION],
     abilities: &[
         ModeDef {
-            target: target(
-                TargetKind::Minion,
-                &[Requirement::TargetClan("Toreador"), Requirement::ActorReady],
-            ),
+            target: target(TargetKind::Minion, &[Requirement::TargetClan("Toreador")]),
             ..mode_of(
                 &[Window::AnyImpulse],
                 Actor::Controller,
@@ -2201,7 +2206,7 @@ pub static THE_LOUVRE: CardDef = CardDef {
             )
         },
         ModeDef {
-            target: target(TargetKind::Minion, &[Requirement::ActorReady]),
+            target: target(TargetKind::Minion, &[]),
             ..mode_of(
                 &[Window::AnyImpulse],
                 Actor::Controller,
@@ -5163,6 +5168,7 @@ pub static CHURCH_OF_THE_ORDER_OF_ST_BLAISE: CardDef = CardDef {
 /// made (Conniver's `MayLockForBlood`).
 pub static CURMUDGEON: CardDef = CardDef {
     name: "Curmudgeon",
+    trifle: true,
     modes: &[archetype(
         &[
             Requirement::Controlled,

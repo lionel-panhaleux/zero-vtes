@@ -627,7 +627,7 @@ impl Effect {
             | E::BurnTargetHostages
             | E::OwnClanBurnsBlood(..)
             | E::ExchangeForAnarchCard
-            | E::GrantDiscardAction
+            | E::GrantDiscardAction { .. }
             | E::BloodToChosen(..)
             | E::ChosenBurnsBlood(..)
             | E::GiveToPrey
@@ -830,6 +830,7 @@ impl Effect {
             | E::AddStealth(..)
             | E::AddIntercept(..)
             | E::AttemptingIntercept(..)
+            | E::AttemptingVampireIntercept(..)
             | E::BleedMod { .. }
             | E::VampiresCannotBlock
             | E::SmallMonstersCannotBlock { .. }

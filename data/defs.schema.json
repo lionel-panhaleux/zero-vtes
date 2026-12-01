@@ -2225,9 +2225,25 @@
           "const": "ExchangeForAnarchCard"
         },
         {
-          "description": "+1 discard phase action (Powerbase: Los Angeles; `Seat::granted_dpa`).",
-          "type": "string",
-          "const": "GrantDiscardAction"
+          "description": "+1 discard phase action (`unlock_anarch`: Powerbase: Los Angeles's\nAnarch-discard unlock via `Seat::granted_dpa`; false on Silas).",
+          "type": "object",
+          "properties": {
+            "GrantDiscardAction": {
+              "type": "object",
+              "properties": {
+                "unlock_anarch": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "unlock_anarch"
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "GrantDiscardAction"
+          ]
         },
         {
           "description": "The target vampire becomes the card's chosen one as it is played\n(`CardInPlay::chosen`, The Rack).",
@@ -3939,6 +3955,22 @@
           "additionalProperties": false,
           "required": [
             "AttemptingIntercept"
+          ]
+        },
+        {
+          "description": "As `AttemptingIntercept`, only if the blocking minion is a vampire\n(Smoke and Mirrors [obt]; legal no-op on an ally, LSJ 20020612).",
+          "type": "object",
+          "properties": {
+            "AttemptingVampireIntercept": {
+              "type": "integer",
+              "format": "int8",
+              "maximum": 127,
+              "minimum": -128
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "AttemptingVampireIntercept"
           ]
         },
         {
@@ -22020,14 +22052,26 @@
           ]
         },
         {
-          "description": "The host gets n intercept during actions directed at its controller\nor a card they control (Abbot; LSJ 20061222).",
+          "description": "The host (matching `who`, checked live) gets `n` intercept during\nactions directed at its controller or a card they control (Abbot,\nPonticulus; LSJ 20061222).",
           "type": "object",
           "properties": {
             "HostInterceptDirectedAtYou": {
-              "type": "integer",
-              "format": "int8",
-              "maximum": 127,
-              "minimum": -128
+              "type": "object",
+              "properties": {
+                "n": {
+                  "type": "integer",
+                  "format": "int8",
+                  "maximum": 127,
+                  "minimum": -128
+                },
+                "who": {
+                  "$ref": "#/$defs/Bearer"
+                }
+              },
+              "required": [
+                "n",
+                "who"
+              ]
             }
           },
           "additionalProperties": false,
@@ -25918,6 +25962,34 @@
           "description": "Burned as its bearer commits diablerie (Path of the Void: \"Burn this\ncard if this vampire commits diablerie\"; an Amaranth's too).",
           "type": "string",
           "const": "BurnsAsBearerDiablerizes"
+        },
+        {
+          "description": "As `RetainerDamage`, only while `who` holds on the host (Razor Bat:\n\"When the Gargoyle with this retainer is in combat\").",
+          "type": "object",
+          "properties": {
+            "RetainerDamageWhen": {
+              "type": "object",
+              "properties": {
+                "n": {
+                  "type": "integer",
+                  "format": "uint8",
+                  "maximum": 255,
+                  "minimum": 0
+                },
+                "who": {
+                  "$ref": "#/$defs/Bearer"
+                }
+              },
+              "required": [
+                "n",
+                "who"
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "RetainerDamageWhen"
+          ]
         }
       ]
     },
@@ -29688,11 +29760,6 @@
           "const": "NotFirstActionOfPhase"
         },
         {
-          "description": "The current action is a successful hunt (`ActionCtx::hunt_successful`)\nby an Anarch the user controls (The Anarch Free Press).",
-          "type": "string",
-          "const": "AnarchHuntedYours"
-        },
-        {
           "description": "The user's ash heap holds a card requiring an Anarch, and their hand\na card (Garibaldi-Meucci Museum).",
           "type": "string",
           "const": "AnarchCardInAshAndHand"
@@ -32698,7 +32765,7 @@
           ]
         },
         {
-          "description": "On a card's ability: its controller controls fewer copies of it than\nready vampires of this clan (Emerald Legionnaire).",
+          "description": "On a card's ability: its controller controls fewer copies of it than\nready unique vampires of this clan (Emerald Legionnaire).",
           "type": "object",
           "properties": {
             "FewerCopiesThanReadyOfClan": {

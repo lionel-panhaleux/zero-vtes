@@ -946,3 +946,241 @@ fn immediate_placement_uses_place_now() {
         bad_defs.join("\n")
     );
 }
+
+/// Extract `(name, quoted_printed_text)` for every `pub static` definition in
+/// `dir` (`defs` or `vampires`).
+fn quoted_texts(dir: &str, ty: &str) -> std::collections::HashMap<String, String> {
+    let mut out = std::collections::HashMap::new();
+    for (_, src) in rs_files(dir) {
+        let lines: Vec<&str> = src.lines().collect();
+        let mut doc = String::new();
+        for (i, line) in lines.iter().enumerate() {
+            if let Some(d) = line.strip_prefix("///") {
+                doc.push(' ');
+                doc.push_str(d.trim());
+                continue;
+            }
+            if line.starts_with("#[") {
+                continue;
+            }
+            let is_def = line.starts_with("pub static ") && line.contains(ty);
+            let text = std::mem::take(&mut doc);
+            if !is_def {
+                continue;
+            }
+            let quoted = text.split('"').nth(1).unwrap_or("").to_string();
+            let name = lines[i..]
+                .iter()
+                .take_while(|l| **l != "};")
+                .find_map(|l| l.trim().strip_prefix("name: \""))
+                .and_then(unescape_quoted);
+            if let Some(name) = name {
+                out.entry(name).or_insert(quoted);
+            }
+        }
+    }
+    out
+}
+
+/// Every master printing `Trifle.` sets `CardDef::trifle = true`, and every
+/// `CardDef::trifle = true` prints `Trifle.`.
+#[test]
+fn trifles_match_printed_text() {
+    use zvtes::cards::defs::DEFS;
+    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/src/cards/defs");
+    let texts = quoted_texts(dir, ": CardDef = ");
+    let mut bad = Vec::new();
+    for d in DEFS.iter() {
+        let Some(quoted) = texts.get(d.name) else {
+            continue;
+        };
+        let low = quoted.to_ascii_lowercase();
+        // Standalone "Trifle." trait (not "a trifle." or "another trifle.").
+        let prints_trifle = low.starts_with("trifle.")
+            || low.contains(". trifle.")
+            || low.contains(": trifle.")
+            || low.contains("unique trifle.");
+        if prints_trifle != d.trifle {
+            bad.push(format!(
+                "{}: prints_trifle={prints_trifle}, def.trifle={}",
+                d.name, d.trifle
+            ));
+        }
+    }
+    assert!(bad.is_empty(), "trifle mismatches:\n{}", bad.join("\n"));
+}
+
+/// Every library card printing "Usable by a locked …" (not "Only usable by a
+/// locked" or "Not usable by a locked") allows a locked actor via
+/// `Requirement::MayBeLocked`, `Requirement::LockedActor`, or
+/// `Actor::AnyReadyVampire`.
+#[test]
+fn usable_by_locked_allows_locked_actor() {
+    use zvtes::cards::{defs::DEFS, Actor, Requirement};
+    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/src/cards/defs");
+    let texts = quoted_texts(dir, ": CardDef = ");
+    let mut bad = Vec::new();
+    for d in DEFS.iter() {
+        let Some(quoted) = texts.get(d.name) else {
+            continue;
+        };
+        let low = quoted.to_ascii_lowercase();
+        let has_phrase = low.contains("usable by a locked")
+            && !low.contains("not usable by a locked")
+            && !low.contains("only usable by a locked");
+        if !has_phrase {
+            continue;
+        }
+        let allows = d.modes.iter().chain(d.abilities).any(|m| {
+            m.actor == Actor::AnyReadyVampire
+                || m.requires.contains(&Requirement::MayBeLocked)
+                || m.requires.contains(&Requirement::LockedActor)
+        });
+        if !allows {
+            bad.push(d.name.to_string());
+        }
+    }
+    assert!(
+        bad.is_empty(),
+        "\"usable by a locked\" cards missing MayBeLocked / AnyReadyVampire:\n{}",
+        bad.join("\n")
+    );
+}
+
+/// Extract `(name, adv, group) -> quoted_printed_text` for every `pub static`
+/// `VampireDef` in `src/cards/vampires`.
+fn quoted_vampire_texts(
+    dir: &str,
+) -> std::collections::HashMap<(String, bool, Option<u8>), String> {
+    let mut out = std::collections::HashMap::new();
+    for (_, src) in rs_files(dir) {
+        let lines: Vec<&str> = src.lines().collect();
+        let mut doc = String::new();
+        for (i, line) in lines.iter().enumerate() {
+            if let Some(d) = line.strip_prefix("///") {
+                doc.push(' ');
+                doc.push_str(d.trim());
+                continue;
+            }
+            if line.starts_with("#[") {
+                continue;
+            }
+            let is_def = line.starts_with("pub static ") && line.contains(": VampireDef = ");
+            let text = std::mem::take(&mut doc);
+            if !is_def {
+                continue;
+            }
+            let quoted = text.split('"').nth(1).unwrap_or("").to_string();
+            let body: Vec<&str> = lines[i..]
+                .iter()
+                .take_while(|l| **l != "};")
+                .copied()
+                .collect();
+            let name = body
+                .iter()
+                .find_map(|l| l.trim().strip_prefix("name: \""))
+                .and_then(unescape_quoted);
+            let adv = body.iter().any(|l| l.trim().starts_with("adv: true"));
+            let group = body.iter().find_map(|l| {
+                l.trim()
+                    .strip_prefix("group: Some(")
+                    .and_then(|s| s.split(')').next())
+                    .and_then(|n| n.parse::<u8>().ok())
+            });
+            if let Some(name) = name {
+                out.entry((name, adv, group)).or_insert(quoted);
+            }
+        }
+    }
+    out
+}
+
+/// Every crypt vampire with a `Hook::EntersPlay` rider whose printed text says
+/// "during/in your influence phase" gates the rider on
+/// `Requirement::InOwnInfluencePhase`.
+#[test]
+fn enters_play_in_influence_phase_is_gated() {
+    use zvtes::cards::{vampires::VAMPIRES, Hook, Requirement};
+    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/src/cards/vampires");
+    let texts = quoted_vampire_texts(dir);
+    let mut bad = Vec::new();
+    for v in VAMPIRES.iter() {
+        let Some(quoted) = texts.get(&(v.name.to_string(), v.adv, v.group)) else {
+            continue;
+        };
+        let low = quoted
+            .split("[MERGED]")
+            .next()
+            .unwrap_or("")
+            .to_ascii_lowercase();
+        let says_influence =
+            low.contains("during your influence phase") || low.contains("in your influence phase");
+        if !says_influence {
+            continue;
+        }
+        for r in v.riders {
+            if r.hook == Hook::EntersPlay && !r.requires.contains(&Requirement::InOwnInfluencePhase)
+            {
+                bad.push(v.name.to_string());
+            }
+        }
+    }
+    assert!(
+        bad.is_empty(),
+        "EntersPlay riders missing InOwnInfluencePhase:\n{}",
+        bad.join("\n")
+    );
+}
+
+/// Retainers and equipment printing "The vampire with this …" / "This vampire
+/// gets …" (without "bearer" or "minion") use `Bearer::Vampire`, not
+/// `Bearer::Any` (D16, rules-qa 127.102).
+#[test]
+fn vampire_only_bearer_modifiers_check_vampire() {
+    use zvtes::cards::{defs::DEFS, Bearer, Effect, Modifier};
+    use zvtes::library::{CardType, LIBRARY};
+    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/src/cards/defs");
+    let texts = quoted_texts(dir, ": CardDef = ");
+    let mut bad = Vec::new();
+    for d in DEFS.iter() {
+        let is_att = LIBRARY.iter().find(|c| c.name == d.name).is_some_and(|c| {
+            c.types.contains(&CardType::Retainer) || c.types.contains(&CardType::Equipment)
+        });
+        if !is_att {
+            continue;
+        }
+        let Some(quoted) = texts.get(d.name) else {
+            continue;
+        };
+        let low = quoted.to_ascii_lowercase();
+        let says_vamp = low.contains("the vampire with this")
+            || low.contains("this vampire gets")
+            || low.contains("attached vampire gets");
+        let says_minion = low.contains("bearer")
+            || low.contains("this minion")
+            || low.contains("attached minion")
+            || low.contains("the minion with this");
+        if !says_vamp || says_minion {
+            continue;
+        }
+        let has_any = d.modes.iter().chain(d.abilities).any(|m| {
+            m.effects.iter().any(|e| {
+                matches!(
+                    e,
+                    Effect::Layer(Modifier::Bearer {
+                        who: Bearer::Any,
+                        ..
+                    })
+                )
+            })
+        });
+        if has_any {
+            bad.push(d.name.to_string());
+        }
+    }
+    assert!(
+        bad.is_empty(),
+        "vampire-only retainers/equipment using Bearer::Any:\n{}",
+        bad.join("\n")
+    );
+}

@@ -463,9 +463,10 @@ pub enum Modifier {
     /// The layer source's host gets this intercept during bleed actions
     /// directed at its controller (Guardian Angel).
     HostInterceptOnBleedAtYou(i8),
-    /// The host gets n intercept during actions directed at its controller
-    /// or a card they control (Abbot; LSJ 20061222).
-    HostInterceptDirectedAtYou(i8),
+    /// The host (matching `who`, checked live) gets `n` intercept during
+    /// actions directed at its controller or a card they control (Abbot,
+    /// Ponticulus; LSJ 20061222).
+    HostInterceptDirectedAtYou { n: i8, who: Bearer },
     /// The layer source's controller gets this hand size (Elder Library).
     HandSize(i8),
     /// The layer source's controller gets +n transfers in their influence
@@ -1696,6 +1697,9 @@ pub enum Modifier {
     /// Burned as its bearer commits diablerie (Path of the Void: "Burn this
     /// card if this vampire commits diablerie"; an Amaranth's too).
     BurnsAsBearerDiablerizes,
+    /// As `RetainerDamage`, only while `who` holds on the host (Razor Bat:
+    /// "When the Gargoyle with this retainer is in combat").
+    RetainerDamageWhen { n: u8, who: Bearer },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]

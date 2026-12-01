@@ -82,7 +82,7 @@ pub fn equipment_or_conviction(card: u16) -> bool {
 pub fn grants_intercept(effects: &[Effect]) -> bool {
     effects.iter().any(|e| match *e {
         Effect::AddIntercept(n) => n > 0,
-        Effect::AttemptingIntercept(n) => n > 0,
+        Effect::AttemptingIntercept(n) | Effect::AttemptingVampireIntercept(n) => n > 0,
         Effect::TargetInterceptThisAction(n) => n > 0,
         Effect::AddInterceptX
         | Effect::TargetAttemptsBlock(_)

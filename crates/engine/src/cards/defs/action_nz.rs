@@ -719,14 +719,16 @@ pub static PHANTASMAGORIA: CardDef = CardDef {
 /// Follower of Set and must hunt this turn. You can search your library
 /// (shuffle afterward), hand, and/or ash heap for a Discipline master card
 /// and put it on this new vampire." (1 blood; Ministry, the Followers of
-/// Set's V5 name.) No V5 vampire is sterile. No sect printed: its sire's,
-/// the acting vampire's (rules-qa 32.6). It is no vampire in the
-/// ash heap (LSJ 20020115); moved to the uncontrolled region, it stays a
-/// vampire (RTR 19990712).
+/// Set's V5 name.) No sect printed: its sire's, the acting vampire's
+/// (rules-qa 32.6). It is no vampire in the ash heap (LSJ 20020115); moved
+/// to the uncontrolled region, it stays a vampire (RTR 19990712).
 pub static WATERS_OF_DUAT: CardDef = CardDef {
     name: "Waters of Duat",
     modes: &[action_at(
-        &[Requirement::ActorCapacityAtLeast(5)],
+        &[
+            Requirement::ActorCapacityAtLeast(5),
+            Requirement::ActorNotSterile,
+        ],
         None,
         &[
             Effect::DeclareAction(ActionKind::Card),
@@ -1969,7 +1971,7 @@ pub static PATAGIA: CardDef = CardDef {
         ModeDef {
             limit: Some(Limit::PerCombat),
             ..mode_of(
-                &[Window::CombatBeforeRange],
+                &[Window::CombatUntimed, Window::CombatPress],
                 Actor::Host,
                 &[Requirement::HostBloodAtLeast(1)],
                 &[

@@ -1795,9 +1795,9 @@ fn alamut_gives_votes_to_its_controllers_vampires_only() {
             .filter_map(|o| match *o {
                 Choice::UseAbility {
                     source: AbilitySource::Card(c),
-                    actor,
+                    target: Target::Minion(m),
                     ..
-                } if c == alamut => Some(actor),
+                } if c == alamut => Some(Some(m)),
                 _ => None,
             })
             .collect()

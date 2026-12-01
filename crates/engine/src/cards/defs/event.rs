@@ -395,7 +395,6 @@ pub static RESTRICTED_VITAE: CardDef = CardDef {
             &[Requirement::ActorVampire, Requirement::ActorMustHunt],
             &[
                 Effect::DeclareAction(ActionKind::Ability),
-                Effect::AddStealth(1),
                 Effect::HuntAction,
                 Effect::StealBloodFromTarget(1),
             ],

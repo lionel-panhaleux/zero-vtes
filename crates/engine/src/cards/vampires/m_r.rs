@@ -227,7 +227,11 @@ pub static OPIKUN: VampireDef = VampireDef {
     abilities: &[ability(
         &[Window::CombatDamagePrevention],
         Actor::ForOwnCombatant,
-        &[R::HostBloodAtLeast(1), R::StrikeNormalDamagePending],
+        &[
+            R::ActorVampire,
+            R::HostBloodAtLeast(1),
+            R::StrikeNormalDamagePending,
+        ],
         Limit::PerCombat,
         &[
             Effect::HostBurnBlood(1),
@@ -761,6 +765,15 @@ pub static OMAYA: VampireDef = VampireDef {
 pub static MARCELLUS: VampireDef = VampireDef {
     name: "Marcellus",
     printed: &[
+        own(
+            Stat::ActionCost,
+            1,
+            &[
+                R::ThisVampireReady,
+                R::IsPolitical,
+                R::ActorClan("Nosferatu"),
+            ],
+        ),
         Printed {
             stat: Stat::ActionCost,
             n: 1,
@@ -985,7 +998,7 @@ pub static NEW_BLOOD: VampireDef = VampireDef {
     riders: &[Rider {
         hook: Hook::EntersPlay,
         scope: RiderScope::Every,
-        requires: &[],
+        requires: &[R::InOwnInfluencePhase],
         effects: &[Effect::ChooseCircleOnEntry, Effect::DrawCryptOnEntry],
     }],
     ..VAMP
@@ -1191,7 +1204,7 @@ pub static PAULO_DE_CASTILLE: VampireDef = VampireDef {
     riders: &[Rider {
         hook: Hook::EntersPlay,
         scope: RiderScope::Every,
-        requires: &[],
+        requires: &[R::InOwnInfluencePhase],
         effects: &[Effect::DistributeToUncontrolled {
             n: 1,
             clan: "Lasombra",
@@ -1542,16 +1555,26 @@ pub static MIMIR: VampireDef = VampireDef {
 pub static MALDAVIS: VampireDef = VampireDef {
     name: "Maldavis",
     adv: true,
-    printed: &[Printed {
-        stat: Stat::Votes,
-        n: 1,
-        to: PrintedTo::Others,
-        per: Per::One,
-        requires: &[
-            R::SourceCalledReferendum,
-            R::ActorTitleIn(&[TitleClass::Primogen]),
-        ],
-    }],
+    printed: &[
+        own(
+            Stat::Votes,
+            1,
+            &[
+                R::SourceCalledReferendum,
+                R::ActorTitleIn(&[TitleClass::Primogen]),
+            ],
+        ),
+        Printed {
+            stat: Stat::Votes,
+            n: 1,
+            to: PrintedTo::Others,
+            per: Per::One,
+            requires: &[
+                R::SourceCalledReferendum,
+                R::ActorTitleIn(&[TitleClass::Primogen]),
+            ],
+        },
+    ],
     ..VAMP
 };
 
@@ -2676,7 +2699,11 @@ pub static MALDAVIS_BASE: VampireDef = VampireDef {
 pub static MALDAVIS_MERGED: VampireDef = VampireDef {
     name: "Maldavis",
     adv: true,
-    printed: &[MALDAVIS_BASE.printed[0], MALDAVIS.printed[0]],
+    printed: &[
+        MALDAVIS_BASE.printed[0],
+        MALDAVIS.printed[0],
+        MALDAVIS.printed[1],
+    ],
     abilities: MALDAVIS_BASE.abilities,
     ..VAMP
 };

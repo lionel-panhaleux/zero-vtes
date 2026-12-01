@@ -962,10 +962,13 @@ impl Engine {
                     {
                         continue;
                     }
-                    // Mummify [ser]: no leave torpor action, a card's
-                    // included (LSJ 19980126: Rapid Healing).
-                    if actor.is_some_and(|m| st.hosts(m, cards::Modifier::HostNoLeaveTorporAction))
-                        && mode.effects.contains(&Effect::ActorLeavesTorpor)
+                    // Mummify [ser] and Carver's hostage counters: no leave
+                    // torpor action, a card's included (LSJ 19980126: Rapid
+                    // Healing).
+                    if actor.is_some_and(|m| {
+                        st.hosts(m, cards::Modifier::HostNoLeaveTorporAction)
+                            || st.minions[m.index()].hostage > 0
+                    }) && mode.effects.contains(&Effect::ActorLeavesTorpor)
                     {
                         continue;
                     }
@@ -1522,9 +1525,12 @@ impl Engine {
                                     continue;
                                 }
                                 // Under a Fortitude-proof strike, no
-                                // prevention card requiring Fortitude this
-                                // round, even to cycle (LSJ 20050628).
-                                let prevention = mode.effects.iter().any(|e| e.prevents());
+                                // prevention card requiring Fortitude, even to
+                                // cycle (LSJ 20050628); pressing
+                                // (Indomitability [FOR]) stays legal in
+                                // Step::Press.
+                                let prevention = c.step != crate::combat::Step::Press
+                                    && mode.effects.iter().any(|e| e.prevents());
                                 if c.sides[i].no_fortitude_prevention
                                     && prevention
                                     && tags.iter().any(|t| t.eq_ignore_ascii_case("for"))
@@ -1540,6 +1546,33 @@ impl Engine {
                                     })
                                 {
                                     continue;
+                                }
+                                // Strikes restricted to vampires (Waxen
+                                // Poetica: "not usable against ... a
+                                // retainer") cannot be aimed at a retainer via
+                                // Target Retainer either.
+                                if mode.effects.contains(&Effect::AimAtTargetRetainer) {
+                                    let side = &c.sides[i];
+                                    let no_retainer = side.strike_source.is_some_and(|cid| {
+                                        cards::lookup(st.cards[cid.index()].card).is_some_and(|d| {
+                                            d.abilities.iter().any(|a| {
+                                                a.windows.contains(&Window::CombatStrikeDeclaration)
+                                                    && a.requires
+                                                        .contains(&Requirement::OpponentVampire)
+                                            })
+                                        })
+                                    }) || side.strike_play.is_some_and(
+                                        |(lib, m)| {
+                                            cards::lookup(lib).is_some_and(|d| {
+                                                d.modes[m as usize]
+                                                    .requires
+                                                    .contains(&Requirement::OpponentVampire)
+                                            })
+                                        },
+                                    );
+                                    if no_retainer {
+                                        continue;
+                                    }
                                 }
                             }
                         }

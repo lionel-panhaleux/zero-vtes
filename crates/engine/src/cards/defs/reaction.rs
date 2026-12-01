@@ -830,7 +830,7 @@ pub static FORCED_AWAKENING: CardDef = CardDef {
     modes: &[mode_of(
         &[Window::Wake, Window::CardAsPlayed],
         Actor::ReactingMinion,
-        &[Requirement::LockedActor],
+        &[Requirement::ActorVampire, Requirement::LockedActor],
         &[Effect::Wake, Effect::BurnIfNoBlock(1)],
     )],
     ..CARD
@@ -1120,7 +1120,6 @@ pub static FAERIE_WARDS: CardDef = CardDef {
             &[Window::ReactionDuringAction],
             Actor::ReactingMinion,
             &[
-                Requirement::MayBeLocked,
                 Requirement::DirectedAtYou,
                 Requirement::ActingAllyOrYounger,
                 Requirement::NoBlockAttempt,
@@ -1131,7 +1130,6 @@ pub static FAERIE_WARDS: CardDef = CardDef {
             &[Window::ReactionDuringAction],
             Actor::ReactingMinion,
             &[
-                Requirement::MayBeLocked,
                 Requirement::DirectedAtYou,
                 Requirement::ActingAllyOrYounger,
                 Requirement::NoBlockAttempt,
@@ -3074,6 +3072,7 @@ pub static LOST_IN_TRANSLATION: CardDef = CardDef {
             &[Window::ActionBlocksDeclined],
             Actor::ReactingMinion,
             &[
+                Requirement::ActorVampire,
                 Requirement::DirectedAtYou,
                 Requirement::IsBleed,
                 Requirement::BlocksDeclined,

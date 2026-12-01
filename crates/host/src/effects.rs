@@ -262,7 +262,9 @@ fn add(e: &E, w: Whom, when: Option<When>, out: &mut Vec<Effect>) {
         E::HuntStealthUntilUnlock(v) => push(detail(n(K::Stealth, i(v)), "on_hunts")),
         E::StealthOnNextAction(v) => push(detail(n(K::Stealth, i(v)), "next_action")),
         E::AddIntercept(v) => push(n(K::Intercept, i(v))),
-        E::AttemptingIntercept(v) => push(n(K::Intercept, i32::from(v))),
+        E::AttemptingIntercept(v) | E::AttemptingVampireIntercept(v) => {
+            push(n(K::Intercept, i32::from(v)))
+        }
         E::AttemptingInterceptX => push(x(n(K::Intercept, 1))),
         E::Strike(k) | E::CommittedStrike(k) => push(Effect {
             strike: Some(strike(k, None)),
@@ -378,7 +380,7 @@ fn add(e: &E, w: Whom, when: Option<When>, out: &mut Vec<Effect>) {
         E::BurnBledLibraryTop(v) => push(detail(n(K::Burn, i(v)), "library_top")),
         E::LookAtLibraryTopPerGehenna => {}
         E::CallReferendum(_) => push(of(K::Referendum)),
-        E::GrantDiscardAction => push(detail(n(K::Action, 1), "discard_phase")),
+        E::GrantDiscardAction { .. } => push(detail(n(K::Action, 1), "discard_phase")),
         E::SpendMasterPhaseAction => push(cost(detail(n(K::Action, -1), "master_phase"))),
         E::HuntAction => push(of(K::Hunt)),
         E::HandSizeBonusUntilEndOfTurn(v) => push(n(K::HandSize, i(v))),

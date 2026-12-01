@@ -415,11 +415,7 @@ pub static SAULOTS_GUIDING_WISDOM: CardDef = CardDef {
         ModeDef {
             target: target(
                 TargetKind::Minion,
-                &[
-                    Requirement::TargetVampire,
-                    Requirement::ActorReady,
-                    Requirement::NotAbstaining,
-                ],
+                &[Requirement::TargetVampire, Requirement::NotAbstaining],
             ),
             ..mode_of(
                 &[Window::Referendum],
@@ -839,7 +835,12 @@ pub static POWERBASE_LOS_ANGELES: CardDef = CardDef {
             &[Window::DiscardPhase],
             Actor::Controller,
             &[Requirement::CardUnlocked],
-            &[Effect::LockSelf, Effect::GrantDiscardAction],
+            &[
+                Effect::LockSelf,
+                Effect::GrantDiscardAction {
+                    unlock_anarch: true,
+                },
+            ],
         ),
         steal_this(&[
             Requirement::ActorSectIn(&[Sect::Anarch]),
@@ -2461,6 +2462,7 @@ hunting_ground!(UNIVERSITY_HUNTING_GROUND, "University Hunting Ground");
 /// canceled card's cost is paid (RBK cancel-a-card).
 pub static TWO_WRONGS: CardDef = CardDef {
     name: "Two Wrongs",
+    trifle: true,
     out_of_turn: true,
     modes: &[mode_of(
         &[Window::ActionBlocksDeclined],
@@ -2627,7 +2629,7 @@ pub static POWERBASE_LUANDA: CardDef = CardDef {
             ..mode_of(
                 &[Window::ActionDeclare],
                 Actor::ActingCandidate,
-                &[Requirement::ActorIsChosen, Requirement::CardLocked],
+                &[Requirement::ActorIsChosen],
                 &[
                     Effect::DeclareAction(ActionKind::Ability),
                     Effect::AddStealth(1),
@@ -2637,6 +2639,12 @@ pub static POWERBASE_LUANDA: CardDef = CardDef {
         },
         steal_this(&[Requirement::ActorVampire]),
     ],
+    riders: &[Rider {
+        hook: Hook::EndOfTurn,
+        scope: RiderScope::Every,
+        requires: &[],
+        effects: &[Effect::ClearChosen],
+    }],
     ..CARD
 };
 
@@ -3439,6 +3447,7 @@ pub static PARAGON: CardDef = CardDef {
 /// blood hunt's too, read at the tally.
 pub static TRADITIONALIST: CardDef = CardDef {
     name: "Traditionalist",
+    trifle: true,
     modes: &[archetype(
         &[
             Requirement::Controlled,
@@ -5244,9 +5253,9 @@ pub static PARIS_OPERA_HOUSE: CardDef = CardDef {
 /// scarce penalty for this vampire, you gain 3 pool. Cards requiring Obeah
 /// [obe] cost this Salubri -1 blood. Minions can burn this card as a Ⓓ
 /// action. A vampire can have only one path." (1 pool; Salubri.) Spends the
-/// next master phase action (Proxy Kissed, PIB 20150524); no Salubri prints
-/// a path, and one just moved out bears none yet: this card is its only one
-/// (`Modifier::PathCard` bars a Sabbat path after it).
+/// next master phase action (Proxy Kissed, PIB 20150524); `TargetFollowsNoPath`
+/// bars a second copy in the same influence phase (`Modifier::PathCard` bars a
+/// Sabbat path after it).
 pub static THE_PATH_OF_TEARS: CardDef = CardDef {
     name: "Path of Tears, The",
     out_of_turn: true,
@@ -5257,6 +5266,7 @@ pub static THE_PATH_OF_TEARS: CardDef = CardDef {
                 Requirement::Controlled,
                 Requirement::TargetClan("Salubri"),
                 Requirement::TargetEnteredSinceYourLastMinionPhase,
+                Requirement::TargetFollowsNoPath,
             ],
         ),
         ..mode_of(

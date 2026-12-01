@@ -707,7 +707,7 @@ const RESCUE_STEALTH: Modifier = Modifier::Bearer {
     stat: Stat::Stealth,
     n: 1,
     during: &[ActionKind::Rescue],
-    who: Bearer::Any,
+    who: Bearer::Vampire,
 };
 
 /// "Burns 1 less blood if successful" (Humanitas, Catacombs).

@@ -147,6 +147,7 @@ pub fn counts(e: &Engine, seat: SeatId, choice: &Choice) -> Counts {
                     f,
                     Effect::AddIntercept(_)
                         | Effect::AttemptingIntercept(_)
+                        | Effect::AttemptingVampireIntercept(_)
                         | Effect::AddInterceptX
                         | Effect::CircleIntercept { .. }
                 )

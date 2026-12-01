@@ -1181,8 +1181,11 @@ pub static GLANCING_BLOW: CardDef = CardDef {
     delayed_replacement: Some(Until::NextUnlockPhase),
     modes: &[combat(
         &[Window::CombatDamagePrevention],
-        &[Requirement::DamagePending],
-        &[Effect::Prevent(1)],
+        &[Requirement::StrikeDamagePending],
+        &[Effect::PreventStrike {
+            n: 1,
+            aggravated: true,
+        }],
     )],
     ..CARD
 };
@@ -2126,7 +2129,10 @@ pub static DEATH_SEEKER: CardDef = CardDef {
         limit: Some(Limit::PerRound),
         ..combat(
             &[Window::CardAsPlayed],
-            &[Requirement::PlayedCardType(CardType::Combat)],
+            &[
+                Requirement::PlayedCardType(CardType::Combat),
+                Requirement::PlayedByOpposingMinion,
+            ],
             &[Effect::CancelPlayed { refund: true }],
         )
     }],

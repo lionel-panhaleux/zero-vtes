@@ -2077,6 +2077,7 @@ impl Engine {
                 | MinionPurpose::BloodFromTo { .. }
                 | MinionPurpose::CorruptAmong(_)
                 | MinionPurpose::SecessionCity(_)
+                | MinionPurpose::UnlockAnarch
         ) {
             (0..st.minions.len())
                 .map(|i| crate::ids::MinionId(i as u32))

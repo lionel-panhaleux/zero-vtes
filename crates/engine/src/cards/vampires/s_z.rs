@@ -741,7 +741,7 @@ pub static ZIZI: VampireDef = VampireDef {
         ..mode_of(
             &[Window::AnyImpulse],
             Actor::Host,
-            &[R::HostReady, R::HostUnlocked, R::OwnReadyNamed("Viri")],
+            &[R::HostUnlocked, R::OwnReadyNamed("Viri")],
             &[Effect::LockHost, Effect::UnlockTarget],
         )
     }],
@@ -2572,7 +2572,12 @@ pub static SILAS: VampireDef = VampireDef {
         &[Window::DiscardPhase],
         Actor::Host,
         &[R::HostReady, R::HostBloodAtLeast(1)],
-        &[Effect::HostBurnBlood(1), Effect::GrantDiscardAction],
+        &[
+            Effect::HostBurnBlood(1),
+            Effect::GrantDiscardAction {
+                unlock_anarch: false,
+            },
+        ],
     )],
     ..VAMP
 };

@@ -69,8 +69,9 @@ pub enum Effect {
     /// (Garibaldi-Meucci Museum): both named on use (LSJ 20000222), Anarch
     /// or baron requirements only (ANK 20250320).
     ExchangeForAnarchCard,
-    /// +1 discard phase action (Powerbase: Los Angeles; `Seat::granted_dpa`).
-    GrantDiscardAction,
+    /// +1 discard phase action (`unlock_anarch`: Powerbase: Los Angeles's
+    /// Anarch-discard unlock via `Seat::granted_dpa`; false on Silas).
+    GrantDiscardAction { unlock_anarch: bool },
     /// The target vampire becomes the card's chosen one as it is played
     /// (`CardInPlay::chosen`, The Rack).
     ChooseTarget,
@@ -536,6 +537,9 @@ pub enum Effect {
     /// The minion attempting to block gets n intercept for the rest of the
     /// action (Oskar Anasov's +1, Gwenllian Arwyn's -1).
     AttemptingIntercept(i8),
+    /// As `AttemptingIntercept`, only if the blocking minion is a vampire
+    /// (Smoke and Mirrors [obt]; legal no-op on an ally, LSJ 20020612).
+    AttemptingVampireIntercept(i8),
     /// Marker of a granted bleed: no equipment but the granting one may
     /// increase its bleed amount (Camera Phone).
     NoOtherEquipmentBleed,

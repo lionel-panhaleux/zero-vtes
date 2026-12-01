@@ -398,6 +398,9 @@ pub struct ActionCtx {
     /// Pool its Methuselah gains after resolution if it is successful (I
     /// am Legion).
     pub pool_if_successful: u8,
+    /// Pool its Methuselah gains when a bleed succeeds for 1 or more (Kindred
+    /// Spirits; LSJ 20100206-2).
+    pub bleed_pool_if_successful: u8,
     /// Methuselahs drawing 1 card after resolution if the referendum
     /// passed (Deadly Secrets).
     pub draws_if_passed: Vec<SeatId>,
@@ -1296,8 +1299,8 @@ impl ActionCtx {
             .filter(|l| !lost(st.cards[l.source.index()].card))
             .filter_map(|l| match l.modifier {
                 cards::Modifier::HostInterceptOnBleedAtYou(n) if bleed_at_owner => Some(n as i32),
-                cards::Modifier::HostInterceptDirectedAtYou(n)
-                    if self.directed_seats(st).contains(owner) =>
+                cards::Modifier::HostInterceptDirectedAtYou { n, who }
+                    if self.directed_seats(st).contains(owner) && who.is(st, m) =>
                 {
                     Some(n as i32)
                 }

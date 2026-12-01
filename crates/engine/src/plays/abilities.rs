@@ -422,6 +422,12 @@ impl Engine {
         if u.seat != seat {
             return None;
         }
+        // Carver's hostage counters: cannot be moved to the ready region.
+        if u.host.is_some_and(|h| st.minions[h.index()].hostage > 0)
+            && ability.effects.contains(&Effect::HostLeavesTorpor)
+        {
+            return None;
+        }
         // "Steal this card": never from oneself (rules-qa 90.4).
         if card.is_some_and(|c| st.card_controller(c) == seat)
             && ability
@@ -2226,7 +2232,8 @@ impl Engine {
                     nil = true
                 }
                 Effect::RemoveAllSourceCounters if no_counters => nil = true,
-                Effect::AddVotes(_) | Effect::AddVotesX if voter(user()) => nil = true,
+                Effect::AddVotes(_) if voter(user()) => nil = true,
+                Effect::AddVotesX if voter(target_minion.or_else(user)) => nil = true,
                 Effect::TargetVotesPerCounter | Effect::TargetVotes(_) if voter(target_minion) => {
                     nil = true
                 }
@@ -4342,10 +4349,12 @@ impl Engine {
                     self.state.seats[ctx.seat.index()].dpa -= 1;
                     self.state.discard_actions_used.push(ctx.seat);
                 }
-                Effect::GrantDiscardAction => {
+                Effect::GrantDiscardAction { unlock_anarch } => {
                     let seat = &mut self.state.seats[ctx.seat.index()];
                     seat.dpa += 1;
-                    seat.granted_dpa += 1;
+                    if unlock_anarch {
+                        seat.granted_dpa += 1;
+                    }
                 }
                 Effect::AddHostBlood(n) => {
                     self.state.gain_blood(host.expect("host"), n);
@@ -4939,7 +4948,16 @@ impl Engine {
                         .gained_levels
                         .push(d);
                 }
-                Effect::AddVotesX => self.apply_vote_effect(Effect::AddVotes(ctx.x), &ctx),
+                Effect::AddVotesX => {
+                    let play = match target {
+                        Target::Minion(t) => PlayCtx {
+                            actor: Some(t),
+                            ..ctx
+                        },
+                        _ => ctx,
+                    };
+                    self.apply_vote_effect(Effect::AddVotes(ctx.x), &play);
+                }
                 Effect::TargetBloodToPool(n) => {
                     if let Target::Minion(t) = target {
                         let moved = n.min(self.state.minions[t.index()].blood);

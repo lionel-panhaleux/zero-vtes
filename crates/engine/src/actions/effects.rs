@@ -442,9 +442,13 @@ impl Engine {
             // The minion attempting to block (Form of the Bat [pro]: "the
             // blocking minion gets -1 intercept"), for the rest of the
             // action.
-            Effect::AttemptingIntercept(n) => {
+            Effect::AttemptingIntercept(n) | Effect::AttemptingVampireIntercept(n) => {
+                let vampire_only = matches!(effect, Effect::AttemptingVampireIntercept(_));
                 if let ActionState::Attempt(m) = a.state {
-                    if !(n > 0 && a.no_gear_intercept && cards::equipment_or_conviction(play.card))
+                    if (!vampire_only || self.state.minions[m.index()].is_vampire())
+                        && !(n > 0
+                            && a.no_gear_intercept
+                            && cards::equipment_or_conviction(play.card))
                     {
                         a.intercept_given.push((m, n));
                     }

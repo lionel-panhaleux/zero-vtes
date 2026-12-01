@@ -278,6 +278,12 @@ variant exhaustively.
 - `immediate_placement_uses_place_now` (`tests/lint.rs`): `plays/effects.rs`
   never calls `place_held`, and deferred `place_held` effects sit only on
   cards whose printed text carries a deferred trigger (`rules-qa 21.1, 47.1`).
+- `trifles_match_printed_text`, `usable_by_locked_allows_locked_actor`,
+  `enters_play_in_influence_phase_is_gated`, and
+  `vampire_only_bearer_modifiers_check_vampire` (`tests/lint.rs`): master
+  trifle flags, "Usable by a locked" permissions, influence-phase `EntersPlay`
+  riders, and vampire-only retainer/equipment bearer modifiers match each
+  definition's quoted card text.
 - `circle_requirements_read_angelo_only_on_sanguinus_cards`
   (`tests/twda_round17.rs`): a circle requirement's `sanguinus` flag is
   the card's Sanguinus requirement, never on a vampire, and the circle
@@ -4340,7 +4346,7 @@ CryptAlly}`.
   stand-in (Callirus).
 - Round 33's vampires, Roxanne to Tatiana: an entry rider gated
   on its controller's influence phase (`Requirement::InOwnInfluencePhase`,
-  read by `influence::entry_effects_in` against `GameState::in_influence_phase`:
+  read by `influence::entry_effects` against `GameState::in_influence_phase`:
   Hermana Hambrienta's burn, Sonja Blue's 4 pool, any way to the ready region in
   it, RTR 20080809); the who-can-block bars reading a blocker's status read
   twice for a vampire that "may block as an ally" (`Stat::BlocksAsAlly`,
@@ -5129,7 +5135,7 @@ CryptAlly}`.
 - The Rising (`Modifier::PoolGainNeedsEdgeOrVp`): `GameState::gain_pool`,
   the one way pool rises (the lint, §3), sends a gain to the bank in its
   Methuselah's own turn without the Edge or a victory point. A bleed's own
-  pool (`ActionCtx::pool_if_successful`) is paid before its Edge (LSJ
+  pool (`ActionCtx::bleed_pool_if_successful`) is paid before its Edge (LSJ
   20100206-2); the oust scores the victory point before the 6 pool.
   `Until::PreyOusted` → `Release::PreyOusted`, released for the predator
   only, in `oust`.

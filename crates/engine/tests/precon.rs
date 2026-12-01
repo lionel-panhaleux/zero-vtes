@@ -6427,7 +6427,14 @@ fn powerbase_los_angeles_unlocks_an_anarch_for_an_anarch_discard() {
         .unwrap() as u8;
     pick(&mut e, Choice::Discard(k));
     let req2 = expect(&mut e, SeatId(0), WindowLabel::ResolutionChoice);
-    assert_eq!(req2.options, vec![Choice::Pass, Choice::ChooseMinion(a)]);
+    assert_eq!(
+        req2.options,
+        vec![
+            Choice::Pass,
+            Choice::ChooseMinion(a),
+            Choice::ChooseMinion(x)
+        ]
+    );
     pick(&mut e, Choice::ChooseMinion(a));
     request(&mut e);
     assert!(!e.state.minions[a.index()].locked);
@@ -12242,7 +12249,7 @@ fn alamut_banks_bled_pool_for_votes() {
     hand(&mut e, 0, &["Anarchist Uprising"]);
     pick(&mut e, play(0, 0, an));
     // One counter: X = 1 without asking.
-    pick_when(&mut e, use_on(al, 0, Some(h), Target::None));
+    pick_when(&mut e, use_on(al, 0, None, Target::Minion(h)));
     request(&mut e);
     assert_eq!(e.state.cards[al.index()].counters, 0);
     let r = e.referendum().expect("referendum");
@@ -12254,7 +12261,7 @@ fn alamut_banks_bled_pool_for_votes() {
         &mut e,
         SeatId(0),
         WindowLabel::MinionPhase,
-        use_on(al, 0, Some(h), Target::None),
+        use_on(al, 0, None, Target::Minion(h)),
     );
     assert_eq!(e.state.cards[al.index()].counters, 1);
 }

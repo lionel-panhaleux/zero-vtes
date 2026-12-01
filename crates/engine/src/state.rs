@@ -7131,9 +7131,16 @@ impl GameState {
     }
 
     /// Damage the retainers on minion `m` inflict on its opponent each
-    /// round during normal strike resolution (`Modifier::RetainerDamage`).
+    /// round during normal strike resolution (`Modifier::RetainerDamage` /
+    /// `Modifier::RetainerDamageWhen`).
     pub fn retainer_damage(&self, m: MinionId) -> u8 {
-        sum_n!(self.hosted(m), Modifier::RetainerDamage)
+        self.hosted(m)
+            .map(|l| match l.modifier {
+                cards::Modifier::RetainerDamage(n) => n,
+                cards::Modifier::RetainerDamageWhen { n, who } if who.is(self, m) => n,
+                _ => 0,
+            })
+            .sum()
     }
 
     /// "While Ashur-uballit is ready, zombies (allies and retainers) you

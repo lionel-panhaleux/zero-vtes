@@ -2361,6 +2361,7 @@ fn venenation_steal_then_crypts_sons_or_momentary_delay_continues() {
         let (mut e, a, _) = duel(&["ser"], &[]);
         let ally = e.add_ally(SeatId(1), one_pool_ally());
         let continue_it = if sons {
+            e.state.minions[a.index()].sect_override = Some(zvtes::crypt::Sect::Anarch);
             let c = in_play(&mut e, 0, "Crypt's Sons", Some(a));
             e.state.cards[c.index()].counters = 3;
             hand(&mut e, 0, &["Venenation"]);
