@@ -2142,7 +2142,7 @@ Thirty-seven cards (20 imbued, 14 powers, 3 convictions) and the rules of the ru
 
 **87.22** John: another Methuselah's ready monster, the conviction named as announced and burned as the action resolves (Travis's ruling). Amber. (Test john_rushes_a_monster_for_a_conviction.)
 
-**87.23** Leaf: locking him the cost, the search offered with no conviction to find (a legal no-op, the library shuffled). Amber. (Test leaf_locks_to_gain_a_conviction_from_the_library.)
+**87.23** Leaf: locking him the cost, the search offered with no conviction to find (a legal no-op; the library is shuffled only when a conviction is taken from it; owner, 2026-12-01). Green. (Tests leaf_locks_to_gain_a_conviction_from_the_library, gain_conviction_shuffles_library_only_when_picked_from_library.)
 
 **87.24** Lupe: one use each action for stealth or intercept together, each only when needed. Amber (D15). (Test lupe_with_a_vehicle_buys_stealth_with_a_conviction.)
 

@@ -522,9 +522,6 @@ impl Engine {
                         return;
                     }
                     self.interrupts.remove(0);
-                    if library {
-                        self.shuffle_library(s);
-                    }
                     continue;
                 }
                 Interrupt::AllySearch {

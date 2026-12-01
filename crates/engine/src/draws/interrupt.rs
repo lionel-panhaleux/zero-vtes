@@ -598,8 +598,9 @@ pub enum Interrupt {
         card: CardId,
     },
     /// An imbued gains a conviction card from the player's hand or ash
-    /// heap, `library` too (shuffled after), or none (rulebook "Appendix:
-    /// Imbued Rules" 2: as it enters play with none; Erick, Leaf, Abjure).
+    /// heap, `library` too (shuffled if taken from it), or none (rulebook
+    /// "Appendix: Imbued Rules" 2: as it enters play with none; Erick, Leaf,
+    /// Abjure).
     GainConviction {
         seat: SeatId,
         minion: crate::ids::MinionId,

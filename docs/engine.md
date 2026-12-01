@@ -814,9 +814,9 @@ sources to the engine's conventions.
   (`played_disciplines`).
 - Cards played from a location (Fleshforge Chamber: `virtual_hand`,
   `PlayCtx::from`) are not replaced; `Engine::playable_card` reads a play's card.
-- Allies playing cards "as a vampire" (`Modifier::PlaysAsVampire`): meet one
-  basic Discipline, pay in life (last life burns them; the card then has no
-  effect, an action resolving first). The grant is read for the card it plays
+- Allies playing cards "as a vampire" (`Modifier::PlaysAsVampire`): meet one or
+  more basic Disciplines, pay in life (last life burns them; the card then has
+  no effect, an action resolving first). The grant is read for the card it plays
   only (`cards::plays_card_as_vampire`, its "non-action" limit included;
   `has_disciplines` reads it so): `play_options_in` meets that card's
   `ActorSectIn`, `ActorCapacityAtLeast`, `ActorVampire` and

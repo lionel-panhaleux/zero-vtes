@@ -1971,12 +1971,7 @@ impl Engine {
                     *n -= 1;
                 }
             }
-            (
-                Interrupt::GainConviction {
-                    minion, library, ..
-                },
-                c,
-            ) => {
+            (Interrupt::GainConviction { minion, .. }, c) => {
                 self.interrupts.remove(0);
                 if let Choice::TakeFrom { zone, card } = c {
                     let copy = self.take_from_zone(s, zone, card);
@@ -1984,9 +1979,9 @@ impl Engine {
                     if zone == Zone::Hand {
                         self.replace(s, 1, None);
                     }
-                }
-                if library {
-                    self.shuffle_library(s);
+                    if zone == Zone::Library {
+                        self.shuffle_library(s);
+                    }
                 }
             }
             (

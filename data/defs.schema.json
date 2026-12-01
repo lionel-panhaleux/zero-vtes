@@ -457,7 +457,7 @@
           "type": "boolean"
         },
         "disciplines": {
-          "description": "The basic Discipline it meets (one).",
+          "description": "The basic Disciplines it meets.",
           "type": "array",
           "items": {
             "type": "string"

@@ -108,6 +108,140 @@ fn an_imbued_influenced_out_gains_a_conviction() {
     }
 }
 
+/// `Interrupt::GainConviction` only shuffles the library when the conviction
+/// is taken from the library (not from hand, ash heap, Pass, or elided none).
+#[test]
+fn gain_conviction_shuffles_library_only_when_picked_from_library() {
+    let deck_names = [
+        "Govern the Unaligned",
+        "Deflection",
+        "Blood Doll",
+        "Dreams of the Sphinx",
+        "Archon Investigation",
+        "Information Highway",
+        "Wake with Evening's Freshness",
+        "Majesty",
+        "Second Sight",
+    ];
+    let deck_ids: Vec<u16> = deck_names.iter().map(|n| find_library(n)).collect();
+    let conv = find_library("Second Sight");
+    let setup = |with_conv: bool| {
+        let mut e = game(2);
+        e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+        e.add_minion(SeatId(1), plain("Ventrue", 0), 4, false);
+        let card = find_card("Marion \"Teacher193\" Perks");
+        let cost = CRYPT[card as usize].capacity;
+        e.state.seats[1].uncontrolled = vec![UncontrolledSlot {
+            card,
+            copy: Default::default(),
+            counters: cost,
+            banished: None,
+        }];
+        let lib = if with_conv {
+            deck_ids.clone()
+        } else {
+            deck_ids[..deck_ids.len() - 1].to_vec()
+        };
+        e.state.seats[1].library = lib.into();
+        if with_conv {
+            hand(
+                &mut e,
+                1,
+                &[
+                    "Second Sight",
+                    "Govern the Unaligned",
+                    "Deflection",
+                    "Blood Doll",
+                    "Dreams of the Sphinx",
+                    "Archon Investigation",
+                    "Information Highway",
+                ],
+            );
+            e.state.seats[1].ash.push(conv);
+        } else {
+            hand(
+                &mut e,
+                1,
+                &[
+                    "Govern the Unaligned",
+                    "Deflection",
+                    "Blood Doll",
+                    "Dreams of the Sphinx",
+                    "Archon Investigation",
+                    "Information Highway",
+                    "Majesty",
+                ],
+            );
+        }
+        to_window(&mut e, SeatId(1), WindowLabel::InfluenceTransfers);
+        pick(&mut e, Choice::InfluenceOut { slot: 0 });
+        e
+    };
+
+    // Picking from AshHeap or Passing leaves the library order intact.
+    for choice in [
+        Choice::TakeFrom {
+            zone: Zone::AshHeap,
+            card: conv,
+        },
+        Choice::Pass,
+    ] {
+        let mut e = setup(true);
+        let before = e.state.seats[1].library.clone();
+        pick(&mut e, choice);
+        assert_eq!(e.state.seats[1].library, before);
+    }
+
+    // Picking from Hand replaces 1 card from the top of the library without
+    // shuffling the remaining library.
+    {
+        let mut e = setup(true);
+        let before: Vec<u16> = e.state.seats[1].library.iter().copied().collect();
+        pick(
+            &mut e,
+            Choice::TakeFrom {
+                zone: Zone::Hand,
+                card: conv,
+            },
+        );
+        assert_eq!(
+            e.state.seats[1].library,
+            before[..before.len() - 1].to_vec()
+        );
+    }
+
+    // Elided GainConviction (no conviction anywhere) does not shuffle.
+    {
+        let mut e = setup(false);
+        request(&mut e);
+        assert!(e.interrupt().is_none());
+        assert_eq!(
+            e.state.seats[1].library,
+            deck_ids[..deck_ids.len() - 1].to_vec()
+        );
+    }
+
+    // Picking from Library removes the conviction and shuffles the library.
+    {
+        let mut e = setup(true);
+        let without_conv: Vec<u16> = e.state.seats[1]
+            .library
+            .iter()
+            .copied()
+            .filter(|&c| c != conv)
+            .collect();
+        pick(
+            &mut e,
+            Choice::TakeFrom {
+                zone: Zone::Library,
+                card: conv,
+            },
+        );
+        assert_eq!(e.state.seats[1].library.len(), without_conv.len());
+        assert_ne!(e.state.seats[1].library, without_conv);
+    }
+}
+
 // Rulebook "Appendix: Imbued Rules" 2: "During your unlock phase, you may
 // play 1 conviction on each of your imbued. You may play these conviction
 // cards from your hand or from your ash heap." One each imbued, the second

@@ -530,7 +530,7 @@ pub enum Holding {
 #[cfg_attr(feature = "snapshot", serde(bound(deserialize = "")))]
 #[cfg_attr(feature = "export", derive(schemars::JsonSchema))]
 pub struct AsVampire {
-    /// The basic Discipline it meets (one).
+    /// The basic Disciplines it meets.
     #[cfg_attr(
         feature = "snapshot",
         serde(deserialize_with = "crate::snapshot::static_str_slice::deserialize")
