@@ -3,48 +3,145 @@
 export const PROTOCOL_VERSION = '3.1.0'
 
 /**
+ * Take the seat (the first frame on a connection: the seat's token,
+ * on a server), or take it again after a disconnection: `after` the
+ * last message's `seq` received, the host resends what followed;
+ * otherwise `joined`, then the pending decision if it is the seat's.
+ */
+type InJoin = {
+    after?: number | null
+    token?: string | null
+    type: 'join'
+}
+
+/**
+ * Take an option of the pending decision, by its `index`; a
+ * `name_card` option with the library card named.
+ */
+type InAnswer = {
+    card?: number | null
+    decision: number
+    option: number
+    type: 'answer'
+}
+
+/**
+ * Answer an allocation under way whole: one amount per recipient, in
+ * the decision's `allocation.recipients` order.
+ */
+type InAllocate = {
+    amounts: number[]
+    decision: number
+    type: 'allocate'
+}
+
+/**
+ * Cast all the votes the decision's `votes` counts one way; a
+ * standing order for the rest of the polling (each vampire's turn
+ * to cast is answered by it).
+ */
+type InVoteAll = {
+    decision: number
+    favor: boolean
+    type: 'vote_all'
+}
+
+/**
+ * Take back the seat's last decision, from the pending `decision`
+ * (whose `undo` says it can), with whatever the bots decided or was
+ * revealed since (docs/protocol.md, `undo`). Named so a command sent
+ * twice undoes once.
+ */
+type InUndo = {
+    decision: number
+    type: 'undo'
+}
+
+/**
+ * Change some of the seat's settings; the pending decision is sent
+ * again under them.
+ */
+type InSettings = {
+    type: 'settings'
+} & SettingsPatch
+
+/** Leave the game: it ends, recorded as abandoned by the seat. */
+type InLeave = {
+    type: 'leave'
+}
+
+/**
+ * A problem or a remark from the player (1 to 4,000 characters,
+ * trimmed), kept in the game's record at the pending decision (else
+ * the last one), even once over; answered `noted`.
+ */
+type InFeedback = {
+    text: string
+    type: 'feedback'
+}
+
+/**
  * A command as sent: an optional client id, echoed by an `error` it
  * causes.
  */
 export type In = {
     id?: number | null
 } & (
-    | {
-        after?: number | null
-        token?: string | null
-        type: 'join'
-    }
-    | {
-        card?: number | null
-        decision: number
-        option: number
-        type: 'answer'
-    }
-    | {
-        amounts: number[]
-        decision: number
-        type: 'allocate'
-    }
-    | {
-        decision: number
-        favor: boolean
-        type: 'vote_all'
-    }
-    | {
-        decision: number
-        type: 'undo'
-    }
-    | {
-        type: 'settings'
-    } & SettingsPatch
-    | {
-        type: 'leave'
-    }
-    | {
-        text: string
-        type: 'feedback'
-    }
+    | InJoin
+    | InAnswer
+    | InAllocate
+    | InVoteAll
+    | InUndo
+    | InSettings
+    | InLeave
+    | InFeedback
 )
+
+type OutJoined = {
+    type: 'joined'
+} & Joined
+
+/**
+ * What one step of the game did, in order: a decision taken (its
+ * first event: `decided`, `auto_passed` or `undone`) and what
+ * followed until the next decision; or, once, the deal. With the
+ * table after it when the seat's settings ask views on every step.
+ */
+type OutEvents = {
+    events: Event[]
+    type: 'events'
+    view?: TableView | null
+}
+
+/**
+ * The seat must decide; sent again on `join` and after a settings
+ * change while pending.
+ */
+type OutDecision = {
+    type: 'decision'
+} & Decision
+
+type OutOver = {
+    type: 'over'
+} & Over
+
+/** A command refused; the game is unchanged. */
+type OutError = {
+    type: 'error'
+} & Error
+
+/** The seat's `feedback`, recorded at this decision. */
+type OutNoted = {
+    decision: number
+    type: 'noted'
+}
+
+/** An interactive seat connected or disconnected (docs/protocol.md §5). */
+type OutPresence = {
+    connected: boolean
+    seat: number
+    type: 'presence'
+}
 
 /**
  * A message as sent: numbered per seat from 1, so a client rejoining
@@ -55,32 +152,13 @@ export type Out = {
     reply_to?: number | null
     seq: number
 } & (
-    | {
-        type: 'joined'
-    } & Joined
-    | {
-        events: Event[]
-        type: 'events'
-        view?: TableView | null
-    }
-    | {
-        type: 'decision'
-    } & Decision
-    | {
-        type: 'over'
-    } & Over
-    | {
-        type: 'error'
-    } & Error
-    | {
-        decision: number
-        type: 'noted'
-    }
-    | {
-        connected: boolean
-        seat: number
-        type: 'presence'
-    }
+    | OutJoined
+    | OutEvents
+    | OutDecision
+    | OutOver
+    | OutError
+    | OutNoted
+    | OutPresence
 )
 
 export type GameSpec = {
@@ -128,41 +206,93 @@ export type ClaimResponse = {
     token: string
 }
 
-/** Why a game spec is refused (`POST /games`). */
-export type SpecError = {
+type SpecErrorSeats = {
     error: 'seats'
     n: number
-} | {
+}
+
+/**
+ * Cards outside the engine's pool, as the decklist names them (a
+ * KRCG id, a name, or a vampire's name several carry without its
+ * suffix).
+ */
+type SpecErrorUnsupported = {
     cards: string[]
     error: 'unsupported'
     seat: number
-} | {
+}
+
+/**
+ * A deck too small to deal (a crypt under 4 cards, a library under
+ * 7), or a card counted past 255.
+ */
+type SpecErrorDeckSize = {
     crypt: number
     error: 'deck_size'
     library: number
     seat: number
-} | {
+}
+
+/**
+ * A two-player game's deck outside VEKN's variant (§1): its cards
+ * off the variant's list of allowed cards (KRCG ids), or a library
+ * outside 40 to 60 cards.
+ */
+type SpecErrorTwoPlayerDeck = {
     cards: string[]
     error: 'two_player_deck'
     library: number
     seat: number
-} | {
+}
+
+/**
+ * Never sent: a card outside the pool, a card id that is no card
+ * among them, is `unsupported`.
+ */
+type SpecErrorUnknownCard = {
     error: 'unknown_card'
     id: string
     seat: number
-} | {
+}
+
+/** A bot profile the host does not offer. */
+type SpecErrorProfile = {
     error: 'profile'
     profile: string
     seat: number
-} | {
+}
+
+/**
+ * No human or external agent seat in the spec (the server hosts no
+ * bot-only games).
+ */
+type SpecErrorHumans = {
     error: 'humans'
     n: number
-} | {
+}
+
+/** A time limit over the host's. */
+type SpecErrorTimeLimit = {
     error: 'time_limit'
     max: number
-} | {
+}
+
+/** Not a valid 128-bit hex seed (1 to 32 hex digits). */
+type SpecErrorSeed = {
     error: 'seed'
 }
+
+/** Why a game spec is refused (`POST /games`). */
+export type SpecError = 
+    | SpecErrorSeats
+    | SpecErrorUnsupported
+    | SpecErrorDeckSize
+    | SpecErrorTwoPlayerDeck
+    | SpecErrorUnknownCard
+    | SpecErrorProfile
+    | SpecErrorHumans
+    | SpecErrorTimeLimit
+    | SpecErrorSeed
 
 export type GameRecord = {
     /** Per bot seat, the profile resolved. */
@@ -657,24 +787,68 @@ export type EffectKind =
     | 'block'
     | 'unknown'
 
-export type EndReason = {
+/** One Methuselah left (or none). */
+type EndReasonLastStanding = {
     type: 'last_standing'
-} | {
+}
+
+type EndReasonTimeLimit = {
     type: 'time_limit'
-} | {
+}
+
+/**
+ * The last human seat was ousted: the bots do not play on (victory
+ * points as they stand).
+ */
+type EndReasonHumansOusted = {
     type: 'humans_ousted'
-} | {
+}
+
+/** A seat left (`Command::Leave`) or went idle too long. */
+type EndReasonAbandoned = {
     seat: number
     type: 'abandoned'
-} | {
+}
+
+/**
+ * The engine failed (or ran out of steps); the game is recorded with
+ * the failure.
+ */
+type EndReasonEngineError = {
     type: 'engine_error'
-} | {
+}
+
+/**
+ * The server restarted with the game going: recorded only (no client
+ * is told), victory points as its record reads on the restarted
+ * server's engine.
+ */
+type EndReasonServerRestart = {
     type: 'server_restart'
-} | {
+}
+
+/**
+ * A reason a later host gives that this reader does not know (§14).
+ * Never sent.
+ */
+type EndReasonUnknown = {
     type: 'unknown'
 }
 
-export type Entry = {
+export type EndReason = 
+    | EndReasonLastStanding
+    | EndReasonTimeLimit
+    | EndReasonHumansOusted
+    | EndReasonAbandoned
+    | EndReasonEngineError
+    | EndReasonServerRestart
+    | EndReasonUnknown
+
+/**
+ * A decision answered (by a human, a bot, a standing order or a lone
+ * pass).
+ */
+type EntryDecision = {
     /**
      * Milliseconds since the start, when the host received the
      * answer (a human's think time includes the client's pacing).
@@ -697,379 +871,703 @@ export type Entry = {
     type: 'decision'
     /** The window it was asked in (records before 2.4.0 have none). */
     window?: Window | null
-} | {
+}
+
+/**
+ * The seat took back its decisions from `to` on: the game continues
+ * from `to`, decision numbers repeat from there, and a reader drops
+ * the decision entries it takes back.
+ */
+type EntryUndo = {
     at: number
     seat: number
     to: number
     type: 'undo'
-} | {
+}
+
+type EntrySettings = {
     at: number
     seat: number
     settings: Settings
     type: 'settings'
-} | {
+}
+
+/** A command refused. */
+type EntryRefused = {
     at: number
     error: Error
     seat: number
     type: 'refused'
-} | {
+}
+
+/** The seat's `feedback`, at the decision it was sent during. */
+type EntryFeedback = {
     at: number
     decision: number
     seat: number
     text: string
     type: 'feedback'
-} | {
+}
+
+/**
+ * Unlock-boundary engine snapshot emitted at the start of `turn` (from
+ * 2.42.0): base64-encoded gzip-compressed JSON of the engine's
+ * `TurnSnapshot`, so offline replay can resync at Turn `T+1` past a
+ * localized rules change.
+ */
+type EntryCheckpoint = {
     decision: number
     state: string
     turn: number
     type: 'checkpoint'
-} | {
+}
+
+/**
+ * An entry of a later host this reader does not know: read past
+ * (docs/protocol.md §14). Never written.
+ */
+type EntryUnknown = {
     type: 'unknown'
 }
 
-export type Error = {
+export type Entry = 
+    | EntryDecision
+    | EntryUndo
+    | EntrySettings
+    | EntryRefused
+    | EntryFeedback
+    | EntryCheckpoint
+    | EntryUnknown
+
+/** Not the pending decision (answered already, or a stale client). */
+type ErrorStale = {
     error: 'stale'
     expected: number
-} | {
+}
+
+/** The pending decision is another seat's, or none is pending. */
+type ErrorNotYourTurn = {
     error: 'not_your_turn'
-} | {
+}
+
+/** No option with that index. */
+type ErrorOption = {
     error: 'option'
     index: number
-} | {
+}
+
+/**
+ * A `name_card` answer without a library card of the host's (`GET
+ * /cards`), or a card sent with another option.
+ */
+type ErrorCard = {
     error: 'card'
     id?: number | null
-} | {
+}
+
+/** Nothing to take back. */
+type ErrorNoUndo = {
     error: 'no_undo'
-} | {
+}
+
+/** No allocation under way, or amounts it does not allow. */
+type ErrorAllocation = {
     error: 'allocation'
     reason: AllocationError
-} | {
+}
+
+/** No vote to cast that way. */
+type ErrorNoVotes = {
     error: 'no_votes'
-} | {
+}
+
+type ErrorOver = {
     error: 'over'
-} | {
+}
+
+/** `join` first, with a valid token. */
+type ErrorNotJoined = {
     error: 'not_joined'
-} | {
+}
+
+/** Not valid JSON, or not a command. */
+type ErrorMalformed = {
     error: 'malformed'
     reason: string
-} | {
+}
+
+/** Too many commands: slow down. */
+type ErrorRateLimited = {
     error: 'rate_limited'
-} | {
+}
+
+/**
+ * The seat was joined on another connection, which plays it now;
+ * this one is closed (unnumbered). Do not join again from here.
+ */
+type ErrorSeatTaken = {
     error: 'seat_taken'
-} | {
+}
+
+/**
+ * An error a later host sends that this reader does not know (§14).
+ * Never sent.
+ */
+type ErrorUnknown = {
     error: 'unknown'
+}
+
+export type Error = 
+    | ErrorStale
+    | ErrorNotYourTurn
+    | ErrorOption
+    | ErrorCard
+    | ErrorNoUndo
+    | ErrorAllocation
+    | ErrorNoVotes
+    | ErrorOver
+    | ErrorNotJoined
+    | ErrorMalformed
+    | ErrorRateLimited
+    | ErrorSeatTaken
+    | ErrorUnknown
+
+/** A decision taken, by any seat, as the recipient may know it. */
+type EventDecided = {
+    choice: OptionView
+    decision: number
+    kind: 'decided'
+    /** What an effect asked the choice for, as its `decision` told it. */
+    purpose?: Purpose | null
+    seat: number
+    /**
+     * The card (or minion, by its card) whose terms or effect it
+     * chose, as its `decision` told it.
+     */
+    source?: CardRef | null
+    window: Window
+}
+
+/** A decision passed by itself (the seat's settings left only a pass). */
+type EventAutoPassed = {
+    decision: number
+    kind: 'auto_passed'
+    seat: number
+    window: Window
+}
+
+/**
+ * The seat took back its decisions from `to` on: the client drops
+ * what it showed since (the next view is the table at `to`).
+ */
+type EventUndone = {
+    kind: 'undone'
+    seat: number
+    to: number
+}
+
+type EventTurn = {
+    active: number
+    kind: 'turn'
+    turn: number
+}
+
+/**
+ * The turn order reversed or restored (Reversal of Fortunes):
+ * `TableView.turns_reversed`.
+ */
+type EventTurnOrder = {
+    kind: 'turn_order'
+    reversed: boolean
+}
+
+/** A phase begun (the unlock phase is its turn's `turn`). */
+type EventPhase = {
+    kind: 'phase'
+    phase: Phase
+}
+
+/**
+ * The active seat's transfers left, in its influence phase: as it
+ * begins and as they change.
+ */
+type EventTransfers = {
+    kind: 'transfers'
+    left: number
+}
+
+type EventDraw = {
+    crypt: boolean
+    kind: 'draw'
+    n: number
+    seat: number
+}
+
+/**
+ * A card an effect revealed to every Methuselah, from `seat`'s crypt
+ * or library (`card.crypt`): a top card, a search's find: its `id`
+ * told, no copy number (it stays in a hidden place, or goes face down
+ * or to a hand).
+ */
+type EventRevealed = {
+    card: Card
+    kind: 'revealed'
+    seat: number
+}
+
+/**
+ * `seat`'s hand looked at, told to the looking Methuselah only
+ * (SchreckNET, Vaticination): its cards as they stood, each `id`
+ * told, no copy number, or only the replacements it drew during a
+ * referendum (Slag). The look lasts while the action does; a view
+ * after it hides the hand again.
+ */
+type EventLooked = {
+    cards: Card[]
+    kind: 'looked'
+    seat: number
+    /**
+     * `library`: the top of `seat`'s library, top first — the looking
+     * seat's own (Anna "Dictatrix11" Suljic) or the active Methuselah's
+     * (Weirding Stone); `crypt`: the top of `seat`'s crypt (Sabbat
+     * Inquisitor); `uncontrolled`: a card of `seat`'s uncontrolled
+     * region (Harrod); absent, the hand.
+     */
+    zone?: Zone | null
+}
+
+/**
+ * `seat`'s hand as the viewer sees it now, told as it turns face up
+ * (`open`) or face down for them (an open hand: Aura Reading,
+ * Revelations; a look): each card's face with its copy number, or its
+ * back. While open, a card moving into it is told with its face.
+ */
+type EventHand = {
+    cards: Card[]
+    kind: 'hand'
+    open: boolean
+    seat: number
+}
+
+/**
+ * A card played resolved: what its mode does (the options' curated
+ * vocabulary, docs/protocol.md §7, `on` as it applies).
+ */
+type EventResolved = {
+    card: Card
+    effects?: Effect[]
+    kind: 'resolved'
+    seat: number
+}
+
+/** A card played canceled: still played, to the ash heap (spec §1.8.3). */
+type EventCanceled = {
+    card: Card
+    kind: 'canceled'
+    seat: number
+}
+
+type EventPool = {
+    cause?: Cause | null
+    delta: number
+    kind: 'pool'
+    pool: number
+    seat: number
+}
+
+type EventBlood = {
+    blood: number
+    cause?: Cause | null
+    delta: number
+    kind: 'blood'
+    minion: number
+}
+
+/** A minion or a card comes into play (on a minion, or not). */
+type EventEntersPlay = {
+    card: Card
+    /**
+     * A lasting effect whose card is in the ash heap (a marker on
+     * its minion), not a card of its own: no copy.
+     */
+    effect?: boolean
+    kind: 'enters_play'
+    /** A minion, of this kind (not a card on the table). */
+    minion?: MinionKind | null
+    on?: number | null
+    /**
+     * A minion's owner, when not its controller (a vampire banished to
+     * its last controller's region, Banishment): else the seat of the
+     * region it came from, as the view's `owner`.
+     */
+    owner?: number | null
+    /** Its controller. */
+    seat: number
+}
+
+/**
+ * A card moves from a place to another: drawn, discarded, played
+ * into limbo, burned from a library, stored on a card, into play or
+ * out of it (its `enters_play`/`leaves_play` the log's). `card` as
+ * the recipient may know it: a back where neither place shows it.
+ */
+type EventCardMoves = {
+    card: Card
+    /**
+     * Into an uncontrolled region face down, a new vampire there with
+     * nothing kept: from play (The Capuchin, Anarch Convert burned), or
+     * a banished vampire back face down within it (from 2.41.0:
+     * Kaymakli Nightmares); else a card leaving play for it is
+     * banished there, face up.
+     */
+    face_down?: boolean
+    from: ZoneRef2
+    kind: 'card_moves'
+    to: ZoneRef2
+}
+
+/** A card in play moves to another minion (or off one). */
+type EventMoves = {
+    card: Card
+    /**
+     * A lasting effect whose card is in the ash heap (a marker on
+     * its minion), not a card of its own: no copy.
+     */
+    effect?: boolean
+    kind: 'moves'
+    on?: number | null
+}
+
+/**
+ * A minion or a card leaves play: to `to` when it went to a seat's
+ * zone (a burned minion to its ash heap), contested (a vampire set
+ * aside while its Methuselahs contest it, a unique card in its own
+ * contest, the cards on a contested minion with it).
+ */
+type EventLeavesPlay = {
+    card: Card
+    contested?: boolean
+    /**
+     * A lasting effect whose card is in the ash heap (a marker on
+     * its minion), not a card of its own: no copy.
+     */
+    effect?: boolean
+    kind: 'leaves_play'
+    minion?: MinionKind | null
+    /**
+     * Such an effect on no minion (Deploy the Hand's target counter):
+     * the Methuselah whose `in_play` it leaves.
+     */
+    seat?: number | null
+    to?: Zone | null
+}
+
+/** A minion or a card in play locked (true) or unlocked. */
+type EventLocked = {
+    copy: number
+    kind: 'locked'
+    locked: boolean
+}
+
+/**
+ * The counters on a card in play (`copy`), or the blood counters on
+ * an uncontrolled vampire, by its place (`slot`: another seat's is a
+ * back).
+ */
+type EventCounters = {
+    cause?: Cause | null
+    copy?: number | null
+    counters: number
+    delta: number
+    kind: 'counters'
+    slot?: SlotRef | null
+}
+
+/**
+ * The vandal counters on a location in play (`copy`; Dominique), apart
+ * from its own counters.
+ */
+type EventVandalCounters = {
+    cause?: Cause | null
+    copy: number
+    delta: number
+    kind: 'vandal_counters'
+    vandal: number
+}
+
+/**
+ * A minion or a card in play now controlled by `seat` (The Coven's
+ * predator, a minion taken).
+ */
+type EventController = {
+    copy: number
+    kind: 'controller'
+    seat: number
+}
+
+/** A minion's capacity now (a card on it raising it). */
+type EventCapacity = {
+    capacity?: number | null
+    kind: 'capacity'
+    minion: number
+}
+
+/**
+ * A minion's markers now (the view's `markers`), told when they
+ * changed since the last view: a Red List mark, a corruption
+ * counter, a lasting effect (its card told entering play too).
+ */
+type EventMarkers = {
+    kind: 'markers'
+    markers: Marker[]
+    minion: number
+}
+
+/**
+ * A minion's traits now (the view's `traits`), told when they
+ * changed since the last view (Black Hand gained, made Red List or
+ * infernal).
+ */
+type EventTraits = {
+    kind: 'traits'
+    minion: number
+    traits: Trait[]
+}
+
+/**
+ * A Methuselah's victory points now, in halves (the view's
+ * `vp_halves`), told when they changed since the last view: an oust's
+ * predator, the last one standing, a survivor at the time limit.
+ */
+type EventVictoryPoints = {
+    kind: 'victory_points'
+    seat: number
+    vp_halves: number
+}
+
+/** A vampire's title now (absent: none). */
+type EventTitle = {
+    kind: 'title'
+    minion: number
+    title?: Title | null
+}
+
+type EventTorpor = {
+    /** Goes to torpor (true) or leaves it. */
+    enters: boolean
+    kind: 'torpor'
+    minion: number
+}
+
+/** An imbued enters the incapacitated region (true) or leaves it. */
+type EventIncapacitated = {
+    enters: boolean
+    kind: 'incapacitated'
+    minion: number
+}
+
+type EventOusted = {
+    kind: 'ousted'
+    seat: number
+}
+
+/**
+ * A withdrawal announced (§1): out of the game at the seat's next
+ * unlock phase unless broken.
+ */
+type EventWithdrawalAnnounced = {
+    kind: 'withdrawal_announced'
+    seat: number
+}
+
+/**
+ * The withdrawal broken: pool or a vampire's blood lost or spent, or a
+ * minion of the seat in combat.
+ */
+type EventWithdrawalBroken = {
+    kind: 'withdrawal_broken'
+    seat: number
+}
+
+/**
+ * Out of the game by a withdrawal: half a victory point, nothing for
+ * the predator; `ousted` in the view, no `ousted` event.
+ */
+type EventWithdrew = {
+    kind: 'withdrew'
+    seat: number
+}
+
+/** The Edge goes to `seat` (absent: burned, no one holds it). */
+type EventEdge = {
+    kind: 'edge'
+    seat?: number | null
+}
+
+type EventBlockFails = {
+    kind: 'block_fails'
+    minion: number
+}
+
+/**
+ * An action announced, decided or forced (taken by the engine itself:
+ * a hunt, Elen Kamjian's bleed); its `action_ends` follows. `acting`:
+ * the minion's card, numbered by its name, and `minion` its kind (it
+ * may have come into play in the same run).
+ */
+type EventActionStarts = {
+    acting: Card
+    action: ActionRef
+    kind: 'action_starts'
+    minion: MinionKind
+    seat: number
+}
+
+/**
+ * Another minion of the action's Methuselah now acting in it (Mask of
+ * a Thousand Faces): the action goes on as theirs, its `action_ends`
+ * naming them. `acting` and `minion` as `action_starts` tells them.
+ */
+type EventActingChanges = {
+    acting: Card
+    kind: 'acting_changes'
+    minion: MinionKind
+    seat: number
+}
+
+/**
+ * The action under way as it stands, told when it moved since the
+ * last view (its step, stealth and intercept, the bleed, the seats
+ * that declined to block), the view's `action`.
+ */
+type EventActionState = {
+    action: ActionView
+    kind: 'action_state'
+}
+
+type EventActionEnds = {
+    acting: number
+    action: ActionRef
+    /** The minion that blocked it. */
+    blocker?: number | null
+    kind: 'action_ends'
+    outcome: ActionOutcome
+    seat: number
+}
+
+type EventReferendumEnds = {
+    /** The political action it was called by. */
+    action?: ActionRef | null
+    /** A blood hunt's: the diablerist hunted. */
+    hunted?: number | null
+    kind: 'referendum_ends'
+    outcome: ReferendumOutcome
+    votes_against: number
+    votes_for: number
+}
+
+/**
+ * The referendum under way as it stands, told when it moved since
+ * the last view (its step, terms and votes), the view's
+ * `referendum`.
+ */
+type EventReferendumState = {
+    kind: 'referendum_state'
+    referendum: ReferendumView
+}
+
+type EventCombatBegins = {
+    kind: 'combat_begins'
+    minions: number[]
+}
+
+/**
+ * The combat under way as it stands, told when it moved since the
+ * last view (its round, range, each side's strike, maneuvers and
+ * presses), the view's `combat`.
+ */
+type EventCombatState = {
+    combat: CombatView
+    kind: 'combat_state'
+}
+
+/**
+ * A combatant's strike declared (the acting minion's first: the
+ * blocker chooses knowing it); `None`: no strike.
+ */
+type EventStrikeDeclared = {
+    kind: 'strike_declared'
+    minion: number
+    strike?: Strike | null
+}
+
+/**
+ * A pair of strikes resolved: each side's strike and the damage it
+ * dealt before prevention.
+ */
+type EventStrikes = {
+    kind: 'strikes'
+    pair: number
+    range: Range
+    round: number
+    sides: StruckSide[]
+}
+
+type EventCombatEnds = {
+    kind: 'combat_ends'
 }
 
 export type Event = {
     /** The event told in English, when the seat's settings ask for text. */
     text?: string | null
 } & (
-    | {
-        choice: OptionView
-        decision: number
-        kind: 'decided'
-        /** What an effect asked the choice for, as its `decision` told it. */
-        purpose?: Purpose | null
-        seat: number
-        /**
-         * The card (or minion, by its card) whose terms or effect it
-         * chose, as its `decision` told it.
-         */
-        source?: CardRef | null
-        window: Window
-    }
-    | {
-        decision: number
-        kind: 'auto_passed'
-        seat: number
-        window: Window
-    }
-    | {
-        kind: 'undone'
-        seat: number
-        to: number
-    }
-    | {
-        active: number
-        kind: 'turn'
-        turn: number
-    }
-    | {
-        kind: 'turn_order'
-        reversed: boolean
-    }
-    | {
-        kind: 'phase'
-        phase: Phase
-    }
-    | {
-        kind: 'transfers'
-        left: number
-    }
-    | {
-        crypt: boolean
-        kind: 'draw'
-        n: number
-        seat: number
-    }
-    | {
-        card: Card
-        kind: 'revealed'
-        seat: number
-    }
-    | {
-        cards: Card[]
-        kind: 'looked'
-        seat: number
-        /**
-         * `library`: the top of `seat`'s library, top first — the looking
-         * seat's own (Anna "Dictatrix11" Suljic) or the active Methuselah's
-         * (Weirding Stone); `crypt`: the top of `seat`'s crypt (Sabbat
-         * Inquisitor); `uncontrolled`: a card of `seat`'s uncontrolled
-         * region (Harrod); absent, the hand.
-         */
-        zone?: Zone | null
-    }
-    | {
-        cards: Card[]
-        kind: 'hand'
-        open: boolean
-        seat: number
-    }
-    | {
-        card: Card
-        effects?: Effect[]
-        kind: 'resolved'
-        seat: number
-    }
-    | {
-        card: Card
-        kind: 'canceled'
-        seat: number
-    }
-    | {
-        cause?: Cause | null
-        delta: number
-        kind: 'pool'
-        pool: number
-        seat: number
-    }
-    | {
-        blood: number
-        cause?: Cause | null
-        delta: number
-        kind: 'blood'
-        minion: number
-    }
-    | {
-        card: Card
-        /**
-         * A lasting effect whose card is in the ash heap (a marker on
-         * its minion), not a card of its own: no copy.
-         */
-        effect?: boolean
-        kind: 'enters_play'
-        /** A minion, of this kind (not a card on the table). */
-        minion?: MinionKind | null
-        on?: number | null
-        /**
-         * A minion's owner, when not its controller (a vampire banished to
-         * its last controller's region, Banishment): else the seat of the
-         * region it came from, as the view's `owner`.
-         */
-        owner?: number | null
-        /** Its controller. */
-        seat: number
-    }
-    | {
-        card: Card
-        /**
-         * Into an uncontrolled region face down, a new vampire there with
-         * nothing kept: from play (The Capuchin, Anarch Convert burned), or
-         * a banished vampire back face down within it (from 2.41.0:
-         * Kaymakli Nightmares); else a card leaving play for it is
-         * banished there, face up.
-         */
-        face_down?: boolean
-        from: ZoneRef2
-        kind: 'card_moves'
-        to: ZoneRef2
-    }
-    | {
-        card: Card
-        /**
-         * A lasting effect whose card is in the ash heap (a marker on
-         * its minion), not a card of its own: no copy.
-         */
-        effect?: boolean
-        kind: 'moves'
-        on?: number | null
-    }
-    | {
-        card: Card
-        contested?: boolean
-        /**
-         * A lasting effect whose card is in the ash heap (a marker on
-         * its minion), not a card of its own: no copy.
-         */
-        effect?: boolean
-        kind: 'leaves_play'
-        minion?: MinionKind | null
-        /**
-         * Such an effect on no minion (Deploy the Hand's target counter):
-         * the Methuselah whose `in_play` it leaves.
-         */
-        seat?: number | null
-        to?: Zone | null
-    }
-    | {
-        copy: number
-        kind: 'locked'
-        locked: boolean
-    }
-    | {
-        cause?: Cause | null
-        copy?: number | null
-        counters: number
-        delta: number
-        kind: 'counters'
-        slot?: SlotRef | null
-    }
-    | {
-        cause?: Cause | null
-        copy: number
-        delta: number
-        kind: 'vandal_counters'
-        vandal: number
-    }
-    | {
-        copy: number
-        kind: 'controller'
-        seat: number
-    }
-    | {
-        capacity?: number | null
-        kind: 'capacity'
-        minion: number
-    }
-    | {
-        kind: 'markers'
-        markers: Marker[]
-        minion: number
-    }
-    | {
-        kind: 'traits'
-        minion: number
-        traits: Trait[]
-    }
-    | {
-        kind: 'victory_points'
-        seat: number
-        vp_halves: number
-    }
-    | {
-        kind: 'title'
-        minion: number
-        title?: Title | null
-    }
-    | {
-        /** Goes to torpor (true) or leaves it. */
-        enters: boolean
-        kind: 'torpor'
-        minion: number
-    }
-    | {
-        enters: boolean
-        kind: 'incapacitated'
-        minion: number
-    }
-    | {
-        kind: 'ousted'
-        seat: number
-    }
-    | {
-        kind: 'withdrawal_announced'
-        seat: number
-    }
-    | {
-        kind: 'withdrawal_broken'
-        seat: number
-    }
-    | {
-        kind: 'withdrew'
-        seat: number
-    }
-    | {
-        kind: 'edge'
-        seat?: number | null
-    }
-    | {
-        kind: 'block_fails'
-        minion: number
-    }
-    | {
-        acting: Card
-        action: ActionRef
-        kind: 'action_starts'
-        minion: MinionKind
-        seat: number
-    }
-    | {
-        acting: Card
-        kind: 'acting_changes'
-        minion: MinionKind
-        seat: number
-    }
-    | {
-        action: ActionView
-        kind: 'action_state'
-    }
-    | {
-        acting: number
-        action: ActionRef
-        /** The minion that blocked it. */
-        blocker?: number | null
-        kind: 'action_ends'
-        outcome: ActionOutcome
-        seat: number
-    }
-    | {
-        /** The political action it was called by. */
-        action?: ActionRef | null
-        /** A blood hunt's: the diablerist hunted. */
-        hunted?: number | null
-        kind: 'referendum_ends'
-        outcome: ReferendumOutcome
-        votes_against: number
-        votes_for: number
-    }
-    | {
-        kind: 'referendum_state'
-        referendum: ReferendumView
-    }
-    | {
-        kind: 'combat_begins'
-        minions: number[]
-    }
-    | {
-        combat: CombatView
-        kind: 'combat_state'
-    }
-    | {
-        kind: 'strike_declared'
-        minion: number
-        strike?: Strike | null
-    }
-    | {
-        kind: 'strikes'
-        pair: number
-        range: Range
-        round: number
-        sides: StruckSide[]
-    }
-    | {
-        kind: 'combat_ends'
-    }
+    | EventDecided
+    | EventAutoPassed
+    | EventUndone
+    | EventTurn
+    | EventTurnOrder
+    | EventPhase
+    | EventTransfers
+    | EventDraw
+    | EventRevealed
+    | EventLooked
+    | EventHand
+    | EventResolved
+    | EventCanceled
+    | EventPool
+    | EventBlood
+    | EventEntersPlay
+    | EventCardMoves
+    | EventMoves
+    | EventLeavesPlay
+    | EventLocked
+    | EventCounters
+    | EventVandalCounters
+    | EventController
+    | EventCapacity
+    | EventMarkers
+    | EventTraits
+    | EventVictoryPoints
+    | EventTitle
+    | EventTorpor
+    | EventIncapacitated
+    | EventOusted
+    | EventWithdrawalAnnounced
+    | EventWithdrawalBroken
+    | EventWithdrew
+    | EventEdge
+    | EventBlockFails
+    | EventActionStarts
+    | EventActingChanges
+    | EventActionState
+    | EventActionEnds
+    | EventReferendumEnds
+    | EventReferendumState
+    | EventCombatBegins
+    | EventCombatState
+    | EventStrikeDeclared
+    | EventStrikes
+    | EventCombatEnds
 )
 
 export type GameResult = {
@@ -1376,16 +1874,30 @@ export type Over = {
 /** The active Methuselah's phase. */
 export type Phase = 'unlock' | 'master' | 'minion' | 'influence' | 'discard' | 'over' | 'unknown'
 
-export type Player = {
+type PlayerHuman = {
     settings?: Settings
     type: 'human'
-} | {
+}
+
+/**
+ * A bot, by profile name: one the host offers (`/version` lists them):
+ * `network`, or a scripted style (`aggro_bleed`, `wall`, `random`).
+ */
+type PlayerBot = {
     profile: string
     type: 'bot'
-} | {
+}
+
+/**
+ * An external agent playing over the same WebSocket protocol with its own
+ * one-time claim code and seat token, recorded as `external_agent`.
+ */
+type PlayerExternalAgent = {
     settings?: Settings
     type: 'external_agent'
 }
+
+export type Player = PlayerHuman | PlayerBot | PlayerExternalAgent
 
 /**
  * What a choice an effect asks is for (the engine's interrupt): with
@@ -1881,17 +2393,21 @@ export type TableView = {
     viewer?: number | null
 }
 
+type TargetSeat = {
+    kind: 'seat'
+    seat: number
+}
+
+type TargetCard = {
+    copy: number
+    kind: 'card'
+}
+
 /**
  * What an action or an option is aimed at: a Methuselah, or a card on
  * the table (a minion, an uncontrolled vampire, a card in play).
  */
-export type Target = {
-    kind: 'seat'
-    seat: number
-} | {
-    copy: number
-    kind: 'card'
-}
+export type Target = TargetSeat | TargetCard
 
 /** A deck measured, with its decklist. */
 export type TaughtDeck = {
@@ -1991,19 +2507,23 @@ export type Trait =
     | 'path_of_power_and_the_inner_voice'
     | 'unknown'
 
+type UserMethuselah = {
+    kind: 'methuselah'
+    seat: number
+}
+
+type UserMinion = {
+    copy: number
+    kind: 'minion'
+}
+
 /**
  * Who uses an ability: a minion (the option's `actor` when it has one,
  * else the minion the card is on, the ally it is, the vampire whose text
  * it is), or a Methuselah with none (a master's, a location's, a
  * vampire's text its controller's prey uses).
  */
-export type User = {
-    kind: 'methuselah'
-    seat: number
-} | {
-    copy: number
-    kind: 'minion'
-}
+export type User = UserMethuselah | UserMinion
 
 export type Views = 'decisions' | 'steps'
 

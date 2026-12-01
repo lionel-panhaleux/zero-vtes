@@ -99,6 +99,43 @@ def obj(s, indent):
     return " & ".join(parts)
 
 
+def pascal(s):
+    return "".join(w.capitalize() for w in s.replace("-", "_").split("_") if w)
+
+
+def variant_name(parent, alt, index):
+    props = alt.get("properties", {})
+    for k in ("type", "kind", "error"):
+        if k in props and isinstance(props[k].get("const"), str):
+            return f"{parent}{pascal(props[k]['const'])}"
+    return f"{parent}Variant{index + 1}"
+
+
+def lift_variants(name, s):
+    """Emit named private aliases for object branches of a top-level union so
+    every line stays at 4-space indentation under Prettier and EditorConfig."""
+    key = next((k for k in ("oneOf", "anyOf") if k in s), None)
+    if not key:
+        return [], s
+    alts = s[key]
+    if not any(x.get("type") == "object" or "properties" in x or "$ref" in x for x in alts):
+        return [], s
+    helpers = []
+    refs = []
+    for i, alt in enumerate(alts):
+        if is_null(alt):
+            refs.append(alt)
+            continue
+        t = ty(alt, "")
+        if "\n" in t or "{" in t:
+            vname = variant_name(name, alt, i)
+            helpers.append("\n" + doc(alt) + f"type {vname} = {t}\n")
+            refs.append({"$ref": f"#/$defs/{vname}"})
+        else:
+            refs.append(alt)
+    return helpers, {**s, key: refs}
+
+
 def generate(schema):
     defs = schema["$defs"]
     out = [
@@ -107,7 +144,8 @@ def generate(schema):
         f"export const PROTOCOL_VERSION = '{schema['version']}'\n",
     ]
     for name in sorted(defs, key=lambda n: (n not in ROOTS, ROOTS.index(n) if n in ROOTS else 0, n)):
-        s = defs[name]
+        helpers, s = lift_variants(name, defs[name])
+        out.extend(helpers)
         t = ty(s, "")
         if len(t) > 90 and "\n" not in t and " | " in t:
             t = "\n" + "".join(f"    | {x}\n" for x in t.split(" | ")).rstrip("\n")
