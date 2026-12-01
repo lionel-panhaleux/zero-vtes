@@ -314,16 +314,120 @@ fn intro() -> &'static str {
     }
 }
 
+/// Normalize `schemars` output for OpenAPI 3.1 / Scalar presentation:
+/// - Collapse string-enum `oneOf` fragments (`enum` + per-doc `const` branches)
+///   into a single `type: "string"` + `enum` + `x-enum-descriptions` map.
+/// - Label tagged-object `oneOf` branches with `title` from their tag `const`
+///   and attach `discriminator.propertyName` on the parent schema.
+fn normalize_schemas(schemas: &mut serde_json::Map<String, Value>) {
+    for schema in schemas.values_mut() {
+        let Some(obj) = schema.as_object_mut() else {
+            continue;
+        };
+        if collapse_string_enum(obj) {
+            continue;
+        }
+        label_tagged_union(obj);
+    }
+}
+
+fn collapse_string_enum(obj: &mut serde_json::Map<String, Value>) -> bool {
+    let Some(branches) = obj.get("oneOf").and_then(Value::as_array) else {
+        return false;
+    };
+    if branches.is_empty()
+        || !branches.iter().all(|b| {
+            b.as_object().is_some_and(|m| {
+                m.get("type").and_then(Value::as_str) == Some("string")
+                    && !m.contains_key("properties")
+                    && (m.get("enum").and_then(Value::as_array).is_some()
+                        || m.get("const").and_then(Value::as_str).is_some())
+            })
+        })
+    {
+        return false;
+    }
+
+    let mut values = Vec::new();
+    let mut descriptions = serde_json::Map::new();
+    for branch in branches {
+        let m = branch.as_object().unwrap();
+        if let Some(arr) = m.get("enum").and_then(Value::as_array) {
+            for v in arr {
+                values.push(v.clone());
+            }
+        } else if let Some(s) = m.get("const").and_then(Value::as_str) {
+            values.push(Value::String(s.to_string()));
+            if let Some(desc) = m.get("description").and_then(Value::as_str) {
+                descriptions.insert(s.to_string(), Value::String(desc.to_string()));
+            }
+        }
+    }
+
+    obj.remove("oneOf");
+    obj.insert("type".into(), Value::String("string".into()));
+    obj.insert("enum".into(), Value::Array(values));
+    if !descriptions.is_empty() {
+        obj.insert("x-enum-descriptions".into(), Value::Object(descriptions));
+    }
+    true
+}
+
+fn branch_tag(branch: &Value) -> Option<(String, String)> {
+    let props = branch.get("properties")?.as_object()?;
+    let mut found = None;
+    for (k, v) in props {
+        if let Some(c) = v.get("const").and_then(Value::as_str) {
+            if found.is_some() {
+                return None;
+            }
+            found = Some((k.clone(), c.to_string()));
+        }
+    }
+    found
+}
+
+fn label_tagged_union(obj: &mut serde_json::Map<String, Value>) {
+    let Some(branches) = obj.get("oneOf").and_then(Value::as_array) else {
+        return;
+    };
+    if branches.is_empty() {
+        return;
+    }
+    let tags: Option<Vec<(String, String)>> = branches.iter().map(branch_tag).collect();
+    let Some(tags) = tags else {
+        return;
+    };
+    let prop = tags[0].0.clone();
+    if !tags.iter().all(|(p, _)| p == &prop) {
+        return;
+    }
+
+    if let Some(branches) = obj.get_mut("oneOf").and_then(Value::as_array_mut) {
+        for (branch, (_, tag_val)) in branches.iter_mut().zip(tags.iter()) {
+            if let Some(m) = branch.as_object_mut() {
+                m.entry("title".to_string())
+                    .or_insert_with(|| Value::String(tag_val.clone()));
+            }
+        }
+    }
+    obj.entry("discriminator".to_string())
+        .or_insert_with(|| json!({ "propertyName": prop }));
+}
+
 /// The OpenAPI document, pretty JSON, stable across runs.
 pub fn json() -> String {
     let schemas = Value::Object(crate::schema::defs());
     // The models refer to each other as OpenAPI components.
-    let schemas: Value = serde_json::from_str(
+    let mut schemas: Value = serde_json::from_str(
         &serde_json::to_string(&schemas)
             .unwrap()
             .replace("\"#/$defs/", "\"#/components/schemas/"),
     )
     .unwrap();
+    if let Some(map) = schemas.as_object_mut() {
+        normalize_schemas(map);
+    }
     let doc = json!({
         "openapi": "3.1.0",
         "info": {

@@ -91,85 +91,54 @@
         "type": "object"
       },
       "ActionKind": {
-        "oneOf": [
-          {
-            "enum": [
-              "bleed",
-              "hunt",
-              "leave_torpor",
-              "rescue",
-              "diablerie",
-              "employ",
-              "recruit",
-              "political",
-              "burn_card",
-              "steal_card",
-              "equip",
-              "equip_from",
-              "equip_found",
-              "become_anarch"
-            ],
-            "type": "string"
-          },
-          {
-            "const": "card",
-            "description": "An action card's action (not one of the kinds above).",
-            "type": "string"
-          },
-          {
-            "const": "ability",
-            "description": "An action granted by a card in play or a vampire's ability.",
-            "type": "string"
-          },
-          {
-            "const": "red_list_hunt",
-            "description": "Enter combat with a Red List minion.",
-            "type": "string"
-          },
-          {
-            "const": "power",
-            "description": "An imbued gets a power.",
-            "type": "string"
-          },
-          {
-            "const": "burn_imbued",
-            "description": "Burn an incapacitated imbued.",
-            "type": "string"
-          },
-          {
-            "const": "unknown",
-            "description": "A value this reader does not know.",
-            "type": "string"
-          }
-        ]
+        "enum": [
+          "bleed",
+          "hunt",
+          "leave_torpor",
+          "rescue",
+          "diablerie",
+          "employ",
+          "recruit",
+          "political",
+          "burn_card",
+          "steal_card",
+          "equip",
+          "equip_from",
+          "equip_found",
+          "become_anarch",
+          "card",
+          "ability",
+          "red_list_hunt",
+          "power",
+          "burn_imbued",
+          "unknown"
+        ],
+        "type": "string",
+        "x-enum-descriptions": {
+          "ability": "An action granted by a card in play or a vampire's ability.",
+          "burn_imbued": "Burn an incapacitated imbued.",
+          "card": "An action card's action (not one of the kinds above).",
+          "power": "An imbued gets a power.",
+          "red_list_hunt": "Enter combat with a Red List minion.",
+          "unknown": "A value this reader does not know."
+        }
       },
       "ActionOutcome": {
-        "oneOf": [
-          {
-            "enum": [
-              "succeeds",
-              "blocked",
-              "fails",
-              "fizzles"
-            ],
-            "type": "string"
-          },
-          {
-            "const": "ousted",
-            "description": "Its Methuselah was ousted.",
-            "type": "string"
-          },
-          {
-            "const": "ends",
-            "description": "Ended otherwise (its acting minion gone).",
-            "type": "string"
-          },
-          {
-            "const": "unknown",
-            "description": "A value this reader does not know.",
-            "type": "string"
-          }
-        ]
+        "enum": [
+          "succeeds",
+          "blocked",
+          "fails",
+          "fizzles",
+          "ousted",
+          "ends",
+          "unknown"
+        ],
+        "type": "string",
+        "x-enum-descriptions": {
+          "ends": "Ended otherwise (its acting minion gone).",
+          "ousted": "Its Methuselah was ousted.",
+          "unknown": "A value this reader does not know."
+        }
       },
       "ActionRef": {
         "description": "What an action is: its kind, its card, what grants it.",
@@ -218,43 +187,26 @@
       },
       "ActionStep": {
         "description": "Where an action stands.",
-        "oneOf": [
-          {
-            "enum": [
-              "announced",
-              "would_succeed",
-              "blocked",
-              "after_combat",
-              "resolved"
-            ],
-            "type": "string"
-          },
-          {
-            "const": "open",
-            "description": "Blocks may be attempted.",
-            "type": "string"
-          },
-          {
-            "const": "attempt",
-            "description": "A block is being attempted.",
-            "type": "string"
-          },
-          {
-            "const": "declined",
-            "description": "Blocks declined by all.",
-            "type": "string"
-          },
-          {
-            "const": "diablerie",
-            "description": "A diablerie after the action (the diablerist's choices).",
-            "type": "string"
-          },
-          {
-            "const": "unknown",
-            "description": "A value this reader does not know.",
-            "type": "string"
-          }
-        ]
+        "enum": [
+          "announced",
+          "would_succeed",
+          "blocked",
+          "after_combat",
+          "resolved",
+          "open",
+          "attempt",
+          "declined",
+          "diablerie",
+          "unknown"
+        ],
+        "type": "string",
+        "x-enum-descriptions": {
+          "attempt": "A block is being attempted.",
+          "declined": "Blocks declined by all.",
+          "diablerie": "A diablerie after the action (the diablerist's choices).",
+          "open": "Blocks may be attempted.",
+          "unknown": "A value this reader does not know."
+        }
       },
       "ActionView": {
         "properties": {
@@ -448,38 +400,23 @@
       },
       "AllocationError": {
         "description": "Why an allocation is refused.",
-        "oneOf": [
-          {
-            "const": "none",
-            "description": "No allocation under way.",
-            "type": "string"
-          },
-          {
-            "const": "length",
-            "description": "Not one amount per recipient.",
-            "type": "string"
-          },
-          {
-            "const": "total",
-            "description": "The amounts do not add up to the points.",
-            "type": "string"
-          },
-          {
-            "const": "cap",
-            "description": "A recipient over its cap.",
-            "type": "string"
-          },
-          {
-            "const": "min_nonzero",
-            "description": "Fewer recipients given points than required.",
-            "type": "string"
-          },
-          {
-            "const": "unknown",
-            "description": "A value this reader does not know.",
-            "type": "string"
-          }
-        ]
+        "enum": [
+          "none",
+          "length",
+          "total",
+          "cap",
+          "min_nonzero",
+          "unknown"
+        ],
+        "type": "string",
+        "x-enum-descriptions": {
+          "cap": "A recipient over its cap.",
+          "length": "Not one amount per recipient.",
+          "min_nonzero": "Fewer recipients given points than required.",
+          "none": "No allocation under way.",
+          "total": "The amounts do not add up to the points.",
+          "unknown": "A value this reader does not know."
+        }
       },
       "BotRecord": {
         "properties": {
@@ -536,35 +473,21 @@
       },
       "By": {
         "description": "Who answered a decision.",
-        "oneOf": [
-          {
-            "enum": [
-              "human",
-              "bot"
-            ],
-            "type": "string"
-          },
-          {
-            "const": "order",
-            "description": "A standing order (`vote_all`) or an allocation answered whole.",
-            "type": "string"
-          },
-          {
-            "const": "auto",
-            "description": "A lone pass, the seat's settings hiding the rest (or a window stop\nset to `auto_pass`).",
-            "type": "string"
-          },
-          {
-            "const": "external_agent",
-            "description": "An external agent seat (`Player::ExternalAgent`).",
-            "type": "string"
-          },
-          {
-            "const": "unknown",
-            "description": "A value this reader does not know.",
-            "type": "string"
-          }
-        ]
+        "enum": [
+          "human",
+          "bot",
+          "order",
+          "auto",
+          "external_agent",
+          "unknown"
+        ],
+        "type": "string",
+        "x-enum-descriptions": {
+          "auto": "A lone pass, the seat's settings hiding the rest (or a window stop\nset to `auto_pass`).",
+          "external_agent": "An external agent seat (`Player::ExternalAgent`).",
+          "order": "A standing order (`vote_all`) or an allocation answered whole.",
+          "unknown": "A value this reader does not know."
+        }
       },
       "Card": {
         "description": "A physical card: its copy where the viewer may follow it, its KRCG id\nwhere the viewer sees its face. A card in another seat's hand, a\nlibrary or a crypt has neither (a card back).",
@@ -732,83 +655,45 @@
         "type": "object"
       },
       "CauseKind": {
-        "oneOf": [
-          {
-            "const": "cost",
-            "description": "Paid for it.",
-            "type": "string"
-          },
-          {
-            "const": "effect",
-            "description": "Done by it.",
-            "type": "string"
-          },
-          {
-            "const": "unknown",
-            "description": "A value this reader does not know.",
-            "type": "string"
-          }
-        ]
+        "enum": [
+          "cost",
+          "effect",
+          "unknown"
+        ],
+        "type": "string",
+        "x-enum-descriptions": {
+          "cost": "Paid for it.",
+          "effect": "Done by it.",
+          "unknown": "A value this reader does not know."
+        }
       },
       "CauseRule": {
-        "oneOf": [
-          {
-            "enum": [
-              "diablerie"
-            ],
-            "type": "string"
-          },
-          {
-            "const": "strikes",
-            "description": "Combat blood: damage, a strike stealing it (its `strikes` event\nbefore).",
-            "type": "string"
-          },
-          {
-            "const": "transfer",
-            "description": "A transfer in the influence phase: 1 pool to or from an\nuncontrolled vampire.",
-            "type": "string"
-          },
-          {
-            "const": "oust",
-            "description": "An oust: the predator's 6 pool, the ousted Methuselah's pool gone.",
-            "type": "string"
-          },
-          {
-            "const": "edge",
-            "description": "The Edge burned for its pool.",
-            "type": "string"
-          },
-          {
-            "const": "contest",
-            "description": "A contested card or title paid for.",
-            "type": "string"
-          },
-          {
-            "const": "disease",
-            "description": "A disease counter's blood, as its vampire unlocks.",
-            "type": "string"
-          },
-          {
-            "const": "capacity",
-            "description": "Blood above a vampire's capacity draining.",
-            "type": "string"
-          },
-          {
-            "const": "vote",
-            "description": "Pool burned for votes (Business Pressure's round).",
-            "type": "string"
-          },
-          {
-            "const": "withdrawal",
-            "description": "A Methuselah withdrawing from the game: their pool gone with them.",
-            "type": "string"
-          },
-          {
-            "const": "unknown",
-            "description": "A value this reader does not know.",
-            "type": "string"
-          }
-        ]
+        "enum": [
+          "diablerie",
+          "strikes",
+          "transfer",
+          "oust",
+          "edge",
+          "contest",
+          "disease",
+          "capacity",
+          "vote",
+          "withdrawal",
+          "unknown"
+        ],
+        "type": "string",
+        "x-enum-descriptions": {
+          "capacity": "Blood above a vampire's capacity draining.",
+          "contest": "A contested card or title paid for.",
+          "disease": "A disease counter's blood, as its vampire unlocks.",
+          "edge": "The Edge burned for its pool.",
+          "oust": "An oust: the predator's 6 pool, the ousted Methuselah's pool gone.",
+          "strikes": "Combat blood: damage, a strike stealing it (its `strikes` event\nbefore).",
+          "transfer": "A transfer in the influence phase: 1 pool to or from an\nuncontrolled vampire.",
+          "unknown": "A value this reader does not know.",
+          "vote": "Pool burned for votes (Business Pressure's round).",
+          "withdrawal": "A Methuselah withdrawing from the game: their pool gone with them."
+        }
       },
       "ChoiceKey": {
         "description": "What identifies an option: two options of one decision never share a\nkey (copies alike in hand are one option). A record keeps each answer\nby its key, with the engine's copy numbers: a later engine finds the\nsame option whatever its index or however it describes it.",
@@ -1233,23 +1118,17 @@
       },
       "DeckKind": {
         "description": "Where a catalog deck comes from.",
-        "oneOf": [
-          {
-            "const": "precon",
-            "description": "A preconstructed deck: the V5 precons, the anniversary and the\nSabbat V5 decks.",
-            "type": "string"
-          },
-          {
-            "const": "starter",
-            "description": "A New Blood mini-starter: a half deck (6 crypt cards, 48–49\nlibrary cards).",
-            "type": "string"
-          },
-          {
-            "const": "twda",
-            "description": "A tournament-winning deck of the TWDA, all its cards in the pool.",
-            "type": "string"
-          }
-        ]
+        "enum": [
+          "precon",
+          "starter",
+          "twda"
+        ],
+        "type": "string",
+        "x-enum-descriptions": {
+          "precon": "A preconstructed deck: the V5 precons, the anniversary and the\nSabbat V5 decks.",
+          "starter": "A New Blood mini-starter: a half deck (6 crypt cards, 48–49\nlibrary cards).",
+          "twda": "A tournament-winning deck of the TWDA, all its cards in the pool."
+        }
       },
       "DisciplineLevel": {
         "properties": {
@@ -1287,33 +1166,21 @@
       },
       "DueKind": {
         "description": "What a minion phase waits for before it may end (`Decision::due`).",
-        "oneOf": [
-          {
-            "const": "hunt",
-            "description": "A vampire that must hunt first: no blood, or a card says so\n(rules-qa 17.2).",
-            "type": "string"
-          },
-          {
-            "const": "action",
-            "description": "A vampire's printed mandatory action (Elen Kamjian).",
-            "type": "string"
-          },
-          {
-            "const": "take_control",
-            "description": "A card taking control of its host this phase (Puppet Master).",
-            "type": "string"
-          },
-          {
-            "const": "bleed",
-            "description": "A vampire that must bleed (Chain of Command).",
-            "type": "string"
-          },
-          {
-            "const": "unknown",
-            "description": "A value this reader does not know.",
-            "type": "string"
-          }
-        ]
+        "enum": [
+          "hunt",
+          "action",
+          "take_control",
+          "bleed",
+          "unknown"
+        ],
+        "type": "string",
+        "x-enum-descriptions": {
+          "action": "A vampire's printed mandatory action (Elen Kamjian).",
+          "bleed": "A vampire that must bleed (Chain of Command).",
+          "hunt": "A vampire that must hunt first: no blood, or a card says so\n(rules-qa 17.2).",
+          "take_control": "A card taking control of its host this phase (Puppet Master).",
+          "unknown": "A value this reader does not know."
+        }
       },
       "Effect": {
         "description": "One thing an option does, to whom (docs/protocol.md §7): a curated\nvocabulary — a kind, an amount, whom it applies to — not the engine's\nown effects.",
@@ -1468,103 +1335,68 @@
         "type": "object"
       },
       "EffectKind": {
-        "oneOf": [
-          {
-            "enum": [
-              "pool",
-              "blood",
-              "counters",
-              "transfers",
-              "damage",
-              "strike",
-              "strength",
-              "stealth",
-              "intercept",
-              "bleed",
-              "prevent",
-              "press",
-              "maneuver",
-              "range",
-              "end_combat",
-              "enter_combat",
-              "burn",
-              "lock",
-              "unlock",
-              "steal",
-              "draw",
-              "discard",
-              "search",
-              "votes",
-              "referendum",
-              "cancel",
-              "hand_size",
-              "corruption"
-            ],
-            "type": "string"
-          },
-          {
-            "const": "life",
-            "description": "An ally's life.",
-            "type": "string"
-          },
-          {
-            "const": "immune",
-            "description": "Immune to damage (`detail`: from a strike, from effects).",
-            "type": "string"
-          },
-          {
-            "const": "move",
-            "description": "A card moved to a zone (`to`), or a minion (`detail`).",
-            "type": "string"
-          },
-          {
-            "const": "fails",
-            "description": "The action or the referendum fails (`detail`).",
-            "type": "string"
-          },
-          {
-            "const": "action",
-            "description": "An action declared (`action`), or one granted (`detail`).",
-            "type": "string"
-          },
-          {
-            "const": "hunt",
-            "description": "The action is a hunt.",
-            "type": "string"
-          },
-          {
-            "const": "cost",
-            "description": "A cost reduced.",
-            "type": "string"
-          },
-          {
-            "const": "keep",
-            "description": "The card or minion stays (a cost paid to keep it).",
-            "type": "string"
-          },
-          {
-            "const": "role",
-            "description": "What a chosen minion or Methuselah becomes for the card (`role`).",
-            "type": "string"
-          },
-          {
-            "const": "end_phase",
-            "description": "A pass ends the phase (`detail`: `master`, `minion`, `influence`,\n`discard`).",
-            "type": "string"
-          },
-          {
-            "const": "block",
-            "description": "A pass in the block window: declines to block (`detail: declines`),\nor lets the seat's attempt by `copy` stand (with `declines`: short\nof the stealth, the decline); a block attempt resigned (`detail:\nresigned`).",
-            "type": "string"
-          },
-          {
-            "const": "unknown",
-            "description": "A value this reader does not know.",
-            "type": "string"
-          }
-        ]
+        "enum": [
+          "pool",
+          "blood",
+          "counters",
+          "transfers",
+          "damage",
+          "strike",
+          "strength",
+          "stealth",
+          "intercept",
+          "bleed",
+          "prevent",
+          "press",
+          "maneuver",
+          "range",
+          "end_combat",
+          "enter_combat",
+          "burn",
+          "lock",
+          "unlock",
+          "steal",
+          "draw",
+          "discard",
+          "search",
+          "votes",
+          "referendum",
+          "cancel",
+          "hand_size",
+          "corruption",
+          "life",
+          "immune",
+          "move",
+          "fails",
+          "action",
+          "hunt",
+          "cost",
+          "keep",
+          "role",
+          "end_phase",
+          "block",
+          "unknown"
+        ],
+        "type": "string",
+        "x-enum-descriptions": {
+          "action": "An action declared (`action`), or one granted (`detail`).",
+          "block": "A pass in the block window: declines to block (`detail: declines`),\nor lets the seat's attempt by `copy` stand (with `declines`: short\nof the stealth, the decline); a block attempt resigned (`detail:\nresigned`).",
+          "cost": "A cost reduced.",
+          "end_phase": "A pass ends the phase (`detail`: `master`, `minion`, `influence`,\n`discard`).",
+          "fails": "The action or the referendum fails (`detail`).",
+          "hunt": "The action is a hunt.",
+          "immune": "Immune to damage (`detail`: from a strike, from effects).",
+          "keep": "The card or minion stays (a cost paid to keep it).",
+          "life": "An ally's life.",
+          "move": "A card moved to a zone (`to`), or a minion (`detail`).",
+          "role": "What a chosen minion or Methuselah becomes for the card (`role`).",
+          "unknown": "A value this reader does not know."
+        }
       },
       "EndReason": {
+        "discriminator": {
+          "propertyName": "type"
+        },
         "oneOf": [
           {
             "description": "One Methuselah left (or none).",
@@ -1577,6 +1409,7 @@
             "required": [
               "type"
             ],
+            "title": "last_standing",
             "type": "object"
           },
           {
@@ -1589,6 +1422,7 @@
             "required": [
               "type"
             ],
+            "title": "time_limit",
             "type": "object"
           },
           {
@@ -1602,6 +1436,7 @@
             "required": [
               "type"
             ],
+            "title": "humans_ousted",
             "type": "object"
           },
           {
@@ -1622,6 +1457,7 @@
               "type",
               "seat"
             ],
+            "title": "abandoned",
             "type": "object"
           },
           {
@@ -1635,6 +1471,7 @@
             "required": [
               "type"
             ],
+            "title": "engine_error",
             "type": "object"
           },
           {
@@ -1648,6 +1485,7 @@
             "required": [
               "type"
             ],
+            "title": "server_restart",
             "type": "object"
           },
           {
@@ -1661,11 +1499,15 @@
             "required": [
               "type"
             ],
+            "title": "unknown",
             "type": "object"
           }
         ]
       },
       "Entry": {
+        "discriminator": {
+          "propertyName": "type"
+        },
         "oneOf": [
           {
             "description": "A decision answered (by a human, a bot, a standing order or a lone\npass).",
@@ -1746,6 +1588,7 @@
               "choice",
               "by"
             ],
+            "title": "decision",
             "type": "object"
           },
           {
@@ -1778,6 +1621,7 @@
               "at",
               "to"
             ],
+            "title": "undo",
             "type": "object"
           },
           {
@@ -1807,6 +1651,7 @@
               "at",
               "settings"
             ],
+            "title": "settings",
             "type": "object"
           },
           {
@@ -1837,6 +1682,7 @@
               "at",
               "error"
             ],
+            "title": "refused",
             "type": "object"
           },
           {
@@ -1873,6 +1719,7 @@
               "decision",
               "text"
             ],
+            "title": "feedback",
             "type": "object"
           },
           {
@@ -1902,6 +1749,7 @@
               "decision",
               "state"
             ],
+            "title": "checkpoint",
             "type": "object"
           },
           {
@@ -1915,11 +1763,15 @@
             "required": [
               "type"
             ],
+            "title": "unknown",
             "type": "object"
           }
         ]
       },
       "Error": {
+        "discriminator": {
+          "propertyName": "error"
+        },
         "oneOf": [
           {
             "description": "Not the pending decision (answered already, or a stale client).",
@@ -1938,6 +1790,7 @@
               "error",
               "expected"
             ],
+            "title": "stale",
             "type": "object"
           },
           {
@@ -1951,6 +1804,7 @@
             "required": [
               "error"
             ],
+            "title": "not_your_turn",
             "type": "object"
           },
           {
@@ -1970,6 +1824,7 @@
               "error",
               "index"
             ],
+            "title": "option",
             "type": "object"
           },
           {
@@ -1991,6 +1846,7 @@
             "required": [
               "error"
             ],
+            "title": "card",
             "type": "object"
           },
           {
@@ -2004,6 +1860,7 @@
             "required": [
               "error"
             ],
+            "title": "no_undo",
             "type": "object"
           },
           {
@@ -2021,6 +1878,7 @@
               "error",
               "reason"
             ],
+            "title": "allocation",
             "type": "object"
           },
           {
@@ -2034,6 +1892,7 @@
             "required": [
               "error"
             ],
+            "title": "no_votes",
             "type": "object"
           },
           {
@@ -2046,6 +1905,7 @@
             "required": [
               "error"
             ],
+            "title": "over",
             "type": "object"
           },
           {
@@ -2059,6 +1919,7 @@
             "required": [
               "error"
             ],
+            "title": "not_joined",
             "type": "object"
           },
           {
@@ -2076,6 +1937,7 @@
               "error",
               "reason"
             ],
+            "title": "malformed",
             "type": "object"
           },
           {
@@ -2089,6 +1951,7 @@
             "required": [
               "error"
             ],
+            "title": "rate_limited",
             "type": "object"
           },
           {
@@ -2102,6 +1965,7 @@
             "required": [
               "error"
             ],
+            "title": "seat_taken",
             "type": "object"
           },
           {
@@ -2115,11 +1979,15 @@
             "required": [
               "error"
             ],
+            "title": "unknown",
             "type": "object"
           }
         ]
       },
       "Event": {
+        "discriminator": {
+          "propertyName": "kind"
+        },
         "oneOf": [
           {
             "description": "A decision taken, by any seat, as the recipient may know it.",
@@ -2175,6 +2043,7 @@
               "window",
               "choice"
             ],
+            "title": "decided",
             "type": "object"
           },
           {
@@ -2205,6 +2074,7 @@
               "seat",
               "window"
             ],
+            "title": "auto_passed",
             "type": "object"
           },
           {
@@ -2231,6 +2101,7 @@
               "seat",
               "to"
             ],
+            "title": "undone",
             "type": "object"
           },
           {
@@ -2256,6 +2127,7 @@
               "turn",
               "active"
             ],
+            "title": "turn",
             "type": "object"
           },
           {
@@ -2273,6 +2145,7 @@
               "kind",
               "reversed"
             ],
+            "title": "turn_order",
             "type": "object"
           },
           {
@@ -2290,6 +2163,7 @@
               "kind",
               "phase"
             ],
+            "title": "phase",
             "type": "object"
           },
           {
@@ -2310,6 +2184,7 @@
               "kind",
               "left"
             ],
+            "title": "transfers",
             "type": "object"
           },
           {
@@ -2340,6 +2215,7 @@
               "n",
               "crypt"
             ],
+            "title": "draw",
             "type": "object"
           },
           {
@@ -2364,6 +2240,7 @@
               "seat",
               "card"
             ],
+            "title": "revealed",
             "type": "object"
           },
           {
@@ -2402,6 +2279,7 @@
               "seat",
               "cards"
             ],
+            "title": "looked",
             "type": "object"
           },
           {
@@ -2433,6 +2311,7 @@
               "open",
               "cards"
             ],
+            "title": "hand",
             "type": "object"
           },
           {
@@ -2463,6 +2342,7 @@
               "seat",
               "card"
             ],
+            "title": "resolved",
             "type": "object"
           },
           {
@@ -2487,6 +2367,7 @@
               "seat",
               "card"
             ],
+            "title": "canceled",
             "type": "object"
           },
           {
@@ -2526,6 +2407,7 @@
               "delta",
               "pool"
             ],
+            "title": "pool",
             "type": "object"
           },
           {
@@ -2566,6 +2448,7 @@
               "delta",
               "blood"
             ],
+            "title": "blood",
             "type": "object"
           },
           {
@@ -2624,6 +2507,7 @@
               "card",
               "seat"
             ],
+            "title": "enters_play",
             "type": "object"
           },
           {
@@ -2653,6 +2537,7 @@
               "from",
               "to"
             ],
+            "title": "card_moves",
             "type": "object"
           },
           {
@@ -2682,6 +2567,7 @@
               "kind",
               "card"
             ],
+            "title": "moves",
             "type": "object"
           },
           {
@@ -2736,6 +2622,7 @@
               "kind",
               "card"
             ],
+            "title": "leaves_play",
             "type": "object"
           },
           {
@@ -2759,6 +2646,7 @@
               "copy",
               "locked"
             ],
+            "title": "locked",
             "type": "object"
           },
           {
@@ -2812,6 +2700,7 @@
               "delta",
               "counters"
             ],
+            "title": "counters",
             "type": "object"
           },
           {
@@ -2853,6 +2742,7 @@
               "delta",
               "vandal"
             ],
+            "title": "vandal_counters",
             "type": "object"
           },
           {
@@ -2879,6 +2769,7 @@
               "copy",
               "seat"
             ],
+            "title": "controller",
             "type": "object"
           },
           {
@@ -2907,6 +2798,7 @@
               "kind",
               "minion"
             ],
+            "title": "capacity",
             "type": "object"
           },
           {
@@ -2933,6 +2825,7 @@
               "minion",
               "markers"
             ],
+            "title": "markers",
             "type": "object"
           },
           {
@@ -2959,6 +2852,7 @@
               "minion",
               "traits"
             ],
+            "title": "traits",
             "type": "object"
           },
           {
@@ -2985,6 +2879,7 @@
               "seat",
               "vp_halves"
             ],
+            "title": "victory_points",
             "type": "object"
           },
           {
@@ -3014,6 +2909,7 @@
               "kind",
               "minion"
             ],
+            "title": "title",
             "type": "object"
           },
           {
@@ -3037,6 +2933,7 @@
               "minion",
               "enters"
             ],
+            "title": "torpor",
             "type": "object"
           },
           {
@@ -3060,6 +2957,7 @@
               "minion",
               "enters"
             ],
+            "title": "incapacitated",
             "type": "object"
           },
           {
@@ -3079,6 +2977,7 @@
               "kind",
               "seat"
             ],
+            "title": "ousted",
             "type": "object"
           },
           {
@@ -3099,6 +2998,7 @@
               "kind",
               "seat"
             ],
+            "title": "withdrawal_announced",
             "type": "object"
           },
           {
@@ -3119,6 +3019,7 @@
               "kind",
               "seat"
             ],
+            "title": "withdrawal_broken",
             "type": "object"
           },
           {
@@ -3139,6 +3040,7 @@
               "kind",
               "seat"
             ],
+            "title": "withdrew",
             "type": "object"
           },
           {
@@ -3161,6 +3063,7 @@
             "required": [
               "kind"
             ],
+            "title": "edge",
             "type": "object"
           },
           {
@@ -3179,6 +3082,7 @@
               "kind",
               "minion"
             ],
+            "title": "block_fails",
             "type": "object"
           },
           {
@@ -3211,6 +3115,7 @@
               "minion",
               "action"
             ],
+            "title": "action_starts",
             "type": "object"
           },
           {
@@ -3239,6 +3144,7 @@
               "acting",
               "minion"
             ],
+            "title": "acting_changes",
             "type": "object"
           },
           {
@@ -3256,6 +3162,7 @@
               "kind",
               "action"
             ],
+            "title": "action_state",
             "type": "object"
           },
           {
@@ -3298,6 +3205,7 @@
               "action",
               "outcome"
             ],
+            "title": "action_ends",
             "type": "object"
           },
           {
@@ -3346,6 +3254,7 @@
               "votes_for",
               "votes_against"
             ],
+            "title": "referendum_ends",
             "type": "object"
           },
           {
@@ -3363,6 +3272,7 @@
               "kind",
               "referendum"
             ],
+            "title": "referendum_state",
             "type": "object"
           },
           {
@@ -3386,6 +3296,7 @@
               "kind",
               "minions"
             ],
+            "title": "combat_begins",
             "type": "object"
           },
           {
@@ -3403,6 +3314,7 @@
               "kind",
               "combat"
             ],
+            "title": "combat_state",
             "type": "object"
           },
           {
@@ -3432,6 +3344,7 @@
               "kind",
               "minion"
             ],
+            "title": "strike_declared",
             "type": "object"
           },
           {
@@ -3470,6 +3383,7 @@
               "range",
               "sides"
             ],
+            "title": "strikes",
             "type": "object"
           },
           {
@@ -3482,6 +3396,7 @@
             "required": [
               "kind"
             ],
+            "title": "combat_ends",
             "type": "object"
           }
         ],
@@ -3652,6 +3567,9 @@
       },
       "In": {
         "description": "A command as sent: an optional client id, echoed by an `error` it\ncauses.",
+        "discriminator": {
+          "propertyName": "type"
+        },
         "oneOf": [
           {
             "description": "Take the seat (the first frame on a connection: the seat's token,\non a server), or take it again after a disconnection: `after` the\nlast message's `seq` received, the host resends what followed;\notherwise `joined`, then the pending decision if it is the seat's.",
@@ -3678,6 +3596,7 @@
             "required": [
               "type"
             ],
+            "title": "join",
             "type": "object"
           },
           {
@@ -3711,6 +3630,7 @@
               "decision",
               "option"
             ],
+            "title": "answer",
             "type": "object"
           },
           {
@@ -3740,6 +3660,7 @@
               "decision",
               "amounts"
             ],
+            "title": "allocate",
             "type": "object"
           },
           {
@@ -3763,6 +3684,7 @@
               "decision",
               "favor"
             ],
+            "title": "vote_all",
             "type": "object"
           },
           {
@@ -3782,6 +3704,7 @@
               "type",
               "decision"
             ],
+            "title": "undo",
             "type": "object"
           },
           {
@@ -3796,6 +3719,7 @@
             "required": [
               "type"
             ],
+            "title": "settings",
             "type": "object"
           },
           {
@@ -3809,6 +3733,7 @@
             "required": [
               "type"
             ],
+            "title": "leave",
             "type": "object"
           },
           {
@@ -3826,6 +3751,7 @@
               "type",
               "text"
             ],
+            "title": "feedback",
             "type": "object"
           }
         ],
@@ -3996,136 +3922,69 @@
       },
       "MarkerKind": {
         "description": "Public state on a minion beyond blood and cards.",
-        "oneOf": [
-          {
-            "enum": [
-              "hostage",
-              "nightmare",
-              "torture",
-              "disease",
-              "title_contested",
-              "expelled"
-            ],
-            "type": "string"
-          },
-          {
-            "const": "corruption",
-            "description": "Corruption counters (`seat`: whose, `n`).",
-            "type": "string"
-          },
-          {
-            "const": "effect",
-            "description": "A card's lasting effect on it (`card` says which, `n` its\ncounters).",
-            "type": "string"
-          },
-          {
-            "const": "red_list_mark",
-            "description": "A Red List minion marked this turn (`seat`: by whom), who may\nenter combat with it.",
-            "type": "string"
-          },
-          {
-            "const": "pact",
-            "description": "Pact counters (`n`; Diabolic Lure).",
-            "type": "string"
-          },
-          {
-            "const": "taint",
-            "description": "Taint counters (`n`; Barbaro Lucchese).",
-            "type": "string"
-          },
-          {
-            "const": "out_of_play",
-            "description": "Out of play with its cards, its effects remembered (Descent into\nDarkness).",
-            "type": "string"
-          },
-          {
-            "const": "contested",
-            "description": "Contested yet in play and usable (a two-player game, §1): 1 pool\nin each of its controller's unlock phases, or yielded, burned.",
-            "type": "string"
-          },
-          {
-            "const": "burn_counters",
-            "description": "Burn counters (`n`; Byzar: at 3, removed from the game).",
-            "type": "string"
-          },
-          {
-            "const": "founder_counters",
-            "description": "Founder counters (`n`; Gwen Brand: at 4, her Disciplines, bleed\nand capacity).",
-            "type": "string"
-          },
-          {
-            "const": "transfusion_counters",
-            "description": "Transfusion counters (`seat`: whose, `n`; Transfusion: at 3 of\none Methuselah's, they burn and that Methuselah takes the minion).",
-            "type": "string"
-          },
-          {
-            "const": "research_counters",
-            "description": "Research counters (`n`; Nahir: +1 hand size each).",
-            "type": "string"
-          },
-          {
-            "const": "seduction_counters",
-            "description": "Seduction counters (`n`; Makarios: it cannot block him).",
-            "type": "string"
-          },
-          {
-            "const": "status_counters",
-            "description": "Status counters (`n`; Aziz: +1 vote each).",
-            "type": "string"
-          },
-          {
-            "const": "allegiance_counters",
-            "description": "Allegiance counters (`n`; Tegyrius: a Banu Haqim with any is\nconsidered Camarilla).",
-            "type": "string"
-          },
-          {
-            "const": "derangement_counters",
-            "description": "Derangement counters (`n`; Theron: as many as its capacity, a\nMalkavian).",
-            "type": "string"
-          },
-          {
-            "const": "trap_counters",
-            "description": "Trap counters (`n`; Unre: +1 intercept each).",
-            "type": "string"
-          },
-          {
-            "const": "pathos_counters",
-            "description": "Pathos counters on a card it bears (`card`: which, `n`; Grasp the\nGhostly's equipment, Ambrosius's retainer: removed at none).",
-            "type": "string"
-          },
-          {
-            "const": "unknown",
-            "description": "A value this reader does not know.",
-            "type": "string"
-          }
-        ]
+        "enum": [
+          "hostage",
+          "nightmare",
+          "torture",
+          "disease",
+          "title_contested",
+          "expelled",
+          "corruption",
+          "effect",
+          "red_list_mark",
+          "pact",
+          "taint",
+          "out_of_play",
+          "contested",
+          "burn_counters",
+          "founder_counters",
+          "transfusion_counters",
+          "research_counters",
+          "seduction_counters",
+          "status_counters",
+          "allegiance_counters",
+          "derangement_counters",
+          "trap_counters",
+          "pathos_counters",
+          "unknown"
+        ],
+        "type": "string",
+        "x-enum-descriptions": {
+          "allegiance_counters": "Allegiance counters (`n`; Tegyrius: a Banu Haqim with any is\nconsidered Camarilla).",
+          "burn_counters": "Burn counters (`n`; Byzar: at 3, removed from the game).",
+          "contested": "Contested yet in play and usable (a two-player game, §1): 1 pool\nin each of its controller's unlock phases, or yielded, burned.",
+          "corruption": "Corruption counters (`seat`: whose, `n`).",
+          "derangement_counters": "Derangement counters (`n`; Theron: as many as its capacity, a\nMalkavian).",
+          "effect": "A card's lasting effect on it (`card` says which, `n` its\ncounters).",
+          "founder_counters": "Founder counters (`n`; Gwen Brand: at 4, her Disciplines, bleed\nand capacity).",
+          "out_of_play": "Out of play with its cards, its effects remembered (Descent into\nDarkness).",
+          "pact": "Pact counters (`n`; Diabolic Lure).",
+          "pathos_counters": "Pathos counters on a card it bears (`card`: which, `n`; Grasp the\nGhostly's equipment, Ambrosius's retainer: removed at none).",
+          "red_list_mark": "A Red List minion marked this turn (`seat`: by whom), who may\nenter combat with it.",
+          "research_counters": "Research counters (`n`; Nahir: +1 hand size each).",
+          "seduction_counters": "Seduction counters (`n`; Makarios: it cannot block him).",
+          "status_counters": "Status counters (`n`; Aziz: +1 vote each).",
+          "taint": "Taint counters (`n`; Barbaro Lucchese).",
+          "transfusion_counters": "Transfusion counters (`seat`: whose, `n`; Transfusion: at 3 of\none Methuselah's, they burn and that Methuselah takes the minion).",
+          "trap_counters": "Trap counters (`n`; Unre: +1 intercept each).",
+          "unknown": "A value this reader does not know."
+        }
       },
       "MinionKind": {
-        "oneOf": [
-          {
-            "enum": [
-              "vampire",
-              "ally",
-              "token"
-            ],
-            "type": "string"
-          },
-          {
-            "const": "created",
-            "description": "A library card as a vampire.",
-            "type": "string"
-          },
-          {
-            "const": "imbued",
-            "description": "A crypt card as a mortal ally (rulebook \"Appendix: Imbued Rules\").",
-            "type": "string"
-          },
-          {
-            "const": "unknown",
-            "description": "A value this reader does not know.",
-            "type": "string"
-          }
-        ]
+        "enum": [
+          "vampire",
+          "ally",
+          "token",
+          "created",
+          "imbued",
+          "unknown"
+        ],
+        "type": "string",
+        "x-enum-descriptions": {
+          "created": "A library card as a vampire.",
+          "imbued": "A crypt card as a mortal ally (rulebook \"Appendix: Imbued Rules\").",
+          "unknown": "A value this reader does not know."
+        }
       },
       "MinionView": {
         "description": "A minion: named by its card's copy everywhere (options, events).",
@@ -4264,176 +4123,120 @@
       },
       "On": {
         "description": "Whom an effect applies to, from the option.",
-        "oneOf": [
-          {
-            "const": "target",
-            "description": "The option's target.",
-            "type": "string"
-          },
-          {
-            "const": "host",
-            "description": "The minion the card or ability is on.",
-            "type": "string"
-          },
-          {
-            "const": "actor",
-            "description": "The minion playing the card or using the ability.",
-            "type": "string"
-          },
-          {
-            "const": "acting",
-            "description": "The acting minion of the action under way.",
-            "type": "string"
-          },
-          {
-            "const": "chosen",
-            "description": "The minion the card chose.",
-            "type": "string"
-          },
-          {
-            "const": "card",
-            "description": "The card itself.",
-            "type": "string"
-          },
-          {
-            "const": "uncontrolled",
-            "description": "The target uncontrolled vampire.",
-            "type": "string"
-          },
-          {
-            "const": "prey",
-            "description": "The seat's prey.",
-            "type": "string"
-          },
-          {
-            "const": "unknown",
-            "description": "A value this reader does not know.",
-            "type": "string"
-          }
-        ]
+        "enum": [
+          "target",
+          "host",
+          "actor",
+          "acting",
+          "chosen",
+          "card",
+          "uncontrolled",
+          "prey",
+          "unknown"
+        ],
+        "type": "string",
+        "x-enum-descriptions": {
+          "acting": "The acting minion of the action under way.",
+          "actor": "The minion playing the card or using the ability.",
+          "card": "The card itself.",
+          "chosen": "The minion the card chose.",
+          "host": "The minion the card or ability is on.",
+          "prey": "The seat's prey.",
+          "target": "The option's target.",
+          "uncontrolled": "The target uncontrolled vampire.",
+          "unknown": "A value this reader does not know."
+        }
       },
       "OptionKind": {
         "description": "What an option does (the engine's choice kinds).",
-        "oneOf": [
-          {
-            "enum": [
-              "pass",
-              "edge_pool",
-              "pay_contest",
-              "yield_contest",
-              "play",
-              "use_ability",
-              "resolve_rider",
-              "resolve_printed",
-              "burn_in_play",
-              "burn_pool",
-              "burn_blood_from",
-              "set_x",
-              "discard",
-              "find_card",
-              "take_from",
-              "slot",
-              "ash_vampire",
-              "draw_library",
-              "draw_stored",
-              "bottom",
-              "take_equipment",
-              "take_action",
-              "declare_block",
-              "pay_rescue",
-              "cast_votes",
-              "cast_edge",
-              "cast_card_vote",
-              "burn_for_vote",
-              "allocate_to",
-              "choose_seat",
-              "choose_minion",
-              "choose_clan",
-              "choose_circle",
-              "choose_discipline",
-              "choose_card",
-              "allocate_to_card",
-              "transfer",
-              "withdraw",
-              "draw_crypt",
-              "influence_out",
-              "merge",
-              "hand_strike",
-              "use_maneuver",
-              "use_press",
-              "use_prevent",
-              "pay_block_toll",
-              "pay_to_cancel",
-              "strike_combat_ends",
-              "round_strike",
-              "take_damage_after_resolution",
-              "committed_strike",
-              "burn_weapon_strike",
-              "employ_from_hand",
-              "burn_blood_for_intercept",
-              "unlock_for_blood",
-              "unlock_infernal",
-              "continue_action",
-              "gain_strength",
-              "burn_blood_to_avoid",
-              "burn_corruption_to_fail",
-              "burn_corruption_to_unlock",
-              "diablerise",
-              "cancel_combat"
-            ],
-            "type": "string"
-          },
-          {
-            "const": "name_card",
-            "description": "Any library card named, the answer's `card` (Precision): one\noption for every name.",
-            "type": "string"
-          },
-          {
-            "const": "withdraw_from_game",
-            "description": "Announce a withdrawal from the game (§1).",
-            "type": "string"
-          },
-          {
-            "const": "follow_path",
-            "description": "Burn 1 blood from a Sabbat vampire following no path for it to\nfollow one (§1): `minion`, the path its `value`.",
-            "type": "string"
-          },
-          {
-            "const": "skip_turn",
-            "description": "Skip one's entire turn (First Tradition: The Masquerade).",
-            "type": "string"
-          },
-          {
-            "const": "torpor_after_resolution",
-            "description": "After resolution: the acting vampire goes to torpor, ordered\namong the window's effects (§1).",
-            "type": "string"
-          },
-          {
-            "const": "meet_as",
-            "description": "As a card is played, the alternative of its requirement `minion`\nmeets once each game (§1): `value` a clan, sect, title or trait\n(`black_hand`, `seraph`, `slave`, `circle`, a path, `flight`,\n`untitled`, `not_red_list`, `not_sterile`), or `votes` (a\nnondescript \"X votes\" title for \"titled\").",
-            "type": "string"
-          },
-          {
-            "const": "end_combat",
-            "description": "Combat, before range in the first round: end the combat, the\naction card offering it put on the actor (Monomancy).",
-            "type": "string"
-          },
-          {
-            "const": "cast_granted_votes",
-            "description": "Polling: the votes the calling card gives this Methuselah, all\non `favor`'s side (Trumped-Up Charges).",
-            "type": "string"
-          },
-          {
-            "const": "version",
-            "description": "The version (`mode`) library card `card`, put in play by a\nsearch or a storage card, enters at, among those its vampire's\nDisciplines meet (`found_version`).",
-            "type": "string"
-          },
-          {
-            "const": "unknown",
-            "description": "A value this reader does not know.",
-            "type": "string"
-          }
-        ]
+        "enum": [
+          "pass",
+          "edge_pool",
+          "pay_contest",
+          "yield_contest",
+          "play",
+          "use_ability",
+          "resolve_rider",
+          "resolve_printed",
+          "burn_in_play",
+          "burn_pool",
+          "burn_blood_from",
+          "set_x",
+          "discard",
+          "find_card",
+          "take_from",
+          "slot",
+          "ash_vampire",
+          "draw_library",
+          "draw_stored",
+          "bottom",
+          "take_equipment",
+          "take_action",
+          "declare_block",
+          "pay_rescue",
+          "cast_votes",
+          "cast_edge",
+          "cast_card_vote",
+          "burn_for_vote",
+          "allocate_to",
+          "choose_seat",
+          "choose_minion",
+          "choose_clan",
+          "choose_circle",
+          "choose_discipline",
+          "choose_card",
+          "allocate_to_card",
+          "transfer",
+          "withdraw",
+          "draw_crypt",
+          "influence_out",
+          "merge",
+          "hand_strike",
+          "use_maneuver",
+          "use_press",
+          "use_prevent",
+          "pay_block_toll",
+          "pay_to_cancel",
+          "strike_combat_ends",
+          "round_strike",
+          "take_damage_after_resolution",
+          "committed_strike",
+          "burn_weapon_strike",
+          "employ_from_hand",
+          "burn_blood_for_intercept",
+          "unlock_for_blood",
+          "unlock_infernal",
+          "continue_action",
+          "gain_strength",
+          "burn_blood_to_avoid",
+          "burn_corruption_to_fail",
+          "burn_corruption_to_unlock",
+          "diablerise",
+          "cancel_combat",
+          "name_card",
+          "withdraw_from_game",
+          "follow_path",
+          "skip_turn",
+          "torpor_after_resolution",
+          "meet_as",
+          "end_combat",
+          "cast_granted_votes",
+          "version",
+          "unknown"
+        ],
+        "type": "string",
+        "x-enum-descriptions": {
+          "cast_granted_votes": "Polling: the votes the calling card gives this Methuselah, all\non `favor`'s side (Trumped-Up Charges).",
+          "end_combat": "Combat, before range in the first round: end the combat, the\naction card offering it put on the actor (Monomancy).",
+          "follow_path": "Burn 1 blood from a Sabbat vampire following no path for it to\nfollow one (§1): `minion`, the path its `value`.",
+          "meet_as": "As a card is played, the alternative of its requirement `minion`\nmeets once each game (§1): `value` a clan, sect, title or trait\n(`black_hand`, `seraph`, `slave`, `circle`, a path, `flight`,\n`untitled`, `not_red_list`, `not_sterile`), or `votes` (a\nnondescript \"X votes\" title for \"titled\").",
+          "name_card": "Any library card named, the answer's `card` (Precision): one\noption for every name.",
+          "skip_turn": "Skip one's entire turn (First Tradition: The Masquerade).",
+          "torpor_after_resolution": "After resolution: the acting vampire goes to torpor, ordered\namong the window's effects (§1).",
+          "unknown": "A value this reader does not know.",
+          "version": "The version (`mode`) library card `card`, put in play by a\nsearch or a storage card, enters at, among those its vampire's\nDisciplines meet (`found_version`).",
+          "withdraw_from_game": "Announce a withdrawal from the game (§1)."
+        }
       },
       "OptionView": {
         "description": "An option offered: its index (what an answer names), what it is, and\nwhat it does.",
@@ -4625,6 +4428,9 @@
       },
       "Out": {
         "description": "A message as sent: numbered per seat from 1, so a client rejoining\n`after` the last it received gets the rest.",
+        "discriminator": {
+          "propertyName": "type"
+        },
         "oneOf": [
           {
             "$ref": "#/components/schemas/Joined",
@@ -4637,6 +4443,7 @@
             "required": [
               "type"
             ],
+            "title": "joined",
             "type": "object"
           },
           {
@@ -4667,6 +4474,7 @@
               "type",
               "events"
             ],
+            "title": "events",
             "type": "object"
           },
           {
@@ -4681,6 +4489,7 @@
             "required": [
               "type"
             ],
+            "title": "decision",
             "type": "object"
           },
           {
@@ -4694,6 +4503,7 @@
             "required": [
               "type"
             ],
+            "title": "over",
             "type": "object"
           },
           {
@@ -4708,6 +4518,7 @@
             "required": [
               "type"
             ],
+            "title": "error",
             "type": "object"
           },
           {
@@ -4727,6 +4538,7 @@
               "type",
               "decision"
             ],
+            "title": "noted",
             "type": "object"
           },
           {
@@ -4751,6 +4563,7 @@
               "seat",
               "connected"
             ],
+            "title": "presence",
             "type": "object"
           }
         ],
@@ -4813,30 +4626,25 @@
       },
       "Phase": {
         "description": "The active Methuselah's phase.",
-        "oneOf": [
-          {
-            "enum": [
-              "unlock",
-              "master",
-              "minion",
-              "influence",
-              "discard"
-            ],
-            "type": "string"
-          },
-          {
-            "const": "over",
-            "description": "The game is over.",
-            "type": "string"
-          },
-          {
-            "const": "unknown",
-            "description": "A value this reader does not know.",
-            "type": "string"
-          }
-        ]
+        "enum": [
+          "unlock",
+          "master",
+          "minion",
+          "influence",
+          "discard",
+          "over",
+          "unknown"
+        ],
+        "type": "string",
+        "x-enum-descriptions": {
+          "over": "The game is over.",
+          "unknown": "A value this reader does not know."
+        }
       },
       "Player": {
+        "discriminator": {
+          "propertyName": "type"
+        },
         "oneOf": [
           {
             "properties": {
@@ -4856,6 +4664,7 @@
             "required": [
               "type"
             ],
+            "title": "human",
             "type": "object"
           },
           {
@@ -4873,6 +4682,7 @@
               "type",
               "profile"
             ],
+            "title": "bot",
             "type": "object"
           },
           {
@@ -4894,1140 +4704,473 @@
             "required": [
               "type"
             ],
+            "title": "external_agent",
             "type": "object"
           }
         ]
       },
       "Purpose": {
         "description": "What a choice an effect asks is for (the engine's interrupt): with\n`source`, what the decision chooses. Open: a later engine adds more.",
-        "oneOf": [
-          {
-            "const": "move_card_to_titled",
-            "description": "`seat` moves `card` (Fear of Mekhet) to another justicar or Inner\nCircle member, any Methuselah's, in torpor included (ANK 20210109;\nrules-qa 49.4: not locked by the move); burned if there is none.",
-            "type": "string"
-          },
-          {
-            "const": "move_off_burned_bearer",
-            "description": "Charnas the Imp: its employer about to be burned, `seat` may put\n`card` on another minion in play, any Methuselah's; declined, it\nburns.",
-            "type": "string"
-          },
-          {
-            "const": "secret_number",
-            "description": "Game of Malkav: `seat` secretly chooses a number (`set_x`, from\n1); another viewer is told a number was chosen, not which.",
-            "type": "string"
-          },
-          {
-            "const": "search_equip_for",
-            "description": "Alastor: `seat` may search their library for an equipment card\nto put on `minion` (`find_card`, or pass), requirements ignored,\nfor half its cost rounded down; Bauble: a non-unique non-location\none, at no cost.",
-            "type": "string"
-          },
-          {
-            "const": "put_in_play_search",
-            "description": "Summon History: `seat` may search library and/or ash heap for an\nally, retainer or equipment costing `n` or less (`take_from`), or\ncrypt and/or ash heap for a vampire of capacity `n` or less\n(`ash_vampire`), to put in play for `minion`; or pass.",
-            "type": "string"
-          },
-          {
-            "const": "move_card_to_oldest",
-            "description": "A title card moving on (Osebo Kholo): `seat` picks which of the\noldest ready untitled vampires of its clan and sect gets `card`.",
-            "type": "string"
-          },
-          {
-            "const": "may_prevent_for_blood",
-            "description": "Superior Mettle: `minion` may burn `n` blood to prevent the\nopposing initial strike's damage this round (`resolve_printed`, or\npass).",
-            "type": "string"
-          },
-          {
-            "const": "shortfall_picks",
-            "description": "Public Vilification short of blood: `seat` picks the next vampire\nto receive 1 blood from `minion`.",
-            "type": "string"
-          },
-          {
-            "const": "may_unlock",
-            "description": "Baba Yaga: `minion` may unlock (`resolve_printed`, or pass).",
-            "type": "string"
-          },
-          {
-            "const": "give_card_to",
-            "description": "Curse of Nitocris: `seat` picks the Methuselah who takes control\nof `card`.",
-            "type": "string"
-          },
-          {
-            "const": "give_blood",
-            "description": "Blood Trade: 1 blood from `from` to a vampire of another\nMethuselah's, the player's choice.",
-            "type": "string"
-          },
-          {
-            "const": "move_between",
-            "description": "Heidelberg Castle: `seat` moves from `from` to another ready\nvampire of theirs — chosen first (`to`), then the blood (any\namount, the excess to the bank: ANK 20170804), then equipment and\nretainers one at a time, each one `to` could hold (LSJ 19980831),\nuntil done.",
-            "type": "string"
-          },
-          {
-            "const": "diablerie_equipment",
-            "description": "Diablerie: `seat`'s diablerist (`to`) takes the victim's\n(`minion`) equipment, one card at a time, each one it could\nhold, until done; the victim then burns (rulebook \"Diablerie\").\nAlso Sacrificial Lamb's burn of a vampire in torpor, not a\ndiablerie.",
-            "type": "string"
-          },
-          {
-            "const": "pay_or_burn",
-            "description": "\"Burned unless its controller burns n pool\" (Conquest of Humanity):\n`seat` pays or lets `card` burn.",
-            "type": "string"
-          },
-          {
-            "const": "lock_or_discard",
-            "description": "Nightmares upon Nightmares: `minion` is locked unless its\nMethuselah discards a card (not replaced until their master phase).",
-            "type": "string"
-          },
-          {
-            "const": "blood_or_burned",
-            "description": "Society of Leopold: `minion` burns `n` blood or is burned, its\nMethuselah's choice (Pass: burned) — or `card` is burned instead\n(Robert Carter: \"Carter's employer burns 1 blood, or Carter is\nburned\").",
-            "type": "string"
-          },
-          {
-            "const": "replacement",
-            "description": "A replacement Visit from the Capuchin would take instead while a\ndraw alternative applies too: one treatment or the other (ANK\n20200905; rules-qa 9.4). `except`: the card being replaced.",
-            "type": "string"
-          },
-          {
-            "const": "draw_up",
-            "description": "Draw up to hand size, each card from the library or a draw\nalternative.",
-            "type": "string"
-          },
-          {
-            "const": "draws",
-            "description": "Heart of Nizchetus: `left` cards still to draw, `drawn` so far; the\nsame number then goes to the bottom of the library.",
-            "type": "string"
-          },
-          {
-            "const": "bottom",
-            "description": "`left` cards still to move from hand to the bottom of the library.",
-            "type": "string"
-          },
-          {
-            "const": "store_search",
-            "description": "Black Market Cache's search: up to `left` more cards to put on\n`card`.",
-            "type": "string"
-          },
-          {
-            "const": "entry_burn",
-            "description": "\"After this ally enters play, burn an ally or retainer you control\"\n(War Ghoul): the controller's pick among the others, the entering\nally itself if there is none (RTR 19961113).",
-            "type": "string"
-          },
-          {
-            "const": "entry_remove_or_burn",
-            "description": "\"After this ally enters play, burn it unless you remove an ally or\nvampire in your ash heap from the game\" (Rotting Behemoth): the\ncontroller may decline, and the ally burns (LSJ 20030701-2).",
-            "type": "string"
-          },
-          {
-            "const": "block_toll",
-            "description": "A block attempt made costly as it goes on (Where the Veil Thins\n[OBL], Tenebrous Form [OBT]): its minion pays the `n` blood that\ncard adds, or resigns the attempt and pays nothing (LSJ\n20031121-2); an ally cannot burn blood.",
-            "type": "string"
-          },
-          {
-            "const": "cancel_attempt",
-            "description": "Dawn Operation [for]: the vampire attempting to block may cancel\nits attempt (`ChooseMinion` it, or pass).",
-            "type": "string"
-          },
-          {
-            "const": "margin_pool",
-            "description": "Amici Noctis: `left` blood to distribute; first how much to the\npool (at most `cap`), the rest among the ready `clan` vampires.",
-            "type": "string"
-          },
-          {
-            "const": "margin_blood",
-            "description": "Amici Noctis: `left` blood for the ready `clan` vampires below\ncapacity, 1 each, offered in arena order from minion `next`: give\nor skip, a skip only while enough of them are left.",
-            "type": "string"
-          },
-          {
-            "const": "minion_of",
-            "description": "A minion controlled by `of`, chosen as an effect resolves (Break\nthe Bonds [obf], The Platinum Protocol [pro]: \"the target is chosen\nupon resolution\", ANK 20240706): locked, if the player wants to, or\ngiven one of the player's corruption counters.",
-            "type": "string"
-          },
-          {
-            "const": "corruption_owner",
-            "description": "Whose corruption counter on `minion` burns, several Methuselahs'\nbeing on it (Aniel).",
-            "type": "string"
-          },
-          {
-            "const": "avoid_damage",
-            "description": "`minion` burns `blood` to be immune to `damage` unpreventable\naggravated damage, or takes it (Rutor's Hand [THA]).",
-            "type": "string"
-          },
-          {
-            "const": "discard_from_hand_of",
-            "description": "`seat` looks at `of`'s hand and discards a card of their choice\nfrom it, which `of` replaces (Revelations [aus]). Asked first\nwith no `of` and `choose_seat` options where several hands may\nbe the one (Vaticination: each other Methuselah's), then with\n`of` and `find_card` options.",
-            "type": "string"
-          },
-          {
-            "const": "reorder",
-            "description": "`seat` discards `left` more cards of their choice from hand (Shroud\nof Decay [obl]); all `done` are replaced once every discard is made\n(advanced rules §6.8.3). `seat` reorders the top `total` cards of\ntheir library (Eulogio Sánchez de los Reyes): `placed` of them\nchosen so far, from the top down; the rest still in their old order\nbelow them.",
-            "type": "string"
-          },
-          {
-            "const": "discard_chosen",
-            "description": "`seat` discards `n` more cards of their choice from hand; `detail`\n`combat` (combat cards only) or `animal` (animals only: Call the\nWild Hunt's X).",
-            "type": "string"
-          },
-          {
-            "const": "remove_from_ash",
-            "description": "`seat` removes `left` more cards of their choice from `of`'s ash\nheap from the game; then `of` burns `pool` pool (Shroud of Decay\n[OBL]; LSJ 20090710: there is no order to the ash heap) — from\ntheir own, pool 0, Marchesa Liliana's cost. Burned vampires are ash\nheap cards too (rules-qa 42.7).",
-            "type": "string"
-          },
-          {
-            "const": "discipline_search",
-            "description": "\"You can search your library (shuffle afterward), hand and/or ash\nheap for a Discipline master card and put it on this new vampire\"\n(Childe of the Revolution), or on the diablerist of an older\nvampire (advanced rules 4): put on, with no as-played window.",
-            "type": "string"
-          },
-          {
-            "const": "may_draw_extra",
-            "description": "Learjet, Ira Rivers, Duality: `seat` may draw an additional card\n(`DrawLibrary`), the hand then discarded down; or pass.",
-            "type": "string"
-          },
-          {
-            "const": "pursuit_draw",
-            "description": "Infernal Pursuit [CEL], several cards replaced at once: one\nreplacement of `seat`'s and its `extra` additional cards, then as\nmany discarded, before the next (ANK 20180925-1).",
-            "type": "string"
-          },
-          {
-            "const": "pursuit_discard",
-            "description": "Those `left` extra cards of `seat`'s discarded, not replaced.",
-            "type": "string"
-          },
-          {
-            "const": "purge_pick",
-            "description": "Baltimore Purge: `seat` chooses a ready vampire of `of`'s not older\nthan `host` (the purge's vampire), sent to torpor with it once\nevery Methuselah's is chosen.",
-            "type": "string"
-          },
-          {
-            "const": "steal_up_to",
-            "description": "\"Steal up to n blood\" (François Villon G2): `seat` sets how much, 1\nto `max`, from `from` to `to` (`SetX`).",
-            "type": "string"
-          },
-          {
-            "const": "move_blood_up_to",
-            "description": "\"Move up to n blood from the acting vampire to this new vampire\"\n(Third Tradition: Progeny): `seat` sets how much, 0 to `max` of\nwhat `minion` has, to `to` (`SetX`).",
-            "type": "string"
-          },
-          {
-            "const": "ally_search",
-            "description": "Antonio d'Erlette (`minion`): a mage ally from `seat`'s library or\nhand he could play, put in play, its cost paid (Pass: none); the\nlibrary shuffled either way.",
-            "type": "string"
-          },
-          {
-            "const": "remove_uncontrolled",
-            "description": "\"Remove a crypt card in your uncontrolled region from the game\"\n(Wider View): the player's pick, the counters on it to the blood\nbank; removed cards are public (LSJ 20080314).",
-            "type": "string"
-          },
-          {
-            "const": "choose_for_card",
-            "description": "\"As … its controller changes, its controller chooses a ready\nvampire they control\" (The Rack): none if they have none.",
-            "type": "string"
-          },
-          {
-            "const": "exchange_anarch",
-            "description": "Garibaldi-Meucci Museum: the ash heap card requiring an Anarch,\nthen the hand card it is exchanged for.",
-            "type": "string"
-          },
-          {
-            "const": "pool_for_card",
-            "description": "\"If the attached minion is about to leave the ready region, you can\nburn this card to gain n pool\" (Priority Contract).",
-            "type": "string"
-          },
-          {
-            "const": "lock_for_pool",
-            "description": "\"You can lock this card … to gain n pool\" (The Black Throne).",
-            "type": "string"
-          },
-          {
-            "const": "steal_for_corruption",
-            "description": "\"You can burn those counters to steal that minion\" (Cave of\nApples).",
-            "type": "string"
-          },
-          {
-            "const": "make_anarch",
-            "description": "\"You can burn 1 blood from this card to make that vampire Anarch\"\n(Twilight Camp).",
-            "type": "string"
-          },
-          {
-            "const": "burn_blood_to_anarch",
-            "description": "\"That vampire may burn a blood to become anarch\" (Jack Drake).",
-            "type": "string"
-          },
-          {
-            "const": "gain_victim_discipline",
-            "description": "`minion` may gain a level of a Discipline its victim had (Cloak of\nBlood): `choose_discipline`, or pass.",
-            "type": "string"
-          },
-          {
-            "const": "may_join_combat",
-            "description": "`minion` may lock to enter combat with the opposing minion as\nthe combat ends (Marie-Pierre): `choose_minion`, or pass.",
-            "type": "string"
-          },
-          {
-            "const": "move_clot",
-            "description": "A clot counter may move from the card to `minion` (Blade Clot):\n`resolve_rider`, or pass.",
-            "type": "string"
-          },
-          {
-            "const": "clot_fate",
-            "description": "`minion`, with a clot counter, burns (`choose_minion`) or goes to\ntorpor (pass).",
-            "type": "string"
-          },
-          {
-            "const": "award_trophy",
-            "description": "A vampire burned a Red List minion: `seat` may award it a trophy\n(`take_from`, `resolve_rider`), or pass.",
-            "type": "string"
-          },
-          {
-            "const": "take_chosen",
-            "description": "The trophy moved to `minion`: its effect (`resolve_rider`), or\nburned instead (pass).",
-            "type": "string"
-          },
-          {
-            "const": "choose_card_circle",
-            "description": "The circle for the card as it enters (Achilles' Heel):\n`choose_circle`.",
-            "type": "string"
-          },
-          {
-            "const": "burn_or_fail",
-            "description": "`minion` may burn blood or the action fails (Detect Authority):\n`burn_blood_to_avoid`, or pass.",
-            "type": "string"
-          },
-          {
-            "const": "prey_slot_half",
-            "description": "`seat` picks a crypt card in the prey's uncontrolled region to\nburn half its blood (The World's a Canvas): `slot`.",
-            "type": "string"
-          },
-          {
-            "const": "may_new_combat",
-            "description": "The combat ending, the card may burn for another combat of the\ntwo (Haven Hunting): `resolve_rider`, or pass.",
-            "type": "string"
-          },
-          {
-            "const": "swap_equip_from_prey",
-            "description": "`seat`, looking at their prey's hand, may take an equipment from\nit instead of the one `minion` is equipping (Topaz): `find_card`,\nor pass.",
-            "type": "string"
-          },
-          {
-            "const": "ashur_picks",
-            "description": "Ashur Tablets' picks from `seat`'s ash heap: first the card to hand\n(a pass chooses none), then up to `left` more shuffled into the\nlibrary (a pass stops), `to_library` once the hand card is chosen.",
-            "type": "string"
-          },
-          {
-            "const": "becomes_anarch",
-            "description": "\"A non-titled vampire you control becomes Anarch\" (Gilbert Duane):\nthe player's pick, none if they have none.",
-            "type": "string"
-          },
-          {
-            "const": "anarch_convert",
-            "description": "Anarch Convert entering play: \"you can remove him from the game to\nmake a non-titled vampire you control Anarch\" — that vampire chosen\n(`chosen`), then \"either gain 1 pool or draw 1 card from your\ncrypt\". Before any contest (LSJ 20080526, RTR 20180303): `forced`\nwhen he came out beside a copy his Methuselah controls (no\nvoluntary self-contest); declined, his contests are staged.",
-            "type": "string"
-          },
-          {
-            "const": "uncontrolled_blood",
-            "description": "\"Add n blood to a `clan` vampire in your uncontrolled region\"\n(Hunting the Beast [AUS]): the player's pick, none if they have\nnone. With no clan, any of them, and optional (\"may move a counter\nfrom the bank to a vampire in his or her uncontrolled region\",\nFlames of Insurrection).",
-            "type": "string"
-          },
-          {
-            "const": "lock_or_pay",
-            "description": "\"Lock this card or burn n pool\" (Bleeding the Vine): `ResolveRider`\nlocks it (if unlocked), `BurnPool` pays.",
-            "type": "string"
-          },
-          {
-            "const": "pool_or_vampire",
-            "description": "\"Burns n pool unless they burn a vampire they control with\ncapacity `cap` or more to burn this card\" (Antediluvian\nAwakening): `BurnPool` pays, `ChooseMinion` burns that vampire and\nthe card.",
-            "type": "string"
-          },
-          {
-            "const": "pool_or_no_transfers",
-            "description": "\"That Methuselah chooses either to burn n pool or to lose all\ntransfers during his or her next influence phase\" (Leandro):\n`BurnPool` burns, `Pass` loses the transfers.",
-            "type": "string"
-          },
-          {
-            "const": "blood_or_camarilla",
-            "description": "\"Each anarch burns 1 blood or becomes Camarilla\" (Waiting Game):\n`BurnBloodToAvoid` burns, `Pass` makes it Camarilla.",
-            "type": "string"
-          },
-          {
-            "const": "store_own_ash",
-            "description": "Maabara: a library card of one's ash heap onto the location\n(`FindCard`).",
-            "type": "string"
-          },
-          {
-            "const": "stored_to_library_top",
-            "description": "Maabara: a card on the location to the top of one's library\n(`FindCard`).",
-            "type": "string"
-          },
-          {
-            "const": "library_to_hand",
-            "description": "\"Search your library for a <filter> card … add it to your hand\"\n(Fortschritt Library): a library card (`FindCard`), or none\n(Pass).",
-            "type": "string"
-          },
-          {
-            "const": "crypt_search",
-            "description": "\"Search your crypt for a `clan` vampire … move them to your\nuncontrolled region (shuffle afterward)\" (Disciple of Lazarus): a\ncrypt card (`Choice::AshVampire`, a CRYPT index), or none (Pass).",
-            "type": "string"
-          },
-          {
-            "const": "crypt_top_pick",
-            "description": "Porto de Santos: one of the crypt's top cards to the uncontrolled\nregion (`AshVampire`), the others to the bottom.",
-            "type": "string"
-          },
-          {
-            "const": "prey_slot_to_pool",
-            "description": "Solomon Batanea: the slot of `of`'s uncontrolled region that gives\n1 blood to `of`'s pool (`Choice::Slot`, `of`'s region).",
-            "type": "string"
-          },
-          {
-            "const": "distribute_from",
-            "description": "Erlik entering play: up to `left` more blood moved from `from` to\n`seat`'s uncontrolled `clan` vampires, one at a time\n(`Choice::Slot`); Pass stops. His contests are staged after (LSJ\n20080526).",
-            "type": "string"
-          },
-          {
-            "const": "circle_blood",
-            "description": "\"Move any amount of blood from the Blood Brothers in the <circle>\nto any other Blood Brothers in this circle\" (Jerry,\nRedistribution): one move at a time among `seat`'s — `from` the\nsource, `to` the destination, then the amount (`Choice::SetX`),\neach move a gain of its own (Slake the Thirst; owner, rules-qa\n68.10), one blood move a pair of them (`paired`, source and\ndestination); Pass ending the moves. With `equipment`, their\nequipment too (\"move any amount of blood and equipment\",\nRedistribution), one at a time, as many as wanted (`moving` the one\npicked), only to a minion able to hold it. With no `clan` (no\ncircle: Rave), from the acting minion only to `seat`'s other\nready vampires, an ally's life moved as blood (its last burning\nit).",
-            "type": "string"
-          },
-          {
-            "const": "pool_to_vampires",
-            "description": "\"Move any number of blood counters from your pool to 1 or more\nvampires you control\" (Gird Minions): a vampire (`to`), then the\namount (`Choice::SetX`), up to its room (rulebook: no more blood\nthan capacity); Pass ends the moves.",
-            "type": "string"
-          },
-          {
-            "const": "base_search",
-            "description": "Legacy: `minion`'s base version searched for in `seat`'s crypt\n(`Choice::AshVampire`, taken from the crypt first, then the ash\nheap), uncontrolled region (`Choice::Slot`) and ash heap, and\nmerged with it; Pass finds none. The crypt shuffled after.",
-            "type": "string"
-          },
-          {
-            "const": "choose_circle",
-            "description": "New Blood entering play: the circle he belongs to\n(`Choice::ChooseCircle`, among `state::circles`), or his own circle\nof one (Pass).",
-            "type": "string"
-          },
-          {
-            "const": "ally_from_ash",
-            "description": "\"Move a wraith or zombie ally from your ash heap to your ready\nregion\" (Split the Veil): the player's pick among the allies\nmatching one of `of`; with `named`, the pick is named for the\naction being declared, put in play as it resolves (Hel-Blá).",
-            "type": "string"
-          },
-          {
-            "const": "may_recycle_canceled",
-            "description": "Victor Donaldson: `card`, canceled as `seat` played it, may move\nfrom their ash heap to their library, shuffled (`ResolvePrinted`).",
-            "type": "string"
-          },
-          {
-            "const": "name_uncontrolled",
-            "description": "Malgorzata: the vampire of `seat`'s uncontrolled region to remove,\nanother than the action's target (`Choice::Slot`).",
-            "type": "string"
-          },
-          {
-            "const": "name_slot_pair",
-            "description": "Lázár Dobrescu: named as the action is announced (rules-qa default\nreadings) — `from`, a vampire with blood in `of`'s uncontrolled\nregion, then the one of `seat`'s that gets it (`Choice::Slot`).",
-            "type": "string"
-          },
-          {
-            "const": "beast_disciplines",
-            "description": "The Great Beast's three Disciplines, one at a time (`Choice::Slot`\ninto `GREAT_BEAST_DISCIPLINES`).",
-            "type": "string"
-          },
-          {
-            "const": "store_prey_ash",
-            "description": "The Erciyes Fragments: the library card of `seat`'s prey's ash heap\nto move onto `card`, face down (`Choice::FindCard`).",
-            "type": "string"
-          },
-          {
-            "const": "name_own_ash_card",
-            "description": "The Sargon Fragment: the library card of `seat`'s ash heap the\naction declared names.",
-            "type": "string"
-          },
-          {
-            "const": "name_ash_vampire",
-            "description": "Hand of Conrad: the vampire of `seat`'s ash heap the action\ndeclared names (`Choice::AshVampire`).",
-            "type": "string"
-          },
-          {
-            "const": "name_ash_pair",
-            "description": "Giovanni del Georgio: the card two copies of which in `of`'s ash\nheap the action declared names (`Terms::PreyAshPair`).",
-            "type": "string"
-          },
-          {
-            "const": "may_put_on",
-            "description": "\"You can put this card on this vampire\" (Fever Pitch [FOR]/[PRE]):\n`ChooseMinion` it, or pass — optional, though never worse than the\nash heap: an agent may take it unasked (owner, 2026-10-08: rules-qa\n53.5).",
-            "type": "string"
-          },
-          {
-            "const": "may_add_counter",
-            "description": "\"You can add 1 counter to this location\" (Cursed Abattoir):\n`ResolveRider` it, or pass — never worse to add (rules-qa 55.6).",
-            "type": "string"
-          },
-          {
-            "const": "may_store_aim",
-            "description": "\"You can move any aim card the bearer uses to this card\" (Light\nIntensifying Goggles): the card just used, from the ash heap onto\nit (`ResolveRider`), or pass.",
-            "type": "string"
-          },
-          {
-            "const": "may_bottom_top",
-            "description": "St. Patrick's Cathedral: the library's top cards just reordered\nmoved to the bottom in the same order (`ResolveRider`), or pass.",
-            "type": "string"
-          },
-          {
-            "const": "may_torture",
-            "description": "The Path of Lilith: `seat` may lock `card` to put a torture counter\non `minion` (`ResolveRider`), or pass.",
-            "type": "string"
-          },
-          {
-            "const": "may_gain_pool",
-            "description": "\"You can gain n pool\" printed on `minion` (Matasuntha): Pass, or\n`ResolvePrinted` to gain it — optional, never worse.",
-            "type": "string"
-          },
-          {
-            "const": "may_gain_hand_size",
-            "description": "\"You can get +n hand size until the end of the turn\" printed on\n`minion` (Sascha Vykos), once each turn: Pass, or `ResolvePrinted`.",
-            "type": "string"
-          },
-          {
-            "const": "ready_titled_left",
-            "description": "A ready titled vampire of `seat`'s was burned or sent to torpor:\nthe out-of-turn card played for it (Leadership Vacuum), or pass.",
-            "type": "string"
-          },
-          {
-            "const": "name_master_discipline",
-            "description": "Legion's action announced: the master Discipline card named, from\nhand or ash heap (`find_card`).",
-            "type": "string"
-          },
-          {
-            "const": "name_ash_equipment",
-            "description": "Filchware's Pawn Shop's equip action announced: `minion`'s\nequipment named in an ash heap, the heap first (`choose_seat`),\nthen the card (`find_card`; `seat`: that heap, `detail`:\n`named`).",
-            "type": "string"
-          },
-          {
-            "const": "store_own_hand",
-            "description": "A card of the hand put face down on `card` (`find_card`):\nStorage Annex's one as it is played, replaced; Gift of Proteus's\nannounced number as its action resolves, one at a time (`n` left),\nnot replaced.",
-            "type": "string"
-          },
-          {
-            "const": "store_up_to",
-            "description": "Aaron Fletcher: up to n more equipment cards of the hand, then of\nthe ash heap, put face down on the card (`FindCard`), or stop.",
-            "type": "string"
-          },
-          {
-            "const": "buy_title",
-            "description": "\"When it enters play, you may pay n pool to make it <title>\"\n(Victor Pelletier, `minion`): `SetX(n)` pays n pool for the title\nits option's effect names (`role`, `detail`: `primogen`,\n`prince_of_paris`…), or pass.",
-            "type": "string"
-          },
-          {
-            "const": "move_for_blood",
-            "description": "\"This acting vampire can burn n blood to move the stolen vampire to\nyour ready region\" (Graverobbing [DOM]): `ChooseMinion` it, or\npass.",
-            "type": "string"
-          },
-          {
-            "const": "redraw",
-            "description": "\"Once each turn, when you draw a card from your library, you may\nplace that card on the bottom of your library and draw a new card\"\n(Blackhorse Tanner, `minion`): `DrawLibrary` to do it with `card`,\njust drawn, or pass.",
-            "type": "string"
-          },
-          {
-            "const": "gain_conviction",
-            "description": "Imbued `minion` gains a conviction card from `seat`'s hand or ash\nheap (its library too, shuffled after, when entering play):\n`TakeFrom`, or pass.",
-            "type": "string"
-          },
-          {
-            "const": "burn_convictions",
-            "description": "\"[n CONVICTION]\": imbued `minion` burns its conviction cards one\nat a time, `seat` choosing which (`BurnInPlay`) when they differ.",
-            "type": "string"
-          },
-          {
-            "const": "x_convictions",
-            "description": "\"[X CONVICTION]\" on an equipment found or named rather than played\n(Living Wood Staff through Moise Kasavubu, Angel of Berlin):\nimbued `minion` burns its convictions one at a time for `card`'s\nX (`BurnInPlay`), a pass stopping.",
-            "type": "string"
-          },
-          {
-            "const": "avenge_imbued",
-            "description": "An incapacitated imbued burned: ready imbued `minion` may burn a\nconviction (`BurnInPlay`) for 1 unpreventable damage to `to`.",
-            "type": "string"
-          },
-          {
-            "const": "name_conviction",
-            "description": "Acting imbued `minion`'s action \"costs 1 conviction\": `seat`\nnames which (`BurnInPlay`), burned at resolution.",
-            "type": "string"
-          },
-          {
-            "const": "power_search",
-            "description": "Imbued `minion` entering play: a power requiring its virtue from\n`seat`'s library or hand put on it (`TakeFrom`), or pass; the\nlibrary shuffled either way.",
-            "type": "string"
-          },
-          {
-            "const": "may_cancel_combat",
-            "description": "`seat` may cancel the combat `minion` is in (`CancelCombat`), or\npass: Foresee's imbued (the action continuing as if unblocked\nwhen it blocked), Stone Travel [MYT]'s blocked acting vampire.",
-            "type": "string"
-          },
-          {
-            "const": "put_found_on",
-            "description": "Goblinism [MYT]: the haven `card` just searched to `seat`'s hand\nput on `minion` instead (`FindCard`), its cost paid, or kept\n(Pass).",
-            "type": "string"
-          },
-          {
-            "const": "reduction_at_resolution",
-            "description": "Nergal: his action card, announced without his reduction and\nunpayable now without it — `minion` may take it as it resolves\n(`resolve_printed`, or pass).",
-            "type": "string"
-          },
-          {
-            "const": "dual_form_kept",
-            "description": "Dual Form: several of `minion`'s set left the ready region at\nonce — `seat` chooses the one kept, the others burned.",
-            "type": "string"
-          },
-          {
-            "const": "ash_to_library_top",
-            "description": "Unity: `n` more cards requiring an imbued, a creed or a virtue\nmoved one at a time from `seat`'s ash heap to the top of their\nlibrary (`find_card`).",
-            "type": "string"
-          },
-          {
-            "const": "ash_to_library_bottom",
-            "description": "As `AshToLibraryTop`, to the bottom, up to the number (Academia\nde Campeões): `Pass` stops.",
-            "type": "string"
-          },
-          {
-            "const": "cut_library",
-            "description": "Unity: `seat` may cut their library once, `set_x` the cards\nmoved from the top to the bottom (a pass: no cut).",
-            "type": "string"
-          },
-          {
-            "const": "retake_from_ash",
-            "description": "Steely Tenacity: `seat` replaces the card by taking it back from\ntheir ash heap (`find_card`) or by drawing (`draw_library`).",
-            "type": "string"
-          },
-          {
-            "const": "may_lock_for_blood",
-            "description": "Conniver: `seat` may lock the card for 1 blood from the bank on\nits vampire (`resolve_rider`), or pass.",
-            "type": "string"
-          },
-          {
-            "const": "may_burn_looked_master",
-            "description": "Weirding Stone: the master card looked at on the active\nMethuselah's library, burned for blood of the card's bearer\n(`resolve_rider`, `n` the blood), or pass.",
-            "type": "string"
-          },
-          {
-            "const": "may_move_blood",
-            "description": "Bamba: `seat` may move `n` blood from `minion` to the new vampire\n`target` (`resolve_printed`), or pass.",
-            "type": "string"
-          },
-          {
-            "const": "may_fail_action",
-            "description": "Familial Bond: the blocking Laibon failed; `seat` may make\n`minion`'s action fail (`resolve_printed`), or pass.",
-            "type": "string"
-          },
-          {
-            "const": "may_lock_to_fight",
-            "description": "Familial Bond: `minion` may lock to enter combat with the acting\n`to` (`resolve_printed`), or pass.",
-            "type": "string"
-          },
-          {
-            "const": "search_onto",
-            "description": "Nkishi: `seat` may take an Aye or an Orun from its library or ash\nheap onto `minion` (`take_from`), or pass; Static Virtue: from\nits hand or library, the second card of a pair owed (no pass).",
-            "type": "string"
-          },
-          {
-            "const": "hand_card_away",
-            "description": "Aisata Swanou: `seat` moves a hand card to its ash heap\n(`discard`) or the top of its library (`take_from` the hand).",
-            "type": "string"
-          },
-          {
-            "const": "exchange_looked",
-            "description": "Jara Drory: `minion` may burn 1 blood to exchange the card looked\nat with one of that ash heap (`find_card`), or pass.",
-            "type": "string"
-          },
-          {
-            "const": "may_burn_for_block",
-            "description": "Lucas Halton blocked: `minion` may burn 1 blood instead of\nlocking (`resolve_printed`), or pass and lock.",
-            "type": "string"
-          },
-          {
-            "const": "may_bottom_looked",
-            "description": "Kurt Densch: `minion` may burn `n` blood to move the card its\nMethuselah looked at to the bottom of the library\n(`resolve_printed`), or pass.",
-            "type": "string"
-          },
-          {
-            "const": "may_return_discards",
-            "description": "Rachel Brandywine: as `seat`'s discard phase ends, the cards it\ndiscarded in it may go to its library, shuffled\n(`resolve_printed`, `minion` Rachel), or pass.",
-            "type": "string"
-          },
-          {
-            "const": "burn_over_capacity",
-            "description": "Orun and Aye over `minion`'s capacity: which kind burns first\n(`burn_in_play`), the rest read again after.",
-            "type": "string"
-          },
-          {
-            "const": "burn_from_library_top",
-            "description": "Tapestry of Blood: `seat` looked at the top `n` cards of the\nlibrary of `target`'s Methuselah (`seat` in the about); one may\nburn (`find_card`), or pass.",
-            "type": "string"
-          },
-          {
-            "const": "crypt_to_ready",
-            "description": "Virolax Facility: a vampire of capacity below `n` from `seat`'s\ncrypt to their ready region with 1 blood (`ash_vampire`), or\nnone (pass); the crypt shuffled.",
-            "type": "string"
-          },
-          {
-            "const": "steal_from_slot",
-            "description": "San Lorenzo de El Escorial, named as the action is announced: the\nuncontrolled minion of `seat`'s region (`slot`), then (`detail`:\n`named`) the blood, 0 up to `n` (`set_x`), `minion` steals from it.",
-            "type": "string"
-          },
-          {
-            "const": "blood_for_votes",
-            "description": "Mob Rule: `seat` burns 1 blood of a ready vampire of capacity\nabove `n` (`choose_minion`) for a vote, two above `m`, or passes;\naround the table until all pass.",
-            "type": "string"
-          },
-          {
-            "const": "store_from_ash_of",
-            "description": "The Holds: the card of `target`'s Methuselah's ash heap to move\nonto `card` (`find_card`).",
-            "type": "string"
-          },
-          {
-            "const": "blood_to_card_up_to",
-            "description": "Cold Amber's Hold: 1 up to `n` blood from `minion` onto `card`\n(`set_x`).",
-            "type": "string"
-          },
-          {
-            "const": "may_lock_card_for_block",
-            "description": "Elysium: Sforzesco Castle: `seat` may lock `card` instead of its\nblocking `minion` (`resolve_rider`), or pass and lock the vampire.",
-            "type": "string"
-          },
-          {
-            "const": "blood_or_pool",
-            "description": "Afifa, The Herald: a ready vampire of `seat`'s other than\n`minion` burns 1 blood (`choose_minion`), or `seat` burns 1 pool\n(`burn_pool`).",
-            "type": "string"
-          },
-          {
-            "const": "replace_from_research",
-            "description": "Development: `seat` replaces it with a card of their research\narea (`find_card`) or by drawing (`draw_library`).",
-            "type": "string"
-          },
-          {
-            "const": "placed_discipline",
-            "description": "A master: Discipline put on a vampire rather than played (Agent\nof Power by Childe of the Revolution's search): `card`'s\nDiscipline (`choose_discipline`).",
-            "type": "string"
-          },
-          {
-            "const": "research_search",
-            "description": "Research: a library card to `seat`'s research area, face down\n(`find_card`), `about.n` more at most, or no more (`pass`).",
-            "type": "string"
-          },
-          {
-            "const": "may_burn_edge_for_pool",
-            "description": "Off Kilter: `seat` may burn the Edge to gain `about.n` pool\n(`resolve_printed`, its acting `minion`), or keep it (`pass`).",
-            "type": "string"
-          },
-          {
-            "const": "library_to_top",
-            "description": "Scarlet Lore [myt]: a card of `seat`'s library, revealed, to\nits top once it is shuffled (`find_card`), or none (`pass`).",
-            "type": "string"
-          },
-          {
-            "const": "second_copy_onto",
-            "description": "Dagger: equipped from the hand, another copy of `card` from\n`seat`'s hand or ash heap onto `minion` (`take_from`), or none\n(`pass`).",
-            "type": "string"
-          },
-          {
-            "const": "return_before_burn",
-            "description": "Dagger and Cleave: `card` out of play as the action ends; the\nactive Methuselah returns it before Cleave's burn\n(`resolve_rider`), or burns first, the card spared (`pass`).",
-            "type": "string"
-          },
-          {
-            "const": "redirect_first",
-            "description": "Blissful Agony [VAL] played by both combatants: the striker\nwhose resolves first (`choose_minion`), the other lost.",
-            "type": "string"
-          },
-          {
-            "const": "drain_before_steals",
-            "description": "Darkness Within beside a steal strike: its drain first\n(`resolve_rider`), or the steals first (`pass`).",
-            "type": "string"
-          },
-          {
-            "const": "draw_up_to",
-            "description": "La Viuda Blanca's action: how many cards `seat` draws, 1 up to\n`about.n` (`set_x`), the hand then discarded down.",
-            "type": "string"
-          },
-          {
-            "const": "bind_location",
-            "description": "Grotesque entering play: the location bound to `minion`\n(`choose_card`); removed from the game once its controller no\nlonger controls it.",
-            "type": "string"
-          },
-          {
-            "const": "may_mill_copy",
-            "description": "Lord Ephraim Wainwright: another copy of `card`, the action card\n`minion` just played, from `seat`'s library to their ash heap,\nthe library shuffled (`resolve_printed`), or none (`pass`).",
-            "type": "string"
-          },
-          {
-            "const": "burn_order",
-            "description": "Minions lost together, their controllers each burning pool\n(Tension in the Ranks): `seat`, the acting Methuselah, sets\nthe order, the Methuselah burning next (`choose_seat`) among\nthose who would burn their last pool, asked while two or more\nof them are left to place.",
-            "type": "string"
-          },
-          {
-            "const": "may_skip_turn",
-            "description": "First Tradition: The Masquerade: `seat` may skip their entire\nturn before it begins (`skip_turn`), or play it (`pass`).",
-            "type": "string"
-          },
-          {
-            "const": "looked_to_hand",
-            "description": "Scrounging: `seat` looked at the top `about.n` cards of their\nlibrary and moves `about.m` more of them to hand (`find_card`),\nor no more (`pass`); the library then shuffled.",
-            "type": "string"
-          },
-          {
-            "const": "masters_from_hand",
-            "description": "The Becoming: `about.n` more master Discipline cards of `seat`'s\nhand put on `minion` (`take_from`), or no more (`pass`).",
-            "type": "string"
-          },
-          {
-            "const": "may_take_title",
-            "description": "Will of the Council: `seat` may burn `card` (`resolve_rider`) for\nits bearer to take the title `about.detail` of a prince gone to\ntorpor, contested; or not (`pass`).",
-            "type": "string"
-          },
-          {
-            "const": "may_take_edge",
-            "description": "Instability: `seat` may take the Edge no Methuselah has\n(`choose_seat`, their own), or leave it (`pass`).",
-            "type": "string"
-          },
-          {
-            "const": "torpor_massacre",
-            "description": "White Nights Massacre: `seat` burns a vampire in torpor\n(`choose_minion`), or every one by locking a ready werewolf ally\nof theirs (`choose_minion`) or discarding a copy (`discard`); or\nnone (`pass`).",
-            "type": "string"
-          },
-          {
-            "const": "take_counters_up_to",
-            "description": "Bounty: `seat` takes 0 to `about.n` counters from `card` to\ntheir pool (`set_x`).",
-            "type": "string"
-          },
-          {
-            "const": "guess_number",
-            "description": "Malkavian Prank: `seat` guesses the number, 1 to `about.n`, that\n`about.seat` secretly holds (`set_x`).",
-            "type": "string"
-          },
-          {
-            "const": "bid",
-            "description": "Hostile Takeover: `seat` bids pool for control of `minion`\n(`set_x`), above `about.seat`'s high bid of `about.n` if any, or\npasses (`pass`).",
-            "type": "string"
-          },
-          {
-            "const": "named_x",
-            "description": "Charming Lobby: the X of the political action card `minion`'s\naction named, chosen as the action succeeds (`set_x`, 0 up to\nits blood).",
-            "type": "string"
-          },
-          {
-            "const": "may_burn_blood_to_burn_pool",
-            "description": "Precision [CEL]: `minion` may burn `about.m` blood to burn\n`about.n` of `about.seat`'s pool (`resolve_printed`), or not\n(`pass`).",
-            "type": "string"
-          },
-          {
-            "const": "name_any_ash_minion",
-            "description": "Khazar's Diary's action announced: the minion card named in an\nash heap, the heap first (`choose_seat`), then the card\n(`ash_vampire` a crypt card, `find_card` an ally card;\n`about.seat` the heap once chosen).",
-            "type": "string"
-          },
-          {
-            "const": "represent_picks",
-            "description": "Spell of Life: up to `about.n` more vampires of `seat`'s\nuncontrolled region into play as mummies (`slot`), or no more\n(`pass`).",
-            "type": "string"
-          },
-          {
-            "const": "burn_copies_pick",
-            "description": "Spell of Life with more copies in play than it burns: `seat`\npicks a copy of `card` to burn (`choose_card`), anyone's,\n`about.n` still to pick.",
-            "type": "string"
-          },
-          {
-            "const": "replace_from_ash",
-            "description": "Lady Constancia: the card discarded at random replaced by\nanother library card of `seat`'s ash heap (`find_card`).",
-            "type": "string"
-          },
-          {
-            "const": "may_burn_instead_of_unlock",
-            "description": "Fata Amria: `seat` may burn `card` on `minion` instead of\nunlocking it as normal (`burn_in_play`), or unlock it (`pass`).",
-            "type": "string"
-          },
-          {
-            "const": "may_burn_ally_for_location",
-            "description": "Guardian Ghoul: another Methuselah's card would burn `seat`'s\nlocation `card`: one of their Guardian Ghouls burned instead\n(`burn_in_play`), or the location (`pass`).",
-            "type": "string"
-          },
-          {
-            "const": "counter_destination",
-            "description": "Goth Band: the card `seat` controls its counter goes to, named\nas the action is announced (`choose_card`).",
-            "type": "string"
-          },
-          {
-            "const": "may_burn_weapon",
-            "description": "Target Hand: `seat` may burn a weapon `minion` has\n(`burn_in_play`), or none (`pass`).",
-            "type": "string"
-          },
-          {
-            "const": "may_set_next_range",
-            "description": "Target Head: `seat` may set the next round's range, close\n(`set_x` 0) or long (`set_x` 1), or not (`pass`).",
-            "type": "string"
-          },
-          {
-            "const": "block_would_succeed",
-            "description": "`minion`'s block is about to succeed: `seat` may play a card for\nthe moment (Lesser Boon), or let it succeed (`pass`).",
-            "type": "string"
-          },
-          {
-            "const": "may_gain_blood",
-            "description": "Paolo Sardenzo: `minion` may gain `about.n` blood as a wraith\nenters play (`resolve_printed`), or not (`pass`).",
-            "type": "string"
-          },
-          {
-            "const": "keep_spent_blood",
-            "description": "Retain the Quick Blood, two or more on `minion`: `seat` picks the\none keeping the `about.n` blood `minion` spent on `about.card`\n(`choose_card`).",
-            "type": "string"
-          },
-          {
-            "const": "burn_replacement",
-            "description": "Two or more standing replacements of `minion`'s burn: `seat`,\nthe acting Methuselah, picks the one applying: `minion`'s own\n(`resolve_printed`, Byzar) or a card's in play (`resolve_rider`,\nCharigger, The Axe).",
-            "type": "string"
-          },
-          {
-            "const": "pool_or_minion_burned",
-            "description": "Auto-da-fé: `seat` burns `about.n` pool (`burn_pool`, offered\nonly while they have it) or lets `minion` burn (`pass`).",
-            "type": "string"
-          },
-          {
-            "const": "rock_paper_scissors",
-            "description": "Cracking the Wall, Malkavian Game: `seat` secretly chooses rock\n(`set_x` 1), paper (2) or scissors (3); another viewer is told a\nchoice was made, not which (as `secret_number`).",
-            "type": "string"
-          },
-          {
-            "const": "may_lock_to_discard_looked",
-            "description": "Courier: after a successful bleed, `seat` may lock `about.card`\n(`resolve_rider`) to discard the top card of `about.seat`'s\nlibrary it looked at, or pass.",
-            "type": "string"
-          },
-          {
-            "const": "entry_remove_for_life",
-            "description": "Corrupt Construction entering play: `seat` removes an ally,\nretainer or vampire card of their ash heap or hand from the game\n(`take_from`, `ash_vampire`), `minion` gaining 1 life, and is\nasked again; or stops (`pass`).",
-            "type": "string"
-          },
-          {
-            "const": "blood_or_no_strike",
-            "description": "Skin Trap [VIC]: `minion` burns `about.n` blood now\n(`burn_blood_to_avoid`), or cannot strike this round (`pass`).",
-            "type": "string"
-          },
-          {
-            "const": "name_action_discipline",
-            "description": "Nickolai's action announced: the Discipline `minion` gains,\none another ready vampire of the player's has at superior\n(`choose_discipline`).",
-            "type": "string"
-          },
-          {
-            "const": "named_onto_or_damage",
-            "description": "Rico Loco: `card` from the player's hand or ash heap moved onto\n`minion`, no cost (`take_from`), or `minion` takes `about.n`\ndamage (`pass`).",
-            "type": "string"
-          },
-          {
-            "const": "damage_voter_for_blood",
-            "description": "Terrifisto, at his referendum's tally: `minion` burns 1 blood to\ninflict `about.n` damage on a ready vampire that voted against\n(`choose_minion`), or not (`pass`).",
-            "type": "string"
-          },
-          {
-            "const": "may_discard_for_block",
-            "description": "Lucubratio blocked: `seat` may discard a hand card of the\nprinted kind (`discard`) instead of locking `minion` for the\nblock, or pass and lock.",
-            "type": "string"
-          },
-          {
-            "const": "may_take_aggravated_as_normal",
-            "description": "Konrad Fleischer outside his combat: `minion`, about to take\n`about.n` aggravated damage, treats 1 of it as normal\n(`resolve_printed`) or takes it all aggravated (`pass`).",
-            "type": "string"
-          },
-          {
-            "const": "retainer_burns_weapon_or_damage",
-            "description": "Duma Rafiki before the strikes resolve: `seat`'s retainer `card`\nburns a weapon `minion` has (`burn_in_play`) or inflicts its\ndamage on it (`pass`).",
-            "type": "string"
-          },
-          {
-            "const": "master_from_hand_or_burn",
-            "description": "Bima entering play: `seat` puts a master Discipline card from\nhand on `minion` (`take_from`), or burns it (`pass`).",
-            "type": "string"
-          },
-          {
-            "const": "may_burn_blood_to_peek",
-            "description": "Reliquary: Biague: `minion` may burn 1 blood (`resolve_printed`)\nfor `seat` to look at Methuselah `about.seat`'s hand, or not\n(`pass`).",
-            "type": "string"
-          },
-          {
-            "const": "combat_stand_in",
-            "description": "Ohoyo Hopoksia: `seat` may lock the ally `card` to fight the\nacting minion instead of `minion` (`resolve_rider`), or not\n(`pass`).",
-            "type": "string"
-          },
-          {
-            "const": "retainer_search",
-            "description": "Muricia's Call, Children of Stone [vis]: `seat` searches the\nlibrary (and the hand, Children of Stone) for a retainer `minion`\nemploys, its cost paid (`take_from`), or none (`pass`); the\nlibrary shuffled either way.",
-            "type": "string"
-          },
-          {
-            "const": "burn_blood_up_to",
-            "description": "Lazarene Inquisitor's action resolving: `seat` sets how much\nblood `minion` burns, 1 to `about.n` (`set_x`).",
-            "type": "string"
-          },
-          {
-            "const": "favor_auction",
-            "description": "Igoli's Loyalty: `seat` casts all its vampires' votes and ballots\nin favor for `about.n` pool (`set_x`), or declines (`pass`), the\nIshtarri `minion` then burning 1 blood to raise the price.",
-            "type": "string"
-          },
-          {
-            "const": "contest_payment",
-            "description": "Olugbenga: `seat` pays the contest of vampire `minion` with 1\npool (`burn_pool`) or 1 blood from it or from Olugbenga\n(`burn_blood_from`).",
-            "type": "string"
-          },
-          {
-            "const": "extra_hires",
-            "description": "Zhenga's successful action: `minion` recruits or employs one\nmore ally or retainer from the player's hand, cost and\nrequirements as normal (`employ_from_hand`), `about.n` the most\nit may still bring; or stops (`pass`).",
-            "type": "string"
-          },
-          {
-            "const": "may_join_sect",
-            "description": "Ravnos Acceptance, Giovanni Acceptance, Invitation Accepted or\nRevocation of Tyre in play: vampire `minion` of its clan,\nentering play, may join the sect `about.detail` (`choose_minion`)\nor not (`pass`). Those in play as the card passes are picked in\nthe referendum's `choose` step instead.",
-            "type": "string"
-          },
-          {
-            "const": "burn_locations_for_pool",
-            "description": "Insurance Scam: burn a location the chooser controls\n(`choose_card`), `about.n` burned so far; or stop and gain that\nmuch pool (`pass`).",
-            "type": "string"
-          },
-          {
-            "const": "placed_clan",
-            "description": "A trophy moved to a vampire from out of play choosing its clan\n(Trophy: Clan Respect): `card`'s clan (`choose_clan`).",
-            "type": "string"
-          },
-          {
-            "const": "retainer_damage_order",
-            "description": "Damage on `minion` and on the Ilomba `card` on it at once\n(Bloodstorm of Chorazin): which takes it first, the minion\n(`choose_minion`) or the Ilomba (`choose_card`).",
-            "type": "string"
-          },
-          {
-            "const": "may_move_edge_pool",
-            "description": "Heather Florent: `seat`'s pool from the Edge moved to `minion`\nas blood (`resolve_printed`), or put in their pool (`pass`).",
-            "type": "string"
-          },
-          {
-            "const": "name_ash_retainer",
-            "description": "Patrizia Giovanni's action announced: the retainer of the\nplayer's ash heap `minion` will employ, named (`find_card`).",
-            "type": "string"
-          },
-          {
-            "const": "may_hunt_blood_to_pool",
-            "description": "Rabbat's hunt: 1 of the blood `minion` gains goes to `seat`'s\npool (`resolve_printed`), or to her (`pass`).",
-            "type": "string"
-          },
-          {
-            "const": "found_version",
-            "description": "A card a search or a storage card puts in play (Magic of the\nSmith, Delivery Truck, Muricia's Call; Patrizia Giovanni's named\nretainer): the version it enters at (`version`), when `minion`'s\nDisciplines meet more than one; `card` the card.",
-            "type": "string"
-          },
-          {
-            "const": "may_discard_to_keep",
-            "description": "Brothers Grimm taken by `seat`'s Methuselah: its controller may\ndiscard a master card (`discard`) to keep `card`, or pass.",
-            "type": "string"
-          },
-          {
-            "const": "boon_auction",
-            "description": "Extremis Boon: a bid (`set_x`) to keep `seat`'s Methuselah in\nthe game over the high bid `n` (when given), or a pass for good.",
-            "type": "string"
-          },
-          {
-            "const": "hide_one_card",
-            "description": "Celestial Harmony: the hand card (`discard`) the player keeps\nhidden, the others shown to `seat`'s Methuselah.",
-            "type": "string"
-          },
-          {
-            "const": "look_prey_slot",
-            "description": "Harrod: the card of `seat`'s uncontrolled region the player\nlooks at (`slot`).",
-            "type": "string"
-          },
-          {
-            "const": "may_lock_for_discipline_search",
-            "description": "Path of Death and the Soul `card`, a minion of another Methuselah\nburned: lock it for a ready vampire of `seat`'s (`choose_minion`)\nto get 1 blood and a Master: Discipline card searched, or pass.",
-            "type": "string"
-          },
-          {
-            "const": "coerced_side",
-            "description": "Kindred Coercion [DOM]'s pick `minion`: it abstains (`pass`) or\nits votes go to a side (`cast_votes`).",
-            "type": "string"
-          },
-          {
-            "const": "played_card_to_hand",
-            "description": "The Art of Memory: a card `minion` played this action, moved from\n`seat`'s ash heap to hand (`find_card`; the action card too).",
-            "type": "string"
-          },
-          {
-            "const": "name_target_ash_card",
-            "description": "The library card of `seat`'s ash heap the action names (Imogen's\nexchange): `find_card`.",
-            "type": "string"
-          },
-          {
-            "const": "may_cancel_hunting_ground",
-            "description": "Cancel (`resolve_rider`) this use of `card`, a hunting ground of\nthe chooser's prey (Klaus van der Veken, `minion`), the use spent;\nor let it resolve (`pass`).",
-            "type": "string"
-          },
-          {
-            "const": "may_gain_pool_for_card",
-            "description": "The Realm of the Black Sun `card`: its controller `seat`'s prey\ngained pool in their master phase; `seat` gains `n` pool\n(`resolve_rider`) or not (`pass`).",
-            "type": "string"
-          },
-          {
-            "const": "may_ready_chosen",
-            "description": "Tomb of Rameses III `card`, at the end of `seat`'s influence\nphase: its chosen vampire to the ready region (`resolve_rider`),\nor not (`pass`).",
-            "type": "string"
-          },
-          {
-            "const": "choose_uncontrolled_for_card",
-            "description": "Tomb of Rameses III `card`, its control changed: the vampire of\n`seat`'s uncontrolled region it now chooses (`slot`).",
-            "type": "string"
-          },
-          {
-            "const": "action_x",
-            "description": "The X `minion`'s granted action names as it is announced\n(`set_x`, 1 up to the card's counters: The Ghouls of Plaza\nMorería).",
-            "type": "string"
-          },
-          {
-            "const": "may_put_discarded_on_actor",
-            "description": "Sleight of Hand [CHI]: one of the equipment cards just discarded\nfrom `seat`'s hand to their ash heap put on `minion`\n(`find_card`), or none (`pass`).",
-            "type": "string"
-          },
-          {
-            "const": "prey_replacement",
-            "description": "A played card's replacement (Agaitas): from `seat`'s own library\n(`draw_library`) or their prey's (`choose_seat`), face up.",
-            "type": "string"
-          },
-          {
-            "const": "equip_from_hand_on_entry",
-            "description": "`minion` entering out of the uncontrolled region may equip a weapon\ncard from `seat`'s hand, its cost paid (`employ_from_hand`), or pass\n(Jack Dawson).",
-            "type": "string"
-          },
-          {
-            "const": "name_clan",
-            "description": "The clan, any other than `minion`'s, its action names as it is\ndeclared (`choose_clan`; Qadir ul-Ghani).",
-            "type": "string"
-          },
-          {
-            "const": "time_auction",
-            "description": "Malkavian Time Auction: `seat` bids pool for control of `minion`\nor `card` (`set_x`), above `about.seat`'s high bid of `about.n`\nif any, or passes (`pass`).",
-            "type": "string"
-          },
-          {
-            "const": "remove_clan_vampire_or_burn",
-            "description": "Reliquary: Shango Remains entering play: `seat` removes from the\ngame a vampire of their ash heap (`ash_vampire`) or, for\n`about.n` pool, of their uncontrolled region (`slot`), or burns\n`card` (`pass`).",
-            "type": "string"
-          },
-          {
-            "const": "unknown",
-            "description": "A value this reader does not know.",
-            "type": "string"
-          }
-        ]
+        "enum": [
+          "move_card_to_titled",
+          "move_off_burned_bearer",
+          "secret_number",
+          "search_equip_for",
+          "put_in_play_search",
+          "move_card_to_oldest",
+          "may_prevent_for_blood",
+          "shortfall_picks",
+          "may_unlock",
+          "give_card_to",
+          "give_blood",
+          "move_between",
+          "diablerie_equipment",
+          "pay_or_burn",
+          "lock_or_discard",
+          "blood_or_burned",
+          "replacement",
+          "draw_up",
+          "draws",
+          "bottom",
+          "store_search",
+          "entry_burn",
+          "entry_remove_or_burn",
+          "block_toll",
+          "cancel_attempt",
+          "margin_pool",
+          "margin_blood",
+          "minion_of",
+          "corruption_owner",
+          "avoid_damage",
+          "discard_from_hand_of",
+          "reorder",
+          "discard_chosen",
+          "remove_from_ash",
+          "discipline_search",
+          "may_draw_extra",
+          "pursuit_draw",
+          "pursuit_discard",
+          "purge_pick",
+          "steal_up_to",
+          "move_blood_up_to",
+          "ally_search",
+          "remove_uncontrolled",
+          "choose_for_card",
+          "exchange_anarch",
+          "pool_for_card",
+          "lock_for_pool",
+          "steal_for_corruption",
+          "make_anarch",
+          "burn_blood_to_anarch",
+          "gain_victim_discipline",
+          "may_join_combat",
+          "move_clot",
+          "clot_fate",
+          "award_trophy",
+          "take_chosen",
+          "choose_card_circle",
+          "burn_or_fail",
+          "prey_slot_half",
+          "may_new_combat",
+          "swap_equip_from_prey",
+          "ashur_picks",
+          "becomes_anarch",
+          "anarch_convert",
+          "uncontrolled_blood",
+          "lock_or_pay",
+          "pool_or_vampire",
+          "pool_or_no_transfers",
+          "blood_or_camarilla",
+          "store_own_ash",
+          "stored_to_library_top",
+          "library_to_hand",
+          "crypt_search",
+          "crypt_top_pick",
+          "prey_slot_to_pool",
+          "distribute_from",
+          "circle_blood",
+          "pool_to_vampires",
+          "base_search",
+          "choose_circle",
+          "ally_from_ash",
+          "may_recycle_canceled",
+          "name_uncontrolled",
+          "name_slot_pair",
+          "beast_disciplines",
+          "store_prey_ash",
+          "name_own_ash_card",
+          "name_ash_vampire",
+          "name_ash_pair",
+          "may_put_on",
+          "may_add_counter",
+          "may_store_aim",
+          "may_bottom_top",
+          "may_torture",
+          "may_gain_pool",
+          "may_gain_hand_size",
+          "ready_titled_left",
+          "name_master_discipline",
+          "name_ash_equipment",
+          "store_own_hand",
+          "store_up_to",
+          "buy_title",
+          "move_for_blood",
+          "redraw",
+          "gain_conviction",
+          "burn_convictions",
+          "x_convictions",
+          "avenge_imbued",
+          "name_conviction",
+          "power_search",
+          "may_cancel_combat",
+          "put_found_on",
+          "reduction_at_resolution",
+          "dual_form_kept",
+          "ash_to_library_top",
+          "ash_to_library_bottom",
+          "cut_library",
+          "retake_from_ash",
+          "may_lock_for_blood",
+          "may_burn_looked_master",
+          "may_move_blood",
+          "may_fail_action",
+          "may_lock_to_fight",
+          "search_onto",
+          "hand_card_away",
+          "exchange_looked",
+          "may_burn_for_block",
+          "may_bottom_looked",
+          "may_return_discards",
+          "burn_over_capacity",
+          "burn_from_library_top",
+          "crypt_to_ready",
+          "steal_from_slot",
+          "blood_for_votes",
+          "store_from_ash_of",
+          "blood_to_card_up_to",
+          "may_lock_card_for_block",
+          "blood_or_pool",
+          "replace_from_research",
+          "placed_discipline",
+          "research_search",
+          "may_burn_edge_for_pool",
+          "library_to_top",
+          "second_copy_onto",
+          "return_before_burn",
+          "redirect_first",
+          "drain_before_steals",
+          "draw_up_to",
+          "bind_location",
+          "may_mill_copy",
+          "burn_order",
+          "may_skip_turn",
+          "looked_to_hand",
+          "masters_from_hand",
+          "may_take_title",
+          "may_take_edge",
+          "torpor_massacre",
+          "take_counters_up_to",
+          "guess_number",
+          "bid",
+          "named_x",
+          "may_burn_blood_to_burn_pool",
+          "name_any_ash_minion",
+          "represent_picks",
+          "burn_copies_pick",
+          "replace_from_ash",
+          "may_burn_instead_of_unlock",
+          "may_burn_ally_for_location",
+          "counter_destination",
+          "may_burn_weapon",
+          "may_set_next_range",
+          "block_would_succeed",
+          "may_gain_blood",
+          "keep_spent_blood",
+          "burn_replacement",
+          "pool_or_minion_burned",
+          "rock_paper_scissors",
+          "may_lock_to_discard_looked",
+          "entry_remove_for_life",
+          "blood_or_no_strike",
+          "name_action_discipline",
+          "named_onto_or_damage",
+          "damage_voter_for_blood",
+          "may_discard_for_block",
+          "may_take_aggravated_as_normal",
+          "retainer_burns_weapon_or_damage",
+          "master_from_hand_or_burn",
+          "may_burn_blood_to_peek",
+          "combat_stand_in",
+          "retainer_search",
+          "burn_blood_up_to",
+          "favor_auction",
+          "contest_payment",
+          "extra_hires",
+          "may_join_sect",
+          "burn_locations_for_pool",
+          "placed_clan",
+          "retainer_damage_order",
+          "may_move_edge_pool",
+          "name_ash_retainer",
+          "may_hunt_blood_to_pool",
+          "found_version",
+          "may_discard_to_keep",
+          "boon_auction",
+          "hide_one_card",
+          "look_prey_slot",
+          "may_lock_for_discipline_search",
+          "coerced_side",
+          "played_card_to_hand",
+          "name_target_ash_card",
+          "may_cancel_hunting_ground",
+          "may_gain_pool_for_card",
+          "may_ready_chosen",
+          "choose_uncontrolled_for_card",
+          "action_x",
+          "may_put_discarded_on_actor",
+          "prey_replacement",
+          "equip_from_hand_on_entry",
+          "name_clan",
+          "time_auction",
+          "remove_clan_vampire_or_burn",
+          "unknown"
+        ],
+        "type": "string",
+        "x-enum-descriptions": {
+          "action_x": "The X `minion`'s granted action names as it is announced\n(`set_x`, 1 up to the card's counters: The Ghouls of Plaza\nMorería).",
+          "ally_from_ash": "\"Move a wraith or zombie ally from your ash heap to your ready\nregion\" (Split the Veil): the player's pick among the allies\nmatching one of `of`; with `named`, the pick is named for the\naction being declared, put in play as it resolves (Hel-Blá).",
+          "ally_search": "Antonio d'Erlette (`minion`): a mage ally from `seat`'s library or\nhand he could play, put in play, its cost paid (Pass: none); the\nlibrary shuffled either way.",
+          "anarch_convert": "Anarch Convert entering play: \"you can remove him from the game to\nmake a non-titled vampire you control Anarch\" — that vampire chosen\n(`chosen`), then \"either gain 1 pool or draw 1 card from your\ncrypt\". Before any contest (LSJ 20080526, RTR 20180303): `forced`\nwhen he came out beside a copy his Methuselah controls (no\nvoluntary self-contest); declined, his contests are staged.",
+          "ash_to_library_bottom": "As `AshToLibraryTop`, to the bottom, up to the number (Academia\nde Campeões): `Pass` stops.",
+          "ash_to_library_top": "Unity: `n` more cards requiring an imbued, a creed or a virtue\nmoved one at a time from `seat`'s ash heap to the top of their\nlibrary (`find_card`).",
+          "ashur_picks": "Ashur Tablets' picks from `seat`'s ash heap: first the card to hand\n(a pass chooses none), then up to `left` more shuffled into the\nlibrary (a pass stops), `to_library` once the hand card is chosen.",
+          "avenge_imbued": "An incapacitated imbued burned: ready imbued `minion` may burn a\nconviction (`BurnInPlay`) for 1 unpreventable damage to `to`.",
+          "avoid_damage": "`minion` burns `blood` to be immune to `damage` unpreventable\naggravated damage, or takes it (Rutor's Hand [THA]).",
+          "award_trophy": "A vampire burned a Red List minion: `seat` may award it a trophy\n(`take_from`, `resolve_rider`), or pass.",
+          "base_search": "Legacy: `minion`'s base version searched for in `seat`'s crypt\n(`Choice::AshVampire`, taken from the crypt first, then the ash\nheap), uncontrolled region (`Choice::Slot`) and ash heap, and\nmerged with it; Pass finds none. The crypt shuffled after.",
+          "beast_disciplines": "The Great Beast's three Disciplines, one at a time (`Choice::Slot`\ninto `GREAT_BEAST_DISCIPLINES`).",
+          "becomes_anarch": "\"A non-titled vampire you control becomes Anarch\" (Gilbert Duane):\nthe player's pick, none if they have none.",
+          "bid": "Hostile Takeover: `seat` bids pool for control of `minion`\n(`set_x`), above `about.seat`'s high bid of `about.n` if any, or\npasses (`pass`).",
+          "bind_location": "Grotesque entering play: the location bound to `minion`\n(`choose_card`); removed from the game once its controller no\nlonger controls it.",
+          "block_toll": "A block attempt made costly as it goes on (Where the Veil Thins\n[OBL], Tenebrous Form [OBT]): its minion pays the `n` blood that\ncard adds, or resigns the attempt and pays nothing (LSJ\n20031121-2); an ally cannot burn blood.",
+          "block_would_succeed": "`minion`'s block is about to succeed: `seat` may play a card for\nthe moment (Lesser Boon), or let it succeed (`pass`).",
+          "blood_for_votes": "Mob Rule: `seat` burns 1 blood of a ready vampire of capacity\nabove `n` (`choose_minion`) for a vote, two above `m`, or passes;\naround the table until all pass.",
+          "blood_or_burned": "Society of Leopold: `minion` burns `n` blood or is burned, its\nMethuselah's choice (Pass: burned) — or `card` is burned instead\n(Robert Carter: \"Carter's employer burns 1 blood, or Carter is\nburned\").",
+          "blood_or_camarilla": "\"Each anarch burns 1 blood or becomes Camarilla\" (Waiting Game):\n`BurnBloodToAvoid` burns, `Pass` makes it Camarilla.",
+          "blood_or_no_strike": "Skin Trap [VIC]: `minion` burns `about.n` blood now\n(`burn_blood_to_avoid`), or cannot strike this round (`pass`).",
+          "blood_or_pool": "Afifa, The Herald: a ready vampire of `seat`'s other than\n`minion` burns 1 blood (`choose_minion`), or `seat` burns 1 pool\n(`burn_pool`).",
+          "blood_to_card_up_to": "Cold Amber's Hold: 1 up to `n` blood from `minion` onto `card`\n(`set_x`).",
+          "boon_auction": "Extremis Boon: a bid (`set_x`) to keep `seat`'s Methuselah in\nthe game over the high bid `n` (when given), or a pass for good.",
+          "bottom": "`left` cards still to move from hand to the bottom of the library.",
+          "burn_blood_to_anarch": "\"That vampire may burn a blood to become anarch\" (Jack Drake).",
+          "burn_blood_up_to": "Lazarene Inquisitor's action resolving: `seat` sets how much\nblood `minion` burns, 1 to `about.n` (`set_x`).",
+          "burn_convictions": "\"[n CONVICTION]\": imbued `minion` burns its conviction cards one\nat a time, `seat` choosing which (`BurnInPlay`) when they differ.",
+          "burn_copies_pick": "Spell of Life with more copies in play than it burns: `seat`\npicks a copy of `card` to burn (`choose_card`), anyone's,\n`about.n` still to pick.",
+          "burn_from_library_top": "Tapestry of Blood: `seat` looked at the top `n` cards of the\nlibrary of `target`'s Methuselah (`seat` in the about); one may\nburn (`find_card`), or pass.",
+          "burn_locations_for_pool": "Insurance Scam: burn a location the chooser controls\n(`choose_card`), `about.n` burned so far; or stop and gain that\nmuch pool (`pass`).",
+          "burn_or_fail": "`minion` may burn blood or the action fails (Detect Authority):\n`burn_blood_to_avoid`, or pass.",
+          "burn_order": "Minions lost together, their controllers each burning pool\n(Tension in the Ranks): `seat`, the acting Methuselah, sets\nthe order, the Methuselah burning next (`choose_seat`) among\nthose who would burn their last pool, asked while two or more\nof them are left to place.",
+          "burn_over_capacity": "Orun and Aye over `minion`'s capacity: which kind burns first\n(`burn_in_play`), the rest read again after.",
+          "burn_replacement": "Two or more standing replacements of `minion`'s burn: `seat`,\nthe acting Methuselah, picks the one applying: `minion`'s own\n(`resolve_printed`, Byzar) or a card's in play (`resolve_rider`,\nCharigger, The Axe).",
+          "buy_title": "\"When it enters play, you may pay n pool to make it <title>\"\n(Victor Pelletier, `minion`): `SetX(n)` pays n pool for the title\nits option's effect names (`role`, `detail`: `primogen`,\n`prince_of_paris`…), or pass.",
+          "cancel_attempt": "Dawn Operation [for]: the vampire attempting to block may cancel\nits attempt (`ChooseMinion` it, or pass).",
+          "choose_card_circle": "The circle for the card as it enters (Achilles' Heel):\n`choose_circle`.",
+          "choose_circle": "New Blood entering play: the circle he belongs to\n(`Choice::ChooseCircle`, among `state::circles`), or his own circle\nof one (Pass).",
+          "choose_for_card": "\"As … its controller changes, its controller chooses a ready\nvampire they control\" (The Rack): none if they have none.",
+          "choose_uncontrolled_for_card": "Tomb of Rameses III `card`, its control changed: the vampire of\n`seat`'s uncontrolled region it now chooses (`slot`).",
+          "circle_blood": "\"Move any amount of blood from the Blood Brothers in the <circle>\nto any other Blood Brothers in this circle\" (Jerry,\nRedistribution): one move at a time among `seat`'s — `from` the\nsource, `to` the destination, then the amount (`Choice::SetX`),\neach move a gain of its own (Slake the Thirst; owner, rules-qa\n68.10), one blood move a pair of them (`paired`, source and\ndestination); Pass ending the moves. With `equipment`, their\nequipment too (\"move any amount of blood and equipment\",\nRedistribution), one at a time, as many as wanted (`moving` the one\npicked), only to a minion able to hold it. With no `clan` (no\ncircle: Rave), from the acting minion only to `seat`'s other\nready vampires, an ally's life moved as blood (its last burning\nit).",
+          "clot_fate": "`minion`, with a clot counter, burns (`choose_minion`) or goes to\ntorpor (pass).",
+          "coerced_side": "Kindred Coercion [DOM]'s pick `minion`: it abstains (`pass`) or\nits votes go to a side (`cast_votes`).",
+          "combat_stand_in": "Ohoyo Hopoksia: `seat` may lock the ally `card` to fight the\nacting minion instead of `minion` (`resolve_rider`), or not\n(`pass`).",
+          "contest_payment": "Olugbenga: `seat` pays the contest of vampire `minion` with 1\npool (`burn_pool`) or 1 blood from it or from Olugbenga\n(`burn_blood_from`).",
+          "corruption_owner": "Whose corruption counter on `minion` burns, several Methuselahs'\nbeing on it (Aniel).",
+          "counter_destination": "Goth Band: the card `seat` controls its counter goes to, named\nas the action is announced (`choose_card`).",
+          "crypt_search": "\"Search your crypt for a `clan` vampire … move them to your\nuncontrolled region (shuffle afterward)\" (Disciple of Lazarus): a\ncrypt card (`Choice::AshVampire`, a CRYPT index), or none (Pass).",
+          "crypt_to_ready": "Virolax Facility: a vampire of capacity below `n` from `seat`'s\ncrypt to their ready region with 1 blood (`ash_vampire`), or\nnone (pass); the crypt shuffled.",
+          "crypt_top_pick": "Porto de Santos: one of the crypt's top cards to the uncontrolled\nregion (`AshVampire`), the others to the bottom.",
+          "cut_library": "Unity: `seat` may cut their library once, `set_x` the cards\nmoved from the top to the bottom (a pass: no cut).",
+          "damage_voter_for_blood": "Terrifisto, at his referendum's tally: `minion` burns 1 blood to\ninflict `about.n` damage on a ready vampire that voted against\n(`choose_minion`), or not (`pass`).",
+          "diablerie_equipment": "Diablerie: `seat`'s diablerist (`to`) takes the victim's\n(`minion`) equipment, one card at a time, each one it could\nhold, until done; the victim then burns (rulebook \"Diablerie\").\nAlso Sacrificial Lamb's burn of a vampire in torpor, not a\ndiablerie.",
+          "discard_chosen": "`seat` discards `n` more cards of their choice from hand; `detail`\n`combat` (combat cards only) or `animal` (animals only: Call the\nWild Hunt's X).",
+          "discard_from_hand_of": "`seat` looks at `of`'s hand and discards a card of their choice\nfrom it, which `of` replaces (Revelations [aus]). Asked first\nwith no `of` and `choose_seat` options where several hands may\nbe the one (Vaticination: each other Methuselah's), then with\n`of` and `find_card` options.",
+          "discipline_search": "\"You can search your library (shuffle afterward), hand and/or ash\nheap for a Discipline master card and put it on this new vampire\"\n(Childe of the Revolution), or on the diablerist of an older\nvampire (advanced rules 4): put on, with no as-played window.",
+          "distribute_from": "Erlik entering play: up to `left` more blood moved from `from` to\n`seat`'s uncontrolled `clan` vampires, one at a time\n(`Choice::Slot`); Pass stops. His contests are staged after (LSJ\n20080526).",
+          "drain_before_steals": "Darkness Within beside a steal strike: its drain first\n(`resolve_rider`), or the steals first (`pass`).",
+          "draw_up": "Draw up to hand size, each card from the library or a draw\nalternative.",
+          "draw_up_to": "La Viuda Blanca's action: how many cards `seat` draws, 1 up to\n`about.n` (`set_x`), the hand then discarded down.",
+          "draws": "Heart of Nizchetus: `left` cards still to draw, `drawn` so far; the\nsame number then goes to the bottom of the library.",
+          "dual_form_kept": "Dual Form: several of `minion`'s set left the ready region at\nonce — `seat` chooses the one kept, the others burned.",
+          "entry_burn": "\"After this ally enters play, burn an ally or retainer you control\"\n(War Ghoul): the controller's pick among the others, the entering\nally itself if there is none (RTR 19961113).",
+          "entry_remove_for_life": "Corrupt Construction entering play: `seat` removes an ally,\nretainer or vampire card of their ash heap or hand from the game\n(`take_from`, `ash_vampire`), `minion` gaining 1 life, and is\nasked again; or stops (`pass`).",
+          "entry_remove_or_burn": "\"After this ally enters play, burn it unless you remove an ally or\nvampire in your ash heap from the game\" (Rotting Behemoth): the\ncontroller may decline, and the ally burns (LSJ 20030701-2).",
+          "equip_from_hand_on_entry": "`minion` entering out of the uncontrolled region may equip a weapon\ncard from `seat`'s hand, its cost paid (`employ_from_hand`), or pass\n(Jack Dawson).",
+          "exchange_anarch": "Garibaldi-Meucci Museum: the ash heap card requiring an Anarch,\nthen the hand card it is exchanged for.",
+          "exchange_looked": "Jara Drory: `minion` may burn 1 blood to exchange the card looked\nat with one of that ash heap (`find_card`), or pass.",
+          "extra_hires": "Zhenga's successful action: `minion` recruits or employs one\nmore ally or retainer from the player's hand, cost and\nrequirements as normal (`employ_from_hand`), `about.n` the most\nit may still bring; or stops (`pass`).",
+          "favor_auction": "Igoli's Loyalty: `seat` casts all its vampires' votes and ballots\nin favor for `about.n` pool (`set_x`), or declines (`pass`), the\nIshtarri `minion` then burning 1 blood to raise the price.",
+          "found_version": "A card a search or a storage card puts in play (Magic of the\nSmith, Delivery Truck, Muricia's Call; Patrizia Giovanni's named\nretainer): the version it enters at (`version`), when `minion`'s\nDisciplines meet more than one; `card` the card.",
+          "gain_conviction": "Imbued `minion` gains a conviction card from `seat`'s hand or ash\nheap (its library too, shuffled after, when entering play):\n`TakeFrom`, or pass.",
+          "gain_victim_discipline": "`minion` may gain a level of a Discipline its victim had (Cloak of\nBlood): `choose_discipline`, or pass.",
+          "give_blood": "Blood Trade: 1 blood from `from` to a vampire of another\nMethuselah's, the player's choice.",
+          "give_card_to": "Curse of Nitocris: `seat` picks the Methuselah who takes control\nof `card`.",
+          "guess_number": "Malkavian Prank: `seat` guesses the number, 1 to `about.n`, that\n`about.seat` secretly holds (`set_x`).",
+          "hand_card_away": "Aisata Swanou: `seat` moves a hand card to its ash heap\n(`discard`) or the top of its library (`take_from` the hand).",
+          "hide_one_card": "Celestial Harmony: the hand card (`discard`) the player keeps\nhidden, the others shown to `seat`'s Methuselah.",
+          "keep_spent_blood": "Retain the Quick Blood, two or more on `minion`: `seat` picks the\none keeping the `about.n` blood `minion` spent on `about.card`\n(`choose_card`).",
+          "library_to_hand": "\"Search your library for a <filter> card … add it to your hand\"\n(Fortschritt Library): a library card (`FindCard`), or none\n(Pass).",
+          "library_to_top": "Scarlet Lore [myt]: a card of `seat`'s library, revealed, to\nits top once it is shuffled (`find_card`), or none (`pass`).",
+          "lock_for_pool": "\"You can lock this card … to gain n pool\" (The Black Throne).",
+          "lock_or_discard": "Nightmares upon Nightmares: `minion` is locked unless its\nMethuselah discards a card (not replaced until their master phase).",
+          "lock_or_pay": "\"Lock this card or burn n pool\" (Bleeding the Vine): `ResolveRider`\nlocks it (if unlocked), `BurnPool` pays.",
+          "look_prey_slot": "Harrod: the card of `seat`'s uncontrolled region the player\nlooks at (`slot`).",
+          "looked_to_hand": "Scrounging: `seat` looked at the top `about.n` cards of their\nlibrary and moves `about.m` more of them to hand (`find_card`),\nor no more (`pass`); the library then shuffled.",
+          "make_anarch": "\"You can burn 1 blood from this card to make that vampire Anarch\"\n(Twilight Camp).",
+          "margin_blood": "Amici Noctis: `left` blood for the ready `clan` vampires below\ncapacity, 1 each, offered in arena order from minion `next`: give\nor skip, a skip only while enough of them are left.",
+          "margin_pool": "Amici Noctis: `left` blood to distribute; first how much to the\npool (at most `cap`), the rest among the ready `clan` vampires.",
+          "master_from_hand_or_burn": "Bima entering play: `seat` puts a master Discipline card from\nhand on `minion` (`take_from`), or burns it (`pass`).",
+          "masters_from_hand": "The Becoming: `about.n` more master Discipline cards of `seat`'s\nhand put on `minion` (`take_from`), or no more (`pass`).",
+          "may_add_counter": "\"You can add 1 counter to this location\" (Cursed Abattoir):\n`ResolveRider` it, or pass — never worse to add (rules-qa 55.6).",
+          "may_bottom_looked": "Kurt Densch: `minion` may burn `n` blood to move the card its\nMethuselah looked at to the bottom of the library\n(`resolve_printed`), or pass.",
+          "may_bottom_top": "St. Patrick's Cathedral: the library's top cards just reordered\nmoved to the bottom in the same order (`ResolveRider`), or pass.",
+          "may_burn_ally_for_location": "Guardian Ghoul: another Methuselah's card would burn `seat`'s\nlocation `card`: one of their Guardian Ghouls burned instead\n(`burn_in_play`), or the location (`pass`).",
+          "may_burn_blood_to_burn_pool": "Precision [CEL]: `minion` may burn `about.m` blood to burn\n`about.n` of `about.seat`'s pool (`resolve_printed`), or not\n(`pass`).",
+          "may_burn_blood_to_peek": "Reliquary: Biague: `minion` may burn 1 blood (`resolve_printed`)\nfor `seat` to look at Methuselah `about.seat`'s hand, or not\n(`pass`).",
+          "may_burn_edge_for_pool": "Off Kilter: `seat` may burn the Edge to gain `about.n` pool\n(`resolve_printed`, its acting `minion`), or keep it (`pass`).",
+          "may_burn_for_block": "Lucas Halton blocked: `minion` may burn 1 blood instead of\nlocking (`resolve_printed`), or pass and lock.",
+          "may_burn_instead_of_unlock": "Fata Amria: `seat` may burn `card` on `minion` instead of\nunlocking it as normal (`burn_in_play`), or unlock it (`pass`).",
+          "may_burn_looked_master": "Weirding Stone: the master card looked at on the active\nMethuselah's library, burned for blood of the card's bearer\n(`resolve_rider`, `n` the blood), or pass.",
+          "may_burn_weapon": "Target Hand: `seat` may burn a weapon `minion` has\n(`burn_in_play`), or none (`pass`).",
+          "may_cancel_combat": "`seat` may cancel the combat `minion` is in (`CancelCombat`), or\npass: Foresee's imbued (the action continuing as if unblocked\nwhen it blocked), Stone Travel [MYT]'s blocked acting vampire.",
+          "may_cancel_hunting_ground": "Cancel (`resolve_rider`) this use of `card`, a hunting ground of\nthe chooser's prey (Klaus van der Veken, `minion`), the use spent;\nor let it resolve (`pass`).",
+          "may_discard_for_block": "Lucubratio blocked: `seat` may discard a hand card of the\nprinted kind (`discard`) instead of locking `minion` for the\nblock, or pass and lock.",
+          "may_discard_to_keep": "Brothers Grimm taken by `seat`'s Methuselah: its controller may\ndiscard a master card (`discard`) to keep `card`, or pass.",
+          "may_draw_extra": "Learjet, Ira Rivers, Duality: `seat` may draw an additional card\n(`DrawLibrary`), the hand then discarded down; or pass.",
+          "may_fail_action": "Familial Bond: the blocking Laibon failed; `seat` may make\n`minion`'s action fail (`resolve_printed`), or pass.",
+          "may_gain_blood": "Paolo Sardenzo: `minion` may gain `about.n` blood as a wraith\nenters play (`resolve_printed`), or not (`pass`).",
+          "may_gain_hand_size": "\"You can get +n hand size until the end of the turn\" printed on\n`minion` (Sascha Vykos), once each turn: Pass, or `ResolvePrinted`.",
+          "may_gain_pool": "\"You can gain n pool\" printed on `minion` (Matasuntha): Pass, or\n`ResolvePrinted` to gain it — optional, never worse.",
+          "may_gain_pool_for_card": "The Realm of the Black Sun `card`: its controller `seat`'s prey\ngained pool in their master phase; `seat` gains `n` pool\n(`resolve_rider`) or not (`pass`).",
+          "may_hunt_blood_to_pool": "Rabbat's hunt: 1 of the blood `minion` gains goes to `seat`'s\npool (`resolve_printed`), or to her (`pass`).",
+          "may_join_combat": "`minion` may lock to enter combat with the opposing minion as\nthe combat ends (Marie-Pierre): `choose_minion`, or pass.",
+          "may_join_sect": "Ravnos Acceptance, Giovanni Acceptance, Invitation Accepted or\nRevocation of Tyre in play: vampire `minion` of its clan,\nentering play, may join the sect `about.detail` (`choose_minion`)\nor not (`pass`). Those in play as the card passes are picked in\nthe referendum's `choose` step instead.",
+          "may_lock_card_for_block": "Elysium: Sforzesco Castle: `seat` may lock `card` instead of its\nblocking `minion` (`resolve_rider`), or pass and lock the vampire.",
+          "may_lock_for_blood": "Conniver: `seat` may lock the card for 1 blood from the bank on\nits vampire (`resolve_rider`), or pass.",
+          "may_lock_for_discipline_search": "Path of Death and the Soul `card`, a minion of another Methuselah\nburned: lock it for a ready vampire of `seat`'s (`choose_minion`)\nto get 1 blood and a Master: Discipline card searched, or pass.",
+          "may_lock_to_discard_looked": "Courier: after a successful bleed, `seat` may lock `about.card`\n(`resolve_rider`) to discard the top card of `about.seat`'s\nlibrary it looked at, or pass.",
+          "may_lock_to_fight": "Familial Bond: `minion` may lock to enter combat with the acting\n`to` (`resolve_printed`), or pass.",
+          "may_mill_copy": "Lord Ephraim Wainwright: another copy of `card`, the action card\n`minion` just played, from `seat`'s library to their ash heap,\nthe library shuffled (`resolve_printed`), or none (`pass`).",
+          "may_move_blood": "Bamba: `seat` may move `n` blood from `minion` to the new vampire\n`target` (`resolve_printed`), or pass.",
+          "may_move_edge_pool": "Heather Florent: `seat`'s pool from the Edge moved to `minion`\nas blood (`resolve_printed`), or put in their pool (`pass`).",
+          "may_new_combat": "The combat ending, the card may burn for another combat of the\ntwo (Haven Hunting): `resolve_rider`, or pass.",
+          "may_prevent_for_blood": "Superior Mettle: `minion` may burn `n` blood to prevent the\nopposing initial strike's damage this round (`resolve_printed`, or\npass).",
+          "may_put_discarded_on_actor": "Sleight of Hand [CHI]: one of the equipment cards just discarded\nfrom `seat`'s hand to their ash heap put on `minion`\n(`find_card`), or none (`pass`).",
+          "may_put_on": "\"You can put this card on this vampire\" (Fever Pitch [FOR]/[PRE]):\n`ChooseMinion` it, or pass — optional, though never worse than the\nash heap: an agent may take it unasked (owner, 2026-10-08: rules-qa\n53.5).",
+          "may_ready_chosen": "Tomb of Rameses III `card`, at the end of `seat`'s influence\nphase: its chosen vampire to the ready region (`resolve_rider`),\nor not (`pass`).",
+          "may_recycle_canceled": "Victor Donaldson: `card`, canceled as `seat` played it, may move\nfrom their ash heap to their library, shuffled (`ResolvePrinted`).",
+          "may_return_discards": "Rachel Brandywine: as `seat`'s discard phase ends, the cards it\ndiscarded in it may go to its library, shuffled\n(`resolve_printed`, `minion` Rachel), or pass.",
+          "may_set_next_range": "Target Head: `seat` may set the next round's range, close\n(`set_x` 0) or long (`set_x` 1), or not (`pass`).",
+          "may_skip_turn": "First Tradition: The Masquerade: `seat` may skip their entire\nturn before it begins (`skip_turn`), or play it (`pass`).",
+          "may_store_aim": "\"You can move any aim card the bearer uses to this card\" (Light\nIntensifying Goggles): the card just used, from the ash heap onto\nit (`ResolveRider`), or pass.",
+          "may_take_aggravated_as_normal": "Konrad Fleischer outside his combat: `minion`, about to take\n`about.n` aggravated damage, treats 1 of it as normal\n(`resolve_printed`) or takes it all aggravated (`pass`).",
+          "may_take_edge": "Instability: `seat` may take the Edge no Methuselah has\n(`choose_seat`, their own), or leave it (`pass`).",
+          "may_take_title": "Will of the Council: `seat` may burn `card` (`resolve_rider`) for\nits bearer to take the title `about.detail` of a prince gone to\ntorpor, contested; or not (`pass`).",
+          "may_torture": "The Path of Lilith: `seat` may lock `card` to put a torture counter\non `minion` (`ResolveRider`), or pass.",
+          "may_unlock": "Baba Yaga: `minion` may unlock (`resolve_printed`, or pass).",
+          "minion_of": "A minion controlled by `of`, chosen as an effect resolves (Break\nthe Bonds [obf], The Platinum Protocol [pro]: \"the target is chosen\nupon resolution\", ANK 20240706): locked, if the player wants to, or\ngiven one of the player's corruption counters.",
+          "move_between": "Heidelberg Castle: `seat` moves from `from` to another ready\nvampire of theirs — chosen first (`to`), then the blood (any\namount, the excess to the bank: ANK 20170804), then equipment and\nretainers one at a time, each one `to` could hold (LSJ 19980831),\nuntil done.",
+          "move_blood_up_to": "\"Move up to n blood from the acting vampire to this new vampire\"\n(Third Tradition: Progeny): `seat` sets how much, 0 to `max` of\nwhat `minion` has, to `to` (`SetX`).",
+          "move_card_to_oldest": "A title card moving on (Osebo Kholo): `seat` picks which of the\noldest ready untitled vampires of its clan and sect gets `card`.",
+          "move_card_to_titled": "`seat` moves `card` (Fear of Mekhet) to another justicar or Inner\nCircle member, any Methuselah's, in torpor included (ANK 20210109;\nrules-qa 49.4: not locked by the move); burned if there is none.",
+          "move_clot": "A clot counter may move from the card to `minion` (Blade Clot):\n`resolve_rider`, or pass.",
+          "move_for_blood": "\"This acting vampire can burn n blood to move the stolen vampire to\nyour ready region\" (Graverobbing [DOM]): `ChooseMinion` it, or\npass.",
+          "move_off_burned_bearer": "Charnas the Imp: its employer about to be burned, `seat` may put\n`card` on another minion in play, any Methuselah's; declined, it\nburns.",
+          "name_action_discipline": "Nickolai's action announced: the Discipline `minion` gains,\none another ready vampire of the player's has at superior\n(`choose_discipline`).",
+          "name_any_ash_minion": "Khazar's Diary's action announced: the minion card named in an\nash heap, the heap first (`choose_seat`), then the card\n(`ash_vampire` a crypt card, `find_card` an ally card;\n`about.seat` the heap once chosen).",
+          "name_ash_equipment": "Filchware's Pawn Shop's equip action announced: `minion`'s\nequipment named in an ash heap, the heap first (`choose_seat`),\nthen the card (`find_card`; `seat`: that heap, `detail`:\n`named`).",
+          "name_ash_pair": "Giovanni del Georgio: the card two copies of which in `of`'s ash\nheap the action declared names (`Terms::PreyAshPair`).",
+          "name_ash_retainer": "Patrizia Giovanni's action announced: the retainer of the\nplayer's ash heap `minion` will employ, named (`find_card`).",
+          "name_ash_vampire": "Hand of Conrad: the vampire of `seat`'s ash heap the action\ndeclared names (`Choice::AshVampire`).",
+          "name_clan": "The clan, any other than `minion`'s, its action names as it is\ndeclared (`choose_clan`; Qadir ul-Ghani).",
+          "name_conviction": "Acting imbued `minion`'s action \"costs 1 conviction\": `seat`\nnames which (`BurnInPlay`), burned at resolution.",
+          "name_master_discipline": "Legion's action announced: the master Discipline card named, from\nhand or ash heap (`find_card`).",
+          "name_own_ash_card": "The Sargon Fragment: the library card of `seat`'s ash heap the\naction declared names.",
+          "name_slot_pair": "Lázár Dobrescu: named as the action is announced (rules-qa default\nreadings) — `from`, a vampire with blood in `of`'s uncontrolled\nregion, then the one of `seat`'s that gets it (`Choice::Slot`).",
+          "name_target_ash_card": "The library card of `seat`'s ash heap the action names (Imogen's\nexchange): `find_card`.",
+          "name_uncontrolled": "Malgorzata: the vampire of `seat`'s uncontrolled region to remove,\nanother than the action's target (`Choice::Slot`).",
+          "named_onto_or_damage": "Rico Loco: `card` from the player's hand or ash heap moved onto\n`minion`, no cost (`take_from`), or `minion` takes `about.n`\ndamage (`pass`).",
+          "named_x": "Charming Lobby: the X of the political action card `minion`'s\naction named, chosen as the action succeeds (`set_x`, 0 up to\nits blood).",
+          "pay_or_burn": "\"Burned unless its controller burns n pool\" (Conquest of Humanity):\n`seat` pays or lets `card` burn.",
+          "placed_clan": "A trophy moved to a vampire from out of play choosing its clan\n(Trophy: Clan Respect): `card`'s clan (`choose_clan`).",
+          "placed_discipline": "A master: Discipline put on a vampire rather than played (Agent\nof Power by Childe of the Revolution's search): `card`'s\nDiscipline (`choose_discipline`).",
+          "played_card_to_hand": "The Art of Memory: a card `minion` played this action, moved from\n`seat`'s ash heap to hand (`find_card`; the action card too).",
+          "pool_for_card": "\"If the attached minion is about to leave the ready region, you can\nburn this card to gain n pool\" (Priority Contract).",
+          "pool_or_minion_burned": "Auto-da-fé: `seat` burns `about.n` pool (`burn_pool`, offered\nonly while they have it) or lets `minion` burn (`pass`).",
+          "pool_or_no_transfers": "\"That Methuselah chooses either to burn n pool or to lose all\ntransfers during his or her next influence phase\" (Leandro):\n`BurnPool` burns, `Pass` loses the transfers.",
+          "pool_or_vampire": "\"Burns n pool unless they burn a vampire they control with\ncapacity `cap` or more to burn this card\" (Antediluvian\nAwakening): `BurnPool` pays, `ChooseMinion` burns that vampire and\nthe card.",
+          "pool_to_vampires": "\"Move any number of blood counters from your pool to 1 or more\nvampires you control\" (Gird Minions): a vampire (`to`), then the\namount (`Choice::SetX`), up to its room (rulebook: no more blood\nthan capacity); Pass ends the moves.",
+          "power_search": "Imbued `minion` entering play: a power requiring its virtue from\n`seat`'s library or hand put on it (`TakeFrom`), or pass; the\nlibrary shuffled either way.",
+          "prey_replacement": "A played card's replacement (Agaitas): from `seat`'s own library\n(`draw_library`) or their prey's (`choose_seat`), face up.",
+          "prey_slot_half": "`seat` picks a crypt card in the prey's uncontrolled region to\nburn half its blood (The World's a Canvas): `slot`.",
+          "prey_slot_to_pool": "Solomon Batanea: the slot of `of`'s uncontrolled region that gives\n1 blood to `of`'s pool (`Choice::Slot`, `of`'s region).",
+          "purge_pick": "Baltimore Purge: `seat` chooses a ready vampire of `of`'s not older\nthan `host` (the purge's vampire), sent to torpor with it once\nevery Methuselah's is chosen.",
+          "pursuit_discard": "Those `left` extra cards of `seat`'s discarded, not replaced.",
+          "pursuit_draw": "Infernal Pursuit [CEL], several cards replaced at once: one\nreplacement of `seat`'s and its `extra` additional cards, then as\nmany discarded, before the next (ANK 20180925-1).",
+          "put_found_on": "Goblinism [MYT]: the haven `card` just searched to `seat`'s hand\nput on `minion` instead (`FindCard`), its cost paid, or kept\n(Pass).",
+          "put_in_play_search": "Summon History: `seat` may search library and/or ash heap for an\nally, retainer or equipment costing `n` or less (`take_from`), or\ncrypt and/or ash heap for a vampire of capacity `n` or less\n(`ash_vampire`), to put in play for `minion`; or pass.",
+          "ready_titled_left": "A ready titled vampire of `seat`'s was burned or sent to torpor:\nthe out-of-turn card played for it (Leadership Vacuum), or pass.",
+          "redirect_first": "Blissful Agony [VAL] played by both combatants: the striker\nwhose resolves first (`choose_minion`), the other lost.",
+          "redraw": "\"Once each turn, when you draw a card from your library, you may\nplace that card on the bottom of your library and draw a new card\"\n(Blackhorse Tanner, `minion`): `DrawLibrary` to do it with `card`,\njust drawn, or pass.",
+          "reduction_at_resolution": "Nergal: his action card, announced without his reduction and\nunpayable now without it — `minion` may take it as it resolves\n(`resolve_printed`, or pass).",
+          "remove_clan_vampire_or_burn": "Reliquary: Shango Remains entering play: `seat` removes from the\ngame a vampire of their ash heap (`ash_vampire`) or, for\n`about.n` pool, of their uncontrolled region (`slot`), or burns\n`card` (`pass`).",
+          "remove_from_ash": "`seat` removes `left` more cards of their choice from `of`'s ash\nheap from the game; then `of` burns `pool` pool (Shroud of Decay\n[OBL]; LSJ 20090710: there is no order to the ash heap) — from\ntheir own, pool 0, Marchesa Liliana's cost. Burned vampires are ash\nheap cards too (rules-qa 42.7).",
+          "remove_uncontrolled": "\"Remove a crypt card in your uncontrolled region from the game\"\n(Wider View): the player's pick, the counters on it to the blood\nbank; removed cards are public (LSJ 20080314).",
+          "reorder": "`seat` discards `left` more cards of their choice from hand (Shroud\nof Decay [obl]); all `done` are replaced once every discard is made\n(advanced rules §6.8.3). `seat` reorders the top `total` cards of\ntheir library (Eulogio Sánchez de los Reyes): `placed` of them\nchosen so far, from the top down; the rest still in their old order\nbelow them.",
+          "replace_from_ash": "Lady Constancia: the card discarded at random replaced by\nanother library card of `seat`'s ash heap (`find_card`).",
+          "replace_from_research": "Development: `seat` replaces it with a card of their research\narea (`find_card`) or by drawing (`draw_library`).",
+          "replacement": "A replacement Visit from the Capuchin would take instead while a\ndraw alternative applies too: one treatment or the other (ANK\n20200905; rules-qa 9.4). `except`: the card being replaced.",
+          "represent_picks": "Spell of Life: up to `about.n` more vampires of `seat`'s\nuncontrolled region into play as mummies (`slot`), or no more\n(`pass`).",
+          "research_search": "Research: a library card to `seat`'s research area, face down\n(`find_card`), `about.n` more at most, or no more (`pass`).",
+          "retainer_burns_weapon_or_damage": "Duma Rafiki before the strikes resolve: `seat`'s retainer `card`\nburns a weapon `minion` has (`burn_in_play`) or inflicts its\ndamage on it (`pass`).",
+          "retainer_damage_order": "Damage on `minion` and on the Ilomba `card` on it at once\n(Bloodstorm of Chorazin): which takes it first, the minion\n(`choose_minion`) or the Ilomba (`choose_card`).",
+          "retainer_search": "Muricia's Call, Children of Stone [vis]: `seat` searches the\nlibrary (and the hand, Children of Stone) for a retainer `minion`\nemploys, its cost paid (`take_from`), or none (`pass`); the\nlibrary shuffled either way.",
+          "retake_from_ash": "Steely Tenacity: `seat` replaces the card by taking it back from\ntheir ash heap (`find_card`) or by drawing (`draw_library`).",
+          "return_before_burn": "Dagger and Cleave: `card` out of play as the action ends; the\nactive Methuselah returns it before Cleave's burn\n(`resolve_rider`), or burns first, the card spared (`pass`).",
+          "rock_paper_scissors": "Cracking the Wall, Malkavian Game: `seat` secretly chooses rock\n(`set_x` 1), paper (2) or scissors (3); another viewer is told a\nchoice was made, not which (as `secret_number`).",
+          "search_equip_for": "Alastor: `seat` may search their library for an equipment card\nto put on `minion` (`find_card`, or pass), requirements ignored,\nfor half its cost rounded down; Bauble: a non-unique non-location\none, at no cost.",
+          "search_onto": "Nkishi: `seat` may take an Aye or an Orun from its library or ash\nheap onto `minion` (`take_from`), or pass; Static Virtue: from\nits hand or library, the second card of a pair owed (no pass).",
+          "second_copy_onto": "Dagger: equipped from the hand, another copy of `card` from\n`seat`'s hand or ash heap onto `minion` (`take_from`), or none\n(`pass`).",
+          "secret_number": "Game of Malkav: `seat` secretly chooses a number (`set_x`, from\n1); another viewer is told a number was chosen, not which.",
+          "shortfall_picks": "Public Vilification short of blood: `seat` picks the next vampire\nto receive 1 blood from `minion`.",
+          "steal_for_corruption": "\"You can burn those counters to steal that minion\" (Cave of\nApples).",
+          "steal_from_slot": "San Lorenzo de El Escorial, named as the action is announced: the\nuncontrolled minion of `seat`'s region (`slot`), then (`detail`:\n`named`) the blood, 0 up to `n` (`set_x`), `minion` steals from it.",
+          "steal_up_to": "\"Steal up to n blood\" (François Villon G2): `seat` sets how much, 1\nto `max`, from `from` to `to` (`SetX`).",
+          "store_from_ash_of": "The Holds: the card of `target`'s Methuselah's ash heap to move\nonto `card` (`find_card`).",
+          "store_own_ash": "Maabara: a library card of one's ash heap onto the location\n(`FindCard`).",
+          "store_own_hand": "A card of the hand put face down on `card` (`find_card`):\nStorage Annex's one as it is played, replaced; Gift of Proteus's\nannounced number as its action resolves, one at a time (`n` left),\nnot replaced.",
+          "store_prey_ash": "The Erciyes Fragments: the library card of `seat`'s prey's ash heap\nto move onto `card`, face down (`Choice::FindCard`).",
+          "store_search": "Black Market Cache's search: up to `left` more cards to put on\n`card`.",
+          "store_up_to": "Aaron Fletcher: up to n more equipment cards of the hand, then of\nthe ash heap, put face down on the card (`FindCard`), or stop.",
+          "stored_to_library_top": "Maabara: a card on the location to the top of one's library\n(`FindCard`).",
+          "swap_equip_from_prey": "`seat`, looking at their prey's hand, may take an equipment from\nit instead of the one `minion` is equipping (Topaz): `find_card`,\nor pass.",
+          "take_chosen": "The trophy moved to `minion`: its effect (`resolve_rider`), or\nburned instead (pass).",
+          "take_counters_up_to": "Bounty: `seat` takes 0 to `about.n` counters from `card` to\ntheir pool (`set_x`).",
+          "time_auction": "Malkavian Time Auction: `seat` bids pool for control of `minion`\nor `card` (`set_x`), above `about.seat`'s high bid of `about.n`\nif any, or passes (`pass`).",
+          "torpor_massacre": "White Nights Massacre: `seat` burns a vampire in torpor\n(`choose_minion`), or every one by locking a ready werewolf ally\nof theirs (`choose_minion`) or discarding a copy (`discard`); or\nnone (`pass`).",
+          "uncontrolled_blood": "\"Add n blood to a `clan` vampire in your uncontrolled region\"\n(Hunting the Beast [AUS]): the player's pick, none if they have\nnone. With no clan, any of them, and optional (\"may move a counter\nfrom the bank to a vampire in his or her uncontrolled region\",\nFlames of Insurrection).",
+          "unknown": "A value this reader does not know.",
+          "x_convictions": "\"[X CONVICTION]\" on an equipment found or named rather than played\n(Living Wood Staff through Moise Kasavubu, Angel of Berlin):\nimbued `minion` burns its convictions one at a time for `card`'s\nX (`BurnInPlay`), a pass stopping."
+        }
       },
       "Range": {
-        "oneOf": [
-          {
-            "enum": [
-              "close",
-              "long"
-            ],
-            "type": "string"
-          },
-          {
-            "const": "unknown",
-            "description": "A value this reader does not know.",
-            "type": "string"
-          }
-        ]
+        "enum": [
+          "close",
+          "long",
+          "unknown"
+        ],
+        "type": "string",
+        "x-enum-descriptions": {
+          "unknown": "A value this reader does not know."
+        }
       },
       "Recipient": {
         "properties": {
@@ -6057,43 +5200,30 @@
         "type": "object"
       },
       "ReferendumOutcome": {
-        "oneOf": [
-          {
-            "enum": [
-              "passes",
-              "fails",
-              "canceled"
-            ],
-            "type": "string"
-          },
-          {
-            "const": "unknown",
-            "description": "A value this reader does not know.",
-            "type": "string"
-          }
-        ]
+        "enum": [
+          "passes",
+          "fails",
+          "canceled",
+          "unknown"
+        ],
+        "type": "string",
+        "x-enum-descriptions": {
+          "unknown": "A value this reader does not know."
+        }
       },
       "ReferendumStep": {
-        "oneOf": [
-          {
-            "enum": [
-              "terms",
-              "polling",
-              "shortfall"
-            ],
-            "type": "string"
-          },
-          {
-            "const": "choose",
-            "description": "A choice the passed referendum's effect asks.",
-            "type": "string"
-          },
-          {
-            "const": "unknown",
-            "description": "A value this reader does not know.",
-            "type": "string"
-          }
-        ]
+        "enum": [
+          "terms",
+          "polling",
+          "shortfall",
+          "choose",
+          "unknown"
+        ],
+        "type": "string",
+        "x-enum-descriptions": {
+          "choose": "A choice the passed referendum's effect asks.",
+          "unknown": "A value this reader does not know."
+        }
       },
       "ReferendumView": {
         "properties": {
@@ -6157,43 +5287,25 @@
       },
       "Role": {
         "description": "What a chosen minion or Methuselah becomes for the card choosing it.",
-        "oneOf": [
-          {
-            "const": "does_not_unlock",
-            "description": "Does not unlock as normal (Toreador Grand Ball's first).",
-            "type": "string"
-          },
-          {
-            "const": "unblockable_non_bleed",
-            "description": "Its non-bleed actions cannot be blocked (the Grand Ball's second).",
-            "type": "string"
-          },
-          {
-            "const": "chosen",
-            "description": "The card's chosen minion, for its later effects.",
-            "type": "string"
-          },
-          {
-            "const": "anarch",
-            "description": "Becomes Anarch (Gilbert Duane, Anarch Convert).",
-            "type": "string"
-          },
-          {
-            "const": "expelled",
-            "description": "No reactions, blocks or votes this turn (Expel).",
-            "type": "string"
-          },
-          {
-            "const": "camarilla",
-            "description": "Becomes Camarilla (Waiting Game's anarch not burning blood).",
-            "type": "string"
-          },
-          {
-            "const": "unknown",
-            "description": "A value this reader does not know.",
-            "type": "string"
-          }
-        ]
+        "enum": [
+          "does_not_unlock",
+          "unblockable_non_bleed",
+          "chosen",
+          "anarch",
+          "expelled",
+          "camarilla",
+          "unknown"
+        ],
+        "type": "string",
+        "x-enum-descriptions": {
+          "anarch": "Becomes Anarch (Gilbert Duane, Anarch Convert).",
+          "camarilla": "Becomes Camarilla (Waiting Game's anarch not burning blood).",
+          "chosen": "The card's chosen minion, for its later effects.",
+          "does_not_unlock": "Does not unlock as normal (Toreador Grand Ball's first).",
+          "expelled": "No reactions, blocks or votes this turn (Expel).",
+          "unblockable_non_bleed": "Its non-bleed actions cannot be blocked (the Grand Ball's second).",
+          "unknown": "A value this reader does not know."
+        }
       },
       "SeatClaim": {
         "description": "One interactive seat's one-time claim code (`POST /games`).",
@@ -6246,21 +5358,16 @@
       },
       "SeatKind": {
         "description": "Who controls a seat at the table (`SeatInfo::kind`).",
-        "oneOf": [
-          {
-            "enum": [
-              "human",
-              "bot",
-              "external_agent"
-            ],
-            "type": "string"
-          },
-          {
-            "const": "unknown",
-            "description": "A value this reader does not know.",
-            "type": "string"
-          }
-        ]
+        "enum": [
+          "human",
+          "bot",
+          "external_agent",
+          "unknown"
+        ],
+        "type": "string",
+        "x-enum-descriptions": {
+          "unknown": "A value this reader does not know."
+        }
       },
       "SeatSpec": {
         "properties": {
@@ -6575,6 +5682,9 @@
       },
       "SpecError": {
         "description": "Why a game spec is refused (`POST /games`).",
+        "discriminator": {
+          "propertyName": "error"
+        },
         "oneOf": [
           {
             "properties": {
@@ -6593,6 +5703,7 @@
               "error",
               "n"
             ],
+            "title": "seats",
             "type": "object"
           },
           {
@@ -6620,6 +5731,7 @@
               "seat",
               "cards"
             ],
+            "title": "unsupported",
             "type": "object"
           },
           {
@@ -6652,6 +5764,7 @@
               "crypt",
               "library"
             ],
+            "title": "deck_size",
             "type": "object"
           },
           {
@@ -6685,6 +5798,7 @@
               "cards",
               "library"
             ],
+            "title": "two_player_deck",
             "type": "object"
           },
           {
@@ -6709,6 +5823,7 @@
               "seat",
               "id"
             ],
+            "title": "unknown_card",
             "type": "object"
           },
           {
@@ -6733,6 +5848,7 @@
               "seat",
               "profile"
             ],
+            "title": "profile",
             "type": "object"
           },
           {
@@ -6753,6 +5869,7 @@
               "error",
               "n"
             ],
+            "title": "humans",
             "type": "object"
           },
           {
@@ -6772,6 +5889,7 @@
               "error",
               "max"
             ],
+            "title": "time_limit",
             "type": "object"
           },
           {
@@ -6785,6 +5903,7 @@
             "required": [
               "error"
             ],
+            "title": "seed",
             "type": "object"
           }
         ],
@@ -6792,23 +5911,17 @@
       },
       "StopMode": {
         "description": "Per-window stop / auto-pass override (`Settings::stops`,\ndocs/protocol.md §8).",
-        "oneOf": [
-          {
-            "const": "stop",
-            "description": "Always pause on this window whenever the seat has a legal decision\n(bypassing `opportunities` filtering).",
-            "type": "string"
-          },
-          {
-            "const": "auto_pass",
-            "description": "Automatically pass whenever `Pass` is a legal option in this window\n(mandatory windows without `Pass` still prompt).",
-            "type": "string"
-          },
-          {
-            "const": "unknown",
-            "description": "A value this reader does not know.",
-            "type": "string"
-          }
-        ]
+        "enum": [
+          "stop",
+          "auto_pass",
+          "unknown"
+        ],
+        "type": "string",
+        "x-enum-descriptions": {
+          "auto_pass": "Automatically pass whenever `Pass` is a legal option in this window\n(mandatory windows without `Pass` still prompt).",
+          "stop": "Always pause on this window whenever the seat has a legal decision\n(bypassing `opportunities` filtering).",
+          "unknown": "A value this reader does not know."
+        }
       },
       "Strike": {
         "properties": {
@@ -6864,55 +5977,35 @@
         "type": "object"
       },
       "StrikeKind": {
-        "oneOf": [
-          {
-            "enum": [
-              "hand",
-              "melee",
-              "dodge",
-              "combat_ends",
-              "damage",
-              "steal_blood",
-              "torpor_or_burn",
-              "torpor",
-              "burn_weapon",
-              "burn_equipment",
-              "ranged_burn_equipment",
-              "corrupt"
-            ],
-            "type": "string"
-          },
-          {
-            "const": "card_effect",
-            "description": "A strike whose effect is its card's text.",
-            "type": "string"
-          },
-          {
-            "const": "steal_weapon",
-            "description": "The opponent's weapon named with the strike moves to the striker;\nnot sent since 2.30.0 (`StealEquipment`).",
-            "type": "string"
-          },
-          {
-            "const": "burn_life",
-            "description": "Life burned from the opposing ally (`n`), not damage (Argent Baton).",
-            "type": "string"
-          },
-          {
-            "const": "steal_equipment",
-            "description": "The opponent's equipment named with the strike moves to the striker\n(a weapon for Fast Hands and Spider, any for Durga Syn).",
-            "type": "string"
-          },
-          {
-            "const": "steal_minion",
-            "description": "The opposing minion taken for good (Pentweret).",
-            "type": "string"
-          },
-          {
-            "const": "unknown",
-            "description": "A value this reader does not know.",
-            "type": "string"
-          }
-        ]
+        "enum": [
+          "hand",
+          "melee",
+          "dodge",
+          "combat_ends",
+          "damage",
+          "steal_blood",
+          "torpor_or_burn",
+          "torpor",
+          "burn_weapon",
+          "burn_equipment",
+          "ranged_burn_equipment",
+          "corrupt",
+          "card_effect",
+          "steal_weapon",
+          "burn_life",
+          "steal_equipment",
+          "steal_minion",
+          "unknown"
+        ],
+        "type": "string",
+        "x-enum-descriptions": {
+          "burn_life": "Life burned from the opposing ally (`n`), not damage (Argent Baton).",
+          "card_effect": "A strike whose effect is its card's text.",
+          "steal_equipment": "The opponent's equipment named with the strike moves to the striker\n(a weapon for Fast Hands and Spider, any for Durga Syn).",
+          "steal_minion": "The opposing minion taken for good (Pentweret).",
+          "steal_weapon": "The opponent's weapon named with the strike moves to the striker;\nnot sent since 2.30.0 (`StealEquipment`).",
+          "unknown": "A value this reader does not know."
+        }
       },
       "StruckSide": {
         "properties": {
@@ -7048,6 +6141,9 @@
       },
       "Target": {
         "description": "What an action or an option is aimed at: a Methuselah, or a card on\nthe table (a minion, an uncontrolled vampire, a card in play).",
+        "discriminator": {
+          "propertyName": "kind"
+        },
         "oneOf": [
           {
             "properties": {
@@ -7066,6 +6162,7 @@
               "kind",
               "seat"
             ],
+            "title": "seat",
             "type": "object"
           },
           {
@@ -7084,6 +6181,7 @@
               "kind",
               "copy"
             ],
+            "title": "card",
             "type": "object"
           }
         ]
@@ -7272,71 +6370,41 @@
       },
       "Trait": {
         "description": "A minion's trait (rulebook \"Traits\"), printed or gained; a trait\nwith a parameter (Slave, a circle) is not one of them.",
-        "oneOf": [
-          {
-            "const": "black_hand",
-            "description": "Black Hand: printed, or become so (Mateusz Kazimirski).",
-            "type": "string"
-          },
-          {
-            "const": "infernal",
-            "description": "Infernal: printed, a Great Beast's, a Fury's.",
-            "type": "string"
-          },
-          {
-            "const": "red_list",
-            "description": "On the Red List.",
-            "type": "string"
-          },
-          {
-            "const": "blood_cursed",
-            "description": "Blood Cursed.",
-            "type": "string"
-          },
-          {
-            "const": "scarce",
-            "description": "Scarce: 3 pool burned as it is influenced out for each vampire\nof its clan already controlled.",
-            "type": "string"
-          },
-          {
-            "const": "sterile",
-            "description": "Sterile: it cannot act to put new vampires in play.",
-            "type": "string"
-          },
-          {
-            "const": "seraph",
-            "description": "Seraph: a Black Hand trait (Tattoo Signal requires one).",
-            "type": "string"
-          },
-          {
-            "const": "path_of_caine",
-            "description": "Follows the Path of Caine (printed, or followed since; its\nbenefits a Sabbat vampire's only).",
-            "type": "string"
-          },
-          {
-            "const": "path_of_cathari",
-            "description": "Follows the Path of Cathari.",
-            "type": "string"
-          },
-          {
-            "const": "path_of_death_and_the_soul",
-            "description": "Follows the Path of Death and the Soul.",
-            "type": "string"
-          },
-          {
-            "const": "path_of_power_and_the_inner_voice",
-            "description": "Follows the Path of Power and the Inner Voice.",
-            "type": "string"
-          },
-          {
-            "const": "unknown",
-            "description": "A value this reader does not know.",
-            "type": "string"
-          }
-        ]
+        "enum": [
+          "black_hand",
+          "infernal",
+          "red_list",
+          "blood_cursed",
+          "scarce",
+          "sterile",
+          "seraph",
+          "path_of_caine",
+          "path_of_cathari",
+          "path_of_death_and_the_soul",
+          "path_of_power_and_the_inner_voice",
+          "unknown"
+        ],
+        "type": "string",
+        "x-enum-descriptions": {
+          "black_hand": "Black Hand: printed, or become so (Mateusz Kazimirski).",
+          "blood_cursed": "Blood Cursed.",
+          "infernal": "Infernal: printed, a Great Beast's, a Fury's.",
+          "path_of_caine": "Follows the Path of Caine (printed, or followed since; its\nbenefits a Sabbat vampire's only).",
+          "path_of_cathari": "Follows the Path of Cathari.",
+          "path_of_death_and_the_soul": "Follows the Path of Death and the Soul.",
+          "path_of_power_and_the_inner_voice": "Follows the Path of Power and the Inner Voice.",
+          "red_list": "On the Red List.",
+          "scarce": "Scarce: 3 pool burned as it is influenced out for each vampire\nof its clan already controlled.",
+          "seraph": "Seraph: a Black Hand trait (Tattoo Signal requires one).",
+          "sterile": "Sterile: it cannot act to put new vampires in play.",
+          "unknown": "A value this reader does not know."
+        }
       },
       "User": {
         "description": "Who uses an ability: a minion (the option's `actor` when it has one,\nelse the minion the card is on, the ally it is, the vampire whose text\nit is), or a Methuselah with none (a master's, a location's, a\nvampire's text its controller's prey uses).",
+        "discriminator": {
+          "propertyName": "kind"
+        },
         "oneOf": [
           {
             "properties": {
@@ -7355,6 +6423,7 @@
               "kind",
               "seat"
             ],
+            "title": "methuselah",
             "type": "object"
           },
           {
@@ -7373,6 +6442,7 @@
               "kind",
               "copy"
             ],
+            "title": "minion",
             "type": "object"
           }
         ]
@@ -7428,49 +6498,26 @@
       },
       "VoteSource": {
         "description": "Where votes come from.",
-        "oneOf": [
-          {
-            "enum": [
-              "edge"
-            ],
-            "type": "string"
-          },
-          {
-            "const": "vampire",
-            "description": "A vampire casting its votes.",
-            "type": "string"
-          },
-          {
-            "const": "printed",
-            "description": "Votes printed on a minion that does not cast them itself.",
-            "type": "string"
-          },
-          {
-            "const": "card",
-            "description": "A political action card's vote.",
-            "type": "string"
-          },
-          {
-            "const": "in_play",
-            "description": "A card in play's votes.",
-            "type": "string"
-          },
-          {
-            "const": "pool",
-            "description": "Pool burned for votes.",
-            "type": "string"
-          },
-          {
-            "const": "granted",
-            "description": "Votes the calling card gives a Methuselah (Trumped-Up Charges).",
-            "type": "string"
-          },
-          {
-            "const": "unknown",
-            "description": "A value this reader does not know.",
-            "type": "string"
-          }
-        ]
+        "enum": [
+          "edge",
+          "vampire",
+          "printed",
+          "card",
+          "in_play",
+          "pool",
+          "granted",
+          "unknown"
+        ],
+        "type": "string",
+        "x-enum-descriptions": {
+          "card": "A political action card's vote.",
+          "granted": "Votes the calling card gives a Methuselah (Trumped-Up Charges).",
+          "in_play": "A card in play's votes.",
+          "pool": "Pool burned for votes.",
+          "printed": "Votes printed on a minion that does not cast them itself.",
+          "unknown": "A value this reader does not know.",
+          "vampire": "A vampire casting its votes."
+        }
       },
       "VoteTotals": {
         "description": "The votes the seat can cast now each way, all at once with\n`Command::VoteAll` (its vampires' and its calling card's).",
@@ -7496,156 +6543,104 @@
       },
       "When": {
         "description": "What an effect waits on.",
-        "oneOf": [
-          {
-            "const": "successful",
-            "description": "The action succeeds.",
-            "type": "string"
-          },
-          {
-            "const": "bleed_successful",
-            "description": "The bleed succeeds.",
-            "type": "string"
-          },
-          {
-            "const": "unknown",
-            "description": "A value this reader does not know.",
-            "type": "string"
-          }
-        ]
+        "enum": [
+          "successful",
+          "bleed_successful",
+          "unknown"
+        ],
+        "type": "string",
+        "x-enum-descriptions": {
+          "bleed_successful": "The bleed succeeds.",
+          "successful": "The action succeeds.",
+          "unknown": "A value this reader does not know."
+        }
       },
       "Window": {
         "description": "The window a decision is asked in.",
-        "oneOf": [
-          {
-            "enum": [
-              "unlock_abilities",
-              "master_phase",
-              "minion_phase",
-              "action_as_announced",
-              "action_after_resolution",
-              "action_would_be_successful",
-              "action_blocks_declined",
-              "action_blocked",
-              "action_after_combat",
-              "torpor_block",
-              "rescue_cost",
-              "entry_effect",
-              "block_toll",
-              "distribution",
-              "blood_hunt_polling",
-              "referendum_terms",
-              "referendum_polling",
-              "discard_down",
-              "action_terms",
-              "library_search",
-              "action_exchange",
-              "draw",
-              "bottom_cards",
-              "influence_transfers",
-              "discard_phase",
-              "combat_before_range",
-              "combat_determine_range",
-              "combat_before_strikes",
-              "combat_strike",
-              "combat_before_resolution",
-              "combat_prevention",
-              "combat_prevention_allocation",
-              "combat_additional_strikes",
-              "combat_press",
-              "combat_end_of_round"
-            ],
-            "type": "string"
-          },
-          {
-            "const": "play_terms",
-            "description": "Terms of a play or an in-play ability, chosen as it is announced.",
-            "type": "string"
-          },
-          {
-            "const": "rider_terms",
-            "description": "Choices a mandatory rider needs as it resolves.",
-            "type": "string"
-          },
-          {
-            "const": "phase_impulse",
-            "description": "The end of one of the active Methuselah's phases: the other\nseats' untimed effects.",
-            "type": "string"
-          },
-          {
-            "const": "card_as_played",
-            "description": "A card's as-played window: cancels (and wakes, in an action).",
-            "type": "string"
-          },
-          {
-            "const": "action_block",
-            "description": "Block attempts, modifiers, reactions.",
-            "type": "string"
-          },
-          {
-            "const": "resolution_choice",
-            "description": "A choice made as an effect resolves.",
-            "type": "string"
-          },
-          {
-            "const": "unknown",
-            "description": "A value this reader does not know.",
-            "type": "string"
-          }
-        ]
+        "enum": [
+          "unlock_abilities",
+          "master_phase",
+          "minion_phase",
+          "action_as_announced",
+          "action_after_resolution",
+          "action_would_be_successful",
+          "action_blocks_declined",
+          "action_blocked",
+          "action_after_combat",
+          "torpor_block",
+          "rescue_cost",
+          "entry_effect",
+          "block_toll",
+          "distribution",
+          "blood_hunt_polling",
+          "referendum_terms",
+          "referendum_polling",
+          "discard_down",
+          "action_terms",
+          "library_search",
+          "action_exchange",
+          "draw",
+          "bottom_cards",
+          "influence_transfers",
+          "discard_phase",
+          "combat_before_range",
+          "combat_determine_range",
+          "combat_before_strikes",
+          "combat_strike",
+          "combat_before_resolution",
+          "combat_prevention",
+          "combat_prevention_allocation",
+          "combat_additional_strikes",
+          "combat_press",
+          "combat_end_of_round",
+          "play_terms",
+          "rider_terms",
+          "phase_impulse",
+          "card_as_played",
+          "action_block",
+          "resolution_choice",
+          "unknown"
+        ],
+        "type": "string",
+        "x-enum-descriptions": {
+          "action_block": "Block attempts, modifiers, reactions.",
+          "card_as_played": "A card's as-played window: cancels (and wakes, in an action).",
+          "phase_impulse": "The end of one of the active Methuselah's phases: the other\nseats' untimed effects.",
+          "play_terms": "Terms of a play or an in-play ability, chosen as it is announced.",
+          "resolution_choice": "A choice made as an effect resolves.",
+          "rider_terms": "Choices a mandatory rider needs as it resolves.",
+          "unknown": "A value this reader does not know."
+        }
       },
       "Zone": {
         "description": "A seat's zone.",
-        "oneOf": [
-          {
-            "enum": [
-              "crypt",
-              "library",
-              "hand",
-              "ash_heap",
-              "removed",
-              "uncontrolled",
-              "ready",
-              "torpor"
-            ],
-            "type": "string"
-          },
-          {
-            "const": "in_play",
-            "description": "In play on no minion.",
-            "type": "string"
-          },
-          {
-            "const": "limbo",
-            "description": "A card being played, not resolved yet.",
-            "type": "string"
-          },
-          {
-            "const": "stored",
-            "description": "Stored on a card in play (`ZoneRef::on`).",
-            "type": "string"
-          },
-          {
-            "const": "training",
-            "description": "In the uncontrolled region with training counters (Web of\nKnives Recruit), out of play: the view's `training`.",
-            "type": "string"
-          },
-          {
-            "const": "incapacitated",
-            "description": "The incapacitated region: imbued that lost their last life,\ncontrolled, not ready (rulebook \"Appendix: Imbued Rules\" 5).",
-            "type": "string"
-          },
-          {
-            "const": "research",
-            "description": "The research area (Research): face down, its cards seen by\ntheir owner only; the view's `research`.",
-            "type": "string"
-          },
-          {
-            "const": "unknown",
-            "description": "A value this reader does not know.",
-            "type": "string"
-          }
-        ]
+        "enum": [
+          "crypt",
+          "library",
+          "hand",
+          "ash_heap",
+          "removed",
+          "uncontrolled",
+          "ready",
+          "torpor",
+          "in_play",
+          "limbo",
+          "stored",
+          "training",
+          "incapacitated",
+          "research",
+          "unknown"
+        ],
+        "type": "string",
+        "x-enum-descriptions": {
+          "in_play": "In play on no minion.",
+          "incapacitated": "The incapacitated region: imbued that lost their last life,\ncontrolled, not ready (rulebook \"Appendix: Imbued Rules\" 5).",
+          "limbo": "A card being played, not resolved yet.",
+          "research": "The research area (Research): face down, its cards seen by\ntheir owner only; the view's `research`.",
+          "stored": "Stored on a card in play (`ZoneRef::on`).",
+          "training": "In the uncontrolled region with training counters (Web of\nKnives Recruit), out of play: the view's `training`.",
+          "unknown": "A value this reader does not know."
+        }
       },
       "ZoneRef": {
         "properties": {
