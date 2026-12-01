@@ -24,5 +24,3 @@ Context lives in the docs; asks live here. Bulky context for an in-flight line
 goes in `board/<slug>.md`, deleted with the line.
 
 Board changes ride the commit that earns them.
-
-- **Bounded Succubus Club upstream re-cut & PR**: re-cut cleanly onto SC `origin/dev` (`docs/platforms/sc.md`), extract `CardGO.vue` chips into `<EngineCardChips/>`, replace inline `GameType.Engine` checks with `useEngineMode()` / `useUIFeatures`, and prepare the upstream PR to Thomas (owner approves before opening the PR). Done when `../succubus-club` checks (`vue-tsc`, `eslint`, `prettier`) pass on the clean re-cut and the PR draft is ready for owner sign-off. Docs: `docs/platforms/sc.md`.

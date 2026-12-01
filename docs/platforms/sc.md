@@ -85,15 +85,18 @@ Nightmares, with no `leaves_play`), a joint block's pair once (the
 blocker and the second swap roles when one is chosen), and a minion's
 owner when it is not the controller (Banishment).
 
-The re-cut (`engine-game`) gives SC files hooks only: one `useEngineMode()`
-(`src/client/engine/mode.ts`), `useUIFeatures` flags
-(`manualControlsEnabled`, `automaticCostPaymentEnabled`), one
-`<EngineCentral/>`; never `gameState.gameType == GameType.Engine` inline in
-SC files. The fork (`zero-vtes-engine`) tests `GameType.Engine` inline
-(about 25 places); a re-cut translates those tests into the hooks. Its
-bots-only edition keeps SC's manual-play branches engine games no
-longer reach (free table, the non-engine side of those tests), so the
-fork stays close to upstream (owner, 2026-10-21).
+The re-cut (`engine-game`) gives SC files hooks only: `useEngineMode()` and
+`isEngineGame()` (`src/client/engine/mode.ts`), `useUIFeatures` flags
+(`manualControlsEnabled`, `automaticCostPaymentEnabled`,
+`autoReplaceCardsEnabled`), `<EngineCentral/>`, `<EngineCardChips/>`,
+`<EngineLog/>`, `<EngineReport/>`, and `<EngineNotice/>`; never
+`gameState.gameType == GameType.Engine` inline in SC files. The fork
+(`zero-vtes-engine`) tests `GameType.Engine` inline (about 25 places); a re-cut
+translates those tests into the hooks and keeps fork-only features (`DeckPanel`
+"Teach the bot" tab and fork GitHub issue links) off upstream SC. Its bots-only
+edition keeps SC's manual-play branches engine games no longer reach (free
+table, the non-engine side of those tests), so the fork stays close to upstream
+(owner, 2026-10-21).
 
 The fork reads the protocol's data, never its English: a pass's meaning
 from its `effects`, an ability from its `apart`, a terms answer by
@@ -163,14 +166,13 @@ fork (owner, 2026-10-24).
 | Branch | Where | What |
 |---|---|---|
 | `zero-vtes-engine` | fork (public, its default branch) | the bots-only edition: the source of `sc-bot.krcg.org`, where the owner plays; every fix lands here first |
-| `engine-game` | fork, PR #285 | the upstream re-cut, not followed since the agreement: 6 commits on `origin/dev` (game type + flags; server client; projection/driver; central box; table interaction; controls + menu) |
+| `engine-game` | local branch (not pushed; PR #285 target) | clean 6-commit upstream re-cut onto SC `origin/dev` (`16d50570`, 1.2.0): game type + flags; server client (protocol `3.1.0`); projection/driver/log/stacks; central box + engine log; table interaction + `<EngineCardChips/>`; controls, report, notice + menu entry |
 
-Tags (local): `engine-game-pre-recut`, `recut-flat`, `engine-game-pre-dev`
-(the tip on `master` before the move to `dev`). `zero-vtes-engine` and
-`engine-game` diverge by design: every later fork fix is re-cut again (a
-translation into the re-cut's structure, not a rebase) during Stage 2A
-(`roadmap.md`). `engine-game` tracks `fork/engine-game`,
-`zero-vtes-engine` `fork/zero-vtes-engine`.
+`zero-vtes-engine` and `engine-game` diverge by design: later fork fixes are
+translated into the re-cut's hook-only structure rather than rebased.
+`engine-game` is created with `--no-track` off `origin/dev` (push only with an
+explicit refspec `git push fork engine-game:refs/heads/engine-game` on owner
+sign-off); `zero-vtes-engine` tracks `fork/zero-vtes-engine`.
 
 ## PRs
 
@@ -178,11 +180,10 @@ The open ones; what the closed taught is in "How he reviews".
 
 | # | Branch | State | Asked of Thomas | Reactions |
 |---|---|---|---|---|
-| 285 | engine-game | open, on `dev` | the counted-marker chips live inside `CardGO.vue` (~140 lines behind `isEngine`): keep, or a component of their own? | tried it (a CORS refusal, fixed: the server allows every origin); settled outside the PR: the fork goes out on its own (2026-10-21) |
+| 285 | engine-game | open on `dev` (re-cut ready locally on `origin/dev` `16d50570`, awaiting owner sign-off to push/update) | counted-marker chips extracted out of `CardGO.vue` into `<EngineCardChips/>`; hooks only via `useEngineMode()` / `useUIFeatures` | tried the original cut (CORS fixed same day); settled outside the PR that the fork goes out on its own (2026-10-21) |
 
-#285's 6 commits carry `Co-Authored-By: Claude` trailers; its body is
-~300 words ending "Generated with Claude Code". It stays as it is; what
-becomes of it is the owner's word.
+The re-cut's 6 commits carry `Co-Authored-By` trailers; nothing is pushed or
+posted to PR #285 without the owner's word.
 
 ## Recipes
 
