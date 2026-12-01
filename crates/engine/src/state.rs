@@ -2966,7 +2966,7 @@ impl GameState {
     /// (rulebook "Appendix: Imbued Rules" 1).
     pub fn ally_of(&self, m: MinionId, labels: &[Label]) -> bool {
         let v = &self.minions[m.index()];
-        if v.is_imbued() {
+        if v.is_imbued() || v.is_as_mortal_ally() {
             return labels.contains(&Label::Mortal);
         }
         // Its subtypes as cards on it change them (Ghouled: "a ghoul and not
@@ -3431,12 +3431,9 @@ impl GameState {
                 let c = &self.cards[i];
                 c.present()
                     && c.host == Some(m)
-                    && cards::holds_for_card_target(
-                        cards::defs::MASTER_DISCIPLINE_CARD,
-                        self,
-                        c.controller,
-                        None,
+                    && self.card_in_play_matches(
                         CardId(i as u32),
+                        cards::CardFilter::Labeled(CardType::Master, Label::Discipline),
                     )
                     && self
                         .card_discipline(CardId(i as u32))
@@ -8655,7 +8652,7 @@ impl GameState {
         self.hosted(m)
             .filter(|l| self.ally_or_younger_for(blocker, m, l.source))
             .map(|l| match l.modifier {
-                Modifier::SmallBlockersOfHostBurn(n) => n,
+                Modifier::SmallBlockersOfHostBurn { n, who } if who.is(self, m) => n,
                 _ => 0,
             })
             .sum()
@@ -8701,7 +8698,7 @@ impl GameState {
         self.hosted(m)
             .filter(|l| self.ally_or_younger_for(actor, m, l.source))
             .map(|l| match l.modifier {
-                Modifier::SmallTargetersCost(n) => n,
+                Modifier::SmallTargetersCost { n, who } if who.is(self, m) => n,
                 _ => 0,
             })
             .sum()
@@ -9100,6 +9097,12 @@ impl GameState {
         use cards::CardFilter as F;
         let c = &self.cards[id.index()];
         filter.matches(c.card)
+            || (matches!(
+                filter,
+                F::Labeled(CardType::Master, Label::Discipline) | F::HasLabel(Label::Discipline)
+            ) && self.in_play_layers().any(|l| {
+                l.source == id && matches!(l.modifier, Modifier::CountsAsMasterDiscipline)
+            }))
             || c.became.0.is_some_and(|label| match filter {
                 F::Type(t) => t == crate::library::CardType::Retainer,
                 F::Labeled(t, l) => t == crate::library::CardType::Retainer && l == label,

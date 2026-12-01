@@ -1336,7 +1336,7 @@ fn pallid_gives_intercept_out_of_turn() {
     let pool = e.state.seats[0].pool;
     pick(&mut e, bleed(a));
     pick_when(&mut e, block(d));
-    pick_when(&mut e, play_at(0, 1, None, Target::Minion(d)));
+    pick_when(&mut e, play_at(0, 1, None, Target::None));
     to_minion_phase(&mut e, SeatId(0));
     assert_eq!(e.state.seats[0].pool, pool, "blocked");
     assert!(e.state.seats[0].ash.contains(&find_library("Pallid")));

@@ -1,6 +1,7 @@
 //! Live requirement and Discipline evaluators (`holds`, `holds_for_*`,
 //! `has_disciplines`).
 
+use super::query::is_virtue;
 use super::{
     ash_ally, became, becomes_weapon, blood_cost, is_discipline, is_equipment_in_play, is_gun,
     is_melee_weapon, is_weapon, library_mode, lookup, mask_capable, mode_redirects_bleed,
@@ -380,6 +381,7 @@ pub fn holds(
         | Requirement::NotControlled
         | Requirement::TargetLocked
         | Requirement::TargetVampire
+        | Requirement::TargetHasNoCardInPlay
         | Requirement::TargetImbued
         | Requirement::TargetMonster
         | Requirement::TargetConvictionUnplayed
@@ -978,6 +980,12 @@ pub fn holds(
                 .iter()
                 .any(|t| is_discipline(t))
         }),
+        Requirement::PlayedRequiresAnyDisciplineOrVirtue => played.is_some_and(|p| {
+            LIBRARY[p.card as usize].modes[library_mode(p.card, p.mode as usize)]
+                .tags
+                .iter()
+                .any(|t| is_discipline(t) || is_virtue(t))
+        }),
         Requirement::PlayedRequiresDiscipline(d) => played.is_some_and(|p| {
             LIBRARY[p.card as usize].modes[library_mode(p.card, p.mode as usize)]
                 .tags
@@ -1081,6 +1089,10 @@ pub fn holds(
             .flatten()
             .any(|i| st.contest_owner(i) == seat),
         Requirement::PreyAshNotEmpty => !st.seats[st.prey(seat).index()].ash.is_empty(),
+        Requirement::PreyAshAnyNotEmpty => {
+            let ps = &st.seats[st.prey(seat).index()];
+            !ps.ash.is_empty() || !ps.ash_crypt.is_empty()
+        }
         Requirement::NoGreatBeastControlled => !st.minions_of(seat).any(|m| {
             matches!(
                 st.minions[m.index()].kind,
@@ -2397,7 +2409,9 @@ pub fn holds(
         | Requirement::StoreNotEmpty
         | Requirement::CardMode(_) => true, // card predicate
         Requirement::ControlledByPredatorOrPrey => true, // target predicate
-        Requirement::HostClan(_) | Requirement::HostDiscipline(_) => true, // host predicates
+        Requirement::HostClan(_) | Requirement::HostSect(_) | Requirement::HostDiscipline(_) => {
+            true
+        } // host predicates
         Requirement::ThisVampireReady
         | Requirement::SourceFounderCountersAtLeast(_)
         | Requirement::InOwnMasterPhase
@@ -2670,6 +2684,9 @@ pub fn holds_for_minion(
         }),
         Requirement::TargetLocked => v.locked,
         Requirement::TargetVampire => !v.is_ally(),
+        Requirement::TargetHasNoCardInPlay => {
+            st.cards.iter().all(|c| !c.present() || c.body != Some(m))
+        }
         Requirement::TargetImbued => v.is_imbued(),
         Requirement::TargetMonster => st.is_monster(m),
         Requirement::TargetConvictionUnplayed => !v.conviction_played,
@@ -3305,9 +3322,10 @@ pub fn holds_for_card(
     match req {
         // "This Lasombra" on a card its controller uses (Zaire River
         // Ferry): read on its bearer, which may have changed (RTR 19960112).
-        Requirement::HostClan(_) | Requirement::HostDiscipline(_) | Requirement::HostReady => {
-            c.bearer().is_none_or(|h| holds_for_host(req, st, h))
-        }
+        Requirement::HostClan(_)
+        | Requirement::HostSect(_)
+        | Requirement::HostDiscipline(_)
+        | Requirement::HostReady => c.bearer().is_none_or(|h| holds_for_host(req, st, h)),
         Requirement::CardBecameRetainer => c.became.0.is_some(),
         Requirement::ActionTargetsHost => action.is_some_and(|a| {
             a.directed_seat(st).is_some()
@@ -3543,6 +3561,7 @@ pub fn holds_for_host(req: Requirement, st: &GameState, host: MinionId) -> bool 
             })
         }),
         Requirement::HostClan(c) => v.clan() == Some(c),
+        Requirement::HostSect(s) => st.sect_of(host) == Some(s),
         Requirement::HostDiscipline(d) => st.has_discipline(host, d),
         Requirement::HostControllerHasEdge => st.seats[v.owner.index()].has_edge,
         Requirement::ReadyNamed(name) => st.ready_named(name, None),

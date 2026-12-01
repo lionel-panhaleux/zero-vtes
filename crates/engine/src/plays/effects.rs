@@ -4346,7 +4346,11 @@ impl Engine {
             Effect::RememberAshNamed => {
                 let named = ctx.ash.map(|(_, c)| c);
                 if let Some(id) = *in_play {
-                    self.state.cards[id.index()].named = crate::state::SparseOption(named);
+                    if ctx.ash_crypt {
+                        self.state.cards[id.index()].chosen_crypt = named;
+                    } else {
+                        self.state.cards[id.index()].named = crate::state::SparseOption(named);
+                    }
                 }
             }
             Effect::ActionStealthThisTurn { vampires_only } => {

@@ -3614,7 +3614,7 @@ pub static GIFT_OF_PROTEUS: CardDef = CardDef {
                 Effect::AddStealth(1),
                 Effect::PutOnActor,
                 Effect::StoreFromHandX(CardFilter::Discipline("pro")),
-                Effect::BearerStore(Bearer::Any),
+                Effect::BearerStore(Bearer::Clan("Gangrel")),
             ],
         )
     }],
@@ -4166,7 +4166,10 @@ pub static EXILE: CardDef = CardDef {
                 target(
                     TargetKind::Minion,
                     &[
-                        Requirement::TargetVampire,
+                        Requirement::AnyOf(&[
+                            &[Requirement::TargetVampire],
+                            &[Requirement::TargetImbued],
+                        ]),
                         Requirement::TargetCapacityAtMostTwiceHeld(Holding::Named("Orun")),
                     ],
                 ),
@@ -5761,7 +5764,7 @@ pub static BLOOD_HUNT: CardDef = CardDef {
 pub static ABOMINATION: CardDef = CardDef {
     name: "Abomination",
     modes: &[action_at(
-        &[Requirement::ActorNotSterile],
+        &[Requirement::ActorVampire, Requirement::ActorNotSterile],
         target(
             TargetKind::Minion,
             &[
@@ -5820,7 +5823,7 @@ pub static ABOMINATION: CardDef = CardDef {
 pub static THE_BECOMING: CardDef = CardDef {
     name: "Becoming, The",
     modes: &[action_at(
-        &[Requirement::ActorNotSterile],
+        &[Requirement::ActorVampire, Requirement::ActorNotSterile],
         None,
         &[
             Effect::DeclareAction(ActionKind::Card),

@@ -78,7 +78,7 @@ LABELS = [
     # A card "requiring an Anarch": its requirements name Anarch or baron
     # (a baron card requires an Anarch, LSJ 20080603); a negative one such
     # as "non-Camarilla" does not (ANK 20250320).
-    ("RequiresAnarch", r"\brequires? (?:an?|two) [^.]*(?<!non-)\b(?:anarch|baron)\b"),
+    ("RequiresAnarch", r"\brequires (?:an?|two) [^.]*(?<!non-)\b(?:anarch|baron)\b"),
     # A card "making a vampire Anarch" (Powerbase: Los Angeles; Anarch
     # Secession's "This vampire becomes Anarch", Go Anarch's "they become
     # Anarch").

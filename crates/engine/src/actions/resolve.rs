@@ -1411,10 +1411,10 @@ impl Engine {
                     .chain(a.bleed_no_pool.then_some(0))
                     .fold(amount, u8::min);
                 let lost = burned.min(self.state.seats[payer.index()].pool.max(0) as u8);
-                // Dirty Little Secrets: the pool the target itself loses
-                // (LSJ 19970224).
-                if payer == prey && lost > 0 && a.library_per_pool_lost > 0 {
-                    self.burn_library_top(prey, lost.saturating_mul(a.library_per_pool_lost));
+                // Dirty Little Secrets: record pool the target itself actually
+                // lost (LSJ 19970224), read in Window::ActionAfterResolution.
+                if payer == prey {
+                    a.bleed_target_pool_lost = lost;
                 }
                 self.state.seats[payer.index()].lose_pool(burned as i32);
                 // "Bleed and gain 1 pool" (Greater Curse [dai]): the

@@ -3455,6 +3455,22 @@
           ]
         },
         {
+          "description": "Add n counters to this card only if it holds a face-down vampire (Père\nLachaise, France; empty is a legal no-op per rules-qa 128.70).",
+          "type": "object",
+          "properties": {
+            "AddCounterIfHeldVampire": {
+              "type": "integer",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "AddCounterIfHeldVampire"
+          ]
+        },
+        {
           "description": "Burn this card once it carries n counters, checked as the ability\nor the burn action granted resolves (Dreams of the Sphinx, Pulled\nFangs).",
           "type": "object",
           "properties": {
@@ -17173,7 +17189,7 @@
           ]
         },
         {
-          "description": "The bleed resolving, its target burns a library card for each pool\nit actually lost to it (Dirty Little Secrets; LSJ 19970224).",
+          "description": "After a successful bleed resolves, its target burns a library card for\neach pool it actually lost to it (Dirty Little Secrets; LSJ 19970224).",
           "type": "string",
           "const": "BurnBledLibraryPerPoolLost"
         },
@@ -23332,14 +23348,26 @@
           ]
         },
         {
-          "description": "Allies and younger vampires burn n blood or life to attempt to block\nthe host (Transcendent Laibon).",
+          "description": "Allies and younger vampires burn n blood or life to attempt to block\nthe host when `who` matches (Transcendent Laibon).",
           "type": "object",
           "properties": {
             "SmallBlockersOfHostBurn": {
-              "type": "integer",
-              "format": "uint8",
-              "maximum": 255,
-              "minimum": 0
+              "type": "object",
+              "properties": {
+                "n": {
+                  "type": "integer",
+                  "format": "uint8",
+                  "maximum": 255,
+                  "minimum": 0
+                },
+                "who": {
+                  "$ref": "#/$defs/Bearer"
+                }
+              },
+              "required": [
+                "n",
+                "who"
+              ]
             }
           },
           "additionalProperties": false,
@@ -23348,14 +23376,26 @@
           ]
         },
         {
-          "description": "Allies and younger vampires burn n blood or life to perform an\naction directed at the host (Transcendent Laibon).",
+          "description": "Allies and younger vampires burn n blood or life to perform an\naction directed at the host when `who` matches (Transcendent Laibon).",
           "type": "object",
           "properties": {
             "SmallTargetersCost": {
-              "type": "integer",
-              "format": "uint8",
-              "maximum": 255,
-              "minimum": 0
+              "type": "object",
+              "properties": {
+                "n": {
+                  "type": "integer",
+                  "format": "uint8",
+                  "maximum": 255,
+                  "minimum": 0
+                },
+                "who": {
+                  "$ref": "#/$defs/Bearer"
+                }
+              },
+              "required": [
+                "n",
+                "who"
+              ]
             }
           },
           "additionalProperties": false,
@@ -25990,6 +26030,11 @@
           "required": [
             "RetainerDamageWhen"
           ]
+        },
+        {
+          "description": "While in play, this card counts as a master: Discipline card\n(Spontaneous Power).",
+          "type": "string",
+          "const": "CountsAsMasterDiscipline"
         }
       ]
     },
@@ -30744,6 +30789,11 @@
           "const": "PreyAshNotEmpty"
         },
         {
+          "description": "Their prey's ash heap holds any library or crypt card (Victim of Habit).",
+          "type": "string",
+          "const": "PreyAshAnyNotEmpty"
+        },
+        {
           "description": "The player controls no Great Beast (LSJ 20101130).",
           "type": "string",
           "const": "NoGreatBeastControlled"
@@ -30994,6 +31044,11 @@
           "const": "PlayedRequiresAnyDiscipline"
         },
         {
+          "description": "The card played, in the mode played, requires a Discipline or Virtue\n(Mundane).",
+          "type": "string",
+          "const": "PlayedRequiresAnyDisciplineOrVirtue"
+        },
+        {
           "description": "The card being played requires this Discipline in the mode used,\nnot its other Disciplines (PIB 20130704).",
           "type": "object",
           "properties": {
@@ -31065,6 +31120,19 @@
           "additionalProperties": false,
           "required": [
             "HostClan"
+          ]
+        },
+        {
+          "description": "The host of the card in play is of this sect (Transcendent Laibon).",
+          "type": "object",
+          "properties": {
+            "HostSect": {
+              "$ref": "#/$defs/Sect"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "HostSect"
           ]
         },
         {
@@ -31614,6 +31682,11 @@
           "description": "Target minion is a vampire, not an ally.",
           "type": "string",
           "const": "TargetVampire"
+        },
+        {
+          "description": "Minion target: has no `CardInPlay` entry (vampires, imbued, crypt/\nrepresented allies; Malkavian Time Auction's disjoint cover with Card).",
+          "type": "string",
+          "const": "TargetHasNoCardInPlay"
         },
         {
           "description": "Target minion is an imbued.",

@@ -17590,7 +17590,7 @@ pub static LIBRARY: [LibraryCard; 2372] = [
         conviction_cost: Cost::None,
         burn_option: false,
         combo: false,
-        labels: &[Label::RequiresAnarch],
+        labels: &[],
         body: None,
         modes: &[
             Mode {
@@ -26078,7 +26078,7 @@ pub static LIBRARY: [LibraryCard; 2372] = [
         modes: &[
             Mode {
                 tags: &[],
-                windows: &["ACTION_AFTER_RESOLUTION"],
+                windows: &["ACTION_DURING", "ACTION_BLOCKED", "ACTION_AFTER_COMBAT", "ACTION_AFTER_RESOLUTION", "REFERENDUM"],
                 flags: &[],
             },
         ],
@@ -46863,7 +46863,7 @@ pub static LIBRARY: [LibraryCard; 2372] = [
         modes: &[
             Mode {
                 tags: &[],
-                windows: &["ACTION_DURING"],
+                windows: &["ACTION_AFTER_RESOLUTION"],
                 flags: &[],
             },
         ],

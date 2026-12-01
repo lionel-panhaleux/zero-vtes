@@ -997,6 +997,8 @@ pub enum Requirement {
     OwnAshNotEmpty,
     /// Their prey's ash heap holds a library card (The Erciyes Fragments).
     PreyAshNotEmpty,
+    /// Their prey's ash heap holds any library or crypt card (Victim of Habit).
+    PreyAshAnyNotEmpty,
     /// The player controls no Great Beast (LSJ 20101130).
     NoGreatBeastControlled,
     /// No card is on this card in play ("only 1 card … at a time").
@@ -1100,6 +1102,9 @@ pub enum Requirement {
     /// The card played, in the mode played, requires a Discipline (Botched
     /// Move; rules-qa 38.4).
     PlayedRequiresAnyDiscipline,
+    /// The card played, in the mode played, requires a Discipline or Virtue
+    /// (Mundane).
+    PlayedRequiresAnyDisciplineOrVirtue,
     /// The card being played requires this Discipline in the mode used,
     /// not its other Disciplines (PIB 20130704).
     PlayedRequiresDiscipline(&'static str),
@@ -1125,6 +1130,8 @@ pub enum Requirement {
     HostOutOfCombat,
     /// The host of the card in play is of this clan.
     HostClan(&'static str),
+    /// The host of the card in play is of this sect (Transcendent Laibon).
+    HostSect(Sect),
     /// The minion that blocked the current action holds a title of one of
     /// these classes.
     BlockerTitleIn(&'static [TitleClass]),
@@ -1321,6 +1328,9 @@ pub enum Requirement {
     TargetLocked,
     /// Target minion is a vampire, not an ally.
     TargetVampire,
+    /// Minion target: has no `CardInPlay` entry (vampires, imbued, crypt/
+    /// represented allies; Malkavian Time Auction's disjoint cover with Card).
+    TargetHasNoCardInPlay,
     /// Target minion is an imbued.
     TargetImbued,
     /// Target imbued has had no conviction played on it this unlock phase

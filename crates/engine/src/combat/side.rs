@@ -329,6 +329,7 @@ pub(super) fn revert_side(cur: &mut Side, pre: &Side, post: &Side) {
         strikes_prevented,
         guard,
         sent_to_torpor,
+        burned_by_strike,
         burns_ally_on_hit,
         stuns_on_hit,
         burns_electronic,
@@ -926,6 +927,10 @@ pub struct Side {
     /// Sent to torpor (or burned, an ally) by the opposing strike as the
     /// damage applies (Touch of Oblivion [OBL]).
     pub sent_to_torpor: bool,
+    /// Burned directly by the opposing strike (Invoke Poison Glands,
+    /// Entombment [obt]); burns even an imbued rather than incapacitating it
+    /// (rules-qa 87.12).
+    pub burned_by_strike: bool,
     /// Its strike, landing, burns the opposing minion if an ally
     /// (Entombment [obt]); nothing on a vampire.
     pub burns_ally_on_hit: bool,

@@ -260,7 +260,6 @@ pub static DETERMINE: CardDef = CardDef {
                 &[Window::ActionBlocksDeclined],
                 Actor::ReactingMinion,
                 &[
-                    Requirement::MayBeLocked,
                     Requirement::DirectedAtYou,
                     Requirement::IsBleed,
                     Requirement::BlocksDeclined,
@@ -274,7 +273,6 @@ pub static DETERMINE: CardDef = CardDef {
             &[Window::CardAsPlayed],
             Actor::ReactingMinion,
             &[
-                Requirement::MayBeLocked,
                 Requirement::PlayedCard(CardFilter::ActionCard),
                 Requirement::PlayedByPredatorOrPrey,
                 Requirement::PlayedByMonster,
@@ -1960,7 +1958,11 @@ pub static THEIR_MASTERS_VOICE: CardDef = CardDef {
                 Requirement::Controlled,
                 Requirement::AnyOf(&[
                     &[Requirement::TargetAllyCard(GARGOYLE_CREATURE_ALLIES)],
-                    &[Requirement::ActorReady, Requirement::ActorSlave],
+                    &[
+                        Requirement::ActorReady,
+                        Requirement::ActorSlave,
+                        Requirement::ActorClan("Gargoyle"),
+                    ],
                 ]),
             ],
         ),
@@ -2048,8 +2050,9 @@ const fn savannah_runner_unlock(
         target: target(
             TargetKind::Minion,
             &[
+                Requirement::ActorReady,
                 Requirement::TargetSect(Sect::Laibon),
-                Requirement::OtherThanActor,
+                Requirement::OtherThanPlayer,
             ],
         ),
         terms: None,
@@ -2210,7 +2213,7 @@ pub static IRREGULAR_PROTOCOL: CardDef = CardDef {
     modes: &[mode_of(
         &[Window::Referendum],
         Actor::ReactingMinion,
-        &[Requirement::AnyPollingStep],
+        &[Requirement::ActorVampire, Requirement::AnyPollingStep],
         &[Effect::LockActor, Effect::ActingAbstains],
     )],
     ..CARD
@@ -2225,6 +2228,7 @@ pub static PACK_TACTICS: CardDef = CardDef {
     delayed_replacement: Some(Until::EndOfAction),
     modes: &[intercept(
         &[
+            Requirement::ActorVampire,
             Requirement::IsBleed,
             Requirement::DirectedAtYou,
             Requirement::InterceptNeeded,
@@ -2743,6 +2747,7 @@ pub static MINOR_IRRITATION: CardDef = CardDef {
         &[Window::ActionBlocked],
         Actor::ReactingMinion,
         &[
+            Requirement::ActorVampire,
             Requirement::MayBeLocked,
             Requirement::ActorHasBlocked,
             Requirement::ActingAllyOrYounger,
@@ -3350,7 +3355,11 @@ pub static VENDETTA: CardDef = CardDef {
     abilities: &[ModeDef {
         target: target(
             TargetKind::Minion,
-            &[Requirement::TargetIsHost, Requirement::NotControlled],
+            &[
+                Requirement::TargetIsHost,
+                Requirement::ActorReady,
+                Requirement::NotControlled,
+            ],
         ),
         ..mode_of(
             &[Window::ActionDeclare],
@@ -4192,7 +4201,7 @@ pub static SURPRISE_INFLUENCE: CardDef = CardDef {
     name: "Surprise Influence",
     modes: &[polling_mode!(
         Actor::ReactingMinion,
-        &[Requirement::PollingStep],
+        &[Requirement::ActorVampire, Requirement::PollingStep],
         &[Effect::AddVotes(2)]
     )],
     ..CARD
@@ -4692,7 +4701,7 @@ pub static SALT_OF_THOTH: CardDef = CardDef {
         &[Window::ReactionDuringAction],
         Actor::ReactingMinion,
         &[
-            Requirement::LockedActor,
+            Requirement::MayBeLocked,
             Requirement::NoBlockAttempt,
             Requirement::DirectedAtYourCard(&[CardFilter::Location]),
         ],

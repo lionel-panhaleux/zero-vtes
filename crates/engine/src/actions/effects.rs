@@ -863,7 +863,13 @@ impl Engine {
                 both = Some((a.acting, blocker, n));
             }
             Effect::DamageActingAndRetainers(n) => with_retainers = Some((a.acting, n)),
-            Effect::BurnBledLibraryPerPoolLost => a.library_per_pool_lost += 1,
+            Effect::BurnBledLibraryPerPoolLost => {
+                if let (Some(prey), n) = (a.bleed_target, a.bleed_target_pool_lost) {
+                    if n > 0 {
+                        self.burn_library_top(prey, n);
+                    }
+                }
+            }
             Effect::DamageBlocker(n) => {
                 if let Some(&b) = a.blocked_by.last() {
                     damaged = Some((b, n));

@@ -1687,21 +1687,14 @@ impl Engine {
                         .iter()
                         .any(|e| matches!(e, Effect::DeclareAction(_)));
                     // "Beast cannot play action cards": every action card —
-                    // action, political action, ally, equipment, retainer
-                    // (owner, 2026-10-09: rules-qa 60.4).
-                    if LIBRARY[card as usize].types.iter().any(|t| {
-                        matches!(
-                            t,
-                            CardType::Action
-                                | CardType::PoliticalAction
-                                | CardType::Ally
-                                | CardType::Equipment
-                                | CardType::Retainer
-                        )
-                    }) && actor.is_some_and(|m| {
-                        st.printed_mod(m, cards::Stat::NoActionCards, Default::default()) > 0
-                            || st.bears(m, cards::Modifier::BearerNoActionCards)
-                    }) {
+                    // action, political action, ally, equipment, retainer,
+                    // power (owner, 2026-10-09: rules-qa 60.4).
+                    if cards::CardFilter::ActionCard.matches(card)
+                        && actor.is_some_and(|m| {
+                            st.printed_mod(m, cards::Stat::NoActionCards, Default::default()) > 0
+                                || st.bears(m, cards::Modifier::BearerNoActionCards)
+                        })
+                    {
                         continue;
                     }
                     // Fantasy World: no card at all; The Eternal Mask: no

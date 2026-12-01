@@ -1701,7 +1701,7 @@ pub(crate) fn going_down(st: &crate::state::GameState, c: &CombatCtx, i: usize) 
     } else {
         resolve_damage_healing(m.blood, d, m.in_torpor, st.heal_per_blood(s.minion))
     };
-    r.wounded || r.burned || s.sent_to_torpor || basilisk_sends(c, i)
+    r.wounded || r.burned || s.sent_to_torpor || s.burned_by_strike || basilisk_sends(c, i)
 }
 
 /// Side `i`'s vampire has an aggravated point pending that would destroy

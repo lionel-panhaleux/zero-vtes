@@ -320,9 +320,9 @@ pub struct ActionCtx {
     /// The action modifiers resolved this action, not canceled: by whom,
     /// the card, its copy and mode (Permanency [chi]).
     pub resolved_modifiers: Vec<(MinionId, u16, crate::copies::CopyId, u8)>,
-    /// Dirty Little Secrets played: a library card burned per pool the
-    /// bleed's target loses to it, for each.
-    pub library_per_pool_lost: u8,
+    /// Pool the bleed's target itself actually lost when the bleed resolved
+    /// (Dirty Little Secrets; LSJ 19970224).
+    pub bleed_target_pool_lost: u8,
     /// Weigh the Heart [AUS][SER]: corruption counters put after
     /// resolution if successful.
     pub corrupt_if_successful: u8,

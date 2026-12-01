@@ -236,8 +236,13 @@ impl Engine {
                     return;
                 }
                 let k = &self.state.cards[c.index()];
+                if let Some(m) = k.body {
+                    if self.state.minions[m.index()].present() {
+                        self.take_control(m, winner, crate::control::ControlTerm::ForGood);
+                    }
+                    return;
+                }
                 let carried = k.host.is_some()
-                    && k.body.is_none()
                     && (self.state.is_retainer(c)
                         || crate::library::LIBRARY[k.card as usize]
                             .types

@@ -1864,6 +1864,7 @@ pub static UNLEASH_THE_HOUNDS: CardDef = CardDef {
             &[
                 Requirement::IsBleed,
                 Requirement::ActorSlave,
+                Requirement::ActorClan("Gargoyle"),
                 Requirement::ActorCryptVampire,
             ],
             &[Effect::BleedPerEnslavingReady],
@@ -3195,7 +3196,10 @@ pub static RITUAL_OF_THE_BITTER_ROSE: CardDef = CardDef {
         // suspended, only combat cards (rules-qa 88.4).
         combat(
             &[Window::ActionAfterDiablerie, Window::CombatEndOfRound],
-            &[Requirement::OpposingVampireBurned],
+            &[
+                Requirement::ActorVampire,
+                Requirement::OpposingVampireBurned,
+            ],
             &[Effect::ReadyVampiresGainBurnedBlood],
         ),
     ],

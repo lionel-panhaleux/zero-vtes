@@ -834,11 +834,11 @@ pub enum Modifier {
     /// one short burning what it has and still blocking (LSJ 19970707).
     BlockersOfHostBurn(u8),
     /// Allies and younger vampires burn n blood or life to attempt to block
-    /// the host (Transcendent Laibon).
-    SmallBlockersOfHostBurn(u8),
+    /// the host when `who` matches (Transcendent Laibon).
+    SmallBlockersOfHostBurn { n: u8, who: Bearer },
     /// Allies and younger vampires burn n blood or life to perform an
-    /// action directed at the host (Transcendent Laibon).
-    SmallTargetersCost(u8),
+    /// action directed at the host when `who` matches (Transcendent Laibon).
+    SmallTargetersCost { n: u8, who: Bearer },
     /// The card burns once its host is not ready or holds fewer than n of
     /// any of these kinds (Transcendent Laibon): `settle_over_capacity`.
     BurnUnlessHostHolds {
@@ -1700,6 +1700,9 @@ pub enum Modifier {
     /// As `RetainerDamage`, only while `who` holds on the host (Razor Bat:
     /// "When the Gargoyle with this retainer is in combat").
     RetainerDamageWhen { n: u8, who: Bearer },
+    /// While in play, this card counts as a master: Discipline card
+    /// (Spontaneous Power).
+    CountsAsMasterDiscipline,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]

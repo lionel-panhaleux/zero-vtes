@@ -1505,16 +1505,16 @@ impl Engine {
                     self.state.gain_blood(h, n);
                 }
             }
-            // Servitor of Irad: its controller draws, then discards down.
+            // Servitor of Irad: its controller may draw n cards, then discard
+            // down to hand size.
             Effect::DrawThenDiscardDown(n) => {
-                let s = self.state.cards[id.index()].controller;
-                for _ in 0..n {
-                    let seat = &mut self.state.seats[s.index()];
-                    if let Some((c, copy)) = seat.library.take_top() {
-                        seat.hand.put(c, copy);
-                        self.offer_redraw(s, c);
-                    }
-                }
+                let c = &self.state.cards[id.index()];
+                self.interrupts.push(Interrupt::MayDrawExtra {
+                    seat: c.controller,
+                    source: crate::draws::DrawSource::Card { card: c.card, n },
+                    replaces: false,
+                    group: 0,
+                });
             }
             other => unreachable!("not a {hook:?} rider effect: {other:?}"),
         }
@@ -1711,15 +1711,17 @@ impl Engine {
     /// `to` takes control of card `id`.
     pub(crate) fn take_card_control(&mut self, id: CardId, to: SeatId) {
         let ci = id.index();
-        // A forced contest with a copy the receiver already controls burns
-        // the incoming copy (spec §1.13.1).
-        let name = LIBRARY[self.state.cards[ci].card as usize].name;
-        let held = self.state.cards.iter().enumerate().any(|(j, o)| {
-            j != ci
-                && o.present()
-                && LIBRARY[o.card as usize].name == name
-                && self.state.card_controller(CardId(j as u32)) == to
-        });
+        // A forced contest with a unique copy the receiver already controls
+        // burns the incoming copy (spec §1.13.1).
+        let lib = &LIBRARY[self.state.cards[ci].card as usize];
+        let unique = lib.labels.contains(&crate::library::Label::Unique);
+        let held = unique
+            && self.state.cards.iter().enumerate().any(|(j, o)| {
+                j != ci
+                    && o.present()
+                    && LIBRARY[o.card as usize].name == lib.name
+                    && self.state.card_controller(CardId(j as u32)) == to
+            });
         if held {
             self.burn_card_in_play(id);
         } else {

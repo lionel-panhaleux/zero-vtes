@@ -1156,7 +1156,14 @@ pub static HUNTING_THE_QUARRY: CardDef = CardDef {
         },
     ],
     abilities: &[ModeDef {
-        target: target(TargetKind::Minion, &[Requirement::TargetIsHost]),
+        target: target(
+            TargetKind::Minion,
+            &[
+                Requirement::TargetIsHost,
+                Requirement::ActorReady,
+                Requirement::NotControlled,
+            ],
+        ),
         ..mode_of(
             &[Window::ActionDeclare],
             Actor::ActingCandidate,

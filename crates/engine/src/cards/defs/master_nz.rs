@@ -1902,11 +1902,7 @@ pub static POWERBASE_MADRID: CardDef = CardDef {
             ..mode_of(
                 &[Window::Referendum],
                 Actor::Controller,
-                &[
-                    Requirement::CardUnlocked,
-                    Requirement::AnyPollingStep,
-                    Requirement::CountersAtLeast(1),
-                ],
+                &[Requirement::CardUnlocked, Requirement::AnyPollingStep],
                 &[Effect::LockSelf, Effect::TargetVotesPerCounter],
             )
         },
@@ -2761,6 +2757,7 @@ pub static SPONTANEOUS_POWER: CardDef = CardDef {
             &[
                 Effect::PutOnTarget,
                 Effect::Layer(Modifier::ChosenDisciplineLevel),
+                Effect::Layer(Modifier::CountsAsMasterDiscipline),
             ],
         )
     }],
@@ -3135,27 +3132,23 @@ pub static PALLID: CardDef = CardDef {
                 ],
             )
         },
-        ModeDef {
-            target: target(
-                TargetKind::Minion,
-                &[Requirement::Controlled, Requirement::TargetVampire],
-            ),
-            ..mode_of(
-                &[Window::ActionStealthIntercept],
-                Actor::Methuselah,
-                &[
-                    Requirement::NotOwnTurn,
-                    Requirement::AnyOf(&[
-                        &[
-                            Requirement::ActingVampire,
-                            Requirement::ActingHoldsNone(Holding::Named("Aye")),
-                        ],
-                        &[Requirement::ActingAllyOf(&[Label::Zombie])],
-                    ]),
-                ],
-                &[Effect::TargetInterceptThisAction(1)],
-            )
-        },
+        mode_of(
+            &[Window::ActionStealthIntercept],
+            Actor::Methuselah,
+            &[
+                Requirement::NotOwnTurn,
+                Requirement::YourAttemptNeedsIntercept,
+                Requirement::AttemptingVampire,
+                Requirement::AnyOf(&[
+                    &[
+                        Requirement::ActingVampire,
+                        Requirement::ActingHoldsNone(Holding::Named("Aye")),
+                    ],
+                    &[Requirement::ActingAllyOf(&[Label::Zombie])],
+                ]),
+            ],
+            &[Effect::AttemptingIntercept(1)],
+        ),
     ],
     ..CARD
 };
@@ -3220,8 +3213,14 @@ pub static TRANSCENDENT_LAIBON: CardDef = CardDef {
             &[],
             &[
                 Effect::PutOnTarget,
-                Effect::Layer(Modifier::SmallBlockersOfHostBurn(1)),
-                Effect::Layer(Modifier::SmallTargetersCost(1)),
+                Effect::Layer(Modifier::SmallBlockersOfHostBurn {
+                    n: 1,
+                    who: Bearer::Sect(Sect::Laibon),
+                }),
+                Effect::Layer(Modifier::SmallTargetersCost {
+                    n: 1,
+                    who: Bearer::Sect(Sect::Laibon),
+                }),
                 Effect::Layer(Modifier::BurnUnlessHostHolds {
                     held: ORUN_AND_AYE,
                     n: 3,
@@ -3232,7 +3231,7 @@ pub static TRANSCENDENT_LAIBON: CardDef = CardDef {
     riders: &[Rider {
         hook: Hook::UnlockPhase,
         scope: RiderScope::Controller,
-        requires: &[],
+        requires: &[Requirement::HostSect(Sect::Laibon)],
         effects: &[Effect::AddHostBlood(1)],
     }],
     ..CARD
@@ -6926,7 +6925,11 @@ pub static UNACCEPTABLE_APPEARANCE: CardDef = CardDef {
         ModeDef {
             target: target(
                 TargetKind::Minion,
-                &[Requirement::TargetIsHost, Requirement::NotControlled],
+                &[
+                    Requirement::TargetIsHost,
+                    Requirement::ActorReady,
+                    Requirement::NotControlled,
+                ],
             ),
             ..mode_of(
                 &[Window::ActionDeclare],
@@ -7043,7 +7046,10 @@ pub static PERE_LACHAISE: CardDef = CardDef {
             &[Window::MasterPhase],
             Actor::Controller,
             &[Requirement::MasterPhaseActionLeft],
-            &[Effect::SpendMasterPhaseAction, Effect::AddCounter(1)],
+            &[
+                Effect::SpendMasterPhaseAction,
+                Effect::AddCounterIfHeldVampire(1),
+            ],
         ),
         BURN_ACTION,
     ],

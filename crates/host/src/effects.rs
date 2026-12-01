@@ -405,7 +405,7 @@ fn add(e: &E, w: Whom, when: Option<When>, out: &mut Vec<Effect>) {
         E::ReduceBleedX => push(x(n(K::Bleed, -1))),
         E::RemoveCounter(v) => push(on(n(K::Counters, -i(v)), On::Card)),
         E::RemoveCountersX => push(x(on(n(K::Counters, -1), On::Card))),
-        E::AddCounter(v) => push(on(n(K::Counters, i(v)), On::Card)),
+        E::AddCounter(v) | E::AddCounterIfHeldVampire(v) => push(on(n(K::Counters, i(v)), On::Card)),
         E::AddCountersPerX(v) => push(x(on(n(K::Counters, i(v)), On::Card))),
         E::AddCounterBelow(_) => push(on(n(K::Counters, 1), On::Card)),
         E::PoolToCounterPlusBank { pool, .. } => {

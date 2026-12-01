@@ -417,6 +417,9 @@ pub enum Effect {
     AshCardToLibraryBottom,
     /// Add n counters to this card in play (Dreams of the Sphinx).
     AddCounter(u8),
+    /// Add n counters to this card only if it holds a face-down vampire (Père
+    /// Lachaise, France; empty is a legal no-op per rules-qa 128.70).
+    AddCounterIfHeldVampire(u8),
     /// Burn this card once it carries n counters, checked as the ability
     /// or the burn action granted resolves (Dreams of the Sphinx, Pulled
     /// Fangs).
@@ -4254,8 +4257,8 @@ pub enum Effect {
     /// retainer on it at once (Bloodstorm of Chorazin; LSJ 20090617-2:
     /// Ilomba's order its controller's).
     DamageActingAndRetainers(u8),
-    /// The bleed resolving, its target burns a library card for each pool
-    /// it actually lost to it (Dirty Little Secrets; LSJ 19970224).
+    /// After a successful bleed resolves, its target burns a library card for
+    /// each pool it actually lost to it (Dirty Little Secrets; LSJ 19970224).
     BurnBledLibraryPerPoolLost,
     /// The player gains the Edge (Esteem; Sargon's optional gain).
     GainEdgeAsPlayed,

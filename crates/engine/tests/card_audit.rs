@@ -1294,3 +1294,506 @@ fn wave1_waters_of_duat_concoction_lost_in_translation_and_path_of_tears() {
         });
     }
 }
+
+#[test]
+fn wave2_rush_ready_and_not_controlled() {
+    // 1. Hunting the Quarry: cannot rush a torpid host or a controlled host.
+    {
+        let mut e = game(2);
+        let hunter = e.add_minion(SeatId(0), textless(|_| true, 0), 4, false);
+        let torpid_enemy = e.add_minion(SeatId(1), textless(|_| true, 1), 4, true);
+        let own_host = e.add_minion(SeatId(0), textless(|_| true, 2), 4, false);
+        let hq1 = in_play(&mut e, 0, "Hunting the Quarry", Some(torpid_enemy));
+        let hq2 = in_play(&mut e, 0, "Hunting the Quarry", Some(own_host));
+        let req = until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+        assert!(uses(&req, hq1.0).is_empty(), "cannot rush torpid host");
+        assert!(uses(&req, hq2.0).is_empty(), "cannot rush controlled host");
+        let _ = hunter;
+    }
+
+    // 2. Unacceptable Appearance / Vendetta: cannot rush a torpid host.
+    {
+        let mut e = game(2);
+        let _nos = e.add_minion(
+            SeatId(0),
+            textless(|c| c.clan == "Nosferatu antitribu", 0),
+            4,
+            false,
+        );
+        let _bru = e.add_minion(
+            SeatId(0),
+            textless(|c| c.clan == "Brujah antitribu", 0),
+            4,
+            false,
+        );
+        let torpid = e.add_minion(SeatId(1), textless(|_| true, 0), 4, true);
+        let ua = in_play(&mut e, 0, "Unacceptable Appearance", Some(torpid));
+        let vd = in_play(&mut e, 0, "Vendetta", Some(torpid));
+        let req = until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+        assert!(uses(&req, ua.0).is_empty());
+        assert!(uses(&req, vd.0).is_empty());
+    }
+}
+
+#[test]
+fn wave2_vampire_only_actors_and_live_clan_sect() {
+    // 1. Abomination / The Becoming / Surprise Influence / Pack Tactics / Minor
+    // Irritation:
+    //    allies cannot play them even with Shard + Edge.
+    {
+        let mut e = game(2);
+        let ally = e.add_ally(SeatId(0), find_library("Political Ally"));
+        e.state.minions[ally.index()].entered_at = 0;
+        let wolf = e.add_ally(SeatId(0), find_library("Black Spiral Buddy"));
+        e.state.minions[wolf.index()].entered_at = 0;
+        e.add_minion(SeatId(1), textless(|_| true, 0), 4, false);
+        in_play(&mut e, 0, "Shard, London, The", None);
+        e.state.seats[0].has_edge = true;
+        hand(&mut e, 0, &["Abomination", "Becoming, The"]);
+        let req = until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+        assert!(
+            !req.options.iter().any(
+                |o| matches!(o, Choice::Play { actor: Some(m), .. } if *m == ally || *m == wolf)
+            ),
+            "Allies must not be offered Abomination or The Becoming"
+        );
+    }
+    {
+        let mut e = game(2);
+        let caller = e.add_minion(SeatId(0), textless(|_| true, 0), 4, false);
+        let ally = e.add_ally(SeatId(1), find_library("Political Ally"));
+        in_play(&mut e, 1, "Shard, London, The", None);
+        e.state.seats[1].has_edge = true;
+        hand(&mut e, 0, &["Kine Resources Contested"]);
+        hand(&mut e, 1, &["Surprise Influence", "Irregular Protocol"]);
+        until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+        pick(&mut e, play(0, 0, caller));
+        to_referendum(&mut e);
+        never_offered_where(
+            &mut e,
+            SeatId(1),
+            WindowLabel::MinionPhase,
+            |o| matches!(o, Choice::Play { actor: Some(m), .. } if *m == ally),
+        );
+    }
+
+    // 2. Visionquest: no +1 capacity, +1 spi lost when clan changes away from
+    // Ahrimane.
+    {
+        let mut e = game(2);
+        let ahr = e.add_minion(
+            SeatId(0),
+            fixture_vampire(|c| c.clan == "Ahrimane", 0),
+            5,
+            false,
+        );
+        e.add_minion(SeatId(1), textless(|_| true, 0), 4, false);
+        let base_cap = e.state.capacity_of(ahr).expect("cap");
+        let base_spi = e.state.discipline_level(ahr, "spi");
+        in_play(&mut e, 0, "Visionquest", Some(ahr));
+        assert_eq!(
+            e.state.capacity_of(ahr).expect("cap"),
+            base_cap,
+            "Visionquest must not increase capacity"
+        );
+        assert_eq!(e.state.discipline_level(ahr, "spi"), (base_spi + 1).min(2));
+        e.state.minions[ahr.index()]
+            .clan_overrides
+            .0
+            .push(("Brujah", zvtes::state::CardId(u32::MAX)));
+        assert_eq!(
+            e.state.discipline_level(ahr, "spi"),
+            base_spi,
+            "Visionquest +1 spi must stop when clan ceases to be Ahrimane"
+        );
+    }
+
+    // 3. Transcendent Laibon: stops granting blood & tolls when host ceases to
+    // be Laibon.
+    {
+        let mut e = game(2);
+        let laib = e.add_minion(
+            SeatId(0),
+            fixture_vampire(|c| c.sect == Some(Sect::Laibon), 0),
+            4,
+            false,
+        );
+        let ally = e.add_ally(SeatId(1), find_library("Political Ally"));
+        for _ in 0..3 {
+            in_play(&mut e, 0, "Aye", Some(laib));
+            in_play(&mut e, 0, "Orun", Some(laib));
+        }
+        in_play(&mut e, 0, "Transcendent Laibon", Some(laib));
+        assert_eq!(e.state.small_blockers_of_burn(laib, ally), 1);
+        assert_eq!(e.state.small_targeters_cost(laib, ally), 1);
+        e.state.minions[laib.index()].sect_override = Some(Sect::Anarch);
+        assert_eq!(e.state.small_blockers_of_burn(laib, ally), 0);
+        assert_eq!(e.state.small_targeters_cost(laib, ally), 0);
+    }
+
+    // 4. Anarch Manifesto, An: does not carry Label::RequiresAnarch.
+    {
+        let card = find_library("Anarch Manifesto, An");
+        assert!(
+            !zvtes::library::LIBRARY[card as usize]
+                .labels
+                .contains(&zvtes::library::Label::RequiresAnarch),
+            "Anarch Manifesto, An must not have Label::RequiresAnarch"
+        );
+    }
+}
+
+#[test]
+fn wave2_targets_locks_limits_and_unique_bestial() {
+    // 1. Powerbase: Madrid usable at 0 counters (legal no-op, D14).
+    {
+        let mut e = game(2);
+        let caller = e.add_minion(
+            SeatId(0),
+            fixture_vampire(
+                |c| c.sect == Some(Sect::Sabbat) && c.title != Title::None,
+                0,
+            ),
+            6,
+            false,
+        );
+        e.add_minion(SeatId(1), textless(|_| true, 0), 4, false);
+        let pm = in_play(&mut e, 0, "Powerbase: Madrid", None);
+        hand(&mut e, 0, &["Kine Resources Contested"]);
+        until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+        pick(&mut e, play(0, 0, caller));
+        let use_zero = Choice::UseAbility {
+            source: AbilitySource::Card(pm),
+            ability: 1,
+            actor: None,
+            target: Target::Minion(caller),
+        };
+        let req = offering(&mut e, use_zero);
+        assert_eq!(req.window, WindowLabel::ReferendumPolling);
+    }
+
+    // 2. The Art of Pain & Joseph Pander: unaddressed targets include opposing
+    // vampires (D11).
+    {
+        let mut e = game(2);
+        e.add_minion(
+            SeatId(0),
+            textless(|c| c.clan == "Toreador antitribu", 0),
+            4,
+            false,
+        );
+        let opp_tor = e.add_minion(
+            SeatId(1),
+            textless(|c| c.clan == "Toreador antitribu", 1),
+            4,
+            false,
+        );
+        let opp_pan = e.add_minion(SeatId(1), textless(|c| c.clan == "Pander", 0), 4, false);
+        let jp = in_play(&mut e, 0, "Joseph Pander", None);
+        hand(&mut e, 0, &["Art of Pain, The"]);
+        let req = until(&mut e, SeatId(0), WindowLabel::MasterPhase);
+        assert!(
+            req.options.contains(&Choice::Play {
+                card: 0,
+                mode: 0,
+                actor: None,
+                target: Target::Minion(opp_tor),
+            }),
+            "The Art of Pain must allow targeting opposing Toreador antitribu"
+        );
+        assert!(
+            req.options.contains(&Choice::UseAbility {
+                source: AbilitySource::Card(jp),
+                ability: 1,
+                actor: None,
+                target: Target::Minion(opp_pan),
+            }),
+            "Joseph Pander must allow choosing an opposing Pander"
+        );
+    }
+
+    // 3. Salt of Thoth: usable by an UNLOCKED Tremere (MayBeLocked, not
+    // LockedActor).
+    {
+        let mut e = game(2);
+        let atk = e.add_minion(SeatId(0), textless(|_| true, 0), 4, false);
+        let trem = e.add_minion(SeatId(1), textless(|c| c.clan == "Tremere", 0), 4, false);
+        let loc = in_play(&mut e, 1, "Haven Uncovered", None);
+        let _ = loc;
+        // Direct an action at Seat 1's location (Powerbase: Montreal steal
+        // action).
+        let pb = in_play(&mut e, 1, "Powerbase: Montreal", None);
+        hand(&mut e, 1, &["Salt of Thoth"]);
+        until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+        pick(
+            &mut e,
+            Choice::UseAbility {
+                source: AbilitySource::Card(pb),
+                ability: 1,
+                actor: Some(atk),
+                target: Target::None,
+            },
+        );
+        let salt = play(0, 0, trem);
+        let req = offering(&mut e, salt);
+        assert_eq!(req.seat, SeatId(1));
+    }
+
+    // 4. Vivienne Géroux: non-controller cannot activate her give-away ability.
+    {
+        let mut e = game(2);
+        let _v0 = e.add_minion(SeatId(0), textless(|_| true, 0), 4, false);
+        let viv = e.add_ally(SeatId(1), find_library("Vivienne Géroux"));
+        let viv_card = zvtes::state::CardId(
+            e.state
+                .cards
+                .iter()
+                .position(|c| c.body == Some(viv))
+                .expect("viv card") as u32,
+        );
+        let req = until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+        assert!(
+            !req.options.iter().any(|o| matches!(
+                o,
+                Choice::UseAbility {
+                    source: AbilitySource::Card(c),
+                    ability: 0,
+                    ..
+                } if *c == viv_card
+            )),
+            "Non-controller must not be offered Vivienne Géroux's give-away ability"
+        );
+    }
+
+    // 5. Nosferatu Bestial: created vampire is unique (is_unique_minion ==
+    // true).
+    {
+        let mut e = game(2);
+        let nos = e.add_minion(SeatId(0), textless(|c| c.clan == "Nosferatu", 0), 5, false);
+        e.add_minion(SeatId(1), textless(|_| true, 0), 4, false);
+        for seat in &mut e.state.seats {
+            seat.library.extend([find_library("Blood Doll"); 6]);
+        }
+        hand(&mut e, 0, &["Nosferatu Bestial"]);
+        until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+        pick(&mut e, play(0, 0, nos));
+        until(&mut e, SeatId(0), WindowLabel::DiscardPhase);
+        let bestial = e
+            .state
+            .minions_of(SeatId(0))
+            .find(|&m| m != nos)
+            .expect("Nosferatu Bestial in play");
+        assert!(
+            e.state.is_unique_minion(bestial),
+            "Nosferatu Bestial must be a unique minion"
+        );
+    }
+}
+
+#[test]
+fn wave2_spontaneous_power_servitor_victim_pere_lachaise_and_mta() {
+    // 1. Spontaneous Power matches CardFilter::Labeled(Master, Discipline) in
+    // play.
+    {
+        let mut e = game(2);
+        let v = e.add_minion(SeatId(0), textless(|_| true, 0), 4, false);
+        e.add_minion(SeatId(1), textless(|_| true, 1), 4, false);
+        let sp = in_play(&mut e, 0, "Spontaneous Power", Some(v));
+        assert!(
+            e.state.card_in_play_matches(
+                sp,
+                zvtes::cards::CardFilter::Labeled(
+                    zvtes::library::CardType::Master,
+                    zvtes::library::Label::Discipline,
+                ),
+            ),
+            "In-play Spontaneous Power must match CardFilter::Labeled(Master, Discipline)"
+        );
+    }
+
+    // 2. Servitor of Irad: declining Choice::Pass draws 0 cards.
+    {
+        let mut e = game(2);
+        let a = e.add_minion(SeatId(0), textless(|_| true, 0), 4, false);
+        e.add_minion(SeatId(1), textless(|_| true, 1), 4, false);
+        in_play(&mut e, 0, "Servitor of Irad", Some(a));
+        for _ in 0..10 {
+            e.state.seats[0].library.push(find_library("Blood Doll"));
+        }
+        hand(&mut e, 0, &["Fueled by Heart's Blood"]);
+        until(&mut e, SeatId(0), WindowLabel::DiscardPhase);
+        let lib_before = e.state.seats[0].library.len();
+        pick(
+            &mut e,
+            Choice::Play {
+                card: 0,
+                mode: 0,
+                actor: None,
+                target: Target::None,
+            },
+        );
+        let req = request(&mut e);
+        assert_eq!(req.window, WindowLabel::Draw);
+        assert!(req.options.contains(&Choice::Pass));
+        assert!(req.options.contains(&Choice::DrawLibrary));
+        pick(&mut e, Choice::Pass);
+        assert_eq!(
+            e.state.seats[0].library.len(),
+            lib_before,
+            "Declining Servitor of Irad must draw 0 cards"
+        );
+    }
+
+    // 3. Victim of Habit: can name and remove a burned crypt card from prey's
+    // ash_crypt.
+    {
+        let mut e = game(2);
+        let act = e.add_minion(SeatId(0), textless(|_| true, 0), 5, false);
+        e.add_minion(SeatId(1), textless(|_| true, 1), 5, false);
+        let crypt_c = textless(|_| true, 2);
+        let crypt_other = textless(|_| true, 3);
+        for _ in 0..3 {
+            e.state.seats[1].ash_crypt.push(crypt_c);
+        }
+        e.state.seats[1].ash_crypt.push(crypt_other);
+        hand(&mut e, 0, &["Victim of Habit"]);
+        until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+        pick(&mut e, play(0, 0, act));
+        let req = request(&mut e);
+        assert!(
+            req.options.contains(&Choice::AshVampire(crypt_c)),
+            "Victim of Habit must offer burned crypt cards in prey's ash heap"
+        );
+        pick(&mut e, Choice::AshVampire(crypt_c));
+        let pool_before = e.state.seats[1].pool;
+        let vh = until(&mut e, SeatId(0), WindowLabel::UnlockAbilities);
+        let use_vh = vh
+            .options
+            .iter()
+            .find(|o| matches!(o, Choice::UseAbility { .. }))
+            .copied()
+            .expect("Victim of Habit unlock ability");
+        pick(&mut e, use_vh);
+        assert_eq!(e.state.seats[1].ash_crypt.to_cards(), [crypt_other]);
+        assert_eq!(e.state.seats[1].pool, pool_before - 1);
+    }
+
+    // 4. Père Lachaise, France: empty card stays a legal no-op without adding
+    // phantom counters.
+    {
+        let mut e = game(2);
+        e.add_minion(SeatId(0), textless(|_| true, 0), 4, false);
+        e.add_minion(SeatId(1), textless(|_| true, 1), 4, false);
+        let pl = in_play(&mut e, 0, "Père Lachaise, France", None);
+        until(&mut e, SeatId(0), WindowLabel::MasterPhase);
+        pick(
+            &mut e,
+            Choice::UseAbility {
+                source: AbilitySource::Card(pl),
+                ability: 0,
+                actor: None,
+                target: Target::None,
+            },
+        );
+        assert_eq!(
+            e.state.cards[pl.index()].counters,
+            0,
+            "Empty Père Lachaise must not gain phantom counters"
+        );
+    }
+
+    // 5. Malkavian Time Auction: can choose a controlled Imbued.
+    {
+        let mut e = game(2);
+        e.add_minion(SeatId(0), textless(|c| c.clan == "Malkavian", 0), 4, false);
+        let imb_card = CRYPT.iter().position(|c| c.imbued).expect("imbued") as u16;
+        let imb = e.add_minion(SeatId(0), imb_card, 3, false);
+        e.add_minion(SeatId(1), textless(|_| true, 0), 4, false);
+        hand(&mut e, 0, &["Malkavian Time Auction"]);
+        let req = until(&mut e, SeatId(0), WindowLabel::MasterPhase);
+        assert!(
+            req.options.contains(&Choice::Play {
+                card: 0,
+                mode: 0,
+                actor: None,
+                target: Target::Minion(imb),
+            }),
+            "Malkavian Time Auction must allow choosing a controlled Imbued"
+        );
+    }
+}
+
+#[test]
+fn wave2_invoke_poison_glands_burns_imbued_and_mundane_cancels_virtue() {
+    // 1. Invoke Poison Glands [ABO]: burns an opposing Imbued (ash_crypt), not
+    // incapacitates.
+    {
+        let mut e = game(2);
+        let atk = e.add_minion(SeatId(0), vampire_with("ABO", 0), 6, false);
+        let imb_card = CRYPT.iter().position(|c| c.imbued).expect("imbued") as u16;
+        let imb = e.add_minion(SeatId(1), imb_card, 3, false);
+        for seat in &mut e.state.seats {
+            seat.library.extend([find_library("Blood Doll"); 6]);
+        }
+        hand(&mut e, 0, &["Invoke Poison Glands"]);
+        start_combat(&mut e, atk, imb);
+        until(&mut e, SeatId(0), WindowLabel::CombatStrike);
+        pick(&mut e, play(0, 2, atk));
+        until(&mut e, SeatId(0), WindowLabel::DiscardPhase);
+        assert!(
+            !e.state.minions[imb.index()].in_play,
+            "Invoke Poison Glands [ABO] must burn the opposing Imbued, not incapacitate it"
+        );
+        assert!(e.state.seats[1].ash_crypt.contains(&imb_card));
+    }
+
+    // 2. Mundane: can cancel a Virtue action card (Bond [inn]) and a Discipline
+    // PoliticalAction.
+    {
+        let mut e = game(2);
+        let imb_card = CRYPT
+            .iter()
+            .position(|c| c.imbued && c.disciplines.iter().any(|d| d.eq_ignore_ascii_case("inn")))
+            .expect("inn imbued") as u16;
+        let imb = e.add_minion(SeatId(0), imb_card, 3, false);
+        e.add_minion(SeatId(1), textless(|_| true, 0), 4, false);
+        hand(&mut e, 0, &["Hide"]);
+        hand(&mut e, 1, &["Mundane"]);
+        until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+        pick(&mut e, play(0, 0, imb));
+        let req = request(&mut e);
+        assert_eq!(req.seat, SeatId(1));
+        assert_eq!(req.window, WindowLabel::CardAsPlayed);
+        assert!(
+            req.options
+                .iter()
+                .any(|o| matches!(o, Choice::Play { mode: 1, .. })),
+            "Mundane must cancel an Imbued Virtue Power action card (Hide)"
+        );
+    }
+
+    // 3. Dirty Little Secrets: not offered before bleed resolves, offered in
+    // ActionAfterResolution.
+    {
+        let mut e = game(2);
+        let nos = e.add_minion(
+            SeatId(0),
+            textless(|c| c.clan == "Nosferatu antitribu", 0),
+            4,
+            false,
+        );
+        e.add_minion(SeatId(1), textless(|_| true, 0), 4, false);
+        for _ in 0..5 {
+            e.state.seats[1].library.push(find_library("Blood Doll"));
+        }
+        hand(&mut e, 0, &["Dirty Little Secrets"]);
+        until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+        pick(&mut e, bleed(nos));
+        let req = offering(&mut e, play(0, 0, nos));
+        assert_eq!(
+            req.window,
+            WindowLabel::ActionAfterResolution,
+            "Dirty Little Secrets must open only in ActionAfterResolution"
+        );
+    }
+}

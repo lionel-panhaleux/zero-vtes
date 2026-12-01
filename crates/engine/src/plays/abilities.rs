@@ -2211,6 +2211,7 @@ impl Engine {
                 Effect::DeclareAction(_)
                 | Effect::DirectedAtSourceController
                 | Effect::LockSelf
+                | Effect::SpendMasterPhaseAction
                 | Effect::RemoveCounter(_)
                 | Effect::RemoveCountersX
                 | Effect::HostBurnBlood(_)
@@ -2232,11 +2233,13 @@ impl Engine {
                     nil = true
                 }
                 Effect::RemoveAllSourceCounters if no_counters => nil = true,
-                Effect::AddVotes(_) if voter(user()) => nil = true,
-                Effect::AddVotesX if voter(target_minion.or_else(user)) => nil = true,
-                Effect::TargetVotesPerCounter | Effect::TargetVotes(_) if voter(target_minion) => {
+                Effect::AddCounterIfHeldVampire(_) if matches!(source, AbilitySource::Card(id) if st.cards[id.index()].held_vampire.is_none()) => {
                     nil = true
                 }
+                Effect::AddVotes(_) if voter(user()) => nil = true,
+                Effect::AddVotesX if voter(target_minion.or_else(user)) => nil = true,
+                Effect::TargetVotesPerCounter if no_counters || voter(target_minion) => nil = true,
+                Effect::TargetVotes(_) if voter(target_minion) => nil = true,
                 // Its stealth applied only if needed (ANK 20231031): early,
                 // the reveal gains nothing (Gathii).
                 Effect::RevealTopCard { stealth, .. }
@@ -3368,6 +3371,12 @@ impl Engine {
                     );
                 }
                 Effect::AddCounter(n) => self.state.cards[source.card().index()].counters += n,
+                Effect::AddCounterIfHeldVampire(n) => {
+                    let c = &mut self.state.cards[source.card().index()];
+                    if c.held_vampire.is_some() {
+                        c.counters += n;
+                    }
+                }
                 Effect::BurnSelfAtCounters(n) => {
                     if self.state.cards[source.card().index()].counters >= n {
                         self.burn_card_in_play(source.card());
@@ -3440,8 +3449,8 @@ impl Engine {
                     let c = source.card();
                     let me = self.state.card_controller(c);
                     let prey = self.state.prey(me);
+                    let mut removed = 0;
                     if let Some(named) = self.state.cards[c.index()].named.0 {
-                        let mut removed = 0;
                         while removed < copies {
                             let ps = &mut self.state.seats[prey.index()];
                             let Some(i) = ps.ash.iter().position(|&x| x == named) else {
@@ -3451,11 +3460,26 @@ impl Engine {
                             ps.removed.put(card, copy);
                             removed += 1;
                         }
-                        if removed == copies {
-                            let mut loss = vec![0; self.state.seats.len()];
-                            loss[prey.index()] = pool as i32;
-                            self.burn_pool_batch(&loss);
+                    } else if let Some(named_crypt) = self.state.cards[c.index()].chosen_crypt {
+                        let name = crate::crypt::CRYPT[named_crypt as usize].name;
+                        while removed < copies {
+                            let ps = &mut self.state.seats[prey.index()];
+                            let Some(i) = ps
+                                .ash_crypt
+                                .iter()
+                                .position(|&x| crate::crypt::CRYPT[x as usize].name == name)
+                            else {
+                                break;
+                            };
+                            let (card, copy) = ps.ash_crypt.take(i);
+                            ps.removed_crypt.put(card, copy);
+                            removed += 1;
                         }
+                    }
+                    if removed == copies {
+                        let mut loss = vec![0; self.state.seats.len()];
+                        loss[prey.index()] = pool as i32;
+                        self.burn_pool_batch(&loss);
                     }
                 }
                 Effect::BloodPerHostage => {

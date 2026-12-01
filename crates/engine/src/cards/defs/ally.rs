@@ -1623,7 +1623,7 @@ pub static VIVIENNE_GEROUX: CardDef = CardDef {
             ..mode_of(
                 &[Window::ActionDeclare],
                 Actor::ActingCandidate,
-                &[Requirement::ActorVampire],
+                &[Requirement::ActorVampire, Requirement::YouControlThisCard],
                 &[
                     Effect::DeclareAction(ActionKind::Ability),
                     Effect::TargetSeatTakesSourceAlly,
@@ -2670,17 +2670,20 @@ pub static BLACK_SPIRAL_BUDDY: CardDef = CardDef {
 pub static POLITICAL_ANTAGONIST: CardDef = CardDef {
     name: "Political Antagonist",
     modes: &[recruit(&[Effect::DeclareAction(ActionKind::Recruit)])],
-    abilities: &[mode_of(
-        &[Window::ActionStealthIntercept],
-        Actor::Host,
-        &[
-            Requirement::CardUnlocked,
-            Requirement::IsPolitical,
-            Requirement::AnyAttemptNeedsIntercept,
-            Requirement::AttemptingClan("Ventrue antitribu"),
-        ],
-        &[Effect::LockSelf, Effect::AttemptingIntercept(1)],
-    )],
+    abilities: &[ModeDef {
+        limit: Some(Limit::PerActionCard),
+        ..mode_of(
+            &[Window::ActionStealthIntercept],
+            Actor::Host,
+            &[
+                Requirement::CardUnlocked,
+                Requirement::IsPolitical,
+                Requirement::AnyAttemptNeedsIntercept,
+                Requirement::AttemptingClan("Ventrue antitribu"),
+            ],
+            &[Effect::LockSelf, Effect::AttemptingIntercept(1)],
+        )
+    }],
     ..CARD
 };
 

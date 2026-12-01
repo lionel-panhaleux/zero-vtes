@@ -3355,10 +3355,10 @@ fn dirty_little_secrets_burns_a_library_card_per_pool_bled() {
             hand(&mut e, 2, &["Major Boon"]);
         }
         pick(&mut e, bleed(a));
-        pick_when(&mut e, play(0, 0, a));
         if boon {
             pick_when(&mut e, master_play(0));
         }
+        pick_when(&mut e, play(0, 0, a));
         until(&mut e, SeatId(0), WindowLabel::MinionPhase);
         let lib = e.state.seats[1].library.len();
         if boon {
@@ -5332,7 +5332,6 @@ fn dirty_little_secrets_follows_a_redirected_bleed() {
     let lib1 = e.state.seats[1].library.len();
     hand(&mut e, 0, &["Dirty Little Secrets"]);
     pick(&mut e, bleed(a));
-    pick_when(&mut e, play(0, 0, a));
     pick_when(
         &mut e,
         Choice::Play {
@@ -5342,6 +5341,7 @@ fn dirty_little_secrets_follows_a_redirected_bleed() {
             target: Target::Seat(SeatId(2)),
         },
     );
+    pick_when(&mut e, play(0, 0, a));
     until(&mut e, SeatId(0), WindowLabel::MinionPhase);
     assert_eq!(pool(&e)[2], 8);
     assert_eq!(e.state.seats[2].library.len(), 3);

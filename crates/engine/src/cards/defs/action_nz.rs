@@ -2112,7 +2112,7 @@ pub static NOSFERATU_BESTIAL: CardDef = CardDef {
                     capacity: 2,
                     disciplines: &["ani"],
                     blood_cursed: false,
-                    unique: false,
+                    unique: true,
                 },
             },
             Effect::Layer(Modifier::OnlyActions(&[ActionKind::Hunt])),
@@ -2658,7 +2658,6 @@ pub static PRAETORIAN_BACKER: CardDef = CardDef {
         target(
             TargetKind::Minion,
             &[
-                Requirement::ActorReady,
                 Requirement::TargetSect(Sect::Sabbat),
                 Requirement::TargetNotBlackHand,
                 Requirement::TargetCapacityAtLeast(7),
@@ -3554,7 +3553,10 @@ pub static VISIONQUEST: CardDef = CardDef {
             Effect::AddStealth(1),
             Effect::IfBlocks(BlockRider::SkipNextUnlock),
             Effect::PutOnActor,
-            Effect::Layer(Modifier::DisciplineLevel("spi")),
+            Effect::Layer(Modifier::BearerClanDisciplineLevel {
+                clan: "Ahrimane",
+                discipline: "spi",
+            }),
         ],
     )],
     ..CARD
@@ -3837,7 +3839,7 @@ pub static VICTIM_OF_HABIT: CardDef = CardDef {
     modes: &[ModeDef {
         terms: Some(Terms::PreyAshCard),
         ..action_at(
-            &[Requirement::PreyAshNotEmpty],
+            &[Requirement::PreyAshAnyNotEmpty],
             None,
             &[
                 Effect::DeclareAction(ActionKind::Card),

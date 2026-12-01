@@ -3238,7 +3238,9 @@ fn ian_forestal_plays_a_missing_discipline_at_basic() {
 
 /// Ian Forestal: "Each Master: Discipline card placed on him gives him the
 /// superior level": Celerity (a master: Discipline card) superior on him;
-/// Blooding by the Code ("Master." only, a Valeren level) the basic level.
+/// Blooding by the Code ("Master." only, a Valeren level for a Salubri
+/// antitribu) the basic level once Ian is Salubri antitribu (and 0 otherwise,
+/// D31).
 #[test]
 fn ian_forestal_reads_only_master_discipline_cards() {
     let mut e = game(2);
@@ -3247,6 +3249,11 @@ fn ian_forestal_reads_only_master_discipline_cards() {
     in_play(&mut e, 0, "Celerity", Some(i));
     in_play(&mut e, 0, "Blooding by the Code", Some(i));
     assert_eq!(e.state.discipline_level(i, "cel"), 2);
+    assert_eq!(e.state.discipline_level(i, "val"), 0);
+    e.state.minions[i.index()]
+        .clan_overrides
+        .0
+        .push(("Salubri antitribu", zvtes::state::CardId(u32::MAX)));
     assert_eq!(e.state.discipline_level(i, "val"), 1);
 }
 

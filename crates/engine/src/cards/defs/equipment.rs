@@ -2182,7 +2182,11 @@ pub static HIGHWAY_HAVEN_RV: CardDef = CardDef {
     abilities: &[ModeDef {
         target: target(
             TargetKind::Minion,
-            &[Requirement::TargetIsHost, Requirement::NotControlled],
+            &[
+                Requirement::TargetIsHost,
+                Requirement::ActorReady,
+                Requirement::NotControlled,
+            ],
         ),
         ..mode_of(
             &[Window::ActionDeclare],

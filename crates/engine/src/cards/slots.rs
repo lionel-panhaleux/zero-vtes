@@ -311,6 +311,7 @@ impl Requirement {
             | R::UncontrolledAtLeast(..)
             | R::OwnAshNotEmpty
             | R::PreyAshNotEmpty
+            | R::PreyAshAnyNotEmpty
             | R::NoGreatBeastControlled
             | R::ManeuverToClose
             | R::ManeuverToLong
@@ -526,6 +527,7 @@ impl Requirement {
             | R::TargetLacksActorSuperior
             | R::NotGehennaImmune
             | R::TargetVampire
+            | R::TargetHasNoCardInPlay
             | R::TargetMonster
             | R::TargetConvictionUnplayed
             | R::TargetEnteredSinceYourLastMinionPhase
@@ -751,6 +753,7 @@ impl Requirement {
             | R::ActionDirected
             | R::PlayedByOtherMinion
             | R::PlayedRequiresAnyDiscipline
+            | R::PlayedRequiresAnyDisciplineOrVirtue
             | R::PlayedCard(..)
             | R::PlayedByMinionWithout(..)
             | R::ActorUntitled
@@ -782,7 +785,9 @@ impl Requirement {
             R::ActionNotEnteringCombat => &[S::Printed],
             R::HostMayReactLocked => &[S::Engine(Site::AbilityGate)],
             R::HostMayReact => &[S::Engine(Site::AbilityGate)],
-            R::HostClan(..) | R::HostDiscipline(..) | R::HostReady => &[S::Card, S::Host],
+            R::HostClan(..) | R::HostSect(..) | R::HostDiscipline(..) | R::HostReady => {
+                &[S::Card, S::Host]
+            }
             R::ActorHasDiscipline(..) => &[S::Printed, S::Card, S::Play],
             R::CountersAtLeast(..) => &[S::Card, S::Rider, S::Engine(Site::AbilityGateCard)],
             R::CountersAtMost(..) => &[S::Card, S::Rider, S::Engine(Site::AbilityGateCard)],

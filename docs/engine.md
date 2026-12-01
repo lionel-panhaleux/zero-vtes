@@ -279,11 +279,13 @@ variant exhaustively.
   never calls `place_held`, and deferred `place_held` effects sit only on
   cards whose printed text carries a deferred trigger (`rules-qa 21.1, 47.1`).
 - `trifles_match_printed_text`, `usable_by_locked_allows_locked_actor`,
-  `enters_play_in_influence_phase_is_gated`, and
-  `vampire_only_bearer_modifiers_check_vampire` (`tests/lint.rs`): master
+  `enters_play_in_influence_phase_is_gated`,
+  `vampire_only_bearer_modifiers_check_vampire`, and
+  `library_enter_combat_targets_require_ready` (`tests/lint.rs`): master
   trifle flags, "Usable by a locked" permissions, influence-phase `EntersPlay`
-  riders, and vampire-only retainer/equipment bearer modifiers match each
-  definition's quoted card text.
+  riders, vampire-only retainer/equipment bearer modifiers, and
+  `EnterCombatWithTarget` rush filters match each definition's printed text
+  and readiness rules.
 - `circle_requirements_read_angelo_only_on_sanguinus_cards`
   (`tests/twda_round17.rs`): a circle requirement's `sanguinus` flag is
   the card's Sanguinus requirement, never on a vampire, and the circle
@@ -1539,10 +1541,10 @@ sources to the engine's conventions.
   through `Engine::damage_with_retainers`; an Ilomba on a vampire whose fate
   the order decides asks its controller (`Interrupt::RetainerDamageOrder`,
   LSJ 20090617-2); `damage_retainers_on` is Weather Control's retainer loop
-  too, each point an Ilomba's host pays. `ActionCtx::library_per_pool_lost`
-  (Dirty Little Secrets) burns library cards per pool the bleed's target
-  itself loses; `corrupt_if_successful` (Weigh the Heart [AUS][SER]) asks a
-  minion of any directed seat after resolution
+  too, each point an Ilomba's host pays. `ActionCtx::bleed_target_pool_lost`
+  (Dirty Little Secrets) records pool the bleed's target itself lost, burned in
+  `ActionAfterResolution`; `corrupt_if_successful` (Weigh the Heart [AUS][SER])
+  asks a minion of any directed seat after resolution
   (`MinionPurpose::CorruptAmong`); `resolved_modifiers` lists the modifiers
   resolved, not canceled (Permanency [chi], `Effect::ResolvedModifierToHand`).
   `Modifier::HostBleedAnnounceTollVsController` (Tainted Vitae) adds to
@@ -4705,9 +4707,9 @@ CryptAlly}`.
   one is there for `HandAshOrLibrary`;
   Alastor's put runs no search and burns such a card holding nothing.
   `Effect::BearerStore(Bearer)`: only a matching bearer, read live, plays the
-  cards on it (Mokolé Blood's Ministry; Gift of Proteus, Blessing of the Beast
-  any). `Modifier::HostDisciplineBloodOff`'s `who` names the bearer it serves
-  (Karavalanisha Vrana's Ravnos).
+  cards on it (Mokolé Blood's Ministry, Gift of Proteus' Gangrel, Blessing of
+  the Beast's Ahrimane). `Modifier::HostDisciplineBloodOff`'s `who` names the
+  bearer it serves (Karavalanisha Vrana's Ravnos).
 - `Effect::EquipOntoTarget` (Bloodstone): the play's target minion bears
   it (`put_equipment`; a search's target is the actor, LSJ 20090824),
   `CardInPlay::by` its equipper, the equip directed at another's

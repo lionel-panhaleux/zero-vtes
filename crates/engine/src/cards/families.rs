@@ -679,6 +679,7 @@ impl Effect {
             | E::SpendDiscardPhaseAction
             | E::AddHostBlood(..)
             | E::AddCounter(..)
+            | E::AddCounterIfHeldVampire(..)
             | E::BurnSelfAtCounters(..)
             | E::RemoveCounter(..)
             | E::BurnSelfWithoutCounters

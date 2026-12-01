@@ -191,7 +191,7 @@ pub static DONATE: CardDef = CardDef {
                 Effect::LockSelf,
                 Effect::BurnConviction(1),
                 Effect::BurnSelf,
-                Effect::StrengthThisCombat(1),
+                Effect::ActorLasting(Lasting::Strength(1), crate::state::Expiry::Action),
             ],
         ),
     ],

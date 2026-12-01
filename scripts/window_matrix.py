@@ -4205,15 +4205,21 @@ MODIFIER_TIMING = [
     (r"play after resolving a successful action", "ACTION_AFTER_RESOLUTION"),
     # Dusk Work: "Play after resolving an action (successfully or not)".
     (r"play after resolving an action", "ACTION_AFTER_RESOLUTION"),
-    # Edge of the World: the victory point is gained as the action resolves.
+    # Edge of the World: usable in any action window once a VP was gained.
+    (r"gained a victory point during this action", "ACTION_DURING"),
+    (r"gained a victory point during this action", "ACTION_BLOCKED"),
+    (r"gained a victory point during this action", "ACTION_AFTER_COMBAT"),
     (r"gained a victory point during this action", "ACTION_AFTER_RESOLUTION"),
+    (r"gained a victory point during this action", "REFERENDUM"),
     # "… is acting, after resolution" (Seraph's Second).
     (r"is acting, after resolution", "ACTION_AFTER_RESOLUTION"),
     # "Only usable when this anarch diablerizes" (Blade Clot).
     (r"when this anarch diablerizes", "ACTION_AFTER_DIABLERIE"),
     # "Only usable when this vampire successfully bleeds a Methuselah"
-    # (Scrying of Secrets): the bleed resolved (its KRCG ruling).
+    # (Scrying of Secrets) / "Only usable on a successful bleed" (Dirty
+    # Little Secrets): the bleed resolved.
     (r"only usable when this (?:acting )?vampire successfully bleeds", "ACTION_AFTER_RESOLUTION"),
+    (r"only usable on a successful bleed", "ACTION_AFTER_RESOLUTION"),
     # "Only usable after a successful directed action" (Marked Path).
     (r"only usable after a successful (directed )?action", "ACTION_AFTER_RESOLUTION"),
     # "Only usable on a successful referendum" (Cryptic Rider): after the

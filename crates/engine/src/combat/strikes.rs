@@ -1689,7 +1689,7 @@ impl Engine {
             let (m, foe) = (c.sides[i].minion, c.sides[1 - i].minion);
             if let Some(n) = c.sides[i].liquefy_rider.take().filter(|_| landed) {
                 if st.minions[foe.index()].is_ally() {
-                    c.sides[1 - i].sent_to_torpor = true;
+                    c.sides[1 - i].burned_by_strike = true;
                 } else if st.younger_by(foe, m, st.minions[m.index()].owner) {
                     c.landed.push(Landed::Liquefy(foe, n));
                 }
@@ -1753,7 +1753,7 @@ impl Engine {
                 && landed
                 && st.minions[c.sides[1 - i].minion.index()].is_ally()
             {
-                c.sides[1 - i].sent_to_torpor = true;
+                c.sides[1 - i].burned_by_strike = true;
             }
         }
         // Smite: its strike resolving, dodged or not, burns the electronic
@@ -2334,7 +2334,11 @@ impl Engine {
                 }
                 StrikeKind::TorporOrBurn => {
                     if close && !dodged && !card_immune {
-                        c.sides[j].sent_to_torpor = true;
+                        if st.minions[c.sides[j].minion.index()].is_ally() {
+                            c.sides[j].burned_by_strike = true;
+                        } else {
+                            c.sides[j].sent_to_torpor = true;
+                        }
                     }
                 }
                 StrikeKind::Corrupt => {
@@ -3119,8 +3123,11 @@ impl Engine {
             s.hardened = 0;
             s.from_retainers = 0;
             // Sent to torpor by the strike (Touch of Oblivion [OBL]): a
-            // vampire wounded, an ally burned.
+            // vampire wounded, an ally burned, an imbued incapacitated.
             let sent = std::mem::take(&mut s.sent_to_torpor);
+            // Burned directly by the strike (Invoke Poison Glands, Entombment):
+            // burns even an imbued (rules-qa 87.12).
+            let burned_by_strike = std::mem::take(&mut s.burned_by_strike);
             // Decapitate [POT]: burned instead of going to torpor.
             let instead = std::mem::take(&mut s.burn_instead_of_torpor);
             // Amaranth: diablerized instead, now (rules-qa 113.10).
@@ -3132,23 +3139,27 @@ impl Engine {
             // Ashes to Ashes [for]: for the rest of the combat, a vampire
             // burned goes to torpor instead.
             let instead_torpor = s.torpor_instead_of_burn && !m.is_ally();
-            if let Some((to, life)) = taker.filter(|_| over || r.burned || r.wounded || sent) {
+            if let Some((to, life)) =
+                taker.filter(|_| over || burned_by_strike || r.burned || r.wounded || sent)
+            {
                 if m.is_ally() && m.blood == 0 {
                     self.state.minions[s.minion.index()].raise_blood(life);
                 }
                 taken.push((s.minion, to));
-            } else if instead_torpor && (over || instead || r.burned || r.wounded || sent) {
+            } else if instead_torpor
+                && (over || burned_by_strike || instead || r.burned || r.wounded || sent)
+            {
                 if !s.persisting {
                     wounded.push(s.minion);
                 }
             } else if eaten && (r.wounded || sent) && !m.is_ally() {
                 diablerized.push(s.minion);
-            } else if let Some(n) =
-                martyrs[i].filter(|_| over || r.burned || ((r.wounded || sent) && !s.persisting))
-            {
+            } else if let Some(n) = martyrs[i].filter(|_| {
+                over || burned_by_strike || r.burned || ((r.wounded || sent) && !s.persisting)
+            }) {
                 burned.push(s.minion);
                 martyrdom.push((1 - i, n));
-            } else if over || (instead && (r.wounded || sent)) {
+            } else if over || burned_by_strike || (instead && (r.wounded || sent)) {
                 burned.push(s.minion);
             } else if m.is_imbued() && (r.burned || sent) {
                 lifeless.push(s.minion);

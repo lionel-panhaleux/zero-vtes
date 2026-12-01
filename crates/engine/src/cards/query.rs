@@ -302,6 +302,14 @@ pub fn is_discipline(tag: &str) -> bool {
     !matches!(discipline_key(tag), "?" | "mal" | "str")
 }
 
+/// A tag requiring an Imbued Virtue.
+pub fn is_virtue(tag: &str) -> bool {
+    matches!(
+        tag.to_ascii_lowercase().as_str(),
+        "def" | "inn" | "jud" | "mar" | "red" | "ven" | "viz"
+    )
+}
+
 /// Every Discipline key (`discipline_key`), an index for a level table
 /// (Dual Form's copy).
 pub const DISCIPLINE_KEYS: [&str; 34] = [
@@ -622,21 +630,11 @@ pub fn lookup(card: u16) -> Option<&'static CardDef> {
 }
 
 /// The vampire `m`'s title grant for `card`, an action card (rules-qa
-/// 60.4: action, political action, ally, equipment, retainer).
+/// 60.4: action, political action, ally, equipment, retainer, power).
 pub fn title_grant(st: &GameState, m: MinionId, card: u16) -> Option<PlaysAsTitle> {
-    let action_card = LIBRARY[card as usize].types.iter().any(|t| {
-        matches!(
-            t,
-            CardType::Action
-                | CardType::PoliticalAction
-                | CardType::Ally
-                | CardType::Equipment
-                | CardType::Retainer
-        )
-    });
     vampire_of(&st.minions[m.index()])
         .and_then(|d| d.plays_as_title)
-        .filter(|_| action_card)
+        .filter(|_| super::CardFilter::ActionCard.matches(card))
 }
 
 /// The printed trait a card requires of its minion, beyond clan and

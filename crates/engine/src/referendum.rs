@@ -1893,6 +1893,7 @@ impl Engine {
                 let windows: &[Window] = if seat == ctx.caller {
                     &[Window::Referendum]
                 } else {
+                    options.extend(self.ability_options(seat, Window::Wake));
                     &[Window::Referendum, Window::Wake]
                 };
                 options.extend(self.play_options(seat, windows, None));

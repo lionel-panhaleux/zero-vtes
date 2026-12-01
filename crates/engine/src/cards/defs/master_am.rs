@@ -3219,15 +3219,13 @@ pub static KAYMAKLI_NIGHTMARES: CardDef = CardDef {
 };
 
 /// "Unique master. Put this card on a ready Toreador antitribu. This
-/// vampire gets +2 strength." (2 pool.) A vampire you control (rules-qa
-/// 32.7).
+/// vampire gets +2 strength." (2 pool.) Any Methuselah's (D11, rules-qa 49.5).
 pub static THE_ART_OF_PAIN: CardDef = CardDef {
     name: "Art of Pain, The",
     modes: &[ModeDef {
         target: target(
             TargetKind::Minion,
             &[
-                Requirement::Controlled,
                 Requirement::ActorReady,
                 Requirement::TargetClan("Toreador antitribu"),
             ],
@@ -4575,10 +4573,7 @@ pub static JOSEPH_PANDER: CardDef = CardDef {
             &[Effect::LockSelf, Effect::PayPool(1), Effect::ActionFails],
         ),
         ModeDef {
-            target: target(
-                TargetKind::Minion,
-                &[Requirement::Controlled, Requirement::TargetClan("Pander")],
-            ),
+            target: target(TargetKind::Minion, &[Requirement::TargetClan("Pander")]),
             limit: Some(Limit::PerPhaseEach),
             ..mode_of(
                 &[Window::MasterPhase],
@@ -4700,14 +4695,12 @@ pub static AYE: CardDef = CardDef {
             &[Effect::LockSelf, Effect::CancelPlayed { refund: false }],
         ),
         mode_of(
-            &[Window::ReactionDuringAction, Window::ActionStealthIntercept],
+            &[Window::Wake, Window::CardAsPlayed],
             Actor::Host,
             &[
-                Requirement::HostLocked,
-                Requirement::HostReady,
+                Requirement::HostMayWake,
                 Requirement::HostBloodAtLeast(1),
                 Requirement::HostHoldsUnlocked(Holding::Named("Aye"), 3),
-                Requirement::ActingOtherController,
                 Requirement::ActorSectIn(&[Sect::Laibon]),
             ],
             &[
@@ -4868,8 +4861,8 @@ pub static MUNDANE: CardDef = CardDef {
             Actor::Methuselah,
             &[
                 Requirement::NotOwnTurn,
-                Requirement::PlayedCardType(CardType::Action),
-                Requirement::PlayedRequiresAnyDiscipline,
+                Requirement::PlayedCard(CardFilter::ActionCard),
+                Requirement::PlayedRequiresAnyDisciplineOrVirtue,
                 Requirement::PlayedByMinionWithout(Holding::Named("Orun")),
             ],
             &[Effect::CancelPlayed { refund: false }],
@@ -5636,7 +5629,7 @@ pub static BLESSING_OF_THE_BEAST: CardDef = CardDef {
             &[
                 Effect::PutOnTarget,
                 Effect::StoreFromHandX(CardFilter::Discipline("spi")),
-                Effect::BearerStore(Bearer::Any),
+                Effect::BearerStore(Bearer::Clan("Ahrimane")),
             ],
         )
     }],
@@ -5666,12 +5659,19 @@ pub static BLOODING_BY_THE_CODE: CardDef = CardDef {
             &[],
             &[
                 Effect::PutOnTarget,
-                Effect::Layer(Modifier::DisciplineLevel("val")),
+                Effect::Layer(Modifier::BearerClanDisciplineLevel {
+                    clan: "Salubri antitribu",
+                    discipline: "val",
+                }),
+                Effect::Layer(Modifier::BearerCapacity {
+                    n: 1,
+                    who: Bearer::Clan("Salubri antitribu"),
+                }),
                 Effect::Layer(Modifier::Bearer {
                     stat: Stat::Strength,
                     n: 1,
                     during: &[],
-                    who: Bearer::Any,
+                    who: Bearer::Clan("Salubri antitribu"),
                 }),
             ],
         )
@@ -8677,7 +8677,7 @@ pub static MALKAVIAN_TIME_AUCTION: CardDef = CardDef {
         ModeDef {
             target: target(
                 TargetKind::Minion,
-                &[Requirement::Controlled, Requirement::TargetVampire],
+                &[Requirement::Controlled, Requirement::TargetHasNoCardInPlay],
             ),
             ..mode_of(
                 &[Window::MasterPhase],

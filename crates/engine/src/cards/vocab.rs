@@ -830,6 +830,7 @@ impl CardFilter {
                         | CardType::Ally
                         | CardType::Equipment
                         | CardType::Retainer
+                        | CardType::Power
                 )
             }),
             CardFilter::ConcealableWeapon => {

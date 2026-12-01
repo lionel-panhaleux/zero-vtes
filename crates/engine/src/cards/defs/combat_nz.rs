@@ -1978,11 +1978,14 @@ pub static NECROSIS: CardDef = CardDef {
 /// 116.138).
 pub static SHOULDER_DROP: CardDef = CardDef {
     name: "Shoulder Drop",
-    modes: &[combat(
-        &[Window::CombatAdditionalStrike],
-        &[Requirement::HandStrikeInflicted],
-        &[Effect::GrappleDamage(1)],
-    )],
+    modes: &[ModeDef {
+        limit: Some(Limit::PerExchange),
+        ..combat(
+            &[Window::CombatAdditionalStrike],
+            &[Requirement::HandStrikeInflicted],
+            &[Effect::GrappleDamage(1)],
+        )
+    }],
     ..CARD
 };
 
@@ -2035,7 +2038,7 @@ pub static SUPERNATURAL_RESISTANCE: CardDef = CardDef {
     modes: &[
         mode_of(
             &[Window::CardAsPlayed],
-            Actor::AnyReadyVampire,
+            Actor::ReactingMinion,
             &[
                 SUPERNATURAL_RESISTANCE_REQUIRES[0],
                 SUPERNATURAL_RESISTANCE_REQUIRES[1],
@@ -3757,6 +3760,7 @@ pub static TRACKERS_MARK: CardDef = CardDef {
                 TargetKind::Minion,
                 &[
                     Requirement::TargetIsHost,
+                    Requirement::ActorReady,
                     Requirement::NotControlled,
                     Requirement::AnyOf(&[
                         &[Requirement::TargetClan("Tremere")],

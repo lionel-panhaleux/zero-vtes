@@ -2522,10 +2522,15 @@ impl Engine {
                 options
             }
             Some(Terms::PreyAshCard) => {
-                let prey = self.state.prey(ctx.seat);
-                crate::state::distinct(&self.state.seats[prey.index()].ash, |_| true)
-                    .into_iter()
+                let ps = &self.state.seats[self.state.prey(ctx.seat).index()];
+                let lib = crate::state::distinct(&ps.ash, |_| true);
+                let mut crypt: Vec<u16> = ps.ash_crypt.iter().copied().collect();
+                crypt.sort_unstable_by_key(|&c| (crate::crypt::CRYPT[c as usize].name, c));
+                crypt.dedup_by_key(|c| crate::crypt::CRYPT[*c as usize].name);
+                crypt.sort_unstable();
+                lib.into_iter()
                     .map(Choice::FindCard)
+                    .chain(crypt.into_iter().map(Choice::AshVampire))
                     .collect()
             }
             Some(Terms::HoldCardOfTarget) => {
@@ -2873,10 +2878,16 @@ impl Engine {
             // Redeem the Lost Soul: the burned vampire, by crypt card; Pressing
             // Flesh's imbued, in the heap chosen.
             Choice::AshVampire(card) => {
-                let s = ctx.ash.map_or(ctx.seat, |(s, _)| s);
+                let s = match (ctx.ash, terms) {
+                    (Some((s, _)), _) => s,
+                    (None, Some(Terms::PreyAshCard)) => self.state.prey(ctx.seat),
+                    _ => ctx.seat,
+                };
                 ctx.ash = Some((s, *card));
-                ctx.ash_crypt =
-                    matches!(terms, Some(Terms::AnyAshBurnedAlly | Terms::AnyAshPick(_)));
+                ctx.ash_crypt = matches!(
+                    terms,
+                    Some(Terms::AnyAshBurnedAlly | Terms::AnyAshPick(_) | Terms::PreyAshCard)
+                );
                 // The Eternal Mask: its blood next.
                 if terms == Some(Terms::AnyAshUniqueVampireWithBlood) {
                     self.flow = Flow::PlayTerms {

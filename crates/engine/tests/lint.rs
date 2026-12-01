@@ -1011,9 +1011,9 @@ fn trifles_match_printed_text() {
 }
 
 /// Every library card printing "Usable by a locked …" (not "Only usable by a
-/// locked" or "Not usable by a locked") allows a locked actor via
-/// `Requirement::MayBeLocked`, `Requirement::LockedActor`, or
-/// `Actor::AnyReadyVampire`.
+/// locked" or "Not usable by a locked") allows both unlocked and locked actors
+/// via `Requirement::MayBeLocked` or `Actor::AnyReadyVampire` (never
+/// `LockedActor`, which excludes unlocked minions).
 #[test]
 fn usable_by_locked_allows_locked_actor() {
     use zvtes::cards::{defs::DEFS, Actor, Requirement};
@@ -1032,9 +1032,7 @@ fn usable_by_locked_allows_locked_actor() {
             continue;
         }
         let allows = d.modes.iter().chain(d.abilities).any(|m| {
-            m.actor == Actor::AnyReadyVampire
-                || m.requires.contains(&Requirement::MayBeLocked)
-                || m.requires.contains(&Requirement::LockedActor)
+            m.actor == Actor::AnyReadyVampire || m.requires.contains(&Requirement::MayBeLocked)
         });
         if !allows {
             bad.push(d.name.to_string());
@@ -1181,6 +1179,56 @@ fn vampire_only_bearer_modifiers_check_vampire() {
     assert!(
         bad.is_empty(),
         "vampire-only retainers/equipment using Bearer::Any:\n{}",
+        bad.join("\n")
+    );
+}
+
+/// Every library card mode/ability with `Effect::EnterCombatWithTarget` and a
+/// minion target filter must require `Requirement::ActorReady` (torpid minions
+/// cannot enter combat, rules-qa 17.3), and any `TargetIsHost` rush must also
+/// forbid self/controlled targets via `Requirement::NotControlled`.
+#[test]
+fn library_enter_combat_targets_require_ready() {
+    use zvtes::cards::{defs::DEFS, Effect, Requirement, TargetKind};
+    let mut bad = Vec::new();
+    for d in DEFS.iter() {
+        for m in d.modes.iter().chain(d.abilities) {
+            if !m.effects.contains(&Effect::EnterCombatWithTarget) {
+                continue;
+            }
+            let Some(spec) = m.target else {
+                continue;
+            };
+            if spec.kind != TargetKind::Minion {
+                continue;
+            }
+            let has_ready = spec.filter.contains(&Requirement::ActorReady)
+                || spec.filter.iter().any(|r| {
+                    matches!(
+                        r,
+                        Requirement::AnyOf(branches)
+                            if branches.iter().all(|b| b.contains(&Requirement::ActorReady))
+                    )
+                });
+            if !has_ready {
+                bad.push(format!(
+                    "{}: missing ActorReady on EnterCombatWithTarget",
+                    d.name
+                ));
+            }
+            if spec.filter.contains(&Requirement::TargetIsHost)
+                && !spec.filter.contains(&Requirement::NotControlled)
+            {
+                bad.push(format!(
+                    "{}: TargetIsHost EnterCombatWithTarget missing NotControlled",
+                    d.name
+                ));
+            }
+        }
+    }
+    assert!(
+        bad.is_empty(),
+        "EnterCombatWithTarget filter gaps:\n{}",
         bad.join("\n")
     );
 }

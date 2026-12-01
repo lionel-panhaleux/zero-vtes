@@ -2109,14 +2109,19 @@ pub static DUSK_WORK: CardDef = CardDef {
 /// have gained a victory point during this action. You gain 4 pool. If
 /// this Guruhi is acting, he or she unlocks and gains enough blood from the
 /// bank to reach full capacity. Only one Edge of the World can be played
-/// each action." (Guruhi.) A victory point is gained as the prey is
-/// ousted, by the action's resolution: played after it.
+/// each action." (Guruhi.) Any action window once a VP was gained during it.
 pub static EDGE_OF_THE_WORLD: CardDef = CardDef {
     name: "Edge of the World",
     modes: &[ModeDef {
         limit: Some(Limit::OnePerAction),
         ..mode_of(
-            &[Window::ActionAfterResolution],
+            &[
+                Window::ActionDuring,
+                Window::ActionBlocked,
+                Window::ActionAfterCombat,
+                Window::ActionAfterResolution,
+                Window::Referendum,
+            ],
             Actor::AnyReadyVampire,
             &[Requirement::GainedVpThisAction],
             &[Effect::GainPool(4), Effect::IfActingUnlockAndFill],
@@ -3808,6 +3813,7 @@ pub static MASSASSIS_HONOR: CardDef = CardDef {
             TargetKind::Minion,
             &[
                 Requirement::Controlled,
+                Requirement::ActorReady,
                 Requirement::TargetClan("Osebo"),
                 Requirement::TargetNotActing,
                 Requirement::TargetUnlocked,
@@ -3865,13 +3871,15 @@ pub static BURNING_TOUCH: CardDef = CardDef {
 
 /// "Only usable on a successful bleed. For each pool this Nosferatu
 /// antitribu bleeds from the target Methuselah, burn one card from the top
-/// of that Methuselah's library." (Nosferatu antitribu.) Played during the
-/// bleed, counted as it resolves on the pool its target actually loses:
-/// none when another pays it (LSJ 19970224).
+/// of that Methuselah's library." (Nosferatu antitribu.) Played after the
+/// successful bleed resolves, burning 1 card per pool the target itself
+/// actually lost: none when another pays it (LSJ 19970224).
 pub static DIRTY_LITTLE_SECRETS: CardDef = CardDef {
     name: "Dirty Little Secrets",
-    modes: &[modifier(
-        &[Requirement::IsBleed],
+    modes: &[mode_of(
+        &[Window::ActionAfterResolution],
+        Actor::ActingMinion,
+        &[Requirement::IsBleed, Requirement::BleedSuccessful],
         &[Effect::BurnBledLibraryPerPoolLost],
     )],
     ..CARD

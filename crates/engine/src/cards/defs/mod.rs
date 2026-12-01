@@ -732,18 +732,10 @@ const HOLD_DISCARD: ModeDef = mode_of(
 
 const PRIMOGEN: Requirement = Requirement::ActorTitleIn(&[TitleClass::Primogen]);
 
-/// A master: Discipline card, Spontaneous Power counting as one in play
-/// (LSJ 20011205-2): what [MYT] Absorb the Mind and Ethan Locke take, and
-/// what Ian Forestal reads.
-pub(crate) const MASTER_DISCIPLINE_CARD: Requirement = Requirement::AnyOf(&[
-    &[Requirement::TargetCard(CardFilter::Labeled(
-        CardType::Master,
-        Label::Discipline,
-    ))],
-    &[Requirement::TargetCard(CardFilter::Named(
-        "Spontaneous Power",
-    ))],
-]);
+/// A master: Discipline card, Spontaneous Power counting as one in play via
+/// `Modifier::CountsAsMasterDiscipline` (LSJ 20011205-2).
+pub(crate) const MASTER_DISCIPLINE_CARD: Requirement =
+    Requirement::TargetCard(CardFilter::Labeled(CardType::Master, Label::Discipline));
 
 /// "As a vampire" for the Fortitude combat cards it plays only: Independent
 /// (LSJ 20020503), capacity 1, basic (ANK 20180111); Bestow Vigor's too.
