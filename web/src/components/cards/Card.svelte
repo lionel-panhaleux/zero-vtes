@@ -343,11 +343,11 @@
             <p class="rules-para crypt-para">
               {#each para.tokens as tok}
                 {#if tok.kind === 'directed'}
-                  <SvgIcon kind="directed" />
+                  <SvgIcon kind="directed" size="1.06em" />
                 {:else if tok.kind === 'disc'}
-                  <SvgIcon kind="disc" code={tok.code} superior={tok.superior} backed={true} size="1.06em" />
+                  <SvgIcon kind="disc" code={tok.code} superior={tok.superior} size="1.06em" />
                 {:else if tok.kind === 'type'}
-                  <SvgIcon kind="type" code={tok.code} backed={true} size="1.06em" />
+                  <SvgIcon kind="type" code={tok.code} size="1.06em" />
                 {:else if tok.kind === 'conviction'}
                   <SvgIcon kind="conviction" count={tok.count} size="1.15em" />
                 {:else if tok.kind === 'icon'}
@@ -379,7 +379,10 @@
                 </div>
               {/each}
               {#if !isMiniature}
-                <div class="lib-type-text">
+                <div
+                  class="lib-type-text"
+                  class:type-label-long={grp.lines.some((l) => l.length >= 9)}
+                >
                   {#each grp.lines as line}
                     <span>{line}</span>
                   {/each}
@@ -461,11 +464,11 @@
             >
               {#each para.tokens as tok}
                 {#if tok.kind === 'directed'}
-                  <SvgIcon kind="directed" />
+                  <SvgIcon kind="directed" size="1.08em" />
                 {:else if tok.kind === 'disc'}
-                  <SvgIcon kind="disc" code={tok.code} superior={tok.superior} backed={true} size="1.08em" />
+                  <SvgIcon kind="disc" code={tok.code} superior={tok.superior} size="1.08em" />
                 {:else if tok.kind === 'type'}
-                  <SvgIcon kind="type" code={tok.code} backed={true} size="1.08em" />
+                  <SvgIcon kind="type" code={tok.code} size="1.08em" />
                 {:else if tok.kind === 'conviction'}
                   <SvgIcon kind="conviction" count={tok.count} size="1.18em" />
                 {:else if tok.kind === 'icon'}
@@ -716,10 +719,10 @@
     flex-shrink: 0;
   }
 
-  /* Left marble column spans 0..14.5% (silver bar starts at 14.5%); keep all left icons inside 1.6%..12.8%. */
+  /* Left marble column spans 0..15% (midpoint 7.5%); center all left icons on 7.5%. */
   .crypt-clan {
     position: absolute;
-    left: 1.8%;
+    left: 2.0%;
     top: 10.6%;
     width: 11.0%;
     aspect-ratio: 1;
@@ -741,10 +744,10 @@
 
   .crypt-discs {
     position: absolute;
-    left: 1.4%;
+    left: 2.5%;
     top: 22%;
     bottom: 9.2%;
-    width: 9.6%;
+    width: 10.0%;
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -775,13 +778,14 @@
     top: 80.8%;
     bottom: 3.6%;
     padding: var(--pad-y) var(--pad-x);
-    color: #070607;
+    color: #050405;
     font-family: var(--font-body);
     font-size: calc(4.75cqw * var(--font-scale));
-    font-weight: 400;
+    font-weight: 500;
     line-height: 1.12;
     text-align: left;
     overflow: hidden;
+    -webkit-font-smoothing: auto;
   }
 
   /* Bottom-line-only right float clearance (56% + 32% = 88% < 100%) around Capacity orb */
@@ -798,11 +802,11 @@
     height: 32%;
   }
 
-  /* Fits numeral directly inside the frame's baked glossy red/green orb (center ~92%, 94.5%). */
+  /* Fits numeral directly inside the frame's baked glossy red/green orb (center ~93.1%, 93.7%). */
   .capacity-num-slot {
     position: absolute;
-    left: 85.4%;
-    top: 90.5%;
+    left: 86.8%;
+    top: 90.0%;
     width: 12.6%;
     height: 7.4%;
     display: flex;
@@ -873,14 +877,20 @@
     text-align: center;
     font-family: var(--font-body);
     font-weight: 700;
-    font-size: 2.6cqw;
+    font-size: 2.35cqw;
     line-height: 1.15;
-    letter-spacing: 0.02em;
+    letter-spacing: 0.01em;
     color: #f0ebe3;
     text-shadow:
       0 1px 2px rgba(0, 0, 0, 0.98),
       0 0 2px rgba(0, 0, 0, 0.95);
     margin-top: 0.6cqw;
+    max-width: 100%;
+  }
+
+  .lib-type-text.type-label-long {
+    font-size: 1.8cqw;
+    letter-spacing: -0.02em;
   }
 
   .vote-sub {
@@ -926,16 +936,23 @@
       0 0 2px rgba(0, 0, 0, 0.9);
   }
 
-  /* Blood drop belly centers at y=68%; pool lower diamond below skull centers at y=71%. */
+  /* Blood drop belly centers at y=68%; pool lower diamond below skull centers at y=71.5%. */
   .lib-cost.cost-blood .cost-num {
     top: 68%;
     font-size: 7.2cqw;
     font-weight: 800;
   }
 
+  .lib-cost.cost-pool {
+    left: 0.7%;
+    bottom: 3.4%;
+    width: 13.4%;
+    aspect-ratio: 0.51;
+  }
+
   .lib-cost.cost-pool .cost-num {
-    top: 71%;
-    font-size: 4.5cqw;
+    top: 71.5%;
+    font-size: 5.4cqw;
     font-weight: 800;
     color: #0b0a0c;
     text-shadow: none;
@@ -960,38 +977,46 @@
     justify-content: center;
     align-items: center;
     text-align: center;
-    color: #0e0c0d;
+    color: #050405;
     font-family: var(--font-body);
     font-size: calc(5.25cqw * var(--font-scale));
     line-height: 1.18;
     overflow: hidden;
     gap: 0.34em;
+    -webkit-font-smoothing: auto;
   }
 
   .rules-para {
     margin: 0;
     width: 100%;
-    font-weight: 400;
-    color: #080708;
+    font-weight: 500;
+    color: #050405;
+    text-shadow: 0 0 0.12px rgba(0, 0, 0, 0.3);
   }
 
   .rules-para.para-req {
     font-weight: 700;
-    text-shadow: 0 0 0.25px rgba(0, 0, 0, 0.55);
+    text-shadow:
+      0 0 0.4px rgba(0, 0, 0, 0.72),
+      0.22px 0 0 rgba(0, 0, 0, 0.55);
   }
 
   .rules-para.para-inf {
-    font-weight: 400;
+    font-weight: 500;
   }
 
   .rules-para.para-sup {
     font-weight: 700;
-    text-shadow: 0 0 0.25px rgba(0, 0, 0, 0.55);
+    text-shadow:
+      0 0 0.4px rgba(0, 0, 0, 0.72),
+      0.22px 0 0 rgba(0, 0, 0, 0.55);
   }
 
   .rules-para strong {
     font-weight: 700;
-    text-shadow: 0 0 0.25px rgba(0, 0, 0, 0.55);
+    text-shadow:
+      0 0 0.4px rgba(0, 0, 0, 0.72),
+      0.22px 0 0 rgba(0, 0, 0, 0.55);
   }
 
   .rules-para em {

@@ -100,7 +100,7 @@ stays sharp at any scale:
    - **Crypt discipline order**: **Inferior A–Z on top, Superior A–Z below**.
 4. **Layer 3 — Vectorized card text (`static.krcg.org/data/v5/vtes.json`)**:
    - **V5 text hierarchy**: card names left-aligned; library requirements first
-     line **bold** (no discipline prefix); inferior regular (`400`); superior
+     line **bold** (no discipline prefix); inferior medium (`500`); superior
      **bold** (`700`); parentheticals *italic*; crypt leading sect/title/trait
      headers up to `:` and printed stat bonuses/traits **bold**; inline
      `[ACTION]`/`[COMBAT]`/`[REACTION]`/`[N CONVICTION]` tokens rendered as

@@ -46,6 +46,10 @@
   )
 
   let isVirtue = $derived(kind === 'disc' && isImbuedVirtue(code))
+  let isSquareGlyph = $derived(
+    !isVirtue && !isFlight && ((kind === 'disc' && !superior) || kind === 'type'),
+  )
+  let isDiamondGlyph = $derived(!isVirtue && !isFlight && superior && kind === 'disc')
   let specialTypeImg = $derived(
     kind === 'type' && (code === 'Event' || code === 'Conviction')
       ? specialTypeIconUrl(code)
@@ -127,15 +131,21 @@
   <span
     class="icon-wrap"
     class:backed-circle={backed && isVirtue}
+    class:inline-circle={!backed && isVirtue}
     class:backed-flight={backed && isFlight}
-    class:backed-square={backed && !isVirtue && !isFlight && !superior && (kind === 'disc' || kind === 'type')}
-    class:backed-diamond={backed && !isVirtue && !isFlight && superior && kind === 'disc'}
+    class:backed-square={backed && isSquareGlyph}
+    class:inline-square={!backed && isSquareGlyph}
+    class:backed-diamond={backed && isDiamondGlyph}
+    class:inline-diamond={!backed && isDiamondGlyph}
     class:clan-halo={halo && kind === 'clan'}
     style:width={size}
     style:height={size}
     title={title || (isFlight ? 'Flight' : kind === 'directed' ? 'Directed action' : code)}
   >
     <svg viewBox={parsed.viewBox} class="icon-svg" aria-hidden="true">
+      {#if kind === 'directed'}
+        <circle cx="499" cy="496" r="420" fill="#ffffff" />
+      {/if}
       {#if halo && kind === 'clan'}
         <defs>
           <filter id={filterId} x="-18%" y="-18%" width="136%" height="136%">
@@ -217,7 +227,39 @@
     color: #0b0a0c;
     border-radius: 1px;
     padding: 0.05em;
-    box-shadow: 0 0 0 0.5px rgba(11, 10, 12, 0.7);
+  }
+
+  .inline-square {
+    background: #ffffff;
+    color: #0b0a0c;
+  }
+
+  .inline-circle {
+    background: #ffffff;
+    color: #0b0a0c;
+    border-radius: 50%;
+  }
+
+  .inline-diamond {
+    color: #0b0a0c;
+    padding: 0.05em;
+    filter:
+      drop-shadow(0 0 0.8px #ffffff)
+      drop-shadow(0 0 0.8px #ffffff);
+  }
+
+  .inline-diamond::before {
+    content: '';
+    position: absolute;
+    inset: 14%;
+    background: #ffffff;
+    transform: rotate(45deg);
+    z-index: 0;
+  }
+
+  .inline-diamond .icon-svg {
+    position: relative;
+    z-index: 1;
   }
 
   .backed-flight {
