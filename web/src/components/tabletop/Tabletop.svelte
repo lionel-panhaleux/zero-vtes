@@ -1,10 +1,11 @@
 <script lang="ts">
   import type { TableView } from '@krcg/zvtes-client'
-  import { getCard } from '../../lib/cards/catalog'
+  import { cardDisplayName, getCard } from '../../lib/cards/catalog'
   import { getInfluenceSlotActions } from '../../lib/game/interaction'
   import { computeBoardLayout } from '../../lib/game/layout'
   import { computeTableSeating } from '../../lib/game/seating'
   import type { GameController } from '../../lib/game/session.svelte'
+  import Card from '../cards/Card.svelte'
   import SvgIcon from '../cards/SvgIcon.svelte'
   import GameOverOverlay from './GameOverOverlay.svelte'
   import HandDock from './HandDock.svelte'
@@ -108,6 +109,24 @@
       inter.modePills.length > 0,
   )
 
+  let resolvingCard = $derived.by(() => {
+    const srcId = controller.decision?.source?.id ?? null
+    const actId = view.action?.card?.id ?? null
+    const refId = view.referendum?.card ?? null
+    const stagedId = inter.stagedHandId ?? null
+    const id = srcId ?? refId ?? actId ?? stagedId
+    if (id == null) return null
+    const tag =
+      srcId != null
+        ? 'RESOLVING'
+        : refId != null
+          ? 'VOTE'
+          : actId != null
+            ? 'IN PLAY'
+            : 'PLAYING'
+    return { id, tag, name: cardDisplayName(id) }
+  })
+
   let anchoredStyle = $derived.by(() => {
     const a = controller.anchorRect
     if (!a || !clothEl) return null
@@ -168,6 +187,7 @@
       {@const sLayout = layout.seats.get(seat.seat) ?? {
         seat: seat.seat,
         flexWeight: 1,
+        minWidth: 0,
         shinglePermanents: false,
         permanentStacks: [],
       }}
@@ -185,11 +205,31 @@
 
   <div class="center-seam"></div>
 
+  {#if resolvingCard}
+    <div class="resolving-card-stage" aria-label={`${resolvingCard.tag}: ${resolvingCard.name}`}>
+      <div class="resolving-card-shell">
+        <span class="resolving-tag">{resolvingCard.tag}</span>
+        <Card
+          cardId={resolvingCard.id}
+          width={92}
+          rim="staged"
+          onmouseenter={() => {
+            controller.hovered = { cardId: resolvingCard.id }
+          }}
+          onmouseleave={() => {
+            controller.hovered = null
+          }}
+        />
+      </div>
+    </div>
+  {/if}
+
   <div class="table-lane lane-bottom">
     {#each seating.bottomSeats as seat (seat.seat)}
       {@const sLayout = layout.seats.get(seat.seat) ?? {
         seat: seat.seat,
         flexWeight: 1,
+        minWidth: 0,
         shinglePermanents: false,
         permanentStacks: [],
       }}
@@ -282,6 +322,8 @@
           <button
             type="button"
             class="mode-pill"
+            class:tone-to-blood={pill.tone === 'to-blood'}
+            class:tone-to-pool={pill.tone === 'to-pool'}
             onclick={() => controller.onModePillClick(pill)}
           >
             {#if pill.disciplines.length > 0}
@@ -467,6 +509,61 @@
     background: var(--accent-bg);
     border-color: var(--accent-border);
     color: #fff;
+  }
+
+  .mode-pill.tone-to-blood {
+    background: rgba(55, 102, 125, 0.36);
+    border-color: var(--accent-border);
+    color: #eef6fa;
+    font-weight: 700;
+  }
+
+  .mode-pill.tone-to-blood:hover {
+    background: var(--accent-bg);
+    color: #fff;
+  }
+
+  .mode-pill.tone-to-pool {
+    background: rgba(168, 28, 40, 0.3);
+    border-color: var(--crimson);
+    color: #f8dfe1;
+    font-weight: 700;
+  }
+
+  .mode-pill.tone-to-pool:hover {
+    background: rgba(207, 42, 56, 0.44);
+    border-color: var(--crimson-bright);
+    color: #fff;
+  }
+
+  .resolving-card-stage {
+    position: absolute;
+    right: 12px;
+    top: 46%;
+    transform: translateY(-50%);
+    z-index: 45;
+    pointer-events: none;
+  }
+
+  .resolving-card-shell {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+    padding: 5px;
+    border-radius: 6px;
+    background: rgba(14, 12, 14, 0.88);
+    border: 1px solid rgba(248, 223, 166, 0.55);
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.82);
+    pointer-events: auto;
+  }
+
+  .resolving-tag {
+    font-size: 9px;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    color: var(--rim-staged);
+    line-height: 1;
   }
 
   .pill-discs {

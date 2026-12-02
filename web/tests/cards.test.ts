@@ -148,6 +148,11 @@ describe('4-layer card compositor logic', () => {
       kind: 'bold',
       text: 'Sabbat. Tremere antitribu slave:',
     })
+    const anna = parseCardText(
+      'Anna may move 2 blood from the blood bank to any vampire as a +1 stealth action. During your unlock phase, you may look at the top three cards of your library.',
+      'Crypt',
+    )
+    expect(anna[0]!.tokens.filter((t) => t.kind === 'bold')).toEqual([])
   })
 
   it('resolves KRCG SVG overrides for pluralized clans and Imbued virtues', () => {

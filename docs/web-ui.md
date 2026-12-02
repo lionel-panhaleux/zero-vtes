@@ -118,9 +118,10 @@ stays sharp at any scale:
        with DOM binary-search auto-fit in the Loupe (`>= 150px`).
      - **Crypt cards**: left-aligned, DOM binary-search auto-fit (`2.4–5.6cqw`)
        to maximize legibility without clipping, using a bottom-line-only right
-       float clearance (`56% + 32% = 88% < 100%` height) around the frame's
-       baked glossy red/green Capacity orb (white `Poppins` ExtraBold numeral
-       centered directly inside the baked orb).
+       float clearance (`68%` spacer + `11.5% × 28%` orb cutout) around the
+       frame's baked glossy red/green Capacity orb (white `Poppins` ExtraBold
+       numeral centered directly inside the baked orb). Footer credits display
+       the latest artist (`artists[artists.length - 1]`).
 5. **Layer 4 — Proportions, miniatures, created vampires, and lock slots**:
    - **Always Full 5:7 with authentic black rounded border**: every card renders
      inside a proportional black rounded outer frame (`5.0% / 3.6%` outer
@@ -209,17 +210,22 @@ Predator on RIGHT**.
   or attachment stack brings that card to the front; moving the pointer down
   into the top card's vertical band immediately restores default z-order.
 - **Readable Uncontrolled / Torpor regions and direct Influence controls**:
-  Self's Uncontrolled and Torpor cards sit beside Self's ready minions at
-  near-full size (`~84%` of board card width) with crisp high-contrast counter
-  badges; clicking an uncontrolled card during Influence opens an anchored
-  control bar directly beside the card (`-1`, `+1`, `+needed`, `+max` batch
-  transfers, `Influence Out`, `Merge`).
-- **Board-anchored actions and opponent pacing**: playable cards, usable
-  minions/attachments/piles, and valid targets glow directly on the board with
-  mode/action pills anchored beside the staged card rather than flooding the
-  right rail. Incoming opponent plays hold briefly (`~240–250ms` per card/action
-  beat, `~85ms` for quick non-card steps, `0ms` for self plays; `Space` or
-  `Skip` flushes immediately).
+  Self's Uncontrolled and Torpor tray tucks into the bottom-right corner
+  (overlapping the empty half of Self's bottom badge strip at `~72%` of board
+  card width) so it sits lower and leaves room for ready minions, while
+  opponents' strips enforce a minimum width covering their uncontrolled cards
+  so Prey's cards never clip. Clicking an uncontrolled card during Influence
+  opens an anchored control bar directly beside it (`-1`, `+1`, `+needed`,
+  `+max` batch transfers, `Influence Out`, `Merge`).
+- **Card-first hand plays, resolving card stage, and concise pills**: playing
+  a card from hand always starts by clicking or dragging the glowing hand
+  card (clicking a minion offers only that minion's board actions/abilities).
+  Active resolving/played cards display on the center-right cloth until
+  resolved, and blood/pool exchanges (`Vessel`, `Blood Doll`, etc.) render as
+  compact color-coded `Blood → Pool` / `Pool → Blood` pills matching
+  Influence tones. Incoming opponent plays hold briefly (`~240–250ms` per
+  card/action beat, `~85ms` for quick non-card steps, `0ms` for self plays;
+  `Space` or `Skip` flushes immediately).
 - **Compact flat smart-merged log**: stays flat (no collapsible trees), drops
   empty phase headers, merges consecutive transfers + pool ticks into one line,
   and collapses `influence_out` / `play` + `enters_play` pairs.

@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { Allocation, OptionView, TableView } from '@krcg/zvtes-client'
   import { cardDisplayName, getCachedCatalog } from '../../lib/cards/catalog'
-  import { describeOption } from '../../lib/game/interaction'
+  import { classifyCompactOption, describeOption } from '../../lib/game/interaction'
   import { seatLetter } from '../../lib/game/seating'
   import type { GameController } from '../../lib/game/session.svelte'
   import SvgIcon from '../cards/SvgIcon.svelte'
@@ -108,17 +108,23 @@
 
   let guidanceHint = $derived.by((): string | null => {
     if (!decision) return null
-    if (controller.influenceSlot) return 'Choose blood transfer on card'
-    if (inter.step === 'actor') return 'Choose glowing minion on table'
-    if (inter.step === 'target') return 'Choose glowing target on table'
-    if (inter.step === 'minion') return 'Choose glowing minion on table'
-    if (inter.step === 'slot') return 'Choose glowing uncontrolled card'
-    if (inter.step === 'mode') return 'Choose action on staged card'
+    if (controller.influenceSlot) return 'Transfer blood'
+    if (inter.step === 'actor') return 'Pick glowing minion'
+    if (inter.step === 'target') return 'Pick glowing target'
+    if (inter.step === 'minion') return 'Pick glowing minion'
+    if (inter.step === 'slot') return 'Pick glowing uncontrolled'
+    if (inter.step === 'mode') return 'Choose mode'
+    if (decision.source?.id != null) return cardDisplayName(decision.source.id)
     if (decision.due && decision.due.length > 0) {
       const first = decision.due[0]!
-      return `Mandatory: ${first.kind.replace(/_/g, ' ')}`
+      return `Required: ${first.kind.replace(/_/g, ' ')}`
     }
-    if (decision.prompt) return decision.prompt
+    if (decision.prompt) {
+      // Trim verbose engine prompt to card title or concise clause.
+      const colonIdx = decision.prompt.indexOf(':')
+      if (colonIdx > 0 && colonIdx <= 36) return decision.prompt.slice(0, colonIdx)
+      return decision.prompt
+    }
     return null
   })
 </script>
@@ -298,9 +304,12 @@
       {#if stageChoices.length > 0}
         <div class="choice-list">
           {#each stageChoices as opt (opt.index)}
+            {@const compact = classifyCompactOption(describeOption(opt, view), opt)}
             <button
               type="button"
               class="choice-btn"
+              class:tone-to-pool={compact.tone === 'to-pool'}
+              class:tone-to-blood={compact.tone === 'to-blood'}
               onclick={() => controller.submitOption(opt)}
               onmouseenter={() => {
                 if (opt.card?.id != null) controller.hovered = { cardId: opt.card.id }
@@ -316,7 +325,7 @@
                   {/each}
                 </span>
               {/if}
-              <span class="choice-label">{describeOption(opt, view).replace(/\s*\[[A-Za-z]{3}\]/g, '')}</span>
+              <span class="choice-label">{compact.label}</span>
             </button>
           {/each}
         </div>
@@ -577,6 +586,31 @@
   .choice-btn:hover {
     background: var(--accent-bg);
     border-color: var(--accent-border);
+    color: #fff;
+  }
+
+  .choice-btn.tone-to-blood {
+    background: rgba(55, 102, 125, 0.34);
+    border-color: var(--accent-border);
+    color: #eef6fa;
+    font-weight: 700;
+  }
+
+  .choice-btn.tone-to-blood:hover {
+    background: var(--accent-bg);
+    color: #fff;
+  }
+
+  .choice-btn.tone-to-pool {
+    background: rgba(168, 28, 40, 0.28);
+    border-color: var(--crimson);
+    color: #f8dfe1;
+    font-weight: 700;
+  }
+
+  .choice-btn.tone-to-pool:hover {
+    background: rgba(207, 42, 56, 0.44);
+    border-color: var(--crimson-bright);
     color: #fff;
   }
 

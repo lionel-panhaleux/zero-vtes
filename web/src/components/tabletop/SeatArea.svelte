@@ -135,6 +135,7 @@
   class:seat-candidate={seatRim === 'candidate'}
   class:seat-usable={seatRim === 'usable'}
   style:flex-grow={seatLayout.flexWeight}
+  style:min-width={seatLayout.minWidth > 0 ? `${seatLayout.minWidth}px` : undefined}
   onclick={(e) => {
     if (seatRim !== 'none') {
       e.stopPropagation()
@@ -368,98 +369,96 @@
           ondrop={(e) => handleDropOnCopy(minion.card.copy, e)}
         />
       {/each}
+    </div>
+  {/snippet}
 
-      {#if hasSelfOutCards}
-        {#if seat.ready.length > 0}
-          <div class="self-out-divider" aria-hidden="true"></div>
+  {#snippet selfOutTray()}
+    {#if hasSelfOutCards}
+      <div class="self-out-tray">
+        {#if seat.uncontrolled.length > 0}
+          <div class="self-out-block">
+            <span class="self-out-label">UNCONTROLLED</span>
+            <div class="self-out-row">
+              {#each seat.uncontrolled as slot, sIdx (`self-unc-${sIdx}`)}
+                {@const sRim = rimForSlot(sIdx, slot.card.copy)}
+                <Card
+                  cardId={slot.card.id}
+                  faceDown={slot.card.id == null}
+                  cryptBack={true}
+                  width={selfOutW}
+                  rim={sRim}
+                  counters={slot.counters > 0 ? slot.counters : null}
+                  onclick={(e) => {
+                    e.stopPropagation()
+                    controller.onUncontrolledClick({ seat: seat.seat, slot: sIdx }, rectFromEvent(e))
+                  }}
+                  onmouseenter={() => {
+                    if (slot.card.id != null) {
+                      controller.hovered = { cardId: slot.card.id }
+                    }
+                  }}
+                  onmouseleave={() => {
+                    controller.hovered = null
+                  }}
+                />
+              {/each}
+            </div>
+          </div>
         {/if}
 
-        <div class="self-out-tray">
-          {#if seat.uncontrolled.length > 0}
-            <div class="self-out-block">
-              <span class="self-out-label">UNCONTROLLED</span>
-              <div class="self-out-row">
-                {#each seat.uncontrolled as slot, sIdx (`self-unc-${sIdx}`)}
-                  {@const sRim = rimForSlot(sIdx, slot.card.copy)}
-                  <Card
-                    cardId={slot.card.id}
-                    faceDown={slot.card.id == null}
-                    cryptBack={true}
-                    width={selfOutW}
-                    rim={sRim}
-                    counters={slot.counters > 0 ? slot.counters : null}
-                    onclick={(e) => {
-                      e.stopPropagation()
-                      controller.onUncontrolledClick({ seat: seat.seat, slot: sIdx }, rectFromEvent(e))
-                    }}
-                    onmouseenter={() => {
-                      if (slot.card.id != null) {
-                        controller.hovered = { cardId: slot.card.id }
-                      }
-                    }}
-                    onmouseleave={() => {
-                      controller.hovered = null
-                    }}
-                  />
-                {/each}
-              </div>
+        {#if seat.torpor.length > 0}
+          <div class="self-out-block">
+            <span class="self-out-label label-torpor">TORPOR</span>
+            <div class="self-out-row">
+              {#each seat.torpor as m (`self-trp-${m.card.copy}`)}
+                <Card
+                  cardId={m.card.id}
+                  width={selfOutW}
+                  rim={rimForCopy(m.card.copy)}
+                  blood={m.blood}
+                  capacity={m.capacity}
+                  minionKind={m.kind}
+                  numbered={m.card.numbered}
+                  onclick={(e) => onMinionClick(m, e)}
+                  onmouseenter={() => {
+                    controller.hovered = { cardId: m.card.id ?? null, minion: m }
+                  }}
+                  onmouseleave={() => {
+                    controller.hovered = null
+                  }}
+                  ondragover={handleDragOver}
+                  ondrop={(e) => handleDropOnCopy(m.card.copy, e)}
+                />
+              {/each}
             </div>
-          {/if}
+          </div>
+        {/if}
 
-          {#if seat.torpor.length > 0}
-            <div class="self-out-block">
-              <span class="self-out-label label-torpor">TORPOR</span>
-              <div class="self-out-row">
-                {#each seat.torpor as m (`self-trp-${m.card.copy}`)}
-                  <Card
-                    cardId={m.card.id}
-                    width={selfOutW}
-                    rim={rimForCopy(m.card.copy)}
-                    blood={m.blood}
-                    capacity={m.capacity}
-                    minionKind={m.kind}
-                    numbered={m.card.numbered}
-                    onclick={(e) => onMinionClick(m, e)}
-                    onmouseenter={() => {
-                      controller.hovered = { cardId: m.card.id ?? null, minion: m }
-                    }}
-                    onmouseleave={() => {
-                      controller.hovered = null
-                    }}
-                    ondragover={handleDragOver}
-                    ondrop={(e) => handleDropOnCopy(m.card.copy, e)}
-                  />
-                {/each}
-              </div>
+        {#if (seat.incapacitated?.length ?? 0) > 0}
+          <div class="self-out-block">
+            <span class="self-out-label label-torpor">INCAP</span>
+            <div class="self-out-row">
+              {#each seat.incapacitated ?? [] as m (`self-inc-${m.card.copy}`)}
+                <Card
+                  cardId={m.card.id}
+                  width={selfOutW}
+                  rim={rimForCopy(m.card.copy)}
+                  blood={m.blood}
+                  minionKind={m.kind}
+                  onclick={(e) => onMinionClick(m, e)}
+                  onmouseenter={() => {
+                    controller.hovered = { cardId: m.card.id ?? null, minion: m }
+                  }}
+                  onmouseleave={() => {
+                    controller.hovered = null
+                  }}
+                />
+              {/each}
             </div>
-          {/if}
-
-          {#if (seat.incapacitated?.length ?? 0) > 0}
-            <div class="self-out-block">
-              <span class="self-out-label label-torpor">INCAP</span>
-              <div class="self-out-row">
-                {#each seat.incapacitated ?? [] as m (`self-inc-${m.card.copy}`)}
-                  <Card
-                    cardId={m.card.id}
-                    width={selfOutW}
-                    rim={rimForCopy(m.card.copy)}
-                    blood={m.blood}
-                    minionKind={m.kind}
-                    onclick={(e) => onMinionClick(m, e)}
-                    onmouseenter={() => {
-                      controller.hovered = { cardId: m.card.id ?? null, minion: m }
-                    }}
-                    onmouseleave={() => {
-                      controller.hovered = null
-                    }}
-                  />
-                {/each}
-              </div>
-            </div>
-          {/if}
-        </div>
-      {/if}
-    </div>
+          </div>
+        {/if}
+      </div>
+    {/if}
   {/snippet}
 
   {#snippet permanentsLane()}
@@ -514,6 +513,7 @@
       {@render minionsLane()}
     </div>
     {@render outStrip()}
+    {@render selfOutTray()}
   {/if}
 </section>
 
@@ -731,8 +731,7 @@
     align-items: center;
     gap: 8px;
     margin-left: auto;
-    min-width: 0;
-    overflow: hidden;
+    flex-shrink: 0;
   }
 
   .out-group {
@@ -792,20 +791,19 @@
     justify-content: flex-start;
   }
 
-  .self-out-divider {
-    width: 1px;
-    align-self: stretch;
-    margin: 4px 4px;
-    background: rgba(168, 159, 152, 0.22);
-    flex-shrink: 0;
-  }
-
   .self-out-tray {
+    position: absolute;
+    right: 6px;
+    bottom: 3px;
+    z-index: 12;
     display: flex;
     align-items: flex-end;
-    gap: 10px;
-    margin-left: auto;
-    flex-shrink: 0;
+    gap: 8px;
+    padding: 3px 6px 2px;
+    border-radius: 5px 5px 0 0;
+    background: rgba(14, 12, 14, 0.78);
+    border: 1px solid rgba(70, 63, 67, 0.55);
+    border-bottom: none;
   }
 
   .self-out-block {

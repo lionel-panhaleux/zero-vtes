@@ -380,7 +380,7 @@
           {#each libraryTypeGroups as grp}
             <div class="lib-type-group">
               {#each grp.icons as cardType}
-                <div class="lib-icon-item">
+                <div class="lib-icon-item" class:is-event-icon={cardType === 'Event'}>
                   <SvgIcon kind="type" code={cardType} backed={true} size="100%" title={cardType} />
                 </div>
               {/each}
@@ -495,7 +495,7 @@
       {#if !isMiniature}
         <div class="card-footer" class:footer-crypt={isCrypt}>
           <span class="footer-illus">
-            {#if resolved.artists && resolved.artists.length > 0}Illus. {resolved.artists[0]}{/if}
+            {#if resolved.artists && resolved.artists.length > 0}Illus. {resolved.artists[resolved.artists.length - 1]}{/if}
           </span>
           <span class="footer-copy">© 2025 Paradox Interactive AB</span>
         </div>
@@ -587,6 +587,44 @@
 
   .vtes-card.is-interactive {
     cursor: pointer;
+  }
+
+  /* Scoped rim selectors beat `.vtes-card`'s default shadow so card glows never vanish. */
+  .vtes-card.rim-usable {
+    box-shadow:
+      0 0 0 2.5px var(--rim-usable),
+      0 0 12px rgba(108, 199, 232, 0.78),
+      0 0 22px rgba(108, 199, 232, 0.34);
+  }
+
+  .vtes-card.rim-staged {
+    box-shadow:
+      0 0 0 3px var(--rim-staged),
+      0 0 16px rgba(248, 223, 166, 0.9),
+      0 0 26px rgba(248, 223, 166, 0.38);
+  }
+
+  .vtes-card.rim-candidate {
+    box-shadow:
+      0 0 0 3px var(--rim-candidate),
+      0 0 18px rgba(242, 185, 80, 0.92),
+      0 0 28px rgba(242, 185, 80, 0.42);
+    animation: candidate-pulse 1.3s ease-in-out infinite;
+  }
+
+  @keyframes candidate-pulse {
+    0%, 100% {
+      box-shadow:
+        0 0 0 3px var(--rim-candidate),
+        0 0 16px rgba(242, 185, 80, 0.88),
+        0 0 26px rgba(242, 185, 80, 0.36);
+    }
+    50% {
+      box-shadow:
+        0 0 0 3.5px #ffd47a,
+        0 0 22px rgba(255, 212, 122, 1),
+        0 0 34px rgba(242, 185, 80, 0.52);
+    }
   }
 
   .vtes-card.is-dimmed {
@@ -791,11 +829,11 @@
     flex-direction: column;
     align-items: center;
     justify-content: flex-end;
-    gap: 1.8cqw;
+    gap: 2.8cqw;
   }
 
   .crypt-discs.discs-compact {
-    gap: 0.9cqw;
+    gap: 2.0cqw;
   }
 
   .disc-item {
@@ -807,7 +845,8 @@
   }
 
   .disc-item.disc-sup {
-    width: 100%;
+    width: 96%;
+    margin: 0.45cqw 0;
   }
 
   .crypt-textbox {
@@ -827,18 +866,18 @@
     -webkit-font-smoothing: auto;
   }
 
-  /* Bottom-line-only right float clearance (56% + 32% = 88% < 100%) around Capacity orb */
+  /* Bottom-line-only right float clearance around Capacity orb (11.5% wide × 28% tall). */
   .cap-float-spacer {
     float: right;
     width: 0;
-    height: 56%;
+    height: 68%;
   }
 
   .cap-float-clearance {
     float: right;
     clear: right;
-    width: 16%;
-    height: 32%;
+    width: 11.5%;
+    height: 28%;
   }
 
   /* Fits numeral directly inside the frame's baked glossy red/green orb (center ~93.1%, 93.7%). */
@@ -907,6 +946,12 @@
     display: flex;
     align-items: center;
     justify-content: center;
+  }
+
+  .lib-icon-item.is-event-icon {
+    width: 100%;
+    height: 15.8cqw;
+    aspect-ratio: auto;
   }
 
   .lib-type-text {

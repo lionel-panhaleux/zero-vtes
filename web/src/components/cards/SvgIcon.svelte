@@ -7,7 +7,12 @@
     isImbuedVirtue,
     specialTypeIconUrl,
   } from '../../lib/cards/assets'
-  import { fetchKrcgSvg, getCachedSvg, type ParsedSvg } from '../../lib/cards/svgCache'
+  import {
+    fetchKrcgSvg,
+    getCachedSvg,
+    type ParsedSvg,
+    type TightenMode,
+  } from '../../lib/cards/svgCache'
 
   interface Props {
     kind:
@@ -68,9 +73,11 @@
     return null
   })
 
-  let tightenSquare = $derived(
-    (kind === 'disc' && !superior && !isVirtue && !isFlight) || kind === 'type',
-  )
+  let tightenSquare = $derived.by((): TightenMode => {
+    // power.svg spans 82.5..917.5 (vs action's 113..887); use 54..946.
+    if (kind === 'type' && code === 'Power') return 'power'
+    return (kind === 'disc' && !superior && !isVirtue && !isFlight) || kind === 'type'
+  })
 
   let parsed = $state<ParsedSvg | null>(null)
 

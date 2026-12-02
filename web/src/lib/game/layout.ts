@@ -9,6 +9,7 @@ export interface PermanentStack {
 export interface SeatLayout {
   seat: number
   flexWeight: number
+  minWidth: number
   shinglePermanents: boolean
   permanentStacks: PermanentStack[]
 }
@@ -37,7 +38,7 @@ export const MAX_VISIBLE_ATTACHMENTS = 3
 export const ATTACHMENT_STEP_PX = 14
 
 export function selfOutCardWidth(cardW: number): number {
-  return Math.max(54, Math.min(108, Math.round(cardW * 0.84)))
+  return Math.max(46, Math.min(72, Math.round(cardW * 0.72)))
 }
 
 export function oppOutCardWidth(cardW: number): number {
@@ -95,15 +96,34 @@ export function groupPermanents(
   return stacks
 }
 
+function selfOutTrayWidth(seat: SeatView, cardW: number): number {
+  const unc = seat.uncontrolled.length
+  const torp = seat.torpor.length
+  const inc = seat.incapacitated?.length ?? 0
+  const total = unc + torp + inc
+  if (total === 0) return 0
+  const outW = selfOutCardWidth(cardW)
+  const groups = (unc > 0 ? 1 : 0) + (torp > 0 ? 1 : 0) + (inc > 0 ? 1 : 0)
+  return total * (outW + 5) + Math.max(0, groups - 1) * 10 + 12
+}
+
 function outStripMinWidth(seat: SeatView, isSelf: boolean, cardW: number): number {
+  const badgesW =
+    112 +
+    (seat.edge ? 56 : 0) +
+    (seat.vp_halves > 0 ? 44 : 0) +
+    112
   if (isSelf) {
-    return seat.edge ? 310 : 250
+    return Math.max(seat.edge ? 310 : 250, badgesW + selfOutTrayWidth(seat, cardW))
   }
-  const outCount =
-    seat.uncontrolled.length + seat.torpor.length + (seat.incapacitated?.length ?? 0)
+  const unc = seat.uncontrolled.length
+  const torp = seat.torpor.length
+  const inc = seat.incapacitated?.length ?? 0
+  const outCount = unc + torp + inc
+  const groups = (unc > 0 ? 1 : 0) + (torp > 0 ? 1 : 0) + (inc > 0 ? 1 : 0)
   const outW = oppOutCardWidth(cardW)
-  const cardsW = outCount > 0 ? outCount * (outW + 8) + 28 : 0
-  return 185 + cardsW
+  const cardsW = outCount > 0 ? outCount * (outW + 8) + groups * 32 + 12 : 0
+  return badgesW + cardsW
 }
 
 function seatWidthNeeded(
@@ -118,12 +138,10 @@ function seatWidthNeeded(
     minionCount > 0 ? minionCount * cardH + (minionCount - 1) * SLOT_GAP : 0
 
   if (isSelf) {
-    const outCount =
-      seat.uncontrolled.length + seat.torpor.length + (seat.incapacitated?.length ?? 0)
-    if (outCount > 0) {
-      const outW = selfOutCardWidth(cardW)
-      const outGroupW = outCount * outW + Math.max(0, outCount - 1) * 5 + 16
-      minionRowW = minionRowW > 0 ? minionRowW + 14 + outGroupW : outGroupW
+    // Self's tray tucks into bottom-right; reserve horizontal clearance.
+    const trayW = selfOutTrayWidth(seat, cardW)
+    if (trayW > 0) {
+      minionRowW = minionRowW > 0 ? minionRowW + 10 + trayW : trayW
     }
   }
 
@@ -278,9 +296,11 @@ export function computeBoardLayout(
       const isSelf = s.seat === selfSeat
       const stacks = groupPermanents(s.in_play, chosenShingle)
       const needed = seatWidthNeeded(s, isSelf, chosenW, cardHeight, stacks)
+      const minW = Math.round(outStripMinWidth(s, isSelf, chosenW))
       seatsMap.set(s.seat, {
         seat: s.seat,
         flexWeight: Math.max(1, Math.round(needed)),
+        minWidth: isSelf ? 0 : minW,
         shinglePermanents: chosenShingle > 0,
         permanentStacks: stacks,
       })

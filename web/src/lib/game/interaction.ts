@@ -35,9 +35,12 @@ export type PromptStepKind =
   | 'search'
   | 'choices'
 
+export type PillTone = 'default' | 'to-pool' | 'to-blood'
+
 export interface ModePill {
   key: string
   label: string
+  tone: PillTone
   disciplines: DisciplineLevel[]
   cardType?: string | null
   optionCount: number
@@ -192,6 +195,8 @@ function optionMatchesStage(opt: OptionView, stage: StagedFilter): boolean {
     if (opt.card?.id !== stage.cardId) return false
   }
   if (stage.cardCopy != null) {
+    // Board-card clicks never play hand cards; hand plays start in hand.
+    if (stage.cardId == null && isHandCardOption(opt)) return false
     const boardCopy = isBoardCardOption(opt)
     const actor = optionActorCopy(opt)
     const minion = opt.minion ?? null
@@ -285,32 +290,94 @@ function formatActionKind(kind: string): string {
   return labels[kind] ?? kind.replace(/_/g, ' ')
 }
 
-function formatModeLabel(
+export function classifyCompactOption(
+  rawText: string,
+  opt: OptionView,
+): { label: string; tone: PillTone } {
+  const cleaned = rawText.replace(/\s*\[[A-Za-z]{3}\]/g, '').trim()
+  const lower = cleaned.toLowerCase()
+
+  // Compact blood <-> pool exchanges (Vessel, Blood Doll, Villein, etc.).
+  const bloodToPool =
+    /(?:move|burn|transfer|remove)\s+(\d+|x)?\s*blood\b.*\b(?:to|for|gain)\b.*\bpool\b/i.exec(
+      cleaned,
+    ) || (lower.includes('blood') && lower.includes('to pool'))
+  if (bloodToPool) {
+    const n = Array.isArray(bloodToPool) ? bloodToPool[1] : undefined
+    const label = n && n !== '1' ? `${n} Blood → Pool` : 'Blood → Pool'
+    return { label, tone: 'to-pool' }
+  }
+
+  const poolToBlood =
+    /(?:move|burn|transfer|pay)\s+(\d+|x)?\s*pool\b.*\b(?:to|for|put|add|gain)\b.*\bblood\b/i.exec(
+      cleaned,
+    ) ||
+    /move\s+(\d+)?\s*blood\s+from\s+(?:your\s+)?pool\b/i.exec(cleaned) ||
+    (lower.includes('pool') && lower.includes('to blood'))
+  if (poolToBlood) {
+    const n = Array.isArray(poolToBlood) ? poolToBlood[1] : undefined
+    const label = n && n !== '1' ? `${n} Pool → Blood` : 'Pool → Blood'
+    return { label, tone: 'to-blood' }
+  }
+
+  if (opt.kind === 'transfer') return { label: '+1 Blood', tone: 'to-blood' }
+  if (opt.kind === 'withdraw') return { label: '-1 Blood', tone: 'to-pool' }
+  if (opt.kind === 'set_x' && opt.amount != null) {
+    return { label: `X = ${opt.amount}`, tone: 'default' }
+  }
+  if (opt.favor != null) {
+    return { label: opt.favor ? 'For' : 'Against', tone: opt.favor ? 'to-blood' : 'to-pool' }
+  }
+
+  // Trim redundant "CardName: " or " (CardName)" on staged card buttons.
+  const cardName = opt.card?.id != null ? cardDisplayName(opt.card.id) : null
+  let short = cleaned
+  if (cardName) {
+    const esc = cardName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    short = short
+      .replace(new RegExp(`^${esc}\\s*:\\s*`, 'i'), '')
+      .replace(new RegExp(`\\s*\\(${esc}\\)$`, 'i'), '')
+      .trim()
+  }
+  return { label: short || cleaned, tone: 'default' }
+}
+
+function formatModePill(
   mode: Mode | null | undefined,
   opt: OptionView,
   includeCardName: boolean,
-): string {
+): { label: string; tone: PillTone } {
   const cardPrefix =
     includeCardName && opt.card?.id != null ? `${cardDisplayName(opt.card.id)}: ` : ''
 
   if (opt.kind === 'take_action' && opt.action) {
-    return `${cardPrefix}${formatActionKind(opt.action)}`
+    return { label: `${cardPrefix}${formatActionKind(opt.action)}`, tone: 'default' }
   }
   if (opt.kind === 'use_ability') {
-    if (opt.text) return opt.text.replace(/\s*\[[A-Za-z]{3}\]/g, '')
-    return `${cardPrefix}Ability ${(opt.ability ?? 0) + 1}`
+    if (opt.text) {
+      const compact = classifyCompactOption(opt.text, opt)
+      return {
+        label: includeCardName && !compact.label.includes('→')
+          ? `${cardPrefix}${compact.label}`
+          : compact.label,
+        tone: compact.tone,
+      }
+    }
+    return { label: `${cardPrefix}Ability ${(opt.ability ?? 0) + 1}`, tone: 'default' }
   }
   if (opt.favor != null) {
-    return `${cardPrefix}${opt.favor ? 'Cast FOR' : 'Cast AGAINST'}`
+    return {
+      label: `${cardPrefix}${opt.favor ? 'For' : 'Against'}`,
+      tone: opt.favor ? 'to-blood' : 'to-pool',
+    }
   }
-  if (opt.kind === 'transfer') return 'Transfer +1'
-  if (opt.kind === 'withdraw') return 'Withdraw -1'
-  if (opt.kind === 'influence_out') return 'Influence Out'
-  if (opt.kind === 'merge') return 'Merge'
+  if (opt.kind === 'transfer') return { label: '+1 Blood', tone: 'to-blood' }
+  if (opt.kind === 'withdraw') return { label: '-1 Blood', tone: 'to-pool' }
+  if (opt.kind === 'influence_out') return { label: 'Influence Out', tone: 'to-blood' }
+  if (opt.kind === 'merge') return { label: 'Merge', tone: 'default' }
   if (!mode) {
-    return opt.text
-      ? opt.text.replace(/\s*\[[A-Za-z]{3}\]/g, '')
-      : `${cardPrefix}${opt.kind.replace(/_/g, ' ')}`
+    if (opt.text) return classifyCompactOption(opt.text, opt)
+    return { label: `${cardPrefix}${opt.kind.replace(/_/g, ' ')}`, tone: 'default' }
   }
   const parts: string[] = []
   if (mode.card_type) parts.push(mode.card_type.replace(/_/g, ' '))
@@ -328,7 +395,7 @@ function formatModeLabel(
     const nStr = first.n != null ? ` ${first.n > 0 ? `+${first.n}` : first.n}` : ''
     parts.push(`${first.kind.replace(/_/g, ' ')}${nStr}`)
   }
-  return `${cardPrefix}${parts.join(' · ')}`
+  return { label: `${cardPrefix}${parts.join(' · ')}`, tone: 'default' }
 }
 
 export function describeOption(opt: OptionView, view: TableView | null): string {
@@ -444,9 +511,11 @@ function buildModePills(options: OptionView[], stagedOnHandCard: boolean): ModeP
   const pills: ModePill[] = []
   for (const [key, group] of map.entries()) {
     const first = group[0]!
+    const fmt = formatModePill(first.mode, first, includeCardName)
     pills.push({
       key,
-      label: formatModeLabel(first.mode, first, includeCardName),
+      label: fmt.label,
+      tone: fmt.tone,
       disciplines: first.mode?.disciplines ?? [],
       cardType: first.mode?.card_type ?? null,
       optionCount: group.length,

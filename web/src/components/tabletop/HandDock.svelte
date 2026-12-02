@@ -118,6 +118,8 @@
               <button
                 type="button"
                 class="mode-pill"
+                class:tone-to-blood={pill.tone === 'to-blood'}
+                class:tone-to-pool={pill.tone === 'to-pool'}
                 onclick={() => controller.onModePillClick(pill)}
               >
                 {#if pill.disciplines.length > 0}
@@ -348,6 +350,20 @@
     background: var(--accent-bg);
     border-color: var(--accent-border);
     color: #fff;
+  }
+
+  .mode-pill.tone-to-blood {
+    background: rgba(55, 102, 125, 0.36);
+    border-color: var(--accent-border);
+    color: #eef6fa;
+    font-weight: 700;
+  }
+
+  .mode-pill.tone-to-pool {
+    background: rgba(168, 28, 40, 0.3);
+    border-color: var(--crimson);
+    color: #f8dfe1;
+    font-weight: 700;
   }
 
   .pill-discs {

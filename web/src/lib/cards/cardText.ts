@@ -46,8 +46,9 @@ const CRYPT_LEAD_COLON =
 const CRYPT_LEAD_PERIOD =
   /^((?:Camarilla|Sabbat|Anarch|Independent|Laibon)[^.]{0,55}\.)(?=\s|$)/
 
+// Standalone stat bonuses only; skips mid-sentence "+1 stealth action".
 const CRYPT_BONUS_RE =
-  /(\+\d+\s+(?:bleed|strength|stealth|intercept|hand size)\.?|\b\d+\s+votes?\.|\b(?:Red List|Black Hand|Blood cursed|Scarce|Sterile|Infernal|Non-unique|Seraph|Slave|Flight|Merged)\.?)/g
+  /(?:(?<=^)|(?<=^\s)|(?<=[.:;]\s))(\+\d+\s+(?:bleed|strength|stealth|intercept|hand size)\.(?=\s|$))|(\b\d+\s+votes?\.|\b(?:Red List|Black Hand|Blood cursed|Scarce|Sterile|Infernal|Non-unique|Seraph|Slave|Flight|Merged)\.?)/g
 
 export function stripCardMarkup(raw: string): string {
   return raw.replace(/<([^<>]+)>/g, '$1')

@@ -5,6 +5,7 @@ import {
   CARD_IDS,
 } from '../src/lib/fixtures/stress'
 import {
+  classifyCompactOption,
   clickBoardCopy,
   clickHandCard,
   clickUncontrolledSlot,
@@ -136,19 +137,55 @@ describe('natural-move option narrowing', () => {
     }
   })
 
-  it('distinguishes multiple cards and abilities on the same minion without colliding mode pills', () => {
+  it('keeps hand plays card-first, formats compact Vessel pills, and keeps mode signatures distinct', () => {
     const fx = buildFivePlayerChaosFixture()
     const dec = fx.decision!
     const fanchonCopy = fx.view.seats[2]!.ready[0]!.card.copy!
     const initial = computeInteraction(dec, fx.view, {})
 
-    // Clicking Fanchon stages options across Govern [dom], Govern [DOM], Bleed, Hunt, and The Embrace.
+    // Clicking Fanchon stages board actions only, never hand plays.
     const staged = clickBoardCopy(dec, fanchonCopy, {}, initial)
     expect(staged.kind).toBe('stage')
     if (staged.kind !== 'stage') return
     const afterMinion = computeInteraction(dec, fx.view, staged.stage)
     expect(afterMinion.step).toBe('mode')
-    expect(afterMinion.modePills.length).toBe(5)
+    expect(afterMinion.modePills.map((p) => p.label)).toEqual(['Bleed', 'Hunt'])
+
+    // Freak Drive window: hand card glows, clicking minion is a no-op.
+    const freakDec = {
+      ...dec,
+      window: 'action_after_resolution' as const,
+      options: [
+        { index: 0, kind: 'pass' as const },
+        {
+          index: 1,
+          kind: 'play' as const,
+          card: { id: CARD_IDS.freakDrive },
+          actor: fanchonCopy,
+          mode: { index: 0, line: 0, disciplines: [{ discipline: 'for', superior: false }] },
+        },
+      ],
+    }
+    const freakInter = computeInteraction(freakDec, fx.view, {})
+    expect(freakInter.usableHandIds.has(CARD_IDS.freakDrive)).toBe(true)
+    expect(freakInter.usableCopies.has(fanchonCopy)).toBe(false)
+    expect(clickBoardCopy(freakDec, fanchonCopy, {}, freakInter).kind).toBe('noop')
+
+    // Compact blood <-> pool labels match Influence color tones.
+    expect(
+      classifyCompactOption('Move 1 blood from Fanchon to your pool (Vessel)', {
+        index: 1,
+        kind: 'use_ability',
+        card: { id: CARD_IDS.vessel, copy: 300 },
+      }),
+    ).toEqual({ label: 'Blood → Pool', tone: 'to-pool' })
+    expect(
+      classifyCompactOption('Move 1 blood from your pool to Fanchon (Vessel)', {
+        index: 2,
+        kind: 'use_ability',
+        card: { id: CARD_IDS.vessel, copy: 300 },
+      }),
+    ).toEqual({ label: 'Pool → Blood', tone: 'to-blood' })
 
     // Distinct cards with no disciplines must produce distinct modeSignatures.
     const sigA = modeSignature({
