@@ -1,9 +1,15 @@
 <script lang="ts">
   import type { TableView } from '@krcg/zvtes-client'
   import { cardDisplayName, getCard } from '../../lib/cards/catalog'
-  import { getInfluenceSlotActions } from '../../lib/game/interaction'
+  import {
+    classifyCompactOption,
+    describeOption,
+    getBoardCardChoices,
+    getInfluenceSlotActions,
+    getResolvingCard,
+  } from '../../lib/game/interaction'
   import { computeBoardLayout } from '../../lib/game/layout'
-  import { computeTableSeating } from '../../lib/game/seating'
+  import { computeTableSeating, seatLetter } from '../../lib/game/seating'
   import type { GameController } from '../../lib/game/session.svelte'
   import Card from '../cards/Card.svelte'
   import SvgIcon from '../cards/SvgIcon.svelte'
@@ -110,22 +116,28 @@
   )
 
   let resolvingCard = $derived.by(() => {
-    const srcId = controller.decision?.source?.id ?? null
-    const actId = view.action?.card?.id ?? null
-    const refId = view.referendum?.card ?? null
-    const stagedId = inter.stagedHandId ?? null
-    const id = srcId ?? refId ?? actId ?? stagedId
-    if (id == null) return null
-    const tag =
-      srcId != null
-        ? 'RESOLVING'
-        : refId != null
-          ? 'VOTE'
-          : actId != null
-            ? 'IN PLAY'
-            : 'PLAYING'
-    return { id, tag, name: cardDisplayName(id) }
+    const base = getResolvingCard(controller.decision, view, inter)
+    if (!base) return null
+    const bleed = view.action?.bleed_target
+    const target = bleed === viewerSeat ? 'YOU' : seatLetter(bleed ?? 0)
+    const seatNote =
+      view.action != null
+        ? bleed != null
+          ? `${seatLetter(view.action.seat)} → ${target}`
+          : seatLetter(view.action.seat)
+        : null
+    const isBleedingViewer = bleed === viewerSeat
+    return {
+      ...base,
+      name: cardDisplayName(base.id),
+      seatNote,
+      isBleedingViewer,
+    }
   })
+
+  let resolvingCardChoices = $derived(
+    getBoardCardChoices(controller.decision, view, inter),
+  )
 
   let anchoredStyle = $derived.by(() => {
     const a = controller.anchorRect
@@ -207,11 +219,19 @@
 
   {#if resolvingCard}
     <div class="resolving-card-stage" aria-label={`${resolvingCard.tag}: ${resolvingCard.name}`}>
-      <div class="resolving-card-shell">
-        <span class="resolving-tag">{resolvingCard.tag}</span>
+      <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+      <div class="resolving-card-shell" onclick={(e) => e.stopPropagation()}>
+        <div class="resolving-head">
+          <span class="resolving-tag">{resolvingCard.tag}</span>
+          {#if resolvingCard.seatNote}
+            <span class="resolving-seat" class:seat-alert={resolvingCard.isBleedingViewer}>
+              {resolvingCard.seatNote}
+            </span>
+          {/if}
+        </div>
         <Card
           cardId={resolvingCard.id}
-          width={92}
+          width={98}
           rim="staged"
           onmouseenter={() => {
             controller.hovered = { cardId: resolvingCard.id }
@@ -220,6 +240,46 @@
             controller.hovered = null
           }}
         />
+        {#if resolvingCardChoices.length > 0}
+          <div class="resolving-choices">
+            {#each resolvingCardChoices as opt (opt.index)}
+              {@const compact = classifyCompactOption(
+                describeOption(opt, view),
+                opt,
+              )}
+              <button
+                type="button"
+                class="mode-pill resolving-choice-btn"
+                class:tone-to-blood={compact.tone === 'to-blood'}
+                class:tone-to-pool={compact.tone === 'to-pool'}
+                onclick={() => controller.submitOption(opt)}
+                onmouseenter={() => {
+                  if (opt.card?.id != null) {
+                    controller.hovered = { cardId: opt.card.id }
+                  }
+                }}
+                onmouseleave={() => {
+                  controller.hovered = null
+                }}
+              >
+                {#if opt.mode?.disciplines && opt.mode.disciplines.length > 0}
+                  <span class="pill-discs">
+                    {#each opt.mode.disciplines as d}
+                      <SvgIcon
+                        kind="disc"
+                        code={d.discipline}
+                        superior={d.superior}
+                        backed={true}
+                        size="12px"
+                      />
+                    {/each}
+                  </span>
+                {/if}
+                <span>{compact.label}</span>
+              </button>
+            {/each}
+          </div>
+        {/if}
       </div>
     </div>
   {/if}
@@ -564,6 +624,50 @@
     letter-spacing: 0.08em;
     color: var(--rim-staged);
     line-height: 1;
+  }
+
+  .resolving-head {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+
+  .resolving-seat {
+    font-size: 9.5px;
+    font-weight: 800;
+    padding: 1px 5px;
+    border-radius: 3px;
+    background: var(--bg-elevated);
+    border: 1px solid var(--border-strong);
+    color: var(--ink-primary);
+    line-height: 1.1;
+  }
+
+  .resolving-seat.seat-alert {
+    background: rgba(168, 28, 40, 0.9);
+    border-color: var(--crimson-bright);
+    color: #ffffff;
+  }
+
+  .resolving-choices {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    width: 100%;
+    max-width: 180px;
+    max-height: 220px;
+    overflow-y: auto;
+    margin-top: 3px;
+  }
+
+  .resolving-choice-btn {
+    width: 100%;
+    flex-shrink: 0;
+    justify-content: center;
+    padding: 4px 7px;
+    font-size: 11px;
   }
 
   .pill-discs {

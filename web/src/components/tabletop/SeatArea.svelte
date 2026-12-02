@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { InPlayView, MinionView, SeatView } from '@krcg/zvtes-client'
-  import { slotKey } from '../../lib/game/interaction'
+  import { slotKey, type CardRim } from '../../lib/game/interaction'
   import { oppOutCardWidth, selfOutCardWidth, type SeatLayout } from '../../lib/game/layout'
   import { formatVp, seatLetter } from '../../lib/game/seating'
   import type { GameController } from '../../lib/game/session.svelte'
@@ -45,10 +45,11 @@
       : null,
   )
 
-  function rimForCopy(copy: number | null | undefined): 'none' | 'usable' | 'staged' | 'candidate' {
+  function rimForCopy(copy: number | null | undefined): CardRim {
     if (copy == null) return 'none'
     if (inter.stagedCopy === copy) return 'staged'
     if (inter.candidateCopies.has(copy)) return 'candidate'
+    if (inter.step === 'none' && inter.blockCopies.has(copy)) return 'block'
     if (inter.step === 'none' && inter.usableCopies.has(copy)) return 'usable'
     return 'none'
   }

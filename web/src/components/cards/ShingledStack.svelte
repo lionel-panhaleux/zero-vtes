@@ -1,13 +1,14 @@
 <script lang="ts">
   import type { InPlayView } from '@krcg/zvtes-client'
   import { getCard } from '../../lib/cards/catalog'
+  import type { CardRim } from '../../lib/game/interaction'
   import Card from './Card.svelte'
 
   interface Props {
     cards: InPlayView[]
     cardWidth: number
     stepPx?: number
-    rimForCopy?: (copy: number | null | undefined) => 'none' | 'usable' | 'staged' | 'candidate'
+    rimForCopy?: (copy: number | null | undefined) => CardRim
     onCardClick?: (item: InPlayView, ev: MouseEvent) => void
     onCardHover?: (item: InPlayView | null) => void
   }

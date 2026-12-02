@@ -207,6 +207,20 @@ export class GameController {
       this.pendingTransfers = null
     }
 
+    const canSend =
+      this.session != null &&
+      (this.session.state === 'open' || this.session.state === 'reconnecting')
+    if (
+      this.smartPass &&
+      canSend &&
+      msg.options.length === 1 &&
+      msg.options[0]!.kind === 'pass'
+    ) {
+      this.decision = null
+      this.session!.answer(msg.decision, msg.options[0]!.index)
+      return
+    }
+
     this.decision = msg
     this.stage = {}
     if (this.influenceSlot && !getInfluenceSlotActions(msg, this.influenceSlot)) {

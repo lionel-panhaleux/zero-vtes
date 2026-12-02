@@ -151,6 +151,9 @@ function appendDecided(out: LogEntry[], seat: number, choice: OptionView): void 
         tokens.push({ kind: 'disc', code: d.discipline, superior: d.superior })
       }
     }
+    if (choice.target?.kind === 'seat') {
+      tokens.push({ kind: 'text', text: ' → ' }, seatTok(choice.target.seat))
+    }
     out.push({
       id: nextLogId++,
       kind: 'action',

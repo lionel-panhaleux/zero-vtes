@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { InPlayView, MinionView } from '@krcg/zvtes-client'
   import { getCard } from '../../lib/cards/catalog'
+  import type { CardRim } from '../../lib/game/interaction'
   import { ATTACHMENT_STEP_PX, MAX_VISIBLE_ATTACHMENTS } from '../../lib/game/layout'
   import Card from './Card.svelte'
   import CardSlot from './CardSlot.svelte'
@@ -8,8 +9,8 @@
   interface Props {
     minion: MinionView
     cardWidth: number
-    rim: 'none' | 'usable' | 'staged' | 'candidate'
-    rimForCopy: (copy: number | null | undefined) => 'none' | 'usable' | 'staged' | 'candidate'
+    rim: CardRim
+    rimForCopy: (copy: number | null | undefined) => CardRim
     isActing: boolean
     isBlocker: boolean
     inCombat: boolean
@@ -184,7 +185,7 @@
   }
 
   .minion-stack.is-blocker {
-    filter: drop-shadow(0 0 7px rgba(108, 199, 232, 0.78));
+    filter: drop-shadow(0 0 8px rgba(232, 69, 85, 0.92));
   }
 
   .minion-stack.in-combat {

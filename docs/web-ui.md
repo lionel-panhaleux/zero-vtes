@@ -48,7 +48,7 @@ Theme: **Black Chantry V5 Print Charcoal**.
 | **Primary UI accent** | **Steel-blue** `#37667d` / `#427894` / border `#5a94b0` | **Primary CTAs (*Start Table*, *Pass*, *Confirm*), active tabs, active toggles** |
 | **Semantic crimson** | `#a81c28` / `#cf2a38` | **Strictly reserved for Blood, Pool, Damage, Torpor, Warnings — never primary buttons** |
 | Impulse / active | Cold silver `#dce2e8` | Active turn/phase, self seat letter pill |
-| Interaction rims | Usable `#6cc7e8` · Staged `#f8dfa6` · Candidate `#f2b950` | Card zones keep `>= 4px` inner padding so glow rims never clip |
+| Interaction rims | Usable `#6cc7e8` · Block `#e84555` · Staged `#f8dfa6` · Candidate `#f2b950` | Card zones keep `>= 4px` inner padding so glow rims never clip |
 
 ## 3. Authentic 4-layer VTES card compositor
 
@@ -219,13 +219,16 @@ Predator on RIGHT**.
   `+max` batch transfers, `Influence Out`, `Merge`).
 - **Card-first hand plays, resolving card stage, and concise pills**: playing
   a card from hand always starts by clicking or dragging the glowing hand
-  card (clicking a minion offers only that minion's board actions/abilities).
-  Active resolving/played cards display on the center-right cloth until
-  resolved, and blood/pool exchanges (`Vessel`, `Blood Doll`, etc.) render as
-  compact color-coded `Blood → Pool` / `Pool → Blood` pills matching
-  Influence tones. Incoming opponent plays hold briefly (`~240–250ms` per
-  card/action beat, `~85ms` for quick non-card steps, `0ms` for self plays;
-  `Space` or `Skip` flushes immediately).
+  card (clicking a minion offers only that minion's board actions/abilities,
+  and combat `Hand Strike` opens an anchored button on the minion). Blockers
+  and block-capable minions glow crimson red (`--rim-block`) distinct from
+  cyan usable actions and gold-amber targets. Active resolving/played cards
+  display on the center-right cloth with their target/deflection seat and
+  on-card choice buttons until resolved, and blood/pool exchanges (`Vessel`,
+  `Blood Doll`, etc.) render as compact color-coded `Blood → Pool` /
+  `Pool → Blood` pills matching Influence tones. Incoming opponent plays hold
+  briefly (`~240–250ms` per card/action beat, `~85ms` for quick non-card
+  steps, `0ms` for self plays; `Space` or `Skip` flushes immediately).
 - **Compact flat smart-merged log**: stays flat (no collapsible trees), drops
   empty phase headers, merges consecutive transfers + pool ticks into one line,
   and collapses `influence_out` / `play` + `enters_play` pairs.

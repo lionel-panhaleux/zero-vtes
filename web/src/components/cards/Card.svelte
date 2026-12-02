@@ -10,6 +10,7 @@
   } from '../../lib/cards/assets'
   import { computeTextMetrics, parseCardText } from '../../lib/cards/cardText'
   import { getCard, sortCryptDisciplines, type KrcgCard } from '../../lib/cards/catalog'
+  import type { CardRim } from '../../lib/game/interaction'
   import SvgIcon from './SvgIcon.svelte'
 
   interface Props {
@@ -18,7 +19,7 @@
     width?: number
     faceDown?: boolean
     cryptBack?: boolean
-    rim?: 'none' | 'usable' | 'staged' | 'candidate'
+    rim?: CardRim
     blood?: number | null
     capacity?: number | null
     counters?: number | null
@@ -229,6 +230,7 @@
 <div
   class="vtes-card"
   class:rim-usable={rim === 'usable'}
+  class:rim-block={rim === 'block'}
   class:rim-staged={rim === 'staged'}
   class:rim-candidate={rim === 'candidate'}
   class:is-miniature={isMiniature}
@@ -595,6 +597,13 @@
       0 0 0 2.5px var(--rim-usable),
       0 0 12px rgba(108, 199, 232, 0.78),
       0 0 22px rgba(108, 199, 232, 0.34);
+  }
+
+  .vtes-card.rim-block {
+    box-shadow:
+      0 0 0 2.5px var(--rim-block),
+      0 0 14px rgba(232, 69, 85, 0.88),
+      0 0 24px rgba(232, 69, 85, 0.38);
   }
 
   .vtes-card.rim-staged {

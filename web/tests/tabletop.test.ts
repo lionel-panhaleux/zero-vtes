@@ -11,6 +11,7 @@ import {
   clickUncontrolledSlot,
   computeInteraction,
   dropCardOnCopy,
+  getBoardCardChoices,
   getInfluenceSlotActions,
   modeSignature,
   selectModePill,
@@ -186,6 +187,56 @@ describe('natural-move option narrowing', () => {
         card: { id: CARD_IDS.vessel, copy: 300 },
       }),
     ).toEqual({ label: 'Pool → Blood', tone: 'to-blood' })
+
+    // Block minions highlight in blockCopies; Hand Strike stages a button.
+    const blockDec = {
+      ...dec,
+      window: 'action_block' as const,
+      options: [
+        { index: 0, kind: 'pass' as const },
+        { index: 1, kind: 'declare_block' as const, minion: fanchonCopy },
+      ],
+    }
+    expect(computeInteraction(blockDec, fx.view, {}).blockCopies.has(fanchonCopy)).toBe(true)
+
+    const strikeDec = {
+      ...dec,
+      window: 'combat_strike' as const,
+      options: [
+        { index: 0, kind: 'hand_strike' as const, actor: fanchonCopy },
+      ],
+    }
+    const strikeInter = computeInteraction(strikeDec, fx.view, {})
+    const strikeClick = clickBoardCopy(strikeDec, fanchonCopy, {}, strikeInter)
+    expect(strikeClick.kind).toBe('stage')
+    if (strikeClick.kind === 'stage') {
+      const pills = computeInteraction(
+        strikeDec,
+        fx.view,
+        strikeClick.stage,
+      ).modePills
+      expect(pills.map((p) => p.label)).toEqual(['Hand Strike'])
+      const chosen = selectModePill(strikeDec, pills[0]!, strikeClick.stage)
+      expect(chosen.kind).toBe('submit')
+      if (chosen.kind === 'submit') {
+        expect(chosen.option.kind).toBe('hand_strike')
+      }
+    }
+
+    // Resolving card choices route once via getBoardCardChoices.
+    const riderDec = {
+      ...dec,
+      source: { id: CARD_IDS.dreams },
+      options: [
+        { index: 0, kind: 'pass' as const },
+        { index: 1, kind: 'choose_discipline' as const, value: 'obf' },
+        { index: 2, kind: 'choose_discipline' as const, value: 'nec' },
+      ],
+    }
+    const riderInter = computeInteraction(riderDec, fx.view, {})
+    expect(
+      getBoardCardChoices(riderDec, fx.view, riderInter).map((o) => o.index),
+    ).toEqual([1, 2])
 
     // Distinct cards with no disciplines must produce distinct modeSignatures.
     const sigA = modeSignature({
@@ -436,5 +487,33 @@ describe('engine log formatting and deckbuilder link detection', () => {
     expect(actions?.influenceOut?.index).toBe(3)
     const inter = computeInteraction(dec, fx.view, {})
     expect(inter.globalOptions).toHaveLength(0)
+  })
+
+  it('logs seat targets on play choices such as Deflection', () => {
+    const entries = formatEventsToLog([
+      {
+        kind: 'decided',
+        decision: 134,
+        window: 'action_blocks_declined',
+        seat: 2,
+        choice: {
+          index: 1,
+          kind: 'play',
+          card: { id: CARD_IDS.deflection },
+          target: { kind: 'seat', seat: 3 },
+        },
+      },
+    ])
+    expect(entries).toHaveLength(1)
+    const tokens = entries[0]!.tokens
+    expect(
+      tokens.some((t) => t.kind === 'card' && t.cardId === CARD_IDS.deflection),
+    ).toBe(true)
+    expect(
+      tokens.some((t) => t.kind === 'text' && t.text.includes('→')),
+    ).toBe(true)
+    expect(
+      tokens.some((t) => t.kind === 'seat' && t.seat === 3 && t.letter === 'D'),
+    ).toBe(true)
   })
 })

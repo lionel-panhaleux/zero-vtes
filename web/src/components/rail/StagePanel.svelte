@@ -1,7 +1,11 @@
 <script lang="ts">
   import type { Allocation, OptionView, TableView } from '@krcg/zvtes-client'
   import { cardDisplayName, getCachedCatalog } from '../../lib/cards/catalog'
-  import { classifyCompactOption, describeOption } from '../../lib/game/interaction'
+  import {
+    classifyCompactOption,
+    describeOption,
+    getBoardCardChoices,
+  } from '../../lib/game/interaction'
   import { seatLetter } from '../../lib/game/seating'
   import type { GameController } from '../../lib/game/session.svelte'
   import SvgIcon from '../cards/SvgIcon.svelte'
@@ -15,6 +19,26 @@
 
   let decision = $derived(controller.decision)
   let inter = $derived(controller.interaction)
+  let viewerSeat = $derived(controller.joined?.seat ?? view.viewer ?? null)
+
+  function formatActionStep(step: string): string {
+    const map: Record<string, string> = {
+      announced: 'As announced',
+      open: 'Block window',
+      attempt: 'Block attempt',
+      declined: 'Blocks declined',
+      would_succeed: 'Succeeding',
+      blocked: 'Blocked',
+      after_combat: 'After combat',
+      resolved: 'After resolution',
+      diablerie: 'Diablerie',
+    }
+    return map[step] ?? step.replace(/_/g, ' ')
+  }
+
+  let hasBoardCardChoices = $derived(
+    getBoardCardChoices(decision, view, inter).length > 0,
+  )
 
   let allocAmounts = $state<number[]>([])
   let lastAllocDecision = $state<number | null>(null)
@@ -98,6 +122,7 @@
   let stageChoices = $derived.by((): OptionView[] => {
     if (!decision) return []
     if (decision.allocation) return []
+    if (hasBoardCardChoices) return []
     if (inter.step === 'search' || inter.step === 'name_card') return []
     if (inter.step === 'choices') return inter.remaining
     if (inter.globalOptions.length > 0 && inter.step === 'none') {
@@ -131,18 +156,33 @@
 
 <section class="stage-panel">
   {#if view.action}
+    {@const actionLabel =
+      view.action.card?.id != null
+        ? cardDisplayName(view.action.card.id)
+        : view.action.kind.replace(/_/g, ' ')}
     <div class="stage-block">
       <div class="block-head">
         <span class="block-tag">ACTION</span>
         <span class="block-meta">
-          {seatLetter(view.action.seat)} · {view.action.kind.replace(/_/g, ' ')}
+          {seatLetter(view.action.seat)} · {actionLabel}
         </span>
       </div>
       <div class="action-line">
         <span class="actor-name">{findMinionName(view.action.acting)}</span>
-        {#if view.action.bleed != null}
-          <span class="stat-badge stat-crimson">Bleed {view.action.bleed}</span>
-        {/if}
+        <div class="action-badges">
+          {#if view.action.bleed != null}
+            <span class="stat-badge stat-crimson">Bleed {view.action.bleed}</span>
+          {/if}
+          {#if view.action.bleed_target != null}
+            <span
+              class="stat-badge"
+              class:stat-crimson={view.action.bleed_target === viewerSeat}
+              title={`Bleed target: Seat ${seatLetter(view.action.bleed_target)}`}
+            >
+              → {view.action.bleed_target === viewerSeat ? 'YOU' : `Seat ${seatLetter(view.action.bleed_target)}`}
+            </span>
+          {/if}
+        </div>
       </div>
       <div class="meter-row">
         <span class="meter-chip">Stealth <strong>{view.action.stealth}</strong></span>
@@ -151,7 +191,7 @@
             Intercept <strong>{view.action.intercept ?? 0}</strong> ({findMinionName(view.action.blocker)})
           </span>
         {:else}
-          <span class="meter-chip meter-muted">{view.action.step.replace(/_/g, ' ')}</span>
+          <span class="meter-chip meter-muted">{formatActionStep(view.action.step)}</span>
         {/if}
       </div>
     </div>
@@ -386,6 +426,13 @@
     align-items: center;
     justify-content: space-between;
     gap: 6px;
+  }
+
+  .action-badges {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
   }
 
   .actor-name {

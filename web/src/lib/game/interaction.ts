@@ -35,6 +35,8 @@ export type PromptStepKind =
   | 'search'
   | 'choices'
 
+export type CardRim = 'none' | 'usable' | 'block' | 'staged' | 'candidate'
+
 export type PillTone = 'default' | 'to-pool' | 'to-blood'
 
 export interface ModePill {
@@ -58,6 +60,7 @@ export interface SearchCandidate {
 export interface InteractionHighlights {
   usableHandIds: Set<number>
   usableCopies: Set<number>
+  blockCopies: Set<number>
   usableSlots: Set<string>
   usableSeats: Set<number>
   candidateCopies: Set<number>
@@ -320,6 +323,8 @@ export function classifyCompactOption(
     return { label, tone: 'to-blood' }
   }
 
+  if (opt.kind === 'hand_strike') return { label: 'Hand Strike', tone: 'to-pool' }
+  if (opt.kind === 'strike_combat_ends') return { label: 'Combat Ends', tone: 'to-blood' }
   if (opt.kind === 'transfer') return { label: '+1 Blood', tone: 'to-blood' }
   if (opt.kind === 'withdraw') return { label: '-1 Blood', tone: 'to-pool' }
   if (opt.kind === 'set_x' && opt.amount != null) {
@@ -371,6 +376,8 @@ function formatModePill(
       tone: opt.favor ? 'to-blood' : 'to-pool',
     }
   }
+  if (opt.kind === 'hand_strike') return { label: 'Hand Strike', tone: 'to-pool' }
+  if (opt.kind === 'strike_combat_ends') return { label: 'Combat Ends', tone: 'to-blood' }
   if (opt.kind === 'transfer') return { label: '+1 Blood', tone: 'to-blood' }
   if (opt.kind === 'withdraw') return { label: '-1 Blood', tone: 'to-pool' }
   if (opt.kind === 'influence_out') return { label: 'Influence Out', tone: 'to-blood' }
@@ -532,6 +539,7 @@ export function computeInteraction(
 ): InteractionHighlights {
   const usableHandIds = new Set<number>()
   const usableCopies = new Set<number>()
+  const blockCopies = new Set<number>()
   const usableSlots = new Set<string>()
   const usableSeats = new Set<number>()
   const candidateCopies = new Set<number>()
@@ -542,6 +550,7 @@ export function computeInteraction(
     return {
       usableHandIds,
       usableCopies,
+      blockCopies,
       usableSlots,
       usableSeats,
       candidateCopies,
@@ -613,6 +622,7 @@ export function computeInteraction(
     }
     if (opt.minion != null && (!hasView || renderedCopies.has(opt.minion))) {
       usableCopies.add(opt.minion)
+      if (opt.kind === 'declare_block') blockCopies.add(opt.minion)
       boundToTable = true
     }
     if (opt.slot) {
@@ -647,6 +657,7 @@ export function computeInteraction(
     return {
       usableHandIds,
       usableCopies,
+      blockCopies,
       usableSlots,
       usableSeats,
       candidateCopies,
@@ -671,6 +682,7 @@ export function computeInteraction(
     return {
       usableHandIds,
       usableCopies,
+      blockCopies,
       usableSlots,
       usableSeats,
       candidateCopies,
@@ -699,6 +711,7 @@ export function computeInteraction(
     return {
       usableHandIds,
       usableCopies,
+      blockCopies,
       usableSlots,
       usableSeats,
       candidateCopies,
@@ -753,7 +766,11 @@ export function computeInteraction(
   if (stage.actorCopy == null && distinctActors.size > 1) {
     step = 'actor'
     for (const a of distinctActors) candidateCopies.add(a)
-  } else if (stage.modeKey == null && distinctModes.size > 1) {
+  } else if (
+    stage.modeKey == null &&
+    (distinctModes.size > 1 ||
+      (remaining.length === 1 && remaining[0]!.kind === 'hand_strike'))
+  ) {
     step = 'mode'
     modePills = buildModePills(remaining, stage.cardId != null)
   } else if (stage.slot == null && distinctSlots.size > 1) {
@@ -779,6 +796,7 @@ export function computeInteraction(
   return {
     usableHandIds,
     usableCopies,
+    blockCopies,
     usableSlots,
     usableSeats,
     candidateCopies,
@@ -808,7 +826,12 @@ function finalizeNarrow(decision: Decision, nextStage: StagedFilter): NarrowResu
   const nonPass = decision.options.filter((o) => o.kind !== 'pass')
   const matches = nonPass.filter((o) => optionMatchesStage(o, nextStage))
   if (matches.length === 0) return { kind: 'noop' }
-  if (matches.length === 1 && matches[0]!.kind !== 'name_card') {
+  // Stage Hand Strike as an anchored button instead of auto-submitting.
+  if (
+    matches.length === 1 &&
+    matches[0]!.kind !== 'name_card' &&
+    matches[0]!.kind !== 'hand_strike'
+  ) {
     return { kind: 'submit', option: matches[0]! }
   }
   return { kind: 'stage', stage: nextStage }
@@ -939,4 +962,46 @@ export function dropCardOnSeat(
     target: { kind: 'seat', seat },
     anchorHandId: cardId,
   })
+}
+
+export interface ResolvingCardSource {
+  id: number
+  tag: 'RESOLVING' | 'VOTE' | 'ACTION' | 'PLAYING'
+}
+
+export function getResolvingCard(
+  decision: Decision | null,
+  view: TableView | null,
+  inter: InteractionHighlights,
+): ResolvingCardSource | null {
+  const srcId = decision?.source?.id ?? null
+  const refId = view?.referendum?.card ?? null
+  const actId = view?.action?.card?.id ?? null
+  const stagedId = inter.stagedHandId ?? null
+  const id = srcId ?? refId ?? actId ?? stagedId
+  if (id == null) return null
+  const tag =
+    srcId != null
+      ? 'RESOLVING'
+      : refId != null
+        ? 'VOTE'
+        : actId != null
+          ? 'ACTION'
+          : 'PLAYING'
+  return { id, tag }
+}
+
+export function getBoardCardChoices(
+  decision: Decision | null,
+  view: TableView | null,
+  inter: InteractionHighlights,
+): OptionView[] {
+  if (!decision || decision.allocation) return []
+  if (!getResolvingCard(decision, view, inter)) return []
+  if (inter.step === 'search' || inter.step === 'name_card') return []
+  if (inter.step === 'choices') return inter.remaining
+  if (inter.globalOptions.length > 0 && inter.step === 'none') {
+    return inter.globalOptions
+  }
+  return []
 }
