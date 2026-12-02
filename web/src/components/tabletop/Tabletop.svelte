@@ -310,7 +310,7 @@
   {#if selfSeatView}
     <HandDock
       seat={selfSeatView}
-      cardWidth={layout.cardWidth}
+      cardWidth={layout.handCardWidth}
       miniWidth={layout.miniWidth}
       dockHeight={layout.dockHeight}
       handLiftPx={layout.handLiftPx}

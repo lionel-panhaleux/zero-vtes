@@ -761,7 +761,7 @@
     display: flex;
     flex-direction: column;
     justify-content: space-between;
-    padding: 4px 8px;
+    padding: 4px 5px;
     gap: 6px;
     min-height: 0;
     overflow: hidden;
@@ -775,8 +775,8 @@
     display: flex;
     align-items: flex-end;
     flex-wrap: nowrap;
-    gap: 6px;
-    padding: 4px;
+    gap: 4px;
+    padding: 2px;
     min-height: 0;
   }
 

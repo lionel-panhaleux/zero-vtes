@@ -55,10 +55,12 @@ describe('flat-board crowding escalation across desktop viewports', () => {
     ] as const) {
       const layout = computeBoardLayout(fx.view, w, h, 2)
       expect(layout.cardWidth).toBeGreaterThanOrEqual(46)
-      expect(layout.cardWidth).toBeLessThanOrEqual(86)
+      expect(layout.cardWidth).toBeLessThanOrEqual(148)
       expect(layout.cardHeight).toBe(Math.round((layout.cardWidth * 7) / 5))
+      expect(layout.handCardWidth).toBeGreaterThanOrEqual(layout.cardWidth)
+      expect(layout.handCardWidth).toBeLessThanOrEqual(136)
       expect(layout.handLiftPx).toBe(
-        Math.max(0, layout.cardHeight - layout.dockHeight + HAND_DOCK_TOP_PAD),
+        Math.max(0, layout.handCardHeight - layout.dockHeight + HAND_DOCK_TOP_PAD),
       )
       const seatELayout = layout.seats.get(4)!
       expect(seatELayout.flexWeight).toBeGreaterThanOrEqual(1)
@@ -85,6 +87,16 @@ describe('flat-board crowding escalation across desktop viewports', () => {
     edgeFx.view.seats[2]!.edge = true
     const edgeLayout = computeBoardLayout(edgeFx.view, 1366 - 244, 768, 2)
     expect(edgeLayout.seats.get(2)!.flexWeight).toBeGreaterThanOrEqual(310)
+
+    // Typical mid-game board maximizes card width while fitting 2 lines.
+    const normalFx = buildFivePlayerChaosFixture()
+    for (const s of normalFx.view.seats) {
+      s.ready = s.ready.slice(0, 2).map((m) => ({ ...m, cards: m.cards.slice(0, 2) }))
+      s.in_play = s.in_play.slice(0, 2)
+      s.uncontrolled = s.uncontrolled.slice(0, 2)
+    }
+    expect(computeBoardLayout(normalFx.view, 1440 - 244, 900, 2).cardWidth).toBeGreaterThanOrEqual(96)
+    expect(computeBoardLayout(normalFx.view, 1920 - 244, 1080, 2).cardWidth).toBeGreaterThanOrEqual(120)
   })
 })
 

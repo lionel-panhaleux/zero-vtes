@@ -94,9 +94,6 @@
       active = false
     }
   })
-
-  // Unique filter id per clan halo instance avoids SVG DOM id collisions.
-  const filterId = `clan-halo-${Math.random().toString(36).slice(2, 9)}`
 </script>
 
 {#if specialTypeImg}
@@ -147,18 +144,10 @@
         <circle cx="499" cy="496" r="420" fill="#ffffff" />
       {/if}
       {#if halo && kind === 'clan'}
-        <defs>
-          <filter id={filterId} x="-18%" y="-18%" width="136%" height="136%">
-            <feMorphology in="SourceAlpha" operator="dilate" radius="20" result="dilated" />
-            <feFlood flood-color="#ffffff" flood-opacity="0.96" result="white" />
-            <feComposite in="white" in2="dilated" operator="in" result="halo" />
-            <feMerge>
-              <feMergeNode in="halo" />
-              <feMergeNode in="SourceGraphic" />
-            </feMerge>
-          </filter>
-        </defs>
-        <g filter={`url(#${filterId})`} style="color: #0b0a0c">
+        <g
+          class="clan-halo-group"
+          style="color: #0b0a0c; stroke: #ffffff; stroke-width: 110; stroke-linejoin: round; stroke-linecap: round; paint-order: stroke fill;"
+        >
           {@html parsed.inner}
         </g>
       {:else}

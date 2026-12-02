@@ -91,8 +91,8 @@ stays sharp at any scale:
    - **Clan crests**: the 26 legacy `VTES-MSE` frames (preserving Sabbat
      blood-wax-seal antitribu icons) and Caitiff carry baked crests; all 14
      modern V5 `pyvtesmaker` clans, Imbued creeds, and library clan
-     requirements overlay `static.krcg.org/svg/clan/*.svg` in `#0b0a0c` with an
-     SVG `<feMorphology operator="dilate">` uniform white halo.
+     requirements overlay `static.krcg.org/svg/clan/*.svg` in `#0b0a0c` with a
+     heavy vector white stroke halo (`paint-order: stroke fill`).
    - **V5 cost & special type icons**: modern V5 white-outlined blood teardrop
      (`Blood.png`), white skull-diamond pool icon (`Pool.png`), white crescent
      Event moon (`Event.png`), and authentic Conviction starburst
@@ -122,11 +122,14 @@ stays sharp at any scale:
        baked glossy red/green Capacity orb (white `Poppins` ExtraBold numeral
        centered directly inside the baked orb).
 5. **Layer 4 — Proportions, miniatures, created vampires, and lock slots**:
-   - **Always Full 5:7** proportions across board, hand, and Loupe (no
-     portrait-crop LOD).
-   - **Miniatures (`< 175px`)**: display crisp CSS-scaled tiny rules text so
-     board cards read as real cards, while hiding card-type text labels
-     (`ACTION`/`MASTER`) and illustrator/copyright footers outside the Loupe.
+   - **Always Full 5:7 with authentic black rounded border**: every card renders
+     inside a proportional black rounded outer frame (`5.0% / 3.6%` outer
+     radius, `2.3% 3.2%` black border matching printed VTES stock) across board,
+     hand, and Loupe (no portrait-crop LOD).
+   - **Miniatures (`< 175px`)**: display enlarged titles (`6.5–8.4cqw`) and
+     crisp CSS-scaled tiny rules text so board and hand cards read clearly as
+     real cards, while hiding card-type text labels (`ACTION`/`MASTER`) and
+     illustrator/copyright footers outside the Loupe.
    - **Created vampires (*The Embrace*, etc.)**: keep the normal authentic
      library card layout, adding a compact live Clan + Sect overlay chip and
      crimson blood counter when in play.
@@ -162,9 +165,12 @@ Predator on RIGHT**.
 - **Two in-play sub-lanes per player**: non-minion permanents (Masters, Events,
   Locations) sit **closer to center**; Minions sit behind them with a positive
   default gap.
-- **Uniform physical card size**: all in-play cards across Top Lane, Bottom
-  Lane, Minions, Masters, and Hand share one uniform card width; only
-  Uncontrolled, Torpor, and Piles sit smaller.
+- **Maximized readable card sizing**: all in-play cards across Top Lane, Bottom
+  Lane, Minions, and Masters share one uniform board card width maximized up to
+  `148px` while reserving vertical room for two in-play lines plus 2–3 stacked
+  cards; Hand cards size independently (`handCardWidth` up to `136px`) so hand
+  readability stays high even on heavily crowded boards. Only Uncontrolled,
+  Torpor, and Piles sit smaller.
 - **Flat board only (zero scrolling in player areas)**: seat containers never
   scroll vertically. Crowding resolves strictly in order:
   1. **Multiple real title-bar shingled stacks** (identical copies and grouped

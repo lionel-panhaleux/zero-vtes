@@ -141,6 +141,11 @@
       : { fontScale: 1, padXPct: 4.8, padYPct: 4.2, dense: false },
   )
 
+  let titleLength = $derived(resolved?.printed_name.length ?? 0)
+  let titleClass = $derived(
+    titleLength >= 26 ? 'title-xlong' : titleLength >= 20 ? 'title-long' : '',
+  )
+
   let displayCapacity = $derived(capacity ?? resolved?.capacity ?? null)
   let isCreatedVampire = $derived(minionKind === 'created' && !isCrypt)
   let isToken = $derived(minionKind === 'token' && !resolved)
@@ -267,6 +272,7 @@
       <div class="token-sub">Ally</div>
     </div>
   {:else if resolved}
+    <div class="card-face-frame">
     <div class="layer-art" class:art-crypt={isCrypt} class:art-library={!isCrypt}>
       {#if art?.url}
         <img
@@ -291,7 +297,7 @@
     />
 
     <div class="layer-overlay">
-      <div class="card-title">
+      <div class={`card-title ${titleClass}`}>
         <span class="title-text">{resolved.printed_name}</span>
         {#if resolved.advanced}
           <span class="adv-tag">ADV</span>
@@ -495,6 +501,7 @@
         </div>
       {/if}
     </div>
+    </div>
   {:else}
     <div class="card-loading">
       <span>#{cardId ?? '?'}</span>
@@ -557,13 +564,25 @@
 <style>
   .vtes-card {
     position: relative;
-    border-radius: 4.2% / 3%;
+    border-radius: 5.0% / 3.6%;
     overflow: hidden;
-    background: #0b0a0c;
+    background: #060507;
     container-type: inline-size;
     flex-shrink: 0;
     transition: transform 150ms ease, box-shadow 120ms ease, opacity 120ms ease;
-    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.55);
+    box-shadow:
+      0 2px 6px rgba(0, 0, 0, 0.62),
+      inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  }
+
+  /* Authentic VTES black outer card border; keeps all inner % and cqw geometry unchanged. */
+  .card-face-frame {
+    position: absolute;
+    inset: 2.3% 3.2%;
+    border-radius: 2.4% / 1.7%;
+    overflow: hidden;
+    background: #0b0a0c;
+    container-type: inline-size;
   }
 
   .vtes-card.is-interactive {
@@ -684,23 +703,43 @@
 
   .card-title {
     position: absolute;
-    left: 4.2%;
-    right: 6%;
-    top: 2.2%;
-    height: 5.4%;
+    left: 3.4%;
+    right: 3.6%;
+    top: 1.4%;
+    height: 6.4%;
     display: flex;
     align-items: center;
     gap: 2cqw;
     font-family: var(--font-title);
     font-weight: 700;
-    font-size: 6.4cqw;
+    font-size: 7.5cqw;
     line-height: 1;
-    color: #f8f5ef;
+    color: #faf7f2;
     text-shadow:
       0 1px 2px rgba(0, 0, 0, 0.98),
-      0 0 3px rgba(0, 0, 0, 0.9);
+      0 0 3px rgba(0, 0, 0, 0.92);
     white-space: nowrap;
     overflow: hidden;
+  }
+
+  .card-title.title-long {
+    font-size: 6.7cqw;
+  }
+
+  .card-title.title-xlong {
+    font-size: 5.9cqw;
+  }
+
+  .vtes-card.is-miniature .card-title {
+    font-size: 8.4cqw;
+  }
+
+  .vtes-card.is-miniature .card-title.title-long {
+    font-size: 7.4cqw;
+  }
+
+  .vtes-card.is-miniature .card-title.title-xlong {
+    font-size: 6.5cqw;
   }
 
   .title-text {

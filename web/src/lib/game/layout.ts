@@ -16,17 +16,20 @@ export interface SeatLayout {
 export interface BoardLayoutMetrics {
   cardWidth: number
   cardHeight: number
+  handCardWidth: number
+  handCardHeight: number
   miniWidth: number
   dockHeight: number
   handLiftPx: number
   seats: Map<number, SeatLayout>
 }
 
-const MAX_CARD_W = 86
+const MAX_CARD_W = 148
+const MAX_HAND_W = 136
 const MIN_CARD_W = 46
-const SLOT_GAP = 6
-// Matches SeatArea `.play-field` (8px*2) + `.sublane` (4px*2) horizontal padding.
-const SEAT_PAD_X = 24
+const SLOT_GAP = 4
+// Matches SeatArea `.play-field` (5px*2) + `.sublane` (2px*2) X padding.
+const SEAT_PAD_X = 14
 const LANE_SEAM_H = 1
 // Matches HandDock `.hand-dock` (4px) + `.hand-row` (4px) top padding so lifted cards sit flush at viewport bottom.
 export const HAND_DOCK_TOP_PAD = 8
@@ -34,11 +37,11 @@ export const MAX_VISIBLE_ATTACHMENTS = 3
 export const ATTACHMENT_STEP_PX = 14
 
 export function selfOutCardWidth(cardW: number): number {
-  return Math.max(48, Math.round(cardW * 0.84))
+  return Math.max(54, Math.min(108, Math.round(cardW * 0.84)))
 }
 
 export function oppOutCardWidth(cardW: number): number {
-  return Math.max(34, Math.round(cardW * 0.52))
+  return Math.max(32, Math.min(44, Math.round(cardW * 0.42)))
 }
 
 export function groupPermanents(
@@ -197,9 +200,11 @@ function laneNeedsHeight(
     }
   }
   const innerGap = maxMinionsH > 0 && maxPermsH > 0 ? 6 : 0
-  const activeH = Math.max(cardH * 0.7, maxMinionsH + maxPermsH + innerGap)
-  // Include `.play-field` vertical padding (8px) + two `.sublane` paddings (16px).
-  return outStripHeight(seats, selfSeat, cardW) + activeH + 24
+  // Reserve two in-play lines + 2–3 stacked cards so card size stays stable.
+  const reservedTwoLinesH = 2 * cardH + 2 * ATTACHMENT_STEP_PX + 6
+  const activeH = Math.max(reservedTwoLinesH, maxMinionsH + maxPermsH + innerGap)
+  // Include `.play-field` Y padding (8px) + two `.sublane` paddings (8px).
+  return outStripHeight(seats, selfSeat, cardW) + activeH + 16
 }
 
 export function computeBoardLayout(
@@ -212,12 +217,22 @@ export function computeBoardLayout(
   const safeH = Math.max(420, clothHeight)
   const { topSeats, bottomSeats, selfSeat } = computeTableSeating(view, viewerSeat)
 
+  const self = view.seats[selfSeat]
+  const handCount = self ? Math.max(self.hand.length, 7) : 7
+  const maxHandByH = Math.floor(Math.min(MAX_HAND_W, (safeH * 0.21) * (5 / 7)))
+  const pilesReserve = 96 + 32 + 3 * Math.min(72, Math.max(46, Math.round(maxHandByH * 0.62)))
+  const availHandW = Math.max(240, safeW - pilesReserve)
+  const maxHandByW = Math.floor((availHandW - (handCount - 1) * 6 - 16) / handCount)
+  const baseHandW = Math.max(MIN_CARD_W, Math.min(MAX_HAND_W, Math.min(maxHandByH, maxHandByW)))
+  const baseHandH = Math.round((baseHandW * 7) / 5)
+  const fixedDockH = Math.max(74, Math.min(126, Math.round(baseHandH * 0.64)))
+
   const solveFor = (
     cardW: number,
     shingle: 0 | 1 | 2,
   ): { fits: boolean; dockH: number } => {
     const cardH = Math.round((cardW * 7) / 5)
-    const dockH = Math.max(66, Math.min(92, Math.round(cardH * 0.72)))
+    const dockH = Math.max(fixedDockH, Math.min(132, Math.round(cardH * 0.64)))
     // Top and Bottom lanes share `flex: 1` equally (`availH / 2` each).
     const eachLaneH = (safeH - dockH - LANE_SEAM_H) / 2
     const topH = laneNeedsHeight(topSeats, selfSeat, cardW, cardH, shingle)
@@ -229,20 +244,12 @@ export function computeBoardLayout(
     if (!laneFitsWidth(bottomSeats, selfSeat, safeW, cardW, cardH, shingle)) {
       return { fits: false, dockH }
     }
-    const self = view.seats[selfSeat]
-    const handCount = self ? Math.max(self.hand.length, 7) : 7
-    const pilesW = Math.round(cardW * 0.66) * 3 + 32 + 96
-    const handW = handCount * (cardW + 4) + 32
-    if (handW + pilesW > safeW && cardW > 64) {
-      const overlappedHandW = cardW + (handCount - 1) * Math.round(cardW * 0.72) + 32
-      if (overlappedHandW + pilesW > safeW) return { fits: false, dockH }
-    }
     return { fits: true, dockH }
   }
 
   let chosenW = MIN_CARD_W
   let chosenShingle: 0 | 1 | 2 = 2
-  let chosenDockH = 74
+  let chosenDockH = fixedDockH
 
   let found = false
   for (let w = MAX_CARD_W; w >= MIN_CARD_W && !found; w -= 2) {
@@ -259,8 +266,11 @@ export function computeBoardLayout(
   }
 
   const cardHeight = Math.round((chosenW * 7) / 5)
-  const miniWidth = Math.max(36, Math.round(chosenW * 0.66))
-  const handLiftPx = Math.max(0, cardHeight - chosenDockH + HAND_DOCK_TOP_PAD)
+  const handCardWidth = Math.max(baseHandW, Math.min(chosenW, MAX_HAND_W, maxHandByW))
+  const handCardHeight = Math.round((handCardWidth * 7) / 5)
+  const maxMiniForDock = Math.floor(((chosenDockH - 18) * 5) / 7)
+  const miniWidth = Math.max(36, Math.min(maxMiniForDock, Math.round(handCardWidth * 0.62)))
+  const handLiftPx = Math.max(0, handCardHeight - chosenDockH + HAND_DOCK_TOP_PAD)
 
   const seatsMap = new Map<number, SeatLayout>()
   for (const lane of [topSeats, bottomSeats]) {
@@ -280,6 +290,8 @@ export function computeBoardLayout(
   return {
     cardWidth: chosenW,
     cardHeight,
+    handCardWidth,
+    handCardHeight,
     miniWidth,
     dockHeight: chosenDockH,
     handLiftPx,
