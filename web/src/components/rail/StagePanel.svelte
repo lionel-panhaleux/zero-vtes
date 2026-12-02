@@ -1,0 +1,601 @@
+<script lang="ts">
+  import type { Allocation, OptionView, TableView } from '@krcg/zvtes-client'
+  import { cardDisplayName, getCachedCatalog } from '../../lib/cards/catalog'
+  import { describeOption } from '../../lib/game/interaction'
+  import { seatLetter } from '../../lib/game/seating'
+  import type { GameController } from '../../lib/game/session.svelte'
+  import SvgIcon from '../cards/SvgIcon.svelte'
+
+  interface Props {
+    view: TableView
+    controller: GameController
+  }
+
+  let { view, controller }: Props = $props()
+
+  let decision = $derived(controller.decision)
+  let inter = $derived(controller.interaction)
+
+  let allocAmounts = $state<number[]>([])
+  let lastAllocDecision = $state<number | null>(null)
+
+  $effect(() => {
+    const dec = decision
+    const alloc = dec?.allocation ?? null
+    if (!alloc || !dec) {
+      allocAmounts = []
+      lastAllocDecision = null
+      return
+    }
+    if (dec.decision !== lastAllocDecision) {
+      allocAmounts = alloc.recipients.map(() => 0)
+      lastAllocDecision = dec.decision
+    }
+  })
+
+  let allocSpent = $derived(allocAmounts.reduce((a, b) => a + b, 0))
+  let allocRemaining = $derived((decision?.allocation?.points ?? 0) - allocSpent)
+  let allocValid = $derived.by(() => {
+    const alloc = decision?.allocation
+    if (!alloc) return false
+    if (allocRemaining !== 0) return false
+    const nonzero = allocAmounts.filter((n) => n > 0).length
+    if (nonzero < alloc.min_nonzero) return false
+    for (let i = 0; i < alloc.recipients.length; i++) {
+      const cap = alloc.recipients[i]!.cap
+      if (cap != null && (allocAmounts[i] ?? 0) > cap) return false
+    }
+    return true
+  })
+
+  function adjustAlloc(idx: number, delta: number, alloc: Allocation): void {
+    const cur = allocAmounts[idx] ?? 0
+    const cap = alloc.recipients[idx]?.cap ?? alloc.points
+    const next = Math.max(0, Math.min(cap, cur + delta))
+    if (delta > 0 && allocRemaining <= 0) return
+    const copy = [...allocAmounts]
+    copy[idx] = next
+    allocAmounts = copy
+  }
+
+  function recipientLabel(alloc: Allocation, idx: number): string {
+    const r = alloc.recipients[idx]
+    if (!r) return `#${idx + 1}`
+    if (r.to.kind === 'seat') return `Seat ${seatLetter(r.to.seat)}`
+    for (const s of view.seats) {
+      for (const m of [...s.ready, ...s.torpor]) {
+        if (m.card.copy === r.to.copy) return m.name
+      }
+      for (const c of s.in_play) {
+        if (c.card.copy === r.to.copy) return cardDisplayName(c.card.id)
+      }
+    }
+    return `Card #${r.to.copy}`
+  }
+
+  let nameQuery = $state('')
+  let librarySuggestions = $derived.by(() => {
+    const q = nameQuery.trim().toLowerCase()
+    const serverList = controller.serverCards.filter(([id]) => id < 200000)
+    const source: Array<[number, string]> =
+      serverList.length > 0
+        ? serverList
+        : (getCachedCatalog()?.library.map((c) => [c.id, c.printed_name] as [number, string]) ?? [])
+    if (!q) return source.slice(0, 14)
+    return source.filter(([, name]) => name.toLowerCase().includes(q)).slice(0, 14)
+  })
+
+  function findMinionName(copy: number | null | undefined): string {
+    if (copy == null) return ''
+    for (const s of view.seats) {
+      for (const m of [...s.ready, ...s.torpor, ...(s.incapacitated ?? [])]) {
+        if (m.card.copy === copy) return m.name
+      }
+    }
+    return `#${copy}`
+  }
+
+  let stageChoices = $derived.by((): OptionView[] => {
+    if (!decision) return []
+    if (decision.allocation) return []
+    if (inter.step === 'search' || inter.step === 'name_card') return []
+    if (inter.step === 'choices') return inter.remaining
+    if (
+      view.combat ||
+      decision.window.startsWith('combat_') ||
+      decision.window === 'referendum_polling' ||
+      decision.window === 'blood_hunt_polling'
+    ) {
+      return inter.remaining
+    }
+    if (inter.globalOptions.length > 0 && inter.step === 'none') {
+      return inter.globalOptions
+    }
+    return []
+  })
+
+  let guidanceHint = $derived.by((): string | null => {
+    if (!decision) return null
+    if (inter.step === 'actor') return 'Choose acting minion on table'
+    if (inter.step === 'target') return 'Choose highlighted target on table'
+    if (inter.step === 'minion') return 'Choose highlighted minion on table'
+    if (inter.step === 'slot') return 'Choose uncontrolled vampire'
+    if (inter.step === 'mode') return 'Choose mode above staged card'
+    if (decision.due && decision.due.length > 0) {
+      const first = decision.due[0]!
+      return `Mandatory: ${first.kind.replace(/_/g, ' ')}`
+    }
+    if (decision.prompt) return decision.prompt
+    return null
+  })
+</script>
+
+<section class="stage-panel">
+  {#if view.action}
+    <div class="stage-block">
+      <div class="block-head">
+        <span class="block-tag">ACTION</span>
+        <span class="block-meta">
+          {seatLetter(view.action.seat)} · {view.action.kind.replace(/_/g, ' ')}
+        </span>
+      </div>
+      <div class="action-line">
+        <span class="actor-name">{findMinionName(view.action.acting)}</span>
+        {#if view.action.bleed != null}
+          <span class="stat-badge stat-crimson">Bleed {view.action.bleed}</span>
+        {/if}
+      </div>
+      <div class="meter-row">
+        <span class="meter-chip">Stealth <strong>{view.action.stealth}</strong></span>
+        {#if view.action.blocker != null}
+          <span class="meter-chip meter-block">
+            Intercept <strong>{view.action.intercept ?? 0}</strong> ({findMinionName(view.action.blocker)})
+          </span>
+        {:else}
+          <span class="meter-chip meter-muted">{view.action.step.replace(/_/g, ' ')}</span>
+        {/if}
+      </div>
+    </div>
+  {/if}
+
+  {#if view.combat}
+    <div class="stage-block block-combat">
+      <div class="block-head">
+        <span class="block-tag tag-crimson">COMBAT R{view.combat.round}</span>
+        <span class="block-meta">{view.combat.range ? view.combat.range.toUpperCase() : 'RANGE?'}</span>
+      </div>
+      {#each view.combat.sides as side, i}
+        <div class="combat-side">
+          <span class="side-name">{findMinionName(side.minion)}</span>
+          <span class="side-detail">
+            {#if side.strike}
+              {side.strike.kind.replace(/_/g, ' ')}{side.strike.n != null ? ` ${side.strike.n}` : ''}{side.strike.aggravated ? ' AGG' : ''}
+            {:else if i === 0}
+              acting
+            {:else}
+              blocking
+            {/if}
+          </span>
+        </div>
+      {/each}
+    </div>
+  {/if}
+
+  {#if view.referendum}
+    <div class="stage-block">
+      <div class="block-head">
+        <span class="block-tag">REFERENDUM</span>
+        <span class="block-meta">{view.referendum.step}</span>
+      </div>
+      <div class="tally-row">
+        <span class="tally-for">FOR {view.referendum.votes_for}</span>
+        <span class="tally-against">AGAINST {view.referendum.votes_against}</span>
+      </div>
+      {#if decision?.votes}
+        <div class="vote-all-row">
+          <button
+            type="button"
+            class="primary vote-btn"
+            disabled={decision.votes.favor <= 0}
+            onclick={() => controller.voteAll(true)}
+          >
+            Vote All For ({decision.votes.favor})
+          </button>
+          <button
+            type="button"
+            class="danger vote-btn"
+            disabled={decision.votes.against <= 0}
+            onclick={() => controller.voteAll(false)}
+          >
+            Against ({decision.votes.against})
+          </button>
+        </div>
+      {/if}
+    </div>
+  {/if}
+
+  {#if decision?.allocation}
+    {@const alloc = decision.allocation}
+    <div class="stage-block">
+      <div class="block-head">
+        <span class="block-tag">ALLOCATE</span>
+        <span class="block-meta">{allocRemaining} / {alloc.points} left</span>
+      </div>
+      <div class="alloc-list">
+        {#each alloc.recipients as rec, idx}
+          <div class="alloc-row">
+            <span class="alloc-label">{recipientLabel(alloc, idx)}</span>
+            <div class="alloc-ctrls">
+              <button
+                type="button"
+                class="step-btn"
+                disabled={(allocAmounts[idx] ?? 0) <= 0}
+                onclick={() => adjustAlloc(idx, -1, alloc)}
+              >-</button>
+              <span class="alloc-val">{allocAmounts[idx] ?? 0}</span>
+              <button
+                type="button"
+                class="step-btn"
+                disabled={allocRemaining <= 0 || (rec.cap != null && (allocAmounts[idx] ?? 0) >= rec.cap)}
+                onclick={() => adjustAlloc(idx, 1, alloc)}
+              >+</button>
+            </div>
+          </div>
+        {/each}
+      </div>
+      <button
+        type="button"
+        class="primary full-btn"
+        disabled={!allocValid}
+        onclick={() => controller.submitAllocation(allocAmounts)}
+      >
+        Confirm Allocation
+      </button>
+    </div>
+  {/if}
+
+  {#if inter.step === 'name_card' && inter.nameCardOption}
+    {@const nameOpt = inter.nameCardOption}
+    <div class="stage-block">
+      <div class="block-head">
+        <span class="block-tag">NAME CARD</span>
+      </div>
+      <input
+        type="text"
+        class="name-input"
+        placeholder="Type library card name…"
+        bind:value={nameQuery}
+      />
+      <div class="name-results">
+        {#each librarySuggestions as [id, name]}
+          <button
+            type="button"
+            class="name-item"
+            onclick={() => {
+              nameQuery = ''
+              controller.submitOption(nameOpt, id)
+            }}
+            onmouseenter={() => {
+              controller.hovered = { cardId: id }
+            }}
+            onmouseleave={() => {
+              controller.hovered = null
+            }}
+          >
+            {name}
+          </button>
+        {/each}
+      </div>
+    </div>
+  {/if}
+
+  {#if guidanceHint || stageChoices.length > 0}
+    <div class="stage-block">
+      {#if guidanceHint}
+        <div class="guidance-line">
+          <span>{guidanceHint}</span>
+          {#if inter.hasStage}
+            <button type="button" class="ghost tiny-btn" onclick={() => controller.clearStage()}>
+              Cancel
+            </button>
+          {/if}
+        </div>
+      {/if}
+
+      {#if stageChoices.length > 0}
+        <div class="choice-list">
+          {#each stageChoices as opt (opt.index)}
+            <button
+              type="button"
+              class="choice-btn"
+              onclick={() => controller.submitOption(opt)}
+              onmouseenter={() => {
+                if (opt.card?.id != null) controller.hovered = { cardId: opt.card.id }
+              }}
+              onmouseleave={() => {
+                controller.hovered = null
+              }}
+            >
+              {#if opt.mode?.disciplines && opt.mode.disciplines.length > 0}
+                <span class="choice-discs">
+                  {#each opt.mode.disciplines as d}
+                    <SvgIcon kind="disc" code={d.discipline} superior={d.superior} backed={true} size="13px" />
+                  {/each}
+                </span>
+              {/if}
+              <span class="choice-label">{describeOption(opt, view).replace(/\s*\[[A-Za-z]{3}\]/g, '')}</span>
+            </button>
+          {/each}
+        </div>
+      {/if}
+    </div>
+  {/if}
+</section>
+
+<style>
+  .stage-panel {
+    display: flex;
+    flex-direction: column;
+    border-bottom: 1px solid var(--border-subtle);
+    flex-shrink: 0;
+  }
+
+  .stage-block {
+    padding: 7px 9px;
+    border-top: 1px solid var(--border-subtle);
+    background: rgba(33, 30, 32, 0.42);
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+
+  .stage-block:first-child {
+    border-top: none;
+  }
+
+  .stage-block.block-combat {
+    background: rgba(168, 28, 40, 0.14);
+  }
+
+  .block-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 10px;
+    letter-spacing: 0.06em;
+  }
+
+  .block-tag {
+    font-weight: 700;
+    color: var(--silver);
+  }
+
+  .block-tag.tag-crimson {
+    color: var(--crimson-bright);
+  }
+
+  .block-meta {
+    color: var(--ink-secondary);
+    text-transform: uppercase;
+  }
+
+  .action-line {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+
+  .actor-name {
+    font-weight: 700;
+    font-size: 12px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .stat-badge {
+    font-size: 11px;
+    font-weight: 700;
+    padding: 1px 6px;
+    border-radius: 3px;
+  }
+
+  .stat-crimson {
+    background: var(--crimson);
+    color: #fff;
+  }
+
+  .meter-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+    font-size: 11px;
+  }
+
+  .meter-chip {
+    padding: 1px 6px;
+    border-radius: 3px;
+    background: var(--bg-elevated);
+    border: 1px solid var(--border-strong);
+  }
+
+  .meter-block {
+    border-color: var(--rim-candidate);
+  }
+
+  .meter-muted {
+    color: var(--ink-muted);
+    border-color: var(--border-subtle);
+  }
+
+  .combat-side {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 11px;
+    gap: 6px;
+  }
+
+  .side-name {
+    font-weight: 700;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .side-detail {
+    color: var(--ink-secondary);
+    flex-shrink: 0;
+  }
+
+  .tally-row {
+    display: flex;
+    justify-content: space-between;
+    font-weight: 700;
+    font-size: 12px;
+  }
+
+  .tally-for {
+    color: var(--silver);
+  }
+
+  .tally-against {
+    color: var(--crimson-bright);
+  }
+
+  .vote-all-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 5px;
+  }
+
+  .vote-btn {
+    padding: 4px 6px;
+    font-size: 11px;
+  }
+
+  .alloc-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .alloc-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 12px;
+  }
+
+  .alloc-ctrls {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .step-btn {
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .alloc-val {
+    min-width: 18px;
+    text-align: center;
+    font-weight: 700;
+  }
+
+  .full-btn {
+    width: 100%;
+    padding: 5px;
+    font-size: 12px;
+  }
+
+  .name-input {
+    width: 100%;
+    padding: 5px 7px;
+    background: var(--bg-void);
+    border: 1px solid var(--border-strong);
+    border-radius: 3px;
+    font-size: 12px;
+  }
+
+  .name-results {
+    max-height: 130px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .name-item {
+    text-align: left;
+    padding: 4px 6px;
+    font-size: 11px;
+    background: var(--bg-rail);
+    border-color: var(--border-subtle);
+  }
+
+  .name-item:hover {
+    background: var(--accent-bg);
+    border-color: var(--accent-border);
+    color: #fff;
+  }
+
+  .guidance-line {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    font-size: 11px;
+    color: var(--silver);
+    font-weight: 600;
+  }
+
+  .tiny-btn {
+    padding: 1px 6px;
+    font-size: 10px;
+  }
+
+  .choice-list {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    max-height: 150px;
+    overflow-y: auto;
+  }
+
+  .choice-btn {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    text-align: left;
+    padding: 4px 7px;
+    font-size: 11px;
+    background: var(--bg-elevated);
+    border-color: var(--border-strong);
+  }
+
+  .choice-btn:hover {
+    background: var(--accent-bg);
+    border-color: var(--accent-border);
+    color: #fff;
+  }
+
+  .choice-discs {
+    display: inline-flex;
+    gap: 2px;
+    flex-shrink: 0;
+  }
+
+  .choice-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+</style>

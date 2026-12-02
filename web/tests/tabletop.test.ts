@@ -1,0 +1,287 @@
+import { describe, expect, it } from 'vitest'
+import { detectDeckProvider } from '../src/lib/game/decks'
+import {
+  buildFivePlayerChaosFixture,
+  CARD_IDS,
+} from '../src/lib/fixtures/stress'
+import {
+  clickBoardCopy,
+  clickHandCard,
+  clickUncontrolledSlot,
+  computeInteraction,
+  dropCardOnCopy,
+  modeSignature,
+  selectModePill,
+  slotKey,
+} from '../src/lib/game/interaction'
+import { computeBoardLayout, groupPermanents, HAND_DOCK_TOP_PAD } from '../src/lib/game/layout'
+import { formatEventsToLog, tokenizeTextWithDiscs } from '../src/lib/game/log'
+import { computeTableSeating, seatLetter } from '../src/lib/game/seating'
+
+describe('clockwise seating and global A-E lettering', () => {
+  it('places Prey on bottom-left, Self on bottom-right, and wraps Top Lane clockwise', () => {
+    const fx = buildFivePlayerChaosFixture()
+    const seating = computeTableSeating(fx.view, 2)
+    expect(seating.bottomSeats.map((s) => seatLetter(s.seat))).toEqual(['D', 'C'])
+    expect(seating.topSeats.map((s) => seatLetter(s.seat))).toEqual(['E', 'A', 'B'])
+  })
+
+  it('keeps global A-E lettering identical regardless of viewer perspective', () => {
+    const fx = buildFivePlayerChaosFixture()
+    const asA = computeTableSeating(fx.view, 0)
+    expect(asA.bottomSeats.map((s) => seatLetter(s.seat))).toEqual(['B', 'A'])
+    expect(asA.topSeats.map((s) => seatLetter(s.seat))).toEqual(['C', 'D', 'E'])
+  })
+})
+
+describe('flat-board crowding escalation across desktop viewports', () => {
+  it('shingles identical Masters and computes bounded uniform cardWidth at 1366x768, 1440x900, 1920x1080', () => {
+    const fx = buildFivePlayerChaosFixture()
+    const seatB = fx.view.seats[1]!
+    expect(seatB.in_play).toHaveLength(12)
+    const shingled = groupPermanents(seatB.in_play, 1)
+    expect(shingled.length).toBeLessThan(seatB.in_play.length)
+
+    for (const [w, h] of [
+      [1366 - 244, 768],
+      [1440 - 244, 900],
+      [1920 - 244, 1080],
+    ] as const) {
+      const layout = computeBoardLayout(fx.view, w, h, 2)
+      expect(layout.cardWidth).toBeGreaterThanOrEqual(46)
+      expect(layout.cardWidth).toBeLessThanOrEqual(86)
+      expect(layout.cardHeight).toBe(Math.round((layout.cardWidth * 7) / 5))
+      expect(layout.handLiftPx).toBe(
+        Math.max(0, layout.cardHeight - layout.dockHeight + HAND_DOCK_TOP_PAD),
+      )
+      const seatELayout = layout.seats.get(4)!
+      expect(seatELayout.flexWeight).toBeGreaterThanOrEqual(1)
+    }
+  })
+})
+
+describe('natural-move option narrowing', () => {
+  it('narrows Govern the Unaligned across hand click -> actor -> mode pills -> auto-submit', () => {
+    const fx = buildFivePlayerChaosFixture()
+    const dec = fx.decision!
+    const fanchonCopy = fx.view.seats[2]!.ready[0]!.card.copy!
+
+    const initial = computeInteraction(dec, fx.view, {})
+    expect(initial.usableHandIds.has(CARD_IDS.govern)).toBe(true)
+    expect(initial.passOption?.index).toBe(0)
+
+    const step1 = clickHandCard(dec, { id: CARD_IDS.govern }, 0, {})
+    expect(step1.kind).toBe('stage')
+    if (step1.kind !== 'stage') return
+
+    const afterHand = computeInteraction(dec, fx.view, step1.stage)
+    expect(afterHand.step).toBe('actor')
+    expect(afterHand.stagedHandIdx).toBe(0)
+    expect(afterHand.candidateCopies.has(fanchonCopy)).toBe(true)
+
+    const step2 = clickBoardCopy(dec, fanchonCopy, step1.stage, afterHand)
+    expect(step2.kind).toBe('stage')
+    if (step2.kind !== 'stage') return
+
+    const afterActor = computeInteraction(dec, fx.view, step2.stage)
+    expect(afterActor.step).toBe('mode')
+    expect(afterActor.modePills).toHaveLength(2)
+    expect(afterActor.modePills[0]!.disciplines[0]?.discipline).toBe('dom')
+
+    const supPill = afterActor.modePills.find((p) => p.disciplines[0]?.superior)!
+    const step3 = selectModePill(dec, supPill, step2.stage)
+    expect(step3.kind).toBe('submit')
+    if (step3.kind === 'submit') {
+      expect(step3.option.index).toBe(2)
+    }
+  })
+
+  it('distinguishes multiple cards and abilities on the same minion without colliding mode pills', () => {
+    const fx = buildFivePlayerChaosFixture()
+    const dec = fx.decision!
+    const fanchonCopy = fx.view.seats[2]!.ready[0]!.card.copy!
+    const initial = computeInteraction(dec, fx.view, {})
+
+    // Clicking Fanchon stages options across Govern [dom], Govern [DOM], Bleed, Hunt, and The Embrace.
+    const staged = clickBoardCopy(dec, fanchonCopy, {}, initial)
+    expect(staged.kind).toBe('stage')
+    if (staged.kind !== 'stage') return
+    const afterMinion = computeInteraction(dec, fx.view, staged.stage)
+    expect(afterMinion.step).toBe('mode')
+    expect(afterMinion.modePills.length).toBe(5)
+
+    // Distinct cards with no disciplines must produce distinct modeSignatures.
+    const sigA = modeSignature({
+      index: 10,
+      kind: 'play',
+      card: { id: CARD_IDS.embrace },
+      mode: { index: 0, line: 0 },
+    })
+    const sigB = modeSignature({
+      index: 11,
+      kind: 'play',
+      card: { id: CARD_IDS.dreams },
+      mode: { index: 0, line: 0 },
+    })
+    expect(sigA).not.toBe(sigB)
+
+    // Distinct abilities on different attachment copies must not collide.
+    const abA = modeSignature({
+      index: 12,
+      kind: 'use_ability',
+      card: { id: CARD_IDS.magnum, copy: 201 },
+      ability: 0,
+    })
+    const abB = modeSignature({
+      index: 13,
+      kind: 'use_ability',
+      card: { id: CARD_IDS.ivoryBow, copy: 202 },
+      ability: 0,
+    })
+    expect(abA).not.toBe(abB)
+  })
+
+  it('supports direct drag-and-drop onto a single-mode minion to submit immediately', () => {
+    const fx = buildFivePlayerChaosFixture()
+    const dec = fx.decision!
+    const nergalCopy = fx.view.seats[2]!.ready[2]!.card.copy!
+    const res = dropCardOnCopy(dec, CARD_IDS.govern, nergalCopy)
+    expect(res.kind).toBe('submit')
+    if (res.kind === 'submit') {
+      expect(res.option.index).toBe(3)
+    }
+  })
+
+  it('narrows multi-actor, multi-uncontrolled-slot plays without resetting stage when both target.copy and slot are present', () => {
+    const fx = buildFivePlayerChaosFixture()
+    const fanchonCopy = fx.view.seats[2]!.ready[0]!.card.copy!
+    const nergalCopy = fx.view.seats[2]!.ready[2]!.card.copy!
+    const unc0Copy = fx.view.seats[2]!.uncontrolled[0]!.card.copy!
+    const unc1Copy = fx.view.seats[2]!.uncontrolled[1]!.card.copy!
+
+    const dec = {
+      ...fx.decision!,
+      options: [
+        { index: 0, kind: 'pass' as const },
+        {
+          index: 1,
+          kind: 'play' as const,
+          card: { id: CARD_IDS.govern },
+          actor: fanchonCopy,
+          mode: { index: 1, line: 1, disciplines: [{ discipline: 'dom', superior: true }] },
+          target: { kind: 'card' as const, copy: unc0Copy },
+          slot: { seat: 2, slot: 0 },
+        },
+        {
+          index: 2,
+          kind: 'play' as const,
+          card: { id: CARD_IDS.govern },
+          actor: fanchonCopy,
+          mode: { index: 1, line: 1, disciplines: [{ discipline: 'dom', superior: true }] },
+          target: { kind: 'card' as const, copy: unc1Copy },
+          slot: { seat: 2, slot: 1 },
+        },
+        {
+          index: 3,
+          kind: 'play' as const,
+          card: { id: CARD_IDS.govern },
+          actor: nergalCopy,
+          mode: { index: 1, line: 1, disciplines: [{ discipline: 'dom', superior: true }] },
+          target: { kind: 'card' as const, copy: unc0Copy },
+          slot: { seat: 2, slot: 0 },
+        },
+      ],
+    }
+
+    const s1 = clickHandCard(dec, { id: CARD_IDS.govern }, 0, {})
+    expect(s1.kind).toBe('stage')
+    if (s1.kind !== 'stage') return
+
+    const h1 = computeInteraction(dec, fx.view, s1.stage)
+    expect(h1.step).toBe('actor')
+
+    const s2 = clickBoardCopy(dec, fanchonCopy, s1.stage, h1)
+    expect(s2.kind).toBe('stage')
+    if (s2.kind !== 'stage') return
+
+    const h2 = computeInteraction(dec, fx.view, s2.stage)
+    expect(h2.step).toBe('slot')
+    expect(h2.candidateSlots.has(slotKey({ seat: 2, slot: 0 }))).toBe(true)
+    expect(h2.candidateSlots.has(slotKey({ seat: 2, slot: 1 }))).toBe(true)
+
+    const s3 = clickUncontrolledSlot(dec, { seat: 2, slot: 1 }, s2.stage, h2)
+    expect(s3.kind).toBe('submit')
+    if (s3.kind === 'submit') {
+      expect(s3.option.index).toBe(2)
+    }
+  })
+
+  it('routes options referencing unrendered copies and torpor attachments to globalOptions and tracks hasStage on uncontrolled slots', () => {
+    const fx = buildFivePlayerChaosFixture()
+    const unrenderedCopy = 999999
+    const torporAttCopy = 888888
+    fx.view.seats[2]!.torpor[0]!.cards = [
+      { card: { copy: torporAttCopy, id: CARD_IDS.vessel }, controller: 2, counters: 0, locked: false },
+    ]
+    const dec = {
+      ...fx.decision!,
+      options: [
+        { index: 0, kind: 'pass' as const },
+        { index: 1, kind: 'use_ability' as const, card: { id: CARD_IDS.dreams, copy: unrenderedCopy } },
+        { index: 2, kind: 'use_ability' as const, card: { id: CARD_IDS.vessel, copy: torporAttCopy } },
+        { index: 3, kind: 'transfer' as const, slot: { seat: 2, slot: 0 } },
+        { index: 4, kind: 'withdraw' as const, slot: { seat: 2, slot: 0 } },
+      ],
+    }
+
+    const h0 = computeInteraction(dec, fx.view, {})
+    expect(h0.globalOptions.map((o) => o.index)).toEqual([1, 2])
+    expect(h0.usableCopies.has(torporAttCopy)).toBe(false)
+
+    const staged = clickUncontrolledSlot(dec, { seat: 2, slot: 0 }, {}, h0)
+    expect(staged.kind).toBe('stage')
+    if (staged.kind !== 'stage') return
+    const h1 = computeInteraction(dec, fx.view, staged.stage)
+    expect(h1.hasStage).toBe(true)
+    expect(h1.stagedSlot).toBe(slotKey({ seat: 2, slot: 0 }))
+  })
+})
+
+describe('engine log formatting and deckbuilder link detection', () => {
+  it('replaces discipline trigrams with SVG tokens, uses global seat letters, and logs looked/revealed', () => {
+    const tokens = tokenizeTextWithDiscs('Plays Govern [DOM] for +2 bleed')
+    expect(tokens.some((t) => t.kind === 'disc' && t.code === 'dom' && t.superior)).toBe(true)
+    expect(tokens.some((t) => t.kind === 'text' && t.text.includes('[DOM]'))).toBe(false)
+
+    const entries = formatEventsToLog([
+      { kind: 'turn', turn: 3, active: 4 },
+      { kind: 'pool', seat: 4, delta: -2, pool: 28 },
+      { kind: 'revealed', seat: 1, card: { id: CARD_IDS.govern } },
+      {
+        kind: 'looked',
+        seat: 2,
+        zone: 'library',
+        cards: [{ id: CARD_IDS.deflection }, { id: CARD_IDS.dreams }],
+      },
+    ])
+    expect(entries).toHaveLength(4)
+    expect(entries[0]!.tokens.some((t) => t.kind === 'seat' && t.letter === 'E')).toBe(true)
+    expect(entries[2]!.tokens.some((t) => t.kind === 'card' && t.cardId === CARD_IDS.govern)).toBe(
+      true,
+    )
+    expect(
+      entries[3]!.tokens.filter((t) => t.kind === 'card').map((t) => t.cardId),
+    ).toEqual([CARD_IDS.deflection, CARD_IDS.dreams])
+  })
+
+  it('detects vdb.im, amaranth.vtes.co.nz, and vtesdecks.com deckbuilder links', () => {
+    expect(detectDeckProvider('https://vdb.im/decks/b798e734f')).toBe('vdb')
+    expect(
+      detectDeckProvider('https://amaranth.vtes.co.nz/#deck/4d3aa426-70da-44b7-8cb7-92377a1a0dbd'),
+    ).toBe('amaranth')
+    expect(
+      detectDeckProvider('https://vtesdecks.com/deck/user-lionelpx-bf26e06e078348e8b5852d4e86dbdf6c'),
+    ).toBe('vtesdecks')
+    expect(detectDeckProvider('https://example.com/deck/123')).toBeNull()
+  })
+})

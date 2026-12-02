@@ -1,0 +1,36 @@
+:root {
+  --bg-void: #0a090a;
+  --bg-rail: #171516;
+  --bg-cloth: #131112;
+  --bg-cloth-center: #191618;
+  --bg-strip: rgba(8, 7, 8, 0.44);
+  --bg-elevated: #211e20;
+  --bg-elevated-hover: #2a2629;
+
+  --border-subtle: #2b272a;
+  --border-strong: #463f43;
+
+  --ink-primary: #ede8e0;
+  --ink-secondary: #a89f98;
+  --ink-muted: #6e6661;
+
+  --accent-bg: #37667d;
+  --accent-bg-hover: #427894;
+  --accent-border: #5a94b0;
+
+  --crimson: #a81c28;
+  --crimson-bright: #cf2a38;
+
+  --silver: #dce2e8;
+
+  --rim-usable: #c6d0da;
+  --rim-staged: #f5efe6;
+  --rim-candidate: #5fa8c2;
+
+  --rail-width: 244px;
+  --card-aspect: 0.7142857143;
+
+  --font-title: 'Philosopher', Georgia, serif;
+  --font-number: 'Fraunces', Georgia, serif;
+  --font-body: 'Cabin', system-ui, -apple-system, sans-serif;
+}

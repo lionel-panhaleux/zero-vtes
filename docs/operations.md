@@ -58,6 +58,16 @@ Before calling work done (`/ship` step 4), run `mise run test` and
   `crates/api/protocol.ts`); `mise run ts-test` builds `zvtes-server`
   (`ci` profile) and runs `npm test --prefix sdk/ts` against an ephemeral
   local server.
+- **First-party web client (`mise run web-check` / `web-test` / `web-build` /
+  `web-assets-check`)**: `npm install --prefix web` installs `web/`
+  dependencies; `mise run web-check` runs `svelte-check` and `tsc --noEmit`;
+  `mise run web-test` runs the Vitest unit suite; `mise run web-build`
+  bundles the static SPA into `web/dist`; `mise run web-assets-check` checks
+  all 64 WebP card frames and V5 cost icons in `web/public/` (regenerated via
+  `scripts/gen_web_assets.py --frames`). Local dev against a local server:
+  `VITE_ENGINE_SERVER=http://127.0.0.1:8040 npm run dev --prefix web` (or open
+  `/?fixture=5p-chaos` / `/?fixture=card-gallery` for the offline stress
+  harness).
 - **Domain ledgers & docs (`mise run gates` / `mise run stale`)**:
   `python3 scripts/rulings_v5.py --check data/rulings-v5.csv`,
   `python3 scripts/window_matrix.py --check data/window-matrix-reviewed.csv`,

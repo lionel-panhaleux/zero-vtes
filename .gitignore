@@ -11,3 +11,4 @@ data/sweeps/
 /.claude/
 node_modules/
 /sdk/ts/dist
+/web/dist

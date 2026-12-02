@@ -1,0 +1,156 @@
+<script lang="ts">
+  import type { GameController } from '../../lib/game/session.svelte'
+  import Card from '../cards/Card.svelte'
+
+  interface Props {
+    controller: GameController
+  }
+
+  let { controller }: Props = $props()
+
+  let query = $state('')
+  let candidates = $derived(controller.interaction.searchCandidates)
+  let filtered = $derived.by(() => {
+    const q = query.trim().toLowerCase()
+    if (!q) return candidates
+    return candidates.filter((c) => c.label.toLowerCase().includes(q))
+  })
+  let passOpt = $derived(controller.interaction.passOption)
+</script>
+
+<div class="search-overlay" role="dialog" aria-label="Choose a card" tabindex="-1" onclick={(e) => e.stopPropagation()} onkeydown={(e) => { if (e.key === 'Escape' && passOpt) controller.submitOption(passOpt) }}>
+  <header class="search-header">
+    <div class="search-title">
+      {controller.decision?.prompt || 'Select a card'}
+      <span class="search-count">({filtered.length})</span>
+    </div>
+    <div class="search-actions">
+      <input
+        type="text"
+        class="search-filter"
+        placeholder="Filter cards…"
+        bind:value={query}
+      />
+      {#if passOpt}
+        <button type="button" class="primary" onclick={() => controller.submitOption(passOpt)}>
+          Done / Pass
+        </button>
+      {/if}
+    </div>
+  </header>
+
+  <div class="search-grid">
+    {#each filtered as item (item.option.index)}
+      <div class="search-card-wrap">
+        {#if item.cardId != null}
+          <Card
+            cardId={item.cardId}
+            width={106}
+            rim="candidate"
+            onclick={() => controller.submitOption(item.option)}
+            onmouseenter={() => {
+              controller.hovered = { cardId: item.cardId }
+            }}
+            onmouseleave={() => {
+              controller.hovered = null
+            }}
+          />
+        {:else}
+          <button
+            type="button"
+            class="search-text-btn"
+            onclick={() => controller.submitOption(item.option)}
+          >
+            {item.label}
+          </button>
+        {/if}
+        <div class="search-zone-tag">{item.zoneLabel}</div>
+      </div>
+    {/each}
+  </div>
+</div>
+
+<style>
+  .search-overlay {
+    position: absolute;
+    left: 50%;
+    top: 48%;
+    transform: translate(-50%, -50%);
+    z-index: 65;
+    width: min(760px, 90%);
+    max-height: 78%;
+    display: flex;
+    flex-direction: column;
+    background: rgba(23, 21, 22, 0.97);
+    border: 1px solid var(--accent-border);
+    border-radius: 4px;
+    box-shadow: 0 18px 48px rgba(0, 0, 0, 0.88);
+  }
+
+  .search-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--border-subtle);
+  }
+
+  .search-title {
+    font-weight: 700;
+    color: var(--ink-primary);
+  }
+
+  .search-count {
+    color: var(--ink-muted);
+    font-weight: 500;
+    margin-left: 4px;
+  }
+
+  .search-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .search-filter {
+    background: var(--bg-void);
+    border: 1px solid var(--border-strong);
+    border-radius: 3px;
+    padding: 4px 8px;
+    width: 180px;
+    color: var(--ink-primary);
+  }
+
+  .search-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    padding: 14px;
+    overflow-y: auto;
+    justify-content: flex-start;
+  }
+
+  .search-card-wrap {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .search-zone-tag {
+    font-size: 10px;
+    color: var(--ink-muted);
+    text-transform: uppercase;
+  }
+
+  .search-text-btn {
+    width: 106px;
+    height: 148px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 8px;
+  }
+</style>

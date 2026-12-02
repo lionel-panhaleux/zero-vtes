@@ -1,0 +1,870 @@
+<script lang="ts">
+  import type {
+    CatalogDeck,
+    DeckList,
+    GameSpec,
+    SeatSpec,
+    ServerVersion,
+    TaughtDeck,
+  } from '@krcg/zvtes-client'
+  import {
+    BOT_SUPERTYPES,
+    fetchDeckFromLink,
+    loadSavedLinks,
+    persistSavedLinks,
+    pickDeckForSupertype,
+    type BotSupertype,
+    type SavedDeckLink,
+  } from '../../lib/game/decks'
+  import type { GameController } from '../../lib/game/session.svelte'
+  import DeckPickerModal from './DeckPickerModal.svelte'
+
+  interface Props {
+    controller: GameController
+    onGameStarted: () => void
+  }
+
+  let { controller, onGameStarted }: Props = $props()
+
+  let seatCount = $state<4 | 5>(4)
+  let deckTab = $state<'link' | 'taught' | 'precon'>('link')
+
+  let serverVersion = $state<ServerVersion | null>(null)
+  let catalogDecks = $state<CatalogDeck[]>([])
+  let taughtDecks = $state<TaughtDeck[]>([])
+  let loadingCatalog = $state(true)
+  let catalogError = $state<string | null>(null)
+
+  const initialLinks = loadSavedLinks()
+  let savedLinks = $state<SavedDeckLink[]>(initialLinks)
+  let linkInput = $state('')
+  let selectedLinkId = $state<string | null>(initialLinks[0]?.id ?? null)
+  let fetchingLink = $state(false)
+  let linkError = $state<string | null>(null)
+
+  let selectedPreconName = $state<string | null>(null)
+  let selectedTaughtName = $state<string | null>(null)
+  let deckSearch = $state('')
+
+  interface OpponentConfig {
+    supertype: BotSupertype
+    deck: { name: string; title: string; list: DeckList } | null
+  }
+  let opponents = $state<OpponentConfig[]>([
+    { supertype: 'Any', deck: null },
+    { supertype: 'Any', deck: null },
+    { supertype: 'Any', deck: null },
+    { supertype: 'Any', deck: null },
+  ])
+  let pickerSeatIdx = $state<number | null>(null)
+
+  let starting = $state(false)
+  let startError = $state<string | null>(null)
+
+  $effect(() => {
+    let active = true
+    loadingCatalog = true
+    catalogError = null
+
+    Promise.all([
+      controller.client.version().catch(() => null),
+      controller.client.catalogDecks(),
+      controller.client.taughtDecks().catch(() => null),
+    ])
+      .then(([ver, decks, taught]) => {
+        if (!active) return
+        serverVersion = ver
+        catalogDecks = decks
+        taughtDecks = taught?.decks ?? []
+        const firstPrecon = decks.find((d) => d.kind === 'precon')
+        if (firstPrecon && !selectedPreconName) {
+          selectedPreconName = firstPrecon.name
+        }
+        if (taughtDecks[0] && !selectedTaughtName) {
+          selectedTaughtName = taughtDecks[0].name
+        }
+        if (savedLinks.length === 0 && deckTab === 'link') {
+          deckTab = 'precon'
+        }
+      })
+      .catch((err) => {
+        if (!active) return
+        catalogError = err instanceof Error ? err.message : 'Unable to reach engine server'
+      })
+      .finally(() => {
+        if (active) loadingCatalog = false
+      })
+
+    return () => {
+      active = false
+    }
+  })
+
+  let precons = $derived.by(() => {
+    const q = deckSearch.trim().toLowerCase()
+    return catalogDecks
+      .filter((d) => d.kind === 'precon')
+      .filter((d) => !q || d.title.toLowerCase().includes(q) || d.name.toLowerCase().includes(q))
+  })
+
+  let filteredTaught = $derived.by(() => {
+    const q = deckSearch.trim().toLowerCase()
+    return taughtDecks
+      .filter((d) => !q || d.title.toLowerCase().includes(q) || d.name.toLowerCase().includes(q))
+      .slice(0, 60)
+  })
+
+  let visibleOpponents = $derived(opponents.slice(0, seatCount - 1))
+
+  function opponentRoleLabel(idx: number): string {
+    if (idx === 0) return 'Prey'
+    if (idx === seatCount - 2) return 'Predator'
+    if (seatCount === 4 && idx === 1) return 'Cross'
+    return idx === 1 ? 'Grand-Prey' : 'Grand-Predator'
+  }
+
+  async function addDeckLink(): Promise<void> {
+    const raw = linkInput.trim()
+    if (!raw || fetchingLink) return
+    fetchingLink = true
+    linkError = null
+    try {
+      const fetched = await fetchDeckFromLink(raw)
+      const check = await controller.client.checkDeck(fetched.list, seatCount)
+      if (!check.playable) {
+        if (check.refusal.error === 'unsupported') {
+          throw new Error(`Unsupported cards: ${check.refusal.cards.slice(0, 5).join(', ')}`)
+        }
+        throw new Error(`Deck refused by server (${check.refusal.error})`)
+      }
+      const existingIdx = savedLinks.findIndex((l) => l.url === raw)
+      const entry: SavedDeckLink = {
+        id: existingIdx >= 0 ? savedLinks[existingIdx]!.id : `link-${Date.now()}`,
+        url: raw,
+        provider: fetched.provider,
+        name: fetched.name,
+        lastRefreshedAt: Date.now(),
+        cryptCount: fetched.cryptCount,
+        libraryCount: fetched.libraryCount,
+        list: fetched.list,
+      }
+      const next =
+        existingIdx >= 0
+          ? savedLinks.map((l, i) => (i === existingIdx ? entry : l))
+          : [entry, ...savedLinks]
+      savedLinks = next
+      persistSavedLinks(next)
+      selectedLinkId = entry.id
+      linkInput = ''
+    } catch (e) {
+      linkError = e instanceof Error ? e.message : 'Failed to load deck link'
+    } finally {
+      fetchingLink = false
+    }
+  }
+
+  function removeSavedLink(id: string): void {
+    const next = savedLinks.filter((l) => l.id !== id)
+    savedLinks = next
+    persistSavedLinks(next)
+    if (selectedLinkId === id) {
+      selectedLinkId = next[0]?.id ?? null
+    }
+  }
+
+  let canStart = $derived.by(() => {
+    if (starting || loadingCatalog) return false
+    if (deckTab === 'link') return selectedLinkId != null || linkInput.trim().length > 0
+    if (deckTab === 'precon') return selectedPreconName != null
+    return selectedTaughtName != null
+  })
+
+  async function resolveHumanDeck(): Promise<DeckList> {
+    if (deckTab === 'link') {
+      const link = savedLinks.find((l) => l.id === selectedLinkId)
+      const targetUrl = link?.url ?? linkInput.trim()
+      if (!targetUrl) throw new Error('Select or paste a deckbuilder link first.')
+      const refreshed = await fetchDeckFromLink(targetUrl)
+      if (link) {
+        const updated = savedLinks.map((l) =>
+          l.id === link.id
+            ? {
+                ...l,
+                name: refreshed.name,
+                cryptCount: refreshed.cryptCount,
+                libraryCount: refreshed.libraryCount,
+                lastRefreshedAt: Date.now(),
+                list: refreshed.list,
+              }
+            : l,
+        )
+        savedLinks = updated
+        persistSavedLinks(updated)
+      }
+      return refreshed.list
+    }
+    if (deckTab === 'precon') {
+      const found = catalogDecks.find((d) => d.name === selectedPreconName)
+      if (!found) throw new Error('Select a precon deck.')
+      return found.list
+    }
+    const found = taughtDecks.find((d) => d.name === selectedTaughtName)
+    if (!found) throw new Error('Select a Teach the Bot deck.')
+    return found.list
+  }
+
+  async function startTable(): Promise<void> {
+    if (starting) return
+    starting = true
+    startError = null
+    try {
+      const humanDeck = await resolveHumanDeck()
+      const check = await controller.client.checkDeck(humanDeck, seatCount)
+      if (!check.playable) {
+        if (check.refusal.error === 'unsupported') {
+          throw new Error(`Deck contains unsupported cards: ${check.refusal.cards.join(', ')}`)
+        }
+        throw new Error(`Deck validation failed: ${check.refusal.error}`)
+      }
+
+      const profiles = serverVersion?.profiles ?? ['network']
+      const botProfile = profiles.includes('network') ? 'network' : (profiles[0] ?? 'network')
+
+      const usedNames = new Set<string>()
+      const botSeats: SeatSpec[] = visibleOpponents.map((opp, idx) => {
+        let deck: DeckList | undefined
+        if (opp.deck) {
+          deck = opp.deck.list
+          usedNames.add(opp.deck.name)
+        } else if (opp.supertype !== 'Any') {
+          const picked = pickDeckForSupertype(opp.supertype, catalogDecks, usedNames)
+          if (picked) {
+            deck = picked.list
+            usedNames.add(picked.name)
+          }
+        }
+        return {
+          name: opp.deck ? opp.deck.title.slice(0, 22) : `Bot ${idx + 1}`,
+          ...(deck ? { deck } : {}),
+          player: { type: 'bot', profile: botProfile },
+        }
+      })
+
+      const humanSeat: SeatSpec = {
+        name: 'You',
+        deck: humanDeck,
+        player: { type: 'human' },
+      }
+
+      const humanPos = Math.floor(Math.random() * seatCount)
+      const orderedSeats: SeatSpec[] = new Array<SeatSpec>(seatCount)
+      orderedSeats[humanPos] = humanSeat
+      for (let i = 0; i < botSeats.length; i++) {
+        orderedSeats[(humanPos + 1 + i) % seatCount] = botSeats[i]!
+      }
+
+      const spec: GameSpec = { seats: orderedSeats }
+      await controller.startGame(spec)
+      onGameStarted()
+    } catch (e) {
+      startError = e instanceof Error ? e.message : 'Failed to start table'
+    } finally {
+      starting = false
+    }
+  }
+</script>
+
+<main class="frontdoor">
+  <div class="fd-shell">
+    <header class="fd-header">
+      <h1 class="fd-title">Zero VTES</h1>
+      <div class="seat-toggle" role="group" aria-label="Table size">
+        <button
+          type="button"
+          class="toggle-btn"
+          class:is-active={seatCount === 4}
+          onclick={() => { seatCount = 4 }}
+        >
+          4 Players
+        </button>
+        <button
+          type="button"
+          class="toggle-btn"
+          class:is-active={seatCount === 5}
+          onclick={() => { seatCount = 5 }}
+        >
+          5 Players
+        </button>
+      </div>
+    </header>
+
+    {#if catalogError}
+      <div class="alert-bar">{catalogError}</div>
+    {/if}
+
+    <div class="fd-grid">
+      <section class="fd-panel">
+        <div class="panel-head">
+          <h2 class="panel-title">Your Deck</h2>
+          <div class="tab-bar" role="tablist">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={deckTab === 'link'}
+              class="tab-btn"
+              class:is-active={deckTab === 'link'}
+              onclick={() => { deckTab = 'link' }}
+            >
+              Deckbuilder Link
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={deckTab === 'taught'}
+              class="tab-btn"
+              class:is-active={deckTab === 'taught'}
+              onclick={() => { deckTab = 'taught' }}
+            >
+              Teach the Bot
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={deckTab === 'precon'}
+              class="tab-btn"
+              class:is-active={deckTab === 'precon'}
+              onclick={() => { deckTab = 'precon' }}
+            >
+              Precons
+            </button>
+          </div>
+        </div>
+
+        {#if deckTab === 'link'}
+          <div class="link-form">
+            <input
+              type="url"
+              class="link-input"
+              placeholder="https://vdb.im/decks/… · amaranth.vtes.co.nz · vtesdecks.com"
+              bind:value={linkInput}
+              onkeydown={(e) => {
+                if (e.key === 'Enter') void addDeckLink()
+              }}
+            />
+            <button
+              type="button"
+              class="primary"
+              disabled={!linkInput.trim() || fetchingLink}
+              onclick={() => void addDeckLink()}
+            >
+              {fetchingLink ? 'Loading…' : 'Add Link'}
+            </button>
+          </div>
+
+          {#if linkError}
+            <div class="inline-err">{linkError}</div>
+          {/if}
+
+          <div class="deck-list">
+            {#if savedLinks.length === 0}
+              <div class="empty-state">
+                Paste a deck link from VDB, Amaranth, or VTES Decks. Saved links refresh automatically before each game.
+              </div>
+            {:else}
+              {#each savedLinks as item (item.id)}
+                <div
+                  class="saved-row"
+                  class:is-selected={selectedLinkId === item.id}
+                  role="button"
+                  tabindex="0"
+                  onclick={() => { selectedLinkId = item.id }}
+                  onkeydown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault()
+                      selectedLinkId = item.id
+                    }
+                  }}
+                >
+                  <div class="saved-main">
+                    <span class="saved-name">{item.name}</span>
+                    <span class="saved-meta">
+                      {item.provider} · {item.cryptCount}C / {item.libraryCount}L
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    class="ghost tiny-del"
+                    title="Remove saved link"
+                    onclick={(e) => {
+                      e.stopPropagation()
+                      removeSavedLink(item.id)
+                    }}
+                  >
+                    ×
+                  </button>
+                </div>
+              {/each}
+            {/if}
+          </div>
+        {:else if deckTab === 'taught'}
+          <input
+            type="text"
+            class="filter-input"
+            placeholder="Filter weakest bot matchups…"
+            bind:value={deckSearch}
+          />
+          <div class="deck-list">
+            {#if loadingCatalog}
+              <div class="empty-state">Loading decks…</div>
+            {:else if filteredTaught.length === 0}
+              <div class="empty-state">No Teach the Bot measurements served on this server.</div>
+            {:else}
+              {#each filteredTaught as d (d.name)}
+                <button
+                  type="button"
+                  class="deck-option"
+                  class:is-selected={selectedTaughtName === d.name}
+                  onclick={() => { selectedTaughtName = d.name }}
+                >
+                  <span class="deck-name">{d.title}</span>
+                  <span class="deck-stat">{(d.vp_share * 100).toFixed(0)}% VP · {d.date.slice(0, 4)}</span>
+                </button>
+              {/each}
+            {/if}
+          </div>
+        {:else}
+          <input
+            type="text"
+            class="filter-input"
+            placeholder="Filter preconstructed decks…"
+            bind:value={deckSearch}
+          />
+          <div class="deck-list">
+            {#if loadingCatalog}
+              <div class="empty-state">Loading precons…</div>
+            {:else}
+              {#each precons as d (d.name)}
+                <button
+                  type="button"
+                  class="deck-option"
+                  class:is-selected={selectedPreconName === d.name}
+                  onclick={() => { selectedPreconName = d.name }}
+                >
+                  <span class="deck-name">{d.title}</span>
+                  <span class="deck-stat">{d.name.replace(d.title, '').replace(/[()]/g, '').trim()}</span>
+                </button>
+              {/each}
+            {/if}
+          </div>
+        {/if}
+      </section>
+
+      <section class="fd-panel fd-opponents">
+        <div class="panel-head">
+          <h2 class="panel-title">Opponents</h2>
+        </div>
+
+        <div class="opp-list">
+          {#each visibleOpponents as opp, idx (idx)}
+            <div class="opp-row">
+              <div class="opp-seat-info">
+                <span class="opp-role">{opponentRoleLabel(idx)}</span>
+                {#if opp.deck}
+                  <span class="opp-picked" title={opp.deck.name}>{opp.deck.title}</span>
+                {/if}
+              </div>
+
+              <div class="opp-controls">
+                <select
+                  class="supertype-select"
+                  aria-label={`${opponentRoleLabel(idx)} supertype`}
+                  value={opp.deck ? '__custom' : opp.supertype}
+                  onchange={(e) => {
+                    const val = (e.currentTarget as HTMLSelectElement).value
+                    if (val !== '__custom') {
+                      opponents[idx] = { supertype: val as BotSupertype, deck: null }
+                    }
+                  }}
+                >
+                  {#if opp.deck}
+                    <option value="__custom">Custom</option>
+                  {/if}
+                  {#each BOT_SUPERTYPES as st}
+                    <option value={st}>{st}</option>
+                  {/each}
+                </select>
+
+                <button
+                  type="button"
+                  class="choose-btn"
+                  onclick={() => { pickerSeatIdx = idx }}
+                >
+                  {opp.deck ? 'Change' : 'Choose Deck'}
+                </button>
+              </div>
+            </div>
+          {/each}
+        </div>
+
+        {#if startError}
+          <div class="inline-err">{startError}</div>
+        {/if}
+
+        <div class="start-wrap">
+          <button
+            type="button"
+            class="primary start-cta"
+            disabled={!canStart}
+            onclick={() => void startTable()}
+          >
+            {starting ? 'Starting Table…' : 'Start Table'}
+          </button>
+        </div>
+      </section>
+    </div>
+
+    <footer class="fd-footer">
+      <img src="/dark-pack.png" alt="Dark Pack" class="dark-pack-logo" />
+      <p class="legal-copy">
+        Portions of the materials are the copyrights and trademarks of Paradox Interactive AB, used under the Dark Pack Agreement. Games are recorded anonymously for two years to train and improve the rules engine and bot.
+      </p>
+    </footer>
+  </div>
+</main>
+
+{#if pickerSeatIdx != null}
+  {@const idx = pickerSeatIdx}
+  <DeckPickerModal
+    seatLabel={opponentRoleLabel(idx)}
+    {catalogDecks}
+    {taughtDecks}
+    selectedName={opponents[idx]?.deck?.name ?? null}
+    onSelect={(deck) => {
+      opponents[idx] = { supertype: 'Any', deck }
+      pickerSeatIdx = null
+    }}
+    onClear={() => {
+      opponents[idx] = { supertype: 'Any', deck: null }
+      pickerSeatIdx = null
+    }}
+    onClose={() => {
+      pickerSeatIdx = null
+    }}
+  />
+{/if}
+
+<style>
+  .frontdoor {
+    width: 100%;
+    height: 100%;
+    background: radial-gradient(ellipse at 50% 20%, #191618 0%, var(--bg-void) 76%);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    overflow-y: auto;
+  }
+
+  .fd-shell {
+    width: min(980px, 100%);
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+  }
+
+  .fd-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--border-subtle);
+  }
+
+  .fd-title {
+    margin: 0;
+    font-family: var(--font-title);
+    font-size: 28px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    color: var(--ink-primary);
+  }
+
+  .seat-toggle {
+    display: inline-flex;
+    background: var(--bg-rail);
+    border: 1px solid var(--border-strong);
+    border-radius: 3px;
+    overflow: hidden;
+  }
+
+  .toggle-btn {
+    border: none;
+    border-radius: 0;
+    background: transparent;
+    color: var(--ink-secondary);
+    padding: 6px 14px;
+    font-weight: 600;
+  }
+
+  .toggle-btn.is-active {
+    background: var(--accent-bg);
+    color: #fff;
+  }
+
+  .alert-bar {
+    padding: 8px 12px;
+    background: rgba(168, 28, 40, 0.22);
+    border: 1px solid var(--crimson);
+    border-radius: 3px;
+    color: #f4d0d4;
+  }
+
+  .fd-grid {
+    display: grid;
+    grid-template-columns: 1.25fr 0.95fr;
+    gap: 16px;
+    min-height: 430px;
+  }
+
+  .fd-panel {
+    background: var(--bg-rail);
+    border: 1px solid var(--border-subtle);
+    border-radius: 4px;
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-height: 0;
+  }
+
+  .panel-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .panel-title {
+    margin: 0;
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--ink-primary);
+    letter-spacing: 0.02em;
+  }
+
+  .tab-bar {
+    display: flex;
+    gap: 4px;
+  }
+
+  .tab-btn {
+    padding: 4px 9px;
+    font-size: 12px;
+    background: transparent;
+    border-color: var(--border-subtle);
+    color: var(--ink-secondary);
+  }
+
+  .tab-btn.is-active {
+    background: var(--accent-bg);
+    border-color: var(--accent-border);
+    color: #fff;
+    font-weight: 700;
+  }
+
+  .link-form {
+    display: flex;
+    gap: 6px;
+  }
+
+  .link-input {
+    flex: 1;
+    background: var(--bg-void);
+    border: 1px solid var(--border-strong);
+    border-radius: 3px;
+    padding: 6px 9px;
+    color: var(--ink-primary);
+  }
+
+  .filter-input {
+    width: 100%;
+    flex: 0 0 auto;
+    background: var(--bg-void);
+    border: 1px solid var(--border-strong);
+    border-radius: 3px;
+    padding: 6px 9px;
+    color: var(--ink-primary);
+  }
+
+  .inline-err {
+    color: var(--crimson-bright);
+    font-size: 12px;
+  }
+
+  .deck-list {
+    flex: 1;
+    min-height: 280px;
+    max-height: 330px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .empty-state {
+    padding: 28px 16px;
+    text-align: center;
+    color: var(--ink-muted);
+    font-size: 12.5px;
+    line-height: 1.5;
+  }
+
+  .saved-row,
+  .deck-option {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 7px 10px;
+    background: var(--bg-elevated);
+    border: 1px solid var(--border-subtle);
+    border-radius: 3px;
+    cursor: pointer;
+    text-align: left;
+  }
+
+  .saved-row:hover,
+  .deck-option:hover {
+    background: var(--bg-elevated-hover);
+  }
+
+  .saved-row.is-selected,
+  .deck-option.is-selected {
+    border-color: var(--accent-border);
+    background: rgba(55, 102, 125, 0.25);
+  }
+
+  .saved-main {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  .saved-name,
+  .deck-name {
+    font-weight: 600;
+    color: var(--ink-primary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .saved-meta,
+  .deck-stat {
+    font-size: 11px;
+    color: var(--ink-secondary);
+    flex-shrink: 0;
+  }
+
+  .tiny-del {
+    padding: 1px 7px;
+    font-size: 14px;
+    line-height: 1;
+  }
+
+  .fd-opponents {
+    justify-content: space-between;
+  }
+
+  .opp-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .opp-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 8px 10px;
+    background: var(--bg-elevated);
+    border: 1px solid var(--border-subtle);
+    border-radius: 3px;
+  }
+
+  .opp-seat-info {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  .opp-role {
+    font-weight: 700;
+    font-size: 12.5px;
+    color: var(--ink-primary);
+  }
+
+  .opp-picked {
+    font-size: 11px;
+    color: var(--silver);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    max-width: 150px;
+  }
+
+  .opp-controls {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+
+  .supertype-select {
+    background: var(--bg-void);
+    border: 1px solid var(--border-strong);
+    border-radius: 3px;
+    padding: 4px 8px;
+    color: var(--ink-primary);
+  }
+
+  .choose-btn {
+    padding: 4px 9px;
+    font-size: 12px;
+  }
+
+  .start-wrap {
+    margin-top: auto;
+    padding-top: 10px;
+  }
+
+  .start-cta {
+    width: 100%;
+    padding: 11px 16px;
+    font-size: 15px;
+    letter-spacing: 0.02em;
+  }
+
+  .fd-footer {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding-top: 10px;
+    border-top: 1px solid var(--border-subtle);
+  }
+
+  .dark-pack-logo {
+    height: 26px;
+    width: auto;
+    opacity: 0.65;
+    flex-shrink: 0;
+  }
+
+  .legal-copy {
+    margin: 0;
+    font-size: 11px;
+    color: var(--ink-muted);
+    line-height: 1.4;
+  }
+</style>

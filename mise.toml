@@ -7,12 +7,13 @@ node = "24"
 uv = "latest"
 
 [tasks.test]
-description = "Run fast test suite (Rust ci profile skipping full random_games sweep + server + pytest + ts-test + lint-check)"
+description = "Run fast test suite (Rust ci profile skipping full random_games sweep + server + pytest + ts-test + web-test + lint-check)"
 run = [
   "cargo test --profile ci -q -- --skip random_games",
   "cargo test -p zvtes-server --profile ci -q",
   "uv run pytest -q",
   { task = "ts-test" },
+  { task = "web-test" },
   { task = "lint-check" },
 ]
 
@@ -37,16 +38,34 @@ run = [
 ]
 
 [tasks.gates]
-description = "Run wire-schema, card-AST export, sdk/ts check, rulings-ledger, window-matrix, digest-index, and docs-orphan checks"
+description = "Run wire-schema, card-AST export, sdk/ts check, web check, rulings-ledger, window-matrix, digest-index, and docs-orphan checks"
 run = [
   { task = "schema-check" },
   { task = "defs-check" },
   { task = "ts-check" },
+  { task = "web-check" },
+  { task = "web-assets-check" },
   "python3 scripts/rulings_v5.py --check data/rulings-v5.csv",
   "python3 scripts/window_matrix.py --check data/window-matrix-reviewed.csv",
   "python3 scripts/digest_index.py --check",
   "python3 scripts/harness.py orphans",
 ]
+
+[tasks.web-check]
+description = "Type-check web/ (zvtes-web) with svelte-check and tsc --noEmit"
+run = "npm run check --prefix web"
+
+[tasks.web-test]
+description = "Run web/ (zvtes-web) unit tests with Vitest"
+run = "npm test --prefix web"
+
+[tasks.web-build]
+description = "Build web/ (zvtes-web) static SPA into web/dist"
+run = "npm run build --prefix web"
+
+[tasks.web-assets-check]
+description = "Verify all 64 WebP card frames and V5 cost icons exist in web/public"
+run = "python3 scripts/gen_web_assets.py --check"
 
 [tasks.ts-check]
 description = "Type-check and build sdk/ts (@krcg/zvtes-client) with tsc --strict"

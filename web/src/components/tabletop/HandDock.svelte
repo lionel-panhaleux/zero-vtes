@@ -1,0 +1,316 @@
+<script lang="ts">
+  import type { Card as WireCard, SeatView } from '@krcg/zvtes-client'
+  import type { GameController } from '../../lib/game/session.svelte'
+  import Card from '../cards/Card.svelte'
+  import SvgIcon from '../cards/SvgIcon.svelte'
+
+  interface Props {
+    seat: SeatView
+    cardWidth: number
+    miniWidth: number
+    dockHeight: number
+    handLiftPx: number
+    controller: GameController
+  }
+
+  let {
+    seat,
+    cardWidth,
+    miniWidth,
+    dockHeight,
+    handLiftPx,
+    controller,
+  }: Props = $props()
+
+  let inter = $derived(controller.interaction)
+  let cardHeight = $derived(Math.round((cardWidth * 7) / 5))
+  let hoveredIdx = $state<number | null>(null)
+
+  let drawCryptOpt = $derived(
+    controller.decision?.options.find((o) => o.kind === 'draw_crypt') ?? null,
+  )
+
+  let topAsh = $derived(
+    seat.ash_heap.length > 0 ? seat.ash_heap[seat.ash_heap.length - 1]! : null,
+  )
+
+  function rimForHand(c: WireCard, idx: number): 'none' | 'usable' | 'staged' | 'candidate' {
+    if (c.id == null) return 'none'
+    if (
+      inter.stagedHandId === c.id &&
+      (inter.stagedHandIdx == null || inter.stagedHandIdx === idx)
+    ) {
+      return 'staged'
+    }
+    if (inter.step === 'none' && inter.usableHandIds.has(c.id)) return 'usable'
+    return 'none'
+  }
+
+  function handleDragStart(c: WireCard, ev: DragEvent): void {
+    if (c.id == null || !ev.dataTransfer) return
+    ev.dataTransfer.setData('application/x-zvtes-hand-card', String(c.id))
+    ev.dataTransfer.effectAllowed = 'move'
+  }
+</script>
+
+<div class="hand-dock" style:height={`${dockHeight}px`}>
+  <div class="hand-row">
+    {#each seat.hand as card, idx (card.copy ?? `h-${card.id}-${idx}`)}
+      {@const rim = rimForHand(card, idx)}
+      {@const isStaged =
+        card.id != null &&
+        inter.stagedHandId === card.id &&
+        (inter.stagedHandIdx == null ? idx === seat.hand.findIndex((h) => h.id === card.id) : inter.stagedHandIdx === idx)}
+      {@const isLifted = isStaged || hoveredIdx === idx}
+      {@const showModePills = isStaged && inter.step === 'mode' && inter.modePills.length > 0}
+      <div
+        class="hand-card-slot"
+        class:is-lifted={isLifted}
+        class:is-staged={isStaged}
+        style:--lift={`${handLiftPx}px`}
+        style:width={`${cardWidth}px`}
+        style:height={`${cardHeight}px`}
+      >
+        {#if showModePills}
+          <!-- svelte-ignore a11y_click_events_have_key_events -->
+          <div class="anchored-modes" onclick={(e) => e.stopPropagation()} role="toolbar" tabindex="-1" aria-label="Choose card mode">
+            {#each inter.modePills as pill (pill.key)}
+              <button
+                type="button"
+                class="mode-pill"
+                onclick={() => controller.onModePillClick(pill)}
+              >
+                {#if pill.disciplines.length > 0}
+                  <span class="pill-discs">
+                    {#each pill.disciplines as d}
+                      <SvgIcon
+                        kind="disc"
+                        code={d.discipline}
+                        superior={d.superior}
+                        backed={true}
+                        size="16px"
+                      />
+                    {/each}
+                  </span>
+                {/if}
+                <span class="pill-label">{pill.label}</span>
+              </button>
+            {/each}
+          </div>
+        {/if}
+
+        <Card
+          cardId={card.id}
+          faceDown={card.id == null}
+          width={cardWidth}
+          {rim}
+          nth={card.nth}
+          draggable={rim === 'usable' || rim === 'staged'}
+          ondragstart={(e) => handleDragStart(card, e)}
+          onclick={(e) => {
+            e.stopPropagation()
+            controller.onHandCardClick(card, idx)
+          }}
+          onmouseenter={() => {
+            hoveredIdx = idx
+            if (card.id != null) controller.hovered = { cardId: card.id }
+          }}
+          onmouseleave={() => {
+            hoveredIdx = null
+            controller.hovered = null
+          }}
+        />
+      </div>
+    {/each}
+  </div>
+
+  <div class="self-piles">
+    <div class="pile-box" title={`Library: ${seat.library.length} cards`}>
+      <Card faceDown={true} width={miniWidth} />
+      <span class="pile-badge">L {seat.library.length}</span>
+    </div>
+
+    <div class="pile-box" title={`Crypt: ${seat.crypt.length} cards`}>
+      <Card
+        faceDown={true}
+        cryptBack={true}
+        width={miniWidth}
+        rim={drawCryptOpt ? 'usable' : 'none'}
+        onclick={drawCryptOpt
+          ? (e) => {
+              e.stopPropagation()
+              controller.submitOption(drawCryptOpt)
+            }
+          : undefined}
+      />
+      <span class="pile-badge">C {seat.crypt.length}</span>
+    </div>
+
+    <div
+      class="pile-box pile-clickable"
+      title={`Ash Heap: ${seat.ash_heap.length} cards (click to browse)`}
+    >
+      {#if topAsh}
+        <Card
+          cardId={topAsh.id}
+          width={miniWidth}
+          onclick={(e) => {
+            e.stopPropagation()
+            controller.openPopover(seat.seat, 'ash_heap')
+          }}
+          onmouseenter={() => {
+            if (topAsh.id != null) controller.hovered = { cardId: topAsh.id }
+          }}
+          onmouseleave={() => {
+            controller.hovered = null
+          }}
+        />
+      {:else}
+        <button
+          type="button"
+          class="empty-ash"
+          style:width={`${miniWidth}px`}
+          style:height={`${Math.round((miniWidth * 7) / 5)}px`}
+          onclick={(e) => {
+            e.stopPropagation()
+            controller.openPopover(seat.seat, 'ash_heap')
+          }}
+        >
+          ASH
+        </button>
+      {/if}
+      <span class="pile-badge">A {seat.ash_heap.length}</span>
+    </div>
+  </div>
+</div>
+
+<style>
+  .hand-dock {
+    position: relative;
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    padding: 4px 12px 0;
+    background: var(--bg-strip);
+    border-top: 1px solid var(--border-subtle);
+    flex-shrink: 0;
+    overflow: visible;
+    z-index: 20;
+  }
+
+  .hand-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+    padding: 4px;
+    flex: 1;
+    min-width: 0;
+    justify-content: center;
+  }
+
+  .hand-card-slot {
+    position: relative;
+    flex-shrink: 1;
+    transition: transform 150ms cubic-bezier(0.2, 0.8, 0.2, 1);
+    z-index: 1;
+  }
+
+  .hand-card-slot.is-lifted {
+    transform: translateY(calc(-1 * var(--lift)));
+    z-index: 30;
+  }
+
+  .hand-card-slot.is-staged {
+    z-index: 35;
+  }
+
+  .anchored-modes {
+    position: absolute;
+    bottom: calc(100% + 8px);
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 6px;
+    background: var(--bg-elevated);
+    border: 1px solid var(--border-strong);
+    border-radius: 4px;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.72);
+    z-index: 60;
+    min-width: 140px;
+  }
+
+  .mode-pill {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    white-space: nowrap;
+    padding: 5px 8px;
+    background: var(--bg-rail);
+    border: 1px solid var(--border-strong);
+    text-align: left;
+  }
+
+  .mode-pill:hover {
+    background: var(--accent-bg);
+    border-color: var(--accent-border);
+    color: #fff;
+  }
+
+  .pill-discs {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+  }
+
+  .pill-label {
+    font-size: 12px;
+    font-weight: 600;
+  }
+
+  .self-piles {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    padding-top: 2px;
+    flex-shrink: 0;
+  }
+
+  .pile-box {
+    position: relative;
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+  }
+
+  .pile-badge {
+    position: absolute;
+    bottom: 4px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: rgba(10, 9, 10, 0.9);
+    border: 1px solid var(--border-strong);
+    color: var(--ink-primary);
+    font-size: 10px;
+    font-weight: 700;
+    padding: 1px 5px;
+    border-radius: 3px;
+    white-space: nowrap;
+    pointer-events: none;
+    z-index: 8;
+  }
+
+  .empty-ash {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px dashed var(--border-strong);
+    background: rgba(23, 21, 22, 0.55);
+    color: var(--ink-muted);
+    font-size: 10px;
+    font-weight: 700;
+    border-radius: 4px;
+    padding: 0;
+  }
+</style>

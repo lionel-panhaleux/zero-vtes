@@ -1,0 +1,183 @@
+<script lang="ts">
+  import FrontDoor from './components/frontdoor/FrontDoor.svelte'
+  import StressHarness from './components/harness/StressHarness.svelte'
+  import RightColumn from './components/rail/RightColumn.svelte'
+  import Tabletop from './components/tabletop/Tabletop.svelte'
+  import { loadCardCatalog } from './lib/cards/catalog'
+  import type { StressFixtureId } from './lib/fixtures/stress'
+  import { GameController } from './lib/game/session.svelte'
+
+  const controller = new GameController()
+
+  function readFixtureParam(): StressFixtureId | null {
+    if (typeof window === 'undefined') return null
+    const val = new URLSearchParams(window.location.search).get('fixture')
+    if (!val) return null
+    if (
+      val === '5p-chaos' ||
+      val === 'combat' ||
+      val === 'referendum' ||
+      val === 'voltron' ||
+      val === 'card-gallery'
+    ) {
+      return val
+    }
+    return '5p-chaos'
+  }
+
+  let initialFixture = readFixtureParam()
+  let mode = $state<'frontdoor' | 'game' | 'harness'>(
+    initialFixture ? 'harness' : 'frontdoor',
+  )
+  let catalogReady = $state(false)
+  let catalogLoadError = $state<string | null>(null)
+
+  $effect(() => {
+    void loadCardCatalog()
+      .then(() => {
+        catalogReady = true
+      })
+      .catch((err) => {
+        catalogLoadError = err instanceof Error ? err.message : 'Card catalog failed to load'
+        catalogReady = true
+      })
+  })
+
+  // Global desktop keyboard shortcuts (`docs/web-ui.md` §1):
+  // Space = Pass, Backspace = Undo, Esc = Cancel staging / close popover.
+  function handleKeyDown(ev: KeyboardEvent): void {
+    if (mode === 'frontdoor') return
+    const target = ev.target as HTMLElement | null
+    if (
+      target &&
+      (target.tagName === 'INPUT' ||
+        target.tagName === 'TEXTAREA' ||
+        target.tagName === 'SELECT' ||
+        target.isContentEditable)
+    ) {
+      if (ev.key === 'Escape') target.blur()
+      return
+    }
+
+    if (ev.key === 'Escape') {
+      if (controller.feedbackOpen) {
+        controller.feedbackOpen = false
+      } else if (controller.popover) {
+        controller.closePopover()
+      } else {
+        controller.clearStage()
+      }
+      return
+    }
+
+    if (ev.key === ' ' && !ev.repeat) {
+      if (controller.interaction.passOption) {
+        ev.preventDefault()
+        controller.pass()
+      }
+      return
+    }
+
+    if (ev.key === 'Backspace' && !ev.repeat) {
+      if (controller.decision?.undo) {
+        ev.preventDefault()
+        controller.undo()
+      }
+    }
+  }
+
+  function exitToFrontDoor(): void {
+    controller.abandonGame()
+    mode = 'frontdoor'
+    if (typeof window !== 'undefined' && window.location.search.includes('fixture=')) {
+      const url = new URL(window.location.href)
+      url.searchParams.delete('fixture')
+      window.history.replaceState({}, '', url.toString())
+    }
+  }
+</script>
+
+<svelte:window onkeydown={handleKeyDown} />
+
+{#if !catalogReady}
+  <div class="boot-screen">
+    <div class="boot-title">Zero VTES</div>
+    <div class="boot-sub">Loading KRCG card database…</div>
+  </div>
+{:else if mode === 'harness'}
+  <StressHarness
+    initialFixture={initialFixture ?? '5p-chaos'}
+    {controller}
+    onExit={exitToFrontDoor}
+  />
+{:else if mode === 'game' && controller.view}
+  <div class="game-shell">
+    <Tabletop
+      view={controller.view}
+      {controller}
+      onReturnFrontDoor={exitToFrontDoor}
+    />
+    <RightColumn
+      view={controller.view}
+      {controller}
+      onLeave={exitToFrontDoor}
+    />
+  </div>
+{:else}
+  {#if catalogLoadError}
+    <div class="catalog-warn">Card database offline: {catalogLoadError}</div>
+  {/if}
+  <FrontDoor
+    {controller}
+    onGameStarted={() => {
+      mode = 'game'
+    }}
+  />
+{/if}
+
+<style>
+  .boot-screen {
+    width: 100%;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    background: var(--bg-void);
+  }
+
+  .boot-title {
+    font-family: var(--font-title);
+    font-size: 26px;
+    font-weight: 700;
+    color: var(--ink-primary);
+  }
+
+  .boot-sub {
+    font-size: 12px;
+    color: var(--ink-muted);
+  }
+
+  .game-shell {
+    width: 100%;
+    height: 100%;
+    display: flex;
+    overflow: hidden;
+    background: var(--bg-void);
+  }
+
+  .catalog-warn {
+    position: fixed;
+    top: 8px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 95;
+    padding: 6px 12px;
+    background: rgba(168, 28, 40, 0.9);
+    border: 1px solid #f0c0c5;
+    border-radius: 3px;
+    color: #fff;
+    font-size: 12px;
+  }
+</style>

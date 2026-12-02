@@ -1,0 +1,114 @@
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--bg-void);
+  color: var(--ink-primary);
+  font-family: var(--font-body);
+  font-size: 13px;
+  line-height: 1.35;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
+  font-size: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-strong);
+  border-radius: 3px;
+  padding: 5px 10px;
+  color: var(--ink-primary);
+  transition: background-color 120ms ease, border-color 120ms ease, opacity 120ms ease;
+}
+
+button:hover:not(:disabled) {
+  background: var(--bg-elevated-hover);
+}
+
+button:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+button.primary {
+  background: var(--accent-bg);
+  border-color: var(--accent-border);
+  color: #f4f7f9;
+  font-weight: 700;
+}
+
+button.primary:hover:not(:disabled) {
+  background: var(--accent-bg-hover);
+}
+
+button.ghost {
+  background: transparent;
+  border-color: var(--border-subtle);
+  color: var(--ink-secondary);
+}
+
+button.ghost:hover:not(:disabled) {
+  background: var(--bg-elevated);
+  color: var(--ink-primary);
+}
+
+button.danger {
+  background: rgba(168, 28, 40, 0.22);
+  border-color: var(--crimson);
+  color: #f4d6d9;
+}
+
+button.danger:hover:not(:disabled) {
+  background: rgba(207, 42, 56, 0.34);
+}
+
+/* Interaction rims (docs/web-ui.md §2) */
+.rim-usable {
+  box-shadow: 0 0 0 2px var(--rim-usable), 0 0 8px rgba(198, 208, 218, 0.45);
+}
+
+.rim-staged {
+  box-shadow: 0 0 0 2.5px var(--rim-staged), 0 0 12px rgba(245, 239, 230, 0.65);
+}
+
+.rim-candidate {
+  box-shadow: 0 0 0 2.5px var(--rim-candidate), 0 0 12px rgba(95, 168, 194, 0.65);
+}
+
+/* Custom subtle scrollbars for right-rail log and popovers only (never player areas) */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 3px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--ink-muted);
+}

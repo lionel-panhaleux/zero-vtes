@@ -58,14 +58,14 @@ stays sharp at any scale:
      `static.krcg.org/card/*.jpg` (`358x500`: Crypt oval `258x324+73+57`,
      Library rect `258x224+74+57`), with a small fixup table for alternate
      printings.
-2. **Layer 1 — Naked transparent-window frames (`static.krcg.org` dataset)**:
-   - ~55 edge-to-edge transparent-window `.webp` frames (`692x990`, ~12 KB
-     each):
+2. **Layer 1 — Naked transparent-window frames (`web/public/frames/` /
+   `static.krcg.org`)**:
+   - 62 edge-to-edge transparent-window `.webp` frames (`692x990`):
      - `vandal1/pyvtesmaker` (`Template/Classic Vampire/Alt*Frame.png` and
-       `Template/Classic Minion/Alt*Frame.png`): 14 modern V5 clans plus all
-       single and twin-type Library frames.
+       `Template/Classic Minion/Alt*Frame.png`): 15 Crypt frames (14 modern V5
+       clans plus generic/Imbued) and 21 single and twin-type Library frames.
      - `Linnefer/VTES-MSE` (`VTES-fullart.mse-style/2020_Crypt_*.png`, outer
-       bleed trimmed): remaining 24 legacy clans and bloodlines.
+       bleed trimmed): 26 legacy clans and bloodlines.
 3. **Layer 2 — Official vector icons and V5 cost badges**:
    - **Disciplines and card types**: load `static.krcg.org/svg/{disc,icon}/`.
      Tighten `viewBox` on all `inf` discipline and square card-type SVGs from
@@ -207,16 +207,32 @@ Predator on RIGHT**.
   an `All` vs. `A`–`E` perspective toggle, and a `244px` right-column Policy
   softmax vs. Chosen move + VP-share readout.
 
-## 7. Stage 2A implementation and validation checklist
+## 7. Stage 2A implementation and validation
 
-1. Generate and host the `static.krcg.org` cropped-art and ~55 naked-frame
-   WebP dataset (`vandal1/pyvtesmaker` + trimmed `Linnefer/VTES-MSE`).
-2. Scaffold `web/` with Svelte 5 + Vite + TypeScript wired to `sdk/ts/`
-   (`@krcg/zvtes-client`) and `mise.toml`.
-3. Build a **Stress-Fixture Harness** rendering extreme real `TableView` states
-   (*5p, 20+ minions, swarm Embraces, 10-attachment Voltron star, 12 Masters,
-   active combat, 5-way referendum*) across `1366x768`, `1440x900`, and
-   `1920x1080` to verify flat-board crowding, in-place 90° lock clearance, and
-   4-layer card parity against real scans.
-4. Empirically playtest shingling thresholds vs. sub-lane density on live games
-   once bootstrapped.
+1. **Card frame and cost-icon dataset (`scripts/gen_web_assets.py`)**:
+   - Generates and verifies (`--check`) the 62 naked transparent-window WebP
+     frames (`692x990`: 15 `vandal1/pyvtesmaker` Crypt + 26 trimmed
+     `Linnefer/VTES-MSE` legacy Crypt + 21 `pyvtesmaker` Library) and 2 V5
+     cost icons (`blood.webp`, `pool.webp`) into `web/public/{frames,icons}/`.
+   - Layer 0 art supports `VITE_ART_BASE_URL` for the pre-cropped
+     `static.krcg.org` WebP dataset (`--art` extracts `258x324+73+57` crypt
+     and `258x224+74+57` library boxes) and falls back to exact geometric
+     window alignment over `static.krcg.org/card/*.jpg` until hosted.
+2. **Svelte 5 + Vite + TypeScript SPA (`web/`)**:
+   - Wired to monorepo `@krcg/zvtes-client` (`sdk/ts/`), self-hosted SIL OFL
+     fonts (`@fontsource/philosopher`, `@fontsource/fraunces`,
+     `@fontsource/cabin`), and `mise.toml` (`web-check`, `web-test`,
+     `web-build`, `web-assets-check`).
+   - Run locally against a local `zvtes-server` with
+     `VITE_ENGINE_SERVER=http://127.0.0.1:8040 npm run dev --prefix web`.
+3. **Stress-Fixture Harness (`?fixture=`)**:
+   - Interactive `?fixture=` routes (`5p-chaos`, `combat`, `referendum`,
+     `voltron`, `card-gallery`) exercise extreme real `TableView` states
+     (*5p, 22 minions, 6 swarm Embraces, 10-attachment Voltron star, 12
+     Masters, active combat, 5-way referendum*) and side-by-side 4-layer card
+     parity against KRCG scans across `1366x768`, `1440x900`, and `1920x1080`.
+4. **Remaining before production launch**:
+   - Upload the `--art` pre-cropped WebP dataset to `static.krcg.org` and set
+     `VITE_ART_BASE_URL` for lower per-card bandwidth.
+   - Empirically playtest shingling thresholds vs. sub-lane density on live
+     games and wire the `frankfurt` nginx static deploy script.

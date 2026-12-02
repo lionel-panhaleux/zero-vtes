@@ -1,0 +1,433 @@
+<script lang="ts">
+  import type { TableView } from '@krcg/zvtes-client'
+  import { seatLetter } from '../../lib/game/seating'
+  import type { GameController } from '../../lib/game/session.svelte'
+  import Card from '../cards/Card.svelte'
+  import SvgIcon from '../cards/SvgIcon.svelte'
+  import FeedbackModal from './FeedbackModal.svelte'
+  import StagePanel from './StagePanel.svelte'
+
+  interface Props {
+    view: TableView
+    controller: GameController
+    onLeave: () => void
+  }
+
+  let { view, controller, onLeave }: Props = $props()
+
+  let logEl = $state<HTMLDivElement | null>(null)
+  let subject = $derived(controller.loupeSubject)
+  let inter = $derived(controller.interaction)
+  let canUndo = $derived(Boolean(controller.decision?.undo))
+  let canPass = $derived(Boolean(inter.passOption))
+
+  $effect(() => {
+    const _len = controller.log.length
+    if (logEl && _len >= 0) {
+      logEl.scrollTop = logEl.scrollHeight
+    }
+  })
+
+  let phaseLabel = $derived.by(() => {
+    const base = view.phase.toUpperCase()
+    if (view.phase === 'influence' && view.transfers != null) {
+      return `${base} (${view.transfers}T)`
+    }
+    return base
+  })
+</script>
+
+<aside class="right-column">
+  <div class="loupe-box">
+    {#if subject && (subject.cardId != null || subject.faceDown)}
+      <Card
+        cardId={subject.cardId}
+        faceDown={Boolean(subject.faceDown)}
+        cryptBack={Boolean(subject.cryptBack)}
+        width={244}
+        loupe={true}
+        blood={subject.minion?.blood ?? null}
+        capacity={subject.minion?.capacity ?? null}
+        counters={subject.inPlay && (subject.inPlay.counters ?? 0) > 0 ? subject.inPlay.counters : null}
+        vandal={subject.inPlay?.vandal ?? null}
+        contested={Boolean(subject.minion?.contested || subject.inPlay?.contested)}
+        minionKind={subject.minion?.kind ?? null}
+        title={subject.minion?.title ?? null}
+        traits={subject.minion?.traits ?? []}
+        markers={subject.minion?.markers ?? []}
+      />
+    {:else}
+      <div class="loupe-empty">
+        <span>Hover any card to inspect</span>
+      </div>
+    {/if}
+  </div>
+
+  <StagePanel {view} {controller} />
+
+  <div class="engine-log" bind:this={logEl} aria-label="Game log">
+    {#each controller.log as entry (entry.id)}
+      <div class="log-line" class:log-turn={entry.kind === 'turn'} class:log-phase={entry.kind === 'phase'} class:log-combat={entry.kind === 'combat'}>
+        {#each entry.tokens as tok}
+          {#if tok.kind === 'seat'}
+            <span class="log-seat">{tok.letter}</span>
+          {:else if tok.kind === 'card'}
+            <button
+              type="button"
+              class="log-card"
+              onmouseenter={() => {
+                controller.hovered = { cardId: tok.cardId }
+              }}
+              onmouseleave={() => {
+                controller.hovered = null
+              }}
+            >
+              {tok.name}
+            </button>
+          {:else if tok.kind === 'disc'}
+            <span class="log-disc">
+              <SvgIcon kind="disc" code={tok.code} superior={tok.superior} backed={true} size="13px" />
+            </span>
+          {:else if tok.kind === 'delta'}
+            <span class="log-delta" class:delta-crimson={tok.tone === 'crimson'} class:delta-silver={tok.tone === 'silver'}>
+              {tok.text}
+            </span>
+          {:else}
+            <span>{tok.text}</span>
+          {/if}
+        {/each}
+      </div>
+    {/each}
+  </div>
+
+  <footer class="rail-footer">
+    {#if controller.feedbackNotice}
+      <div class="feedback-toast">{controller.feedbackNotice}</div>
+    {/if}
+
+    <div class="footer-status">
+      <div class="turn-phase">
+        <span class="turn-badge">T{view.turn} · {seatLetter(view.active)}</span>
+        <span class="phase-badge">{phaseLabel}</span>
+      </div>
+      <div class="footer-meta-btns">
+        <button
+          type="button"
+          class="ghost meta-btn"
+          title="Report a rule, card, or UI issue"
+          onclick={() => {
+            controller.feedbackOpen = true
+          }}
+        >
+          Report
+        </button>
+        <button
+          type="button"
+          class="ghost meta-btn"
+          title="Leave table"
+          onclick={onLeave}
+        >
+          Exit
+        </button>
+      </div>
+    </div>
+
+    <label class="smart-pass-row">
+      <span class="sp-label">Smart pass</span>
+      <button
+        type="button"
+        role="switch"
+        aria-label="Toggle smart pass"
+        aria-checked={controller.smartPass}
+        class="sp-switch"
+        class:is-on={controller.smartPass}
+        onclick={() => controller.toggleSmartPass()}
+      >
+        <span class="sp-knob"></span>
+      </button>
+    </label>
+
+    <div class="footer-actions">
+      <button
+        type="button"
+        class="undo-btn"
+        disabled={!canUndo}
+        title="Undo last decision (Backspace)"
+        onclick={() => controller.undo()}
+      >
+        Undo
+      </button>
+      <button
+        type="button"
+        class="primary pass-btn"
+        disabled={!canPass}
+        title="Pass (Space)"
+        onclick={() => controller.pass()}
+      >
+        Pass <kbd>Space</kbd>
+      </button>
+    </div>
+  </footer>
+</aside>
+
+{#if controller.feedbackOpen}
+  <FeedbackModal
+    onSubmit={(txt) => controller.sendFeedback(txt)}
+    onClose={() => {
+      controller.feedbackOpen = false
+    }}
+  />
+{/if}
+
+<style>
+  .right-column {
+    width: var(--rail-width);
+    min-width: var(--rail-width);
+    max-width: var(--rail-width);
+    height: 100%;
+    background: var(--bg-rail);
+    border-left: 1px solid var(--border-subtle);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    flex-shrink: 0;
+  }
+
+  .loupe-box {
+    width: 244px;
+    height: 342px;
+    flex-shrink: 0;
+    background: var(--bg-void);
+    border-bottom: 1px solid var(--border-subtle);
+    overflow: hidden;
+  }
+
+  .loupe-empty {
+    width: 100%;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--ink-muted);
+    font-size: 12px;
+  }
+
+  .engine-log {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 6px 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    font-size: 11.5px;
+    line-height: 1.35;
+  }
+
+  .log-line {
+    color: var(--ink-secondary);
+    word-break: break-word;
+  }
+
+  .log-line.log-turn {
+    margin-top: 6px;
+    padding-top: 4px;
+    border-top: 1px solid var(--border-subtle);
+    color: var(--silver);
+    font-weight: 700;
+  }
+
+  .log-line.log-phase {
+    font-size: 10px;
+    letter-spacing: 0.06em;
+    color: var(--ink-muted);
+    font-weight: 700;
+  }
+
+  .log-line.log-combat {
+    color: #efc4c9;
+  }
+
+  .log-seat {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 15px;
+    height: 15px;
+    padding: 0 3px;
+    border-radius: 2px;
+    background: var(--bg-elevated);
+    border: 1px solid var(--border-strong);
+    color: var(--ink-primary);
+    font-weight: 700;
+    font-size: 10px;
+    vertical-align: baseline;
+  }
+
+  .log-card {
+    display: inline;
+    padding: 0;
+    margin: 0;
+    background: none;
+    border: none;
+    color: var(--ink-primary);
+    font-weight: 600;
+    text-decoration: underline dotted rgba(168, 159, 152, 0.45);
+  }
+
+  .log-card:hover {
+    background: none;
+    color: var(--silver);
+  }
+
+  .log-disc {
+    display: inline-flex;
+    vertical-align: -2px;
+    margin: 0 1px;
+  }
+
+  .log-delta {
+    font-weight: 700;
+  }
+
+  .delta-crimson {
+    color: var(--crimson-bright);
+  }
+
+  .delta-silver {
+    color: var(--silver);
+  }
+
+  .rail-footer {
+    flex-shrink: 0;
+    padding: 8px 9px;
+    background: var(--bg-void);
+    border-top: 1px solid var(--border-subtle);
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+
+  .feedback-toast {
+    font-size: 11px;
+    color: var(--silver);
+    background: rgba(55, 102, 125, 0.25);
+    border: 1px solid var(--accent-border);
+    border-radius: 3px;
+    padding: 4px 6px;
+  }
+
+  .footer-status {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+
+  .turn-phase {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    min-width: 0;
+  }
+
+  .turn-badge {
+    font-weight: 700;
+    font-size: 11px;
+    color: var(--silver);
+    background: var(--bg-elevated);
+    border: 1px solid var(--border-strong);
+    padding: 2px 5px;
+    border-radius: 3px;
+    flex-shrink: 0;
+  }
+
+  .phase-badge {
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    color: var(--ink-secondary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .footer-meta-btns {
+    display: flex;
+    gap: 4px;
+    flex-shrink: 0;
+  }
+
+  .meta-btn {
+    padding: 2px 6px;
+    font-size: 11px;
+  }
+
+  .smart-pass-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    cursor: pointer;
+    font-size: 12px;
+    color: var(--ink-secondary);
+  }
+
+  .sp-switch {
+    position: relative;
+    width: 34px;
+    height: 18px;
+    padding: 0;
+    border-radius: 999px;
+    background: var(--bg-elevated);
+    border: 1px solid var(--border-strong);
+  }
+
+  .sp-switch.is-on {
+    background: var(--accent-bg);
+    border-color: var(--accent-border);
+  }
+
+  .sp-knob {
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: var(--ink-primary);
+    transition: transform 140ms ease;
+  }
+
+  .sp-switch.is-on .sp-knob {
+    transform: translateX(16px);
+  }
+
+  .footer-actions {
+    display: grid;
+    grid-template-columns: 74px 1fr;
+    gap: 6px;
+  }
+
+  .undo-btn {
+    padding: 7px 6px;
+    font-weight: 600;
+  }
+
+  .pass-btn {
+    padding: 7px 10px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+  }
+
+  .pass-btn kbd {
+    font-family: inherit;
+    font-size: 10px;
+    padding: 1px 4px;
+    border-radius: 2px;
+    background: rgba(10, 9, 10, 0.35);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    font-weight: 600;
+  }
+</style>
