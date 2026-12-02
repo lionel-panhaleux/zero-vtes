@@ -15,10 +15,10 @@ first-party World of Darkness web client backed by `engine.krcg.org`
   - **Card titles** (`Matrix-ExtraBold` lookalike): `Philosopher` Bold
     (mixed-case chiseled wedge serifs).
   - **Card and tabletop numbers** — capacity, group, blood/pool cost, pool
-    pills, counters: `Archivo` Bold / ExtraBold / Black (700/800/900,
-    `tabular-nums`).
-  - **Card body and UI** (`Gill Sans SemiBold / Bold / Italic` lookalike):
-    `Cabin` SemiBold (600) / Bold (700) / Italic.
+    pills, counters: `Poppins` Bold / ExtraBold / Black (700/800/900,
+    `tabular-nums`, straight-stem `1` with no bottom bar).
+  - **Card body and UI** (`Gill Sans Regular / Bold / Italic` lookalike):
+    `Cabin` Regular (400) / Bold (700) / Italic.
 - **Viewport floor**: desktop-first (`1366x768` floor up to `1920x1080+`),
   defaulting to fullscreen on Start Table (`Play in fullscreen` preference)
   with mouse plus keyboard shortcuts (`Space` Pass / fast-forward pacing,
@@ -70,9 +70,11 @@ stays sharp at any scale:
      - `Linnefer/VTES-MSE` (`VTES-fullart.mse-style/2020_Crypt_*.png`, outer
        bleed trimmed): 26 legacy clans and bloodlines (preserving authentic
        Sabbat blood-wax-seal antitribu icons).
-     - 3 derived Imbued frames: `crypt_imbued.webp` (amber/gold hunter frame
-       with baked glossy emerald life orb), `lib_conviction.webp`, and
-       `lib_power.webp`.
+     - 3 authentic Imbued frames cleaned from official KRCG scans (Gemini
+       inpainting to remove printed text/icons cleanly, with procedural
+       fallback in `scripts/gen_web_assets.py --force`): `crypt_imbued.webp`
+       (golden-flame hunter frame with glossy green life orb),
+       `lib_conviction.webp` (rust/flame), and `lib_power.webp` (ember/flame).
    - 2 authentic VTES card backs (`back_crypt.webp`, `back_library.webp` from
      `static.krcg.org/card/cardback{crypt,library}.jpg`) for Library, Crypt,
      and face-down Uncontrolled cards.
@@ -86,36 +88,39 @@ stays sharp at any scale:
      no type icon on Master cards, type labels (`POLITICAL ACTION` + `1 Vote`,
      etc.) directly under the type icon, and library discipline icons centered
      vertically on the left bar.
-   - **Clan crests**: vampire frames carry their baked crest (preventing
-     duplication); overlay crests (Imbued creeds, library clan requirements)
-     render `static.krcg.org/svg/clan/*.svg` in `#0b0a0c` with an SVG
-     `<feMorphology operator="dilate">` uniform white halo.
-   - **V5 cost icons**: modern V5 white-outlined blood teardrop preserving its
-     upper inflexion (`pyvtesmaker/Template/Minion/Blood.png`) and modern V5
-     white skull-diamond pool icon (`Pool.png`).
+   - **Clan crests**: the 26 legacy `VTES-MSE` frames (preserving Sabbat
+     blood-wax-seal antitribu icons) and Caitiff carry baked crests; all 14
+     modern V5 `pyvtesmaker` clans, Imbued creeds, and library clan
+     requirements overlay `static.krcg.org/svg/clan/*.svg` in `#0b0a0c` with an
+     SVG `<feMorphology operator="dilate">` uniform white halo.
+   - **V5 cost & special type icons**: modern V5 white-outlined blood teardrop
+     (`Blood.png`), white skull-diamond pool icon (`Pool.png`), white crescent
+     Event moon (`Event.png`), and authentic Conviction starburst
+     (`conviction.webp`).
    - **Crypt discipline order**: **Inferior A–Z on top, Superior A–Z below**.
 4. **Layer 3 — Vectorized card text (`static.krcg.org/data/v5/vtes.json`)**:
    - **V5 text hierarchy**: card names left-aligned; library requirements first
-     line **bold** (no discipline prefix); inferior **semi-bold** (`600` ink
-     fullness); superior **bold** (`700`); parentheticals *italic*; crypt
-     leading sect/title prefixes and printed stat bonuses/traits **bold**;
-     left-aligned illustrator and right-aligned copyright footer in Loupe.
-   - **Directed action `(D)` symbol**: crisp inline SVG white disc, thin black
-     ring, and centered serif `D`, sized `0.96em x 0.96em`,
-     `vertical-align: -0.12em`, symmetric `margin: 0 0.06em`, and
-     `line-height: 0` — centered cleanly in text flow without inflating line
-     spacing above or below.
+     line **bold** (no discipline prefix); inferior regular (`400`); superior
+     **bold** (`700`); parentheticals *italic*; crypt leading sect/title/trait
+     headers up to `:` and printed stat bonuses/traits **bold**; inline
+     `[ACTION]`/`[COMBAT]`/`[REACTION]`/`[N CONVICTION]` tokens rendered as
+     icons; left-aligned illustrator and right-aligned copyright footer in
+     Loupe.
+   - **Directed `(D)` and Flight `[FLIGHT]` symbols**: official KRCG SVGs
+     (`svg/icon/directed.svg`, `svg/disc/inf/flight.svg`) — never hand-drawn
+     replacements.
    - **Inline discipline icons**: crisp white square (`inf`), white circle
      (Imbued virtues), or white diamond (`sup`) backing aligned to cap height.
    - **Auto-fit and adaptive padding**:
      - **Library cards**: centered; generous padding (`~4.8%` X / `~4.2%` Y) on
-       short cards, tightening automatically (`~2.4%` X / `~1.8%` Y) when dense
-       text (*Dreams of the Sphinx*, *Deflection*) shrinks below 80% of cap.
-     - **Crypt cards**: left-aligned, auto-scaled to fill box depth, using a
-       bottom-line-only right float clearance (`56% + 32% = 88% < 100%` height)
-       around the frame's baked glossy red/green Capacity orb (fitting the
-       white `Archivo` Black numeral directly inside the baked orb, with a
-       slight optical rightward offset on numbers starting with `1`).
+       short cards, tightening automatically (`~2.2%` X / `~1.0%` Y) when dense
+       text (*Dreams of the Sphinx*, *Deflection*) shrinks below 80% of cap,
+       with DOM binary-search auto-fit in the Loupe (`>= 150px`).
+     - **Crypt cards**: left-aligned, DOM binary-search auto-fit (`2.4–5.6cqw`)
+       to maximize legibility without clipping, using a bottom-line-only right
+       float clearance (`56% + 32% = 88% < 100%` height) around the frame's
+       baked glossy red/green Capacity orb (white `Poppins` ExtraBold numeral
+       centered directly inside the baked orb).
 5. **Layer 4 — Proportions, miniatures, created vampires, and lock slots**:
    - **Always Full 5:7** proportions across board, hand, and Loupe (no
      portrait-crop LOD).
@@ -249,21 +254,21 @@ Predator on RIGHT**.
 
 ## 7. Stage 2A implementation and validation
 
-1. **Card frame, cost-icon, and card-back dataset
-   (`scripts/gen_web_assets.py`)**:
-   - Generates and verifies (`--check`) all 69 WebP assets: 65 naked
+1. **Card frame, icon, and card-back dataset (`scripts/gen_web_assets.py`)**:
+   - Generates and verifies (`--check`) all 71 WebP assets: 65 naked
      transparent-window frames (`692x990`: 15 `vandal1/pyvtesmaker` Crypt + 26
      trimmed `Linnefer/VTES-MSE` legacy Crypt + 21 `pyvtesmaker` Library + 3
-     derived Imbued/Conviction/Power frames), 2 V5 cost icons (`blood.webp`,
-     `pool.webp`), and 2 authentic VTES card backs (`back_crypt.webp`,
-     `back_library.webp`) into `web/public/{frames,icons,cards}/`.
+     authentic KRCG-extracted Imbued/Conviction/Power frames), 4 icons
+     (`blood.webp`, `pool.webp`, `event.webp`, `conviction.webp`), and 2
+     authentic VTES card backs (`back_crypt.webp`, `back_library.webp`) into
+     `web/public/{frames,icons,cards}/`.
    - Layer 0 art supports `VITE_ART_BASE_URL` for the pre-cropped
      `static.krcg.org` WebP dataset (`--art` extracts `258x324+73+57` crypt
      and `258x224+74+57` library boxes) and falls back to exact geometric
      window alignment over `static.krcg.org/card/*.jpg` until hosted.
 2. **Svelte 5 + Vite + TypeScript SPA (`web/`)**:
    - Wired to monorepo `@krcg/zvtes-client` (`sdk/ts/`), self-hosted SIL OFL
-     fonts (`@fontsource/philosopher`, `@fontsource/archivo`,
+     fonts (`@fontsource/philosopher`, `@fontsource/poppins`,
      `@fontsource/cabin`), and `mise.toml` (`web-check`, `web-test`,
      `web-build`, `web-assets-check`).
    - Run locally against a local `zvtes-server` with

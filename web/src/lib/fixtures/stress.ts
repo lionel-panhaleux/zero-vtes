@@ -38,6 +38,9 @@ export const CARD_IDS = {
   giantsBlood: 100824,
   infoHighway: 100984,
   zillahs: 102207,
+  reactWithConviction: 101557,
+  rejuvenate: 101592,
+  absimiliardsArmy: 100011,
   // Crypt
   arika: 200135,
   stanislava: 201312,
@@ -507,6 +510,9 @@ export const PARITY_GALLERY_CARDS: Array<{ id: number; note: string; created?: b
   { id: CARD_IDS.enkidu, note: 'Legacy VTES-MSE Gangrel antitribu · dense text' },
   { id: CARD_IDS.tupdog, note: 'Legacy VTES-MSE Gargoyle · Capacity 1' },
   { id: CARD_IDS.anna, note: 'Imbued Martyr · Virtues (mar/red/viz)' },
+  { id: CARD_IDS.rejuvenate, note: 'Imbued Power · authentic flame frame' },
+  { id: CARD_IDS.reactWithConviction, note: 'Imbued Conviction · official starburst icon' },
+  { id: CARD_IDS.absimiliardsArmy, note: 'Event · official crescent moon icon' },
   { id: CARD_IDS.krc, note: 'Political Action frame · 1 vote' },
 ]
 

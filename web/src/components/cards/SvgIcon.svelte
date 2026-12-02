@@ -5,12 +5,23 @@
     disciplineSvgUrl,
     iconSvgUrl,
     isImbuedVirtue,
+    specialTypeIconUrl,
   } from '../../lib/cards/assets'
   import { fetchKrcgSvg, getCachedSvg, type ParsedSvg } from '../../lib/cards/svgCache'
 
   interface Props {
-    kind: 'disc' | 'clan' | 'type' | 'directed' | 'flight' | 'merged' | 'adv' | 'burn'
+    kind:
+      | 'disc'
+      | 'clan'
+      | 'type'
+      | 'directed'
+      | 'flight'
+      | 'merged'
+      | 'adv'
+      | 'burn'
+      | 'conviction'
     code?: string
+    count?: number
     superior?: boolean
     size?: string
     backed?: boolean
@@ -21,6 +32,7 @@
   let {
     kind,
     code = '',
+    count = 1,
     superior = false,
     size = '1em',
     backed = false,
@@ -34,18 +46,26 @@
   )
 
   let isVirtue = $derived(kind === 'disc' && isImbuedVirtue(code))
+  let specialTypeImg = $derived(
+    kind === 'type' && (code === 'Event' || code === 'Conviction')
+      ? specialTypeIconUrl(code)
+      : null,
+  )
 
   let url = $derived.by((): string | null => {
-    if (isFlight) return null
+    if (specialTypeImg) return null
+    if (isFlight) return disciplineSvgUrl('flight', false)
+    if (kind === 'directed') return iconSvgUrl('directed')
     if (kind === 'disc') return disciplineSvgUrl(code, superior)
     if (kind === 'clan') return code ? clanSvgUrl(code) : null
     if (kind === 'type') return code ? cardTypeSvgUrl(code) : null
+    if (kind === 'conviction') return cardTypeSvgUrl('Conviction')
     if (kind === 'adv' || kind === 'burn' || kind === 'merged') return iconSvgUrl(kind)
     return null
   })
 
   let tightenSquare = $derived(
-    (kind === 'disc' && !superior && !isVirtue) || kind === 'type',
+    (kind === 'disc' && !superior && !isVirtue && !isFlight) || kind === 'type',
   )
 
   let parsed = $state<ParsedSvg | null>(null)
@@ -75,41 +95,45 @@
   const filterId = `clan-halo-${Math.random().toString(36).slice(2, 9)}`
 </script>
 
-{#if kind === 'directed'}
-  <span class="directed-wrap" title={title || 'Directed action'} aria-label="Directed">
-    <svg viewBox="0 0 100 100" class="directed-svg" aria-hidden="true">
-      <circle cx="50" cy="50" r="45" fill="#ffffff" stroke="#0b0a0c" stroke-width="8" />
-      <text
-        x="50"
-        y="72"
-        text-anchor="middle"
-        fill="#0b0a0c"
-        font-family="Georgia, 'Times New Roman', serif"
-        font-weight="700"
-        font-size="66"
-      >D</text>
-    </svg>
+{#if specialTypeImg}
+  <span
+    class="icon-wrap special-type"
+    style:width={size}
+    style:height={size}
+    title={title || code}
+  >
+    <img src={specialTypeImg} alt="" class="special-type-img" draggable="false" />
   </span>
-{:else if isFlight}
-  <span class="icon-wrap" style:width={size} style:height={size} title={title || 'Flight'}>
-    <svg viewBox="0 0 100 100" class="icon-svg" aria-hidden="true">
-      <circle cx="50" cy="50" r="46" fill="#ffffff" stroke="#0b0a0c" stroke-width="5" />
-      <path
-        d="M16 62 C26 30, 52 20, 84 26 C68 38, 60 48, 56 64 C48 54, 34 52, 16 62 Z M28 74 C40 62, 58 60, 78 66 C62 72, 46 78, 28 74 Z"
-        fill="#0b0a0c"
-      />
-    </svg>
+{:else if kind === 'conviction'}
+  <span
+    class="conviction-inline"
+    title={title || `${count} Conviction`}
+    aria-label={`${count} Conviction`}
+  >
+    {#if count > 1}
+      <span class="conv-count">{count}</span>
+    {/if}
+    {#if parsed}
+      <span class="icon-wrap" style:width={size} style:height={size}>
+        <svg viewBox={parsed.viewBox} class="icon-svg" aria-hidden="true">
+          {@html parsed.inner}
+        </svg>
+      </span>
+    {:else}
+      <span class="conv-count">C</span>
+    {/if}
   </span>
 {:else if parsed}
   <span
     class="icon-wrap"
     class:backed-circle={backed && isVirtue}
-    class:backed-square={backed && !isVirtue && !superior && (kind === 'disc' || kind === 'type')}
-    class:backed-diamond={backed && !isVirtue && superior && kind === 'disc'}
+    class:backed-flight={backed && isFlight}
+    class:backed-square={backed && !isVirtue && !isFlight && !superior && (kind === 'disc' || kind === 'type')}
+    class:backed-diamond={backed && !isVirtue && !isFlight && superior && kind === 'disc'}
     class:clan-halo={halo && kind === 'clan'}
     style:width={size}
     style:height={size}
-    title={title || code}
+    title={title || (isFlight ? 'Flight' : kind === 'directed' ? 'Directed action' : code)}
   >
     <svg viewBox={parsed.viewBox} class="icon-svg" aria-hidden="true">
       {#if halo && kind === 'clan'}
@@ -144,21 +168,6 @@
 {/if}
 
 <style>
-  .directed-wrap {
-    display: inline-block;
-    width: 0.96em;
-    height: 0.96em;
-    vertical-align: -0.12em;
-    margin: 0 0.06em;
-    line-height: 0;
-  }
-
-  .directed-svg {
-    display: block;
-    width: 100%;
-    height: 100%;
-  }
-
   .icon-wrap {
     display: inline-flex;
     align-items: center;
@@ -176,12 +185,57 @@
     overflow: visible;
   }
 
+  .special-type {
+    filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.9));
+  }
+
+  .special-type-img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    pointer-events: none;
+  }
+
+  .conviction-inline {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.08em;
+    vertical-align: -0.1em;
+    color: #0b0a0c;
+  }
+
+  .conv-count {
+    font-family: var(--font-number);
+    font-weight: 800;
+    font-size: 0.92em;
+    line-height: 1;
+  }
+
   .backed-square {
     background: #ffffff;
     color: #0b0a0c;
     border-radius: 1px;
     padding: 0.05em;
     box-shadow: 0 0 0 0.5px rgba(11, 10, 12, 0.7);
+  }
+
+  .backed-flight {
+    color: #0b0a0c;
+    filter: drop-shadow(0 0 0.7px rgba(11, 10, 12, 0.75));
+  }
+
+  .backed-flight::before {
+    content: '';
+    position: absolute;
+    inset: 20% 4%;
+    background: #ffffff;
+    z-index: 0;
+  }
+
+  .backed-flight .icon-svg {
+    position: relative;
+    z-index: 1;
   }
 
   .backed-circle {

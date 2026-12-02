@@ -101,6 +101,7 @@ const CLAN_SVG_OVERRIDES: Record<string, string> = {
 }
 
 const DISC_SVG_OVERRIDES: Record<string, string> = {
+  fli: 'flight',
   jud: 'jus',
   viz: 'vin',
 }
@@ -131,9 +132,27 @@ export function isImbuedVirtue(code: string): boolean {
   return IMBUED_VIRTUES.has(code.toLowerCase())
 }
 
+const V5_OVERLAY_CLANS = new Set([
+  'Banu Haqim',
+  'Brujah',
+  'Gangrel',
+  'Hecata',
+  'Lasombra',
+  'Malkavian',
+  'Ministry',
+  'Nosferatu',
+  'Ravnos',
+  'Salubri',
+  'Toreador',
+  'Tremere',
+  'Tzimisce',
+  'Ventrue',
+])
+
 export function frameHasBakedClanCrest(card: Pick<KrcgCard, 'kind' | 'clan' | 'types'>): boolean {
   if (card.kind !== 'Crypt') return false
   if (isImbuedCard(card)) return false
+  if (card.clan && V5_OVERLAY_CLANS.has(card.clan)) return false
   return Boolean(card.clan && CRYPT_FRAME_KEYS[card.clan])
 }
 
@@ -173,10 +192,9 @@ export function cardBackUrl(crypt: boolean): string {
 
 export function disciplineSvgUrl(code: string, superior: boolean): string | null {
   const lower = code.toLowerCase()
-  if (lower === 'fli' || lower === 'flight') return null
   const slug = DISC_SVG_OVERRIDES[lower] ?? lower
-  // Imbued virtues only have inferior icons on KRCG.
-  const tier = superior && !IMBUED_VIRTUES.has(slug) ? 'sup' : 'inf'
+  // Imbued virtues and Flight only have inferior icons on KRCG.
+  const tier = superior && !IMBUED_VIRTUES.has(slug) && slug !== 'flight' ? 'sup' : 'inf'
   return `${KRCG_STATIC_URL}/svg/disc/${tier}/${slug}.svg`
 }
 
@@ -197,6 +215,10 @@ export function iconSvgUrl(name: 'adv' | 'burn' | 'directed' | 'merged'): string
 
 export function costBadgeUrl(kind: 'Blood' | 'Pool'): string {
   return `${ICON_BASE_URL}/${kind === 'Blood' ? 'blood' : 'pool'}.webp`
+}
+
+export function specialTypeIconUrl(code: 'Event' | 'Conviction'): string {
+  return `${ICON_BASE_URL}/${code.toLowerCase()}.webp`
 }
 
 export function formatClanId(clanId: string): string {

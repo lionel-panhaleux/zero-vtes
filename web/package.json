@@ -15,9 +15,9 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@fontsource/archivo": "^5.3.0",
     "@fontsource/cabin": "^5.2.5",
     "@fontsource/philosopher": "^5.2.5",
+    "@fontsource/poppins": "^5.3.0",
     "@krcg/zvtes-client": "file:../sdk/ts"
   },
   "devDependencies": {

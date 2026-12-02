@@ -62,8 +62,8 @@ describe('4-layer card compositor logic', () => {
     const denseMetrics = computeTextMetrics(denseText, 'Library')
     expect(denseMetrics.dense).toBe(true)
     expect(denseMetrics.fontScale).toBeLessThan(0.8)
-    expect(denseMetrics.padXPct).toBe(2.4)
-    expect(denseMetrics.padYPct).toBe(1.8)
+    expect(denseMetrics.padXPct).toBe(2.2)
+    expect(denseMetrics.padYPct).toBe(1.0)
   })
 
   it('tightens square KRCG SVG viewBox from -10 0 1010 1000 to 84 84 832 832', () => {
@@ -97,13 +97,35 @@ describe('4-layer card compositor logic', () => {
       'lib_political_action',
     )
     expect(frameHasBakedClanCrest({ kind: 'Crypt', clan: 'Toreador', types: ['Vampire'] })).toBe(
-      true,
+      false,
     )
+    expect(frameHasBakedClanCrest({ kind: 'Crypt', clan: 'Gangrel', types: ['Vampire'] })).toBe(
+      false,
+    )
+    expect(frameHasBakedClanCrest({ kind: 'Crypt', clan: 'Baali', types: ['Vampire'] })).toBe(true)
+    expect(
+      frameHasBakedClanCrest({ kind: 'Crypt', clan: 'Gangrel antitribu', types: ['Vampire'] }),
+    ).toBe(true)
     expect(frameHasBakedClanCrest({ kind: 'Crypt', clan: 'Martyr', types: ['Imbued'] })).toBe(false)
     expect(isImbuedVirtue('jud')).toBe(true)
     expect(isImbuedVirtue('dom')).toBe(false)
     expect(cardBackUrl(true)).toMatch(/\/cards\/back_crypt\.webp$/)
     expect(cardBackUrl(false)).toMatch(/\/cards\/back_library\.webp$/)
+  })
+
+  it('translates inline card-type and conviction tokens in rules text', () => {
+    const paras = parseCardText(
+      '[ACTION] [1 CONVICTION] +1 stealth action. [2 CONVICTION] [COMBAT]',
+      'Library',
+    )
+    expect(paras[0]!.tokens.filter((t) => t.kind === 'type')).toEqual([
+      { kind: 'type', code: 'Action' },
+      { kind: 'type', code: 'Combat' },
+    ])
+    expect(paras[0]!.tokens.filter((t) => t.kind === 'conviction')).toEqual([
+      { kind: 'conviction', count: 1 },
+      { kind: 'conviction', count: 2 },
+    ])
   })
 
   it('bolds vampire sect/title prefix and printed bonuses/traits', () => {
@@ -118,6 +140,14 @@ describe('4-layer card compositor logic', () => {
       'Red List.',
       'Infernal.',
     ])
+    const slave = parseCardText(
+      'Sabbat. Tremere antitribu slave: Visceratika cards cost 1 less blood.',
+      'Crypt',
+    )
+    expect(slave[0]!.tokens[0]).toEqual({
+      kind: 'bold',
+      text: 'Sabbat. Tremere antitribu slave:',
+    })
   })
 
   it('resolves KRCG SVG overrides for pluralized clans and Imbued virtues', () => {
@@ -128,6 +158,8 @@ describe('4-layer card compositor logic', () => {
     expect(clanSvgUrl('Gargoyle')).toMatch(/\/clan\/gargoyles\.svg$/)
     expect(disciplineSvgUrl('jud', false)).toMatch(/\/disc\/inf\/jus\.svg$/)
     expect(disciplineSvgUrl('viz', false)).toMatch(/\/disc\/inf\/vin\.svg$/)
+    expect(disciplineSvgUrl('fli', false)).toMatch(/\/disc\/inf\/flight\.svg$/)
+    expect(disciplineSvgUrl('flight', true)).toMatch(/\/disc\/inf\/flight\.svg$/)
     expect(disciplineSvgUrl('dom', true)).toMatch(/\/disc\/sup\/dom\.svg$/)
     expect(cardTypeSvgUrl('Action Modifier')).toMatch(/\/icon\/modifier\.svg$/)
     expect(cardTypeSvgUrl('Political Action')).toMatch(/\/icon\/political\.svg$/)

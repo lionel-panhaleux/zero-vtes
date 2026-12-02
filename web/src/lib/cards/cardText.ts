@@ -4,6 +4,8 @@ export type InlineToken =
   | { kind: 'italic'; text: string }
   | { kind: 'directed' }
   | { kind: 'disc'; code: string; superior: boolean }
+  | { kind: 'type'; code: string }
+  | { kind: 'conviction'; count: number }
   | { kind: 'icon'; icon: 'flight' | 'merged' }
 
 export interface CardTextParagraph {
@@ -26,14 +28,26 @@ const KNOWN_DISCIPLINES = new Set([
   'def', 'inn', 'jud', 'jus', 'mar', 'red', 'ven', 'vin', 'viz',
 ])
 
-const REQUIREMENT_PREFIX =
-  /^(Requires |Only usable |Master:|Unique[.,:]|Trifle|Out-of-turn|Do not replace|Play when |Play during |Usable |You may play |Not usable |Put this card in play\.$|Gehenna\.|Inquisition\.|Anarch\.|Black Hand\.|Sabbat\.|Camarilla\.|Laibon\.|Independent\.|Red List\.|\+\d+ stealth action\.)/
+const INLINE_TYPE_TOKENS: Record<string, string> = {
+  ACTION: 'Action',
+  'ACTION MODIFIER': 'Action Modifier',
+  COMBAT: 'Combat',
+  'POLITICAL ACTION': 'Political Action',
+  REACTION: 'Reaction',
+  REFLEX: 'Reflex',
+}
 
-const CRYPT_LEAD_BOLD =
-  /^((?:Camarilla|Sabbat|Anarch|Independent|Laibon)(?:[^.:]{0,44})?[.:])(?=\s|$)/
+const REQUIREMENT_PREFIX =
+  /^(Requires |Only usable |Master:|Unique[.,:]|Trifle|Out-of-turn|Do not replace|Play when |Play during |Usable |You may play |Not usable |Gehenna\.|Inquisition\.|Anarch\.|Black Hand\.|Sabbat\.|Camarilla\.|Laibon\.|Independent\.|Red List\.|\+\d+ stealth action\.)/
+
+const CRYPT_LEAD_COLON =
+  /^((?:Camarilla|Sabbat|Anarch|Independent|Laibon)[^:]{0,65}:)(?=\s|$)/
+
+const CRYPT_LEAD_PERIOD =
+  /^((?:Camarilla|Sabbat|Anarch|Independent|Laibon)[^.]{0,55}\.)(?=\s|$)/
 
 const CRYPT_BONUS_RE =
-  /(\+\d+\s+(?:bleed|strength|stealth|intercept|hand size)\.?|\b\d+\s+votes?\.|\b(?:Red List|Black Hand|Scarce|Sterile|Infernal|Non-unique|Seraph|Slave|Flight|Merged)\.?)/g
+  /(\+\d+\s+(?:bleed|strength|stealth|intercept|hand size)\.?|\b\d+\s+votes?\.|\b(?:Red List|Black Hand|Blood cursed|Scarce|Sterile|Infernal|Non-unique|Seraph|Slave|Flight|Merged)\.?)/g
 
 export function stripCardMarkup(raw: string): string {
   return raw.replace(/<([^<>]+)>/g, '$1')
@@ -41,7 +55,7 @@ export function stripCardMarkup(raw: string): string {
 
 function tokenizeInline(line: string, highlightCryptBonuses = false): InlineToken[] {
   const tokens: InlineToken[] = []
-  const regex = /(\[[A-Za-z]{3,6}\]|\(D\)|\u24b9|\([^()]{2,}\))/g
+  const regex = /(\[[A-Za-z0-9 ]{3,20}\]|\(D\)|\u24b9|\([^()]{2,}\))/g
   let last = 0
   let match: RegExpExecArray | null
 
@@ -74,12 +88,18 @@ function tokenizeInline(line: string, highlightCryptBonuses = false): InlineToke
     if (raw === '(D)' || raw === '\u24b9') {
       tokens.push({ kind: 'directed' })
     } else if (raw.startsWith('[') && raw.endsWith(']')) {
-      const inner = raw.slice(1, -1)
+      const inner = raw.slice(1, -1).trim()
       const lower = inner.toLowerCase()
+      const upper = inner.toUpperCase()
+      const convMatch = upper.match(/^(\d+)\s+CONVICTION$/)
       if (lower === 'fli' || lower === 'flight') {
         tokens.push({ kind: 'icon', icon: 'flight' })
       } else if (lower === 'merged') {
         tokens.push({ kind: 'icon', icon: 'merged' })
+      } else if (convMatch) {
+        tokens.push({ kind: 'conviction', count: Number(convMatch[1]) })
+      } else if (INLINE_TYPE_TOKENS[upper]) {
+        tokens.push({ kind: 'type', code: INLINE_TYPE_TOKENS[upper]! })
       } else if (KNOWN_DISCIPLINES.has(lower)) {
         const superior = inner === inner.toUpperCase() && inner !== lower
         tokens.push({ kind: 'disc', code: lower, superior })
@@ -115,7 +135,7 @@ export function parseCardText(
       const tokens: InlineToken[] = []
       let rest = line
       if (i === 0) {
-        const lead = line.match(CRYPT_LEAD_BOLD)
+        const lead = line.match(CRYPT_LEAD_COLON) ?? line.match(CRYPT_LEAD_PERIOD)
         if (lead) {
           tokens.push({ kind: 'bold', text: lead[1]! })
           rest = line.slice(lead[1]!.length)
@@ -161,16 +181,16 @@ export function computeTextMetrics(
   if (kind === 'Crypt') {
     const score = chars + (lines - 1) * 32
     let fontScale = 1.0
-    if (score > 85) fontScale = 0.88
-    if (score > 125) fontScale = 0.80
-    if (score > 170) fontScale = 0.72
-    if (score > 220) fontScale = 0.64
-    if (score > 275) fontScale = 0.57
-    if (score > 340) fontScale = 0.52
+    if (score > 115) fontScale = 0.90
+    if (score > 150) fontScale = 0.84
+    if (score > 195) fontScale = 0.77
+    if (score > 250) fontScale = 0.70
+    if (score > 315) fontScale = 0.62
+    if (score > 390) fontScale = 0.55
     return {
       fontScale,
-      padXPct: fontScale < 0.8 ? 2.2 : 3.0,
-      padYPct: fontScale < 0.8 ? 1.2 : 1.8,
+      padXPct: fontScale < 0.8 ? 2.0 : 2.8,
+      padYPct: fontScale < 0.8 ? 1.0 : 1.6,
       dense: fontScale < 0.8,
     }
   }
@@ -188,8 +208,8 @@ export function computeTextMetrics(
   const dense = fontScale < 0.8
   return {
     fontScale,
-    padXPct: dense ? 2.4 : 4.8,
-    padYPct: dense ? 1.8 : 4.2,
+    padXPct: dense ? 2.2 : 4.8,
+    padYPct: dense ? 1.0 : 4.2,
     dense,
   }
 }

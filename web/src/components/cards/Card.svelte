@@ -99,44 +99,38 @@
     }))
   })
 
-  let libraryTypeIcons = $derived.by((): string[] => {
-    if (!resolved || isCrypt) return []
-    const types = resolved.types
-    if (types.length === 1 && types[0] === 'Master') return []
-    const icons: string[] = []
-    for (const t of types) {
-      if (t === 'Master') continue
-      if (t === 'Political Action') {
-        if (!icons.includes('Action')) icons.push('Action')
-        icons.push('Political Action')
-      } else if (t === 'Power') {
-        if (!icons.includes('Action')) icons.push('Action')
-        icons.push('Power')
-      } else {
-        icons.push(t)
-      }
-    }
-    return icons
-  })
+  interface LibraryTypeGroup {
+    icons: string[]
+    lines: string[]
+    sub?: string
+  }
 
-  let libraryTypeLines = $derived.by((): string[] => {
+  let isMasterOnly = $derived(
+    Boolean(resolved && !isCrypt && resolved.types.length === 1 && resolved.types[0] === 'Master'),
+  )
+
+  let libraryTypeGroups = $derived.by((): LibraryTypeGroup[] => {
     if (!resolved || isCrypt) return []
-    const lines: string[] = []
+    const groups: LibraryTypeGroup[] = []
     for (const t of resolved.types) {
-      if (t === 'Political Action') {
-        lines.push('POLITICAL', 'ACTION')
-      } else if (t === 'Action Modifier') {
-        lines.push('ACTION', 'MODIFIER')
+      if (t === 'Master') {
+        groups.push({ icons: [], lines: ['MASTER'] })
+      } else if (t === 'Political Action') {
+        groups.push({
+          icons: ['Action', 'Political Action'],
+          lines: ['POLITICAL', 'ACTION'],
+          sub: '1 Vote',
+        })
       } else if (t === 'Power') {
-        lines.push('POWER', 'ACTION')
+        groups.push({ icons: ['Action', 'Power'], lines: ['POWER', 'ACTION'] })
+      } else if (t === 'Action Modifier') {
+        groups.push({ icons: ['Action Modifier'], lines: ['ACTION', 'MODIFIER'] })
       } else {
-        lines.push(t.toUpperCase())
+        groups.push({ icons: [t], lines: [t.toUpperCase()] })
       }
     }
-    return lines
+    return groups
   })
-
-  let isPolitical = $derived(Boolean(resolved?.types.includes('Political Action')))
 
   let paragraphs = $derived(
     resolved ? parseCardText(resolved.text, resolved.kind) : [],
@@ -148,9 +142,6 @@
   )
 
   let displayCapacity = $derived(capacity ?? resolved?.capacity ?? null)
-  let capStartsWithOne = $derived(
-    displayCapacity != null && String(displayCapacity).startsWith('1'),
-  )
   let isCreatedVampire = $derived(minionKind === 'created' && !isCrypt)
   let isToken = $derived(minionKind === 'token' && !resolved)
 
@@ -170,6 +161,63 @@
   let activeMarkers = $derived(
     markers.filter((m) => m.kind !== 'effect').slice(0, 3),
   )
+
+  let cryptTextboxEl = $state<HTMLDivElement | null>(null)
+  let libTextboxEl = $state<HTMLDivElement | null>(null)
+  let fittedCryptCqw = $state<number | null>(null)
+  let fittedLibCqw = $state<number | null>(null)
+
+  $effect(() => {
+    const el = isCrypt ? cryptTextboxEl : libTextboxEl
+    const cardKey = resolved?.id ?? null
+    const w = width
+    if (!el || isMiniature || !cardKey || w < 150) {
+      fittedCryptCqw = null
+      fittedLibCqw = null
+      return
+    }
+    let cancelled = false
+    const fit = () => {
+      if (cancelled || !el || el.clientHeight <= 0) return
+      const minCqw = isCrypt ? 2.4 : 2.8
+      let lo = minCqw
+      let hi = 5.6
+      // Flex justify-content: center hides top overflow from scrollHeight; measure top-aligned.
+      const prevJustify = el.style.justifyContent
+      if (!isCrypt) el.style.justifyContent = 'flex-start'
+      for (let i = 0; i < 9; i++) {
+        const mid = (lo + hi) / 2
+        el.style.fontSize = `${mid.toFixed(3)}cqw`
+        if (el.scrollHeight <= el.clientHeight && el.scrollWidth <= el.clientWidth) {
+          lo = mid
+        } else {
+          hi = mid
+        }
+      }
+      if (!isCrypt) el.style.justifyContent = prevJustify
+      // Step down slightly so subpixel rounding never clips the last descender.
+      const best = Math.floor(Math.max(minCqw, lo - 0.14) * 100) / 100
+      el.style.fontSize = `${best}cqw`
+      if (isCrypt) fittedCryptCqw = best
+      else fittedLibCqw = best
+    }
+    fit()
+    if (typeof document !== 'undefined' && document.fonts?.ready) {
+      void document.fonts.ready.then(fit)
+    }
+    // Re-fit when async inline KRCG SVGs swap into the rules text and change line wrapping.
+    const mo =
+      typeof MutationObserver !== 'undefined'
+        ? new MutationObserver(() => {
+            fit()
+          })
+        : null
+    mo?.observe(el, { childList: true, subtree: true })
+    return () => {
+      cancelled = true
+      mo?.disconnect()
+    }
+  })
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
@@ -283,9 +331,11 @@
 
         <div
           class="crypt-textbox"
+          bind:this={cryptTextboxEl}
           style:--font-scale={metrics.fontScale}
           style:--pad-x={`${metrics.padXPct}%`}
           style:--pad-y={`${metrics.padYPct}%`}
+          style:font-size={fittedCryptCqw != null ? `${fittedCryptCqw}cqw` : undefined}
         >
           <div class="cap-float-spacer"></div>
           <div class="cap-float-clearance"></div>
@@ -296,8 +346,12 @@
                   <SvgIcon kind="directed" />
                 {:else if tok.kind === 'disc'}
                   <SvgIcon kind="disc" code={tok.code} superior={tok.superior} backed={true} size="1.06em" />
+                {:else if tok.kind === 'type'}
+                  <SvgIcon kind="type" code={tok.code} backed={true} size="1.06em" />
+                {:else if tok.kind === 'conviction'}
+                  <SvgIcon kind="conviction" count={tok.count} size="1.15em" />
                 {:else if tok.kind === 'icon'}
-                  <SvgIcon kind={tok.icon} size="1.05em" />
+                  <SvgIcon kind={tok.icon} size={tok.icon === 'flight' ? '1.32em' : '1.05em'} />
                 {:else if tok.kind === 'bold'}
                   <strong>{tok.text}</strong>
                 {:else if tok.kind === 'italic'}
@@ -312,27 +366,30 @@
 
         {#if displayCapacity != null}
           <div class="capacity-num-slot" title={`Capacity ${displayCapacity}`}>
-            <span class="capacity-num" class:cap-one={capStartsWithOne}>{displayCapacity}</span>
+            <span class="capacity-num">{displayCapacity}</span>
           </div>
         {/if}
       {:else}
-        <div class="lib-type-col">
-          {#each libraryTypeIcons as cardType}
-            <div class="lib-icon-item">
-              <SvgIcon kind="type" code={cardType} backed={true} size="100%" title={cardType} />
-            </div>
-          {/each}
-
-          {#if !isMiniature}
-            <div class="lib-type-text">
-              {#each libraryTypeLines as line}
-                <span>{line}</span>
+        <div class="lib-type-col" class:is-master-only={isMasterOnly}>
+          {#each libraryTypeGroups as grp}
+            <div class="lib-type-group">
+              {#each grp.icons as cardType}
+                <div class="lib-icon-item">
+                  <SvgIcon kind="type" code={cardType} backed={true} size="100%" title={cardType} />
+                </div>
               {/each}
-              {#if isPolitical}
-                <span class="vote-sub">1 Vote</span>
+              {#if !isMiniature}
+                <div class="lib-type-text">
+                  {#each grp.lines as line}
+                    <span>{line}</span>
+                  {/each}
+                  {#if grp.sub}
+                    <span class="vote-sub">{grp.sub}</span>
+                  {/if}
+                </div>
               {/if}
             </div>
-          {/if}
+          {/each}
         </div>
 
         {#if libraryReqDisciplines.length > 0 || (resolved.clan_requirement?.length ?? 0) > 0 || resolved.burn_option}
@@ -389,9 +446,11 @@
 
         <div
           class="lib-textbox"
+          bind:this={libTextboxEl}
           style:--font-scale={metrics.fontScale}
           style:--pad-x={`${metrics.padXPct}%`}
           style:--pad-y={`${metrics.padYPct}%`}
+          style:font-size={fittedLibCqw != null ? `${fittedLibCqw}cqw` : undefined}
         >
           {#each paragraphs as para}
             <p
@@ -405,8 +464,12 @@
                   <SvgIcon kind="directed" />
                 {:else if tok.kind === 'disc'}
                   <SvgIcon kind="disc" code={tok.code} superior={tok.superior} backed={true} size="1.08em" />
+                {:else if tok.kind === 'type'}
+                  <SvgIcon kind="type" code={tok.code} backed={true} size="1.08em" />
+                {:else if tok.kind === 'conviction'}
+                  <SvgIcon kind="conviction" count={tok.count} size="1.18em" />
                 {:else if tok.kind === 'icon'}
-                  <SvgIcon kind={tok.icon} size="1.06em" />
+                  <SvgIcon kind={tok.icon} size={tok.icon === 'flight' ? '1.32em' : '1.06em'} />
                 {:else if tok.kind === 'bold'}
                   <strong>{tok.text}</strong>
                 {:else if tok.kind === 'italic'}
@@ -680,7 +743,7 @@
     position: absolute;
     left: 1.4%;
     top: 22%;
-    bottom: 5.5%;
+    bottom: 9.2%;
     width: 9.6%;
     display: flex;
     flex-direction: column;
@@ -707,15 +770,15 @@
 
   .crypt-textbox {
     position: absolute;
-    left: 18.8%;
+    left: 18.6%;
     right: 4.5%;
-    top: 79.4%;
-    bottom: 3.4%;
+    top: 80.8%;
+    bottom: 3.6%;
     padding: var(--pad-y) var(--pad-x);
-    color: #0e0c0d;
+    color: #070607;
     font-family: var(--font-body);
-    font-size: calc(4.15cqw * var(--font-scale));
-    font-weight: 600;
+    font-size: calc(4.75cqw * var(--font-scale));
+    font-weight: 400;
     line-height: 1.12;
     text-align: left;
     overflow: hidden;
@@ -735,13 +798,13 @@
     height: 32%;
   }
 
-  /* Fits numeral directly inside the frame's baked glossy red/green orb (x 85.4..99.3%, y 90.8..98.3%). */
+  /* Fits numeral directly inside the frame's baked glossy red/green orb (center ~92%, 94.5%). */
   .capacity-num-slot {
     position: absolute;
     left: 85.4%;
-    top: 90.4%;
-    width: 13.8%;
-    height: 7.8%;
+    top: 90.5%;
+    width: 12.6%;
+    height: 7.4%;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -749,8 +812,9 @@
 
   .capacity-num {
     font-family: var(--font-number);
-    font-weight: 900;
-    font-size: 7.8cqw;
+    font-weight: 800;
+    font-size: 6.5cqw;
+    letter-spacing: -0.04em;
     line-height: 1;
     color: #ffffff;
     text-shadow:
@@ -759,19 +823,27 @@
     font-variant-numeric: tabular-nums;
   }
 
-  .capacity-num.cap-one {
-    transform: translateX(0.35cqw);
-  }
-
   .lib-type-col {
     position: absolute;
     left: 1.6%;
-    top: 10.6%;
+    top: 12.6%;
     width: 11.2%;
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 1.8cqw;
+    gap: 2.2cqw;
+  }
+
+  .lib-type-col.is-master-only {
+    top: 15.8%;
+  }
+
+  .lib-type-group {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 1.2cqw;
   }
 
   .lib-mid-col {
@@ -838,7 +910,10 @@
   }
 
   .cost-num {
-    position: relative;
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
     z-index: 1;
     font-family: var(--font-number);
     font-weight: 900;
@@ -851,15 +926,19 @@
       0 0 2px rgba(0, 0, 0, 0.9);
   }
 
+  /* Blood drop belly centers at y=68%; pool lower diamond below skull centers at y=71%. */
   .lib-cost.cost-blood .cost-num {
-    transform: translateY(20%);
+    top: 68%;
+    font-size: 7.2cqw;
+    font-weight: 800;
   }
 
   .lib-cost.cost-pool .cost-num {
-    font-size: 4.8cqw;
-    color: #121011;
+    top: 71%;
+    font-size: 4.5cqw;
+    font-weight: 800;
+    color: #0b0a0c;
     text-shadow: none;
-    transform: translateY(-4%);
   }
 
   .lib-cost.cost-conviction {
@@ -873,7 +952,7 @@
     position: absolute;
     left: 18.6%;
     right: 4.4%;
-    top: 61.5%;
+    top: 63.2%;
     bottom: 4.0%;
     padding: var(--pad-y) var(--pad-x);
     display: flex;
@@ -892,23 +971,27 @@
   .rules-para {
     margin: 0;
     width: 100%;
-    font-weight: 600;
+    font-weight: 400;
+    color: #080708;
   }
 
   .rules-para.para-req {
     font-weight: 700;
+    text-shadow: 0 0 0.25px rgba(0, 0, 0, 0.55);
   }
 
   .rules-para.para-inf {
-    font-weight: 600;
+    font-weight: 400;
   }
 
   .rules-para.para-sup {
     font-weight: 700;
+    text-shadow: 0 0 0.25px rgba(0, 0, 0, 0.55);
   }
 
   .rules-para strong {
     font-weight: 700;
+    text-shadow: 0 0 0.25px rgba(0, 0, 0, 0.55);
   }
 
   .rules-para em {
