@@ -143,7 +143,15 @@
       {#if kind === 'directed'}
         <circle cx="499" cy="496" r="420" fill="#ffffff" />
       {/if}
-      {#if halo && kind === 'clan'}
+      {#if isDiamondGlyph}
+        <!-- Inset white fill + stroke-behind-fill centers all 30 sup SVGs. -->
+        <polygon points="500,36 962,498 500,960 38,498" fill="#ffffff" />
+        <g
+          style={`color: #0b0a0c; stroke: #ffffff; stroke-width: ${backed ? 104 : 84}; stroke-linejoin: miter; stroke-miterlimit: 2; paint-order: stroke fill;`}
+        >
+          {@html parsed.inner}
+        </g>
+      {:else if halo && kind === 'clan'}
         <g
           class="clan-halo-group"
           style="color: #0b0a0c; stroke: #ffffff; stroke-width: 110; stroke-linejoin: round; stroke-linecap: round; paint-order: stroke fill;"
@@ -229,28 +237,6 @@
     border-radius: 50%;
   }
 
-  .inline-diamond {
-    color: #0b0a0c;
-    padding: 0.05em;
-    filter:
-      drop-shadow(0 0 0.8px #ffffff)
-      drop-shadow(0 0 0.8px #ffffff);
-  }
-
-  .inline-diamond::before {
-    content: '';
-    position: absolute;
-    inset: 14%;
-    background: #ffffff;
-    transform: rotate(45deg);
-    z-index: 0;
-  }
-
-  .inline-diamond .icon-svg {
-    position: relative;
-    z-index: 1;
-  }
-
   .backed-flight {
     color: #0b0a0c;
     filter: drop-shadow(0 0 0.7px rgba(11, 10, 12, 0.75));
@@ -277,27 +263,9 @@
     box-shadow: 0 0 0 0.7px rgba(11, 10, 12, 0.8);
   }
 
-  .backed-diamond {
+  .backed-diamond,
+  .inline-diamond {
     color: #0b0a0c;
-    padding: 0.06em;
-    filter:
-      drop-shadow(0 0 0.8px #ffffff)
-      drop-shadow(0 0 0.8px #ffffff)
-      drop-shadow(0 0 0.5px rgba(11, 10, 12, 0.7));
-  }
-
-  .backed-diamond::before {
-    content: '';
-    position: absolute;
-    inset: 12%;
-    background: #ffffff;
-    transform: rotate(45deg);
-    z-index: 0;
-  }
-
-  .backed-diamond .icon-svg {
-    position: relative;
-    z-index: 1;
   }
 
   .clan-halo {
