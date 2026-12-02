@@ -888,8 +888,10 @@ class Trainer:
         self.critic = None
         self.warmup = 0
         if cfg.critic:
+            # Bootstrapped GAE targets come from `critic.eval()`; stochastic
+            # `id_dropout` in `critic.train()` diverges `eval` vs `train` TD.
             self.critic = Critic(
-                self.schema, d=cfg.d, layers=cfg.layers, vocab_mech=vm, id_dropout=cfg.id_dropout
+                self.schema, d=cfg.d, layers=cfg.layers, vocab_mech=vm, id_dropout=0.0
             ).to(self.device).eval()
             if "critic" in saved:
                 old = saved.get("vocab", self.vocab)

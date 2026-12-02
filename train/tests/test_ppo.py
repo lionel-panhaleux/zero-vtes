@@ -1025,6 +1025,7 @@ def test_b1_mech_trains_and_resumes_from_pre_b1(tmp_path):
     ))
     assert not b1.model.mech_proj.weight.any(), "resumed mech_proj starts at zero"
     assert not b1.model.deck_mech.weight.any(), "resumed deck_mech starts at zero"
+    assert b1.critic.id_dropout == 0.0, "bootstrapped PPO critic must not use id_dropout"
     # During critic_warmup (zero policy steps), `id_dropout` must not perturb
     # PPO ratios (`kl == 0`, `clipfrac == 0`).
     b1.warmup = 1
