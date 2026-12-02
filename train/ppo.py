@@ -1395,8 +1395,12 @@ class Trainer:
                             pred = combat_pred[ci, a[ci]]
                             tgt = torch.from_numpy(np.stack([samples[part[k]][5] for k in ci])).to(self.device)
                             closs = (
-                                torch.nn.functional.binary_cross_entropy_with_logits(pred[:, :2], tgt[:, :2])
-                                + torch.nn.functional.smooth_l1_loss(pred[:, 2:], tgt[:, 2:])
+                                torch.nn.functional.binary_cross_entropy_with_logits(
+                                    pred[:, :2].contiguous(), tgt[:, :2].contiguous()
+                                )
+                                + torch.nn.functional.smooth_l1_loss(
+                                    pred[:, 2:].contiguous(), tgt[:, 2:].contiguous()
+                                )
                             )
                             loss = loss + cfg.combat_aux_coef * closs
                             combat_losses.append(closs.item())
@@ -1538,8 +1542,12 @@ class Trainer:
                                 pred = combat_pred[ci, a[ci]]
                                 tgt = torch.from_numpy(np.stack([step_items[pos][5] for pos in ci])).to(self.device)
                                 closs = (
-                                    torch.nn.functional.binary_cross_entropy_with_logits(pred[:, :2], tgt[:, :2])
-                                    + torch.nn.functional.smooth_l1_loss(pred[:, 2:], tgt[:, 2:])
+                                    torch.nn.functional.binary_cross_entropy_with_logits(
+                                        pred[:, :2].contiguous(), tgt[:, :2].contiguous()
+                                    )
+                                    + torch.nn.functional.smooth_l1_loss(
+                                        pred[:, 2:].contiguous(), tgt[:, 2:].contiguous()
+                                    )
                                 )
                                 step_loss = step_loss + cfg.combat_aux_coef * closs
                                 combat_losses.append(closs.item())
