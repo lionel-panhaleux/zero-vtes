@@ -26,6 +26,8 @@ import {
   dropCardOnSeat,
   getInfluenceSlotActions,
   selectModePill,
+  updateActionCards,
+  type ActionPlayedCard,
   type InteractionHighlights,
   type ModePill,
   type NarrowResult,
@@ -79,6 +81,7 @@ export class GameController {
   decision = $state<Decision | null>(null)
   over = $state<OverMessage | null>(null)
   log = $state<LogEntry[]>([])
+  actionCards = $state<ActionPlayedCard[]>([])
   errorBanner = $state<string | null>(null)
   pacing = $state<boolean>(false)
 
@@ -238,6 +241,11 @@ export class GameController {
       if (frame.kind === 'events') {
         if (frame.msg.view) this.view = frame.msg.view
         this.log = appendEventsToLog(this.log, frame.msg.events)
+        this.actionCards = updateActionCards(
+          this.actionCards,
+          frame.msg.events,
+          this.view,
+        )
         const rawDelay = this.fixtureMode
           ? 0
           : paceDelayForEvents(frame.msg.events, selfSeat)
@@ -260,6 +268,7 @@ export class GameController {
         this.anchorRect = null
         this.influenceSlot = null
         this.pendingTransfers = null
+        this.actionCards = []
       }
     }
 
@@ -276,6 +285,11 @@ export class GameController {
       if (frame.kind === 'events') {
         if (frame.msg.view) this.view = frame.msg.view
         this.log = appendEventsToLog(this.log, frame.msg.events)
+        this.actionCards = updateActionCards(
+          this.actionCards,
+          frame.msg.events,
+          this.view,
+        )
       } else if (frame.kind === 'decision') {
         this.applyDecisionFrame(frame.msg)
       } else {
@@ -286,6 +300,7 @@ export class GameController {
         this.anchorRect = null
         this.influenceSlot = null
         this.pendingTransfers = null
+        this.actionCards = []
       }
     }
     this.pacing = false
@@ -393,6 +408,7 @@ export class GameController {
     this.anchorRect = null
     this.influenceSlot = null
     this.popover = null
+    this.actionCards = []
   }
 
   abandonGame(): void {
@@ -467,6 +483,7 @@ export class GameController {
     this.influenceSlot = null
     this.anchorRect = null
     this.decision = null
+    this.actionCards = []
     this.session.undo(decisionNo)
   }
 

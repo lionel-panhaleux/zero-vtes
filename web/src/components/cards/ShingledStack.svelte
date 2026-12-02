@@ -34,12 +34,28 @@
     const rect = stackEl.getBoundingClientRect()
     const y = ev.clientY - rect.top
     const topCardStart = (cards.length - 1) * stepPx
-    const nextRaised =
-      y >= 0 && y < topCardStart
-        ? Math.max(0, Math.min(cards.length - 2, Math.floor(y / stepPx)))
-        : null
-    raisedIdx = nextRaised
-    const activeItem = cards[nextRaised ?? cards.length - 1] ?? null
+    if (y >= 0 && y < topCardStart) {
+      const nextRaised = Math.max(
+        0,
+        Math.min(cards.length - 2, Math.floor(y / stepPx)),
+      )
+      raisedIdx = nextRaised
+      const activeItem = cards[nextRaised] ?? null
+      if (onCardHover && activeItem?.card.copy !== lastHoveredCopy) {
+        lastHoveredCopy = activeItem?.card.copy
+        onCardHover(activeItem)
+      }
+      return
+    }
+    if (
+      raisedIdx != null &&
+      raisedIdx < cards.length - 1 &&
+      y < topCardStart + Math.round(cardHeight * 0.55)
+    ) {
+      return
+    }
+    raisedIdx = null
+    const activeItem = cards[cards.length - 1] ?? null
     if (onCardHover && activeItem?.card.copy !== lastHoveredCopy) {
       lastHoveredCopy = activeItem?.card.copy
       onCardHover(activeItem)

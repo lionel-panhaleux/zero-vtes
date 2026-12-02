@@ -9,6 +9,7 @@
     getBoardCardChoices,
     getInfluenceSlotActions,
     getResolvingCard,
+    stripRedundantNames,
   } from '../../lib/game/interaction'
   import { computeBoardLayout } from '../../lib/game/layout'
   import { computeTableSeating, seatLetter } from '../../lib/game/seating'
@@ -156,6 +157,13 @@
     return resolvingCard ? [resolvingCard.name, ...base] : base
   })
 
+  let resolvingPrompt = $derived.by((): string | null => {
+    const raw = controller.decision?.prompt
+    if (!raw || !resolvingCard || resolvingCardChoices.length === 0) return null
+    const clean = stripRedundantNames(raw, [resolvingCard.name])
+    return clean || null
+  })
+
   let anchoredStyle = $derived.by(() => {
     const a = controller.anchorRect
     if (!a || !clothEl) return null
@@ -234,10 +242,35 @@
 
   <div class="center-seam"></div>
 
-  {#if resolvingCard}
-    <div class="resolving-card-stage" aria-label={`${resolvingCard.tag}: ${resolvingCard.name}`}>
-      <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-      <div class="resolving-card-shell" onclick={(e) => e.stopPropagation()}>
+  {#if resolvingCard || controller.actionCards.length > 0}
+    <div
+      class="resolving-card-stage"
+      aria-label={resolvingCard
+        ? `${resolvingCard.tag}: ${resolvingCard.name}`
+        : 'Played cards'}
+    >
+      {#if controller.actionCards.length > 0}
+        <div class="action-played-tray">
+          {#each controller.actionCards as played (played.key)}
+            <div class="played-mini-shell">
+              <span class="played-mini-seat">{seatLetter(played.seat)}</span>
+              <Card
+                cardId={played.cardId}
+                width={74}
+                onmouseenter={() => {
+                  controller.hovered = { cardId: played.cardId }
+                }}
+                onmouseleave={() => {
+                  controller.hovered = null
+                }}
+              />
+            </div>
+          {/each}
+        </div>
+      {/if}
+      {#if resolvingCard}
+        <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+        <div class="resolving-card-shell" onclick={(e) => e.stopPropagation()}>
         <div class="resolving-head">
           <span class="resolving-tag">{resolvingCard.tag}</span>
           {#if resolvingCard.seatNote}
@@ -266,6 +299,9 @@
               </span>
             {/each}
           </div>
+        {/if}
+        {#if resolvingPrompt}
+          <div class="resolving-prompt">{resolvingPrompt}</div>
         {/if}
         {#if resolvingCardChoices.length > 0}
           <div class="resolving-choices">
@@ -308,7 +344,8 @@
             {/each}
           </div>
         {/if}
-      </div>
+        </div>
+      {/if}
     </div>
   {/if}
 
@@ -630,7 +667,41 @@
     top: 46%;
     transform: translateY(-50%);
     z-index: 45;
+    display: flex;
+    align-items: center;
+    gap: 6px;
     pointer-events: none;
+  }
+
+  .action-played-tray {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    pointer-events: auto;
+  }
+
+  .played-mini-shell {
+    position: relative;
+    padding: 3px;
+    border-radius: 5px;
+    background: rgba(14, 12, 14, 0.86);
+    border: 1px solid var(--border-strong);
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.78);
+  }
+
+  .played-mini-seat {
+    position: absolute;
+    top: -6px;
+    left: 4px;
+    z-index: 4;
+    padding: 0 4px;
+    border-radius: 3px;
+    background: var(--bg-elevated);
+    border: 1px solid var(--border-strong);
+    color: var(--ink-primary);
+    font-size: 9px;
+    font-weight: 800;
+    line-height: 1.25;
   }
 
   .resolving-card-shell {
@@ -713,12 +784,22 @@
     color: #fff;
   }
 
+  .resolving-prompt {
+    max-width: 210px;
+    font-size: 10.5px;
+    line-height: 1.25;
+    font-weight: 600;
+    color: var(--ink-secondary);
+    text-align: center;
+    margin-top: 2px;
+  }
+
   .resolving-choices {
     display: flex;
     flex-direction: column;
     gap: 3px;
     width: 100%;
-    max-width: 180px;
+    max-width: 210px;
     max-height: 220px;
     overflow-y: auto;
     margin-top: 3px;
@@ -730,6 +811,9 @@
     justify-content: center;
     padding: 4px 7px;
     font-size: 11px;
+    white-space: normal;
+    text-align: center;
+    line-height: 1.2;
   }
 
   .pill-discs {

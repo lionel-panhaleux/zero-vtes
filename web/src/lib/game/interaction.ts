@@ -2,6 +2,7 @@ import type {
   Card,
   Decision,
   DisciplineLevel,
+  Event,
   Mode,
   OptionView,
   ReferendumView,
@@ -229,10 +230,12 @@ function optionMatchesStage(
     }
   }
   if (stage.actorCopy != null) {
+    if (stage.cardId == null && isHandCardOption(opt)) return false
     if (optionActorCopy(opt) !== stage.actorCopy) return false
   }
   if (stage.minionCopy != null) {
-    if (opt.minion !== stage.minionCopy && optionActorCopy(opt) !== stage.minionCopy) return false
+    if (stage.cardId == null && isHandCardOption(opt)) return false
+    if (opt.minion !== stage.minionCopy) return false
   }
   if (stage.slot) {
     if (
@@ -417,7 +420,7 @@ export function classifyCompactOption(
   }
   if (opt.kind === 'transfer') return { label: '+1 Blood', tone: 'to-blood' }
   if (opt.kind === 'withdraw') return { label: '-1 Blood', tone: 'to-pool' }
-  if (opt.kind === 'set_x' && opt.amount != null) {
+  if (opt.kind === 'set_x' && !cleaned && opt.amount != null) {
     return { label: `X = ${opt.amount}`, tone: 'default' }
   }
   if (opt.favor != null) {
@@ -1109,12 +1112,37 @@ export function clickBoardCopy(
     )
   }
 
-  if (currentStage.cardCopy === copy) {
+  if (currentStage.cardCopy === copy || currentStage.anchorCopy === copy) {
     return { kind: 'stage', stage: {} }
+  }
+  const direct = finalizeNarrow(
+    decision,
+    { cardCopy: copy, anchorCopy: copy },
+    rendered,
+  )
+  if (direct.kind !== 'noop') return direct
+  // Fall back to usable attached abilities when host has no own actions.
+  const attached = decision.options.filter(
+    (o) =>
+      o.kind === 'use_ability' && !isHandCardOption(o) && o.minion === copy,
+  )
+  if (attached.length === 0) return { kind: 'noop' }
+  const attachedCopies = new Set(
+    attached
+      .map((o) => isBoardCardOption(o))
+      .filter((c): c is number => c != null),
+  )
+  if (attachedCopies.size === 1) {
+    const onlyCopy = [...attachedCopies][0]!
+    return finalizeNarrow(
+      decision,
+      { cardCopy: onlyCopy, anchorCopy: copy },
+      rendered,
+    )
   }
   return finalizeNarrow(
     decision,
-    { cardCopy: copy, anchorCopy: copy },
+    { minionCopy: copy, anchorCopy: copy },
     rendered,
   )
 }
@@ -1297,9 +1325,81 @@ export function getBoardCardChoices(
       : inter.globalOptions.length > 0 && inter.step === 'none'
         ? inter.globalOptions
         : []
-  return combatShown.size > 0
-    ? list.filter((o) => !combatShown.has(o.index))
-    : list
+  const filtered =
+    combatShown.size > 0
+      ? list.filter((o) => !combatShown.has(o.index))
+      : list
+  if (
+    filtered.length > 0 &&
+    decision.source?.id != null &&
+    inter.passOption?.text &&
+    !/^pass$/i.test(inter.passOption.text.trim()) &&
+    !filtered.some((o) => o.index === inter.passOption!.index)
+  ) {
+    return [...filtered, inter.passOption]
+  }
+  return filtered
+}
+
+export interface ActionPlayedCard {
+  key: number
+  cardId: number
+  seat: number
+}
+
+const ACTION_PLAY_WINDOWS = new Set<string>([
+  'action_as_announced',
+  'action_block',
+  'action_blocks_declined',
+  'action_would_be_successful',
+  'action_blocked',
+  'action_after_combat',
+  'action_after_resolution',
+  'card_as_played',
+  'block_toll',
+  'torpor_block',
+  'referendum_polling',
+  'blood_hunt_polling',
+])
+
+export function updateActionCards(
+  prev: readonly ActionPlayedCard[],
+  events: readonly Event[],
+  viewAfter: TableView | null,
+): ActionPlayedCard[] {
+  let next = [...prev]
+  for (const ev of events) {
+    if (
+      ev.kind === 'action_starts' ||
+      ev.kind === 'action_ends' ||
+      ev.kind === 'turn'
+    ) {
+      next = []
+      continue
+    }
+    if (
+      ev.kind === 'decided' &&
+      ev.choice.kind === 'play' &&
+      ev.choice.card?.id != null &&
+      (ACTION_PLAY_WINDOWS.has(ev.window) || ev.window.startsWith('combat_'))
+    ) {
+      next.push({
+        key: ev.decision,
+        cardId: ev.choice.card.id,
+        seat: ev.seat,
+      })
+      if (next.length > 4) next = next.slice(-4)
+    }
+  }
+  if (
+    viewAfter &&
+    !viewAfter.action &&
+    !viewAfter.combat &&
+    !viewAfter.referendum
+  ) {
+    return []
+  }
+  return next
 }
 
 export function collectContextOmitNames(

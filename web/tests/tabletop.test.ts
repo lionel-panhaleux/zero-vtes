@@ -20,6 +20,7 @@ import {
   selectModePill,
   slotKey,
   stripRedundantNames,
+  updateActionCards,
 } from '../src/lib/game/interaction'
 import { computeBoardLayout, groupPermanents, HAND_DOCK_TOP_PAD } from '../src/lib/game/layout'
 import {
@@ -743,5 +744,127 @@ describe('engine log formatting and deckbuilder link detection', () => {
         effects: [{ kind: 'pool', n: -1, cost: true }],
       }).label,
     ).toBe('1 Pool → For')
+  })
+
+  it('preserves set_x text, host attachment fallback, and action cards', () => {
+    const fx = buildFivePlayerChaosFixture()
+    const equipped = fx.view.seats
+      .flatMap((s) => s.ready)
+      .find((m) => m.cards.length >= 2)!
+    const hostCopy = equipped.card.copy!
+    const att1 = equipped.cards[0]!.card.copy!
+    const att2 = equipped.cards[1]!.card.copy!
+
+    expect(
+      classifyCompactOption(
+        'Burn 1 card(s) at random from your hand and 0 pool',
+        { index: 1, kind: 'set_x', amount: 1 },
+      ).label,
+    ).toBe('Burn 1 card(s) at random from your hand and 0 pool')
+    expect(
+      classifyCompactOption('', { index: 2, kind: 'set_x', amount: 2 }).label,
+    ).toBe('X = 2')
+
+    const singleAttDec = {
+      ...fx.decision!,
+      window: 'action_block' as const,
+      options: [
+        { index: 0, kind: 'pass' as const },
+        {
+          index: 1,
+          kind: 'use_ability' as const,
+          card: { id: CARD_IDS.magnum, copy: att1 },
+          minion: hostCopy,
+          text: 'Use Feral Hound: +1 intercept',
+        },
+        {
+          index: 2,
+          kind: 'play' as const,
+          card: { id: CARD_IDS.freakDrive },
+          actor: hostCopy,
+        },
+      ],
+    }
+    const inter1 = computeInteraction(singleAttDec, fx.view, {})
+    const click1 = clickBoardCopy(singleAttDec, hostCopy, {}, inter1)
+    expect(click1.kind).toBe('submit')
+    if (click1.kind === 'submit') expect(click1.option.index).toBe(1)
+
+    const multiAttDec = {
+      ...singleAttDec,
+      options: [
+        ...singleAttDec.options,
+        {
+          index: 3,
+          kind: 'use_ability' as const,
+          card: { id: CARD_IDS.ivoryBow, copy: att2 },
+          minion: hostCopy,
+          text: 'Use Bowl of Convergence: +1 intercept',
+        },
+      ],
+    }
+    const inter2 = computeInteraction(multiAttDec, fx.view, {})
+    const click2 = clickBoardCopy(multiAttDec, hostCopy, {}, inter2)
+    expect(click2.kind).toBe('stage')
+    if (click2.kind === 'stage') {
+      const staged = computeInteraction(multiAttDec, fx.view, click2.stage)
+      expect(staged.step).toBe('mode')
+      expect(staged.modePills).toHaveLength(2)
+      const toggleOff = clickBoardCopy(
+        multiAttDec,
+        hostCopy,
+        click2.stage,
+        staged,
+      )
+      expect(toggleOff).toEqual({ kind: 'stage', stage: {} })
+    }
+
+    const upkeepDec = {
+      ...fx.decision!,
+      window: 'rider_terms' as const,
+      source: { id: CARD_IDS.dreams },
+      options: [
+        { index: 0, kind: 'burn_pool' as const, text: 'Burn 1 pool' },
+        { index: 1, kind: 'pass' as const, text: 'Burn Spectral Servitor' },
+      ],
+    }
+    const upkeepInter = computeInteraction(upkeepDec, fx.view, {})
+    expect(
+      getBoardCardChoices(upkeepDec, fx.view, upkeepInter).map((o) => o.index),
+    ).toEqual([0, 1])
+
+    const actionView = {
+      ...fx.view,
+      action: {
+        seat: 0,
+        acting: hostCopy,
+        kind: 'bleed' as const,
+        step: 'open' as const,
+        stealth: 1,
+        bleed: 1,
+        bleed_target: 1,
+      },
+    }
+    const played = updateActionCards(
+      [],
+      [
+        {
+          kind: 'decided',
+          decision: 50,
+          window: 'action_block',
+          seat: 3,
+          choice: { index: 1, kind: 'play', card: { id: CARD_IDS.deflection } },
+        },
+      ],
+      actionView,
+    )
+    expect(played).toEqual([{ key: 50, cardId: CARD_IDS.deflection, seat: 3 }])
+    const cleared = updateActionCards(
+      played,
+      [{ kind: 'action_ends', outcome: 'blocked' } as never],
+      actionView,
+    )
+    expect(cleared).toEqual([])
+    expect(updateActionCards(played, [], fx.view)).toEqual([])
   })
 })

@@ -66,6 +66,7 @@
   function handlePointerMove(ev: PointerEvent): void {
     if (!stackEl) return
     const rect = stackEl.getBoundingClientRect()
+    const x = ev.clientX - rect.left
     const y = ev.clientY - rect.top
     if (attCount > 0 && y >= 0 && y < attOffsetY) {
       const idx = Math.max(0, Math.min(attCount - 1, Math.floor(y / ATTACHMENT_STEP_PX)))
@@ -76,13 +77,24 @@
         lastHoveredKey = k
         onHoverAttachment(att)
       }
-    } else {
-      raisedAttIdx = null
-      const k = `m-${minion.card.copy ?? minion.name}`
-      if (lastHoveredKey !== k) {
-        lastHoveredKey = k
-        onHoverMinion(minion)
-      }
+      return
+    }
+    // Keep a raised attachment clickable across its upper body; drop once
+    // moving onto a locked wing or into the minion's lower half.
+    if (
+      raisedAttIdx != null &&
+      raisedAttIdx < attCount &&
+      x >= cardLeftPx &&
+      x <= cardLeftPx + cardWidth &&
+      y < attOffsetY + Math.round(cardHeight * 0.55)
+    ) {
+      return
+    }
+    raisedAttIdx = null
+    const k = `m-${minion.card.copy ?? minion.name}`
+    if (lastHoveredKey !== k) {
+      lastHoveredKey = k
+      onHoverMinion(minion)
     }
   }
 

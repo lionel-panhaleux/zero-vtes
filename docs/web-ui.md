@@ -209,9 +209,11 @@ Predator on RIGHT**.
 - **Real shingled minion attachments and smart title-strip z-order**:
   cards attached to a ready minion render as real shingled `Card` layers behind
   the minion (up to 3 visible cards plus a `+N` overflow badge opening the
-  attachments popover). Hovering any exposed title strip in a shingled stack
-  or attachment stack brings that card to the front; moving the pointer down
-  into the top card's vertical band immediately restores default z-order.
+  attachments popover). Hovering any exposed title strip raises that card to
+  the front (keeping raised attachments clickable across their upper half until
+  moving down into the minion's lower band), and clicking a host minion with no
+  own actions in the current window falls back to its usable attached abilities
+  (such as locking a retainer for intercept).
 - **Readable Uncontrolled / Torpor regions and direct Influence controls**:
   Self's Uncontrolled and Torpor tray tucks into the bottom-right corner
   (overlapping the empty half of Self's bottom badge strip at `~72%` of board
@@ -238,12 +240,15 @@ Predator on RIGHT**.
   `1 Pool → For/Against`). Loupe badges sit over the upper art (never covering
   the rules text) and show only gained titles/traits and live markers, omitting
   printed card text. Active resolving/played cards display on the center-right
-  cloth with their target/deflection seat and on-card choice buttons until
-  resolved, and blood/pool exchanges (`Vessel`, `Blood Doll`, etc.) render as
-  compact color-coded `Blood → Pool` / `Pool → Blood` pills matching Influence
-  tones. Incoming opponent plays hold briefly (`~240–250ms` per card/action
-  beat, `~85ms` for quick non-card steps, `0ms` for self plays; `Space` or
-  `Skip` flushes immediately).
+  cloth with their prompt line, target/deflection seat, and on-card choice
+  buttons (preserving descriptive `set_x` labels and substantive `pass`
+  alternatives such as `Burn Spectral Servitor`) until resolved, alongside
+  any reactions, modifiers, or combat cards played during the active action.
+  Blood/pool exchanges (`Vessel`, `Blood Doll`, etc.) render as compact
+  color-coded `Blood → Pool` / `Pool → Blood` pills matching Influence tones.
+  Incoming opponent plays hold briefly (`~240–250ms` per card/action beat,
+  `~85ms` for quick non-card steps, `0ms` for self plays; `Space` or `Skip`
+  flushes immediately).
 - **Compact flat smart-merged log**: stays flat (no collapsible trees), drops
   empty phase headers, merges consecutive transfers + pool ticks into one line,
   and collapses `influence_out` / `play` + `enters_play` pairs.
