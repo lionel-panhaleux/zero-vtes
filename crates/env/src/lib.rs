@@ -8,6 +8,7 @@
 pub mod bots;
 pub mod context;
 pub mod habits;
+pub mod mech;
 pub mod obs;
 pub mod politics;
 pub mod position;

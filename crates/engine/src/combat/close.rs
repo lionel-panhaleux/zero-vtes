@@ -62,6 +62,7 @@ impl Engine {
             // Everything indexed by side follows it.
             c.sides.swap(0, 1);
             c.anathema_seen.swap(0, 1);
+            c.start_blood.swap(0, 1);
             let flip = |i: &mut usize| *i = 1 - *i;
             c.last_maneuver.iter_mut().for_each(flip);
             c.last_press.iter_mut().for_each(flip);
@@ -561,10 +562,11 @@ impl Engine {
             self.note(CombatNote::Ends {
                 minions: c.sides.each_ref().map(|s| s.minion),
             });
-            for id in c.stand_ins {
+            for &id in &c.stand_ins {
                 self.burn_card_in_play(id);
             }
             self.persisted_to_torpor(c.sides.each_ref().map(|s| s.minion));
+            self.record_combat_outcome(&c);
         }
         self.state.leave_combat();
     }
@@ -702,6 +704,7 @@ impl Engine {
                 }
                 let (at_resolution, after_resolution, queued, yawp) =
                     (c.at_resolution, c.after_resolution, c.queued, c.yawp);
+                self.record_combat_outcome(c);
                 self.state.leave_combat();
                 let next = PsycheNext {
                     pair: [x, y],
@@ -740,6 +743,7 @@ impl Engine {
                 && !self.state.barred_from_new_combat(opposing)
             {
                 let at_resolution = c.at_resolution;
+                self.record_combat_outcome(c);
                 self.state.leave_combat();
                 self.settle_hand_rises();
                 self.state.minions[m.index()].locked = true;
@@ -792,6 +796,7 @@ impl Engine {
                     && !self.state.sworn_apart(m, opposing)
                     && !self.state.barred_from_new_combat(opposing)
                 {
+                    self.record_combat_outcome(c);
                     self.state.leave_combat();
                     self.settle_hand_rises();
                     let (x, y) = if i == 0 { (m, opposing) } else { (opposing, m) };
@@ -821,6 +826,7 @@ impl Engine {
                 && !self.state.barred_from_new_combat(opposing)
             {
                 let at_resolution = c.at_resolution;
+                self.record_combat_outcome(c);
                 self.state.leave_combat();
                 self.settle_hand_rises();
                 self.begin_combat(opposing, m, at_resolution);
@@ -1107,6 +1113,9 @@ impl Engine {
                     a.card_entered_play = true;
                 }
             }
+        }
+        if let Some(c) = &ended {
+            self.record_combat_outcome(c);
         }
         self.state.leave_combat();
         // Games of Instinct: after the combat (LSJ 20100324).

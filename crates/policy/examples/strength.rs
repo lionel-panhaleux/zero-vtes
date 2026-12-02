@@ -86,24 +86,38 @@ struct Player {
     net: Arc<Net>,
     rng: Rng,
     v: Variant,
+    h: Vec<f32>,
 }
 
 impl Agent for Player {
     fn decide(&mut self, e: &Engine, req: &DecisionRequest) -> usize {
-        if let Some(i) = politics::terms_choice(e, req) {
+        let terms = if self.net.coalition_politics {
+            politics::coalition_terms_choice(e, req)
+        } else {
+            politics::terms_choice(e, req)
+        };
+        if let Some(i) = terms {
             return i;
         }
         if let Some(i) = self.v.habits.and_then(|set| habits::choice(e, req, set)) {
             return i;
         }
-        let (mut logits, _) = self.net.forward(&obs::encode(e, req, self.net.version));
+        let (mut logits, _) = self.net.forward_with_state(
+            &obs::encode(e, req, self.net.version),
+            (!self.h.is_empty()).then_some(&mut self.h),
+        );
         for (l, o) in logits.iter_mut().zip(&req.options) {
             *l += self.v.nudges.bias(e, req, o);
             *l /= self.v.temperature;
         }
+        let pol = if self.net.coalition_politics {
+            politics::coalition_mask(e, req)
+        } else {
+            politics::mask(e, req)
+        };
         let masks = [
             zvtes_policy::reachable_blocks(e, req),
-            politics::mask(e, req),
+            pol,
             self.v.habits.and_then(|set| habits::mask(e, req, set)),
             self.v.chores.then(|| chores::mask(e, req)).flatten(),
         ];
@@ -159,6 +173,7 @@ fn play(path: &str, deals: u64, variant: Variant, t: u64, threads: u64) -> (u64,
                 net: net.clone(),
                 rng: Rng::new(game * 10 + s as u64),
                 v: if half(s) { variant } else { Variant::default() },
+                h: vec![0.0; net.gru_dim()],
             })
             .collect();
         let vps = loop {

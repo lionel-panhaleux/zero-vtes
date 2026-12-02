@@ -83,16 +83,22 @@ fn play(
     at: usize,
     seed: u64,
     agent: Seat,
+    search_a: usize,
 ) -> Vec<u32> {
     let seats: Vec<Deck> = picks.iter().map(|&d| decks[d]).collect();
     let mut e = Engine::with_decks(seed, &seats);
     e.time_limit = 75;
     let mut agents: Vec<NetAgent> = (0..4)
         .map(|s| {
-            agent(
+            let a = agent(
                 if s == at { nets[0] } else { nets[1] }.clone(),
                 seed * 10 + s as u64,
-            )
+            );
+            if s == at && search_a > 0 {
+                a.combat_search(search_a).search_parallel(false)
+            } else {
+                a
+            }
         })
         .collect();
     loop {
@@ -125,12 +131,28 @@ fn add(t: &mut Tally, d: usize, vps: &[u32], s: usize) {
 
 fn main() {
     let mut args = std::env::args().skip(1);
-    let usage = "usage: decks <A.zvp> <B.zvp> <games per measure> | decks --file <served.zvp> <games a deck>";
+    let usage = "usage: decks <A.zvp> <B.zvp> <games per measure> [--search K] [--served] | decks --file <served.zvp> <games a deck>";
     let (a, b) = (args.next().expect(usage), args.next().expect(usage));
     let games: u64 = args.next().and_then(|n| n.parse().ok()).expect(usage);
     if a == "--file" {
         return deck_file(&b, games);
     }
+    let mut search_a = 0usize;
+    let mut served = false;
+    while let Some(flag) = args.next() {
+        match flag.as_str() {
+            "--search" => {
+                search_a = args.next().and_then(|n| n.parse().ok()).expect(usage);
+            }
+            "--served" => served = true,
+            _ => panic!("{usage}"),
+        }
+    }
+    let agent: Seat = if served {
+        |net, seed| NETWORK.agent(net, seed)
+    } else {
+        NetAgent::new
+    };
     let decks = precons();
     let threads = 8u64;
     let (selfplay, versus) = std::thread::scope(|scope| {
@@ -146,13 +168,29 @@ fn main() {
                     let (mut selfplay, mut versus) = (Tally::new(), Tally::new());
                     for g in (t..games).step_by(threads as usize) {
                         let (picks, _) = table(&mut rng, decks, None);
-                        let vps = play([&na, &na], decks, &picks, 0, 20_000 + g, NetAgent::new);
+                        let vps = play(
+                            [&na, &na],
+                            decks,
+                            &picks,
+                            0,
+                            20_000 + g,
+                            agent,
+                            0,
+                        );
                         for (s, &d) in picks.iter().enumerate() {
                             add(&mut selfplay, d, &vps, s);
                         }
                         let d = (g as usize) % decks.len();
                         let (picks, at) = table(&mut rng, decks, Some(d));
-                        let vps = play([&na, &nb], decks, &picks, at, 40_000 + g, NetAgent::new);
+                        let vps = play(
+                            [&na, &nb],
+                            decks,
+                            &picks,
+                            at,
+                            40_000 + g,
+                            agent,
+                            search_a,
+                        );
                         add(&mut versus, d, &vps, at);
                     }
                     (selfplay, versus)
@@ -243,9 +281,15 @@ fn deck_file(path: &str, games: u64) {
                         // The table's draw apart from the game's shuffles.
                         let mut rng = Rng::new(1 << 40 | seed);
                         let (picks, at) = table(&mut rng, &decks, Some(decks.len() - 1));
-                        let vps = play([net, net], &decks, &picks, at, seed, |net, seed| {
-                            NETWORK.agent(net, seed)
-                        });
+                        let vps = play(
+                            [net, net],
+                            &decks,
+                            &picks,
+                            at,
+                            seed,
+                            |net, seed| NETWORK.agent(net, seed),
+                            0,
+                        );
                         let e = rows.entry(d).or_default();
                         e.0 += vps[at] as u64;
                         e.1 += won(&vps, at) as u64;

@@ -25,8 +25,7 @@ Four code bottlenecks drive those numbers:
    card types, costs, Discipline requirements/levels, clan/sect, printed stat
    modifiers, and AST mechanics; `with_deck` collapses remaining library/crypt
    tokens via an unweighted mean that washes out tactical card counts; human BC
-   (`89%` train vs. `52%` held-out) memorizes specific IDs. (Include vampire
-   `Minion::path` and a dedicated `Choice::FollowPath` kind here.)
+   (`89%` train vs. `52%` held-out) memorizes specific IDs.
 2. **Stateless Markovian policy** (`train/model.py`): `Policy.forward` carries
    no recurrent state across decisions, and `Engine::history` keeps only the
    last 32 *public* choices (omitting discards, tutors, bottomed cards, and
@@ -43,14 +42,16 @@ Four code bottlenecks drive those numbers:
 ## 2. Bot v2 architecture (`B1`–`B5` + `NashPG`)
 
 - **`B1` — Compositional Card & Vampire Encoder + Structured Deck Summary**:
-  compile-time ~64–96d mechanical feature vectors extracted directly from
-  `data/defs.json` (the canonical, schema-validated `CRYPT`/`LIBRARY` and
-  `DEFS`/`VAMPIRES`/`MERGED` AST export, schema in `data/defs.schema.json`,
-  carrying CardType, costs, Disciplines, clan/sect/path, title/votes, windows,
-  action kinds, stealth/intercept/bleed/vote/combat/bounce/wake/tutor bits),
-  combined as `Linear(mech) + SmallResidualEmbedding(vocab_id)` with 20–30% ID
-  dropout during training, plus role-bucketed remaining-deck counts replacing
-  `with_deck`'s flat mean.
+  compile-time 96d mechanical feature vectors extracted directly from the
+  engine's canonical `CRYPT`/`LIBRARY` and `CardDef`/`VampireDef` definitions
+  (`zvtes_env::mech::vocab_mech()`, the same definitions exported to
+  `data/defs.json`, carrying CardType, costs, Disciplines, clan/sect/path,
+  title/votes, windows, action kinds, stealth/intercept/bleed/vote/combat/
+  bounce/wake/tutor bits), combined as
+  `Linear(mech) + SmallResidualEmbedding(vocab_id)` with 20–30% card-only ID
+  dropout during training, plus copy-weighted role-bucketed remaining-deck
+  counts (`deck_mech`) replacing `with_deck`'s flat mean (`V5` adds
+  `Minion::path` and dedicated `Choice::FollowPath`).
 - **`B2` — Option-to-Hand/Board Cross-Attention + Combat Outcome Head**:
   replace the additive MLP scorer with a cross-attention layer where candidate
   options attend over `T_HAND` and board tokens, paired with a self-play
@@ -106,3 +107,53 @@ the `< €100` v2 bot must clear four benchmarks:
    Political decks at table parity (`0.22–0.25`).
 4. **Table etiquette**: consistently polices `2-VP` table leaders in
    referendums and lunges rather than kingmaking.
+
+## 5. Implementation and Stage 0 offline measurements
+
+All five architecture levers (`B1`–`B5`) are implemented across `crates/engine`,
+`crates/env`, `crates/policy`, `crates/py`, and `train/`, with pre-v2
+checkpoint resume parity (`remap_vocab` zero-inits new residual projections)
+and Rust/Python `.zvp` forward parity (`train/tests/test_export.py`):
+
+- **`B1`** (`--obs 5 --mech true --id-dropout 0.25`): `zvtes_env::mech`
+  compile-time 96d table folded into `Net.vocab` at `.zvp` load time, plus
+  copy-weighted `deck_mech` and `V5` `Minion::path` / `Choice::FollowPath`.
+- **`B2`** (`--cross-attn true --combat-aux-coef 0.25`): `OptAttn`
+  option-to-tokens cross-attention + 4-output combat outcome head supervised by
+  opt-in `Engine::combat_outcomes` (`GamePool(..., track_combat=True)`).
+- **`B3`** (`--gru true --bptt 16 --board-aux-coef 0.1`): per-seat `GRUCell`
+  episodic state (`Net::forward_with_state`, `NetAgent`, `humanset`,
+  `strength`, `assess`, `position`), truncated BPTT sub-chunked under
+  `attention_budget`, `STAR_FEATURES` in `context::names()`, and training-only
+  2-round `board_aux` regularizer (stripped on `.zvp` export).
+- **`B4`** (`--coalition-politics true`): `VOTE_LEDGER` in `context::names()`
+  (excluding cast votes and burned Edge during polling), `coalition_mask` /
+  `coalition_terms_choice` Pareto packages + `polices_table`, `.zvp` header
+  `coalition_politics 1`.
+- **`B5`** (`NetAgent::combat_search(k)`, `--search K` in `waste` / `decks`):
+  determinized combat micro-search in `crates/policy/src/search.rs` strictly
+  over `Engine::rollout_clone` (`legal_view`), opt-in (off on `NETWORK`).
+
+### Stage 0 offline & 0-training results (2026-12-02)
+
+1. **Human-winner BC generalization (`data/records`, 3 seeds, `d=64, L=2`,
+   6 epochs, 3,024 train / 496 val / 459 unseen-card decisions)**:
+   - `pre-B1` (tabular): val NLL `1.440 ± 0.052`, acc `50.9 ± 3.3%`
+     (unseen-card NLL `1.495 ± 0.057`, acc `48.8 ± 3.4%`).
+   - `B1` (`mech + id_dropout=0.25`): val NLL `1.258 ± 0.023` (`-0.182`),
+     acc `55.8 ± 1.0%` (`+4.9pp`); unseen NLL `1.304 ± 0.021` (`-0.191`),
+     acc `54.0 ± 1.1%` (`+5.2pp`).
+   - `B1+B2` (`+ cross-attention`): val NLL `1.229 ± 0.030`, acc `55.6 ± 2.7%`;
+     unseen NLL `1.273 ± 0.032`, acc `53.7 ± 2.9%`.
+   - `B1+B2+B3` (`+ GRU BPTT`): val NLL `1.224 ± 0.008` (`-0.216`),
+     acc `56.6 ± 0.6%` (`+5.7pp`); unseen NLL `1.272 ± 0.008` (`-0.223`),
+     acc `54.7 ± 0.6%` (`+5.9pp`).
+2. **0-training `B5` on `runs/served-p18.zvp` (`NETWORK` profile, `t=0.5` +
+   served nudges)**:
+   - `waste` (20 4p games, `--search 16` vs `0`): rush takedowns
+     `31% -> 49%` (`+18pp`), rusher self-loss `29% -> 9%` (`-20pp`), blocker
+     self-loss `19% -> 13%` (`-6pp`).
+   - `decks --served` (128 seats vs 3x `p18`, control `0.895 ± 0.249` VP):
+     `0.883 ± 0.255` overall with strong gains on Nosferatu (`0.29 -> 1.57`),
+     Banu Haqim (`0.86 -> 1.14`), and Tremere (`0.86 -> 1.14`), kept opt-in
+     pending Stage 0 M6 PPO ablations (`bench` 200-iter runs).

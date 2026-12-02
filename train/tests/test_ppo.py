@@ -275,7 +275,7 @@ def test_starts_from_the_human_wins_in_the_winners_seat(tmp_path):
     for name, game in (("won", a), ("lost", lost), ("held-a", c), ("held-b", d)):
         (harvest / f"{name}.json").write_text(json.dumps(game))
     small = dict(games=8, steps=160, iterations=1, epochs=1, minibatch=64, d=32, layers=1,
-                 eval_every=1, eval_games=4, device="cpu", best_seeds=1)
+                 eval_every=1, eval_games=4, device="cpu", best_seeds=1, seed=1)
     Trainer(Config(**{**small, "steps": 16}, out=str(tmp_path / "old"))).run()
     run = dict(league=True, opponents=str(tmp_path / "old" / "model.pt"), starts=str(harvest),
                start_tables=1.0, bc_held_games="held")
@@ -1004,3 +1004,108 @@ def test_decks_by_family_or_index():
     for bad in ("minis", "-1", str(len(zvtes_py.deck_names()))):
         with pytest.raises(ValueError):
             deck_list(bad)
+
+
+def test_b1_mech_trains_and_resumes_from_pre_b1(tmp_path):
+    """`B1` (`docs/bot-v2.md` §2): resuming a pre-B1 checkpoint with `--mech`
+    zero-inits `mech_proj` and `deck_mech`, and a `V5` PPO step updates both."""
+    base = dict(
+        games=4, steps=16, iterations=1, epochs=1, minibatch=32, d=32, layers=1,
+        eval_every=10, eval_games=4, device="cpu", best_seeds=1, critic_warmup=0,
+    )
+    Trainer(Config(**base, obs=3, mech=False, out=str(tmp_path / "pre"))).run()
+    # Resume pre-B1 into B1 (`mech=True`, `obs=5`, `id_dropout=0.25`).
+    b1 = Trainer(Config(
+        **{**base, "iterations": 2},
+        obs=5,
+        mech=True,
+        id_dropout=0.25,
+        resume=str(tmp_path / "pre" / "model.pt"),
+        out=str(tmp_path / "b1"),
+    ))
+    assert not b1.model.mech_proj.weight.any(), "resumed mech_proj starts at zero"
+    assert not b1.model.deck_mech.weight.any(), "resumed deck_mech starts at zero"
+    b1.run()
+    assert b1.model.mech_proj.weight.abs().sum() > 0, "mech_proj receives gradients"
+    assert b1.model.deck_mech.weight.abs().sum() > 0, "deck_mech receives gradients"
+
+
+def test_b2_cross_attn_resumes_identically_and_trains_combat_head(tmp_path):
+    """`B2` (`docs/bot-v2.md` §2): resuming pre-B2 into `--cross-attn` leaves
+    initial logits unchanged (zero `opt_out` and `combat_in`), and a PPO step
+    with rush/block decks collects combat outcomes and trains `combat_head`."""
+    base = dict(
+        games=8, steps=200, iterations=1, epochs=1, minibatch=64, d=32, layers=1,
+        eval_every=10, eval_games=4, device="cpu", best_seeds=1, critic_warmup=0,
+        decks="3,7,8,9",
+    )
+    pre = Trainer(Config(
+        **{**base, "steps": 16}, obs=5, mech=True, cross_attn=False, out=str(tmp_path / "pre")
+    ))
+    pre.run()
+    b2 = Trainer(Config(
+        **{**base, "iterations": 2},
+        obs=5,
+        mech=True,
+        cross_attn=True,
+        resume=str(tmp_path / "pre" / "model.pt"),
+        out=str(tmp_path / "b2"),
+    ))
+    assert not b2.model.opt_out.weight.any(), "resumed opt_out starts at zero"
+    assert not b2.model.combat_in.weight.any(), "resumed combat_in starts at zero"
+    obs = b2.pool.observe()
+    batch = batch_of(obs, "cpu")
+    with torch.no_grad():
+        l_pre, _ = forward(pre.model, batch)
+        l_b2, _ = forward(b2.model, batch)
+    torch.testing.assert_close(l_b2, l_pre, atol=1e-5, rtol=0.0)
+    b2.run()
+    assert b2.model.opt_out.weight.abs().sum() > 0, "opt_out receives gradients"
+    assert b2.model.combat_in.weight.abs().sum() > 0, "combat_in receives gradients"
+    row = json.loads((tmp_path / "b2" / "metrics.jsonl").read_text().splitlines()[-1])
+    assert row.get("combat_n", 0) > 0 and row.get("combat_loss", 0) > 0, f"no combat aux loss: {row}"
+
+
+def test_b3_gru_resumes_identically_and_trains_bptt(tmp_path):
+    """`B3` (`docs/bot-v2.md` §2): resuming pre-B3 into `--gru true` leaves
+    initial logits unchanged (zero `gru_out`), and full Bot v2 (`B1`+`B2`+`B3`+
+    `B4`) trains via truncated BPTT, updates GRU weights, and logs `board_loss`."""
+    base = dict(
+        games=8, steps=64, iterations=1, epochs=1, minibatch=64, d=32, layers=1,
+        eval_every=2, eval_games=4, device="cpu", best_seeds=1, critic_warmup=0,
+        decks="3,7,8,9",
+    )
+    pre = Trainer(Config(
+        **{**base, "steps": 16},
+        obs=5,
+        mech=True,
+        cross_attn=True,
+        gru=False,
+        out=str(tmp_path / "pre"),
+    ))
+    pre.run()
+    b3 = Trainer(Config(
+        **{**base, "iterations": 2},
+        obs=5,
+        mech=True,
+        cross_attn=True,
+        gru=True,
+        bptt=8,
+        coalition_politics=True,
+        resume=str(tmp_path / "pre" / "model.pt"),
+        out=str(tmp_path / "b3"),
+    ))
+    assert not b3.model.gru_out.weight.any(), "resumed gru_out starts at zero"
+    obs = b3.pool.observe()
+    batch = batch_of(obs, "cpu")
+    with torch.no_grad():
+        l_pre, v_pre = forward(pre.model, batch)
+        l_b3, v_b3 = forward(b3.model, batch)
+    torch.testing.assert_close(l_b3, l_pre, atol=1e-5, rtol=0.0)
+    torch.testing.assert_close(v_b3, v_pre, atol=1e-5, rtol=0.0)
+    w_before = b3.model.gru.weight_ih.detach().clone()
+    b3.run()
+    assert b3.model.gru_out.weight.abs().sum() > 0, "gru_out receives gradients"
+    assert not torch.equal(b3.model.gru.weight_ih, w_before), "GRUCell trains via BPTT"
+    row = json.loads((tmp_path / "b3" / "metrics.jsonl").read_text().splitlines()[-1])
+    assert row.get("board_loss", 0) > 0, f"expected board_aux loss in metrics: {row}"

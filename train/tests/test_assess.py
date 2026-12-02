@@ -56,6 +56,11 @@ def test_replay_decisions():
     probs, values = evaluate(policy, critic, decisions[:-1])
     assert [len(p) for p in probs] == [len(d["options"]) for d in decisions[:-1]]
     assert all(abs(p.sum() - 1) < 1e-4 for p in probs) and len(values) == len(probs)
+    # `B3` GRU policy threads per-seat hidden state sequentially in `evaluate`.
+    gru_policy = Policy(schema, d=32, layers=1, use_gru=True).eval()
+    g_probs, g_values = evaluate(gru_policy, critic, decisions[:-1])
+    assert [len(p) for p in g_probs] == [len(d["options"]) for d in decisions[:-1]]
+    assert all(abs(p.sum() - 1) < 1e-4 for p in g_probs) and len(g_values) == len(g_probs)
 
 
 def test_log_refused():

@@ -80,6 +80,7 @@ impl Engine {
     ) {
         let natural = [acting, opposing];
         let [first, second] = self.state.combat_order(acting, opposing);
+        let start_blood = [first, second].map(|m| self.state.minions[m.index()].blood);
         // "None of your minions enter combat" (rulebook "Withdrawing from
         // the Game").
         for m in [acting, opposing] {
@@ -192,6 +193,7 @@ impl Engine {
             .collect();
         self.combat = Some(CombatCtx {
             sides,
+            start_blood,
             ring,
             natural,
             anathema_seen,
@@ -377,7 +379,9 @@ impl Engine {
             (stay.round_maneuver, stay.round_maneuver_or_press) =
                 first_round_vs(st, stay.minion, m);
         }
-        c.anathema_seen[i] = self.state.minions[m.index()].blood;
+        let blood = self.state.minions[m.index()].blood;
+        c.anathema_seen[i] = blood;
+        c.start_blood[i] = blood;
         for n in &mut c.natural {
             if *n == old {
                 *n = m;

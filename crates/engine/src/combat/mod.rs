@@ -18,7 +18,7 @@ pub(crate) use ctx::{
     destruction_pending, going_down, going_to_torpor, played_tags, requires_any,
     resolve_damage_healing, resolve_life_damage,
 };
-pub use ctx::{CombatCtx, DamageShelf, Landed, Step};
+pub use ctx::{CombatCtx, CombatOutcome, DamageShelf, Landed, Step};
 pub use side::{Bank, CombatNote, Damage, Held, Range, Side, StrikeHit, StrikeUndo};
 
 /// The copies of Cleave on the strike's weapon this action.

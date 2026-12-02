@@ -95,10 +95,22 @@ pub enum Landed {
     Stun(MinionId),
 }
 
+/// Summary of a closed combat (`Engine::combat_outcomes`), untracked by
+/// `GameState` hashing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CombatOutcome {
+    pub combatants: [MinionId; 2],
+    pub blood_before: [u8; 2],
+    pub blood_after: [u8; 2],
+    pub down: [bool; 2],
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct CombatCtx {
     /// `sides[0]` is the acting minion's, `sides[1]` the opponent's.
     pub sides: [Side; 2],
+    /// Starting blood of `sides[0]` and `sides[1]` at `begin_combat`.
+    pub(crate) start_blood: [u8; 2],
     /// The Methuselahs in the game clockwise from the acting one, as the
     /// combat began (an ousted one dropped): every one is polled
     /// (`poll`), Martyr's Resilience's prevention in this order (rules-qa

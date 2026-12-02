@@ -94,11 +94,24 @@ class Config:
     distill_coef: float = 1.0
     d: int = 96
     layers: int = 2
+    # `B1` compositional card & vampire mechanical encoder + structured deck
+    # summary (`docs/bot-v2.md` §2).
+    mech: bool = False
+    id_dropout: float = 0.0
+    # `B2` option-to-tokens cross-attention + combat outcome auxiliary head.
+    cross_attn: bool = False
+    combat_aux_coef: float = 0.25
+    # `B3` per-seat GRU episodic memory (truncated BPTT) + 2-round
+    # board-advantage auxiliary head (never alters true VP/GW reward).
+    gru: bool = False
+    bptt: int = 16
+    board_aux_coef: float = 0.1
     # The observation the learner reads (`zvtes_env::obs::Version`): 2 adds
     # the ash heaps' contents and the last public choices; 3 reads the
     # same in ~40% fewer tokens (the deck pooled out of attention, others'
     # face-down vampires as counts) and the transfers left (owner,
-    # 2026-10-06: lighter training); 4 adds the cards revealed to all.
+    # 2026-10-06: lighter training); 4 adds the cards revealed to all; 5 adds
+    # `Minion::path` and dedicated `Choice::FollowPath` encoding (`Bot v2`).
     # Frozen networks read the one they were trained on (`obs` in their
     # config, else 1).
     obs: int = 3
@@ -106,6 +119,8 @@ class Config:
     # §11.2): referendum terms by rule, wrong-side votes masked; kept (owner,
     # 2026-11-09: no longer to be relaxed).
     politics: bool = True
+    # `B4` coalition-aware Pareto terms packages (`zvtes_env::politics`).
+    coalition_politics: bool = False
     # Network seats never decline a chore (`zvtes_policy::chores`; owner,
     # 2026-10-08: options "a human is allowed to forget … but it's never
     # good to do so"): the Edge's pool, a hunting ground's blood.
@@ -447,7 +462,7 @@ def batch_of(obs, device):
     return batch
 
 
-def forward(model, batch):
+def forward(model, batch, return_combat=False, h=None, return_h=False, return_board=False):
     return model(
         batch["tok_ids"],
         batch["tok_f"],
@@ -459,6 +474,10 @@ def forward(model, batch):
         batch["deck_f"],
         batch["deck_n"],
         batch["ctx"],
+        return_combat=return_combat,
+        h=h,
+        return_h=return_h,
+        return_board=return_board,
     )
 
 
@@ -512,16 +531,31 @@ def eval_tables(opponents, games):
 
 
 @torch.no_grad()
-def act(nets, obs, device, rng, temperature=None):
+def act(nets, obs, device, rng, temperature=None, h_state=None):
     """Sample every row's option from its network (`obs["agent"]` → `nets`),
     at its `temperature` ({agent: t}, 1 for one not named; after the nudges,
-    as `NetAgent`): actions, their log-probabilities and the values."""
+    as `NetAgent`): actions, their log-probabilities and the values. Updates
+    `h_state[(game_id, seat)]` in place for `B3` GRU networks."""
     b = len(obs["tok_n"])
     actions, logp, values = np.zeros(b, np.int64), np.zeros(b), np.zeros(b, np.float32)
     for agent in np.unique(obs["agent"]):
         idx = np.nonzero(obs["agent"] == agent)[0]
         part = shaped({k: obs[k] for k in (*FIELDS, "tok_n", "opt_n", "deck_n", "ctx")}, idx)
-        logits, v = forward(nets[int(agent)], batch_of(part, device))
+        net = nets[int(agent)]
+        if net.gru is not None and h_state is not None:
+            keys = [(int(obs["decision_key"][i, 0]), int(obs["seat"][i])) for i in idx]
+            h_in = np.zeros((len(part["tok_n"]), net.d), np.float32)
+            for k, key in enumerate(keys):
+                if key in h_state:
+                    h_in[k] = h_state[key]
+            logits, v, h_new = forward(
+                net, batch_of(part, device), h=torch.from_numpy(h_in).to(device), return_h=True
+            )
+            h_np = h_new[: len(idx)].float().cpu().numpy()
+            for k, key in enumerate(keys):
+                h_state[key] = h_np[k]
+        else:
+            logits, v = forward(net, batch_of(part, device))
         logits, v = logits[: len(idx), : obs["opt_ids"].shape[1]], v[: len(idx)]
         # The nudges: part of the distribution sampled and trained.
         logits = logits.float() + torch.from_numpy(obs["opt_bias"][idx]).to(logits.device)
@@ -783,7 +817,19 @@ class Trainer:
         self.schema = json.loads(zvtes_py.schema())
         torch.manual_seed(cfg.seed)
         self.rng = np.random.default_rng(cfg.seed)
-        model = Policy(self.schema, d=cfg.d, layers=cfg.layers).to(self.device)
+        self.vocab_mech = zvtes_py.vocab_mech()
+        vm = self.vocab_mech if cfg.mech else None
+        model = Policy(
+            self.schema,
+            d=cfg.d,
+            layers=cfg.layers,
+            vocab_mech=vm,
+            id_dropout=cfg.id_dropout,
+            cross_attn=cfg.cross_attn,
+            use_gru=cfg.gru,
+        ).to(self.device).eval()
+        self.combat_targets = {}
+        self.h_state = {}
         self.learner = Learner(0, model, cfg.lr)
         self.model = model
         self.start = 1
@@ -805,7 +851,19 @@ class Trainer:
             tc = taught.get("config", {})
             if tc.get("obs", 1) != cfg.obs:
                 raise ValueError(f"{cfg.teacher}: trained on observation {tc.get('obs', 1)}, not {cfg.obs}")
-            self.teacher = Policy(self.schema, d=tc.get("d", 96), layers=tc.get("layers", 2)).to(self.device)
+            tvm = self.vocab_mech if (tc.get("mech") or "mech_proj.weight" in taught["model"]) else None
+            tca = bool(tc.get("cross_attn") or "opt_q.weight" in taught["model"])
+            tug = bool(tc.get("gru") or "gru.weight_ih" in taught["model"])
+            if tug:
+                raise ValueError(f"{cfg.teacher}: GRU teacher distillation is not supported")
+            self.teacher = Policy(
+                self.schema,
+                d=tc.get("d", 96),
+                layers=tc.get("layers", 2),
+                vocab_mech=tvm,
+                cross_attn=tca,
+                use_gru=False,
+            ).to(self.device)
             self.teacher.load_state_dict(
                 remap_vocab(taught["model"], taught.get("vocab", self.vocab), self.vocab, self.teacher.state_dict())
             )
@@ -814,7 +872,7 @@ class Trainer:
         if cfg.shaping.endswith(".pt"):
             if not cfg.critic:
                 raise ValueError("--shaping with a value network needs --critic (its tokens)")
-            net, fitted = load_value(cfg.shaping, self.schema, self.vocab)
+            net, fitted = load_value(cfg.shaping, self.schema, self.vocab, vocab_mech=self.vocab_mech)
             if fitted.get("gw_weight") != cfg.gw_weight:
                 raise ValueError(f"{cfg.shaping}: fitted at --gw-weight {fitted.get('gw_weight')}")
             self.phi_net = net.to(self.device)
@@ -829,7 +887,9 @@ class Trainer:
         self.critic = None
         self.warmup = 0
         if cfg.critic:
-            self.critic = Critic(self.schema, d=cfg.d, layers=cfg.layers).to(self.device)
+            self.critic = Critic(
+                self.schema, d=cfg.d, layers=cfg.layers, vocab_mech=vm, id_dropout=cfg.id_dropout
+            ).to(self.device).eval()
             if "critic" in saved:
                 old = saved.get("vocab", self.vocab)
                 self.critic.load_state_dict(
@@ -886,9 +946,14 @@ class Trainer:
             self.league = League(cfg, self.rng, self.out)
             if cfg.opponents:
                 self.league.load_opponents(
-                    lambda c: Policy(self.schema, d=c.get("d", 96), layers=c.get("layers", 2)).to(
-                        self.device
-                    ),
+                    lambda c: Policy(
+                        self.schema,
+                        d=c.get("d", 96),
+                        layers=c.get("layers", 2),
+                        vocab_mech=self.vocab_mech if c.get("mech") else None,
+                        cross_attn=bool(c.get("cross_attn", False)),
+                        use_gru=bool(c.get("gru", False)),
+                    ).to(self.device),
                     self.vocab,
                     self.device,
                 )
@@ -994,9 +1059,11 @@ class Trainer:
             legacy=self.legacy,
             net_obs=self.net_obs,
             politics=cfg.politics,
+            coalition_politics=cfg.coalition_politics,
             chores=cfg.chores,
             replays=[text for _, text, _ in self.starts],
             habits=cfg.habits,
+            track_combat=cfg.cross_attn,
         )
         if self.starts:
             readable = dict(zip((p.name for p, _, _ in self.starts), self.pool.starts))
@@ -1071,7 +1138,17 @@ class Trainer:
         self.pool.queue([self.spec() for _ in range(self.cfg.games)])
         for _ in range(self.cfg.steps):
             obs = self.pool.observe()
-            actions, logp, values = act(self.nets(), obs, self.device, self.rng, self.temperatures(False))
+            # Snapshot pre-step h before act mutates h_state.
+            h_before = {}
+            if self.cfg.gru:
+                for i in range(len(obs["tok_n"])):
+                    lr = by_agent.get(int(obs["agent"][i]))
+                    if lr is not None and lr.model.gru is not None:
+                        hk = (int(obs["decision_key"][i, 0]), int(obs["seat"][i]))
+                        h_before[i] = self.h_state.get(hk, np.zeros(lr.model.d, np.float32)).copy()
+            actions, logp, values = act(
+                self.nets(), obs, self.device, self.rng, self.temperatures(False), self.h_state
+            )
             if self.critic is not None:
                 values = self.critic_values(obs, values)
             phi = self.potentials(obs)
@@ -1080,8 +1157,15 @@ class Trainer:
                 if learner is None:
                     continue
                 chain = learner.chains.setdefault((i, int(obs["seat"][i])), [])
-                step(chain, [row, int(actions[i]), float(logp[i]), float(values[i]), 0.0, False, float(phi[i])], self.cfg)
+                dkey = (int(obs["decision_key"][i, 0]), int(obs["seat"][i]), int(obs["decision_key"][i, 1]))
+                step(
+                    chain,
+                    [row, int(actions[i]), float(logp[i]), float(values[i]), 0.0, False, float(phi[i]), dkey, h_before.get(i)],
+                    self.cfg,
+                )
             for ep in self.pool.act(actions.tolist()):
+                for s in range(len(ep["seats"])):
+                    self.h_state.pop((ep["game"], s), None)
                 if "panic" in ep:
                     # An engine bug (named on stderr): the game's chains
                     # are dropped, not rewarded.
@@ -1104,17 +1188,25 @@ class Trainer:
                     if chain:
                         end(chain, float(r[s]), self.cfg)
                         closed[learner.agent].append(chain)
+        for key, out_vec in self.pool.take_combat_outcomes():
+            self.combat_targets[key] = np.asarray(out_vec, np.float32)
         samples = {}
         for learner in self.learners():
+            use_gru = learner.model.gru is not None
             out = []
             for chain in closed[learner.agent]:
-                out += self.advantages(chain, bootstrap=None)
+                steps_out = self.advantages(chain, bootstrap=None, complete=True)
+                out += self.bptt_segments(steps_out) if use_gru else steps_out
             # Open chains: the last decision bootstraps the others and waits.
             for key, chain in list(learner.chains.items()):
                 if len(chain) > 1:
-                    out += self.advantages(chain[:-1], bootstrap=chain[-1][3])
+                    steps_out = self.advantages(chain[:-1], bootstrap=chain[-1][3], complete=False)
+                    out += self.bptt_segments(steps_out) if use_gru else steps_out
                     learner.chains[key] = [chain[-1]]
             samples[learner.agent] = out
+        # Prune stale combat targets for games no longer in any open chain.
+        live_keys = {(t[7][0], t[7][2]) for lr in self.learners() for ch in lr.chains.values() for t in ch}
+        self.combat_targets = {k: v for k, v in self.combat_targets.items() if k in live_keys}
         return samples, stats
 
     def shaping_state(self):
@@ -1152,17 +1244,57 @@ class Trainer:
             values[idx] = (net or self.critic)(*args).cpu().numpy()[: len(idx)]
         return values
 
-    def advantages(self, chain, bootstrap):
+    def board_score(self, row):
+        """Public board-advantage scalar from `row[CTX]` for the `B3`
+        auxiliary 2-round delta target (never alters true VP/GW PPO reward)."""
+        ctx = row[CTX]
+        if ctx is None:
+            return 0.0
+        s = self.schema["ctx_slots"]
+        pool_me = float(ctx[1 * s]) * 30.0
+        prey_k = next((k for k in range(1, s) if ctx[k] > 0.5 and ctx[2 * s + k] < 0.5), None)
+        pool_prey = float(ctx[1 * s + prey_k]) * 30.0 if prey_k is not None else 0.0
+        vps_me = float(ctx[3 * s]) * 10.0
+        blood_me = float(ctx[6 * s]) * 20.0
+        return (2.0 * pool_me + blood_me - pool_prey + 20.0 * vps_me) / 40.0
+
+    def advantages(self, chain, bootstrap, complete=True):
         cfg, out, gae = self.cfg, [], 0.0
         next_value = bootstrap if bootstrap is not None else 0.0
-        for row, a, logp, v, r, done, _ in reversed(chain):
+        scores_b = [self.board_score(t[0]) for t in chain] if cfg.gru else None
+        n = len(chain)
+        for idx in range(n - 1, -1, -1):
+            row, a, logp, v, r, done, _, dkey, h_before = chain[idx]
             if done:
                 next_value, gae = 0.0, 0.0
             delta = r + cfg.gamma * next_value - v
             gae = delta + cfg.gamma * cfg.lam * gae
-            out.append((row, a, logp, gae, gae + v))
+            board_tgt = None
+            if scores_b is not None:
+                horizon = idx + 20
+                if horizon < n:
+                    board_tgt = float(scores_b[horizon] - scores_b[idx])
+                elif complete:
+                    board_tgt = float(scores_b[-1] - scores_b[idx])
+            out.append(
+                (row, a, logp, gae, gae + v, self.combat_targets.pop((dkey[0], dkey[2]), None), board_tgt, h_before)
+            )
             next_value = v
+        out.reverse()
         return out
+
+    def bptt_segments(self, steps_out):
+        """Slice chronological chain steps into truncated BPTT segments
+        `(seg_steps, h0)` of length at most `cfg.bptt`."""
+        k = max(1, self.cfg.bptt)
+        segs = []
+        for i in range(0, len(steps_out), k):
+            part = steps_out[i : i + k]
+            h0 = part[0][7]
+            if h0 is None:
+                h0 = np.zeros(self.cfg.d, np.float32)
+            segs.append((part, h0))
+        return segs
 
     def minibatches(self, samples):
         """An epoch's minibatches, bucketed by length: a random order cut
@@ -1201,11 +1333,15 @@ class Trainer:
         cfg = self.cfg
         if not samples:
             return {}
+        if learner.model.gru is not None:
+            return self.update_gru(learner, samples)
         adv = np.array([s[3] for s in samples], np.float32)
         adv = (adv - adv.mean()) / (adv.std() + 1e-8)
-        losses, bc = [], []
+        losses, bc, combat_losses = [], [], []
+        combat_n = 0
         critic = self.critic is not None and learner.agent == 0
         warming = critic and self.warmup > 0
+        use_combat = learner.model.opt_q is not None and not warming and cfg.combat_aux_coef > 0
         for _ in range(cfg.epochs):
             for idx in self.minibatches(samples):
                 learner.opt.zero_grad()
@@ -1218,7 +1354,11 @@ class Trainer:
                     w = len(part) / len(idx)
                     rows = [samples[i][0] for i in part]
                     batch = collate(rows, self.device)
-                    logits, values = forward(learner.model, batch)
+                    if use_combat:
+                        logits, values, combat_pred = forward(learner.model, batch, return_combat=True)
+                    else:
+                        logits, values = forward(learner.model, batch)
+                        combat_pred = None
                     bias = collate_bias(rows, logits.shape[1], self.device)
                     logits = logits.float() + bias
                     if critic:
@@ -1241,6 +1381,18 @@ class Trainer:
                     else:
                         pg = -torch.min(ratio * ad, ratio.clamp(1 - cfg.clip, 1 + cfg.clip) * ad).mean()
                         loss = pg + cfg.value_coef * vf - self.entropy_coef * ent
+                    if combat_pred is not None:
+                        ci = [k for k, i in enumerate(part) if samples[i][5] is not None]
+                        if ci:
+                            pred = combat_pred[ci, a[ci]]
+                            tgt = torch.from_numpy(np.stack([samples[part[k]][5] for k in ci])).to(self.device)
+                            closs = (
+                                torch.nn.functional.binary_cross_entropy_with_logits(pred[:, :2], tgt[:, :2])
+                                + torch.nn.functional.smooth_l1_loss(pred[:, 2:], tgt[:, 2:])
+                            )
+                            loss = loss + cfg.combat_aux_coef * closs
+                            combat_losses.append(closs.item())
+                            combat_n += len(ci)
                     if warming:
                         loss = cfg.value_coef * vf
                     (w * loss).backward()
@@ -1271,6 +1423,163 @@ class Trainer:
         out = {"distill" if self.teacher is not None else "pg": pg, "vf": vf, "entropy": ent, "kl": last[3], "clipfrac": last[4]}
         if bc:
             out["bc_nll"] = float(np.mean(bc))
+        if combat_losses:
+            out["combat_loss"] = float(np.mean(combat_losses))
+            out["combat_n"] = combat_n
+        return out
+
+    def update_gru(self, learner, segments):
+        """Truncated BPTT PPO update over contiguous per-seat segments
+        `(seg_steps, h0)` (`B3`), sub-chunked under `attention_budget`."""
+        cfg = self.cfg
+        all_adv = np.array([s[3] for seg, _ in segments for s in seg], np.float32)
+        mean_a, std_a = float(all_adv.mean()), float(all_adv.std()) + 1e-8
+        losses, bc, combat_losses, board_losses = [], [], [], []
+        combat_n = 0
+        critic = self.critic is not None and learner.agent == 0
+        warming = critic and self.warmup > 0
+        use_combat = learner.model.opt_q is not None and not warming and cfg.combat_aux_coef > 0
+        use_board = learner.model.board_aux is not None and not warming and cfg.board_aux_coef > 0
+        mb_segs = max(1, cfg.minibatch // max(1, cfg.bptt))
+        for _ in range(cfg.epochs):
+            order = self.rng.permutation(len(segments))
+            for k in range(0, len(order), mb_segs):
+                batch_segs = [segments[i] for i in order[k : k + mb_segs]]
+                total_steps = sum(len(seg) for seg, _ in batch_segs)
+                learner.opt.zero_grad()
+                if critic:
+                    self.critic_opt.zero_grad()
+                totals = np.zeros(5)
+                # During critic warmup, skip policy forward/BPTT completely.
+                if warming:
+                    flat = [s for seg, _ in batch_segs for s in seg]
+                    for part_i in self.chunks(flat, list(range(len(flat)))):
+                        w = len(part_i) / total_steps
+                        rows_p = [flat[i][0] for i in part_i]
+                        values = self.critic(*collate_critic(rows_p, self.device))
+                        ret = torch.tensor([flat[i][4] for i in part_i], device=self.device)
+                        vf = ((values - ret) ** 2).mean()
+                        (w * cfg.value_coef * vf).backward()
+                        totals += w * np.array([0.0, vf.item(), 0.0, 0.0, 0.0])
+                    torch.nn.utils.clip_grad_norm_(self.critic.parameters(), 1.0)
+                    self.critic_opt.step()
+                    losses.append(totals)
+                    continue
+                # Sub-chunk segments under `attention_budget` (halving sizes)
+                # so BPTT autograd stays bounded on MPS and GPU alike.
+                width = C_TOK if batch_segs[0][0][0][0][C_TOK] is not None else TOK
+                max_tok = bucket(max(s[0][width].shape[0] for seg, _ in batch_segs for s in seg), TOKENS)
+                max_l = max(len(seg) for seg, _ in batch_segs)
+                csize = len(batch_segs)
+                while csize > 1 and csize * max_l * max_tok * max_tok > cfg.attention_budget:
+                    csize = -(-csize // 2)
+                for cs in range(0, len(batch_segs), csize):
+                    sub_segs = batch_segs[cs : cs + csize]
+                    h_list = [torch.from_numpy(h0).to(self.device) for _, h0 in sub_segs]
+                    sub_len = max(len(seg) for seg, _ in sub_segs)
+                    chunk_loss = None
+                    for t in range(sub_len):
+                        act_i = [j for j, (seg, _) in enumerate(sub_segs) if t < len(seg)]
+                        step_items = [sub_segs[j][0][t] for j in act_i]
+                        rows_t = [s[0] for s in step_items]
+                        batch_t = collate(rows_t, self.device)
+                        h_in = torch.stack([h_list[j] for j in act_i], dim=0)
+                        res = forward(
+                            learner.model,
+                            batch_t,
+                            return_combat=use_combat,
+                            h=h_in,
+                            return_h=True,
+                            return_board=use_board,
+                        )
+                        idx_r = 2
+                        logits, values = res[0], res[1]
+                        combat_pred = res[idx_r] if use_combat else None
+                        if use_combat:
+                            idx_r += 1
+                        h_next = res[idx_r]
+                        idx_r += 1
+                        board_pred = res[idx_r] if use_board else None
+                        for pos, j in enumerate(act_i):
+                            h_list[j] = h_next[pos]
+                        bias = collate_bias(rows_t, logits.shape[1], self.device)
+                        logits = logits.float() + bias
+                        if critic:
+                            values = self.critic(*collate_critic(rows_t, self.device))
+                        logp_all = torch.log_softmax(logits, -1)
+                        a = torch.tensor([s[1] for s in step_items], device=self.device)
+                        logp = logp_all.gather(1, a[:, None]).squeeze(1)
+                        old = torch.tensor([s[2] for s in step_items], device=self.device)
+                        ad = torch.tensor([(s[3] - mean_a) / std_a for s in step_items], device=self.device)
+                        ret = torch.tensor([s[4] for s in step_items], device=self.device)
+                        ratio = torch.exp(logp - old)
+                        vf = ((values - ret) ** 2).mean()
+                        ent = -(logp_all.exp() * logp_all).sum(-1).mean()
+                        if self.teacher is not None:
+                            with torch.no_grad():
+                                t_lp = torch.log_softmax(forward(self.teacher, batch_t)[0].float() + bias, -1)
+                            pg = cfg.distill_coef * (t_lp.exp() * (t_lp - logp_all)).sum(-1).mean()
+                            step_loss = pg + cfg.value_coef * vf
+                        else:
+                            pg = -torch.min(ratio * ad, ratio.clamp(1 - cfg.clip, 1 + cfg.clip) * ad).mean()
+                            step_loss = pg + cfg.value_coef * vf - self.entropy_coef * ent
+                        if combat_pred is not None:
+                            ci = [pos for pos, s in enumerate(step_items) if s[5] is not None]
+                            if ci:
+                                pred = combat_pred[ci, a[ci]]
+                                tgt = torch.from_numpy(np.stack([step_items[pos][5] for pos in ci])).to(self.device)
+                                closs = (
+                                    torch.nn.functional.binary_cross_entropy_with_logits(pred[:, :2], tgt[:, :2])
+                                    + torch.nn.functional.smooth_l1_loss(pred[:, 2:], tgt[:, 2:])
+                                )
+                                step_loss = step_loss + cfg.combat_aux_coef * closs
+                                combat_losses.append(closs.item())
+                                combat_n += len(ci)
+                        if board_pred is not None:
+                            bi = [pos for pos, s in enumerate(step_items) if s[6] is not None]
+                            if bi:
+                                btgt = torch.tensor(
+                                    [step_items[pos][6] for pos in bi], dtype=torch.float32, device=self.device
+                                )
+                                bloss = torch.nn.functional.smooth_l1_loss(board_pred[bi], btgt)
+                                step_loss = step_loss + cfg.board_aux_coef * bloss
+                                board_losses.append(bloss.item())
+                        w = len(act_i) / total_steps
+                        chunk_loss = (w * step_loss) if chunk_loss is None else (chunk_loss + w * step_loss)
+                        with torch.no_grad():
+                            kl = ((ratio - 1) - (logp - old)).mean()
+                            clipped = ((ratio - 1).abs() > cfg.clip).float().mean()
+                        totals += w * np.array([pg.item(), vf.item(), ent.item(), kl.item(), clipped.item()])
+                    chunk_loss.backward()
+                if self.bc and learner.agent == 0 and len(losses) % cfg.bc_every == 0:
+                    pick = self.rng.choice(
+                        len(self.bc), min(cfg.bc_batch, len(self.bc)), replace=False, p=self.bc_p
+                    )
+                    nll, _ = self.imitation_loss(learner.model, [self.bc[i] for i in pick])
+                    (cfg.bc_every * cfg.bc_coef * nll).backward()
+                    bc.append(nll.item())
+                torch.nn.utils.clip_grad_norm_(learner.model.parameters(), 1.0)
+                learner.opt.step()
+                if critic:
+                    torch.nn.utils.clip_grad_norm_(self.critic.parameters(), 1.0)
+                    self.critic_opt.step()
+                losses.append(totals)
+        pg, vf, ent, kl, clipfrac = np.mean(losses, 0)
+        last = np.mean(losses[-max(1, len(losses) // cfg.epochs) :], 0)
+        out = {
+            "distill" if self.teacher is not None else "pg": pg,
+            "vf": vf,
+            "entropy": ent,
+            "kl": last[3],
+            "clipfrac": last[4],
+        }
+        if bc:
+            out["bc_nll"] = float(np.mean(bc))
+        if combat_losses:
+            out["combat_loss"] = float(np.mean(combat_losses))
+            out["combat_n"] = combat_n
+        if board_losses:
+            out["board_loss"] = float(np.mean(board_losses))
         return out
 
     def imitation_loss(self, model, pairs):
@@ -1346,6 +1655,7 @@ class Trainer:
             legacy=self.legacy,
             net_obs=self.net_obs,
             politics=self.cfg.politics,
+            coalition_politics=self.cfg.coalition_politics,
             chores=self.cfg.chores,
             replays=list(replays),
             habits=self.cfg.habits,
@@ -1360,11 +1670,14 @@ class Trainer:
         rng = np.random.default_rng(seed)
         vps, wins, done, truncated = [], 0, 0, 0
         by_start = {}
+        eval_h = {}
         # The queued tables are games 0..games-1; later ones (the default
         # table, once the queue runs out) are not counted.
         while done < games:
-            actions, _, _ = act(self.nets(), pool.observe(), self.device, rng, self.temperatures(True))
+            actions, _, _ = act(self.nets(), pool.observe(), self.device, rng, self.temperatures(True), eval_h)
             for ep in pool.act(actions.tolist()):
+                for s in range(len(ep["seats"])):
+                    eval_h.pop((ep["game"], s), None)
                 if ep["game"] >= games:
                     continue
                 done += 1
@@ -1442,10 +1755,14 @@ class Trainer:
             metrics = {}
             for learner in self.learners():
                 learner.model.train()
+                if learner.agent == 0 and self.critic is not None:
+                    self.critic.train()
                 m = self.update(learner, samples[learner.agent])
                 prefix = "" if learner.agent == 0 else "exploiter_"
                 metrics.update({prefix + k: v for k, v in m.items()})
                 learner.model.eval()
+                if learner.agent == 0 and self.critic is not None:
+                    self.critic.eval()
             self.release()
             if self.bc:
                 metrics.update(self.imitation_check())
@@ -1457,9 +1774,14 @@ class Trainer:
                 self.entropy_coef *= cfg.entropy_step if up else 1 / cfg.entropy_step
                 self.entropy_coef = min(max(self.entropy_coef, 1e-3), 0.2)
             stats["turns"] = round(stats["turns"] / max(stats["episodes"], 1), 1)
+            n_samples = (
+                sum(len(seg) for seg, _ in samples[0])
+                if self.model.gru is not None
+                else len(samples[0])
+            )
             row = {
                 "iteration": it,
-                "samples": len(samples[0]),
+                "samples": n_samples,
                 "rollout_s": round(t1 - t0, 2),
                 "update_s": round(t2 - t1, 2),
                 "lr": float(f"{lr:.3g}"),

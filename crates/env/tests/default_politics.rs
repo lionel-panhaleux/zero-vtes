@@ -11,7 +11,7 @@ use zvtes::game::{Engine, Step};
 use zvtes::ids::{MinionId, SeatId};
 use zvtes::library::LIBRARY;
 use zvtes::state::CardId;
-use zvtes_env::politics::{mask, terms_choice};
+use zvtes_env::politics::{coalition_mask, coalition_terms_choice, mask, terms_choice};
 
 const POLITICS: &[&str] = &[
     "Parity Shift",
@@ -341,4 +341,111 @@ fn referendums_by_rule_in_random_games() {
     assert!(all.removal > 0, "no banishment or expulsion");
     assert!(all.title > 0, "no title");
     assert!(all.boon > 0, "no Consanguineous Boon");
+}
+
+#[test]
+fn b4_polices_kingmaking_oust_and_offers_pareto_packages() {
+    use zvtes::state::{find_card, find_library};
+    let mut e = Engine::bare(4);
+    let caller = e.add_minion(SeatId(0), find_card("Stanislava"), 11, false);
+    let _spare = e.add_minion(SeatId(0), find_card("Madison"), 6, false);
+    let _p1 = e.add_minion(SeatId(1), find_card("Donny Kowalczyk"), 4, false);
+    let s2 = e.add_minion(SeatId(2), find_card("Anneke"), 10, false);
+    let _p3 = e.add_minion(SeatId(3), find_card("Malachi"), 4, false);
+    // Seat 0 has 1 VP; ousting prey (seat 1, pool 3) reaches 2 VPs.
+    e.state.seats[0].half_vps = 2;
+    e.state.seats[1].pool = 3;
+    let krc = find_library("Kine Resources Contested");
+    e.state.seats[0].hand.push(krc);
+    e.state.seats[0].library.extend([krc; 7]);
+
+    let mut saw_pareto = false;
+    let mut saw_policed = false;
+    loop {
+        let req = match e.run() {
+            Step::Over(_) => break,
+            Step::Decision(r) => r,
+        };
+        if req.window == WindowLabel::MinionPhase && req.seat == SeatId(0) {
+            if let Some(i) = req
+                .options
+                .iter()
+                .position(|c| matches!(c, Choice::Play { actor: Some(m), .. } if *m == caller))
+            {
+                e.choose(i);
+                continue;
+            }
+            break;
+        }
+        if req.window == WindowLabel::ReferendumTerms && req.seat == SeatId(0) {
+            assert!(
+                coalition_terms_choice(&e, &req).is_none(),
+                "KRC allocation is left to policy under coalition politics"
+            );
+            let m = coalition_mask(&e, &req).expect("Pareto mask on KRC");
+            let allowed: Vec<Choice> = req
+                .options
+                .iter()
+                .zip(&m)
+                .filter_map(|(&c, &ok)| ok.then_some(c))
+                .collect();
+            if allowed
+                .iter()
+                .any(|c| matches!(c, Choice::AllocateTo { seat, .. } if *seat == SeatId(1)))
+            {
+                saw_pareto = true;
+                // KRC caps one seat at 3 (min_seats: 2): allows 0, 2, or 3.
+                assert!(allowed.len() <= 3, "Pareto options on prey: {allowed:?}");
+                let pick = req
+                    .options
+                    .iter()
+                    .position(|c| {
+                        *c == Choice::AllocateTo {
+                            seat: SeatId(1),
+                            n: 3,
+                        }
+                    })
+                    .unwrap();
+                e.choose(pick);
+                continue;
+            }
+            // Give 0 to self, 1 to predator so KRC burns 3 on prey (oust!).
+            let pick = req
+                .options
+                .iter()
+                .position(|c| matches!(c, Choice::AllocateTo { seat, n } if (*seat == SeatId(3) && *n == 1) || (*seat != SeatId(3) && *n == 0)))
+                .unwrap_or_else(|| m.iter().position(|&ok| ok).unwrap());
+            e.choose(pick);
+            continue;
+        }
+        if req.window == WindowLabel::ReferendumPolling && req.seat == SeatId(2) {
+            // Default `mask` leaves the 0-stake seat unmasked; `coalition_mask`
+            // polices Seat 0's 2-VP kingmaking oust.
+            assert!(
+                mask(&e, &req).is_none(),
+                "pre-B4 mask must stay unchanged for 0-stake seats"
+            );
+            let m = coalition_mask(&e, &req).expect("cross-table seat polices kingmaking oust");
+            for (o, &ok) in req.options.iter().zip(&m) {
+                if let Choice::CastVotes { minion, favor } = *o {
+                    if minion == s2 {
+                        assert_eq!(
+                            ok, !favor,
+                            "cross-table seat must vote against kingmaking oust"
+                        );
+                        saw_policed = true;
+                    }
+                }
+            }
+            break;
+        }
+        let pass = req
+            .options
+            .iter()
+            .position(|c| matches!(c, Choice::Pass))
+            .unwrap_or(0);
+        e.choose(pass);
+    }
+    assert!(saw_pareto, "tested coalition Pareto terms mask");
+    assert!(saw_policed, "tested cross-table VP-leader policing");
 }

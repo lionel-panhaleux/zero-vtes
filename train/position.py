@@ -47,6 +47,7 @@ def trained_pool(cfg, games, seats, seed, budget):
         critic=True,
         obs=cfg.get("obs", 1),
         politics=cfg.get("politics", Config.politics),
+        coalition_politics=cfg.get("coalition_politics", Config.coalition_politics),
         chores=cfg.get("chores", Config.chores),
     )
     settings = SimpleNamespace(**dataclasses.asdict(Config()) | cfg)
@@ -91,11 +92,12 @@ def play(policy, critic, cfg, games, seats, seed, device, budget=20_000, paralle
     # Its own stream: the draws leave the games as they are without `keep`.
     sample = np.random.default_rng(seed + 1)
     open_rows = {}
+    h_state = {}
     left = games
     while left:
         obs = pool.observe()
         feats = pool.positions()
-        actions, *_ = act({0: policy}, obs, device, rng)
+        actions, *_ = act({0: policy}, obs, device, rng, h_state=h_state)
         idx = np.arange(len(obs["tok_n"]))
         if keep is not None:
             idx = idx[sample.random(len(idx)) < keep]
@@ -108,6 +110,8 @@ def play(policy, critic, cfg, games, seats, seed, device, budget=20_000, paralle
                 inputs = critic_row(obs, i) if keep is not None else None
                 open_rows.setdefault(i, []).append((int(obs["seat"][i]), feats[i], float(values[j]), inputs))
         for ep in pool.act(actions.tolist()):
+            for s in range(len(ep["seats"])):
+                h_state.pop((ep["game"], s), None)
             rows = open_rows.pop(ep["slot"], [])
             if ep["game"] >= games:
                 continue

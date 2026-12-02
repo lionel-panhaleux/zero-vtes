@@ -57,6 +57,9 @@ pub enum Version {
     /// `V3` plus the cards revealed to all (`T_REVEAL`), as a human sees
     /// them told.
     V4,
+    /// `V4` plus `Minion::path` one-hot on minions and dedicated
+    /// `Choice::FollowPath` encoding (`Bot v2`, docs/bot-v2.md).
+    V5,
 }
 
 /// The vocabulary of `ids[1]`: 0 none, then the crypt, the library, a
@@ -97,7 +100,7 @@ const F_ASH: usize = 13;
 const F_ACTIVE: usize = 14;
 const F_PREY: usize = 15;
 const F_PREDATOR: usize = 16;
-const F_BLOOD: usize = 17; // a minion's blood or life, a card's or slot's counters, a deck card's copies
+pub const F_BLOOD: usize = 17; // a minion's blood or life, a card's or slot's counters, a deck card's copies
 const F_CAPACITY: usize = 18;
 const F_LOCKED: usize = 19;
 const F_TORPOR: usize = 20;
@@ -131,7 +134,9 @@ const F_TERM_POINTS: usize = F_ACTION;
 const F_TERM_CHOSEN: usize = F_ACTION + 1;
 const F_VOTES_FOR: usize = F_ACTION + 2;
 const F_VOTES_AGAINST: usize = F_ACTION + 3;
-const _: () = assert!(F_VOTES_AGAINST < F_LONG);
+/// Sabbat path one-hot on `T_MINION` (`V5`, `SABBAT_PATHS` order).
+const F_PATH: usize = F_ACTION + 4;
+const _: () = assert!(F_PATH + zvtes::state::SABBAT_PATHS.len() <= F_LONG);
 // An event token's features: the seat that chose (`F_REL`), how far back
 // (choices, game turns), then the option's features.
 const E_AGE: usize = SEATS;
@@ -356,6 +361,13 @@ fn encode_as(e: &Engine, req: &DecisionRequest, v: Version, omniscient: bool) ->
         f[F_EXPELLED] = flag(m.is_expelled());
         f[F_CORRUPTION] = m.corruption.iter().map(|&(_, n)| n as f32).sum::<f32>() / 5.0;
         f[F_MARKERS] = (m.hostage + m.nightmare + m.torture + u8::from(m.disease)) as f32 / 5.0;
+        if v >= Version::V5 {
+            if let Some(path) = m.path() {
+                if let Some(p) = zvtes::state::SABBAT_PATHS.iter().position(|&s| s == path) {
+                    f[F_PATH + p] = 1.0;
+                }
+            }
+        }
         ix.minions[i] = push(&mut o, [T_MINION, minion_id(m.kind), 0, 0], f);
     }
 
@@ -603,7 +615,7 @@ fn encode_as(e: &Engine, req: &DecisionRequest, v: Version, omniscient: bool) ->
 
 /// Choice variant ids (`opt_ids[0]`) are 1-based: `N_CHOICE_KINDS` counts the
 /// padding 0.
-pub const N_CHOICE_KINDS: usize = 65;
+pub const N_CHOICE_KINDS: usize = 66;
 
 /// `choice` as `viewer` would be offered it; `played`: the card its hand
 /// index named, for a past choice (`Event::card`).
@@ -793,12 +805,14 @@ fn option(
         Choice::BurnCorruptionToUnlock { minion } => {
             [57, minion_v(minion), ix.minion(minion), 0, 0]
         }
-        // WithdrawFromGame and FollowPath folded into 58, no schema change:
-        // offered in the unlock and the influence phase, never beside a
-        // blocked leave-torpor's nor each other (both masked for networks,
-        // `zvtes_policy::untrained`).
+        // WithdrawFromGame folded into 58 (masked for networks,
+        // `zvtes_policy::untrained`); FollowPath has its own kind (65).
         Choice::Diablerise | Choice::WithdrawFromGame => [58, 0, 0, 0, 0],
-        Choice::FollowPath { minion, .. } => [58, minion_v(minion), ix.minion(minion), 0, 0],
+        Choice::FollowPath { minion, path } => {
+            f[O_MODE] = path as f32;
+            f[O_ACTION + (path as usize).min(zvtes::state::SABBAT_PATHS.len() - 1)] = 1.0;
+            [65, minion_v(minion), ix.minion(minion), 0, 0]
+        }
         // Offered beside TakeDamageAfterResolution (LSJ 20040120-2): a kind
         // of its own.
         Choice::TorporAfterResolution => [59, 0, 0, 0, 0],
@@ -888,9 +902,10 @@ pub fn schema_json() -> String {
         "{{\"tok_ids\": {TOK_IDS}, \"tok_f\": {TOK_F}, \"opt_ids\": {OPT_IDS}, \
          \"opt_f\": {OPT_F}, \"vocab\": {vocab}, \"choice_kinds\": {N_CHOICE_KINDS}, \
          \"token_types\": {}, \"windows\": {N_WINDOWS}, \"action_kinds\": {N_ACTION_KINDS}, \
-         \"ctx\": {}, \"ctx_slots\": {}}}",
+         \"ctx\": {}, \"ctx_slots\": {}, \"mech_dim\": {}, \"f_blood\": {F_BLOOD}}}",
         T_EVENT + N_CHOICE_KINDS as i32,
         crate::context::LEN,
-        crate::context::SLOTS
+        crate::context::SLOTS,
+        crate::mech::MECH_DIM,
     )
 }

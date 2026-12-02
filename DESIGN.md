@@ -721,7 +721,8 @@ run. The full run journal to p17, cut on 2026-11-09: `git show
   transfers left on the context token (76 tokens a decision, p90 101). `V4`
   adds `T_REVEAL`, the last 8 cards revealed to all (`Engine::reveals`), what
   the host tells every seat (`revealed`); it is `T_EVENT` itself, so no table
-  grows.
+  grows. `V5` adds `Minion::path` one-hot features on minions and unmasks the
+  dedicated `Choice::FollowPath` kind (`zvtes_policy::untrained`).
 
 **Training** (`crates/py`: `zvtes_py.GamePool`, `replay`, `schema`,
 `deck_names`, `deck_families`, `vocab_keys`; `train/`: `model.py`, `ppo.py`,
@@ -746,11 +747,12 @@ run. The full run journal to p17, cut on 2026-11-09: `git show
   appended choice kinds and their event token types at zero
   (`model.remap_vocab`; the optimizer's moments dropped) — a card round keeps
   trained networks.
-- Model: token embedding (vocabulary + type + features + its pointers' bases),
-  transformer trunk (d 96, 2 layers since the start); each option scored from
-  its kind, identity, features and the tokens it points at, with the context
-  token; the seats' context (§5) added to the context token through a layer
-  started at zero.
+- Model: token embedding (vocabulary + type + features + its pointers' bases,
+  plus optional `B1` mechanical projection `mech_proj` over `zvtes_env::mech`
+  and role-bucketed copy-weighted deck summary `deck_mech`), transformer trunk
+  (d 96, 2 layers since the start); each option scored from its kind, identity,
+  features and the tokens it points at, with the context token; the seats'
+  context (§5) added to the context token through a layer started at zero.
 - PPO: a trained seat's decisions form its chain, rewarded at the end by (VPs +
   `gw_weight` × game win) / 5 (`gw_weight` 5, owner 2026-10-10: an oust then
   being ousted should pay little, a win much); γ 1, λ 0.95; truncated rollouts
@@ -1224,9 +1226,6 @@ starting from it; see the `training` skill)
 What the engine does not yet do or does only in part, true today.
 
 - **Inert clauses, no pool tenant**: self-damaging weapons (rows n/a).
-- **Paths in the observations**: the policy sees a vampire's sect, not its
-  path, and the networks never follow one (`zvtes_policy::untrained`):
-  folded into Bot v2 `B1` (`docs/bot-v2.md`).
 - **Mechanisms missing**: immunity to damage from a source.
 - **Known edges**:
   - Waiting for a pool card (none reaches them):

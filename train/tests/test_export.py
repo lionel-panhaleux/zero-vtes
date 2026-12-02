@@ -139,3 +139,142 @@ def test_a_narrower_context_layer_widens_with_zeros():
         compare(model, data, obs)
     widened = remap_vocab(narrow, zvtes_py.vocab_keys(), zvtes_py.vocab_keys(), model.state_dict())
     assert torch.equal(widened["ctx.weight"], model.ctx.weight)
+
+
+@torch.no_grad()
+def test_b1_mech_policy_matches_and_zero_shot_rekeys():
+    # `B1` (`docs/bot-v2.md` §2): compositional mechanical encoder and
+    # copy-weighted structured deck summary match Rust `Net::forward` on `V5`.
+    torch.manual_seed(7)
+    schema = json.loads(zvtes_py.schema())
+    vm = zvtes_py.vocab_mech()
+    assert vm.shape == (schema["vocab"], schema["mech_dim"])
+    model = Policy(schema, d=32, layers=2, vocab_mech=vm).eval()
+    for p in model.parameters():
+        p.add_(0.1 * torch.randn_like(p))
+    # Full match on V5 observations (with remaining deck rows).
+    data = dump(model.state_dict(), zvtes_py.vocab_keys(), 32, 2, obs=5)
+    assert b"\nobs 5\n" in data
+    seen = 0
+    for obs in observations(30, seed=11, obs=5):
+        seen += int(obs["deck_n"].sum())
+        compare(model, data, obs)
+    assert seen > 0
+
+    # Zero-shot transfer: drop half the saved keys; unseen cards get zero
+    # residual vocab + `mech_proj(vocab_mech)` in Python and Rust.
+    keys = zvtes_py.vocab_keys()
+    kept = [0] + [i for i in range(1, len(keys)) if i % 2 == 0]
+    state = dict(model.state_dict())
+    state["vocab.weight"] = state["vocab.weight"][kept]
+    data_partial = dump(state, [keys[i] for i in kept], 32, 2, obs=5)
+    remapped = Policy(schema, d=32, layers=2, vocab_mech=vm).eval()
+    remapped.load_state_dict(remap_vocab(state, [keys[i] for i in kept], keys, remapped.state_dict()))
+    # Match Rust's unseen=0 (remap_vocab keeps fresh random rows for unseen).
+    unseen = [i for i in range(1, len(keys)) if i % 2 == 1]
+    remapped.vocab.weight[unseen] = 0.0
+    for obs in observations(10, seed=12, obs=5):
+        compare(remapped, data_partial, obs)
+
+
+def test_b1_id_dropout_only_drops_cards():
+    # `id_dropout=1.0` in train mode zeroes card residual embeddings while
+    # keeping `mech_proj` active and non-card tokens (window/clan) intact.
+    torch.manual_seed(9)
+    schema = json.loads(zvtes_py.schema())
+    vm = zvtes_py.vocab_mech()
+    model = Policy(schema, d=32, layers=1, vocab_mech=vm, id_dropout=1.0).train()
+    for p in model.parameters():
+        p.data.add_(0.2 * torch.randn_like(p))
+    # Window token has mech_is_crypt == mech_is_library == 0 -> never dropped.
+    from train.model import embed_vocab
+
+    card_id = torch.tensor([1, 2, 100])
+    win_idx = next(i for i, k in enumerate(zvtes_py.vocab_keys()) if k.startswith("window:"))
+    win_id = torch.tensor([win_idx])
+    torch.testing.assert_close(
+        embed_vocab(model, card_id),
+        model.mech_proj(model.vocab_mech[card_id]),
+    )
+    torch.testing.assert_close(
+        embed_vocab(model, win_id),
+        model.vocab(win_id),
+    )
+
+
+@torch.no_grad()
+def test_b2_cross_attn_and_combat_head_match_rust():
+    # `B2` (`docs/bot-v2.md` §2): option-to-tokens cross-attention and combat
+    # outcome head export and match Rust `Net::forward` on both B2-only and
+    # combined B1+B2 policies.
+    torch.manual_seed(13)
+    schema = json.loads(zvtes_py.schema())
+    vm = zvtes_py.vocab_mech()
+    for use_mech in (False, True):
+        model = Policy(
+            schema, d=32, layers=2, vocab_mech=vm if use_mech else None, cross_attn=True
+        ).eval()
+        for p in model.parameters():
+            p.add_(0.1 * torch.randn_like(p))
+        data = dump(model.state_dict(), zvtes_py.vocab_keys(), 32, 2, obs=5)
+        for obs in observations(25, seed=15 + int(use_mech), obs=5):
+            compare(model, data, obs)
+
+
+@torch.no_grad()
+def test_b4_coalition_politics_header_exports_and_loads():
+    schema = json.loads(zvtes_py.schema())
+    model = Policy(schema, d=16, layers=1).eval()
+    keys = zvtes_py.vocab_keys()
+    off = dump(model.state_dict(), keys, 16, 1, obs=5, coalition_politics=False)
+    on = dump(model.state_dict(), keys, 16, 1, obs=5, coalition_politics=True)
+    assert b"\ncoalition_politics 1\n" not in off
+    assert b"\ncoalition_politics 1\n" in on
+    # Confirm Rust Net::load parses the header cleanly via policy_forward.
+    obs = next(observations(1, seed=21, obs=5))
+    compare(model, on, obs)
+
+
+@torch.no_grad()
+def test_b3_gru_multi_step_matches_rust():
+    # `B3` (`docs/bot-v2.md` §2): multi-step GRU sequence matches Rust
+    # `Net::forward_with_state` across B3-only and full B1+B2+B3 models, and
+    # training-only `board_aux` tensors are omitted from `.zvp`.
+    torch.manual_seed(23)
+    schema = json.loads(zvtes_py.schema())
+    vm = zvtes_py.vocab_mech()
+    for full in (False, True):
+        model = Policy(
+            schema,
+            d=32,
+            layers=2,
+            vocab_mech=vm if full else None,
+            cross_attn=full,
+            use_gru=True,
+        ).eval()
+        for p in model.parameters():
+            p.add_(0.1 * torch.randn_like(p))
+        data = dump(model.state_dict(), zvtes_py.vocab_keys(), 32, 2, obs=5)
+        assert b"board_aux." not in data
+        h_py = torch.zeros(1, 32)
+        h_rs = [0.0] * 32
+        for obs in observations(12, seed=25 + int(full), obs=5):
+            # Step row 0 sequentially so h evolves across real decisions.
+            b = batch_of(obs, "cpu")
+            b0 = {k: v[:1] for k, v in b.items()}
+            logits, val, h_py = forward(model, b0, h=h_py, return_h=True)
+            t, o, k = int(obs["tok_n"][0]), int(obs["opt_n"][0]), int(obs["deck_n"][0])
+            got, v_rs, h_rs = zvtes_py.policy_forward_gru(
+                data,
+                obs["tok_ids"][0, :t].tolist(),
+                obs["tok_f"][0, :t].tolist(),
+                obs["opt_ids"][0, :o].tolist(),
+                obs["opt_f"][0, :o].tolist(),
+                obs["deck_ids"][0, :k].tolist(),
+                obs["deck_f"][0, :k].tolist(),
+                obs["ctx"][0].tolist(),
+                h_rs,
+            )
+            np.testing.assert_allclose(got, logits[0, :o].numpy(), atol=2e-4)
+            assert abs(v_rs - float(val[0])) < 2e-4
+            np.testing.assert_allclose(h_rs, h_py[0].numpy(), atol=2e-4)

@@ -102,6 +102,14 @@ struct Episode {
     panic: Option<String>,
 }
 
+/// A network rush or block choice tracked until its combat resolves (`B2`).
+struct PendingCombat {
+    key: (u64, u64),
+    actor: zvtes::ids::MinionId,
+    turn: u32,
+    saw_action: bool,
+}
+
 struct Game {
     engine: Engine,
     /// Begun from a start (`Episode::start`).
@@ -122,6 +130,8 @@ struct Game {
     /// Network seats play the default politics (`zvtes_env::politics`):
     /// terms by rule (not sampled), masked options never offered.
     politics: bool,
+    /// Coalition-aware Pareto politics (`B4`).
+    coalition_politics: bool,
     /// The habits of the `net:k+habits` seats.
     habits: habits::Set,
     /// Network seats never decline a chore (`zvtes_policy::chores`).
@@ -131,6 +141,11 @@ struct Game {
     /// The engine panicked on the policy's answer (`GamePool::act`): the
     /// game ends at the next `advance`, as a `panic` episode.
     crashed: Option<String>,
+    /// Pending combat-entry decisions waiting for their combat to conclude.
+    pending_combats: Vec<PendingCombat>,
+    /// Resolved combat outcomes: `(game, decision) -> [target_torpor,
+    /// actor_torpor, d_blood_actor/10, d_blood_target/10]`.
+    completed_combats: Vec<((u64, u64), [f32; 4])>,
 }
 
 /// A caught panic's message.
@@ -193,11 +208,55 @@ impl Game {
             pending: None,
             offered: None,
             politics,
+            coalition_politics: false,
             habits: habits::Set::ALL,
             chores: false,
             critic: None,
             crashed: None,
+            pending_combats: Vec::new(),
+            completed_combats: Vec::new(),
         }
+    }
+
+    fn poll_combat(&mut self, idle: bool) {
+        let Some(outcomes) = self.engine.combat_outcomes.as_mut() else {
+            return;
+        };
+        let drained: Vec<_> = outcomes.drain(..).collect();
+        for o in drained {
+            let mut i = 0;
+            while i < self.pending_combats.len() {
+                let actor = self.pending_combats[i].actor;
+                let side = if o.combatants[0] == actor {
+                    Some(0)
+                } else if o.combatants[1] == actor {
+                    Some(1)
+                } else {
+                    None
+                };
+                if let Some(s) = side {
+                    let opp = 1 - s;
+                    let pc = self.pending_combats.swap_remove(i);
+                    let d_a = (o.blood_after[s] as f32 - o.blood_before[s] as f32) / 10.0;
+                    let d_t = (o.blood_after[opp] as f32 - o.blood_before[opp] as f32) / 10.0;
+                    self.completed_combats.push((
+                        pc.key,
+                        [o.down[opp] as u8 as f32, o.down[s] as u8 as f32, d_a, d_t],
+                    ));
+                } else {
+                    i += 1;
+                }
+            }
+        }
+        let in_action = self.engine.action().is_some();
+        let turn = self.engine.state.turn;
+        for pc in &mut self.pending_combats {
+            if in_action {
+                pc.saw_action = true;
+            }
+        }
+        self.pending_combats
+            .retain(|pc| !idle && !(pc.saw_action && !in_action) && pc.turn == turn);
     }
 
     /// `advance`, an engine panic caught (owner's p9 run, 2026-10-10: one
@@ -248,6 +307,24 @@ impl Game {
         })
     }
 
+    fn episode(&self, slot: usize, vps: Vec<u32>, truncated: bool, keep_log: bool) -> Episode {
+        Episode {
+            slot,
+            game: self.number,
+            time_limit: self.engine.time_limit,
+            seed: self.seed,
+            decks: self.decks.clone(),
+            kinds: self.kinds.clone(),
+            half_vps: vps,
+            turns: self.engine.state.turn,
+            decisions: self.engine.decisions,
+            truncated,
+            log: keep_log.then(|| self.engine.log.clone()),
+            start: self.start,
+            panic: None,
+        }
+    }
+
     /// Advance to the next policy decision; the finished game, if it
     /// ended (then `pending` is `None`).
     fn advance(
@@ -258,27 +335,19 @@ impl Game {
         critic: bool,
     ) -> Option<Episode> {
         loop {
-            let over = |e: &Engine, vps: Vec<u32>, truncated: bool| Episode {
-                slot,
-                game: self.number,
-                time_limit: e.time_limit,
-                seed: self.seed,
-                decks: self.decks.clone(),
-                kinds: self.kinds.clone(),
-                half_vps: vps,
-                turns: e.state.turn,
-                decisions: e.decisions,
-                truncated,
-                log: keep_log.then(|| e.log.clone()),
-                start: self.start,
-                panic: None,
-            };
+            self.poll_combat(false);
             if self.engine.decisions >= budget {
                 let vps = self.engine.state.seats.iter().map(|s| s.half_vps).collect();
-                return Some(over(&self.engine, vps, true));
+                return Some(self.episode(slot, vps, true, keep_log));
             }
-            match self.engine.run() {
-                Step::Over(vps) => return Some(over(&self.engine, vps, false)),
+            let step = self.engine.run();
+            let idle = matches!(
+                &step,
+                Step::Decision(r) if r.window == zvtes::decision::WindowLabel::MinionPhase
+            );
+            self.poll_combat(idle);
+            match step {
+                Step::Over(vps) => return Some(self.episode(slot, vps, false, keep_log)),
                 // An engine bug: name the game so it replays (the engine's
                 // own check is a debug assertion, off in this build).
                 Step::Decision(req) if req.options.is_empty() => panic!(
@@ -299,11 +368,20 @@ impl Game {
                             }
                         }
                         let mask = if self.politics {
-                            if let Some(i) = politics::terms_choice(&self.engine, &req) {
+                            let terms = if self.coalition_politics {
+                                politics::coalition_terms_choice(&self.engine, &req)
+                            } else {
+                                politics::terms_choice(&self.engine, &req)
+                            };
+                            if let Some(i) = terms {
                                 self.engine.choose(i);
                                 continue;
                             }
-                            politics::mask(&self.engine, &req)
+                            if self.coalition_politics {
+                                politics::coalition_mask(&self.engine, &req)
+                            } else {
+                                politics::mask(&self.engine, &req)
+                            }
                         } else {
                             None
                         };
@@ -328,7 +406,7 @@ impl Game {
                         let mask = zvtes_policy::combine(
                             zvtes_policy::combine(
                                 zvtes_policy::reachable_blocks(&self.engine, &req),
-                                zvtes_policy::untrained(&req),
+                                zvtes_policy::untrained(&req, self.versions[req.seat.index()]),
                             ),
                             mask,
                         );
@@ -433,7 +511,8 @@ fn version(v: u8) -> PyResult<Version> {
         2 => Ok(Version::V2),
         3 => Ok(Version::V3),
         4 => Ok(Version::V4),
-        _ => Err(PyValueError::new_err("obs: 1 to 4")),
+        5 => Ok(Version::V5),
+        _ => Err(PyValueError::new_err("obs: 1 to 5")),
     }
 }
 
@@ -466,7 +545,7 @@ fn all_decks() -> &'static [Deck] {
 /// limit is drawn in this range of player turns (a time-out scores 0.5 VP
 /// per survivor, which counts toward the game win); episodes report it and
 /// `replay` takes it. `obs`: the encoding the networks read
-/// (`zvtes_env::obs::Version`, 1 to 4), but the `net_obs` network ids (id,
+/// (`zvtes_env::obs::Version`, 1 to 5), but the `net_obs` network ids (id,
 /// version), which read their own, and the `legacy` ones, which read `V1`; the
 /// critic reads the newest version a seat reads, `V2` at least. `politics`:
 /// network seats play the default politics (`zvtes_env::politics`; DESIGN
@@ -497,6 +576,8 @@ struct GamePool {
     critic: bool,
     /// Network seats play the default politics (`Game::politics`).
     politics: bool,
+    /// Coalition-aware Pareto politics (`B4`).
+    coalition_politics: bool,
     started: u64,
     /// Each game's time limit is drawn in this range, player turns
     /// inclusive (owner, 2026-09-28: 60–90).
@@ -521,6 +602,10 @@ struct GamePool {
     /// passed), (those holding a reaction to cycle, those cycling one),
     /// since the last `habits()`.
     discard_counts: [(u64, u64); 2],
+    /// Record exact combat outcomes on `Engine` for `B2` auxiliary loss.
+    track_combat: bool,
+    /// Completed combat outcomes drained from games for `B2` auxiliary loss.
+    combat_outcomes: Vec<((u64, u64), [f32; 4])>,
 }
 
 impl GamePool {
@@ -563,6 +648,10 @@ impl GamePool {
             g.start = Some((i, at));
             g.habits = self.habits;
             g.chores = self.chores;
+            g.coalition_politics = self.coalition_politics;
+            if self.track_combat {
+                g.engine.combat_outcomes = Some(Vec::new());
+            }
             return g;
         }
         let decks = self.draw_decks(decks.unwrap_or_else(|| vec![None; kinds.len()]));
@@ -578,6 +667,10 @@ impl GamePool {
         );
         g.habits = self.habits;
         g.chores = self.chores;
+        g.coalition_politics = self.coalition_politics;
+        if self.track_combat {
+            g.engine.combat_outcomes = Some(Vec::new());
+        }
         g
     }
 
@@ -653,6 +746,11 @@ impl GamePool {
                     .filter_map(|(i, g)| g.advance_caught(budget, i, keep, critic))
                     .collect()
             });
+            if self.track_combat {
+                for g in &mut self.games {
+                    self.combat_outcomes.append(&mut g.completed_combats);
+                }
+            }
             if done.is_empty() {
                 return;
             }
@@ -678,7 +776,7 @@ impl GamePool {
     // A Python constructor with keyword arguments.
     #[allow(clippy::too_many_arguments)]
     #[new]
-    #[pyo3(signature = (n_games, seats, seed=0, rotate=false, decks=None, budget=20_000, keep_logs=false, tables=None, time_limits=(60, 90), critic=false, obs=1, legacy=Vec::new(), net_obs=Vec::new(), politics=false, replays=Vec::new(), habits="rescue,burn,diablerie,home", refill=true, chores=false))]
+    #[pyo3(signature = (n_games, seats, seed=0, rotate=false, decks=None, budget=20_000, keep_logs=false, tables=None, time_limits=(60, 90), critic=false, obs=1, legacy=Vec::new(), net_obs=Vec::new(), politics=false, replays=Vec::new(), habits="rescue,burn,diablerie,home", refill=true, chores=false, track_combat=false, coalition_politics=false))]
     fn new(
         py: Python<'_>,
         n_games: usize,
@@ -699,6 +797,8 @@ impl GamePool {
         habits: &str,
         refill: bool,
         chores: bool,
+        track_combat: bool,
+        coalition_politics: bool,
     ) -> PyResult<Self> {
         if time_limits.0 == 0 || time_limits.0 > time_limits.1 {
             return Err(PyValueError::new_err(
@@ -735,6 +835,7 @@ impl GamePool {
             keep_logs,
             critic,
             politics,
+            coalition_politics,
             started: 0,
             time_limits,
             finished: Vec::new(),
@@ -767,6 +868,8 @@ impl GamePool {
             chores,
             nudges: Nudges::default(),
             discard_counts: [(0, 0); 2],
+            track_combat,
+            combat_outcomes: Vec::new(),
         };
         if let Some(tables) = tables {
             pool.queue(tables)?;
@@ -867,6 +970,15 @@ impl GamePool {
         d.set_item("seat", PyArray1::from_vec(py, seat))?;
         d.set_item("agent", PyArray1::from_vec(py, agent))?;
         d.set_item("window", PyArray1::from_vec(py, window))?;
+        let mut dec_key = Vec::with_capacity(b * 2);
+        for g in &self.games {
+            dec_key.push(g.number as i64);
+            dec_key.push(g.engine.decisions as i64);
+        }
+        d.set_item(
+            "decision_key",
+            PyArray1::from_vec(py, dec_key).reshape([b, 2])?,
+        )?;
         // The seats' context, [B, context::LEN].
         let ctx: Vec<f32> = obs
             .iter()
@@ -894,6 +1006,12 @@ impl GamePool {
             padded(py, &d, "critic_deck", &obs, |o| (&o.deck_ids, &o.deck_f))?;
         }
         Ok(d)
+    }
+
+    /// Drain resolved tracked neural seats' combat outcomes `((game, decision),
+    /// [target_down, actor_down, d_blood_actor/10, d_blood_target/10])`.
+    fn take_combat_outcomes(&mut self) -> Vec<((u64, u64), [f32; 4])> {
+        std::mem::take(&mut self.combat_outcomes)
     }
 
     /// Answer every pending decision (one option index per game), advance,
@@ -945,6 +1063,28 @@ impl GamePool {
                         self.discard_counts[1].0 += 1;
                         self.discard_counts[1].1 += reaction(&req.options[a]) as u64;
                     }
+                }
+            }
+            if self.track_combat && matches!(g.kinds[req.seat.index()], Kind::Net(_, false)) {
+                let chosen = &req.options[a];
+                let actor = if zvtes::profile::rush(&g.engine, req.seat, chosen).is_some() {
+                    match *chosen {
+                        Choice::Play { actor, .. } | Choice::UseAbility { actor, .. } => actor,
+                        Choice::TakeAction { minion, .. } => Some(minion),
+                        _ => None,
+                    }
+                } else if let Choice::DeclareBlock { minion } = *chosen {
+                    Some(minion)
+                } else {
+                    None
+                };
+                if let Some(actor) = actor {
+                    g.pending_combats.push(PendingCombat {
+                        key: (g.number, g.engine.decisions),
+                        actor,
+                        turn: g.engine.state.turn,
+                        saw_action: g.engine.action().is_some(),
+                    });
                 }
             }
             let a = g.offered.take().map_or(a, |o| o[a]);
@@ -1198,6 +1338,15 @@ fn vocab_keys() -> Vec<String> {
     zvtes_env::obs::vocab_keys()
 }
 
+/// Compositional mechanical feature matrix `[vocab, MECH_DIM]` (`B1`,
+/// `zvtes_env::mech::vocab_mech`).
+#[pyfunction]
+fn vocab_mech<'py>(py: Python<'py>) -> PyResult<Bound<'py, numpy::PyArray2<f32>>> {
+    let table = zvtes_env::mech::vocab_mech();
+    let flat: Vec<f32> = table.iter().flat_map(|r| r.iter().copied()).collect();
+    PyArray1::from_vec(py, flat).reshape([table.len(), zvtes_env::mech::MECH_DIM])
+}
+
 /// The decklist families: name -> deck indices ("precons", "minis",
 /// "anniversary", "sabbat", "twda": `Deck::all` order).
 #[pyfunction]
@@ -1244,6 +1393,38 @@ fn policy_forward(
     }))
 }
 
+/// Stateful variant of `policy_forward` for `B3` GRU parity tests: returns
+/// `(logits, value, h_new)`.
+#[pyfunction]
+#[pyo3(signature = (weights, tok_ids, tok_f, opt_ids, opt_f, deck_ids, deck_f, ctx, h))]
+#[allow(clippy::too_many_arguments)]
+fn policy_forward_gru(
+    weights: &[u8],
+    tok_ids: Vec<[i32; TOK_IDS]>,
+    tok_f: Vec<[f32; TOK_F]>,
+    opt_ids: Vec<[i32; OPT_IDS]>,
+    opt_f: Vec<[f32; OPT_F]>,
+    deck_ids: Vec<[i32; TOK_IDS]>,
+    deck_f: Vec<[f32; TOK_F]>,
+    ctx: Vec<f32>,
+    mut h: Vec<f32>,
+) -> PyResult<(Vec<f32>, f32, Vec<f32>)> {
+    let net = zvtes_policy::Net::load(weights).map_err(PyValueError::new_err)?;
+    let (logits, value) = net.forward_with_state(
+        &Obs {
+            tok_ids,
+            tok_f,
+            opt_ids,
+            opt_f,
+            deck_ids,
+            deck_f,
+            ctx,
+        },
+        Some(&mut h),
+    );
+    Ok((logits, value, h))
+}
+
 #[pymodule]
 fn zvtes_py(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<GamePool>()?;
@@ -1254,8 +1435,10 @@ fn zvtes_py(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(position_names, m)?)?;
     m.add_function(wrap_pyfunction!(deck_names, m)?)?;
     m.add_function(wrap_pyfunction!(vocab_keys, m)?)?;
+    m.add_function(wrap_pyfunction!(vocab_mech, m)?)?;
     m.add_function(wrap_pyfunction!(deck_families, m)?)?;
     m.add_function(wrap_pyfunction!(policy_forward, m)?)?;
+    m.add_function(wrap_pyfunction!(policy_forward_gru, m)?)?;
     m.add_function(wrap_pyfunction!(human::replay_decisions, m)?)?;
     m.add_function(wrap_pyfunction!(human::deck_cards, m)?)?;
     Ok(())

@@ -35,11 +35,15 @@ def load(path):
     schema, vocab = json.loads(zvtes_py.schema()), zvtes_py.vocab_keys()
     old = saved.get("vocab", vocab)
     size = dict(d=cfg.get("d", 96), layers=cfg.get("layers", 2))
-    policy = Policy(schema, **size)
+    vm = zvtes_py.vocab_mech() if (cfg.get("mech") or "mech_proj.weight" in saved["model"]) else None
+    ca = bool(cfg.get("cross_attn") or "opt_q.weight" in saved["model"])
+    ug = bool(cfg.get("gru") or "gru.weight_ih" in saved["model"])
+    policy = Policy(schema, **size, vocab_mech=vm, cross_attn=ca, use_gru=ug)
     policy.load_state_dict(remap_vocab(saved["model"], old, vocab, policy.state_dict()))
     critic = None
     if "critic" in saved:
-        critic = Critic(schema, **size)
+        cvm = zvtes_py.vocab_mech() if (cfg.get("mech") or "mech_proj.weight" in saved["critic"]) else None
+        critic = Critic(schema, **size, vocab_mech=cvm)
         critic.load_state_dict(remap_vocab(saved["critic"], old, vocab, critic.state_dict()))
         critic.eval()
     decks = deck_list(cfg.get("decks", "precons"))
@@ -55,6 +59,20 @@ def evaluate(policy, critic, decisions, batch=64):
         for d in decisions
     ]
     probs, values = [], []
+    if policy.gru is not None:
+        h_by_seat = {}
+        for d, row in zip(decisions, rows):
+            b = collate([row], "cpu")
+            seat = d["seat"]
+            h_in = h_by_seat.get(seat, torch.zeros(1, policy.d))
+            logits, v, h_new = forward(policy, b, h=h_in, return_h=True)
+            h_by_seat[seat] = h_new
+            p = torch.softmax(logits, -1)
+            probs.append(p[0, : int(b["opt_n"][0])].numpy())
+            if critic is not None:
+                v = critic(*collate_critic([row], "cpu"))
+            values.append(float(v[0]))
+        return probs, values
     for i in range(0, len(rows), batch):
         part = rows[i : i + batch]
         b = collate(part, "cpu")

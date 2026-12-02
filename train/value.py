@@ -205,7 +205,8 @@ def main():
             net = critic
         else:
             schema = json.loads(zvtes_py.schema())
-            net = Critic(schema, d=a.d or cfg.get("d", 96), layers=a.layers or cfg.get("layers", 2))
+            vm = zvtes_py.vocab_mech() if cfg.get("mech") else None
+            net = Critic(schema, d=a.d or cfg.get("d", 96), layers=a.layers or cfg.get("layers", 2), vocab_mech=vm)
         net = fit(net, shard_loaders(a.train), held, device, a.epochs, a.lr, log=lambda s: print(s, flush=True))
         size = {"d": net.tok_f.out_features, "layers": len(net.trunk.layers)}
         gw = cfg.get("gw_weight", Config.gw_weight)
@@ -214,7 +215,7 @@ def main():
             a.out,
         )
     else:
-        net, _ = load_value(a.value, json.loads(zvtes_py.schema()), zvtes_py.vocab_keys())
+        net, _ = load_value(a.value, json.loads(zvtes_py.schema()), zvtes_py.vocab_keys(), vocab_mech=zvtes_py.vocab_mech())
         report = {"checkpoint": a.checkpoint, "value": a.value}
         report |= measure(net.to(device), critic.to(device), cfg, load_rows(a.held), record_paths(a.records), device)
         print(json.dumps(report, indent=1))

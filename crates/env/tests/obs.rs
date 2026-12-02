@@ -241,6 +241,8 @@ fn game(what: &str, mut e: Engine, agents: &mut [Box<dyn Agent>], stats: &mut St
         let seeing_v4 = encode(&e, &req, Version::V4);
         check(&seeing_v4, &req, &what);
         reveals_on_v3(&seeing_v3, &seeing_v4, &e, &what);
+        let seeing_v5 = encode(&e, &req, Version::V5);
+        check(&seeing_v5, &req, &what);
         lightens_v2(
             &encode_critic(&e, &req, Version::V2),
             &encode_critic(&e, &req, Version::V3),
@@ -258,6 +260,7 @@ fn game(what: &str, mut e: Engine, agents: &mut [Box<dyn Agent>], stats: &mut St
             );
             assert!(encode(&view, &req, Version::V3) == seeing_v3, "{what}: V3");
             assert!(encode(&view, &req, Version::V4) == seeing_v4, "{what}: V4");
+            assert!(encode(&view, &req, Version::V5) == seeing_v5, "{what}: V5");
             assert!(
                 encode(&view, &req, Version::V2) == seeing_v2,
                 "{what}: {:?}",

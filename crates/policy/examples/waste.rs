@@ -1037,6 +1037,7 @@ struct SelfPlay {
     twda: bool,
     temperature: f32,
     nudges: Nudges,
+    search: usize,
 }
 
 fn self_play(path: &str, play: &SelfPlay, by_deck: bool, counts: &mut BTreeMap<String, Counts>) {
@@ -1046,6 +1047,7 @@ fn self_play(path: &str, play: &SelfPlay, by_deck: bool, counts: &mut BTreeMap<S
         twda,
         temperature,
         nudges,
+        search,
     } = *play;
     let net = Arc::new(Net::load(&std::fs::read(path).expect("the policy")).expect("a policy"));
     let decks: Vec<Deck> = if twda {
@@ -1054,7 +1056,7 @@ fn self_play(path: &str, play: &SelfPlay, by_deck: bool, counts: &mut BTreeMap<S
         Deck::all().take(14).collect()
     };
     let group = format!(
-        "self-play ({seats} seats{}, t {temperature}, nudges rescue {} pass {} reaction {} bleed {} idle {} draw {} stuck {} nightmare {})",
+        "self-play ({seats} seats{}, t {temperature}, search {search}, nudges rescue {} pass {} reaction {} bleed {} idle {} draw {} stuck {} nightmare {})",
         if twda { ", TWDA" } else { "" },
         nudges.rescue,
         nudges.pass,
@@ -1077,6 +1079,7 @@ fn self_play(path: &str, play: &SelfPlay, by_deck: bool, counts: &mut BTreeMap<S
                 NetAgent::new(net.clone(), g * 10 + s)
                     .temperature(temperature)
                     .nudges(nudges)
+                    .combat_search(search)
             })
             .collect();
         let groups = table
@@ -1102,12 +1105,13 @@ fn self_play(path: &str, play: &SelfPlay, by_deck: bool, counts: &mut BTreeMap<S
 
 fn main() {
     let mut args = std::env::args().skip(1);
-    let usage = "usage: waste <policy.zvp> <games> [--t T] [--rescue B] [--pass B] [--reaction B] [--bleed B] [--idle B] [--draw B] [--stuck B] [--nightmare B] [--seats N] [--twda] [--by-deck] [--cards N] [record.json | records dir]... (`- 0`: the records only, no network)";
+    let usage = "usage: waste <policy.zvp> <games> [--t T] [--rescue B] [--pass B] [--reaction B] [--bleed B] [--idle B] [--draw B] [--stuck B] [--nightmare B] [--seats N] [--twda] [--by-deck] [--cards N] [--search K] [record.json | records dir]... (`- 0`: the records only, no network)";
     let policy = args.next().expect(usage);
     let games: u64 = args.next().and_then(|n| n.parse().ok()).expect(usage);
     let (mut temperature, mut nudges, mut replays, mut seats, mut twda, mut by_deck) =
         (1.0, Nudges::default(), Vec::new(), 4, false, false);
     let mut cards = 0;
+    let mut search = 0usize;
     while let Some(a) = args.next() {
         let mut num = || {
             args.next()
@@ -1128,6 +1132,7 @@ fn main() {
             "--twda" => twda = true,
             "--by-deck" => by_deck = true,
             "--cards" => cards = num() as usize,
+            "--search" => search = num() as usize,
             // A directory: its records (a harvest).
             _ => match std::fs::read_dir(&a) {
                 Ok(dir) => {
@@ -1152,6 +1157,7 @@ fn main() {
             twda,
             temperature,
             nudges,
+            search,
         };
         self_play(&policy, &play, by_deck, &mut counts);
     }

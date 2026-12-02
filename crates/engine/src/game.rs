@@ -305,6 +305,9 @@ pub struct Engine {
     /// What happened, in order, for a narrator (`notes::Note`): `None`,
     /// the default, keeps nothing; the taker drains it (`take_notes`).
     pub notes: Option<Vec<crate::notes::Note>>,
+    /// Closed combat summaries when enabled (`Some(Vec::new())`), outside
+    /// `GameState` so state hashes stay unchanged.
+    pub combat_outcomes: Option<Vec<crate::combat::CombatOutcome>>,
     /// The last table noted (`notes::Ledger`).
     pub(crate) noted: Option<Box<crate::notes::Ledger>>,
     /// What the table's changes are noted as made by (`caused`).
@@ -784,6 +787,7 @@ impl Engine {
             rng,
             last_outcome: None,
             notes: None,
+            combat_outcomes: None,
             noted: None,
             cause: None,
             interrupt_causes: Vec::new(),
@@ -866,6 +870,7 @@ impl Engine {
             rng: snap.rng,
             last_outcome: None,
             notes: None,
+            combat_outcomes: None,
             noted: None,
             cause: None,
             interrupt_causes: Vec::new(),
@@ -882,6 +887,39 @@ impl Engine {
         };
         engine.start_turn(snap.next_seat);
         engine
+    }
+
+    /// Clone for determinized search rollouts (`B5`): scrubs hidden zones to
+    /// `viewer`'s legal view, reseeds RNG, clears private scratch buffers, and
+    /// enables `combat_outcomes`.
+    pub fn rollout_clone(&self, viewer: SeatId, seed: u64) -> Self {
+        let mut sim = self.clone();
+        sim.state = self.state.legal_view(viewer);
+        sim.rng = GameRng::new(seed as u128, sim.state.seats.len());
+        sim.log.clear();
+        sim.secret_numbers.clear();
+        sim.guesses.clear();
+        sim.notes = None;
+        sim.noted = None;
+        sim.cause = None;
+        sim.interrupt_causes.clear();
+        sim.short_declines = None;
+        sim.elided_passes = None;
+        sim.held_note = None;
+        sim.held_at = None;
+        sim.notes_drained = 0;
+        sim.combat_outcomes = Some(Vec::new());
+        #[cfg(feature = "snapshot")]
+        {
+            sim.capture_checkpoints = false;
+            sim.pending_checkpoints.clear();
+        }
+        sim
+    }
+
+    /// Reseed the engine RNG for a determinized rollout clone (`B5`).
+    pub fn reseed(&mut self, seed: u64) {
+        self.rng = GameRng::new(seed as u128, self.state.seats.len());
     }
 
     /// Test fixture: `n_seats` empty seats, at seat 0's minion phase on
@@ -1730,6 +1768,31 @@ impl Engine {
     /// The combat under way, if any (read-only).
     pub fn combat(&self) -> Option<&CombatCtx> {
         self.combat.as_ref()
+    }
+
+    pub(crate) fn record_combat_outcome(&mut self, c: &CombatCtx) {
+        let Some(out) = &mut self.combat_outcomes else {
+            return;
+        };
+        let combatants = [c.combatant_side(0).minion, c.combatant_side(1).minion];
+        let blood_after = combatants.map(|m| {
+            let v = &self.state.minions[m.index()];
+            if v.in_play {
+                v.blood
+            } else {
+                0
+            }
+        });
+        let down = combatants.map(|m| {
+            let v = &self.state.minions[m.index()];
+            !v.in_play || v.in_torpor || v.incapacitated
+        });
+        out.push(crate::combat::CombatOutcome {
+            combatants,
+            blood_before: c.start_blood,
+            blood_after,
+            down,
+        });
     }
 
     /// Advance until a real decision is needed or the game is over. Windows
