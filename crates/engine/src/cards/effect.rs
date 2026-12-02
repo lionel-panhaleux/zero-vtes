@@ -2182,8 +2182,8 @@ pub enum Effect {
     /// The chosen location is burned unless its controller burns n pool
     /// (Conquest of Humanity).
     BurnUnlessControllerPays(u8),
-    /// The chosen or targeted minion takes n unpreventable environmental
-    /// damage, out of combat (The New Inquisition, Retribution).
+    /// The chosen or targeted minion takes n preventable damage, out of
+    /// combat (Nostoket, Tanginé, Abyssal Hunter).
     DamageTarget(u8),
     /// Unlock rider: each of the active Methuselah's minions locks unless
     /// they discard (not mortal allies, nor vampires of capacity above the
@@ -4937,4 +4937,16 @@ pub enum Effect {
     /// Increase the action's damage inflicted or blood burned by n
     /// (Gualtiero Ghiberti).
     ActionBurnPlus(u8),
+    /// Inflict n unpreventable non-aggravated damage out of combat on the
+    /// target minion (Kamiri wa Itherero, Horseshoes, Edged Illusion).
+    UnpreventableDamageTarget(u8),
+    /// Inflict n unpreventable non-aggravated damage out of combat on the
+    /// acting minion (Car Bomb).
+    UnpreventableDamageActing(u8),
+    /// Inflict n unpreventable non-aggravated damage out of combat on the
+    /// acting minion from an in-play ability (Frozen Object).
+    UnpreventableDamageActingNow(u8),
+    /// Inflict n unpreventable non-aggravated damage out of combat on the
+    /// host of the target card (Illegal Search and Seizure).
+    UnpreventableDamageTargetCardHost(u8),
 }

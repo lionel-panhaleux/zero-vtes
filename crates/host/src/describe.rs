@@ -465,6 +465,7 @@ fn found_in(e: &Engine, req: &DecisionRequest) -> Option<ZoneRef> {
             | Interrupt::DamageVoterForBlood { .. }
             | Interrupt::MayDiscardForBlock { .. }
             | Interrupt::MayTakeAggravatedAsNormal { .. }
+            | Interrupt::MayPreventOutOfCombat { .. }
             | Interrupt::RetainerBurnsWeaponOrDamage { .. }
             | Interrupt::MayBurnBloodToPeek { .. }
             | Interrupt::CombatStandIn { .. }
@@ -2718,6 +2719,14 @@ pub fn about(e: &Engine, req: &DecisionRequest, names: &impl Names) -> Option<Ab
             I::MayPreventForBlood { minion, n, .. }
             | I::MayTakeAggravatedAsNormal { minion, n, .. } => About {
                 minion: m(minion),
+                n: Some(n),
+                ..a()
+            },
+            I::MayPreventOutOfCombat {
+                minion, card: c, n, ..
+            } => About {
+                minion: m(minion),
+                card: card(c),
                 n: Some(n),
                 ..a()
             },

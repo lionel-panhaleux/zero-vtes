@@ -585,6 +585,11 @@ fn asked(
         }
         (P::MayUnlock, K::ResolvePrinted) => "Unlock".into(),
         (P::MayTakeAggravatedAsNormal, K::ResolvePrinted) => "Treat 1 damage as normal".into(),
+        (P::MayPreventOutOfCombat, K::SetX) => match k.amount? {
+            0 => "Prevent no damage".into(),
+            1 => "Burn 1 counter to prevent 1 damage".into(),
+            n => format!("Burn {n} counters to prevent {n} damage"),
+        },
         (P::MaySetNextRange, K::SetX) => match k.amount? {
             0 => "Close range next round".into(),
             _ => "Long range next round".into(),

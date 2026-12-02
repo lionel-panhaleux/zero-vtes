@@ -294,9 +294,10 @@ pub struct CombatCtx {
     /// Cards to put on their minion after combat ends (Pass Through Shadow
     /// [OBL]), from the ash heap; not if the combat continues.
     pub after_combat: Vec<Held>,
-    /// Damage inflicted after combat ends, by a combatant on the other
-    /// (Catatonic Fear [PRE]): unpreventable; not if the combat continues.
-    pub after_combat_damage: Vec<(MinionId, u8, MinionId)>,
+    /// Damage inflicted after combat ends: `(target, n, from, preventable)`;
+    /// preventable for Arianne, The Conqueror, unpreventable for Catatonic
+    /// Fear [PRE], Riposte, Loving Agony, and Mariel; not if combat continues.
+    pub after_combat_damage: Vec<(MinionId, u8, MinionId, bool)>,
     /// Damage after combat ends on each retainer a combatant then has, and
     /// its source (Mariel, Lady Thunder); not if the combat continues.
     pub after_combat_retainer_damage: Vec<(MinionId, u8, MinionId)>,

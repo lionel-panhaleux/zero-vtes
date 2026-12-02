@@ -2656,10 +2656,7 @@ pub static TANGINE: VampireDef = VampireDef {
     )],
     abilities: &[
         printed_action(
-            target(
-                TargetKind::Minion,
-                &[R::OtherThanActor, R::TargetNotOfClan("Salubri")],
-            ),
+            target(TargetKind::Minion, &[R::TargetNotOfClan("Salubri")]),
             &[
                 Effect::DeclareAction(ActionKind::Ability),
                 Effect::DamageTarget(1),

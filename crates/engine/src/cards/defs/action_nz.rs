@@ -2537,7 +2537,7 @@ pub static SHATTERING: CardDef = CardDef {
             target(TargetKind::Minion, &[Requirement::ActorReady]),
             &[
                 Effect::DeclareAction(ActionKind::Card),
-                Effect::DamageTarget(2),
+                Effect::UnpreventableDamageTarget(2),
             ],
         ),
     ],
@@ -3001,7 +3001,6 @@ pub static SLEEP_OF_REASON: CardDef = CardDef {
                 TargetKind::Minion,
                 &[
                     Requirement::TargetVampire,
-                    Requirement::OtherThanActor,
                     Requirement::ActorReady,
                     Requirement::BloodAtMost(1),
                 ],
@@ -3032,7 +3031,6 @@ pub static SONGS_OF_THE_DISTANT_VITAE: CardDef = CardDef {
                 TargetKind::Minion,
                 &[
                     Requirement::TargetVampire,
-                    Requirement::OtherThanActor,
                     Requirement::ActorReady,
                     Requirement::TargetDiablerieSinceYourLastTurn,
                 ],
@@ -3428,7 +3426,7 @@ pub static SHATTERING_CRESCENDO: CardDef = CardDef {
             target(TargetKind::Minion, &[Requirement::TargetAlly]),
             &[
                 Effect::DeclareAction(ActionKind::Card),
-                Effect::DamageTarget(1),
+                Effect::UnpreventableDamageTarget(1),
             ],
         ),
         action_at(
@@ -7553,7 +7551,7 @@ pub static SHADOW_TWIN: CardDef = CardDef {
             &[
                 Effect::DeclareAction(ActionKind::Card),
                 Effect::AddStealth(1),
-                Effect::DamageTarget(1),
+                Effect::UnpreventableDamageTarget(1),
             ],
         ),
         action_at(
@@ -7571,7 +7569,7 @@ pub static SHADOW_TWIN: CardDef = CardDef {
             &[
                 Effect::DeclareAction(ActionKind::Card),
                 Effect::AddStealth(1),
-                Effect::DamageTarget(1),
+                Effect::UnpreventableDamageTarget(1),
                 Effect::StillYours,
                 Effect::PutOnTarget,
                 stealth_on_bearer(-1),

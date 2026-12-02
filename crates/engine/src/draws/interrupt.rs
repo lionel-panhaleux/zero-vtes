@@ -1580,6 +1580,16 @@ pub enum Interrupt {
         second: Option<(SeatId, u8)>,
         passes: u8,
     },
+    /// Surge out of combat: `minion` takes `n` preventable non-aggravated
+    /// damage; `seat` chooses how many counters on `card` to burn (`SetX`, 0
+    /// up to `n` and `card`'s counters), preventing that much damage.
+    MayPreventOutOfCombat {
+        seat: SeatId,
+        minion: crate::ids::MinionId,
+        card: CardId,
+        n: u8,
+        cause: Option<crate::notes::Cause>,
+    },
 }
 
 /// What a minion chosen at resolution is for (`Interrupt::MinionOf`).
@@ -1778,6 +1788,7 @@ impl Interrupt {
             | Interrupt::Reorder { seat, .. }
             | Interrupt::AvoidDamage { seat, .. }
             | Interrupt::MayTakeAggravatedAsNormal { seat, .. }
+            | Interrupt::MayPreventOutOfCombat { seat, .. }
             | Interrupt::ExtraHires { seat, .. }
             | Interrupt::DiscardFromHandOf { seat, .. }
             | Interrupt::RemoveFromAsh { seat, .. }

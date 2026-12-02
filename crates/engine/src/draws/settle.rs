@@ -221,6 +221,32 @@ impl Engine {
                 }
                 Interrupt::AvoidDamage { minion, .. }
                 | Interrupt::MayTakeAggravatedAsNormal { minion, .. } => present(minion),
+                Interrupt::MayPreventOutOfCombat {
+                    minion,
+                    card,
+                    n,
+                    cause,
+                    ..
+                } => {
+                    let c = &self.state.cards[card.index()];
+                    if !present(minion) {
+                        false
+                    } else if !self.state.minions[minion.index()].ready()
+                        || !c.present()
+                        || c.host != Some(minion)
+                        || c.counters == 0
+                    {
+                        self.interrupts.remove(0);
+                        let deal = |e: &mut Self| e.apply_out_of_combat_after_prevent(minion, n);
+                        match cause {
+                            Some(cause) => self.caused(cause, deal),
+                            None => deal(self),
+                        }
+                        continue;
+                    } else {
+                        true
+                    }
+                }
                 // One card or one kind left to place: no choice.
                 Interrupt::Reorder {
                     seat,

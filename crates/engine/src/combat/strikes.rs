@@ -1152,7 +1152,8 @@ impl Engine {
                         let from = c.sides[i].minion;
                         let n = (n + c.sides[1 - i].more_damage_taken + c.sides[i].aim)
                             .saturating_sub(self.state.damage_reduction(target, from));
-                        c.after_combat_damage.push((target, n, from));
+                        c.after_combat_damage
+                            .push((target, n, from, c.sides[i].after_damage_any));
                     }
                 }
                 // Kiss of Cathari [OBF]/[PRE] likewise (LSJ 20070124).

@@ -203,7 +203,9 @@ fn add(e: &E, w: Whom, when: Option<When>, out: &mut Vec<Effect>) {
         }),
         E::BloodToActing(v) => push(on(n(K::Blood, i(v)), On::Acting)),
         E::ActingBurnsBlood(v) => push(on(n(K::Blood, -i(v)), On::Acting)),
-        E::DamageActing(v) => push(on(n(K::Damage, i(v)), On::Acting)),
+        E::DamageActing(v) | E::UnpreventableDamageActing(v) => {
+            push(on(n(K::Damage, i(v)), On::Acting))
+        }
         E::TargetInterceptThisAction(v) => {
             push(on(n(K::Intercept, i32::from(v)), On::Target))
         }
@@ -274,7 +276,9 @@ fn add(e: &E, w: Whom, when: Option<When>, out: &mut Vec<Effect>) {
         E::WeaponStrikePlus(v) | E::CommittedWeaponStrikePlus(v) => {
             push(detail(n(K::Damage, i(v)), "weapon_strike"))
         }
-        E::DamageTarget(v) | E::DamageTargets(v) => push(on(n(K::Damage, i(v)), On::Target)),
+        E::DamageTarget(v) | E::UnpreventableDamageTarget(v) | E::DamageTargets(v) => {
+            push(on(n(K::Damage, i(v)), On::Target))
+        }
         E::AggravatedDamageTarget(v) => {
             push(detail(on(n(K::Damage, i(v)), On::Target), "aggravated"))
         }
@@ -825,6 +829,7 @@ fn add(e: &E, w: Whom, when: Option<When>, out: &mut Vec<Effect>) {
         | E::HostLeavesTorpor
         | E::ShuffleHostIntoLibrary
         | E::DamageActingNow(..)
+        | E::UnpreventableDamageActingNow(..)
         | E::ReorderTopOfLibrary { .. }
         | E::HostSuperiorChosenUntilMaster
         | E::HostVotes(..)
@@ -1523,6 +1528,7 @@ fn add(e: &E, w: Whom, when: Option<When>, out: &mut Vec<Effect>) {
         | E::BurnPoolTowardBurnSelf { .. }
         | E::ActionStealthThisTurn { .. }
         | E::DamageTargetCardHost(..)
+        | E::UnpreventableDamageTargetCardHost(..)
         | E::TargetCardHostGainsCostAsBlood { .. }
         | E::LookTopTakeToHand { .. }
         | E::RememberAshNamed

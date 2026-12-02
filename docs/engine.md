@@ -4248,8 +4248,14 @@ CryptAlly}`.
   `damage_out_of_combat` reads the same printed effect, a once-each-combat
   one aside (Merrill Molitor), and asks first
   (`Interrupt::MayTakeAggravatedAsNormal`, the damage dealt with the answer,
-  under the cause it was dealt by); `Stat::UnlockAfterSuccessfulBleed`
-  (Luke Fellows) sets `ActionCtx::unlock_at_end` with the bleed's success;
+  under the cause it was dealt by); preventable non-aggravated out-of-combat
+  damage (`damage_out_of_combat_preventable`, versus
+  `UnpreventableDamageTarget`, `UnpreventableDamageActing`,
+  `UnpreventableDamageActingNow`, and `UnpreventableDamageTargetCardHost`)
+  similarly asks first via `Interrupt::MayPreventOutOfCombat` when the ready
+  target holds a card with `RemoveCounter(1)` + `PreventNonAggravated(1)`
+  counters (Surge; rules-qa 124.134); `Stat::UnlockAfterSuccessfulBleed` (Luke
+  Fellows) sets `ActionCtx::unlock_at_end` with the bleed's success;
   `RefEffect::StealSourceVampire` (Kai Simmons) gives the source vampire to
   the caller for good; `Requirement::ActingNamed` (Humo, Greensleeves) and
   the printed `PlayedNotAsCombat` (Jane Sims) read the acting minion's name

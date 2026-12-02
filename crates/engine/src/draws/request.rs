@@ -1559,6 +1559,13 @@ impl Engine {
                 WindowLabel::ResolutionChoice,
                 vec![Choice::Pass, Choice::ResolvePrinted { minion }],
             ),
+            Interrupt::MayPreventOutOfCombat { card, n, .. } => {
+                let max = n.min(self.state.cards[card.index()].counters);
+                (
+                    WindowLabel::ResolutionChoice,
+                    (0..=max).map(Choice::SetX).collect(),
+                )
+            }
             Interrupt::BoonAuction {
                 seat, target, high, ..
             } => (

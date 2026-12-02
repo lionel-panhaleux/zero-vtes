@@ -1721,6 +1721,7 @@ pub fn holds(
             a.mode_effects(st).iter().any(|e| match e {
                 Effect::TargetBurnsBlood(_)
                 | Effect::DamageTarget(_)
+                | Effect::UnpreventableDamageTarget(_)
                 | Effect::AggravatedDamageTarget(_) => true,
                 Effect::TargetBurnLife(_) => a
                     .target_minion()

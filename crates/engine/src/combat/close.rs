@@ -903,12 +903,18 @@ impl Engine {
         // combat card prevents it (LSJ 20010205; RTR 19970630).
         // Its striker's printed aggravation too, read as it lands: Samuel
         // Haight's Riposte on Selena (rules-qa 77.23, corrected).
-        for (m, n, from) in ended.iter().flat_map(|c| c.after_combat_damage.clone()) {
+        for (m, n, from, preventable) in ended.iter().flat_map(|c| c.after_combat_damage.clone()) {
             if self.state.minions[m.index()].present() {
                 // Not "in combat" (advanced rules §4.4.3): printed text only.
                 let aggravated = self.state.inflicts_aggravated_on(from, m, false);
                 let strike = Cause::Effect(Source::Minion(from));
-                self.caused(strike, |e| e.damage_out_of_combat(m, n, aggravated));
+                self.caused(strike, |e| {
+                    if preventable {
+                        e.damage_out_of_combat_preventable(m, n, aggravated)
+                    } else {
+                        e.damage_out_of_combat(m, n, aggravated)
+                    }
+                });
             }
         }
         // Mariel, Lady Thunder: the retainers the combatants have now; an

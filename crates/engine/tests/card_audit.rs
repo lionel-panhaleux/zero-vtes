@@ -2406,3 +2406,375 @@ fn crypt_optional_triggers_and_action_limits() {
         }));
     }
 }
+
+#[test]
+fn surge_prevents_preventable_out_of_combat_damage_only() {
+    // 1. Nostoket (2 preventable damage) vs Imbued with Surge counters:
+    // Imbued reacts with Surge (+3 counters), then burns 2 to take 0 damage.
+    {
+        let mut e = game(2);
+        let nos = e.add_minion(SeatId(0), find_crypt("Nostoket"), 6, false);
+        let imb_id = CRYPT.iter().position(|c| c.imbued).expect("imbued") as u16;
+        let imb = e.add_minion(SeatId(1), imb_id, 3, false);
+        let conv = in_play(&mut e, 1, "React with Conviction", Some(imb));
+        let surge = in_play(&mut e, 1, "Surge", Some(imb));
+        let _ = conv;
+        until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+        pick(
+            &mut e,
+            Choice::UseAbility {
+                source: AbilitySource::Vampire(nos),
+                ability: 0,
+                actor: Some(nos),
+                target: Target::Minion(imb),
+            },
+        );
+        // Seat 1 reacts with Surge (ability 1) to gain 3 surge counters.
+        pick_when(
+            &mut e,
+            Choice::UseAbility {
+                source: AbilitySource::Card(surge),
+                ability: 1,
+                actor: None,
+                target: Target::None,
+            },
+        );
+        assert_eq!(e.state.cards[surge.index()].counters, 3);
+        let req = offering(&mut e, Choice::SetX(2));
+        assert_eq!(req.seat, SeatId(1));
+        assert_eq!(req.window, WindowLabel::ResolutionChoice);
+        assert_eq!(
+            req.options,
+            vec![Choice::SetX(0), Choice::SetX(1), Choice::SetX(2)]
+        );
+        pick(&mut e, Choice::SetX(2));
+        until(&mut e, SeatId(1), WindowLabel::MinionPhase);
+        assert_eq!(
+            e.state.minions[imb.index()].blood,
+            3,
+            "Surge must prevent Nostoket's 2 out-of-combat damage"
+        );
+        assert_eq!(
+            e.state.cards[surge.index()].counters,
+            0,
+            "Remaining Surge counter clears at end of action"
+        );
+    }
+
+    // 2. Kamiri wa Itherero (adv): 2 UNPREVENTABLE damage skips Surge.
+    {
+        let mut e = game(2);
+        let kam_id = CRYPT
+            .iter()
+            .position(|c| c.name == "Kamiri wa Itherero" && c.adv)
+            .expect("Kamiri adv") as u16;
+        let kam = e.add_minion(SeatId(0), kam_id, 6, false);
+        let imb_id = CRYPT.iter().position(|c| c.imbued).expect("imbued") as u16;
+        let imb = e.add_minion(SeatId(1), imb_id, 3, false);
+        in_play(&mut e, 1, "React with Conviction", Some(imb));
+        let surge = in_play(&mut e, 1, "Surge", Some(imb));
+        until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+        pick(
+            &mut e,
+            Choice::UseAbility {
+                source: AbilitySource::Vampire(kam),
+                ability: 0,
+                actor: Some(kam),
+                target: Target::Minion(imb),
+            },
+        );
+        pick_when(
+            &mut e,
+            Choice::UseAbility {
+                source: AbilitySource::Card(surge),
+                ability: 1,
+                actor: None,
+                target: Target::None,
+            },
+        );
+        until(&mut e, SeatId(1), WindowLabel::MinionPhase);
+        assert_eq!(
+            e.state.minions[imb.index()].blood,
+            1,
+            "Kamiri's 2 unpreventable damage must bypass Surge counters"
+        );
+    }
+
+    // 3. The Crocodile Temple: 1 preventable damage in ActionAfterResolution
+    // is prevented by Surge counters remaining on the acting Imbued.
+    {
+        let mut e = game(2);
+        let imb_id = CRYPT.iter().position(|c| c.imbued).expect("imbued") as u16;
+        let imb = e.add_minion(SeatId(0), imb_id, 3, false);
+        let surge = in_play(&mut e, 0, "Surge", Some(imb));
+        e.state.cards[surge.index()].counters = 2;
+        let temple = in_play(&mut e, 1, "Crocodile Temple, The", None);
+        e.add_minion(SeatId(1), textless(|_| true, 0), 4, false);
+        until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+        pick(&mut e, bleed(imb));
+        pick_when(
+            &mut e,
+            Choice::UseAbility {
+                source: AbilitySource::Card(temple),
+                ability: 0,
+                actor: None,
+                target: Target::None,
+            },
+        );
+        let req = offering(&mut e, Choice::SetX(1));
+        assert_eq!(req.seat, SeatId(0));
+        assert_eq!(req.options, vec![Choice::SetX(0), Choice::SetX(1)]);
+        pick(&mut e, Choice::SetX(1));
+        until(&mut e, SeatId(1), WindowLabel::MinionPhase);
+        assert_eq!(
+            e.state.minions[imb.index()].blood,
+            3,
+            "Surge must prevent The Crocodile Temple's out-of-combat damage"
+        );
+    }
+
+    // 4. Partial prevention (SetX(1) of 2): burns 1 counter, takes 1 damage.
+    {
+        let mut e = game(2);
+        let nos = e.add_minion(SeatId(0), find_crypt("Nostoket"), 6, false);
+        let imb_id = CRYPT.iter().position(|c| c.imbued).expect("imbued") as u16;
+        let imb = e.add_minion(SeatId(1), imb_id, 3, false);
+        let surge = in_play(&mut e, 1, "Surge", Some(imb));
+        e.state.cards[surge.index()].counters = 3;
+        until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+        pick(
+            &mut e,
+            Choice::UseAbility {
+                source: AbilitySource::Vampire(nos),
+                ability: 0,
+                actor: Some(nos),
+                target: Target::Minion(imb),
+            },
+        );
+        let req = offering(&mut e, Choice::SetX(1));
+        assert_eq!(
+            req.options,
+            vec![Choice::SetX(0), Choice::SetX(1), Choice::SetX(2)]
+        );
+        pick(&mut e, Choice::SetX(1));
+        until(&mut e, SeatId(1), WindowLabel::MinionPhase);
+        assert_eq!(
+            e.state.minions[imb.index()].blood,
+            2,
+            "Burning 1 Surge counter against 2 damage must leave 1 damage"
+        );
+    }
+
+    // 5. Shemti's preventable 1 environmental damage after resolution is
+    // preventable by Surge counters, while an incapacitated Imbued is not
+    // offered Surge prevention.
+    {
+        let mut e = game(2);
+        let imb_id = CRYPT.iter().position(|c| c.imbued).expect("imbued") as u16;
+        let imb = e.add_minion(SeatId(0), imb_id, 3, false);
+        let surge = in_play(&mut e, 0, "Surge", Some(imb));
+        e.state.cards[surge.index()].counters = 2;
+        e.add_minion(SeatId(1), find_crypt("Shemti"), 6, false);
+        until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+        pick(&mut e, bleed(imb));
+        let req = offering(&mut e, Choice::SetX(1));
+        assert_eq!(req.seat, SeatId(0));
+        pick(&mut e, Choice::SetX(1));
+        until(&mut e, SeatId(1), WindowLabel::MinionPhase);
+        assert_eq!(
+            e.state.minions[imb.index()].blood,
+            3,
+            "Surge must prevent Shemti's after-resolution damage"
+        );
+
+        // Incapacitated Imbued with Surge counters: Tangine's 1 damage
+        // must NOT offer Surge prevention.
+        let mut e2 = game(2);
+        let tan = e2.add_minion(SeatId(0), find_crypt("Tanginé"), 4, false);
+        let imb2 = e2.add_minion(SeatId(1), imb_id, 2, true);
+        let surge2 = in_play(&mut e2, 1, "Surge", Some(imb2));
+        e2.state.cards[surge2.index()].counters = 3;
+        e2.add_minion(SeatId(1), textless(|_| true, 0), 4, false);
+        until(&mut e2, SeatId(0), WindowLabel::MinionPhase);
+        pick(
+            &mut e2,
+            Choice::UseAbility {
+                source: AbilitySource::Vampire(tan),
+                ability: 0,
+                actor: Some(tan),
+                target: Target::Minion(imb2),
+            },
+        );
+        until(&mut e2, SeatId(1), WindowLabel::MinionPhase);
+        assert_eq!(
+            e2.state.minions[imb2.index()].blood,
+            1,
+            "Incapacitated Imbued must not be offered Surge prevention"
+        );
+    }
+}
+
+#[test]
+fn self_targeting_as_undirected_and_gualtiero_in_combat() {
+    // 1. Sleep of Reason [DEM]: self-target allowed as undirected when
+    // actor has <= 1 blood and The Line covers 1 of the 2-blood cost.
+    {
+        let mut e = game(2);
+        let a = e.add_minion(SeatId(0), vampire_with("DEM", 0), 1, false);
+        e.add_minion(SeatId(1), textless(|_| true, 0), 4, false);
+        let _line = in_play(&mut e, 0, "Line, The", None);
+        hand(&mut e, 0, &["Sleep of Reason"]);
+        let req = until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+        assert!(
+            req.options.contains(&Choice::Play {
+                card: 0,
+                mode: 1,
+                actor: Some(a),
+                target: Target::Minion(a),
+            }),
+            "Sleep of Reason [DEM] must offer self-targeting"
+        );
+        pick(
+            &mut e,
+            Choice::Play {
+                card: 0,
+                mode: 1,
+                actor: Some(a),
+                target: Target::Minion(a),
+            },
+        );
+        // The Line is auto-used (sole way to pay 2 blood from 1 blood).
+        let _ = request(&mut e);
+        assert!(
+            e.action()
+                .expect("action")
+                .directed_seat(&e.state)
+                .is_none(),
+            "Self-targeted Sleep of Reason [DEM] must be undirected"
+        );
+        until(&mut e, SeatId(1), WindowLabel::MinionPhase);
+        assert!(e.state.minions[a.index()].in_torpor);
+    }
+
+    // 2. Songs of the Distant Vitae [qui]: actor who diablerized this turn
+    // can target self as undirected, sending self to torpor + burning 2 blood.
+    {
+        let mut e = game(2);
+        let a = e.add_minion(SeatId(0), vampire_with("qui", 0), 4, false);
+        e.add_minion(SeatId(1), find_crypt("Jaroslav Pascek"), 4, false);
+        e.state.seats[0].previous_turn = e.state.turn - 2;
+        e.state.minions[a.index()]
+            .diableries
+            .0
+            .push((e.state.turn, None));
+        hand(&mut e, 0, &["Songs of the Distant Vitae"]);
+        until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+        pick(
+            &mut e,
+            Choice::Play {
+                card: 0,
+                mode: 0,
+                actor: Some(a),
+                target: Target::Minion(a),
+            },
+        );
+        let _ = request(&mut e);
+        assert!(
+            e.action()
+                .expect("action")
+                .directed_seat(&e.state)
+                .is_none(),
+            "Self-targeted Songs of the Distant Vitae [qui] must be undirected"
+        );
+        until(&mut e, SeatId(1), WindowLabel::MinionPhase);
+        assert!(e.state.minions[a.index()].in_torpor);
+        // 1 blood card cost + 2 blood burned by the effect (4 -> 1).
+        assert_eq!(e.state.minions[a.index()].blood, 1);
+    }
+
+    // 3. Tangine & Kamiri (adv): can target self as undirected.
+    {
+        let mut e = game(2);
+        let t = e.add_minion(SeatId(0), find_crypt("Tanginé"), 4, false);
+        e.add_minion(SeatId(1), textless(|_| true, 0), 4, false);
+        until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+        pick(
+            &mut e,
+            Choice::UseAbility {
+                source: AbilitySource::Vampire(t),
+                ability: 0,
+                actor: Some(t),
+                target: Target::Minion(t),
+            },
+        );
+        assert!(e
+            .action()
+            .expect("action")
+            .directed_seat(&e.state)
+            .is_none());
+        until(&mut e, SeatId(1), WindowLabel::MinionPhase);
+        assert_eq!(e.state.minions[t.index()].blood, 3);
+
+        let mut e2 = game(2);
+        let kam_id = CRYPT
+            .iter()
+            .position(|c| c.name == "Kamiri wa Itherero" && c.adv)
+            .expect("Kamiri adv") as u16;
+        let k = e2.add_minion(SeatId(0), kam_id, 4, false);
+        e2.add_minion(SeatId(1), textless(|_| true, 0), 4, false);
+        until(&mut e2, SeatId(0), WindowLabel::MinionPhase);
+        pick(
+            &mut e2,
+            Choice::UseAbility {
+                source: AbilitySource::Vampire(k),
+                ability: 0,
+                actor: Some(k),
+                target: Target::Minion(k),
+            },
+        );
+        assert!(e2
+            .action()
+            .expect("action")
+            .directed_seat(&e2.state)
+            .is_none());
+        until(&mut e2, SeatId(1), WindowLabel::MinionPhase);
+        assert_eq!(e2.state.minions[k.index()].blood, 2);
+    }
+
+    // 4. Gualtiero Ghiberti: strike branch offered even when Gualtiero
+    // himself is fighting the other Giovanni.
+    {
+        let mut e = game(2);
+        let gio = e.add_minion(
+            SeatId(0),
+            textless(
+                |c| c.clan == "Giovanni" && c.disciplines.contains(&"NEC"),
+                0,
+            ),
+            6,
+            false,
+        );
+        let gual = e.add_minion(SeatId(1), find_crypt("Gualtiero Ghiberti"), 6, false);
+        e.add_minion(SeatId(1), textless(|_| true, 0), 4, false);
+        for seat in &mut e.state.seats {
+            seat.library.extend([find_library("Blood Doll"); 6]);
+        }
+        hand(&mut e, 0, &["Breath of Thanatos"]);
+        start_combat(&mut e, gio, gual);
+        until(&mut e, SeatId(0), WindowLabel::CombatStrike);
+        pick(&mut e, play(0, 1, gio));
+        let boost = Choice::UseAbility {
+            source: AbilitySource::Vampire(gual),
+            ability: 1,
+            actor: None,
+            target: Target::Minion(gio),
+        };
+        let req = offering(&mut e, boost);
+        assert_eq!(req.seat, SeatId(1));
+        pick(&mut e, boost);
+        // Breath of Thanatos [NEC] (1 agg) + Gualtiero (+1 agg) = 2 agg on
+        // Gualtiero -> burns 1 blood for ability + sends Gualtiero to torpor!
+        until(&mut e, SeatId(1), WindowLabel::MinionPhase);
+        assert!(e.state.minions[gual.index()].in_torpor);
+    }
+}

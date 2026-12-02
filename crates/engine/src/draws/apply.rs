@@ -2545,6 +2545,28 @@ impl Engine {
                     None => deal(self),
                 }
             }
+            (
+                Interrupt::MayPreventOutOfCombat {
+                    minion,
+                    card,
+                    n,
+                    cause,
+                    ..
+                },
+                Choice::SetX(k),
+            ) => {
+                self.interrupts.remove(0);
+                let c = &mut self.state.cards[card.index()];
+                c.counters = c.counters.saturating_sub(k);
+                let rem = n.saturating_sub(k);
+                if rem > 0 {
+                    let deal = |e: &mut Self| e.apply_out_of_combat_after_prevent(minion, rem);
+                    match cause {
+                        Some(cause) => self.caused(cause, deal),
+                        None => deal(self),
+                    }
+                }
+            }
             (Interrupt::AvoidDamage { minion, blood, .. }, Choice::BurnBloodToAvoid) => {
                 self.interrupts.remove(0);
                 self.state.lose_blood(minion, blood);

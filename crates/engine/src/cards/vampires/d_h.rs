@@ -3334,8 +3334,8 @@ pub static GENTHA_SHALE: VampireDef = VampireDef {
 /// the damage inflicted or blood burned by that action or strike by 1."
 /// Any Methuselah's Giovanni (D11), each player's turn (ANK 20180719-4), one
 /// use whichever branch (`Limit::PerTurnCard`, rules-qa 62.32); the strike
-/// raised in its own kind (TOM 19960225), from out of the combat (Randall's)
-/// in the windows after it is chosen; action blood-burn raised by
+/// raised in its own kind (TOM 19960225), in or out of the combat, in the
+/// windows after it is chosen; action blood-burn raised by
 /// `ActionBurnPlus(1)` (Jar the Soul [NEC]).
 pub static GUALTIERO_GHIBERTI: VampireDef = VampireDef {
     name: "Gualtiero Ghiberti",
@@ -3369,7 +3369,7 @@ pub static GUALTIERO_GHIBERTI: VampireDef = VampireDef {
                     Window::CombatStrikeAnnounced,
                     Window::CombatBeforeResolution,
                 ],
-                Actor::HostOutOfCombat,
+                Actor::HostAnyCombat,
                 &[R::HostBloodAtLeast(1)],
                 Limit::PerTurnCard,
                 &[Effect::HostBurnBlood(1), Effect::TargetStrikeDamagePlus(1)],

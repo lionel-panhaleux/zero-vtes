@@ -2858,7 +2858,7 @@ pub static RETRIBUTION: CardDef = CardDef {
             &[Window::MasterPhase],
             Actor::Methuselah,
             &[Requirement::NotPlayedThisGameBySeat],
-            &[Effect::DamageTarget(3)],
+            &[Effect::UnpreventableDamageTarget(3)],
         )
     }],
     ..CARD

@@ -1806,10 +1806,10 @@ pub static KAMIRI_WA_ITHERERO_ADV: VampireDef = VampireDef {
     name: "Kamiri wa Itherero",
     adv: true,
     abilities: &[printed_action(
-        target(TargetKind::Minion, &[R::OtherThanActor]),
+        target(TargetKind::Minion, &[]),
         &[
             Effect::DeclareAction(ActionKind::Ability),
-            Effect::DamageTarget(2),
+            Effect::UnpreventableDamageTarget(2),
         ],
     )],
     ..VAMP

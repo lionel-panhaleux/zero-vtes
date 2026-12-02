@@ -914,6 +914,12 @@ impl Prompt<'_> {
                 self.minion()?,
                 a.n?
             ),
+            P::MayPreventOutOfCombat => format!(
+                "{} takes {} damage: burn counters on {} to prevent?",
+                self.minion()?,
+                a.n?,
+                self.card()?
+            ),
             P::CombatStandIn => format!(
                 "You can lock {} to fight in {}'s place",
                 self.card()?,
@@ -1369,6 +1375,7 @@ mod tests {
         MoveCardToOldest,
         MayPreventForBlood,
         MayTakeAggravatedAsNormal,
+        MayPreventOutOfCombat,
         RetainerBurnsWeaponOrDamage,
         MasterFromHandOrBurn,
         MayBurnBloodToPeek,

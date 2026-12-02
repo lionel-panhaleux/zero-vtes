@@ -82,6 +82,7 @@ impl Effect {
                 | Effect::TargetToTorpor
                 | Effect::TargetBurnsBlood(_)
                 | Effect::DamageTarget(_)
+                | Effect::UnpreventableDamageTarget(_)
                 | Effect::DerangeTarget
                 | Effect::TargetClanAndSect { .. }
                 | Effect::StealTargetVampire
@@ -455,6 +456,7 @@ impl Effect {
             | E::NextActionFromAsh
             | E::ActionStealthThisTurn { .. }
             | E::DamageTargetCardHost(..)
+            | E::UnpreventableDamageTargetCardHost(..)
             | E::LookTopTakeToHand { .. }
             | E::RememberAshNamed
             | E::BurnActorConvictions
@@ -576,6 +578,7 @@ impl Effect {
             | E::ActorBloodToCapacity
             | E::BurnRememberedContract
             | E::DamageTarget(..)
+            | E::UnpreventableDamageTarget(..)
             | E::LockOwnReadyOfClan(..)
             | E::LockReadyOfClan(..)
             | E::TaintTarget
@@ -724,6 +727,7 @@ impl Effect {
             | E::HostLeavesTorpor
             | E::ShuffleHostIntoLibrary
             | E::DamageActingNow(..)
+            | E::UnpreventableDamageActingNow(..)
             | E::PayPoolToCardController(..)
             | E::GivePoolToTargetController(..)
             | E::ActionEquipmentToTarget
@@ -847,6 +851,7 @@ impl Effect {
             | E::RedirectBleedToActingPrey
             | E::BurnActingMinion
             | E::DamageActing(..)
+            | E::UnpreventableDamageActing(..)
             | E::BurnActingHeld(..)
             | E::ActionStealthMinus(..)
             | E::DamageActingAndBlocker(..)

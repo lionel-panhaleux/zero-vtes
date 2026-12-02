@@ -1227,6 +1227,10 @@ ids!(
         /// `about.n` pool, of their uncontrolled region (`slot`), or burns
         /// `card` (`pass`).
         RemoveClanVampireOrBurn,
+        /// Surge out of combat: `minion` takes `about.n` preventable
+        /// non-aggravated damage; `seat` burns 0..=min(`about.n`, counters)
+        /// counters on `card` (`set_x`) to prevent that much damage.
+        MayPreventOutOfCombat,
     }
 );
 ids!(

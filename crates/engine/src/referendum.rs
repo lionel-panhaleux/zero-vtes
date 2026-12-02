@@ -3678,7 +3678,7 @@ impl Engine {
                     .collect();
                 for m in hit {
                     if self.state.minions[m.index()].ready() {
-                        self.damage_out_of_combat(m, n, false);
+                        self.damage_out_of_combat_preventable(m, n, false);
                     }
                 }
             }

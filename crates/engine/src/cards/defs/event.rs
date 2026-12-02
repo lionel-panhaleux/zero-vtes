@@ -307,7 +307,7 @@ pub static NEW_INQUISITION: CardDef = CardDef {
                 &[Window::UnlockPhaseAny],
                 Actor::Methuselah,
                 &[Requirement::OwnTurn],
-                &[Effect::DamageTarget(1)],
+                &[Effect::UnpreventableDamageTarget(1)],
             )
         },
         mode_of(

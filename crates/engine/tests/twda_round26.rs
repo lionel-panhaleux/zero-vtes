@@ -6602,7 +6602,7 @@ fn reformation_corrupts_ones_own_vampire_without_a_steal() {
 /// Sleep of Reason [dem]: "Ⓓ Send a younger vampire with 0 or 1 blood to
 /// torpor." Songs of the Distant Vitae [qui]: "Ⓓ Send a vampire who has
 /// committed diablerie since your last turn to torpor." One's own vampire
-/// too, undirected (D12, rules-qa 20.1); never the acting one.
+/// too, undirected (D12, rules-qa 20.1, 111.39); including the acting one.
 #[test]
 fn sleep_of_reason_and_songs_send_ones_own_to_torpor() {
     let mut e = game(2);
@@ -6636,7 +6636,7 @@ fn sleep_of_reason_and_songs_send_ones_own_to_torpor() {
     }
     hand(&mut e, 0, &["Songs of the Distant Vitae"]);
     let req = request(&mut e);
-    assert!(!req
+    assert!(req
         .options
         .contains(&play_at(0, 0, Some(a), Target::Minion(a))));
     pick(&mut e, play_at(0, 0, Some(a), Target::Minion(t)));

@@ -2260,7 +2260,7 @@ pub static CAR_BOMB: CardDef = CardDef {
             &[
                 Effect::LockActor,
                 Effect::BurnActingHeld(Holding::Label(Label::Vehicle)),
-                Effect::DamageActing(2),
+                Effect::UnpreventableDamageActing(2),
                 Effect::ActionFails,
             ],
         ),

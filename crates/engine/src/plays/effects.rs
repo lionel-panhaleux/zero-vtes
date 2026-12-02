@@ -4363,14 +4363,19 @@ impl Engine {
                     .timed
                     .add(stat, crate::state::Expiry::EndOfTurn, 1);
             }
-            Effect::DamageTargetCardHost(n) => {
+            Effect::DamageTargetCardHost(n) | Effect::UnpreventableDamageTargetCardHost(n) => {
+                let preventable = matches!(effect, Effect::DamageTargetCardHost(_));
                 if let Target::Card(c) = ctx.target {
                     let card = &self.state.cards[c.index()];
                     if let Some(h) = card
                         .host
                         .filter(|h| card.present() && self.state.minions[h.index()].present())
                     {
-                        self.damage_out_of_combat(h, n, false);
+                        if preventable {
+                            self.damage_out_of_combat_preventable(h, n, false);
+                        } else {
+                            self.damage_out_of_combat(h, n, false);
+                        }
                     }
                 }
             }
@@ -5388,7 +5393,8 @@ impl Engine {
                     }
                 }
             }
-            Effect::DamageTarget(n) => {
+            Effect::DamageTarget(n) | Effect::UnpreventableDamageTarget(n) => {
+                let preventable = matches!(effect, Effect::DamageTarget(_));
                 if let Target::Minion(t) = ctx.target {
                     // Chosen by a Gehenna event (The New Inquisition),
                     // Karen takes none (LSJ 20081120-2).
@@ -5414,7 +5420,11 @@ impl Engine {
                         && !(gehenna && self.state.gehenna_immune(t))
                         && !ally.is_some_and(|a| self.state.spared_damage_by(t, a))
                     {
-                        self.damage_out_of_combat(t, n, false);
+                        if preventable {
+                            self.damage_out_of_combat_preventable(t, n, false);
+                        } else {
+                            self.damage_out_of_combat(t, n, false);
+                        }
                     }
                 }
             }
@@ -6033,8 +6043,12 @@ impl Engine {
                 if let Some(c) = self.combat.as_mut() {
                     for i in 0..2 {
                         let m = c.sides[i].minion;
-                        c.after_combat_damage
-                            .push((m, n + c.sides[i].more_damage_taken, from));
+                        c.after_combat_damage.push((
+                            m,
+                            n + c.sides[i].more_damage_taken,
+                            from,
+                            false,
+                        ));
                         c.after_combat_retainer_damage.push((m, n, from));
                     }
                 }

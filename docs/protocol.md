@@ -18,8 +18,8 @@ is created by one request, each interactive seat claims its own private
 token once, and each plays over a WebSocket. Every game is recorded,
 anonymously, and kept two years to train and test the engine (§11).
 
-Version **3.1.0**. The types: the models of the
-[API reference](https://engine.krcg.org/docs), also as
+Version **3.2.0**. The types: the models of the [API
+reference](https://engine.krcg.org/docs), also as
 [JSON Schema](https://engine.krcg.org/schema.json) (2020-12) and
 [TypeScript](https://engine.krcg.org/protocol.ts). A zero-dependency
 reference TypeScript client (`@krcg/zvtes-client`, `sdk/ts/`) re-exports the

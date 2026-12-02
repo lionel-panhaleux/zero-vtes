@@ -10049,7 +10049,7 @@
           ]
         },
         {
-          "description": "The chosen or targeted minion takes n unpreventable environmental\ndamage, out of combat (The New Inquisition, Retribution).",
+          "description": "The chosen or targeted minion takes n preventable damage, out of\ncombat (Nostoket, Tanginé, Abyssal Hunter).",
           "type": "object",
           "properties": {
             "DamageTarget": {
@@ -19260,6 +19260,70 @@
           "additionalProperties": false,
           "required": [
             "ActionBurnPlus"
+          ]
+        },
+        {
+          "description": "Inflict n unpreventable non-aggravated damage out of combat on the\ntarget minion (Kamiri wa Itherero, Horseshoes, Edged Illusion).",
+          "type": "object",
+          "properties": {
+            "UnpreventableDamageTarget": {
+              "type": "integer",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "UnpreventableDamageTarget"
+          ]
+        },
+        {
+          "description": "Inflict n unpreventable non-aggravated damage out of combat on the\nacting minion (Car Bomb).",
+          "type": "object",
+          "properties": {
+            "UnpreventableDamageActing": {
+              "type": "integer",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "UnpreventableDamageActing"
+          ]
+        },
+        {
+          "description": "Inflict n unpreventable non-aggravated damage out of combat on the\nacting minion from an in-play ability (Frozen Object).",
+          "type": "object",
+          "properties": {
+            "UnpreventableDamageActingNow": {
+              "type": "integer",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "UnpreventableDamageActingNow"
+          ]
+        },
+        {
+          "description": "Inflict n unpreventable non-aggravated damage out of combat on the\nhost of the target card (Illegal Search and Seizure).",
+          "type": "object",
+          "properties": {
+            "UnpreventableDamageTargetCardHost": {
+              "type": "integer",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "UnpreventableDamageTargetCardHost"
           ]
         }
       ]

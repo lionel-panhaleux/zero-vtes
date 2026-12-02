@@ -3538,6 +3538,13 @@ impl Engine {
                 Effect::DamageActingNow(n) => {
                     if let Some(a) = self.action.as_ref().map(|a| a.acting) {
                         if self.state.minions[a.index()].present() {
+                            self.damage_out_of_combat_preventable(a, n, false);
+                        }
+                    }
+                }
+                Effect::UnpreventableDamageActingNow(n) => {
+                    if let Some(a) = self.action.as_ref().map(|a| a.acting) {
+                        if self.state.minions[a.index()].present() {
                             self.damage_out_of_combat(a, n, false);
                         }
                     }

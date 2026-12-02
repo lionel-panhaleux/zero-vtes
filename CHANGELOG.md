@@ -6,6 +6,15 @@ server runs.
 `python3 scripts/schema_compat.py` lists what a schema change adds or
 removes; its `--check` fails a removal without a major version.
 
+## 3.2.0
+
+Additive purpose for out-of-combat damage prevention with Surge counters (no
+field or id removed):
+
+- `Purpose::MayPreventOutOfCombat` (`may_prevent_out_of_combat`): offered when
+  an imbued with Surge counters takes preventable non-aggravated damage out of
+  combat (`set_x` from `0` up to `min(about.n, counters)` on `about.card`).
+
 ## 3.1.0
 
 Additive seat presence notifications for multi-human tables and spectators (no

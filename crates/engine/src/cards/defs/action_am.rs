@@ -5242,7 +5242,7 @@ pub static HORSESHOES: CardDef = CardDef {
             target(TargetKind::Minion, &[Requirement::ActorReady]),
             &[
                 Effect::DeclareAction(ActionKind::Card),
-                Effect::DamageTarget(1),
+                Effect::UnpreventableDamageTarget(1),
             ],
         ),
         action_at(
@@ -5250,7 +5250,7 @@ pub static HORSESHOES: CardDef = CardDef {
             target(TargetKind::Minion, &[Requirement::ActorReady]),
             &[
                 Effect::DeclareAction(ActionKind::Card),
-                Effect::DamageTarget(2),
+                Effect::UnpreventableDamageTarget(2),
             ],
         ),
     ],
@@ -6290,7 +6290,7 @@ pub static EDGED_ILLUSION: CardDef = CardDef {
             &[
                 Effect::DeclareAction(ActionKind::Card),
                 Effect::LockTarget,
-                Effect::DamageTarget(1),
+                Effect::UnpreventableDamageTarget(1),
             ],
         ),
         action_at(
@@ -7601,7 +7601,7 @@ pub static FROZEN_OBJECT: CardDef = CardDef {
                 Requirement::ActorHasBlocked,
                 Requirement::ActionDirected,
             ],
-            &[Effect::BurnSelf, Effect::DamageActingNow(2)],
+            &[Effect::BurnSelf, Effect::UnpreventableDamageActingNow(2)],
         ),
         mode_of(
             &[Window::ActionAfterResolution],
@@ -7612,7 +7612,7 @@ pub static FROZEN_OBJECT: CardDef = CardDef {
                 Requirement::DirectedAtYou,
                 Requirement::BleedSuccessful,
             ],
-            &[Effect::BurnSelf, Effect::DamageActingNow(2)],
+            &[Effect::BurnSelf, Effect::UnpreventableDamageActingNow(2)],
         ),
     ],
     ..CARD
@@ -9055,7 +9055,7 @@ pub static CRYPTIC_MISSION: CardDef = CardDef {
             &[
                 Effect::DeclareAction(ActionKind::Card),
                 Effect::AddStealth(1),
-                Effect::DamageTarget(1),
+                Effect::UnpreventableDamageTarget(1),
             ],
         ),
         action_at(
@@ -9088,7 +9088,7 @@ pub static CRYPTIC_MISSION: CardDef = CardDef {
             &[
                 Effect::DeclareAction(ActionKind::Card),
                 Effect::AddStealth(1),
-                Effect::DamageTarget(1),
+                Effect::UnpreventableDamageTarget(1),
                 Effect::ActorGainsBlood(1),
             ],
         ),

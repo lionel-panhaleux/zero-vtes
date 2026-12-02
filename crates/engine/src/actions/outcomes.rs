@@ -514,6 +514,74 @@ impl Engine {
         self.damage_minions_out_of_combat(ms, n, aggravated, 0);
     }
 
+    /// Like `damage_out_of_combat`, but preventable non-aggravated damage lets
+    /// an imbued with Surge counters prevent it
+    /// (`Interrupt::MayPreventOutOfCombat`).
+    pub(crate) fn damage_out_of_combat_preventable(
+        &mut self,
+        m: MinionId,
+        n: u8,
+        aggravated: bool,
+    ) {
+        if !aggravated && n > 0 && !self.state.immune_non_aggravated(m) {
+            let eff = self.effective_out_of_combat_damage(m, n);
+            if eff > 0 {
+                if let Some(card) = self.out_of_combat_preventer(m) {
+                    self.interrupts
+                        .push(crate::draws::Interrupt::MayPreventOutOfCombat {
+                            seat: self.state.minions[m.index()].owner,
+                            minion: m,
+                            card,
+                            n: eff,
+                            cause: self.cause,
+                        });
+                    return;
+                }
+            }
+        }
+        self.damage_out_of_combat(m, n, aggravated);
+    }
+
+    /// Card on ready `m` with counters usable to prevent non-aggravated damage
+    /// out of combat (Surge: `RemoveCounter(1)` + `PreventNonAggravated(1)`).
+    fn out_of_combat_preventer(&self, m: MinionId) -> Option<crate::state::CardId> {
+        if !self.state.minions[m.index()].ready() {
+            return None;
+        }
+        self.state.cards.iter().enumerate().find_map(|(i, c)| {
+            (c.present() && c.host == Some(m) && c.counters > 0).then_some(())?;
+            let def = crate::cards::lookup(c.card)?;
+            def.abilities
+                .iter()
+                .any(|ab| {
+                    ab.effects.contains(&Effect::RemoveCounter(1))
+                        && ab.effects.contains(&Effect::PreventNonAggravated(1))
+                })
+                .then_some(crate::state::CardId(i as u32))
+        })
+    }
+
+    /// Apply remaining non-aggravated damage after `MayPreventOutOfCombat`.
+    pub(crate) fn apply_out_of_combat_after_prevent(&mut self, m: MinionId, rem: u8) {
+        if rem > 0 {
+            self.apply_out_of_combat_hits(&[(m, rem)], false, 0);
+        }
+    }
+
+    fn effective_out_of_combat_damage(&self, m: MinionId, n: u8) -> u8 {
+        // Dealt to a combatant during its combat (Botched Move): Dam the
+        // Heart's River raises it too (ANK 20181128).
+        let more = self
+            .combat
+            .as_ref()
+            .and_then(|c| c.sides.iter().find(|s| s.minion == m))
+            .map_or(0, |s| s.more_damage_taken);
+        let n = if n > 0 { n + more } else { 0 };
+        // Walks-With-Might: each damaging effect 1 less.
+        let n = n.saturating_sub(self.state.damage_less_each(m));
+        self.state.damage_cap(m).map_or(n, |cap| n.min(cap))
+    }
+
     fn damage_minions_out_of_combat(
         &mut self,
         ms: &[MinionId],
@@ -521,22 +589,23 @@ impl Engine {
         aggravated: bool,
         as_normal: u8,
     ) {
+        let hits: Vec<(MinionId, u8)> = ms
+            .iter()
+            .copied()
+            .filter(|&m| aggravated || !self.state.immune_non_aggravated(m))
+            .map(|m| (m, self.effective_out_of_combat_damage(m, n)))
+            .collect();
+        self.apply_out_of_combat_hits(&hits, aggravated, as_normal);
+    }
+
+    fn apply_out_of_combat_hits(
+        &mut self,
+        hits: &[(MinionId, u8)],
+        aggravated: bool,
+        as_normal: u8,
+    ) {
         let mut wounded = Vec::new();
-        for &m in ms {
-            if !aggravated && self.state.immune_non_aggravated(m) {
-                continue;
-            }
-            // Dealt to a combatant during its combat (Botched Move): Dam the
-            // Heart's River raises it too (ANK 20181128).
-            let more = self
-                .combat
-                .as_ref()
-                .and_then(|c| c.sides.iter().find(|s| s.minion == m))
-                .map_or(0, |s| s.more_damage_taken);
-            let n = if n > 0 { n + more } else { 0 };
-            // Walks-With-Might: each damaging effect 1 less.
-            let n = n.saturating_sub(self.state.damage_less_each(m));
-            let n = self.state.damage_cap(m).map_or(n, |cap| n.min(cap));
+        for &(m, n) in hits {
             self.state.damage_counters(m, n);
             let mut d = crate::combat::Damage::default();
             // Armor of Terra: out of combat too (no "in combat" printed).

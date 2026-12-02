@@ -7629,7 +7629,10 @@ pub static ILLEGAL_SEARCH_AND_SEIZURE: CardDef = CardDef {
             &[Window::MasterPhase],
             Actor::Methuselah,
             &[],
-            &[Effect::DamageTargetCardHost(1), Effect::BurnTargetCard],
+            &[
+                Effect::UnpreventableDamageTargetCardHost(1),
+                Effect::BurnTargetCard,
+            ],
         )
     }],
     ..CARD

@@ -119,7 +119,7 @@ impl Engine {
                 if self.rng.effect().below(2) == 0 {
                     a.unblockable = true;
                 } else {
-                    damaged = Some((a.acting, n));
+                    damaged = Some((a.acting, n, false));
                 }
             }
             Effect::BlockerControllerOpenHand => {
@@ -848,7 +848,8 @@ impl Engine {
                 a.fresh_window();
             }
             Effect::BurnActingMinion => burned = Some(a.acting),
-            Effect::DamageActing(n) => damaged = Some((a.acting, n)),
+            Effect::DamageActing(n) => damaged = Some((a.acting, n, true)),
+            Effect::UnpreventableDamageActing(n) => damaged = Some((a.acting, n, false)),
             Effect::BurnActingHeld(h) => burn_held = Some((a.acting, h)),
             Effect::ActionStealthMinus(n) => a.stealth_reduce += n,
             Effect::TargetInterceptThisAction(n) => {
@@ -873,7 +874,7 @@ impl Engine {
             }
             Effect::DamageBlocker(n) => {
                 if let Some(&b) = a.blocked_by.last() {
-                    damaged = Some((b, n));
+                    damaged = Some((b, n, false));
                 }
             }
             Effect::NoBloodHuntThisAction => a.no_blood_hunt = true,
@@ -1049,8 +1050,14 @@ impl Engine {
                 self.burn_card_in_play(c);
             }
         }
-        if let Some((m, n)) = damaged.filter(|&(m, _)| self.state.minions[m.index()].present()) {
-            self.damage_out_of_combat(m, n, false);
+        if let Some((m, n, preventable)) =
+            damaged.filter(|&(m, _, _)| self.state.minions[m.index()].present())
+        {
+            if preventable {
+                self.damage_out_of_combat_preventable(m, n, false);
+            } else {
+                self.damage_out_of_combat(m, n, false);
+            }
         }
         // Make an Example: both at once, the action's end following.
         if let Some((acting, blocker, n)) = both {

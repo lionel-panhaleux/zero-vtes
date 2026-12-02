@@ -2649,7 +2649,7 @@ pub static RITUAL_SCALPEL: CardDef = CardDef {
                 ),
                 &[
                     Effect::DeclareAction(ActionKind::Ability),
-                    Effect::DamageTarget(1),
+                    Effect::UnpreventableDamageTarget(1),
                     Effect::AddHostBlood(2),
                 ],
             )

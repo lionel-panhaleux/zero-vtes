@@ -4476,7 +4476,7 @@ impl Engine {
         let damned = std::mem::take(&mut a.burn_after);
         for (n, aggravated) in [(damage.normal, false), (damage.aggravated, true)] {
             if n > 0 && self.state.minions[m.index()].present() {
-                self.damage_out_of_combat(m, n, aggravated);
+                self.damage_out_of_combat_preventable(m, n, aggravated);
             }
         }
         if burn > 0
@@ -5009,6 +5009,9 @@ impl Engine {
                 Effect::TargetBurnLife(n.saturating_add(plus))
             }
             Effect::DamageTarget(n) => Effect::DamageTarget(n.saturating_add(plus)),
+            Effect::UnpreventableDamageTarget(n) => {
+                Effect::UnpreventableDamageTarget(n.saturating_add(plus))
+            }
             Effect::AggravatedDamageTarget(n) => {
                 Effect::AggravatedDamageTarget(n.saturating_add(plus))
             }
