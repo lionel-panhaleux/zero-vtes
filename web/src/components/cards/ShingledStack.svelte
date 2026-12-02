@@ -6,7 +6,6 @@
   interface Props {
     cards: InPlayView[]
     cardWidth: number
-    /** Vertical title-bar step (px) between shingled cards. */
     stepPx?: number
     rimForCopy?: (copy: number | null | undefined) => 'none' | 'usable' | 'staged' | 'candidate'
     onCardClick?: (item: InPlayView, ev: MouseEvent) => void
@@ -22,14 +21,46 @@
     onCardHover,
   }: Props = $props()
 
+  let stackEl = $state<HTMLDivElement | null>(null)
+  let raisedIdx = $state<number | null>(null)
+  let lastHoveredCopy = $state<number | null | undefined>(undefined)
+
   let cardHeight = $derived(Math.round((cardWidth * 7) / 5))
   let totalHeight = $derived(cardHeight + Math.max(0, cards.length - 1) * stepPx)
+
+  function handlePointerMove(ev: PointerEvent): void {
+    if (!stackEl || cards.length === 0) return
+    const rect = stackEl.getBoundingClientRect()
+    const y = ev.clientY - rect.top
+    const topCardStart = (cards.length - 1) * stepPx
+    const nextRaised =
+      y >= 0 && y < topCardStart
+        ? Math.max(0, Math.min(cards.length - 2, Math.floor(y / stepPx)))
+        : null
+    raisedIdx = nextRaised
+    const activeItem = cards[nextRaised ?? cards.length - 1] ?? null
+    if (onCardHover && activeItem?.card.copy !== lastHoveredCopy) {
+      lastHoveredCopy = activeItem?.card.copy
+      onCardHover(activeItem)
+    }
+  }
+
+  function handlePointerLeave(): void {
+    raisedIdx = null
+    lastHoveredCopy = undefined
+    onCardHover?.(null)
+  }
 </script>
 
 <div
   class="shingle-stack"
+  role="group"
+  aria-label="Stacked permanents"
+  bind:this={stackEl}
   style:width={`${cardWidth}px`}
   style:height={`${totalHeight}px`}
+  onpointermove={handlePointerMove}
+  onpointerleave={handlePointerLeave}
 >
   {#each cards as item, idx (item.card.copy ?? `${item.card.id}-${idx}`)}
     {@const rim = rimForCopy(item.card.copy)}
@@ -38,7 +69,7 @@
       class="shingle-item"
       class:is-locked={item.locked}
       style:top={`${idx * stepPx}px`}
-      style:z-index={idx + 1}
+      style:z-index={raisedIdx === idx ? 40 : idx + 1}
       title={info?.printed_name ?? ''}
     >
       <Card
@@ -50,8 +81,6 @@
         contested={Boolean(item.contested)}
         nth={item.card.nth ?? null}
         onclick={onCardClick ? (ev) => onCardClick(item, ev) : undefined}
-        onmouseenter={onCardHover ? () => onCardHover(item) : undefined}
-        onmouseleave={onCardHover ? () => onCardHover(null) : undefined}
       />
     </div>
   {/each}
@@ -67,10 +96,6 @@
     position: absolute;
     left: 0;
     transition: transform 150ms ease, top 150ms ease;
-  }
-
-  .shingle-item:hover {
-    z-index: 40 !important;
   }
 
   .shingle-item.is-locked {

@@ -3,6 +3,8 @@ import {
   type Card,
   type ConnectionState,
   type Decision,
+  type DecisionMessage,
+  type EventsMessage,
   type GameSpec,
   type InPlayView,
   type JoinedMessage,
@@ -22,13 +24,14 @@ import {
   computeInteraction,
   dropCardOnCopy,
   dropCardOnSeat,
+  getInfluenceSlotActions,
   selectModePill,
   type InteractionHighlights,
   type ModePill,
   type NarrowResult,
   type StagedFilter,
 } from './interaction'
-import { formatEventsToLog, type LogEntry } from './log'
+import { appendEventsToLog, paceDelayForEvents, type LogEntry } from './log'
 
 export interface LoupeSubject {
   cardId: number | null
@@ -44,10 +47,31 @@ export interface ZonePopoverState {
   minionCopy?: number
 }
 
+export interface AnchorRect {
+  left: number
+  top: number
+  width: number
+  height: number
+}
+
+type QueuedFrame =
+  | { kind: 'events'; msg: EventsMessage }
+  | { kind: 'decision'; msg: DecisionMessage }
+  | { kind: 'over'; msg: OverMessage }
+
+function toAnchorRect(rect: DOMRect | AnchorRect | null | undefined): AnchorRect | null {
+  if (!rect) return null
+  return { left: rect.left, top: rect.top, width: rect.width, height: rect.height }
+}
+
 export class GameController {
   readonly client: ZvtesClient
   private session: ZvtesSession | null = null
   private unsubs: Array<() => void> = []
+
+  private frameQueue: QueuedFrame[] = []
+  private paceTimer: ReturnType<typeof setTimeout> | null = null
+  private pendingTransfers: { slot: SlotRef; remaining: number } | null = null
 
   connectionState = $state<ConnectionState>('idle')
   joined = $state<JoinedMessage | null>(null)
@@ -56,11 +80,14 @@ export class GameController {
   over = $state<OverMessage | null>(null)
   log = $state<LogEntry[]>([])
   errorBanner = $state<string | null>(null)
+  pacing = $state<boolean>(false)
 
   // Protocol `opportunities: false` hides out-of-moment prompts (Smart pass ON).
   smartPass = $state<boolean>(true)
 
   stage = $state<StagedFilter>({})
+  anchorRect = $state<AnchorRect | null>(null)
+  influenceSlot = $state<SlotRef | null>(null)
   hovered = $state<LoupeSubject | null>(null)
   popover = $state<ZonePopoverState | null>(null)
   feedbackOpen = $state<boolean>(false)
@@ -110,6 +137,8 @@ export class GameController {
     this.over = null
     this.decision = null
     this.stage = {}
+    this.anchorRect = null
+    this.influenceSlot = null
     this.popover = null
 
     const seats = spec.seats.map((s) =>
@@ -146,37 +175,142 @@ export class GameController {
     void this.ensureServerCards()
   }
 
+  private enqueueFrame(frame: QueuedFrame): void {
+    this.frameQueue.push(frame)
+    this.drainQueue()
+  }
+
+  private applyDecisionFrame(msg: DecisionMessage): void {
+    this.view = msg.view
+    this.errorBanner = null
+
+    if (this.pendingTransfers && this.pendingTransfers.remaining > 0 && this.session) {
+      const target = this.pendingTransfers.slot
+      const opt = msg.options.find(
+        (o) =>
+          o.kind === 'transfer' &&
+          o.slot?.seat === target.seat &&
+          o.slot?.slot === target.slot,
+      )
+      if (opt) {
+        this.pendingTransfers = {
+          slot: target,
+          remaining: this.pendingTransfers.remaining - 1,
+        }
+        if (this.pendingTransfers.remaining === 0) {
+          this.pendingTransfers = null
+        }
+        this.decision = null
+        this.session.answer(msg.decision, opt.index)
+        return
+      }
+      this.pendingTransfers = null
+    }
+
+    this.decision = msg
+    this.stage = {}
+    if (this.influenceSlot && !getInfluenceSlotActions(msg, this.influenceSlot)) {
+      this.influenceSlot = null
+      this.anchorRect = null
+    }
+  }
+
+  private drainQueue(): void {
+    if (this.paceTimer != null) return
+    const selfSeat = this.joined?.seat ?? this.view?.viewer ?? null
+
+    while (this.frameQueue.length > 0) {
+      const frame = this.frameQueue.shift()!
+      if (frame.kind === 'events') {
+        if (frame.msg.view) this.view = frame.msg.view
+        this.log = appendEventsToLog(this.log, frame.msg.events)
+        const rawDelay = this.fixtureMode
+          ? 0
+          : paceDelayForEvents(frame.msg.events, selfSeat)
+        if (rawDelay > 0) {
+          const delay = this.frameQueue.length > 16 ? Math.round(rawDelay * 0.6) : rawDelay
+          this.pacing = true
+          this.paceTimer = setTimeout(() => {
+            this.paceTimer = null
+            this.drainQueue()
+          }, delay)
+          return
+        }
+      } else if (frame.kind === 'decision') {
+        this.applyDecisionFrame(frame.msg)
+      } else {
+        this.over = frame.msg
+        this.view = frame.msg.view
+        this.decision = null
+        this.stage = {}
+        this.anchorRect = null
+        this.influenceSlot = null
+        this.pendingTransfers = null
+      }
+    }
+
+    this.pacing = false
+  }
+
+  flushPacing(): void {
+    if (this.paceTimer != null) {
+      clearTimeout(this.paceTimer)
+      this.paceTimer = null
+    }
+    while (this.frameQueue.length > 0) {
+      const frame = this.frameQueue.shift()!
+      if (frame.kind === 'events') {
+        if (frame.msg.view) this.view = frame.msg.view
+        this.log = appendEventsToLog(this.log, frame.msg.events)
+      } else if (frame.kind === 'decision') {
+        this.applyDecisionFrame(frame.msg)
+      } else {
+        this.over = frame.msg
+        this.view = frame.msg.view
+        this.decision = null
+        this.stage = {}
+        this.anchorRect = null
+        this.influenceSlot = null
+        this.pendingTransfers = null
+      }
+    }
+    this.pacing = false
+  }
+
+  private clearPacingTimer(): void {
+    if (this.paceTimer != null) {
+      clearTimeout(this.paceTimer)
+      this.paceTimer = null
+    }
+    this.frameQueue = []
+    this.pacing = false
+  }
+
   private attachSession(session: ZvtesSession): void {
     this.session = session
     this.connectionState = session.state
 
     this.unsubs.push(
       session.on('joined', (msg) => {
+        this.clearPacingTimer()
+        this.pendingTransfers = null
         this.joined = msg
         this.view = msg.view
         this.smartPass = !(msg.settings.opportunities ?? true)
         this.errorBanner = null
       }),
       session.on('events', (msg) => {
-        if (msg.view) this.view = msg.view
-        const next = formatEventsToLog(msg.events)
-        if (next.length > 0) {
-          this.log = [...this.log.slice(-260), ...next]
-        }
+        this.enqueueFrame({ kind: 'events', msg })
       }),
       session.on('decision', (msg) => {
-        this.decision = msg
-        this.view = msg.view
-        this.stage = {}
-        this.errorBanner = null
+        this.enqueueFrame({ kind: 'decision', msg })
       }),
       session.on('over', (msg) => {
-        this.over = msg
-        this.view = msg.view
-        this.decision = null
-        this.stage = {}
+        this.enqueueFrame({ kind: 'over', msg })
       }),
       session.on('protocol_error', (msg) => {
+        this.pendingTransfers = null
+        this.flushPacing()
         // Restore pending decision recovered by ZvtesSession so recoverable errors never soft-lock.
         if (session.decision) {
           this.decision = session.decision
@@ -189,12 +323,15 @@ export class GameController {
         }
       }),
       session.on('error', (err) => {
+        this.pendingTransfers = null
         this.errorBanner = err.message
       }),
       session.on('connection', ({ state }) => {
         this.connectionState = state
       }),
       session.on('close', ({ reason }) => {
+        this.pendingTransfers = null
+        this.flushPacing()
         this.connectionState = 'closed'
         if (reason && !this.over) {
           this.errorBanner = reason.message
@@ -218,11 +355,15 @@ export class GameController {
     this.over = data.over ?? null
     this.log = data.log ?? []
     this.stage = {}
+    this.anchorRect = null
+    this.influenceSlot = null
     this.popover = null
     this.errorBanner = null
   }
 
   disconnect(): void {
+    this.clearPacingTimer()
+    this.pendingTransfers = null
     for (const off of this.unsubs) off()
     this.unsubs = []
     if (this.session) {
@@ -235,6 +376,8 @@ export class GameController {
     this.decision = null
     this.over = null
     this.stage = {}
+    this.anchorRect = null
+    this.influenceSlot = null
     this.popover = null
   }
 
@@ -251,6 +394,9 @@ export class GameController {
 
   clearStage(): void {
     this.stage = {}
+    this.influenceSlot = null
+    this.anchorRect = null
+    this.pendingTransfers = null
   }
 
   toggleSmartPass(): void {
@@ -260,28 +406,52 @@ export class GameController {
     }
   }
 
-  submitOption(option: OptionView, namedCardId?: number): void {
+  submitOption(option: OptionView, namedCardId?: number, keepInfluenceOpen = false): void {
     if (!this.decision) return
     if (this.fixtureMode) {
       this.stage = {}
+      if (!keepInfluenceOpen) {
+        this.influenceSlot = null
+        this.anchorRect = null
+      }
       return
     }
     if (!this.session) return
     const decisionNo = this.decision.decision
     this.stage = {}
+    if (!keepInfluenceOpen) {
+      this.influenceSlot = null
+      this.anchorRect = null
+    }
     this.decision = null
     this.session.answer(decisionNo, option.index, namedCardId)
   }
 
+  queueTransfers(slot: SlotRef, count: number): void {
+    if (!this.decision || count <= 0) return
+    const actions = getInfluenceSlotActions(this.decision, slot)
+    if (!actions?.transfer) return
+    this.pendingTransfers = count > 1 ? { slot, remaining: count - 1 } : null
+    this.submitOption(actions.transfer, undefined, true)
+  }
+
   pass(): void {
+    if (this.pacing) {
+      this.flushPacing()
+      return
+    }
     const p = this.interaction.passOption
     if (p) this.submitOption(p)
   }
 
   undo(): void {
+    this.pendingTransfers = null
+    this.flushPacing()
     if (!this.decision?.undo || this.fixtureMode || !this.session) return
     const decisionNo = this.decision.decision
     this.stage = {}
+    this.influenceSlot = null
+    this.anchorRect = null
     this.decision = null
     this.session.undo(decisionNo)
   }
@@ -290,6 +460,8 @@ export class GameController {
     if (!this.decision?.votes || this.fixtureMode || !this.session) return
     const decisionNo = this.decision.decision
     this.stage = {}
+    this.influenceSlot = null
+    this.anchorRect = null
     this.decision = null
     this.session.voteAll(decisionNo, favor)
   }
@@ -298,6 +470,8 @@ export class GameController {
     if (!this.decision?.allocation || this.fixtureMode || !this.session) return
     const decisionNo = this.decision.decision
     this.stage = {}
+    this.influenceSlot = null
+    this.anchorRect = null
     this.decision = null
     this.session.allocate(decisionNo, amounts)
   }
@@ -311,54 +485,80 @@ export class GameController {
       return
     }
     const dec = await this.session.feedback(trimmed)
-    this.feedbackNotice = `Report noted at decision #${dec}.`
+    this.feedbackNotice = `Feedback noted at decision #${dec}.`
     this.feedbackOpen = false
     setTimeout(() => {
       this.feedbackNotice = null
     }, 4000)
   }
 
-  private applyNarrow(result: NarrowResult): void {
+  private applyNarrow(result: NarrowResult, anchor?: DOMRect | AnchorRect | null): void {
     if (result.kind === 'submit') {
       this.submitOption(result.option)
     } else if (result.kind === 'stage') {
       this.stage = result.stage
+      this.influenceSlot = null
+      const hasAny = Object.keys(result.stage).length > 0
+      this.anchorRect = hasAny ? toAnchorRect(anchor) : null
     }
   }
 
   onHandCardClick(card: Card, handIdx: number): void {
     this.popover = null
+    this.influenceSlot = null
+    this.anchorRect = null
     this.applyNarrow(clickHandCard(this.decision, card, handIdx, this.stage))
   }
 
-  onBoardCopyClick(copy: number | null | undefined): void {
+  onBoardCopyClick(copy: number | null | undefined, anchor?: DOMRect | null): void {
     this.popover = null
-    this.applyNarrow(clickBoardCopy(this.decision, copy, this.stage, this.interaction))
+    this.influenceSlot = null
+    this.applyNarrow(clickBoardCopy(this.decision, copy, this.stage, this.interaction), anchor)
   }
 
   onSeatClick(seat: number): void {
     this.popover = null
+    this.influenceSlot = null
     this.applyNarrow(clickSeat(this.decision, seat, this.stage, this.interaction))
   }
 
-  onUncontrolledClick(slot: SlotRef): void {
+  onUncontrolledClick(slot: SlotRef, anchor?: DOMRect | null): void {
     this.popover = null
+    if (!this.interaction.hasStage && getInfluenceSlotActions(this.decision, slot)) {
+      if (
+        this.influenceSlot &&
+        this.influenceSlot.seat === slot.seat &&
+        this.influenceSlot.slot === slot.slot
+      ) {
+        this.influenceSlot = null
+        this.anchorRect = null
+      } else {
+        this.stage = {}
+        this.influenceSlot = slot
+        this.anchorRect = toAnchorRect(anchor)
+      }
+      return
+    }
+    this.influenceSlot = null
     this.applyNarrow(
       clickUncontrolledSlot(this.decision, slot, this.stage, this.interaction),
+      anchor,
     )
   }
 
   onModePillClick(pill: ModePill): void {
-    this.applyNarrow(selectModePill(this.decision, pill, this.stage))
+    this.applyNarrow(selectModePill(this.decision, pill, this.stage), this.anchorRect)
   }
 
   onDropHandCardOnCopy(cardId: number, copy: number): void {
     this.popover = null
+    this.influenceSlot = null
     this.applyNarrow(dropCardOnCopy(this.decision, cardId, copy))
   }
 
   onDropHandCardOnSeat(cardId: number, seat: number): void {
     this.popover = null
+    this.influenceSlot = null
     this.applyNarrow(dropCardOnSeat(this.decision, cardId, seat))
   }
 

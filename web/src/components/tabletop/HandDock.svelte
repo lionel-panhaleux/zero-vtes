@@ -10,6 +10,8 @@
     miniWidth: number
     dockHeight: number
     handLiftPx: number
+    isFullscreen: boolean
+    onToggleFullscreen: () => void
     controller: GameController
   }
 
@@ -19,6 +21,8 @@
     miniWidth,
     dockHeight,
     handLiftPx,
+    isFullscreen,
+    onToggleFullscreen,
     controller,
   }: Props = $props()
 
@@ -28,6 +32,10 @@
 
   let drawCryptOpt = $derived(
     controller.decision?.options.find((o) => o.kind === 'draw_crypt') ?? null,
+  )
+
+  let drawLibraryOpt = $derived(
+    controller.decision?.options.find((o) => o.kind === 'draw_library') ?? null,
   )
 
   let topAsh = $derived(
@@ -54,6 +62,38 @@
 </script>
 
 <div class="hand-dock" style:height={`${dockHeight}px`}>
+  <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+  <div class="dock-hud" onclick={(e) => e.stopPropagation()}>
+    <button
+      type="button"
+      class="hud-btn hud-feedback"
+      title="Send quick UI, card, or rules feedback (Shift+F)"
+      onclick={() => {
+        controller.feedbackOpen = true
+      }}
+    >
+      Feedback
+    </button>
+    <button
+      type="button"
+      class="hud-btn"
+      title={isFullscreen ? 'Exit fullscreen (F)' : 'Enter fullscreen (F)'}
+      onclick={onToggleFullscreen}
+    >
+      {isFullscreen ? 'Exit FS' : 'Fullscreen'}
+    </button>
+    {#if controller.pacing}
+      <button
+        type="button"
+        class="hud-btn hud-pace"
+        title="Fast-forward opponent play (Space)"
+        onclick={() => controller.flushPacing()}
+      >
+        Skip ▶▶
+      </button>
+    {/if}
+  </div>
+
   <div class="hand-row">
     {#each seat.hand as card, idx (card.copy ?? `h-${card.id}-${idx}`)}
       {@const rim = rimForHand(card, idx)}
@@ -126,7 +166,17 @@
 
   <div class="self-piles">
     <div class="pile-box" title={`Library: ${seat.library.length} cards`}>
-      <Card faceDown={true} width={miniWidth} />
+      <Card
+        faceDown={true}
+        width={miniWidth}
+        rim={drawLibraryOpt ? 'usable' : 'none'}
+        onclick={drawLibraryOpt
+          ? (e) => {
+              e.stopPropagation()
+              controller.submitOption(drawLibraryOpt)
+            }
+          : undefined}
+      />
       <span class="pile-badge">L {seat.library.length}</span>
     </div>
 
@@ -190,12 +240,54 @@
     display: flex;
     align-items: flex-start;
     justify-content: space-between;
-    padding: 4px 12px 0;
+    gap: 8px;
+    padding: 4px 10px 0;
     background: var(--bg-strip);
     border-top: 1px solid var(--border-subtle);
     flex-shrink: 0;
     overflow: visible;
     z-index: 20;
+  }
+
+  .dock-hud {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding-top: 2px;
+    width: 82px;
+    flex-shrink: 0;
+  }
+
+  .hud-btn {
+    width: 100%;
+    padding: 3px 6px;
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 1.2;
+    background: var(--bg-elevated);
+    border: 1px solid var(--border-strong);
+    color: var(--ink-primary);
+  }
+
+  .hud-btn:hover {
+    background: var(--bg-elevated-hover);
+    border-color: var(--silver);
+  }
+
+  .hud-feedback {
+    background: var(--accent-bg);
+    border-color: var(--accent-border);
+    color: #ffffff;
+  }
+
+  .hud-feedback:hover {
+    background: var(--accent-bg-hover);
+  }
+
+  .hud-pace {
+    background: rgba(168, 28, 40, 0.85);
+    border-color: var(--crimson-bright);
+    color: #ffffff;
   }
 
   .hand-row {

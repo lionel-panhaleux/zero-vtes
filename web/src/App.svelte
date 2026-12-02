@@ -43,10 +43,15 @@
       })
   })
 
-  // Global desktop keyboard shortcuts (`docs/web-ui.md` §1):
-  // Space = Pass, Backspace = Undo, Esc = Cancel staging / close popover.
   function handleKeyDown(ev: KeyboardEvent): void {
     if (mode === 'frontdoor') return
+    if (controller.feedbackOpen) {
+      if (ev.key === 'Escape') {
+        ev.preventDefault()
+        controller.feedbackOpen = false
+      }
+      return
+    }
     const target = ev.target as HTMLElement | null
     if (
       target &&
@@ -60,9 +65,7 @@
     }
 
     if (ev.key === 'Escape') {
-      if (controller.feedbackOpen) {
-        controller.feedbackOpen = false
-      } else if (controller.popover) {
+      if (controller.popover) {
         controller.closePopover()
       } else {
         controller.clearStage()
@@ -71,9 +74,26 @@
     }
 
     if (ev.key === ' ' && !ev.repeat) {
-      if (controller.interaction.passOption) {
+      if (controller.pacing) {
+        ev.preventDefault()
+        controller.flushPacing()
+      } else if (controller.interaction.passOption) {
         ev.preventDefault()
         controller.pass()
+      }
+      return
+    }
+
+    if ((ev.key === 'f' || ev.key === 'F') && !ev.repeat && !ev.metaKey && !ev.ctrlKey && !ev.altKey) {
+      ev.preventDefault()
+      if (ev.shiftKey) {
+        controller.feedbackOpen = !controller.feedbackOpen
+      } else if (typeof document !== 'undefined') {
+        if (document.fullscreenElement) {
+          void document.exitFullscreen?.().catch(() => {})
+        } else {
+          void document.documentElement.requestFullscreen?.().catch(() => {})
+        }
       }
       return
     }

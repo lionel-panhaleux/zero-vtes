@@ -90,6 +90,33 @@ const SEARCH_OPTION_KINDS = new Set([
   'version',
 ])
 
+export interface InfluenceSlotActions {
+  transfer: OptionView | null
+  withdraw: OptionView | null
+  influenceOut: OptionView | null
+  merge: OptionView | null
+}
+
+export function getInfluenceSlotActions(
+  decision: Decision | null,
+  slot: SlotRef | null,
+): InfluenceSlotActions | null {
+  if (!decision || !slot) return null
+  let transfer: OptionView | null = null
+  let withdraw: OptionView | null = null
+  let influenceOut: OptionView | null = null
+  let merge: OptionView | null = null
+  for (const opt of decision.options) {
+    if (!opt.slot || opt.slot.seat !== slot.seat || opt.slot.slot !== slot.slot) continue
+    if (opt.kind === 'transfer') transfer = opt
+    else if (opt.kind === 'withdraw') withdraw = opt
+    else if (opt.kind === 'influence_out') influenceOut = opt
+    else if (opt.kind === 'merge') merge = opt
+  }
+  if (!transfer && !withdraw && !influenceOut && !merge) return null
+  return { transfer, withdraw, influenceOut, merge }
+}
+
 export function slotKey(slot: SlotRef): string {
   return `${slot.seat}:${slot.slot}`
 }
@@ -523,17 +550,24 @@ export function computeInteraction(
       usableSlots.add(slotKey(opt.slot))
       boundToTable = true
     }
-    if (opt.kind === 'choose_seat' && opt.target?.kind === 'seat') {
+    if (!boundToTable && opt.target?.kind === 'seat') {
       usableSeats.add(opt.target.seat)
       boundToTable = true
     }
     if (
-      opt.kind === 'choose_card' &&
+      !boundToTable &&
       opt.target?.kind === 'card' &&
       (!hasView || renderedCopies.has(opt.target.copy))
     ) {
       usableCopies.add(opt.target.copy)
       boundToTable = true
+    }
+    if (!boundToTable && hasView && (opt.kind === 'draw_crypt' || opt.kind === 'draw_library')) {
+      boundToTable = true
+    }
+    if (!boundToTable && hasView && opt.kind === 'edge_pool') {
+      const hasEdge = view.seats.some((s) => s.edge)
+      if (hasEdge) boundToTable = true
     }
     if (!boundToTable && opt.kind !== 'name_card') {
       globalOptions.push(opt)

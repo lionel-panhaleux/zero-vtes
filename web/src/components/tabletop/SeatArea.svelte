@@ -1,12 +1,12 @@
 <script lang="ts">
   import type { InPlayView, MinionView, SeatView } from '@krcg/zvtes-client'
-  import { getCard } from '../../lib/cards/catalog'
   import { slotKey } from '../../lib/game/interaction'
-  import type { SeatLayout } from '../../lib/game/layout'
+  import { oppOutCardWidth, selfOutCardWidth, type SeatLayout } from '../../lib/game/layout'
   import { formatVp, seatLetter } from '../../lib/game/seating'
   import type { GameController } from '../../lib/game/session.svelte'
   import Card from '../cards/Card.svelte'
   import CardSlot from '../cards/CardSlot.svelte'
+  import MinionStack from '../cards/MinionStack.svelte'
   import ShingledStack from '../cards/ShingledStack.svelte'
 
   interface Props {
@@ -15,7 +15,6 @@
     isSelf: boolean
     isActive: boolean
     cardWidth: number
-    miniWidth: number
     seatLayout: SeatLayout
     controller: GameController
   }
@@ -26,19 +25,25 @@
     isSelf,
     isActive,
     cardWidth,
-    miniWidth,
     seatLayout,
     controller,
   }: Props = $props()
 
   let inter = $derived(controller.interaction)
-  let cardHeight = $derived(Math.round((cardWidth * 7) / 5))
+  let selfOutW = $derived(selfOutCardWidth(cardWidth))
+  let oppOutW = $derived(oppOutCardWidth(cardWidth))
   let letter = $derived(seatLetter(seat.seat))
   let seatRim = $derived.by((): 'none' | 'usable' | 'candidate' => {
     if (inter.candidateSeats.has(seat.seat)) return 'candidate'
     if (inter.usableSeats.has(seat.seat)) return 'usable'
     return 'none'
   })
+
+  let edgePoolOpt = $derived(
+    isSelf && seat.edge
+      ? (controller.decision?.options.find((o) => o.kind === 'edge_pool') ?? null)
+      : null,
+  )
 
   function rimForCopy(copy: number | null | undefined): 'none' | 'usable' | 'staged' | 'candidate' {
     if (copy == null) return 'none'
@@ -53,6 +58,13 @@
     cardCopy?: number | null,
   ): 'none' | 'usable' | 'staged' | 'candidate' {
     const k = slotKey({ seat: seat.seat, slot: slotIdx })
+    if (
+      controller.influenceSlot &&
+      controller.influenceSlot.seat === seat.seat &&
+      controller.influenceSlot.slot === slotIdx
+    ) {
+      return 'staged'
+    }
     if (inter.stagedSlot === k) return 'staged'
     if (inter.candidateSlots.has(k) || (cardCopy != null && inter.candidateCopies.has(cardCopy))) {
       return 'candidate'
@@ -61,15 +73,9 @@
     return 'none'
   }
 
-  function rimForHiddenAttachments(atts: readonly InPlayView[]): 'none' | 'usable' | 'staged' | 'candidate' {
-    let best: 'none' | 'usable' | 'staged' | 'candidate' = 'none'
-    for (const att of atts) {
-      const r = rimForCopy(att.card.copy)
-      if (r === 'staged') return 'staged'
-      if (r === 'candidate') best = 'candidate'
-      else if (r === 'usable' && best === 'none') best = 'usable'
-    }
-    return best
+  function rectFromEvent(ev: MouseEvent): DOMRect | null {
+    const el = ev.currentTarget as HTMLElement | null
+    return el ? el.getBoundingClientRect() : null
   }
 
   function handleDragOver(ev: DragEvent): void {
@@ -102,13 +108,20 @@
 
   function onMinionClick(m: MinionView, ev: MouseEvent): void {
     ev.stopPropagation()
-    controller.onBoardCopyClick(m.card.copy)
+    controller.onBoardCopyClick(m.card.copy, rectFromEvent(ev))
   }
 
   function onPermanentClick(item: InPlayView, ev: MouseEvent): void {
     ev.stopPropagation()
-    controller.onBoardCopyClick(item.card.copy)
+    controller.onBoardCopyClick(item.card.copy, rectFromEvent(ev))
   }
+
+  let hasSelfOutCards = $derived(
+    isSelf &&
+      (seat.uncontrolled.length > 0 ||
+        seat.torpor.length > 0 ||
+        (seat.incapacitated?.length ?? 0) > 0),
+  )
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
@@ -136,6 +149,7 @@
     <div
       class="out-strip"
       class:strip-interactive={seatRim !== 'none'}
+      class:strip-candidate={seatRim === 'candidate'}
       onclick={(e) => {
         if (seatRim !== 'none') {
           e.stopPropagation()
@@ -161,6 +175,9 @@
         {#if seat.vp_halves > 0}
           <span class="vp-pill" title="Victory Points">{formatVp(seat.vp_halves)} VP</span>
         {/if}
+        {#if seatRim === 'candidate'}
+          <span class="target-pill">TARGET</span>
+        {/if}
         {#if seat.ousted}
           <span class="status-pill status-ousted">{seat.withdrew ? 'WITHDREW' : 'OUSTED'}</span>
         {:else if seat.withdrawing}
@@ -170,7 +187,21 @@
           <span class="status-pill status-warn" title="Shattered counters">S:{seat.shattered}</span>
         {/if}
         {#if seat.edge}
-          <span class="edge-medallion" title="The Edge">Edge</span>
+          {#if edgePoolOpt}
+            <button
+              type="button"
+              class="edge-medallion edge-btn rim-usable"
+              title="Burn the Edge for +1 pool"
+              onclick={(e) => {
+                e.stopPropagation()
+                controller.submitOption(edgePoolOpt)
+              }}
+            >
+              Edge +1
+            </button>
+          {:else}
+            <span class="edge-medallion" title="The Edge">Edge</span>
+          {/if}
         {/if}
       </div>
 
@@ -218,90 +249,92 @@
         {/if}
       </div>
 
-      <div class="out-cards">
-        {#if seat.uncontrolled.length > 0}
-          <div class="out-group" title="Uncontrolled region">
-            <span class="out-tag">UNC</span>
-            {#each seat.uncontrolled as slot, sIdx (`unc-${seat.seat}-${sIdx}`)}
-              {@const sRim = rimForSlot(sIdx, slot.card.copy)}
-              <div class="out-card-wrap">
-                <Card
-                  cardId={slot.card.id}
-                  faceDown={slot.card.id == null}
-                  cryptBack={true}
-                  width={Math.max(26, Math.round(miniWidth * 0.62))}
-                  rim={sRim}
-                  counters={slot.counters > 0 ? slot.counters : null}
-                  onclick={(e) => {
-                    e.stopPropagation()
-                    controller.onUncontrolledClick({ seat: seat.seat, slot: sIdx })
-                  }}
-                  onmouseenter={() => {
-                    if (slot.card.id != null) {
-                      controller.hovered = { cardId: slot.card.id }
-                    }
-                  }}
-                  onmouseleave={() => {
-                    controller.hovered = null
-                  }}
-                />
-              </div>
-            {/each}
-          </div>
-        {/if}
+      {#if !isSelf}
+        <div class="out-cards">
+          {#if seat.uncontrolled.length > 0}
+            <div class="out-group" title="Uncontrolled region">
+              <span class="out-tag">UNC</span>
+              {#each seat.uncontrolled as slot, sIdx (`unc-${seat.seat}-${sIdx}`)}
+                {@const sRim = rimForSlot(sIdx, slot.card.copy)}
+                <div class="out-card-wrap">
+                  <Card
+                    cardId={slot.card.id}
+                    faceDown={slot.card.id == null}
+                    cryptBack={true}
+                    width={oppOutW}
+                    rim={sRim}
+                    counters={slot.counters > 0 ? slot.counters : null}
+                    onclick={(e) => {
+                      e.stopPropagation()
+                      controller.onUncontrolledClick({ seat: seat.seat, slot: sIdx }, rectFromEvent(e))
+                    }}
+                    onmouseenter={() => {
+                      if (slot.card.id != null) {
+                        controller.hovered = { cardId: slot.card.id }
+                      }
+                    }}
+                    onmouseleave={() => {
+                      controller.hovered = null
+                    }}
+                  />
+                </div>
+              {/each}
+            </div>
+          {/if}
 
-        {#if seat.torpor.length > 0}
-          <div class="out-group out-torpor" title="Torpor">
-            <span class="out-tag tag-torpor">TRP</span>
-            {#each seat.torpor as m (`trp-${m.card.copy}`)}
-              <div class="out-card-wrap">
-                <Card
-                  cardId={m.card.id}
-                  width={Math.max(26, Math.round(miniWidth * 0.62))}
-                  rim={rimForCopy(m.card.copy)}
-                  blood={m.blood}
-                  capacity={m.capacity}
-                  minionKind={m.kind}
-                  numbered={m.card.numbered}
-                  onclick={(e) => onMinionClick(m, e)}
-                  onmouseenter={() => {
-                    controller.hovered = { cardId: m.card.id ?? null, minion: m }
-                  }}
-                  onmouseleave={() => {
-                    controller.hovered = null
-                  }}
-                  ondragover={handleDragOver}
-                  ondrop={(e) => handleDropOnCopy(m.card.copy, e)}
-                />
-              </div>
-            {/each}
-          </div>
-        {/if}
+          {#if seat.torpor.length > 0}
+            <div class="out-group out-torpor" title="Torpor">
+              <span class="out-tag tag-torpor">TRP</span>
+              {#each seat.torpor as m (`trp-${m.card.copy}`)}
+                <div class="out-card-wrap">
+                  <Card
+                    cardId={m.card.id}
+                    width={oppOutW}
+                    rim={rimForCopy(m.card.copy)}
+                    blood={m.blood}
+                    capacity={m.capacity}
+                    minionKind={m.kind}
+                    numbered={m.card.numbered}
+                    onclick={(e) => onMinionClick(m, e)}
+                    onmouseenter={() => {
+                      controller.hovered = { cardId: m.card.id ?? null, minion: m }
+                    }}
+                    onmouseleave={() => {
+                      controller.hovered = null
+                    }}
+                    ondragover={handleDragOver}
+                    ondrop={(e) => handleDropOnCopy(m.card.copy, e)}
+                  />
+                </div>
+              {/each}
+            </div>
+          {/if}
 
-        {#if (seat.incapacitated?.length ?? 0) > 0}
-          <div class="out-group out-torpor" title="Incapacitated">
-            <span class="out-tag tag-torpor">INC</span>
-            {#each seat.incapacitated ?? [] as m (`inc-${m.card.copy}`)}
-              <div class="out-card-wrap">
-                <Card
-                  cardId={m.card.id}
-                  width={Math.max(26, Math.round(miniWidth * 0.62))}
-                  rim={rimForCopy(m.card.copy)}
-                  blood={m.blood}
-                  minionKind={m.kind}
-                  onclick={(e) => onMinionClick(m, e)}
-                  onmouseenter={() => {
-                    controller.hovered = { cardId: m.card.id ?? null, minion: m }
-                  }}
-                  onmouseleave={() => {
-                    controller.hovered = null
-                  }}
-                />
-              </div>
-            {/each}
-          </div>
-        {/if}
-      </div>
+          {#if (seat.incapacitated?.length ?? 0) > 0}
+            <div class="out-group out-torpor" title="Incapacitated">
+              <span class="out-tag tag-torpor">INC</span>
+              {#each seat.incapacitated ?? [] as m (`inc-${m.card.copy}`)}
+                <div class="out-card-wrap">
+                  <Card
+                    cardId={m.card.id}
+                    width={oppOutW}
+                    rim={rimForCopy(m.card.copy)}
+                    blood={m.blood}
+                    minionKind={m.kind}
+                    onclick={(e) => onMinionClick(m, e)}
+                    onmouseenter={() => {
+                      controller.hovered = { cardId: m.card.id ?? null, minion: m }
+                    }}
+                    onmouseleave={() => {
+                      controller.hovered = null
+                    }}
+                  />
+                </div>
+              {/each}
+            </div>
+          {/if}
+        </div>
+      {/if}
     </div>
   {/snippet}
 
@@ -312,89 +345,120 @@
         {@const isActing = controller.view?.action?.acting === minion.card.copy}
         {@const isBlocker = controller.view?.action?.blocker === minion.card.copy}
         {@const inCombat = controller.view?.combat?.minions.includes(minion.card.copy ?? -1) ?? false}
-        <div
-          class="minion-unit"
-          class:is-acting={isActing}
-          class:is-blocker={isBlocker}
-          class:in-combat={inCombat}
-          style:width={`${cardHeight}px`}
-        >
-          <CardSlot {cardWidth} locked={minion.locked}>
-            <Card
-              cardId={minion.card.id}
-              width={cardWidth}
-              {rim}
-              blood={minion.blood}
-              capacity={minion.capacity}
-              contested={Boolean(minion.contested)}
-              minionKind={minion.kind}
-              title={minion.title}
-              traits={minion.traits}
-              markers={minion.markers}
-              numbered={minion.card.numbered}
-              nth={minion.card.nth}
-              onclick={(e) => onMinionClick(minion, e)}
-              onmouseenter={() => {
-                controller.hovered = { cardId: minion.card.id ?? null, minion }
-              }}
-              onmouseleave={() => {
-                controller.hovered = null
-              }}
-              ondragover={handleDragOver}
-              ondrop={(e) => handleDropOnCopy(minion.card.copy, e)}
-            />
-          </CardSlot>
+        <MinionStack
+          {minion}
+          {cardWidth}
+          {rim}
+          {rimForCopy}
+          {isActing}
+          {isBlocker}
+          {inCombat}
+          {onMinionClick}
+          onAttachmentClick={onPermanentClick}
+          onMoreAttachmentsClick={() => {
+            controller.openPopover(seat.seat, 'attachments', minion.card.copy ?? undefined)
+          }}
+          onHoverMinion={(m) => {
+            controller.hovered = m ? { cardId: m.card.id ?? null, minion: m } : null
+          }}
+          onHoverAttachment={(att) => {
+            controller.hovered = att ? { cardId: att.card.id ?? null, inPlay: att } : null
+          }}
+          ondragover={handleDragOver}
+          ondrop={(e) => handleDropOnCopy(minion.card.copy, e)}
+        />
+      {/each}
 
-          {#if minion.cards.length > 0}
-            {@const visibleAtts = minion.cards.slice(0, 2)}
-            {@const hiddenAtts = minion.cards.slice(2)}
-            {@const hiddenRim = rimForHiddenAttachments(hiddenAtts)}
-            <div class="attachments-row">
-              {#each visibleAtts as att (att.card.copy ?? att.card.id)}
-                {@const attInfo = getCard(att.card.id)}
-                {@const attRim = rimForCopy(att.card.copy)}
-                <button
-                  type="button"
-                  class="attachment-chip"
-                  class:rim-usable={attRim === 'usable'}
-                  class:rim-staged={attRim === 'staged'}
-                  class:rim-candidate={attRim === 'candidate'}
-                  class:is-locked={att.locked}
-                  title={attInfo?.printed_name ?? 'Attachment'}
-                  onclick={(e) => onPermanentClick(att, e)}
-                  onmouseenter={() => {
-                    controller.hovered = { cardId: att.card.id ?? null, inPlay: att }
-                  }}
-                  onmouseleave={() => {
-                    controller.hovered = null
-                  }}
-                >
-                  <span class="att-name">{attInfo?.printed_name ?? `#${att.card.id}`}</span>
-                  {#if (att.counters ?? 0) > 0}
-                    <span class="att-cnt">{att.counters}</span>
-                  {/if}
-                </button>
-              {/each}
-              {#if hiddenAtts.length > 0}
-                <button
-                  type="button"
-                  class="attachment-chip att-more"
-                  class:rim-usable={hiddenRim === 'usable'}
-                  class:rim-staged={hiddenRim === 'staged'}
-                  class:rim-candidate={hiddenRim === 'candidate'}
-                  title={`Inspect all ${minion.cards.length} attachments on ${minion.name}`}
-                  onclick={(e) => {
-                    e.stopPropagation()
-                    controller.openPopover(seat.seat, 'attachments', minion.card.copy ?? undefined)
-                  }}
-                >
-                  +{hiddenAtts.length}
-                </button>
-              {/if}
+      {#if hasSelfOutCards}
+        {#if seat.ready.length > 0}
+          <div class="self-out-divider" aria-hidden="true"></div>
+        {/if}
+
+        <div class="self-out-tray">
+          {#if seat.uncontrolled.length > 0}
+            <div class="self-out-block">
+              <span class="self-out-label">UNCONTROLLED</span>
+              <div class="self-out-row">
+                {#each seat.uncontrolled as slot, sIdx (`self-unc-${sIdx}`)}
+                  {@const sRim = rimForSlot(sIdx, slot.card.copy)}
+                  <Card
+                    cardId={slot.card.id}
+                    faceDown={slot.card.id == null}
+                    cryptBack={true}
+                    width={selfOutW}
+                    rim={sRim}
+                    counters={slot.counters > 0 ? slot.counters : null}
+                    onclick={(e) => {
+                      e.stopPropagation()
+                      controller.onUncontrolledClick({ seat: seat.seat, slot: sIdx }, rectFromEvent(e))
+                    }}
+                    onmouseenter={() => {
+                      if (slot.card.id != null) {
+                        controller.hovered = { cardId: slot.card.id }
+                      }
+                    }}
+                    onmouseleave={() => {
+                      controller.hovered = null
+                    }}
+                  />
+                {/each}
+              </div>
+            </div>
+          {/if}
+
+          {#if seat.torpor.length > 0}
+            <div class="self-out-block">
+              <span class="self-out-label label-torpor">TORPOR</span>
+              <div class="self-out-row">
+                {#each seat.torpor as m (`self-trp-${m.card.copy}`)}
+                  <Card
+                    cardId={m.card.id}
+                    width={selfOutW}
+                    rim={rimForCopy(m.card.copy)}
+                    blood={m.blood}
+                    capacity={m.capacity}
+                    minionKind={m.kind}
+                    numbered={m.card.numbered}
+                    onclick={(e) => onMinionClick(m, e)}
+                    onmouseenter={() => {
+                      controller.hovered = { cardId: m.card.id ?? null, minion: m }
+                    }}
+                    onmouseleave={() => {
+                      controller.hovered = null
+                    }}
+                    ondragover={handleDragOver}
+                    ondrop={(e) => handleDropOnCopy(m.card.copy, e)}
+                  />
+                {/each}
+              </div>
+            </div>
+          {/if}
+
+          {#if (seat.incapacitated?.length ?? 0) > 0}
+            <div class="self-out-block">
+              <span class="self-out-label label-torpor">INCAP</span>
+              <div class="self-out-row">
+                {#each seat.incapacitated ?? [] as m (`self-inc-${m.card.copy}`)}
+                  <Card
+                    cardId={m.card.id}
+                    width={selfOutW}
+                    rim={rimForCopy(m.card.copy)}
+                    blood={m.blood}
+                    minionKind={m.kind}
+                    onclick={(e) => onMinionClick(m, e)}
+                    onmouseenter={() => {
+                      controller.hovered = { cardId: m.card.id ?? null, minion: m }
+                    }}
+                    onmouseleave={() => {
+                      controller.hovered = null
+                    }}
+                  />
+                {/each}
+              </div>
             </div>
           {/if}
         </div>
-      {/each}
+      {/if}
     </div>
   {/snippet}
 
@@ -473,11 +537,11 @@
   }
 
   .seat-area.seat-candidate {
-    box-shadow: inset 0 0 0 2px var(--rim-candidate);
+    box-shadow: inset 0 0 0 2.5px var(--rim-candidate), inset 0 0 24px rgba(242, 185, 80, 0.16);
   }
 
   .seat-area.seat-usable {
-    box-shadow: inset 0 0 0 1.5px var(--rim-usable);
+    box-shadow: inset 0 0 0 2px var(--rim-usable), inset 0 0 18px rgba(108, 199, 232, 0.12);
   }
 
   .out-strip {
@@ -499,7 +563,11 @@
 
   .out-strip.strip-interactive {
     cursor: pointer;
-    background: rgba(95, 168, 194, 0.14);
+    background: rgba(108, 199, 232, 0.14);
+  }
+
+  .out-strip.strip-candidate {
+    background: rgba(242, 185, 80, 0.2);
   }
 
   .strip-identity {
@@ -508,14 +576,15 @@
     gap: 6px;
     min-width: 0;
     flex-shrink: 1;
+    overflow: hidden;
   }
 
   .seat-letter {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 20px;
-    height: 20px;
+    width: 21px;
+    height: 21px;
     border-radius: 3px;
     font-weight: 700;
     font-size: 12px;
@@ -549,26 +618,42 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    min-width: 24px;
-    height: 20px;
-    padding: 0 6px;
+    min-width: 28px;
+    height: 22px;
+    padding: 0 7px;
     border-radius: 999px;
     background: var(--crimson);
+    border: 1px solid rgba(255, 255, 255, 0.22);
     color: #ffffff;
     font-family: var(--font-number);
     font-weight: 800;
-    font-size: 12px;
+    font-size: 13.5px;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.01em;
+    line-height: 1;
     flex-shrink: 0;
   }
 
   .vp-pill {
+    font-family: var(--font-number);
     font-size: 11px;
     font-weight: 700;
     color: var(--silver);
-    padding: 1px 5px;
+    padding: 1px 6px;
     border-radius: 3px;
     border: 1px solid var(--border-strong);
     background: var(--bg-elevated);
+    flex-shrink: 0;
+  }
+
+  .target-pill {
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    padding: 1px 6px;
+    border-radius: 2px;
+    background: var(--rim-candidate);
+    color: #14100b;
     flex-shrink: 0;
   }
 
@@ -607,6 +692,11 @@
     flex-shrink: 0;
   }
 
+  .edge-btn {
+    cursor: pointer;
+    color: #ffffff;
+  }
+
   .zone-badges {
     display: flex;
     align-items: center;
@@ -615,8 +705,9 @@
   }
 
   .zone-chip {
+    font-family: var(--font-number);
     font-size: 11px;
-    font-weight: 600;
+    font-weight: 700;
     color: var(--ink-secondary);
     padding: 1px 5px;
     border-radius: 3px;
@@ -647,7 +738,7 @@
   .out-group {
     display: flex;
     align-items: center;
-    gap: 3px;
+    gap: 4px;
   }
 
   .out-tag {
@@ -682,11 +773,15 @@
 
   .sublane {
     display: flex;
-    align-items: center;
+    align-items: flex-end;
     flex-wrap: nowrap;
     gap: 6px;
     padding: 4px;
     min-height: 0;
+  }
+
+  .lane-top .sublane {
+    align-items: flex-start;
   }
 
   .permanents-lane {
@@ -697,73 +792,44 @@
     justify-content: flex-start;
   }
 
-  .minion-unit {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    position: relative;
+  .self-out-divider {
+    width: 1px;
+    align-self: stretch;
+    margin: 4px 4px;
+    background: rgba(168, 159, 152, 0.22);
     flex-shrink: 0;
   }
 
-  .minion-unit.is-acting {
-    filter: drop-shadow(0 0 6px rgba(220, 226, 232, 0.55));
+  .self-out-tray {
+    display: flex;
+    align-items: flex-end;
+    gap: 10px;
+    margin-left: auto;
+    flex-shrink: 0;
   }
 
-  .minion-unit.is-blocker {
-    filter: drop-shadow(0 0 6px rgba(95, 168, 194, 0.65));
-  }
-
-  .minion-unit.in-combat {
-    filter: drop-shadow(0 0 6px rgba(207, 42, 56, 0.7));
-  }
-
-  .attachments-row {
+  .self-out-block {
     display: flex;
     flex-direction: column;
-    align-items: stretch;
-    gap: 2px;
-    width: 100%;
-    margin-top: -10px;
-    z-index: 8;
-  }
-
-  .attachment-chip {
-    display: inline-flex;
-    align-items: center;
-    justify-content: space-between;
+    align-items: flex-start;
     gap: 3px;
-    width: 100%;
-    padding: 1px 4px;
+  }
+
+  .self-out-label {
     font-size: 9.5px;
-    line-height: 1.2;
-    background: rgba(23, 21, 22, 0.94);
-    border: 1px solid var(--border-strong);
-    border-radius: 2px;
-    color: var(--ink-primary);
-  }
-
-  .attachment-chip.att-more {
-    justify-content: center;
-    background: var(--accent-bg);
-    border-color: var(--accent-border);
-    color: #fff;
     font-weight: 700;
+    letter-spacing: 0.08em;
+    color: var(--ink-muted);
+    line-height: 1;
   }
 
-  .attachment-chip.is-locked {
-    border-style: dashed;
-    color: var(--ink-secondary);
+  .self-out-label.label-torpor {
+    color: var(--crimson-bright);
   }
 
-  .att-name {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .att-cnt {
-    font-weight: 700;
-    color: var(--silver);
-    flex-shrink: 0;
+  .self-out-row {
+    display: flex;
+    align-items: center;
+    gap: 5px;
   }
 </style>

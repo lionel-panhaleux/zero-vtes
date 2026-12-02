@@ -13,14 +13,17 @@ first-party World of Darkness web client backed by `engine.krcg.org`
   compositing, and a small static bundle with no SSR runtime.
 - **Open-licensed web fonts (SIL OFL, self-hosted)**:
   - **Card titles** (`Matrix-ExtraBold` lookalike): `Philosopher` Bold
-    (mixed-case chiseled wedge serifs; fallback check: `Cinzel` Bold).
-  - **Card numbers** — capacity, group, blood/pool cost (`ITC Quorum Black`
-    lookalike): `Fraunces` Black (800/900) or `Alegreya` Black.
-  - **Card body and UI** (`Gill Sans Medium / Bold / Italic` lookalike):
-    `Cabin` Medium (500) / Bold (700) / Italic or `Gillius ADF`.
+    (mixed-case chiseled wedge serifs).
+  - **Card and tabletop numbers** — capacity, group, blood/pool cost, pool
+    pills, counters: `Archivo` Bold / ExtraBold / Black (700/800/900,
+    `tabular-nums`).
+  - **Card body and UI** (`Gill Sans SemiBold / Bold / Italic` lookalike):
+    `Cabin` SemiBold (600) / Bold (700) / Italic.
 - **Viewport floor**: desktop-first (`1366x768` floor up to `1920x1080+`),
-  mouse plus keyboard shortcuts (`Space` Pass, `Backspace` Undo, `Esc` or
-  right-click cancel).
+  defaulting to fullscreen on Start Table (`Play in fullscreen` preference)
+  with mouse plus keyboard shortcuts (`Space` Pass / fast-forward pacing,
+  `Backspace` Undo, `F` Fullscreen, `Shift+F` Feedback, `Esc` or right-click
+  cancel).
 
 ## 2. Aesthetic direction and semantic tokens
 
@@ -45,7 +48,7 @@ Theme: **Black Chantry V5 Print Charcoal**.
 | **Primary UI accent** | **Steel-blue** `#37667d` / `#427894` / border `#5a94b0` | **Primary CTAs (*Start Table*, *Pass*, *Confirm*), active tabs, active toggles** |
 | **Semantic crimson** | `#a81c28` / `#cf2a38` | **Strictly reserved for Blood, Pool, Damage, Torpor, Warnings — never primary buttons** |
 | Impulse / active | Cold silver `#dce2e8` | Active turn/phase, self seat letter pill |
-| Interaction rims | Usable `#c6d0da` · Staged `#f5efe6` · Candidate `#5fa8c2` | Card zones keep `>= 4px` inner padding so glow rims never clip |
+| Interaction rims | Usable `#6cc7e8` · Staged `#f8dfa6` · Candidate `#f2b950` | Card zones keep `>= 4px` inner padding so glow rims never clip |
 
 ## 3. Authentic 4-layer VTES card compositor
 
@@ -58,45 +61,61 @@ stays sharp at any scale:
      `static.krcg.org/card/*.jpg` (`358x500`: Crypt oval `258x324+73+57`,
      Library rect `258x224+74+57`), with a small fixup table for alternate
      printings.
-2. **Layer 1 — Naked transparent-window frames (`web/public/frames/` /
-   `static.krcg.org`)**:
-   - 62 edge-to-edge transparent-window `.webp` frames (`692x990`):
+2. **Layer 1 — Naked transparent-window frames and card backs
+   (`web/public/{frames,cards}/`, `static.krcg.org`)**:
+   - 65 edge-to-edge transparent-window `.webp` frames (`692x990`):
      - `vandal1/pyvtesmaker` (`Template/Classic Vampire/Alt*Frame.png` and
        `Template/Classic Minion/Alt*Frame.png`): 15 Crypt frames (14 modern V5
-       clans plus generic/Imbued) and 21 single and twin-type Library frames.
+       clans plus Caitiff/generic) and 21 single and twin-type Library frames.
      - `Linnefer/VTES-MSE` (`VTES-fullart.mse-style/2020_Crypt_*.png`, outer
-       bleed trimmed): 26 legacy clans and bloodlines.
+       bleed trimmed): 26 legacy clans and bloodlines (preserving authentic
+       Sabbat blood-wax-seal antitribu icons).
+     - 3 derived Imbued frames: `crypt_imbued.webp` (amber/gold hunter frame
+       with baked glossy emerald life orb), `lib_conviction.webp`, and
+       `lib_power.webp`.
+   - 2 authentic VTES card backs (`back_crypt.webp`, `back_library.webp` from
+     `static.krcg.org/card/cardback{crypt,library}.jpg`) for Library, Crypt,
+     and face-down Uncontrolled cards.
 3. **Layer 2 — Official vector icons and V5 cost badges**:
-   - **Disciplines and card types**: load `static.krcg.org/svg/{disc,icon}/`.
-     Tighten `viewBox` on all `inf` discipline and square card-type SVGs from
-     `-10 0 1010 1000` to `84 84 832 832` to strip the 11.4% built-in margin
-     and preserve the thin crisp white print border.
-   - **Clan crests**: render `static.krcg.org/svg/clan/*.svg` in `#0b0a0c` with
-     an SVG `<feMorphology operator="dilate">` uniform white halo (no miter
-     spikes across all 38 clans).
+   - **Disciplines, Imbued virtues, and card types**: load
+     `static.krcg.org/svg/{disc,icon}/` strictly within the left marble column
+     (`1.4%..12.8%`, clear of the `14.5%` vertical silver bar). Tighten
+     `viewBox` on `inf` discipline and square card-type SVGs from
+     `-10 0 1010 1000` to `84 84 832 832`. Render Imbued virtues inside round
+     white circles, superior disciplines with generous white diamond borders,
+     no type icon on Master cards, type labels (`POLITICAL ACTION` + `1 Vote`,
+     etc.) directly under the type icon, and library discipline icons centered
+     vertically on the left bar.
+   - **Clan crests**: vampire frames carry their baked crest (preventing
+     duplication); overlay crests (Imbued creeds, library clan requirements)
+     render `static.krcg.org/svg/clan/*.svg` in `#0b0a0c` with an SVG
+     `<feMorphology operator="dilate">` uniform white halo.
    - **V5 cost icons**: modern V5 white-outlined blood teardrop preserving its
      upper inflexion (`pyvtesmaker/Template/Minion/Blood.png`) and modern V5
      white skull-diamond pool icon (`Pool.png`).
    - **Crypt discipline order**: **Inferior A–Z on top, Superior A–Z below**.
 4. **Layer 3 — Vectorized card text (`static.krcg.org/data/v5/vtes.json`)**:
-   - **V5 text hierarchy**: card names left-aligned; requirements first line
-     **bold** (no discipline prefix); inferior **non-bold** (medium ink
-     fullness); superior **bold**; parentheticals *italic*.
+   - **V5 text hierarchy**: card names left-aligned; library requirements first
+     line **bold** (no discipline prefix); inferior **semi-bold** (`600` ink
+     fullness); superior **bold** (`700`); parentheticals *italic*; crypt
+     leading sect/title prefixes and printed stat bonuses/traits **bold**;
+     left-aligned illustrator and right-aligned copyright footer in Loupe.
    - **Directed action `(D)` symbol**: crisp inline SVG white disc, thin black
      ring, and centered serif `D`, sized `0.96em x 0.96em`,
      `vertical-align: -0.12em`, symmetric `margin: 0 0.06em`, and
      `line-height: 0` — centered cleanly in text flow without inflating line
      spacing above or below.
-   - **Inline discipline icons**: crisp white square (`inf`) or white diamond
-     (`sup`) backing aligned to cap height.
+   - **Inline discipline icons**: crisp white square (`inf`), white circle
+     (Imbued virtues), or white diamond (`sup`) backing aligned to cap height.
    - **Auto-fit and adaptive padding**:
      - **Library cards**: centered; generous padding (`~4.8%` X / `~4.2%` Y) on
        short cards, tightening automatically (`~2.4%` X / `~1.8%` Y) when dense
        text (*Dreams of the Sphinx*, *Deflection*) shrinks below 80% of cap.
      - **Crypt cards**: left-aligned, auto-scaled to fill box depth, using a
        bottom-line-only right float clearance (`56% + 32% = 88% < 100%` height)
-       around the red Capacity orb, with a slight optical rightward offset on
-       capacity numbers starting with `1` (e.g. `11`).
+       around the frame's baked glossy red/green Capacity orb (fitting the
+       white `Archivo` Black numeral directly inside the baked orb, with a
+       slight optical rightward offset on numbers starting with `1`).
 5. **Layer 4 — Proportions, miniatures, created vampires, and lock slots**:
    - **Always Full 5:7** proportions across board, hand, and Loupe (no
      portrait-crop LOD).
@@ -172,10 +191,31 @@ Predator on RIGHT**.
   Duel, Referendum Polling (`Vote All`), Point Allocation (`Command::Allocate`),
   and `name_card` autocomplete live predictably below the Loupe. One-click
   Library and Ash Heap search overlays the center cloth.
-- **Compact engine log**: uses global seat letters (`A`–`E`) and inline KRCG
-  discipline SVGs (never trigrams).
-- **Streamlined footer**:
-  - Turn + Phase badge and a **`Report`** button (`Command::Feedback`).
+- **Real shingled minion attachments and smart title-strip z-order**:
+  cards attached to a ready minion render as real shingled `Card` layers behind
+  the minion (up to 3 visible cards plus a `+N` overflow badge opening the
+  attachments popover). Hovering any exposed title strip in a shingled stack
+  or attachment stack brings that card to the front; moving the pointer down
+  into the top card's vertical band immediately restores default z-order.
+- **Readable Uncontrolled / Torpor regions and direct Influence controls**:
+  Self's Uncontrolled and Torpor cards sit beside Self's ready minions at
+  near-full size (`~84%` of board card width) with crisp high-contrast counter
+  badges; clicking an uncontrolled card during Influence opens an anchored
+  control bar directly beside the card (`-1`, `+1`, `+needed`, `+max` batch
+  transfers, `Influence Out`, `Merge`).
+- **Board-anchored actions and opponent pacing**: playable cards, usable
+  minions/attachments/piles, and valid targets glow directly on the board with
+  mode/action pills anchored beside the staged card rather than flooding the
+  right rail. Incoming opponent plays hold briefly (`~240–250ms` per card/action
+  beat, `~85ms` for quick non-card steps, `0ms` for self plays; `Space` or
+  `Skip` flushes immediately).
+- **Compact flat smart-merged log**: stays flat (no collapsible trees), drops
+  empty phase headers, merges consecutive transfers + pool ticks into one line,
+  and collapses `influence_out` / `play` + `enters_play` pairs.
+- **Streamlined footer and dock HUD**:
+  - Dedicated `Feedback` (`Shift+F`, `Command::Feedback`) and `Fullscreen`
+    (`F`) buttons live on the left edge of the Hand dock (plus `Feedback` /
+    `Exit` in the rail footer).
   - Unambiguous **Smart pass** slider toggle (ON by default; auto-passes
     trivial windows — no phase-by-phase stop pips).
   - `Undo` (`Backspace`) and steel-blue **`Pass [Space]`**.
@@ -209,18 +249,21 @@ Predator on RIGHT**.
 
 ## 7. Stage 2A implementation and validation
 
-1. **Card frame and cost-icon dataset (`scripts/gen_web_assets.py`)**:
-   - Generates and verifies (`--check`) the 62 naked transparent-window WebP
-     frames (`692x990`: 15 `vandal1/pyvtesmaker` Crypt + 26 trimmed
-     `Linnefer/VTES-MSE` legacy Crypt + 21 `pyvtesmaker` Library) and 2 V5
-     cost icons (`blood.webp`, `pool.webp`) into `web/public/{frames,icons}/`.
+1. **Card frame, cost-icon, and card-back dataset
+   (`scripts/gen_web_assets.py`)**:
+   - Generates and verifies (`--check`) all 69 WebP assets: 65 naked
+     transparent-window frames (`692x990`: 15 `vandal1/pyvtesmaker` Crypt + 26
+     trimmed `Linnefer/VTES-MSE` legacy Crypt + 21 `pyvtesmaker` Library + 3
+     derived Imbued/Conviction/Power frames), 2 V5 cost icons (`blood.webp`,
+     `pool.webp`), and 2 authentic VTES card backs (`back_crypt.webp`,
+     `back_library.webp`) into `web/public/{frames,icons,cards}/`.
    - Layer 0 art supports `VITE_ART_BASE_URL` for the pre-cropped
      `static.krcg.org` WebP dataset (`--art` extracts `258x324+73+57` crypt
      and `258x224+74+57` library boxes) and falls back to exact geometric
      window alignment over `static.krcg.org/card/*.jpg` until hosted.
 2. **Svelte 5 + Vite + TypeScript SPA (`web/`)**:
    - Wired to monorepo `@krcg/zvtes-client` (`sdk/ts/`), self-hosted SIL OFL
-     fonts (`@fontsource/philosopher`, `@fontsource/fraunces`,
+     fonts (`@fontsource/philosopher`, `@fontsource/archivo`,
      `@fontsource/cabin`), and `mise.toml` (`web-check`, `web-test`,
      `web-build`, `web-assets-check`).
    - Run locally against a local `zvtes-server` with

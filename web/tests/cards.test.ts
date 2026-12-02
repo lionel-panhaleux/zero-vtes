@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import {
+  cardBackUrl,
   cardTypeSvgUrl,
   clanSvgUrl,
   disciplineSvgUrl,
+  frameHasBakedClanCrest,
   frameKeyForCard,
+  isImbuedVirtue,
 } from '../src/lib/cards/assets'
 import { computeTextMetrics, parseCardText, stripCardMarkup } from '../src/lib/cards/cardText'
 import { sortCryptDisciplines } from '../src/lib/cards/catalog'
@@ -83,14 +86,38 @@ describe('4-layer card compositor logic', () => {
       'crypt_gangrel_antitribu',
     )
     expect(frameKeyForCard({ kind: 'Crypt', clan: 'Martyr', types: ['Imbued'] })).toBe(
-      'crypt_generic',
+      'crypt_imbued',
     )
+    expect(frameKeyForCard({ kind: 'Library', types: ['Conviction'] })).toBe('lib_conviction')
+    expect(frameKeyForCard({ kind: 'Library', types: ['Power'] })).toBe('lib_power')
     expect(frameKeyForCard({ kind: 'Library', types: ['Reaction', 'Combat'] })).toBe(
       'lib_combat_reaction',
     )
     expect(frameKeyForCard({ kind: 'Library', types: ['Political Action'] })).toBe(
       'lib_political_action',
     )
+    expect(frameHasBakedClanCrest({ kind: 'Crypt', clan: 'Toreador', types: ['Vampire'] })).toBe(
+      true,
+    )
+    expect(frameHasBakedClanCrest({ kind: 'Crypt', clan: 'Martyr', types: ['Imbued'] })).toBe(false)
+    expect(isImbuedVirtue('jud')).toBe(true)
+    expect(isImbuedVirtue('dom')).toBe(false)
+    expect(cardBackUrl(true)).toMatch(/\/cards\/back_crypt\.webp$/)
+    expect(cardBackUrl(false)).toMatch(/\/cards\/back_library\.webp$/)
+  })
+
+  it('bolds vampire sect/title prefix and printed bonuses/traits', () => {
+    const paras = parseCardText(
+      'Camarilla Ventrue Inner Circle: +2 bleed. Red List. Infernal.',
+      'Crypt',
+    )
+    const bolds = paras[0]!.tokens.filter((t) => t.kind === 'bold').map((t) => t.text)
+    expect(bolds).toEqual([
+      'Camarilla Ventrue Inner Circle:',
+      '+2 bleed.',
+      'Red List.',
+      'Infernal.',
+    ])
   })
 
   it('resolves KRCG SVG overrides for pluralized clans and Imbued virtues', () => {

@@ -9,6 +9,11 @@
   let text = $state('')
   let sending = $state(false)
   let err = $state<string | null>(null)
+  let textareaEl = $state<HTMLTextAreaElement | null>(null)
+
+  $effect(() => {
+    textareaEl?.focus()
+  })
 
   async function handleSubmit(): Promise<void> {
     if (!text.trim() || sending) return
@@ -35,15 +40,22 @@
   <!-- svelte-ignore a11y_click_events_have_key_events -->
   <div class="modal-card" role="dialog" aria-label="Report an issue" tabindex="-1" onclick={(e) => e.stopPropagation()}>
     <header class="modal-head">
-      <span>Report Issue</span>
+      <span>Send Feedback</span>
       <button type="button" class="ghost tiny" onclick={onClose}>Esc</button>
     </header>
     <textarea
+      bind:this={textareaEl}
       class="report-text"
       rows="5"
       maxlength="4000"
-      placeholder="Describe the card, rule, or UI issue at this decision…"
+      placeholder="Describe any UI, card, or rules feedback at this decision… (Cmd/Ctrl+Enter to send)"
       bind:value={text}
+      onkeydown={(e) => {
+        if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+          e.preventDefault()
+          void handleSubmit()
+        }
+      }}
     ></textarea>
     {#if err}
       <div class="modal-err">{err}</div>

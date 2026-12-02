@@ -10,12 +10,18 @@ import {
   clickUncontrolledSlot,
   computeInteraction,
   dropCardOnCopy,
+  getInfluenceSlotActions,
   modeSignature,
   selectModePill,
   slotKey,
 } from '../src/lib/game/interaction'
 import { computeBoardLayout, groupPermanents, HAND_DOCK_TOP_PAD } from '../src/lib/game/layout'
-import { formatEventsToLog, tokenizeTextWithDiscs } from '../src/lib/game/log'
+import {
+  appendEventsToLog,
+  formatEventsToLog,
+  paceDelayForEvents,
+  tokenizeTextWithDiscs,
+} from '../src/lib/game/log'
 import { computeTableSeating, seatLetter } from '../src/lib/game/seating'
 
 describe('clockwise seating and global A-E lettering', () => {
@@ -56,7 +62,29 @@ describe('flat-board crowding escalation across desktop viewports', () => {
       )
       const seatELayout = layout.seats.get(4)!
       expect(seatELayout.flexWeight).toBeGreaterThanOrEqual(1)
+      if (layout.cardWidth > 46) {
+        const seating = computeTableSeating(fx.view, 2)
+        const topSum = seating.topSeats.reduce(
+          (acc, s) => acc + (layout.seats.get(s.seat)?.flexWeight ?? 0),
+          0,
+        )
+        const botSum = seating.bottomSeats.reduce(
+          (acc, s) => acc + (layout.seats.get(s.seat)?.flexWeight ?? 0),
+          0,
+        )
+        expect(topSum).toBeLessThanOrEqual(w)
+        expect(botSum).toBeLessThanOrEqual(w)
+      }
     }
+
+    const edgeFx = buildFivePlayerChaosFixture()
+    edgeFx.view.seats[2]!.ready = []
+    edgeFx.view.seats[2]!.uncontrolled = []
+    edgeFx.view.seats[2]!.torpor = []
+    edgeFx.view.seats[2]!.in_play = []
+    edgeFx.view.seats[2]!.edge = true
+    const edgeLayout = computeBoardLayout(edgeFx.view, 1366 - 244, 768, 2)
+    expect(edgeLayout.seats.get(2)!.flexWeight).toBeGreaterThanOrEqual(310)
   })
 })
 
@@ -283,5 +311,81 @@ describe('engine log formatting and deckbuilder link detection', () => {
       detectDeckProvider('https://vtesdecks.com/deck/user-lionelpx-bf26e06e078348e8b5852d4e86dbdf6c'),
     ).toBe('vtesdecks')
     expect(detectDeckProvider('https://example.com/deck/123')).toBeNull()
+  })
+
+  it('merges consecutive transfers, merges influence_out + enters_play, dedupes play + enters_play, and drops empty phases', () => {
+    const entries = appendEventsToLog([], [
+      { kind: 'phase', phase: 'unlock' },
+      { kind: 'phase', phase: 'master' },
+      { kind: 'decided', decision: 1, window: 'master_phase', seat: 2, choice: { index: 1, kind: 'play', card: { id: CARD_IDS.dreams } } },
+      { kind: 'enters_play', seat: 2, card: { id: CARD_IDS.dreams, copy: 101 } },
+      { kind: 'phase', phase: 'minion' },
+      { kind: 'phase', phase: 'influence' },
+      { kind: 'decided', decision: 2, window: 'influence_transfers', seat: 2, choice: { index: 2, kind: 'transfer', slot: { seat: 2, slot: 0 } } },
+      { kind: 'pool', seat: 2, delta: -1, pool: 29 },
+      { kind: 'decided', decision: 3, window: 'influence_transfers', seat: 2, choice: { index: 2, kind: 'transfer', slot: { seat: 2, slot: 0 } } },
+      { kind: 'pool', seat: 2, delta: -1, pool: 28 },
+      { kind: 'decided', decision: 4, window: 'influence_transfers', seat: 2, choice: { index: 2, kind: 'transfer', slot: { seat: 2, slot: 0 } } },
+      { kind: 'pool', seat: 2, delta: -1, pool: 27 },
+      { kind: 'decided', decision: 5, window: 'influence_transfers', seat: 2, choice: { index: 3, kind: 'influence_out', slot: { seat: 2, slot: 0 } } },
+      { kind: 'enters_play', seat: 2, card: { id: CARD_IDS.arika, copy: 201 } },
+      { kind: 'phase', phase: 'discard' },
+      { kind: 'turn', turn: 2, active: 3 },
+    ])
+
+    expect(entries.map((e) => e.kind)).toEqual([
+      'phase',
+      'action',
+      'phase',
+      'action',
+      'action',
+      'turn',
+    ])
+    const transferLine = entries[3]!.tokens.map((t) => ('text' in t ? t.text : t.kind === 'seat' ? t.letter : '')).join('')
+    expect(transferLine).toContain('+3 blood')
+    expect(transferLine).toContain('pool 27')
+    expect(entries[4]!.tokens.some((t) => t.kind === 'card' && t.cardId === CARD_IDS.arika)).toBe(true)
+  })
+
+  it('paces opponent plays (~240-250ms), quick opponent beats (~85ms), and keeps self plays at 0ms', () => {
+    expect(
+      paceDelayForEvents(
+        [{ kind: 'decided', decision: 1, window: 'master_phase', seat: 2, choice: { index: 1, kind: 'play', card: { id: CARD_IDS.dreams } } }],
+        2,
+      ),
+    ).toBe(0)
+    expect(
+      paceDelayForEvents(
+        [{ kind: 'decided', decision: 1, window: 'master_phase', seat: 1, choice: { index: 1, kind: 'play', card: { id: CARD_IDS.dreams } } }],
+        2,
+      ),
+    ).toBe(250)
+    expect(
+      paceDelayForEvents(
+        [{ kind: 'decided', decision: 2, window: 'influence_transfers', seat: 1, choice: { index: 2, kind: 'transfer', slot: { seat: 1, slot: 0 } } }],
+        2,
+      ),
+    ).toBe(85)
+  })
+
+  it('collects direct influence slot actions and binds draw_crypt/draw_library/edge_pool to the table', () => {
+    const fx = buildFivePlayerChaosFixture()
+    const dec = {
+      ...fx.decision!,
+      options: [
+        { index: 0, kind: 'pass' as const },
+        { index: 1, kind: 'transfer' as const, slot: { seat: 2, slot: 0 } },
+        { index: 2, kind: 'withdraw' as const, slot: { seat: 2, slot: 0 } },
+        { index: 3, kind: 'influence_out' as const, slot: { seat: 2, slot: 0 } },
+        { index: 4, kind: 'draw_crypt' as const },
+        { index: 5, kind: 'draw_library' as const },
+      ],
+    }
+    const actions = getInfluenceSlotActions(dec, { seat: 2, slot: 0 })
+    expect(actions?.transfer?.index).toBe(1)
+    expect(actions?.withdraw?.index).toBe(2)
+    expect(actions?.influenceOut?.index).toBe(3)
+    const inter = computeInteraction(dec, fx.view, {})
+    expect(inter.globalOptions).toHaveLength(0)
   })
 })

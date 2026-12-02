@@ -44,6 +44,28 @@ const CRYPT_FRAME_KEYS: Record<string, string> = {
   'Ventrue antitribu': 'crypt_ventrue_antitribu',
 }
 
+const IMBUED_CREEDS = new Set([
+  'Avenger',
+  'Defender',
+  'Innocent',
+  'Judge',
+  'Martyr',
+  'Redeemer',
+  'Visionary',
+])
+
+const IMBUED_VIRTUES = new Set([
+  'def',
+  'inn',
+  'jud',
+  'jus',
+  'mar',
+  'red',
+  'ven',
+  'vin',
+  'viz',
+])
+
 const LIBRARY_FRAME_KEYS: Record<string, string> = {
   Action: 'lib_action',
   'Action+Ally': 'lib_action_ally',
@@ -59,12 +81,12 @@ const LIBRARY_FRAME_KEYS: Record<string, string> = {
   'Combat+Equipment': 'lib_combat_equipment',
   'Combat+Reaction': 'lib_combat_reaction',
   'Combat+Retainer': 'lib_combat_retainer',
-  Conviction: 'lib_master',
+  Conviction: 'lib_conviction',
   Equipment: 'lib_equipment',
   Event: 'lib_event',
   Master: 'lib_master',
   'Political Action': 'lib_political_action',
-  Power: 'lib_action',
+  Power: 'lib_power',
   Reaction: 'lib_reaction',
   'Reaction+Retainer': 'lib_reaction_retainer',
   Retainer: 'lib_retainer',
@@ -99,8 +121,25 @@ const CARD_TYPE_SVG: Record<string, string> = {
   Retainer: 'retainer',
 }
 
+export function isImbuedCard(card: Pick<KrcgCard, 'kind' | 'clan' | 'types'>): boolean {
+  if (card.types.includes('Imbued')) return true
+  if (card.kind === 'Crypt' && card.clan && IMBUED_CREEDS.has(card.clan)) return true
+  return false
+}
+
+export function isImbuedVirtue(code: string): boolean {
+  return IMBUED_VIRTUES.has(code.toLowerCase())
+}
+
+export function frameHasBakedClanCrest(card: Pick<KrcgCard, 'kind' | 'clan' | 'types'>): boolean {
+  if (card.kind !== 'Crypt') return false
+  if (isImbuedCard(card)) return false
+  return Boolean(card.clan && CRYPT_FRAME_KEYS[card.clan])
+}
+
 export function frameKeyForCard(card: Pick<KrcgCard, 'kind' | 'clan' | 'types'>): string {
   if (card.kind === 'Crypt') {
+    if (isImbuedCard(card)) return 'crypt_imbued'
     if (card.clan && CRYPT_FRAME_KEYS[card.clan]) {
       return CRYPT_FRAME_KEYS[card.clan]!
     }
@@ -128,13 +167,16 @@ export function artUrlForCard(card: Pick<KrcgCard, 'id' | 'url'>): {
   return { url: card.url, preCropped: false }
 }
 
+export function cardBackUrl(crypt: boolean): string {
+  return crypt ? '/cards/back_crypt.webp' : '/cards/back_library.webp'
+}
+
 export function disciplineSvgUrl(code: string, superior: boolean): string | null {
   const lower = code.toLowerCase()
   if (lower === 'fli' || lower === 'flight') return null
   const slug = DISC_SVG_OVERRIDES[lower] ?? lower
   // Imbued virtues only have inferior icons on KRCG.
-  const virtueOnly = new Set(['def', 'inn', 'jus', 'mar', 'red', 'ven', 'vin'])
-  const tier = superior && !virtueOnly.has(slug) ? 'sup' : 'inf'
+  const tier = superior && !IMBUED_VIRTUES.has(slug) ? 'sup' : 'inf'
   return `${KRCG_STATIC_URL}/svg/disc/${tier}/${slug}.svg`
 }
 
@@ -157,9 +199,6 @@ export function costBadgeUrl(kind: 'Blood' | 'Pool'): string {
   return `${ICON_BASE_URL}/${kind === 'Blood' ? 'blood' : 'pool'}.webp`
 }
 
-/**
- * Snake_case protocol clan id (`banu_haqim`) -> display clan name (`Banu Haqim`).
- */
 export function formatClanId(clanId: string): string {
   const map: Record<string, string> = {
     banu_haqim: 'Banu Haqim',

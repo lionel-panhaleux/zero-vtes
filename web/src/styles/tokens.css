@@ -23,14 +23,14 @@
 
   --silver: #dce2e8;
 
-  --rim-usable: #c6d0da;
-  --rim-staged: #f5efe6;
-  --rim-candidate: #5fa8c2;
+  --rim-usable: #6cc7e8;
+  --rim-staged: #f8dfa6;
+  --rim-candidate: #f2b950;
 
   --rail-width: 244px;
   --card-aspect: 0.7142857143;
 
   --font-title: 'Philosopher', Georgia, serif;
-  --font-number: 'Fraunces', Georgia, serif;
+  --font-number: 'Archivo', 'Cabin', system-ui, sans-serif;
   --font-body: 'Cabin', system-ui, -apple-system, sans-serif;
 }

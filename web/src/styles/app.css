@@ -83,15 +83,24 @@ button.danger:hover:not(:disabled) {
 
 /* Interaction rims (docs/web-ui.md §2) */
 .rim-usable {
-  box-shadow: 0 0 0 2px var(--rim-usable), 0 0 8px rgba(198, 208, 218, 0.45);
+  box-shadow:
+    0 0 0 2.5px var(--rim-usable),
+    0 0 12px rgba(108, 199, 232, 0.7),
+    0 0 22px rgba(108, 199, 232, 0.28);
 }
 
 .rim-staged {
-  box-shadow: 0 0 0 2.5px var(--rim-staged), 0 0 12px rgba(245, 239, 230, 0.65);
+  box-shadow:
+    0 0 0 3px var(--rim-staged),
+    0 0 16px rgba(248, 223, 166, 0.85),
+    0 0 26px rgba(248, 223, 166, 0.32);
 }
 
 .rim-candidate {
-  box-shadow: 0 0 0 2.5px var(--rim-candidate), 0 0 12px rgba(95, 168, 194, 0.65);
+  box-shadow:
+    0 0 0 3px var(--rim-candidate),
+    0 0 16px rgba(242, 185, 80, 0.85),
+    0 0 26px rgba(242, 185, 80, 0.34);
 }
 
 /* Custom subtle scrollbars for right-rail log and popovers only (never player areas) */

@@ -2,8 +2,10 @@
   import type { Marker, MinionKind, Title, Trait } from '@krcg/zvtes-client'
   import {
     artUrlForCard,
+    cardBackUrl,
     costBadgeUrl,
     formatClanId,
+    frameHasBakedClanCrest,
     frameUrlForCard,
   } from '../../lib/cards/assets'
   import { computeTextMetrics, parseCardText } from '../../lib/cards/cardText'
@@ -81,6 +83,9 @@
 
   let frameUrl = $derived(resolved ? frameUrlForCard(resolved) : '')
   let art = $derived(resolved ? artUrlForCard(resolved) : null)
+  let showOverlayClanCrest = $derived(
+    Boolean(resolved && isCrypt && resolved.clan && !frameHasBakedClanCrest(resolved)),
+  )
 
   let cryptDisciplines = $derived(
     isCrypt ? sortCryptDisciplines(resolved?.disciplines) : [],
@@ -93,6 +98,45 @@
       superior: raw === raw.toUpperCase() && raw !== raw.toLowerCase(),
     }))
   })
+
+  let libraryTypeIcons = $derived.by((): string[] => {
+    if (!resolved || isCrypt) return []
+    const types = resolved.types
+    if (types.length === 1 && types[0] === 'Master') return []
+    const icons: string[] = []
+    for (const t of types) {
+      if (t === 'Master') continue
+      if (t === 'Political Action') {
+        if (!icons.includes('Action')) icons.push('Action')
+        icons.push('Political Action')
+      } else if (t === 'Power') {
+        if (!icons.includes('Action')) icons.push('Action')
+        icons.push('Power')
+      } else {
+        icons.push(t)
+      }
+    }
+    return icons
+  })
+
+  let libraryTypeLines = $derived.by((): string[] => {
+    if (!resolved || isCrypt) return []
+    const lines: string[] = []
+    for (const t of resolved.types) {
+      if (t === 'Political Action') {
+        lines.push('POLITICAL', 'ACTION')
+      } else if (t === 'Action Modifier') {
+        lines.push('ACTION', 'MODIFIER')
+      } else if (t === 'Power') {
+        lines.push('POWER', 'ACTION')
+      } else {
+        lines.push(t.toUpperCase())
+      }
+    }
+    return lines
+  })
+
+  let isPolitical = $derived(Boolean(resolved?.types.includes('Political Action')))
 
   let paragraphs = $derived(
     resolved ? parseCardText(resolved.text, resolved.kind) : [],
@@ -162,11 +206,13 @@
   {ondrop}
 >
   {#if faceDown}
-    <div class="card-back" class:crypt-back={cryptBack}>
-      <div class="back-frame">
-        <div class="back-sigil">{cryptBack ? 'CRYPT' : 'VTES'}</div>
-      </div>
-    </div>
+    <img
+      src={cardBackUrl(cryptBack)}
+      alt={cryptBack ? 'Crypt card back' : 'Library card back'}
+      class="card-back-img"
+      draggable="false"
+      decoding="async"
+    />
   {:else if isToken}
     <div class="token-face">
       <div class="token-title">Ghoul Token</div>
@@ -197,7 +243,7 @@
     />
 
     <div class="layer-overlay">
-      <div class="card-title" class:title-crypt={isCrypt} class:title-lib={!isCrypt}>
+      <div class="card-title">
         <span class="title-text">{resolved.printed_name}</span>
         {#if resolved.advanced}
           <span class="adv-tag">ADV</span>
@@ -205,7 +251,7 @@
       </div>
 
       {#if isCrypt}
-        {#if resolved.clan}
+        {#if showOverlayClanCrest && resolved.clan}
           <div class="crypt-clan">
             <SvgIcon kind="clan" code={resolved.clan} halo={true} size="100%" title={resolved.clan} />
           </div>
@@ -252,6 +298,8 @@
                   <SvgIcon kind="disc" code={tok.code} superior={tok.superior} backed={true} size="1.06em" />
                 {:else if tok.kind === 'icon'}
                   <SvgIcon kind={tok.icon} size="1.05em" />
+                {:else if tok.kind === 'bold'}
+                  <strong>{tok.text}</strong>
                 {:else if tok.kind === 'italic'}
                   <em>{tok.text}</em>
                 {:else}
@@ -263,45 +311,60 @@
         </div>
 
         {#if displayCapacity != null}
-          <div class="capacity-orb" title={`Capacity ${displayCapacity}`}>
+          <div class="capacity-num-slot" title={`Capacity ${displayCapacity}`}>
             <span class="capacity-num" class:cap-one={capStartsWithOne}>{displayCapacity}</span>
           </div>
         {/if}
       {:else}
-        <div class="lib-left-col">
-          {#each resolved.types as cardType}
+        <div class="lib-type-col">
+          {#each libraryTypeIcons as cardType}
             <div class="lib-icon-item">
               <SvgIcon kind="type" code={cardType} backed={true} size="100%" title={cardType} />
             </div>
           {/each}
 
-          {#if resolved.clan_requirement && resolved.clan_requirement.length > 0}
-            {#each resolved.clan_requirement.slice(0, 2) as reqClan}
-              <div class="lib-icon-item lib-clan-req">
-                <SvgIcon kind="clan" code={reqClan} halo={true} size="100%" title={reqClan} />
-              </div>
-            {/each}
-          {/if}
-
-          {#each libraryReqDisciplines as d}
-            <div class="lib-icon-item">
-              <SvgIcon
-                kind="disc"
-                code={d.code}
-                superior={d.superior}
-                backed={true}
-                size="100%"
-                title={d.code}
-              />
-            </div>
-          {/each}
-
-          {#if resolved.burn_option}
-            <div class="lib-icon-item">
-              <SvgIcon kind="burn" size="100%" title="Burn option" />
+          {#if !isMiniature}
+            <div class="lib-type-text">
+              {#each libraryTypeLines as line}
+                <span>{line}</span>
+              {/each}
+              {#if isPolitical}
+                <span class="vote-sub">1 Vote</span>
+              {/if}
             </div>
           {/if}
         </div>
+
+        {#if libraryReqDisciplines.length > 0 || (resolved.clan_requirement?.length ?? 0) > 0 || resolved.burn_option}
+          <div class="lib-mid-col">
+            {#if resolved.clan_requirement && resolved.clan_requirement.length > 0}
+              {#each resolved.clan_requirement.slice(0, 2) as reqClan}
+                <div class="lib-icon-item">
+                  <SvgIcon kind="clan" code={reqClan} halo={true} size="100%" title={reqClan} />
+                </div>
+              {/each}
+            {/if}
+
+            {#each libraryReqDisciplines as d}
+              <div class="lib-icon-item">
+                <SvgIcon
+                  kind="disc"
+                  code={d.code}
+                  superior={d.superior}
+                  backed={true}
+                  size="100%"
+                  title={d.code}
+                />
+              </div>
+            {/each}
+
+            {#if resolved.burn_option}
+              <div class="lib-icon-item">
+                <SvgIcon kind="burn" size="100%" title="Burn option" />
+              </div>
+            {/if}
+          </div>
+        {/if}
 
         {#if resolved.cost && (resolved.cost.type === 'Blood' || resolved.cost.type === 'Pool')}
           <div
@@ -324,10 +387,6 @@
           </div>
         {/if}
 
-        {#if !isMiniature}
-          <div class="lib-type-label">{resolved.types.join(' / ').toUpperCase()}</div>
-        {/if}
-
         <div
           class="lib-textbox"
           style:--font-scale={metrics.fontScale}
@@ -348,6 +407,8 @@
                   <SvgIcon kind="disc" code={tok.code} superior={tok.superior} backed={true} size="1.08em" />
                 {:else if tok.kind === 'icon'}
                   <SvgIcon kind={tok.icon} size="1.06em" />
+                {:else if tok.kind === 'bold'}
+                  <strong>{tok.text}</strong>
                 {:else if tok.kind === 'italic'}
                   <em>{tok.text}</em>
                 {:else}
@@ -359,8 +420,13 @@
         </div>
       {/if}
 
-      {#if !isMiniature && resolved.artists && resolved.artists.length > 0}
-        <div class="card-footer">Illus. {resolved.artists[0]}</div>
+      {#if !isMiniature}
+        <div class="card-footer" class:footer-crypt={isCrypt}>
+          <span class="footer-illus">
+            {#if resolved.artists && resolved.artists.length > 0}Illus. {resolved.artists[0]}{/if}
+          </span>
+          <span class="footer-copy">© 2025 Paradox Interactive AB</span>
+        </div>
       {/if}
     </div>
   {:else}
@@ -446,33 +512,12 @@
     filter: saturate(0.45) brightness(0.82);
   }
 
-  .card-back {
+  .card-back-img {
+    display: block;
     width: 100%;
     height: 100%;
-    background: radial-gradient(circle at 50% 42%, #24191b 0%, #100c0d 72%, #080708 100%);
-    padding: 7%;
-    display: flex;
-  }
-
-  .card-back.crypt-back {
-    background: radial-gradient(circle at 50% 42%, #2a1718 0%, #140b0c 72%, #090607 100%);
-  }
-
-  .back-frame {
-    flex: 1;
-    border: 1px solid rgba(168, 159, 152, 0.25);
-    border-radius: 3px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-  }
-
-  .back-sigil {
-    font-family: var(--font-title);
-    font-weight: 700;
-    font-size: 14cqw;
-    letter-spacing: 0.14em;
-    color: rgba(237, 232, 224, 0.32);
+    object-fit: cover;
+    pointer-events: none;
   }
 
   .token-face,
@@ -573,31 +618,23 @@
 
   .card-title {
     position: absolute;
-    top: 3.0%;
+    left: 4.2%;
+    right: 6%;
+    top: 2.2%;
     height: 5.4%;
     display: flex;
     align-items: center;
     gap: 2cqw;
     font-family: var(--font-title);
     font-weight: 700;
-    font-size: 6.2cqw;
+    font-size: 6.4cqw;
     line-height: 1;
-    color: #f6f2ea;
+    color: #f8f5ef;
     text-shadow:
-      0 1px 2px rgba(0, 0, 0, 0.95),
-      0 0 3px rgba(0, 0, 0, 0.85);
+      0 1px 2px rgba(0, 0, 0, 0.98),
+      0 0 3px rgba(0, 0, 0, 0.9);
     white-space: nowrap;
     overflow: hidden;
-  }
-
-  .card-title.title-crypt {
-    left: 20.5%;
-    right: 12%;
-  }
-
-  .card-title.title-lib {
-    left: 18.5%;
-    right: 5%;
   }
 
   .title-text {
@@ -616,45 +653,48 @@
     flex-shrink: 0;
   }
 
+  /* Left marble column spans 0..14.5% (silver bar starts at 14.5%); keep all left icons inside 1.6%..12.8%. */
   .crypt-clan {
     position: absolute;
-    left: 2.8%;
-    top: 2.2%;
-    width: 13.4%;
+    left: 1.8%;
+    top: 10.6%;
+    width: 11.0%;
     aspect-ratio: 1;
   }
 
   .crypt-group {
     position: absolute;
-    right: 4.4%;
-    top: 3.2%;
+    left: 18.6%;
+    top: 75.4%;
     font-family: var(--font-number);
     font-weight: 800;
-    font-size: 5.8cqw;
+    font-size: 5.0cqw;
     line-height: 1;
-    color: #f5efe6;
-    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.95);
+    color: #f6f2ea;
+    text-shadow:
+      0 1px 2px rgba(0, 0, 0, 0.95),
+      0 0 2px rgba(0, 0, 0, 0.9);
   }
 
   .crypt-discs {
     position: absolute;
-    left: 3.6%;
-    top: 16.5%;
-    bottom: 6%;
-    width: 12.2%;
+    left: 1.4%;
+    top: 22%;
+    bottom: 5.5%;
+    width: 9.6%;
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: flex-end;
-    gap: 1.5cqw;
+    gap: 1.8cqw;
   }
 
   .crypt-discs.discs-compact {
-    gap: 0.7cqw;
+    gap: 0.9cqw;
   }
 
   .disc-item {
-    width: 100%;
+    width: 96%;
     aspect-ratio: 1;
     display: flex;
     align-items: center;
@@ -662,7 +702,7 @@
   }
 
   .disc-item.disc-sup {
-    width: 112%;
+    width: 100%;
   }
 
   .crypt-textbox {
@@ -670,12 +710,13 @@
     left: 18.8%;
     right: 4.5%;
     top: 79.4%;
-    bottom: 3.2%;
+    bottom: 3.4%;
     padding: var(--pad-y) var(--pad-x);
-    color: #121011;
+    color: #0e0c0d;
     font-family: var(--font-body);
-    font-size: calc(4.25cqw * var(--font-scale));
-    line-height: 1.15;
+    font-size: calc(4.15cqw * var(--font-scale));
+    font-weight: 600;
+    line-height: 1.12;
     text-align: left;
     overflow: hidden;
   }
@@ -690,22 +731,17 @@
   .cap-float-clearance {
     float: right;
     clear: right;
-    width: 18%;
+    width: 16%;
     height: 32%;
   }
 
-  .capacity-orb {
+  /* Fits numeral directly inside the frame's baked glossy red/green orb (x 85.4..99.3%, y 90.8..98.3%). */
+  .capacity-num-slot {
     position: absolute;
-    right: 3.6%;
-    bottom: 2.6%;
-    width: 16.2%;
-    aspect-ratio: 1;
-    border-radius: 50%;
-    background: radial-gradient(circle at 36% 30%, #d93442 0%, #a81c28 58%, #5e0c13 100%);
-    border: 1.4cqw solid #120d0e;
-    box-shadow:
-      inset 0 1px 2px rgba(255, 220, 220, 0.35),
-      0 1px 3px rgba(0, 0, 0, 0.75);
+    left: 85.4%;
+    top: 90.4%;
+    width: 13.8%;
+    height: 7.8%;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -714,41 +750,80 @@
   .capacity-num {
     font-family: var(--font-number);
     font-weight: 900;
-    font-size: 9.2cqw;
+    font-size: 7.8cqw;
     line-height: 1;
-    color: #fbf7f2;
-    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85);
+    color: #ffffff;
+    text-shadow:
+      0 1px 2px rgba(0, 0, 0, 0.95),
+      0 0 2px rgba(0, 0, 0, 0.85);
+    font-variant-numeric: tabular-nums;
   }
 
   .capacity-num.cap-one {
-    transform: translateX(0.45cqw);
+    transform: translateX(0.35cqw);
   }
 
-  .lib-left-col {
+  .lib-type-col {
     position: absolute;
-    left: 3.4%;
-    top: 10.5%;
-    width: 12.2%;
+    left: 1.6%;
+    top: 10.6%;
+    width: 11.2%;
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 2.2cqw;
+    gap: 1.8cqw;
+  }
+
+  .lib-mid-col {
+    position: absolute;
+    left: 1.6%;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 11.2%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2.0cqw;
   }
 
   .lib-icon-item {
-    width: 100%;
+    width: 96%;
     aspect-ratio: 1;
     display: flex;
     align-items: center;
     justify-content: center;
   }
 
+  .lib-type-text {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    font-family: var(--font-body);
+    font-weight: 700;
+    font-size: 2.6cqw;
+    line-height: 1.15;
+    letter-spacing: 0.02em;
+    color: #f0ebe3;
+    text-shadow:
+      0 1px 2px rgba(0, 0, 0, 0.98),
+      0 0 2px rgba(0, 0, 0, 0.95);
+    margin-top: 0.6cqw;
+  }
+
+  .vote-sub {
+    font-size: 2.8cqw;
+    font-weight: 700;
+    margin-top: 1.4cqw;
+    color: #ffffff;
+  }
+
   .lib-cost {
     position: absolute;
-    left: 2.6%;
-    bottom: 4.0%;
-    width: 13.8%;
-    aspect-ratio: 0.62;
+    left: 1.6%;
+    bottom: 4.2%;
+    width: 11.2%;
+    aspect-ratio: 0.56;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -767,8 +842,9 @@
     z-index: 1;
     font-family: var(--font-number);
     font-weight: 900;
-    font-size: 7.4cqw;
+    font-size: 6.2cqw;
     line-height: 1;
+    font-variant-numeric: tabular-nums;
     color: #ffffff;
     text-shadow:
       0 1px 2px rgba(0, 0, 0, 0.95),
@@ -776,13 +852,14 @@
   }
 
   .lib-cost.cost-blood .cost-num {
-    transform: translateY(18%);
+    transform: translateY(20%);
   }
 
   .lib-cost.cost-pool .cost-num {
-    color: #111011;
-    text-shadow: 0 0 2px rgba(255, 255, 255, 0.8);
-    transform: translateY(8%);
+    font-size: 4.8cqw;
+    color: #121011;
+    text-shadow: none;
+    transform: translateY(-4%);
   }
 
   .lib-cost.cost-conviction {
@@ -790,21 +867,6 @@
     border-radius: 50%;
     background: radial-gradient(circle, #d6b669 0%, #806328 100%);
     border: 1px solid #121011;
-  }
-
-  .lib-type-label {
-    position: absolute;
-    left: 18.5%;
-    right: 5%;
-    top: 57.6%;
-    font-family: var(--font-title);
-    font-weight: 700;
-    font-size: 4.0cqw;
-    letter-spacing: 0.08em;
-    color: #ece6dd;
-    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.95);
-    text-align: center;
-    line-height: 1;
   }
 
   .lib-textbox {
@@ -819,9 +881,9 @@
     justify-content: center;
     align-items: center;
     text-align: center;
-    color: #141213;
+    color: #0e0c0d;
     font-family: var(--font-body);
-    font-size: calc(5.15cqw * var(--font-scale));
+    font-size: calc(5.25cqw * var(--font-scale));
     line-height: 1.18;
     overflow: hidden;
     gap: 0.34em;
@@ -830,7 +892,7 @@
   .rules-para {
     margin: 0;
     width: 100%;
-    font-weight: 500;
+    font-weight: 600;
   }
 
   .rules-para.para-req {
@@ -838,30 +900,51 @@
   }
 
   .rules-para.para-inf {
-    font-weight: 500;
+    font-weight: 600;
   }
 
   .rules-para.para-sup {
     font-weight: 700;
   }
 
+  .rules-para strong {
+    font-weight: 700;
+  }
+
   .rules-para em {
     font-style: italic;
-    font-weight: 400;
+    font-weight: 500;
   }
 
   .card-footer {
     position: absolute;
     left: 18.5%;
-    right: 5%;
-    bottom: 0.9%;
-    font-size: 3.1cqw;
-    color: rgba(237, 232, 224, 0.72);
+    right: 4.4%;
+    bottom: 0.7%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4cqw;
+    font-size: 2.8cqw;
+    font-weight: 600;
+    color: rgba(242, 238, 232, 0.85);
     text-shadow: 0 1px 1px #000;
-    text-align: center;
     white-space: nowrap;
+  }
+
+  .card-footer.footer-crypt {
+    right: 16%;
+  }
+
+  .footer-illus {
     overflow: hidden;
     text-overflow: ellipsis;
+    text-align: left;
+  }
+
+  .footer-copy {
+    flex-shrink: 0;
+    text-align: right;
   }
 
   .created-chip {
@@ -887,17 +970,18 @@
     right: 4%;
     top: 11%;
     z-index: 6;
-    min-width: 24cqw;
-    height: 24cqw;
-    padding: 0 3cqw;
+    min-width: max(20px, 26cqw);
+    height: max(20px, 26cqw);
+    padding: 0 3px;
     border-radius: 999px;
     background: radial-gradient(circle at 35% 30%, var(--crimson-bright), var(--crimson) 68%, #640c14);
     border: 1.5px solid #16090a;
-    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.8);
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.85);
     color: #fff;
     font-family: var(--font-number);
-    font-weight: 900;
-    font-size: 13cqw;
+    font-weight: 800;
+    font-size: max(12px, 15cqw);
+    font-variant-numeric: tabular-nums;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -909,16 +993,18 @@
     right: 4%;
     top: 11%;
     z-index: 6;
-    min-width: 22cqw;
-    height: 22cqw;
-    padding: 0 3cqw;
-    border-radius: 4px;
-    background: rgba(23, 21, 22, 0.92);
-    border: 1.5px solid var(--silver);
-    color: var(--silver);
+    min-width: max(22px, 28cqw);
+    height: max(22px, 28cqw);
+    padding: 0 4px;
+    border-radius: 999px;
+    background: rgba(168, 28, 40, 0.96);
+    border: 1.5px solid #f6e7e9;
+    box-shadow: 0 1px 5px rgba(0, 0, 0, 0.9);
+    color: #ffffff;
     font-family: var(--font-number);
     font-weight: 800;
-    font-size: 12cqw;
+    font-size: max(13px, 17cqw);
+    font-variant-numeric: tabular-nums;
     display: flex;
     align-items: center;
     justify-content: center;

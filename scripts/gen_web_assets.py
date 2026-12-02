@@ -110,6 +110,13 @@ PYVTES_ICONS: dict[str, str] = {
     "pool": "Template/Minion/Pool.png",
 }
 
+KRCG_CARD_BACKS: dict[str, str] = {
+    "back_crypt": "https://static.krcg.org/card/cardbackcrypt.jpg",
+    "back_library": "https://static.krcg.org/card/cardbacklibrary.jpg",
+}
+
+IMBUED_DERIVED_FRAMES = ("crypt_imbued", "lib_conviction", "lib_power")
+
 
 def fetch_bytes(url: str) -> bytes:
     req = urllib.request.Request(url, headers={"User-Agent": "zero-vtes-asset-gen/1.0"})
@@ -149,53 +156,128 @@ def encode_icon(key: str, url: str, dest: Path) -> tuple[str, int]:
     return key, dest.stat().st_size
 
 
+def encode_card_back(key: str, url: str, dest: Path) -> tuple[str, int]:
+    from PIL import Image
+
+    raw = fetch_bytes(url)
+    im = Image.open(io.BytesIO(raw)).convert("RGB")
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    im.save(dest, format="WEBP", quality=86, method=6)
+    return key, dest.stat().st_size
+
+
+def generate_imbued_frames(public_dir: Path, force: bool = False) -> None:
+    """Derive Imbued crypt (fiery amber + green life orb) and Imbued library
+    (Conviction/Power) frames on the exact 692x990 transparent-window geometry."""
+    from PIL import Image
+
+    frames_dir = public_dir / "frames"
+
+    crypt_dest = frames_dir / "crypt_imbued.webp"
+    if force or not crypt_dest.exists():
+        base = Image.open(frames_dir / "crypt_generic.webp").convert("RGBA")
+        # Patch Caitiff ankh out of left marble strip using clean marble below.
+        marble_patch = base.crop((0, 230, 98, 360))
+        base.paste(marble_patch, (0, 95))
+        w, h = base.size
+        px = base.load()
+        orb_cx, orb_cy, orb_r2 = 640, 936, 44 * 44
+        for y in range(h):
+            for x in range(w):
+                r, g, b, a = px[x, y]
+                if a == 0:
+                    continue
+                dx, dy = x - orb_cx, y - orb_cy
+                if dx * dx + dy * dy <= orb_r2 and r > g + 25 and r > b + 25:
+                    px[x, y] = (int(g * 0.65), min(255, int(r * 0.90)), int(b * 0.78 + 20), a)
+                elif x >= 108 and not (y >= 780 and r > 135 and g > 125 and b > 120):
+                    lum = (r * 0.30 + g * 0.59 + b * 0.11) / 255.0
+                    nr = min(255, int(42 + lum * 215))
+                    ng = min(255, int(18 + (lum ** 1.25) * 142))
+                    nb = min(255, int(4 + (lum ** 1.8) * 40))
+                    px[x, y] = (nr, ng, nb, a)
+        base.save(crypt_dest, format="WEBP", quality=86, method=6)
+        print(f"  wrote crypt_imbued.webp ({crypt_dest.stat().st_size / 1024:.1f} KB)")
+
+    for key, src_name, tint in [
+        ("lib_conviction", "lib_event.webp", (1.28, 0.78, 0.42)),
+        ("lib_power", "lib_action.webp", (1.22, 0.72, 0.46)),
+    ]:
+        dest = frames_dir / f"{key}.webp"
+        if force or not dest.exists():
+            base = Image.open(frames_dir / src_name).convert("RGBA")
+            w, h = base.size
+            px = base.load()
+            tr, tg, tb = tint
+            for y in range(h):
+                for x in range(w):
+                    r, g, b, a = px[x, y]
+                    if a == 0:
+                        continue
+                    # Keep left marble strip, silver bar, and light textbox.
+                    if x >= 108 and not (y >= 605 and r > 170 and g > 170 and b > 170):
+                        lum = (r * 0.30 + g * 0.59 + b * 0.11) / 255.0
+                        nr = min(255, int((36 + lum * 195) * tr))
+                        ng = min(255, int((20 + lum * 150) * tg))
+                        nb = min(255, int((10 + lum * 95) * tb))
+                        px[x, y] = (nr, ng, nb, a)
+            base.save(dest, format="WEBP", quality=86, method=6)
+            print(f"  wrote {key}.webp ({dest.stat().st_size / 1024:.1f} KB)")
+
+
 def generate_frames(public_dir: Path, force: bool = False) -> None:
     frames_dir = public_dir / "frames"
     icons_dir = public_dir / "icons"
-    jobs: list[tuple[str, str, Path, tuple[int, int, int, int] | None, bool]] = []
+    cards_dir = public_dir / "cards"
+    jobs: list[tuple[str, str, Path, tuple[int, int, int, int] | None, str]] = []
 
     for key, rel in PYVTES_CRYPT_FRAMES.items():
         dest = frames_dir / f"{key}.webp"
         if force or not dest.exists():
             url = PYVTES_RAW + urllib.parse.quote(rel, safe="/")
-            jobs.append((key, url, dest, None, False))
+            jobs.append((key, url, dest, None, "frame"))
 
     for key, rel in MSE_CRYPT_FRAMES.items():
         dest = frames_dir / f"{key}.webp"
         if force or not dest.exists():
             url = MSE_RAW + urllib.parse.quote(rel, safe="/")
-            jobs.append((key, url, dest, MSE_CROP_BOX, False))
+            jobs.append((key, url, dest, MSE_CROP_BOX, "frame"))
 
     for key, rel in PYVTES_LIBRARY_FRAMES.items():
         dest = frames_dir / f"{key}.webp"
         if force or not dest.exists():
             url = PYVTES_RAW + urllib.parse.quote(rel, safe="/")
-            jobs.append((key, url, dest, None, False))
+            jobs.append((key, url, dest, None, "frame"))
 
     for key, rel in PYVTES_ICONS.items():
         dest = icons_dir / f"{key}.webp"
         if force or not dest.exists():
             url = PYVTES_RAW + urllib.parse.quote(rel, safe="/")
-            jobs.append((key, url, dest, None, True))
+            jobs.append((key, url, dest, None, "icon"))
 
-    if not jobs:
-        print("All frames and icons already present.")
-        return
+    for key, url in KRCG_CARD_BACKS.items():
+        dest = cards_dir / f"{key}.webp"
+        if force or not dest.exists():
+            jobs.append((key, url, dest, None, "back"))
 
-    total_bytes = 0
-    with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
-        futs = [
-            pool.submit(encode_icon, key, url, dest)
-            if is_icon
-            else pool.submit(encode_frame, key, url, dest, crop)
-            for key, url, dest, crop, is_icon in jobs
-        ]
-        for fut in concurrent.futures.as_completed(futs):
-            key, size = fut.result()
-            total_bytes += size
-            print(f"  wrote {key}.webp ({size / 1024:.1f} KB)")
+    if jobs:
+        total_bytes = 0
+        with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
+            futs = [
+                pool.submit(encode_icon, key, url, dest)
+                if kind == "icon"
+                else pool.submit(encode_card_back, key, url, dest)
+                if kind == "back"
+                else pool.submit(encode_frame, key, url, dest, crop)
+                for key, url, dest, crop, kind in jobs
+            ]
+            for fut in concurrent.futures.as_completed(futs):
+                key, size = fut.result()
+                total_bytes += size
+                print(f"  wrote {key}.webp ({size / 1024:.1f} KB)")
+        print(f"Generated {len(jobs)} downloaded assets ({total_bytes / 1024:.1f} KB total).")
 
-    print(f"Generated {len(jobs)} assets ({total_bytes / 1024:.1f} KB total).")
+    generate_imbued_frames(public_dir, force=force)
 
 
 def generate_art(out_dir: Path, limit: int | None = None, force: bool = False) -> None:
@@ -239,21 +321,26 @@ def generate_art(out_dir: Path, limit: int | None = None, force: bool = False) -
 
 def check_frames(public_dir: Path) -> int:
     missing: list[str] = []
-    for key in (
+    all_frames = (
         list(PYVTES_CRYPT_FRAMES)
         + list(MSE_CRYPT_FRAMES)
         + list(PYVTES_LIBRARY_FRAMES)
-    ):
+        + list(IMBUED_DERIVED_FRAMES)
+    )
+    for key in all_frames:
         if not (public_dir / "frames" / f"{key}.webp").is_file():
             missing.append(f"frames/{key}.webp")
     for key in PYVTES_ICONS:
         if not (public_dir / "icons" / f"{key}.webp").is_file():
             missing.append(f"icons/{key}.webp")
+    for key in KRCG_CARD_BACKS:
+        if not (public_dir / "cards" / f"{key}.webp").is_file():
+            missing.append(f"cards/{key}.webp")
     if missing:
         print(f"Missing {len(missing)} web assets: {', '.join(missing[:10])}", file=sys.stderr)
         return 1
-    total = len(PYVTES_CRYPT_FRAMES) + len(MSE_CRYPT_FRAMES) + len(PYVTES_LIBRARY_FRAMES) + len(PYVTES_ICONS)
-    print(f"OK: all {total} frame and cost-icon WebP assets present in {public_dir}.")
+    total = len(all_frames) + len(PYVTES_ICONS) + len(KRCG_CARD_BACKS)
+    print(f"OK: all {total} frame, cost-icon, and card-back WebP assets present in {public_dir}.")
     return 0
 
 

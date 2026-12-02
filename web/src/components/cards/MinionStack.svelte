@@ -1,0 +1,229 @@
+<script lang="ts">
+  import type { InPlayView, MinionView } from '@krcg/zvtes-client'
+  import { getCard } from '../../lib/cards/catalog'
+  import { ATTACHMENT_STEP_PX, MAX_VISIBLE_ATTACHMENTS } from '../../lib/game/layout'
+  import Card from './Card.svelte'
+  import CardSlot from './CardSlot.svelte'
+
+  interface Props {
+    minion: MinionView
+    cardWidth: number
+    rim: 'none' | 'usable' | 'staged' | 'candidate'
+    rimForCopy: (copy: number | null | undefined) => 'none' | 'usable' | 'staged' | 'candidate'
+    isActing: boolean
+    isBlocker: boolean
+    inCombat: boolean
+    onMinionClick: (minion: MinionView, ev: MouseEvent) => void
+    onAttachmentClick: (att: InPlayView, ev: MouseEvent) => void
+    onMoreAttachmentsClick: (ev: MouseEvent) => void
+    onHoverMinion: (minion: MinionView | null) => void
+    onHoverAttachment: (att: InPlayView | null) => void
+    ondragover?: (ev: DragEvent) => void
+    ondrop?: (ev: DragEvent) => void
+  }
+
+  let {
+    minion,
+    cardWidth,
+    rim,
+    rimForCopy,
+    isActing,
+    isBlocker,
+    inCombat,
+    onMinionClick,
+    onAttachmentClick,
+    onMoreAttachmentsClick,
+    onHoverMinion,
+    onHoverAttachment,
+    ondragover,
+    ondrop,
+  }: Props = $props()
+
+  let stackEl = $state<HTMLDivElement | null>(null)
+  let raisedAttIdx = $state<number | null>(null)
+  let lastHoveredKey = $state<string | null>(null)
+
+  let cardHeight = $derived(Math.round((cardWidth * 7) / 5))
+  let visibleAtts = $derived(minion.cards.slice(0, MAX_VISIBLE_ATTACHMENTS))
+  let hiddenAtts = $derived(minion.cards.slice(MAX_VISIBLE_ATTACHMENTS))
+  let attCount = $derived(visibleAtts.length)
+  let attOffsetY = $derived(attCount * ATTACHMENT_STEP_PX)
+  let totalHeight = $derived(cardHeight + attOffsetY)
+  let cardLeftPx = $derived(Math.round((cardHeight - cardWidth) / 2))
+
+  let hiddenRim = $derived.by((): 'none' | 'usable' | 'staged' | 'candidate' => {
+    let best: 'none' | 'usable' | 'staged' | 'candidate' = 'none'
+    for (const att of hiddenAtts) {
+      const r = rimForCopy(att.card.copy)
+      if (r === 'staged') return 'staged'
+      if (r === 'candidate') best = 'candidate'
+      else if (r === 'usable' && best === 'none') best = 'usable'
+    }
+    return best
+  })
+
+  function handlePointerMove(ev: PointerEvent): void {
+    if (!stackEl) return
+    const rect = stackEl.getBoundingClientRect()
+    const y = ev.clientY - rect.top
+    if (attCount > 0 && y >= 0 && y < attOffsetY) {
+      const idx = Math.max(0, Math.min(attCount - 1, Math.floor(y / ATTACHMENT_STEP_PX)))
+      raisedAttIdx = idx
+      const att = visibleAtts[idx]!
+      const k = `att-${att.card.copy ?? idx}`
+      if (lastHoveredKey !== k) {
+        lastHoveredKey = k
+        onHoverAttachment(att)
+      }
+    } else {
+      raisedAttIdx = null
+      const k = `m-${minion.card.copy ?? minion.name}`
+      if (lastHoveredKey !== k) {
+        lastHoveredKey = k
+        onHoverMinion(minion)
+      }
+    }
+  }
+
+  function handlePointerLeave(): void {
+    raisedAttIdx = null
+    lastHoveredKey = null
+    onHoverMinion(null)
+  }
+</script>
+
+<div
+  class="minion-stack"
+  class:is-acting={isActing}
+  class:is-blocker={isBlocker}
+  class:in-combat={inCombat}
+  role="group"
+  aria-label={minion.name}
+  bind:this={stackEl}
+  style:width={`${cardHeight}px`}
+  style:height={`${totalHeight}px`}
+  onpointermove={handlePointerMove}
+  onpointerleave={handlePointerLeave}
+>
+  {#each visibleAtts as att, idx (att.card.copy ?? `${att.card.id}-${idx}`)}
+    {@const attInfo = getCard(att.card.id)}
+    {@const attRim = rimForCopy(att.card.copy)}
+    <div
+      class="att-card-layer"
+      class:att-locked={att.locked}
+      style:left={`${cardLeftPx}px`}
+      style:top={`${idx * ATTACHMENT_STEP_PX}px`}
+      style:z-index={raisedAttIdx === idx ? 40 : idx + 1}
+      title={attInfo?.printed_name ?? 'Attachment'}
+    >
+      <Card
+        cardId={att.card.id}
+        width={cardWidth}
+        rim={attRim}
+        counters={(att.counters ?? 0) > 0 ? att.counters : null}
+        vandal={att.vandal ?? null}
+        contested={Boolean(att.contested)}
+        nth={att.card.nth ?? null}
+        onclick={(e) => onAttachmentClick(att, e)}
+      />
+    </div>
+  {/each}
+
+  {#if hiddenAtts.length > 0}
+    <button
+      type="button"
+      class="att-overflow-badge"
+      class:rim-usable={hiddenRim === 'usable'}
+      class:rim-staged={hiddenRim === 'staged'}
+      class:rim-candidate={hiddenRim === 'candidate'}
+      title={`Inspect all ${minion.cards.length} attachments on ${minion.name}`}
+      onclick={(e) => {
+        e.stopPropagation()
+        onMoreAttachmentsClick(e)
+      }}
+    >
+      +{hiddenAtts.length}
+    </button>
+  {/if}
+
+  <div
+    class="minion-front-layer"
+    style:top={`${attOffsetY}px`}
+    style:z-index={attCount + 2}
+  >
+    <CardSlot {cardWidth} locked={minion.locked}>
+      <Card
+        cardId={minion.card.id}
+        width={cardWidth}
+        {rim}
+        blood={minion.blood}
+        capacity={minion.capacity}
+        contested={Boolean(minion.contested)}
+        minionKind={minion.kind}
+        title={minion.title}
+        traits={minion.traits}
+        markers={minion.markers}
+        numbered={minion.card.numbered}
+        nth={minion.card.nth}
+        onclick={(e) => onMinionClick(minion, e)}
+        {ondragover}
+        {ondrop}
+      />
+    </CardSlot>
+  </div>
+</div>
+
+<style>
+  .minion-stack {
+    position: relative;
+    flex-shrink: 0;
+  }
+
+  .minion-stack.is-acting {
+    filter: drop-shadow(0 0 7px rgba(220, 226, 232, 0.65));
+  }
+
+  .minion-stack.is-blocker {
+    filter: drop-shadow(0 0 7px rgba(108, 199, 232, 0.78));
+  }
+
+  .minion-stack.in-combat {
+    filter: drop-shadow(0 0 7px rgba(207, 42, 56, 0.78));
+  }
+
+  .att-card-layer {
+    position: absolute;
+    transition: transform 140ms ease, top 140ms ease;
+  }
+
+  .att-card-layer.att-locked {
+    transform: translateX(7px);
+    opacity: 0.86;
+  }
+
+  .minion-front-layer {
+    position: absolute;
+    left: 0;
+  }
+
+  .att-overflow-badge {
+    position: absolute;
+    top: 1px;
+    right: 2px;
+    z-index: 45;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: var(--accent-bg);
+    border: 1.5px solid var(--accent-border);
+    color: #ffffff;
+    font-family: var(--font-number);
+    font-weight: 800;
+    font-size: 11px;
+    line-height: 1.25;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.85);
+  }
+
+  .att-overflow-badge:hover {
+    background: var(--accent-bg-hover);
+  }
+</style>

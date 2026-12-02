@@ -60,6 +60,17 @@
 
   let starting = $state(false)
   let startError = $state<string | null>(null)
+  const FS_PREF_KEY = 'zvtes.web.fullscreen'
+  let autoFullscreen = $state<boolean>(
+    typeof localStorage !== 'undefined' ? localStorage.getItem(FS_PREF_KEY) !== '0' : true,
+  )
+
+  function toggleAutoFullscreen(checked: boolean): void {
+    autoFullscreen = checked
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(FS_PREF_KEY, checked ? '1' : '0')
+    }
+  }
 
   $effect(() => {
     let active = true
@@ -215,6 +226,14 @@
 
   async function startTable(): Promise<void> {
     if (starting) return
+    // Request fullscreen synchronously inside the click gesture before any awaited network calls.
+    if (
+      autoFullscreen &&
+      typeof document !== 'undefined' &&
+      !document.fullscreenElement
+    ) {
+      void document.documentElement.requestFullscreen?.().catch(() => {})
+    }
     starting = true
     startError = null
     try {
@@ -511,6 +530,14 @@
         {/if}
 
         <div class="start-wrap">
+          <label class="fs-pref">
+            <input
+              type="checkbox"
+              checked={autoFullscreen}
+              onchange={(e) => toggleAutoFullscreen((e.currentTarget as HTMLInputElement).checked)}
+            />
+            <span>Play in fullscreen <kbd>F</kbd></span>
+          </label>
           <button
             type="button"
             class="primary start-cta"
@@ -837,6 +864,34 @@
   .start-wrap {
     margin-top: auto;
     padding-top: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .fs-pref {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 12px;
+    color: var(--ink-secondary);
+    cursor: pointer;
+    align-self: flex-start;
+  }
+
+  .fs-pref input {
+    accent-color: var(--accent-border);
+    margin: 0;
+  }
+
+  .fs-pref kbd {
+    font-family: inherit;
+    font-size: 10px;
+    padding: 0 4px;
+    border-radius: 2px;
+    background: var(--bg-elevated);
+    border: 1px solid var(--border-strong);
+    color: var(--ink-primary);
   }
 
   .start-cta {

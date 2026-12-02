@@ -114,12 +114,12 @@
         <button
           type="button"
           class="ghost meta-btn"
-          title="Report a rule, card, or UI issue"
+          title="Send UI, card, or rules feedback (Shift+F)"
           onclick={() => {
             controller.feedbackOpen = true
           }}
         >
-          Report
+          Feedback
         </button>
         <button
           type="button"
@@ -160,11 +160,11 @@
       <button
         type="button"
         class="primary pass-btn"
-        disabled={!canPass}
-        title="Pass (Space)"
+        disabled={!canPass && !controller.pacing}
+        title={controller.pacing ? 'Fast-forward opponent play (Space)' : 'Pass (Space)'}
         onclick={() => controller.pass()}
       >
-        Pass <kbd>Space</kbd>
+        {controller.pacing ? 'Skip ▶▶' : 'Pass'} <kbd>Space</kbd>
       </button>
     </div>
   </footer>

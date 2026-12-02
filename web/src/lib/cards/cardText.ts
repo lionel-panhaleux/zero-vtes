@@ -1,5 +1,6 @@
 export type InlineToken =
   | { kind: 'text'; text: string }
+  | { kind: 'bold'; text: string }
   | { kind: 'italic'; text: string }
   | { kind: 'directed' }
   | { kind: 'disc'; code: string; superior: boolean }
@@ -22,29 +23,52 @@ const KNOWN_DISCIPLINES = new Set([
   'mel', 'myt', 'nec', 'obe', 'obf', 'obl', 'obt', 'pot', 'pre', 'pro',
   'qui', 'san', 'ser', 'spi', 'str', 'tem', 'tha', 'thn', 'val', 'vic',
   'vis',
-  // Imbued virtues
   'def', 'inn', 'jud', 'jus', 'mar', 'red', 'ven', 'vin', 'viz',
 ])
 
 const REQUIREMENT_PREFIX =
-  /^(Requires |Only usable |Master:|Unique |Trifle|Out-of-turn|Do not replace|Play when |Play during |Usable |You may play |Not usable |Put this card in play\.$|Gehenna\.|Inquisition\.|Anarch\.|Black Hand\.|Sabbat\.|Camarilla\.|Laibon\.|Independent\.|Red List\.)/
+  /^(Requires |Only usable |Master:|Unique[.,:]|Trifle|Out-of-turn|Do not replace|Play when |Play during |Usable |You may play |Not usable |Put this card in play\.$|Gehenna\.|Inquisition\.|Anarch\.|Black Hand\.|Sabbat\.|Camarilla\.|Laibon\.|Independent\.|Red List\.|\+\d+ stealth action\.)/
 
-/**
- * Strips KRCG v5 card-reference angle brackets (`<Blood Doll>` -> `Blood Doll`)
- * without touching anything else.
- */
+const CRYPT_LEAD_BOLD =
+  /^((?:Camarilla|Sabbat|Anarch|Independent|Laibon)(?:[^.:]{0,44})?[.:])(?=\s|$)/
+
+const CRYPT_BONUS_RE =
+  /(\+\d+\s+(?:bleed|strength|stealth|intercept|hand size)\.?|\b\d+\s+votes?\.|\b(?:Red List|Black Hand|Scarce|Sterile|Infernal|Non-unique|Seraph|Slave|Flight|Merged)\.?)/g
+
 export function stripCardMarkup(raw: string): string {
   return raw.replace(/<([^<>]+)>/g, '$1')
 }
 
-function tokenizeInline(line: string): InlineToken[] {
+function tokenizeInline(line: string, highlightCryptBonuses = false): InlineToken[] {
   const tokens: InlineToken[] = []
   const regex = /(\[[A-Za-z]{3,6}\]|\(D\)|\u24b9|\([^()]{2,}\))/g
   let last = 0
   let match: RegExpExecArray | null
+
+  const pushPlain = (segment: string) => {
+    if (!segment) return
+    if (!highlightCryptBonuses) {
+      tokens.push({ kind: 'text', text: segment })
+      return
+    }
+    CRYPT_BONUS_RE.lastIndex = 0
+    let pLast = 0
+    let bm: RegExpExecArray | null
+    while ((bm = CRYPT_BONUS_RE.exec(segment)) !== null) {
+      if (bm.index > pLast) {
+        tokens.push({ kind: 'text', text: segment.slice(pLast, bm.index) })
+      }
+      tokens.push({ kind: 'bold', text: bm[0] })
+      pLast = bm.index + bm[0].length
+    }
+    if (pLast < segment.length) {
+      tokens.push({ kind: 'text', text: segment.slice(pLast) })
+    }
+  }
+
   while ((match = regex.exec(line)) !== null) {
     if (match.index > last) {
-      tokens.push({ kind: 'text', text: line.slice(last, match.index) })
+      pushPlain(line.slice(last, match.index))
     }
     const raw = match[0]
     if (raw === '(D)' || raw === '\u24b9') {
@@ -60,17 +84,17 @@ function tokenizeInline(line: string): InlineToken[] {
         const superior = inner === inner.toUpperCase() && inner !== lower
         tokens.push({ kind: 'disc', code: lower, superior })
       } else {
-        tokens.push({ kind: 'text', text: raw })
+        pushPlain(raw)
       }
     } else if (raw.startsWith('(') && raw.endsWith(')')) {
       tokens.push({ kind: 'italic', text: raw })
     } else {
-      tokens.push({ kind: 'text', text: raw })
+      pushPlain(raw)
     }
     last = match.index + raw.length
   }
   if (last < line.length) {
-    tokens.push({ kind: 'text', text: line.slice(last) })
+    pushPlain(line.slice(last))
   }
   return tokens
 }
@@ -87,27 +111,40 @@ export function parseCardText(
 
   for (let i = 0; i < rawLines.length; i++) {
     const line = rawLines[i]!
+    if (kind === 'Crypt') {
+      const tokens: InlineToken[] = []
+      let rest = line
+      if (i === 0) {
+        const lead = line.match(CRYPT_LEAD_BOLD)
+        if (lead) {
+          tokens.push({ kind: 'bold', text: lead[1]! })
+          rest = line.slice(lead[1]!.length)
+        }
+      }
+      tokens.push(...tokenizeInline(rest, true))
+      paragraphs.push({ style: 'normal', tokens })
+      continue
+    }
+
     const leadingDisc = line.match(/^((?:\[[A-Za-z]{3}\]\s*)+)/)
     let style: CardTextParagraph['style'] = 'normal'
 
-    if (kind === 'Library') {
-      if (leadingDisc) {
-        const tags = leadingDisc[1]!.match(/\[([A-Za-z]{3})\]/g) ?? []
-        const allSup =
-          tags.length > 0 &&
-          tags.every((t) => {
-            const inner = t.slice(1, -1)
-            return inner === inner.toUpperCase() && inner !== inner.toLowerCase()
-          })
-        style = allSup ? 'superior' : 'inferior'
-      } else if (i === 0 && rawLines.length > 1 && !line.startsWith('[')) {
-        style = 'requirement'
-      } else if (i === 0 && REQUIREMENT_PREFIX.test(line)) {
-        style = 'requirement'
-      }
+    if (leadingDisc) {
+      const tags = leadingDisc[1]!.match(/\[([A-Za-z]{3})\]/g) ?? []
+      const allSup =
+        tags.length > 0 &&
+        tags.every((t) => {
+          const inner = t.slice(1, -1)
+          return inner === inner.toUpperCase() && inner !== inner.toLowerCase()
+        })
+      style = allSup ? 'superior' : 'inferior'
+    } else if (i === 0 && rawLines.length > 1 && !line.startsWith('[')) {
+      style = 'requirement'
+    } else if (i === 0 && REQUIREMENT_PREFIX.test(line)) {
+      style = 'requirement'
     }
 
-    paragraphs.push({ style, tokens: tokenizeInline(line) })
+    paragraphs.push({ style, tokens: tokenizeInline(line, false) })
   }
 
   return paragraphs
@@ -124,15 +161,16 @@ export function computeTextMetrics(
   if (kind === 'Crypt') {
     const score = chars + (lines - 1) * 32
     let fontScale = 1.0
-    if (score > 110) fontScale = 0.92
-    if (score > 160) fontScale = 0.84
-    if (score > 220) fontScale = 0.76
-    if (score > 290) fontScale = 0.68
-    if (score > 370) fontScale = 0.61
+    if (score > 85) fontScale = 0.88
+    if (score > 125) fontScale = 0.80
+    if (score > 170) fontScale = 0.72
+    if (score > 220) fontScale = 0.64
+    if (score > 275) fontScale = 0.57
+    if (score > 340) fontScale = 0.52
     return {
       fontScale,
-      padXPct: fontScale < 0.8 ? 2.4 : 3.2,
-      padYPct: fontScale < 0.8 ? 1.4 : 2.0,
+      padXPct: fontScale < 0.8 ? 2.2 : 3.0,
+      padYPct: fontScale < 0.8 ? 1.2 : 1.8,
       dense: fontScale < 0.8,
     }
   }

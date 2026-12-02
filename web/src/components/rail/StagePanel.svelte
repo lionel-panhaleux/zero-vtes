@@ -100,14 +100,6 @@
     if (decision.allocation) return []
     if (inter.step === 'search' || inter.step === 'name_card') return []
     if (inter.step === 'choices') return inter.remaining
-    if (
-      view.combat ||
-      decision.window.startsWith('combat_') ||
-      decision.window === 'referendum_polling' ||
-      decision.window === 'blood_hunt_polling'
-    ) {
-      return inter.remaining
-    }
     if (inter.globalOptions.length > 0 && inter.step === 'none') {
       return inter.globalOptions
     }
@@ -116,11 +108,12 @@
 
   let guidanceHint = $derived.by((): string | null => {
     if (!decision) return null
-    if (inter.step === 'actor') return 'Choose acting minion on table'
-    if (inter.step === 'target') return 'Choose highlighted target on table'
-    if (inter.step === 'minion') return 'Choose highlighted minion on table'
-    if (inter.step === 'slot') return 'Choose uncontrolled vampire'
-    if (inter.step === 'mode') return 'Choose mode above staged card'
+    if (controller.influenceSlot) return 'Choose blood transfer on card'
+    if (inter.step === 'actor') return 'Choose glowing minion on table'
+    if (inter.step === 'target') return 'Choose glowing target on table'
+    if (inter.step === 'minion') return 'Choose glowing minion on table'
+    if (inter.step === 'slot') return 'Choose glowing uncontrolled card'
+    if (inter.step === 'mode') return 'Choose action on staged card'
     if (decision.due && decision.due.length > 0) {
       const first = decision.due[0]!
       return `Mandatory: ${first.kind.replace(/_/g, ' ')}`
