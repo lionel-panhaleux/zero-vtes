@@ -462,7 +462,7 @@ def batch_of(obs, device):
     return batch
 
 
-def forward(model, batch, return_combat=False, h=None, return_h=False, return_board=False):
+def forward(model, batch, return_combat=False, h=None, return_h=False, return_board=False, drop_ids=True):
     return model(
         batch["tok_ids"],
         batch["tok_f"],
@@ -478,6 +478,7 @@ def forward(model, batch, return_combat=False, h=None, return_h=False, return_bo
         h=h,
         return_h=return_h,
         return_board=return_board,
+        drop_ids=drop_ids,
     )
 
 
@@ -1354,10 +1355,15 @@ class Trainer:
                     w = len(part) / len(idx)
                     rows = [samples[i][0] for i in part]
                     batch = collate(rows, self.device)
+                    # Keep `drop_ids=False` on PPO surrogate updates so
+                    # `pi_train == pi_eval` at epoch 0 (no dropout KL spike);
+                    # `imitation_loss` (BC) and `Critic` keep `id_dropout`.
                     if use_combat:
-                        logits, values, combat_pred = forward(learner.model, batch, return_combat=True)
+                        logits, values, combat_pred = forward(
+                            learner.model, batch, return_combat=True, drop_ids=False
+                        )
                     else:
-                        logits, values = forward(learner.model, batch)
+                        logits, values = forward(learner.model, batch, drop_ids=False)
                         combat_pred = None
                     bias = collate_bias(rows, logits.shape[1], self.device)
                     logits = logits.float() + bias
@@ -1491,6 +1497,7 @@ class Trainer:
                             h=h_in,
                             return_h=True,
                             return_board=use_board,
+                            drop_ids=False,
                         )
                         idx_r = 2
                         logits, values = res[0], res[1]

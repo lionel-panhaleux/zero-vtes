@@ -117,7 +117,9 @@ and Rust/Python `.zvp` forward parity (`train/tests/test_export.py`):
 
 - **`B1`** (`--obs 5 --mech true --id-dropout 0.25`): `zvtes_env::mech`
   compile-time 96d table folded into `Net.vocab` at `.zvp` load time, plus
-  copy-weighted `deck_mech` and `V5` `Minion::path` / `Choice::FollowPath`.
+  copy-weighted `deck_mech` and `V5` `Minion::path` / `Choice::FollowPath`
+  (`id_dropout` applies on BC and `Critic` updates only, keeping PPO surrogate
+  ratios exact at epoch 0).
 - **`B2`** (`--cross-attn true --combat-aux-coef 0.25`): `OptAttn`
   option-to-tokens cross-attention + 4-output combat outcome head supervised by
   opt-in `Engine::combat_outcomes` (`GamePool(..., track_combat=True)`).

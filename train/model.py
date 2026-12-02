@@ -25,14 +25,14 @@ def gather(x, ptr):
     return padded.gather(1, ptr.long().clamp(0, t).unsqueeze(-1).expand(-1, -1, d))
 
 
-def embed_vocab(net, ids):
+def embed_vocab(net, ids, drop_ids=True):
     """Vocabulary embedding, adding `B1` mechanical projection (`mech_proj`)
-    and applying card-only ID dropout during training when enabled."""
+    and applying card-only ID dropout during training when `drop_ids` is set."""
     emb = net.vocab(ids)
     if net.mech_proj is None:
         return emb
     m = net.vocab_mech[ids]
-    if net.training and net.id_dropout > 0.0:
+    if drop_ids and net.training and net.id_dropout > 0.0:
         has_mech = (m[..., 0] + m[..., 1]) > 0
         if net.id_dropout >= 1.0:
             dropped = torch.zeros_like(emb)
@@ -43,13 +43,13 @@ def embed_vocab(net, ids):
     return emb + net.mech_proj(m)
 
 
-def with_deck(net, base, tok_n, deck_ids, deck_f, deck_n):
+def with_deck(net, base, tok_n, deck_ids, deck_f, deck_n, drop_ids=True):
     """`base` with the remaining-deck representation added to each row's
     context token: unweighted mean for pre-`B1`, copy-weighted embedding pool
     plus role-bucketed library/crypt mechanical counts when `deck_mech` is set."""
     if deck_ids is None or deck_ids.shape[1] == 0:
         return base
-    emb = embed_vocab(net, deck_ids[..., 1]) + net.token_type(deck_ids[..., 0]) + net.tok_f(deck_f)
+    emb = embed_vocab(net, deck_ids[..., 1], drop_ids=drop_ids) + net.token_type(deck_ids[..., 0]) + net.tok_f(deck_f)
     keep = torch.arange(deck_ids.shape[1], device=base.device)[None, :] < deck_n[:, None]
     if net.deck_mech is None:
         pooled = (emb * keep.unsqueeze(-1)).sum(1) / deck_n.clamp(min=1).unsqueeze(-1)
@@ -166,6 +166,7 @@ class Policy(nn.Module):
         h=None,
         return_h=False,
         return_board=False,
+        drop_ids=True,
     ):
         """Option logits [B, O] (padding at -1e9), values [B], and optional
         auxiliary outputs (`return_combat`, `return_h`, `return_board`)."""
@@ -176,8 +177,12 @@ class Policy(nn.Module):
         tok_pad = ar_t[None, :] >= tok_n[:, None]
         opt_pad = ar_o[None, :] >= opt_n[:, None]
 
-        base = embed_vocab(self, tok_ids[..., 1]) + self.token_type(tok_ids[..., 0]) + self.tok_f(tok_f)
-        base = with_deck(self, base, tok_n, deck_ids, deck_f, deck_n)
+        base = (
+            embed_vocab(self, tok_ids[..., 1], drop_ids=drop_ids)
+            + self.token_type(tok_ids[..., 0])
+            + self.tok_f(tok_f)
+        )
+        base = with_deck(self, base, tok_n, deck_ids, deck_f, deck_n, drop_ids=drop_ids)
         base = with_ctx(self, base, tok_n, context)
         # A card's host, the context's minions: the pointed token's base.
         base = base + self.tok_ptr(gather(base, tok_ids[..., 2]) + gather(base, tok_ids[..., 3]))
@@ -199,7 +204,7 @@ class Policy(nn.Module):
         # counts vary from 1 to 100+), then scattered into [B, O].
         bi, oi = (~opt_pad).nonzero(as_tuple=True)
         ids, f = opt_ids[bi, oi], opt_f[bi, oi]
-        opt = self.opt_kind(ids[:, 0]) + embed_vocab(self, ids[:, 1]) + self.opt_f(f)
+        opt = self.opt_kind(ids[:, 0]) + embed_vocab(self, ids[:, 1], drop_ids=drop_ids) + self.opt_f(f)
         # Pointers into the flattened tokens: row 0 is the zero row (none).
         flat = torch.cat([x.new_zeros(1, x.shape[-1]), x.reshape(b * t, -1)])
         for k, lin in enumerate(self.opt_ptr):

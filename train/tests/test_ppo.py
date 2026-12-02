@@ -1025,6 +1025,15 @@ def test_b1_mech_trains_and_resumes_from_pre_b1(tmp_path):
     ))
     assert not b1.model.mech_proj.weight.any(), "resumed mech_proj starts at zero"
     assert not b1.model.deck_mech.weight.any(), "resumed deck_mech starts at zero"
+    # During critic_warmup (zero policy steps), `id_dropout` must not perturb
+    # PPO ratios (`kl == 0`, `clipfrac == 0`).
+    b1.warmup = 1
+    samples, _ = b1.rollout()
+    b1.model.train()
+    m_warm = b1.update(b1.learner, samples[0])
+    b1.model.eval()
+    assert m_warm["kl"] < 1e-4 and m_warm["clipfrac"] == 0.0, f"dropout leaked into PPO: {m_warm}"
+    b1.warmup = 0
     b1.run()
     assert b1.model.mech_proj.weight.abs().sum() > 0, "mech_proj receives gradients"
     assert b1.model.deck_mech.weight.abs().sum() > 0, "deck_mech receives gradients"
