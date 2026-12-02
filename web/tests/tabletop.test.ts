@@ -11,11 +11,14 @@ import {
   clickUncontrolledSlot,
   computeInteraction,
   dropCardOnCopy,
+  formatCombatWindow,
   getBoardCardChoices,
+  getCombatDirectChoices,
   getInfluenceSlotActions,
   modeSignature,
   selectModePill,
   slotKey,
+  stripRedundantNames,
 } from '../src/lib/game/interaction'
 import { computeBoardLayout, groupPermanents, HAND_DOCK_TOP_PAD } from '../src/lib/game/layout'
 import {
@@ -515,5 +518,173 @@ describe('engine log formatting and deckbuilder link detection', () => {
     expect(
       tokens.some((t) => t.kind === 'seat' && t.seat === 3 && t.letter === 'D'),
     ).toBe(true)
+  })
+
+  it('isolates hand plays, glows minion targets, and strips actor names', () => {
+    const fx = buildFivePlayerChaosFixture()
+    const fanchon = fx.view.seats[2]!.ready[0]!
+    const fanchonCopy = fanchon.card.copy!
+    const otherCopy = fx.view.seats[2]!.in_play[0]!.card.copy!
+    const targetCopy = fx.view.seats[3]!.ready[0]!.card.copy!
+
+    const dupDec = {
+      ...fx.decision!,
+      options: [
+        { index: 0, kind: 'pass' as const },
+        {
+          index: 1,
+          kind: 'play' as const,
+          card: { id: CARD_IDS.dreams },
+          actor: fanchonCopy,
+        },
+        {
+          index: 2,
+          kind: 'use_ability' as const,
+          card: { id: CARD_IDS.dreams, copy: otherCopy },
+          actor: otherCopy,
+        },
+      ],
+    }
+    const handRes = clickHandCard(dupDec, { id: CARD_IDS.dreams }, 0, {})
+    expect(handRes.kind).toBe('submit')
+    if (handRes.kind === 'submit') expect(handRes.option.index).toBe(1)
+
+    const minionDec = {
+      ...fx.decision!,
+      options: [
+        { index: 0, kind: 'pass' as const },
+        {
+          index: 1,
+          kind: 'take_action' as const,
+          action: 'bleed' as const,
+          actor: fanchonCopy,
+          target: { kind: 'seat' as const, seat: 3 },
+        },
+        {
+          index: 2,
+          kind: 'take_action' as const,
+          action: 'hunt' as const,
+          actor: fanchonCopy,
+        },
+        {
+          index: 3,
+          kind: 'take_action' as const,
+          action: 'burn_card' as const,
+          actor: fanchonCopy,
+          target: { kind: 'card' as const, copy: targetCopy },
+        },
+        {
+          index: 4,
+          kind: 'use_ability' as const,
+          card: { id: CARD_IDS.dreams, copy: otherCopy },
+          actor: fanchonCopy,
+          text: `Use Dreams of the Sphinx with ${fanchon.name}`,
+        },
+      ],
+    }
+    const init = computeInteraction(minionDec, fx.view, {})
+    expect(init.usableCopies.has(otherCopy)).toBe(true)
+    const clicked = clickBoardCopy(minionDec, fanchonCopy, {}, init)
+    expect(clicked.kind).toBe('stage')
+    if (clicked.kind === 'stage') {
+      const staged = computeInteraction(minionDec, fx.view, clicked.stage)
+      expect(staged.step).toBe('mode')
+      expect(staged.modePills.map((p) => p.label)).toEqual(['Bleed', 'Hunt'])
+      expect(staged.candidateCopies.has(targetCopy)).toBe(true)
+      const directTarget = clickBoardCopy(
+        minionDec,
+        targetCopy,
+        clicked.stage,
+        staged,
+      )
+      expect(directTarget.kind).toBe('submit')
+      if (directTarget.kind === 'submit') {
+        expect(directTarget.option.index).toBe(3)
+      }
+    }
+
+    expect(
+      stripRedundantNames('Use Kasim Bayar: +1 stealth', ['Kasim Bayar']),
+    ).toBe('+1 stealth')
+    expect(
+      stripRedundantNames('Bleed with Kasim Bayar', ['Kasim Bayar']),
+    ).toBe('Bleed')
+    expect(
+      stripRedundantNames(
+        "Use Kasim Bayar's Resist Earth's Grasp: press",
+        ['Kasim Bayar'],
+      ),
+    ).toBe("Resist Earth's Grasp: press")
+    expect(
+      stripRedundantNames(
+        'Use Dreams of the Sphinx with Kasim Bayar: +1 stealth',
+        ['Dreams of the Sphinx', 'Kasim Bayar'],
+      ),
+    ).toBe('+1 stealth')
+    expect(
+      stripRedundantNames(
+        "Use Kasim Bayar's Resist Earth's Grasp: press",
+        ["Resist Earth's Grasp", 'Kasim Bayar'],
+      ),
+    ).toBe('Press')
+    expect(
+      stripRedundantNames('Use The Coven on Kasim Bayar', ['The Coven']),
+    ).toBe('Kasim Bayar')
+    expect(
+      stripRedundantNames('Burn 1 blood from Kasim Bayar', ['Kasim Bayar']),
+    ).toBe('Burn 1 blood from Kasim Bayar')
+    expect(
+      classifyCompactOption('Use Dreams of the Sphinx', {
+        index: 9,
+        kind: 'use_ability',
+        card: { id: CARD_IDS.dreams, copy: otherCopy },
+      }).label,
+    ).toBe('Use Dreams of the Sphinx')
+  })
+
+  it('formats combat steps, combat actions, and dedupes board choices', () => {
+    const fx = buildFivePlayerChaosFixture()
+    const fanchonCopy = fx.view.seats[2]!.ready[0]!.card.copy!
+    const oppCopy = fx.view.seats[3]!.ready[0]!.card.copy!
+    const combatView = {
+      ...fx.view,
+      combat: {
+        round: 1,
+        range: null,
+        minions: [fanchonCopy, oppCopy],
+        sides: [
+          { minion: fanchonCopy, maneuvers: 1, presses: 1, strike: null },
+          { minion: oppCopy, maneuvers: 0, presses: 0, strike: null },
+        ],
+      },
+    }
+    expect(formatCombatWindow('combat_before_range')).toBe('Before Range')
+    expect(formatCombatWindow('combat_determine_range')).toBe('Determine Range')
+    expect(formatCombatWindow('combat_press')).toBe('Press')
+
+    const combatDec = {
+      ...fx.decision!,
+      window: 'combat_determine_range' as const,
+      source: { id: CARD_IDS.dreams },
+      options: [
+        { index: 0, kind: 'pass' as const },
+        {
+          index: 1,
+          kind: 'use_maneuver' as const,
+          text: 'Use a maneuver to long range',
+        },
+        { index: 2, kind: 'use_press' as const, text: 'Use a press' },
+      ],
+    }
+    const inter = computeInteraction(combatDec, combatView, {})
+    const direct = getCombatDirectChoices(combatDec, combatView, inter)
+    expect(direct.map((o) => o.index)).toEqual([1, 2])
+    expect(
+      classifyCompactOption(direct[0]!.text!, direct[0]!).label,
+    ).toBe('Maneuver → Long')
+    expect(
+      classifyCompactOption(direct[1]!.text!, direct[1]!).label,
+    ).toBe('Press')
+    expect(getBoardCardChoices(combatDec, combatView, inter)).toEqual([])
   })
 })

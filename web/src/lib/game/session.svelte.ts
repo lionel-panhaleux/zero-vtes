@@ -561,7 +561,14 @@ export class GameController {
   }
 
   onModePillClick(pill: ModePill): void {
-    this.applyNarrow(selectModePill(this.decision, pill, this.stage), this.anchorRect)
+    const rendered =
+      this.interaction.renderedCopies.size > 0
+        ? this.interaction.renderedCopies
+        : undefined
+    this.applyNarrow(
+      selectModePill(this.decision, pill, this.stage, rendered),
+      this.anchorRect,
+    )
   }
 
   onDropHandCardOnCopy(cardId: number, copy: number): void {

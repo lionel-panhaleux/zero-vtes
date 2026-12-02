@@ -495,7 +495,7 @@
       {/if}
 
       {#if !isMiniature}
-        <div class="card-footer" class:footer-crypt={isCrypt}>
+        <div class="card-footer">
           <span class="footer-illus">
             {#if resolved.artists && resolved.artists.length > 0}Illus. {resolved.artists[resolved.artists.length - 1]}{/if}
           </span>
@@ -1121,20 +1121,17 @@
     position: absolute;
     left: 18.5%;
     right: 4.4%;
-    bottom: 0.7%;
+    bottom: 0.25%;
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 4cqw;
-    font-size: 2.8cqw;
+    font-size: 2.25cqw;
+    line-height: 1;
     font-weight: 600;
     color: rgba(242, 238, 232, 0.85);
     text-shadow: 0 1px 1px #000;
     white-space: nowrap;
-  }
-
-  .card-footer.footer-crypt {
-    right: 16%;
   }
 
   .footer-illus {

@@ -3,6 +3,7 @@
   import { cardDisplayName, getCard } from '../../lib/cards/catalog'
   import {
     classifyCompactOption,
+    collectContextOmitNames,
     describeOption,
     getBoardCardChoices,
     getInfluenceSlotActions,
@@ -139,6 +140,11 @@
     getBoardCardChoices(controller.decision, view, inter),
   )
 
+  let resolvingOmitNames = $derived.by((): string[] => {
+    const base = collectContextOmitNames(controller.decision, view, viewerSeat)
+    return resolvingCard ? [resolvingCard.name, ...base] : base
+  })
+
   let anchoredStyle = $derived.by(() => {
     const a = controller.anchorRect
     if (!a || !clothEl) return null
@@ -246,6 +252,7 @@
               {@const compact = classifyCompactOption(
                 describeOption(opt, view),
                 opt,
+                resolvingOmitNames,
               )}
               <button
                 type="button"

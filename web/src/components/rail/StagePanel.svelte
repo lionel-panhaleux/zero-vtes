@@ -3,8 +3,11 @@
   import { cardDisplayName, getCachedCatalog } from '../../lib/cards/catalog'
   import {
     classifyCompactOption,
+    collectContextOmitNames,
     describeOption,
+    formatCombatWindow,
     getBoardCardChoices,
+    getCombatDirectChoices,
   } from '../../lib/game/interaction'
   import { seatLetter } from '../../lib/game/seating'
   import type { GameController } from '../../lib/game/session.svelte'
@@ -119,16 +122,30 @@
     return `#${copy}`
   }
 
+  let combatStep = $derived(formatCombatWindow(decision?.window))
+  let combatDirectChoices = $derived(
+    getCombatDirectChoices(decision, view, inter),
+  )
+
+  let contextOmitNames = $derived(
+    collectContextOmitNames(decision, view, viewerSeat),
+  )
+
   let stageChoices = $derived.by((): OptionView[] => {
     if (!decision) return []
     if (decision.allocation) return []
     if (hasBoardCardChoices) return []
     if (inter.step === 'search' || inter.step === 'name_card') return []
-    if (inter.step === 'choices') return inter.remaining
-    if (inter.globalOptions.length > 0 && inter.step === 'none') {
-      return inter.globalOptions
-    }
-    return []
+    const combatShown = new Set(combatDirectChoices.map((o) => o.index))
+    const raw =
+      inter.step === 'choices'
+        ? inter.remaining
+        : inter.globalOptions.length > 0 && inter.step === 'none'
+          ? inter.globalOptions
+          : []
+    return combatShown.size > 0
+      ? raw.filter((o) => !combatShown.has(o.index))
+      : raw
   })
 
   let guidanceHint = $derived.by((): string | null => {
@@ -201,22 +218,75 @@
     <div class="stage-block block-combat">
       <div class="block-head">
         <span class="block-tag tag-crimson">COMBAT R{view.combat.round}</span>
-        <span class="block-meta">{view.combat.range ? view.combat.range.toUpperCase() : 'RANGE?'}</span>
+        <span
+          class="combat-range"
+          class:range-set={view.combat.range != null}
+        >
+          {view.combat.range
+            ? `Range: ${view.combat.range === 'long' ? 'Long' : 'Close'}`
+            : 'Range: Undetermined'}
+        </span>
       </div>
+      {#if combatStep}
+        <div class="combat-step-bar">
+          <span class="combat-step-label">Step</span>
+          <span class="combat-step-val">{combatStep}</span>
+        </div>
+      {/if}
       {#each view.combat.sides as side, i}
         <div class="combat-side">
           <span class="side-name">{findMinionName(side.minion)}</span>
-          <span class="side-detail">
-            {#if side.strike}
-              {side.strike.kind.replace(/_/g, ' ')}{side.strike.n != null ? ` ${side.strike.n}` : ''}{side.strike.aggravated ? ' AGG' : ''}
-            {:else if i === 0}
-              acting
-            {:else}
-              blocking
+          <span class="side-meta">
+            {#if side.maneuvers > 0}
+              <span
+                class="combat-chip"
+                title={`${side.maneuvers} optional maneuver(s)`}
+              >
+                {side.maneuvers}M
+              </span>
             {/if}
+            {#if side.presses > 0}
+              <span
+                class="combat-chip"
+                title={`${side.presses} optional press(es)`}
+              >
+                {side.presses}P
+              </span>
+            {/if}
+            <span class="side-detail">
+              {#if side.strike}
+                {side.strike.kind.replace(/_/g, ' ')}{side.strike.n != null
+                  ? ` ${side.strike.n}`
+                  : ''}{side.strike.aggravated ? ' AGG' : ''}
+              {:else if i === 0}
+                acting
+              {:else}
+                blocking
+              {/if}
+            </span>
           </span>
         </div>
       {/each}
+      {#if combatDirectChoices.length > 0}
+        <div class="combat-actions">
+          {#each combatDirectChoices as opt (opt.index)}
+            {@const compact = classifyCompactOption(
+              describeOption(opt, view),
+              opt,
+              contextOmitNames,
+            )}
+            <button
+              type="button"
+              class="choice-btn combat-action-btn"
+              class:tone-to-pool={compact.tone === 'to-pool'}
+              class:tone-to-blood={compact.tone === 'to-blood'}
+              onclick={() => controller.submitOption(opt)}
+            >
+              <span class="choice-label">{compact.label}</span>
+            </button>
+          {/each}
+        </div>
+      {/if}
     </div>
   {/if}
 
@@ -344,7 +414,11 @@
       {#if stageChoices.length > 0}
         <div class="choice-list">
           {#each stageChoices as opt (opt.index)}
-            {@const compact = classifyCompactOption(describeOption(opt, view), opt)}
+            {@const compact = classifyCompactOption(
+              describeOption(opt, view),
+              opt,
+              contextOmitNames,
+            )}
             <button
               type="button"
               class="choice-btn"
@@ -379,7 +453,9 @@
     display: flex;
     flex-direction: column;
     border-bottom: 1px solid var(--border-subtle);
-    flex-shrink: 0;
+    flex: 0 1 auto;
+    min-height: 0;
+    overflow-y: auto;
   }
 
   .stage-block {
@@ -479,12 +555,84 @@
     border-color: var(--border-subtle);
   }
 
+  .combat-range {
+    font-size: 10px;
+    font-weight: 700;
+    color: var(--ink-muted);
+    padding: 1px 5px;
+    border-radius: 3px;
+    background: var(--bg-elevated);
+    border: 1px solid var(--border-subtle);
+  }
+
+  .combat-range.range-set {
+    color: var(--ink-primary);
+    border-color: var(--border-strong);
+  }
+
+  .combat-step-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 3px 6px;
+    border-radius: 3px;
+    background: rgba(168, 28, 40, 0.22);
+    border: 1px solid rgba(207, 42, 56, 0.55);
+  }
+
+  .combat-step-label {
+    font-size: 9.5px;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--ink-secondary);
+  }
+
+  .combat-step-val {
+    font-size: 11px;
+    font-weight: 800;
+    color: #fff;
+  }
+
   .combat-side {
     display: flex;
     align-items: center;
     justify-content: space-between;
     font-size: 11px;
     gap: 6px;
+  }
+
+  .side-meta {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+  }
+
+  .combat-chip {
+    font-size: 9.5px;
+    font-weight: 800;
+    padding: 0 4px;
+    border-radius: 3px;
+    background: rgba(55, 102, 125, 0.35);
+    border: 1px solid var(--accent-border);
+    color: #e6f5fc;
+  }
+
+  .combat-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-top: 2px;
+  }
+
+  .combat-action-btn {
+    flex: 1 1 auto;
+    justify-content: center;
+    padding: 4px 7px;
+    font-size: 11px;
+    font-weight: 700;
   }
 
   .side-name {

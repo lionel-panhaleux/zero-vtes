@@ -61,6 +61,7 @@ export interface InteractionHighlights {
   usableHandIds: Set<number>
   usableCopies: Set<number>
   blockCopies: Set<number>
+  renderedCopies: Set<number>
   usableSlots: Set<string>
   usableSeats: Set<number>
   candidateCopies: Set<number>
@@ -193,14 +194,26 @@ function collectRenderedCopies(view: TableView | null): Set<number> {
   return copies
 }
 
-function optionMatchesStage(opt: OptionView, stage: StagedFilter): boolean {
+function optionMatchesStage(
+  opt: OptionView,
+  stage: StagedFilter,
+  renderedCopies?: Set<number>,
+): boolean {
   if (stage.cardId != null) {
-    if (opt.card?.id !== stage.cardId) return false
+    if (!isHandCardOption(opt) || opt.card?.id !== stage.cardId) return false
   }
   if (stage.cardCopy != null) {
-    // Board-card clicks never play hand cards; hand plays start in hand.
+    // Board-card clicks never play hand cards or other rendered board cards.
     if (stage.cardId == null && isHandCardOption(opt)) return false
     const boardCopy = isBoardCardOption(opt)
+    if (
+      stage.cardId == null &&
+      boardCopy != null &&
+      boardCopy !== stage.cardCopy &&
+      (!renderedCopies || renderedCopies.has(boardCopy))
+    ) {
+      return false
+    }
     const actor = optionActorCopy(opt)
     const minion = opt.minion ?? null
     const targetCopy = opt.target?.kind === 'card' ? opt.target.copy : null
@@ -293,9 +306,51 @@ function formatActionKind(kind: string): string {
   return labels[kind] ?? kind.replace(/_/g, ' ')
 }
 
+function escapeRegExp(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
+function capitalizeFirst(s: string): string {
+  if (!s) return s
+  return s[0]!.toUpperCase() + s.slice(1)
+}
+
+export function stripRedundantNames(
+  text: string,
+  names: readonly (string | null | undefined)[],
+): string {
+  const unique = Array.from(
+    new Set(names.filter((n): n is string => Boolean(n && n.trim()))),
+  ).sort((a, b) => b.length - a.length)
+  let out = text.trim()
+  for (let pass = 0; pass < unique.length; pass++) {
+    const before = out
+    for (const name of unique) {
+      const esc = escapeRegExp(name)
+      out = out
+        .replace(new RegExp(`^Use\\s+${esc}'s\\s+`, 'i'), '')
+        .replace(new RegExp(`^Use\\s+${esc}\\s*:\\s*`, 'i'), '')
+        .replace(new RegExp(`^Use\\s+${esc}\\s+on\\s+`, 'i'), '')
+        .replace(new RegExp(`^Use\\s+${esc}\\s+`, 'i'), '')
+        .replace(new RegExp(`^Use\\s+${esc}$`, 'i'), '')
+        .replace(new RegExp(`^${esc}\\s*:\\s*`, 'i'), '')
+        .replace(
+          new RegExp(`(?:^|\\s+)with\\s+${esc}(?=$|[:,(]|\\s+on\\b)`, 'i'),
+          '',
+        )
+        .replace(new RegExp(`\\s*\\(${esc}\\)$`, 'i'), '')
+        .replace(/^:\s*/, '')
+        .trim()
+    }
+    if (out === before) break
+  }
+  return capitalizeFirst(out)
+}
+
 export function classifyCompactOption(
   rawText: string,
   opt: OptionView,
+  omitNames: readonly (string | null | undefined)[] = [],
 ): { label: string; tone: PillTone } {
   const cleaned = rawText.replace(/\s*\[[A-Za-z]{3}\]/g, '').trim()
   const lower = cleaned.toLowerCase()
@@ -323,52 +378,92 @@ export function classifyCompactOption(
     return { label, tone: 'to-blood' }
   }
 
-  if (opt.kind === 'hand_strike') return { label: 'Hand Strike', tone: 'to-pool' }
-  if (opt.kind === 'strike_combat_ends') return { label: 'Combat Ends', tone: 'to-blood' }
+  if (opt.kind === 'hand_strike') {
+    return { label: 'Hand Strike', tone: 'to-pool' }
+  }
+  if (opt.kind === 'strike_combat_ends') {
+    return { label: 'Combat Ends', tone: 'to-blood' }
+  }
+  if (opt.kind === 'use_maneuver') {
+    const range = opt.effects?.find((e) => e.range)?.range
+    if (range === 'long' || lower.includes('long range')) {
+      return { label: 'Maneuver → Long', tone: 'to-blood' }
+    }
+    if (range === 'close' || lower.includes('close range')) {
+      return { label: 'Maneuver → Close', tone: 'to-blood' }
+    }
+    return { label: 'Maneuver', tone: 'to-blood' }
+  }
+  if (opt.kind === 'use_press') {
+    return { label: 'Press', tone: 'to-blood' }
+  }
+  if (opt.kind === 'use_prevent') {
+    const n = opt.amount ?? opt.effects?.find((e) => e.n != null)?.n ?? 1
+    return { label: `Prevent ${n}`, tone: 'to-blood' }
+  }
+  if (opt.kind === 'pay_block_toll') {
+    return { label: 'Pay block toll', tone: 'to-pool' }
+  }
+  if (opt.kind === 'pay_to_cancel') {
+    return { label: 'Pay to cancel', tone: 'to-pool' }
+  }
+  if (opt.kind === 'take_damage_after_resolution') {
+    return { label: 'Take damage', tone: 'to-pool' }
+  }
+  if (opt.kind === 'torpor_after_resolution') {
+    return { label: 'Go to torpor', tone: 'to-pool' }
+  }
   if (opt.kind === 'transfer') return { label: '+1 Blood', tone: 'to-blood' }
   if (opt.kind === 'withdraw') return { label: '-1 Blood', tone: 'to-pool' }
   if (opt.kind === 'set_x' && opt.amount != null) {
     return { label: `X = ${opt.amount}`, tone: 'default' }
   }
   if (opt.favor != null) {
-    return { label: opt.favor ? 'For' : 'Against', tone: opt.favor ? 'to-blood' : 'to-pool' }
+    return {
+      label: opt.favor ? 'For' : 'Against',
+      tone: opt.favor ? 'to-blood' : 'to-pool',
+    }
   }
 
-  // Trim redundant "CardName: " or " (CardName)" on staged card buttons.
-  const cardName = opt.card?.id != null ? cardDisplayName(opt.card.id) : null
-  let short = cleaned
-  if (cardName) {
-    const esc = cardName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-    short = short
-      .replace(new RegExp(`^${esc}\\s*:\\s*`, 'i'), '')
-      .replace(new RegExp(`\\s*\\(${esc}\\)$`, 'i'), '')
-      .trim()
-  }
-  return { label: short || cleaned, tone: 'default' }
+  const short =
+    omitNames.length > 0 ? stripRedundantNames(cleaned, omitNames) : cleaned
+  const fallback = opt.kind === 'use_ability' ? 'Use ability' : cleaned
+  return { label: short || fallback, tone: 'default' }
 }
 
 function formatModePill(
   mode: Mode | null | undefined,
   opt: OptionView,
   includeCardName: boolean,
+  omitNames: readonly (string | null | undefined)[],
 ): { label: string; tone: PillTone } {
-  const cardPrefix =
-    includeCardName && opt.card?.id != null ? `${cardDisplayName(opt.card.id)}: ` : ''
+  const cardName = opt.card?.id != null ? cardDisplayName(opt.card.id) : null
+  const cardPrefix = includeCardName && cardName ? `${cardName}: ` : ''
+  const pillOmit = cardName ? [cardName, ...omitNames] : omitNames
 
   if (opt.kind === 'take_action' && opt.action) {
-    return { label: `${cardPrefix}${formatActionKind(opt.action)}`, tone: 'default' }
+    return {
+      label: `${cardPrefix}${formatActionKind(opt.action)}`,
+      tone: 'default',
+    }
   }
   if (opt.kind === 'use_ability') {
     if (opt.text) {
-      const compact = classifyCompactOption(opt.text, opt)
+      const compact = classifyCompactOption(opt.text, opt, pillOmit)
+      const needsPrefix =
+        includeCardName &&
+        cardName != null &&
+        !compact.label.includes('→') &&
+        !compact.label.toLowerCase().startsWith(cardName.toLowerCase())
       return {
-        label: includeCardName && !compact.label.includes('→')
-          ? `${cardPrefix}${compact.label}`
-          : compact.label,
+        label: needsPrefix ? `${cardPrefix}${compact.label}` : compact.label,
         tone: compact.tone,
       }
     }
-    return { label: `${cardPrefix}Ability ${(opt.ability ?? 0) + 1}`, tone: 'default' }
+    return {
+      label: `${cardPrefix}Ability ${(opt.ability ?? 0) + 1}`,
+      tone: 'default',
+    }
   }
   if (opt.favor != null) {
     return {
@@ -376,22 +471,41 @@ function formatModePill(
       tone: opt.favor ? 'to-blood' : 'to-pool',
     }
   }
-  if (opt.kind === 'hand_strike') return { label: 'Hand Strike', tone: 'to-pool' }
-  if (opt.kind === 'strike_combat_ends') return { label: 'Combat Ends', tone: 'to-blood' }
+  if (
+    opt.kind === 'hand_strike' ||
+    opt.kind === 'strike_combat_ends' ||
+    opt.kind === 'use_maneuver' ||
+    opt.kind === 'use_press' ||
+    opt.kind === 'use_prevent' ||
+    opt.kind === 'round_strike'
+  ) {
+    return classifyCompactOption(
+      opt.text ?? opt.kind.replace(/_/g, ' '),
+      opt,
+      omitNames,
+    )
+  }
   if (opt.kind === 'transfer') return { label: '+1 Blood', tone: 'to-blood' }
   if (opt.kind === 'withdraw') return { label: '-1 Blood', tone: 'to-pool' }
-  if (opt.kind === 'influence_out') return { label: 'Influence Out', tone: 'to-blood' }
+  if (opt.kind === 'influence_out') {
+    return { label: 'Influence Out', tone: 'to-blood' }
+  }
   if (opt.kind === 'merge') return { label: 'Merge', tone: 'default' }
   if (!mode) {
-    if (opt.text) return classifyCompactOption(opt.text, opt)
-    return { label: `${cardPrefix}${opt.kind.replace(/_/g, ' ')}`, tone: 'default' }
+    if (opt.text) return classifyCompactOption(opt.text, opt, omitNames)
+    return {
+      label: `${cardPrefix}${opt.kind.replace(/_/g, ' ')}`,
+      tone: 'default',
+    }
   }
   const parts: string[] = []
   if (mode.card_type) parts.push(mode.card_type.replace(/_/g, ' '))
   if (mode.disciplines && mode.disciplines.length > 0) {
     parts.push(
       mode.disciplines
-        .map((d) => (d.superior ? d.discipline.toUpperCase() : d.discipline.toLowerCase()))
+        .map((d) =>
+          d.superior ? d.discipline.toUpperCase() : d.discipline.toLowerCase(),
+        )
         .join(' '),
     )
   } else if (parts.length === 0) {
@@ -399,7 +513,8 @@ function formatModePill(
   }
   if (mode.apart && mode.apart.length > 0) {
     const first = mode.apart[0]!
-    const nStr = first.n != null ? ` ${first.n > 0 ? `+${first.n}` : first.n}` : ''
+    const nStr =
+      first.n != null ? ` ${first.n > 0 ? `+${first.n}` : first.n}` : ''
     parts.push(`${first.kind.replace(/_/g, ' ')}${nStr}`)
   }
   return { label: `${cardPrefix}${parts.join(' · ')}`, tone: 'default' }
@@ -504,9 +619,29 @@ export function describeOption(opt: OptionView, view: TableView | null): string 
   }
 }
 
-function buildModePills(options: OptionView[], stagedOnHandCard: boolean): ModePill[] {
+function collectStageOmitNames(
+  view: TableView | null,
+  stage: StagedFilter,
+): string[] {
+  const names: string[] = []
+  if (stage.cardId != null) names.push(cardDisplayName(stage.cardId))
+  const copyName = findCardByCopy(view, stage.cardCopy)?.name
+  if (copyName) names.push(copyName)
+  const actorName = findCardByCopy(view, stage.actorCopy)?.name
+  if (actorName) names.push(actorName)
+  const anchorName = findCardByCopy(view, stage.anchorCopy)?.name
+  if (anchorName) names.push(anchorName)
+  return names
+}
+
+function buildModePills(
+  options: OptionView[],
+  view: TableView | null,
+  stage: StagedFilter,
+): ModePill[] {
+  const stagedOnHandCard = stage.cardId != null
   const distinctCardIds = new Set(options.map((o) => o.card?.id ?? null))
-  const includeCardName = !stagedOnHandCard || distinctCardIds.size > 1
+  const omitNames = collectStageOmitNames(view, stage)
 
   const map = new Map<string, OptionView[]>()
   for (const opt of options) {
@@ -518,7 +653,11 @@ function buildModePills(options: OptionView[], stagedOnHandCard: boolean): ModeP
   const pills: ModePill[] = []
   for (const [key, group] of map.entries()) {
     const first = group[0]!
-    const fmt = formatModePill(first.mode, first, includeCardName)
+    const sameBoardCard =
+      stage.cardCopy != null && first.card?.copy === stage.cardCopy
+    const includeCardName =
+      !stagedOnHandCard && !sameBoardCard && distinctCardIds.size > 1
+    const fmt = formatModePill(first.mode, first, includeCardName, omitNames)
     pills.push({
       key,
       label: fmt.label,
@@ -540,6 +679,7 @@ export function computeInteraction(
   const usableHandIds = new Set<number>()
   const usableCopies = new Set<number>()
   const blockCopies = new Set<number>()
+  const renderedCopies = collectRenderedCopies(view)
   const usableSlots = new Set<string>()
   const usableSeats = new Set<number>()
   const candidateCopies = new Set<number>()
@@ -551,6 +691,7 @@ export function computeInteraction(
       usableHandIds,
       usableCopies,
       blockCopies,
+      renderedCopies,
       usableSlots,
       usableSeats,
       candidateCopies,
@@ -600,7 +741,6 @@ export function computeInteraction(
     stage.modeKey != null ||
     stage.target != null
 
-  const renderedCopies = collectRenderedCopies(view)
   const hasView = view !== null
   const globalOptions: OptionView[] = []
 
@@ -616,11 +756,24 @@ export function computeInteraction(
       boundToTable = true
     }
     const actor = optionActorCopy(opt)
-    if (actor != null && !isHandCardOption(opt) && (!hasView || renderedCopies.has(actor))) {
+    const ownedByOtherBoard =
+      boardCopy != null &&
+      boardCopy !== actor &&
+      (!hasView || renderedCopies.has(boardCopy))
+    if (
+      actor != null &&
+      !isHandCardOption(opt) &&
+      !ownedByOtherBoard &&
+      (!hasView || renderedCopies.has(actor))
+    ) {
       usableCopies.add(actor)
       boundToTable = true
     }
-    if (opt.minion != null && (!hasView || renderedCopies.has(opt.minion))) {
+    if (
+      opt.minion != null &&
+      !ownedByOtherBoard &&
+      (!hasView || renderedCopies.has(opt.minion))
+    ) {
       usableCopies.add(opt.minion)
       if (opt.kind === 'declare_block') blockCopies.add(opt.minion)
       boundToTable = true
@@ -658,6 +811,7 @@ export function computeInteraction(
       usableHandIds,
       usableCopies,
       blockCopies,
+      renderedCopies,
       usableSlots,
       usableSeats,
       candidateCopies,
@@ -683,6 +837,7 @@ export function computeInteraction(
       usableHandIds,
       usableCopies,
       blockCopies,
+      renderedCopies,
       usableSlots,
       usableSeats,
       candidateCopies,
@@ -704,7 +859,9 @@ export function computeInteraction(
   }
 
   const remaining = hasStage
-    ? nonPass.filter((o) => optionMatchesStage(o, stage))
+    ? nonPass.filter((o) =>
+        optionMatchesStage(o, stage, hasView ? renderedCopies : undefined),
+      )
     : nonPass
 
   if (!hasStage) {
@@ -712,6 +869,7 @@ export function computeInteraction(
       usableHandIds,
       usableCopies,
       blockCopies,
+      renderedCopies,
       usableSlots,
       usableSeats,
       candidateCopies,
@@ -763,16 +921,45 @@ export function computeInteraction(
   let step: PromptStepKind = 'choices'
   let modePills: ModePill[] = []
 
+  const isMinionActionMenu =
+    stage.cardCopy != null &&
+    stage.cardId == null &&
+    stage.target == null &&
+    stage.modeKey == null &&
+    remaining.some((o) => optionActorCopy(o) === stage.cardCopy)
+
+  const directCardTargets = isMinionActionMenu
+    ? remaining.filter(
+        (o) =>
+          o.target?.kind === 'card' &&
+          o.target.copy !== stage.cardCopy &&
+          (!hasView || renderedCopies.has(o.target.copy)),
+      )
+    : []
+  const baseMinionOptions = isMinionActionMenu
+    ? remaining.filter((o) => !directCardTargets.includes(o))
+    : []
+
   if (stage.actorCopy == null && distinctActors.size > 1) {
     step = 'actor'
     for (const a of distinctActors) candidateCopies.add(a)
+  } else if (isMinionActionMenu && directCardTargets.length > 0) {
+    for (const o of directCardTargets) {
+      if (o.target?.kind === 'card') candidateCopies.add(o.target.copy)
+    }
+    if (baseMinionOptions.length > 0) {
+      step = 'mode'
+      modePills = buildModePills(baseMinionOptions, view, stage)
+    } else {
+      step = 'target'
+    }
   } else if (
     stage.modeKey == null &&
     (distinctModes.size > 1 ||
       (remaining.length === 1 && remaining[0]!.kind === 'hand_strike'))
   ) {
     step = 'mode'
-    modePills = buildModePills(remaining, stage.cardId != null)
+    modePills = buildModePills(remaining, view, stage)
   } else if (stage.slot == null && distinctSlots.size > 1) {
     // Check uncontrolled slots before target copies: face-up uncontrolled targets carry both `slot` and `target.copy`.
     step = 'slot'
@@ -797,6 +984,7 @@ export function computeInteraction(
     usableHandIds,
     usableCopies,
     blockCopies,
+    renderedCopies,
     usableSlots,
     usableSeats,
     candidateCopies,
@@ -822,9 +1010,15 @@ export type NarrowResult =
   | { kind: 'stage'; stage: StagedFilter }
   | { kind: 'submit'; option: OptionView }
 
-function finalizeNarrow(decision: Decision, nextStage: StagedFilter): NarrowResult {
+function finalizeNarrow(
+  decision: Decision,
+  nextStage: StagedFilter,
+  renderedCopies?: Set<number>,
+): NarrowResult {
   const nonPass = decision.options.filter((o) => o.kind !== 'pass')
-  const matches = nonPass.filter((o) => optionMatchesStage(o, nextStage))
+  const matches = nonPass.filter((o) =>
+    optionMatchesStage(o, nextStage, renderedCopies),
+  )
   if (matches.length === 0) return { kind: 'noop' }
   // Stage Hand Strike as an anchored button instead of auto-submitting.
   if (
@@ -861,27 +1055,42 @@ export function clickBoardCopy(
   highlights: InteractionHighlights,
 ): NarrowResult {
   if (!decision || copy == null) return { kind: 'noop' }
+  const rendered =
+    highlights.renderedCopies.size > 0 ? highlights.renderedCopies : undefined
 
   if (highlights.step === 'actor' && highlights.candidateCopies.has(copy)) {
-    return finalizeNarrow(decision, { ...currentStage, actorCopy: copy })
+    return finalizeNarrow(
+      decision,
+      { ...currentStage, actorCopy: copy },
+      rendered,
+    )
   }
-  if (highlights.step === 'target' && highlights.candidateCopies.has(copy)) {
-    return finalizeNarrow(decision, {
-      ...currentStage,
-      target: { kind: 'card', copy },
-    })
+  if (
+    (highlights.step === 'target' || highlights.step === 'mode') &&
+    highlights.candidateCopies.has(copy)
+  ) {
+    return finalizeNarrow(
+      decision,
+      { ...currentStage, target: { kind: 'card', copy } },
+      rendered,
+    )
   }
   if (highlights.step === 'minion' && highlights.candidateCopies.has(copy)) {
-    return finalizeNarrow(decision, { ...currentStage, minionCopy: copy })
+    return finalizeNarrow(
+      decision,
+      { ...currentStage, minionCopy: copy },
+      rendered,
+    )
   }
 
   if (currentStage.cardCopy === copy) {
     return { kind: 'stage', stage: {} }
   }
-  return finalizeNarrow(decision, {
-    cardCopy: copy,
-    anchorCopy: copy,
-  })
+  return finalizeNarrow(
+    decision,
+    { cardCopy: copy, anchorCopy: copy },
+    rendered,
+  )
 }
 
 export function clickSeat(
@@ -891,14 +1100,17 @@ export function clickSeat(
   highlights: InteractionHighlights,
 ): NarrowResult {
   if (!decision) return { kind: 'noop' }
+  const rendered =
+    highlights.renderedCopies.size > 0 ? highlights.renderedCopies : undefined
   if (highlights.step === 'target' && highlights.candidateSeats.has(seat)) {
-    return finalizeNarrow(decision, {
-      ...currentStage,
-      target: { kind: 'seat', seat },
-    })
+    return finalizeNarrow(
+      decision,
+      { ...currentStage, target: { kind: 'seat', seat } },
+      rendered,
+    )
   }
   if (highlights.usableSeats.has(seat)) {
-    return finalizeNarrow(decision, { target: { kind: 'seat', seat } })
+    return finalizeNarrow(decision, { target: { kind: 'seat', seat } }, rendered)
   }
   return { kind: 'noop' }
 }
@@ -910,12 +1122,14 @@ export function clickUncontrolledSlot(
   highlights: InteractionHighlights,
 ): NarrowResult {
   if (!decision) return { kind: 'noop' }
+  const rendered =
+    highlights.renderedCopies.size > 0 ? highlights.renderedCopies : undefined
   const key = slotKey(slot)
   if (highlights.step === 'slot' && highlights.candidateSlots.has(key)) {
-    return finalizeNarrow(decision, { ...currentStage, slot })
+    return finalizeNarrow(decision, { ...currentStage, slot }, rendered)
   }
   if (highlights.usableSlots.has(key)) {
-    return finalizeNarrow(decision, { slot })
+    return finalizeNarrow(decision, { slot }, rendered)
   }
   return { kind: 'noop' }
 }
@@ -924,12 +1138,17 @@ export function selectModePill(
   decision: Decision | null,
   pill: ModePill,
   currentStage: StagedFilter,
+  renderedCopies?: Set<number>,
 ): NarrowResult {
   if (!decision) return { kind: 'noop' }
   if (pill.directOption && pill.directOption.kind !== 'name_card') {
     return { kind: 'submit', option: pill.directOption }
   }
-  return finalizeNarrow(decision, { ...currentStage, modeKey: pill.key })
+  return finalizeNarrow(
+    decision,
+    { ...currentStage, modeKey: pill.key },
+    renderedCopies,
+  )
 }
 
 export function dropCardOnCopy(
@@ -991,6 +1210,50 @@ export function getResolvingCard(
   return { id, tag }
 }
 
+const DIRECT_COMBAT_OPTION_KINDS = new Set<string>([
+  'hand_strike',
+  'round_strike',
+  'committed_strike',
+  'burn_weapon_strike',
+  'strike_combat_ends',
+  'use_maneuver',
+  'use_press',
+  'use_prevent',
+  'take_damage_after_resolution',
+  'torpor_after_resolution',
+])
+
+export function formatCombatWindow(
+  window: string | null | undefined,
+): string | null {
+  if (!window || !window.startsWith('combat_')) return null
+  const labels: Record<string, string> = {
+    combat_before_range: 'Before Range',
+    combat_determine_range: 'Determine Range',
+    combat_before_strikes: 'Before Strikes',
+    combat_strike: 'Choose Strike',
+    combat_before_resolution: 'Before Resolution',
+    combat_prevention: 'Damage Prevention',
+    combat_prevention_allocation: 'Allocate Prevention',
+    combat_additional_strikes: 'Additional Strikes',
+    combat_press: 'Press',
+    combat_end_of_round: 'End of Round',
+  }
+  return labels[window] ?? window.replace(/^combat_/, '').replace(/_/g, ' ')
+}
+
+export function getCombatDirectChoices(
+  decision: Decision | null,
+  view: TableView | null,
+  inter: InteractionHighlights,
+): OptionView[] {
+  if (!decision || !view?.combat) return []
+  if (!decision.window.startsWith('combat_')) return []
+  if (decision.allocation) return []
+  if (inter.step === 'search' || inter.step === 'name_card') return []
+  return decision.options.filter((o) => DIRECT_COMBAT_OPTION_KINDS.has(o.kind))
+}
+
 export function getBoardCardChoices(
   decision: Decision | null,
   view: TableView | null,
@@ -999,9 +1262,51 @@ export function getBoardCardChoices(
   if (!decision || decision.allocation) return []
   if (!getResolvingCard(decision, view, inter)) return []
   if (inter.step === 'search' || inter.step === 'name_card') return []
-  if (inter.step === 'choices') return inter.remaining
-  if (inter.globalOptions.length > 0 && inter.step === 'none') {
-    return inter.globalOptions
+  const combatShown = new Set(
+    getCombatDirectChoices(decision, view, inter).map((o) => o.index),
+  )
+  const list =
+    inter.step === 'choices'
+      ? inter.remaining
+      : inter.globalOptions.length > 0 && inter.step === 'none'
+        ? inter.globalOptions
+        : []
+  return combatShown.size > 0
+    ? list.filter((o) => !combatShown.has(o.index))
+    : list
+}
+
+export function collectContextOmitNames(
+  decision: Decision | null,
+  view: TableView | null,
+  viewerSeat: number | null,
+): string[] {
+  const names: string[] = []
+  if (decision?.source?.id != null) {
+    names.push(cardDisplayName(decision.source.id))
   }
-  return []
+  if (!view) return names
+  if (view.action?.acting != null) {
+    const acting = findCardByCopy(view, view.action.acting)?.name
+    if (acting) names.push(acting)
+  }
+  if (view.combat && viewerSeat != null) {
+    const seatView = view.seats.find((s) => s.seat === viewerSeat)
+    const ownCopies = new Set(
+      [
+        ...(seatView?.ready ?? []),
+        ...(seatView?.torpor ?? []),
+        ...(seatView?.incapacitated ?? []),
+      ]
+        .map((m) => m.card.copy)
+        .filter((c): c is number => c != null),
+    )
+    for (const side of view.combat.sides) {
+      if (ownCopies.has(side.minion)) {
+        const name = findCardByCopy(view, side.minion)?.name
+        if (name) names.push(name)
+      }
+    }
+  }
+  return names
 }

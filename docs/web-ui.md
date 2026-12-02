@@ -217,18 +217,25 @@ Predator on RIGHT**.
   so Prey's cards never clip. Clicking an uncontrolled card during Influence
   opens an anchored control bar directly beside it (`-1`, `+1`, `+needed`,
   `+max` batch transfers, `Influence Out`, `Merge`).
-- **Card-first hand plays, resolving card stage, and concise pills**: playing
-  a card from hand always starts by clicking or dragging the glowing hand
-  card (clicking a minion offers only that minion's board actions/abilities,
-  and combat `Hand Strike` opens an anchored button on the minion). Blockers
-  and block-capable minions glow crimson red (`--rim-block`) distinct from
-  cyan usable actions and gold-amber targets. Active resolving/played cards
-  display on the center-right cloth with their target/deflection seat and
-  on-card choice buttons until resolved, and blood/pool exchanges (`Vessel`,
-  `Blood Doll`, etc.) render as compact color-coded `Blood → Pool` /
-  `Pool → Blood` pills matching Influence tones. Incoming opponent plays hold
-  briefly (`~240–250ms` per card/action beat, `~85ms` for quick non-card
-  steps, `0ms` for self plays; `Space` or `Skip` flushes immediately).
+- **Card-first hand plays, resolving card stage, combat clarity, and concise
+  pills**: playing a card from hand always starts by clicking or dragging the
+  glowing hand card (matching hand plays only, never an already-in-play copy's
+  ability). Clicking a minion offers only its own base actions without
+  repeating the minion's name, while targetable board cards glow gold for
+  direct click and other usable cards in play stay clickable on their own
+  cards. Blockers and block-capable minions glow crimson red (`--rim-block`)
+  distinct from cyan usable actions and gold-amber targets. The Combat stage
+  block displays the active combat step (`Before Range`, `Determine Range`,
+  `Choose Strike`, `Press`, etc.), explicit range (`Undetermined` / `Close` /
+  `Long`), per-side maneuver/press chips, and direct combat action buttons
+  (`Hand Strike`, `Maneuver`, `Press`, `Prevent`, `Combat Ends`). Active
+  resolving/played cards display on the center-right cloth with their
+  target/deflection seat and on-card choice buttons until resolved, and
+  blood/pool exchanges (`Vessel`, `Blood Doll`, etc.) render as compact
+  color-coded `Blood → Pool` / `Pool → Blood` pills matching Influence tones.
+  Incoming opponent plays hold briefly (`~240–250ms` per card/action beat,
+  `~85ms` for quick non-card steps, `0ms` for self plays; `Space` or `Skip`
+  flushes immediately).
 - **Compact flat smart-merged log**: stays flat (no collapsible trees), drops
   empty phase headers, merges consecutive transfers + pool ticks into one line,
   and collapses `influence_out` / `play` + `enters_play` pairs.
