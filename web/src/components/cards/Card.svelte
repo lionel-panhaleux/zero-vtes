@@ -158,10 +158,47 @@
     return g.replace(/^G/i, '')
   })
 
-  let titleBadgeText = $derived.by(() => {
+  let gainedTitleBadge = $derived.by(() => {
     if (!title) return null
+    const printedTitle = (resolved?.title ?? '')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '_')
+      .replace(/^_|_$/g, '')
+    const textLower = (resolved?.text ?? '').toLowerCase()
+    const liveId = title.id.toLowerCase()
+    const ofLower = title.of?.toLowerCase() ?? null
+    const isPrinted =
+      liveId === 'votes'
+        ? /\b\d+\s+votes?\b/.test(textLower) ||
+          /^\d+_votes?$/.test(printedTitle)
+        : liveId === 'camarilla' ||
+            liveId === 'independent' ||
+            liveId === 'laibon'
+          ? ofLower != null &&
+            (printedTitle === ofLower.replace(/[^a-z0-9]+/g, '_') ||
+              textLower.includes(ofLower))
+          : printedTitle === liveId &&
+            (ofLower == null || textLower.includes(ofLower))
+    if (isPrinted) return null
     if (title.of) return `${title.id.replace(/_/g, ' ')} (${title.of})`
     return title.id.replace(/_/g, ' ')
+  })
+
+  let gainedTraits = $derived.by(() => {
+    const textLower = (resolved?.text ?? '').toLowerCase()
+    const printedPath = (resolved?.path ?? '')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '_')
+      .replace(/^_|_$/g, '')
+    return traits.filter((tr) => {
+      if (tr.startsWith('path_')) {
+        const suffix = tr.replace(/^path_(?:of_)?/, '')
+        if (!printedPath) return true
+        return printedPath !== suffix && !printedPath.startsWith(`${suffix}_`)
+      }
+      const phrase = tr.replace(/_/g, ' ').toLowerCase()
+      return !textLower.includes(phrase)
+    })
   })
 
   let activeMarkers = $derived(
@@ -313,6 +350,18 @@
           </div>
         {/if}
 
+        {#if resolved.path}
+          <div class="crypt-path">
+            <SvgIcon
+              kind="path"
+              code={resolved.path}
+              halo={true}
+              size="100%"
+              title={`Path of ${resolved.path}`}
+            />
+          </div>
+        {/if}
+
         {#if groupLabel}
           <div class="crypt-group" title={`Group ${groupLabel}`}>{groupLabel}</div>
         {/if}
@@ -320,6 +369,7 @@
         {#if cryptDisciplines.length > 0}
           <div
             class="crypt-discs"
+            class:has-path={Boolean(resolved.path)}
             class:discs-compact={cryptDisciplines.length >= 6}
           >
             {#each cryptDisciplines as d}
@@ -403,12 +453,30 @@
           {/each}
         </div>
 
-        {#if libraryReqDisciplines.length > 0 || (resolved.clan_requirement?.length ?? 0) > 0 || resolved.burn_option}
+        {#if libraryReqDisciplines.length > 0 ||
+          (resolved.clan_requirement?.length ?? 0) > 0 ||
+          (resolved.path_requirement?.length ?? 0) > 0 ||
+          resolved.burn_option}
           <div class="lib-mid-col">
             {#if resolved.clan_requirement && resolved.clan_requirement.length > 0}
               {#each resolved.clan_requirement.slice(0, 2) as reqClan}
                 <div class="lib-icon-item">
                   <SvgIcon kind="clan" code={reqClan} halo={true} size="100%" title={reqClan} />
+                </div>
+              {/each}
+            {/if}
+
+            {#if resolved.path_requirement &&
+              resolved.path_requirement.length > 0}
+              {#each resolved.path_requirement.slice(0, 2) as reqPath}
+                <div class="lib-icon-item">
+                  <SvgIcon
+                    kind="path"
+                    code={reqPath}
+                    halo={true}
+                    size="100%"
+                    title={`Path of ${reqPath}`}
+                  />
                 </div>
               {/each}
             {/if}
@@ -546,12 +614,13 @@
     <div class="live-contested">CONTESTED</div>
   {/if}
 
-  {#if loupe && (titleBadgeText || traits.length > 0 || activeMarkers.length > 0)}
+  {#if loupe &&
+    (gainedTitleBadge || gainedTraits.length > 0 || activeMarkers.length > 0)}
     <div class="loupe-badges">
-      {#if titleBadgeText}
-        <span class="badge-pill">{titleBadgeText}</span>
+      {#if gainedTitleBadge}
+        <span class="badge-pill">{gainedTitleBadge}</span>
       {/if}
-      {#each traits as tr}
+      {#each gainedTraits as tr}
         <span class="badge-pill">{tr.replace(/_/g, ' ')}</span>
       {/each}
       {#each activeMarkers as mk}
@@ -814,6 +883,14 @@
     aspect-ratio: 1;
   }
 
+  .crypt-path {
+    position: absolute;
+    left: 2.3%;
+    top: 19.6%;
+    width: 10.4%;
+    aspect-ratio: 1;
+  }
+
   .crypt-group {
     position: absolute;
     left: 18.6%;
@@ -839,6 +916,10 @@
     align-items: center;
     justify-content: flex-end;
     gap: 2.8cqw;
+  }
+
+  .crypt-discs.has-path {
+    top: 29.5%;
   }
 
   .crypt-discs.discs-compact {
@@ -1121,12 +1202,12 @@
     position: absolute;
     left: 18.5%;
     right: 4.4%;
-    bottom: 0.25%;
+    bottom: 0.45%;
     display: flex;
-    align-items: center;
+    align-items: flex-end;
     justify-content: space-between;
     gap: 4cqw;
-    font-size: 2.25cqw;
+    font-size: 2.8cqw;
     line-height: 1;
     font-weight: 600;
     color: rgba(242, 238, 232, 0.85);
@@ -1142,6 +1223,7 @@
 
   .footer-copy {
     flex-shrink: 0;
+    font-size: 2.15cqw;
     text-align: right;
   }
 
@@ -1256,9 +1338,9 @@
 
   .loupe-badges {
     position: absolute;
-    left: 4%;
-    right: 4%;
-    bottom: 4%;
+    left: 17%;
+    right: 32%;
+    top: 10.5%;
     z-index: 7;
     display: flex;
     flex-wrap: wrap;

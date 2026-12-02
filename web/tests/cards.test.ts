@@ -7,6 +7,7 @@ import {
   frameHasBakedClanCrest,
   frameKeyForCard,
   isImbuedVirtue,
+  pathSvgUrl,
 } from '../src/lib/cards/assets'
 import { computeTextMetrics, parseCardText, stripCardMarkup } from '../src/lib/cards/cardText'
 import { sortCryptDisciplines } from '../src/lib/cards/catalog'
@@ -168,5 +169,11 @@ describe('4-layer card compositor logic', () => {
     expect(disciplineSvgUrl('dom', true)).toMatch(/\/disc\/sup\/dom\.svg$/)
     expect(cardTypeSvgUrl('Action Modifier')).toMatch(/\/icon\/modifier\.svg$/)
     expect(cardTypeSvgUrl('Political Action')).toMatch(/\/icon\/political\.svg$/)
+    expect(pathSvgUrl('Caine')).toMatch(/\/path\/caine\.svg$/)
+    expect(pathSvgUrl('Cathari')).toMatch(/\/path\/cathari\.svg$/)
+    expect(pathSvgUrl('Death and the Soul')).toMatch(/\/path\/death\.svg$/)
+    expect(pathSvgUrl('Power and the Inner Voice')).toMatch(
+      /\/path\/power\.svg$/,
+    )
   })
 })

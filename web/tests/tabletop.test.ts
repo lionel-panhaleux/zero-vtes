@@ -12,6 +12,7 @@ import {
   computeInteraction,
   dropCardOnCopy,
   formatCombatWindow,
+  formatReferendumTerms,
   getBoardCardChoices,
   getCombatDirectChoices,
   getInfluenceSlotActions,
@@ -686,5 +687,61 @@ describe('engine log formatting and deckbuilder link detection', () => {
       classifyCompactOption(direct[1]!.text!, direct[1]!).label,
     ).toBe('Press')
     expect(getBoardCardChoices(combatDec, combatView, inter)).toEqual([])
+  })
+
+  it('formats referendum terms and labels Edge, Card, and Pool votes', () => {
+    const fx = buildFivePlayerChaosFixture()
+    const fanchon = fx.view.seats[2]!.ready[0]!
+    const refTerms = formatReferendumTerms(
+      {
+        caller: 0,
+        card: CARD_IDS.krc,
+        step: 'polling',
+        votes_for: 2,
+        votes_against: 0,
+        votes: [],
+        terms: {
+          allocated: [
+            { to: { kind: 'seat', seat: 2 }, points: 2 },
+            { to: { kind: 'seat', seat: 3 }, points: 2 },
+          ],
+          seats: [2],
+          cards: [fanchon.card.copy!],
+          clan: 'banu_haqim',
+        },
+      },
+      fx.view,
+      2,
+    )
+    expect(refTerms).toEqual([
+      { label: 'YOU: 2', alert: true },
+      { label: 'Seat D: 2', alert: false },
+      { label: 'YOU', alert: true },
+      { label: fanchon.name, alert: true },
+      { label: 'Banu Haqim', alert: false },
+    ])
+
+    expect(
+      classifyCompactOption('Burn the Edge: 1 vote in favor', {
+        index: 1,
+        kind: 'cast_edge',
+        favor: true,
+      }).label,
+    ).toBe('Edge: For')
+    expect(
+      classifyCompactOption('Cast 1 vote against', {
+        index: 2,
+        kind: 'cast_card_vote',
+        favor: false,
+      }).label,
+    ).toBe('Card: Against')
+    expect(
+      classifyCompactOption('Burn 1 pool for 2 votes in favor', {
+        index: 3,
+        kind: 'cast_card_vote',
+        favor: true,
+        effects: [{ kind: 'pool', n: -1, cost: true }],
+      }).label,
+    ).toBe('1 Pool → For')
   })
 })

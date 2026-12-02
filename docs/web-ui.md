@@ -88,11 +88,14 @@ stays sharp at any scale:
      no type icon on Master cards, type labels (`POLITICAL ACTION` + `1 Vote`,
      etc.) directly under the type icon, and library discipline icons centered
      vertically on the left bar.
-   - **Clan crests**: the 26 legacy `VTES-MSE` frames (preserving Sabbat
-     blood-wax-seal antitribu icons) and Caitiff carry baked crests; all 14
-     modern V5 `pyvtesmaker` clans, Imbued creeds, and library clan
-     requirements overlay `static.krcg.org/svg/clan/*.svg` in `#0b0a0c` with a
-     heavy vector white stroke halo (`paint-order: stroke fill`).
+   - **Clan crests and Paths**: the 26 legacy `VTES-MSE` frames (preserving
+     Sabbat blood-wax-seal antitribu icons) and Caitiff carry baked crests; all
+     14 modern V5 `pyvtesmaker` clans, Imbued creeds, V5 Sabbat Paths
+     (`static.krcg.org/svg/path/{caine,cathari,death,power}.svg`, below the
+     clan crest on crypt cards and in the requirement column on library cards),
+     and library clan requirements overlay
+     `static.krcg.org/svg/{clan,path}/*.svg` in `#0b0a0c` with a heavy vector
+     white stroke halo (`paint-order: stroke fill`).
    - **V5 cost & special type icons**: modern V5 white-outlined blood teardrop
      (`Blood.png`), white skull-diamond pool icon (`Pool.png`), white crescent
      Event moon (`Event.png`), and authentic Conviction starburst
@@ -228,14 +231,19 @@ Predator on RIGHT**.
   block displays the active combat step (`Before Range`, `Determine Range`,
   `Choose Strike`, `Press`, etc.), explicit range (`Undetermined` / `Close` /
   `Long`), per-side maneuver/press chips, and direct combat action buttons
-  (`Hand Strike`, `Maneuver`, `Press`, `Prevent`, `Combat Ends`). Active
-  resolving/played cards display on the center-right cloth with their
-  target/deflection seat and on-card choice buttons until resolved, and
-  blood/pool exchanges (`Vessel`, `Blood Doll`, etc.) render as compact
-  color-coded `Blood → Pool` / `Pool → Blood` pills matching Influence tones.
-  Incoming opponent plays hold briefly (`~240–250ms` per card/action beat,
-  `~85ms` for quick non-card steps, `0ms` for self plays; `Space` or `Skip`
-  flushes immediately).
+  (`Hand Strike`, `Maneuver`, `Press`, `Prevent`, `Combat Ends`). Referendum
+  panels and floating `VOTE` cards show the political card name, caller, and
+  allocated/chosen `terms` (`YOU` highlighted crimson), and vote choices label
+  their source (`Edge: For/Against`, `Card: For/Against`,
+  `1 Pool → For/Against`). Loupe badges sit over the upper art (never covering
+  the rules text) and show only gained titles/traits and live markers, omitting
+  printed card text. Active resolving/played cards display on the center-right
+  cloth with their target/deflection seat and on-card choice buttons until
+  resolved, and blood/pool exchanges (`Vessel`, `Blood Doll`, etc.) render as
+  compact color-coded `Blood → Pool` / `Pool → Blood` pills matching Influence
+  tones. Incoming opponent plays hold briefly (`~240–250ms` per card/action
+  beat, `~85ms` for quick non-card steps, `0ms` for self plays; `Space` or
+  `Skip` flushes immediately).
 - **Compact flat smart-merged log**: stays flat (no collapsible trees), drops
   empty phase headers, merges consecutive transfers + pool ticks into one line,
   and collapses `influence_out` / `play` + `enters_play` pairs.

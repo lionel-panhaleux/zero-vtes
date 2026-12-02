@@ -203,6 +203,19 @@ export function clanSvgUrl(clan: string): string {
   return `${KRCG_STATIC_URL}/svg/clan/${slug}.svg`
 }
 
+const PATH_SVG_SLUGS: Record<string, string> = {
+  caine: 'caine',
+  cathari: 'cathari',
+  'death and the soul': 'death',
+  'power and the inner voice': 'power',
+}
+
+export function pathSvgUrl(path: string): string | null {
+  const slug = PATH_SVG_SLUGS[path.trim().toLowerCase()]
+  if (!slug) return null
+  return `${KRCG_STATIC_URL}/svg/path/${slug}.svg`
+}
+
 export function cardTypeSvgUrl(cardType: string): string | null {
   const slug = CARD_TYPE_SVG[cardType]
   if (!slug) return null

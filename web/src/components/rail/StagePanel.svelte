@@ -6,6 +6,7 @@
     collectContextOmitNames,
     describeOption,
     formatCombatWindow,
+    formatReferendumTerms,
     getBoardCardChoices,
     getCombatDirectChoices,
   } from '../../lib/game/interaction'
@@ -125,6 +126,9 @@
   let combatStep = $derived(formatCombatWindow(decision?.window))
   let combatDirectChoices = $derived(
     getCombatDirectChoices(decision, view, inter),
+  )
+  let referendumTerms = $derived(
+    formatReferendumTerms(view.referendum, view, viewerSeat),
   )
 
   let contextOmitNames = $derived(
@@ -294,8 +298,27 @@
     <div class="stage-block">
       <div class="block-head">
         <span class="block-tag">REFERENDUM</span>
-        <span class="block-meta">{view.referendum.step}</span>
+        <span class="block-meta">
+          {seatLetter(view.referendum.caller)} · {view.referendum.step}
+        </span>
       </div>
+      {#if view.referendum.card != null}
+        <div class="ref-card-name">
+          {cardDisplayName(view.referendum.card)}
+        </div>
+      {/if}
+      {#if referendumTerms.length > 0}
+        <div class="ref-terms-row">
+          <span class="ref-terms-label">Terms</span>
+          <div class="ref-terms-chips">
+            {#each referendumTerms as term}
+              <span class="ref-term-chip" class:term-alert={term.alert}>
+                {term.label}
+              </span>
+            {/each}
+          </div>
+        </div>
+      {/if}
       <div class="tally-row">
         <span class="tally-for">FOR {view.referendum.votes_for}</span>
         <span class="tally-against">AGAINST {view.referendum.votes_against}</span>
@@ -645,6 +668,57 @@
   .side-detail {
     color: var(--ink-secondary);
     flex-shrink: 0;
+  }
+
+  .ref-card-name {
+    font-size: 11.5px;
+    font-weight: 700;
+    color: var(--ink-primary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .ref-terms-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+    padding: 3px 6px;
+    border-radius: 3px;
+    background: var(--bg-elevated);
+    border: 1px solid var(--border-strong);
+  }
+
+  .ref-terms-label {
+    font-size: 9.5px;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--ink-muted);
+    padding-top: 2px;
+    flex-shrink: 0;
+  }
+
+  .ref-terms-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 3px;
+  }
+
+  .ref-term-chip {
+    font-size: 10.5px;
+    font-weight: 700;
+    padding: 0 5px;
+    border-radius: 3px;
+    background: var(--bg-surface);
+    border: 1px solid var(--border-strong);
+    color: var(--ink-primary);
+  }
+
+  .ref-term-chip.term-alert {
+    background: rgba(168, 28, 40, 0.88);
+    border-color: var(--crimson-bright);
+    color: #fff;
   }
 
   .tally-row {

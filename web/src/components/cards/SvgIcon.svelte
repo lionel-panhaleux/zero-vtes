@@ -5,6 +5,7 @@
     disciplineSvgUrl,
     iconSvgUrl,
     isImbuedVirtue,
+    pathSvgUrl,
     specialTypeIconUrl,
   } from '../../lib/cards/assets'
   import {
@@ -18,6 +19,7 @@
     kind:
       | 'disc'
       | 'clan'
+      | 'path'
       | 'type'
       | 'directed'
       | 'flight'
@@ -67,6 +69,7 @@
     if (kind === 'directed') return iconSvgUrl('directed')
     if (kind === 'disc') return disciplineSvgUrl(code, superior)
     if (kind === 'clan') return code ? clanSvgUrl(code) : null
+    if (kind === 'path') return code ? pathSvgUrl(code) : null
     if (kind === 'type') return code ? cardTypeSvgUrl(code) : null
     if (kind === 'conviction') return cardTypeSvgUrl('Conviction')
     if (kind === 'adv' || kind === 'burn' || kind === 'merged') return iconSvgUrl(kind)
@@ -141,7 +144,7 @@
     class:inline-square={!backed && isSquareGlyph}
     class:backed-diamond={backed && isDiamondGlyph}
     class:inline-diamond={!backed && isDiamondGlyph}
-    class:clan-halo={halo && kind === 'clan'}
+    class:clan-halo={halo && (kind === 'clan' || kind === 'path')}
     style:width={size}
     style:height={size}
     title={title || (isFlight ? 'Flight' : kind === 'directed' ? 'Directed action' : code)}
@@ -158,7 +161,7 @@
         >
           {@html parsed.inner}
         </g>
-      {:else if halo && kind === 'clan'}
+      {:else if halo && (kind === 'clan' || kind === 'path')}
         <g
           class="clan-halo-group"
           style="color: #0b0a0c; stroke: #ffffff; stroke-width: 110; stroke-linejoin: round; stroke-linecap: round; paint-order: stroke fill;"

@@ -4,10 +4,12 @@ import type {
   DisciplineLevel,
   Mode,
   OptionView,
+  ReferendumView,
   SlotRef,
   TableView,
   Target,
 } from '@krcg/zvtes-client'
+import { formatClanId } from '../cards/assets'
 import { cardDisplayName } from '../cards/catalog'
 import { seatLetter } from './seating'
 
@@ -419,16 +421,43 @@ export function classifyCompactOption(
     return { label: `X = ${opt.amount}`, tone: 'default' }
   }
   if (opt.favor != null) {
-    return {
-      label: opt.favor ? 'For' : 'Against',
-      tone: opt.favor ? 'to-blood' : 'to-pool',
-    }
+    return formatVoteOption(opt, omitNames)
   }
 
   const short =
     omitNames.length > 0 ? stripRedundantNames(cleaned, omitNames) : cleaned
   const fallback = opt.kind === 'use_ability' ? 'Use ability' : cleaned
   return { label: short || fallback, tone: 'default' }
+}
+
+function formatVoteOption(
+  opt: OptionView,
+  omitNames: readonly (string | null | undefined)[],
+): { label: string; tone: PillTone } {
+  const side = opt.favor ? 'For' : 'Against'
+  const tone: PillTone = opt.favor ? 'to-blood' : 'to-pool'
+  if (opt.kind === 'cast_edge') {
+    return { label: `Edge: ${side}`, tone }
+  }
+  if (opt.kind === 'cast_granted_votes') {
+    return { label: `Granted: ${side}`, tone }
+  }
+  if (opt.kind === 'cast_card_vote') {
+    const burnsPool = opt.effects?.some(
+      (e) => e.kind === 'pool' && (e.n ?? 0) < 0,
+    )
+    return { label: burnsPool ? `1 Pool → ${side}` : `Card: ${side}`, tone }
+  }
+  if (opt.kind === 'burn_for_vote') {
+    const cardName = opt.card?.id != null ? cardDisplayName(opt.card.id) : null
+    const omitted =
+      cardName != null &&
+      omitNames.some((n) => n?.toLowerCase() === cardName.toLowerCase())
+    const label =
+      cardName && !omitted ? `Burn ${cardName}: ${side}` : `Burn: ${side}`
+    return { label, tone }
+  }
+  return { label: side, tone }
 }
 
 function formatModePill(
@@ -466,10 +495,7 @@ function formatModePill(
     }
   }
   if (opt.favor != null) {
-    return {
-      label: `${cardPrefix}${opt.favor ? 'For' : 'Against'}`,
-      tone: opt.favor ? 'to-blood' : 'to-pool',
-    }
+    return formatVoteOption(opt, includeCardName ? omitNames : pillOmit)
   }
   if (
     opt.kind === 'hand_strike' ||
@@ -1309,4 +1335,63 @@ export function collectContextOmitNames(
     }
   }
   return names
+}
+
+export interface ReferendumTermChip {
+  label: string
+  alert: boolean
+}
+
+export function formatReferendumTerms(
+  ref: ReferendumView | null | undefined,
+  view: TableView | null,
+  viewerSeat: number | null,
+): ReferendumTermChip[] {
+  if (!ref?.terms) return []
+  const { allocated, seats, cards, clan } = ref.terms
+  const chips: ReferendumTermChip[] = []
+
+  if (allocated && allocated.length > 0) {
+    for (const entry of allocated) {
+      if (entry.points <= 0) continue
+      if (entry.to.kind === 'seat') {
+        const isViewer = entry.to.seat === viewerSeat
+        const who = isViewer ? 'YOU' : `Seat ${seatLetter(entry.to.seat)}`
+        chips.push({ label: `${who}: ${entry.points}`, alert: isViewer })
+      } else {
+        const found = findCardByCopy(view, entry.to.copy)
+        const who = found?.name ?? `#${entry.to.copy}`
+        chips.push({
+          label: `${who}: ${entry.points}`,
+          alert: found?.seat === viewerSeat,
+        })
+      }
+    }
+  }
+
+  if (seats && seats.length > 0) {
+    for (const seat of seats) {
+      const isViewer = seat === viewerSeat
+      chips.push({
+        label: isViewer ? 'YOU' : `Seat ${seatLetter(seat)}`,
+        alert: isViewer,
+      })
+    }
+  }
+
+  if (cards && cards.length > 0) {
+    for (const copy of cards) {
+      const found = findCardByCopy(view, copy)
+      chips.push({
+        label: found?.name ?? `#${copy}`,
+        alert: found?.seat === viewerSeat,
+      })
+    }
+  }
+
+  if (clan) {
+    chips.push({ label: formatClanId(clan), alert: false })
+  }
+
+  return chips
 }

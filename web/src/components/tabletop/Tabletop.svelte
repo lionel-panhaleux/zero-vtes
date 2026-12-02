@@ -5,6 +5,7 @@
     classifyCompactOption,
     collectContextOmitNames,
     describeOption,
+    formatReferendumTerms,
     getBoardCardChoices,
     getInfluenceSlotActions,
     getResolvingCard,
@@ -126,7 +127,9 @@
         ? bleed != null
           ? `${seatLetter(view.action.seat)} → ${target}`
           : seatLetter(view.action.seat)
-        : null
+        : view.referendum != null
+          ? seatLetter(view.referendum.caller)
+          : null
     const isBleedingViewer = bleed === viewerSeat
     return {
       ...base,
@@ -138,6 +141,14 @@
 
   let resolvingCardChoices = $derived(
     getBoardCardChoices(controller.decision, view, inter),
+  )
+
+  let resolvingTerms = $derived(
+    view.referendum != null &&
+      (resolvingCard?.tag === 'VOTE' ||
+        resolvingCard?.id === view.referendum.card)
+      ? formatReferendumTerms(view.referendum, view, viewerSeat)
+      : [],
   )
 
   let resolvingOmitNames = $derived.by((): string[] => {
@@ -246,6 +257,16 @@
             controller.hovered = null
           }}
         />
+        {#if resolvingTerms.length > 0}
+          <div class="resolving-terms">
+            <span class="resolving-terms-k">Terms:</span>
+            {#each resolvingTerms as term}
+              <span class="resolving-term" class:term-alert={term.alert}>
+                {term.label}
+              </span>
+            {/each}
+          </div>
+        {/if}
         {#if resolvingCardChoices.length > 0}
           <div class="resolving-choices">
             {#each resolvingCardChoices as opt (opt.index)}
@@ -656,6 +677,40 @@
     background: rgba(168, 28, 40, 0.9);
     border-color: var(--crimson-bright);
     color: #ffffff;
+  }
+
+  .resolving-terms {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    max-width: 180px;
+    margin-top: 2px;
+  }
+
+  .resolving-terms-k {
+    font-size: 9px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--ink-muted);
+  }
+
+  .resolving-term {
+    font-size: 10px;
+    font-weight: 700;
+    padding: 0 4px;
+    border-radius: 3px;
+    background: var(--bg-elevated);
+    border: 1px solid var(--border-strong);
+    color: var(--ink-primary);
+  }
+
+  .resolving-term.term-alert {
+    background: rgba(168, 28, 40, 0.9);
+    border-color: var(--crimson-bright);
+    color: #fff;
   }
 
   .resolving-choices {
