@@ -885,9 +885,9 @@
 
   .crypt-path {
     position: absolute;
-    left: 2.3%;
-    top: 19.6%;
-    width: 10.4%;
+    left: 0.7%;
+    top: 23.8%;
+    width: 13.6%;
     aspect-ratio: 1;
   }
 
@@ -919,7 +919,7 @@
   }
 
   .crypt-discs.has-path {
-    top: 29.5%;
+    top: 35.5%;
   }
 
   .crypt-discs.discs-compact {
