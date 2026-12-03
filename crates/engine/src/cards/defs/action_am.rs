@@ -1858,7 +1858,7 @@ pub static KINDRED_SPIRITS: CardDef = CardDef {
             target(TargetKind::Seat, &[Requirement::NotSelf]),
             &[
                 Effect::DeclareAction(ActionKind::Bleed),
-                Effect::PoolIfSuccessful(1),
+                Effect::IfBleedSuccessful(&[Effect::GainPool(1)]),
             ],
         ),
         action_at(
@@ -1867,7 +1867,7 @@ pub static KINDRED_SPIRITS: CardDef = CardDef {
             &[
                 Effect::DeclareAction(ActionKind::Bleed),
                 bleed(1, false),
-                Effect::PoolIfSuccessful(1),
+                Effect::IfBleedSuccessful(&[Effect::GainPool(1)]),
             ],
         ),
     ],

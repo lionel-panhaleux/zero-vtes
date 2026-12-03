@@ -5145,8 +5145,9 @@ CryptAlly}`.
 - The Rising (`Modifier::PoolGainNeedsEdgeOrVp`): `GameState::gain_pool`,
   the one way pool rises (the lint, §3), sends a gain to the bank in its
   Methuselah's own turn without the Edge or a victory point. A bleed's own
-  pool (`ActionCtx::bleed_pool_if_successful`) is paid before its Edge (LSJ
-  20100206-2); the oust scores the victory point before the 6 pool.
+  successful-bleed effects (`Effect::IfBleedSuccessful`, via
+  `bleed_successful_effects`) run before its Edge (LSJ 20100206-2); the oust
+  scores the victory point before the 6 pool.
   `Until::PreyOusted` → `Release::PreyOusted`, released for the predator
   only, in `oust`.
 - Hunger Moon: `Hook::VampireHuntsSuccessfully`, every card's, fired by

@@ -1497,12 +1497,12 @@ impl Engine {
                     self.state.minions[a.acting.index()]
                         .bleeds
                         .push((turn, prey, amount));
-                    // The bleed action's own pool comes before its Edge
-                    // (The Rising; LSJ 20100206-2).
-                    let n = std::mem::take(&mut a.bleed_pool_if_successful);
-                    if n > 0 {
-                        let gain = Cause::Effect(a.cause_source());
-                        self.caused(gain, |e| e.state.gain_pool(seat, n as i32));
+                    // The bleed action's own successful-bleed effects (incl.
+                    // pool gain) come before its Edge (The Rising; LSJ
+                    // 20100206-2).
+                    if let Some(play) = a.card {
+                        let cause = Cause::Effect(a.cause_source());
+                        self.caused(cause, |e| e.bleed_successful_effects(&play, prey, amount));
                     }
                     // Leverage: the Edge it would get burned instead. Edge
                     // Vitiation [SER]: its controller's predator's, theirs.
@@ -1538,11 +1538,7 @@ impl Engine {
                             self.burn_card_in_play(c);
                         }
                     }
-                    // The action card's "if the bleed is successful" effects,
-                    // their minions chosen now — none left of an ousted prey.
                     if let Some(play) = a.card {
-                        let amount = a.bleed_amount(&self.state);
-                        self.bleed_successful_effects(&play, prey, amount);
                         // Enthrall [OBF]/[PRE]: its crypt draw for blood,
                         // offered after resolution.
                         let draw = cards::lookup(play.card).and_then(|d| {
@@ -2226,7 +2222,6 @@ impl Engine {
                                 | Effect::StealthForTitled(_)
                                 | Effect::IfBlocks(_)
                                 | Effect::MayCancelCombatIfBlocked { .. }
-                                | Effect::PoolIfSuccessful(_)
                                 | Effect::EnterCombatWithTarget
                                 | Effect::EnterCombatWithRandomPreyMonster
                                 | Effect::InResultingCombat(_)

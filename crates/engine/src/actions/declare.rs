@@ -296,17 +296,6 @@ impl Engine {
                 })
             }),
             pool_if_successful: 0,
-            // "Gain 1 pool if the bleed is successful (for 1 or more)"
-            // (Kindred Spirits): paid only when bleed resolves for >= 1.
-            bleed_pool_if_successful: card
-                .and_then(|p| cards::lookup(p.card).map(|d| d.modes[p.mode as usize].effects))
-                .unwrap_or(&[])
-                .iter()
-                .map(|e| match e {
-                    Effect::PoolIfSuccessful(n) => *n,
-                    _ => 0,
-                })
-                .sum(),
             from_torpor: card
                 .and_then(|p| cards::lookup(p.card).map(|d| &d.modes[p.mode as usize]))
                 .is_some_and(|m| m.requires.contains(&cards::Requirement::ActorInTorpor)),

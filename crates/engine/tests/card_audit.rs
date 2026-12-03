@@ -398,32 +398,129 @@ fn wave1a_forced_awakening_and_embrace_reject_allies() {
 
 #[test]
 fn wave1a_kindred_spirits_zero_bleed_grants_no_pool() {
+    // Both [dem] and [DEM] reduced to 0 (Telepathic Counter, Visions of
+    // Zapathasura [obf][pre] and [OBF][PRE]) must pay 0 pool; an unreduced
+    // bleed (>= 1) must pay exactly 1 pool (never 2).
+    for (mode, reaction, r_mode, discs) in [
+        (0u8, "Telepathic Counter", 0u8, &["aus"][..]),
+        (1, "Visions of Zapathasura", 0, &["obf", "pre"][..]),
+        (
+            1,
+            "Visions of Zapathasura",
+            1,
+            &["obf", "obf", "pre", "pre"][..],
+        ),
+    ] {
+        let mut e = game(2);
+        let actor = e.add_minion(SeatId(0), textless(|_| true, 0), 5, false);
+        e.state.minions[actor.index()].gained_levels = vec!["dem", "dem"];
+        let reactor = e.add_minion(SeatId(1), textless(|_| true, 1), 5, false);
+        e.state.minions[reactor.index()].gained_levels = discs.to_vec();
+        hand(&mut e, 0, &["Kindred Spirits"]);
+        hand(&mut e, 1, &[reaction]);
+        for seat in &mut e.state.seats {
+            seat.library.extend([find_library("Soak"); 6]);
+        }
+        until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+        let before = e.state.seats[0].pool;
+        pick(
+            &mut e,
+            Choice::Play {
+                card: 0,
+                mode,
+                actor: Some(actor),
+                target: Target::Seat(SeatId(1)),
+            },
+        );
+        pick_when(&mut e, play(0, r_mode, reactor));
+        until(&mut e, SeatId(1), WindowLabel::MinionPhase);
+        assert_eq!(
+            e.state.seats[0].pool, before,
+            "Kindred Spirits mode {mode} reduced to 0 by {reaction} mode {r_mode} must pay 0 pool"
+        );
+    }
+
+    for (mode, expected_bleed) in [(0u8, 1), (1, 2)] {
+        let mut e = game(2);
+        let actor = e.add_minion(SeatId(0), textless(|_| true, 0), 5, false);
+        e.state.minions[actor.index()].gained_levels = vec!["dem", "dem"];
+        e.add_minion(SeatId(1), textless(|_| true, 1), 5, false);
+        hand(&mut e, 0, &["Kindred Spirits"]);
+        for seat in &mut e.state.seats {
+            seat.library.extend([find_library("Soak"); 6]);
+        }
+        until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+        let (before0, before1) = (e.state.seats[0].pool, e.state.seats[1].pool);
+        pick(
+            &mut e,
+            Choice::Play {
+                card: 0,
+                mode,
+                actor: Some(actor),
+                target: Target::Seat(SeatId(1)),
+            },
+        );
+        until(&mut e, SeatId(1), WindowLabel::MinionPhase);
+        assert_eq!(
+            e.state.seats[1].pool,
+            before1 - expected_bleed,
+            "Kindred Spirits mode {mode} bleed amount"
+        );
+        assert_eq!(
+            e.state.seats[0].pool,
+            before0 + 1,
+            "Kindred Spirits mode {mode} (>= 1 bleed) must pay exactly 1 pool"
+        );
+    }
+}
+
+#[test]
+fn wave1a_i_am_legion_action_success_and_social_charm_the_rising() {
+    // I am Legion [DAI][OBF] ("if this action is successful"): still pays 1
+    // pool on an unblocked bleed reduced to 0 by Visions of Zapathasura.
     let mut e = game(2);
-    let actor = e.add_minion(SeatId(0), vampire_with("dem", 0), 5, false);
-    let blocker = e.add_minion(SeatId(1), vampire_with("aus", 0), 5, false);
-    hand(&mut e, 0, &["Kindred Spirits"]);
-    hand(&mut e, 1, &["Telepathic Counter"]);
+    let actor = e.add_minion(SeatId(0), textless(|_| true, 0), 5, false);
+    e.state.minions[actor.index()].gained_levels = vec!["dai", "dai", "obf", "obf"];
+    let reactor = e.add_minion(SeatId(1), textless(|_| true, 1), 5, false);
+    e.state.minions[reactor.index()].gained_levels = vec!["obf", "obf", "pre", "pre"];
+    hand(&mut e, 0, &["I am Legion"]);
+    hand(&mut e, 1, &["Visions of Zapathasura"]);
     for seat in &mut e.state.seats {
         seat.library.extend([find_library("Soak"); 6]);
     }
     until(&mut e, SeatId(0), WindowLabel::MinionPhase);
     let before = e.state.seats[0].pool;
-    pick(
-        &mut e,
-        Choice::Play {
-            card: 0,
-            mode: 0,
-            actor: Some(actor),
-            target: Target::Seat(SeatId(1)),
-        },
-    );
-    // Seat 1 reduces the 1-bleed to 0 via Telepathic Counter [aus].
-    pick_when(&mut e, play(0, 0, blocker));
+    pick(&mut e, bleed(actor));
+    pick_when(&mut e, play(0, 3, actor));
+    pick_when(&mut e, play(0, 1, reactor));
     until(&mut e, SeatId(1), WindowLabel::MinionPhase);
     assert_eq!(
-        e.state.seats[0].pool, before,
-        "Kindred Spirits reduced to 0 bleed must not gain 1 pool"
+        e.state.seats[0].pool,
+        before + 1,
+        "I am Legion pays on action success even when the bleed is reduced to 0"
     );
+
+    // Social Charm [PRE] and Legal Manipulations [PRE] share IfBleedSuccessful
+    // with Kindred Spirits: under The Rising (LSJ 20100206-2), bleed pool
+    // comes before the Edge, so a seat without Edge or VP gains 0 pool.
+    for card in ["Social Charm", "Legal Manipulations"] {
+        let mut e = game(2);
+        let a = e.add_minion(SeatId(0), textless(|_| true, 0), 5, false);
+        e.state.minions[a.index()].gained_levels = vec!["pre", "pre"];
+        e.add_minion(SeatId(0), textless(|_| true, 1), 4, false);
+        e.add_minion(SeatId(1), textless(|_| true, 2), 4, false);
+        in_play(&mut e, 1, "Rising, The", None);
+        hand(&mut e, 0, &[card]);
+        until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+        let before0 = e.state.seats[0].pool;
+        pick(&mut e, play(0, 1, a));
+        until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+        assert!(e.state.seats[0].has_edge, "{card} takes the Edge");
+        assert_eq!(
+            e.state.seats[0].pool, before0,
+            "{card} pool comes before Edge under The Rising (LSJ 20100206-2)"
+        );
+    }
 }
 
 #[test]
