@@ -238,7 +238,11 @@ fn star_features(st: &GameState, s: SeatId) -> [f32; STAR_FEATURES.len()] {
         }
         None => (0.0, 0.0, 0.0),
     };
-    let unc: u32 = seat.uncontrolled.iter().map(|u| u32::from(u.counters)).sum();
+    let unc: u32 = seat
+        .uncontrolled
+        .iter()
+        .map(|u| u32::from(u.counters))
+        .sum();
     [cap, blood, gear, unc as f32 / 11.0]
 }
 

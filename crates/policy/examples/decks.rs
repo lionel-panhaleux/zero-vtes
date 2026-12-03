@@ -168,29 +168,13 @@ fn main() {
                     let (mut selfplay, mut versus) = (Tally::new(), Tally::new());
                     for g in (t..games).step_by(threads as usize) {
                         let (picks, _) = table(&mut rng, decks, None);
-                        let vps = play(
-                            [&na, &na],
-                            decks,
-                            &picks,
-                            0,
-                            20_000 + g,
-                            agent,
-                            0,
-                        );
+                        let vps = play([&na, &na], decks, &picks, 0, 20_000 + g, agent, 0);
                         for (s, &d) in picks.iter().enumerate() {
                             add(&mut selfplay, d, &vps, s);
                         }
                         let d = (g as usize) % decks.len();
                         let (picks, at) = table(&mut rng, decks, Some(d));
-                        let vps = play(
-                            [&na, &nb],
-                            decks,
-                            &picks,
-                            at,
-                            40_000 + g,
-                            agent,
-                            search_a,
-                        );
+                        let vps = play([&na, &nb], decks, &picks, at, 40_000 + g, agent, search_a);
                         add(&mut versus, d, &vps, at);
                     }
                     (selfplay, versus)

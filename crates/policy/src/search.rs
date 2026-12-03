@@ -11,9 +11,7 @@ use zvtes::crypt::CRYPT;
 use zvtes::decision::{Choice, DecisionRequest, WindowLabel};
 use zvtes::game::{Engine, Step};
 use zvtes::ids::SeatId;
-use zvtes::library::{
-    ANNIVERSARY_LIBRARIES, LIBRARY, PRECON_LIBRARIES, SABBAT_LIBRARIES,
-};
+use zvtes::library::{ANNIVERSARY_LIBRARIES, LIBRARY, PRECON_LIBRARIES, SABBAT_LIBRARIES};
 use zvtes::profile;
 use zvtes::rng::Rng;
 use zvtes::state::{GameState, HIDDEN};
@@ -63,8 +61,7 @@ struct Prior {
 fn prior() -> &'static Prior {
     static PRIOR: OnceLock<Prior> = OnceLock::new();
     PRIOR.get_or_init(|| {
-        let mut by_disc: HashMap<&'static str, HashMap<u16, u32>> =
-            HashMap::new();
+        let mut by_disc: HashMap<&'static str, HashMap<u16, u32>> = HashMap::new();
         let mut generic: HashMap<u16, u32> = HashMap::new();
         let mut add = |lib: &[(u16, u8)]| {
             for &(id, n) in lib {
@@ -78,8 +75,7 @@ fn prior() -> &'static Prior {
                     }
                 } else {
                     for &d in card.disciplines {
-                        *by_disc.entry(d).or_default().entry(id).or_default() +=
-                            w;
+                        *by_disc.entry(d).or_default().entry(id).or_default() += w;
                     }
                 }
             }
@@ -106,12 +102,7 @@ fn prior() -> &'static Prior {
     })
 }
 
-fn sample_opp_library(
-    observed: &[u16],
-    discs: &[&'static str],
-    p: &Prior,
-    rng: &mut Rng,
-) -> u16 {
+fn sample_opp_library(observed: &[u16], discs: &[&'static str], p: &Prior, rng: &mut Rng) -> u16 {
     if !observed.is_empty() {
         let n = observed.len();
         if rng.below(n + 12) < n {
@@ -164,10 +155,7 @@ fn opponent_pools(st: &GameState, viewer: SeatId) -> SeatPools {
         }
         let mut discs = Vec::new();
         for &d in DISCIPLINES.iter().chain(LATE_DISCIPLINES.iter()) {
-            if st
-                .minions_of(sid)
-                .any(|m| st.discipline_level(m, d) > 0)
-            {
+            if st.minions_of(sid).any(|m| st.discipline_level(m, d) > 0) {
                 discs.push(d);
             }
         }
@@ -179,12 +167,7 @@ fn opponent_pools(st: &GameState, viewer: SeatId) -> SeatPools {
 /// Fill `HIDDEN` zones in a `legal_view(viewer)` state and shuffle viewer's
 /// sorted library/crypt (preserving known top cards) so rollouts never read
 /// true hidden cards or panic on `HIDDEN`.
-fn determinize(
-    st: &mut GameState,
-    viewer: SeatId,
-    pools: &SeatPools,
-    rng: &mut Rng,
-) {
+fn determinize(st: &mut GameState, viewer: SeatId, pools: &SeatPools, rng: &mut Rng) {
     let p = prior();
     let n_seats = st.seats.len();
     let viewer_lib_top = st.library_top_seen_by(viewer, viewer);
@@ -301,10 +284,13 @@ fn run_one(
     let n_seats = sim.state.seats.len();
     let mut agents: Vec<NetAgent> = (0..n_seats)
         .map(|s| {
-            let a = NetAgent::new(cfg.net.clone(), seed.wrapping_mul(31).wrapping_add(s as u64))
-                .temperature(cfg.temperature)
-                .nudges(cfg.nudges)
-                .chores(cfg.chores);
+            let a = NetAgent::new(
+                cfg.net.clone(),
+                seed.wrapping_mul(31).wrapping_add(s as u64),
+            )
+            .temperature(cfg.temperature)
+            .nudges(cfg.nudges)
+            .chores(cfg.chores);
             if s == viewer.index() && !cfg.viewer_h.is_empty() {
                 a.with_hidden(cfg.viewer_h.to_vec())
             } else {
@@ -317,10 +303,7 @@ fn run_one(
         match sim.run() {
             Step::Over(_) => break,
             Step::Decision(r) => {
-                let has_combat = sim
-                    .combat_outcomes
-                    .as_ref()
-                    .is_some_and(|v| !v.is_empty());
+                let has_combat = sim.combat_outcomes.as_ref().is_some_and(|v| !v.is_empty());
                 if has_combat && sim.combat().is_none() {
                     break;
                 }
@@ -373,9 +356,7 @@ fn run_one(
     let cross_table = live_seats >= 4 && !adjacent;
     let upside_w = if cross_table { 0.4 } else { 1.0 };
 
-    let mut score = oust_pen
-        + (2.5 * upside_w) * opp_down
-        - 3.2 * my_down
+    let mut score = oust_pen + (2.5 * upside_w) * opp_down - 3.2 * my_down
         + 0.25 * (d_blood_me - upside_w * d_blood_opp)
         - 0.15 * cards_spent
         + 0.20 * pool_delta;
@@ -494,9 +475,7 @@ pub fn adjust_logits(
                 .map(|w| {
                     let start = w * chunk;
                     let end = (start + chunk).min(total);
-                    scope.spawn(move || {
-                        (start..end).map(run_task).collect::<Vec<f32>>()
-                    })
+                    scope.spawn(move || (start..end).map(run_task).collect::<Vec<f32>>())
                 })
                 .collect();
             let mut out = Vec::with_capacity(total);
@@ -513,11 +492,7 @@ pub fn adjust_logits(
     // choices without overriding macro table strategy (bleeding vs. blocking).
     let mut worst_searched = f32::INFINITY;
     for (c_idx, &(opt_i, _)) in combat_opts.iter().enumerate() {
-        let q = (all_scores[c_idx * k..(c_idx + 1) * k]
-            .iter()
-            .sum::<f32>()
-            / k as f32)
-            * 0.5;
+        let q = (all_scores[c_idx * k..(c_idx + 1) * k].iter().sum::<f32>() / k as f32) * 0.5;
         let delta = q.clamp(-2.5, 1.5);
         logits[opt_i] += delta;
         if req.options[opt_i] != Choice::Pass {
@@ -573,12 +548,7 @@ mod tests {
             find_card("Anneke"),
             false,
         );
-        let mut e2 = make(
-            9999,
-            find_library("Majesty"),
-            find_card("Malachi"),
-            true,
-        );
+        let mut e2 = make(9999, find_library("Majesty"), find_card("Malachi"), true);
         let Step::Decision(req1) = e1.run() else {
             panic!("expected decision");
         };
@@ -665,9 +635,7 @@ mod tests {
             .iter()
             .enumerate()
             .find(|&(i, o)| {
-                i != i_weak
-                    && i != i_strong
-                    && profile::rush(&e, SeatId(0), o).is_some()
+                i != i_weak && i != i_strong && profile::rush(&e, SeatId(0), o).is_some()
             })
             .map(|(i, _)| i)
             .expect("overflow rush");

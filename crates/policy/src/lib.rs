@@ -424,7 +424,11 @@ impl Net {
 
     /// Hidden-state dimension of the per-seat GRU (`B3`), or `0` when absent.
     pub fn gru_dim(&self) -> usize {
-        if self.gru.is_some() { self.d } else { 0 }
+        if self.gru.is_some() {
+            self.d
+        } else {
+            0
+        }
     }
 
     /// An embedding row; a zero row past the table (an id the checkpoint
@@ -1116,7 +1120,14 @@ impl Agent for NetAgent {
                 parallel: self.search_parallel,
                 viewer_h: &self.h,
             };
-            search::adjust_logits(engine, req, mask.as_deref(), &mut logits, &cfg, &mut self.rng);
+            search::adjust_logits(
+                engine,
+                req,
+                mask.as_deref(),
+                &mut logits,
+                &cfg,
+                &mut self.rng,
+            );
         }
         for l in &mut logits {
             *l /= self.temperature;

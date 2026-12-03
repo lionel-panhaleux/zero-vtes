@@ -289,12 +289,7 @@ fn star_features_report_max_vampire_and_public_uncontrolled_counters() {
     let mut e = Engine::bare(3);
     let star = e.add_minion(SeatId(0), find_card("Stanislava"), 9, false);
     let _small = e.add_minion(SeatId(0), find_card("Madison"), 6, false);
-    let mut gear = CardInPlay::new(
-        find_library("Heart of Nizchetus"),
-        SeatId(0),
-        Some(star),
-        0,
-    );
+    let mut gear = CardInPlay::new(find_library("Heart of Nizchetus"), SeatId(0), Some(star), 0);
     gear.in_play = true;
     e.state.cards.push(gear);
     e.state.seats[1].uncontrolled.push(UncontrolledSlot {
