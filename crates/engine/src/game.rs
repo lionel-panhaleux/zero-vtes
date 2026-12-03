@@ -1855,6 +1855,7 @@ impl Engine {
                 // it (rules-qa 45.4), the action's card placed as it would
                 // have been.
                 self.cut_combat();
+                self.abort_referendum();
                 self.place_action_card();
                 self.drop_action();
                 // Gambit Accepted: its victory points to its standing player.
@@ -5219,6 +5220,25 @@ impl Engine {
             seat.hand.clear();
             seat.ash.clear();
         }
+        // Polled no more in a referendum going on.
+        if let Some(r) = self.referendum.as_mut() {
+            r.window.remove(s);
+            if let Some(w) = r.pre_vote.as_mut() {
+                w.remove(s);
+            }
+            if let Some(p) = r.pressure.as_mut() {
+                let live = self.state.seats.iter().filter(|x| !x.ousted).count();
+                if live == 0 || p.passes >= live {
+                    r.pressure = None;
+                } else if p.turn == s {
+                    let n = self.state.seats.len();
+                    p.turn = (1..=n)
+                        .map(|k| SeatId(((s.index() + k) % n) as u8))
+                        .find(|x| !self.state.seats[x.index()].ousted)
+                        .expect("a Methuselah in the game");
+                }
+            }
+        }
         // What the Methuselah controlled is removed, not burned
         // (spec §6.1.2, §1.10); another's card on a removed minion burns
         // (owner, 2026-09-06).
@@ -5314,11 +5334,11 @@ impl Engine {
         }
         // An action cannot outlive the turn (the acting Methuselah ousted
         // by its own referendum or a cost): its scoped state goes with it.
+        self.abort_referendum();
         if self.drop_action().is_some() {
             self.release_action_scope();
         }
         self.cut_combat();
-        self.referendum = None;
         // A passed blood hunt's burn wait ends with its referendum (Count
         // Zaroff's cancel paid with the last pool, in his own action).
         self.state.hunt_burn = None;

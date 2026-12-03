@@ -186,10 +186,14 @@ review finding); one the code or a page now makes impossible leaves it.
   Hell's Fury left in `in_play` as it blocked).
 - A layer's `source` is `CardId::NONE` for a layer of no card in play (an
   action's): match the modifier before indexing `cards[l.source]`.
-- While a polling commitment applies, the referendum context is out of
-  `Engine::referendum` (`referendum_apply_now` takes it): code reached
-  from it (a vote card burned and replaced) cannot tell a referendum is
-  under way by that field.
+- While a polling commitment or vote effect applies, the referendum context is
+  out of `Engine::referendum` (`referendum_apply_now` / `apply_vote_effect`
+  take it): never call `caused`, `checkpoint`, `push_note`, or `replace`
+  while it is out, or the narrator reads `referendum: None` and emits a
+  spurious `ReferendumEnds { outcome: fails }` mid-referendum (run those
+  with `self.referendum` intact, as `pressure_apply` and `PollingPost` do);
+  aborting a referendum without a tally goes through `Engine::abort_referendum`
+  before `drop_action` so the narrator emits `canceled` within the action.
 - While a choice applies, `Engine::flow` is out (`Flow::GameOver`):
   `Engine::phase()` reads `Over` in an announce or a cost-terms apply. A
   phase a printed predicate needs there is read from state

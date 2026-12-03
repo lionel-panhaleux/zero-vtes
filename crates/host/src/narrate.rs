@@ -644,10 +644,11 @@ pub(crate) fn changes(
         let political = r.kind == RefKind::Political;
         let fact = Fact::ReferendumEnds {
             // A political action's result, when the action outlives it.
-            passed: after
-                .passed
-                .filter(|_| political)
-                .unwrap_or(f > a && !r.forced_fail),
+            passed: !r.canceled
+                && after
+                    .passed
+                    .filter(|_| political)
+                    .unwrap_or(f > a && !r.forced_fail),
             canceled: r.canceled,
             votes: r.votes,
             action: open.filter(|_| political),

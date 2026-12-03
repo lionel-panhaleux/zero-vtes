@@ -4075,10 +4075,9 @@ CryptAlly}`.
   `Stat::ShowsReferendumReplacements` (Slag) notes what another seat's
   replacements put into its hand during a referendum
   (`Engine::show_referendum_replacements`, from
-  `Engine::draw_up_after_replacing` and from a political card burned for a
-  vote, where the referendum context is out;
-  `show_referendum_choice` for one chosen in an interrupt: a draw
-  alternative, the ash heap, the research area);
+  `Engine::draw_up_after_replacing`; `show_referendum_choice` for one
+  chosen in an interrupt: a draw alternative, the ash heap, the research
+  area);
   `Stat::StrikesOnlyDodgeOrCombatEnds` (Tanginé against a Salubri,
   `GameState::strikes_only_dodge_or_ends`) refuses other strikes in
   `CombatCtx::allows_from` and puts `Pass` in place of the hand strike;

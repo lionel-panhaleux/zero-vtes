@@ -285,6 +285,193 @@ fn business_pressure_burns_one_pool_at_a_time_until_all_pass() {
     assert_eq!(r.tally(&e.state), (6, 4));
 }
 
+// [LSJ 20081105] [rules-qa 51.5] Burning the last pool in Business Pressure:
+// the caller ousting aborts the referendum without tallying or resolving its
+// effects; a non-caller ousting gets no votes for that pool (and ends the
+// game immediately when only one survivor remains).
+#[test]
+fn business_pressure_ousts_abort_caller_referendum_and_grant_no_votes() {
+    let side = |favor| Choice::CastCardVote { favor };
+    // 1. Caller self-ousts mid-Business Pressure with votes in favor: the
+    // referendum is aborted without resolving Kine Resources Contested.
+    let (mut e, diana) = table("Diana Iadanza");
+    e.add_minion(SeatId(1), plain("Brujah", 1), 4, false);
+    e.add_minion(SeatId(2), plain("Brujah", 2), 4, false);
+    e.state.seats[0].pool = 2;
+    hand(
+        &mut e,
+        0,
+        &["Kine Resources Contested", "Business Pressure"],
+    );
+    pick(&mut e, play(0, 0, diana));
+    let pressure = play(0, 1, diana);
+    offering(&mut e, pressure);
+    pick(&mut e, pressure);
+    pick(&mut e, side(true)); // seat 0: pool 2 -> 1, +3 votes
+    pick(&mut e, side(true)); // seat 1: pool 10 -> 9, +2 votes
+    pick(&mut e, Choice::Pass); // seat 2 passes
+    pick(&mut e, side(true)); // seat 0: pool 1 -> 0, ousted!
+    assert!(e.state.seats[0].ousted);
+    assert!(e.referendum().is_none());
+    assert!(e.action().is_none());
+    assert_eq!(e.state.active, SeatId(1), "turn passed to prey");
+    // Seat 2 (predator of seat 0) got +6 pool; KRC did not resolve on seat 1.
+    assert_eq!(pool(&e), vec![0, 9, 16]);
+
+    // 2. Non-caller burns their last pool in a 3p game: ousted, no votes
+    // added for the ousting pool (LSJ 20081105), referendum continues.
+    let (mut e, diana) = table("Diana Iadanza");
+    e.add_minion(SeatId(1), plain("Brujah", 1), 4, false);
+    e.add_minion(SeatId(2), plain("Brujah", 2), 4, false);
+    e.state.seats[1].pool = 1;
+    hand(
+        &mut e,
+        0,
+        &["Kine Resources Contested", "Business Pressure"],
+    );
+    pick(&mut e, play(0, 0, diana));
+    let pressure = play(0, 1, diana);
+    offering(&mut e, pressure);
+    pick(&mut e, pressure);
+    pick(&mut e, Choice::Pass); // seat 0 passes
+    pick(&mut e, side(true)); // seat 1: pool 1 -> 0, ousted, no votes
+    assert!(e.state.seats[1].ousted);
+    assert_eq!(e.referendum().expect("referendum").tally(&e.state), (0, 0));
+
+    // 3. Non-caller burns their last pool in a 2p game: game ends immediately.
+    let mut e = game(2);
+    let diana = e.add_minion(SeatId(0), find_card("Diana Iadanza"), 6, false);
+    e.add_minion(SeatId(1), plain("Brujah", 1), 4, false);
+    e.state.seats[1].pool = 1;
+    hand(
+        &mut e,
+        0,
+        &["Kine Resources Contested", "Business Pressure"],
+    );
+    pick(&mut e, play(0, 0, diana));
+    let pressure = play(0, 1, diana);
+    offering(&mut e, pressure);
+    pick(&mut e, pressure);
+    pick(&mut e, Choice::Pass); // seat 0 passes
+    let req = expect(&mut e, SeatId(1), WindowLabel::ReferendumPolling);
+    e.choose(index_of(&req, side(true)));
+    assert!(
+        matches!(e.run(), zvtes::game::Step::Over(_)),
+        "game ends immediately with one survivor"
+    );
+    assert!(e.referendum().is_none());
+
+    // 4. Non-caller deferred oust (Life Boon declined) in Business Pressure
+    // prunes the ousted seat from pressure and polling even with Vox Senis.
+    let (mut e, diana) = table("Diana Iadanza");
+    e.add_minion(SeatId(1), plain("Brujah", 1), 4, false);
+    e.add_minion(SeatId(2), plain("Brujah", 2), 4, false);
+    in_play(&mut e, 0, "Vox Senis", None);
+    e.state.seats[1].pool = 1;
+    hand(
+        &mut e,
+        0,
+        &["Kine Resources Contested", "Business Pressure"],
+    );
+    hand(&mut e, 2, &["Life Boon"]);
+    pick(&mut e, play(0, 0, diana));
+    let pressure = play(0, 1, diana);
+    offering(&mut e, pressure);
+    pick(&mut e, pressure);
+    pick(&mut e, Choice::Pass); // seat 0 passes
+    pick(&mut e, side(true)); // seat 1: last pool -> deferred for seat 2's Life Boon
+    let boon = expect(&mut e, SeatId(2), WindowLabel::ResolutionChoice);
+    e.choose(index_of(&boon, Choice::Pass));
+    let next = request(&mut e);
+    assert!(e.state.seats[1].ousted);
+    assert_ne!(next.seat, SeatId(1), "ousted seat never polled: {next:?}");
+    for _ in 0..20 {
+        let req = request(&mut e);
+        assert_ne!(req.seat, SeatId(1), "ousted seat never polled: {req:?}");
+        if req.window == WindowLabel::MinionPhase {
+            break;
+        }
+        e.choose(index_of(&req, Choice::Pass));
+    }
+    assert!(e.referendum().is_none());
+}
+
+// [rules-qa 49.6] [rules-qa 51.5] An off-turn caller (Enkil Cog) ousting
+// mid-referendum — via Ferraille or a deferred Life Boon declined during
+// Business Pressure — aborts the referendum and resumes the active seat's
+// minion phase.
+#[test]
+fn off_turn_caller_oust_mid_referendum_aborts_and_resumes_minion_phase() {
+    for via_boon in [false, true] {
+        let mut e = game(3);
+        let diana = e.add_minion(SeatId(0), find_card("Diana Iadanza"), 6, false);
+        e.add_minion(SeatId(1), plain("Brujah", 1), 4, false);
+        e.add_minion(SeatId(2), plain("Brujah", 2), 4, false);
+        let cog = in_play(&mut e, 0, "Enkil Cog", Some(diana));
+        let ferraille = in_play(&mut e, 0, "Ferraille", None);
+        e.state.active = SeatId(1);
+        e.state.seats[0].pool = 1;
+        hand(
+            &mut e,
+            0,
+            &["Kine Resources Contested", "Business Pressure"],
+        );
+        if via_boon {
+            hand(&mut e, 2, &["Life Boon"]);
+        }
+        // Seat 1 declares end of minion phase -> Enkil Cog offers an action.
+        pick(&mut e, Choice::Pass);
+        pick(&mut e, use_at(cog, 0, None, Target::None));
+        pick(&mut e, play(0, 0, diana));
+        if via_boon {
+            let pressure = play(0, 1, diana);
+            offering(&mut e, pressure);
+            pick(&mut e, pressure);
+            pick(&mut e, Choice::CastCardVote { favor: true });
+            let boon = expect(&mut e, SeatId(2), WindowLabel::ResolutionChoice);
+            e.choose(index_of(&boon, Choice::Pass));
+        } else {
+            let buy = use_at(ferraille, 0, None, Target::None);
+            offering(&mut e, buy);
+            pick(&mut e, buy);
+        }
+        let req = expect(&mut e, SeatId(1), WindowLabel::MinionPhase);
+        assert!(e.state.seats[0].ousted);
+        assert!(e.referendum().is_none(), "{req:?}");
+        assert!(e.action().is_none(), "{req:?}");
+        assert_eq!(e.state.active, SeatId(1));
+        assert_eq!(pool(&e), vec![0, 10, 16]);
+    }
+
+    // Active Methuselah (not the off-turn Enkil Cog caller) burns their last
+    // pool in Business Pressure: turn ends immediately, aborting the action.
+    let mut e = game(3);
+    let diana = e.add_minion(SeatId(0), find_card("Diana Iadanza"), 6, false);
+    e.add_minion(SeatId(1), plain("Brujah", 1), 4, false);
+    e.add_minion(SeatId(2), plain("Brujah", 2), 4, false);
+    let cog = in_play(&mut e, 0, "Enkil Cog", Some(diana));
+    e.state.active = SeatId(1);
+    e.state.seats[1].pool = 1;
+    hand(
+        &mut e,
+        0,
+        &["Kine Resources Contested", "Business Pressure"],
+    );
+    pick(&mut e, Choice::Pass);
+    pick(&mut e, use_at(cog, 0, None, Target::None));
+    pick(&mut e, play(0, 0, diana));
+    let pressure = play(0, 1, diana);
+    offering(&mut e, pressure);
+    pick(&mut e, pressure);
+    pick(&mut e, Choice::Pass); // seat 0 passes
+    pick(&mut e, Choice::CastCardVote { favor: true }); // seat 1 (active): 1 -> 0
+    let req = expect(&mut e, SeatId(2), WindowLabel::MinionPhase);
+    assert!(e.state.seats[1].ousted);
+    assert!(e.referendum().is_none(), "{req:?}");
+    assert!(e.action().is_none(), "{req:?}");
+    assert_eq!(e.state.active, SeatId(2));
+}
+
 // [ANK 20251125] [ANK 20251220] [LSJ 20050221-2] "A vampire can have net
 // negative votes, but net negative votes do not subtract from the total when
 // votes are tallied": Camarilla Conclave's -1 vote to each non-Camarilla

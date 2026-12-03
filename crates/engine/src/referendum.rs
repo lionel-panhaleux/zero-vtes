@@ -16,6 +16,13 @@ use crate::plays::{HookAt, ModeLayers};
 use crate::state::{title_votes, ActionId, CardId, Expiry, TimedStat, UncontrolledSlot};
 use crate::window::{OrderedWindow, PollingWindow};
 
+enum PollingPost {
+    None,
+    Play(u8, u8, Option<MinionId>, cards::Target, SeatId),
+    EdgeBurned(SeatId),
+    Replace(SeatId),
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RefKind {
     /// Called automatically after a diablerie; passes: the diablerist is
@@ -1753,44 +1760,89 @@ impl Engine {
         ))
     }
 
-    fn pressure_apply(&mut self, ctx: &mut ReferendumCtx, choice: &Choice) {
-        let p = ctx.pressure.as_mut().expect("pressure round");
-        let seat = p.turn;
+    fn pressure_apply(&mut self, choice: &Choice) {
+        let (seat, rate) = {
+            let p = self
+                .referendum
+                .as_ref()
+                .expect("referendum context")
+                .pressure
+                .as_ref()
+                .expect("pressure round");
+            (p.turn, p.rate(p.turn))
+        };
         match *choice {
-            Choice::Pass => p.passes += 1,
+            Choice::Pass => {
+                self.referendum
+                    .as_mut()
+                    .expect("referendum context")
+                    .pressure
+                    .as_mut()
+                    .expect("pressure round")
+                    .passes += 1;
+            }
             Choice::CastCardVote { favor } => {
-                p.passes = 0;
-                ctx.records.push(VoteRecord {
-                    source: Source::Pool(seat),
-                    seat,
-                    favor,
-                    n: p.rate(seat),
-                    canceled: false,
-                    ballots: 0,
-                });
-                // Burned at once: the last pool ousts.
+                self.referendum
+                    .as_mut()
+                    .expect("referendum context")
+                    .pressure
+                    .as_mut()
+                    .expect("pressure round")
+                    .passes = 0;
+                // Burned at once: the last pool ousts (no votes if ousted,
+                // LSJ 20081105).
                 let mut loss = vec![0i32; self.state.seats.len()];
                 loss[seat.index()] = 1;
                 let votes = Cause::Cost(notes::Source::Rule(Rule::Vote));
                 self.caused(votes, |e| e.burn_pool_batch(&loss));
-                if self.state.seats[seat.index()].ousted {
-                    ctx.window.remove(seat);
+                if !self.state.seats[seat.index()].ousted {
+                    self.referendum
+                        .as_mut()
+                        .expect("referendum context")
+                        .records
+                        .push(VoteRecord {
+                            source: Source::Pool(seat),
+                            seat,
+                            favor,
+                            n: rate,
+                            canceled: false,
+                            ballots: 0,
+                        });
                 }
             }
             _ => unreachable!("illegal pressure choice {choice:?}"),
         }
-        // The next Methuselah still in the game, clockwise.
-        let p = ctx.pressure.as_mut().expect("pressure round");
+        // The acting Methuselah burned their last pool: the action is over
+        // (rules-qa 51.5).
+        if self
+            .action
+            .as_ref()
+            .is_some_and(|a| self.state.seats[a.seat.index()].ousted)
+        {
+            self.acting_seat_ousted();
+            return;
+        }
+        if self.state.living() <= 1 {
+            return;
+        }
+        if self.state.seats[self.state.active.index()].ousted {
+            self.next_turn();
+            return;
+        }
         let n = self.state.seats.len();
         let live = self.state.seats.iter().filter(|s| !s.ousted).count();
-        if p.passes < live {
-            p.turn = (1..=n)
-                .map(|k| SeatId(((p.turn.index() + k) % n) as u8))
-                .find(|s| !self.state.seats[s.index()].ousted)
-                .expect("a Methuselah in the game");
-        } else {
-            ctx.pressure = None;
+        let ctx = self.referendum.as_mut().expect("referendum context");
+        if let Some(p) = ctx.pressure.as_mut() {
+            if p.passes >= live {
+                ctx.pressure = None;
+            } else if p.turn == seat {
+                p.turn = (1..=n)
+                    .map(|k| SeatId(((p.turn.index() + k) % n) as u8))
+                    .find(|s| !self.state.seats[s.index()].ousted)
+                    .expect("a Methuselah in the game");
+            }
         }
+        self.flow = Flow::Referendum;
     }
 
     fn polling_request(&self, ctx: &ReferendumCtx) -> Option<DecisionRequest> {
@@ -1948,22 +2000,19 @@ impl Engine {
     }
 
     fn referendum_apply_now(&mut self, choice: &Choice) {
+        // Keep `self.referendum` intact during Business Pressure so nested
+        // `caused` / oust checkpoints never snapshot `referendum: None`.
+        if self
+            .referendum
+            .as_ref()
+            .is_some_and(|r| r.step == RefStep::Polling && r.pressure.is_some())
+        {
+            self.pressure_apply(choice);
+            return;
+        }
         let mut ctx = self.referendum.take().expect("referendum context");
         match ctx.step {
             RefStep::Terms => self.terms_step_apply(&mut ctx, choice),
-            RefStep::Polling if ctx.pressure.is_some() => {
-                self.pressure_apply(&mut ctx, choice);
-                // The acting Methuselah burned their last pool: the action
-                // is over (rules-qa 51.5).
-                if self
-                    .action
-                    .as_ref()
-                    .is_some_and(|a| self.state.seats[a.seat.index()].ousted)
-                {
-                    self.acting_seat_ousted();
-                    return;
-                }
-            }
             RefStep::Polling if ctx.pre_vote.is_some() => {
                 let w = ctx.pre_vote.as_mut().expect("the pre-vote stage");
                 let seat = w.current().expect("impulse on a closed window");
@@ -2013,12 +2062,46 @@ impl Engine {
                     self.use_ability(seat, *source, *ability, *actor, *target, Flow::Referendum);
                     return;
                 }
-                if let Some(play) = self.polling_apply(&mut ctx, choice) {
-                    let (card, mode, actor, target, seat) = play;
-                    self.referendum = Some(ctx);
-                    self.flow = Flow::Referendum;
-                    self.announce_play(seat, card, mode, actor, target, Flow::Referendum);
-                    return;
+                match self.polling_apply(&mut ctx, choice) {
+                    PollingPost::None => {}
+                    PollingPost::Play(card, mode, actor, target, seat) => {
+                        self.referendum = Some(ctx);
+                        self.flow = Flow::Referendum;
+                        self.announce_play(seat, card, mode, actor, target, Flow::Referendum);
+                        return;
+                    }
+                    PollingPost::EdgeBurned(seat) => {
+                        self.referendum = Some(ctx);
+                        self.flow = Flow::Referendum;
+                        self.lose_edge(seat);
+                        // Melissa Barton: blood on any Methuselah's Edge,
+                        // in torpor too (LSJ 20011022).
+                        if self
+                            .state
+                            .printed_in_play(crate::cards::Stat::BloodWhenEdgeBurnedForVote)
+                        {
+                            for i in 0..self.state.minions.len() {
+                                let m = MinionId(i as u32);
+                                let n = self.state.printed_mod(
+                                    m,
+                                    crate::cards::Stat::BloodWhenEdgeBurnedForVote,
+                                    crate::state::PrintedCtx::default(),
+                                );
+                                if n > 0 && self.state.minions[i].present() {
+                                    self.caused(Cause::Effect(notes::Source::Minion(m)), |e| {
+                                        e.state.gain_blood(m, n as u8)
+                                    });
+                                }
+                            }
+                        }
+                        return;
+                    }
+                    PollingPost::Replace(seat) => {
+                        self.referendum = Some(ctx);
+                        self.flow = Flow::Referendum;
+                        self.replace(seat, 1, None);
+                        return;
+                    }
                 }
             }
             RefStep::Shortfall { .. } => {
@@ -2166,19 +2249,15 @@ impl Engine {
         }
     }
 
-    /// Apply a polling commitment; a card play is returned for
-    /// announcement once the context is back on the engine.
-    #[allow(clippy::type_complexity)]
-    fn polling_apply(
-        &mut self,
-        ctx: &mut ReferendumCtx,
-        choice: &Choice,
-    ) -> Option<(u8, u8, Option<MinionId>, cards::Target, SeatId)> {
+    /// Apply a polling commitment; side effects that checkpoint (`caused`,
+    /// `replace`, `announce_play`) run after `self.referendum` is restored.
+    fn polling_apply(&mut self, ctx: &mut ReferendumCtx, choice: &Choice) -> PollingPost {
         let seat = ctx.window.current().expect("commit on closed window");
+        let mut post = PollingPost::None;
         let (source, favor, n) = match choice {
             Choice::Pass => {
                 ctx.window.pass();
-                return None;
+                return PollingPost::None;
             }
             Choice::CastVotes { minion, favor } => {
                 if let Some(record) = self.vampire_cast(ctx, *minion, *favor, true) {
@@ -2186,31 +2265,11 @@ impl Engine {
                     ctx.rebase(&self.state, *minion, false);
                 }
                 ctx.window.commit();
-                return None;
+                return PollingPost::None;
             }
             // "Burning the Edge is worth 1 additional vote" (Eat the Rich).
             Choice::CastEdge { favor } => {
-                self.lose_edge(seat);
-                // Melissa Barton: blood, any Methuselah's Edge, in torpor
-                // too (LSJ 20011022).
-                if self
-                    .state
-                    .printed_in_play(crate::cards::Stat::BloodWhenEdgeBurnedForVote)
-                {
-                    for i in 0..self.state.minions.len() {
-                        let m = MinionId(i as u32);
-                        let n = self.state.printed_mod(
-                            m,
-                            crate::cards::Stat::BloodWhenEdgeBurnedForVote,
-                            crate::state::PrintedCtx::default(),
-                        );
-                        if n > 0 && self.state.minions[i].present() {
-                            self.caused(Cause::Effect(notes::Source::Minion(m)), |e| {
-                                e.state.gain_blood(m, n as u8)
-                            });
-                        }
-                    }
-                }
+                post = PollingPost::EdgeBurned(seat);
                 // Tyler McGill's +1 joins a cast already made (rules-qa
                 // 74.8, as 5.1).
                 if !ctx.edge_burned() {
@@ -2244,10 +2303,7 @@ impl Engine {
                 let s = &mut self.state.seats[seat.index()];
                 let (c, copy) = s.hand.take(*card as usize);
                 s.to_ash(c, copy);
-                let before = s.library.len();
-                self.replace(seat, 1, None);
-                // The context is out of `self.referendum` here.
-                self.show_referendum_replacements(seat, before);
+                post = PollingPost::Replace(seat);
                 ctx.card_voted.push(seat);
                 let bonus = self
                     .state
@@ -2263,7 +2319,7 @@ impl Engine {
                 // A card play is a commitment of the rotation: it reopens a
                 // response opportunity for every other Methuselah.
                 ctx.window.commit();
-                return Some((*card, *mode, *actor, *target, seat));
+                return PollingPost::Play(*card, *mode, *actor, *target, seat);
             }
             other => unreachable!("illegal polling choice {other:?}"),
         };
@@ -2276,7 +2332,7 @@ impl Engine {
             ballots: 0,
         });
         ctx.window.commit();
-        None
+        post
     }
 
     /// The Methuselah the calling card gives votes, how many and how many a
@@ -2389,6 +2445,8 @@ impl Engine {
         if ctx.fizzled {
             // Held neither to pass, fail nor be canceled: no rider keyed
             // to its result (rules-qa 43.1).
+            self.referendum = Some(ctx);
+            self.abort_referendum();
             self.after_referendum(false);
             return;
         }
@@ -2406,6 +2464,16 @@ impl Engine {
         ctx.cast_with_leaders(&self.state);
         let (favor, against) = ctx.tally(&self.state);
         let passed = (favor > against || ctx.auto_pass) && !ctx.forced_fail;
+        if ctx.kind == RefKind::Political {
+            let a = self.action.as_mut().expect("political action");
+            a.referendum_passed = passed;
+            a.referendum_failed = !passed;
+            a.margin = if passed && !ctx.auto_pass {
+                favor - against
+            } else {
+                0
+            };
+        }
         let votes: Vec<(MinionId, u8)> = ctx
             .records
             .iter()
@@ -2684,16 +2752,6 @@ impl Engine {
                 self.end_blood_hunt();
             }
             RefKind::Political => {
-                {
-                    let a = self.action.as_mut().expect("political action");
-                    a.referendum_passed = passed;
-                    a.referendum_failed = !passed;
-                    a.margin = if passed && !ctx.auto_pass {
-                        favor - against
-                    } else {
-                        0
-                    };
-                }
                 // Scorn of Adonis: paid at the tally, before the effects.
                 if ctx.scorn > 0 {
                     let mut loss = vec![0i32; self.state.seats.len()];
@@ -4424,12 +4482,24 @@ impl Engine {
         }
     }
 
+    /// End a referendum without a tally (caller ousted, turn or game
+    /// over): note it canceled before clearing so a narrator never reads
+    /// it as failed.
+    pub(crate) fn abort_referendum(&mut self) {
+        if let Some(r) = self.referendum.as_mut() {
+            r.canceled = true;
+            self.checkpoint();
+            self.referendum = None;
+            self.checkpoint();
+        }
+    }
+
     /// The acting Methuselah was ousted during their action: on their turn
     /// the turn passes, else (Enkil Cog) the active one's phase goes on.
     pub(crate) fn acting_seat_ousted(&mut self) {
+        self.abort_referendum();
         let seat = self.drop_action().expect("action").seat;
         self.release_action_scope();
-        self.referendum = None;
         // Its combat, suspended for a blood hunt (Amaranth), with it.
         self.cut_combat();
         if self.state.living() <= 1 {
@@ -4755,6 +4825,11 @@ impl Engine {
 
     /// Effects of a modifier / reaction resolved during the polling step.
     pub(crate) fn apply_vote_effect(&mut self, effect: cards::Effect, play: &cards::PlayCtx) {
+        // Reveal before taking `self.referendum` so the reveal note's
+        // checkpoint keeps the referendum open.
+        if effect == cards::Effect::RevealCryptTopVoteIfOlder {
+            self.reveal_top(play.seat, true);
+        }
         let mut ctx = self.referendum.take().expect("referendum context");
         let mut unlock = None;
         // Johannes Castelein: the canceling Methuselah's toll.
@@ -4786,7 +4861,6 @@ impl Engine {
                 let n = match effect {
                     cards::Effect::RevealCryptTopVoteIfOlder => {
                         let than = play.actor.and_then(|m| self.state.capacity_of(m));
-                        self.reveal_top(play.seat, true);
                         let crypt = &mut self.state.seats[play.seat.index()].crypt;
                         let (card, copy) = crypt.take_top().expect("CryptNotEmpty");
                         crypt.put_at(0, card, copy);

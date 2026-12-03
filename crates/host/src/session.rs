@@ -2532,4 +2532,173 @@ mod tests {
         assert!(offered, "offered once blocks are declined");
         (open, declined)
     }
+
+    /// Caller self-ousting mid-Business Pressure (immediately or after a
+    /// declined Life Boon) emits no mid-round `ReferendumEnds`, then emits
+    /// `ReferendumEnds { outcome: Canceled }` before
+    /// `ActionEnds { outcome: Ousted }`.
+    #[test]
+    fn business_pressure_caller_oust_emits_canceled_referendum_ends() {
+        use zvtes_api::event::{ActionOutcome, ReferendumOutcome};
+        for with_boon in [false, true] {
+            let (mut s, _) = session();
+            let mut e = Engine::bare(3);
+            let diana = e.add_minion(SeatId(0), find_card("Diana Iadanza"), 6, false);
+            e.add_minion(SeatId(1), find_card("Madison"), 4, false);
+            e.add_minion(SeatId(2), find_card("Crystal Lynn"), 4, false);
+            e.state.seats[0].pool = 3;
+            e.state.seats[0]
+                .hand
+                .put(find_library("Kine Resources Contested"), CopyId::NONE);
+            e.state.seats[0]
+                .hand
+                .put(find_library("Business Pressure"), CopyId::NONE);
+            if with_boon {
+                e.state.seats[2]
+                    .hand
+                    .put(find_library("Life Boon"), CopyId::NONE);
+            }
+            e.notes = Some(Vec::new());
+            s.engine = e;
+            s.observe(false);
+            let names = vec![String::new(); 3];
+            let mut viewer = crate::view::Viewer::new(None);
+            viewer.view(&s.engine, &s.dealt, &names);
+
+            let drain = |s: &mut Session, viewer: &mut crate::view::Viewer| -> Vec<EventKind> {
+                s.observe(true);
+                s.take_told()
+                    .iter()
+                    .filter_map(|t| viewer.event(&s.engine, &s.dealt, t))
+                    .collect()
+            };
+            let pick_choice = |s: &mut Session, choice: Choice| {
+                let Step::Decision(req) = s.engine.run() else {
+                    panic!("expected decision for {choice:?}");
+                };
+                let i = req
+                    .options
+                    .iter()
+                    .position(|o| *o == choice)
+                    .unwrap_or_else(|| panic!("{choice:?} not in {:?}", req.options));
+                s.engine.choose(i);
+            };
+            let side = Choice::CastCardVote { favor: true };
+            let krc = Choice::Play {
+                card: 0,
+                mode: 0,
+                actor: Some(diana),
+                target: zvtes::cards::Target::None,
+            };
+            let bp = Choice::Play {
+                card: 0,
+                mode: 1,
+                actor: Some(diana),
+                target: zvtes::cards::Target::None,
+            };
+            pick_choice(&mut s, krc);
+            loop {
+                let Step::Decision(req) = s.engine.run() else {
+                    panic!("expected decision before Business Pressure");
+                };
+                let _ = drain(&mut s, &mut viewer);
+                if let Some(i) = req.options.iter().position(|o| *o == bp) {
+                    s.engine.choose(i);
+                    break;
+                }
+                let pass = req.options.iter().position(|o| *o == Choice::Pass);
+                s.engine.choose(pass.unwrap_or(0));
+            }
+            let mut mid_events = Vec::new();
+            for choice in [
+                side,         // seat 0: pool 3 -> 2, +3 votes (3-0)
+                side,         // seat 1: pool 30 -> 29, +2 votes (5-0)
+                Choice::Pass, // seat 2
+                side,         // seat 0: pool 2 -> 1, +3 votes (8-0)
+                Choice::Pass, // seat 1
+                Choice::Pass, // seat 2
+            ] {
+                pick_choice(&mut s, choice);
+                let _ = s.engine.run();
+                mid_events.extend(drain(&mut s, &mut viewer));
+            }
+            assert!(
+                !mid_events
+                    .iter()
+                    .any(|k| matches!(k, EventKind::ReferendumEnds { .. })),
+                "no mid-round ReferendumEnds (with_boon={with_boon}): {mid_events:?}"
+            );
+            // Caller burns last pool (1 -> 0) and self-ousts with 8-0 in favor.
+            pick_choice(&mut s, side);
+            let mut end_events = Vec::new();
+            if with_boon {
+                // Waiting on seat 2's Life Boon: still no ReferendumEnds.
+                let Step::Decision(req) = s.engine.run() else {
+                    panic!("expected Life Boon decision");
+                };
+                assert_eq!(req.seat, SeatId(2));
+                end_events.extend(drain(&mut s, &mut viewer));
+                assert!(
+                    !end_events
+                        .iter()
+                        .any(|k| matches!(k, EventKind::ReferendumEnds { .. })),
+                    "no ReferendumEnds while oust waits on Life Boon: {end_events:?}"
+                );
+                let pass = req
+                    .options
+                    .iter()
+                    .position(|o| *o == Choice::Pass)
+                    .expect("pass boon");
+                s.engine.choose(pass);
+            }
+            let _ = s.engine.run();
+            end_events.extend(drain(&mut s, &mut viewer));
+            let ref_ends: Vec<_> = end_events
+                .iter()
+                .enumerate()
+                .filter_map(|(i, k)| match k {
+                    EventKind::ReferendumEnds {
+                        outcome,
+                        votes_for,
+                        votes_against,
+                        action,
+                        ..
+                    } => Some((i, *outcome, *votes_for, *votes_against, action.is_some())),
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(
+                ref_ends.len(),
+                1,
+                "expected one ReferendumEnds (with_boon={with_boon}): {end_events:?}"
+            );
+            let (ref_idx, outcome, votes_for, votes_against, has_action) = ref_ends[0];
+            assert_eq!(
+                outcome,
+                ReferendumOutcome::Canceled,
+                "caller oust must emit canceled, not fails (with_boon={with_boon})"
+            );
+            // Deferred Life Boon: the effect finishes before the Boon is asked
+            // (rules-qa 118.4).
+            let expected_for = if with_boon { 11 } else { 8 };
+            assert_eq!((votes_for, votes_against), (expected_for, 0));
+            assert!(has_action, "ReferendumEnds carries the political action");
+            let act_idx = end_events
+                .iter()
+                .position(|k| {
+                    matches!(
+                        k,
+                        EventKind::ActionEnds {
+                            outcome: ActionOutcome::Ousted,
+                            ..
+                        }
+                    )
+                })
+                .expect("ActionEnds { outcome: Ousted }");
+            assert!(
+                ref_idx < act_idx,
+                "ReferendumEnds must precede ActionEnds: {end_events:?}"
+            );
+        }
+    }
 }
