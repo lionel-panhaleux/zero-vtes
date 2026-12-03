@@ -5,10 +5,12 @@
     classifyCompactOption,
     collectContextOmitNames,
     describeOption,
+    findCardByCopy,
     formatReferendumTerms,
     getBoardCardChoices,
     getInfluenceSlotActions,
     getResolvingCard,
+    resolveReferendumCardId,
     stripRedundantNames,
   } from '../../lib/game/interaction'
   import { computeBoardLayout } from '../../lib/game/layout'
@@ -121,22 +123,33 @@
   let resolvingCard = $derived.by(() => {
     const base = getResolvingCard(controller.decision, view, inter)
     if (!base) return null
-    const bleed = view.action?.bleed_target
-    const target = bleed === viewerSeat ? 'YOU' : seatLetter(bleed ?? 0)
+    const a = view.action
+    let targetLabel: string | null = null
+    let isTargetingViewer = false
+    if (a?.bleed_target != null) {
+      isTargetingViewer = a.bleed_target === viewerSeat
+      targetLabel = isTargetingViewer ? 'YOU' : seatLetter(a.bleed_target)
+    } else if (a?.target?.kind === 'seat') {
+      isTargetingViewer = a.target.seat === viewerSeat
+      targetLabel = isTargetingViewer ? 'YOU' : seatLetter(a.target.seat)
+    } else if (a?.target?.kind === 'card') {
+      const found = findCardByCopy(view, a.target.copy)
+      isTargetingViewer = found?.seat === viewerSeat
+      targetLabel = found?.name ?? `#${a.target.copy}`
+    }
     const seatNote =
-      view.action != null
-        ? bleed != null
-          ? `${seatLetter(view.action.seat)} → ${target}`
-          : seatLetter(view.action.seat)
+      a != null
+        ? targetLabel != null
+          ? `${seatLetter(a.seat)} → ${targetLabel}`
+          : seatLetter(a.seat)
         : view.referendum != null
           ? seatLetter(view.referendum.caller)
           : null
-    const isBleedingViewer = bleed === viewerSeat
     return {
       ...base,
       name: cardDisplayName(base.id),
       seatNote,
-      isBleedingViewer,
+      isTargetingViewer,
     }
   })
 
@@ -147,7 +160,7 @@
   let resolvingTerms = $derived(
     view.referendum != null &&
       (resolvingCard?.tag === 'VOTE' ||
-        resolvingCard?.id === view.referendum.card)
+        resolvingCard?.id === resolveReferendumCardId(view))
       ? formatReferendumTerms(view.referendum, view, viewerSeat)
       : [],
   )
@@ -252,11 +265,15 @@
       {#if controller.actionCards.length > 0}
         <div class="action-played-tray">
           {#each controller.actionCards as played (played.key)}
-            <div class="played-mini-shell">
+            <div class="played-mini-shell" class:is-canceled={played.canceled}>
               <span class="played-mini-seat">{seatLetter(played.seat)}</span>
+              {#if played.canceled}
+                <span class="played-canceled-tag">CANCELED</span>
+              {/if}
               <Card
                 cardId={played.cardId}
                 width={74}
+                dimmed={Boolean(played.canceled)}
                 onmouseenter={() => {
                   controller.hovered = { cardId: played.cardId }
                 }}
@@ -274,7 +291,7 @@
         <div class="resolving-head">
           <span class="resolving-tag">{resolvingCard.tag}</span>
           {#if resolvingCard.seatNote}
-            <span class="resolving-seat" class:seat-alert={resolvingCard.isBleedingViewer}>
+            <span class="resolving-seat" class:seat-alert={resolvingCard.isTargetingViewer}>
               {resolvingCard.seatNote}
             </span>
           {/if}
@@ -294,7 +311,13 @@
           <div class="resolving-terms">
             <span class="resolving-terms-k">Terms:</span>
             {#each resolvingTerms as term}
-              <span class="resolving-term" class:term-alert={term.alert}>
+              <span
+                class="resolving-term"
+                class:term-target={term.tone === 'target'}
+                class:term-alloc={term.tone === 'alloc'}
+                class:term-card={term.tone === 'card'}
+                class:term-alert={term.alert}
+              >
                 {term.label}
               </span>
             {/each}
@@ -689,6 +712,28 @@
     box-shadow: 0 6px 18px rgba(0, 0, 0, 0.78);
   }
 
+  .played-mini-shell.is-canceled {
+    border-color: var(--crimson-bright);
+  }
+
+  .played-canceled-tag {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%) rotate(-10deg);
+    z-index: 6;
+    padding: 1px 5px;
+    border-radius: 3px;
+    background: rgba(168, 28, 40, 0.94);
+    border: 1px solid rgba(255, 190, 196, 0.85);
+    color: #fff;
+    font-size: 8.5px;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    pointer-events: none;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.75);
+  }
+
   .played-mini-seat {
     position: absolute;
     top: -6px;
@@ -776,6 +821,24 @@
     background: var(--bg-elevated);
     border: 1px solid var(--border-strong);
     color: var(--ink-primary);
+  }
+
+  .resolving-term.term-target {
+    background: rgba(205, 102, 36, 0.32);
+    border-color: rgba(240, 148, 86, 0.88);
+    color: #ffe8d6;
+  }
+
+  .resolving-term.term-alloc {
+    background: rgba(34, 128, 92, 0.34);
+    border-color: rgba(102, 206, 162, 0.85);
+    color: #dcfff0;
+  }
+
+  .resolving-term.term-card {
+    background: rgba(124, 96, 178, 0.34);
+    border-color: rgba(182, 154, 232, 0.82);
+    color: #f0e8ff;
   }
 
   .resolving-term.term-alert {

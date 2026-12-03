@@ -38,7 +38,13 @@ export type PromptStepKind =
   | 'search'
   | 'choices'
 
-export type CardRim = 'none' | 'usable' | 'block' | 'staged' | 'candidate'
+export type CardRim =
+  | 'none'
+  | 'usable'
+  | 'block'
+  | 'staged'
+  | 'candidate'
+  | 'target'
 
 export type PillTone = 'default' | 'to-pool' | 'to-blood'
 
@@ -74,6 +80,7 @@ export interface InteractionHighlights {
   stagedHandIdx: number | null
   stagedCopy: number | null
   stagedSlot: string | null
+  sourceCopy: number | null
   hasStage: boolean
   step: PromptStepKind
   remaining: OptionView[]
@@ -260,7 +267,11 @@ function optionMatchesStage(
   return true
 }
 
-function findCardByCopy(view: TableView | null, copy: number | null | undefined): {
+export function findCardByCopy(
+  view: TableView | null,
+  copy: number | null | undefined,
+): {
+  id: number | null
   name: string
   seat: number | null
 } | null {
@@ -269,24 +280,65 @@ function findCardByCopy(view: TableView | null, copy: number | null | undefined)
     for (const m of [...s.ready, ...s.torpor, ...(s.incapacitated ?? [])]) {
       if (m.card.copy === copy) {
         const suffix = m.card.numbered && m.card.numbered > 1 ? ` (${m.card.numbered})` : ''
-        return { name: `${m.name}${suffix}`, seat: s.seat }
+        return { id: m.card.id ?? null, name: `${m.name}${suffix}`, seat: s.seat }
       }
       for (const c of m.cards) {
         if (c.card.copy === copy) {
-          return { name: cardDisplayName(c.card.id), seat: s.seat }
+          return {
+            id: c.card.id ?? null,
+            name: cardDisplayName(c.card.id),
+            seat: s.seat,
+          }
         }
       }
     }
     for (const c of s.in_play) {
       if (c.card.copy === copy) {
-        return { name: cardDisplayName(c.card.id), seat: s.seat }
+        return {
+          id: c.card.id ?? null,
+          name: cardDisplayName(c.card.id),
+          seat: s.seat,
+        }
       }
     }
     for (const u of s.uncontrolled) {
       if (u.card.copy === copy) {
-        return { name: cardDisplayName(u.card.id, 'Uncontrolled'), seat: s.seat }
+        return {
+          id: u.card.id ?? null,
+          name: cardDisplayName(u.card.id, 'Uncontrolled'),
+          seat: s.seat,
+        }
       }
     }
+  }
+  return null
+}
+
+export function resolveActionCardId(view: TableView | null): number | null {
+  if (!view?.action) return null
+  if (view.action.card?.id != null) return view.action.card.id
+  if (view.action.source != null) {
+    return findCardByCopy(view, view.action.source)?.id ?? null
+  }
+  return null
+}
+
+export function resolveActionLabel(view: TableView | null): string {
+  if (!view?.action) return ''
+  if (view.action.card?.id != null) return cardDisplayName(view.action.card.id)
+  if (view.action.source != null) {
+    const src = findCardByCopy(view, view.action.source)
+    if (src) return src.name
+  }
+  return formatActionKind(view.action.kind)
+}
+
+export function resolveReferendumCardId(view: TableView | null): number | null {
+  if (!view?.referendum) return null
+  if (view.referendum.card != null) return view.referendum.card
+  // Blood hunts run while their parent action (diablerie/bleed) is active.
+  if (view.action?.kind === 'political' && view.referendum.calling != null) {
+    return resolveActionCardId(view)
   }
   return null
 }
@@ -352,10 +404,13 @@ export function stripRedundantNames(
   return capitalizeFirst(out)
 }
 
+export type CombatPressState = 'none' | 'continue' | 'canceled'
+
 export function classifyCompactOption(
   rawText: string,
   opt: OptionView,
   omitNames: readonly (string | null | undefined)[] = [],
+  combatPressState: CombatPressState = 'none',
 ): { label: string; tone: PillTone } {
   const cleaned = rawText.replace(/\s*\[[A-Za-z]{3}\]/g, '').trim()
   const lower = cleaned.toLowerCase()
@@ -400,7 +455,11 @@ export function classifyCompactOption(
     return { label: 'Maneuver', tone: 'to-blood' }
   }
   if (opt.kind === 'use_press') {
-    return { label: 'Press', tone: 'to-blood' }
+    return {
+      label:
+        combatPressState === 'continue' ? 'Press to End' : 'Press to Continue',
+      tone: combatPressState === 'continue' ? 'to-pool' : 'to-blood',
+    }
   }
   if (opt.kind === 'use_prevent') {
     const n = opt.amount ?? opt.effects?.find((e) => e.n != null)?.n ?? 1
@@ -420,15 +479,40 @@ export function classifyCompactOption(
   }
   if (opt.kind === 'transfer') return { label: '+1 Blood', tone: 'to-blood' }
   if (opt.kind === 'withdraw') return { label: '-1 Blood', tone: 'to-pool' }
-  if (opt.kind === 'set_x' && !cleaned && opt.amount != null) {
-    return { label: `X = ${opt.amount}`, tone: 'default' }
+  if (opt.kind === 'set_x') {
+    if (!cleaned && opt.amount != null) {
+      return { label: `X = ${opt.amount}`, tone: 'default' }
+    }
+    const bloodTarget = /^(\d+\s+blood)\s+(?:from|on)\s+(.+)$/i.exec(cleaned)
+    if (bloodTarget) {
+      const targetName = bloodTarget[2]!.trim().toLowerCase()
+      if (omitNames.some((n) => n?.trim().toLowerCase() === targetName)) {
+        return { label: bloodTarget[1]!, tone: 'default' }
+      }
+    }
   }
   if (opt.favor != null) {
     return formatVoteOption(opt, omitNames)
   }
 
-  const short =
+  let short =
     omitNames.length > 0 ? stripRedundantNames(cleaned, omitNames) : cleaned
+  if (opt.kind === 'use_ability' && opt.target != null) {
+    // Rewrite "<target>: <effect>" from "Use <card> on <target>: <effect>".
+    const targetColon = /^([^:]+):\s*(.+)$/.exec(short)
+    if (targetColon) {
+      const left = targetColon[1]!.trim()
+      const right = targetColon[2]!.trim()
+      const isUncontrolledPlaceholder = /^uncontrolled\b/i.test(left)
+      const isOmitted = omitNames.some(
+        (n) => n?.trim().toLowerCase() === left.toLowerCase(),
+      )
+      short =
+        isOmitted || isUncontrolledPlaceholder
+          ? capitalizeFirst(right)
+          : `${capitalizeFirst(right)} (${left})`
+    }
+  }
   const fallback = opt.kind === 'use_ability' ? 'Use ability' : cleaned
   return { label: short || fallback, tone: 'default' }
 }
@@ -468,6 +552,8 @@ function formatModePill(
   opt: OptionView,
   includeCardName: boolean,
   omitNames: readonly (string | null | undefined)[],
+  hasDisciplineMode: boolean,
+  grouped: boolean,
 ): { label: string; tone: PillTone } {
   const cardName = opt.card?.id != null ? cardDisplayName(opt.card.id) : null
   const cardPrefix = includeCardName && cardName ? `${cardName}: ` : ''
@@ -481,7 +567,26 @@ function formatModePill(
   }
   if (opt.kind === 'use_ability') {
     if (opt.text) {
-      const compact = classifyCompactOption(opt.text, opt, pillOmit)
+      let abilityText = opt.text
+      if (grouped) {
+        // Strip card prefix first so colon-named cards don't split on ": ".
+        const withoutCard = cardName
+          ? stripRedundantNames(abilityText, [cardName])
+          : abilityText
+        const onTarget = /^Use\s+.+?\s+on\s+[^:]+:\s*(.+)$/i.exec(withoutCard)
+        if (onTarget) {
+          abilityText = onTarget[1]!.trim()
+        } else {
+          const colonIdx = withoutCard.indexOf(': ')
+          if (
+            colonIdx > 0 &&
+            (withoutCard !== abilityText || !/^Use\s+/i.test(withoutCard))
+          ) {
+            abilityText = withoutCard.slice(colonIdx + 2).trim()
+          }
+        }
+      }
+      const compact = classifyCompactOption(abilityText, opt, pillOmit)
       const needsPrefix =
         includeCardName &&
         cardName != null &&
@@ -520,6 +625,9 @@ function formatModePill(
     return { label: 'Influence Out', tone: 'to-blood' }
   }
   if (opt.kind === 'merge') return { label: 'Merge', tone: 'default' }
+  if (opt.kind === 'discard' && !includeCardName) {
+    return { label: 'Discard', tone: 'to-pool' }
+  }
   if (!mode) {
     if (opt.text) return classifyCompactOption(opt.text, opt, omitNames)
     return {
@@ -538,7 +646,7 @@ function formatModePill(
         .join(' '),
     )
   } else if (parts.length === 0) {
-    parts.push('Basic')
+    parts.push(hasDisciplineMode ? 'Basic' : 'Play')
   }
   if (mode.apart && mode.apart.length > 0) {
     const first = mode.apart[0]!
@@ -679,6 +787,9 @@ function buildModePills(
     list.push(opt)
     map.set(sig, list)
   }
+  const hasDisciplineMode = options.some(
+    (o) => (o.mode?.disciplines?.length ?? 0) > 0,
+  )
   const pills: ModePill[] = []
   for (const [key, group] of map.entries()) {
     const first = group[0]!
@@ -686,7 +797,25 @@ function buildModePills(
       stage.cardCopy != null && first.card?.copy === stage.cardCopy
     const includeCardName =
       !stagedOnHandCard && !sameBoardCard && distinctCardIds.size > 1
-    const fmt = formatModePill(first.mode, first, includeCardName, omitNames)
+    const groupOmit = [...omitNames]
+    if (group.length > 1) {
+      if (first.target?.kind === 'card') {
+        const tgt = findCardByCopy(view, first.target.copy)?.name
+        if (tgt) groupOmit.push(tgt)
+      }
+      if (first.minion != null) {
+        const mn = findCardByCopy(view, first.minion)?.name
+        if (mn) groupOmit.push(mn)
+      }
+    }
+    const fmt = formatModePill(
+      first.mode,
+      first,
+      includeCardName,
+      groupOmit,
+      hasDisciplineMode,
+      group.length > 1,
+    )
     pills.push({
       key,
       label: fmt.label,
@@ -730,6 +859,7 @@ export function computeInteraction(
       stagedHandIdx: null,
       stagedCopy: null,
       stagedSlot: null,
+      sourceCopy: null,
       hasStage: false,
       step: 'none',
       remaining: [],
@@ -850,6 +980,7 @@ export function computeInteraction(
       stagedHandIdx: null,
       stagedCopy: null,
       stagedSlot: null,
+      sourceCopy: null,
       hasStage: false,
       step: 'name_card',
       remaining: nonPass,
@@ -876,6 +1007,7 @@ export function computeInteraction(
       stagedHandIdx: null,
       stagedCopy: null,
       stagedSlot: null,
+      sourceCopy: null,
       hasStage: false,
       step: 'search',
       remaining: nonPass,
@@ -893,6 +1025,12 @@ export function computeInteraction(
       )
     : nonPass
 
+  const sourceCopy =
+    decision.source?.copy != null &&
+    (!hasView || renderedCopies.has(decision.source.copy))
+      ? decision.source.copy
+      : null
+
   if (!hasStage) {
     return {
       usableHandIds,
@@ -908,6 +1046,7 @@ export function computeInteraction(
       stagedHandIdx: null,
       stagedCopy: null,
       stagedSlot: null,
+      sourceCopy,
       hasStage: false,
       step:
         globalOptions.length > 0 &&
@@ -1023,6 +1162,7 @@ export function computeInteraction(
     stagedHandIdx: stage.anchorHandIdx ?? null,
     stagedCopy: stage.anchorCopy ?? stage.cardCopy ?? stage.actorCopy ?? null,
     stagedSlot: stage.slot ? slotKey(stage.slot) : null,
+    sourceCopy,
     hasStage,
     step,
     remaining,
@@ -1248,8 +1388,8 @@ export function getResolvingCard(
   inter: InteractionHighlights,
 ): ResolvingCardSource | null {
   const srcId = decision?.source?.id ?? null
-  const refId = view?.referendum?.card ?? null
-  const actId = view?.action?.card?.id ?? null
+  const refId = resolveReferendumCardId(view)
+  const actId = resolveActionCardId(view)
   const stagedId = inter.stagedHandId ?? null
   const id = srcId ?? refId ?? actId ?? stagedId
   if (id == null) return null
@@ -1319,12 +1459,22 @@ export function getBoardCardChoices(
   const combatShown = new Set(
     getCombatDirectChoices(decision, view, inter).map((o) => o.index),
   )
+  const isResolvingMix =
+    decision.source?.id != null &&
+    inter.step === 'none' &&
+    (inter.globalOptions.length > 0 ||
+      decision.window === 'rider_terms' ||
+      decision.window === 'resolution_choice')
   const list =
     inter.step === 'choices'
       ? inter.remaining
-      : inter.globalOptions.length > 0 && inter.step === 'none'
-        ? inter.globalOptions
-        : []
+      : isResolvingMix
+        ? decision.options.filter(
+            (o) => o.kind !== 'pass' && o.kind !== 'name_card',
+          )
+        : inter.globalOptions.length > 0 && inter.step === 'none'
+          ? inter.globalOptions
+          : []
   const filtered =
     combatShown.size > 0
       ? list.filter((o) => !combatShown.has(o.index))
@@ -1345,7 +1495,11 @@ export interface ActionPlayedCard {
   key: number
   cardId: number
   seat: number
+  canceled?: boolean
+  sticky?: boolean
 }
+
+let nextStickyKey = -1
 
 const ACTION_PLAY_WINDOWS = new Set<string>([
   'action_as_announced',
@@ -1366,16 +1520,25 @@ export function updateActionCards(
   prev: readonly ActionPlayedCard[],
   events: readonly Event[],
   viewAfter: TableView | null,
+  selfSeat: number | null = null,
 ): ActionPlayedCard[] {
   let next = [...prev]
   for (const ev of events) {
-    if (
-      ev.kind === 'action_starts' ||
-      ev.kind === 'action_ends' ||
-      ev.kind === 'turn'
-    ) {
+    if (ev.kind === 'action_starts' || ev.kind === 'turn' || ev.kind === 'undone') {
       next = []
       continue
+    }
+    if (ev.kind === 'action_ends') {
+      next = next.filter((c) => c.sticky)
+      continue
+    }
+    if (
+      ev.kind === 'decided' &&
+      selfSeat != null &&
+      ev.seat === selfSeat &&
+      ev.choice.kind !== 'pass'
+    ) {
+      next = next.filter((c) => !c.sticky)
     }
     if (
       ev.kind === 'decided' &&
@@ -1383,12 +1546,36 @@ export function updateActionCards(
       ev.choice.card?.id != null &&
       (ACTION_PLAY_WINDOWS.has(ev.window) || ev.window.startsWith('combat_'))
     ) {
+      const sticky = ev.window === 'card_as_played'
       next.push({
         key: ev.decision,
         cardId: ev.choice.card.id,
         seat: ev.seat,
+        ...(sticky ? { sticky: true } : {}),
       })
       if (next.length > 4) next = next.slice(-4)
+      continue
+    }
+    if (ev.kind === 'canceled' && ev.card?.id != null) {
+      const existingIdx = next.findIndex(
+        (c) => c.cardId === ev.card.id && c.seat === ev.seat && !c.canceled,
+      )
+      if (existingIdx >= 0) {
+        next[existingIdx] = {
+          ...next[existingIdx]!,
+          canceled: true,
+          sticky: true,
+        }
+      } else {
+        next.push({
+          key: nextStickyKey--,
+          cardId: ev.card.id,
+          seat: ev.seat,
+          canceled: true,
+          sticky: true,
+        })
+        if (next.length > 4) next = next.slice(-4)
+      }
     }
   }
   if (
@@ -1397,9 +1584,49 @@ export function updateActionCards(
     !viewAfter.combat &&
     !viewAfter.referendum
   ) {
-    return []
+    return next.filter((c) => c.sticky)
   }
   return next
+}
+
+export function isCombatPressChoice(
+  window: string,
+  choice: OptionView,
+): boolean {
+  if (choice.kind === 'use_press') return true
+  if (
+    window === 'combat_press' &&
+    (choice.kind === 'play' || choice.kind === 'use_ability') &&
+    choice.effects?.some((e) => e.kind === 'press')
+  ) {
+    return true
+  }
+  return false
+}
+
+export function updateCombatPressState(
+  prev: CombatPressState,
+  events: readonly Event[],
+  viewAfter: TableView | null,
+): CombatPressState {
+  let state = prev
+  for (const ev of events) {
+    if (
+      ev.kind === 'combat_begins' ||
+      ev.kind === 'strikes' ||
+      ev.kind === 'combat_ends' ||
+      ev.kind === 'undone'
+    ) {
+      state = 'none'
+    } else if (
+      ev.kind === 'decided' &&
+      isCombatPressChoice(ev.window, ev.choice)
+    ) {
+      state = state === 'continue' ? 'canceled' : 'continue'
+    }
+  }
+  if (viewAfter && !viewAfter.combat) return 'none'
+  return state
 }
 
 export function collectContextOmitNames(
@@ -1412,6 +1639,28 @@ export function collectContextOmitNames(
     names.push(cardDisplayName(decision.source.id))
   }
   if (!view) return names
+  if (decision?.about?.minion != null) {
+    const aboutMinion = findCardByCopy(view, decision.about.minion)?.name
+    if (aboutMinion) names.push(aboutMinion)
+  }
+  if (decision?.about?.card?.copy != null) {
+    const aboutCard = findCardByCopy(view, decision.about.card.copy)?.name
+    if (aboutCard) names.push(aboutCard)
+  }
+  if (decision) {
+    const setXOpts = decision.options.filter((o) => o.kind === 'set_x')
+    if (setXOpts.length > 0) {
+      const copies = new Set<number>()
+      for (const o of setXOpts) {
+        const c = o.effects?.find((e) => e.copy != null)?.copy
+        if (c != null) copies.add(c)
+      }
+      if (copies.size === 1) {
+        const only = findCardByCopy(view, [...copies][0])?.name
+        if (only) names.push(only)
+      }
+    }
+  }
   if (view.action?.acting != null) {
     const acting = findCardByCopy(view, view.action.acting)?.name
     if (acting) names.push(acting)
@@ -1439,6 +1688,7 @@ export function collectContextOmitNames(
 
 export interface ReferendumTermChip {
   label: string
+  tone: 'target' | 'alloc' | 'card' | 'neutral'
   alert: boolean
 }
 
@@ -1450,31 +1700,40 @@ export function formatReferendumTerms(
   if (!ref?.terms) return []
   const { allocated, seats, cards, clan } = ref.terms
   const chips: ReferendumTermChip[] = []
-
-  if (allocated && allocated.length > 0) {
-    for (const entry of allocated) {
-      if (entry.points <= 0) continue
-      if (entry.to.kind === 'seat') {
-        const isViewer = entry.to.seat === viewerSeat
-        const who = isViewer ? 'YOU' : `Seat ${seatLetter(entry.to.seat)}`
-        chips.push({ label: `${who}: ${entry.points}`, alert: isViewer })
-      } else {
-        const found = findCardByCopy(view, entry.to.copy)
-        const who = found?.name ?? `#${entry.to.copy}`
-        chips.push({
-          label: `${who}: ${entry.points}`,
-          alert: found?.seat === viewerSeat,
-        })
-      }
-    }
-  }
+  const positiveAlloc = (allocated ?? []).filter((e) => e.points > 0)
+  const hasSeats = (seats?.length ?? 0) > 0
+  const hasBothSeatsAndAlloc = hasSeats && positiveAlloc.length > 0
 
   if (seats && seats.length > 0) {
     for (const seat of seats) {
       const isViewer = seat === viewerSeat
+      const who = isViewer ? 'YOU' : `Seat ${seatLetter(seat)}`
       chips.push({
-        label: isViewer ? 'YOU' : `Seat ${seatLetter(seat)}`,
+        label: hasBothSeatsAndAlloc ? `Target: ${who}` : who,
+        tone: 'target',
         alert: isViewer,
+      })
+    }
+  }
+
+  for (const entry of positiveAlloc) {
+    if (entry.to.kind === 'seat') {
+      const isViewer = entry.to.seat === viewerSeat
+      const who = isViewer ? 'YOU' : `Seat ${seatLetter(entry.to.seat)}`
+      chips.push({
+        label: hasBothSeatsAndAlloc
+          ? `Gain: ${who} +${entry.points}`
+          : `${who}: ${entry.points}`,
+        tone: 'alloc',
+        alert: isViewer,
+      })
+    } else {
+      const found = findCardByCopy(view, entry.to.copy)
+      const who = found?.name ?? `#${entry.to.copy}`
+      chips.push({
+        label: `${who}: ${entry.points}`,
+        tone: 'alloc',
+        alert: found?.seat === viewerSeat,
       })
     }
   }
@@ -1484,13 +1743,39 @@ export function formatReferendumTerms(
       const found = findCardByCopy(view, copy)
       chips.push({
         label: found?.name ?? `#${copy}`,
+        tone: 'card',
         alert: found?.seat === viewerSeat,
       })
     }
   }
 
   if (clan) {
-    chips.push({ label: formatClanId(clan), alert: false })
+    chips.push({ label: formatClanId(clan), tone: 'neutral', alert: false })
+  }
+
+  // Ability referendums (e.g. Fee Stake) carry their target on action.target.
+  if (
+    chips.length === 0 &&
+    ref.calling != null &&
+    view?.action?.kind === 'political' &&
+    view.action.target
+  ) {
+    const t = view.action.target
+    if (t.kind === 'seat') {
+      const isViewer = t.seat === viewerSeat
+      chips.push({
+        label: isViewer ? 'Target: YOU' : `Target: Seat ${seatLetter(t.seat)}`,
+        tone: 'target',
+        alert: isViewer,
+      })
+    } else {
+      const found = findCardByCopy(view, t.copy)
+      chips.push({
+        label: found?.name ?? `#${t.copy}`,
+        tone: 'card',
+        alert: found?.seat === viewerSeat,
+      })
+    }
   }
 
   return chips

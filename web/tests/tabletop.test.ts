@@ -9,6 +9,7 @@ import {
   clickBoardCopy,
   clickHandCard,
   clickUncontrolledSlot,
+  collectContextOmitNames,
   computeInteraction,
   dropCardOnCopy,
   formatCombatWindow,
@@ -16,16 +17,21 @@ import {
   getBoardCardChoices,
   getCombatDirectChoices,
   getInfluenceSlotActions,
+  getResolvingCard,
   modeSignature,
+  resolveActionLabel,
+  resolveReferendumCardId,
   selectModePill,
   slotKey,
   stripRedundantNames,
   updateActionCards,
+  updateCombatPressState,
 } from '../src/lib/game/interaction'
 import { computeBoardLayout, groupPermanents, HAND_DOCK_TOP_PAD } from '../src/lib/game/layout'
 import {
   appendEventsToLog,
   formatEventsToLog,
+  indexTableViewCopies,
   paceDelayForEvents,
   tokenizeTextWithDiscs,
 } from '../src/lib/game/log'
@@ -686,7 +692,7 @@ describe('engine log formatting and deckbuilder link detection', () => {
     ).toBe('Maneuver → Long')
     expect(
       classifyCompactOption(direct[1]!.text!, direct[1]!).label,
-    ).toBe('Press')
+    ).toBe('Press to Continue')
     expect(getBoardCardChoices(combatDec, combatView, inter)).toEqual([])
   })
 
@@ -715,11 +721,11 @@ describe('engine log formatting and deckbuilder link detection', () => {
       2,
     )
     expect(refTerms).toEqual([
-      { label: 'YOU: 2', alert: true },
-      { label: 'Seat D: 2', alert: false },
-      { label: 'YOU', alert: true },
-      { label: fanchon.name, alert: true },
-      { label: 'Banu Haqim', alert: false },
+      { label: 'Target: YOU', tone: 'target', alert: true },
+      { label: 'Gain: YOU +2', tone: 'alloc', alert: true },
+      { label: 'Gain: Seat D +2', tone: 'alloc', alert: false },
+      { label: fanchon.name, tone: 'card', alert: true },
+      { label: 'Banu Haqim', tone: 'neutral', alert: false },
     ])
 
     expect(
@@ -866,5 +872,406 @@ describe('engine log formatting and deckbuilder link detection', () => {
     )
     expect(cleared).toEqual([])
     expect(updateActionCards(played, [], fx.view)).toEqual([])
+  })
+
+  it('handles pass-6 feedback: play vs basic, Dreams/Villein copy, source/target resolution, sticky cancels, Blood Trade merge, press state, and rider_terms', () => {
+    const fx = buildFivePlayerChaosFixture()
+    const selfSeat = fx.view.seats[2]!
+    const m1 = selfSeat.ready[0]!
+    const m2 = fx.view.seats[3]!.ready[0]!
+    const inPlayCard = selfSeat.in_play[0]!
+    const inPlayCopy = inPlayCard.card.copy!
+
+    const eventDec = {
+      ...fx.decision!,
+      options: [
+        { index: 0, kind: 'pass' as const },
+        {
+          index: 1,
+          kind: 'play' as const,
+          card: { id: CARD_IDS.absimiliardsArmy },
+          mode: { index: 0, line: 0 },
+        },
+        {
+          index: 2,
+          kind: 'discard' as const,
+          card: { id: CARD_IDS.absimiliardsArmy },
+          text: "Discard Absimiliard's Army",
+        },
+      ],
+    }
+    const evStaged = computeInteraction(eventDec, fx.view, {
+      cardId: CARD_IDS.absimiliardsArmy,
+      anchorHandId: CARD_IDS.absimiliardsArmy,
+    })
+    expect(evStaged.modePills.map((p) => p.label)).toEqual([
+      'Play',
+      'Discard',
+    ])
+
+    const unc0 = selfSeat.uncontrolled[0]!
+    const unc1 = selfSeat.uncontrolled[1]!
+    const dreamsDec = {
+      ...fx.decision!,
+      options: [
+        { index: 0, kind: 'pass' as const },
+        {
+          index: 1,
+          kind: 'use_ability' as const,
+          card: { id: CARD_IDS.dreams, copy: inPlayCopy },
+          ability: 0,
+          text: 'Use Dreams of the Sphinx: +2 hand size',
+        },
+        {
+          index: 2,
+          kind: 'use_ability' as const,
+          card: { id: CARD_IDS.dreams, copy: inPlayCopy },
+          ability: 2,
+          target: { kind: 'card' as const, copy: unc0.card.copy! },
+          slot: { seat: 2, slot: 0 },
+          text: 'Use Dreams of the Sphinx on Anarch Convert: 1 blood to uncontrolled',
+        },
+        {
+          index: 3,
+          kind: 'use_ability' as const,
+          card: { id: CARD_IDS.dreams, copy: inPlayCopy },
+          ability: 2,
+          target: { kind: 'card' as const, copy: unc1.card.copy! },
+          slot: { seat: 2, slot: 1 },
+          text: 'Use Dreams of the Sphinx on Uncontrolled: 1 blood to uncontrolled',
+        },
+      ],
+    }
+    const dreamsInter = computeInteraction(dreamsDec, fx.view, {
+      cardCopy: inPlayCopy,
+      anchorCopy: inPlayCopy,
+    })
+    expect(dreamsInter.modePills.map((p) => p.label)).toContain(
+      '1 blood to uncontrolled',
+    )
+
+    const colonDec = {
+      ...fx.decision!,
+      options: [
+        { index: 0, kind: 'pass' as const },
+        {
+          index: 1,
+          kind: 'use_ability' as const,
+          card: { id: 100713, copy: inPlayCopy },
+          ability: 0,
+          target: { kind: 'card' as const, copy: m1.card.copy! },
+          text: `Use Fee Stake: Corte on ${m1.name}: Call referendum`,
+        },
+        {
+          index: 2,
+          kind: 'use_ability' as const,
+          card: { id: 100713, copy: inPlayCopy },
+          ability: 0,
+          target: { kind: 'card' as const, copy: m2.card.copy! },
+          text: `Use Fee Stake: Corte on ${m2.name}: Call referendum`,
+        },
+      ],
+    }
+    const colonInter = computeInteraction(colonDec, fx.view, {
+      cardCopy: inPlayCopy,
+      anchorCopy: inPlayCopy,
+    })
+    expect(colonInter.modePills).toHaveLength(0)
+    expect(colonInter.step).toBe('target')
+    const colonMulti = {
+      ...colonDec,
+      options: [
+        ...colonDec.options,
+        {
+          index: 3,
+          kind: 'use_ability' as const,
+          card: { id: 100713, copy: inPlayCopy },
+          ability: 1,
+          text: 'Use Fee Stake: Corte: Other ability',
+        },
+      ],
+    }
+    const colonMultiInter = computeInteraction(colonMulti, fx.view, {
+      cardCopy: inPlayCopy,
+      anchorCopy: inPlayCopy,
+    })
+    expect(colonMultiInter.modePills[0]?.label).toBe('Call referendum')
+
+    const villeinDec = {
+      ...fx.decision!,
+      window: 'play_terms' as const,
+      source: { id: CARD_IDS.villein },
+      options: [
+        {
+          index: 0,
+          kind: 'set_x' as const,
+          amount: 2,
+          text: `2 blood from ${m1.name}`,
+          effects: [{ kind: 'blood' as const, n: -2, copy: m1.card.copy! }],
+        },
+        {
+          index: 1,
+          kind: 'set_x' as const,
+          amount: 3,
+          text: `3 blood from ${m1.name}`,
+          effects: [{ kind: 'blood' as const, n: -3, copy: m1.card.copy! }],
+        },
+      ],
+    }
+    const vOmit = collectContextOmitNames(villeinDec, fx.view, 2)
+    expect(
+      classifyCompactOption(
+        villeinDec.options[0]!.text!,
+        villeinDec.options[0]!,
+        vOmit,
+      ).label,
+    ).toBe('2 blood')
+
+    // Parity Shift terms distinguish Target seat vs Gain allocation.
+    const parityTerms = formatReferendumTerms(
+      {
+        caller: 3,
+        card: CARD_IDS.parityShift,
+        step: 'polling',
+        votes_for: 1,
+        votes_against: 0,
+        votes: [],
+        terms: {
+          seats: [0],
+          allocated: [{ to: { kind: 'seat', seat: 3 }, points: 3 }],
+        },
+      },
+      fx.view,
+      1,
+    )
+    expect(parityTerms).toEqual([
+      { label: 'Target: Seat A', tone: 'target', alert: false },
+      { label: 'Gain: Seat D +3', tone: 'alloc', alert: false },
+    ])
+
+    const srcActionView = {
+      ...fx.view,
+      action: {
+        seat: 2,
+        acting: m1.card.copy!,
+        kind: 'political' as const,
+        step: 'resolved' as const,
+        source: inPlayCopy,
+        target: { kind: 'card' as const, copy: m2.card.copy! },
+        stealth: 0,
+      },
+      referendum: {
+        caller: 2,
+        calling: m1.card.copy!,
+        step: 'polling' as const,
+        votes_for: 0,
+        votes_against: 0,
+        votes: [],
+        terms: {},
+      },
+    }
+    expect(resolveReferendumCardId(srcActionView)).toBe(inPlayCard.card.id)
+    expect(resolveActionLabel(srcActionView)).not.toBe('Political Action')
+    expect(
+      getResolvingCard(null, srcActionView, computeInteraction(null, srcActionView, {})),
+    ).toEqual({ id: inPlayCard.card.id!, tag: 'VOTE' })
+    expect(
+      formatReferendumTerms(srcActionView.referendum, srcActionView, 2),
+    ).toEqual([{ label: m2.name, tone: 'card', alert: false }])
+
+    const bloodHuntView = {
+      ...fx.view,
+      action: {
+        seat: 2,
+        acting: m1.card.copy!,
+        kind: 'diablerie' as const,
+        step: 'diablerie' as const,
+        source: inPlayCopy,
+        target: { kind: 'card' as const, copy: m2.card.copy! },
+        stealth: 0,
+      },
+      referendum: {
+        caller: 2,
+        calling: null,
+        step: 'polling' as const,
+        votes_for: 0,
+        votes_against: 0,
+        votes: [],
+        terms: {},
+      },
+    }
+    expect(resolveReferendumCardId(bloodHuntView)).toBeNull()
+    expect(
+      formatReferendumTerms(bloodHuntView.referendum, bloodHuntView, 2),
+    ).toEqual([])
+
+    const anteDec = {
+      ...fx.decision!,
+      window: 'rider_terms' as const,
+      source: { id: inPlayCard.card.id!, copy: inPlayCopy },
+      options: [
+        { index: 0, kind: 'burn_pool' as const, text: 'Burn 1 pool' },
+        {
+          index: 1,
+          kind: 'choose_minion' as const,
+          minion: m1.card.copy!,
+          text: `Burn ${m1.name} to burn Antediluvian Awakening`,
+        },
+      ],
+    }
+    const anteInter = computeInteraction(anteDec, fx.view, {})
+    expect(anteInter.sourceCopy).toBe(inPlayCopy)
+    expect(
+      getBoardCardChoices(anteDec, fx.view, anteInter).map((o) => o.index),
+    ).toEqual([0, 1])
+
+    const canceledTray = updateActionCards(
+      [],
+      [
+        {
+          kind: 'decided',
+          decision: 14,
+          window: 'card_as_played',
+          seat: 0,
+          choice: { index: 1, kind: 'play', card: { id: CARD_IDS.deflection } },
+        },
+        {
+          kind: 'canceled',
+          seat: 2,
+          card: { id: CARD_IDS.dreams },
+        },
+      ],
+      fx.view,
+      2,
+    )
+    expect(canceledTray).toHaveLength(2)
+    expect(canceledTray[1]!.canceled).toBe(true)
+    const afterHumanAct = updateActionCards(
+      canceledTray,
+      [
+        {
+          kind: 'decided',
+          decision: 15,
+          window: 'influence_transfers',
+          seat: 2,
+          choice: { index: 1, kind: 'transfer', slot: { seat: 2, slot: 0 } },
+        },
+      ],
+      fx.view,
+      2,
+    )
+    expect(afterHumanAct).toEqual([])
+
+    const dir = new Map()
+    indexTableViewCopies(dir, fx.view)
+    const bloodLog = appendEventsToLog(
+      [],
+      [
+        {
+          kind: 'blood',
+          minion: m1.card.copy!,
+          delta: -1,
+          blood: 4,
+          cause: { kind: 'effect', card: { id: CARD_IDS.dreams } },
+        },
+        {
+          kind: 'blood',
+          minion: m2.card.copy!,
+          delta: 1,
+          blood: 5,
+          cause: { kind: 'effect', card: { id: CARD_IDS.dreams } },
+        },
+      ],
+      { copies: dir },
+    )
+    expect(bloodLog).toHaveLength(1)
+    expect(
+      bloodLog[0]!.tokens.some((t) => t.kind === 'card' && t.name === m1.name),
+    ).toBe(true)
+    expect(
+      bloodLog[0]!.tokens.some((t) => t.kind === 'card' && t.name === m2.name),
+    ).toBe(true)
+
+    const bloodLogRev = appendEventsToLog(
+      [],
+      [
+        {
+          kind: 'blood',
+          minion: m2.card.copy!,
+          delta: 1,
+          blood: 5,
+          cause: { kind: 'effect', card: { id: CARD_IDS.dreams } },
+        },
+        {
+          kind: 'blood',
+          minion: m1.card.copy!,
+          delta: -1,
+          blood: 4,
+          cause: { kind: 'effect', card: { id: CARD_IDS.dreams } },
+        },
+      ],
+      { copies: dir },
+    )
+    expect(bloodLogRev).toHaveLength(1)
+    expect(bloodLogRev[0]!.tokens[0]).toMatchObject({ kind: 'card', name: m1.name })
+    expect(bloodLogRev[0]!.tokens[2]).toMatchObject({ kind: 'card', name: m2.name })
+
+    const pCard = updateCombatPressState(
+      'none',
+      [
+        {
+          kind: 'decided',
+          decision: 211,
+          window: 'combat_press',
+          seat: 1,
+          choice: {
+            index: 2,
+            kind: 'play',
+            card: { id: CARD_IDS.grapple },
+            effects: [{ kind: 'press' }],
+          },
+        },
+      ],
+      null,
+    )
+    expect(pCard).toBe('continue')
+    expect(
+      updateCombatPressState(pCard, [{ kind: 'undone', seat: 1, to: 210 }], null),
+    ).toBe('none')
+
+    const p1 = updateCombatPressState(
+      'none',
+      [
+        {
+          kind: 'decided',
+          decision: 212,
+          window: 'combat_press',
+          seat: 1,
+          choice: { index: 1, kind: 'use_press' },
+        },
+      ],
+      null,
+    )
+    expect(p1).toBe('continue')
+    const p2 = updateCombatPressState(
+      p1,
+      [
+        {
+          kind: 'decided',
+          decision: 213,
+          window: 'combat_press',
+          seat: 2,
+          choice: { index: 1, kind: 'use_press' },
+        },
+      ],
+      null,
+    )
+    expect(p2).toBe('canceled')
+    expect(
+      classifyCompactOption('Use a press', { index: 1, kind: 'use_press' }, [], p1).label,
+    ).toBe('Press to End')
+    expect(
+      classifyCompactOption('Use a press', { index: 1, kind: 'use_press' }, [], 'none').label,
+    ).toBe('Press to Continue')
   })
 })

@@ -48,9 +48,15 @@
   function rimForCopy(copy: number | null | undefined): CardRim {
     if (copy == null) return 'none'
     if (inter.stagedCopy === copy) return 'staged'
+    if (!inter.hasStage && inter.sourceCopy === copy) return 'staged'
     if (inter.candidateCopies.has(copy)) return 'candidate'
     if (inter.step === 'none' && inter.blockCopies.has(copy)) return 'block'
     if (inter.step === 'none' && inter.usableCopies.has(copy)) return 'usable'
+    const actTarget = controller.view?.action?.target
+    if (actTarget?.kind === 'card' && actTarget.copy === copy) return 'target'
+    if (controller.view?.referendum?.terms?.cards?.includes(copy)) {
+      return 'target'
+    }
     return 'none'
   }
 

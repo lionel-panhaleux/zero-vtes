@@ -319,6 +319,7 @@
   class:rim-block={rim === 'block'}
   class:rim-staged={rim === 'staged'}
   class:rim-candidate={rim === 'candidate'}
+  class:rim-target={rim === 'target'}
   class:is-miniature={isMiniature}
   class:is-loupe={loupe}
   class:is-dimmed={dimmed}
@@ -665,6 +666,8 @@
 
   {#if contested}
     <div class="live-contested">CONTESTED</div>
+  {:else if rim === 'target' && !loupe}
+    <div class="live-target-tag">TARGET</div>
   {/if}
 
   {#if loupe &&
@@ -741,6 +744,32 @@
       0 0 18px rgba(242, 185, 80, 0.92),
       0 0 28px rgba(242, 185, 80, 0.42);
     animation: candidate-pulse 1.3s ease-in-out infinite;
+  }
+
+  .vtes-card.rim-target {
+    box-shadow:
+      0 0 0 2.5px #f08a4b,
+      0 0 14px rgba(240, 138, 75, 0.78),
+      0 0 24px rgba(240, 138, 75, 0.32);
+  }
+
+  .live-target-tag {
+    position: absolute;
+    left: 50%;
+    top: 10%;
+    transform: translateX(-50%);
+    z-index: 6;
+    padding: 2cqw 6cqw;
+    border-radius: 999px;
+    background: rgba(180, 62, 22, 0.92);
+    border: 1px solid rgba(255, 198, 150, 0.85);
+    color: #fff6ee;
+    font-family: var(--font-body);
+    font-size: 9cqw;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    pointer-events: none;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.75);
   }
 
   @keyframes candidate-pulse {

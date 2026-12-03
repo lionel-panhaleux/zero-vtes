@@ -1,6 +1,67 @@
-import type { Event, OptionView } from '@krcg/zvtes-client'
+import type { Event, OptionView, TableView } from '@krcg/zvtes-client'
 import { cardDisplayName } from '../cards/catalog'
+import { isCombatPressChoice } from './interaction'
 import { seatLetter } from './seating'
+
+export interface CopyInfo {
+  cardId: number | null
+  name: string
+  seat: number | null
+}
+
+export type CopyDirectory = Map<number, CopyInfo>
+
+export function indexTableViewCopies(
+  dir: CopyDirectory,
+  view: TableView | null | undefined,
+): void {
+  if (!view) return
+  for (const s of view.seats) {
+    for (const m of [...s.ready, ...s.torpor, ...(s.incapacitated ?? [])]) {
+      if (m.card.copy != null) {
+        const suffix =
+          m.card.numbered && m.card.numbered > 1 ? ` (${m.card.numbered})` : ''
+        dir.set(m.card.copy, {
+          cardId: m.card.id ?? null,
+          name: `${m.name}${suffix}`,
+          seat: s.seat,
+        })
+      }
+      for (const att of m.cards) {
+        if (att.card.copy != null) {
+          dir.set(att.card.copy, {
+            cardId: att.card.id ?? null,
+            name: cardDisplayName(att.card.id),
+            seat: s.seat,
+          })
+        }
+      }
+    }
+    for (const ip of s.in_play) {
+      if (ip.card.copy != null) {
+        dir.set(ip.card.copy, {
+          cardId: ip.card.id ?? null,
+          name: cardDisplayName(ip.card.id),
+          seat: s.seat,
+        })
+      }
+    }
+    for (const u of s.uncontrolled) {
+      if (u.card.copy != null) {
+        dir.set(u.card.copy, {
+          cardId: u.card.id ?? null,
+          name: cardDisplayName(u.card.id, 'Uncontrolled'),
+          seat: s.seat,
+        })
+      }
+    }
+  }
+}
+
+export interface AppendLogOptions {
+  copies?: CopyDirectory
+  pressContinue?: boolean
+}
 
 export type LogToken =
   | { kind: 'text'; text: string }
@@ -14,6 +75,7 @@ export type LogMergeMeta =
   | { kind: 'influence_out'; seat: number }
   | { kind: 'play'; seat: number; cardId: number }
   | { kind: 'action_starts'; seat: number; cardId?: number | null }
+  | { kind: 'blood'; minion: number; delta: number; causeCardId: number | null }
 
 export interface LogEntry {
   id: number
@@ -117,8 +179,57 @@ export function paceDelayForEvents(
   return delay
 }
 
-function appendDecided(out: LogEntry[], seat: number, choice: OptionView): void {
+function copyTok(
+  copy: number | null | undefined,
+  copies?: CopyDirectory,
+  fallback?: string,
+): LogToken {
+  if (copy != null) {
+    const info = copies?.get(copy)
+    if (info) {
+      if (info.cardId != null) {
+        return { kind: 'card', cardId: info.cardId, name: info.name }
+      }
+      return { kind: 'text', text: info.name }
+    }
+  }
+  return { kind: 'text', text: fallback ?? (copy != null ? `#${copy}` : 'card') }
+}
+
+function appendDecided(
+  out: LogEntry[],
+  seat: number,
+  window: string,
+  choice: OptionView,
+  pressState: { continue: boolean },
+  copies?: CopyDirectory,
+): void {
   if (choice.kind === 'pass') return
+
+  if (choice.kind === 'use_press') {
+    pressState.continue = !pressState.continue
+    out.push({
+      id: nextLogId++,
+      kind: 'combat',
+      tokens: [
+        seatTok(seat),
+        { kind: 'text', text: ' ' },
+        pressState.continue
+          ? { kind: 'delta', text: 'presses to continue', tone: 'silver' }
+          : {
+              kind: 'delta',
+              text: 'presses to end (cancels press)',
+              tone: 'crimson',
+            },
+      ],
+    })
+    return
+  }
+
+  const isCardPress = isCombatPressChoice(window, choice)
+  if (isCardPress) {
+    pressState.continue = !pressState.continue
+  }
 
   if (choice.kind === 'transfer' || choice.kind === 'withdraw') {
     const dir = choice.kind === 'transfer' ? 'in' : 'out'
@@ -153,6 +264,11 @@ function appendDecided(out: LogEntry[], seat: number, choice: OptionView): void 
     }
     if (choice.target?.kind === 'seat') {
       tokens.push({ kind: 'text', text: ' → ' }, seatTok(choice.target.seat))
+    } else if (choice.target?.kind === 'card' && copies?.has(choice.target.copy)) {
+      tokens.push(
+        { kind: 'text', text: ' → ' },
+        copyTok(choice.target.copy, copies),
+      )
     }
     out.push({
       id: nextLogId++,
@@ -202,8 +318,11 @@ function appendDecided(out: LogEntry[], seat: number, choice: OptionView): void 
 export function appendEventsToLog(
   prev: readonly LogEntry[],
   events: readonly Event[],
+  opts?: AppendLogOptions,
 ): LogEntry[] {
   const out = prev.slice(-260)
+  const copies = opts?.copies
+  const pressState = { continue: opts?.pressContinue ?? false }
 
   const dropTrailingEmptyPhase = () => {
     if (out.length > 0 && out[out.length - 1]!.kind === 'phase') {
@@ -233,30 +352,62 @@ export function appendEventsToLog(
         })
         break
       case 'decided':
-        appendDecided(out, ev.seat, ev.choice)
+        appendDecided(out, ev.seat, ev.window, ev.choice, pressState, copies)
         break
       case 'action_starts': {
+        const rawSrc = ev.action.card?.id == null ? ev.action.source : null
+        const sameAsActing =
+          rawSrc != null &&
+          ((rawSrc.copy != null && rawSrc.copy === ev.acting.copy) ||
+            (rawSrc.copy == null && rawSrc.id != null && rawSrc.id === ev.acting.id))
+        const srcCard = sameAsActing ? null : rawSrc
+        const sourceId =
+          srcCard?.id ??
+          (srcCard?.copy != null ? copies?.get(srcCard.copy)?.cardId ?? null : null)
+        const sourceName =
+          srcCard?.copy != null ? copies?.get(srcCard.copy)?.name ?? null : null
         const tokens: LogToken[] = [
           seatTok(ev.seat),
           { kind: 'text', text: ' ' },
           cardTok(ev.acting.id),
-          { kind: 'text', text: ` → ${ev.action.kind.replace(/_/g, ' ')}` },
         ]
-        if (ev.action.card?.id != null) {
+        if (sourceId != null || sourceName != null) {
           tokens.push(
-            { kind: 'text', text: ' (' },
-            cardTok(ev.action.card.id),
-            { kind: 'text', text: ')' },
+            { kind: 'text', text: ' → ' },
+            sourceId != null
+              ? cardTok(sourceId, sourceName ?? undefined)
+              : { kind: 'text', text: sourceName! },
           )
+        } else {
+          tokens.push({
+            kind: 'text',
+            text: ` → ${ev.action.kind.replace(/_/g, ' ')}`,
+          })
+          if (ev.action.card?.id != null) {
+            tokens.push(
+              { kind: 'text', text: ' (' },
+              cardTok(ev.action.card.id),
+              { kind: 'text', text: ')' },
+            )
+          }
         }
         if (ev.action.target?.kind === 'seat') {
           tokens.push({ kind: 'text', text: ' @ ' }, seatTok(ev.action.target.seat))
+        } else if (ev.action.target?.kind === 'card') {
+          tokens.push(
+            { kind: 'text', text: ' @ ' },
+            copyTok(ev.action.target.copy, copies),
+          )
         }
         out.push({
           id: nextLogId++,
           kind: 'action',
           tokens,
-          meta: { kind: 'action_starts', seat: ev.seat, cardId: ev.action.card?.id ?? null },
+          meta: {
+            kind: 'action_starts',
+            seat: ev.seat,
+            cardId: ev.action.card?.id ?? sourceId ?? null,
+          },
         })
         break
       }
@@ -310,21 +461,77 @@ export function appendEventsToLog(
       }
       case 'blood': {
         if (ev.delta === 0) break
+        const causeCardId = ev.cause?.card?.id ?? null
+        const last = out[out.length - 1]
+        // Host narrates Event::Blood in MinionId order, so +n can precede -n.
+        if (
+          last?.meta?.kind === 'blood' &&
+          last.meta.delta !== 0 &&
+          ev.delta === -last.meta.delta &&
+          last.meta.causeCardId != null &&
+          last.meta.causeCardId === causeCardId &&
+          last.meta.minion !== ev.minion
+        ) {
+          const fromMinion = last.meta.delta < 0 ? last.meta.minion : ev.minion
+          const toMinion = last.meta.delta > 0 ? last.meta.minion : ev.minion
+          const moved = Math.abs(ev.delta)
+          out[out.length - 1] = {
+            ...last,
+            tokens: [
+              copyTok(fromMinion, copies),
+              { kind: 'text', text: ' → ' },
+              copyTok(toMinion, copies),
+              { kind: 'text', text: ' ' },
+              { kind: 'delta', text: `${moved} blood`, tone: 'silver' },
+              { kind: 'text', text: ' · ' },
+              cardTok(causeCardId),
+            ],
+            meta: undefined,
+          }
+          break
+        }
         const sign = ev.delta > 0 ? `+${ev.delta}` : String(ev.delta)
+        const minionInfo = copies?.get(ev.minion)
+        const tokens: LogToken[] = minionInfo
+          ? [copyTok(ev.minion, copies), { kind: 'text', text: ' ' }]
+          : [{ kind: 'text', text: 'Blood ' }]
+        tokens.push({
+          kind: 'delta',
+          text: `${sign} (${ev.blood})`,
+          tone: ev.delta < 0 ? 'crimson' : 'silver',
+        })
+        if (causeCardId != null) {
+          tokens.push({ kind: 'text', text: ' · ' }, cardTok(causeCardId))
+        }
         out.push({
           id: nextLogId++,
           kind: 'action',
-          tokens: [
-            { kind: 'text', text: 'Blood ' },
-            { kind: 'delta', text: `${sign} (${ev.blood})`, tone: ev.delta < 0 ? 'crimson' : 'silver' },
-            ...(ev.cause?.card?.id != null
-              ? [{ kind: 'text', text: ' · ' } as LogToken, cardTok(ev.cause.card.id)]
-              : []),
-          ],
+          tokens,
+          meta: {
+            kind: 'blood',
+            minion: ev.minion,
+            delta: ev.delta,
+            causeCardId,
+          },
         })
         break
       }
       case 'enters_play': {
+        if (
+          ev.card.copy != null &&
+          ev.card.id != null &&
+          !copies?.has(ev.card.copy)
+        ) {
+          const suffix =
+            ev.card.numbered && ev.card.numbered > 1
+              ? ` (${ev.card.numbered})`
+              : ''
+          copies?.set(ev.card.copy, {
+            cardId: ev.card.id,
+            name: `${cardDisplayName(ev.card.id)}${suffix}`,
+            seat: ev.seat,
+          })
+        }
         const last = out[out.length - 1]
         if (last?.meta?.kind === 'influence_out' && last.meta.seat === ev.seat) {
           out[out.length - 1] = {
@@ -365,6 +572,7 @@ export function appendEventsToLog(
         break
       }
       case 'combat_begins':
+        pressState.continue = false
         out.push({
           id: nextLogId++,
           kind: 'combat',
@@ -372,6 +580,7 @@ export function appendEventsToLog(
         })
         break
       case 'strikes': {
+        pressState.continue = false
         const summary = ev.sides
           .map(
             (s) =>
@@ -386,6 +595,7 @@ export function appendEventsToLog(
         break
       }
       case 'combat_ends':
+        pressState.continue = false
         out.push({
           id: nextLogId++,
           kind: 'combat',
@@ -456,6 +666,7 @@ export function appendEventsToLog(
         break
       }
       case 'undone':
+        pressState.continue = false
         out.push({
           id: nextLogId++,
           kind: 'system',

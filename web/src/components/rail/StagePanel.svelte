@@ -5,10 +5,13 @@
     classifyCompactOption,
     collectContextOmitNames,
     describeOption,
+    findCardByCopy,
     formatCombatWindow,
     formatReferendumTerms,
     getBoardCardChoices,
     getCombatDirectChoices,
+    resolveActionLabel,
+    resolveReferendumCardId,
   } from '../../lib/game/interaction'
   import { seatLetter } from '../../lib/game/seating'
   import type { GameController } from '../../lib/game/session.svelte'
@@ -123,6 +126,42 @@
     return `#${copy}`
   }
 
+  let referendumCardId = $derived(resolveReferendumCardId(view))
+  let actionTargetInfo = $derived.by(() => {
+    const a = view.action
+    if (!a) return null
+    if (a.bleed_target != null) {
+      const isViewer = a.bleed_target === viewerSeat
+      return {
+        label: isViewer ? 'YOU' : `Seat ${seatLetter(a.bleed_target)}`,
+        alert: isViewer,
+        cardId: null as number | null,
+      }
+    }
+    if (a.target?.kind === 'seat') {
+      const isViewer = a.target.seat === viewerSeat
+      return {
+        label: isViewer ? 'YOU' : `Seat ${seatLetter(a.target.seat)}`,
+        alert: isViewer,
+        cardId: null as number | null,
+      }
+    }
+    if (a.target?.kind === 'card') {
+      const found = findCardByCopy(view, a.target.copy)
+      const label = found
+        ? found.seat != null && found.seat !== viewerSeat
+          ? `${found.name} (${seatLetter(found.seat)})`
+          : found.name
+        : `#${a.target.copy}`
+      return {
+        label,
+        alert: found?.seat === viewerSeat,
+        cardId: found?.id ?? null,
+      }
+    }
+    return null
+  })
+
   let combatStep = $derived(formatCombatWindow(decision?.window))
   let combatDirectChoices = $derived(
     getCombatDirectChoices(decision, view, inter),
@@ -177,10 +216,7 @@
 
 <section class="stage-panel">
   {#if view.action}
-    {@const actionLabel =
-      view.action.card?.id != null
-        ? cardDisplayName(view.action.card.id)
-        : view.action.kind.replace(/_/g, ' ')}
+    {@const actionLabel = resolveActionLabel(view)}
     <div class="stage-block">
       <div class="block-head">
         <span class="block-tag">ACTION</span>
@@ -194,13 +230,22 @@
           {#if view.action.bleed != null}
             <span class="stat-badge stat-crimson">Bleed {view.action.bleed}</span>
           {/if}
-          {#if view.action.bleed_target != null}
+          {#if actionTargetInfo}
+            <!-- svelte-ignore a11y_no_static_element_interactions -->
             <span
-              class="stat-badge"
-              class:stat-crimson={view.action.bleed_target === viewerSeat}
-              title={`Bleed target: Seat ${seatLetter(view.action.bleed_target)}`}
+              class="stat-badge stat-target"
+              class:stat-crimson={actionTargetInfo.alert}
+              title={`Target: ${actionTargetInfo.label}`}
+              onmouseenter={() => {
+                if (actionTargetInfo.cardId != null) {
+                  controller.hovered = { cardId: actionTargetInfo.cardId }
+                }
+              }}
+              onmouseleave={() => {
+                if (actionTargetInfo.cardId != null) controller.hovered = null
+              }}
             >
-              → {view.action.bleed_target === viewerSeat ? 'YOU' : `Seat ${seatLetter(view.action.bleed_target)}`}
+              → {actionTargetInfo.label}
             </span>
           {/if}
         </div>
@@ -231,10 +276,17 @@
             : 'Range: Undetermined'}
         </span>
       </div>
-      {#if combatStep}
+      {#if combatStep || controller.combatPressState !== 'none'}
         <div class="combat-step-bar">
-          <span class="combat-step-label">Step</span>
-          <span class="combat-step-val">{combatStep}</span>
+          {#if combatStep}
+            <span class="combat-step-label">Step</span>
+            <span class="combat-step-val">{combatStep}</span>
+          {/if}
+          {#if controller.combatPressState === 'continue'}
+            <span class="press-pill press-continue">Press: Continuing</span>
+          {:else if controller.combatPressState === 'canceled'}
+            <span class="press-pill press-canceled">Press: Canceled</span>
+          {/if}
         </div>
       {/if}
       {#each view.combat.sides as side, i}
@@ -278,6 +330,7 @@
               describeOption(opt, view),
               opt,
               contextOmitNames,
+              controller.combatPressState,
             )}
             <button
               type="button"
@@ -302,9 +355,9 @@
           {seatLetter(view.referendum.caller)} · {view.referendum.step}
         </span>
       </div>
-      {#if view.referendum.card != null}
+      {#if referendumCardId != null}
         <div class="ref-card-name">
-          {cardDisplayName(view.referendum.card)}
+          {cardDisplayName(referendumCardId)}
         </div>
       {/if}
       {#if referendumTerms.length > 0}
@@ -312,7 +365,13 @@
           <span class="ref-terms-label">Terms</span>
           <div class="ref-terms-chips">
             {#each referendumTerms as term}
-              <span class="ref-term-chip" class:term-alert={term.alert}>
+              <span
+                class="ref-term-chip"
+                class:term-target={term.tone === 'target'}
+                class:term-alloc={term.tone === 'alloc'}
+                class:term-card={term.tone === 'card'}
+                class:term-alert={term.alert}
+              >
                 {term.label}
               </span>
             {/each}
@@ -441,6 +500,7 @@
               describeOption(opt, view),
               opt,
               contextOmitNames,
+              controller.combatPressState,
             )}
             <button
               type="button"
@@ -549,8 +609,19 @@
     border-radius: 3px;
   }
 
+  .stat-target {
+    background: rgba(240, 138, 75, 0.24);
+    border: 1px solid rgba(240, 138, 75, 0.72);
+    color: #ffe2cc;
+    max-width: 145px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
   .stat-crimson {
     background: var(--crimson);
+    border-color: var(--crimson-bright);
     color: #fff;
   }
 
@@ -615,6 +686,26 @@
   .combat-step-val {
     font-size: 11px;
     font-weight: 800;
+    color: #fff;
+  }
+
+  .press-pill {
+    font-size: 9.5px;
+    font-weight: 800;
+    padding: 1px 5px;
+    border-radius: 3px;
+    white-space: nowrap;
+  }
+
+  .press-continue {
+    background: rgba(45, 130, 110, 0.36);
+    border: 1px solid rgba(112, 214, 180, 0.78);
+    color: #d9fff0;
+  }
+
+  .press-canceled {
+    background: rgba(168, 28, 40, 0.7);
+    border: 1px solid var(--crimson-bright);
     color: #fff;
   }
 
@@ -713,6 +804,24 @@
     background: var(--bg-surface);
     border: 1px solid var(--border-strong);
     color: var(--ink-primary);
+  }
+
+  .ref-term-chip.term-target {
+    background: rgba(205, 102, 36, 0.28);
+    border-color: rgba(240, 148, 86, 0.85);
+    color: #ffe8d6;
+  }
+
+  .ref-term-chip.term-alloc {
+    background: rgba(34, 128, 92, 0.3);
+    border-color: rgba(102, 206, 162, 0.82);
+    color: #dcfff0;
+  }
+
+  .ref-term-chip.term-card {
+    background: rgba(124, 96, 178, 0.3);
+    border-color: rgba(182, 154, 232, 0.78);
+    color: #f0e8ff;
   }
 
   .ref-term-chip.term-alert {

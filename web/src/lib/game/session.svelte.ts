@@ -25,15 +25,25 @@ import {
   dropCardOnCopy,
   dropCardOnSeat,
   getInfluenceSlotActions,
+  resolveActionCardId,
+  resolveReferendumCardId,
   selectModePill,
   updateActionCards,
+  updateCombatPressState,
   type ActionPlayedCard,
+  type CombatPressState,
   type InteractionHighlights,
   type ModePill,
   type NarrowResult,
   type StagedFilter,
 } from './interaction'
-import { appendEventsToLog, paceDelayForEvents, type LogEntry } from './log'
+import {
+  appendEventsToLog,
+  indexTableViewCopies,
+  paceDelayForEvents,
+  type CopyDirectory,
+  type LogEntry,
+} from './log'
 
 export interface LoupeSubject {
   cardId: number | null
@@ -74,6 +84,7 @@ export class GameController {
   private frameQueue: QueuedFrame[] = []
   private paceTimer: ReturnType<typeof setTimeout> | null = null
   private pendingTransfers: { slot: SlotRef; remaining: number } | null = null
+  private copyDirectory: CopyDirectory = new Map()
 
   connectionState = $state<ConnectionState>('idle')
   joined = $state<JoinedMessage | null>(null)
@@ -82,6 +93,7 @@ export class GameController {
   over = $state<OverMessage | null>(null)
   log = $state<LogEntry[]>([])
   actionCards = $state<ActionPlayedCard[]>([])
+  combatPressState = $state<CombatPressState>('none')
   errorBanner = $state<string | null>(null)
   pacing = $state<boolean>(false)
 
@@ -107,11 +119,13 @@ export class GameController {
     if (this.interaction.stagedHandId != null) {
       return { cardId: this.interaction.stagedHandId }
     }
-    if (this.view?.action?.card?.id != null) {
-      return { cardId: this.view.action.card.id }
+    const actionCardId = resolveActionCardId(this.view)
+    if (actionCardId != null) {
+      return { cardId: actionCardId }
     }
-    if (this.view?.referendum?.card != null) {
-      return { cardId: this.view.referendum.card }
+    const refCardId = resolveReferendumCardId(this.view)
+    if (refCardId != null) {
+      return { cardId: refCardId }
     }
     if (this.decision?.source?.id != null) {
       return { cardId: this.decision.source.id }
@@ -185,6 +199,7 @@ export class GameController {
 
   private applyDecisionFrame(msg: DecisionMessage): void {
     this.view = msg.view
+    indexTableViewCopies(this.copyDirectory, msg.view)
     this.errorBanner = null
 
     if (this.pendingTransfers && this.pendingTransfers.remaining > 0 && this.session) {
@@ -239,12 +254,24 @@ export class GameController {
     while (this.frameQueue.length > 0) {
       const frame = this.frameQueue.shift()!
       if (frame.kind === 'events') {
-        if (frame.msg.view) this.view = frame.msg.view
-        this.log = appendEventsToLog(this.log, frame.msg.events)
+        if (frame.msg.view) {
+          this.view = frame.msg.view
+          indexTableViewCopies(this.copyDirectory, frame.msg.view)
+        }
+        this.log = appendEventsToLog(this.log, frame.msg.events, {
+          copies: this.copyDirectory,
+          pressContinue: this.combatPressState === 'continue',
+        })
+        this.combatPressState = updateCombatPressState(
+          this.combatPressState,
+          frame.msg.events,
+          this.view,
+        )
         this.actionCards = updateActionCards(
           this.actionCards,
           frame.msg.events,
           this.view,
+          selfSeat,
         )
         const rawDelay = this.fixtureMode
           ? 0
@@ -269,6 +296,7 @@ export class GameController {
         this.influenceSlot = null
         this.pendingTransfers = null
         this.actionCards = []
+        this.combatPressState = 'none'
       }
     }
 
@@ -280,15 +308,28 @@ export class GameController {
       clearTimeout(this.paceTimer)
       this.paceTimer = null
     }
+    const selfSeat = this.joined?.seat ?? this.view?.viewer ?? null
     while (this.frameQueue.length > 0) {
       const frame = this.frameQueue.shift()!
       if (frame.kind === 'events') {
-        if (frame.msg.view) this.view = frame.msg.view
-        this.log = appendEventsToLog(this.log, frame.msg.events)
+        if (frame.msg.view) {
+          this.view = frame.msg.view
+          indexTableViewCopies(this.copyDirectory, frame.msg.view)
+        }
+        this.log = appendEventsToLog(this.log, frame.msg.events, {
+          copies: this.copyDirectory,
+          pressContinue: this.combatPressState === 'continue',
+        })
+        this.combatPressState = updateCombatPressState(
+          this.combatPressState,
+          frame.msg.events,
+          this.view,
+        )
         this.actionCards = updateActionCards(
           this.actionCards,
           frame.msg.events,
           this.view,
+          selfSeat,
         )
       } else if (frame.kind === 'decision') {
         this.applyDecisionFrame(frame.msg)
@@ -301,6 +342,7 @@ export class GameController {
         this.influenceSlot = null
         this.pendingTransfers = null
         this.actionCards = []
+        this.combatPressState = 'none'
       }
     }
     this.pacing = false
@@ -325,6 +367,9 @@ export class GameController {
         this.pendingTransfers = null
         this.joined = msg
         this.view = msg.view
+        this.copyDirectory = new Map()
+        indexTableViewCopies(this.copyDirectory, msg.view)
+        this.combatPressState = 'none'
         this.smartPass = !(msg.settings.opportunities ?? true)
         this.errorBanner = null
       }),
@@ -380,6 +425,7 @@ export class GameController {
     this.connectionState = 'open'
     this.joined = null
     this.view = data.view
+    indexTableViewCopies(this.copyDirectory, data.view)
     this.decision = data.decision ?? null
     this.over = data.over ?? null
     this.log = data.log ?? []
@@ -409,6 +455,8 @@ export class GameController {
     this.influenceSlot = null
     this.popover = null
     this.actionCards = []
+    this.combatPressState = 'none'
+    this.copyDirectory = new Map()
   }
 
   abandonGame(): void {
@@ -484,6 +532,7 @@ export class GameController {
     this.anchorRect = null
     this.decision = null
     this.actionCards = []
+    this.combatPressState = 'none'
     this.session.undo(decisionNo)
   }
 

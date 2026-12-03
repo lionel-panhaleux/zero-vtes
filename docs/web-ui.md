@@ -48,7 +48,7 @@ Theme: **Black Chantry V5 Print Charcoal**.
 | **Primary UI accent** | **Steel-blue** `#37667d` / `#427894` / border `#5a94b0` | **Primary CTAs (*Start Table*, *Pass*, *Confirm*), active tabs, active toggles** |
 | **Semantic crimson** | `#a81c28` / `#cf2a38` | **Strictly reserved for Blood, Pool, Damage, Torpor, Warnings — never primary buttons** |
 | Impulse / active | Cold silver `#dce2e8` | Active turn/phase, self seat letter pill |
-| Interaction rims | Usable `#6cc7e8` · Block `#e84555` · Staged `#f8dfa6` · Candidate `#f2b950` | Card zones keep `>= 4px` inner padding so glow rims never clip |
+| Interaction rims | Usable `#6cc7e8` · Block `#e84555` · Staged `#f8dfa6` · Candidate `#f2b950` · Target `#f08a4b` | Card zones keep `>= 4px` inner padding so glow rims never clip |
 
 ## 3. Authentic 4-layer VTES card compositor
 
@@ -232,23 +232,25 @@ Predator on RIGHT**.
   distinct from cyan usable actions and gold-amber targets. The Combat stage
   block displays the active combat step (`Before Range`, `Determine Range`,
   `Choose Strike`, `Press`, etc.), explicit range (`Undetermined` / `Close` /
-  `Long`), per-side maneuver/press chips, and direct combat action buttons
-  (`Hand Strike`, `Maneuver`, `Press`, `Prevent`, `Combat Ends`). Referendum
-  panels and floating `VOTE` cards show the political card name, caller, and
-  allocated/chosen `terms` (`YOU` highlighted crimson), and vote choices label
-  their source (`Edge: For/Against`, `Card: For/Against`,
-  `1 Pool → For/Against`). Loupe badges sit over the upper art (never covering
-  the rules text) and show only gained titles/traits and live markers, omitting
-  printed card text. Active resolving/played cards display on the center-right
-  cloth with their prompt line, target/deflection seat, and on-card choice
-  buttons (preserving descriptive `set_x` labels and substantive `pass`
-  alternatives such as `Burn Spectral Servitor`) until resolved, alongside
-  any reactions, modifiers, or combat cards played during the active action.
-  Blood/pool exchanges (`Vessel`, `Blood Doll`, etc.) render as compact
-  color-coded `Blood → Pool` / `Pool → Blood` pills matching Influence tones.
-  Incoming opponent plays hold briefly (`~240–250ms` per card/action beat,
-  `~85ms` for quick non-card steps, `0ms` for self plays; `Space` or `Skip`
-  flushes immediately).
+  `Long`), per-side maneuver/press chips, live press status (`Press: Continuing`
+  / `Press: Canceled`), and direct combat action buttons (`Hand Strike`,
+  `Maneuver`, `Press to Continue` / `Press to End`, `Prevent`, `Combat Ends`).
+  Referendum panels and floating `VOTE` cards show the political card name
+  (resolving `action.source` for ability-driven referendums while excluding
+  blood hunts), caller, and color-coded `terms` (`Target` vs `Gain` / `Card`,
+  with `YOU` highlighted crimson), and vote choices label their source
+  (`Edge: For/Against`, `Card: For/Against`, `1 Pool → For/Against`). Loupe
+  badges sit over the upper art (never covering the rules text) and show only
+  gained titles/traits and live markers, omitting printed card text. Active
+  resolving/played cards display on the center-right cloth with their prompt
+  line, target/deflection seat, and on-card choice buttons (preserving
+  descriptive `set_x` labels and substantive `pass` alternatives such as `Burn
+  Spectral Servitor`) until resolved, alongside any reactions, modifiers, or
+  combat cards played during the active action. Blood/pool exchanges (`Vessel`,
+  `Blood Doll`, etc.) render as compact color-coded `Blood → Pool` /
+  `Pool → Blood` pills matching Influence tones. Incoming opponent plays hold
+  briefly (`~240–250ms` per card/action beat, `~85ms` for quick non-card steps,
+  `0ms` for self plays; `Space` or `Skip` flushes immediately).
 - **Compact flat smart-merged log**: stays flat (no collapsible trees), drops
   empty phase headers, merges consecutive transfers + pool ticks into one line,
   and collapses `influence_out` / `play` + `enters_play` pairs.
