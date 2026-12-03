@@ -142,11 +142,6 @@
       : { fontScale: 1, padXPct: 4.8, padYPct: 4.2, dense: false },
   )
 
-  let titleLength = $derived(resolved?.printed_name.length ?? 0)
-  let titleClass = $derived(
-    titleLength >= 26 ? 'title-xlong' : titleLength >= 20 ? 'title-long' : '',
-  )
-
   let displayCapacity = $derived(capacity ?? resolved?.capacity ?? null)
   let isCreatedVampire = $derived(minionKind === 'created' && !isCrypt)
   let isToken = $derived(minionKind === 'token' && !resolved)
@@ -205,10 +200,64 @@
     markers.filter((m) => m.kind !== 'effect').slice(0, 3),
   )
 
+  let titleEl = $state<HTMLDivElement | null>(null)
+  let titleTextEl = $state<HTMLSpanElement | null>(null)
+  let advTagEl = $state<HTMLSpanElement | null>(null)
+  let fittedTitleCqw = $state<number | null>(null)
+
   let cryptTextboxEl = $state<HTMLDivElement | null>(null)
   let libTextboxEl = $state<HTMLDivElement | null>(null)
   let fittedCryptCqw = $state<number | null>(null)
   let fittedLibCqw = $state<number | null>(null)
+
+  $effect(() => {
+    const el = titleEl
+    const textEl = titleTextEl
+    const advEl = advTagEl
+    const name = resolved?.printed_name ?? ''
+    const w = width
+    const mini = isMiniature
+    if (!el || !textEl || !name || w <= 0) {
+      fittedTitleCqw = null
+      return
+    }
+    let cancelled = false
+    const fit = () => {
+      if (cancelled || !el || !textEl || el.clientWidth <= 0) return
+      const maxCqw = mini ? 8.6 : 7.8
+      const minCqw = mini ? 4.6 : 4.2
+      const gapPx = advEl ? parseFloat(getComputedStyle(el).columnGap) || 0 : 0
+      // Measure against container space, not shrink-wrapped textEl.clientWidth.
+      const avail = el.clientWidth - (advEl ? advEl.offsetWidth + gapPx : 0)
+      if (avail <= 0) return
+      el.style.fontSize = `${maxCqw}cqw`
+      if (textEl.scrollWidth <= avail) {
+        fittedTitleCqw = maxCqw
+        return
+      }
+      let lo = minCqw
+      let hi = maxCqw
+      for (let i = 0; i < 8; i++) {
+        const mid = (lo + hi) / 2
+        el.style.fontSize = `${mid.toFixed(3)}cqw`
+        if (textEl.scrollWidth <= avail) {
+          lo = mid
+        } else {
+          hi = mid
+        }
+      }
+      const best = Math.floor(Math.max(minCqw, lo - 0.08) * 100) / 100
+      el.style.fontSize = `${best}cqw`
+      fittedTitleCqw = best
+    }
+    fit()
+    if (typeof document !== 'undefined' && document.fonts?.ready) {
+      void document.fonts.ready.then(fit)
+    }
+    return () => {
+      cancelled = true
+    }
+  })
 
   $effect(() => {
     const el = isCrypt ? cryptTextboxEl : libTextboxEl
@@ -336,10 +385,14 @@
     />
 
     <div class="layer-overlay">
-      <div class={`card-title ${titleClass}`}>
-        <span class="title-text">{resolved.printed_name}</span>
+      <div
+        class="card-title"
+        bind:this={titleEl}
+        style:font-size={fittedTitleCqw != null ? `${fittedTitleCqw}cqw` : undefined}
+      >
+        <span class="title-text" bind:this={titleTextEl}>{resolved.printed_name}</span>
         {#if resolved.advanced}
-          <span class="adv-tag">ADV</span>
+          <span class="adv-tag" bind:this={advTagEl}>ADV</span>
         {/if}
       </div>
 
@@ -819,17 +872,17 @@
 
   .card-title {
     position: absolute;
-    left: 3.4%;
-    right: 3.6%;
-    top: 1.4%;
-    height: 6.4%;
+    left: 2.8%;
+    right: 1.8%;
+    top: 1.0%;
+    height: 7.2%;
     display: flex;
     align-items: center;
-    gap: 2cqw;
+    gap: 1.6cqw;
     font-family: var(--font-title);
     font-weight: 700;
-    font-size: 7.5cqw;
-    line-height: 1;
+    font-size: 7.8cqw;
+    line-height: 1.12;
     color: #faf7f2;
     text-shadow:
       0 1px 2px rgba(0, 0, 0, 0.98),
@@ -838,27 +891,12 @@
     overflow: hidden;
   }
 
-  .card-title.title-long {
-    font-size: 6.7cqw;
-  }
-
-  .card-title.title-xlong {
-    font-size: 5.9cqw;
-  }
-
   .vtes-card.is-miniature .card-title {
-    font-size: 8.4cqw;
-  }
-
-  .vtes-card.is-miniature .card-title.title-long {
-    font-size: 7.4cqw;
-  }
-
-  .vtes-card.is-miniature .card-title.title-xlong {
-    font-size: 6.5cqw;
+    font-size: 8.6cqw;
   }
 
   .title-text {
+    min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
   }
