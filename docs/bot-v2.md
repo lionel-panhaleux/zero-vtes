@@ -202,7 +202,29 @@ iters, `lr=1e-4` flat, `0` engine panics):
      `0.845`; Stanislava `2.00 VP`), and `0.372 VP` on the 4 unseen Sabbat
      Path precons (whose `obs=5` `FollowPath` slice saw zero gradient during
      V5-only training).
-   - **Verdict**: `B1 + B2 + B4` clears the Stage 0 gate for Stage 1 (`p21`);
-     `B5` stays opt-in (off on `NETWORK`); `B3` (GRU) remains optional pending
-     owner call on whether to run one last ~4h local ablation (`bench-v2-gru`)
-     or go straight to Stage 1 (`p21`).
+3. **`bench-v2-gru`** (`B1 + B2 + B3 + B4`: exact `bench-v2-precons` config
+   plus `--gru true --bptt 16 --board-aux-coef 0.1`, after vectorizing
+   transformer + critic across BPTT steps in `7aaf32a3`, cutting `update_s`
+   from `146.5s -> 84–95s`, still ~`1.9x` slower per iter than non-GRU;
+   `best.zvp` at iter `6040`):
+   - Training evals vs `served-p18`: `best.pt` (iter `6040`) reached
+     `frozen_mean 2.25`, `vs_frozen4 1.062 VP`, `vs_frozen5 1.078 VP`,
+     `combat_loss 0.196`, `board_loss 0.065`, `bc_val_nll 1.442` (`56.2%` with
+     `h=None`).
+   - `waste` (20 4p games, `search 0`): improved prey `R` (`-4.04 ± 0.59`),
+     empty bleeds (`0.0%`), discard cycling (`92% -> 87%`), and blocker
+     self-loss (`10% -> 8%`), but became rush-shy (`16% -> 3%` rush rate,
+     `20%` opp down / `0%` own down).
+   - `humanset` (9 held-out wins, live recurrent `h_t`): agreement `52.0%`,
+     log-prob `-1.659`, `<1%` collapse `7.7%`; replay wins dropped to
+     `18% / 38% / 54%` (`0.85 / 1.67 / 2.56 VP`) vs `bench-v2-precons`'s
+     `22% / 50% / 64%`.
+   - `decks --served` (256 seats vs 3x `served-p18`): `0.887 ± 0.163 VP`
+     overall (`1.027` on 14 V5, `0.925` on 2 unseen Anniversary, `0.333` on 4
+     Sabbat) — trailing `bench-v2-precons` across every split; head-to-head
+     against 3x `bench-v2-precons`: `0.896 ± 0.169 VP` (`18.8%` GW).
+   - **Stage 0 Final Verdict**: **keep `B1 + B2 + B4`** (plus `obs=5`
+     `STAR_FEATURES`) for **Stage 1 (`p21`)**; **drop `B3` GRU (`--gru false`)**
+     for Stage 1 (nearly `2x` training cost while trailing `B1 + B2 + B4` on
+     `decks`, unseen transfer, `humanset` replays, and rush aggression); keep
+     **`B5` opt-in / off on `NETWORK`**.
