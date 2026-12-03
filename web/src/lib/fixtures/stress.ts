@@ -58,6 +58,7 @@ export const CARD_IDS = {
   gwenBrand: 200553,
   valkyrie: 201423,
   countGermaine: 200292,
+  aaradhya: 201733,
 } as const
 
 export type StressFixtureId = '5p-chaos' | 'combat' | 'referendum' | 'voltron' | 'card-gallery'
@@ -505,6 +506,10 @@ export const PARITY_GALLERY_CARDS: Array<{ id: number; note: string; created?: b
   { id: CARD_IDS.abandoning, note: 'Twin-type Combat/Reaction · dense text' },
   { id: CARD_IDS.embrace, note: 'Created Vampire overlay (Clan/Sect + blood)', created: true },
   { id: CARD_IDS.arika, note: 'V5 Ventrue · Capacity 11 optical offset · inf/sup order' },
+  {
+    id: CARD_IDS.aaradhya,
+    note: 'V5 Sabbat Ventrue · Path icon below clan · 5 sup discs',
+  },
   { id: CARD_IDS.stanislava, note: 'V5 Gangrel · Capacity 11 · multi-discipline' },
   { id: CARD_IDS.nergal, note: 'Legacy VTES-MSE Baali frame · trimmed bleed' },
   { id: CARD_IDS.enkidu, note: 'Legacy VTES-MSE Gangrel antitribu · dense text' },
