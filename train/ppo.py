@@ -20,6 +20,7 @@ import itertools
 import json
 import math
 import time
+from contextlib import nullcontext
 from pathlib import Path
 
 import numpy as np
@@ -314,7 +315,17 @@ class Config:
 def device_of(name):
     if name != "auto":
         return torch.device(name)
+    if torch.cuda.is_available():
+        return torch.device("cuda")
     return torch.device("mps" if torch.backends.mps.is_available() else "cpu")
+
+
+def autocast_ctx(device):
+    """BF16 autocast on CUDA (`Policy` and `Critic` return float32 heads);
+    no-op on MPS and CPU."""
+    if device.type == "cuda":
+        return torch.amp.autocast("cuda", dtype=torch.bfloat16)
+    return nullcontext()
 
 
 FIELDS = ("tok_ids", "tok_f", "opt_ids", "opt_f", "deck_ids", "deck_f")
@@ -472,24 +483,25 @@ def forward(
     drop_ids=True,
     step_counts=None,
 ):
-    return model(
-        batch["tok_ids"],
-        batch["tok_f"],
-        batch["tok_n"],
-        batch["opt_ids"],
-        batch["opt_f"],
-        batch["opt_n"],
-        batch["deck_ids"],
-        batch["deck_f"],
-        batch["deck_n"],
-        batch["ctx"],
-        return_combat=return_combat,
-        h=h,
-        return_h=return_h,
-        return_board=return_board,
-        drop_ids=drop_ids,
-        step_counts=step_counts,
-    )
+    with autocast_ctx(batch["tok_f"].device):
+        return model(
+            batch["tok_ids"],
+            batch["tok_f"],
+            batch["tok_n"],
+            batch["opt_ids"],
+            batch["opt_f"],
+            batch["opt_n"],
+            batch["deck_ids"],
+            batch["deck_f"],
+            batch["deck_n"],
+            batch["ctx"],
+            return_combat=return_combat,
+            h=h,
+            return_h=return_h,
+            return_board=return_board,
+            drop_ids=drop_ids,
+            step_counts=step_counts,
+        )
 
 
 def step(chain, t, cfg):
@@ -825,6 +837,8 @@ class Trainer:
     def __init__(self, cfg):
         self.cfg = cfg
         self.device = device_of(cfg.device)
+        if self.device.type == "cuda":
+            torch.set_float32_matmul_precision("high")
         self.schema = json.loads(zvtes_py.schema())
         torch.manual_seed(cfg.seed)
         self.rng = np.random.default_rng(cfg.seed)
@@ -1254,7 +1268,8 @@ class Trainer:
             t = {k: torch.from_numpy(part[k]).to(self.device) for k in keys}
             args = [t[k].long() if not k.endswith(("_f", "ctx")) else t[k].float() for k in keys]
             values = values.copy()
-            values[idx] = (net or self.critic)(*args).cpu().numpy()[: len(idx)]
+            with autocast_ctx(self.device):
+                values[idx] = (net or self.critic)(*args).cpu().numpy()[: len(idx)]
         return values
 
     def board_score(self, row):
@@ -1369,7 +1384,7 @@ class Trainer:
                     batch = collate(rows, self.device)
                     # Keep `drop_ids=False` on PPO surrogate updates so
                     # `pi_train == pi_eval` at epoch 0 (no dropout KL spike);
-                    # `imitation_loss` (BC) and `Critic` keep `id_dropout`.
+                    # only supervised `imitation_loss` (BC) keeps `id_dropout`.
                     if use_combat:
                         logits, values, combat_pred = forward(
                             learner.model, batch, return_combat=True, drop_ids=False
@@ -1380,7 +1395,8 @@ class Trainer:
                     bias = collate_bias(rows, logits.shape[1], self.device)
                     logits = logits.float() + bias
                     if critic:
-                        values = self.critic(*collate_critic(rows, self.device))
+                        with autocast_ctx(self.device):
+                            values = self.critic(*collate_critic(rows, self.device))
                     logp_all = torch.log_softmax(logits, -1)
                     a = torch.tensor([samples[i][1] for i in part], device=self.device)
                     logp = logp_all.gather(1, a[:, None]).squeeze(1)
@@ -1478,7 +1494,8 @@ class Trainer:
                     for part_i in self.chunks(flat, list(range(len(flat)))):
                         w = len(part_i) / total_steps
                         rows_p = [flat[i][0] for i in part_i]
-                        values = self.critic(*collate_critic(rows_p, self.device))
+                        with autocast_ctx(self.device):
+                            values = self.critic(*collate_critic(rows_p, self.device))
                         ret = torch.tensor([flat[i][4] for i in part_i], device=self.device)
                         vf = ((values - ret) ** 2).mean()
                         (w * cfg.value_coef * vf).backward()
@@ -1532,7 +1549,8 @@ class Trainer:
                     bias = collate_bias(rows_c, logits.shape[1], self.device)
                     logits = logits.float() + bias
                     if critic:
-                        values = self.critic(*collate_critic(rows_c, self.device))
+                        with autocast_ctx(self.device):
+                            values = self.critic(*collate_critic(rows_c, self.device))
                     logp_all = torch.log_softmax(logits, -1)
                     a = torch.tensor([s[1] for s in flat_items], device=self.device)
                     logp = logp_all.gather(1, a[:, None]).squeeze(1)

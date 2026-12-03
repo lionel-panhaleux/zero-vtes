@@ -1203,3 +1203,65 @@ def test_b3_batched_bptt_matches_sequential_forward_and_gradients():
     assert set(grads_bat) == set(grads_seq)
     for k in grads_bat:
         torch.testing.assert_close(grads_bat[k], grads_seq[k], atol=1e-4, rtol=1e-4, msg=f"grad mismatch on {k}")
+
+
+def test_cuda_auto_bf16_and_stage1_distill_resume(tmp_path, monkeypatch):
+    """Stage 1 (`p21`, `docs/bot-v2.md` §3): `device_of('auto')` selects CUDA
+    first; `Policy` and `Critic` stay float32 at heads under bf16 autocast; and
+    `d21` distillation from a small `B1+B2+B4` teacher into a wider student
+    resumes cleanly into PPO."""
+    from train.model import Critic, Policy
+    from train.ppo import device_of
+
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: True)
+    assert device_of("auto").type == "cuda"
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
+
+    pool = zvtes_py.GamePool(4, ["net:0"] * 4, seed=5, decks=[3, 7, 8, 9], obs=5, critic=True)
+    schema = json.loads(zvtes_py.schema())
+    mech = zvtes_py.vocab_mech()
+    pol = Policy(schema, d=64, layers=2, heads=4, vocab_mech=mech, id_dropout=0.25, cross_attn=True)
+    crit = Critic(schema, d=64, layers=2, heads=4, vocab_mech=mech, id_dropout=0.0)
+    obs = pool.observe()
+    batch = batch_of(obs, "cpu")
+    with torch.amp.autocast("cpu", dtype=torch.bfloat16):
+        logits, val, combat = forward(pol, batch, return_combat=True, drop_ids=False)
+        cval = crit(
+            torch.from_numpy(obs["critic_tok_ids"]).long(),
+            torch.from_numpy(obs["critic_tok_f"]).float(),
+            torch.from_numpy(obs["critic_tok_n"]).long(),
+            torch.from_numpy(obs["critic_deck_ids"]).long(),
+            torch.from_numpy(obs["critic_deck_f"]).float(),
+            torch.from_numpy(obs["critic_deck_n"]).long(),
+            torch.from_numpy(obs["ctx"]).float(),
+        )
+    assert logits.dtype == torch.float32 and val.dtype == torch.float32
+    assert combat.dtype == torch.float32 and cval.dtype == torch.float32
+    (logits.masked_fill(logits < -1e8, 0.0).sum() + val.sum() + combat.sum() + cval.sum()).backward()
+    assert all(torch.isfinite(p.grad).all() for p in pol.parameters() if p.grad is not None)
+    assert all(torch.isfinite(p.grad).all() for p in crit.parameters() if p.grad is not None)
+
+    base = dict(
+        games=4, steps=16, epochs=1, minibatch=32, eval_every=1, eval_games=4,
+        device="cpu", best_seeds=1, decks="3,7,8,9", obs=5, mech=True,
+        id_dropout=0.25, cross_attn=True, combat_aux_coef=0.25,
+        coalition_politics=True, critic=True, critic_warmup=0,
+    )
+    teacher = Trainer(Config(**base, d=32, layers=1, iterations=1, out=str(tmp_path / "t")))
+    teacher.run()
+    d21 = Trainer(Config(
+        **base, d=64, layers=2, iterations=1,
+        teacher=str(tmp_path / "t" / "model.pt"),
+        out=str(tmp_path / "d21"),
+    ))
+    assert d21.warmup == 0 and d21.teacher is not None
+    d21.run()
+    p21 = Trainer(Config(
+        **base, d=64, layers=2, iterations=2,
+        resume=str(tmp_path / "d21" / "model.pt"),
+        out=str(tmp_path / "p21"),
+    ))
+    assert p21.start == 2 and p21.warmup == 0 and p21.teacher is None
+    p21.run()
+    row = json.loads((tmp_path / "p21" / "metrics.jsonl").read_text().splitlines()[-1])
+    assert "pg" in row and row["panics"] == 0
