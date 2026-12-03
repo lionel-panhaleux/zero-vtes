@@ -167,9 +167,14 @@ class Policy(nn.Module):
         return_h=False,
         return_board=False,
         drop_ids=True,
+        step_counts=None,
     ):
         """Option logits [B, O] (padding at -1e9), values [B], and optional
-        auxiliary outputs (`return_combat`, `return_h`, `return_board`)."""
+        auxiliary outputs (`return_combat`, `return_h`, `return_board`). When
+        `step_counts` is given (non-increasing active counts per BPTT step for
+        segments sorted by descending length), the transformer and cross-
+        attention run once over all `B = sum(step_counts)` steps and only the
+        `GRUCell` recurrence steps sequentially."""
         b, t, _ = tok_ids.shape
         o = opt_ids.shape[1]
         ar_t = torch.arange(t, device=tok_ids.device)
@@ -193,9 +198,19 @@ class Policy(nn.Module):
         ctx = x[torch.arange(b, device=x.device), last]
         h_new = None
         if self.gru is not None:
-            h_in = ctx.new_zeros(b, ctx.shape[-1]) if h is None else h
-            h_new = self.gru(ctx, h_in)
-            ctx = ctx + self.gru_out(h_new)
+            if step_counts is not None:
+                h_cur = ctx.new_zeros(step_counts[0], ctx.shape[-1]) if h is None else h
+                parts, off = [], 0
+                for n_t in step_counts:
+                    h_cur = self.gru(ctx[off : off + n_t], h_cur[:n_t])
+                    parts.append(ctx[off : off + n_t] + self.gru_out(h_cur))
+                    off += n_t
+                ctx = torch.cat(parts, dim=0)
+                h_new = h_cur
+            else:
+                h_in = ctx.new_zeros(b, ctx.shape[-1]) if h is None else h
+                h_new = self.gru(ctx, h_in)
+                ctx = ctx + self.gru_out(h_new)
         keep = (~tok_pad).unsqueeze(-1).float()
         mean = (x * keep).sum(1) / keep.sum(1).clamp(min=1.0)
         glob = torch.cat([ctx, mean], dim=-1)

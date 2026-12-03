@@ -1119,3 +1119,87 @@ def test_b3_gru_resumes_identically_and_trains_bptt(tmp_path):
     assert not torch.equal(b3.model.gru.weight_ih, w_before), "GRUCell trains via BPTT"
     row = json.loads((tmp_path / "b3" / "metrics.jsonl").read_text().splitlines()[-1])
     assert row.get("board_loss", 0) > 0, f"expected board_aux loss in metrics: {row}"
+
+
+def test_b3_batched_bptt_matches_sequential_forward_and_gradients():
+    """Batched `step_counts` BPTT in `Policy.forward` must match step-by-step
+    `GRUCell` unrolling on ragged segments across logits, values, combat_pred,
+    board_pred, and every parameter gradient."""
+    from train.model import Policy
+    from train.ppo import collate, rows as obs_rows
+
+    torch.manual_seed(7)
+    pool = zvtes_py.GamePool(4, ["net:0"] * 4, seed=11, decks=[3, 7, 8, 9], obs=5)
+    schema = json.loads(zvtes_py.schema())
+    mech = zvtes_py.vocab_mech()
+    model = Policy(
+        schema, d=32, layers=1, heads=4, vocab_mech=mech, id_dropout=0.25,
+        cross_attn=True, use_gru=True,
+    )
+    # Non-zero `gru_out` weights so GRU state affects every downstream head.
+    with torch.no_grad():
+        model.gru_out.weight.normal_(0.0, 0.2)
+    # Gather 11 real observations and arrange into 4 ragged segments of lengths
+    # [5, 3, 2, 1] (sorted descending, matching `update_gru`).
+    rows = []
+    while len(rows) < 11:
+        obs = pool.observe()
+        rows.extend(obs_rows(obs)[: 11 - len(rows)])
+        pool.act([0] * len(obs["tok_n"]))
+    segs = [rows[0:5], rows[5:8], rows[8:10], rows[10:11]]
+    h0 = torch.randn(len(segs), 32)
+    step_counts, flat_rows = [], []
+    for t in range(len(segs[0])):
+        n_t = 0
+        for seg in segs:
+            if t < len(seg):
+                flat_rows.append(seg[t])
+                n_t += 1
+        step_counts.append(n_t)
+
+    # Batched forward + backward.
+    model.zero_grad()
+    batch_all = collate(flat_rows, "cpu")
+    l_bat, v_bat, c_bat, b_bat = forward(
+        model, batch_all, return_combat=True, h=h0, return_board=True,
+        drop_ids=False, step_counts=step_counts,
+    )
+    opt_mask = torch.arange(l_bat.shape[1])[None, :] < batch_all["opt_n"][:, None]
+    loss_bat = (
+        l_bat[opt_mask].sum()
+        + v_bat.sum()
+        + c_bat[opt_mask].sum()
+        + b_bat.sum()
+    )
+    loss_bat.backward()
+    grads_bat = {k: p.grad.detach().clone() for k, p in model.named_parameters() if p.grad is not None}
+
+    # Sequential step-by-step reference forward + backward.
+    model.zero_grad()
+    h_cur = h0
+    l_seq_list, v_seq_list, c_seq_list, b_seq_list = [], [], [], []
+    loss_seq = 0.0
+    for t in range(len(segs[0])):
+        n_t = step_counts[t]
+        rows_t = [segs[j][t] for j in range(n_t)]
+        bt = collate(rows_t, "cpu")
+        lt, vt, ct, h_cur, bt_pred = forward(
+            model, bt, return_combat=True, h=h_cur[:n_t], return_h=True,
+            return_board=True, drop_ids=False,
+        )
+        mt = torch.arange(lt.shape[1])[None, :] < bt["opt_n"][:, None]
+        loss_seq = loss_seq + lt[mt].sum() + vt.sum() + ct[mt].sum() + bt_pred.sum()
+        l_seq_list.append(lt[mt].detach())
+        v_seq_list.append(vt.detach())
+        c_seq_list.append(ct[mt].detach())
+        b_seq_list.append(bt_pred.detach())
+    loss_seq.backward()
+    grads_seq = {k: p.grad.detach().clone() for k, p in model.named_parameters() if p.grad is not None}
+
+    torch.testing.assert_close(l_bat[opt_mask].detach(), torch.cat(l_seq_list), atol=1e-4, rtol=1e-4)
+    torch.testing.assert_close(v_bat.detach(), torch.cat(v_seq_list), atol=1e-4, rtol=1e-4)
+    torch.testing.assert_close(c_bat[opt_mask].detach(), torch.cat(c_seq_list), atol=1e-4, rtol=1e-4)
+    torch.testing.assert_close(b_bat.detach(), torch.cat(b_seq_list), atol=1e-4, rtol=1e-4)
+    assert set(grads_bat) == set(grads_seq)
+    for k in grads_bat:
+        torch.testing.assert_close(grads_bat[k], grads_seq[k], atol=1e-4, rtol=1e-4, msg=f"grad mismatch on {k}")

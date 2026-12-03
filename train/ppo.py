@@ -462,7 +462,16 @@ def batch_of(obs, device):
     return batch
 
 
-def forward(model, batch, return_combat=False, h=None, return_h=False, return_board=False, drop_ids=True):
+def forward(
+    model,
+    batch,
+    return_combat=False,
+    h=None,
+    return_h=False,
+    return_board=False,
+    drop_ids=True,
+    step_counts=None,
+):
     return model(
         batch["tok_ids"],
         batch["tok_f"],
@@ -479,6 +488,7 @@ def forward(model, batch, return_combat=False, h=None, return_h=False, return_bo
         return_h=return_h,
         return_board=return_board,
         drop_ids=drop_ids,
+        step_counts=step_counts,
     )
 
 
@@ -1486,88 +1496,91 @@ class Trainer:
                 while csize > 1 and csize * max_l * max_tok * max_tok > cfg.attention_budget:
                     csize = -(-csize // 2)
                 for cs in range(0, len(batch_segs), csize):
-                    sub_segs = batch_segs[cs : cs + csize]
-                    h_list = [torch.from_numpy(h0).to(self.device) for _, h0 in sub_segs]
-                    sub_len = max(len(seg) for seg, _ in sub_segs)
-                    chunk_loss = None
+                    # Sort by descending length so timestep `t` is always the
+                    # contiguous prefix `0..n_t` and one batched transformer +
+                    # cross-attention pass covers the whole BPTT chunk.
+                    sub_segs = sorted(batch_segs[cs : cs + csize], key=lambda x: len(x[0]), reverse=True)
+                    sub_len = len(sub_segs[0][0])
+                    step_counts, flat_items = [], []
                     for t in range(sub_len):
-                        act_i = [j for j, (seg, _) in enumerate(sub_segs) if t < len(seg)]
-                        step_items = [sub_segs[j][0][t] for j in act_i]
-                        rows_t = [s[0] for s in step_items]
-                        batch_t = collate(rows_t, self.device)
-                        h_in = torch.stack([h_list[j] for j in act_i], dim=0)
-                        res = forward(
-                            learner.model,
-                            batch_t,
-                            return_combat=use_combat,
-                            h=h_in,
-                            return_h=True,
-                            return_board=use_board,
-                            drop_ids=False,
-                        )
-                        idx_r = 2
-                        logits, values = res[0], res[1]
-                        combat_pred = res[idx_r] if use_combat else None
-                        if use_combat:
-                            idx_r += 1
-                        h_next = res[idx_r]
+                        n_t = 0
+                        for seg, _ in sub_segs:
+                            if t < len(seg):
+                                flat_items.append(seg[t])
+                                n_t += 1
+                            else:
+                                break
+                        step_counts.append(n_t)
+                    rows_c = [s[0] for s in flat_items]
+                    batch_c = collate(rows_c, self.device)
+                    h0 = torch.from_numpy(np.stack([h for _, h in sub_segs])).to(self.device)
+                    res = forward(
+                        learner.model,
+                        batch_c,
+                        return_combat=use_combat,
+                        h=h0,
+                        return_board=use_board,
+                        drop_ids=False,
+                        step_counts=step_counts,
+                    )
+                    idx_r = 2
+                    logits, values = res[0], res[1]
+                    combat_pred = res[idx_r] if use_combat else None
+                    if use_combat:
                         idx_r += 1
-                        board_pred = res[idx_r] if use_board else None
-                        for pos, j in enumerate(act_i):
-                            h_list[j] = h_next[pos]
-                        bias = collate_bias(rows_t, logits.shape[1], self.device)
-                        logits = logits.float() + bias
-                        if critic:
-                            values = self.critic(*collate_critic(rows_t, self.device))
-                        logp_all = torch.log_softmax(logits, -1)
-                        a = torch.tensor([s[1] for s in step_items], device=self.device)
-                        logp = logp_all.gather(1, a[:, None]).squeeze(1)
-                        old = torch.tensor([s[2] for s in step_items], device=self.device)
-                        ad = torch.tensor([(s[3] - mean_a) / std_a for s in step_items], device=self.device)
-                        ret = torch.tensor([s[4] for s in step_items], device=self.device)
-                        ratio = torch.exp(logp - old)
-                        vf = ((values - ret) ** 2).mean()
-                        ent = -(logp_all.exp() * logp_all).sum(-1).mean()
-                        if self.teacher is not None:
-                            with torch.no_grad():
-                                t_lp = torch.log_softmax(forward(self.teacher, batch_t)[0].float() + bias, -1)
-                            pg = cfg.distill_coef * (t_lp.exp() * (t_lp - logp_all)).sum(-1).mean()
-                            step_loss = pg + cfg.value_coef * vf
-                        else:
-                            pg = -torch.min(ratio * ad, ratio.clamp(1 - cfg.clip, 1 + cfg.clip) * ad).mean()
-                            step_loss = pg + cfg.value_coef * vf - self.entropy_coef * ent
-                        if combat_pred is not None:
-                            ci = [pos for pos, s in enumerate(step_items) if s[5] is not None]
-                            if ci:
-                                pred = combat_pred[ci, a[ci]]
-                                tgt = torch.from_numpy(np.stack([step_items[pos][5] for pos in ci])).to(self.device)
-                                closs = (
-                                    torch.nn.functional.binary_cross_entropy_with_logits(
-                                        pred[:, :2].contiguous(), tgt[:, :2].contiguous()
-                                    )
-                                    + torch.nn.functional.smooth_l1_loss(
-                                        pred[:, 2:].contiguous(), tgt[:, 2:].contiguous()
-                                    )
-                                )
-                                step_loss = step_loss + cfg.combat_aux_coef * closs
-                                combat_losses.append(closs.item())
-                                combat_n += len(ci)
-                        if board_pred is not None:
-                            bi = [pos for pos, s in enumerate(step_items) if s[6] is not None]
-                            if bi:
-                                btgt = torch.tensor(
-                                    [step_items[pos][6] for pos in bi], dtype=torch.float32, device=self.device
-                                )
-                                bloss = torch.nn.functional.smooth_l1_loss(board_pred[bi], btgt)
-                                step_loss = step_loss + cfg.board_aux_coef * bloss
-                                board_losses.append(bloss.item())
-                        w = len(act_i) / total_steps
-                        chunk_loss = (w * step_loss) if chunk_loss is None else (chunk_loss + w * step_loss)
+                    board_pred = res[idx_r] if use_board else None
+                    bias = collate_bias(rows_c, logits.shape[1], self.device)
+                    logits = logits.float() + bias
+                    if critic:
+                        values = self.critic(*collate_critic(rows_c, self.device))
+                    logp_all = torch.log_softmax(logits, -1)
+                    a = torch.tensor([s[1] for s in flat_items], device=self.device)
+                    logp = logp_all.gather(1, a[:, None]).squeeze(1)
+                    old = torch.tensor([s[2] for s in flat_items], device=self.device)
+                    ad = torch.tensor([(s[3] - mean_a) / std_a for s in flat_items], device=self.device)
+                    ret = torch.tensor([s[4] for s in flat_items], device=self.device)
+                    ratio = torch.exp(logp - old)
+                    vf = ((values - ret) ** 2).mean()
+                    ent = -(logp_all.exp() * logp_all).sum(-1).mean()
+                    if self.teacher is not None:
                         with torch.no_grad():
-                            kl = ((ratio - 1) - (logp - old)).mean()
-                            clipped = ((ratio - 1).abs() > cfg.clip).float().mean()
-                        totals += w * np.array([pg.item(), vf.item(), ent.item(), kl.item(), clipped.item()])
-                    chunk_loss.backward()
+                            t_lp = torch.log_softmax(forward(self.teacher, batch_c)[0].float() + bias, -1)
+                        pg = cfg.distill_coef * (t_lp.exp() * (t_lp - logp_all)).sum(-1).mean()
+                        loss = pg + cfg.value_coef * vf
+                    else:
+                        pg = -torch.min(ratio * ad, ratio.clamp(1 - cfg.clip, 1 + cfg.clip) * ad).mean()
+                        loss = pg + cfg.value_coef * vf - self.entropy_coef * ent
+                    if combat_pred is not None:
+                        ci = [pos for pos, s in enumerate(flat_items) if s[5] is not None]
+                        if ci:
+                            pred = combat_pred[ci, a[ci]]
+                            tgt = torch.from_numpy(np.stack([flat_items[pos][5] for pos in ci])).to(self.device)
+                            closs = (
+                                torch.nn.functional.binary_cross_entropy_with_logits(
+                                    pred[:, :2].contiguous(), tgt[:, :2].contiguous()
+                                )
+                                + torch.nn.functional.smooth_l1_loss(
+                                    pred[:, 2:].contiguous(), tgt[:, 2:].contiguous()
+                                )
+                            )
+                            loss = loss + cfg.combat_aux_coef * closs
+                            combat_losses.append(closs.item())
+                            combat_n += len(ci)
+                    if board_pred is not None:
+                        bi = [pos for pos, s in enumerate(flat_items) if s[6] is not None]
+                        if bi:
+                            btgt = torch.tensor(
+                                [flat_items[pos][6] for pos in bi], dtype=torch.float32, device=self.device
+                            )
+                            bloss = torch.nn.functional.smooth_l1_loss(board_pred[bi], btgt)
+                            loss = loss + cfg.board_aux_coef * bloss
+                            board_losses.append(bloss.item())
+                    w = len(flat_items) / total_steps
+                    (w * loss).backward()
+                    with torch.no_grad():
+                        kl = ((ratio - 1) - (logp - old)).mean()
+                        clipped = ((ratio - 1).abs() > cfg.clip).float().mean()
+                    totals += w * np.array([pg.item(), vf.item(), ent.item(), kl.item(), clipped.item()])
                 if self.bc and learner.agent == 0 and len(losses) % cfg.bc_every == 0:
                     pick = self.rng.choice(
                         len(self.bc), min(cfg.bc_batch, len(self.bc)), replace=False, p=self.bc_p
