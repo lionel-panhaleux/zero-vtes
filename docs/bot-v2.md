@@ -158,4 +158,51 @@ and Rust/Python `.zvp` forward parity (`train/tests/test_export.py`):
    - `decks --served` (128 seats vs 3x `p18`, control `0.895 ± 0.249` VP):
      `0.883 ± 0.255` overall with strong gains on Nosferatu (`0.29 -> 1.57`),
      Banu Haqim (`0.86 -> 1.14`), and Tremere (`0.86 -> 1.14`), kept opt-in
-     pending Stage 0 M6 PPO ablations (`bench` 200-iter runs).
+     (off on served `NETWORK`).
+
+### Stage 0 M6 MPS PPO ablations (2026-12-02 — 2026-12-03)
+
+All runs resumed `runs/served-p18.pt` (`d=96, L=2`, 10 critic-warmup + 200 PPO
+iters, `lr=1e-4` flat, `0` engine panics):
+
+1. **`bench-b1`** (`B1` only: `--obs 5 --mech true --id-dropout 0.25`, 5 slow
+   decks `0,3,5,9,118`, `--bc-coef 0.02`, `best.zvp`):
+   - Exposed two training invariants fixed on `main`: `id_dropout` must be
+     disabled on both PPO surrogate updates (`drop_ids=False`, `ccb3555e`) and
+     bootstrapped PPO `Critic` TD targets (`id_dropout=0.0`, `f69af9f1`),
+     applying strictly on supervised BC (`imitation_loss`).
+   - `humanset` (9 held-out human wins, 2,188 decisions): agreement
+     `49.7% -> 56.4%`, log-prob `-1.825 -> -1.308`, `<1%` collapse
+     `11.4% -> 5.2%`; replay wins dropped `26%/50%/62% -> 14%/31%/60%`.
+   - `waste`: rush takedowns `31% -> 62%`, blocker self-loss `19% -> 10%`,
+     but crypt draws jumped `8% -> 28%` and `decks --served` (256 seats) fell
+     to `0.555 ± 0.148 VP` (vs `bench-a` `0.891 ± 0.164`): fine-tuning shared
+     `mech_proj` on only 5 slow decks + strong `bc_coef=0.02` shifted shared
+     weights away from the other 15 decks.
+2. **`bench-v2-precons`** (`B1 + B2 + B4`: `--obs 5 --mech true --id-dropout
+   0.25 --cross-attn true --combat-aux-coef 0.25 --coalition-politics true`,
+   all 14 V5 `--decks precons`, `--bc-coef 0.01`, `best.zvp` at iter `6060`;
+   MPS `smooth_l1_loss` contiguity fixed in `2abae56d`):
+   - Training evals vs `served-p18`: `best.pt` (iter `6060`) reached
+     `frozen_mean 2.356`, `vs_frozen4 1.199 VP` (`29.3%` GW), `vs_frozen5
+     1.086 VP` (`21.1%` GW); final iter `6070` reached `vs_frozen4 1.379 ±
+     0.191 VP` (`31.2% ± 5.8%` GW). `combat_loss` fell `0.527 -> 0.228–0.269`.
+   - `waste` (20 4p games, `search 0`, served `NETWORK` nudges): rush
+     takedowns **`31% -> 52%`** (`+21pp`, own down `29% -> 19%`), block
+     combat inverted from `12%` opp / `19%` own to **`18%` opp / `10%` own**,
+     crypt draws fixed (`28% -> 4%`), predator/prey blocks `63%/31%`, futile
+     blocks `0%`, prey `R -3.68 ± 0.48`/turn.
+   - `humanset` (9 held-out wins): agreement `51.3%`, log-prob `-1.547`,
+     `<1%` collapse cut **`11.4% -> 6.4%`**, replay wins fully recovered at
+     **`22% / 50% / 64%`** (`0.97 / 2.08 / 2.93 VP`).
+   - `decks --served` (256 seats vs 3x `served-p18`): **`0.941 ± 0.167 VP`**
+     overall (beating `served-p18` control `0.895` and `bench-a` `0.891`),
+     splitting into **`1.049 VP`** on the 14 trained V5 precons (vs `bench-a`
+     `1.011`), **`1.230 VP`** on the 2 unseen Anniversary precons (vs `bench-a`
+     `0.845`; Stanislava `2.00 VP`), and `0.372 VP` on the 4 unseen Sabbat
+     Path precons (whose `obs=5` `FollowPath` slice saw zero gradient during
+     V5-only training).
+   - **Verdict**: `B1 + B2 + B4` clears the Stage 0 gate for Stage 1 (`p21`);
+     `B5` stays opt-in (off on `NETWORK`); `B3` (GRU) remains optional pending
+     owner call on whether to run one last ~4h local ablation (`bench-v2-gru`)
+     or go straight to Stage 1 (`p21`).
