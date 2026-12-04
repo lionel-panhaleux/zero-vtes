@@ -1193,17 +1193,22 @@ impl Engine {
                 }
                 if std::mem::take(&mut c.sides[i].continue_free)
                     && self.action.as_ref().is_some_and(|a| {
-                        a.acting == c.sides[i].minion && !a.resolved && a.outcome.is_none()
+                        a.acting == c.sides[i].minion
+                            && !a.resolved
+                            && !a.failed
+                            && a.outcome.is_none()
                     })
                 {
                     self.action.as_mut().expect("action context").continue_free = true;
                 }
                 if let Some((blood, stealth)) = c.sides[i].continue_rider.take() {
                     // Form of Mist [PRO]: only the acting minion "was
-                    // blocked" (RTR 19970630; Champion may still continue and
-                    // fail, LSJ 20070214-2).
+                    // blocked" (RTR 19970630, LSJ 20070219, rules-qa 132.3).
                     if self.action.as_ref().is_some_and(|a| {
-                        a.acting == c.sides[i].minion && !a.resolved && a.outcome.is_none()
+                        a.acting == c.sides[i].minion
+                            && !a.resolved
+                            && !a.failed
+                            && a.outcome.is_none()
                     }) {
                         let a = self.action.as_mut().expect("action context");
                         a.continuation = Some((blood, stealth));

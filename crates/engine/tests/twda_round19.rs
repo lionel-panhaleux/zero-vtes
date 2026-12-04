@@ -1759,9 +1759,10 @@ fn kindred_segregation_keeps_an_imbued_for_nothing() {
     assert_eq!(pool(&e)[0], 10, "for nothing");
 }
 
-// Champion: [LSJ 20070214-2] "The action fails: it might be continued (eg.
-// Form of Mist) but still fails anyway." The bleeder's Form of Mist [PRO]
-// ends Champion's combat and continues the action: it fails, no pool bled.
+// Champion: [LSJ 20070219] [LSJ 20070214-2] [rules-qa 132.3] The action fails
+// (not blocked): Form of Mist [PRO] ends Champion's combat without offering a
+// continuation (updated card text requires being blocked), and the action
+// fails with no pool bled.
 // Rulings: [LSJ 20070214-2].
 #[test]
 fn champions_failed_action_continued_still_fails() {
@@ -1779,9 +1780,14 @@ fn champions_failed_action_continued_still_fails() {
     let u = first_use(&mut e, zvtes::cards::AbilitySource::Card(ch), 0);
     pick(&mut e, u);
     pick_when(&mut e, play(0, 1, v));
-    pick_when(&mut e, Choice::ContinueAction);
-    to_window(&mut e, SeatId(1), WindowLabel::MinionPhase);
+    never_offered_until(
+        &mut e,
+        SeatId(1),
+        WindowLabel::MinionPhase,
+        Choice::ContinueAction,
+    );
     assert_eq!(e.last_outcome, Some(zvtes::actions::Outcome::Failed));
+    assert_eq!(blood(&e, v), 4, "no continuation blood burned");
     assert_eq!(pool(&e)[0], 10, "not bled");
 }
 

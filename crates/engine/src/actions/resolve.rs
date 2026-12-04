@@ -1130,9 +1130,9 @@ impl Engine {
             a.drop_continuations();
             self.after_resolution();
         } else if a.failed && a.blocked_by.is_empty() {
-            // Champion's combat: the action fails, not blocked (LSJ 20070219),
-            // though Form of Mist may still continue into failure (LSJ
-            // 20070214-2).
+            // Champion / Ensconced combat: the action failed, not blocked (LSJ
+            // 20070219, rules-qa 132.3 — no continuation offered).
+            a.drop_continuations();
             self.resolved_as(Outcome::Failed);
         } else if a.queued_combat.is_some_and(|q| q.after_resolution) {
             // Siren's Lure waits until the action's continuation (if any) is

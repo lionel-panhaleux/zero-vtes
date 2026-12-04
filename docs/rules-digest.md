@@ -2708,9 +2708,10 @@ Vocabulary: §3.2.
   block loop resumes when the window closes, so an unlocked blocker may block
   again (the maneuver provided again on a second block) (4.1, 132.1, ANK
   20251201); earlier declines stand (3.4).
-- "Continue as if unblocked" needs a blocked action; a blocked rush can use
-  one, and the continued action then enters combat with its target at
-  resolution (17.3).
+- "Continue as if unblocked" needs a blocked action (not a rush combat, RTR
+  19970630, nor a failed-into-combat fight such as Champion or Ensconced, LSJ
+  20070219, 132.3); a blocked rush can use one, and the continued action then
+  enters combat with its target at resolution (17.3).
 - Torrent [CEL]: mandatory and free, applied as the after-resolution window
   closes (before after-resolution damage/torpor riders such as Daring the
   Dawn or Day Operation) — only for a vampire blocked while acting (not after
@@ -6677,7 +6678,7 @@ an owner ruling:
 Every rules-qa item, by batch, with the digest sections citing it: the
 section stating it and those cross-referring to it (§2 the default
 readings, §22 engine modeling, §23 the contradictions, §24 the open
-readings). 3130 items, Batches 1–132 (44.11 was removed, replaced by Batch
+readings). 3131 items, Batches 1–132 (44.11 was removed, replaced by Batch
 45). The index is derived from the citations: a bare `N.M` cites rules-qa
 item N.M in the section it appears in. A new rules-qa item gets its line in
 the section stating it, then its entry here: `python3
@@ -7530,4 +7531,4 @@ index or an item cited nowhere.
 - **130** — 130.1 §3.5; 130.2 §3.5,§24.1; 130.3 §16.2
 - **131** — 131.1 §6.1; 131.2 §11.6; 131.3 §17.3; 131.4 §7.1,§24.1; 131.5
   §7.1,§12.4; 131.6 §6.1; 131.7 §15.2; 131.8 §3.12; 131.9 §11.5; 131.10 §7.3
-- **132** — 132.1 §5.2,§10.5,§12.12; 132.2 §5.2,§12.12
+- **132** — 132.1 §5.2,§10.5,§12.12; 132.2 §5.2,§12.12; 132.3 §10.5
