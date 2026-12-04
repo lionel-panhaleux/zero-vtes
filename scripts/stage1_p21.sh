@@ -84,6 +84,16 @@ run_cmd() {
 }
 
 if [ "$SKIP_SETUP" -eq 0 ] && [ "$DRY_RUN" -eq 0 ]; then
+  if [ "$(uname -s)" = "Linux" ] && command -v apt-get >/dev/null 2>&1; then
+    MISSING=()
+    command -v cc >/dev/null 2>&1 || MISSING+=(build-essential)
+    command -v curl >/dev/null 2>&1 || MISSING+=(curl ca-certificates)
+    command -v tmux >/dev/null 2>&1 || MISSING+=(tmux)
+    command -v rsync >/dev/null 2>&1 || MISSING+=(rsync)
+    if [ "${#MISSING[@]}" -gt 0 ]; then
+      apt-get update -qq && apt-get install -y -qq "${MISSING[@]}"
+    fi
+  fi
   if ! command -v cargo >/dev/null 2>&1; then
     curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
     export PATH="$HOME/.cargo/bin:$PATH"
