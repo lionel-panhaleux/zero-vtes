@@ -10,11 +10,11 @@ use zvtes::copies::{CopyId, Place};
 
 use zvtes::actions::{ActionState, Outcome};
 use zvtes::agent::Agent;
-use zvtes::cards::{Effect, ModeDef, Window};
+use zvtes::cards::{AbilitySource, Effect, ModeDef, Requirement, Target, Terms, Window};
 use zvtes::combat::{CombatNote, Step as CombatStep};
 use zvtes::decision::{ActionKind, Choice, DecisionRequest, WindowLabel, Zone};
-use zvtes::game::{Engine, Step};
-use zvtes::ids::SeatId;
+use zvtes::game::{Engine, Phase, Step};
+use zvtes::ids::{MinionId, SeatId};
 use zvtes::notes::Note;
 use zvtes::referendum::{Recipient, RefStep};
 
@@ -827,11 +827,12 @@ impl Session {
     }
 
     /// Whether `c` is an opportunity: a wake or a reaction's unlock (in its
-    /// moment or not: `wake_moment`; a wake as a card is played or in a
-    /// referendum, `wake_cancels`, `wake_plays_in_referendum`), an ability
-    /// usable at any time (The Louvre, Paris), a block denial, a legal no-op, a
-    /// futile block attempt, the acting seat's option against a short attempt,
-    /// a strike's damage made aggravated (in its moment or not).
+    /// moment or not: `wake_moment`; as a card is played, in a referendum, or
+    /// after combat/resolution: `wake_cancels`, `wake_plays_in_referendum`,
+    /// `wake_plays_after`), an `AnyImpulse` ability outside `any_time_moment`,
+    /// a block denial or stealth reduction, a legal no-op, a futile block
+    /// attempt, the acting seat's option against a short attempt, or a
+    /// strike's damage made aggravated (in its moment or not).
     fn opportunity(&self, req: &DecisionRequest, c: &Choice) -> Option<Opportunity> {
         let e = &self.engine;
         let st = &e.state;
@@ -866,7 +867,19 @@ impl Session {
                 // minion could then play a card there (owner, 2026-11-08:
                 // "wakes to play Delaying Tactics").
                 if wakes && e.referendum().is_some() {
-                    return Some(Opportunity::Wake(self.wake_plays_in_referendum(req, c)));
+                    return Some(Opportunity::Wake(
+                        self.wake_plays_in_referendum(req, c, mode),
+                    ));
+                }
+                // Nor after combat or action resolution unless the woken
+                // minion could then play a card or use an ability there.
+                if wakes
+                    && matches!(
+                        req.window,
+                        WindowLabel::ActionAfterCombat | WindowLabel::ActionAfterResolution
+                    )
+                {
+                    return Some(Opportunity::Wake(self.wake_plays_after(req, c, mode)));
                 }
                 // A reaction's unlock keeps a wake's moments (owner,
                 // 2026-11-04: "much less opportunities, the way we do for
@@ -875,16 +888,22 @@ impl Session {
                 if wakes || unlocks {
                     return Some(Opportunity::Wake(self.wake_moment(req)));
                 }
-                mode.and_then(|m| self.aggravation(m).or_else(|| self.denial(m.effects)))
+                mode.and_then(|m| {
+                    self.aggravation(m)
+                        .or_else(|| self.denial(m.effects))
+                        .or_else(|| self.stealth_reduction(req, m.effects))
+                })
             }
             Choice::UseAbility {
                 source, ability, ..
             } => {
                 let mode = source.mode(st, ability);
-                if mode.windows.contains(&Window::AnyImpulse) {
+                if mode.windows.contains(&Window::AnyImpulse) && !self.any_time_moment(req, mode) {
                     return Some(Opportunity::AnyTime);
                 }
-                self.aggravation(mode).or_else(|| self.denial(mode.effects))
+                self.aggravation(mode)
+                    .or_else(|| self.denial(mode.effects))
+                    .or_else(|| self.stealth_reduction(req, mode.effects))
             }
             Choice::DeclareBlock { minion } if !e.block_can_reach(req.seat, minion) => {
                 Some(Opportunity::Futile)
@@ -895,30 +914,49 @@ impl Session {
 
     /// Whether a wake or a reaction's unlock is in its moment: an action
     /// directed at the seat, or an undirected one of its prey or predator —
-    /// never one directed at another seat (owner, 2026-10-11) — and while
-    /// blocks are open, only the seat's own block moment, not before the
-    /// would-be blockers ahead of it declined nor after its own decline
-    /// (owner, 2026-10-17: "really misleading, even though technically
-    /// correct"); once blocks are declined, only on a bleed at the seat, to
-    /// wake and bounce it (owner, 2026-10-19: "otherwise it's noise");
-    /// never in a referendum (owner, 2026-10-19: "many times during a
-    /// referendum. Shouldn't"; a wake letting its minion play a card there
-    /// is `wake_plays_in_referendum`'s).
+    /// never one directed at another seat (owner, 2026-10-11) — while blocks
+    /// are open, only the seat's own block moment (owner, 2026-10-17) and,
+    /// during an attempt, only while short of stealth; once blocks are
+    /// declined, only on a bleed at the seat (owner, 2026-10-19); never in a
+    /// referendum (`wake_plays_in_referendum`) or after combat/resolution
+    /// (`wake_plays_after`).
     fn wake_moment(&self, req: &DecisionRequest) -> bool {
         let e = &self.engine;
         let st = &e.state;
         let Some(a) = e.action() else {
             return false;
         };
-        let blocking = matches!(a.state, ActionState::Open | ActionState::Attempt(_));
-        let declined = a.state == ActionState::Declined;
-        e.referendum().is_none()
-            && match a.directed_seat(st) {
-                Some(target) => target == req.seat,
-                None => a.seat == st.prey(req.seat) || a.seat == st.predator(req.seat),
+        if e.referendum().is_some() {
+            return false;
+        }
+        let relevant = match a.directed_seat(st) {
+            Some(target) => target == req.seat,
+            None => a.seat == st.prey(req.seat) || a.seat == st.predator(req.seat),
+        };
+        if !relevant {
+            return false;
+        }
+        match a.state {
+            ActionState::Open => e.block_moment(req.seat),
+            ActionState::Attempt(x) => {
+                e.block_moment(req.seat) && a.intercept_of(st, x) < a.stealth(st)
             }
-            && (!blocking || e.block_moment(req.seat))
-            && (!declined || (a.kind == ActionKind::Bleed && a.directed_seat(st) == Some(req.seat)))
+            ActionState::Declined => {
+                a.kind == ActionKind::Bleed && a.directed_seat(st) == Some(req.seat)
+            }
+            _ => false,
+        }
+    }
+
+    fn woken_minion(mode: Option<&ModeDef>, c: &Choice) -> Option<MinionId> {
+        match *c {
+            Choice::Play {
+                target: Target::Minion(m),
+                ..
+            } if mode.is_some_and(|m| m.effects.contains(&Effect::WakeTarget)) => Some(m),
+            Choice::Play { actor, .. } => actor,
+            _ => None,
+        }
     }
 
     /// The wake `c`, in a card's as-played window, lets the woken
@@ -945,39 +983,111 @@ impl Session {
             })
     }
 
-    /// The wake `c`, in a referendum, lets the woken minion play a card
-    /// there (Delaying Tactics): the seat is then offered a play by it.
-    fn wake_plays_in_referendum(&self, req: &DecisionRequest, c: &Choice) -> bool {
-        let Choice::Play {
-            actor: Some(woken), ..
-        } = *c
-        else {
+    /// The wake `c`, in a referendum, lets the woken minion play a non-wake
+    /// card there (Delaying Tactics).
+    fn wake_plays_in_referendum(
+        &self,
+        req: &DecisionRequest,
+        c: &Choice,
+        mode: Option<&ModeDef>,
+    ) -> bool {
+        let Some(woken) = Self::woken_minion(mode, c) else {
             return false;
         };
         let Some((probe, next)) = self.after_wake(req, c) else {
             return false;
         };
         probe.referendum().is_some()
-            && next
-                .options
-                .iter()
-                .any(|o| matches!(o, Choice::Play { actor: Some(a), .. } if *a == woken))
+            && next.options.iter().any(|o| match *o {
+                Choice::Play {
+                    card,
+                    mode,
+                    actor: Some(a),
+                    ..
+                } if a == woken => {
+                    let played = probe.virtual_hand(next.seat)[card as usize].0;
+                    zvtes::cards::lookup(played)
+                        .and_then(|d| d.modes.get(mode as usize))
+                        .is_some_and(|m| !wakes(m))
+                }
+                _ => false,
+            })
     }
 
-    /// The seat's next request once it played the wake `c` and the other
-    /// seats passed on it as it was played (its as-played window: whether
-    /// they could answer it is theirs), and the engine then.
+    /// The wake `c`, after combat or action resolution, lets the woken minion
+    /// play a reaction or use a non-untimed ability there (Burnt Offerings,
+    /// Fast Reaction, Political Backlash).
+    fn wake_plays_after(&self, req: &DecisionRequest, c: &Choice, mode: Option<&ModeDef>) -> bool {
+        let Some(woken) = Self::woken_minion(mode, c) else {
+            return false;
+        };
+        let Some((probe, next)) = self.after_wake(req, c) else {
+            return false;
+        };
+        if next.window != req.window {
+            return false;
+        }
+        let before_hand = self.engine.virtual_hand(req.seat);
+        next.options.iter().any(|o| match *o {
+            Choice::Play {
+                card,
+                mode,
+                actor: Some(a),
+                ..
+            } if a == woken => {
+                let played = probe.virtual_hand(next.seat)[card as usize].0;
+                let already = req.options.iter().any(|p| {
+                    matches!(
+                        *p,
+                        Choice::Play {
+                            card: pc,
+                            mode: pm,
+                            actor: Some(pa),
+                            ..
+                        } if pa == woken && pm == mode && before_hand[pc as usize].0 == played
+                    )
+                });
+                !already
+                    && zvtes::cards::lookup(played)
+                        .and_then(|d| d.modes.get(mode as usize))
+                        .is_some_and(|m| !wakes(m))
+            }
+            Choice::UseAbility {
+                source,
+                ability,
+                actor,
+                ..
+            } if !req.options.contains(o) => {
+                let m = source.mode(&probe.state, ability);
+                !m.windows.contains(&Window::AnyImpulse)
+                    && (actor == Some(woken)
+                        || matches!(source, AbilitySource::Vampire(v) if v == woken)
+                        || matches!(
+                            source,
+                            AbilitySource::Card(id) if probe.state.cards[id.index()].host == Some(woken)
+                        ))
+            }
+            _ => false,
+        })
+    }
+
+    /// The seat's next request once it played the wake `c` and the as-played
+    /// window closed, plus the engine then.
     fn after_wake(&self, req: &DecisionRequest, c: &Choice) -> Option<(Engine, DecisionRequest)> {
         let i = req.options.iter().position(|o| o == c)?;
-        // No card is drawn in the window (rules-qa 110.1): the hand probed
-        // tells nothing the seat does not know.
+        // Empty the probing seat's library so replacement draws outside
+        // `CardAsPlayed` (rules-qa 110.1) never leak hidden library cards.
         let mut probe = self.engine.clone();
+        probe.state.seats[req.seat.index()].library = zvtes::copies::Pile::new();
         probe.choose(i);
         for _ in 0..16 {
             let Step::Decision(asked) = probe.run() else {
                 return None;
             };
-            if asked.seat == req.seat {
+            if asked.seat == req.seat
+                && (req.window == WindowLabel::CardAsPlayed
+                    || asked.window != WindowLabel::CardAsPlayed)
+            {
                 return Some((probe, asked));
             }
             let pass = asked.options.iter().position(|o| *o == Choice::Pass)?;
@@ -1007,6 +1117,83 @@ impl Session {
                 )
         });
         denies.then(|| Opportunity::Denial(a.intercept_of(st, x) >= a.stealth(st)))
+    }
+
+    /// Stealth reduction (`Screamer`, `Night Terrors`, `Aranthebes`), needed
+    /// only while blocking may still use it (`docs/human-play.md`).
+    fn stealth_reduction(&self, req: &DecisionRequest, effects: &[Effect]) -> Option<Opportunity> {
+        let a = self.engine.action()?;
+        let reduces = effects
+            .iter()
+            .any(|f| matches!(f, Effect::ReduceStealth(_) | Effect::ReduceStealthToZero));
+        if !reduces {
+            return None;
+        }
+        let has_block_rider = effects.iter().any(|f| matches!(f, Effect::IfBlocks(_)));
+        let st = &self.engine.state;
+        let needed = match a.state {
+            ActionState::Open => self.engine.block_moment(req.seat),
+            ActionState::Attempt(x) => has_block_rider || a.intercept_of(st, x) < a.stealth(st),
+            _ => false,
+        };
+        Some(Opportunity::Denial(needed))
+    }
+
+    /// Whether an `AnyImpulse` ability belongs in `req`'s window even with
+    /// opportunities off (owner, 2026-12-03; `docs/human-play.md`).
+    fn any_time_moment(&self, req: &DecisionRequest, mode: &ModeDef) -> bool {
+        let e = &self.engine;
+        let st = &e.state;
+        match req.window {
+            WindowLabel::PhaseImpulse
+                if e.phase() == Phase::Discard && st.active == st.predator(req.seat) =>
+            {
+                let locks_self = mode.effects.contains(&Effect::LockSelf);
+                let limited = mode
+                    .effects
+                    .iter()
+                    .any(|f| matches!(f, Effect::BurnSelfAtCounters(_)));
+                let recurring_value = matches!(mode.terms, Some(Terms::Discard { .. }))
+                    || mode.effects.iter().any(|f| {
+                        matches!(
+                            f,
+                            Effect::BloodToTarget(_)
+                                | Effect::BloodToTargetToStart(_)
+                                | Effect::BloodToUncontrolledTarget(_)
+                                | Effect::AddCounterToTargetCard(_)
+                                | Effect::BurnPreyLibraryTop(_)
+                                | Effect::StoreFromPreyAsh
+                                | Effect::StoreFromOwnAsh
+                                | Effect::DrawThenDiscardDown(_)
+                                | Effect::HandSizeBonusUntilEndOfTurn(_)
+                                | Effect::ReorderTopOfLibrary { .. }
+                        )
+                    });
+                locks_self && !limited && recurring_value
+            }
+            WindowLabel::UnlockAbilities if req.seat == st.active => {
+                matches!(mode.terms, Some(Terms::Discard { .. }))
+                    || mode.effects.iter().any(|f| {
+                        matches!(
+                            f,
+                            Effect::HandSizeBonusUntilEndOfTurn(_)
+                                | Effect::DrawThenDiscardDown(_)
+                                | Effect::ShuffleHandDrawUp
+                        )
+                    })
+            }
+            WindowLabel::MinionPhase => {
+                mode.requires.contains(&Requirement::OwnMinionPhase)
+                    || mode.effects.iter().any(|f| {
+                        matches!(
+                            f,
+                            Effect::UnlockHost | Effect::UnlockActor | Effect::UnlockTarget
+                        )
+                    })
+            }
+            WindowLabel::MasterPhase => mode.requires.contains(&Requirement::InMasterPhase),
+            _ => false,
+        }
     }
 
     /// `mode` makes a strike's damage aggravated and is usable once the
@@ -2699,6 +2886,538 @@ mod tests {
                 ref_idx < act_idx,
                 "ReferendumEnds must precede ActionEnds: {end_events:?}"
             );
+        }
+    }
+
+    /// With opportunities off, a wake (`Eyes of Argus` [AUS]) after action
+    /// resolution is hidden unless the woken vampire can play a reaction there
+    /// (`Burnt Offerings` in hand, never from the top of the library).
+    #[test]
+    fn eyes_of_argus_wake_after_resolution_is_hidden_unless_it_plays() {
+        let aus_vamp = (0..zvtes::crypt::CRYPT.len() as u16)
+            .find(|&i| {
+                let c = &zvtes::crypt::CRYPT[i as usize];
+                c.capacity >= 4
+                    && c.disciplines.contains(&"AUS")
+                    && zvtes::cards::vampire(i).is_none()
+            })
+            .expect("plain AUS vampire");
+        for (in_hand, on_top) in [(false, false), (false, true), (true, false)] {
+            let (mut s, _) = session();
+            let mut e = Engine::bare(3);
+            let p = e.add_minion(SeatId(0), find_card("Madison"), 4, false);
+            e.add_minion(SeatId(0), find_card("Crystal Lynn"), 4, false);
+            let z = e.add_minion(SeatId(1), aus_vamp, 4, false);
+            e.state.minions[z.index()].locked = true;
+            e.state.seats[1]
+                .hand
+                .put(find_library("Eyes of Argus"), CopyId::NONE);
+            if in_hand {
+                e.state.seats[1]
+                    .hand
+                    .put(find_library("Burnt Offerings"), CopyId::NONE);
+            }
+            e.notes = Some(Vec::new());
+            s.engine = e;
+            let bleed = Choice::TakeAction {
+                minion: p,
+                action: ActionKind::Bleed,
+                target: None,
+            };
+            let mut req = None;
+            for _ in 0..40 {
+                let Step::Decision(r) = s.engine.run() else {
+                    panic!("a decision");
+                };
+                if r.seat == SeatId(1) && r.window == WindowLabel::ActionAfterResolution {
+                    req = Some(r);
+                    break;
+                }
+                let i = r
+                    .options
+                    .iter()
+                    .position(|o| *o == bleed)
+                    .or_else(|| r.options.iter().position(|o| *o == Choice::Pass))
+                    .unwrap_or(0);
+                s.engine.choose(i);
+            }
+            let req = req.expect("ActionAfterResolution offered to seat 1");
+            if on_top {
+                s.engine.state.seats[1]
+                    .library
+                    .put(find_library("Burnt Offerings"), CopyId::NONE);
+            }
+            let wake = req
+                .options
+                .iter()
+                .copied()
+                .find(|o| matches!(o, Choice::Play { actor: Some(a), mode: 1, .. } if *a == z))
+                .expect("Eyes of Argus [AUS] offered");
+            if in_hand {
+                let i = req.options.iter().position(|o| *o == wake).unwrap();
+                s.set_opportunities(false);
+                assert!(
+                    s.shown(&req).contains(&i),
+                    "Burnt Offerings in hand: wake shown after resolution"
+                );
+            } else {
+                hidden_off(&mut s, &req, wake);
+            }
+        }
+    }
+
+    /// With opportunities off, stealth reduction (`Screamer`) is hidden once
+    /// blocks are declined, but shown during a block attempt short of stealth.
+    #[test]
+    fn stealth_reduction_is_hidden_after_blocks_declined() {
+        let (mut s, _) = session();
+        let mut e = Engine::bare(3);
+        let h = e.add_minion(SeatId(0), find_card("Madison"), 4, false);
+        e.add_minion(SeatId(0), find_card("Crystal Lynn"), 4, false);
+        let z = e.add_minion(SeatId(1), find_card("Donny Kowalczyk"), 4, false);
+        let sc_card = find_library("Screamer");
+        let sc_id = CardId(e.state.cards.len() as u32);
+        let sc_body = MinionId(e.state.minions.len() as u32);
+        let body = zvtes::library::LIBRARY[sc_card as usize]
+            .body
+            .expect("Screamer body");
+        e.state.minions.push(zvtes::state::Minion::new(
+            SeatId(2),
+            zvtes::state::MinionKind::Ally {
+                card: sc_card,
+                id: sc_id,
+                body,
+            },
+            body.life,
+        ));
+        let mut card = CardInPlay::entering(sc_card, CopyId::NONE, SeatId(2), None, 0);
+        card.body = Some(sc_body);
+        e.state.cards.push(card);
+        e.notes = Some(Vec::new());
+        s.engine = e;
+        let hunt = Choice::TakeAction {
+            minion: h,
+            action: ActionKind::Hunt,
+            target: None,
+        };
+        let block = Choice::DeclareBlock { minion: z };
+        let reduce = Choice::UseAbility {
+            source: AbilitySource::Card(sc_id),
+            ability: 0,
+            actor: None,
+            target: Target::None,
+        };
+        let (mut seen_attempt, mut seen_declined) = (false, false);
+        for _ in 0..40 {
+            let Step::Decision(req) = s.engine.run() else {
+                panic!("a decision");
+            };
+            if req.seat == SeatId(2) && req.options.contains(&reduce) {
+                if matches!(
+                    s.engine.action().map(|a| a.state),
+                    Some(ActionState::Attempt(_))
+                ) {
+                    let i = req.options.iter().position(|o| *o == reduce).unwrap();
+                    s.set_opportunities(false);
+                    assert!(
+                        s.shown(&req).contains(&i),
+                        "shown during short block attempt"
+                    );
+                    s.set_opportunities(true);
+                    seen_attempt = true;
+                } else if req.window == WindowLabel::ActionBlocksDeclined {
+                    hidden_off(&mut s, &req, reduce);
+                    seen_declined = true;
+                    break;
+                }
+            }
+            let i = [hunt, block]
+                .iter()
+                .filter(|w| !seen_attempt || **w != block)
+                .find_map(|w| req.options.iter().position(|o| o == w))
+                .or_else(|| req.options.iter().position(|o| *o == Choice::Pass))
+                .unwrap_or(0);
+            s.engine.choose(i);
+        }
+        assert!(seen_attempt && seen_declined, "both windows observed");
+    }
+
+    /// With opportunities off, an unlocked `The Coven` prompts at the end of
+    /// the predator's turn (`PhaseImpulse` closing `Discard`), not during
+    /// earlier phases of the predator's turn, not on a non-predator's turn,
+    /// and not for non-resource `AnyImpulse` cards (`Sunset Strip, Hollywood`).
+    #[test]
+    fn the_coven_prompts_at_end_of_predators_turn_with_opportunities_off() {
+        for (controller, card_name, expect_prompt) in [
+            (SeatId(1), "Coven, The", true),
+            (SeatId(2), "Coven, The", false),
+            (SeatId(1), "Sunset Strip, Hollywood", false),
+        ] {
+            let (mut s, _) = session();
+            let mut e = Engine::bare(3);
+            e.add_minion(SeatId(0), find_card("Madison"), 4, false);
+            let v1 = e.add_minion(SeatId(1), find_card("Donny Kowalczyk"), 2, false);
+            let v2 = e.add_minion(SeatId(2), find_card("Crystal Lynn"), 2, false);
+            for seat in &mut e.state.seats {
+                seat.library.put(find_library("Minion Tap"), CopyId::NONE);
+            }
+            let card_id = CardId(e.state.cards.len() as u32);
+            e.state.cards.push(CardInPlay::entering(
+                find_library(card_name),
+                CopyId::NONE,
+                controller,
+                None,
+                0,
+            ));
+            e.notes = Some(Vec::new());
+            s.engine = e;
+            s.set_opportunities(false);
+            let target_v = if controller == SeatId(1) { v1 } else { v2 };
+            let use_card = Choice::UseAbility {
+                source: AbilitySource::Card(card_id),
+                ability: 0,
+                actor: None,
+                target: Target::Minion(target_v),
+            };
+            let (mut auto_passed_minion, mut seen_discard_impulse) = (false, false);
+            for _ in 0..80 {
+                let next = s.advance();
+                let req = s.request().expect("pending decision").clone();
+                if req.seat == controller && req.window == WindowLabel::PhaseImpulse {
+                    match (s.engine.state.active, s.engine.phase()) {
+                        (SeatId(0), Phase::Minion) => {
+                            assert!(
+                                matches!(
+                                    next,
+                                    Next::Take {
+                                        taken: Taken::Passed,
+                                        ..
+                                    }
+                                ),
+                                "{card_name} auto-passed during seat 0's MinionPhase"
+                            );
+                            auto_passed_minion = true;
+                        }
+                        (SeatId(0), Phase::Discard) => {
+                            if expect_prompt {
+                                let Next::Ask { shown, .. } = &next else {
+                                    panic!("expected Ask for {card_name} at end of pred Discard");
+                                };
+                                let idx = req
+                                    .options
+                                    .iter()
+                                    .position(|o| *o == use_card)
+                                    .expect("ability offered");
+                                assert!(
+                                    shown.contains(&idx),
+                                    "{card_name} shown at end of pred turn"
+                                );
+                            } else {
+                                assert!(
+                                    matches!(
+                                        next,
+                                        Next::Take {
+                                            taken: Taken::Passed,
+                                            ..
+                                        }
+                                    ),
+                                    "{card_name} ({controller:?}) auto-passed at seat 0's Discard"
+                                );
+                            }
+                            seen_discard_impulse = true;
+                            break;
+                        }
+                        _ => {}
+                    }
+                }
+                match next {
+                    Next::Take { index, taken } => s.take(index, taken),
+                    Next::Ask { shown, .. } => {
+                        let pass = shown
+                            .iter()
+                            .copied()
+                            .find(|&i| req.options[i] == Choice::Pass)
+                            .unwrap_or(shown[0]);
+                        let t = s.human();
+                        s.take(pass, t);
+                    }
+                    Next::Over => panic!("game ended early"),
+                }
+            }
+            assert!(
+                auto_passed_minion && seen_discard_impulse,
+                "{card_name} ({controller:?}): minion={auto_passed_minion}, discard={seen_discard_impulse}"
+            );
+        }
+    }
+
+    /// With opportunities off, an unlocked `Dreams of the Sphinx` prompts at
+    /// the controller's own `UnlockAbilities` before `MasterPhase` (not on the
+    /// predator's turn), and does not double-prompt in an empty `MasterPhase`
+    /// if passed.
+    #[test]
+    fn dreams_of_the_sphinx_prompts_at_own_unlock_before_master_phase() {
+        for use_it in [false, true] {
+            let (mut s, _) = session();
+            let mut e = Engine::bare(3);
+            e.add_minion(SeatId(0), find_card("Madison"), 4, false);
+            e.add_minion(SeatId(1), find_card("Donny Kowalczyk"), 4, false);
+            e.add_minion(SeatId(2), find_card("Crystal Lynn"), 4, false);
+            for seat in &mut e.state.seats {
+                for _ in 0..7 {
+                    seat.hand
+                        .put(find_library("Govern the Unaligned"), CopyId::NONE);
+                }
+                seat.library.put(find_library("Blood Doll"), CopyId::NONE);
+                seat.library.put(find_library("Blood Doll"), CopyId::NONE);
+            }
+            let dreams = CardId(e.state.cards.len() as u32);
+            e.state.cards.push(CardInPlay::entering(
+                find_library("Dreams of the Sphinx"),
+                CopyId::NONE,
+                SeatId(1),
+                None,
+                0,
+            ));
+            e.notes = Some(Vec::new());
+            s.engine = e;
+            s.set_opportunities(false);
+            let use_dreams = Choice::UseAbility {
+                source: AbilitySource::Card(dreams),
+                ability: 0,
+                actor: None,
+                target: Target::None,
+            };
+            let mut pred_discard_auto = false;
+            let mut unlock_prompted = false;
+            let mut master_prompted = false;
+            for _ in 0..80 {
+                let next = s.advance();
+                let req = s.request().expect("pending decision").clone();
+                if req.seat == SeatId(1)
+                    && req.window == WindowLabel::PhaseImpulse
+                    && s.engine.state.active == SeatId(0)
+                    && s.engine.phase() == Phase::Discard
+                {
+                    assert!(
+                        matches!(
+                            next,
+                            Next::Take {
+                                taken: Taken::Passed,
+                                ..
+                            }
+                        ),
+                        "Dreams auto-passed at predator's Discard phase"
+                    );
+                    pred_discard_auto = true;
+                }
+                if req.seat == SeatId(1) && req.window == WindowLabel::UnlockAbilities {
+                    let Next::Ask { shown, .. } = &next else {
+                        panic!("expected Ask for Dreams at own UnlockAbilities");
+                    };
+                    let idx = req
+                        .options
+                        .iter()
+                        .position(|o| *o == use_dreams)
+                        .expect("Dreams hand-size ability offered");
+                    assert!(shown.contains(&idx), "Dreams shown at UnlockAbilities");
+                    unlock_prompted = true;
+                    let pick = if use_it {
+                        idx
+                    } else {
+                        req.options.iter().position(|o| *o == Choice::Pass).unwrap()
+                    };
+                    let t = s.human();
+                    s.take(pick, t);
+                    continue;
+                }
+                if req.seat == SeatId(1) && req.window == WindowLabel::MasterPhase {
+                    master_prompted = matches!(next, Next::Ask { .. });
+                    break;
+                }
+                if req.seat == SeatId(1) && req.window == WindowLabel::MinionPhase {
+                    break;
+                }
+                match next {
+                    Next::Take { index, taken } => s.take(index, taken),
+                    Next::Ask { shown, .. } => {
+                        let pass = shown
+                            .iter()
+                            .copied()
+                            .find(|&i| req.options[i] == Choice::Pass)
+                            .unwrap_or(shown[0]);
+                        let t = s.human();
+                        s.take(pass, t);
+                    }
+                    Next::Over => panic!("game ended early"),
+                }
+            }
+            assert!(pred_discard_auto && unlock_prompted);
+            assert_eq!(
+                master_prompted, use_it,
+                "MasterPhase prompts iff Dreams drew a Master card (use_it={use_it})"
+            );
+        }
+    }
+
+    /// With opportunities off, locked `Nakhthorheb`'s unlock ability is
+    /// auto-passed after action resolution, then prompts in his controller's
+    /// own `MinionPhase` so he can unlock and act again.
+    #[test]
+    fn nakhthorheb_unlock_prompts_in_own_minion_phase_with_opportunities_off() {
+        let (mut s, _) = session();
+        let mut e = Engine::bare(3);
+        let nakh = e.add_minion(SeatId(0), find_card("Nakhthorheb"), 10, false);
+        e.add_minion(SeatId(1), find_card("Donny Kowalczyk"), 4, false);
+        e.add_minion(SeatId(2), find_card("Crystal Lynn"), 4, false);
+        for seat in &mut e.state.seats {
+            seat.library.put(find_library("Minion Tap"), CopyId::NONE);
+        }
+        e.notes = Some(Vec::new());
+        s.engine = e;
+        s.set_opportunities(false);
+        let bleed = Choice::TakeAction {
+            minion: nakh,
+            action: ActionKind::Bleed,
+            target: None,
+        };
+        let unlock = Choice::UseAbility {
+            source: AbilitySource::Vampire(nakh),
+            ability: 0,
+            actor: None,
+            target: Target::None,
+        };
+        let mut bled = false;
+        let mut after_res_auto = false;
+        let mut minion_phase_prompted = false;
+        for _ in 0..40 {
+            let next = s.advance();
+            let req = s.request().expect("pending decision").clone();
+            if !bled && req.seat == SeatId(0) && req.window == WindowLabel::MinionPhase {
+                let i = req.options.iter().position(|o| *o == bleed).expect("bleed");
+                let t = s.human();
+                s.take(i, t);
+                bled = true;
+                continue;
+            }
+            if bled && req.seat == SeatId(0) && req.window == WindowLabel::ActionAfterResolution {
+                assert!(
+                    matches!(
+                        next,
+                        Next::Take {
+                            taken: Taken::Passed,
+                            ..
+                        }
+                    ),
+                    "Nakhthorheb unlock auto-passed in ActionAfterResolution"
+                );
+                after_res_auto = true;
+            }
+            if bled && req.seat == SeatId(0) && req.window == WindowLabel::MinionPhase {
+                let Next::Ask { shown, .. } = &next else {
+                    panic!("expected Ask for Nakhthorheb unlock in own MinionPhase");
+                };
+                let idx = req
+                    .options
+                    .iter()
+                    .position(|o| *o == unlock)
+                    .expect("Nakhthorheb unlock offered");
+                assert!(shown.contains(&idx), "Nakhthorheb unlock shown");
+                minion_phase_prompted = true;
+                let t = s.human();
+                s.take(idx, t);
+                let next2 = s.advance();
+                assert!(matches!(next2, Next::Ask { .. }));
+                assert!(!s.engine.state.minions[nakh.index()].locked);
+                break;
+            }
+            match next {
+                Next::Take { index, taken } => s.take(index, taken),
+                Next::Ask { shown, .. } => {
+                    let pass = shown
+                        .iter()
+                        .copied()
+                        .find(|&i| req.options[i] == Choice::Pass)
+                        .unwrap_or(shown[0]);
+                    let t = s.human();
+                    s.take(pass, t);
+                }
+                Next::Over => panic!("game ended early"),
+            }
+        }
+        assert!(after_res_auto && minion_phase_prompted);
+    }
+
+    /// With opportunities off, waking another vampire (`Eyes of Argus` [AUS])
+    /// during the seat's own block attempt is hidden while that attempt
+    /// already meets stealth and shown while it is short of stealth.
+    #[test]
+    fn eyes_of_argus_wake_during_own_attempt_requires_short_stealth() {
+        let aus_vamp = (0..zvtes::crypt::CRYPT.len() as u16)
+            .find(|&i| {
+                let c = &zvtes::crypt::CRYPT[i as usize];
+                c.capacity >= 4
+                    && c.disciplines.contains(&"AUS")
+                    && zvtes::cards::vampire(i).is_none()
+            })
+            .expect("plain AUS vampire");
+        for (action, expect_shown) in [(ActionKind::Bleed, false), (ActionKind::Hunt, true)] {
+            let (mut s, _) = session();
+            let mut e = Engine::bare(3);
+            let p = e.add_minion(SeatId(0), find_card("Madison"), 4, false);
+            e.add_minion(SeatId(0), find_card("Crystal Lynn"), 4, false);
+            let b = e.add_minion(SeatId(1), find_card("Donny Kowalczyk"), 4, false);
+            let z = e.add_minion(SeatId(1), aus_vamp, 4, false);
+            e.state.minions[z.index()].locked = true;
+            e.state.seats[1]
+                .hand
+                .put(find_library("Eyes of Argus"), CopyId::NONE);
+            e.notes = Some(Vec::new());
+            s.engine = e;
+            let act = Choice::TakeAction {
+                minion: p,
+                action,
+                target: None,
+            };
+            let block = Choice::DeclareBlock { minion: b };
+            let mut req = None;
+            for _ in 0..30 {
+                let Step::Decision(r) = s.engine.run() else {
+                    panic!("a decision");
+                };
+                if r.seat == SeatId(1)
+                    && matches!(
+                        s.engine.action().map(|a| a.state),
+                        Some(ActionState::Attempt(x)) if x == b
+                    )
+                {
+                    req = Some(r);
+                    break;
+                }
+                let i = [act, block]
+                    .iter()
+                    .find_map(|w| r.options.iter().position(|o| o == w))
+                    .or_else(|| r.options.iter().position(|o| *o == Choice::Pass))
+                    .unwrap_or(0);
+                s.engine.choose(i);
+            }
+            let req = req.expect("seat 1 asked during its own block attempt");
+            let wake = req
+                .options
+                .iter()
+                .copied()
+                .find(|o| matches!(o, Choice::Play { actor: Some(a), mode: 1, .. } if *a == z))
+                .expect("Eyes of Argus [AUS] offered");
+            if expect_shown {
+                let i = req.options.iter().position(|o| *o == wake).unwrap();
+                s.set_opportunities(false);
+                assert!(
+                    s.shown(&req).contains(&i),
+                    "short attempt: wake shown with opportunities off"
+                );
+            } else {
+                hidden_off(&mut s, &req, wake);
+            }
         }
     }
 }

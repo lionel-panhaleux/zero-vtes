@@ -38,17 +38,25 @@ settings (the opportunities filter and the lone pass passing by itself, protocol
 §8) are the protocol's. What the host (`crates/host/src/session.rs`) adds to
 them:
 
-- **A wake's moment** (a reaction's unlock's too, but never as a card is
-  played: that window admits wakes and cancels only, rules-qa 2.4),
-  opportunities off: an action concerns the seat when it is directed at
-  the seat, or undirected and its prey's or predator's; never a bleed
-  directed at another seat (owner: "not bleeds directed at my cross").
+- **A wake's moment and opportunities filtering** (a reaction's unlock's too,
+  but never as a card is played: that window admits wakes and cancels only,
+  rules-qa 2.4), opportunities off: an action concerns the seat when it is
+  directed at the seat, or undirected and its prey's or predator's; never a
+  bleed directed at another seat (owner: "not bleeds directed at my cross").
   The owner's reason for each kind the filter hides is beside it in
-  `Session::opportunity` (a wake's in `Session::wake_moment`, and as a card
-  is played or in a referendum in `wake_cancels`,
-  `wake_plays_in_referendum`); each kind has its test, shown on and hidden
-  off (`*_is_hidden_with_the_opportunities_off`). A hidden option keeps its
-  engine index; the record keeps the options shown.
+  `Session::opportunity`: wakes in `Session::wake_moment` (and as a card is
+  played, in a referendum, or after combat/resolution in `wake_cancels`,
+  `wake_plays_in_referendum`, and `wake_plays_after`, probing with an empty
+  library so replacement draws never leak hidden cards), stealth reduction in
+  `stealth_reduction` (hidden once blocks are declined, outside the seat's
+  block moment while open, or during an attempt already meeting stealth), and
+  untimed `AnyImpulse` abilities in `any_time_moment` (prompting at the end of
+  the predator's `Discard` phase for free self-locking resources like `The
+  Coven`, at the seat's own `UnlockAbilities` before `MasterPhase` for
+  hand-size/draw/cycle abilities like `Dreams of the Sphinx`, and in own
+  `MinionPhase`/`MasterPhase` for phase-scoped or minion-unlocking abilities
+  like `Nakhthorheb`); each kind has its test in `crates/host/src/session.rs`.
+  A hidden option keeps its engine index; the record keeps the options shown.
 - **All votes one way** casts the seat's vampires' votes and its
   political card's vote as each turn of the polling comes; the Edge, a
   card burned for a vote, plays and abilities stay single options. A
