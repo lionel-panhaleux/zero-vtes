@@ -26,6 +26,8 @@ done
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
+# Ignore any pre-activated container venv (e.g. Vast.ai's `/venv/main`).
+unset VIRTUAL_ENV CONDA_PREFIX
 
 HELD_GAMES="2026-10-11T12-31-56,2026-10-11T15-45-47,2026-10-12T21-02-13,2026-10-12T21-50-21,e33fab34fee8ca4b,5dba3e6fc049f0b8,479c5dc6325e31b8,af299e69cc626225,2bee9103be47dfdc,1fdb12a004b14be8,3f390e5601f7bfd4,5af4d2bd173094f6,e79edc1df3520df7,7512b54e87ee02ee,40044b3e5a53807d,5150436d1548ad14,c6cf44988231afc0,2eba4903300cc1ce,02663047f37b00de,ddea072d86e8dddd,6306d19620836c71,c7b1ab172be6436b"
 
