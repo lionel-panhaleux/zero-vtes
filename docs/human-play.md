@@ -56,6 +56,9 @@ them:
   hand-size/draw/cycle abilities like `Dreams of the Sphinx`, and in own
   `MinionPhase`/`MasterPhase` for phase-scoped or minion-unlocking abilities
   like `Nakhthorheb`); each kind has its test in `crates/host/src/session.rs`.
+  `Session::advance` also auto-resolves 0-torpor `Dragonbound`
+  (`Modifier::TorporPoolBurn`) for 0 pool when `opportunities` is off and
+  `DiscardPhase` has no explicit `stop`.
   A hidden option keeps its engine index; the record keeps the options shown.
 - **All votes one way** casts the seat's vampires' votes and its
   political card's vote as each turn of the polling comes; the Edge, a

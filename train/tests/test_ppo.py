@@ -431,11 +431,10 @@ def test_nudges_fade(tmp_path):
 def test_imitation_holds_out_named_games():
     """p10 (the plan): the games named held out, the rest trained on; a
     name matching no game refused."""
-    a = "data/records/zero-vtes-replay-2026-10-08T20-32-01-306Z.json"
-    b = "data/records/zero-vtes-replay-2026-10-09T21-51-54-561Z.json"
+    a, b = WON_WHOLE
     replays = load_replays(",".join([a, b]))
-    train, held, names, _, _, _, _ = imitation(replays, 3, 8, ["2026-10-09T21-51"])
-    assert names == ["zero-vtes-replay-2026-10-09T21-51-54-561Z.json"]
+    train, held, names, _, _, _, _ = imitation(replays, 3, 8, ["2026-10-05T06-24"])
+    assert names == ["zero-vtes-replay-2026-10-05T06-24-53-391Z.json"]
     assert train and held
     alone, _, _, _, _, _, _ = imitation(replays[:1], 3, 8)
     assert len(train) == len(alone)
@@ -604,8 +603,8 @@ def test_imitation_and_weak_decks(tmp_path):
         eval_every=1, eval_games=4, device="cpu", best_seeds=1,
     )
     Trainer(Config(**small, out=str(tmp_path / "old"))).run()
-    # The owner at seat 2, on deck 28 (a weak deck here).
-    start = "data/records/zero-vtes-replay-2026-10-10T18-44-21-018Z.json"
+    # The owner at seat 1, on deck 28 (a weak deck here).
+    start = "data/records/zero-vtes-replay-2026-10-10T15-16-15-595Z.json"
     # The game recorded twice: early (a start of its decisions), then whole.
     game = json.loads(open(start).read())
     early = {**game, "entries": game["entries"][:100], "result": None}
@@ -615,9 +614,9 @@ def test_imitation_and_weak_decks(tmp_path):
     assert [p.name for p, _, _ in load_replays(",".join(map(str, twice)))] == ["b.json"]
     cfg = Config(
         **small, out=str(tmp_path / "new"), league=True, opponents=str(tmp_path / "old" / "model.pt"),
-        bc=",".join([start, "data/records/zero-vtes-replay-2026-10-09T21-51-54-561Z.json"]),
+        bc=",".join([start, WON_WHOLE[0]]),
         bc_coef=0.1, bc_holdout=2, bc_batch=32,
-        weak_decks="28,5", weak_rate=0.5, starts=start, start_tables=0.3, bots_every=0, critic_warmup=0,
+        weak_decks="28,0", weak_rate=0.5, starts=start, start_tables=0.3, bots_every=0, critic_warmup=0,
         bc_weak_weight=3.0,
     )
     trainer = Trainer(cfg)
@@ -626,9 +625,9 @@ def test_imitation_and_weak_decks(tmp_path):
     specs = [trainer.spec() for _ in range(80)]
     for spec in specs:
         if "start" in spec:
-            assert spec["seats"].index("net:0") == 2
+            assert spec["seats"].index("net:0") == 1
         elif "decks" in spec:
-            assert spec["decks"][spec["seats"].index("net:0")] in (28, 5)
+            assert spec["decks"][spec["seats"].index("net:0")] in (28, 0)
             assert sum(d is not None for d in spec["decks"]) == 1
     assert any("decks" in s for s in specs) and any("decks" not in s and "start" not in s for s in specs)
     trainer.run()

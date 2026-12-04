@@ -571,6 +571,18 @@ impl Session {
                         };
                     }
                 }
+                // Engine keeps 0-pool Dragonbound legal (rules-qa 57.5, 17.4).
+                let pref = &self.prefs[req.seat.index()];
+                if !pref.opportunities
+                    && pref.stops.get(&win) != Some(&zvtes_api::spec::StopMode::Stop)
+                {
+                    if let Some(index) = self.zero_torpor_dragonbound(&req) {
+                        return Next::Take {
+                            index,
+                            taken: Taken::Passed,
+                        };
+                    }
+                }
                 let shown = self.shown(&req);
                 // Only a pass left: the seat passes on the opportunity.
                 if shown.len() < req.options.len()
@@ -824,6 +836,28 @@ impl Session {
         self.mark = Some(mark);
         self.told.clear();
         Ok(k)
+    }
+
+    /// Option index of `Dragonbound` (`Modifier::TorporPoolBurn`) in
+    /// `DiscardPhase` when the deciding seat controls 0 vampires in torpor.
+    fn zero_torpor_dragonbound(&self, req: &DecisionRequest) -> Option<usize> {
+        if req.window != WindowLabel::DiscardPhase {
+            return None;
+        }
+        let st = &self.engine.state;
+        if st.minions_of(req.seat).any(|m| {
+            let v = &st.minions[m.index()];
+            v.is_vampire() && v.in_torpor
+        }) {
+            return None;
+        }
+        req.options.iter().position(|c| match *c {
+            Choice::ResolveRider { card } => st.layers.iter().any(|l| {
+                l.source == zvtes::state::CardId(card)
+                    && l.modifier == zvtes::cards::Modifier::TorporPoolBurn
+            }),
+            _ => false,
+        })
     }
 
     /// Whether `c` is an opportunity: a wake or a reaction's unlock (in its
@@ -3419,5 +3453,120 @@ mod tests {
                 hidden_off(&mut s, &req, wake);
             }
         }
+    }
+
+    /// With `opportunities: false` (and no explicit `Stop` on `DiscardPhase`),
+    /// `Dragonbound` auto-resolves for 0 pool when the active seat controls 0
+    /// vampires in torpor (`rules-qa 57.5, 40.5, 17.4`); `opportunities:
+    /// true`, explicit `Stop`, or >=1 vampire in torpor still prompts.
+    #[test]
+    fn dragonbound_zero_torpor_auto_resolves_only_under_smart_pause() {
+        let setup = |seat0_torpor: bool| -> (Session, CardId) {
+            let (mut s, _) = session();
+            let mut e = Engine::bare(3);
+            e.add_minion(SeatId(0), find_card("Madison"), 4, seat0_torpor);
+            e.add_minion(SeatId(1), find_card("Crystal Lynn"), 4, true);
+            e.state.seats[0]
+                .hand
+                .put(find_library("Minion Tap"), CopyId::NONE);
+            let dragon = CardId(e.state.cards.len() as u32);
+            e.state.cards.push(CardInPlay::new(
+                find_library("Dragonbound"),
+                SeatId(1),
+                None,
+                0,
+            ));
+            e.state.layers.push(zvtes::cards::Layer {
+                scope: zvtes::cards::Scope::InPlay,
+                modifier: zvtes::cards::Modifier::TorporPoolBurn,
+                source: dragon,
+            });
+            // Advance to seat 0's DiscardPhase.
+            for _ in 0..20 {
+                let Step::Decision(r) = e.run() else {
+                    panic!("expected decision");
+                };
+                if r.seat == SeatId(0) && r.window == WindowLabel::DiscardPhase {
+                    break;
+                }
+                let pass = r
+                    .options
+                    .iter()
+                    .position(|o| *o == Choice::Pass)
+                    .unwrap_or(0);
+                e.choose(pass);
+            }
+            e.notes = Some(Vec::new());
+            s.engine = e;
+            (s, dragon)
+        };
+
+        // 0 torpor + opportunities off: auto-resolves Dragonbound, then prompts
+        // discard phase with Pass available and no pool burned.
+        let (mut s, dragon) = setup(false);
+        s.set_opportunities(false);
+        let next = s.advance();
+        let req = s.request().expect("discard decision").clone();
+        let resolve = Choice::ResolveRider { card: dragon.0 };
+        let idx = req
+            .options
+            .iter()
+            .position(|o| *o == resolve)
+            .expect("Dragonbound due in engine");
+        assert!(
+            matches!(
+                next,
+                Next::Take {
+                    index,
+                    taken: Taken::Passed
+                } if index == idx
+            ),
+            "0-torpor Dragonbound auto-resolves with opportunities off"
+        );
+        let pool_before = s.engine.state.seats[0].pool;
+        s.take(idx, Taken::Passed);
+        let next = s.advance();
+        assert!(matches!(next, Next::Ask { .. }));
+        let req = s.request().expect("discard phase after auto-resolve");
+        assert!(req.options.contains(&Choice::Pass));
+        assert!(!req.options.contains(&resolve));
+        assert_eq!(s.engine.state.seats[0].pool, pool_before);
+
+        // 0 torpor + opportunities on: still prompts manually.
+        let (mut s, dragon) = setup(false);
+        s.set_opportunities(true);
+        assert!(matches!(s.advance(), Next::Ask { .. }));
+        let req = s.request().unwrap();
+        assert!(req
+            .options
+            .contains(&Choice::ResolveRider { card: dragon.0 }));
+
+        // 0 torpor + opportunities off + explicit DiscardPhase Stop: prompts.
+        let (mut s, dragon) = setup(false);
+        s.set_seat_settings(
+            SeatId(0),
+            false,
+            [(
+                zvtes_api::ids::Window::DiscardPhase,
+                zvtes_api::spec::StopMode::Stop,
+            )]
+            .into_iter()
+            .collect(),
+        );
+        assert!(matches!(s.advance(), Next::Ask { .. }));
+        let req = s.request().unwrap();
+        assert!(req
+            .options
+            .contains(&Choice::ResolveRider { card: dragon.0 }));
+
+        // >=1 torpor + opportunities off: still prompts.
+        let (mut s, dragon) = setup(true);
+        s.set_opportunities(false);
+        assert!(matches!(s.advance(), Next::Ask { .. }));
+        let req = s.request().unwrap();
+        assert!(req
+            .options
+            .contains(&Choice::ResolveRider { card: dragon.0 }));
+        assert!(!req.options.contains(&Choice::Pass));
     }
 }
