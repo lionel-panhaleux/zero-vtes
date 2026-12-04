@@ -1410,7 +1410,7 @@ pub static XIAN_DZIDZAT155_QUAN: VampireDef = VampireDef {
     name: "Xian \"DziDzat155\" Quan",
     abilities: &[
         ability(
-            &[Window::ActionAfterCombat],
+            &[Window::ActionAfterResolution],
             Actor::Host,
             &[R::ActorHasBlocked, R::ActingMonster, R::HostReady],
             Limit::PerAction,

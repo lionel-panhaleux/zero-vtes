@@ -4077,7 +4077,7 @@ fn insubordination(a_title: Title, x_title: Title) -> (Engine, MinionId, MinionI
 fn cardinal_sin_insubordination_sends_an_untitled_sabbat_attacker_to_torpor() {
     let (mut e, a, x, y) = insubordination(Title::None, Title::Archbishop("Paris"));
     let req = offering(&mut e, play_at(0, 0, x, a));
-    assert_eq!(req.window, WindowLabel::ActionAfterCombat);
+    assert_eq!(req.window, WindowLabel::ActionAfterResolution);
     assert!(e.state.minions[x.index()].locked, "a locked vampire");
     assert!(
         !req.options.contains(&play_at(0, 0, y, a)),
@@ -4109,7 +4109,7 @@ fn cardinal_sin_insubordination_after_an_earlier_combat_of_the_action() {
     pick_when(&mut e, play(0, 0, devorah));
     pick_when(&mut e, block(y));
     let req = offering(&mut e, play_at(0, 0, y, a));
-    assert_eq!(req.window, WindowLabel::ActionAfterCombat);
+    assert_eq!(req.window, WindowLabel::ActionAfterResolution);
     assert_eq!((blood(&e, a), blood(&e, devorah)), (3, 3), "both combats");
     e.choose(index_of(&req, play_at(0, 0, y, a)));
     request(&mut e);

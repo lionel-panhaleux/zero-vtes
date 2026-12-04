@@ -195,10 +195,12 @@ hosts a window.
   rivals all yielded returns face up on its controller's next unlock phase.
 - **Action** (rulebook "Detailed action flow"): declare (lock, announce card and
   choices) → as-announced window → block loop → [blocked: block resolution →
-  combats → after-combat window] → resolution → after-resolution window →
+  queued combats] / [unblocked: resolution] → after-resolution window →
   possible **continuation** (Form of Mist re-enters the block loop with declines
-  kept, rules-qa 3.4). The after-combat window opens once, after all combats of
-  the action (rules-qa 2.1).
+  kept, rules-qa 3.4). "After combat" and "after block resolution" share the
+  single after-resolution window once all queued combats of the action finish
+  (ANK 20250716, rules-qa 132.1); non-combat combat-starters there enter combat
+  immediately and reopen after-resolution afterward (132.2).
   **Block loop** (rules-qa 1.3): one ordered window, not a success/failure
   checkpoint. A declared attempt stays pending until all pass consecutively (any
   play voids prior passes), so third parties can still add intercept or strip
@@ -559,7 +561,7 @@ Recorded so nobody mistakes them for oversights:
    at once (`apply_damage` reports the flow moved on). If the active Methuselah is
    ousted the turn passes with the action and combat torn down; if the opponent's
    Methuselah is ousted their minion leaves with them, the combat ends at once (no
-   end-of-round window), and the action resumes at its after-combat window
+   end-of-round window), and the action resumes at its after-resolution window
    without the ousted seat; a directed action whose target left is not continued
    (Form of Mist masked). Two seats left ends the game.
 

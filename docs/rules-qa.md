@@ -6745,3 +6745,11 @@ Owner ruled 131.1–131.10 (2026-11-29).
 **131.9** Sound of a Breaking Oath [AUS][DOM]: the minion being stolen may play it as a reaction before control changes (confirming 129.16).
 
 **131.10** Kiss of Lachesis [TEM]: an unpayable half-cost from its player's own ash heap fizzles paying nothing, leaving the equipment in the ash heap (confirming 124.131).
+
+## Batch 132 — After-combat collapsed into after-resolution (2026-12-04)
+
+Owner ruled 132.1–132.2 (2026-12-04, VEKN #82396 `ANK 20250613`–`20250716`, #82693 `ANK 20251201`, #80176 `ANK 20221202`, `LSJ 20040220`).
+
+**132.1** "After combat" and "after block resolution" share the single after-resolution window (`ActionState::AfterResolution`, `Window::ActionAfterResolution`), opening once after all queued combats (`Psyche!`, `Coordinate Attacks`, `Follow the Alpha`, `Illusions of the Kindred`, `Blissful Agony`, `Hedonism`, `Siren's Lure`) finish. Post-combat / post-block-resolution plays (`Cats' Guidance [ani]`, `Forced Vigilance [for]`, `Truth in Darkness [OBL]`, `Extortion`, `Cedric`, `Xian Quan`, `Monster`, `Gold Pan Dan`, `Ian Carfax`, `Valerie Diaz`, `Bravo`, `Provision of the Silsila`, `Cardinal Sin: Insubordination`, `Cagliostro`, `Transfusion`), all six continuations (`Form of Mist [PRO]`, `Torrent [CEL]`, `Shadow Boxing [OBF][POT]`, `Ambulance`, `Go-getter [OBF]`, `Momentary Delay`), and after-resolution plays (`Freak Drive`, `Perfectionist`, `Daring the Dawn`, `Day Operation`) order freely under normal sequencing (acting Methuselah first), revising 2.1, 4.1, 23.3, 63.6, 80.36, 113.112, and 121.2. `ActionState::QueuedCombat` stays between chained combats (`Obedience`, `Marthe Dizier`; `ANK 20250710`).
+
+**132.2** Non-combat combat-starters (`Hidden Lurker`, `Fast Reaction`, `The Status Perfectus`, `Pocket Out of Time [TEM]`, and `Marie-Pierre` per `ANK 20221202`) share `ActionAfterResolution` under normal sequencing and enter combat immediately on play (dropping unused continuations per `LSJ 19980109` and reopening `ActionAfterResolution` afterward, like `The Guardian`), blocking subsequent plays such as `Cats' Guidance [ani]` until after that combat ends (`LSJ 20040220`, `ANK 20221202`), revising 71.7, 78.40, and 80.36.

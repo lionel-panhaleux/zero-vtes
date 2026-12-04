@@ -5,13 +5,13 @@
 //! decision exists.
 
 use zvtes::actions::Outcome;
-use zvtes::cards::StrikeKind;
+use zvtes::cards::{AbilitySource, StrikeKind, Target};
 use zvtes::combat::{CombatNote, StrikeHit};
 use zvtes::crypt::CRYPT;
 use zvtes::decision::{ActionKind, Choice, WindowLabel};
 use zvtes::game::Engine;
 use zvtes::ids::{MinionId, SeatId};
-use zvtes::state::{find_card, find_library, CardInPlay};
+use zvtes::state::{find_card, find_library, CardId, CardInPlay};
 
 mod common;
 use common::*;
@@ -352,10 +352,10 @@ fn continuation_keeps_declines() {
                                  // Combat: P plays Form of Mist [PRO].
     pick(&mut e, play(0, 1, p));
     // After combat: P may continue; Z may unlock (Cats' Guidance [ani]).
-    let req = expect(&mut e, SeatId(0), WindowLabel::ActionAfterCombat);
+    let req = expect(&mut e, SeatId(0), WindowLabel::ActionAfterResolution);
     assert_eq!(req.options, vec![Choice::Pass, Choice::ContinueAction]);
     pick(&mut e, Choice::ContinueAction);
-    let req = expect(&mut e, SeatId(2), WindowLabel::ActionAfterCombat);
+    let req = expect(&mut e, SeatId(2), WindowLabel::ActionAfterResolution);
     assert_eq!(plays(&req), vec![play(0, 0, z)]);
     pick(&mut e, play(0, 0, z));
     // Back in the block loop at stealth 2: the prey's decline stands (X
@@ -534,11 +534,8 @@ fn no_reaction_cards_during_combat() {
         pick(&mut e, Choice::Pass);
     }
     pick(&mut e, play(0, 0, a));
-    // No as-played wake for seat 2: its next offer is after the combat
-    // and after resolution (LSJ 20091123), declined; the rest of seat 0's
-    // turn elides.
-    expect(&mut e, SeatId(2), WindowLabel::ActionAfterCombat);
-    pick(&mut e, Choice::Pass);
+    // No as-played wake for seat 2: its next offer is after resolution
+    // (LSJ 20091123), declined; the rest of seat 0's turn elides.
     expect(&mut e, SeatId(2), WindowLabel::ActionAfterResolution);
     pick(&mut e, Choice::Pass);
     expect(&mut e, SeatId(1), WindowLabel::MinionPhase);
@@ -658,4 +655,765 @@ fn the_strike_damage_is_noted_apart_from_environmental_damage() {
         })
         .expect("the strikes noted");
     assert_eq!(strikes, (2, 1));
+}
+
+// [ANK 20250716] [PIB 20150915] "after combat" and "after block resolution"
+// share the single `ActionAfterResolution` window: Freak Drive [FOR] and
+// Cats' Guidance [ani] / Extortion [ser] can be ordered freely under normal
+// sequencing (acting Methuselah first, or passing and playing after the
+// blocker's reactions).
+#[test]
+fn after_resolution_orders_freak_drive_and_blocker_reactions_freely() {
+    for freak_first in [true, false] {
+        let mut e = Engine::bare(2);
+        let a = e.add_minion(SeatId(0), vampire_with("FOR", 0), 4, false);
+        e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+        let x = e.add_minion(SeatId(1), plain("Ventrue", 0), 4, false);
+        e.state.minions[x.index()].gained_levels = vec!["ani", "ser"];
+        e.state.turn = 4;
+        hand(&mut e, 0, &["Freak Drive"]);
+        hand(&mut e, 1, &["Cats' Guidance", "Extortion"]);
+        blocked_bleed(&mut e, a, x);
+        // Acting Methuselah gets priority first in ActionAfterResolution.
+        let req = expect(&mut e, SeatId(0), WindowLabel::ActionAfterResolution);
+        assert!(req.options.contains(&play(0, 1, a)), "Freak Drive [FOR]");
+        if freak_first {
+            pick(&mut e, play(0, 1, a));
+            // Blocker plays Cats' Guidance and Extortion in the same window.
+            let req = expect(&mut e, SeatId(1), WindowLabel::ActionAfterResolution);
+            assert!(req.options.contains(&play(0, 0, x)), "Cats' Guidance");
+            assert!(req.options.contains(&play(1, 0, x)), "Extortion");
+            pick(&mut e, play(0, 0, x));
+            let req = expect(&mut e, SeatId(1), WindowLabel::ActionAfterResolution);
+            assert!(req.options.contains(&play(0, 0, x)), "Extortion");
+            pick(&mut e, play(0, 0, x));
+        } else {
+            pick(&mut e, Choice::Pass);
+            let req = expect(&mut e, SeatId(1), WindowLabel::ActionAfterResolution);
+            assert!(req.options.contains(&play(0, 0, x)));
+            assert!(req.options.contains(&play(1, 0, x)));
+            pick(&mut e, play(1, 0, x)); // Extortion [ser]
+            let req = expect(&mut e, SeatId(0), WindowLabel::ActionAfterResolution);
+            assert!(
+                req.options.contains(&play(0, 1, a)),
+                "Freak Drive after Extortion"
+            );
+            pick(&mut e, play(0, 1, a));
+            let req = expect(&mut e, SeatId(1), WindowLabel::ActionAfterResolution);
+            assert!(
+                req.options.contains(&play(0, 0, x)),
+                "Cats' Guidance after Freak Drive"
+            );
+            pick(&mut e, play(0, 0, x));
+        }
+        expect(&mut e, SeatId(0), WindowLabel::MinionPhase);
+        assert!(!e.state.minions[a.index()].locked, "Freak Drive unlocked a");
+        assert!(
+            !e.state.minions[x.index()].locked,
+            "Cats' Guidance unlocked x"
+        );
+        assert!(
+            e.state
+                .cards
+                .iter()
+                .any(|c| c.in_play && c.host == Some(a) && c.card == find_library("Extortion")),
+            "Extortion attached to a"
+        );
+    }
+}
+
+// [ANK 20230314] [ANK 20250716] After a successful rush combat, Bravo /
+// Freak Drive / Monster / Provision of the Silsila share
+// ActionAfterResolution and order freely; Bravo does not fire on a fizzled
+// rush.
+#[test]
+fn after_resolution_orders_rush_effects_and_bars_bravo_on_fizzle() {
+    // 1. Bravo gains 1 blood first so an empty rusher can pay Freak Drive
+    // [for].
+    let mut e = Engine::bare(2);
+    let a = e.add_minion(SeatId(0), vampire_with("for", 0), 1, false);
+    e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+    let z = e.add_minion(SeatId(1), plain("Ventrue", 0), 4, false);
+    e.state.turn = 4;
+    let bravo = CardId(e.state.cards.len() as u32);
+    e.state.cards.push(CardInPlay::new(
+        find_library("Bravo"),
+        SeatId(0),
+        Some(a),
+        0,
+    ));
+    // Sport Bike on z so a's mandatory hunt stops at ActionBlock.
+    e.state.cards.push(CardInPlay::new(
+        find_library("Sport Bike"),
+        SeatId(1),
+        Some(z),
+        0,
+    ));
+    hand(&mut e, 0, &["Bum's Rush", "Freak Drive"]);
+    pick(
+        &mut e,
+        Choice::Play {
+            card: 0,
+            mode: 0,
+            actor: Some(a),
+            target: Target::Minion(z),
+        },
+    );
+    pick(&mut e, Choice::Pass);
+    // Hand strike drops a to 0 blood: Freak Drive [for] is unaffordable until
+    // Bravo adds 1 blood in the same ActionAfterResolution window.
+    let req = until(&mut e, SeatId(0), WindowLabel::ActionAfterResolution);
+    assert_eq!(blood(&e, a), 0);
+    let bravo_use = Choice::UseAbility {
+        source: AbilitySource::Card(bravo),
+        ability: 0,
+        actor: None,
+        target: Target::None,
+    };
+    assert!(req.options.contains(&bravo_use));
+    assert!(
+        !req.options.contains(&play(0, 0, a)),
+        "0 blood before Bravo"
+    );
+    pick(&mut e, bravo_use);
+    let req = expect(&mut e, SeatId(0), WindowLabel::ActionAfterResolution);
+    assert_eq!(blood(&e, a), 1);
+    assert!(
+        req.options.contains(&play(0, 0, a)),
+        "Freak Drive after Bravo"
+    );
+    pick(&mut e, play(0, 0, a));
+    // Freak Drive unlocked a at 0 blood, so a immediately takes its mandatory
+    // hunt (stopping at z's block window).
+    expect(&mut e, SeatId(1), WindowLabel::ActionBlock);
+    assert_eq!(
+        e.action().map(|act| (act.acting, act.kind)),
+        Some((a, ActionKind::Hunt))
+    );
+
+    // 2. Monster and Provision of the Silsila order freely (Provision refills
+    // an empty Banu Haqim so Monster can burn 1 blood to unlock).
+    let mut e = Engine::bare(2);
+    let assamite = CRYPT
+        .iter()
+        .position(|c| c.clan == "Banu Haqim" && c.capacity >= 5)
+        .unwrap() as u16;
+    let a = e.add_minion(SeatId(0), assamite, 1, false);
+    e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+    let z = e.add_minion(SeatId(1), plain("Ventrue", 0), 0, false);
+    e.state.turn = 4;
+    let monster = CardId(e.state.cards.len() as u32);
+    e.state.cards.push(CardInPlay::new(
+        find_library("Monster"),
+        SeatId(0),
+        Some(a),
+        0,
+    ));
+    let pc = CardId(e.state.cards.len() as u32);
+    e.state.cards.push(CardInPlay::new(
+        find_library("Priority Contract"),
+        SeatId(0),
+        Some(z),
+        0,
+    ));
+    e.state.cards[pc.index()].chosen = vec![a];
+    hand(&mut e, 0, &["Bum's Rush", "Provision of the Silsila"]);
+    pick(
+        &mut e,
+        Choice::Play {
+            card: 0,
+            mode: 0,
+            actor: Some(a),
+            target: Target::Minion(z),
+        },
+    );
+    pick(&mut e, Choice::Pass); // z declines to block
+    let req = until(&mut e, SeatId(0), WindowLabel::ActionAfterResolution);
+    assert!(e.state.minions[z.index()].in_torpor);
+    assert_eq!(blood(&e, a), 0);
+    let monster_use = Choice::UseAbility {
+        source: AbilitySource::Card(monster),
+        ability: 0,
+        actor: None,
+        target: Target::None,
+    };
+    assert!(
+        !req.options.contains(&monster_use),
+        "0 blood before Provision"
+    );
+    pick(&mut e, play(0, 0, a)); // Provision of the Silsila
+    let req = expect(&mut e, SeatId(0), WindowLabel::ActionAfterResolution);
+    assert!(
+        req.options.contains(&monster_use),
+        "Monster after Provision"
+    );
+    pick(&mut e, monster_use);
+    expect(&mut e, SeatId(0), WindowLabel::MinionPhase);
+    assert!(!e.state.minions[a.index()].locked);
+
+    // 3. Fizzled rush (target unlocked before Fleetness [CEL] resolves): Bravo
+    // is not offered.
+    let mut e = Engine::bare(2);
+    let a = e.add_minion(SeatId(0), vampire_with("CEL", 0), 4, false);
+    e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+    let z = e.add_minion(SeatId(1), plain("Ventrue", 0), 4, false);
+    e.add_minion(SeatId(1), plain("Ventrue", 1), 4, false);
+    e.state.minions[z.index()].locked = true;
+    e.state.turn = 4;
+    e.state.cards.push(CardInPlay::new(
+        find_library("Bravo"),
+        SeatId(0),
+        Some(a),
+        0,
+    ));
+    hand(&mut e, 0, &["Fleetness"]);
+    pick(
+        &mut e,
+        Choice::Play {
+            card: 0,
+            mode: 1,
+            actor: Some(a),
+            target: Target::Minion(z),
+        },
+    );
+    expect(&mut e, SeatId(1), WindowLabel::ActionBlock);
+    e.state.minions[z.index()].locked = false;
+    pick(&mut e, Choice::Pass); // decline block so Fleetness resolves and fizzles
+    expect(&mut e, SeatId(0), WindowLabel::MinionPhase);
+    assert_eq!(e.last_outcome, Some(Outcome::Fizzled));
+    assert_eq!(blood(&e, a), 4, "Bravo did not fire on a fizzled rush");
+}
+
+// [ANK 20251201] Form of Mist [PRO] + Freak Drive [FOR] share
+// ActionAfterResolution (Freak Drive may be played before continuing), and
+// Torrent [CEL]'s mandatory continuation runs without forcing Daring the
+// Dawn's damage prematurely.
+#[test]
+fn after_resolution_continuations_interact_cleanly_with_after_resolution_cards() {
+    // 1. Form of Mist [PRO] + Freak Drive [FOR]: Freak Drive before continuing.
+    let mut e = Engine::bare(2);
+    let a = e.add_minion(SeatId(0), vampire_with("PRO", 0), 4, false);
+    e.state.minions[a.index()].gained_levels = vec!["for", "for"];
+    e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+    let x = e.add_minion(SeatId(1), plain("Ventrue", 0), 4, false);
+    e.state.minions[x.index()].gained_levels = vec!["ani"];
+    e.state.turn = 4;
+    hand(&mut e, 0, &["Form of Mist", "Freak Drive"]);
+    hand(&mut e, 1, &["Cats' Guidance"]);
+    blocked_bleed(&mut e, a, x);
+    pick_when(&mut e, play(0, 1, a)); // Form of Mist [PRO]
+    let req = expect(&mut e, SeatId(0), WindowLabel::ActionAfterResolution);
+    assert!(req.options.contains(&Choice::ContinueAction));
+    assert!(req.options.contains(&play(0, 1, a)), "Freak Drive [FOR]");
+    pick(&mut e, play(0, 1, a)); // Freak Drive [FOR] first
+    let req = expect(&mut e, SeatId(0), WindowLabel::ActionAfterResolution);
+    assert!(req.options.contains(&Choice::ContinueAction));
+    pick(&mut e, Choice::ContinueAction);
+    let req = expect(&mut e, SeatId(1), WindowLabel::ActionAfterResolution);
+    assert!(req.options.contains(&play(0, 0, x)), "Cats' Guidance");
+    pick(&mut e, play(0, 0, x));
+    // Bleed continues and lands (x cannot reach stealth 2); a stays unlocked.
+    until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+    assert_eq!(e.last_outcome, Some(Outcome::Successful));
+    assert_eq!(e.state.seats[1].pool, 29);
+    assert!(!e.state.minions[a.index()].locked);
+
+    // 2. Torrent [CEL] + Daring the Dawn: mandatory continuation runs before
+    // Daring the Dawn inflicts its after-resolution aggravated damage.
+    let mut e = Engine::bare(2);
+    let a = e.add_minion(SeatId(0), vampire_with("CEL", 0), 4, false);
+    e.state.minions[a.index()].gained_levels = vec!["for", "for"];
+    e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+    let ally = e.add_ally(SeatId(1), find_library("Carlton Van Wyk"));
+    e.state.turn = 4;
+    hand(&mut e, 0, &["Daring the Dawn", "Torrent"]);
+    pick(&mut e, bleed(a));
+    pick(&mut e, play(0, 1, a)); // Daring the Dawn [FOR]
+    pick_when(&mut e, block(ally));
+    pick_when(&mut e, play(0, 1, a)); // Torrent [CEL]
+    until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+    assert_eq!(e.last_outcome, Some(Outcome::Successful));
+    assert_eq!(e.state.seats[1].pool, 29, "continued bleed landed");
+    assert!(
+        e.state.minions[a.index()].in_torpor,
+        "Daring the Dawn damage after resolution"
+    );
+}
+
+// [ANK 20221202] [LSJ 19980109] Non-combat combat-starters (Hidden Lurker,
+// Fast Reaction, Marie-Pierre) share ActionAfterResolution, enter combat
+// immediately on play (blocking Cats' Guidance until after that combat and
+// dropping unused continuations), and reopen ActionAfterResolution afterward.
+#[test]
+fn after_resolution_combat_starters_enter_combat_immediately() {
+    // 1. Hidden Lurker played first by acting Methuselah enters combat at once;
+    // defender's Cats' Guidance waits until after Hidden Lurker's combat.
+    let mut e = Engine::bare(2);
+    let a = e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+    let l = e.add_minion(SeatId(0), vampire_with("obf", 0), 4, false);
+    e.add_minion(SeatId(0), plain("Brujah", 1), 4, false);
+    let x = e.add_minion(SeatId(1), plain("Ventrue", 0), 4, false);
+    e.state.minions[x.index()].gained_levels = vec!["ani"];
+    e.state.turn = 4;
+    hand(&mut e, 0, &["Hidden Lurker"]);
+    hand(&mut e, 1, &["Cats' Guidance"]);
+    blocked_bleed(&mut e, a, x);
+    let req = expect(&mut e, SeatId(0), WindowLabel::ActionAfterResolution);
+    let lurk = play(0, 0, l);
+    assert!(req.options.contains(&lurk));
+    pick(&mut e, lurk);
+    // Combat entered immediately; Cats' Guidance is offered only after it ends.
+    let req = expect(&mut e, SeatId(1), WindowLabel::ActionAfterResolution);
+    assert_eq!(blood(&e, x), 4 - 2, "Hidden Lurker's combat already fought");
+    assert!(
+        req.options.contains(&play(0, 0, x)),
+        "Cats' Guidance after Lurker"
+    );
+    pick(&mut e, play(0, 0, x));
+    expect(&mut e, SeatId(0), WindowLabel::MinionPhase);
+    assert!(!e.state.minions[x.index()].locked);
+
+    // 2. Fast Reaction enters combat immediately and drops an unused Form of
+    // Mist continuation (LSJ 19980109).
+    let mut e = Engine::bare(2);
+    let a = e.add_minion(SeatId(0), vampire_with("PRO", 0), 4, false);
+    e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+    let x = e.add_minion(SeatId(1), plain("Ventrue", 0), 4, false);
+    let v = e.add_minion(SeatId(1), vampire_with("aus", 0), 4, false);
+    e.state.turn = 4;
+    hand(&mut e, 0, &["Form of Mist"]);
+    hand(&mut e, 1, &["Fast Reaction"]);
+    blocked_bleed(&mut e, a, x);
+    pick_when(&mut e, play(0, 1, a)); // Form of Mist [PRO]
+    let req = expect(&mut e, SeatId(0), WindowLabel::ActionAfterResolution);
+    assert!(req.options.contains(&Choice::ContinueAction));
+    pick(&mut e, Choice::Pass); // leave continuation unused
+    expect(&mut e, SeatId(1), WindowLabel::ActionAfterResolution);
+    pick(&mut e, play(0, 0, v));
+    // Fast Reaction enters combat immediately, drops continuation, ends
+    // blocked.
+    expect(&mut e, SeatId(0), WindowLabel::MinionPhase);
+    assert_eq!(e.last_outcome, Some(Outcome::Blocked));
+    assert_eq!(blood(&e, a), 4 - 1, "Fast Reaction's combat fought");
+    assert_eq!(
+        e.state.seats[1].pool, 30,
+        "no continuation after Fast Reaction"
+    );
+
+    // 3. Marie-Pierre shares ActionAfterResolution (ANK 20221202): acting
+    // Methuselah enters her combat first, delaying Cats' Guidance until after.
+    let mut e = Engine::bare(2);
+    let s = e.add_minion(SeatId(0), plain("Samedi", 0), 4, false);
+    let mp = e.add_minion(SeatId(0), find_card("Marie-Pierre"), 4, false);
+    e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+    let x = e.add_minion(SeatId(1), plain("Ventrue", 0), 4, false);
+    e.state.minions[x.index()].gained_levels = vec!["ani"];
+    e.state.turn = 4;
+    hand(&mut e, 1, &["Cats' Guidance"]);
+    blocked_bleed(&mut e, s, x);
+    let req = expect(&mut e, SeatId(0), WindowLabel::ActionAfterResolution);
+    let mp_use = Choice::UseAbility {
+        source: AbilitySource::Vampire(mp),
+        ability: 0,
+        actor: None,
+        target: Target::None,
+    };
+    assert!(req.options.contains(&mp_use));
+    pick(&mut e, mp_use);
+    let req = expect(&mut e, SeatId(1), WindowLabel::ActionAfterResolution);
+    assert_eq!(blood(&e, x), 4 - 2, "Marie-Pierre's combat already fought");
+    assert!(
+        req.options.contains(&play(0, 0, x)),
+        "Cats' Guidance after Marie-Pierre"
+    );
+    pick(&mut e, play(0, 0, x));
+    expect(&mut e, SeatId(0), WindowLabel::MinionPhase);
+    assert!(!e.state.minions[x.index()].locked);
+}
+
+// Regression: Follow the Blood passing through CardAsPlayed (when a cancel is
+// held and declined) must still enter and fight its combat rather than
+// restoring Flow::Action.
+#[test]
+fn follow_the_blood_fights_after_card_as_played_window() {
+    let mut e = Engine::bare(3);
+    let h = e.add_minion(SeatId(0), plain("Brujah", 0), 2, false);
+    e.add_minion(SeatId(0), plain("Brujah", 1), 4, false);
+    let b = e.add_minion(SeatId(1), find_card("Nails"), 4, false);
+    e.add_minion(SeatId(2), plain("Ventrue", 0), 4, false);
+    e.state.turn = 4;
+    hand(&mut e, 1, &["Follow the Blood"]);
+    hand(&mut e, 2, &["Direct Intervention"]);
+    pick(&mut e, action(h, ActionKind::Hunt));
+    pick_when(&mut e, play(0, 0, b)); // Follow the Blood (maneuver mode)
+    expect(&mut e, SeatId(2), WindowLabel::CardAsPlayed);
+    pick(&mut e, Choice::Pass);
+    // Combat starts and runs (Nails has optional maneuver at determine range).
+    let req = expect(&mut e, SeatId(1), WindowLabel::CombatDetermineRange);
+    assert!(req.options.contains(&Choice::UseManeuver));
+    pick(&mut e, Choice::Pass);
+    expect(&mut e, SeatId(0), WindowLabel::MinionPhase);
+    assert_eq!(
+        blood(&e, h),
+        2 + 1 - 1,
+        "hunted (+1) then fought Nails (-1)"
+    );
+    assert_eq!(blood(&e, b), 4 - 1, "Nails took h's hand strike");
+}
+
+// Regression: Pocket Out of Time [TEM] is not offered in ActionAfterResolution
+// after an unblocked action with no combat, and Bravo does not fire when a
+// rush succeeds without entering combat.
+#[test]
+fn pocket_out_of_time_and_bravo_require_a_combat_in_after_resolution() {
+    // 1. Unblocked bleed: Pocket Out of Time [TEM] not offered after
+    // resolution.
+    let mut e = Engine::bare(2);
+    let a = e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+    e.state.minions[a.index()].gained_levels = vec!["tem", "tem"];
+    e.add_minion(SeatId(0), plain("Brujah", 1), 4, false);
+    e.add_minion(SeatId(1), plain("Ventrue", 0), 4, false);
+    e.state.turn = 4;
+    hand(&mut e, 0, &["Pocket Out of Time"]);
+    pick(&mut e, bleed(a));
+    // Decline pre-combat play and ActionBlocksDeclined; prey declines block;
+    // bleed resolves with no combat so ActionAfterResolution elides to
+    // MinionPhase.
+    let req = expect(&mut e, SeatId(0), WindowLabel::ActionBlock);
+    assert!(req.options.contains(&play(0, 2, a)));
+    pick(&mut e, Choice::Pass);
+    pick(&mut e, Choice::Pass);
+    expect(&mut e, SeatId(0), WindowLabel::ActionBlocksDeclined);
+    pick(&mut e, Choice::Pass);
+    expect(&mut e, SeatId(0), WindowLabel::MinionPhase);
+    assert_eq!(e.last_outcome, Some(Outcome::Successful));
+    assert_eq!(e.state.seats[0].hand.len(), 1);
+
+    // 2. Rush succeeding without entering combat (sworn apart before
+    // resolution): Bravo is not offered.
+    let mut e = Engine::bare(2);
+    let a = e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+    e.add_minion(SeatId(0), plain("Brujah", 1), 4, false);
+    let z = e.add_minion(SeatId(1), plain("Ventrue", 0), 4, false);
+    e.state.turn = 4;
+    e.state.cards.push(CardInPlay::new(
+        find_library("Bravo"),
+        SeatId(0),
+        Some(a),
+        0,
+    ));
+    hand(&mut e, 0, &["Bum's Rush"]);
+    pick(
+        &mut e,
+        Choice::Play {
+            card: 0,
+            mode: 0,
+            actor: Some(a),
+            target: Target::Minion(z),
+        },
+    );
+    expect(&mut e, SeatId(1), WindowLabel::ActionBlock);
+    e.state.minions[a.index()].oaths.0.push((z, 2));
+    pick(&mut e, Choice::Pass);
+    expect(&mut e, SeatId(0), WindowLabel::MinionPhase);
+    assert_eq!(e.last_outcome, Some(Outcome::Successful));
+    assert_eq!(blood(&e, a), 4, "Bravo did not fire without a combat");
+}
+
+// Regression: Forward Momentum and WMRH Talk Radio do not fire prematurely on
+// a blocked action that continues as if unblocked (ANK 20230319).
+#[test]
+fn continuations_do_not_trigger_momentum_or_wmrh_prematurely() {
+    // 1. Forward Momentum on a blocked bleed continued with Form of Mist [PRO]
+    // and then succeeding: gains +1 counter (never -1 from the block).
+    let mut e = Engine::bare(2);
+    let a = e.add_minion(SeatId(0), vampire_with("PRO", 0), 4, false);
+    e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+    let x = e.add_minion(SeatId(1), plain("Ventrue", 0), 4, false);
+    e.state.turn = 4;
+    e.state.minions[a.index()].sect_override = Some(zvtes::crypt::Sect::Sabbat);
+    e.state.minions[a.index()].path_override = Some("Cathari");
+    let fm = CardId(e.state.cards.len() as u32);
+    e.state.cards.push(CardInPlay::new(
+        find_library("Forward Momentum"),
+        SeatId(0),
+        None,
+        0,
+    ));
+    e.state.cards[fm.index()].counters = 2;
+    hand(&mut e, 0, &["Form of Mist"]);
+    blocked_bleed(&mut e, a, x);
+    pick_when(&mut e, play(0, 1, a));
+    pick_when(&mut e, Choice::ContinueAction);
+    until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+    assert_eq!(e.last_outcome, Some(Outcome::Successful));
+    assert_eq!(
+        e.state.cards[fm.index()].counters,
+        3,
+        "+1, no -1 from block"
+    );
+
+    // 2. WMRH Talk Radio: minion given +1 intercept has its first attempt
+    // fail (locked out, unbarred), x blocks, action continues with Form of
+    // Mist [PRO], then woken y blocks the continued action -> no pool burned
+    // (ANK 20230319).
+    let mut e = Engine::bare(2);
+    let a = e.add_minion(SeatId(0), vampire_with("PRO", 0), 4, false);
+    e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+    let x = e.add_minion(SeatId(1), plain("Ventrue", 0), 4, false);
+    let y = e.add_minion(SeatId(1), plain("Ventrue", 1), 4, false);
+    e.state.minions[x.index()].gained_levels = vec!["aus"];
+    e.state.minions[y.index()].gained_levels = vec!["aus"];
+    e.state.turn = 4;
+    let wmrh = in_play(&mut e, 1, "WMRH Talk Radio", None);
+    in_play(&mut e, 1, "Sport Bike", Some(x));
+    in_play(&mut e, 1, "Bowl of Convergence", Some(x));
+    in_play(&mut e, 1, "Sport Bike", Some(y));
+    hand(&mut e, 0, &["Earth Control", "Form of Mist"]);
+    hand(
+        &mut e,
+        1,
+        &["Wake with Evening's Freshness", "Enhanced Senses"],
+    );
+    pick(&mut e, bleed(a));
+    // y attempts; a plays Earth Control [PRO] (+2 stealth); seat 1 uses WMRH
+    // on y (+1 intercept -> 2); y locks mid-attempt (fails without barring).
+    pick(&mut e, block(y));
+    pick_when(&mut e, play(0, 1, a));
+    let wmrh_use = Choice::UseAbility {
+        source: AbilitySource::Card(wmrh),
+        ability: 0,
+        actor: None,
+        target: Target::None,
+    };
+    pick_when(&mut e, wmrh_use);
+    e.state.minions[y.index()].locked = true;
+    // x has 2 intercept (Sport Bike + Bowl) to block stealth 2; a plays Form
+    // of Mist [PRO] and continues at stealth 3; WMRH has NOT burned pool yet.
+    pick_when(&mut e, block(x));
+    pick_when(&mut e, play(0, 1, a));
+    pick_when(&mut e, Choice::ContinueAction);
+    assert_eq!(
+        e.state.seats[1].pool, 30,
+        "WMRH deferred across continuation"
+    );
+    // Seat 1 wakes y and blocks stealth 3 (Sport Bike + WMRH + Enhanced
+    // Senses); y blocked after WMRH, so no pool is burned at action end.
+    pick_when(&mut e, play(0, 0, y));
+    pick_when(&mut e, block(y));
+    pick_when(&mut e, play(0, 0, y));
+    until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+    assert_eq!(e.last_outcome, Some(Outcome::Blocked));
+    assert_eq!(e.state.seats[1].pool, 30, "WMRH did not burn pool");
+}
+
+// Regression: start_combat_after_resolution clears held_at_block (Sniper Rifle
+// not usable in Hidden Lurker's combat, LSJ 20010813 / ANK 20200115), and
+// The Status Perfectus cannot fire after an unrelated combat reopens
+// ActionAfterResolution.
+#[test]
+fn post_resolution_combat_drops_held_at_block_and_bars_status_perfectus() {
+    let mut e = Engine::bare(2);
+    let a = e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+    let l = e.add_minion(SeatId(0), vampire_with("obf", 0), 4, false);
+    e.add_minion(SeatId(0), plain("Brujah", 1), 4, false);
+    let x = e.add_minion(SeatId(1), plain("Ventrue", 0), 4, false);
+    let y = e.add_minion(SeatId(1), plain("Ventrue", 1), 4, false);
+    e.state.minions[x.index()].sect_override = Some(zvtes::crypt::Sect::Anarch);
+    e.state.minions[y.index()].sect_override = Some(zvtes::crypt::Sect::Anarch);
+    e.state.turn = 4;
+    let sniper = CardId(e.state.cards.len() as u32);
+    e.state.cards.push(CardInPlay::new(
+        find_library("Sniper Rifle"),
+        SeatId(1),
+        Some(x),
+        0,
+    ));
+    let perfectus = CardId(e.state.cards.len() as u32);
+    e.state.cards.push(CardInPlay::new(
+        find_library("Status Perfectus, The"),
+        SeatId(1),
+        None,
+        0,
+    ));
+    hand(&mut e, 0, &["Hidden Lurker"]);
+    blocked_bleed(&mut e, a, x);
+    // First combat (block combat): Sniper Rifle's set-long ability IS offered.
+    let sniper_long = Choice::UseAbility {
+        source: AbilitySource::Card(sniper),
+        ability: 1,
+        actor: None,
+        target: Target::None,
+    };
+    let req = expect(&mut e, SeatId(1), WindowLabel::CombatBeforeRange);
+    assert!(req.options.contains(&sniper_long));
+    pick(&mut e, Choice::Pass);
+    // Acting Methuselah plays Hidden Lurker -> enters combat immediately; in
+    // that combat, Sniper Rifle is NOT offered (not a block combat), and after
+    // it ends The Status Perfectus is NOT offered either.
+    expect(&mut e, SeatId(0), WindowLabel::ActionAfterResolution);
+    pick(&mut e, play(0, 0, l));
+    let perfectus_use = Choice::UseAbility {
+        source: AbilitySource::Card(perfectus),
+        ability: 0,
+        actor: None,
+        target: Target::Minion(y),
+    };
+    loop {
+        let req = request(&mut e);
+        assert!(
+            !req.options.contains(&sniper_long),
+            "Sniper Rifle leaked into Hidden Lurker combat"
+        );
+        assert!(
+            !req.options.contains(&perfectus_use),
+            "The Status Perfectus fired after Hidden Lurker combat"
+        );
+        if req.seat == SeatId(0) && req.window == WindowLabel::MinionPhase {
+            break;
+        }
+        e.choose(index_of(&req, Choice::Pass));
+    }
+    assert_eq!(blood(&e, x), 4 - 2, "both combats fought");
+}
+
+// [ANK 20250716] [ANK 20251201] Free ordering across Perfectionist +
+// Provision of the Silsila / Pocket Out of Time, and across Go-getter [OBF] /
+// Momentary Delay + Cats' Guidance [ani] / Extortion [ser] in
+// ActionAfterResolution.
+#[test]
+fn after_resolution_orders_perfectionist_go_getter_and_momentary_delay() {
+    // 1. Perfectionist (+1 blood after reaction-free rush) funds Pocket Out of
+    // Time [TEM]'s 1-blood new combat in the same ActionAfterResolution window.
+    let mut e = Engine::bare(2);
+    let a = e.add_minion(SeatId(0), plain("Brujah", 0), 1, false);
+    e.state.minions[a.index()].gained_levels = vec!["tem", "tem"];
+    e.add_minion(SeatId(0), plain("Brujah", 1), 4, false);
+    let z = e.add_minion(SeatId(1), plain("Ventrue", 0), 5, false);
+    e.state.turn = 4;
+    let perf = CardId(e.state.cards.len() as u32);
+    e.state.cards.push(CardInPlay::new(
+        find_library("Perfectionist"),
+        SeatId(0),
+        Some(a),
+        0,
+    ));
+    hand(&mut e, 0, &["Bum's Rush", "Pocket Out of Time"]);
+    pick(
+        &mut e,
+        Choice::Play {
+            card: 0,
+            mode: 0,
+            actor: Some(a),
+            target: Target::Minion(z),
+        },
+    );
+    pick(&mut e, play(0, 2, a));
+    pick(&mut e, Choice::Pass);
+    let req = until(&mut e, SeatId(0), WindowLabel::ActionAfterResolution);
+    assert_eq!(blood(&e, a), 0);
+    let perf_use = Choice::UseAbility {
+        source: AbilitySource::Card(perf),
+        ability: 0,
+        actor: None,
+        target: Target::None,
+    };
+    let is_pocket = |o: &Choice| {
+        matches!(
+            o,
+            Choice::UseAbility {
+                source: AbilitySource::Card(c),
+                ..
+            } if *c != perf
+        )
+    };
+    assert!(req.options.contains(&perf_use));
+    assert!(
+        !req.options.iter().any(is_pocket),
+        "0 blood before Perfectionist"
+    );
+    pick(&mut e, perf_use);
+    let req = expect(&mut e, SeatId(0), WindowLabel::ActionAfterResolution);
+    assert_eq!(blood(&e, a), 1);
+    let pocket_use = req
+        .options
+        .iter()
+        .copied()
+        .find(is_pocket)
+        .expect("Pocket Out of Time affordable after Perfectionist");
+    pick(&mut e, pocket_use);
+    until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+    assert_eq!(blood(&e, z), 5 - 2, "rush combat plus Pocket combat");
+
+    // 2. Go-getter [OBF] ordered after Cats' Guidance [ani] in the same window.
+    let mut e = Engine::bare(2);
+    let a = e.add_minion(SeatId(0), plain("Ravnos", 0), 4, false);
+    e.state.minions[a.index()].gained_levels = vec!["obf", "obf"];
+    e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+    let x = e.add_minion(SeatId(1), plain("Ventrue", 0), 4, false);
+    e.state.minions[x.index()].gained_levels = vec!["ani"];
+    in_play(&mut e, 1, "Sport Bike", Some(x));
+    e.state.turn = 4;
+    hand(&mut e, 0, &["Go-getter"]);
+    hand(&mut e, 1, &["Cats' Guidance"]);
+    pick(&mut e, action(a, ActionKind::Hunt));
+    pick(&mut e, block(x));
+    // Decline Go-getter [obf] (+1 stealth) so x's block succeeds.
+    expect(&mut e, SeatId(0), WindowLabel::ActionBlock);
+    pick(&mut e, Choice::Pass);
+    let req = expect(&mut e, SeatId(0), WindowLabel::ActionAfterResolution);
+    assert!(req.options.contains(&play(0, 1, a)), "Go-getter [OBF]");
+    pick(&mut e, Choice::Pass);
+    let req = expect(&mut e, SeatId(1), WindowLabel::ActionAfterResolution);
+    assert!(req.options.contains(&play(0, 0, x)), "Cats' Guidance [ani]");
+    pick(&mut e, play(0, 0, x));
+    let req = expect(&mut e, SeatId(0), WindowLabel::ActionAfterResolution);
+    assert!(
+        req.options.contains(&play(0, 1, a)),
+        "Go-getter after Cats'"
+    );
+    pick(&mut e, play(0, 1, a));
+    // Hunt continues; x (unlocked by Cats' Guidance) is offered to block again.
+    let req = expect(&mut e, SeatId(1), WindowLabel::ActionBlock);
+    assert!(req.options.contains(&block(x)));
+
+    // 3. Momentary Delay ordered before Extortion [ser] in the same window.
+    let mut e = Engine::bare(2);
+    let big = CRYPT
+        .iter()
+        .enumerate()
+        .position(|(i, c)| c.capacity >= 7 && zvtes::cards::vampire(i as u16).is_none())
+        .unwrap() as u16;
+    let small = CRYPT
+        .iter()
+        .enumerate()
+        .position(|(i, c)| {
+            c.capacity <= 5 && c.clan == "Ventrue" && zvtes::cards::vampire(i as u16).is_none()
+        })
+        .unwrap() as u16;
+    let a = e.add_minion(SeatId(0), big, 4, false);
+    e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+    let x = e.add_minion(SeatId(1), small, 4, false);
+    e.state.minions[x.index()].gained_levels = vec!["ser"];
+    e.state.turn = 4;
+    hand(&mut e, 0, &["Momentary Delay"]);
+    hand(&mut e, 1, &["Extortion"]);
+    blocked_bleed(&mut e, a, x);
+    let req = expect(&mut e, SeatId(0), WindowLabel::ActionAfterResolution);
+    assert!(req.options.contains(&play(0, 0, a)), "Momentary Delay");
+    pick(&mut e, play(0, 0, a));
+    let req = expect(&mut e, SeatId(1), WindowLabel::ActionAfterResolution);
+    assert!(
+        req.options.contains(&play(0, 0, x)),
+        "Extortion after Delay"
+    );
+    pick(&mut e, play(0, 0, x));
+    until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+    assert_eq!(e.last_outcome, Some(Outcome::Successful));
+    assert_eq!(e.state.seats[1].pool, 29, "continued bleed landed");
+    assert!(e
+        .state
+        .cards
+        .iter()
+        .any(|c| c.in_play && c.host == Some(a) && c.card == find_library("Extortion")));
 }

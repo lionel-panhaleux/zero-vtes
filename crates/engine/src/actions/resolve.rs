@@ -778,30 +778,6 @@ impl Engine {
             }
         }
         self.bleed_ends_riders();
-        // WMRH Talk Radio: the minion given intercept did not block since.
-        if let Some(a) = self.action.as_mut() {
-            let due = std::mem::take(&mut a.pool_if_no_block);
-            let losses: Vec<(SeatId, crate::notes::Source)> = due
-                .iter()
-                .filter(|&&(m, since, ..)| {
-                    !a.blocked_by[since.min(a.blocked_by.len())..].contains(&m)
-                })
-                .map(|&(_, _, s, card)| (s, card))
-                .collect();
-            let mut sources: Vec<crate::notes::Source> = Vec::new();
-            for &(_, card) in &losses {
-                if !sources.contains(&card) {
-                    sources.push(card);
-                }
-            }
-            for card in sources {
-                let mut loss = vec![0; self.state.seats.len()];
-                for &(s, _) in losses.iter().filter(|&&(_, c)| c == card) {
-                    loss[s.index()] += 1;
-                }
-                self.caused(Cause::Effect(card), |e| e.burn_pool_batch(&loss));
-            }
-        }
         // Warsaw Station, Hag's Wrinkles: a successful action (a fizzled one
         // is successful, with no effect).
         if let Some(a) = self.action.as_ref() {
@@ -853,28 +829,6 @@ impl Engine {
                                 hold: false,
                             });
                     }
-                }
-            }
-        }
-        // Gwyedd: the younger vampires failing to block his undirected
-        // action lock, successful or not.
-        if let Some(a) = self.action.as_ref() {
-            let st = &self.state;
-            let ctx = a.printed_ctx(st, None);
-            if st.printed_mod(
-                a.acting,
-                cards::Stat::LockFailedYoungerBlockersAfterResolution,
-                ctx,
-            ) > 0
-            {
-                let lock: Vec<MinionId> = a
-                    .failed_attempts
-                    .iter()
-                    .map(|&(m, _)| m)
-                    .filter(|&m| st.minions[m.index()].present() && st.younger_than(m, a.acting))
-                    .collect();
-                for m in lock {
-                    self.state.minions[m.index()].locked = true;
                 }
             }
         }
@@ -1029,8 +983,6 @@ impl Engine {
             c.blocker = None;
         }
         self.combat.as_mut().expect("combat").queued = true;
-        let riders = std::mem::take(&mut self.action.as_mut().expect("action").queued_riders);
-        self.combat_riders(&riders);
         Some(q)
     }
 
@@ -1040,7 +992,8 @@ impl Engine {
         let Some(a) = self.action.as_ref() else {
             return;
         };
-        if a.kind != ActionKind::Bleed || a.state == ActionState::AfterResolution {
+        if a.kind != ActionKind::Bleed || a.state == ActionState::AfterResolution || a.continue_free
+        {
             return;
         }
         let (seat, acting, successful) = (a.seat, a.acting, a.bleed_successful);
@@ -1126,44 +1079,86 @@ impl Engine {
     }
 
     /// A queued combat over: the action's step goes on where it was, or
-    /// its resolution, the combat begun after its effects.
+    /// its resolution, the combat begun after its effects or block combat.
     pub(crate) fn resume_after_queued_combat(&mut self) {
         let a = self.action.as_mut().expect("action context");
-        if let Some(q) = a.queued_at_resolution.take() {
-            // Siren's Lure's after a block: the after-combat window it held
-            // back opens now, the action resolved (ANK 20250716).
-            if q.after_resolution && !a.blocked_by.is_empty() {
-                a.state = ActionState::AfterCombat;
-                a.resolved = true;
-                a.fresh_window();
-                self.flow = Flow::Action;
-                return;
+        if a.queued_at_resolution.take().is_some() {
+            if a.outcome.is_some() {
+                self.after_resolution();
+            } else {
+                self.finish_after_combat();
             }
-            self.after_resolution();
             return;
         }
         a.fresh_window();
         self.flow = Flow::Action;
     }
 
-    /// The combat ended: open the after-combat window (rules-qa 2.1: once,
-    /// after all combats of the block). A combat queued meanwhile (Hedonism)
-    /// comes right after the block's, the window once both are over (ANK
-    /// 20250613, 20250710).
+    /// The combat ended: run a queued combat (Hedonism) first, then enter
+    /// the unified after-resolution window (ANK 20250613, ANK 20250716).
     pub(crate) fn after_combat(&mut self) {
         let a = self.action.as_mut().expect("action context");
-        a.state = ActionState::AfterCombat;
         // A failed action loses it (Champion's combat; rules-qa 56.1).
         if a.failed {
             a.queued_combat = None;
         }
-        if !a.queued_combat.is_some_and(|q| q.after_resolution)
-            && self.begin_queued_combat().is_some()
-        {
-            return;
+        if !a.queued_combat.is_some_and(|q| q.after_resolution) {
+            if let Some(q) = self.begin_queued_combat() {
+                self.action
+                    .as_mut()
+                    .expect("action context")
+                    .queued_at_resolution = Some(q);
+                return;
+            }
         }
-        self.action.as_mut().expect("action context").fresh_window();
-        self.flow = Flow::Action;
+        self.finish_after_combat();
+    }
+
+    /// All combats chained directly onto the block or resolution combat are
+    /// over: settle the action's outcome and open the after-resolution window
+    /// (or Siren's Lure's pre-combat continuation check).
+    fn finish_after_combat(&mut self) {
+        let a = self.action.as_mut().expect("action context");
+        // A blocked action whose card is in play (Swarm) cannot continue as
+        // if unblocked (LSJ 20070808-1).
+        if a.card_entered_play && !a.resolved && !a.blocked_by.is_empty() {
+            a.continued = false;
+            a.continue_free = false;
+            a.continuation = None;
+        }
+        if a.resolved {
+            a.drop_continuations();
+            self.after_resolution();
+        } else if a.failed && a.blocked_by.is_empty() {
+            // Champion's combat: the action fails, not blocked (LSJ 20070219),
+            // though Form of Mist may still continue into failure (LSJ
+            // 20070214-2).
+            self.resolved_as(Outcome::Failed);
+        } else if a.queued_combat.is_some_and(|q| q.after_resolution) {
+            // Siren's Lure waits until the action's continuation (if any) is
+            // decided (ANK 20250614, PIB 20121015), while holding back
+            // after-resolution / after-block plays (ANK 20250716).
+            if std::mem::take(&mut a.continue_free) {
+                a.state = ActionState::Open;
+                a.fresh_window();
+                self.flow = Flow::Action;
+                return;
+            }
+            if a.continuation.is_some() {
+                let st = &self.state;
+                a.outcome = Some(Outcome::Blocked);
+                a.state = ActionState::AfterResolution;
+                a.order.retain(|s| !st.seats[s.index()].ousted);
+                a.fresh_window();
+                self.flow = Flow::Action;
+                return;
+            }
+            a.outcome = Some(Outcome::Blocked);
+            self.after_resolution();
+        } else {
+            a.outcome = Some(Outcome::Blocked);
+            self.after_resolution();
+        }
     }
 
     /// The action ended having reached resolution (failed, or Yawp Court's
@@ -4761,6 +4756,37 @@ impl Engine {
     }
 
     pub(crate) fn end_action(&mut self) {
+        // WMRH Talk Radio: the minion given intercept did not block since
+        // (ANK 20230319; deferred to action end so continuations may still
+        // see a block).
+        if let Some(a) = self.action.as_mut() {
+            let due = std::mem::take(&mut a.pool_if_no_block);
+            if !a.canceled {
+                let losses: Vec<(SeatId, crate::notes::Source)> = due
+                    .iter()
+                    .filter(|&&(m, since, ..)| {
+                        !a.blocked_by[since.min(a.blocked_by.len())..].contains(&m)
+                    })
+                    .map(|&(_, _, s, card)| (s, card))
+                    .collect();
+                let mut sources: Vec<crate::notes::Source> = Vec::new();
+                for &(_, card) in &losses {
+                    if !sources.contains(&card) {
+                        sources.push(card);
+                    }
+                }
+                for card in sources {
+                    let mut loss = vec![0; self.state.seats.len()];
+                    for &(s, _) in losses.iter().filter(|&&(_, c)| c == card) {
+                        loss[s.index()] += 1;
+                    }
+                    self.caused(Cause::Effect(card), |e| e.burn_pool_batch(&loss));
+                }
+                if self.action.is_none() {
+                    return;
+                }
+            }
+        }
         self.burn_poisoned();
         for c in self.failed_block_burns() {
             self.burn_card_in_play(c);
@@ -4815,14 +4841,20 @@ impl Engine {
                 }
             }
         }
-        // Gracis Nostinus: the younger vampires failing to block him lock.
+        // Gracis Nostinus / Gwyedd: the younger vampires failing to block lock.
         if let Some(a) = self.action.as_ref() {
             let st = &self.state;
             let gracis = st.printed_mod(
                 a.acting,
                 cards::Stat::LockFailedYoungerBlockers,
                 crate::state::PrintedCtx::default(),
-            ) > 0;
+            ) > 0
+                || (!a.canceled
+                    && st.printed_mod(
+                        a.acting,
+                        cards::Stat::LockFailedYoungerBlockersAfterResolution,
+                        a.printed_ctx(st, None),
+                    ) > 0);
             let lock: Vec<MinionId> = if gracis {
                 a.failed_attempts
                     .iter()

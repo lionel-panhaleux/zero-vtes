@@ -4189,16 +4189,16 @@ MODIFIER_TIMING = [
     (r"only usable (if|when) this \w+ is (successfully )?blocked", "ACTION_BLOCKED"),
     # "Only usable after a combat resulting from a block" (Shadow Boxing
     # [OBF][POT]).
-    (r"after a combat resulting from a block", "ACTION_AFTER_COMBAT"),
-    (r"only usable after a combat involving", "ACTION_AFTER_COMBAT"),
+    (r"after a combat resulting from a block", "ACTION_AFTER_RESOLUTION"),
+    (r"only usable after a combat involving", "ACTION_AFTER_RESOLUTION"),
     # "Only usable after a combat between the acting minion you control and
     # a blocking minion" (Hidden Lurker).
-    (r"only usable after a combat between", "ACTION_AFTER_COMBAT"),
-    # "Only usable after combat" (Transfusion [THN]): after combat only;
+    (r"only usable after a combat between", "ACTION_AFTER_RESOLUTION"),
+    # "Only usable after combat" (Transfusion [THN]): after resolution only;
     # additive "Usable after combat" (Pocket Out of Time [TEM]) keeps the
     # action-during window too.
     (r"(?<!only )\busable after combat\b", "ACTION_DURING"),
-    (r"\busable after combat\b", "ACTION_AFTER_COMBAT"),
+    (r"\busable after combat\b", "ACTION_AFTER_RESOLUTION"),
     (r"would be successful", "ACTION_WOULD_BE_SUCCESSFUL"),
     (r"only usable after (the )?(action )?resol", "ACTION_AFTER_RESOLUTION"),
     # "Play after resolving a successful action" (No Confidence).
@@ -4208,7 +4208,6 @@ MODIFIER_TIMING = [
     # Edge of the World: usable in any action window once a VP was gained.
     (r"gained a victory point during this action", "ACTION_DURING"),
     (r"gained a victory point during this action", "ACTION_BLOCKED"),
-    (r"gained a victory point during this action", "ACTION_AFTER_COMBAT"),
     (r"gained a victory point during this action", "ACTION_AFTER_RESOLUTION"),
     (r"gained a victory point during this action", "REFERENDUM"),
     # "… is acting, after resolution" (Seraph's Second).
@@ -4306,13 +4305,13 @@ REACTION_TIMING = [
     (r"as though unlocked", "WAKE"),
     (r"unlocks?( and| to)? attempts? to block|unlock[^.]*; that \w+ attempts to block",
      "REACTION_UNLOCK_ATTEMPT"),
-    (r"only usable[^.]*after block resolution", "ACTION_AFTER_COMBAT"),  # rules-qa 2.1
+    (r"only usable[^.]*after block resolution", "ACTION_AFTER_RESOLUTION"),  # ANK 20250716
     # "Only usable after a combat between a blocking minion you control …"
     # (Fast Reaction).
-    (r"only usable after a combat between", "ACTION_AFTER_COMBAT"),
+    (r"only usable after a combat between", "ACTION_AFTER_RESOLUTION"),
     # "Only usable after a combat involving this Assamite and a minion with
     # a contract" (Provision of the Silsila).
-    (r"only usable after a combat involving", "ACTION_AFTER_COMBAT"),
+    (r"only usable after a combat involving", "ACTION_AFTER_RESOLUTION"),
     # "… or is the target of a Camarilla vampire's directed action" (Promise
     # of 1528): any time in that action.
     (r"is the target of an? [^.]{0,40}?directed action", "REACTION_DURING_ACTION"),
@@ -4586,7 +4585,7 @@ def classify_mode(mtype, text, as_above=False):
         hits = ["ACTION_AFTER_DIABLERIE"]
     if mtype == "Combat" and re.search(ASH_PLAY, text, re.I):
         hits = list(ASH_PLAY_WINDOWS)
-    if "ACTION_AFTER_COMBAT" in hits:
+    if "ACTION_AFTER_RESOLUTION" in hits:
         hits = [w for w in hits if w != "REACTION_UNLOCK"]
     if hits:
         return hits

@@ -1947,7 +1947,7 @@ pub static HIDDEN_LURKER: CardDef = CardDef {
     name: "Hidden Lurker",
     modes: &[
         mode_of(
-            &[Window::ActionAfterCombat],
+            &[Window::ActionAfterResolution],
             Actor::OtherOwnMinion,
             HIDDEN_LURKER_REQUIRES,
             &[
@@ -1959,7 +1959,7 @@ pub static HIDDEN_LURKER: CardDef = CardDef {
             ],
         ),
         mode_of(
-            &[Window::ActionAfterCombat],
+            &[Window::ActionAfterResolution],
             Actor::OtherOwnMinion,
             HIDDEN_LURKER_REQUIRES,
             &[
@@ -2118,7 +2118,6 @@ pub static EDGE_OF_THE_WORLD: CardDef = CardDef {
             &[
                 Window::ActionDuring,
                 Window::ActionBlocked,
-                Window::ActionAfterCombat,
                 Window::ActionAfterResolution,
                 Window::Referendum,
             ],

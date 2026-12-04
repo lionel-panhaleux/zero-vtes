@@ -409,7 +409,6 @@ impl Engine {
             Interrupt::StealForCorruption { minion, .. }
             | Interrupt::BurnBloodToAnarch { minion, .. }
             | Interrupt::MayJoinSect { minion, .. }
-            | Interrupt::MayJoinCombat { minion, .. }
             | Interrupt::MoveForBlood { minion, .. }
             | Interrupt::CancelAttempt { minion, .. } => (
                 WindowLabel::ResolutionChoice,

@@ -913,7 +913,7 @@ pub static SHADOW_BOXING: CardDef = CardDef {
             &[Effect::Press],
         ),
         mode_of(
-            &[Window::ActionAfterCombat],
+            &[Window::ActionAfterResolution],
             Actor::ActingMinion,
             &[
                 Requirement::CombatFromBlock,
@@ -1570,7 +1570,7 @@ pub static TAKING_THE_SKIN_MINION: CardDef = CardDef {
 /// Pocket Out of Time's "after each combat this action": 1 blood of the
 /// vampire it is on, a new combat with the opposing minion.
 const POCKET_OUT_OF_TIME_COMBAT: ModeDef = mode_of(
-    &[Window::ActionAfterCombat],
+    &[Window::ActionAfterResolution],
     Actor::Host,
     &[
         Requirement::LastCombatantsReady,
@@ -1599,9 +1599,9 @@ pub static POCKET_OUT_OF_TIME: CardDef = CardDef {
         },
         stealth(&[Effect::AddStealth(1)]),
         mode_of(
-            &[Window::ActionDuring, Window::ActionAfterCombat],
+            &[Window::ActionDuring, Window::ActionAfterResolution],
             Actor::ActingMinion,
-            &[],
+            &[Requirement::ActionDuringOrHadCombat],
             &[Effect::PutOnActorNowStacking, Effect::BurnAtActionEnd],
         ),
     ],
@@ -1616,11 +1616,11 @@ pub static POCKET_OUT_OF_TIME: CardDef = CardDef {
 /// enough blood to reach full capacity. Burn the contract if it is still in
 /// play." (Banu Haqim.) The contract as the combat began, burned since or
 /// its minion burned (PIB 20150512); after combat ends, ordered among the
-/// after-combat effects (ANK 20230314).
+/// after-resolution effects (ANK 20230314).
 pub static PROVISION_OF_THE_SILSILA: CardDef = CardDef {
     name: "Provision of the Silsila",
     modes: &[mode_of(
-        &[Window::ActionAfterCombat],
+        &[Window::ActionAfterResolution],
         Actor::ActingOrReactingMinion,
         &[
             Requirement::MayBeLocked,
@@ -2928,7 +2928,7 @@ pub static TRANSFUSION: CardDef = CardDef {
             )
         },
         mode_of(
-            &[Window::ActionAfterCombat],
+            &[Window::ActionAfterResolution],
             Actor::ActingMinion,
             &[
                 Requirement::NotPlayedThisTurn,

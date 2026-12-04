@@ -1164,16 +1164,13 @@ impl Engine {
             }
             ActionState::WouldSucceed if !a.failed => vec![Window::ActionWouldBeSuccessful],
             ActionState::WouldSucceed => vec![],
-            // Siren's Lure's combat still to come: "after block resolution"
-            // waits for every chained combat (ANK 20250716).
-            ActionState::AfterCombat if a.queued_combat.is_some_and(|q| q.after_resolution) => {
+            // Siren's Lure's combat still to come: after-resolution and
+            // after-block plays wait for every chained combat (ANK 20250716).
+            ActionState::AfterResolution if a.queued_combat.is_some_and(|q| q.after_resolution) => {
                 vec![]
             }
-            // A wake after combat or resolution, for the reactions played
-            // there (LSJ 20091123: "Can be played or used after action
-            // resolution").
-            ActionState::AfterCombat if acting => vec![Window::ActionAfterCombat],
-            ActionState::AfterCombat => vec![Window::ActionAfterCombat, Window::Wake],
+            // A wake after resolution, for reactions played there (LSJ
+            // 20091123: "Can be played or used after action resolution").
             ActionState::AfterResolution if acting => vec![Window::ActionAfterResolution],
             ActionState::AfterResolution => vec![Window::ActionAfterResolution, Window::Wake],
             ActionState::AfterDiablerie(..) => vec![Window::ActionAfterDiablerie],
@@ -1222,9 +1219,11 @@ impl Engine {
         // Only after a block's combat: an unblocked action has nothing to
         // continue (rules-qa 17.3).
         // Not while a combat is queued (ANK 20250613).
-        if a.state == ActionState::AfterCombat
+        let lure_pending = a.queued_combat.is_some_and(|q| q.after_resolution);
+        if a.state == ActionState::AfterResolution
             && seat == a.seat
             && !a.resolved
+            && !a.ended_early
             && a.queued_combat.is_none_or(|q| q.after_resolution)
         {
             if let Some((blood, _)) = a.continuation {
@@ -1274,6 +1273,7 @@ impl Engine {
         // was ousted (ANK 20220210); an unlocked vampire may, to no effect
         // (rules-qa 25.5), as may one under "cannot unlock".
         if a.state == ActionState::AfterResolution
+            && !lure_pending
             && seat == a.seat
             && a.corruption_unlock > 0
             && a.bleed_successful
@@ -1288,7 +1288,7 @@ impl Engine {
         }
         // Shroudsight: once, after resolution, a blocked action's too
         // (rules-qa 55.5).
-        if a.state == ActionState::AfterResolution && seat == a.seat {
+        if a.state == ActionState::AfterResolution && !lure_pending && seat == a.seat {
             options.extend(
                 self.ash_to_top_cards(a)
                     .into_iter()
@@ -1300,6 +1300,7 @@ impl Engine {
         }
         // Paths in Two Worlds [OBL]: after a successful action.
         if a.state == ActionState::AfterResolution
+            && !lure_pending
             && matches!(a.outcome, Some(Outcome::Successful | Outcome::Fizzled))
         {
             for &(m, n) in &a.after_resolution_unlocks {
@@ -1311,6 +1312,7 @@ impl Engine {
         }
         // Shell Game: its locked Blood Brothers, up to its count.
         if a.state == ActionState::AfterResolution
+            && !lure_pending
             && matches!(a.outcome, Some(Outcome::Successful | Outcome::Fizzled))
             && a.pick_unlocks.1 > 0
         {
@@ -1323,7 +1325,7 @@ impl Engine {
         }
         // Gifts From Hereafter [DOM]/[OBL]: its vampire's blood for the
         // acting ally's unlock, a blocked bleed's too (rules-qa 55.5).
-        if a.state == ActionState::AfterResolution {
+        if a.state == ActionState::AfterResolution && !lure_pending {
             let acting = &self.state.minions[a.acting.index()];
             if acting.present() && acting.locked {
                 for &(payer, n) in &a.unlock_paid_by {
@@ -1338,7 +1340,11 @@ impl Engine {
         // Enthrall [OBF]/[PRE]: "this vampire can burn 1 blood to draw 1
         // card from your crypt" — from an empty one too, drawing nothing
         // (LSJ 20060620).
-        if a.state == ActionState::AfterResolution && a.bleed_successful && seat == a.seat {
+        if a.state == ActionState::AfterResolution
+            && !lure_pending
+            && a.bleed_successful
+            && seat == a.seat
+        {
             if let Some((m, n)) = a.crypt_for_blood {
                 let v = &self.state.minions[m.index()];
                 if v.present() && v.blood >= n {
@@ -1347,8 +1353,8 @@ impl Engine {
             }
         }
         // Truth in Darkness [OBL]: the blocker's unlock for blood, after
-        // block resolution.
-        if a.state == ActionState::AfterCombat {
+        // block resolution (ANK 20250613, ANK 20250716).
+        if a.state == ActionState::AfterResolution && !lure_pending && !a.ended_early {
             for &(m, n) in &a.after_block_unlocks {
                 let v = &self.state.minions[m.index()];
                 if v.owner == seat && v.locked && v.ready() && v.blood >= n {
@@ -1360,6 +1366,8 @@ impl Engine {
         // orders it among the after-resolution effects, and resolves it
         // before passing (owner, 2026-09-26: rules-qa 23.3).
         let damage_pending = a.state == ActionState::AfterResolution
+            && !lure_pending
+            && !a.continue_free
             && seat == a.seat
             && (a.damage_after.total() > 0 || a.zero_bleed_burn() > 0 || a.burn_after > 0)
             && a.outcome.is_some();
@@ -1369,6 +1377,8 @@ impl Engine {
         }
         // Day Operation's torpor: ordered alike (LSJ 20040120-2).
         if a.state == ActionState::AfterResolution
+            && !lure_pending
+            && !a.continue_free
             && seat == a.seat
             && a.torpor_after
             && a.outcome.is_some()
@@ -1399,7 +1409,7 @@ impl Engine {
             ActionState::Open | ActionState::Attempt(_) => WindowLabel::ActionBlock,
             ActionState::Declined => WindowLabel::ActionBlocksDeclined,
             ActionState::WouldSucceed => WindowLabel::ActionWouldBeSuccessful,
-            ActionState::AfterCombat | ActionState::QueuedCombat => WindowLabel::ActionAfterCombat,
+            ActionState::QueuedCombat => WindowLabel::ActionAfterCombat,
             ActionState::AfterResolution | ActionState::AfterDiablerie(..) => {
                 WindowLabel::ActionAfterResolution
             }
@@ -1531,7 +1541,12 @@ impl Engine {
                 self.flow = Flow::Action;
             }
             Choice::UnlockForBlood { minion } => {
-                let list = if a.state == ActionState::AfterResolution {
+                let from_success =
+                    matches!(a.outcome, Some(Outcome::Successful | Outcome::Fizzled))
+                        && a.after_resolution_unlocks
+                            .iter()
+                            .any(|&(m, _)| m == *minion);
+                let list = if from_success {
                     &mut a.after_resolution_unlocks
                 } else {
                     &mut a.after_block_unlocks
@@ -1543,7 +1558,7 @@ impl Engine {
                 let (m, n) = list.remove(i);
                 a.window.play();
                 let barred = a.no_unlock;
-                if a.lasting_unlock == Some(m) && a.state == ActionState::AfterResolution {
+                if from_success && a.lasting_unlock == Some(m) {
                     a.lasting_unlock = None;
                     let timed = &mut self.state.minions[m.index()].timed;
                     if let Some(j) = timed.iter().position(|&(l, ..)| {
@@ -1575,10 +1590,13 @@ impl Engine {
                 }
             }
             Choice::ContinueAction => {
-                // Form of Mist [PRO]: the blood is a burn, not a card cost.
+                // Form of Mist [PRO]: the blood is a burn, not a card cost;
+                // outcome cleared at once (LSJ 19981028).
                 let (blood, stealth) = a.continuation.take().expect("continuation");
                 a.stealth_mods += stealth;
                 a.continued = true;
+                a.outcome = None;
+                a.momentum.clear();
                 a.window.play();
                 let cost = Cause::Cost(a.cause_source());
                 let acting = a.acting;
@@ -1654,16 +1672,6 @@ impl Engine {
         }
         if self.action.as_ref().expect("action context").state == ActionState::AsAnnounced
             && self.announced_at_target_riders()
-        {
-            return;
-        }
-        // A combat queued from the after-combat window itself (Fast
-        // Reaction, Pocket Out of Time) begins as it closes; Hedonism's
-        // began in `after_combat` (rules-qa 53.3).
-        let a = self.action.as_ref().expect("action context");
-        if a.state == ActionState::AfterCombat
-            && !a.queued_combat.is_some_and(|q| q.after_resolution)
-            && self.begin_queued_combat().is_some()
         {
             return;
         }
@@ -1779,33 +1787,21 @@ impl Engine {
                     self.caused(Cause::Effect(source), Self::succeed);
                 }
             }
-            ActionState::AfterCombat => {
-                if a.resolved {
-                    // A combat the resolution began: the action succeeded.
-                    self.after_resolution();
-                } else if a.continued || std::mem::take(&mut a.continue_free) {
-                    // Continue as if unblocked (rules-qa 3.4): back to A,
-                    // modifiers, reactions and declines standing.
-                    a.continued = false;
-                    a.state = ActionState::Open;
-                    a.fresh_window();
-                    self.flow = Flow::Action;
-                } else if a.failed && a.blocked_by.is_empty() {
-                    // Champion's combat: the action failed, not blocked (LSJ
-                    // 20070219); it reached resolution (NRA).
-                    self.resolved_as(Outcome::Failed);
-                } else {
-                    a.outcome = Some(Outcome::Blocked);
-                    self.after_resolution();
-                }
-            }
-            // Go-getter [OBF]: a blocked action continued as if unblocked.
-            ActionState::AfterResolution if a.continued => {
+            // Continue as if unblocked (Form of Mist, Torrent, Go-getter,
+            // Momentary Delay, Shadow Boxing, Ambulance; rules-qa 3.4): back
+            // to A, modifiers, reactions and declines standing.
+            ActionState::AfterResolution if a.continued || std::mem::take(&mut a.continue_free) => {
                 a.continued = false;
                 a.outcome = None;
+                a.momentum.clear();
                 a.state = ActionState::Open;
                 a.fresh_window();
                 self.flow = Flow::Action;
+            }
+            // Siren's Lure waited on Form of Mist, declined: launch its combat
+            // before opening the full after-resolution window (ANK 20250716).
+            ActionState::AfterResolution if a.queued_combat.is_some_and(|q| q.after_resolution) => {
+                self.after_resolution();
             }
             ActionState::AfterResolution => self.end_action(),
             ActionState::AfterDiablerie(diablerist, victim) => {

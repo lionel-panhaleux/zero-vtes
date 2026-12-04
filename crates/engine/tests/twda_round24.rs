@@ -1477,7 +1477,7 @@ fn marie_pierre_enters_combat_after_a_samedi_fights() {
     e.add_minion(SeatId(1), clan("Ventrue", 1), 4, false);
     pick(&mut e, bleed(s));
     pick_when(&mut e, block(f));
-    pick_when(&mut e, Choice::ChooseMinion(mp));
+    pick_when(&mut e, own(mp, 0));
     let c = e.combat().expect("the new combat");
     let fighters = [c.sides[0].minion, c.sides[1].minion];
     assert!(fighters.contains(&mp) && fighters.contains(&f));
@@ -4080,10 +4080,10 @@ fn marie_pierre_comes_in_after_the_combat_has_ended() {
     pick(&mut e, bleed(s));
     pick_when(&mut e, block(z));
     pick_when(&mut e, play(0, 2, z));
-    let join = Choice::ChooseMinion(mp);
-    let round = e.combat().map(|c| c.round);
-    offering(&mut e, join);
-    assert_ne!(e.combat().map(|c| c.round), round, "a second round first");
+    let join = own(mp, 0);
+    let req = offering(&mut e, join);
+    assert_eq!(req.window, WindowLabel::ActionAfterResolution);
+    assert_eq!(blood(&e, s), 4 - 2, "a second round first");
     e.notes = Some(Vec::new());
     pick(&mut e, join);
     until(&mut e, SeatId(0), WindowLabel::MinionPhase);
@@ -4106,7 +4106,7 @@ fn marie_pierre_comes_in_after_the_combat_has_ended() {
     pick(&mut e, bleed(s));
     pick_when(&mut e, block(z));
     pick_when(&mut e, play(0, 1, s));
-    pick_when(&mut e, Choice::ChooseMinion(mp));
+    pick_when(&mut e, own(mp, 0));
     never_offered_where(
         &mut e,
         SeatId(0),

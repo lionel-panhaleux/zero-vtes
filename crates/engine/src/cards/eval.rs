@@ -1110,9 +1110,32 @@ pub fn holds(
         Requirement::ActingGotEquipment => {
             action.is_some_and(|a| !a.gotten_equipment(st).is_empty())
         }
-        Requirement::LastCombatantsReady => action
-            .and_then(|a| a.last_combat)
-            .is_some_and(|pair| pair.iter().all(|m| st.minions[m.index()].ready())),
+        Requirement::LastCombatantsReady => {
+            action.and_then(|a| a.last_combat).is_some_and(|pair| {
+                actor.is_none_or(|m| pair.contains(&m))
+                    && pair
+                        .iter()
+                        .all(|&m| st.minions[m.index()].ready() && !st.barred_from_new_combat(m))
+                    && !st.sworn_apart(pair[0], pair[1])
+            })
+        }
+        Requirement::OtherOwnClanFoughtLastCombat(clan) => {
+            action.and_then(|a| a.last_combat).is_some_and(|pair| {
+                actor.is_some_and(|h| {
+                    (0..2).any(|i| {
+                        let m = pair[i];
+                        let o = pair[1 - i];
+                        m != h
+                            && st.minions[m.index()].owner == seat
+                            && st.minions[m.index()].clan() == Some(clan)
+                            && st.minions[o.index()].ready()
+                            && !st.barred_from_new_combat(h)
+                            && !st.barred_from_new_combat(o)
+                            && !st.sworn_apart(h, o)
+                    })
+                })
+            })
+        }
         Requirement::NotPlayedThisAction(name) => {
             action.is_none_or(|a| !a.played.iter().any(|&(_, n)| n == name))
         }
@@ -1425,6 +1448,9 @@ pub fn holds(
         Requirement::ActionNotFizzled => {
             action.is_some_and(|a| a.outcome == Some(crate::actions::Outcome::Successful))
         }
+        Requirement::ActionHadCombat => action.is_some_and(|a| a.last_combat.is_some()),
+        Requirement::ActionDuringOrHadCombat => action
+            .is_some_and(|a| a.state != ActionState::AfterResolution || a.last_combat.is_some()),
         Requirement::ActionCostBlood => action.is_some_and(|a| a.blood_cost > 0),
         Requirement::ActionDirected => action.is_some_and(|a| a.directed_seat(st).is_some()),
         Requirement::ActorDiablerised => action
@@ -2194,9 +2220,9 @@ pub fn holds(
             c.side_of(seat)
                 .is_some_and(|i| st.minions[c.sides[1 - i].minion.index()].ready())
         }),
-        Requirement::CombatFromBlock => {
-            action.is_some_and(|a| !a.blocked_by.is_empty() && !a.resolved)
-        }
+        Requirement::CombatFromBlock => action.is_some_and(|a| {
+            !a.blocked_by.is_empty() && !a.resolved && (combat.is_some() || a.last_combat.is_some())
+        }),
         Requirement::CombatFromSuccess => {
             combat.is_some() && action.is_some_and(|a| a.blocked_by.is_empty())
         }
@@ -2613,8 +2639,13 @@ pub fn holds(
                 _ => a.blocker,
             })
             .is_some_and(|b| st.minions[b.index()].owner == seat),
-        Requirement::BlockerOwnAnarch => action.and_then(|a| a.blocker).is_some_and(|b| {
-            st.minions[b.index()].owner == seat && st.sect_of(b) == Some(Sect::Anarch)
+        Requirement::BlockerOwnAnarch => action.is_some_and(|a| {
+            a.blocker.is_some_and(|b| {
+                st.minions[b.index()].owner == seat
+                    && st.sect_of(b) == Some(Sect::Anarch)
+                    && a.last_combat
+                        .is_some_and(|c| c.contains(&b) && c.contains(&a.acting))
+            })
         }),
         Requirement::BlockerOlderNonAnarchCrypts => {
             action.and_then(|a| a.blocker).is_some_and(|b| {

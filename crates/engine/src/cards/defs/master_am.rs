@@ -1561,7 +1561,7 @@ pub static MONSTER: CardDef = CardDef {
     abilities: &[ModeDef {
         limit: Some(Limit::PerTurn),
         ..mode_of(
-            &[Window::ActionAfterCombat],
+            &[Window::ActionAfterResolution],
             Actor::Host,
             &[
                 Requirement::HostCombatOpponentNotReady,
@@ -5045,7 +5045,7 @@ pub static EMERGENCY_PREPARATIONS: CardDef = CardDef {
 /// turn, when this vampire successfully performs an action to enter combat
 /// with another, he or she gains 1 blood from the blood bank when the combat
 /// ends, if he or she is still ready. A vampire can have only one
-/// archetype." After that combat, among the after-combat effects.
+/// archetype." After that combat, among the after-resolution effects.
 pub static BRAVO: CardDef = CardDef {
     name: "Bravo",
     modes: &[archetype(
@@ -5059,12 +5059,13 @@ pub static BRAVO: CardDef = CardDef {
     abilities: &[ModeDef {
         limit: Some(Limit::PerTurn),
         ..mode_of(
-            &[Window::ActionAfterCombat],
+            &[Window::ActionAfterResolution],
             Actor::Host,
             &[
                 Requirement::ActorActing,
                 Requirement::ActionEntersCombat,
-                Requirement::ActionSuccessful,
+                Requirement::ActionNotFizzled,
+                Requirement::ActionHadCombat,
                 Requirement::HostReady,
             ],
             &[Effect::AddHostBlood(1)],

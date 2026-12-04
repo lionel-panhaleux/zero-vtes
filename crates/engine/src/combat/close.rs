@@ -2,7 +2,7 @@
 
 use super::{Bank, CombatNote, Range, Step};
 use crate::actions::{ActionState, PsycheNext};
-use crate::cards::{self, Effect};
+use crate::cards;
 use crate::game::{Engine, Flow};
 use crate::ids::{MinionId, SeatId};
 use crate::notes::{Cause, Rule, Source};
@@ -338,64 +338,8 @@ impl Engine {
         }
     }
 
-    /// A vampire may enter combat with the opposing minion as this combat
-    /// of its controller's clanmate ends (Marie-Pierre; ANK 20180928-2: after
-    /// "would end" effects, before after-combat ones): the end waits for
-    /// the answer.
-    fn offer_join_combat(&mut self) -> bool {
-        let Some(c) = self.combat.as_ref().filter(|c| {
-            !c.join_asked
-                && !c.psyche
-                && c.coordinate.is_none()
-                && c.redirect.is_none()
-                && c.illusion.is_none()
-        }) else {
-            return false;
-        };
-        let st = &self.state;
-        let mut offer = None;
-        for i in 0..2 {
-            let (seat, fought) = (c.sides[i].seat, c.sides[i].minion);
-            let opposing = c.sides[1 - i].minion;
-            if st.seats[seat.index()].ousted
-                || st.seats[c.sides[1 - i].seat.index()].ousted
-                || !st.minions[opposing.index()].ready()
-            {
-                continue;
-            }
-            for m in st.minions_of(seat) {
-                let v = &st.minions[m.index()];
-                if m == fought || !v.ready() || v.locked {
-                    continue;
-                }
-                let joins = self
-                    .printed_riders(m, crate::cards::Hook::OwnClanCombatEnded, None)
-                    .iter()
-                    .flat_map(|r| r.effects)
-                    .any(|e| {
-                        matches!(*e, Effect::MayJoinCombat(clan)
-                        if st.minions[fought.index()].clan() == Some(clan))
-                    });
-                if joins && offer.is_none() {
-                    offer = Some((seat, m, i));
-                }
-            }
-        }
-        self.combat.as_mut().expect("combat context").join_asked = true;
-        let Some((seat, minion, side)) = offer else {
-            return false;
-        };
-        self.interrupts
-            .push(crate::draws::Interrupt::MayJoinCombat {
-                seat,
-                minion,
-                side: side as u8,
-            });
-        true
-    }
-
-    /// Combat over: back to the action's after-combat window (a combat
-    /// begun at resolution then to after resolution, rules-qa 17.3).
+    /// Combat over: back to the action's after-resolution window (or queued
+    /// combat).
     pub(crate) fn end_combat(&mut self) {
         // A diablerie made in the combat, the combat ended before its steps
         // (an oust settled first): they come first.
@@ -409,7 +353,7 @@ impl Engine {
         if self.torpor_holds_combat_end() {
             return;
         }
-        if self.offer_free_fight(true) || self.offer_new_combat() || self.offer_join_combat() {
+        if self.offer_free_fight(true) || self.offer_new_combat() {
             return;
         }
         // "After combat with Amelia, the opposing minion burns 1 blood or
@@ -742,7 +686,8 @@ impl Engine {
                 && !self.state.barred_from_new_combat(m)
                 && !self.state.barred_from_new_combat(opposing)
             {
-                let at_resolution = c.at_resolution;
+                let (at_resolution, after_resolution, queued) =
+                    (c.at_resolution, c.after_resolution, c.queued);
                 self.record_combat_outcome(c);
                 self.state.leave_combat();
                 self.settle_hand_rises();
@@ -751,11 +696,12 @@ impl Engine {
                 self.begin_combat(x, y, at_resolution);
                 let n = self.combat.as_mut().expect("the new combat");
                 n.held_at_block.clear();
+                n.after_resolution = after_resolution;
+                n.queued = queued;
                 match bar {
-                    crate::cards::FirstRoundBar::StrikeCards if !c.joined => {
+                    crate::cards::FirstRoundBar::StrikeCards => {
                         n.sides[1 - i].no_strike_cards_round = Some(1)
                     }
-                    crate::cards::FirstRoundBar::StrikeCards => {}
                     crate::cards::FirstRoundBar::Maneuvers => {
                         n.sides[1 - i].no_maneuver_round = Some(1)
                     }
@@ -774,7 +720,8 @@ impl Engine {
         if let Some((c, (seat, i, full))) = ended.as_ref().and_then(|c| c.illusion.map(|k| (c, k)))
         {
             let opposing = c.sides[1 - i].minion;
-            let at_resolution = c.at_resolution;
+            let (at_resolution, after_resolution, queued) =
+                (c.at_resolution, c.after_resolution, c.queued);
             let crypt = &mut self.state.seats[seat.index()].crypt;
             let bottom = (!crypt.is_empty()).then(|| crypt.take(0));
             if let Some((card, copy)) = bottom {
@@ -803,6 +750,8 @@ impl Engine {
                     self.begin_combat(x, y, at_resolution);
                     let n = self.combat.as_mut().expect("the new combat");
                     n.held_at_block.clear();
+                    n.after_resolution = after_resolution;
+                    n.queued = queued;
                     n.remove_at_end.push(m);
                     return;
                 }
@@ -825,13 +774,16 @@ impl Engine {
                 && !self.state.barred_from_new_combat(m)
                 && !self.state.barred_from_new_combat(opposing)
             {
-                let at_resolution = c.at_resolution;
+                let (at_resolution, after_resolution, queued) =
+                    (c.at_resolution, c.after_resolution, c.queued);
                 self.record_combat_outcome(c);
                 self.state.leave_combat();
                 self.settle_hand_rises();
                 self.begin_combat(opposing, m, at_resolution);
                 let n = self.combat.as_mut().expect("the new combat");
                 n.held_at_block.clear();
+                n.after_resolution = after_resolution;
+                n.queued = queued;
                 return;
             }
         }
@@ -1166,9 +1118,8 @@ impl Engine {
     }
 
     /// Where the action goes as its combats are over: back to its
-    /// after-resolution window, its step after a queued combat, Yawp Court's
-    /// end (its Sabbat vampire, the acting one still ready), or the
-    /// after-combat window.
+    /// after-resolution window, its step after a queued combat, or Yawp
+    /// Court's end (its Sabbat vampire, the acting one still ready).
     fn after_combat_ends(
         &mut self,
         after_resolution: bool,

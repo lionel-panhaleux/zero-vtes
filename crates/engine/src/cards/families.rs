@@ -708,6 +708,7 @@ impl Effect {
             | E::TargetBloodToHost(..)
             | E::EnterCombatWithActing
             | E::TargetEntersCombatWithActing
+            | E::MayJoinCombat(..)
             | E::ReduceStealth(..)
             | E::HostBurnBlood(..)
             | E::HostBloodToPool(..)
@@ -1393,7 +1394,6 @@ impl Effect {
             | E::EnvironmentalDamageBeforeRange(..)
             | E::MayAddCounter
             | E::MayMakeAnarchForCounter
-            | E::MayJoinCombat(..)
             | E::BurnPoolPerGehennaOrSelf
             | E::ClearChosen
             | E::AnarchMayHealHost
@@ -2106,8 +2106,6 @@ mod tests {
                     | E::TargetSeatDiscardsAtRandom(_)
                     | E::TransfersThisTurn(_)
             ),
-            (H::OwnClanCombatEnded, true) => matches!(e, E::MayJoinCombat(..)),
-            (H::OwnClanCombatEnded, false) => false,
             (H::OwnNonCamarillaSendsToTorpor, false) => matches!(e, E::MayLockForTorture),
             (H::OwnNonCamarillaSendsToTorpor, true) => false,
             (H::OwnReferendumFailed, false) => matches!(e, E::BurnSelf | E::GoToTorpor),
@@ -2523,7 +2521,7 @@ mod tests {
                     | W::ActionWouldBeSuccessful
                     | W::ReactionDuringAction
                     | W::ReactionUnlockAttempt
-                    | W::ActionAfterCombat
+                    | W::ActionAfterResolution
             )
         };
         let abilities = DEFS

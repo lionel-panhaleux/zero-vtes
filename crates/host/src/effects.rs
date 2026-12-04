@@ -814,6 +814,7 @@ fn add(e: &E, w: Whom, when: Option<When>, out: &mut Vec<Effect>) {
         | E::DiscardAtRandom(..)
         | E::DiscardRandomReplaceFromAsh
         | E::EnterCombatWithActing
+        | E::MayJoinCombat(..)
         | E::ExchangeForAnarchCard
         | E::FailsIntoCombatWithHost
         | E::FailsIntoCombatWithActor
@@ -1501,7 +1502,6 @@ fn add(e: &E, w: Whom, when: Option<When>, out: &mut Vec<Effect>) {
         | E::MayLockForTorture
         | E::MayLockForDisciplineSearch { .. }
         | E::MayMakeAnarchForCounter
-        | E::MayJoinCombat(..)
         | E::BurnPoolPerGehennaOrSelf
         | E::ClearChosen
         | E::AnarchMayHealHost

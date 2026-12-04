@@ -806,6 +806,11 @@ pub enum Requirement {
     /// The current action did not fizzle: its effect happened ("after
     /// successfully equipping", Synner-G, Vulture).
     ActionNotFizzled,
+    /// A combat occurred during the current action (Bravo).
+    ActionHadCombat,
+    /// Before after-resolution, or after a combat occurred during the current
+    /// action (Pocket Out of Time [TEM]).
+    ActionDuringOrHadCombat,
     /// The action successfully rescued a vampire from torpor, not one that
     /// fizzled (Ritual Goblet).
     RescuedFromTorpor,
@@ -979,6 +984,10 @@ pub enum Requirement {
     /// The action's last combatants are both still ready (Pocket Out of
     /// Time; ANK 20220429).
     LastCombatantsReady,
+    /// Another minion of this clan controlled by the same Methuselah fought
+    /// the last combat and its opposing minion is still ready (Marie-Pierre;
+    /// ANK 20221202).
+    OtherOwnClanFoughtLastCombat(&'static str),
     /// No card of this name was played during this action ("X and Y cannot
     /// both be played on the same action": Into Thin Air, Lost in Crowds).
     NotPlayedThisAction(&'static str),

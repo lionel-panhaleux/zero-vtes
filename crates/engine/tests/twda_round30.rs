@@ -5703,7 +5703,7 @@ fn ambulance_continued() -> (Engine, MinionId, MinionId, MinionId, CardId, CardI
     decline_at(&mut e, SeatId(1));
     pick_when(&mut e, block(z));
     pick_when(&mut e, card_use(magnum, 0));
-    let req = until(&mut e, SeatId(0), WindowLabel::ActionAfterCombat);
+    let req = until(&mut e, SeatId(0), WindowLabel::ActionAfterResolution);
     let go = use_of(&req, ambulance, 0, Target::None).expect("the Ambulance offered");
     e.choose(index_of(&req, go));
     (e, a, x, w, ambulance, magnum)

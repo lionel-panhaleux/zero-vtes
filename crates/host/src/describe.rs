@@ -378,7 +378,6 @@ fn found_in(e: &Engine, req: &DecisionRequest) -> Option<ZoneRef> {
             | Interrupt::TakeChosen { .. }
             | Interrupt::MoveClot { .. }
             | Interrupt::ClotFate { .. }
-            | Interrupt::MayJoinCombat { .. }
             | Interrupt::GainVictimDiscipline { .. }
             | Interrupt::BurnOrFail { .. }
             | Interrupt::BurnBloodToAnarch { .. }
@@ -2044,7 +2043,6 @@ pub fn about(e: &Engine, req: &DecisionRequest, names: &impl Names) -> Option<Ab
                 minion, card: None, ..
             }
             | I::GainVictimDiscipline { minion, .. }
-            | I::MayJoinCombat { minion, .. }
             | I::SwapEquipFromPrey { minion, .. }
             | I::ChooseCircle { minion, .. }
             | I::BaseSearch { minion, .. }

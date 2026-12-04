@@ -9122,9 +9122,9 @@ fn amaranth_blood_hunts_during_each_combat_marie_pierres_too() {
             assert!(e.referendum().is_none());
             continue;
         }
-        if req.options.contains(&Choice::ChooseMinion(mp)) {
+        if let Some(&use_mp) = req.options.iter().find(|o| uses_vampire(o, mp, 0)) {
             assert_eq!(hunts, vec![z], "the first hunt before her offer");
-            pick(&mut e, Choice::ChooseMinion(mp));
+            pick(&mut e, use_mp);
             continue;
         }
         if hunts.len() == 1 && req.options.contains(&play(0, 0, a)) {
@@ -9497,7 +9497,7 @@ fn cedric_burns_a_blood_to_unlock_after_blocking_a_directed_action() {
         }
         let unlock = vampire_use(&mut e, c, 0);
         let req = request(&mut e);
-        assert_eq!(req.window, WindowLabel::ActionAfterCombat);
+        assert_eq!(req.window, WindowLabel::ActionAfterResolution);
         let before = blood(&e, c);
         pick(&mut e, unlock);
         request(&mut e);

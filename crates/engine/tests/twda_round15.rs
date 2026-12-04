@@ -1495,13 +1495,13 @@ fn pocket_out_of_time_starts_another_combat() {
     pick(&mut e, bleed(a));
     pick_when(&mut e, block(z));
     // Decline pre-combat play so the first combat runs first.
-    let after = until(&mut e, SeatId(0), WindowLabel::ActionAfterCombat);
+    let after = until(&mut e, SeatId(0), WindowLabel::ActionAfterResolution);
     assert!(
         after.options.contains(&play(0, 2, a)),
         "[TEM] playable after combat"
     );
     e.choose(index_of(&after, play(0, 2, a)));
-    let req = expect(&mut e, SeatId(0), WindowLabel::ActionAfterCombat);
+    let req = expect(&mut e, SeatId(0), WindowLabel::ActionAfterResolution);
     let again = req
         .options
         .iter()
@@ -1561,7 +1561,7 @@ fn pocket_out_of_time_playable_during_action_before_combat() {
         "on the acting vampire until the action ends"
     );
     pick_when(&mut e, block(z));
-    let after = expect(&mut e, SeatId(0), WindowLabel::ActionAfterCombat);
+    let after = expect(&mut e, SeatId(0), WindowLabel::ActionAfterResolution);
     let again = ability_of(&after).expect("its burn for a new combat");
     pick(&mut e, again);
     until(&mut e, SeatId(0), WindowLabel::MinionPhase);
@@ -1601,7 +1601,7 @@ fn pocket_out_of_time_playable_during_action_before_combat() {
     let open = expect(&mut e, SeatId(0), WindowLabel::ActionBlock);
     assert!(open.options.contains(&play(0, 2, a)));
     e.choose(index_of(&open, play(0, 2, a)));
-    let after = until(&mut e, SeatId(0), WindowLabel::ActionAfterCombat);
+    let after = until(&mut e, SeatId(0), WindowLabel::ActionAfterResolution);
     let again = ability_of(&after).expect("its burn after the rush combat");
     pick(&mut e, again);
     until(&mut e, SeatId(0), WindowLabel::MinionPhase);
@@ -2318,7 +2318,7 @@ fn pocket_out_of_time_needs_no_queued_combat_and_a_ready_opponent() {
     pick(&mut e, bleed(a));
     pick(&mut e, play(0, 2, a));
     pick_when(&mut e, block(z));
-    let req = expect(&mut e, SeatId(0), WindowLabel::ActionAfterCombat);
+    let req = expect(&mut e, SeatId(0), WindowLabel::ActionAfterResolution);
     let again = req
         .options
         .iter()
@@ -2326,15 +2326,15 @@ fn pocket_out_of_time_needs_no_queued_combat_and_a_ready_opponent() {
         .find(is_pocket_use)
         .expect("its burn");
     pick(&mut e, again);
-    assert!(e.action().expect("action").queued_combat.is_some());
-    // Not offered while queued: the queued combat runs first, then offered
-    // again after it.
-    let req = expect(&mut e, SeatId(0), WindowLabel::ActionAfterCombat);
+    assert!(e.combat().is_some(), "new combat enters at once");
+    // The new combat runs at once, then offered again in ActionAfterResolution
+    // once it finishes.
+    let req = expect(&mut e, SeatId(0), WindowLabel::ActionAfterResolution);
     assert_eq!(blood(&e, z), 6 - 2, "second combat already fought");
     assert!(req.options.contains(&again));
 
-    // 1b. Queued by another card (Fast Reaction) in ActionAfterCombat:
-    // Pocket Out of Time's ability is not offered while that combat is queued.
+    // 1b. Another combat-starter (Fast Reaction) in ActionAfterResolution:
+    // enters combat at once, then Pocket Out of Time is offered again after it.
     let mut e = game(2);
     let a = e.add_minion(SeatId(0), plain("Brujah", 0), 5, false);
     superior(&mut e, a, "TEM");
@@ -2347,15 +2347,15 @@ fn pocket_out_of_time_needs_no_queued_combat_and_a_ready_opponent() {
     pick(&mut e, bleed(a));
     pick(&mut e, play(0, 2, a));
     pick_when(&mut e, block(z));
-    let req = expect(&mut e, SeatId(0), WindowLabel::ActionAfterCombat);
+    let req = expect(&mut e, SeatId(0), WindowLabel::ActionAfterResolution);
     assert_eq!(blood(&e, a), 5 - 1, "first combat with z done");
     assert!(req.options.iter().any(is_pocket_use));
     e.choose(index_of(&req, Choice::Pass));
     pick(&mut e, play(0, 0, w));
-    // Pocket Out of Time's ability is barred while Fast Reaction's combat is
-    // queued; the next ActionAfterCombat is after w's combat (w took 0
-    // because a could not strike in round 1, a took 1 from w's hand strike).
-    let req = expect(&mut e, SeatId(0), WindowLabel::ActionAfterCombat);
+    // Fast Reaction's combat runs at once; the next ActionAfterResolution is
+    // after w's combat (w took 0 because a could not strike in round 1, a
+    // took 1 from w's hand strike).
+    let req = expect(&mut e, SeatId(0), WindowLabel::ActionAfterResolution);
     assert_eq!(blood(&e, a), 5 - 2, "a fought z then w before re-offer");
     assert!(req.options.iter().any(is_pocket_use));
 
@@ -2385,7 +2385,7 @@ fn pocket_out_of_time_needs_no_queued_combat_and_a_ready_opponent() {
     hand(&mut e, 0, &["Pocket Out of Time"]);
     pick(&mut e, bleed(a));
     pick_when(&mut e, block(z));
-    let after = until(&mut e, SeatId(0), WindowLabel::ActionAfterCombat);
+    let after = until(&mut e, SeatId(0), WindowLabel::ActionAfterResolution);
     assert!(after.options.contains(&play(0, 2, a)));
     e.choose(index_of(&after, play(0, 2, a)));
     never_offered_where(&mut e, SeatId(0), WindowLabel::MinionPhase, is_pocket_use);

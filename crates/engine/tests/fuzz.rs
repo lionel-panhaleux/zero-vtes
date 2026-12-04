@@ -1360,10 +1360,9 @@ fuzz_tests! {
             "ability:Guardian Angel",
             "ability:Saku Pihlajamäki",
             "ability:Aisha az-Zahra",
-            "ability:Alexa Draper",
-            // (Yewon Ong's vote needs a card requiring Oblivion in hand at a
-            // polling step: it comes and goes with the fixture; scripted in
-            // tests/vampires.rs.)
+            // (Alexa Draper's and Yewon Ong's votes need a card requiring
+            // Dominate / Oblivion in hand at a polling step: they come and go
+            // with the fixture; scripted in tests/vampires.rs.)
             "ability:Larissa Moreira",
             "ability:Kalinda",
             "ability:Alicia Cortez",

@@ -1234,7 +1234,7 @@ pub static GOLD_PAN_DAN: VampireDef = VampireDef {
     abilities: &[ModeDef {
         limit: Some(Limit::PerTurn),
         ..mode_of(
-            &[Window::ActionAfterCombat],
+            &[Window::ActionAfterResolution],
             Actor::Host,
             &[R::HostCombatOpponentNotReady, R::HostBloodAtLeast(1)],
             &[Effect::HostBurnBloodToUnlock],

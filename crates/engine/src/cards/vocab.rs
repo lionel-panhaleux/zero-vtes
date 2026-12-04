@@ -44,7 +44,6 @@ pub enum Window {
     ActionBlocksDeclined,
     ActionWouldBeSuccessful,
     ActionAfterResolution,
-    ActionAfterCombat,
     /// After a diablerie, before its blood hunt (Slake the Thirst; ANK
     /// 20201228).
     ActionAfterDiablerie,
@@ -195,7 +194,6 @@ impl Window {
             | ActionBlocksDeclined
             | ActionWouldBeSuccessful
             | ActionAfterResolution
-            | ActionAfterCombat
             | ActionAfterDiablerie
             | ActionQueuedCombat
             | ReactionDuringAction
@@ -250,7 +248,6 @@ impl Window {
             "ACTION_BLOCKS_DECLINED" => ActionBlocksDeclined,
             "ACTION_WOULD_BE_SUCCESSFUL" => ActionWouldBeSuccessful,
             "ACTION_AFTER_RESOLUTION" => ActionAfterResolution,
-            "ACTION_AFTER_COMBAT" => ActionAfterCombat,
             "ACTION_AFTER_DIABLERIE" => ActionAfterDiablerie,
             "ACTION_QUEUED_COMBAT" => ActionQueuedCombat,
             "REACTION_DURING_ACTION" => ReactionDuringAction,

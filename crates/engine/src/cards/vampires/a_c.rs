@@ -2966,13 +2966,13 @@ pub static BYZAR: VampireDef = VampireDef {
 
 /// "Camarilla. Tremere slave: If Cedric successfully blocks a directed
 /// action, he may burn 1 blood when the action ends (after combat, if any)
-/// to unlock. Flight [FLIGHT]." The blocked action's after-combat window
+/// to unlock. Flight [FLIGHT]." The blocked action's after-resolution window
 /// (Gold Pan Dan's); Flight generated.
 pub static CEDRIC: VampireDef = VampireDef {
     name: "Cedric",
     abilities: &[
         ability(
-            &[Window::ActionAfterCombat],
+            &[Window::ActionAfterResolution],
             Actor::Host,
             &[
                 R::ActorHasBlocked,
@@ -3822,7 +3822,7 @@ pub static CAGLIOSTRO: VampireDef = VampireDef {
         target: target(TargetKind::Minion, &[R::TargetIsBlocker]),
         limit: Some(Limit::PerAction),
         ..mode_of(
-            &[Window::ActionAfterCombat],
+            &[Window::ActionAfterResolution],
             Actor::Host,
             &[R::ActorActing, R::CombatFromBlock],
             &[Effect::CorruptTargetMinion],

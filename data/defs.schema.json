@@ -4902,7 +4902,7 @@
           ]
         },
         {
-          "description": "The acting minion (`with_blocker`: the blocker) enters combat with\nthe actor once the after-combat window closes, unable to strike in\nits first round; `press`: one for the actor in it (Fast Reaction,\nHidden Lurker).",
+          "description": "The acting minion (`with_blocker`: the blocker) enters combat with\nthe actor at once in after-resolution, unable to strike in its first\nround; `press`: one for the actor in it (Fast Reaction, Hidden Lurker).",
           "type": "object",
           "properties": {
             "QueueCombatAfterBlock": {
@@ -6937,7 +6937,7 @@
           "const": "EquipActionUnlocksEndOfTurn"
         },
         {
-          "description": "Offered as a combat of its controller's vampire of this clan ends:\nlock to enter combat with the opposing minion (Marie-Pierre;\n`Hook::OwnClanCombatEnded`).",
+          "description": "After a combat involving another vampire of this clan controlled by\nthe same Methuselah, enter combat with the opposing minion\n(Marie-Pierre; ANK 20221202).",
           "type": "object",
           "properties": {
             "MayJoinCombat": {
@@ -8287,7 +8287,7 @@
           "const": "QueueCombatWithOpponent"
         },
         {
-          "description": "A new combat between the action's last combatants, beginning as the\nafter-combat window closes (Pocket Out of Time [TEM]).",
+          "description": "A new combat between the action's last combatants, entered at once in\nafter-resolution (Pocket Out of Time [TEM]).",
           "type": "string",
           "const": "QueueCombatWithLast"
         },
@@ -19692,11 +19692,6 @@
           "const": "OwnVampireInfluenced"
         },
         {
-          "description": "A combat of another of the controller's vampires ends (Marie-Pierre).",
-          "type": "string",
-          "const": "OwnClanCombatEnded"
-        },
-        {
           "description": "A combat of the controller's Anarch ends (Haven Hunting).",
           "type": "string",
           "const": "OwnAnarchCombatEnded"
@@ -30199,6 +30194,16 @@
           "const": "ActionNotFizzled"
         },
         {
+          "description": "A combat occurred during the current action (Bravo).",
+          "type": "string",
+          "const": "ActionHadCombat"
+        },
+        {
+          "description": "Before after-resolution, or after a combat occurred during the current\naction (Pocket Out of Time [TEM]).",
+          "type": "string",
+          "const": "ActionDuringOrHadCombat"
+        },
+        {
           "description": "The action successfully rescued a vampire from torpor, not one that\nfizzled (Ritual Goblet).",
           "type": "string",
           "const": "RescuedFromTorpor"
@@ -30783,6 +30788,19 @@
           "description": "The action's last combatants are both still ready (Pocket Out of\nTime; ANK 20220429).",
           "type": "string",
           "const": "LastCombatantsReady"
+        },
+        {
+          "description": "Another minion of this clan controlled by the same Methuselah fought\nthe last combat and its opposing minion is still ready (Marie-Pierre;\nANK 20221202).",
+          "type": "object",
+          "properties": {
+            "OtherOwnClanFoughtLastCombat": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "OtherOwnClanFoughtLastCombat"
+          ]
         },
         {
           "description": "No card of this name was played during this action (\"X and Y cannot\nboth be played on the same action\": Into Thin Air, Lost in Crowds).",
@@ -38573,7 +38591,6 @@
             "ActionBlocksDeclined",
             "ActionWouldBeSuccessful",
             "ActionAfterResolution",
-            "ActionAfterCombat",
             "ReactionDuringAction",
             "ReactionUnlock",
             "ReactionUnlockAttempt",

@@ -257,6 +257,8 @@ impl Requirement {
             | R::ActorActing
             | R::ActionSuccessful
             | R::ActionNotFizzled
+            | R::ActionHadCombat
+            | R::ActionDuringOrHadCombat
             | R::RescuedFromTorpor
             | R::ActorDiablerised
             | R::ActingOtherController
@@ -306,6 +308,7 @@ impl Requirement {
             | R::ActorInfernal
             | R::ActorSeraph
             | R::LastCombatantsReady
+            | R::OtherOwnClanFoughtLastCombat(..)
             | R::NotPlayedThisAction(..)
             | R::ActorNotPlayedThisAction(..)
             | R::UncontrolledAtLeast(..)

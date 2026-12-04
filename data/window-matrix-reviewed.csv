@@ -133,7 +133,7 @@ id,name,types,disciplines,in_precon,windows,flags,needs_review,review
 100298,Carlton Van Wyk,Ally,,no,ACTION_DECLARE_RECRUIT,,,ok
 100301,Carrion Crows,Combat,ani,yes,COMBAT_BEFORE_RANGE,,,ok
 100303,Carver's Meat Packing and Storage,Master,,yes,MASTER_PHASE,,,ok
-100308,Cats' Guidance,Reaction,ani,yes,ACTION_AFTER_COMBAT;ACTION_STEALTH_INTERCEPT,,,corrected
+100308,Cats' Guidance,Reaction,ani,yes,ACTION_AFTER_RESOLUTION;ACTION_STEALTH_INTERCEPT,,,corrected
 100311,Cave of Apples,Master,,yes,MASTER_PHASE,in_play_action,,corrected
 100312,Celerity,Master,,yes,MASTER_PHASE,,,ok
 100323,Change of Target,Action Modifier,,yes,ACTION_BLOCKED,,,corrected
@@ -221,7 +221,7 @@ id,name,types,disciplines,in_precon,windows,flags,needs_review,review
 102354,Fleshforge Chamber,Master,,yes,MASTER_PHASE,alt_hand_source,,corrected
 100760,Forced Awakening,Reaction,,yes,WAKE;CARD_AS_PLAYED,,,corrected
 102250,Forced Confessional,Action Modifier,dom,yes,ACTION_BLOCK_ATTEMPT,,,corrected
-100762,Forced Vigilance,Reaction,for,yes,ACTION_AFTER_COMBAT;REACTION_UNLOCK,,,corrected
+100762,Forced Vigilance,Reaction,for,yes,ACTION_AFTER_RESOLUTION;REACTION_UNLOCK,,,corrected
 100765,Foreshadowing Destruction,Action Modifier,dom,yes,ACTION_DURING,,,ok
 100769,Forgotten Labyrinth,Action Modifier,obf,yes,ACTION_STEALTH_INTERCEPT,,,ok
 100771,Form of Mist,Combat,pro,yes,COMBAT_STRIKE_DECLARATION,continues_action,,ok
@@ -617,7 +617,7 @@ id,name,types,disciplines,in_precon,windows,flags,needs_review,review
 101983,Thrown Sewer Lid,Combat,pot,no,COMBAT_STRIKE_DECLARATION,,,ok
 100178,Bleeding the Vine,Master,,no,MASTER_PHASE,,,ok
 101018,Jackie Therman,Retainer,,no,ACTION_DECLARE_EMPLOY,,,ok
-101736,Shadow Boxing,Action Modifier/Combat,obf/pot,no,COMBAT_DETERMINE_RANGE;COMBAT_PRESS;ACTION_AFTER_COMBAT,continues_action,yes,ok
+101736,Shadow Boxing,Action Modifier/Combat,obf/pot,no,COMBAT_DETERMINE_RANGE;COMBAT_PRESS;ACTION_AFTER_RESOLUTION,continues_action,yes,ok
 100207,Blood Puppy,Master,,no,MASTER_PHASE,in_play_action,,ok
 101210,"Millicent Smith, Puritan Vampire Hunter",Master,,no,MASTER_PHASE,,,ok
 101531,Quicken Sight,Reaction,aus/cel,no,ACTION_STEALTH_INTERCEPT,,,ok
@@ -820,7 +820,7 @@ id,name,types,disciplines,in_precon,windows,flags,needs_review,review
 101161,Mantle of the Bestial Majesty,Action,pro,no,ACTION_DECLARE,,,ok
 101262,Mythic Form,Combat,pro,no,COMBAT_BEFORE_RANGE,,,ok
 101338,Outside the Hourglass,Combat,tem/obf,no,COMBAT_STRIKE_DECLARATION;COMBAT_DETERMINE_RANGE;COMBAT_BEFORE_RANGE,maneuver_rider,yes,ok
-101405,Pocket Out of Time,Action Modifier,tem/obt,no,ACTION_STEALTH_INTERCEPT;ACTION_DURING;ACTION_AFTER_COMBAT,,yes,corrected
+101405,Pocket Out of Time,Action Modifier,tem/obt,no,ACTION_STEALTH_INTERCEPT;ACTION_DURING;ACTION_AFTER_RESOLUTION,,yes,corrected
 101888,Stunt Cycle,Combat,pot,no,COMBAT_STRIKE_DECLARATION,,,corrected
 101928,Taking the Skin: Minion,Action Modifier/Combat,abo,no,CARD_AS_PLAYED;ACTION_AFTER_RESOLUTION;ACTION_AFTER_DIABLERIE;COMBAT_END_OF_ROUND,cancel_as_played,yes,corrected
 101946,Tattoo Signal,Action,,no,ACTION_DECLARE,,,ok
@@ -830,7 +830,7 @@ id,name,types,disciplines,in_precon,windows,flags,needs_review,review
 100428,Corpse Minion,Retainer,,no,ACTION_DECLARE_EMPLOY,,,ok
 100510,Death Seeker,Combat,,no,CARD_AS_PLAYED,cancel_as_played,,ok
 100511,Decapitate,Combat,pot,no,COMBAT_STRIKE_DECLARATION;COMBAT_GOING_TO_TORPOR,,,corrected
-100705,Fast Reaction,Reaction,aus,no,ACTION_AFTER_COMBAT,,,corrected
+100705,Fast Reaction,Reaction,aus,no,ACTION_AFTER_RESOLUTION,,,corrected
 100716,Fee Stake: Perth,Action,,no,ACTION_DECLARE,in_play_action,,ok
 100847,"Gran Madre di Dio, Italy",Equipment,,no,ACTION_DECLARE_EQUIP,,,ok
 100996,Institution Hunting Ground,Master,,no,MASTER_PHASE,,,ok
@@ -883,7 +883,7 @@ id,name,types,disciplines,in_precon,windows,flags,needs_review,review
 101420,Port Authority,Event,,no,DISCARD_PHASE,,,
 101494,Promise of 1528,Action Modifier/Reaction,,no,REFERENDUM;REACTION_DURING_ACTION;ACTION_BLOCKED;ACTION_BLOCKS_DECLINED;ACTION_QUEUED_COMBAT,usable_locked,,
 101497,Prophecies of Gehenna,Master,,no,MASTER_PHASE,,,
-101503,Provision of the Silsila,Action Modifier/Reaction,,no,ACTION_AFTER_COMBAT,usable_locked,,
+101503,Provision of the Silsila,Action Modifier/Reaction,,no,ACTION_AFTER_RESOLUTION,usable_locked,,
 101512,Public Enemy,Action,,no,ACTION_DECLARE,,,
 101554,Raw Recruit,Action,,no,ACTION_DECLARE,token_entity;in_play_action,,
 101619,Retribution,Master,,no,MASTER_PHASE,,,
@@ -909,7 +909,7 @@ id,name,types,disciplines,in_precon,windows,flags,needs_review,review
 100666,Eternal Vigilance,Action,,no,ACTION_DECLARE,,,
 100891,Hatch the Viper,Retainer,pro/ser,no,ACTION_DECLARE_EMPLOY,,,
 100909,Helicopter,Equipment,,no,ACTION_DECLARE_EQUIP,,,
-100916,Hidden Lurker,Action Modifier,obf,no,ACTION_AFTER_COMBAT,,,
+100916,Hidden Lurker,Action Modifier,obf,no,ACTION_AFTER_RESOLUTION,,,
 100964,Improvised Flamethrower,Equipment,,no,ACTION_DECLARE_EQUIP,,,
 101098,Leverage,Action Modifier,,no,ACTION_DURING,,,
 101306,NSA Trio,Event,,no,DISCARD_PHASE,,,
@@ -1063,7 +1063,7 @@ id,name,types,disciplines,in_precon,windows,flags,needs_review,review
 100530,Despiral,Action,,no,ACTION_DECLARE,in_play_action,
 100538,Devil-Channel: Feet,Combat,abo,no,CARD_AS_PLAYED;COMBAT_STRIKE_DECLARATION,cancel_as_played,
 100595,Dusk Work,Action Modifier,,no,ACTION_AFTER_RESOLUTION,,
-100613,Edge of the World,Action Modifier,,no,ACTION_DURING;ACTION_BLOCKED;ACTION_AFTER_COMBAT;ACTION_AFTER_RESOLUTION;REFERENDUM,,
+100613,Edge of the World,Action Modifier,,no,ACTION_DURING;ACTION_BLOCKED;ACTION_AFTER_RESOLUTION;REFERENDUM,,
 100673,Exile,Action,pre,no,ACTION_DECLARE,,
 100699,Familial Bond,Reaction,,no,ACTION_STEALTH_INTERCEPT,,
 100870,Guinea-Bissau Carnival,Master,,no,MASTER_PHASE,,
@@ -1595,7 +1595,7 @@ id,name,types,disciplines,in_precon,windows,flags,needs_review,review
 100238,Bonecraft,Combat,vic,no,COMBAT_STRIKE_DECLARATION,in_play_action,
 100246,Brass Knuckles,Equipment,,no,ACTION_DECLARE_EQUIP,,
 100271,Burning Wrath,Combat,pot,no,COMBAT_STRIKE_DECLARATION,,
-100296,Cardinal Sin: Insubordination,Reaction,,no,ACTION_AFTER_COMBAT,usable_locked,
+100296,Cardinal Sin: Insubordination,Reaction,,no,ACTION_AFTER_RESOLUTION,usable_locked,
 100337,Cheval de Bataille,Action Modifier,,no,REFERENDUM,,
 100367,Club Zombie,Master,,no,MASTER_PHASE,,
 100373,Codex of the Damned,Equipment,,no,ACTION_DECLARE_EQUIP,,
@@ -1875,7 +1875,7 @@ id,name,types,disciplines,in_precon,windows,flags,needs_review,review
 101991,Toreador's Bane,Combat,mel/pre,no,COMBAT_STRIKE_DECLARATION,continues_action,
 102000,Tourette's Voice,Reaction,mel/aus,no,ACTION_STEALTH_INTERCEPT,,
 102003,Tracker's Mark,Combat,,no,COMBAT_UNTIMED,in_play_action,
-102011,Transfusion,Action Modifier,thn/nec,no,ACTION_AFTER_RESOLUTION;ACTION_AFTER_COMBAT,,
+102011,Transfusion,Action Modifier,thn/nec,no,ACTION_AFTER_RESOLUTION,,
 102013,Travelers Obey the Tenets,Action,,no,ACTION_DECLARE,in_play_action,
 102056,Unburdening the Bestial Soul,Action,obe/ani,no,ACTION_DECLARE,,
 102059,Uncontrolled Impulse,Action Modifier,,no,ACTION_STEALTH_INTERCEPT,,
@@ -2141,7 +2141,7 @@ id,name,types,disciplines,in_precon,windows,flags,needs_review,review
 100625,Elemental Stoicism,Action/Combat,for/obf,no,COMBAT_DAMAGE_PREVENTION;COMBAT_UNTIMED;ACTION_DECLARE,,yes,
 100658,Erosion,Action,qui,no,ACTION_DECLARE,in_play_action,,
 100659,Eruption of Vitae,Combat,qui,no,COMBAT_STRIKE_DECLARATION,,,
-100675,Extortion,Reaction,ser,no,ACTION_AFTER_COMBAT,usable_locked,,
+100675,Extortion,Reaction,ser,no,ACTION_AFTER_RESOLUTION,usable_locked,,
 100677,Exuding Blood,Combat,qui,no,COMBAT_STRIKE_DECLARATION,,,
 100702,Far Fatuus,Combat,chi,no,COMBAT_STRIKE_DECLARATION,,,
 100718,Feline Saboteur,Action,ani/obf,no,ACTION_DECLARE,randomness,,

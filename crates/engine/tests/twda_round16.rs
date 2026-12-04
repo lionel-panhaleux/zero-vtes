@@ -810,7 +810,7 @@ fn fast_reaction_sends_a_second_vampire_at_the_acting_minion() {
     pick_when(&mut e, block(b));
     let fast = play(0, 0, v);
     let req = offering(&mut e, fast);
-    assert_eq!(req.window, WindowLabel::ActionAfterCombat);
+    assert_eq!(req.window, WindowLabel::ActionAfterResolution);
     pick(&mut e, fast);
     until(&mut e, SeatId(0), WindowLabel::MinionPhase);
     assert!(e.state.minions[v.index()].locked);

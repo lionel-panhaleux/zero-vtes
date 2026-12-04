@@ -1867,7 +1867,7 @@ fn extortion_goes_on_the_acting_minion_and_taxes_its_unlock() {
     hand(&mut e, 1, &["Extortion"]);
     fight(&mut e, a, x);
     let req = offering(&mut e, play(0, 0, x));
-    assert_eq!(req.window, WindowLabel::ActionAfterCombat);
+    assert_eq!(req.window, WindowLabel::ActionAfterResolution);
     e.choose(index_of(&req, play(0, 0, x)));
     until(&mut e, SeatId(1), WindowLabel::MinionPhase);
     assert_eq!(placed(&e, "Extortion", a).len(), 1);

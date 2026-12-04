@@ -3288,7 +3288,7 @@ pub static AMBULANCE: CardDef = CardDef {
     )],
     abilities: &[
         mode_of(
-            &[Window::ActionAfterCombat],
+            &[Window::ActionAfterResolution],
             Actor::Host,
             &[
                 Requirement::ActorActing,

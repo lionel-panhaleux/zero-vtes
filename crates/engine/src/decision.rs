@@ -409,9 +409,10 @@ pub enum WindowLabel {
     /// The block loop (rulebook states A and B): attempts, modifiers,
     /// reactions.
     ActionBlock,
-    /// After resolution of an action that reached it, whatever its outcome
-    /// (Voter Captivation, Freak Drive); for a political action, after the
-    /// referendum.
+    /// After resolution (including after block resolution and all queued
+    /// combats, ANK 20250716): Voter Captivation, Freak Drive, Cats' Guidance,
+    /// Extortion, Hidden Lurker, Fast Reaction, Marie-Pierre, Form of Mist's
+    /// continuation; for a political action, after the referendum.
     ActionAfterResolution,
     /// A bleed would be successful: the cards played "instead" of its pool
     /// loss (Spying Mission [OBF]), after every other modifier and reaction.
@@ -421,8 +422,8 @@ pub enum WindowLabel {
     ActionBlocksDeclined,
     /// Blocked, before block resolution (Crypt's Sons).
     ActionBlocked,
-    /// After combat (after *all* combats of the block, rules-qa 2.1):
-    /// unlock reactions of the blocker, the Form of Mist continuation.
+    /// Between chained combats (Psyche!, Obedience, Marthe Dizier; ANK
+    /// 20250710).
     ActionAfterCombat,
     /// A blocked leave-torpor: the blocker's diablerie opportunity.
     TorporBlock,

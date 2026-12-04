@@ -1003,20 +1003,6 @@ impl Engine {
                 }
                 self.end_combat();
             }
-            (Interrupt::MayJoinCombat { minion, side, .. }, choice) => {
-                self.interrupts.remove(0);
-                if matches!(choice, Choice::ChooseMinion(_)) {
-                    let c = self.combat.as_mut().expect("combat context");
-                    c.coordinate = Some((
-                        minion,
-                        side as usize,
-                        false,
-                        crate::cards::FirstRoundBar::StrikeCards,
-                    ));
-                    c.joined = true;
-                }
-                self.end_combat();
-            }
             (Interrupt::GainVictimDiscipline { minion, .. }, Choice::ChooseDiscipline(d)) => {
                 self.interrupts.remove(0);
                 self.state.minions[minion.index()].gained_levels.push(d);

@@ -1120,7 +1120,7 @@ fn action_step(s: ActionState) -> ActionStep {
         ActionState::WouldSucceed => ActionStep::WouldSucceed,
         ActionState::Blocked(_) => ActionStep::Blocked,
         // Between Psyche!'s combats: the first one is over.
-        ActionState::AfterCombat | ActionState::QueuedCombat => ActionStep::AfterCombat,
+        ActionState::QueuedCombat => ActionStep::AfterCombat,
         ActionState::AfterResolution => ActionStep::Resolved,
         ActionState::AfterDiablerie(..) => ActionStep::Diablerie,
     }

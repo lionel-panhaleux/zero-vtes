@@ -17,13 +17,12 @@ midgame/5 depth 4: 654 leaves
   MasterPhase 2 nodes 6 options
   MinionPhase 36 nodes 516 options
   UnlockAbilities 1 nodes 2 options
-action depth 7: 1656 leaves
-  ActionAfterCombat 26 nodes 52 options
-  ActionAfterResolution 12 nodes 24 options
+action depth 7: 1680 leaves
+  ActionAfterResolution 26 nodes 52 options
   ActionAsAnnounced 2 nodes 6 options
   ActionBlock 262 nodes 579 options
   ActionBlocksDeclined 15 nodes 45 options
-  DiscardPhase 186 nodes 784 options
+  DiscardPhase 198 nodes 832 options
   MinionPhase 251 nodes 753 options
   UnlockAbilities 166 nodes 332 options
 combat depth 7: 1063 leaves

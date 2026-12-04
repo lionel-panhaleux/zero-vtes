@@ -1553,7 +1553,7 @@ pub static LIBRARY: [LibraryCard; 2372] = [
         modes: &[
             Mode {
                 tags: &["ani"],
-                windows: &["ACTION_AFTER_COMBAT"],
+                windows: &["ACTION_AFTER_RESOLUTION"],
                 flags: &[],
             },
             Mode {
@@ -3674,7 +3674,7 @@ pub static LIBRARY: [LibraryCard; 2372] = [
         modes: &[
             Mode {
                 tags: &["for"],
-                windows: &["ACTION_AFTER_COMBAT"],
+                windows: &["ACTION_AFTER_RESOLUTION"],
                 flags: &[],
             },
             Mode {
@@ -15282,7 +15282,7 @@ pub static LIBRARY: [LibraryCard; 2372] = [
             },
             Mode {
                 tags: &["OBF", "POT", "ACTION MODIFIER"],
-                windows: &["ACTION_AFTER_COMBAT"],
+                windows: &["ACTION_AFTER_RESOLUTION"],
                 flags: &["continues_action"],
             },
         ],
@@ -20217,7 +20217,7 @@ pub static LIBRARY: [LibraryCard; 2372] = [
             },
             Mode {
                 tags: &["TEM"],
-                windows: &["ACTION_DURING", "ACTION_AFTER_COMBAT"],
+                windows: &["ACTION_DURING", "ACTION_AFTER_RESOLUTION"],
                 flags: &[],
             },
         ],
@@ -20467,12 +20467,12 @@ pub static LIBRARY: [LibraryCard; 2372] = [
         modes: &[
             Mode {
                 tags: &["aus"],
-                windows: &["ACTION_AFTER_COMBAT"],
+                windows: &["ACTION_AFTER_RESOLUTION"],
                 flags: &[],
             },
             Mode {
                 tags: &["AUS"],
-                windows: &["ACTION_AFTER_COMBAT"],
+                windows: &["ACTION_AFTER_RESOLUTION"],
                 flags: &[],
             },
         ],
@@ -21757,7 +21757,7 @@ pub static LIBRARY: [LibraryCard; 2372] = [
         modes: &[
             Mode {
                 tags: &[],
-                windows: &["ACTION_AFTER_COMBAT"],
+                windows: &["ACTION_AFTER_RESOLUTION"],
                 flags: &["usable_locked"],
             },
         ],
@@ -22357,12 +22357,12 @@ pub static LIBRARY: [LibraryCard; 2372] = [
         modes: &[
             Mode {
                 tags: &["obf"],
-                windows: &["ACTION_AFTER_COMBAT"],
+                windows: &["ACTION_AFTER_RESOLUTION"],
                 flags: &[],
             },
             Mode {
                 tags: &["OBF"],
-                windows: &["ACTION_AFTER_COMBAT"],
+                windows: &["ACTION_AFTER_RESOLUTION"],
                 flags: &[],
             },
         ],
@@ -26078,7 +26078,7 @@ pub static LIBRARY: [LibraryCard; 2372] = [
         modes: &[
             Mode {
                 tags: &[],
-                windows: &["ACTION_DURING", "ACTION_BLOCKED", "ACTION_AFTER_COMBAT", "ACTION_AFTER_RESOLUTION", "REFERENDUM"],
+                windows: &["ACTION_DURING", "ACTION_BLOCKED", "ACTION_AFTER_RESOLUTION", "REFERENDUM"],
                 flags: &[],
             },
         ],
@@ -39071,7 +39071,7 @@ pub static LIBRARY: [LibraryCard; 2372] = [
         modes: &[
             Mode {
                 tags: &[],
-                windows: &["ACTION_AFTER_COMBAT"],
+                windows: &["ACTION_AFTER_RESOLUTION"],
                 flags: &["usable_locked"],
             },
         ],
@@ -46025,7 +46025,7 @@ pub static LIBRARY: [LibraryCard; 2372] = [
             },
             Mode {
                 tags: &["THN"],
-                windows: &["ACTION_AFTER_COMBAT"],
+                windows: &["ACTION_AFTER_RESOLUTION"],
                 flags: &[],
             },
         ],
@@ -52491,12 +52491,12 @@ pub static LIBRARY: [LibraryCard; 2372] = [
         modes: &[
             Mode {
                 tags: &["ser"],
-                windows: &["ACTION_AFTER_COMBAT"],
+                windows: &["ACTION_AFTER_RESOLUTION"],
                 flags: &["usable_locked"],
             },
             Mode {
                 tags: &["SER"],
-                windows: &["ACTION_AFTER_COMBAT"],
+                windows: &["ACTION_AFTER_RESOLUTION"],
                 flags: &["usable_locked"],
             },
         ],

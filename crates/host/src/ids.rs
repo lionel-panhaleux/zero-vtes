@@ -182,7 +182,6 @@ pub fn purpose(i: &Interrupt) -> Purpose {
         I::PlacedClan { .. } => Purpose::PlacedClan,
         I::RetainerDamageOrder { .. } => Purpose::RetainerDamageOrder,
         I::GainVictimDiscipline { .. } => Purpose::GainVictimDiscipline,
-        I::MayJoinCombat { .. } => Purpose::MayJoinCombat,
         I::MoveClot { .. } => Purpose::MoveClot,
         I::ClotFate { .. } => Purpose::ClotFate,
         I::AwardTrophy { .. } => Purpose::AwardTrophy,

@@ -324,7 +324,7 @@ impl Engine {
                     present(minion) && !self.victim_disciplines(minion, victim).is_empty()
                 }
                 // Always asked: its answer ends the combat.
-                Interrupt::MayJoinCombat { .. } | Interrupt::MayNewCombat { .. } => true,
+                Interrupt::MayNewCombat { .. } => true,
                 // Too little blood now (a second Drink): passing is forced.
                 Interrupt::BurnOrFail { .. } => true,
                 Interrupt::BurnBloodToAnarch { minion, .. } => {

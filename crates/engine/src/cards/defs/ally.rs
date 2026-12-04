@@ -376,7 +376,7 @@ pub static VALERIE_DIAZ: CardDef = CardDef {
             )
         },
         ability(
-            &[Window::ActionAfterCombat],
+            &[Window::ActionAfterResolution],
             Actor::Host,
             // Not while she is unlocked (rules-qa 48.7).
             &[

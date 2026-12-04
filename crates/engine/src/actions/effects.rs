@@ -31,6 +31,8 @@ impl Engine {
         let mut both = None;
         let mut with_retainers = None;
         let mut stolen = None;
+        type CombatRider = (MinionId, cards::BlockRider, &'static [&'static str]);
+        let mut start_after: Option<(MinionId, MinionId, Vec<CombatRider>)> = None;
         match effect {
             Effect::AnimalBoostIfSuccessful { n, life } => a.animal_boost = Some((n, life)),
             Effect::PutOnRecruitedIfSuccessful { life, lock } => {
@@ -186,7 +188,8 @@ impl Engine {
             Effect::DrawIfReferendumPasses => a.draws_if_passed.push(play.seat),
             Effect::QueueCombatWithLast => {
                 if let Some([x, y]) = a.last_combat {
-                    a.queued_combat = Some(QueuedCombat::at_block(x, y));
+                    a.drop_continuations();
+                    start_after = Some((x, y, Vec::new()));
                 }
             }
             Effect::UnlockActorIfSuccessful => a.unlock_on_success = true,
@@ -344,9 +347,9 @@ impl Engine {
                 let m = play.actor.expect("the acting vampire");
                 self.state.minions[m.index()].next_action_stealth += n;
             }
-            // Fast Reaction: the acting minion in combat with this vampire
-            // once the after-combat window closes, unable to strike in its
-            // first round; [AUS] a press for this vampire.
+            // Fast Reaction, Hidden Lurker: enter combat at once in the
+            // after-resolution window (ANK 20221202, LSJ 20040220), dropping
+            // unused continuations (LSJ 19980109).
             Effect::QueueCombatAfterBlock {
                 with_blocker,
                 press,
@@ -357,12 +360,13 @@ impl Engine {
                 } else {
                     a.acting
                 };
-                a.queued_combat = Some(QueuedCombat::at_block(opponent, m));
+                a.drop_continuations();
                 let tags = crate::combat::played_tags(play);
-                a.queued_riders = vec![(opponent, cards::BlockRider::NoStrikeFirstRound, tags)];
+                let mut riders = vec![(opponent, cards::BlockRider::NoStrikeFirstRound, tags)];
                 if press {
-                    a.queued_riders.push((m, cards::BlockRider::Press, tags));
+                    riders.push((m, cards::BlockRider::Press, tags));
                 }
+                start_after = Some((opponent, m, riders));
             }
             Effect::QueueCombatWithAttempting { after_resolution } => {
                 if let ActionState::Attempt(m) = a.state {
@@ -619,6 +623,7 @@ impl Engine {
                 a.continued = true;
                 if a.state == ActionState::AfterResolution {
                     a.outcome = None;
+                    a.momentum.clear();
                 }
             }
             Effect::UnlockForBloodIfSuccessful(n) => {
@@ -1029,6 +1034,17 @@ impl Engine {
             }
         }
         self.action = Some(a);
+        if let Some((x, y, riders)) = start_after {
+            let ready = |m: MinionId| {
+                self.state.minions[m.index()].ready() && !self.state.barred_from_new_combat(m)
+            };
+            if ready(x) && ready(y) && !self.state.sworn_apart(x, y) {
+                self.start_combat_after_resolution(x, y);
+                if self.combat.is_some() {
+                    self.combat_riders(&riders);
+                }
+            }
+        }
         if let Some((m, to)) = stolen {
             self.take_control(m, to, crate::control::ControlTerm::ForGood);
         }

@@ -2077,17 +2077,23 @@ pub static REBEKAH: VampireDef = VampireDef {
 
 /// "Independent: Marie-Pierre can lock after a combat involving another
 /// Samedi you control to enter combat with the opposing minion. She cannot
-/// block older vampires." Not acting (ANK 20180929); the combat's
-/// after-combat effects are lost, unlocks kept (LSJ 19980109, RTR 20020501).
+/// block older vampires." Not acting (ANK 20180929); shares the
+/// after-resolution window under normal sequencing (ANK 20221202), dropping
+/// unused continuations (LSJ 19980109, RTR 20020501).
 pub static MARIE_PIERRE: VampireDef = VampireDef {
     name: "Marie-Pierre",
     printed: &[own(Stat::CannotBlock, 1, &[R::OpponentOlder])],
-    riders: &[Rider {
-        hook: Hook::OwnClanCombatEnded,
-        scope: RiderScope::Every,
-        requires: &[],
-        effects: &[Effect::MayJoinCombat("Samedi")],
-    }],
+    abilities: &[mode_of(
+        &[Window::ActionAfterResolution],
+        Actor::Host,
+        &[
+            R::HostReady,
+            R::HostUnlocked,
+            R::NoCombatQueued,
+            R::OtherOwnClanFoughtLastCombat("Samedi"),
+        ],
+        &[Effect::LockHost, Effect::MayJoinCombat("Samedi")],
+    )],
     ..VAMP
 };
 
@@ -2785,7 +2791,7 @@ pub static MARTHE_DIZIER: VampireDef = VampireDef {
     abilities: &[ModeDef {
         terms: Some(Terms::CombatPlayedAshCard),
         ..mode_of(
-            &[Window::ActionAfterCombat, Window::ActionQueuedCombat],
+            &[Window::ActionAfterResolution, Window::ActionQueuedCombat],
             Actor::Host,
             &[R::HostBloodAtLeast(1)],
             &[Effect::HostBurnBlood(1)],

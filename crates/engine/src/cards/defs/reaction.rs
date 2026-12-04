@@ -100,13 +100,13 @@ pub static DEFLECTION: CardDef = CardDef {
 };
 
 /// "[ani] Only usable by a locked vampire who has blocked, after block
-/// resolution. Unlock this vampire. [ANI] +1 intercept." The basic mode's
-/// point is the after-combat window (rules-qa 2.1).
+/// resolution. Unlock this vampire. [ANI] +1 intercept." Played in the
+/// after-resolution window once all queued combats end (ANK 20250716).
 pub static CATS_GUIDANCE: CardDef = CardDef {
     name: "Cats' Guidance",
     modes: &[
         mode_of(
-            &[Window::ActionAfterCombat],
+            &[Window::ActionAfterResolution],
             Actor::ReactingMinion,
             &[Requirement::LockedActor, Requirement::ActorHasBlocked],
             &[Effect::UnlockActor],
@@ -842,7 +842,7 @@ pub static FORCED_VIGILANCE: CardDef = CardDef {
     name: "Forced Vigilance",
     modes: &[
         mode_of(
-            &[Window::ActionAfterCombat],
+            &[Window::ActionAfterResolution],
             Actor::ReactingMinion,
             &[Requirement::LockedActor, Requirement::ActorHasBlocked],
             &[Effect::UnlockActor],
@@ -1572,7 +1572,7 @@ pub static FAST_REACTION: CardDef = CardDef {
     name: "Fast Reaction",
     modes: &[
         mode_of(
-            &[Window::ActionAfterCombat],
+            &[Window::ActionAfterResolution],
             Actor::ReactingMinion,
             FAST_REACTION_REQUIRES,
             &[
@@ -1584,7 +1584,7 @@ pub static FAST_REACTION: CardDef = CardDef {
             ],
         ),
         mode_of(
-            &[Window::ActionAfterCombat],
+            &[Window::ActionAfterResolution],
             Actor::ReactingMinion,
             FAST_REACTION_REQUIRES,
             &[
@@ -3260,7 +3260,7 @@ pub static CARDINAL_SIN_INSUBORDINATION: CardDef = CardDef {
             ],
         ),
         ..mode_of(
-            &[Window::ActionAfterCombat],
+            &[Window::ActionAfterResolution],
             Actor::ReactingMinion,
             &[
                 Requirement::ActorTitleIn(&[
@@ -4290,7 +4290,7 @@ pub static EXTORTION: CardDef = CardDef {
     name: "Extortion",
     modes: &[
         mode_of(
-            &[Window::ActionAfterCombat],
+            &[Window::ActionAfterResolution],
             Actor::ReactingMinion,
             &BLOCKER_BY,
             &[
@@ -4299,7 +4299,7 @@ pub static EXTORTION: CardDef = CardDef {
             ],
         ),
         mode_of(
-            &[Window::ActionAfterCombat],
+            &[Window::ActionAfterResolution],
             Actor::ReactingMinion,
             &BLOCKER_BY,
             &[Effect::PutInPlay, Effect::ActingSeatTakesCard],

@@ -3824,6 +3824,7 @@ impl Engine {
         let top = stack.pop().expect("as-played stack");
         debug_assert!(top.window.is_closed());
         let mut declared_action = false;
+        let had_combat = self.combat.is_some();
         self.as_played_resolving(&stack);
         if top.canceled {
             self.settle_canceled(top.ctx, top.cost_paid);
@@ -3853,7 +3854,11 @@ impl Engine {
         if stack.is_empty() {
             // No action declared: a wake for it is gone.
             self.state.pre_woken.clear();
-            self.flow = *resume;
+            // A play that opened a new combat (Follow the Blood, Hidden
+            // Lurker, Fast Reaction) has already moved the flow to Combat.
+            if !(!had_combat && self.combat.is_some()) {
+                self.flow = *resume;
+            }
         } else {
             self.flow = Flow::AsPlayed { stack, resume };
         }

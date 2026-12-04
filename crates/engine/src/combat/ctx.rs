@@ -366,10 +366,6 @@ pub struct CombatCtx {
     /// Legacy of Power: the combatants still ready and vampires go to
     /// torpor after this combat, unless it continues or another begins.
     pub torpor_after: bool,
-    /// The vampire taking that place is Marie-Pierre's, no strike barred.
-    pub joined: bool,
-    /// Marie-Pierre's offer made: the combat's end resumes past it.
-    pub join_asked: bool,
     /// Haven Hunting's offers made, by side.
     pub again_asked: [bool; 2],
     /// Stand-ins that last the combat (Liquefy [VIC]).

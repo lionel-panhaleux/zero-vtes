@@ -1156,10 +1156,10 @@ fn cats_guidance_not_playable_from_torpor() {
     hand(&mut e, 1, &["Cats' Guidance"]);
     pick(&mut e, bleed(a));
     pick(&mut e, block(x));
-    // x takes the hand strike at 0 blood: torpor; no after-combat window
+    // x takes the hand strike at 0 blood: torpor; no after-resolution window
     // (a's turn ends: it was seat 0's only vampire).
     let req = request(&mut e);
-    assert_ne!(req.window, WindowLabel::ActionAfterCombat, "{req:?}");
+    assert_ne!(req.window, WindowLabel::ActionAfterResolution, "{req:?}");
     assert!(in_torpor(&e, x));
     assert_eq!(e.state.seats[1].hand.len(), 1);
 }

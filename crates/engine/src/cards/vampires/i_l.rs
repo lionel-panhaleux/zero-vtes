@@ -658,7 +658,7 @@ pub static IAN_CARFAX: VampireDef = VampireDef {
     name: "Ian Carfax",
     printed: &[own(Stat::Intercept, 1, &[])],
     abilities: &[ability(
-        &[Window::ActionAfterCombat],
+        &[Window::ActionAfterResolution],
         Actor::Host,
         &[R::HostCombatOpponentNotReady, R::HostLocked],
         Limit::PerTurn,

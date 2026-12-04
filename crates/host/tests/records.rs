@@ -85,7 +85,30 @@ const KNOWN_STOPS: &[(&str, u64, &str)] = &[
         "The Anarch Free Press: locks after another Methuselah's Anarch \
          successfully hunts (D11)",
     ),
+    (
+        "zero-vtes-replay-2026-10-09T21-51-54-561Z.json",
+        726,
+        AFTER_RESOLUTION_MERGE,
+    ),
+    (
+        "zero-vtes-replay-2026-10-10T18-44-21-018Z.json",
+        353,
+        AFTER_RESOLUTION_MERGE,
+    ),
+    (
+        "zero-vtes-replay-2026-10-11T06-58-41-552Z.json",
+        388,
+        AFTER_RESOLUTION_MERGE,
+    ),
 ];
+
+/// Played when after-combat and after-resolution were two windows: they are
+/// now one `ActionAfterResolution` window (ANK 20250716), so the acting
+/// Methuselah has priority with Freak Drive before the blocker's Cats'
+/// Guidance, and pre-2.4.0 records without window tags cannot skip the
+/// collapsed second pass.
+const AFTER_RESOLUTION_MERGE: &str =
+    "ActionAfterCombat collapsed into ActionAfterResolution (ANK 20250716)";
 
 /// Played before a bleed card's printed stealth counted (The Platinum
 /// Protocol [obf]): a block attempt is now short of it, its Methuselah

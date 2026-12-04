@@ -409,7 +409,6 @@ fn encode_window(v: &mut [f32; MECH_DIM], w: Window) {
         | Window::ActionBlocksDeclined
         | Window::ActionWouldBeSuccessful
         | Window::ActionAfterResolution
-        | Window::ActionAfterCombat
         | Window::ActionAfterDiablerie
         | Window::ActionQueuedCombat => v[M_W_ACTION_MOD] = 1.0,
         Window::ReactionAsAnnounced

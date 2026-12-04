@@ -30,11 +30,10 @@ pub enum ActionState {
     /// "if blocked" (Crypt's Sons continuing as if unblocked); then the
     /// combat (or, on a leave-torpor, the diablerie offer).
     Blocked(MinionId),
-    /// After the block's combat(s) (rules-qa 2.1): unlocks, the acting
-    /// minion's continuation, then blocked or back to the block loop.
-    AfterCombat,
-    /// After the action's resolution, whatever its outcome (a political
-    /// action's after its referendum, spec §3.7.5.1): Freak Drive.
+    /// After the action's resolution and all queued combats (ANK 20250716),
+    /// whatever its outcome (a political action's after its referendum, spec
+    /// §3.7.5.1): Freak Drive, Cats' Guidance, continuations, non-combat
+    /// combat-starters.
     AfterResolution,
     /// A diablerie made (by `.0` on `.1`), before its blood hunt: the cards
     /// played on its blood (Slake the Thirst [SAN], ANK 20201228).
@@ -52,15 +51,6 @@ pub enum ActionState {
 pub struct QueuedCombat {
     pub pair: (MinionId, MinionId),
     pub after_resolution: bool,
-}
-
-impl QueuedCombat {
-    pub(crate) fn at_block(x: MinionId, y: MinionId) -> Self {
-        QueuedCombat {
-            pair: (x, y),
-            after_resolution: false,
-        }
-    }
 }
 
 /// The combat Psyche! [CEL] queued: its minions and the ended combat's
@@ -303,9 +293,9 @@ pub struct ActionCtx {
     /// follows it (`drop_continuations`).
     pub continuation: Option<(u8, u8)>,
     /// Torrent [CEL]: the action continues as if unblocked as the
-    /// after-combat window closes, mandatory and free (rules-qa 63.6).
+    /// after-resolution window closes, mandatory and free (rules-qa 63.6).
     pub continue_free: bool,
-    /// The continuation was taken in the after-combat window.
+    /// The continuation was taken in the after-resolution window.
     pub continued: bool,
     /// Card names played per minion this action (`Limit::PerAction`).
     pub played: Vec<(MinionId, &'static str)>,
@@ -563,8 +553,6 @@ pub struct ActionCtx {
     /// chosen; not locked if Obedience ends the action first, LSJ
     /// 20090531).
     pub lock_at_combat: Option<MinionId>,
-    /// Riders on the queued combat's combatants (Fast Reaction).
-    pub queued_riders: Vec<Rider>,
     /// Forward Momentum's counter after the bleed (+1 successful, -1 not),
     /// pending in the after-resolution window beside its unlock, in the
     /// controller's order (rules-qa 53.6); applied as the action ends.
@@ -826,7 +814,7 @@ pub struct ActionCtx {
     /// and card) and the blood to steal, named as the action is announced.
     pub slot_steal: Option<(u8, u16, u8)>,
     /// The action resolved into a combat (entering combat as a Ⓓ action):
-    /// its after-combat window leads to after resolution (rules-qa 17.3).
+    /// its combat ends directly into after-resolution (rules-qa 17.3, 132.1).
     pub resolved: bool,
     /// The bleed was successful: it resolved for 1 pool or more (rulebook
     /// "Bleed"; a bleed reduced to 0 is not, advanced rules §3.7.1.2).

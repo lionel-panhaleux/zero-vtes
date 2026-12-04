@@ -794,9 +794,8 @@ pub enum Effect {
     /// The target minion burns n blood (Bone Shambler [OBL]).
     TargetBurnsBlood(u8),
     /// The acting minion (`with_blocker`: the blocker) enters combat with
-    /// the actor once the after-combat window closes, unable to strike in
-    /// its first round; `press`: one for the actor in it (Fast Reaction,
-    /// Hidden Lurker).
+    /// the actor at once in after-resolution, unable to strike in its first
+    /// round; `press`: one for the actor in it (Fast Reaction, Hidden Lurker).
     QueueCombatAfterBlock { with_blocker: bool, press: bool },
     /// Look at each Methuselah's hand and discard a card from among them,
     /// one's own included; its owner replaces it (Vaticination).
@@ -1336,9 +1335,9 @@ pub enum Effect {
     /// On an equipment: the successful action equipping it unlocks the
     /// acting minion at the end of the turn (Baseball Bat).
     EquipActionUnlocksEndOfTurn,
-    /// Offered as a combat of its controller's vampire of this clan ends:
-    /// lock to enter combat with the opposing minion (Marie-Pierre;
-    /// `Hook::OwnClanCombatEnded`).
+    /// After a combat involving another vampire of this clan controlled by
+    /// the same Methuselah, enter combat with the opposing minion
+    /// (Marie-Pierre; ANK 20221202).
     MayJoinCombat(&'static str),
     /// During the unlock phase, its controller burns X pool, X the Gehenna
     /// cards in play (at least 1), or it burns (Watchtower: The Wolves Feed).
@@ -1700,8 +1699,8 @@ pub enum Effect {
     /// in the action (Psyche! [CEL]): after-combat effects lost but unlocks
     /// (LSJ 19980109, RTR 20020501); no "would end" after it (ANK 20191219).
     QueueCombatWithOpponent,
-    /// A new combat between the action's last combatants, beginning as the
-    /// after-combat window closes (Pocket Out of Time [TEM]).
+    /// A new combat between the action's last combatants, entered at once in
+    /// after-resolution (Pocket Out of Time [TEM]).
     QueueCombatWithLast,
     /// Unlock rider: the active Methuselah burns 1 pool for each hunting
     /// ground they control (Arcanum Chapterhouse, Alexandria).

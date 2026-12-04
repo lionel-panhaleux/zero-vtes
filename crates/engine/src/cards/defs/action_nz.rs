@@ -1647,12 +1647,13 @@ pub static THE_STATUS_PERFECTUS: CardDef = CardDef {
                 ],
             ),
             ..mode_of(
-                &[Window::ActionAfterCombat],
+                &[Window::ActionAfterResolution],
                 Actor::Controller,
                 &[
                     Requirement::CardUnlocked,
                     Requirement::CombatFromBlock,
                     Requirement::BlockerOwnAnarch,
+                    Requirement::NoCombatQueued,
                 ],
                 &[
                     Effect::LockSelf,

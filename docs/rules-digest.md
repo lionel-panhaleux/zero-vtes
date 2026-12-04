@@ -1205,10 +1205,19 @@ simultaneous effects, §2.5 duration). The engine's window primitives are in
   referendum; after a diablerie, after the blood hunt (5.8), the cards keyed
   to the diablerie before it (Slake the Thirst, Taking the Skin: Minion;
   68.2, 88.4). §10.4.
-- **After combat**: opens once, after the last combat arising from the
-  block — "after block resolution" plays (Cats' Guidance [ani], Forced
-  Vigilance [for]) are after-combat plays, after all combats of the action
-  (2.1). §12.12.
+- **After resolution** (`ActionAfterResolution`): opens once after an action
+  reaches resolution — including after block resolution and all queued combats
+  (`Psyche!`, `Coordinate Attacks`, `Follow the Alpha`, `Illusions of the
+  Kindred`, `Blissful Agony`, `Hedonism`, `Siren's Lure`) finish (`ANK
+  20250716`, 132.1). "After combat" and "after block resolution" plays
+  (`Cats' Guidance [ani]`, `Forced Vigilance [for]`, `Extortion`, `Monster`,
+  `Bravo`, `Provision of the Silsila`), all continuations (`Form of Mist`,
+  `Torrent`, `Shadow Boxing`, `Ambulance`, `Go-getter`, `Momentary Delay`),
+  and non-combat combat-starters (`Hidden Lurker`, `Fast Reaction`, `The
+  Status Perfectus`, `Pocket Out of Time [TEM]`, `Marie-Pierre`) share this
+  single window under normal sequencing (2.1, 132.1, 132.2). Between chained
+  combats (`Psyche!`), `ActionState::QueuedCombat` still opens for `Obedience`
+  and `Marthe Dizier` (`ANK 20250710`). §10.4, §12.12.
 - **After a diablerie, before its blood hunt**: Slake the Thirst is offered
   there (68.2, ANK 20201228); an older victim's master Discipline is
   asked before that window (81.1), the library shuffled even when it
@@ -1251,7 +1260,7 @@ simultaneous effects, §2.5 duration). The engine's window primitives are in
   the acting Methuselah chooses the order (17.2).
 - "Instant" riders resolve inside what triggered them: Fame's 3 pool
   inside whatever sent the vampire to torpor, mid-combat, before the
-  after-combat window, ordered with Tension in the Ranks by the controller
+  after-resolution window, ordered with Tension in the Ranks by the controller
   (6.4).
 - The pool burns of minions lost together (Tension in the Ranks) are
   separate triggers: the acting Methuselah sets their order, the active
@@ -2693,20 +2702,22 @@ Vocabulary: §3.2.
 
 ### 10.5 Continuing as if unblocked
 
-- Form of Mist [PRO]: the continuation happens inside the after-combat
+- Form of Mist [PRO]: the continuation happens inside the after-resolution
   window (occupants order freely, acting Methuselah first; the blocker may
-  unlock before or after it); the block loop resumes when the window
-  closes, so an unlocked blocker may block again (the maneuver provided
-  again on a second block) (4.1); earlier declines stand (3.4).
+  unlock before or after it, and Freak Drive may precede continuing); the
+  block loop resumes when the window closes, so an unlocked blocker may block
+  again (the maneuver provided again on a second block) (4.1, 132.1, ANK
+  20251201); earlier declines stand (3.4).
 - "Continue as if unblocked" needs a blocked action; a blocked rush can use
   one, and the continued action then enters combat with its target at
   resolution (17.3).
-- Torrent [CEL]: mandatory and free, applied as the after-combat window
-  closes — only for a vampire blocked while acting (not after a rush's
-  combat, RTR 19970630); lost if the combat goes on to another round
-  (Telepathic Tracking, RTR 20020501); the action's modifiers, reactions
-  and declines stand (ANK 20190116); an action card's resolution follows
-  (LSJ 20070808-1) (63.6).
+- Torrent [CEL]: mandatory and free, applied as the after-resolution window
+  closes (before after-resolution damage/torpor riders such as Daring the
+  Dawn or Day Operation) — only for a vampire blocked while acting (not after
+  a rush's combat, RTR 19970630, nor a post-resolution combat); lost if the
+  combat goes on to another round (Telepathic Tracking, RTR 20020501); the
+  action's modifiers, reactions and declines stand (ANK 20190116); an action
+  card's resolution follows (LSJ 20070808-1) (63.6, 132.1).
 - Effects scoped to one block: advanced rules §3.6.3; Melange stays (30.5).
 - Momentary Delay continues a blocked action after its combats, clearing its
   outcome at once; "lost 3 or more blood" every decrease since the declaration
@@ -3387,7 +3398,7 @@ round (rulebook "Combat").
   live (71.14).
 - Lam Into: each Discipline is the hand strike or a melee weapon of the
   vampire's at that bonus; "do not replace until after combat" is replaced
-  as the combat ends, before the after-combat window (57.4).
+  as the combat ends, before the after-resolution window (57.4).
 - Island of Yiaros: X is the votes the vampire holds — title, printed, borne
   and its clan's (New Carthage) — a priscus's ballots none (RTR 19970630);
   for the controller's own striking vampire, after both strikes are chosen;
@@ -3848,22 +3859,29 @@ round (rulebook "Combat").
   loss to 0 in it (damage, a cost paid in blood); a vampire back above 0 by
   then is not burned; the pool to the Methuselah controlling the opposing
   minion then (70.7).
-- After combat: the after-combat window opens once after the last combat of
-  the action (2.1); Form of Mist's continuation inside it (4.1).
+- After combat: "after combat" and "after block resolution" share the single
+  after-resolution window (`ActionAfterResolution`), opening once after all
+  queued combats of the action finish (2.1, 132.1, ANK 20250716); Form of
+  Mist's continuation and non-combat combat-starters (Hidden Lurker, Fast
+  Reaction, The Status Perfectus, Pocket Out of Time [TEM], Marie-Pierre)
+  live there under normal sequencing, combat-starters entering combat
+  immediately on play (dropping unused continuations per LSJ 19980109 and
+  reopening after-resolution afterward, blocking subsequent Cats' Guidance
+  until after that combat: LSJ 20040220, ANK 20221202) (4.1, 132.1, 132.2).
 - Pocket Out of Time: [obt]'s blood is no cost (ANK 20210226); [TEM]
   additive "Usable after combat" — playable during the action (before combat)
-  or after combat, on the vampire until the action ends; after each combat of
-  the action, the one just ended included, 1 blood for a new combat with the
-  opposing minion, not with a combat queued (RTR 20020501) nor either minion
-  not ready (ANK 20220429) (78.40).
+  or after resolution, on the vampire until the action ends; after each combat
+  of the action, the one just ended included, 1 blood enters a new combat
+  immediately with the opposing minion, not with a combat queued (RTR
+  20020501) nor either minion not ready (ANK 20220429) (78.40, 132.2).
 - Righteous Aura: in the end-of-round window (Hell-for-Leather's, 44.1);
   burned before its vampire leaves the ready region (ANK 20180511-1,
-  untested) (80.20). Fast Reaction: after the combat between the acting
-  minion and the player's blocker; a new combat, the acting minion no strike
-  in its first round (nor a strike's maneuver, LSJ 20001126); not with a
-  combat queued (RTR 20020501); the block combat's continuation lost, as
-  Psyche!'s (65.1) (80.36); not after the combat a Fast Reaction queued
-  (the owner) (80.37).
+  untested) (80.20). Fast Reaction: in after-resolution after a combat between
+  the acting minion and the player's blocker; enters a new combat immediately
+  (dropping unused continuations, LSJ 19980109, 65.1), the acting minion no
+  strike in its first round (nor a strike's maneuver, LSJ 20001126); not with
+  a combat queued (RTR 20020501) (80.36, 132.2); not after the combat a Fast
+  Reaction started (the owner) (80.37).
 - Chave de Braço [POT] on the opponent as the round ends (Disarm's comparison);
   Sydnelson ends any round's combat of two other Methuselahs' vampires before
   range (112.38, 112.26).
@@ -6659,7 +6677,7 @@ an owner ruling:
 Every rules-qa item, by batch, with the digest sections citing it: the
 section stating it and those cross-referring to it (§2 the default
 readings, §22 engine modeling, §23 the contradictions, §24 the open
-readings). 3128 items, Batches 1–131 (44.11 was removed, replaced by Batch
+readings). 3130 items, Batches 1–132 (44.11 was removed, replaced by Batch
 45). The index is derived from the citations: a bare `N.M` cites rules-qa
 item N.M in the section it appears in. A new rules-qa item gets its line in
 the section stating it, then its entry here: `python3
@@ -7512,3 +7530,4 @@ index or an item cited nowhere.
 - **130** — 130.1 §3.5; 130.2 §3.5,§24.1; 130.3 §16.2
 - **131** — 131.1 §6.1; 131.2 §11.6; 131.3 §17.3; 131.4 §7.1,§24.1; 131.5
   §7.1,§12.4; 131.6 §6.1; 131.7 §15.2; 131.8 §3.12; 131.9 §11.5; 131.10 §7.3
+- **132** — 132.1 §5.2,§10.5,§12.12; 132.2 §5.2,§12.12

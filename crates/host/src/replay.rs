@@ -551,7 +551,7 @@ impl Reader<'_> {
             if self.replay.decisions.get(self.next).is_some_and(|d| {
                 d.seat == seat.0
                     && d.seat != req.seat.0
-                    && d.window == Some(window)
+                    && d.window.is_some_and(|w| window_matches(w, window))
                     && d.choice.kind == zvtes_api::ids::OptionKind::Pass
             }) {
                 self.next += 1;
@@ -639,7 +639,7 @@ impl Reader<'_> {
         let &k = self.deferred.first()?;
         let d = &self.replay.decisions[k];
         let window = crate::ids::window(req.window);
-        if d.seat == req.seat.0 && d.window.is_none_or(|w| w == window) {
+        if d.seat == req.seat.0 && d.window.is_none_or(|w| window_matches(w, window)) {
             self.deferred.remove(0);
             Some(k)
         } else {
@@ -670,7 +670,7 @@ impl Reader<'_> {
             return;
         };
         let window = crate::ids::window(req.window);
-        let here = |d: &Recorded| d.window.is_none_or(|w| w == window);
+        let here = |d: &Recorded| d.window.is_none_or(|w| window_matches(w, window));
         let rest = self.replay.decisions.get(self.next..).unwrap_or_default();
         let run = rest
             .iter()
@@ -692,6 +692,15 @@ impl Reader<'_> {
     }
 }
 
+/// Recorded window `recorded` matches current engine window `now`: before
+/// `ActionState::AfterCombat` collapsed into `ActionState::AfterResolution`
+/// (ANK 20250716), records wrote `ActionAfterCombat` for decisions that now
+/// land in `ActionAfterResolution`.
+fn window_matches(recorded: Window, now: Window) -> bool {
+    recorded == now
+        || (recorded == Window::ActionAfterCombat && now == Window::ActionAfterResolution)
+}
+
 /// How many of the record's decisions `rest` (the next first) are read
 /// past at the decision `req` asks (on `e`, as it stands then): the Passes
 /// of a window the engine no longer asks, the decision after them the one
@@ -706,7 +715,7 @@ pub(crate) fn past(e: &Engine, req: &DecisionRequest, rest: &[Recorded]) -> Resu
     };
     let window = crate::ids::window(req.window);
     let digest = || crate::digest::digest(e);
-    if let Some(w) = d.window.filter(|&w| w != window) {
+    if let Some(w) = d.window.filter(|&w| !window_matches(w, window)) {
         let gone = rest
             .iter()
             .take_while(|r| {
@@ -715,7 +724,7 @@ pub(crate) fn past(e: &Engine, req: &DecisionRequest, rest: &[Recorded]) -> Resu
             .count();
         let asked = rest.get(gone).is_some_and(|n| {
             n.seat == req.seat.0
-                && n.window == Some(window)
+                && n.window.is_some_and(|nw| window_matches(nw, window))
                 && n.digest.as_ref().is_none_or(|x| *x == digest())
         });
         return if gone > 0 && asked {
@@ -874,7 +883,7 @@ fn impute_pass(e: &Engine, req: &DecisionRequest, d: &Recorded) -> Option<usize>
             return None;
         };
         if next_req.seat.0 == d.seat
-            && crate::ids::window(next_req.window) == want_window
+            && window_matches(want_window, crate::ids::window(next_req.window))
             && crate::digest::digest(&sim) == want_digest
             && offered(&sim, &next_req, d)
         {

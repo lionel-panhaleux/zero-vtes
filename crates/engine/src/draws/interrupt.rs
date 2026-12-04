@@ -699,18 +699,11 @@ pub enum Interrupt {
         card: CardId,
         to: crate::ids::MinionId,
     },
-    /// A clot counter's unlock phase: `minion` burns (`ChooseMinion`), or goes
+    /// Clot counter's unlock phase: `minion` burns (`ChooseMinion`), or goes
     /// to or stays in torpor (pass; LSJ 20080612-3).
     ClotFate {
         seat: SeatId,
         minion: crate::ids::MinionId,
-    },
-    /// Marie-Pierre may lock to enter combat with the opposing minion, in
-    /// place of side `side`'s combatant, as that combat ends.
-    MayJoinCombat {
-        seat: SeatId,
-        minion: crate::ids::MinionId,
-        side: u8,
     },
     /// Cloak of Blood: `minion` may gain a level of a Discipline `victim`
     /// had (`ChooseDiscipline`), or pass.
@@ -1865,7 +1858,6 @@ impl Interrupt {
             | Interrupt::BurnOrFail { seat, .. }
             | Interrupt::MayNewCombat { seat, .. }
             | Interrupt::GainVictimDiscipline { seat, .. }
-            | Interrupt::MayJoinCombat { seat, .. }
             | Interrupt::SwapEquipFromPrey { seat, .. }
             | Interrupt::StealForCorruption { seat, .. }
             | Interrupt::UncontrolledBlood { seat, .. }

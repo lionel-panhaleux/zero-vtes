@@ -51,10 +51,15 @@ impl Engine {
     }
 
     /// After the action's resolution, a minion enters combat with the
-    /// acting minion, which acts first (The Guardian, ANK 20221102).
+    /// acting minion (or another pair, e.g. Hidden Lurker, Marie-Pierre): not
+    /// a block combat, so `held_at_block` is cleared (LSJ 20010813, ANK
+    /// 20200115).
     pub(crate) fn start_combat_after_resolution(&mut self, acting: MinionId, opposing: MinionId) {
         self.begin_combat(acting, opposing, false);
-        self.combat.as_mut().expect("combat").after_resolution = true;
+        if let Some(c) = self.combat.as_mut() {
+            c.after_resolution = true;
+            c.held_at_block.clear();
+        }
     }
 
     /// A successful action enters combat with its target (Theo Bell):

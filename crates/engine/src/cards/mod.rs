@@ -188,8 +188,6 @@ pub enum Hook {
     /// A vampire from the controller's uncontrolled region entered play
     /// (Twilight Camp).
     OwnVampireInfluenced,
-    /// A combat of another of the controller's vampires ends (Marie-Pierre).
-    OwnClanCombatEnded,
     /// A combat of the controller's Anarch ends (Haven Hunting).
     OwnAnarchCombatEnded,
     /// A vampire its controller influences out enters play (Alvusia: of

@@ -3749,13 +3749,47 @@ impl Engine {
                 Effect::TargetEntersCombatWithActing => {
                     let t = target.minion();
                     if let Some(acting) = self.action.as_ref().map(|a| a.acting) {
-                        if self.state.minions[acting.index()].ready()
-                            && self.state.minions[t.index()].ready()
-                        {
+                        let ready = |m: MinionId| {
+                            self.state.minions[m.index()].ready()
+                                && !self.state.barred_from_new_combat(m)
+                        };
+                        if ready(acting) && ready(t) && !self.state.sworn_apart(acting, t) {
+                            if let Some(a) = self.action.as_mut() {
+                                a.drop_continuations();
+                            }
                             self.start_combat_after_resolution(acting, t);
-                            self.combat.as_mut().expect("combat").sides[0].no_strike_round =
-                                Some(1);
+                            if let Some(c) = self.combat.as_mut() {
+                                c.sides[0].no_strike_round = Some(1);
+                            }
                             return true;
+                        }
+                    }
+                }
+                // Marie-Pierre: enter combat with the opposing minion of her
+                // clanmate's last combat in the after-resolution window
+                // (ANK 20221202, ANK 20180928-2).
+                Effect::MayJoinCombat(clan) => {
+                    let h = host.expect("host");
+                    if let Some(pair) = self.action.as_ref().and_then(|a| a.last_combat) {
+                        if let Some(i) = (0..2).find(|&i| {
+                            let m = pair[i];
+                            m != h
+                                && self.state.minions[m.index()].owner == ctx.seat
+                                && self.state.minions[m.index()].clan() == Some(clan)
+                        }) {
+                            let opposing = pair[1 - i];
+                            let ready = |m: MinionId| {
+                                self.state.minions[m.index()].ready()
+                                    && !self.state.barred_from_new_combat(m)
+                            };
+                            if ready(h) && ready(opposing) && !self.state.sworn_apart(h, opposing) {
+                                if let Some(a) = self.action.as_mut() {
+                                    a.drop_continuations();
+                                }
+                                let (x, y) = if i == 0 { (h, opposing) } else { (opposing, h) };
+                                self.start_combat_after_resolution(x, y);
+                                return true;
+                            }
                         }
                     }
                 }
@@ -5178,7 +5212,13 @@ impl Engine {
                     // in an action's windows only (`cards::families`'
                     // test).
                     Family::Action => match self.action {
-                        Some(_) => self.apply_action_effect(e, &ctx),
+                        Some(_) => {
+                            let had_combat = self.combat.is_some();
+                            self.apply_action_effect(e, &ctx);
+                            if !had_combat && self.combat.is_some() {
+                                moved = true;
+                            }
+                        }
                         None => unreachable!("an action effect outside an action: {e:?}"),
                     },
                     Family::Combat => {

@@ -5241,7 +5241,7 @@ fn a_wake_is_played_after_combat_or_resolution() {
     hand(&mut e, 1, &["Fast Reaction"]);
     pick(&mut e, bleed(a));
     pick_when(&mut e, block(b));
-    let req = until(&mut e, SeatId(1), WindowLabel::ActionAfterCombat);
+    let req = until(&mut e, SeatId(1), WindowLabel::ActionAfterResolution);
     assert!(!req.options.contains(&play(0, 0, g)), "locked");
     e.choose(index_of(&req, vamp(g, 0, None, Target::None)));
     pick_when(&mut e, play(0, 0, g));

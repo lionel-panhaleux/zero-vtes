@@ -1031,7 +1031,7 @@ fn hidden_lurker_sends_another_vampire_at_the_blocker() {
     pick_when(&mut e, block(z));
     let lurk = play(0, 0, l);
     let req = offering(&mut e, lurk);
-    assert_eq!(req.window, WindowLabel::ActionAfterCombat);
+    assert_eq!(req.window, WindowLabel::ActionAfterResolution);
     e.choose(index_of(&req, lurk));
     until(&mut e, SeatId(1), WindowLabel::MinionPhase);
     assert!(e.state.minions[l.index()].locked);

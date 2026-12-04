@@ -1031,8 +1031,11 @@ sources to the engine's conventions.
   `ReactionUnlockAttempt`) → `ActionState::Blocked` (Crypt's Sons continue as if
   unblocked) → block resolution (an acting minion out of the ready region
   by then, Cry Wolf's `BlockRider::ActingToTorpor`: blocked, no combat) →
-  combat → after-combat → for a bleed of 1+, `ActionWouldBeSuccessful` →
-  resolution → after-resolution.
+  combats (and `ActionState::QueuedCombat` between chained combats) →
+  for an unblocked bleed of 1+, `ActionWouldBeSuccessful` → resolution →
+  `ActionState::AfterResolution` (shared by after-combat,
+  after-block-resolution, continuations, and after-resolution plays; ANK
+  20250716, rules-qa 132.1).
 - **After resolution always opens** once an action reached resolution —
   successful, fizzled, failed, blocked (after its combat), or ended (Change of
   Target, Mirror Walk, Yawp Court's combat: `ActionCtx::ended_early`, no card
@@ -1078,32 +1081,36 @@ sources to the engine's conventions.
   progress on the minion (`Minion::progress`, Quincy, The Trapper).
 - **Queued combat** (Hedonism: `ActionCtx::queued_combat`,
   `begin_queued_combat`, `resume_after_queued_combat`): it begins right
-  after the block's own combat (`after_combat`), the after-combat window
-  opening once both are over (ANK 20250613, 20250710: "usable after block
-  resolution" waits for every chained combat), or after a successful
-  action's effects, still part of its resolution (Sabbat V5 rules "Queue a
-  combat"; rules-qa 53.3; a fizzled action counts as successful, 56.1);
-  begun after the effects, its end goes on to the after-resolution window
+  after the block's own combat (`after_combat`), `ActionState::AfterResolution`
+  opening once all chained combats are over (ANK 20250613, 20250710, 20250716:
+  "after combat" and "after block resolution" share after-resolution), or after
+  a successful action's effects, still part of its resolution (Sabbat V5 rules
+  "Queue a combat"; rules-qa 53.3; a fizzled action counts as successful, 56.1);
+  begun after the effects, its end goes on to `ActionState::AfterResolution`
   (`queued_at_resolution`). Both minions must still be ready (advanced rules
   4.9.3); an action failing or ending first loses it (LSJ 20090826).
-  Psyche!'s queue is the combat's (§6.7). Fast Reaction queues from the
-  after-combat window (`QueueCombatAfterBlock`, its riders in
-  `ActionCtx::queued_riders`); `Requirement::BlockerOwn` reads
-  `last_combat`, so it follows the block's combat only, never its own. No
-  action continues while a combat is queued (`Choice::ContinueAction`
-  withheld), and a queued combat beginning drops the continuations before
-  it (`drop_continuations`): only the final combat may continue the action
-  (ANK 20250613; RTR 20020501). The block's combat loses its after-combat
-  effects to the queued one, as to Psyche!'s
+  Psyche!'s queue is the combat's (§6.7). Non-combat combat-starters (`Fast
+  Reaction`, `Hidden Lurker`, `The Status Perfectus`, `Pocket Out of Time
+  [TEM]`, `Marie-Pierre`) live in `ActionState::AfterResolution` and enter
+  combat immediately on play via `start_combat_after_resolution` (dropping
+  unused continuations per LSJ 19980109, clearing `block_combatant` and
+  `CombatCtx::blocker`, and reopening `ActionState::AfterResolution` afterward;
+  rules-qa 132.2); `Requirement::BlockerOwn` reads `last_combat` (requiring a
+  block combat still present), so `Fast Reaction` follows the block's combat
+  only, never its own. No action continues while a combat is queued
+  (`Choice::ContinueAction` withheld), and a queued combat beginning drops the
+  continuations before it (`drop_continuations`): only the final combat may
+  continue the action (ANK 20250613; RTR 20020501). The block's combat loses
+  its after-combat effects to the queued one, as to Psyche!'s
   (`CombatCtx::lose_after_combat_effects`; ANK 20250613-2). Siren's Lure
   prints its own start, "after the action resolution"
   (`QueueCombatWithAttempting`'s `after_resolution`, kept in
   `ActionCtx::queued_combat`'s `QueuedCombat`; ANK 20250614):
-  the blocked action's after-combat effects and its continuation come first,
-  the "after block resolution" cards wait for the Lure's combat (ANK
-  20250716), and Psyche! and Hidden Lurker stay barred while it is pending.
-  A failed action drops the queued combat, Hedonism's and the Lure's alike
-  (56.1).
+  the blocked action's continuation comes first (holding back other
+  after-resolution plays while `lure_pending`), then the Lure's combat runs,
+  and `ActionState::AfterResolution` opens after it (ANK 20250716); Psyche!
+  and Hidden Lurker stay barred while it is pending. A failed action drops the
+  queued combat, Hedonism's and the Lure's alike (56.1).
 - **Forward Momentum** (`ActionCtx::momentum`, `bleed_ends_riders`,
   `finish_action`): +1 counter after a successful bleed, −1 otherwise (a
   blocked bleed included), pending in the after-resolution window beside
@@ -1985,10 +1992,11 @@ sources to the engine's conventions.
   `AdditionalStrikeOnceEachCombat` (Black Spiral Buddy) the same, the first
   round it can (`Side::once_strike_taken`). Torrent's "continues as
   if unblocked" is `Side::continue_free` → `ActionCtx::continue_free`, taken
-  as the after-combat window closes; it and Form of Mist's
-  `ActionCtx::continuation` are dropped together
+  as `ActionState::AfterResolution` closes (holding back after-resolution
+  damage/torpor riders until the action actually finishes); it and Form of
+  Mist's `ActionCtx::continuation` are dropped together
   (`ActionCtx::drop_continuations`) if the combat goes on or another follows
-  it.
+  it, and never set on resolved or post-resolution combats (RTR 19970630).
 - Psyche! [CEL] queues a combat as one would end (`CombatCtx::psyche`):
   `end_combat` releases the after-combat held cards, drops the ended combat's
   after-combat effects, its continuations included, and begins the new one with
@@ -2100,10 +2108,11 @@ sources to the engine's conventions.
   the minion locked: the effect's `blood` and `lock`, none for Morphean
   Blow [val]) as the combat ends, lost if it continues (`discard_held`).
 - Offers as a combat ends (`end_combat`, resumed by their answers): Free Fight's
-  swap first (`offer_free_fight`, only once a press continued it), Haven
-  Hunting's new combat (`Interrupt::MayNewCombat`, `c.psyche`), Marie-Pierre's
-  entry (`Interrupt::MayJoinCombat`, `c.coordinate` with `c.joined`). Each is
-  asked once (`free_fight_ending`, `again_asked`, `join_asked`).
+  swap first (`offer_free_fight`, only once a press continued it) and Haven
+  Hunting's new combat (`Interrupt::MayNewCombat`, `c.psyche`), each asked once
+  (`free_fight_ending`, `again_asked`). Marie-Pierre's entry is an
+  `ActionAfterResolution` ability (`Effect::MayJoinCombat`,
+  `Requirement::OtherOwnClanFoughtLastCombat`; ANK 20221202, rules-qa 132.2).
 - `resolve_strikes` queues what lands that needs the engine
   (`CombatCtx::landed`, applied by `apply_landed`): Liquefy's burn, Elixir's
   stand-in. Liquefy [VIC]'s strike is a stand-in's ability
