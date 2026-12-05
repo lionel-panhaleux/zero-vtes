@@ -97,7 +97,7 @@ export class GameController {
   errorBanner = $state<string | null>(null)
   pacing = $state<boolean>(false)
 
-  // Protocol `opportunities: false` hides out-of-moment prompts (Smart pass ON).
+  // Protocol `prompt_mode: 'smart'` hides noise (Smart pass ON).
   smartPass = $state<boolean>(true)
 
   stage = $state<StagedFilter>({})
@@ -165,7 +165,7 @@ export class GameController {
             player: {
               ...s.player,
               settings: {
-                opportunities: !this.smartPass,
+                prompt_mode: this.smartPass ? ('smart' as const) : ('all' as const),
                 views: 'steps' as const,
                 text: true,
                 ...s.player.settings,
@@ -370,7 +370,7 @@ export class GameController {
         this.copyDirectory = new Map()
         indexTableViewCopies(this.copyDirectory, msg.view)
         this.combatPressState = 'none'
-        this.smartPass = !(msg.settings.opportunities ?? true)
+        this.smartPass = msg.settings.prompt_mode === 'smart'
         this.errorBanner = null
       }),
       session.on('events', (msg) => {
@@ -480,7 +480,7 @@ export class GameController {
   toggleSmartPass(): void {
     this.smartPass = !this.smartPass
     if (this.session && this.connectionState === 'open') {
-      this.session.settings({ opportunities: !this.smartPass })
+      this.session.settings({ prompt_mode: this.smartPass ? 'smart' : 'all' })
     }
   }
 

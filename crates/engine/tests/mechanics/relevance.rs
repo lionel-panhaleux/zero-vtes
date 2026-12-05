@@ -1,0 +1,1117 @@
+use crate::common::*;
+use zvtes::actions::ActionState;
+use zvtes::cards::{AbilitySource, Effect, Lasting, Layer, Modifier, Scope, Target};
+use zvtes::combat::Step as CombatStep;
+use zvtes::copies::CopyId;
+use zvtes::decision::{ActionKind, Choice, WindowLabel};
+use zvtes::game::{Engine, Step};
+use zvtes::ids::SeatId;
+use zvtes::relevance::{AutoResolveReason, NoiseReason, OptionRelevance, SmartDecision};
+use zvtes::state::{find_card, find_library, CardId, CardInPlay, Expiry};
+
+/// Pure bleed reduction (`Telepathic Counter`, `Dummy Corporation`) defers from
+/// `ActionBlock` to `ActionBlocksDeclined`; at 0 bleed, hand plays stay
+/// `Relevant` for cycling while in-play abilities become `Noise(NoOp)`.
+#[test]
+fn pure_bleed_reduction_defers_to_blocks_declined_and_keeps_hand_cycling_at_zero_bleed() {
+    let mut e = Engine::bare(3);
+    let actor = e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+    e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+    let victim = e.add_minion(SeatId(1), plain("Brujah", 0), 4, false);
+    e.state.minions[victim.index()]
+        .gained_levels
+        .extend(["aus", "pre"]);
+    e.add_minion(SeatId(2), plain("Brujah", 0), 4, false);
+    e.state.seats[1]
+        .hand
+        .push(find_library("Telepathic Counter"));
+    e.state.seats[1].hand.push(find_library("Rewind Time"));
+    let dummy = CardId(e.state.cards.len() as u32);
+    e.state.cards.push(CardInPlay::entering(
+        find_library("Dummy Corporation"),
+        CopyId::NONE,
+        SeatId(1),
+        None,
+        0,
+    ));
+
+    let bleed = Choice::TakeAction {
+        minion: actor,
+        action: ActionKind::Bleed,
+        target: None,
+    };
+    let tc = Choice::Play {
+        card: 0,
+        mode: 0,
+        actor: Some(victim),
+        target: Target::None,
+    };
+    let use_dummy = Choice::UseAbility {
+        source: AbilitySource::Card(dummy),
+        ability: 0,
+        actor: None,
+        target: Target::None,
+    };
+
+    let (mut saw_open, mut saw_declined_pos, mut saw_declined_zero) = (false, false, false);
+    for _ in 0..80 {
+        let Step::Decision(req) = e.run() else {
+            panic!("game ended early");
+        };
+        if req.seat == SeatId(1) && req.window == WindowLabel::ActionBlock {
+            if let Some(a) = e.action() {
+                if a.state == ActionState::Open {
+                    let ti = req
+                        .options
+                        .iter()
+                        .position(|o| *o == tc)
+                        .expect("TC offered");
+                    let di = req
+                        .options
+                        .iter()
+                        .position(|o| *o == use_dummy)
+                        .expect("Dummy offered");
+                    assert_eq!(
+                        e.classify_option(&req, ti),
+                        OptionRelevance::Noise(NoiseReason::EarlyBleedReduction)
+                    );
+                    assert_eq!(
+                        e.classify_option(&req, di),
+                        OptionRelevance::Noise(NoiseReason::EarlyBleedReduction)
+                    );
+                    saw_open = true;
+                }
+            }
+        }
+        if req.seat == SeatId(1) && req.window == WindowLabel::ActionBlocksDeclined {
+            let di = req
+                .options
+                .iter()
+                .position(|o| *o == use_dummy)
+                .expect("Dummy offered");
+            if !saw_declined_pos {
+                let ti = req
+                    .options
+                    .iter()
+                    .position(|o| *o == tc)
+                    .expect("TC offered");
+                assert_eq!(e.classify_option(&req, ti), OptionRelevance::Relevant);
+                assert_eq!(e.classify_option(&req, di), OptionRelevance::Relevant);
+                saw_declined_pos = true;
+                // Play Telepathic Counter (-1 bleed) to drop bleed to 0; Rewind
+                // Time remains in hand to test 0-bleed cycling vs ability no-op.
+                e.choose(ti);
+                continue;
+            } else {
+                let ri = req
+                    .options
+                    .iter()
+                    .position(|o| {
+                        matches!(*o, Choice::Play { card, mode: 0, .. }
+                            if e.virtual_hand(SeatId(1))[card as usize].0 == find_library("Rewind Time"))
+                    })
+                    .expect("Rewind Time offered");
+                assert_eq!(e.action().unwrap().bleed_amount(&e.state), 0);
+                assert_eq!(
+                    e.classify_option(&req, ri),
+                    OptionRelevance::Relevant,
+                    "hand card stays relevant at 0 bleed for cycling"
+                );
+                assert_eq!(
+                    e.classify_option(&req, di),
+                    OptionRelevance::Noise(NoiseReason::NoOp),
+                    "in-play burn ability is NoOp at 0 bleed"
+                );
+                saw_declined_zero = true;
+                break;
+            }
+        }
+        let pick = req
+            .options
+            .iter()
+            .position(|o| *o == bleed)
+            .or_else(|| req.options.iter().position(|o| *o == Choice::Pass))
+            .unwrap_or(0);
+        e.choose(pick);
+    }
+    assert!(saw_open && saw_declined_pos && saw_declined_zero);
+}
+
+/// Side-effect block denials (`Siren's Lure`) stay `Relevant` even on a short
+/// block attempt, while pure denials (`Elder Impersonation`) are hidden until
+/// intercept meets stealth.
+#[test]
+fn side_effect_denial_stays_relevant_on_short_attempt() {
+    let mut e = Engine::bare(3);
+    let actor = e.add_minion(SeatId(0), plain("Toreador", 0), 5, false);
+    e.state.minions[actor.index()]
+        .gained_levels
+        .extend(["obf", "obf"]);
+    let helper = e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+    e.state.minions[helper.index()]
+        .gained_levels
+        .extend(["mel", "cel"]);
+    let blocker = e.add_minion(SeatId(1), plain("Brujah", 0), 4, false);
+    e.add_minion(SeatId(2), plain("Brujah", 0), 4, false);
+    e.state.seats[0].hand.push(find_library("Siren's Lure"));
+    e.state.seats[0]
+        .hand
+        .push(find_library("Elder Impersonation"));
+    e.state.seats[1].hand.push(find_library("Enhanced Senses"));
+    e.state.minions[blocker.index()].gained_levels.push("aus");
+
+    // Hunt gives +1 stealth so blocker's 0-intercept attempt is initially short.
+    let hunt = Choice::TakeAction {
+        minion: actor,
+        action: ActionKind::Hunt,
+        target: None,
+    };
+    let block = Choice::DeclareBlock { minion: blocker };
+    let (mut saw_short, mut saw_matched) = (false, false);
+    for _ in 0..80 {
+        let Step::Decision(req) = e.run() else {
+            panic!("game ended early");
+        };
+        if req.seat == SeatId(0) && req.window == WindowLabel::ActionBlock {
+            if let Some(a) = e.action() {
+                if let ActionState::Attempt(x) = a.state {
+                    let siren = req.options.iter().position(|o| {
+                        matches!(*o, Choice::Play { card, .. }
+                            if e.virtual_hand(SeatId(0))[card as usize].0 == find_library("Siren's Lure"))
+                    });
+                    let elder = req.options.iter().position(|o| {
+                        matches!(*o, Choice::Play { card, .. }
+                            if e.virtual_hand(SeatId(0))[card as usize].0 == find_library("Elder Impersonation"))
+                    });
+                    let (si, ei) = (siren.expect("Siren's Lure"), elder.expect("Elder Imp"));
+                    if a.intercept_of(&e.state, x) < a.stealth(&e.state) {
+                        assert_eq!(e.classify_option(&req, si), OptionRelevance::Relevant);
+                        assert_eq!(
+                            e.classify_option(&req, ei),
+                            OptionRelevance::Noise(NoiseReason::UnmatchedAttempt)
+                        );
+                        saw_short = true;
+                    } else {
+                        assert_eq!(e.classify_option(&req, si), OptionRelevance::Relevant);
+                        assert_eq!(e.classify_option(&req, ei), OptionRelevance::Relevant);
+                        saw_matched = true;
+                        break;
+                    }
+                }
+            }
+        }
+        let enhance = req.options.iter().position(|o| {
+            matches!(*o, Choice::Play { card, .. }
+                if req.seat == SeatId(1)
+                    && e.virtual_hand(SeatId(1))[card as usize].0 == find_library("Enhanced Senses"))
+        });
+        let pick = req
+            .options
+            .iter()
+            .position(|o| *o == hunt)
+            .or_else(|| req.options.iter().position(|o| *o == block))
+            .or(enhance)
+            .or_else(|| req.options.iter().position(|o| *o == Choice::Pass))
+            .unwrap_or(0);
+        e.choose(pick);
+    }
+    assert!(saw_short && saw_matched);
+}
+
+/// Anti-aggravated combat-untimed hand cards (`Skin of Night`) defer to
+/// `BeforeResolution` (shown once there for cycling), while in-play abilities
+/// (`Karsh`) stay hidden at `BeforeResolution` unless aggravated damage is
+/// incoming.
+#[test]
+fn anti_aggravated_hand_card_prompts_at_before_resolution_while_ability_needs_aggravated() {
+    let mut e = Engine::bare(3);
+    let attacker = e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+    e.state.minions[attacker.index()].gained_levels.push("pro");
+    e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+    let karsh_card = (0..zvtes::crypt::CRYPT.len() as u16)
+        .find(|&i| {
+            zvtes::crypt::CRYPT[i as usize].name == "Karsh" && !zvtes::crypt::CRYPT[i as usize].adv
+        })
+        .expect("base Karsh");
+    let karsh = e.add_minion(SeatId(1), karsh_card, 10, false);
+    e.state.minions[karsh.index()].gained_levels.push("obt");
+    e.add_minion(SeatId(2), plain("Brujah", 0), 4, false);
+    e.state.seats[0]
+        .hand
+        .push(find_library("Claws of the Dead"));
+    e.state.seats[1].hand.push(find_library("Skin of Night"));
+
+    let bleed = Choice::TakeAction {
+        minion: attacker,
+        action: ActionKind::Bleed,
+        target: None,
+    };
+    let block = Choice::DeclareBlock { minion: karsh };
+
+    let (mut saw_early, mut saw_normal_br, mut saw_agg_br, mut played_claws) =
+        (false, false, false, false);
+    for _ in 0..120 {
+        let Step::Decision(req) = e.run() else {
+            panic!("game ended early");
+        };
+        if let Some(c) = e.combat() {
+            if req.seat == SeatId(1) {
+                let skin = req.options.iter().position(|o| {
+                    matches!(*o, Choice::Play { card, mode: 0, .. }
+                        if e.virtual_hand(SeatId(1))[card as usize].0 == find_library("Skin of Night"))
+                });
+                let karsh_ab = req.options.iter().position(|o| {
+                    matches!(*o, Choice::UseAbility {
+                        source: AbilitySource::Vampire(v),
+                        ability,
+                        ..
+                    } if v == karsh && AbilitySource::Vampire(v).mode(&e.state, ability).effects.iter().any(|f| matches!(f, Effect::AggravatedAsNormal { .. })))
+                });
+                if c.step == CombatStep::BeforeRange {
+                    let (si, ki) = (skin.expect("Skin of Night"), karsh_ab.expect("Karsh ab"));
+                    assert_eq!(
+                        e.classify_option(&req, si),
+                        OptionRelevance::Noise(NoiseReason::EarlyCombatEffect)
+                    );
+                    assert_eq!(
+                        e.classify_option(&req, ki),
+                        OptionRelevance::Noise(NoiseReason::EarlyCombatEffect)
+                    );
+                    saw_early = true;
+                } else if c.step == CombatStep::BeforeResolution {
+                    let (si, ki) = (skin.expect("Skin of Night"), karsh_ab.expect("Karsh ab"));
+                    if !played_claws {
+                        assert_eq!(
+                            e.classify_option(&req, si),
+                            OptionRelevance::Relevant,
+                            "hand card prompts once at BeforeResolution for cycling"
+                        );
+                        assert_eq!(
+                            e.classify_option(&req, ki),
+                            OptionRelevance::Noise(NoiseReason::EarlyCombatEffect),
+                            "Karsh ability hidden when no aggravated damage incoming"
+                        );
+                        saw_normal_br = true;
+                    } else {
+                        assert_eq!(e.classify_option(&req, si), OptionRelevance::Relevant);
+                        assert_eq!(
+                            e.classify_option(&req, ki),
+                            OptionRelevance::Relevant,
+                            "Karsh ability relevant once Claws makes strike aggravated"
+                        );
+                        saw_agg_br = true;
+                        break;
+                    }
+                }
+            }
+            if req.seat == SeatId(0)
+                && c.step == CombatStep::BeforeResolution
+                && saw_normal_br
+                && !played_claws
+            {
+                if let Some(ci) = req.options.iter().position(|o| {
+                    matches!(*o, Choice::Play { card, .. }
+                        if e.virtual_hand(SeatId(0))[card as usize].0 == find_library("Claws of the Dead"))
+                }) {
+                    played_claws = true;
+                    e.choose(ci);
+                    continue;
+                }
+            }
+        }
+        let pick = req
+            .options
+            .iter()
+            .position(|o| *o == bleed)
+            .or_else(|| req.options.iter().position(|o| *o == block))
+            .or_else(|| req.options.iter().position(|o| *o == Choice::HandStrike))
+            .or_else(|| req.options.iter().position(|o| *o == Choice::Pass))
+            .unwrap_or(0);
+        e.choose(pick);
+    }
+    assert!(saw_early && saw_normal_br && saw_agg_br);
+}
+
+/// `ReactionUnlockAttempt` (`Second Tradition: Domain`) stays `Relevant` at the
+/// seat's `block_moment` even when action stealth is unreachable, so the player
+/// can still unlock or cycle it.
+#[test]
+fn reaction_unlock_attempt_stays_relevant_even_when_unreachable() {
+    let mut e = Engine::bare(3);
+    let actor = e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+    e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+    // Seat 1 is prey; Seat 2 is predator (locked base Prince with 2nd Trad).
+    e.add_minion(SeatId(1), plain("Brujah", 0), 4, false);
+    let prince_card = (0..zvtes::crypt::CRYPT.len() as u16)
+        .find(|&i| {
+            zvtes::crypt::CRYPT[i as usize].name == "Marcus Vitel"
+                && !zvtes::crypt::CRYPT[i as usize].adv
+        })
+        .expect("base Marcus Vitel");
+    let prince = e.add_minion(SeatId(2), prince_card, 10, false);
+    e.state.minions[prince.index()].locked = true;
+    e.state.seats[2]
+        .hand
+        .push(find_library("Second Tradition: Domain"));
+    // Raise actor's stealth by +4 so 2nd Trad (+2 intercept) is unreachable.
+    e.state.minions[actor.index()]
+        .timed
+        .push((Lasting::Stealth(4), Expiry::EndOfTurn, SeatId(0)));
+
+    let hunt = Choice::TakeAction {
+        minion: actor,
+        action: ActionKind::Hunt,
+        target: None,
+    };
+    let mut saw_at_moment = false;
+    for _ in 0..80 {
+        let Step::Decision(req) = e.run() else {
+            panic!("game ended early");
+        };
+        if req.seat == SeatId(2) && req.window == WindowLabel::ActionBlock {
+            if let Some(idx) = req.options.iter().position(|o| {
+                matches!(*o, Choice::Play { card, actor: Some(a), .. }
+                    if a == prince && e.virtual_hand(SeatId(2))[card as usize].0 == find_library("Second Tradition: Domain"))
+            }) {
+                assert!(e.block_moment(SeatId(2)));
+                assert!(!e.block_can_reach(SeatId(2), prince));
+                assert_eq!(
+                    e.classify_option(&req, idx),
+                    OptionRelevance::Relevant,
+                    "unreachable ReactionUnlockAttempt stays Relevant at block_moment"
+                );
+                saw_at_moment = true;
+                break;
+            }
+        }
+        let pick = req
+            .options
+            .iter()
+            .position(|o| *o == hunt)
+            .or_else(|| req.options.iter().position(|o| *o == Choice::Pass))
+            .unwrap_or(0);
+        e.choose(pick);
+    }
+    assert!(saw_at_moment);
+}
+
+/// Ability wakes (`Gracetius`) follow wake-moment rules just like card wakes.
+#[test]
+fn ability_wake_follows_wake_moment_rules() {
+    let mut e = Engine::bare(3);
+    let actor = e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+    e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+    e.add_minion(SeatId(1), plain("Brujah", 0), 4, false);
+    let gracetius = e.add_minion(SeatId(2), find_card("Gracetius"), 6, false);
+    e.state.minions[gracetius.index()].locked = true;
+    e.state.seats[2].has_edge = true;
+
+    // Seat 0 bleeds seat 1 (cross-table for seat 2): Gracetius's wake is out of moment.
+    let bleed = Choice::TakeAction {
+        minion: actor,
+        action: ActionKind::Bleed,
+        target: None,
+    };
+    let mut saw_cross = false;
+    for _ in 0..60 {
+        let Step::Decision(req) = e.run() else {
+            panic!("game ended early");
+        };
+        if req.seat == SeatId(2) && req.window == WindowLabel::ActionBlock {
+            let gi = req
+                .options
+                .iter()
+                .position(|o| {
+                    matches!(*o, Choice::UseAbility {
+                        source: AbilitySource::Vampire(v),
+                        ..
+                    } if v == gracetius)
+                })
+                .expect("Gracetius wake offered");
+            assert_eq!(
+                e.classify_option(&req, gi),
+                OptionRelevance::Noise(NoiseReason::OutOfMomentWake)
+            );
+            saw_cross = true;
+            break;
+        }
+        let pick = req
+            .options
+            .iter()
+            .position(|o| *o == bleed)
+            .or_else(|| req.options.iter().position(|o| *o == Choice::Pass))
+            .unwrap_or(0);
+        e.choose(pick);
+    }
+    assert!(saw_cross);
+}
+
+/// 0-torpor `Dragonbound` (`Modifier::TorporPoolBurn`) is classified as
+/// `AutoResolve(ZeroEffectTrigger)` and auto-taken by `Engine::smart_filter`.
+#[test]
+fn dragonbound_zero_torpor_auto_resolves_via_engine_classifier() {
+    for in_torpor in [false, true] {
+        let mut e = Engine::bare(3);
+        let v0 = e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+        e.state.minions[v0.index()].in_torpor = in_torpor;
+        e.add_minion(SeatId(1), plain("Brujah", 0), 4, false);
+        e.add_minion(SeatId(2), plain("Brujah", 0), 4, false);
+        e.state.seats[0].hand.push(find_library("Blood Doll"));
+        let db = CardId(e.state.cards.len() as u32);
+        e.state.cards.push(CardInPlay::entering(
+            find_library("Dragonbound"),
+            CopyId::NONE,
+            SeatId(0),
+            None,
+            0,
+        ));
+        e.state.layers.push(Layer {
+            scope: Scope::InPlay,
+            modifier: Modifier::TorporPoolBurn,
+            source: db,
+        });
+        let mut saw_discard = false;
+        for _ in 0..40 {
+            let Step::Decision(req) = e.run() else {
+                panic!("game ended early");
+            };
+            if req.seat == SeatId(0) && req.window == WindowLabel::DiscardPhase {
+                let idx = req
+                    .options
+                    .iter()
+                    .position(|o| *o == Choice::ResolveRider { card: db.0 })
+                    .expect("Dragonbound offered");
+                if in_torpor {
+                    assert_eq!(e.classify_option(&req, idx), OptionRelevance::Relevant);
+                    assert!(matches!(e.smart_filter(&req), SmartDecision::Ask(_)));
+                } else {
+                    assert_eq!(
+                        e.classify_option(&req, idx),
+                        OptionRelevance::AutoResolve(AutoResolveReason::ZeroEffectTrigger)
+                    );
+                    assert_eq!(e.smart_filter(&req), SmartDecision::AutoTake(idx));
+                }
+                saw_discard = true;
+                break;
+            }
+            let pass = req
+                .options
+                .iter()
+                .position(|o| *o == Choice::Pass)
+                .unwrap_or(0);
+            e.choose(pass);
+        }
+        assert!(saw_discard, "in_torpor={in_torpor}");
+    }
+}
+
+/// `Skin of Night [FOR]` lists both `CombatUntimed` and
+/// `CombatDamagePrevention`; during `CombatPrevention` it must stay `Relevant`
+/// rather than being silenced as `EarlyCombatEffect`.
+#[test]
+fn skin_of_night_superior_stays_relevant_in_combat_prevention() {
+    let mut e = Engine::bare(3);
+    let attacker = e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+    e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+    let defender = e.add_minion(SeatId(1), plain("Brujah", 0), 4, false);
+    e.state.minions[defender.index()]
+        .gained_levels
+        .extend(["for", "for"]);
+    e.add_minion(SeatId(2), plain("Brujah", 0), 4, false);
+    e.state.seats[1].hand.push(find_library("Skin of Night"));
+
+    let bleed = Choice::TakeAction {
+        minion: attacker,
+        action: ActionKind::Bleed,
+        target: None,
+    };
+    let block = Choice::DeclareBlock { minion: defender };
+    let mut saw_prevention = false;
+    for _ in 0..80 {
+        let Step::Decision(req) = e.run() else {
+            panic!("game ended early");
+        };
+        if req.seat == SeatId(1) && req.window == WindowLabel::CombatPrevention {
+            let idx = req
+                .options
+                .iter()
+                .position(|o| {
+                    matches!(*o, Choice::Play { card, mode: 1, .. }
+                        if e.virtual_hand(SeatId(1))[card as usize].0 == find_library("Skin of Night"))
+                })
+                .expect("Skin of Night [FOR] offered in CombatPrevention");
+            assert_eq!(e.classify_option(&req, idx), OptionRelevance::Relevant);
+            assert!(
+                matches!(e.smart_filter(&req), SmartDecision::Ask(ref shown) if shown.contains(&idx)),
+                "Skin of Night [FOR] must pause in CombatPrevention"
+            );
+            saw_prevention = true;
+            break;
+        }
+        let pick = req
+            .options
+            .iter()
+            .position(|o| *o == bleed)
+            .or_else(|| req.options.iter().position(|o| *o == block))
+            .or_else(|| req.options.iter().position(|o| *o == Choice::HandStrike))
+            .or_else(|| req.options.iter().position(|o| *o == Choice::Pass))
+            .unwrap_or(0);
+        e.choose(pick);
+    }
+    assert!(saw_prevention);
+}
+
+/// On a short block attempt, `Blanket of Night [OBT]` (only `LockActor` +
+/// `AttemptFails`) is hidden as `UnmatchedAttempt`, while `Crocodile's Tongue`
+/// (`AttemptFailsBarSeat`) stays `Relevant` because it bars the blocking seat.
+#[test]
+fn blanket_of_night_hidden_and_crocodiles_tongue_kept_on_short_attempt() {
+    let mut e = Engine::bare(3);
+    let actor = e.add_minion(SeatId(0), find_card("Arika"), 11, false);
+    e.state.minions[actor.index()].gained_levels.push("aus");
+    let helper = e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+    e.state.minions[helper.index()]
+        .gained_levels
+        .extend(["obt", "obt"]);
+    // Younger blocker so Crocodile's Tongue is legal.
+    let blocker = e.add_minion(SeatId(1), plain("Brujah", 0), 4, false);
+    e.add_minion(SeatId(2), plain("Brujah", 0), 4, false);
+    e.state.seats[0].hand.push(find_library("Blanket of Night"));
+    e.state.seats[0]
+        .hand
+        .push(find_library("Crocodile's Tongue"));
+
+    let hunt = Choice::TakeAction {
+        minion: actor,
+        action: ActionKind::Hunt,
+        target: None,
+    };
+    let block = Choice::DeclareBlock { minion: blocker };
+    let mut saw_short = false;
+    for _ in 0..80 {
+        let Step::Decision(req) = e.run() else {
+            panic!("game ended early");
+        };
+        if req.seat == SeatId(0) && req.window == WindowLabel::ActionBlock {
+            if let Some(a) = e.action() {
+                if let ActionState::Attempt(x) = a.state {
+                    assert!(a.intercept_of(&e.state, x) < a.stealth(&e.state));
+                    let blanket = req
+                        .options
+                        .iter()
+                        .position(|o| {
+                            matches!(*o, Choice::Play { card, mode: 1, .. }
+                                if e.virtual_hand(SeatId(0))[card as usize].0 == find_library("Blanket of Night"))
+                        })
+                        .expect("Blanket of Night [OBT] offered");
+                    let croc = req
+                        .options
+                        .iter()
+                        .position(|o| {
+                            matches!(*o, Choice::Play { card, .. }
+                                if e.virtual_hand(SeatId(0))[card as usize].0 == find_library("Crocodile's Tongue"))
+                        })
+                        .expect("Crocodile's Tongue offered");
+                    assert_eq!(
+                        e.classify_option(&req, blanket),
+                        OptionRelevance::Noise(NoiseReason::UnmatchedAttempt)
+                    );
+                    assert_eq!(e.classify_option(&req, croc), OptionRelevance::Relevant);
+                    saw_short = true;
+                    break;
+                }
+            }
+        }
+        let pick = req
+            .options
+            .iter()
+            .position(|o| *o == hunt)
+            .or_else(|| req.options.iter().position(|o| *o == block))
+            .or_else(|| req.options.iter().position(|o| *o == Choice::Pass))
+            .unwrap_or(0);
+        e.choose(pick);
+    }
+    assert!(saw_short);
+}
+
+/// `Blood of Acid [VIC]` reflects landed strike damage back as aggravated in
+/// the same resolution; `Karsh`'s in-play anti-aggravated ability must stay
+/// `Relevant` at `BeforeResolution` once `Blood of Acid [VIC]` is active.
+#[test]
+fn blood_of_acid_makes_karsh_anti_aggravated_relevant() {
+    let mut e = Engine::bare(3);
+    let attacker = e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+    e.state.minions[attacker.index()]
+        .gained_levels
+        .extend(["vic", "vic"]);
+    e.add_minion(SeatId(0), plain("Brujah", 1), 4, false);
+    let karsh_card = (0..zvtes::crypt::CRYPT.len() as u16)
+        .find(|&i| {
+            zvtes::crypt::CRYPT[i as usize].name == "Karsh" && !zvtes::crypt::CRYPT[i as usize].adv
+        })
+        .expect("base Karsh");
+    let karsh = e.add_minion(SeatId(1), karsh_card, 10, false);
+    e.add_minion(SeatId(2), plain("Brujah", 0), 4, false);
+    e.state.seats[0].hand.push(find_library("Blood of Acid"));
+
+    let bleed = Choice::TakeAction {
+        minion: attacker,
+        action: ActionKind::Bleed,
+        target: None,
+    };
+    let block = Choice::DeclareBlock { minion: karsh };
+    let mut played_acid = false;
+    let mut saw_karsh_relevant = false;
+    for _ in 0..100 {
+        let Step::Decision(req) = e.run() else {
+            panic!("game ended early");
+        };
+        if let Some(c) = e.combat() {
+            if req.seat == SeatId(0) && c.step == CombatStep::BeforeStrikes && !played_acid {
+                if let Some(ai) = req.options.iter().position(|o| {
+                    matches!(*o, Choice::Play { card, mode: 1, .. }
+                        if e.virtual_hand(SeatId(0))[card as usize].0 == find_library("Blood of Acid"))
+                }) {
+                    played_acid = true;
+                    e.choose(ai);
+                    continue;
+                }
+            }
+            if req.seat == SeatId(1) && c.step == CombatStep::BeforeResolution && played_acid {
+                let ki = req
+                    .options
+                    .iter()
+                    .position(|o| {
+                        matches!(*o, Choice::UseAbility {
+                            source: AbilitySource::Vampire(v),
+                            ability,
+                            ..
+                        } if v == karsh
+                            && AbilitySource::Vampire(v)
+                                .mode(&e.state, ability)
+                                .effects
+                                .iter()
+                                .any(|f| matches!(f, Effect::AggravatedAsNormal { .. })))
+                    })
+                    .expect("Karsh anti-aggravated ability offered");
+                assert_eq!(
+                    e.classify_option(&req, ki),
+                    OptionRelevance::Relevant,
+                    "Karsh ability must be Relevant against Blood of Acid [VIC]"
+                );
+                saw_karsh_relevant = true;
+                break;
+            }
+        }
+        let pick = req
+            .options
+            .iter()
+            .position(|o| *o == bleed)
+            .or_else(|| req.options.iter().position(|o| *o == block))
+            .or_else(|| req.options.iter().position(|o| *o == Choice::HandStrike))
+            .or_else(|| req.options.iter().position(|o| *o == Choice::Pass))
+            .unwrap_or(0);
+        e.choose(pick);
+    }
+    assert!(played_acid && saw_karsh_relevant);
+}
+
+/// An ally's `UnlockSelf` (`The Vozhd of Szczecin`) unlocks its minion body:
+/// it must be `Relevant` during `ActionBlock` in its controller's
+/// `wake_moment`, and `Noise(OutOfMomentAnyTime)` on a cross-table bleed.
+#[test]
+fn vozhd_of_szczecin_unlock_self_prompts_during_block_moment() {
+    for (owner, expect_relevant) in [(SeatId(1), true), (SeatId(2), false)] {
+        let mut e = Engine::bare(3);
+        let a = e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+        e.add_minion(SeatId(0), plain("Brujah", 1), 4, false);
+        let t = e.add_minion(owner, plain("Tzimisce", 0), 4, false);
+        e.state.cards.push(CardInPlay::entering(
+            find_library("Revenant"),
+            CopyId::NONE,
+            owner,
+            Some(t),
+            0,
+        ));
+        let vozhd = e.add_ally(owner, find_library("Vozhd of Szczecin, The"));
+        request(&mut e); // entry burn elides onto Revenant
+        let id = e.state.minions[vozhd.index()].ally_id().unwrap();
+        e.state.minions[vozhd.index()].locked = true;
+        e.state.minions[t.index()].locked = true;
+        let other = if owner == SeatId(1) {
+            SeatId(2)
+        } else {
+            SeatId(1)
+        };
+        e.add_minion(other, plain("Brujah", 0), 4, false);
+
+        let bleed = Choice::TakeAction {
+            minion: a,
+            action: ActionKind::Bleed,
+            target: None,
+        };
+        let unlock = Choice::UseAbility {
+            source: AbilitySource::Card(id),
+            ability: 2,
+            actor: None,
+            target: Target::Minion(t),
+        };
+        let mut saw = false;
+        for _ in 0..60 {
+            let Step::Decision(req) = e.run() else {
+                panic!("game ended early");
+            };
+            if req.seat == owner && req.window == WindowLabel::ActionBlock {
+                let idx = req
+                    .options
+                    .iter()
+                    .position(|o| *o == unlock)
+                    .expect("Vozhd unlock offered");
+                if expect_relevant {
+                    assert_eq!(e.classify_option(&req, idx), OptionRelevance::Relevant);
+                } else {
+                    assert_eq!(
+                        e.classify_option(&req, idx),
+                        OptionRelevance::Noise(NoiseReason::OutOfMomentAnyTime)
+                    );
+                }
+                saw = true;
+                break;
+            }
+            let pick = req
+                .options
+                .iter()
+                .position(|o| *o == bleed)
+                .or_else(|| req.options.iter().position(|o| *o == Choice::Pass))
+                .unwrap_or(0);
+            e.choose(pick);
+        }
+        assert!(saw, "owner={owner:?}");
+    }
+}
+
+/// When pre-range aggravated damage is staged (`Dawn Operation` + `Outside the
+/// Hourglass [TEM]`, `ANK 20220114`), anti-aggravated options (`Skin of Night`,
+/// `Karsh`) must stay `Relevant` during `CombatBeforeRange` before that damage
+/// lands.
+#[test]
+fn pre_range_aggravated_keeps_anti_aggravated_relevant_in_before_range() {
+    let mut e = Engine::bare(3);
+    let attacker = e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+    e.state.minions[attacker.index()]
+        .gained_levels
+        .extend(["for", "tem", "tem"]);
+    e.add_minion(SeatId(0), plain("Brujah", 1), 4, false);
+    let karsh_card = (0..zvtes::crypt::CRYPT.len() as u16)
+        .find(|&i| {
+            zvtes::crypt::CRYPT[i as usize].name == "Karsh" && !zvtes::crypt::CRYPT[i as usize].adv
+        })
+        .expect("base Karsh");
+    let karsh = e.add_minion(SeatId(1), karsh_card, 10, false);
+    e.state.minions[karsh.index()].gained_levels.push("obt");
+    e.add_minion(SeatId(2), plain("Brujah", 0), 4, false);
+    e.state.seats[0].hand.push(find_library("Dawn Operation"));
+    e.state.seats[0]
+        .hand
+        .push(find_library("Outside the Hourglass"));
+    e.state.seats[1].hand.push(find_library("Skin of Night"));
+
+    let bleed = Choice::TakeAction {
+        minion: attacker,
+        action: ActionKind::Bleed,
+        target: None,
+    };
+    let block = Choice::DeclareBlock { minion: karsh };
+    let (mut played_dawn, mut played_hourglass, mut saw_after_hourglass) = (false, false, false);
+    for _ in 0..100 {
+        let Step::Decision(req) = e.run() else {
+            panic!("game ended early");
+        };
+        if req.seat == SeatId(0) && !played_dawn {
+            if let Some(di) = req.options.iter().position(|o| {
+                matches!(*o, Choice::Play { card, .. }
+                    if e.virtual_hand(SeatId(0))[card as usize].0 == find_library("Dawn Operation"))
+            }) {
+                played_dawn = true;
+                e.choose(di);
+                continue;
+            }
+        }
+        if let Some(c) = e.combat() {
+            if req.seat == SeatId(0) && c.step == CombatStep::BeforeRange && !played_hourglass {
+                if let Some(ci) = req.options.iter().position(|o| {
+                    matches!(*o, Choice::Play { card, mode: 3, .. }
+                        if e.virtual_hand(SeatId(0))[card as usize].0 == find_library("Outside the Hourglass"))
+                }) {
+                    played_hourglass = true;
+                    e.choose(ci);
+                    continue;
+                }
+            }
+            if req.seat == SeatId(1) && c.step == CombatStep::BeforeRange && played_hourglass {
+                let skin = req
+                    .options
+                    .iter()
+                    .position(|o| {
+                        matches!(*o, Choice::Play { card, mode: 0, .. }
+                            if e.virtual_hand(SeatId(1))[card as usize].0 == find_library("Skin of Night"))
+                    })
+                    .expect("Skin of Night [obt] offered");
+                let karsh_ab = req
+                    .options
+                    .iter()
+                    .position(|o| {
+                        matches!(*o, Choice::UseAbility {
+                            source: AbilitySource::Vampire(v),
+                            ability,
+                            ..
+                        } if v == karsh
+                            && AbilitySource::Vampire(v)
+                                .mode(&e.state, ability)
+                                .effects
+                                .iter()
+                                .any(|f| matches!(f, Effect::AggravatedAsNormal { .. })))
+                    })
+                    .expect("Karsh ability offered");
+                assert_eq!(e.classify_option(&req, skin), OptionRelevance::Relevant);
+                assert_eq!(e.classify_option(&req, karsh_ab), OptionRelevance::Relevant);
+                saw_after_hourglass = true;
+                break;
+            }
+        }
+        let pick = req
+            .options
+            .iter()
+            .position(|o| *o == bleed)
+            .or_else(|| req.options.iter().position(|o| *o == block))
+            .or_else(|| req.options.iter().position(|o| *o == Choice::Pass))
+            .unwrap_or(0);
+        e.choose(pick);
+    }
+    assert!(played_dawn && played_hourglass && saw_after_hourglass);
+}
+
+/// `Dawn Operation` + `Weather Control` alone (with no `pre_range` damage
+/// staged) still deals pre-range aggravated weather damage to vampires, so
+/// anti-aggravated options (`Skin of Night`, `Karsh`) stay `Relevant` in
+/// `CombatBeforeRange`.
+#[test]
+fn pre_range_weather_under_dawn_operation_keeps_anti_aggravated_relevant() {
+    let mut e = Engine::bare(3);
+    let attacker = e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+    e.state.minions[attacker.index()]
+        .gained_levels
+        .extend(["for", "tha"]);
+    e.add_minion(SeatId(0), plain("Brujah", 1), 4, false);
+    let karsh_card = (0..zvtes::crypt::CRYPT.len() as u16)
+        .find(|&i| {
+            zvtes::crypt::CRYPT[i as usize].name == "Karsh" && !zvtes::crypt::CRYPT[i as usize].adv
+        })
+        .expect("base Karsh");
+    let karsh = e.add_minion(SeatId(1), karsh_card, 10, false);
+    e.state.minions[karsh.index()].gained_levels.push("obt");
+    e.add_minion(SeatId(2), plain("Brujah", 0), 4, false);
+    e.state.seats[0].hand.push(find_library("Dawn Operation"));
+    e.state.seats[0].hand.push(find_library("Weather Control"));
+    e.state.seats[1].hand.push(find_library("Skin of Night"));
+
+    let bleed = Choice::TakeAction {
+        minion: attacker,
+        action: ActionKind::Bleed,
+        target: None,
+    };
+    let block = Choice::DeclareBlock { minion: karsh };
+    let (mut played_dawn, mut played_weather, mut saw_after_weather) = (false, false, false);
+    for _ in 0..100 {
+        let Step::Decision(req) = e.run() else {
+            panic!("game ended early");
+        };
+        if req.seat == SeatId(0) && !played_dawn {
+            if let Some(di) = req.options.iter().position(|o| {
+                matches!(*o, Choice::Play { card, .. }
+                    if e.virtual_hand(SeatId(0))[card as usize].0 == find_library("Dawn Operation"))
+            }) {
+                played_dawn = true;
+                e.choose(di);
+                continue;
+            }
+        }
+        if let Some(c) = e.combat() {
+            if req.seat == SeatId(0) && c.step == CombatStep::BeforeRange && !played_weather {
+                if let Some(wi) = req.options.iter().position(|o| {
+                    matches!(*o, Choice::Play { card, mode: 0, .. }
+                        if e.virtual_hand(SeatId(0))[card as usize].0 == find_library("Weather Control"))
+                }) {
+                    played_weather = true;
+                    e.choose(wi);
+                    continue;
+                }
+            }
+            if req.seat == SeatId(1) && c.step == CombatStep::BeforeRange && played_weather {
+                let skin = req
+                    .options
+                    .iter()
+                    .position(|o| {
+                        matches!(*o, Choice::Play { card, mode: 0, .. }
+                            if e.virtual_hand(SeatId(1))[card as usize].0 == find_library("Skin of Night"))
+                    })
+                    .expect("Skin of Night [obt] offered");
+                let karsh_ab = req
+                    .options
+                    .iter()
+                    .position(|o| {
+                        matches!(*o, Choice::UseAbility {
+                            source: AbilitySource::Vampire(v),
+                            ability,
+                            ..
+                        } if v == karsh
+                            && AbilitySource::Vampire(v)
+                                .mode(&e.state, ability)
+                                .effects
+                                .iter()
+                                .any(|f| matches!(f, Effect::AggravatedAsNormal { .. })))
+                    })
+                    .expect("Karsh ability offered");
+                assert_eq!(e.classify_option(&req, skin), OptionRelevance::Relevant);
+                assert_eq!(e.classify_option(&req, karsh_ab), OptionRelevance::Relevant);
+                saw_after_weather = true;
+                break;
+            }
+        }
+        let pick = req
+            .options
+            .iter()
+            .position(|o| *o == bleed)
+            .or_else(|| req.options.iter().position(|o| *o == block))
+            .or_else(|| req.options.iter().position(|o| *o == Choice::Pass))
+            .unwrap_or(0);
+        e.choose(pick);
+    }
+    assert!(played_dawn && played_weather && saw_after_weather);
+}
+
+/// All-turn minion-unlocking `AnyImpulse` abilities (`Shalmath`) must be
+/// `Relevant` during `ActionBlock` in their controller's `wake_moment` and
+/// `Noise(OutOfMomentAnyTime)` on a cross-table bleed.
+#[test]
+fn shalmath_all_turn_unlock_prompts_in_wake_moment() {
+    for (owner, expect_relevant) in [(SeatId(1), true), (SeatId(2), false)] {
+        let mut e = Engine::bare(3);
+        let a = e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+        e.add_minion(SeatId(0), plain("Brujah", 1), 4, false);
+        let shalmath = e.add_minion(owner, find_card("Shalmath"), 10, false);
+        e.state.minions[shalmath.index()].locked = true;
+        let other = if owner == SeatId(1) {
+            SeatId(2)
+        } else {
+            SeatId(1)
+        };
+        e.add_minion(other, plain("Brujah", 0), 4, false);
+
+        let bleed = Choice::TakeAction {
+            minion: a,
+            action: ActionKind::Bleed,
+            target: None,
+        };
+        let unlock = Choice::UseAbility {
+            source: AbilitySource::Vampire(shalmath),
+            ability: 0,
+            actor: None,
+            target: Target::None,
+        };
+        let mut saw = false;
+        for _ in 0..60 {
+            let Step::Decision(req) = e.run() else {
+                panic!("game ended early");
+            };
+            if req.seat == owner && req.window == WindowLabel::ActionBlock {
+                let idx = req
+                    .options
+                    .iter()
+                    .position(|o| *o == unlock)
+                    .expect("Shalmath unlock offered");
+                if expect_relevant {
+                    assert_eq!(e.classify_option(&req, idx), OptionRelevance::Relevant);
+                } else {
+                    assert_eq!(
+                        e.classify_option(&req, idx),
+                        OptionRelevance::Noise(NoiseReason::OutOfMomentAnyTime)
+                    );
+                }
+                saw = true;
+                break;
+            }
+            let pick = req
+                .options
+                .iter()
+                .position(|o| *o == bleed)
+                .or_else(|| req.options.iter().position(|o| *o == Choice::Pass))
+                .unwrap_or(0);
+            e.choose(pick);
+        }
+        assert!(saw, "owner={owner:?}");
+    }
+}
+
+/// In `CardAsPlayed`, holding `Direct Intervention` already in `req.options`
+/// must not make a locked vampire's `On the Qui Vive` look like it enables a
+/// new cancel (`NoiseReason::OutOfMomentWake`).
+#[test]
+fn wake_in_as_played_hidden_when_direct_intervention_already_available() {
+    let mut e = Engine::bare(3);
+    let actor = e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+    e.state.minions[actor.index()].gained_levels.push("dom");
+    e.add_minion(SeatId(0), plain("Brujah", 1), 4, false);
+    let locked_v = e.add_minion(SeatId(1), plain("Brujah", 0), 4, false);
+    e.state.minions[locked_v.index()].locked = true;
+    e.add_minion(SeatId(2), plain("Brujah", 0), 4, false);
+    e.state.seats[0]
+        .hand
+        .push(find_library("Govern the Unaligned"));
+    e.state.seats[1].hand.push(find_library("On the Qui Vive"));
+    e.state.seats[1]
+        .hand
+        .push(find_library("Direct Intervention"));
+
+    let mut saw_as_played = false;
+    for _ in 0..40 {
+        let Step::Decision(req) = e.run() else {
+            panic!("game ended early");
+        };
+        if req.seat == SeatId(1) && req.window == WindowLabel::CardAsPlayed {
+            let wake = req
+                .options
+                .iter()
+                .position(|o| {
+                    matches!(*o, Choice::Play { card, actor: Some(a), .. }
+                        if a == locked_v && e.virtual_hand(SeatId(1))[card as usize].0 == find_library("On the Qui Vive"))
+                })
+                .expect("On the Qui Vive offered");
+            let di = req
+                .options
+                .iter()
+                .position(|o| {
+                    matches!(*o, Choice::Play { card, .. }
+                        if e.virtual_hand(SeatId(1))[card as usize].0 == find_library("Direct Intervention"))
+                })
+                .expect("Direct Intervention offered");
+            assert_eq!(e.classify_option(&req, di), OptionRelevance::Relevant);
+            assert_eq!(
+                e.classify_option(&req, wake),
+                OptionRelevance::Noise(NoiseReason::OutOfMomentWake),
+                "wake that unlocks no new cancel stays OutOfMomentWake"
+            );
+            saw_as_played = true;
+            break;
+        }
+        let govern = req.options.iter().position(|o| {
+            matches!(*o, Choice::Play { card, actor: Some(a), .. }
+                if a == actor && e.virtual_hand(SeatId(0))[card as usize].0 == find_library("Govern the Unaligned"))
+        });
+        let pick = govern
+            .or_else(|| req.options.iter().position(|o| *o == Choice::Pass))
+            .unwrap_or(0);
+        e.choose(pick);
+    }
+    assert!(saw_as_played);
+}

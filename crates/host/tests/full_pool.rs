@@ -356,7 +356,7 @@ fn full_pool_property_sweep() {
         let seed = 90_000 + game_idx as u64;
         let human_seat = game_idx % SEATS;
         let settings = Settings {
-            opportunities: false,
+            prompt_mode: zvtes_api::PromptMode::Smart,
             views: Views::Steps,
             text: false,
             stops: Default::default(),

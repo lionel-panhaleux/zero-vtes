@@ -265,7 +265,7 @@ describe('@krcg/zvtes-client integration', () => {
         // Sending before connect() must throw rather than silently drop.
         const idleSession = client.session(created.game, 'unused')
         assert.throws(
-            () => idleSession.settings({ opportunities: false }),
+            () => idleSession.settings({ prompt_mode: 'smart' }),
             /idle/,
         )
 
@@ -326,7 +326,7 @@ describe('@krcg/zvtes-client integration', () => {
             5000,
         )
         session.settings({
-            opportunities: false,
+            prompt_mode: 'smart',
             stops: { minion_phase: 'stop' },
         })
         const resent = await resentPromise
@@ -527,7 +527,7 @@ describe('@krcg/zvtes-client integration', () => {
         ;(latestSocket as WebSocket).close()
         await enteredReconnecting
         assert.throws(() => auto.send({ type: 'feedback', text: 'nope' }))
-        auto.settings({ opportunities: false })
+        auto.settings({ prompt_mode: 'smart' })
         auto.answer(afterDrop1.decision, afterDrop1.options[0]!.index)
         await reconnected2
         const afterDrop2 = await auto.waitFor(
@@ -717,7 +717,7 @@ describe('@krcg/zvtes-client integration', () => {
 
             // Fresh window: settings (1) + answer (2) + feedback (3 -> rate_limited).
             await new Promise(r => setTimeout(r, 300))
-            session.settings({ opportunities: false })
+            session.settings({ prompt_mode: 'smart' })
             const afterSettings = await session.waitForDecision(5000)
             assert.ok(afterSettings !== null)
             session.answer(
@@ -732,8 +732,8 @@ describe('@krcg/zvtes-client integration', () => {
             await new Promise(r => setTimeout(r, 300))
             const burstDecision = await session.waitForDecision(5000)
             assert.ok(burstDecision !== null)
-            session.settings({ opportunities: true })
-            session.settings({ opportunities: false })
+            session.settings({ prompt_mode: 'all' })
+            session.settings({ prompt_mode: 'smart' })
             session.answer(
                 burstDecision.decision,
                 burstDecision.options[0]!.index,
@@ -757,8 +757,8 @@ describe('@krcg/zvtes-client integration', () => {
             await new Promise(r => setTimeout(r, 300))
             const straddleDecision = await session.waitForDecision(5000)
             assert.ok(straddleDecision !== null)
-            session.settings({ opportunities: true })
-            session.settings({ opportunities: false })
+            session.settings({ prompt_mode: 'all' })
+            session.settings({ prompt_mode: 'smart' })
             const sawAnswerLimit = session.waitFor(
                 m => m.type === 'error' && m.error === 'rate_limited',
                 5000,
@@ -794,7 +794,7 @@ describe('@krcg/zvtes-client integration', () => {
                 afterStraddle.options[0]!.index,
             )
             // Sent right after `answer` while `_decision === null` (off-turn).
-            session.settings({ opportunities: false })
+            session.settings({ prompt_mode: 'smart' })
             const nextDec = await nextDecPromise
 
             await new Promise(r => setTimeout(r, 300))
@@ -803,9 +803,9 @@ describe('@krcg/zvtes-client integration', () => {
                     m.type === 'decision' && m.decision === nextDec.decision,
                 5000,
             )
-            session.settings({ opportunities: true })
+            session.settings({ prompt_mode: 'all' })
             await newerAck
-            session.settings({ opportunities: true })
+            session.settings({ prompt_mode: 'all' })
             const afterSuperseded = await session.feedback('post-settings')
             assert.ok(afterSuperseded >= nextDec.decision)
 
@@ -817,8 +817,8 @@ describe('@krcg/zvtes-client integration', () => {
                 e => e.type === 'settings',
             )
             assert.equal(
-                settingsEntries.at(-1)?.settings.opportunities,
-                true,
+                settingsEntries.at(-1)?.settings.prompt_mode,
+                'all',
                 'superseded off-turn settings must not replay over newer setting',
             )
         } finally {

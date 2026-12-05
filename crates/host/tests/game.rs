@@ -690,7 +690,11 @@ fn a_game_resumed_from_its_record_plays_on_as_it_was() {
                             break;
                         }
                         let settings = Settings {
-                            opportunities: seed.is_multiple_of(2),
+                            prompt_mode: if seed.is_multiple_of(2) {
+                                zvtes_api::PromptMode::All
+                            } else {
+                                zvtes_api::PromptMode::Smart
+                            },
                             ..Settings::default()
                         };
                         let mut g = game(seed, settings);
@@ -725,7 +729,11 @@ fn a_game_resumed_from_its_record_plays_on_as_it_was() {
                                 }
                             } else if rng.below(15) == 0 {
                                 Command::Settings(SettingsPatch {
-                                    opportunities: Some(rng.below(2) == 0),
+                                    prompt_mode: Some(if rng.below(2) == 0 {
+                                        zvtes_api::PromptMode::All
+                                    } else {
+                                        zvtes_api::PromptMode::Smart
+                                    }),
                                     ..SettingsPatch::default()
                                 })
                             } else {
@@ -817,16 +825,16 @@ fn a_game_resumed_from_its_record_plays_on_as_it_was() {
     );
 }
 
-/// An undo to a decision a setting now passes (the opportunities turned
-/// off since it was answered): the record's undo first, its `to` the
-/// decision undone to, the decisions the game took on from it after
-/// (docs/protocol.md §11: the numbers repeat from `to`), so the record
-/// replays and resumes as the game went.
+/// An undo to a decision a setting now passes (`PromptMode::Smart` turned on
+/// since it was answered): the record's undo first, its `to` the decision
+/// undone to, the decisions the game took on from it after (docs/protocol.md
+/// §11: the numbers repeat from `to`), so the record replays and resumes as
+/// the game went.
 #[test]
 fn an_undo_to_a_decision_now_passed_resumes_as_it_was() {
-    let opportunities = |on| {
+    let prompt_mode = |mode| {
         cmd(Command::Settings(SettingsPatch {
-            opportunities: Some(on),
+            prompt_mode: Some(mode),
             ..SettingsPatch::default()
         }))
     };
@@ -866,7 +874,8 @@ fn an_undo_to_a_decision_now_passed_resumes_as_it_was() {
                         if send(&mut g, cmd(answer)).is_none() {
                             break;
                         }
-                        let Some(b) = send(&mut g, opportunities(false)) else {
+                        let Some(b) = send(&mut g, prompt_mode(zvtes_api::PromptMode::Smart))
+                        else {
                             break;
                         };
                         if b.undo && b.decision != d.decision && rng.below(3) == 0 {
@@ -896,7 +905,8 @@ fn an_undo_to_a_decision_now_passed_resumes_as_it_was() {
                                 return;
                             }
                         }
-                        let Some(next_d) = send(&mut g, opportunities(true)) else {
+                        let Some(next_d) = send(&mut g, prompt_mode(zvtes_api::PromptMode::All))
+                        else {
                             break;
                         };
                         d = next_d;

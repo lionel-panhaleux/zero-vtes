@@ -164,8 +164,8 @@ option that is not a pass) has no counterfactual: its elision is the shared
 `apply` itself. Elision is what makes self-play viable (only live choices reach the
 network; credit assignment shortens accordingly). Every legal block attempt
 is offered, one that cannot reach the stealth included (rules-qa 73.8:
-every legal play); the host hides those with the opportunities off
-(docs/engine.md §6.6 Block loop).
+every legal play); `Engine::classify_option` (`NoiseReason::FutileBlock`)
+hides those under `prompt_mode: "smart"` (docs/engine.md §6.6, §6.24).
 
 The human-facing shortcut protocol of the play procedures (binding shortcuts,
 interrupt-and-rewind, "stops") is a client-layer concern on top of the decision
@@ -508,9 +508,9 @@ M3 (0.17 M on the later midgame/5).
   Succubus Club fork is one such client (`docs/platforms/sc.md`).
 - **Human ergonomics layer** (`crates/host`, not in the core): what a
   human needs beyond the decision protocol — undo by log truncation and
-  resimulation, the opportunities a player turns off; the
-  play-procedures document is the spec. `crates/text`: the optional
-  English renderer, over the api only.
+  resimulation, delegating `prompt_mode: "smart"` filtering to
+  `Engine::smart_filter`; the play-procedures document is the spec.
+  `crates/text`: the optional English renderer, over the api only.
 - **Bots**: server-side, the network's weights (`.zvp`, `train/export.py`)
   run on CPU by `crates/policy`, the scripted bots beside them.
 

@@ -4,7 +4,27 @@ Every `PROTOCOL_VERSION` of [`docs/protocol.md`](docs/protocol.md), semver
 as its §14 says what a minor and a major are. `GET /version` says which the
 server runs.
 `python3 scripts/schema_compat.py` lists what a schema change adds or
-removes; its `--check` fails a removal without a major version.
+removes; its `--check` enforces a minor bump during alpha `3.x` and a major
+bump once published (`docs/protocol.md` §14).
+
+## 3.4.0
+
+Alpha `3.x` refinement replacing `Settings.opportunities` with
+`Settings.prompt_mode` (first-party clients updated in lockstep; historical
+`1.x`–`3.3` records with `opportunities` still deserialize and replay cleanly):
+
+- `PromptMode` (`all` | `smart`, default `all`), `Settings.prompt_mode`, and
+  `SettingsPatch.prompt_mode` replace `Settings.opportunities` and
+  `SettingsPatch.opportunities`. `prompt_mode: "smart"` delegates all
+  option-relevance classification and zero-effect auto-resolution to the
+  unified engine classifier (`crates/engine/src/relevance.rs`), keeping
+  legitimate cycling opportunities once in their natural window (pure bleed
+  reductions once at `action_blocks_declined`, combat-untimed aggravation and
+  anti-aggravated hand cards once at `combat_before_resolution`,
+  `ReactionUnlockAttempt` at `block_moment`, and side-effect block denials on
+  short attempts).
+- Lockstep update of `../succubus-club` (`opportunities: false` →
+  `prompt_mode: "smart"`) is required before deploying `3.4.0` to production.
 
 ## 3.3.0
 

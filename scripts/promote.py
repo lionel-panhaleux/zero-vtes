@@ -48,7 +48,7 @@ FIELDS = {
     "spec": {"client", "seats", "seed", "time_limit"},
     "seat": {"deck", "name", "player"},
     "player": {"type", "profile", "settings"},
-    "settings": {"opportunities", "views", "text"},
+    "settings": {"prompt_mode", "opportunities", "views", "text", "stops"},
     "bot": {"seat", "profile", "kind", "weights", "temperature", "seed", "nudges"},
     "result": {"vp_halves", "winner", "reason", "failure", "turns"},
     "reason": {"type", "seat"},

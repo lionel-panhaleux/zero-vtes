@@ -93,7 +93,9 @@ The re-cut (`engine-game`) gives SC files hooks only: `useEngineMode()` and
 files. It minimizes changes to SC's existing interface: zero modifications to
 global/general layout or section placement, zero edits to SC's native log
 (engine-projected mutations are marked non-cancellable so `LogUndoButton` does
-not appear), smart proposals only (`opportunities: false`, no toggle button),
+not appear), smart proposals only (`prompt_mode: "smart"`, no toggle button;
+note lockstep `../succubus-club` update from `opportunities: false` to
+`prompt_mode: "smart"` required before deploying Protocol `3.4.0`),
 and no debug full-options panel or fork-only features (`EngineReport.vue`,
 Export Replay, `fixedDeal`, `DeckPanel` "Teach the bot" tab, fork GitHub issue
 links). The fork (`zero-vtes-engine`) tests `GameType.Engine` inline (about 25

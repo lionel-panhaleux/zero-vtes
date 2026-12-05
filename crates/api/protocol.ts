@@ -1,6 +1,6 @@
-/* zvtes protocol 3.3.0 (docs/protocol.md): generated from
+/* zvtes protocol 3.4.0 (docs/protocol.md): generated from
  * crates/api/schema.json by scripts/gen_ts.py, do not edit. */
-export const PROTOCOL_VERSION = '3.3.0'
+export const PROTOCOL_VERSION = '3.4.0'
 
 /**
  * Take the seat (the first frame on a connection: the seat's token,
@@ -1913,6 +1913,12 @@ type PlayerExternalAgent = {
 export type Player = PlayerHuman | PlayerBot | PlayerExternalAgent
 
 /**
+ * Interactive prompting policy for a seat (`Settings::prompt_mode`,
+ * docs/protocol.md §8).
+ */
+export type PromptMode = 'all' | 'smart'
+
+/**
  * What a choice an effect asks is for (the engine's interrupt): with
  * `source`, what the decision chooses. Open: a later engine adds more.
  */
@@ -2279,16 +2285,11 @@ export type Sect = 'camarilla' | 'anarch' | 'independent' | 'sabbat' | 'laibon' 
  * the game by `Command::Settings` (docs/protocol.md §8).
  */
 export type Settings = {
-    /**
-     * Asked about every opportunity (true), or only in its moment (false): a
-     * wake outside an action that concerns the seat, a block denial short of
-     * the action's stealth, an any-time ability where nothing else is on offer
-     * are passed over; a decision left with a pass alone passes by itself.
-     */
-    opportunities?: boolean
+    /** Interactive prompting policy (`all` or `smart`, default `all`). */
+    prompt_mode?: PromptMode
     /**
      * Per-window stop / auto-pass overrides: absent windows follow
-     * `opportunities`.
+     * `prompt_mode`.
      */
     stops?: Record<string, StopMode>
     /**
@@ -2306,10 +2307,10 @@ export type Settings = {
 
 /**
  * Some settings to change; the others stay. In `stops`, a `null` value clears
- * that window's override back to the default (`opportunities`).
+ * that window's override back to `prompt_mode`.
  */
 export type SettingsPatch = {
-    opportunities?: boolean | null
+    prompt_mode?: PromptMode | null
     stops?: Record<string, StopMode | null> | null
     text?: boolean | null
     views?: Views | null

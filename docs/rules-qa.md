@@ -70,7 +70,7 @@ Conventions:
 
 **48.6** A minion whose block attempt failed is not re-offered the same attempt while nothing relevant changed (engine loop pruning, not a rule; owner, 2026-10-04).
 
-**48.7** An ability whose only effect is to unlock its own minion (`Rutor's Hand`, `Valerie Diaz`, `Sword of the Archangel`) is not offered while that minion is already unlocked (engine UX exception to `17.4`; owner, 2026-10-04). Abilities with side costs/effects (`Emily Carson`, `Qawiyya el-Ghaduba`, `Watchtower: Four Ride Forth`) stay legal in the engine and may be filtered by smart-pass (`Engine::gains_nothing`; owner, 2026-12-05).
+**48.7** An ability whose only effect is to unlock its own minion (`Rutor's Hand`, `Valerie Diaz`, `Sword of the Archangel`) is not offered while that minion is already unlocked (engine UX exception to `17.4`; owner, 2026-10-04). Abilities with side costs/effects (`Emily Carson`, `Qawiyya el-Ghaduba`, `Watchtower: Four Ride Forth`) stay legal in the engine and are classified as `NoiseReason::NoOp` (`Engine::gains_nothing`, `Engine::classify_option`) under `prompt_mode: "smart"` (owner, 2026-12-05).
 
 **48.8** Rescue cost split (acting vampire, rescued vampire, or split) is chosen at announcement and paid at resolution; each payer pays its share as far as it goes on a cost fizzle (owner, 2026-10-04, 2026-10-20; `ANK 20210124`).
 
@@ -108,7 +108,7 @@ Conventions:
 
 **73.5** `"Burn n blood"` on a card's host burns blood on a vampire and life on an ally (last life burns the ally; `Effect::HostBurnBlood`); as an ability cost, blood costs stay unpayable by allies (`spec §5.5.1`; owner, 2026-10-14).
 
-**73.8** Every legal block attempt is offered by the engine, including attempts that cannot reach stealth (`17.4`); `crates/host` filters unreachable attempts (`Engine::block_can_reach`) when `opportunities` is off (owner, 2026-10-14).
+**73.8** Every legal block attempt is offered by the engine, including attempts that cannot reach stealth (`17.4`); `Engine::classify_option` (`Engine::block_can_reach`) classifies unreachable `DeclareBlock` attempts as `NoiseReason::FutileBlock` for `prompt_mode: "smart"` and `zvtes_policy::reachable_blocks` (owner, 2026-10-14).
 
 **76.24** `Camarilla Vitae Slave`: chosen Discipline stays superior until controller's next master phase, as printed (`spec §2.5.3`), overriding `LSJ 19970224`'s `"unlock phase"` slip (owner, 2026-10-16).
 
@@ -132,7 +132,7 @@ Conventions:
 
 **91.1** Two-seat games (`Format::TwoPlayer`) use the VEKN 2-player variant (in-play crypt contests at 1 pool, same-vampire titles uncontested, 3 then 4 transfers, 40–60 allowed library); larger tables reduced to 2 by ousts keep standard rules (owner, 2026-10-23).
 
-**96.4** A wake carrying no action-dependent effect (`On the Qui Vive`, `Eyes of Argus [AUS]`, `Wake with Evening's Freshness`) is offered in an action card's as-played window (so the woken minion can cancel it) and hidden by `host` when `opportunities` is off unless actionable; a woken minion satisfies `"usable by an unlocked vampire"` for reaction cards only.
+**96.4** A wake carrying no action-dependent effect (`On the Qui Vive`, `Eyes of Argus [AUS]`, `Wake with Evening's Freshness`) is offered in an action card's as-played window (so the woken minion can cancel it) and classified as `NoiseReason::OutOfMomentWake` by `Engine::classify_option` under `prompt_mode: "smart"` unless actionable; a woken minion satisfies `"usable by an unlocked vampire"` for reaction cards only.
 
 ## Batch 104–118 — Sect overrides, Laibon, as-played draws, fizzles, ousts
 

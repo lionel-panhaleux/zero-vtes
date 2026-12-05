@@ -148,7 +148,7 @@ crate::ids::ids!(
     /// docs/protocol.md §8).
     StopMode {
         /// Always pause on this window whenever the seat has a legal decision
-        /// (bypassing `opportunities` filtering).
+        /// (bypassing `prompt_mode: "smart"` filtering).
         Stop,
         /// Automatically pass whenever `Pass` is a legal option in this window
         /// (mandatory windows without `Pass` still prompt).
@@ -156,17 +156,29 @@ crate::ids::ids!(
     }
 );
 
+/// Interactive prompting policy for a seat (`Settings::prompt_mode`,
+/// docs/protocol.md §8).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "snake_case")]
+pub enum PromptMode {
+    /// Ask about every legal decision and every legal option.
+    #[default]
+    All,
+    /// Hide out-of-moment noise and auto-resolve zero-effect triggers while
+    /// keeping legitimate cycling opportunities once in their natural window;
+    /// a decision left with `pass` alone auto-passes.
+    Smart,
+}
+
 /// A seat's preferences (fields left out take their default); changed during
 /// the game by `Command::Settings` (docs/protocol.md §8).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(default)]
 pub struct Settings {
-    /// Asked about every opportunity (true), or only in its moment (false): a
-    /// wake outside an action that concerns the seat, a block denial short of
-    /// the action's stealth, an any-time ability where nothing else is on offer
-    /// are passed over; a decision left with a pass alone passes by itself.
-    pub opportunities: bool,
+    /// Interactive prompting policy (`all` or `smart`, default `all`).
+    pub prompt_mode: PromptMode,
     /// Table views sent on every step (bots' included: a client animating each
     /// move) or only with the seat's decisions and the game's end.
     pub views: Views,
@@ -175,7 +187,7 @@ pub struct Settings {
     /// own.
     pub text: bool,
     /// Per-window stop / auto-pass overrides: absent windows follow
-    /// `opportunities`.
+    /// `prompt_mode`.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub stops: BTreeMap<Window, StopMode>,
 }
@@ -183,7 +195,7 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Settings {
-            opportunities: true,
+            prompt_mode: PromptMode::All,
             views: Views::Decisions,
             text: false,
             stops: BTreeMap::new(),
@@ -200,12 +212,12 @@ pub enum Views {
 }
 
 /// Some settings to change; the others stay. In `stops`, a `null` value clears
-/// that window's override back to the default (`opportunities`).
+/// that window's override back to `prompt_mode`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct SettingsPatch {
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub opportunities: Option<bool>,
+    pub prompt_mode: Option<PromptMode>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub views: Option<Views>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -216,8 +228,8 @@ pub struct SettingsPatch {
 
 impl Settings {
     pub fn apply(&mut self, p: SettingsPatch) {
-        if let Some(o) = p.opportunities {
-            self.opportunities = o;
+        if let Some(m) = p.prompt_mode {
+            self.prompt_mode = m;
         }
         if let Some(v) = p.views {
             self.views = v;

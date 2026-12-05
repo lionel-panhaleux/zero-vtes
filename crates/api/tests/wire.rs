@@ -110,9 +110,9 @@ fn commands_read_from_json() {
             Command::Undo { decision: 12 },
         ),
         (
-            json!({"type": "settings", "opportunities": false}),
+            json!({"type": "settings", "prompt_mode": "smart"}),
             Command::Settings(SettingsPatch {
-                opportunities: Some(false),
+                prompt_mode: Some(PromptMode::Smart),
                 views: None,
                 text: None,
                 stops: None,
@@ -305,15 +305,18 @@ fn a_spec_defaults_a_human_seat_settings() {
         }
     );
     let partial: Settings = serde_json::from_value(json!({"text": true})).unwrap();
-    assert!(partial.text && partial.opportunities);
+    assert!(partial.text && partial.prompt_mode == PromptMode::All);
+    // Legacy 1.x–3.3 records with `opportunities` still deserialize cleanly.
+    let legacy: Settings = serde_json::from_value(json!({"opportunities": false})).unwrap();
+    assert_eq!(legacy.prompt_mode, PromptMode::All);
     let mut s = Settings::default();
     s.apply(SettingsPatch {
-        opportunities: Some(false),
+        prompt_mode: Some(PromptMode::Smart),
         views: None,
         text: None,
         stops: Some([(Window::CardAsPlayed, Some(StopMode::AutoPass))].into()),
     });
-    assert!(!s.opportunities && !s.text);
+    assert!(s.prompt_mode == PromptMode::Smart && !s.text);
     assert_eq!(
         s.stops.get(&Window::CardAsPlayed),
         Some(&StopMode::AutoPass)

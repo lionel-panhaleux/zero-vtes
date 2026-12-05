@@ -36,15 +36,15 @@ pub use message::{
 pub use option::{ChoiceKey, OptionView};
 pub use record::GameRecord;
 pub use spec::{
-    format_seed, parse_seed, DeckList, GameSpec, Player, SeatSpec, Settings, SettingsPatch,
-    StopMode,
+    format_seed, parse_seed, DeckList, GameSpec, Player, PromptMode, SeatSpec, Settings,
+    SettingsPatch, StopMode,
 };
 pub use taught::{DeckMeasure, DecksMeasure, TaughtDeck, TaughtDecks};
 pub use view::TableView;
 
 /// The protocol's version (semver): a client checks the major in
 /// [`Joined::protocol`].
-pub const PROTOCOL_VERSION: &str = "3.3.0";
+pub const PROTOCOL_VERSION: &str = "3.4.0";
 
 /// The largest 53-bit bot sampling seed, 2^53 − 1: the most a JSON number
 /// holds exactly (`BotRecord::seed`).

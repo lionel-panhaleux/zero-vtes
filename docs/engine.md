@@ -353,7 +353,7 @@ export_defs -- --check` plus `tests/export.rs` validating every `LIBRARY` and
 - Conditions are read live, never snapshotted (`principles.md`): no
   test can see a snapshot that nothing changes yet.
 - Third-party intercept and stealth strips must be counted by
-  `block_can_reach` (§6.6), or the host's opportunities filter hides a live
+  `block_can_reach` (§6.6), or `Engine::classify_option` (§6.24) hides a live
   attempt (the engine offers it) and the network bots never make it, in
   training and on the server alike (`zvtes_policy::reachable_blocks`): no
   game would show the loss. It also stands for the pruning of the
@@ -437,7 +437,7 @@ Applies to every crate and script. Code comments are limited to:
 - (b) ruling citations on the code they justify. Official Rules Director
   rulings (`LSJ`/`ANK`/`PIB`/`RTR`, including general-principle rulings
   applied across cards such as `ANK 20250121` on `Dragonbound` in
-  `crates/host/src/session.rs`) and `vtes-advanced-rules` § outrank
+  `crates/engine/src/relevance.rs`) and `vtes-advanced-rules` § outrank
   `rules-qa`: cite the RD ruling or spec § first whenever one governs, and
   `rules-qa N.M` only for owner rulings on genuinely unsettled points;
 - (c) a one-line "why" (non-local trap) where the code cannot say it.
@@ -517,17 +517,19 @@ not here; grep those directories to find card tenants of a primitive.
 `crates/engine/src`: `game.rs` (`Engine`, `Flow`, run loop, turn structure,
 `public_choice`), `window.rs` (`Rotation<Ordered>`, `Rotation<Polling>`),
 `decision.rs` (`Choice`, `WindowLabel`, `ActionKind`), `state.rs` (`GameState`,
-`Seat`, `Minion`, `CardInPlay`, `Layer`, `Timed`), `rng.rs` (`GameRng`),
-`snapshot.rs` (`TurnSnapshot`), `copies.rs` (`CopyId`, `census`), `contests.rs`,
-`influence.rs`, `referendum.rs`, `ousting.rs`, `decks.rs`, `cards/` (`vocab.rs`,
-`effect.rs`, `requirement.rs`, `modifier.rs`, `families.rs`, `slots.rs`,
-`eval.rs`, `query.rs`, `defs/`, `vampires/`), `plays/` (`mod.rs`, `replace.rs`,
-`options.rs`, `announce.rs`, `effects.rs`, `abilities.rs`, `riders.rs`),
-`actions/` (`mod.rs`, `ctx.rs`, `declare.rs`, `blocking.rs`, `effects.rs`,
-`resolve.rs`, `outcomes.rs`, `options.rs`), `combat/` (`mod.rs`, `side.rs`,
-`ctx.rs`, `flow.rs`, `strikes.rs`, `close.rs`, `effects.rs`), `draws/`
-(`mod.rs`, `interrupt.rs`, `settle.rs`, `request.rs`, `apply.rs`, `search.rs`),
-plus generated `crypt.rs`, `library.rs`, and `twda.rs`.
+`Seat`, `Minion`, `CardInPlay`, `Layer`, `Timed`), `relevance.rs`
+(`OptionRelevance`, `NoiseReason`, `AutoResolveReason`, `SmartDecision`),
+`rng.rs` (`GameRng`), `snapshot.rs` (`TurnSnapshot`), `copies.rs` (`CopyId`,
+`census`), `contests.rs`, `influence.rs`, `referendum.rs`, `ousting.rs`,
+`decks.rs`, `cards/` (`vocab.rs`, `effect.rs`, `requirement.rs`, `modifier.rs`,
+`families.rs`, `slots.rs`, `eval.rs`, `query.rs`, `defs/`, `vampires/`),
+`plays/` (`mod.rs`, `replace.rs`, `options.rs`, `announce.rs`, `effects.rs`,
+`abilities.rs`, `riders.rs`), `actions/` (`mod.rs`, `ctx.rs`, `declare.rs`,
+`blocking.rs`, `effects.rs`, `resolve.rs`, `outcomes.rs`, `options.rs`),
+`combat/` (`mod.rs`, `side.rs`, `ctx.rs`, `flow.rs`, `strikes.rs`, `close.rs`,
+`effects.rs`), `draws/` (`mod.rs`, `interrupt.rs`, `settle.rs`, `request.rs`,
+`apply.rs`, `search.rs`), plus generated `crypt.rs`, `library.rs`, and
+`twda.rs`.
 
 ### 6.2 Run loop and interrupts
 
@@ -615,8 +617,8 @@ plus generated `crypt.rs`, `library.rs`, and `twda.rs`.
   both at offer time and against an ongoing attempt after action effects).
 - Engine offers every legal block attempt including futile ones (rules-qa 73.8);
   `Engine::block_can_reach` computes reachability (counting third-party
-  intercept and stealth strips) for `crates/host` `opportunities` filtering and
-  pre-`73.8` replay.
+  intercept and stealth strips) for `Engine::classify_option` (§6.24),
+  `zvtes_policy::reachable_blocks`, and pre-`73.8` replay.
 - Passing on a short attempt declines further blocks once the rest of the table
   passes without helping it reach stealth (rules-qa 48.3, 82.1); failed
   attempts are not re-offered unchanged (rules-qa 48.6).
@@ -843,3 +845,48 @@ CryptAlly}`.
   stays zero-dep) captures full state at Turn Unlock boundaries
   (`Engine::enable_checkpoints`, `take_checkpoints`, `from_snapshot`) with
   `#[serde(default)]` for forward-compatible replay recovery.
+
+### 6.24 Option relevance and smart-pass
+
+`relevance.rs`: `OptionRelevance`, `NoiseReason`, `AutoResolveReason`,
+`SmartDecision`, `Engine::classify_option`, `Engine::smart_filter`.
+
+- The engine still offers every legal move (`rules-qa 17.4`), and classifies
+  each option in a `DecisionRequest` into `Relevant`, `Noise(NoiseReason)`, or
+  `AutoResolve(AutoResolveReason)` so `crates/host` (`prompt_mode: "smart"`)
+  and `crates/policy` (`reachable_blocks`) share one source of truth (optional
+  bot chores stay separate in `crates/policy/src/chores.rs` so humans can still
+  forget them).
+- `NoiseReason` variants: `NoOp` (`Engine::gains_nothing` and 0-bleed ability
+  reductions), `FutileBlock` (`DeclareBlock` failing `block_can_reach`,
+  `rules-qa 73.8`), `OutOfMomentWake` (card and ability wakes outside
+  `wake_moment` / `wake_cancels` / `wake_plays_in_referendum` /
+  `wake_plays_after` probing with an empty library so replacement draws never
+  leak hidden cards, `ReactionUnlock` outside `wake_moment`, and
+  `ReactionUnlockAttempt` outside `block_moment` while keeping unreachable
+  `ReactionUnlockAttempt` hand cards relevant for cycling/unlocking),
+  `OutOfMomentAnyTime` (`Window::AnyImpulse` abilities and plays outside their
+  natural moments — predator's `Discard` `PhaseImpulse` for unlimited
+  self-locking recurring resources, own `UnlockAbilities` for draw/hand-size or
+  cycling, own `MinionPhase`/`MasterPhase` for phase-scoped or unlock options,
+  action windows for `ActionUnderway` or minion-unlocking options in
+  `wake_moment` — kept whenever another option pauses), `UnneededDenial` (pure
+  `AttemptingIntercept(<0)` while `intercept < stealth`, exempting side-effect
+  denials such as `Command` / `Siren's Lure`; stealth reduction once blocks are
+  declined, outside `block_moment` while open, or during an attempt already
+  meeting stealth), `UnmatchedAttempt` (acting-seat options during a short block
+  attempt except side-effect denials, `rules-qa 82.1`), `EarlyBleedReduction`
+  (pure bleed reduction before `ActionBlocksDeclined`, keeping hand cards
+  relevant once at `ActionBlocksDeclined` even at 0 bleed for cycling), and
+  `EarlyCombatEffect` (`CombatUntimed` / `CombatBeforeResolution` aggravation
+  and anti-aggravated options before `CombatStep::BeforeResolution` — keeping
+  anti-aggravated options relevant in `BeforeRange` when pre-range aggravated
+  damage is staged via `CombatCtx::side_takes_pre_range_aggravated` — showing
+  hand cards once at `BeforeResolution` for cycling and in-play anti-aggravated
+  abilities only when aggravated damage is incoming via
+  `CombatCtx::side_takes_aggravated`).
+- `AutoResolveReason::ZeroEffectTrigger`: mandatory `Modifier::TorporPoolBurn`
+  (`Dragonbound`) in `DiscardPhase` when the seat controls 0 vampires in torpor
+  (`spec §1.1.2`; `rules-qa 17.4`). `Engine::smart_filter` returns
+  `SmartDecision::AutoTake` on an `AutoResolve` trigger or when filtering leaves
+  `Choice::Pass` alone, and `SmartDecision::Ask(shown)` otherwise.

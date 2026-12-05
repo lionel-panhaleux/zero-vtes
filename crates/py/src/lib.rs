@@ -18,7 +18,7 @@ use pyo3::prelude::*;
 use pyo3::types::PyDict;
 use rayon::prelude::*;
 use zvtes::agent::{Agent, RandomLegal};
-use zvtes::decision::{Choice, DecisionRequest};
+use zvtes::decision::{Choice, DecisionRequest, WindowLabel};
 use zvtes::decks::Deck;
 use zvtes::game::{Engine, Step};
 use zvtes::library::{CardType, LIBRARY};
@@ -1285,10 +1285,19 @@ fn futile_blocks(
     let mut counts = (0, 0, 0, 0);
     for i in log {
         let Step::Decision(req) = e.run() else { break };
-        let futile = |o: &Choice| matches!(*o, Choice::DeclareBlock { minion } if !e.block_can_reach(req.seat, minion));
-        if req.options.iter().any(futile) {
+        let is_futile = |idx: usize| {
+            req.window == WindowLabel::ActionBlock
+                && matches!(req.options[idx], Choice::DeclareBlock { .. })
+                && matches!(
+                    e.classify_option(&req, idx),
+                    zvtes::relevance::OptionRelevance::Noise(
+                        zvtes::relevance::NoiseReason::FutileBlock
+                    )
+                )
+        };
+        if (0..req.options.len()).any(is_futile) {
             counts.0 += 1;
-            counts.1 += futile(&req.options[i]) as u32;
+            counts.1 += is_futile(i) as u32;
         }
         if e.futile_blocks(&req) {
             counts.2 += 1;

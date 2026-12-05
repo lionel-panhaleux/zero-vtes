@@ -1,20 +1,20 @@
 //! Stepped session wrapper around `Engine`: tracks who decides next,
-//! filters human opportunities, expands vote/allocation commands, manages
+//! delegates smart-pass filtering, expands vote/allocation commands, manages
 //! undo snapshots, and collects table change facts (`narrate`).
 
 use std::collections::{BTreeMap, HashMap};
 
 use zvtes::copies::{CopyId, Place};
 
-use zvtes::actions::{ActionState, Outcome};
+use zvtes::actions::Outcome;
 use zvtes::agent::Agent;
-use zvtes::cards::{AbilitySource, Effect, ModeDef, Requirement, Target, Terms, Window};
-use zvtes::combat::{CombatNote, Step as CombatStep};
-use zvtes::decision::{ActionKind, Choice, DecisionRequest, WindowLabel, Zone};
-use zvtes::game::{Engine, Phase, Step};
-use zvtes::ids::{MinionId, SeatId};
+use zvtes::combat::CombatNote;
+use zvtes::decision::{Choice, DecisionRequest, WindowLabel, Zone};
+use zvtes::game::{Engine, Step};
+use zvtes::ids::SeatId;
 use zvtes::notes::Note;
 use zvtes::referendum::{Recipient, RefStep};
+use zvtes::relevance::SmartDecision;
 
 use crate::deck::Resolved;
 use crate::narrate::{changes, ActionFact, Fact, Mark, Told};
@@ -74,30 +74,6 @@ pub enum Next {
     Over,
 }
 
-/// An opportunity offered to a seat passing on them (`shown`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Opportunity {
-    /// A wake, in its moment or not.
-    Wake(bool),
-    /// An ability usable at any time.
-    AnyTime,
-    /// Block denial or stealth reduction; `true` while attempt meets
-    /// stealth.
-    Denial(bool),
-    /// Legal no-op (`Engine::gains_nothing`; owner, 2026-10-14;
-    /// rules-qa 17.4).
-    Nothing,
-    /// A block attempt that cannot reach the action's stealth
-    /// (`Engine::block_can_reach`; rules-qa 73.8).
-    Futile,
-    /// The acting Methuselah's options other than the pass while the attempt
-    /// under way is short of the stealth: the blocker's to answer and the
-    /// table's to help (rules-qa 82.1).
-    Unmatched,
-    /// Aggravated hand-damage option (`true` after strikes are chosen).
-    Aggravation(bool),
-}
-
 /// Why an answer is refused.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Refused {
@@ -116,17 +92,17 @@ pub enum Refused {
     Card(Option<u32>),
 }
 
-/// Per-seat opportunity filtering and Window Stop overrides.
+/// Per-seat prompting mode and Window Stop overrides.
 #[derive(Clone, Debug)]
 struct SeatPrefs {
-    opportunities: bool,
+    prompt_mode: zvtes_api::spec::PromptMode,
     stops: BTreeMap<zvtes_api::ids::Window, zvtes_api::spec::StopMode>,
 }
 
 impl Default for SeatPrefs {
     fn default() -> Self {
         SeatPrefs {
-            opportunities: true,
+            prompt_mode: zvtes_api::spec::PromptMode::All,
             stops: BTreeMap::new(),
         }
     }
@@ -146,7 +122,7 @@ pub struct Session {
     /// The order `vote_all` gives, standing once its decision is taken
     /// (after the snapshot: an undo there must not bring it back).
     ordered: Option<(SeatId, bool)>,
-    /// Per-seat opportunity & window-stop preferences (`set_seat_settings`).
+    /// Per-seat prompting mode & window-stop preferences (`set_seat_settings`).
     prefs: Vec<SeatPrefs>,
     /// The decision a human seat was asked, and the options it was shown:
     /// asked again as it was until taken (a settings change applies from
@@ -201,12 +177,6 @@ pub fn deal_legacy(seed: u64, time_limit: Option<u32>, decks: &[Resolved]) -> En
     }
     engine.notes = Some(Vec::new());
     engine
-}
-
-fn wakes(mode: &ModeDef) -> bool {
-    mode.effects
-        .iter()
-        .any(|f| matches!(f, Effect::Wake | Effect::WakeTarget))
 }
 
 impl Session {
@@ -346,25 +316,24 @@ impl Session {
         self.struck
     }
 
-    /// Whether all interactive seats are asked on their opportunities (helper
-    /// for unit tests).
-    pub fn set_opportunities(&mut self, on: bool) {
+    /// Set prompting mode for all interactive seats (helper for unit tests).
+    pub fn set_prompt_mode(&mut self, mode: zvtes_api::spec::PromptMode) {
         for (i, pref) in self.prefs.iter_mut().enumerate() {
             if self.agents[i].is_none() {
-                pref.opportunities = on;
+                pref.prompt_mode = mode;
             }
         }
     }
 
-    /// Update one seat's opportunity filtering and Window Stop overrides.
+    /// Update one seat's prompting mode and Window Stop overrides.
     pub fn set_seat_settings(
         &mut self,
         seat: SeatId,
-        opportunities: bool,
+        prompt_mode: zvtes_api::spec::PromptMode,
         stops: BTreeMap<zvtes_api::ids::Window, zvtes_api::spec::StopMode>,
     ) {
         if let Some(pref) = self.prefs.get_mut(seat.index()) {
-            pref.opportunities = opportunities;
+            pref.prompt_mode = prompt_mode;
             pref.stops = stops;
         }
     }
@@ -553,9 +522,8 @@ impl Session {
                 // legal in this window (mandatory windows without Pass still
                 // prompt).
                 let win = crate::ids::window(req.window);
-                if self.prefs[req.seat.index()].stops.get(&win)
-                    == Some(&zvtes_api::spec::StopMode::AutoPass)
-                {
+                let pref = &self.prefs[req.seat.index()];
+                if pref.stops.get(&win) == Some(&zvtes_api::spec::StopMode::AutoPass) {
                     if let Some(pass) = req.options.iter().position(|c| *c == Choice::Pass) {
                         return Next::Take {
                             index: pass,
@@ -563,30 +531,27 @@ impl Session {
                         };
                     }
                 }
-                // Engine keeps 0-pool Dragonbound legal (ANK 20250121;
-                // spec §1.1.2; rules-qa 17.4).
-                let pref = &self.prefs[req.seat.index()];
-                if !pref.opportunities
+                if !crate::describe::names_any_card(&self.engine)
+                    && pref.prompt_mode == zvtes_api::spec::PromptMode::Smart
                     && pref.stops.get(&win) != Some(&zvtes_api::spec::StopMode::Stop)
                 {
-                    if let Some(index) = self.zero_torpor_dragonbound(&req) {
-                        return Next::Take {
-                            index,
-                            taken: Taken::Passed,
-                        };
+                    match self.engine.smart_filter(&req) {
+                        SmartDecision::AutoTake(index) => {
+                            return Next::Take {
+                                index,
+                                taken: Taken::Passed,
+                            };
+                        }
+                        SmartDecision::Ask(shown) => {
+                            self.asked = Some((self.decision(), shown.clone()));
+                            return Next::Ask {
+                                shown,
+                                undo: self.undo_depth().is_some(),
+                            };
+                        }
                     }
                 }
                 let shown = self.shown(&req);
-                // Only a pass left: the seat passes on the opportunity.
-                if shown.len() < req.options.len()
-                    && shown.len() == 1
-                    && req.options[shown[0]] == Choice::Pass
-                {
-                    return Next::Take {
-                        index: shown[0],
-                        taken: Taken::Passed,
-                    };
-                }
                 self.asked = Some((self.decision(), shown.clone()));
                 Next::Ask {
                     shown,
@@ -828,405 +793,8 @@ impl Session {
         Ok(k)
     }
 
-    /// Option index of `Dragonbound` (`Modifier::TorporPoolBurn`) in
-    /// `DiscardPhase` when the deciding seat controls 0 vampires in torpor.
-    fn zero_torpor_dragonbound(&self, req: &DecisionRequest) -> Option<usize> {
-        if req.window != WindowLabel::DiscardPhase {
-            return None;
-        }
-        let st = &self.engine.state;
-        if st.minions_of(req.seat).any(|m| {
-            let v = &st.minions[m.index()];
-            v.is_vampire() && v.in_torpor
-        }) {
-            return None;
-        }
-        req.options.iter().position(|c| match *c {
-            Choice::ResolveRider { card } => st.layers.iter().any(|l| {
-                l.source == zvtes::state::CardId(card)
-                    && l.modifier == zvtes::cards::Modifier::TorporPoolBurn
-            }),
-            _ => false,
-        })
-    }
-
-    /// Classifies `c` when it is an interactive opportunity (wake,
-    /// `AnyImpulse`, block denial/stealth reduction, legal no-op, futile
-    /// block, unmatched action option, or combat aggravation).
-    fn opportunity(&self, req: &DecisionRequest, c: &Choice) -> Option<Opportunity> {
-        let e = &self.engine;
-        let st = &e.state;
-        // Legal no-op (owner, 2026-10-17: uninteresting cornercase).
-        if e.gains_nothing(req.seat, c) {
-            return Some(Opportunity::Nothing);
-        }
-        if let Some(a) = e.action() {
-            if let ActionState::Attempt(x) = a.state {
-                if req.seat == a.seat
-                    && req.window == WindowLabel::ActionBlock
-                    && *c != Choice::Pass
-                    && a.intercept_of(st, x) < a.stealth(st)
-                {
-                    return Some(Opportunity::Unmatched);
-                }
-            }
-        }
-        match *c {
-            Choice::Play { card, mode, .. } => {
-                let played = e.virtual_hand(req.seat)[card as usize].0;
-                let mode = zvtes::cards::lookup(played).and_then(|d| d.modes.get(mode as usize));
-                let wakes = mode.is_some_and(wakes);
-                // Not as a card is played (owner, 2026-10-12: "more noise
-                // than usefulness") unless the woken minion could then
-                // cancel it (`wake_cancels`).
-                if wakes && req.window == WindowLabel::CardAsPlayed {
-                    return Some(Opportunity::Wake(self.wake_cancels(req, c)));
-                }
-                // Nor in a referendum (owner, 2026-10-19) unless the woken
-                // minion can play a card there (owner, 2026-11-08).
-                if wakes && e.referendum().is_some() {
-                    return Some(Opportunity::Wake(
-                        self.wake_plays_in_referendum(req, c, mode),
-                    ));
-                }
-                // Nor after combat or action resolution unless the woken
-                // minion could then play a card or use an ability there.
-                if wakes
-                    && matches!(
-                        req.window,
-                        WindowLabel::ActionAfterCombat | WindowLabel::ActionAfterResolution
-                    )
-                {
-                    return Some(Opportunity::Wake(self.wake_plays_after(req, c, mode)));
-                }
-                // A reaction's unlock keeps a wake's moments (owner,
-                // 2026-11-04: "much less opportunities, the way we do for
-                // wakes"); never offered as a card is played (rules-qa 2.4).
-                let unlocks = mode.is_some_and(|m| m.windows.contains(&Window::ReactionUnlock));
-                if wakes || unlocks {
-                    return Some(Opportunity::Wake(self.wake_moment(req)));
-                }
-                mode.and_then(|m| {
-                    self.aggravation(m)
-                        .or_else(|| self.denial(m.effects))
-                        .or_else(|| self.stealth_reduction(req, m.effects))
-                })
-            }
-            Choice::UseAbility {
-                source, ability, ..
-            } => {
-                let mode = source.mode(st, ability);
-                if mode.windows.contains(&Window::AnyImpulse) && !self.any_time_moment(req, mode) {
-                    return Some(Opportunity::AnyTime);
-                }
-                self.aggravation(mode)
-                    .or_else(|| self.denial(mode.effects))
-                    .or_else(|| self.stealth_reduction(req, mode.effects))
-            }
-            Choice::DeclareBlock { minion } if !e.block_can_reach(req.seat, minion) => {
-                Some(Opportunity::Futile)
-            }
-            _ => None,
-        }
-    }
-
-    /// True when a wake/unlock is relevant: directed at seat or undirected
-    /// by prey/predator (owner, 2026-10-11), in seat's block moment if
-    /// needed (owner, 2026-10-17), or on a declined bleed (owner, 2026-10-19).
-    fn wake_moment(&self, req: &DecisionRequest) -> bool {
-        let e = &self.engine;
-        let st = &e.state;
-        let Some(a) = e.action() else {
-            return false;
-        };
-        if e.referendum().is_some() {
-            return false;
-        }
-        let relevant = match a.directed_seat(st) {
-            Some(target) => target == req.seat,
-            None => a.seat == st.prey(req.seat) || a.seat == st.predator(req.seat),
-        };
-        if !relevant {
-            return false;
-        }
-        match a.state {
-            ActionState::Open => e.block_moment(req.seat),
-            ActionState::Attempt(x) => {
-                e.block_moment(req.seat) && a.intercept_of(st, x) < a.stealth(st)
-            }
-            ActionState::Declined => {
-                a.kind == ActionKind::Bleed && a.directed_seat(st) == Some(req.seat)
-            }
-            _ => false,
-        }
-    }
-
-    fn woken_minion(mode: Option<&ModeDef>, c: &Choice) -> Option<MinionId> {
-        match *c {
-            Choice::Play {
-                target: Target::Minion(m),
-                ..
-            } if mode.is_some_and(|m| m.effects.contains(&Effect::WakeTarget)) => Some(m),
-            Choice::Play { actor, .. } => actor,
-            _ => None,
-        }
-    }
-
-    /// True when wake `c` in `CardAsPlayed` lets the woken minion play a
-    /// cancel card (rules-qa 96.4; owner, 2026-10-25).
-    fn wake_cancels(&self, req: &DecisionRequest, c: &Choice) -> bool {
-        let Some((probe, next)) = self.after_wake(req, c) else {
-            return false;
-        };
-        next.window == WindowLabel::CardAsPlayed
-            && next.options.iter().any(|o| {
-                let Choice::Play { card, mode, .. } = *o else {
-                    return false;
-                };
-                let played = probe.virtual_hand(next.seat)[card as usize].0;
-                zvtes::cards::lookup(played)
-                    .and_then(|d| d.modes.get(mode as usize))
-                    .is_some_and(|m| {
-                        m.effects
-                            .iter()
-                            .any(|f| matches!(f, Effect::CancelPlayed { .. }))
-                    })
-            })
-    }
-
-    /// True when wake `c` in a referendum lets the woken minion play a
-    /// non-wake card there.
-    fn wake_plays_in_referendum(
-        &self,
-        req: &DecisionRequest,
-        c: &Choice,
-        mode: Option<&ModeDef>,
-    ) -> bool {
-        let Some(woken) = Self::woken_minion(mode, c) else {
-            return false;
-        };
-        let Some((probe, next)) = self.after_wake(req, c) else {
-            return false;
-        };
-        probe.referendum().is_some()
-            && next.options.iter().any(|o| match *o {
-                Choice::Play {
-                    card,
-                    mode,
-                    actor: Some(a),
-                    ..
-                } if a == woken => {
-                    let played = probe.virtual_hand(next.seat)[card as usize].0;
-                    zvtes::cards::lookup(played)
-                        .and_then(|d| d.modes.get(mode as usize))
-                        .is_some_and(|m| !wakes(m))
-                }
-                _ => false,
-            })
-    }
-
-    /// True when wake `c` after combat/resolution lets the woken minion
-    /// play a reaction or use a non-untimed ability there.
-    fn wake_plays_after(&self, req: &DecisionRequest, c: &Choice, mode: Option<&ModeDef>) -> bool {
-        let Some(woken) = Self::woken_minion(mode, c) else {
-            return false;
-        };
-        let Some((probe, next)) = self.after_wake(req, c) else {
-            return false;
-        };
-        if next.window != req.window {
-            return false;
-        }
-        let before_hand = self.engine.virtual_hand(req.seat);
-        next.options.iter().any(|o| match *o {
-            Choice::Play {
-                card,
-                mode,
-                actor: Some(a),
-                ..
-            } if a == woken => {
-                let played = probe.virtual_hand(next.seat)[card as usize].0;
-                let already = req.options.iter().any(|p| {
-                    matches!(
-                        *p,
-                        Choice::Play {
-                            card: pc,
-                            mode: pm,
-                            actor: Some(pa),
-                            ..
-                        } if pa == woken && pm == mode && before_hand[pc as usize].0 == played
-                    )
-                });
-                !already
-                    && zvtes::cards::lookup(played)
-                        .and_then(|d| d.modes.get(mode as usize))
-                        .is_some_and(|m| !wakes(m))
-            }
-            Choice::UseAbility {
-                source,
-                ability,
-                actor,
-                ..
-            } if !req.options.contains(o) => {
-                let m = source.mode(&probe.state, ability);
-                !m.windows.contains(&Window::AnyImpulse)
-                    && (actor == Some(woken)
-                        || matches!(source, AbilitySource::Vampire(v) if v == woken)
-                        || matches!(
-                            source,
-                            AbilitySource::Card(id) if probe.state.cards[id.index()].host == Some(woken)
-                        ))
-            }
-            _ => false,
-        })
-    }
-
-    /// The seat's next request once it played the wake `c` and the as-played
-    /// window closed, plus the engine then.
-    fn after_wake(&self, req: &DecisionRequest, c: &Choice) -> Option<(Engine, DecisionRequest)> {
-        let i = req.options.iter().position(|o| o == c)?;
-        // Empty the probing seat's library so replacement draws outside
-        // `CardAsPlayed` (rules-qa 110.1) never leak hidden library cards.
-        let mut probe = self.engine.clone();
-        probe.state.seats[req.seat.index()].library = zvtes::copies::Pile::new();
-        probe.choose(i);
-        for _ in 0..16 {
-            let Step::Decision(asked) = probe.run() else {
-                return None;
-            };
-            if asked.seat == req.seat
-                && (req.window == WindowLabel::CardAsPlayed
-                    || asked.window != WindowLabel::CardAsPlayed)
-            {
-                return Some((probe, asked));
-            }
-            let pass = asked.options.iter().position(|o| *o == Choice::Pass)?;
-            probe.choose(pass);
-        }
-        None
-    }
-
-    /// True (`Denial(true)`) if `effects` deny an attempt currently meeting
-    /// stealth (owner, 2026-10-12: do not offer denials on attempts short
-    /// of stealth); re-offered if the blocker gains intercept.
-    fn denial(&self, effects: &[Effect]) -> Option<Opportunity> {
-        let a = self.engine.action()?;
-        let ActionState::Attempt(x) = a.state else {
-            return None;
-        };
-        let st = &self.engine.state;
-        let denies = effects.iter().any(|f| {
-            matches!(f, Effect::AttemptFails)
-                || matches!(f, Effect::AttemptingIntercept(n) if *n < 0)
-                || matches!(
-                    f,
-                    Effect::AttemptingVampireIntercept(n)
-                        if *n < 0 && st.minions[x.index()].is_vampire()
-                )
-        });
-        denies.then(|| Opportunity::Denial(a.intercept_of(st, x) >= a.stealth(st)))
-    }
-
-    /// Stealth reduction, needed only while blocking may still use it
-    /// (`docs/human-play.md`).
-    fn stealth_reduction(&self, req: &DecisionRequest, effects: &[Effect]) -> Option<Opportunity> {
-        let a = self.engine.action()?;
-        let reduces = effects
-            .iter()
-            .any(|f| matches!(f, Effect::ReduceStealth(_) | Effect::ReduceStealthToZero));
-        if !reduces {
-            return None;
-        }
-        let has_block_rider = effects.iter().any(|f| matches!(f, Effect::IfBlocks(_)));
-        let st = &self.engine.state;
-        let needed = match a.state {
-            ActionState::Open => self.engine.block_moment(req.seat),
-            ActionState::Attempt(x) => has_block_rider || a.intercept_of(st, x) < a.stealth(st),
-            _ => false,
-        };
-        Some(Opportunity::Denial(needed))
-    }
-
-    /// Whether an `AnyImpulse` ability belongs in `req`'s window even with
-    /// opportunities off (owner, 2026-12-03; `docs/human-play.md`).
-    fn any_time_moment(&self, req: &DecisionRequest, mode: &ModeDef) -> bool {
-        let e = &self.engine;
-        let st = &e.state;
-        match req.window {
-            WindowLabel::PhaseImpulse
-                if e.phase() == Phase::Discard && st.active == st.predator(req.seat) =>
-            {
-                let locks_self = mode.effects.contains(&Effect::LockSelf);
-                let limited = mode
-                    .effects
-                    .iter()
-                    .any(|f| matches!(f, Effect::BurnSelfAtCounters(_)));
-                let recurring_value = matches!(mode.terms, Some(Terms::Discard { .. }))
-                    || mode.effects.iter().any(|f| {
-                        matches!(
-                            f,
-                            Effect::BloodToTarget(_)
-                                | Effect::BloodToTargetToStart(_)
-                                | Effect::BloodToUncontrolledTarget(_)
-                                | Effect::AddCounterToTargetCard(_)
-                                | Effect::BurnPreyLibraryTop(_)
-                                | Effect::StoreFromPreyAsh
-                                | Effect::StoreFromOwnAsh
-                                | Effect::DrawThenDiscardDown(_)
-                                | Effect::HandSizeBonusUntilEndOfTurn(_)
-                                | Effect::ReorderTopOfLibrary { .. }
-                        )
-                    });
-                locks_self && !limited && recurring_value
-            }
-            WindowLabel::UnlockAbilities if req.seat == st.active => {
-                matches!(mode.terms, Some(Terms::Discard { .. }))
-                    || mode.effects.iter().any(|f| {
-                        matches!(
-                            f,
-                            Effect::HandSizeBonusUntilEndOfTurn(_)
-                                | Effect::DrawThenDiscardDown(_)
-                                | Effect::ShuffleHandDrawUp
-                        )
-                    })
-            }
-            WindowLabel::MinionPhase => {
-                mode.requires.contains(&Requirement::OwnMinionPhase)
-                    || mode.effects.iter().any(|f| {
-                        matches!(
-                            f,
-                            Effect::UnlockHost | Effect::UnlockActor | Effect::UnlockTarget
-                        )
-                    })
-            }
-            WindowLabel::MasterPhase => mode.requires.contains(&Requirement::InMasterPhase),
-            _ => false,
-        }
-    }
-
-    /// Combat-untimed/before-resolution aggravation abilities are offered
-    /// only after strikes are chosen (`BeforeResolution`; owner,
-    /// 2026-10-18); earlier-window aggravation keeps its own moments.
-    fn aggravation(&self, mode: &ModeDef) -> Option<Opportunity> {
-        let aggravates = mode.effects.iter().any(|f| {
-            matches!(
-                f,
-                Effect::AggravatedHands | Effect::AggravatedHandsThisCombat
-            )
-        });
-        let then = mode
-            .windows
-            .iter()
-            .any(|w| matches!(w, Window::CombatUntimed | Window::CombatBeforeResolution));
-        let c = self.engine.combat()?;
-        (aggravates && then).then_some(Opportunity::Aggravation(
-            c.step == CombatStep::BeforeResolution,
-        ))
-    }
-
-    /// Indices of options shown to a human seat: drops unneeded
-    /// opportunities (keeping `AnyTime` if another option pauses, e.g.
-    /// locking a blocker mid-attempt, spec §3.3; owner, 2026-11-13).
+    /// Indices of options shown to a human seat, delegating smart-pass
+    /// classification to `Engine::smart_filter`.
     pub(crate) fn shown(&self, req: &DecisionRequest) -> Vec<usize> {
         if crate::describe::names_any_card(&self.engine) {
             return vec![0];
@@ -1234,36 +802,14 @@ impl Session {
         let all = (0..req.options.len()).collect::<Vec<_>>();
         let pref = &self.prefs[req.seat.index()];
         let win = crate::ids::window(req.window);
-        if pref.stops.get(&win) == Some(&zvtes_api::spec::StopMode::Stop) || pref.opportunities {
+        if pref.stops.get(&win) == Some(&zvtes_api::spec::StopMode::Stop)
+            || pref.prompt_mode == zvtes_api::spec::PromptMode::All
+        {
             return all;
         }
-        let kinds: Vec<_> = req
-            .options
-            .iter()
-            .map(|c| self.opportunity(req, c))
-            .collect();
-        let mut shown: Vec<usize> = all
-            .iter()
-            .copied()
-            .filter(|&i| {
-                kinds[i] != Some(Opportunity::Wake(false))
-                    && kinds[i] != Some(Opportunity::Denial(false))
-                    && kinds[i] != Some(Opportunity::Nothing)
-                    && kinds[i] != Some(Opportunity::Futile)
-                    && kinds[i] != Some(Opportunity::Unmatched)
-                    && kinds[i] != Some(Opportunity::Aggravation(false))
-            })
-            .collect();
-        let pause = shown
-            .iter()
-            .any(|&i| req.options[i] != Choice::Pass && kinds[i] != Some(Opportunity::AnyTime));
-        if !pause {
-            shown.retain(|&i| kinds[i] != Some(Opportunity::AnyTime));
-        }
-        if shown.is_empty() {
-            all
-        } else {
-            shown
+        match self.engine.smart_filter(req) {
+            SmartDecision::Ask(shown) => shown,
+            SmartDecision::AutoTake(i) => vec![i],
         }
     }
 
@@ -1405,13 +951,17 @@ fn untold_effects(c: &Choice) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use zvtes::actions::ActionState;
     use zvtes::cards::{AbilitySource, Target};
+    use zvtes::combat::Step as CombatStep;
     use zvtes::copies::CopyId;
     use zvtes::decision::{ActionKind, WindowLabel};
     use zvtes::decks::Deck;
+    use zvtes::game::Phase;
     use zvtes::ids::MinionId;
     use zvtes::state::{find_card, find_library, CardId, CardInPlay};
     use zvtes_api::event::EventKind;
+    use zvtes_api::spec::PromptMode;
 
     use super::*;
 
@@ -2056,8 +1606,8 @@ mod tests {
         assert_eq!(order, vec!["begins", "played", "revealed", "paid", "ends"]);
     }
 
-    /// A legal no-op is hidden with the opportunities off, shown with them
-    /// on: Powerbase: Madrid's burn with no counter
+    /// A legal no-op is hidden under `PromptMode::Smart`, shown under
+    /// `PromptMode::All`: Powerbase: Madrid's burn with no counter
     /// (rules-qa 17.4), shown again once the card has a counter.
     #[test]
     fn a_legal_no_op_is_hidden_with_the_opportunities_off() {
@@ -2091,20 +1641,17 @@ mod tests {
             .iter()
             .position(|o| *o == burn)
             .expect("the burn offered");
-        assert!(
-            s.shown(&req).contains(&i),
-            "shown with the opportunities on"
-        );
-        s.set_opportunities(false);
+        assert!(s.shown(&req).contains(&i), "shown under `PromptMode::All`");
+        s.set_prompt_mode(PromptMode::Smart);
         let shown = s.shown(&req);
-        assert!(!shown.contains(&i), "hidden with them off");
+        assert!(!shown.contains(&i), "hidden under `PromptMode::Smart`");
         assert!(shown.len() > 1, "the rest shown: {shown:?}");
         s.engine.state.cards[id.index()].counters = 1;
         assert!(s.shown(&req).contains(&i), "a counter to burn: shown");
     }
 
     /// A block attempt that cannot reach the stealth is offered (rules-qa
-    /// 73.8), hidden with the opportunities off: a hunt (+1 stealth)
+    /// 73.8), hidden under `PromptMode::Smart`: a hunt (+1 stealth)
     /// against a 0-intercept vampire whose Methuselah holds no card; shown
     /// again once an intercept card is in hand, a library to draw from
     /// (rules-qa 73.8).
@@ -2138,13 +1685,10 @@ mod tests {
             .position(|o| *o == block)
             .expect("the attempt offered");
         assert!(!s.engine.block_can_reach(req.seat, z));
-        assert!(
-            s.shown(&req).contains(&i),
-            "shown with the opportunities on"
-        );
-        s.set_opportunities(false);
+        assert!(s.shown(&req).contains(&i), "shown under `PromptMode::All`");
+        s.set_prompt_mode(PromptMode::Smart);
         let shown = s.shown(&req);
-        assert!(!shown.contains(&i), "hidden with them off");
+        assert!(!shown.contains(&i), "hidden under `PromptMode::Smart`");
         assert_eq!(
             shown.iter().map(|&j| req.options[j]).collect::<Vec<_>>(),
             [Choice::Pass]
@@ -2154,10 +1698,10 @@ mod tests {
         s.engine.state.seats[1].library.put(senses, CopyId::NONE);
         assert!(s.shown(&req).contains(&i), "it may reach: shown");
     }
-    /// A wake as an action card is played is shown with the opportunities
-    /// off only when the woken minion could then cancel the card (owner,
-    /// 2026-10-25; rules-qa 96.4): with Rewind Time in hand, not without,
-    /// nor with it the wake's replacement to come.
+    /// A wake as an action card is played is shown under
+    /// `PromptMode::Smart` only when the woken minion could then cancel the
+    /// card (owner, 2026-10-25; rules-qa 96.4): with Rewind Time in hand, not
+    /// without, nor with it the wake's replacement to come.
     #[test]
     fn a_wake_as_a_card_is_played_is_hidden_with_the_opportunities_off_unless_it_cancels() {
         // A V5 vampire with `disc` and no printed text (no more decisions).
@@ -2230,12 +1774,9 @@ mod tests {
                 .expect("On the Qui Vive offered");
             if rewind {
                 let i = req.options.iter().position(|o| *o == wake).unwrap();
-                s.set_opportunities(true);
-                assert!(
-                    s.shown(&req).contains(&i),
-                    "shown with the opportunities on"
-                );
-                s.set_opportunities(false);
+                s.set_prompt_mode(PromptMode::All);
+                assert!(s.shown(&req).contains(&i), "shown under `PromptMode::All`");
+                s.set_prompt_mode(PromptMode::Smart);
                 assert!(s.shown(&req).contains(&i), "the cancel to come: shown");
             } else {
                 hidden_off(&mut s, &req, wake);
@@ -2243,21 +1784,24 @@ mod tests {
         }
     }
 
-    /// Shown with the opportunities on, hidden with them off.
+    /// Shown under `PromptMode::All`, hidden under `PromptMode::Smart`.
     fn hidden_off(s: &mut Session, req: &DecisionRequest, want: Choice) {
         let i = req
             .options
             .iter()
             .position(|o| *o == want)
             .unwrap_or_else(|| panic!("{want:?} offered in {:?}", req.options));
-        s.set_opportunities(true);
-        assert!(s.shown(req).contains(&i), "shown with the opportunities on");
-        s.set_opportunities(false);
-        assert!(!s.shown(req).contains(&i), "hidden with them off");
-        s.set_opportunities(true);
+        s.set_prompt_mode(PromptMode::All);
+        assert!(s.shown(req).contains(&i), "shown under `PromptMode::All`");
+        s.set_prompt_mode(PromptMode::Smart);
+        assert!(
+            !s.shown(req).contains(&i),
+            "hidden under `PromptMode::Smart`"
+        );
+        s.set_prompt_mode(PromptMode::All);
     }
 
-    /// Stealth no attempt needs is hidden with the opportunities off
+    /// Stealth no attempt needs is hidden under `PromptMode::Smart`
     /// (owner, 2026-10-17): Gathii's ability during his bleed, no block
     /// attempt under way.
     #[test]
@@ -2296,7 +1840,7 @@ mod tests {
     }
 
     /// The acting Methuselah's play while the block attempt under way is
-    /// short of the stealth is hidden with the opportunities off (rules-qa
+    /// short of the stealth is hidden under `PromptMode::Smart` (rules-qa
     /// 82.1): Revelation of the Serpent's bleed during Donny's attempt
     /// against Form of the Cobra's stealth.
     #[test]
@@ -2353,7 +1897,7 @@ mod tests {
         hidden_off(&mut s, &req, revelation);
     }
 
-    /// With the opportunities off, `aggravates` (an option of seat 0's
+    /// Under `PromptMode::Smart`, `aggravates` (an option of seat 0's
     /// `vampire`, holding `card`) is hidden from before range on and shown
     /// once the strikes are chosen (owner, 2026-10-18).
     fn aggravation_waits_for_the_strikes(
@@ -2387,13 +1931,13 @@ mod tests {
                 let step = s.engine.combat().expect("in combat").step;
                 steps.push(step);
                 if step == CombatStep::BeforeResolution {
-                    s.set_opportunities(false);
+                    s.set_prompt_mode(PromptMode::Smart);
                     let i = r.options.iter().position(|o| *o == want).unwrap();
                     assert!(
                         s.shown(&r).contains(&i),
                         "shown once the strikes are chosen"
                     );
-                    s.set_opportunities(true);
+                    s.set_prompt_mode(PromptMode::All);
                     break;
                 }
                 hidden_off(&mut s, &r, want);
@@ -2448,10 +1992,10 @@ mod tests {
         wake_waits_for_the_block_moment("Indira", "Deep Ecology", 2);
     }
 
-    /// The predator's locked `vampire` holding `card`, whose `mode` wakes
-    /// or unlocks it: hidden with the opportunities off while the prey's
-    /// attempt at a hunt is under way, shown with them on, and shown in the
-    /// predator's own block moment.
+    /// The predator's locked `vampire` holding `card`, whose `mode` wakes or
+    /// unlocks it: hidden under `PromptMode::Smart` while the prey's attempt
+    /// at a hunt is under way, shown under `PromptMode::All`, and shown in
+    /// the predator's own block moment.
     fn wake_waits_for_the_block_moment(vampire: &str, card: &str, mode: u8) {
         let (mut s, _) = session();
         let mut e = Engine::bare(3);
@@ -2509,7 +2053,7 @@ mod tests {
             .unwrap_or_else(|| panic!("{card} offered in {:?}", req.options));
         hidden_off(&mut s, &req, wake);
         // The prey's attempt fails, the prey declines: the predator's
-        // moment, its wake shown with the opportunities off.
+        // moment, its wake shown under `PromptMode::Smart`.
         let pass = |req: &DecisionRequest| {
             req.options
                 .iter()
@@ -2534,11 +2078,11 @@ mod tests {
             .iter()
             .position(|o| *o == wake)
             .expect("the wake again");
-        s.set_opportunities(false);
+        s.set_prompt_mode(PromptMode::Smart);
         assert!(s.shown(&req).contains(&i), "shown in its moment");
     }
 
-    /// Once blocks are declined, a wake is shown with the opportunities off
+    /// Once blocks are declined, a wake is shown under `PromptMode::Smart`
     /// only on a bleed at the seat, to wake and bounce it (owner,
     /// 2026-10-19): an undirected hunt of its predator's hides it then;
     /// both show it in the seat's block moment.
@@ -2549,8 +2093,8 @@ mod tests {
     }
 
     /// Whether the seat's locked vampire's wake is shown in its predator's
-    /// referendum, the opportunities `on` or off (`None`: never offered),
-    /// the seat holding Delaying Tactics too if `delaying`.
+    /// referendum, `PromptMode::All` or `PromptMode::Smart` (`None`: never
+    /// offered), the seat holding Delaying Tactics too if `delaying`.
     fn referendum_wake_shown(on: bool, delaying: bool) -> Option<bool> {
         let (mut s, _) = session();
         let mut e = Engine::bare(3);
@@ -2575,7 +2119,11 @@ mod tests {
             .put(find_library("Kine Resources Contested"), CopyId::NONE);
         e.notes = Some(Vec::new());
         s.engine = e;
-        s.set_opportunities(on);
+        s.set_prompt_mode(if on {
+            PromptMode::All
+        } else {
+            PromptMode::Smart
+        });
         let wanted = [
             Choice::Play {
                 card: 0,
@@ -2621,13 +2169,14 @@ mod tests {
     }
 
     /// A wake in a referendum that lets no card be played there is hidden
-    /// with the opportunities off (owner, 2026-10-19): shown with them on.
+    /// under `PromptMode::Smart` (owner, 2026-10-19): shown under
+    /// `PromptMode::All`.
     #[test]
     fn a_wake_in_a_referendum_is_hidden_with_the_opportunities_off() {
         assert_eq!(
             referendum_wake_shown(true, false),
             Some(true),
-            "shown with them on"
+            "shown under `PromptMode::All`"
         );
         assert_eq!(
             referendum_wake_shown(false, false),
@@ -2636,7 +2185,7 @@ mod tests {
         );
     }
 
-    /// With the opportunities off, a wake in a referendum is shown when the
+    /// Under `PromptMode::Smart`, a wake in a referendum is shown when the
     /// woken vampire could then play a card there: Delaying Tactics in
     /// hand (owner, 2026-11-08: "wakes to play Delaying Tactics during an
     /// opponent's political action").
@@ -2646,8 +2195,9 @@ mod tests {
     }
 
     /// Seat 0's `action` (a bleed is at seat 1) against seat 1's locked
-    /// vampire holding a wake: whether the wake is shown, opportunities
-    /// off, in seat 1's block moment and once blocks are declined.
+    /// vampire holding a wake: whether the wake is shown,
+    /// `PromptMode::Smart`, in seat 1's block moment and once blocks are
+    /// declined.
     fn wake_shown(action: ActionKind) -> (bool, bool) {
         let (mut s, _) = session();
         let mut e = Engine::bare(3);
@@ -2674,7 +2224,7 @@ mod tests {
             .position(|o| *o == act)
             .expect("the action");
         s.engine.choose(i);
-        s.set_opportunities(false);
+        s.set_prompt_mode(PromptMode::Smart);
         let wake = |req: &DecisionRequest| {
             req.options
                 .iter()
@@ -2881,7 +2431,7 @@ mod tests {
         }
     }
 
-    /// With opportunities off, a wake (`Eyes of Argus` [AUS]) after action
+    /// Under `PromptMode::Smart`, a wake (`Eyes of Argus` [AUS]) after action
     /// resolution is hidden unless the woken vampire can play a reaction there
     /// (`Burnt Offerings` in hand, never from the top of the library).
     #[test]
@@ -2947,7 +2497,7 @@ mod tests {
                 .expect("Eyes of Argus [AUS] offered");
             if in_hand {
                 let i = req.options.iter().position(|o| *o == wake).unwrap();
-                s.set_opportunities(false);
+                s.set_prompt_mode(PromptMode::Smart);
                 assert!(
                     s.shown(&req).contains(&i),
                     "Burnt Offerings in hand: wake shown after resolution"
@@ -2958,7 +2508,7 @@ mod tests {
         }
     }
 
-    /// With opportunities off, stealth reduction (`Screamer`) is hidden once
+    /// Under `PromptMode::Smart`, stealth reduction (`Screamer`) is hidden once
     /// blocks are declined, but shown during a block attempt short of stealth.
     #[test]
     fn stealth_reduction_is_hidden_after_blocks_declined() {
@@ -3010,12 +2560,12 @@ mod tests {
                     Some(ActionState::Attempt(_))
                 ) {
                     let i = req.options.iter().position(|o| *o == reduce).unwrap();
-                    s.set_opportunities(false);
+                    s.set_prompt_mode(PromptMode::Smart);
                     assert!(
                         s.shown(&req).contains(&i),
                         "shown during short block attempt"
                     );
-                    s.set_opportunities(true);
+                    s.set_prompt_mode(PromptMode::All);
                     seen_attempt = true;
                 } else if req.window == WindowLabel::ActionBlocksDeclined {
                     hidden_off(&mut s, &req, reduce);
@@ -3034,7 +2584,7 @@ mod tests {
         assert!(seen_attempt && seen_declined, "both windows observed");
     }
 
-    /// With opportunities off, an unlocked `The Coven` prompts at the end of
+    /// Under `PromptMode::Smart`, an unlocked `The Coven` prompts at the end of
     /// the predator's turn (`PhaseImpulse` closing `Discard`), not during
     /// earlier phases of the predator's turn, not on a non-predator's turn,
     /// and not for non-resource `AnyImpulse` cards (`Sunset Strip, Hollywood`).
@@ -3063,7 +2613,7 @@ mod tests {
             ));
             e.notes = Some(Vec::new());
             s.engine = e;
-            s.set_opportunities(false);
+            s.set_prompt_mode(PromptMode::Smart);
             let target_v = if controller == SeatId(1) { v1 } else { v2 };
             let use_card = Choice::UseAbility {
                 source: AbilitySource::Card(card_id),
@@ -3143,7 +2693,7 @@ mod tests {
         }
     }
 
-    /// With opportunities off, an unlocked `Dreams of the Sphinx` prompts at
+    /// Under `PromptMode::Smart`, an unlocked `Dreams of the Sphinx` prompts at
     /// the controller's own `UnlockAbilities` before `MasterPhase` (not on the
     /// predator's turn), and does not double-prompt in an empty `MasterPhase`
     /// if passed.
@@ -3173,7 +2723,7 @@ mod tests {
             ));
             e.notes = Some(Vec::new());
             s.engine = e;
-            s.set_opportunities(false);
+            s.set_prompt_mode(PromptMode::Smart);
             let use_dreams = Choice::UseAbility {
                 source: AbilitySource::Card(dreams),
                 ability: 0,
@@ -3252,7 +2802,7 @@ mod tests {
         }
     }
 
-    /// With opportunities off, locked `Nakhthorheb`'s unlock ability is
+    /// Under `PromptMode::Smart`, locked `Nakhthorheb`'s unlock ability is
     /// auto-passed after action resolution, then prompts in his controller's
     /// own `MinionPhase` so he can unlock and act again.
     #[test]
@@ -3267,7 +2817,7 @@ mod tests {
         }
         e.notes = Some(Vec::new());
         s.engine = e;
-        s.set_opportunities(false);
+        s.set_prompt_mode(PromptMode::Smart);
         let bleed = Choice::TakeAction {
             minion: nakh,
             action: ActionKind::Bleed,
@@ -3340,9 +2890,9 @@ mod tests {
         assert!(after_res_auto && minion_phase_prompted);
     }
 
-    /// With opportunities off, waking another vampire (`Eyes of Argus` [AUS])
-    /// during the seat's own block attempt is hidden while that attempt
-    /// already meets stealth and shown while it is short of stealth.
+    /// Under `PromptMode::Smart`, waking another vampire (`Eyes of Argus`
+    /// [AUS]) during the seat's own block attempt is hidden while that
+    /// attempt already meets stealth and shown while it is short of stealth.
     #[test]
     fn eyes_of_argus_wake_during_own_attempt_requires_short_stealth() {
         let aus_vamp = (0..zvtes::crypt::CRYPT.len() as u16)
@@ -3402,10 +2952,10 @@ mod tests {
                 .expect("Eyes of Argus [AUS] offered");
             if expect_shown {
                 let i = req.options.iter().position(|o| *o == wake).unwrap();
-                s.set_opportunities(false);
+                s.set_prompt_mode(PromptMode::Smart);
                 assert!(
                     s.shown(&req).contains(&i),
-                    "short attempt: wake shown with opportunities off"
+                    "short attempt: wake shown under `PromptMode::Smart`"
                 );
             } else {
                 hidden_off(&mut s, &req, wake);
@@ -3413,10 +2963,11 @@ mod tests {
         }
     }
 
-    /// With `opportunities: false` (and no explicit `Stop` on `DiscardPhase`),
+    /// With `PromptMode::Smart` (and no explicit `Stop` on `DiscardPhase`),
     /// `Dragonbound` auto-resolves for 0 pool when the active seat controls 0
-    /// vampires in torpor (`spec §1.1.2; rules-qa 17.4`); `opportunities:
-    /// true`, explicit `Stop`, or >=1 vampire in torpor still prompts.
+    /// vampires in torpor (`spec §1.1.2; rules-qa 17.4`);
+    /// `PromptMode::All`, explicit `Stop`, or >=1 vampire in torpor still
+    /// prompts.
     #[test]
     fn dragonbound_zero_torpor_auto_resolves_only_under_smart_pause() {
         let setup = |seat0_torpor: bool| -> (Session, CardId) {
@@ -3459,10 +3010,11 @@ mod tests {
             (s, dragon)
         };
 
-        // 0 torpor + opportunities off: auto-resolves Dragonbound, then prompts
+        // 0 torpor + `PromptMode::Smart`: auto-resolves Dragonbound, then
+        // prompts
         // discard phase with Pass available and no pool burned.
         let (mut s, dragon) = setup(false);
-        s.set_opportunities(false);
+        s.set_prompt_mode(PromptMode::Smart);
         let next = s.advance();
         let req = s.request().expect("discard decision").clone();
         let resolve = Choice::ResolveRider { card: dragon.0 };
@@ -3479,7 +3031,7 @@ mod tests {
                     taken: Taken::Passed
                 } if index == idx
             ),
-            "0-torpor Dragonbound auto-resolves with opportunities off"
+            "0-torpor Dragonbound auto-resolves under `PromptMode::Smart`"
         );
         let pool_before = s.engine.state.seats[0].pool;
         s.take(idx, Taken::Passed);
@@ -3490,20 +3042,20 @@ mod tests {
         assert!(!req.options.contains(&resolve));
         assert_eq!(s.engine.state.seats[0].pool, pool_before);
 
-        // 0 torpor + opportunities on: still prompts manually.
+        // 0 torpor + `PromptMode::All`: still prompts manually.
         let (mut s, dragon) = setup(false);
-        s.set_opportunities(true);
+        s.set_prompt_mode(PromptMode::All);
         assert!(matches!(s.advance(), Next::Ask { .. }));
         let req = s.request().unwrap();
         assert!(req
             .options
             .contains(&Choice::ResolveRider { card: dragon.0 }));
 
-        // 0 torpor + opportunities off + explicit DiscardPhase Stop: prompts.
+        // 0 torpor + `PromptMode::Smart` + explicit DiscardPhase Stop: prompts.
         let (mut s, dragon) = setup(false);
         s.set_seat_settings(
             SeatId(0),
-            false,
+            PromptMode::Smart,
             [(
                 zvtes_api::ids::Window::DiscardPhase,
                 zvtes_api::spec::StopMode::Stop,
@@ -3517,9 +3069,9 @@ mod tests {
             .options
             .contains(&Choice::ResolveRider { card: dragon.0 }));
 
-        // >=1 torpor + opportunities off: still prompts.
+        // >=1 torpor + `PromptMode::Smart`: still prompts.
         let (mut s, dragon) = setup(true);
-        s.set_opportunities(false);
+        s.set_prompt_mode(PromptMode::Smart);
         assert!(matches!(s.advance(), Next::Ask { .. }));
         let req = s.request().unwrap();
         assert!(req

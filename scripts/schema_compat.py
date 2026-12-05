@@ -10,7 +10,7 @@ crates/api/schema.json as a path (`Decision.due`, `Window=master_phase`,
                                            main, HEAD on main): a path
                                            removed (a field renamed is one)
                                            fails unless PROTOCOL_VERSION's
-                                           major moved
+                                           major moved (or minor during alpha 3.x)
 """
 
 import json
@@ -60,9 +60,9 @@ def paths(schema):
     return out
 
 
-def major(lib_rs):
-    version = re.search(r'PROTOCOL_VERSION: &str = "(\d+)\.\d+\.\d+"', lib_rs)
-    return int(version.group(1))
+def semver(lib_rs):
+    version = re.search(r'PROTOCOL_VERSION: &str = "(\d+)\.(\d+)\.(\d+)"', lib_rs)
+    return tuple(int(g) for g in version.groups())
 
 
 def show(ref, path):
@@ -85,10 +85,11 @@ def main(argv):
         )
         old = json.loads(show(base, SCHEMA))
         new = json.load(open(SCHEMA))
-        moved = major(open(LIB).read()) > major(show(base, LIB))
+        old_ver = semver(show(base, LIB))
+        new_ver = semver(open(LIB).read())
     elif len(argv) == 2:
         old, new = (json.load(open(p)) for p in argv)
-        moved = None
+        old_ver = new_ver = None
     else:
         print(__doc__, file=sys.stderr)
         return 2
@@ -98,14 +99,25 @@ def main(argv):
         print(f"- {p}")
     for p in added:
         print(f"+ {p}")
-    if moved is None:
+    if new_ver is None:
         return 0
-    if removed and not moved:
-        print(
-            f"{len(removed)} removed without a major version (docs/protocol.md §14)",
-            file=sys.stderr,
-        )
-        return 1
+    if removed:
+        # Alpha 3.x allows breaking changes on a minor bump while no external
+        # platforms integrate yet (docs/protocol.md §14; WATCH.md).
+        alpha_ok = new_ver[0] == 3 and (new_ver[0] > old_ver[0] or new_ver[1] > old_ver[1])
+        major_moved = new_ver[0] > old_ver[0]
+        if not major_moved and not alpha_ok:
+            need = "minor" if new_ver[0] == 3 else "major"
+            print(
+                f"{len(removed)} removed without a {need} version bump (docs/protocol.md §14)",
+                file=sys.stderr,
+            )
+            return 1
+        if alpha_ok and not major_moved:
+            print(
+                f"# alpha 3.x: {len(removed)} removed with minor bump (docs/protocol.md §14)",
+                file=sys.stderr,
+            )
     print(f"# {len(added)} added, {len(removed)} removed", file=sys.stderr)
     return 0
 

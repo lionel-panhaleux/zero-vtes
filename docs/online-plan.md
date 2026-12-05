@@ -69,8 +69,8 @@ commands stay off their dependencies.
 - **`host`**: options described as keys and effects (`describe.rs`),
   narration as typed events (`narrate.rs`, `events.rs`), views and the
   per-viewer copies (`view.rs`, `numbering.rs`), decks by KRCG id and
-  the catalog (`deck.rs`), the human seat's ergonomics (undo,
-  opportunities, allocations, vote orders: `session.rs`; human-play.md
+  the catalog (`deck.rs`), the human seat's ergonomics (undo, `prompt_mode`
+  delegation, allocations, vote orders: `session.rs`; human-play.md
   "The host's human ergonomics"), Unlock-boundary checkpoints (`checkpoint.rs`,
   base64+gzip JSON over `zero-vtes-engine`'s optional `snapshot` feature),
   records and their reading (`replay.rs`), training starts from records

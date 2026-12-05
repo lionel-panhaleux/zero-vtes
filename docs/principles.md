@@ -36,8 +36,8 @@ localized rules fixes preserve replay trajectories (retaining legacy
 `SplitMix64` only for pre-`2.42.0` record replay).
 
 **Guidance, never an unnatural advantage.** Interfaces may help a player act on
-table objects and filter out-of-moment noise (`opportunities`), but must never
-remind a player of a forgotten trigger, effect, or strategic threat.
+table objects and filter out-of-moment noise (`prompt_mode: "smart"`), but must
+never remind a player of a forgotten trigger, effect, or strategic threat.
 
 ## Rules and cards
 

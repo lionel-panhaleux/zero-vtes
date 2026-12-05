@@ -7,7 +7,7 @@
 use serde_json::{json, Value};
 use zvtes_api::ids::OptionKind;
 use zvtes_api::spec::Views;
-use zvtes_api::{Command, GameSpec, In, Message, Out, Player, SeatSpec, Settings};
+use zvtes_api::{Command, GameSpec, In, Message, Out, Player, PromptMode, SeatSpec, Settings};
 use zvtes_host::{Bots, Clock, Game};
 
 struct NoBots;
@@ -57,7 +57,11 @@ fn game(seed: u32) -> Game {
     let styles = ["aggro_bleed", "wall", "random"];
     let human = seed as usize % 4;
     let settings = Settings {
-        opportunities: !seed.is_multiple_of(3),
+        prompt_mode: if seed.is_multiple_of(3) {
+            PromptMode::Smart
+        } else {
+            PromptMode::All
+        },
         views: if seed.is_multiple_of(2) {
             Views::Steps
         } else {
@@ -351,7 +355,7 @@ fn another_seats_secret_number_is_not_told() {
                                     player: if i == 0 {
                                         Player::Human {
                                             settings: Settings {
-                                                opportunities: true,
+                                                prompt_mode: PromptMode::All,
                                                 views: Views::Decisions,
                                                 text: false,
                                                 stops: Default::default(),
@@ -456,7 +460,7 @@ fn multi_human_external_agent_spectator_and_stops_contract() {
                 deck: decks[0].1.clone(),
                 player: Player::Human {
                     settings: Settings {
-                        opportunities: true,
+                        prompt_mode: PromptMode::All,
                         views: Views::Steps,
                         text: true,
                         stops: stops0,
@@ -468,7 +472,7 @@ fn multi_human_external_agent_spectator_and_stops_contract() {
                 deck: decks[1].1.clone(),
                 player: Player::ExternalAgent {
                     settings: Settings {
-                        opportunities: false,
+                        prompt_mode: PromptMode::Smart,
                         views: Views::Decisions,
                         text: false,
                         stops: BTreeMap::new(),

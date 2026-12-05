@@ -18,7 +18,7 @@ is created by one request, each interactive seat claims its own private
 token once, and each plays over a WebSocket. Every game is recorded,
 anonymously, and kept two years to train and test the engine (§11).
 
-Version **3.3.0**. The types: the models of the [API
+Version **3.4.0**. The types: the models of the [API
 reference](https://engine.krcg.org/docs), also as
 [JSON Schema](https://engine.krcg.org/schema.json) (2020-12) and
 [TypeScript](https://engine.krcg.org/protocol.ts). A zero-dependency
@@ -279,7 +279,7 @@ an `error`).
 | `allocate` | `decision`, `amounts` | an allocation of points answered whole (one amount per `allocation.recipients`) |
 | `vote_all` | `decision`, `favor` | all the votes `votes` counts, one way; holds for the rest of the polling |
 | `undo` | `decision` | take back the seat's previous decision, from the pending `decision` (when `undo` is true); sent twice, undoes once. In a solo game (one interactive seat against bots), takes back up to 64 of its own decisions with every bot decision, vote order (`vote_all`'s) and pass since (the bots answer again as they did); in a multi-human game, only when no other seat or bot acted and nothing hidden was revealed or drawn since; the view as first sent at that decision, the numbers given since never given again (§3) |
-| `settings` | `opportunities`?, `views`?, `text`?, `stops`? | change some settings (§8); allowed at any time (even when not this seat's turn); if this seat has a pending decision, it is sent again |
+| `settings` | `prompt_mode`?, `views`?, `text`?, `stops`? | change some settings (§8); allowed at any time (even when not this seat's turn); if this seat has a pending decision, it is sent again |
 | `leave` | — | end the game, recorded as abandoned (refused with `not_your_turn` if this seat is already ousted while another interactive seat remains) |
 | `feedback` | `text` (1 to 4,000 characters, trimmed) | a problem or a remark, kept in the record at the pending decision (else the last one), also once the game is over; answered `noted` |
 
@@ -626,36 +626,40 @@ Per interactive seat (`human` or `external_agent`), in the spec
 (`player.settings`; fields left out take their default) and changed at
 any time by `settings`:
 
-- `opportunities` (default `true`): `false` hides the options that interrupt
-  play out of their moment — a wake or a reaction's unlock (Deep Ecology,
-  Guard Dogs) outside an action that concerns the seat, a wake as a card is
-  played (unless the woken minion could then cancel that card: Rewind Time,
-  Touch of Clarity; an unlock is never offered then: that window admits
-  wakes and cancels only), or, while blocks are open, outside the seat's own
-  block moment (before the would-be blockers ahead of it declined, after its
-  own decline), or, in the blocks-declined window, on anything but a bleed
-  at the seat (Shadow Sentinel: to wake and bounce it), or in a referendum
-  (unless the woken minion could then play a card there: Delaying Tactics),
-  a block denial short of the action's stealth, the acting seat's options
-  other than the pass while the attempt under way is short of it (the round
-  is the blocker's and the table's), a card or ability making a strike's
-  damage aggravated (Claws of the Dead, Crossbreaker) before the strikes are
-  chosen when it is usable once they are, an any-time ability where nothing
-  else is on offer, an ability that would gain nothing now (legal all the
-  same: burning the counters of a card that has none, votes for a vampire
-  that cannot vote, Gathii's reveal before stealth is needed), a block
-  attempt that cannot reach the action's stealth (every legal attempt is
-  offered: with no intercept to gain, it fails). A decision left with a pass
-  alone passes by itself (`auto_passed`, sent privately to this seat only).
+- `prompt_mode` (`all` or `smart`, default `all`): `smart` hides options that
+  interrupt play out of their moment while keeping legitimate cycling
+  opportunities once in their natural window — wakes and reaction unlocks
+  (`Deep Ecology`, `Guard Dogs`) outside an action that concerns the seat, a
+  wake as a card is played (unless the woken minion can then act there), or
+  while blocks are open outside the seat's own block moment, or in the
+  blocks-declined window on anything but a bleed at the seat, or in a
+  referendum (unless the woken minion can then play a card there), or after
+  resolution (unless the woken minion gains a new play or ability there);
+  pure bleed reductions (`Telepathic Counter`, `Dummy Corporation`) before
+  blocks are declined (hand cards stay offered once at `action_blocks_declined`
+  even at 0 bleed for cycling); pure block denials short of the action's
+  stealth (side-effect denials such as `Command` and `Siren's Lure` stay
+  offered); stealth reductions once blocks are declined, outside the seat's
+  block moment while open, or during an attempt already meeting stealth; the
+  acting seat's options other than `pass` (and side-effect denials) while an
+  attempt under way is short of stealth; combat-untimed aggravation and
+  anti-aggravated options before strikes are chosen (hand cards stay offered
+  once at `combat_before_resolution` for cycling, in-play anti-aggravated
+  abilities only when aggravated damage is incoming); `AnyImpulse` options
+  outside their natural moments when nothing else pauses; legal no-op
+  abilities; and futile `declare_block` attempts that cannot reach stealth.
+  A decision left with `pass` alone — or a zero-effect mandatory trigger
+  (0-torpor `Dragonbound`) — auto-resolves (`auto_passed`, sent privately to
+  this seat only).
 - `stops` (default `{}`): map of `Window` → `StopMode` (`stop` or
-  `auto_pass`). Per-window overrides take precedence over `opportunities`:
+  `auto_pass`). Per-window overrides take precedence over `prompt_mode`:
   - `stop`: always prompt in that window with every legal option, even
-    when `opportunities` is `false`.
+    when `prompt_mode` is `smart`.
   - `auto_pass`: automatically take `pass` whenever `pass` is legal in
     that window (emitting a private `auto_passed` event to this seat
     alone); mandatory windows where `pass` is not legal still prompt.
   - In `SettingsPatch.stops`, setting a window to `null` clears its
-    override back to the default `opportunities` rule.
+    override back to the default `prompt_mode` rule.
 - `views` (default `decisions`): `steps` adds the view to every `events`
   message — a client animating each move. Larger: compression
   (permessage-deflate) is on at the server.
@@ -1029,14 +1033,18 @@ itself (`POST /games`'s seed); a removed or renamed field or a changed meaning,
 a major one (2.0.0: the seeds' range widened past 32 bits; 3.0.0:
 multi-human claim handshake, 128-bit hex seeds, 2–5 seats, spectators,
 redaction audit, per-window stops, and removal of deprecated
-`TaughtDeck.recent` and `SpecError.seed.max`). An option kind a
-client cannot answer is the exception to ignoring: its decision waits on that
-client (2.33.0's `name_card` needs `card`), so the host serves one only once its
-known clients answer it. The api crate's own readers, 1.3.0 on, read past a
-record entry type they do not know, and read an end reason, an error or a value
-of a §12 closed set (a decision's `by` among them) they do not know as `unknown`
-(never sent); any other new value still fails the read, and a reader built
-before 1.3.0 needs records no newer than its engine. `engine` is the commit:
-rules fixes ship without a protocol change. `CHANGELOG.md` lists every version;
-`scripts/schema_compat.py --check` fails a schema change that removes or renames
-a field or an id unless the major moves.
+`TaughtDeck.recent` and `SpecError.seed.max`). While `3.x` remains in alpha
+before external platforms integrate (`WATCH.md`), breaking schema refinements
+(such as `3.4.0` replacing `Settings.opportunities` with `Settings.prompt_mode`)
+land on minor `3.x` bumps with first-party clients updated in lockstep while
+preserving historical record replay. An option kind a client cannot answer is
+the exception to ignoring: its decision waits on that client (2.33.0's
+`name_card` needs `card`), so the host serves one only once its known clients
+answer it. The api crate's own readers, 1.3.0 on, read past a record entry type
+they do not know, and read an end reason, an error or a value of a §12 closed
+set (a decision's `by` among them) they do not know as `unknown` (never sent);
+any other new value still fails the read, and a reader built before 1.3.0 needs
+records no newer than its engine. `engine` is the commit: rules fixes ship
+without a protocol change. `CHANGELOG.md` lists every version;
+`scripts/schema_compat.py --check` enforces a minor bump during alpha `3.x`
+and a major bump once published (`4.0.0+`).

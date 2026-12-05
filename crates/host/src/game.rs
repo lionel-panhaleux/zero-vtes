@@ -665,7 +665,7 @@ impl Game {
                 .unwrap_or_default();
             session.set_seat_settings(
                 zvtes::ids::SeatId(seat),
-                settings.opportunities,
+                settings.prompt_mode,
                 settings.stops.clone(),
             );
             viewers.insert(seat, ViewerState::new(Some(seat), settings));
@@ -673,7 +673,7 @@ impl Game {
         let spectator = ViewerState::new(
             None,
             Settings {
-                opportunities: true,
+                prompt_mode: zvtes_api::spec::PromptMode::All,
                 views: zvtes_api::spec::Views::Steps,
                 text: true,
                 stops: BTreeMap::new(),
@@ -847,7 +847,7 @@ impl Game {
                         &mut g,
                         seat,
                         Command::Settings(zvtes_api::SettingsPatch {
-                            opportunities: Some(settings.opportunities),
+                            prompt_mode: Some(settings.prompt_mode),
                             views: Some(settings.views),
                             text: Some(settings.text),
                             stops: (!patch.is_empty()).then_some(patch),
@@ -1316,7 +1316,7 @@ impl Game {
             };
             self.session.set_seat_settings(
                 zvtes::ids::SeatId(seat),
-                updated.opportunities,
+                updated.prompt_mode,
                 updated.stops.clone(),
             );
             self.record.entries.push(Entry::Settings {
@@ -3162,7 +3162,7 @@ mod tests {
         assert_ne!(libraries(high), libraries(7));
     }
 
-    /// Opportunities turned off while a decision is shown: it stays the
+    /// Switching to `PromptMode::Smart` while a decision is shown: it stays the
     /// seat's, as shown, never passed by itself (the client answering it
     /// would be refused as stale); later decisions follow the setting.
     #[test]
@@ -3207,7 +3207,11 @@ mod tests {
                                     outs = g.handle(
                                         human,
                                         cmd(Command::Settings(SettingsPatch {
-                                            opportunities: Some(on),
+                                            prompt_mode: Some(if on {
+                                                zvtes_api::spec::PromptMode::All
+                                            } else {
+                                                zvtes_api::spec::PromptMode::Smart
+                                            }),
                                             ..Default::default()
                                         })),
                                     );
@@ -3272,7 +3276,7 @@ mod tests {
         });
         // Decisions an earlier server passed by themselves once shown
         assert!(kept > 0, "no decision left with a lone pass by the setting");
-        eprintln!("{kept} decisions shown kept through the opportunities turned off");
+        eprintln!("{kept} decisions shown kept through switching to PromptMode::Smart");
     }
 
     #[test]

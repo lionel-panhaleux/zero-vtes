@@ -34,31 +34,20 @@ per-window stops, and spectators landed in Protocol `3.0.0`
 The commands a human seat has beyond `answer` (`allocate`, `vote_all`, `undo`,
 protocol §4), the options it is offered (copies alike in hand one option, a
 search's zone, any card named in one `name_card` answer, protocol §7) and its
-settings (the opportunities filter and the lone pass passing by itself, protocol
-§8) are the protocol's. What the host (`crates/host/src/session.rs`) adds to
-them:
+settings (`prompt_mode` and the lone pass passing by itself, protocol §8) are
+the protocol's. What the host (`crates/host/src/session.rs`) adds to them:
 
-- **A wake's moment and opportunities filtering** (a reaction's unlock's too,
-  but never as a card is played: that window admits wakes and cancels only,
-  rules-qa 2.4), opportunities off: an action concerns the seat when it is
-  directed at the seat, or undirected and its prey's or predator's; never a
-  bleed directed at another seat (owner: "not bleeds directed at my cross").
-  The owner's reason for each kind the filter hides is beside it in
-  `Session::opportunity`: wakes in `Session::wake_moment` (and as a card is
-  played, in a referendum, or after combat/resolution in `wake_cancels`,
-  `wake_plays_in_referendum`, and `wake_plays_after`, probing with an empty
-  library so replacement draws never leak hidden cards), stealth reduction in
-  `stealth_reduction` (hidden once blocks are declined, outside the seat's
-  block moment while open, or during an attempt already meeting stealth), and
-  untimed `AnyImpulse` abilities in `any_time_moment` (prompting at the end of
-  the predator's `Discard` phase for free self-locking resources like `The
-  Coven`, at the seat's own `UnlockAbilities` before `MasterPhase` for
-  hand-size/draw/cycle abilities like `Dreams of the Sphinx`, and in own
-  `MinionPhase`/`MasterPhase` for phase-scoped or minion-unlocking abilities
-  like `Nakhthorheb`); each kind has its test in `crates/host/src/session.rs`.
-  `Session::advance` also auto-resolves 0-torpor `Dragonbound`
-  (`Modifier::TorporPoolBurn`) for 0 pool when `opportunities` is off and
-  `DiscardPhase` has no explicit `stop`.
+- **Smart-pass delegation** (`Settings.prompt_mode: "smart"`, protocol §8):
+  when `prompt_mode` is `"smart"` and the pending window has no explicit `stop`
+  override, `Session::advance` and `Session::shown` delegate all noise and
+  zero-effect classification to `Engine::smart_filter`
+  (`crates/engine/src/relevance.rs`, `docs/engine.md` §6.24): hiding
+  out-of-moment wakes/unlocks, futile block attempts, legal no-ops, pure block
+  denials and unmatched-attempt options, early bleed reductions, early
+  combat-untimed aggravation/anti-aggravated effects, and out-of-moment
+  `AnyImpulse` options while keeping legitimate cycling opportunities once in
+  their natural window, and auto-resolving 0-torpor `Dragonbound`
+  (`Modifier::TorporPoolBurn`) or a decision left with `Pass` alone.
   A hidden option keeps its engine index; the record keeps the options shown.
 - **All votes one way** casts the seat's vampires' votes and its
   political card's vote as each turn of the polling comes; the Edge, a
@@ -73,7 +62,7 @@ them:
   undo is limited to the seat's own previous decision when no other seat
   acted and nothing hidden was revealed since.
 - **Window Stops** (`Settings.stops`, protocol §8): per-window `stop` or
-  `auto_pass` overrides take precedence over `opportunities` (mandatory
+  `auto_pass` overrides take precedence over `prompt_mode` (mandatory
   windows without `Pass` always prompt); `auto_passed` events are private
   to the seat and never broadcast.
 
@@ -100,8 +89,7 @@ is sc.md "The integration's shape".
   the others hidden. SC has no combat UI to imitate: a combat's choices
   are buttons.
 - **SC's controls**: Cancel (Backspace) is the engine's undo, the fixed
-  Pass (→ / Space) the decision's pass; one switch for the
-  opportunities.
+  Pass (→ / Space) the decision's pass; one switch for `prompt_mode`.
 - **The log is the engine's**: composed from the events' data, SC's
   per-mutation lines off while the fork projects the engine's views.
 

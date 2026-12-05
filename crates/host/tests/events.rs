@@ -1220,7 +1220,11 @@ fn the_events_tell_what_the_views_show() {
     }
     let run_seed = |seed: u32, acc: &mut Acc| {
         let settings = Settings {
-            opportunities: !seed.is_multiple_of(3),
+            prompt_mode: if seed.is_multiple_of(3) {
+                zvtes_api::PromptMode::Smart
+            } else {
+                zvtes_api::PromptMode::All
+            },
             views: Views::Steps,
             text: seed.is_multiple_of(2),
             stops: Default::default(),
@@ -1621,7 +1625,11 @@ fn every_option_and_choice_is_told() {
                         }
                         let seed = seeds[idx];
                         let settings = Settings {
-                            opportunities: !seed.is_multiple_of(3),
+                            prompt_mode: if seed.is_multiple_of(3) {
+                                zvtes_api::PromptMode::Smart
+                            } else {
+                                zvtes_api::PromptMode::All
+                            },
                             views: Views::Decisions,
                             text: true,
                             stops: Default::default(),

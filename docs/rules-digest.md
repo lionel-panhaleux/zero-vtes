@@ -252,8 +252,9 @@ Discipline.
 
 ## 9. Stealth, intercept, blocks
 
-- Engine offers all legal block attempts, including futile ones (73.8); `host`
-  filters unreachable attempts when `opportunities` is off.
+- Engine offers all legal block attempts, including futile ones (73.8);
+  `Engine::classify_option` (`NoiseReason::FutileBlock`) filters unreachable
+  `DeclareBlock` attempts under `prompt_mode: "smart"` and in bots.
 - Change of blocker (48.3, 82.1): while an ongoing attempt is not succeeding
   (short of stealth, barred, or facing a resignable toll), the defender may
   switch to another minion or decline all further blocks in one move (passing

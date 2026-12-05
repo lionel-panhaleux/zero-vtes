@@ -37,7 +37,7 @@ architecture, and his rules; the fork never leaks upstream unasked. Read
    the protocol could state, file a `BOARD.md` line through `/intake` instead
    of hard-coding it.
 6. **Guidance, not advantage** (`docs/principles.md`, `docs/protocol.md` §8):
-   help the player act and hide out-of-moment noise (`opportunities`), never
+   help the player act and hide out-of-moment noise (`prompt_mode`), never
    remind them of a forgotten trigger or effect.
 
 ## Procedure

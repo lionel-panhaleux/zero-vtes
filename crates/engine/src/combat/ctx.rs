@@ -554,6 +554,108 @@ impl CombatCtx {
         self.strength_now(st, action, i) + initial + self.sides[i].pair_strength
     }
 
+    pub(crate) fn side_takes_pre_range_aggravated(&self, st: &GameState, side: usize) -> bool {
+        let me = &self.sides[side];
+        if me.pre_range_unpreventable > 0 && me.pre_range_aggravated {
+            return true;
+        }
+        // Pre-range backfire at long range (`LSJ 20100709`).
+        if me.pre_range > 0
+            && (self.range_set || self.long_by_default)
+            && self.range == Range::Long
+            && st
+                .borne(me.minion)
+                .any(|l| matches!(l.modifier, cards::Modifier::BackfiresAtLong(n) if n > 0))
+        {
+            return true;
+        }
+        if self.all_aggravated && st.minions[me.minion.index()].is_vampire() {
+            let own = me.pre_range > 0
+                || me.pre_range_unpreventable > 0
+                || me.pre_range_environmental > 0;
+            let weather = self.weather_round != self.round && super::weather_amount(self) > 0;
+            return own || weather;
+        }
+        false
+    }
+
+    pub(crate) fn side_takes_aggravated(
+        &self,
+        st: &GameState,
+        action: Option<&crate::actions::ActionCtx>,
+        side: usize,
+    ) -> bool {
+        let opp = 1 - side;
+        let me = &self.sides[side];
+        if self.all_aggravated
+            || me.pending.aggravated > 0
+            || me.unpreventable_aggravated > 0
+            || me
+                .self_strike_damage
+                .is_some_and(|(n, _, agg)| n > 0 && agg)
+            || matches!(
+                me.strike,
+                Some(StrikeKind::Area {
+                    n,
+                    self_normal: false,
+                    ..
+                }) if n > 0 && st.minions[me.minion.index()].is_vampire()
+            )
+            || self.aggravated_strike_on(st, action, side)
+        {
+            return true;
+        }
+        let o = &self.sides[opp];
+        if o.reflects_landed == Some(true)
+            || o.weapon_bonus.iter().any(|&(_, n, agg)| n > 0 && agg)
+            || st
+                .hosted(o.minion)
+                .any(|l| matches!(l.modifier, cards::Modifier::HostMartyrdom(n) if n > 0))
+        {
+            return true;
+        }
+        if let Some(k) = o.strike {
+            let strength = self.strike_strength(st, action, opp);
+            if let Some(h) = self.strike_hit(st, action, opp, k, strength) {
+                if h.n > 0 && h.aggravated {
+                    return true;
+                }
+                if h.n > 0
+                    && self.range == Range::Long
+                    && st
+                        .borne(me.minion)
+                        .any(|l| matches!(l.modifier, cards::Modifier::BackfiresAtLong(n) if n > 0))
+                {
+                    return true;
+                }
+            }
+        }
+        if let Some(second) = o.second_strike.as_ref() {
+            let w = second.minion;
+            let armed = second.strike_source.is_none_or(|x| {
+                st.cards[x.index()].present() && st.cards[x.index()].host == Some(w)
+            });
+            if let Some(k) = second
+                .strike
+                .filter(|k| matches!(k, StrikeKind::Hand { .. } | StrikeKind::Melee { .. }))
+                .filter(|_| armed && st.minions[w.index()].ready())
+            {
+                let mut probe = self.clone();
+                let mut sec = probe.sides[opp].second_strike.take().expect("second");
+                std::mem::swap(&mut probe.sides[opp], &mut sec);
+                probe.range = Range::Close;
+                let strength = probe.strike_strength(st, action, opp);
+                if probe
+                    .strike_hit(st, action, opp, k, strength)
+                    .is_some_and(|h| h.n > 0 && h.aggravated)
+                {
+                    return true;
+                }
+            }
+        }
+        false
+    }
+
     pub(super) fn strike_hit(
         &self,
         st: &GameState,

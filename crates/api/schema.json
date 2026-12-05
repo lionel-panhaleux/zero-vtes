@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "zvtes protocol",
-  "version": "3.3.0",
+  "version": "3.4.0",
   "$defs": {
     "About": {
       "description": "What a choice is about (`Decision::about`): each field given where\nthe purpose (or the terms) has it (docs/protocol.md §5).",
@@ -4886,7 +4886,7 @@
             "settings": {
               "$ref": "#/$defs/Settings",
               "default": {
-                "opportunities": true,
+                "prompt_mode": "all",
                 "text": false,
                 "views": "decisions"
               }
@@ -4924,7 +4924,7 @@
             "settings": {
               "$ref": "#/$defs/Settings",
               "default": {
-                "opportunities": true,
+                "prompt_mode": "all",
                 "text": false,
                 "views": "decisions"
               }
@@ -4937,6 +4937,21 @@
           "required": [
             "type"
           ]
+        }
+      ]
+    },
+    "PromptMode": {
+      "description": "Interactive prompting policy for a seat (`Settings::prompt_mode`,\ndocs/protocol.md §8).",
+      "oneOf": [
+        {
+          "description": "Ask about every legal decision and every legal option.",
+          "type": "string",
+          "const": "all"
+        },
+        {
+          "description": "Hide out-of-moment noise and auto-resolve zero-effect triggers while\nkeeping legitimate cycling opportunities once in their natural window;\na decision left with `pass` alone auto-passes.",
+          "type": "string",
+          "const": "smart"
         }
       ]
     },
@@ -6521,13 +6536,13 @@
       "description": "A seat's preferences (fields left out take their default); changed during\nthe game by `Command::Settings` (docs/protocol.md §8).",
       "type": "object",
       "properties": {
-        "opportunities": {
-          "description": "Asked about every opportunity (true), or only in its moment (false): a\nwake outside an action that concerns the seat, a block denial short of\nthe action's stealth, an any-time ability where nothing else is on offer\nare passed over; a decision left with a pass alone passes by itself.",
-          "type": "boolean",
-          "default": true
+        "prompt_mode": {
+          "description": "Interactive prompting policy (`all` or `smart`, default `all`).",
+          "$ref": "#/$defs/PromptMode",
+          "default": "all"
         },
         "stops": {
-          "description": "Per-window stop / auto-pass overrides: absent windows follow\n`opportunities`.",
+          "description": "Per-window stop / auto-pass overrides: absent windows follow\n`prompt_mode`.",
           "type": "object",
           "additionalProperties": {
             "$ref": "#/$defs/StopMode"
@@ -6546,13 +6561,17 @@
       }
     },
     "SettingsPatch": {
-      "description": "Some settings to change; the others stay. In `stops`, a `null` value clears\nthat window's override back to the default (`opportunities`).",
+      "description": "Some settings to change; the others stay. In `stops`, a `null` value clears\nthat window's override back to `prompt_mode`.",
       "type": "object",
       "properties": {
-        "opportunities": {
-          "type": [
-            "boolean",
-            "null"
+        "prompt_mode": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PromptMode"
+            },
+            {
+              "type": "null"
+            }
           ]
         },
         "stops": {
@@ -6861,7 +6880,7 @@
       "description": "Per-window stop / auto-pass override (`Settings::stops`,\ndocs/protocol.md §8).",
       "oneOf": [
         {
-          "description": "Always pause on this window whenever the seat has a legal decision\n(bypassing `opportunities` filtering).",
+          "description": "Always pause on this window whenever the seat has a legal decision\n(bypassing `prompt_mode: \"smart\"` filtering).",
           "type": "string",
           "const": "stop"
         },

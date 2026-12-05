@@ -945,17 +945,27 @@ pub fn untrained(req: &DecisionRequest, v: obs::Version) -> Option<Vec<bool>> {
 
 /// The options a network seat may take in a block window (owner,
 /// 2026-10-15: "mask in the bot layer, train and serve"): the engine
-/// offers every legal attempt (rules-qa 73.8), those that cannot reach the
-/// action's stealth (`Engine::block_can_reach`) too; a network never makes
-/// one, and a window of futile attempts only leaves its pass. `None` when
-/// no futile attempt is offered. A failed attempt costs nothing, so no
-/// reward would ever teach this. The outermost mask, in training
-/// (`crates/py`) and on the server alike.
+/// offers every legal attempt (rules-qa 73.8), classifying unreachable ones as
+/// `NoiseReason::FutileBlock`; a network never makes one, and a window of
+/// futile attempts only leaves its pass. `None` when no futile attempt is
+/// offered. The outermost mask, in training (`crates/py`) and on the server.
 pub fn reachable_blocks(e: &Engine, req: &DecisionRequest) -> Option<Vec<bool>> {
+    if req.window != WindowLabel::ActionBlock {
+        return None;
+    }
     let mask: Vec<bool> = req
         .options
         .iter()
-        .map(|o| !matches!(*o, Choice::DeclareBlock { minion } if !e.block_can_reach(req.seat, minion)))
+        .enumerate()
+        .map(|(i, o)| {
+            !matches!(o, Choice::DeclareBlock { .. })
+                || !matches!(
+                    e.classify_option(req, i),
+                    zvtes::relevance::OptionRelevance::Noise(
+                        zvtes::relevance::NoiseReason::FutileBlock
+                    )
+                )
+        })
         .collect();
     mask.contains(&false).then_some(mask)
 }

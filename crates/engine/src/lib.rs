@@ -43,6 +43,7 @@ pub mod ousting;
 pub mod plays;
 pub mod profile;
 pub mod referendum;
+pub mod relevance;
 pub mod rng;
 #[cfg(feature = "snapshot")]
 pub mod snapshot;

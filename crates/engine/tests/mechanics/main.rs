@@ -9,6 +9,7 @@ mod contests;
 mod draws;
 mod equipment;
 mod in_play;
+mod relevance;
 mod scenarios;
 mod search;
 mod two_player;
