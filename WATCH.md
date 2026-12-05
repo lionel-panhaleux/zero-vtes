@@ -105,3 +105,15 @@ dropped, and waiting is not exemption from that verdict.
   checkpoint/`bc_stopped` check, `rsync`, `scripts/stage1_p21.sh` on OVH
   `l40s-1-gpu`, pull back `runs/p21/best.{pt,zvp}` and evaluate against Stage 1
   exit gates), then delete this item.
+
+## Protocol published for external platforms — restore `schema_compat.py` gate
+
+- **When**: The owner officially publishes the protocol for external platforms
+  or third-party clients to integrate against `engine.krcg.org` (exiting alpha
+  `3.x`).
+- **Check**: Ask the owner whether external platforms are now consuming the
+  protocol.
+- **Fired**: Through `/intake` — restore strict major-bump enforcement in
+  `scripts/schema_compat.py --check` and [`docs/protocol.md`](docs/protocol.md)
+  §14 so removed/renamed schema fields require a major `PROTOCOL_VERSION` bump,
+  then delete this item.
