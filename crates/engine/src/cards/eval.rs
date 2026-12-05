@@ -848,7 +848,6 @@ pub fn holds(
         | Requirement::HostInCombat
         | Requirement::HostBloodAtMost(_)
         | Requirement::HostBelowStartingLife
-        | Requirement::HostBelowCapacity
         | Requirement::HostControllerPoolAtLeast(_)
         | Requirement::HostInTorpor
         | Requirement::HostControllerActive
@@ -1748,6 +1747,7 @@ pub fn holds(
                     .any(|&c| crate::crypt::CRYPT[c as usize].name == name)
         }
         Requirement::HostCombatOpponentNotReady
+        | Requirement::HostCombatOpponentTakeable
         | Requirement::HostCombatOpposingVampireNotReady
         | Requirement::HostUsedDisciplines(_) => true, // engine-checked
         Requirement::DirectedAtYourOtherOfSect(sect) => action.is_some_and(|a| {
@@ -2254,14 +2254,6 @@ pub fn holds(
             st.capacity_or_cost_by(c.sides[1 - i].minion, seat)
                 .unwrap_or(0)
                 <= n
-        }),
-        Requirement::OpponentGoingDownUnreplaced => combat.zip(side).is_some_and(|(c, i)| {
-            let o = &c.sides[1 - i];
-            crate::combat::going_down(st, c, 1 - i)
-                && !o.burn_instead_of_torpor
-                && !o.diablerized_instead_of_torpor
-                && o.taken_instead.is_none()
-                && !c.diablerie.is_some_and(|(_, v)| v == o.minion)
         }),
         Requirement::OpponentCapacityAtMost(n) => combat.zip(side).is_some_and(|(c, i)| {
             let o = c.sides[1 - i].minion;
@@ -3527,7 +3519,6 @@ pub fn holds_for_host(req: Requirement, st: &GameState, host: MinionId) -> bool 
         Requirement::HostAlly => v.is_ally(),
         Requirement::HostBloodAtLeast(n) => v.blood >= n,
         Requirement::HostBloodAtMost(n) => v.blood <= n,
-        Requirement::HostBelowCapacity => st.capacity_of(host).is_some_and(|c| v.blood < c),
         Requirement::HostBelowStartingLife => st.ally_body(host).is_some_and(|b| v.blood < b.life),
         Requirement::HostControllerPoolAtLeast(n) => st.seats[v.owner.index()].pool >= n as i32,
         Requirement::HostInTorpor => v.in_play && v.in_torpor,

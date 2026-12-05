@@ -521,7 +521,7 @@ impl Engine {
                 a.intercept_given.push((t, n as i8));
                 // No attempt if block toll is unpayable after card cost
                 // (ANK 20260317).
-                if a.begins_attempt(&self.state, play.seat, t) && self.block_toll(&a, t).is_some() {
+                if self.begins_attempt(&a, play.seat, t) && self.block_toll(&a, t).is_some() {
                     a.attempt(&self.state, t);
                     self.action = Some(a);
                     self.pay_block_toll(t, true);
@@ -752,7 +752,7 @@ impl Engine {
                 if self.state.minions[m.index()].locked && !a.woken.contains(&m) {
                     a.locked_attempt = Some(m);
                 }
-                if a.begins_attempt(&self.state, play.seat, m) && self.block_toll(&a, m).is_some() {
+                if self.begins_attempt(&a, play.seat, m) && self.block_toll(&a, m).is_some() {
                     a.attempt(&self.state, m);
                     self.action = Some(a);
                     self.pay_block_toll(m, true);
@@ -794,7 +794,7 @@ impl Engine {
             }
             Effect::AttemptBlock => {
                 let m = play.actor.expect("attempting minion");
-                if a.begins_attempt(&self.state, play.seat, m) && self.block_toll(&a, m).is_some() {
+                if self.begins_attempt(&a, play.seat, m) && self.block_toll(&a, m).is_some() {
                     a.attempt(&self.state, m);
                     self.action = Some(a);
                     self.pay_block_toll(m, true);
@@ -1307,18 +1307,19 @@ impl Engine {
         m: MinionId,
         card: u16,
         of: cards::CardFilter,
-    ) {
+        extra: u8,
+    ) -> bool {
         let mode = self
             .action
             .as_ref()
             .and_then(|a| a.ash_named_mode)
             .expect("the version named with the card (found_version)");
         if !self
-            .ash_retainers(seat, m, of, 0)
+            .ash_retainers(seat, m, of, extra)
             .iter()
             .any(|&(c, v)| c == card && v & 1 << mode != 0)
         {
-            return;
+            return false;
         }
         let ash = &mut self.state.seats[seat.index()].ash;
         let i = ash
@@ -1328,9 +1329,18 @@ impl Engine {
         let (_, copy) = ash.take(i);
         let ctx = cards::PlayCtx {
             copy: crate::copies::Untracked(copy),
+            grant_surcharge: extra,
             ..cards::PlayCtx::new(seat, card, mode, Some(m), Target::None, 0)
         };
+        if self.found_cost_choices(
+            ctx,
+            crate::plays::CostThen::AshRetainerFound,
+            Some(crate::game::Flow::Action),
+        ) {
+            return true;
+        }
         self.retainer_found(ctx, 0, 0, false);
+        false
     }
 
     pub(crate) fn ash_named_to_hand(&mut self, seat: SeatId, named: Option<u16>) {

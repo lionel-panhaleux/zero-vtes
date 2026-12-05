@@ -593,8 +593,8 @@ pub static UMBROUS_CLUTCH: CardDef = CardDef {
 
 /// "[pre] Ⓓ Bleed with +1 bleed. Titled vampires cannot block this action.
 /// [PRE] As above, and the target Methuselah locks a ready unlocked minion
-/// they control." (2 blood.) The minion is named as the card is played
-/// (spec §3.7.1).
+/// they control." (2 blood.) The target Methuselah chooses at resolution
+/// (rules-digest D1).
 pub static PROPAGANDA: CardDef = CardDef {
     name: "Propaganda",
     modes: &[
@@ -609,14 +609,7 @@ pub static PROPAGANDA: CardDef = CardDef {
         ),
         action_at(
             &[],
-            target(
-                TargetKind::Minion,
-                &[
-                    Requirement::ControlledByPrey,
-                    Requirement::ActorReady,
-                    Requirement::TargetUnlocked,
-                ],
-            ),
+            None,
             &[
                 Effect::DeclareAction(ActionKind::Bleed),
                 PLUS_ONE_BLEED,

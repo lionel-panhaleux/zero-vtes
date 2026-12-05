@@ -5578,7 +5578,7 @@
           ]
         },
         {
-          "description": "+X strength this round, X = actor's votes (priscus ballots\nnone, RTR 19970630).",
+          "description": "+X strength for that strike, X = actor's votes (priscus ballots\nnone, RTR 19970630).",
           "type": "string",
           "const": "StrengthThisRoundVotes"
         },
@@ -14309,10 +14309,10 @@
           "const": "BurnSelfIfControllerBlocks"
         },
         {
-          "description": "Steal opposing minion about to leave ready region permanently\n(`ally_life` if ally at 0; `Side::taken_instead`).",
+          "description": "Move non-ready opposing minion from `last_combat` to controller's ready\nregion after combat ends (`ally_life` if ally at 0; ANK 20220601).",
           "type": "object",
           "properties": {
-            "TakeOpponentInsteadOfGoingDown": {
+            "TakeLastCombatOpponent": {
               "type": "object",
               "properties": {
                 "ally_life": {
@@ -14329,7 +14329,7 @@
           },
           "additionalProperties": false,
           "required": [
-            "TakeOpponentInsteadOfGoingDown"
+            "TakeLastCombatOpponent"
           ]
         },
         {
@@ -26387,7 +26387,6 @@
             "IsBleed",
             "BlocksDeclined",
             "LockedActor",
-            "HostBelowCapacity",
             "HostLocked",
             "HostAnnouncedNoAction",
             "HostControllerActive",
@@ -29725,7 +29724,7 @@
           "const": "NoSlaveInstead"
         },
         {
-          "description": "Printed: vampire claims title class without checking sect.",
+          "description": "Printed: vampire's live title excluding Gehenna sect-fall effects\n(`title_of_ignoring_gehenna`, LSJ 20100121).",
           "type": "object",
           "properties": {
             "ActorClaimsTitleIn": {
@@ -31296,9 +31295,9 @@
           "const": "OpponentCorruptedBySource"
         },
         {
-          "description": "Opponent's pending damage leaves ready (burn/torpor), unreplaced\n(RTR 20010711, ANK 20210705).",
+          "description": "Last combat opponent is torpid/incapacitated or a burned ally still\nrecoverable (ANK 20220601; rules-qa 128.1); engine-checked.",
           "type": "string",
-          "const": "OpponentGoingDownUnreplaced"
+          "const": "HostCombatOpponentTakeable"
         },
         {
           "description": "Actor burned titled vampire worth >= `min_votes`, read as burned\n(as `ActorBurnedMinion`).",

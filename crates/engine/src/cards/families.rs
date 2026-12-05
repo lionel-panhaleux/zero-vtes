@@ -778,6 +778,7 @@ impl Effect {
             | E::HostSuperiorChosenUntilMaster
             | E::DiscardHand
             | E::DiscardUpToFromTargetHand(..)
+            | E::TakeLastCombatOpponent { .. }
             | E::HandSizePerActiveReadyMinions
             | E::PlayFirstLibraryAim
             | E::RemoveNamedFromPreyAsh { .. }
@@ -989,7 +990,6 @@ impl Effect {
             | E::FirstStrikeThisRound
             | E::LoadGun(..)
             | E::BurnOpponentInsteadOfTorpor
-            | E::TakeOpponentInsteadOfGoingDown { .. }
             | E::DiablerizeOpponentInsteadOfTorpor
             | E::TorporAfterCombat { .. }
             | E::PutOnOpponentOnHit { .. }

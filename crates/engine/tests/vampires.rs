@@ -1129,6 +1129,14 @@ fn sreelekha_gives_a_discard_phase_action_that_ayse_dhanial_spends_on_blood() {
         }
         assert_eq!(blood(&e, ayse), 1 + gained, "Sreelekha in torpor: {torpor}");
     }
+    // At full capacity, Ayse's discard-phase action stays legally offered
+    // (rules-qa 17.4).
+    let mut e = bare();
+    let cap = zvtes::crypt::CRYPT[find_card("Ayse Dhanial") as usize].capacity;
+    let ayse = e.add_minion(SeatId(0), find_card("Ayse Dhanial"), cap, false);
+    e.add_minion(SeatId(1), plain("Brujah", 0), 4, false);
+    let req = until(&mut e, SeatId(0), WindowLabel::DiscardPhase);
+    assert!(req.options.contains(&vampire_ability(ayse, 0)));
 }
 
 // Kalinda: during her controller's turn, burn the Edge to unlock her, once
@@ -1984,8 +1992,8 @@ fn lenelle_names_the_cards_she_exchanges_as_she_announces_the_action() {
     assert_eq!(held, want);
     assert_eq!(blood(&e, lenelle), 3);
 
-    // The named card left the hand before resolution: no exchange, the
-    // action still successful and paid for.
+    // The named card left the hand before resolution: fizzles unpaid
+    // (ANK 20210124).
     let (mut e, lenelle) = setup();
     hand(&mut e, 0, &["Blood Rage", "Army of Rats"]);
     e.state.seats[0].ash.extend([kevlar, magnum]);
@@ -1996,7 +2004,7 @@ fn lenelle_names_the_cards_she_exchanges_as_she_announces_the_action() {
     until(&mut e, SeatId(0), WindowLabel::MinionPhase);
     assert_eq!(e.state.seats[0].ash, vec![kevlar, magnum]);
     assert_eq!(e.state.seats[0].hand, vec![rats]);
-    assert_eq!(blood(&e, lenelle), 3);
+    assert_eq!(blood(&e, lenelle), 4);
 }
 
 // "Unless she must hunt": with no blood, Elen's rulebook hunt comes before
@@ -2042,6 +2050,76 @@ fn a_rulebook_hunt_and_elens_bleed_are_ordered_by_their_methuselah() {
             action(starving, ActionKind::Hunt),
             printed_action(elen, 0, Target::None)
         ]
+    );
+}
+
+// spec §3.9: a single minion owing two different mandatory actions is stuck
+// (cannot act at all, while other minions and Pass stay free), except when it
+// must hunt ("unless she must hunt").
+#[test]
+fn two_different_mandatory_actions_leave_a_minion_stuck() {
+    // Elen Kamjian (mandatory bleed) + Lunatic Eruption (rush) -> stuck.
+    let mut e = bare();
+    let elen = add(&mut e, 0, "Elen Kamjian");
+    let locked = e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+    e.state.minions[locked.index()].locked = true;
+    let free = e.add_minion(SeatId(0), plain("Brujah", 1), 4, false);
+    e.add_minion(SeatId(1), plain("Ventrue", 0), 4, false);
+    let eruption =
+        zvtes::state::CardInPlay::new(find_library("Lunatic Eruption"), SeatId(1), Some(elen), 0);
+    e.state.cards.push(eruption);
+    let req = request(&mut e);
+    assert!(req.options.contains(&Choice::Pass), "Pass stays free");
+    assert!(
+        req.options.contains(&action(free, ActionKind::Bleed)),
+        "other minion acts freely"
+    );
+    assert!(
+        !req.options.iter().any(|o| matches!(
+            o,
+            Choice::TakeAction { minion, .. } | Choice::UseAbility { actor: Some(minion), .. }
+                if *minion == elen
+        )),
+        "Elen is stuck: {:?}",
+        req.options
+    );
+    // Once Elen must hunt (XTC-Laced Blood), "unless she must hunt" overrides
+    // both and she hunts instead of being stuck.
+    let mut e = bare();
+    let elen = add(&mut e, 0, "Elen Kamjian");
+    let locked = e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+    e.state.minions[locked.index()].locked = true;
+    e.add_minion(SeatId(1), plain("Ventrue", 0), 4, false);
+    e.state.cards.push(zvtes::state::CardInPlay::new(
+        find_library("Lunatic Eruption"),
+        SeatId(1),
+        Some(elen),
+        0,
+    ));
+    e.state.minions[elen.index()].must_hunt = true;
+    // Only Elen's hunt is due; with another starving vampire we observe it.
+    let other = e.add_minion(SeatId(0), plain("Brujah", 1), 0, false);
+    let req = request(&mut e);
+    assert!(req.options.contains(&action(elen, ActionKind::Hunt)));
+    assert!(req.options.contains(&action(other, ActionKind::Hunt)));
+    assert!(!req.options.contains(&printed_action(elen, 0, Target::None)));
+
+    // Lone minion owing forced_bleeds + Lunatic Eruption: stuck, Pass remains
+    // offered (never withheld by bleeds_due for a stuck minion).
+    let mut e = bare();
+    let v = e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+    e.add_minion(SeatId(1), plain("Ventrue", 0), 4, false);
+    e.state.forced_bleeds.0.push((v, SeatId(0)));
+    e.state.cards.push(zvtes::state::CardInPlay::new(
+        find_library("Lunatic Eruption"),
+        SeatId(1),
+        Some(v),
+        0,
+    ));
+    let req = request(&mut e);
+    assert!(
+        req.window != WindowLabel::MinionPhase || req.options == vec![Choice::Pass],
+        "stuck lone minion never withholds Pass: {req:?}"
     );
 }
 
@@ -2959,12 +3037,13 @@ fn hel_bla_moves_a_hecata_or_oblivion_ally_from_the_ash_heap() {
     let hel = add(&mut e, 0, "Hel-Blá");
     e.add_minion(SeatId(1), plain("Ventrue", 0), 4, false);
     e.state.seats[0].ash.push(shambler);
-    // The only one: named without a decision.
+    // Named ally left the ash heap before resolution: fizzles unpaid
+    // (ANK 20210124).
     pick(&mut e, printed_action(hel, 0, Target::None));
     e.state.seats[0].ash.clear();
     until(&mut e, SeatId(0), WindowLabel::MinionPhase);
     assert!(e.state.minions.iter().all(|m| !m.is_ally()));
-    assert_eq!(blood(&e, hel), 3);
+    assert_eq!(blood(&e, hel), 4);
 }
 
 // Anne-Marie Bourgeois equips a .44 Magnum (2 pool) for 1 pool.

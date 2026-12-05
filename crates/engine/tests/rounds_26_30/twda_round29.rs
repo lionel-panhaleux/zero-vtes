@@ -4962,6 +4962,43 @@ fn count_zaroff_keeps_his_cards_in_the_uncontrolled_region() {
     assert_eq!(card.host, Some(z), "with him");
 }
 
+/// Rulebook "Ending the Game": when a Methuselah is ousted, cards they control
+/// attached to another Methuselah's banished vampire leave the game and do not
+/// return to play when that vampire is influenced out (29b seed 375).
+#[test]
+fn ousting_a_seat_removes_its_cards_on_anothers_banished_vampire() {
+    let mut e = game(3);
+    let b = e.add_minion(SeatId(0), find_card("Bernard, the Scourge"), 4, false);
+    let p = e.add_minion(SeatId(0), of_cap(Sect::Camarilla, 7, 0), 4, false);
+    e.state.minions[p.index()].granted_title = Some(Title::Prince("Atlanta"));
+    let z = e.add_minion(SeatId(1), find_card("Count Zaroff"), 8, false);
+    let bleeder = e.add_minion(SeatId(2), of_cap(Sect::Camarilla, 5, 0), 4, false);
+    let bounty = in_play(&mut e, 0, "Bounty", Some(z));
+    // Seat 0 calls a blood hunt on Zaroff; he cancels and banishes with Bounty.
+    pick(&mut e, vamp(b, 0, Some(b), Target::None));
+    pick_when(&mut e, votes(p, true));
+    pick_when(&mut e, vamp(z, 0, None, Target::Minion(z)));
+    until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+    assert!(!e.state.cards[bounty.index()].in_play);
+    // Seat 2 bleeds Seat 0 out (pool 1).
+    e.state.seats[0].pool = 1;
+    until(&mut e, SeatId(2), WindowLabel::MinionPhase);
+    pick(&mut e, bleed(bleeder));
+    until(&mut e, SeatId(2), WindowLabel::MinionPhase);
+    assert!(e.state.seats[0].ousted);
+    // Seat 1 influences Count Zaroff back out; Seat 0's Bounty does not return.
+    let slot = e.state.seats[1]
+        .uncontrolled
+        .iter()
+        .position(|u| u.banished.is_some())
+        .expect("banished slot") as u8;
+    e.state.seats[1].uncontrolled[slot as usize].counters = 8;
+    until(&mut e, SeatId(1), WindowLabel::InfluenceTransfers);
+    pick(&mut e, Choice::InfluenceOut { slot });
+    assert!(e.state.minions[z.index()].in_play);
+    assert!(!e.state.cards[bounty.index()].in_play);
+}
+
 /// Count Zaroff canceling a passed Veles' Hunt called on him: "If this
 /// referendum fails or is canceled, no more Veles' Hunts can be played
 /// this game" applies (the chunk's CZ4; LSJ 20081203-2).
@@ -10887,8 +10924,8 @@ fn shiloh_marie_hurts_another_of_her_vampires_each_unlock() {
 
 /// William Thorbecke: "During your discard phase, William can burn 2 blood
 /// to unlock a minion you control." His locked vampire: unlocked, he burns
-/// 2; not offered again that phase; an unlocked one is not offered (rules-qa
-/// 48.7); from torpor too (rules-digest D25).
+/// 2; not offered again that phase; an unlocked one stays legal and is tagged
+/// by `gains_nothing` (rules-qa 48.7); from torpor too (rules-digest D25).
 #[test]
 fn william_thorbecke_unlocks_a_minion_in_the_discard_phase() {
     for torpor in [false, true] {
@@ -10900,9 +10937,18 @@ fn william_thorbecke_unlocks_a_minion_in_the_discard_phase() {
         pick(&mut e, Choice::Pass);
         e.state.minions[o.index()].locked = true;
         let req = until(&mut e, SeatId(0), WindowLabel::DiscardPhase);
-        assert!(!req.options.iter().any(|c| uses_vampire(c, w, 0)
-            && matches!(c, Choice::UseAbility { target: t, .. } if *t == Target::Minion(u))));
+        let unlock_u = req
+            .options
+            .iter()
+            .copied()
+            .find(|c| {
+                uses_vampire(c, w, 0)
+                    && matches!(c, Choice::UseAbility { target: t, .. } if *t == Target::Minion(u))
+            })
+            .expect("unlocked target offered");
+        assert!(e.gains_nothing(SeatId(0), &unlock_u));
         let unlock = vampire_use_on(&mut e, w, 0, Target::Minion(o));
+        assert!(!e.gains_nothing(SeatId(0), &unlock));
         pick(&mut e, unlock);
         // A target left: the once a phase holds, not the lack of one.
         e.state.minions[u.index()].locked = true;

@@ -317,18 +317,14 @@ pub static APOLONIA_CZARNECKI: VampireDef = VampireDef {
 };
 
 /// "If Ayse is ready, you can use a discard phase action to add 1 blood to
-/// her": each use spends one, not once per phase; not offered at capacity
-/// (rules-qa 6.6).
+/// her": each use spends one, not once per phase; legal at capacity
+/// (rules-qa 17.4).
 pub static AYSE_DHANIAL: VampireDef = VampireDef {
     name: "Ayse Dhanial",
     abilities: &[mode_of(
         &[Window::DiscardPhaseAction],
         Actor::Host,
-        &[
-            R::HostReady,
-            R::DiscardPhaseActionLeft,
-            R::HostBelowCapacity,
-        ],
+        &[R::HostReady, R::DiscardPhaseActionLeft],
         &[Effect::SpendDiscardPhaseAction, Effect::AddHostBlood(1)],
     )],
     ..VAMP

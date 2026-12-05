@@ -2637,6 +2637,7 @@ impl Engine {
                 match purpose {
                     MinionPurpose::Lock
                     | MinionPurpose::LockReady
+                    | MinionPurpose::LockReadyUnlocked
                     | MinionPurpose::LockVampire
                     | MinionPurpose::LockOtherAnarch(_)
                     | MinionPurpose::LockYoungerThan(_)

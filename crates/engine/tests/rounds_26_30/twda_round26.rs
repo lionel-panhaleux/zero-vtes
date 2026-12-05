@@ -7222,8 +7222,9 @@ fn delivery_truck_equip_is_the_trucks_equip_action() {
 
 /// Delivery Truck: "(requirements and cost apply as normal)". Elixir of
 /// Distillation, an Anarch's only: not offered to a Ventrue; an Anarch's
-/// equip of it an action requiring an Anarch, CrimethInc. [pro] follows
-/// it (rules-qa 62.21, superseding ANK 20180817's reading).
+/// equip of it via Delivery Truck does not count as an action requiring an
+/// Anarch, so CrimethInc. [pro] is never offered ([ANK 20180817] [LSJ 20100303]
+/// [LSJ 20100725]).
 #[test]
 fn delivery_truck_applies_the_stored_cards_requirements() {
     let mut e = game(2);
@@ -7254,13 +7255,280 @@ fn delivery_truck_applies_the_stored_cards_requirements() {
     assert!(!req.options.contains(&by(w)), "not an Anarch");
     assert!(req.options.contains(&by(a)), "{req:?}");
     pick(&mut e, by(a));
-    pick_when(&mut e, play_at(0, 0, Some(a), Target::None));
-    to_window(&mut e, SeatId(0), WindowLabel::MinionPhase);
+    never_offered_where(&mut e, SeatId(0), WindowLabel::MinionPhase, |o| {
+        matches!(o, Choice::Play { card: 0, .. })
+    });
     assert_eq!(on(&e, "Elixir of Distillation", a).len(), 1);
     assert!(
-        !e.state.minions[a.index()].locked,
-        "unlocked by CrimethInc."
+        e.state.minions[a.index()].locked,
+        "CrimethInc. never offered"
     );
+}
+
+/// Equip/employ actions driven by another card apply the chosen card's
+/// requirements, but those requirements do not make the action count as
+/// requiring an Anarch for CrimethInc. ([ANK 20180817] [LSJ 20100303]
+/// [LSJ 20100725]; rules-qa 62.21 applies to direct from-hand plays only).
+#[test]
+fn fetched_anarch_cards_do_not_make_the_action_require_an_anarch() {
+    // Anonymous Freight, Children of Stone, Jack of Both Sides (from hand).
+    for (card_name, disc) in [
+        ("Anonymous Freight", ""),
+        ("Children of Stone", "tha"),
+        ("Jack of Both Sides", ""),
+    ] {
+        let mut e = game(2);
+        let a = e.add_minion(
+            SeatId(0),
+            textless(
+                |c| {
+                    c.sect == Some(Sect::Anarch)
+                        && c.capacity >= 4
+                        && c.disciplines.contains(&"pro")
+                },
+                0,
+            ),
+            4,
+            false,
+        );
+        if !disc.is_empty() {
+            e.state.minions[a.index()].gained_levels = vec![disc];
+        }
+        let w = e.add_minion(SeatId(0), plain("Ventrue", 0), 4, false);
+        if !disc.is_empty() {
+            e.state.minions[w.index()].gained_levels = vec![disc];
+        }
+        e.add_minion(SeatId(1), plain("Ventrue", 1), 4, false);
+        hand(
+            &mut e,
+            0,
+            &[card_name, "Elixir of Distillation", "CrimethInc."],
+        );
+        let req = request(&mut e);
+        assert!(
+            !req.options
+                .iter()
+                .any(|o| matches!(o, Choice::Play { card: 0, actor: Some(m), .. } if *m == w)),
+            "{card_name}: non-Anarch cannot equip Elixir"
+        );
+        pick(&mut e, play_at(0, 0, Some(a), Target::None));
+        let take = Choice::TakeFrom {
+            zone: zvtes::decision::Zone::Hand,
+            card: find_library("Elixir of Distillation"),
+        };
+        let mut took = false;
+        loop {
+            let req = request(&mut e);
+            assert!(
+                !req.options.iter().any(|o| matches!(
+                    o,
+                    Choice::Play { card, .. }
+                        if e.state.seats[0]
+                            .hand
+                            .get(*card as usize)
+                            .is_some_and(|&c| c == find_library("CrimethInc."))
+                )),
+                "{card_name}: CrimethInc. offered: {:?}",
+                req.options
+            );
+            if req.seat == SeatId(0) && req.window == WindowLabel::MinionPhase {
+                break;
+            }
+            if !took && req.options.contains(&take) {
+                e.choose(index_of(&req, take));
+                took = true;
+            } else {
+                e.choose(fallback(&req));
+            }
+        }
+        assert_eq!(on(&e, "Elixir of Distillation", a).len(), 1, "{card_name}");
+    }
+
+    // Magic of the Smith (library search for Elixir of Distillation).
+    let mut e = game(2);
+    let a = e.add_minion(
+        SeatId(0),
+        textless(
+            |c| c.sect == Some(Sect::Anarch) && c.capacity >= 4 && c.disciplines.contains(&"pro"),
+            0,
+        ),
+        4,
+        false,
+    );
+    e.state.minions[a.index()].gained_levels = vec!["tha", "tha"];
+    e.add_minion(SeatId(0), plain("Ventrue", 0), 4, false);
+    e.add_minion(SeatId(1), plain("Ventrue", 1), 4, false);
+    e.state.seats[0]
+        .library
+        .push(find_library("Elixir of Distillation"));
+    e.state.seats[0]
+        .library
+        .push(find_library("Wake with Evening's Freshness"));
+    hand(
+        &mut e,
+        0,
+        &[
+            "Magic of the Smith",
+            "CrimethInc.",
+            "Wake with Evening's Freshness",
+            "Wake with Evening's Freshness",
+            "Wake with Evening's Freshness",
+            "Wake with Evening's Freshness",
+            "Wake with Evening's Freshness",
+        ],
+    );
+    pick(&mut e, play_at(0, 0, Some(a), Target::None));
+    let take = Choice::FindCard(find_library("Elixir of Distillation"));
+    let mut took = false;
+    loop {
+        let req = request(&mut e);
+        assert!(
+            !req.options.iter().any(|o| matches!(
+                o,
+                Choice::Play { card, .. }
+                    if e.state.seats[0]
+                        .hand
+                        .get(*card as usize)
+                        .is_some_and(|&c| c == find_library("CrimethInc."))
+            )),
+            "Magic of the Smith: CrimethInc. offered: {:?}",
+            req.options
+        );
+        if req.seat == SeatId(0) && req.window == WindowLabel::MinionPhase {
+            break;
+        }
+        if !took && req.options.contains(&take) {
+            e.choose(index_of(&req, take));
+            took = true;
+        } else {
+            e.choose(fallback(&req));
+        }
+    }
+    assert_eq!(on(&e, "Elixir of Distillation", a).len(), 1);
+
+    // Muricia's Call: Feral Hound requires Ravnos (non-Ravnos cannot take it;
+    // Ravnos Anarch employs it and CrimethInc. is never offered).
+    let mut e = game(2);
+    let non_rav = e.add_minion(SeatId(0), plain("Ventrue", 0), 4, false);
+    e.state.minions[non_rav.index()].gained_levels = vec!["ani"];
+    let rav = e.add_minion(SeatId(0), plain("Ravnos", 0), 4, false);
+    e.state.minions[rav.index()].sect_override = Some(Sect::Anarch);
+    e.state.minions[rav.index()].gained_levels = vec!["ani", "pro"];
+    e.add_minion(SeatId(1), plain("Ventrue", 1), 4, false);
+    e.state.seats[0].library.push(find_library("Feral Hound"));
+    for _ in 0..2 {
+        e.state.seats[0]
+            .library
+            .push(find_library("Wake with Evening's Freshness"));
+    }
+    hand(
+        &mut e,
+        0,
+        &[
+            "Muricia's Call",
+            "Muricia's Call",
+            "CrimethInc.",
+            "Wake with Evening's Freshness",
+            "Wake with Evening's Freshness",
+            "Wake with Evening's Freshness",
+            "Wake with Evening's Freshness",
+        ],
+    );
+    pick(&mut e, play_at(0, 0, Some(non_rav), Target::None));
+    let take_hound = Choice::TakeFrom {
+        zone: zvtes::decision::Zone::Library,
+        card: find_library("Feral Hound"),
+    };
+    never_offered_where(&mut e, SeatId(0), WindowLabel::MinionPhase, |o| {
+        *o == take_hound
+    });
+    assert_eq!(on(&e, "Feral Hound", non_rav).len(), 0);
+    pick(&mut e, play_at(0, 0, Some(rav), Target::None));
+    let mut took = false;
+    loop {
+        let req = request(&mut e);
+        assert!(
+            !req.options.iter().any(|o| matches!(
+                o,
+                Choice::Play { card, .. }
+                    if e.state.seats[0]
+                        .hand
+                        .get(*card as usize)
+                        .is_some_and(|&c| c == find_library("CrimethInc."))
+            )),
+            "Muricia's Call: CrimethInc. offered: {:?}",
+            req.options
+        );
+        if req.seat == SeatId(0) && req.window == WindowLabel::MinionPhase {
+            break;
+        }
+        if !took && req.options.contains(&take_hound) {
+            e.choose(index_of(&req, take_hound));
+            took = true;
+        } else {
+            e.choose(fallback(&req));
+        }
+    }
+    assert_eq!(on(&e, "Feral Hound", rav).len(), 1);
+
+    // Patrizia Giovanni employing Crypt's Sons (requires Anarch) from ash:
+    // non-Anarch cannot; Anarch Patrizia employs it without CrimethInc.
+    let mut e = game(2);
+    let p = e.add_minion(
+        SeatId(0),
+        find_card("Patrizia Giovanni, Collector of Secrets"),
+        6,
+        false,
+    );
+    e.state.minions[p.index()].gained_levels = vec!["pro"];
+    e.add_minion(SeatId(0), plain("Ventrue", 0), 4, false);
+    e.add_minion(SeatId(1), plain("Ventrue", 1), 4, false);
+    e.state.seats[0].ash.push(find_library("Crypt's Sons"));
+    hand(&mut e, 0, &["CrimethInc."]);
+    let employ = Choice::UseAbility {
+        source: zvtes::cards::AbilitySource::Vampire(p),
+        ability: 0,
+        actor: Some(p),
+        target: Target::None,
+    };
+    assert!(
+        !request(&mut e).options.contains(&employ),
+        "non-Anarch Patrizia cannot employ Crypt's Sons"
+    );
+    e.state.minions[p.index()].sect_override = Some(Sect::Anarch);
+    let req = request(&mut e);
+    assert!(req.options.contains(&employ), "{req:?}");
+    pick(&mut e, employ);
+    let take_sons = Choice::TakeFrom {
+        zone: zvtes::decision::Zone::AshHeap,
+        card: find_library("Crypt's Sons"),
+    };
+    let mut took = false;
+    loop {
+        let req = request(&mut e);
+        assert!(
+            !req.options.iter().any(|o| matches!(
+                o,
+                Choice::Play { card, .. }
+                    if e.state.seats[0]
+                        .hand
+                        .get(*card as usize)
+                        .is_some_and(|&c| c == find_library("CrimethInc."))
+            )),
+            "Patrizia: CrimethInc. offered: {:?}",
+            req.options
+        );
+        if req.seat == SeatId(0) && req.window == WindowLabel::MinionPhase {
+            break;
+        }
+        if !took && req.options.contains(&take_sons) {
+            e.choose(index_of(&req, take_sons));
+            took = true;
+        } else {
+            e.choose(fallback(&req));
+        }
+    }
+    assert_eq!(on(&e, "Crypt's Sons", p).len(), 1);
 }
 
 /// Nod: "Beginning with you and going clockwise once around the table,

@@ -1905,6 +1905,7 @@ impl Engine {
                         | MinionPurpose::WeaponDamage(_)
                         | MinionPurpose::GainBlood { .. }
                         | MinionPurpose::LockReady
+                        | MinionPurpose::LockReadyUnlocked
                         | MinionPurpose::BloodFromTo { .. }
                         | MinionPurpose::BloodToBishopNotFull { .. }
                 ) {
@@ -2221,6 +2222,7 @@ impl Engine {
                     MinionPurpose::Lock | MinionPurpose::Corrupt => true,
                     MinionPurpose::CorruptAmong(at) => at.contains(v.owner),
                     MinionPurpose::LockReady => v.ready(),
+                    MinionPurpose::LockReadyUnlocked => v.ready() && !v.locked,
                 }
             })
             .collect()

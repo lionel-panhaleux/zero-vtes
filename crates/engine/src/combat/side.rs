@@ -185,7 +185,6 @@ pub(super) fn revert_side(cur: &mut Side, pre: &Side, post: &Side) {
         landing_offered,
         burn_instead_of_torpor,
         diablerized_instead_of_torpor,
-        taken_instead,
         steals_opponent,
         persisting,
         strength_set,
@@ -532,9 +531,6 @@ pub struct Side {
     pub landing_offered: bool,
     pub burn_instead_of_torpor: bool,
     pub diablerized_instead_of_torpor: bool,
-    /// `(new_controller, ally_life_if_zero)` when stolen instead of going
-    /// down.
-    pub taken_instead: Option<(SeatId, u8)>,
     pub steals_opponent: Option<u8>,
     /// Wounded with torpor deferred to combat end; lapses on a new combat
     /// (LSJ 20030214).

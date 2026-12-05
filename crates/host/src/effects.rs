@@ -704,7 +704,7 @@ fn add(e: &E, w: Whom, when: Option<When>, out: &mut Vec<Effect>) {
         | E::BurnOwnCorruptionFromTarget(..)
         | E::CorruptTargetMinion
         | E::DiablerizeOpponentInsteadOfTorpor
-        | E::TakeOpponentInsteadOfGoingDown { .. }
+        | E::TakeLastCombatOpponent { .. }
         | E::GainTitle(..)
         | E::CancelableForPoolByAny(..)
         | E::PreyBurnsPoolIfRicher(..)

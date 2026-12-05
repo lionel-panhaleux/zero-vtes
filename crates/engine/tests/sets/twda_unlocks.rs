@@ -1241,6 +1241,32 @@ fn karen_suadela_takes_no_action_a_gehenna_event_provides() {
     assert!(e.state.gehenna_immune(karen));
 }
 
+// Karen Suadela's Gehenna immunity requires an effective Prince title
+// (excluding Gehenna sect-fall): contesting it, losing it via Vote of No
+// Confidence, or changing sect via a non-Gehenna effect strips her immunity.
+#[test]
+fn karen_suadela_loses_gehenna_immunity_without_effective_prince_title() {
+    let mut e = game(2);
+    let karen = e.add_minion(SeatId(0), find_card("Karen Suadela"), 4, false);
+    e.add_minion(SeatId(1), plain("Ventrue", 0), 4, false);
+    in_play(&mut e, 1, "Fall of the Camarilla", None);
+    assert!(e.state.gehenna_immune(karen));
+    // Contested title strips immunity.
+    e.state.minions[karen.index()].title_contested = true;
+    assert!(!e.state.gehenna_immune(karen));
+    e.state.minions[karen.index()].title_contested = false;
+    assert!(e.state.gehenna_immune(karen));
+    // Non-Gehenna sect change makes her Prince title dormant -> no immunity.
+    e.state.minions[karen.index()].sect_override = Some(Sect::Anarch);
+    assert!(!e.state.gehenna_immune(karen));
+    e.state.minions[karen.index()].sect_override = None;
+    assert!(e.state.gehenna_immune(karen));
+    // Two No Confidence cards strip title benefit -> no immunity.
+    in_play(&mut e, 1, "No Confidence", Some(karen));
+    in_play(&mut e, 1, "No Confidence", Some(karen));
+    assert!(!e.state.gehenna_immune(karen));
+}
+
 // Karen Suadela [LSJ 20081120-2] [LSJ 20100121] "She can be chosen for the
 // effects of a Gehenna event, but stays unaffected: … Recalled to the
 // Founder, but doesn't burn. … Nightmares upon Nightmares, but she isn't

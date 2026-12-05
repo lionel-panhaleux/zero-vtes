@@ -2816,24 +2816,23 @@ pub static LIZETTE: VampireDef = VampireDef {
 /// "Independent: If Lorenzo is ready at the end of combat and the opposing
 /// minion would not, instead Lorenzo can burn 5 blood to move the opposing
 /// minion to your ready region, with 1 life for an ally with no life. Red
-/// List." At Amaranth's moment, after the preventions: not after Amaranth
-/// resolves (ANK 20210705), the first replacement averting the others (RTR
-/// 20010711); taken for good, the combat over (LSJ 20020618). Red List
+/// List." Moved to "after combat ends" (ANK 20220601; rules-qa 128.1), so
+/// lost to a queued combat and never after Amaranth (ANK 20210705). Red List
 /// generated.
 pub static LORENZO_DETUONO: VampireDef = VampireDef {
     name: "Lorenzo Detuono",
     abilities: &[ability(
-        &[Window::CombatGoingToTorpor],
+        &[Window::ActionAfterResolution],
         Actor::Host,
         &[
-            R::OpponentGoingDownUnreplaced,
-            R::ActorNotGoingDown,
+            R::HostReady,
+            R::HostCombatOpponentTakeable,
             R::HostBloodAtLeast(5),
         ],
-        Limit::PerCombat,
+        Limit::PerAction,
         &[
             Effect::HostBurnBlood(5),
-            Effect::TakeOpponentInsteadOfGoingDown { ally_life: 1 },
+            Effect::TakeLastCombatOpponent { ally_life: 1 },
         ],
     )],
     ..VAMP

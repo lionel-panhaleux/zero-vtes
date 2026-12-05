@@ -1433,6 +1433,31 @@ fn spiritual_protector_bars_the_blockers_equipment() {
     }
 }
 
+/// Spiritual Protector on A does not restrict the blocking minion's Ghoul
+/// Retainer from using its employer's weapon (RTR 19960112).
+// Rulings: [RTR 19960112].
+#[test]
+fn spiritual_protector_allows_ghoul_retainer_to_use_weapon() {
+    let (mut e, a, x) = duel(&["pot"], &[]);
+    let sp = equipped(&mut e, "Spiritual Protector", a);
+    e.state.cards[sp.index()].counters = 1;
+    let gun = equipped(&mut e, "Submachine Gun", x);
+    let ghoul = equipped(&mut e, "Ghoul Retainer", x);
+    e.state.cards[ghoul.index()].counters = 2;
+    bleed_blocked(&mut e, a, x);
+    let ghoul_use = Choice::UseAbility {
+        source: zvtes::cards::AbilitySource::Card(ghoul),
+        ability: 0,
+        actor: None,
+        target: Target::Card(gun),
+    };
+    let req = offering(&mut e, ghoul_use);
+    assert!(!req.options.contains(&use_card(gun, 0)), "x itself barred");
+    e.choose(index_of(&req, ghoul_use));
+    until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+    assert!(blood(&e, a) < 4 - 1, "ghoul fired the gun");
+}
+
 /// Spiritual Protector "is immune to non-aggravated damage": "damage is not
 /// inflicted, even if non-preventable or outside combat" (LSJ 20010627,
 /// LSJ 20010629, LSJ 20090304-1): Target Retainer's normal strike leaves

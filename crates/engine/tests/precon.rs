@@ -1432,6 +1432,72 @@ fn a_blocker_meeting_the_stealth_is_not_changed() {
     assert_eq!((blood(&e, x), blood(&e, y)), (3, 4), "X fought");
 }
 
+// Rulebook B.3 / LSJ 20081202 / rules-qa 48.3: switching blocker in one move
+// is allowed while the ongoing attempt is not succeeding (including locked-out
+// or unpayable younger-blocker toll at 0 vs 0 stealth), and blocked while
+// succeeding or after ended_early.
+#[test]
+fn blocker_switching_tracks_non_succeeding_state_only() {
+    // 1. Mid-attempt lock-out at 0 vs 0 allows switching to another minion `y`.
+    let mut e = Engine::bare(3);
+    let a = e.add_minion(SeatId(0), plain("", "", 0), 4, false);
+    e.add_minion(SeatId(0), plain("Brujah", "", 1), 4, false);
+    let x = e.add_minion(SeatId(1), plain("", "", 1), 4, false);
+    let y = e.add_minion(SeatId(1), plain("", "", 2), 4, false);
+    e.state.minions[x.index()].gained_levels = vec!["obf", "obf", "pre", "pre"];
+    hand(&mut e, 1, &["Visions of Zapathasura"]);
+    pick(&mut e, action(a, ActionKind::Bleed));
+    pick(&mut e, Choice::DeclareBlock { minion: x });
+    // Before locking, x is succeeding (0 vs 0): switching to y is blocked.
+    let req = expect(&mut e, SeatId(1), WindowLabel::ActionBlock);
+    assert!(!req.options.contains(&Choice::DeclareBlock { minion: y }));
+    // Visions of Zapathasura [OBF][PRE] locks x mid-attempt.
+    pick(&mut e, play(0, 1, x));
+    let req = expect(&mut e, SeatId(1), WindowLabel::ActionBlock);
+    assert!(
+        req.options.contains(&Choice::DeclareBlock { minion: y }),
+        "locked-out attempt may switch in one move: {:?}",
+        req.options
+    );
+    pick(&mut e, Choice::DeclareBlock { minion: y });
+    until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+    assert_eq!(e.last_outcome, Some(Outcome::Blocked));
+    assert_eq!(blood(&e, y), 3, "Y fought");
+
+    // 2. Unpayable younger-blocker toll (Those Who Endure Judge) at 0 vs 0
+    // allows switching to y; when x can pay it, switching is barred.
+    let mut e = Engine::bare(3);
+    let a = e.add_minion(
+        SeatId(0),
+        vampire(
+            |c| c.sect == Some(zvtes::crypt::Sect::Laibon) && c.capacity >= 8,
+            0,
+        ),
+        6,
+        false,
+    );
+    e.add_minion(SeatId(0), plain("Brujah", "", 1), 4, false);
+    let x = e.add_minion(SeatId(1), vampire(|c| c.capacity == 4, 0), 0, false);
+    let y = e.add_minion(SeatId(1), vampire(|c| c.capacity == 4, 1), 4, false);
+    hand(&mut e, 0, &["Those Who Endure Judge"]);
+    pick(&mut e, action(a, ActionKind::Bleed));
+    pick_when(&mut e, play(0, 0, a));
+    pick_when(&mut e, Choice::DeclareBlock { minion: x });
+    let req = expect(&mut e, SeatId(1), WindowLabel::ActionBlock);
+    assert!(
+        req.options.contains(&Choice::DeclareBlock { minion: y }),
+        "unpayable younger toll may switch: {:?}",
+        req.options
+    );
+    pick(&mut e, Choice::DeclareBlock { minion: y });
+    // Now y can pay the 1-blood toll, so y is succeeding: ActionBlock elides
+    // with no switch option offered to Seat 1.
+    assert_ne!(request(&mut e).window, WindowLabel::ActionBlock);
+    until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+    assert_eq!(e.last_outcome, Some(Outcome::Blocked));
+    assert_eq!(blood(&e, y), 4 - 1 - 1, "Y paid 1 toll and fought");
+}
+
 // Second Tradition: Domain during another of its Methuselah's attempts:
 // "this vampire … unlock[s] and attempt[s] to block", so the prince is the
 // one blocking — X's attempt fails, the prince's is made with +2 intercept
@@ -2244,11 +2310,11 @@ fn a_title_card_replaces_a_printed_title_for_good() {
     assert_eq!(e.state.title_of(m), Title::None, "Cape Town stays lost");
 }
 
-// Saulot's Guiding Wisdom is a unique card: a second copy contests as a
-// card first, paid in pool (owner, 2026-09-25: rules-qa 19.1). Face down,
-// neither copy's title is claimed, so there is no title contest.
+// Saulot's Guiding Wisdom ("Unique archetype. Title.") contests as a unique
+// title paid in blood (rules-qa 19.1), while Praetorian Backer (Unique +
+// non-unique Cardinal title) still contests as a unique card paid in pool.
 #[test]
-fn saulots_guiding_wisdom_contests_as_a_unique_card_not_as_a_title() {
+fn saulots_guiding_wisdom_contests_as_a_title_paid_in_blood() {
     let mut e = Engine::bare(3);
     let a = e.add_minion(SeatId(0), crypt("Castellan"), 5, false);
     e.add_minion(SeatId(0), plain("Ventrue", "", 0), 5, false);
@@ -2269,13 +2335,13 @@ fn saulots_guiding_wisdom_contests_as_a_unique_card_not_as_a_title() {
     assert_eq!(e.state.cards[mine.index()].host, Some(a));
     for (m, c) in [(a, mine), (b, theirs)] {
         assert!(e.state.cards[c.index()].contested);
-        assert!(!e.state.minions[m.index()].title_contested);
+        assert!(e.state.minions[m.index()].title_contested);
         assert_eq!(e.state.title_of(m), Title::None);
     }
     assert_eq!(pool(&e, 0), 29, "its 1 pool cost");
-    // Seat 1's upkeep in their unlock phase: the card, in pool.
+    // Seat 1's upkeep in their unlock phase: the title, paid in blood.
     let req = until(&mut e, SeatId(1), WindowLabel::UnlockAbilities);
-    let contest = zvtes::game::Contest::Library(theirs);
+    let contest = zvtes::game::Contest::Title(b);
     assert!(
         req.options.contains(&Choice::PayContest(contest)),
         "{:?}",
@@ -2283,8 +2349,56 @@ fn saulots_guiding_wisdom_contests_as_a_unique_card_not_as_a_title() {
     );
     let before = blood(&e, b);
     pick(&mut e, Choice::PayContest(contest));
-    assert_eq!(blood(&e, b), before);
-    assert_eq!(pool(&e, 1), 29);
+    assert_eq!(blood(&e, b), before - 1);
+    assert_eq!(pool(&e, 1), 30);
+    // Yielding burns the title card; the rival gets it free next unlock.
+    let req = until(&mut e, SeatId(0), WindowLabel::UnlockAbilities);
+    assert!(req
+        .options
+        .contains(&Choice::YieldContest(zvtes::game::Contest::Title(a))));
+    pick(&mut e, Choice::YieldContest(zvtes::game::Contest::Title(a)));
+    assert!(!e.state.cards[mine.index()].in_play);
+    let b_blood = blood(&e, b);
+    until(&mut e, SeatId(1), WindowLabel::MinionPhase);
+    assert_eq!(blood(&e, b), b_blood, "released for free on next unlock");
+    assert!(!e.state.minions[b.index()].title_contested);
+    assert!(!e.state.cards[theirs.index()].contested);
+    assert_eq!(
+        e.state.title_of(b),
+        Title::Independent {
+            name: "Saulot's Guiding Wisdom",
+            votes: 2
+        }
+    );
+
+    // Praetorian Backer (Unique + non-unique Cardinal) still contests as a
+    // unique library card paid in pool.
+    let mut e = Engine::bare(3);
+    let seraph = e.add_minion(SeatId(0), crypt("Banjoko"), 5, false);
+    let v0 = e.add_minion(SeatId(0), crypt("Marcus Vitel"), 6, false);
+    e.state.minions[v0.index()].sect_override = Some(zvtes::crypt::Sect::Sabbat);
+    e.add_minion(SeatId(1), crypt("Appius Claudius Corvus"), 6, false);
+    let v1 = e.add_minion(SeatId(1), crypt("Alexandra"), 6, false);
+    e.state.minions[v1.index()].sect_override = Some(zvtes::crypt::Sect::Sabbat);
+    let backer1 = attach(&mut e, "Praetorian Backer", v1, 0);
+    hand(&mut e, 0, &["Praetorian Backer"]);
+    pick(&mut e, play_at(0, 0, Some(seraph), Target::Minion(v0)));
+    until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+    let backer0 = CardId(
+        e.state
+            .cards
+            .iter()
+            .position(|c| c.in_play && c.owner == SeatId(0) && c.host == Some(v0))
+            .expect("played") as u32,
+    );
+    assert!(e.state.cards[backer0.index()].contested);
+    assert!(e.state.cards[backer1.index()].contested);
+    assert!(!e.state.minions[v0.index()].title_contested);
+    assert!(!e.state.minions[v1.index()].title_contested);
+    let req = until(&mut e, SeatId(0), WindowLabel::UnlockAbilities);
+    assert!(req
+        .options
+        .contains(&Choice::PayContest(zvtes::game::Contest::Library(backer0))));
 }
 
 // Saulot's Guiding Wisdom: "This Salubri can lock during any referendum to
@@ -10119,8 +10233,8 @@ fn mind_numb_stuns_through_the_next_unlock_phase() {
 
 // Propaganda: "[pre] Ⓓ Bleed with +1 bleed. Titled vampires cannot block
 // this action. [PRE] As above, and the target Methuselah locks a ready
-// unlocked minion they control" — the one the player names as the card is
-// played (spec §3.7.1).
+// unlocked minion they control" — target Methuselah chooses at resolution
+// (rules-digest D1), including after Deflection and with none to lock.
 #[test]
 fn propaganda_bars_titled_blockers_and_locks_a_prey_minion() {
     let mut e = Engine::bare(3);
@@ -10128,19 +10242,56 @@ fn propaganda_bars_titled_blockers_and_locks_a_prey_minion() {
     e.add_minion(SeatId(0), plain("Brujah", "", 1), 4, false);
     let p = e.add_minion(SeatId(1), prince(0), 4, false);
     let u = e.add_minion(SeatId(1), plain("Ventrue", "", 0), 4, false);
-    hand(&mut e, 0, &["Propaganda"]);
+    let locked = e.add_minion(SeatId(1), plain("Ventrue", "", 2), 4, false);
+    e.state.minions[locked.index()].locked = true;
     let torpid = e.add_minion(SeatId(1), plain("Ventrue", "", 1), 4, true);
-    let req = request(&mut e);
-    let named = |m| play_at(0, 1, Some(a), Target::Minion(m));
-    assert!(req.options.contains(&named(u)));
-    assert!(!req.options.contains(&named(torpid)), "ready ones only");
-    pick(&mut e, named(p));
+    hand(&mut e, 0, &["Propaganda"]);
+    pick(&mut e, play(0, 1, a));
     let req = until(&mut e, SeatId(1), WindowLabel::ActionBlock);
     assert!(req.options.contains(&Choice::DeclareBlock { minion: u }));
     assert!(!req.options.contains(&Choice::DeclareBlock { minion: p }));
     pick(&mut e, Choice::Pass);
+    // Target Methuselah chooses a ready unlocked minion at resolution.
+    let req = expect(&mut e, SeatId(1), WindowLabel::ResolutionChoice);
+    assert!(req.options.contains(&Choice::ChooseMinion(p)));
+    assert!(req.options.contains(&Choice::ChooseMinion(u)));
+    assert!(!req.options.contains(&Choice::ChooseMinion(locked)));
+    assert!(!req.options.contains(&Choice::ChooseMinion(torpid)));
+    assert!(!req.options.contains(&Choice::Pass));
+    pick(&mut e, Choice::ChooseMinion(p));
     until(&mut e, SeatId(0), WindowLabel::MinionPhase);
     assert!(e.state.minions[p.index()].locked && !e.state.minions[u.index()].locked);
+    assert_eq!((pool(&e, 1), blood(&e, a)), (28, 2));
+
+    // Deflected [PRE]: locks the deflected target Methuselah's chosen minion.
+    let mut e = Engine::bare(3);
+    let a = e.add_minion(SeatId(0), with(&["PRE"], 0), 4, false);
+    e.add_minion(SeatId(0), plain("Brujah", "", 1), 4, false);
+    let d = e.add_minion(SeatId(1), with(&["DOM"], 0), 4, false);
+    let s2_a = e.add_minion(SeatId(2), plain("Ventrue", "", 0), 4, false);
+    let s2_b = e.add_minion(SeatId(2), plain("Ventrue", "", 1), 4, false);
+    hand(&mut e, 0, &["Propaganda"]);
+    hand(&mut e, 1, &["Deflection"]);
+    pick(&mut e, play(0, 1, a));
+    pick_when(&mut e, play_at(0, 1, Some(d), Target::Seat(SeatId(2))));
+    let req = until(&mut e, SeatId(2), WindowLabel::ResolutionChoice);
+    assert!(req.options.contains(&Choice::ChooseMinion(s2_a)));
+    assert!(req.options.contains(&Choice::ChooseMinion(s2_b)));
+    pick(&mut e, Choice::ChooseMinion(s2_b));
+    until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+    assert!(e.state.minions[s2_b.index()].locked && !e.state.minions[s2_a.index()].locked);
+    assert_eq!(pool(&e, 2), 28);
+
+    // Playable at [PRE] with no ready unlocked prey minion: resolves cleanly
+    // for 2 bleed without prompting to lock.
+    let mut e = Engine::bare(3);
+    let a = e.add_minion(SeatId(0), with(&["PRE"], 0), 4, false);
+    e.add_minion(SeatId(0), plain("Brujah", "", 1), 4, false);
+    let locked_prey = e.add_minion(SeatId(1), plain("Ventrue", "", 0), 4, false);
+    e.state.minions[locked_prey.index()].locked = true;
+    hand(&mut e, 0, &["Propaganda"]);
+    pick(&mut e, play(0, 1, a));
+    until(&mut e, SeatId(0), WindowLabel::MinionPhase);
     assert_eq!((pool(&e, 1), blood(&e, a)), (28, 2));
 }
 
@@ -10610,11 +10761,11 @@ fn a_fee_stakes_burn_leaves_the_prisci_block_its_3_votes() {
     assert_eq!(r.tally(&e.state), (0, 3), "the block, untouched");
 }
 
-// A Fee Stake's burn: "non-Anarch titles are worth -1 vote", netted like
-// every reduction (ANK 20251125): Stavros, a priscus (a
-// title worth no votes), calls it and plays Awe (X = 0): +1 - 1, no vote.
+// A Fee Stake's burn: "non-Anarch titles are worth -1 vote", flooring title
+// worth at 0 (spec §3.7.6.2): Stavros, a priscus (title worth 0 votes), calls
+// it and plays Awe (X = 0): 0 + 1 = 1 vote.
 #[test]
-fn a_fee_stakes_title_penalty_nets_against_votes_gained() {
+fn a_fee_stakes_title_penalty_floors_at_zero() {
     let mut e = Engine::bare(3);
     let a = e.add_minion(SeatId(0), anarch(0), 4, false);
     let stavros = e.add_minion(SeatId(0), zvtes::state::find_card("Stavros"), 4, false);
@@ -10628,7 +10779,7 @@ fn a_fee_stakes_title_penalty_nets_against_votes_gained() {
     pick(&mut e, Choice::SetX(0));
     request(&mut e);
     let r = e.referendum().expect("a referendum");
-    assert_eq!(r.votes_of(&e.state, stavros), 0, "-1 + 1");
+    assert_eq!(r.votes_of(&e.state, stavros), 1, "0 floored + 1");
 }
 
 // [LSJ 20070808-2] Fee Stake: "If the title is contested, the card is
@@ -12046,11 +12197,18 @@ fn the_rumor_mill_lets_a_chosen_vampire_buy_one_intercept() {
     let a = e.add_minion(SeatId(0), plain("", "", 0), 4, false);
     e.add_minion(SeatId(0), plain("", "", 1), 4, false);
     let z = e.add_minion(SeatId(1), plain("", "", 2), 4, false);
+    let torpid = e.add_minion(SeatId(1), plain("", "", 4), 2, true);
     e.add_minion(SeatId(2), plain("", "", 3), 4, false);
     let mill = location(&mut e, 1, "Rumor Mill, Tabloid Newspaper, The");
     pick(&mut e, action(a, ActionKind::Hunt));
     pick(&mut e, Choice::DeclareBlock { minion: z });
-    pick_when(&mut e, use_on(mill, 0, None, Target::Minion(z)));
+    let req = offering(&mut e, use_on(mill, 0, None, Target::Minion(z)));
+    assert!(
+        req.options
+            .contains(&use_on(mill, 0, None, Target::Minion(torpid))),
+        "torpid vampires are legal targets"
+    );
+    pick(&mut e, use_on(mill, 0, None, Target::Minion(z)));
     pick_when(&mut e, Choice::BurnBloodForIntercept { minion: z });
     assert_eq!(blood(&e, z), 3);
     to_minion_phase(&mut e, 0);
@@ -12399,20 +12557,25 @@ fn the_mithraeum_finds_mithras_and_feeds_his_cult() {
 // actions." [TOM 19951208-1] [LSJ 19980302-1] "Actions that target
 // retainers, equipment, or other cards on the minion are allowed." [LSJ
 // 20031010] [LSJ 20090319] [ANK 20180907] "Actions that choose the vampire
-// cannot be played against him (eg. Propaganda)." [ANK 20221019-3]
+// cannot be played against him (eg. Spirit Marionette)." [ANK 20221019-3]
 // Banishment is not directed: no protection.
 #[test]
 fn secure_haven_shields_its_minion_from_others_actions() {
     let mut e = Engine::bare(3);
-    let a = e.add_minion(SeatId(0), with(&["PRE"], 0), 4, false);
+    let a = e.add_minion(SeatId(0), plain("", "", 0), 4, false);
+    e.state.minions[a.index()].gained_levels = vec!["obe", "obe"];
     let o = e.add_minion(SeatId(0), with(&["OBF"], 0), 4, false);
     let z = e.add_minion(SeatId(1), plain("", "", 1), 4, false);
     let w = e.add_minion(SeatId(1), plain("", "", 2), 4, false);
     master_on(&mut e, 1, "Secure Haven", z);
     let gun = equip(&mut e, ".44 Magnum", z);
-    hand(&mut e, 0, &["Propaganda", "Conceal", "Umbrous Clutch"]);
+    hand(
+        &mut e,
+        0,
+        &["Spirit Marionette", "Conceal", "Umbrous Clutch"],
+    );
     let req = request(&mut e);
-    let named = |m| play_at(0, 1, Some(a), Target::Minion(m));
+    let named = |m| play_at(0, 2, Some(a), Target::Minion(m));
     assert!(!req.options.contains(&named(z)), "a chosen minion");
     assert!(req.options.contains(&named(w)));
     assert!(
@@ -15975,6 +16138,41 @@ fn taste_of_vitae_is_played_when_the_opponent_was_burned() {
     let taste = offered_before(&mut e, play(0, 0, a), SeatId(0), WindowLabel::MinionPhase);
     assert!(!e.state.minions[z.index()].in_play, "burned");
     assert!(taste, "Taste of Vitae offered");
+}
+
+// spec §5.4.4: a combatant burned during the round is no longer in play and
+// cannot play EndOfRound cards (Revelation of Wrath), whereas a torpid one
+// still can.
+#[test]
+fn burned_combatant_cannot_play_end_of_round_cards() {
+    for burned in [true, false] {
+        let mut e = Engine::bare(3);
+        let a = e.add_minion(SeatId(0), crypt("Gnaeus Aemilius Augustinus"), 6, false);
+        e.add_minion(SeatId(0), plain("Ventrue", "", 0), 5, false);
+        let z = e.add_minion(
+            SeatId(1),
+            plain("", "", 1),
+            if burned { 0 } else { 1 },
+            false,
+        );
+        e.state.minions[z.index()].gained_levels = vec!["ser"];
+        e.state.minions[a.index()].timed.push((
+            zvtes::cards::Lasting::Strength(1),
+            zvtes::state::Expiry::EndOfTurn,
+            SeatId(0),
+        ));
+        if burned {
+            hand(&mut e, 0, &["Wolf Claws"]);
+        }
+        hand(&mut e, 1, &["Revelation of Wrath"]);
+        bleed_blocked(&mut e, a, z);
+        if burned {
+            pick_when(&mut e, play(0, 0, a)); // Wolf Claws [pro]: aggravated
+        }
+        let rev = offered_before(&mut e, play(0, 0, z), SeatId(0), WindowLabel::MinionPhase);
+        assert_eq!(!e.state.minions[z.index()].in_play, burned);
+        assert_eq!(rev, !burned, "burned={burned}");
+    }
 }
 
 // Disarm: "Put this card on the opposing vampire and send them to torpor":

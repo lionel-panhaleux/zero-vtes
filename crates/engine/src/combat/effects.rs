@@ -521,9 +521,6 @@ impl Engine {
             Effect::DiablerizeOpponentInsteadOfTorpor => {
                 c.sides[1 - i].diablerized_instead_of_torpor = true;
             }
-            Effect::TakeOpponentInsteadOfGoingDown { ally_life } => {
-                c.sides[1 - i].taken_instead = Some((c.sides[i].seat, ally_life));
-            }
             Effect::TorporAfterCombat { quiet_rounds } => {
                 c.sides[i].persisting = true;
                 if let Some(k) = quiet_rounds {
@@ -639,7 +636,7 @@ impl Engine {
                 c.sides[i].pool_if_burned = Some((n, by));
             }
             Effect::StrengthThisRoundVotes => {
-                c.sides[i].strength_round += self.state.votes_held(actor);
+                c.sides[i].pair_strength += self.state.votes_held(actor);
             }
             Effect::PreventThisRound(n) => {
                 let s = &mut c.sides[i];

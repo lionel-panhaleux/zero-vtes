@@ -219,6 +219,7 @@ impl Engine {
                             .combat
                             .as_ref()
                             .and_then(|cb| cb.side_of(seat).map(|i| cb.sides[i].minion))
+                            .filter(|m| st.minions[m.index()].present())
                         else {
                             continue;
                         };
@@ -566,6 +567,16 @@ impl Engine {
             }) {
                 return None;
             }
+        }
+        if ability
+            .effects
+            .iter()
+            .any(|e| matches!(e, Effect::SearchRecruit | Effect::SearchEmploy { .. }))
+            && u.actor
+                .or(u.host)
+                .is_some_and(|m| st.cannot_recruit_or_employ(m))
+        {
+            return None;
         }
         if let (true, Some(id)) = (
             ability.effects.contains(&Effect::PayPoolPerOtherEvent),
@@ -1374,6 +1385,13 @@ impl Engine {
                 {
                     continue;
                 }
+                if ability
+                    .requires
+                    .contains(&Requirement::HostCombatOpponentTakeable)
+                    && self.combat_opponent_takeable(seat, m).is_none()
+                {
+                    continue;
+                }
                 let declares = declared_kind(ability);
                 for target in self.ability_targets(seat, source, ability, Some(m)) {
                     if declares.is_some() && !self.may_direct_ability(seat, m, target, ability) {
@@ -1994,14 +2012,19 @@ impl Engine {
                 | Effect::RemoveCounter(_)
                 | Effect::RemoveCountersX
                 | Effect::HostBurnBlood(_)
+                | Effect::BurnEdge
                 | Effect::AttemptBlock => {}
-                // Unlock-and-attempt while unlocked is legal (LSJ 20030605).
+                // Unlock-and-attempt while unlocked is legal (LSJ 20030605);
+                // side-cost unlocks while unlocked are no-ops (rules-qa 48.7).
                 Effect::UnlockHost
                     if self
                         .ability_user(source, ability, seat, actor)
                         .host
                         .is_some_and(|m| !st.minions[m.index()].locked) =>
                 {
+                    nil = true
+                }
+                Effect::UnlockActor if user().is_some_and(|m| !st.minions[m.index()].locked) => {
                     nil = true
                 }
                 Effect::UnlockTarget
@@ -3594,6 +3617,11 @@ impl Engine {
                         self.effect_unlock(h);
                     }
                 }
+                Effect::TakeLastCombatOpponent { ally_life } => {
+                    if let Some(opp) = host.and_then(|h| self.combat_opponent_takeable(seat, h)) {
+                        self.take_last_combat_opponent(seat, opp, ally_life);
+                    }
+                }
                 Effect::TargetBurnsBloodToUnlock => {
                     let t = target.minion();
                     if self.state.minions[t.index()].present() {
@@ -4988,6 +5016,135 @@ impl Engine {
             | Terms::PreySlot
             | Terms::XBloodWithinHand
             | Terms::StrikeFromHand(_) => false,
+        }
+    }
+
+    /// Last-combat opponent movable to `seat`'s ready region after combat ends
+    /// (ANK 20220601; rules-qa 128.1; never after Amaranth, ANK 20210705).
+    pub(crate) fn combat_opponent_takeable(&self, seat: SeatId, m: MinionId) -> Option<MinionId> {
+        let st = &self.state;
+        let pair = self.action.as_ref().and_then(|a| a.last_combat)?;
+        if !pair.contains(&m) {
+            return None;
+        }
+        let opp = if pair[0] == m { pair[1] } else { pair[0] };
+        let v = &st.minions[opp.index()];
+        if v.present() {
+            return (!v.ready()).then_some(opp);
+        }
+        if !v.is_ally() || st.seats[v.owner_seat().index()].ousted {
+            return None;
+        }
+        match v.kind {
+            crate::state::MinionKind::Ally { card, id, .. } => {
+                let c = &st.cards[id.index()];
+                let in_ash = st.seats[c.owner.index()]
+                    .ash
+                    .pairs()
+                    .any(|(k, copy)| k == card && copy == *c.copy);
+                (in_ash && !st.controls_unique_copy(seat, card)).then_some(opp)
+            }
+            crate::state::MinionKind::CryptAlly(card) => {
+                let in_ash = st.seats[v.owner_seat().index()]
+                    .ash_crypt
+                    .pairs()
+                    .any(|(k, copy)| k == card && copy == *v.copy);
+                (in_ash && !st.controls_copy(seat, card)).then_some(opp)
+            }
+            crate::state::MinionKind::Token { card, .. } => st.seats[v.owner_seat().index()]
+                .removed
+                .pairs()
+                .any(|(k, copy)| k == card && copy == *v.copy)
+                .then_some(opp),
+            _ => None,
+        }
+    }
+
+    fn take_last_combat_opponent(&mut self, seat: SeatId, opp: MinionId, ally_life: u8) {
+        if self.state.minions[opp.index()].present() {
+            let v = &mut self.state.minions[opp.index()];
+            v.in_torpor = false;
+            v.incapacitated = false;
+            if v.is_ally() && v.blood == 0 {
+                v.raise_blood(ally_life);
+            }
+            self.take_control(opp, seat, crate::control::ControlTerm::ForGood);
+            return;
+        }
+        let kind = self.state.minions[opp.index()].kind;
+        let owner_seat = self.state.minions[opp.index()].owner_seat();
+        match kind {
+            crate::state::MinionKind::Ally { card, id, .. } => {
+                let (card_owner, copy) = {
+                    let c = &self.state.cards[id.index()];
+                    (c.owner, *c.copy)
+                };
+                let heap = &mut self.state.seats[card_owner.index()];
+                let Some(pos) = heap.ash.pairs().position(|(k, cp)| k == card && cp == copy) else {
+                    return;
+                };
+                heap.ash.take(pos);
+                heap.unmark_burned(copy);
+                heap.burned_allies.0.retain(|&cp| cp != copy);
+                heap.burned_minion_cards.0.retain(|&(cp, _, _)| cp != copy);
+                let c = &mut self.state.cards[id.index()];
+                c.in_play = true;
+                c.controller = seat;
+                c.controller_override = crate::state::Sparse(0);
+                c.locked = false;
+                c.contested = false;
+                c.out_of_play = false;
+                self.push_mode_layers(id);
+                let v = &mut self.state.minions[opp.index()];
+                v.in_play = true;
+                v.take_for_good(seat);
+                v.in_torpor = false;
+                v.incapacitated = false;
+                v.locked = false;
+                v.recruited = false;
+                v.raise_blood(ally_life);
+                self.enter_card_contest(opp);
+            }
+            crate::state::MinionKind::CryptAlly(card) => {
+                let copy = *self.state.minions[opp.index()].copy;
+                let heap = &mut self.state.seats[owner_seat.index()];
+                let Some(pos) = heap
+                    .ash_crypt
+                    .pairs()
+                    .position(|(k, cp)| k == card && cp == copy)
+                else {
+                    return;
+                };
+                heap.ash_crypt.take(pos);
+                heap.unmark_burned(copy);
+                heap.burned_allies.0.retain(|&cp| cp != copy);
+                let v = &mut self.state.minions[opp.index()];
+                v.in_play = true;
+                v.take_for_good(seat);
+                v.in_torpor = false;
+                v.incapacitated = false;
+                v.locked = false;
+                v.recruited = false;
+                v.raise_blood(ally_life);
+                self.enter_card_contest(opp);
+            }
+            crate::state::MinionKind::Token { card, .. } => {
+                let copy = *self.state.minions[opp.index()].copy;
+                let rem = &mut self.state.seats[owner_seat.index()].removed;
+                let Some(pos) = rem.pairs().position(|(k, cp)| k == card && cp == copy) else {
+                    return;
+                };
+                rem.take(pos);
+                let v = &mut self.state.minions[opp.index()];
+                v.in_play = true;
+                v.take_for_good(seat);
+                v.in_torpor = false;
+                v.incapacitated = false;
+                v.locked = false;
+                v.recruited = false;
+                v.raise_blood(ally_life);
+            }
+            _ => {}
         }
     }
 }

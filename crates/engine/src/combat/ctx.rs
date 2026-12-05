@@ -1387,7 +1387,6 @@ pub(crate) fn going_to_torpor(st: &crate::state::GameState, c: &CombatCtx, i: us
         || s.persisting
         || s.burn_instead_of_torpor
         || s.diablerized_instead_of_torpor
-        || s.taken_instead.is_some()
         || c.diablerie.is_some_and(|(_, v)| v == s.minion)
     {
         return false;

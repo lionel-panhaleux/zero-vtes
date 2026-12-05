@@ -2986,14 +2986,14 @@ pub static VIKTOR: VampireDef = VampireDef {
 /// "Camarilla primogen: During your discard phase, William can burn 2 blood
 /// to unlock a minion you control." Once that phase (rules-digest D7), from
 /// torpor too (D25); any minion of his controller's, himself or a torpid
-/// one (D28), a locked one only (rules-qa 48.7, as Watchtower: Four Ride
-/// Forth's). Primogen generated.
+/// one (D28); unlocked targets stay legal (`gains_nothing`, rules-qa 48.7).
+/// Primogen generated.
 pub static WILLIAM_THORBECKE: VampireDef = VampireDef {
     name: "William Thorbecke",
     abilities: &[ModeDef {
         target: Some(TargetSpec {
             kind: TargetKind::Minion,
-            filter: &[R::Controlled, R::TargetLocked],
+            filter: &[R::Controlled],
         }),
         ..mode_of(
             &[Window::DiscardPhase],

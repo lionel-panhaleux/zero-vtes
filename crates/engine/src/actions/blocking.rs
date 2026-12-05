@@ -208,12 +208,61 @@ impl Engine {
         self.can_attempt_block_with(seat, m, false)
     }
 
+    pub(super) fn attempt_locked_out(&self, a: &ActionCtx, blocker: MinionId) -> bool {
+        let out = |m: MinionId| {
+            let v = &self.state.minions[m.index()];
+            !v.present()
+                || v.locked
+                    && !a.woken.contains(&m)
+                    && a.locked_attempt != Some(m)
+                    && !a.blocks_locked(&self.state, m)
+        };
+        out(blocker) || a.joint.is_some_and(out)
+    }
+
+    pub(super) fn attempt_barred(&self, a: &ActionCtx, blocker: MinionId) -> bool {
+        let barred = |m: MinionId| self.blocker_barred(a, m) || a.barred_blockers.contains(&m);
+        barred(blocker) || a.joint.is_some_and(barred)
+    }
+
+    pub(super) fn younger_blocker_toll_unpayable(&self, a: &ActionCtx, blocker: MinionId) -> bool {
+        let n = a.younger_blocker_toll;
+        let st = &self.state;
+        let acting_seat = st.minions[a.acting.index()].owner;
+        n > 0
+            && st.minions[blocker.index()].is_vampire()
+            && st.younger_by(blocker, a.acting, acting_seat)
+            && st.minions[blocker.index()].blood < n
+    }
+
+    /// True while ongoing attempt `x` is not succeeding (stealth, block bar,
+    /// lock-out, or unpayable resolution toll; Rulebook B.3, rules-qa 48.3).
+    pub(crate) fn attempt_not_succeeding(&self, a: &ActionCtx, x: MinionId) -> bool {
+        a.stealth(&self.state) > a.intercept_of(&self.state, x)
+            || self.attempt_barred(a, x)
+            || self.attempt_locked_out(a, x)
+            || self.younger_blocker_toll_unpayable(a, x)
+    }
+
+    /// Whether `m` replaces `seat`'s ongoing non-succeeding attempt (Rulebook
+    /// B.3, LSJ 20081202, rules-qa 48.3).
+    pub(crate) fn changes_blocker(&self, a: &ActionCtx, seat: SeatId, m: MinionId) -> bool {
+        matches!(a.state, ActionState::Attempt(x)
+            if x != m
+                && self.state.minions[x.index()].owner == seat
+                && self.attempt_not_succeeding(a, x))
+    }
+
+    pub(super) fn begins_attempt(&self, a: &ActionCtx, seat: SeatId, m: MinionId) -> bool {
+        a.state == ActionState::Open || self.changes_blocker(a, seat, m)
+    }
+
     /// Like `can_attempt_block`; `locked` lets a locked minion attempt.
     pub(crate) fn can_attempt_block_with(&self, seat: SeatId, m: MinionId, locked: bool) -> bool {
         let Some(a) = self.action.as_ref() else {
             return false;
         };
-        let switching = a.changes_blocker(&self.state, seat, m);
+        let switching = self.changes_blocker(a, seat, m);
         match a.state {
             ActionState::Attempt(x) if !switching => x == m,
             ActionState::Open | ActionState::Attempt(_) => {
@@ -1108,14 +1157,16 @@ impl Engine {
                 }
             }
         }
-        // A change of blocker (rules-qa 48.3).
+        // A change of blocker while ongoing attempt is not succeeding
+        // (Rulebook B.3, LSJ 20081202, rules-qa 48.3).
         if matches!(a.state, ActionState::Attempt(_))
             && !a.failed
+            && !a.ended_early
             && !a.declined.contains(&seat)
             && self.eligible_blockers(a).contains(&seat)
         {
             for m in self.block_candidates(a, seat) {
-                if a.changes_blocker(&self.state, seat, m) && !a.failed_alike(&self.state, m) {
+                if self.changes_blocker(a, seat, m) && !a.failed_alike(&self.state, m) {
                     options.push(Choice::DeclareBlock { minion: m });
                 }
             }
@@ -1562,6 +1613,16 @@ impl Engine {
         {
             return;
         }
+        let attempt_status = match self.action.as_ref().expect("action context").state {
+            ActionState::Attempt(blocker) => {
+                let a = self.action.as_ref().expect("action context");
+                Some((
+                    self.attempt_locked_out(a, blocker),
+                    self.attempt_barred(a, blocker),
+                ))
+            }
+            _ => None,
+        };
         let a = self.action.as_mut().expect("action context");
         debug_assert!(a.window.is_closed());
         // Blocked card already in play cannot continue as unblocked
@@ -1583,20 +1644,13 @@ impl Engine {
                 self.failed_block_feeds();
             }
             ActionState::Attempt(blocker) => {
-                // Locked or missing minion (or joint partner) fails attempt
-                // (LSJ 20010702, RTR 19941006); `locked_attempt` waives once
-                // (LSJ 20030227).
-                let waived = a.locked_attempt.take();
-                let out = |m: MinionId| {
-                    !self.state.minions[m.index()].present()
-                        || self.state.minions[m.index()].locked
-                            && !a.woken.contains(&m)
-                            && waived != Some(m)
-                            && !a.blocks_locked(&self.state, m)
-                };
-                let locked_out = out(blocker) || a.joint.is_some_and(out);
-                if locked_out {
-                    a.attempt_failed(&self.state, false);
+                // Locked, missing, or barred minion (or joint partner) fails
+                // attempt (LSJ 20010702, RTR 19941006, LSJ 20090810);
+                // `locked_attempt` waives once (LSJ 20030227).
+                let (locked_out, barred) = attempt_status.expect("attempt status");
+                a.locked_attempt = None;
+                if locked_out || barred {
+                    a.attempt_failed(&self.state, barred);
                     self.flow = Flow::Action;
                 } else if a.intercept_of(&self.state, blocker) >= a.stealth(&self.state) {
                     match a.joint {

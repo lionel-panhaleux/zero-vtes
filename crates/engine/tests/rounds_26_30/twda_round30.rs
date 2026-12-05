@@ -11203,8 +11203,10 @@ fn nakhthorheb_cannot_be_blocked_by_his_corrupted_and_unlocks_in_his_minion_phas
     // undoes nothing.
     let (mut e, n, y) = lord("Nakhthorheb", 4);
     e.state.minions[y.index()].add_corruption(SeatId(1), 1);
+    hand(&mut e, 1, &["Dodge"]);
     pick(&mut e, bleed(n));
     pick_when(&mut e, block(y));
+    until(&mut e, SeatId(1), WindowLabel::CombatStrike);
     e.state.minions[y.index()].add_corruption(SeatId(0), 1);
     until(&mut e, SeatId(1), WindowLabel::MinionPhase);
     assert_eq!(e.state.seats[1].pool, 10, "blocked, no bleed");
@@ -11747,7 +11749,11 @@ fn lorenzo_takes_an_ally_about_to_burn_for_five_blood() {
     until(&mut e, SeatId(1), WindowLabel::MinionPhase);
     let v = &e.state.minions[ally.index()];
     assert!(v.in_play && !v.in_torpor);
-    assert_eq!((v.owner, v.blood), (SeatId(0), 1));
+    assert_eq!(
+        (v.owner, v.owner_seat(), v.blood),
+        (SeatId(0), SeatId(1), 1)
+    );
+    assert!(e.state.seats[1].burned_allies.0.is_empty());
     assert!(!ash_has(&e, 1, "Gravebound Drone"));
     assert_eq!(blood(&e, l), 7 - 1 - 5, "its hit mended, then the 5");
     assert_eq!(e.state.seats[1].pool, 10, "blocked");
@@ -11773,10 +11779,11 @@ fn lorenzo_takes_a_vampire_going_to_torpor() {
     assert_eq!((x.owner, x.blood), (SeatId(0), 0));
 }
 
-/// Lorenzo Detuono, red reading: a vampire about to be burned by aggravated
-/// damage "would not" be ready either: taken at 0 blood.
+/// Lorenzo Detuono: moved to "after combat ends" (ANK 20220601, rules-qa
+/// 128.1); a vampire already burned by aggravated damage is in the ash heap
+/// when combat ends and cannot be taken.
 #[test]
-fn lorenzo_takes_a_vampire_aggravated_damage_would_burn() {
+fn lorenzo_cannot_take_a_vampire_burned_by_aggravated_damage() {
     let mut e = game(2);
     let (l, v) = lorenzo_blocked_by(&mut e, |e| {
         e.add_minion(
@@ -11792,39 +11799,63 @@ fn lorenzo_takes_a_vampire_aggravated_damage_would_burn() {
         zvtes::state::Expiry::EndOfTurn,
         SeatId(0),
     ));
-    pick_when(&mut e, vamp(l, 0));
-    until(&mut e, SeatId(1), WindowLabel::MinionPhase);
-    let x = &e.state.minions[v.index()];
-    assert!(x.in_play && !x.in_torpor);
-    assert_eq!(x.owner, SeatId(0));
+    never_offered_until(&mut e, SeatId(1), WindowLabel::MinionPhase, vamp(l, 0));
+    assert!(!e.state.minions[v.index()].in_play, "burned");
 }
 
 /// Lorenzo Detuono: "Cannot use his ability after Amaranth resolves." [ANK
-/// 20210705] Amaranth played first diablerizes the vampire and Lorenzo is
-/// never offered; Lorenzo's first, Amaranth is not (RTR 20010711).
+/// 20210705] Moved to "after combat ends" (ANK 20220601, rules-qa 128.1):
+/// Amaranth fires during combat before Lorenzo's window opens; if Amaranth
+/// resolves, Lorenzo is never offered; if Amaranth is passed, Lorenzo is
+/// offered in ActionAfterResolution.
 #[test]
 fn lorenzo_is_not_offered_after_amaranth() {
-    for amaranth_first in [true, false] {
+    for use_amaranth in [true, false] {
         let mut e = game(2);
         hand(&mut e, 0, &["Amaranth"]);
         let (l, v) = lorenzo_blocked_by(&mut e, |e| {
             e.add_minion(SeatId(1), textless(|c| c.capacity <= 6, 0), 0, false)
         });
         let amaranth = play(0, 0, l);
-        let req = offering(&mut e, vamp(l, 0));
-        assert!(req.options.contains(&amaranth), "{:?}", req.options);
-        if amaranth_first {
+        let req = offering(&mut e, amaranth);
+        assert!(
+            !req.options.contains(&vamp(l, 0)),
+            "Lorenzo waits until after combat ends"
+        );
+        if use_amaranth {
             e.choose(index_of(&req, amaranth));
             never_offered_where(&mut e, SeatId(1), WindowLabel::MinionPhase, |o| {
                 *o == vamp(l, 0)
             });
             assert!(!e.state.minions[v.index()].in_play, "diablerized");
         } else {
+            e.choose(index_of(&req, Choice::Pass));
+            let req = offering(&mut e, vamp(l, 0));
+            assert_eq!(req.window, WindowLabel::ActionAfterResolution);
             e.choose(index_of(&req, vamp(l, 0)));
-            never_offered_until(&mut e, SeatId(1), WindowLabel::MinionPhase, amaranth);
+            until(&mut e, SeatId(1), WindowLabel::MinionPhase);
             assert_eq!(e.state.minions[v.index()].owner, SeatId(0));
         }
     }
+}
+
+/// Lorenzo Detuono (ANK 20220601, rules-qa 128.1): his ability opens in the
+/// "after combat ends" window (not mid-combat), once the opposing vampire is
+/// already in torpor.
+#[test]
+fn lorenzo_opens_in_after_combat_ends_window() {
+    let mut e = game(2);
+    let (l, v) = lorenzo_blocked_by(&mut e, |e| {
+        e.add_minion(
+            SeatId(1),
+            textless(|c| (4..=8).contains(&c.capacity), 2),
+            0,
+            false,
+        )
+    });
+    let req = offering(&mut e, vamp(l, 0));
+    assert_eq!(req.window, WindowLabel::ActionAfterResolution);
+    assert!(e.state.minions[v.index()].in_torpor);
 }
 
 /// Lorenzo Detuono: "If Lorenzo is ready at the end of combat": going to

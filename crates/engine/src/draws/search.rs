@@ -392,6 +392,9 @@ impl Engine {
     /// reductions (LSJ 20090920-2), excluding uniques already in play.
     pub(super) fn searched_allies(&self, s: SeatId, m: MinionId, recruit: bool) -> Vec<Choice> {
         let st = &self.state;
+        if recruit && st.cannot_recruit_or_employ(m) {
+            return Vec::new();
+        }
         let seat = &st.seats[s.index()];
         let clan = st.minions[m.index()].clan();
         let ok = |c: u16| {
@@ -584,6 +587,7 @@ impl Engine {
         let (s, card, mode) = (ctx.seat, ctx.card, ctx.mode);
         let minion = ctx.actor.expect("searching vampire");
         let (mut pool, mut blood) = self.employ_cost(s, minion, card, mode);
+        blood = blood.saturating_add(ctx.grant_surcharge);
         crate::plays::reduce(&mut pool, &mut blood, off);
         let offs = self.take_discounts(&ctx);
         let (pool, blood, used) = self.reduced(pool, blood, (offs.0, offs.1, &offs.2));

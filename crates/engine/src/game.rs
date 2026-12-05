@@ -4887,6 +4887,12 @@ impl Engine {
                 st.foreign.retain(|(c, _)| c.0 != copy);
             }
         }
+        let own_banished: Vec<CardId> = self.state.seats[s.index()]
+            .uncontrolled
+            .iter()
+            .filter_map(|u| u.banished.as_ref())
+            .flat_map(|b| b.cards.iter().copied())
+            .collect();
         {
             let seat = &mut self.state.seats[s.index()];
             seat.ousted = true;
@@ -4896,6 +4902,69 @@ impl Engine {
             seat.library.clear();
             seat.hand.clear();
             seat.ash.clear();
+        }
+        // Cards attached to banished vampires follow the same oust rules
+        // (controlled by `s` removed; another's on `s`'s banished burns).
+        let mut banished_removed = Vec::new();
+        for si in 0..self.state.seats.len() {
+            for slot in &self.state.seats[si].uncontrolled {
+                let Some(b) = slot.banished.as_ref() else {
+                    continue;
+                };
+                for &c in &b.cards {
+                    if self.state.card_controller(c) == s {
+                        banished_removed.push(c);
+                    }
+                }
+            }
+        }
+        if !banished_removed.is_empty() {
+            for seat in &mut self.state.seats {
+                for slot in &mut seat.uncontrolled {
+                    if let Some(b) = slot.banished.as_mut() {
+                        b.cards.retain(|c| !banished_removed.contains(c));
+                    }
+                }
+            }
+        }
+        for id in own_banished {
+            if self.state.card_controller(id) == s {
+                banished_removed.push(id);
+            } else {
+                let c = &self.state.cards[id.index()];
+                let (owner, card, copy, effect_only, removed_when_burned) = (
+                    c.owner,
+                    c.card,
+                    *c.copy,
+                    c.effect_only,
+                    c.removed_when_burned,
+                );
+                if owner != s && !effect_only {
+                    if removed_when_burned {
+                        self.state.seats[owner.index()].removed.put(card, copy);
+                    } else {
+                        self.state.seats[owner.index()].to_ash(card, copy);
+                    }
+                }
+                let stored = std::mem::take(&mut self.state.cards[id.index()].stored);
+                match self.state.cards[id.index()].stored_owner {
+                    Some(o) if o != s => self.state.seats[o.index()].to_ash_all(stored),
+                    _ => {}
+                }
+            }
+        }
+        for id in banished_removed {
+            let c = &self.state.cards[id.index()];
+            let (owner, card, copy, effect_only) = (c.owner, c.card, *c.copy, c.effect_only);
+            if owner != s && !effect_only {
+                self.state.seats[owner.index()].removed.put(card, copy);
+            }
+            let stored = std::mem::take(&mut self.state.cards[id.index()].stored);
+            match self.state.cards[id.index()].stored_owner {
+                Some(o) if o != s => self.state.seats[o.index()].to_ash_all(stored),
+                _ => {}
+            }
+            self.remove_ghouls_of(id);
         }
         if let Some(r) = self.referendum.as_mut() {
             r.window.remove(s);

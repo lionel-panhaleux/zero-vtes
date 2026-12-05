@@ -1367,10 +1367,7 @@ pub static THE_RUMOR_MILL: CardDef = CardDef {
     name: "Rumor Mill, Tabloid Newspaper, The",
     modes: &[LOCATION],
     abilities: &[ModeDef {
-        target: target(
-            TargetKind::Minion,
-            &[Requirement::TargetVampire, Requirement::ActorReady],
-        ),
+        target: target(TargetKind::Minion, &[Requirement::TargetVampire]),
         ..mode_of(
             &[Window::ActionDuring, Window::ReactionDuringAction],
             Actor::Controller,
@@ -2963,7 +2960,6 @@ pub static WATCHTOWER_FOUR_RIDE_FORTH: CardDef = CardDef {
                 Requirement::TargetVampire,
                 Requirement::ActorReady,
                 Requirement::ActorBlackHand,
-                Requirement::TargetLocked,
             ],
         ),
         ..mode_of(

@@ -189,12 +189,17 @@ fn qawiyya_unlocks_once_in_her_minion_phase() {
     let q = e.add_minion(SeatId(0), find_card("Qawiyya el-Ghaduba"), 6, false);
     e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
     e.add_minion(SeatId(1), plain("Ventrue", 0), 4, false);
+    // Unlocked: offered and flagged by gains_nothing (rules-qa 48.7).
+    let req = request(&mut e);
+    assert!(req.options.contains(&own(q, 0)));
+    assert!(e.gains_nothing(SeatId(0), &own(q, 0)));
     e.state.minions[q.index()].locked = true;
     assert_eq!(
         e.state
             .printed_mod(q, Stat::Strength, PrintedCtx::default()),
         2
     );
+    assert!(!e.gains_nothing(SeatId(0), &own(q, 0)));
     pick(&mut e, own(q, 0));
     assert!(!e.state.minions[q.index()].locked);
     assert_eq!(blood(&e, q), 4);

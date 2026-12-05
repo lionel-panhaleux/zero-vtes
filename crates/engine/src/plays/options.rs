@@ -271,13 +271,15 @@ impl Engine {
                     .collect(),
                 None => vec![],
             },
-            // EndOfRound allows non-ready combatants unless card forbids.
+            // EndOfRound allows non-ready in-play combatants unless forbidden
+            // by card requirements (spec §5.4.4).
             Actor::Combatant => match &self.combat {
                 Some(c) => c
                     .side_of(seat)
                     .map(|i| c.sides[i].minion)
                     .filter(|m| {
-                        st.minions[m.index()].ready() || c.step == crate::combat::Step::EndOfRound
+                        let v = &st.minions[m.index()];
+                        v.ready() || (c.step == crate::combat::Step::EndOfRound && v.present())
                     })
                     .map(|m| vec![Some(m)])
                     .unwrap_or_default(),
@@ -1065,6 +1067,8 @@ impl Engine {
                             matches!(
                                 e,
                                 Effect::DeclareAction(ActionKind::Recruit | ActionKind::Employ)
+                                    | Effect::SearchRecruit
+                                    | Effect::SearchEmploy { .. }
                             )
                         });
                         if hires && st.cannot_recruit_or_employ(m) {
@@ -2452,6 +2456,9 @@ impl Engine {
     ) -> Vec<(u16, u8)> {
         let st = &self.state;
         let mut out = Vec::new();
+        if st.cannot_recruit_or_employ(m) {
+            return out;
+        }
         let pile = match zone {
             crate::decision::Zone::Library => &st.seats[seat.index()].library,
             crate::decision::Zone::AshHeap => &st.seats[seat.index()].ash,
@@ -2491,9 +2498,9 @@ impl Engine {
                 if !traits {
                     continue;
                 }
-                let (mut pool, mut blood) = self.employ_cost(seat, m, card, mi as u8);
-                reduce(&mut pool, &mut blood, off);
-                let blood = self.blood_if_any(m, card, mi as u8, blood);
+                let (pool, blood) = self.employ_cost(seat, m, card, mi as u8);
+                let ctx = PlayCtx::new(seat, card, mi as u8, Some(m), Target::None, 0);
+                let (pool, blood) = self.with_potential(&ctx, pool, blood, off);
                 if st.seats[seat.index()].pool >= pool
                     && st.minions[m.index()].blood >= blood
                     && ((ignore && mi == 0)
@@ -2505,6 +2512,45 @@ impl Engine {
             }
         }
         out
+    }
+
+    /// Legality of an ash-heap retainer independent of cost (ANK 20210124).
+    pub(crate) fn ash_retainer_legal(
+        &self,
+        seat: SeatId,
+        m: MinionId,
+        card: u16,
+        mode: u8,
+        of: cards::CardFilter,
+    ) -> bool {
+        let st = &self.state;
+        let lib = &LIBRARY[card as usize];
+        if st.cannot_recruit_or_employ(m)
+            || st.no_retainers(m)
+            || !st.seats[seat.index()].ash.contains(&card)
+            || !lib.types.contains(&CardType::Retainer)
+            || !of.matches(card)
+            || st.controls_unique_copy(seat, card)
+            || !(lib.clans.is_empty()
+                || st.clan_or_creed(m).is_some_and(|c| lib.clans.contains(&c))
+                || st.recruits_as_if(m, card))
+            || lib.path.is_some_and(|p| !st.follows(m, p))
+        {
+            return false;
+        }
+        let Some(def) = cards::lookup(card) else {
+            return false;
+        };
+        let Some(md) = def.modes.get(mode as usize) else {
+            return false;
+        };
+        md.requires.iter().all(|&r| {
+            !matches!(
+                r,
+                cards::Requirement::ActorSectIn(_) | cards::Requirement::ActorTitleIn(_)
+            ) || cards::holds(r, st, seat, Some(m), None, None, None, None, false)
+                || st.recruits_as_if(m, card)
+        }) && cards::has_disciplines(st, m, card, mode as usize)
     }
 
     /// Ash retainers `m` can employ with `extra` blood, returning
@@ -2519,8 +2565,14 @@ impl Engine {
         let mut out: Vec<(u16, u16)> = Vec::new();
         let zone = crate::decision::Zone::AshHeap;
         for (card, mode) in self.employable_from(seat, m, Some(of), false, zone, 0, None) {
-            let (_, blood) = self.employ_cost(seat, m, card, mode);
-            if self.blood_if_any(m, card, mode, blood) + extra > self.state.minions[m.index()].blood
+            let (pool, blood) = self.employ_cost(seat, m, card, mode);
+            let ctx = PlayCtx {
+                grant_surcharge: extra,
+                ..PlayCtx::new(seat, card, mode, Some(m), Target::None, 0)
+            };
+            let (pool, blood) = self.with_potential(&ctx, pool, blood.saturating_add(extra), 0);
+            if pool > self.state.seats[seat.index()].pool
+                || blood > self.state.minions[m.index()].blood
             {
                 continue;
             }

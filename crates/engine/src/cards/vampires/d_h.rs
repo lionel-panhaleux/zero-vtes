@@ -1067,7 +1067,7 @@ pub static EMILY_CARSON: VampireDef = VampireDef {
     abilities: &[mode_of(
         &[Window::DiscardPhase],
         Actor::Host,
-        &[R::HasEdge, R::HostLocked],
+        &[R::HasEdge],
         &[Effect::BurnEdge, Effect::UnlockActor],
     )],
     ..VAMP

@@ -2289,7 +2289,7 @@ fuzz_tests! {
             "rider:Ravnos Cache",
             "rider:Ravnos Carnival",
         ],
-        seeds: 30,
+        seeds: 120,
         ..BASE
     };
     /// Slice 11aa: the pool's last allies and equipment, Mobile HQ and Minion
@@ -9179,7 +9179,7 @@ fuzz_tests! {
                 ],
             );
         },
-        seeds: 310,
+        seeds: 500,
         ..BASE
     };
     /// Round 25 (slice 16ak): Ebony Kingdom's Orun and Aye and the cards

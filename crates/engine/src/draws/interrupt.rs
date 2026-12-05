@@ -1379,6 +1379,8 @@ pub enum MinionPurpose {
     },
     /// Burn one of two simultaneous incoming copies (LSJ 20030305).
     BurnSelfContested(u16),
+    /// Mandatory lock of ready unlocked minion.
+    LockReadyUnlocked,
 }
 
 impl Interrupt {

@@ -812,7 +812,7 @@ pub enum Effect {
         unless_dodged: bool,
     },
     StrengthThisRound(u8),
-    /// +X strength this round, X = actor's votes (priscus ballots
+    /// +X strength for that strike, X = actor's votes (priscus ballots
     /// none, RTR 19970630).
     StrengthThisRoundVotes,
     PreventThisRound(u8),
@@ -2875,9 +2875,9 @@ pub enum Effect {
     /// Host-blocked rider: burn card when a minion its controller
     /// controls blocks host.
     BurnSelfIfControllerBlocks,
-    /// Steal opposing minion about to leave ready region permanently
-    /// (`ally_life` if ally at 0; `Side::taken_instead`).
-    TakeOpponentInsteadOfGoingDown {
+    /// Move non-ready opposing minion from `last_combat` to controller's ready
+    /// region after combat ends (`ally_life` if ally at 0; ANK 20220601).
+    TakeLastCombatOpponent {
         ally_life: u8,
     },
     /// Host gains title, losing old one (`Engine::gain_title`).

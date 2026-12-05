@@ -4506,7 +4506,7 @@ impl GameState {
             R::HostUnlocked => !src.locked,
             R::SourceActing => self.acting == Some(source),
             R::ActorClaimsTitleIn(classes) => {
-                let t = self.claimed_title(actor);
+                let t = self.title_of_ignoring_gehenna(actor);
                 classes.iter().any(|c| c.matches(t))
             }
             // Dual-type card played as a reaction counts (PIB 20150924-2).
@@ -7776,11 +7776,16 @@ impl GameState {
     /// Effective sect: own or `considered_sect`, overridden by sect-fall
     /// Gehenna events (LSJ 20080510).
     pub fn sect_of(&self, m: MinionId) -> Option<Sect> {
+        self.sect_of_inner(m, false)
+    }
+
+    fn sect_of_inner(&self, m: MinionId, ignore_gehenna: bool) -> Option<Sect> {
         let s = self
             .considered_sect(m)
             .or_else(|| self.minions[m.index()].underlying_sect())?;
         // Gehenna-immune keeps its sect and title (LSJ 20100121).
-        let fallen = matches!(s, Sect::Camarilla | Sect::Sabbat)
+        let fallen = !ignore_gehenna
+            && matches!(s, Sect::Camarilla | Sect::Sabbat)
             && self.global(Modifier::SectFallen(s)).is_some()
             && !self.gehenna_immune(m);
         Some(if fallen { Sect::Independent } else { s })
@@ -8501,6 +8506,16 @@ impl GameState {
     /// (rulebook "Vampiric Sects") or off-clan for clan titles
     /// (LSJ 20021209).
     pub fn title_of(&self, m: MinionId) -> Title {
+        self.title_of_inner(m, false)
+    }
+
+    /// Live title excluding Gehenna sect-fall effects (breaks `gehenna_immune`
+    /// recursion; LSJ 20100121).
+    pub fn title_of_ignoring_gehenna(&self, m: MinionId) -> Title {
+        self.title_of_inner(m, true)
+    }
+
+    fn title_of_inner(&self, m: MinionId, ignore_gehenna: bool) -> Title {
         let v = &self.minions[m.index()];
         if v.title_contested || !v.present() {
             return Title::None;
@@ -8509,7 +8524,7 @@ impl GameState {
             return Title::None;
         }
         let t = self.claimed_title(m);
-        let Some(sect) = self.sect_of(m) else {
+        let Some(sect) = self.sect_of_inner(m, ignore_gehenna) else {
             return Title::None;
         };
         let fits = match t {

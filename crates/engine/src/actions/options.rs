@@ -359,12 +359,14 @@ impl Engine {
                 .collect();
             options.extend(thirst);
             options.extend(special);
-            let (forced, _) =
+            let (forced, stuck) =
                 self.mandatory_split(s, &self.ability_options(s, Window::ActionDeclare));
             options.extend(forced);
             if only.is_none() && st.printed_in_play(cards::Stat::MustDiablerizeOlder) {
                 for m in st.ready_unlocked(s).into_iter().filter(|&m| {
-                    st.printed_mod(m, cards::Stat::MustDiablerizeOlder, Default::default()) > 0
+                    !stuck.contains(&m)
+                        && st.printed_mod(m, cards::Stat::MustDiablerizeOlder, Default::default())
+                            > 0
                 }) {
                     let own = self.free_action_options(s, Some(m));
                     options.extend(self.diableries_due(s, m, &own));
@@ -379,7 +381,7 @@ impl Engine {
                 .filter(|&&(_, by)| by == s)
                 .map(|&(m, _)| m)
             {
-                if only.is_some() || unusual.contains(&m) || st.must_hunt(m) {
+                if only.is_some() || unusual.contains(&m) || stuck.contains(&m) || st.must_hunt(m) {
                     continue;
                 }
                 options.extend(
@@ -849,27 +851,25 @@ impl Engine {
     }
 
     /// Mandatory actions take precedence and withhold `Pass`; a minion unable
-    /// to take its due mandatory action cannot act (spec §3.9).
+    /// to take its due mandatory action (or owing two) cannot act (spec §3.9).
     fn mandatory_actions(&self, s: SeatId, mut options: Vec<Choice>) -> Vec<Choice> {
         let (mut forced, stuck) = self.mandatory_split(s, &options);
-        if !forced.is_empty() {
-            forced.extend(self.any_impulse_options(s));
-            return forced;
-        }
         // Forced prey-bleed must precede other actions, including bleed cards
-        // (LSJ 20011216-2, LSJ 20021121-2).
+        // (LSJ 20011216-2, LSJ 20021121-2); skip minions stuck by conflict.
         let marionette: Vec<Choice> = options
             .iter()
             .copied()
-            .filter(|o| self.forced_bleed_option(s, o))
+            .filter(|o| {
+                self.forced_bleed_option(s, o)
+                    && !self
+                        .option_action(s, o)
+                        .is_some_and(|(m, _, _)| stuck.contains(&m))
+            })
             .collect();
-        if !marionette.is_empty() {
-            let mut forced = marionette;
+        forced.extend(marionette);
+        if !forced.is_empty() {
             forced.extend(self.any_impulse_options(s));
             return forced;
-        }
-        if !self.bleeds_due(s, &options).is_empty() {
-            options.retain(|o| *o != Choice::Pass);
         }
         options.retain(|o| {
             let actor = match *o {
@@ -879,6 +879,9 @@ impl Engine {
             };
             !actor.is_some_and(|a| stuck.contains(&a))
         });
+        if !self.bleeds_due(s, &options).is_empty() {
+            options.retain(|o| *o != Choice::Pass);
+        }
         options
     }
 
@@ -986,15 +989,15 @@ impl Engine {
         }
     }
 
-    /// Collect mandatory actions and minions stuck under unpayable ones
-    /// (hunting takes precedence over mandatory actions at 0 blood).
+    /// Collect mandatory actions and minions stuck under unpayable or
+    /// conflicting ones (hunting takes precedence via `must_hunt`; spec §3.9).
     fn mandatory_split(&self, s: SeatId, options: &[Choice]) -> (Vec<Choice>, Vec<MinionId>) {
         let st = &self.state;
         let mut forced = Vec::new();
         let mut stuck = Vec::new();
         for m in st.ready_unlocked(s) {
             let v = &st.minions[m.index()];
-            if v.is_vampire() && v.blood == 0 {
+            if st.must_hunt(m) {
                 continue;
             }
             let own = match cards::vampire_of(v) {
@@ -1024,19 +1027,17 @@ impl Engine {
                     }
                 }
             }
-            // Two copies forcing the same action leave it stuck (LSJ 20041103;
-            // advanced rules §3.9.3).
-            let name = |src: cards::AbilitySource| match src {
-                cards::AbilitySource::Card(id) => Some(st.cards[id.index()].card),
-                cards::AbilitySource::Vampire(_) => None,
-            };
-            let twice = due.iter().enumerate().any(|(i, &(a, _))| {
-                name(a).is_some()
-                    && due[i + 1..]
-                        .iter()
-                        .any(|&(b, _)| b != a && name(b) == name(a))
-            });
-            if twice {
+            let diab = self.diableries_due(s, m, options);
+            let has_diab = !diab.is_empty() || self.has_diablerie_due(s, m);
+            let forced_bleed = st.forced_bleeds.0.contains(&(m, s));
+            let hunt_first = !v.hunted && st.hosts(m, cards::Modifier::HostHuntsFirst);
+            // Any two mandatory actions (same card or different) leave the
+            // minion stuck (LSJ 20041103; spec §3.9).
+            let obligations = due.len()
+                + usize::from(has_diab)
+                + usize::from(forced_bleed)
+                + usize::from(hunt_first);
+            if obligations >= 2 {
                 stuck.push(m);
                 continue;
             }
@@ -1057,9 +1058,29 @@ impl Engine {
                 }
                 forced.extend(offered);
             }
-            forced.extend(self.diableries_due(s, m, options));
+            forced.extend(diab);
         }
         (forced, stuck)
+    }
+
+    fn has_diablerie_due(&self, s: SeatId, m: MinionId) -> bool {
+        let st = &self.state;
+        if st.printed_mod(m, cards::Stat::MustDiablerizeOlder, Default::default()) <= 0
+            || st.must_hunt(m)
+            || st.cannot_diablerize(m)
+            || !st.minions[m.index()].is_vampire()
+        {
+            return false;
+        }
+        st.in_torpor().into_iter().any(|t| {
+            t != m
+                && st.minions[t.index()].hostage == 0
+                && !st.minions[m.index()]
+                    .acted
+                    .contains(&ActionId::Rulebook(ActionKind::Diablerie, Some(t)))
+                && st.younger_by(m, t, s)
+                && self.may_direct(s, m, Target::Minion(t))
+        })
     }
 
     /// Mandatory diablerie actions while an older torpid vampire is a legal

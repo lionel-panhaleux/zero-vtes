@@ -312,6 +312,9 @@ pub enum CostThen {
     EquipFree,
     /// Keeps its version for action resolution; reached via version only.
     AshNamed,
+    /// Ash-heap retainer employed at action resolution after optional cost
+    /// reductions (spec §1.7.3).
+    AshRetainerFound,
 }
 
 /// First definition mode per printed mode in `versions`.

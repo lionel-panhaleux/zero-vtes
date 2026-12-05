@@ -404,8 +404,6 @@ pub struct ActionCtx {
     pub played_by: Vec<(MinionId, u16, crate::copies::CopyId)>,
     pub hunt_blood: u8,
     pub card_hunt: bool,
-    /// Stored equipment card equipped by this action (rules-qa 62.21).
-    pub equipped_stored: Option<u16>,
     pub mandatory: bool,
     /// Unlock acting minion of this clan after resolution, even if card left
     /// (LSJ 20090216, ANK 20250120).
@@ -1021,21 +1019,9 @@ impl ActionCtx {
         }
         if let (Some(src), Some(ab)) = (self.source, self.ability) {
             let mode = src.mode(st, ab);
-            // Stored equip of a card requiring an Anarch (rules-qa 62.21).
-            let stored = self.equipped_stored.or_else(|| {
-                mode.effects.iter().find_map(|e| match e {
-                    Effect::EquipStored(i) => st.cards[src.card().index()]
-                        .stored
-                        .to_cards()
-                        .get(*i as usize)
-                        .copied(),
-                    _ => None,
-                })
+            return mode.requires.iter().any(|r| {
+                matches!(r, cards::Requirement::ActorSectIn(s) if s.contains(&crate::crypt::Sect::Anarch))
             });
-            return stored.is_some_and(|k| LIBRARY[k as usize].labels.contains(&Label::RequiresAnarch))
-                || mode.requires.iter().any(|r| {
-                    matches!(r, cards::Requirement::ActorSectIn(s) if s.contains(&crate::crypt::Sect::Anarch))
-                });
         }
         false
     }
@@ -1577,28 +1563,6 @@ impl ActionCtx {
             (Some(t), _) | (None, Target::Minion(t)) => Some(t),
             _ => None,
         }
-    }
-
-    /// Whether `m` would replace a short attempt by `seat` (rules-qa 48.3).
-    pub(crate) fn changes_blocker(
-        &self,
-        st: &crate::state::GameState,
-        seat: SeatId,
-        m: MinionId,
-    ) -> bool {
-        matches!(self.state, ActionState::Attempt(x)
-            if x != m
-                && st.minions[x.index()].owner == seat
-                && self.stealth(st) > self.intercept_of(st, x))
-    }
-
-    pub(super) fn begins_attempt(
-        &self,
-        st: &crate::state::GameState,
-        seat: SeatId,
-        m: MinionId,
-    ) -> bool {
-        self.state == ActionState::Open || self.changes_blocker(st, seat, m)
     }
 
     /// Begin `m`'s block attempt, failing any replaced one

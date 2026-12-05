@@ -205,7 +205,6 @@ pub enum Requirement {
     /// Actor is attempting to block with stealth > intercept (rules-qa 3.2).
     InterceptNeeded,
     LockedActor,
-    HostBelowCapacity,
     /// Target vampire has not gained blood from a hunting ground this turn.
     NotHuntingGroundFed,
     ControlsReadyTitled(&'static [TitleClass]),
@@ -832,7 +831,8 @@ pub enum Requirement {
     /// Player's blocked action where no slave
     /// took combat yet (rulebook "Slave").
     NoSlaveInstead,
-    /// Printed: vampire claims title class without checking sect.
+    /// Printed: vampire's live title excluding Gehenna sect-fall effects
+    /// (`title_of_ignoring_gehenna`, LSJ 20100121).
     ActorClaimsTitleIn(&'static [TitleClass]),
     ActorUntitled,
     /// Actor follows no path (printed, chosen, or Path card).
@@ -1336,9 +1336,9 @@ pub enum Requirement {
     /// Opposing minion has source Methuselah's
     /// corruption counter, live (LSJ 20071021).
     OpponentCorruptedBySource,
-    /// Opponent's pending damage leaves ready (burn/torpor), unreplaced
-    /// (RTR 20010711, ANK 20210705).
-    OpponentGoingDownUnreplaced,
+    /// Last combat opponent is torpid/incapacitated or a burned ally still
+    /// recoverable (ANK 20220601; rules-qa 128.1); engine-checked.
+    HostCombatOpponentTakeable,
     /// Actor burned titled vampire worth >= `min_votes`, read as burned
     /// (as `ActorBurnedMinion`).
     ActorBurnedTitled {

@@ -465,6 +465,41 @@ fn island_of_yiaros_adds_a_strikers_votes_to_its_strength() {
     assert!(e.state.cards[island.index()].locked);
 }
 
+// Island of Yiaros: "+X strength for that strike" does not carry over to an
+// additional strike in the same round.
+#[test]
+fn island_of_yiaros_boosts_only_that_strike() {
+    let mut e = game(2);
+    let big = CRYPT
+        .iter()
+        .enumerate()
+        .find(|(i, c)| c.capacity >= 7 && zvtes::cards::vampire(*i as u16).is_none())
+        .map(|(i, _)| i as u16)
+        .expect("cap >= 7 vampire");
+    let a = e.add_minion(SeatId(0), big, 7, false);
+    e.add_minion(SeatId(0), plain("Brujah", 1), 4, false);
+    let prince = CRYPT
+        .iter()
+        .enumerate()
+        .find(|(i, c)| {
+            matches!(c.title, Title::Prince(_)) && zvtes::cards::vampire(*i as u16).is_none()
+        })
+        .map(|(i, _)| i as u16)
+        .expect("a prince");
+    let z = e.add_minion(SeatId(1), prince, 6, false);
+    e.state.minions[z.index()].gained_levels = vec!["cel", "cel"];
+    e.add_minion(SeatId(1), plain("Ventrue", 0), 4, false);
+    let island = in_play(&mut e, 1, "Island of Yiaros", None);
+    hand(&mut e, 1, &["Blur"]);
+    pick(&mut e, bleed(a));
+    pick_when(&mut e, block(z));
+    pick_when(&mut e, play(0, 1, z)); // Blur [CEL]: +2 additional strikes
+    pick_when(&mut e, use_at(island, 0, None, Target::None));
+    until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+    // First strike 3 (1 + 2 votes), second and third strikes 1 each = 5 total.
+    assert_eq!(blood(&e, a), 7 - 5);
+}
+
 // ---- Vampires --------------------------------------------------------------------
 
 // Alessandro Garcia (G4): "Sabbat: Alessandro gets +1 strength in combat

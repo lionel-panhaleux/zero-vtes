@@ -536,7 +536,7 @@ impl Engine {
             )
         } else {
             (
-                cards::blood_cost(st, card, ctx.x),
+                cards::blood_cost(st, card, ctx.x).saturating_add(ctx.grant_surcharge),
                 cards::pool_cost(st, ctx.seat, card, ctx.target).max(0) as u8,
             )
         };
@@ -1404,6 +1404,13 @@ impl Engine {
                 self.flow = r;
                 self.retainer_found(ctx, extra_life, off, true);
             }
+            (CostThen::AshRetainerFound, r) => {
+                self.flow = r;
+                self.retainer_found(ctx, 0, 0, false);
+                if self.action.is_some() {
+                    self.after_resolution();
+                }
+            }
             (CostThen::ExtraHire { left, hired }, r) => {
                 self.flow = r;
                 self.extra_hire(ctx, left, hired);
@@ -1495,6 +1502,12 @@ impl Engine {
             CostThen::AllyFound { recruit, from_hand } => self.ally_found(ctx, recruit, from_hand),
             CostThen::RetainerFound { extra_life, off } => {
                 self.retainer_found(ctx, extra_life, off, true)
+            }
+            CostThen::AshRetainerFound => {
+                self.retainer_found(ctx, 0, 0, false);
+                if self.action.is_some() {
+                    self.after_resolution();
+                }
             }
             CostThen::ExtraHire { left, hired } => self.extra_hire(ctx, left, hired),
             CostThen::Terms | CostThen::AsPlayed => unreachable!("a played card: no version step"),

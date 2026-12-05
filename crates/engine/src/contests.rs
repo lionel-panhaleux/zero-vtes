@@ -496,11 +496,11 @@ impl Engine {
             return;
         }
         let card = self.state.cards[id.index()].card;
-        if !LIBRARY[card as usize].labels.contains(&Label::Unique) {
+        if !LIBRARY[card as usize].labels.contains(&Label::Unique)
+            || !contests_as_card(&self.state.cards[id.index()])
+        {
             return;
         }
-        // Unique title card contests as a card first; face down, no title
-        // contest yet (rules-qa 19.1).
         let rivals = self.state.library_rivals(id);
         // `IncomingCopyBurns`: contesting copy burns instead (LSJ
         // 2006-10-16).
@@ -719,9 +719,10 @@ impl Engine {
 }
 
 /// True if `c`'s `contested` tracks a library contest (excludes allies
-/// and non-unique title cards, rules-qa 19.1).
+/// and unique title cards, rules-qa 19.1).
 pub(crate) fn contests_as_card(c: &crate::state::CardInPlay) -> bool {
     c.body.is_none()
-        && (c.represented_title().is_none()
-            || LIBRARY[c.card as usize].labels.contains(&Label::Unique))
+        && !c
+            .represented_title()
+            .is_some_and(|t| crate::state::title_key(t).is_some())
 }

@@ -3008,20 +3008,11 @@ impl Engine {
             let instead = std::mem::take(&mut s.burn_instead_of_torpor);
             // Diablerized instead immediately (ANK 20210424).
             let eaten = std::mem::take(&mut s.diablerized_instead_of_torpor);
-            // Controlled instead of burning, regardless of remaining life.
-            let taker = s.taken_instead.take();
             s.torpor_offered = false;
             s.landing_offered = false;
             // For rest of combat, a vampire burned goes to torpor instead.
             let instead_torpor = s.torpor_instead_of_burn && !m.is_ally();
-            if let Some((to, life)) =
-                taker.filter(|_| over || burned_by_strike || r.burned || r.wounded || sent)
-            {
-                if m.is_ally() && m.blood == 0 {
-                    self.state.minions[s.minion.index()].raise_blood(life);
-                }
-                taken.push((s.minion, to));
-            } else if instead_torpor
+            if instead_torpor
                 && (over || burned_by_strike || instead || r.burned || r.wounded || sent)
             {
                 if !s.persisting {

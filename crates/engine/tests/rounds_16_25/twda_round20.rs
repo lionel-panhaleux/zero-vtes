@@ -821,7 +821,7 @@ fn watchtower_is_burnable_without_a_ready_seraph() {
 #[test]
 fn watchtower_unlocks_a_black_hand_vampire_and_burns_for_another() {
     let mut e = game(2);
-    let b = e.add_minion(SeatId(0), find_card("Banjoko"), 5, false);
+    let _b = e.add_minion(SeatId(0), find_card("Banjoko"), 5, false);
     e.add_minion(SeatId(0), of_clan("Brujah", 0), 4, false);
     e.add_minion(SeatId(1), of_clan("Ventrue", 0), 4, false);
     e.at_master_phase();
@@ -850,10 +850,21 @@ fn watchtower_unlocks_a_black_hand_vampire_and_burns_for_another() {
             .expect("the second") as u32,
     );
     to_minion_phase(&mut e, SeatId(0));
-    pick(&mut e, action(b, ActionKind::Hunt));
     let req = pass_to(&mut e, 0, WindowLabel::DiscardPhase);
     let u = uses(&req, second.0);
+    assert_eq!(u.len(), 1, "unlocked ready Black Hand vampire offered");
+    assert!(e.gains_nothing(SeatId(0), &u[0]));
+    // Locked target: offered and not gains_nothing; unlocks it.
+    let mut e = game(2);
+    let b = e.add_minion(SeatId(0), find_card("Banjoko"), 5, false);
+    e.add_minion(SeatId(0), of_clan("Brujah", 0), 4, false);
+    e.add_minion(SeatId(1), of_clan("Ventrue", 0), 4, false);
+    let wt = in_play(&mut e, 0, "Watchtower: Four Ride Forth", None);
+    pick(&mut e, action(b, ActionKind::Hunt));
+    let req = pass_to(&mut e, 0, WindowLabel::DiscardPhase);
+    let u = uses(&req, wt.0);
     assert_eq!(u.len(), 1, "{:?}", req.options);
+    assert!(!e.gains_nothing(SeatId(0), &u[0]));
     pick(&mut e, u[0]);
     request(&mut e);
     assert!(!e.state.minions[b.index()].locked);

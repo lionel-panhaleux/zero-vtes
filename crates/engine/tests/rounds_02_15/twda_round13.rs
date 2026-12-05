@@ -373,18 +373,31 @@ fn duality_draws_again_after_a_vicissitude_card() {
 }
 
 // Emily Carson: "During your discard phase, Emily can burn the Edge to
-// unlock."
+// unlock." Unlocked, still legally offered and flagged by `gains_nothing`
+// (rules-qa 48.7).
 #[test]
 fn emily_carson_burns_the_edge_to_unlock() {
     let mut e = game(2);
     let emily = e.add_minion(SeatId(0), find_card("Emily Carson"), 5, false);
     e.add_minion(SeatId(0), plain("Brujah", 1), 4, false);
     e.add_minion(SeatId(1), plain("Ventrue", 0), 6, false);
+    e.state.seats[0].has_edge = true;
+    // Unlocked: offered and marked gains_nothing for smart-pass.
+    let use_emily = own_use(emily, 0, Target::None);
+    let req = offering(&mut e, use_emily);
+    assert_eq!(req.window, WindowLabel::DiscardPhase);
+    assert!(e.gains_nothing(SeatId(0), &use_emily));
+    // Locked: offered and NOT gains_nothing; burns Edge to unlock.
+    let mut e = game(2);
+    let emily = e.add_minion(SeatId(0), find_card("Emily Carson"), 5, false);
+    e.add_minion(SeatId(0), plain("Brujah", 1), 4, false);
+    e.add_minion(SeatId(1), plain("Ventrue", 0), 6, false);
     e.state.minions[emily.index()].locked = true;
     e.state.seats[0].has_edge = true;
-    let req = offering(&mut e, own_use(emily, 0, Target::None));
+    let req = offering(&mut e, use_emily);
     assert_eq!(req.window, WindowLabel::DiscardPhase);
-    pick(&mut e, own_use(emily, 0, Target::None));
+    assert!(!e.gains_nothing(SeatId(0), &use_emily));
+    pick(&mut e, use_emily);
     assert!(!e.state.minions[emily.index()].locked);
     assert!(!e.state.seats[0].has_edge);
 }

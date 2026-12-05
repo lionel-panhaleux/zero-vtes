@@ -591,8 +591,9 @@ impl Engine {
             }
         }
         if let (Some(t), Some(h)) = (self.state.cards[id.index()].represented_title(), host) {
-            let unique = LIBRARY[c as usize].labels.contains(&Label::Unique);
-            if !unique || self.state.library_rivals(id).is_empty() {
+            if !crate::contests::contests_as_card(&self.state.cards[id.index()])
+                || self.state.library_rivals(id).is_empty()
+            {
                 self.gain_title(h, t, Some(id));
             }
         }

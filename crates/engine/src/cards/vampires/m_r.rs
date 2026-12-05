@@ -1711,7 +1711,7 @@ pub static QAWIYYA_EL_GHADUBA: VampireDef = VampireDef {
         ..mode_of(
             &[Window::AnyImpulse],
             Actor::Host,
-            &[R::OwnMinionPhase, R::HostLocked, R::HostBloodAtLeast(2)],
+            &[R::OwnMinionPhase, R::HostBloodAtLeast(2)],
             &[Effect::HostBurnBlood(2), Effect::UnlockHost],
         )
     }],

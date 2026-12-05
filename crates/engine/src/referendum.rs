@@ -394,7 +394,8 @@ impl ReferendumCtx {
                     crate::crypt::Title::None | crate::crypt::Title::Priscus
                 ),
         );
-        // Non-Anarch title penalty nets against later votes (ANK 20251125).
+        // Non-Anarch title penalty reduces title worth, floored at 0
+        // (spec §3.7.6.2).
         let title = st.title_of(m);
         let penalty = i32::from(
             self.def.is_some_and(|d| d.non_anarch_titles_minus)
@@ -436,7 +437,8 @@ impl ReferendumCtx {
             .filter(|&&(p, _, spared)| p.reaches(st, m) && spared != Some(m))
             .map(|&(_, n, _)| n as i32)
             .sum();
-        (title_votes(title) as i32 - penalty
+        // Title-worth reductions floor at 0 (spec §3.7.6.2).
+        ((title_votes(title) as i32 - penalty).max(0)
             + st.clan_votes_in(m, self.kind == RefKind::Political)
             + st.host_votes(m)
             + st.lasting_votes(m)

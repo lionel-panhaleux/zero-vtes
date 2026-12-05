@@ -6872,7 +6872,7 @@ fn nickolai_has_nothing_to_learn_alone() {
 }
 
 /// Nickolai: the vampire superior in the named Discipline sent to torpor
-/// before the action resolves, no level is gained (D1); the blood paid.
+/// before the action resolves: fizzles unpaid (ANK 20210124).
 #[test]
 fn nickolai_gains_nothing_once_the_teacher_is_gone() {
     let mut e = game(2);
@@ -6885,7 +6885,7 @@ fn nickolai_gains_nothing_once_the_teacher_is_gone() {
     e.state.minions[p.index()].in_torpor = true;
     to_window(&mut e, SeatId(0), WindowLabel::MinionPhase);
     assert_eq!(e.state.discipline_level(n, "pot"), 1);
-    assert_eq!(blood(&e, n), 4 - 1);
+    assert_eq!(blood(&e, n), 4);
 }
 
 /// Nostoket: "may inflict 2 damage on a ready minion controlled by your

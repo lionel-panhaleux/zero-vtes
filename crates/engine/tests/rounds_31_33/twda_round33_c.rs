@@ -4596,13 +4596,13 @@ fn patrizia_ash(ash: &[&str]) -> (Engine, MinionId, MinionId) {
 }
 
 /// Patrizia: "Patrizia can employ a retainer from your ash heap as an
-/// action whose cost is increased by 1 blood." The named retainer gone
-/// from the ash heap by resolution: no effect, her blood still paid
-/// (spec §3.1.1, Hel-Blá: "the ally gone by resolution: no effect (blood
-/// paid)"); blocked: her blood unpaid — the block's combat costs her the
-/// blocker's hand strike only (5 - 1), the retainer left in the ash heap.
+/// action whose cost is increased by 1 blood." Named retainer gone from the
+/// ash heap by resolution fizzles unpaid (ANK 20210124); blocked: her blood
+/// unpaid — the block's combat costs her the blocker's hand strike only
+/// (5 - 1), retainer stays in ash; short on the retainer's pool at resolution:
+/// pays what is available (action blood + available pool) and fizzles.
 #[test]
-fn patrizia_pays_for_a_retainer_gone_and_nothing_blocked() {
+fn patrizia_fizzles_unpaid_when_retainer_gone_or_blocked() {
     for blocked in [false, true] {
         let (mut e, p, z) = patrizia_ash(&["Ghoul Retainer", "Mr. Winthrop"]);
         let ghoul = find_library("Ghoul Retainer");
@@ -4617,29 +4617,45 @@ fn patrizia_pays_for_a_retainer_gone_and_nothing_blocked() {
         until(&mut e, SeatId(0), WindowLabel::MinionPhase);
         assert!(retainers_on(&e, "Ghoul Retainer", p).is_empty());
         assert_eq!(e.state.seats[0].pool, 10, "the retainer's pool unpaid");
-        assert_eq!(blood(&e, p), 5 - 1, "blocked {blocked}");
+        assert_eq!(
+            blood(&e, p),
+            if blocked { 5 - 1 } else { 5 },
+            "blocked {blocked}"
+        );
         assert_eq!(e.state.seats[0].ash.contains(&ghoul), blocked);
     }
+    // Unpayable retainer cost at resolution (ANK 20210124): pays combined
+    // action + retainer cost as far as it goes (1 blood + 1 remaining pool).
+    let (mut e, p, _) = patrizia_ash(&["Ghoul Retainer", "Mr. Winthrop"]);
+    let ghoul = find_library("Ghoul Retainer");
+    pick(&mut e, vampire_action(p, 0, Target::None));
+    pick_when(&mut e, Choice::FindCard(ghoul));
+    request(&mut e);
+    e.state.seats[0].pool = 1;
+    while let zvtes::game::Step::Decision(req) = e.run() {
+        e.choose(fallback(&req));
+    }
+    assert!(
+        e.state.seats[0].ousted,
+        "paid remaining 1 pool toward 2-pool retainer"
+    );
+    assert_eq!(blood(&e, p), 5 - 1, "paid Patrizia's 1 blood too");
 }
 
-/// Patrizia: her ash employ asks no optional cost reduction (amber, the
-/// implementer's reading; printed reductions apply): Sunset Strip,
-/// Hollywood ("Lock to reduce the cost to … employ a mortal retainer by 1
-/// blood or pool") is never offered on her Mr. Winthrop, her 1 blood paid,
-/// the Strip left unlocked.
+/// Patrizia: optional retainer cost reductions apply at resolution (spec
+/// §1.7.3): Sunset Strip, Hollywood reduces Mr. Winthrop's increased 1-blood
+/// cost to 0.
 #[test]
-fn patrizia_s_ash_employ_asks_no_optional_reduction() {
+fn patrizia_s_ash_employ_offers_optional_retainer_reduction() {
     let (mut e, p, _) = patrizia_ash(&["Mr. Winthrop", "Ghoul Retainer"]);
     let strip = in_play(&mut e, 0, "Sunset Strip, Hollywood", None);
     pick(&mut e, vampire_action(p, 0, Target::None));
     pick_when(&mut e, Choice::FindCard(find_library("Mr. Winthrop")));
-    never_offered_where(&mut e, SeatId(0), WindowLabel::MinionPhase, |o| {
-        matches!(o, Choice::UseAbility { source: AbilitySource::Card(c), ability: 1, .. } if *c == strip)
-            || *o == Choice::ResolveRider { card: strip.0 }
-    });
+    pick_when(&mut e, Choice::ResolveRider { card: strip.0 });
+    until(&mut e, SeatId(0), WindowLabel::MinionPhase);
     assert_eq!(retainers_on(&e, "Mr. Winthrop", p).len(), 1);
-    assert_eq!(blood(&e, p), 5 - 1);
-    assert!(!e.state.cards[strip.index()].locked);
+    assert_eq!(blood(&e, p), 5, "reduced to 0 blood");
+    assert!(e.state.cards[strip.index()].locked);
 }
 
 // ---- Rafaele Giovanni -----------------------------------------------------------

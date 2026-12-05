@@ -1128,6 +1128,7 @@ fn asked(x: &Ctx<impl Names>, i: Interrupt, choice: &Choice) -> Vec<Effect> {
         (Interrupt::MinionOf { purpose, .. }, Choice::ChooseMinion(_)) => vec![match purpose {
             P::Lock
             | P::LockReady
+            | P::LockReadyUnlocked
             | P::LockVampire
             | P::LockOtherAnarch(_)
             | P::LockYoungerThan(_) => chosen(EffectKind::Lock),
@@ -2035,7 +2036,7 @@ pub fn about(e: &Engine, req: &DecisionRequest, names: &impl Names) -> Option<Ab
             },
             I::MinionOf { of, purpose, .. } => {
                 let (d, clan, c, n) = match purpose {
-                    P::Lock | P::LockReady => ("lock", None, None, None),
+                    P::Lock | P::LockReady | P::LockReadyUnlocked => ("lock", None, None, None),
                     P::BurnAllyUpTo(k) => ("burn_ally_up_to", None, None, Some(k)),
                     P::HealHost(_) => ("heal_host", None, None, None),
                     P::MoveOntoAny(c, _) => ("move_onto_any", None, card(c), None),

@@ -302,7 +302,15 @@ impl Engine {
             && (mode.terms != Some(cards::Terms::OwnAshVampire)
                 || play
                     .ash
-                    .is_some_and(|(s, c)| self.state.seats[s.index()].ash_crypt.contains(&c)));
+                    .is_some_and(|(s, c)| self.state.seats[s.index()].ash_crypt.contains(&c)))
+            && (!mode
+                .effects
+                .iter()
+                .any(|e| matches!(e, Effect::ExchangeHandForAsh(_)))
+                || a.exchange.is_some_and(|(ash, held)| {
+                    self.state.seats[seat.index()].ash.contains(&ash)
+                        && self.state.seats[seat.index()].hand.contains(&held)
+                }));
         !target_ok
     }
 
@@ -383,7 +391,27 @@ impl Engine {
                 }
                 cards::AbilitySource::Vampire(_) => false,
             });
-        !qualifies || detached || unpaired || edge_lost || unraised
+        // Named exchange/ash/discipline objects gone fizzle unpaid
+        // (ANK 20210124; rules-qa 117.3).
+        let granted = self.granted_effects(a);
+        let named_gone = granted.iter().any(|e| match *e {
+            Effect::ExchangeHandForAsh(_) => !a.exchange.is_some_and(|(ash, held)| {
+                self.state.seats[seat.index()].ash.contains(&ash)
+                    && self.state.seats[seat.index()].hand.contains(&held)
+            }),
+            Effect::AllyFromAshLocked(_) => !a
+                .ash_named
+                .is_some_and(|c| self.state.seats[seat.index()].ash.contains(&c)),
+            Effect::GainNamedDiscipline => !a
+                .named_discipline
+                .is_some_and(|d| self.state.others_superior_disciplines(acting).contains(&d)),
+            Effect::EmployFromOwnAsh(of) => !a
+                .ash_named
+                .zip(a.ash_named_mode)
+                .is_some_and(|(c, m)| self.ash_retainer_legal(seat, acting, c, m, of)),
+            _ => false,
+        });
+        !qualifies || detached || unpaired || edge_lost || unraised || named_gone
     }
 
     /// Action surcharges paid before own cost (ANK 20210124), as far as
@@ -1494,21 +1522,15 @@ impl Engine {
                     a = self.action.take().expect("action");
                 } else if self.state.seats[payer.index()].pool <= 0 {
                     self.oust(payer);
-                } else if a.card.is_some_and(|p| {
-                    cards::lookup(p.card).is_some_and(|d| {
-                        d.modes[p.mode as usize]
-                            .effects
-                            .contains(&Effect::TargetLocksReadyUnlocked)
-                    })
-                }) {
-                    // Target minion chosen at play regardless of amount
-                    // (spec §3.7.1).
-                    if let Some(Target::Minion(t)) = a.card.map(|p| p.target) {
-                        let v = &mut self.state.minions[t.index()];
-                        if v.present() {
-                            v.locked = true;
-                        }
-                    }
+                }
+                if a.card_effects().contains(&Effect::TargetLocksReadyUnlocked)
+                    && !self.state.seats[prey.index()].ousted
+                {
+                    self.interrupts.push(crate::draws::Interrupt::MinionOf {
+                        seat: prey,
+                        of: prey,
+                        purpose: crate::draws::MinionPurpose::LockReadyUnlocked,
+                    });
                 }
                 if a.card_effects().contains(&Effect::UnlockActor)
                     && !a.no_unlock
@@ -1899,7 +1921,6 @@ impl Engine {
                     .expect("its stored slot");
                 if let Some(ctx) = self.stored_equip(seat, a.acting, src, i) {
                     self.state.cards[src.index()].stored.take(i as usize);
-                    a.equipped_stored = Some(ctx.card);
                     self.action = Some(a);
                     self.equip_found_with_terms(ctx);
                     return;
@@ -2621,8 +2642,34 @@ impl Engine {
                         }
                     }
                 };
+                let employs_from_ash = effects
+                    .iter()
+                    .any(|e| matches!(e, Effect::EmployFromOwnAsh(_)));
+                let (due_blood, due_pool) = if employs_from_ash {
+                    if let Some((c, m)) = a.ash_named.zip(a.ash_named_mode) {
+                        let (rp, rb) = self.employ_cost(seat, acting, c, m);
+                        let rb = self.blood_if_any(acting, c, m, rb.saturating_add(blood));
+                        (rb, i32::from(pool) + rp)
+                    } else {
+                        (blood, i32::from(pool))
+                    }
+                } else {
+                    (blood, i32::from(pool))
+                };
+                let ash_retainer_short = employs_from_ash
+                    && a.ash_named.zip(a.ash_named_mode).is_some_and(|(c, m)| {
+                        let (rp, rb) = self.employ_cost(seat, acting, c, m);
+                        let rctx = PlayCtx {
+                            grant_surcharge: blood,
+                            ..PlayCtx::new(seat, c, m, Some(acting), Target::None, 0)
+                        };
+                        let (rp, rb) = self.with_potential(&rctx, rp, rb.saturating_add(blood), 0);
+                        self.state.seats[seat.index()].pool < i32::from(pool) + rp
+                            || self.state.minions[acting.index()].blood < rb
+                    });
                 if short
-                    || self.state.minions[acting.index()].blood < blood
+                    || ash_retainer_short
+                    || (!employs_from_ash && self.state.minions[acting.index()].blood < blood)
                     || self.state.seats[seat.index()].pool < pool as i32
                     || unpaid
                     || discard.is_some_and(|(n, _, have)| have < n as usize)
@@ -2631,18 +2678,21 @@ impl Engine {
                         self.burn_card_in_play(c);
                     }
                     discard_now(self);
-                    return self.fizzle_short(a, blood, i32::from(pool));
+                    return self.fizzle_short(a, due_blood, due_pool);
                 }
                 discard_now(self);
                 if let Some(Some(c)) = conviction {
                     self.burn_card_in_play(c);
                 }
-                self.paying(|e| e.state.lose_blood(acting, blood));
-                a.blood_cost += blood;
+                // `EmployFromOwnAsh` folds `blood` into the retainer's cost so
+                // optional retainer reductions apply (spec §1.7.3).
+                let upfront_blood = if employs_from_ash { 0 } else { blood };
+                self.paying(|e| e.state.lose_blood(acting, upfront_blood));
+                a.blood_cost += upfront_blood;
                 // An ally paying its last life burns: the action still
                 // resolves, a combat it would enter ends at once (LSJ
                 // 20080512).
-                if blood > 0
+                if upfront_blood > 0
                     && self.state.minions[acting.index()].is_ally()
                     && self.state.minions[acting.index()].blood == 0
                 {
@@ -2726,8 +2776,8 @@ impl Engine {
                             Effect::ExchangeHandForAsh(_) => {
                                 self.exchange_named(seat, exchange.expect("named cards"))
                             }
-                            // Named ally if still in ash heap, else
-                            // no effect (spec §3.1.1).
+                            // Named ally still in ash heap (`ability_void`
+                            // fizzles unpaid if gone, ANK 20210124).
                             Effect::AllyFromAshLocked(_) => {
                                 let named = self.action.as_ref().and_then(|a| a.ash_named);
                                 if let Some(card) =
@@ -2736,13 +2786,15 @@ impl Engine {
                                     self.raise_ash_ally(seat, card, true);
                                 }
                             }
-                            // Named retainer from ash heap if still
-                            // there; gone, no effect (LSJ 20010627).
+                            // Named retainer from ash heap; optional cost
+                            // reductions prompt in CostTerms (spec §1.7.3).
                             Effect::EmployFromOwnAsh(of) => {
                                 let named = self.action.as_ref().and_then(|a| a.ash_named);
                                 let acting = self.action.as_ref().map(|a| a.acting);
                                 if let (Some(card), Some(m)) = (named, acting) {
-                                    self.employ_from_ash(seat, m, card, of);
+                                    if self.employ_from_ash(seat, m, card, of, blood) {
+                                        return;
+                                    }
                                 }
                             }
                             Effect::RaiseAshMinionRepresented(of) => {
@@ -3426,8 +3478,8 @@ impl Engine {
                                     self.state.add_uncontrolled_blood(seat, i as usize, give);
                                 }
                             }
-                            // Source superior discipline still on
-                            // another ready vampire, else nothing (D1).
+                            // Source superior discipline still on another
+                            // ready vampire (`ability_void` fizzles unpaid).
                             Effect::GainNamedDiscipline => {
                                 if let Some(d) = named_discipline.filter(|d| {
                                     self.state.others_superior_disciplines(acting).contains(d)

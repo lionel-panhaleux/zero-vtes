@@ -348,6 +348,67 @@ fn depravity_strengthens_and_bars_hiring() {
     );
 }
 
+// Depravity bars card-driven recruits and employs too (Piper, Pack Alpha,
+// The Summoning [PRE], Muricia's Call), while The Summoning [pre] (to hand)
+// remains legal.
+#[test]
+fn depravity_bars_card_driven_recruits_and_employs() {
+    let mut e = game(2);
+    let v = e.add_minion(SeatId(0), plain("Tzimisce", 0), 5, false);
+    e.state.minions[v.index()].gained_levels = vec!["pre", "pre", "ani", "ani"];
+    e.state.minions[v.index()].sect_override = Some(zvtes::crypt::Sect::Anarch);
+    let w = e.add_minion(SeatId(0), plain("Tzimisce", 1), 5, false);
+    e.state.minions[w.index()].sect_override = Some(zvtes::crypt::Sect::Anarch);
+    let z = e.add_minion(SeatId(1), plain("Ventrue", 0), 5, false);
+    in_play(&mut e, 0, "Depravity", Some(v));
+    // The Summoning [PRE] and Muricia's Call barred for v; [pre] stays legal.
+    // Keep library non-empty after draw-up.
+    e.state.seats[0].library = vec![find_library("Raven Spy"); 6]
+        .into_iter()
+        .chain(std::iter::repeat_n(find_library("Political Ally"), 4))
+        .collect::<Vec<_>>()
+        .into();
+    hand(
+        &mut e,
+        0,
+        &[
+            "Summoning, The",
+            "Muricia's Call",
+            "Pack Alpha",
+            "Raven Spy",
+        ],
+    );
+    let req = request(&mut e);
+    assert!(
+        req.options.contains(&play(0, 0, v)),
+        "Summoning [pre] to hand"
+    );
+    assert!(
+        !req.options.contains(&play(0, 1, v)),
+        "Summoning [PRE] barred"
+    );
+    assert!(
+        !req.options.contains(&play(1, 0, v)),
+        "Muricia's Call [ani] barred"
+    );
+    assert!(
+        !req.options.contains(&play(1, 1, v)),
+        "Muricia's Call [ANI] barred"
+    );
+    // Pack Alpha barred in combat for v.
+    pick(&mut e, bleed(v));
+    pick_when(&mut e, block(z));
+    never_offered_until(&mut e, SeatId(0), WindowLabel::MinionPhase, play(2, 0, v));
+    // Piper cannot target v during master phase, only w.
+    e.state.seats[0].hand.clear();
+    e.state.seats[0].library.clear();
+    hand(&mut e, 0, &["Piper", "Ghoul Retainer"]);
+    to_window(&mut e, SeatId(0), WindowLabel::MasterPhase);
+    let req = request(&mut e);
+    assert!(!req.options.contains(&play(0, 0, v)), "Piper barred for v");
+    assert!(req.options.contains(&play(0, 0, w)), "Piper offered for w");
+}
+
 // [ANK 20180612] [ANK 20211127] Dread Mastiff: "The damage is
 // environmental, the retainer is the damage source." [RTR 19941109] [TOM
 // 19951216] [PIB 20140324] [ANK 20200422] "Damage is inflicted even

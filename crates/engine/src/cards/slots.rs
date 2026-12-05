@@ -179,7 +179,6 @@ impl Requirement {
             | R::ActorBurnedMinion
             | R::ActorBurnedTitled { .. }
             | R::ActorBurnedContracted
-            | R::OpponentGoingDownUnreplaced
             | R::OpponentCapacityOrCostAtMost(..)
             | R::ControlsReadyClan(..)
             | R::OwnReadyClanWithBlood(..)
@@ -422,8 +421,7 @@ impl Requirement {
             R::ActorBlackHand | R::ActorSlave | R::ActorNotSlave | R::ActorTitleNotIn(..) => {
                 &[S::Play, S::MinionTarget]
             }
-            R::HostBelowCapacity
-            | R::HostControllerPoolAtLeast(..)
+            R::HostControllerPoolAtLeast(..)
             | R::HostBloodAtLeast(..)
             | R::HostHoldsUnlocked(..)
             | R::HostBelowStartingLife
@@ -993,6 +991,7 @@ impl Requirement {
             R::ReferendumToBurnThisCard => &[S::Card],
             R::NotFirstChosen => &[S::MinionTarget],
             R::HostCombatOpponentNotReady => &[S::Card, S::Engine(Site::VampireAbility)],
+            R::HostCombatOpponentTakeable => &[S::Engine(Site::VampireAbility)],
             R::SuperiorVersion => &[S::Card, S::Rider],
             R::NotHost => &[
                 S::CardTarget,
