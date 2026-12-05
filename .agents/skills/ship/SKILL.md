@@ -76,19 +76,44 @@ line you completed.
   at engine/host/server interfaces, one test per invariant, traceable to a
   ruling, `rules-qa` item, protocol clause, or docs claim.
 
-## 4. Land it as one change
+## 4. Prepare and review (before slow gates)
 
-1. **Gates.** Run `mise run test` and `python3 scripts/harness.py stale main`
-   (or the targeted checks in `docs/operations.md` plus `mise run lint-check`)
-   and confirm green. Re-read every item `harness.py stale` lists under `to
-   re-read` (including citations of any modified `rules-qa` item).
-2. **Docs.** Update the named pages in the same change. Pivots overwrite old
+1. **Docs.** Update the named pages in the same change. Pivots overwrite old
    statements cleanly — never leave "Resolved:" or deprecated history in prose.
-3. **Board.** Delete the line from `BOARD.md`, and delete `board/<slug>.md` if
+2. **Board.** Delete the line from `BOARD.md`, and delete `board/<slug>.md` if
    it had one.
-4. **Comment pass.** Inspect `git diff` for added/adjacent comments and strip
+3. **Comment pass.** Inspect `git diff` for added/adjacent comments and strip
    anything the docs or code already says.
-5. **Commit** (when checks and review are green, or per the owner's ask) with
+4. **Fast targeted checks.** Run only the fast checks covering touched surfaces
+   (touched crate/test binaries, `pytest` files, or `ts-test`/`web-test`) plus
+   `mise run lint-check` and `mise run stale`. Re-read every item
+   `harness.py stale` lists under `to re-read` (including citations of any
+   modified `rules-qa` item). Defer the full `mise run test` until after
+   review approval.
+5. **Review.** A docs-only change skips subagent review and moves straight to
+   step 5. Every code change spawns the fresh-context `reviewer` subagent with
+   **only**:
+
+   - the diff (`git diff <base>..HEAD` or uncommitted `-- <paths>`);
+   - `docs/` and `DESIGN.md` (plus the `engine-review` checklist when touching
+     `crates/engine/src`);
+   - the board line's text and done-condition, verbatim.
+
+   Never pass your conversation history, plan, or explanation of intent.
+
+   - **Blocking** findings: fix, re-run the fast targeted checks, and run
+     `reviewer` again.
+   - **Advisory** findings: fix in this same change (or file via `/intake` if
+     genuinely separable).
+   - **After two rejection rounds, stop and escalate to the owner** compressed
+     to the single disagreement and your recommendation.
+
+## 5. Final gate and commit
+
+1. **Full gate (once, after approval).** Run `mise run test` and
+   `mise run stale` and confirm green. If a late failure requires a code fix,
+   re-run the reviewer on the fix before committing.
+2. **Commit** (when checks and review are green, or per the owner's ask) with
    explicit paths and `Friction:` trailers:
 
 ```
@@ -109,24 +134,6 @@ as `Reported in #N.` (never closing keywords).
 - `surprise`: code, docs, or tooling behaved counter to expectation.
 - `check`: a verification gate went red unexpectedly.
 - `reading`: a card reading graded green or amber later proved wrong.
-
-## 5. Review
-
-A docs-only change skips subagent review and reports directly to the owner.
-Every code change spawns the fresh-context `reviewer` subagent with **only**:
-
-- the diff (`git diff <base>..HEAD` or uncommitted `-- <paths>`);
-- `docs/` and `DESIGN.md` (plus the `engine-review` checklist when touching
-  `crates/engine/src`);
-- the board line's text and done-condition, verbatim.
-
-Never pass your conversation history, plan, or explanation of intent.
-
-- **Blocking** findings: fix, re-run gates, and run `reviewer` again.
-- **Advisory** findings: fix in this same change (or file via `/intake` if
-  genuinely separable).
-- **After two rejection rounds, stop and escalate to the owner** compressed to
-  the single disagreement and your recommendation.
 
 ## 6. Report
 

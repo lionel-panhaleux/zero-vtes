@@ -386,7 +386,8 @@ polling ~47, press 18, additional strike 11, events 20, cancel-as-played
 Archon Investigation · Scalpel Tongue · Form of Mist · Telepathic Tracking ·
 Deflection · Eyes of Argus · Sudden Reversal · Consign to Oblivion · Immortal
 Grapple · Blur · Villein · Homunculus · Anarch Revolt · Kine Resources Contested ·
-a contested unique and a contested title (`tests/contests.rs`, `game.rs` unit tests).
+a contested unique and a contested title (`tests/mechanics/contests.rs`,
+`game.rs` unit tests).
 
 ## 7. Testing strategy
 

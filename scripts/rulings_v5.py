@@ -159,29 +159,33 @@ def tests():
     """{fn_name: (file, doc)} for every #[test] under crates/engine/tests."""
     found = {}
     tdir = os.path.join(ENGINE, "tests")
-    for fn in sorted(os.listdir(tdir)):
-        if not fn.endswith(".rs"):
-            continue
-        lines = open(os.path.join(tdir, fn), encoding="utf-8").read().split("\n")
-        for i, line in enumerate(lines):
-            if line.strip() != "#[test]":
+    for root, dirs, files in os.walk(tdir):
+        dirs[:] = sorted(d for d in dirs if d not in ("common", "golden"))
+        for fn in sorted(files):
+            if not fn.endswith(".rs"):
                 continue
-            j = i + 1
-            while not lines[j].startswith("fn "):
-                j += 1
-            name = re.match(r"fn (\w+)", lines[j]).group(1)
-            k, doc = i - 1, []
-            while k >= 0 and lines[k].startswith(("///", "//")):
-                doc.append(lines[k])
-                k -= 1
-            # The comment as one line, so a citation may wrap.
-            text = " ".join(l.lstrip("/ ") for l in reversed(doc))
-            text = re.sub(r"\s+", " ", text)
-            if name in found:
-                print(f"test {name} defined in both {found[name][0]} and {fn}")
-                found[name] = (None, "")
-            else:
-                found[name] = (fn, text)
+            path = os.path.join(root, fn)
+            rel = os.path.relpath(path, tdir)
+            lines = open(path, encoding="utf-8").read().split("\n")
+            for i, line in enumerate(lines):
+                if line.strip() != "#[test]":
+                    continue
+                j = i + 1
+                while not lines[j].startswith("fn "):
+                    j += 1
+                name = re.match(r"fn (\w+)", lines[j]).group(1)
+                k, doc = i - 1, []
+                while k >= 0 and lines[k].startswith(("///", "//")):
+                    doc.append(lines[k])
+                    k -= 1
+                # The comment as one line, so a citation may wrap.
+                text = " ".join(l.lstrip("/ ") for l in reversed(doc))
+                text = re.sub(r"\s+", " ", text)
+                if name in found:
+                    print(f"test {name} defined in both {found[name][0]} and {rel}")
+                    found[name] = (None, "")
+                else:
+                    found[name] = (rel, text)
     return found
 
 

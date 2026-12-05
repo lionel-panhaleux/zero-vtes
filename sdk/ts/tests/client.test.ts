@@ -683,6 +683,7 @@ describe('@krcg/zvtes-client integration', () => {
                 ZVTES_RECORDS: dir,
                 ZVTES_GAMES_PER_HOUR: '100',
                 ZVTES_RATE: '2',
+                ZVTES_RATE_WINDOW_MS: '250',
             },
             stdio: ['ignore', 'pipe', 'pipe'],
         })
@@ -694,7 +695,7 @@ describe('@krcg/zvtes-client integration', () => {
             await waitForHealth(limited, proc)
             const { created, claim, session } = await limited.createAndJoin(
                 soloSpec(decks, { time_limit: 20 }),
-                { rateLimitRetryMs: 1100, reconnect: false },
+                { rateLimitRetryMs: 280, reconnect: false },
             )
             rateSession = session
             let sawRateLimit = false
@@ -715,7 +716,7 @@ describe('@krcg/zvtes-client integration', () => {
             assert.equal(sawRateLimit, true)
 
             // Fresh window: settings (1) + answer (2) + feedback (3 -> rate_limited).
-            await new Promise(r => setTimeout(r, 1100))
+            await new Promise(r => setTimeout(r, 300))
             session.settings({ opportunities: false })
             const afterSettings = await session.waitForDecision(5000)
             assert.ok(afterSettings !== null)
@@ -728,7 +729,7 @@ describe('@krcg/zvtes-client integration', () => {
 
             // Wait for fresh window, consume 2 slots with settings, then send
             // answer + feedback in the same tick so BOTH hit rate_limited.
-            await new Promise(r => setTimeout(r, 1100))
+            await new Promise(r => setTimeout(r, 300))
             const burstDecision = await session.waitForDecision(5000)
             assert.ok(burstDecision !== null)
             session.settings({ opportunities: true })
@@ -753,7 +754,7 @@ describe('@krcg/zvtes-client integration', () => {
             // Straddling-window case: answer hits rate_limited, then a later
             // feedback succeeds before the retry timer fires; FIFO tracking
             // must still retry the earlier answer rather than stalling.
-            await new Promise(r => setTimeout(r, 1100))
+            await new Promise(r => setTimeout(r, 300))
             const straddleDecision = await session.waitForDecision(5000)
             assert.ok(straddleDecision !== null)
             session.settings({ opportunities: true })
@@ -781,7 +782,7 @@ describe('@krcg/zvtes-client integration', () => {
             // Superseded off-turn `settings` must be pruned when a later
             // on-turn `settings` is acknowledged by `decision`, so a later
             // `rate_limited` retry never reverts the newer setting.
-            await new Promise(r => setTimeout(r, 1100))
+            await new Promise(r => setTimeout(r, 300))
             const nextDecPromise = session.waitFor(
                 (m): m is DecisionMessage =>
                     m.type === 'decision' &&
@@ -796,7 +797,7 @@ describe('@krcg/zvtes-client integration', () => {
             session.settings({ opportunities: false })
             const nextDec = await nextDecPromise
 
-            await new Promise(r => setTimeout(r, 1100))
+            await new Promise(r => setTimeout(r, 300))
             const newerAck = session.waitFor(
                 (m): m is DecisionMessage =>
                     m.type === 'decision' && m.decision === nextDec.decision,

@@ -57,23 +57,13 @@ def test_a_network_saved_before_it_plays_unchanged():
         pool.act([int(rng.integers(n)) for n in obs["opt_n"]])
 
 
-def test_training_moves_the_context_layer(tmp_path):
-    cfg = Config(
-        games=8, steps=24, iterations=1, epochs=1, minibatch=64, d=32, layers=1,
-        eval_every=1, eval_games=4, device="cpu", out=str(tmp_path), critic_warmup=0,
-    )
-    trainer = Trainer(cfg)
-    assert not trainer.model.ctx.weight.any() and not trainer.critic.ctx.weight.any()
-    trainer.run()
-    assert trainer.model.ctx.weight.any() and trainer.critic.ctx.weight.any()
-
-
 def test_an_exploiter_saved_before_it_resumes(tmp_path):
     small = dict(
-        games=8, steps=16, iterations=1, epochs=1, minibatch=64, d=32, layers=1,
-        eval_every=1, eval_games=4, device="cpu", critic_warmup=0, league=True, exploiter=True,
+        games=4, steps=8, iterations=1, epochs=1, minibatch=32, d=16, layers=1,
+        eval_every=1, eval_games=1, best_seeds=1, budget=40, device="cpu",
+        critic_warmup=0, league=True, exploiter=True,
     )
-    Trainer(Config(**small, out=str(tmp_path / "old"))).run()
+    Trainer(Config(**small, out=str(tmp_path / "old"))).checkpoint(1)
     saved = torch.load(tmp_path / "old" / "model.pt")
     for key in ("model", "critic", "exploiter"):
         saved[key] = {k: v for k, v in saved[key].items() if k != "ctx.weight"}

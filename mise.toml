@@ -7,15 +7,23 @@ node = "24"
 uv = "latest"
 
 [tasks.test]
-description = "Run fast test suite (Rust ci profile skipping full random_games sweep + server + pytest + ts-test + web-test + lint-check)"
+description = "Run fast test suite (Rust + server + ts-test, pytest, web-test in parallel, then lint-check)"
+run = [
+  { tasks = ["rust-test", "py-test", "web-test"] },
+  { task = "lint-check" },
+]
+
+[tasks.rust-test]
+description = "Run Rust workspace (skipping full random_games sweep), server, and sdk/ts tests (ci profile)"
 run = [
   "cargo test --profile ci -q -- --skip random_games",
   "cargo test -p zvtes-server --profile ci -q",
-  "uv run pytest -q",
   { task = "ts-test" },
-  { task = "web-test" },
-  { task = "lint-check" },
 ]
+
+[tasks.py-test]
+description = "Run Python test suite (train/tests and scripts/tests)"
+run = "uv run pytest -q"
 
 [tasks.lint-check]
 description = "Check formatting, clippy, wire schema, and domain gates (no file changes)"

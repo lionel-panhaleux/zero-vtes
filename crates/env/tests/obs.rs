@@ -356,14 +356,15 @@ fn random(seed: u64, n: usize) -> Vec<Box<dyn Agent>> {
 
 #[test]
 fn observations_read_only_the_legal_view() {
-    let mut stats = Stats::default();
+    type Job = (String, Engine, Vec<Box<dyn Agent>>);
+    let mut jobs: Vec<Job> = Vec::new();
     for seed in 0..12u64 {
         // Precon games: two bots, two random seats.
         let e = Engine::new(seed, 4);
         let mut agents = random(seed, 4);
         agents[0] = Box::new(Scripted::new(Style::AggroBleed, seed));
         agents[2] = Box::new(Scripted::new(Style::Wall, seed));
-        game(&format!("precon {seed}"), e, &mut agents, &mut stats);
+        jobs.push((format!("precon {seed}"), e, agents));
     }
     for seed in 0..6u64 {
         for (name, e) in [
@@ -372,13 +373,40 @@ fn observations_read_only_the_legal_view() {
             ("ally table", table(seed, ALLY_SLICE, &[])),
         ] {
             let n = e.state.seats.len();
-            game(
-                &format!("{name} {seed}"),
-                e,
-                &mut random(seed, n),
-                &mut stats,
-            );
+            jobs.push((format!("{name} {seed}"), e, random(seed, n)));
         }
+    }
+    let threads = std::thread::available_parallelism()
+        .map_or(4, |n| n.get())
+        .min(jobs.len().max(1));
+    let queue = std::sync::Mutex::new(jobs);
+    let parts: Vec<Stats> = std::thread::scope(|s| {
+        let handles: Vec<_> = (0..threads)
+            .map(|_| {
+                s.spawn(|| {
+                    let mut local = Stats::default();
+                    loop {
+                        let job = queue.lock().unwrap().pop();
+                        let Some((what, e, mut agents)) = job else {
+                            break;
+                        };
+                        game(&what, e, &mut agents, &mut local);
+                    }
+                    local
+                })
+            })
+            .collect();
+        handles.into_iter().map(|h| h.join().unwrap()).collect()
+    });
+    let mut stats = Stats::default();
+    for p in parts {
+        stats.samples += p.samples;
+        stats.tokens = stats.tokens.max(p.tokens);
+        stats.tokens_v2 = stats.tokens_v2.max(p.tokens_v2);
+        stats.tokens_v3 = stats.tokens_v3.max(p.tokens_v3);
+        stats.options = stats.options.max(p.options);
+        stats.strikes += p.strikes;
+        stats.rushes += p.rushes;
     }
     // The games reach what the profile counts.
     assert!(

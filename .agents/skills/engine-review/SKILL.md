@@ -20,13 +20,17 @@ adversarial: "clean, nothing to change" is a normal outcome.
 Run before landing any change under `crates/engine/src` except the generated
 `crypt.rs`, `library.rs`, `twda.rs`:
 
-1. Complete code, tests, `data/rulings-v5.csv`, `docs/rules-qa.md`, and gates
-   (`mise run test`, `python3 scripts/harness.py stale main`) first.
-2. Spawn the fresh-context `reviewer` subagent (`/ship` step 5) and include the
+1. Complete code, tests, `data/rulings-v5.csv`, `docs/rules-qa.md`, and fast
+   targeted checks (touched engine/host test targets, `mise run lint-check`,
+   and `mise run stale`) first.
+2. Spawn the fresh-context `reviewer` subagent (`/ship` step 4) and include the
    engine checklist below alongside the diff, `docs/`, and the board line.
 3. Address every **blocking** and **advisory** finding in the change (scope
    grows to take adjacent fixes; only genuinely separable work outside the
-   line goes through `/intake`), and record `Friction: review — …` trailers.
+   line goes through `/intake`), re-running fast targeted checks and `reviewer`
+   after blocking fixes, and record `Friction: review — …` trailers.
+4. Once `reviewer` approves, run the full `mise run test` and `mise run stale`
+   once before committing (`/ship` step 5).
 
 ## Engine checklist for `reviewer`
 

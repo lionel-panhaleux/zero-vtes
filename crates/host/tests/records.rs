@@ -131,59 +131,78 @@ fn every_record_reads_whole() {
         .collect();
     files.sort();
     assert!(!files.is_empty(), "no records in {dir}");
-    for path in &files {
-        let record: GameRecord =
-            serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
-        let mut r = Replayer::new(&record).unwrap();
-        let mut read = 0;
-        let name = path.file_name().unwrap().to_str().unwrap();
-        let known = KNOWN_STOPS.iter().find(|(f, ..)| *f == name);
-        let over = loop {
-            match r.step() {
-                Step::Decision(d) => {
-                    assert!(
-                        d.options.iter().all(|t| !t.is_empty()),
-                        "{path:?}: an option untold at {}",
-                        d.decision
-                    );
-                    if d.chosen.is_none() {
-                        break None;
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let threads = std::thread::available_parallelism()
+        .map_or(4, |n| n.get())
+        .min(files.len());
+    std::thread::scope(|s| {
+        let handles: Vec<_> = (0..threads)
+            .map(|_| {
+                s.spawn(|| loop {
+                    let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    if i >= files.len() {
+                        break;
                     }
-                    read += 1;
-                    r.take();
-                }
-                Step::Over { vp_halves, .. } => break Some(vp_halves),
-                Step::Stopped { why, .. } => match known {
-                    Some((_, at, reason)) => {
+                    let path = &files[i];
+                    let record: GameRecord =
+                        serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+                    let mut r = Replayer::new(&record).unwrap();
+                    let mut read = 0;
+                    let name = path.file_name().unwrap().to_str().unwrap();
+                    let known = KNOWN_STOPS.iter().find(|(f, ..)| *f == name);
+                    let over = loop {
+                        match r.step() {
+                            Step::Decision(d) => {
+                                assert!(
+                                    d.options.iter().all(|t| !t.is_empty()),
+                                    "{path:?}: an option untold at {}",
+                                    d.decision
+                                );
+                                if d.chosen.is_none() {
+                                    break None;
+                                }
+                                read += 1;
+                                r.take();
+                            }
+                            Step::Over { vp_halves, .. } => break Some(vp_halves),
+                            Step::Stopped { why, .. } => match known {
+                                Some((_, at, reason)) => {
+                                    assert!(
+                                        why.starts_with(&format!("decision {at}:")),
+                                        "{path:?}: stops at another decision than {at} ({reason}): {why}"
+                                    );
+                                    break None;
+                                }
+                                None => panic!("{path:?}: stops after {read}: {why}"),
+                            },
+                        }
+                    };
+                    if let Some((_, at, reason)) = known {
                         assert!(
-                            why.starts_with(&format!("decision {at}:")),
-                            "{path:?}: stops at another decision than {at} ({reason}): {why}"
+                            over.is_none()
+                                && r.position() < Replay::new(&record).unwrap().decisions.len(),
+                            "{path:?}: reads past {at}, its known stop ({reason}): drop it from the list"
                         );
-                        break None;
+                        continue;
                     }
-                    None => panic!("{path:?}: stops after {read}: {why}"),
-                },
-            }
-        };
-        if let Some((_, at, reason)) = known {
-            assert!(
-                over.is_none() && r.position() < Replay::new(&record).unwrap().decisions.len(),
-                "{path:?}: reads past {at}, its known stop ({reason}): drop it from the list"
-            );
-            continue;
+                    // The recorded decisions an undo did not take back.
+                    let decisions = Replay::new(&record).unwrap().decisions.len();
+                    // Each read: taken, or a pass in a block window before
+                    // rules-qa 82.1, read past.
+                    assert!(read <= decisions, "{path:?}");
+                    assert_eq!(r.position(), decisions, "{path:?}");
+                    assert_eq!(
+                        over,
+                        record.result.as_ref().map(|r| r.vp_halves.clone()),
+                        "{path:?}"
+                    );
+                })
+            })
+            .collect();
+        for h in handles {
+            h.join().unwrap();
         }
-        // The recorded decisions an undo did not take back.
-        let decisions = Replay::new(&record).unwrap().decisions.len();
-        // Each of them read: taken, or a pass the block window an engine
-        // before rules-qa 82.1 reopened recorded, read past.
-        assert!(read <= decisions, "{path:?}");
-        assert_eq!(r.position(), decisions, "{path:?}");
-        assert_eq!(
-            over,
-            record.result.as_ref().map(|r| r.vp_halves.clone()),
-            "{path:?}"
-        );
-    }
+    });
 }
 
 /// A record written by a later host reads on this one (docs/protocol.md

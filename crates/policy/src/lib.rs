@@ -1268,58 +1268,87 @@ pub(crate) mod tests {
         use zvtes::combat::CombatNote;
         use zvtes::notes::Note;
         let net = std::sync::Arc::new(uniform_net());
-        let (mut rushes, mut with_target) = (0, 0);
-        for seed in 0..200u64 {
-            let decks: Vec<Deck> = [3, 7, 8, 9].map(Deck::precon).to_vec();
-            let mut e = Engine::with_decks(seed, &decks);
-            e.time_limit = 40;
-            e.notes = Some(Vec::new());
-            let mut agents: Vec<NetAgent> = (0..4)
-                .map(|s| NetAgent::new(net.clone(), seed * 10 + s))
-                .collect();
-            // The rush under way: its action (turn, acting minion), its
-            // target, the minion its actor fought.
-            let mut open: Option<((u32, MinionId), MinionId, Option<MinionId>)> = None;
-            loop {
-                let step = e.run();
-                for n in e.take_notes().unwrap_or_default() {
-                    if let (Some((k, _, seen)), Note::Combat(CombatNote::Begins { minions })) =
-                        (&mut open, n)
-                    {
-                        if minions.contains(&k.1) {
-                            *seen = minions.into_iter().find(|&m| m != k.1);
+        let next = std::sync::atomic::AtomicU64::new(0);
+        let threads = std::thread::available_parallelism().map_or(4, |n| n.get());
+        let parts: Vec<(u32, u32)> = std::thread::scope(|s| {
+            let handles: Vec<_> = (0..threads)
+                .map(|_| {
+                    let net = net.clone();
+                    let next = &next;
+                    s.spawn(move || {
+                        let (mut rushes, mut with_target) = (0u32, 0u32);
+                        loop {
+                            let seed = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                            if seed >= 200 {
+                                break;
+                            }
+                            let decks: Vec<Deck> = [3, 7, 8, 9].map(Deck::precon).to_vec();
+                            let mut e = Engine::with_decks(seed, &decks);
+                            e.time_limit = 40;
+                            e.notes = Some(Vec::new());
+                            let mut agents: Vec<NetAgent> = (0..4)
+                                .map(|s| NetAgent::new(net.clone(), seed * 10 + s))
+                                .collect();
+                            // Open rush: (turn, acting), target, fought.
+                            let mut open: Option<((u32, MinionId), MinionId, Option<MinionId>)> =
+                                None;
+                            loop {
+                                let step = e.run();
+                                for n in e.take_notes().unwrap_or_default() {
+                                    if let (
+                                        Some((k, _, seen)),
+                                        Note::Combat(CombatNote::Begins { minions }),
+                                    ) = (&mut open, n)
+                                    {
+                                        if minions.contains(&k.1) {
+                                            *seen = minions.into_iter().find(|&m| m != k.1);
+                                        }
+                                    }
+                                }
+                                let Step::Decision(req) = step else { break };
+                                let key = e.action().map(|a| (e.state.turn, a.acting));
+                                // As-played window precedes action
+                                // (rules-qa 96.4): not its end.
+                                let before_action =
+                                    req.window == WindowLabel::CardAsPlayed && key.is_none();
+                                if !before_action && open.is_some_and(|(k, _, _)| key != Some(k)) {
+                                    let (k, t, seen) = open.take().unwrap();
+                                    assert!(
+                                        seen.is_some(),
+                                        "seed {seed}: the rush of {k:?} on {t:?} fought no one"
+                                    );
+                                    with_target += (seen == Some(t)) as u32;
+                                }
+                                let i = agents[req.seat.index()].decide(&e, &req);
+                                if let Some(t) = zvtes::profile::rush(&e, req.seat, &req.options[i])
+                                {
+                                    let actor = match req.options[i] {
+                                        Choice::Play { actor, .. }
+                                        | Choice::UseAbility { actor, .. } => actor,
+                                        Choice::TakeAction { minion, .. } => Some(minion),
+                                        _ => None,
+                                    };
+                                    rushes += 1;
+                                    open = Some((
+                                        (e.state.turn, actor.expect("an acting minion")),
+                                        t,
+                                        None,
+                                    ));
+                                }
+                                e.choose(i);
+                                if e.decisions > 20_000 {
+                                    break;
+                                }
+                            }
                         }
-                    }
-                }
-                let Step::Decision(req) = step else { break };
-                let key = e.action().map(|a| (e.state.turn, a.acting));
-                // A rush card's as-played window comes before its action
-                // (a wake there, rules-qa 96.4): not its end.
-                let before_action = req.window == WindowLabel::CardAsPlayed && key.is_none();
-                if !before_action && open.is_some_and(|(k, _, _)| key != Some(k)) {
-                    let (k, t, seen) = open.take().unwrap();
-                    assert!(
-                        seen.is_some(),
-                        "seed {seed}: the rush of {k:?} on {t:?} fought no one"
-                    );
-                    with_target += (seen == Some(t)) as u32;
-                }
-                let i = agents[req.seat.index()].decide(&e, &req);
-                if let Some(t) = zvtes::profile::rush(&e, req.seat, &req.options[i]) {
-                    let actor = match req.options[i] {
-                        Choice::Play { actor, .. } | Choice::UseAbility { actor, .. } => actor,
-                        Choice::TakeAction { minion, .. } => Some(minion),
-                        _ => None,
-                    };
-                    rushes += 1;
-                    open = Some(((e.state.turn, actor.expect("an acting minion")), t, None));
-                }
-                e.choose(i);
-                if e.decisions > 20_000 {
-                    break;
-                }
-            }
-        }
+                        (rushes, with_target)
+                    })
+                })
+                .collect();
+            handles.into_iter().map(|h| h.join().unwrap()).collect()
+        });
+        let rushes: u32 = parts.iter().map(|p| p.0).sum();
+        let with_target: u32 = parts.iter().map(|p| p.1).sum();
         assert!(
             rushes >= 20 && with_target > 0,
             "{rushes} rushes, {with_target} on their target"

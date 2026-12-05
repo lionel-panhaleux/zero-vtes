@@ -26,167 +26,172 @@ fn engine(seed: u64) -> Engine {
 }
 
 #[test]
-fn two_options_of_a_decision_never_share_a_key() {
+fn two_options_of_a_decision_never_share_a_key_and_name_what_they_are_about() {
+    use zvtes::decision::{ActionKind, Choice as C};
     let seeds: u64 = std::env::var("HOST_SEEDS").map_or(60, |s| s.parse().unwrap());
-    let mut decisions = 0usize;
-    let mut by_kind: HashMap<String, usize> = HashMap::new();
-    for seed in 1..=seeds {
-        let mut e = engine(seed);
-        let mut agent = RandomLegal::new(seed);
-        for _ in 0..20_000 {
-            match e.run() {
-                Step::Over(_) => break,
-                Step::Decision(req) => {
-                    decisions += 1;
-                    let keys: Vec<_> = req
-                        .options
-                        .iter()
-                        .map(|c| key(&e, &req, c, &EngineNames))
-                        .collect();
-                    for (i, a) in keys.iter().enumerate() {
-                        *by_kind.entry(format!("{:?}", a.kind)).or_default() += 1;
-                        for (j, b) in keys.iter().enumerate().skip(i + 1) {
-                            assert!(
-                                req.options[i] != req.options[j],
-                                "seed {seed}, {:?}: {:?} offered twice",
-                                req.window,
-                                req.options[i]
-                            );
-                            assert!(
-                                a != b,
-                                "seed {seed}, {:?}: options {i} {:?} and {j} {:?} share {a:?}",
-                                req.window,
-                                req.options[i],
-                                req.options[j]
-                            );
+    let next = std::sync::atomic::AtomicU64::new(1);
+    let threads = std::thread::available_parallelism()
+        .map_or(4, |n| n.get())
+        .min(seeds as usize);
+    let parts: Vec<(usize, usize, HashMap<String, usize>)> = std::thread::scope(|s| {
+        let handles: Vec<_> = (0..threads)
+            .map(|_| {
+                s.spawn(|| {
+                    let (mut decisions, mut checked) = (0usize, 0usize);
+                    let mut by_kind: HashMap<String, usize> = HashMap::new();
+                    loop {
+                        let seed = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                        if seed > seeds {
+                            break;
+                        }
+                        let mut e = engine(seed);
+                        let mut agent = RandomLegal::new(seed);
+                        for _ in 0..20_000 {
+                            match e.run() {
+                                Step::Over(_) => break,
+                                Step::Decision(req) => {
+                                    decisions += 1;
+                                    let keys: Vec<_> = req
+                                        .options
+                                        .iter()
+                                        .map(|c| key(&e, &req, c, &EngineNames))
+                                        .collect();
+                                    for (i, a) in keys.iter().enumerate() {
+                                        *by_kind.entry(format!("{:?}", a.kind)).or_default() += 1;
+                                        for (j, b) in keys.iter().enumerate().skip(i + 1) {
+                                            assert!(
+                                                req.options[i] != req.options[j],
+                                                "seed {seed}, {:?}: {:?} offered twice",
+                                                req.window,
+                                                req.options[i]
+                                            );
+                                            assert!(
+                                                a != b,
+                                                "seed {seed}, {:?}: options {i} {:?} and {j} {:?} share {a:?}",
+                                                req.window,
+                                                req.options[i],
+                                                req.options[j]
+                                            );
+                                        }
+                                        let c = &req.options[i];
+                                        let k = a;
+                                        let complete = match *c {
+                                            C::Play { .. } => k.card.is_some() && k.mode.is_some(),
+                                            C::UseAbility { .. } => {
+                                                (k.card.is_some() || k.minion.is_some())
+                                                    && k.ability.is_some()
+                                            }
+                                            C::TakeAction { action, .. } => {
+                                                k.actor.is_some()
+                                                    && k.action.is_some()
+                                                    && (action != ActionKind::Bleed
+                                                        || k.target.is_some())
+                                            }
+                                            C::ResolvePrinted { .. }
+                                            | C::BurnBloodFrom { .. }
+                                            | C::DeclareBlock { .. }
+                                            | C::ChooseMinion(_)
+                                            | C::BurnBloodForIntercept { .. }
+                                            | C::UnlockForBlood { .. }
+                                            | C::UnlockInfernal { .. }
+                                            | C::BurnCorruptionToFail { .. }
+                                            | C::BurnCorruptionToUnlock { .. }
+                                            | C::CastVotes { .. } => k.minion.is_some(),
+                                            C::Transfer { .. }
+                                            | C::Withdraw { .. }
+                                            | C::InfluenceOut { .. }
+                                            | C::Merge { .. } => k.slot.is_some(),
+                                            C::Slot(_) => k.slot.is_some() || k.value.is_some(),
+                                            C::HandStrike
+                                            | C::UseManeuver
+                                            | C::UsePress
+                                            | C::UsePrevent
+                                            | C::StrikeCombatEnds
+                                            | C::CommittedStrike
+                                            | C::GainStrength
+                                            | C::EndCombat
+                                            | C::CancelCombat
+                                            | C::RoundStrike { .. }
+                                            | C::ContinueAction
+                                            | C::TakeDamageAfterResolution
+                                            | C::TorporAfterResolution => k.actor.is_some(),
+                                            C::Diablerise => {
+                                                k.actor.is_some() && k.minion.is_some()
+                                            }
+                                            C::Discard(_)
+                                            | C::Bottom(_)
+                                            | C::BurnForVote { .. }
+                                            | C::FindCard(_)
+                                            | C::TakeFrom { .. }
+                                            | C::ResolveRider { .. }
+                                            | C::BurnInPlay { .. }
+                                            | C::TakeEquipment { .. }
+                                            | C::ChooseCard(_)
+                                            | C::BurnWeaponStrike { .. }
+                                            | C::DrawStored { .. }
+                                            | C::AshVampire(_)
+                                            | C::EmployFromHand { .. } => k.card.is_some(),
+                                            C::Version { .. } => {
+                                                k.card.is_some() && k.mode.is_some()
+                                            }
+                                            C::SetX(_) | C::PayRescue { .. } => k.amount.is_some(),
+                                            C::AllocateTo { .. } | C::AllocateToCard { .. } => {
+                                                k.target.is_some() && k.amount.is_some()
+                                            }
+                                            C::ChooseSeat(_) => k.target.is_some(),
+                                            C::FollowPath { .. } | C::MeetAs { .. } => {
+                                                k.minion.is_some() && k.value.is_some()
+                                            }
+                                            C::ChooseClan(_)
+                                            | C::ChooseCircle(_)
+                                            | C::ChooseDiscipline(_) => k.value.is_some(),
+                                            C::CastEdge { .. }
+                                            | C::CastCardVote { .. }
+                                            | C::CastGrantedVotes { .. } => k.favor.is_some(),
+                                            C::PayContest(_) | C::YieldContest(_) => {
+                                                k.minion.is_some() || k.card.is_some()
+                                            }
+                                            C::Pass
+                                            | C::BurnEdge
+                                            | C::WithdrawFromGame
+                                            | C::SkipTurn
+                                            | C::BurnPool
+                                            | C::DrawLibrary
+                                            | C::DrawCrypt
+                                            | C::PayBlockToll
+                                            | C::PayToCancel
+                                            | C::BurnBloodToAvoid => true,
+                                        };
+                                        assert!(
+                                            complete,
+                                            "seed {seed}, {:?}: {c:?} keyed as {k:?}",
+                                            req.window
+                                        );
+                                        checked += 1;
+                                    }
+                                    let pick = agent.choose(&req);
+                                    e.choose(pick);
+                                }
+                            }
                         }
                     }
-                    let pick = agent.choose(&req);
-                    e.choose(pick);
-                }
-            }
+                    (decisions, checked, by_kind)
+                })
+            })
+            .collect();
+        handles.into_iter().map(|h| h.join().unwrap()).collect()
+    });
+    let decisions: usize = parts.iter().map(|p| p.0).sum();
+    let checked: usize = parts.iter().map(|p| p.1).sum();
+    let mut by_kind: HashMap<String, usize> = HashMap::new();
+    for (_, _, m) in parts {
+        for (k, v) in m {
+            *by_kind.entry(k).or_default() += v;
         }
     }
     assert!(decisions > 10_000, "{decisions} decisions");
-    eprintln!("{decisions} decisions, {} option kinds", by_kind.len());
-}
-
-/// Every option's key names what its kind is about (docs/protocol.md §7),
-/// so a log reads it without its English: a play its card and mode, an
-/// action its minion, kind and (a bleed) the seat bled, a choice among
-/// minions its minion, an uncontrolled vampire its slot, a combatant's
-/// choice its minion, an amount its amount. The few with nothing of their
-/// own (a pass, the Edge's pool, a toll paid) read from the decision's
-/// `source` and `purpose`.
-#[test]
-fn every_option_s_key_names_what_it_is_about() {
-    use zvtes::decision::{ActionKind, Choice as C};
-    let seeds: u64 = std::env::var("HOST_SEEDS").map_or(60, |s| s.parse().unwrap());
-    let mut checked = 0usize;
-    for seed in 1..=seeds {
-        let mut e = engine(seed);
-        let mut agent = RandomLegal::new(seed);
-        for _ in 0..20_000 {
-            match e.run() {
-                Step::Over(_) => break,
-                Step::Decision(req) => {
-                    for c in &req.options {
-                        let k = key(&e, &req, c, &EngineNames);
-                        let complete = match *c {
-                            C::Play { .. } => k.card.is_some() && k.mode.is_some(),
-                            C::UseAbility { .. } => {
-                                (k.card.is_some() || k.minion.is_some()) && k.ability.is_some()
-                            }
-                            C::TakeAction { action, .. } => {
-                                k.actor.is_some()
-                                    && k.action.is_some()
-                                    && (action != ActionKind::Bleed || k.target.is_some())
-                            }
-                            C::ResolvePrinted { .. }
-                            | C::BurnBloodFrom { .. }
-                            | C::DeclareBlock { .. }
-                            | C::ChooseMinion(_)
-                            | C::BurnBloodForIntercept { .. }
-                            | C::UnlockForBlood { .. }
-                            | C::UnlockInfernal { .. }
-                            | C::BurnCorruptionToFail { .. }
-                            | C::BurnCorruptionToUnlock { .. }
-                            | C::CastVotes { .. } => k.minion.is_some(),
-                            C::Transfer { .. }
-                            | C::Withdraw { .. }
-                            | C::InfluenceOut { .. }
-                            | C::Merge { .. } => k.slot.is_some(),
-                            C::Slot(_) => k.slot.is_some() || k.value.is_some(),
-                            C::HandStrike
-                            | C::UseManeuver
-                            | C::UsePress
-                            | C::UsePrevent
-                            | C::StrikeCombatEnds
-                            | C::CommittedStrike
-                            | C::GainStrength
-                            | C::EndCombat
-                            | C::CancelCombat
-                            | C::RoundStrike { .. }
-                            | C::ContinueAction
-                            | C::TakeDamageAfterResolution
-                            | C::TorporAfterResolution => k.actor.is_some(),
-                            C::Diablerise => k.actor.is_some() && k.minion.is_some(),
-                            C::Discard(_)
-                            | C::Bottom(_)
-                            | C::BurnForVote { .. }
-                            | C::FindCard(_)
-                            | C::TakeFrom { .. }
-                            | C::ResolveRider { .. }
-                            | C::BurnInPlay { .. }
-                            | C::TakeEquipment { .. }
-                            | C::ChooseCard(_)
-                            | C::BurnWeaponStrike { .. }
-                            | C::DrawStored { .. }
-                            | C::AshVampire(_)
-                            | C::EmployFromHand { .. } => k.card.is_some(),
-                            C::Version { .. } => k.card.is_some() && k.mode.is_some(),
-                            C::SetX(_) | C::PayRescue { .. } => k.amount.is_some(),
-                            C::AllocateTo { .. } | C::AllocateToCard { .. } => {
-                                k.target.is_some() && k.amount.is_some()
-                            }
-                            C::ChooseSeat(_) => k.target.is_some(),
-                            C::FollowPath { .. } | C::MeetAs { .. } => {
-                                k.minion.is_some() && k.value.is_some()
-                            }
-                            C::ChooseClan(_) | C::ChooseCircle(_) | C::ChooseDiscipline(_) => {
-                                k.value.is_some()
-                            }
-                            C::CastEdge { .. }
-                            | C::CastCardVote { .. }
-                            | C::CastGrantedVotes { .. } => k.favor.is_some(),
-                            C::PayContest(_) | C::YieldContest(_) => {
-                                k.minion.is_some() || k.card.is_some()
-                            }
-                            C::Pass
-                            | C::BurnEdge
-                            | C::WithdrawFromGame
-                            | C::SkipTurn
-                            | C::BurnPool
-                            | C::DrawLibrary
-                            | C::DrawCrypt
-                            | C::PayBlockToll
-                            | C::PayToCancel
-                            | C::BurnBloodToAvoid => true,
-                        };
-                        assert!(
-                            complete,
-                            "seed {seed}, {:?}: {c:?} keyed as {k:?}",
-                            req.window
-                        );
-                        checked += 1;
-                    }
-                    let pick = agent.choose(&req);
-                    e.choose(pick);
-                }
-            }
-        }
-    }
     assert!(checked > 10_000, "{checked} options");
+    eprintln!("{decisions} decisions, {} option kinds", by_kind.len());
 }
 
 /// A card found by name says where it is (docs/protocol.md §7 `zone`):

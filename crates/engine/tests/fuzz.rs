@@ -674,7 +674,7 @@ fn play(seed: u64, start: &dyn Fn(u64) -> Engine) -> Played {
                     {
                         // Spec §1.13.3: nothing printed on a contested card
                         // applies (its suspended layers are the scenario
-                        // tests' claim, tests/contests.rs).
+                        // tests' claim, tests/mechanics/contests.rs).
                         assert!(
                             !e.state.cards[card.index()].contested,
                             "ability offered from a contested card (seed {seed})"
@@ -1317,7 +1317,8 @@ fuzz_tests! {
             "play:Eyes of Argus",
             "play:Deflection",
             // ("play:Archon Investigation" needs a bleed of 4 against a seat
-            // with 3 pool: taken at 400 seeds only; scripted in tests/bleed.rs.)
+            // with 3 pool: taken at 400 seeds only; scripted in
+            // tests/mechanics/bleed.rs.)
             "play:Homunculus",
             "ability:Homunculus",
             "allocate_to",
@@ -1402,7 +1403,7 @@ fuzz_tests! {
             "play:Unlicensed Taxicab",
             // (Treasured Samadji needs a Ravnos to equip and its dodge a
             // Ravnos bearer in a combat — rare in random hands: scripted in
-            // tests/equipment.rs.)
+            // tests/mechanics/equipment.rs.)
             "play:Codex of the Edenic Groundskeepers",
             "ability:Codex of the Edenic Groundskeepers",
             "play:Stolen Police Cruiser",
@@ -1420,7 +1421,8 @@ fuzz_tests! {
             // Toomler, Kali's Fang and Righteous Blade need their clan to
             // equip — are rare in random combats and come and go as the
             // slice reshuffles hands; Ivory Bow takes the aggravated ranged
-            // kind, and the melee strikes are scripted in tests/weapons.rs.)
+            // kind, and melee strikes are scripted in
+            // tests/mechanics/weapons.rs.)
             "play:Ivory Bow",
             // (ability:Ivory Bow: starved once political cards alike in hand
             // became one vote choice; scripted in tests/vampires.rs.)
@@ -1428,7 +1430,7 @@ fuzz_tests! {
             "play:Kali's Fang",
             "play:Sniper Rifle",
             // (ability:Sniper Rifle: starved once copies alike in hand
-            // became one choice; scripted in tests/weapons.rs.)
+            // became one choice; scripted in tests/mechanics/weapons.rs.)
             "play:Kevlar Vest",
             "ability:Kevlar Vest",
             "play:Righteous Blade",
@@ -1437,13 +1439,13 @@ fuzz_tests! {
             "play:Vast Wealth",
             "ability:Vast Wealth",
             // play:Black Market Cache: starved once 9c-ii vampires joined the
-            // random stream; scripted in tests/draws.rs.
+            // random stream; scripted in tests/mechanics/draws.rs.
             // (Shilmulo Tarot needs a Ravnos to equip, and its unlock move a
             // Ravnos bearer living until its unlock phase — rare at random
             // tables, the play coming and going as printed vampire text
-            // shifts the games: scripted in tests/draws.rs.)
+            // shifts the games: scripted in tests/mechanics/draws.rs.)
             // draw_stored: past 300 seeds since the block changes of
-            // rules-qa 48.5/48.6 (reached within 600); tests/draws.rs covers
+            // rules-qa 48.5/48.6 (within 600); tests/mechanics/draws.rs covers
             // it.
             "play:Heart of Nizchetus",
             "ability:Heart of Nizchetus",
@@ -1458,7 +1460,7 @@ fuzz_tests! {
             // tables; Elen Kamjian's mandatory bleed is her only option and
             // elides: scripted in tests/vampires.rs.)
             // (ability:Seraphina: starved once the rescue's split moved to
-            // its announcement; scripted in tests/allies.rs and
+            // its announcement; scripted in tests/mechanics/allies.rs and
             // tests/vampires.rs.)
             // Lenelle's ability: no longer reached within 600 seeds since the
             // reshuffle of rules-qa 47.2; vampires.rs covers it.
@@ -1479,7 +1481,7 @@ fuzz_tests! {
             // ability a Ravnos acting beside it, Double Deuce's rider a
             // hurt Double Deuce, The Vozhd of Gravesend's cancel an
             // opposing strike card in its combat — rare at these tables:
-            // scripted in tests/allies.rs.)
+            // scripted in tests/mechanics/allies.rs.)
             "play:47th Street Royals",
             "ability:47th Street Royals",
             "play:City Star Taxi",
@@ -1905,7 +1907,7 @@ fuzz_tests! {
             // (ability:Asylum Hunting Ground: starved once the rescue's
             // split moved to its announcement; the same hunting_ground!
             // definition as Academic Hunting Ground's, scripted in
-            // tests/allies.rs.)
+            // tests/mechanics/allies.rs.)
             "ability:Biotech Company Hunting Ground",
             "ability:Library Hunting Ground",
             // (Park Hunting Ground needs a Ravnos to put it in play and
@@ -5216,7 +5218,7 @@ fuzz_tests! {
             "play:Strike with Conviction",
             "ability:Abjure",
             // (ability:Champion: starved within 300 seeds; scripted in
-            // tests/twda_round19.rs.)
+            // tests/rounds_16_25/twda_round19.rs.)
             "ability:Discern",
             "ability:Donate",
             "ability:Foresee",
@@ -5271,7 +5273,7 @@ fuzz_tests! {
             "ability:Anna \"Dictatrix11\" Suljic",
             // (ability:Erick "Shophet125" Franco, ability:Travis
             // "Traveler72" Miller: starved within 300 seeds; scripted in
-            // tests/twda_round19.rs.)
+            // tests/rounds_16_25/twda_round19.rs.)
             "ability:Jack \"Hannibal137\" Harmon",
             "ability:Jennie \"Cassie247\" Orne",
             "ability:John \"Cop90\" O'Malley",
@@ -6200,7 +6202,7 @@ fuzz_tests! {
             "ability:Bonecraft",
             // (ability:Brass Knuckles: starved within 130 seeds since Reality
             // Mirror's timing moved, first at seed 282 (rules-qa 122.215);
-            // scripted in tests/twda_round31.rs.)
+            // scripted in tests/rounds_31_33/twda_round31.rs.)
             "ability:Combat Shotgun",
             "ability:Courier",
             "ability:Darksight",

@@ -70,29 +70,6 @@ def test_log_refused():
     assert [d["chosen"] for d in game["decisions"]] == [None] and "over" not in game
 
 
-def test_pass_imputation_marks_imputed_and_continues():
-    """Deleting a recorded optional Pass window from a 2.x record auto-imputes
-    `Choice::Pass` with `imputed=True` and `entry=None`, preserving the rest of
-    the game."""
-    path = "data/records/5a98a36c86873c35.json"
-    rec = json.loads(open(path).read())
-    ref = zvtes_py.replay_decisions(json.dumps(rec), 3)
-    assert "stopped" not in ref and "over" in ref
-    pass_idx = next(
-        i
-        for i, e in enumerate(rec["entries"])
-        if e.get("type") == "decision" and e["choice"]["kind"] == "pass" and i > 5
-    )
-    rec["entries"].pop(pass_idx)
-    game = zvtes_py.replay_decisions(json.dumps(rec), 3)
-    assert "stopped" not in game and "over" in game
-    imputed = [d for d in game["decisions"] if d["imputed"]]
-    assert len(imputed) == 1
-    assert imputed[0]["entry"] is None
-    assert imputed[0]["chosen"] is not None
-    assert len(game["decisions"]) == len(ref["decisions"])
-
-
 def test_checkpoint_resync_recovers_at_turn_t_plus_1():
     """A Turn T divergence recovers at Turn T+1 via `Entry::Checkpoint`
     (base64+gzip JSON deserialized with `#[serde(default)]`) and continues

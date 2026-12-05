@@ -2880,176 +2880,222 @@ mod tests {
     fn the_views_keep_the_copy_rules() {
         let seeds: u32 = std::env::var("HOST_SEEDS").map_or(16, |s| s.parse().unwrap());
         // 355: a card in training, in sight.
-        for seed in (1..=seeds).chain([355].into_iter().filter(|&s| s > seeds)) {
-            let mut g = game(seed.into());
-            let human = g.human();
-            let mut outs = g.handle(
-                human,
-                In {
-                    id: None,
-                    command: Command::Join {
-                        token: None,
-                        after: None,
-                    },
-                },
-            );
-            // Per wire copy: its card; copies once out of sight.
-            let mut faces: HashMap<u32, (Option<u32>, bool)> = HashMap::new();
-            let mut gone: HashSet<u32> = HashSet::new();
-            let mut last: HashSet<u32> = HashSet::new();
-            let mut n = 0u64;
-            for step in 0..3000 {
-                let views: Vec<TableView> = outs
-                    .iter()
-                    .filter_map(|o| match &o.message {
-                        Message::Decision(d) => Some(d.view.clone()),
-                        Message::Events { view: Some(v), .. } => Some(v.clone()),
-                        Message::Joined(j) => Some(j.view.clone()),
-                        _ => None,
-                    })
-                    .collect();
-                for v in &views {
-                    let mut now = HashSet::new();
-                    for (c, hidden) in cards(v, human) {
-                        if hidden {
-                            assert!(
-                                c.copy.is_none(),
-                                "seed {seed}: a hidden card numbered {c:?}"
+        let all: Vec<u32> = (1..=seeds)
+            .chain([355].into_iter().filter(|&s| s > seeds))
+            .collect();
+        let next = std::sync::atomic::AtomicUsize::new(0);
+        let threads = std::thread::available_parallelism()
+            .map_or(4, |n| n.get())
+            .min(all.len().max(1));
+        std::thread::scope(|s| {
+            let handles: Vec<_> = (0..threads)
+                .map(|_| {
+                    s.spawn(|| loop {
+                        let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                        if i >= all.len() {
+                            break;
+                        }
+                        let seed = all[i];
+                        let mut g = game(seed.into());
+                        let human = g.human();
+                        let mut outs = g.handle(
+                            human,
+                            In {
+                                id: None,
+                                command: Command::Join {
+                                    token: None,
+                                    after: None,
+                                },
+                            },
+                        );
+                        // Per wire copy: its card; copies once out of sight.
+                        let mut faces: HashMap<u32, (Option<u32>, bool)> = HashMap::new();
+                        let mut gone: HashSet<u32> = HashSet::new();
+                        let mut last: HashSet<u32> = HashSet::new();
+                        let mut n = 0u64;
+                        for step in 0..3000 {
+                            let views: Vec<TableView> = outs
+                                .iter()
+                                .filter_map(|o| match &o.message {
+                                    Message::Decision(d) => Some(d.view.clone()),
+                                    Message::Events { view: Some(v), .. } => Some(v.clone()),
+                                    Message::Joined(j) => Some(j.view.clone()),
+                                    _ => None,
+                                })
+                                .collect();
+                            for v in &views {
+                                let mut now = HashSet::new();
+                                for (c, hidden) in cards(v, human) {
+                                    if hidden {
+                                        assert!(
+                                            c.copy.is_none(),
+                                            "seed {seed}: a hidden card numbered {c:?}"
+                                        );
+                                    }
+                                    let Some(w) = c.copy else { continue };
+                                    assert!(
+                                        c.nth.is_some_and(|n| n > 0),
+                                        "seed {seed}: {c:?} without its label"
+                                    );
+                                    assert!(
+                                        !gone.contains(&w),
+                                        "seed {seed}: copy {w} back after leaving sight"
+                                    );
+                                    let face = (c.id, c.crypt);
+                                    assert_eq!(
+                                        *faces.entry(w).or_insert(face),
+                                        face,
+                                        "seed {seed}: copy {w} changed card"
+                                    );
+                                    assert!(now.insert(w), "seed {seed}: copy {w} twice in a view");
+                                }
+                                gone.extend(last.difference(&now));
+                                last = now;
+                            }
+                            if g.is_over() {
+                                break;
+                            }
+                            let Some(d) = outs.iter().rev().find_map(|o| match &o.message {
+                                Message::Decision(d) => Some(d.clone()),
+                                _ => None,
+                            }) else {
+                                break;
+                            };
+                            n += 1;
+                            let pick =
+                                d.options[(seed as usize * 7 + step * 13) % d.options.len()].index;
+                            outs = g.handle(
+                                human,
+                                In {
+                                    id: None,
+                                    command: Command::Answer {
+                                        decision: d.decision,
+                                        option: pick,
+                                        card: named(&d),
+                                    },
+                                },
                             );
                         }
-                        let Some(w) = c.copy else { continue };
-                        assert!(
-                            c.nth.is_some_and(|n| n > 0),
-                            "seed {seed}: {c:?} without its label"
-                        );
-                        assert!(
-                            !gone.contains(&w),
-                            "seed {seed}: copy {w} back after leaving sight"
-                        );
-                        let face = (c.id, c.crypt);
-                        assert_eq!(
-                            *faces.entry(w).or_insert(face),
-                            face,
-                            "seed {seed}: copy {w} changed card"
-                        );
-                        assert!(now.insert(w), "seed {seed}: copy {w} twice in a view");
-                    }
-                    gone.extend(last.difference(&now));
-                    last = now;
-                }
-                if g.is_over() {
-                    break;
-                }
-                let Some(d) = outs.iter().rev().find_map(|o| match &o.message {
-                    Message::Decision(d) => Some(d.clone()),
-                    _ => None,
-                }) else {
-                    break;
-                };
-                n += 1;
-                let pick = d.options[(seed as usize * 7 + step * 13) % d.options.len()].index;
-                outs = g.handle(
-                    human,
-                    In {
-                        id: None,
-                        command: Command::Answer {
-                            decision: d.decision,
-                            option: pick,
-                            card: named(&d),
-                        },
-                    },
-                );
+                        assert!(n > 0);
+                    })
+                })
+                .collect();
+            for h in handles {
+                h.join().unwrap();
             }
-            assert!(n > 0);
-        }
+        });
     }
 
     #[test]
     fn a_record_replays_by_key_as_by_index() {
         use crate::describe::{key, EngineNames};
         use zvtes::game::Step;
-        let mut futile = 0;
         // A seed past 32 bits too (protocol 2.0.0): the largest.
-        for seed in (1..=24u64).chain([zvtes_api::SEED_MAX]) {
-            let mut g = game(seed);
-            let human = g.human();
-            let dealt = g.session.engine().clone();
-            let mut outs = g.handle(
-                human,
-                In {
-                    id: None,
-                    command: Command::Join {
-                        token: None,
-                        after: None,
-                    },
-                },
-            );
-            for step in 0..3000usize {
-                let Some(d) = outs.iter().rev().find_map(|o| match &o.message {
-                    Message::Decision(d) => Some(d.clone()),
-                    _ => None,
-                }) else {
-                    break;
-                };
-                let pick = d.options[(seed as usize * 11 + step * 7) % d.options.len()].index;
-                outs = g.handle(
-                    human,
-                    In {
-                        id: None,
-                        command: Command::Answer {
-                            decision: d.decision,
-                            option: pick,
-                            card: named(&d),
-                        },
-                    },
-                );
-            }
-            let mut e = dealt;
-            let mut n = 0;
-            for entry in &g.record().entries {
-                let Entry::Decision {
-                    decision,
-                    option,
-                    choice,
-                    by,
-                    ..
-                } = entry
-                else {
-                    continue;
-                };
-                let req = match e.run() {
-                    Step::Decision(r) => r,
-                    Step::Over(_) => {
-                        panic!("seed {seed}: the replay ended before decision {decision}")
-                    }
-                };
-                assert_eq!(e.log.len() as u64, *decision, "seed {seed}");
-                futile += usize::from(e.futile_blocks(&req));
-                let matching: Vec<usize> = (0..req.options.len())
-                    .filter(|&i| key(&e, &req, &req.options[i], &EngineNames) == *choice)
-                    .collect();
-                assert!(
-                    matching.contains(&(*option as usize)),
-                    "seed {seed}, decision {decision} ({by:?}): key {choice:?} matches {matching:?}, recorded {option}"
-                );
-                e.choose(*option as usize);
-                n += 1;
-            }
-            assert!(n > 0, "seed {seed}");
-            // A record of this engine reads whole, its futile block
-            // windows as recorded (rules-qa 73.8).
-            let replay = crate::replay::Replay::new(g.record()).unwrap();
-            assert_eq!(replay.read(usize::MAX).1, n, "seed {seed}");
-            assert_eq!(
-                g.record().spec.seed,
-                Some(zvtes_api::format_seed(u128::from(seed)))
-            );
-            assert!(g
-                .record()
-                .bots
-                .iter()
-                .all(|b| b.seed <= zvtes_api::SEED_MAX));
-        }
+        let all: Vec<u64> = (1..=24u64).chain([zvtes_api::SEED_MAX]).collect();
+        let next = std::sync::atomic::AtomicUsize::new(0);
+        let threads = std::thread::available_parallelism()
+            .map_or(4, |n| n.get())
+            .min(all.len());
+        let futile: usize = std::thread::scope(|s| {
+            let handles: Vec<_> = (0..threads)
+                .map(|_| {
+                    s.spawn(|| {
+                        let mut local = 0usize;
+                        loop {
+                            let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                            if i >= all.len() {
+                                break;
+                            }
+                            let seed = all[i];
+                            let mut g = game(seed);
+                            let human = g.human();
+                            let dealt = g.session.engine().clone();
+                            let mut outs = g.handle(
+                                human,
+                                In {
+                                    id: None,
+                                    command: Command::Join {
+                                        token: None,
+                                        after: None,
+                                    },
+                                },
+                            );
+                            for step in 0..3000usize {
+                                let Some(d) = outs.iter().rev().find_map(|o| match &o.message {
+                                    Message::Decision(d) => Some(d.clone()),
+                                    _ => None,
+                                }) else {
+                                    break;
+                                };
+                                let pick = d.options
+                                    [(seed as usize * 11 + step * 7) % d.options.len()]
+                                .index;
+                                outs = g.handle(
+                                    human,
+                                    In {
+                                        id: None,
+                                        command: Command::Answer {
+                                            decision: d.decision,
+                                            option: pick,
+                                            card: named(&d),
+                                        },
+                                    },
+                                );
+                            }
+                            let mut e = dealt;
+                            let mut n = 0;
+                            for entry in &g.record().entries {
+                                let Entry::Decision {
+                                    decision,
+                                    option,
+                                    choice,
+                                    by,
+                                    ..
+                                } = entry
+                                else {
+                                    continue;
+                                };
+                                let req = match e.run() {
+                                    Step::Decision(r) => r,
+                                    Step::Over(_) => {
+                                        panic!("seed {seed}: the replay ended before decision {decision}")
+                                    }
+                                };
+                                assert_eq!(e.log.len() as u64, *decision, "seed {seed}");
+                                local += usize::from(e.futile_blocks(&req));
+                                let matching: Vec<usize> = (0..req.options.len())
+                                    .filter(|&i| {
+                                        key(&e, &req, &req.options[i], &EngineNames) == *choice
+                                    })
+                                    .collect();
+                                assert!(
+                                    matching.contains(&(*option as usize)),
+                                    "seed {seed}, decision {decision} ({by:?}): key {choice:?} matches {matching:?}, recorded {option}"
+                                );
+                                e.choose(*option as usize);
+                                n += 1;
+                            }
+                            assert!(n > 0, "seed {seed}");
+                            // Record reads whole, futile block windows kept
+                            // (rules-qa 73.8).
+                            let replay = crate::replay::Replay::new(g.record()).unwrap();
+                            assert_eq!(replay.read(usize::MAX).1, n, "seed {seed}");
+                            assert_eq!(
+                                g.record().spec.seed,
+                                Some(zvtes_api::format_seed(u128::from(seed)))
+                            );
+                            assert!(g
+                                .record()
+                                .bots
+                                .iter()
+                                .all(|b| b.seed <= zvtes_api::SEED_MAX));
+                        }
+                        local
+                    })
+                })
+                .collect();
+            handles.into_iter().map(|h| h.join().unwrap()).sum()
+        });
         assert!(futile > 0, "no futile block window met");
     }
 
@@ -3125,83 +3171,107 @@ mod tests {
     fn a_settings_change_never_takes_the_decision_shown() {
         use zvtes_api::event::EventKind;
         use zvtes_api::spec::SettingsPatch;
-        let mut kept = 0;
-        for seed in 1..=24u32 {
-            let mut g = game(seed.into());
-            let human = g.human();
-            let cmd = |command| In { id: None, command };
-            let mut outs = g.handle(
-                human,
-                cmd(Command::Join {
-                    token: None,
-                    after: None,
-                }),
-            );
-            let mut on = true;
-            for step in 0..3000usize {
-                let Some(d) = outs.iter().rev().find_map(|o| match &o.message {
-                    Message::Decision(d) => Some(d.clone()),
-                    _ => None,
-                }) else {
-                    break;
-                };
-                // Off at most decisions, on again now and then
-                if on != (step % 4 == 3) {
-                    on = step % 4 == 3;
-                    outs = g.handle(
-                        human,
-                        cmd(Command::Settings(SettingsPatch {
-                            opportunities: Some(on),
-                            ..Default::default()
-                        })),
-                    );
-                    for o in &outs {
-                        if let Message::Events { events, .. } = &o.message {
-                            for e in events {
-                                if let EventKind::Decided { decision, .. }
-                                | EventKind::AutoPassed { decision, .. } = &e.kind
-                                {
-                                    assert_ne!(
-                                        *decision, d.decision,
-                                        "seed {seed}: decision {} taken by a settings change",
-                                        d.decision
+        let next = std::sync::atomic::AtomicU32::new(1);
+        let threads = std::thread::available_parallelism()
+            .map_or(4, |n| n.get())
+            .min(24);
+        let kept: usize = std::thread::scope(|s| {
+            let handles: Vec<_> = (0..threads)
+                .map(|_| {
+                    s.spawn(|| {
+                        let mut local = 0usize;
+                        loop {
+                            let seed = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                            if seed > 24 {
+                                break;
+                            }
+                            let mut g = game(seed.into());
+                            let human = g.human();
+                            let cmd = |command| In { id: None, command };
+                            let mut outs = g.handle(
+                                human,
+                                cmd(Command::Join {
+                                    token: None,
+                                    after: None,
+                                }),
+                            );
+                            let mut on = true;
+                            for step in 0..3000usize {
+                                let Some(d) = outs.iter().rev().find_map(|o| match &o.message {
+                                    Message::Decision(d) => Some(d.clone()),
+                                    _ => None,
+                                }) else {
+                                    break;
+                                };
+                                // Off at most decisions, on again now and then
+                                if on != (step % 4 == 3) {
+                                    on = step % 4 == 3;
+                                    outs = g.handle(
+                                        human,
+                                        cmd(Command::Settings(SettingsPatch {
+                                            opportunities: Some(on),
+                                            ..Default::default()
+                                        })),
                                     );
+                                    for o in &outs {
+                                        if let Message::Events { events, .. } = &o.message {
+                                            for e in events {
+                                                if let EventKind::Decided { decision, .. }
+                                                | EventKind::AutoPassed { decision, .. } = &e.kind
+                                                {
+                                                    assert_ne!(
+                                                        *decision, d.decision,
+                                                        "seed {seed}: decision {} taken by a settings change",
+                                                        d.decision
+                                                    );
+                                                }
+                                            }
+                                        }
+                                    }
+                                    let again = outs.iter().rev().find_map(|o| match &o.message {
+                                        Message::Decision(d) => Some(d.clone()),
+                                        _ => None,
+                                    });
+                                    let again = again.expect("the decision shown again");
+                                    assert_eq!(again.decision, d.decision, "seed {seed}");
+                                    let indices = |d: &zvtes_api::Decision| -> Vec<u32> {
+                                        d.options.iter().map(|o| o.index).collect()
+                                    };
+                                    assert_eq!(
+                                        indices(&again),
+                                        indices(&d),
+                                        "seed {seed}: options changed"
+                                    );
+                                    let req = g.session.request().expect("pending").clone();
+                                    let shown = g.session.shown(&req);
+                                    if !on && shown.len() == 1 && d.options.len() > 1 {
+                                        local += 1;
+                                    }
                                 }
+                                let pick =
+                                    d.options[(seed as usize * 11 + step * 7) % d.options.len()]
+                                        .index;
+                                outs = g.handle(
+                                    human,
+                                    cmd(Command::Answer {
+                                        decision: d.decision,
+                                        option: pick,
+                                        card: named(&d),
+                                    }),
+                                );
+                                assert!(
+                                    !outs.iter().any(|o| matches!(o.message, Message::Error(_))),
+                                    "seed {seed}: answer to {} refused",
+                                    d.decision
+                                );
                             }
                         }
-                    }
-                    let again = outs.iter().rev().find_map(|o| match &o.message {
-                        Message::Decision(d) => Some(d.clone()),
-                        _ => None,
-                    });
-                    let again = again.expect("the decision shown again");
-                    assert_eq!(again.decision, d.decision, "seed {seed}");
-                    let indices = |d: &zvtes_api::Decision| -> Vec<u32> {
-                        d.options.iter().map(|o| o.index).collect()
-                    };
-                    assert_eq!(indices(&again), indices(&d), "seed {seed}: options changed");
-                    let req = g.session.request().expect("pending").clone();
-                    let shown = g.session.shown(&req);
-                    if !on && shown.len() == 1 && d.options.len() > 1 {
-                        kept += 1;
-                    }
-                }
-                let pick = d.options[(seed as usize * 11 + step * 7) % d.options.len()].index;
-                outs = g.handle(
-                    human,
-                    cmd(Command::Answer {
-                        decision: d.decision,
-                        option: pick,
-                        card: named(&d),
-                    }),
-                );
-                assert!(
-                    !outs.iter().any(|o| matches!(o.message, Message::Error(_))),
-                    "seed {seed}: answer to {} refused",
-                    d.decision
-                );
-            }
-        }
+                        local
+                    })
+                })
+                .collect();
+            handles.into_iter().map(|h| h.join().unwrap()).sum()
+        });
         // Decisions an earlier server passed by themselves once shown
         assert!(kept > 0, "no decision left with a lone pass by the setting");
         eprintln!("{kept} decisions shown kept through the opportunities turned off");

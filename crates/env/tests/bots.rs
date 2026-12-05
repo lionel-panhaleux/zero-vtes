@@ -28,31 +28,46 @@ fn precons(seed: u64) -> Vec<Deck> {
 #[test]
 fn each_style_beats_random_play() {
     const GAMES: u64 = 24;
+    let threads = std::thread::available_parallelism().map_or(4, |n| n.get());
     for style in STYLES {
-        let (mut wins, mut half_vps) = (0, 0);
-        for seed in 0..GAMES {
-            let bot = (seed % 4) as usize;
-            let mut e = Engine::with_decks(seed, &precons(seed));
-            let mut agents: Vec<Box<dyn Agent>> = (0..4)
-                .map(|s| -> Box<dyn Agent> {
-                    if s == bot {
-                        Box::new(Scripted::new(style, seed))
-                    } else {
-                        Box::new(RandomLegal::new(seed * 10 + s as u64))
-                    }
+        let next = std::sync::atomic::AtomicU64::new(0);
+        let totals: Vec<(u64, u32)> = std::thread::scope(|s| {
+            let handles: Vec<_> = (0..threads.min(GAMES as usize))
+                .map(|_| {
+                    s.spawn(|| {
+                        let (mut wins, mut half_vps) = (0u64, 0u32);
+                        loop {
+                            let seed = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                            if seed >= GAMES {
+                                break;
+                            }
+                            let bot = (seed % 4) as usize;
+                            let mut e = Engine::with_decks(seed, &precons(seed));
+                            let mut agents: Vec<Box<dyn Agent>> = (0..4)
+                                .map(|s| -> Box<dyn Agent> {
+                                    if s == bot {
+                                        Box::new(Scripted::new(style, seed))
+                                    } else {
+                                        Box::new(RandomLegal::new(seed * 10 + s as u64))
+                                    }
+                                })
+                                .collect();
+                            half_vps += play_out(&mut e, &mut agents)[bot] as u32;
+                            wins += (e.state.game_win() == Some(SeatId(bot as u8))) as u64;
+                        }
+                        (wins, half_vps)
+                    })
                 })
                 .collect();
-            half_vps += play_out(&mut e, &mut agents)[bot];
-            wins += (e.state.game_win() == Some(SeatId(bot as u8))) as u64;
-        }
+            handles.into_iter().map(|h| h.join().unwrap()).collect()
+        });
+        let wins: u64 = totals.iter().map(|t| t.0).sum();
+        let half_vps: u64 = totals.iter().map(|t| t.1 as u64).sum();
         assert!(
             wins * 10 >= GAMES * 6,
             "{style:?}: {wins}/{GAMES} game wins"
         );
-        assert!(
-            half_vps as u64 >= GAMES * 4,
-            "{style:?}: {half_vps} half-VPs"
-        );
+        assert!(half_vps >= GAMES * 4, "{style:?}: {half_vps} half-VPs");
     }
 }
 
@@ -100,25 +115,45 @@ fn every_decklist_plays_out() {
             + zvtes::crypt::SABBAT_PRECONS.len()
             + zvtes::twda::TWDA.len()
     );
-    for t in 0..decks.len().div_ceil(4) {
-        // Four seats a table; the last one wraps around to the first decks.
-        let table: Vec<Deck> = (0..4).map(|s| decks[(t * 4 + s) % decks.len()]).collect();
-        for k in 0..=STYLES.len() {
-            let seed = (t * 4 + k) as u64;
-            let mut e = Engine::with_decks(seed, &table);
-            let mut agents: Vec<Box<dyn Agent>> = (0..4)
-                .map(|s| -> Box<dyn Agent> {
-                    let seed = seed * 10 + s as u64;
-                    match STYLES.get(k) {
-                        Some(_) => Box::new(Scripted::new(STYLES[(k + s) % 2], seed)),
-                        None => Box::new(RandomLegal::new(seed)),
+    let tables = decks.len().div_ceil(4);
+    let total = tables * (STYLES.len() + 1);
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let threads = std::thread::available_parallelism()
+        .map_or(4, |n| n.get())
+        .min(total.max(1));
+    std::thread::scope(|s| {
+        let handles: Vec<_> = (0..threads)
+            .map(|_| {
+                s.spawn(|| loop {
+                    let idx = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    if idx >= total {
+                        break;
                     }
+                    let t = idx / (STYLES.len() + 1);
+                    let k = idx % (STYLES.len() + 1);
+                    // Four seats a table; last wraps around to first decks.
+                    let table: Vec<Deck> =
+                        (0..4).map(|s| decks[(t * 4 + s) % decks.len()]).collect();
+                    let seed = (t * 4 + k) as u64;
+                    let mut e = Engine::with_decks(seed, &table);
+                    let mut agents: Vec<Box<dyn Agent>> = (0..4)
+                        .map(|s| -> Box<dyn Agent> {
+                            let seed = seed * 10 + s as u64;
+                            match STYLES.get(k) {
+                                Some(_) => Box::new(Scripted::new(STYLES[(k + s) % 2], seed)),
+                                None => Box::new(RandomLegal::new(seed)),
+                            }
+                        })
+                        .collect();
+                    play_out(&mut e, &mut agents);
+                    assert!(e.state.seats.iter().any(|s| s.half_vps > 0), "seed {seed}");
                 })
-                .collect();
-            play_out(&mut e, &mut agents);
-            assert!(e.state.seats.iter().any(|s| s.half_vps > 0), "seed {seed}");
+            })
+            .collect();
+        for h in handles {
+            h.join().unwrap();
         }
-    }
+    });
 }
 
 /// A block attempt that cannot reach the stealth is offered (rules-qa

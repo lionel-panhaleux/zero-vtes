@@ -13,7 +13,8 @@
 //!   (absent or empty: any, as `engine.krcg.org` runs)
 //! - `ZVTES_MAX_GAMES` (64), `ZVTES_GAMES_PER_HOUR` per address (30),
 //!   `ZVTES_IDLE` seconds (1800), `ZVTES_TIME_LIMIT` max turns (200),
-//!   `ZVTES_RETENTION` days (730), `ZVTES_RATE` commands a second (20)
+//!   `ZVTES_RETENTION` days (730), `ZVTES_RATE` commands per
+//!   `ZVTES_RATE_WINDOW_MS` (20 per 1000 ms)
 //! - `ZVTES_ADMIN_SHA256`: the admin token's SHA-256 (hex), never the
 //!   token: `GET /admin/games`, `/admin/games/{id}/record`,
 //!   `/admin/feedback` and `/admin/unsupported` with `Authorization:
@@ -55,9 +56,10 @@ struct Config {
     per_hour: usize,
     idle: Duration,
     time_limit: u32,
-    /// Commands a second per connection, at most (a command runs the
-    /// bots' decisions up to the human's next one).
+    /// Commands per `rate_window` per connection, at most (a command runs
+    /// the bots' decisions up to the human's next one).
     rate: usize,
+    rate_window: Duration,
     /// The admin token's SHA-256.
     admin: Option<String>,
 }
@@ -142,6 +144,7 @@ async fn main() {
             idle: Duration::from_secs(env_or("ZVTES_IDLE", 1800)),
             time_limit: env_or("ZVTES_TIME_LIMIT", 200),
             rate: env_or("ZVTES_RATE", 20),
+            rate_window: Duration::from_millis(env_or("ZVTES_RATE_WINDOW_MS", 1000)),
             admin: env("ZVTES_ADMIN_SHA256").map(|h| h.to_lowercase()),
         },
         games: Games::default(),
@@ -833,7 +836,7 @@ async fn serve(app: Shared, id: String, mut ws: WebSocket) {
             Some(Ok(Ws::Close(_))) | None | Some(Err(_)) => return,
             Some(Ok(_)) => continue,
         };
-        if window.0.elapsed() > Duration::from_secs(1) {
+        if window.0.elapsed() > app.config.rate_window {
             window = (Instant::now(), 0);
         }
         window.1 += 1;

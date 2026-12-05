@@ -470,11 +470,51 @@ fn game(name: &str, seed: u64, start: &dyn Fn(u64) -> Engine, stats: &mut Stats)
 /// `kinds`: key prefixes (`key`) of samples with a compared step.
 /// `ELISION_STATS=1` prints the samples per key; `SEED_FROM=n` starts at
 /// seed n and `ELISION_TRACE=1` prints both runs' requests.
-fn sweep(name: &str, start: &dyn Fn(u64) -> Engine, kinds: &[&str]) {
-    let mut stats = Stats::default();
+fn sweep(name: &str, start: &(dyn Fn(u64) -> Engine + Sync), kinds: &[&str]) {
     let from = std::env::var("SEED_FROM").ok().and_then(|v| v.parse().ok());
-    for seed in from.unwrap_or(0)..SEEDS {
-        game(name, seed, start, &mut stats);
+    let trace = std::env::var("ELISION_TRACE").is_ok();
+    let all_seeds: Vec<u64> = (from.unwrap_or(0)..SEEDS).collect();
+    let mut stats = Stats::default();
+    if from.is_some() || trace {
+        for seed in all_seeds {
+            game(name, seed, start, &mut stats);
+        }
+    } else {
+        let threads = std::thread::available_parallelism()
+            .map_or(4, |n| n.get())
+            .min(all_seeds.len().max(1));
+        let next = std::sync::atomic::AtomicUsize::new(0);
+        let parts: Vec<Stats> = std::thread::scope(|s| {
+            let handles: Vec<_> = (0..threads)
+                .map(|_| {
+                    s.spawn(|| {
+                        let mut local = Stats::default();
+                        loop {
+                            let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                            if i >= all_seeds.len() {
+                                break;
+                            }
+                            game(name, all_seeds[i], start, &mut local);
+                        }
+                        local
+                    })
+                })
+                .collect();
+            handles.into_iter().map(|h| h.join().unwrap()).collect()
+        });
+        for part in parts {
+            for (k, v) in part.compared {
+                *stats.compared.entry(k).or_default() += v;
+            }
+            for (k, v) in part.samples {
+                *stats.samples.entry(k).or_default() += v;
+            }
+            for (k, v) in part.stops {
+                *stats.stops.entry(k).or_default() += v;
+            }
+            stats.qualifying += part.qualifying;
+            stats.no_elision += part.no_elision;
+        }
     }
     let mut keys: Vec<_> = stats.compared.iter().collect();
     keys.sort();

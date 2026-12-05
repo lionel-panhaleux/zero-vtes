@@ -28,8 +28,10 @@
 
 ## Checks (`mise.toml`)
 
-Before calling work done (`/ship` step 4), run `mise run test` and
-`mise run stale` (or the underlying commands directly):
+Before spawning `reviewer` (`/ship` step 4), run fast targeted checks for the
+touched surfaces plus `mise run lint-check` and `mise run stale`. Once review
+approves (`/ship` step 5), run the full `mise run test` and `mise run stale`
+once before committing (or the underlying commands directly):
 
 - **Rust & server**: `cargo fmt --check`, `cargo clippy --all-targets --profile
   ci -- -D warnings`, `cargo clippy -p zero-vtes-engine --features export
@@ -79,8 +81,12 @@ Before calling work done (`/ship` step 4), run `mise run test` and
   `PYO3_PYTHON=$PWD/.venv/bin/python cargo clippy -p zvtes-py --profile ci --
   -D warnings`.
 
-Tests under `crates/engine/tests/` compile one binary per file (faster
-incremental rebuilds than a merged binary), sharing `tests/common`.
+Tests under `crates/engine/tests/` compile into 19 binaries sharing
+`tests/common`: 11 standalone invariant/check binaries (`elision`, `export`,
+`fuzz`, `lint`, `perft`, `plays`, `politics`, `precon`, `rulings`, `shuffle`,
+`vampires`) and 8 multi-module binaries (`mechanics`, `sets`,
+`rounds_02_15`–`rounds_36_37`) balancing link overhead against incremental
+rebuild speed.
 
 ## Releases and deploys
 

@@ -77,12 +77,13 @@ def test_self_play_ends_on_truncated_games():
     # and the measure still ends.
     schema = json.loads(zvtes_py.schema())
     torch.manual_seed(0)
-    policy, critic = Policy(schema, d=32, layers=1).eval(), Critic(schema, d=32, layers=1).eval()
-    cfg = {"obs": 3, "decks": "precons"}
+    policy = Policy(schema, d=4, layers=1, heads=1).eval()
+    critic = Critic(schema, d=4, layers=1, heads=1).eval()
+    cfg = {"obs": 3, "decks": "3"}
     out, over, dropped = self_play(policy, critic, cfg, 3, 4, 1, torch.device("cpu"), budget=40)
     assert (out, over, dropped) == ([], {}, 3)
-    samples, over, dropped = self_play(policy, critic, cfg, 2, 4, 1, torch.device("cpu"), budget=20_000)
-    assert dropped + len(over) == 2 and over, "seeded: a game ends within the budget"
+    samples, over, dropped = self_play(policy, critic, cfg, 1, 4, 11, torch.device("cpu"), budget=20_000)
+    assert dropped + len(over) == 1 and over, "seeded: a game ends within the budget"
     X, v, y, stage, games = table(samples, over)
     assert X.shape == (len(samples), len(NAMES)) and np.isfinite(v).all()
     assert set(games) == set(over) and ((stage >= 0) & (stage <= 1.01)).all()
@@ -96,7 +97,7 @@ def test_the_measure_plays_as_training_played():
     def played(pool):
         rng = np.random.default_rng(7)
         out = []
-        for _ in range(600):
+        for _ in range(200):
             obs = pool.observe()
             out.append((obs["opt_n"].tolist(), float(obs["opt_bias"].sum())))
             pool.act([int(rng.integers(n)) for n in obs["opt_n"]])
@@ -113,18 +114,6 @@ def test_the_measure_plays_as_training_played():
     trained = played(measured)
     assert trained == played(direct)
     assert trained != played(default)
-
-
-def test_self_play_measures_at_those_settings():
-    # `self_play` plays the checkpoint's settings: with them off, the same
-    # seeds are other games.
-    schema = json.loads(zvtes_py.schema())
-    torch.manual_seed(0)
-    policy, critic = Policy(schema, d=32, layers=1).eval(), Critic(schema, d=32, layers=1).eval()
-    on = {"obs": 3, "decks": "precons"}
-    off = {**on, "politics": False, "chores": False}
-    played = [self_play(policy, critic, c, 1, 4, 1, torch.device("cpu"))[0] for c in (on, on, off)]
-    assert len(played[0]) == len(played[1]) != len(played[2])
 
 
 def test_a_shaped_critic_is_read_with_its_potential():

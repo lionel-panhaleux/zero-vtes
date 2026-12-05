@@ -174,29 +174,47 @@ fn schema(def: &str) -> jsonschema::Validator {
 fn every_message_and_record_validates_against_the_schema() {
     let seeds: u32 = std::env::var("HOST_SEEDS").map_or(12, |s| s.parse().unwrap());
     let (out, record) = (schema("Out"), schema("GameRecord"));
-    let mut n = 0;
-    for seed in 1..=seeds {
-        let (all, g) = play(seed);
-        for o in &all {
-            let v = serde_json::to_value(o).unwrap();
-            let bad = out
-                .iter_errors(&v)
-                .next()
-                .map(|e| format!("{} at {}", e, e.instance_path));
-            if let Some(e) = bad {
-                panic!("seed {seed}: message {} invalid: {e}", o.seq);
-            }
-            n += 1;
-        }
-        let v = serde_json::to_value(g.record()).unwrap();
-        let bad = record
-            .iter_errors(&v)
-            .next()
-            .map(|e| format!("{} at {}", e, e.instance_path));
-        if let Some(e) = bad {
-            panic!("seed {seed}: record invalid: {e}");
-        }
-    }
+    let next = std::sync::atomic::AtomicU32::new(1);
+    let threads = std::thread::available_parallelism()
+        .map_or(4, |n| n.get())
+        .min(seeds as usize);
+    let n: usize = std::thread::scope(|s| {
+        let handles: Vec<_> = (0..threads)
+            .map(|_| {
+                s.spawn(|| {
+                    let mut local = 0usize;
+                    loop {
+                        let seed = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                        if seed > seeds {
+                            break;
+                        }
+                        let (all, g) = play(seed);
+                        for o in &all {
+                            let v = serde_json::to_value(o).unwrap();
+                            let bad = out
+                                .iter_errors(&v)
+                                .next()
+                                .map(|e| format!("{} at {}", e, e.instance_path));
+                            if let Some(e) = bad {
+                                panic!("seed {seed}: message {} invalid: {e}", o.seq);
+                            }
+                            local += 1;
+                        }
+                        let v = serde_json::to_value(g.record()).unwrap();
+                        let bad = record
+                            .iter_errors(&v)
+                            .next()
+                            .map(|e| format!("{} at {}", e, e.instance_path));
+                        if let Some(e) = bad {
+                            panic!("seed {seed}: record invalid: {e}");
+                        }
+                    }
+                    local
+                })
+            })
+            .collect();
+        handles.into_iter().map(|h| h.join().unwrap()).sum()
+    });
     eprintln!("{seeds} games: {n} messages valid");
     // The same, typed against `protocol.ts` (`scripts/check_ts.sh`).
     if let Ok(dir) = std::env::var("CONTRACT_TS") {
@@ -232,44 +250,64 @@ fn another_seats_hidden_choices_name_no_card() {
     use zvtes_api::event::EventKind;
     use zvtes_api::ids::{Window, Zone};
     let seeds: u32 = std::env::var("HOST_SEEDS").map_or(24, |s| s.parse().unwrap());
-    let mut checked = 0;
-    for seed in 1..=seeds {
-        let (all, g) = play(seed);
-        let human = g.human();
-        for o in &all {
-            let Message::Events { events, .. } = &o.message else {
-                continue;
-            };
-            for e in events {
-                let EventKind::Decided {
-                    seat,
-                    window,
-                    choice,
-                    ..
-                } = &e.kind
-                else {
-                    continue;
-                };
-                if *seat == human {
-                    continue;
-                }
-                let k = &choice.key;
-                let hidden = match k.kind {
-                    OptionKind::FindCard => *window == Window::LibrarySearch,
-                    OptionKind::Bottom | OptionKind::DrawStored => true,
-                    OptionKind::TakeFrom => k.zone.is_some_and(|z| z.zone != Zone::AshHeap),
-                    _ => false,
-                };
-                if hidden {
-                    checked += 1;
-                    assert!(
-                        k.card.as_ref().is_none_or(|c| c.id.is_none()),
-                        "seed {seed}: another seat's hidden card named: {e:?}"
-                    );
-                }
-            }
-        }
-    }
+    let next = std::sync::atomic::AtomicU32::new(1);
+    let threads = std::thread::available_parallelism()
+        .map_or(4, |n| n.get())
+        .min(seeds as usize);
+    let checked: usize = std::thread::scope(|s| {
+        let handles: Vec<_> = (0..threads)
+            .map(|_| {
+                s.spawn(|| {
+                    let mut local = 0usize;
+                    loop {
+                        let seed = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                        if seed > seeds {
+                            break;
+                        }
+                        let (all, g) = play(seed);
+                        let human = g.human();
+                        for o in &all {
+                            let Message::Events { events, .. } = &o.message else {
+                                continue;
+                            };
+                            for e in events {
+                                let EventKind::Decided {
+                                    seat,
+                                    window,
+                                    choice,
+                                    ..
+                                } = &e.kind
+                                else {
+                                    continue;
+                                };
+                                if *seat == human {
+                                    continue;
+                                }
+                                let k = &choice.key;
+                                let hidden = match k.kind {
+                                    OptionKind::FindCard => *window == Window::LibrarySearch,
+                                    OptionKind::Bottom | OptionKind::DrawStored => true,
+                                    OptionKind::TakeFrom => {
+                                        k.zone.is_some_and(|z| z.zone != Zone::AshHeap)
+                                    }
+                                    _ => false,
+                                };
+                                if hidden {
+                                    local += 1;
+                                    assert!(
+                                        k.card.as_ref().is_none_or(|c| c.id.is_none()),
+                                        "seed {seed}: another seat's hidden card named: {e:?}"
+                                    );
+                                }
+                            }
+                        }
+                    }
+                    local
+                })
+            })
+            .collect();
+        handles.into_iter().map(|h| h.join().unwrap()).sum()
+    });
     eprintln!("{seeds} games: {checked} hidden choices told without their card");
 }
 
@@ -287,75 +325,96 @@ fn another_seats_secret_number_is_not_told() {
         .1;
     let mut deck = precon.clone();
     *deck.entry("100800".into()).or_default() += 8;
-    let (mut hidden, mut own) = (0, 0);
-    for seed in 1..=30u32 {
-        let spec = GameSpec {
-            seed: Some(zvtes_api::format_seed(u128::from(seed))),
-            time_limit: Some(12),
-            spectator_delay: None,
-            client: Some("tests".into()),
-            seats: (0..3)
-                .map(|i| SeatSpec {
-                    name: format!("Seat {i}"),
-                    deck: deck.clone(),
-                    player: if i == 0 {
-                        Player::Human {
-                            settings: Settings {
-                                opportunities: true,
-                                views: Views::Decisions,
-                                text: false,
-                                stops: Default::default(),
-                            },
+    let next = std::sync::atomic::AtomicU32::new(1);
+    let threads = std::thread::available_parallelism()
+        .map_or(4, |n| n.get())
+        .min(30);
+    let parts: Vec<(usize, usize)> = std::thread::scope(|s| {
+        let handles: Vec<_> = (0..threads)
+            .map(|_| {
+                s.spawn(|| {
+                    let (mut hidden, mut own) = (0usize, 0usize);
+                    loop {
+                        let seed = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                        if seed > 30 {
+                            break;
                         }
-                    } else {
-                        Player::Bot {
-                            profile: "random".into(),
+                        let spec = GameSpec {
+                            seed: Some(zvtes_api::format_seed(u128::from(seed))),
+                            time_limit: Some(12),
+                            spectator_delay: None,
+                            client: Some("tests".into()),
+                            seats: (0..3)
+                                .map(|i| SeatSpec {
+                                    name: format!("Seat {i}"),
+                                    deck: deck.clone(),
+                                    player: if i == 0 {
+                                        Player::Human {
+                                            settings: Settings {
+                                                opportunities: true,
+                                                views: Views::Decisions,
+                                                text: false,
+                                                stops: Default::default(),
+                                            },
+                                        }
+                                    } else {
+                                        Player::Bot {
+                                            profile: "random".into(),
+                                        }
+                                    },
+                                })
+                                .collect(),
+                        };
+                        let g = Game::new(
+                            format!("m{seed}"),
+                            spec,
+                            &NoBots,
+                            Box::new(Ticks(Default::default())),
+                        )
+                        .unwrap();
+                        let (all, g) = play_game(g, seed);
+                        for o in &all {
+                            let Message::Events { events, .. } = &o.message else {
+                                continue;
+                            };
+                            for e in events {
+                                let EventKind::Decided {
+                                    seat,
+                                    window: Window::ResolutionChoice,
+                                    choice,
+                                    ..
+                                } = &e.kind
+                                else {
+                                    continue;
+                                };
+                                if choice.key.kind != OptionKind::SetX {
+                                    continue;
+                                }
+                                if *seat == g.human() {
+                                    own += 1;
+                                    assert!(choice.key.amount.is_some(), "the human's own pick");
+                                } else {
+                                    hidden += 1;
+                                    // No number: no amount, index 0,
+                                    // no effects.
+                                    assert!(
+                                        choice.key.amount.is_none()
+                                            && choice.index == 0
+                                            && choice.effects.is_empty(),
+                                        "seed {seed}: told {e:?}"
+                                    );
+                                }
+                            }
                         }
-                    },
+                    }
+                    (hidden, own)
                 })
-                .collect(),
-        };
-        let g = Game::new(
-            format!("m{seed}"),
-            spec,
-            &NoBots,
-            Box::new(Ticks(Default::default())),
-        )
-        .unwrap();
-        let (all, g) = play_game(g, seed);
-        for o in &all {
-            let Message::Events { events, .. } = &o.message else {
-                continue;
-            };
-            for e in events {
-                let EventKind::Decided {
-                    seat,
-                    window: Window::ResolutionChoice,
-                    choice,
-                    ..
-                } = &e.kind
-                else {
-                    continue;
-                };
-                if choice.key.kind != OptionKind::SetX {
-                    continue;
-                }
-                if *seat == g.human() {
-                    own += 1;
-                    assert!(choice.key.amount.is_some(), "the human's own pick");
-                } else {
-                    hidden += 1;
-                    // Nothing says the number: no amount, index 0, no effects.
-                    assert!(
-                        choice.key.amount.is_none()
-                            && choice.index == 0
-                            && choice.effects.is_empty(),
-                        "seed {seed}: told {e:?}"
-                    );
-                }
-            }
-        }
-    }
+            })
+            .collect();
+        handles.into_iter().map(|h| h.join().unwrap()).collect()
+    });
+    let hidden: usize = parts.iter().map(|p| p.0).sum();
+    let own: usize = parts.iter().map(|p| p.1).sum();
     eprintln!("{hidden} secret numbers of other seats, {own} of the human's");
     assert!(hidden > 0, "no Game of Malkav played");
 }

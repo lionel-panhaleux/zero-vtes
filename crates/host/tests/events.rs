@@ -293,20 +293,24 @@ impl Rng {
 
 /// The precon with the most political action cards.
 fn political(decks: &[(String, zvtes_api::DeckList)]) -> usize {
-    use zvtes::library::{CardType, LIBRARY};
-    let politics = |list: &zvtes_api::DeckList| -> u32 {
-        list.iter()
-            .filter(|(id, _)| {
-                LIBRARY.iter().any(|c| {
-                    c.id.to_string() == **id && c.types.contains(&CardType::PoliticalAction)
-                })
-            })
-            .map(|(_, &n)| n)
-            .sum()
-    };
-    (0..decks.len())
-        .max_by_key(|&i| politics(&decks[i].1))
-        .unwrap()
+    static INDEX: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
+    *INDEX.get_or_init(|| {
+        use zvtes::library::{CardType, LIBRARY};
+        let pol_ids: std::collections::HashSet<String> = LIBRARY
+            .iter()
+            .filter(|c| c.types.contains(&CardType::PoliticalAction))
+            .map(|c| c.id.to_string())
+            .collect();
+        let politics = |list: &zvtes_api::DeckList| -> u32 {
+            list.iter()
+                .filter(|(id, _)| pol_ids.contains(id.as_str()))
+                .map(|(_, &n)| n)
+                .sum()
+        };
+        (0..decks.len())
+            .max_by_key(|&i| politics(&decks[i].1))
+            .unwrap()
+    })
 }
 
 fn game(seed: u64, settings: Settings) -> Game {
@@ -1189,26 +1193,34 @@ fn cmd(command: Command) -> In {
 #[test]
 fn the_events_tell_what_the_views_show() {
     let seeds = seeds();
-    let (mut told, mut texts, mut undone, mut allocated, mut voted) = (0, 0, 0, 0, 0);
-    let mut played = [0, 0];
-    let mut bleeds = 0;
-    let mut contested = 0;
-    let (mut within, mut undecided, mut caused, mut markers) = (0, 0, 0, 0);
-    let mut combats = 0;
-    let mut moved = [0; 3];
-    let mut reasked = 0;
-    let mut incapacitated = 0;
-    let mut into_open = 0;
-    let (mut unreduced, mut unordered, mut reduced) = (
-        std::collections::BTreeMap::new(),
-        std::collections::BTreeMap::new(),
-        0,
-    );
-    let mut changes: std::collections::BTreeMap<String, usize> = Default::default();
-    let mut misses = Vec::new();
-    for &seed in &seeds {
+    #[derive(Default)]
+    struct Acc {
+        told: usize,
+        texts: usize,
+        undone: usize,
+        allocated: usize,
+        voted: usize,
+        played: [usize; 2],
+        bleeds: usize,
+        contested: usize,
+        within: usize,
+        undecided: usize,
+        caused: usize,
+        markers: usize,
+        combats: usize,
+        moved: [usize; 3],
+        reasked: usize,
+        incapacitated: usize,
+        into_open: usize,
+        unreduced: std::collections::BTreeMap<String, (usize, String)>,
+        unordered: std::collections::BTreeMap<&'static str, usize>,
+        reduced: usize,
+        changes: std::collections::BTreeMap<String, usize>,
+        misses: Vec<(u32, (String, String))>,
+    }
+    let run_seed = |seed: u32, acc: &mut Acc| {
         let settings = Settings {
-            opportunities: seed % 3 != 0,
+            opportunities: !seed.is_multiple_of(3),
             views: Views::Steps,
             text: seed.is_multiple_of(2),
             stops: Default::default(),
@@ -1305,7 +1317,7 @@ fn the_events_tell_what_the_views_show() {
                     ),
                     "seed {seed}: {refused:?}"
                 );
-                allocated += 1;
+                acc.allocated += 1;
                 Command::Allocate {
                     decision: d.decision,
                     amounts,
@@ -1314,13 +1326,13 @@ fn the_events_tell_what_the_views_show() {
                 .votes
                 .filter(|v| v.favor + v.against > 0 && rng.below(3) == 0)
             {
-                voted += 1;
+                acc.voted += 1;
                 Command::VoteAll {
                     decision: d.decision,
                     favor: v.favor > 0 && (v.against == 0 || rng.below(2) == 0),
                 }
             } else if d.undo && rng.below(6) == 0 {
-                undone += 1;
+                acc.undone += 1;
                 Command::Undo {
                     decision: d.decision,
                 }
@@ -1347,7 +1359,7 @@ fn the_events_tell_what_the_views_show() {
             s.see(&outs);
             for o in &outs {
                 if let Message::Events { events, .. } = &o.message {
-                    incapacitated += events
+                    acc.incapacitated += events
                         .iter()
                         .filter(|e| matches!(e.kind, EventKind::Incapacitated { .. }))
                         .count();
@@ -1355,46 +1367,133 @@ fn the_events_tell_what_the_views_show() {
             }
         }
         assert!(!settings.text || s.texts > 0, "seed {seed}: no text");
-        reasked += s.reasked;
+        acc.reasked += s.reasked;
         assert!(
             s.unasked.is_empty(),
             "seed {seed}: undone to {:?}, never asked",
             s.unasked
         );
-        told += s.told;
-        texts += s.texts;
-        within += s.within;
-        undecided += s.undecided;
-        caused += s.caused;
-        markers += s.markers;
-        combats += s.combats;
-        for (m, n) in moved.iter_mut().zip(s.moved) {
+        acc.told += s.told;
+        acc.texts += s.texts;
+        acc.within += s.within;
+        acc.undecided += s.undecided;
+        acc.caused += s.caused;
+        acc.markers += s.markers;
+        acc.combats += s.combats;
+        for (m, n) in acc.moved.iter_mut().zip(s.moved) {
             *m += n;
         }
         for (k, n) in s.changes {
-            *changes.entry(k).or_default() += n;
+            *acc.changes.entry(k).or_default() += n;
         }
-        played[0] += s.played[0];
-        played[1] += s.played[1];
-        bleeds += s.bleeds;
-        contested += s.contested;
-        misses.extend(s.misses.into_iter().map(|m| (seed, m)));
-        reduced += s.reduced;
+        acc.played[0] += s.played[0];
+        acc.played[1] += s.played[1];
+        acc.bleeds += s.bleeds;
+        acc.contested += s.contested;
+        acc.misses.extend(s.misses.into_iter().map(|m| (seed, m)));
+        acc.reduced += s.reduced;
         if s.into_open > 0 && std::env::var_os("HOST_REDUCE").is_some() {
             eprintln!("seed {seed}: {} into an open hand", s.into_open);
         }
         if s.moved[2] > 0 && std::env::var_os("HOST_REDUCE").is_some() {
             eprintln!("seed {seed}: {} moved within a region", s.moved[2]);
         }
-        into_open += s.into_open;
+        acc.into_open += s.into_open;
         for (k, (n, ex)) in s.unreduced {
-            let e = unreduced.entry(k).or_insert((0, ex));
+            let e = acc.unreduced.entry(k).or_insert((0, ex));
             e.0 += n;
         }
         for (k, n) in s.unordered {
-            *unordered.entry(k).or_insert(0) += n;
+            *acc.unordered.entry(k).or_insert(0) += n;
+        }
+    };
+    let mut acc = Acc::default();
+    if std::env::var_os("HOST_SEED_FROM").is_some() || std::env::var_os("HOST_REDUCE").is_some() {
+        for &seed in &seeds {
+            run_seed(seed, &mut acc);
+        }
+    } else {
+        let next = std::sync::atomic::AtomicUsize::new(0);
+        let threads = std::thread::available_parallelism()
+            .map_or(4, |n| n.get())
+            .min(seeds.len().max(1));
+        let parts: Vec<Acc> = std::thread::scope(|sc| {
+            let handles: Vec<_> = (0..threads)
+                .map(|_| {
+                    sc.spawn(|| {
+                        let mut local = Acc::default();
+                        loop {
+                            let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                            if i >= seeds.len() {
+                                break;
+                            }
+                            run_seed(seeds[i], &mut local);
+                        }
+                        local
+                    })
+                })
+                .collect();
+            handles.into_iter().map(|h| h.join().unwrap()).collect()
+        });
+        for p in parts {
+            acc.told += p.told;
+            acc.texts += p.texts;
+            acc.undone += p.undone;
+            acc.allocated += p.allocated;
+            acc.voted += p.voted;
+            acc.played[0] += p.played[0];
+            acc.played[1] += p.played[1];
+            acc.bleeds += p.bleeds;
+            acc.contested += p.contested;
+            acc.within += p.within;
+            acc.undecided += p.undecided;
+            acc.caused += p.caused;
+            acc.markers += p.markers;
+            acc.combats += p.combats;
+            for (m, n) in acc.moved.iter_mut().zip(p.moved) {
+                *m += n;
+            }
+            acc.reasked += p.reasked;
+            acc.incapacitated += p.incapacitated;
+            acc.into_open += p.into_open;
+            acc.reduced += p.reduced;
+            acc.misses.extend(p.misses);
+            for (k, n) in p.changes {
+                *acc.changes.entry(k).or_default() += n;
+            }
+            for (k, (n, ex)) in p.unreduced {
+                let e = acc.unreduced.entry(k).or_insert((0, ex));
+                e.0 += n;
+            }
+            for (k, n) in p.unordered {
+                *acc.unordered.entry(k).or_insert(0) += n;
+            }
         }
     }
+    let Acc {
+        told,
+        texts,
+        undone,
+        allocated,
+        voted,
+        played,
+        bleeds,
+        contested,
+        within,
+        undecided,
+        caused,
+        markers,
+        combats,
+        moved,
+        reasked,
+        incapacitated,
+        into_open,
+        unreduced,
+        unordered,
+        reduced,
+        changes,
+        misses,
+    } = acc;
     for (seed, (legacy, rendered)) in misses.iter().take(20) {
         eprintln!("seed {seed}: {legacy:?} rendered {rendered:?}");
     }
@@ -1497,232 +1596,291 @@ fn the_events_tell_what_the_views_show() {
 #[test]
 fn every_option_and_choice_is_told() {
     let seeds = seeds();
-    let (mut options, mut decided, mut prompts, mut maneuvers) = (0, 0, 0, 0);
-    let mut unnamed: std::collections::BTreeMap<String, (usize, String)> = Default::default();
     let decks = zvtes_host::catalog();
-    for &seed in &seeds {
-        let settings = Settings {
-            opportunities: seed % 3 != 0,
-            views: Views::Decisions,
-            text: true,
-            stops: Default::default(),
-        };
-        let mut g = game(seed.into(), settings);
-        let human = g.human();
-        let mut rng = Rng(seed as u64 * 11 + 3);
-        let mut outs = g.handle(
-            human,
-            cmd(Command::Join {
-                token: None,
-                after: None,
-            }),
-        );
-        // The names a client knows, with no action or referendum seen.
-        let mut bare = Names::new(zvtes_host::cards::cards());
-        let see = |names: &mut Names, v: &TableView| {
-            let mut v = v.clone();
-            v.action = None;
-            v.referendum = None;
-            names.see(&v);
-        };
-        let mut check = |what: String, text: &str| {
-            // A gap the words leave (a name of nothing); the decks' own
-            // names aside.
-            let words = decks.iter().fold(text.to_string(), |t, (name, _)| {
-                t.replace(name.as_str(), "Deck")
-            });
-            assert!(
-                words == words.trim() && !words.contains("  "),
-                "seed {seed}: {what}: a gap in {text:?}"
-            );
-            // What the table may not know (another seat's library search,
-            // a card put under the library, drawn from a store, or taken
-            // from hand/library) and words that name no card ("equip from
-            // a minion").
-            let hidden = [
-                "Bottom in",
-                "DrawStored in",
-                "in LibrarySearch",
-                "decided hidden TakeFrom in",
-                "decided hidden FindCard in",
-                "decided hidden AshVampire in",
-            ];
-            if hidden.iter().any(|h| what.contains(h)) {
-                return;
-            }
-            let text = text
-                .replace("from a minion", "")
-                .replace("a card requiring", "")
-                .replace("with a card in your hand", "")
-                .replace("a minion of", "")
-                .replace("bottom a card", "")
-                .replace("a card in your library", "")
-                .replace("Discard a card from", "")
-                .replace("unless you discard a card", "");
-            for bare in ["a card", "a minion"] {
-                if text.contains(bare) {
-                    let e = unnamed
-                        .entry(what.clone())
-                        .or_insert((0, format!("seed {seed}: {text}")));
-                    e.0 += 1;
-                }
-            }
-        };
-        loop {
-            for o in &outs {
-                if let Message::Events { events, view, .. } = &o.message {
-                    for e in events {
-                        bare.hear(&e.kind);
-                        // An optional maneuver told names no range.
-                        if let EventKind::Resolved { effects, .. } = &e.kind {
-                            for f in effects.iter().filter(|f| f.kind == EffectKind::Maneuver) {
-                                if f.detail.as_deref() == Some("optional") {
-                                    assert_eq!(f.range, None, "seed {seed}");
+    #[derive(Default)]
+    struct ToldAcc {
+        options: usize,
+        decided: usize,
+        prompts: usize,
+        maneuvers: usize,
+        unnamed: std::collections::BTreeMap<String, (usize, String)>,
+    }
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let threads = std::thread::available_parallelism()
+        .map_or(4, |n| n.get())
+        .min(seeds.len().max(1));
+    let parts: Vec<ToldAcc> = std::thread::scope(|sc| {
+        let handles: Vec<_> = (0..threads)
+            .map(|_| {
+                sc.spawn(|| {
+                    let mut acc = ToldAcc::default();
+                    loop {
+                        let idx = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                        if idx >= seeds.len() {
+                            break;
+                        }
+                        let seed = seeds[idx];
+                        let settings = Settings {
+                            opportunities: !seed.is_multiple_of(3),
+                            views: Views::Decisions,
+                            text: true,
+                            stops: Default::default(),
+                        };
+                        let mut g = game(seed.into(), settings);
+                        let human = g.human();
+                        let mut rng = Rng(seed as u64 * 11 + 3);
+                        let mut outs = g.handle(
+                            human,
+                            cmd(Command::Join {
+                                token: None,
+                                after: None,
+                            }),
+                        );
+                        // Names known with no action or referendum seen.
+                        let mut bare = Names::new(zvtes_host::cards::cards());
+                        let see = |names: &mut Names, v: &TableView| {
+                            let mut v = v.clone();
+                            v.action = None;
+                            v.referendum = None;
+                            names.see(&v);
+                        };
+                        let mut check = |what: String, text: &str| {
+                            // Gap left by an empty name (deck names aside).
+                            if text != text.trim() || text.contains("  ") {
+                                let words = decks.iter().fold(text.to_string(), |t, (name, _)| {
+                                    t.replace(name.as_str(), "Deck")
+                                });
+                                assert!(
+                                    words == words.trim() && !words.contains("  "),
+                                    "seed {seed}: {what}: a gap in {text:?}"
+                                );
+                            }
+                            // Hidden picks (library search, bottom, store,
+                            // hand) and non-card phrasing.
+                            let hidden = [
+                                "Bottom in",
+                                "DrawStored in",
+                                "in LibrarySearch",
+                                "decided hidden TakeFrom in",
+                                "decided hidden FindCard in",
+                                "decided hidden AshVampire in",
+                            ];
+                            if hidden.iter().any(|h| what.contains(h)) {
+                                return;
+                            }
+                            let text = text
+                                .replace("from a minion", "")
+                                .replace("a card requiring", "")
+                                .replace("with a card in your hand", "")
+                                .replace("a minion of", "")
+                                .replace("bottom a card", "")
+                                .replace("a card in your library", "")
+                                .replace("Discard a card from", "")
+                                .replace("unless you discard a card", "");
+                            for bare in ["a card", "a minion"] {
+                                if text.contains(bare) {
+                                    let e = acc
+                                        .unnamed
+                                        .entry(what.clone())
+                                        .or_insert((0, format!("seed {seed}: {text}")));
+                                    e.0 += 1;
                                 }
                             }
-                        }
-                        if let EventKind::Decided {
-                            seat,
-                            choice,
-                            window,
-                            ..
-                        } = &e.kind
-                        {
-                            let t = e.text.as_deref();
-                            // A pass told only where it does something.
-                            let told =
-                                choice.key.kind != OptionKind::Pass || !choice.effects.is_empty();
-                            assert_eq!(
-                                t.is_some_and(|t| !t.is_empty()),
-                                told,
-                                "seed {seed}: a decision told {t:?}: {e:?}"
-                            );
-                            if let Some(t) = t {
-                                decided += 1;
-                                // Another seat's hidden-zone picks are redacted
-                                // (`game::narrated`); own picks and AshHeap
-                                // still name their card.
-                                let redacted = *seat != human
-                                    && choice.key.card.as_ref().is_some_and(|c| c.id.is_none());
-                                let what = if choice.key.kind == OptionKind::TakeFrom
-                                    && choice
-                                        .key
-                                        .zone
-                                        .is_some_and(|z| z.zone != zvtes_api::ids::Zone::AshHeap)
-                                {
-                                    format!("decided hidden TakeFrom in {window:?}")
-                                } else if redacted
-                                    && matches!(
-                                        choice.key.kind,
-                                        OptionKind::FindCard | OptionKind::AshVampire
-                                    )
-                                {
-                                    format!("decided hidden {:?} in {window:?}", choice.key.kind)
-                                } else {
-                                    format!("decided {:?} in {window:?}", choice.key.kind)
-                                };
-                                check(what, t);
-                            }
-                        } else if let Some(t) = &e.text {
-                            check(format!("{:?}", std::mem::discriminant(&e.kind)), t);
-                        }
-                    }
-                    if let Some(v) = view {
-                        see(&mut bare, v);
-                    }
-                }
-            }
-            if g.is_over() {
-                break;
-            }
-            let d = outs
-                .iter()
-                .rev()
-                .find_map(|o| match &o.message {
-                    Message::Decision(d) => Some(d.clone()),
-                    _ => None,
-                })
-                .unwrap();
-            see(&mut bare, &d.view);
-            if let Some(p) = &d.prompt {
-                prompts += 1;
-                check(format!("prompt in {:?} for {:?}", d.window, d.purpose), p);
-            }
-            for o in &d.options {
-                let t = o.text.as_deref();
-                assert!(
-                    t.is_some_and(|t| !t.is_empty()),
-                    "seed {seed}: an option untold in {:?} for {:?}: {o:?}",
-                    d.window,
-                    d.purpose
-                );
-                options += 1;
-                check(format!("{:?} in {:?}", o.key.kind, d.window), t.unwrap());
-                // A maneuver names the range it moves to, away from the one
-                // standing; an optional one, banked, none.
-                if let Some(standing) = d.view.combat.as_ref().and_then(|c| c.range) {
-                    let away = match standing {
-                        zvtes_api::ids::Range::Close => zvtes_api::ids::Range::Long,
-                        _ => zvtes_api::ids::Range::Close,
-                    };
-                    for e in o.effects.iter().filter(|e| e.kind == EffectKind::Maneuver) {
-                        let want = match e.detail.as_deref() {
-                            Some("optional") => None,
-                            _ => Some(away),
                         };
-                        assert_eq!(e.range, want, "seed {seed}: {o:?}");
-                        maneuvers += 1;
+                        loop {
+                            for o in &outs {
+                                if let Message::Events { events, view, .. } = &o.message {
+                                    for e in events {
+                                        bare.hear(&e.kind);
+                                        // Optional maneuver names no range.
+                                        if let EventKind::Resolved { effects, .. } = &e.kind {
+                                            for f in effects
+                                                .iter()
+                                                .filter(|f| f.kind == EffectKind::Maneuver)
+                                            {
+                                                if f.detail.as_deref() == Some("optional") {
+                                                    assert_eq!(f.range, None, "seed {seed}");
+                                                }
+                                            }
+                                        }
+                                        if let EventKind::Decided {
+                                            seat,
+                                            choice,
+                                            window,
+                                            ..
+                                        } = &e.kind
+                                        {
+                                            let t = e.text.as_deref();
+                                            // Pass told only if it acts.
+                                            let told = choice.key.kind != OptionKind::Pass
+                                                || !choice.effects.is_empty();
+                                            assert_eq!(
+                                                t.is_some_and(|t| !t.is_empty()),
+                                                told,
+                                                "seed {seed}: a decision told {t:?}: {e:?}"
+                                            );
+                                            if let Some(t) = t {
+                                                acc.decided += 1;
+                                                // Redact other seats' hidden
+                                                // picks; own/AshHeap stay.
+                                                let redacted = *seat != human
+                                                    && choice
+                                                        .key
+                                                        .card
+                                                        .as_ref()
+                                                        .is_some_and(|c| c.id.is_none());
+                                                let what = if choice.key.kind
+                                                    == OptionKind::TakeFrom
+                                                    && choice.key.zone.is_some_and(|z| {
+                                                        z.zone != zvtes_api::ids::Zone::AshHeap
+                                                    }) {
+                                                    format!("decided hidden TakeFrom in {window:?}")
+                                                } else if redacted
+                                                    && matches!(
+                                                        choice.key.kind,
+                                                        OptionKind::FindCard
+                                                            | OptionKind::AshVampire
+                                                    )
+                                                {
+                                                    format!(
+                                                        "decided hidden {:?} in {window:?}",
+                                                        choice.key.kind
+                                                    )
+                                                } else {
+                                                    format!(
+                                                        "decided {:?} in {window:?}",
+                                                        choice.key.kind
+                                                    )
+                                                };
+                                                check(what, t);
+                                            }
+                                        } else if let Some(t) = &e.text {
+                                            check(
+                                                format!("{:?}", std::mem::discriminant(&e.kind)),
+                                                t,
+                                            );
+                                        }
+                                    }
+                                    if let Some(v) = view {
+                                        see(&mut bare, v);
+                                    }
+                                }
+                            }
+                            if g.is_over() {
+                                break;
+                            }
+                            let d = outs
+                                .iter()
+                                .rev()
+                                .find_map(|o| match &o.message {
+                                    Message::Decision(d) => Some(d.clone()),
+                                    _ => None,
+                                })
+                                .unwrap();
+                            see(&mut bare, &d.view);
+                            if let Some(p) = &d.prompt {
+                                acc.prompts += 1;
+                                check(
+                                    format!("prompt in {:?} for {:?}", d.window, d.purpose),
+                                    p,
+                                );
+                            }
+                            for o in &d.options {
+                                let t = o.text.as_deref();
+                                assert!(
+                                    t.is_some_and(|t| !t.is_empty()),
+                                    "seed {seed}: an option untold in {:?} for {:?}: {o:?}",
+                                    d.window,
+                                    d.purpose
+                                );
+                                acc.options += 1;
+                                check(format!("{:?} in {:?}", o.key.kind, d.window), t.unwrap());
+                                // Maneuver names new range; optional none.
+                                if let Some(standing) = d.view.combat.as_ref().and_then(|c| c.range)
+                                {
+                                    let away = match standing {
+                                        zvtes_api::ids::Range::Close => zvtes_api::ids::Range::Long,
+                                        _ => zvtes_api::ids::Range::Close,
+                                    };
+                                    for e in
+                                        o.effects.iter().filter(|e| e.kind == EffectKind::Maneuver)
+                                    {
+                                        let want = match e.detail.as_deref() {
+                                            Some("optional") => None,
+                                            _ => Some(away),
+                                        };
+                                        assert_eq!(e.range, want, "seed {seed}: {o:?}");
+                                        acc.maneuvers += 1;
+                                    }
+                                }
+                                if o.key.kind == OptionKind::Pass {
+                                    let alone = zvtes_text::option(
+                                        o,
+                                        d.window,
+                                        d.purpose,
+                                        d.about.as_ref(),
+                                        d.seat,
+                                        &[],
+                                        &bare,
+                                    );
+                                    assert_eq!(
+                                        alone.as_deref(),
+                                        t,
+                                        "seed {seed}: a pass in {:?} for {:?} told beyond its data: {o:?}",
+                                        d.window,
+                                        d.purpose
+                                    );
+                                }
+                            }
+                            // Options read apart unless effects match.
+                            for (i, a) in d.options.iter().enumerate() {
+                                for b in &d.options[i + 1..] {
+                                    assert!(
+                                        a.text != b.text
+                                            || a.text.is_none()
+                                            || a.effects == b.effects,
+                                        "seed {seed}: two options read {:?} in {:?}",
+                                        a.text,
+                                        d.window
+                                    );
+                                }
+                            }
+                            let plays: Vec<_> = d
+                                .options
+                                .iter()
+                                .filter(|o| o.key.kind == OptionKind::Play)
+                                .collect();
+                            let o = if !plays.is_empty() && rng.below(2) == 0 {
+                                plays[rng.below(plays.len())]
+                            } else {
+                                &d.options[rng.below(d.options.len())]
+                            };
+                            outs = g.handle(
+                                human,
+                                cmd(Command::Answer {
+                                    decision: d.decision,
+                                    option: o.index,
+                                    card: named(&d),
+                                }),
+                            );
+                        }
                     }
-                }
-                if o.key.kind == OptionKind::Pass {
-                    let alone = zvtes_text::option(
-                        o,
-                        d.window,
-                        d.purpose,
-                        d.about.as_ref(),
-                        d.seat,
-                        &[],
-                        &bare,
-                    );
-                    assert_eq!(
-                        alone.as_deref(),
-                        t,
-                        "seed {seed}: a pass in {:?} for {:?} told beyond its data: {o:?}",
-                        d.window,
-                        d.purpose
-                    );
-                }
-            }
-            // The options of one decision read apart, unless they do the
-            // same (a card's line split into modes alike in effect).
-            for (i, a) in d.options.iter().enumerate() {
-                for b in &d.options[i + 1..] {
-                    assert!(
-                        a.text != b.text || a.text.is_none() || a.effects == b.effects,
-                        "seed {seed}: two options read {:?} in {:?}",
-                        a.text,
-                        d.window
-                    );
-                }
-            }
-            let plays: Vec<_> = d
-                .options
-                .iter()
-                .filter(|o| o.key.kind == OptionKind::Play)
-                .collect();
-            let o = if !plays.is_empty() && rng.below(2) == 0 {
-                plays[rng.below(plays.len())]
-            } else {
-                &d.options[rng.below(d.options.len())]
-            };
-            outs = g.handle(
-                human,
-                cmd(Command::Answer {
-                    decision: d.decision,
-                    option: o.index,
-                    card: named(&d),
-                }),
-            );
+                    acc
+                })
+            })
+            .collect();
+        handles.into_iter().map(|h| h.join().unwrap()).collect()
+    });
+    let (mut options, mut decided, mut prompts, mut maneuvers) = (0, 0, 0, 0);
+    let mut unnamed: std::collections::BTreeMap<String, (usize, String)> = Default::default();
+    for p in parts {
+        options += p.options;
+        decided += p.decided;
+        prompts += p.prompts;
+        maneuvers += p.maneuvers;
+        for (k, (n, eg)) in p.unnamed {
+            let e = unnamed.entry(k).or_insert((0, eg));
+            e.0 += n;
         }
     }
     let mut unnamed: Vec<_> = unnamed.into_iter().collect();

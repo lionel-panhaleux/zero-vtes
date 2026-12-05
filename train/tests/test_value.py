@@ -6,11 +6,11 @@ began, and the measure puts it beside the critic by stage."""
 import json
 
 import numpy as np
+import pytest
 import torch
 import zvtes_py
 
 from train.model import Critic, Policy
-from train.position import play
 from train.value import fit, gen, measure, predict, stage_of
 
 CPU = torch.device("cpu")
@@ -20,7 +20,19 @@ CFG = {"obs": 3, "decks": "precons", "gw_weight": 5.0}
 def nets():
     schema = json.loads(zvtes_py.schema())
     torch.manual_seed(0)
-    return Policy(schema, d=32, layers=1).eval(), Critic(schema, d=32, layers=1).eval()
+    return (
+        Policy(schema, d=4, layers=1, heads=1).eval(),
+        Critic(schema, d=4, layers=1, heads=1).eval(),
+    )
+
+
+@pytest.fixture(scope="module")
+def sample_games():
+    # Two at a time: the games a refill begins past the third are played,
+    # never yielded — counted as they end, a long game still running
+    # would give its place to a shorter refill.
+    policy, critic = nets()
+    return critic, list(gen(policy, critic, CFG, 3, 2, 0.3, CPU, parallel=2))
 
 
 def held_mse(net, rows):
@@ -28,19 +40,15 @@ def held_mse(net, rows):
     return float(((predict(net, rows, CPU) - y) ** 2).mean())
 
 
-def test_games_are_counted_as_they_began():
-    # Two at a time: the games a refill begins past the third are played,
-    # never yielded — counted as they end, a long game still running
-    # would give its place to a shorter refill.
-    policy, critic = nets()
-    ended = [g for g, _, _ in play(policy, critic, CFG, 3, 4, 2, CPU, parallel=2, keep=0.1)]
+def test_games_are_counted_as_they_began(sample_games):
+    _, games = sample_games
+    ended = [g[0]["game"] for g in games]
     assert sorted(ended) == [0, 1, 2]
     assert ended != sorted(ended), "this seed ends a later game first"
 
 
-def test_gen_measure():
-    policy, critic = nets()
-    games = list(gen(policy, critic, CFG, 3, 1, 1.0, CPU, parallel=2))
+def test_gen_measure(sample_games):
+    critic, games = sample_games
     rows = [x for g in games for x in g]
     for x in rows:
         # (VPs + 5 × win) / 5, at most 5 VPs and the win; the stage a share.
@@ -54,11 +62,12 @@ def test_gen_measure():
         assert {"stage", "n", "critic", "value"} <= set(r)
 
 
-def test_the_fit_never_ends_worse_than_it_began():
+def test_the_fit_never_ends_worse_than_it_began(sample_games):
     # Trained toward 2 where the held games end at 0, every epoch is worse
     # on them: the starting weights come back.
-    policy, critic = nets()
-    rows = [x for g in gen(policy, critic, CFG, 2, 1, 0.3, CPU, parallel=2) for x in g]
+    _, games = sample_games
+    _, critic = nets()
+    rows = [x for g in games for x in g]
     train = [x | {"target": 2.0} for x in rows]
     held = [x | {"target": 0.0} for x in rows]
     start, state = held_mse(critic, held), {k: v.clone() for k, v in critic.state_dict().items()}
