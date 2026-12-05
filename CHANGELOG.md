@@ -7,6 +7,22 @@ server runs.
 removes; its `--check` enforces a minor bump during alpha `3.x` and a major
 bump once published (`docs/protocol.md` §14).
 
+## 3.5.0
+
+Additive referendum term/allocation polarity and complete AST-derived ability
+and terms metadata (no field or id removed):
+
+- `Terms.effects` and `Allocated.effects` on `ReferendumView`
+  (`crates/api/src/view.rs`): carry the referendum's effect on chosen targets
+  and per-point polarity on each allocated entry (e.g. `pool: -1` burned vs
+  `pool: +1` gained or `burn` on a card), alongside
+  `Allocation.recipients[].effects` now populated from the referendum AST.
+- Complete `about.detail` slot/role codes across `play_terms`, `action_terms`,
+  `rider_terms`, and `referendum_terms` (e.g. `second_unblockable_non_bleed`,
+  `gains_pool`, `burn_allocated`, `move_allocated`) and complete non-empty
+  `OptionView.effects` + cost prefixes + rendered-effect `apart` across every
+  `use_ability` in the card pool.
+
 ## 3.4.0
 
 Alpha `3.x` refinement replacing `Settings.opportunities` with

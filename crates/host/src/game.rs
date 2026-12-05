@@ -1750,17 +1750,20 @@ impl Game {
                 .recipients
                 .iter()
                 .zip(&a.caps)
-                .map(|(&r, &cap)| AllocRecipient {
-                    to: match r {
-                        R::Seat(s) => Target::Seat { seat: s.0 },
-                        R::Card(k) => Target::Card {
-                            copy: numbering
-                                .copy(*e.state.cards[k.index()].copy)
-                                .unwrap_or(u32::MAX),
+                .map(|(&r, &cap)| {
+                    let is_card = matches!(r, R::Card(_));
+                    AllocRecipient {
+                        to: match r {
+                            R::Seat(s) => Target::Seat { seat: s.0 },
+                            R::Card(k) => Target::Card {
+                                copy: numbering
+                                    .copy(*e.state.cards[k.index()].copy)
+                                    .unwrap_or(u32::MAX),
+                            },
                         },
-                    },
-                    cap,
-                    effects: vec![],
+                        cap,
+                        effects: describe::allocated_point_effects(e, is_card),
+                    }
                 })
                 .collect(),
             min_nonzero: a.min_nonzero,

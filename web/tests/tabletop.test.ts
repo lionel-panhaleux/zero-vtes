@@ -5,25 +5,26 @@ import {
   CARD_IDS,
 } from '../src/lib/fixtures/stress'
 import {
-  classifyCompactOption,
   clickBoardCopy,
   clickHandCard,
   clickUncontrolledSlot,
-  collectContextOmitNames,
   computeInteraction,
   dropCardOnCopy,
+  formatAllocationSummary,
   formatCombatWindow,
+  formatCompactOption,
+  formatDecisionPrompt,
   formatReferendumTerms,
   getBoardCardChoices,
   getCombatDirectChoices,
   getInfluenceSlotActions,
+  getMandatoryPromptCue,
   getResolvingCard,
   modeSignature,
   resolveActionLabel,
   resolveReferendumCardId,
   selectModePill,
   slotKey,
-  stripRedundantNames,
   updateActionCards,
   updateCombatPressState,
 } from '../src/lib/game/interaction'
@@ -183,20 +184,30 @@ describe('natural-move option narrowing', () => {
     expect(freakInter.usableCopies.has(fanchonCopy)).toBe(false)
     expect(clickBoardCopy(freakDec, fanchonCopy, {}, freakInter).kind).toBe('noop')
 
-    // Compact blood <-> pool labels match Influence color tones.
+    // Compact blood <-> pool labels derive from structured effects.
     expect(
-      classifyCompactOption('Move 1 blood from Fanchon to your pool (Vessel)', {
-        index: 1,
-        kind: 'use_ability',
-        card: { id: CARD_IDS.vessel, copy: 300 },
-      }),
+      formatCompactOption(
+        {
+          index: 1,
+          kind: 'use_ability',
+          card: { id: CARD_IDS.vessel, copy: 300 },
+          text: 'IGNORED_NON_ENGLISH_TEXT',
+          effects: [{ kind: 'blood', n: -1, detail: 'to_pool' }],
+        },
+        fx.view,
+      ),
     ).toEqual({ label: 'Blood → Pool', tone: 'to-pool' })
     expect(
-      classifyCompactOption('Move 1 blood from your pool to Fanchon (Vessel)', {
-        index: 2,
-        kind: 'use_ability',
-        card: { id: CARD_IDS.vessel, copy: 300 },
-      }),
+      formatCompactOption(
+        {
+          index: 2,
+          kind: 'use_ability',
+          card: { id: CARD_IDS.vessel, copy: 300 },
+          text: 'IGNORED_NON_ENGLISH_TEXT',
+          effects: [{ kind: 'blood', n: 1, detail: 'from_pool' }],
+        },
+        fx.view,
+      ),
     ).toEqual({ label: 'Pool → Blood', tone: 'to-blood' })
 
     // Block minions highlight in blockCopies; Hand Strike stages a button.
@@ -612,42 +623,26 @@ describe('engine log formatting and deckbuilder link detection', () => {
     }
 
     expect(
-      stripRedundantNames('Use Kasim Bayar: +1 stealth', ['Kasim Bayar']),
+      formatCompactOption(
+        {
+          index: 9,
+          kind: 'use_ability',
+          card: { id: CARD_IDS.dreams, copy: otherCopy },
+          effects: [{ kind: 'stealth', n: 1 }],
+        },
+        fx.view,
+      ).label,
     ).toBe('+1 stealth')
     expect(
-      stripRedundantNames('Bleed with Kasim Bayar', ['Kasim Bayar']),
-    ).toBe('Bleed')
-    expect(
-      stripRedundantNames(
-        "Use Kasim Bayar's Resist Earth's Grasp: press",
-        ['Kasim Bayar'],
-      ),
-    ).toBe("Resist Earth's Grasp: press")
-    expect(
-      stripRedundantNames(
-        'Use Dreams of the Sphinx with Kasim Bayar: +1 stealth',
-        ['Dreams of the Sphinx', 'Kasim Bayar'],
-      ),
-    ).toBe('+1 stealth')
-    expect(
-      stripRedundantNames(
-        "Use Kasim Bayar's Resist Earth's Grasp: press",
-        ["Resist Earth's Grasp", 'Kasim Bayar'],
-      ),
-    ).toBe('Press')
-    expect(
-      stripRedundantNames('Use The Coven on Kasim Bayar', ['The Coven']),
-    ).toBe('Kasim Bayar')
-    expect(
-      stripRedundantNames('Burn 1 blood from Kasim Bayar', ['Kasim Bayar']),
-    ).toBe('Burn 1 blood from Kasim Bayar')
-    expect(
-      classifyCompactOption('Use Dreams of the Sphinx', {
-        index: 9,
-        kind: 'use_ability',
-        card: { id: CARD_IDS.dreams, copy: otherCopy },
-      }).label,
-    ).toBe('Use Dreams of the Sphinx')
+      formatCompactOption(
+        {
+          index: 10,
+          kind: 'use_ability',
+          card: { id: CARD_IDS.dreams, copy: otherCopy },
+        },
+        fx.view,
+      ).label,
+    ).toContain('Use ')
   })
 
   it('formats combat steps, combat actions, and dedupes board choices', () => {
@@ -679,24 +674,21 @@ describe('engine log formatting and deckbuilder link detection', () => {
         {
           index: 1,
           kind: 'use_maneuver' as const,
-          text: 'Use a maneuver to long range',
+          effects: [{ kind: 'maneuver' as const, range: 'long' as const }],
+          text: 'IGNORED',
         },
-        { index: 2, kind: 'use_press' as const, text: 'Use a press' },
+        { index: 2, kind: 'use_press' as const, text: 'IGNORED' },
       ],
     }
     const inter = computeInteraction(combatDec, combatView, {})
     const direct = getCombatDirectChoices(combatDec, combatView, inter)
     expect(direct.map((o) => o.index)).toEqual([1, 2])
-    expect(
-      classifyCompactOption(direct[0]!.text!, direct[0]!).label,
-    ).toBe('Maneuver → Long')
-    expect(
-      classifyCompactOption(direct[1]!.text!, direct[1]!).label,
-    ).toBe('Press to Continue')
+    expect(formatCompactOption(direct[0]!, combatView).label).toBe('Maneuver → Long')
+    expect(formatCompactOption(direct[1]!, combatView).label).toBe('Press to Continue')
     expect(getBoardCardChoices(combatDec, combatView, inter)).toEqual([])
   })
 
-  it('formats referendum terms and labels Edge, Card, and Pool votes', () => {
+  it('formats referendum terms with structured polarity and labels Edge, Card, and Pool votes', () => {
     const fx = buildFivePlayerChaosFixture()
     const fanchon = fx.view.seats[2]!.ready[0]!
     const refTerms = formatReferendumTerms(
@@ -709,50 +701,68 @@ describe('engine log formatting and deckbuilder link detection', () => {
         votes: [],
         terms: {
           allocated: [
-            { to: { kind: 'seat', seat: 2 }, points: 2 },
-            { to: { kind: 'seat', seat: 3 }, points: 2 },
+            {
+              to: { kind: 'seat', seat: 2 },
+              points: 2,
+              effects: [{ kind: 'pool', n: -1 }],
+            },
+            {
+              to: { kind: 'seat', seat: 3 },
+              points: 2,
+              effects: [{ kind: 'pool', n: -1 }],
+            },
           ],
           seats: [2],
           cards: [fanchon.card.copy!],
           clan: 'banu_haqim',
+          effects: [{ kind: 'pool', n: 1, on: 'chosen' }],
         },
       },
       fx.view,
       2,
     )
     expect(refTerms).toEqual([
-      { label: 'Target: YOU', tone: 'target', alert: true },
-      { label: 'Gain: YOU +2', tone: 'alloc', alert: true },
-      { label: 'Gain: Seat D +2', tone: 'alloc', alert: false },
+      { label: 'Gain: YOU +1', tone: 'alloc', alert: true },
+      { label: 'Burn: YOU -2', tone: 'target', alert: true },
+      { label: 'Burn: Seat D -2', tone: 'target', alert: false },
       { label: fanchon.name, tone: 'card', alert: true },
       { label: 'Banu Haqim', tone: 'neutral', alert: false },
     ])
 
     expect(
-      classifyCompactOption('Burn the Edge: 1 vote in favor', {
-        index: 1,
-        kind: 'cast_edge',
-        favor: true,
-      }).label,
+      formatCompactOption(
+        {
+          index: 1,
+          kind: 'cast_edge',
+          favor: true,
+        },
+        fx.view,
+      ).label,
     ).toBe('Edge: For')
     expect(
-      classifyCompactOption('Cast 1 vote against', {
-        index: 2,
-        kind: 'cast_card_vote',
-        favor: false,
-      }).label,
+      formatCompactOption(
+        {
+          index: 2,
+          kind: 'cast_card_vote',
+          favor: false,
+        },
+        fx.view,
+      ).label,
     ).toBe('Card: Against')
     expect(
-      classifyCompactOption('Burn 1 pool for 2 votes in favor', {
-        index: 3,
-        kind: 'cast_card_vote',
-        favor: true,
-        effects: [{ kind: 'pool', n: -1, cost: true }],
-      }).label,
+      formatCompactOption(
+        {
+          index: 3,
+          kind: 'cast_card_vote',
+          favor: true,
+          effects: [{ kind: 'pool', n: -1, cost: true }],
+        },
+        fx.view,
+      ).label,
     ).toBe('1 Pool → For')
   })
 
-  it('preserves set_x text, host attachment fallback, and action cards', () => {
+  it('formats set_x from structured context, host attachment fallback, and action cards', () => {
     const fx = buildFivePlayerChaosFixture()
     const equipped = fx.view.seats
       .flatMap((s) => s.ready)
@@ -761,14 +771,21 @@ describe('engine log formatting and deckbuilder link detection', () => {
     const att1 = equipped.cards[0]!.card.copy!
     const att2 = equipped.cards[1]!.card.copy!
 
+    const riderHandDec = {
+      ...fx.decision!,
+      window: 'rider_terms' as const,
+      about: { detail: 'pool_or_hand_cards', n: 1 },
+      options: [{ index: 1, kind: 'set_x' as const, amount: 1 }],
+    }
     expect(
-      classifyCompactOption(
-        'Burn 1 card(s) at random from your hand and 0 pool',
-        { index: 1, kind: 'set_x', amount: 1 },
+      formatCompactOption(
+        { index: 1, kind: 'set_x', amount: 1, text: 'IGNORED' },
+        fx.view,
+        { decision: riderHandDec },
       ).label,
-    ).toBe('Burn 1 card(s) at random from your hand and 0 pool')
+    ).toBe('1 hand + 0 pool')
     expect(
-      classifyCompactOption('', { index: 2, kind: 'set_x', amount: 2 }).label,
+      formatCompactOption({ index: 2, kind: 'set_x', amount: 2 }, fx.view).label,
     ).toBe('X = 2')
 
     const singleAttDec = {
@@ -829,9 +846,14 @@ describe('engine log formatting and deckbuilder link detection', () => {
       ...fx.decision!,
       window: 'rider_terms' as const,
       source: { id: CARD_IDS.dreams },
+      about: { detail: 'pool_or_burn', n: 1 },
       options: [
-        { index: 0, kind: 'burn_pool' as const, text: 'Burn 1 pool' },
-        { index: 1, kind: 'pass' as const, text: 'Burn Spectral Servitor' },
+        { index: 0, kind: 'burn_pool' as const },
+        {
+          index: 1,
+          kind: 'pass' as const,
+          effects: [{ kind: 'burn' as const, card: CARD_IDS.dreams }],
+        },
       ],
     }
     const upkeepInter = computeInteraction(upkeepDec, fx.view, {})
@@ -920,25 +942,34 @@ describe('engine log formatting and deckbuilder link detection', () => {
           kind: 'use_ability' as const,
           card: { id: CARD_IDS.dreams, copy: inPlayCopy },
           ability: 0,
-          text: 'Use Dreams of the Sphinx: +2 hand size',
+          abilities: 3,
+          effects: [{ kind: 'hand_size' as const, n: 2 }],
+          apart: [{ kind: 'hand_size' as const, n: 2 }],
+          text: 'IGNORED',
         },
         {
           index: 2,
           kind: 'use_ability' as const,
           card: { id: CARD_IDS.dreams, copy: inPlayCopy },
           ability: 2,
+          abilities: 3,
           target: { kind: 'card' as const, copy: unc0.card.copy! },
           slot: { seat: 2, slot: 0 },
-          text: 'Use Dreams of the Sphinx on Anarch Convert: 1 blood to uncontrolled',
+          effects: [{ kind: 'blood' as const, n: 1, on: 'uncontrolled' as const }],
+          apart: [{ kind: 'blood' as const, n: 1, on: 'uncontrolled' as const }],
+          text: 'IGNORED',
         },
         {
           index: 3,
           kind: 'use_ability' as const,
           card: { id: CARD_IDS.dreams, copy: inPlayCopy },
           ability: 2,
+          abilities: 3,
           target: { kind: 'card' as const, copy: unc1.card.copy! },
           slot: { seat: 2, slot: 1 },
-          text: 'Use Dreams of the Sphinx on Uncontrolled: 1 blood to uncontrolled',
+          effects: [{ kind: 'blood' as const, n: 1, on: 'uncontrolled' as const }],
+          apart: [{ kind: 'blood' as const, n: 1, on: 'uncontrolled' as const }],
+          text: 'IGNORED',
         },
       ],
     }
@@ -947,7 +978,7 @@ describe('engine log formatting and deckbuilder link detection', () => {
       anchorCopy: inPlayCopy,
     })
     expect(dreamsInter.modePills.map((p) => p.label)).toContain(
-      '1 blood to uncontrolled',
+      '+1 blood (uncontrolled)',
     )
 
     const colonDec = {
@@ -960,7 +991,7 @@ describe('engine log formatting and deckbuilder link detection', () => {
           card: { id: 100713, copy: inPlayCopy },
           ability: 0,
           target: { kind: 'card' as const, copy: m1.card.copy! },
-          text: `Use Fee Stake: Corte on ${m1.name}: Call referendum`,
+          effects: [{ kind: 'referendum' as const }],
         },
         {
           index: 2,
@@ -968,7 +999,7 @@ describe('engine log formatting and deckbuilder link detection', () => {
           card: { id: 100713, copy: inPlayCopy },
           ability: 0,
           target: { kind: 'card' as const, copy: m2.card.copy! },
-          text: `Use Fee Stake: Corte on ${m2.name}: Call referendum`,
+          effects: [{ kind: 'referendum' as const }],
         },
       ],
     }
@@ -1006,28 +1037,25 @@ describe('engine log formatting and deckbuilder link detection', () => {
           index: 0,
           kind: 'set_x' as const,
           amount: 2,
-          text: `2 blood from ${m1.name}`,
+          text: 'IGNORED',
           effects: [{ kind: 'blood' as const, n: -2, copy: m1.card.copy! }],
         },
         {
           index: 1,
           kind: 'set_x' as const,
           amount: 3,
-          text: `3 blood from ${m1.name}`,
+          text: 'IGNORED',
           effects: [{ kind: 'blood' as const, n: -3, copy: m1.card.copy! }],
         },
       ],
     }
-    const vOmit = collectContextOmitNames(villeinDec, fx.view, 2)
     expect(
-      classifyCompactOption(
-        villeinDec.options[0]!.text!,
-        villeinDec.options[0]!,
-        vOmit,
-      ).label,
+      formatCompactOption(villeinDec.options[0]!, fx.view, {
+        decision: villeinDec,
+      }).label,
     ).toBe('2 blood')
 
-    // Parity Shift terms distinguish Target seat vs Gain allocation.
+    // Parity Shift terms distinguish Lose seat vs Gain allocation.
     const parityTerms = formatReferendumTerms(
       {
         caller: 3,
@@ -1038,14 +1066,21 @@ describe('engine log formatting and deckbuilder link detection', () => {
         votes: [],
         terms: {
           seats: [0],
-          allocated: [{ to: { kind: 'seat', seat: 3 }, points: 3 }],
+          allocated: [
+            {
+              to: { kind: 'seat', seat: 3 },
+              points: 3,
+              effects: [{ kind: 'pool', n: 1 }],
+            },
+          ],
+          effects: [{ kind: 'pool', n: -3, on: 'chosen', detail: 'allocated' }],
         },
       },
       fx.view,
       1,
     )
     expect(parityTerms).toEqual([
-      { label: 'Target: Seat A', tone: 'target', alert: false },
+      { label: 'Lose: Seat A -3', tone: 'target', alert: false },
       { label: 'Gain: Seat D +3', tone: 'alloc', alert: false },
     ])
 
@@ -1269,11 +1304,201 @@ describe('engine log formatting and deckbuilder link detection', () => {
     )
     expect(p2).toBe('canceled')
     expect(
-      classifyCompactOption('Use a press', { index: 1, kind: 'use_press' }, [], p1).label,
+      formatCompactOption(
+        { index: 1, kind: 'use_press' },
+        fx.view,
+        { combatPressState: p1 },
+      ).label,
     ).toBe('Press to End')
     expect(
-      classifyCompactOption('Use a press', { index: 1, kind: 'use_press' }, [], 'none').label,
+      formatCompactOption(
+        { index: 1, kind: 'use_press' },
+        fx.view,
+        { combatPressState: 'none' },
+      ).label,
     ).toBe('Press to Continue')
+  })
+
+  it('renders Louvre abilities, Iron Fist polarity, Grand Ball slots, and mandatory prompt cues without opt.text', () => {
+    const fx = buildFivePlayerChaosFixture()
+    const m1 = fx.view.seats[2]!.ready[0]!
+    const m2 = fx.view.seats[2]!.ready[1]!
+    const louvreCopy = fx.view.seats[2]!.in_play[0]!.card.copy!
+
+    // The Louvre, Paris: mode pills distinguish Toreador vs any target.
+    const louvreDec = {
+      ...fx.decision!,
+      window: 'minion_phase' as const,
+      options: [
+        { index: 0, kind: 'pass' as const },
+        {
+          index: 1,
+          kind: 'use_ability' as const,
+          card: { id: 101134, copy: louvreCopy },
+          ability: 0,
+          abilities: 3,
+          target: { kind: 'card' as const, copy: m1.card.copy! },
+          text: 'IGNORED_TEXT_1',
+          effects: [
+            { kind: 'lock' as const, on: 'card' as const, cost: true },
+            { kind: 'lock' as const, on: 'target' as const },
+          ],
+          apart: [{ kind: 'lock' as const, on: 'target' as const }],
+        },
+        {
+          index: 2,
+          kind: 'use_ability' as const,
+          card: { id: 101134, copy: louvreCopy },
+          ability: 1,
+          abilities: 3,
+          target: { kind: 'card' as const, copy: m2.card.copy! },
+          text: 'IGNORED_TEXT_2',
+          effects: [
+            { kind: 'lock' as const, on: 'card' as const, cost: true },
+            { kind: 'lock' as const, on: 'target' as const, clan: 'toreador' },
+          ],
+          apart: [{ kind: 'lock' as const, on: 'target' as const, clan: 'toreador' }],
+        },
+      ],
+    }
+    const louvreInit = computeInteraction(louvreDec, fx.view, {})
+    const louvreClick = clickBoardCopy(louvreDec, louvreCopy, {}, louvreInit)
+    expect(louvreClick.kind).toBe('stage')
+    if (louvreClick.kind === 'stage') {
+      const staged = computeInteraction(louvreDec, fx.view, louvreClick.stage)
+      expect(staged.step).toBe('mode')
+      expect(staged.modePills.map((p) => p.label)).toEqual([
+        'Lock target',
+        'Lock Toreador',
+      ])
+    }
+
+    // Camarilla's Iron Fist: allocation polarity and chosen gain vs burn.
+    const ironFistAllocDec = {
+      ...fx.decision!,
+      window: 'referendum_terms' as const,
+      source: { id: 100287 },
+      options: [],
+      allocation: {
+        points: 3,
+        min_nonzero: 1,
+        recipients: [
+          { to: { kind: 'seat' as const, seat: 0 }, effects: [{ kind: 'pool' as const, n: -1 }] },
+          { to: { kind: 'seat' as const, seat: 1 }, effects: [{ kind: 'pool' as const, n: -1 }] },
+        ],
+      },
+    }
+    expect(formatAllocationSummary(ironFistAllocDec.allocation, ironFistAllocDec, 2)).toBe(
+      'Allocate 3 pool burned',
+    )
+    const ironFistInter = computeInteraction(ironFistAllocDec, fx.view, {})
+    expect(getMandatoryPromptCue(ironFistAllocDec, fx.view, ironFistInter, 2)).toMatchObject({
+      badge: 'ALLOCATE',
+      text: 'Allocate 3 pool burned',
+    })
+
+    // Parity Shift allocation summary states pool gained from chosen seat.
+    const parityAllocDec = {
+      ...fx.decision!,
+      window: 'referendum_terms' as const,
+      source: { id: CARD_IDS.parityShift },
+      about: { seat: 0 },
+      options: [],
+      allocation: {
+        points: 3,
+        min_nonzero: 1,
+        recipients: [
+          { to: { kind: 'seat' as const, seat: 2 }, effects: [{ kind: 'pool' as const, n: 1 }] },
+        ],
+      },
+    }
+    expect(formatAllocationSummary(parityAllocDec.allocation, parityAllocDec, 2)).toBe(
+      'Allocate 3 pool gained from Seat A',
+    )
+
+    // Toreador Grand Ball step 1 (target lock) vs step 2 (play_terms).
+    const grandBallStep1 = {
+      ...fx.decision!,
+      window: 'master_phase' as const,
+      options: [
+        { index: 0, kind: 'pass' as const },
+        {
+          index: 1,
+          kind: 'play' as const,
+          card: { id: 101988 },
+          target: { kind: 'card' as const, copy: m1.card.copy! },
+          effects: [
+            { kind: 'lock' as const, on: 'target' as const, clan: 'toreador' },
+            { kind: 'role' as const, role: 'does_not_unlock' as const, on: 'target' as const },
+          ],
+        },
+        {
+          index: 2,
+          kind: 'play' as const,
+          card: { id: 101988 },
+          target: { kind: 'card' as const, copy: m2.card.copy! },
+          effects: [
+            { kind: 'lock' as const, on: 'target' as const, clan: 'toreador' },
+            { kind: 'role' as const, role: 'does_not_unlock' as const, on: 'target' as const },
+          ],
+        },
+      ],
+    }
+    const gbStaged = computeInteraction(grandBallStep1, fx.view, { cardId: 101988 })
+    expect(gbStaged.step).toBe('target')
+    expect(formatDecisionPrompt(grandBallStep1, fx.view, gbStaged, 2)).toBe(
+      'Pick Toreador to lock (does not unlock)',
+    )
+
+    const grandBallStep2 = {
+      ...fx.decision!,
+      window: 'play_terms' as const,
+      source: { id: 101988 },
+      about: { detail: 'second_unblockable_non_bleed', clan: 'toreador' },
+      options: [
+        { index: 0, kind: 'choose_minion' as const, minion: m1.card.copy! },
+        { index: 1, kind: 'choose_minion' as const, minion: m2.card.copy! },
+      ],
+    }
+    const gbStep2Inter = computeInteraction(grandBallStep2, fx.view, {})
+    expect(getMandatoryPromptCue(grandBallStep2, fx.view, gbStep2Inter, 2)).toMatchObject({
+      badge: 'CHOOSE',
+      text: 'Choose Toreador (non-bleed unblockable)',
+    })
+
+    // Camarilla's Iron Fist step 1 target selection (who gains 1 pool).
+    const ironFistStep1 = {
+      ...fx.decision!,
+      window: 'referendum_terms' as const,
+      source: { id: 100287 },
+      about: { detail: 'gains_pool', n: 1 },
+      options: [
+        { index: 0, kind: 'choose_seat' as const, target: { kind: 'seat' as const, seat: 0 } },
+        { index: 1, kind: 'choose_seat' as const, target: { kind: 'seat' as const, seat: 1 } },
+      ],
+    }
+    const ifStep1Inter = computeInteraction(ironFistStep1, fx.view, {})
+    expect(getMandatoryPromptCue(ironFistStep1, fx.view, ifStep1Inter, 2)).toMatchObject({
+      badge: 'CHOOSE',
+      text: 'Choose seat who gains 1 pool',
+    })
+
+    // Mandatory discard shows DISCARD cue; optional passable shows null.
+    const mandatoryDiscard = {
+      ...fx.decision!,
+      window: 'discard_phase' as const,
+      options: [{ index: 0, kind: 'discard' as const, card: { id: CARD_IDS.govern } }],
+    }
+    const discInter = computeInteraction(mandatoryDiscard, fx.view, {})
+    expect(getMandatoryPromptCue(mandatoryDiscard, fx.view, discInter, 2)).toEqual({
+      badge: 'DISCARD',
+      sourceName: null,
+      text: 'Discard a card from your hand',
+    })
+
+    const optionalInter = computeInteraction(fx.decision!, fx.view, {})
+    expect(optionalInter.passOption).not.toBeNull()
+    expect(getMandatoryPromptCue(fx.decision!, fx.view, optionalInter, 2)).toBeNull()
   })
 
   it('keeps vampire ability targets glowing when another own vampire targets that vampire', () => {

@@ -2,16 +2,15 @@
   import type { TableView } from '@krcg/zvtes-client'
   import { cardDisplayName, getCard } from '../../lib/cards/catalog'
   import {
-    classifyCompactOption,
-    collectContextOmitNames,
-    describeOption,
     findCardByCopy,
+    formatCompactOption,
+    formatDecisionPrompt,
     formatReferendumTerms,
     getBoardCardChoices,
     getInfluenceSlotActions,
+    getMandatoryPromptCue,
     getResolvingCard,
     resolveReferendumCardId,
-    stripRedundantNames,
   } from '../../lib/game/interaction'
   import { computeBoardLayout } from '../../lib/game/layout'
   import { computeTableSeating, seatLetter } from '../../lib/game/seating'
@@ -165,17 +164,21 @@
       : [],
   )
 
-  let resolvingOmitNames = $derived.by((): string[] => {
-    const base = collectContextOmitNames(controller.decision, view, viewerSeat)
-    return resolvingCard ? [resolvingCard.name, ...base] : base
+  let resolvingPrompt = $derived.by((): string | null => {
+    if (!resolvingCard) return null
+    const text = formatDecisionPrompt(controller.decision, view, inter, viewerSeat)
+    if (!text || text === resolvingCard.name) return null
+    if (resolvingCardChoices.length > 0 || controller.decision?.about?.detail != null) {
+      return text
+    }
+    return null
   })
 
-  let resolvingPrompt = $derived.by((): string | null => {
-    const raw = controller.decision?.prompt
-    if (!raw || !resolvingCard || resolvingCardChoices.length === 0) return null
-    const clean = stripRedundantNames(raw, [resolvingCard.name])
-    return clean || null
-  })
+  let mandatoryCue = $derived(
+    !controller.over && inter.step !== 'search'
+      ? getMandatoryPromptCue(controller.decision, view, inter, viewerSeat)
+      : null,
+  )
 
   let anchoredStyle = $derived.by(() => {
     const a = controller.anchorRect
@@ -253,7 +256,18 @@
     {/each}
   </div>
 
-  <div class="center-seam"></div>
+  <div class="center-seam">
+    {#if mandatoryCue}
+      <div class="mandatory-cue" role="status" aria-live="polite">
+        <span class="mandatory-cue-badge">{mandatoryCue.badge}</span>
+        {#if mandatoryCue.sourceName}
+          <span class="mandatory-cue-source">{mandatoryCue.sourceName}</span>
+          <span class="mandatory-cue-sep" aria-hidden="true">·</span>
+        {/if}
+        <span class="mandatory-cue-text">{mandatoryCue.text}</span>
+      </div>
+    {/if}
+  </div>
 
   {#if resolvingCard || controller.actionCards.length > 0}
     <div
@@ -329,11 +343,9 @@
         {#if resolvingCardChoices.length > 0}
           <div class="resolving-choices">
             {#each resolvingCardChoices as opt (opt.index)}
-              {@const compact = classifyCompactOption(
-                describeOption(opt, view),
-                opt,
-                resolvingOmitNames,
-              )}
+              {@const compact = formatCompactOption(opt, view, {
+                decision: controller.decision,
+              })}
               <button
                 type="button"
                 class="mode-pill resolving-choice-btn"
@@ -572,7 +584,59 @@
     height: 1px;
     background: rgba(43, 39, 42, 0.7);
     flex-shrink: 0;
-    z-index: 30;
+    z-index: 42;
+  }
+
+  .mandatory-cue {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    max-width: min(560px, 76%);
+    padding: 5px 12px;
+    border-radius: 999px;
+    background: rgba(18, 15, 17, 0.94);
+    border: 1px solid rgba(224, 152, 74, 0.85);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.78), 0 0 0 1px rgba(168, 28, 40, 0.35);
+    color: var(--ink-primary);
+    font-size: 12px;
+    line-height: 1.25;
+    white-space: nowrap;
+  }
+
+  .mandatory-cue-badge {
+    padding: 1px 6px;
+    border-radius: 3px;
+    background: rgba(168, 28, 40, 0.92);
+    border: 1px solid rgba(244, 152, 160, 0.65);
+    color: #fff;
+    font-size: 9.5px;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    flex-shrink: 0;
+  }
+
+  .mandatory-cue-source {
+    font-weight: 700;
+    color: var(--rim-staged);
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .mandatory-cue-sep {
+    color: var(--ink-muted);
+    flex-shrink: 0;
+  }
+
+  .mandatory-cue-text {
+    font-weight: 600;
+    color: var(--ink-primary);
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .anchored-card-bar {

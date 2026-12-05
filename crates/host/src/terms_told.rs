@@ -765,3 +765,341 @@ fn every_count_and_rider_payment_is_recognised() {
     }
     assert!(riders >= 5, "{riders}");
 }
+
+#[test]
+fn every_play_and_referendum_term_has_explicit_detail_and_polarity() {
+    use zvtes::cards::{RefEffect, Term};
+    use zvtes_api::option::On;
+
+    let modes = DEFS
+        .iter()
+        .flat_map(|d| d.modes.iter().chain(d.abilities))
+        .chain(VAMPIRES.iter().flat_map(|v| v.abilities.iter()));
+    let mut play_terms = 0;
+    let mut ref_terms = 0;
+    let mut alloc_refs = 0;
+    for m in modes {
+        if m.terms.is_some() {
+            play_terms += 1;
+            assert!(
+                describe::play_term_detail(m).is_some(),
+                "missing play_term_detail for {:?}",
+                m.terms
+            );
+        }
+        for eff in m.effects {
+            if let E::CallReferendum(def) = eff {
+                for (step, t) in def.terms.iter().enumerate() {
+                    ref_terms += 1;
+                    assert!(
+                        describe::referendum_term_detail(*t, def.effect, step).is_some(),
+                        "missing referendum_term_detail for ({t:?}, {:?}, step {step})",
+                        def.effect
+                    );
+                    match t {
+                        Term::Allocate { .. } => {
+                            alloc_refs += 1;
+                            assert!(
+                                !describe::allocated_point_effects_for_ref(def.effect, false)
+                                    .is_empty(),
+                                "empty allocated_point_effects for {:?}",
+                                def.effect
+                            );
+                        }
+                        Term::AllocatePerChosenWithCards { .. } => {
+                            alloc_refs += 1;
+                            assert!(
+                                !describe::allocated_point_effects_for_ref(def.effect, false)
+                                    .is_empty(),
+                                "empty seat allocated_point_effects for {:?}",
+                                def.effect
+                            );
+                            assert!(
+                                !describe::allocated_point_effects_for_ref(def.effect, true)
+                                    .is_empty(),
+                                "empty card allocated_point_effects for {:?}",
+                                def.effect
+                            );
+                        }
+                        _ => {}
+                    }
+                }
+            }
+        }
+    }
+    assert!(play_terms > 50, "{play_terms}");
+    assert!(ref_terms > 20, "{ref_terms}");
+    assert!(alloc_refs >= 5, "{alloc_refs}");
+
+    let fist_pt =
+        describe::allocated_point_effects_for_ref(RefEffect::BurnAllocatedChosenGains(1), false);
+    assert_eq!(fist_pt.len(), 1);
+    assert_eq!(
+        (fist_pt[0].kind, fist_pt[0].n),
+        (EffectKind::Pool, Some(-1))
+    );
+    let fist_chosen =
+        describe::referendum_chosen_effects_for_ref(RefEffect::BurnAllocatedChosenGains(1), 3);
+    assert_eq!(fist_chosen.len(), 1);
+    assert_eq!(
+        (fist_chosen[0].kind, fist_chosen[0].n, fist_chosen[0].on),
+        (EffectKind::Pool, Some(1), Some(On::Chosen))
+    );
+
+    let parity_pt =
+        describe::allocated_point_effects_for_ref(RefEffect::MoveAllocatedFromChosen, false);
+    assert_eq!(parity_pt.len(), 1);
+    assert_eq!(
+        (parity_pt[0].kind, parity_pt[0].n),
+        (EffectKind::Pool, Some(1))
+    );
+    let parity_chosen =
+        describe::referendum_chosen_effects_for_ref(RefEffect::MoveAllocatedFromChosen, 3);
+    assert_eq!(parity_chosen.len(), 1);
+    assert_eq!(
+        (
+            parity_chosen[0].kind,
+            parity_chosen[0].n,
+            parity_chosen[0].on,
+            parity_chosen[0].detail.as_deref()
+        ),
+        (
+            EffectKind::Pool,
+            Some(-3),
+            Some(On::Chosen),
+            Some("allocated")
+        )
+    );
+
+    let screw = describe::referendum_chosen_effects_for_ref(
+        RefEffect::BurnEachPlusChosen { each: 1, more: 1 },
+        0,
+    );
+    assert_eq!(
+        (screw[0].kind, screw[0].n, screw[0].on),
+        (EffectKind::Pool, Some(-2), Some(On::Chosen))
+    );
+
+    let annex = DEFS
+        .iter()
+        .find(|d| d.name == "Storage Annex")
+        .expect("Storage Annex");
+    assert!(
+        annex
+            .abilities
+            .iter()
+            .any(|ab| describe::play_term_detail(ab) == Some("swap_with_stored")),
+        "Storage Annex swap ability must emit swap_with_stored"
+    );
+}
+
+#[test]
+fn toreador_grand_ball_emits_slot_codes_across_both_steps() {
+    use zvtes_api::ids::{OptionKind, Role};
+    use zvtes_api::option::On;
+
+    let mut e = game(2);
+    e.add_minion(SeatId(0), plain("Toreador", 0), 4, false);
+    e.add_minion(SeatId(0), plain("Toreador", 1), 4, false);
+    e.add_minion(SeatId(0), plain("Toreador", 2), 4, false);
+    e.add_minion(SeatId(1), plain("Ventrue", 0), 4, false);
+    hand(&mut e, 0, &["Toreador Grand Ball"]);
+
+    let req1 = drive(
+        &mut e,
+        |_, _| false,
+        |e, req| {
+            req.options
+                .iter()
+                .any(|c| plays(e, c, 0, "Toreador Grand Ball"))
+        },
+    );
+    let d1 = told(&e, &req1);
+    let gb_opt = d1
+        .options
+        .iter()
+        .find(|o| o.key.kind == OptionKind::Play)
+        .expect("Grand Ball play option");
+    assert!(
+        gb_opt.effects.iter().any(|ef| ef.kind == EffectKind::Lock
+            && ef.on == Some(On::Target)
+            && ef.clan.as_deref() == Some("toreador")),
+        "step 1 missing lock clan effect: {:?}",
+        gb_opt.effects
+    );
+    assert!(
+        gb_opt.effects.iter().any(|ef| ef.kind == EffectKind::Role
+            && ef.role == Some(Role::DoesNotUnlock)
+            && ef.on == Some(On::Target)),
+        "step 1 missing DoesNotUnlock role effect: {:?}",
+        gb_opt.effects
+    );
+
+    e.choose(gb_opt.index as usize);
+    let req2 = drive(&mut e, |_, _| false, |e, _| e.play_terms().is_some());
+    let d2 = told(&e, &req2);
+    assert_eq!(detail(&d2), Some("second_unblockable_non_bleed"));
+    assert_eq!(
+        d2.about.as_ref().and_then(|a| a.clan.as_deref()),
+        Some("toreador")
+    );
+    assert!(
+        d2.prompt
+            .as_deref()
+            .is_some_and(|p| p.contains("cannot be blocked")),
+        "unexpected step 2 prompt: {:?}",
+        d2.prompt
+    );
+}
+
+#[test]
+fn camarillas_iron_fist_emits_polarity_across_terms_and_polling() {
+    use zvtes::decision::WindowLabel;
+    use zvtes_api::option::On;
+
+    let mut e = game(4);
+    let prince = find_card("François Villon");
+    e.add_minion(SeatId(0), prince, 10, false);
+    e.add_minion(SeatId(1), plain("Ventrue", 0), 5, false);
+    e.add_minion(SeatId(2), plain("Brujah", 0), 5, false);
+    e.add_minion(SeatId(3), plain("Toreador", 0), 5, false);
+    hand(&mut e, 0, &["Camarilla's Iron Fist"]);
+
+    let req1 = drive(
+        &mut e,
+        |e, c| plays(e, c, 0, "Camarilla's Iron Fist"),
+        |e, req| req.window == WindowLabel::ReferendumTerms && e.referendum().is_some(),
+    );
+    let d1 = told(&e, &req1);
+    assert_eq!(detail(&d1), Some("gains_pool"));
+    assert_eq!(d1.about.as_ref().and_then(|a| a.n), Some(1));
+    assert!(
+        d1.options
+            .iter()
+            .all(|o| o.effects.iter().any(|ef| ef.kind == EffectKind::Pool
+                && ef.n == Some(1)
+                && ef.on == Some(On::Chosen))),
+        "step 1 options missing +1 pool effect: {:?}",
+        d1.options
+    );
+    e.choose(0);
+
+    let req2 = drive(
+        &mut e,
+        |_, _| false,
+        |_, req| req.window == WindowLabel::ReferendumTerms,
+    );
+    let d2 = told(&e, &req2);
+    assert_eq!(detail(&d2), Some("burn_allocated"));
+    let live_pt = describe::allocated_point_effects(&e, false);
+    assert_eq!(live_pt.len(), 1);
+    assert_eq!(
+        (live_pt[0].kind, live_pt[0].n),
+        (EffectKind::Pool, Some(-1))
+    );
+
+    let req_poll = drive(
+        &mut e,
+        |_, c| matches!(c, Choice::AllocateTo { .. }),
+        |_, req| req.window == WindowLabel::ReferendumPolling,
+    );
+    let d_poll = told(&e, &req_poll);
+    let ref_view = d_poll.view.referendum.as_ref().expect("referendum view");
+    assert_eq!(ref_view.terms.effects.len(), 1);
+    assert_eq!(
+        (
+            ref_view.terms.effects[0].kind,
+            ref_view.terms.effects[0].n,
+            ref_view.terms.effects[0].on
+        ),
+        (EffectKind::Pool, Some(1), Some(On::Chosen))
+    );
+    assert!(!ref_view.terms.allocated.is_empty());
+    for entry in &ref_view.terms.allocated {
+        assert_eq!(entry.effects.len(), 1, "missing polarity on {entry:?}");
+        assert_eq!(
+            (entry.effects[0].kind, entry.effects[0].n),
+            (EffectKind::Pool, Some(-1)),
+            "expected burn (-1 pool) polarity on {entry:?}"
+        );
+    }
+}
+
+#[test]
+fn louvre_paris_live_use_ability_options_are_distinct() {
+    use zvtes_api::ids::OptionKind;
+    use zvtes_api::option::On;
+
+    let mut e = game(2);
+    let prince = find_card("François Villon");
+    e.add_minion(SeatId(0), prince, 10, false);
+    let target_tor = e.add_minion(SeatId(1), plain("Toreador", 0), 5, false);
+    e.add_minion(SeatId(1), plain("Ventrue", 0), 5, false);
+    let louvre = put(&mut e, "Louvre, Paris, The", 0, None);
+
+    let req = drive(
+        &mut e,
+        |_, _| false,
+        |_, req| {
+            req.seat == SeatId(0)
+                && req.options.iter().any(|c| {
+                    matches!(
+                        c,
+                        Choice::UseAbility {
+                            source: AbilitySource::Card(id),
+                            ability: 0,
+                            ..
+                        } if *id == louvre
+                    )
+                })
+                && req.options.iter().any(|c| {
+                    matches!(
+                        c,
+                        Choice::UseAbility {
+                            source: AbilitySource::Card(id),
+                            ability: 1,
+                            ..
+                        } if *id == louvre
+                    )
+                })
+        },
+    );
+    let d = told(&e, &req);
+    let ab0 = d
+        .options
+        .iter()
+        .find(|o| {
+            o.key.kind == OptionKind::UseAbility
+                && o.key.ability == Some(0)
+                && o.key.target.is_some()
+        })
+        .expect("ability 0 option");
+    let ab1 = d
+        .options
+        .iter()
+        .find(|o| {
+            o.key.kind == OptionKind::UseAbility
+                && o.key.ability == Some(1)
+                && o.key.target == ab0.key.target
+        })
+        .expect("ability 1 option on same target");
+    let _ = target_tor;
+    for o in [ab0, ab1] {
+        assert!(
+            o.effects
+                .iter()
+                .any(|ef| ef.kind == EffectKind::Lock && ef.on == Some(On::Card) && ef.cost),
+            "missing LockSelf cost: {:?}",
+            o.effects
+        );
+        assert!(!o.apart.is_empty(), "empty apart on {o:?}");
+        assert!(
+            !text(o).contains("(ability "),
+            "unexpected fallback label: {}",
+            text(o)
+        );
+    }
+    assert_ne!(ab0.effects, ab1.effects);
+    assert_ne!(ab0.apart, ab1.apart);
+    assert_ne!(text(ab0), text(ab1));
+}

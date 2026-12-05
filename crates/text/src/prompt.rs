@@ -1122,6 +1122,7 @@ impl Prompt<'_> {
                 "discard" => format!("discard {} card(s) to use it", a.n?),
                 "discard_any" => "the cards to discard, one at a time".into(),
                 "put_on_source" => "the card from your hand to put on it".into(),
+                "swap_with_stored" => "the card from your hand to swap with stored".into(),
                 "count" => "how many cards to draw, then as many from your hand to the bottom \
                             of your library"
                     .into(),
@@ -1146,8 +1147,56 @@ impl Prompt<'_> {
                     Some(c) => format!("the vampire who gets {c}"),
                     None => "the vampire who gets the card".into(),
                 },
+                "second_target" => "choose the second target".into(),
+                "optional_second_target" => "choose an optional second target".into(),
+                "own_ready_clan" => format!(
+                    "choose a ready unlocked {} you control",
+                    self.clan().unwrap_or_else(|| "vampire".into())
+                ),
+                "vampire_of_clan" => format!(
+                    "choose a {}",
+                    self.clan().unwrap_or_else(|| "vampire".into())
+                ),
+                "own_ally" => "choose an ally you control".into(),
+                "black_hand_vampire" => "choose a Black Hand vampire".into(),
+                "circle_picks" => "choose the Circle vampires".into(),
+                "own_other_minions" => "choose your other minions".into(),
+                "own_uncontrolled" => "choose one of your uncontrolled vampires".into(),
+                "uncontrolled_seat" => "choose the uncontrolled region's Methuselah".into(),
+                "uncontrolled_slot" | "uncontrolled_source" => {
+                    "choose the uncontrolled vampire".into()
+                }
+                "prey_slot" => "choose an uncontrolled vampire of your prey".into(),
+                "ash_heap_vampire" => "choose the ash heap to take a vampire from".into(),
+                "ash_vampire" | "own_ash_vampire" => "choose the vampire in the ash heap".into(),
+                "own_ash_minion" => "choose the minion card in your ash heap".into(),
+                "ash_cards" | "x_own_ash_cards" => "choose cards in your ash heap".into(),
+                "prey_ash_card" | "prey_ash_pair" => {
+                    "choose card(s) in your prey's ash heap".into()
+                }
+                "remove_ash_heap" => "choose the ash heap to remove from".into(),
+                "remove_from_ash" | "remove_from_prey_ash" => {
+                    "choose the card to remove from the ash heap".into()
+                }
+                "discipline" => "choose a Discipline".into(),
+                "choose_clan" => "choose a clan".into(),
+                "choose_minions" => "choose the minions".into(),
+                "card_destination" => "choose the minion receiving the card".into(),
+                "discard_same_name" => "choose cards of the same name to discard".into(),
+                "hand_cards" | "x_hand_cards" | "x_animals_in_hand" => {
+                    "choose cards from your hand".into()
+                }
+                "name_card" => "name a card".into(),
+                "name_played_combat" => "name a card played this combat".into(),
+                "named_referendum" => "name a referendum".into(),
+                "x_held" => "choose how many held cards to lock".into(),
+                "x_points_minions" => "choose X points to allocate among minions".into(),
+                "copies_controlled" => "choose the copies you control".into(),
+                "actor_gain" => "choose the blood gain".into(),
+                "target_capacity" => "choose the capacity".into(),
                 _ => return None,
             },
+            Window::ActionTerms => "choose the equipment to move".into(),
             Window::RiderTerms => match self.detail() {
                 Some("pool_or_blood") => format!(
                     "{} still to pay, each 1 pool or 1 blood from a vampire you control",
@@ -1171,14 +1220,56 @@ impl Prompt<'_> {
                     .unwrap_or_else(|| "the chosen Methuselah".into());
                 match self.detail()? {
                     "gains_pool" => format!("choose the Methuselah who gains {} pool", a.n?),
+                    "discards_up_to" => {
+                        format!("choose the Methuselah who discards up to {} card(s)", a.n?)
+                    }
                     "gives_pool" => "choose the Methuselah whose pool is given away".into(),
-                    "takes_card" => "choose the Methuselah who takes control of the card".into(),
+                    "takes_card" => "choose who takes control of the card".into(),
                     "card_changes_control" => "choose the card that changes control".into(),
+                    "burn_card" => "choose the card to burn".into(),
+                    "burn_cards_burn_pool" => format!(
+                        "choose cards to burn (their controllers burn {} pool)",
+                        a.n?
+                    ),
                     "burn_chosen" => format!(
                         "choose the Methuselahs who burn {} pool ({} if they control a ready \
                          vampire of capacity {} or less)",
                         a.n?, a.m?, a.cap?
                     ),
+                    "burn_chosen_big" => format!(
+                        "choose the Methuselahs who burn {} pool ({} if they control a ready \
+                         vampire of capacity {} or more)",
+                        a.n?, a.m?, a.cap?
+                    ),
+                    "burn_chosen_titled" => format!(
+                        "choose the Methuselahs who burn {} pool ({} if they control a ready \
+                         titled vampire)",
+                        a.n?, a.m?
+                    ),
+                    "burn_others_gain" => format!(
+                        "choose half or more Methuselahs who burn {} pool (others gain)",
+                        a.n?
+                    ),
+                    "burns_pool" => format!("choose the Methuselah who burns {} pool", a.n?),
+                    "burn_extra_pool" => format!(
+                        "choose the Methuselah who burns {} pool (others burn {})",
+                        a.m?, a.n?
+                    ),
+                    "burn_pool_or_card" => format!(
+                        "choose a Methuselah to burn {} pool or a card to burn",
+                        a.n?
+                    ),
+                    "gains_edge" => "choose the Methuselah who gains the Edge".into(),
+                    "lock_all_skip_unlock" => {
+                        "choose the Methuselah whose minions lock and skip unlock".into()
+                    }
+                    "shuffle_from_ash" => format!(
+                        "choose the Methuselahs who shuffle {} card(s) from their ash heap",
+                        a.n?
+                    ),
+                    "counter_against_seat" => "choose the Methuselahs to put a counter on".into(),
+                    "lasting_against_seat" => "choose the Methuselahs affected".into(),
+                    "chosen_for_card" => "choose the Methuselah(s) for the card".into(),
                     "burn_allocated" => {
                         "allocate the points: each Methuselah burns 1 pool per point".into()
                     }
@@ -1190,16 +1281,42 @@ impl Prompt<'_> {
                                               per point, each card given a point is burned"
                         .into(),
                     "banish" => "choose the vampire to banish".into(),
+                    "remove_chosen" => "choose the vampire to remove from the game".into(),
+                    "blood_hunt" => "choose the vampire for a blood hunt".into(),
+                    "burn_minion" => "choose the minion to burn".into(),
+                    "burn_edge_untitle" => format!(
+                        "choose the titled vampire to untitle (or burn {} pool)",
+                        a.n?
+                    ),
+                    "contest_title" => "choose the prince whose title you contest".into(),
+                    "damage_by_votes" => {
+                        "choose the vampire to take damage equal to its votes".into()
+                    }
+                    "gain_blood" => format!("choose the vampire(s) to gain {} blood", a.n?),
+                    "burn_blood" => format!("choose the vampire(s) to burn {} blood", a.n?),
+                    "lose_title" => "choose the vampire who loses its title".into(),
+                    "lasting_on_chosen" => "choose the vampire affected".into(),
+                    "pool_or_burn_chosen" => {
+                        "choose the vampire whose controller pays pool or burns it".into()
+                    }
+                    "new_archbishop" => "choose the vampire to become Archbishop".into(),
+                    "prince_loses_title" => "choose the prince who loses the city".into(),
+                    "blood_source" => "choose the vampire whose blood is redistributed".into(),
+                    "move_blood_from_first" => match self.minion() {
+                        Some(m) => format!("choose the vampire receiving blood from {m}"),
+                        None => "choose the vampire receiving blood".into(),
+                    },
+                    "unlock_chosen" => "choose the minions to unlock".into(),
+                    "ash_to_hand" => format!(
+                        "name {} minion cards of your ash heap to move to your hand",
+                        a.n?
+                    ),
                     "damage_chosen" => {
                         format!(
                             "choose the ready minion to take {} unpreventable damage",
                             a.n?
                         )
                     }
-                    "ash_to_hand" => format!(
-                        "name {} minion cards of your ash heap to move to your hand",
-                        a.n?
-                    ),
                     "expel" => format!(
                         "choose up to {} minions that cannot play reaction cards, block or cast \
                          votes this turn",
@@ -1210,6 +1327,8 @@ impl Prompt<'_> {
                     "gain_per_clan" => "choose a clan: each Methuselah gains 1 pool per vampire \
                                         of that clan they control"
                         .into(),
+                    "lock_clan" => "choose a clan: all vampires of that clan lock".into(),
+                    "next_oust_pool" => "choose the pool gained on the next oust".into(),
                     "yields_contest" => {
                         format!("choose the Methuselah who yields {}", self.card()?)
                     }

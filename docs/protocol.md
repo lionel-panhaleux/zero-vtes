@@ -18,7 +18,7 @@ is created by one request, each interactive seat claims its own private
 token once, and each plays over a WebSocket. Every game is recorded,
 anonymously, and kept two years to train and test the engine (§11).
 
-Version **3.4.0**. The types: the models of the [API
+Version **3.5.0**. The types: the models of the [API
 reference](https://engine.krcg.org/docs), also as
 [JSON Schema](https://engine.krcg.org/schema.json) (2020-12) and
 [TypeScript](https://engine.krcg.org/protocol.ts). A zero-dependency
@@ -325,36 +325,30 @@ seen on that library (accepted: the look itself is the looker's alone);
 `x_convictions`: a conviction burned (`burn_in_play`) for `card`'s X;
 `blood_or_burned`: the blood paid, or what burns on a pass); a secret
 pick (`secret_number`, Game of Malkav; `rock_paper_scissors`) is told to
-the other seats without its amount or effects, its `index` 0. `about`
-holds the particulars a prompt names, beyond the purpose, the source and
-the options: `n` (how many: still to pay, at most, to discard), `m` (a
-second amount), `cap`, `seat` (whose minions, ash heap or hand),
-`minion` and `to` (the minions blood moves between, a block attempt's;
-`margin_blood`: the recipient its pass skips), `card` (named or in
-play), `clan` (or a circle), and `detail`, what sets it apart within its
-purpose (`minion_of`: `lock`, `lock_vampires`, `corrupt`…; a terms
-window: `blood_range` (from `minion`, to `to` or else the pool),
-`x_blood`, `x_convictions`, `discard`, `discard_any`, `put_on_source` (a
-card from the hand put on the source), `cost_reductions`, `grant_payer` (the
-`choose_card`, or a lending vampire's `choose_minion`, paying the Discipline
-`minion` lacks), `title_grant` (a `pass` or the `choose_minion` of `minion`
-paying the blood its title grant costs, the card's requirement met
-otherwise), `cost_counters` (how many of `card`'s), an ability's count by
-what it counts — `count` (cards drawn, as many then to the library's bottom),
-`blood_on_target` (on `minion`), `hand_to_bottom`, `discard_at_random` (from
-`seat`'s hand), `chosen_blood` (between the vampires the card chose),
-`steal_pool` (from the card's controller, Extremis Boon) —, a rider
-paid unit by unit by its units — `pool_or_blood`, `pool_or_hand_cards`,
-`pool_or_ash_cards`, `pool_or_burn` (or the source burned) —, `burn_allocated`,
-`gains_pool`…). A client tells its prompt from these alone, as the server's
-English rendering (the `text` setting) does. `due` says why a minion phase
-offers no `pass`: what it must do before it ends, each `{kind, copy}` — `hunt`
-(a vampire with no blood, or one a card says must hunt, hunts before any other
-action: spec §3.1.4; other minions' actions wait), `action` (a vampire's
-printed mandatory action, Elen Kamjian's bleed), `take_control` (the card taking
-control of its host this phase, Puppet Master), `bleed` (a vampire a card put in
-play must bleed before the phase ends: Chain of Command); empty whenever `pass`
-is offered.
+the other seats without its amount or effects, its `index` 0. `about` holds the
+particulars a prompt names, beyond the purpose, the source and the options: `n`
+(how many: still to pay, at most, to discard), `m` (a second amount), `cap`,
+`seat` (whose minions, ash heap or hand), `minion` and `to` (the minions blood
+moves between, a block attempt's; `margin_blood`: the recipient its pass skips),
+`card` (named or in play), `clan` (or a circle), and `detail`, what sets it
+apart within its purpose or terms window. Every `play_terms`, `action_terms`,
+`rider_terms`, and `referendum_terms` decision carries an explicit
+`about.detail` derived from the card AST (`second_unblockable_non_bleed`,
+`blood_range`, `x_blood`, `x_convictions`, `discard`, `discard_any`,
+`put_on_source`, `cost_reductions`, `grant_payer`, `title_grant`,
+`cost_counters`, `count`, `blood_on_target`, `hand_to_bottom`,
+`discard_at_random`, `chosen_blood`, `steal_pool`, `pool_or_blood`,
+`pool_or_hand_cards`, `pool_or_ash_cards`, `pool_or_burn`, `gains_pool`,
+`gives_pool`, `burn_allocated`, `move_allocated`, `lock_burn_allocated`,
+`take_equipment`, …). A client renders its prompt from these structured fields
+alone, as the server's English rendering (the `text` setting) does. `due` says
+why a minion phase offers no `pass`: what it must do before it ends, each
+`{kind, copy}` — `hunt` (a vampire with no blood, or one a card says must hunt,
+hunts before any other action: spec §3.1.4; other minions' actions wait),
+`action` (a vampire's printed mandatory action, Elen Kamjian's bleed),
+`take_control` (the card taking control of its host this phase, Puppet Master),
+`bleed` (a vampire a card put in play must bleed before the phase ends: Chain
+of Command); empty whenever `pass` is offered.
 
 ## 6. The view
 
@@ -439,11 +433,15 @@ the previous one, never the engine's state.
 - `referendum`: `caller`, `step` (`terms`, `polling`, `shortfall`),
   `calling`, `card` (the political action card, or the card or vampire whose
   ability called it; absent for a blood hunt), `votes_for`, `votes_against`,
-  `terms` (`seats`, `cards`, `clan`, `allocated`), every `vote` cast (`seat`,
-  `source`, `copy`: none once gone with its ousted Methuselah, its votes still
-  counted, `favor`, `n`, `canceled`). A vote counted per something (ready
-  Anarchs, counters, Red List minions) is counted again until the tally:
-  its `n`, and the totals, are the count now, not the count at the cast.
+  `terms` (`seats`, `cards`, `clan`, `allocated`, `effects` — each
+  `allocated[]` entry carries `effects` stating what each allocated point
+  does, such as `pool: -1` burned vs `pool: +1` gained or `burn` on a card,
+  and `terms.effects` carries the referendum's effect on `seats`/`cards`),
+  every `vote` cast (`seat`, `source`, `copy`: none once gone with its
+  ousted Methuselah, its votes still counted, `favor`, `n`, `canceled`). A
+  vote counted per something (ready Anarchs, counters, Red List minions) is
+  counted again until the tally: its `n`, and the totals, are the count now,
+  not the count at the cast.
 
 ## 7. Options
 
@@ -555,9 +553,16 @@ seat 2; burn 2 pool to keep card 9.)
     (`on: chosen`: `pool` gained, burned or — `detail: allocated` —
     given, `steal`, `move` `to: removed` banished or the card put on it,
     `lock`, `role: expelled`), what an allocation does (`pool` burned,
-    or gained with the chosen's `pool` lost); `view.referendum.terms.
-    pending`: who is allocated to next (the last gets the rest; public,
-    as the terms it follows from).
+    or gained with the chosen's `pool` lost — populated on
+    `Decision.allocation.recipients[].effects`, `ReferendumView.terms.effects`,
+    and `ReferendumView.terms.allocated[].effects`);
+    `view.referendum.terms.pending`: who is allocated to next (the last gets
+    the rest; public, as the terms it follows from).
+  - Every `use_ability` option across the card pool emits non-empty curated
+    `effects` (including `cost: true` prefixes such as `lock` on `card`/`actor`,
+    `burn` Edge, or blood/pool costs, plus target clan/kind filters), and
+    `apart` compares rendered sibling effects so multi-ability cards stay
+    distinct.
   - A card's chosen vampire (Toreador Grand Ball's second, chosen after
     the play): `role` with its `clan`; a play locking its target says
     so (`lock`, `on: target`). A play's or an ability's effects `on:

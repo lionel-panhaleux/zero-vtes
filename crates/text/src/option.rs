@@ -157,8 +157,11 @@ fn base(
         K::Discard => match o
             .effects
             .iter()
-            .find(|e| e.detail.as_deref() == Some("on_source"))
+            .find(|e| matches!(e.detail.as_deref(), Some("on_source" | "swap_with_stored")))
         {
+            Some(e) if e.detail.as_deref() == Some("swap_with_stored") => {
+                format!("Swap {} with stored on {}", card(), n.card_id(e.card))
+            }
             Some(e) if e.on == Some(On::Host) => match e.copy {
                 Some(m) => format!("Put {} on {}", card(), n.minion_bare(m)),
                 None => format!("Put {} on its minion", card()),
@@ -699,13 +702,35 @@ fn chosen_role(o: &OptionView) -> Option<String> {
         EffectKind::Pool if e.detail.as_deref() == Some("allocated") => "gives the pool".into(),
         EffectKind::Pool if e.n? > 0 => format!("gains {} pool", e.n?),
         EffectKind::Pool => "burns pool".into(),
+        EffectKind::Discard => format!("discards up to {}", e.n?),
         EffectKind::Steal => "takes control of the card".into(),
+        EffectKind::Burn => "burned".into(),
+        EffectKind::Move
+            if e.to == Some(Zone::Removed) && e.detail.as_deref() == Some("remove") =>
+        {
+            "removed from the game".into()
+        }
         EffectKind::Move if e.to == Some(Zone::Removed) => "banished".into(),
+        EffectKind::Move if e.to == Some(Zone::Library) => "shuffles from ash".into(),
         EffectKind::Move => "gets the card".into(),
+        EffectKind::Damage if e.detail.as_deref() == Some("by_votes") => "damaged by votes".into(),
+        EffectKind::Damage => format!("takes {} damage", e.n?),
+        EffectKind::Blood if e.detail.as_deref() == Some("blood_source") => "gives blood".into(),
+        EffectKind::Blood if e.n.unwrap_or(0) < 0 => "burns blood".into(),
+        EffectKind::Blood => format!("gains {} blood", e.n.unwrap_or(1)),
         EffectKind::Role if e.role == Some(Role::Expelled) => {
             "no reactions, blocks or votes this turn".into()
         }
+        EffectKind::Role if e.detail.as_deref() == Some("new_archbishop") => {
+            "becomes Archbishop".into()
+        }
+        EffectKind::Role if e.detail.as_deref() == Some("prince_loses_title") => {
+            "loses title".into()
+        }
+        EffectKind::Role if e.detail.as_deref() == Some("edge") => "gains the Edge".into(),
+        EffectKind::Role if e.detail.as_deref() == Some("title") => "title affected".into(),
         EffectKind::Lock => "locked".into(),
+        EffectKind::Unlock => "unlocked".into(),
         _ => return None,
     })
 }

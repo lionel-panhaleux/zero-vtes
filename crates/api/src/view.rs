@@ -6,7 +6,7 @@ use crate::ids::{
     ActionKind, ActionStep, CopyId, DecisionNo, KrcgId, MarkerKind, MinionKind, Phase, Range,
     ReferendumStep, Seat, Sect, StrikeKind, Trait, VoteSource,
 };
-use crate::option::Mode;
+use crate::option::{Effect, Mode};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -387,14 +387,21 @@ pub struct Terms {
     /// first is allocated to now, the last gets the rest.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub pending: Vec<Seat>,
+    /// What the chosen `seats` or `cards` get if the referendum passes.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub effects: Vec<Effect>,
 }
 
 /// Points allocated to a Methuselah or a card in play.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Allocated {
     pub to: Target,
     pub points: u8,
+    /// What each allocated point does to `to` (e.g. `pool` `n` −1 burns
+    /// pool, `pool` `n` +1 gains pool, `burn` burns the card).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub effects: Vec<Effect>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

@@ -833,6 +833,23 @@ fn effects_of(
                 ..Effect::new(EffectKind::Move)
             }]
         }
+        // Card picked from hand swapped with a card stored on the source.
+        Choice::Discard(_)
+            if e.ability_terms().is_some_and(|(_, m, _)| {
+                m.effects
+                    .contains(&zvtes::cards::Effect::SwapPickedWithStored)
+            }) =>
+        {
+            let c = e.ability_terms().expect("ability terms").0.card();
+            vec![Effect {
+                on: Some(On::Card),
+                copy: x.in_play(c).copy,
+                card: Some(LIBRARY[st.cards[c.index()].card as usize].id),
+                to: Some(Zone::Stored),
+                detail: Some("swap_with_stored".into()),
+                ..Effect::new(EffectKind::Move)
+            }]
+        }
         // Card picked from hand stored face down on the host.
         Choice::Discard(_)
             if e.ability_terms().is_some_and(|(_, m, _)| {
@@ -986,6 +1003,168 @@ fn window_pass(x: &Ctx<impl Names>, req: &DecisionRequest, choice: &Choice) -> O
     }
 }
 
+/// What one allocated point does to a recipient (`Allocated.effects` and
+/// `Allocation.recipients[].effects`, docs/protocol.md §6–7).
+pub(crate) fn allocated_point_effects(e: &Engine, is_card: bool) -> Vec<Effect> {
+    let Some(effect) = e.referendum().and_then(|r| r.def).map(|d| d.effect) else {
+        return Vec::new();
+    };
+    allocated_point_effects_for_ref(effect, is_card)
+}
+
+/// Pure AST mapping of one allocated point's effect polarity/kind.
+pub(crate) fn allocated_point_effects_for_ref(
+    effect: zvtes::cards::RefEffect,
+    is_card: bool,
+) -> Vec<Effect> {
+    use zvtes::cards::RefEffect as R;
+    match effect {
+        R::BurnAllocated
+        | R::BurnAllocatedChosenGains(_)
+        | R::BurnAllocatedChosenDiscardsUpTo(_) => {
+            vec![Effect {
+                n: Some(-1),
+                ..Effect::new(EffectKind::Pool)
+            }]
+        }
+        R::MoveAllocatedFromChosen => vec![Effect {
+            n: Some(1),
+            ..Effect::new(EffectKind::Pool)
+        }],
+        R::LockChosenBurnAllocated if is_card => vec![Effect {
+            on: Some(On::Target),
+            ..Effect::new(EffectKind::Burn)
+        }],
+        R::LockChosenBurnAllocated => vec![Effect {
+            n: Some(-1),
+            ..Effect::new(EffectKind::Pool)
+        }],
+        _ => Vec::new(),
+    }
+}
+
+/// What the chosen `seats` or `cards` of a referendum get on passage
+/// (`Terms.effects`, docs/protocol.md §6).
+pub(crate) fn referendum_chosen_effects(e: &Engine) -> Vec<Effect> {
+    let Some(r) = e.referendum() else {
+        return Vec::new();
+    };
+    let Some(def) = r.def else {
+        return Vec::new();
+    };
+    let alloc_sum: u8 = r.terms.alloc.iter().map(|&(_, pts)| pts).sum();
+    referendum_chosen_effects_for_ref(def.effect, alloc_sum)
+}
+
+/// Pure AST mapping of what a referendum's chosen seats/cards get on passage.
+pub(crate) fn referendum_chosen_effects_for_ref(
+    effect: zvtes::cards::RefEffect,
+    alloc_sum: u8,
+) -> Vec<Effect> {
+    use zvtes::cards::RefEffect as R;
+    let chosen = |kind| Effect {
+        on: Some(On::Chosen),
+        ..Effect::new(kind)
+    };
+    let n = |n: i32, e: Effect| Effect { n: Some(n), ..e };
+    match effect {
+        R::BurnAllocatedChosenGains(g) => vec![n(g as i32, chosen(EffectKind::Pool))],
+        R::MoveAllocatedFromChosen => vec![Effect {
+            n: (alloc_sum > 0).then_some(-(alloc_sum as i32)),
+            detail: Some("allocated".into()),
+            ..chosen(EffectKind::Pool)
+        }],
+        R::BurnAllocatedChosenDiscardsUpTo(k) => vec![n(k as i32, chosen(EffectKind::Discard))],
+        R::ChosenTakesChosenCard | R::ChosenVampireTakesChosenCard => {
+            vec![chosen(EffectKind::Steal)]
+        }
+        R::BurnChosenCard | R::BurnChosenCardsControllersBurn(_) => {
+            vec![chosen(EffectKind::Burn)]
+        }
+        R::BurnChosen { base, .. }
+        | R::BurnChosenPlusIfBig { base, .. }
+        | R::BurnChosenPlusIfTitled { base, .. }
+        | R::ChosenBurnsPool(base)
+        | R::ChosenBurnOthersGain(base)
+        | R::ChosenBurnsPoolCardBurned(base) => vec![n(-(base as i32), chosen(EffectKind::Pool))],
+        R::BurnEachPlusChosen { each, more } => {
+            vec![n(
+                -(i32::from(each) + i32::from(more)),
+                chosen(EffectKind::Pool),
+            )]
+        }
+        R::Banish => vec![Effect {
+            to: Some(Zone::Removed),
+            ..chosen(EffectKind::Move)
+        }],
+        R::Expel => vec![Effect {
+            role: Some(Role::Expelled),
+            ..chosen(EffectKind::Role)
+        }],
+        R::DamageChosen(d) => vec![n(d as i32, chosen(EffectKind::Damage))],
+        R::ChosenDamagedByItsVotes => vec![Effect {
+            detail: Some("by_votes".into()),
+            ..chosen(EffectKind::Damage)
+        }],
+        R::LockChosenBurnAllocated | R::ChosenSeatLocksAllSkipUnlock | R::LockClanVampires => {
+            vec![chosen(EffectKind::Lock)]
+        }
+        R::UnlockCallerAndChosen => vec![chosen(EffectKind::Unlock)],
+        R::PutOnChosen { .. } => vec![Effect {
+            to: Some(Zone::InPlay),
+            ..chosen(EffectKind::Move)
+        }],
+        R::BurnChosenMinion | R::BloodHuntChosen | R::PoolOrBurnChosen { .. } => {
+            vec![chosen(EffectKind::Burn)]
+        }
+        R::RemoveChosen => vec![Effect {
+            to: Some(Zone::Removed),
+            detail: Some("remove".into()),
+            ..chosen(EffectKind::Move)
+        }],
+        R::ChosenGainBlood { n: k, .. } => vec![n(k as i32, chosen(EffectKind::Blood))],
+        R::BloodToChosenEach => vec![n(1, chosen(EffectKind::Blood))],
+        R::BurnBloodPerPick | R::MoveDistributedFromFirst => {
+            vec![n(-1, chosen(EffectKind::Blood))]
+        }
+        R::ChosenLosesTitle
+        | R::BurnEdgeToUntitle(_)
+        | R::CallerContestsChosenTitle
+        | R::ChosenPrinceLosesCityToChosen => vec![Effect {
+            detail: Some("title".into()),
+            ..chosen(EffectKind::Role)
+        }],
+        R::ChosenGainsEdge => vec![Effect {
+            detail: Some("edge".into()),
+            ..chosen(EffectKind::Role)
+        }],
+        R::ChosenShuffleFromAsh(k) => vec![Effect {
+            to: Some(Zone::Library),
+            ..n(k as i32, chosen(EffectKind::Move))
+        }],
+        R::GainPerClanVampire => vec![Effect {
+            detail: Some("per_clan".into()),
+            ..n(1, chosen(EffectKind::Pool))
+        }],
+        R::AshChosenToHand => vec![Effect {
+            to: Some(Zone::Hand),
+            ..chosen(EffectKind::Move)
+        }],
+        R::ChosenSeatsYield => vec![Effect {
+            detail: Some("yields_contest".into()),
+            ..chosen(EffectKind::Role)
+        }],
+        R::LastingOnChosen
+        | R::LastingAgainstEachChosenSeat
+        | R::CounterAgainstEachChosenSeat { .. }
+        | R::PutInPlay => vec![Effect {
+            role: Some(Role::Chosen),
+            ..chosen(EffectKind::Role)
+        }],
+        _ => Vec::new(),
+    }
+}
+
 /// What choosing does in a referendum's terms, when they choose several
 /// things of a kind: the pool a Methuselah burns, gains or gives, what a
 /// chosen minion or card gets.
@@ -1009,6 +1188,9 @@ fn referendum_terms(x: &Ctx<impl Names>, choice: &Choice) -> Vec<Effect> {
         (Choice::ChooseSeat(_), Term::ChooseSeat(_), R::BurnAllocatedChosenGains(g)) => {
             vec![n(g as i32, chosen(EffectKind::Pool))]
         }
+        (Choice::ChooseSeat(_), Term::ChooseSeat(_), R::BurnAllocatedChosenDiscardsUpTo(k)) => {
+            vec![n(k as i32, chosen(EffectKind::Discard))]
+        }
         // The chosen gives the pool allocated to the others.
         (Choice::ChooseSeat(_), Term::ChooseSeat(_), R::MoveAllocatedFromChosen) => {
             vec![Effect {
@@ -1016,25 +1198,66 @@ fn referendum_terms(x: &Ctx<impl Names>, choice: &Choice) -> Vec<Effect> {
                 ..chosen(EffectKind::Pool)
             }]
         }
-        (Choice::ChooseSeat(_), Term::ChooseSeat(_), R::ChosenTakesChosenCard) => {
+        (Choice::ChooseSeat(_), Term::ChooseSeat(_), R::ChosenTakesChosenCard)
+        | (Choice::ChooseMinion(_), _, R::ChosenVampireTakesChosenCard) => {
             vec![chosen(EffectKind::Steal)]
         }
-        (Choice::ChooseCard(_), _, R::ChosenTakesChosenCard) => vec![Effect {
-            on: Some(On::Card),
-            ..Effect::new(EffectKind::Steal)
-        }],
+        (Choice::ChooseCard(_), _, R::ChosenTakesChosenCard | R::ChosenVampireTakesChosenCard) => {
+            vec![Effect {
+                on: Some(On::Card),
+                ..Effect::new(EffectKind::Steal)
+            }]
+        }
         // Burn the chosen card on pass.
-        (Choice::ChooseCard(_), _, R::BurnChosenCard) => vec![Effect {
+        (
+            Choice::ChooseCard(_),
+            _,
+            R::BurnChosenCard
+            | R::BurnChosenCardsControllersBurn(_)
+            | R::ChosenBurnsPoolCardBurned(_),
+        ) => vec![Effect {
             on: Some(On::Card),
             ..Effect::new(EffectKind::Burn)
         }],
-        (Choice::ChooseSeat(_), Term::ChooseSeats { .. }, R::BurnChosen { base, .. }) => {
-            vec![n(-(base as i32), chosen(EffectKind::Pool))]
+        (
+            Choice::ChooseSeat(_),
+            Term::ChooseSeats { .. }
+            | Term::ChooseSeat(_)
+            | Term::ChooseSeatsHalfOrMore
+            | Term::SeatOrCard { .. },
+            R::BurnChosen { base, .. }
+            | R::BurnChosenPlusIfBig { base, .. }
+            | R::BurnChosenPlusIfTitled { base, .. }
+            | R::ChosenBurnsPool(base)
+            | R::ChosenBurnOthersGain(base)
+            | R::ChosenBurnsPoolCardBurned(base),
+        ) => vec![n(-(base as i32), chosen(EffectKind::Pool))],
+        (Choice::ChooseSeat(_), Term::ChooseSeat(_), R::BurnEachPlusChosen { each, more }) => {
+            vec![n(
+                -(i32::from(each) + i32::from(more)),
+                chosen(EffectKind::Pool),
+            )]
+        }
+        (Choice::ChooseSeat(_), Term::ChooseSeat(_), R::ChosenGainsEdge) => vec![Effect {
+            detail: Some("edge".into()),
+            ..chosen(EffectKind::Role)
+        }],
+        (Choice::ChooseSeat(_), Term::ChooseSeat(_), R::ChosenSeatLocksAllSkipUnlock) => {
+            vec![chosen(EffectKind::Lock)]
+        }
+        (Choice::ChooseSeat(_), Term::ChooseSeats { .. }, R::ChosenShuffleFromAsh(k)) => {
+            vec![Effect {
+                to: Some(Zone::Library),
+                ..n(k as i32, chosen(EffectKind::Move))
+            }]
         }
         (
             Choice::AllocateTo { n: a, .. },
             _,
-            R::BurnAllocated | R::BurnAllocatedChosenGains(_) | R::LockChosenBurnAllocated,
+            R::BurnAllocated
+            | R::BurnAllocatedChosenGains(_)
+            | R::BurnAllocatedChosenDiscardsUpTo(_)
+            | R::LockChosenBurnAllocated,
         ) => vec![n(-(a as i32), Effect::new(EffectKind::Pool))],
         // Pool moved from the chosen Methuselah to the one allocated to.
         (Choice::AllocateTo { n: a, .. }, _, R::MoveAllocatedFromChosen) => vec![
@@ -1057,8 +1280,17 @@ fn referendum_terms(x: &Ctx<impl Names>, choice: &Choice) -> Vec<Effect> {
         (Choice::ChooseMinion(_), _, R::DamageChosen(d)) => {
             vec![n(d as i32, chosen(EffectKind::Damage))]
         }
+        (Choice::ChooseMinion(_), _, R::ChosenDamagedByItsVotes) => vec![Effect {
+            detail: Some("by_votes".into()),
+            ..chosen(EffectKind::Damage)
+        }],
         (Choice::ChooseMinion(_), _, R::Banish) => vec![Effect {
             to: Some(Zone::Removed),
+            ..chosen(EffectKind::Move)
+        }],
+        (Choice::ChooseMinion(_), _, R::RemoveChosen) => vec![Effect {
+            to: Some(Zone::Removed),
+            detail: Some("remove".into()),
             ..chosen(EffectKind::Move)
         }],
         (Choice::ChooseMinion(_), _, R::Expel) => vec![Effect {
@@ -1077,6 +1309,53 @@ fn referendum_terms(x: &Ctx<impl Names>, choice: &Choice) -> Vec<Effect> {
         (Choice::ChooseMinion(_), _, R::LockChosenBurnAllocated) => {
             vec![chosen(EffectKind::Lock)]
         }
+        (Choice::ChooseMinion(_), _, R::UnlockCallerAndChosen) => {
+            vec![chosen(EffectKind::Unlock)]
+        }
+        (
+            Choice::ChooseMinion(_),
+            _,
+            R::BurnChosenMinion | R::BloodHuntChosen | R::PoolOrBurnChosen { .. },
+        ) => vec![chosen(EffectKind::Burn)],
+        (Choice::ChooseMinion(_), _, R::ChosenGainBlood { n: k, .. }) => {
+            vec![n(k as i32, chosen(EffectKind::Blood))]
+        }
+        (Choice::ChooseMinion(_), Term::DistributeBlood { .. }, R::BloodToChosenEach) => {
+            vec![n(1, chosen(EffectKind::Blood))]
+        }
+        (Choice::ChooseMinion(_), Term::DistributeBlood { .. }, R::BurnBloodPerPick) => {
+            vec![n(-1, chosen(EffectKind::Blood))]
+        }
+        (Choice::ChooseMinion(_), Term::ChooseMinions { .. }, R::MoveDistributedFromFirst) => {
+            vec![Effect {
+                detail: Some("blood_source".into()),
+                ..n(-1, chosen(EffectKind::Blood))
+            }]
+        }
+        (Choice::ChooseMinion(_), Term::DistributeBlood { .. }, R::MoveDistributedFromFirst) => {
+            vec![n(1, chosen(EffectKind::Blood))]
+        }
+        (Choice::ChooseMinion(_), Term::ChooseMinions { .. }, R::ChosenPrinceLosesCityToChosen) => {
+            vec![Effect {
+                detail: Some(
+                    if r.terms.term == 0 {
+                        "new_archbishop"
+                    } else {
+                        "prince_loses_title"
+                    }
+                    .into(),
+                ),
+                ..chosen(EffectKind::Role)
+            }]
+        }
+        (
+            Choice::ChooseMinion(_),
+            _,
+            R::ChosenLosesTitle | R::BurnEdgeToUntitle(_) | R::CallerContestsChosenTitle,
+        ) => vec![Effect {
+            detail: Some("title".into()),
+            ..chosen(EffectKind::Role)
+        }],
         _ => Vec::new(),
     }
 }
@@ -2786,22 +3065,6 @@ pub fn about(e: &Engine, req: &DecisionRequest, names: &impl Names) -> Option<Ab
                         minion: m(p.target.minion()),
                         ..a()
                     },
-                    Terms::XBlood | Terms::XBloodWithinHand | Terms::XBloodIn { .. } => About {
-                        detail: detail("x_blood"),
-                        ..a()
-                    },
-                    Terms::XConvictions => About {
-                        detail: detail("x_convictions"),
-                        ..a()
-                    },
-                    Terms::UpToMargin(_) => About {
-                        detail: detail("up_to_margin"),
-                        ..a()
-                    },
-                    Terms::BoonPool => About {
-                        detail: detail("boon_pool"),
-                        ..a()
-                    },
                     Terms::BurnNamedInPlay(name) => About {
                         detail: detail("burn_named"),
                         card: by_name(name),
@@ -2821,12 +3084,20 @@ pub fn about(e: &Engine, req: &DecisionRequest, names: &impl Names) -> Option<Ab
                         }),
                         ..a()
                     },
-                    Terms::OwnContestedVampire => About {
-                        detail: detail("contested_vampire"),
+                    Terms::AnyAshUniqueVampireWithBlood => About {
+                        detail: detail(match p.ash {
+                            None => "ash_heap_vampire",
+                            Some((_, c)) if c == zvtes::state::HIDDEN => "ash_vampire",
+                            Some(_) => "x_blood",
+                        }),
                         ..a()
                     },
-                    Terms::OwnContestedCard => About {
-                        detail: detail("contested_card"),
+                    Terms::UncontrolledSourceAny => About {
+                        detail: detail(match p.ash {
+                            None => "uncontrolled_seat",
+                            Some(_) => "uncontrolled_slot",
+                        }),
+                        seat: p.ash.map(|(s, _)| s.0),
                         ..a()
                     },
                     Terms::EquipFromHand { .. } => match p.named {
@@ -2840,22 +3111,61 @@ pub fn about(e: &Engine, req: &DecisionRequest, names: &impl Names) -> Option<Ab
                             ..a()
                         },
                     },
-                    Terms::EmployFromHand(_)
-                    | Terms::EmployFromHandIgnoring(_)
-                    | Terms::RecruitOrEmployFromHand
-                    | Terms::StrikeFromHand(_) => About {
-                        detail: detail("put_in_play"),
+                    Terms::VampireToHoldTarget { .. } => About {
+                        detail: detail("hold_target"),
+                        card: match p.target {
+                            zvtes::cards::Target::Card(c) => card(c),
+                            _ => None,
+                        },
                         ..a()
                     },
-                    Terms::CommandPicks => About {
-                        detail: detail("command_picks"),
+                    Terms::Discard { n, .. } => About {
+                        detail: detail(if mode.effects.contains(&E::SwapPickedWithStored) {
+                            "swap_with_stored"
+                        } else if mode.effects.contains(&E::StorePickedFromHand)
+                            || mode.effects.contains(&E::StorePickedOnHost)
+                        {
+                            "put_on_source"
+                        } else {
+                            "discard"
+                        }),
+                        n: Some(n),
                         ..a()
                     },
-                    Terms::HoldCardOfTarget => About {
-                        detail: detail("hold_card"),
+                    Terms::AshCards(n) => About {
+                        detail: detail("ash_cards"),
+                        n: Some(n),
                         ..a()
                     },
-                    _ => return None,
+                    Terms::OwnOtherMinionsUpTo(n) => About {
+                        detail: detail("own_other_minions"),
+                        n: Some(n),
+                        ..a()
+                    },
+                    Terms::DiscardSameName(n) => About {
+                        detail: detail("discard_same_name"),
+                        n: Some(n),
+                        ..a()
+                    },
+                    Terms::XHandCardsUpTo(n) => About {
+                        detail: detail("x_hand_cards"),
+                        n: Some(n),
+                        ..a()
+                    },
+                    Terms::XPoolUpTo(n) => About {
+                        detail: detail("x_pool"),
+                        n: Some(n),
+                        ..a()
+                    },
+                    Terms::OwnReadyUnlockedOfClan(clan) | Terms::AnyVampireOfClan(clan) => About {
+                        detail: detail(play_term_detail(mode)?),
+                        clan: Some(snake(clan)),
+                        ..a()
+                    },
+                    _ => About {
+                        detail: detail(play_term_detail(mode)?),
+                        ..a()
+                    },
                 });
             }
             if e.cost_terms().is_some() {
@@ -2874,7 +3184,14 @@ pub fn about(e: &Engine, req: &DecisionRequest, names: &impl Names) -> Option<Ab
             }
             let (_, mode, target) = e.ability_terms()?;
             Some(match mode.terms? {
-                // Card placed on source instead of discarded.
+                // Card swapped with stored or placed on source.
+                Terms::Discard { n, .. } if mode.effects.contains(&E::SwapPickedWithStored) => {
+                    About {
+                        detail: detail("swap_with_stored"),
+                        n: Some(n),
+                        ..a()
+                    }
+                }
                 Terms::Discard { n, .. }
                     if mode.effects.contains(&E::StorePickedFromHand)
                         || mode.effects.contains(&E::StorePickedOnHost) =>
@@ -2923,25 +3240,9 @@ pub fn about(e: &Engine, req: &DecisionRequest, names: &impl Names) -> Option<Ab
                     },
                     _ => return None,
                 },
-                Terms::XPool => About {
-                    detail: detail("x_pool"),
-                    ..a()
-                },
-                Terms::XCounters | Terms::XCountersAboveTargetCapacity => About {
-                    detail: detail("x_counters"),
-                    ..a()
-                },
                 Terms::LifeFromTarget => About {
                     detail: detail("life_from_target"),
                     minion: m(target.minion()),
-                    ..a()
-                },
-                Terms::AshCard => About {
-                    detail: detail("ash_card"),
-                    ..a()
-                },
-                Terms::DirectedHandCard | Terms::ActingHandCard(_) => About {
-                    detail: detail("hand_card"),
                     ..a()
                 },
                 Terms::VampireToHoldTarget { .. } => About {
@@ -2952,9 +3253,39 @@ pub fn about(e: &Engine, req: &DecisionRequest, names: &impl Names) -> Option<Ab
                     },
                     ..a()
                 },
-                _ => return None,
+                Terms::DiscardSameName(n) => About {
+                    detail: detail("discard_same_name"),
+                    n: Some(n),
+                    ..a()
+                },
+                Terms::XPoolUpTo(n) => About {
+                    detail: detail("x_pool"),
+                    n: Some(n),
+                    ..a()
+                },
+                Terms::RemoveFromAnyAsh { .. } => About {
+                    detail: detail(match e.ability_terms_heap() {
+                        None => "remove_ash_heap",
+                        Some(_) => "remove_from_ash",
+                    }),
+                    seat: e.ability_terms_heap().map(|s| s.0),
+                    ..a()
+                },
+                Terms::RemoveFromPreyAsh { .. } => About {
+                    detail: detail("remove_from_prey_ash"),
+                    seat: e.ability_terms_heap().map(|s| s.0),
+                    ..a()
+                },
+                _ => About {
+                    detail: detail(play_term_detail(mode)?),
+                    ..a()
+                },
             })
         }
+        W::ActionTerms => Some(About {
+            detail: detail("take_equipment"),
+            ..a()
+        }),
         W::RiderTerms => {
             let (c, left) = e.rider_terms()?;
             Some(About {
@@ -2973,92 +3304,304 @@ pub fn about(e: &Engine, req: &DecisionRequest, names: &impl Names) -> Option<Ab
             let def = r.def?;
             let term = *def.terms.get(r.terms.term).or(def.terms.last())?;
             let chosen = r.terms.chosen.map(|s| s.0);
-            let mut cap = None;
-            let (d, n, mm) = match (term, def.effect) {
-                (Term::ChooseSeat(_), R::BurnAllocatedChosenGains(g)) => {
-                    ("gains_pool", Some(g), None)
-                }
-                (Term::ChooseSeat(_), R::MoveAllocatedFromChosen) => ("gives_pool", None, None),
-                (Term::ChooseSeat(_), R::ChosenTakesChosenCard) => ("takes_card", None, None),
-                (Term::ChooseCard(_), R::ChosenTakesChosenCard) => {
-                    ("card_changes_control", None, None)
-                }
-                (
-                    Term::ChooseSeats { .. },
-                    R::BurnChosen {
-                        base,
-                        young_bonus,
-                        young_cap,
-                    },
-                ) => {
-                    cap = Some(young_cap);
-                    ("burn_chosen", Some(base), Some(base + young_bonus))
-                }
-                (Term::Allocate { .. }, R::BurnAllocated | R::BurnAllocatedChosenGains(_)) => {
-                    ("burn_allocated", None, None)
-                }
-                (Term::Allocate { .. }, R::MoveAllocatedFromChosen) => {
-                    ("move_allocated", None, None)
-                }
-                (Term::AllocatePerChosenWithCards { .. }, R::LockChosenBurnAllocated) => {
-                    ("lock_burn_allocated", None, None)
-                }
-                (Term::ChooseMinions { .. }, R::Banish) => ("banish", None, None),
-                (Term::ChooseAshCards { n, .. }, R::AshChosenToHand) => {
-                    ("ash_to_hand", Some(n), None)
-                }
-                (Term::ChooseMinions { .. }, R::DamageChosen(d)) => {
-                    ("damage_chosen", Some(d), None)
-                }
-                (Term::ChooseMinions { max, .. }, R::Expel) => ("expel", Some(max), None),
-                (Term::ChooseMinions { .. }, R::PutOnChosen { .. }) => {
-                    ("put_on_chosen", None, None)
-                }
-                (Term::ChooseMinions { .. }, R::LockChosenBurnAllocated) => {
-                    ("lock_chosen", None, None)
-                }
-                (Term::ChooseClan, R::GainPerClanVampire) => ("gain_per_clan", None, None),
-                // Contested card for this yield step, by name.
-                (Term::ChooseYielderPerContest, R::ChosenSeatsYield) => {
-                    let st = &e.state;
-                    let item = *st.contested_groups().get(r.terms.yields.len())?.first()?;
-                    let id = match item {
-                        zvtes::game::Contest::Card(m) => {
-                            let (card, crypt) = crate::view::minion_face(&st.minions[m.index()]);
-                            if crypt {
-                                CRYPT[card as usize].id
-                            } else {
-                                LIBRARY[card as usize].id
-                            }
+            if matches!(
+                (term, def.effect),
+                (Term::ChooseYielderPerContest, R::ChosenSeatsYield)
+            ) {
+                let st = &e.state;
+                let item = *st.contested_groups().get(r.terms.yields.len())?.first()?;
+                let id = match item {
+                    zvtes::game::Contest::Card(m) => {
+                        let (card, crypt) = crate::view::minion_face(&st.minions[m.index()]);
+                        if crypt {
+                            CRYPT[card as usize].id
+                        } else {
+                            LIBRARY[card as usize].id
                         }
-                        zvtes::game::Contest::Library(c) => {
-                            LIBRARY[st.cards[c.index()].card as usize].id
-                        }
-                        zvtes::game::Contest::Title(_) => return None,
-                    };
-                    return Some(About {
-                        detail: detail("yields_contest"),
-                        card: Some(CardRef {
-                            id: Some(id),
-                            copy: None,
-                            from: None,
-                        }),
-                        ..a()
-                    });
-                }
-                _ => return None,
-            };
+                    }
+                    zvtes::game::Contest::Library(c) => {
+                        LIBRARY[st.cards[c.index()].card as usize].id
+                    }
+                    zvtes::game::Contest::Title(_) => return None,
+                };
+                return Some(About {
+                    detail: detail("yields_contest"),
+                    card: Some(CardRef {
+                        id: Some(id),
+                        copy: None,
+                        from: None,
+                    }),
+                    ..a()
+                });
+            }
+            let (d, n, mm, cap) = referendum_term_detail(term, def.effect, r.terms.term)?;
             Some(About {
                 detail: detail(d),
                 n,
                 m: mm,
                 cap,
                 seat: chosen,
+                minion: r.terms.minions.first().and_then(|&v| m(v)),
                 ..a()
             })
         }
         _ => None,
     }
+}
+
+/// Semantic slot/role code for a play or ability's `Terms`.
+pub(crate) fn play_term_detail(mode: &ModeDef) -> Option<&'static str> {
+    use zvtes::cards::{Effect as E, Modifier, Terms};
+    Some(match mode.terms? {
+        Terms::BloodRange { .. } => "blood_range",
+        Terms::UpToTargetBlood => "up_to_target_blood",
+        Terms::XBlood
+        | Terms::XBloodWithinHand
+        | Terms::XBloodIn { .. }
+        | Terms::XBloodToOneAboveIntercept => "x_blood",
+        Terms::XConvictions => "x_convictions",
+        Terms::XUnlockedHeld(_) | Terms::XHeldForTarget(_) => "x_held",
+        Terms::UpToMargin(_) => "up_to_margin",
+        Terms::CopiesControlled => "copies_controlled",
+        Terms::OwnReadyUnlockedOfClan(_) => "own_ready_clan",
+        Terms::BurnNamedInPlay(_) => "burn_named",
+        Terms::Discard { .. } if mode.effects.contains(&E::SwapPickedWithStored) => {
+            "swap_with_stored"
+        }
+        Terms::Discard { .. }
+            if mode.effects.contains(&E::StorePickedFromHand)
+                || mode.effects.contains(&E::StorePickedOnHost) =>
+        {
+            "put_on_source"
+        }
+        Terms::Discard { .. } => "discard",
+        Terms::DiscardAny { .. } => "discard_any",
+        Terms::Count { .. } => match count_of(mode) {
+            Some(E::BloodToTargetX) => "blood_on_target",
+            Some(E::HandToBottomX) => "hand_to_bottom",
+            Some(E::MoveChosenBloodX) => "chosen_blood",
+            Some(E::ActingControllerDiscardsAtRandom) => "discard_at_random",
+            Some(E::DrawThenBottom) => "count",
+            Some(E::StealPoolFromControllerX) => "steal_pool",
+            _ => "count",
+        },
+        Terms::LifeFromTarget => "life_from_target",
+        Terms::AshCard | Terms::CombatPlayedAshCard | Terms::ActionCombatPlayedAshCard => {
+            "ash_card"
+        }
+        Terms::PreyAshPair => "prey_ash_pair",
+        Terms::PreyAshCard => "prey_ash_card",
+        Terms::VampireToHoldTarget { .. } => "hold_target",
+        Terms::XPool | Terms::XPoolUpTo(_) => "x_pool",
+        Terms::XCounters | Terms::XCountersAboveTargetCapacity => "x_counters",
+        Terms::AnyAshAlly | Terms::AnyAshBurnedAlly => "ash_heap_ally",
+        Terms::EmployFromHand(_)
+        | Terms::EmployFromHandIgnoring(_)
+        | Terms::RecruitOrEmployFromHand
+        | Terms::StrikeFromHand(_) => "put_in_play",
+        Terms::DirectedHandCard | Terms::ActingHandCard(_) => "hand_card",
+        Terms::EquipFromHand { .. } => "equipment",
+        Terms::TauntPair => "second_target",
+        Terms::OptionalSecondTarget { .. } => "optional_second_target",
+        Terms::OwnOfClan { .. } => {
+            if mode
+                .effects
+                .contains(&E::Layer(Modifier::SecondChosenUnblockable))
+            {
+                "second_unblockable_non_bleed"
+            } else {
+                "second_chosen"
+            }
+        }
+        Terms::OwnAllyOfSubtype(_) => "own_ally",
+        Terms::XAnimalsInHand => "x_animals_in_hand",
+        Terms::AnyBlackHandVampire => "black_hand_vampire",
+        Terms::CirclePicks(_) => "circle_picks",
+        Terms::OwnOtherMinionsUpTo(_) => "own_other_minions",
+        Terms::SuperiorDiscipline
+        | Terms::ActorSuperiorDiscipline
+        | Terms::AnyDiscipline
+        | Terms::InferiorDiscipline
+        | Terms::Discipline
+        | Terms::OtherOwnReadySuperiorDiscipline => "discipline",
+        Terms::ActorGain => "actor_gain",
+        Terms::HandCards(_) => "hand_cards",
+        Terms::BoonPool => "boon_pool",
+        Terms::TargetCapacity => "target_capacity",
+        Terms::OwnAshVampire | Terms::OwnAshBurnedVampire { .. } => "own_ash_vampire",
+        Terms::OwnUncontrolled(_) => "own_uncontrolled",
+        Terms::AshCards(_) => "ash_cards",
+        Terms::CommandPicks => "command_picks",
+        Terms::HoldCardOfTarget => "hold_card",
+        Terms::NamePlayedThisCombat => "name_played_combat",
+        Terms::DiscardSameName(_) => "discard_same_name",
+        Terms::NamedReferendum => "named_referendum",
+        Terms::AnyCardName | Terms::NameInPlayOrAsh => "name_card",
+        Terms::XMinionPicks { .. } | Terms::MinionPicks { .. } => "choose_minions",
+        Terms::ChooseYoungerClan | Terms::Clan => "choose_clan",
+        Terms::OwnAshMinionCardBurnedSinceLastTurn => "own_ash_minion",
+        Terms::AnyAshUniqueVampireWithBlood => "ash_heap_vampire",
+        Terms::XPointsAmongMinions { .. } => "x_points_minions",
+        Terms::RemoveFromAnyAsh { .. } => "remove_from_ash",
+        Terms::SecondTarget { .. } => "second_target",
+        Terms::AnyVampireOfClan(_) => "vampire_of_clan",
+        Terms::AnyAshPick(_) | Terms::OthersAshReferendum => "ash_heap_pick",
+        Terms::OwnContestedVampire => "contested_vampire",
+        Terms::OwnContestedCard => "contested_card",
+        Terms::CardDestination(_) => "card_destination",
+        Terms::XHandCardsUpTo(_) | Terms::XHandCards(_) => "x_hand_cards",
+        Terms::XOwnAshCards(_) => "x_own_ash_cards",
+        Terms::RemoveFromPreyAsh { .. } => "remove_from_prey_ash",
+        Terms::UncontrolledSourceAny => "uncontrolled_source",
+        Terms::PreySlot => "prey_slot",
+    })
+}
+
+/// Semantic slot/role code and numeric parameters `(detail, n, m, cap)` for a
+/// referendum term step (`Window::ReferendumTerms`).
+pub(crate) type RefTermDetail = (&'static str, Option<u8>, Option<u8>, Option<u8>);
+
+pub(crate) fn referendum_term_detail(
+    term: zvtes::cards::Term,
+    effect: zvtes::cards::RefEffect,
+    step: usize,
+) -> Option<RefTermDetail> {
+    use zvtes::cards::{RefEffect as R, Term};
+    let (d, n, mm, cap) = match (term, effect) {
+        (Term::ChooseSeat(_), R::BurnAllocatedChosenGains(g)) => {
+            ("gains_pool", Some(g), None, None)
+        }
+        (Term::ChooseSeat(_), R::BurnAllocatedChosenDiscardsUpTo(k)) => {
+            ("discards_up_to", Some(k), None, None)
+        }
+        (Term::ChooseSeat(_), R::MoveAllocatedFromChosen) => ("gives_pool", None, None, None),
+        (Term::ChooseSeat(_), R::ChosenTakesChosenCard)
+        | (Term::ChooseMinions { .. }, R::ChosenVampireTakesChosenCard) => {
+            ("takes_card", None, None, None)
+        }
+        (Term::ChooseCard(_), R::ChosenTakesChosenCard | R::ChosenVampireTakesChosenCard) => {
+            ("card_changes_control", None, None, None)
+        }
+        (Term::ChooseCard(_), R::BurnChosenCard) => ("burn_card", None, None, None),
+        (Term::ChooseCardsTitledMore { .. }, R::BurnChosenCardsControllersBurn(k)) => {
+            ("burn_cards_burn_pool", Some(k), None, None)
+        }
+        (
+            Term::ChooseSeats { .. },
+            R::BurnChosen {
+                base,
+                young_bonus,
+                young_cap,
+            },
+        ) => (
+            "burn_chosen",
+            Some(base),
+            Some(base + young_bonus),
+            Some(young_cap),
+        ),
+        (Term::ChooseSeats { .. }, R::BurnChosenPlusIfBig { base, bonus, cap }) => {
+            ("burn_chosen_big", Some(base), Some(base + bonus), Some(cap))
+        }
+        (Term::ChooseSeats { .. }, R::BurnChosenPlusIfTitled { base, bonus }) => {
+            ("burn_chosen_titled", Some(base), Some(base + bonus), None)
+        }
+        (Term::ChooseSeats { .. }, R::ChosenShuffleFromAsh(k)) => {
+            ("shuffle_from_ash", Some(k), None, None)
+        }
+        (Term::ChooseSeats { .. }, R::CounterAgainstEachChosenSeat { .. }) => {
+            ("counter_against_seat", None, None, None)
+        }
+        (Term::ChooseSeatsHalfOrMore, R::ChosenBurnOthersGain(k)) => {
+            ("burn_others_gain", Some(k), None, None)
+        }
+        (Term::ChooseSeatsUnchosen { .. }, R::LastingAgainstEachChosenSeat) => {
+            ("lasting_against_seat", None, None, None)
+        }
+        (
+            Term::ChooseSeat(_) | Term::ChooseSeats { .. } | Term::ChooseSeatsUnchosen { .. },
+            R::PutInPlay,
+        ) => ("chosen_for_card", None, None, None),
+        (Term::ChooseSeat(_), R::BurnEachPlusChosen { each, more }) => {
+            ("burn_extra_pool", Some(each), Some(each + more), None)
+        }
+        (Term::ChooseSeat(_), R::ChosenBurnsPool(k)) => ("burns_pool", Some(k), None, None),
+        (Term::ChooseSeat(_), R::ChosenGainsEdge) => ("gains_edge", None, None, None),
+        (Term::ChooseSeat(_), R::ChosenSeatLocksAllSkipUnlock) => {
+            ("lock_all_skip_unlock", None, None, None)
+        }
+        (Term::SeatOrCard { .. }, R::ChosenBurnsPoolCardBurned(k)) => {
+            ("burn_pool_or_card", Some(k), None, None)
+        }
+        (
+            Term::Allocate { .. },
+            R::BurnAllocated
+            | R::BurnAllocatedChosenGains(_)
+            | R::BurnAllocatedChosenDiscardsUpTo(_),
+        ) => ("burn_allocated", None, None, None),
+        (Term::Allocate { .. }, R::MoveAllocatedFromChosen) => ("move_allocated", None, None, None),
+        (Term::AllocatePerChosenWithCards { .. }, R::LockChosenBurnAllocated) => {
+            ("lock_burn_allocated", None, None, None)
+        }
+        (Term::ChooseMinions { .. }, R::Banish) => ("banish", None, None, None),
+        (Term::ChooseMinions { .. }, R::RemoveChosen) => ("remove_chosen", None, None, None),
+        (Term::ChooseMinions { .. }, R::BloodHuntChosen) => ("blood_hunt", None, None, None),
+        (Term::ChooseMinions { .. }, R::BurnChosenMinion) => ("burn_minion", None, None, None),
+        (Term::ChooseMinions { .. }, R::BurnEdgeToUntitle(k)) => {
+            ("burn_edge_untitle", Some(k), None, None)
+        }
+        (Term::ChooseMinions { .. }, R::CallerContestsChosenTitle) => {
+            ("contest_title", None, None, None)
+        }
+        (Term::ChooseMinions { .. }, R::ChosenDamagedByItsVotes) => {
+            ("damage_by_votes", None, None, None)
+        }
+        (Term::ChooseMinions { .. }, R::ChosenGainBlood { n: k, .. }) => {
+            ("gain_blood", Some(k), None, None)
+        }
+        (Term::ChooseMinions { .. }, R::ChosenLosesTitle) => ("lose_title", None, None, None),
+        (Term::ChooseMinions { .. }, R::LastingOnChosen) => ("lasting_on_chosen", None, None, None),
+        (Term::ChooseMinions { .. }, R::PoolOrBurnChosen { from }) => {
+            ("pool_or_burn_chosen", Some(from), None, None)
+        }
+        (Term::ChooseMinions { .. }, R::ChosenPrinceLosesCityToChosen) => (
+            if step == 0 {
+                "new_archbishop"
+            } else {
+                "prince_loses_title"
+            },
+            None,
+            None,
+            None,
+        ),
+        (Term::ChooseMinions { .. }, R::MoveDistributedFromFirst) => {
+            ("blood_source", None, None, None)
+        }
+        (Term::DistributeBlood { .. }, R::MoveDistributedFromFirst) => {
+            ("move_blood_from_first", None, None, None)
+        }
+        (Term::DistributeBlood { .. }, R::BloodToChosenEach) => ("gain_blood", Some(1), None, None),
+        (Term::DistributeBlood { .. }, R::BurnBloodPerPick) => ("burn_blood", Some(1), None, None),
+        (Term::ChooseMinionsX { .. }, R::UnlockCallerAndChosen) => {
+            ("unlock_chosen", None, None, None)
+        }
+        (Term::ChooseAshCards { n, .. }, R::AshChosenToHand) => {
+            ("ash_to_hand", Some(n), None, None)
+        }
+        (Term::ChooseMinions { .. }, R::DamageChosen(d)) => ("damage_chosen", Some(d), None, None),
+        (Term::ChooseMinions { max, .. }, R::Expel) => ("expel", Some(max), None, None),
+        (Term::ChooseMinions { .. }, R::PutOnChosen { .. }) => ("put_on_chosen", None, None, None),
+        (Term::ChooseMinions { .. }, R::LockChosenBurnAllocated) => {
+            ("lock_chosen", None, None, None)
+        }
+        (Term::ChooseClan, R::GainPerClanVampire) => ("gain_per_clan", None, None, None),
+        (Term::ChooseClan, R::LockClanVampires) => ("lock_clan", None, None, None),
+        (Term::ChooseNumber { .. }, R::NextOustPool) => ("next_oust_pool", None, None, None),
+        (Term::ChooseYielderPerContest, R::ChosenSeatsYield) => {
+            ("yields_contest", None, None, None)
+        }
+        _ => return None,
+    };
+    Some((d, n, mm, cap))
 }
 
 /// The key of `choice`, offered to `req.seat`.

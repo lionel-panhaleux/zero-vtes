@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "zvtes protocol",
-  "version": "3.4.0",
+  "version": "3.5.0",
   "$defs": {
     "About": {
       "description": "What a choice is about (`Decision::about`): each field given where\nthe purpose (or the terms) has it (docs/protocol.md §5).",
@@ -403,6 +403,13 @@
       "description": "Points allocated to a Methuselah or a card in play.",
       "type": "object",
       "properties": {
+        "effects": {
+          "description": "What each allocated point does to `to` (e.g. `pool` `n` −1 burns\npool, `pool` `n` +1 gains pool, `burn` burns the card).",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Effect"
+          }
+        },
         "points": {
           "type": "integer",
           "format": "uint8",
@@ -7304,6 +7311,13 @@
             "string",
             "null"
           ]
+        },
+        "effects": {
+          "description": "What the chosen `seats` or `cards` get if the referendum passes.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Effect"
+          }
         },
         "pending": {
           "description": "The Methuselahs points are still to be allocated to, in order: the\nfirst is allocated to now, the last gets the rest.",

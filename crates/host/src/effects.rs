@@ -5,7 +5,7 @@
 use zvtes::cards::Effect as E;
 use zvtes::combat::Range as R;
 use zvtes::crypt::CRYPT;
-use zvtes_api::ids::{KrcgId, Range, Zone};
+use zvtes_api::ids::{KrcgId, Range, Role, Zone};
 use zvtes_api::option::{Effect, EffectKind as K, On, When};
 
 use crate::view::{action_kind, strike};
@@ -49,17 +49,65 @@ fn x(mut e: Effect) -> Effect {
 }
 
 /// Curated effects for a mode or ability, tagging target effects with
-/// any clan filter required on the target.
+/// any clan/kind filter required on the target and reflecting terms costs.
 pub fn mode(m: &zvtes::cards::ModeDef, whom: Whom) -> Vec<Effect> {
-    use zvtes::cards::Requirement as Q;
+    use zvtes::cards::{CardFilter, Modifier, Requirement as Q, Terms};
+    use zvtes::library::CardType;
     let mut out = curated(m.effects, whom);
+    if m.effects
+        .contains(&E::Layer(Modifier::FirstChosenDoesNotUnlock))
+    {
+        out.push(Effect {
+            on: Some(On::Target),
+            copy: whom.target,
+            role: Some(Role::DoesNotUnlock),
+            ..of(K::Role)
+        });
+    }
+    let stores_picked = m.effects.contains(&E::StorePickedFromHand)
+        || m.effects.contains(&E::StorePickedOnHost)
+        || m.effects.contains(&E::SwapPickedWithStored);
+    if let Some(terms) = m.terms {
+        let extra = match terms {
+            Terms::Discard { n: v, .. } if !stores_picked => {
+                Some(cost(n(K::Discard, i32::from(v))))
+            }
+            Terms::DiscardAny { .. } if !stores_picked => Some(cost(x(of(K::Discard)))),
+            Terms::VampireToHoldTarget { .. } => Some(detail(of(K::Move), "card_to_vampire")),
+            Terms::CombatPlayedAshCard | Terms::ActionCombatPlayedAshCard => Some(Effect {
+                to: Some(Zone::Hand),
+                ..detail(of(K::Move), "from_ash_heap")
+            }),
+            _ => None,
+        };
+        if let Some(f) = extra {
+            if f.cost {
+                let pos = out.iter().take_while(|e| e.cost).count();
+                out.insert(pos, f);
+            } else {
+                out.push(f);
+            }
+        }
+    }
     let filter = m.target.map_or(&[][..], |t| t.filter);
     let clan = filter.iter().find_map(|r| match r {
         Q::TargetClan(c) => Some(crate::view::snake(c)),
         _ => None,
     });
+    let target_tag = filter.iter().find_map(|r| match r {
+        Q::TargetCard(CardFilter::Type(CardType::Retainer)) => Some("retainer"),
+        Q::TargetAlly => Some("ally"),
+        Q::TargetInTorpor => Some("in_torpor"),
+        Q::TargetIsHost => Some("host"),
+        _ => None,
+    });
     for e in out.iter_mut().filter(|e| e.on == Some(On::Target)) {
         e.clan = e.clan.take().or_else(|| clan.clone());
+        if e.detail.is_none() {
+            if let Some(tag) = target_tag {
+                e.detail = Some(tag.into());
+            }
+        }
     }
     out
 }
@@ -183,9 +231,13 @@ fn add(e: &E, w: Whom, when: Option<When>, out: &mut Vec<Effect>) {
             favor: Some(favor),
             ..on(of(K::Votes), On::Target)
         }),
-        E::CastChosenVotes(favor) | E::ChangeChosenVotes(favor) => push(Effect {
+        E::CastChosenVotes(favor) => push(Effect {
             favor: Some(favor),
-            ..on(of(K::Votes), On::Chosen)
+            ..detail(on(of(K::Votes), On::Chosen), "cast")
+        }),
+        E::ChangeChosenVotes(favor) => push(Effect {
+            favor: Some(favor),
+            ..detail(on(of(K::Votes), On::Chosen), "change")
         }),
         E::StealBloodToHostX => push(detail(x(on(n(K::Blood, 1), On::Host)), "from_target")),
         E::StealBloodFromTarget(v) => push(on(n(K::Steal, i(v)), On::Target)),
@@ -252,10 +304,7 @@ fn add(e: &E, w: Whom, when: Option<When>, out: &mut Vec<Effect>) {
         E::MergeWithAdvanced => push(detail(of(K::Move), "merge_advanced")),
         E::SplitBloodGain => push(detail(n(K::Blood, 1), "split_gain")),
         E::ClanCoalition(..) => push(detail(n(K::Votes, 1), "coalition")),
-        E::ChooseBlindSpot
-        | E::ChooseTargetByAbility
-        | E::DirectedAtSourceController
-        | E::ChooseCardCircle => {}
+        E::ChooseBlindSpot | E::DirectedAtSourceController | E::ChooseCardCircle => {}
         E::AddStealth(v) => push(n(K::Stealth, i(v))),
         E::ReduceStealth(v) => push(n(K::Stealth, -i(v))),
         E::HuntStealthUntilUnlock(v) => push(detail(n(K::Stealth, i(v)), "on_hunts")),
@@ -379,7 +428,6 @@ fn add(e: &E, w: Whom, when: Option<When>, out: &mut Vec<Effect>) {
         E::TargetVotesPerCounter => push(detail(n(K::Votes, 1), "per_counter")),
         E::TargetVotes(v) => push(on(n(K::Votes, i(v)), On::Target)),
         E::BurnBledLibraryTop(v) => push(detail(n(K::Burn, i(v)), "library_top")),
-        E::LookAtLibraryTopPerGehenna => {}
         E::CallReferendum(_) => push(of(K::Referendum)),
         E::GrantDiscardAction { .. } => push(detail(n(K::Action, 1), "discard_phase")),
         E::SpendMasterPhaseAction => push(cost(detail(n(K::Action, -1), "master_phase"))),
@@ -431,6 +479,252 @@ fn add(e: &E, w: Whom, when: Option<When>, out: &mut Vec<Effect>) {
                 "beyond_first_non_aggravated"
             },
         )),
+        // Costs and prefixes on abilities and plays.
+        E::LockSelf => push(cost(on(of(K::Lock), On::Card))),
+        E::LockActor => push(cost(on(of(K::Lock), On::Actor))),
+        E::LockActorHeld(_, v) | E::LockHostHeld(_, v) => {
+            push(cost(detail(n(K::Lock, i(v)), "held")))
+        }
+        E::LockActorHeldX(_) | E::LockHostHeldX(_) => {
+            push(cost(detail(x(of(K::Lock)), "held")))
+        }
+        E::BurnEdge => push(cost(detail(of(K::Burn), "edge"))),
+        E::BurnActorBlood(v) => push(cost(on(n(K::Blood, -i(v)), On::Actor))),
+        E::ActorBurnsBloodX => push(cost(x(on(n(K::Blood, -1), On::Actor)))),
+        E::ActorBurnsBloodXPlus(v) => {
+            push(cost(detail(x(on(n(K::Blood, -i(v)), On::Actor)), "x_plus")))
+        }
+        E::PayLife(v) => push(cost(on(n(K::Life, -i(v)), On::Host))),
+        E::SpendDiscardPhaseAction => push(cost(detail(n(K::Action, -1), "discard_phase"))),
+        E::SpendOutOfTurnMaster => push(cost(detail(n(K::Action, -1), "out_of_turn_master"))),
+        E::RemoveAllSourceCounters => push(cost(detail(on(of(K::Counters), On::Card), "remove_all"))),
+        E::RemoveOwnAshCards(v) => push(cost(Effect {
+            to: Some(Zone::Removed),
+            ..detail(n(K::Move, i(v)), "from_ash_heap")
+        })),
+        E::OwnClanBurnsBlood(_) => push(cost(detail(n(K::Blood, -1), "own_clan"))),
+        E::ShuffleHostIntoLibrary => push(cost(Effect {
+            to: Some(Zone::Library),
+            ..on(of(K::Move), On::Host)
+        })),
+        // Ability and shared effects.
+        E::AdditionalStrikes { n: v, .. } => push(detail(n(K::Strike, i(v)), "additional")),
+        E::EquipNamed => push(detail(of(K::Move), "equip_from_hand")),
+        E::EmployNamed => push(detail(of(K::Move), "employ_from_hand")),
+        E::EquipStored(idx) => push(detail(n(K::Move, i(idx)), "equip_stored")),
+        E::LookAtLibraryTop { n: v, .. } | E::LookAtBledLibraryTop(v) => {
+            push(detail(n(K::Search, i(v)), "library_top"))
+        }
+        E::LookTopRevealIfNoDisciplineMayPeek => push(detail(n(K::Search, 1), "library_top")),
+        E::LookAtRandomPreyHandCard { .. }
+        | E::LookAtRandomPredatorHandMayExchange
+        | E::PeekHand
+        | E::PeekCardControllersHand
+        | E::PeekHostControllersHand
+        | E::PeekOpponentControllersHand
+        | E::PeekActingControllersHand
+        | E::PeekHandsOfReadyClan(_) => push(detail(of(K::Search), "peek_hand")),
+        E::LookAtPreyUncontrolled => push(detail(of(K::Search), "peek_uncontrolled")),
+        E::SearchLibraryToHand { .. } => push(detail(of(K::Search), "library")),
+        E::SearchDisciplineMaster { .. } => push(detail(of(K::Search), "discipline_master")),
+        E::SearchEmploy { .. } => push(detail(of(K::Search), "employ")),
+        E::ReorderTopOfLibrary { n: v, .. } => push(detail(n(K::Move, i(v)), "reorder_library_top")),
+        E::RevealTopCard { .. } | E::RevealCryptTopVoteIfOlder => {
+            push(detail(of(K::Search), "reveal_top"))
+        }
+        E::ChooseTargetByAbility => push(detail(on(of(K::Role), On::Target), "chosen_for_card")),
+        E::LookAtLibraryTopPerGehenna => push(detail(of(K::Search), "library_top_per_gehenna")),
+        E::TargetCounter(_) => push(detail(on(n(K::Counters, 1), On::Target), "counter")),
+        E::BurnActorSeduction => push(detail(on(n(K::Counters, -1), On::Actor), "seduction")),
+        E::GainTitle(t) => push(detail(of(K::Role), title_detail(t))),
+        E::TargetGetsTitle(t) => push(detail(on(of(K::Role), On::Target), title_detail(t))),
+        E::AggravatedToNormal(v) | E::AggravatedPointsAsNormal(v) => {
+            push(detail(n(K::Prevent, i(v)), "aggravated_to_normal"))
+        }
+        E::HealAggravatedForBlood(v) => {
+            push(detail(on(n(K::Prevent, i(v)), On::Host), "heal_aggravated"))
+        }
+        E::MendOwnCombatant { aggravated } => push(detail(
+            of(K::Prevent),
+            if aggravated {
+                "mend_aggravated"
+            } else {
+                "mend_damage"
+            },
+        )),
+        E::AddVotesX => push(x(n(K::Votes, 1))),
+        E::GrantVotes(_) => push(detail(of(K::Votes), "grant")),
+        E::HostVotes(v) => push(on(n(K::Votes, i(v)), On::Host)),
+        E::MethuselahVotesPerReadyClan { favor, .. } => push(Effect {
+            favor: Some(favor),
+            ..detail(of(K::Votes), "per_ready_clan")
+        }),
+        E::Abstain { .. } => push(detail(of(K::Votes), "abstain")),
+        E::CancelChosenVotes => push(detail(of(K::Cancel), "votes")),
+        E::ToggleLockTarget => push(detail(on(of(K::Lock), On::Target), "toggle")),
+        E::CorruptTargetMinion => push(on(n(K::Corruption, 1), On::Target)),
+        E::TaintTarget => push(detail(on(of(K::Counters), On::Target), "taint")),
+        E::ActorBecomesClan(c) => push(Effect {
+            clan: Some(crate::view::snake(c)),
+            ..detail(on(of(K::Role), On::Actor), "clan")
+        }),
+        E::TargetBecomesSect(_) => push(detail(on(of(K::Role), On::Target), "sect")),
+        E::GainMasterPhaseAction => push(detail(n(K::Action, 1), "master_phase")),
+        E::ReduceBleed(v) => push(n(K::Bleed, -i(v))),
+        E::BleedModX { .. } => push(x(n(K::Bleed, 1))),
+        E::RedirectBleed => push(detail(of(K::Bleed), "redirect")),
+        E::HostBleedThisTurn(v) => push(on(n(K::Bleed, i(v)), On::Host)),
+        E::AddInterceptX => push(x(n(K::Intercept, 1))),
+        E::TargetBurnsBloodForIntercept => {
+            push(detail(on(of(K::Intercept), On::Target), "burn_blood"))
+        }
+        E::StorePickedFromHand => push(Effect {
+            to: Some(Zone::Stored),
+            ..detail(on(of(K::Move), On::Card), "store_from_hand")
+        }),
+        E::StorePickedOnHost => push(Effect {
+            to: Some(Zone::Stored),
+            ..detail(on(of(K::Move), On::Host), "store_from_hand")
+        }),
+        E::StoreTopCards(v) => push(Effect {
+            to: Some(Zone::Stored),
+            ..detail(n(K::Move, i(v)), "store_top")
+        }),
+        E::StoreFromOwnAsh => push(Effect {
+            to: Some(Zone::Stored),
+            ..detail(of(K::Move), "from_ash_heap")
+        }),
+        E::SwapPickedWithStored => push(Effect {
+            to: Some(Zone::Stored),
+            ..detail(of(K::Move), "swap_stored")
+        }),
+        E::MoveBetweenVampires(_) => push(detail(of(K::Move), "between_vampires")),
+        E::ReturnHost { unlocked } => push(detail(
+            on(of(K::Move), On::Host),
+            if unlocked {
+                "return_unlocked"
+            } else {
+                "return_to_play"
+            },
+        )),
+        E::OutOfPlayHostGainsBlood(v) => push(on(n(K::Blood, i(v)), On::Host)),
+        E::CountersToHostBlood(v) => push(detail(on(n(K::Blood, i(v)), On::Host), "from_counter")),
+        E::CountersToTargetBloodFed { all } => push(detail(
+            on(of(K::Blood), On::Target),
+            if all { "all_counters" } else { "from_counter" },
+        )),
+        E::AddCounterToTargetCard(v) => push(on(n(K::Counters, i(v)), On::Target)),
+        E::GiveBloodToOwnAnarch => push(detail(n(K::Blood, 1), "own_anarch")),
+        E::GiveBloodToOthers => push(detail(n(K::Blood, 1), "others")),
+        E::CircleBloodMoves { .. } => push(detail(of(K::Blood), "circle_move")),
+        E::TargetBloodToReadyOfClan { n: v, .. } => {
+            push(detail(on(n(K::Blood, -i(v)), On::Target), "to_clan"))
+        }
+        E::GainConviction { .. } => push(detail(on(n(K::Counters, 1), On::Host), "conviction")),
+        E::DamageActingNow(v) | E::UnpreventableDamageActingNow(v) => {
+            push(on(n(K::Damage, i(v)), On::Acting))
+        }
+        E::DamageActingNowPerCounter => {
+            push(detail(on(of(K::Damage), On::Acting), "per_counter"))
+        }
+        E::ActingMinionTakesDamage(v) => push(on(n(K::Damage, i(v)), On::Acting)),
+        E::StealTargetAlly => push(detail(on(of(K::Steal), On::Target), "ally")),
+        E::StealTargetCard => push(detail(on(of(K::Steal), On::Target), "card")),
+        E::StealLocation => push(detail(on(of(K::Steal), On::Card), "location")),
+        E::TakeControlOfHost => push(detail(on(of(K::Steal), On::Host), "control")),
+        E::UserTakesThisCard => push(detail(on(of(K::Steal), On::Card), "take_control")),
+        E::StealPoolFromBoonTarget => push(detail(of(K::Steal), "pool")),
+        E::PreyBurnsPool(v) => push(on(n(K::Pool, -i(v)), On::Prey)),
+        E::PreyUncontrolledBloodToPool(v) => {
+            push(detail(on(n(K::Blood, -i(v)), On::Prey), "uncontrolled_to_pool"))
+        }
+        E::RemoveTargetForPool => push(detail(on(of(K::Move), On::Target), "remove_for_pool")),
+        E::BurnPreyLibraryTop(v) => push(detail(on(n(K::Burn, i(v)), On::Prey), "library_top")),
+        E::BurnTopCardByDiscipline { burn: v, .. } => {
+            push(detail(n(K::Burn, i(v)), "library_top"))
+        }
+        E::BurnOwnLocationsForPool => push(detail(of(K::Burn), "own_locations_for_pool")),
+        E::BurnCopiesYouControl => push(detail(of(K::Burn), "copies")),
+        E::BurnUnlessControllerPays(v) => push(detail(n(K::Burn, i(v)), "unless_pool")),
+        E::RemoveActorToBurnTarget => push(on(of(K::Burn), On::Target)),
+        E::BurnedCardHostLosesBloodOrLife(v) => {
+            push(detail(n(K::Blood, -i(v)), "host_burns"))
+        }
+        E::RemoveNamedFromPreyAsh { .. } => push(Effect {
+            to: Some(Zone::Removed),
+            ..detail(on(of(K::Move), On::Prey), "from_ash_heap")
+        }),
+        E::AshCardToLibraryBottom => push(Effect {
+            to: Some(Zone::Library),
+            ..detail(of(K::Move), "ash_to_bottom")
+        }),
+        E::AshToLibraryTop { n: v, .. } => push(Effect {
+            to: Some(Zone::Library),
+            ..detail(n(K::Move, i(v)), "ash_to_top")
+        }),
+        E::ActionCardToLibraryShuffled => push(Effect {
+            to: Some(Zone::Library),
+            ..detail(of(K::Move), "action_card")
+        }),
+        E::TargetSeatDiscardsAtRandom(v) => {
+            push(detail(on(n(K::Discard, i(v)), On::Target), "at_random"))
+        }
+        E::ActingControllerDiscardsAtRandom => push(detail(x(of(K::Discard)), "at_random")),
+        E::DiscardUpToFromTargetHand(v, _) => push(on(n(K::Discard, i(v)), On::Target)),
+        E::DiscardRandomReplaceFromAsh => push(detail(of(K::Discard), "replace_from_ash")),
+        E::Wake => push(detail(on(of(K::Unlock), On::Host), "wake")),
+        E::EndBlockedAction => push(detail(of(K::Fails), "end_blocked_action")),
+        E::ContinueAfterResolution => push(detail(of(K::Action), "continue_after_resolution")),
+        E::TakeAnyAction | E::ActorTakesAnyAction => push(detail(of(K::Action), "any_action")),
+        E::EndPressThisRound => push(detail(of(K::Press), "end")),
+        E::TargetCombatManeuver => push(on(of(K::Maneuver), On::Target)),
+        E::CloseEachRoundIfBlocked => push(Effect {
+            range: Some(Range::Close),
+            ..detail(of(K::Range), "each_round")
+        }),
+        E::AggravatedHands => push(detail(of(K::Strike), "aggravated_hands")),
+        E::EnterCombatWithActing | E::YawpCourtCombat => push(of(K::EnterCombat)),
+        E::RetainerUsesWeapon { .. } => push(detail(of(K::Strike), "retainer_weapon")),
+        E::LoadGunFromStore => push(detail(of(K::Move), "load_gun")),
+        E::PlayFirstLibraryAim => push(detail(of(K::Action), "play_library_aim")),
+        E::HostLeavesTorpor => push(detail(on(of(K::Move), On::Host), "leaves_torpor")),
+        E::ChosenUncontrolledToReady => push(Effect {
+            to: Some(Zone::InPlay),
+            ..detail(of(K::Move), "uncontrolled_to_ready")
+        }),
+        E::RaiseNamedAllyFromAsh(_) => push(Effect {
+            to: Some(Zone::InPlay),
+            ..detail(of(K::Move), "ally_from_ash")
+        }),
+        E::GhoulFromLibraryTop(_) => push(Effect {
+            to: Some(Zone::InPlay),
+            ..detail(of(K::Move), "ghoul_from_library")
+        }),
+        E::BurnCopiesToRepresentUncontrolled { .. } => push(Effect {
+            to: Some(Zone::InPlay),
+            ..detail(of(K::Move), "represent_uncontrolled")
+        }),
+        E::UnlockTargetCardBothSkipNext => push(on(of(K::Unlock), On::Target)),
+        E::HuntBonusThisAction(v) => push(detail(n(K::Blood, i32::from(v)), "hunt_bonus")),
+        E::StrengthThisRoundVotes => push(detail(of(K::Strength), "by_votes")),
+        E::ActingBurnsXForStealthThisTurn => push(detail(x(of(K::Stealth)), "burn_blood")),
+        E::NamedPaysForStealth(_) => push(detail(of(K::Stealth), "named_pays")),
+        E::OthersHandSmallerIfSame(v) => push(detail(n(K::HandSize, -i(v)), "others_smaller")),
+        E::DrawThenHandCardAway => push(detail(n(K::Draw, 1), "then_away")),
+        E::MarkBleedToll => push(detail(of(K::Bleed), "toll")),
+        E::MarkTargetCardThisTurn => push(detail(on(of(K::Role), On::Target), "marked")),
+        E::CardChoosesTarget => push(detail(on(of(K::Role), On::Target), "chosen_for_card")),
+        E::ChooseTargetForAction => push(detail(on(of(K::Role), On::Target), "action_target")),
+        E::BlockRiderBoth(_) => push(detail(of(K::Block), "rider")),
+        E::HostSuperiorChosenUntilMaster => {
+            push(detail(on(of(K::Role), On::Host), "superior_discipline"))
+        }
+        E::TargetRetainerRepresents { .. } => {
+            push(detail(on(of(K::Role), On::Target), "represents"))
+        }
+        E::HiresOnSuccessX => push(detail(x(of(K::Move)), "hire")),
+        E::ActionEquipmentToTarget => push(detail(on(of(K::Move), On::Target), "equipment")),
+        E::GainEdgeAsPlayed => push(detail(of(K::Role), "gain_edge")),
         // Untold by curated effects (docs/protocol.md §7); exhaustive by
         // family (owner, 2026-10-25). Play (card played resolving):
         E::BloodToOwnUncontrolled { .. }
@@ -493,7 +787,6 @@ fn add(e: &E, w: Whom, when: Option<When>, out: &mut Vec<Effect>) {
         | E::GainNamedDiscipline
         | E::HostGainsLevel(..)
         | E::TargetStrikeDamagePlus(..)
-        | E::TargetRetainerRepresents { .. }
         | E::CryptTopToUncontrolled
         | E::DerangeTarget
         | E::DescendActor
@@ -541,7 +834,6 @@ fn add(e: &E, w: Whom, when: Option<When>, out: &mut Vec<Effect>) {
         | E::TorporInsteadOfBurning
         | E::CancelDiablerie { .. }
         | E::GainHalfBurnedPreyVampireCapacity
-        | E::BurnedCardHostLosesBloodOrLife(..)
         | E::ReadyOfTargetClanBurnBlood(..)
         | E::TargetSeatBurnsEdge
         | E::TargetSeatDiscardsAtRandomBurnsTop { .. }
@@ -592,20 +884,14 @@ fn add(e: &E, w: Whom, when: Option<When>, out: &mut Vec<Effect>) {
         | E::FrenzyRound
         | E::SearchLibraryToHandOrHavenOnActor(..)
         | E::SearchPutInPlayUpToX { .. }
-        | E::StealLocation
-        | E::StealTargetAlly
-        | E::StealTargetCard
         | E::TargetCardToChosen(..)
         | E::MoveTargetCounterToChosen(..)
-        | E::RetainerUsesWeapon { .. }
         | E::StolenToReadyForBlood(..)
         | E::StoreFromOwnHand
         | E::PutOnTargetCardStoring(..)
-        | E::LoadGunFromStore
         | E::GiveHold { .. }
         | E::LockTargetsSkipUnlock
         | E::ChooseUncontrolledTarget
-        | E::ChosenUncontrolledToReady
         | E::CommandUncontrolled { .. }
         | E::DiscardStoredCopy
         | E::ActorBloodToSourceCardUpTo { .. }
@@ -616,7 +902,6 @@ fn add(e: &E, w: Whom, when: Option<When>, out: &mut Vec<Effect>) {
         | E::TargetControllerBurnsPool(..)
         | E::TargetSeatTakesCard
         | E::ActingSeatTakesCard
-        | E::BurnCopiesYouControl
         | E::AshPickSeatTakesCard
         | E::UncontrolledSourceBloodToTarget(..)
         | E::UncontrolledSourceBloodToPool(..)
@@ -669,11 +954,7 @@ fn add(e: &E, w: Whom, when: Option<When>, out: &mut Vec<Effect>) {
         | E::TakeControlOfTargetUntilNextActionEnd { .. }
         | E::LockMinionOfPrey => {}
         // Shared (a play or an in-play ability).
-        E::SearchEmploy { .. }
-        | E::GainEdgeAsPlayed
-        | E::RemoveTargetFromGame
-        | E::BurnPreyLibraryTop(..)
-        | E::SpendOutOfTurnMaster
+        E::RemoveTargetFromGame
         | E::DamageEachReadyMinionOfTargetSeat(_)
         | E::TargetCannotBlockClanThisTurn(_)
         | E::LockAllAllies
@@ -682,7 +963,6 @@ fn add(e: &E, w: Whom, when: Option<When>, out: &mut Vec<Effect>) {
         | E::OwnMinionsBleedThisTurn(_)
         | E::OathCounterOnTarget
         | E::ActorBecomesBlackHand
-        | E::ActorBecomesClan(..)
         | E::TargetBecomesClan(..)
         | E::TargetBecomesActingClan
         | E::TargetBecomesSterile
@@ -692,9 +972,6 @@ fn add(e: &E, w: Whom, when: Option<When>, out: &mut Vec<Effect>) {
         | E::ActorLasting(..)
         | E::ActorLooksAtLibraryTop(..)
         | E::AllySkipsNextUnlock
-        | E::AshToLibraryTop { .. }
-        | E::BurnActorBlood(..)
-        | E::BurnEdge
         | E::GainEdge
         | E::BurnActingHeld(..)
         | E::ActionStealthMinus(..)
@@ -702,13 +979,10 @@ fn add(e: &E, w: Whom, when: Option<When>, out: &mut Vec<Effect>) {
         | E::TargetToTorpor
         | E::RevealPreyCryptTopBands(..)
         | E::BurnOwnCorruptionFromTarget(..)
-        | E::CorruptTargetMinion
         | E::DiablerizeOpponentInsteadOfTorpor
         | E::TakeLastCombatOpponent { .. }
-        | E::GainTitle(..)
         | E::CancelableForPoolByAny(..)
         | E::PreyBurnsPoolIfRicher(..)
-        | E::AddCounterToTargetCard(..)
         | E::VandalCounterOnTargetCard
         | E::BlockerBurnsBlood { .. }
         | E::EachOtherDiscardsAtRandom(..)
@@ -724,28 +998,18 @@ fn add(e: &E, w: Whom, when: Option<When>, out: &mut Vec<Effect>) {
         | E::BurnRememberedContract
         | E::BurnTargetCryptTop { .. }
         | E::BurnTargetOnSecondAction
-        | E::CircleBloodMoves { .. }
         | E::BloodMovesFromActing { .. }
         | E::BloodMovesFromTarget
         | E::PeekEachHandThisTurn
-        | E::EmployNamed
-        | E::EquipNamed
         | E::HandSizeUntilUnlock(..)
         | E::HandSizeThisAction(..)
-        | E::LockActor
         | E::LockOwnReadyOfClan(..)
         | E::LockReadyOfClan(..)
         | E::ActiveClanBurnsBloodElseLocked { .. }
         | E::MayBleedAgainThisTurn
         | E::PeekNeighborHands
-        | E::PeekActingControllersHand
-        | E::LookAtBledLibraryTop(..)
         | E::PeekBledHand
-        | E::PreyBurnsPool(..)
-        | E::RemoveTargetForPool
         | E::SacrificeTarget
-        | E::StoreTopCards(..)
-        | E::TaintTarget
         | E::TakeControlOfTargetUntilUnlock
         | E::TakeControlOfTargetUntilEndOfTurn
         | E::TakeControlOfTargetUntilMinionPhaseEnd
@@ -763,108 +1027,61 @@ fn add(e: &E, w: Whom, when: Option<When>, out: &mut Vec<Effect>) {
         | E::TargetRoundStrikeOnce(..)
         // Hidden chosen copy, never told.
         | E::ChooseInPlayCopyOfTarget
-        | E::TargetBecomesSect(..)
         | E::ActorBecomesSect(..)
         | E::TargetLasting(..)
         | E::UnlockChosen
         | E::TargetRetainerBurnsLife(..)
-        | E::SearchLibraryToHand { .. }
-        | E::PeekOpponentControllersHand
         | E::ReadyVampiresGainBurnedBlood
         | E::UnlockActorAtDiscard => {}
         // Ability (an in-play ability used); the aim it finds is told as
         // played.
-        E::ActingControllerDiscardsAtRandom
-        | E::MethuselahVotesPerReadyClan { .. }
-        | E::CountersToTargetBloodFed { .. }
-        | E::BurnOwnLocationsForPool
-        | E::BurnOwnLibraryTopBurnSelfIf(..)
-        | E::TargetBloodToReadyOfClan { .. }
-        | E::CountersToHostBlood(_)
+        E::BurnOwnLibraryTopBurnSelfIf(..)
         | E::BurnSourceIfBlocked
-        | E::BurnCopiesToRepresentUncontrolled { .. }
-        | E::PlayFirstLibraryAim
         | E::ActorBloodToSourceCard(..)
         | E::CountersXToActorBlood
         | E::AshRetainerOntoTarget(..)
         | E::RemoveHostFromGame
         | E::DiscardHand
-        | E::DiscardUpToFromTargetHand(..)
         | E::HandSizePerActiveReadyMinions
-        | E::ActionCardToLibraryShuffled
-        | E::ActorTakesAnyAction
-        | E::AddInterceptX
-        | E::AddVotesX
         | E::AtCountersBurnAndGain { .. }
         | E::BleedToRemembered
         | E::BloodToTargetX
         | E::BurnSelfAtCounters(..)
         | E::BurnSelfWithoutCounters
         | E::BurnTargetHostages
-        | E::BurnUnlessControllerPays(..)
-        | E::CardChoosesTarget
-        | E::ChooseTargetForAction
         | E::ChooseTargetThisTurn
         | E::ContinuePressEachCombat
         | E::DiscardAtRandom(..)
-        | E::DiscardRandomReplaceFromAsh
-        | E::EnterCombatWithActing
         | E::MayJoinCombat(..)
         | E::ExchangeForAnarchCard
         | E::FailsIntoCombatWithHost
         | E::FailsIntoCombatWithActor
         | E::FailsIntoCombatWithTarget
-        | E::GainConviction { .. }
-        | E::GainMasterPhaseAction
-        | E::GhoulFromLibraryTop(..)
-        | E::GiveBloodToOthers
-        | E::GiveBloodToOwnAnarch
         | E::HostAsIfUnlockedForAuspex
-        | E::HostBleedThisTurn(..)
         | E::HostBurnLife(..)
-        | E::HostLeavesTorpor
-        | E::ShuffleHostIntoLibrary
-        | E::DamageActingNow(..)
-        | E::UnpreventableDamageActingNow(..)
-        | E::ReorderTopOfLibrary { .. }
-        | E::HostSuperiorChosenUntilMaster
-        | E::HostVotes(..)
         | E::LeaveIncapacitated
-        | E::LockSelf
-        | E::LockHostHeld(..)
         | E::DiscardUpTo(..)
         | E::ClanBleedThisTurn(..)
-        | E::DrawThenHandCardAway
         | E::PeekBledHandIfBearer
         | E::BearerBloodIfBledPrey(..)
         | E::HunterBloodToCounters { .. }
         | E::SearchOntoHost(..)
         | E::SearchOntoTarget(..)
-        | E::TargetGetsTitle(..)
         | E::ActorFreedFromSlavery
-        | E::LockActorHeldX(..)
-        | E::NamedPaysForStealth(..)
         | E::CoinFlipBleed(..)
         | E::CoinFlipUnblockableOrDamage(..)
         | E::BlockerControllerOpenHand
         | E::UnlockAndControlTargetUntilEndOfTurn
-        | E::LookAtRandomPreyHandCard { .. }
         | E::RandomTargetHandCardOntoActor
         | E::UnlockDieRoll(..)
-        | E::LookAtRandomPredatorHandMayExchange
         | E::DamageSeatSectVampires { .. }
-        | E::LockHostHeldX(..)
-        | E::LockActorHeld(..)
         | E::FailOrFightBond
         | E::LockHeldForUncontrolledBloodX(..)
         | E::LockHeldToUncontrolledX(..)
         | E::LockTargetCard
-        | E::UnlockTargetCardBothSkipNext
         | E::LockTargetCardHost
         | E::AshCardOfToLibraryTop(..)
-        | E::LookAtLibraryTop { .. }
         | E::LookAtTargetLibraryTop(..)
-        | E::LookAtPreyUncontrolled
         | E::TakeControlOfSourceUnlessKept
         | E::LookAtTargetLibraryTopBurnOne(..)
         | E::StealFromTargetSeatSlot(..)
@@ -875,48 +1092,26 @@ fn add(e: &E, w: Whom, when: Option<When>, out: &mut Vec<Effect>) {
         | E::RemoveUncontrolledTarget
         | E::ShuffleSelfIntoLibrary
         | E::MoveChosenBloodX
-        | E::LookTopRevealIfNoDisciplineMayPeek
         | E::HostCannotBlockThisAction
-        | E::HiresOnSuccessX
         | E::MayBottomLookedForBlood(..)
-        | E::MarkBleedToll
         | E::MayCancelCombat
-        | E::MoveBetweenVampires(..)
-        | E::OthersHandSmallerIfSame(..)
-        | E::OutOfPlayHostGainsBlood(..)
-        | E::OwnClanBurnsBlood(..)
         | E::PayPoolPerOtherEvent
-        | E::PeekHand
-        | E::PeekHandsOfReadyClan(..)
-        | E::PeekCardControllersHand
-        | E::PeekHostControllersHand
         | E::PredatorTakesControl
-        | E::PreyUncontrolledBloodToPool(..)
         | E::RaiseAllyWhenEmpty(..)
-        | E::RaiseNamedAllyFromAsh(..)
         | E::RemoveCryptTopAnarch(..)
         | E::RemoveBledCryptTop
-        | E::RemoveOwnAshCards(..)
-        | E::ReturnHost { .. }
         | E::RevealCryptTopForCopy { .. }
         | E::RevealOwnHandToAll
-        | E::RevealTopCard { .. }
-        | E::BurnTopCardByDiscipline { .. }
         | E::SearchMageAlly
         | E::ShuffleHandDrawUp
         | E::SlaveTakesCombat
         | E::StandInIfBlocked
-        | E::SpendDiscardPhaseAction
-        | E::StealPoolFromBoonTarget
         | E::StealPoolFromControllerX
         | E::GivePoolToAgainst(..)
-        | E::StoreFromOwnAsh
         | E::StoredToLibraryTop
         | E::TakeBleedGain
-        | E::TakeControlOfHost
         | E::TargetEntersCombatWithActing
         | E::TargetHostControllerTakesControl
-        | E::TargetSeatDiscardsAtRandom(..)
         | E::TargetSeatTakesSourceAlly
         | E::TargetToUncontrolled
         | E::TargetToControllersUncontrolled
@@ -931,16 +1126,9 @@ fn add(e: &E, w: Whom, when: Option<When>, out: &mut Vec<Effect>) {
         | E::BearerUsesStoredAsIf { .. }
         | E::TargetLosesHuntBlood
         | E::UnlockControlledInfernal
-        | E::DamageActingNowPerCounter
         | E::HostToUncontrolled
-        | E::ToggleLockTarget
         | E::WatchDamagesActing(..)
-        | E::MarkTargetCardThisTurn
-        | E::YawpCourtCombat
-        | E::ActionEquipmentToTarget
-        | E::ActorBurnsBloodXPlus(..)
-        | E::HostBurnBloodPlayedCost
-        | E::UserTakesThisCard => {}
+        | E::HostBurnBloodPlayedCost => {}
         // Action (the action underway).
         E::ActingSkipsNextUnlock
         | E::BurnBledLibraryPerPoolLost
@@ -972,7 +1160,6 @@ fn add(e: &E, w: Whom, when: Option<When>, out: &mut Vec<Effect>) {
         | E::AttemptingBurnsBlood(..)
         | E::AttemptingToTorpor
         | E::BarSectVotesInReferendum(..)
-        | E::BleedModX { .. }
         | E::BleedPerPick
         | E::BleedPerTargetAshTens
         | E::BleedPerEnslavingReady
@@ -984,14 +1171,12 @@ fn add(e: &E, w: Whom, when: Option<When>, out: &mut Vec<Effect>) {
         | E::BurnIfNoBlock(..)
         | E::CancelAction
         | E::CircleIntercept { .. }
-        | E::ContinueAfterResolution
         | E::ContinueUnblocked
         | E::DamageAfterResolution { .. }
         | E::BurnActingAfterZeroBleed(..)
         | E::CancelBlockCombat
         | E::UserBurnsLifeIfBlockCombat(..)
         | E::ActingLasting(..)
-        | E::ActingBurnsXForStealthThisTurn
         | E::AttemptBlockLocked
         | E::CorruptActingMayStealAtCapacity
         | E::BarBlockersClanThisTurn
@@ -1005,14 +1190,11 @@ fn add(e: &E, w: Whom, when: Option<When>, out: &mut Vec<Effect>) {
         | E::DeferReactionReplacement
         | E::DistributeMargin { .. }
         | E::EndActionIfBlocked
-        | E::EndBlockedAction
         | E::EndBlockedActionLocked
         | E::FailBlockForCorruption
         | E::GainBloodPerMargin
-        | E::HuntBonusThisAction(..)
         | E::IfBlocks(..)
         | E::IfAttemptingBlocks(..)
-        | E::BlockRiderBoth(..)
         | E::LockAttempting
         | E::LockBlocker
         | E::LockFoe
@@ -1044,9 +1226,7 @@ fn add(e: &E, w: Whom, when: Option<When>, out: &mut Vec<Effect>) {
         | E::QueueCombatAfterBlock { .. }
         | E::QueueCombatWithAttempting { .. }
         | E::QueueCombatWithLast
-        | E::RedirectBleed
         | E::RedirectBleedToActingPrey
-        | E::ReduceBleed(..)
         | E::ReduceBleedPerActingHandCard(..)
         | E::StoreActionCardOnActor
         | E::ActsAsMortalAlly
@@ -1072,7 +1252,6 @@ fn add(e: &E, w: Whom, when: Option<When>, out: &mut Vec<Effect>) {
         | E::StrikeTollIfBlocks(..)
         | E::TakeOverAction
         | E::TargetAttemptsBlock(..)
-        | E::TargetBurnsBloodForIntercept
         | E::TargetCannotBlock
         | E::TargetGainsActorGain
         | E::TargetNoReactions
@@ -1086,16 +1265,12 @@ fn add(e: &E, w: Whom, when: Option<When>, out: &mut Vec<Effect>) {
         | E::VampireBlockToll(..)
         | E::VampiresCannotBlock
         | E::VeilThins(..)
-        | E::Wake
         | E::WakeTarget
-        | E::CloseEachRoundIfBlocked
         | E::PoolForInterceptThisAction
         | E::ActionBurnPlus(..)
         | E::YoungerIntercept(..) => {}
         // Combat (the combat underway).
-        E::AggravatedPointsAsNormal(_)
-        | E::ActorBurnsBloodX
-        | E::CombatantVampiresToTorporAfterCombat
+        E::CombatantVampiresToTorporAfterCombat
         | E::ActorBurnsBlood(..)
         | E::OpposingNoAdditionalStrikes
         | E::OpposingStrengthMinus(..)
@@ -1103,11 +1278,9 @@ fn add(e: &E, w: Whom, when: Option<When>, out: &mut Vec<Effect>) {
         | E::OpposingWerewolfStrengthMinus(..)
         | E::AdditionalStrikeOnly { .. }
         | E::AdditionalStrikeWithUsedWeapon
-        | E::AdditionalStrikes { .. }
         | E::AdditionalStrikesEachRound(..)
         | E::NoEquipmentThisCombat
         | E::AdditionalStrikesX { .. }
-        | E::AggravatedHands
         | E::AggravatedHandsThisCombat
         | E::AggravatedStrike
         | E::AimExtraDamage { .. }
@@ -1165,7 +1338,6 @@ fn add(e: &E, w: Whom, when: Option<When>, out: &mut Vec<Effect>) {
         | E::DiscardChosenX(..)
         | E::DisciplineStrikeDamageThisCombat { .. }
         | E::DrawOutBeast { .. }
-        | E::EndPressThisRound
         | E::EnvironmentalDamageThisRoundX
         | E::Expiate
         | E::ExtraDrawPerReplacementThisCombat
@@ -1181,7 +1353,6 @@ fn add(e: &E, w: Whom, when: Option<When>, out: &mut Vec<Effect>) {
         | E::HandStrikeDamageThisCombat(..)
         | E::HandStrikeBonusPerHeld(..)
         | E::AggravatedAsNormal { .. }
-        | E::AggravatedToNormal(..)
         | E::NoFrenzyCancelNorEndPress
         | E::DamageEachCombatantBeforeRange(..)
         | E::DamageOpposingOwnCombatantNow(..)
@@ -1227,7 +1398,6 @@ fn add(e: &E, w: Whom, when: Option<When>, out: &mut Vec<Effect>) {
         | E::RoundStrike(..)
         | E::SetStrength(..)
         | E::ShieldFromOpposingStrike(..)
-        | E::StrengthThisRoundVotes
         | E::StrikeOnceEachRound(..)
         | E::StunAfterCombatIfClose
         | E::PutOnOpponentAfterCombat { .. }
@@ -1300,15 +1470,12 @@ fn add(e: &E, w: Whom, when: Option<When>, out: &mut Vec<Effect>) {
         | E::EquipFirstWeaponFound { .. }
         | E::IllusionaryCombat { .. }
         | E::OpposingControllerDiscardsAtRandomHeld(..)
-        | E::OpposingControllerDiscardsChosen
-        | E::TargetCombatManeuver
-        | E::MendOwnCombatant { .. } => {}
+        | E::OpposingControllerDiscardsChosen => {}
         // Success (the action's success).
         E::RaiseAshMinionRepresented(_)
         | E::TargetBurnsBloodUpTo(..)
         | E::ActingGainsConviction
         | E::ActingVampireTakesDamage(..)
-        | E::ActingMinionTakesDamage(..)
         | E::AllyFromAshLocked(..)
         | E::EmployFromOwnAsh(..)
         | E::AshCardToHandNamed
@@ -1323,7 +1490,6 @@ fn add(e: &E, w: Whom, when: Option<When>, out: &mut Vec<Effect>) {
         | E::CorruptTargetMayStealAtCapacity
         | E::EnterCombatWithRandomPreyMonster
         | E::EquipFirstFound { .. }
-        | E::EquipStored(..)
         | E::RearrangeEquipment
         | E::RecruiterUnlocksAtEndOfTurn
         | E::ExchangeHandForAsh(_)
@@ -1337,18 +1503,13 @@ fn add(e: &E, w: Whom, when: Option<When>, out: &mut Vec<Effect>) {
         | E::MoveSourceToTarget
         | E::MoveSourceToActor
         | E::PaidConvictionToTarget
-        | E::PayLife(..)
         | E::PreyAshPairHunt(..)
         | E::PreySlotToOwnSlot
-        | E::RemoveActorToBurnTarget
-        | E::RemoveAllSourceCounters
         | E::RemoveUncontrolledForBlood(..)
         | E::ReorderTop { .. }
         | E::SearchArchetypeOntoActor
         | E::SearchDisciplineMasterOntoActor(..)
-        | E::SearchDisciplineMaster { .. }
         | E::ActorCounter(..)
-        | E::TargetCounter(..)
         | E::NamedAshCardsToLibraryShuffled(..)
         | E::ActorBecomesNamedClan
         | E::SearchToHand { .. }
@@ -1360,13 +1521,11 @@ fn add(e: &E, w: Whom, when: Option<When>, out: &mut Vec<Effect>) {
         | E::TargetYieldsTitle
         | E::TauntCombat(..)
         | E::UnlockAtEndIfReady
-        | E::BurnActorSeduction
         | E::StealTargetRetainerLife
         | E::ExchangeRandomHandForNamedAsh
         | E::PutOnActorIfHuntSuccessful => {}
         // Vote (the referendum underway).
-        E::Abstain { .. }
-        | E::ActingAbstains
+        E::ActingAbstains
         | E::AddVotesAgainst(..)
         | E::AddVotesPerReadySect(..)
         | E::AddVotesXLinear { .. }
@@ -1376,12 +1535,10 @@ fn add(e: &E, w: Whom, when: Option<When>, out: &mut Vec<Effect>) {
         | E::BarNonSectVotes(..)
         | E::CancelReferendum { .. }
         | E::FailIfTitleRequired
-        | E::GrantVotes(..)
         | E::GrantVotesAll(..)
         | E::NextReferendumPassesIfPasses
         | E::NotPathVotesMinus(..)
         | E::PoisonPill
-        | E::RevealCryptTopVoteIfOlder
         | E::PoolForVotesRound { .. }
         | E::TallyPenaltyAgainst(..)
         | E::AbstainPicks
@@ -1402,7 +1559,6 @@ fn add(e: &E, w: Whom, when: Option<When>, out: &mut Vec<Effect>) {
         | E::ActorDamagedIfReferendumFails(..)
         | E::CallerBurnsPoolIfFails { .. }
         | E::TargetGainsVotes(..)
-        | E::CancelChosenVotes
         | E::PutOnCallingIfPasses(..)
         | E::EndTargetCardHold => {}
         // Entry (an ally or retainer entering play).
@@ -1529,9 +1685,7 @@ fn add(e: &E, w: Whom, when: Option<When>, out: &mut Vec<Effect>) {
         | E::RememberAshNamed
         | E::BurnActorConvictions
         | E::MastersFromHandOntoNew(..)
-        | E::HealAggravatedForBlood(..)
         | E::SearchRecruit
-        | E::RemoveNamedFromPreyAsh { .. }
         | E::EnvironmentalDamageBeforeRange(..)
         | E::PreyChoosesMinionDamaged(..)
         | E::ChooseBlockMark
@@ -1580,7 +1734,6 @@ fn add(e: &E, w: Whom, when: Option<When>, out: &mut Vec<Effect>) {
         | E::DeclaredActionLayer(..)
         | E::BleedChangeCardsCost(..)
         | E::AggravatedAgainstClan(..)
-        | E::AshCardToLibraryBottom
         | E::BarCanceledThisTurn
         | E::BarCanceledForActorThisTurn
         | E::LockCanceledActor
@@ -1665,11 +1818,7 @@ fn add(e: &E, w: Whom, when: Option<When>, out: &mut Vec<Effect>) {
         | E::StealthForTitled(..)
         | E::StealthIfOwnTarget(..)
         | E::StillYours
-        | E::StorePickedFromHand
-        | E::StorePickedOnHost
         | E::StoredRemovedWhenBurned
-        | E::SwapPickedWithStored
-        | E::TakeAnyAction
         | E::TargetLocksReadyUnlocked
         | E::TitledCannotBlock
         | E::HostOutBloodToOlderUncontrolled
@@ -1683,6 +1832,24 @@ fn add(e: &E, w: Whom, when: Option<When>, out: &mut Vec<Effect>) {
         | E::TrophyCap(..)
         | E::BurnAtInfluence
         | E::BurnsLeavingUncontrolled => {}
+    }
+}
+
+fn title_detail(t: zvtes::crypt::Title) -> &'static str {
+    use zvtes::crypt::Title as T;
+    match t {
+        T::Primogen => "title_primogen",
+        T::Prince(_) => "title_prince",
+        T::Baron(_) => "title_baron",
+        T::Justicar(_) => "title_justicar",
+        T::InnerCircle(_) => "title_inner_circle",
+        T::Archbishop(_) => "title_archbishop",
+        T::Bishop => "title_bishop",
+        T::Cardinal => "title_cardinal",
+        T::Priscus => "title_priscus",
+        T::Regent => "title_regent",
+        T::Magaji => "title_magaji",
+        _ => "title",
     }
 }
 
@@ -1758,5 +1925,181 @@ mod tests {
                 .collect();
             assert_eq!(moved, [(Some(k as i32 + 1), Some("from_host"))], "{a:?}");
         }
+    }
+
+    #[test]
+    fn every_ability_emits_non_empty_effects() {
+        let mut count = 0;
+        let mut missing = Vec::new();
+        for d in DEFS.iter() {
+            for (i, ab) in d.abilities.iter().enumerate() {
+                count += 1;
+                if mode(ab, Whom::default()).is_empty() {
+                    missing.push(format!("{} ability {i}: {:?}", d.name, ab.effects));
+                }
+            }
+        }
+        for v in VAMPIRES.iter() {
+            for (i, ab) in v.abilities.iter().enumerate() {
+                count += 1;
+                if mode(ab, Whom::default()).is_empty() {
+                    missing.push(format!("{} ability {i}: {:?}", v.name, ab.effects));
+                }
+            }
+        }
+        assert!(count > 1000, "{count}");
+        assert!(
+            missing.is_empty(),
+            "abilities with empty effects:\n{}",
+            missing.join("\n")
+        );
+    }
+
+    #[test]
+    fn multi_ability_same_window_siblings_have_distinct_effects() {
+        use zvtes::cards::{Actor, ModeDef, Requirement as R};
+
+        fn mutually_exclusive_or_disjoint(a: &ModeDef, b: &ModeDef) -> bool {
+            if matches!(
+                (a.actor, b.actor),
+                (Actor::Host, Actor::HostOutOfCombat) | (Actor::HostOutOfCombat, Actor::Host)
+            ) {
+                return true;
+            }
+            if let (Some(ta), Some(tb)) = (a.target, b.target) {
+                if ta.kind != tb.kind {
+                    return true;
+                }
+                let torpor = |cs: &[R]| cs.iter().any(|c| matches!(c, R::TargetInTorpor));
+                if torpor(ta.filter) != torpor(tb.filter) {
+                    return true;
+                }
+            }
+            let (ra, rb) = (a.requires, b.requires);
+            let has_mode = |cs: &[R]| {
+                cs.iter().find_map(|c| match c {
+                    R::CardMode(m) => Some(*m),
+                    _ => None,
+                })
+            };
+            if let (Some(ma), Some(mb)) = (has_mode(ra), has_mode(rb)) {
+                if ma != mb {
+                    return true;
+                }
+            }
+            let pair = |p: fn(&R) -> bool, q: fn(&R) -> bool| {
+                (ra.iter().any(p) && rb.iter().any(q)) || (ra.iter().any(q) && rb.iter().any(p))
+            };
+            if pair(
+                |c| matches!(c, R::HostInCombat),
+                |c| matches!(c, R::HostOutOfCombat),
+            ) || pair(
+                |c| matches!(c, R::OwnMinionPhase),
+                |c| matches!(c, R::OthersMinionPhase),
+            ) || pair(
+                |c| matches!(c, R::CountersAtMost(_)),
+                |c| matches!(c, R::CountersAtLeast(_)),
+            ) {
+                return true;
+            }
+            let played_type = |cs: &[R]| {
+                cs.iter().find_map(|c| match c {
+                    R::PlayedCardType(t) => Some(*t),
+                    _ => None,
+                })
+            };
+            if played_type(ra).is_some()
+                && played_type(rb).is_some()
+                && played_type(ra) != played_type(rb)
+            {
+                return true;
+            }
+            if ra
+                .iter()
+                .chain(rb)
+                .any(|c| matches!(c, R::PlayedTakesControlOfActor))
+            {
+                return true;
+            }
+            let hg_count = |cs: &[R]| {
+                cs.iter().find_map(|c| match c {
+                    R::OthersHuntingGroundsAtLeast(n) => Some(*n),
+                    _ => None,
+                })
+            };
+            if hg_count(ra).is_some() && hg_count(rb).is_some() && hg_count(ra) != hg_count(rb) {
+                return true;
+            }
+            // Identical extra hunting-ground feed gated by a title requirement.
+            if a.effects == b.effects
+                && a.effects
+                    .iter()
+                    .any(|e| matches!(e, E::HuntingGroundBlood(_)))
+            {
+                return true;
+            }
+            false
+        }
+
+        let mut collisions = Vec::new();
+        let all = DEFS
+            .iter()
+            .map(|d| (d.name, d.abilities))
+            .chain(VAMPIRES.iter().map(|v| (v.name, v.abilities)));
+        for (name, abs) in all {
+            if abs.len() < 2 {
+                continue;
+            }
+            let rendered: Vec<_> = abs.iter().map(|m| mode(m, Whom::default())).collect();
+            for i in 0..abs.len() {
+                for j in (i + 1)..abs.len() {
+                    if !abs[i].windows.iter().any(|w| abs[j].windows.contains(w)) {
+                        continue;
+                    }
+                    if mutually_exclusive_or_disjoint(&abs[i], &abs[j]) {
+                        continue;
+                    }
+                    if rendered[i] == rendered[j] {
+                        collisions.push(format!(
+                            "{name} ({:?}): ability {i} == ability {j} => {:?}",
+                            abs[i].windows, rendered[i]
+                        ));
+                    }
+                }
+            }
+        }
+        assert!(
+            collisions.is_empty(),
+            "same-window ability collisions:\n{}",
+            collisions.join("\n")
+        );
+    }
+
+    #[test]
+    fn louvre_abilities_emit_distinct_effects_and_cost_prefixes() {
+        let def = DEFS
+            .iter()
+            .find(|d| d.name == "Louvre, Paris, The")
+            .expect("Louvre, Paris, The");
+        assert_eq!(def.abilities.len(), 3);
+        let effs: Vec<_> = def
+            .abilities
+            .iter()
+            .map(|m| mode(m, Whom::default()))
+            .collect();
+        for (i, e) in effs[..2].iter().enumerate() {
+            assert!(
+                e.iter()
+                    .any(|x| x.kind == K::Lock && x.on == Some(On::Card) && x.cost),
+                "ability {i} missing LockSelf cost: {e:?}"
+            );
+        }
+        assert_ne!(effs[0], effs[1], "abilities 0 and 1 must differ: {effs:?}");
+        assert_ne!(effs[0], effs[2], "abilities 0 and 2 must differ: {effs:?}");
+        assert_ne!(effs[1], effs[2], "abilities 1 and 2 must differ: {effs:?}");
+        assert!(effs.iter().any(|e| {
+            e.iter()
+                .any(|x| x.kind == K::Lock && x.clan.as_deref() == Some("toreador"))
+        }));
     }
 }

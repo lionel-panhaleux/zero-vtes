@@ -362,6 +362,8 @@ impl Build<'_> {
                         seats.push(s.0);
                     }
                 }
+                let seat_alloc_effects = crate::describe::allocated_point_effects(e, false);
+                let card_alloc_effects = crate::describe::allocated_point_effects(e, true);
                 let mut allocated: Vec<Allocated> = r
                     .terms
                     .alloc
@@ -369,6 +371,7 @@ impl Build<'_> {
                     .map(|&(s, points)| Allocated {
                         to: Target::Seat { seat: s.0 },
                         points,
+                        effects: seat_alloc_effects.clone(),
                     })
                     .collect();
                 allocated.extend(r.terms.card_alloc.iter().map(|&(c, points)| Allocated {
@@ -376,6 +379,7 @@ impl Build<'_> {
                         copy: self.card_ref(c),
                     },
                     points,
+                    effects: card_alloc_effects.clone(),
                 }));
                 ReferendumView {
                     caller: r.caller.0,
@@ -418,6 +422,7 @@ impl Build<'_> {
                         clan: r.terms.clan.map(|c| snake(&String::from(c))),
                         allocated,
                         pending: r.terms.pending.iter().map(|s| s.0).collect(),
+                        effects: crate::describe::referendum_chosen_effects(e),
                     },
                     votes: r
                         .records
@@ -1080,23 +1085,22 @@ fn apart(card: u16, mode: usize) -> Vec<zvtes_api::option::Effect> {
     apart_from(own, siblings)
 }
 
-/// `own`'s effects that not all of `siblings` have, curated for no one in
+/// `own`'s curated effects that not all of `siblings` have, for no one in
 /// particular (alike on every option of `own`); none without siblings.
 pub(crate) fn apart_from<'a>(
     own: &zvtes::cards::ModeDef,
     siblings: impl Iterator<Item = &'a zvtes::cards::ModeDef>,
 ) -> Vec<zvtes_api::option::Effect> {
-    let siblings: Vec<_> = siblings.collect();
+    let siblings: Vec<_> = siblings
+        .map(|m| crate::effects::mode(m, crate::effects::Whom::default()))
+        .collect();
     if siblings.is_empty() {
         return Vec::new();
     }
-    let effects: Vec<_> = own
-        .effects
-        .iter()
-        .filter(|e| siblings.iter().any(|m| !m.effects.contains(e)))
-        .copied()
-        .collect();
-    crate::effects::curated(&effects, crate::effects::Whom::default())
+    crate::effects::mode(own, crate::effects::Whom::default())
+        .into_iter()
+        .filter(|e| siblings.iter().any(|s| !s.contains(e)))
+        .collect()
 }
 
 pub fn phase(p: P) -> Phase {

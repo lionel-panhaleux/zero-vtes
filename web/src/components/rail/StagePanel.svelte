@@ -2,11 +2,11 @@
   import type { Allocation, OptionView, TableView } from '@krcg/zvtes-client'
   import { cardDisplayName, getCachedCatalog } from '../../lib/cards/catalog'
   import {
-    classifyCompactOption,
-    collectContextOmitNames,
-    describeOption,
     findCardByCopy,
+    formatAllocationSummary,
     formatCombatWindow,
+    formatCompactOption,
+    formatDecisionPrompt,
     formatReferendumTerms,
     getBoardCardChoices,
     getCombatDirectChoices,
@@ -170,9 +170,14 @@
     formatReferendumTerms(view.referendum, view, viewerSeat),
   )
 
-  let contextOmitNames = $derived(
-    collectContextOmitNames(decision, view, viewerSeat),
-  )
+  function recipientPolarity(alloc: Allocation, idx: number): { text: string; tone: 'loss' | 'gain' } | null {
+    const eff = alloc.recipients[idx]?.effects?.[0]
+    if (!eff) return null
+    if (eff.kind === 'pool' && (eff.n ?? 0) < 0) return { text: '-1 pool', tone: 'loss' }
+    if (eff.kind === 'pool' && (eff.n ?? 0) > 0) return { text: '+1 pool', tone: 'gain' }
+    if (eff.kind === 'burn') return { text: 'burn', tone: 'loss' }
+    return null
+  }
 
   let stageChoices = $derived.by((): OptionView[] => {
     if (!decision) return []
@@ -194,23 +199,7 @@
   let guidanceHint = $derived.by((): string | null => {
     if (!decision) return null
     if (controller.influenceSlot) return 'Transfer blood'
-    if (inter.step === 'actor') return 'Pick glowing minion'
-    if (inter.step === 'target') return 'Pick glowing target'
-    if (inter.step === 'minion') return 'Pick glowing minion'
-    if (inter.step === 'slot') return 'Pick glowing uncontrolled'
-    if (inter.step === 'mode') return 'Choose mode'
-    if (decision.source?.id != null) return cardDisplayName(decision.source.id)
-    if (decision.due && decision.due.length > 0) {
-      const first = decision.due[0]!
-      return `Required: ${first.kind.replace(/_/g, ' ')}`
-    }
-    if (decision.prompt) {
-      // Trim verbose engine prompt to card title or concise clause.
-      const colonIdx = decision.prompt.indexOf(':')
-      if (colonIdx > 0 && colonIdx <= 36) return decision.prompt.slice(0, colonIdx)
-      return decision.prompt
-    }
-    return null
+    return formatDecisionPrompt(decision, view, inter, viewerSeat)
   })
 </script>
 
@@ -326,12 +315,10 @@
       {#if combatDirectChoices.length > 0}
         <div class="combat-actions">
           {#each combatDirectChoices as opt (opt.index)}
-            {@const compact = classifyCompactOption(
-              describeOption(opt, view),
-              opt,
-              contextOmitNames,
-              controller.combatPressState,
-            )}
+            {@const compact = formatCompactOption(opt, view, {
+              decision,
+              combatPressState: controller.combatPressState,
+            })}
             <button
               type="button"
               class="choice-btn combat-action-btn"
@@ -407,15 +394,29 @@
 
   {#if decision?.allocation}
     {@const alloc = decision.allocation}
+    {@const allocSummary = formatAllocationSummary(alloc, decision, viewerSeat)}
     <div class="stage-block">
       <div class="block-head">
         <span class="block-tag">ALLOCATE</span>
         <span class="block-meta">{allocRemaining} / {alloc.points} left</span>
       </div>
+      <div class="alloc-summary">{allocSummary}</div>
       <div class="alloc-list">
         {#each alloc.recipients as rec, idx}
+          {@const pol = recipientPolarity(alloc, idx)}
           <div class="alloc-row">
-            <span class="alloc-label">{recipientLabel(alloc, idx)}</span>
+            <span class="alloc-label">
+              {recipientLabel(alloc, idx)}
+              {#if pol}
+                <span
+                  class="alloc-pol"
+                  class:pol-loss={pol.tone === 'loss'}
+                  class:pol-gain={pol.tone === 'gain'}
+                >
+                  {pol.text}
+                </span>
+              {/if}
+            </span>
             <div class="alloc-ctrls">
               <button
                 type="button"
@@ -496,12 +497,10 @@
       {#if stageChoices.length > 0}
         <div class="choice-list">
           {#each stageChoices as opt (opt.index)}
-            {@const compact = classifyCompactOption(
-              describeOption(opt, view),
-              opt,
-              contextOmitNames,
-              controller.combatPressState,
-            )}
+            {@const compact = formatCompactOption(opt, view, {
+              decision,
+              combatPressState: controller.combatPressState,
+            })}
             <button
               type="button"
               class="choice-btn"
@@ -856,6 +855,12 @@
     font-size: 11px;
   }
 
+  .alloc-summary {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--silver);
+  }
+
   .alloc-list {
     display: flex;
     flex-direction: column;
@@ -867,6 +872,34 @@
     align-items: center;
     justify-content: space-between;
     font-size: 12px;
+    gap: 6px;
+  }
+
+  .alloc-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    min-width: 0;
+  }
+
+  .alloc-pol {
+    font-size: 9.5px;
+    font-weight: 800;
+    padding: 0 4px;
+    border-radius: 3px;
+    flex-shrink: 0;
+  }
+
+  .alloc-pol.pol-loss {
+    background: rgba(168, 28, 40, 0.34);
+    border: 1px solid rgba(207, 42, 56, 0.72);
+    color: #ffdce0;
+  }
+
+  .alloc-pol.pol-gain {
+    background: rgba(34, 128, 92, 0.34);
+    border: 1px solid rgba(102, 206, 162, 0.78);
+    color: #dcfff0;
   }
 
   .alloc-ctrls {

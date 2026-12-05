@@ -237,24 +237,39 @@ Predator on RIGHT**.
   `Maneuver`, `Press to Continue` / `Press to End`, `Prevent`, `Combat Ends`).
   Referendum panels and floating `VOTE` cards show the political card name
   (`ReferendumView.card`, including ability-driven referendums while excluding
-  blood hunts), caller, and color-coded `terms` (`Target` vs `Gain` / `Card`,
-  with `YOU` highlighted crimson), and vote choices label their source
-  (`Edge: For/Against`, `Card: For/Against`, `1 Pool → For/Against`). Gained
-  live sects (when `MinionView.sect` differs from a vampire's printed sect,
-  such as `Anarch Convert`) render as compact upper-art badges on board cards
-  and in the Loupe (created vampires show their live sect on their overlay
-  chip); Loupe badges sit over the upper art (never covering the rules text)
-  and show only gained sects/titles/traits and live markers, omitting printed
-  card text. Active resolving/played cards display on the center-right cloth
-  with their prompt line, target/deflection seat, and on-card choice buttons
-  (preserving descriptive `set_x` labels and substantive `pass` alternatives
-  such as `Burn Spectral Servitor`) until resolved, alongside any reactions,
-  modifiers, or combat cards played during the active action. Blood/pool
-  exchanges (`Vessel`, `Blood Doll`, etc.) render as compact color-coded
-  `Blood → Pool` / `Pool → Blood` pills matching Influence tones. Incoming
-  opponent plays hold briefly (`~240–250ms` per card/action beat, `~85ms` for
-  quick non-card steps, `0ms` for self plays; `Space` or `Skip` flushes
-  immediately).
+  blood hunts), caller, and polarity-accurate `terms` derived directly from
+  `ReferendumView.terms.effects` and `Allocated.effects` (`Gain` vs `Lose` /
+  `Burn` / `Card`, with `YOU` highlighted crimson); allocation panels likewise
+  read `Allocation.recipients[].effects` so pool-burn allocations (`Camarilla's
+  Iron Fist`) render `-1 pool` / `Allocate N pool burned` while pool-transfer
+  allocations (`Parity Shift`) render `+1 pool` / `Allocate N pool gained`.
+  Vote choices label their source (`Edge: For/Against`, `Card: For/Against`,
+  `1 Pool → For/Against`). All option pills, stage prompts, and resolving-card
+  choices render directly from structured `OptionView` (`kind`, `effects`,
+  `apart`, `mode`, `amount`, `favor`, `value`) and `Decision` (`window`,
+  `purpose`, `about`, `due`, `allocation`) fields without regex scraping of
+  English `opt.text` or `decision.prompt` (keeping the client i18n-ready with
+  no per-card UI tables). Gained live sects (when `MinionView.sect` differs
+  from a vampire's printed sect, such as `Anarch Convert`) render as compact
+  upper-art badges on board cards and in the Loupe (created vampires show their
+  live sect on their overlay chip); Loupe badges sit over the upper art (never
+  covering the rules text) and show only gained sects/titles/traits and live
+  markers, omitting printed card text. Active resolving/played cards display on
+  the center-right cloth with their structured prompt line, target/deflection
+  seat, and on-card choice buttons (preserving descriptive `set_x` labels and
+  substantive `pass` alternatives such as `Burn` from `opt.effects`) until
+  resolved, alongside any reactions, modifiers, or combat cards played during
+  the active action. Whenever a decision cannot be passed (`!hasPass`, e.g.
+  mandatory `Discard`, multi-step target/slot selection such as `Toreador Grand
+  Ball`, referendum term/allocation choices, `combat_strike`, or `due` actions),
+  a non-blocking central mandatory-prompt cue (`DISCARD` / `CHOOSE` /
+  `ALLOCATE` / `STRIKE` / `REQUIRED` badge + source + structured prompt) sits
+  along the center seam so the required choice is unmistakable on the tabletop.
+  Blood/pool exchanges (`Vessel`, `Blood Doll`, etc.) render as compact
+  color-coded `Blood → Pool` / `Pool → Blood` pills matching Influence tones.
+  Incoming opponent plays hold briefly (`~240–250ms` per card/action beat,
+  `~85ms` for quick non-card steps, `0ms` for self plays; `Space` or `Skip`
+  flushes immediately).
 - **Compact flat smart-merged log**: stays flat (no collapsible trees), drops
   empty phase headers, merges consecutive transfers + pool ticks into one line,
   and collapses `influence_out` / `play` + `enters_play` pairs.

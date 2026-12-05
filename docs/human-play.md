@@ -65,6 +65,14 @@ the protocol's. What the host (`crates/host/src/session.rs`) adds to them:
   `auto_pass` overrides take precedence over `prompt_mode` (mandatory
   windows without `Pass` always prompt); `auto_passed` events are private
   to the seat and never broadcast.
+- **AST-derived structured decision metadata** (`crates/host/src/describe.rs`,
+  `crates/host/src/effects.rs`, protocol §5–7): every `use_ability` option
+  emits non-empty curated `effects` (including cost prefixes and target
+  filters) and distinct `apart` across co-offered sibling abilities; every
+  terms window (`play_terms`, `action_terms`, `rider_terms`,
+  `referendum_terms`) emits an explicit `about.detail` slot code; and every
+  allocation / referendum view exposes explicit point/term `effects` polarity
+  so clients render concise prompts and labels without scraping English text.
 
 ## The fork's interface
 

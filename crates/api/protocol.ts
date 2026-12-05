@@ -1,6 +1,6 @@
-/* zvtes protocol 3.4.0 (docs/protocol.md): generated from
+/* zvtes protocol 3.5.0 (docs/protocol.md): generated from
  * crates/api/schema.json by scripts/gen_ts.py, do not edit. */
-export const PROTOCOL_VERSION = '3.4.0'
+export const PROTOCOL_VERSION = '3.5.0'
 
 /**
  * Take the seat (the first frame on a connection: the seat's token,
@@ -438,6 +438,11 @@ export type ActionView = {
 
 /** Points allocated to a Methuselah or a card in play. */
 export type Allocated = {
+    /**
+     * What each allocated point does to `to` (e.g. `pool` `n` −1 burns
+     * pool, `pool` `n` +1 gains pool, `burn` burns the card).
+     */
+    effects?: Effect[]
     points: number
     to: Target
 }
@@ -2477,6 +2482,8 @@ export type Terms = {
     cards?: number[]
     /** Snake_case clan id. */
     clan?: string | null
+    /** What the chosen `seats` or `cards` get if the referendum passes. */
+    effects?: Effect[]
     /**
      * The Methuselahs points are still to be allocated to, in order: the
      * first is allocated to now, the last gets the rest.

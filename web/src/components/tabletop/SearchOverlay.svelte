@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { formatDecisionPrompt } from '../../lib/game/interaction'
   import type { GameController } from '../../lib/game/session.svelte'
   import Card from '../cards/Card.svelte'
 
@@ -16,12 +17,21 @@
     return candidates.filter((c) => c.label.toLowerCase().includes(q))
   })
   let passOpt = $derived(controller.interaction.passOption)
+  let viewerSeat = $derived(controller.joined?.seat ?? controller.view?.viewer ?? null)
+  let searchTitle = $derived(
+    formatDecisionPrompt(
+      controller.decision,
+      controller.view,
+      controller.interaction,
+      viewerSeat,
+    ) ?? 'Select a card',
+  )
 </script>
 
 <div class="search-overlay" role="dialog" aria-label="Choose a card" tabindex="-1" onclick={(e) => e.stopPropagation()} onkeydown={(e) => { if (e.key === 'Escape' && passOpt) controller.submitOption(passOpt) }}>
   <header class="search-header">
     <div class="search-title">
-      {controller.decision?.prompt || 'Select a card'}
+      {searchTitle}
       <span class="search-count">({filtered.length})</span>
     </div>
     <div class="search-actions">
