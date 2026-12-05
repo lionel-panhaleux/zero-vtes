@@ -19,7 +19,7 @@ impl Engine {
     }
 
     /// Play limits counted even if canceled (rulebook "Event Cards";
-    /// rules-qa 116.24: named cards count too).
+    /// ANK 20220704: named cards count too).
     pub(crate) fn note_play_limits(&mut self, seat: SeatId, card: u16, mode: u8) {
         let requires = cards::lookup(card).expect("definition").modes[mode as usize].requires;
         if (requires.contains(&Requirement::NotPlayedThisGame)
@@ -667,7 +667,7 @@ impl Engine {
     }
 
     /// Vampires whose blood may pay 1 cost (LSJ 20011022: torpor too;
-    /// LSJ 20080107: locquipment too; rules-qa 41.13: placed by another card).
+    /// LSJ 20080107: locquipment too; spec §1.8.2: placed by another card).
     pub(crate) fn blood_payers(&self, ctx: &PlayCtx) -> Vec<MinionId> {
         let st = &self.state;
         let names =
@@ -1009,7 +1009,7 @@ impl Engine {
                         .map(|(c, _)| Choice::ResolveRider { card: c.0 }),
                 );
                 options.extend(self.blood_payers(ctx).into_iter().map(Choice::ChooseMinion));
-                // Once-off blood discount (rules-qa 60.7).
+                // Once-off blood discount (spec §1.7.3).
                 if let (true, Some(m)) = (self.once_off_available(ctx), ctx.actor) {
                     options.push(Choice::ResolvePrinted { minion: m });
                 }
@@ -1043,7 +1043,7 @@ impl Engine {
     }
 
     /// Whether cost is payable with all potential reductions (RTR 19941109:
-    /// `pool_may_oust` allows ousting; rules-qa 38.5); no play surcharges.
+    /// `pool_may_oust` allows ousting; TOM 19960130); no play surcharges.
     pub(crate) fn payable_with_potential(&self, ctx: &PlayCtx, pool_may_oust: bool) -> bool {
         self.payable_adjusted(ctx, 0, pool_may_oust)
     }
@@ -1102,7 +1102,7 @@ impl Engine {
     }
 
     /// Record play limits (both `announce_paid` and cards played from hand;
-    /// rules-qa 119.2, 127.53).
+    /// LSJ 20060209; RTR 20010711).
     pub(super) fn record_play_limits(
         &mut self,
         s: SeatId,
@@ -1172,7 +1172,7 @@ impl Engine {
     pub(super) fn affordable_with_discounts(&self, ctx: &PlayCtx) -> bool {
         let st = &self.state;
         // Reductions apply to named strike, so check its affordability too
-        // (rules-qa 41.13, 119.2).
+        // (spec §1.8.2; LSJ 20060209).
         if let Some((nc, nm)) = ctx.named {
             if cards::lookup(ctx.card).is_some_and(|d| {
                 d.modes[ctx.mode as usize]
@@ -1360,7 +1360,7 @@ impl Engine {
     }
 
     /// Pay named card's cost after announced reductions (ANK 20210913: printed
-    /// first; rules-qa 36.2: either, blood-only, then counters).
+    /// first; spec §1.7.3: either, blood-only, then counters).
     pub(crate) fn pay_named_discounts(&mut self, ctx: &PlayCtx, pool: i32, blood: u8) -> (i32, u8) {
         let (mut pool, mut blood) = (pool, blood);
         if let Some(m) = ctx.actor {
@@ -1429,7 +1429,7 @@ impl Engine {
     }
 
     /// Prompt cost reductions for non-played entry (LSJ 20090920-2;
-    /// rules-qa 38.5) before `then`.
+    /// TOM 19960130) before `then`.
     pub(crate) fn found_cost_choices(
         &mut self,
         ctx: PlayCtx,
@@ -1535,7 +1535,7 @@ impl Engine {
     }
 
     /// Distinct unique vampires in `s`'s ash not controlled by `me` (created
-    /// vampires are library cards: rules-qa 116.1).
+    /// vampires are library cards: RTR 20180303).
     fn unique_ash_vampires(&self, s: SeatId, me: SeatId) -> Vec<u16> {
         if self.state.seats[s.index()].ousted {
             return Vec::new();
@@ -1596,7 +1596,7 @@ impl Engine {
                 (min..=max).map(Choice::SetX).collect()
             }
             // 0 or more (LSJ 20030502), up to last pool (rules-digest D3, D14;
-            // rules-qa 101.3).
+            // spec §1.7).
             Some(Terms::XPool) => {
                 let pool = self.state.seats[ctx.seat.index()].pool;
                 (0..=pool.clamp(0, u8::MAX as i32) as u8)
@@ -2186,7 +2186,7 @@ impl Engine {
                     options.extend(
                         (0..self.state.minions.len())
                             .map(|i| MinionId(i as u32))
-                            // Choosing is targeting (rules-qa 35.1).
+                            // Choosing is targeting (LSJ 20031010).
                             .filter(|&p| {
                                 self.state.minions[p.index()].present()
                                     && (p == m || self.state.may_direct_at(m, p))
@@ -2222,7 +2222,7 @@ impl Engine {
                     .chain(crypt.into_iter().map(Choice::AshVampire))
                     .collect()
             }
-            // Seat, unique vampire, then blood (rules-qa 38.1).
+            // Seat, unique vampire, then blood (LSJ 20100216).
             Some(Terms::AnyAshUniqueVampireWithBlood) => match ctx.ash {
                 None => (0..self.state.seats.len())
                     .map(|i| SeatId(i as u8))
@@ -2967,7 +2967,7 @@ impl Engine {
             options.extend(self.play_options(seat, &[Window::CardAsPlayed], Some(&top.ctx)));
         }
         // Blocker's controller may burn pool to cancel, last pool too
-        // (rules-qa 101.3).
+        // (spec §1.7).
         if let Some(n) = cards::lookup(top.ctx.card).and_then(|d| {
             d.modes[top.ctx.mode as usize]
                 .effects
@@ -3160,7 +3160,7 @@ impl Engine {
         }
     }
 
-    /// Minions frenzy card is played on (picks if chosen: rules-qa 28.11).
+    /// Minions frenzy card is played on (picks if chosen: LSJ 20051113).
     pub(super) fn frenzy_on_all(&self, p: &PlayCtx) -> Vec<MinionId> {
         if frenzy_on_picks(p.card, p.mode) {
             return p.picks.iter().flatten().copied().collect();
@@ -3497,7 +3497,7 @@ impl Engine {
     }
 
     /// Whether `ctx` restricts `m`'s strikes (LSJ 20050221: excludes
-    /// range/undodgeable/counts/equipment/disciplines; rules-qa 77.9).
+    /// range/undodgeable/counts/equipment/disciplines).
     pub(crate) fn restricts_strikes_of(&self, m: MinionId, ctx: &PlayCtx) -> bool {
         let Some(cb) = self.combat.as_ref() else {
             return false;
@@ -3638,7 +3638,7 @@ impl Engine {
     }
 
     /// Settle canceled card (spec §1.8.3, §1.7.1, §1.9.3; ANK 20260216:
-    /// cost-paid pays surcharges; rules-qa 37.1, 101.1: reductions taken).
+    /// cost-paid pays surcharges; spec §1.9.1; spec §1.7.3: reductions taken).
     fn settle_canceled(&mut self, ctx: PlayCtx, cost_paid: bool) {
         self.note_play(&ctx, true, true);
         if LIBRARY[ctx.card as usize].labels.contains(&Label::Gehenna) {
@@ -3732,8 +3732,7 @@ impl Engine {
         }
     }
 
-    /// Offer moving used aim card to storage on bearer (owner, 2026-10-18;
-    /// rules-qa 80.42).
+    /// Offer moving used aim card to storage on bearer (owner, 2026-10-18).
     pub(super) fn offer_aim_store(&mut self, ctx: &PlayCtx) {
         let Some(m) = ctx.actor else {
             return;
@@ -3759,7 +3758,7 @@ impl Engine {
         }
     }
 
-    /// Owner of card played from `from` (rules-qa 60.19: prey's stays theirs).
+    /// Owner of card played from `from` (LSJ 20050322: prey's stays theirs).
     pub(crate) fn played_card_owner(&self, seat: SeatId, from: Option<CardId>) -> SeatId {
         if let Some(o) =
             from.and_then(|f| crate::state::others_ash(f).or_else(|| crate::state::mirrored_ash(f)))
@@ -3841,7 +3840,7 @@ impl Engine {
     }
 
     /// Apply announced reductions at payment (ANK 20230620: lock sources
-    /// never lock on canceled card; rules-qa 101.1).
+    /// never lock on canceled card; spec §1.7.3).
     pub(super) fn take_announced(
         &mut self,
         ctx: &PlayCtx,
@@ -3888,7 +3887,7 @@ impl Engine {
             *blood_off += before - blood;
             self.spend_reducer(&ctx);
         }
-        // 1 pool for next MPA, except on a canceled card (rules-qa Batch 127).
+        // 1 pool for next MPA, except on a canceled card (owner, 2026-11-20).
         if let (Some(_), false) = (ctx.action_buyer, canceled) {
             let seat = &mut self.state.seats[ctx.seat.index()];
             seat.lose_pool(1);
@@ -3947,7 +3946,7 @@ impl Engine {
         }
     }
 
-    /// Burn `n` convictions chosen by player (rules-qa 87.10).
+    /// Burn `n` convictions chosen by player.
     pub(super) fn pay_play_conviction(&mut self, ctx: &PlayCtx) {
         let n = cards::conviction_cost(ctx.card, ctx.mode, ctx.x);
         if let (true, Some(m)) = (n > 0, ctx.actor) {

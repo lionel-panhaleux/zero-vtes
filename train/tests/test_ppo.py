@@ -310,7 +310,7 @@ def test_start_won_is_the_learners_win():
 
 # Near zero for the tests comparing whole games whatever the action seed, and
 # its inverse the scale that makes the learner's choices sure: two copies of
-# a card are two options alike but for their slot (rules-qa 107.31), which an
+# a card are two options alike but for their slot (PIB 20150122), which an
 # untrained network can score 6e-4 apart; 1e-3 leaves such a pair to chance.
 NEAR_ZERO = 1e-8
 
@@ -498,7 +498,7 @@ def test_imitation_keeps_the_winners_shown_choices(tmp_path, won_whole_imitation
         assert imitation(load_replays(str(p)), 3, 0)[0] == [], name
     # The human's last decision with three options or more, after a
     # rider's order the reader reads past (Anarch Revolt's burn ordered
-    # among the unlock riders before rules-qa 88.5): its entry is not the
+    # among the unlock riders before LSJ 20080106): its entry is not the
     # n-th decision entry, so pairing by position would put its `shown`
     # elsewhere. One option hidden.
     told = [d for d in won_whole_replays[0] if d["chosen"] is not None]

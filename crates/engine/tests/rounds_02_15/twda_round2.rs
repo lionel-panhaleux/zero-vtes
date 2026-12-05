@@ -1,8 +1,8 @@
-//! Legacy cards for TWDA decks, round 2 (`ADDED_BATCHES`, the twelfth
-//! batch, slice 16n): Nephandus/Tupdog, The unnamed, Lutz Inner Circle,
-//! Goratrix, the Toreador G1/G2 wall and the Ventrue grinder. Readings in
-//! rules-qa Batch 62. Windows with a single option are elided, so the
-//! scripts only stop where a real decision exists.
+//! Legacy cards for TWDA decks, round 2 (`ADDED_BATCHES`, the twelfth batch,
+//! slice 16n): Nephandus/Tupdog, The unnamed, Lutz Inner Circle, Goratrix, the
+//! Toreador G1/G2 wall and the Ventrue grinder. Windows with a
+//! single option are elided, so the scripts only stop where a real decision
+//! exists.
 
 use zvtes::cards::{self, AbilitySource, Effect, Layer, Scope, Target};
 use zvtes::crypt::{Sect, CRYPT};
@@ -377,7 +377,7 @@ fn the_unnamed_strikes_for_two_aggravated() {
 
 // François Villon (G2): "François may steal up to 2 blood from a
 // younger vampire as a +1 stealth Ⓓ action." The amount chosen at
-// resolution (rules-qa 62.4): 1 or 2 of the younger vampire's 3.
+// resolution (spec §1.1.1): 1 or 2 of the younger vampire's 3.
 #[test]
 fn francois_villon_g2_steals_blood_from_a_younger_vampire() {
     for n in [1, 2] {
@@ -485,7 +485,7 @@ fn marcellus_makes_nosferatu_political_actions_cost_blood() {
 
 // Marcellus's blood is a cost of the political action: a Parity Shift
 // whose terms have no legal choice as it resolves fizzles before any cost,
-// not paid (rules-qa 43.1; owner, 2026-11-12: 117.6).
+// not paid (LSJ 20100129; ANK 20210124).
 #[test]
 fn a_political_action_without_legal_terms_does_not_pay_marcellus() {
     let mut e = game(3);
@@ -1538,7 +1538,7 @@ fn contagion_superior_steals_a_corrupted_minion_unless_dodged() {
     }
 }
 
-// Anson: the second master phase action read live (rules-qa 62.5): ready,
+// Anson: the second master phase action read live (spec §6.7.1): ready,
 // two masters; sent to torpor after the first, the second is lost.
 #[test]
 fn ansons_second_master_phase_action_is_read_live() {

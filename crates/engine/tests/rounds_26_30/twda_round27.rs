@@ -1,5 +1,5 @@
 //! Round 27 (`ADDED_BATCHES`, slice 16am): Secrets of New York and Noites
-//! Brasileiras (owner, 2026-11-08). Readings in rules-qa Batch 112. Windows
+//! Brasileiras (owner, 2026-11-08). Windows
 //! with a single option are elided, so the scripts only stop where a real
 //! decision exists.
 

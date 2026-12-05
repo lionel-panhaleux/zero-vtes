@@ -1,8 +1,7 @@
 //! Legacy cards, round 19 (`ADDED_BATCHES`, slice 16ae): the Imbued, their
 //! powers and convictions, and the rules they bring (rulebook "Appendix:
-//! Imbued Rules"). Readings in rules-qa Batch 87. Windows with a single
-//! option are elided, so the scripts only stop where a real decision
-//! exists.
+//! Imbued Rules"). Windows with a single option are elided, so the scripts
+//! only stop where a real decision exists.
 
 use zvtes::cards::Target;
 use zvtes::crypt::CRYPT;
@@ -884,7 +883,7 @@ fn champion_turns_a_monsters_action_into_a_combat_with_its_imbued() {
     assert_eq!(e.last_outcome, Some(zvtes::actions::Outcome::Failed));
 }
 
-// A failed action loses its queued combat (rules-qa 56.1): Hedonism fails
+// A failed action loses its queued combat (LSJ 20090826): Hedonism fails
 // z's attempt at the bleed, then Champion fails the action and the bleeder
 // fights the imbued; Devorah's combat with z never follows.
 #[test]
@@ -1988,7 +1987,7 @@ fn foresees_continued_action_asks_no_decliner_again() {
 
 // Waiting Game: "each ally burns 1 life" — an imbued at its last life is
 // incapacitated, not burned; one incapacitated has none to burn (rulebook
-// "Appendix: Imbued Rules" 5; rules-qa 87.12).
+// "Appendix: Imbued Rules" 5; spec §5.7.5).
 #[test]
 fn waiting_game_incapacitates_an_imbued_and_spares_an_incapacitated_one() {
     let mut e = game(2);
@@ -2039,7 +2038,7 @@ fn donate_makes_another_mortals_block_reachable() {
 }
 
 // Rejuvenate's unlock-phase life is gained incapacitated too, the imbued
-// staying there: it leaves only by its own rule (rules-qa 87.43, the
+// staying there: it leaves only by its own rule (the
 // owner).
 #[test]
 fn rejuvenate_gives_life_to_an_incapacitated_imbued_left_there() {
@@ -2061,8 +2060,8 @@ fn rejuvenate_gives_life_to_an_incapacitated_imbued_left_there() {
 }
 
 // Strike with Conviction's weapon strike is the weapon's own, its
-// requirements read (rules-qa 87.41): at close range a Sniper Rifle's
-// ("only usable at long range") is not offered, a .44 Magnum's is.
+// requirements read (RTR 19970630): at close range a Sniper Rifle's
+// ("only usable at long range") is not offered, a.44 Magnum's is.
 #[test]
 fn strike_with_conviction_reads_the_weapons_own_requirements() {
     let (mut e, m, v) = combat_table("Marion \"Teacher193\" Perks");
@@ -2082,7 +2081,7 @@ fn strike_with_conviction_reads_the_weapons_own_requirements() {
 
 // A strike card's "use a melee weapon strike" is a strike that is not a
 // hand strike: under Immortal Grapple's "only hand strikes this round",
-// Lucky Blow keeps its hand strike, not its weapon one (rules-qa 87.41's
+// Lucky Blow keeps its hand strike, not its weapon one (RTR 19970630's
 // one routine, its bars).
 #[test]
 fn lucky_blows_weapon_strike_is_barred_under_immortal_grapple() {
@@ -2110,7 +2109,7 @@ fn lucky_blows_weapon_strike_is_barred_under_immortal_grapple() {
 
 // A gun's maneuver commits its strike (LSJ 20090528-2-2); Strike with
 // Conviction may still make that gun's strike at +1, as Target Vitals aims
-// it (rules-qa 87.42, the owner): to long range with the .44 Magnum's own
+// it (the owner): to long range with the.44 Magnum's own
 // maneuver, then 3 damage there.
 #[test]
 fn strike_with_conviction_strikes_with_the_gun_its_maneuver_committed() {
@@ -2133,7 +2132,7 @@ fn strike_with_conviction_strikes_with_the_gun_its_maneuver_committed() {
     assert_eq!(blood(&e, v), 5 - 3);
 }
 
-// rules-qa 87.28: Abjure ends any Methuselah's combat between a monster and
+// LSJ 20081016: Abjure ends any Methuselah's combat between a monster and
 // a mortal — a third Methuselah's imbued, out of the combat, polled after
 // both combatants' Methuselahs; the mortal another minion, a conviction.
 #[test]

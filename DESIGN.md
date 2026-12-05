@@ -133,13 +133,13 @@ ordering and legality filter (one `Window` per filter). The **as-played window**
 reactions, no in-play abilities. During an action it opens after every card play
 (a wake there resolves before the played card's effect); in the master phase it
 admits cancels only — the others may also play out-of-turn masters in the phase,
-nothing else (rules-qa 1.5).
+nothing else (spec §6.7.1).
 
 **Unordered commitment window (polling)** — `PollingWindow`: no priority holder,
 no reset. Repeated rotations from the acting Methuselah, clockwise; each offer is
 an **irrevocable** commitment or a pass **without forfeit**; closes when a full
 rotation passes consecutively, so every commitment reopens a response opportunity
-for everyone before tally. The atomic unit is the **source** (rules-qa 1.1): a
+for everyone before tally. The atomic unit is the **source** (spec §3.7.6): a
 vampire or a Methuselah (Edge, card-discard ballots, Methuselah-vote effects);
 a source casts all its votes at once, all agreeing; sources are independent.
 
@@ -197,11 +197,11 @@ hosts a window.
   choices) → as-announced window → block loop → [blocked: block resolution →
   queued combats] / [unblocked: resolution] → after-resolution window →
   possible **continuation** (Form of Mist re-enters the block loop with declines
-  kept, rules-qa 3.4). "After combat" and "after block resolution" share the
+  kept, spec §3.6.1). "After combat" and "after block resolution" share the
   single after-resolution window once all queued combats of the action finish
   (ANK 20250716, rules-qa 132.1); non-combat combat-starters there enter combat
   immediately and reopen after-resolution afterward (132.2).
-  **Block loop** (rules-qa 1.3): one ordered window, not a success/failure
+  **Block loop** (spec §3.3): one ordered window, not a success/failure
   checkpoint. A declared attempt stays pending until all pass consecutively (any
   play voids prior passes), so third parties can still add intercept or strip
   stealth after the attempting Methuselah passes. At closure intercept ≥ stealth
@@ -210,13 +210,13 @@ hosts a window.
   back to the acting one, whose impulse there is only the window's first
   and the one after a play (rules-qa 82.1). Failed otherwise (an effect,
   a lock, a toll unpaid), the loop returns to "no attempt" (rulebook B.4),
-  where the same Methuselah may attempt again (82.2). A pass **with no
+  where the same Methuselah may attempt again (spec §3.3). A pass **with no
   ongoing attempt is a final decline**, reopened only by a change of target
   (bounces: Deflection, Telepathic Misdirection — not the card Change of Target,
   which ends the action). Hence a third party's help cannot reopen a final
-  decline; a reduction of stealth or intercept needs no attempt (rules-qa
-  1.3, LSJ 20020612).
-  **NRA** (rules-qa 1.4): enforced in legal-action generation; locked on
+  decline; a reduction of stealth or intercept needs no attempt
+  (spec §3.3, LSJ 20020612).
+  **NRA** (spec §3.5.2): enforced in legal-action generation; locked on
   *resolution* (blocked counts, canceled-as-announced does not); identity by card
   **name** for played cards, by **copy** for cards in play; one bleed and one
   political action per minion per turn; other rulebook actions unrestricted
@@ -224,16 +224,17 @@ hosts a window.
 - **Combat**: rounds of {before range → determine range (alternating maneuvers)
   → before strikes → strike choice (acting first; a maneuver from a strike card
   or weapon commits the strike) → before resolution → resolution (combat ends
-  first, else simultaneous) → prevention → damage → additional strikes → press →
-  end of round}, with would-end replacement (Telepathic Tracking); combat ends at
-  once when a combatant is not ready. Impulse-reset within each step (rules-qa
-  1.2). "Acting minion" = the minion performing the action, blocked or rushed;
-  the other is a "blocker" only if it blocked. Combats with no acting minion
-  exist: first opportunity goes to the acting Methuselah's minion, else clockwise.
+  first, else simultaneous) → prevention → damage → additional strikes → press
+  → end of round}, with would-end replacement (Telepathic Tracking); combat
+  ends at once when a combatant is not ready. Impulse-reset within each step
+  (spec §2.1.1). "Acting minion" = the minion performing the action, blocked or
+  rushed; the other is a "blocker" only if it blocked. Combats with no acting
+  minion exist: first opportunity goes to the acting Methuselah's minion, else
+  clockwise.
 - **Referendum**: terms (stepwise, factored) → polling (unordered votes + ordered
   plays; "before votes are cast" is a requirement inside polling, not a window
   — a political referendum opens with a pre-vote stage for those cards, in
-  the action's normal sequencing: rules-qa 64.12) → tally → the action's
+  the action's normal sequencing: spec §3.7.6) → tally → the action's
   after-resolution window.
 - **Diablerie / blood hunt**: one workflow whatever the entry path; the blood hunt
   is a restricted referendum (vote sources only, no cards, no terms) inside the
@@ -256,21 +257,21 @@ legality filter.
   limit, effects }`; a `CardDef` adds in-play `abilities` (same shape),
   `riders`, trifle/out-of-turn/delayed-replacement flags, and takes its printed
   cost from the generated half. The **legality half** is a **closed data
-  vocabulary** of named predicates evaluated by the engine — no card decides its
-  own legality in custom code — so the mask is enumerated from data. The
+  vocabulary** of named predicates evaluated by the engine — no card decides
+  its own legality in custom code — so the mask is enumerated from data. The
   **execution half** is interpreted primitives (`Effect`, `RefEffect`) with
   custom arms where needed. In-play abilities have the same shape with an
   in-play source; continuous effects are layers; riders bind to named `Hook`s.
   Behavior is authored as sharded Rust data tables (`cards::defs` by primary
   `CardType`, `cards::vampires` alphabetically) keyed by printed name, checked
   by the compiler against the generated static half. Numeric terms are stepwise
-  sub-decisions at play (Villein) or at the referendum's terms step (rules-qa
-  3.5).
-- **Mask policy** (owner, rules-qa 4.3): the mask removes only what the rules or
-  the card forbid — alternation, per-scope limits, "only when needed" (stealth/
-  intercept plays carry `StealthNeeded`/`InterceptNeeded` unless waived, rules-qa
-  3.2), "cannot be played with no damage to prevent". A legal play with no effect
-  stays offered: cycling a card is common and deliberate.
+  sub-decisions at play (Villein) or at the referendum's terms step (spec
+  §3.1.1). - **Mask policy** (owner, rules-qa 17.4): the mask removes only what
+  the rules or the card forbid — alternation, per-scope limits, "only when
+  needed" (stealth/ intercept plays carry `StealthNeeded`/`InterceptNeeded`
+  unless waived, rules-qa 3.2), "cannot be played with no damage to prevent". A
+  legal play with no effect stays offered: cycling a card is common and
+  deliberate.
 - **Scopes**: layers (`Layer { scope, modifier, source }`) are `Scope::InPlay`
   (while the source is in play and present) or `Scope::Action` (dropped when the
   action ends). Round/combat state lives on `CombatCtx`/`Side`, action state on
@@ -371,7 +372,7 @@ the league and the remaining-deck tokens included.
 The per-card truth is [`data/window-matrix-reviewed.csv`](data/window-matrix-reviewed.csv):
 every library card classified per *mode* by play window plus flags (delayed
 replacement, out-of-turn, in-play granted actions, bounce, …), hand-reviewed and
-owner-arbitrated (rules-qa Batch 2).
+owner-arbitrated (rules-qa 2.2–2.5).
 [`scripts/window_matrix.py`](scripts/window_matrix.py) generates the draft
 and, with `--check data/window-matrix-reviewed.csv`, verifies it still
 reproduces the reviewed matrix — the regression check against card-data updates. `gen_library.py` takes
@@ -535,36 +536,35 @@ Recorded so nobody mistakes them for oversights:
    not.
 2. **Silent VTES**: no negotiation channel; deals are social, never mechanical.
 3. **Elision**: provably-empty windows are skipped by the omniscient engine;
-   observational equivalence is an invariant; live-play pacing tells are a client
-   concern.
-4. **Deferred windows**: burn replacement, bidding and torpor replacement
-   outside combat — no V5 card opens them; the legacy cards that do bring
-   their own interrupts, no general window (§3).
-5. **Fixed decklists**: the training decks of §3; deck building is out of v1.
-6. **Tournament scoring as reward**: VPs + GW. Time limit `TURN_LIMIT` = 100
-   player turns (owner), checked at the turn boundary, 0.5 VP per
-   survivor; training and evaluation tables draw 60–90 per game
-   (owner; `Engine::time_limit`); VPs stored in half-points
-   (`Seat.half_vps`); `GameState::game_win` = 2+ VP and a strict lead,
-   ousted or not (a tie is a draw). Tournament withdrawal: 0.5 VP, an
-   unlock-phase decision (rules-qa 95); network seats never take it
-   (`zvtes_policy::untrained`, in training and served), scripted styles
-   score it under Pass, `random` plays any legal option.
-7. **Unlock-phase ordering** (rules-qa 3.7, 7.8): cards unlock first, unordered;
-   then one ordered window in which the active Methuselah settles their mandatory
-   effects (contest upkeep and pending riders: `Pending::{Rider, Contest}`) in the
-   order they choose among their optional ones (the Edge's pool, abilities), and
-   cannot pass before the mandatory ones are done; the other players'
-   unlock-phase abilities follow in rotation, the impulse returning to the active
-   player after each — the Edge's pool still on offer then, lost once everyone
-   passes.
-8. **Mid-combat ousts**: a pool loss inside a combat (Fame's torpor rider) ousts
-   at once (`apply_damage` reports the flow moved on). If the active Methuselah is
-   ousted the turn passes with the action and combat torn down; if the opponent's
-   Methuselah is ousted their minion leaves with them, the combat ends at once (no
-   end-of-round window), and the action resumes at its after-resolution window
-   without the ousted seat; a directed action whose target left is not continued
-   (Form of Mist masked). Two seats left ends the game.
+   observational equivalence is an invariant; live-play pacing tells are a
+   client concern. 4. **Deferred windows**: burn replacement, bidding and
+   torpor replacement outside combat — no V5 card opens them; the legacy cards
+   that do bring their own interrupts, no general window (§3). 5. **Fixed
+   decklists**: the training decks of §3; deck building is out of v1. 6.
+   **Tournament scoring as reward**: VPs + GW. Time limit `TURN_LIMIT` = 100
+   player turns (owner), checked at the turn boundary, 0.5 VP per survivor;
+   training and evaluation tables draw 60–90 per game (owner;
+   `Engine::time_limit`); VPs stored in half-points (`Seat.half_vps`);
+   `GameState::game_win` = 2+ VP and a strict lead, ousted or not (a tie is a
+   draw). Tournament withdrawal: 0.5 VP, an unlock-phase decision (rules-qa
+   90.9); network seats never take it (`zvtes_policy::untrained`, in training
+   and served), scripted styles score it under Pass, `random` plays any legal
+   option. 7. **Unlock-phase ordering** (spec §5.2.1; rules-qa 3.7): cards
+   unlock first, unordered; then one ordered window in which the active
+   Methuselah settles their mandatory effects (contest upkeep and pending
+   riders: `Pending::{Rider, Contest}`) in the order they choose among their
+   optional ones (the Edge's pool, abilities), and cannot pass before the
+   mandatory ones are done; the other players' unlock-phase abilities follow in
+   rotation, the impulse returning to the active player after each — the Edge's
+   pool still on offer then, lost once everyone passes. 8. **Mid-combat
+   ousts**: a pool loss inside a combat (Fame's torpor rider) ousts at once
+   (`apply_damage` reports the flow moved on). If the active Methuselah is
+   ousted the turn passes with the action and combat torn down; if the
+   opponent's Methuselah is ousted their minion leaves with them, the combat
+   ends at once (no end-of-round window), and the action resumes at its
+   after-resolution window without the ousted seat; a directed action whose
+   target left is not continued (Form of Mist masked). Two seats left ends the
+   game.
 
 ## 11. Phasing
 
@@ -635,9 +635,9 @@ rules-qa batch, not a slice id.
 | P5 · 17a | 09-29 | Human-play protocol (its crates since replaced by `crates/api` and `crates/host`) |
 | P5 · 17b | 09-30 | The Succubus Club fork's engine game type |
 | P5 · 17c | 09-30 | The policy outside Python (`crates/policy`, `.zvp` weights) |
-| P5 · 17d | 09-30 | The owner's first game's fixes (rules-qa Batch 46) |
+| P5 · 17d | 09-30 | The owner's first game's fixes (spec §1.8.3) |
 | P5 · 17e | 10-02 | Narration of what happened since the last message (`narrate.rs`) |
-| P5 · 17f | 10-02 | Additional strikes only after the first strike pair (rules-qa 47.2) |
+| P5 · 17f | 10-02 | Additional strikes only after the first strike pair (spec §4.3.5) |
 
 ### 11.2 Policy surface and training runs
 
@@ -1312,8 +1312,8 @@ The owner's settled answers; they hold until the owner reopens them.
   one title included (rules-qa 3.1); per-object binary pay/yield decisions
   in canonical order; forced yields elided (§4.4).
 - **Window census vs per-card reality**: the matrix is generated, then
-  hand-reviewed card by card and arbitrated by the owner (rules-qa Batch
-  2); the generator reproduces the reviewed matrix (§6).
+  hand-reviewed card by card and arbitrated by the owner (rules-qa
+  2.2–2.5); the generator reproduces the reviewed matrix (§6).
 
 ## Process: rules Q&A pass
 

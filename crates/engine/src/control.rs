@@ -103,7 +103,7 @@ pub(crate) enum Burning {
 
 /// Burns (not blood hunts, LSJ 20070417) waiting on controller/table
 /// replacements before the burn or diablerie steps (advanced rules
-/// §3.7.8), skipped if a standing replacement applies (rules-qa 122.2).
+/// §3.7.8), skipped if a standing replacement applies (spec §5.4.3).
 pub type BurnWait = Answers<(MinionId, BurnThen)>;
 
 /// Vampires provisionally in torpor while others may replace/cancel it.
@@ -116,7 +116,7 @@ pub struct TorporWait {
     /// Combat's end waits on this queue.
     pub ending: bool,
     /// Declined torpors; they land together once the queue drains
-    /// (rules-qa 118.2).
+    /// (LSJ 20090208-2).
     pub declined: Vec<MinionId>,
 }
 
@@ -133,7 +133,7 @@ impl Wait {
     const ALL: [Wait; 4] = [Wait::Hunt, Wait::CombatBurn, Wait::Torpor, Wait::Burn];
 
     /// Response windows (`BloodHuntWouldBurn` opens no replacement window,
-    /// advanced rules §5.4.4; rules-qa 122.1).
+    /// advanced rules §5.4.4; LSJ 20070417).
     fn windows(self) -> &'static [Window] {
         match self {
             Wait::Hunt => &[Window::BloodHuntWouldBurn],
@@ -146,7 +146,7 @@ impl Wait {
 
 impl Engine {
     /// Queue a control change of `m` to `to` for `term`, waiting if `m`'s
-    /// controller can stop it (rules-qa 111.5).
+    /// controller can stop it (LSJ 20040518).
     pub(crate) fn take_control(&mut self, m: MinionId, to: SeatId, term: ControlTerm) {
         if self.state.control_change.is_some() {
             self.state.control_queue.push((m, to, term));
@@ -779,7 +779,7 @@ impl Engine {
 
     /// Defer `m`'s (or `BurnThen::Retainer`'s) burn if a replacement card
     /// is held, unless a standing replacement applies (`burn_replacements`,
-    /// rules-qa 122.2, 121.19); acting seat orders standing ones.
+    /// spec §5.4.3; spec §2.4.1); acting seat orders standing ones.
     pub(crate) fn ask_burn(&mut self, m: MinionId, then: BurnThen) -> bool {
         let v = &self.state.minions[m.index()];
         let seat = v.owner;
@@ -863,8 +863,8 @@ impl Engine {
         }
     }
 
-    /// Victim saved from burn/diablerie: diablerie fails (rules-qa
-    /// 121.20); combat diablerie sends a ready victim back to torpor.
+    /// Victim saved from burn/diablerie: diablerie fails
+    /// (LSJ 20100228); combat diablerie sends a ready victim back to torpor.
     fn burn_saved(&mut self, m: MinionId, then: BurnThen) {
         match then {
             BurnThen::DiablerieAction { .. } | BurnThen::TorporBlock { .. } => {

@@ -570,7 +570,7 @@ fn children_of_osiris_holds_ministries_for_a_blood() {
 }
 
 /// Children of Osiris: two copies in play still cost only 1 blood to unlock
-/// a Ministry (owner, rules-qa 131.1, revising 128.50).
+/// a Ministry (owner, rules-qa 131.1).
 #[test]
 fn children_of_osiris_two_copies_cost_one_blood() {
     let mut e = game(2);
@@ -609,7 +609,7 @@ fn children_of_osiris_burned_with_ministry_malus() {
 }
 
 /// Children of Osiris with Derange on a Ministry-made vampire: one hold
-/// paid, still locked; both, unlocked (rules-qa 121.105).
+/// paid, still locked; both, unlocked (ANK 20170303).
 #[test]
 fn children_of_osiris_with_derange_needs_both_paid() {
     let mut e = game(2);
@@ -1249,7 +1249,7 @@ fn tragic_love_affair_moves_for_a_pool() {
 }
 
 /// "The Toreador's controller may burn 1 pool during his or her master
-/// phase to transfer this card", once that phase (rules-qa 128.72):
+/// phase to transfer this card", once that phase:
 /// seat 0's three Toreadors, the card moved from T to U; W, seat 0's too,
 /// not offered again that phase.
 #[test]

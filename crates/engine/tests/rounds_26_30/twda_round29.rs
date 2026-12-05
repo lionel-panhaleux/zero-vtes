@@ -280,7 +280,7 @@ fn praxis_seizure_atlanta_contests_a_prince_of_atlanta_in_play() {
 }
 
 /// Ventrue Justicar on a printed prince: the card's title replaces the
-/// printed one (rules-qa 19.2, the political chunk's J-5): a justicar's 3
+/// printed one (spec §5.8.1, the political chunk's J-5): a justicar's 3
 /// votes, the prince's city gone.
 #[test]
 fn a_justicar_title_replaces_a_printed_princes_title() {
@@ -552,7 +552,7 @@ fn persona_non_grata_needs_a_choosable_vampire() {
 }
 
 /// Persona Non Grata on an untitled Anarch: a baron's is no non-Anarch
-/// title (rules-qa 32.9, the chunk's G-4), so Fee Stake: Seattle titles
+/// title (spec §3.7.6.2, the chunk's G-4), so Fee Stake: Seattle titles
 /// it; once titled, the card stays on it (D13: a card in play stays when
 /// its requirement lapses; G-7).
 #[test]
@@ -940,7 +940,7 @@ fn veles_hunt_reads_every_blood_hunt_card() {
 
 /// Veles' Hunt canceled as it is played (Direct Intervention) is no
 /// action and holds no referendum; fizzled (its one choosable vampire
-/// titled before it resolves: no legal terms, rules-qa 117.6, nothing
+/// titled before it resolves: no legal terms, ANK 20210124, nothing
 /// paid), no referendum either: neither "fails or is canceled", the next
 /// copy is played (the chunk's V-6b, V-6c; rules-digest 3.2).
 #[test]
@@ -2056,8 +2056,7 @@ fn leech_and_ghouled_never_make_superior_potence() {
 }
 
 /// Leech by an imbued (a mortal): it unlocks, burns its convictions and
-/// meets basic Potence until its next unlock phase (rules-qa round 29,
-/// red).
+/// meets basic Potence until its next unlock phase.
 #[test]
 fn leech_by_an_imbued_burns_its_convictions() {
     let mut e = game(2);
@@ -2209,8 +2208,7 @@ fn abomination_burns_a_werewolf_and_becomes_a_vampire() {
 }
 
 /// A second Abomination is not played while one is in play under its
-/// player; one under another Methuselah is its rival as a unique vampire
-/// (rules-qa round 29, red).
+/// player; one under another Methuselah is its rival as a unique vampire.
 #[test]
 fn abomination_is_a_unique_vampire_contested_across_methuselahs() {
     let mut e = game(2);
@@ -2314,7 +2312,7 @@ fn the_becoming_burns_without_discipline_cards() {
 /// Tension in the Ranks ("after a ready minion is burned …, their
 /// controller burns 1 pool"), left without Discipline cards in one step:
 /// burned together, the acting Methuselah orders the burns (LSJ
-/// 20090208-2; rules-qa 118.2).
+/// 20090208-2; LSJ 20090208-2).
 #[test]
 fn the_becoming_vampires_burned_together_have_their_burns_ordered() {
     let mut e = game(3);
@@ -2668,7 +2666,7 @@ fn the_summoning_recruits_an_ally_from_the_library() {
 }
 
 /// The Summoning [PRE]'s recruit costs as normal, the recruiter's
-/// surcharges too (rules-qa 116.76, 119.2): Darlene Killian ("Allies and
+/// surcharges too (ANK 20180817; LSJ 20060209): Darlene Killian ("Allies and
 /// retainers cost Darlene 1 additional blood") pays 1 blood for a Vagabond
 /// Mystic.
 #[test]
@@ -2702,8 +2700,8 @@ fn the_summoning_charges_darlenes_surcharge() {
     assert_eq!(blood(&e, d), 2 - 1);
 }
 
-/// The Summoning [PRE]'s recruit pays the recruiter's cost increase too
-/// (rules-qa 116.76, 119.2): Jenna Cross ("Cards that cost blood cost Jenna 1
+/// The Summoning [PRE]'s recruit pays the recruiter's cost increase too (ANK
+/// 20180817; LSJ 20060209): Jenna Cross ("Cards that cost blood cost Jenna 1
 /// additional blood to play") pays 1 + 1 for a Repo Man.
 #[test]
 fn the_summoning_charges_jenna_cross_her_blood() {
@@ -2745,7 +2743,7 @@ fn the_summoning_is_a_recruit_action() {
     e.add_minion(SeatId(0), camarilla("Ventrue", 1), 4, false);
     e.add_minion(SeatId(1), camarilla("Toreador", 0), 4, false);
     hand(&mut e, 0, &["Summoning, The"]);
-    // A library to search (rules-qa 78.20).
+    // A library to search (LSJ 20011022).
     e.state.seats[0].library = vec![find_library("Conditioning"); 10].into();
     pick(&mut e, play(0, 1, frau));
     request(&mut e);
@@ -2845,7 +2843,7 @@ fn will_of_the_council_buys_a_vote_and_claims_a_torpid_princes_title() {
 }
 
 /// Will of the Council: "this primogen" is read live (rules-digest D31;
-/// rules-qa 9.1, 70.20): its bearer's primogen title contested, it plays
+/// ANK 20180719-3): its bearer's primogen title contested, it plays
 /// no prince card, buys no vote and claims no torpid prince's title.
 #[test]
 fn will_of_the_council_needs_its_bearer_still_a_primogen() {
@@ -2937,7 +2935,7 @@ fn vidal_cannot_meet_a_summoned_allys_requirement() {
 
 /// Blood of Sandman [THA]: its target unlocked by resolution, the action
 /// fizzles: no card put on it, the card to the ash heap, its 2 blood not
-/// paid (a lost target, rules-qa 117.1); not fizzling, they are. Backs
+/// paid (a lost target); not fizzling, they are. Backs
 /// `[ANK 20210124] [LSJ 20070411] [LSJ 20090514]` (group "Action targeting
 /// locked minion").
 #[test]
@@ -3820,7 +3818,7 @@ fn als_army_apparatus_searches_in_vain_with_no_weapon() {
 
 /// Elysium: The Arboretum's burn referendum: another Methuselah's
 /// Camarilla vampire calls it as a +1 stealth political action, undirected
-/// (rulebook: political actions are undirected; rules-qa 113.70); passed,
+/// (rulebook: political actions are undirected); passed,
 /// the card burned to its owner's ash heap. Their Sabbat vampire is not
 /// offered it.
 #[test]
@@ -4644,12 +4642,11 @@ fn carlak_feeds_on_the_opposition() {
     assert_eq!(blood(&e, carlak), 5);
 }
 
-/// Count Zaroff: a blood hunt called on him passed, before the burn (as
-/// Dogs of War's cancel, LSJ 20081203-2; owner, rules-qa 116.104, 122.38),
-/// his Methuselah burns 1 pool to cancel it, nothing burned, and he goes to
-/// their uncontrolled region with his blood as counters; never offered in
-/// the polling; again the same turn for another blood hunt. Backs `[RTR
-/// 20180511]`.
+/// Count Zaroff: a blood hunt called on him passed, before the burn (as Dogs
+/// of War's cancel, LSJ 20081203-2; owner), his Methuselah burns 1 pool to
+/// cancel it, nothing burned, and he goes to their uncontrolled region with
+/// his blood as counters; never offered in the polling; again the same turn
+/// for another blood hunt. Backs `[RTR 20180511]`.
 #[test]
 fn count_zaroff_cancels_blood_hunts_more_than_once_a_turn() {
     let mut e = game(2);
@@ -4720,7 +4717,7 @@ fn count_zaroff_cancel_ousting_his_methuselah_ends_the_blood_hunt() {
 }
 
 /// Count Zaroff chosen by Bernard's blood hunt: his Methuselah cancels it
-/// once it passed (owner, rules-qa 122.38).
+/// once it passed (owner, LSJ 20081203-2).
 #[test]
 fn count_zaroff_cancels_a_political_blood_hunt_on_him() {
     let mut e = game(2);
@@ -4891,7 +4888,7 @@ fn the_ankou_burns_a_torpid_hunter_and_fizzles_on_a_gone_one() {
 /// Bulscu and a locquipment (Ruins of Villers Abbey, Belgium on another
 /// Methuselah's vampire): in play a location (LSJ 20080114), stolen by his
 /// location steal, not his equipment one; moved to a minion of his
-/// controller's (RTR 19960112; rules-qa 88.9).
+/// controller's (RTR 19960112).
 #[test]
 fn bulscu_steals_a_locquipment_as_a_location() {
     let mut e = game(2);
@@ -4942,9 +4939,10 @@ fn carlak_gains_nothing_from_a_canceled_or_automatic_referendum() {
     }
 }
 
-/// Count Zaroff moved to the uncontrolled region by his cancel: the cards
-/// on him go with him, as banished (rules-qa 27.7, 25.1; the chunk's CZ2):
-/// his equipment no longer in play, kept on his slot, not in an ash heap.
+/// Count Zaroff moved to the uncontrolled region by his cancel: the cards on
+/// him go with him, as banished (ANK 20200408-2; spec §5.1.1; the chunk's
+/// CZ2): his equipment no longer in play, kept on his slot, not in an ash
+/// heap.
 #[test]
 fn count_zaroff_keeps_his_cards_in_the_uncontrolled_region() {
     let mut e = game(2);
@@ -4966,7 +4964,7 @@ fn count_zaroff_keeps_his_cards_in_the_uncontrolled_region() {
 
 /// Count Zaroff canceling a passed Veles' Hunt called on him: "If this
 /// referendum fails or is canceled, no more Veles' Hunts can be played
-/// this game" applies (the chunk's CZ4; rules-qa 122.38).
+/// this game" applies (the chunk's CZ4; LSJ 20081203-2).
 #[test]
 fn count_zaroffs_cancel_of_veles_hunt_bars_it_for_the_game() {
     let mut e = game(2);
@@ -5549,7 +5547,7 @@ fn gustav_in_torpor_locks_but_casts_no_votes() {
 /// Impersonation [OBF] ("That attempt fails"), then another's successful
 /// block: the failed one is locked after resolution all the same (the
 /// chunk's GW2: every failed attempt, a barred one beside a successful
-/// block; rules-qa 63.4).
+/// block; spec §4.7).
 #[test]
 fn gwyedd_locks_barred_and_outdone_blockers() {
     let mut e = game(2);
@@ -6036,7 +6034,7 @@ fn dragons_breath_rounds_spares_the_gun_when_combat_ends_first() {
 }
 
 /// Dragon's Breath Rounds dodged: its strike resolved, the gun burns
-/// (rules-qa 84.2).
+/// (LSJ 20001127-2).
 #[test]
 fn dragons_breath_rounds_burns_the_gun_though_dodged() {
     let (mut e, a, x) = duel(&[], &["aus", "aus"]);
@@ -6375,7 +6373,7 @@ fn relentless_pursuit_grows_the_hand_if_combat_goes_on() {
 
 /// Relentless Pursuit [POT], two copies (rules-digest D4) and the excess
 /// discarded as the combat ends (rulebook "Drawing cards": "immediately
-/// discard down to or draw up to match your hand size"; rules-qa 54.8): a
+/// discard down to or draw up to match your hand size"; spec §1.6.3): a
 /// full hand of 7, +2 in round 2 and +2 more in round 3, drawn up to 11;
 /// back to 7 as the combat ends, the 4 discarded.
 #[test]
@@ -7140,7 +7138,7 @@ fn taunt_the_caged_beast_cannot_pit_a_sworn_pair() {
 
 /// Dragon's Breath Rounds' aggravated points are gun-strike damage: X's
 /// Kevlar Vest prevents 2 of them with its gun branch, the gun's normal 2
-/// left pending (rules-qa 10.3: "damage from gun strikes").
+/// left pending (ANK 20200318: "damage from gun strikes").
 #[test]
 fn kevlar_vest_prevents_dragons_breath_aggravated_damage() {
     let (mut e, a, x) = duel(&[], &[]);
@@ -7352,7 +7350,7 @@ fn coterie_tactics_joint_attempt_fails_with_its_partner() {
     assert_eq!(act.joint, None);
 }
 
-/// Coterie Tactics, red reading (one attempt of two; rules-qa 114.1): X
+/// Coterie Tactics, red reading (one attempt of two; rules-qa 48.3): X
 /// joins Y's attempt, then locks itself with Visions of Zapathasura
 /// [OBF][PRE]: the joint attempt fails whole, Y never offered the block
 /// again though nothing barred Y.
@@ -7403,7 +7401,7 @@ fn day_operation_bars_vampires_and_sends_the_actor_to_torpor() {
 }
 
 /// Day Operation: torpor whenever the action reaches resolution, a block
-/// by an ally and its combat included (rules-qa 23.3: "a blocked action
+/// by an ally and its combat included (ANK 20221205: "a blocked action
 /// after combat"): seat 1's ally blocks, they fight, A goes to torpor.
 #[test]
 fn day_operation_sends_the_actor_to_torpor_after_an_allys_block() {
@@ -7419,7 +7417,7 @@ fn day_operation_sends_the_actor_to_torpor_after_an_allys_block() {
 }
 
 /// Day Operation [FOR]: "As above, but usable if a minion is attempting to
-/// block." Played into X's attempt, it fails it (rules-qa 92.1): the bleed
+/// block." Played into X's attempt, it fails it (spec §3.3): the bleed
 /// lands, A goes to torpor.
 #[test]
 fn day_operation_superior_fails_a_vampires_attempt_under_way() {
@@ -8777,7 +8775,7 @@ fn bomb_action_fizzles_without_the_bomb() {
 }
 
 /// Bomb: its action fizzling on a location gone by resolution is not paid
-/// (rules-qa 117.1, cause 1/: "the action is not paid"); "Burn the Bomb
+/// (ANK 20210124, cause 1/: "the action is not paid"); "Burn the Bomb
 /// after use" is its effect, not a cost (rules-digest D20): the Bomb stays
 /// on A.
 #[test]
@@ -8938,7 +8936,7 @@ fn rowan_ring_victim_infernal_still_pays_to_unlock() {
 /// Rowan Ring transferred to a victim whose Methuselah already controls a
 /// Rowan Ring: a forced take, the incoming copy burns (advanced rules
 /// §1.13.1: "Where an effect forces the contest instead, the incoming copy
-/// is burned"; rules-qa 58.19); the hold stays on X.
+/// is burned"; LSJ 20030304); the hold stays on X.
 #[test]
 fn rowan_ring_burns_as_it_reaches_a_holder_of_another() {
     let (mut e, a, x) = duel(&[], &[]);
@@ -8995,7 +8993,7 @@ fn wooden_stake_stakes_after_two_damage_in_a_combat() {
 
 /// Wooden Stake: prevented damage is inflicted, not successfully (advanced
 /// rules §4.5.5: "An effect keyed to damage inflicted fires anyway"; owner,
-/// 2026-11-12, rules-qa 116.74). A (strength 2) stakes X, X prevents all 2
+/// 2026-11-12, RTR 19960221). A (strength 2) stakes X, X prevents all 2
 /// (Armor of Vitality [for]): X to torpor all the same, the stake on X.
 #[test]
 fn wooden_stake_counts_prevented_damage() {
@@ -9020,8 +9018,8 @@ fn wooden_stake_counts_prevented_damage() {
 }
 
 /// Wooden Stake: damage Mictlantecuhtli is immune to is inflicted, not
-/// successfully (rules-qa 116.74, 116.138). X (strength 2) stakes him: none
-/// lands, he goes to torpor all the same, the stake on him.
+/// successfully (RTR 19960221; rules-qa 116.138). X (strength 2) stakes him:
+/// none lands, he goes to torpor all the same, the stake on him.
 #[test]
 fn wooden_stake_counts_damage_its_target_is_immune_to() {
     let mut e = game(2);
@@ -9106,8 +9104,8 @@ fn winchester_mansion_bleeds_a_vampire_whose_master_phase_played_no_master() {
 
 /// Winchester Mansion "does not count as equipment while in play": a
 /// location, no equipment bar takes its Discipline (advanced rules §1.3.1;
-/// rules-qa 94.4); Veneficorum Artum Sanguis, equipment, loses its own
-/// (rules-qa 76.16).
+/// LSJ 20050315); Veneficorum Artum Sanguis, equipment, loses its own
+/// (RTR 20010711).
 #[test]
 fn winchester_mansion_keeps_dementation_under_an_equipment_bar() {
     let mut e = game(2);
@@ -9951,7 +9949,7 @@ fn diablerize(m: MinionId, victim: MinionId) -> Choice {
 
 /// Kalila: "+1 stealth during actions directed at a location." Her Bomb's
 /// Ⓓ action at another Methuselah's location: stealth 1; at her own
-/// Methuselah's location the action is undirected (rules-qa 17.2): 0.
+/// Methuselah's location the action is undirected (spec §3.1.4): 0.
 #[test]
 fn kalila_gets_stealth_on_an_action_at_another_location() {
     for (own, stealth) in [(false, 1), (true, 0)] {
@@ -9976,7 +9974,7 @@ fn kalila_gets_stealth_on_an_action_at_another_location() {
     }
 }
 
-/// Kalila: a locquipment is "a location once in play" (rules-qa 94.4): her
+/// Kalila: a locquipment is "a location once in play" (LSJ 20050315): her
 /// Bomb's Ⓓ action at seat 1's vampire's Winchester Mansion has stealth 1.
 #[test]
 fn kalila_gets_stealth_on_an_action_at_a_locquipment() {
@@ -10028,7 +10026,7 @@ fn keller_thiel_makes_a_successful_bleeder_burn_blood() {
 }
 
 /// Keller Thiel: "a bleed of 0 … triggers no 'after a successful bleed'"
-/// (rules-qa 24.4): A's 1 bleed at stealth 1 reduced to 0 by X's Keep it
+/// (spec §3.7.1): A's 1 bleed at stealth 1 reduced to 0 by X's Keep it
 /// Simple: A burns nothing.
 #[test]
 fn keller_thiel_takes_nothing_for_a_bleed_of_zero() {
@@ -10372,7 +10370,7 @@ fn mictlantecuhtlis_retainer_takes_weapon_damage() {
 }
 
 /// Mictlantecuhtli: an unsuccessful diablerie (Byzar's) opens no
-/// after-diablerie window (rules-qa 113.9): his ready vampire gains
+/// after-diablerie window (LSJ 20091217): his ready vampire gains
 /// nothing.
 #[test]
 fn mictlantecuhtli_feeds_nobody_after_an_unsuccessful_diablerie() {
@@ -10728,7 +10726,7 @@ fn themistocles_burns_a_location_for_one_blood() {
     }
 }
 
-/// Themistocles' 1 blood on a fizzle (rules-qa 117.1): the location gone
+/// Themistocles' 1 blood on a fizzle (ANK 20210124): the location gone
 /// by resolution (cause 1/), "the action is not paid": his 4 blood kept;
 /// his blood gone by resolution (cause 3/), he "must pay as much as
 /// possible, and the action fizzles": nothing to pay, the location stays.
@@ -10766,10 +10764,10 @@ fn themistocles_fizzles_unpaid_on_a_gone_location_and_short_on_blood() {
 /// Talbot: "You can discard a master card to have Talbot attempt to enter
 /// combat with a minion as a +1 stealth Ⓓ action." The discard is the
 /// action's cost, paid as it resolves (rules-digest D20: "An action's costs
-/// are paid as it resolves, never at announcement"; rules-qa 59.1): the
+/// are paid as it resolves, never at announcement"; spec §3.1.1): the
 /// master still in hand during the action, discarded at resolution and the
 /// combat entered; blocked, the card kept; the master gone by resolution,
-/// the action fizzles, no combat (rules-qa 117.1). No master in hand: not
+/// the action fizzles, no combat (ANK 20210124). No master in hand: not
 /// offered.
 #[test]
 fn talbot_discards_a_master_to_enter_combat() {
@@ -11066,7 +11064,7 @@ fn tryphosa_taxes_and_hides_every_malkavian_bleed() {
 }
 
 /// Tryphosa: an action's added cost is "payable … as the action is
-/// announced (not offered otherwise)" (rules-qa 42.1): seat 0's Malkavian
+/// announced (not offered otherwise)" (spec §1.7): seat 0's Malkavian
 /// with 1 blood is offered Govern the Unaligned [dom] (1 blood), not once
 /// Tryphosa's +1 makes it 2.
 #[test]
@@ -11101,12 +11099,12 @@ fn tryphosa_bars_a_bleed_its_malkavian_cannot_pay() {
     }
 }
 
-/// Tryphosa's added blood is the bleed's cost (rules-qa 117.4: "the
-/// surcharges on an action are its cost"; on cause 3/ "they are paid first
-/// (42.6), each as far as it goes, then the action's own cost likewise"):
-/// the Malkavian's blood gone by resolution, its plain bleed fizzles, seat
-/// 1 losing nothing; its Govern the Unaligned [dom] (1 blood) left with 1
-/// blood pays Tryphosa's 1, not the card's, and fizzles.
+/// Tryphosa's added blood is the bleed's cost (ANK 20210124: "the surcharges
+/// on an action are its cost"; on cause 3/ "they are paid first (ANK
+/// 20210124), each as far as it goes, then the action's own cost likewise"):
+/// the Malkavian's blood gone by resolution, its plain bleed fizzles, seat 1
+/// losing nothing; its Govern the Unaligned [dom] (1 blood) left with 1 blood
+/// pays Tryphosa's 1, not the card's, and fizzles.
 #[test]
 fn tryphosas_blood_is_paid_first_as_far_as_it_goes_on_a_fizzle() {
     for card in [false, true] {
@@ -11593,7 +11591,7 @@ fn vidal_meets_a_non_requirement_once() {
     never_offered_until(&mut e, SeatId(1), WindowLabel::MinionPhase, play(0, 0, v));
 }
 
-/// Inside an either/or requirement too (rules-qa 116.130): a primogen
+/// Inside an either/or requirement too (LSJ 20050128): a primogen
 /// Vidal plays Mozambique Allure ("a Laibon or non-titled vampire"), his
 /// player choosing Laibon or non-titled; non-titled chosen and spent, he
 /// becomes Laibon. A Camarilla primogen again, his crypt empty (Laibon
@@ -12417,7 +12415,7 @@ fn minor_boon_declined_lets_the_torpor_and_its_riders_land() {
 /// empty hunter, seat 1's empty blocker): their torpors land together
 /// once the last is declined, so under Tension in the Ranks, both
 /// Methuselahs at 1 pool, the acting one orders the burns (LSJ
-/// 20090208-2; rules-qa 116.58, 118.2).
+/// 20090208-2; RTR 19950509-2; LSJ 20090208-2).
 #[test]
 fn minor_boon_declined_twice_lands_the_torpors_together() {
     let mut e = game(3);

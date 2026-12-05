@@ -18,7 +18,7 @@ pub enum Step {
     DetermineRange,
     BeforeStrikes,
     ChooseStrike(usize),
-    /// Between strike choices (`Window::CombatStrikeAnnounced`; rules-qa 44.8).
+    /// Between strike choices (`Window::CombatStrikeAnnounced`; LSJ 19990217).
     BetweenStrikes,
     BeforeResolution,
     Prevent(usize),
@@ -31,8 +31,8 @@ pub enum Step {
         back: Option<usize>,
         with: Option<&'static str>,
     },
-    /// Split prevented points between strike and other damage (rules-qa
-    /// 29.3), then returns to `back`.
+    /// Split prevented points between strike and other damage
+    /// (spec §4.5.2), then returns to `back`.
     AllocateSource {
         side: usize,
         lo_a: u8,
@@ -87,7 +87,7 @@ pub struct CombatCtx {
     pub sides: [Side; 2],
     pub(crate) start_blood: [u8; 2],
     /// Living Methuselahs clockwise from acting at combat start; out-of-combat
-    /// prevention polls in this order (rules-qa 29.1).
+    /// prevention polls in this order (ANK 20181101).
     pub ring: Vec<SeatId>,
     /// Combatants as combat began (acting first) before order overrides.
     pub natural: [MinionId; 2],
@@ -144,7 +144,7 @@ pub struct CombatCtx {
     /// Environmental weather entries: `(round_played, escalates)`.
     pub weather: Vec<(u8, bool)>,
     /// Round weather was dealt/staged; `weather_staged` holds unpreventable
-    /// amount deferred past pre-range prevention (rules-qa 78.32).
+    /// amount deferred past pre-range prevention (ANK 20170930).
     pub weather_round: u8,
     pub prev_close: bool,
     pub weather_staged: u8,
@@ -192,7 +192,7 @@ pub struct CombatCtx {
     /// The contracts on its minions as it began: (host, card, chosen).
     pub contracts: Vec<(MinionId, CardId, Vec<MinionId>)>,
     /// Combat begun by a Ⓓ action at resolution (spec §4.1.2); after-combat
-    /// leads to after-resolution (rules-qa 17.3).
+    /// leads to after-resolution (spec §3.7.5).
     pub at_resolution: bool,
     /// Combat begun after resolution; returns to after-resolution on close.
     pub after_resolution: bool,
@@ -213,7 +213,7 @@ pub struct CombatCtx {
     pub after_combat_blood: Vec<(MinionId, u8, Source)>,
     pub torpor_after_combat: Vec<MinionId>,
     /// Post-combat gain if ready: `(minion, n, excess_over_lost, source)`;
-    /// kept across continued rounds, lost on new combat (rules-qa 65.1).
+    /// kept across continued rounds, lost on new combat (RTR 20020501).
     pub after_combat_gain: Vec<(MinionId, u8, bool, Source)>,
     /// Weapons to burn (`false`) or shuffle (`true`) at combat end, even if
     /// another combat queues (LSJ 20020313).
@@ -240,7 +240,7 @@ pub struct CombatCtx {
     pub landed: Vec<Landed>,
     pub diablerie: Option<(MinionId, MinionId)>,
     /// Combat diablerie awaiting its blood hunt, suspending combat
-    /// (rules-qa 113.10).
+    /// (ANK 20210424).
     pub diablerized: Option<(MinionId, MinionId)>,
     pub one_ready_burn: Option<(u8, Source)>,
     pub one_ready_gains: Option<(u8, Source)>,
@@ -272,7 +272,7 @@ pub struct CombatCtx {
     /// Next round's range; first setter wins (PIB 20120214).
     pub next_round_range: Option<Range>,
     pub burn_allies_at_end: Vec<MinionId>,
-    /// Actual blocker if this combat began from a block (rules-qa 122.74).
+    /// Actual blocker if this combat began from a block.
     pub blocker: Option<MinionId>,
     pub press_step_prevention: bool,
     /// `(seat, locked_brothers, last_asked_round)` for combatant swaps.
@@ -298,7 +298,7 @@ pub struct CombatCtx {
 
 /// A combat window's order: the acting Methuselah, the defending one,
 /// then the others clockwise (rulebook "Combat": the impulse goes on to
-/// every Methuselah; rules-qa 87.28).
+/// every Methuselah; LSJ 20081016).
 pub(super) fn poll(sides: &[Side; 2], ring: &[SeatId]) -> Vec<SeatId> {
     let mut order = vec![sides[0].seat];
     for &s in std::iter::once(&sides[1].seat).chain(ring) {
@@ -340,7 +340,7 @@ impl CombatCtx {
 
     /// The combat continues or another follows it: what it would do after
     /// combat is lost (RTR 20020501; ANK 20250613), the gains kept through a
-    /// continued round, lost to a `new_combat` (rules-qa 65.1).
+    /// continued round, lost to a `new_combat`.
     pub(super) fn lose_after_combat_effects(&mut self, new_combat: bool) {
         self.after_combat.clear();
         self.after_combat_damage.clear();
@@ -395,7 +395,7 @@ impl CombatCtx {
     }
 
     /// The minion treated as acting for `a` in this combat: `sides[0]` if
-    /// `a.acting` is in `natural`, else `a.acting` (rules-qa 106.11).
+    /// `a.acting` is in `natural`, else `a.acting` (ANK 20180913-2).
     pub fn acting_in(&self, a: &crate::actions::ActionCtx) -> MinionId {
         if self.natural.contains(&a.acting) {
             self.sides[0].minion
@@ -821,8 +821,7 @@ impl CombatCtx {
                 };
                 return self.strike_hit_past(st, action, i, damage, strength, past_immunity);
             }
-            // Read live at resolution; cap applies before extra-damage-taken
-            // (rules-qa 113.135).
+            // Read live at resolution; cap applies before extra-damage-taken.
             StrikeKind::CapacityGap { minus, cap } => {
                 let seat = st.minions[s.minion.index()].owner;
                 let mine = st.capacity_by(s.minion, seat).unwrap_or(0);
@@ -898,8 +897,7 @@ impl CombatCtx {
         Some(hit)
     }
 
-    /// Striker's area damage before target-specific reductions (rules-qa
-    /// 113.87).
+    /// Striker's area damage before target-specific reductions.
     pub(super) fn area_damage(&self, st: &GameState, i: usize, n: u8) -> u8 {
         let s = &self.sides[i];
         let ctx = crate::state::PrintedCtx {
@@ -922,7 +920,7 @@ impl CombatCtx {
     }
 
     /// Discipline tags required by side `i`'s strike: in-play source's played
-    /// mode (LSJ 20081120-2), else strike card's played mode (rules-qa 38.4).
+    /// mode (LSJ 20081120-2), else strike card's played mode (spec §1.12.2).
     pub(crate) fn strike_tags(&self, st: &GameState, i: usize) -> &'static [&'static str] {
         let s = &self.sides[i];
         if let Some(w) = s.strike_source {
@@ -1028,7 +1026,7 @@ impl CombatCtx {
 
     /// Play windows open at the current step: untimed cards before the
     /// resolution they affect (rules-qa 2.2); additional strikes after each
-    /// pair, both combatants ready (rules-qa 47.2, 48.2).
+    /// pair, both combatants ready (spec §4.3.5).
     pub(crate) fn windows(&self) -> Vec<Window> {
         match self.step {
             Step::BeforeRange => vec![Window::CombatBeforeRange, Window::CombatUntimed],
@@ -1310,7 +1308,7 @@ impl CombatCtx {
                     && !self.strikes_barred(st, side)
                     && (!self.hand_only(side) || matches!(k, StrikeKind::Hand { .. }))
             }
-            // The weapon's strike is not a hand strike (rules-qa 55.8).
+            // The weapon's strike is not a hand strike (LSJ 20080409).
             Effect::CommittedWeaponStrikePlus(_) if self.step == Step::DetermineRange => {
                 self.last_maneuver != Some(side)
                     && self.may_maneuver(st, side)
@@ -1331,7 +1329,7 @@ impl CombatCtx {
                     && !self.end_press_barred(st, side)
             }
             // Only one pending additional-strike grant at a time; next may be
-            // played after the prior pair resolves (rules-qa 48.2).
+            // played after the prior pair resolves (spec §4.3.5).
             Effect::AdditionalStrikes { limited: true, .. }
             | Effect::AdditionalStrikeWithStrength { limited: true, .. }
             | Effect::AdditionalStrikeWithUsedWeapon
@@ -1404,7 +1402,7 @@ pub(crate) fn going_to_torpor(st: &crate::state::GameState, c: &CombatCtx, i: us
 }
 
 /// True if pending hand-strike damage sends side `i` down at landing,
-/// opening its going-to-torpor step (owner, rules-qa 124.26).
+/// opening its going-to-torpor step (owner).
 fn basilisk_sends(c: &CombatCtx, i: usize) -> bool {
     let (s, o) = (&c.sides[i], &c.sides[1 - i]);
     o.hand_struck
@@ -1668,7 +1666,7 @@ impl CombatCtx {
     }
 
     /// A prevention of `n` (aggravated allowed) on side `i`: a partial
-    /// cover of mixed damage is the preventer's allocation (rules-qa 4.2).
+    /// cover of mixed damage is the preventer's allocation (spec §4.5.2).
     pub(super) fn prevent(&mut self, i: usize, n: u8) {
         let (by, back) = (self.sides[i].seat, Some(i));
         self.prevent_by(i, n, by, back);
@@ -1692,7 +1690,7 @@ impl CombatCtx {
     }
 
     /// Attribute prevented points to strike damage or ask `AllocateSource` if
-    /// ambiguous (`non_gun` excludes gun points; rules-qa 29.3).
+    /// ambiguous (`non_gun` excludes gun points; spec §4.5.2).
     pub(super) fn settle_source(
         &mut self,
         i: usize,

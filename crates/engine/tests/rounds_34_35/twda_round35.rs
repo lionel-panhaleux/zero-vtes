@@ -124,7 +124,7 @@ fn directed_at(e: &mut Engine, choice: Choice) -> Option<SeatId> {
 // ---- Master cards -----------------------------------------------------------
 
 /// Touch of Clarity cancels "a non-combat card", the type as played
-/// (rules-digest D18, rules-qa 127.12): Force of Personality [PRE], a
+/// (rules-digest D18): Force of Personality [PRE], a
 /// combat and action modifier card, played as the bleed is announced is
 /// canceled; the canceler locks.
 #[test]
@@ -260,7 +260,7 @@ fn grand_temple_of_set_banks_pool_then_steals_a_younger_vampire() {
 }
 
 /// Grand Temple of Set: "Any vampire can burn this card as a Ⓓ action":
-/// another Methuselah's, directed at its controller (rules-qa 6.8); the
+/// another Methuselah's, directed at its controller (rules-qa 20.1); the
 /// card burns.
 #[test]
 fn grand_temple_of_set_is_burned_by_a_vampire() {
@@ -427,7 +427,7 @@ fn the_mausoleum_venice_is_not_used_in_a_blood_hunt() {
 /// fewer blood": any Methuselah's Ministry, not another clan; "Any minion
 /// can burn this card as a Ⓓ action that inflicts 1 unpreventable
 /// environmental damage on acting vampires": the burner takes 1, the card
-/// burned (rules-qa 84.25).
+/// burned (PIB 20150924-2).
 #[test]
 fn the_path_of_typhon_discounts_serpentis_and_bites_its_burner() {
     let mut e = game(2);
@@ -449,7 +449,7 @@ fn the_path_of_typhon_discounts_serpentis_and_bites_its_burner() {
 /// Powerbase: Rome: "You can use a master phase action to add 1 counter to
 /// this card": the action spent; "Any Giovanni you control can move up to
 /// 2 blood from themselves to this card as a +1 stealth action": the
-/// amount chosen as it resolves, 0 to 2 (rules-qa 111.13); "Lock and burn
+/// amount chosen as it resolves, 0 to 2; "Lock and burn
 /// X counters from this card during the polling step of a political
 /// action to get +X votes".
 #[test]
@@ -516,7 +516,7 @@ fn powerbase_rome_two_actions_are_not_cross_restrictive() {
 
 /// Powerbase: Madrid: "Vampires controlled by other Methuselahs can burn
 /// all the counters from this card as a Ⓓ action": directed at its
-/// controller (rules-qa 6.8), not the acting Methuselah's prey or
+/// controller (rules-qa 20.1), not the acting Methuselah's prey or
 /// predator only.
 #[test]
 fn powerbase_madrid_counter_burn_is_directed_at_its_controller() {
@@ -1013,7 +1013,7 @@ fn card_in_play(e: &Engine, name: &str) -> Option<CardId> {
 
 /// Akhenaten: "Akhenaten can burn himself to burn a Ministry controlled by
 /// your prey as a Ⓓ action": both burned as it succeeds, he shuffled into
-/// his owner's library; blocked, neither (rules-qa 55.4).
+/// his owner's library; blocked, neither (spec §1.7).
 #[test]
 fn akhenaten_burns_himself_and_a_ministry_of_the_prey() {
     for blocked in [false, true] {
@@ -1143,7 +1143,7 @@ fn amam_may_gain_a_life_when_his_opponent_burns() {
 /// counters." Raven Spy, named as announced, enters at its inferior
 /// version, 1 life (LSJ 20080116), its vampire +1 intercept; after three of
 /// its controller's unlock phases it is removed from the game, Ambrosius
-/// gone too (rules-qa 74.2).
+/// gone too (spec §2.5.3).
 /// Ledger: "Cards requiring a discipline come in play at the inferior
 /// version" [RBK equip] [RBK recruit-ally] [RBK employ-retainer].
 #[test]
@@ -1896,7 +1896,7 @@ fn zombie_burns_itself_for_two_blood() {
 }
 
 /// Ashur-uballit: "Zombies … you employ get +1 starting life": a Zombie
-/// retainer employed comes in with 3 (rules-qa 125.49, corrected).
+/// retainer employed comes in with 3 (LSJ 20011022, corrected).
 #[test]
 fn ashur_uballit_gives_an_employed_zombie_retainer_a_life() {
     let mut e = game(2);
@@ -2246,7 +2246,7 @@ fn reality_twice_leaves_its_vampire_no_action() {
 
 /// Reality [CHI]: "Move a locked younger vampire to the uncontrolled
 /// region"; its target unlocked by resolution, the action fizzles, nothing
-/// paid (rules-qa 117.1).
+/// paid.
 /// Ledger: [ANK 20210124] [LSJ 20070411] [LSJ 20090514].
 #[test]
 fn reality_superior_banishes_a_locked_younger_vampire_or_fizzles() {
@@ -2266,7 +2266,7 @@ fn reality_superior_banishes_a_locked_younger_vampire_or_fizzles() {
         }
         until(&mut e, SeatId(0), WindowLabel::MinionPhase);
         assert_eq!(e.state.minions[z.index()].in_play, unlock, "{unlock}");
-        // A fizzle pays nothing (rules-qa 17.4, 117.1).
+        // A fizzle pays nothing (ANK 20210124; rules-qa 17.4).
         assert_eq!(blood(&e, a), if unlock { 6 } else { 3 });
     }
 }
@@ -3016,7 +3016,7 @@ fn gael_pilet_sums_then_caps_with_nightshades() {
 }
 
 /// Gillespi Giovanni: "+1 bleed against a Methuselah who controls a ready
-/// Camarilla vampire", read live (rules-qa 109.37).
+/// Camarilla vampire", read live.
 #[test]
 fn gillespi_bleeds_harder_at_camarilla_holders() {
     let mut e = game(2);
@@ -3081,7 +3081,7 @@ fn gisela_burns_an_uncontrolled_vampire_for_its_blood() {
 /// Gisela Harden: "Gisela can burn an uncontrolled vamp with 0 blood on it
 /// for free" (LSJ 20040608); the blood grown past hers by resolution, the
 /// cost unpayable: she pays what she can, her 1 blood, and the action
-/// fizzles, nothing burned (rules-qa 3.6, 117.1, 122.177).
+/// fizzles, nothing burned (ANK 20210124).
 #[test]
 fn gisela_burns_an_empty_one_free_and_fizzles_when_the_blood_grew() {
     for grown in [false, true] {
@@ -3249,10 +3249,10 @@ fn blanche_hill_may_unlock_after_a_successful_hunt() {
     assert!(e.state.minions[b.index()].locked, "once each turn");
 }
 
-/// Blanche Hill: the first hunt's unlock declined, then unlocked another
-/// way and hunting again under Vampiric Disease ("cannot gain blood by
-/// hunting"): no successful hunt (rules-qa 59.4, 89.26), her unlock not
-/// offered again for it.
+/// Blanche Hill: the first hunt's unlock declined, then unlocked another way
+/// and hunting again under Vampiric Disease ("cannot gain blood by hunting"):
+/// no successful hunt (LSJ 20010809-1; rules-qa 89.1), her unlock not offered
+/// again for it.
 #[test]
 fn blanche_hill_no_unlock_after_a_second_hunt_gaining_nothing() {
     let mut e = game(2);

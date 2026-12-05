@@ -912,7 +912,7 @@ fn kindred_society_games_pays_a_blood_to_unlock() {
 }
 
 /// Kindred Society Games on a vampire already unlocked at its controller's
-/// unlock phase (rules-qa 126.106): the 1-blood payment is offered, a legal
+/// unlock phase (spec §5.2.2): the 1-blood payment is offered, a legal
 /// no-op on the lock that keeps the card from moving (D14); paid, the card
 /// stays, the blood gone.
 #[test]
@@ -958,7 +958,7 @@ fn kindred_society_games_moves_to_a_younger_locked_vampire_when_unpaid() {
 }
 
 /// Kindred Society Games, two copies: each its own unlock (2 blood); one
-/// paid, the other moved on: the vampire unlocks (rules-qa 126.105).
+/// paid, the other moved on: the vampire unlocks.
 /// [RTR 19951017]
 #[test]
 fn kindred_society_games_two_copies_cost_two_blood() {
@@ -1051,8 +1051,8 @@ fn last_stand_ends_the_turn_after_the_action() {
     }
 }
 
-/// Last Stand: the cut turn's minion phase ends, its end effects run
-/// (rules-qa 126.110): Tupdog burns after it (LSJ 20090731), two Thirsts
+/// Last Stand: the cut turn's minion phase ends, its end effects run:
+/// Tupdog burns after it (LSJ 20090731), two Thirsts
 /// burn 1 blood from a capacity-1 vampire that did not hunt. [LSJ 20090731]
 #[test]
 fn last_stand_ends_the_minion_phase() {
@@ -2069,7 +2069,7 @@ fn memorys_fading_glimpse_sends_a_prey_crypt_card_to_the_bottom_and_its_blood_to
 }
 
 /// Memory's Fading Glimpse [OBF] with its prey ousted before it resolves:
-/// "your prey" is read as it resolves (rules-qa 124.42, 121.120) and the
+/// "your prey" is read as it resolves (rules-qa 124.42) and the
 /// card was named as played (D1): the named card is in no prey's region,
 /// the action has no effect. Seat 1 (1 pool) attempts to block and is
 /// ousted by its own Direct Intervention on the actor's Cloak the
@@ -2234,7 +2234,7 @@ fn resilient_mind_leaves_a_hand_strike_landing() {
 }
 
 /// Resilient Mind on a retainer card: "an action … card" is every action
-/// card type (rules-qa 60.4), offered on any such play (LSJ 20031125): as
+/// card type (spec §1.4), offered on any such play (LSJ 20031125): as
 /// another Methuselah's vampire employs Hatch the Viper [pro][ser], its use is
 /// offered (a legal no-op).
 #[test]
@@ -2766,10 +2766,10 @@ fn reversal_of_fortunes_turns_play_to_the_right() {
     assert_eq!(e.state.turn, 6);
 }
 
-/// Reversal of Fortunes reverses the turn sequence only (rules-qa
-/// 126.162): with the order reversed, seat 0's hunt is offered to its prey's
-/// block (seat 1) before its predator's (seat 3), as clockwise; its bleed
-/// ousting seat 1, Life Boon is asked of seat 2 before seat 3.
+/// Reversal of Fortunes reverses the turn sequence only: with the order
+/// reversed, seat 0's hunt is offered to its prey's block (seat 1) before its
+/// predator's (seat 3), as clockwise; its bleed ousting seat 1, Life Boon is
+/// asked of seat 2 before seat 3.
 #[test]
 fn reversal_of_fortunes_keeps_impulse_clockwise() {
     let mut e = game(4);

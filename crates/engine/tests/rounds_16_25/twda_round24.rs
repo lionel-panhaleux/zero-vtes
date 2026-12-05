@@ -1,7 +1,7 @@
-//! Round 24 (`ADDED_BATCHES`, slice 16aj): Lost Kindred, Twilight
-//! Rebellion and Sword of Caine completed (owner, 2026-10-30: set by set,
-//! promos skipped). Readings in rules-qa Batch 107. Windows with a single
-//! option are elided, so the scripts only stop where a real decision exists.
+//! Round 24 (`ADDED_BATCHES`, slice 16aj): Lost Kindred, Twilight Rebellion
+//! and Sword of Caine completed (owner, 2026-10-30: set by set, promos
+//! skipped). Windows with a single option are elided, so the
+//! scripts only stop where a real decision exists.
 
 use zvtes::cards::{AbilitySource, Stat, Target};
 use zvtes::crypt::{Sect, Title, CRYPT};
@@ -716,7 +716,7 @@ fn drop_point_network_searches_a_minion_card() {
     }
     let ghoul = find_library("Saatet-ta");
     // Filler around it: the hand drawn up never reaches it, the search
-    // needs a library (rules-qa 78.20).
+    // needs a library (LSJ 20011022).
     let filler = find_library("Conditioning");
     e.state.seats[0].library.extend([filler; 20]);
     e.state.seats[0].library.extend([ghoul]);
@@ -2070,13 +2070,13 @@ fn the_worlds_a_canvas_burns_uncontrolled_blood() {
     e.add_minion(SeatId(1), clan("Ventrue", 0), 4, false);
     e.add_minion(SeatId(1), clan("Ventrue", 1), 4, false);
     hand(&mut e, 0, &["World's a Canvas, The"]);
-    // Not offered when prey has no uncontrolled cards (D1, rules-qa 130.1).
+    // Not offered when prey has no uncontrolled cards (D1, LSJ 20040728).
     let req = request(&mut e);
     assert!(
         !req.options.contains(&play_at(0, 0, Some(a), Target::None)),
         "not offered with empty prey uncontrolled region"
     );
-    // Slot chosen at declaration (Terms::PreySlot; D1, rules-qa 130.1).
+    // Slot chosen at declaration (Terms::PreySlot; D1, LSJ 20040728).
     let mut e2 = game(2);
     let a = e2.add_minion(SeatId(0), anarch(&["dom"], 0), 4, false);
     e2.add_minion(SeatId(0), clan("Brujah", 0), 4, false);
@@ -4534,10 +4534,10 @@ fn a_deferred_replacement_capuchin_takes_brings_no_extra_draw() {
     assert_eq!(extra_draw(&mut e), None, "no draw, no extra one");
 }
 
-/// Liquefy [VIC]'s diablerie is its strike's (owner, 2026-11-11: rules-qa
-/// 107.30, 113.10): made as the strike resolves, its blood hunt held in the
-/// combat, suspended; the victim gone, no new round, the combat ends as when
-/// a combatant leaves, Marie-Pierre's join then offered (a combat of her
+/// Liquefy [VIC]'s diablerie is its strike's (owner, 2026-11-11: ANK 20210424;
+/// rules-qa 113.155): made as the strike resolves, its blood hunt held in the
+/// combat, suspended; the victim gone, no new round, the combat ends as when a
+/// combatant leaves, Marie-Pierre's join then offered (a combat of her
 /// Samedi's), the action blocked.
 #[test]
 fn liquefy_diablerie_and_blood_hunt_inside_the_combat() {
@@ -4853,7 +4853,7 @@ fn final_loosening_gives_nothing_to_a_vampire_gone() {
 }
 
 /// Grey Thorne's offers run from the active Methuselah clockwise: its own
-/// Methuselah on their turn, before an earlier seat (rules-qa 107.25).
+/// Methuselah on their turn, before an earlier seat (ANK 20180731-1).
 #[test]
 fn grey_thorne_asks_from_the_active_methuselah() {
     let mut e = game(2);

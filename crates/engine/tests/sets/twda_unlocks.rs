@@ -1,7 +1,7 @@
 //! Legacy cards for TWDA decks (`ADDED_BATCHES`, from the eighth batch on):
-//! the staples gating the most archetypes and the cheapest unlocks
-//! (slice 16j). Readings in rules-qa Batch 57. Windows with a single option
-//! are elided, so the scripts only stop where a real decision exists.
+//! the staples gating the most archetypes and the cheapest unlocks (slice
+//! 16j). Windows with a single option are elided, so the scripts only stop
+//! where a real decision exists.
 
 use zvtes::cards::{self, AbilitySource, Effect, Layer, Scope, Target};
 use zvtes::crypt::{Sect, Title, CRYPT};
@@ -507,7 +507,7 @@ fn dragonbound_burns_pool_for_each_vampire_in_torpor() {
     assert_eq!(pool(&e)[0], 10 - 2);
 }
 
-// Dragonbound (owner, 2026-10-09: rules-qa 57.5): played during a discard
+// Dragonbound (owner, 2026-10-09: spec §1.1.2): played during a discard
 // phase, it applies in that same phase, ordered among its mandatory
 // effects — seat 0 plays it with two vampires in torpor and burns 2 pool
 // before passing.
@@ -1405,7 +1405,7 @@ fn mask_of_a_thousand_faces_takes_over_a_blocked_action() {
 // Mask of a Thousand Faces [RTR 20041202] "nor if any effect (modifier,
 // reaction, Aching Beauty, inherent stealth), has been played on this
 // action that could not have been played if the masking minion were the
-// acting minion" (rules-qa 58.13 superseded, owner 2026-11-11): Jost
+// acting minion" (spec §3.5.2 superseded, owner 2026-11-11): Jost
 // Werner's bleed ("Sabbat: +1 stealth") blocked, no Mask.
 #[test]
 fn mask_of_a_thousand_faces_is_barred_by_inherent_stealth() {
@@ -1936,7 +1936,7 @@ fn aksinya_daclau_redirects_a_bleed_once_each_turn() {
     assert_eq!(pool(&e)[1], 10);
     assert_eq!(pool(&e)[2], 9);
     assert_eq!(e.state.seats[1].ash, vec![find_library("Auspex")]);
-    // Replaced at once (owner, 2026-10-09: rules-qa 59.16).
+    // Replaced at once (owner, 2026-10-09: spec §1.9.1).
     assert_eq!(e.state.seats[1].hand.len(), 2);
     pick(&mut e, bleed(b));
     never_offered_until(&mut e, SeatId(0), WindowLabel::MinionPhase, redirect);
@@ -2058,7 +2058,7 @@ fn karl_schrekt_meets_a_justicar_requirement_after_the_fall() {
 // that "requires a titled camarilla Vampire" (e.g. Camarilla's Iron
 // Fist)": made Anarch, Karl is not offered Iron Fist, which Tara is; he is
 // still offered Parity Shift, whose list ("a prince or justicar") names a
-// justicar (rules-qa 59.14).
+// justicar (ANK 20250410).
 #[test]
 fn karl_schrekt_no_longer_camarilla_cannot_call_camarillas_iron_fist() {
     // Four seats: Iron Fist's terms need two Methuselahs besides the
@@ -2303,7 +2303,7 @@ fn justicar_retribution_burns_the_big_bleeders() {
     let mut e = game(2);
     let tara = e.add_minion(SeatId(0), find_card("Tara"), 4, false);
     let b = e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
-    // In torpor, she still burns (owner, 2026-10-09: rules-qa 59.9).
+    // In torpor, she still burns (owner, 2026-10-09: spec §5.3.2).
     let stanislava = e.add_minion(SeatId(1), find_card("Stanislava"), 4, true);
     let z = e.add_minion(SeatId(1), plain("Ventrue", 0), 4, false);
     e.state.minions[z.index()].locked = true;
@@ -2317,7 +2317,7 @@ fn justicar_retribution_burns_the_big_bleeders() {
         .all(|m| e.state.minions[m.index()].in_play));
 }
 
-// rules-qa 118.2: Justicar Retribution burns two Methuselahs' vampires at
+// LSJ 20090208-2: Justicar Retribution burns two Methuselahs' vampires at
 // once under Tension in the Ranks, each at their last pool: its caller
 // sets the order of their burns.
 #[test]
@@ -2828,7 +2828,7 @@ fn juliet_parr_widens_the_hand_after_her_referendum() {
 
 // Mistress Fanchon: "can search your library for a minion card, reveal it,
 // and move it to your hand as a +1 stealth action": any card but a master
-// or an event (owner, 2026-10-09: rules-qa 60.3).
+// or an event (owner, 2026-10-09: spec §1.4).
 #[test]
 fn mistress_fanchon_searches_for_a_minion_card() {
     let mut e = game(2);
@@ -2886,7 +2886,7 @@ fn the_beast_plays_no_action_card_nor_equips() {
 }
 
 // Lord Tremere: "During your minion phase, you can lock or unlock another
-// ready Tremere or Tremere antitribu" — once in it (rules-qa 58.7, 60.6):
+// ready Tremere or Tremere antitribu" — once in it (rules-qa 6.6):
 // Mistress Fanchon locked, no second use that phase nor after it.
 #[test]
 fn lord_tremere_locks_and_unlocks_another_tremere() {
@@ -2906,7 +2906,7 @@ fn lord_tremere_locks_and_unlocks_another_tremere() {
 
 // Nergal [ANK 20180719-4] [LSJ 20091021-2]: "Once each turn, Nergal can
 // reduce the cost of a card he plays by 1 blood" — his choice of card
-// (owner, 2026-10-09: rules-qa 60.7): taken on his first Aire of Elation,
+// (owner, 2026-10-09: spec §1.7.3): taken on his first Aire of Elation,
 // which costs nothing; the second that turn costs its 1 blood, no offer.
 #[test]
 fn nergal_takes_a_blood_off_once_each_turn() {
@@ -3059,7 +3059,7 @@ fn street_cred_feeds_a_younger_uncontrolled_vampire() {
 
 // Street Cred against a minion the round burned: its condition is what this
 // vampire inflicted, its target its own uncontrolled vampire; still offered
-// (rules-qa 75.2, as Taste of Vitae, LSJ 20031201-2), the round ended early
+// (as Taste of Vitae, LSJ 20031201-2), the round ended early
 // [RTR 20030519].
 #[test]
 fn street_cred_is_played_when_the_opposing_minion_burned() {
@@ -3393,11 +3393,10 @@ fn the_soul_gem_brings_a_younger_vampire_out() {
 }
 
 // The Erciyes Fragments: "Lock this card to move a library card from your
-// prey's ash heap to this card ... You may play the card from the
-// Fragments as if playing it from your hand ... When that card is burned,
-// remove it from the game instead": a Bum's Rush taken from seat 1's ash
-// heap, played by seat 0's vampire, ends removed from the game — its
-// owner's (rules-qa 60.19) — [LSJ
+// prey's ash heap to this card... You may play the card from the Fragments as
+// if playing it from your hand... When that card is burned, remove it from
+// the game instead": a Bum's Rush taken from seat 1's ash heap, played by seat
+// 0's vampire, ends removed from the game — its owner's (LSJ 20050322) — [LSJ
 // 20081126] not replaced.
 #[test]
 fn the_erciyes_fragments_play_a_card_from_the_preys_ash_heap() {
@@ -3424,7 +3423,7 @@ fn the_erciyes_fragments_play_a_card_from_the_preys_ash_heap() {
     pick(&mut e, play);
     until(&mut e, SeatId(0), WindowLabel::MinionPhase);
     assert!(e.state.cards[frag.index()].stored.is_empty());
-    // Its owner's removed cards (owner, 2026-10-09: rules-qa 60.19).
+    // Its owner's removed cards (owner, 2026-10-09: LSJ 20050322).
     assert_eq!(e.state.seats[1].removed, vec![rush]);
     assert!(e.state.seats[0].removed.is_empty());
     assert!(!e.state.seats[0].ash.contains(&rush));
@@ -3433,7 +3432,7 @@ fn the_erciyes_fragments_play_a_card_from_the_preys_ash_heap() {
 
 // The Erciyes Fragments' card belongs to the prey: its controller ousted,
 // the card on it goes to its owner's ash heap, as a card on a removed
-// minion does (owner, 2026-09-06; rules-qa 67.1) — not lost; [LSJ
+// minion does (owner, 2026-09-06; spec §6.5.2) — not lost; [LSJ
 // 20021128] "If it leaves play, the card on it is burned".
 #[test]
 fn the_erciyes_fragments_card_returns_to_its_owner_when_its_controller_is_ousted() {
@@ -3473,7 +3472,7 @@ fn call_the_great_beast_rises_at_eleven_counters() {
     assert_eq!(e.state.cards[beast.index()].host, Some(n));
     assert_eq!(e.state.cards[beast.index()].counters, 10);
     e.state.minions[n.index()].locked = false;
-    // The 11th counter's action (rules-qa Batch 124).
+    // The 11th counter's action.
     pick(&mut e, use_at(beast, 1, Some(n), Target::None));
     for _ in 0..3 {
         let req = to_window(&mut e, SeatId(0), WindowLabel::ResolutionChoice);
@@ -3822,7 +3821,7 @@ fn the_capuchin_hand_stays_at_nine_through_a_play() {
     assert_eq!(e.state.seats[0].library.len(), 9, "one replacement");
 }
 
-// ---- Unleash Hell's Fury against later plays (rules-qa Batch 93) -----------
+// ---- Unleash Hell's Fury against later plays -----------
 
 /// Seat `seat`'s Unleash Hell's Fury in play, with its token out of play
 /// until it attempts to block: the card and the token.
@@ -3860,7 +3859,7 @@ fn fury_game(actor: u16) -> (Engine, CardId, MinionId, MinionId) {
 // prevent future block attempts by the same minion (e.g. Elder
 // Impersonation) affect Unleash Hell's Fury normally": its attempt fails,
 // no damage, the card stays, the token out of play and never offered again
-// this action (rules-qa 93.1).
+// this action (LSJ 20100210).
 #[test]
 fn elder_impersonation_fails_the_furys_attempt_for_good() {
     let (mut e, card, token, z) = fury_game(vampire_with("OBF", 0));
@@ -3903,8 +3902,8 @@ fn fury_fails(locked: bool) -> (Engine, CardId, MinionId) {
 // Fury is not locked if Faceless Night was played. Also, it can attempt to
 // block even if locked": a locked Fury attempts, fails against stealth 3
 // (Faceless Night [OBF], Elder Impersonation and Cloak the Gathering), and
-// the lock of Faceless Night does not reach the card (rules-qa 60.21: it is
-// never locked; 93.2).
+// the lock of Faceless Night does not reach the card (ANK 20220116: it is
+// never locked; LSJ 20100210).
 #[test]
 fn faceless_night_does_not_lock_the_fury() {
     let (e, card, z) = fury_fails(false);
@@ -3920,7 +3919,7 @@ fn faceless_night_does_not_lock_the_fury() {
 // Unleash Hell's Fury and KRCG News Radio [ANK 20211112-2] "Once it is
 // attempting to block, its intercept can be affected by other cards
 // normally": against stealth 3 the Fury (+2 intercept) blocks with the
-// Radio's +1 (rules-qa 93.3).
+// Radio's +1 (ANK 20211112-2).
 #[test]
 fn krcg_news_radio_raises_the_furys_intercept() {
     let (mut e, card, token, z) = fury_game(vampire_with("OBF", 0));
@@ -3952,7 +3951,7 @@ fn krcg_news_radio_raises_the_furys_intercept() {
 // Unleash Hell's Fury and Tension in the Ranks [ANK 20230317] "Is not a
 // minion when it burns (e.g. does not trigger Tension in the Ranks)": the
 // Fury burns, its controller keeps their pool; the bleeder sent to torpor
-// costs its own controller 1 (rules-qa 93.3).
+// costs its own controller 1 (ANK 20211112-2).
 #[test]
 fn the_fury_burning_is_no_minion_for_tension_in_the_ranks() {
     let (mut e, card, token, z) = fury_game(plain("Ventrue", 0));
@@ -4002,7 +4001,7 @@ fn short_attempt(fury: bool) -> (Engine, MinionId) {
 // "It is a Vampire with 0 blood while attempting to block. It cannot pay
 // blood costs to play cards (eg Elder Intervention)": short of the
 // stealth, the Fury is not offered the 1-blood reaction; a vampire short
-// alike is (rules-qa 93.3).
+// alike is (ANK 20211112-2).
 #[test]
 fn the_fury_cannot_pay_for_elder_intervention() {
     for fury in [true, false] {
@@ -4022,7 +4021,7 @@ fn the_fury_cannot_pay_for_elder_intervention() {
 // resolution", and [ANK 20210627] [ANK 20211207] [ANK 20220116] "effects
 // that trigger at the same moment (e.g. Mirror Walk) are still applied":
 // the bleed ends unbled, the bleeder takes the damage, the Fury burns
-// (rules-qa 93.4).
+// (ANK 20210627).
 #[test]
 fn mirror_walk_ends_the_action_the_fury_still_burns() {
     let (mut e, card, token, z) = fury_game(vampire_with("THA", 0));
@@ -4047,7 +4046,7 @@ fn mirror_walk_ends_the_action_the_fury_still_burns() {
 // "applied ... before any other card or effect can be used"; [ANK 20211207]
 // "So the Anarch takes 1 aggravated damage first. If they are in torpor,
 // they cannot continue the action": the Anarch's retainer is never offered;
-// against a vampire's block it is (rules-qa 93.5).
+// against a vampire's block it is (ANK 20220116).
 #[test]
 fn crypts_sons_cannot_answer_the_furys_block() {
     for fury in [true, false] {
@@ -4081,7 +4080,7 @@ fn crypts_sons_cannot_answer_the_furys_block() {
 // Unleash Hell's Fury [ANK 20210627] [ANK 20211207] [ANK 20220116] "Other
 // effects and modifiers can be played after (e.g. Change of Target)"; [ANK
 // 20220116] "Being wounded does not prevent from playing action modifiers"
-// (rules-qa 60.21 superseded, owner 2026-11-11). Once the damage is dealt
+// (ANK 20220116 superseded, owner 2026-11-11). Once the damage is dealt
 // and the card burned, the bleeder, in torpor, plays Change of Target: it
 // unlocks; no combat. [ANK 20211207] "If they are in torpor, they cannot
 // continue the action": not Horrific Countenance.
@@ -4108,7 +4107,7 @@ fn change_of_target_follows_the_furys_block() {
 // use the burn option if you meet the requirement, even if you already have
 // a copy of the card in play": Nergal in torpor, it is discarded at the
 // unlock phase; Nergal ready, with a Fury in play, it is not offered
-// (rules-qa 93.6).
+// (LSJ 20091203).
 #[test]
 fn the_furys_burn_option_reads_ready_infernal_vampires() {
     let mut e = game(2);
@@ -4138,7 +4137,7 @@ fn the_furys_burn_option_reads_ready_infernal_vampires() {
     );
 }
 
-// ---- A banished Great Beast (rules-qa Batch 93) -----------------------------
+// ---- A banished Great Beast -----------------------------
 
 /// Seat 1's Great Beast (9 blood, its card in play as its body) banished by
 /// Xaviar's Banishment (10 capacity, titled):
@@ -4170,7 +4169,7 @@ fn banished_beast() -> (Engine, MinionId, CardId) {
 // Call the Great Beast [RTR 19990712] "If moved to the uncontrolled region
 // (eg. by Banishment), it stays a vampire and can be influenced": its 9
 // blood kept as counters, influenced out it returns as it left — the same
-// Great Beast, its card with it (rules-qa 25.1, 93.7).
+// Great Beast, its card with it (spec §5.1.1; RTR 19990712).
 #[test]
 fn a_banished_great_beast_is_influenced_back() {
     let (mut e, beast, card) = banished_beast();
@@ -4191,7 +4190,7 @@ fn a_banished_great_beast_is_influenced_back() {
 // for any reason, it is burned instead": banished, then Kaymakli Nightmares
 // moves the uncontrolled crypt cards to the crypts — the Great Beast burns,
 // its card to its owner's ash heap, its blood to the pool, none drawn in
-// its place (rules-qa 93.7).
+// its place (RTR 19990712).
 #[test]
 fn kaymakli_nightmares_burns_a_banished_great_beast() {
     let (mut e, beast, _) = banished_beast();
@@ -4210,7 +4209,7 @@ fn kaymakli_nightmares_burns_a_banished_great_beast() {
     assert!(!e.state.minions[beast.index()].in_play);
 }
 
-// ---- I am Legion's cancels, The Erciyes Fragments (rules-qa Batch 93) -------
+// ---- I am Legion's cancels, The Erciyes Fragments -------
 
 /// Nergal (seat 0, [DAI][OBF]) bleeds with Cloak the Gathering's stealth;
 /// seat 1's `blocker` attempts and plays its hand's first card, a reaction
@@ -4238,7 +4237,7 @@ fn legion_game(blocker: u16, reactions: &[&str]) -> (Engine, MinionId, MinionId)
 // [RTR 20040501] "Cannot be used when a card is played to draw a card that
 // would cancel it 'as it is played'": as Eagle's Sight is played, its
 // player is a card short and seat 0's Fragments are not offered; canceled,
-// the card is replaced after (rules-qa 60.19, 93.8).
+// the card is replaced after (LSJ 20050322; LSJ 20061207).
 #[test]
 fn i_am_legions_cancel_comes_before_the_replacement_and_the_fragments() {
     let (mut e, n, _) = legion_game(vampire_with("aus", 0), &["Eagle's Sight"]);
@@ -4263,7 +4262,7 @@ fn i_am_legions_cancel_comes_before_the_replacement_and_the_fragments() {
 // I am Legion [LSJ 20080630] [LSJ 20011023] "If the canceled card had a 'do
 // not replace until' clause ..., that clause is canceled as well and the
 // card is replaced normally": Read the Winds canceled, its player draws at
-// once, not after the action (rules-qa 93.8).
+// once, not after the action (LSJ 20061207).
 #[test]
 fn i_am_legion_cancels_read_the_winds_replacement_clause() {
     let both = CRYPT
@@ -4297,8 +4296,8 @@ fn i_am_legion_cancels_read_the_winds_replacement_clause() {
 // I am Legion and The Erciyes Fragments [LSJ 20060106] "A card played 'as
 // if from hand' can be canceled 'as played'": seat 1 plays seat 0's Eagle's
 // Sight from its Fragments; I am Legion cancels it, and the card, burned,
-// is removed from the game — to its owner's removed cards (rules-qa
-// 60.19, 93.8).
+// is removed from the game — to its owner's removed cards
+// (LSJ 20050322; LSJ 20061207).
 #[test]
 fn i_am_legion_cancels_a_card_played_from_the_fragments() {
     let mut e = game(2);
@@ -4324,7 +4323,7 @@ fn i_am_legion_cancels_a_card_played_from_the_fragments() {
 
 // The Erciyes Fragments [ANK 20200616] "Can be used during an action, when
 // the controller has the opportunity to play an effect": in seat 1's bleed
-// of seat 0, seat 0 locks them as it is announced (rules-qa 60.19, 93.10).
+// of seat 0, seat 0 locks them as it is announced (LSJ 20050322; LSJ 20050118).
 #[test]
 fn the_erciyes_fragments_lock_during_an_action() {
     let mut e = game(2);
@@ -4343,14 +4342,14 @@ fn the_erciyes_fragments_lock_during_an_action() {
     assert_eq!(e.state.cards[frag.index()].stored, vec![rush]);
 }
 
-// ---- Nergal's reduction at resolution (rules-qa Batch 93) -------------------
+// ---- Nergal's reduction at resolution -------------------
 
 // Nergal [LSJ 20091021-2] "If he plays a action he can only pay for with
 // his ability, he has to use his ability when the action resolves (even if
 // a Deflection was played on a bleed)": at 1 blood, Propaganda (2 blood) is
 // his only with the reduction — taken at once, the one way to pay —; the
 // bleed redirected to seat 2 still costs him 1, and the reduction is spent:
-// his next card that turn is not offered it (rules-qa 60.7, 93.9).
+// his next card that turn is not offered it (spec §1.7.3; LSJ 20091021-2).
 #[test]
 fn nergal_pays_a_deflected_propaganda_with_his_reduction() {
     let mut e = game(3);
@@ -4393,7 +4392,7 @@ fn nergal_bleeds_again(e: &mut Engine, n: MinionId) {
 // was announced)": at 1 blood, Propaganda (2 blood) is his with the
 // reduction; his last blood on Aire of Elation leaves it unpayable — it
 // fizzles, seat 1 unbled —, and the reduction is still his: offered on his
-// next Aire (rules-qa 93.9).
+// next Aire (LSJ 20091021-2).
 #[test]
 fn nergals_reduction_is_unspent_when_his_action_is_left_unpayable() {
     let mut e = game(2);
@@ -4423,7 +4422,7 @@ fn nergals_reduction_is_unspent_when_his_action_is_left_unpayable() {
 // Aire of Elation, reduced, canceled by Direct Intervention (its cost not
 // paid); on his next bleed that turn, his next Aire is offered the
 // reduction again — not in the same bleed: one Aire a minion each action,
-// a canceled one counted (rules-qa 46.1; 60.7, 93.9).
+// a canceled one counted (ANK 20190104; LSJ 20091021-2).
 #[test]
 fn nergals_reduction_is_unspent_by_a_card_canceled_unpaid() {
     let mut e = game(2);
@@ -4449,7 +4448,7 @@ fn nergals_reduction_is_unspent_by_a_card_canceled_unpaid() {
 
 // Nergal's reduction on a political action card, paid as the referendum is
 // called: at 1 blood, Reckless Agitation (2 blood) is his only with it; the
-// referendum is called, his last blood paid (rules-qa 60.7, 93.9).
+// referendum is called, his last blood paid (spec §1.7.3; LSJ 20091021-2).
 #[test]
 fn nergal_pays_reckless_agitation_with_his_reduction() {
     let mut e = game(3);
@@ -4468,7 +4467,7 @@ fn nergal_pays_reckless_agitation_with_his_reduction() {
 // "If used to play a political action and Delaying Tactics is played, the
 // political action card goes to its owner's hand": Nergal plays seat 1's
 // Reckless Agitation from seat 0's Fragments; seat 1's Delaying Tactics
-// returns it to seat 1's hand (rules-qa 60.19).
+// returns it to seat 1's hand (LSJ 20050322).
 #[test]
 fn delaying_tactics_returns_the_fragments_card_to_its_owner() {
     let mut e = game(3);
@@ -4500,8 +4499,8 @@ fn delaying_tactics_returns_the_fragments_card_to_its_owner() {
 // Fragments was used to take it), the effect still resolves for the other
 // copies and the acting Methuselah discards 3 cards": seat 0 takes
 // Bonding, one of the three seat 1's Sudario named, onto its Fragments
-// during the action; the other two come back, 3 discarded (rules-qa
-// 93.10).
+// during the action; the other two come back, 3 discarded
+// (LSJ 20050118).
 #[test]
 fn sudario_refraction_resolves_without_the_card_the_fragments_took() {
     let mut e = game(2);
@@ -4536,7 +4535,7 @@ fn sudario_refraction_resolves_without_the_card_the_fragments_took() {
 // or burned to satisfy another effect (eg. Tension in the Ranks or using
 // political action cards for votes)": seat 1 calls a referendum; seat 0's
 // Fragments hold a political action card, its hand none — no vote from it
-// (rules-qa 93.10).
+// (LSJ 20050118).
 #[test]
 fn the_fragments_card_is_no_political_card_to_burn_for_a_vote() {
     for in_hand in [false, true] {
@@ -4577,7 +4576,7 @@ fn the_fragments_card_is_no_political_card_to_burn_for_a_vote() {
 // Nergal's reduction on a political action card paid early: Yawp Court
 // pays the action's cost before its combat (LSJ 20080201) — at 1 blood,
 // Reckless Agitation (2 blood) with the reduction; paid, the combat begins
-// (rules-qa 93.9).
+// (LSJ 20091021-2).
 #[test]
 fn nergals_reduction_pays_reckless_agitation_before_yawp_courts_combat() {
     let mut e = game(3);
@@ -4599,7 +4598,7 @@ fn nergals_reduction_pays_reckless_agitation_before_yawp_courts_combat() {
 // announced without the reduction; his Aire of Elation (1) paid without it
 // too; at resolution, short a blood, he is offered it — taken, the bleed
 // lands; passed, Propaganda fizzles and the reduction stays his (owner,
-// 2026-10-25; rules-qa 96.3).
+// 2026-10-25; LSJ 20091021-2).
 #[test]
 fn nergal_may_take_his_reduction_at_resolution() {
     for take in [true, false] {

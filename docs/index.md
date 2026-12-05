@@ -41,10 +41,10 @@ on a date, recurrence, or outside trigger sits in [`../WATCH.md`](../WATCH.md).
 
 ## Domain (VTES rules)
 
-- [`rules-qa.md`](rules-qa.md) — the owner's VEKN judge rulings by batch, cited
-  in code as `rules-qa N.M` (never renumbered).
-- [`rules-digest.md`](rules-digest.md) — settled readings indexed by mechanism,
-  default readings, contradictions, and open readings.
+- [`rules-qa.md`](rules-qa.md) — unsettled owner judge rulings and engine
+  modeling calls by batch, cited in code as `rules-qa N.M` (never renumbered).
+- [`rules-digest.md`](rules-digest.md) — concise mechanism reference, default
+  readings (D1–D34), open RD questions, and auto-generated `rules-qa` index.
 
 ## Platforms
 

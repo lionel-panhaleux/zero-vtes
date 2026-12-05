@@ -40,7 +40,7 @@ pub enum Contest {
 }
 
 /// Mandatory unlock-phase effect the active seat must settle in chosen
-/// order (rules-qa 6.1, 7.8).
+/// order (spec §1.1.2; spec §5.2.1).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Pending {
     Rider(CardId),
@@ -76,7 +76,7 @@ impl BurnReplacement {
 #[derive(Clone, Debug)]
 pub(crate) enum Flow {
     MasterPhase,
-    /// Numeric terms of a play, chosen as announced (rules-qa 3.5).
+    /// Numeric terms of a play, chosen as announced (spec §3.1.1).
     PlayTerms {
         ctx: PlayCtx,
         resume: Box<Flow>,
@@ -264,7 +264,7 @@ pub struct Engine {
     /// Failed short block attempts recorded for pre-rules-qa 82.1 record
     /// readers (`None` by default).
     pub short_declines: Option<Vec<Vec<Reasked>>>,
-    /// Lone-Pass windows elided by `run`, for pre-rules-qa 99.1 record
+    /// Lone-Pass windows elided by `run`, for pre-spec §1.1.3 record
     /// readers (`None` by default).
     pub elided_passes: Option<Vec<(SeatId, WindowLabel)>>,
     /// Strikes note held until a first strike's opponent strike resolves.
@@ -912,7 +912,7 @@ impl Engine {
     }
 
     /// Test fixture: position the game at the active seat's master phase
-    /// (master phase actions granted per rules-qa 3.3).
+    /// (master phase actions granted per spec §6.7.1).
     pub fn at_master_phase(&mut self) {
         self.start_master_phase();
     }
@@ -931,7 +931,7 @@ impl Engine {
     /// Trigger `Hook::PreyLosesPool` for non-active seats that lost pool.
     fn settle_pool_losses(&mut self) {
         // A loss whose oust waits on a Life Boon settles once the oust
-        // does: saved, still the prey; ousted, no longer (rules-qa 106.18).
+        // does: saved, still the prey; ousted, no longer.
         let lost: Vec<SeatId> = (0..self.state.seats.len())
             .map(|i| SeatId(i as u8))
             .filter(|s| {
@@ -957,8 +957,8 @@ impl Engine {
     }
 
     /// Burn 1 pathos counter in `s`'s unlock phase (`pathos_seat` or
-    /// controller), removing the card at 0 (rules-digest D33; rules-qa
-    /// 74.2, 127.104).
+    /// controller), removing the card at 0 (rules-digest D33;
+    /// spec §2.5.3; LSJ 20060209).
     fn wane_pathos(&mut self, s: SeatId) {
         let waning: Vec<CardId> = (0..self.state.cards.len())
             .map(|i| CardId(i as u32))
@@ -1029,7 +1029,7 @@ impl Engine {
     }
 
     /// Burn minions whose live `Stat::BurnsWhile` is positive as each
-    /// step settles (rules-qa 70.19).
+    /// step settles.
     fn settle_printed_burns(&mut self) {
         let st = &self.state;
         let burns = st.printed_in_play(cards::Stat::BurnsWhile);
@@ -1264,7 +1264,7 @@ impl Engine {
                         .filter(|&h| c.in_play && st.is_infernal(h))
                         .map(|_| l.source)
                 }
-                // Controlled by another seat (rules-qa 124.4).
+                // Controlled by another seat (LSJ 20001114).
                 cards::Modifier::BurnIfOthersControlSubtype(label) if st.layer_active(l) => {
                     let owner = st.card_controller(l.source);
                     (st.cards[l.source.index()].in_play
@@ -1346,7 +1346,7 @@ impl Engine {
                     })
                     .collect();
                 // Controller's card burns it; if saved, stays at cost and
-                // triggers again (rules-qa 128.43).
+                // triggers again (LSJ 20001121).
                 let by = st.minions[d.index()].owner;
                 let cause = crate::notes::Cause::Effect(crate::notes::Source::Minion(d));
                 for c in vandalized {
@@ -1708,7 +1708,7 @@ impl Engine {
             }
             if matches!(self.flow, Flow::GameOver) {
                 // An action and a combat the game's end cut short end with
-                // it (rules-qa 45.4), the action's card placed as it would
+                // it (ANK 20220210), the action's card placed as it would
                 // have been.
                 self.cut_combat();
                 self.abort_referendum();
@@ -1780,7 +1780,7 @@ impl Engine {
     }
 
     /// Keep blood gain/take flags while real decisions stay in the same
-    /// window (rules-qa 68.2); returns true if flags changed.
+    /// window (LSJ 20100206-2); returns true if flags changed.
     fn settle_gain_window(&mut self, window: WindowLabel) -> bool {
         // Play terms, as-played window, and effect choices share one moment.
         if matches!(
@@ -2420,9 +2420,9 @@ impl Engine {
         }
     }
 
-    /// Unlock-phase effects window (spec §1.15; rules-qa 3.7, 6.1, 7.8,
-    /// 88.5): richer-prey defection runs first, then active seat orders
-    /// mandatory effects before passing impulse.
+    /// Unlock-phase effects window (spec §1.15; spec §1.1.2; spec §5.2.1; LSJ
+    /// 20080106; rules-qa 3.7): richer-prey defection runs first, then active
+    /// seat orders mandatory effects before passing impulse.
     pub(crate) fn start_unlock_effects(&mut self) {
         // Ally cannot go to torpor: burns instead (LSJ 20080612-3).
         let s = self.state.active;
@@ -2583,7 +2583,7 @@ impl Engine {
 
     /// Apply standing burn replacement for `m` (`to_torpor` as in
     /// `replace_burn`); if >=2 apply, acting/active seat chooses
-    /// (`Interrupt::BurnReplacement`, advanced rules §2.4.1; rules-qa 121.19).
+    /// (`Interrupt::BurnReplacement`, spec §2.4.1).
     pub(crate) fn burn_replaced(&mut self, m: MinionId, to_torpor: bool) -> bool {
         match self.burn_replacements(m)[..] {
             [] => false,
@@ -2866,7 +2866,7 @@ impl Engine {
         let unique_burned =
             self.state.minions[m.index()].present() && self.state.is_unique_minion(m);
         // Yielded contested vampire is not a controlled burn (advanced rules
-        // §1.13.3; rules-qa 124.94).
+        // §1.13.3; LSJ 20020429).
         let (burned_vampire, burned_owner) = {
             let v = &self.state.minions[m.index()];
             (v.in_play && v.is_vampire() && !v.contested, v.owner)
@@ -2944,7 +2944,7 @@ impl Engine {
         }
         // "Younger": the burned vampire's capacity in game (Discipline
         // cards included) against the drawn card's printed one (owner,
-        // 2026-10-09: rules-qa 60.18).
+        // 2026-10-09: spec §5.1).
         let gem_ctx = gem.map(|g| {
             let v = &self.state.minions[m.index()];
             (g, v.owner, self.state.capacity_of(m).unwrap_or(1))
@@ -3266,7 +3266,7 @@ impl Engine {
     fn soul_gem(&mut self, g: CardId, seat: SeatId, cap: u8) {
         let drawn = self.state.seats[seat.index()].crypt.take_top();
         // Already controlled copy burns on entry and repeats (RTR 20010711;
-        // 58.19).
+        // LSJ 20030304).
         if let Some((card, copy)) = drawn.filter(|&(c, _)| {
             crate::crypt::CRYPT[c as usize].capacity < cap && self.state.controls_copy(seat, c)
         }) {
@@ -3345,7 +3345,7 @@ impl Engine {
     }
 
     /// Send minions to torpor (allies burn, adv. 5.3.3; imbued
-    /// incapacitate, rules-qa 87.2; riders fire at once, rules-qa 6.4).
+    /// incapacitate, spec §5.3; riders fire at once, spec §2.1.3).
     pub(crate) fn minions_to_torpor(&mut self, ms: &[MinionId]) {
         let ms = self.defer_torpor(ms);
         self.torpor_now(&ms);
@@ -3595,8 +3595,8 @@ impl Engine {
     }
 
     pub(crate) fn burn_card_in_play_now(&mut self, id: CardId) {
-        // Unpreventable damage on bearer/clan, read before leaving (rules-qa
-        // 9.1).
+        // Unpreventable damage on bearer/clan, read before leaving
+        // (ANK 20180719-3).
         let c = &self.state.cards[id.index()];
         let hit = c.host.and_then(|h| {
             cards::lookup(c.card)?
@@ -3625,8 +3625,7 @@ impl Engine {
                     .contains(&cards::Effect::BurnedLocksBearer)
             })
         });
-        // Chosen minion burns blood regardless of who burns it (rules-qa
-        // 125.142).
+        // Chosen minion burns blood regardless of who burns it.
         let chosen_burns = cards::lookup(c.card).and_then(|d| {
             d.modes[c.mode as usize]
                 .effects
@@ -3869,7 +3868,7 @@ impl Engine {
     }
 
     /// Release `Release::MinionPhaseEnd` draws if the last holding card
-    /// left mid-phase (LSJ 20021008; rules-qa 88.8).
+    /// left mid-phase (LSJ 20021008).
     fn release_unmeddled(&mut self) {
         for i in 0..self.state.seats.len() {
             let s = SeatId(i as u8);
@@ -3941,7 +3940,7 @@ impl Engine {
     }
 
     /// Mandatory influence-phase effects resolved before passing (owner,
-    /// 2026-09-26: rules-qa 28.9).
+    /// 2026-09-26: spec §1.1.2).
     pub(crate) fn influence_burns_due(&self) -> Vec<CardId> {
         let s = self.state.active;
         (0..self.state.cards.len())
@@ -4396,7 +4395,7 @@ impl Engine {
     }
 
     /// Pending discard-phase mandatory cards for active seat (includes
-    /// cards played this discard phase, rules-qa 57.5).
+    /// cards played this discard phase, spec §1.1.2).
     pub(crate) fn discard_dues(&self) -> Vec<CardId> {
         let s = self.state.active;
         let mut due: Vec<CardId> = self
@@ -4511,11 +4510,11 @@ impl Engine {
         self.state.seats[s.index()].granted_dpa = 0;
         self.state.seats[s.index()].event_played = false;
         self.state.seats[s.index()].gehenna_put = false;
-        // Discard-phase bonus ends (rules-qa 53.4).
+        // Discard-phase bonus ends (spec §6.8.2).
         self.state.seats[s.index()]
             .timed
             .expire(Expiry::DiscardPhase);
-        // Next-discard-phase unlocks (rules-qa 69.9, 26.5).
+        // Next-discard-phase unlocks (spec §2.1.1).
         for i in 0..self.state.minions.len() {
             let v = &mut self.state.minions[i];
             match v.pending_discard_unlock.take() {
@@ -4611,7 +4610,7 @@ impl Engine {
         v.locked = !unlocked;
         self.cards_back_with(m);
         self.burn_card_in_play(card);
-        // Back in its contests, its titles' too (rules-qa 78.54).
+        // Back in its contests, its titles' too (LSJ 20080816).
         self.enter_card_contest(m);
         self.enter_title_contest(m);
     }
@@ -4675,7 +4674,7 @@ impl Engine {
             .0
             .retain(|&(f, ..)| f.index() != i);
         // Removed: every card on it burned, its owner's too (rulebook
-        // "Burn"; rules-qa 27.4 superseded).
+        // "Burn"; ANK 20181110 superseded).
         if self.state.seats[back.index()].ousted {
             self.remove_from_game(MinionId(i as u32));
         }
@@ -4709,7 +4708,7 @@ impl Engine {
     }
 
     /// Oust `seats`: all predators score VPs, but only surviving
-    /// predators gain 6 + bonus pool for their own prey (rules-qa 124.173).
+    /// predators gain 6 + bonus pool for their own prey (LSJ 20010612).
     pub(crate) fn oust_now(&mut self, seats: &[SeatId]) {
         // `TurnEndsOnOtherOust` seats standing at another's oust.
         let stands: Vec<CardId> = self
@@ -4828,7 +4827,7 @@ impl Engine {
                 self.gain_half_vps(SeatId(survivor as u8), 2);
                 self.flow = Flow::GameOver;
             }
-            // Everyone ousted at once (rules-qa 6.9): prey VPs stand, nobody
+            // Everyone ousted at once (rules-qa 90.9): prey VPs stand, nobody
             // is last standing.
             0 => self.flow = Flow::GameOver,
             _ => {}
@@ -4943,7 +4942,7 @@ impl Engine {
                     self.state.seats[owner.index()].removed.put(card, copy);
                 }
                 // Another seat's stored cards burn to owner's ash heap (owner,
-                // 2026-09-06; rules-qa 67.1).
+                // 2026-09-06; spec §6.5.2).
                 let stored = std::mem::take(&mut self.state.cards[ci].stored);
                 match self.state.cards[ci].stored_owner {
                     Some(o) if o != s => self.state.seats[o.index()].to_ash_all(stored),
@@ -5500,7 +5499,7 @@ mod tests {
     // directly: no rush vampire has Protean) reaches its resolution and
     // enters combat with its target; the unblocked combat's after-combat
     // window offers no continuation and leads to after resolution
-    // (rules-qa 17.3).
+    // (spec §3.7.5).
     #[test]
     fn a_blocked_rush_continued_as_if_unblocked_enters_combat() {
         let textless = |nth: usize| {
@@ -5833,7 +5832,7 @@ mod tests {
         assert!(!req.options.contains(&Choice::InfluenceOut { slot: 0 }));
         assert!(req.options.contains(&Choice::InfluenceOut { slot: 1 }));
         assert!(req.options.contains(&Choice::Withdraw { slot: 1 }));
-        // Full, but more can go on (rules-qa 28.3).
+        // Full, but more can go on (spec §5.1.1).
         assert!(req.options.contains(&Choice::Transfer { slot: 1 }));
         pick(&mut e, Choice::Withdraw { slot: 1 });
         assert_eq!(e.state.seats[0].pool, START_POOL + 1);
@@ -5851,7 +5850,7 @@ mod tests {
         assert_eq!(e.state.seats[0].uncontrolled.len(), 1);
     }
 
-    /// Rules-qa 28.3 (owner, 2026-09-26): any amount can go on an
+    /// Spec §5.1.1 (owner, 2026-09-26): any amount can go on an
     /// uncontrolled vampire; the excess drains off to the bank only as it
     /// is influenced out.
     #[test]
@@ -6018,7 +6017,7 @@ mod tests {
         assert_eq!(e.state.game_win(), Some(SeatId(0)));
     }
 
-    // rules-qa 6.9: the game win needs 2 VP and a strict lead, ousted or
+    // rules-qa 90.9: the game win needs 2 VP and a strict lead, ousted or
     // not; ties are draws.
     #[test]
     fn game_win_needs_two_vps_and_a_strict_lead() {
@@ -6056,7 +6055,7 @@ mod tests {
     }
 
     /// An ally's life is not blood: lost, the withdrawal holds; a
-    /// vampire's breaks it (rules-qa 95.2).
+    /// vampire's breaks it (spec §5.5.1).
     #[test]
     fn an_allys_life_lost_keeps_a_withdrawal() {
         let mut e = Engine::bare(3);
@@ -6076,8 +6075,8 @@ mod tests {
         );
     }
 
-    /// A library left: no withdrawal, the turn begun short or not (rules-qa
-    /// 95.3).
+    /// A library left: no withdrawal, the turn begun short or not
+    /// (rules-qa 90.9).
     #[test]
     fn no_withdrawal_with_a_library_left() {
         let mut e = Engine::bare(3);
@@ -6090,7 +6089,7 @@ mod tests {
     }
 
     /// An ousted Methuselah is polled no more in a combat going on
-    /// (rules-qa 98.1).
+    /// (spec §2.1.1).
     #[test]
     fn an_ousted_methuselah_is_polled_no_more() {
         let mut e = Engine::bare(3);
@@ -6111,7 +6110,7 @@ mod tests {
         e.state.seats[1].has_edge = true;
         // Seat 0 passes its minion phase; the empty influence phase elides
         // and the turn passes to seat 1, whose unlock effects offer the
-        // Edge's pool (rules-qa 7.8: an optional unlock effect).
+        // Edge's pool (spec §5.2.1: an optional unlock effect).
         pick(&mut e, Choice::Pass);
         let req = expect(&mut e, SeatId(1), WindowLabel::UnlockAbilities);
         assert_eq!(

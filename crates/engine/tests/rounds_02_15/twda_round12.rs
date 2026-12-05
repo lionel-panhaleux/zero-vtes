@@ -1,8 +1,7 @@
-//! Legacy cards for TWDA decks, round 12 (`ADDED_BATCHES`, the
-//! twenty-second batch, slice 16x): the next cards bringing 2025-2026 TWDA
-//! decks into the kept corpus. Readings in rules-qa Batch 74. Windows with
-//! a single option are elided, so the scripts only stop where a real
-//! decision exists.
+//! Legacy cards for TWDA decks, round 12 (`ADDED_BATCHES`, the twenty-second
+//! batch, slice 16x): the next cards bringing 2025-2026 TWDA decks into the
+//! kept corpus. Windows with a single option are elided, so the scripts only
+//! stop where a real decision exists.
 
 use zvtes::cards::{AbilitySource, Stat, Target};
 use zvtes::crypt::{Sect, Title, CRYPT};
@@ -1252,7 +1251,7 @@ fn tyler_mcgill_votes_after_the_edge_is_burned_for_a_vote() {
 }
 
 // Tyler McGill: his +1 joins a cast he made before the Edge was burned
-// (rules-qa 74.8 superseded, owner 2026-11-11: as 5.1). A prince, he casts
+// (spec §3.7.6). A prince, he casts
 // 2 against; seat 0 then burns the Edge: his cast stands at 3.
 #[test]
 fn tyler_mcgill_vote_joins_his_cast_when_the_edge_is_burned_after() {
@@ -1595,7 +1594,7 @@ fn deed_the_hearts_desire_superior_leaves_a_wake_as_it_is_played() {
 }
 
 // Pulled Fangs: its 1 damage is not strike damage but may be prevented
-// (owner, 2026-10-15: rules-qa 74.1): the attached vampire's Flak Jacket
+// (owner, 2026-10-15: spec §4.5): the attached vampire's Flak Jacket
 // prevents it at the end of the round.
 #[test]
 fn pulled_fangs_damage_may_be_prevented() {
@@ -1621,7 +1620,7 @@ fn pulled_fangs_damage_may_be_prevented() {
 }
 
 // Pulled Fangs after Body Flare burned the opposing vampire: no vampire is
-// left to put it on, it is not offered (rules-qa 75.1); the burned vampire
+// left to put it on, it is not offered (RTR 20030519); the burned vampire
 // is not sent to torpor.
 #[test]
 fn pulled_fangs_is_not_offered_against_a_burned_vampire() {
@@ -1640,7 +1639,7 @@ fn pulled_fangs_is_not_offered_against_a_burned_vampire() {
 }
 
 // Pulled Fangs after an aggravated strike sent the opposing vampire to
-// torpor with blood left: owner (2026-10-15, rules-qa 74.13) "Pulled Fang's
+// torpor with blood left: owner (2026-10-15, RTR 20030519) "Pulled Fang's
 // damage must land on them even in torpor": he mends it with 1 blood.
 #[test]
 fn pulled_fangs_lands_on_a_vampire_sent_to_torpor() {
@@ -1665,8 +1664,8 @@ fn pulled_fangs_lands_on_a_vampire_sent_to_torpor() {
 }
 
 // Lucinde, Alastor (G7): "this turn, Camarilla vampires you control can
-// enter combat with the chosen vampire" — owner (2026-10-15, rules-qa
-// 74.2): "triggered effects do not disappear with their source": Lucinde
+// enter combat with the chosen vampire" — owner (2026-10-15,
+// spec §2.5.3): "triggered effects do not disappear with their source": Lucinde
 // burned after choosing, the grant still stands this turn.
 #[test]
 fn lucinde_g7_grant_outlives_her() {

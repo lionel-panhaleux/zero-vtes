@@ -29,7 +29,7 @@ pub fn controls_ready_clan(st: &GameState, seat: SeatId, clan: &str, n: u8) -> b
 }
 
 /// "As a vampire" grant allowing ally or imbued `m` to play mode `mi` of `card`
-/// (or stored-card use grant; rules-qa 73.6).
+/// (or stored-card use grant; spec §5.5.4).
 pub fn plays_card_as_vampire(
     st: &GameState,
     m: MinionId,
@@ -40,7 +40,7 @@ pub fn plays_card_as_vampire(
     if !v.is_ally() && !v.is_imbued() {
         return None;
     }
-    // An imbued uses only its own lasting grant (rules-qa round 29).
+    // An imbued uses only its own lasting grant (spec §5.5.4).
     let lasting_only = st.minions[m.index()].is_imbued();
     st.as_vampire_grants(m)
         .filter(|g| !lasting_only || st.lasting_grant(m, g))
@@ -235,7 +235,7 @@ pub fn met_lending(
 /// `has_disciplines`, a paid "as if" counted when `paid`.
 fn disciplines_met(st: &GameState, m: MinionId, card: u16, mi: usize, paid: bool) -> bool {
     // Allies meet a grant's basic Discipline one requirement at a time
-    // (LSJ 20011217; ANK 20180111; rules-qa 73.6); imbued virtues are their own
+    // (LSJ 20011217; ANK 20180111; spec §5.5.4); imbued virtues are their own
     // (rulebook "Appendix: Imbued Rules" 1).
     let imbued = st.minions[m.index()].is_imbued();
     let vampire = st.minions[m.index()].is_vampire() || imbued;
@@ -604,7 +604,7 @@ pub fn holds(
         Requirement::ActingFollowsPath(path) => action.is_some_and(|a| st.follows(a.acting, path)),
         Requirement::NoQueuedCombat => !action.is_some_and(|a| a.queued_combat.is_some()),
         // The target counted as seated: a bleed ousting the prey was against
-        // the prey (rules-qa 61.2).
+        // the prey (spec §3.7.1).
         Requirement::BleedAgainstPrey => action.is_some_and(|a| {
             a.kind == ActionKind::Bleed
                 && a.bleed_target
@@ -1603,7 +1603,7 @@ pub fn holds(
                         })
                 })
         }),
-        // Never outside an action (a reaction; rules-qa 122.1).
+        // Never outside an action (a reaction; LSJ 20070417).
         Requirement::NotActingMethuselah => action
             .map(|a| a.seat)
             .or(st.acting.map(|m| st.minions[m.index()].owner))
@@ -3409,7 +3409,7 @@ pub fn holds_for_card(
             used < n as usize
         }
         // The remembered set, its host's controller not counted (LSJ 20100527),
-        // all among the action's targets (rules-qa 24.5).
+        // all among the action's targets (rules-qa 3.2).
         Requirement::DirectedAtRemembered => {
             let remembered = match c.host {
                 Some(h) => c.against.without(st.minions[h.index()].owner),

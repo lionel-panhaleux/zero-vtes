@@ -5,7 +5,7 @@ use super::*;
 
 impl Engine {
     /// Master phase actions for the active seat's master phase (rulebook
-    /// "Master Phase"; out-of-turn accounting per rules-qa 3.3).
+    /// "Master Phase"; out-of-turn accounting per spec §6.7.1).
     pub(crate) fn start_master_phase(&mut self) {
         self.state.unlock_phase = false;
         let s = self.state.active;
@@ -72,7 +72,7 @@ impl Engine {
     }
 
     /// Unresolved master-phase riders due now, evaluated live
-    /// (rules-qa 33.1).
+    /// (spec §1.1.2).
     pub(crate) fn master_dues(&self) -> Vec<CardId> {
         let st = &self.state;
         let s = st.active;
@@ -92,7 +92,7 @@ impl Engine {
     }
 
     /// Active minions with unresolved printed master-phase riders
-    /// (rules-qa 33.1).
+    /// (spec §1.1.2).
     pub(crate) fn master_printed_dues(&self) -> Vec<MinionId> {
         let st = &self.state;
         let s = st.active;
@@ -355,7 +355,7 @@ impl Engine {
     }
 
     /// True if bottom of as-played stack is an undeclared action card
-    /// (rules-qa 1.5, 2.4).
+    /// (spec §6.7.1; rules-qa 2.4).
     fn as_played_action_card(&self) -> bool {
         matches!(&self.flow, Flow::AsPlayed { stack, .. }
         if stack.first().is_some_and(|p| {
@@ -379,7 +379,7 @@ impl Engine {
         }
     }
 
-    /// Options usable at any impulse (rules-qa 103.6).
+    /// Options usable at any impulse (LSJ 20060410).
     pub(crate) fn any_impulse_options(&self, seat: SeatId) -> Vec<Choice> {
         let mut out = self.ability_options(seat, Window::AnyImpulse);
         out.extend(self.play_options(seat, &[Window::AnyImpulse], None));
@@ -587,7 +587,7 @@ impl Engine {
                 continue; // never two out-of-turn cards between your turns
             }
             // No voluntary self-contest of held unique cards (rulebook
-            // "Contested Cards"; spec §1.13.1; ANK 20180629; rules-qa 7.1),
+            // "Contested Cards"; spec §1.13.1; ANK 20180629),
             // except modes that never enter play.
             let unique_held = st.controls_unique_copy(seat, card);
             for (mi, mode) in def.modes.iter().enumerate() {
@@ -736,7 +736,7 @@ impl Engine {
                         continue;
                     }
                     // Clarity shield bars Dominate/Presence reactions (LSJ
-                    // 20010621) outside polling (rules-qa 71.25) and superior
+                    // 20010621) outside polling (LSJ 20010621) and superior
                     // combat foes.
                     let shielded = self.clarity_shielded(card, mi, actor);
                     if let Some((v, superior)) = action.and_then(|a| a.clarity) {
@@ -1001,7 +1001,7 @@ impl Engine {
                             continue;
                         }
                     }
-                    // Requires a clan with a younger vampire (rules-qa 121.28).
+                    // Requires a clan with a younger vampire (RTR 20081119).
                     if let (Some(Terms::ChooseYoungerClan), Some(m)) = (mode.terms, actor) {
                         if crate::referendum::clans()
                             .into_iter()
@@ -1153,7 +1153,7 @@ impl Engine {
                         {
                             continue;
                         }
-                        // NRA (rules-qa 1.4): one action card per name per
+                        // NRA (spec §3.5.2): one action card per name per
                         // minion per turn unless extended.
                         if mode
                             .effects
@@ -1248,7 +1248,7 @@ impl Engine {
                         if st.minions[m.index()].is_ally() {
                             let lib = &LIBRARY[card as usize];
                             let as_vampire = as_vampire.is_some();
-                            // Toll is paid in life by allies (rules-qa 42.2).
+                            // Toll is paid in life by allies (ANK 20180928-1).
                             let toll =
                                 self.strike_card_toll(m, card, mi as u8, cards::Target::None)
                                     + self.intercept_toll(card, mi as u8);
@@ -1308,7 +1308,7 @@ impl Engine {
                             ) => false,
                         };
                         // Modifiers/reactions once per name per action
-                        // (rulebook; advanced rules §1.8.3; rules-qa 46.1).
+                        // (rulebook; advanced rules §1.8.3; ANK 20190104).
                         let once = combat.is_none()
                             && once_per_action(card)
                             && action.is_some_and(|a| hit(&a.played));
@@ -1514,7 +1514,7 @@ impl Engine {
                         .iter()
                         .any(|e| matches!(e, Effect::DeclareAction(_)));
                     // Action-card ban covers all action card types
-                    // (rules-qa 60.4).
+                    // (spec §1.4).
                     if cards::CardFilter::ActionCard.matches(card)
                         && actor.is_some_and(|m| {
                             st.printed_mod(m, cards::Stat::NoActionCards, Default::default()) > 0
@@ -1814,7 +1814,7 @@ impl Engine {
                 }
             }
         }
-        // Bearer store checks bearer live (rules-qa 9.1); Some(None)
+        // Bearer store checks bearer live (ANK 20180719-3); Some(None)
         // blocks plays.
         let store_bearer = |i: usize| {
             virtual_hand[i]
@@ -1957,7 +1957,7 @@ impl Engine {
         }
         options.extend(self.ability_options(s, Window::MasterPhase));
         options.extend(self.any_impulse_options(s));
-        // Mandatory master riders prevent passing (rules-qa 33.1, 40.5).
+        // Mandatory master riders prevent passing (spec §1.1.2).
         let due = self.master_dues();
         let printed = self.master_printed_dues();
         if !due.is_empty() || !printed.is_empty() {
@@ -2075,7 +2075,7 @@ impl Engine {
                 for r in self.printed_riders(m, Hook::MasterPhaseStart, Some(s)) {
                     for e in r.effects {
                         match *e {
-                            // Controller chooses (rules-qa 121.40).
+                            // Controller chooses (LSJ 20010627).
                             Effect::NamedOntoHostElseDamage { name, damage } => {
                                 self.interrupts.push(Interrupt::NamedOntoOrDamage {
                                     seat: s,
@@ -2249,7 +2249,7 @@ impl Engine {
     }
 
     /// Whether `actor` may direct `ability`'s action at `target`
-    /// (rules-qa 123.1).
+    /// (rules-qa 131.8).
     pub(super) fn may_direct_ability(
         &self,
         seat: SeatId,
@@ -2343,7 +2343,7 @@ impl Engine {
     }
 
     /// Non-location equipment in ash heaps `m` can equip with reductions
-    /// (LSJ 20040518; rules-qa 38.5).
+    /// (LSJ 20040518; TOM 19960130).
     pub(crate) fn ash_equipment_for(&self, m: MinionId) -> Vec<(SeatId, u16)> {
         let st = &self.state;
         (0..st.seats.len())
@@ -2587,7 +2587,7 @@ impl Engine {
     pub(crate) fn discard_request(&self) -> DecisionRequest {
         let s = self.state.active;
         let seat = &self.state.seats[s.index()];
-        // Mandatory discard-phase burns block passing (rules-qa 40.5).
+        // Mandatory discard-phase burns block passing (spec §1.1.2).
         let due: Vec<Choice> = self
             .discard_dues()
             .into_iter()
@@ -2610,7 +2610,7 @@ impl Engine {
                 options.extend(self.play_options(s, &[Window::DiscardPhase], None));
             }
         }
-        // Clan re-checked live in discard phase (rules-qa 54.5).
+        // Clan re-checked live in discard phase (spec §1.1.4).
         for m in self.state.minions_of(s) {
             let v = &self.state.minions[m.index()];
             if v.discard_unlock.is_some_and(|(clan, n, _)| {
@@ -2787,7 +2787,7 @@ impl Engine {
                 }
             }
             // Playing an event spends ordinary DPA before granted
-            // Anarch-unlock DPA (rules-qa 40.1).
+            // Anarch-unlock DPA (spec §6.8).
             Choice::Play {
                 card,
                 mode,
@@ -3011,7 +3011,7 @@ impl Engine {
                 self.uncontrolled_target_qualifies(seat, spec, Some(a.acting), i as usize)
             }
             // Edge check at declaration still allows steal later
-            // (RTR 19980623; rules-qa 90.7).
+            // (RTR 19980623).
             Target::Seat(t) => spec
                 .filter
                 .iter()
@@ -3159,7 +3159,7 @@ impl Engine {
     }
 
     /// Opponent's toll on strike cards (including dodges); allies pay
-    /// in life (rules-qa 42.2).
+    /// in life (ANK 20180928-1).
     pub(crate) fn strike_card_toll(
         &self,
         actor: MinionId,
@@ -3225,7 +3225,7 @@ impl Engine {
     }
 
     /// Blood surcharges on playing `card` in `mode`, reading played
-    /// Disciplines live (rules-qa 38.4).
+    /// Disciplines live (spec §1.12.2).
     pub(crate) fn card_surcharge(&self, actor: MinionId, card: u16, mode: u8, x: u8) -> u8 {
         let st = &self.state;
         let tags = played_disciplines(card, mode);
@@ -3365,7 +3365,7 @@ impl Engine {
     /// bearers (failed attempts excluded: LSJ 20080818).
     pub(crate) fn discipline_surcharge(&self, actor: MinionId, card: u16, mode: u8, x: u8) -> u8 {
         let st = &self.state;
-        // The Disciplines the card is played using (rules-qa 38.4).
+        // The Disciplines the card is played using (spec §1.12.2).
         let discs = played_disciplines(card, mode);
         let own = self.card_surcharge(actor, card, mode, x);
         st.in_play_layers()
@@ -3385,7 +3385,7 @@ impl Engine {
                     .combat
                     .as_ref()
                     .is_some_and(|c| c.side_of_minion(b).is_some());
-                // "Requiring" reads played mode tags (rules-qa 38.4).
+                // "Requiring" reads played mode tags (spec §1.12.2).
                 let used = discs
                     .iter()
                     .any(|d| ds.contains(&d.to_ascii_lowercase().as_str()));

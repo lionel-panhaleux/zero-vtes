@@ -1,5 +1,5 @@
 //! Card plays from hand (offers enumerated from the definitions), the
-//! master and discard phases, terms at announcement (rules-qa 3.5), the
+//! master and discard phases, terms at announcement (spec §3.1.1), the
 //! as-played cancel stack (spec §1.8), resolution, replacement draws and
 //! in-play abilities.
 
@@ -75,7 +75,7 @@ fn limit_slot(
         Limit::PerRoundCard => (Ledger::Round, source.use_key(0), 1),
         Limit::PerExchange => (Ledger::Exchange, used, 1),
         // Per copy per action (ANK 20221102-2); once each action or referendum
-        // for this ability, whoever uses it (rules-qa 16.1, 58.7).
+        // for this ability, whoever uses it (rules-qa 16.1, 6.6).
         Limit::PerAction => (Ledger::Action, source.action_key(ability), 1),
         Limit::PerActionCard => (Ledger::Action, source.action_key(0), 1),
         Limit::PerReferendum => (Ledger::Referendum, used, 1),
@@ -189,7 +189,7 @@ pub(crate) struct PendingPlay {
     pub cost_paid: bool,
 }
 
-/// Frenzy card choosing minions: played on picks, not actor (rules-qa 28.11).
+/// Frenzy card choosing minions: played on picks, not actor (LSJ 20051113).
 fn frenzy_on_picks(card: u16, mode: u8) -> bool {
     LIBRARY[card as usize].labels.contains(&Label::Frenzy)
         && cards::lookup(card).is_some_and(|d| {
@@ -293,7 +293,7 @@ pub enum CostThen {
     Terms,
     /// Reductions ran after terms named the card they apply to.
     AsPlayed,
-    /// Found equipment is paid and equipped once chosen (rules-qa 38.5).
+    /// Found equipment is paid and equipped once chosen (TOM 19960130).
     EquipFound,
     /// Found ally paid/placed/recruited; reductions apply (LSJ 20090920-2).
     AllyFound {

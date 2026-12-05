@@ -1,5 +1,5 @@
 //! Sabbat V5, the Path of Caine: the deck's new cards (`ADDED_BATCHES`, a
-//! sixth batch). Readings in rules-qa Batch 54. Windows with a single
+//! sixth batch). Windows with a single
 //! option are elided, so the scripts only stop where a real decision
 //! exists.
 
@@ -270,7 +270,7 @@ fn abuse_of_power_costs_the_fallen_a_pool() {
 
 // Abuse of Power: the acting vampire the one not ready, its own
 // controller burns the pool — the controller of the ready minion's
-// opponent (owner, 2026-10-08: rules-qa 54.7).
+// opponent (owner, 2026-10-08).
 #[test]
 fn abuse_of_power_costs_the_acting_vampire_s_controller_when_it_falls() {
     let (mut e, lawbringer, z) = table(LAWBRINGER);
@@ -295,7 +295,7 @@ fn abuse_of_power_costs_the_acting_vampire_s_controller_when_it_falls() {
 }
 
 // Augury of Doom: in its controller's prey's unlock phase, 1 pool for each
-// vampire of theirs in torpor; none, the card burns (rules-qa 54.2).
+// vampire of theirs in torpor; none, the card burns.
 #[test]
 fn augury_of_doom_drains_a_prey_with_vampires_in_torpor() {
     let (mut e, _, _) = table(LAWBRINGER);
@@ -422,7 +422,7 @@ fn fiendish_tongue_bleeds_and_unlocks_a_tzimisce_later() {
     assert_eq!(a.intercept_of(&e.state, z), -1);
 
     // "This Tzimisce": the clan read again in the discard phase, only a
-    // Tzimisce unlocking there (owner, 2026-10-08: rules-qa 54.5). No pool
+    // Tzimisce unlocking there (owner, 2026-10-08: spec §1.1.4). No pool
     // card changes a clan: a Brujah armed by hand.
     let (mut e, _, _) = table(LAWBRINGER);
     let brujah = MinionId(1);
@@ -535,7 +535,7 @@ fn hunting_the_quarry_marks_the_opposing_minion_or_extends_the_combat() {
 }
 
 // Pillars Fall: enter combat with a vampire; at its end, the opposing
-// vampire not ready, the card on the acting vampire (rules-qa 54.3): +1
+// vampire not ready, the card on the acting vampire (rules-qa 47.1): +1
 // bleed.
 #[test]
 fn pillars_fall_stays_on_a_victor() {
@@ -725,7 +725,7 @@ fn yawp_court_fights_a_political_actor_before_the_referendum() {
     assert_eq!(blood(&e, sabbat), 4 - 1, "no environmental damage");
 }
 
-// rules-qa 88.1: [LSJ 20060902] Yawp Court's combat leaves the acting
+// [LSJ 20060902] Yawp Court's combat leaves the acting
 // vampire in torpor: the action ends, having reached resolution (its cost
 // paid, LSJ 20080201). [ANK 20220331] Daring the Dawn's damage "is applied
 // if the action reaches resolution, even if it ends": its 2 aggravated
@@ -928,7 +928,7 @@ fn yawp_court_needs_an_unlocked_sabbat_vampire_not_a_woken_one() {
 
 // Wall of Filth: "A vampire can have only one Wall of Filth" (owner's
 // playtest, 2026-10-25): with one on Lawbringer, a second is not offered
-// before range; without, it is (rules-qa 99.1).
+// before range; without, it is (spec §1.1.3).
 #[test]
 fn wall_of_filth_is_not_offered_to_a_vampire_with_one() {
     for has_one in [true, false] {
@@ -950,7 +950,7 @@ fn wall_of_filth_is_not_offered_to_a_vampire_with_one() {
 
 // Pillars Fall: "A vampire can have only one Pillars Fall": Lawbringer with
 // one wins a second's combat — the second goes to the ash heap, his bleed
-// still +1 (rules-qa 99.2; enforced by `place_now`'s one per vampire).
+// still +1 (spec §1.1.3; enforced by `place_now`'s one per vampire).
 #[test]
 fn pillars_fall_does_not_stay_on_a_vampire_with_one() {
     let (mut e, lawbringer, z) = table(LAWBRINGER);

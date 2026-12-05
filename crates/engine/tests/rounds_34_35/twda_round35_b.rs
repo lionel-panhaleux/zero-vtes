@@ -450,9 +450,9 @@ fn diablerize(a: MinionId, x: MinionId) -> Choice {
 /// Crimson Fury [ani]: "Only usable when this vampire is being
 /// diablerized. Usable by a locked vampire. Usable by a vampire in torpor.
 /// The diablerie is canceled and the diablerist burns 1 blood." The locked
-/// torpid X answers before the diablerie's steps (rules-qa 122.1): it stays
-/// in torpor, its 1 blood paid; A burns 1; no diablerie made (rules-qa
-/// 121.20).
+/// torpid X answers before the diablerie's steps (LSJ 20070417): it stays
+/// in torpor, its 1 blood paid; A burns 1; no diablerie made
+/// (LSJ 20100228).
 #[test]
 fn crimson_fury_cancels_a_diablerie_action() {
     let (mut e, a, x) = torpid_animalism(&["ani"]);
@@ -490,7 +490,7 @@ fn crimson_fury_superior_burns_both_the_diablerie_still_made() {
 }
 
 /// Crimson Fury [ANI]: the diablerist's burn is asked like any minion's
-/// (rules-qa 122.1), not by diablerie: A diablerizes the torpid X, X's
+/// (LSJ 20070417), not by diablerie: A diablerizes the torpid X, X's
 /// Crimson Fury [ANI] burns A, and seat 1's Nagaraja is offered Consume the
 /// Dead ("by any means except diablerie"): A removed from the game, not
 /// burned, the Nagaraja +1 blood. (A's own Abandoning the Flesh is a
@@ -1315,7 +1315,7 @@ fn king_of_the_mountain_superior_reflects_hand_damage_prevented_or_not() {
 }
 
 /// King of the Mountain [FOR], two copies in one round: each reflects (no
-/// printed limit; copies add, rules-qa 126.41, LSJ 19970707): A takes X's
+/// printed limit; copies add, LSJ 19980225, LSJ 19970707): A takes X's
 /// hand strike and its own 1 twice.
 #[test]
 fn king_of_the_mountain_superior_two_copies_reflect_twice() {
@@ -2733,7 +2733,7 @@ fn erosion_resets_strength_to_zero() {
 }
 
 /// Erosion: "cannot use melee weapons", every effect of one barred, its
-/// passive ones too (rules-qa 124.252): X's Sword of Troile gives it no
+/// passive ones too (RTR 20010711): X's Sword of Troile gives it no
 /// superior Potence under Erosion; without Erosion, it does.
 #[test]
 fn erosion_bars_a_melee_weapons_passive_effects() {
@@ -3005,8 +3005,8 @@ fn grasp_the_ghostly_moves_an_equipment_that_fades_in_three_unlocks() {
 }
 
 /// Grasp the Ghostly: "During your unlock phase, burn 1 pathos counter":
-/// Grasp's player's, "you" the acting Methuselah (rules-qa 25.5, D11),
-/// whoever then controls the equipment: the .44 Magnum moved onto seat 1's
+/// Grasp's player's, "you" the acting Methuselah (rules-qa 17.4, D11),
+/// whoever then controls the equipment: the.44 Magnum moved onto seat 1's
 /// X keeps its counters through seat 1's unlock phase, loses one in seat 0's.
 #[test]
 fn grasp_the_ghostly_counters_wane_in_its_players_unlock_phase() {
@@ -3031,7 +3031,7 @@ fn grasp_the_ghostly_counters_wane_in_its_players_unlock_phase() {
 /// If the chosen location is the target of a directed action (and you
 /// control the location), this minion can burn 1 blood or burn this card to
 /// unlock and attempt to block with +1 intercept"; the location chosen the
-/// action's target (rules-qa 35.1); not if it cannot attempt [LSJ
+/// action's target (LSJ 20031010); not if it cannot attempt [LSJ
 /// 20010714-2], the restrictions kept [ANK 20180623]: A guards its own
 /// location, then a +1
 /// stealth action at it by seat 1: A, locked, unlocks and blocks.
@@ -3073,7 +3073,7 @@ fn guard_duty_unlocks_to_block_an_action_at_the_chosen_location() {
 }
 
 /// Guard Duty on another Methuselah's location: choosing it is targeting
-/// it (rules-qa 35.1, LSJ 20031010), so the action is directed at its
+/// it (LSJ 20031010), so the action is directed at its
 /// controller (D12); legal there, the card does nothing for A (it needs
 /// "you control the location").
 #[test]
@@ -3226,7 +3226,7 @@ fn kemintiri_merged_anathema_is_no_camarilla_action_for_promise_of_1528() {
 }
 
 /// Kemintiri (base): "+1 bleed and +1 stealth when bleeding a Methuselah
-/// who controls a Ventrue": a torpid Ventrue counts (rules-qa 53.8), a
+/// who controls a Ventrue": a torpid Ventrue counts (RTR 20030519), a
 /// Ventrue antitribu does not.
 #[test]
 fn kemintiri_bleeds_harder_against_a_ventrue_keeper() {
@@ -3278,7 +3278,7 @@ fn kemintiri_is_rushed_by_another_methuselahs_ventrue() {
 }
 
 /// Merged Kemintiri: base and advanced text with the [MERGED] text
-/// (rules-qa 111.19): she recruits Political Ally (requires a Ventrue) and
+/// (ANK 20180524): she recruits Political Ally (requires a Ventrue) and
 /// calls Parity Shift (a prince or justicar), "treated as such for all the
 /// effects of that card" [LSJ 20101013] [ANK 20190228] [ANK 20200705-2]
 /// [LSJ 20070708] [RTR 20070707]; casting her own 3 votes, not a
@@ -3345,8 +3345,8 @@ fn kemintiri_merged_calls_closed_session_and_votes() {
 }
 
 /// Merged Kemintiri: "a justicar title" only where a requirement names one
-/// (rules-qa 59.14): not Camarilla's Iron Fist ("a titled Camarilla
-/// vampire"), Parity Shift yes; "Can meet a sect-specific title ...
+/// (ANK 20250410): not Camarilla's Iron Fist ("a titled Camarilla
+/// vampire"), Parity Shift yes; "Can meet a sect-specific title...
 /// requirement even if the sect does not exist anymore" [ANK 20230503]
 /// [LSJ 20050124]: Parity Shift with Fall of the Camarilla in play.
 #[test]
@@ -3575,7 +3575,7 @@ fn lithrac_gets_stealth_rushing() {
     assert_eq!(e.action().unwrap().stealth(&e.state), 0);
 }
 
-/// Luma: "Tremere Slave" (rules-qa 62.14): no bleed without a ready
+/// Luma: "Tremere Slave" (spec §5.5): no bleed without a ready
 /// Tremere; with one, she bleeds.
 #[test]
 fn luma_serves_the_tremere() {

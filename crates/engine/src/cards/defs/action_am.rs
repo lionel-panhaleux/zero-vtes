@@ -220,7 +220,7 @@ pub static CONSTANT_REVOLUTION: CardDef = CardDef {
 /// control. Put this card in play. During your unlock phase, your prey burns 1
 /// pool. Minions can burn this card as a Ⓓ action." X is read when the cost is
 /// paid (copies already in play); the unlock-phase burn is the controller's
-/// mandatory effect (rules-qa 6.1); the burn action is directed at the
+/// mandatory effect (spec §1.1.2); the burn action is directed at the
 /// controller (undirected, +1 stealth, for their own minions).
 pub static CREEPING_SABOTAGE: CardDef = CardDef {
     name: "Creeping Sabotage",
@@ -294,7 +294,7 @@ pub static LOCK: CardDef = CardDef {
 /// equip this vampire with it (requirements and cost apply as normal;
 /// shuffle afterward). [THA] As above, but this is a +3 stealth action."
 /// (1 blood.) The equipment is chosen at resolution ([RBK search]); one
-/// whose blood cost the vampire cannot pay is not offered (rules-qa 9.3).
+/// whose blood cost the vampire cannot pay is not offered (PIB 20121028).
 pub static MAGIC_OF_THE_SMITH: CardDef = CardDef {
     name: "Magic of the Smith",
     modes: &[
@@ -819,7 +819,7 @@ pub static GATE_OF_ACHERON: CardDef = CardDef {
 /// that combat." The lock and the combat are simultaneous, both lost if the
 /// action ends first (ANK 20200702); another effect changing the acting
 /// minion later takes precedence (ANK 20211022). Another Methuselah's
-/// ready vampire (rules-qa 17.3).
+/// ready vampire (spec §3.7.5).
 pub static DEEP_SONG: CardDef = CardDef {
     name: "Deep Song",
     modes: &[
@@ -1192,7 +1192,7 @@ pub static JUDGMENT_CAMARILLA_SEGREGATION: CardDef = CardDef {
 /// time during the action before resolution, no block attempt needed (LSJ
 /// 20020612) — on the acting minion. The action it provides requires
 /// capacity 5 or more (LSJ 20080604). With the blocks, not as the
-/// action is announced (rules-qa 66.1).
+/// action is announced (spec §3.1).
 pub static ARANTHEBES: CardDef = CardDef {
     name: "Aranthebes, The Immortal",
     modes: &[action_at(
@@ -1359,7 +1359,7 @@ pub static ABBOT: CardDef = CardDef {
 /// "+1 stealth action. Ⓓ Enter combat with a minion. At the end of that
 /// combat, if only one combatant is ready, the controller of the opposing
 /// minion burns 1 pool." (Path of Caine.) The opponent of the ready one:
-/// the acting minion down, its own controller pays (rules-qa 54.7).
+/// the acting minion down, its own controller pays.
 pub static ABUSE_OF_POWER: CardDef = CardDef {
     name: "Abuse of Power",
     modes: &[action_at(
@@ -1379,8 +1379,7 @@ pub static ABUSE_OF_POWER: CardDef = CardDef {
 /// phase, for each vampire in torpor they control, they burn 1 pool. If
 /// your prey controls no vampires in torpor or after they are ousted, burn
 /// this card. A Methuselah can have only one Augury of Doom." (Path of
-/// Caine.) The "no vampires in torpor" read in that unlock phase (rules-qa
-/// 54.2).
+/// Caine.) The "no vampires in torpor" read in that unlock phase.
 pub static AUGURY_OF_DOOM: CardDef = CardDef {
     name: "Augury of Doom",
     modes: &[action_at(
@@ -1413,7 +1412,7 @@ pub static AUGURY_OF_DOOM: CardDef = CardDef {
 /// intercept during this action. If this vampire is Tzimisce and the bleed
 /// is successful, this Tzimisce can burn 1 blood during your next discard
 /// phase to unlock." This turn's discard phase; the clan read as the bleed
-/// succeeds and again there (rules-qa 54.5).
+/// succeeds and again there (spec §1.1.4).
 pub static FIENDISH_TONGUE: CardDef = CardDef {
     name: "Fiendish Tongue",
     modes: &[action_at(
@@ -1644,8 +1643,8 @@ const CALL_THE_GREAT_BEAST_COUNTER: &[Effect] = &[
 /// remembering its level; the pool burn a mandatory effect of each other
 /// Methuselah's unlock phase, the vampire's readiness read as it resolves.
 /// The strike at close range (rules-qa 21.1), once over the combat
-/// (rules-qa 14.2); the steal part of its resolution, dodged with it (ANK
-/// 20200909), only the striker's counters counting (rules-qa 35.2).
+/// (spec §4.8); the steal part of its resolution, dodged with it (ANK
+/// 20200909), only the striker's counters counting.
 pub static CONTAGION: CardDef = CardDef {
     name: "Contagion",
     modes: &[
@@ -1688,12 +1687,12 @@ pub static CONTAGION: CardDef = CardDef {
 
 /// "+1 stealth action. Hunt at +4 hunt. After successful resolution, a
 /// referendum is called to call a blood hunt on this vampire (independent of
-/// the action, just as if they had committed diablerie)." 5 blood, hunt bonuses
-/// on top (rules-qa 59.1); "successful" means unblocked and a successful hunt
-/// (LSJ 20090411), at capacity too (rules-qa 63.2); not a diablerie (LSJ
-/// 20090724, ANK 20180129-1); still a blood hunt (LSJ 20091026), part of the
-/// action, before its after-resolution window (LSJ 20100112, PIB 20121028). A
-/// special hunt: once each turn (rulebook).
+/// the action, just as if they had committed diablerie)." 5 blood, hunt
+/// bonuses on top (spec §3.1.1); "successful" means unblocked and a successful
+/// hunt (LSJ 20090411), at capacity too; not a diablerie (LSJ 20090724, ANK
+/// 20180129-1); still a blood hunt (LSJ 20091026), part of the action, before
+/// its after-resolution window (LSJ 20100112, PIB 20121028). A special hunt:
+/// once each turn (rulebook).
 pub static ABACTOR: CardDef = CardDef {
     name: "Abactor",
     modes: &[action_at(
@@ -1715,7 +1714,7 @@ pub static ABACTOR: CardDef = CardDef {
 /// control can move 1 blood to this card. You can burn X counters from this
 /// card to reduce a bleed against you by X. [CHI] As above, but this card
 /// comes into play with 2 counters." The move once each unlock phase
-/// (rules-qa 6.6); the burn once each bleed (rules-qa 63.14).
+/// (rules-qa 6.6); the burn once each bleed (rules-qa 6.6).
 pub static ILLUSORY_RESOURCES: CardDef = CardDef {
     name: "Illusory Resources",
     modes: &[
@@ -1920,14 +1919,14 @@ pub static HIVE_MIND: CardDef = CardDef {
 
 /// "Choose X other ready Blood Brothers you control who belong to the same
 /// circle as this acting vampire. [san] Ⓓ Enter combat with a ready minion
-/// controlled by another Methuselah. This acting vampire has +X strength
-/// and +X capacity during this action (if this action if successful).
-/// Before the combat begins, each chosen vampire must move 1 blood to the
-/// acting vampire or this action is canceled. [SAN] As [san] above, and
-/// this vampire may prevent up to X damage during that combat." The X
-/// chosen as it is played; the blood moved at resolution, one that cannot
-/// cancels it (rules-qa 68.6); the capacity until the action ends; the
-/// prevention optional, unused points kept (ANK 20200318).
+/// controlled by another Methuselah. This acting vampire has +X strength and
+/// +X capacity during this action (if this action if successful). Before the
+/// combat begins, each chosen vampire must move 1 blood to the acting vampire
+/// or this action is canceled. [SAN] As [san] above, and this vampire may
+/// prevent up to X damage during that combat." The X chosen as it is played;
+/// the blood moved at resolution, one that cannot cancels it; the capacity
+/// until the action ends; the prevention optional, unused points kept (ANK
+/// 20200318).
 pub static COAGULATED_ENTITY: CardDef = CardDef {
     name: "Coagulated Entity",
     modes: &[
@@ -2231,7 +2230,7 @@ pub static MESU_BEDSHET: CardDef = CardDef {
 /// "[viz] [1 CONVICTION] +1 stealth action. Look at the hands of your
 /// predator and prey and at the top three cards of your library. This
 /// acting imbued unlocks at the end of the action." The conviction named as
-/// the action is announced, burned as it resolves (rules-qa 102.1); its
+/// the action is announced, burned as it resolves (RTR 20111202); its
 /// effects, the unlock included, on success (Big Game's).
 pub static AUGUR: CardDef = CardDef {
     name: "Augur",
@@ -3204,7 +3203,7 @@ pub static KINDRED_INTELLIGENCE: CardDef = CardDef {
 /// minion gets 1 optional maneuver during the first round of that combat.
 /// If this action is blocked, the blocking minion gets 1 optional press
 /// during the first round of the resulting combat." Another Methuselah's
-/// ready minion (rules-qa 17.3).
+/// ready minion (spec §3.7.5).
 pub static DIVE_BOMB: CardDef = CardDef {
     name: "Dive Bomb",
     modes: &[action_at(
@@ -3233,7 +3232,7 @@ pub static DIVE_BOMB: CardDef = CardDef {
 /// act or block or play cards if this vampire is not ready." The master card
 /// named with the announcement (from hand or ash heap alike: the rest of
 /// the hand goes), an action to put a vampire in play (sterile barred);
-/// the hand replaced after (rules-qa 8.3); the fledgling a vampire card
+/// the hand replaced after (spec §6.8.3); the fledgling a vampire card
 /// thereafter (advanced rules §5.1.3).
 pub static LEGION: CardDef = CardDef {
     name: "Legion",
@@ -4339,7 +4338,7 @@ pub static GAMES_OF_INSTINCT: CardDef = CardDef {
 /// "+1 stealth action. Requires a ready anarch. Ⓓ Each other Methuselah
 /// discards one card at random from his or her hand, and this anarch
 /// unlocks at the end of the turn." Directed at each other Methuselah, as
-/// Vaticination (rules-qa 17.2); each discard replaced.
+/// Vaticination (spec §3.1.4); each discard replaced.
 pub static BORDER_SKIRMISH: CardDef = CardDef {
     name: "Border Skirmish",
     modes: &[action_at(
@@ -4474,7 +4473,7 @@ pub static ECSTATIC_AGONY: CardDef = CardDef {
 /// blood counters. A Methuselah can have only 1 Cold Amber's Hold." Leaving
 /// play, the card on it burns (LSJ 20021128); the action card named as the
 /// action is announced, none there not played, gone by resolution a
-/// fizzle (D1, D14, rules-qa 60.17); allies not taxed (D16);
+/// fizzle (D1, D14, spec §3.1.1); allies not taxed (D16);
 /// the move any Methuselah's vampire's action, the amount chosen as it
 /// resolves.
 pub static COLD_AMBERS_HOLD: CardDef = CardDef {
@@ -5259,8 +5258,8 @@ pub static HORSESHOES: CardDef = CardDef {
 
 /// "+1 stealth action. This acting Samedi and all younger Samedi in your
 /// uncontrolled region each gain a blood from the bank." (Samedi.) Younger
-/// by the actor's capacity in play, the slot's printed one (rules-qa
-/// 60.18).
+/// by the actor's capacity in play, the slot's printed one
+/// (spec §5.1).
 pub static LITTLE_MOUNTAIN_CEMETERY: CardDef = CardDef {
     name: "Little Mountain Cemetery",
     modes: &[action_at(
@@ -5704,8 +5703,8 @@ pub static LEECH: CardDef = CardDef {
 /// on a vampire who is not a prince, a justicar or an Inner Circle member.
 /// Any vampire controlled by another Methuselah may enter combat with this
 /// vampire as a +1 stealth Ⓓ action." Another than the card's controller,
-/// its host's (rules-digest D5); a rush needs a ready target (rules-qa
-/// 17.3).
+/// its host's (rules-digest D5); a rush needs a ready target
+/// (spec §3.7.5).
 pub static BLOOD_HUNT: CardDef = CardDef {
     name: "Blood Hunt",
     modes: &[action_at(
@@ -6208,7 +6207,7 @@ const FANTASY_WORLD_EFFECTS: &[Effect] = &[
 /// "+1 stealth action. [nec] Ⓓ Remove a mortal or ghoul (ally or retainer)
 /// from the game. [NEC] Ⓓ Remove a non-wraith ally or retainer or a vampire
 /// with capacity 2 or less from the game." Removed, not burned; an imbued
-/// is a mortal (rules-qa 113.129).
+/// is a mortal (RTR 20030519).
 pub static CHAIR_OF_HADES: CardDef = CardDef {
     name: "Chair of Hades",
     lines: &[0, 0, 1, 1],
@@ -6480,7 +6479,7 @@ const FATUUS_COUNTERS: Effect = Effect::Layer(Modifier::CostSource(CostSource::H
 /// turn. [PRE] As above, but choose X+1 minions." (X blood.) Any
 /// Methuselah's minions (rules-digest D11), another's making the action
 /// directed at them (D12, D19); the rush once each turn for each copy
-/// (rules-qa 32.1).
+/// (LSJ 20100909).
 pub static BLOODLUST: CardDef = CardDef {
     name: "Bloodlust",
     modes: &[
@@ -6903,7 +6902,7 @@ pub static BLOOD_FEAST: CardDef = CardDef {
 /// regent. Put this card on a Sabbat vampire other than the acting vampire.
 /// The vampire with this card gains 1 blood after each successful directed
 /// action he or she performs. A vampire may have only one Blood of the
-/// Sabbat." (1 blood.) A fizzle is successful (rules-qa 113.103).
+/// Sabbat." (1 blood.) A fizzle is successful (LSJ 20100207-2).
 pub static BLOOD_OF_THE_SABBAT: CardDef = CardDef {
     name: "Blood of the Sabbat",
     modes: &[action_at(
@@ -7266,8 +7265,8 @@ pub static MONOMANCY: CardDef = CardDef {
 /// X+1 blood, where X is the blood or pool cost of that ally or retainer."
 /// (Nagaraja.) Any Methuselah's minion, any Methuselah's Nagaraja but the
 /// acting one's (a reaction, D18; D11), only during an action, never at a
-/// blood hunt's burn (rules-qa 122.1; advanced rules §5.4.4) nor while a
-/// standing replacement applies (rules-qa 122.2); removed, it is not
+/// blood hunt's burn (LSJ 20070417; advanced rules §5.4.4) nor while a
+/// standing replacement applies (spec §5.4.3); removed, it is not
 /// burned: nothing keyed to a burn fires. The burn option with no ready
 /// Nagaraja (ANK 20240610).
 pub static CONSUME_THE_DEAD: CardDef = CardDef {
@@ -8101,7 +8100,7 @@ pub static CONCERT_TOUR: CardDef = CardDef {
 /// successful, put this card on this acting Laibon. This Laibon gets +1
 /// stealth when hunting. A vampire can have only one Earth-Feeder." This
 /// special hunt once each turn (RBK action-card-or-card-in-play); one put on
-/// after the play, a second not put on (rules-qa 99.2).
+/// after the play, a second not put on (spec §1.1.3).
 pub static EARTH_FEEDER: CardDef = CardDef {
     name: "Earth-Feeder",
     modes: &[action_at(
@@ -8580,7 +8579,7 @@ pub static FIRE_DANCE: CardDef = CardDef {
 /// vampire may burn this card as a Ⓓ action. Camarilla vampires get -1
 /// stealth when attempting that action." (1 blood.) No stealth printed. Its
 /// two actions are not cross-restrictive (LSJ 20100909); a ready combat
-/// target (rules-qa 85.6); sects read as each action is declared.
+/// target (ANK 20210124); sects read as each action is declared.
 pub static COVENANT_OF_BLOOD: CardDef = CardDef {
     name: "Covenant of Blood",
     modes: &[action_at(
@@ -9364,7 +9363,7 @@ pub static CLAN_IMPERSONATION: CardDef = CardDef {
 /// selects all but one of the cards in his or her hand and shows them to
 /// you. [AUS] As above, but all Methuselahs are chosen." The Methuselah
 /// chosen as declared, the hidden card as it resolves (D1); [AUS]
-/// directed at every other one (rules-qa 80.35's reading); a hand of one
+/// directed at every other one (PIB 20121031's reading); a hand of one
 /// shows nothing; a look, no open hand.
 pub static CELESTIAL_HARMONY: CardDef = CardDef {
     name: "Celestial Harmony",
@@ -9429,7 +9428,7 @@ pub static MEMORYS_FADING_GLIMPSE: CardDef = CardDef {
 
 /// "+1 stealth action. Add 2 blood to a younger Banu Haqim in your
 /// uncontrolled region." (Banu Haqim.) Younger than the acting vampire,
-/// by capacity (rules-digest D30); over capacity too (rules-qa 28.3).
+/// by capacity (rules-digest D30); over capacity too (spec §5.1.1).
 pub static KHABAR_LOYALTY: CardDef = CardDef {
     name: "Khabar: Loyalty",
     modes: &[uncontrolled_blood!(
@@ -9487,7 +9486,7 @@ pub static LURE_OF_THE_SERPENT: CardDef = CardDef {
 /// Dementation [dem] get +1 bleed against the attached minion's controller.
 /// Vampires can burn this card as an action that costs 2 blood." (1
 /// blood.) Any Methuselah's vampire with Dementation, read live; the burn
-/// directed at the card's controller when another's (rules-qa 6.8), its
+/// directed at the card's controller when another's (rules-qa 20.1), its
 /// cost paid as it resolves (rules-digest D20).
 pub static MADMANS_QUILL: CardDef = CardDef {
     name: "Madman's Quill",
@@ -10231,11 +10230,11 @@ pub static GRASP_THE_GHOSTLY: CardDef = CardDef {
 };
 
 /// "+2 stealth action. Put this card on the acting minion and choose a
-/// location. If the chosen location is the target of a directed action
-/// (and you control the location), this minion can burn 1 blood or burn
-/// this card to unlock and attempt to block with +1 intercept." The
-/// location chosen is the action's target, directed if another's (rules-qa
-/// 35.1); usable only with intercept needed (LSJ 20010611, LSJ 20030912).
+/// location. If the chosen location is the target of a directed action (and
+/// you control the location), this minion can burn 1 blood or burn this card
+/// to unlock and attempt to block with +1 intercept." The location chosen is
+/// the action's target, directed if another's (LSJ 20031010); usable only
+/// with intercept needed (LSJ 20010611, LSJ 20030912).
 pub static GUARD_DUTY: CardDef = CardDef {
     name: "Guard Duty",
     modes: &[action_at(
@@ -10387,14 +10386,14 @@ pub static DESTRUCTIVE_SECRETS: CardDef = CardDef {
     ..CARD
 };
 
-/// "Requires a ready justicar or Inner Circle member. +1 stealth action.
-/// Put this card in play. As a Ⓓ action, any Camarilla vampire may enter
-/// combat with any Non-Camarilla vampire controlled by another Methuselah.
-/// Any vampire may burn this card as a Ⓓ action; Non-Camarilla vampires
-/// get -1 stealth when attempting that action." (1 blood.) Covenant of
-/// Blood's mirror (rules-qa 125.57): the actions not cross-restrictive, a
-/// ready combat target (85.6), sects read as each is declared; the combat
-/// action one requiring a Camarilla vampire (LSJ 20080604).
+/// "Requires a ready justicar or Inner Circle member. +1 stealth action. Put
+/// this card in play. As a Ⓓ action, any Camarilla vampire may enter combat
+/// with any Non-Camarilla vampire controlled by another Methuselah. Any
+/// vampire may burn this card as a Ⓓ action; Non-Camarilla vampires get -1
+/// stealth when attempting that action." (1 blood.) Covenant of Blood's mirror
+/// (LSJ 20100909): the actions not cross-restrictive, a ready combat target
+/// (ANK 20210124), sects read as each is declared; the combat action one
+/// requiring a Camarilla vampire (LSJ 20080604).
 pub static IMPERIAL_DECREE: CardDef = CardDef {
     name: "Imperial Decree",
     modes: &[action_at(
@@ -10555,13 +10554,13 @@ pub static DEATH_PACT: CardDef = CardDef {
     ..CARD
 };
 
-/// "Requires a ready prince or justicar. +1 stealth action. Put this card
-/// in play. Any vampire may take a Ⓓ action to enter combat with any Brujah
+/// "Requires a ready prince or justicar. +1 stealth action. Put this card in
+/// play. Any vampire may take a Ⓓ action to enter combat with any Brujah
 /// controlled by another Methuselah. Any Methuselah may burn this card by
 /// burning a Brujah he or she controls during his or her minion phase. Only
-/// one Death to the Brujah! card may be played during a game." (1 blood.)
-/// The combat Covenant of Blood's (rules-qa 125.57), at a ready Brujah
-/// (85.6); the burn no action, any time in one's own minion phase, a torpid
+/// one Death to the Brujah! card may be played during a game." (1 blood.) The
+/// combat Covenant of Blood's (LSJ 20100909), at a ready Brujah (ANK
+/// 20210124); the burn no action, any time in one's own minion phase, a torpid
 /// Brujah too (D28); only one a game, any Methuselah's play (D27).
 pub static JUDGMENT_DEATH_TO_THE_BRUJAH: CardDef = CardDef {
     name: "Judgment: Death to the Brujah!",

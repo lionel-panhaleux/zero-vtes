@@ -640,7 +640,7 @@ impl Engine {
                 (WindowLabel::Draw, options)
             }
             // Beside a replacement rider, player chooses it (`DrawLibrary`) or
-            // ash replacement (ANK 20200905; rules-qa 8.3).
+            // ash replacement (ANK 20200905; spec §6.8.3).
             Interrupt::ReplaceFromAsh { seat, except } => (
                 WindowLabel::Draw,
                 self.replacement_rider(seat, None)
@@ -2118,7 +2118,7 @@ impl Engine {
                     MinionPurpose::BurnBloodOfClan(c) => {
                         v.ready() && v.clan() == Some(c) && v.blood > 0
                     }
-                    // Any minion, even torpid (RTR 19960112; rules-qa 88.9).
+                    // Any minion, even torpid (RTR 19960112).
                     MinionPurpose::HostCard(c) => st.can_hold(*m, st.cards[c.index()].card, &[]),
                     MinionPurpose::HolderAtSuccess(c, h) | MinionPurpose::HostCardOn(c, h) => {
                         h.admits(v)

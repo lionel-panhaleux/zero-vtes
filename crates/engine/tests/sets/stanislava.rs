@@ -1,8 +1,7 @@
-//! Reign of Stanislava (25th Anniversary): the deck's new cards, appended
-//! to the generated tables (`ADDED_BATCHES`), and the titles they bring
-//! (archbishop, Inner Circle). Rulings settled in rules-qa Batch 49.
-//! Windows with a single option are elided, so the scripts only stop where
-//! a real decision exists.
+//! Reign of Stanislava (25th Anniversary): the deck's new cards, appended to
+//! the generated tables (`ADDED_BATCHES`), and the titles they bring
+//! (archbishop, Inner Circle). Windows with a single option
+//! are elided, so the scripts only stop where a real decision exists.
 
 use zvtes::cards::{self, AbilitySource, Effect, Layer, Scope, Target};
 use zvtes::crypt::{Title, CRYPT};
@@ -224,7 +223,7 @@ fn choose(e: &mut Engine, order: &[u8], picks: &[Option<MinionId>]) {
 // in all cases, after the gain — a Methuselah at 4 pool choosing a vampire
 // survives, one choosing none is ousted. The choices are made as it passes,
 // clockwise from the acting Methuselah, in the open; none gains nothing
-// (rules-qa 49.1). A locked vampire may be chosen (ready, not unlocked).
+// (spec §3.7.6). A locked vampire may be chosen (ready, not unlocked).
 #[test]
 fn ancient_influence_gains_the_chosen_capacity_then_burns_5() {
     let (mut e, [stan, hartmut, mark, _]) = four_gangrel();
@@ -245,7 +244,7 @@ fn ancient_influence_gains_the_chosen_capacity_then_burns_5() {
 
 // [ANK 20180813] Reins of Power: "Each Methuselah gains 6 pool, then burns
 // pool equal to the capacity of their predator's chosen vampire": the gain
-// first; a predator choosing none burns nothing (rules-qa 49.1).
+// first; a predator choosing none burns nothing (spec §3.7.6).
 #[test]
 fn reins_of_power_burns_the_capacity_the_predator_chose() {
     let (mut e, [stan, hartmut, mark, ingrid]) = four_gangrel();
@@ -658,7 +657,7 @@ fn stanislava_cannot_be_blocked_by_allies_and_bleeds_for_3() {
 }
 
 // "Retainers employed by minions opposing Stanislava in combat lose their
-// abilities": for that combat, their card text (rules-qa 49.3) — the
+// abilities": for that combat, their card text (spec §5.6) — the
 // Szlachta Bodyguard's prevention is not offered, the Raptor's hand-size
 // penalty is gone; they stay retainers (the Bodyguard's life is there).
 #[test]
@@ -710,8 +709,8 @@ fn stanislava_strips_the_opposing_retainers_of_their_text() {
 // "Any vampire casting votes or ballots against a referendum called by
 // Hartmut burns 1 blood once results are tallied": not a cost — a vampire
 // with no blood votes against and burns nothing; Hartmut too when he votes
-// against his own; a Methuselah's ballot (the Edge) costs nothing (rules-qa
-// 49.2).
+// against his own; a Methuselah's ballot (the Edge) costs nothing
+// (spec §3.7.6).
 #[test]
 fn hartmut_stover_burns_1_blood_from_the_vampires_voting_against() {
     let mut e = game(3);
@@ -787,7 +786,7 @@ fn xaviar_unlocks_after_a_referendum_he_called_passes() {
 // card to another justicar or Inner Circle member, or burns this card if
 // there are no others." [ANK 20210109] "Can be moved (not played) on a
 // vampire in torpor." All or nothing; the move does not lock and may stay
-// with the same Methuselah (rules-qa 49.4).
+// with the same Methuselah (ANK 20210109).
 #[test]
 fn fear_of_mekhet_bleeds_justicars_and_moves_on() {
     let mut e = game(3);
@@ -884,7 +883,7 @@ fn enkil_cog_goes_on_a_big_vampire_after_a_bleed_against_the_prey() {
     let _ = req;
 }
 
-// A bleed ousting the prey was against the prey (rules-qa 61.2; owner,
+// A bleed ousting the prey was against the prey (spec §3.7.1; owner,
 // from play): the Cog is offered after it, the next Methuselah now the
 // prey.
 #[test]

@@ -152,7 +152,7 @@ fn agent_of_power_lends_a_chosen_discipline_until_the_discard_phase() {
 
 /// Agent of Power's "choose a Discipline": Flight is a Trait, not a
 /// Discipline (rulebook 2024: "Flight: This Trait allows a minion to play or
-/// use cards requiring Flight"; owner, 2026-11-13, rules-qa 120.1): never
+/// use cards requiring Flight"; owner, 2026-11-13): never
 /// offered, Temporis is.
 #[test]
 fn agent_of_power_never_offers_flight() {
@@ -850,9 +850,9 @@ fn development_replaces_from_the_research_area() {
     assert_eq!(e.state.seats[0].library.len(), 1, "nothing drawn");
 }
 
-/// Development held by Hagar Stone (rules-qa 107.3): "when drawing to
+/// Development held by Hagar Stone (LSJ 20070320-1): "when drawing to
 /// replace this card" is still that draw once the hold ends, as Hagar
-/// locks (rules-qa 73.1, an extra draw following a delayed replacement):
+/// locks (PIB 20110718, an extra draw following a delayed replacement):
 /// the research area is offered then.
 #[test]
 fn development_held_by_hagar_stone_keeps_its_research_option() {
@@ -1117,8 +1117,8 @@ fn hunger_moon_takes_a_blood_from_each_successful_hunt() {
 
 /// [LSJ 20050720-2] "If the vampire gains no blood from their hunt, it's
 /// not successful, so Hunger Moon's effect does not apply." A diseased
-/// vampire's hunt moves nothing; a hunt at capacity is successful (rules-qa
-/// 89.26) and moves 1.
+/// vampire's hunt moves nothing; a hunt at capacity is successful
+/// (rules-qa 89.1) and moves 1.
 #[test]
 fn hunger_moon_ignores_a_hunt_that_gains_nothing() {
     let mut e = game(2);
@@ -2939,8 +2939,7 @@ fn warding_the_beast_presence_unlocks_a_younger_vampire() {
 /// when it resolves and the target is no longer in torpor, the action
 /// 'fizzles' (cost, if any, is paid, and it is considered successful, but
 /// has no effect)." Warding the Beast [val]'s target out of torpor before
-/// it resolves: fizzled (not paid: the database misreads ANK 20210124,
-/// rules-qa 117.1).
+/// it resolves: fizzled (not paid: the database misreads ANK 20210124).
 #[test]
 fn warding_the_beast_fizzles_once_its_target_left_torpor() {
     let mut e = game(2);
@@ -3483,8 +3482,8 @@ fn soul_of_the_earth_discounts_a_piper_hire_and_anothers() {
 }
 
 /// Soul of the Earth, two copies on one slave Gargoyle: each its own cost
-/// source, both burned for one hire requiring a Gargoyle (rules-qa
-/// 113.142): Rock Cat's 4 pool reduced by 3, then by the last 1.
+/// source, both burned for one hire requiring a Gargoyle: Rock Cat's 4 pool
+/// reduced by 3, then by the last 1.
 #[test]
 fn soul_of_the_earth_two_copies_pay_one_rock_cat() {
     let mut e = game(2);
@@ -4426,7 +4425,7 @@ fn darkness_within_drains_each_round_and_returns_half_rounded_up() {
 
 /// Darkness Within, then Psyche! [CEL] queuing a new combat as the first
 /// ends: the after-combat return happens as the first combat ends, before
-/// the new one starts (rules-qa 113.77). At the new combat's first round
+/// the new one starts (RTR 20020501). At the new combat's first round
 /// (a second Darkness Within offered there): 1 blood back to the vampire,
 /// the card burned.
 #[test]
@@ -4536,8 +4535,8 @@ fn clockwerx_superior_comes_later_and_keeps_to_the_circle() {
 }
 
 /// Clockwerx [SAN]: "a ready Blood Brother of the same circle" is any
-/// Methuselah's, the opposing combatant included (rules-qa 113.68): the
-/// blocking circle-mate's .44 Magnum moves to the actor and its
+/// Methuselah's, the opposing combatant included: the
+/// blocking circle-mate's.44 Magnum moves to the actor and its
 /// Methuselah, and the actor strikes with it.
 #[test]
 fn clockwerx_takes_the_opposing_circle_mates_equipment() {
@@ -4700,8 +4699,8 @@ fn eye_of_unforgiving_heaven_hits_both_vampires_and_pays_if_the_striker_burns() 
 }
 
 /// Eye of Unforgiving Heaven by Noluthando ("+1 damage with ranged
-/// strikes (even at close range)"): his bonus on every recipient (rules-qa
-/// 113.87, the owner): at [AUS][VAL] his own share is 3 normal (3 blood,
+/// strikes (even at close range)"): his bonus on every recipient
+/// (owner): at [AUS][VAL] his own share is 3 normal (3 blood,
 /// beside the blocker's hand strike), the blocker's 3 aggravated.
 #[test]
 fn eye_of_unforgiving_heaven_carries_the_strikers_bonus_to_every_recipient() {
@@ -5530,7 +5529,7 @@ fn scourge_of_alecto_deals_the_capacity_gap_minus_two_capped_at_four() {
 }
 
 /// Scourge of Alecto's "if more than 4 damage is inflicted with this
-/// strike, ignore the excess" counts all its damage (rules-qa 113.135, the
+/// strike, ignore the excess" counts all its damage (the
 /// owner): Grimgroth (capacity 10) against a capacity-4 blocker bearing
 /// Dam the Heart's River [QUI] (+1 each strike against it) inflicts 4, not
 /// 5: its 4 blood burned, still ready. The blocker declines its strike
@@ -6611,7 +6610,7 @@ fn stiff_contempt_makes_vampires_pay_to_block() {
 /// stealth and +2 bleed (limited), or +2 bleed (limited). [MEL] Only usable
 /// as the action is announced. This action is unblockable." (3 blood.)
 /// [MEL]: no attempt offered. [mel]: the bleed-only half before any attempt,
-/// the stealth one not then (rules-qa 8.1); the bleed for 3.
+/// the stealth one not then (TOM 19951109); the bleed for 3.
 /// [ANK 20190425] [ANK 20181208]: see
 /// `as_announced_modifiers_precede_other_modifiers`; [PIB 20130704] played
 /// at [mel], not a Presence card.
@@ -6649,7 +6648,7 @@ fn virtuosa_bleeds_or_makes_the_action_unblockable() {
 /// Voices of the Castle [vis]: "+1 intercept, or give +1 intercept to a
 /// vampire to whom this vampire is enslaved." A Gargoyle slave of the
 /// Tremere gives its +1 to its controller's attempting Tremere, who then
-/// blocks a +1 stealth bleed; not to an attempting Ventrue (rules-qa 84.9:
+/// blocks a +1 stealth bleed; not to an attempting Ventrue (ANK 20210124:
 /// a vampire of its controller's of the clan it is enslaved to).
 /// [ANK 20210226] the [tha] blood: see `adana_de_sforza_does_not_reduce_a_burn_blood_effect`.
 #[test]
@@ -6971,10 +6970,10 @@ fn safe_passage_goes_on_the_vampire_and_taxes_directed_actions() {
     assert_eq!(paid[1] - paid[0], 1, "1 blood more: {paid:?}");
 }
 
-/// A surcharge the acting minion is short of as the action resolves is
-/// paid as far as it goes and fizzles the action (ANK 20210124; rules-qa
-/// 117.4): Safe Passage [OBE] on François "Warden" Loehr, 2 blood more for
-/// a Bum's Rush at him, its vampire down to 1 blood by then.
+/// A surcharge the acting minion is short of as the action resolves is paid as
+/// far as it goes and fizzles the action (ANK 20210124): Safe Passage [OBE] on
+/// François "Warden" Loehr, 2 blood more for a Bum's Rush at him, its vampire
+/// down to 1 blood by then.
 #[test]
 fn a_short_surcharge_is_paid_as_far_as_it_goes() {
     let mut e = game(2);
@@ -7174,7 +7173,7 @@ fn strix_takes_the_bleed_into_combat() {
     assert_eq!(blood(&e, a), 4 - 1, "s's hand strike");
 }
 
-/// [rules-qa 24.4] Strix [STR]: "The bleed burns no pool (but is still
+/// [spec §3.7.1] Strix [STR]: "The bleed burns no pool (but is still
 /// successful)": Fotini's "After Fotini successfully bleeds (for 1 or more),
 /// you get +1 hand size" still applies.
 #[test]
@@ -8565,7 +8564,7 @@ fn vampire_action(m: MinionId, ability: u8, target: Target) -> Choice {
     }
 }
 
-/// Rulebook "Slave" (rules-qa 62.14): a crypt slave takes no directed
+/// Rulebook "Slave" (spec §5.5): a crypt slave takes no directed
 /// action while its controller controls no ready vampire of its master
 /// clan (Rusticus; Chalcedony, whose bar was missing), and, as one of
 /// them is blocked, may lock to fight the blocker instead.
@@ -8837,7 +8836,7 @@ fn annazir_steals_at_the_bearers_methuselah_not_the_bearer() {
 
 /// Azrael: "Azrael can move 1 of the blood he would gain from a hunt to
 /// another vampire you control instead." To his torpid vampire, or kept
-/// (Pass); at capacity he still gains it to move (89.26).
+/// (Pass); at capacity he still gains it to move (rules-qa 89.1).
 #[test]
 fn azrael_hunts_one_blood_into_another_vampire() {
     for (start, moved) in [(3, true), (3, false), (5, true)] {
@@ -9051,7 +9050,7 @@ fn byzar_yielded_in_a_contest_burns() {
 
 /// [ANK 20210424] "If Amaranth burns him and he comes back in torpor,
 /// another Amaranth can be played": Amaranth's diablerie resolves in the
-/// combat (rules-qa 113.10), unsuccessful on Byzar, who goes to torpor
+/// combat (ANK 20210424), unsuccessful on Byzar, who goes to torpor
 /// again: a second Amaranth is offered there, and its diablerie puts a
 /// second counter on him; declined, he stays in torpor with one. No
 /// blood hunt either way.
@@ -9085,7 +9084,7 @@ fn byzar_back_in_torpor_after_amaranth_faces_a_second_one() {
     }
 }
 
-/// rules-qa 113.10 (owner, 2026-11-11: "during combat yes"; advanced rules
+/// ANK 20210424 (owner, 2026-11-11: "during combat yes"; advanced rules
 /// §3.7.8.2): Amaranth's diablerie made in the combat, its blood hunt held
 /// at once, the combat suspended, the diablerist (a combatant) casting its
 /// votes in it; failed, the combat resumes and ends as its victim left it,
@@ -9141,7 +9140,7 @@ fn amaranth_blood_hunts_during_each_combat_marie_pierres_too() {
     assert!(e.state.minions[a.index()].in_play, "both hunts failed");
 }
 
-/// rules-qa 113.10: the blocker's Amaranth diablerizes the acting vampire
+/// ANK 20210424: the blocker's Amaranth diablerizes the acting vampire
 /// its Coma sent to torpor, its blood hunt in the combat suspended, the acting Methuselah's prince
 /// polled; the combat over, the action ends blocked, the acting vampire
 /// gone.
@@ -9172,7 +9171,7 @@ fn amaranth_by_the_blocker_hunts_in_combat_and_the_action_ends_blocked() {
     assert!(e.state.minions[b.index()].in_play);
 }
 
-/// rules-qa 113.10: Sandra White blocking, her Amaranth diablerizes the
+/// ANK 20210424: Sandra White blocking, her Amaranth diablerizes the
 /// older acting vampire her hand strike sent to torpor; her text burns the
 /// acting Methuselah's last pool, an oust read at once: no decision while
 /// the ousted Methuselah's action stands (her Methuselah's Dreams of the
@@ -9208,7 +9207,7 @@ fn sandra_whites_amaranth_ousts_the_acting_methuselah_at_once() {
     }
 }
 
-/// rules-qa 113.10: Sandra White acting, her Amaranth diablerizes the older
+/// ANK 20210424: Sandra White acting, her Amaranth diablerizes the older
 /// blocker her hand strike sent to torpor, its Methuselah's last pool burned
 /// by her text; the oust waits on seat 2's Life Boon, read as it is declined:
 /// the combat ends with the oust, its blood hunt held first with the combat
@@ -9372,7 +9371,7 @@ fn a_liquefy_victim_is_not_going_to_torpor() {
     assert_eq!(e.state.seats[1].ash_crypt.copies().len(), 1, "burned once");
 }
 
-/// rules-qa 113.10: an oust while the combat is suspended for its blood
+/// ANK 20210424: an oust while the combat is suspended for its blood
 /// hunt waits for the combat to resume: the blocker diablerized by the
 /// acting vampire's Amaranth, its Methuselah burns their last pool to
 /// Ferraille in the hunt's polling, ousted at once or as seat 2 declines
@@ -9457,7 +9456,7 @@ fn blissful_agony_superior_by_the_blocker_reads_its_own_opponent() {
 
 /// Hector Trelane diablerized by Amaranth: burned in the combat, the
 /// diablerist's controller gains 4 pool (LSJ 20091210 "in combat";
-/// rules-qa 113.10).
+/// ANK 20210424).
 #[test]
 fn hector_trelane_diablerized_by_amaranth_pays_the_diablerist() {
     let mut e = game(2);
@@ -10053,7 +10052,7 @@ fn la_viuda_blanca_draws_two_and_discards_down() {
     assert_eq!(e.state.seats[0].hand.len(), size);
     assert_eq!(e.state.seats[0].ash.len(), 2);
 
-    // 0 is also a legal choice (D14; rules-qa 130.2).
+    // 0 is also a legal choice (D14; rules-qa 17.4).
     let mut e0 = game(2);
     let lv0 = e0.add_minion(SeatId(0), find_card("La Viuda Blanca"), 4, false);
     e0.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
@@ -10169,7 +10168,7 @@ fn lord_ephraim_searching_without_a_copy_brings_nothing_back() {
 }
 
 /// Lord Ephraim Wainwright: "the card" is any copy of the milled card still
-/// in the ash heap (rules-qa 113.25, the owner: copies there are not told
+/// in the ash heap (the owner: copies there are not told
 /// apart). The milled copy taken out of the ash heap during the action:
 /// another copy there returns; with none, nothing, the played card (not
 /// yet in the ash heap) staying there.
@@ -11442,7 +11441,7 @@ fn journal_of_hrorsh_counts_a_fizzled_action() {
 /// Journal of Hrorsh taken by another Salubri: "burn these counters if
 /// this card is moved"; the take equips it [ANK 20180719-3], and
 /// "Equipping it does not put a counter on it" [LSJ 20100207-2]: none
-/// (rules-qa 80.44 superseded, owner 2026-11-11).
+/// (LSJ 20060222 superseded, owner 2026-11-11).
 #[test]
 fn journal_of_hrorsh_taken_by_a_salubri_restarts_at_zero() {
     let mut e = game(2);
@@ -11509,7 +11508,7 @@ fn ritual_scalpel_feeds_even_when_the_mortal_burns() {
 
 /// Skaald: "Any older non-titled Gangrel can steal this card as a +1
 /// stealth Ⓓ action": the stolen card moves onto the stealing Gangrel,
-/// under its Methuselah (as Saankaláxt's steal, rules-qa 6.2), not only
+/// under its Methuselah (as Saankaláxt's steal, spec §3.8.2), not only
 /// its control.
 #[test]
 fn skaald_stolen_moves_to_the_stealing_gangrel() {

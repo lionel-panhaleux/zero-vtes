@@ -567,7 +567,7 @@ fn chun_hei_burns_blood_for_an_additional_strike() {
     let strike = vampire_ability(chun, 0);
     pick(&mut e, action(a, ActionKind::Bleed));
     pick(&mut e, Choice::DeclareBlock { minion: chun });
-    // Once the first pair is over (rules-qa 47.2).
+    // Once the first pair is over (spec §4.3.5).
     until(&mut e, SeatId(1), WindowLabel::CombatAdditionalStrikes);
     pick(&mut e, strike);
     until(&mut e, SeatId(0), WindowLabel::MinionPhase);
@@ -889,7 +889,7 @@ fn gwenllian_arwyn_lowers_a_blockers_intercept_as_she_leaves_torpor() {
 }
 
 // Larissa Moreira discards a card requiring Animalism for +1 bleed during her
-// bleed before resolution, once per action (rules-qa 15.2) — not during a
+// bleed before resolution, once per action (rules-qa 6.6) — not during a
 // hunt.
 // Rulings: [ANK 20231124] [LSJ 19970718].
 #[test]
@@ -930,7 +930,7 @@ fn larissa_moreira_discards_animalism_cards_for_bleed_during_a_bleed() {
 }
 
 // Abraham DuSable discards cards requiring Blood Sorcery: +1 stealth on his
-// bleed while stealth is needed — once per action (rules-qa 15.2), so
+// bleed while stealth is needed — once per action (rules-qa 6.6), so
 // Rinaldo Albizzi's +1 intercept still blocks — and +1 intercept on his own
 // block attempt: the card in hand makes the block reachable.
 #[test]
@@ -1132,7 +1132,7 @@ fn sreelekha_gives_a_discard_phase_action_that_ayse_dhanial_spends_on_blood() {
 }
 
 // Kalinda: during her controller's turn, burn the Edge to unlock her, once
-// that turn (rules-qa 15.2) — not on another Methuselah's turn.
+// that turn (rules-qa 6.6) — not on another Methuselah's turn.
 #[test]
 fn kalinda_burns_the_edge_to_unlock_on_her_turn() {
     let mut e = bare();
@@ -1297,7 +1297,7 @@ fn aline_gadeke_unlocks_after_another_anarchs_successful_action() {
 
 // Alicia Cortez, after her successful bleed, discards a political action
 // card to lock a younger vampire of the bled Methuselah — a locked one is
-// offered too, for the cycling (rules-qa 16.4).
+// offered too, for the cycling (LSJ 20011022).
 #[test]
 fn alicia_cortez_locks_a_younger_vampire_of_the_bled_methuselah() {
     let mut e = bare();
@@ -1519,7 +1519,7 @@ fn styles_margs_blood_hunt_gets_two_votes_in_favor() {
 
 // Queen Anne blocks a leave-torpor action (Oskar Anasov's blood buys the
 // intercept), diablerises the acting vampire, and unlocks after the blood
-// hunt (rules-qa 16.2).
+// hunt.
 #[test]
 fn queen_anne_unlocks_after_a_diablerie_as_the_blocker() {
     let mut e = bare();
@@ -1685,7 +1685,7 @@ fn evan_klein_flips_a_coin_on_an_action_directed_at_him() {
 // Adrino Manauara's mandatory press: at the press step his controller
 // cannot pass while it can be used to continue, so the press is taken (its
 // window holds nothing else) and a second round follows — where the press,
-// spent, leaves the step passable and the combat ends (rules-qa 14.1).
+// spent, leaves the step passable and the combat ends (spec §4.8).
 #[test]
 fn adrino_manauara_must_use_his_press_to_continue() {
     let mut e = bare();
@@ -1878,7 +1878,7 @@ fn elen_kamjian_must_bleed_while_you_control_a_locked_minion() {
 // A minion phase withholding its end says what it waits for
 // (`Engine::dues`, for interfaces): Elen Kamjian's mandatory bleed beside
 // an untimed ability (Dreams of the Sphinx), so the window does not elide;
-// a vampire with no blood that must hunt first (rules-qa 17.2), beside it
+// a vampire with no blood that must hunt first (spec §3.1.4), beside it
 // too; nothing once the phase may end.
 #[test]
 fn a_minion_phase_says_what_it_waits_for() {
@@ -2000,7 +2000,7 @@ fn lenelle_names_the_cards_she_exchanges_as_she_announces_the_action() {
 }
 
 // "Unless she must hunt": with no blood, Elen's rulebook hunt comes before
-// her mandatory bleed (rules-qa 17.1, 88.6). Unlocked after it, with blood,
+// her mandatory bleed (spec §3.9.2). Unlocked after it, with blood,
 // she owes the bleed still (advanced rules §3.9.2: not yet discharged).
 #[test]
 fn elen_kamjian_hunts_instead_when_she_has_no_blood() {
@@ -2026,7 +2026,7 @@ fn elen_kamjian_hunts_instead_when_she_has_no_blood() {
 }
 
 // Another vampire must hunt while Elen Kamjian's bleed is mandatory: the
-// acting Methuselah chooses the order of the two (rules-qa 17.2).
+// acting Methuselah chooses the order of the two (spec §3.1.4).
 #[test]
 fn a_rulebook_hunt_and_elens_bleed_are_ordered_by_their_methuselah() {
     let mut e = bare();
@@ -2048,7 +2048,7 @@ fn a_rulebook_hunt_and_elens_bleed_are_ordered_by_their_methuselah() {
 // Theo Bell enters combat with another Methuselah's ready minion as a Ⓓ
 // action: directed at its controller, who alone may block; unblocked, the
 // combat is part of the action (spec §4.1.2), its after-combat window
-// leading to the after-resolution one (rules-qa 17.3) — Aline Gädeke's
+// leading to the after-resolution one (spec §3.7.5) — Aline Gädeke's
 // unlock after an Anarch's successful action is offered there. Theo strikes
 // first with his +1 strength.
 #[test]
@@ -2114,7 +2114,7 @@ fn nathaniel_bordruff_action_fizzles_if_the_target_unlocks() {
 
 // Adisa enters combat with a younger vampire only; after a successful hunt
 // she does not unlock in her next unlock phase — one at full capacity too,
-// its blood got and drained off (owner, rules-qa 89.26).
+// its blood got and drained off (owner, rules-qa 89.1).
 #[test]
 fn adisa_enters_combat_with_younger_vampires_and_stays_locked_after_hunting() {
     let mut e = bare();
@@ -2209,7 +2209,7 @@ fn at_card(m: MinionId, card: usize) -> Choice {
 // (not at the minion it is on, rulebook "Target"); not a second vehicle, not
 // a locquipment (a location once in play, spec §1.3.1), not his own nor one
 // on his Methuselah's other minion: "you cannot steal a card from yourself"
-// (rulebook glossary; owner, rules-qa 90.4).
+// (rulebook glossary; owner, spec §6.3).
 #[test]
 fn saankalaxt_steals_an_equipment_but_not_a_second_vehicle() {
     let mut e = bare();
@@ -3139,7 +3139,7 @@ fn lady_scarlett_churchill_plays_toreador_cards_as_a_toreador() {
 }
 
 // A card another card puts in play is still played: Regina Blake's blood
-// pays the Living Manse a Tzimisce's Vast Wealth finds (rules-qa 41.13).
+// pays the Living Manse a Tzimisce's Vast Wealth finds (spec §1.8.2).
 #[test]
 fn regina_blake_pays_for_a_location_found_by_a_search() {
     let mut e = bare();
@@ -3351,7 +3351,7 @@ fn daria_pays_a_blood_more_for_directed_actions() {
     assert!(e.state.minions[daria.index()].bled_this_turn);
 
     // Short of the +1 and the card's blood by resolution: the +1 is paid
-    // from what she has, the action fizzles (rules-qa 42.6, 117.4).
+    // from what she has, the action fizzles (ANK 20210124).
     let (mut e, daria) = setup(2);
     pick(&mut e, at_prey(daria));
     e.state.minions[daria.index()].blood = 1;
@@ -3360,8 +3360,7 @@ fn daria_pays_a_blood_more_for_directed_actions() {
     assert_eq!(blood(&e, daria), 0, "paid as far as it goes");
 
     // Her action's target gone by resolution (a diablerie whose vampire
-    // left torpor): fizzled for it, the +1 is not paid (ANK 20210124;
-    // rules-qa 117.4).
+    // left torpor): fizzled for it, the +1 is not paid (ANK 20210124).
     let (mut e, daria) = setup(2);
     let n = e.add_minion(SeatId(1), plain("Brujah", 1), 1, true);
     pick(
@@ -3519,7 +3518,7 @@ fn marchesa_liliana_removes_seven_ash_cards_for_bleed_once_per_action() {
     assert_eq!(e.state.seats[1].pool, before - 3);
 }
 
-// ---- Card hunts are hunting (rules-qa 72) -------------------------------
+// ---- Card hunts are hunting -------------------------------
 
 /// Seat 0's `name` (4 blood, a second minion so the phase does not
 /// elide) against seat 1's 0-intercept Ventrue and Rinaldo Albizzi ("+1
@@ -3547,8 +3546,8 @@ fn hunt(e: &mut Engine, m: MinionId, card: Option<&str>) {
     }
 }
 
-// [LSJ 20050720-2] a card hunt is a hunt for everything reading one
-// (rules-qa 72.1). Volo: "Volo gets -1 stealth when hunting." The rulebook
+// [LSJ 20050720-2] a card hunt is a hunt for everything reading one.
+// Volo: "Volo gets -1 stealth when hunting." The rulebook
 // hunt (1 - 1) and Loki's Gift [pro] ("+1 stealth hunt action", 1 - 1):
 // 0 stealth both, the 0-intercept Ventrue is offered the block.
 #[test]
@@ -3567,7 +3566,7 @@ fn volo_gets_less_stealth_on_a_card_hunt_too() {
 
 // Abiku: "Abiku gets +1 stealth when hunting." The rulebook hunt (1 + 1)
 // and Abactor ("+1 stealth action. Hunt at +4 hunt", 1 + 1): out of
-// Rinaldo's 1 intercept both (rules-qa 72.1).
+// Rinaldo's 1 intercept both (LSJ 20050720-2).
 #[test]
 fn abiku_gets_more_stealth_on_a_card_hunt_too() {
     for card in [None, Some("Abactor")] {
@@ -3579,7 +3578,7 @@ fn abiku_gets_more_stealth_on_a_card_hunt_too() {
 
 // Zöe: "Zöe does not get the usual +1 stealth when hunting." The rulebook
 // hunt's +1: 0 stealth, the 0-intercept Ventrue may block. Abactor's hunt
-// has no usual +1, the card's +1 stealth stands (rules-qa 72.2): Rinaldo
+// has no usual +1, the card's +1 stealth stands (PIB 20150820-2): Rinaldo
 // may block, the Ventrue's attempt cannot reach it.
 #[test]
 fn zoe_keeps_a_card_hunts_own_stealth() {
@@ -3595,7 +3594,7 @@ fn zoe_keeps_a_card_hunts_own_stealth() {
 }
 
 // Black Annis: "Other non-hunt actions cost her an additional blood." Loki's
-// Gift [pro] is a hunt (rules-qa 72.5): her 4 blood and the hunt's 1, none
+// Gift [pro] is a hunt (LSJ 20050720-2): her 4 blood and the hunt's 1, none
 // paid; a bleed costs her 1.
 #[test]
 fn black_annis_pays_nothing_more_for_a_card_hunt() {

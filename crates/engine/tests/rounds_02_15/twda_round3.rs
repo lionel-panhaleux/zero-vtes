@@ -1,9 +1,9 @@
 //! Legacy cards for TWDA decks, round 3 (`ADDED_BATCHES`, the thirteenth
-//! batch, slice 16o): the owner's list — Abactor and the hunters, the
-//! Celerity and Obfuscate combat cards, Concealed Weapon, Learjet and
-//! Infernal Pursuit, Baltimore Purge, Renewed Vigor and the blood-cursed
-//! Banu Haqim. Readings in rules-qa Batch 63. Windows with a single option
-//! are elided, so the scripts only stop where a real decision exists.
+//! batch, slice 16o): the owner's list — Abactor and the hunters, the Celerity
+//! and Obfuscate combat cards, Concealed Weapon, Learjet and Infernal Pursuit,
+//! Baltimore Purge, Renewed Vigor and the blood-cursed Banu Haqim. Windows
+//! with a single option are elided, so the scripts only stop where a real
+//! decision exists.
 
 use zvtes::actions::Outcome;
 use zvtes::cards::{self, AbilitySource, Effect, Layer, Scope, Target};
@@ -179,7 +179,7 @@ fn abactor_hunts_at_plus_four_then_calls_a_blood_hunt_inside_the_action() {
 // called." With a disease counter, under Punish or Ex Nihilo ("cannot gain
 // blood"), or blocked:
 // no blood hunt. At capacity it gains the blood, which drains off: called
-// (rules-qa 63.2 superseded, owner 2026-11-11; 89.1).
+// (LSJ 20090411 superseded, owner 2026-11-11; 89.1).
 #[test]
 fn abactor_calls_its_blood_hunt_only_after_a_successful_hunt() {
     for (case, called) in [
@@ -349,7 +349,7 @@ fn aarons_feeding_razor_adds_to_every_hunt() {
 // bonus applies to non-standard hunts (Abactor: 1 + 4 + 1); [LSJ
 // 20050720-2] "The action is successful even if no blood is gained": at
 // capacity, the card locked, the hunt successful, nothing gained. The lock
-// its controller's option (rules-qa 63.12).
+// its controller's option (rules-qa 89.1).
 #[test]
 fn hospital_food_adds_a_blood_to_an_anarchs_hunt() {
     for case in ["hunt", "abactor", "full", "declined"] {
@@ -524,8 +524,7 @@ fn renewed_vigor_is_directed_at_another_methuselahs_vampire() {
 // when it resolves and the target is no longer in torpor, the action
 // 'fizzles' (cost, if any, is paid, and it is considered successful, but
 // has no effect)": the target out of torpor before resolution, nothing
-// happens to it (not paid: the database misreads ANK 20210124, rules-qa
-// 117.1).
+// happens to it (not paid: the database misreads ANK 20210124).
 // [LSJ 20011204-3] [PIB 20130704] "When played, a multi-Disciplines card
 // counts as requiring the Discipline(s) being used": a [for]-only vampire
 // is offered the [for] mode only.
@@ -1171,7 +1170,7 @@ fn learjet_game(disc: &'static str) -> (Engine, MinionId, MinionId) {
 
 // The action card, not canceled, begins its action and is replaced in it:
 // the extra card comes first, nobody else acting yet, the bleed unresolved
-// (owner, 2026-11-02: rules-qa 73.2). Govern the Unaligned's bleed; a
+// (owner, 2026-11-02: spec §1.9.1). Govern the Unaligned's bleed; a
 // political action card alike.
 #[test]
 fn learjet_offers_an_extra_card_for_the_action_card_itself() {
@@ -1205,8 +1204,9 @@ fn learjet_offers_an_extra_card_for_the_action_card_itself() {
     );
 }
 
-// Canceled as played, no action began (the card's "does not lock", rules-qa
-// 1.4, 71.10): the action card is replaced with no extra card (73.2).
+// Canceled as played, no action began (the card's "does not lock", spec
+// §3.5.2; ANK 20210124): the action card is replaced with no extra card
+// (spec §1.9.1).
 #[test]
 fn learjet_offers_no_extra_card_for_a_canceled_action_card() {
     let (mut e, a, _) = learjet_game("dom");
@@ -1229,7 +1229,7 @@ fn learjet_offers_no_extra_card_for_a_canceled_action_card() {
 }
 
 // A modifier canceled in the action is still a card the bearer played as
-// the acting minion (rules-qa 63.10): the action had begun.
+// the acting minion (spec §1.9.1): the action had begun.
 #[test]
 fn learjet_offers_an_extra_card_for_a_canceled_modifier() {
     let (mut e, a, _) = learjet_game("dom");
@@ -1252,8 +1252,8 @@ fn learjet_offers_an_extra_card_for_a_canceled_modifier() {
     );
 }
 
-// An action card's replacement held by Blood Weakens (rules-qa 40.4) brings
-// its extra card with it, as the action ends (73.1, 73.2).
+// An action card's replacement held by Blood Weakens (LSJ 20080809) brings
+// its extra card with it, as the action ends (PIB 20110718, spec §1.9.1).
 #[test]
 fn learjet_offers_the_extra_card_of_a_held_action_card_as_the_action_ends() {
     let (mut e, a, _) = learjet_game("dom");
@@ -1370,7 +1370,7 @@ fn learjet_extra_card_waits_with_a_replacement_held_again_by_the_meddling() {
 }
 
 // A card canceled in the action, its replacement held by The Meddling of
-// Semsith: the extra card waits with it (rules-qa 73.1, 63.10).
+// Semsith: the extra card waits with it (PIB 20110718; spec §1.9.1).
 #[test]
 fn learjet_extra_card_of_a_canceled_card_waits_with_the_meddling() {
     let (mut e, a, _) = learjet_game("dom");
@@ -1664,7 +1664,7 @@ fn confusion_of_the_eye_fails_a_titled_referendum() {
     assert!(!e.state.cards.iter().any(|x| x.in_play && x.card == war));
 }
 
-// rules-qa 64.12: as a political referendum's polling opens, the other
+// spec §3.7.6: as a political referendum's polling opens, the other
 // Methuselahs may play the cards usable "before any votes" before the caller
 // casts. Seat 0 calls Kine Resources Contested; seat 2, across the table, is
 // offered Confusion of the Eye [OBF] before any vote — then the caller's
@@ -1707,7 +1707,7 @@ fn confusion_of_the_eye_comes_before_the_callers_votes() {
     }
 }
 
-// rules-qa 64.12 (owner, 2026-11-11): the stage "before any votes and
+// spec §3.7.6 (owner, 2026-11-11): the stage "before any votes and
 // ballots are cast" follows normal sequencing (rulebook "Sequencing"): the
 // acting Methuselah first, then, a political action being undirected, the
 // prey, the predator and the rest clockwise; a play gives the impulse back
@@ -1900,7 +1900,7 @@ fn infernal_pursuit_extras_follow_a_forced_discard() {
 }
 
 // Hospital Food on another Methuselah's anarch (owner, 2026-10-11:
-// rules-qa 63.12): seat 1's anarch hunts; seat 0, its controller, may lock
+// rules-qa 89.1): seat 1's anarch hunts; seat 0, its controller, may lock
 // it — the anarch gains the extra blood.
 #[test]
 fn hospital_food_feeds_another_methuselahs_anarch() {

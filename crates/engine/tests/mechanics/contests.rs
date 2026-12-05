@@ -63,7 +63,7 @@ fn table() -> Table {
 // (2 pool, no host); "during your unlock
 // phase, a ready vampire you control can gain 1 blood" — the controller's
 // pick, once per unlock phase per copy; "only one hunting ground each
-// turn" per vampire (rules-qa 6.5): a second ground cannot feed the same
+// turn" per vampire (spec §3.7.2): a second ground cannot feed the same
 // vampire, and a vampire at capacity is still a legal pick.
 #[test]
 fn hunting_ground_feeds_one_vampire_per_ground_once_per_turn() {
@@ -220,7 +220,7 @@ fn unique_library_card_contest_pay_yield_and_return() {
 
 // "You cannot voluntarily contest cards with yourself": a unique card is
 // not playable while a copy is in play under this seat, contested or not
-// (rules-qa 7.1); a different unique card is.
+// (spec §1.13); a different unique card is.
 #[test]
 fn unique_card_is_masked_while_a_copy_is_in_play_under_the_same_seat() {
     let Table { mut e, .. } = table();
@@ -292,7 +292,7 @@ fn carfax_abbey_second_pick_needs_a_baron_and_another_anarch() {
 
 // Blood above capacity drains off a vampire in play (advanced rules 5.1.1):
 // contested, out of play, it keeps it (the card raising its capacity out of
-// play with it; rules-qa 108.1).
+// play with it; spec §5.1.1).
 #[test]
 fn a_contested_vampire_keeps_blood_above_its_capacity() {
     let mut e = Engine::bare(2);
@@ -311,7 +311,7 @@ fn a_contested_vampire_keeps_blood_above_its_capacity() {
 }
 
 // The cards on a contested vampire are out of play with it (rulebook
-// "Contested Cards", advanced rules §1.13.3, §6.4.1; rules-qa 7.3, 83.1):
+// "Contested Cards", advanced rules §1.13.3, §6.4.1; spec §1.13.3):
 // Baltimore Purge's unlock rider is not offered and Laptop Computer's +1
 // bleed is off while it is contested; its rival yielded, it returns at its
 // next unlock phase with them, the Purge resolving (its vampire to
@@ -400,10 +400,10 @@ fn the_cards_on_a_contested_vampire_are_out_of_play_with_it() {
     assert!(e.state.minions[m.index()].in_torpor, "the Purge resolved");
 }
 
-// A non-unique title card's contest is its vampire's title's (rules-qa
-// 19.1), not a library contest: a rival claimant's vampire becoming
-// contested, its Fee Stake out of play with it (83.1), leaves the other's
-// Fee Stake contested with its title.
+// A non-unique title card's contest is its vampire's title's (rules-qa 19.1),
+// not a library contest: a rival claimant's vampire becoming contested, its
+// Fee Stake out of play with it (spec §1.13.3), leaves the other's Fee Stake
+// contested with its title.
 #[test]
 fn a_rival_contested_with_its_title_card_leaves_the_title_contest_alone() {
     let mut e = Engine::bare(3);

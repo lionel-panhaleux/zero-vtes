@@ -674,8 +674,8 @@ pub static UNTHINKABLE_HUMILIATION: CardDef = CardDef {
 /// "Only usable as the action is announced. [obf] or [pre] Minions must
 /// burn 1 blood to attempt to block this action. [OBF] or [PRE] As above,
 /// and choose a vampire. The chosen vampire cannot block this action." (1
-/// blood; Path of Cathari.) Blood only: an ally cannot attempt (rules-qa
-/// 53.2); a minion already attempting pays nothing (LSJ 20031121-2).
+/// blood; Path of Cathari.) Blood only: an ally cannot attempt
+/// (spec §5.5.1); a minion already attempting pays nothing (LSJ 20031121-2).
 pub static SEEDS_OF_TERROR: CardDef = CardDef {
     name: "Seeds of Terror",
     modes: &[
@@ -973,7 +973,7 @@ pub static SHELL_GAME: CardDef = CardDef {
 /// another ready Blood Brother of the same circle. The chosen Blood Brother
 /// gains the same amount of blood. [SAN] [ACTION MODIFIER] As above, but
 /// usable as an action modifier." The gain read between decisions
-/// (rules-qa 68.2), a strike's as the strikes end, an end-of-round one
+/// (LSJ 20100206-2), a strike's as the strikes end, an end-of-round one
 /// (Taste of Vitae) at the round's end; [SAN] in combat too, and
 /// during an action after its resolution (LSJ 20100325); again on the same
 /// gain (LSJ 20100206-2); several gains, the one it answers chosen (LSJ
@@ -1292,7 +1292,7 @@ const TOUCH_OF_CLARITY_OWN: &[Requirement] = &[
 /// action, minions opposing this vampire in combat cannot play cards that
 /// require Dominate or Presence." (2 blood.) Bleed redirection included (LSJ
 /// 20010621, LSJ 20010830); in the polling step, such a reaction neither
-/// chooses it nor lowers its votes (rules-qa 71.25); before the modifiers not
+/// chooses it nor lowers its votes (LSJ 20010621); before the modifiers not
 /// played as the action is announced (ANK 20190425), the action card replaced
 /// first (ANK 20181208).
 pub static PERFECT_CLARITY: CardDef = CardDef {
@@ -1526,7 +1526,7 @@ const SKIN_EFFECTS: &[Effect] = &[
 /// in combat the opponent burned it (LSJ 20090922), by the action, not a
 /// referendum's or a side effect's burn (RTR 19960124, ANK 20220916),
 /// before a diablerie's blood hunt (RTR 19991206); the extra bleed past the
-/// once-a-turn cap (rules-qa 1.4). The pool's only skin.
+/// once-a-turn cap (spec §3.5.2). The pool's only skin.
 pub static TAKING_THE_SKIN_MINION: CardDef = CardDef {
     name: "Taking the Skin: Minion",
     lines: &[0, 1, 1],
@@ -1638,10 +1638,10 @@ pub static PROVISION_OF_THE_SILSILA: CardDef = CardDef {
 /// End the action. (Do not lock this vampire if they are blocking.)"
 /// (Giovanni.) The action ends unsuccessfully at once, nothing more played
 /// (RTR 20180719, ANK 20200207), the acting vampire left locked; Obedience's
-/// moments for the combat (rules-qa 55.7) and before a combat Psyche! queued
-/// (88.11), the acting Giovanni's own when blocked or before such a combat;
-/// never in a referendum passing automatically (PIB 20150105: no polling
-/// step).
+/// moments for the combat (ANK 20200702) and before a combat Psyche! queued
+/// (LSJ 19991025), the acting Giovanni's own when blocked or before such a
+/// combat; never in a referendum passing automatically (PIB 20150105: no
+/// polling step).
 pub static PROMISE_OF_1528: CardDef = CardDef {
     name: "Promise of 1528",
     lines: &[0, 0, 0, 0, 0],
@@ -2279,7 +2279,7 @@ pub static STIFF_CONTEMPT: CardDef = CardDef {
 /// "[pre] +1 stealth. [mel] Only usable during a bleed action. +1 stealth
 /// and +2 bleed (limited), or +2 bleed (limited). [MEL] Only usable as the
 /// action is announced. This action is unblockable." (3 blood.) The stealth
-/// one only while stealth is needed (rules-qa 8.1); [MEL] before the other
+/// one only while stealth is needed (TOM 19951109); [MEL] before the other
 /// modifiers, the action card replaced first (ANK 20190425, ANK 20181208).
 pub static VIRTUOSA: CardDef = CardDef {
     name: "Virtuosa",
@@ -2320,12 +2320,12 @@ pub static SUPPRESSING_FIRE: CardDef = CardDef {
 };
 
 /// "Only usable as an action requiring Necromancy [nec] or Giovanni is
-/// announced. [nec] After action resolution (successful or not), you can
-/// move the action card used for this action from your ash heap to the top
-/// of your library. [NEC] As above, but you can move any card played during
-/// this action from your ash heap to the top of your library." An action
-/// card's requirement, never a rulebook action (rules-qa 41.12); one move,
-/// after a block's combat too (55.5); a card removed from the game never
+/// announced. [nec] After action resolution (successful or not), you can move
+/// the action card used for this action from your ash heap to the top of your
+/// library. [NEC] As above, but you can move any card played during this
+/// action from your ash heap to the top of your library." An action card's
+/// requirement, never a rulebook action (rules-qa 62.21); one move, after a
+/// block's combat too (rules-qa 132.1); a card removed from the game never
 /// reaches the ash heap (ANK 20170331).
 pub static SHROUDSIGHT: CardDef = CardDef {
     name: "Shroudsight",
@@ -2353,7 +2353,7 @@ pub static SHROUDSIGHT: CardDef = CardDef {
 /// "[ser] Only usable during a bleed action. +2 bleed (limited). [SER] Only
 /// usable after resolution of a successful action. Unlock this vampire." (2
 /// blood.) Only after-resolution plays follow it (ANK 20190425); a fizzle is
-/// successful (rules-qa 3.6).
+/// successful (ANK 20210124).
 pub static TRUTH_OF_A_THOUSAND_LIES: CardDef = CardDef {
     name: "Truth of a Thousand Lies",
     modes: &[
@@ -2420,7 +2420,7 @@ pub static ZAPADERIN: CardDef = CardDef {
 /// "Only usable after resolution of a successful bleed. [dem] Look at the
 /// top card of the library of the target Methuselah. [DEM] Look at the
 /// target Methuselah's hand." The bleed's target as it resolved; none
-/// ousted by it, nor an empty library to look at (D14, rules-qa 78.20).
+/// ousted by it, nor an empty library to look at (D14, LSJ 20011022).
 pub static PATTERNS_IN_THE_CHAOS: CardDef = CardDef {
     name: "Patterns in the Chaos",
     modes: &[
@@ -2765,7 +2765,7 @@ pub static SQUIRREL_BALANCE: CardDef = CardDef {
 /// lock the blocking minion after action resolution." Only after a
 /// successful block (LSJ 2007-10-03); [chi] Hard Case's cancel, blocked
 /// with no combat; [mel] not a successful block, the blocker unlocked
-/// (rules-qa 121.85), declines standing (ANK 20190116).
+/// (RTR 20080808), declines standing (ANK 20190116).
 pub static PHANTOM_SPEAKER: CardDef = CardDef {
     name: "Phantom Speaker",
     modes: &[

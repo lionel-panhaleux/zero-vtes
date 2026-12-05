@@ -75,7 +75,7 @@ impl Engine {
                     }
                 }
                 Interrupt::Replacement { except, .. } => {
-                    // Empty library: nothing replaced instead (rules-qa 8.3).
+                    // Empty library: nothing replaced instead (spec §6.8.3).
                     match self.replacement_rider(s, except).filter(|_| !empty) {
                         None => false,
                         Some(_) if choice => true,
@@ -277,7 +277,7 @@ impl Engine {
                     continue;
                 }
                 Interrupt::RemoveFromAsh { of, left, pool, .. } => {
-                    // Library cards and burned vampires alike (rules-qa 42.7).
+                    // Library cards and burned vampires alike.
                     let st = &self.state.seats[of.index()];
                     let kinds =
                         distinct(&st.ash, |_| true).len() + distinct(&st.ash_crypt, |_| true).len();
@@ -1079,8 +1079,7 @@ impl Engine {
                     ..
                 } => !self.uncontrolled_older(seat, clan, older_than).is_empty(),
                 Interrupt::LockOrPay { card, .. } => self.state.cards[card.index()].present(),
-                // The card gone before its effect resolves: nothing is due
-                // (owner, rules-qa 70.9).
+                // The card gone before its effect resolves: nothing is due.
                 Interrupt::PoolOrVampire { seat, card, .. } => {
                     !self.state.seats[seat.index()].ousted
                         && self.state.cards[card.index()].present()

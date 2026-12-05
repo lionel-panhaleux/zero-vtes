@@ -1,6 +1,6 @@
 //! Legacy cards for TWDA decks, round 15 (`ADDED_BATCHES`, slice 16aa): the
-//! 2023-07-01 Promo set completed and the TWDA greedy's steps 1-8. Readings
-//! in rules-qa Batch 78. Windows with a single option are elided, so the
+//! 2023-07-01 Promo set completed and the TWDA greedy's steps 1-8.
+//! Windows with a single option are elided, so the
 //! scripts only stop where a real decision exists.
 
 use zvtes::cards::{AbilitySource, Stat, Target};
@@ -181,7 +181,7 @@ fn appius_is_a_black_hand_seraph_with_stealth() {
     assert_eq!(
         e.state.title_of(a),
         Title::None,
-        "a trait, not a title (rules-qa 78.1)"
+        "a trait, not a title (LSJ 20070322)"
     );
 }
 
@@ -205,7 +205,7 @@ fn abdelsobek_unlocks_a_vampire_of_his_controller() {
 }
 
 // Abdelsobek: "can unlock a vampire or mummy you control": Saatet-ta, a
-// mummy ally (rules-qa 78.2, 115.1); another ally not.
+// mummy ally; another ally not.
 #[test]
 fn abdelsobek_unlocks_a_mummy_ally() {
     let mut e = game(2);
@@ -226,7 +226,7 @@ fn abdelsobek_unlocks_a_mummy_ally() {
 
 // Ghede: "can enter combat with a minion as a Ⓓ action. Combat cards
 // requiring Serpentis [ser] cost him 1 fewer blood." The mode played
-// [rules-qa 38.4].
+// [spec §1.12.2].
 #[test]
 fn ghede_rushes_and_plays_serpentis_combat_cards_for_less() {
     let mut e = game(2);
@@ -925,8 +925,8 @@ fn domain_of_evernight_aggravates_a_blocked_combat_and_unlocks_after_success() {
 // Hag's Wrinkles: "Only usable during an equip action. [thn] Unlock this
 // vampire after action resolution if this action is successful. [THN] As
 // [thn] above, but with +1 stealth": [THN] only while stealth is needed
-// (rules-qa 8.1); Magic of the Smith an equip action (rules-qa 78.28); a
-// take from another minion too (LSJ 20060222, ANK 20170326; 78.28
+// (TOM 19951109); Magic of the Smith an equip action; a
+// take from another minion too (LSJ 20060222, ANK 20170326;
 // superseded, owner 2026-11-11).
 #[test]
 fn hags_wrinkles_unlocks_after_a_successful_equip() {
@@ -1042,7 +1042,7 @@ fn tattoo_signal_lets_a_seraph_unlock_a_black_hand_vampire() {
     assert!(!e.state.minions[s.index()].locked);
 }
 
-// The burn option reads a card's printed requirement (rules-qa 33.8): a
+// The burn option reads a card's printed requirement (ANK 20240610): a
 // ready Seraph bars Tattoo Signal's [LSJ 20070410], a non-Seraph does not,
 // nor a Seraph in torpor [LSJ 20091203]; a ready infernal vampire bars
 // Unleash Hell's Fury's.
@@ -1343,7 +1343,7 @@ fn tye_cooper_burns_a_torpid_minion_and_fetches_from_the_ash_heap() {
     assert!(!ash_has(&e, 0, "Blood Doll"));
     assert!(e.state.immune_non_aggravated(t));
     // Its target out of torpor by resolution: the burn fizzles, a success,
-    // the ash card still fetched (owner, 2026-10-17; rules-qa 78.38).
+    // the ash card still fetched (owner, 2026-10-17; spec §3.1.1).
     let mut e = game(2);
     let t = e.add_ally(SeatId(0), find_library("Tye Cooper"));
     e.add_minion(SeatId(0), plain("Brujah", 1), 4, false);
@@ -2704,7 +2704,7 @@ fn forced_march_is_not_played_by_a_diablerist_the_hunt_burned() {
 // minion is removed [ANK 20181110], every card on it burned (rulebook
 // "Burn": "When a card is burned or removed from the game, any counters or
 // other cards on it are burned"), the taker's and its owner's alike
-// (rules-qa 27.4 superseded, owner 2026-11-11).
+// (ANK 20181110 superseded, owner 2026-11-11).
 #[test]
 fn malkavian_dementia_back_to_an_ousted_methuselah_burns_every_card_on_it() {
     let mut e = game(3);
@@ -2738,7 +2738,7 @@ fn malkavian_dementia_back_to_an_ousted_methuselah_burns_every_card_on_it() {
 
 // A hand over size waits for no pending choice but a draw's own (rulebook
 // "Drawing Cards"): Flurry of Action's draw is discarded down before Curse
-// of Nitocris passes with the Edge (rules-qa 78.51).
+// of Nitocris passes with the Edge.
 #[test]
 fn a_discard_down_comes_before_curse_of_nitocris_passes() {
     let mut e = game(2);
@@ -2775,7 +2775,7 @@ fn a_discard_down_comes_before_curse_of_nitocris_passes() {
     panic!("no discard down");
 }
 
-// Seat targets name no ousted Methuselah (rules-qa 78.52).
+// Seat targets name no ousted Methuselah.
 #[test]
 fn curse_of_nitocris_names_no_ousted_methuselah() {
     let mut e = game(3);
@@ -2872,7 +2872,7 @@ fn eye_of_hazimel_is_not_moved_off_a_ready_bearer() {
 // Descent into Darkness: "If any card on the vampire was contested, it goes
 // out of the contest until the vampire comes back." [LSJ 20080816] Its
 // title likewise: out of the contest while away, contested again on its
-// return (rules-qa 78.54).
+// return.
 #[test]
 fn descent_into_darkness_leaves_and_reenters_its_contests() {
     let mut e = game(2);
@@ -2923,7 +2923,7 @@ fn descent_into_darkness_leaves_and_reenters_its_contests() {
 }
 
 // Outside the Hourglass [TEM] with Weather Control: their pre-range damage
-// lands in one damage window (owner, 2026-10-17; rules-qa 78.32), Weather
+// lands in one damage window (owner, 2026-10-17; ANK 20170930), Weather
 // Control's unpreventable.
 #[test]
 fn outside_the_hourglass_and_weather_control_land_together() {

@@ -50,7 +50,7 @@ impl Engine {
         }
         c.others_prevented = false;
         c.pre_range_damage = true;
-        // Round weather damage joins pre-range prevention (rules-qa 78.32).
+        // Round weather damage joins pre-range prevention (ANK 20170930).
         let n = weather_amount(c);
         if n > 0 && c.weather_round != c.round {
             c.weather_round = c.round;
@@ -260,7 +260,7 @@ impl Engine {
             c.sides[i].limited_used = true;
             c.sides[i].once_strike_taken = true;
         }
-        // Per-round hand-only strikes take the limited slot (rules-qa 68.4).
+        // Per-round hand-only strikes take the limited slot.
         for s in &mut c.sides {
             let x = s.hand_strikes_each_round;
             if c.pair == 0 && !c.round_over && !s.limited_used && x > 0 {
@@ -272,7 +272,7 @@ impl Engine {
         self.reorder_combat();
         let c = self.combat.as_mut().expect("combat context");
         // After every pair, the normal one and each additional one, a new
-        // chance to gain additional strikes (rules-qa 48.2); the window
+        // chance to gain additional strikes (spec §4.3.5); the window
         // closes into the next additional pair, if any, else the press.
         if c.round_over {
             c.fresh_window(Step::EndOfRound);
@@ -953,7 +953,7 @@ impl Engine {
                 .is_some_and(|w| c.immune_to(1 - i, self.state.cards[w.index()].card))
         });
         // Nullified combat-ends strike: has no effect on the vampire and
-        // combat continues (rules-qa 113.120).
+        // combat continues (ANK 20190425).
         let mut void_ends = [false; 2];
         for i in 0..2 {
             if !matches!(strikes[i], Some(StrikeKind::CombatEnds { .. })) {
@@ -1228,8 +1228,8 @@ impl Engine {
                 && !c.sides[i].undodgeable_round;
             let burned = c.sides[i].strike_weapon.filter(|w| {
                 let wc = &self.state.cards[w.index()];
-                // Dodges spare no retainer (rulebook "Dodge"; rules-qa
-                // 113.86); strike-nullification spares attached cards too.
+                // Dodges spare no retainer (rulebook "Dodge");
+                // strike-nullification spares attached cards too.
                 (!dodged || self.state.is_retainer(*w))
                     && !c.sides[j].untouchable_round
                     && (ranged || c.range == Range::Close)
@@ -1621,7 +1621,7 @@ impl Engine {
                 c.landed.push(Landed::Stun(foe));
             }
             // Dodged or voided strikes still resolve (without effect on the
-            // opposing minion; rules-qa 122.62).
+            // opposing minion; spec §4.6.2).
             if std::mem::take(&mut c.sides[i].burn_self_rider)
                 && strikes[i].is_some()
                 && !c.burn_self_at_end.contains(&m)
@@ -1679,14 +1679,14 @@ impl Engine {
             if let Some(h) = c.sides[i].held.take() {
                 let foe = c.sides[1 - i].minion;
                 // Unique-per-minion strike card: still resolves, not attached
-                // if already present (rules-qa 99.2).
+                // if already present (spec §1.1.3).
                 let one = std::mem::take(&mut c.sides[i].held_only_one);
                 if landed && !(one && st.holds_its_name(foe, h.card)) {
                     placed.push((h, foe));
                 }
             }
-            // Placed when strike resolved, even if dodged or voided (rules-qa
-            // 76.10, 122.62).
+            // Placed when strike resolved, even if dodged or voided
+            // (ANK 20200203-1; spec §4.6.2).
             if let Some(h) = c.sides[i].held_self.take() {
                 placed.push((h, c.sides[i].minion));
             }
@@ -1778,7 +1778,7 @@ impl Engine {
                 .sum();
             c.sides[i].unpreventable += rot;
             // "Burn after use" on resolved strikes, dodged too (owner:
-            // rules-qa 84.2); if combat ended earlier, execution stopped.
+            // LSJ 20001127-2); if combat ended earlier, execution stopped.
             if let Some(w) = c.sides[i]
                 .strike_source
                 .filter(|&w| source_rider(st, Some(w), Effect::BurnAfterStrike))
@@ -1847,7 +1847,7 @@ impl Engine {
             }
             let dodged = dodged[i] || void[i];
             // Opposing minion immune to this strike card's non-damage effects
-            // too (rules-qa 126.157).
+            // too (LSJ 20031125).
             let card_immune = st
                 .immune_to
                 .0
@@ -1994,8 +1994,8 @@ impl Engine {
                         let h = h.expect("a damage strike");
                         c.sides[j].strike_hit(h.n, h.aggravated, false);
                         c.sides[j].guard_hit(h.n);
-                        // Reflected damage on striker too, normal (owner,
-                        // rules-qa 102.15), even if prevented or immune
+                        // Reflected damage on striker too, normal (owner),
+                        // even if prevented or immune
                         // (116.44), once per round per source copy.
                         let times = c.sides[j].reflects as u8 + c.sides[j].reflects_hand_round;
                         for _ in 0..times {
@@ -2047,8 +2047,8 @@ impl Engine {
                             }
                             c.sides[j].mend_cost = k;
                         }
-                        // Reflected damage on striker too, normal (owner,
-                        // rules-qa 102.15), prevented or not.
+                        // Reflected damage on striker too, normal (owner),
+                        // prevented or not.
                         if c.sides[j].reflects {
                             c.sides[i].pending.add(n, false);
                         }
@@ -2066,7 +2066,7 @@ impl Engine {
                 | StrikeKind::ChosenWeaponPoolCost => {
                     let reaches = strike_reaches(k, close_i, harmless_i) && !weapon_proof[i];
                     // Retainers' damage applies through a dodge (rulebook
-                    // "Dodge"; rules-qa 113.86).
+                    // "Dodge").
                     let r = c.sides[i].retainer_strike_damage;
                     let r_aggravated = c.sides[i].retainer_strike_aggravated;
                     // Striker's own retainers take damage regardless (a dodge
@@ -2144,7 +2144,7 @@ impl Engine {
                 }
                 // Symmetrical strike: target unless dodged, own side & demon
                 // retainers regardless (dodge spares dodger only; owner,
-                // 2026-11-10); striker bonuses on each (rules-qa 113.87).
+                // 2026-11-10); striker bonuses on each.
                 StrikeKind::Area { n, self_normal } => {
                     let n = c.area_damage(st, i, n);
                     let demons = |h: MinionId| {
@@ -2274,8 +2274,7 @@ impl Engine {
                     if reaches && !card_immune {
                         if let Some(w) = c.sides[i].strike_weapon {
                             let wc = &st.cards[w.index()];
-                            // A dodge spares no retainer (rulebook "Dodge";
-                            // rules-qa 113.86).
+                            // A dodge spares no retainer (rulebook "Dodge").
                             let through = !dodged || !void[i] && st.is_retainer(w);
                             if through && wc.present() && wc.host == Some(c.sides[j].minion) {
                                 burn_weapons.push(w);
@@ -2385,7 +2384,7 @@ impl Engine {
             }
         }
         // Aimed strike dealing damage: +n of its kind, preventable with the
-        // rest (RTR 19970630; rules-qa 55.1 superseded); none if zero damage
+        // rest (RTR 19970630 superseded); none if zero damage
         // (RTR 19960221).
         for i in 0..2 {
             // Excess over damage cap ignored, including aim bonus.
@@ -2419,7 +2418,7 @@ impl Engine {
             c.sides[j].prevented_watch = Some((w, dealt));
         }
         // Track undodged damage inflicted per strike, counting prevented or
-        // immune damage ("inflicts": owner, 2026-11-12; rules-qa 116.74).
+        // immune damage ("inflicts": owner, 2026-11-12; RTR 19960221).
         let inflicted: [u8; 2] = std::array::from_fn(|i| {
             c.sides[1 - i]
                 .struck_round
@@ -2750,7 +2749,7 @@ impl Engine {
             self.retainer_loses_life(r, n);
         }
         let c = self.combat.as_mut().expect("combat context");
-        // Landed anti-press aimed strike: no press this round (rules-qa 55.1).
+        // Landed anti-press aimed strike: no press this round (RTR 19970630).
         let mut hit_dues: Vec<(usize, HitDue)> = Vec::new();
         for i in 0..2 {
             let aim = std::mem::take(&mut c.sides[1 - i].aim);
@@ -3003,11 +3002,11 @@ impl Engine {
             // Sent to torpor by strike: vampire wounded, ally burned, imbued
             // incapacitated.
             let sent = std::mem::take(&mut s.sent_to_torpor);
-            // Burned directly by strike (burns even an imbued; rules-qa 87.12).
+            // Burned directly by strike (burns even an imbued; spec §5.7.5).
             let burned_by_strike = std::mem::take(&mut s.burned_by_strike);
             // Burned instead of going to torpor.
             let instead = std::mem::take(&mut s.burn_instead_of_torpor);
-            // Diablerized instead immediately (rules-qa 113.10).
+            // Diablerized instead immediately (ANK 20210424).
             let eaten = std::mem::take(&mut s.diablerized_instead_of_torpor);
             // Controlled instead of burning, regardless of remaining life.
             let taker = s.taken_instead.take();
@@ -3097,8 +3096,8 @@ impl Engine {
         for (seat, m) in corrupted {
             self.state.minions[m.index()].add_corruption(seat, 1);
         }
-        // Burns and torpors land at once, their riders with them (rules-qa
-        // 6.4): a Methuselah may be ousted here.
+        // Burns and torpors land at once, their riders with them
+        // (spec §2.1.3): a Methuselah may be ousted here.
         for (seat, striker, to) in clots {
             if self.state.sect_of(striker) == Some(crate::crypt::Sect::Anarch) {
                 let sources: Vec<CardId> = self

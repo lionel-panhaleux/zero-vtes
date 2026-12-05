@@ -1297,7 +1297,7 @@ fn howler_takes_no_passive_bonus_from_her_weapon() {
 
 /// Count Germaine: "Minions opposing Germaine in combat cannot use
 /// weapons", a weapon's passive bonus included (Howler's words, LSJ
-/// 20040608; rules-qa 111.44 corrected): his bleed blocked by a bearer of
+/// 20040608; LSJ 20040608 corrected): his bleed blocked by a bearer of
 /// Talbot's Chainsaw, no mandatory press: one round of hand strikes; the
 /// same bearer opposing a plain vampire: two.
 #[test]
@@ -1906,7 +1906,7 @@ fn synesios_buys_a_master_phase_action_with_an_out_of_turn_master() {
     }
 }
 
-/// An out-of-turn master canceled as played (rules-qa Batch 127): Synesios's
+/// An out-of-turn master canceled as played: Synesios's
 /// pool not burned, no master phase action bought — seat 2's Sudden
 /// Reversal on seat 1's.
 #[test]
@@ -2191,7 +2191,7 @@ fn theron_deranges_a_vampire_at_its_capacity() {
     assert_eq!(e.state.minions[v.index()].clan(), clan, "capacity raised");
 }
 
-/// A card's clan over Theron's counters (rules-qa Batch 127): Clan
+/// A card's clan over Theron's counters: Clan
 /// Impersonation's clan governs a vampire with as many counters as its
 /// capacity.
 #[test]

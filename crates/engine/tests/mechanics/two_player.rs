@@ -53,7 +53,7 @@ fn contested_copy(card: u16) -> (Engine, MinionId) {
 }
 
 // A contested crypt card stays in play here: blood above its capacity drains
-// as any other's (rules-qa 108.1).
+// as any other's (spec §5.1.1).
 #[test]
 fn a_two_player_contested_vampire_drains_its_excess() {
     let (mut e, copy) = contested_copy(plain("Brujah", 0));
@@ -106,7 +106,7 @@ fn a_contested_crypt_card_stays_in_play_its_upkeep_pool() {
 }
 
 // Both copies in play here: no take of control by choice takes the rival
-// copy of a vampire its player holds (rules-qa 58.19) — a card's play
+// copy of a vampire its player holds (LSJ 20030304) — a card's play
 // (Malkavian Dementia), an ability's target (Form of Corruption's steal)
 // or a host take (Puppet Master's).
 #[test]

@@ -1,6 +1,6 @@
 //! Slice 2 of the effects framework: the bleed with action modifiers and
 //! reactions — the as-announced window, the block loop with stealth and
-//! intercept cards (rulebook A/B/C, rules-qa 1.3, "only when needed" per
+//! intercept cards (rulebook A/B/C, spec §3.3, "only when needed" per
 //! 3.2), wakes in the as-played window (2.4), bounces (Deflection), Archon
 //! Investigation, Consign to Oblivion, the employ action and an unlock-phase
 //! ability (Homunculus). Windows with a single option are elided, so the
@@ -200,7 +200,7 @@ fn stealth_waived_by_card_text() {
     assert_eq!(e.state.seats[1].pool, 30);
 }
 
-// rules-qa 1.3 — an attempt persists until all pass; its Methuselah's
+// spec §3.3 — an attempt persists until all pass; its Methuselah's
 // pass with it short of the stealth is the decline once the table passed
 // too, and no other attempt is offered (rules-qa 82.1).
 #[test]
@@ -224,12 +224,12 @@ fn block_attempt_persists_until_all_pass() {
     assert_eq!(e.state.seats[1].pool, 29);
 }
 
-// rules-qa 15.2 — intercept gained during a failed attempt stays for the
+// rules-qa 6.6 — intercept gained during a failed attempt stays for the
 // rest of the action: B's Enhanced Senses [aus] (+1) falls short of P's
 // Earth Control [PRO] (+2); its Methuselah attempts with C instead (48.3),
 // then with B again, which reaches 2 with Spirit's Touch [aus] (+1) only
 // because the first card's +1 is kept. Two cards: a minion plays the same
-// reaction once in an action (rules-qa 46.1).
+// reaction once in an action (ANK 20190104).
 #[test]
 fn intercept_from_a_failed_attempt_carries_into_a_new_one() {
     let mut t = table();
@@ -262,7 +262,7 @@ fn intercept_from_a_failed_attempt_carries_into_a_new_one() {
     assert!(e.state.minions[t.b.index()].locked);
 }
 
-// rules-qa 46.1 — a minion plays the same action modifier, and the same
+// ANK 20190104 — a minion plays the same action modifier, and the same
 // reaction, once in an action, whatever the level: P's second Earth Control
 // and B's second Eyes of Argus are never offered, and the block holds at 2
 // intercept against 2 stealth.
@@ -292,7 +292,7 @@ fn a_minion_plays_the_same_modifier_or_reaction_once_in_an_action() {
     assert_eq!(e.state.seats[1].hand, vec![find_library("Eyes of Argus")]);
 }
 
-// rules-qa 1.3 — only a change of target reopens block attempts: after seat
+// spec §3.3 — only a change of target reopens block attempts: after seat
 // 1 declines, its Deflection sends the bleed to seat 2, who may block; seat
 // 1 stays out. Deflection rulings: after blocks are declined, to a valid
 // target other than the acting controller and oneself.

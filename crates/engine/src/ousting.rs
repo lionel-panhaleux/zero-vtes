@@ -1,5 +1,5 @@
 //! Pre-oust decision window (docs/engine.md §6.17) for cards played as
-//! pool reaches 0, right before the oust (ANK 20220210; rules-qa 126.4).
+//! pool reaches 0, right before the oust (ANK 20220210).
 
 use crate::cards::{Target, Window};
 use crate::decision::{Choice, DecisionRequest, WindowLabel};
@@ -357,7 +357,7 @@ impl Engine {
     }
 
     /// Start a boon auction for `target` on `card`, clockwise from its
-    /// prey (rules-qa 126.75).
+    /// prey (ANK 20190827).
     pub(crate) fn start_boon_auction(&mut self, target: SeatId, card: CardId) {
         match self.next_boon_bidder(target, target, None, crate::ids::SeatSet::default()) {
             // Asked before what the oust holds back (`asking_queued`).

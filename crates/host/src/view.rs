@@ -1329,7 +1329,7 @@ mod tests {
     }
 
     /// A vampire's Sabbat path is a trait: printed, or followed since
-    /// (Black Chantry 2025-06-12; rules-qa 97.3).
+    /// (Black Chantry 2025-06-12; rules-qa 49.7).
     #[test]
     fn a_vampires_path_is_a_trait() {
         let mut e = Engine::bare(2);

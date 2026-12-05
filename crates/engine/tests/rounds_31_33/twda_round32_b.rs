@@ -321,7 +321,7 @@ fn basilisks_touch_sends_a_vampire_hit_by_a_hand_strike_to_torpor() {
 
 /// Basilisk's Touch [myt]: its torpor opens the going-to-torpor step as a
 /// damage torpor does: A's Decapitate [POT] is offered there and burns X
-/// instead (owner, rules-qa 124.26).
+/// instead (owner).
 #[test]
 fn basilisks_touch_torpor_offers_decapitate() {
     let (mut e, a, x) = elder_duel(&["myt", "pot", "pot"], &[]);
@@ -515,9 +515,9 @@ fn collapse_the_arches_only_for_the_blocker_and_through_a_dodge() {
     assert_eq!(blood(&e, a), 0, "4 through the dodge");
 }
 
-/// Collapse the Arches: "Only usable in the resulting combat" (rules-qa
-/// 122.74), of "a directed action": X, blocking a hunt (undirected), at
-/// long range by Crawling Chamber [tha], is not offered it.
+/// Collapse the Arches: "Only usable in the resulting combat", of "a directed
+/// action": X, blocking a hunt (undirected), at long range by Crawling Chamber
+/// [tha], is not offered it.
 #[test]
 fn collapse_the_arches_needs_a_blocked_directed_action() {
     let (mut e, a, x) = duel(&[], &["tha", "tha", "aus", "thn"]);
@@ -737,7 +737,7 @@ fn death_of_my_conscience_burns_cards_for_strength_and_holds_their_replacement()
 /// (Chameleon's Colors [ani]), X's Soak [for] is offered, its Armor of
 /// Caine's Fury [pre] is not, even to cycle [LSJ 20050628]; Soak prevents
 /// both. And an allowance (Armor of Caine's Fury [val], played before
-/// range) is barred under it (rules-qa Batch 124).
+/// range) is barred under it.
 #[test]
 fn death_of_the_drum_is_only_prevented_by_fortitude_or_visceratika() {
     let (mut e, a, x) = duel(&["ani", "mel"], &["for", "pre"]);
@@ -808,7 +808,7 @@ fn death_of_the_drum_admits_a_fortitude_cards_allowance() {
 
 /// Burning Touch [tha]: "This damage cannot be prevented by cards that
 /// require Fortitude [for]": the allowance Tranquility Shield [for] granted
-/// is barred that round (rules-qa 122.3), A's hand strike's damage and the
+/// is barred that round (LSJ 20040812-2), A's hand strike's damage and the
 /// Touch's both taken; without the Touch, the allowance is offered.
 #[test]
 fn burning_touch_bars_a_fortitude_cards_allowance() {
@@ -1005,7 +1005,7 @@ fn brothers_blood_mends_a_circle_members_damage_with_the_donors_blood() {
     assert!(ash_has(&e, 0, "Brother's Blood"));
 }
 
-/// Brother's Blood [SAN] "prevent destruction" (rules-qa Batch 124: the
+/// Brother's Blood [SAN] "prevent destruction" (the
 /// aggravated wound stands): X's Death of the Drum [MEL] (2R aggravated,
 /// at long range by Chameleon's Colors [ani]) on Karl (1 blood): the first
 /// point wounds her, Ilse pays the second; Karl in torpor with her blood.
@@ -1568,8 +1568,8 @@ fn rigor_mortis_bars_the_opponents_additional_strikes_this_round() {
 
 /// Rigor Mortis [THN]: "once each round this combat, you may cancel a
 /// maneuver used by the opposing minion": X's Leapfrog [spi] canceled, the
-/// range close again; X maneuvers again with a second Leapfrog (rules-qa
-/// Batch 124), no second cancel that round: long range.
+/// range close again; X maneuvers again with a second Leapfrog,
+/// no second cancel that round: long range.
 #[test]
 fn rigor_mortis_cancel_leaves_the_maneuvering_minion_free_to_maneuver_again() {
     let (mut e, a, x) = duel(&["thn", "thn"], &["spi"]);
@@ -1768,8 +1768,8 @@ fn strength_of_the_bear_adds_strength_for_the_round_or_combat() {
     assert_eq!(blood(&e, x), 8 - 3 - 2);
 }
 
-/// "This vampire" applies to an ally playing the card as a vampire (rules-qa
-/// 121.179): Tunnel Runner ("may play cards that require Animalism as a
+/// "This vampire" applies to an ally playing the card as a vampire
+/// (spec §5.5.4): Tunnel Runner ("may play cards that require Animalism as a
 /// vampire") strikes for 2 with Strength of the Bear [ani].
 #[test]
 fn an_ally_playing_strength_of_the_bear_as_a_vampire_gets_its_strength() {
@@ -1843,7 +1843,7 @@ fn swoop_is_not_played_at_close_range() {
     });
 }
 
-/// "The opposing vampire" names no ally (rules-qa 70.16, D14's exception):
+/// "The opposing vampire" names no ally (D14's exception):
 /// against a blocking ally, Whistling Up the Beast (WU-2) and Infection
 /// [THN] (IN-7) are never offered, though A's hand strike lands.
 #[test]
@@ -1977,11 +1977,10 @@ fn whistling_up_the_beast_keeps_the_opponent_long_and_unpressed() {
     assert_eq!(blood(&e, x), 4);
 }
 
-/// Tranquility Shield lifts a frenzy card's effects on its vampire
-/// (rules-qa 70.16): after Whistling Up the Beast [abo], X presses to
-/// continue (Swiftness of the Stag [cel]). Blight [NEC]'s bar on presses
-/// to continue is no frenzy effect: it stands (fixed: the shield lifted
-/// it).
+/// Tranquility Shield lifts a frenzy card's effects on its vampire: after
+/// Whistling Up the Beast [abo], X presses to continue (Swiftness of the Stag
+/// [cel]). Blight [NEC]'s bar on presses to continue is no frenzy effect: it
+/// stands (fixed: the shield lifted it).
 #[test]
 fn tranquility_shield_lifts_whistling_up_the_beast_not_blight() {
     for (card, levels, lifted) in [
@@ -2648,7 +2647,7 @@ fn roll_is_drawn_for_when_its_minion_went_to_torpor() {
 /// drawn for [RBK targeting-of-cards]; held by The Meddling of Semsith,
 /// still taken back once the hold ends [LSJ 20100527]; canceled (Direct
 /// Intervention), replaced at once [LSJ 20080630]; beside Visit from the
-/// Capuchin's replacement, taken back by choice (rules-qa 106.14).
+/// Capuchin's replacement, taken back by choice (ANK 20200905).
 #[test]
 fn roll_replacement_edges() {
     let roll = find_library("Roll");
@@ -3160,7 +3159,7 @@ fn ugadja_moves_blood_to_a_younger_uncontrolled_laibon() {
 }
 
 /// Ugadja's "up to 2", Zayyat's and Casino Reeds' "up to 3" include 0, a
-/// legal no-op action (D14, rules-qa 68.5, 73.3; one mechanism): taken
+/// legal no-op action (D14, rules-qa 17.4; one mechanism): taken
 /// with no blood moved, the mover locked by it.
 #[test]
 fn ugadja_moves_zero_blood_as_a_legal_no_op() {
@@ -4043,8 +4042,8 @@ fn gentha_shale_bleeds_harder_against_the_ministry() {
 }
 
 /// Batsheva: base "+1 strength in combat with a Tzimisce"; merged, the
-/// advanced card's +1 against a Malkavian and the [MERGED] +1 (rules-qa
-/// 109.28 corrected): her hand strike against each clan.
+/// advanced card's +1 against a Malkavian and the [MERGED] +1
+/// (corrected): her hand strike against each clan.
 #[test]
 fn batsheva_base_and_merged_strength() {
     let adv = CRYPT
@@ -4437,7 +4436,7 @@ fn eze_unlocks_once_each_turn_after_a_non_hunt_success() {
 }
 
 /// Eze (EZ-5): a fizzled action is a successful one (ANK 20220218,
-/// rules-qa 16.4): Whispers from the Dead's named card gone from the ash
+/// LSJ 20011022): Whispers from the Dead's named card gone from the ash
 /// heap by resolution, the action fizzles, Eze unlocks.
 #[test]
 fn eze_unlocks_after_a_fizzled_action() {
@@ -4581,7 +4580,7 @@ fn ganhuru_prevents_one_normal_damage_each_combat_never_aggravated() {
 /// Ganhuru: "If Ubende is ready, you gain a pool whenever Ganhuru
 /// successfully bleeds your prey." Another Methuselah's ready Ubende: +1
 /// pool; in torpor: none (`holds_for_host`'s `ReadyNamed`); the bleed
-/// deflected to another Methuselah: none (rules-qa 50.3).
+/// deflected to another Methuselah: none (spec §3.7.1).
 #[test]
 fn ganhuru_gains_a_pool_bleeding_his_prey_while_ubende_is_ready() {
     for (torpor, deflected, gained) in [(false, false, 1), (true, false, 0), (false, true, 0)] {
@@ -4666,7 +4665,7 @@ fn gualtiero_lends_stealth_to_a_giovanni_necromancy_action() {
 /// requiring Necromancy [nec], … increase the damage inflicted … by that
 /// strike by 1." G's Breath of Thanatos [NEC] (1 aggravated) on Double
 /// Deuce (3 life): from out of the combat, Gualtiero burns 1 and it lands
-/// 2. Once each turn [ANK 20180719-4], whichever branch (rules-qa 62.32):
+/// 2. Once each turn [ANK 20180719-4], whichever branch (spec §1.2.1):
 /// G2's Whispers later, no stealth offered.
 #[test]
 fn gualtiero_adds_damage_to_a_giovanni_necromancy_strike() {

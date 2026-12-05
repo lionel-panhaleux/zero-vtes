@@ -1,8 +1,7 @@
 //! Legacy cards, round 18 (`ADDED_BATCHES`, slice 16ad): the cards players
 //! asked for (the server's /admin/unsupported counts) and the TWDA greedy's
-//! steps 1-3 from them. Readings in rules-qa Batch 85. Windows with a
-//! single option are elided, so the scripts only stop where a real
-//! decision exists.
+//! steps 1-3 from them. Windows with a single option are elided, so the
+//! scripts only stop where a real decision exists.
 
 use zvtes::cards::{Stat, Target};
 use zvtes::crypt::CRYPT;
@@ -130,7 +129,7 @@ fn use_on(source: CardId, ability: u8, actor: Option<MinionId>, target: Target) 
 
 // Antoinette DuChamp: "Action cards and strike cards that require Celerity
 // cost Antoinette an additional blood." Action cards of every type
-// (rules-qa 60.4), a dodge a strike card (42.2), the mode played (38.4):
+// (spec §1.4), a dodge a strike card (ANK 20180928-1), the mode played:
 // Side Strike's dodge yes, its additional strike no.
 #[test]
 fn antoinette_pays_more_for_celerity_actions_and_strikes() {
@@ -1580,7 +1579,7 @@ fn the_admonitions_not_as_played_and_draws_what_there_is() {
 // The card is returned to the owner's ash heap or library if it would be
 // moved to an ash heap or library": seat 1, the Annex's new controller,
 // takes seat 0's Dodge in hand, then discards it — to seat 0's ash heap
-// (owner, 2026-10-25: the hand card's owner kept by copy; rules-qa 96.2).
+// (owner, 2026-10-25: the hand card's owner kept by copy; LSJ 20001031).
 #[test]
 fn a_card_taken_from_a_stolen_storage_annex_goes_back_to_its_owner() {
     let mut e = game(2);
@@ -1613,7 +1612,7 @@ fn a_card_taken_from_a_stolen_storage_annex_goes_back_to_its_owner() {
 // Storage Annex [LSJ 20001031] [PIB 20121220], the card played by its taker:
 // seat 1 takes seat 0's Dreams of the Sphinx in hand from the stolen Annex
 // and plays it — seat 0's card in play; burned, to seat 0's ash heap
-// (rules-qa 96.2).
+// (LSJ 20001031).
 #[test]
 fn a_card_played_from_a_stolen_storage_annex_is_still_its_owners() {
     let mut e = game(2);

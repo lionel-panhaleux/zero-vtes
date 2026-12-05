@@ -361,10 +361,10 @@ fn mask_empathy_strike_burns_a_retainer() {
     assert!(ash_has(&e, 1, "Raven Spy"));
 }
 
-/// Mask Empathy [pre] dodged: the rulebook's "Dodge": "it protects the
-/// dodging minion and their possessions from the effects of the opposing
-/// strike. Retainers are not protected, however." (owner, rules-qa
-/// 113.86): X's Raven Spy burns through X's Dodge.
+/// Mask Empathy [pre] dodged: the rulebook's "Dodge": "it protects the dodging
+/// minion and their possessions from the effects of the opposing strike.
+/// Retainers are not protected, however." (owner): X's Raven Spy burns through
+/// X's Dodge.
 #[test]
 fn mask_empathy_strike_burns_a_retainer_through_a_dodge() {
     let (mut e, a, x) = duel(&["pre"], &[]);
@@ -612,7 +612,7 @@ fn personal_scourge_dodged_leaves_the_weapons() {
 /// [LSJ 19980216] "Does not protect the target from self-inflicted damage
 /// from a weapon" (Personal Scourge, Blood Rage, Blood Fury, Soul Burn):
 /// X's Zip Gun strike deals A nothing, its 1 environmental damage on X
-/// still lands (rules-qa 64.10, 116.117).
+/// still lands (spec §4.10; LSJ 20010627).
 #[test]
 fn personal_scourge_leaves_the_zip_guns_own_damage() {
     for (card, levels, cost, dealt) in [
@@ -1467,7 +1467,7 @@ fn nakova_replaced_burn_deals_nothing() {
 /// Mina Grotius and a contest yield: "Whenever a vampire controlled by your
 /// predator or prey is burned, Mina gains 3 blood": seat 1 (her prey)
 /// yields its contested copy, a vampire no one controls, not burned from
-/// play (advanced rules §1.13.3; rules-qa 124.94): she gains nothing.
+/// play (advanced rules §1.13.3; LSJ 20020429): she gains nothing.
 #[test]
 fn mina_grotius_gains_nothing_from_a_yielded_contest() {
     let mut e = game(3);
@@ -2050,7 +2050,7 @@ fn virgil_steals_a_retainer_and_drains_his_own() {
     assert!(ash_has(&e, 1, "Raven Spy"));
 }
 
-/// Virgil and an Ilomba on him (rules-qa 126.197: Ilomba's replacement
+/// Virgil and an Ilomba on him (ANK 20180525: Ilomba's replacement
 /// applies, "net 0"): at capacity, the stolen life's burn of his blood comes
 /// first, then the life becomes his blood — back at capacity; Ilomba stays.
 #[test]
@@ -2615,7 +2615,7 @@ fn kendrick_discards_a_political_action_card_he_sees() {
 }
 
 /// Klaus van der Veken: "Klaus may cancel the effects of one of your prey's
-/// hunting grounds" (rules-qa 126.108: each use, spent): his prey's
+/// hunting grounds" (LSJ 20030819: each use, spent): his prey's
 /// Academic Hunting Ground used, canceled: no blood, not offered again that
 /// phase, offered and canceled again the next turn; let resolve: +1; from
 /// torpor too (LSJ 20030819).

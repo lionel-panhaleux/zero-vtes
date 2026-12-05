@@ -77,17 +77,17 @@ pub enum Hook {
     /// Predator's or prey's vampire burned (ready or in torpor).
     NeighborVampireBurned,
     /// Active seat's unlock phase, ordered among
-    /// unlock effects (spec §2.4.4; rules-qa 6.1).
+    /// unlock effects (spec §2.4.4; spec §1.1.2).
     UnlockPhase,
     /// Unlock phase end, condition read as active
-    /// seat passes (spec §5.2.2; rules-qa 88.5).
+    /// seat passes (spec §5.2.2; LSJ 20080106).
     UnlockPhaseEnd,
     /// Non-Anarch vampire's action as announced,
     /// including canceled ones (ANK 20210124).
     NonAnarchVampireActs,
     EndOfTurn,
     ClanActionSuccessful(&'static str),
-    /// Host went to torpor, fired where the torpor happened (rules-qa 6.4).
+    /// Host went to torpor, fired where the torpor happened (spec §2.1.3).
     HostToTorpor,
     /// Host recruits ally or employs retainer,
     /// by action or card (PIB 20150105-2).
@@ -104,7 +104,7 @@ pub enum Hook {
     /// Host blocked, at block resolution before combat/effects (ANK 20220116).
     HostBlocked,
     /// Controller would draw from library: one alternative per card while
-    /// library is non-empty (rules-qa 9.4).
+    /// library is non-empty (ANK 20200905).
     WouldDraw,
     /// Action targeting this vampire announced, as as-announced closes.
     ActionAnnouncedAtTarget,
@@ -180,7 +180,7 @@ pub enum Hook {
     MasterLocationEntersPlay,
     MasterPhaseEnd,
     /// Controller bled for >=1 after redirects, read
-    /// on vampires at resolution (rules-qa 24.4).
+    /// on vampires at resolution (spec §3.7.1).
     BledSuccessfully,
     HostRescuesYours,
     UniqueMinionBurned,
@@ -209,7 +209,7 @@ pub enum Hook {
     OwnReferendumPassedAfterEffects,
     /// Any minion burned from play; `RiderScope` checked against controller.
     MinionBurned,
-    /// Vampire becomes effective holder of this title (rules-qa 76.3).
+    /// Vampire becomes effective holder of this title (rules-qa 3.1).
     HostGainsTitle(crate::crypt::Title),
     /// Vampire gains a title of this class,
     /// holding none of it before (LSJ 20031117).
@@ -221,7 +221,7 @@ pub enum Hook {
     /// Combat opponent burned (not replaced); fires even if this minion left in
     /// the same event (advanced rules §6.4.4), or while bearer is ready.
     CombatOpponentBurned,
-    /// Bearer's action announced, as as-announced closes (rules-qa 16.6).
+    /// Bearer's action announced, as as-announced closes (spec §3.5.2).
     HostActionAnnounced,
     HostLeavesTorpor,
     /// Active seat's minion phase starts, after master-phase end riders.
@@ -413,7 +413,7 @@ pub struct CardDef {
     pub name: &'static str,
     /// Trifle: refunds a master phase action (rulebook "Trifle").
     pub trifle: bool,
-    /// Out-of-turn master card (rulebook "Out-of-turn"; rules-qa 3.3).
+    /// Out-of-turn master card (rulebook "Out-of-turn"; spec §6.7.1).
     pub out_of_turn: bool,
     pub delayed_replacement: Option<Until>,
     pub modes: &'static [ModeDef],
@@ -651,7 +651,7 @@ pub struct PlayCtx {
     pub blood_payer: Option<MinionId>,
     /// Card in play this card was played from (not replaced).
     pub from: Option<CardId>,
-    /// Once-per-turn 1-blood reduction chosen for this card (rules-qa 60.7).
+    /// Once-per-turn 1-blood reduction chosen for this card (spec §1.7.3).
     pub once_off: bool,
     /// Library cards named as played (ash names: LSJ 20050422, or any name).
     pub ash_names: [Option<u16>; 8],
@@ -689,7 +689,7 @@ pub struct PlayCtx {
     /// Blood cost surcharge for a lent Discipline (`GrantPayer::Printed`).
     pub grant_surcharge: u8,
     /// Half printed cost rounded down, before
-    /// reductions (rules-qa 36.5, 41.13).
+    /// reductions (spec §1.7.3; spec §1.8.2).
     pub half_cost: bool,
 }
 

@@ -1,8 +1,8 @@
 //! Legacy cards for TWDA decks, round 9 (`ADDED_BATCHES`, the nineteenth
-//! batch, slice 16u): Shadow Play, The Embrace and the Appolonius merge —
-//! the Lasombra, Toreador antitribu and Ravnos TWDA decks and Popó.
-//! Readings in rules-qa Batch 69. Windows with a single option are elided,
-//! so the scripts only stop where a real decision exists.
+//! batch, slice 16u): Shadow Play, The Embrace and the Appolonius merge — the
+//! Lasombra, Toreador antitribu and Ravnos TWDA decks and Popó. Windows with a
+//! single option are elided, so the scripts only stop where a real decision
+//! exists.
 
 use zvtes::actions::Outcome;
 use zvtes::cards::{AbilitySource, Target};
@@ -375,7 +375,7 @@ fn metro_underground_unlocks_a_vampire_in_the_discard_phase() {
 // [PIB 20130221] Gurchon Hall: "move 1 blood from the blood bank to each of
 // the two oldest ready vampires you control" — "You need two ready vampires
 // to gain blood." The oldest (capacity 7) gains; the two 5s tie for the
-// second: their controller's pick (rules-qa 69.1). With one ready vampire
+// second: their controller's pick. With one ready vampire
 // left, the hall is not offered.
 #[test]
 fn gurchon_hall_feeds_the_two_oldest_ready_vampires() {
@@ -682,7 +682,7 @@ fn angelica_discards_masters_for_intercept() {
 
 // Ayelea: "Ayelea may give you control of a Tremere antitribu until the end
 // of your next turn as a Ⓓ action." Through seat 0's next turn, back at its
-// end (rules-qa 69.3).
+// end.
 #[test]
 fn ayelea_borrows_a_tremere_antitribu_until_the_end_of_her_next_turn() {
     let mut e = game(2);
@@ -1170,7 +1170,7 @@ fn mozambique_allure_makes_a_laibon_or_draws_a_crypt_card() {
 // 20090705] [LSJ 20030917] [ANK 20230721] announced with the card: ECTU
 // Operative costs 1 pool. [ANK 20230824] [RTR 20070707] as for an ally not
 // recruited as an action: the same cost path The Shard takes there
-// (rules-qa 36.5).
+// (spec §1.7.3).
 #[test]
 fn sunset_strip_lowers_a_mortal_recruit() {
     let mut e = game(2);
@@ -1221,8 +1221,8 @@ fn sunset_strip_gives_every_hunt_stealth_until_the_next_unlock() {
     );
 }
 
-// Sunset Strip's "+1 stealth on hunt actions": Abactor's hunt too (rules-qa
-// 72.3). Seat 1's Abactor at 1 + 1 stealth is out of reach of seat 0's
+// Sunset Strip's "+1 stealth on hunt actions": Abactor's hunt too (LSJ
+// 20050720-2). Seat 1's Abactor at 1 + 1 stealth is out of reach of seat 0's
 // Eagle's Sight (1 intercept); without the lock, within it.
 #[test]
 fn sunset_strip_gives_a_card_hunt_stealth() {
@@ -1265,9 +1265,9 @@ fn autarkis_persecution_pays_each_methuselah_per_minion() {
     assert_eq!(pool(&e), vec![10 + 3, 10 + 1]);
 }
 
-// The Eldest Are Kholo: "[ACTION MODIFIER] Each Laibon Ravnos gets +2
-// votes. [REACTION] Each Ravnos gets +1 vote." Every Methuselah's (rules-qa
-// 69.2): the caller's Laibon Ravnos and seat 1's both get 2.
+// The Eldest Are Kholo: "[ACTION MODIFIER] Each Laibon Ravnos gets +2 votes.
+// [REACTION] Each Ravnos gets +1 vote." Every Methuselah's: the caller's
+// Laibon Ravnos and seat 1's both get 2.
 #[test]
 fn the_eldest_are_kholo_gives_every_laibon_ravnos_votes() {
     use zvtes::crypt::Sect;
@@ -1679,7 +1679,7 @@ fn shadow_body_does_not_continue_if_the_combat_continues() {
 
 // Tenebrous Form [OBT] beside Where the Veil Thins [OBL]: each its toll —
 // a minion with neither Discipline burns 2 blood to attempt to block, the
-// second as the second card is played (rules-qa 69.12).
+// second as the second card is played (spec §3.3.2).
 #[test]
 fn tenebrous_form_and_where_the_veil_thins_add_their_tolls() {
     let mut e = game(2);

@@ -1,8 +1,7 @@
-//! Legacy cards, round 21 (`ADDED_BATCHES`, slice 16ag): the last step
-//! paying in recent TWDA decks (Faerie Wards, four Kiasyd) and Nights of
-//! Reckoning completed. Readings in rules-qa Batch 102. Windows with a
-//! single option are elided, so the scripts only stop where a real
-//! decision exists.
+//! Legacy cards, round 21 (`ADDED_BATCHES`, slice 16ag): the last step paying
+//! in recent TWDA decks (Faerie Wards, four Kiasyd) and Nights of Reckoning
+//! completed. Windows with a single option are elided, so the scripts only
+//! stop where a real decision exists.
 
 use zvtes::cards::{AbilitySource, Stat, Target};
 use zvtes::crypt::CRYPT;
@@ -473,7 +472,7 @@ fn bond_moves_an_incapacitated_imbued_back_with_a_life() {
 // your predator and prey and at the top three cards of your library. This
 // acting imbued unlocks at the end of the action." Not offered without a
 // conviction; the one held named as announced and burned as it resolves
-// (rules-qa 102.1); both hands and the library top looked at; unlocked.
+// (RTR 20111202); both hands and the library top looked at; unlocked.
 #[test]
 fn augur_spends_a_conviction_to_look_and_unlocks() {
     for conviction in [false, true] {
@@ -491,7 +490,7 @@ fn augur_spends_a_conviction_to_look_and_unlocks() {
             continue;
         }
         pick(&mut e, augur);
-        // Directed at the predator and the prey (owner, rules-qa 102.11).
+        // Directed at the predator and the prey (owner).
         request(&mut e);
         let at = e
             .action()
@@ -635,7 +634,7 @@ fn inflict_reflects_hand_strike_damage_on_the_striker() {
         "Pedro's strike and its own, reflected"
     );
     // An aggravated hand strike (Wolf Claws [pro]) reflected as normal
-    // damage (owner, rules-qa 102.15): its 3 blood soak Pedro's 2 and the
+    // damage (owner): its 3 blood soak Pedro's 2 and the
     // reflected 1, no torpor.
     let mut e = game(2);
     let pedro = imbued(&mut e, 0, "Pedro Cortez");
@@ -741,7 +740,7 @@ fn the_rose_foundation_spends_an_imbueds_conviction_against_a_bleed() {
 // Vigil: The Thin Line: "Master: unique hunter-list. Put this card in
 // play. Lock this card to give a Defender +1 intercept when a monster is
 // acting." (Defender.) Jack, a Defender, blocks a +1 stealth hunt with it;
-// played only with a ready Defender (the creed as a clan, rules-qa 102.2).
+// played only with a ready Defender (the creed as a clan, ANK 20180719-3).
 #[test]
 fn vigil_gives_a_defender_intercept_against_a_monster() {
     let mut e = game(2);
@@ -879,7 +878,7 @@ fn living_wood_staff_spends_x_convictions_for_x_more_damage() {
 }
 
 // A cost of several parts short as the action resolves is paid as far as
-// it goes (ANK 20210124; rules-qa 117.2): Living Wood Staff announced at
+// it goes (ANK 20210124): Living Wood Staff announced at
 // X = 2, one conviction gone by then: the action fizzles, the conviction
 // left is burned, nothing equipped.
 #[test]
@@ -1441,7 +1440,7 @@ fn blood_cult_awareness_network_taxes_the_great_beasts_eleventh_counter() {
         &mut e,
         Choice::UseAbility {
             source: AbilitySource::Card(beast),
-            // The 11th counter's action (rules-qa Batch 124).
+            // The 11th counter's action.
             ability: 1,
             actor: Some(n),
             target: Target::None,
@@ -1674,8 +1673,8 @@ fn karen_suadela_takes_no_break_the_code_action() {
     assert!(!req.options.contains(&attack(karen)), "{:?}", req.options);
 }
 
-// A virtue card printed without its icon requires its virtue (rules-qa
-// 102.2): Smite [ven] is not Jack's (Defense, Judgment), however many
+// A virtue card printed without its icon requires its virtue
+// (ANK 20180719-3): Smite [ven] is not Jack's (Defense, Judgment), however many
 // convictions.
 #[test]
 fn a_virtue_card_requires_its_virtue() {
@@ -1715,7 +1714,7 @@ fn paul_moving_the_last_pool_ousts_and_passes_the_turn() {
 
 // Expiate against a mortal: no opposing monster, so two close rounds burn
 // nothing at the press step; a conviction burned as the combat ends
-// (rules-qa 102.21). ECTU Operative blocks Travis, pressed on by Talbot's
+// (LSJ 20010312). ECTU Operative blocks Travis, pressed on by Talbot's
 // Chainsaw.
 #[test]
 fn expiate_against_a_mortal_only_costs_a_conviction() {
@@ -1747,7 +1746,7 @@ fn expiate_against_a_mortal_only_costs_a_conviction() {
 }
 
 // Muse of Flame's "a monster controlled by your prey" includes a torpid one
-// (D28; rules-qa 102.12): the prey's only vampire, in torpor, faces the
+// (D28): the prey's only vampire, in torpor, faces the
 // imbued.
 #[test]
 fn muse_of_flame_may_pick_a_torpid_monster() {
@@ -1763,8 +1762,8 @@ fn muse_of_flame_may_pick_a_torpid_monster() {
 }
 
 // Rulings: [LSJ 20071017].
-// Imprison's toll lets the opposing monster choose not to strike (rules-qa
-// 102.14): the blocker's strike step offers a pass.
+// Imprison's toll lets the opposing monster choose not to strike
+// (LSJ 20070829-1): the blocker's strike step offers a pass.
 #[test]
 fn imprison_lets_the_opposing_monster_decline_its_strike() {
     let (mut e, jack, _) = imbued_blocked("Jack \"Hannibal137\" Harmon", 2, &["Imprison"]);
@@ -1773,7 +1772,7 @@ fn imprison_lets_the_opposing_monster_decline_its_strike() {
     assert!(req.options.contains(&Choice::Pass), "{req:?}");
 }
 
-// Lock on an ally with its last life (rules-qa 102.22): it burns as it
+// Lock on an ally with its last life (LSJ 20080809-2): it burns as it
 // announces its bleed, the bleed then without effect.
 #[test]
 fn lock_burns_an_ally_announcing_with_its_last_life() {
@@ -1790,7 +1789,7 @@ fn lock_burns_an_ally_announcing_with_its_last_life() {
 }
 
 // Living Wood Staff found by Moise Kasavubu, its cost paid as normal:
-// [X CONVICTION] asked a conviction at a time (rules-qa 102.1): one burned,
+// [X CONVICTION] asked a conviction at a time (RTR 20111202): one burned,
 // X = 1.
 #[test]
 fn living_wood_staff_found_by_moise_asks_its_x() {
@@ -1832,7 +1831,7 @@ fn living_wood_staff_found_by_moise_asks_its_x() {
 }
 
 // Living Wood Staff equipped by Angel of Berlin from hand, its cost paid as
-// normal: [X CONVICTION] asked a conviction at a time (rules-qa 102.1).
+// normal: [X CONVICTION] asked a conviction at a time (RTR 20111202).
 #[test]
 fn living_wood_staff_equipped_by_angel_of_berlin_asks_its_x() {
     let mut e = game(2);
@@ -1859,10 +1858,10 @@ fn living_wood_staff_equipped_by_angel_of_berlin_asks_its_x() {
     assert!(!e.state.cards[held[0].index()].in_play, "its conviction");
 }
 
-// Rulings: [LSJ 20080809-2] [RTR 20081119].
-// Lock on an action's second target: any one target is enough (rules-qa
-// 102.22, 103.1) — Taunt the Caged Beast [ANI] at the prey's vampire and the
-// predator's, Lock on the predator's: the acting vampire pays a blood more.
+// Rulings: [LSJ 20080809-2] [RTR 20081119]. Lock on an action's second target:
+// any one target is enough — Taunt the Caged Beast [ANI] at the prey's
+// vampire and the predator's, Lock on the predator's: the acting vampire pays
+// a blood more.
 #[test]
 fn lock_reads_an_actions_second_target() {
     let mut paid = Vec::new();
@@ -1889,7 +1888,7 @@ fn lock_reads_an_actions_second_target() {
 }
 
 // Blood Cult Awareness Network on Summon History [TEM], "put that vampire
-// in play" (rules-qa 102.26, 103.2): a blood more, X = 1 either way.
+// in play" (LSJ 20060414): a blood more, X = 1 either way.
 #[test]
 fn blood_cult_awareness_network_taxes_summon_historys_vampire() {
     let mut paid = Vec::new();
@@ -1919,10 +1918,9 @@ fn blood_cult_awareness_network_taxes_summon_historys_vampire() {
     assert_eq!(paid[0], paid[1] + 1, "{paid:?}");
 }
 
-// Rulings: [ANK 20200813-2].
-// Determine cancels any action card, a recruit-ally card too (rules-qa
-// 102.16, 103.3): the prey's Carlton Van Wyk canceled as played, no pool paid,
-// its vampire unlocked.
+// Rulings: [ANK 20200813-2]. Determine cancels any action card, a recruit-ally
+// card too: the prey's Carlton Van Wyk canceled as played, no pool paid, its
+// vampire unlocked.
 #[test]
 fn determine_cancels_a_recruit_ally_card() {
     let mut e = game(3);
@@ -1947,7 +1945,7 @@ fn determine_cancels_a_recruit_ally_card() {
     );
 }
 
-// Punish's "cannot gain blood" on every gain (rules-qa 102.9, 103.4): a
+// Punish's "cannot gain blood" on every gain: a
 // Punished vampire's Blood Doll moves its pool to the bank, no blood gained.
 #[test]
 fn punish_bars_blood_from_a_blood_doll() {
@@ -2012,7 +2010,7 @@ fn heidelberg_castle_moves_blood_to_a_punished_vampire_into_the_bank() {
 }
 
 // Julia Prima's "bleed any Methuselah" is not offered at her prey: the
-// plain bleed is (no choice offered twice; rules-qa 103.5).
+// plain bleed is (no choice offered twice).
 #[test]
 fn julia_prima_bleeds_another_methuselah_than_her_prey() {
     let mut e = game(3);
@@ -2030,8 +2028,8 @@ fn julia_prima_bleeds_another_methuselah_than_her_prey() {
         .contains(&own_at(julia, 0, Target::Seat(SeatId(2)))));
 }
 
-// Kassiym Malikhair's blood moved to a Punished Pander goes to the bank
-// (rules-qa 102.9, 103.4): Kassiym loses it, the Pander gains nothing.
+// Kassiym Malikhair's blood moved to a Punished Pander goes to the bank:
+// Kassiym loses it, the Pander gains nothing.
 #[test]
 fn kassiym_malikhairs_blood_to_a_punished_pander_goes_to_the_bank() {
     let mut e = game(2);
@@ -2053,7 +2051,7 @@ fn kassiym_malikhairs_blood_to_a_punished_pander_goes_to_the_bank() {
 }
 
 // Angel of Berlin any time its player holds the impulse in another
-// Methuselah's turn, outside combat (owner, rules-qa 103.6): not offered in
+// Methuselah's turn, outside combat (owner, LSJ 20060410): not offered in
 // the combat of the imbued's block; after it, as the predator ends its
 // minion phase, it unlocks the imbued.
 #[test]
@@ -2086,7 +2084,7 @@ fn angel_of_berlin_is_played_between_actions_not_in_combat() {
     );
 }
 
-// Angel of Berlin in another Methuselah's unlock phase (rules-qa 103.6):
+// Angel of Berlin in another Methuselah's unlock phase (LSJ 20060410):
 // played from its player's hand, not the active one's (the fuzz).
 #[test]
 fn angel_of_berlin_is_played_in_another_methuselahs_unlock_phase() {
@@ -2111,7 +2109,7 @@ fn angel_of_berlin_is_played_in_another_methuselahs_unlock_phase() {
     );
 }
 
-// "Directed at" a second target too (rules-qa 103.1): Taunt the Caged
+// "Directed at" a second target too (LSJ 20080809-2): Taunt the Caged
 // Beast at the prey's vampire and Edward Vignes, the predator's — Edward's
 // "an action directed at Edward" ability offered.
 #[test]

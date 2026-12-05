@@ -166,7 +166,7 @@ ids!(
     /// What a minion phase waits for before it may end (`Decision::due`).
     DueKind {
         /// A vampire that must hunt first: no blood, or a card says so
-        /// (rules-qa 17.2).
+        /// (spec §3.1.4).
         Hunt,
         /// A vampire's printed mandatory action (Elen Kamjian).
         Action,
@@ -419,7 +419,7 @@ ids!(
     Purpose {
         /// `seat` moves `card` (Fear of Mekhet) to another justicar or Inner
         /// Circle member, any Methuselah's, in torpor included (ANK 20210109;
-        /// rules-qa 49.4: not locked by the move); burned if there is none.
+        /// not locked by the move); burned if there is none.
         MoveCardToTitled,
         /// Charnas the Imp: its employer about to be burned, `seat` may put
         /// `card` on another minion in play, any Methuselah's; declined, it
@@ -481,7 +481,7 @@ ids!(
         BloodOrBurned,
         /// A replacement Visit from the Capuchin would take instead while a
         /// draw alternative applies too: one treatment or the other (ANK
-        /// 20200905; rules-qa 9.4). `except`: the card being replaced.
+        /// 20200905). `except`: the card being replaced.
         Replacement,
         /// Draw up to hand size, each card from the library or a draw
         /// alternative.
@@ -549,7 +549,7 @@ ids!(
         /// heap from the game; then `of` burns `pool` pool (Shroud of Decay
         /// [OBL]; LSJ 20090710: there is no order to the ash heap) — from
         /// their own, pool 0, Marchesa Liliana's cost. Burned vampires are ash
-        /// heap cards too (rules-qa 42.7).
+        /// heap cards too.
         RemoveFromAsh,
         /// "You can search your library (shuffle afterward), hand and/or ash
         /// heap for a Discipline master card and put it on this new vampire"

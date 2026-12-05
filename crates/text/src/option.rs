@@ -267,7 +267,7 @@ fn base(
             if let Some(v) = cast(false) {
                 s += &format!(" ({})", v.n?);
             }
-            // A priscus casts its prisci ballot too (rules-qa 52.9).
+            // A priscus casts its prisci ballot too (spec §3.7.6.1).
             match cast(true).and_then(|b| b.n) {
                 None => {}
                 Some(1) => s += " and a prisci ballot",
@@ -1208,8 +1208,8 @@ mod tests {
         }
     }
 
-    // The block window's passes read from their effects alone (rules-qa
-    // 1.3, 82.1): the action under way in the view changes nothing.
+    // The block window's passes read from their effects alone (spec §3.3;
+    // rules-qa 82.1): the action under way in the view changes nothing.
     #[test]
     fn a_block_window_pass_reads_from_its_effects() {
         use zvtes_api::ids::Window;
@@ -1259,8 +1259,8 @@ mod tests {
         );
     }
 
-    // Crusade: Rome's discard-phase unlock costs nothing (rules-qa
-    // 122.42): no "burns blood"; Fiendish Tongue's still says it.
+    // Crusade: Rome's discard-phase unlock costs nothing: no "burns blood";
+    // Fiendish Tongue's still says it.
     #[test]
     fn a_free_unlock_grant_reads_as_a_plain_unlock() {
         use zvtes_api::ids::{OptionKind, Window};

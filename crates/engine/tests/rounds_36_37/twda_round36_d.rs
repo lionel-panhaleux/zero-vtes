@@ -94,7 +94,7 @@ fn stat(e: &Engine, m: MinionId, s: Stat) -> i32 {
 // ---- Combat abilities -------------------------------------------------------
 
 /// Bronwen: "Sabbat priscus: Once each combat, Bronwen can strike: dodge."
-/// Chosen as her strike (rules-qa 14.2), the bleeder's hand strike dodged:
+/// Chosen as her strike (spec §4.8), the bleeder's hand strike dodged:
 /// her blood unchanged; the bleeder's Fade from View press continues the
 /// combat, and in round 2 her dodge is not offered again: the hand strike
 /// lands.
@@ -185,7 +185,7 @@ fn cicatriz_gives_a_discard_phase_action_while_ready() {
 
 /// Amelia: "Sabbat bishop: Amelia can enter combat with a vampire with
 /// capacity 3 or less as a +1 stealth Ⓓ action." Any other Methuselah's
-/// ready vampire of capacity 3 or less (rules-qa 17.3), the cross-table one
+/// ready vampire of capacity 3 or less (spec §3.7.5), the cross-table one
 /// too; not a capacity 4, not her own Methuselah's, not a torpid one; +1
 /// stealth, directed at its controller, the combat with it.
 #[test]
@@ -251,7 +251,7 @@ fn angela_burned_in_combat(seats: usize, pool: i32) -> (Engine, MinionId) {
 }
 
 /// Angela Decker: "Sabbat: After Angela is burned in combat, burn 2 pool."
-/// Mr. Noir's reading (rules-qa 124.145): her controller burns 2 as she
+/// Mr. Noir's reading (LSJ 20091210): her controller burns 2 as she
 /// burns in the combat; at 2 pool, ousted at once (Sandra White's burn).
 #[test]
 fn angela_decker_costs_her_controller_two_pool_when_burned_in_combat() {
@@ -351,7 +351,7 @@ fn dominique_vandalizes_a_location_until_it_burns() {
 /// Her vandal burn is her controller's card burning seat 1's location:
 /// seat 1 is offered its Guardian Ghoul. Passed, the hunting ground burns;
 /// taken, the ghoul burns, and the hunting ground, still at its cost with
-/// no ghoul left, burns again at once (rules-qa 128.43).
+/// no ghoul left, burns again at once (LSJ 20001121).
 #[test]
 fn guardian_ghoul_offered_against_dominiques_vandal_burn() {
     for save in [true, false] {
@@ -406,9 +406,9 @@ fn dominique_burns_a_costless_location_with_one_counter() {
     assert!(!e.state.cards[barrens.index()].in_play);
 }
 
-/// Its cost read live, Therbold Realty's reduction counted (rules-qa
-/// 126.7): seat 1's 2-pool hunting ground with one vandal counter stays,
-/// then burns once seat 1 controls a Therbold Realty (cost 1 now).
+/// Its cost read live, Therbold Realty's reduction counted (LSJ 2009-11-24):
+/// seat 1's 2-pool hunting ground with one vandal counter stays, then burns
+/// once seat 1 controls a Therbold Realty (cost 1 now).
 #[test]
 fn dominique_vandal_burn_reads_therbold_realty_live() {
     let (mut e, d) = dominique();
@@ -492,7 +492,7 @@ fn fight(v_card: u16, gained: Vec<&'static str>, cards: &[&str], plays: &[Choice
 }
 
 /// Dragos and Terror Frenzy [ANI] ("combat cards cost the opposing vampire
-/// +1 blood"): "It's cost." [LSJ 20091118] (rules-qa 128.131) Under the
+/// +1 blood"): "It's cost." [LSJ 20091118] (LSJ 2009-01-07) Under the
 /// bleeder's Terror Frenzy, Dragos's Song in the Dark [ANI] costs him
 /// nothing (the hand strike his only loss), a plain vampire 2 + 1.
 #[test]
@@ -520,12 +520,12 @@ fn dragos_waives_terror_frenzys_surcharge() {
     assert_eq!(song(textless(|c| c.capacity >= 6, 0)), 6 - 3 - 1);
 }
 
-/// Dragos: "Sabbat: Dragos does not burn blood to pay the cost of combat
-/// cards he plays." Song in the Dark [ANI] (2 blood) as his strike costs
-/// him nothing: the bleeder's hand strike his only loss, a plain vampire
-/// paying the 2; a card of several types only as a combat card (rules-qa
-/// 62.2): Plasmic Form [vic] as his bleed's action modifier (Anton's +1
-/// intercept to meet) costs its blood.
+/// Dragos: "Sabbat: Dragos does not burn blood to pay the cost of combat cards
+/// he plays." Song in the Dark [ANI] (2 blood) as his strike costs him
+/// nothing: the bleeder's hand strike his only loss, a plain vampire paying
+/// the 2; a card of several types only as a combat card (PIB 20150924-2):
+/// Plasmic Form [vic] as his bleed's action modifier (Anton's +1 intercept to
+/// meet) costs its blood.
 #[test]
 fn dragos_plays_combat_cards_without_their_blood_cost() {
     let song = |card| {
@@ -687,7 +687,7 @@ fn ellen_fence_fizzles_on_a_target_unlocked_before_resolution() {
 /// considered to be an action requiring the listed clan/sect/capacity/
 /// title" [LSJ 20080604]: another Methuselah's Gangrel antitribu offered
 /// (it enters combat with her), a Gangrel not, Huang's own Methuselah's
-/// Gangrel antitribu not; Huang in torpor, never (rules-qa 122.118).
+/// Gangrel antitribu not; Huang in torpor, never (LSJ 20080604).
 #[test]
 fn huang_is_rushed_by_another_methuselahs_gangrel_antitribu() {
     for torpid in [false, true] {
@@ -710,7 +710,7 @@ fn huang_is_rushed_by_another_methuselahs_gangrel_antitribu() {
 }
 
 /// Hugo: "Sabbat: Hugo gets -1 intercept against Lasombra and Tzimisce."
-/// Richard Tauber's (rules-qa 80.2): his attempt cannot reach a Lasombra's
+/// Richard Tauber's (ANK 20180524): his attempt cannot reach a Lasombra's
 /// bleed of no stealth; he blocks a Brujah's.
 #[test]
 fn hugo_blocks_lasombra_with_less_intercept() {
@@ -938,7 +938,7 @@ fn little_tailor_recruits_tzimisce_allies_for_less() {
 
 /// Luther: "+1 bleed when bleeding a Methuselah who controls a ready
 /// Pander"; Peter Blaine: "... a ready Ventrue." Read as the bleed resolves
-/// (rules-qa 50.3): 2 pool with one ready (Basil a Pander), 1 with it in
+/// (spec §3.7.1): 2 pool with one ready (Basil a Pander), 1 with it in
 /// torpor; a Ventrue antitribu is no Ventrue.
 #[test]
 fn luther_and_peter_blaine_bleed_more_at_a_clan() {
@@ -965,7 +965,7 @@ fn luther_and_peter_blaine_bleed_more_at_a_clan() {
 }
 
 /// March Halcyon: "Sabbat: If March is diablerized, no blood hunt can be
-/// called." Harlan Graves's (rules-qa 113.18): his diablerie opens no
+/// called." Harlan Graves's: his diablerie opens no
 /// referendum, a plain victim's does.
 #[test]
 fn march_halcyon_diablerized_calls_no_blood_hunt() {
@@ -1322,7 +1322,7 @@ fn talley_intercepts_actions_at_his_controllers_other_minions() {
 
 /// Vasantasena: "Sabbat: Vasantasena gets +1 stealth during bleed actions
 /// directed at a Methuselah controlling no ready titled vampire. +1 bleed."
-/// Rain's on her bleeds (rules-qa 122.151): +1 at an untitled table, none
+/// Rain's on her bleeds (PIB 20150526): +1 at an untitled table, none
 /// with a ready primogen; her bleed of 2; her hunt at no stealth.
 #[test]
 fn vasantasena_sneaks_on_bleeds_at_untitled_tables() {

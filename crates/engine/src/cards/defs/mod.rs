@@ -70,7 +70,7 @@ macro_rules! blood_shuttle {
                 &[$window],
                 Actor::Host,
                 // Moving 1 pool onto a vampire at capacity is legal, the excess
-                // draining immediately (rules-qa 130.3).
+                // draining immediately (rules-qa 17.4).
                 &[Requirement::HostControllerPoolAtLeast(1)],
                 &[Effect::PoolToHostBlood(1)],
             ),
@@ -83,7 +83,7 @@ macro_rules! blood_shuttle {
 /// hunting ground each turn." The controller picks the vampire as the
 /// ability is used (its target), once per unlock phase per copy (rules-qa
 /// 6.6); a vampire at capacity is still a legal pick (DESIGN §4.5 mask
-/// policy) and counts as fed (rules-qa 6.5).
+/// policy) and counts as fed (spec §3.7.2).
 macro_rules! hunting_ground_pick {
     ($n:expr, $filter:expr) => {
         ModeDef {
@@ -197,7 +197,7 @@ macro_rules! on_attempt {
 
 /// A location locked during the polling step for votes: its master phase
 /// play, and one ability per `effects` list. "You can lock": its
-/// controller's only (rules-qa 46.3).
+/// controller's only (rules-qa 32.7).
 macro_rules! vote_location {
     ($name:ident, $printed:expr, $doc:expr, $requires:expr, [$($effects:expr),+]) => {
         #[doc = $doc]
@@ -526,7 +526,7 @@ const fn action_at(
 }
 
 /// "Enter combat with a minion": another Methuselah's ready minion (no
-/// combat with one's own, rules-qa 17.3).
+/// combat with one's own, spec §3.7.5).
 const COMBAT_TARGET: Option<TargetSpec> = target(
     TargetKind::Minion,
     &[Requirement::NotControlled, Requirement::ActorReady],

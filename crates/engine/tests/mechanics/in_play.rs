@@ -247,7 +247,7 @@ fn anarch_revolt_referendum_canceled_by_delaying_tactics() {
     let _ = anita;
 }
 
-// rules-qa 6.1, 88.5: Anarch Revolt's burns are not ordered among the
+// spec §1.1.2; LSJ 20080106: Anarch Revolt's burns are not ordered among the
 // unlock effects: they resolve as the active Methuselah passes (its ready
 // Anarch read as the phase ends, LSJ 20080106), before the impulse passes
 // to other players' unlock-phase abilities (seat 0's Homunculus sees the
@@ -293,7 +293,7 @@ fn to_unlock_abilities(e: &mut Engine, seat: SeatId) -> DecisionRequest {
     }
 }
 
-// rules-qa 1.4 / 6.2: NRA for a granted action is per copy of the card in
+// spec §3.5.2; spec §3.8.2: NRA for a granted action is per copy of the card in
 // play — and a political action counts against the one-per-minion cap
 // besides. Kevin calls the first copy's referendum (it fails); the record
 // names that copy. With the political cap lifted by hand (not a legal
@@ -604,7 +604,7 @@ fn fame_goes_on_any_ready_vampire() {
 // that Methuselah burns 1 pool": every Methuselah, on their own unlock
 // phase, while the host is in torpor; nothing once it is ready. The rider
 // is ordered by the active Methuselah among their unlock effects and
-// resolved before the impulse passes (rules-qa 6.1).
+// resolved before the impulse passes (spec §1.1.2).
 // Rulings: [LSJ 20110121].
 #[test]
 fn fame_burns_1_pool_from_each_methuselah_while_its_host_is_in_torpor() {
@@ -625,7 +625,7 @@ fn fame_burns_1_pool_from_each_methuselah_while_its_host_is_in_torpor() {
 }
 
 // "After this vampire goes to torpor, their controller burns 3 pool":
-// inside the combat, from the host's controller (rules-qa 6.4).
+// inside the combat, from the host's controller (spec §2.1.3).
 #[test]
 fn fame_burns_3_pool_from_the_host_controller_as_it_goes_to_torpor() {
     let (mut e, a, x, _z) = bleed_table();
@@ -1410,7 +1410,7 @@ fn creeping_sabotage_x_cost_enters_play_and_prey_burns_at_unlock() {
 // "Minions can burn this card as a Ⓓ action": directed at the card's
 // controller (they may block), NRA per copy; for the controller's own
 // minion it is undirected (prey and predator may block). No stealth either
-// way: the card prints none (rules-qa 6.2, 6.8).
+// way: the card prints none (spec §3.8.2; rules-qa 20.1).
 #[test]
 fn creeping_sabotage_burn_action_is_directed_at_its_controller() {
     let (mut e, a, x, _z) = bleed_table();
@@ -1527,7 +1527,7 @@ fn visit_from_the_capuchin_burns_a_counter_instead_of_each_replacement() {
     assert_eq!(e.state.seats[0].library.len(), 5);
 }
 
-// Rules-qa 8.3: with an empty library a card is not replaced, so Visit from
+// Spec §6.8.3: with an empty library a card is not replaced, so Visit from
 // the Capuchin has no replacement to replace — no counter burns, and the
 // hand stays short.
 #[test]
@@ -1627,7 +1627,7 @@ fn blood_doll_usable_with_the_host_in_torpor() {
 }
 
 // Moving 1 pool onto a vampire at capacity is legal via Blood Doll and Vessel,
-// the excess draining immediately (rules-qa 130.3).
+// the excess draining immediately (rules-qa 17.4).
 #[test]
 fn blood_doll_and_vessel_move_pool_onto_a_full_vampire() {
     let Table { mut e, alexa, .. } = table();
@@ -1665,7 +1665,7 @@ fn blood_doll_and_vessel_move_pool_onto_a_full_vampire() {
 
 // Vessel: a trifle put on any vampire (another Methuselah's included);
 // "you can burn a card named Blood Doll (if any)" — any Blood Doll in play
-// (rules-qa 6.7), announced with the play as its terms (known in the
+// (spec §3.1.1), announced with the play as its terms (known in the
 // as-played window), burned at resolution, elided when there is none; the
 // ability is the host's controller's, at their own unlock phase, once per
 // phase.

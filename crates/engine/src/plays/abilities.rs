@@ -17,8 +17,7 @@ impl Engine {
         })
     }
 
-    /// Unlocks `h` when only paid hold copies remain (RTR 19951017;
-    /// rules-qa 126.105).
+    /// Unlocks `h` when only paid hold copies remain (RTR 19951017).
     pub(crate) fn unlock_if_left_paid(&mut self, h: MinionId) {
         let st = &self.state;
         let copies: Vec<CardId> = st
@@ -38,7 +37,7 @@ impl Engine {
     }
 
     /// Whether all other unlock-blocking cards on `h` are paid; copies
-    /// never merge (advanced rules §1.15; rules-qa 121.105).
+    /// never merge (advanced rules §1.15; ANK 20170303).
     fn unlock_released(&self, h: MinionId, by: Option<AbilitySource>) -> bool {
         let st = &self.state;
         st.in_play_layers()
@@ -301,9 +300,9 @@ impl Engine {
                         if !st.minions[host.index()].present() {
                             continue;
                         }
-                        // In combat, host must be seat's combatant (rules-qa
-                        // 15.2), or out of combat for HostOutOfCombat
-                        // (rules-qa 98.2).
+                        // In combat, host must be seat's combatant
+                        // (rules-qa 6.6), or out of combat for HostOutOfCombat
+                        // (spec §2.1.1).
                         let placed = match self.combat.as_ref() {
                             Some(cb) if for_own => cb.side_of(seat).is_some(),
                             Some(cb) if ability.actor == Actor::HostOutOfCombat => {
@@ -378,7 +377,7 @@ impl Engine {
         {
             return None;
         }
-        // "Steal this card": never from oneself (rules-qa 90.4).
+        // "Steal this card": never from oneself (spec §6.3).
         if card.is_some_and(|c| st.card_controller(c) == seat)
             && ability
                 .effects
@@ -434,7 +433,7 @@ impl Engine {
         }
         // Per-copy limits count attempted uses (LSJ 20091224); gun
         // prevention allowance stays usable while points remain
-        // (rules-qa 10.3).
+        // (ANK 20200318).
         let allowance = ability.limit == Some(Limit::PerCombat)
             && ability
                 .effects
@@ -629,7 +628,7 @@ impl Engine {
                 return None;
             }
         }
-        // Granted actions follow standard turn/copy limits (rules-qa 1.4).
+        // Granted actions follow standard turn/copy limits (spec §3.5.2).
         if let (Some(kind), Some(m)) = (declared_kind(ability), u.actor) {
             let action = source.action_id(st, ai);
             let out_of_turn = window == Window::OthersMinionPhaseEnd;
@@ -675,7 +674,7 @@ impl Engine {
             return None;
         }
         // Cannot voluntarily self-contest a unique card when taking it
-        // (rulebook "Contested Cards"; rules-qa 121.119, 90.4).
+        // (rulebook "Contested Cards"; ANK 20220116; spec §6.3).
         if let AbilitySource::Card(id) = source {
             let takes = ability.effects.iter().any(|e| match e {
                 Effect::UserTakesThisCard => true,
@@ -780,7 +779,7 @@ impl Engine {
                 }
             }
             // Actor is a same-controller slave of bearer's clan
-            // (rules-qa 84.9).
+            // (ANK 20210124).
             (R::ActorSlaveOfHostClan, AbilitySource::Card(id)) => {
                 match (u.actor, st.cards[id.index()].host) {
                     (Some(a), Some(h)) => {
@@ -979,7 +978,7 @@ impl Engine {
     }
 
     /// Whether `ability` of `source` spent its per-copy `limit`
-    /// (rules-qa 6.6, 9.6, 42.9).
+    /// (rules-qa 6.6, 3.2).
     fn limit_spent(
         &self,
         limit: Option<Limit>,
@@ -1231,7 +1230,7 @@ impl Engine {
     /// out-of-combat abilities for own combatants (LSJ 20011022).
     fn vampire_ability_options(&self, seat: SeatId, window: Window, out: &mut Vec<Choice>) {
         let st = &self.state;
-        // Turn-long grants outlive the granting vampire (rules-qa 74.2).
+        // Turn-long grants outlive the granting vampire (spec §2.5.3).
         let mut granters: Vec<MinionId> = st
             .chosen_this_turn
             .iter()
@@ -1398,7 +1397,7 @@ impl Engine {
         }
     }
 
-    /// Own minion phase, including during actions/combats (rules-qa 26.5).
+    /// Own minion phase, including during actions/combats (spec §2.1.1).
     pub(super) fn in_own_minion_phase(&self, seat: SeatId) -> bool {
         self.state.active == seat
             && (self.action.is_some()
@@ -1430,7 +1429,7 @@ impl Engine {
         walk(&self.flow, seat)
     }
 
-    /// Granted action legality (spec §3.8.1; rules-qa 1.4, 49.6);
+    /// Granted action legality (spec §3.8.1; spec §3.5.2; rules-qa 49.6);
     /// `out_of_turn` allows acting at end of another's minion phase.
     fn may_take_granted(
         &self,
@@ -1508,7 +1507,7 @@ impl Engine {
         {
             let m = actor.expect("acting minion");
             self.mark_limit(mode.limit, source, ability, actor, seat);
-            // Burned on declaration, not as cost (rules-qa 54.4); host saved.
+            // Burned on declaration, not as cost; host saved.
             let burned_host = if mode.effects.contains(&Effect::BurnSourceOnDeclare) {
                 let card = source.card();
                 let host = self.state.cards[card.index()].host;
@@ -1522,9 +1521,9 @@ impl Engine {
                 self.lock_card(source.card());
             }
             self.declare_action(m, *kind, None, None, Some(source));
-            // Granted action uses its own printed stealth (rules-qa 6.2).
+            // Granted action uses its own printed stealth (spec §3.8.2).
             let stealth = crate::actions::printed_stealth(mode.effects);
-            // X counters chosen on declaration (D1; rules-qa 3.5).
+            // X counters chosen on declaration (D1; spec §3.1.1).
             if mode.terms == Some(Terms::XCounters) {
                 let max = self.state.cards[source.card().index()].counters;
                 self.interrupts.push(crate::draws::Interrupt::ActionX {
@@ -1606,7 +1605,7 @@ impl Engine {
                 a.window = crate::window::OrderedWindow::new(order);
             }
             let a = self.action.as_mut().expect("action");
-            // Added to kind default (0 for granted actions: rules-qa 6.2).
+            // Added to kind default (0 for granted actions: spec §3.8.2).
             a.base_stealth += stealth;
             // Exchanged cards are named before as-announced (LSJ 20000222).
             if mode
@@ -1761,7 +1760,7 @@ impl Engine {
                     extra: action_blood(mode.effects),
                 });
             }
-            // Ash ally named with announcement (rules-qa 41.6).
+            // Ash ally named with announcement (spec §3.1.1).
             if let Some(of) = mode.effects.iter().find_map(|e| match e {
                 Effect::AllyFromAshLocked(of) => Some(*of),
                 _ => None,
@@ -1960,7 +1959,7 @@ impl Engine {
     }
 
     /// True if all effects scale to zero (0 counters or abstaining voter;
-    /// rules-qa 73.3, 73.4, 17.4); still legally offered.
+    /// rules-qa 17.4); still legally offered.
     pub fn gains_nothing(&self, seat: SeatId, choice: &Choice) -> bool {
         let Choice::UseAbility {
             source,
@@ -1996,7 +1995,7 @@ impl Engine {
                 | Effect::RemoveCountersX
                 | Effect::HostBurnBlood(_)
                 | Effect::AttemptBlock => {}
-                // Unlock-and-attempt while unlocked is legal (rules-qa 80.4).
+                // Unlock-and-attempt while unlocked is legal (LSJ 20030605).
                 Effect::UnlockHost
                     if self
                         .ability_user(source, ability, seat, actor)
@@ -2380,7 +2379,7 @@ impl Engine {
             }
             self.state.cards[on.index()].stored.put(c, copy);
             // Stolen container returns own card to new controller (LSJ
-            // 20001031, PIB 20121220), or another's to owner (rules-qa 96.2).
+            // 20001031, PIB 20121220), or another's to owner (LSJ 20001031).
             let owner = self
                 .state
                 .foreign
@@ -2406,7 +2405,7 @@ impl Engine {
                 }
             }
         }
-        // Cards stored as cost are still replaced (rules-qa 37.1).
+        // Cards stored as cost are still replaced (spec §1.9.1).
         self.replace(seat, discarded, None);
         self.flow = *resume;
         let x = match self.ability_mode(source, ability).terms {
@@ -2662,7 +2661,7 @@ impl Engine {
         user: Option<MinionId>,
     ) -> bool {
         // Hunting-ground canceler asked per use, not a blank
-        // (rules-qa 126.108).
+        // (LSJ 20030819).
         if let Some((klaus_seat, klaus)) = self.hunting_ground_canceler(source) {
             self.interrupts.push(Interrupt::MayCancelHuntingGround {
                 seat: klaus_seat,
@@ -3502,8 +3501,7 @@ impl Engine {
                     let (h, t) = (host.expect("host"), target.minion());
                     let give = n.min(self.state.minions[h.index()].blood);
                     let was = self.state.minions[t.index()].blood;
-                    // Ally life caps transfer; vampire excess drains
-                    // (rules-qa 41.8).
+                    // Ally life caps transfer; vampire excess drains.
                     let ally = self.state.minions[t.index()].is_ally();
                     let now = if ally {
                         self.state.cap_starting(t, was.saturating_add(give))
@@ -3518,7 +3516,7 @@ impl Engine {
                     };
                     self.state.lose_blood(h, moved);
                 }
-                // Excess blood drains when state settles (rules-qa 41.8).
+                // Excess blood drains when state settles.
                 Effect::TargetBloodToHost(n) => {
                     let (h, t) = (host.expect("host"), target.minion());
                     let give = n.min(self.state.minions[t.index()].blood);
@@ -3617,7 +3615,7 @@ impl Engine {
                     self.state.lose_blood(h, moved);
                     self.state.gain_pool(ctx.seat, moved as i32);
                 }
-                // Excess over capacity drains to bank (rules-qa 130.3).
+                // Excess over capacity drains to bank (rules-qa 17.4).
                 Effect::PoolToHostBlood(n) => {
                     let host = host.expect("host");
                     let moved = n.min(self.state.seats[ctx.seat.index()].pool.max(0) as u8);
@@ -4183,7 +4181,7 @@ impl Engine {
                         .iter()
                         .any(|e| matches!(e, Effect::SetRange(_)));
                 }
-                // One point per use; opens combat allowance (rules-qa 10.3).
+                // One point per use; opens combat allowance (ANK 20200318).
                 Effect::RetainerUsesWeapon { strength } => {
                     if let (AbilitySource::Card(r), Target::Card(w)) = (source, target) {
                         let cb = self.combat.as_mut().expect("combat context");
@@ -4273,7 +4271,7 @@ impl Engine {
                     }
                 }
                 // Capped by library at resolution; returns same count after
-                // draws with no discard-down (rules-qa 9.5, 11.1).
+                // draws with no discard-down.
                 Effect::DrawThenBottom => {
                     let library = self.state.seats[ctx.seat.index()].library.len();
                     let n = ctx.x.min(library.min(u8::MAX as usize) as u8);
@@ -4742,7 +4740,7 @@ impl Engine {
                     if let Target::Card(c) = target {
                         let seat = self.state.card_controller(c);
                         // Source is the card controller, not ability user
-                        // (rules-qa 128.43).
+                        // (LSJ 20001121).
                         let by = match source {
                             AbilitySource::Card(id) => self.state.card_controller(id),
                             AbilitySource::Vampire(_) => ctx.seat,
@@ -4811,7 +4809,7 @@ impl Engine {
                 }
                 e => match e.family() {
                     Family::Shared => self.apply_shared_effect(e, &ctx, By::Ability(source)),
-                    // Action modifiers from abilities (rules-qa 15.2).
+                    // Action modifiers from abilities (rules-qa 6.6).
                     Family::Action => match self.action {
                         Some(_) => {
                             let had_combat = self.combat.is_some();
@@ -4854,7 +4852,7 @@ impl Engine {
             return self.oust_and_pass(seat);
         }
         self.oust(seat);
-        // A combatant's: the combat ends at once (rules-qa 45.4).
+        // A combatant's: the combat ends at once (ANK 20220210).
         self.combat.is_some() && self.combat_ousts()
     }
 

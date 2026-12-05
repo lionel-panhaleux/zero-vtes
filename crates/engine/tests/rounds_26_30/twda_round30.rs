@@ -1261,7 +1261,7 @@ fn revelation_of_ecstasy_steals_a_sets_curse_ally_at_once() {
 
 /// Revelation of Ecstasy [SER] at seat 1's Spell of Life mummy made from a
 /// capacity-3 vampire: "their capacity or cost" is its crypt card's
-/// capacity (a crypt card's cost, rules-qa 71.9; 121.131): the third
+/// capacity (a crypt card's cost): the third
 /// counter steals it.
 #[test]
 fn revelation_of_ecstasy_steals_a_mummy_at_its_capacity() {
@@ -2157,7 +2157,7 @@ fn possession_raises_a_burned_mummy() {
 // ---- Action cards on a vampire ----------------------------------------------
 
 /// Blithe Acceptance [obf]: on the acting vampire, itself; a second is not
-/// played by a vampire with one (rules-qa 99.1).
+/// played by a vampire with one (spec §1.1.3).
 #[test]
 fn blithe_acceptance_goes_on_its_vampire_once() {
     let mut e = game(2);
@@ -2652,7 +2652,7 @@ fn edged_illusion_superior_damages_each_ready_minion_it_may_target() {
 
 /// Edged Illusion [CHI]: the chosen Methuselah's only ready minion gone to
 /// torpor before resolution, the action fizzles unpaid.
-/// [LSJ 20071024] Each ready minion is a target. [rules-qa 117.1] All the
+/// [LSJ 20071024] Each ready minion is a target. [ANK 20210124] All the
 /// targets illegal: the action fizzles and is not paid.
 #[test]
 fn edged_illusion_superior_fizzles_unpaid_with_no_ready_minion_left() {
@@ -3107,7 +3107,7 @@ fn bloodlust_choosing_a_prey_minion_directs_the_action_at_them() {
 /// frenzy-immune actor (The Path of the Scorched Heart) plays it choosing
 /// another; Meditative Grove cancels it as it chooses its controller's
 /// Salubri, X unpaid.
-/// [rules-qa 28.11] [LSJ 20051113] A frenzy card is played on the minion it
+/// [LSJ 20051113] A frenzy card is played on the minion it
 /// chooses.
 #[test]
 fn bloodlust_is_played_on_its_chosen_minions() {
@@ -3138,7 +3138,7 @@ fn bloodlust_is_played_on_its_chosen_minions() {
     assert!(e.state.cards[grove.index()].locked);
     assert_eq!(e.state.combat_presses_of(z, a), 0, "canceled");
     // An action card's cost is paid at resolution: canceled, X is not paid
-    // (rules-qa 77.4, ANK 20260216's non-action card).
+    // (LSJ 20100728, ANK 20260216's non-action card).
     assert_eq!(blood(&e, a), 3, "X unpaid");
 }
 
@@ -4047,7 +4047,7 @@ fn inspire_greatness_is_only_for_the_acting_methuselah() {
 /// vampire of capacity 5: a vampire for that card, on an acting vampire
 /// younger than 5 (+1 strength, 1 life paid), never an older one; the same
 /// Herald no vampire for Powerbase: Zürich's action.
-/// [rules-qa 73.6] An ally playing cards "as a vampire" is an Independent
+/// [spec §5.5.4] An ally playing cards "as a vampire" is an Independent
 /// vampire of its granted capacity for the card it so plays only.
 #[test]
 fn an_ally_playing_as_a_vampire_is_one_for_that_card_only() {
@@ -4615,10 +4615,10 @@ fn ash_to_top(card: &str) -> Choice {
     }
 }
 
-/// Shroudsight [nec]: after resolution the Whispers from the Dead used for
-/// the action goes to the library's top instead of the ash heap; passed, it
-/// reaches the ash heap; blocked, offered after the combat (rules-qa 55.5,
-/// 23.3; owner, 2026-11-14).
+/// Shroudsight [nec]: after resolution the Whispers from the Dead used for the
+/// action goes to the library's top instead of the ash heap; passed, it
+/// reaches the ash heap; blocked, offered after the combat (ANK 20221205;
+/// rules-qa 132.1; owner, 2026-11-14).
 #[test]
 fn shroudsight_returns_the_action_card_to_the_library_top() {
     let whispers = find_library("Whispers from the Dead");
@@ -4678,7 +4678,7 @@ fn shroudsight_superior_returns_any_card_played_this_action() {
 }
 
 /// Shroudsight: only as an action requiring Necromancy or Giovanni is
-/// announced: a Giovanni's rulebook bleed never offers it (rules-qa 41.12).
+/// announced: a Giovanni's rulebook bleed never offers it (rules-qa 62.21).
 #[test]
 fn shroudsight_needs_an_action_requiring_necromancy_or_giovanni() {
     let mut e = game(2);
@@ -4728,7 +4728,7 @@ fn will_o_the_wisp_spreads_intercept_points() {
 
 /// Will-o'-the-Wisp [chi]: the prey's vampire under Secure Haven gets no
 /// point, as [CHI] cannot choose it; the other may.
-/// [rules-qa 35.1] [LSJ 20031010] Choosing is targeting.
+/// [LSJ 20031010] Choosing is targeting.
 #[test]
 fn will_o_the_wisp_gives_no_point_to_a_secure_haven_vampire() {
     let mut e = game(2);
@@ -4855,7 +4855,7 @@ fn kpist_m45_strikes_1r_with_one_additional_strike_only_with_itself() {
 
 /// Kpist m/45's "Weapon. Gun." (a period) is a gun: Kevlar Vest's gun
 /// branch is offered against its strike.
-/// [rules-qa 116.10] The type line names the gun.
+/// [ANK 20230316] The type line names the gun.
 #[test]
 fn kpist_m45_is_a_gun_for_kevlar_vest() {
     assert!(zvtes::cards::is_gun(find_library("Kpist m/45")));
@@ -5232,7 +5232,7 @@ fn nephren_ka_prevents_one_normal_damage_each_combat_never_aggravated() {
 
 /// Nephren-Ka's rush: at another Methuselah's ready minion, never his own
 /// Methuselah's; unblocked, they fight.
-/// [rules-qa 17.3] A rush at another Methuselah's minion.
+/// [spec §3.7.5] A rush at another Methuselah's minion.
 #[test]
 fn nephren_ka_rushes_another_methuselahs_minion() {
     let mut e = game(2);
@@ -7073,7 +7073,7 @@ fn lady_constancia_replaces_a_random_discard_from_the_ash_heap() {
 /// Lady Constancia beside Visit from the Capuchin: the replacement offered
 /// either way, the ash heap card or the Capuchin's counter; the counter
 /// chosen, nothing taken from the ash heap, nothing drawn.
-/// [rules-qa 8.3] Visit from the Capuchin counts every card the rules
+/// [spec §6.8.3] Visit from the Capuchin counts every card the rules
 /// replace. [ANK 20200905] Another alternative for card replacement: you
 /// choose which to apply.
 #[test]
@@ -8128,7 +8128,7 @@ fn scorpions_touch_through_a_melee_weapon() {
     assert_eq!(blood(&e, x), 4 - 2);
 }
 
-/// Scorpion's Touch (rules-qa 99.2): "A minion can have only one": on X
+/// Scorpion's Touch (spec §1.1.3): "A minion can have only one": on X
 /// with one, the second is played, not put on, to the ash heap.
 #[test]
 fn a_second_scorpions_touch_is_not_put_on() {
@@ -8739,7 +8739,7 @@ fn eyes_of_blades_superior_voids_strikes_and_retainers() {
     assert_eq!((blood(&e, a), blood(&e, x)), (4, 4));
 }
 
-/// Eyes of Blades [AUS][CEL] (rules-qa 113.120's reading): X's strike:
+/// Eyes of Blades [AUS][CEL] (ANK 20190425's reading): X's strike:
 /// combat ends has no effect on A, the combat goes on to the press step.
 #[test]
 fn eyes_of_blades_superior_voids_a_combat_ends_strike() {
@@ -9176,7 +9176,7 @@ fn army_of_apparitions_superior_needs_its_conditions() {
 /// Choose another Methuselah other than the acting minion's controller.
 /// The acting minion is now bleeding the chosen Methuselah. Only one Lost
 /// in Translation may be played each action." The new target may block
-/// (rules-qa 1.3), but plays no second copy this action.
+/// (spec §3.3), but plays no second copy this action.
 #[test]
 fn lost_in_translation_redirects_a_younger_bleeder_once_an_action() {
     let (mut e, a, x) = reactors(4, 6, &[]);
@@ -9333,8 +9333,8 @@ fn fillip_wakes_in_an_action_cards_as_played_window() {
 }
 
 /// Foul Blood [QUI]: "As above, but do not lock this reacting vampire";
-/// not on a diseased vampire's hunt, which gains nothing anyway (rules-qa
-/// 59.4).
+/// not on a diseased vampire's hunt, which gains nothing anyway
+/// (LSJ 20010809-1).
 #[test]
 fn foul_blood_superior_leaves_the_reactor_unlocked() {
     let (mut e, a, x) = reactors(4, 6, &["qui", "qui"]);
@@ -9669,7 +9669,7 @@ fn revelation_of_despair_burns_an_acting_ally_and_leaves_the_blocker_unlocked() 
 /// or exceeds their capacity or cost, you can burn those counters to steal
 /// the target minion." Stolen, the block stands and the blocker locks (ANK
 /// 20220127), but no combat begins between the two, now both the
-/// reactor's (rules-qa 121.129); declined, the counters stay.
+/// reactor's; declined, the counters stay.
 /// Ledger: `[ANK 20220127]`.
 #[test]
 fn revelation_of_despair_steals_the_acting_minion_and_the_block_stands() {
@@ -9834,7 +9834,7 @@ fn discipline_cards_raise_level_and_capacity() {
 /// The Path of Blood and The Path of Paradox: a card requiring Quietus
 /// (Chimerstry) costs a Banu Haqim (Ravnos) 1 fewer blood, another clan
 /// nothing off; another Methuselah's vampire burns the Path as an action,
-/// taking 1 unpreventable damage (rules-qa 84.25).
+/// taking 1 unpreventable damage (PIB 20150924-2).
 #[test]
 fn the_paths_of_blood_and_paradox_discount_their_clans_and_bite_their_burner() {
     for (path, clan, d) in [
@@ -10775,7 +10775,7 @@ fn burden_the_mind_taxes_an_unlock_of_the_blocker() {
 /// Burden the Mind on Helena: her "as if unlocked" for her last pool out of
 /// her turn ousts her Methuselah.
 /// [Card text] "... or to allow this minion to block as if unlocked costs
-/// an additional pool." [rules-qa Batch 118] An oust happens as the pool
+/// an additional pool." An oust happens as the pool
 /// reaches 0.
 #[test]
 fn burden_the_mind_toll_on_an_ability_can_oust() {
@@ -11021,7 +11021,7 @@ fn marcia_dodges_for_blood_once_a_combat() {
 }
 
 /// Margaret Milliner: "+1 bleed" while any Methuselah's Francis Milliner is
-/// ready (rules-qa 73.7), and [for] cards cost her 1 more blood.
+/// ready (rules-qa 32.7), and [for] cards cost her 1 more blood.
 #[test]
 fn margaret_milliner_bleeds_more_with_francis_ready_and_pays_more_for_fortitude() {
     use zvtes::state::PrintedCtx;
@@ -11655,8 +11655,8 @@ fn monty_coven_may_become_a_priscus_after_burning_a_justicar() {
     never_offered_until(&mut e, SeatId(1), WindowLabel::MinionPhase, vamp(m, 0));
 }
 
-/// Monty Coven, red reading: a priscus's title is worth no votes (rules-qa
-/// 90.8): burning one, only the bishop.
+/// Monty Coven, red reading: a priscus's title is worth no votes
+/// (ANK 20180307-1): burning one, only the bishop.
 #[test]
 fn monty_burning_a_priscus_becomes_only_a_bishop() {
     use zvtes::crypt::Title;
@@ -11933,7 +11933,7 @@ fn influence_out(e: &mut Engine, name: &str) -> MinionId {
 /// Porphyrion: "As Porphyrion enters play, you can search your library for
 /// a card named <Treaty of Laibach> … (shuffle and discard down
 /// afterward). +1 stealth." The search optional: taken, no Treaty of
-/// Laibach in the library, it finds nothing and shuffles (rules-qa 80.9);
+/// Laibach in the library, it finds nothing and shuffles;
 /// declined, no shuffle; either before his contest with another
 /// Methuselah's copy [LSJ 20080526]; +1 stealth on his actions.
 #[test]
@@ -12262,7 +12262,7 @@ fn johann_matheson_shuns_ecstasy_and_the_jones() {
 }
 
 /// Ogwon: a younger vampire failing to block him twice in one action burns
-/// 1 blood for each failure, as the action resolves (rules-qa 121.108): its
+/// 1 blood for each failure, as the action resolves (ANK 20171017): its
 /// attempt left for the older vampire's fails (48.3), is offered again once
 /// something changed (48.6), and fails again at its closure.
 #[test]
@@ -12329,7 +12329,7 @@ fn divine_image_prevents_in_each_combat_of_the_action() {
 /// Forger's Hammer: no weapon goes in play from hand — Topaz takes the
 /// prey's .44 Magnum instead ("discard the original equipment card"): the
 /// Hammer stays in the ash heap, on nothing (its readings' FH3; Ghouled's
-/// precedent, rules-qa 111.16).
+/// precedent, LSJ 20030520-2).
 #[test]
 fn forgers_hammer_stays_in_the_ash_heap_with_no_weapon_from_hand() {
     let mut e = game(2);
@@ -12430,7 +12430,7 @@ fn enticement_is_not_offered_without_the_edge() {
 
 /// Gramle: naming a card another Methuselah controls in play (a vampire of
 /// the prey's) leaves the action undirected.
-/// [rules-qa 17.2] Only the name is used: nothing of theirs is aimed at.
+/// [spec §3.1.4] Only the name is used: nothing of theirs is aimed at.
 #[test]
 fn gramle_naming_anothers_card_in_play_is_undirected() {
     let v = plain("Ventrue", 0);
@@ -12547,7 +12547,7 @@ fn offering_use(e: &mut Engine, card: CardId) -> zvtes::decision::DecisionReques
 
 /// Chill of Oblivion [NEC] fizzling (its target gone to torpor before
 /// resolution): the actor does not unlock in the discard phase.
-/// [rules-qa 117.1] A fizzled action has no effect.
+/// [ANK 20210124] A fizzled action has no effect.
 #[test]
 fn chill_of_oblivion_superior_fizzled_unlocks_nothing() {
     let mut e = game(2);
@@ -12705,7 +12705,7 @@ fn soul_feasting_fizzles_with_its_wraith_gone() {
 
 /// Precision: its prey ousted before resolution: "your prey" read as it
 /// resolves, the new prey discards the named card.
-/// [rules-qa 121.120] corrected (owner, Batch 124).
+/// (rules-qa 124.42).
 #[test]
 fn precision_makes_the_new_prey_discard_once_its_prey_is_ousted() {
     let mut e = game(3);
@@ -12957,7 +12957,7 @@ fn the_jones_cancels_a_strike_card_played_at_the_maneuver() {
 
 /// Mayaparisatya [chi]: X's Ghoul Retainer using X's Baseball Bat deals A
 /// nothing; X's hand strike still lands.
-/// [rules-qa 116.41] A retainer using the minion's weapon: still that
+/// [LSJ 20080210] A retainer using the minion's weapon: still that
 /// weapon's damage.
 #[test]
 fn mayaparisatya_covers_a_retainer_using_the_opposing_weapon() {
@@ -13057,7 +13057,7 @@ fn sympathetic_agony_is_untimed() {
 
 /// Unholy Penance [PRE] on a minion that has one: played, the combat ends,
 /// but not put on (its Methuselah's ash heap); no bleed bonus.
-/// [rules-qa 99.2] "Only one": the second is played, not put on.
+/// [spec §1.1.3] "Only one": the second is played, not put on.
 #[test]
 fn unholy_penance_second_is_played_not_put_on() {
     let (mut e, a, x) = duel(&["pre", "pre"], &[]);
@@ -13130,7 +13130,7 @@ fn false_resonance_is_played_by_the_acting_minion_only() {
 
 /// Divine Image: its prevention covers environmental damage in combat:
 /// X's hand strike dodged, its Murder of Crows's 1 prevented.
-/// [rules-qa 30.6] Beast Meld's "prevents 1 damage … at any point of the
+/// Beast Meld's "prevents 1 damage … at any point of the
 /// combat": any damage to the vampire.
 #[test]
 fn divine_image_prevents_environmental_damage() {
@@ -13231,7 +13231,7 @@ fn ecstasy_superior_by_two_vampires_burns_two() {
 /// Ecstasy [SER], then the bleed redirected (Deflection) to seat 2: the -1
 /// stays with the bleed, seat 2 loses nothing, and the acting minion burns
 /// 1 as it resolved for 0.
-/// [rules-qa 116.52] The reduction stays with the bleed after a redirect.
+/// [RTR 20030519] The reduction stays with the bleed after a redirect.
 #[test]
 fn ecstasy_superior_stays_with_a_redirected_bleed() {
     let (mut e, a, x) = reactors(4, 6, &["ser", "ser", "dom"]);
@@ -13507,7 +13507,7 @@ fn jericho_founding_is_called_with_no_location() {
 /// Lesser Boon: two from two players on one minion, each its own: it
 /// blocks neither player's minions; its controller below 6 pool burns
 /// both.
-/// [rules-qa 116.58] Two boons on a vampire, each its player's.
+/// [RTR 19950509-2] Two boons on a vampire, each its player's.
 #[test]
 fn lesser_boon_two_copies_from_two_players() {
     let mut e = game(3);
@@ -13551,7 +13551,7 @@ fn powerbase_zurich_is_not_stolen_into_a_self_contest() {
 
 /// Swiss Cut: an investment card canceled as played (Sudden Reversal) is
 /// still played: 1 more blood.
-/// [rules-qa 111.2] A canceled card is still played and fires "after it
+/// [ANK 20190104] A canceled card is still played and fires "after it
 /// is played".
 #[test]
 fn swiss_cut_grows_with_a_canceled_investment() {
@@ -13573,7 +13573,7 @@ fn swiss_cut_grows_with_a_canceled_investment() {
 
 /// Urban Jungle, once a game across the table: in play, another
 /// Methuselah's copy is never offered in their discard phase.
-/// [D27] [rules-qa 40.1] An event is played once a game by all.
+/// [D27] [spec §6.8] An event is played once a game by all.
 #[test]
 fn urban_jungle_once_a_game() {
     let mut e = game(2);
@@ -13600,7 +13600,7 @@ fn urban_jungle_once_a_game() {
 
 /// Warrant: its bearer gone to torpor before the rush resolves: the
 /// action is successful with no effect (no combat), its blood unpaid.
-/// [rules-qa 17.3] A target no longer qualifying at resolution:
+/// [spec §3.7.5] A target no longer qualifying at resolution:
 /// successful, no effect.
 #[test]
 fn warrant_rush_at_a_bearer_no_longer_ready_has_no_effect() {
@@ -13664,7 +13664,7 @@ fn arnulf_attempted(levels: &[&'static str], cards: &[&str]) -> (Engine, MinionI
 /// the bar stays to the action's end.
 /// [D29] [LSJ 20011204-3] Played, a card requires the Discipline used.
 /// [D18] A dual card the acting minion plays is an action modifier. [D33]
-/// [rules-qa 74.2] The effect outlives its source.
+/// [spec §2.5.3] The effect outlives its source.
 #[test]
 fn arnulf_bars_by_the_mode_played_and_outlives_himself() {
     for (levels, offered) in [
@@ -13732,7 +13732,7 @@ fn arnulf_bar_fires_on_a_forced_attempt() {
 /// she cannot hold (she has one), struck, stays where it is; offered again
 /// in the next round, as often as paid.
 /// [RTR 19980928] Blessing of Durga Syn: "Cannot be used if there is no
-/// equipment to steal." [rules-qa 70.11] Not if the striker cannot have
+/// equipment to steal." Not if the striker cannot have
 /// it. [D7] An ability with no limit is as often as paid.
 #[test]
 fn durga_syn_steals_only_what_she_can_hold_as_often_as_paid() {
@@ -13802,7 +13802,7 @@ fn gwen_brand_keeps_founder_counters_through_torpor_not_leaving_play() {
 
 /// Lizette's +1 bleed is not the limited bonus: Conditioning's limited +2
 /// still played after it (1 + 1 + 2).
-/// [rules-qa 42.7] A vampire's "+1 bleed" for blood is not the rulebook's
+/// A vampire's "+1 bleed" for blood is not the rulebook's
 /// limited bleed bonus.
 #[test]
 fn lizette_bleed_is_not_limited() {
@@ -13818,7 +13818,7 @@ fn lizette_bleed_is_not_limited() {
 
 /// Luna Giovanni in a polling: in torpor, still offered; with no political
 /// action card in any ash heap, not offered.
-/// [rules-qa 15.2] [rules-qa 58.8] A printed ability with no "ready" works
+/// [rules-qa 6.6] [spec §3.7.6.4] A printed ability with no "ready" works
 /// in torpor. [D14] A card naming an object there is none of: not offered.
 #[test]
 fn luna_giovanni_in_torpor_and_with_no_political_card() {

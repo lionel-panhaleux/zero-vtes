@@ -160,7 +160,7 @@ fn ash_crypt_has(e: &Engine, seat: usize, card: u16) -> bool {
 
 /// The Final Nights: "Successful referendum means each vampire burns 1
 /// blood": every vampire in play, any Methuselah's, the caller's own and
-/// those in torpor too (rules-qa 59.9).
+/// those in torpor too (spec §5.3.2).
 #[test]
 fn the_final_nights_bleeds_every_vampire_torpor_too() {
     let mut e = game(2);
@@ -180,7 +180,7 @@ fn the_final_nights_bleeds_every_vampire_torpor_too() {
 
 /// The Final Nights: "If this referendum fails, the acting vampire burns 1
 /// blood": held and failed (no vote cast), the acting vampire alone; passed,
-/// not it beyond the others' 1 (rules-qa 43.1: a fail rider).
+/// not it beyond the others' 1 (LSJ 20100129: a fail rider).
 #[test]
 fn the_final_nights_failed_costs_the_actor_a_blood() {
     let mut e = game(2);
@@ -328,8 +328,7 @@ fn ravnos_acceptance_offers_camarilla_to_an_entering_ravnos() {
 }
 
 /// Giovanni Acceptance, Invitation Accepted, Revocation of Tyre: as Ravnos
-/// Acceptance for the clan each names, exactly: Giovanni is not Hecata
-/// (rules-qa 121.54).
+/// Acceptance for the clan each names, exactly: Giovanni is not Hecata.
 #[test]
 fn giovanni_acceptance_skips_hecata() {
     for (card, clan, other) in [
@@ -365,9 +364,9 @@ fn giovanni_acceptance_skips_hecata() {
 
 /// Might of the Camarilla: "each Methuselah burns a vampire (of his or her
 /// choosing) in his or her uncontrolled region": the caller's too, an
-/// imbued none (rules-qa 87.8), a single vampire taken without asking; to
-/// the owner's ash heap, the other slots kept, no blood hunt (rules-qa
-/// 113.52). Not playable by an untitled vampire.
+/// imbued none (spec §5.5), a single vampire taken without asking; to
+/// the owner's ash heap, the other slots kept, no blood hunt
+/// (ANK 20210813). Not playable by an untitled vampire.
 #[test]
 fn might_of_the_camarilla_burns_one_uncontrolled_vampire_each() {
     let imbued = (0..CRYPT.len() as u16)
@@ -430,7 +429,7 @@ fn might_of_the_camarilla_burns_one_uncontrolled_vampire_each() {
 /// The Peace of Khetamon: another Methuselah's vampire in torpor to their
 /// uncontrolled region, its blood as counters and its equipment out of play
 /// on it; influenced again, it comes back ready and unlocked, holding the
-/// equipment (rules-qa 5.7).
+/// equipment (ANK 20200408-2).
 #[test]
 fn the_peace_of_khetamon_banishes_a_torpid_vampire_with_its_cards() {
     let mut e = game(2);
@@ -965,7 +964,7 @@ fn submachine_gun_strikes_for_3r() {
 }
 
 /// D'habi Revenant: "This Baali gets +1 bleed": a Baali bearer bleeds for
-/// 2, another clan's bearer for 1 (read live, rules-qa 9.1); only a Baali
+/// 2, another clan's bearer for 1 (read live, ANK 20180719-3); only a Baali
 /// may employ it (its clan requirement).
 #[test]
 fn dhabi_revenant_gives_a_baali_bleed() {
@@ -1023,7 +1022,7 @@ fn hellhound_takes_no_action_blocks_and_heals_from_one_life() {
 
 /// Harzomatuili: recruited by a ready cardinal or regent only; once during
 /// a directed action he burns 1 life for +1 intercept (Member of the
-/// Entourage's shape, any directed action: rules-qa 13.2), not during an
+/// Entourage's shape, any directed action: LSJ 20011022), not during an
 /// undirected one; his hand strikes are aggravated; "fewer than 4 life
 /// during your unlock phase": 3 → 4.
 #[test]
@@ -1158,7 +1157,7 @@ fn textbook_damnation_burns_with_its_vampire_locked_in_the_master_phase() {
 
 /// The Textbook Damnation on Herald of Topheth (an ally playing [dai] cards
 /// as a vampire): no -2 blood on its [dai] cards (LSJ 20101230: "Herald is
-/// not 'this vampire'"; rules-qa 121.179); a vampire bearer's [dai]
+/// not 'this vampire'"; spec §5.5.4); a vampire bearer's [dai]
 /// Conflagration costs 2 less.
 #[test]
 fn textbook_damnation_gives_herald_of_topheth_nothing() {
@@ -1264,7 +1263,7 @@ fn writ_of_acceptance_burns_the_sect_cards_and_idles_a_sabbat_title() {
 
 /// A Ravnos under a Writ of Acceptance is only considered Camarilla: Ravnos
 /// Acceptance's join, an actual sect change outliving the Writ, is still
-/// offered it (rules-qa 111.32; LSJ 20100811).
+/// offered it (LSJ 20100811).
 #[test]
 fn ravnos_acceptance_still_offered_to_a_ravnos_under_a_writ() {
     let mut e = game(2);
@@ -1782,8 +1781,8 @@ fn caiaphas_left_unlocked_goes_to_the_predator() {
     }
 }
 
-/// Caiaphas Smith, a red reading ("(if any)", rules-qa Batch 125): X's
-/// block stands but Ohoyo Hopoksia takes its combat (rules-qa 124.154): X
+/// Caiaphas Smith, a red reading ("(if any)"): X's
+/// block stands but Ohoyo Hopoksia takes its combat (ANK 20200714): X
 /// fought no combat and still burns, as the action ends.
 #[test]
 fn caiaphas_burns_a_blocker_whose_combat_never_happened() {
@@ -2138,7 +2137,7 @@ fn ash_has(e: &Engine, seat: usize, name: &str) -> bool {
 /// Bay and Howl: "Move 1 blood from each ready Gangrel antitribu you
 /// control to a Gangrel antitribu in your uncontrolled region." Two ready
 /// Gangrel antitribu (one locked) give 1 each, a torpid one and a Gangrel
-/// nothing; the uncontrolled one goes past its capacity (rules-qa 28.3);
+/// nothing; the uncontrolled one goes past its capacity (spec §5.1.1);
 /// another clan's slot is no target.
 #[test]
 fn bay_and_howl_drains_ready_gangrel_antitribu_into_the_uncontrolled() {
@@ -2165,7 +2164,7 @@ fn bay_and_howl_drains_ready_gangrel_antitribu_into_the_uncontrolled() {
 /// City Gangrel Connections: "You get 1 additional vote during each
 /// political action." Its controller's own vote in a political action's
 /// polling, once (either side, one use between them); the blood hunt's
-/// referendum is not a political action (rules-qa 122.206).
+/// referendum is not a political action (LSJ 20031201).
 #[test]
 fn city_gangrel_connections_adds_one_vote_in_political_actions() {
     let mut e = game(2);
@@ -2184,7 +2183,7 @@ fn city_gangrel_connections_adds_one_vote_in_political_actions() {
 }
 
 /// City Gangrel Connections: a blood hunt is no political action, its vote
-/// not offered there (rules-qa 122.206; ANK 20190606-2's reading).
+/// not offered there (LSJ 20031201; ANK 20190606-2's reading).
 #[test]
 fn city_gangrel_connections_gives_no_blood_hunt_vote() {
     let mut e = game(2);
@@ -2221,8 +2220,7 @@ fn fillers(n: usize) -> Vec<u16> {
 
 /// Deal with the Devil: "Discard your hand and draw a new one. Do not
 /// replace this card until after you discard your hand." The six others
-/// discarded, a new hand of seven drawn: the card's own replacement in it
-/// (rules-qa 122.40).
+/// discarded, a new hand of seven drawn: the card's own replacement in it.
 #[test]
 fn deal_with_the_devil_discards_and_redraws_the_hand() {
     let mut e = game(2);
@@ -2459,7 +2457,7 @@ fn trophy_domain_intercepts_and_unlocks_to_block() {
 /// Trophy: Hunting Ground: "During your unlock phase, the vampire with this
 /// card gains 2 blood from the blood bank. A vampire can gain blood from
 /// only one hunting ground card each turn." Fed first by another hunting
-/// ground, it gains nothing from this one (rules-qa 6.5); unawarded, it
+/// ground, it gains nothing from this one (spec §3.7.2); unawarded, it
 /// feeds no one.
 #[test]
 fn trophy_hunting_ground_feeds_its_vampire_two() {
@@ -2646,7 +2644,7 @@ fn trophy_wealth_pays_its_vampires_equipment_and_burns_empty() {
 /// Trophy: Retainers: in its controller's unlock phase, its vampire employs
 /// a retainer from the library or hand, not as an action, its vampire
 /// unlocked and free to act [LSJ 20080815]; the version among those its
-/// Disciplines meet [LSJ 20080803], its player's choice (rules-qa 125.17);
+/// Disciplines meet [LSJ 20080803], its player's choice;
 /// the cost paid as normal.
 #[test]
 fn trophy_retainers_employs_by_its_vampires_disciplines() {
@@ -3180,7 +3178,7 @@ fn betrayer_burns_with_its_vampire_sleeps_while_contested_and_follows_control() 
 }
 
 /// Betrayer: the vampire chosen is hidden from every Methuselah but its
-/// player (owner's reading asked, rules-qa Batch 125): seat 1's legal view
+/// player (owner's reading asked): seat 1's legal view
 /// of the card shows none, seat 0's shows it; the named Methuselah is
 /// public; the guess reads only that.
 #[test]
@@ -4135,7 +4133,7 @@ fn undying_thirst_leaves_only_diablerie_while_a_victim_lies_in_torpor() {
 
 /// Veiled Sight [chi]: "Only usable by a blocking vampire. Reduce the
 /// acting minion's stealth to 0." A blocking vampire is one attempting to
-/// block (rules-qa 121.123; owner, 2026-11-19): not offered before X's
+/// block (PIB 20130704; owner, 2026-11-19): not offered before X's
 /// attempt, nor ever to a third Methuselah's vampire that cannot block the
 /// bleed; played by X attempting, the 1-stealth bleed is blocked with no
 /// intercept; without it, the attempt falls short and the bleed lands.
@@ -4399,7 +4397,7 @@ fn powerbase_madrid_counts_its_counters_again_at_the_tally() {
 }
 
 /// Bastille Opera House: +1 vote per ready Daughter of Cacophony, read
-/// again (owner, 2026-11-19, overturning rules-qa 124.27's "counted as the
+/// again (owner, 2026-11-19, overturning 's "counted as the
 /// lock resolves"): one torpid as it is locked (1 vote), back out of
 /// torpor by the tally (2); none ready then, 0.
 #[test]
@@ -4513,7 +4511,7 @@ fn xeper_counts_his_infernals_again_at_the_tally() {
 
 /// The Final Nights canceled by Delaying Tactics: no tally, so neither its
 /// pass (each vampire 1 blood) nor its fail rider (the acting vampire's 1)
-/// applies (LSJ 20010209; rules-qa 43.1).
+/// applies (LSJ 20010209; LSJ 20100129).
 #[test]
 fn the_final_nights_canceled_burns_nothing() {
     let mut e = game(2);
@@ -4538,7 +4536,7 @@ fn the_final_nights_canceled_burns_nothing() {
 
 /// Gangrel Justicar: a Gangrel only considered Camarilla (an Anarch under a
 /// Writ of Acceptance) is a Camarilla Gangrel to choose (the effective
-/// sect, rules-qa 111.54); without the Writ the card is not played.
+/// sect, ANK 20190619); without the Writ the card is not played.
 #[test]
 fn gangrel_justicar_chooses_a_gangrel_considered_camarilla() {
     for writ in [false, true] {
@@ -4631,7 +4629,7 @@ fn praxis_seizure_capacity_counts_everywhere_and_drains_when_lost() {
     assert_eq!(blood(&e, a), printed, "the excess drained");
 }
 
-/// Sabbat Threat: the caller may choose themselves (rules-qa 70.1); the
+/// Sabbat Threat: the caller may choose themselves; the
 /// Edge burned outside the unlock phase (their minion phase) clears the
 /// counters too.
 #[test]
@@ -4683,7 +4681,7 @@ fn sacrifice_spares_a_chosen_no_longer_legal() {
 }
 
 /// Trumped-Up Charges' granted burn referendum: no card was played, so no
-/// political-card vote (rules-qa 6.2).
+/// political-card vote (spec §3.8.2).
 #[test]
 fn trumped_up_charges_burn_referendum_has_no_card_vote() {
     let mut e = game(2);
@@ -4855,7 +4853,7 @@ fn caiaphas_strikes_at_range_and_his_blocker_burns_in_any_case() {
 
 /// Ghoul Escort: employed by a vampire only (an ally is not offered it);
 /// its cancel offered only for the block's resulting combat (Ohoyo
-/// Hopoksia's stand-in combat is none, rules-qa 124.154) and only on a
+/// Hopoksia's stand-in combat is none, ANK 20200714) and only on a
 /// vampire bearer (an ally bearing it is not, rules-digest D16).
 #[test]
 fn ghoul_escort_needs_a_vampire_and_the_blocks_own_combat() {
@@ -5032,7 +5030,7 @@ fn betrayer_goes_on_when_its_player_yields_the_contest() {
 }
 
 /// City Gangrel Connections in Veles' Hunt's referendum, a political
-/// action (rules-qa 116.88): its vote offered there.
+/// action (LSJ 20081202-2): its vote offered there.
 #[test]
 fn city_gangrel_connections_votes_in_veles_hunt() {
     let mut e = game(2);
@@ -5086,7 +5084,7 @@ fn deal_with_the_devil_canceled_is_replaced_normally() {
     assert_eq!(s.library.len(), 9);
 }
 
-/// Glass Walker Pact: a Hecata is no Giovanni (rules-qa 121.54), the
+/// Glass Walker Pact: a Hecata is no Giovanni, the
 /// locked source no recipient of its own blood; with no other ready
 /// Giovanni, the use still burns the library's top card and moves nothing.
 #[test]
@@ -5425,7 +5423,7 @@ fn incriminating_videotape_equip_is_directed_at_the_prey() {
     assert_eq!(act.directed_seat(&e.state), None);
 }
 
-/// Rules-qa 77.23 (corrected): Samuel Haight, a werewolf, deals damage
+/// Samuel Haight, a werewolf, deals damage
 /// other than his strikes' through the cards he plays as a vampire:
 /// Riposte [cel]'s after-combat damage on Selena is aggravated ("Damage
 /// inflicted on Selena by a werewolf"): he steals her gun as round 1's
@@ -5458,7 +5456,7 @@ fn samuel_haights_riposte_is_aggravated_on_selena() {
 }
 
 /// LSJ 20011217: an "X or Y" grant meets one Discipline of a combo card,
-/// never both (rules-qa 125.246): Grey Thorne ("Celerity [cel] or Potence
+/// never both: Grey Thorne ("Celerity [cel] or Potence
 /// [pot]", ANK 20180731-1) never plays Meia Lua [cel][pot]; Talaq's "[qui]
 /// or [tha]" is read so too, no pool combo card needing both.
 // Rulings: [LSJ 20011217] [ANK 20180731-1].

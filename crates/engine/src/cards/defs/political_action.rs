@@ -35,8 +35,8 @@ macro_rules! justicar_referendum {
     };
 }
 
-/// A Crusade: its card on its Sabbat caller as the city's archbishop
-/// (rules-qa 85.14), contested by another claimant (3.1).
+/// A Crusade: its card on its Sabbat caller as the city's archbishop,
+/// contested by another claimant (3.1).
 macro_rules! crusade {
     ($name:ident, $printed:expr, $city:expr, $doc:expr) => {
         #[doc = $doc]
@@ -593,7 +593,7 @@ static REVOLUTIONARY_COUNCIL_REFERENDUM: ReferendumDef = ReferendumDef {
 /// terms count though locked during the vote (LSJ 20081203); points may
 /// exceed a Methuselah's pool (LSJ 20020819); X may be 0, the vote then
 /// doing little, and the acting baron may be chosen if unlocked again
-/// (CrimethInc.; rules-qa 39.1).
+/// (CrimethInc.; LSJ 20030502).
 pub static REVOLUTIONARY_COUNCIL: CardDef = CardDef {
     name: "Revolutionary Council",
     modes: &[political(
@@ -623,7 +623,7 @@ political!(
      Successful referendum means each Methuselah gains 3 pool for each \
      vampire they control with capacity 8 or more.\" Burning it for a vote \
      is not playing it (ANK 20210309-2). Vampires in torpor count: they are \
-     controlled (rules-qa 50.5).",
+     controlled (spec §5.3.2).",
     &[Requirement::NotPlayedThisGame],
     POLITICAL_STRANGLEHOLD_REFERENDUM
 );
@@ -646,7 +646,7 @@ political!(
      they control. Each Methuselah gains pool equal to their chosen \
      vampire's capacity, then burns 5 pool.\" The choices are made as it \
      passes, clockwise from the acting Methuselah, in the open; none gains \
-     nothing, the 5 still burned (rules-qa 49.1). A gain then a loss: the \
+     nothing, the 5 still burned (spec §3.7.6). A gain then a loss: the \
      loss counts in all cases (ANK 20180813). Ousts at once: a Methuselah \
      whose prey is ousted gets the victory point though ousted too, only \
      the survivors the 6 pool (LSJ 20000309). Burning it for a vote is not \
@@ -672,7 +672,7 @@ political!(
      Successful referendum means each Methuselah can choose a ready vampire \
      they control. Each Methuselah gains 6 pool, then burns pool equal to \
      the capacity of their predator's chosen vampire.\" The choices as \
-     Ancient Influence's (rules-qa 49.1): a predator's no choice burns 0. A \
+     Ancient Influence's (spec §3.7.6): a predator's no choice burns 0. A \
      gain then a loss (ANK 20180813); simultaneous ousts (LSJ 20000309); \
      burning it for a vote is not playing it (ANK 20210309-2).",
     &[Requirement::NotPlayedThisGame],
@@ -699,7 +699,7 @@ political!(
     "\"Choose a ready ally. Successful referendum means the chosen ally is \
      removed from the game.\" Not playable without a ready ally to choose \
      (LSJ 20100129; ANK 20191228). Removed, not burned: the cards on it are \
-     burned, no burn effect fires (rules-qa 50.6).",
+     burned, no burn effect fires (spec §1.10.1).",
     &[],
     PERMANENT_VACATION_REFERENDUM
 );
@@ -708,7 +708,7 @@ political!(
 /// Successful referendum means the chosen vampire takes control of the
 /// chosen equipment." Not playable with no equipment or vampire to choose
 /// (LSJ 20100129; ANK 20191228). The equipment moves onto the vampire if it
-/// can hold it (rules-qa 51.3).
+/// can hold it (spec §1.1.3).
 static CONFISCATION_REFERENDUM: ReferendumDef = ReferendumDef {
     terms: &[
         Term::ChooseCard(CardFilter::Type(CardType::Equipment)),
@@ -733,7 +733,7 @@ political!(
      Successful referendum means the chosen vampire takes control of the \
      chosen equipment.\" Not playable without an equipment and a vampire to \
      choose (LSJ 20100129; ANK 20191228); the equipment moves onto the \
-     vampire if it can hold it (rules-qa 51.3).",
+     vampire if it can hold it (spec §1.1.3).",
     &[Requirement::ActorTitleIn(&[TitleClass::Any])],
     CONFISCATION_REFERENDUM
 );
@@ -756,7 +756,7 @@ static REINFORCEMENTS_REFERENDUM: ReferendumDef = ReferendumDef {
 /// cards in their ash heap and shuffles them into their library. Remove
 /// this card from the game, even if the action or the referendum fails or
 /// is canceled." The picks one at a time, by card (Ashur Tablets'); not
-/// returned to hand by Delaying Tactics (rules-qa 51.6).
+/// returned to hand by Delaying Tactics.
 pub static REINFORCEMENTS: CardDef = CardDef {
     name: "Reinforcements",
     modes: &[political(
@@ -786,7 +786,7 @@ static WAR_OF_AGES_REFERENDUM: ReferendumDef = ReferendumDef {
 /// pool. Vampires can call a referendum to burn this card as a +1 stealth
 /// political action that costs 1 pool." Not playable while in play
 /// already, uniqueness (LSJ 20100129; ANK 20191228). The burn's pool cost
-/// paid as the action resolves, as an action card's (rules-qa 52.10).
+/// paid as the action resolves, as an action card's (spec §1.7).
 pub static WAR_OF_AGES: CardDef = CardDef {
     name: "War of Ages",
     modes: &[political(
@@ -920,7 +920,7 @@ political!(
      If this acting vampire is a cardinal or regent, you can choose both \
      instead. Successful referendum means the chosen Methuselah burns 3 pool \
      and the chosen location is burned.\" The title read as the terms are \
-     set (rules-qa 52.5).",
+     set.",
     &[
         Requirement::ActorSectIn(&[Sect::Sabbat]),
         Requirement::ActorTitleIn(&[TitleClass::Any]),
@@ -978,7 +978,7 @@ political!(
     "\"Requires a Camarilla vampire. Successful referendum burns all \
      vampires with a current bleed of 3 or more.\" The bleed each would \
      have bleeding its prey (RTR 19980623), read as the referendum passes: \
-     every vampire, in torpor too (rules-qa 59.9), any Methuselah's, the \
+     every vampire, in torpor too (spec §5.3.2), any Methuselah's, the \
      caller included.",
     &[Requirement::ActorSectIn(&[Sect::Camarilla])],
     JUSTICAR_RETRIBUTION_REFERENDUM
@@ -1041,7 +1041,7 @@ political!(
     "Autarkis Persecution",
     "\"Successful referendum means each Methuselah gains 1 pool for each \
      minion he or she controls.\" Allies and vampires in torpor count: they \
-     are controlled (rules-qa 50.5).",
+     are controlled (spec §5.3.2).",
     &[],
     AUTARKIS_PERSECUTION_REFERENDUM
 );
@@ -1988,7 +1988,7 @@ static FIREBRAND_REFERENDUM: ReferendumDef = ReferendumDef {
 /// anarch may have only 1 Firebrand." Not called when the terms cannot be
 /// met: an anarch with one already (LSJ 20100129, ANK 20191228); any
 /// Methuselah's younger anarch (D11), once each minion phase (rules-qa
-/// 6.6); an unlocked one too, a legal no-op (D14, 57.10).
+/// 6.6); an unlocked one too, a legal no-op (D14, rules-qa 17.4).
 pub static FIREBRAND: CardDef = CardDef {
     name: "Firebrand",
     modes: &[political(
@@ -2718,7 +2718,7 @@ static BURN_BY_COUNTER_VOTES: ReferendumDef = ReferendumDef {
 /// referendum to burn this card as a +1 stealth political action; in that
 /// referendum, each counter represents a vote in favor of burning the card."
 /// Any Methuselah's copy bars it; every minion's directed actions; the burn
-/// a political action of any vampire (rules-qa 6.2), the counters' votes
+/// a political action of any vampire (spec §3.8.2), the counters' votes
 /// the card's own.
 pub static NATIONAL_GUARD_SUPPORT: CardDef = CardDef {
     name: "National Guard Support",
@@ -2786,7 +2786,7 @@ static PERSONA_NON_GRATA_REFERENDUM: ReferendumDef = ReferendumDef {
 /// vampire cannot gain a non-Anarch title and gets -1 stealth on directed
 /// actions. A vampire can have only one Persona Non Grata." One already
 /// there, none choosable: not played (LSJ 20100129, ANK 20191228); every
-/// title but baron (rules-qa 32.9), title cards masked from it.
+/// title but baron (spec §3.7.6.2), title cards masked from it.
 pub static PERSONA_NON_GRATA: CardDef = CardDef {
     name: "Persona Non Grata",
     modes: &[political(
@@ -2828,7 +2828,7 @@ static SCOURGE_REFERENDUM: ReferendumDef = ReferendumDef {
 /// this acting vampire. The vampire with this card may enter combat with a
 /// vampire with capacity 4 or less or with an ally as a +1 stealth Ⓓ
 /// action." The caller unlocks only as the card is put on; the rush at
-/// another Methuselah's ready minion (rules-qa 17.3), its capacity live.
+/// another Methuselah's ready minion (spec §3.7.5), its capacity live.
 pub static SCOURGE: CardDef = CardDef {
     name: "Scourge",
     modes: &[political(
@@ -2986,7 +2986,7 @@ static WARRANT_REFERENDUM: ReferendumDef = ReferendumDef {
 /// card on that vampire. Any ready vampire may enter combat with this
 /// vampire as a Ⓓ action that costs 1 blood." Not played with no legal
 /// choice (LSJ 20100129, ANK 20191228); younger than the acting vampire;
-/// the blood paid at resolution (rules-qa 3.6).
+/// the blood paid at resolution (ANK 20210124).
 pub static WARRANT: CardDef = CardDef {
     name: "Warrant",
     modes: &[political(
@@ -3074,7 +3074,7 @@ static AUTO_DA_FE_REFERENDUM: ReferendumDef = ReferendumDef {
 /// capacity less than 8. Successful referendum means that vampire's
 /// controller burns X pool or burns that vampire, where X is the difference
 /// between 8 and that vampire's capacity." An Inquisitor bears Sabbat
-/// Inquisitor; any Methuselah's vampire, torpid too (rules-qa 39.3),
+/// Inquisitor; any Methuselah's vampire, torpid too (rules-qa 49.5),
 /// re-checked and X read as it passes (rules-digest D1, D13); the pool
 /// offered only while there (D3); none to choose, not played (LSJ 20100129).
 pub static AUTO_DA_FE: CardDef = CardDef {
@@ -3178,8 +3178,8 @@ static CRUSADE_ROME_REFERENDUM: ReferendumDef = ReferendumDef {
 /// "Title. Requires a Sabbat vampire. Successful referendum means this card
 /// is put on this vampire to represent the unique Sabbat title of
 /// Archbishop of Rome. If this vampire is Brujah antitribu, they can unlock
-/// during your next discard phase." The clan read then (rules-qa 85.14),
-/// the unlock any time in that phase while locked, once (69.9, 26.5).
+/// during your next discard phase." The clan read then,
+/// the unlock any time in that phase while locked, once (spec §2.1.1).
 pub static CRUSADE_ROME: CardDef = CardDef {
     name: "Crusade: Rome",
     modes: &[political(
@@ -3213,7 +3213,7 @@ static DEPLOY_THE_HAND_REFERENDUM: ReferendumDef = ReferendumDef {
 /// her ready minions, who takes 2 unpreventable damage. A Methuselah may
 /// burn the Edge to burn his or her target counter." A counter is an
 /// effect-only stand-in against its Methuselah, theirs (rules-qa 21.1);
-/// the caller may choose themselves (70.1); a ready minion, a locked one or
+/// the caller may choose themselves; a ready minion, a locked one or
 /// an ally too (rules-digest D28); the Edge burned any time (419
 /// Operation's).
 pub static DEPLOY_THE_HAND: CardDef = CardDef {
@@ -3255,9 +3255,9 @@ static DOGS_OF_WAR_REFERENDUM: ReferendumDef = ReferendumDef {
 /// cancel a blood hunt called on a Brujah antitribu. Vampires can call a
 /// referendum to burn this card as a +1 stealth political action." Any
 /// Methuselah's Brujah antitribu (rules-digest D11), at another's minion
-/// (rules-qa 17.3); the cancel once a blood hunt on one passed, before the
+/// (spec §3.7.5); the cancel once a blood hunt on one passed, before the
 /// burn (LSJ 20081203-2), any Methuselah's, a political one too (its "fails
-/// or is canceled" riders applying, 116.87); the two actions not
+/// or is canceled" riders applying, LSJ 20100129); the two actions not
 /// cross-restrictive (LSJ 20100909).
 pub static DOGS_OF_WAR: CardDef = CardDef {
     name: "Dogs of War",
@@ -3335,7 +3335,7 @@ political!(
     "\"Requires a Sabbat vampire. Choose a ready archbishop. Successful \
      referendum means the chosen archbishop loses his or her title.\" Any \
      Methuselah's, the effective title (rules-digest §3.15), re-checked as \
-     it passes (D1); a Crusade's card burned (rules-qa 19.6); none to \
+     it passes (D1); a Crusade's card burned (spec §5.8.1); none to \
      choose, not played (LSJ 20100129).",
     &[Requirement::ActorSectIn(&[Sect::Sabbat])],
     EXCOMMUNICATION_REFERENDUM
@@ -3358,7 +3358,7 @@ static HAND_INTERVENTION_REFERENDUM: ReferendumDef = ReferendumDef {
 /// referendum is successful, put this card in play. The chosen Methuselah
 /// has -1 hand size. That Methuselah may burn this card by burning the
 /// Edge. A Methuselah may be chosen for only one Hand Intervention at a
-/// time." The caller may choose themselves (rules-qa 70.1); the size gone
+/// time." The caller may choose themselves; the size gone
 /// with the card (PIB 20121028); the Edge burned any time (419
 /// Operation's); none to choose, not played (LSJ 20100129).
 pub static HAND_INTERVENTION: CardDef = CardDef {
@@ -3418,7 +3418,7 @@ political!(
     RABBLE_RAZING,
     "Rabble Razing",
     "\"Successful referendum means all vampires with capacity below 4 burn 1 \
-     blood.\" Every vampire in play, torpor too (rules-qa 59.9).",
+     blood.\" Every vampire in play, torpor too (spec §5.3.2).",
     &[],
     RABBLE_RAZING_REFERENDUM
 );
@@ -3447,15 +3447,14 @@ static SABBAT_INQUISITOR_REFERENDUM: ReferendumDef = ReferendumDef {
 };
 
 /// "Requires a ready archbishop, cardinal or regent. Choose a Sabbat vampire
-/// who is not an Inquisitor. If this referendum is successful, put this
-/// card on the chosen vampire. This vampire is an Inquisitor and gets +1
-/// bleed. He or she may look at the top card of any Methuselah's crypt as a
-/// Ⓓ action; if it is a vampire with Blood Sorcery [tha], burn that card.
-/// Any Sabbat vampire may call a referendum to burn this card as a +1
-/// stealth political action." Any Methuselah's, torpid too (rules-qa
-/// 39.3); "Inquisitor" no title; its own crypt undirected (D12); an empty
-/// crypt a legal no-op (17.4); the two actions not cross-restrictive (LSJ
-/// 20100909).
+/// who is not an Inquisitor. If this referendum is successful, put this card
+/// on the chosen vampire. This vampire is an Inquisitor and gets +1 bleed. He
+/// or she may look at the top card of any Methuselah's crypt as a Ⓓ action; if
+/// it is a vampire with Blood Sorcery [tha], burn that card. Any Sabbat
+/// vampire may call a referendum to burn this card as a +1 stealth political
+/// action." Any Methuselah's, torpid too (rules-qa 49.5); "Inquisitor" no
+/// title; its own crypt undirected (D12); an empty crypt a legal no-op (17.4);
+/// the two actions not cross-restrictive (LSJ 20100909).
 pub static SABBAT_INQUISITOR: CardDef = CardDef {
     name: "Sabbat Inquisitor",
     modes: &[political(
@@ -3757,7 +3756,7 @@ static ELDEST_COMMAND_UNDEATH_REFERENDUM: ReferendumDef = ReferendumDef {
 /// capacity less than X. Successful referendum means that vampire is
 /// burned. This acting vampire cannot gain blood this action. Any blood he
 /// or she gains goes to the blood bank instead." (X blood.) X announced
-/// with the card (rules-qa 3.5), the vampire a term, in torpor too, re-read
+/// with the card (spec §3.1.1), the vampire a term, in torpor too, re-read
 /// as it passes (rules-digest D1); none to choose, not called (LSJ
 /// 20100129); Voter Captivation's blood to the bank (LSJ 20081002).
 pub static ELDEST_COMMAND_UNDEATH: CardDef = CardDef {
@@ -3822,8 +3821,8 @@ static THE_FINAL_NIGHTS_REFERENDUM: ReferendumDef = ReferendumDef {
 
 /// "Successful referendum means each vampire burns 1 blood. If this
 /// referendum fails, the acting vampire burns 1 blood." Every vampire in
-/// play, torpor too (rules-qa 59.9); "fails": held and failed, not canceled
-/// nor fizzled (rules-qa 43.1).
+/// play, torpor too (spec §5.3.2); "fails": held and failed, not canceled
+/// nor fizzled (LSJ 20100129).
 pub static THE_FINAL_NIGHTS: CardDef = CardDef {
     name: "Final Nights, The",
     modes: &[political(
@@ -3869,8 +3868,8 @@ static ACCEPTANCE_REFERENDUM: ReferendumDef = ReferendumDef {
 
 /// "Successful referendum means this card is put in play and each Giovanni
 /// can choose to become Camarilla. As any Giovanni enters play, they can
-/// choose to become Camarilla." The clan named Giovanni, not Hecata
-/// (rules-qa 121.54); as Ravnos Acceptance.
+/// choose to become Camarilla." The clan named Giovanni, not Hecata;
+/// as Ravnos Acceptance.
 pub static GIOVANNI_ACCEPTANCE: CardDef = CardDef {
     name: "Giovanni Acceptance",
     modes: &[political(
@@ -3960,7 +3959,7 @@ static MIGHT_OF_THE_CAMARILLA_REFERENDUM: ReferendumDef = ReferendumDef {
 /// "Requires a justicar or Inner Circle member. If this referendum is
 /// successful, each Methuselah burns a vampire (of his or her choosing) in
 /// his or her uncontrolled region." The caller too, clockwise from them; an
-/// imbued is none (rules-qa 87.8); not burned from play (rules-qa 113.52).
+/// imbued is none (spec §5.5); not burned from play (ANK 20210813).
 pub static MIGHT_OF_THE_CAMARILLA: CardDef = CardDef {
     name: "Might of the Camarilla",
     modes: &[political(
@@ -3996,7 +3995,7 @@ static THE_PEACE_OF_KHETAMON_REFERENDUM: ReferendumDef = ReferendumDef {
 /// counters they have on them (they are out of play as long as the vampire
 /// remains uncontrolled)." Any Methuselah's, undirected (ANK 20221019-3);
 /// none in torpor, not playable (LSJ 20100129); its permanent controller's
-/// region (rules-qa 5.7); still in torpor as it passes (rules-digest D1).
+/// region (ANK 20200408-2); still in torpor as it passes (rules-digest D1).
 pub static THE_PEACE_OF_KHETAMON: CardDef = CardDef {
     name: "Peace of Khetamon, The",
     modes: &[political(
@@ -4079,7 +4078,7 @@ static SABBAT_THREAT_REFERENDUM: ReferendumDef = ReferendumDef {
 /// has during his or her unlock phase. A Methuselah may never have more
 /// than two threat counters, and he or she may burn the Edge to burn all
 /// the threat counters he or she has." The counters on one effect-only
-/// stand-in each, theirs (rules-qa 21.1, 122.49); one with two may be
+/// stand-in each, theirs (LSJ 20100129; rules-qa 21.1); one with two may be
 /// chosen, gaining none (rules-digest D4); the Edge's pool first, then the
 /// Edge burned, no pool lost (TOM 19951214-1).
 pub static SABBAT_THREAT: CardDef = CardDef {
@@ -4625,7 +4624,7 @@ static REVERSAL_OF_FORTUNES_REFERENDUM: ReferendumDef = ReferendumDef {
 /// still to the left, however." From the next turn (LSJ 20001012);
 /// transfers by the game's turn (PIB 20121217); kept as its caller is
 /// ousted (PIB 20121029); only the turn sequence: the impulse and the
-/// Boons' asking order stay clockwise (rules-qa 126.162).
+/// Boons' asking order stay clockwise.
 pub static REVERSAL_OF_FORTUNES: CardDef = CardDef {
     name: "Reversal of Fortunes",
     modes: &[political(
@@ -4789,7 +4788,7 @@ political!(
     "Consanguineous Condemnation",
     "\"Choose a clan. Successful referendum locks all vampires of that \
      clan.\" Every vampire in play of the clan, any Methuselah's, torpor \
-     too (rules-qa 59.9), the clan read as it passes; a clanless one never \
+     too (spec §5.3.2), the clan read as it passes; a clanless one never \
      (LSJ 19990209).",
     &[],
     CONSANGUINEOUS_CONDEMNATION_REFERENDUM
@@ -4814,7 +4813,7 @@ political!(
     "\"Requires a prince, justicar, or Inner Circle member. If this \
      referendum is successful, each Ministry burns 2 blood. Each Ministry \
      with zero blood then goes into torpor.\" Any Methuselah's, torpor too \
-     (rules-qa 59.9); every ready one then empty, one empty before too.",
+     (spec §5.3.2); every ready one then empty, one empty before too.",
     &[Requirement::ActorTitleIn(&[
         TitleClass::Prince,
         TitleClass::Justicar,
@@ -5297,7 +5296,7 @@ static PRAXIS_SEIZURE_ISTANBUL_REFERENDUM: ReferendumDef = ReferendumDef {
 /// Prince of Istanbul, and if this vampire is not an Banu Haqim, lock all
 /// Banu Haqim. In this referendum, each ready Banu Haqim gets +1 vote."
 /// Every Banu Haqim in play, the exact clan, any Methuselah's, torpor too
-/// (rules-qa 125.87); the acting vampire's clan read as it passes, its last
+/// (LSJ 20100811); the acting vampire's clan read as it passes, its last
 /// one if it left play (the lock then still applies, the card not put on).
 pub static PRAXIS_SEIZURE_ISTANBUL: CardDef = CardDef {
     name: "Praxis Seizure: Istanbul",
@@ -5330,13 +5329,13 @@ static PRAXIS_SEIZURE_VENICE_REFERENDUM: ReferendumDef = ReferendumDef {
     only_sect: None,
 };
 
-/// "Title. Requires a Camarilla vampire. Successful referendum means this
-/// card is put on this vampire to represent the unique Camarilla title of
-/// Prince of Venice, and if this vampire is not Giovanni, lock all
-/// Giovanni. In this referendum, each ready Giovanni gets +1 vote." Every
-/// Giovanni in play, the exact clan, any Methuselah's, torpor too (rules-qa
-/// 125.87); the acting vampire's clan read as it passes, its last one if it
-/// left play (the lock then still applies, the card not put on).
+/// "Title. Requires a Camarilla vampire. Successful referendum means this card
+/// is put on this vampire to represent the unique Camarilla title of Prince of
+/// Venice, and if this vampire is not Giovanni, lock all Giovanni. In this
+/// referendum, each ready Giovanni gets +1 vote." Every Giovanni in play, the
+/// exact clan, any Methuselah's, torpor too (LSJ 20100811); the acting
+/// vampire's clan read as it passes, its last one if it left play (the lock
+/// then still applies, the card not put on).
 pub static PRAXIS_SEIZURE_VENICE: CardDef = CardDef {
     name: "Praxis Seizure: Venice",
     modes: &[political(
@@ -5466,7 +5465,7 @@ political!(
     "Treaty of Tyre Enforced",
     "\"If this referendum is successful, each Methuselah burns X+1 pool, \
      where X is the number of Banu Haqim he or she controls.\" The caller \
-     too; torpor too, the exact clan (rules-qa 125.87), counted as it \
+     too; torpor too, the exact clan (LSJ 20100811), counted as it \
      passes; one batch.",
     &[],
     TREATY_OF_TYRE_ENFORCED_REFERENDUM

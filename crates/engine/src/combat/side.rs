@@ -70,7 +70,7 @@ impl Damage {
     }
 
     /// Prevent up to `n` points, aggravated first when allowed; returns
-    /// what was prevented (a partial cover is `Step::Allocate`, rules-qa 4.2).
+    /// what was prevented (a partial cover is `Step::Allocate`, spec §4.5.2).
     pub(super) fn prevent(&mut self, n: u8, aggravated_ok: bool) -> u8 {
         let mut left = n;
         if aggravated_ok {
@@ -629,7 +629,7 @@ pub struct Side {
     pub strength_option: u8,
     pub end_option: Option<Held>,
     /// Mandatory press to continue; controller cannot pass press while usable
-    /// (rules-qa 14.1).
+    /// (spec §4.8).
     pub mandatory_press: u8,
     pub first_round_press: u8,
     pub strength_mods: u8,
@@ -682,7 +682,7 @@ pub struct Side {
     pub strength_round: u8,
     pub prevent_each_round: u8,
     /// Discipline tags per source of `round_prevents` for prevention
-    /// restrictions (rules-qa 122.3).
+    /// restrictions (LSJ 20040812-2).
     pub round_prevents_from: Vec<&'static [&'static str]>,
     pub each_round_from: Vec<&'static [&'static str]>,
     pub strike_damage: Damage,
@@ -692,7 +692,7 @@ pub struct Side {
     pub guard: u8,
     pub sent_to_torpor: bool,
     /// Burned directly by opposing strike; burns imbued rather than
-    /// incapacitating (rules-qa 87.12).
+    /// incapacitating (spec §5.7.5).
     pub burned_by_strike: bool,
     pub burns_ally_on_hit: bool,
     pub stuns_on_hit: bool,
@@ -784,7 +784,7 @@ pub struct Side {
     pub hand_size_next_round: u8,
     pub also_dodges: bool,
     pub no_additional_round: bool,
-    /// Held placement enforces uniqueness per minion name (rules-qa 99.2).
+    /// Held placement enforces uniqueness per minion name (spec §1.1.3).
     pub held_only_one: bool,
     /// `(weapon, +n, aggravated, hardened)` bonuses for this round.
     pub weapon_round: Vec<(CardId, u8, bool, bool)>,
@@ -840,8 +840,8 @@ pub struct Side {
     pub aggravate_next_hm: bool,
     pub aggravated_melee_combat: bool,
     pub strike_extra_normal: u8,
-    /// Copies reflecting opposing hand-strike damage this round (rules-qa
-    /// 126.41).
+    /// Copies reflecting opposing hand-strike damage this round
+    /// (LSJ 19980225).
     pub reflects_hand_round: u8,
     pub burned_capacity: Option<u8>,
     pub combat_lost: u8,
@@ -1006,7 +1006,7 @@ impl Side {
     }
 
     /// Bar equipment this combat (`frenzy` is liftable) and register in
-    /// `equipment_barred` so equipment Disciplines lapse (rules-qa 76.16).
+    /// `equipment_barred` so equipment Disciplines lapse (RTR 20010711).
     pub(crate) fn bar_equipment(&mut self, st: &mut GameState, frenzy: bool) {
         if frenzy {
             self.frenzy_no_equipment = true;

@@ -157,7 +157,7 @@ pub enum Modifier {
         capacity_at_least: u8,
     },
     /// While bearer acts or fights, others cannot
-    /// play cards requiring these (rules-qa 38.4).
+    /// play cards requiring these (spec §1.12.2).
     #[cfg_attr(
         feature = "snapshot",
         serde(deserialize_with = "crate::snapshot::static_str_slice::deserialize")
@@ -647,7 +647,7 @@ pub enum Modifier {
     /// (Anarchs move it instead).
     MovesAsCombatBegins,
     /// Cards requiring `discipline` cost `who`
-    /// host n less blood (rules-qa 9.1).
+    /// host n less blood (ANK 20180719-3).
     HostDisciplineBloodOff {
         #[cfg_attr(
             feature = "snapshot",
@@ -855,7 +855,7 @@ pub enum Modifier {
         host_only: bool,
     },
     /// Host cannot gain non-Anarch titles
-    /// (anything except baron; rules-qa 32.9).
+    /// (anything except baron; spec §3.7.6.2).
     HostNoNonAnarchTitle,
     /// Seats may skip their turn at start; controller's skips count toward
     /// `burn_after` (RTR 19941222, LSJ 20031011).
@@ -875,7 +875,7 @@ pub enum Modifier {
     /// Vampire this card became burns while holding no Discipline cards, live.
     BodyBurnedWithoutDisciplineCards,
     /// `bearer`-titled host may burn this to play as prince
-    /// (LSJ 20101013; bearer read live, rules-qa 9.1, 70.20).
+    /// (LSJ 20101013; bearer read live, ANK 20180719-3).
     BurnToPlayAsPrince {
         bearer: TitleClass,
     },
@@ -919,7 +919,7 @@ pub enum Modifier {
     /// Host cannot bleed card's controller,
     /// redirections included (PIB 20130711).
     HostCannotBleed,
-    /// Bearer cannot play action cards (rules-qa 60.4).
+    /// Bearer cannot play action cards (spec §1.4).
     BearerNoActionCards,
     /// Blood spent by bearer for modes requiring
     /// these Disciplines goes onto this card.
@@ -1208,7 +1208,7 @@ pub enum Modifier {
     /// (`CardInPlay::discipline`).
     BearerChosenSuperiorDiscipline,
     /// Card burns while another Methuselah controls
-    /// an ally of subtype (rules-qa 124.4).
+    /// an ally of subtype (LSJ 20001114).
     BurnIfOthersControlSubtype(crate::library::Label),
     /// Chosen target visible to controller only (`GameState::legal_view`).
     ChosenHidden,
@@ -1356,7 +1356,7 @@ pub enum Modifier {
     /// Host does not lock blocking non-older vampire,
     /// read on block success (rules-digest D30).
     HostNoLockBlockingNotOlder,
-    /// Bleeds cost host +n blood; allies never pay (rules-qa 89.3).
+    /// Bleeds cost host +n blood; allies never pay (LSJ 20080809-2).
     HostBleedTollBloodOnly(u8),
     HostCannotPress,
     /// Host's base strength is n before modifiers (LSJ 19971211-2).
@@ -1468,7 +1468,7 @@ pub enum Modifier {
     /// (rules-qa 116.138, 127.236).
     MeleeWeaponDamageImmune,
     /// Strikes and damaging effects inflict n less on
-    /// bearer before prevention (rules-qa 84.6).
+    /// bearer before prevention (ANK 20220409).
     DamageLessFromEach(u8),
     /// Bearer gets n intercept against acting `clan` vampire, live.
     HostInterceptVsActingClan {

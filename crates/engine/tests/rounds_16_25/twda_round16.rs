@@ -1,6 +1,6 @@
 //! Legacy cards for TWDA decks, round 16 (`ADDED_BATCHES`, slice 16ab): the
-//! TWDA greedy's steps 1-6 and five promo sets completed. Readings in
-//! rules-qa Batch 80. Windows with a single option are elided, so the
+//! TWDA greedy's steps 1-6 and five promo sets completed.
+//! Windows with a single option are elided, so the
 //! scripts only stop where a real decision exists.
 
 use zvtes::cards::{Stat, Target};
@@ -584,10 +584,10 @@ fn dark_web_procurer_finds_only_cheap_non_unique_equipment() {
     );
 }
 
-// NRA PAC: "an equip action" read as Hag's Wrinkles' (rules-qa 80.44,
-// 78.28): the take from another minion is one (LSJ 20060222, ANK 20170326;
-// 78.28 and 80.44 superseded, owner 2026-11-11); a granted search
-// equipping from the library (Dark Web Procurer) too.
+// NRA PAC: "an equip action" read as Hag's Wrinkles': the take from another
+// minion is one (LSJ 20060222, ANK 20170326; owner
+// 2026-11-11); a granted search equipping from the library (Dark Web Procurer)
+// too.
 #[test]
 fn nra_pac_unlocks_a_take_from_another_minion_and_a_search_equip() {
     let mut e = game(2);
@@ -845,7 +845,7 @@ fn decapitate_burns_a_vampire_instead_of_torpor() {
 }
 
 // The going-to-torpor step offers what that moment allows only: Decapitate,
-// not The Erciyes Fragments' any-impulse lock (rules-qa 80.43), which the
+// not The Erciyes Fragments' any-impulse lock (RTR 19960221), which the
 // prevention window just offered.
 #[test]
 fn decapitate_step_offers_no_any_impulse_ability() {
@@ -911,8 +911,8 @@ fn gran_madre_locks_a_minion_its_prey_puts_in_play() {
     assert_eq!(v.blood, cap - 1, "younger than the bearer: 1 blood");
 }
 
-// Gran Madre di Dio on a vampire put in play by Soul Gem of Etrius (rules-qa
-// 80.41): the Gem's vampire enters play as any, locked, and burns 1 blood
+// Gran Madre di Dio on a vampire put in play by Soul Gem of Etrius (LSJ
+// 20080114): the Gem's vampire enters play as any, locked, and burns 1 blood
 // younger than the bearer.
 #[test]
 fn gran_madre_locks_a_soul_gem_vampire() {
@@ -1290,7 +1290,7 @@ fn general_perfidio_dios_unlocks_to_guard_a_location() {
 // Nefertiti (ADV): "can search your crypt for a card named Aabbt Kindred
 // (shuffle afterward), reveal it and move it to your uncontrolled region
 // as a +1 stealth action": a crypt holding none, the search finds nothing,
-// a legal action — not with an empty crypt (rules-qa 78.20).
+// a legal action — not with an empty crypt (LSJ 20011022).
 #[test]
 fn nefertiti_searches_her_crypt_but_not_an_empty_one() {
     for crypt in [true, false] {
@@ -1514,7 +1514,7 @@ fn death_seeker_cancels_a_strike_and_another_is_chosen() {
 // action continues as if unblocked" (Torrent [CEL]) is lost to the new
 // combat; "only usable after a combat between a blocking minion you
 // control … and the acting minion": not after its own combat, so a second
-// Fast Reaction is not offered (rules-qa 80.37).
+// Fast Reaction is not offered.
 #[test]
 fn fast_reaction_loses_the_first_combats_continuation_and_follows_only_the_blocks_combat() {
     let mut e = game(2);

@@ -59,18 +59,19 @@ dropped, and waiting is not exemption from that verdict.
 - **Fired**: Send any invariant, golden, or event-sweep failure through
   `/intake`.
 
-## Rules Director answers open Round 36 questions
+## Rules Director answers open rules questions
 
 - **When**: The Rules Director answers the owner's open questions recorded in
-  `../vtes-advanced-rules` `docs/_work/review.md`: Praxis Solomon on a contest
-  whose rivals are gone, Ankha's 2022-05-29 / 2022-06-01 "after combat ends"
-  list (narrowed to Lorenzo, "still in progress"), and *Obsession* on an
-  already-unlocked bearer during its controller's unlock phase (kept as built
-  per `docs/rules-qa.md` `128.65` / `131.6`, no usenet ruling found).
-- **Check**: Ask the owner whether any of the three rulings has been answered.
+  `../vtes-advanced-rules` `docs/_work/review.md` and `docs/rules-qa.md`:
+  *Praxis Solomon* on a contest whose rivals are gone (`128.99`), the non-
+  *Lorenzo Detuono* cards on Ankha's 2022-05-29 / 2022-06-01 "after combat
+  ends" list (`128.1`), *Obsession* on an already-unlocked bearer during its
+  controller's unlock phase (`131.6`), and *Saulot's Guiding Wisdom* contesting
+  as a unique title (blood) vs. unique card (pool) (`19.1`).
+- **Check**: Ask the owner whether any of these rulings has been answered.
 - **Fired**: Through `/intake` — confirm or update the engine reading (following
   the blast-radius audit in `docs/principles.md`), update `docs/rules-qa.md`
-  and `review.md`, and delete this item once all three are answered.
+  and `review.md`, and delete this item once all are answered.
 
 ## `vtescsv` merges Sargon's text
 

@@ -142,7 +142,7 @@ fn cloak_of_the_abalone_bars_toreador_blocks() {
 /// Rogue: played (a trifle) only on a vampire that committed diablerie since
 /// its player's last turn [LSJ 20020429]; any other Methuselah's vampire
 /// then enters combat with the bearer as a Ⓓ action, +1 stealth with
-/// Auspex; never the bearer's controller's own (rules-qa 17.3).
+/// Auspex; never the bearer's controller's own (spec §3.7.5).
 #[test]
 fn rogue_lets_others_hunt_a_diablerist() {
     let mut e = game(2);
@@ -224,7 +224,7 @@ fn rubicon_burns_the_burner_of_your_vampire() {
 
 /// The Marrakesh Codex: put in play; locked to reorder the top 4 of its
 /// controller's library; another Methuselah's vampire steals it, never one
-/// of its own controller's (rules-qa 90.4).
+/// of its own controller's (spec §6.3).
 #[test]
 fn the_marrakesh_codex_reorders_and_is_stolen() {
     let mut e = game(2);
@@ -794,7 +794,7 @@ fn subdued_by_the_blood_undoes_a_diablerie() {
 
 // ---- Defects met on the way -----------------------------------------------------
 
-/// "Vampires can steal this card": never one's own (rules-qa 90.4), the
+/// "Vampires can steal this card": never one's own (spec §6.3), the
 /// Fragment of the Book of Nod's steal offered to another Methuselah's
 /// vampire only (the mask was missing for every "steal this card").
 #[test]
@@ -1199,7 +1199,7 @@ fn two_sound_of_a_breaking_oath_copies_replace_once() {
 }
 
 /// Abandoning the Flesh is not playable against a blood hunt's burn
-/// [LSJ 20070417] (rules-qa 122.1).
+/// [LSJ 20070417].
 #[test]
 fn abandoning_the_flesh_not_offered_against_blood_hunt() {
     let mut e = game(2);
@@ -1226,7 +1226,7 @@ fn abandoning_the_flesh_not_offered_against_blood_hunt() {
 }
 
 /// Armin Brenner gains pool after all referendum effects, including an oust
-/// and its 6 pool [LSJ 20090115-2] (rules-qa 122.6).
+/// and its 6 pool [LSJ 20090115-2].
 #[test]
 fn armin_brenner_gains_pool_after_referendum_oust() {
     let mut e = game(3);

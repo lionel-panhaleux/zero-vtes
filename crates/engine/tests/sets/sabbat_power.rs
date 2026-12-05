@@ -1,9 +1,8 @@
 //! Sabbat V5, the Path of Power and the Inner Voice: the deck's new cards
 //! (`ADDED_BATCHES`), the Sabbat titles (bishop, cardinal, priscus and the
 //! prisci block, regent), the path layer (a path icon a play requirement,
-//! rules-qa 49.7). Readings in rules-qa Batch 52. Windows with a single
-//! option are elided, so the scripts only stop where a real decision
-//! exists.
+//! rules-qa 49.7). Windows with a single option are elided, so the
+//! scripts only stop where a real decision exists.
 
 use zvtes::cards::{self, AbilitySource, Effect, Layer, Scope, Target};
 use zvtes::crypt::{Sect, Title, CRYPT};
@@ -378,7 +377,7 @@ fn uresseg_votes_and_bleeds_more_while_the_prey_is_low() {
 
 // "Once each turn, after resolution of an action performed by Věnceslava
 // during which your prey burned 1 or more pool, you can gain 1 pool": a
-// bleed, a referendum's burn (rules-qa 52.4), not a hunt nor a bleed
+// bleed, a referendum's burn (spec §3.7.1), not a hunt nor a bleed
 // deflected to another. [ANK 20220808] Not if her controller is ousted by
 // the referendum effects.
 #[test]
@@ -546,8 +545,8 @@ fn catatonic_fear_does_nothing_if_the_combat_continues() {
 // Business Pressure and the like); [LSJ 19980107] [PIB 20150105] "the vote
 // is considered to have passed by 0 votes": Amici Noctis has no margin to
 // distribute.
-// The first referendum a Sabbat vampire calls this turn only (rules-qa
-// 52.3): the second polls.
+// The first referendum a Sabbat vampire calls this turn only
+// (LSJ 19980107): the second polls.
 #[test]
 fn dia_de_los_muertos_passes_the_first_referendum_without_a_polling_step() {
     let (mut e, damian) = table("Damian");
@@ -693,7 +692,7 @@ fn under_siege_keeps_the_blocking_restrictions() {
 
 // Daring the Dawn [FOR] "Vampires cannot block this action", played into a
 // vampire's block attempt under way: the attempt fails (owner, sc-bot
-// playtest: "the block happened it should not have"; rules-qa 92.1), the
+// playtest: "the block happened it should not have"; spec §3.3), the
 // bleed lands and Aaradhya takes its damage after resolution. An ally's
 // attempt is untouched: it blocks.
 #[test]
@@ -724,7 +723,7 @@ fn daring_the_dawn_fails_a_vampires_attempt_under_way_not_an_allys() {
 
 // Faceless Night [OBF] "minions who attempt to block this action and fail
 // become locked before action resolution": an attempt failed by Daring the
-// Dawn [FOR] played into it is one (rules-qa 92.2; LSJ 20081202): the
+// Dawn [FOR] played into it is one (LSJ 20081202): the
 // blocker is locked.
 #[test]
 fn faceless_night_locks_a_vampire_whose_attempt_daring_the_dawn_fails() {
@@ -812,7 +811,7 @@ fn war_of_ages_drains_the_prey_and_pays_for_its_oust() {
 
 // War of Ages: "Any Sabbat vampire can call a referendum to burn this card
 // as a +1 stealth political action that costs 1 pool." The pool paid as the
-// action resolves (rules-qa 52.10), the referendum called; passed, the card
+// action resolves (spec §1.7), the referendum called; passed, the card
 // burns.
 #[test]
 fn war_of_ages_burn_referendum_costs_a_pool() {
@@ -909,8 +908,8 @@ fn a_contested_regent_provides_no_action() {
 // "A vampire can have net negative votes, but net negative votes do not
 // subtract from the total when votes are tallied": two copies (Aaradhya's
 // modifier, Khin Aye's reaction) take Hartmut's 2 votes cast to 0 and a
-// primogen's 1 to -1, counted 0; the -1 reaches votes already cast (rules-qa
-// 52.2).
+// primogen's 1 to -1, counted 0; the -1 reaches votes already cast
+// (ANK 20251125).
 #[test]
 fn absolute_tyranny_reduces_votes_never_below_nothing() {
     let (mut e, aaradhya) = table(AARADHYA);
@@ -939,7 +938,7 @@ fn absolute_tyranny_reduces_votes_never_below_nothing() {
 // [ANK 20251125] [LSJ 20050221-2] "A vampire can have net negative votes":
 // the -1 is netted against the votes gained, never a floor at 0 first.
 // Khin Aye's Absolute Tyranny [POT][PRE] gives Stavros (a priscus: no
-// votes, a ballot) -1, then his Awe (X = 0) +1: 0 votes (rules-qa 90.3).
+// votes, a ballot) -1, then his Awe (X = 0) +1: 0 votes (ANK 20251125).
 #[test]
 fn absolute_tyranny_keeps_a_net_negative_against_later_votes() {
     let (mut e, stavros) = table("Stavros");
@@ -1082,7 +1081,7 @@ fn unholy_sacrament_feeds_an_uncontrolled_titled_sabbat_vampire() {
 
 // ---- Paths ------------------------------------------------------------------
 
-// Black Chantry, 2025-06-12 (rules-qa 97.1, 97.2): in the influence phase,
+// Black Chantry, 2025-06-12 (rules-qa 49.7): in the influence phase,
 // a Sabbat vampire following no path burns 1 blood to follow one of the
 // four; a vampire following one, not Sabbat, or with no blood is offered
 // none; once followed, it is offered none again.
@@ -1143,7 +1142,7 @@ fn the_sabbat_paths_are_the_crypts() {
     assert_eq!(printed, paths);
 }
 
-// rules-qa 97.1, 97.4: a torpid Sabbat vampire with blood, and a library
+// rules-qa 49.7: a torpid Sabbat vampire with blood, and a library
 // card as a Sabbat vampire, follow a path as any.
 #[test]
 fn a_torpid_or_created_sabbat_vampire_follows_a_path() {

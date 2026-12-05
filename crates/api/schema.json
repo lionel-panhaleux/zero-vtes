@@ -1291,7 +1291,7 @@
       "description": "What a minion phase waits for before it may end (`Decision::due`).",
       "oneOf": [
         {
-          "description": "A vampire that must hunt first: no blood, or a card says so\n(rules-qa 17.2).",
+          "description": "A vampire that must hunt first: no blood, or a card says so\n(spec §3.1.4).",
           "type": "string",
           "const": "hunt"
         },
@@ -4944,7 +4944,7 @@
       "description": "What a choice an effect asks is for (the engine's interrupt): with\n`source`, what the decision chooses. Open: a later engine adds more.",
       "oneOf": [
         {
-          "description": "`seat` moves `card` (Fear of Mekhet) to another justicar or Inner\nCircle member, any Methuselah's, in torpor included (ANK 20210109;\nrules-qa 49.4: not locked by the move); burned if there is none.",
+          "description": "`seat` moves `card` (Fear of Mekhet) to another justicar or Inner\nCircle member, any Methuselah's, in torpor included (ANK 20210109;\nnot locked by the move); burned if there is none.",
           "type": "string",
           "const": "move_card_to_titled"
         },
@@ -5024,7 +5024,7 @@
           "const": "blood_or_burned"
         },
         {
-          "description": "A replacement Visit from the Capuchin would take instead while a\ndraw alternative applies too: one treatment or the other (ANK\n20200905; rules-qa 9.4). `except`: the card being replaced.",
+          "description": "A replacement Visit from the Capuchin would take instead while a\ndraw alternative applies too: one treatment or the other (ANK\n20200905). `except`: the card being replaced.",
           "type": "string",
           "const": "replacement"
         },
@@ -5109,7 +5109,7 @@
           "const": "discard_chosen"
         },
         {
-          "description": "`seat` removes `left` more cards of their choice from `of`'s ash\nheap from the game; then `of` burns `pool` pool (Shroud of Decay\n[OBL]; LSJ 20090710: there is no order to the ash heap) — from\ntheir own, pool 0, Marchesa Liliana's cost. Burned vampires are ash\nheap cards too (rules-qa 42.7).",
+          "description": "`seat` removes `left` more cards of their choice from `of`'s ash\nheap from the game; then `of` burns `pool` pool (Shroud of Decay\n[OBL]; LSJ 20090710: there is no order to the ash heap) — from\ntheir own, pool 0, Marchesa Liliana's cost. Burned vampires are ash\nheap cards too.",
           "type": "string",
           "const": "remove_from_ash"
         },
@@ -6367,7 +6367,7 @@
           }
         },
         "incapacitated": {
-          "description": "Imbued that lost their last life, controlled, not ready, a life\ngained there keeping them in it (rulebook \"Appendix: Imbued Rules\"\n5; rules-qa 87.43).",
+          "description": "Imbued that lost their last life, controlled, not ready, a life\ngained there keeping them in it (rulebook \"Appendix: Imbued Rules\"\n5).",
           "type": "array",
           "items": {
             "$ref": "#/$defs/MinionView"

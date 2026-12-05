@@ -85,7 +85,7 @@ fn the_minion_phase_pass_ends_the_phase() {
     assert_eq!(text, "End the minion phase");
 }
 
-/// rules-qa 1.3: no attempt pending, the prey's pass is its final
+/// spec §3.3: no attempt pending, the prey's pass is its final
 /// decline.
 #[test]
 fn the_prey_s_pass_with_no_attempt_declines() {

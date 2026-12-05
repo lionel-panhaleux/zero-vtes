@@ -1,6 +1,6 @@
 //! Legacy cards for TWDA decks, round 10 (`ADDED_BATCHES`, the twentieth
 //! batch, slice 16v): the 2025-2026 TWDA decks the version cap keeps.
-//! Readings in rules-qa Batch 70. Windows with a single option are elided,
+//! Windows with a single option are elided,
 //! so the scripts only stop where a real decision exists.
 
 use zvtes::actions::Outcome;
@@ -247,7 +247,7 @@ fn malabranca_fizzles_once_the_prey_is_no_longer_richer() {
 }
 
 // Malabranca, the prey ousted before resolution: "your prey" read as the
-// action resolves (rules-qa 121.120 corrected, owner, Batch 124): the new
+// action resolves (rules-qa 124.42): the new
 // prey, richer, gives the pool.
 #[test]
 fn malabranca_takes_from_the_new_prey_once_the_prey_is_ousted() {
@@ -922,10 +922,10 @@ fn meddling_survives_its_target_not_its_player() {
     assert!(!e.state.meddled(SeatId(1)));
 }
 
-// [LSJ 20021008] The Meddling of Semsith "is removed from play and its
-// effect cancelled if the Methuselah who played it is ousted" (rules-qa
-// 88.8, over 70.4's wait): the replacements it held are drawn at once, its
-// player ousted mid-phase or the card burned, the minion phase going on.
+// [LSJ 20021008] The Meddling of Semsith "is removed from play and its effect
+// cancelled if the Methuselah who played it is ousted" (LSJ 20021008, over
+// LSJ 20021008): the replacements it held are drawn at once, its player ousted
+// mid-phase or the card burned, the minion phase going on.
 #[test]
 fn meddling_gone_mid_phase_draws_the_held_replacements_at_once() {
     for ousted in [false, true] {
@@ -1197,7 +1197,7 @@ fn antediluvian_awakening_costs_a_pool_or_a_vampire() {
 }
 
 // Antediluvian Awakening: the card gone before its terms are met, nothing is
-// due (owner, rules-qa 70.9).
+// due (owner).
 #[test]
 fn antediluvian_awakening_gone_costs_nothing() {
     let mut e = game(2);
@@ -1668,7 +1668,7 @@ fn ankara_citadel_halves_an_x_cost() {
     assert_eq!(blood(&e, b), before - 1);
 }
 
-// Eat the Rich (owner, 2026-10-14: rules-qa 70.6): "each priscus gets -1
+// Eat the Rich (owner, 2026-10-14: spec §3.7.6.2): "each priscus gets -1
 // ballot" — of its ballots in all: Gratiano, a priscus with "+1 ballot",
 // casts 1.
 #[test]

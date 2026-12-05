@@ -1,5 +1,5 @@
 //! Sabbat V5, the Path of Death and the Soul: the deck's new cards
-//! (`ADDED_BATCHES`, a seventh batch). Readings in rules-qa Batch 55.
+//! (`ADDED_BATCHES`, a seventh batch).
 //! Windows with a single option are elided, so the scripts only stop where
 //! a real decision exists.
 
@@ -211,7 +211,7 @@ fn gravebound_drone_burns_another_copy_once_per_bleed() {
 }
 
 // Eulogio: "look at and reorder the top 5 cards of your library, and
-// unlock" as a +1 stealth action costing 1 blood (rules-qa 55.3).
+// unlock" as a +1 stealth action costing 1 blood.
 #[test]
 fn eulogio_reorders_the_top_of_his_library() {
     let (mut e, eulogio, _) = table(EULOGIO);
@@ -256,7 +256,7 @@ fn eulogio_reorders_the_top_of_his_library() {
     assert_eq!(blood(&e, eulogio), 3);
 
     // The cost is paid at resolution, as for every action: blocked, not
-    // paid (owner, 2026-10-08: rules-qa 55.3).
+    // paid (owner, 2026-10-08).
     let (mut e, eulogio, _) = table(EULOGIO);
     // An [aus] blocker, Eagle's Sight's +1 intercept against the stealth.
     let z = e.add_minion(SeatId(2), with("aus", 4..=6), 4, false);
@@ -484,9 +484,9 @@ fn freakish_conglomeration_rushes_and_rots() {
     );
 }
 
-// Gifts From Hereafter [DOM] or [OBL]: another vampire gives the acting
-// zombie ally +1 bleed, then burns 1 blood to unlock it after action
-// resolution, a blocked bleed's too, after its combat (rules-qa 55.5, 23.3).
+// Gifts From Hereafter [DOM] or [OBL]: another vampire gives the acting zombie
+// ally +1 bleed, then burns 1 blood to unlock it after action resolution, a
+// blocked bleed's too, after its combat (ANK 20221205; rules-qa 132.1).
 #[test]
 fn gifts_from_hereafter_bleed_and_unlock_a_zombie() {
     for blocked in [false, true] {
@@ -587,7 +587,7 @@ fn gravebound_drones_shield_and_feed_each_other() {
 }
 
 // Heartrender: removes itself from the game to burn a non-wraith non-zombie
-// ally as a +1 stealth Ⓓ action (rules-qa 55.4).
+// ally as a +1 stealth Ⓓ action (spec §1.7).
 #[test]
 fn heartrender_trades_itself_for_an_ally() {
     let mut e = game(3);
@@ -610,8 +610,7 @@ fn heartrender_trades_itself_for_an_ally() {
 }
 
 // Morbidity [obl] or [tha]: up to 2 of the opposing vampire's blood on the
-// card in play, back to it as the combat ends and the card burns (rules-qa
-// 55.2).
+// card in play, back to it as the combat ends and the card burns.
 #[test]
 fn morbidity_holds_blood_for_the_combat() {
     let (mut e, aitana, z) = table(AITANA);
@@ -677,7 +676,7 @@ fn obedience_ends_a_younger_vampires_action() {
 
 // [LSJ 19991025] Obedience "can be played by an unlocked older vampire to
 // avoid a new combat queued after a preceding combat, if the opponent is
-// still the acting vampire" (rules-qa 88.10): Lawbringer's rush, the older
+// still the acting vampire" (LSJ 19991025): Lawbringer's rush, the older
 // target declining Obedience before the first combat; Psyche! [CEL] queues
 // a second; Obedience ends the action before it.
 #[test]
@@ -749,7 +748,7 @@ fn obedience_cannot_cancel_a_combat_hedonism_or_sirens_lure_queues() {
 // Obedience against the combat the action itself begins (Abuse of Power's
 // "enter combat with a minion", by Lawbringer of the Path of Caine): played by the target once blocks are
 // declined, by an unlocked (or woken) vampire — a reaction (owner,
-// 2026-10-08: rules-qa 55.7). The action ends unsuccessfully, no combat;
+// 2026-10-08: ANK 20200702). The action ends unsuccessfully, no combat;
 // [DOM] leaves the acting vampire locked.
 #[test]
 fn obedience_ends_an_action_entering_combat_with_an_older_vampire() {
@@ -886,7 +885,7 @@ fn putrescent_sustenance_feeds_on_the_dead() {
 // Target Vitals: an aim, played as the strike is chosen, in the strike
 // phase [LSJ 20080409]: the hand strike landing, +2 damage of its kind,
 // aggravated with Crossbreaker's [RTR 19970630] [TOM 19960225] [LSJ
-// 20100527], and no press this round (rules-qa 55.1). [RTR 19960221] [PIB
+// 20100527], and no press this round. [RTR 19960221] [PIB
 // 20130319] On a dodge, no effect.
 #[test]
 fn target_vitals_adds_damage_to_a_landing_strike() {
@@ -922,7 +921,7 @@ fn target_vitals_adds_damage_to_a_landing_strike() {
 
 // [RTR 19970630] [TOM 19960225] Target Vitals: "Additional damage inherits
 // all of the properties of the base damage", preventability included
-// (rules-qa 55.1 superseded, owner 2026-11-11). The hand strike's 1 and the
+// (RTR 19970630 superseded, owner 2026-11-11). The hand strike's 1 and the
 // +2 are 3, Soak [for] prevents 2 of them: 1 lands.
 #[test]
 fn target_vitals_damage_is_prevented_with_the_strike() {

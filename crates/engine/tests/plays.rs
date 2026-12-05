@@ -97,7 +97,7 @@ fn villein_targets_terms_blood_move_layers_and_trifle() {
         vec![Choice::Pass, play(0, MinionId(0)), play(0, MinionId(1))]
     );
     pick(&mut e, play(0, MinionId(0)));
-    // Terms are announced at play: 2 to 5 (rules-qa 3.5).
+    // Terms are announced at play: 2 to 5 (spec §3.1.1).
     let req = expect(&mut e, SeatId(0), WindowLabel::PlayTerms);
     assert_eq!(
         req.options,
@@ -224,7 +224,7 @@ fn sudden_reversal_cancels_a_master_and_its_cost_and_trifle_refund() {
     e.state.seats[1].hand.push(find_library("Sudden Reversal"));
     pick(&mut e, play(0, MinionId(0)));
     // The terms are announced as the card is played, before the as-played
-    // window, so a cancel is decided knowing them (rules-qa 3.5).
+    // window, so a cancel is decided knowing them (spec §3.1.1).
     pick(&mut e, Choice::SetX(5));
     // As-played window: seat 1 may cancel (out of turn).
     let req = expect(&mut e, SeatId(1), WindowLabel::CardAsPlayed);

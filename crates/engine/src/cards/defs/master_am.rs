@@ -22,8 +22,8 @@ macro_rules! any_stealth_location {
 }
 
 /// "Move any amount of blood from a vampire you control to your pool." The
-/// amount is announced as it is played, from 0 to what the vampire has
-/// (rules-qa 38.1), what is left taken at resolution (LSJ 20100216); its
+/// amount is announced as it is played, from 0 to what the vampire has,
+/// what is left taken at resolution (LSJ 20100216); its
 /// cost (Villein, Secure Haven) paid as the pool is gained, no oust in
 /// between (LSJ 20020620).
 pub static MINION_TAP: CardDef = CardDef {
@@ -93,11 +93,11 @@ pub static LIBERTAS: CardDef = CardDef {
 /// 1 pool during their unlock phase. Vampires can call a referendum to burn
 /// this card as a +1 stealth political action." The burn's ready Anarch is
 /// read as the unlock phase ends, resolved as the active Methuselah passes
-/// (LSJ 20080106, LSJ 20100723; rules-qa 88.5); copies burn cumulatively
+/// (LSJ 20080106, LSJ 20100723); copies burn cumulatively
 /// (LSJ 19980225). Any Methuselah's vampire may call the
 /// referendum: a political action (one per minion per turn, NRA per copy)
 /// whose +1 stealth is the card's own text, with no calling card to vote
-/// with (rules-qa 6.2).
+/// with (spec §3.8.2).
 pub static ANARCH_REVOLT: CardDef = CardDef {
     name: "Anarch Revolt",
     modes: &[mode_of(
@@ -176,7 +176,7 @@ pub static GUARDIAN_ANGEL: CardDef = CardDef {
 /// torpor, their controller burns 3 pool. During each Methuselah's unlock
 /// phase, if this vampire is in torpor, that Methuselah burns 1 pool." Any
 /// ready vampire, any controller; the 3 pool burn fires where the torpor
-/// happens (rules-qa 6.4) and may oust its controller mid-combat; the
+/// happens (spec §2.1.3) and may oust its controller mid-combat; the
 /// unlock rider is every Methuselah's own, read at their unlock phase.
 pub static FAME: CardDef = CardDef {
     name: "Fame",
@@ -440,7 +440,7 @@ pub static ELDER_LIBRARY: CardDef = CardDef {
 /// equip a ready imbued you control with an equipment from your hand
 /// (requirements must be met; pay cost as normal). Not usable during
 /// combat." Any time its player holds the impulse in another Methuselah's
-/// turn, outside combat (owner, rules-qa 103.6), after a successful block
+/// turn, outside combat (owner), after a successful block
 /// before combat too (LSJ 20060410); not an action:
 /// the equipment's requirements alone, no action reduction (LSJ 20100725,
 /// LSJ 20090115-1), nor the second equip of section 3 (LSJ 20080815); not
@@ -496,10 +496,10 @@ pub static ANGEL_OF_BERLIN: CardDef = CardDef {
 /// of play. If you would draw a card from your library, you can draw one of
 /// those cards instead. If this location has no cards on it, burn it."
 /// (Ravnos.) The cards are chosen one at a time as it resolves, once its
-/// replacement is drawn (rules-qa 12.4), before it enters contest (spec
-/// §1.13.2); it is burned at once holding none, and as its last card is drawn
-/// (rules-qa 11.3). Each card drawn from the library may be one of them
-/// instead (rules-qa 9.4).
+/// replacement is drawn (spec §1.9.1), before it enters contest (spec
+/// §1.13.2); it is burned at once holding none, and as its last card is drawn.
+/// Each card drawn from the library may be one of them instead (ANK
+/// 20200905).
 pub static BLACK_MARKET_CACHE: CardDef = CardDef {
     name: "Black Market Cache",
     modes: &[mode_of(
@@ -775,7 +775,7 @@ pub static GARIBALDI_MEUCCI_MUSEUM: CardDef = CardDef {
 /// card to give an Anarch you control +1 intercept. You can lock this card
 /// after an Anarch successfully hunts to add 1 blood to that Anarch." A hunt
 /// gaining no blood (a diseased hunter) is not successful (LSJ 20050720-2), one
-/// at capacity is (rules-qa 89.1, 89.26); the bonus does not make the hunt one
+/// at capacity is (rules-qa 89.1); the bonus does not make the hunt one
 /// requiring an Anarch (ANK 20220317).
 pub static ANARCH_FREE_PRESS: CardDef = CardDef {
     name: "Anarch Free Press, The",
@@ -878,7 +878,7 @@ pub static CLUB_ILLUSION: CardDef = CardDef {
 /// can discard a combat card to get +1 bleed." (Banu Haqim.) Once per
 /// action per copy (ANK 20221102-2), by the bleeding minion (ANK
 /// 20220502), before resolution (ANK 20231124, LSJ 19970718), not as
-/// the action is announced (rules-qa 66.1).
+/// the action is announced (spec §3.1).
 pub static HAQIMS_LAW_RETRIBUTION: CardDef = CardDef {
     name: "Haqim's Law: Retribution",
     modes: &[master_in_play(&[], &[Effect::PutInPlay])],
@@ -904,7 +904,7 @@ pub static HAQIMS_LAW_RETRIBUTION: CardDef = CardDef {
 
 /// "Put this card on a ready vampire. Minions can enter combat with this
 /// vampire as a +1 stealth Ⓓ action. This vampire can burn this card as a
-/// +1 stealth Ⓓ action." Not with a minion of one's own (rules-qa 17.3).
+/// +1 stealth Ⓓ action." Not with a minion of one's own (spec §3.7.5).
 pub static HAVEN_UNCOVERED: CardDef = CardDef {
     name: "Haven Uncovered",
     modes: &[ModeDef {
@@ -1120,7 +1120,7 @@ pub static KRCG_NEWS_RADIO: CardDef = CardDef {
             requires: &[
                 Requirement::CardUnlocked,
                 Requirement::OthersAttemptNeedsIntercept,
-                // A last pool too: a cost (Default readings; rules-qa 101.3).
+                // A last pool too: a cost (Default readings; spec §1.7).
                 Requirement::PoolAtLeast(1),
             ],
             target: None,
@@ -1238,7 +1238,7 @@ pub static DUMMY_CORPORATION: CardDef = CardDef {
 /// "Unique. Put this card in play. Once each turn, you can burn 1 pool to
 /// get +3 votes during the polling step of any referendum." (Ministry.) Not
 /// if the cost ousts the player (LSJ 20081105); "each turn": each player's
-/// turn (ANK 20180719-4), one use for or against (rules-qa 62.32).
+/// turn (ANK 20180719-4), one use for or against (spec §1.2.1).
 pub static FERRAILLE: CardDef = CardDef {
     name: "Ferraille",
     modes: &[master_in_play(&[], &[Effect::PutInPlay])],
@@ -1514,7 +1514,7 @@ pub static FRAGMENT_OF_THE_BOOK_OF_NOD: CardDef = CardDef {
 /// can burn this card as a Ⓓ action." (1 pool; Brujah.) Their pick among
 /// the oldest (LSJ 19980224), a locked one too (LSJ 20010508); mandatory in
 /// each master phase, ordered among its effects, in the one it is played
-/// in too (rules-qa 33.1).
+/// in too (spec §1.1.2).
 pub static BRUJAH_DEBATE: CardDef = CardDef {
     name: "Brujah Debate",
     modes: &[master_in_play(
@@ -1622,12 +1622,12 @@ pub static DABBLER: CardDef = CardDef {
 /// a Lasombra you control can burn 1 counter from this card to get +2 bleed
 /// or +2 votes." (Lasombra.) The bleed only during the bleed action before
 /// resolution (ANK 20231124, LSJ 19970718). An abstaining Lasombra can
-/// burn a counter for votes it cannot cast, a legal no-op (rules-qa 73.4).
+/// burn a counter for votes it cannot cast, a legal no-op (rules-qa 17.4).
 pub static DEAD_POOL: CardDef = CardDef {
     name: "Dead Pool",
     modes: &[master_in_play(&[], &[Effect::PutInPlay])],
-    // "During a bleed action or the polling step": once in it (rules-qa
-    // 58.7).
+    // "During a bleed action or the polling step": once in it
+    // (rules-qa 6.6).
     abilities: &[
         ModeDef {
             limit: Some(Limit::PerAction),
@@ -1672,11 +1672,11 @@ pub static DEAD_POOL: CardDef = CardDef {
 /// Methuselah, put the pool lost by that Methuselah on this card. During
 /// the polling step of a political action, you can burn X counters from
 /// this card to give a vampire you control +X votes." (1 pool; Banu Haqim.)
-/// An abstaining vampire can take them, a legal no-op (rules-qa 73.4).
+/// An abstaining vampire can take them, a legal no-op (rules-qa 17.4).
 pub static ALAMUT: CardDef = CardDef {
     name: "Alamut",
     modes: &[LOCATION],
-    // "During the polling step": once in it (rules-qa 58.7).
+    // "During the polling step": once in it (rules-qa 6.6).
     abilities: &[ModeDef {
         target: target(
             TargetKind::Minion,
@@ -1941,11 +1941,11 @@ pub static BRITISH_MUSEUM: CardDef = CardDef {
 /// locked if that card is canceled as it is played). Vampires can steal this
 /// location as a Ⓓ action." Any action card's blood, not its pool (ANK
 /// 20181007); not for an ally playing as a vampire (ANK 20200605); from the
-/// announcement to just before the cost is paid, announced with the card if
-/// it is otherwise unaffordable (ANK 20230620, ANK 20170605, LSJ 20090705,
-/// LSJ 20030917, ANK 20230621) — as the action resolves too (rules-qa
-/// 36.1). A card played otherwise than as an action (Piper's ally) takes it
-/// too (ANK 20230824, RTR 20070707; rules-qa 36.5).
+/// announcement to just before the cost is paid, announced with the card if it
+/// is otherwise unaffordable (ANK 20230620, ANK 20170605, LSJ 20090705, LSJ
+/// 20030917, ANK 20230621) — as the action resolves too (spec §1.7.3). A card
+/// played otherwise than as an action (Piper's ally) takes it too (ANK
+/// 20230824, RTR 20070707; spec §1.7.3).
 pub static THE_LINE: CardDef = CardDef {
     name: "Line, The",
     modes: &[master_in_play(
@@ -1974,7 +1974,7 @@ pub static THE_LINE: CardDef = CardDef {
 /// retainer) from your hand on this location, face up and out of play.
 /// Tzimisce you control can play cards from this location as if from your
 /// hand (requirements and cost apply as normal)." Put there, a card is
-/// replaced; played from there, not (rules-qa 37.1).
+/// replaced; played from there, not (spec §1.9.1).
 pub static FLESHFORGE_CHAMBER: CardDef = CardDef {
     name: "Fleshforge Chamber",
     modes: &[master_in_play(
@@ -1999,8 +1999,8 @@ pub static FLESHFORGE_CHAMBER: CardDef = CardDef {
 
 /// "Unique location. Lock to get +1 hand size this turn. Lock during your
 /// influence phase to get +1 transfer." (Gangrel or Gangrel antitribu:
-/// either clan, ANK 20190203.) The hand size lock is untimed (rules-qa
-/// 7.7); the transfer lock may come at any moment of the phase (RTR
+/// either clan, ANK 20190203.) The hand size lock is untimed
+/// (spec §2.1.1); the transfer lock may come at any moment of the phase (RTR
 /// 20180303). One lock, so one of the two a turn.
 pub static ENNOIAS_THEATER: CardDef = CardDef {
     name: "Ennoia's Theater",
@@ -2125,7 +2125,7 @@ pub static LIFE_BOON: CardDef = CardDef {
 /// more +1 stealth." Any acting vampire, another Methuselah's included; "you"
 /// in card text is its controller, who locks it (rules-qa 49.5). Used when
 /// stealth is needed, holding the impulse in the stealth and intercept
-/// rotation (KRCG News Radio; rules-qa 50.4): not "even if stealth is not yet
+/// rotation (KRCG News Radio; rules-qa 3.2): not "even if stealth is not yet
 /// needed" (Creepshow Casino). The hand size is suspended while contested (ANK
 /// 20221028, Elder Library).
 pub static MONASTERY_OF_SHADOWS: CardDef = CardDef {
@@ -2155,7 +2155,7 @@ pub static MONASTERY_OF_SHADOWS: CardDef = CardDef {
 /// moves this card to another justicar or Inner Circle member, or burns
 /// this card if there are no others." All or nothing on the 5 blood, in
 /// torpor too; the move does not lock, may go to the same Methuselah's
-/// other one (rules-qa 49.4) or to one in torpor (ANK 20210109). The card
+/// other one or to one in torpor (ANK 20210109). The card
 /// stays its player's: the rider fires in the host's controller's unlock
 /// phase.
 pub static FEAR_OF_MEKHET: CardDef = CardDef {
@@ -2190,7 +2190,7 @@ pub static FEAR_OF_MEKHET: CardDef = CardDef {
 /// minion. Minions can steal this location as a Ⓓ action." (Toreador.) Its
 /// controller's, holding the impulse: any time, between two actions of
 /// another's turn too, as the active Methuselah passes it (ANK 20210608;
-/// rules-qa 51.4); a minion attempting to block locked by it fails its
+/// rules-qa 7.9); a minion attempting to block locked by it fails its
 /// block (LSJ 20010702).
 pub static THE_LOUVRE: CardDef = CardDef {
     name: "Louvre, Paris, The",
@@ -2230,7 +2230,7 @@ pub static THE_LOUVRE: CardDef = CardDef {
 /// it." Unique, a "during" ability: one use each political action — any,
 /// a card's or a granted one (Anarch Revolt), not a blood hunt — the
 /// stealth (when needed) or the vote penalty, which reaches votes already
-/// cast, a vampire's votes stopping at 0 (ANK 20251125; rules-qa 51.2).
+/// cast, a vampire's votes stopping at 0 (ANK 20251125).
 pub static CAMARILLA_CONCLAVE: CardDef = CardDef {
     name: "Camarilla Conclave",
     modes: &[master_in_play(
@@ -2344,7 +2344,7 @@ pub static BLACK_FOREST_BASE: CardDef = CardDef {
 /// "Only one Día de los Muertos can be played in a game. The first
 /// referendum a Sabbat vampire you control calls on this turn passes
 /// automatically (skip the polling step)." (1 pool.) The first called this
-/// turn, Día played before it (rules-qa 52.3); no "during a political
+/// turn, Día played before it (LSJ 19980107); no "during a political
 /// action" or "during a referendum" effect is played in it, and a margin
 /// it passes by is none (LSJ 19980107).
 pub static DIA_DE_LOS_MUERTOS: CardDef = CardDef {
@@ -2365,7 +2365,7 @@ pub static DIA_DE_LOS_MUERTOS: CardDef = CardDef {
 /// action, you can burn 2 counters from this card to unlock them." (Path
 /// of Cathari.) A blocked bleed is unsuccessful; both in one window, the
 /// controller's order: the unlock may take the bleed's counter first, or
-/// come before the one burned (rules-qa 53.6).
+/// come before the one burned.
 pub static FORWARD_MOMENTUM: CardDef = CardDef {
     name: "Forward Momentum",
     modes: &[master_in_play(&[], &[Effect::PutInPlay])],
@@ -2398,7 +2398,7 @@ pub static FORWARD_MOMENTUM: CardDef = CardDef {
 
 /// "Unique location. Sabbat vampires you control get +1 hunt." (2 pool.)
 /// Hunts of other kinds too, the blood from their target (RTR 20030519),
-/// from the bank for one with none (Psychophagia; rules-qa 53.8).
+/// from the bank for one with none (Psychophagia).
 pub static HUNGRY_COYOTE: CardDef = CardDef {
     name: "Hungry Coyote, The",
     modes: &[master_in_play(
@@ -2414,7 +2414,7 @@ pub static HUNGRY_COYOTE: CardDef = CardDef {
 /// "Unique. Put this card on a ready vampire you control. This vampire gets
 /// +1 strength. This vampire gets +1 stealth during diablerie actions. This
 /// vampire cannot recruit allies or employ retainers." (1 pool.) Its
-/// recruit and employ action cards (rules-qa 54.8).
+/// recruit and employ action cards (spec §1.6.3).
 pub static DEPRAVITY: CardDef = CardDef {
     name: "Depravity",
     modes: &[ModeDef {
@@ -2677,7 +2677,7 @@ pub static EPHOR: CardDef = CardDef {
 /// 20200616), the card picked seen by all (ANK 20200523); played from it,
 /// not replaced (LSJ 20081126); the card leaving with the Fragments is
 /// burned (LSJ 20021128). The card stays its owner's: removed to their
-/// removed cards, returned to their hand (rules-qa 60.19).
+/// removed cards, returned to their hand (LSJ 20050322).
 pub static ERCIYES_FRAGMENTS: CardDef = CardDef {
     name: "Erciyes Fragments, The",
     modes: &[master_in_play(
@@ -2712,7 +2712,7 @@ hunting_ground!(CORPORATE_HUNTING_GROUND, "Corporate Hunting Ground");
 /// "Do not replace until your discard phase. Burn 7 cards from the top of
 /// your library to gain 3 pool." Not playable with fewer than 7 cards in
 /// the library (LSJ 20070901); replaced as this turn's discard phase begins
-/// (rules-qa 8.4).
+/// (spec §1.9.3).
 pub static LIQUIDATION: CardDef = CardDef {
     name: "Liquidation",
     delayed_replacement: Some(Until::NextDiscardPhase),
@@ -2728,7 +2728,7 @@ pub static LIQUIDATION: CardDef = CardDef {
 /// "Master: unique location. Requires a ready anarch. Lock when an anarch
 /// announces a hunting action. If that action is successful, the anarch
 /// gains an additional blood." Any Methuselah's anarch (rules-qa 49.5),
-/// the lock its controller's option (rules-qa 63.12); a hunt bonus of the
+/// the lock its controller's option (rules-qa 89.1); a hunt bonus of the
 /// action — a blocked hunt gains nothing, nor one at capacity (LSJ
 /// 20050720-2: successful, but no blood to add to).
 pub static HOSPITAL_FOOD: CardDef = CardDef {
@@ -3120,7 +3120,7 @@ hunting_ground!(FETISH_CLUB_HUNTING_GROUND, "Fetish Club Hunting Ground");
 /// each of the two oldest ready vampires you control. A vampire can gain
 /// blood from only one hunting ground card each turn." (3 pool.) Two ready
 /// vampires needed (PIB 20130221); the oldest by capacity (rulebook
-/// "Capacity"), a tie its controller's pick (rules-qa 69.1); one fed by
+/// "Capacity"), a tie its controller's pick; one fed by
 /// another hunting ground this turn gains nothing and still counts.
 pub static GURCHON_HALL: CardDef = CardDef {
     name: "Gurchon Hall",
@@ -3535,7 +3535,7 @@ pub static FESTIVO_DELLO_ESTINTO: CardDef = CardDef {
 /// card doesn't unlock as normal. This vampire may burn a blood to unlock
 /// this card during his or her unlock phase." Any Methuselah's vampire
 /// (D11); its controller chooses to use it (ANK 20210309-3); the master
-/// card stays its player's (rules-qa 7.5).
+/// card stays its player's (spec §1.12.2).
 pub static CORPORAL_RESERVOIR: CardDef = CardDef {
     name: "Corporal Reservoir",
     trifle: true,
@@ -3581,7 +3581,7 @@ pub static CORPORAL_RESERVOIR: CardDef = CardDef {
 /// during his or her unlock phase for each Hunting Ground he or she
 /// controls. Any minion may burn this card as a Ⓓ action." Read as it
 /// applies; in a two-player game the one rival once; any Methuselah's
-/// minion may burn it, its controller's undirected (rules-qa 6.8).
+/// minion may burn it, its controller's undirected (rules-qa 20.1).
 pub static ARCANUM_CHAPTERHOUSE: CardDef = CardDef {
     name: "Arcanum Chapterhouse, Alexandria",
     modes: &[LOCATION],
@@ -3716,9 +3716,9 @@ pub static CREMATORIUM: CardDef = CardDef {
 /// "Unique. Put this card in play. Once each action, if a Giovanni you
 /// control is about to successfully bleed your prey, you can remove seven
 /// cards in your ash heap from the game to give that action +1 bleed."
-/// Only as the bleed would succeed (LSJ 20050422, rules-qa 24.2), not
+/// Only as the bleed would succeed (LSJ 20050422, spec §3.4), not
 /// counted against the limit (no "(limited)"); a redirected bleed is not
-/// against the prey (rules-qa 50.3).
+/// against the prey (spec §3.7.1).
 pub static DIS_PATER: CardDef = CardDef {
     name: "Dis Pater",
     modes: &[master_in_play(&[], &[Effect::PutInPlay])],
@@ -3766,7 +3766,7 @@ pub static CENTRALIZED_BACKGROUND_CHECK: CardDef = CardDef {
 /// their controller can unlock a ready Anarch they control." Not a card
 /// requiring an Anarch (ANK 20220718: no Mata Hari); any Methuselah's
 /// vampire; Bahari a bare trait (no pool card reads it); the unlock once
-/// in the phase (the "during" template, rules-qa 58.7), the vampire in
+/// in the phase (the "during" template, rules-qa 6.6), the vampire in
 /// torpor too (D25).
 pub static INFAMOUS_INSURGENT: CardDef = CardDef {
     name: "Infamous Insurgent",
@@ -3819,7 +3819,7 @@ pub static INFAMOUS_INSURGENT: CardDef = CardDef {
 /// Black Hand vampire. That Black Hand vampire may enter combat with the
 /// minion with this card as a +1 stealth Ⓓ action unless they are
 /// controlled by the same Methuselah." The vampire chosen as it is played
-/// (rules-qa 28.5), any Methuselah's, in play; the trifle's action even if
+/// (spec §1.1.1), any Methuselah's, in play; the trifle's action even if
 /// it contests (RBK contested-cards).
 pub static HAND_CONTRACT: CardDef = CardDef {
     name: "Hand Contract",
@@ -3860,17 +3860,16 @@ pub static HAND_CONTRACT: CardDef = CardDef {
     ..CARD
 };
 
-/// "Unique. Put this card in play with 1 counter for each Tremere and
-/// Gargoyle you control. During an action, you can burn 1 counter from this
-/// card to give a slave Gargoyle you control +1 bleed or +1 strength. Add 1
-/// counter on this card after a Tremere or Gargoyle enters play during your
-/// influence phase. Burn this card if it has no counters." (Tremere.) The
-/// bleed only to a slave Gargoyle performing a bleed, before resolution,
-/// before or after blocks are declined (ANK 20231124; owner: rules-qa
-/// 84.4); the strength to any slave Gargoyle of its controller's at any
-/// moment of an action, acting or blocking, in combat too (owner: 84.4),
-/// for the action; once each action, either (the "during" template);
-/// torpid ones counted (D28).
+/// "Unique. Put this card in play with 1 counter for each Tremere and Gargoyle
+/// you control. During an action, you can burn 1 counter from this card to
+/// give a slave Gargoyle you control +1 bleed or +1 strength. Add 1 counter on
+/// this card after a Tremere or Gargoyle enters play during your influence
+/// phase. Burn this card if it has no counters." (Tremere.) The bleed only to
+/// a slave Gargoyle performing a bleed, before resolution, before or after
+/// blocks are declined (ANK 20231124; owner); the strength to any slave
+/// Gargoyle of its controller's at any moment of an action, acting or
+/// blocking, in combat too (owner), for the action; once each action,
+/// either (the "during" template); torpid ones counted (D28).
 pub static ALVUSIA: CardDef = CardDef {
     name: "Alvusia",
     modes: &[master_in_play(
@@ -3939,10 +3938,10 @@ pub static ALVUSIA: CardDef = CardDef {
 /// of the card, if any). That action costs 1 additional pool if the minion
 /// chooses a card from his or her controller's ash heap. Otherwise, the
 /// action costs 1 less pool or blood (but never less than zero)." Any
-/// Methuselah's minion; the card named as the action is announced (rules-qa
-/// 32.12's choice), gone by resolution: no effect; not a card playable
-/// once a game (LSJ 20040518); an equip action (rules-qa 78.28); a cost it
-/// cannot pay: no effect, the card left (rules-qa 38.5); another
+/// Methuselah's minion; the card named as the action is announced
+/// (spec §3.1.1's choice), gone by resolution: no effect; not a card playable
+/// once a game (LSJ 20040518); an equip action (LSJ 20060222); a cost it
+/// cannot pay: no effect, the card left (TOM 19960130); another
 /// Methuselah's card stays theirs (to their ash heap if burned); the
 /// trifle's action even if it contests (RBK contested-cards).
 pub static FILCHWARES_PAWN_SHOP: CardDef = CardDef {
@@ -3967,7 +3966,7 @@ pub static FILCHWARES_PAWN_SHOP: CardDef = CardDef {
 /// card to himself or herself as a +1 stealth action that costs X pool
 /// where X is the number of copies of that card on minions you control
 /// (requirements and cost apply as normal)." The archetype chosen at
-/// resolution among those it can take and pay for (rules-qa 9.3), X counted
+/// resolution among those it can take and pay for (PIB 20121028), X counted
 /// then; the blood gained even with none to take (PIB 20110914).
 pub static GUIDE_AND_MENTOR: CardDef = CardDef {
     name: "Guide and Mentor",
@@ -4212,7 +4211,7 @@ pub static GREAT_SYMPOSIUM: CardDef = CardDef {
 /// more. Only one From a Sinking Ship can be played in a game." (1 pool.)
 /// Another Methuselah's minion, an ally or a vampire in torpor too, the
 /// pool and capacity read live; one in the game, every Methuselah's. No
-/// copy of a vampire its player controls (rules-qa 58.19).
+/// copy of a vampire its player controls (LSJ 20030304).
 pub static FROM_A_SINKING_SHIP: CardDef = CardDef {
     name: "From a Sinking Ship",
     modes: &[ModeDef {
@@ -4348,7 +4347,7 @@ pub static FAILSAFE: CardDef = CardDef {
 /// heap from the game to search your library for a minion card. Show it to
 /// all players and move it to your hand. Discard afterward." Fortschritt
 /// Library's search; a minion card any library card but a master or an
-/// event (rules-qa 60.3); the seven the player's picks.
+/// event (spec §1.4); the seven the player's picks.
 pub static DROP_POINT_NETWORK: CardDef = CardDef {
     name: "Drop Point Network",
     modes: &[mode_of(
@@ -4516,7 +4515,7 @@ pub static FRAMING_AN_ANCIENT_GRUDGE: CardDef = CardDef {
 
 /// "Unique. Put this card in play. Samedi you control with capacity 4 or
 /// more get +1 bleed against your prey for each vampire in torpor they
-/// control." "They": your prey (owner, 2026-11-02: rules-qa 107.34).
+/// control." "They": your prey (owner, 2026-11-02).
 pub static BLESSINGS_OF_THE_LOA: CardDef = CardDef {
     name: "Blessings of the Loa",
     modes: &[master_in_play(
@@ -4742,8 +4741,8 @@ pub static GUINEA_BISSAU_CARNIVAL: CardDef = CardDef {
 /// "Master. Put this card on an Ishtarri you control. This Ishtarri gets an
 /// optional maneuver or press each combat. A minion can have only one
 /// Ishtarri Warlord." (Ishtarri; 1 pool.) One use over the combat, a
-/// maneuver or a press (rules-qa 14.2); a bearer no longer Ishtarri gets
-/// nothing (rules-qa 9.1).
+/// maneuver or a press (spec §4.8); a bearer no longer Ishtarri gets
+/// nothing (ANK 20180719-3).
 pub static ISHTARRI_WARLORD: CardDef = CardDef {
     name: "Ishtarri Warlord",
     modes: &[ModeDef {
@@ -5004,7 +5003,7 @@ pub static ESGRIMA: CardDef = CardDef {
 /// a capacity above 7." The canceled card still played, its "do not
 /// replace" ended (LSJ 20080630, LSJ 20011023, ANK 20190104); the pool paid
 /// (RBK cancel-a-card). Any Methuselah's vampire, an unlocked one a legal
-/// no-op (D14, rules-qa 57.10).
+/// no-op (D14, rules-qa 17.4).
 pub static EMERGENCY_PREPARATIONS: CardDef = CardDef {
     name: "Emergency Preparations",
     out_of_turn: true,
@@ -5547,7 +5546,7 @@ pub static BAR_ULTIMO_TRAGO: CardDef = CardDef {
 /// "Master: Discipline. Trifle. Unique. Put this card on a vampire you
 /// control and choose a Discipline. This vampire gains 1 level of that
 /// Discipline. Burn this card during your discard phase." The Discipline
-/// chosen as played, after the target (rules-qa 68.8); put on by a search
+/// chosen as played, after the target (spec §3.1.1); put on by a search
 /// instead, chosen then, unique still (LSJ 20071001-1, LSJ 20100422); the
 /// trifle's action gained even contested (RBK contested-cards).
 pub static AGENT_OF_POWER: CardDef = CardDef {
@@ -5839,8 +5838,8 @@ pub static CORONERS_CONTACT: CardDef = CardDef {
 
 /// "Master: trifle. When drawing to replace this card, you may take your
 /// choice of one of the cards from your research area instead of drawing
-/// from your library." Its own replacement only, held ones too (rules-qa
-/// 73.1, `Seat::research_holds`); with nothing there, the usual draw.
+/// from your library." Its own replacement only, held ones too
+/// (PIB 20110718, `Seat::research_holds`); with nothing there, the usual draw.
 pub static DEVELOPMENT: CardDef = CardDef {
     name: "Development",
     trifle: true,
@@ -5936,7 +5935,7 @@ pub static MALEFICIA: CardDef = CardDef {
 /// "Master: unique location. During your minion phase, you may lock this
 /// card to search your library for a weapon and move it to your hand
 /// (shuffle and discard afterward)." (Brujah.) Not shown: no "show" printed
-/// (PIB 20121028); any time in the phase, inside actions too (rules-qa 26.5).
+/// (PIB 20121028); any time in the phase, inside actions too (spec §2.1.1).
 pub static ALS_ARMY_APPARATUS: CardDef = CardDef {
     name: "Al's Army Apparatus",
     modes: &[LOCATION],
@@ -6017,7 +6016,7 @@ pub static INSTABILITY: CardDef = CardDef {
 /// pool. In either case, put this card in play. You cannot use transfers
 /// to move counters to or from your uncontrolled minions. If you control
 /// the Edge during your unlock phase, burn this card." The pool read as it
-/// resolves; the Edge as the unlock phase rider resolves (rules-qa 6.1).
+/// resolves; the Edge as the unlock phase rider resolves (spec §1.1.2).
 pub static KINGS_RISING: CardDef = CardDef {
     name: "King's Rising",
     modes: &[master_in_play(
@@ -6214,8 +6213,7 @@ pub static MINOR_BOON: CardDef = CardDef {
 
 /// "Discipline. Put this card on a vampire. This vampire gets +1 level of
 /// Chimerstry [chi] and +1 capacity. Cannot be put on a vampire with
-/// superior Chimerstry [CHI]." Any Methuselah's vampire (rules-qa 111.39,
-/// 113.108).
+/// superior Chimerstry [CHI]." Any Methuselah's vampire.
 pub static CHIMERSTRY: CardDef = CardDef {
     name: "Chimerstry",
     modes: &[ModeDef {
@@ -6334,7 +6332,7 @@ pub static BURDEN_THE_MIND: CardDef = CardDef {
 /// or Anarch Banu Haqim can enter combat with the attached vampire as a +1
 /// stealth Ⓓ action." The action requires the clan and the sects (LSJ
 /// 20080604); younger than the locking Banu Haqim; its rush never at
-/// one's own vampire (rules-qa 17.3).
+/// one's own vampire (spec §3.7.5).
 pub static HAQIMS_LAW_JUDGMENT: CardDef = CardDef {
     name: "Haqim's Law: Judgment",
     trifle: true,
@@ -6556,7 +6554,7 @@ pub static LEGACY_OF_CAINE: CardDef = CardDef {
 /// vampire with this card burns 1 additional blood for each bleeding action
 /// he or she successfully performs (after resolving the action)." Any
 /// Methuselah's vampire, its capacity read as played; a bleed of 0 too (the
-/// action succeeded, rules-qa 24.4); ordered by the acting Methuselah among
+/// action succeeded, spec §3.7.1); ordered by the acting Methuselah among
 /// the after-resolution effects (ANK 20180206).
 pub static THE_DAMNED: CardDef = CardDef {
     name: "Damned, The",
@@ -6677,7 +6675,7 @@ pub static HAVEN_AFFINITY: CardDef = CardDef {
 /// choose a Discipline. The vampire with this card can play cards that
 /// require that Discipline as though he or she has the superior version of
 /// that Discipline." (Tremere antitribu; 1 pool.) The Discipline chosen as
-/// played, after the target (rules-qa 68.8), one already superior a legal
+/// played, after the target (spec §3.1.1), one already superior a legal
 /// no-op; the vampire need not have it; its play only, its level for other
 /// readers unchanged.
 pub static INFERNAL_PACT: CardDef = CardDef {
@@ -6747,7 +6745,7 @@ pub static CRACKING_THE_WALL: CardDef = CardDef {
 /// "Play Rock-Paper-Scissors with another Methuselah. The winner steals 2
 /// pool from the loser. Each time you tie, play again, but for 1
 /// additional pool." (Malkavian antitribu.) Either may win; a steal as
-/// much as the loser has, the last pool ousting (rules-qa 116.54).
+/// much as the loser has, the last pool ousting.
 pub static MALKAVIAN_GAME: CardDef = CardDef {
     name: "Malkavian Game",
     modes: &[ModeDef {
@@ -6819,7 +6817,7 @@ pub static LEFT_FOR_DEAD: CardDef = CardDef {
 /// "Unique master. Put this card on a Laibon with capacity above 4. This
 /// Laibon has +1 bleed and gets an additional vote in any referendum he or
 /// she calls." Any Methuselah's Laibon (D11), checked as played; "this
-/// Laibon" the bearer while Laibon (rules-qa 9.1).
+/// Laibon" the bearer while Laibon (ANK 20180719-3).
 pub static ANCESTOR_SPIRIT: CardDef = CardDef {
     name: "Ancestor Spirit",
     modes: &[ModeDef {
@@ -6855,7 +6853,7 @@ pub static ANCESTOR_SPIRIT: CardDef = CardDef {
 /// control. If you control no ready Daughters of Cacophony, you can lock and
 /// burn this location during the polling step of a political action to get
 /// +1 vote." The Methuselah's own votes, cast on one side (Ventrue
-/// Headquarters, rules-qa 1.1); the Daughters counted again through the
+/// Headquarters, spec §3.7.6); the Daughters counted again through the
 /// polling (owner, 2026-11-19), none a legal no-op.
 pub static BASTILLE_OPERA_HOUSE: CardDef = CardDef {
     name: "Bastille Opera House",
@@ -6986,7 +6984,7 @@ pub static CONDUCTOR: CardDef = CardDef {
 /// card cannot be put on a Nosferatu or a Giovanni." (Samedi.) The Samedi
 /// chosen as played, any Methuselah's, "chosen for the contract" (LSJ
 /// 20070708, LSJ 20071109); the action requires a Samedi (LSJ 20080604);
-/// another Methuselah's minion (rules-qa 17.3).
+/// another Methuselah's minion (spec §3.7.5).
 pub static DIRTY_CONTRACT: CardDef = CardDef {
     name: "Dirty Contract",
     modes: &[ModeDef {
@@ -7070,7 +7068,7 @@ pub static FERAL_SPIRIT: CardDef = CardDef {
 /// in your ash heap. Put this card in play. You may lock this card to unlock
 /// a ready Ishtarri you control. That Ishtarri burns 1 blood. Any vampire
 /// may burn this card as a Ⓓ action." (Ishtarri.) X read as the cost is
-/// paid; any time (rules-qa 7.7); an Ishtarri with no blood (LSJ 19970707)
+/// paid; any time (spec §2.1.1); an Ishtarri with no blood (LSJ 19970707)
 /// or unlocked (advanced rules §5.2.4) a legal pick.
 pub static GLUTTON: CardDef = CardDef {
     name: "Glutton",
@@ -7108,7 +7106,7 @@ pub static GLUTTON: CardDef = CardDef {
 /// your unlock phase to move all the blood on this card to a ready Laibon
 /// you control. A vampire can gain blood from only one hunting ground card
 /// each turn." (1 pool; Akunanse.) At 3, the add a legal no-op; the move
-/// feeds the Laibon from this hunting ground even with none (rules-qa 6.5),
+/// feeds the Laibon from this hunting ground even with none (spec §3.7.2),
 /// the excess over capacity draining.
 pub static JUNGLE_HUNTING_GROUND: CardDef = CardDef {
     name: "Jungle Hunting Ground",
@@ -7150,7 +7148,7 @@ pub static JUNGLE_HUNTING_GROUND: CardDef = CardDef {
 /// ready vampire as a +1 stealth Ⓓ action. Any Sabbat vampire can burn this
 /// card as a Ⓓ action." (Harbinger of Skulls; burn option.) Each action
 /// requires its clan or sect (LSJ 20080604), once each by the same minion a
-/// turn (LSJ 20100909); the amount chosen as it resolves (rules-qa 62.4).
+/// turn (LSJ 20100909); the amount chosen as it resolves (spec §1.1.1).
 pub static LAZARENE_INQUISITOR: CardDef = CardDef {
     name: "Lazarene Inquisitor",
     modes: &[ModeDef {
@@ -7211,7 +7209,7 @@ pub static HANGING_FERMATA: CardDef = CardDef {
 /// "Move 1 blood from each ready Gangrel antitribu you control to a Gangrel
 /// antitribu in your uncontrolled region." (Gangrel antitribu.) The exact
 /// clan both ends, ready only (D28); the uncontrolled one may exceed its
-/// capacity (rules-qa 28.3).
+/// capacity (spec §5.1.1).
 pub static BAY_AND_HOWL: CardDef = CardDef {
     name: "Bay and Howl",
     modes: &[ModeDef {
@@ -7235,7 +7233,7 @@ hunting_ground!(CAMPGROUND_HUNTING_GROUND, "Campground Hunting Ground");
 
 /// "Master: unique location. You get 1 additional vote during each
 /// political action." (Gangrel antitribu.) Its controller's own vote,
-/// either side, once each political action's referendum (rules-qa 122.206).
+/// either side, once each political action's referendum (LSJ 20031201).
 pub static CITY_GANGREL_CONNECTIONS: CardDef = CardDef {
     name: "City Gangrel Connections",
     modes: &[LOCATION],
@@ -7264,7 +7262,7 @@ pub static CITY_GANGREL_CONNECTIONS: CardDef = CardDef {
 
 /// "Master. Discard your hand and draw a new one. Do not replace this card
 /// until after you discard your hand." The hand discarded and replaced card
-/// for card, then this card replaced as a played card is (rules-qa 122.40);
+/// for card, then this card replaced as a played card is;
 /// a short library draws what it has (LSJ 20060620).
 pub static DEAL_WITH_THE_DEVIL: CardDef = CardDef {
     name: "Deal with the Devil",
@@ -7310,15 +7308,14 @@ pub static KINGSTON_PENITENTIARY: CardDef = CardDef {
     ..CARD
 };
 
-/// "Put this card in play and name a Methuselah who controls a vampire who
-/// is also in your uncontrolled region. The vampire's controller burns 1
-/// pool during his or her unlock phase. He or she can burn an additional
-/// pool to attempt to guess the name of the vampire. If the guess is
-/// correct, this card is burned." The Methuselah named as played (RTR
-/// 19980928), one vampire chosen (LSJ 19990419), hidden from the others
-/// (owner's reading, rules-qa Batch 125); each copy its burn and its guess
-/// each turn, burned with its vampire, asleep while it is contested, the
-/// burn following its control (RTR 19941109).
+/// "Put this card in play and name a Methuselah who controls a vampire who is
+/// also in your uncontrolled region. The vampire's controller burns 1 pool
+/// during his or her unlock phase. He or she can burn an additional pool to
+/// attempt to guess the name of the vampire. If the guess is correct, this
+/// card is burned." The Methuselah named as played (RTR 19980928), one vampire
+/// chosen (LSJ 19990419), hidden from the others (rules-qa 125.4); each copy
+/// its burn and its guess each turn, burned with its vampire, asleep while it
+/// is contested, the burn following its control (RTR 19941109).
 pub static BETRAYER: CardDef = CardDef {
     name: "Betrayer",
     modes: &[ModeDef {
@@ -7354,7 +7351,7 @@ pub static BETRAYER: CardDef = CardDef {
 /// card as well. Burn this card if another Methuselah controls a werewolf."
 /// (Giovanni; 2 pool.) Any Methuselah's vampires (D11), two of them; the
 /// blood moves with a master burned too ("as well"); a werewolf an ally of
-/// the subtype (rules-qa 124.4), read live.
+/// the subtype (LSJ 20001114), read live.
 pub static GLASS_WALKER_PACT: CardDef = CardDef {
     name: "Glass Walker Pact",
     modes: &[master_in_play(
@@ -7639,11 +7636,11 @@ pub static ILLEGAL_SEARCH_AND_SEIZURE: CardDef = CardDef {
     ..CARD
 };
 
-/// "Unique master. Put this card in play. Political actions cost 1
-/// additional blood. Any vampire can call a referendum to burn this card
-/// as a +1 stealth political action." Every Methuselah's political action,
-/// its own burn included, a surcharge paid as it resolves (rules-qa 42.6,
-/// 117.2); an ally playing as a vampire pays life (73.5).
+/// "Unique master. Put this card in play. Political actions cost 1 additional
+/// blood. Any vampire can call a referendum to burn this card as a +1 stealth
+/// political action." Every Methuselah's political action, its own burn
+/// included, a surcharge paid as it resolves (ANK 20210124); an ally playing
+/// as a vampire pays life (73.5).
 pub static BUREAUCRATIC_OVERLOAD: CardDef = CardDef {
     name: "Bureaucratic Overload",
     modes: &[master_in_play(
@@ -7775,9 +7772,8 @@ pub static CAIRO_INTL_AIRPORT: CardDef = CardDef {
 /// to unlock. If the vampire choses to move Society Games but there is no
 /// locked younger vampire, Society Games is burned." Any Methuselah's;
 /// each copy its own (RTR 19951017, adv. §1.15): unpaid by the phase's end,
-/// it moves; an unlocked host may pay too, keeping the card (rules-qa
-/// 126.106; D14); one paid and the other moved, the vampire unlocks
-/// (rules-qa 126.105).
+/// it moves; an unlocked host may pay too, keeping the card
+/// (spec §5.2.2; D14); one paid and the other moved, the vampire unlocks.
 pub static KINDRED_SOCIETY_GAMES: CardDef = CardDef {
     name: "Kindred Society Games",
     modes: &[ModeDef {
@@ -7867,7 +7863,7 @@ pub static LAST_STAND: CardDef = CardDef {
 /// oust, not on its player's turn; a starting bid keeping them in (ANK
 /// 20190827), only the high bidder paying, to them (LSJ 20031121-1); no
 /// bid, played to no effect (LSJ 20040601). The auction's procedure:
-/// clockwise from their left, +1 raises, a pass final (rules-qa 126.75).
+/// clockwise from their left, +1 raises, a pass final (ANK 20190827).
 pub static EXTREMIS_BOON: CardDef = CardDef {
     name: "Extremis Boon",
     out_of_turn: true,
@@ -7913,7 +7909,7 @@ pub static EXTREMIS_BOON: CardDef = CardDef {
 /// This vampire does not gain any blood from the hunt. This vampire doesn't
 /// unlock as normal during his or her unlock phase. During this vampire's
 /// next unlock phase, burn this card." Played after the hunt resolved, the
-/// blood it left taken back (rules-qa 126.123); copies by other Methuselahs
+/// blood it left taken back (TOM 1995-09-21); copies by other Methuselahs
 /// after the same action, all burned in the vampire's next unlock phase
 /// (TOM 19950921); not on a hunt that gained nothing (LSJ 20050720-2).
 pub static MASQUERADE_ENDANGERED: CardDef = CardDef {
@@ -7992,7 +7988,7 @@ pub static MISTRUST: CardDef = CardDef {
 /// chosen Banu Haqim can enter combat with the attached minion as a +1
 /// stealth Ⓓ action." Dirty Contract's readings: the Banu Haqim chosen as
 /// played, any Methuselah's, "chosen for the contract"; the action requires
-/// a Banu Haqim (LSJ 20080604); another Methuselah's minion (rules-qa 17.3).
+/// a Banu Haqim (LSJ 20080604); another Methuselah's minion (spec §3.7.5).
 pub static CONTRACT: CardDef = CardDef {
     name: "Contract",
     modes: &[ModeDef {
@@ -8082,8 +8078,8 @@ pub static GRAND_TEMPLE_OF_SET: CardDef = CardDef {
 /// from this card to an Banu Haqim in your uncontrolled region." (1 pool.)
 /// The blood from the bank, one per action, at 0 stealth (LSJ 19991004,
 /// LSJ 20000929), directed at the controller when another's Banu Haqim
-/// takes it (rules-qa 6.8); the move once per influence phase (LSJ
-/// 19970916), over capacity too (rules-qa 28.3).
+/// takes it (rules-qa 20.1); the move once per influence phase (LSJ
+/// 19970916), over capacity too (spec §5.1.1).
 pub static HEARTBLOOD_OF_THE_CLAN: CardDef = CardDef {
     name: "Heartblood of the Clan",
     modes: &[LOCATION],
@@ -8203,7 +8199,7 @@ pub static THE_MAUSOLEUM_VENICE: CardDef = CardDef {
 /// "Put this card in play and choose a Methuselah. While this card is in
 /// play, the chosen Methuselah's hand size is reduced by one. Any vampire
 /// may burn this card as a Ⓓ action." Any Methuselah, its player too (as
-/// Hand Intervention's, rules-qa 70.1); gone with the card (PIB 20121028).
+/// Hand Intervention's); gone with the card (PIB 20121028).
 pub static AGGRESSIVE_TACTICS: CardDef = CardDef {
     name: "Aggressive Tactics",
     modes: &[ModeDef {
@@ -8319,7 +8315,7 @@ pub static BRUJAH_FRENZY: CardDef = CardDef {
 /// Ⓓ action; Ministries get -1 stealth when attempting that action." (2
 /// pool.) Every Methuselah's Ministries, the clan read live; an infernal
 /// one's pool still unlocks it (LSJ 20050114); with another card's hold,
-/// unlocked once every hold is paid (rules-qa 121.105).
+/// unlocked once every hold is paid (ANK 20170303).
 pub static CHILDREN_OF_OSIRIS: CardDef = CardDef {
     name: "Children of Osiris",
     modes: &[master_in_play(
@@ -8591,7 +8587,7 @@ pub static LETTER_FROM_VIENNA: CardDef = CardDef {
 /// result is heads, continue with the action. If the result is tails, the
 /// action fails: his or her controller burns 1 pool and locks the
 /// Malkavian." (2 pool.) Flipped as the as-announced window closes (Evan
-/// Klein's, rules-qa 16.6); failed, not blocked (LSJ 20070219), its NRA
+/// Klein's, spec §3.5.2); failed, not blocked (LSJ 20070219), its NRA
 /// and caps counted (ANK 20211015, RTR 20180719).
 pub static ALTERNATE_PERSONALITY: CardDef = CardDef {
     name: "Malkavian Derangement: Alternate Personality",
@@ -8622,7 +8618,7 @@ pub static ALTERNATE_PERSONALITY: CardDef = CardDef {
 
 /// "Put this card on a Malkavian antitribu. This vampire cannot perform
 /// actions. Vampires can burn this card as a Ⓓ action." No action of any
-/// kind (rules-qa 113.39's reading).
+/// kind (spec §5.7.2's reading).
 pub static PARANOIA: CardDef = CardDef {
     name: "Malkavian Derangement: Paranoia",
     modes: &[ModeDef {

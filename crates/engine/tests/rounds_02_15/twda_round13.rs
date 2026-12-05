@@ -1,9 +1,8 @@
 //! Legacy cards for TWDA decks, round 13 (`ADDED_BATCHES`, slice 16y): the
 //! 2019-2024 products completed set by set (First Blood, Sabbat
 //! Preconstructed, Twenty-Fifth and Thirtieth Anniversary) and the TWDA
-//! greedy's first step. Readings in rules-qa Batch 76. Windows with a
-//! single option are elided, so the scripts only stop where a real
-//! decision exists.
+//! greedy's first step. Windows with a single option are elided, so the
+//! scripts only stop where a real decision exists.
 
 use zvtes::cards::{AbilitySource, Stat, Target};
 use zvtes::crypt::{Sect, Title, CRYPT};
@@ -687,8 +686,7 @@ fn donal_g6_burns_blood_to_unlock() {
 // Murat: "Combat cards requiring Serpentis [ser] cost Followers of Set an
 // additional blood when in combat with Murat" (the Ministry, V5): Donnybrook
 // [ser] (free; steal 2 blood) costs a Ministry vampire 1 against him, 0
-// against another (rules-qa 76.23). Marcel is lent Serpentis (the
-// fixture's Discipline slot).
+// against another. Marcel is lent Serpentis (the fixture's Discipline slot).
 #[test]
 fn murat_makes_serpentis_combat_cards_cost_the_ministry() {
     for murat in [true, false] {
@@ -1244,7 +1242,7 @@ fn zane_takes_and_contests_a_princes_title() {
 // Toreador's controller chooses." An older Toreador of another Methuselah
 // only, not a younger one; the side chosen; used again by another, the
 // last use decides [LSJ 20090304-2], the votes gained since the cast
-// kept (rules-qa 76.5); once each Toreador (D7).
+// kept; once each Toreador (D7).
 #[test]
 fn mustafa_casts_his_votes_as_an_older_toreador_chooses() {
     let mut e = game(3);
@@ -1305,7 +1303,7 @@ fn mustafa_casts_his_votes_as_an_older_toreador_chooses() {
 }
 
 // Mustafa, turned after a card added votes to his cast: the votes the card
-// gave stay with the cast made again (rules-qa 76.5).
+// gave stay with the cast made again (LSJ 20090304-2).
 #[test]
 fn mustafa_turned_keeps_the_votes_a_card_added() {
     let mut e = game(2);
@@ -1511,11 +1509,11 @@ fn molotov_cocktail_is_not_put_when_combat_ends_first() {
     );
 }
 
-// A dodged strike resolves, without effect on the dodging minion: the
-// Cocktail goes on its striker all the same (owner, rules-qa 76.10,
-// 122.62); likewise a strike that "has no effect on this vampire" (Eyes of
-// Blades [AUS][CEL]). Aidan Lyle's press stops the combat before the
-// Cocktail burns at its end.
+// A dodged strike resolves, without effect on the dodging minion: the Cocktail
+// goes on its striker all the same (owner, ANK 20200203-1; spec §4.6.2);
+// likewise a strike that "has no effect on this vampire" (Eyes of Blades
+// [AUS][CEL]). Aidan Lyle's press stops the combat before the Cocktail burns
+// at its end.
 #[test]
 fn molotov_cocktail_is_put_on_its_striker_though_dodged() {
     for (levels, card, mode) in [
@@ -1965,7 +1963,7 @@ fn alastor_blood_cost_is_the_chosen_vampires() {
     assert!(on_minion(&e, "Zaire River Ferry", j).is_some());
 }
 
-// Alastor's half cost takes its payer's reductions (owner, rules-qa 124.7):
+// Alastor's half cost takes its payer's reductions (owner, LSJ 20040518):
 // the pool half the caller's: Eye of Hazimel, half of 3: 1, less the
 // caller's British Museum's 1: nothing paid.
 #[test]
@@ -1981,7 +1979,7 @@ fn alastor_pool_half_takes_the_callers_reductions() {
 }
 
 // Alastor's equipment paid with the last pool (AK-47, half of 5: 2) ousts
-// its caller, and the action is over at once (rules-qa 51.5): no step
+// its caller, and the action is over at once (RTR 19960530): no step
 // shows it under way without them; the turn passes.
 #[test]
 fn alastor_paid_with_the_last_pool_ends_the_action() {
@@ -2227,7 +2225,7 @@ fn hand_of_conrad_fizzles_off_its_bearer_and_its_potence_needs_equipment() {
     );
 }
 
-// The equipment bar lives with its combat (rules-qa 76.16), one cut short
+// The equipment bar lives with its combat (RTR 20010711), one cut short
 // with the turn too: Fame ousts the acting Methuselah mid-combat, the turn
 // passes, the barred blocker has its Hand of Conrad's Potence again.
 #[test]
@@ -2312,7 +2310,7 @@ fn no_mask_after_aching_beauty_burns() {
 }
 
 // Alastor ignores requirements, not "a minion can have only one vehicle"
-// (never a second, by any route: rules-digest §3.17, rules-qa 70.20): a
+// (never a second, by any route: rules-digest §3.17, ANK 20180719-3): a
 // second Sport Bike is not offered to a vampire carrying one, an AK-47 is.
 #[test]
 fn alastor_puts_no_second_vehicle() {
@@ -2329,7 +2327,7 @@ fn alastor_puts_no_second_vehicle() {
 
 // Coma: "Strike: send the opposing vampire to torpor": not chosen against
 // an ally (a strike naming the kind it acts on, advanced rules §4.3.3;
-// rules-qa 76.11); against a vampire, offered.
+// LSJ 20000110); against a vampire, offered.
 #[test]
 fn coma_is_not_chosen_against_an_ally() {
     let blocked_by = |ally: bool| {
@@ -2356,7 +2354,7 @@ fn coma_is_not_chosen_against_an_ally() {
 }
 
 // Epikasta's own action blocked: her card still goes to the library once
-// the action is over (rules-qa 76.22: blocked too).
+// the action is over (ANK 20180628: blocked too).
 #[test]
 fn epikasta_recycles_a_blocked_action_card() {
     let mut e = game(2);

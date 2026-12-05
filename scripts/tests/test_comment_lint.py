@@ -60,7 +60,7 @@ def test_blocks_the_prefixed_card_name_in_host_comment():
 def test_allows_concise_ruling_citation_and_dragonbound():
     out = run_hook(
         str(ROOT / "crates/host/src/session.rs"),
-        "// Engine keeps 0-pool Dragonbound legal (ANK 20250121; rules-qa 57.5, 17.4).\n",
+        "// Engine keeps 0-pool Dragonbound legal (ANK 20250121; spec §1.1.2; rules-qa 17.4).\n",
     )
     assert out["decision"] == "allow"
 

@@ -55,7 +55,7 @@ pub static CITY_STAR_TAXI: CardDef = CardDef {
 /// "Unique werewolf with 3 life. 1 strength, 1 bleed. Double Deuce has +1
 /// stealth. If Double Deuce has 2 or fewer life during your unlock phase,
 /// he gains 1 life." The gain is an unlock-phase rider its controller
-/// orders among their own (rules-qa 6.1).
+/// orders among their own (spec §1.1.2).
 pub static DOUBLE_DEUCE: CardDef = CardDef {
     name: "Double Deuce",
     modes: &[recruit(&[
@@ -163,8 +163,8 @@ pub static VOZHD_OF_SOFIA: CardDef = CardDef {
 /// above, and during a bleed action, a Hecata you control can burn 1 blood
 /// to give this ally +1 bleed." During its bleed, before resolution (ANK
 /// 20231124); a copy recruited this turn may be locked (ANK 20180517).
-/// Each ability once per action per copy (the "during" template, rules-qa
-/// 6.6, 42.3, 42.9).
+/// Each ability once per action per copy (the "during" template,
+/// rules-qa 6.6).
 pub static BONE_SHAMBLER: CardDef = CardDef {
     name: "Bone Shambler",
     modes: &[
@@ -265,8 +265,8 @@ pub static UNDERBRIDGE_STRAY: CardDef = CardDef {
 /// "Mortal with 3 life. 1 strength, 0 bleed. Operation Antigen. ECTU
 /// Operative can strike: 1R damage. He gets 1 optional maneuver each combat.
 /// He can burn a vampire in torpor as a Ⓓ action." (2 pool.) Any vampire in
-/// torpor, directed at its controller, undirected at one's own (rules-qa
-/// 20.1, 38.2); out of torpor by resolution, the action fizzles.
+/// torpor, directed at its controller, undirected at one's own
+/// (rules-qa 20.1); out of torpor by resolution, the action fizzles.
 pub static ECTU_OPERATIVE: CardDef = CardDef {
     name: "ECTU Operative",
     modes: &[recruit(&[Effect::DeclareAction(ActionKind::Recruit)])],
@@ -336,13 +336,12 @@ pub static MICHAEL_HARRIS: CardDef = CardDef {
 };
 
 /// "Unique mortal with 3 life. 1 strength, 1 bleed. Operation Antigen. If
-/// Valerie is in combat with a vampire, you can burn 1 pool once each round
-/// to make her immune to all non-aggravated damage from a strike or
-/// damaging effect. Once each turn after combat involving Valerie ends, she
-/// can unlock if the opposing vampire is not ready." (3 pool.) Used as the
-/// damage is to be prevented: the opposing strike's, or the other damage
-/// pending (rules-qa 38.3); the unlock ordered among the after-combat
-/// effects, as Monster's.
+/// Valerie is in combat with a vampire, you can burn 1 pool once each round to
+/// make her immune to all non-aggravated damage from a strike or damaging
+/// effect. Once each turn after combat involving Valerie ends, she can unlock
+/// if the opposing vampire is not ready." (3 pool.) Used as the damage is to
+/// be prevented: the opposing strike's, or the other damage pending; the
+/// unlock ordered among the after-combat effects, as Monster's.
 pub static VALERIE_DIAZ: CardDef = CardDef {
     name: "Valerie Diaz, Antigen Commander",
     modes: &[recruit(&[Effect::DeclareAction(ActionKind::Recruit)])],
@@ -426,7 +425,7 @@ pub static VAGABOND_MYSTIC: CardDef = CardDef {
 /// after the acting Methuselah's own as-announced effects (LSJ 20081105)
 /// and before any other (ANK 20190425); the failed action reached
 /// resolution (NRA) and was not blocked. The -1 stealth comes from the
-/// block window on, with no block attempt needed (rules-qa 66.1, LSJ
+/// block window on, with no block attempt needed (spec §3.1, LSJ
 /// 20020612): not printed "as announced".
 pub static SCREAMER: CardDef = CardDef {
     name: "Screamer",
@@ -559,8 +558,8 @@ pub static ROTTING_BEHEMOTH: CardDef = CardDef {
                 ],
             )
         },
-        // "During the first round of each combat": once in it (rules-qa
-        // 58.7).
+        // "During the first round of each combat": once in it
+        // (rules-qa 6.6).
         ModeDef {
             limit: Some(Limit::PerCombat),
             ..mode_of(
@@ -604,8 +603,8 @@ pub static VOZHD_OF_GRAVESEND: CardDef = CardDef {
             Limit::PerRound,
             &[Effect::Prevent(1)],
         ),
-        // "During combat, this ally can": once each combat (rules-qa
-        // 58.7).
+        // "During combat, this ally can": once each combat
+        // (rules-qa 6.6).
         ModeDef {
             limit: Some(Limit::PerCombat),
             ..mode_of(
@@ -1006,7 +1005,7 @@ pub static GRAVEBOUND_DRONE: CardDef = CardDef {
                 &[Requirement::TargetOtherCopyControlled],
             ),
             // "During a bleed action": once in it (6.6, as Bone Shambler
-            // 42.9).
+            // rules-qa 6.6).
             limit: Some(Limit::PerAction),
             ..mode_of(
                 &[Window::ActionDuring],
@@ -1026,7 +1025,7 @@ pub static GRAVEBOUND_DRONE: CardDef = CardDef {
 /// "Unique wraith with 1 life. 1 strength, 1 bleed. The Heartrender can
 /// remove itself from the game to burn a non-wraith non-zombie ally or
 /// retainer as a +1 stealth Ⓓ action." (1 pool; Path of Death and the
-/// Soul.) Removed as the action succeeds (rules-qa 55.4).
+/// Soul.) Removed as the action succeeds (spec §1.7).
 pub static HEARTRENDER: CardDef = CardDef {
     name: "Heartrender",
     modes: &[recruit(&[Effect::DeclareAction(ActionKind::Recruit)])],
@@ -1215,8 +1214,7 @@ pub static VENEFICTI: CardDef = CardDef {
 /// normal, its controller may burn 1 pool to unlock it; played as a
 /// vampire, it counts as Independent (LSJ 20020503) and meets the basic
 /// Discipline without having it (LSJ 19980303); its rush at another
-/// Methuselah's minion (rules-qa 17.3); its flight generated (`Label::Flight`,
-/// rules-qa 84.37).
+/// Methuselah's minion (spec §3.7.5); its flight generated (`Label::Flight`).
 pub static HERALD_OF_TOPHETH: CardDef = CardDef {
     name: "Herald of Topheth",
     modes: &[recruit(&[
@@ -1511,7 +1509,7 @@ pub static THADIUS_ZHO: CardDef = CardDef {
 /// move a library card from your ash heap to your hand (discard down
 /// afterward). He is immune to non-aggravated damage." (3 pool; Giovanni.)
 /// A minion in torpor, any Methuselah's (D11); the card picked as the
-/// action succeeds (D1), a fizzle too (rules-qa 78.38); immune: none of
+/// action succeeds (D1), a fizzle too (spec §3.1.1); immune: none of
 /// it lands, unpreventable or outside combat too (LSJ 20010627).
 pub static TYE_COOPER: CardDef = CardDef {
     name: "Tye Cooper",
@@ -2285,8 +2283,8 @@ pub static DRAEVEN_SOFTFOOT: CardDef = CardDef {
 /// actions. During an action directed at you (or a card you control), this
 /// ally can burn 1 life to get +1 intercept. Burn this ally if he blocks a
 /// vampire, before block resolution." Once each action (rules-digest D7);
-/// burned blocking a vampire, the action is blocked with no combat (rules-qa
-/// 53.1).
+/// burned blocking a vampire, the action is blocked with no combat
+/// (spec §6.5.2).
 pub static MEMBER_OF_THE_ENTOURAGE: CardDef = CardDef {
     name: "Member of the Entourage",
     modes: &[recruit(&[
@@ -2442,7 +2440,7 @@ pub static MUDDLED_VAMPIRE_HUNTER: CardDef = CardDef {
 /// gains 1 life. During your unlock phase, Wendell inflicts 2 unpreventable
 /// damage on a ready vampire you control." The +2 of the weapon's kind,
 /// none on a strike dealing none (RTR 19960221, TOM 19960225); his unlock
-/// dues ordered by his controller (rules-qa 6.1), the damage his: Carolina
+/// dues ordered by his controller (spec §1.1.2), the damage his: Carolina
 /// Vález takes none (ANK 20210228).
 pub static WENDELL_DELBURTON: CardDef = CardDef {
     name: "Wendell Delburton",
@@ -2491,7 +2489,7 @@ pub static WENDELL_DELBURTON: CardDef = CardDef {
 /// as a +1 stealth Ⓓ action. If a second copy of a unique equipment you
 /// control would enter play, instead it is burned." (Toreador.) A move, no
 /// equip (rules-digest §3.7); the minion chosen as the action is announced,
-/// both re-checked at resolution (D1, rules-qa 41.7); a ghoul, no mortal
+/// both re-checked at resolution (D1, spec §3.1.1); a ghoul, no mortal
 /// (ANK 20200203-2); the last sentence the rulebook's contest with oneself
 /// (`Engine::move_card_onto`).
 pub static ARCANE_APPRAISER: CardDef = CardDef {
@@ -2601,7 +2599,7 @@ pub static NEPHREN_KA: CardDef = CardDef {
 /// steal an equipment from a vampire in torpor as a Ⓓ action. If Tutu is
 /// burned, shuffle him into his owner's library." (Ministry, 4 pool.) The
 /// unlock once in the phase (rules-digest D7); the steal never from his
-/// own Methuselah (rules-qa 90.4), a move checking no requirement; the
+/// own Methuselah (spec §6.3), a move checking no requirement; the
 /// shuffle as Nephren-Ka's (ANK 20200813, RTR 20010711).
 pub static TUTU_THE_DOUBLY_EVIL_ONE: CardDef = CardDef {
     name: "Tutu the Doubly Evil One",
@@ -2666,7 +2664,7 @@ pub static BLACK_SPIRAL_BUDDY: CardDef = CardDef {
 /// "Mortal with 1 life. 1 strength, 1 bleed. During a political action, the
 /// Antagonist may lock to give a Ventrue antitribu +1 intercept." (Ventrue
 /// antitribu; 2 pool.) Any Methuselah's Ventrue antitribu attempting to
-/// block that needs it, for the rest of the action (rules-qa 77.20).
+/// block that needs it, for the rest of the action (rules-qa 3.2).
 pub static POLITICAL_ANTAGONIST: CardDef = CardDef {
     name: "Political Antagonist",
     modes: &[recruit(&[Effect::DeclareAction(ActionKind::Recruit)])],
@@ -2855,7 +2853,7 @@ pub static YOUNG_BLOODS: CardDef = CardDef {
 /// beside his hand strike (ANK 20190717-2); only his own strike burns him
 /// (LSJ 20001127-2, RTR 20020501), not one that never resolved (LSJ
 /// 20010627, LSJ 20070508); dodged, voided or at long range it resolved
-/// (rules-qa 122.62); resolved, nothing saves him (LSJ 20070507, LSJ
+/// (spec §4.6.2); resolved, nothing saves him (LSJ 20070507, LSJ
 /// 20021205).
 pub static ESCAPED_MENTAL_PATIENT: CardDef = CardDef {
     name: "Escaped Mental Patient",
@@ -2921,7 +2919,7 @@ pub static COURIER: CardDef = CardDef {
 /// The receiving vampire chosen as the move is announced, torpid too (D28),
 /// a move, no requirement checked (rules-digest §3.7) but the master's
 /// superior bar (`can_hold`, rules-qa 81.1); the burns together
-/// as the action succeeds, neither if it fails or fizzles (rules-qa 55.4).
+/// as the action succeeds, neither if it fails or fizzles (spec §1.7).
 pub static DAUNTAIN_BLACK_MAGICIAN: CardDef = CardDef {
     name: "Dauntain Black Magician",
     modes: &[recruit(&[Effect::DeclareAction(ActionKind::Recruit)])],
@@ -3258,7 +3256,7 @@ pub static HELLHOUND: CardDef = CardDef {
 /// Damage from his hand strikes is aggravated. Once during a directed
 /// action, he can burn 1 life to get +1 intercept. If Harzomatuili has fewer
 /// than 4 life during your unlock phase, he gains 1 life from the blood
-/// bank." Any directed action, whoever takes it (rules-qa 13.2).
+/// bank." Any directed action, whoever takes it (LSJ 20011022).
 pub static HARZOMATUILI: CardDef = CardDef {
     name: "Harzomatuili",
     modes: &[ModeDef {
@@ -3383,8 +3381,8 @@ pub static SAMUEL_HAIGHT: CardDef = CardDef {
 /// blocking Caiaphas is burned after the combat (if any). Caiaphas cannot
 /// bleed. If he is unlocked at the start of your turn, your predator takes
 /// control of him." Read before anything unlocks (Club Zombie's); a block
-/// with no combat still burns its vampire, as the action ends (a red
-/// reading, rules-qa Batch 125).
+/// with no combat still burns its vampire, as the action ends (owner,
+/// 2026-11-19).
 pub static CAIAPHAS_SMITH: CardDef = CardDef {
     name: "Caiaphas Smith",
     modes: &[recruit(&[
@@ -3550,14 +3548,13 @@ pub static THE_SLASHERS: CardDef = CardDef {
 };
 
 /// "Unique mummy with 3 life. 3 strength, 1 bleed. Akhenaten can play cards
-/// requiring basic Necromancy [nec] as a 3-capacity vampire. In combat with
-/// a Ministry, any damage he inflicts is aggravated. Akhenaten can burn
-/// himself to burn a Ministry controlled by your prey as a Ⓓ action. If he
-/// is burned, shuffle him into his owner's library." (4 pool.) As an
-/// Independent vampire for those cards (LSJ 20020503); his damage in combat
-/// only (advanced rules §4.4.3); both burns as the action succeeds (rules-qa
-/// 55.4); shuffled, still burned (ANK 20200813), never when discarded (RTR
-/// 20010711).
+/// requiring basic Necromancy [nec] as a 3-capacity vampire. In combat with a
+/// Ministry, any damage he inflicts is aggravated. Akhenaten can burn himself
+/// to burn a Ministry controlled by your prey as a Ⓓ action. If he is burned,
+/// shuffle him into his owner's library." (4 pool.) As an Independent vampire
+/// for those cards (LSJ 20020503); his damage in combat only (advanced rules
+/// §4.4.3); both burns as the action succeeds (spec §1.7); shuffled, still
+/// burned (ANK 20200813), never when discarded (RTR 20010711).
 pub static AKHENATEN_THE_SUN_PHARAOH: CardDef = CardDef {
     name: "Akhenaten, The Sun Pharaoh",
     modes: &[recruit(&[
@@ -3642,14 +3639,14 @@ pub static AMAM_THE_DEVOURER: CardDef = CardDef {
 };
 
 /// "Unique wraith with 2 life. 1 strength, 0 bleed. Ambrosius can move a
-/// retainer from your ash heap to a ready vampire you control and put 3
-/// pathos counters on that retainer as an action. During your unlock phase,
-/// burn 1 pathos counter from that retainer. Remove the retainer from the
-/// game if it has no pathos counters. Ambrosius is immune to non-aggravated
-/// damage." (Giovanni, 3 pool.) The retainer named as announced (rules-qa
-/// 41.6), put in play at its inferior version, no requirement or cost (LSJ
-/// 20080116); burned, to the ash heap, its counters gone; the waning outlasts
-/// him (rules-qa 74.2).
+/// retainer from your ash heap to a ready vampire you control and put 3 pathos
+/// counters on that retainer as an action. During your unlock phase, burn 1
+/// pathos counter from that retainer. Remove the retainer from the game if it
+/// has no pathos counters. Ambrosius is immune to non-aggravated damage."
+/// (Giovanni, 3 pool.) The retainer named as announced (spec §3.1.1), put in
+/// play at its inferior version, no requirement or cost (LSJ 20080116);
+/// burned, to the ash heap, its counters gone; the waning outlasts him (spec
+/// §2.5.3).
 pub static AMBROSIUS_THE_FERRYMAN: CardDef = CardDef {
     name: "Ambrosius, The Ferryman",
     modes: &[recruit(&[
@@ -3738,7 +3735,7 @@ pub static FELIX_FIX_HESSIAN: CardDef = CardDef {
 /// container counters from them to gain X blood as a +1 stealth action."
 /// (Banu Haqim, 2 pool.) Ghouls, no mortals (ANK 20200203-2); the Banu
 /// Haqim's action requires one (LSJ 20080604), its X named as announced
-/// (rules-qa 3.5), what is left taken.
+/// (spec §3.1.1), what is left taken.
 pub static THE_GHOULS_OF_PLAZA_MORERIA: CardDef = CardDef {
     name: "Ghouls of Plaza Morería, The",
     modes: &[recruit(&[Effect::DeclareAction(ActionKind::Recruit)])],
@@ -3809,7 +3806,7 @@ pub static LEONARDO_MORTICIAN: CardDef = CardDef {
 };
 
 /// Puppeteer's take: another Methuselah's ally or vampire of capacity 4 or
-/// less, ready or torpid (rules-qa 113.45).
+/// less, ready or torpid (LSJ 20081105).
 const PUPPETEER_TAKES: ModeDef = printed_action(
     target(
         TargetKind::Minion,
@@ -3882,7 +3879,7 @@ pub static QETU_THE_EVIL_DOER: CardDef = CardDef {
 /// his owner's library." (Ministry; 5 pool.) As Nephren-Ka's grant (LSJ
 /// 20020503, LSJ 20011217, ANK 20180111, LSJ 19980303); shuffled, still
 /// burned (ANK 20200813), never when discarded (RTR 20010711); the burns
-/// together as the action succeeds (Dauntain's, rules-qa 55.4).
+/// together as the action succeeds (Dauntain's, spec §1.7).
 pub static KHEREBUTU: CardDef = CardDef {
     name: "Kherebutu",
     modes: &[recruit(&[
@@ -4085,7 +4082,7 @@ pub static TARA: CardDef = CardDef {
 /// to play. Each strike or damaging effect made against him inflicts 1 less
 /// damage on him." (2 pool.) His controller's masters (LSJ 20081124-1);
 /// every source of damage, before prevention (Dam the Heart's River's
-/// mirror wording, rules-qa 84.6; unpreventable too, LSJ 20100519).
+/// mirror wording, ANK 20220409; unpreventable too, LSJ 20100519).
 pub static WALKS_WITH_MIGHT: CardDef = CardDef {
     name: "Walks-With-Might",
     modes: &[recruit(&[
@@ -4213,7 +4210,7 @@ pub static GOTH_BAND: CardDef = CardDef {
 /// weapons. Gargoyle may prevent one damage each combat. If Gargoyle has
 /// less than 3 life, he or she can gain one life as a +1 stealth action."
 /// No slave nor Gargoyle (LSJ 20011210-4); a ranged weapon held, unusable
-/// (rules-qa 127.17, 127.83); the life checked as the action is declared.
+/// (LSJ 20040608; LSJ 19971211-2); the life checked as the action is declared.
 pub static GARGOYLE_SLAVE: CardDef = CardDef {
     name: "Gargoyle Slave",
     modes: &[recruit(&[

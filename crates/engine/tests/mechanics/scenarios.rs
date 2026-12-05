@@ -46,7 +46,7 @@ fn blood_hunt(e: &mut Engine) {
     pick(e, Choice::Pass);
 }
 
-// rules-qa 1.3 — a pass with no ongoing attempt is a final decline: nothing
+// spec §3.3 — a pass with no ongoing attempt is a final decline: nothing
 // in the card-less pool reopens it, and the bleed resolves.
 #[test]
 fn block_decline_is_final() {
@@ -66,7 +66,7 @@ fn block_decline_is_final() {
     assert_eq!(e.state.seats[1].pool, 29);
 }
 
-// rules-qa 1.4 — NRA triggers on resolution, not success: a blocked bleed
+// spec §3.5.2 — NRA triggers on resolution, not success: a blocked bleed
 // still counts as the minion's one bleed this turn.
 #[test]
 fn nra_resolution_not_success() {
@@ -83,7 +83,7 @@ fn nra_resolution_not_success() {
     assert!(e.state.minions[0].bled_this_turn);
 }
 
-// rules-qa 1.4 — one bleed per minion per turn (the political half of the
+// spec §3.5.2 — one bleed per minion per turn (the political half of the
 // cap needs cards: P1); other rulebook actions are unrestricted.
 #[test]
 fn nra_one_bleed_per_turn_hunt_repeatable() {
@@ -109,7 +109,7 @@ fn nra_one_bleed_per_turn_hunt_repeatable() {
         .contains(&act(MinionId(0), ActionKind::Hunt, None)));
 }
 
-// rules-qa 1.1 — a source casts all its votes at once, in one commitment,
+// spec §3.7.6 — a source casts all its votes at once, in one commitment,
 // and is then spent for the referendum.
 #[test]
 fn referendum_source_atomicity() {
@@ -140,7 +140,7 @@ fn referendum_source_atomicity() {
     assert!(e.state.minions[0].in_play);
 }
 
-// rules-qa 1.1 — sources are independent commitments: a Methuselah may cast
+// spec §3.7.6 — sources are independent commitments: a Methuselah may cast
 // one source on one rotation and hold another for a later rotation.
 #[test]
 fn referendum_cross_rotation_sources() {
@@ -181,7 +181,7 @@ fn referendum_cross_rotation_sources() {
     assert!(!e.state.minions[0].in_play); // 4 for > 0 against
 }
 
-// rules-qa 1.1 — Methuselah-sourced ballots are independent of the
+// spec §3.7.6 — Methuselah-sourced ballots are independent of the
 // Methuselah's vampire votes. The Edge is P0's only Methuselah ballot; the
 // multi-ballot case (card discards) is P1.
 #[test]
@@ -203,7 +203,7 @@ fn referendum_methuselah_ballots_independent() {
     assert!(e.state.minions[0].in_play); // 1 for, 1 against: tie fails
 }
 
-// rules-qa 3.3 — an out-of-turn master card counts against the player's
+// spec §6.7.1 — an out-of-turn master card counts against the player's
 // next master phase, even if canceled; no second out-of-turn card before it.
 #[test]
 fn out_of_turn_consumes_next_mpa() {
@@ -307,11 +307,11 @@ fn to_unlock(e: &mut Engine, seat: SeatId, n: usize) -> zvtes::decision::Decisio
     req
 }
 
-// rules-qa 95.3–95.5 — a withdrawal (library exhausted, turn begun short
-// of a full hand, announced in the unlock phase) kept until the next
-// unlock phase: out of the game with half a victory point (90.9), the
-// predator gaining neither victory point nor pool (rulebook "Withdrawing
-// from the Game").
+// ANK 20180813; rules-qa 90.9 — a withdrawal (library exhausted, turn begun
+// short of a full hand, announced in the unlock phase) kept until the next
+// unlock phase: out of the game with half a victory point (90.9), the predator
+// gaining neither victory point nor pool (rulebook "Withdrawing from the
+// Game").
 #[test]
 fn a_withdrawal_kept_a_round_scores_half_a_victory_point() {
     let mut e = table();
@@ -333,7 +333,7 @@ fn a_withdrawal_kept_a_round_scores_half_a_victory_point() {
     assert_eq!(e.state.seats[2].pool, predator_pool);
 }
 
-// rules-qa 95.4 — pool lost before the next unlock phase breaks the
+// ANK 20180813 — pool lost before the next unlock phase breaks the
 // withdrawal; it may be announced again then.
 #[test]
 fn a_withdrawal_fails_on_a_pool_loss() {
@@ -349,7 +349,7 @@ fn a_withdrawal_fails_on_a_pool_loss() {
     assert!(req.options.contains(&Choice::WithdrawFromGame));
 }
 
-// rules-qa 95.4 — one of the Methuselah's minions entering combat breaks
+// ANK 20180813 — one of the Methuselah's minions entering combat breaks
 // the withdrawal.
 #[test]
 fn a_withdrawal_fails_on_combat() {
@@ -364,7 +364,7 @@ fn a_withdrawal_fails_on_combat() {
     assert!(!e.state.seats[0].withdrew);
 }
 
-// rules-qa 95.3 — no withdrawal with a full hand at the turn's start: the
+// rules-qa 90.9 — no withdrawal with a full hand at the turn's start: the
 // unlock phase offers none.
 #[test]
 fn no_withdrawal_with_a_full_hand() {
@@ -383,7 +383,7 @@ fn no_withdrawal_with_a_full_hand() {
     }
 }
 
-// rules-qa 95.2, 95.4 — blood a vampire of the Methuselah spends, no
+// spec §5.5.1; ANK 20180813 — blood a vampire of the Methuselah spends, no
 // combat (leaving torpor), breaks the withdrawal.
 #[test]
 fn a_withdrawal_fails_on_blood_spent() {

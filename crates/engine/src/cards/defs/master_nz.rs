@@ -87,7 +87,7 @@ pub static SUDDEN_REVERSAL: CardDef = CardDef {
 /// "Unique. Put this card in play. After a ready minion is burned or sent
 /// to torpor, their controller burns 1 pool. Methuselahs can use a master
 /// phase action and discard two master cards to burn this card." The
-/// rider fires where the burn or torpor happens (rules-qa 6.4), any
+/// rider fires where the burn or torpor happens (spec §2.1.3), any
 /// controller's minion; the burn is an ability of any Methuselah in their
 /// own master phase, its two discards announced with the use.
 pub static TENSION_IN_THE_RANKS: CardDef = CardDef {
@@ -163,8 +163,8 @@ pub static SMILING_JACK: CardDef = CardDef {
 /// "Trifle. Put this card on a vampire and you can burn a card named Blood
 /// Doll (if any). During their unlock phase, this vampire's controller can
 /// move 1 blood from this vampire to their pool or from their pool to this
-/// vampire." Any vampire in play; the Blood Doll may be any in play (rules-qa
-/// 6.7), announced with the play like the target and burned at
+/// vampire." Any vampire in play; the Blood Doll may be any in play
+/// (spec §3.1.1), announced with the play like the target and burned at
 /// resolution; the ability is the host's controller's.
 pub static VESSEL: CardDef = CardDef {
     name: "Vessel",
@@ -233,7 +233,7 @@ pub static PAPILLON: CardDef = CardDef {
 /// size; every later replacement — whatever took the card out of hand (spec
 /// §6.8.3) — burns a counter instead, the hand size shrinking with it. A
 /// second copy of one's own is masked (PIB 20121031: the self-contest rule,
-/// rules-qa 7.1).
+/// spec §1.13).
 pub static VISIT_FROM_THE_CAPUCHIN: CardDef = CardDef {
     name: "Visit from the Capuchin",
     modes: &[mode_of(
@@ -325,8 +325,8 @@ pub static VAST_WEALTH: CardDef = CardDef {
 /// "Master: unique hunter-list. Put this card in play. Lock this card to
 /// give a Defender +1 intercept when a monster is acting." (Defender.) Any
 /// Methuselah's Defender attempting to block (D11), while intercept is
-/// needed (Market Square's shape); the creed read as a clan (rules-qa
-/// 102.2).
+/// needed (Market Square's shape); the creed read as a clan
+/// (ANK 20180719-3).
 pub static VIGIL_THE_THIN_LINE: CardDef = CardDef {
     name: "Vigil: The Thin Line",
     modes: &[master_in_play(&[], &[Effect::PutInPlay])],
@@ -667,8 +667,8 @@ discipline_master!(PROTEAN, "Protean", "pro");
 /// Any minion can burn this card as a Ⓓ action; Malkavians get +1 stealth
 /// during that action." Blood from one Tremere a turn (RTR 19960221: once per
 /// master phase per copy), in torpor too: the text does not say ready
-/// (rules-qa 28.6). The counters go on in full, over capacity too (rules-qa
-/// 28.3).
+/// (spec §5.3.2). The counters go on in full, over capacity too
+/// (spec §5.1.1).
 pub static WASSERSCHLOSS_ANIF: CardDef = CardDef {
     name: "Wasserschloss Anif, Austria",
     modes: &[LOCATION],
@@ -882,7 +882,7 @@ pub static PENTEX_SUBVERSION: CardDef = CardDef {
 /// one of the two. The locked Toreador does not unlock as normal. The other
 /// Toreador's non-bleed actions cannot be blocked. Minions can burn this
 /// card as a Ⓓ action; Nosferatu get -1 stealth during that action."
-/// (Toreador.) Both chosen as it is played (rules-qa 28.5): the one to
+/// (Toreador.) Both chosen as it is played (spec §1.1.1): the one to
 /// lock is the target, the other the terms' — it may be the second
 /// Toreador of other Grand Balls (TOM 19960528), and stays unblockable on
 /// non-bleed actions after a bleed (LSJ 19970814).
@@ -936,7 +936,7 @@ pub static TOREADOR_GRAND_BALL: CardDef = CardDef {
 /// enter combat with the attached minion as a +1 stealth Ⓓ action. If the
 /// attached minion is about to leave the ready region, you can burn this
 /// card to gain 3 pool." (Banu Haqim.) The Assamite is chosen as it is
-/// played (rules-qa 28.5); the trifle's master phase action comes even if
+/// played (spec §1.1.1); the trifle's master phase action comes even if
 /// it contests (RBK contested-cards); the pool comes as its controller is
 /// ousted too (ANK 20180129-2), and if the card goes with the minion (PIB
 /// 20150512).
@@ -1697,15 +1697,15 @@ pub static POWERBASE_SAVANNAH: CardDef = CardDef {
 /// minion attempts to inflict aggravated damage on him or her, whether the
 /// damage would be successfully inflicted or not. Combat ends. This vampire is
 /// locked and sent to torpor. This vampire does not unlock as normal. During
-/// this vampire's next unlock phase, burn this card." On the vampire facing the
-/// damage, any Methuselah's (RTR 19980623; LSJ 20080821: the acting vampire, by
-/// the Yawp Court's player; rules-qa 94.1), once the opposing strike is
+/// this vampire's next unlock phase, burn this card." On the vampire facing
+/// the damage, any Methuselah's (RTR 19980623; LSJ 20080821: the acting
+/// vampire, by the Yawp Court's player), once the opposing strike is
 /// announced, before or after the vampire's own, before they resolve (LSJ
-/// 19990217; rules-qa 44.8); a strike's damage only (ANK 20220114), effective
-/// at the range (RTR 19980928), dodged or not (LSJ 20011005), aggravated at its
-/// source (ANK 20200130-1). Combat ends at once: nothing resolves, no
-/// prevention, no second Rötschreck (LSJ 19990217); both minions still ready as
-/// it ends (LSJ 20070907); a combat that continues keeps the card on but no
+/// 19990217; LSJ 19990217); a strike's damage only (ANK 20220114), effective
+/// at the range (RTR 19980928), dodged or not (LSJ 20011005), aggravated at
+/// its source (ANK 20200130-1). Combat ends at once: nothing resolves, no
+/// prevention, no second Rötschreck (LSJ 19990217); both minions still ready
+/// as it ends (LSJ 20070907); a combat that continues keeps the card on but no
 /// lock nor torpor (RTR 20020501). The unlock ban ends with the card (ANK
 /// 20191025).
 pub static ROTSCHRECK: CardDef = CardDef {
@@ -1793,7 +1793,7 @@ pub static UNHOLY_SACRAMENT: CardDef = CardDef {
 /// diablerizes this vampire, move this card to the diablerist (before the
 /// blood hunt is called)." (1 pool.) Contested, the card is out of play and
 /// its action not usable (LSJ 20070808-2); the action requires a Sabbat
-/// vampire (LSJ 20080604), not one's own (rules-qa 17.3, 52.6).
+/// vampire (LSJ 20080604), not one's own (spec §3.7.5).
 pub static REGENT: CardDef = CardDef {
     name: "Regent",
     modes: &[ModeDef {
@@ -1871,15 +1871,14 @@ pub static PRIVILEGED_POSITION: CardDef = CardDef {
     ..CARD
 };
 
-/// "Unique location. If this card has 3 or fewer counters during your
-/// unlock phase, you can add 1 counter to it. You can lock this card during
-/// the polling step of any referendum to give a titled Sabbat vampire +1
-/// vote for each counter on this card. Vampires controlled by other
-/// Methuselahs can burn all the counters from this card as a Ⓓ action." (1
-/// pool.) Any titled Sabbat vampire, its controller's to cast (rules-qa
-/// 52.7), the counters read again through the polling (owner,
-/// 2026-11-19). The burn is offered with no counter, a legal no-op (rules-qa
-/// 73.3), directed at the controller (rules-qa 6.8).
+/// "Unique location. If this card has 3 or fewer counters during your unlock
+/// phase, you can add 1 counter to it. You can lock this card during the
+/// polling step of any referendum to give a titled Sabbat vampire +1 vote for
+/// each counter on this card. Vampires controlled by other Methuselahs can
+/// burn all the counters from this card as a Ⓓ action." (1 pool.) Any titled
+/// Sabbat vampire, its controller's to cast, the counters read again through
+/// the polling (owner, 2026-11-19). The burn is offered with no counter, a
+/// legal no-op (rules-qa 17.4), directed at the controller (rules-qa 20.1).
 pub static POWERBASE_MADRID: CardDef = CardDef {
     name: "Powerbase: Madrid",
     modes: &[LOCATION],
@@ -1926,7 +1925,7 @@ pub static POWERBASE_MADRID: CardDef = CardDef {
 /// "Put this card on a ready vampire who follows the Path of Cathari. If
 /// this vampire is blocked, the blocking minion's controller burns 1 pool
 /// before block resolution. A vampire can have only one Terrifying Visage."
-/// (1 pool; Path of Cathari.) Any Methuselah's vampire (rules-qa 53.7);
+/// (1 pool; Path of Cathari.) Any Methuselah's vampire (rules-qa 49.7);
 /// applied first of the "if blocked" effects (ANK 20220116).
 pub static TERRIFYING_VISAGE: CardDef = CardDef {
     name: "Terrifying Visage",
@@ -1965,7 +1964,7 @@ pub static TERRIFYING_VISAGE: CardDef = CardDef {
 /// (LSJ 20080201); not ready at the end of combat — torpor, even left at
 /// once — no referendum (LSJ 20060902, LSJ 20090325-1, LSJ 20080821); the
 /// damage environmental (RTR 19970630); in its would-succeed window
-/// (rules-qa 54.1).
+/// (LSJ 20080201).
 pub static YAWP_COURT: CardDef = CardDef {
     name: "Yawp Court",
     modes: &[master_in_play(
@@ -2081,7 +2080,7 @@ pub static SOCIETY_OF_LEOPOLD: CardDef = CardDef {
 /// disease counter. A vampire can have only one disease counter." Any
 /// Methuselah's vampire, in torpor too; on a diseased one, a legal no-op.
 /// The counter is minion state: it goes with the vampire (burned or
-/// banished, rules-qa 59.4). Each genuine unlock burns, in the unlock phase
+/// banished, LSJ 20010809-1). Each genuine unlock burns, in the unlock phase
 /// before the "during" effects (ANK 20180702).
 pub static VAMPIRIC_DISEASE: CardDef = CardDef {
     name: "Vampiric Disease",
@@ -2103,9 +2102,9 @@ pub static VAMPIRIC_DISEASE: CardDef = CardDef {
 /// Any vampire may burn this location as a Ⓓ action. Titled vampires get
 /// +1 stealth on that action. Burn this card if it has no counters." The
 /// vampire chosen as it is played, its capacity read as it resolves
-/// (rules-qa 50.5); not playable without one. Once each unlock phase
+/// (spec §5.3.2); not playable without one. Once each unlock phase
 /// (rules-qa 6.6). The burn: any Methuselah's vampire, directed when
-/// another's (rules-qa 6.8); the titled stealth read live. Emptied, it
+/// another's (rules-qa 20.1); the titled stealth read live. Emptied, it
 /// burns as its controller passes: Church of the Order of St. Blaise may add
 /// a counter first (LSJ 20050105-1).
 pub static POWERBASE_BARRANQUILLA: CardDef = CardDef {
@@ -2160,7 +2159,7 @@ pub static POWERBASE_BARRANQUILLA: CardDef = CardDef {
 /// unlock phase, each Methuselah who controls any vampires with torture
 /// counters burns 1 pool. Any minion may burn this card as a Ⓓ action.
 /// Burn all torture counters when this card leaves play." The lock offered
-/// as the torpor lands (rules-qa 6.4); the counters gone once no such card
+/// as the torpor lands (spec §2.1.3); the counters gone once no such card
 /// is in play.
 pub static PATH_OF_LILITH: CardDef = CardDef {
     name: "Path of Lilith, The",
@@ -2599,7 +2598,7 @@ pub static TABRIZ_ASSEMBLY: CardDef = CardDef {
 /// action. Any vampire can steal this location as a Ⓓ action." The chosen
 /// vampire's action while the card stays locked, this turn (it unlocks
 /// with its controller's next unlock phase); another Methuselah's minion
-/// (rules-qa 17.3).
+/// (spec §3.7.5).
 pub static POWERBASE_LUANDA: CardDef = CardDef {
     name: "Powerbase: Luanda",
     modes: &[ModeDef {
@@ -2743,7 +2742,7 @@ pub static SHAKAR: CardDef = CardDef {
 /// "Unique master. Put this card on a vampire and choose a Discipline. This
 /// vampire gains 1 level of the chosen Discipline. While in play, this card
 /// counts as a master: Discipline card." (2 pool.) Chosen as it is played,
-/// after its target (rules-qa 68.8): any Discipline the vampire lacks at
+/// after its target (spec §3.1.1): any Discipline the vampire lacks at
 /// superior (a master: Discipline card's rule); +1 capacity with it.
 pub static SPONTANEOUS_POWER: CardDef = CardDef {
     name: "Spontaneous Power",
@@ -2812,7 +2811,7 @@ pub static PROPHECIES_OF_GEHENNA: CardDef = CardDef {
 /// Giovanni 1 fewer blood. Any minion can burn this card as a Ⓓ action
 /// that inflicts 1 unpreventable environmental damage on acting vampires."
 /// (Giovanni; 1 pool.) Any Methuselah's Giovanni, the mode played using
-/// Necromancy (rules-qa 38.4); the damage on a vampire burning it, an ally
+/// Necromancy (spec §1.12.2); the damage on a vampire burning it, an ally
 /// untouched.
 pub static THE_PATH_OF_BONE: CardDef = CardDef {
     name: "Path of Bone, The",
@@ -2892,7 +2891,7 @@ hunting_ground!(SHANTY_TOWN_HUNTING_GROUND, "Shanty Town Hunting Ground");
 /// this card when you play it. You may look at the card at any time. During
 /// your master phase, you may exchange a card in your hand for the card on
 /// this Storage Annex." Not the only card in hand (LSJ 20100527); the card
-/// put on it replaced, as Fleshforge Chamber's (rules-qa 37.1); the
+/// put on it replaced, as Fleshforge Chamber's (spec §1.9.1); the
 /// exchange once each master phase (D7), the card going to the
 /// controller's hand (PIB 20150224); stolen, the card goes with it (LSJ
 /// 20001031, PIB 20121220); leaving play, the card burns (LSJ 20021128).
@@ -2919,8 +2918,8 @@ pub static STORAGE_ANNEX: CardDef = CardDef {
 };
 
 /// "Master. Put this card on a Kiasyd. Non-changelings cannot block this
-/// Kiasyd's undirected hunt actions." Any Methuselah's Kiasyd (rules-qa
-/// 33.3's reading); a hunt a card makes is a hunt (rules-digest §3.1).
+/// Kiasyd's undirected hunt actions." Any Methuselah's Kiasyd (rules-qa 49.5's
+/// reading); a hunt a card makes is a hunt (rules-digest §3.1).
 pub static RAVAGER: CardDef = CardDef {
     name: "Ravager",
     modes: &[ModeDef {
@@ -3157,7 +3156,7 @@ pub static PALLID: CardDef = CardDef {
 /// Laibon with Auspex may lock this card during a referendum to get 1
 /// additional vote. A vampire can have only one Sense Vibrations." Not in
 /// a referendum passing on its own (PIB 20150105); nothing off a Laibon
-/// with Auspex (rules-qa 9.1).
+/// with Auspex (ANK 20180719-3).
 pub static SENSE_VIBRATIONS: CardDef = CardDef {
     name: "Sense Vibrations",
     trifle: true,
@@ -3492,7 +3491,7 @@ pub static VIROLAX_FACILITY: CardDef = CardDef {
 /// 1 pool to this card as a master phase action. Burn this card when it has
 /// 2 pool counters. A Methuselah can have only 1 Regarhagan's Hold."
 /// Leaving play, the card on it burns (LSJ 20021128); none in that ash
-/// heap, not played (D14, rules-qa 60.17); allies not taxed (D16).
+/// heap, not played (D14, spec §3.1.1); allies not taxed (D16).
 pub static REGARHAGANS_HOLD: CardDef = CardDef {
     name: "Regarhagan's Hold",
     out_of_turn: true,
@@ -3533,7 +3532,7 @@ pub static REGARHAGANS_HOLD: CardDef = CardDef {
 /// vampire changes sects." The burn waits on it (`crate::control`); the
 /// sect change held by the card (Field Training, rules-qa 104.3); taken
 /// for good, a change The Diamond Thunderbolt may stop. The combat action
-/// never at one's own vampire (rules-qa 17.3).
+/// never at one's own vampire (spec §3.7.5).
 pub static REDLINE: CardDef = CardDef {
     name: "Redline",
     out_of_turn: true,
@@ -3758,7 +3757,7 @@ pub static OBTENEBRATION: CardDef = CardDef {
 /// "Unique. Put this card in play. Cards requiring Spiritus [spi] cost
 /// Ahrimanes 1 fewer blood. Any minion can burn this card as a Ⓓ action
 /// that inflicts 1 unpreventable environmental damage on acting vampires."
-/// (Ahrimane; 1 pool.) The Path of Bone's shape (rules-qa 84.25).
+/// (Ahrimane; 1 pool.) The Path of Bone's shape (PIB 20150924-2).
 pub static THE_PATH_OF_HARMONY: CardDef = CardDef {
     name: "Path of Harmony, The",
     modes: &[master_in_play(
@@ -3788,7 +3787,7 @@ pub static THE_PATH_OF_HARMONY: CardDef = CardDef {
 /// cost Salubri antitribu 1 less blood. Any minion may burn this card as a
 /// Ⓓ action; if that minion is a vampire, he or she takes 1 unpreventable
 /// damage when this card is burned." (Salubri antitribu; 1 pool.) The Path
-/// of Bone's shape (rules-qa 84.25).
+/// of Bone's shape (PIB 20150924-2).
 pub static THE_PATH_OF_RETRIBUTION: CardDef = CardDef {
     name: "Path of Retribution, The",
     modes: &[master_in_play(
@@ -3819,7 +3818,7 @@ pub static THE_PATH_OF_RETRIBUTION: CardDef = CardDef {
 /// action that inflicts 1 unpreventable environmental damage on acting
 /// vampires." (Gargoyle; 1 pool.) A slave Gargoyle read live
 /// (`GameState::slave_clan`: a freed one is not); the Path of Bone's shape
-/// (rules-qa 84.25).
+/// (PIB 20150924-2).
 pub static THE_PATH_OF_SERVICE: CardDef = CardDef {
     name: "Path of Service, The",
     modes: &[master_in_play(
@@ -4250,7 +4249,7 @@ pub static ZONING_BOARD: CardDef = CardDef {
 /// uncontrolled region." Played with no older vampire: the vampire removed,
 /// its blood lost (LSJ 20041015); due that turn's influence phase (D10),
 /// the host removed even if torpid by then; older by capacity, the
-/// uncontrolled one's printed (rules-qa 60.18).
+/// uncontrolled one's printed (spec §5.1).
 pub static SOCIAL_LADDER: CardDef = CardDef {
     name: "Social Ladder",
     modes: &[ModeDef {
@@ -4353,7 +4352,7 @@ pub static SERPENTIS: CardDef = CardDef {
 /// "Unique. Put this card in play. Cards requiring Quietus [qui] cost Banu
 /// Haqim 1 fewer blood. Any minion can burn this card as a Ⓓ action that
 /// inflicts 1 unpreventable environmental damage on acting vampires." (1
-/// pool.) The Path of Bone's readings (rules-qa 84.25).
+/// pool.) The Path of Bone's readings (PIB 20150924-2).
 pub static THE_PATH_OF_BLOOD: CardDef = CardDef {
     name: "Path of Blood, The",
     modes: &[master_in_play(
@@ -4382,7 +4381,7 @@ pub static THE_PATH_OF_BLOOD: CardDef = CardDef {
 /// "Unique. Put this card in play. Cards requiring Chimerstry [chi] cost
 /// Ravnos 1 fewer blood. Any minion can burn this card as a Ⓓ action that
 /// inflicts 1 unpreventable environmental damage on acting vampires." (1
-/// pool.) The Path of Bone's readings (rules-qa 84.25).
+/// pool.) The Path of Bone's readings (PIB 20150924-2).
 pub static THE_PATH_OF_PARADOX: CardDef = CardDef {
     name: "Path of Paradox, The",
     modes: &[master_in_play(
@@ -4643,8 +4642,8 @@ pub static TROPHY_REVERED: CardDef = CardDef {
 /// "Unique. Put this card in play. Cards requiring Vicissitude [vic] cost
 /// Tzimisce -1 blood. Minions can burn this card as a Ⓓ action that
 /// inflicts 1 unpreventable environmental damage on acting vampires."
-/// (Tzimisce; 1 pool.) The Path of Bone's reading (rules-qa 84.25): any
-/// Methuselah's Tzimisce, the mode played using Vicissitude (38.4); an
+/// (Tzimisce; 1 pool.) The Path of Bone's reading (PIB 20150924-2): any
+/// Methuselah's Tzimisce, the mode played using Vicissitude (spec §1.12.2); an
 /// ally burning it takes nothing.
 pub static THE_PATH_OF_METAMORPHOSIS: CardDef = CardDef {
     name: "Path of Metamorphosis, The",
@@ -5299,7 +5298,7 @@ hunting_ground!(PORT_HUNTING_GROUND, "Port Hunting Ground");
 /// if that card is canceled as it is played). Any Laibon may steal this
 /// location for his or her controller as a Ⓓ action." Minion cards too (ANK
 /// 20221102), pool only (advanced rules §1.7.3); The Line's timing (ANK
-/// 20230620, LSJ 20090705; rules-qa 36.1, 36.5); the steal requires a
+/// 20230620, LSJ 20090705; spec §1.7.3); the steal requires a
 /// Laibon (LSJ 20080604).
 pub static POWERBASE_TSHWANE: CardDef = CardDef {
     name: "Powerbase: Tshwane",
@@ -5328,7 +5327,7 @@ pub static POWERBASE_TSHWANE: CardDef = CardDef {
 /// "Unique master. Put this card on a Samedi you control. The Samedi with
 /// this card can heal 2 non-aggravated damage for each blood counter he or
 /// she burns." (1 pool; Samedi; burn option.) Every mend of its normal
-/// damage, at that rate, while a Samedi (rules-qa 9.1).
+/// damage, at that rate, while a Samedi (ANK 20180719-3).
 pub static REGENERATIVE_BLOOD: CardDef = CardDef {
     name: "Regenerative Blood",
     modes: &[ModeDef {
@@ -5394,7 +5393,7 @@ pub static SECRET_PASSAGE: CardDef = CardDef {
 };
 
 /// "Master: location. Lock to burn two cards from the top of your prey's
-/// library." (1 pool; Harbinger of Skulls.) Any time (rules-qa 7.7).
+/// library." (1 pool; Harbinger of Skulls.) Any time (spec §2.1.1).
 pub static THE_SLAUGHTERHOUSE: CardDef = CardDef {
     name: "Slaughterhouse, The",
     modes: &[LOCATION],
@@ -5460,7 +5459,7 @@ pub static VOX_DOMINI: CardDef = CardDef {
 /// unlock phase to move 1 blood from this card to your pool or to a ready
 /// vampire you control. A vampire can gain blood from only one hunting
 /// ground card each turn." (3 pool.) No master phase action spent; a move
-/// from an empty card a legal no-op, the vampire fed (rules-qa 6.5).
+/// from an empty card a legal no-op, the vampire fed (spec §3.7.2).
 pub static THREESTAR_CAB_COMPANY: CardDef = CardDef {
     name: "Threestar Cab Company",
     modes: &[LOCATION],
@@ -5556,7 +5555,7 @@ pub static TROPHY_DOMAIN: CardDef = CardDef {
 /// with this card gains 2 blood from the blood bank. A vampire can gain
 /// blood from only one hunting ground card each turn." A non-derivative
 /// hunting ground even unawarded (ANK 20170430, LSJ 20080610); torpid too
-/// (D25); fed already, nothing (rules-qa 6.5).
+/// (D25); fed already, nothing (spec §3.7.2).
 pub static TROPHY_HUNTING_GROUND: CardDef = CardDef {
     name: "Trophy: Hunting Ground",
     modes: &[master_in_play(&[], &[Effect::PutInPlay, Effect::Trophy])],
@@ -5623,7 +5622,7 @@ pub static NOT_TO_BE: CardDef = CardDef {
 /// can burn X counters from this card to reduce a bleed against you by X.
 /// During your predator's discard phase, burn all the counters from this
 /// card." (Baali.) The trait's unlock only (LSJ 20050228-2), the pool still
-/// paid; the reduction once a bleed (rules-qa 63.14).
+/// paid; the reduction once a bleed (rules-qa 6.6).
 pub static RUINS_OF_CHARIZEL: CardDef = CardDef {
     name: "Ruins of Charizel",
     modes: &[master_in_play(
@@ -5772,7 +5771,7 @@ pub static TROPHY_PROGENY: CardDef = CardDef {
 /// This vampire employs that retainer (he or she must meet the
 /// requirements, if any). Pay the cost as normal. This is not an action."
 /// The version its player's choice among those its Disciplines meet
-/// (rules-qa 125.17); requirements not an action's (LSJ 20100725); no
+/// (LSJ 20080803); requirements not an action's (LSJ 20100725); no
 /// employ action spent (LSJ 20080815); no action's reduction (LSJ
 /// 20090115-1), others yes (ANK 20230824).
 pub static TROPHY_RETAINERS: CardDef = CardDef {
@@ -5797,7 +5796,7 @@ pub static TROPHY_RETAINERS: CardDef = CardDef {
 /// all of the blood or pool cost of equipment. Burn this card when the last
 /// counter is removed." The counters at the award, not a master phase
 /// entry; its vampire's equipment, announced with it (as Ravnos Cache's,
-/// rules-qa 121.1).
+/// RTR 19960112).
 pub static TROPHY_WEALTH: CardDef = CardDef {
     name: "Trophy: Wealth",
     modes: &[master_in_play(
@@ -6332,7 +6331,7 @@ pub static WEEPING_STONE: CardDef = CardDef {
 /// "Unique. Put this card in play. Cards requiring Serpentis [ser] cost
 /// Ministries 1 fewer blood. Any minion can burn this card as a Ⓓ action
 /// that inflicts 1 unpreventable environmental damage on acting vampires."
-/// (1 pool.) The Path of Bone's readings (rules-qa 84.25).
+/// (1 pool.) The Path of Bone's readings (PIB 20150924-2).
 pub static THE_PATH_OF_TYPHON: CardDef = CardDef {
     name: "Path of Typhon, The",
     modes: &[master_in_play(
@@ -6403,10 +6402,10 @@ pub static TOWER_OF_LONDON: CardDef = CardDef {
 /// themselves to this card as a +1 stealth action. Lock and burn X counters
 /// from this card during the polling step of a political action to get +X
 /// votes. Any minion can burn all counters from this card as a Ⓓ action."
-/// The blood moved chosen as it resolves, 0 to 2 (Cold Amber's Hold,
-/// rules-qa 111.13); the two actions not cross-restrictive (LSJ 20100909);
-/// the burn offered with no counter (rules-qa 73.3), directed at the
-/// controller when another's minion takes it (rules-qa 6.8).
+/// The blood moved chosen as it resolves, 0 to 2 (Cold Amber's Hold);
+/// the two actions not cross-restrictive (LSJ 20100909);
+/// the burn offered with no counter (rules-qa 17.4), directed at the
+/// controller when another's minion takes it (rules-qa 20.1).
 pub static POWERBASE_ROME: CardDef = CardDef {
     name: "Powerbase: Rome",
     modes: &[LOCATION],
@@ -6670,7 +6669,7 @@ pub static OATH_OF_LOYALTY: CardDef = CardDef {
 /// card does not unlock as normal. During his or her controller's unlock
 /// phase, he or she burns 1 blood to unlock or is burned. If the vampire
 /// goes into torpor, this card is burned." (2 pool.) Kindred Society
-/// Games' shape: paid by the phase's end or burned (rules-qa 126.106).
+/// Games' shape: paid by the phase's end or burned (spec §5.2.2).
 pub static OBSESSION: CardDef = CardDef {
     name: "Obsession",
     modes: &[ModeDef {
@@ -6813,7 +6812,7 @@ pub static POWERBASE_NEW_YORK: CardDef = CardDef {
 /// Toreador's controller may burn 1 pool during his or her master phase to
 /// transfer this card to another Toreador. A Methuselah can burn the Edge
 /// to burn this card." Any Methuselah's Toreador; moved, its new host not
-/// locked (rules-qa 49.4).
+/// locked (ANK 20210109).
 pub static TRAGIC_LOVE_AFFAIR: CardDef = CardDef {
     name: "Tragic Love Affair",
     modes: &[ModeDef {
@@ -7121,7 +7120,7 @@ pub static SHOCK_TROOPS: CardDef = CardDef {
 /// your last turn. Any vampire can enter combat with this vampire as a Ⓓ
 /// action. Vampires with Auspex [aus] get +1 stealth on that action."
 /// Since the end of your last turn (LSJ 20020429); not with a vampire of
-/// the bearer's controller (rules-qa 17.3).
+/// the bearer's controller (spec §3.7.5).
 pub static ROGUE: CardDef = CardDef {
     name: "Rogue",
     modes: &[ModeDef {
@@ -7173,7 +7172,7 @@ pub static ROGUE: CardDef = CardDef {
 /// controller must discard a master card or lock this vampire. Burn this
 /// card if this vampire commits diablerie. A vampire can have only one
 /// path." (1 pool.) "Must [discard or lock]" (PIB 20140313); a path, not
-/// with a Sabbat one (RTR 20250612; rules-qa 124.166); burned as the
+/// with a Sabbat one (RTR 20250612; PIB 20150524); burned as the
 /// diablerie is committed, an Amaranth's too.
 pub static PATH_OF_THE_VOID: CardDef = CardDef {
     name: "Path of the Void",

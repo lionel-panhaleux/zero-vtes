@@ -208,7 +208,7 @@ review finding); one the code or a page now makes impossible leaves it.
   `GameState::may_gain_title`) is a mask where the card is played or its
   vampire chosen, and a guard at each site moving a title card (Regent,
   `oldest_for`); `gain_title` only no-ops a title gained without a card.
-- An action card canceled as played declares no action (rules-qa 73.2):
+- An action card canceled as played declares no action (spec §1.9.1):
   what ends "with its next action" (Spirit Marionette's control) also ends
   in `settle_canceled`, not only in `end_action`.
 - An action card is out of play for its whole action and reaches the ash
@@ -257,7 +257,7 @@ review finding); one the code or a page now makes impossible leaves it.
   diablerie action, a card's too) is no ability: the forced hunt's path
   offers only `ability_options`' mandatory ones, so it builds the type's
   options itself (`diableries_due` over `free_action_options(s, Some(m))`)
-  or the hunt runs first, out of its player's order (rules-qa 17.2).
+  or the hunt runs first, out of its player's order (spec §3.1.4).
 - An immunity is not a reduction: `Stat::DamageImmuneFromOpponent`
   (`GameState::damage_immune`), not `NoDamageFromOpponent`, or Haymaker,
   the Walking Stick and the Flamethrower miss it (rules-qa 116.138).

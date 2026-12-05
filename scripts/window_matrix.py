@@ -4113,7 +4113,7 @@ COMBAT_TIMING = [
     (r"only usable if the opposing minion strikes with a weapon", "COMBAT_BEFORE_RESOLUTION"),
     # "Only usable after this Blood Brother gains blood" (Slake the
     # Thirst): any step after the gain, the round's end too (Taste of
-    # Vitae's gain; LSJ 20100206-2, rules-qa 94.2).
+    # Vitae's gain; LSJ 20100206-2).
     (r"after this [^.]{0,30}gains blood", "COMBAT_UNTIMED"),
     (r"after this [^.]{0,30}gains blood", "COMBAT_END_OF_ROUND"),
 ]
@@ -4382,7 +4382,7 @@ REACTION_TIMING = [
     # "Only usable if this vampire is about to enter combat with an acting
     # … vampire" (Obedience): the block made, before its resolution; or the
     # blocks declined, before the combat the action begins (owner,
-    # 2026-10-08: rules-qa 55.7).
+    # 2026-10-08: ANK 20200702).
     (r"about to enter combat with", "ACTION_BLOCKED"),
     (r"about to enter combat with", "ACTION_BLOCKS_DECLINED"),
     # … or before a combat queued after a preceding one (LSJ 19991025).
@@ -4404,7 +4404,7 @@ REACTION_TIMING = [
     (r"has blocked [^.]{0,60}?before combat begins", "ACTION_BLOCKED"),
     # "Not usable during combat" with no other timing (Angel of Berlin):
     # any time its player holds the impulse, outside combat (owner,
-    # rules-qa 103.6).
+    # LSJ 20060410).
     (r"\bnot usable during combat\.", "ANY_IMPULSE"),
     # An out-of-turn master's alternative in its player's own minion phase
     # (Emergency Preparations).
@@ -4488,8 +4488,8 @@ IN_PLAY_ACTION = (r"\bas an? (?!vampire\b)(?!mortal ally\b)[^.;]{0,40}?\baction\
                   # an action to burn this card" (Triole's Revenge).
                   r"|\b(?:any|each) \w+ (?:may|can) take an? (?:Ⓓ )?action to\b")
 
-# "[cel] or [for]" (the Sabbat V5 layout): either Discipline, one mode
-# (rules-qa 52.1); side by side, a combo (rules-qa 25.2).
+# "[cel] or [for]" (Sabbat V5) is either Discipline, one mode; side by side,
+# a combo (rules-qa 25.2).
 MODE_LINE = re.compile(r"^(\[[^\]]+\]:?\s*(or\s+(?=\[))?)+")
 TYPE_TAGS = {"COMBAT": "Combat", "ACTION MODIFIER": "Action Modifier",
              "REACTION": "Reaction", "ACTION": "Action",

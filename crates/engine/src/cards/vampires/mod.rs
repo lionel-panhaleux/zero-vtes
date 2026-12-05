@@ -97,7 +97,7 @@ pub(super) const fn enter_combat(filter: &'static [R]) -> ModeDef {
 /// "… can steal <filter> equipment as a Ⓓ action": moved to the vampire on
 /// success, if it could still hold it (like an equip from another minion),
 /// directed at the equipment's controller, never its own Methuselah's
-/// (rules-qa 90.4).
+/// (spec §6.3).
 const fn steal_equipment(filter: &'static [R], effects: &'static [Effect]) -> ModeDef {
     printed_action(
         Some(TargetSpec {
@@ -163,11 +163,11 @@ const JULIUS_TOLL: Printed = Printed {
 };
 
 /// Every slave's ability, a crypt card's or a created one's (rulebook
-/// "Slave", rules-qa 62.14): as a vampire of its master clan its
+/// "Slave", spec §5.5): as a vampire of its master clan its
 /// controller controls is blocked, it may lock to fight the blocker
 /// instead (advanced rules §5.7.2). Its directed-action bar is the
-/// minion phase's (`GameState::slave_clan`), none once freed (rules-qa
-/// 109.49).
+/// minion phase's (`GameState::slave_clan`), none once freed
+/// (LSJ 20100909).
 pub(super) const SLAVE_FIGHTS: ModeDef = mode_of(
     &[Window::ActionBlocked],
     Actor::Host,
@@ -181,7 +181,7 @@ pub(super) const SLAVE_FIGHTS: ModeDef = mode_of(
 );
 
 /// Spell of Life's mummy: "can enter combat with a minion as a Ⓓ action",
-/// another Methuselah's ready one (rules-qa 17.3).
+/// another Methuselah's ready one (spec §3.7.5).
 pub static REPRESENTED_RUSH: VampireDef = VampireDef {
     name: "",
     abilities: &[enter_combat(&[R::ActorReady, R::NotHost])],

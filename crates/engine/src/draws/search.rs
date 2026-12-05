@@ -12,7 +12,7 @@ use crate::state::{distinct, CardId};
 
 impl Engine {
     /// Half cost of `card`, rounded down: (pool, blood) with X as 0, each
-    /// half less its payer's reductions (LSJ 20040518; rules-qa 124.7).
+    /// half less its payer's reductions (LSJ 20040518).
     pub(super) fn alastor_cost(
         &self,
         seat: SeatId,
@@ -631,7 +631,7 @@ impl Engine {
     }
 
     /// Searched ally cost after reductions; when `recruit` is set, includes
-    /// recruit surcharges on `m` (rules-qa 119.2).
+    /// recruit surcharges on `m` (LSJ 20060209).
     fn searched_ally_cost(
         &self,
         s: SeatId,

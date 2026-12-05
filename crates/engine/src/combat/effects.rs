@@ -31,7 +31,7 @@ impl Engine {
             _ => [0; 2],
         };
         // Track prevention from sources requiring the watched Discipline
-        // (rules-qa 38.4).
+        // (spec §1.12.2).
         if let Some(c) = self.combat.as_mut().filter(|_| effect.prevents()) {
             for s in &mut c.sides {
                 s.preventing_with = s
@@ -291,7 +291,7 @@ impl Engine {
                     .push((play.target.minion(), n, false, by));
                 return;
             }
-            // Each replaced at once (rules-digest §3.22, rules-qa 124.226).
+            // Each replaced at once (rules-digest §3.22, LSJ 20030502).
             Effect::ActorDiscardsXAtRandom => {
                 let k = (play.x as usize).min(self.state.seats[play.seat.index()].hand.len());
                 self.discard_at_random(play.seat, k);
@@ -475,7 +475,7 @@ impl Engine {
                 ))
             }
             // Non-strike damage at end of round: runs prevention then resumes
-            // (rules-qa 74.1, 74.13).
+            // (spec §4.5; RTR 20030519).
             Effect::DamageOpponentNow(n) => {
                 let (from, to) = (c.sides[i].minion, c.sides[1 - i].minion);
                 let n = n.saturating_sub(self.state.damage_reduction(to, from));

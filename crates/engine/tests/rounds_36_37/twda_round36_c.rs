@@ -410,7 +410,7 @@ fn code_of_milan_suspended_needs_an_edge_holder() {
 }
 
 /// Consanguineous Condemnation on Brujah: every Brujah in play locked,
-/// both Methuselahs', a torpid one too (rules-qa 59.9); a Ventrue not.
+/// both Methuselahs', a torpid one too (spec §5.3.2); a Ventrue not.
 #[test]
 fn consanguineous_condemnation_locks_every_vampire_of_the_clan() {
     let mut e = game(2);
@@ -650,7 +650,7 @@ fn praxis_seizures_raise_their_clans_capacity() {
 }
 
 /// Praxis Seizure: Cairo on Damaskenos fires his rider: each ready
-/// Ministry burns 1 blood (rules-qa 76.3).
+/// Ministry burns 1 blood (rules-qa 3.1).
 #[test]
 fn praxis_seizure_cairo_fires_damaskenos_rider() {
     let mut e = game(2);
@@ -670,7 +670,7 @@ fn praxis_seizure_cairo_fires_damaskenos_rider() {
 }
 
 /// Snipe Hunt's "lock all vampires with a capacity less than 4", read as
-/// Consanguineous Condemnation's: a torpid one locks too (rules-qa 59.9).
+/// Consanguineous Condemnation's: a torpid one locks too (spec §5.3.2).
 #[test]
 fn snipe_hunt_locks_a_torpid_small_vampire_too() {
     let mut e = game(2);
@@ -746,7 +746,7 @@ fn praxis_seizure_istanbul_locks_every_banu_haqim_unless_one_takes_it() {
 }
 
 /// The lock is the referendum's effect, not its terms (ANK 2026,
-/// https://usenet.krcg.org/t/vekn-82798/#m6; rules-qa 128.98): the caller
+/// https://usenet.krcg.org/t/vekn-82798/#m6): the caller
 /// gone (out of play) once it voted, the referendum passing, the card is
 /// not put on it (to the ash heap), and every Banu Haqim is locked by a
 /// non-Banu Haqim caller's last clan; a Banu Haqim caller's locks none.

@@ -179,7 +179,7 @@ fn the_arcadian_bleeds_at_plus_one_for_a_blood() {
 }
 
 // Omme Enberbenight: "Cards that require Mytherceria [myt] cost Omme 1 less
-// blood": a [myt] mode, not another Discipline's (rules-qa 38.4).
+// blood": a [myt] mode, not another Discipline's (spec §1.12.2).
 #[test]
 fn omme_pays_less_for_mytherceria_cards() {
     let mut e = game(2);
@@ -219,7 +219,7 @@ fn pherydima_burns_a_pool_to_unlock_in_the_discard_phase() {
 
 // Roderick Phillips March: "While Roderick is ready, your minions get an
 // additional +1 stealth on equip actions": himself and the others, an
-// equip from hand (rules-qa 78.28, 80.44); not while he is in torpor.
+// equip from hand (LSJ 20060222); not while he is in torpor.
 #[test]
 fn roderick_gives_stealth_on_equip_actions() {
     for torpor in [false, true] {
@@ -456,7 +456,7 @@ fn gremlins_burns_a_non_melee_equipment_or_bleeds() {
 
 // Chanjelin Ward: "Other Methuselahs' actions targeting this vampire cost
 // an additional blood": a diablerie of the torpid vampire pays it at
-// resolution (rules-qa 3.6).
+// resolution (ANK 20210124).
 // Rulings: [LSJ 20080809-2] [RTR 20081119].
 #[test]
 fn chanjelin_ward_makes_actions_at_its_vampire_cost_a_blood() {
@@ -778,7 +778,7 @@ fn guarded_rubrics_bleeds_and_taxes_gehenna_cards() {
 }
 
 // Watchtower: Four Ride Forth "requires a ready Seraph": its burn option is
-// open with no ready Seraph, closed with one (rules-qa 33.8; the owner's
+// open with no ready Seraph, closed with one (ANK 20240610; the owner's
 // sc-bot playtest: "not proposed even though I control no seraph").
 #[test]
 fn watchtower_is_burnable_without_a_ready_seraph() {
@@ -866,7 +866,7 @@ fn watchtower_unlocks_a_black_hand_vampire_and_burns_for_another() {
     expect(&mut e, SeatId(0), WindowLabel::MinionPhase);
 }
 
-// Ravager: on any Kiasyd (rules-qa 33.3); "non-changelings cannot block
+// Ravager: on any Kiasyd (rules-qa 49.5); "non-changelings cannot block
 // this Kiasyd's undirected hunt actions" — its bleed still blockable.
 #[test]
 fn ravager_bars_non_changelings_from_blocking_its_kiasyds_hunt() {
@@ -984,7 +984,7 @@ fn winterlich_makes_changelings_cost_one_pool_less() {
 
 // Winterlich: "can recruit a changeling ally as if he met the
 // requirements of playing that card": Iara (requires a Malkavian), he
-// alone of his Methuselah's non-Malkavians (rules-qa 115.3).
+// alone of his Methuselah's non-Malkavians (LSJ 20100413).
 #[test]
 fn winterlich_recruits_a_changeling_as_if_he_met_its_requirement() {
     let mut e = game(2);
@@ -1277,7 +1277,7 @@ fn chanjelin_ward_goes_on_your_vampire_one_each() {
 }
 
 // "Successfully hunts" at capacity: the hunt gets its blood, which drains
-// off, and is successful (owner, rules-qa 89.26): Eddie Gaines does not
+// off, and is successful (owner, rules-qa 89.1): Eddie Gaines does not
 // unlock as normal after one.
 #[test]
 fn a_hunt_at_capacity_is_a_successful_hunt() {
@@ -1297,8 +1297,8 @@ fn a_hunt_at_capacity_is_a_successful_hunt() {
 }
 
 // "A minion can have only one haven" (Secure Haven, Zaire River Ferry):
-// either card printing "Haven.", Goblinism [MYT]'s put-on too (rules-qa
-// 89.10).
+// either card printing "Haven.", Goblinism [MYT]'s put-on too
+// (LSJ 20090324).
 #[test]
 fn one_haven_a_minion_whichever_it_is() {
     // Secure Haven not put on the Ferry's bearer.
@@ -1368,7 +1368,7 @@ fn harvest_rites_is_spent_by_a_hunt_stealing_its_blood() {
     assert_eq!(e.state.hunt_bonus(r), 0, "spent");
 }
 
-// An action that is not a hunt never "successfully hunts" (rules-qa 89.26):
+// An action that is not a hunt never "successfully hunts" (rules-qa 89.1):
 // Putrescent Sustenance's blood is no hunt, so Festivo dello Estinto does
 // not fill the Sabbat vampire to capacity.
 #[test]

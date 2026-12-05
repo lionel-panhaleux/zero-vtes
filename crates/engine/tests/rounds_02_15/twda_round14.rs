@@ -1,8 +1,7 @@
 //! Legacy cards for TWDA decks, round 14 (`ADDED_BATCHES`, slice 16z): the
-//! 2018 Humble Bundle, 2015 Storyline Rewards and Danse Macabre completed,
-//! and the TWDA greedy's steps 1-8. Readings in rules-qa Batch 77. Windows
-//! with a single option are elided, so the scripts only stop where a real
-//! decision exists.
+//! 2018 Humble Bundle, 2015 Storyline Rewards and Danse Macabre completed, and
+//! the TWDA greedy's steps 1-8. Windows with a single option are elided, so
+//! the scripts only stop where a real decision exists.
 
 use zvtes::cards::{AbilitySource, Stat, Target};
 use zvtes::crypt::{Sect, Title, CRYPT};
@@ -246,7 +245,7 @@ fn alex_camille_buys_intercept() {
 }
 
 // Badr, Shadow of Granada: "Cards requiring Obtenebration [obt] cost Badr 1
-// fewer blood." The mode played, not another card [rules-qa 38.4].
+// fewer blood." The mode played, not another card [spec §1.12.2].
 #[test]
 fn badr_plays_obtenebration_for_less() {
     let mut e = game(2);
@@ -432,7 +431,7 @@ fn masika_discards_a_political_action_for_intercept() {
 }
 
 // Masika and London Evening Star: intercept only once it is needed (D15,
-// rules-qa 77.20): a bleed at 0 stealth meets the blocker; neither offered.
+// rules-qa 3.2): a bleed at 0 stealth meets the blocker; neither offered.
 #[test]
 fn masika_and_london_evening_star_wait_for_a_need() {
     let mut e = game(2);
@@ -656,7 +655,7 @@ fn inside_dirt_burns_the_edge_for_blood_or_pool() {
 }
 
 // Inside Dirt: the Edge lost before the action resolves, nothing happens
-// (Patsy's reading, rules-qa 58.11).
+// (Patsy's reading, spec §5.8.1).
 #[test]
 fn inside_dirt_does_nothing_once_the_edge_is_lost() {
     let mut e = game(2);
@@ -1031,7 +1030,7 @@ fn summon_history_puts_a_cheap_card_in_play() {
 }
 
 // Summon History's card is played, though not in the normal fashion
-// (rules-qa 119.2): "Only one Flaming Candle can be played or equipped in a
+// (LSJ 20060209): "Only one Flaming Candle can be played or equipped in a
 // game" counts the one put in play, so the hand's is not equipped after.
 // [LSJ 20060209] "If it has been equipped or played already, an effect can
 // still 'put it into play' provided it is not an 'equip' action": a second
@@ -1083,7 +1082,7 @@ fn summon_history_puts_a_flaming_candle_in_play_whatever_was_played() {
 
 // [RTR 20001020] "Can only cancel minion cards played from the hand in the
 // normal fashion": the card Summon History puts in play opens no as-played
-// window (rules-qa 119.1); Summon History itself does.
+// window (spec §1.8.2); Summon History itself does.
 #[test]
 fn summon_history_card_opens_no_as_played_window() {
     let mut e = game(2);
@@ -1436,7 +1435,7 @@ fn recruitment_exercise_draws_and_feeds_the_black_hand() {
         );
     }
     // "Draw as much as you can": played with an empty crypt, nothing drawn
-    // (rules-qa 77.35).
+    // (LSJ 20060620).
     let mut e = game(2);
     let bh = e.add_minion(SeatId(0), find_card("Selena"), 4, false);
     e.add_minion(SeatId(0), plain("Brujah", 1), 4, false);
@@ -2006,8 +2005,7 @@ fn powerbase_luanda_sends_its_chosen_vampire_to_fight() {
 }
 
 // Powerbase: Luanda stolen while locked: the choice is gone with it — no
-// rush for the old chosen vampire in its Methuselah's next turn (rules-qa
-// 77.16).
+// rush for the old chosen vampire in its Methuselah's next turn.
 #[test]
 fn powerbase_luanda_stolen_takes_its_choice() {
     let mut e = game(2);
@@ -2075,9 +2073,9 @@ fn operation_419_skims_the_prey_until_the_edge_burns_it() {
 }
 
 // Rise of the Fallen: "during which you have burned corruption counters":
-// counters its controller burned, whoever's (owner, 2026-10-16; rules-qa
-// 77.28). Aniel burns seat 1's counter on seat 1's vampire: Rise of the
-// Fallen on seat 0 taxes its prey; on seat 1, nothing.
+// counters its controller burned, whoever's (owner, 2026-10-16). Aniel burns
+// seat 1's counter on seat 1's vampire: Rise of the Fallen on seat 0 taxes its
+// prey; on seat 1, nothing.
 #[test]
 fn rise_of_the_fallen_counts_the_counters_you_burn() {
     for (rise, pools) in [(0u8, (10, 9)), (1, (10, 10))] {

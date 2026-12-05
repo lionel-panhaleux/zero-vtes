@@ -478,7 +478,7 @@ pub struct Minion {
     /// Title gained without a card; title cards represent their own
     /// (`GameState::claimed_title`).
     pub granted_title: Option<Title>,
-    /// NRA bleed cap (rules-qa 1.4).
+    /// NRA bleed cap (spec §3.5.2).
     pub bled_this_turn: bool,
     pub attempted_this_turn: bool,
     /// Action succeeded this turn, including fizzles (LSJ 20070411).
@@ -487,14 +487,14 @@ pub struct Minion {
     pub extra_bleeds: u8,
     pub referendum_passed_turn: bool,
     /// One political action per minion per turn (rulebook "Political Action";
-    /// NRA on resolution, rules-qa 1.4).
+    /// NRA on resolution, spec §3.5.2).
     pub political_this_turn: bool,
     pub recruited_ally_this_turn: bool,
     pub hunting_ground_fed: bool,
     /// Skips normal unlock on its next unlock phase; cleared then.
     pub skip_unlock: bool,
     pub torpor_after_combat: bool,
-    /// Actions performed this turn that reached resolution (NRA, rules-qa 1.4).
+    /// Actions performed this turn that reached resolution (NRA, spec §3.5.2).
     pub acted: Vec<ActionId>,
     /// Action cards repeatable this turn, one entry per granted repeat.
     pub repeats: Vec<u16>,
@@ -530,7 +530,7 @@ pub struct Minion {
     )]
     pub discard_unlock: Option<DiscardUnlock>,
     /// Corruption counters by owning Methuselah; preserved if banished
-    /// (owner, 2026-09-26: rules-qa 25.1).
+    /// (owner, 2026-09-26: spec §5.1.1).
     pub corruption: Vec<(SeatId, u8)>,
     /// Graft counters: any count >= 1 counts once (LSJ 20070306).
     pub grafts: u8,
@@ -551,7 +551,7 @@ pub struct Minion {
     /// in combat, opposing minion).
     pub burned_vampires: Unhashed<Vec<(u32, SeatId)>>,
     /// Turn of last successful hunt
-    /// (`Engine::successful_hunt_riders`, rules-qa 89.26).
+    /// (`Engine::successful_hunt_riders`, rules-qa 89.1).
     pub hunted_turn: Option<u32>,
     /// `GameState::action_serial` of last successful hunt.
     pub hunted_action: Unhashed<u32>,
@@ -586,7 +586,7 @@ pub struct Minion {
     )]
     pub deranged: Option<(crate::StaticStr, Sect, CardId)>,
     /// Sect overrides in arrival order, latest wins
-    /// (`GameState::considered_sect`; LSJ 20100811, rules-qa 111.54).
+    /// (`GameState::considered_sect`; LSJ 20100811, ANK 20190619).
     pub considered: SparseVec<(Sect, CardId)>,
     /// Clan overrides in arrival order once a clan-only override joins, latest
     /// wins (LSJ 20021209, adv. §5.9.2; `Engine::clan_override`).
@@ -737,7 +737,7 @@ impl Minion {
     }
 
     /// Whether it may bleed this turn under the NRA cap and extra-bleed
-    /// grants (rules-qa 1.4).
+    /// grants (spec §3.5.2).
     pub fn may_bleed(&self) -> bool {
         !self.bled_this_turn || self.extra_bleeds > 0
     }
@@ -964,7 +964,7 @@ impl Minion {
     }
 
     /// Returns blood to bank on leaving play without triggering
-    /// loss (rules-qa 95.1).
+    /// loss (rules-qa 90.9).
     pub fn clear_blood(&mut self) {
         self.blood = 0;
     }
@@ -1049,7 +1049,7 @@ impl Minion {
         if let Some((clan, ..)) = self.deranged.filter(|_| !self.is_ally()) {
             return Some(clan);
         }
-        // Derangement counters, under card clan overrides (rules-qa Batch 127).
+        // Derangement counters, under card clan overrides (owner, 2026-11-20).
         if let Some(clan) = self.counter_clan.0.filter(|_| !self.is_ally()) {
             return Some(clan);
         }
@@ -1081,7 +1081,7 @@ impl Minion {
     }
 
     /// Actual sect under any override: what a sect change modifies
-    /// (LSJ 20100811, ANK 20190619; rules-qa 111.32); `None` for allies.
+    /// (LSJ 20100811, ANK 20190619); `None` for allies.
     pub fn actual_sect(&self) -> Option<Sect> {
         if self.sect_override.is_some() && !self.is_ally() {
             return self.sect_override;
@@ -1263,7 +1263,7 @@ pub struct CardInPlay {
     /// Pathos counters, distinct from retainer life (`Engine::wane_pathos`).
     pub pathos: Sparse,
     /// Methuselah whose unlock phase burns pathos counters, if not controller
-    /// (D11; rules-qa 25.5).
+    /// (D11; rules-qa 17.4).
     pub pathos_seat: SparseOption<SeatId>,
     pub named: SparseOption<u16>,
     /// Pool controller burned by this card's effect.
@@ -1272,7 +1272,7 @@ pub struct CardInPlay {
     pub became: SparseOption<crate::library::Label>,
     /// In-play card chosen on resolution.
     pub chosen_card: SparseOption<CardId>,
-    /// Starting life gained above its mode's printed life (rules-qa 74.12).
+    /// Starting life gained above its mode's printed life.
     pub extra_life: Sparse,
     #[cfg_attr(
         feature = "snapshot",
@@ -1515,7 +1515,7 @@ pub struct UncontrolledSlot {
     pub copy: Untracked<CopyId>,
     pub counters: u8,
     /// Banished vampire's arena state, with attached cards face
-    /// down (rules-qa 5.7).
+    /// down (ANK 20200408-2).
     pub banished: Option<Banished>,
 }
 
@@ -1531,7 +1531,7 @@ pub struct Banished {
 }
 
 /// Out-of-turn master played since the seat's last master phase
-/// (rulebook "Out-of-turn"; rules-qa 3.3).
+/// (rulebook "Out-of-turn"; spec §6.7.1).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(
     feature = "snapshot",
@@ -1966,7 +1966,7 @@ pub struct Seat {
     /// Minion that played a `retakes` card only retakable while ready
     /// (`cards::Retake::IfMinionReady`).
     pub retake_by: SparseVec<(crate::copies::CopyId, crate::ids::MinionId)>,
-    /// `held` slots replaceable from the research area instead (rules-qa 73.1).
+    /// `held` slots replaceable from the research area instead (PIB 20110718).
     pub research_holds: SparseVec<Release>,
     /// Hand copies present before an action card's replacement was
     /// drawn (PIB 20150428).
@@ -1983,12 +1983,12 @@ pub struct Seat {
     /// Burned a 6+ capacity vampire to ignore this Gehenna effect for the game.
     pub recalled_ignored: bool,
     /// Cards whose mandatory discard-phase effect resolved this phase (newly
-    /// played ones still due, rules-qa 40.5, 57.5).
+    /// played ones still due, spec §1.1.2).
     pub discard_resolved: Vec<CardId>,
     /// Cards discarded so far in own discard phase (cleared after phase).
     pub phase_discards: Option<Vec<u16>>,
     /// Cards whose mandatory master-phase effect resolved this phase (newly
-    /// played ones still due, rules-qa 33.1).
+    /// played ones still due, spec §1.1.2).
     pub master_resolved: Vec<CardId>,
     pub master_resolved_minions: SparseVec<MinionId>,
     /// Political actions this seat's minions cannot repeat this
@@ -2173,7 +2173,7 @@ pub struct GameState {
     /// conservation check).
     pub taken_across: u32,
     /// Superior turn-limited stealth card played this turn by anyone
-    /// (owner, 2026-09-26: rules-qa 23.6).
+    /// (owner, 2026-09-26: spec §3.1.1).
     pub veil_superior: bool,
     /// Actions announced this minion phase; cards canceled as played never
     /// counted (LSJ 20100505).
@@ -2253,7 +2253,7 @@ pub struct GameState {
     pub stored_use: SparseOption<(MinionId, u16)>,
     pub control_change: Option<crate::control::ControlChange>,
     /// Queued control changes `(minion, taker, term)`, resolved one at a
-    /// time (rules-qa 111.5).
+    /// time (LSJ 20040518).
     pub control_queue: Vec<(MinionId, SeatId, crate::control::ControlTerm)>,
     pub hunt_burn: Option<crate::control::HuntBurn>,
     pub torpor_wait: SparseOption<crate::control::TorporWait>,
@@ -2340,11 +2340,11 @@ pub struct GameState {
     /// Vampires chosen this turn by an ability: `(user_seat, chooser, chosen)`.
     pub chosen_this_turn: Vec<(SeatId, MinionId, MinionId)>,
     /// Methuselahs who burned corruption counters during this
-    /// action (rules-qa 77.28).
+    /// action.
     pub corruption_burned: Vec<SeatId>,
     /// Foreign hand cards `(copy, owner)`: out of hand, routed back to owner
     /// (`settle_foreign_cards`; LSJ 20001031, PIB 20121220;
-    /// owner, 2026-10-25: rules-qa 96.2).
+    /// owner, 2026-10-25).
     pub foreign: Vec<(crate::copies::Untracked<CopyId>, SeatId)>,
     /// Face-up `foreign` cards that left hand: return face up only if
     /// back in owner's hand.
@@ -2414,7 +2414,7 @@ pub enum Format {
 }
 
 impl GameState {
-    /// Game win (tournament rules 3.7; rules-qa 6.9): 2+ VP and strictly most
+    /// Game win (tournament rules 3.7; rules-qa 90.9): 2+ VP and strictly most
     /// VPs (ousted or not); `None` on draw.
     pub fn game_win(&self) -> Option<SeatId> {
         let best = self.seats.iter().map(|s| s.half_vps).max()?;
@@ -2559,7 +2559,7 @@ impl GameState {
     }
 
     /// Ally cost: printed pool/blood, imbued life (ANK 20220528), represented
-    /// crypt cap (rules-qa 71.9, 121.131), or represented library cost.
+    /// crypt cap, or represented library cost.
     pub fn ally_cost(&self, m: MinionId) -> u8 {
         use crate::library::Cost;
         let library = |card: u16| {
@@ -2899,7 +2899,7 @@ impl GameState {
     fn granted_level(&self, m: MinionId, d: &str, printed: u8) -> u8 {
         let level = self.granted_level_without_upgrade(m, d, printed);
         // Prior level read without self; superior bonus is lost if equipment is
-        // barred (rules-qa 76.16).
+        // barred (RTR 20010711).
         let barred = self.equipment_unusable(m);
         let upgraded =
             level == 1 && self.minions[m.index()].is_vampire() && self.layers.iter().any(|l| {
@@ -2934,7 +2934,7 @@ impl GameState {
         }
         let barred = self.equipment_unusable(m);
         // Locquipment in play is a location, not barred as equipment
-        // (adv. 1.3.1; rules-qa 94.4).
+        // (adv. 1.3.1; LSJ 20050315).
         let location = |l: &Layer| {
             LIBRARY[self.cards[l.source.index()].card as usize]
                 .labels
@@ -3015,7 +3015,7 @@ impl GameState {
                 };
                 g.is_some_and(|g| {
                     // Barred with equipment only when the granting card is
-                    // equipment (rules-qa 105.2).
+                    // equipment.
                     let equipment = || {
                         LIBRARY[self.cards[l.source.index()].card as usize]
                             .types
@@ -3131,7 +3131,7 @@ impl GameState {
     }
 
     /// Adds `n` blood to uncontrolled slot `i`, even over capacity
-    /// (owner, 2026-09-26: rules-qa 28.3).
+    /// (owner, 2026-09-26: spec §5.1.1).
     pub fn add_uncontrolled_blood(&mut self, seat: SeatId, i: usize, n: u8) {
         let slot = &mut self.seats[seat.index()].uncontrolled[i];
         slot.counters = slot.counters.saturating_add(n);
@@ -3153,7 +3153,7 @@ impl GameState {
     }
 
     /// Borne or printed frenzy immunity (combat's own is on combat); equipment
-    /// immunity is lost if equipment is barred (LSJ 20030607; rules-qa 76.16).
+    /// immunity is lost if equipment is barred (LSJ 20030607; RTR 20010711).
     pub fn frenzy_immune(&self, m: MinionId) -> bool {
         let barred = self.equipment_unusable(m);
         self.borne(m).any(|l| match l.modifier {
@@ -3261,7 +3261,7 @@ impl GameState {
         if b > old && self.cannot_gain_blood(m) {
             return;
         }
-        // Split gain: each vampire gains 1 instead (rules-qa 107.20).
+        // Split gain: each vampire gains 1 instead.
         let split = self.gain_split.filter(|s| s.0 == m && b > old);
         let b = if split.is_some() { old + 1 } else { b };
         self.minions[m.index()].blood = b;
@@ -3379,7 +3379,7 @@ impl GameState {
     }
 
     /// Drains blood above capacity from in-play vampires; out-of-play vampires
-    /// keep excess (advanced rules 5.1.1; rules-qa 108.1).
+    /// keep excess (advanced rules 5.1.1; spec §5.1.1).
     pub fn drain_all_excess(&mut self) {
         self.trim_damage_counters();
         for i in 0..self.minions.len() {
@@ -3420,7 +3420,7 @@ impl GameState {
     }
 
     /// Whether `m`'s hunt can succeed: no disease, can gain blood
-    /// (LSJ 20090411; rules-qa 59.4, 89.1).
+    /// (LSJ 20090411; LSJ 20010809-1; rules-qa 89.1).
     pub fn hunt_gains(&self, m: MinionId) -> bool {
         !self.minions[m.index()].disease && !self.cannot_gain_blood(m)
     }
@@ -3573,7 +3573,7 @@ impl GameState {
     }
 
     /// Sabbat vampire in play with no path and >= 1 blood (Black Chantry
-    /// 2025-06-12; rules-qa 97.1).
+    /// 2025-06-12; rules-qa 49.7).
     pub fn may_follow_path(&self, m: MinionId) -> bool {
         let v = &self.minions[m.index()];
         v.present()
@@ -3782,7 +3782,7 @@ impl GameState {
     }
 
     /// Adds counter `k` to `m`: allegiance enters `considered` in arrival order
-    /// (rules-qa 111.54); derangement settles clan at once.
+    /// (ANK 20190619); derangement settles clan at once.
     pub fn add_minion_counter(&mut self, m: MinionId, k: cards::MinionCounter) {
         let writs: Vec<(Sect, CardId)> = self
             .borne(m)
@@ -4083,7 +4083,7 @@ impl GameState {
     }
 
     /// Copy of unique `card` is in play under `seat`, contested or not: no
-    /// self-contest (rulebook "Contested Cards"; spec §1.13.1; rules-qa 7.1).
+    /// self-contest (rulebook "Contested Cards"; spec §1.13.1).
     pub fn controls_unique_copy(&self, seat: SeatId, card: u16) -> bool {
         (LIBRARY[card as usize].labels.contains(&Label::Unique)
             || cards::makes_unique_vampire(card))
@@ -4095,7 +4095,7 @@ impl GameState {
     }
 
     /// Rival minion `m` shares a unique copy held by `seat`
-    /// (rules-qa 7.1, 58.19, 121.33).
+    /// (spec §1.13; LSJ 20030304; RTR 19980928).
     pub fn controls_vampire_copy(&self, seat: SeatId, m: MinionId) -> bool {
         let v = &self.minions[m.index()];
         v.owner != seat
@@ -4204,7 +4204,7 @@ impl GameState {
         total
     }
 
-    /// Imbued's creed, stored in its clan field (rules-qa 87.8, 102.2).
+    /// Imbued's creed, stored in its clan field (spec §5.5; ANK 20180719-3).
     pub fn creed(&self, m: MinionId) -> Option<&'static str> {
         match self.minions[m.index()].kind {
             MinionKind::Imbued(c) => Some(CRYPT[c as usize].clan),
@@ -4251,7 +4251,7 @@ impl GameState {
     }
 
     /// Printed cost reduction for `card` in `mode`, including when put in play
-    /// by another card (ANK 20210913; rules-qa 36.5).
+    /// by another card (ANK 20210913; spec §1.7.3).
     pub fn printed_cost_off(&self, m: MinionId, card: u16, mode: u8) -> CostOff {
         self.printed_cost_off_x(m, card, mode, 0)
     }
@@ -4358,7 +4358,7 @@ impl GameState {
                 0
             };
         // Discipline-specific discount applies only to played mode on matching
-        // clan (rules-qa 38.4).
+        // clan (spec §1.12.2).
         let tags = lib.modes.get(mode as usize).map_or(&[][..], |md| md.tags);
         let clan = self.minions[m.index()].clan();
         let path_off: u8 = self
@@ -4444,7 +4444,7 @@ impl GameState {
             })
     }
 
-    /// True if any vampire of `c`'s name is in play (rules-qa 111.18).
+    /// True if any vampire of `c`'s name is in play (ANK 20240118).
     pub fn name_in_play(&self, c: u16) -> bool {
         let name = crate::crypt::CRYPT[c as usize].name;
         self.minions.iter().any(|v| {
@@ -4465,7 +4465,7 @@ impl GameState {
     }
 
     /// True if a unique minion of `name` is ready (LSJ 20070928-2: named
-    /// represented allies count; rules-qa 41.5: not created vampires).
+    /// represented allies count; ANK 20221102: not created vampires).
     pub fn ready_named(&self, name: &str, of: Option<SeatId>) -> bool {
         self.minions.iter().any(|o| {
             o.ready()
@@ -4743,7 +4743,7 @@ impl GameState {
                         .any(|&m| self.minions[m.index()].owner == src.owner)
             }
             // Action targeting a card is directed at its
-            // controller (rules-qa 17.2).
+            // controller (spec §3.1.4).
             R::DirectedAtYourCard(filters) => {
                 ctx.targets.contains(src.owner)
                     && ctx
@@ -4810,7 +4810,7 @@ impl GameState {
                 ctx.target.is_some_and(|s| self.locations_controlled(s) > 0)
             }
             // "Requiring" means played using that Discipline in the chosen
-            // mode (rules-qa 38.4).
+            // mode (spec §1.12.2).
             R::PlayedCard(f) => ctx.card.is_some_and(|(c, _)| f.matches(c)),
             R::EntrantLabeled(l) => ctx.entrant.contains(&l),
             R::PlayedRequiresDiscipline(d) => ctx.card.is_some_and(|(c, mode)| {
@@ -4819,7 +4819,7 @@ impl GameState {
                     .any(|t| cards::discipline_key(t) == d)
             }),
             // None of these Disciplines required in the played
-            // mode (rules-qa 38.4).
+            // mode (spec §1.12.2).
             R::PlayedRequiresNone(ds) => ctx.card.is_some_and(|(c, mode)| {
                 !crate::plays::played_disciplines(c, mode)
                     .iter()
@@ -4829,7 +4829,7 @@ impl GameState {
                 reqs.iter()
                     .all(|&q| self.printed_holds(q, source, actor, ctx))
             }),
-            // Unique crypt names only, not created vampires (rules-qa 41.5).
+            // Unique crypt names only, not created vampires (ANK 20221102).
             R::NoReadyNamed(name) => !self.ready_named(name, None),
             R::ControlsNoReadyOlderOfClan(clan) => !self.minions_of(src.owner).any(|o| {
                 let w = &self.minions[o.index()];
@@ -4987,7 +4987,7 @@ impl GameState {
     }
 
     /// Remaining MPAs for `s`: `Seat::mpa` plus live extra-MPA grants ("instead
-    /// of one", rules-qa 62.5).
+    /// of one", spec §6.7.1).
     pub fn mpa_left(&self, s: SeatId) -> u8 {
         let seat = &self.seats[s.index()];
         let rumors = self.in_play_layers().any(|l| {
@@ -5313,7 +5313,7 @@ impl GameState {
                     Modifier::BearerHunt(n) if self.cards[l.source.index()].bearer() == Some(m) => {
                         n
                     }
-                    // Trait read live on current bearer (rules-qa 9.1).
+                    // Trait read live on current bearer (ANK 20180719-3).
                     Modifier::Bearer {
                         stat: Stat::Hunt,
                         n,
@@ -5629,7 +5629,7 @@ impl GameState {
     }
 
     /// Cost of `c` less controller's standing location discount (LSJ 20091124);
-    /// 0 if no fixed cost (rules-qa 126.7).
+    /// 0 if no fixed cost (LSJ 2009-11-24).
     pub fn location_cost(&self, c: CardId) -> u8 {
         let lib = &LIBRARY[self.cards[c.index()].card as usize];
         let off = self.location_discount(self.card_controller(c));
@@ -5732,7 +5732,7 @@ impl GameState {
     }
 
     /// Bonus votes on referendums `m` calls while its traits
-    /// match (rules-qa 9.1).
+    /// match (ANK 20180719-3).
     pub fn calling_votes(&self, m: MinionId) -> i32 {
         self.borne(m)
             .filter(|l| {
@@ -5915,7 +5915,7 @@ impl GameState {
         self.bearer_mod_in(m, stat, kind, false)
     }
 
-    /// Like `bearer_mod`, treating card-made hunts as hunts (rules-qa 72.4).
+    /// Like `bearer_mod`, treating card-made hunts as hunts (LSJ 20050720-2).
     pub fn bearer_mod_in(&self, m: MinionId, stat: Stat, kind: ActionKind, card_hunt: bool) -> i32 {
         self.bearer_mods(m, stat, kind, card_hunt)
             .map(|(_, n)| n)
@@ -6116,7 +6116,7 @@ impl GameState {
                     let up =
                         |x: MinionId| !self.minions[x.index()].locked || self.acting == Some(x);
                     let host = self.cards[l.source.index()].host;
-                    // Host clan read live (rules-qa 9.1).
+                    // Host clan read live (ANK 20180719-3).
                     let on = host.is_some_and(|h| {
                         let v = &self.minions[h.index()];
                         v.present() && up(h) && v.clan() == Some(clan)
@@ -7081,7 +7081,7 @@ impl GameState {
             || self.printed_mod(m, Stat::AlliesCannotBlock, PrintedCtx::default()) > 0
     }
 
-    /// Card text lost: silenced retainers (rules-qa 49.3: still retainers
+    /// Card text lost: silenced retainers (spec §5.6: still retainers
     /// taking damage) or Discipline cards serving as created bodies.
     pub fn text_suppressed(&self, id: CardId) -> bool {
         let c = &self.cards[id.index()];
@@ -7831,7 +7831,7 @@ impl GameState {
     }
 
     /// Block blood toll on small-capacity vampires, capacity read by card's
-    /// owner (rules-qa 109.50).
+    /// owner (LSJ 20090930).
     pub fn small_vampire_block_toll(&self, m: MinionId, blocker: MinionId) -> u8 {
         if !self.minions[blocker.index()].is_vampire() {
             return 0;
@@ -7878,7 +7878,7 @@ impl GameState {
     }
 
     /// True if `s` holds no copy of `card` and has a matching card in ash heap
-    /// (D14; rules-qa 60.17).
+    /// (D14; spec §3.1.1).
     pub fn may_take_hold(&self, s: SeatId, card: u16, mode: &crate::cards::ModeDef) -> bool {
         !self.controls_card_copy(s, card)
             && crate::cards::hold_of(mode).is_none_or(|of| {
@@ -8084,7 +8084,7 @@ impl GameState {
     }
 
     /// Unusable weapon: strikes/abilities/layers disabled, riders still fire
-    /// (LSJ 20040608, PIB 20110928; rules-qa 124.252).
+    /// (LSJ 20040608, PIB 20110928; RTR 20010711).
     pub fn weapon_unusable(&self, id: CardId) -> bool {
         let c = &self.cards[id.index()];
         let lib = &LIBRARY[c.card as usize];
@@ -8216,7 +8216,7 @@ impl GameState {
             .sum()
     }
 
-    /// Damage reduction per damaging effect against `m` (rules-qa 84.6).
+    /// Damage reduction per damaging effect against `m` (ANK 20220409).
     pub fn damage_less_each(&self, m: MinionId) -> u8 {
         sum_n!(self.borne(m), Modifier::DamageLessFromEach)
     }
@@ -8383,7 +8383,7 @@ impl GameState {
     /// Minimum capacity from which vampires cannot block `m`.
     pub fn big_cannot_block(&self, m: MinionId, blocker: MinionId) -> bool {
         self.borne(m).any(|l| match l.modifier {
-            // Capacity read by the card's player (rules-qa 109.50).
+            // Capacity read by the card's player (LSJ 20090930).
             Modifier::BigVampiresCannotBlockBearer(n) => self
                 .capacity_by(blocker, self.cards[l.source.index()].owner)
                 .is_some_and(|c| c >= n),
@@ -8499,7 +8499,7 @@ impl GameState {
 
     /// Live title: none if contested/out of play/off-sect
     /// (rulebook "Vampiric Sects") or off-clan for clan titles
-    /// (rules-qa 126.3).
+    /// (LSJ 20021209).
     pub fn title_of(&self, m: MinionId) -> Title {
         let v = &self.minions[m.index()];
         if v.title_contested || !v.present() {
@@ -8719,8 +8719,8 @@ pub fn circles() -> Vec<&'static str> {
     out
 }
 
-/// Basic Disciplines in crypt order, excluding Flight (superior-only Trait,
-/// rules-qa 120.1) and virtues.
+/// Basic Disciplines in crypt order, excluding Flight (superior-only Trait)
+/// and virtues.
 pub fn disciplines() -> Vec<&'static str> {
     let mut out: Vec<&'static str> = Vec::new();
     for d in CRYPT

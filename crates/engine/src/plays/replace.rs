@@ -6,7 +6,7 @@ impl Engine {
     /// Draw up to hand size (rulebook "Drawing Cards"); unreplaced cards count
     /// against it, and an empty library draws nothing.
     pub(crate) fn draw_up(&mut self, s: SeatId) {
-        // Draw alternative applies: each draw is a choice (rules-qa 9.4).
+        // Draw alternative applies: each draw is a choice (ANK 20200905).
         if self.draws_interrupt(s) {
             self.interrupts.push(Interrupt::DrawUp { seat: s });
             return;
@@ -71,7 +71,7 @@ impl Engine {
     }
 
     /// Replace `n` cards that left `s`'s hand, `except` this card's own
-    /// rider (spec §6.8.3; ANK 20200905; rules-qa 8.3, 9.4).
+    /// rider (spec §6.8.3; ANK 20200905).
     pub(crate) fn replace(&mut self, s: SeatId, n: usize, except: Option<CardId>) {
         // Only wakes/cancels in as-played window, no draw (owner, 2026-11-06;
         // rules-qa 110.1).
@@ -211,7 +211,7 @@ impl Engine {
 
     /// Extra draws per source (capped per source). `begun`: `ctx` is the action
     /// card whose action began on replacement; canceled, no action began
-    /// (rules-qa 73.2).
+    /// (spec §1.9.1).
     pub(super) fn extra_draws(&self, ctx: &PlayCtx, begun: bool) -> ExtraDraws {
         let Some(m) = ctx.actor else {
             return ExtraDraws::default();
@@ -238,8 +238,8 @@ impl Engine {
     }
 
     /// Extra draw or hand look after another Methuselah plays a master,
-    /// canceled or placed by another card too (ANK 20180512; rules-qa 106.21,
-    /// 131.4).
+    /// canceled or placed by another card too (ANK 20180512; ANK 20220705;
+    /// rules-qa 131.4).
     pub(super) fn others_master_draws(&mut self, ctx: &PlayCtx) {
         self.others_master_draws_for(ctx.seat, ctx.card);
     }
@@ -371,8 +371,7 @@ impl Engine {
     }
 
     /// Replace `s`'s cards held until `at` plus `also`, deferring retakes
-    /// first; extra draws follow (PIB 20110718) or wait if held again
-    /// (rules-qa 73.1).
+    /// first; extra draws follow (PIB 20110718) or wait if held again.
     pub(crate) fn replace_held(
         &mut self,
         s: SeatId,
@@ -584,7 +583,7 @@ impl Engine {
     }
 
     /// Resolve `Hook::InvestmentPlayed` (`id` `None` if canceled, still played:
-    /// rules-qa 111.2), excluding `id` itself.
+    /// ANK 20190104), excluding `id` itself.
     pub(super) fn investment_played(&mut self, player: SeatId, id: Option<CardId>) {
         for (c, r) in self.fired_riders(Hook::InvestmentPlayed, &HookAt::ANY) {
             if Some(c) == id {
@@ -612,7 +611,7 @@ impl Engine {
     }
 
     /// Resolve `Hook::GehennaPlayed` (`id` `None` if canceled, still played:
-    /// ANK 20190104; rules-qa 111.2) and strip `diablerie_shield`.
+    /// ANK 20190104) and strip `diablerie_shield`.
     pub(super) fn gehenna_played(&mut self, player: SeatId, id: Option<CardId>) {
         for m in &mut self.state.minions {
             m.diablerie_shield = false;

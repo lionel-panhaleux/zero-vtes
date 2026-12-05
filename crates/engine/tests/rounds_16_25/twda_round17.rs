@@ -1,6 +1,6 @@
 //! Legacy cards for TWDA decks, round 17 (`ADDED_BATCHES`, slice 16ac):
-//! twenty promo sets completed and the TWDA greedy's steps 1-6. Readings in
-//! rules-qa Batch 84. Windows with a single option are elided, so the
+//! twenty promo sets completed and the TWDA greedy's steps 1-6.
+//! Windows with a single option are elided, so the
 //! scripts only stop where a real decision exists.
 
 use zvtes::cards::{Stat, Target};
@@ -1023,8 +1023,8 @@ fn shakar_rushes_younger_non_black_hand_vampires() {
 // Waxen Poetica: "Strike: 2R aggravated damage. Not usable against a
 // vampire with Celerity, an ally, or a retainer. Burn after use."
 // [LSJ 20001127-2] [LSJ 20010806-1] [LSJ 19981006] Not burned if combat
-// ends before it resolves; dodged, it is used and burns (owner: rules-qa
-// 84.2).
+// ends before it resolves; dodged, it is used and burns (owner:
+// LSJ 20001127-2).
 #[test]
 fn waxen_poetica_burns_after_use_and_spares_celerity() {
     let mut e = game(2);
@@ -1691,8 +1691,8 @@ fn promise_of_1528_ends_a_camarilla_vampires_action() {
     assert_eq!(blood(&e, a), 5, "no combat");
 }
 
-// Promise of 1528 before the combat Psyche! [CEL] queues (rules-qa 88.11,
-// by LSJ 19991025): the Giovanni "about to enter combat with a Camarilla
+// Promise of 1528 before the combat Psyche! [CEL] queues
+// (by LSJ 19991025): the Giovanni "about to enter combat with a Camarilla
 // vampire" again ends the action — the locked Giovanni blocker against the
 // Camarilla bleeder's Psyche!, or the acting Giovanni against the Camarilla
 // blocker after his own Psyche!. No second combat; the action blocked.
@@ -2393,7 +2393,7 @@ fn groundfighting_cancels_superior_thoughts_betrayed() {
 }
 
 // A canceled card whose cost is still paid takes the reductions announced
-// with it as it is paid (rules-qa 101.1): superior Thoughts Betrayed (2
+// with it as it is paid (spec §1.7.3): superior Thoughts Betrayed (2
 // blood), announced with Focus the Blood and canceled by Groundfighting,
 // costs 1 and burns the Focus.
 #[test]
@@ -2431,8 +2431,8 @@ fn a_canceled_card_still_paid_takes_its_announced_reduction() {
 
 // Not The Shard: announced with superior Thoughts Betrayed and the card
 // canceled by Groundfighting, its cost paid in full and the Shard left
-// unlocked — never locked by a card canceled as played (rules-qa 101.1,
-// 36.1; ANK 20230620).
+// unlocked — never locked by a card canceled as played (spec §1.7.3; ANK
+// 20230620).
 #[test]
 fn a_canceled_card_still_paid_locks_no_shard() {
     let mut e = game(2);
@@ -2780,8 +2780,8 @@ fn waxen_poetica_is_not_aimed_at_a_retainer() {
             if *s == wax && *c == dog)), "{req:?}");
 }
 
-// Baldesar Rossellini on equipment another card plays (rules-qa 41.13,
-// 36.5): Contraband's .44 Magnum costs 1 less.
+// Baldesar Rossellini on equipment another card plays (spec §1.8.2; spec
+// §1.7.3): Contraband's.44 Magnum costs 1 less.
 #[test]
 fn baldesar_reduces_contrabands_equipment() {
     let mut e = game(2);
@@ -2809,9 +2809,9 @@ fn baldesar_reduces_contrabands_equipment() {
 }
 
 // Filchware's Pawn Shop: an equipment its Methuselah cannot pay for is not
-// named (rules-qa 38.5); the pool gone during the action, it fizzles, not
-// equipped, the pool paid as far as it goes: the last of it (rules-qa
-// 117.1).
+// named (TOM 19960130); the pool gone during the action, it fizzles, not
+// equipped, the pool paid as far as it goes: the last of it
+// (ANK 20210124).
 #[test]
 fn filchwares_pawn_shop_fizzles_on_an_unpayable_cost() {
     let mut e = game(3);
@@ -2886,7 +2886,7 @@ fn a_prince_of_a_city_already_held_is_influenced_out_and_contests() {
     }
 }
 
-// Flight is read wherever it was gained (rules-qa 84.37): a Nosferatu's
+// Flight is read wherever it was gained: a Nosferatu's
 // flight bought with Patagia bars the opponent's Earthshock.
 #[test]
 fn patagias_flight_bars_earthshock() {
@@ -2902,8 +2902,8 @@ fn patagias_flight_bars_earthshock() {
     never_offered_until(&mut e, SeatId(0), WindowLabel::MinionPhase, play(0, 0, a));
 }
 
-// Leadership Vacuum: "Only usable when a ready titled vampire ... is burned
-// or sent to torpor": banished, it offers nothing (rules-qa 84.15).
+// Leadership Vacuum: "Only usable when a ready titled vampire... is burned
+// or sent to torpor": banished, it offers nothing (ANK 20211009).
 #[test]
 fn leadership_vacuum_is_not_offered_for_a_banished_vampire() {
     let mut e = game(2);
@@ -2929,7 +2929,7 @@ fn leadership_vacuum_is_not_offered_for_a_banished_vampire() {
 // Leadership Vacuum: "During his or her unlock phase, if he or she controls
 // a ready vampire with a capacity of 8 or more or with a title, burn this
 // card" — read before the pool burn: a titled vampire of theirs, no pool
-// lost (rules-qa 84.15).
+// lost (ANK 20211009).
 #[test]
 fn leadership_vacuum_burns_before_taxing_a_titled_methuselah() {
     let mut e = game(2);
@@ -2946,9 +2946,9 @@ fn leadership_vacuum_burns_before_taxing_a_titled_methuselah() {
     assert_eq!(e.state.seats[1].pool, pool, "no pool burned");
 }
 
-// Angelo is of any circle only for a card requiring Sanguinus (rules-qa
-// 84.5, LSJ 20101013): not for Pavlo's ability, which feeds a Kiev Blood
-// Brother but not Angelo.
+// Angelo is of any circle only for a card requiring Sanguinus (rules-qa 68.1,
+// LSJ 20101013): not for Pavlo's ability, which feeds a Kiev Blood Brother but
+// not Angelo.
 #[test]
 fn angelos_circle_is_not_a_vampire_abilitys() {
     let mut e = game(2);
@@ -2967,7 +2967,7 @@ fn angelos_circle_is_not_a_vampire_abilitys() {
 }
 
 // The `sanguinus` flag of a circle requirement is the card's Sanguinus
-// requirement (rules-qa 84.5): set exactly on cards requiring it, never on
+// requirement (rules-qa 68.1): set exactly on cards requiring it, never on
 // a vampire's ability; the circle readers with no flag on Sanguinus cards
 // only.
 #[test]
@@ -2999,7 +2999,7 @@ fn circle_requirements_read_angelo_only_on_sanguinus_cards() {
     }
 }
 
-// An ally's printed flight is read too (rules-qa 84.37): Earthshock is not
+// An ally's printed flight is read too: Earthshock is not
 // usable against a blocking Herald of Topheth.
 #[test]
 fn herald_of_tophets_flight_bars_earthshock() {
@@ -3046,7 +3046,7 @@ fn dam_the_hearts_river_adds_nothing_to_a_non_damaging_strike() {
 }
 
 // Leadership Vacuum: "burned or sent to torpor" — a blocking prince sent
-// to torpor in combat offers it, X its votes (rules-qa 84.15).
+// to torpor in combat offers it, X its votes (ANK 20211009).
 #[test]
 fn leadership_vacuum_follows_a_titled_vampire_into_torpor() {
     let mut e = game(2);
@@ -3077,7 +3077,7 @@ fn leadership_vacuum_follows_a_titled_vampire_into_torpor() {
     assert_eq!(e.state.cards[card].fixed_x, votes);
 }
 
-// Alvusia (owner, rules-qa 84.4): the bleed to a slave Gargoyle bleeding,
+// Alvusia (owner, ANK 20231124): the bleed to a slave Gargoyle bleeding,
 // after blocks are declined too; the strength to a slave Gargoyle of yours
 // at any moment of an action, a blocking one in combat included.
 #[test]

@@ -594,7 +594,7 @@ pub static UMBROUS_CLUTCH: CardDef = CardDef {
 /// "[pre] Ⓓ Bleed with +1 bleed. Titled vampires cannot block this action.
 /// [PRE] As above, and the target Methuselah locks a ready unlocked minion
 /// they control." (2 blood.) The minion is named as the card is played
-/// (rules-qa 31.2).
+/// (spec §3.7.1).
 pub static PROPAGANDA: CardDef = CardDef {
     name: "Propaganda",
     modes: &[
@@ -720,7 +720,7 @@ pub static PHANTASMAGORIA: CardDef = CardDef {
 /// (shuffle afterward), hand, and/or ash heap for a Discipline master card
 /// and put it on this new vampire." (1 blood; Ministry, the Followers of
 /// Set's V5 name.) No sect printed: its sire's, the acting vampire's
-/// (rules-qa 32.6). It is no vampire in the ash heap (LSJ 20020115); moved
+/// (spec §5.9). It is no vampire in the ash heap (LSJ 20020115); moved
 /// to the uncontrolled region, it stays a vampire (RTR 19990712).
 pub static WATERS_OF_DUAT: CardDef = CardDef {
     name: "Waters of Duat",
@@ -789,8 +789,8 @@ pub static SPLIT_THE_VEIL: CardDef = CardDef {
 /// "+1 stealth hunt action. Remove an ally in any Methuselah's ash heap from
 /// the game to gain 3 blood or to gain 2 blood and unlock." (Hecata.) The
 /// two gains are two modes; the ally is named as the card is played
-/// (rules-qa 32.12). A vampire that must hunt may hunt with it (rules-qa
-/// 32.13).
+/// (spec §3.1.1). A vampire that must hunt may hunt with it
+/// (spec §3.7.2).
 /// Undirected, whoever's ash heap (LSJ 20010627, ANK 20180202); not
 /// playable with no ally in any ash heap (ANK 20200420-3); a minion's one
 /// special hunt a turn (NRA).
@@ -909,7 +909,7 @@ pub static OPEN_WAR: CardDef = CardDef {
 /// (PIB 20150216), one already attempting (ANK 20181122-2); not one that
 /// cannot attempt to block the action (LSJ 20010714-2), the prey, predator
 /// and target restrictions kept (ANK 20180623); the attempt stands if the
-/// unlock leaves the action without a target (LSJ 20090514). Rules-qa 52.8.
+/// unlock leaves the action without a target (LSJ 20090514). ANK 20181122-2.
 pub static UNDER_SIEGE: CardDef = CardDef {
     name: "Under Siege",
     modes: &[action_at(
@@ -952,7 +952,7 @@ pub static UNDER_SIEGE: CardDef = CardDef {
 /// "Ⓓ Enter combat with a vampire; at the end of that combat, if the
 /// opposing vampire is not ready, you can put this card on this acting
 /// vampire. This vampire gets +1 bleed. A vampire can have only one Pillars
-/// Fall." (Path of Caine.) Put whenever it can be (rules-qa 54.3).
+/// Fall." (Path of Caine.) Put whenever it can be (rules-qa 47.1).
 pub static PILLARS_FALL: CardDef = CardDef {
     name: "Pillars Fall",
     modes: &[action_at(
@@ -984,7 +984,7 @@ pub static PILLARS_FALL: CardDef = CardDef {
 /// game to gain 2 blood or to add 2 life to a zombie ally you control. [OBL]
 /// or [THA] As above, but for 3 blood or life." (Path of Death and the
 /// Soul.) Each version splits in two (`lines`), for blood or for a
-/// zombie ally's life; the ally named as it is played (rules-qa 32.12).
+/// zombie ally's life; the ally named as it is played (spec §3.1.1).
 pub static PUTRESCENT_SUSTENANCE: CardDef = CardDef {
     name: "Putrescent Sustenance",
     lines: &[0, 0, 1, 1],
@@ -1351,7 +1351,7 @@ pub static OPPUGNANT_NIGHT: CardDef = CardDef {
 /// Brother in your uncontrolled region of the same circle as the acting
 /// vampire." [LSJ 20050927] [ANK 20211113]: New Blood (or Angelo) may add
 /// it to one uncontrolled Blood Brother with no circle designation, a
-/// circle of one (rules-qa 68.7).
+/// circle of one (LSJ 20050927).
 pub static UNWHOLESOME_BOND: CardDef = CardDef {
     name: "Unwholesome Bond",
     // [SAN]: the circle's, or New Blood's circle of one.
@@ -1397,7 +1397,7 @@ pub static UNWHOLESOME_BOND: CardDef = CardDef {
 /// of the chosen Discipline. The vampire's capacity increases by 1: the
 /// vampire is one generation older. Cannot be placed on a vampire with the
 /// superior version of the Discipline." The Discipline chosen as it is
-/// played, after its target (rules-qa 68.8); any Methuselah's vampire.
+/// played, after its target (spec §3.1.1); any Methuselah's vampire.
 pub static SANGUINE_INSTRUCTION: CardDef = CardDef {
     name: "Sanguine Instruction",
     modes: &[ModeDef {
@@ -1425,8 +1425,8 @@ pub static SANGUINE_INSTRUCTION: CardDef = CardDef {
 };
 
 /// "[pot] Ⓓ Burn any location. If you control the location, this is a +1
-/// stealth action." One's own location: no Methuselah directed at (rules-qa
-/// 17.1).
+/// stealth action." One's own location: no Methuselah directed at
+/// (spec §3.9).
 pub static RAMPAGE: CardDef = CardDef {
     name: "Rampage",
     modes: &[action_at(
@@ -1666,16 +1666,15 @@ pub static THE_STATUS_PERFECTUS: CardDef = CardDef {
     ..CARD
 };
 
-/// "[ani] Ⓓ Enter combat with any vampire, with an optional maneuver in
-/// that combat. [ANI] Choose a ready vampire controlled by your predator
-/// and another controlled by your prey (not usable when only one other
-/// Methuselah is in the game). The chosen vampires enter combat. If only
-/// one is ready at the end of that combat, he or she gains 4 blood."
-/// [ANI]: both vampires its targets, the action directed at both and their
-/// controllers (rules-qa 71.21) — the prey's the play's
-/// target, the predator's its terms' pick; the prey's goes first in that
-/// combat (LSJ 20070319); either one no longer ready as it resolves, no
-/// combat.
+/// "[ani] Ⓓ Enter combat with any vampire, with an optional maneuver in that
+/// combat. [ANI] Choose a ready vampire controlled by your predator and
+/// another controlled by your prey (not usable when only one other Methuselah
+/// is in the game). The chosen vampires enter combat. If only one is ready at
+/// the end of that combat, he or she gains 4 blood." [ANI]: both vampires its
+/// targets, the action directed at both and their controllers (spec §3.1.4) —
+/// the prey's the play's target, the predator's its terms' pick; the prey's
+/// goes first in that combat (LSJ 20070319); either one no longer ready as it
+/// resolves, no combat.
 pub static TAUNT_THE_CAGED_BEAST: CardDef = CardDef {
     name: "Taunt the Caged Beast",
     modes: &[
@@ -1772,8 +1771,7 @@ pub static SUMMON_HISTORY: CardDef = CardDef {
 
 /// "+1 stealth action. Requires a Black Hand vampire. Draw 1 card from your
 /// crypt and reveal it. Add 1 blood from the blood bank to it if it is a
-/// Black Hand vampire." From an empty crypt, nothing drawn (LSJ 20060620;
-/// rules-qa 77.35).
+/// Black Hand vampire." From an empty crypt, nothing drawn (LSJ 20060620).
 pub static RECRUITMENT_EXERCISE: CardDef = CardDef {
     name: "Recruitment Exercise",
     modes: &[action_at(
@@ -1792,8 +1790,8 @@ pub static RECRUITMENT_EXERCISE: CardDef = CardDef {
 /// play. Your prey burns 1 pool after resolution of each action during
 /// which you have burned corruption counters. Methuselahs can burn a
 /// vampire they control with any corruption counters during their unlock
-/// phase to burn this card." Counters you burned, whoever's (owner,
-/// rules-qa 77.28); any Methuselah's unlock, any vampire of theirs bearing
+/// phase to burn this card." Counters you burned, whoever's (owner);
+/// any Methuselah's unlock, any vampire of theirs bearing
 /// anyone's counters.
 pub static RISE_OF_THE_FALLEN: CardDef = CardDef {
     name: "Rise of the Fallen",
@@ -1835,7 +1833,7 @@ pub static RISE_OF_THE_FALLEN: CardDef = CardDef {
 /// Seraph. This ready Seraph may lock this card to unlock another Black
 /// Hand vampire. A minion may have only one Tattoo Signal." Any
 /// Methuselah's Black Hand vampire (D11); its burn option open while no
-/// ready Seraph is controlled (LSJ 20091203, LSJ 20070410; rules-qa 33.8).
+/// ready Seraph is controlled (LSJ 20091203, LSJ 20070410; ANK 20240610).
 pub static TATTOO_SIGNAL: CardDef = CardDef {
     name: "Tattoo Signal",
     modes: &[action_at(
@@ -1953,7 +1951,7 @@ pub static NIGHT_MOVES: CardDef = CardDef {
 /// gets an optional maneuver each combat. Once each combat, this vampire
 /// may burn 1 blood to gain flight [FLIGHT] for the remainder of the round.
 /// A vampire may have only 1 Patagia card." In its vampire's own combat
-/// (ANK 20221021); the flight read as any (Earthshock, rules-qa 84.37).
+/// (ANK 20221021); the flight read as any (Earthshock).
 pub static PATAGIA: CardDef = CardDef {
     name: "Patagia: Flaps Allowing Limited Flight",
     modes: &[action_at(
@@ -2065,7 +2063,7 @@ pub static SMASH_AND_GRAB: CardDef = CardDef {
 /// "+3 stealth action. Ⓓ Look at each Methuselah's hand and discard a card
 /// of your choice from among all those hands (including your own hand)."
 /// The replacement unseen (PIB 20121031); directed at every other
-/// Methuselah, each hand a target (rules-qa 17.2, 20.1).
+/// Methuselah, each hand a target (spec §3.1.4; rules-qa 20.1).
 pub static VATICINATION: CardDef = CardDef {
     name: "Vaticination",
     modes: &[action_at(
@@ -2140,7 +2138,7 @@ pub static NOSFERATU_BESTIAL: CardDef = CardDef {
 /// one path." (True Brujah.) Not on a vampire with a printed path nor one
 /// with this card already; frenzy cards barred in or out of combat, one
 /// already used staying (no cancel printed); a Presence combo card barred
-/// (played using it, rules-qa 38.4).
+/// (played using it, spec §1.12.2).
 pub static THE_PATH_OF_THE_SCORCHED_HEART: CardDef = CardDef {
     name: "Path of the Scorched Heart, The",
     modes: &[action_at(
@@ -2218,7 +2216,7 @@ pub static PUBLIC_ENEMY: CardDef = CardDef {
 /// effect (ANK 20210124); the cards on it burned (LSJ 20100302-2); the
 /// card leaving play burns its vampire (LSJ 20021128); the second action
 /// one to put a vampire in play, a sterile vampire barred (LSJ 20011212),
-/// only while "this Gargoyle" is in play (read live, rules-qa 84.9), its
+/// only while "this Gargoyle" is in play (read live, ANK 20210124), its
 /// Gargoyle not unique (LSJ 20100221) and a slave (`RECRUITED_SLAVE`).
 pub static RAW_RECRUIT: CardDef = CardDef {
     name: "Raw Recruit",
@@ -2678,7 +2676,7 @@ pub static PRAETORIAN_BACKER: CardDef = CardDef {
 /// "Requires an Anarch. [dom] Ⓓ Burn half the blood rounded down on a crypt
 /// card in your prey's uncontrolled region. [obf] +1 stealth action. Ⓓ Burn a
 /// location. [vic] Ⓓ Burn 4 blood from a ready titled non-Anarch vampire."
-/// (2 blood.) The crypt card chosen as played (D1; rules-qa 130.1).
+/// (2 blood.) The crypt card chosen as played (D1; LSJ 20040728).
 pub static THE_WORLDS_A_CANVAS: CardDef = CardDef {
     name: "World's a Canvas, The",
     modes: &[
@@ -2788,14 +2786,13 @@ pub static SKULLDUGGERY: CardDef = CardDef {
     ..CARD
 };
 
-/// "+1 stealth action. Requires an Anarch. [aus] Ⓓ Burn an equipment. [qui]
-/// Ⓓ Burn 1 blood from an unlocked vampire and lock them. [ser] Ⓓ Steal 1
-/// blood from a ready vampire." [aus] directed at the equipment's
-/// controller (LSJ 20090324); [qui] and [ser] at a vampire with no blood too
-/// (RTR 20010711), [qui] fizzling at a target locked by then (ANK 20210124,
-/// LSJ 20070411, LSJ 20090514). One's own equipment or vampire too,
-/// undirected (D12, rules-qa 20.1, 89.9; a blood steal, 71.13), never the
-/// actor itself.
+/// "+1 stealth action. Requires an Anarch. [aus] Ⓓ Burn an equipment. [qui] Ⓓ
+/// Burn 1 blood from an unlocked vampire and lock them. [ser] Ⓓ Steal 1 blood
+/// from a ready vampire." [aus] directed at the equipment's controller (LSJ
+/// 20090324); [qui] and [ser] at a vampire with no blood too (RTR 20010711),
+/// [qui] fizzling at a target locked by then (ANK 20210124, LSJ 20070411, LSJ
+/// 20090514). One's own equipment or vampire too, undirected (D12, LSJ
+/// 20090324; rules-qa 20.1; blood steals allowed), never the actor itself.
 pub static PRINCIPIA_DISCORDIA: CardDef = CardDef {
     name: "Principia Discordia",
     modes: &[
@@ -2857,7 +2854,7 @@ pub static PRINCIPIA_DISCORDIA: CardDef = CardDef {
 /// can burn those counters to steal the target vampire." [chi] needs an
 /// equipment to take (RTR 19980928); [dom]'s blood no cost, unaffordable
 /// barring it (ANK 20210226). [ser] on one's own vampire too, undirected
-/// and never a steal (D12, rules-qa 20.1, 90.4).
+/// and never a steal (D12, spec §6.3; rules-qa 20.1).
 pub static REFORMATION: CardDef = CardDef {
     name: "Reformation",
     modes: &[
@@ -3020,7 +3017,7 @@ pub static SLEEP_OF_REASON: CardDef = CardDef {
 /// action gets +1 bleed against the controller of any vampire who has
 /// successfully hunted since your last turn." A hunt gaining no blood (a
 /// diseased hunter) is not successful (LSJ 20050720-2), one at capacity is
-/// (rules-qa 89.1, 89.26); since your last turn: from its end, this turn
+/// (rules-qa 89.1); since your last turn: from its end, this turn
 /// included (LSJ 20020429). [qui] at one's own vampire too, undirected (D12,
 /// rules-qa 20.1).
 pub static SONGS_OF_THE_DISTANT_VITAE: CardDef = CardDef {
@@ -3416,7 +3413,7 @@ pub static SHATTER_THE_GATE: CardDef = CardDef {
 /// of up to two minions controlled by a single Methuselah. [MEL] As [mel]
 /// above, but for 3 unpreventable damage each." (1 blood.) [mel]: the
 /// second copy in hand to play it (LSJ 20100208-2), discarded as it
-/// resolves (rules-qa 59.1); the minions chosen as played, targeted (LSJ
+/// resolves (spec §3.1.1); the minions chosen as played, targeted (LSJ
 /// 20031010).
 pub static SHATTERING_CRESCENDO: CardDef = CardDef {
     name: "Shattering Crescendo",
@@ -3566,7 +3563,7 @@ pub static VISIONQUEST: CardDef = CardDef {
 /// Diablerize a vampire in torpor. Vampires cannot cast votes or ballots in
 /// favor of the blood hunt unless they are Baali, Tremere or Tremere
 /// antitribu." [val]: no blood paid (ANK 20181017), a rescue to every
-/// rescue reader (owner, rules-qa 124.204), out of torpor by then it
+/// rescue reader (owner, rules-qa 131.2), out of torpor by then it
 /// fizzles (ANK 20210124); [VAL]: every Methuselah's vampires.
 pub static WARDING_THE_BEAST: CardDef = CardDef {
     name: "Warding the Beast",
@@ -3961,8 +3958,8 @@ pub static THE_SUMMONING: CardDef = CardDef {
 /// prince. This primogen can burn this card when a prince enters torpor to
 /// receive (and contest) the same title as that prince. A vampire can have
 /// only 1 Will of the Council." As a prince for that card only, no prince's
-/// votes (LSJ 20101013, rules-qa 59.14); "this primogen": the bearer
-/// still a primogen for each ability (rules-digest D31; rules-qa 9.1, 70.20).
+/// votes (LSJ 20101013, ANK 20250410); "this primogen": the bearer
+/// still a primogen for each ability (rules-digest D31; ANK 20180719-3).
 pub static WILL_OF_THE_COUNCIL: CardDef = CardDef {
     name: "Will of the Council",
     modes: &[action_at(
@@ -4682,7 +4679,7 @@ pub static SPELL_OF_LIFE: CardDef = CardDef {
 
 /// "+1 stealth action. Unlock a younger Toreador antitribu and this acting
 /// vampire. You may play only one Patronage per turn." (1 pool; Toreador
-/// antitribu.) Any Methuselah's, in torpor too (rules-qa 121.48).
+/// antitribu.) Any Methuselah's, in torpor too (spec §5.2.3).
 pub static PATRONAGE: CardDef = CardDef {
     name: "Patronage",
     modes: &[action_at(
@@ -4955,7 +4952,7 @@ pub static SHADOW_OF_THE_BEAST: CardDef = CardDef {
 /// Choose a card by name. Search your library for a copy of the chosen
 /// card, reveal it and move it to your hand (shuffle and discard down
 /// afterward)." (X blood; Malkavian antitribu.) The name any library
-/// card's, chosen as declared (rules-qa 121.121); X read as the cost is
+/// card's, chosen as declared; X read as the cost is
 /// paid, this copy not yet in the ash heap.
 pub static SIBYLS_TONGUE: CardDef = CardDef {
     name: "Sibyl's Tongue",
@@ -5059,7 +5056,7 @@ pub static TOTAL_INSANITY: CardDef = CardDef {
 /// Ⓓ Put this card on a vampire who is not an archbishop, priscus, cardinal
 /// or regent. Any vampire may enter combat with that vampire as a +1
 /// stealth Ⓓ action." Any Methuselah's vampire but its controller's
-/// (rules-qa 17.3, 52.6).
+/// (spec §3.7.5).
 pub static WAR_PARTY: CardDef = CardDef {
     name: "War Party",
     modes: &[action_at(
@@ -5180,7 +5177,7 @@ pub static RAYZEELS_SONG: CardDef = CardDef {
 /// "+1 stealth action. [for] This vampire gains 2 blood. [val] Rescue a
 /// vampire from torpor. [VAL] As [val] above, and the rescued vampire gains
 /// 1 blood." No rulebook rescue: no blood paid for it (ANK 20181017); a
-/// rescue to every rescue reader (owner, rules-qa 124.204).
+/// rescue to every rescue reader (owner, rules-qa 131.2).
 pub static SENSE_VITALITY: CardDef = CardDef {
     name: "Sense Vitality",
     modes: &[
@@ -6103,8 +6100,8 @@ pub static PURIFICATION: CardDef = CardDef {
 /// "+1 stealth action. If this action succeeds, put this card on the acting
 /// Gangrel. This vampire gets +1 strength. A vampire may have only one
 /// Ritual Challenge card." (1 blood; Gangrel.) Put on after the play: a
-/// Gangrel with one still plays it, the second to the ash heap (rules-qa
-/// 99.2, D14).
+/// Gangrel with one still plays it, the second to the ash heap
+/// (spec §1.1.3, D14).
 pub static RITUAL_CHALLENGE: CardDef = CardDef {
     name: "Ritual Challenge",
     modes: &[action_at(
@@ -6314,7 +6311,7 @@ const NAME_FORGOTTEN_TARGET: Option<TargetSpec> = target(
 /// crypts, uncontrolled regions and ash heaps from the game as well
 /// (shuffle all crypts afterward). [THA] As above, but this action is at +1
 /// stealth." Every copy found (LSJ 20050611). A burn replacement: a
-/// diablerie of its vampire is unsuccessful (rules-qa 121.20).
+/// diablerie of its vampire is unsuccessful (LSJ 20100228).
 pub static THE_NAME_FORGOTTEN: CardDef = CardDef {
     name: "Name Forgotten, The",
     modes: &[
@@ -6541,7 +6538,7 @@ pub static OF_NOBLE_BLOOD: CardDef = CardDef {
 
 /// "+1 stealth action. [aus] Unlock a younger vampire or an ally. [AUS]
 /// Unlock a vampire." Another's minion directed (D12); [AUS] the acting
-/// vampire itself too (rules-qa 121.10's reading).
+/// vampire itself too (ANK 20180111's reading).
 pub static PRECOGNIZANT_MOBILITY: CardDef = CardDef {
     name: "Precognizant Mobility",
     modes: &[
@@ -6671,8 +6668,8 @@ pub static REUNION_KAMUT: CardDef = CardDef {
 /// this vampire is acting or in combat, cards that require Animalism cost
 /// other vampires an additional blood, and animal retainers employed by
 /// other minions lose their abilities. A vampire can have only one
-/// Trainer." Played using Animalism (rules-qa 38.4); any other minion's
-/// retainers, still retainers (rules-qa 49.3); not while only attempting
+/// Trainer." Played using Animalism (spec §1.12.2); any other minion's
+/// retainers, still retainers (spec §5.6); not while only attempting
 /// to block.
 pub static TRAINER: CardDef = CardDef {
     name: "Trainer",
@@ -6745,7 +6742,7 @@ static PORTRAIT_BANDS: CryptBands = CryptBands {
 /// Dominate [dom], Obeah [obe] or Serpentis [ser], this vampire can burn 1
 /// blood. If they do so, that card has no effect on them. [FOR] As above,
 /// and unlock this vampire after putting this card in play." Action cards
-/// of every type (rules-qa 60.4); offered on any such play (LSJ 20031125), a
+/// of every type (spec §1.4); offered on any such play (LSJ 20031125), a
 /// retainer played by another minion (Hatch the Viper) too; its effects on the
 /// vampire only, combat ending not one (LSJ 20040729), a card meant to go on it
 /// falls off; Form of Corruption put in play too (LSJ 20031223); no "during":
@@ -6779,7 +6776,7 @@ pub static RESILIENT_MIND: CardDef = CardDef {
         &[
             Requirement::HostBloodAtLeast(1),
             Requirement::PlayedByOtherMinion,
-            // Every action card type (rules-qa 60.4).
+            // Every action card type (spec §1.4).
             Requirement::AnyOf(&[
                 &[Requirement::PlayedCardType(CardType::Action)],
                 &[Requirement::PlayedCardType(CardType::PoliticalAction)],
@@ -7266,7 +7263,7 @@ pub static THRONES_CRUMBLE: CardDef = CardDef {
 
 /// "+1 stealth action. [chi] Move 1 blood from an uncontrolled minion in
 /// your prey's uncontrolled region to your pool or to a vampire in your
-/// uncontrolled region." (1 blood.) Directed at the prey (rules-qa 17.2);
+/// uncontrolled region." (1 blood.) Directed at the prey (spec §3.1.4);
 /// the card and the destination named as played (D1).
 pub static THE_TRICK_OF_THE_DANYA: CardDef = CardDef {
     name: "Trick of the Danya, The",
@@ -7302,7 +7299,7 @@ pub static THE_TRICK_OF_THE_DANYA: CardDef = CardDef {
 
 /// "+1 stealth action. Burn a contract on a minion you control." Directed
 /// only at another Methuselah controlling the contract (Threading the Path
-/// of Orpheus, rules-qa 113.149).
+/// of Orpheus).
 pub static VIOLATION_OF_TRUST: CardDef = CardDef {
     name: "Violation of Trust",
     modes: &[action_at(
@@ -7395,7 +7392,7 @@ const PREY_RETAINER: Option<TargetSpec> = target(
 
 /// "[nec] Ⓓ Burn an ally or retainer controlled by your prey. [NEC] As
 /// above, with +1 stealth." (1 blood.) A card become a retainer is one
-/// (rules-qa 121.143); the prey read as it resolves (124.42).
+/// (LSJ 20010627); the prey read as it resolves (124.42).
 pub static RELEASE_OF_THE_SHACKLED_SOUL: CardDef = CardDef {
     name: "Release of the Shackled Soul",
     lines: &[0, 0, 1, 1],

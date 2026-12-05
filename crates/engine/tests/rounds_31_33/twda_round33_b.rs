@@ -1027,7 +1027,7 @@ fn blood_bond_is_not_circumvented_by_eagles_sight() {
 /// Gangrel. This vampire gets +1 strength. A vampire may have only one
 /// Ritual Challenge card." The card on A itself; put on after the play, the
 /// second copy still played by A, to the ash heap, A's strength +1 only
-/// (rules-qa 99.2, D14).
+/// (spec §1.1.3, D14).
 #[test]
 fn ritual_challenge_gives_its_gangrel_a_strength() {
     let (mut e, [a, ..]) = four(|c| c.clan == "Gangrel");
@@ -2721,7 +2721,7 @@ fn phillipe_rigaud_must_diablerize_an_older_torpid_vampire() {
 }
 
 /// Phillipe Rigaud's due beside another vampire's hunt: both in its
-/// player's order (rules-qa 17.2), his diablerie offered with the hunt.
+/// player's order (spec §3.1.4), his diablerie offered with the hunt.
 #[test]
 fn phillipe_rigaud_diablerie_is_due_beside_a_hunt() {
     use zvtes::decision::ActionKind::{Diablerie, Hunt};
@@ -3418,7 +3418,7 @@ fn carmine_gives_wraiths_an_extra_life() {
 }
 
 /// Carmine Giovanni: wraiths "come into play with 1 additional life": their
-/// starting life, fixed as they enter (rules-qa 124.147; advanced rules
+/// starting life, fixed as they enter (TOM 19960130; advanced rules
 /// §5.5.2: "later change does not move it"). Renewed Vigor [obe] ("Add
 /// enough life to an ally or retainer to reach their starting life") on a
 /// Nar-Sheptha: employed with Carmine in play, down to 1, Carmine burned
@@ -3919,7 +3919,7 @@ fn sonja_blue_gains_four_pool_influenced_out() {
 /// Hermana Hambrienta: "When moved to the ready region in your influence
 /// phase, this vampire burns 2 blood or is burned." Brought out by Undue
 /// Influence [qui] in the minion phase: no burn asked [RTR 20080809]
-/// (rules-qa 68.3).
+/// (LSJ 20051126).
 #[test]
 fn hermana_brought_out_in_the_minion_phase_burns_nothing() {
     let menor = crypt_card("Hermana Hambrienta Menor");
@@ -4148,7 +4148,7 @@ fn backflip_is_played_by_an_ally() {
 /// cards of that discipline (eg. for cycling)." [LSJ 20050628]. A [for]
 /// card played through Shared Strength still requires Fortitude ("When
 /// played, a multi-Disciplines card counts as requiring the Discipline(s)
-/// being used", LSJ 20011204-3; rules-qa 38.4). Seat 1's Y lends X [for]:
+/// being used", LSJ 20011204-3; spec §1.12.2). Seat 1's Y lends X [for]:
 /// against A's Dead Hand [nec], X's Soak is offered; against [NEC], never.
 #[test]
 fn dead_hand_superior_bars_a_fortitude_card_lent_by_shared_strength() {
@@ -4577,7 +4577,7 @@ fn consignment_to_duat_drains_an_ally_to_its_burn() {
 // ---- Covenant of Blood ------------------------------------------------------
 
 /// Covenant of Blood: "enter combat with any Camarilla vampire controlled
-/// by another Methuselah": a ready one (rules-qa 85.6: a torpid vampire is
+/// by another Methuselah": a ready one (ANK 20210124: a torpid vampire is
 /// no combat target). Torpid X never offered, ready Y is.
 #[test]
 fn covenant_of_blood_offers_no_torpid_target() {
@@ -4610,7 +4610,7 @@ fn covenant_of_blood_offers_no_torpid_target() {
 /// and ballots of the chosen vampire": its chosen vampire burned, the burn
 /// still offered, burning the card for nothing (round 35: the burn the
 /// cost, as Baleful Doll's, LSJ 20011105 "The target need only exist when
-/// the card is played"; rules-qa 125.67 corrected).
+/// the card is played"; RTR 19991001 corrected).
 #[test]
 fn distant_friend_burns_for_nothing_once_its_vampire_is_gone() {
     let (mut e, [a, _, x, y]) = four(|c| c.sect == Some(zvtes::crypt::Sect::Camarilla));
@@ -4721,7 +4721,7 @@ fn inquisition_picks_a_torpid_bishop_and_spares_one_no_longer_a_bishop() {
 // ---- Lifeless Tongues -------------------------------------------------------
 
 /// Lifeless Tongues: "Actions targeting an ash heap are undirected"
-/// (rules-qa 17.2; Ⓓ indicative, 20.1). Four seats: a vampire of seat 2's
+/// (spec §3.1.4; Ⓓ indicative, 20.1). Four seats: a vampire of seat 2's
 /// ash heap (neither prey nor predator): seat 2's Z never offered a block;
 /// the card in play under seat 2's control.
 #[test]
@@ -4740,8 +4740,8 @@ fn lifeless_tongues_is_undirected() {
 // ---- The Name Forgotten -----------------------------------------------------
 
 /// The Name Forgotten on a torpid vampire X diablerized by A: its burn is
-/// replaced (removed instead), so the diablerie is unsuccessful (rules-qa
-/// 121.20: "the diablerist gets nothing, no blood hunt"): X removed, A's
+/// replaced (removed instead), so the diablerie is unsuccessful
+/// (LSJ 20100228: "the diablerist gets nothing, no blood hunt"): X removed, A's
 /// blood unchanged, no diablerie recorded, A still in play.
 #[test]
 fn the_name_forgotten_makes_a_diablerie_unsuccessful() {
@@ -5449,7 +5449,7 @@ fn roxanne_targets_a_ready_small_vampire_still_small_at_resolution() {
 // ---- Sabine Lafitte -----------------------------------------------------------
 
 /// Sabine Lafitte: "move 1 blood from Sabine to any controlled Tremere": to
-/// a Tremere at capacity, the excess drains (rules-qa 41.8): Sabine 1 less,
+/// a Tremere at capacity, the excess drains: Sabine 1 less,
 /// the Tremere still at its capacity.
 #[test]
 fn sabine_lafitte_blood_above_capacity_drains() {
@@ -5578,7 +5578,7 @@ fn sonja_blue_descending_into_darkness_is_removed() {
 }
 
 /// Sonja Blue in VEKN's two-player variant (`Format::TwoPlayer`): a
-/// contested crypt card stays in play (rules-digest §18.5, rules-qa 91.2),
+/// contested crypt card stays in play (rules-digest §18.5, rules-qa 91.1),
 /// so she does not leave: seat 0 influences a copy of seat 1's Sonja; both
 /// in play, none removed.
 #[test]

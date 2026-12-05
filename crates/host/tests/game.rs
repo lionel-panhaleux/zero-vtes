@@ -1411,7 +1411,7 @@ fn a_pass_in_a_window_gone_is_read_past_and_a_window_newly_asked_stops() {
 }
 
 /// A Pass recorded by a seat a later engine elides there, its other
-/// options since refused (a second Wall of Filth before rules-qa 99.1), is
+/// options since refused (a second Wall of Filth before spec §1.1.3), is
 /// read past; the same Pass by a seat it did not elide stops the record.
 #[test]
 fn a_pass_by_a_seat_now_elided_is_read_past() {

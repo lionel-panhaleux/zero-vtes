@@ -1,5 +1,5 @@
 //! Referendums (rulebook "The Referendum", "The Blood Hunt"): terms
-//! (rules-qa 3.5), polling (DESIGN §4.2; rules-qa 1.1), tally. Context lives
+//! (spec §3.1.1), polling (DESIGN §4.2; spec §3.7.6), tally. Context lives
 //! on the engine so as-played stack plays can mutate it.
 
 use crate::actions::Outcome;
@@ -36,11 +36,11 @@ pub enum RefStep {
     Shortfall {
         points: u8,
     },
-    /// Passed: seats in `terms.pending` choose in order (rules-qa 49.1).
+    /// Passed: seats in `terms.pending` choose in order (spec §3.7.6).
     Choose,
 }
 
-/// Atomic vote source (rules-qa 1.1): all votes go one way; Methuselah
+/// Atomic vote source (spec §3.7.6): all votes go one way; Methuselah
 /// ballots are independent.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Source {
@@ -63,7 +63,7 @@ pub enum Source {
 }
 
 /// Iterative pool-for-votes round: stops after all live seats pass in a
-/// row (RTR 19960530; rules-qa 51.5 superseded).
+/// row (RTR 19960530 superseded).
 #[derive(Clone, Debug)]
 pub struct Pressure {
     /// Caller gets `own` votes per pool; others get `per`.
@@ -104,7 +104,7 @@ impl VoteRecord {
 }
 
 /// Per-count vote source re-evaluated live through polling and tally
-/// (owner 2026-11-19, overturning rules-qa 124.27).
+/// (owner 2026-11-19, overturning).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LiveCount {
     ReadySect(SeatId, crate::crypt::Sect),
@@ -200,7 +200,7 @@ pub struct ReferendumCtx {
     pub pressure: Option<Pressure>,
     /// Skips polling with zero margin (LSJ 19980107).
     pub auto_pass: bool,
-    /// Pre-vote window for "before any votes" effects (rules-qa 64.12).
+    /// Pre-vote window for "before any votes" effects (spec §3.7.6).
     pub pre_vote: Option<OrderedWindow>,
     pub forced_fail: bool,
     pub corrupted_barred: bool,
@@ -220,7 +220,7 @@ pub struct ReferendumCtx {
     pub terms: TermsState,
     pub canceled: bool,
     /// Term had no legal choice: action fizzles with no referendum
-    /// (rules-qa 43.1).
+    /// (LSJ 20100129).
     pub fizzled: bool,
     pub abilities_used: Vec<(cards::AbilitySource, u8)>,
     pub user_uses: Vec<(cards::AbilitySource, u8, MinionId)>,
@@ -394,8 +394,7 @@ impl ReferendumCtx {
                     crate::crypt::Title::None | crate::crypt::Title::Priscus
                 ),
         );
-        // Non-Anarch title penalty nets against later votes (ANK 20251125;
-        // rules-qa 90.3).
+        // Non-Anarch title penalty nets against later votes (ANK 20251125).
         let title = st.title_of(m);
         let penalty = i32::from(
             self.def.is_some_and(|d| d.non_anarch_titles_minus)
@@ -610,7 +609,7 @@ impl ReferendumCtx {
     }
 
     /// Tally standing `(for, against)` including prisci 3-vote block
-    /// (rulebook "The Prisci Block"; rules-qa 52.9) and live multipliers.
+    /// (rulebook "The Prisci Block"; spec §3.7.6.1) and live multipliers.
     pub fn tally(&self, st: &crate::state::GameState) -> (u32, u32) {
         let doubles = |s: SeatId| {
             st.minions_of(s).any(|m| {
@@ -758,7 +757,7 @@ fn feasible_points(
 }
 
 impl Engine {
-    /// True if first term has no legal choice (rules-qa 43.1).
+    /// True if first term has no legal choice (LSJ 20100129).
     pub(crate) fn terms_unchoosable(&self, caller: SeatId, def: &'static ReferendumDef) -> bool {
         if def.terms.is_empty() {
             return false;
@@ -1035,7 +1034,7 @@ impl Engine {
                     }
                     return;
                 }
-                // No point to allocate: X = 0 (rules-qa 39.1).
+                // No point to allocate: X = 0 (LSJ 20030502).
                 Some(Term::AllocatePerChosenWithCards { .. }) if ctx.terms.minions.is_empty() => {}
                 Some(_) => {
                     self.begin_term(ctx);
@@ -1045,7 +1044,7 @@ impl Engine {
         }
     }
 
-    /// Set up current term; fizzle action if no choice exists (rules-qa 43.1).
+    /// Set up current term; fizzle action if no choice exists (LSJ 20100129).
     fn begin_term(&self, ctx: &mut ReferendumCtx) {
         self.set_up_term(ctx);
         if self.terms_step_request(ctx).options.is_empty() {
@@ -1592,7 +1591,7 @@ impl Engine {
             }
             _ => unreachable!("illegal pressure choice {choice:?}"),
         }
-        // Action ends if acting Methuselah burns last pool (rules-qa 51.5).
+        // Action ends if acting Methuselah burns last pool (RTR 19960530).
         if self
             .action
             .as_ref()
@@ -1666,7 +1665,7 @@ impl Engine {
             options.push(Choice::CastGrantedVotes { favor: false });
         }
         // One political-action-card vote per Methuselah (rulebook "Gaining
-        // Votes"); the calling card is the acting one's (rules-qa 5.4, 46.2).
+        // Votes"); the calling card is the acting one's (spec §3.7.6).
         if !ctx.card_voted.contains(&seat) {
             // No calling-card vote unless played directly (LSJ 20080219).
             let card_called = self.action.as_ref().is_some_and(|a| {
@@ -2037,8 +2036,8 @@ impl Engine {
             }
             Choice::CastEdge { favor } => {
                 post = PollingPost::EdgeBurned(seat);
-                // Vote bonus after Edge burn joins existing casts (rules-qa
-                // 74.8, 5.1).
+                // Vote bonus after Edge burn joins existing casts
+                // (spec §3.7.6.3; spec §3.7.6).
                 if !ctx.edge_burned() {
                     for r in ctx.records.iter_mut().filter(|r| !r.canceled) {
                         if let Source::Vampire(m) = r.source {
@@ -2198,7 +2197,7 @@ impl Engine {
             return;
         }
         if ctx.fizzled {
-            // Not held: no rider keyed to result fires (rules-qa 43.1).
+            // Not held: no rider keyed to result fires (LSJ 20100129).
             self.referendum = Some(ctx);
             self.abort_referendum();
             self.after_referendum(false);
@@ -2311,8 +2310,7 @@ impl Engine {
                     self.damage_out_of_combat(m, n, false);
                 }
             }
-            // Acting sect read at resolution (D13); offers 0..=blood
-            // (rules-qa 124.267).
+            // Acting sect read at resolution (D13); offers 0..=blood.
             if let Some(acting) = self.action.as_ref().map(|a| a.acting) {
                 for &(seat, to, up_to, sect) in &ctx.fail_moves {
                     let a = &self.state.minions[acting.index()];
@@ -2332,7 +2330,7 @@ impl Engine {
                     }
                 }
             }
-            // Triggered only if held and failed, not canceled (rules-qa 43.1).
+            // Triggered only if held and failed, not canceled (LSJ 20100129).
             let burn = (ctx.kind == RefKind::Political)
                 .then(|| self.action.as_ref().and_then(|a| a.card))
                 .flatten()
@@ -2530,7 +2528,7 @@ impl Engine {
                     }
                 }
                 // Tally effect, not a cost; Methuselah ballots burn nothing
-                // (rules-qa 49.2).
+                // (spec §3.7.6).
                 {
                     let printed = ctx.calling.map_or(0, |c| {
                         self.state
@@ -2576,7 +2574,7 @@ impl Engine {
                     }
                 }
                 // Each seat casting against burns pool once at tally
-                // (rules-qa 51.1).
+                // (spec §3.7.6).
                 if let Some(c) = ctx.calling {
                     let n = self
                         .state
@@ -2598,7 +2596,7 @@ impl Engine {
                         self.burn_pool_batch(&loss);
                     }
                 }
-                // Post-tally choice runs before effects (rules-qa 51.1;
+                // Post-tally choice runs before effects (spec §3.7.6;
                 // `tallied`).
                 if let Some(c) = ctx.calling {
                     let n = self
@@ -2718,7 +2716,7 @@ impl Engine {
             .collect()
     }
 
-    /// Uncontrolled slots holding a vampire, excluding imbued (rules-qa 87.8).
+    /// Uncontrolled slots holding a vampire, excluding imbued (spec §5.5).
     fn uncontrolled_vampires(&self, s: SeatId) -> Vec<u8> {
         let st = &self.state;
         st.seats[s.index()]
@@ -3098,7 +3096,7 @@ impl Engine {
                     }
                 }
                 // Gain then loss (ANK 20180813); no choice gains/burns nothing
-                // (rules-qa 49.1); capacity read live.
+                // (spec §3.7.6); capacity read live.
                 RefEffect::GainChosenCapacityBurn(n) => {
                     for s in st.clockwise_from(ctx.caller) {
                         loss[s.index()] += n as i32;
@@ -3352,7 +3350,7 @@ impl Engine {
                 let burned: Vec<MinionId> = (0..self.state.minions.len())
                     .map(|i| MinionId(i as u32))
                     .filter(|&m| {
-                        // In torpor too (owner, 2026-10-09: rules-qa 59.9).
+                        // In torpor too (owner, 2026-10-09: spec §5.3.2).
                         let v = &self.state.minions[m.index()];
                         v.present() && v.is_vampire() && self.state.current_bleed(m) >= n
                     })
@@ -3530,7 +3528,7 @@ impl Engine {
                     ));
                 }
             }
-            // Move equipment if both present and holdable (rules-qa 51.3).
+            // Move equipment if both present and holdable (spec §1.1.3).
             RefEffect::ChosenVampireTakesChosenCard => {
                 let (c, m) = (ctx.terms.cards[0], ctx.terms.minions[0]);
                 let card = self.state.cards[c.index()].card;
@@ -3682,7 +3680,7 @@ impl Engine {
                 }
             }
             RefEffect::PutInPlay | RefEffect::PutInPlayLockBelow(_) => {
-                // "All vampires": torpor too (rules-qa 59.9).
+                // "All vampires": torpor too (spec §5.3.2).
                 if let RefEffect::PutInPlayLockBelow(n) = effect {
                     for i in 0..self.state.minions.len() {
                         let m = MinionId(i as u32);
@@ -3697,7 +3695,7 @@ impl Engine {
                 }
                 self.political_card_in_play(ctx);
             }
-            // In torpor too (rules-qa 59.9), capacity as it passes.
+            // In torpor too (spec §5.3.2), capacity as it passes.
             RefEffect::BurnBloodCapacityBelow { cap, n } => {
                 for i in 0..self.state.minions.len() {
                     let m = MinionId(i as u32);
@@ -3752,7 +3750,7 @@ impl Engine {
                     );
                 }
             }
-            // Torpor too (rules-qa 59.9), the clan read as it passes.
+            // Torpor too (spec §5.3.2), the clan read as it passes.
             RefEffect::LockClanVampires => {
                 if let Some(clan) = ctx.terms.clan {
                     self.lock_clan_vampires(clan);
@@ -3998,7 +3996,7 @@ impl Engine {
                     }
                 }
             }
-            // Ready ones in play (locked too: rules-qa 50.5), capacity as it
+            // Ready ones in play (locked too: spec §5.3.2), capacity as it
             // passes; uncontrolled ones at their printed capacity.
             RefEffect::BloodToCapacityAtLeast { cap, n } => {
                 for i in 0..self.state.minions.len() {
@@ -4112,7 +4110,7 @@ impl Engine {
     }
 
     /// Move vampire to `to`'s uncontrolled region keeping blood/cards
-    /// (rules-qa 25.1), or remove from game if `removed_on_leaving`.
+    /// (spec §5.1.1), or remove from game if `removed_on_leaving`.
     pub(crate) fn banish(&mut self, m: MinionId, to: SeatId) {
         if self.removed_on_leaving(m) {
             if self.state.minions[m.index()].ready() {
@@ -4198,8 +4196,8 @@ impl Engine {
         }
     }
 
-    /// After-resolution follows the blood hunt (spec §3.7.8.1; rules-qa
-    /// 5.8).
+    /// After-resolution follows the blood hunt (spec §3.7.8.1;
+    /// rules-qa 88.4).
     pub(crate) fn end_blood_hunt(&mut self) {
         self.after_referendum(true);
     }
@@ -4243,7 +4241,7 @@ impl Engine {
         let blocked = a.outcome == Some(Outcome::Blocked);
         // A blocked leave-torpor whose blocker diablerised (its blood hunt)
         // opens the after-resolution window too, for what the diablerie
-        // triggers (rules-qa 16.2).
+        // triggers.
         if riders && !(blocked && a.diablerist.is_none()) {
             self.own_referendum_failed_riders();
         }
@@ -4750,7 +4748,7 @@ impl Engine {
                     }
                     _ => unreachable!(),
                 };
-                // Exclude reaction-shielded vampire (rules-qa 71.25).
+                // Exclude reaction-shielded vampire (LSJ 20010621).
                 let spared = self.clarity_shielded(play.card, play.mode as usize, play.actor);
                 ctx.penalties.push((who, n, spared));
                 // Votes, not ballots (advanced rules §3.7.6.1).
@@ -4777,7 +4775,7 @@ impl Engine {
                 }
             }
             // Title requirement on calling card or granted action fails
-            // referendum (rules-qa 63.3).
+            // referendum (spec §3.7.6).
             cards::Effect::FailIfTitleRequired => {
                 let titled = self.action.as_ref().is_some_and(|a| {
                     let mode = match (a.card, a.source, a.ability) {
@@ -4812,13 +4810,13 @@ impl Engine {
                 self.hinder(play.seat, acting);
                 let a = self.action.as_mut().expect("political action");
                 // Political card returns to owner's hand before burn (LSJ
-                // 20050324), unless removed once played (rules-qa 51.6) or
+                // 20050324), unless removed once played or
                 // ash-named (LSJ 20100527).
                 if let Some(card) = a.card.filter(|c| {
                     !cards::removed_once_played(c.card, c.mode)
                         && !crate::actions::names_ash_referendum(c)
                 }) {
-                    // Foreign card returns to its owner (rules-qa 60.19).
+                    // Foreign card returns to its owner (LSJ 20050322).
                     let owner = card
                         .from
                         .filter(|&f| !crate::state::virtual_source(f))

@@ -108,7 +108,7 @@ pub struct SeatView {
     pub torpor: Vec<MinionView>,
     /// Imbued that lost their last life, controlled, not ready, a life
     /// gained there keeping them in it (rulebook "Appendix: Imbued Rules"
-    /// 5; rules-qa 87.43).
+    /// 5).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub incapacitated: Vec<MinionView>,
     /// Cards in play the seat controls on no minion.

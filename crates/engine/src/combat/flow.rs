@@ -15,7 +15,7 @@ use crate::window::OrderedWindow;
 
 impl Engine {
     /// Block-initiated combat: `opposing` is only marked as a blocker if it
-    /// actually blocked (rules-qa 1.2).
+    /// actually blocked (spec §2.1.1).
     pub(crate) fn start_combat(&mut self, acting: MinionId, opposing: MinionId) {
         self.begin_combat(acting, opposing, false);
         let blocked = self.action.as_ref().is_some_and(|a| {
@@ -25,7 +25,7 @@ impl Engine {
             c.blocker = Some(opposing);
         }
         // Triggered on combat start and kept even if the ally leaves play
-        // (D33, rules-qa 74.2).
+        // (D33, spec §2.5.3).
         if blocked
             && self.state.minions[opposing.index()].is_ally()
             && self.state.printed_mod(
@@ -306,7 +306,7 @@ impl Engine {
     ) -> Option<(SeatId, CardId, MinionId, MinionId)> {
         let a = self.action.as_ref()?;
         // Block stand-ins are asked before combat begins so blocker riders
-        // lapse while acting riders carry (rules-qa 124.154).
+        // lapse while acting riders carry (ANK 20200714).
         if !at_resolution && a.blocker == Some(opposing) {
             return None;
         }
@@ -347,7 +347,7 @@ impl Engine {
         );
         c.sides[i] = side;
         // Before round 1 range, recompute opponent-dependent bonuses against
-        // `m`; later swaps keep already-banked bonuses (rules-qa 124.88).
+        // `m`; later swaps keep already-banked bonuses.
         if c.round == 1 && c.step == Step::BeforeRange {
             let stay = &mut c.sides[1 - i];
             let st = &self.state;
@@ -563,7 +563,7 @@ impl Engine {
     }
 
     /// Aims playable on the just-chosen strike, including maneuver-committed
-    /// strikes (LSJ 20080409; rules-qa 55.8).
+    /// strikes (LSJ 20080409).
     fn aim_options(&self, seat: SeatId, windows: &[Window]) -> Vec<Choice> {
         let hand = self.virtual_hand(seat);
         self.play_options(seat, windows, None)
@@ -839,7 +839,7 @@ impl Engine {
                 let (c_pair, committed_ability) = (c.pair, side.committed_ability);
                 if let Some(w) = committed.or(forced) {
                     // Also allow cards or abilities that strike through that
-                    // weapon (rules-qa 87.42).
+                    // weapon (LSJ 20090528-2-2).
                     let st = &self.state;
                     let through = |mode: &cards::ModeDef, t: cards::Target| {
                         t == cards::Target::Card(w)
@@ -1037,7 +1037,7 @@ impl Engine {
                 let free = c.preventable(i);
                 let free_normal = side.pending.normal - side.hardened.min(side.pending.normal);
                 // Enforce prevention Discipline restriction and Fortitude-proof
-                // strike blocks (rules-qa 122.3).
+                // strike blocks (LSJ 20040812-2).
                 let general = side.prevention_only_by.is_none();
                 if (side.usable_round_prevent().is_some() || general && side.combat_prevents > 0)
                     && free > 0
@@ -1186,7 +1186,7 @@ impl Engine {
                     {
                         options.push(Choice::UsePress);
                         // Mandatory only while it can be used: to continue,
-                        // with both combatants ready (rules-qa 14.1).
+                        // with both combatants ready (spec §4.8).
                         mandatory = (c.sides[i].mandatory_press > 0 || c.first_round_press(i) > 0)
                             && !c.press_continue
                             && c.both_ready(&self.state);
@@ -1205,8 +1205,8 @@ impl Engine {
                 options.extend(self.impulse_options(seat, &c.windows()));
                 if mandatory {
                     // Mandatory press forbids passing while usable (spec
-                    // §1.1.2); a press card used first defers it (rules-qa
-                    // 14.1).
+                    // §1.1.2); a press card used first defers it
+                    // (spec §4.8).
                     options.retain(|o| *o != Choice::Pass);
                 }
                 Some(DecisionRequest::new(seat, c.label(), options))
@@ -1855,7 +1855,7 @@ impl Engine {
                 }
             }
             // The end of round follows the press step whether a press
-            // continues the combat or not (rules-qa 61.1).
+            // continues the combat or not (spec §4.9).
             Step::Press => c.fresh_window(Step::EndOfRound),
             Step::EndOfRound => {
                 // Round-end weapon burns run only if still in play (LSJ

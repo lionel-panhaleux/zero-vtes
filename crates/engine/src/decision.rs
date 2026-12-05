@@ -58,7 +58,7 @@ pub enum Choice {
     /// Unlock phase: gain 1 pool if holding the Edge (Edge is kept).
     BurnEdge,
     /// Unlock-phase contest upkeep: 1 pool or 1 blood, mandatory, ordered
-    /// among active seat's unlock effects (rules-qa 7.8).
+    /// among active seat's unlock effects (spec §5.2.1).
     PayContest(Contest),
     YieldContest(Contest),
     Play {
@@ -91,7 +91,7 @@ pub enum Choice {
     BurnBloodFrom {
         minion: MinionId,
     },
-    /// Numeric terms of the play being announced (rules-qa 3.5).
+    /// Numeric terms of the play being announced (spec §3.1.1).
     SetX(u8),
     Discard(u8),
     /// Library search result (`Pass` finds nothing); offered only to the
@@ -106,14 +106,14 @@ pub enum Choice {
     Slot(u8),
     /// Crypt vampire in ash heap (CRYPT index).
     AshVampire(u16),
-    /// Draw top library card rather than a draw alternative (rules-qa 9.4).
+    /// Draw top library card rather than a draw alternative (ANK 20200905).
     DrawLibrary,
     /// Draw stored library card from card in play (`card` = arena index).
     DrawStored {
         card: u32,
         stored: u16,
     },
-    /// Move hand card to bottom of library under prior ones (rules-qa 9.5).
+    /// Move hand card to bottom of library under prior ones.
     Bottom(u8),
     /// Equip-from terms: take this equipment; `Pass` once >=1 taken.
     TakeEquipment {
@@ -131,7 +131,7 @@ pub enum Choice {
     PayRescue {
         from_acting: u8,
     },
-    /// Vampire vote source commits all its votes one way (rules-qa 1.1).
+    /// Vampire vote source commits all its votes one way (spec §3.7.6).
     CastVotes {
         minion: MinionId,
         favor: bool,
@@ -151,8 +151,8 @@ pub enum Choice {
         card: u8,
         favor: bool,
     },
-    /// Referendum terms: allocate `n` points to `seat` (stepwise, rules-qa
-    /// 3.5).
+    /// Referendum terms: allocate `n` points to `seat` (stepwise,
+    /// spec §3.1.1).
     AllocateTo {
         seat: SeatId,
         n: u8,
@@ -293,8 +293,9 @@ pub enum Zone {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "snapshot", derive(serde::Serialize, serde::Deserialize))]
 pub enum WindowLabel {
-    /// Unlock-phase effects (rules-qa 3.7, 6.1, 7.8): active seat settles
-    /// mandatory/optional effects first, then all seats' abilities in rotation.
+    /// Unlock-phase effects (spec §1.1.2; spec §5.2.1; rules-qa 3.7): active
+    /// seat settles mandatory/optional effects first, then all seats'
+    /// abilities in rotation.
     UnlockAbilities,
     MasterPhase,
     PlayTerms,
@@ -334,7 +335,7 @@ pub enum WindowLabel {
     Distribution,
     /// Blood hunt: polling only, no cards (rulebook "The Blood Hunt").
     BloodHuntPolling,
-    /// Political referendum terms chosen on success (rules-qa 3.5).
+    /// Political referendum terms chosen on success (spec §3.1.1).
     ReferendumTerms,
     /// Political referendum polling: votes, ballots, card plays (rulebook "The
     /// Referendum").
@@ -347,16 +348,14 @@ pub enum WindowLabel {
     LibrarySearch,
     /// Cards named by an exchange action (ash heap card, then hand card).
     ActionExchange,
-    /// Draw with draw alternatives or replacements active (ANK 20200905;
-    /// rules-qa 9.4).
+    /// Draw with draw alternatives or replacements active (ANK 20200905).
     Draw,
-    /// Move drawn cards back to library bottom one at a time (rules-qa 9.5,
-    /// 11.1).
+    /// Move drawn cards back to library bottom one at a time.
     BottomCards,
     InfluenceTransfers,
     DiscardPhase,
     /// Combat steps (rulebook "Combat Sequence"): active seat, opposing seat,
-    /// then others clockwise (rules-qa 98.1).
+    /// then others clockwise (spec §2.1.1).
     CombatBeforeRange,
     CombatDetermineRange,
     CombatBeforeStrikes,
@@ -367,7 +366,7 @@ pub enum WindowLabel {
     /// Damage prevention, acting side first.
     CombatPrevention,
     /// Partial prevention of mixed damage: aggravated points covered (`SetX`;
-    /// rules-qa 4.2).
+    /// spec §4.5.2).
     CombatPreventionAllocation,
     CombatAdditionalStrikes,
     CombatPress,

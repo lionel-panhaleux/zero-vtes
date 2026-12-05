@@ -862,7 +862,7 @@ fn effects_of(
                 .collect(),
             _ => Vec::new(),
         },
-        // The votes a minion casts, with its prisci ballots (rules-qa 52.9).
+        // The votes a minion casts, with its prisci ballots (spec §3.7.6.1).
         Choice::CastVotes { minion, favor } => {
             let mut out: Vec<Effect> = e
                 .referendum()
@@ -946,7 +946,7 @@ fn effects_of(
 }
 
 /// Effects of `Choice::Pass`: ends a phase, declines block for good
-/// (rules-qa 1.3), or lets an own attempt stand (declines if short of
+/// (spec §3.3), or lets an own attempt stand (declines if short of
 /// stealth, rules-qa 82.1).
 fn window_pass(x: &Ctx<impl Names>, req: &DecisionRequest, choice: &Choice) -> Option<Effect> {
     use zvtes::actions::ActionState;

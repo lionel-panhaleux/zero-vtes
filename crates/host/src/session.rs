@@ -84,11 +84,11 @@ enum Opportunity {
     /// Block denial or stealth reduction; `true` while attempt meets
     /// stealth.
     Denial(bool),
-    /// Legal no-op (`Engine::gains_nothing`; owner, 2026-10-14; rules-qa
-    /// 73.3, 73.4).
+    /// Legal no-op (`Engine::gains_nothing`; owner, 2026-10-14;
+    /// rules-qa 17.4).
     Nothing,
     /// A block attempt that cannot reach the action's stealth
-    /// (`Engine::block_can_reach`; rules-qa 48.5, 66.2, 73.8).
+    /// (`Engine::block_can_reach`; rules-qa 73.8).
     Futile,
     /// The acting Methuselah's options other than the pass while the attempt
     /// under way is short of the stealth: the blocker's to answer and the
@@ -564,7 +564,7 @@ impl Session {
                     }
                 }
                 // Engine keeps 0-pool Dragonbound legal (ANK 20250121;
-                // rules-qa 57.5, 17.4).
+                // spec §1.1.2; rules-qa 17.4).
                 let pref = &self.prefs[req.seat.index()];
                 if !pref.opportunities
                     && pref.stops.get(&win) != Some(&zvtes_api::spec::StopMode::Stop)
@@ -1226,7 +1226,7 @@ impl Session {
 
     /// Indices of options shown to a human seat: drops unneeded
     /// opportunities (keeping `AnyTime` if another option pauses, e.g.
-    /// locking a blocker mid-attempt, rules-qa 62.3; owner, 2026-11-13).
+    /// locking a blocker mid-attempt, spec §3.3; owner, 2026-11-13).
     pub(crate) fn shown(&self, req: &DecisionRequest) -> Vec<usize> {
         if crate::describe::names_any_card(&self.engine) {
             return vec![0];
@@ -1699,7 +1699,7 @@ mod tests {
 
     /// A withdrawal kept is told `withdrawal_announced` then `withdrew`,
     /// never `ousted`; the view shows the seat out of the game, withdrawn
-    /// (protocol.md §9; rules-qa 95.4, 95.5).
+    /// (protocol.md §9; ANK 20180813; rules-qa 90.9).
     #[test]
     fn a_withdrawal_is_told() {
         let (told, view) = withdrawal_told(false);
@@ -1713,7 +1713,7 @@ mod tests {
     }
 
     /// A withdrawal broken by a pool loss is told `withdrawal_broken`, the
-    /// seat still in the game (rules-qa 95.4).
+    /// seat still in the game (ANK 20180813).
     #[test]
     fn a_broken_withdrawal_is_told() {
         let (told, view) = withdrawal_told(true);
@@ -2057,8 +2057,8 @@ mod tests {
     }
 
     /// A legal no-op is hidden with the opportunities off, shown with them
-    /// on: Powerbase: Madrid's burn with no counter (rules-qa
-    /// 73.3), shown again once the card has a counter.
+    /// on: Powerbase: Madrid's burn with no counter
+    /// (rules-qa 17.4), shown again once the card has a counter.
     #[test]
     fn a_legal_no_op_is_hidden_with_the_opportunities_off() {
         let (mut s, crypt) = session();
@@ -2107,7 +2107,7 @@ mod tests {
     /// 73.8), hidden with the opportunities off: a hunt (+1 stealth)
     /// against a 0-intercept vampire whose Methuselah holds no card; shown
     /// again once an intercept card is in hand, a library to draw from
-    /// (48.5).
+    /// (rules-qa 73.8).
     #[test]
     fn a_futile_block_attempt_is_hidden_with_the_opportunities_off() {
         let (mut s, _) = session();
@@ -3415,7 +3415,7 @@ mod tests {
 
     /// With `opportunities: false` (and no explicit `Stop` on `DiscardPhase`),
     /// `Dragonbound` auto-resolves for 0 pool when the active seat controls 0
-    /// vampires in torpor (`rules-qa 57.5, 40.5, 17.4`); `opportunities:
+    /// vampires in torpor (`spec §1.1.2; rules-qa 17.4`); `opportunities:
     /// true`, explicit `Stop`, or >=1 vampire in torpor still prompts.
     #[test]
     fn dragonbound_zero_torpor_auto_resolves_only_under_smart_pause() {

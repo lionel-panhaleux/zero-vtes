@@ -303,7 +303,7 @@ impl Engine {
     }
 
     /// Swap `m` in as `seat`'s combatant with a fresh side; combat effects
-    /// stay with the leaving combatant (rules-qa Batch 124).
+    /// stay with the leaving combatant (rules-qa 124.89).
     pub(crate) fn become_combatant(&mut self, seat: SeatId, m: MinionId) {
         let Some(i) = self.combat.as_ref().expect("combat context").side_of(seat) else {
             return;
@@ -423,7 +423,7 @@ impl Engine {
     }
 
     /// Suspend combat for a combat diablerie and its blood hunt when the
-    /// diablerist is still in play (owner 2026-11-11; rules-qa 113.10).
+    /// diablerist is still in play (owner 2026-11-11; ANK 20210424).
     pub(crate) fn suspend_for_hunt(&mut self, d: MinionId, v: MinionId, ending: bool) -> bool {
         if !self.state.minions[d.index()].in_play {
             return false;
@@ -617,7 +617,7 @@ impl Engine {
                     queued,
                     yawp,
                 };
-                // A window before the new combat (rules-qa 88.10).
+                // A window before the new combat (LSJ 19991025).
                 if self.facing_acting(x, y) {
                     let a = self.action.as_mut().expect("action context");
                     a.psyche_next = Some((next, a.state));
@@ -804,7 +804,7 @@ impl Engine {
             self.place_held(h, h.minion);
         }
         // Post-combat damage (no combat prevention, LSJ 20010205, RTR
-        // 19970630); printed aggravation read at landing (rules-qa 77.23).
+        // 19970630); printed aggravation read at landing.
         for (m, n, from, preventable) in ended.iter().flat_map(|c| c.after_combat_damage.clone()) {
             if self.state.minions[m.index()].present() {
                 // Not "in combat" (advanced rules §4.4.3): printed text only.
@@ -894,7 +894,7 @@ impl Engine {
                 self.caused(by, |e| e.state.burn_blood(h.minion, blood));
             }
             // Uniqueness blocks placement only; card was still played
-            // (rules-qa 99.2).
+            // (spec §1.1.3).
             if self.state.minions[on.index()].present()
                 && !(only_one && self.state.holds_its_name(on, h.card))
             {
@@ -949,7 +949,7 @@ impl Engine {
             self.state.seats[s.index()].combat_open_hand = false;
         }
         // If only one combatant is ready, the downed minion's controller burns
-        // pool (owner 2026-10-08; rules-qa 54.7).
+        // pool (owner 2026-10-08).
         if let Some(c) = &ended {
             if let Some((n, card)) = c.one_ready_burn {
                 let ready = |m: MinionId| self.state.minions[m.index()].ready();
@@ -1094,7 +1094,7 @@ impl Engine {
             .is_some_and(|a| (x == a.acting) != (y == a.acting))
     }
 
-    /// Resolve combat diablerie (rules-qa 113.10); an averted replacement
+    /// Resolve combat diablerie (ANK 20210424); an averted replacement
     /// sends a ready victim back to torpor.
     pub(crate) fn combat_diablerie(&mut self, d: MinionId, v: MinionId, amaranth: bool) {
         let rule = Cause::Effect(Source::Rule(Rule::Diablerie));

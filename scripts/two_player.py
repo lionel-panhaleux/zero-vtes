@@ -8,7 +8,7 @@ The host refuses a 2-seat deck outside the list and serves the decklists
 The list's names are VEKN's own: matched to the pool's ignoring case and
 apostrophes, a crypt name's " gN" naming its group; the rest by `ALIASES`.
 A crypt name with several versions in the pool allows its V5 printing only
-(the list is of V5 cards; rules-qa 91.8): the newest group among those not
+(the list is of V5 cards; rules-qa 91.1): the newest group among those not
 the owner's legacy additions (`ADDED_CARDS`). A decklist's group that names no version
 falls back to the name. The decklists are every "2-player decklist" the
 variant's index links, each checked against its page's card counts; one

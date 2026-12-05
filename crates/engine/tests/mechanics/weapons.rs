@@ -94,8 +94,8 @@ fn a_committed_strike_barred_by_immortal_grapple_leaves_no_strike() {
 // phase. Cannot be played if the strike cannot be chosen anymore during the
 // Strike phase (eg. Immortal Grapple)." X's .44 Magnum strike, committed
 // by its maneuver, takes the aim (2R + 2); barred by a grapple, no strike
-// and no aim — a hand strike's aim stays (owner, 2026-10-08: rules-qa
-// 55.8).
+// and no aim — a hand strike's aim stays (owner, 2026-10-08:
+// LSJ 20080409).
 #[test]
 fn target_vitals_aims_a_committed_strike_unless_a_grapple_bars_it() {
     let mut t = table();
@@ -232,7 +232,7 @@ fn femur_of_toomler_taken_by_a_non_tzimisce_strikes_strength_plus_one_aggravated
 
 // Kevlar Vest's gun branch: part of the 2 points used against one AK-47
 // strike, the rest kept and used against the gun's additional strike —
-// one point a use, never against other damage (rules-qa 10.3).
+// one point a use, never against other damage.
 // Rulings: [LSJ 20081210]; [RTR 20041202]; [ANK 20200318] [LSJ 20001114].
 #[test]
 fn kevlar_vest_spends_its_gun_points_over_separate_gun_strikes() {
@@ -274,7 +274,7 @@ fn kevlar_vest_chooses_gun_or_other_once_each_combat() {
     pick(e, bleed(t.a));
     pick(e, Choice::DeclareBlock { minion: z });
     // Hand strikes both ways (A's elides); Blur only after the pair
-    // (rules-qa 47.2).
+    // (spec §4.3.5).
     let req = until(e, SeatId(1), WindowLabel::CombatStrike);
     assert_eq!(req.options, vec![Choice::HandStrike, ability(ak, 0)]);
     pick(e, Choice::HandStrike);
@@ -289,7 +289,7 @@ fn kevlar_vest_chooses_gun_or_other_once_each_combat() {
 
 // Righteous Blade: the press to continue is had as the strike is chosen and
 // kept though Side Strike [cel] dodges it; the Blade's strike in the second
-// round gives no second press (once each combat, rules-qa 10.4).
+// round gives no second press (once each combat, spec §4.8).
 #[test]
 fn righteous_blade_press_survives_a_dodge_once_each_combat() {
     let mut t = table();

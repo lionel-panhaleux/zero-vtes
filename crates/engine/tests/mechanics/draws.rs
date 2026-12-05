@@ -100,9 +100,9 @@ fn table() -> (Engine, MinionId, MinionId) {
 }
 
 // Black Market Cache is replaced first — here by the top Kevlar Vest
-// (rules-qa 12.4) — then the non-unique equipment left are chosen one at a
+// (spec §1.9.1) — then the non-unique equipment left are chosen one at a
 // time (a unique one is not offered) and the library shuffled; a later
-// draw may take one of them (rules-qa 9.4, 11.3).
+// draw may take one of them (ANK 20200905).
 #[test]
 fn black_market_cache_is_replaced_before_storing_non_unique_equipment() {
     let (mut e, _, b) = table();
@@ -173,7 +173,7 @@ fn black_market_cache_is_replaced_before_storing_non_unique_equipment() {
 }
 
 // A hand size risen with a draw alternative in play: one choice a card of
-// the rise, none for the card in flight (spec §6.8.1; rules-qa 9.4).
+// the rise, none for the card in flight (spec §6.8.1; ANK 20200905).
 #[test]
 fn a_hand_size_risen_offers_the_rise_alone_as_draw_choices() {
     let (mut e, a, _) = table();
@@ -207,7 +207,7 @@ fn a_hand_size_risen_offers_the_rise_alone_as_draw_choices() {
 }
 
 // Each card of a rise is its own choice while a card remains to draw: a
-// stored card taken leaves the library's for the next (rules-qa 9.4).
+// stored card taken leaves the library's for the next (ANK 20200905).
 #[test]
 fn a_hand_size_risen_draws_past_a_stored_card_taken() {
     let (mut e, a, _) = table();
@@ -242,7 +242,7 @@ fn a_hand_size_risen_draws_past_a_stored_card_taken() {
 }
 
 // Black Market Cache: a search finding nothing leaves the location without
-// cards — burned at once (rules-qa 11.3); the replacement is drawn as usual.
+// cards — burned at once; the replacement is drawn as usual.
 #[test]
 fn black_market_cache_finding_nothing_is_burned_at_once() {
     let (mut e, _, _) = table();
@@ -364,8 +364,7 @@ fn shilmulo_tarot_equipped_by_a_search_takes_its_cards_before_entering_contest()
 
 // Shilmulo Tarot: "while this Ravnos is ready" — its cards are offered for
 // a draw while its Ravnos bearer is ready; not while it is in torpor, nor
-// once a bearer that is not Ravnos holds it (read on the current bearer,
-// rules-qa 9.1).
+// once a bearer that is not Ravnos holds it (read on the current bearer).
 // Rulings: [ANK 20180719-3].
 #[test]
 fn shilmulo_tarot_offers_its_cards_only_while_a_ready_ravnos_bears_it() {
@@ -455,7 +454,7 @@ fn a_shilmulo_tarot_leaving_play_burns_the_cards_on_it() {
 // Heart of Nizchetus: the number is picked as the ability is used (1 to 3)
 // and capped by the library — 3 picked, 2 in the library: 2 drawn, with no
 // discard-down before 2 are moved back to the bottom, one at a time, the
-// last one chosen the bottom card (rules-qa 9.5, 11.1).
+// last one chosen the bottom card.
 #[test]
 fn heart_of_nizchetus_draws_the_number_picked_capped_by_the_library_then_as_many_to_the_bottom() {
     let (mut e, r, _) = table();

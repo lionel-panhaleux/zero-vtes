@@ -166,7 +166,7 @@ impl Engine {
     }
 
     /// Yield a contested card outside upkeep: burned with no burn-from-play
-    /// trigger (LSJ 20051105; rules-qa 126.17).
+    /// trigger (LSJ 20051105; spec §1.13.3).
     pub(crate) fn yield_contest(&mut self, item: Contest) {
         match item {
             Contest::Card(m) => self.burn_minion(m),
@@ -366,7 +366,7 @@ impl Engine {
     }
 
     /// Put `m` out of play, leaving its contests until return (LSJ
-    /// 20080816; rules-qa 78.54); a lone rival becomes uncontested.
+    /// 20080816; LSJ 20080816); a lone rival becomes uncontested.
     pub(crate) fn leave_contests(&mut self, m: MinionId) {
         for r in self.state.card_rivals(m) {
             self.set_card_contest(m, false);
@@ -407,10 +407,10 @@ impl Engine {
     }
 
     /// Set `m`'s contest state; an ally's card and hosted cards follow
-    /// out of play unless already out of play (rules-qa 83.1).
+    /// out of play unless already out of play (spec §1.13.3).
     fn set_minion_contested(&mut self, m: MinionId, contested: bool) {
         // Ready-leaving riders fire before entering a contest (ANK
-        // 20180511-1; rules-qa 80.20).
+        // 20180511-1; ANK 20180511-1).
         if contested && self.state.minions[m.index()].ready() {
             self.by_left_ready(m);
         }
@@ -439,7 +439,7 @@ impl Engine {
     }
 
     /// Move cards on `m` (but `except`) out of play, leaving contests
-    /// until return (advanced rules §1.13.3; rules-qa 83.1).
+    /// until return (spec §1.13.3).
     pub(crate) fn cards_out_with(&mut self, m: MinionId, except: Option<CardId>) {
         let on: Vec<CardId> = (0..self.state.cards.len())
             .map(|i| CardId(i as u32))
@@ -595,8 +595,8 @@ impl Engine {
         self.lose_title(m);
     }
 
-    /// `thief` steals `from`'s title, burning any title card (rules-qa
-    /// 19.6).
+    /// `thief` steals `from`'s title, burning any title card
+    /// (spec §5.8.1).
     pub(crate) fn steal_title(&mut self, thief: MinionId, from: MinionId) {
         let title = self.state.title_of(from);
         // Blocked from gaining title: steal is a legal no-op.
@@ -651,7 +651,7 @@ impl Engine {
     }
 
     /// `m` now holds its title uncontested (contested gain makes no holder,
-    /// rules-qa 76.3).
+    /// rules-qa 3.1).
     pub(crate) fn title_became_effective(&mut self, m: MinionId, before: crate::crypt::Title) {
         if !self.state.minions[m.index()].present() {
             return;

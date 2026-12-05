@@ -192,7 +192,7 @@
           "const": "UnlockedOutOfCombat"
         },
         {
-          "description": "Host out of combat acting in any seat's combat (rules-qa 98.2).",
+          "description": "Host out of combat acting in any seat's combat (spec §2.1.1).",
           "type": "string",
           "const": "HostOutOfCombat"
         },
@@ -515,7 +515,7 @@
       ]
     },
     "Bearer": {
-      "description": "Trait printed text names the bearer by, read\nlive on the current bearer (rules-qa 9.1).",
+      "description": "Trait printed text names the bearer by, read\nlive on the current bearer (ANK 20180719-3).",
       "oneOf": [
         {
           "type": "string",
@@ -609,7 +609,7 @@
           ]
         },
         {
-          "description": "Vampire only, never an ally (LSJ 20101230; rules-qa 121.179).",
+          "description": "Vampire only, never an ally (LSJ 20101230; spec §5.5.4).",
           "type": "string",
           "const": "Vampire"
         },
@@ -842,7 +842,7 @@
           ]
         },
         {
-          "description": "First-round initial strike is a hand\nstrike at +n damage (rules-qa 10.1).",
+          "description": "First-round initial strike is a hand\nstrike at +n damage (LSJ 20090528-2-2).",
           "type": "object",
           "properties": {
             "InitialHandStrikeFirstRound": {
@@ -941,7 +941,7 @@
           ]
         },
         {
-          "description": "Before combat, blocker burns n blood or\nlife (last life burns ally: rules-qa 53.1).",
+          "description": "Before combat, blocker burns n blood or\nlife (last life burns ally: spec §6.5.2).",
           "type": "object",
           "properties": {
             "BlockerBurnsBloodOrLife": {
@@ -1110,7 +1110,7 @@
           "type": "string"
         },
         "out_of_turn": {
-          "description": "Out-of-turn master card (rulebook \"Out-of-turn\"; rules-qa 3.3).",
+          "description": "Out-of-turn master card (rulebook \"Out-of-turn\"; spec §6.7.1).",
           "type": "boolean"
         },
         "replace_from_research": {
@@ -1331,12 +1331,12 @@
           ]
         },
         {
-          "description": "Any library card except master or event (rules-qa 60.3).",
+          "description": "Any library card except master or event (spec §1.4).",
           "type": "string",
           "const": "MinionCard"
         },
         {
-          "description": "Action, political action, ally, equipment, retainer, or power\n(ANK 20200813-2; rules-qa 60.4).",
+          "description": "Action, political action, ally, equipment, retainer, or power\n(ANK 20200813-2; spec §1.4).",
           "type": "string",
           "const": "ActionCard"
         },
@@ -1389,7 +1389,7 @@
           ]
         },
         {
-          "description": "Minion card (rules-qa 60.3) printing this Discipline requirement.",
+          "description": "Minion card (spec §1.4) printing this Discipline requirement.",
           "type": "object",
           "properties": {
             "MinionCardRequiring": {
@@ -1412,7 +1412,7 @@
           "const": "BleedActionCard"
         },
         {
-          "description": "Card not requiring this exact clan (rules-qa 121.54).",
+          "description": "Card not requiring this exact clan.",
           "type": "object",
           "properties": {
             "NotClan": {
@@ -2046,7 +2046,7 @@
           "const": "HuntAction"
         },
         {
-          "description": "Action counts as a rescue for all rescue readers (owner,\nrules-qa 124.204).",
+          "description": "Action counts as a rescue for all rescue readers (owner,\nrules-qa 131.2).",
           "type": "string",
           "const": "RescueAction"
         },
@@ -2370,7 +2370,7 @@
           ]
         },
         {
-          "description": "Move all counters on this card to uncontrolled target, over capacity too\n(rules-qa 28.3).",
+          "description": "Move all counters on this card to uncontrolled target, over capacity too\n(spec §5.1.1).",
           "type": "string",
           "const": "CountersToUncontrolledTarget"
         },
@@ -2542,7 +2542,7 @@
           "const": "FrenzyRound"
         },
         {
-          "description": "Card becomes vampire of `sect` or sire's (rulebook \"Sect\";\nrules-qa 32.6), `master_search` if actor meets it, `blood_from_sire`.",
+          "description": "Card becomes vampire of `sect` or sire's (rulebook \"Sect\";\nspec §5.9), `master_search` if actor meets it, `blood_from_sire`.",
           "type": "object",
           "properties": {
             "BecomesVampire": {
@@ -3135,7 +3135,7 @@
           "const": "BurnPreyAllyUpToBleed"
         },
         {
-          "description": "Burn half blood (rounded down) on `Terms::PreySlot` if still there\n(rules-qa 130.1).",
+          "description": "Burn half blood (rounded down) on `Terms::PreySlot` if still there\n(LSJ 20040728).",
           "type": "string",
           "const": "BurnHalfPreySlot"
         },
@@ -3268,7 +3268,7 @@
           "const": "EntersLocked"
         },
         {
-          "description": "Granted action pool cost at resolution; unpayable, it fizzles\n(rules-qa 3.6).",
+          "description": "Granted action pool cost at resolution; unpayable, it fizzles\n(ANK 20210124).",
           "type": "object",
           "properties": {
             "PayPool": {
@@ -3284,7 +3284,7 @@
           ]
         },
         {
-          "description": "Controller of hook's minion burns n pool at once where it happened\n(rules-qa 6.4).",
+          "description": "Controller of hook's minion burns n pool at once where it happened\n(spec §2.1.3).",
           "type": "object",
           "properties": {
             "TheirControllerBurnsPool": {
@@ -3351,7 +3351,7 @@
           ]
         },
         {
-          "description": "Add n counters only if holding a face-down vampire (empty is a legal\nno-op, rules-qa 128.70).",
+          "description": "Add n counters only if holding a face-down vampire (empty is a legal\nno-op, LSJ 20020413).",
           "type": "object",
           "properties": {
             "AddCounterIfHeldVampire": {
@@ -4025,7 +4025,7 @@
           "const": "ReduceBleedToZero"
         },
         {
-          "description": "Unlock minion; action ends unsuccessfully (not again this turn); also\nbefore unblocked combat (rules-qa 55.7).",
+          "description": "Unlock minion; action ends unsuccessfully (not again this turn); also\nbefore unblocked combat (ANK 20200702).",
           "type": "string",
           "const": "EndBlockedAction"
         },
@@ -4104,7 +4104,7 @@
           "const": "MayMoveOffBurnedBearer"
         },
         {
-          "description": "Moves onto striker as strike resolves, even out of range/dodged, not if\ncombat ends first (ANK 20200203-1; rules-qa 76.10).",
+          "description": "Moves onto striker as strike resolves, even out of range/dodged, not if\ncombat ends first (ANK 20200203-1).",
           "type": "string",
           "const": "PutOnSelfAsStrikeResolves"
         },
@@ -4766,7 +4766,7 @@
           "const": "BearerAimStore"
         },
         {
-          "description": "Marker: matching bearer plays stored cards as from hand; burned when\nempty (rules-qa 9.1).",
+          "description": "Marker: matching bearer plays stored cards as from hand; burned when\nempty (ANK 20180719-3).",
           "type": "object",
           "properties": {
             "BearerStore": {
@@ -4917,7 +4917,7 @@
           ]
         },
         {
-          "description": "Granted action blood cost paid at resolution; unpayable, it fizzles\n(rules-qa 3.6).",
+          "description": "Granted action blood cost paid at resolution; unpayable, it fizzles\n(ANK 20210124).",
           "type": "object",
           "properties": {
             "PayBlood": {
@@ -4997,7 +4997,7 @@
           ]
         },
         {
-          "description": "Target gains n hunting-ground blood; counts as fed this turn either way\n(rules-qa 6.5).",
+          "description": "Target gains n hunting-ground blood; counts as fed this turn either way\n(spec §3.7.2).",
           "type": "object",
           "properties": {
             "HuntingGroundBlood": {
@@ -5384,7 +5384,7 @@
           "const": "UndodgeableStrike"
         },
         {
-          "description": "On damage strike reaching, n damage to opposing retainers through dodge\n(rules-qa 126.12); `own` hits striker's too.",
+          "description": "On damage strike reaching, n damage to opposing retainers through dodge;\n`own` hits striker's too.",
           "type": "object",
           "properties": {
             "RetainerDamageWithStrike": {
@@ -5478,7 +5478,7 @@
           "const": "StrikeDiablerizesNextRound"
         },
         {
-          "description": "Strike rider: held until hit, else discarded; `only_one` bars duplicate\non minion (rules-qa 99.2).",
+          "description": "Strike rider: held until hit, else discarded; `only_one` bars duplicate\non minion (spec §1.1.3).",
           "type": "object",
           "properties": {
             "PutOnOpponentOnHit": {
@@ -5890,7 +5890,7 @@
           ]
         },
         {
-          "description": "Queue combat with attempting blocker after block, or after resolution if\n`after_resolution` (ANK 20250614; rules-qa 53.3).",
+          "description": "Queue combat with attempting blocker after block, or after resolution if\n`after_resolution` (ANK 20250614; ANK 20250613).",
           "type": "object",
           "properties": {
             "QueueCombatWithAttempting": {
@@ -6237,7 +6237,7 @@
           "const": "PutOnOpposingKeepControl"
         },
         {
-          "description": "Burn granting card on declare (not a cost; costs paid at resolution,\nrules-qa 54.4).",
+          "description": "Burn granting card on declare (not a cost; costs paid at resolution).",
           "type": "string",
           "const": "BurnSourceOnDeclare"
         },
@@ -6353,7 +6353,7 @@
           ]
         },
         {
-          "description": "Chosen Sabbat vampire fights actor before referendum, which proceeds\nonly if actor stays ready (rules-qa 54.1).",
+          "description": "Chosen Sabbat vampire fights actor before referendum, which proceeds\nonly if actor stays ready (LSJ 20080201).",
           "type": "string",
           "const": "YawpCourtCombat"
         },
@@ -6363,7 +6363,7 @@
           "const": "PutOnActorNow"
         },
         {
-          "description": "Aim: if strike deals damage, +n of its kind; `no_press` bars opposing\npress this round (rules-qa 55.1).",
+          "description": "Aim: if strike deals damage, +n of its kind; `no_press` bars opposing\npress this round (RTR 19970630).",
           "type": "object",
           "properties": {
             "AimExtraDamage": {
@@ -6477,7 +6477,7 @@
           ]
         },
         {
-          "description": "Remove acting ally from game at resolution to burn target ally or\nretainer (rules-qa 55.4).",
+          "description": "Remove acting ally from game at resolution to burn target ally or\nretainer (spec §1.7).",
           "type": "string",
           "const": "RemoveActorToBurnTarget"
         },
@@ -6708,7 +6708,7 @@
           ]
         },
         {
-          "description": "Unlock rider: host burns n blood (all or nothing) or burns, else card\nmoves to another justicar/IC or burns (rules-qa 49.4).",
+          "description": "Unlock rider: host burns n blood (all or nothing) or burns, else card\nmoves to another justicar/IC or burns (ANK 20210109).",
           "type": "object",
           "properties": {
             "HostBurnsBloodOrBurnedThenMoves": {
@@ -6860,7 +6860,7 @@
           "const": "AshVampireToUncontrolled"
         },
         {
-          "description": "Put named ash ally in play locked, inferior/free (LSJ 20100204;\nrules-qa 41.6).",
+          "description": "Put named ash ally in play locked, inferior/free (LSJ 20100204;\nspec §3.1.1).",
           "type": "object",
           "properties": {
             "AllyFromAshLocked": {
@@ -7157,7 +7157,7 @@
           "const": "EnterWithCountersPerOwnAnarch"
         },
         {
-          "description": "Store picked hand cards face up out of play, replaced (rules-qa 37.1).",
+          "description": "Store picked hand cards face up out of play, replaced (spec §1.9.1).",
           "type": "string",
           "const": "StorePickedFromHand"
         },
@@ -7303,7 +7303,7 @@
           "const": "DiscardStoredCopy"
         },
         {
-          "description": "Move `least`..=`max` actor blood to counters at resolution; burns at\n`burn_at` (rules-qa 111.13; `Interrupt::BloodToCardUpTo`).",
+          "description": "Move `least`..=`max` actor blood to counters at resolution; burns at\n`burn_at` (`Interrupt::BloodToCardUpTo`).",
           "type": "object",
           "properties": {
             "ActorBloodToSourceCardUpTo": {
@@ -7575,7 +7575,7 @@
           "const": "UnlockAndControlTargetUntilEndOfTurn"
         },
         {
-          "description": "Look at random prey hand card; prey discards if matching `discard_if`,\nreplaced (rules-qa 71.8).",
+          "description": "Look at random prey hand card; prey discards if matching `discard_if`,\nreplaced.",
           "type": "object",
           "properties": {
             "LookAtRandomPreyHandCard": {
@@ -9450,7 +9450,7 @@
           "const": "StunAfterCombatIfClose"
         },
         {
-          "description": "After combat (`close_only`, undodged), burn `blood` to attach (`lock`,\n`only_one`; RTR 20041202, ANK 20180420-1, rules-qa 99.2).",
+          "description": "After combat (`close_only`, undodged), burn `blood` to attach (`lock`,\n`only_one`; RTR 20041202, ANK 20180420-1, spec §1.1.3).",
           "type": "object",
           "properties": {
             "PutOnOpponentAfterCombat": {
@@ -9504,7 +9504,7 @@
           "const": "ImmuneStrikeNonAggravated"
         },
         {
-          "description": "Pending normal damage of non-strike sources removed as one effect\n(rules-qa 38.3).",
+          "description": "Pending normal damage of non-strike sources removed as one effect.",
           "type": "string",
           "const": "ImmuneEffectNonAggravated"
         },
@@ -9619,7 +9619,7 @@
           "const": "BecomesOnOpponent"
         },
         {
-          "description": "Once per combat, prevent up to n gun strike damage, 1 point per use,\nrest kept (rules-qa 10.3).",
+          "description": "Once per combat, prevent up to n gun strike damage, 1 point per use,\nrest kept (ANK 20200318).",
           "type": "object",
           "properties": {
             "PreventGunStrikeAllowance": {
@@ -9682,7 +9682,7 @@
           ]
         },
         {
-          "description": "Weapon rider on strike choice: 1 optional continue press/combat, kept if\ndodged/unresolved (rules-qa 10.4).",
+          "description": "Weapon rider on strike choice: 1 optional continue press/combat, kept if\ndodged/unresolved (spec §4.8).",
           "type": "string",
           "const": "ContinuePressEachCombat"
         },
@@ -10856,7 +10856,7 @@
           "const": "TakeControlOfTargetUntilEndOfTurn"
         },
         {
-          "description": "Actor may bleed once more this turn past cap (rules-qa 1.4).",
+          "description": "Actor may bleed once more this turn past cap (spec §3.5.2).",
           "type": "string",
           "const": "MayBleedAgainThisTurn"
         },
@@ -11051,7 +11051,7 @@
           "const": "EndTargetCardHold"
         },
         {
-          "description": "Steal up to n blood from target, chosen at resolution (rules-qa 62.4;\n`Interrupt::StealUpTo`).",
+          "description": "Steal up to n blood from target, chosen at resolution (spec §1.1.1;\n`Interrupt::StealUpTo`).",
           "type": "object",
           "properties": {
             "StealBloodUpTo": {
@@ -11148,7 +11148,7 @@
           "const": "RearrangeEquipment"
         },
         {
-          "description": "Move up to n top library cards out of play onto this card\n(rules-qa 11.2).",
+          "description": "Move up to n top library cards out of play onto this card\n(rules-qa 6.6).",
           "type": "object",
           "properties": {
             "StoreTopCards": {
@@ -11164,7 +11164,7 @@
           ]
         },
         {
-          "description": "Fetch <= n matching cards onto card, shuffle, contest (spec §1.13.2;\nbefore equip contest, ANK 20221028); none, burn (rules-qa 11.3, 12.4).",
+          "description": "Fetch <= n matching cards onto card, shuffle, contest (spec §1.13.2;\nbefore equip contest, ANK 20221028); none, burn (spec §1.9.1).",
           "type": "object",
           "properties": {
             "SearchStore": {
@@ -11201,7 +11201,7 @@
           "const": "BurnSelfWithoutStored"
         },
         {
-          "description": "Draw up to X (capped by library) without discarding, then bottom as many\n(rules-qa 9.5, 11.1).",
+          "description": "Draw up to X (capped by library) without discarding, then bottom as\nmany.",
           "type": "string",
           "const": "DrawThenBottom"
         },
@@ -11247,7 +11247,7 @@
           ]
         },
         {
-          "description": "As `GrantVotes`, for every Methuselah's vampires (rules-qa 69.2).",
+          "description": "As `GrantVotes`, for every Methuselah's vampires.",
           "type": "object",
           "properties": {
             "GrantVotesAll": {
@@ -11550,7 +11550,7 @@
           ]
         },
         {
-          "description": "Save vampire from blood hunt burn (`crate::control`); `cancels` cancels\nhunt so fail/cancel riders fire (rules-qa 116.87).",
+          "description": "Save vampire from blood hunt burn (`crate::control`); `cancels` cancels\nhunt so fail/cancel riders fire (LSJ 20100129).",
           "type": "object",
           "properties": {
             "SaveFromHuntBurn": {
@@ -11931,7 +11931,7 @@
           "const": "PreventStrikeDamage"
         },
         {
-          "description": "Prevent up to `n` pending opposing strike damage (`aggravated` too);\nstrike damage is single-kind (rules-qa 4.2).",
+          "description": "Prevent up to `n` pending opposing strike damage (`aggravated` too);\nstrike damage is single-kind (spec §4.5.2).",
           "type": "object",
           "properties": {
             "PreventStrike": {
@@ -12242,7 +12242,7 @@
           "const": "PicksCannotBlockOrReact"
         },
         {
-          "description": "Without Discipline, burn 1 blood to attempt block (allies barred); each\ncopy own (LSJ 20031121-2; rules-qa 69.12).",
+          "description": "Without Discipline, burn 1 blood to attempt block (allies barred); each\ncopy own (LSJ 20031121-2; spec §3.3.2).",
           "type": "object",
           "properties": {
             "VeilThins": {
@@ -12517,7 +12517,7 @@
           ]
         },
         {
-          "description": "Discard named card from hand at resolution; none left, action fizzles\n(rules-qa 59.1).",
+          "description": "Discard named card from hand at resolution; none left, action fizzles\n(spec §3.1.1).",
           "type": "object",
           "properties": {
             "DiscardNamedFromHand": {
@@ -12933,7 +12933,7 @@
           "const": "MaySecondCopyFromHandOrAsh"
         },
         {
-          "description": "Pick 0..=n at resolution (`Interrupt::DrawUpTo`), draw, then discard\ndown (rules-qa 11.1, 130.2).",
+          "description": "Pick 0..=n at resolution (`Interrupt::DrawUpTo`), draw, then discard\ndown (rules-qa 17.4).",
           "type": "object",
           "properties": {
             "DrawUpToThenDiscardDown": {
@@ -13293,7 +13293,7 @@
           ]
         },
         {
-          "description": "Actor's initial strike this round is `StrikeKind`, no maneuver (aims\nstay, rules-qa 55.8).",
+          "description": "Actor's initial strike this round is `StrikeKind`, no maneuver (aims\nstay, LSJ 20080409).",
           "type": "object",
           "properties": {
             "CommitInitialStrike": {
@@ -14461,7 +14461,7 @@
           "const": "UsesStoredCard"
         },
         {
-          "description": "Vampires casting against burn n blood at tally, not a cost\n(rules-qa 49.2).",
+          "description": "Vampires casting against burn n blood at tally, not a cost\n(spec §3.7.6).",
           "type": "object",
           "properties": {
             "TallyBloodAgainst": {
@@ -14593,7 +14593,7 @@
           "const": "RemoveActorFromGame"
         },
         {
-          "description": "Actor's side cannot use equipment or its Disciplines this combat\n(rules-qa 76.16).",
+          "description": "Actor's side cannot use equipment or its Disciplines this combat\n(RTR 20010711).",
           "type": "string",
           "const": "NoEquipmentThisCombat"
         },
@@ -14880,7 +14880,7 @@
           ]
         },
         {
-          "description": "`Terms::Discard` moves onto vampire face down (`Minion::stored`),\nreplaced; only it plays it (rules-qa 37.1).",
+          "description": "`Terms::Discard` moves onto vampire face down (`Minion::stored`),\nreplaced; only it plays it (spec §1.9.1).",
           "type": "string",
           "const": "StorePickedOnHost"
         },
@@ -14937,7 +14937,7 @@
           ]
         },
         {
-          "description": "Weapon rider: burns after strike if all damage prevented by cards\nrequiring this Discipline (rules-qa 38.4).",
+          "description": "Weapon rider: burns after strike if all damage prevented by cards\nrequiring this Discipline (spec §1.12.2).",
           "type": "object",
           "properties": {
             "BurnIfAllPreventedByCardsRequiring": {
@@ -15015,7 +15015,7 @@
           ]
         },
         {
-          "description": "Move `all` (or 1) counters to target as blood; counts as hunting ground\nfed either way (rules-qa 6.5).",
+          "description": "Move `all` (or 1) counters to target as blood; counts as hunting ground\nfed either way (spec §3.7.2).",
           "type": "object",
           "properties": {
             "CountersToTargetBloodFed": {
@@ -15067,7 +15067,7 @@
           ]
         },
         {
-          "description": "Target burns up to n blood, chosen at resolution (rules-qa 62.4;\n`Interrupt::BurnBloodUpTo`).",
+          "description": "Target burns up to n blood, chosen at resolution (spec §1.1.1;\n`Interrupt::BurnBloodUpTo`).",
           "type": "object",
           "properties": {
             "TargetBurnsBloodUpTo": {
@@ -15552,7 +15552,7 @@
           "const": "JoinAsSecond"
         },
         {
-          "description": "Marker: burns during controller's influence phase as an ordered due\n(rules-qa 28.9).",
+          "description": "Marker: burns during controller's influence phase as an ordered due\n(spec §1.1.2).",
           "type": "string",
           "const": "BurnAtInfluence"
         },
@@ -15939,7 +15939,7 @@
           ]
         },
         {
-          "description": "Minion attempting to block at resolution may cancel its attempt\n(rules-qa 121.66).",
+          "description": "Minion attempting to block at resolution may cancel its attempt.",
           "type": "string",
           "const": "AttemptingMayCancel"
         },
@@ -16142,7 +16142,7 @@
           ]
         },
         {
-          "description": "Calling vampire (still in play) burns n blood if referendum is held and\nfails (rules-qa 43.1).",
+          "description": "Calling vampire (still in play) burns n blood if referendum is held and\nfails (LSJ 20100129).",
           "type": "object",
           "properties": {
             "CallerBurnsBloodIfReferendumFails": {
@@ -16195,7 +16195,7 @@
           ]
         },
         {
-          "description": "Opposing werewolf ally (rules-qa 124.4) at resolution gets -n\nstrength this combat.",
+          "description": "Opposing werewolf ally (LSJ 20001114) at resolution gets -n\nstrength this combat.",
           "type": "object",
           "properties": {
             "OpposingWerewolfStrengthMinus": {
@@ -16248,12 +16248,12 @@
           ]
         },
         {
-          "description": "Player discards whole hand, each card replaced (rules-qa 122.40).",
+          "description": "Player discards whole hand, each card replaced.",
           "type": "string",
           "const": "DiscardOwnHandReplaced"
         },
         {
-          "description": "Rider: host vampire gains n hunting-ground blood unless fed this turn\n(rules-qa 6.5).",
+          "description": "Rider: host vampire gains n hunting-ground blood unless fed this turn\n(spec §3.7.2).",
           "type": "object",
           "properties": {
             "HostHuntingGroundBlood": {
@@ -16687,7 +16687,7 @@
           ]
         },
         {
-          "description": "Rider: each Methuselah burns n pool simultaneously (rules-qa 118.2).",
+          "description": "Rider: each Methuselah burns n pool simultaneously (LSJ 20090208-2).",
           "type": "object",
           "properties": {
             "EachMethuselahBurnsPool": {
@@ -16708,7 +16708,7 @@
           "const": "StealHostToReady"
         },
         {
-          "description": "As `PutOnActor` after play; second copy stays played to ash as a legal\nno-op (rules-qa 99.2).",
+          "description": "As `PutOnActor` after play; second copy stays played to ash as a legal\nno-op (spec §1.1.3).",
           "type": "string",
           "const": "PutOnActorOnlyOne"
         },
@@ -17322,7 +17322,7 @@
           "const": "HostBurnBloodPlayedCost"
         },
         {
-          "description": "Move X counters (terms) onto uncontrolled target, over capacity too\n(rules-qa 28.3).",
+          "description": "Move X counters (terms) onto uncontrolled target, over capacity too\n(spec §5.1.1).",
           "type": "string",
           "const": "CountersXToUncontrolledTarget"
         },
@@ -17343,7 +17343,7 @@
           ]
         },
         {
-          "description": "Marker: when burned, chosen minion burns n blood or life\n(rules-qa 125.142).",
+          "description": "Marker: when burned, chosen minion burns n blood or life.",
           "type": "object",
           "properties": {
             "BurnedChosenBurnsBlood": {
@@ -17507,7 +17507,7 @@
           "const": "ActorDiscardsXAtRandom"
         },
         {
-          "description": "Cancel waiting diablerie (unsuccessful); diablerist burns\n`diablerist_burns` blood (rules-qa 121.20).",
+          "description": "Cancel waiting diablerie (unsuccessful); diablerist burns\n`diablerist_burns` blood (LSJ 20100228).",
           "type": "object",
           "properties": {
             "CancelDiablerie": {
@@ -17590,7 +17590,7 @@
           ]
         },
         {
-          "description": "Opponent ready after combat regains blood/life lost to combat damage\nfrom play on (ANK 20220525; rules-qa 122.97).",
+          "description": "Opponent ready after combat regains blood/life lost to combat damage\nfrom play on (ANK 20220525; LSJ 20010610).",
           "type": "string",
           "const": "OpposingRegainsLostAfterCombat"
         },
@@ -18040,7 +18040,7 @@
           ]
         },
         {
-          "description": "Target burns 1 blood and unlocks once every other hold is paid\n(rules-qa 121.105).",
+          "description": "Target burns 1 blood and unlocks once every other hold is paid\n(ANK 20170303).",
           "type": "string",
           "const": "TargetBurnsBloodToUnlock"
         },
@@ -18050,12 +18050,12 @@
           "const": "BurnHostUnlessUnlockPaid"
         },
         {
-          "description": "Move card onto target minion without locking it (rules-qa 49.4).",
+          "description": "Move card onto target minion without locking it (ANK 20210109).",
           "type": "string",
           "const": "MoveSelfToTarget"
         },
         {
-          "description": "Target's clan is this while attached, sect kept (LSJ 19970703;\nrules-qa 126.3).",
+          "description": "Target's clan is this while attached, sect kept (LSJ 19970703;\nLSJ 20021209).",
           "type": "object",
           "properties": {
             "TargetClanOverride": {
@@ -18278,7 +18278,7 @@
           ]
         },
         {
-          "description": "Burning vampire torpors instead; saved diablerie is unsuccessful\n(LSJ 19970224; rules-qa 121.20).",
+          "description": "Burning vampire torpors instead; saved diablerie is unsuccessful\n(LSJ 19970224; LSJ 20100228).",
           "type": "string",
           "const": "TorporInsteadOfBurning"
         },
@@ -18605,12 +18605,12 @@
           "const": "NeighborVampireBurned"
         },
         {
-          "description": "Active seat's unlock phase, ordered among\nunlock effects (spec §2.4.4; rules-qa 6.1).",
+          "description": "Active seat's unlock phase, ordered among\nunlock effects (spec §2.4.4; spec §1.1.2).",
           "type": "string",
           "const": "UnlockPhase"
         },
         {
-          "description": "Unlock phase end, condition read as active\nseat passes (spec §5.2.2; rules-qa 88.5).",
+          "description": "Unlock phase end, condition read as active\nseat passes (spec §5.2.2; LSJ 20080106).",
           "type": "string",
           "const": "UnlockPhaseEnd"
         },
@@ -18632,7 +18632,7 @@
           ]
         },
         {
-          "description": "Host went to torpor, fired where the torpor happened (rules-qa 6.4).",
+          "description": "Host went to torpor, fired where the torpor happened (spec §2.1.3).",
           "type": "string",
           "const": "HostToTorpor"
         },
@@ -18667,7 +18667,7 @@
           "const": "HostBlocked"
         },
         {
-          "description": "Controller would draw from library: one alternative per card while\nlibrary is non-empty (rules-qa 9.4).",
+          "description": "Controller would draw from library: one alternative per card while\nlibrary is non-empty (ANK 20200905).",
           "type": "string",
           "const": "WouldDraw"
         },
@@ -18814,7 +18814,7 @@
           "const": "HostActionSuccessful"
         },
         {
-          "description": "Controller bled for >=1 after redirects, read\non vampires at resolution (rules-qa 24.4).",
+          "description": "Controller bled for >=1 after redirects, read\non vampires at resolution (spec §3.7.1).",
           "type": "string",
           "const": "BledSuccessfully"
         },
@@ -18882,7 +18882,7 @@
           "const": "MinionBurned"
         },
         {
-          "description": "Vampire becomes effective holder of this title (rules-qa 76.3).",
+          "description": "Vampire becomes effective holder of this title (rules-qa 3.1).",
           "type": "object",
           "properties": {
             "HostGainsTitle": {
@@ -18923,7 +18923,7 @@
           "const": "CombatOpponentBurned"
         },
         {
-          "description": "Bearer's action announced, as as-announced closes (rules-qa 16.6).",
+          "description": "Bearer's action announced, as as-announced closes (spec §3.5.2).",
           "type": "string",
           "const": "HostActionAnnounced"
         },
@@ -19383,7 +19383,7 @@
           ]
         },
         {
-          "description": "Once/action per copy; card's so-limited\nabilities share the use (rules-qa 51.2).",
+          "description": "Once/action per copy; card's so-limited\nabilities share the use (ANK 20251125).",
           "type": "string",
           "const": "PerActionCard"
         },
@@ -19438,7 +19438,7 @@
           "const": "BetweenUnlockPhases"
         },
         {
-          "description": "One play of this mode each action by any\nminion, incl. canceled (rules-qa 46.1).",
+          "description": "One play of this mode each action by any\nminion, incl. canceled (ANK 20190104).",
           "type": "string",
           "const": "OnePerActionThisMode"
         },
@@ -20284,7 +20284,7 @@
           ]
         },
         {
-          "description": "While bearer acts or fights, others cannot\nplay cards requiring these (rules-qa 38.4).",
+          "description": "While bearer acts or fights, others cannot\nplay cards requiring these (spec §1.12.2).",
           "type": "object",
           "properties": {
             "DisciplineBarAround": {
@@ -22052,7 +22052,7 @@
           "const": "MovesAsCombatBegins"
         },
         {
-          "description": "Cards requiring `discipline` cost `who`\nhost n less blood (rules-qa 9.1).",
+          "description": "Cards requiring `discipline` cost `who`\nhost n less blood (ANK 20180719-3).",
           "type": "object",
           "properties": {
             "HostDisciplineBloodOff": {
@@ -22840,7 +22840,7 @@
           ]
         },
         {
-          "description": "Host cannot gain non-Anarch titles\n(anything except baron; rules-qa 32.9).",
+          "description": "Host cannot gain non-Anarch titles\n(anything except baron; spec §3.7.6.2).",
           "type": "string",
           "const": "HostNoNonAnarchTitle"
         },
@@ -22902,7 +22902,7 @@
           "const": "BodyBurnedWithoutDisciplineCards"
         },
         {
-          "description": "`bearer`-titled host may burn this to play as prince\n(LSJ 20101013; bearer read live, rules-qa 9.1, 70.20).",
+          "description": "`bearer`-titled host may burn this to play as prince\n(LSJ 20101013; bearer read live, ANK 20180719-3).",
           "type": "object",
           "properties": {
             "BurnToPlayAsPrince": {
@@ -23037,7 +23037,7 @@
           "const": "HostCannotBleed"
         },
         {
-          "description": "Bearer cannot play action cards (rules-qa 60.4).",
+          "description": "Bearer cannot play action cards (spec §1.4).",
           "type": "string",
           "const": "BearerNoActionCards"
         },
@@ -23955,7 +23955,7 @@
           "const": "BearerChosenSuperiorDiscipline"
         },
         {
-          "description": "Card burns while another Methuselah controls\nan ally of subtype (rules-qa 124.4).",
+          "description": "Card burns while another Methuselah controls\nan ally of subtype (LSJ 20001114).",
           "type": "object",
           "properties": {
             "BurnIfOthersControlSubtype": {
@@ -24487,7 +24487,7 @@
           "const": "HostNoLockBlockingNotOlder"
         },
         {
-          "description": "Bleeds cost host +n blood; allies never pay (rules-qa 89.3).",
+          "description": "Bleeds cost host +n blood; allies never pay (LSJ 20080809-2).",
           "type": "object",
           "properties": {
             "HostBleedTollBloodOnly": {
@@ -24775,7 +24775,7 @@
           "const": "MeleeWeaponDamageImmune"
         },
         {
-          "description": "Strikes and damaging effects inflict n less on\nbearer before prevention (rules-qa 84.6).",
+          "description": "Strikes and damaging effects inflict n less on\nbearer before prevention (ANK 20220409).",
           "type": "object",
           "properties": {
             "DamageLessFromEach": {
@@ -25952,7 +25952,7 @@
           ]
         },
         {
-          "description": "Vampires (incl. torpor) of capacity < `cap`\n(all if `None`) burn n blood (rules-qa 59.9).",
+          "description": "Vampires (incl. torpor) of capacity < `cap`\n(all if `None`) burn n blood (spec §5.3.2).",
           "type": "object",
           "properties": {
             "BurnBloodCapacityBelow": {
@@ -25985,7 +25985,7 @@
           ]
         },
         {
-          "description": "Chosen vampire loses its title (title card burns, rules-qa 19.6).",
+          "description": "Chosen vampire loses its title (title card burns, spec §5.8.1).",
           "type": "string",
           "const": "ChosenLosesTitle"
         },
@@ -26099,7 +26099,7 @@
           ]
         },
         {
-          "description": "All vampires of chosen clan (incl. torpor) lock (rules-qa 59.9).",
+          "description": "All vampires of chosen clan (incl. torpor) lock (spec §5.3.2).",
           "type": "string",
           "const": "LockClanVampires"
         },
@@ -26840,7 +26840,7 @@
           ]
         },
         {
-          "description": "Played action card would target you or yours (rules-qa 38.6, 77.12).",
+          "description": "Played action card would target you or yours (spec §3.1.4; RTR\n20001020).",
           "type": "string",
           "const": "PlayedActionCardTargetsYou"
         },
@@ -27147,7 +27147,7 @@
           "const": "StrikingWithItsGun"
         },
         {
-          "description": "Recipient controls no copy and has a matching card in ash heap\n(D14, rules-qa 60.17).",
+          "description": "Recipient controls no copy and has a matching card in ash heap\n(D14, spec §3.1.1).",
           "type": "object",
           "properties": {
             "HoldRecipient": {
@@ -27233,7 +27233,7 @@
           "const": "NotPrey"
         },
         {
-          "description": "Bleed against acting seat's prey, live; redirected is not\n(rules-qa 50.3), ousting prey still is (rules-qa 61.2).",
+          "description": "Bleed against acting seat's prey, live; redirected is not\n(spec §3.7.1), ousting prey still is (spec §3.7.1).",
           "type": "string",
           "const": "BleedAgainstPrey"
         },
@@ -27685,12 +27685,12 @@
           "const": "NoQueuedCombat"
         },
         {
-          "description": "Current action is a hunt, card hunts included\n(LSJ 20050720-2, rules-qa 72.1).",
+          "description": "Current action is a hunt, card hunts included\n(LSJ 20050720-2).",
           "type": "string",
           "const": "IsHunt"
         },
         {
-          "description": "Current action is the rulebook hunt (rules-qa 72.2).",
+          "description": "Current action is the rulebook hunt (PIB 20150820-2).",
           "type": "string",
           "const": "RulebookHunt"
         },
@@ -27814,7 +27814,7 @@
           "const": "BlockingYoungerActing"
         },
         {
-          "description": "Actor faces combat with younger acting vampire at resolution or queued\ncombat (rules-qa 55.7, 56.2, 88.10).",
+          "description": "Actor faces combat with younger acting vampire at resolution or queued\ncombat (ANK 20200702; LSJ 19991025).",
           "type": "string",
           "const": "FoughtByYoungerActing"
         },
@@ -28328,7 +28328,7 @@
           "const": "DamagePending"
         },
         {
-          "description": "Card was on blocker when it blocked, not equipped after (rules-qa 10.5).",
+          "description": "Card was on blocker when it blocked, not equipped after (RTR 19970630).",
           "type": "string",
           "const": "SourceHeldWhenBlocking"
         },
@@ -28338,7 +28338,7 @@
           "const": "ControllerControlsHost"
         },
         {
-          "description": "Card's host is a vampire; allies get nothing (rules-qa 60.17).",
+          "description": "Card's host is a vampire; allies get nothing (spec §3.1.1).",
           "type": "string",
           "const": "HostVampire"
         },
@@ -28410,7 +28410,7 @@
           "const": "PollingStep"
         },
         {
-          "description": "Polling step of any referendum, blood hunts included (rules-qa 122.15).",
+          "description": "Polling step of any referendum, blood hunts included (ANK 20220705).",
           "type": "string",
           "const": "AnyPollingStep"
         },
@@ -28473,12 +28473,12 @@
           "const": "ActionDirected"
         },
         {
-          "description": "Directed at every remembered seat (`CardInPlay::against`), excluding\nhost's controller (LSJ 20100527, rules-qa 24.5).",
+          "description": "Directed at every remembered seat (`CardInPlay::against`), excluding\nhost's controller (LSJ 20100527, rules-qa 3.2).",
           "type": "string",
           "const": "DirectedAtRemembered"
         },
         {
-          "description": "Actor diablerised a vampire this action, acting\nor blocking leave-torpor (rules-qa 16.2).",
+          "description": "Actor diablerised a vampire this action, acting\nor blocking leave-torpor.",
           "type": "string",
           "const": "ActorDiablerised"
         },
@@ -28690,7 +28690,7 @@
           "const": "ActivePoxed"
         },
         {
-          "description": "Player's ash heap has >= n cards, burned\nvampires included (rules-qa 42.7).",
+          "description": "Player's ash heap has >= n cards, burned\nvampires included.",
           "type": "object",
           "properties": {
             "AshAtLeast": {
@@ -29178,7 +29178,7 @@
           "const": "ManeuverToClose"
         },
         {
-          "description": "Opposing minion has a weapon in play (rules-qa 22.3).",
+          "description": "Opposing minion has a weapon in play.",
           "type": "string",
           "const": "OpposingWeapon"
         },
@@ -29281,7 +29281,7 @@
           ]
         },
         {
-          "description": "Played card's used mode requires a Discipline (rules-qa 38.4).",
+          "description": "Played card's used mode requires a Discipline (spec §1.12.2).",
           "type": "string",
           "const": "PlayedRequiresAnyDiscipline"
         },
@@ -29746,7 +29746,7 @@
           "const": "ActorFollowsNoPath"
         },
         {
-          "description": "Printed: card is played in a strike\nmode, dodge included (rules-qa 42.2).",
+          "description": "Printed: card is played in a strike\nmode, dodge included (ANK 20180928-1).",
           "type": "string",
           "const": "PlayedInStrikeMode"
         },
@@ -30043,7 +30043,7 @@
           ]
         },
         {
-          "description": "Any time in player's minion phase, actions included\n(`Engine::in_own_minion_phase`; rules-qa 26.5).",
+          "description": "Any time in player's minion phase, actions included\n(`Engine::in_own_minion_phase`; spec §2.1.1).",
           "type": "string",
           "const": "OwnMinionPhase"
         },
@@ -30154,7 +30154,7 @@
           "const": "OpponentVampire"
         },
         {
-          "description": "Opposing combatant is still in play, not burned (rules-qa 75.1).",
+          "description": "Opposing combatant is still in play, not burned (RTR 20030519).",
           "type": "string",
           "const": "OpponentPresent"
         },
@@ -30340,7 +30340,7 @@
           ]
         },
         {
-          "description": "Actor is acting, blocked by Sect vampire or\nqueued for combat with one (rules-qa 88.11).",
+          "description": "Actor is acting, blocked by Sect vampire or\nqueued for combat with one (LSJ 19991025).",
           "type": "object",
           "properties": {
             "BlockedByVampireOfSect": {
@@ -30499,7 +30499,7 @@
           "const": "MayBeLocked"
         },
         {
-          "description": "Target seat has >= n ash heap cards,\nburned vampires included (rules-qa 42.7).",
+          "description": "Target seat has >= n ash heap cards,\nburned vampires included.",
           "type": "object",
           "properties": {
             "TargetAshAtLeast": {
@@ -30553,7 +30553,7 @@
           ]
         },
         {
-          "description": "Vampire of this name is in controller's ready region (rules-qa 73.7).",
+          "description": "Vampire of this name is in controller's ready region (rules-qa 32.7).",
           "type": "object",
           "properties": {
             "OwnReadyNamed": {
@@ -30926,7 +30926,7 @@
           "const": "ActorAttempting"
         },
         {
-          "description": "Attempting blocker is a vampire of actor's\nmaster clan, live (rules-qa 84.9).",
+          "description": "Attempting blocker is a vampire of actor's\nmaster clan, live (ANK 20210124).",
           "type": "string",
           "const": "AttemptingOfActorsMasterClan"
         },
@@ -30997,7 +30997,7 @@
           ]
         },
         {
-          "description": "Actor is controller's slave enslaved to host's clan (rules-qa 84.9).",
+          "description": "Actor is controller's slave enslaved to host's clan (ANK 20210124).",
           "type": "string",
           "const": "ActorSlaveOfHostClan"
         },
@@ -31537,7 +31537,7 @@
           "const": "BledSeatInGame"
         },
         {
-          "description": "Current bleed's target is in the game with a non-empty library\n(rules-digest D14, rules-qa 78.20).",
+          "description": "Current bleed's target is in the game with a non-empty library\n(rules-digest D14, LSJ 20011022).",
           "type": "string",
           "const": "BledLibraryNotEmpty"
         },
@@ -31631,7 +31631,7 @@
           "const": "PoliticalCardToAsh"
         },
         {
-          "description": "Action underway (`GameState::acting`) and\nplayer is not acting seat (rules-qa 122.1).",
+          "description": "Action underway (`GameState::acting`) and\nplayer is not acting seat (LSJ 20070417).",
           "type": "string",
           "const": "NotActingMethuselah"
         },
@@ -31725,7 +31725,7 @@
           "const": "ActorBeingBurned"
         },
         {
-          "description": "Actor is the blocker of this combat\n(`CombatCtx::blocker`; rules-qa 122.74).",
+          "description": "Actor is the blocker of this combat\n(`CombatCtx::blocker`).",
           "type": "string",
           "const": "ActorBlockedThisCombat"
         },
@@ -31789,7 +31789,7 @@
           ]
         },
         {
-          "description": "Acting minion is ready (rules-qa 93.5).",
+          "description": "Acting minion is ready (ANK 20220116).",
           "type": "string",
           "const": "ActingReady"
         },
@@ -31890,7 +31890,7 @@
           "const": "ChoosesStrikeFirst"
         },
         {
-          "description": "Played card's mode puts a vampire in play\n(`puts_vampire_in_play`; rules-qa 76.18).",
+          "description": "Played card's mode puts a vampire in play\n(`puts_vampire_in_play`; spec §5.7.6).",
           "type": "string",
           "const": "PlayedPutsVampireInPlay"
         },
@@ -31936,7 +31936,7 @@
           "const": "HostUnlockedAtTurnStart"
         },
         {
-          "description": "Target seat held the Edge at action declaration, not re-read at\nresolution (RTR 19980623, rules-qa 90.7).",
+          "description": "Target seat held the Edge at action declaration, not re-read at\nresolution (RTR 19980623).",
           "type": "string",
           "const": "TargetSeatHasEdgeAsDeclared"
         },
@@ -31962,7 +31962,7 @@
           ]
         },
         {
-          "description": "Looked library is non-empty (rules-digest D14, rules-qa 122.139); own\nuses `LibraryAtLeast(1)`.",
+          "description": "Looked library is non-empty (rules-digest D14, spec §1.6.5); own\nuses `LibraryAtLeast(1)`.",
           "type": "object",
           "properties": {
             "LookedLibraryNotEmpty": {
@@ -32029,7 +32029,7 @@
           "const": "PlayedByOtherMinion"
         },
         {
-          "description": "Target seat's library is non-empty (rules-qa 122.139).",
+          "description": "Target seat's library is non-empty (spec §1.6.5).",
           "type": "string",
           "const": "TargetLibraryNotEmpty"
         },
@@ -32085,7 +32085,7 @@
           "const": "OpponentSeduced"
         },
         {
-          "description": "Actor's recruit/employ action succeeded (or fizzled) this turn\n(`Minion::hired_this_turn`; rules-qa 56.1).",
+          "description": "Actor's recruit/employ action succeeded (or fizzled) this turn\n(`Minion::hired_this_turn`; LSJ 20090826).",
           "type": "string",
           "const": "ActorHiredByActionThisTurn"
         },
@@ -32151,7 +32151,7 @@
           "const": "PreySlotAffordable"
         },
         {
-          "description": "No out-of-turn card played since user's\nlast master phase (rules-qa 3.3).",
+          "description": "No out-of-turn card played since user's\nlast master phase (spec §6.7.1).",
           "type": "string",
           "const": "OutOfTurnMasterLeft"
         },
@@ -32805,7 +32805,7 @@
           "const": "WraithZombieBlockToll"
         },
         {
-          "description": "Against-voters burn n blood at tally (rules-qa 49.2: not a cost).",
+          "description": "Against-voters burn n blood at tally (spec §3.7.6: not a cost).",
           "type": "string",
           "const": "AgainstCastersBurnBlood"
         },
@@ -32830,7 +32830,7 @@
           "const": "InvestmentsPayEquip"
         },
         {
-          "description": "Opposing retainers lose text for that combat (rules-qa 49.3).",
+          "description": "Opposing retainers lose text for that combat (spec §5.6).",
           "type": "string",
           "const": "OpposingRetainersLoseText"
         },
@@ -33030,7 +33030,7 @@
           "const": "DoesNotUnlock"
         },
         {
-          "description": "May burn 1 blood for n damage to against-voter at tally (rules-qa 51.1).",
+          "description": "May burn 1 blood for n damage to against-voter at tally (spec §3.7.6).",
           "type": "string",
           "const": "DamagesAgainstVoterForBlood"
         },
@@ -33080,7 +33080,7 @@
           "const": "AdditionalStrikeEachRound"
         },
         {
-          "description": "Action pool surcharge paid with\nsurcharges at resolution (rules-qa 117.4).",
+          "description": "Action pool surcharge paid with\nsurcharges at resolution (ANK 20210124).",
           "type": "string",
           "const": "ActionPoolCost"
         },
@@ -33594,7 +33594,7 @@
       ]
     },
     "Term": {
-      "description": "Referendum term chosen stepwise by caller at action success (rulebook \"The\nReferendum\" step 1; rules-qa 3.5).",
+      "description": "Referendum term chosen stepwise by caller at action success (rulebook \"The\nReferendum\" step 1; spec §3.1.1).",
       "oneOf": [
         {
           "type": "string",
@@ -33768,7 +33768,7 @@
           ]
         },
         {
-          "description": "Choose a card in play matching filter (a\nchoice, never a target: rules-qa 38.6).",
+          "description": "Choose a card in play matching filter (a\nchoice, never a target: spec §3.1.4).",
           "type": "object",
           "properties": {
             "ChooseCard": {
@@ -33975,7 +33975,7 @@
       ]
     },
     "Terms": {
-      "description": "Terms chosen as the card is played (rules-qa 3.5).",
+      "description": "Terms chosen as the card is played (spec §3.1.1).",
       "oneOf": [
         {
           "type": "string",
@@ -34039,7 +34039,7 @@
           ]
         },
         {
-          "description": "0 up to target's blood as played; capped at resolution (rules-qa 38.1).",
+          "description": "0 up to target's blood as played; capped at resolution (LSJ 20100216).",
           "type": "string",
           "const": "UpToTargetBlood"
         },
@@ -34138,7 +34138,7 @@
           ]
         },
         {
-          "description": "Any copy in play of `name` (or none), announced as target, burned at\nresolution (rules-qa 6.7).",
+          "description": "Any copy in play of `name` (or none), announced as target, burned at\nresolution (spec §3.1.1).",
           "type": "object",
           "properties": {
             "BurnNamedInPlay": {
@@ -34199,7 +34199,7 @@
           ]
         },
         {
-          "description": "Count in `min..=max` chosen as ability is used (rules-qa 11.1).",
+          "description": "Count in `min..=max` chosen as ability is used.",
           "type": "object",
           "properties": {
             "Count": {
@@ -34235,7 +34235,7 @@
           "const": "CombatPlayedAshCard"
         },
         {
-          "description": "Another vampire able to hold target card (own incl. torpor,\nrules-qa 41.7, or `anyone`'s `ready`).",
+          "description": "Another vampire able to hold target card (own incl. torpor,\nspec §3.1.1, or `anyone`'s `ready`).",
           "type": "object",
           "properties": {
             "VampireToHoldTarget": {
@@ -34260,7 +34260,7 @@
           ]
         },
         {
-          "description": "Ally in any ash heap (heap then ally), named as played (rules-qa 32.12).",
+          "description": "Ally in any ash heap (heap then ally), named as played (spec §3.1.1).",
           "type": "string",
           "const": "AnyAshAlly"
         },
@@ -34334,7 +34334,7 @@
           ]
         },
         {
-          "description": "Prey's and predator's vampires\n(`PlayCtx::picks[0]`), both targets (rules-qa 71.21).",
+          "description": "Prey's and predator's vampires\n(`PlayCtx::picks[0]`), both targets (spec §3.1.4).",
           "type": "string",
           "const": "TauntPair"
         },
@@ -34360,7 +34360,7 @@
           ]
         },
         {
-          "description": "Own ready `clan` vampire chosen as played;\n`other` excludes target (rules-qa 28.5).",
+          "description": "Own ready `clan` vampire chosen as played;\n`other` excludes target (spec §1.1.1).",
           "type": "object",
           "properties": {
             "OwnOfClan": {
@@ -34400,7 +34400,7 @@
           ]
         },
         {
-          "description": "Any seat's Black Hand vampire in play, chosen as played (rules-qa 28.5).",
+          "description": "Any seat's Black Hand vampire in play, chosen as played (spec §1.1.1).",
           "type": "string",
           "const": "AnyBlackHandVampire"
         },
@@ -34524,7 +34524,7 @@
           "const": "CommandPicks"
         },
         {
-          "description": "Hold card in target's ash (`PlayCtx::ash`; D1, rules-qa 60.17).",
+          "description": "Hold card in target's ash (`PlayCtx::ash`; D1, spec §3.1.1).",
           "type": "string",
           "const": "HoldCardOfTarget"
         },
@@ -34692,7 +34692,7 @@
           ]
         },
         {
-          "description": "Any seat's `clan` vampire (or own playing\nas `clan`; ANK 20220816-2; rules-qa 28.5).",
+          "description": "Any seat's `clan` vampire (or own playing\nas `clan`; ANK 20220816-2; spec §1.1.1).",
           "type": "object",
           "properties": {
             "AnyVampireOfClan": {
@@ -35567,7 +35567,7 @@
           "const": "VampireWouldBurn"
         },
         {
-          "description": "Minion about to burn (except diablerie/blood hunt), any seat replaces\n(`BurnWait`; rules-qa 122.1).",
+          "description": "Minion about to burn (except diablerie/blood hunt), any seat replaces\n(`BurnWait`; LSJ 20070417).",
           "type": "string",
           "const": "MinionWouldBurn"
         },

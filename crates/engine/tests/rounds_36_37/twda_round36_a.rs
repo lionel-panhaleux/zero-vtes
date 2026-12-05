@@ -673,7 +673,7 @@ fn body_of_sun_superior_spares_the_striker_not_its_retainers() {
 /// "[pro] Damage done to the striking minion is environmental." [LSJ
 /// 19970801] X dodges (Fade from View [OBF]): X unharmed, A still takes
 /// its 3, never offered its own Adaptability [PRO] against it (no damage
-/// from the opposing strike), and both retainers lose 3 (rules-qa 126.12).
+/// from the opposing strike), and both retainers lose 3.
 #[test]
 fn body_of_sun_dodged_still_burns_the_striker_and_the_retainers() {
     let (mut e, a, x) = duel(&["pro", "pro"], &["obf", "obf"]);
@@ -718,7 +718,7 @@ fn body_of_sun_spares_charnas_on_its_striker() {
 }
 
 /// Body of Sun's "the same amount": the printed 3, not Target Head's +2
-/// ("The strike does +2 damage"; rules-qa 128.8): both combatants'
+/// ("The strike does +2 damage"; RTR 19960221): both combatants'
 /// retainers lose 3 of their 6 life.
 #[test]
 fn body_of_sun_side_damage_is_the_printed_amount() {
@@ -1366,7 +1366,7 @@ fn weakness_burns_a_master_discipline_card_and_drains_excess() {
 }
 
 /// Weakness: with no Master Discipline card on X, [qui] never offered;
-/// [QUI] offered, X loses 1 (rules-qa 113.43's precedent).
+/// [QUI] offered, X loses 1 (RTR 20010711's precedent).
 #[test]
 fn weakness_superior_with_nothing_to_burn_still_hurts() {
     let (mut e, a, x) = duel(&["qui"], &[]);
@@ -3058,7 +3058,7 @@ fn guardian_ghoul_burns_instead_of_the_location() {
 /// Conquest of Humanity: "The chosen location is burned unless its
 /// controller burns 2 pool": seat 1 picks seat 2's Parthenon and seat 2
 /// declines to pay. The burning card is the event, played and controlled
-/// by its player (owner, 2026-11-28: rules-qa 128.43): seat 0's Conquest,
+/// by its player (owner, 2026-11-28: LSJ 20001121): seat 0's Conquest,
 /// another Methuselah's card, offers seat 2's ghoul, the location stays;
 /// seat 2's own Conquest offers none, the location burns.
 #[test]
@@ -3154,7 +3154,7 @@ fn goth_band_burns_the_new_york_it_empties() {
 }
 
 /// "Any vampire may burn this location as a Ⓓ action" taken by another
-/// Methuselah's vampire (rules-qa 128.43): seat 1 burns its ghoul instead,
+/// Methuselah's vampire (LSJ 20001121): seat 1 burns its ghoul instead,
 /// its Powerbase: Barranquilla stays.
 #[test]
 fn guardian_ghoul_saves_a_location_from_its_own_burn_action() {
@@ -3218,7 +3218,7 @@ fn guardian_ghoul_is_not_offered_against_its_own_controllers_burn() {
 
 /// Jericho Founding, its political action card seat 0's: seat 1 keeps
 /// none and is offered its ghoul for its Arcane Library; taken, the ghoul
-/// burns and the library stays (rules-qa 128.43).
+/// burns and the library stays (LSJ 20001121).
 #[test]
 fn guardian_ghoul_saves_a_location_from_jericho_founding() {
     let mut e = game(2);

@@ -110,7 +110,7 @@ pub enum Window {
     /// hunt), controller replaces (`BurnWait`).
     VampireWouldBurn,
     /// Minion about to burn (except diablerie/blood hunt), any seat replaces
-    /// (`BurnWait`; rules-qa 122.1).
+    /// (`BurnWait`; LSJ 20070417).
     MinionWouldBurn,
     /// After preventions, hand or melee weapon strike damage about to land
     /// (`Step::DamageLanding`).
@@ -299,7 +299,7 @@ pub enum Actor {
     OpposingCombatant,
     /// Unlocked vampire out of combat, any seat's (ANK 20181101, LSJ 20020416).
     UnlockedOutOfCombat,
-    /// Host out of combat acting in any seat's combat (rules-qa 98.2).
+    /// Host out of combat acting in any seat's combat (spec §2.1.1).
     HostOutOfCombat,
     /// Host in or out of combat acting in any
     /// seat's combat (with others' prevention).
@@ -538,7 +538,7 @@ impl std::hash::Hash for RetainerWhen {
 }
 
 /// Trait printed text names the bearer by, read
-/// live on the current bearer (rules-qa 9.1).
+/// live on the current bearer (ANK 20180719-3).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "snapshot", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "snapshot", serde(bound(deserialize = "")))]
@@ -573,7 +573,7 @@ pub enum Bearer {
         clan: crate::StaticStr,
         title: crate::crypt::Title,
     },
-    /// Vampire only, never an ally (LSJ 20101230; rules-qa 121.179).
+    /// Vampire only, never an ally (LSJ 20101230; spec §5.5.4).
     Vampire,
     /// While controller's prey controls a ready vampire of one of these clans.
     #[cfg_attr(
@@ -634,10 +634,10 @@ pub enum CardFilter {
     Clan(&'static str),
     Named(&'static str),
     NamedAny(&'static [&'static str]),
-    /// Any library card except master or event (rules-qa 60.3).
+    /// Any library card except master or event (spec §1.4).
     MinionCard,
     /// Action, political action, ally, equipment, retainer, or power
-    /// (ANK 20200813-2; rules-qa 60.4).
+    /// (ANK 20200813-2; spec §1.4).
     ActionCard,
     /// Non-unique weapon with regular strike neither aggravated nor >=4 damage
     /// (LSJ 20020821); cost checked in `equippable_from_hand`.
@@ -648,14 +648,14 @@ pub enum CardFilter {
     TypeRequiring(CardType, &'static str),
     /// Printed pool and blood costs each <= n (X never matches).
     CostAtMost(u8),
-    /// Minion card (rules-qa 60.3) printing this Discipline requirement.
+    /// Minion card (spec §1.4) printing this Discipline requirement.
     MinionCardRequiring(&'static str),
     NonUniqueNonMaster,
     /// Weapon with a ranged damaging strike (LSJ 20050224-3).
     RangedWeapon,
     /// Action card with at least one bleed mode.
     BleedActionCard,
-    /// Card not requiring this exact clan (rules-qa 121.54).
+    /// Card not requiring this exact clan.
     NotClan(&'static str),
     RequiresClan,
 }
@@ -840,7 +840,7 @@ pub enum Stat {
     /// While ready, blocking a wraith/zombie ally mills 1 card.
     WraithZombieBlockToll,
     NoCombatEnds,
-    /// Against-voters burn n blood at tally (rules-qa 49.2: not a cost).
+    /// Against-voters burn n blood at tally (spec §3.7.6: not a cost).
     AgainstCastersBurnBlood,
     /// Against-voting seats burn n pool once each after tally.
     AgainstMethuselahsBurnPool,
@@ -856,7 +856,7 @@ pub enum Stat {
     /// Investment counters pay equip pool cost, no lock
     /// (`CostSource::Investment`).
     InvestmentsPayEquip,
-    /// Opposing retainers lose text for that combat (rules-qa 49.3).
+    /// Opposing retainers lose text for that combat (spec §5.6).
     OpposingRetainersLoseText,
     /// Blood off rescue from torpor (rescued is
     /// opponent), whoever pays (PIB 20110918).
@@ -1018,7 +1018,7 @@ pub enum Stat {
     /// Does not unlock as normal in unlock phase (LSJ 20060911).
     DoesNotUnlock,
     EachMethuselahHandSize,
-    /// May burn 1 blood for n damage to against-voter at tally (rules-qa 51.1).
+    /// May burn 1 blood for n damage to against-voter at tally (spec §3.7.6).
     DamagesAgainstVoterForBlood,
     AttemptingBurnsForIntercept,
     UnlockAfterSuccessfulBleed,
@@ -1062,7 +1062,7 @@ pub enum Stat {
     /// Mandatory limited additional strike each round (LSJ 20051016).
     AdditionalStrikeEachRound,
     /// Action pool surcharge paid with
-    /// surcharges at resolution (rules-qa 117.4).
+    /// surcharges at resolution (ANK 20210124).
     ActionPoolCost,
     PlaysAsAnySectAndClan,
     BloodWhenEdgeBurnedForVote,
@@ -1158,7 +1158,7 @@ pub enum BlockRider {
     /// setter did (RTR 19970630, PIB 20120214).
     RangeFirstRound(Range),
     /// First-round initial strike is a hand
-    /// strike at +n damage (rules-qa 10.1).
+    /// strike at +n damage (LSJ 20090528-2-2).
     InitialHandStrikeFirstRound(u8),
     /// Minion skips normal unlock during its next unlock phase (LSJ 20050114).
     SkipNextUnlock,
@@ -1179,7 +1179,7 @@ pub enum BlockRider {
         close: bool,
     },
     /// Before combat, blocker burns n blood or
-    /// life (last life burns ally: rules-qa 53.1).
+    /// life (last life burns ally: spec §6.5.2).
     BlockerBurnsBloodOrLife(u8),
     /// Minion may use this strike once in any round of combat (RTR 19960112).
     StrikeOnceInCombat(StrikeKind),
@@ -1308,7 +1308,7 @@ pub enum SeatFilter {
 }
 
 /// Referendum term chosen stepwise by caller at action success (rulebook "The
-/// Referendum" step 1; rules-qa 3.5).
+/// Referendum" step 1; spec §3.1.1).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "export", derive(serde::Serialize, schemars::JsonSchema))]
 pub enum Term {
@@ -1342,7 +1342,7 @@ pub enum Term {
     },
     ChooseClan,
     /// Choose a card in play matching filter (a
-    /// choice, never a target: rules-qa 38.6).
+    /// choice, never a target: spec §3.1.4).
     ChooseCard(CardFilter),
     /// Name `n` cards in caller's ash matching
     /// `of` (twice for 2 copies; LSJ 20100917).
@@ -1527,12 +1527,12 @@ pub enum RefEffect {
         from: SeatFilter,
     },
     /// Vampires (incl. torpor) of capacity < `cap`
-    /// (all if `None`) burn n blood (rules-qa 59.9).
+    /// (all if `None`) burn n blood (spec §5.3.2).
     BurnBloodCapacityBelow {
         cap: Option<u8>,
         n: u8,
     },
-    /// Chosen vampire loses its title (title card burns, rules-qa 19.6).
+    /// Chosen vampire loses its title (title card burns, spec §5.8.1).
     ChosenLosesTitle,
     /// Chosen vampire's controller burns `from - capacity` pool or burns it
     /// (`Interrupt::PoolOrMinionBurned`).
@@ -1566,7 +1566,7 @@ pub enum RefEffect {
     ChosenPrinceLosesCityToChosen,
     /// Chosen seat burns n pool (LSJ 19980623: chosen as terms are set).
     ChosenBurnsPool(u8),
-    /// All vampires of chosen clan (incl. torpor) lock (rules-qa 59.9).
+    /// All vampires of chosen clan (incl. torpor) lock (spec §5.3.2).
     LockClanVampires,
     ClanBurnsBloodThenEmptyToTorpor {
         clan: &'static str,
@@ -1619,7 +1619,7 @@ impl RefEffect {
         )
     }
 
-    /// Each seat picks a ready vampire they control at passage (rules-qa 49.1).
+    /// Each seat picks a ready vampire they control at passage (spec §3.7.6).
     pub fn chooses_vampires(self) -> bool {
         matches!(
             self,
@@ -2010,7 +2010,7 @@ pub enum Limit {
     PerCombat,
     PerAction,
     /// Once/action per copy; card's so-limited
-    /// abilities share the use (rules-qa 51.2).
+    /// abilities share the use (ANK 20251125).
     PerActionCard,
     /// Each mode of a "during X" clause has
     /// its own once/phase use (rules-qa 6.6).
@@ -2038,7 +2038,7 @@ pub enum Limit {
     /// Once per minion and card name until controller's next unlock phase.
     BetweenUnlockPhases,
     /// One play of this mode each action by any
-    /// minion, incl. canceled (rules-qa 46.1).
+    /// minion, incl. canceled (ANK 20190104).
     OnePerActionThisMode,
     /// Once/round for the card across all its abilities.
     PerRoundCard,
@@ -2095,7 +2095,7 @@ pub enum Target {
     /// Slot in player's uncontrolled region.
     Uncontrolled(u8),
     /// Card in play: directed at its controller unless acting seat
-    /// (rulebook "Target"; rules-qa 17.1).
+    /// (rulebook "Target"; spec §3.9).
     Card(CardId),
 }
 
@@ -2144,7 +2144,7 @@ impl AbilitySource {
         }
     }
 
-    /// Limit key per copy (`rules-qa 10.3`) or per vampire ability.
+    /// Limit key per copy (`ANK 20200318`) or per vampire ability.
     pub fn use_key(self, ability: u8) -> (AbilitySource, u8) {
         match self {
             AbilitySource::Card(_) => (self, 0),
@@ -2152,7 +2152,7 @@ impl AbilitySource {
         }
     }
 
-    /// Limit key per ability of a copy (rules-qa 42.9).
+    /// Limit key per ability of a copy (rules-qa 6.6).
     pub fn action_key(self, ability: u8) -> (AbilitySource, u8) {
         (self, ability)
     }
@@ -2192,7 +2192,7 @@ impl AbilitySource {
     }
 }
 
-/// Terms chosen as the card is played (rules-qa 3.5).
+/// Terms chosen as the card is played (spec §3.1.1).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "export", derive(serde::Serialize, schemars::JsonSchema))]
 pub enum Terms {
@@ -2201,7 +2201,7 @@ pub enum Terms {
         min: u8,
         max: u8,
     },
-    /// 0 up to target's blood as played; capped at resolution (rules-qa 38.1).
+    /// 0 up to target's blood as played; capped at resolution (LSJ 20100216).
     UpToTargetBlood,
     /// X blood from 0 up to actor's (or ability host's), excess allowed.
     XBlood,
@@ -2221,7 +2221,7 @@ pub enum Terms {
     CopiesControlled,
     OwnReadyUnlockedOfClan(&'static str),
     /// Any copy in play of `name` (or none), announced as target, burned at
-    /// resolution (rules-qa 6.7).
+    /// resolution (spec §3.1.1).
     BurnNamedInPlay(&'static str),
     Discard {
         n: u8,
@@ -2231,7 +2231,7 @@ pub enum Terms {
     DiscardAny {
         of: CardFilter,
     },
-    /// Count in `min..=max` chosen as ability is used (rules-qa 11.1).
+    /// Count in `min..=max` chosen as ability is used.
     Count {
         min: u8,
         max: u8,
@@ -2243,14 +2243,14 @@ pub enum Terms {
     PreyAshPair,
     PreyAshCard,
     /// Another vampire able to hold target card (own incl. torpor,
-    /// rules-qa 41.7, or `anyone`'s `ready`).
+    /// spec §3.1.1, or `anyone`'s `ready`).
     VampireToHoldTarget {
         anyone: bool,
         ready: bool,
     },
     XPool,
     XCounters,
-    /// Ally in any ash heap (heap then ally), named as played (rules-qa 32.12).
+    /// Ally in any ash heap (heap then ally), named as played (spec §3.1.1).
     AnyAshAlly,
     /// Like `AnyAshAlly`, for allies burned from
     /// play (`burned_allies`; LSJ 20100325-2).
@@ -2272,7 +2272,7 @@ pub enum Terms {
     /// ranged (rules-qa 131.5).
     StrikeFromHand(&'static str),
     /// Prey's and predator's vampires
-    /// (`PlayCtx::picks[0]`), both targets (rules-qa 71.21).
+    /// (`PlayCtx::picks[0]`), both targets (spec §3.1.4).
     TauntPair,
     /// Optional second minion target
     /// (`PlayCtx::picks[0]`), also directed if chosen.
@@ -2280,14 +2280,14 @@ pub enum Terms {
         same_controller: bool,
     },
     /// Own ready `clan` vampire chosen as played;
-    /// `other` excludes target (rules-qa 28.5).
+    /// `other` excludes target (spec §1.1.1).
     OwnOfClan {
         clan: &'static str,
         other: bool,
     },
     OwnAllyOfSubtype(&'static [crate::library::Label]),
     XAnimalsInHand,
-    /// Any seat's Black Hand vampire in play, chosen as played (rules-qa 28.5).
+    /// Any seat's Black Hand vampire in play, chosen as played (spec §1.1.1).
     AnyBlackHandVampire,
     CirclePicks(CirclePick),
     /// Up to n own other minions (incl. torpor, D28), Pass stopping.
@@ -2317,7 +2317,7 @@ pub enum Terms {
     /// X (+ `more`) younger uncontrolled vampires named as played
     /// (`PlayCtx::commanded`; D1).
     CommandPicks,
-    /// Hold card in target's ash (`PlayCtx::ash`; D1, rules-qa 60.17).
+    /// Hold card in target's ash (`PlayCtx::ash`; D1, spec §3.1.1).
     HoldCardOfTarget,
     NamePlayedThisCombat,
     DiscardSameName(u8),
@@ -2357,7 +2357,7 @@ pub enum Terms {
         paired: bool,
     },
     /// Any seat's `clan` vampire (or own playing
-    /// as `clan`; ANK 20220816-2; rules-qa 28.5).
+    /// as `clan`; ANK 20220816-2; spec §1.1.1).
     AnyVampireOfClan(&'static str),
     /// Card in any ash (`PlayCtx::ash`, crypt if `ash_crypt`; D1).
     AnyAshPick(AshPick),

@@ -15,7 +15,7 @@
 //!   scripted bots take them: Fever Pitch put on its vampire (rules-qa
 //!   53.5), Cursed Abattoir's counter (55.6). Forward Momentum's counter
 //!   is no option (the engine adds it; only its order with the unlock is
-//!   chosen, 53.6).
+//!   chosen).
 //!
 //! Self-play (`examples/census.rs`, `p7-politics@1800`, 32 games): the
 //! network took the Edge's pool 97% of the time, but declined the hunting

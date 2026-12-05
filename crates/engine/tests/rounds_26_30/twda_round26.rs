@@ -1,5 +1,5 @@
 //! Round 26 (`ADDED_BATCHES`, slice 16al): Gehenna and Anarchs completed
-//! (owner, 2026-11-06). Readings in rules-qa Batch 111. Windows with a
+//! (owner, 2026-11-06). Windows with a
 //! single option are elided, so the scripts only stop where a real decision
 //! exists.
 
@@ -1174,10 +1174,10 @@ fn emergency_preparations_cancels_a_gehenna_card() {
     assert_eq!(e.state.seats[1].pool, 9);
 }
 
-/// rules-qa 111.2 (owner, 2026-11-08: corrected): a Gehenna card canceled
-/// as it is played is still played (ANK 20190104) and fires the "plays a
-/// Gehenna card" triggers: Marcel de Breau's Methuselah, with the Edge,
-/// cancels seat 0's with Emergency Preparations (1 pool) and gains 1.
+/// A Gehenna card canceled as it is played is still played (ANK 20190104;
+/// owner, 2026-11-08) and fires the "plays a Gehenna card" triggers: Marcel
+/// de Breau's Methuselah, with the Edge, cancels seat 0's with Emergency
+/// Preparations (1 pool) and gains 1.
 #[test]
 fn a_canceled_gehenna_card_fires_the_gehenna_triggers() {
     let mut e = game(2);
@@ -1487,7 +1487,7 @@ fn sweeper_looks_at_each_library() {
     );
     e.add_minion(SeatId(1), plain("Ventrue", 0), 4, false);
     // Kept past the draws before the look (an empty library offers none,
-    // rules-qa 122.139).
+    // spec §1.6.5).
     for seat in &mut e.state.seats[0..2] {
         seat.library.extend([find_library("Form of Mist"); 8]);
     }
@@ -2012,8 +2012,8 @@ fn amenophobis_bleeds_the_edge_holder_harder() {
 
 /// Harry Reese: "Damage-dealing strikes Harry makes against non-mortal
 /// allies are at +1 damage": any ally without the Mortal label, a
-/// werewolf or an Animal (no monster, rules-qa 102.8) blocker takes 2 from
-/// his hand strike, a mortal 1 (owner, 2026-11-08, rules-qa 111.47).
+/// werewolf or an Animal (no monster, LSJ 20100121) blocker takes 2 from
+/// his hand strike, a mortal 1 (owner, 2026-11-08).
 #[test]
 fn harry_reese_hits_non_mortal_allies_harder() {
     for (ally, lost) in [
@@ -2312,8 +2312,8 @@ fn amaranth_diablerizes_instead_of_torpor() {
     let b = e.add_minion(SeatId(1), textless(|c| c.capacity <= 4, 0), 0, false);
     e.add_minion(SeatId(1), plain("Ventrue", 1), 4, false);
     hand(&mut e, 0, &["Amaranth"]);
-    // The diablerie recorded with its turn and the victim's clan (rules-qa
-    // 121.26: Community Justice reads it).
+    // The diablerie recorded with its turn and the victim's clan
+    // (LSJ 20020429: Community Justice reads it).
     let (turn, clan) = (e.state.turn, e.state.minions[b.index()].clan());
     assert!(clan.is_some());
     bleed_blocked(&mut e, a, b);
@@ -3859,7 +3859,7 @@ fn san_lorenzo_drains_the_predators_uncontrolled() {
 
 /// San Lorenzo de El Escorial: the uncontrolled minion and the amount
 /// (0 to 2) are named as the action is announced, before any block (D1,
-/// rules-qa 31.2, 38.1); an empty one may be named, a legal no-op (D14);
+/// spec §3.7.1; LSJ 20100216); an empty one may be named, a legal no-op (D14);
 /// with nothing in the predator's region the action is not offered (D14:
 /// a card naming an object there is none of).
 #[test]
@@ -5806,7 +5806,7 @@ fn diamond_thunderbolt_stops_a_steal() {
     assert!(e.state.control_change.is_none());
 }
 
-/// Two control changes at once wait in turn (rules-qa 111.5): seat 0's
+/// Two control changes at once wait in turn (LSJ 20040518): seat 0's
 /// acting unnamed and seat 1's blocker each strike with Contagion [DAI],
 /// each Methuselah's counters reaching the other vampire's capacity; both
 /// steals taken, seat 1 is asked for its Thunderbolt while the unnamed,
@@ -6190,7 +6190,7 @@ fn brinksmanship_ousts_a_player_with_two_copies_once() {
 }
 
 /// "On that Methuselah's next unlock phase, if the withdrawal fails, that
-/// Methuselah is ousted": broken by a combat (rules-qa 95.4).
+/// Methuselah is ousted": broken by a combat (ANK 20180813).
 #[test]
 fn brinksmanship_ousts_a_failed_withdrawal() {
     let (mut e, v, b) = on_the_brink();
@@ -6270,8 +6270,8 @@ fn in_play_of(e: &Engine, card: u16) -> Option<MinionId> {
 /// region in play with 1 blood from the blood bank each (and with any
 /// blood they already have). … Those vampires must bleed. When one of them
 /// bleeds successfully … move them all to the bottom of your crypt." The
-/// vampires named as the card is played, X their number (D1, rules-qa
-/// 31.2): X blood paid; the elder not offered; the phase withheld until
+/// vampires named as the card is played, X their number (D1,
+/// spec §3.7.1): X blood paid; the elder not offered; the phase withheld until
 /// one bleeds.
 /// [LSJ 20041201] Back to the crypt: a crypt card never goes to the library.
 #[test]
@@ -6543,8 +6543,8 @@ fn undirected(e: &mut Engine) -> bool {
 
 /// Principia Discordia: "[aus] Ⓓ Burn an equipment. … [ser] Ⓓ Steal 1
 /// blood from a ready vampire." One's own equipment or vampire too,
-/// undirected (D12, rules-qa 20.1, 89.9; a blood steal from one's own,
-/// 71.13); never the acting vampire itself.
+/// undirected (D12, LSJ 20090324; rules-qa 20.1; a blood steal from one's
+/// own); never the acting vampire itself.
 #[test]
 fn principia_discordia_aims_at_ones_own_undirected() {
     let mut e = game(2);
@@ -6579,7 +6579,7 @@ fn principia_discordia_aims_at_ones_own_undirected() {
 /// number of your corruption counters on the vampire equals or exceeds
 /// their capacity, you can burn those counters to steal the target
 /// vampire." One's own vampire, undirected (D12, rules-qa 20.1); never a
-/// steal from oneself (90.4).
+/// steal from oneself (spec §6.3).
 #[test]
 fn reformation_corrupts_ones_own_vampire_without_a_steal() {
     let mut e = game(2);
@@ -6602,7 +6602,7 @@ fn reformation_corrupts_ones_own_vampire_without_a_steal() {
 /// Sleep of Reason [dem]: "Ⓓ Send a younger vampire with 0 or 1 blood to
 /// torpor." Songs of the Distant Vitae [qui]: "Ⓓ Send a vampire who has
 /// committed diablerie since your last turn to torpor." One's own vampire
-/// too, undirected (D12, rules-qa 20.1, 111.39); including the acting one.
+/// too, undirected (D12, rules-qa 20.1); including the acting one.
 #[test]
 fn sleep_of_reason_and_songs_send_ones_own_to_torpor() {
     let mut e = game(2);
@@ -6679,8 +6679,8 @@ fn biothaumaturgic_experiment_is_no_employ_action() {
 }
 
 /// Redline: "… can enter combat with any Camarilla vampire as a +1 stealth
-/// Ⓓ action": another Methuselah's, never its own controller's (rules-qa
-/// 17.3).
+/// Ⓓ action": another Methuselah's, never its own controller's
+/// (spec §3.7.5).
 #[test]
 fn redline_enters_no_combat_with_its_own_camarilla() {
     let (mut e, d) = blood_hunt_at_a_redline();
@@ -6729,7 +6729,7 @@ fn a_hold_does_not_tax_an_ally() {
 /// Chiram's Hold: "move a combat card from that Methuselah's ash heap to
 /// this card". Elder Michaelis's Hold: "… an action modifier …". None
 /// there, not played (D14: a card naming an object there is none of;
-/// rules-qa 60.17).
+/// spec §3.1.1).
 #[test]
 fn a_hold_needs_its_card_in_the_ash_heap() {
     for name in ["Chiram's Hold", "Elder Michaelis's Hold"] {
@@ -6766,8 +6766,8 @@ fn a_hold_needs_its_card_in_the_ash_heap() {
 
 /// Cold Amber's Hold: "Give this card to another Methuselah and move an
 /// action card from that Methuselah's ash heap to this card." Not at a
-/// Methuselah with none (D14, rules-qa 60.17); the card named as the
-/// action is announced (D1, 60.17's Sargon Fragment), gone by resolution
+/// Methuselah with none (D14, spec §3.1.1); the card named as the
+/// action is announced (D1, spec §3.1.1's Sargon Fragment), gone by resolution
 /// a fizzle: no Hold given.
 #[test]
 fn cold_ambers_hold_names_its_card_as_announced() {
@@ -6869,7 +6869,7 @@ fn entrenching_gives_an_ally_nothing() {
 }
 
 /// Emergency Preparations: "… unlock a vampire with a capacity above 7."
-/// An unlocked one too, a legal no-op (D14, rules-qa 57.10).
+/// An unlocked one too, a legal no-op (D14, rules-qa 17.4).
 #[test]
 fn emergency_preparations_may_unlock_an_unlocked_elder() {
     let mut e = game(2);
@@ -6891,7 +6891,7 @@ fn emergency_preparations_may_unlock_an_unlocked_elder() {
 
 /// Firebrand: "During your minion phase, this anarch can burn 1 blood to
 /// unlock a ready younger anarch." An unlocked one too, a legal no-op
-/// (D14, rules-qa 57.10, 73.3), known to gain nothing.
+/// (D14, rules-qa 17.4), known to gain nothing.
 #[test]
 fn firebrand_may_unlock_an_unlocked_anarch() {
     let mut e = game(2);
@@ -9001,11 +9001,10 @@ fn smoke_and_mirrors_maneuver_is_not_carried_into_psyches_combat() {
 }
 
 /// Songs of the Distant Vitae [QUI]: "+1 bleed against the controller of any
-/// vampire who has successfully hunted since your last turn." [LSJ
-/// 20050720-2] "A hunt is not successful if no blood is gained, even if the
-/// hunt action is still successful": seat 1's diseased vampire gains none,
-/// so no +1; one at its capacity gains it, drained off (rules-qa 89.1,
-/// 89.26), and one below it: +1.
+/// vampire who has successfully hunted since your last turn." [LSJ 20050720-2]
+/// "A hunt is not successful if no blood is gained, even if the hunt action is
+/// still successful": seat 1's diseased vampire gains none, so no +1; one at
+/// its capacity gains it, drained off (rules-qa 89.1), and one below it: +1.
 #[test]
 fn songs_of_the_distant_vitae_counts_no_hunt_gaining_nothing() {
     for (case, more) in [("diseased", 0), ("full", 1), ("below", 1)] {
@@ -9218,7 +9217,7 @@ fn a_hold_leaving_play_burns_its_card() {
 
 /// Zayyat: "Zayyat can move up to 3 blood from himself to a younger vampire
 /// in your uncontrolled region as a +1 stealth action." The amount named as
-/// it is declared (D1, rules-qa 111.51), one action a count; 2 moved, the
+/// it is declared (D1, spec §1.5.2), one action a count; 2 moved, the
 /// older not offered (its resolution once panicked: a granted action's
 /// unhandled effect); with 2 blood, no count of 3.
 #[test]
@@ -9274,7 +9273,7 @@ fn zayyat_moves_blood_to_a_younger_uncontrolled_vampire() {
 }
 
 /// Zayyat: the amount named as declared, what he has of it moved as it
-/// resolves (rules-qa 111.51): his count of 3 declared, he is down to 1
+/// resolves (spec §1.5.2): his count of 3 declared, he is down to 1
 /// blood by resolution, 1 moves.
 #[test]
 fn zayyat_moves_what_he_has_as_it_resolves() {
@@ -9677,7 +9676,7 @@ fn hermana(e: &mut Engine, blood: u8) -> MinionId {
 /// "Can be played after a diablerie, before the blood hunt ([san] after
 /// Amaranth …)": the Hermana's Amaranth on the blocker her Coma sent to
 /// torpor with its 3 blood, Slake [san] offered at once, the combat
-/// suspended for the window before the blood hunt (rules-qa 113.10;
+/// suspended for the window before the blood hunt (ANK 20210424;
 /// advanced rules §3.7.8.1), the hunt next in it.
 /// [LSJ 20100325] "[SAN] Can be played at any time blood is gained during
 /// an action, including after action resolution (eg. Games of Instinct
@@ -9870,7 +9869,7 @@ fn church_of_st_blaise_saves_an_emptied_barranquilla() {
 /// Hector Trelane: [LSJ 20091210] "The opponent gains pool if he's burned
 /// because of a bloodhunt during combat (eg. after Amaranth)": Hector's
 /// Amaranth diablerizes the blocker, the blood hunt passes and burns him,
-/// the combat suspended for it (rules-qa 113.10) then over, the blocker's
+/// the combat suspended for it (ANK 20210424) then over, the blocker's
 /// controller gaining 4 pool once.
 #[test]
 fn hector_trelane_burned_by_a_blood_hunt_after_amaranth_pays_the_opponent() {
@@ -9888,7 +9887,7 @@ fn hector_trelane_burned_by_a_blood_hunt_after_amaranth_pays_the_opponent() {
     assert!(!e.state.minions[b.index()].present(), "diablerized");
     assert!(
         e.combat().is_some(),
-        "the hunt in the combat (rules-qa 113.10)"
+        "the hunt in the combat (ANK 20210424)"
     );
     pick(&mut e, votes(p, true));
     request(&mut e);
@@ -9966,11 +9965,11 @@ fn a_new_block_after_bear_baiting_and_crypts_sons_offers_the_mask() {
     assert_eq!(req.window, WindowLabel::ActionBlocked);
 }
 
-/// rules-qa 111.54 (owner, 2026-11-08): Derange's sect holds over a later
-/// actual sect change (LSJ 20100811, ANK 20190619): Into the Fire on the
-/// deranged vampire changes its underlying sect, not the one it is
-/// considered; [LSJ 20021209]'s "the most recent one takes precedence"
-/// holds between two overrides only (the pool has one).
+/// Derange's sect holds over a later actual sect change (LSJ 20100811, ANK
+/// 20190619; owner, 2026-11-08): Into the Fire on the deranged vampire changes
+/// its underlying sect, not the one it is considered; [LSJ 20021209]'s "the
+/// most recent one takes precedence" holds between two overrides only (the
+/// pool has one).
 #[test]
 fn derange_holds_over_into_the_fire() {
     let mut e = game(2);
@@ -10014,7 +10013,7 @@ fn derange_holds_over_into_the_fire() {
     );
 }
 
-// ---- Inert clauses that gained a pool tenant (rules-qa Batch 115) ----------
+// ---- Inert clauses that gained a pool tenant ----------
 
 /// Louis Fortier merged: "[MERGED] Louis gets +1 level of Dominate [dom]
 /// and Presence [pre]"; unmerged, his printed inferior levels.
@@ -10100,7 +10099,7 @@ fn tegyrius_merged_keeps_his_base_cards_strength() {
     }
 }
 
-/// A merged vampire has both cards' text (rules-qa 111.19, 115.5): every
+/// A merged vampire has both cards' text (ANK 20180524): every
 /// base and advanced pair in the pool whose base card's text does
 /// something reads a merged definition, not the advanced card's alone,
 /// holding the base card's abilities and riders — each base of the name,

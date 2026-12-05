@@ -47,8 +47,8 @@ impl Engine {
             .collect()
     }
 
-    /// Pending minion-phase obligations withholding `Pass`: hunts (rules-qa
-    /// 17.2), mandatory actions, forced bleeds, and host-takeovers.
+    /// Pending minion-phase obligations withholding `Pass`: hunts
+    /// (spec §3.1.4), mandatory actions, forced bleeds, and host-takeovers.
     pub fn dues(&self, req: &DecisionRequest) -> Vec<Due> {
         if req.window != WindowLabel::MinionPhase || req.options.contains(&Choice::Pass) {
             return Vec::new();
@@ -277,7 +277,7 @@ impl Engine {
         let st = &self.state;
         let starving = self.starving(s, only);
         // Starving vampires barred from normal hunting must take a special
-        // hunt if able, else no action (LSJ 19980112; rules-qa 28.8).
+        // hunt if able, else no action (LSJ 19980112; spec §3.9).
         let (unusual, starving): (Vec<MinionId>, Vec<MinionId>) =
             starving.into_iter().partition(|&m| {
                 st.cannot_hunt(m)
@@ -304,7 +304,7 @@ impl Engine {
                 _ => false,
             })
             .collect();
-        // Hunt action cards count as hunts (owner 2026-09-26; rules-qa 32.13).
+        // Hunt action cards count as hunts (owner 2026-09-26; spec §3.7.2).
         let hunt_cards: Vec<Choice> = self
             .play_options(s, &[Window::ActionDeclare], None)
             .into_iter()
@@ -336,7 +336,7 @@ impl Engine {
             .collect();
         if !starving.is_empty() || !special.is_empty() {
             // Forced hunts (or diablerie, LSJ 20081213-2) and mandatory or
-            // untimed abilities in any order (owner 2026-09-06; rules-qa 17.2).
+            // untimed abilities in any order (owner 2026-09-06; spec §3.1.4).
             let thirst: Vec<Choice> = starving
                 .iter()
                 .flat_map(|&minion| {
@@ -471,7 +471,7 @@ impl Engine {
                     target: None,
                 });
             }
-            // Equip from controlled minion, ready or in torpor (rules-qa 9.2).
+            // Equip from controlled minion, ready or in torpor (spec §3.7.3).
             for g in st.minions_of(s).filter(|&g| g != id) {
                 if st
                     .equipment_on(g)
@@ -522,7 +522,7 @@ impl Engine {
                 }
             }
         }
-        // Hand action cards; NRA per card per minion per turn (rules-qa 1.4).
+        // Hand action cards; NRA per card per minion per turn (spec §3.5.2).
         let mut declared = self.play_options(
             s,
             &[
@@ -630,7 +630,7 @@ impl Engine {
                     && st.minions.iter().any(|v| v.attempted_this_turn)
             })
         });
-        // `CannotRescue` also bars rescue action cards (rules-qa 124.204).
+        // `CannotRescue` also bars rescue action cards (rules-qa 131.2).
         let card_rescue = |o: &Choice| match *o {
             Choice::Play {
                 card,
@@ -663,7 +663,7 @@ impl Engine {
                 kind == ActionKind::Political && st.cannot_act_politically(m)
             })
         });
-        // Tolls must be payable alongside announced blood (rules-qa 42.1).
+        // Tolls must be payable alongside announced blood (spec §1.7).
         options.retain(|o| {
             let Some((m, kind, card_hunt)) = self.option_action(s, o) else {
                 return true;
@@ -785,7 +785,7 @@ impl Engine {
     }
 
     /// Acting minion if `o` is directed (bleed or targeting another seat/card,
-    /// not political; rules-qa 17.2, 17.4).
+    /// not political; spec §3.1.4; rules-qa 17.4).
     fn directed_actor(&self, seat: SeatId, o: &Choice) -> Option<MinionId> {
         let st = &self.state;
         let at_other = |t: Target| match t {

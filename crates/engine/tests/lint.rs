@@ -558,7 +558,7 @@ fn during_abilities_are_once() {
 }
 
 // Rulebook glossary "Steal (a card)": "You cannot steal a card from
-// yourself" (owner, rules-qa 90.4): every steal of a card in play targets
+// yourself" (owner, spec §6.3): every steal of a card in play targets
 // another Methuselah's (`NotControlled` in its target), whatever the text
 // prints. Chameleon's "take control" may take one's own vampire, its ruling
 // over the glossary (LSJ 20080803-2: "to make it Anarch").
@@ -1132,7 +1132,7 @@ fn enters_play_in_influence_phase_is_gated() {
 
 /// Retainers and equipment printing "The vampire with this …" / "This vampire
 /// gets …" (without "bearer" or "minion") use `Bearer::Vampire`, not
-/// `Bearer::Any` (D16, rules-qa 127.102).
+/// `Bearer::Any` (D16).
 #[test]
 fn vampire_only_bearer_modifiers_check_vampire() {
     use zvtes::cards::{defs::DEFS, Bearer, Effect, Modifier};
@@ -1185,9 +1185,9 @@ fn vampire_only_bearer_modifiers_check_vampire() {
 
 /// Every library card or vampire mode/ability with
 /// `Effect::EnterCombatWithTarget` and a minion target filter must require
-/// `Requirement::ActorReady` (torpid minions cannot enter combat, rules-qa
-/// 17.3), and any `TargetIsHost` rush must also forbid self/controlled targets
-/// via `Requirement::NotControlled`.
+/// `Requirement::ActorReady` (torpid minions cannot enter combat, spec
+/// §3.7.5), and any `TargetIsHost` rush must also forbid self/controlled
+/// targets via `Requirement::NotControlled`.
 #[test]
 fn enter_combat_targets_require_ready() {
     use zvtes::cards::{

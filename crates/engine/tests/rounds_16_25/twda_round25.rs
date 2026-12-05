@@ -1,5 +1,5 @@
 //! Round 25 (`ADDED_BATCHES`, slice 16ak): Ebony Kingdom and Blood Shadowed
-//! Court completed (owner, 2026-11-03). Readings in rules-qa Batch 109.
+//! Court completed (owner, 2026-11-03).
 //! Windows with a single option are elided, so the scripts only stop where a
 //! real decision exists.
 
@@ -1489,12 +1489,13 @@ fn sense_vibrations_votes_once() {
 
 // ---- Unholy Radiance, Well-Marked -------------------------------------------
 
-/// The burn option under torpor by card type (owner, 2026-11-11; rules-qa
-/// 33.8): a torpid Laibon with three Aye or Orun meets an action modifier's
-/// requirement, playable on his own leave-torpor action (Dusk Work "can be
-/// played from torpor": LSJ 20030130; High Orun, ANK 20240610), so neither
-/// Dusk Work nor Unholy Radiance (an action modifier and a reaction) is
-/// burnable; Barrenness, an action, is with its vampire in torpor (113.49).
+/// The burn option under torpor by card type (owner, 2026-11-11; ANK
+/// 20240610): a torpid Laibon with three Aye or Orun meets an action
+/// modifier's requirement, playable on his own leave-torpor action (Dusk Work
+/// "can be played from torpor": LSJ 20030130; High Orun, ANK 20240610), so
+/// neither Dusk Work nor Unholy Radiance (an action modifier and a reaction)
+/// is burnable; Barrenness, an action, is with its vampire in torpor (LSJ
+/// 20091203).
 #[test]
 fn a_torpid_laibon_bars_an_action_modifiers_burn_option() {
     for (card, item) in [("Dusk Work", "Aye"), ("Unholy Radiance", "Orun")] {
@@ -1981,7 +1982,7 @@ fn find_card_adv(name: &str) -> u16 {
 /// Casino Reeds: "Casino may move up to 3 blood from himself to a younger
 /// Nosferatu in your uncontrolled region as an action. Casino inflicts +1
 /// damage with ranged strikes." The amount named as it is declared (D1,
-/// rules-qa 111.51): the count of 3 (ability 2).
+/// spec §1.5.2): the count of 3 (ability 2).
 #[test]
 fn casino_reeds_feeds_a_younger_nosferatu() {
     let mut e = game(2);
@@ -4243,7 +4244,7 @@ fn brutal_influence_off_a_laibon_burns_no_orun() {
 
 /// Orun's +2 capacity, for "cards played by Methuselahs other than this
 /// Laibon's controller", is read by another Methuselah's vampire's ability
-/// requirement too (red, rules-qa 109.3): Apolonia Czarnecki (capacity 7)
+/// requirement too (red, LSJ 20090930): Apolonia Czarnecki (capacity 7)
 /// steals from a capacity 6 Laibon, not once it holds an Orun (8 to her).
 #[test]
 fn orun_counts_for_a_vampires_ability_requirement() {
@@ -4281,8 +4282,8 @@ fn orun_counts_for_a_vampires_ability_requirement() {
 }
 
 /// A vampire is a played card: its ability reads an Orun'ed Laibon as the
-/// Methuselah who played it does, whoever controls it now (red, rules-qa
-/// 109.3; LSJ 20090205, 20090930). Apolonia, played by the Laibon's
+/// Methuselah who played it does, whoever controls it now (red,
+/// LSJ 20090930; LSJ 20090205, 20090930). Apolonia, played by the Laibon's
 /// controller and held by another, still sees the Laibon at 6 and steals.
 // Rulings: [LSJ 20090205], [LSJ 20090930].
 #[test]
@@ -4330,7 +4331,7 @@ fn a_stolen_vampires_ability_reads_orun_as_its_player() {
 }
 
 /// Abderrahim's "younger vampire you control": "you" his controller, the
-/// age as his player reads it (rules-qa 109.3): stolen from the Laibon's
+/// age as his player reads it (LSJ 20090930): stolen from the Laibon's
 /// rival, he sees the thief's Orun'ed Laibon two older, younger no more.
 #[test]
 fn a_stolen_abderrahim_reads_orun_as_his_player() {
@@ -4421,7 +4422,7 @@ fn transcendent_laibon_reads_an_orun_blockers_capacity() {
 }
 
 /// Kuta reads "older" as its player reads capacities (Orun's "cards played
-/// by", rules-qa 109.50): seat 0's Kuta on seat 1's capacity 6 Laibon with
+/// by", LSJ 20090930): seat 0's Kuta on seat 1's capacity 6 Laibon with
 /// an Orun makes it 8 to seat 0, so it blocks seat 0's capacity 7 vampire;
 /// without the Orun it may not.
 // Rulings: [LSJ 20051110].
@@ -4455,7 +4456,7 @@ fn kuta_reads_older_as_its_player() {
 
 /// Orun reaches a card already in the pool: seat 0's Blind Spot reads seat
 /// 1's capacity 4 Laibon with an Orun as 6, no younger than its capacity 5
-/// vampire, so not a choice; without the Orun it is (rules-qa 109.1).
+/// vampire, so not a choice; without the Orun it is.
 // Rulings: [LSJ 20051110].
 #[test]
 fn blind_spot_reads_an_orun_laibons_capacity() {

@@ -29,7 +29,7 @@ const KNOWN_STOPS: &[(&str, u64, &str)] = &[
     (
         "da59eaaa7e4abda6.json",
         93,
-        "rules-qa 51.5: Business Pressure's round, one pool at a time (RTR 19960530)",
+        "Business Pressure's round, one pool at a time (RTR 19960530)",
     ),
     (
         "zero-vtes-replay-2026-10-10T16-45-56-513Z.json",
@@ -49,7 +49,7 @@ const KNOWN_STOPS: &[(&str, u64, &str)] = &[
     (
         "zero-vtes-replay-2026-10-08T21-17-05-603Z.json",
         215,
-        "rules-qa 99.1: a vampire can have only one Wall of Filth",
+        "spec §1.1.3: a vampire can have only one Wall of Filth",
     ),
     (
         "d8ec2c01edab010d.json",

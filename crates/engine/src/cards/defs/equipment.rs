@@ -64,7 +64,7 @@ pub static UNLICENSED_TAXICAB: CardDef = CardDef {
 
 /// "Unique. This Ravnos gets +1 bleed. Once each combat, this Ravnos can
 /// strike: dodge." A minion that is not Ravnos may take it from another
-/// minion (ANK 20180719-3) and gets nothing from it (rules-qa 9.1).
+/// minion (ANK 20180719-3) and gets nothing from it.
 pub static TREASURED_SAMADJI: CardDef = CardDef {
     name: "Treasured Samadji",
     modes: &[mode_of(
@@ -180,7 +180,7 @@ pub static LAPTOP_COMPUTER: CardDef = CardDef {
 /// that costs 1 pool; if that action is successful, this Anarch is locked
 /// and does not unlock as normal during their next unlock phase. A minion
 /// can have only one vehicle." The Anarch clauses read the current bearer
-/// (rules-qa 9.1); the burn is directed at the card's controller.
+/// (ANK 20180719-3); the burn is directed at the card's controller.
 pub static STOLEN_POLICE_CRUISER: CardDef = CardDef {
     name: "Stolen Police Cruiser",
     modes: &[mode_of(
@@ -218,8 +218,8 @@ pub static STOLEN_POLICE_CRUISER: CardDef = CardDef {
 /// "Unique. The bearer with Auspex [aus] gets +1 intercept. The bearer with
 /// superior Auspex [AUS] can burn 1 blood during an action to get an
 /// additional +1 intercept." The burn follows the "during X" template:
-/// once per action (rules-qa 9.6), only while the bearer attempts to block
-/// and the intercept is needed (rules-qa 3.2, 9.6).
+/// once per action (rules-qa 3.2, 6.6), only while the bearer attempts to block
+/// and the intercept is needed (rules-qa 3.2, 6.6).
 pub static BOWL_OF_CONVERGENCE: CardDef = CardDef {
     name: "Bowl of Convergence",
     modes: &[mode_of(
@@ -470,7 +470,7 @@ pub static SNIPER_RIFLE: CardDef = CardDef {
 /// "Melee weapon. Strike: strength+1 damage, with 1 optional press, only
 /// usable to continue combat, each combat." (Salubri.) The press is had as
 /// the strike is chosen, kept though the strike is dodged or does not
-/// resolve, once each combat per Blade (rules-qa 10.4).
+/// resolve, once each combat per Blade (spec §4.8).
 pub static RIGHTEOUS_BLADE: CardDef = CardDef {
     name: "Righteous Blade",
     modes: &[EQUIP],
@@ -584,7 +584,7 @@ pub static RITUAL_GOBLET: CardDef = CardDef {
 /// damage from any other source. A minion can have only one Kevlar Vest."
 /// The branch is chosen once each combat; the gun points may be spent over
 /// several strikes of the combat, only against gun-strike damage; a gun's
-/// damage other than its strike is not "from gun strikes" (rules-qa 10.3;
+/// damage other than its strike is not "from gun strikes" (ANK 20200318;
 /// LSJ 20081210).
 pub static KEVLAR_VEST: CardDef = CardDef {
     name: "Kevlar Vest",
@@ -626,9 +626,8 @@ pub static KEVLAR_VEST: CardDef = CardDef {
 /// before a second copy enters contest (ANK 20221028); it stores any number
 /// (PIB 20110712-2). A minion that is not Ravnos may take it from another
 /// minion (ANK 20180719-3) and draws nothing from it: "this Ravnos" is read
-/// on the current bearer, as Treasured Samadji's (rules-qa 9.1). The unlock
-/// move is once per unlock phase, the bearer ready or not (rules-qa 6.6,
-/// 11.2).
+/// on the current bearer, as Treasured Samadji's. The unlock
+/// move is once per unlock phase, the bearer ready or not (rules-qa 6.6).
 pub static SHILMULO_TAROT: CardDef = CardDef {
     name: "Shilmulo Tarot",
     modes: &[ModeDef {
@@ -658,7 +657,7 @@ pub static SHILMULO_TAROT: CardDef = CardDef {
 /// from your hand to the bottom of your library." The number is picked as
 /// the ability is used and capped by the library as it resolves; the cards
 /// moved back are chosen one at a time, the last one chosen the bottom
-/// card (rules-qa 9.5, 11.1).
+/// card.
 pub static HEART_OF_NIZCHETUS: CardDef = CardDef {
     name: "Heart of Nizchetus",
     modes: &[EQUIP],
@@ -856,7 +855,7 @@ pub static SOUL_GEM_OF_ETRIUS: CardDef = CardDef {
 /// equipment while in play. Unique. The Tremere antitribu with this
 /// location gets an optional maneuver or press each combat." (Tremere
 /// antitribu; 1 pool.) One use over the combat, a maneuver or a press
-/// (rules-qa 14.2); a bearer of another clan gets nothing (rules-qa 9.1).
+/// (spec §4.8); a bearer of another clan gets nothing (ANK 20180719-3).
 pub static RUINS_OF_CEORIS: CardDef = CardDef {
     name: "Ruins of Ceoris",
     modes: &[EQUIP],
@@ -914,7 +913,7 @@ pub static AARONS_FEEDING_RAZOR: CardDef = CardDef {
 /// "Vehicle. Each time you draw to replace a card this minion played as an
 /// acting minion, you may draw an additional card (discard afterward). A
 /// minion may have only one vehicle." (1 pool.) The action card (a canceled
-/// one not: rules-qa 73.2) and every card the bearer plays while acting in
+/// one not: spec §1.9.1) and every card the bearer plays while acting in
 /// the action — its combats included, a canceled one too —; a delayed
 /// replacement brings its extra card when it is drawn (PIB 20110718);
 /// optional, after the normal replacement is seen (LSJ 20050224-4).
@@ -1053,7 +1052,7 @@ pub static CONCOCTION_OF_VITALITY: CardDef = CardDef {
 /// failed action reached resolution (NRA; ANK 20211015, RTR 20180719), was
 /// not blocked (LSJ 20070219), and takes its after-resolution cards (ANK
 /// 20221205). A location once in play (LSJ 20080114); one haven a vampire,
-/// Secure Haven included (rules-qa 89.10).
+/// Secure Haven included (LSJ 20090324).
 pub static ZAIRE_RIVER_FERRY: CardDef = CardDef {
     name: "Zaire River Ferry",
     modes: &[ModeDef {
@@ -1236,7 +1235,7 @@ pub static FLAK_JACKET: CardDef = CardDef {
 /// "This equipment card represents a location and does not count as
 /// equipment while in play. Unique. During your master phase, the vampire
 /// with this location gains 1 blood." (2 blood.) Mandatory each of its
-/// controller's master phases (rules-qa 33.1).
+/// controller's master phases (spec §1.1.2).
 pub static PALATIAL_ESTATE: CardDef = CardDef {
     name: "Palatial Estate",
     modes: &[EQUIP],
@@ -1541,7 +1540,7 @@ pub static LIGHT_INTENSIFYING_GOGGLES: CardDef = CardDef {
 /// "Unique weapon. Strike: 2R aggravated damage. Not usable against a
 /// vampire with Celerity [cel], an ally, or a retainer. Burn after use."
 /// (1 pool.) Not burned if combat ends before it resolves (LSJ
-/// 20001127-2); dodged, it was used and burns (rules-qa 84.2); Celerity
+/// 20001127-2); dodged, it was used and burns (LSJ 20001127-2); Celerity
 /// read live as it is chosen.
 pub static WAXEN_POETICA: CardDef = CardDef {
     name: "Waxen Poetica",
@@ -2157,14 +2156,13 @@ pub static FLASH_GRENADE: CardDef = CardDef {
 };
 
 /// "Vehicle. Haven. This minion gets an optional press to end combat on the
-/// first round of combat. If the bearer is an anarch, any vampire
-/// attempting an action directed at this anarch doesn't unlock as normal
-/// on his or her next unlock phase (even if the action isn't successful).
-/// Any werewolf may burn this equipment and enter combat with this minion
-/// as a +1 stealth Ⓓ action. A minion may have only one haven and only one
-/// vehicle." Read as the action is announced, the bearer's sect live
-/// (rules-qa 111.34). The werewolf's action burns it as it succeeds, then
-/// enters combat with its former bearer.
+/// first round of combat. If the bearer is an anarch, any vampire attempting
+/// an action directed at this anarch doesn't unlock as normal on his or her
+/// next unlock phase (even if the action isn't successful). Any werewolf may
+/// burn this equipment and enter combat with this minion as a +1 stealth Ⓓ
+/// action. A minion may have only one haven and only one vehicle." Read as the
+/// action is announced, the bearer's sect live. The werewolf's action burns it
+/// as it succeeds, then enters combat with its former bearer.
 pub static HIGHWAY_HAVEN_RV: CardDef = CardDef {
     name: "Highway Haven: RV",
     modes: &[ModeDef {
@@ -2499,7 +2497,7 @@ pub static FOLDABLE_MACHINE_GUN: CardDef = CardDef {
 /// action." (Tremere or Tremere antitribu, ANK 20190203.) Not burned by a
 /// blocked action (LSJ 19971215) nor by a strike that never resolved (LSJ
 /// 20001127-2); its action fizzles without it (RTR 19960221); the
-/// Gargoyle its controller's, enslaved to its bearer's clan (rules-qa 84.9).
+/// Gargoyle its controller's, enslaved to its bearer's clan (ANK 20210124).
 pub static JAR_OF_SKIN_EATERS: CardDef = CardDef {
     name: "Jar of Skin Eaters",
     modes: &[EQUIP],
@@ -2583,7 +2581,7 @@ pub static JOUMLONS_AXE: CardDef = CardDef {
 /// remove this ready Salubri from the game to move these counters to your
 /// pool, except during an action." None for the equip that brings it, a
 /// take from another minion included (LSJ 20100207-2, ANK 20180719-3);
-/// "this Salubri" its current bearer (rules-qa 9.1); locked too, in any
+/// "this Salubri" its current bearer; locked too, in any
 /// Methuselah's turn.
 pub static JOURNAL_OF_HRORSH: CardDef = CardDef {
     name: "Journal of Hrorsh",
@@ -2616,7 +2614,7 @@ pub static JOURNAL_OF_HRORSH: CardDef = CardDef {
     ..CARD
 };
 
-/// "This Nagaraja", the current bearer (rules-qa 9.1, ANK 20180719-3).
+/// "This Nagaraja", the current bearer (ANK 20180719-3).
 const SCALPEL_HOST: &[Requirement] =
     &[Requirement::ActorIsHost, Requirement::ActorClan("Nagaraja")];
 
@@ -2678,7 +2676,7 @@ pub static RITUAL_SCALPEL: CardDef = CardDef {
 /// "Unique Nod fragment. +2 hand size. Any vampire can steal this equipment
 /// as a Ⓓ action." Its controller's hand size, any bearer (ANK
 /// 20180719-3); stolen onto the acting vampire, never by its own Methuselah
-/// (rules-qa 90.4).
+/// (spec §6.3).
 pub static SHAAL_FRAGMENT: CardDef = CardDef {
     name: "Shaal Fragment",
     modes: &[ModeDef {
@@ -2870,7 +2868,7 @@ pub static SENGIR_DAGGER: CardDef = CardDef {
 /// Sorcery [THA]. Any Tremere or Tremere antitribu may enter combat with
 /// the minion with this equipment as a Ⓓ action." The Discipline a
 /// vampire's only (rules-digest D16); the action requires the clan (LSJ
-/// 20080604), another Methuselah's bearer (rules-qa 17.3, 52.6).
+/// 20080604), another Methuselah's bearer (spec §3.7.5).
 pub static VENEFICORUM_ARTUM_SANGUIS: CardDef = CardDef {
     name: "Veneficorum Artum Sanguis",
     modes: &[ModeDef {
@@ -3009,7 +3007,7 @@ pub static ROWAN_RING: CardDef = CardDef {
 /// phase as long as he or she remains in torpor." Inflicted: not dodged,
 /// prevented or immune to it counting, over the combat's rounds (owner,
 /// 2026-11-12: plain "inflicted", no ruling reading it as "successfully";
-/// rules-qa 116.74); the transfer and the hold as Rowan Ring's (LSJ
+/// RTR 19960221); the transfer and the hold as Rowan Ring's (LSJ
 /// 19980831, LSJ 20050114).
 pub static WOODEN_STAKE: CardDef = CardDef {
     name: "Wooden Stake",
@@ -3169,7 +3167,7 @@ pub static KPIST_M45: CardDef = CardDef {
 
 /// "Melee weapon. Strike: strength+1 damage. A Ravnos can use this weapon
 /// to strike: burn weapon with first strike." (Ravnos.) "A Ravnos": the
-/// current bearer (rules-qa 9.1; ANK 20180719-3); never with no weapon to
+/// current bearer (ANK 20180719-3); never with no weapon to
 /// burn (RTR 19980928).
 pub static TALITH: CardDef = CardDef {
     name: "Talith",
@@ -3232,7 +3230,7 @@ pub static GARROTE: CardDef = CardDef {
 /// "Unique. This Ravnos can add 2 blood to a younger Ravnos in your
 /// uncontrolled region as a +1 stealth action that costs 1 blood. Cards
 /// requiring Chimerstry [chi] cost this Ravnos 1 fewer blood." (Ravnos, 2
-/// pool.) "This Ravnos": the current bearer, for both (rules-qa 9.1; ANK
+/// pool.) "This Ravnos": the current bearer, for both (ANK 20180719-3; ANK
 /// 20180719-3); the action fizzles without the card on its actor (RTR
 /// 19960221); younger by capacity (rules-digest D30).
 pub static KARAVALANISHA_VRANA: CardDef = CardDef {
@@ -3272,7 +3270,7 @@ pub static KARAVALANISHA_VRANA: CardDef = CardDef {
 /// may lock the Ambulance to attempt to burn an incapacitated imbued as a
 /// +1 stealth Ⓓ action. A minion may have only one vehicle." (1 pool.) Its
 /// minion ready and never in torpor this action (ANK 20220218, LSJ
-/// 20090325-2), the combat its own (rules-qa 17.3; ANK 20200114), the
+/// 20090325-2), the combat its own (spec §3.7.5; ANK 20200114), the
 /// action as if unblocked, modifiers, reactions and declines standing
 /// (RTR 19941109, ANK 20190116, LSJ 20070808-1); burned at the next block
 /// before any other effect (ANK 20220116); the burn action its own, not the
@@ -3474,7 +3472,7 @@ pub static COMBAT_SHOTGUN: CardDef = CardDef {
 
 /// "Unique. This Malkavian antitribu gets +1 bleed and +1 stealth during
 /// bleed actions." Not optional (RTR 19980707, LSJ 19980722); a bearer of
-/// another clan gets nothing (rules-qa 9.1).
+/// another clan gets nothing (ANK 20180719-3).
 pub static ENCHANTED_MARIONETTE: CardDef = CardDef {
     name: "Enchanted Marionette",
     modes: &[ModeDef {
@@ -3570,8 +3568,8 @@ pub static LOCAL_1111: CardDef = CardDef {
 /// unpreventable environmental damage. This card cannot be contested. If a
 /// card would contest this location, instead it is burned." The incoming
 /// copy burns (advanced rules §1.13); the cost paid as the action resolves (LSJ
-/// 20030214-2); a bearer of another clan neither pays nor takes (rules-qa
-/// 9.1).
+/// 20030214-2); a bearer of another clan neither pays nor takes
+/// (ANK 20180719-3).
 pub static SAN_NICOLAS_DE_LOS_SERVITAS: CardDef = CardDef {
     name: "San Nicolás de los Servitas",
     modes: &[ModeDef {
@@ -3662,7 +3660,7 @@ pub static STARSHELL_GRENADE_LAUNCHER: CardDef = CardDef {
 /// "Unique melee weapon. Only usable by a Brujah antitribu. The bearer gets
 /// 1 optional additional strike (limited) each round. Strike: strength+1
 /// damage." The additional strike with or without the Sword's (LSJ
-/// 20030213-2); neither for a bearer of another clan (rules-qa 9.1).
+/// 20030213-2); neither for a bearer of another clan (ANK 20180719-3).
 pub static SWORD_OF_JUDGMENT: CardDef = CardDef {
     name: "Sword of Judgment",
     modes: &[EQUIP],
@@ -3695,7 +3693,7 @@ pub static SWORD_OF_JUDGMENT: CardDef = CardDef {
 /// (limited) each round for the remainder of combat. If he or she does so,
 /// he or she cannot use other equipment cards for the remainder of combat."
 /// Barred as Form of the Bat's: its equipment's Disciplines go too
-/// (rules-qa 76.16).
+/// (RTR 20010711).
 pub static VIAL_OF_GAROU_BLOOD: CardDef = CardDef {
     name: "Vial of Garou Blood",
     modes: &[EQUIP],
@@ -3800,8 +3798,8 @@ pub static SPIKE_THROWER: CardDef = CardDef {
 /// "Unique equipment. Requires a ready Laibon. This Laibon gets +1 bleed and
 /// 2 additional votes. Reaction cards that require Auspex [aus] cost an
 /// additional blood while this Laibon is acting." (2 pool.) Read on the
-/// current bearer (rules-qa 9.1); the reaction's played mode (rules-qa
-/// 38.4), a card of two types only as a reaction (PIB 20150924-2).
+/// current bearer (ANK 20180719-3); the reaction's played mode
+/// (spec §1.12.2), a card of two types only as a reaction (PIB 20150924-2).
 pub static KDUVAS_MASK: CardDef = CardDef {
     name: "Kduva's Mask",
     modes: &[ModeDef {
@@ -3835,7 +3833,7 @@ pub static KDUVAS_MASK: CardDef = CardDef {
 /// Kiasyd by this weapon is aggravated. If all of the damage done by this
 /// strike is prevented by a card or cards that require Fortitude [for],
 /// burn this weapon after strike resolution." Every point prevented, by
-/// [for] cards only, as played (rules-qa 38.4); immunity prevents nothing
+/// [for] cards only, as played (spec §1.12.2); immunity prevents nothing
 /// (rules-qa 116.138); a dodge prevents nothing.
 pub static POKER: CardDef = CardDef {
     name: "Poker",
@@ -3860,7 +3858,7 @@ pub static POKER: CardDef = CardDef {
 /// Discipline. The Akunanse with this equipment gets +1 bleed and gains 1
 /// capacity: he or she is one generation older." (1 pool.) The choice its
 /// controller's, mandatory, each unlock phase (rules-digest D10); none
-/// before the first; a non-Akunanse bearer gets nothing (rules-qa 9.1, ANK
+/// before the first; a non-Akunanse bearer gets nothing (ANK 20180719-3, ANK
 /// 20180719-3).
 pub static RELIQUARY_AKUNANSE_REMAINS: CardDef = CardDef {
     name: "Reliquary: Akunanse Remains",
@@ -3890,12 +3888,12 @@ pub static RELIQUARY_AKUNANSE_REMAINS: CardDef = CardDef {
     ..CARD
 };
 
-/// "Equipment. During your unlock phase, if the bearer is a ready Laibon,
-/// you may look at the top card of any Methuselah's library. If the card
-/// does not require a Discipline, show it to all players, and this Laibon
-/// may burn a blood to allow you to look at that Methuselah's hand." Once
-/// in the phase (rules-digest D7); any Methuselah, oneself too; "require a
-/// Discipline" read on the card printed (D29); the bearer read live (9.1).
+/// "Equipment. During your unlock phase, if the bearer is a ready Laibon, you
+/// may look at the top card of any Methuselah's library. If the card does not
+/// require a Discipline, show it to all players, and this Laibon may burn a
+/// blood to allow you to look at that Methuselah's hand." Once in the phase
+/// (rules-digest D7); any Methuselah, oneself too; "require a Discipline" read
+/// on the card printed (D29); the bearer read live (ANK 20180719-3).
 pub static RELIQUARY_BIAGUE: CardDef = CardDef {
     name: "Reliquary: Biague",
     modes: &[EQUIP],
@@ -3991,7 +3989,7 @@ pub static THE_TEXTBOOK_DAMNATION: CardDef = CardDef {
 
 /// "Equipment. The vampire with this equipment is considered a Camarilla
 /// vampire." Not optional (RTR 19980707); an override, the latest applying,
-/// over a sect change too (LSJ 20100811, ANK 20190619; rules-qa 111.54).
+/// over a sect change too (LSJ 20100811, ANK 20190619).
 pub static WRIT_OF_ACCEPTANCE: CardDef = CardDef {
     name: "Writ of Acceptance",
     modes: &[ModeDef {
@@ -4081,7 +4079,7 @@ pub static POLARIS_COACH: CardDef = CardDef {
 /// opposing minion cannot use cards requiring Protean [pro] or Vicissitude
 /// [vic] until the end of combat and if the opposing minion is a werewolf,
 /// they get -2 strength until the end of combat." An equip action by
-/// another card too (rules-qa 78.28).
+/// another card too (LSJ 20060222).
 pub static POWDER_OF_RIGIDITY: CardDef = CardDef {
     name: "Powder of Rigidity",
     modes: &[ModeDef {
@@ -4347,7 +4345,7 @@ const DOLL_BURN: ModeDef = mode_of(
 /// themselves and burn this equipment during their unlock phase to burn 3
 /// blood from the chosen vampire. [NEC] As above, but choose a vampire
 /// controlled by any Methuselah." (1 blood.) Chosen as equipped, the equip
-/// directed at its controller when another's (rules-qa 125.106, 125.107).
+/// directed at its controller when another's (TOM 19960114).
 pub static BALEFUL_DOLL: CardDef = CardDef {
     name: "Baleful Doll",
     modes: &[
@@ -4393,7 +4391,7 @@ const JAR_BURN: ModeDef = mode_of(
 /// [SER] As above, and the chosen minion burns 1 blood or life after this
 /// equipment is burned." Any Methuselah's minion, chosen as equipped; the
 /// action stays blocked (Hard Case's cancel); [SER]'s burn after any burn
-/// of the Jar (rules-qa 125.142's shape).
+/// of the Jar ('s shape).
 pub static CANOPIC_JAR: CardDef = CardDef {
     name: "Canopic Jar",
     modes: &[

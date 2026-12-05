@@ -82,7 +82,7 @@ pub static KASIM_BAYAR: VampireDef = VampireDef {
 /// "Once each turn, Keegan can unlock after performing a successful action
 /// requiring a Gangrel": a fizzled action counts (ANK 20220218); locked,
 /// the unlock self-limits like Aline Gädeke's; an action card, a retainer
-/// or ally card, or a granted action requiring the clan (rules-qa 41.12).
+/// or ally card, or a granted action requiring the clan (rules-qa 62.21).
 pub static KEEGAN: VampireDef = VampireDef {
     name: "Keegan",
     abilities: &[ModeDef {
@@ -119,7 +119,7 @@ pub static KEVIN_JACKSON: VampireDef = VampireDef {
 
 /// "Animals (allies and retainers) cost Kuyén -1 blood or pool": off
 /// whichever the card costs, one recruited or employed in a non-standard
-/// way too (Piper; ANK 20210913, LSJ 20090116; rules-qa 41.13).
+/// way too (Piper; ANK 20210913, LSJ 20090116; spec §1.8.2).
 pub static KUYEN: VampireDef = VampireDef {
     name: "Kuyén",
     printed: &[own(
@@ -138,7 +138,7 @@ pub static KUYEN: VampireDef = VampireDef {
 /// (Art Museum, Toreador Grand Ball — she may be its locked Toreador),
 /// played normally (LSJ 20050119); the card's effects in play do not take
 /// her for one — chosen by Toreador Grand Ball, she unlocks as normal (ANK
-/// 20220816-2, LSJ 20101013; rules-qa 41.2).
+/// 20220816-2, LSJ 20101013).
 pub static LADY_SCARLETT_CHURCHILL: VampireDef = VampireDef {
     name: "Lady Scarlett Churchill",
     plays_as: Some(PlaysAs {
@@ -199,8 +199,8 @@ pub static LENNY_BURKHEAD: VampireDef = VampireDef {
 /// "During your discard phase, you can move an animal retainer from a
 /// vampire you control to another vampire you control": once each discard
 /// phase (rules-qa 6.6), in torpor too (LSJ 20011022); the retainer and
-/// the vampire it goes to both chosen as the ability is used (rules-qa
-/// 41.7).
+/// the vampire it goes to both chosen as the ability is used
+/// (spec §3.1.1).
 pub static LUCIANO_CARVALHO: VampireDef = VampireDef {
     name: "Luciano Carvalho",
     abilities: &[ModeDef {
@@ -348,7 +348,7 @@ pub static JULIET_PARR: VampireDef = VampireDef {
 /// fewer blood. During your minion phase, you can lock or unlock another
 /// ready Tremere or Tremere antitribu. +2 bleed. +1 intercept." In torpor
 /// too (LSJ 20011022); any Methuselah's Tremere; the cards played using
-/// [tha] (rules-qa 60.5, D29).
+/// [tha] (PIB 20150924-2, D29).
 pub static LORD_TREMERE: VampireDef = VampireDef {
     name: "Lord Tremere",
     printed: &[
@@ -356,7 +356,7 @@ pub static LORD_TREMERE: VampireDef = VampireDef {
         own(Stat::Bleed, 2, &[]),
         own(Stat::Intercept, 1, &[]),
     ],
-    // "During your minion phase": once in it (6.6, rules-qa 58.7) — the
+    // "During your minion phase": once in it (6.6, rules-qa 6.6) — the
     // lock or the unlock, whichever the vampire's state allows.
     abilities: &[ModeDef {
         target: target(TargetKind::Minion, LORD_TREMERE_TARGET),
@@ -1064,7 +1064,7 @@ pub static LUBOMIRA_HRADOK: VampireDef = VampireDef {
 /// heap as a prince. He gets +3 votes in blood hunt referendums. He cannot
 /// block infernal vampires. [MERGED] Imperator (3 votes): +1 intercept."
 /// (Advanced.) From the ash heap not replaced; as a prince for that card
-/// only, no prince's votes (LSJ 20101013, rules-qa 59.14). Merged:
+/// only, no prince's votes (LSJ 20101013, ANK 20250410). Merged:
 /// `KARSH_MERGED`.
 pub static KARSH_ADV: VampireDef = VampireDef {
     name: "Karsh",
@@ -1103,7 +1103,7 @@ pub static LEN_KONOPKA: VampireDef = VampireDef {
 };
 
 /// "Laibon magaji: Kisha gets -1 stealth on non-hunt actions." A card's
-/// hunt is a hunt (rules-qa 72.5); title generated.
+/// hunt is a hunt (LSJ 20050720-2); title generated.
 pub static KISHA_BHIMJI: VampireDef = VampireDef {
     name: "Kisha Bhimji",
     printed: &[own(Stat::Stealth, -1, &[R::OtherNonHuntAction])],
@@ -1135,7 +1135,7 @@ pub static JESSICA_ADV: VampireDef = VampireDef {
 
 /// "Sabbat: Joe can enter combat with a werewolf as a +1 stealth Ⓓ action
 /// and gets 1 optional maneuver during that combat. Black Hand. +1
-/// strength." Another Methuselah's werewolf (rules-qa 17.3); Black Hand
+/// strength." Another Methuselah's werewolf (spec §3.7.5); Black Hand
 /// generated.
 pub static JOE_BOOT_HILL: VampireDef = VampireDef {
     name: "Joe \"Boot\" Hill",
@@ -1872,7 +1872,7 @@ pub static KURT_DENSCH: VampireDef = VampireDef {
 
 /// "Camarilla: Kyoko cannot hunt as normal. She may hunt by stealing a
 /// blood from another ready vampire as a +1 stealth Ⓓ action." A hunt
-/// (rules-qa 72.1), once each turn (RBK), its hunt bonus more blood from
+/// (LSJ 20050720-2), once each turn (RBK), its hunt bonus more blood from
 /// the target (RTR 20030519), unsuccessful with none taken (LSJ
 /// 20050720-2); a card's hunt (Abactor) stays hers with its own text (LSJ
 /// 20090606), and an empty Kyoko must take this one.
@@ -1977,7 +1977,7 @@ pub static LUCIAN_THE_PERFECT: VampireDef = VampireDef {
 /// "Camarilla primogen: Lucina gets +1 strength in combat with a vampire
 /// whose capacity is 4 or less. During your unlock phase, if you control
 /// the Edge, Lucina gains 1 blood." Capacity read live; the Edge as the
-/// gain resolves, ordered among the phase's effects (rules-qa 6.1), from
+/// gain resolves, ordered among the phase's effects (spec §1.1.2), from
 /// torpor too.
 pub static LUCINA: VampireDef = VampireDef {
     name: "Lucina",
@@ -2338,13 +2338,13 @@ pub static JACOB_THE_GLITCH: VampireDef = VampireDef {
     ..VAMP
 };
 
-/// "Independent: Any other Gangrel can search his or her controller's
-/// library for an Animalism, Fortitude or Protean Master: Discipline card
-/// and move it to himself or herself as a +1 stealth action." Any
-/// Methuselah's Gangrel, Lord Ashton in torpor too (rules-digest D25); an
-/// action requiring a Gangrel (LSJ 20080604); the card moved by his
-/// ability, not played in the normal fashion (rules-qa 119.1, 131.4), never
-/// onto a vampire with that Discipline superior; shuffled after.
+/// "Independent: Any other Gangrel can search his or her controller's library
+/// for an Animalism, Fortitude or Protean Master: Discipline card and move it
+/// to himself or herself as a +1 stealth action." Any Methuselah's Gangrel,
+/// Lord Ashton in torpor too (rules-digest D25); an action requiring a Gangrel
+/// (LSJ 20080604); the card moved by his ability, not played in the normal
+/// fashion (spec §1.8.2; rules-qa 131.4), never onto a vampire with that
+/// Discipline superior; shuffled after.
 pub static LORD_ASHTON: VampireDef = VampireDef {
     name: "Lord Ashton",
     abilities: &[ModeDef {
@@ -2407,7 +2407,7 @@ pub static JULIA_SOWINSKI: VampireDef = VampireDef {
 /// "Camarilla: Once each turn, Katherine can burn 2 blood as she announces
 /// a directed action to lock a younger vampire controlled by the target
 /// Methuselah. +1 bleed." Alicia Cortez's target, as announced; a locked
-/// one kept (rules-qa 57.10).
+/// one kept (rules-qa 17.4).
 pub static KATHERINE_WIESE: VampireDef = VampireDef {
     name: "Katherine Wiese",
     printed: &[own(Stat::Bleed, 1, &[])],
@@ -2492,7 +2492,7 @@ pub static JOZZ: VampireDef = VampireDef {
 
 /// "Sabbat: La Viuda can draw up to 2 cards as a +1 stealth action (discard
 /// down afterward)." The number picked as it resolves, before the draw
-/// (Heart of Nizchetus's, rules-qa 11.1).
+/// (Heart of Nizchetus's).
 pub static LA_VIUDA_BLANCA: VampireDef = VampireDef {
     name: "La Viuda Blanca",
     abilities: &[printed_action(
@@ -2521,10 +2521,10 @@ pub static LANGA: VampireDef = VampireDef {
 /// "Camarilla: You can search your library for another copy of an action
 /// card Ephraim plays after it is played and move that copy to your ash heap
 /// (shuffle afterward). If the action succeeds, move the card to your hand."
-/// Every action card type (rules-qa 60.4), asked once the card's as-played
+/// Every action card type (spec §1.4), asked once the card's as-played
 /// window passes, a canceled one too (still played, ANK 20190104); a copy
 /// milled, any copy of it in the ash heap returns as the action succeeds, a
-/// fizzle included (rules-qa 113.25, 56.1).
+/// fizzle included (LSJ 20090826).
 pub static LORD_EPHRAIM_WAINWRIGHT: VampireDef = VampireDef {
     name: "Lord Ephraim Wainwright",
     printed: &[own(Stat::MillsPlayedActionCopy, 1, &[])],
@@ -2615,8 +2615,8 @@ pub static JOSEPH_DIGIACCOMO: VampireDef = VampireDef {
 
 /// "Camarilla: Kalila gets +1 stealth during actions directed at a
 /// location." Bulscu's shape: an action at another Methuselah's location
-/// (a locquipment too); one at her own Methuselah's is undirected (rules-qa
-/// 17.2, 20.1), no stealth.
+/// (a locquipment too); one at her own Methuselah's is undirected
+/// (spec §3.1.4; rules-qa 20.1), no stealth.
 pub static KALILA: VampireDef = VampireDef {
     name: "Kalila",
     printed: &[own(
@@ -2627,11 +2627,11 @@ pub static KALILA: VampireDef = VampireDef {
     ..VAMP
 };
 
-/// "Camarilla: If Keller is ready and unlocked, minions burn 1 blood or
-/// life after bleeding you successfully." Mandatory, any Methuselah's
-/// minion bleeding his controller for 1 or more after redirects (rules-qa
-/// 24.4), as the bleed resolves (Alonso Petrodon's timing, rules-qa 57.1);
-/// an ally burns life, burned at none.
+/// "Camarilla: If Keller is ready and unlocked, minions burn 1 blood or life
+/// after bleeding you successfully." Mandatory, any Methuselah's minion
+/// bleeding his controller for 1 or more after redirects (spec §3.7.1), as the
+/// bleed resolves (Alonso Petrodon's timing, spec §5.3.2); an ally burns life,
+/// burned at none.
 pub static KELLER_THIEL: VampireDef = VampireDef {
     name: "Keller Thiel",
     riders: &[Rider {
@@ -2666,7 +2666,7 @@ pub static LYNN_THOMPSON: VampireDef = VampireDef {
 
 /// "Sabbat: Cards requiring Quietus [qui] cost Izhim 1 fewer blood. Weapons
 /// cost him 1 fewer blood or pool. Black Hand. Seraph." The mode played
-/// (rules-qa 38.4); Black Hand and Seraph generated (LSJ 20070322).
+/// (spec §1.12.2); Black Hand and Seraph generated (LSJ 20070322).
 pub static IZHIM_ABD_AZRAEL: VampireDef = VampireDef {
     name: "Izhim abd Azrael",
     printed: &[
@@ -2700,7 +2700,7 @@ pub static JAMAL: VampireDef = VampireDef {
 };
 
 /// "Independent: Jayakumar can steal an equipment as a Ⓓ action that costs 2
-/// blood." Another Methuselah's (rules-qa 90.4), one he can hold.
+/// blood." Another Methuselah's (spec §6.3), one he can hold.
 pub static JAYAKUMAR: VampireDef = VampireDef {
     name: "Jayakumar",
     abilities: &[steal_equipment(
@@ -2790,7 +2790,7 @@ pub static LADY_CONSTANCIA: VampireDef = VampireDef {
 
 /// "Independent: Lizette can prevent 1 damage each combat. During a bleed
 /// action, she can burn 1 blood to get +1 bleed." Omaya's prevention, once
-/// over the combat (rules-qa 14.2); the bleed during her own bleed, before
+/// over the combat (spec §4.8); the bleed during her own bleed, before
 /// resolution (ANK 20231124, LSJ 19970718), once (rules-qa 6.6).
 pub static LIZETTE: VampireDef = VampireDef {
     name: "Lizette",
@@ -2864,8 +2864,8 @@ pub static LUNA_GIOVANNI: VampireDef = VampireDef {
 };
 
 /// "Sabbat: When Icarus bleeds a Methuselah successfully, you may look at
-/// that Methuselah's hand." The Methuselah bled, for 1 or more (rules-qa
-/// 24.4); the look free, taken.
+/// that Methuselah's hand." The Methuselah bled, for 1 or more
+/// (spec §3.7.1); the look free, taken.
 pub static ICARUS_THE_MANCHURIAN: VampireDef = VampireDef {
     name: "Icarus, The Manchurian",
     riders: &[Rider {
@@ -3027,7 +3027,7 @@ pub static LASZLO_MIRAC: VampireDef = VampireDef {
 
 /// "Sabbat: An older vampire opposing Leo gets an optional maneuver on the
 /// first round of combat." Granted as each combat starts, offered while
-/// the opponent is still older (read live, rules-qa 111.46).
+/// the opponent is still older (read live, LSJ 20030214-2).
 pub static LEO_WASHINGTON: VampireDef = VampireDef {
     name: "Leo Washington",
     printed: &[Printed {
@@ -3072,7 +3072,7 @@ pub static LUCUBRATIO: VampireDef = VampireDef {
 };
 
 /// "Sabbat: If Luke bleeds successfully, he unlocks at the end of the
-/// action." For 1 or more (rules-qa 24.4), if still ready then.
+/// action." For 1 or more (spec §3.7.1), if still ready then.
 pub static LUKE_FELLOWS: VampireDef = VampireDef {
     name: "Luke Fellows",
     printed: &[own(Stat::UnlockAfterSuccessfulBleed, 1, &[])],
@@ -3091,7 +3091,7 @@ pub static INIKO: VampireDef = VampireDef {
 /// He gets first strike in combat with a werewolf." A weapon he used this
 /// round, still on him: struck with, dodged or not, or used otherwise
 /// (Bundi's prevention; owner, rules-qa 124.122); the strike declinable;
-/// once a round by the "(limited)" (rules-qa 121.82). Merged:
+/// once a round by the "(limited)". Merged:
 /// `JACK_DAWSON_MERGED`.
 pub static JACK_DAWSON_ADV: VampireDef = VampireDef {
     name: "Jack Dawson",
@@ -3151,7 +3151,7 @@ pub static JUBAL: VampireDef = VampireDef {
 
 /// "Laibon: Younger vampires must burn 1 blood to attempt to block Kamiri.
 /// If an ally blocks Kamiri and combat occurs, burn the ally at the end of
-/// the action." Mithras's toll (rules-qa 41.3, 42.4); the ally burned by
+/// the action." Mithras's toll (spec §3.7.6); the ally burned by
 /// the rule, not by Kamiri (ANK 20181022).
 pub static KAMIRI_WA_ITHERERO: VampireDef = VampireDef {
     name: "Kamiri wa Itherero",
@@ -3187,8 +3187,7 @@ pub static KAMIRI_WA_ITHERERO_MERGED: VampireDef = VampireDef {
 };
 
 /// "Laibon: Once each combat, The Kikiyaon may burn a blood to get a
-/// maneuver. Flight [FLIGHT]." Tharmas's; Flight generated (rules-qa
-/// 84.37).
+/// maneuver. Flight [FLIGHT]." Tharmas's; Flight generated.
 pub static THE_KIKIYAON: VampireDef = VampireDef {
     name: "Kikiyaon, The",
     abilities: THARMAS.abilities,
@@ -3259,8 +3258,8 @@ pub static JANNI: VampireDef = VampireDef {
 /// "Sabbat: Jayne gets +1 stealth during hunt actions and -1 stealth during
 /// other actions. During your unlock phase, if he is ready, you can move
 /// the card named Society of Leopold (if any) to a ready vampire. Red
-/// List." A card's hunt too (rules-qa 72.5); any Methuselah's Society of
-/// Leopold to any Methuselah's ready vampire, chosen as used (41.7). Red
+/// List." A card's hunt too (LSJ 20050720-2); any Methuselah's Society of
+/// Leopold to any Methuselah's ready vampire, chosen as used (spec §3.1.1). Red
 /// List generated.
 pub static JAYNE_JONESTOWN: VampireDef = VampireDef {
     name: "Jayne Jonestown",
@@ -3393,7 +3392,7 @@ pub static LEON: VampireDef = VampireDef {
 /// and the press mandatory (LSJ 20051016, LSJ 20051017), the press only
 /// to continue (Adrino's); no equip, employ or steal of either (LSJ
 /// 20050315, LSJ 20010210); the pool paid as the action resolves, a card
-/// hunt free (rules-qa 72.5, 117.4).
+/// hunt free (LSJ 20050720-2; ANK 20210124).
 pub static LORRIE_DUNSIRN: VampireDef = VampireDef {
     name: "Lorrie Dunsirn",
     printed: &[
@@ -3500,8 +3499,8 @@ pub static IAN_FORESTAL: VampireDef = VampireDef {
 
 /// "Independent: Ignazio can enter combat with a vampire with capacity 6 or
 /// less controlled by your predator or prey as a Ⓓ action. +1 strength."
-/// Black Annis's filter (rules-qa 125.73): a ready vampire, capacity as his
-/// controller reads it, re-read at resolution (125.182).
+/// Black Annis's filter: a ready vampire, capacity as his
+/// controller reads it, re-read at resolution.
 pub static IGNAZIO_GIOVANNI: VampireDef = VampireDef {
     name: "Ignazio Giovanni",
     printed: &[own(Stat::Strength, 1, &[])],
@@ -3617,7 +3616,7 @@ pub static JAVIER_MONTOYA_MERGED: VampireDef = VampireDef {
 
 /// "Sabbat: If Kazimir blocks, he gets 1 optional press during the
 /// resulting combat. Black Hand. Seraph." Only the combat his block began
-/// (rules-qa 122.74's "resulting combat"); Black Hand and Seraph generated.
+/// ('s "resulting combat"); Black Hand and Seraph generated.
 pub static KAZIMIR_SAVOSTIN: VampireDef = VampireDef {
     name: "Kazimir Savostin",
     abilities: &[ability(
@@ -3633,7 +3632,7 @@ pub static KAZIMIR_SAVOSTIN: VampireDef = VampireDef {
 /// "Sabbat priscus: If Kendrick is ready during your master phase, you may
 /// look at a card at random from your prey's hand. If it is a political
 /// action card, your prey discards it." Once each master phase, no master
-/// phase action spent; the prey draws back up (rules-qa 71.8).
+/// phase action spent; the prey draws back up.
 pub static KENDRICK: VampireDef = VampireDef {
     name: "Kendrick",
     abilities: &[mode_of(
@@ -3649,7 +3648,7 @@ pub static KENDRICK: VampireDef = VampireDef {
 
 /// "Camarilla Prince of Amsterdam: Klaus may cancel the effects of one of
 /// your prey's hunting grounds." Each use of a prey's hunting ground's
-/// ability, that use spent (rules-qa 126.108); from torpor too (LSJ
+/// ability, that use spent (LSJ 20030819); from torpor too (LSJ
 /// 20030819).
 pub static KLAUS_VAN_DER_VEKEN: VampireDef = VampireDef {
     name: "Klaus van der Veken",
@@ -3698,7 +3697,7 @@ const KEMINTIRI_RUSHES: [ModeDef; 2] = [
 /// "Independent: Kemintiri gets +1 bleed and +1 stealth when bleeding a
 /// Methuselah who controls a Ventrue. Any Ventrue can enter combat with her
 /// as a Ⓓ action. She can enter combat with a Ventrue as a +1 stealth Ⓓ
-/// action." A torpid Ventrue counted (rules-qa 53.8), read as the bleed
+/// action." A torpid Ventrue counted (RTR 20030519), read as the bleed
 /// resolves; another Methuselah's ready Ventrue, an action requiring a
 /// Ventrue (LSJ 20080604). Merged: `KEMINTIRI_MERGED`.
 pub static KEMINTIRI: VampireDef = VampireDef {
@@ -3708,7 +3707,7 @@ pub static KEMINTIRI: VampireDef = VampireDef {
     ..VAMP
 };
 
-/// Merged Kemintiri (rulebook "Advanced"; rules-qa 111.19): the base card's
+/// Merged Kemintiri (rulebook "Advanced"; ANK 20180524): the base card's
 /// Ventrue bleed, stealth and rushes, the advanced card's +1 stealth and Red
 /// List, its [MERGED] 3 votes (`CryptCard::merged_title`) and plays: minion
 /// cards she plays only (LSJ 20050721), as Karl Schrekt, Victor Gerard and
@@ -3813,7 +3812,7 @@ pub static LITHRAC: VampireDef = VampireDef {
     ..VAMP
 };
 
-/// "Camarilla Tremere Slave: Flight [FLIGHT]." (rules-qa 113.2.)
+/// "Camarilla Tremere Slave: Flight [FLIGHT]." (spec §5.7.2.)
 pub static LUMA: VampireDef = VampireDef {
     name: "Luma, Stone Beauty",
     abilities: &[SLAVE_FIGHTS],
@@ -3823,7 +3822,7 @@ pub static LUMA: VampireDef = VampireDef {
 /// "Independent: If Intisar is ready and you have the Edge during your
 /// unlock phase, you can give another Methuselah 1 pool to lock a minion
 /// they control." One pool, one minion (LSJ 20010716); the Edge kept; any
-/// minion of theirs, a locked one a legal no-op (rules-qa 16.4), in torpor
+/// minion of theirs, a locked one a legal no-op (LSJ 20011022), in torpor
 /// too; once each unlock phase (D7).
 pub static INTISAR: VampireDef = VampireDef {
     name: "Intisar",
@@ -3996,8 +3995,8 @@ pub static KANIMANA_BELGHAZI: VampireDef = VampireDef {
 
 /// "Sabbat: If Idalia performs a successful equip action, she can unlock
 /// during the next discard phase." Szechenyi Jolán's: that turn's discard
-/// phase, once, while locked (rules-qa 69.9, 48.7); any equip action of
-/// hers, a fizzle counting (56.1, 127.233).
+/// phase, once, while locked (rules-qa 48.7); any equip action of
+/// hers, a fizzle counting (LSJ 20090826, ANK 20220218).
 pub static IDALIA: VampireDef = VampireDef {
     name: "Idalia, Prophet of Guadalajara",
     abilities: &[mode_of(
@@ -4096,7 +4095,7 @@ pub static LITTLE_TAILOR_OF_PRAGUE: VampireDef = VampireDef {
 };
 
 /// "Sabbat: Luther gets +1 bleed when bleeding a Methuselah who controls a
-/// ready Pander." The bled Methuselah as the bleed resolves (rules-qa 50.3).
+/// ready Pander." The bled Methuselah as the bleed resolves (spec §3.7.1).
 pub static LUTHER: VampireDef = VampireDef {
     name: "Luther",
     printed: &[own(

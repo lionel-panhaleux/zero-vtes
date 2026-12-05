@@ -366,7 +366,7 @@ fn hell_for_leather_dodges_strikes_again_and_burns_pool_once_each_discipline() {
 
 // Hell-for-Leather [obt]: "Only usable if this Anarch is ready and the
 // opposing minion is not": a blocking ally burned by the round's hand strike
-// is not ready (rules-qa 44.1, "sent to torpor or burned"; 75.3), its
+// is not ready (spec §4.9, "sent to torpor or burned"), its
 // controller burns 2 pool.
 #[test]
 fn hell_for_leather_obt_burns_pool_against_a_burned_minion() {
@@ -888,19 +888,21 @@ fn bow_bleed_with(acting: u16, blocker: u16) -> (Engine, MinionId, MinionId, Car
     (e, a, z, bow)
 }
 
-// Rötschreck: "Put this card on a vampire when an opposing minion attempts
-// to inflict aggravated damage on him or her, whether the damage would be
-// successfully inflicted or not. Combat ends. This vampire is locked and
-// sent to torpor. This vampire does not unlock as normal. During this
-// vampire's next unlock phase, burn this card." On the vampire facing it
-// (RTR 19980623), "any time during the 'announce strike' phase in which
-// that strike is announced" (LSJ 19990217; rules-qa 44.8 superseded,
-// owner 2026-11-11): before the vampire chooses its strike or after, dodged
-// or not (LSJ 20011005); nothing resolves, no prevention (LSJ 19990217); both
-// still ready as combat ends (LSJ 20070907); the unlock ban ends with the
-// card (ANK 20191025); Soul Burn or Blood Fury does not stop it (ANK
-// 20170519: the weapon damage is nullified only as it resolves).
-// Rulings: [RTR 19980623]; [LSJ 19990217] [RTR 20041202] [LSJ 20100119]; [LSJ 20011005] [ANK 20211102]; [LSJ 19990217] [LSJ 20020715] [LSJ 20060803]; [LSJ 20070907] [LSJ 20020402]; [ANK 20191025]; [ANK 20170519].
+// Rötschreck: "Put this card on a vampire when an opposing minion attempts to
+// inflict aggravated damage on him or her, whether the damage would be
+// successfully inflicted or not. Combat ends. This vampire is locked and sent
+// to torpor. This vampire does not unlock as normal. During this vampire's
+// next unlock phase, burn this card." On the vampire facing it (RTR 19980623),
+// "any time during the 'announce strike' phase in which that strike is
+// announced" (LSJ 19990217 superseded, owner 2026-11-11): before the vampire
+// chooses its strike or after, dodged or not (LSJ 20011005); nothing resolves,
+// no prevention (LSJ 19990217); both still ready as combat ends (LSJ
+// 20070907); the unlock ban ends with the card (ANK 20191025); Soul Burn or
+// Blood Fury does not stop it (ANK 20170519: the weapon damage is nullified
+// only as it resolves). Rulings: [RTR 19980623]; [LSJ 19990217] [RTR 20041202]
+// [LSJ 20100119]; [LSJ 20011005] [ANK 20211102]; [LSJ 19990217] [LSJ 20020715]
+// [LSJ 20060803]; [LSJ 20070907] [LSJ 20020402]; [ANK 20191025]; [ANK
+// 20170519].
 #[test]
 fn rotschreck_ends_combat_against_an_aggravated_strike() {
     // Before z chooses its strike.
@@ -942,8 +944,8 @@ fn rotschreck_ends_combat_against_an_aggravated_strike() {
     assert!(!e.state.cards[card.index()].in_play);
 }
 
-// The step between strikes is Rötschreck's moment only (LSJ 19990217;
-// rules-qa 44.8), no impulse of its own: blocking, Shalmath ("Once each
+// The step between strikes is Rötschreck's moment only (LSJ 19990217),
+// no impulse of its own: blocking, Shalmath ("Once each
 // turn, Shalmath can unlock", any impulse) is locked, no Rötschreck held;
 // after the bow's strike his Methuselah is asked his strike next.
 #[test]
@@ -1099,7 +1101,7 @@ fn half(e: &Engine) -> Vec<u32> {
     e.state.seats.iter().map(|s| s.half_vps).collect()
 }
 
-// rules-qa 95.5 — a withdrawal's half victory point is gained as any: the
+// rules-qa 90.9 — a withdrawal's half victory point is gained as any: the
 // Life Boon remembering the Methuselah takes it.
 #[test]
 fn a_life_boon_takes_a_withdrawals_half_point() {
@@ -1168,9 +1170,9 @@ fn life_boon_keeps_a_methuselah_in_the_game() {
     assert!(e.state.seats[2].out_of_turn.is_some());
 }
 
-// rules-qa 88.2: [LSJ 20050607] "If the cost of the cancellation ousts a
+// [LSJ 20050607] "If the cost of the cancellation ousts a
 // player, handle the oust before resolving the bleed" — the oust's own
-// decision point first (45.4): the prey's Direct Intervention on Spying
+// decision point first (ANK 20220210): the prey's Direct Intervention on Spying
 // Mission [OBF] takes its last pool; Life Boon is offered before the bleed
 // resolves, and saved, the prey is bled as normal.
 #[test]
@@ -1328,7 +1330,7 @@ fn pool_burns_ordered_against_oneself_oust_one_after_the_other() {
     assert_eq!(half(&e), vec![0, 0, 2 + 2 + 2], "and the last one standing");
 }
 
-// rules-qa 118.2: Fame's burn is ordered with them, one event's triggers
+// LSJ 20090208-2: Fame's burn is ordered with them, one event's triggers
 // all: the acting Methuselah, run out by Fame's 3 pool, has their prey
 // burn first and stays in on its 6 pool.
 #[test]
@@ -1413,7 +1415,7 @@ fn boon_behind_flames() -> (Engine, Choice, Choice) {
     (e, save, Choice::Slot(slot))
 }
 
-// rules-qa 45.4: the Boon is asked ahead of a choice the same event
+// ANK 20220210: the Boon is asked ahead of a choice the same event
 // queued, and declined, the oust applies before that choice is asked.
 #[test]
 fn life_boon_is_asked_before_a_choice_already_queued() {
@@ -1511,7 +1513,7 @@ fn a_life_boon_on_your_predator_gives_nothing_as_you_are_ousted() {
     assert_eq!(half(&e), vec![2, 0, 0]);
 }
 
-// "Until you are being ousted" (rules-qa 45.5, owner): the Boon player's
+// "Until you are being ousted" (rules-qa 90.9, owner): the Boon player's
 // own oust gives it nothing — neither the VP for ousting it nor the last
 // Methuselah standing's VP, both the saved Methuselah's.
 #[test]
@@ -1628,8 +1630,8 @@ fn parity_shift_pool_pays_for_a_life_boon() {
     assert_eq!((pool(&e, 0), pool(&e, 1), pool(&e, 2)), (2, 1, 2));
 }
 
-// rules-qa 94.1, 87.28: any Methuselah but the active one plays Rötschreck
-// — a third one, outside the combat, polled after both combatants'
+// RTR 19980623; LSJ 20081016: any Methuselah but the active one plays
+// Rötschreck — a third one, outside the combat, polled after both combatants'
 // Methuselahs.
 #[test]
 fn a_third_methuselah_plays_rotschreck() {
@@ -1661,7 +1663,7 @@ fn a_third_methuselah_plays_rotschreck() {
     assert!(e.state.seats[2].out_of_turn.is_some());
 }
 
-// rules-qa 98.1: the defending Methuselah is polled before the others —
+// spec §2.1.1: the defending Methuselah is polled before the others —
 // seat 0's Bum's Rush on seat 2's vampire, whose Rötschreck comes before
 // seat 1's (clockwise, seat 1's first).
 #[test]
@@ -1688,7 +1690,7 @@ fn the_defending_methuselah_is_polled_before_the_others() {
     );
 }
 
-// rules-qa 98.2, 15.2: a Methuselah outside the combat is not offered a
+// spec §2.1.1; rules-qa 6.6: a Methuselah outside the combat is not offered a
 // card's ability whose host is out of it — Blood Tears of Kephran on seat
 // 2's vampire, through seat 0's and seat 1's combat.
 #[test]

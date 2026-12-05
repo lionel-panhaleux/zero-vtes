@@ -137,7 +137,7 @@ pub static IMMORTAL_GRAPPLE: CardDef = CardDef {
 };
 
 /// "[for] Prevent X+1 damage. [FOR] As above, with 1 optional press." X is
-/// the blood cost, chosen as the card is played (rules-qa 3.5); it may
+/// the blood cost, chosen as the card is played (spec §3.1.1); it may
 /// exceed what is needed, and the card needs damage to prevent (rulings).
 pub static HIDDEN_STRENGTH: CardDef = CardDef {
     name: "Hidden Strength",
@@ -968,7 +968,7 @@ pub static DONNYBROOK: CardDef = CardDef {
 /// come before or after a limited additional strike (LSJ 20001206). The
 /// opposing minion is not ready once the round's damage sent it to torpor
 /// or burned it: [obt] is played in the end-of-round window that still
-/// opens (rules-qa 44.1, 75.3).
+/// opens (spec §4.9).
 pub static HELL_FOR_LEATHER: CardDef = CardDef {
     name: "Hell-for-Leather",
     modes: &[
@@ -1101,7 +1101,7 @@ pub static KISS_OF_CATHARI: CardDef = CardDef {
 /// "[obf] or [tha] Maneuver, only usable to get to close range. [OBF] or
 /// [THA] As above, and once this round, this vampire can burn 1 blood to
 /// get 1 additional maneuver, only usable to get to close range." (Path of
-/// Caine.) The blood paid as it is used (rules-qa 54.6).
+/// Caine.) The blood paid as it is used.
 pub static DANCE_WITH_THE_DEVIL: CardDef = CardDef {
     name: "Dance with the Devil",
     modes: &[
@@ -1127,7 +1127,7 @@ pub static DANCE_WITH_THE_DEVIL: CardDef = CardDef {
 /// [THA] Only usable if combat would end. Instead, this vampire burns 1
 /// blood to start a new round." (Path of Caine.) After it, no "would end"
 /// effect (ANK 20191219); after the presses (RTR 20030519); the card
-/// burned as its action is declared (rules-qa 54.4).
+/// burned as its action is declared.
 pub static HUNTING_THE_QUARRY: CardDef = CardDef {
     name: "Hunting the Quarry",
     modes: &[
@@ -1203,8 +1203,7 @@ pub static GLANCING_BLOW: CardDef = CardDef {
 /// card. After combat ends, move all the blood from this card to the
 /// opposing vampire and burn this card. [OBL] or [THA] As above, and combat
 /// cards cost the opposing vampire +1 blood." (Path of Death and the
-/// Soul.) As much as it has, up to 2; back after all of the combat
-/// (rules-qa 55.2).
+/// Soul.) As much as it has, up to 2; back after all of the combat.
 pub static MORBIDITY: CardDef = CardDef {
     name: "Morbidity",
     modes: &[
@@ -1370,9 +1369,9 @@ pub static CONQUER_THE_BEAST: CardDef = CardDef {
 /// "[ani] Strike: 1R damage. [ANI] Strike: ranged; destroy equipment with
 /// first strike." (Animalism.) [ANI] needs an equipment to destroy (RTR
 /// 19980928): one of the opposing minion's, named with the strike (as
-/// Donnybrook, rules-qa 44.9) — Weighted Walking Stick included (rules-qa
-/// 22.4), a location in play not (rules-qa 17.4); burned before the
-/// opposing strike resolves, a weapon so burned striking for nothing.
+/// Donnybrook) — Weighted Walking Stick included (spec §4.10), a location in
+/// play not (rules-qa 17.4); burned before the opposing strike resolves, a
+/// weapon so burned striking for nothing.
 pub static CANINE_HORDE: CardDef = CardDef {
     name: "Canine Horde",
     modes: &[
@@ -1433,7 +1432,7 @@ pub static BEHIND_YOU: CardDef = CardDef {
 /// "Not usable in combat with an ally or an older vampire. [ani][for]
 /// Strike: combat ends. [ANI][FOR] Only usable before range is determined.
 /// Combat ends." (Combo, 1 blood.) Equal capacity is not older; the
-/// end-of-round window still opens (rules-qa 19.5).
+/// end-of-round window still opens (spec §4.7.2).
 pub static ALPHA_GLINT: CardDef = CardDef {
     name: "Alpha Glint",
     modes: &[
@@ -1456,8 +1455,8 @@ pub static ALPHA_GLINT: CardDef = CardDef {
 /// This vampire can burn this card to reduce the cost of a combat card they
 /// play by 1 blood." (Banu Haqim.) The card itself on the vampire (copies
 /// stack across combats), the blood from the bank to the vampire; burned as
-/// the reduced card's cost is paid, announced with it (rules-qa 36.1),
-/// for a card played as a combat card (62.2), in any later combat.
+/// the reduced card's cost is paid, announced with it (spec §1.7.3),
+/// for a card played as a combat card (PIB 20150924-2), in any later combat.
 pub static FOCUS_THE_BLOOD: CardDef = CardDef {
     name: "Focus the Blood",
     modes: &[ModeDef {
@@ -1501,7 +1500,7 @@ pub static CONCEALED_WEAPON: CardDef = CardDef {
 /// library has (LSJ 20060620); it ends with the combat. Several cards replaced
 /// at once (Blood Weakens' held ones, Target Vitals' cancel discards), one at
 /// a time, each time as many discarded as were drawn extra (ANK 20180925-1;
-/// rules-qa 63.11).
+/// LSJ 20060620).
 pub static INFERNAL_PURSUIT: CardDef = CardDef {
     name: "Infernal Pursuit",
     modes: &[
@@ -1722,7 +1721,7 @@ pub static HORRID_FORM: CardDef = CardDef {
 /// reduce the cost of a combat card they play by 1 blood. [VIC] As above,
 /// and this vampire gains 1 blood." The card in the ash heap, its discount
 /// on the vampire for the combat (owner, rules-qa 68.12): spent as Focus
-/// the Blood's (rules-qa 36.1), or gone as the combat ends.
+/// the Blood's (spec §1.7.3), or gone as the combat ends.
 pub static INNER_ESSENCE: CardDef = CardDef {
     name: "Inner Essence",
     modes: &[
@@ -2019,7 +2018,7 @@ pub static ENTOMBMENT: CardDef = CardDef {
 /// "Ranged strike: put this card on this minion; it becomes a weapon
 /// equipment that can strike: 2R aggravated damage, not usable the round it
 /// is put in play. Burn after use or at the end of combat." Put on as the
-/// strike resolves, dodged too (rules-qa 76.10, 122.62); one that never
+/// strike resolves, dodged too (spec §4.6.2); one that never
 /// resolves, combat ended by the opposing strike (ANK 20200203-1), leaves
 /// it in the ash heap.
 pub static MOLOTOV_COCKTAIL: CardDef = CardDef {
@@ -2190,7 +2189,7 @@ pub static DECAPITATE: CardDef = CardDef {
 /// combat." (1 blood.) Once set, not reset that round, other pre-range
 /// cards still playable (RTR 19970630, ANK 20180720); an earlier setter
 /// has priority (PIB 20120214): not offered once the range is set, its
-/// [NEC] press with it (rules-qa 84.1); the press this round only (TOM
+/// [NEC] press with it (RTR 19970630); the press this round only (TOM
 /// 19960521).
 pub static COLD_AURA: CardDef = CardDef {
     name: "Cold Aura",
@@ -2355,8 +2354,7 @@ pub static IMPRISON: CardDef = CardDef {
 /// remainder of combat, the amount of damage inflicted on this imbued by
 /// hand strikes, melee weapon strikes, or retainers is also inflicted on
 /// the striking minion or damage-dealing retainer, even if this imbued
-/// prevents the damage." The amount, as normal damage (owner, rules-qa
-/// 102.15).
+/// prevents the damage." The amount, as normal damage (owner).
 pub static INFLICT: CardDef = CardDef {
     name: "Inflict",
     modes: &[combat(
@@ -2404,7 +2402,7 @@ pub static BOTCHED_MOVE: CardDef = CardDef {
 /// of its kind (RTR 19970630); a strike card's toll in its cost, reductions
 /// applying (LSJ 20070829-1), another strike's as chosen, an ally's last
 /// life burning it, a toll it cannot pay leaving no strike (LSJ 20090703,
-/// rules-qa 84.6); a strike granted later pays too (LSJ 20090529); one
+/// ANK 20220409); a strike granted later pays too (LSJ 20090529); one
 /// committed earlier may still be declined (LSJ 20071017).
 pub static DAM_THE_HEARTS_RIVER: CardDef = CardDef {
     name: "Dam the Heart's River",
@@ -2590,7 +2588,7 @@ pub static BLESSED_BLADE: CardDef = CardDef {
 /// As their initial strike next round, this vampire can strike: diablerize
 /// the opposing younger vampire." (2 blood.) [VIC]'s strike a choice, a
 /// stand-in on the vampire offering it, burned as the combat ends (owner,
-/// 2026-11-02: rules-qa 107.30).
+/// 2026-11-02: rules-qa 113.155).
 pub static LIQUEFY_THE_MORTAL_COIL: CardDef = CardDef {
     name: "Liquefy the Mortal Coil",
     modes: &[
@@ -2832,7 +2830,7 @@ pub static AHRIMANS_DEMESNE: CardDef = CardDef {
 /// Decapitate's moment; an effect stopping the torpor played first bars it
 /// (RTR 20010711); no ally uses it (RTR 19970630, LSJ 20080717). The
 /// diablerie resolves in the combat, its window and blood hunt in it too,
-/// the combat suspended (rules-qa 113.10).
+/// the combat suspended (ANK 20210424).
 pub static AMARANTH: CardDef = CardDef {
     name: "Amaranth",
     modes: &[combat(
@@ -2980,7 +2978,7 @@ pub static MAGAZINE: CardDef = CardDef {
 /// copy of the chosen combat card during his or her discard phase. A
 /// Methuselah can have only 1 Chiram's Hold." Leaving play, the card on it
 /// burns (LSJ 20021128); its player chooses the card; none in that ash
-/// heap, not played (D14, rules-qa 60.17); allies not taxed (D16).
+/// heap, not played (D14, spec §3.1.1); allies not taxed (D16).
 pub static CHIRAMS_HOLD: CardDef = CardDef {
     name: "Chiram's Hold",
     modes: &[combat(
@@ -3243,7 +3241,7 @@ pub static AUTONOMIC_MASTERY: CardDef = CardDef {
 };
 
 /// "A vampire can have only one Black Beast": not played by one that has
-/// one (rules-qa 99.1).
+/// one (spec §1.1.3).
 const BLACK_BEAST_ONE: &[Requirement] = &[
     Requirement::ActorWithout(Holding::Named("Black Beast, The")),
     Requirement::OpponentVampire,
@@ -3590,7 +3588,7 @@ pub static FLAMES_OF_THE_NETHERWORLD: CardDef = CardDef {
 /// strikes. [str] is not a Discipline. [STR] As [str] above, and this
 /// vampire gets +1 strength for the remainder of this combat." (X blood.) X
 /// is the cost, chosen as played; the strikes granted again after each
-/// later round's normal pair, as Octopod's (rules-qa 68.4).
+/// later round's normal pair, as Octopod's.
 pub static FRACTURA: CardDef = CardDef {
     name: "Fractura",
     modes: &[
@@ -3846,7 +3844,7 @@ pub static ARMOR_OF_VITALITY: CardDef = CardDef {
 /// "Maneuver, only usable to go to long range. If the opposing minion's
 /// strike successfully inflicts any damage on this minion this round, the
 /// opposing minion gets an optional press." After prevention, any of its
-/// strikes this round (rules-qa 29.3); the press this round only (TOM
+/// strikes this round (spec §4.5.2); the press this round only (TOM
 /// 19960521).
 pub static BACKSTEP: CardDef = CardDef {
     name: "Backstep",
@@ -4104,7 +4102,7 @@ pub static BAALS_BLOODY_TALONS: CardDef = CardDef {
 /// to torpor during their next unlock phase." (1 blood.) Successfully:
 /// not dodged, prevented nor immune (rules-qa 116.138); the vampire's
 /// torpor an effect-only card on it, its unlock-phase rider read as it
-/// resolves (rules-qa 6.1).
+/// resolves (spec §1.1.2).
 pub static COBRA_FANGS: CardDef = CardDef {
     name: "Cobra Fangs",
     modes: &[
@@ -4458,10 +4456,10 @@ pub static BURNING_WRATH: CardDef = CardDef {
 /// Alternatively, burn 1 blood to cancel a grapple card (such as Immortal
 /// Grapple or Mighty Grapple) as it is played (no cost is paid for that
 /// card)." One card, two plays (`lines`), as Groundfighting; a grapple card
-/// prints "Grapple." (rules-qa 89.8), the opposing minion's (Fae
-/// Contortion); the blood an effect, not reduced, needed to play it, an
-/// ally none (ANK 20210226); the cancel rules (LSJ 20061207, LSJ 20080630,
-/// ANK 20190104, LSJ 20030224, LSJ 20060106).
+/// prints "Grapple.", the opposing minion's (Fae Contortion); the blood an
+/// effect, not reduced, needed to play it, an ally none (ANK 20210226); the
+/// cancel rules (LSJ 20061207, LSJ 20080630, ANK 20190104, LSJ 20030224, LSJ
+/// 20060106).
 pub static DISENGAGE: CardDef = CardDef {
     name: "Disengage",
     lines: &[0, 0],
@@ -4665,7 +4663,7 @@ pub static BACKSTAB: CardDef = CardDef {
 /// optional press, only usable to continue combat, and once each round
 /// this combat, this vampire can strike, ranged: steal 2 blood or life
 /// (becoming blood)." The damage taken since its play (LSJ 20010610), after
-/// prevention (rules-qa 78.19); a steal of less takes what there is (RTR
+/// prevention; a steal of less takes what there is (RTR
 /// 20010711); the press this round (TOM 19960521).
 pub static KRAKENS_KISS: CardDef = CardDef {
     name: "Kraken's Kiss",
@@ -4723,7 +4721,7 @@ pub static MELD_WITH_THE_LAND: CardDef = CardDef {
 /// +1 bleed. A Methuselah can have only one Abandoning the Flesh." Not
 /// against a blood hunt's burn (LSJ 20070417); removed, not burned: no
 /// Soul Gem of Etrius (LSJ 20021010); a diablerie canceled is unsuccessful
-/// (rules-qa 121.20). The bleed before resolution (ANK 20231124, LSJ
+/// (LSJ 20100228). The bleed before resolution (ANK 20231124, LSJ
 /// 19970718), any Methuselah's acting vampire (D11).
 pub static ABANDONING_THE_FLESH: CardDef = CardDef {
     name: "Abandoning the Flesh",
@@ -4892,12 +4890,12 @@ const ARCHES: &[Requirement] = &[
     Requirement::RangeLong,
 ];
 
-/// "Requires a ready vampire who has blocked a directed action. Only usable
-/// in the resulting combat. Only usable at long range. [tha] Strike: 2R
-/// damage, with an optional press. [vis] Strike: 4R damage. This strike
-/// cannot be dodged. [VIS] As [vis] above, with first strike." The block's
-/// own combat only (rules-qa 122.74); a dodge played, no effect (LSJ
-/// 20030902-2); the press this round (TOM 19960521).
+/// "Requires a ready vampire who has blocked a directed action. Only usable in
+/// the resulting combat. Only usable at long range. [tha] Strike: 2R damage,
+/// with an optional press. [vis] Strike: 4R damage. This strike cannot be
+/// dodged. [VIS] As [vis] above, with first strike." The block's own combat
+/// only; a dodge played, no effect (LSJ 20030902-2); the press this round
+/// (TOM 19960521).
 pub static COLLAPSE_THE_ARCHES: CardDef = CardDef {
     name: "Collapse the Arches",
     modes: &[
@@ -4973,13 +4971,13 @@ pub static CRAWLING_CHAMBER: CardDef = CardDef {
     ..CARD
 };
 
-/// "[thn] Strike: hand strike, and put this card on the opposing minion.
-/// You still control this card. When this striking vampire announces an
-/// action, you may burn this card to prevent this minion from blocking. A
-/// minion may have only one Creeping Infection. [THN] As [thn] above, and
-/// this striking vampire gets +1 bleed when bleeding this minion's
-/// controller." (1 blood.) Put on as the strike lands, prevented too, not
-/// dodged (rules-qa 21.1, 47.1); a second still played, not put on (99.2).
+/// "[thn] Strike: hand strike, and put this card on the opposing minion. You
+/// still control this card. When this striking vampire announces an action,
+/// you may burn this card to prevent this minion from blocking. A minion may
+/// have only one Creeping Infection. [THN] As [thn] above, and this striking
+/// vampire gets +1 bleed when bleeding this minion's controller." (1 blood.)
+/// Put on as the strike lands, prevented too, not dodged (rules-qa 21.1,
+/// 47.1); a second still played, not put on (spec §1.1.3).
 pub static CREEPING_INFECTION: CardDef = CardDef {
     name: "Creeping Infection",
     modes: &[
@@ -5206,7 +5204,7 @@ pub static DEVIL_CHANNEL_HANDS: CardDef = CardDef {
 /// "[obf] Press, only usable to end combat. [thn] Strike: dodge, with an
 /// optional press. [THN] As [thn] above, with an optional maneuver." The
 /// press and maneuver this round (TOM 19960521): [THN]'s maneuver is its
-/// play at the maneuver committing the dodge (rules-qa 78.23).
+/// play at the maneuver committing the dodge (LSJ 20021028).
 pub static DUST_TO_DUST: CardDef = CardDef {
     name: "Dust to Dust",
     modes: &[
@@ -5332,7 +5330,7 @@ const BROTHERS_BLOOD_ON: Requirement = Requirement::SameCircleAsOwnCombatant { s
 /// taken by a member of this circle in combat. A vampire may have only one
 /// Brother's Blood." Played before any damage too, healing and preventing
 /// destruction together (LSJ 20100527); its player's Blood Brother in the
-/// combat, by one out of it (rules-qa 68.4); [san] for this combat (68.12).
+/// combat, by one out of it; [san] for this combat (68.12).
 /// Heal: 1 normal point mended; prevent destruction: 1 aggravated point on
 /// a wounded combatant paid (rulebook "Aggravated damage"), the wound
 /// standing.
@@ -5793,7 +5791,7 @@ pub static IGNORE_THE_SEARING_FLAMES: CardDef = CardDef {
 /// Immense Size each combat. [vic] The opposing minion cannot play grapple
 /// cards (this includes cards named Immortal Grapple and Mighty Grapple)
 /// this combat. [VIC] As above, with 1 optional press." Grapple cards print
-/// "Grapple." (rules-qa 89.8); the press this round only (TOM 19960521).
+/// "Grapple."; the press this round only (TOM 19960521).
 pub static IMMENSE_SIZE: CardDef = CardDef {
     name: "Immense Size",
     modes: &[
@@ -6297,12 +6295,12 @@ pub static COAGULATE_BLOOD: CardDef = CardDef {
 };
 
 /// "Only usable when this vampire is being diablerized. Usable by a locked
-/// vampire. Usable by a vampire in torpor. [ani] The diablerie is canceled
-/// and the diablerist burns 1 blood. [ANI] Burn both the diablerist and
-/// this vampire. (The diablerie is still considered successful.)" (1
-/// blood.) Before the diablerie's steps, as Abandoning the Flesh (rules-qa
-/// 122.1, 122.2; LSJ 20030616); [ANI]: the victim burned once, as the
-/// diablerie, no blood hunt (LSJ 20011008).
+/// vampire. Usable by a vampire in torpor. [ani] The diablerie is canceled and
+/// the diablerist burns 1 blood. [ANI] Burn both the diablerist and this
+/// vampire. (The diablerie is still considered successful.)" (1 blood.) Before
+/// the diablerie's steps, as Abandoning the Flesh (LSJ 20070417; spec §5.4.3;
+/// LSJ 20030616); [ANI]: the victim burned once, as the diablerie, no blood
+/// hunt (LSJ 20011008).
 pub static CRIMSON_FURY: CardDef = CardDef {
     name: "Crimson Fury",
     modes: &[
@@ -6581,8 +6579,8 @@ pub static BLOOD_OF_THE_COBRA: CardDef = CardDef {
 /// combat. After combat ends, if the opposing minion is ready, the opposing
 /// minion gains blood or life equal to the amount they lost to damage this
 /// combat. [CHI] As above, with 1 additional strike (limited) this round."
-/// (1 blood.) Counted from the play (rules-qa 122.97's precedent), whoever
-/// controls it then (ANK 20220525); lost to a Psyche! (rules-qa 65.1).
+/// (1 blood.) Counted from the play (LSJ 20010610's precedent), whoever
+/// controls it then (ANK 20220525); lost to a Psyche! (RTR 20020501).
 pub static IMPOSING_PHANTASM: CardDef = CardDef {
     name: "Imposing Phantasm",
     modes: &[
@@ -6753,7 +6751,7 @@ pub static ARMS_OF_THE_ABYSS: CardDef = CardDef {
 /// this card, although his or her retainers still do." (4 blood.) Each level
 /// split by the range, set before strikes; the striker's damage
 /// environmental, through a dodge (LSJ 19970801, as Burst of Sunlight); the
-/// retainers' through a dodge (rules-qa 126.12).
+/// retainers' through a dodge.
 pub static BODY_OF_SUN: CardDef = CardDef {
     name: "Body of Sun",
     lines: &[0, 0, 1, 1],
@@ -6963,7 +6961,7 @@ pub static FLESHCRAFT: CardDef = CardDef {
 /// equal to the amount of damage they successfully inflict on this vampire.
 /// [VIC] As above, but the damage is aggravated." (2 blood.) The opposing
 /// strikes' damage left after their preventions (environmental damage not
-/// counted: RTR 19970630; nor a retainer's, rules-qa 121.133), then its own
+/// counted: RTR 19970630; nor a retainer's, rules-qa 116.138), then its own
 /// prevention, all of it landing at once (ANK 20170427, LSJ 20040805, ANK
 /// 20200517-2), torpor or not (PIB 20150426).
 pub static BLOOD_OF_ACID: CardDef = CardDef {

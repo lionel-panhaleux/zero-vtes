@@ -19,12 +19,12 @@ pub struct Ordered;
 pub struct Polling;
 
 /// Ordered window (rulebook Sequencing; DESIGN §4.2): a play returns the
-/// impulse to the acting Methuselah and voids every pass (rules-qa 1.2).
+/// impulse to the acting Methuselah and voids every pass (spec §2.1.1).
 pub type OrderedWindow = Rotation<Ordered>;
 
 /// Polling window (DESIGN §4.2): irrevocable commitments, no impulse reset,
 /// a pass forfeiting nothing; closing on a full rotation of passes, each
-/// commitment reopens every seat's response (rules-qa 1.1).
+/// commitment reopens every seat's response (spec §3.7.6).
 pub type PollingWindow = Rotation<Polling>;
 
 impl<K> Rotation<K> {
@@ -162,7 +162,7 @@ mod tests {
 
     #[test]
     fn ordered_play_resets_impulse_and_voids_passes() {
-        // rules-qa 1.2: impulse-reset; a play voids prior passes.
+        // spec §2.1.1: impulse-reset; a play voids prior passes.
         let mut w = OrderedWindow::new(seats(3));
         w.pass(); // seat 0
         w.pass(); // seat 1
@@ -178,7 +178,7 @@ mod tests {
 
     #[test]
     fn polling_commit_reopens_response_opportunity() {
-        // rules-qa 1.1 / DESIGN §4.2: closure needs a full quiet rotation,
+        // spec §3.7.6 / DESIGN §4.2: closure needs a full quiet rotation,
         // so a commitment lets every other seat respond before tally.
         let mut w = PollingWindow::new(seats(3));
         w.commit(); // seat 0 casts
@@ -192,7 +192,7 @@ mod tests {
 
     #[test]
     fn polling_allows_commits_across_rotations() {
-        // rules-qa 1.1: independent sources may be spread across rotations;
+        // spec §3.7.6: independent sources may be spread across rotations;
         // a pass does not forfeit later commitments.
         let mut w = PollingWindow::new(seats(2));
         w.commit(); // seat 0, first source

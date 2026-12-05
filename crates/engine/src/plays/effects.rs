@@ -49,7 +49,7 @@ impl Engine {
                 })
                 .unwrap_or_default();
             // Discipline action held by `weakened_card` ends with action
-            // (LSJ 20080809; rules-qa 40.4); delayed replacements wait after
+            // (LSJ 20080809); delayed replacements wait after
             // all combats (LSJ 20001120, LSJ 20101021).
             if ctx.from.is_none() {
                 let extra = self.extra_draws(&ctx, true);
@@ -91,7 +91,7 @@ impl Engine {
             self.state.seats[s.index()].earmarked = earmarked;
             self.may_mill_copy(&ctx);
             // Action card convictions named on play (RTR 20111202), burned on
-            // resolution (rules-qa 102.1); equipment pays at resolution.
+            // resolution; equipment pays at resolution.
             if *kind != ActionKind::Equip && cards::conviction_cost(ctx.card, ctx.mode, ctx.x) > 0 {
                 self.interrupts
                     .push(crate::draws::Interrupt::NameConviction {
@@ -172,7 +172,7 @@ impl Engine {
             }
             match *effect {
                 Effect::Layer(_) if held => {}
-                // Runs after card is replaced (rules-qa 12.4).
+                // Runs after card is replaced (spec §1.9.1).
                 Effect::SearchStore { n, filter, from } => search = Some((n, filter, from)),
                 Effect::CancelPlayed { refund } => {
                     if let Some(below) = stack.last_mut() {
@@ -419,7 +419,7 @@ impl Engine {
         for (seat, n) in tolls {
             self.burn_library_top(seat, n);
         }
-        // Search queues behind replacement draw choices (rules-qa 12.4).
+        // Search queues behind replacement draw choices (spec §1.9.1).
         if let (Some((left, filter, from)), Some(card)) = (search, in_play) {
             self.interrupts.push(Interrupt::StoreSearch {
                 seat: s,
@@ -456,7 +456,7 @@ impl Engine {
                         a.order.retain(|&o| o != s);
                         a.window.remove(s);
                     }
-                    // Combatant oust ends combat immediately (rules-qa 45.4).
+                    // Combatant oust ends combat immediately (ANK 20220210).
                     if self.combat.is_some() && self.combat_ousts() {
                         self.ousted_during_play = true;
                     }
@@ -625,8 +625,9 @@ impl Engine {
         Some((card, ctx.ash_crypt))
     }
 
-    /// Ash equipment onto actor at inferior ignoring requirements and X=0
-    /// (LSJ 20060209, LSJ 20100204; rules-qa 36.5, 38.5, 41.13: half cost).
+    /// Ash equipment onto actor at inferior ignoring requirements and X=0 (LSJ
+    /// 20060209, LSJ 20100204; spec §1.7.3; TOM 19960130; spec §1.8.2: half
+    /// cost).
     pub(crate) fn ash_equipment_to_actor(&mut self, ctx: &PlayCtx) -> Option<PlayCtx> {
         let (Some((from, card)), Some(m)) = (ctx.ash, ctx.actor) else {
             unreachable!("an ash heap equipment named at play");
@@ -1077,7 +1078,7 @@ impl Engine {
                 let t = ctx.target.minion();
                 self.state.minions[t.index()].disease = true;
             }
-            // Chosen as card was played (rules-qa 28.5).
+            // Chosen as card was played (spec §1.1.1).
             Effect::ChooseSecondOfClan(_) => {
                 if let Some(id) = *in_play {
                     let chosen = &mut self.state.cards[id.index()].chosen;
@@ -1180,7 +1181,7 @@ impl Engine {
                     });
                 }
             }
-            // Once-per-game Laibon satisfies the check (rules-qa 116.128).
+            // Once-per-game Laibon satisfies the check (ANK 20201028).
             Effect::LaibonOrCryptDraw(clans) => {
                 let m = ctx.actor.expect("actor");
                 let laibon = &[crate::crypt::Sect::Laibon];
@@ -1301,7 +1302,7 @@ impl Engine {
                     }
                 }
             }
-            // Latest override wins (red reading, rules-qa Batch 124).
+            // Latest override wins (owner, 2026-11-19).
             Effect::TargetClanAndSect { clan, sect } => {
                 if let (Some(id), Target::Minion(t)) = (*in_play, ctx.target) {
                     self.state.minions[t.index()].deranged = Some((clan, sect, id));
@@ -1590,7 +1591,7 @@ impl Engine {
                 *in_play = Some(id);
                 self.enter_card_contest(m);
             }
-            // `PutOnActorNow`: physical card, one per name (rules-qa 99.1);
+            // `PutOnActorNow`: physical card, one per name (spec §1.1.3);
             // `LastingOnActor`: effect-only stand-in (rules-qa 68.12).
             Effect::PutOnActorNow | Effect::PutOnActorNowStacking | Effect::LastingOnActor => {
                 let actor = ctx.actor.expect("a combatant");
@@ -1668,7 +1669,7 @@ impl Engine {
                 c.traps.push((id, owner));
                 *in_play = Some(id);
             }
-            // Takes up to n of opposing vampire's blood (rules-qa 55.2).
+            // Takes up to n of opposing vampire's blood.
             Effect::OpposingBloodOntoCard {
                 n,
                 back_after_combat,
@@ -1817,7 +1818,7 @@ impl Engine {
                     self.remove_from_game(m);
                 }
             }
-            // Burn replaced (rules-qa 121.20); diablerist still burns blood.
+            // Burn replaced (LSJ 20100228); diablerist still burns blood.
             Effect::CancelDiablerie { diablerist_burns } => {
                 let diablerist = self.burning_diablerist();
                 if self.save_burning().is_some() {
@@ -1828,7 +1829,7 @@ impl Engine {
             }
             // Victim still burns once (LSJ 20011008).
             Effect::BurnDiablerist => {
-                // Controller chooses like any burn (rules-qa 122.1).
+                // Controller chooses like any burn (LSJ 20070417).
                 if let Some(d) = self
                     .burning_diablerist()
                     .filter(|d| self.state.minions[d.index()].present())
@@ -2134,8 +2135,7 @@ impl Engine {
                         .map_or(Default::default(), |a| a.directed_seats(&self.state)),
                     _ => Default::default(),
                 };
-                // "Only one" masked on play or checked here (rules-qa 99.1,
-                // 99.2).
+                // "Only one" masked on play or checked here (spec §1.1.3).
                 let on_slot = match (effect, ctx.target) {
                     (Effect::PutOnTarget, Target::Uncontrolled(i)) => Some((s, i)),
                     _ => None,
@@ -2365,8 +2365,7 @@ impl Engine {
                     );
                     named_card_off(ctx, &mut pool, &mut blood);
                     let (pool, blood) = self.pay_named_discounts(ctx, pool, blood);
-                    // Card cost surcharges apply when played via another card
-                    // (rules-qa 113.13).
+                    // Card cost surcharges apply when played via another card.
                     let blood = blood + self.card_surcharge(m, card, mode, 0);
                     self.hire_paid(s, m, (card, mode), pool, blood);
                     self.replace(s, 1, None);
@@ -3048,7 +3047,7 @@ impl Engine {
                     may: None,
                 });
             }
-            // "Younger" compares actor live vs slot printed (rules-qa 60.18).
+            // "Younger" compares actor live vs slot printed (spec §5.1).
             Effect::BloodToOwnUncontrolled { filter, n } => {
                 let picks = cards::uncontrolled_picks(
                     &self.state,
@@ -3781,7 +3780,7 @@ impl Engine {
             Effect::RemoveAshPick => {
                 self.take_ash_pick(ctx);
             }
-            // Hunt for printed capacity/life; bonuses apply (rules-qa 59.1).
+            // Hunt for printed capacity/life; bonuses apply (spec §3.1.1).
             Effect::EatAshPick => {
                 let (Some((card, crypt)), Some(acting)) = (self.take_ash_pick(ctx), ctx.actor)
                 else {
@@ -3854,8 +3853,8 @@ impl Engine {
                 self.state.seats[s.index()].spared_at_influence =
                     crate::state::SparseOption(Some((name, self.state.turn)));
             }
-            // Named as played; as hunt gains capacity+bonuses (rules-qa 53.8,
-            // 89.26).
+            // Named as played; as hunt gains capacity+bonuses (RTR 20030519;
+            // rules-qa 89.1).
             Effect::EatAshAlly { blood, unlock } => {
                 let (Some((from, card)), Some(acting)) = (ctx.ash, ctx.actor) else {
                     unreachable!("an ash ally named at play");
@@ -3878,7 +3877,8 @@ impl Engine {
                         let successful = if hunt {
                             self.hunt_gain(acting, blood)
                         } else {
-                            // Not a hunt: no "successfully hunts" (89.26).
+                            // Not a hunt: no "successfully hunts" (rules-qa
+                            // 89.1).
                             self.state.gain_blood(acting, blood);
                             false
                         };
@@ -3923,8 +3923,7 @@ impl Engine {
                 self.state.lose_blood(a, n);
                 self.state.add_uncontrolled_blood(s, i as usize, n);
             }
-            // Gehenna/conviction burn; small vampires torpored (RTR 19960112;
-            // rules-qa 88.9).
+            // Gehenna/conviction burn; small vampires torpored (RTR 19960112).
             Effect::FourthCycle(cap) => {
                 self.burn_in_play_where(|lib| {
                     lib.labels.contains(&Label::Gehenna)
@@ -4965,7 +4964,7 @@ impl Engine {
                     self.state.blocker_clan_bans.0.push((t, clan));
                 }
             }
-            // Allies read at resolution (rules-qa 121.116).
+            // Allies read at resolution (LSJ 20090324).
             Effect::LockAllAllies => {
                 for v in self.state.minions.iter_mut() {
                     if v.present() && v.is_ally() {
@@ -5554,7 +5553,7 @@ impl Engine {
                     purpose: crate::draws::MinionPurpose::LockOtherAnarch(actor),
                 });
             }
-            // Slot named at declaration (rules-digest D1; rules-qa 130.1).
+            // Slot named at declaration (rules-digest D1; LSJ 20040728).
             Effect::BurnHalfPreySlot => {
                 if let (Some((t, _)), Some((j, card))) = (ctx.ash, ctx.commanded[0]) {
                     let region = &mut self.state.seats[t.index()].uncontrolled;
@@ -5806,7 +5805,7 @@ impl Engine {
         }
     }
 
-    /// Rescue when played as rescue action (owner, rules-qa 124.204).
+    /// Rescue when played as rescue action (owner, rules-qa 131.2).
     fn leave_torpor_or_rescue(&mut self, ctx: &PlayCtx, t: MinionId, played: bool) {
         let rescue = played
             && cards::lookup(ctx.card).is_some_and(|d| {

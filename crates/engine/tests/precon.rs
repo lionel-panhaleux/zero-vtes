@@ -897,7 +897,7 @@ fn guard_dogs_maneuver_is_given_again_to_a_second_block() {
 }
 
 // Guard Dogs: "Unlock this vampire" — in any reaction window of the bleed,
-// after blocks are declined too (rules-qa 1.5 `REACTION_UNLOCK`; before
+// after blocks are declined too (spec §6.7.1 `REACTION_UNLOCK`; before
 // Faceless Night's lock at resolution, ANK 20171017).
 #[test]
 fn guard_dogs_unlocks_after_blocks_are_declined_too() {
@@ -1228,8 +1228,8 @@ fn form_of_the_bat_gives_a_maneuver_and_bars_equipment_if_blocked() {
     assert_eq!(pool(&e, 1), 30, "blocked at 0 against 0");
 }
 
-// Form of the Bat [pro]'s -1 intercept is not floored at 0 (rules-qa
-// 48.1): a 0-intercept blocker of a 0-stealth action is at -1, so its
+// Form of the Bat [pro]'s -1 intercept is not floored at 0
+// (spec §3.2): a 0-intercept blocker of a 0-stealth action is at -1, so its
 // attempt fails and the bleed goes through.
 #[test]
 fn form_of_the_bat_fails_a_zero_intercept_block_of_a_zero_stealth_action() {
@@ -1249,7 +1249,7 @@ fn form_of_the_bat_fails_a_zero_intercept_block_of_a_zero_stealth_action() {
 }
 
 // An attempt can reach the stealth whenever the blocker holds an intercept
-// card and its Methuselah has a library (rules-qa 48.5): Enhanced Senses'
+// card and its Methuselah has a library (rules-qa 73.8): Enhanced Senses'
 // +1 is short of a Taxicab hunt's 2 stealth, but its replacement may be
 // another. With no library to draw from, it cannot; offered either way
 // (73.8).
@@ -1279,7 +1279,7 @@ fn a_block_is_offered_on_the_chance_of_drawing_more_intercept() {
     }
 }
 
-// rules-qa 82.2 (open): an attempt failed with no play at that moment —
+// spec §3.3 (open): an attempt failed with no play at that moment —
 // Where the Veil Thins' toll left unpaid, the attempt resigned — opens the
 // block window anew at the acting Methuselah (The Louvre, Paris usable
 // then, on a third party's Toreador), the blocker's Methuselah after it,
@@ -1405,7 +1405,7 @@ fn organized_resistance_lets_an_unlocked_baron_block_a_hunt() {
 }
 
 // No change of blocker while the attempt under way meets the stealth
-// (rules-qa 114.2, an offer pruning): X meets the bleed's 0 stealth, so
+// (rules-qa 48.3, an offer pruning): X meets the bleed's 0 stealth, so
 // neither Y's attempt nor Second Tradition's for the locked prince is
 // offered, and X blocks.
 #[test]
@@ -1435,7 +1435,7 @@ fn a_blocker_meeting_the_stealth_is_not_changed() {
 // Second Tradition: Domain during another of its Methuselah's attempts:
 // "this vampire … unlock[s] and attempt[s] to block", so the prince is the
 // one blocking — X's attempt fails, the prince's is made with +2 intercept
-// (rules-qa 48.3, 114.1).
+// (rules-qa 48.3).
 #[test]
 fn second_tradition_changes_the_blocker_to_its_prince() {
     let mut e = Engine::bare(3);
@@ -1588,7 +1588,7 @@ fn with_both(a: &'static str, b: &'static str, nth: usize) -> u16 {
 // "Other Methuselahs must declare block attempts (or not) and pass the
 // impulse to you as normal." A hunt (+1 stealth) across a 4-seat table:
 // the prey's vampire, no intercept in hand, can reach the stealth only
-// because a third party holds Night Terrors (rules-qa 1.2) — and blocks
+// because a third party holds Night Terrors (spec §2.1.1) — and blocks
 // once it is played.
 #[test]
 fn night_terrors_from_a_third_party_strips_stealth_for_the_attempt() {
@@ -1782,7 +1782,7 @@ fn true_loves_face_cancel_may_cost_a_last_pool() {
 }
 
 // Two Methuselahs: the blocker's last pool paid for the cancel ousts them,
-// and the game is over at once (rules-qa 101.3).
+// and the game is over at once (spec §1.7).
 #[test]
 fn a_last_pool_cancel_ends_a_two_player_game() {
     let mut e = Engine::bare(2);
@@ -2001,7 +2001,7 @@ fn direct_intervention_cancels_a_strike_card_and_the_minion_strikes_again() {
 
 // Direct Intervention paid with its player's last pool in a combat: the
 // game over (one Methuselah left), the combat ends with it, told so
-// (rules-qa 45.4).
+// (ANK 20220210).
 #[test]
 fn direct_intervention_with_the_last_pool_ends_the_game_and_its_combat() {
     let mut e = Engine::bare(2);
@@ -2130,7 +2130,7 @@ fn a_canceled_wash_is_replaced_at_once() {
 // strike), then the limit is not triggered and another limited effect can
 // be used": Conditioning canceled by Direct Intervention, Bonding [dom]
 // (+1 bleed, limited) is still playable — not another Conditioning: the
-// canceled one was played (rules-qa 46.1).
+// canceled one was played (ANK 20190104).
 #[test]
 fn a_canceled_limited_bleed_leaves_the_limit_unused() {
     let mut e = Engine::bare(3);
@@ -2351,7 +2351,7 @@ fn saulots_guiding_wisdom_ends_a_combat_of_another_minion() {
 // Valerius: "If Valerius is Camarilla and not a prince, he can steal the
 // title held by a prince as a Ⓓ action." The prince loses the title,
 // Valerius holds it — and, a prince, cannot steal again. (A card
-// representing the title would be burned: rules-qa 19.6.)
+// representing the title would be burned: spec §5.8.1.)
 #[test]
 fn valerius_steals_a_princes_title() {
     let mut e = Engine::bare(3);
@@ -3282,7 +3282,7 @@ fn touch_of_oblivion_superior_sends_the_vampire_to_torpor() {
 // ends. After combat ends, put this card on this vampire. This vampire can
 // burn this card to get +1 stealth." The card itself goes on the vampire
 // after combat, from the ash heap it went to as it resolved, and burns back
-// there (owner, 2026-09-30: rules-qa 46.4, revising 21.1 for this card).
+// there (owner, 2026-09-30: rules-qa 47.1, revising 21.1 for this card).
 #[test]
 fn pass_through_shadow_goes_on_the_vampire_after_combat() {
     let shadow = find_library("Pass Through Shadow");
@@ -3547,8 +3547,7 @@ fn pack_alpha_superior_burns_a_retainer_for_strength() {
 
 // Voracious Vermin [ANI]: "Strike: dodge … with 1 additional ranged strike:
 // burn weapon." With no weapon to burn the superior version cannot be
-// chosen; with one, the additional strike burns it (owner, 2026-09-26:
-// rules-qa 22.3).
+// chosen; with one, the additional strike burns it (owner, 2026-09-26).
 #[test]
 fn voracious_vermin_dodges_then_burns_a_weapon() {
     for armed in [false, true] {
@@ -3996,7 +3995,7 @@ fn shadow_cloak_shields_its_vampire_until_the_next_unlock_phase() {
 // [LSJ 20010715] Cards usable after action resolution "can be played before
 // or after the damage is taken" (Daring the Dawn): the acting Methuselah
 // orders the damage among the after-resolution effects, and takes it
-// before passing (owner, 2026-09-26: rules-qa 23.3).
+// before passing (owner, 2026-09-26: ANK 20221205).
 #[test]
 fn daring_the_dawn_damage_is_ordered_among_after_resolution_effects() {
     for damage_first in [true, false] {
@@ -4260,10 +4259,10 @@ fn mirror_walk_superior_leaves_an_unblocked_actions_after_resolution_open() {
 }
 
 // [LSJ 20100527] Shadow Cast [OBL]: "If the set of Methuselahs includes the
-// controller of the vampire this card is on, the controller of the vampire
-// is not considered as part of that set." Owner (2026-09-26, rules-qa
-// 24.5): usable when the recorded set is included in the set the current
-// action is directed at.
+// controller of the vampire this card is on, the controller of the vampire is
+// not considered as part of that set." Owner (2026-09-26, rules-qa 3.2):
+// usable when the recorded set is included in the set the current action is
+// directed at.
 #[test]
 fn shadow_cast_does_not_count_its_vampires_controller_in_the_set() {
     for (recorded, usable) in [(0b011u8, true), (0b110, false)] {
@@ -4495,7 +4494,7 @@ fn revelation_of_the_serpent_superior_unlocks_for_two_counters() {
             assert!(e.state.minions[a.index()].locked);
         } else {
             // An unlocked vampire can unlock too, to no effect (owner,
-            // 2026-09-26: rules-qa 25.5).
+            // 2026-09-26: rules-qa 17.4).
             let req = until(&mut e, SeatId(0), WindowLabel::ActionAfterResolution);
             assert!(req.options.contains(&unlock));
             e.state.minions[a.index()].locked = false;
@@ -4731,13 +4730,13 @@ fn plays_by(req: &DecisionRequest, m: MinionId) -> Vec<(u8, u8)> {
         .collect()
 }
 
-// Fleetness [CEL]: "+1 stealth action. Ⓓ Enter combat with a locked
-// minion. This acting vampire gets 1 optional maneuver during that combat."
-// (1 blood.) [ANK 20210124] [LSJ 20070411] [LSJ 20090514] "If the action is
-// unblocked when it resolves and the target is unlocked, the action
-// 'fizzles' (cost, if any, is paid, and it is considered successful, but
-// has no effect)." The database's "cost, if any, is paid" misreads ANK
-// 20210124: a fizzle for a lost target is not paid (rules-qa 17.4, 117.1).
+// Fleetness [CEL]: "+1 stealth action. Ⓓ Enter combat with a locked minion.
+// This acting vampire gets 1 optional maneuver during that combat." (1 blood.)
+// [ANK 20210124] [LSJ 20070411] [LSJ 20090514] "If the action is unblocked
+// when it resolves and the target is unlocked, the action 'fizzles' (cost, if
+// any, is paid, and it is considered successful, but has no effect)." The
+// database's "cost, if any, is paid" misreads ANK 20210124: a fizzle for a
+// lost target is not paid (ANK 20210124; rules-qa 17.4).
 #[test]
 fn fleetness_superior_enters_combat_with_a_locked_minion_or_fizzles() {
     for unlocked in [false, true] {
@@ -5351,7 +5350,7 @@ fn revelations_superior_opens_the_preys_hand_until_burned() {
 
 // Rutor's Hand: "During your minion phase, this vampire can lock this card
 // to unlock" — at any time of it, during another vampire's action too
-// (owner, 2026-09-26: rules-qa 26.5), e.g. to then play Veil the Legions.
+// (owner, 2026-09-26: spec §2.1.1), e.g. to then play Veil the Legions.
 #[test]
 fn rutors_hand_unlocks_during_another_vampires_action() {
     let mut e = Engine::bare(3);
@@ -5843,7 +5842,7 @@ fn a_banished_vampire_keeps_the_blood_its_discipline_card_held() {
     let slot = e.state.seats[0].uncontrolled.len() as u8 - 1;
     let req = until(&mut e, SeatId(0), WindowLabel::InfluenceTransfers);
     // Printed capacity there: already enough to influence out — more can
-    // still go on (rules-qa 28.3).
+    // still go on (spec §5.1.1).
     assert!(req.options.contains(&Choice::Transfer { slot }));
     pick(&mut e, Choice::InfluenceOut { slot });
     request(&mut e);
@@ -6070,7 +6069,7 @@ fn arcane_library_adds_blood_to_an_uncontrolled_tremere_once() {
 fn wasserschloss_anif_banks_one_tremeres_blood_for_the_uncontrolled_region() {
     let mut e = Engine::bare(3);
     let t1 = e.add_minion(SeatId(0), plain("Tremere", "", 0), 4, false);
-    // In torpor: "a Tremere you control", not a ready one (rules-qa 28.6).
+    // In torpor: "a Tremere you control", not a ready one (spec §5.3.2).
     let t2 = e.add_minion(SeatId(0), plain("Tremere", "", 1), 4, true);
     e.add_minion(SeatId(0), plain("", "", 2), 4, false);
     e.state.turn = 4;
@@ -6089,7 +6088,7 @@ fn wasserschloss_anif_banks_one_tremeres_blood_for_the_uncontrolled_region() {
     let req = request(&mut e);
     assert_eq!((blood(&e, t1), e.state.cards[w.index()].counters), (3, 3));
     assert!(!req.options.contains(&give(t2)), "one Tremere a turn");
-    // All the counters, over capacity too (rules-qa 28.3).
+    // All the counters, over capacity too (spec §5.1.1).
     let cap = e.state.slot_vampire(SeatId(0), slot as usize).0;
     e.state.cards[w.index()].counters = cap + 2;
     pick_when(&mut e, use_on(w, 1, None, Target::Uncontrolled(slot)));
@@ -6863,7 +6862,7 @@ fn toreador_grand_ball_locks_one_toreador_and_frees_the_others_actions() {
     hand(&mut e, 0, &["Toreador Grand Ball"]);
     e.at_master_phase();
     pick(&mut e, play_at(0, 0, None, Target::Minion(a)));
-    // Both chosen as it is played (rules-qa 28.5).
+    // Both chosen as it is played (spec §1.1.1).
     let req = expect(&mut e, SeatId(0), WindowLabel::PlayTerms);
     assert_eq!(
         req.options,
@@ -6932,7 +6931,7 @@ fn priority_contract_marks_a_prey_minion_for_the_chosen_assamite() {
     hand(&mut e, 0, &["Priority Contract"]);
     e.at_master_phase();
     pick(&mut e, play_at(0, 0, None, Target::Minion(z)));
-    // Chosen as it is played (rules-qa 28.5).
+    // Chosen as it is played (spec §1.1.1).
     expect(&mut e, SeatId(0), WindowLabel::PlayTerms);
     pick(&mut e, Choice::ChooseMinion(h2));
     request(&mut e);
@@ -6995,7 +6994,7 @@ fn frontal_assault_rushes_the_prey_pays_for_losses_and_costs_at_influence() {
     assert_eq!(pool(&e, 0), p0 + 2, "1 for each copy");
     // The influence phase: both burn, 2 ready prey minions each — when the
     // player chooses, transfers first if they like, never passing before
-    // (rules-qa 28.9).
+    // (spec §1.1.2).
     e.state.seats[0].uncontrolled.push(UncontrolledSlot {
         card: e.state.minions[a.index()].crypt_card().unwrap(),
         copy: Default::default(),
@@ -7157,7 +7156,7 @@ fn piper_employs_by_the_anarchs_disciplines_and_is_no_action() {
 
 // Veil of Darkness: "when a vampire plays his or her first card that turn
 // that requires any Disciplines". [ANK 20201229] The retainer Piper employs
-// is not played by the minion, Piper plays it (rules-qa 119.1): a master on
+// is not played by the minion, Piper plays it (spec §1.8.2): a master on
 // top of the library voids nothing, and no Discipline card is counted.
 #[test]
 fn a_retainer_piper_employs_is_not_played_by_the_anarch() {
@@ -7206,8 +7205,8 @@ fn a_retainer_piper_employs_is_not_played_by_the_anarch() {
 }
 
 // Darlene Killian: "Allies and retainers cost Darlene 1 additional blood."
-// What a card costs a minion follows the card another card plays (rules-qa
-// 113.13): Piper's ally costs her its pool and 1 blood.
+// What a card costs a minion follows the card another card plays: Piper's
+// ally costs her its pool and 1 blood.
 #[test]
 fn darlene_pays_a_blood_more_for_pipers_ally() {
     let mut e = Engine::bare(3);
@@ -7664,7 +7663,7 @@ fn warsaw_station_unlocks_after_the_referendum() {
 
 // [ANK 20220218] A vampire out of torpor before its leave-torpor action
 // resolves (Warsaw Station): the action fizzles, and a fizzle for what the
-// action aims at is not paid (ANK 20210124; rules-qa 28.7).
+// action aims at is not paid (ANK 20210124).
 #[test]
 fn a_leave_torpor_action_fizzles_once_warsaw_station_raised_its_vampire() {
     let mut e = Engine::bare(3);
@@ -7682,7 +7681,7 @@ fn a_leave_torpor_action_fizzles_once_warsaw_station_raised_its_vampire() {
 }
 
 // A cost its vampire can no longer pay as the action resolves fizzles it,
-// the vampire paying as much as it has (ANK 20210124; rules-qa 3.6): the
+// the vampire paying as much as it has (ANK 20210124): the
 // blood gone to a modifier played during the action.
 #[test]
 fn a_leave_torpor_action_short_of_its_cost_pays_what_blood_is_left() {
@@ -7699,7 +7698,7 @@ fn a_leave_torpor_action_short_of_its_cost_pays_what_blood_is_left() {
     assert_eq!(v.blood, 0, "paid as far as it goes");
 }
 
-// Rules-qa 28.7: a rescue whose vampire left torpor before it resolves
+// ANK 20210124: a rescue whose vampire left torpor before it resolves
 // fizzles as the leave-torpor action does, not paid.
 #[test]
 fn a_rescue_fizzles_unpaid_once_warsaw_station_raised_its_vampire() {
@@ -7728,7 +7727,7 @@ fn a_rescue_fizzles_unpaid_once_warsaw_station_raised_its_vampire() {
     assert_eq!((blood(&e, a), blood(&e, n)), (4, 1), "not paid");
 }
 
-// Rules-qa 28.7: a rescue whose vampire is no longer in play as it
+// ANK 20210124: a rescue whose vampire is no longer in play as it
 // resolves fizzles, not paid. Here the vampire's Methuselah pays their
 // last pool for Direct Intervention (canceling The Sleeping Mind) and is
 // ousted mid-action.
@@ -7845,9 +7844,9 @@ fn krcg_news_radio_pays_for_another_methuselahs_intercept() {
 }
 
 // KRCG News Radio's 1 pool for another's intercept may be a last pool: a
-// cost (Default readings; rules-qa 101.3) — its player ousted with the
+// cost (Default readings; spec §1.7) — its player ousted with the
 // card before the intercept is given, as a last pool paid to vote casts
-// nothing (33.2): the bleed goes through.
+// nothing (LSJ 20081105): the bleed goes through.
 #[test]
 fn krcg_news_radio_may_cost_a_last_pool() {
     let mut e = Engine::bare(4);
@@ -8041,7 +8040,7 @@ fn week_of_nightmares_replaces_the_ravnos_hunt_with_a_theft() {
 
 // [LSJ 20010809-1] "The blood stolen by this special hunt goes to the blood
 // bank if it cannot be gained by the vampire": a Ravnos with a disease
-// counter still takes it (rules-qa 59.4 superseded, owner 2026-11-11).
+// counter still takes it (LSJ 20010809-1 superseded, owner 2026-11-11).
 #[test]
 fn week_of_nightmares_theft_by_a_diseased_ravnos_sends_the_blood_to_the_bank() {
     let mut e = Engine::bare(3);
@@ -8079,7 +8078,7 @@ fn a_starving_ravnos_must_steal_once() {
         .any(|o| matches!(o, Choice::UseAbility { actor: Some(m), .. } if *m == r)));
 }
 
-// Rules-qa 28.8 (owner, 2026-09-26): a Ravnos that must hunt but has no
+// Spec §3.9 (owner, 2026-09-26): a Ravnos that must hunt but has no
 // target for the special hunt is frozen — no action at all; the others act.
 #[test]
 fn a_starving_ravnos_without_a_target_is_frozen() {
@@ -8447,7 +8446,7 @@ fn lightning_reflexes_burns_x_blood_for_x_additional_strikes() {
     );
     let start = capped(&e, a);
     pick_when(&mut e, play(0, 1, a));
-    // Played after the first pair (rules-qa 47.2): Z's hand strike landed.
+    // Played after the first pair (spec §4.3.5): Z's hand strike landed.
     let req = expect(&mut e, SeatId(0), WindowLabel::PlayTerms);
     assert_eq!(req.options.last(), Some(&Choice::SetX(start - 2)));
     pick(&mut e, Choice::SetX(2));
@@ -8478,7 +8477,7 @@ fn lightning_reflexes_x_stops_at_the_blood_left_after_terror_frenzys_surcharge()
 }
 
 // Whether a card is affordable before its reductions are announced reads
-// its cost as paid, the surcharges in (rules-qa 100.3): under Terror
+// its cost as paid, the surcharges in (spec §1.7): under Terror
 // Frenzy, Nergal's Skin of Steel (1 blood, +1) with 2 blood may go
 // unreduced; with 1, his once-a-turn blood off is no longer optional.
 #[test]
@@ -8657,7 +8656,7 @@ fn terror_frenzy_superior_raises_the_opponents_combat_cards_once_each_combat() {
     );
 }
 
-// Rules-qa 28.11 (owner, 2026-09-26): a frenzy card is played on the minion
+// LSJ 20051113 (owner, 2026-09-26): a frenzy card is played on the minion
 // it affects — Terror Frenzy on the opposing minion (LSJ 20051113, ANK
 // 20220409): Meditative Grove cancels it for its Salubri. [ANK 20260216]
 // "The cost for a canceled non-action-card is still paid": Terror
@@ -8806,7 +8805,7 @@ fn weather_control_superior_grows_each_round() {
 // the acting vampire burns its controller's last 3 pool as the blocker's
 // Disarm sends it to torpor; the oust is the active seat's, its predator's
 // VP, the turn passes, and the Disarm on the removed vampire is removed
-// from the game with it (rules-qa 101.2).
+// from the game with it (ANK 20220210).
 #[test]
 fn a_disarm_whose_torpor_ousts_the_active_methuselah() {
     let mut e = Engine::bare(3);
@@ -9237,7 +9236,7 @@ fn flesh_of_marble_leaves_aggravated_damage_unless_superior() {
     }
 }
 
-// Rules-qa 29.3 (owner, 2026-09-26): the player preventing chooses what they
+// Spec §4.5.2 (owner, 2026-09-26): the player preventing chooses what they
 // prevent — strike or environmental damage — and Disarm counts the strike
 // damage that lands. a's Slam (3) and Carrion Crows (1) on z; z's Hidden
 // Strength prevents 2 of them; z's hand strike deals a 1.
@@ -9595,7 +9594,7 @@ fn elder_intervention_blocks_a_bleed_redirected_at_you_and_waits_to_be_replaced(
 // resolution." [LSJ 19990421] As the action begins to resolve. [TOM
 // 19951129] The block attempt is only an option. [LSJ 20070417] No blood
 // after a block of theirs.
-// Rules-qa 30.2 (owner, 2026-09-26): another minion's block is the action's
+// LSJ 19990421 (owner, 2026-09-26): another minion's block is the action's
 // resolution — the blood is burned.
 #[test]
 fn forced_awakening_costs_a_blood_unless_it_blocks() {
@@ -9906,7 +9905,7 @@ fn public_trust_superior_feeds_the_uncontrolled_vampire_named_as_played() {
         hand(&mut e, 0, &["Public Trust"]);
         if reduced {
             // One Telepathic Counter each: a minion plays the same
-            // reaction once in an action (rules-qa 46.1).
+            // reaction once in an action (ANK 20190104).
             e.add_minion(SeatId(1), with(&["AUS"], 0), 4, false);
             e.add_minion(SeatId(1), with(&["AUS"], 1), 4, false);
             hand(&mut e, 1, &["Telepathic Counter", "Telepathic Counter"]);
@@ -10121,7 +10120,7 @@ fn mind_numb_stuns_through_the_next_unlock_phase() {
 // Propaganda: "[pre] Ⓓ Bleed with +1 bleed. Titled vampires cannot block
 // this action. [PRE] As above, and the target Methuselah locks a ready
 // unlocked minion they control" — the one the player names as the card is
-// played (rules-qa 31.2).
+// played (spec §3.7.1).
 #[test]
 fn propaganda_bars_titled_blockers_and_locks_a_prey_minion() {
     let mut e = Engine::bare(3);
@@ -10270,7 +10269,7 @@ fn graverobbing_superior_steals_a_torpid_vampire_and_may_rescue_it() {
 // when it resolves and the target is locked (Mind Numb) / unlocked (Make
 // the Misere), the action fizzles (cost, if any, is paid, and it is
 // considered successful, but has no effect)." Not paid: the database
-// misreads ANK 20210124 (rules-qa 17.4, 117.1).
+// misreads ANK 20210124 (rules-qa 17.4).
 #[test]
 fn mind_numb_and_make_the_misere_fizzle_on_a_target_no_longer_eligible() {
     for misere in [false, true] {
@@ -10612,7 +10611,7 @@ fn a_fee_stakes_burn_leaves_the_prisci_block_its_3_votes() {
 }
 
 // A Fee Stake's burn: "non-Anarch titles are worth -1 vote", netted like
-// every reduction (ANK 20251125, rules-qa 90.3): Stavros, a priscus (a
+// every reduction (ANK 20251125): Stavros, a priscus (a
 // title worth no votes), calls it and plays Awe (X = 0): +1 - 1, no vote.
 #[test]
 fn a_fee_stakes_title_penalty_nets_against_votes_gained() {
@@ -10652,7 +10651,7 @@ fn a_contested_fee_stake_provides_no_action() {
 // Waters of Duat: "+1 stealth action. Requires a non-sterile Follower of
 // Set with capacity 5 or more. Put this card in play. It becomes a
 // 1-capacity (non-unique) Follower of Set and must hunt this turn." No sect
-// printed: its sire's (rulebook "Sect"; rules-qa 32.6).
+// printed: its sire's (rulebook "Sect"; spec §5.9).
 #[test]
 fn waters_of_duat_creates_a_follower_of_set_that_must_hunt() {
     let mut e = Engine::bare(3);
@@ -10961,8 +10960,8 @@ fn fee_stake_gives_its_brujah_a_vote_in_the_referendums_it_calls() {
 }
 
 // Psychophagia: the ally is named as the card is played — the ash heap,
-// then the ally (rules-qa 32.12); a vampire that must hunt may hunt with it
-// (rules-qa 32.13).
+// then the ally (spec §3.1.1); a vampire that must hunt may hunt with it
+// (spec §3.7.2).
 #[test]
 fn psychophagia_names_its_ally_at_play_and_serves_a_forced_hunt() {
     let mut e = Engine::bare(3);
@@ -11074,7 +11073,7 @@ fn ferraille_buys_three_votes_once_a_turn() {
     }
 }
 
-// Ferraille: one use each turn, for or against (owner, rules-qa 62.32): a
+// Ferraille: one use each turn, for or against (owner, spec §1.2.1): a
 // second referendum in the turn offers neither.
 #[test]
 fn ferraille_votes_once_a_turn_for_or_against() {
@@ -11611,7 +11610,7 @@ fn a_great_beast_returning_to_an_ousted_owner_is_removed_with_its_card() {
 }
 
 // Golconda's 2 pool to cancel may be the target's controller's last: a
-// cost (Default readings; rules-qa 101.3) — they are ousted, the card
+// cost (Default readings; spec §1.7) — they are ousted, the card
 // canceled.
 #[test]
 fn golconda_cancel_may_cost_a_last_pool() {
@@ -11636,7 +11635,7 @@ fn golconda_cancel_may_cost_a_last_pool() {
 }
 
 // Two Methuselahs, no action under way: Golconda canceled with the
-// target's controller's last 2 pool ends the game (rules-qa 101.3).
+// target's controller's last 2 pool ends the game (spec §1.7).
 #[test]
 fn a_last_pool_golconda_cancel_ends_a_two_player_game() {
     let mut e = Engine::bare(2);
@@ -11685,7 +11684,7 @@ fn grooming_the_protege_feeds_a_younger_clanmate() {
 }
 
 // Grooming the Protégé's X is named at play, never above the giving
-// vampire's blood then (rules-qa 33.4, 124.240): a 2-blood giver is offered
+// vampire's blood then (spec §3.1.1): a 2-blood giver is offered
 // 1 or 2, not 3.
 #[test]
 fn grooming_the_protege_offers_no_more_than_the_givers_blood() {
@@ -11845,7 +11844,7 @@ fn brujah_debate_locks_an_oldest_brujah_each_master_phase() {
     assert_eq!(e.state.clan_combat_maneuvers(young), 1);
 }
 
-// Brujah Debate (owner, 2026-10-09: rules-qa 33.1): played during a master
+// Brujah Debate (owner, 2026-10-09: spec §1.1.2): played during a master
 // phase, its lock is due in that same phase — the one Brujah locked before
 // the phase can end.
 #[test]
@@ -11895,7 +11894,7 @@ fn fragment_of_the_book_of_nod_is_no_as_played_answer() {
 // Rulebook (advanced) "Burn option": "a Methuselah who does not control a
 // minion who meets the requirements of this card or is not a legal target":
 // the requirements only, "not a legal target" a torpid minion where the
-// requirement is ready (owner, rules-qa 90.6). Chanjelin Ward ("a vampire
+// requirement is ready (owner, ANK 20240610). Chanjelin Ward ("a vampire
 // may have only one") with one on each of its player's vampires: a Kiasyd
 // still meets it, so it is not discarded, as with a vampire still bare;
 // with no Kiasyd, it is.
@@ -11947,8 +11946,8 @@ fn chanjelin_ward_is_kept_with_a_ward_on_each_vampire() {
 // Sight: "The fact it is Unique has no bearing on the burn option."
 #[test]
 fn a_burn_option_card_is_discarded_without_a_minion_to_play_it() {
-    // A Salubri in torpor does not meet it (owner, 2026-09-26: rules-qa
-    // 33.8).
+    // A Salubri in torpor does not meet it (owner, 2026-09-26:
+    // ANK 20240610).
     for (salubri_too, torpid) in [(false, false), (true, false), (true, true)] {
         let mut e = Engine::bare(3);
         e.add_minion(SeatId(0), plain("", "", 0), 4, false);
@@ -12153,7 +12152,7 @@ fn dead_pool_counts_victims_and_pays_them_as_bleed() {
     e.state.minions[l.index()].locked = false;
     e.state.minions[l.index()].bled_this_turn = false;
     let p1 = pool(&e, 1);
-    // Counters for two: "during a bleed action", once (rules-qa 58.7).
+    // Counters for two: "during a bleed action", once (rules-qa 6.6).
     e.state.cards[dp.index()].counters = 2;
     pick(&mut e, action(l, ActionKind::Bleed));
     pick_when(&mut e, use_on(dp, 0, Some(l), Target::None));
@@ -12169,7 +12168,7 @@ fn dead_pool_counts_victims_and_pays_them_as_bleed() {
 
 // Dead Pool: "During … the polling step of any referendum, a Lasombra you
 // control can burn 1 counter from this card to get … +2 votes" — once in
-// it (rules-qa 58.7), counters left or not.
+// it (rules-qa 6.6), counters left or not.
 #[test]
 fn dead_pool_pays_votes_once_a_referendum() {
     let mut e = Engine::bare(3);
@@ -12188,8 +12187,8 @@ fn dead_pool_pays_votes_once_a_referendum() {
 
 // Legal no-ops stay offered (rules-qa 17.4), known to gain nothing for an
 // interface hiding them: Powerbase: Madrid's burn with no
-// counter (rules-qa 73.3), Dead Pool's votes for a vampire that cannot
-// vote (73.4) — read live, a counter or a vote making them real again.
+// counter (rules-qa 17.4), Dead Pool's votes for a vampire that cannot
+// vote (rules-qa 17.4) — read live, a counter or a vote making them real again.
 #[test]
 fn legal_no_ops_are_offered_and_known_to_gain_nothing() {
     let mut e = Engine::bare(3);
@@ -12255,7 +12254,7 @@ fn alamut_banks_bled_pool_for_votes() {
     let r = e.referendum().expect("referendum");
     assert_eq!(r.votes_of(&e.state, h), 1);
 
-    // Counters left: "during the polling step", once (rules-qa 58.7).
+    // Counters left: "during the polling step", once (rules-qa 6.6).
     e.state.cards[al.index()].counters = 1;
     never_offered_until(
         &mut e,
@@ -12601,7 +12600,7 @@ fn cave_of_apples_corrupts_and_steals_at_capacity() {
 }
 
 // Cave of Apples' steal takes no copy of a vampire its Methuselah
-// controls (rules-qa 58.19; two players: both copies in play), the counter
+// controls (LSJ 20030304; two players: both copies in play), the counter
 // put all the same; another vampire is stolen.
 #[test]
 fn cave_of_apples_steals_no_copy_of_its_methuselahs_vampire() {
@@ -12870,8 +12869,8 @@ fn ravnos_carnival_pays_a_ravnos_action_card() {
 // or retainer) from your hand on this location, face up and out of play.
 // Tzimisce you control can play cards from this location as if from your
 // hand (requirements and cost apply as normal)." Put there, the card is
-// replaced; played from there, it is not (owner, 2026-09-26: rules-qa
-// 37.1).
+// replaced; played from there, it is not (owner, 2026-09-26:
+// spec §1.9.1).
 #[test]
 fn fleshforge_chamber_keeps_ghouls_for_the_tzimisce() {
     let mut e = Engine::bare(3);
@@ -12891,7 +12890,7 @@ fn fleshforge_chamber_keeps_ghouls_for_the_tzimisce() {
     pick(&mut e, use_on(ff, 0, None, Target::None));
     let req = request(&mut e);
     assert_eq!(e.state.cards[ff.index()].stored, vec![ghoul]);
-    // Replaced (rules-qa 37.1).
+    // Replaced (spec §1.9.1).
     let library = e.state.seats[0].library.len();
     assert!(library < 3, "replaced");
     // The minion phase: the index past the hand is the card on the chamber.
@@ -12915,7 +12914,7 @@ fn fleshforge_chamber_keeps_ghouls_for_the_tzimisce() {
     );
 }
 
-// Rules-qa 36.1 (owner, 2026-09-26): The Line and The Shard can be locked
+// Spec §1.7.3 (owner, 2026-09-26): The Line and The Shard can be locked
 // as the action resolves too.
 #[test]
 fn the_line_can_be_locked_as_the_action_resolves() {
@@ -12936,7 +12935,7 @@ fn the_line_can_be_locked_as_the_action_resolves() {
 // [ANK 20230824] [RTR 20070707] "Can reduce the cost of an action card even
 // if it is not played as an action (e.g. a weapon played with Concealed
 // Weapon or an Ally with Piper)." "Cost reductions that are not referring to
-// an action apply." (owner, 2026-09-26: rules-qa 36.5): The Shard for
+// an action apply." (owner, 2026-09-26: spec §1.7.3): The Shard for
 // Piper's ally, Ravnos Cache for Contraband's equipment.
 #[test]
 fn reductions_reach_cards_played_by_piper_and_contraband() {
@@ -13156,7 +13155,7 @@ fn antigen(e: &mut Engine, seat: u8, name: &str) -> (MinionId, CardId) {
 
 // ECTU Operative: "He can burn a vampire in torpor as a Ⓓ action." Any
 // vampire in torpor: another Methuselah's, directed at them, or one's own,
-// undirected (rules-qa 20.1, 38.2); not a ready one.
+// undirected (rules-qa 20.1); not a ready one.
 #[test]
 fn ectu_operative_burns_a_vampire_in_torpor() {
     let mut e = Engine::bare(3);
@@ -13282,7 +13281,7 @@ fn michael_harris_sets_the_range_once_a_round_for_a_pool() {
 }
 
 // Michael Harris's last pool paid to set the range: his Methuselah ousted,
-// the combat ends at once, no end-of-round window (rules-qa 45.4).
+// the combat ends at once, no end-of-round window (ANK 20220210).
 #[test]
 fn michael_harris_paying_the_last_pool_ends_the_combat() {
     let mut e = Engine::bare(3);
@@ -13433,7 +13432,7 @@ fn enhanced_coagulant_cannot_strike_an_ally() {
 
 // [LSJ 20060106] "A card played \"as if from hand\" can be canceled \"as
 // played\"": Direct Intervention on a ghoul played from Fleshforge Chamber;
-// played from there, it is not replaced (rules-qa 37.1).
+// played from there, it is not replaced (spec §1.9.1).
 #[test]
 fn direct_intervention_cancels_a_card_played_from_fleshforge_chamber() {
     let mut e = Engine::bare(3);
@@ -13490,7 +13489,7 @@ fn michael_harris_yields_to_a_range_already_set() {
 // Disciplines listed on it." Party Out Of Bounds played with Obfuscate
 // beside Libertas' Anarch costs no blood (it lists Presence); in the hand,
 // it is a card requiring Protean for The Vozhd of Szczecin to discard.
-// Rules-qa 38.4 (owner, 2026-09-26): "Cards requiring a Discipline are those
+// Spec §1.12.2 (owner, 2026-09-26): "Cards requiring a Discipline are those
 // played using a Discipline."
 #[test]
 fn party_out_of_bounds_requires_the_discipline_used_or_any_listed_in_hand() {
@@ -13530,9 +13529,9 @@ fn party_out_of_bounds_requires_the_discipline_used_or_any_listed_in_hand() {
     }
 }
 
-// Rules-qa 38.5 (owner, 2026-09-26): Ravnos Cache "should be usable here:
+// TOM 19960130 (owner, 2026-09-26): Ravnos Cache "should be usable here:
 // reductions and replacement payment offered after it is chosen." Michael
-// Harris finds a .44 Magnum he can only pay with the Cache's counters.
+// Harris finds a.44 Magnum he can only pay with the Cache's counters.
 #[test]
 fn a_searched_equipment_takes_ravnos_cache_counters_once_chosen() {
     let mut e = Engine::bare(3);
@@ -13826,7 +13825,7 @@ fn raising_the_portcullis_bleeds_more_while_the_prey_has_a_vampire_in_torpor() {
 // referendum means the chosen Methuselah takes control of the chosen
 // location." [TOM 19960226-1] "Requirements do not apply when taking
 // control of a card already in play." [LSJ 20100129] [ANK 20191228] Not
-// playable with no location in play. Rules-qa 38.6: choosing Mobile HQ is
+// playable with no location in play. Spec §3.1.4: choosing Mobile HQ is
 // no targeting — no cancel offered.
 #[test]
 fn disputed_territory_moves_a_location_to_the_chosen_methuselah() {
@@ -14015,7 +14014,7 @@ fn revolutionary_council_is_a_card_requiring_an_anarch() {
     assert_eq!(req.options, vec![Choice::Pass, Choice::ChooseMinion(a)]);
 }
 
-// Rules-qa 39.1 (owner, 2026-09-27): Revolutionary Council's "X can be zero
+// LSJ 20030502 (owner, 2026-09-27): Revolutionary Council's "X can be zero
 // and the vote does nothing much. The acting baron can be chosen if
 // unlocked (eg. using CrimethInc.)."
 #[test]
@@ -14054,7 +14053,7 @@ fn revolutionary_council_takes_zero_anarchs_or_its_unlocked_baron() {
     }
 }
 
-// Rules-qa 38.8 (owner, 2026-09-27): Valerie Diaz's immunity is "once a
+// Valerie Diaz's immunity (owner, 2026-09-27) is "once a
 // round, for a single strike or damaging effect in that round." Immune to
 // the strike, she still takes Carrion Crows' damage that round.
 #[test]
@@ -14073,7 +14072,7 @@ fn valerie_diaz_is_immune_to_one_strike_or_effect_a_round() {
     assert_eq!(blood(&e, vd), 2, "Carrion Crows' 1 damage");
 }
 
-// Rules-qa 38.5 follow-up (owner, 2026-09-27): Vast Wealth's found
+// TOM 19960130 follow-up (owner, 2026-09-27): Vast Wealth's found
 // equipment "should offer reductions" too. The Magnum found, Ravnos Cache
 // pays it: its 2 pool would have ousted a Methuselah with 1.
 #[test]
@@ -14116,10 +14115,10 @@ fn vast_wealth_takes_ravnos_cache_counters_for_its_find() {
 }
 
 // [RTR 19960112] Living Manse: "May be put on any minion if the controller
-// changes. If the new controller has no minions, it is burned." (rules-qa
-// 88.9, over 39.4's "any ready minion"): given to a Methuselah whose only
-// vampire is in torpor, it goes on that vampire; stolen by one whose
-// minions each hold a Living Manse already, it is burned.
+// changes. If the new controller has no minions, it is burned." (RTR
+// 19960112, any minion): given to a Methuselah whose only
+// vampire is in torpor, it goes on that vampire; stolen by one whose minions
+// each hold a Living Manse already, it is burned.
 #[test]
 fn a_locquipment_goes_to_a_torpid_minion_and_burns_with_none_to_hold_it() {
     // Disputed Territory: seat 2's only vampire is in torpor.
@@ -14273,7 +14272,7 @@ fn torpid_blood_taxes_torpor_and_waits_for_a_vampire_to_leave_it() {
 // Rescue: who pays the 2 blood is chosen as the action is announced, the
 // blood paid as it resolves (owner, 2026-10-04: rules-qa 48.8); the split
 // stands, a share its payer can no longer meet fizzling the action (owner,
-// 2026-10-20), each paying its own share as far as it goes (rules-qa 117.5).
+// 2026-10-20), each paying its own share as far as it goes (rules-qa 48.8).
 #[test]
 fn rescue_cost_split_is_chosen_as_announced_and_paid_at_resolution() {
     for (late_blood, paid) in [(4, Some((2, 3))), (1, None)] {
@@ -14514,7 +14513,7 @@ fn the_fourth_cycle_ends_the_gehenna_events_and_the_young() {
 // this card, where X is the number of other events in play." [LSJ
 // 20080805] Torpid Blood burned: its replacement still waits. The burn is
 // mandatory, ordered by its player among the phase's effects (owner,
-// 2026-09-27: rules-qa 40.5).
+// 2026-09-27: spec §1.1.2).
 #[test]
 fn the_uncoiling_burns_an_event_each_discard_phase_and_can_be_bought_off() {
     let mut e = Engine::bare(3);
@@ -14531,7 +14530,7 @@ fn the_uncoiling_burns_an_event_each_discard_phase_and_can_be_bought_off() {
     e.state.seats[1].held[Release::LeavesTorpor] = 1;
     let minds = event_in_play(&mut e, 2, "Narrow Minds", 0);
     // Due in seat 0's discard phase: ordered among its other effects, no
-    // passing before it (rules-qa 40.5).
+    // passing before it (spec §1.1.2).
     let req = until(&mut e, SeatId(0), WindowLabel::DiscardPhase);
     assert!(req.options.contains(&Choice::ResolveRider { card: u.0 }));
     assert!(!req.options.contains(&Choice::Pass));
@@ -15130,7 +15129,7 @@ fn conquest_of_humanity_burns_a_location_its_controller_cannot_pay_for() {
     assert_eq!(pool(&e, 2), 1);
 }
 
-// Rules-qa 40.4 (owner, 2026-09-27): under Blood Weakens, an action card
+// LSJ 20080809 (owner, 2026-09-27): under Blood Weakens, an action card
 // played using a Discipline is not replaced until its action ends either
 // ([LSJ 20080809], Gear Up).
 #[test]
@@ -15669,7 +15668,7 @@ fn tension_in_the_ranks_counts_a_burned_ghoul_of_absimiliards_army_only() {
 // [LSJ 20080106] Anarch Revolt: "If a Methuselah controls no ready Anarch by
 // the end of the unlock phase, they must burn 1 pool, even if they had a
 // ready Anarch at some point during the unlock phase." Anarch Revolt is
-// not ordered among the unlock effects (rules-qa 88.5): Recalled to the
+// not ordered among the unlock effects (LSJ 20080106): Recalled to the
 // Founder burns the Methuselah's only Anarch (one of three Toreador), and
 // the Revolt burns a pool as the phase ends.
 #[test]
@@ -15980,7 +15979,7 @@ fn taste_of_vitae_is_played_when_the_opponent_was_burned() {
 
 // Disarm: "Put this card on the opposing vampire and send them to torpor":
 // once the round's damage burned them, no vampire is left to put it on and
-// it is not offered (rules-qa 75.1); sent to torpor instead, they still are
+// it is not offered; sent to torpor instead, they still are
 // one (RTR 20030519).
 #[test]
 fn disarm_is_not_offered_against_a_burned_vampire() {
@@ -16423,7 +16422,7 @@ fn priority_contract_pays_when_its_minion_falls_in_anothers_combat() {
 // Sight, in the open window), not back to the acting Methuselah, whose
 // impulse is the blocks-declined window's. Help reaching the stealth gives
 // the acting Methuselah the impulse (Revelation of the Serpent's stealth);
-// a play voids the decline (1.2), the blocker asked again.
+// a play voids the decline (spec §2.1.1), the blocker asked again.
 #[test]
 fn a_short_block_attempts_pass_is_its_decline_after_the_tables_round() {
     for helped in [false, true] {
@@ -16485,7 +16484,7 @@ fn a_short_block_attempts_pass_is_its_decline_after_the_tables_round() {
 
 // rules-qa 82.1: an attempt failed by an effect (Enchanting Gaze's counter
 // burned) is not the blocker's decline: the impulse goes back to the acting
-// Methuselah, as after a play (1.2), and the blocker's Methuselah may
+// Methuselah, as after a play (spec §2.1.1), and the blocker's Methuselah may
 // attempt with another minion in its turn after.
 #[test]
 fn a_block_attempt_failed_by_an_effect_goes_back_to_the_acting_one() {

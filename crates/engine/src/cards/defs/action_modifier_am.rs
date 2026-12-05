@@ -104,8 +104,7 @@ pub static BONDING: CardDef = CardDef {
         ModeDef {
             // "+1 stealth and +1 bleed": the stealth is the effect's, so
             // it is playable only while stealth is needed — a block attempt
-            // whose intercept matches the current stealth (TOM 19951109,
-            // rules-qa 8.1).
+            // whose intercept matches the current stealth (TOM 19951109).
             windows: &[Window::ActionDuring, Window::ActionStealthIntercept],
             actor: Actor::ActingMinion,
             requires: &[Requirement::IsBleed, Requirement::StealthNeeded],
@@ -721,9 +720,9 @@ pub static INSTANTANEOUS_TRANSFORMATION: CardDef = CardDef {
 /// against them. The action: offered only as another Methuselah declares
 /// the end of their minion phase; taken, the impulse returns to them and
 /// their phase goes on (rules-qa 49.6) — in its own Methuselah's phase the
-/// vampire acts as usual (50.1), and the Cog is offered only while the
-/// vampire has an action to take (50.2); a redirected bleed is not against
-/// the prey (50.3). A normal action: ready, unlocked, locking. An
+/// vampire acts as usual, and the Cog is offered only while the
+/// vampire has an action to take; a redirected bleed is not against
+/// the prey (spec §3.7.1). A normal action: ready, unlocked, locking. An
 /// action card canceled as it is played leaves the Cog locked and the
 /// action to take again, or to let go (LSJ 20081213-1; ANK 20210124); an
 /// action canceled later was taken.
@@ -793,7 +792,7 @@ pub static AWE: CardDef = CardDef {
 /// Toreador performs a successful action." (Toreador.) Played by an acting
 /// Toreador, even if stealth is not yet needed (LSJ 20011214-2); every
 /// Toreador's stealth, any Methuselah's; burned after any Toreador's
-/// successful action (rules-qa 51.7).
+/// successful action.
 pub static LOUP: CardDef = CardDef {
     name: "Loup",
     modes: &[ModeDef {
@@ -838,7 +837,7 @@ pub static LOUP: CardDef = CardDef {
 /// for each pool they burn. [PRE] As above, but you get +3 votes for each
 /// pool you burn." A round of its own as it resolves, from its player
 /// clockwise: one pool at a time for votes on a side, burned at once, until
-/// all pass in a row (RTR 19960530; rules-qa 51.5); nothing left for the
+/// all pass in a row (RTR 19960530); nothing left for the
 /// rest of the action; after the terms are set (RTR 20040501).
 pub static BUSINESS_PRESSURE: CardDef = CardDef {
     name: "Business Pressure",
@@ -865,7 +864,7 @@ pub static BUSINESS_PRESSURE: CardDef = CardDef {
 /// action." (Path of Power and the Inner Voice.) Played, it requires the
 /// Discipline used (LSJ 20011204-3); as announced, before the other
 /// modifiers (ANK 20190425), its action card replaced first (ANK 20181208).
-/// "Or": either Discipline (rules-qa 52.1).
+/// "Or": either Discipline (rules-qa 25.2).
 pub static DOMINANT_PERSONALITY: CardDef = CardDef {
     name: "Dominant Personality",
     modes: &[
@@ -936,7 +935,7 @@ pub static MAGNETIC_AUTHORITY: CardDef = CardDef {
 /// Path of Power and the Inner Voice get -1 vote." (1 blood; Path of Power
 /// and the Inner Voice.) An action modifier for the acting vampire, a
 /// reaction for another; the -1 reaches votes already cast, a vampire's
-/// votes stopping at 0 (ANK 20251125; rules-qa 52.2).
+/// votes stopping at 0 (ANK 20251125).
 pub static ABSOLUTE_TYRANNY: CardDef = CardDef {
     name: "Absolute Tyranny",
     modes: &[
@@ -988,7 +987,7 @@ pub static FEVER_PITCH: CardDef = CardDef {
 /// or [PRE] As above, but queue no combat." (Path of Cathari.) One queued
 /// combat at a time, none if the action ends first (LSJ 20021121, LSJ
 /// 20090826); part of the action (ANK 20170918-2): it begins after block
-/// resolution, or after a successful action's effects (rules-qa 53.3), the
+/// resolution, or after a successful action's effects, the
 /// block's combat's after-combat effects lost (ANK 20250613).
 pub static HEDONISM: CardDef = CardDef {
     name: "Hedonism",
@@ -1029,7 +1028,7 @@ pub static HEDONISM: CardDef = CardDef {
 /// [DOM] or [OBL] As above, and after action resolution, this vampire can
 /// burn 1 blood to unlock the acting ally." (Path of Death and the Soul.)
 /// The unlock after a resolution, the bleed successful, failed or blocked
-/// (rules-qa 55.5).
+/// (rules-qa 132.1).
 pub static GIFTS_FROM_HEREAFTER: CardDef = CardDef {
     name: "Gifts From Hereafter",
     modes: &[
@@ -1092,7 +1091,7 @@ pub static MASK_OF_A_THOUSAND_FACES: CardDef = CardDef {
                 Window::ActionStealthIntercept,
             ],
             Actor::OtherOwnMinion,
-            // [OBF] only while stealth is needed (rules-qa 58.13, the
+            // [OBF] only while stealth is needed (spec §3.5.2, the
             // "only when needed" stealth of 3.2).
             &[
                 Requirement::ActorUnlocked,
@@ -1231,7 +1230,7 @@ const fn rift(target: Option<TargetSpec>, stealth: bool, effects: &'static [Effe
 /// first round of the resulting combat." Modes: [dem], [obf], [pre], then
 /// each larger set (rules-qa 25.2); before the other modifiers, the action
 /// card replaced first (ANK 20190425, ANK 20181208). The [dem] vampire is
-/// chosen as it is played (titled read then, rules-qa 13.2), any
+/// chosen as it is played (titled read then, LSJ 20011022), any
 /// Methuselah's.
 pub static MEMORY_RIFT: CardDef = CardDef {
     name: "Memory Rift",
@@ -1525,10 +1524,10 @@ pub static BLANKET_OF_NIGHT: CardDef = CardDef {
 };
 
 /// "Only usable during the polling step of a political action. [ACTION
-/// MODIFIER] Each Laibon Ravnos gets +2 votes. [REACTION] Each Ravnos gets
-/// +1 vote." (Ravnos.) Every Methuselah's (no "you control", rules-qa
-/// 69.2), read live for the rest of the referendum; not during one passing
-/// automatically (PIB 20150105, LSJ 19980107: no polling step).
+/// MODIFIER] Each Laibon Ravnos gets +2 votes. [REACTION] Each Ravnos gets +1
+/// vote." (Ravnos.) Every Methuselah's (no "you control"), read live for the
+/// rest of the referendum; not during one passing automatically (PIB 20150105,
+/// LSJ 19980107: no polling step).
 pub static THE_ELDEST_ARE_KHOLO: CardDef = CardDef {
     name: "Eldest Are Kholo, The",
     modes: &[
@@ -1782,8 +1781,8 @@ pub static DOMAIN_OF_EVERNIGHT: CardDef = CardDef {
 /// vampire after action resolution if this action is successful. [THN] As
 /// [thn] above, but with +1 stealth." An equip action as
 /// `ActionCtx::is_equip_action` reads it, a take from another minion
-/// included (rules-qa 78.28); [THN] only while stealth is needed (rules-qa
-/// 8.1).
+/// included (LSJ 20060222); [THN] only while stealth is needed
+/// (TOM 19951109).
 pub static HAGS_WRINKLES: CardDef = CardDef {
     name: "Hag's Wrinkles",
     modes: &[
@@ -1797,7 +1796,7 @@ pub static HAGS_WRINKLES: CardDef = CardDef {
         ),
         ModeDef {
             // Its stealth the effect's: only while stealth is needed
-            // (rules-qa 8.1, Bonding's).
+            // (TOM 19951109, Bonding's).
             windows: &[Window::ActionDuring, Window::ActionStealthIntercept],
             requires: &[Requirement::IsEquipAction, Requirement::StealthNeeded],
             ..modifier(
@@ -2477,13 +2476,13 @@ pub static DIN_OF_THE_DAMNED: CardDef = CardDef {
     ..CARD
 };
 
-/// "[obf] [ACTION MODIFIER] +1 stealth. [obe] [ACTION MODIFIER][REACTION]
-/// Only usable if this vampire is about to enter combat with an ally. Lock
-/// that ally and end the action. (Do not lock this vampire if they are
-/// blocking.) [OBE] [ACTION MODIFIER] +1 stealth." The action ends
-/// unsuccessfully at once, nothing more played (RTR 20180719, ANK
-/// 20200207); Obedience's moments (rules-qa 55.7, 88.11). [obe] splits: the
-/// acting vampire's, the blocker's (locked by its block), the rushed one's.
+/// "[obf] [ACTION MODIFIER] +1 stealth. [obe] [ACTION MODIFIER][REACTION] Only
+/// usable if this vampire is about to enter combat with an ally. Lock that
+/// ally and end the action. (Do not lock this vampire if they are blocking.)
+/// [OBE] [ACTION MODIFIER] +1 stealth." The action ends unsuccessfully at
+/// once, nothing more played (RTR 20180719, ANK 20200207); Obedience's moments
+/// (ANK 20200702; LSJ 19991025). [obe] splits: the acting vampire's, the
+/// blocker's (locked by its block), the rushed one's.
 pub static GIFT_OF_SLEEP: CardDef = CardDef {
     name: "Gift of Sleep",
     lines: &[0, 1, 1, 1, 2],
@@ -2599,7 +2598,7 @@ const MASCA_STRIKE: ModeDef = ModeDef {
 /// strike (limited) each round of combat until the end of this action.
 /// [str] is not a Discipline. [STR] As [str] above, but with +2 stealth."
 /// (1 blood.) The card on its vampire for the action, burned as it ends
-/// (Into Thin Air's); [STR] only while stealth is needed (rules-qa 8.1).
+/// (Into Thin Air's); [STR] only while stealth is needed (TOM 19951109).
 pub static MASCA: CardDef = CardDef {
     name: "Masca",
     modes: &[
@@ -2747,7 +2746,7 @@ pub static FORCE_OF_PERSONALITY: CardDef = CardDef {
 /// "[for] Only usable as the action is announced. Vampires cannot block
 /// this action. The acting vampire goes to torpor after resolving the
 /// action. [FOR] As above, but usable if a minion is attempting to block."
-/// (1 blood.) A vampire's attempt under way fails (rules-qa 92.1); the
+/// (1 blood.) A vampire's attempt under way fails (spec §3.3); the
 /// torpor ordered with Force of Will's damage by the acting Methuselah (LSJ
 /// 20040120-2), whenever the action reaches resolution (as Daring the
 /// Dawn); Eagle's Sight and Anneke do not lift the bar (RTR 20020501).
@@ -2880,7 +2879,7 @@ pub static FALSE_RESONANCE: CardDef = CardDef {
 
 /// "[chi] +1 stealth. [CHI] Only usable during a bleed action. +1 bleed
 /// (limited), or +1 stealth and +1 bleed (limited)." (1 blood.) The "or" a
-/// choice (rules-qa 25.3), the stealth only while needed (8.1).
+/// choice (rules-qa 3.2), the stealth only while needed (TOM 19951109).
 pub static FATA_MORGANA: CardDef = CardDef {
     name: "Fata Morgana",
     lines: &[0, 1, 1],
@@ -2905,9 +2904,9 @@ const FORGERS_HAMMER_ON: &[Requirement] = &[
 /// your hand is successful. [pot] Put this card on the weapon. This weapon
 /// inflicts +1 damage each strike. [POT] As above, and the cost of this
 /// weapon is reduced by 1 blood or 1 pool." Played once blocks are declined,
-/// before the resolution pays the weapon's cost (rules-qa 36.1); onto the
+/// before the resolution pays the weapon's cost (spec §1.7.3); onto the
 /// weapon from the ash heap as it enters play, none there no effect
-/// (Ghouled's, rules-qa 111.16); the damage the strike's own kind (RTR
+/// (Ghouled's, LSJ 20030520-2); the damage the strike's own kind (RTR
 /// 19970630, TOM 19960225).
 pub static FORGERS_HAMMER: CardDef = CardDef {
     name: "Forger's Hammer",
@@ -3003,7 +3002,7 @@ pub static MANTLE_OF_THE_MOON: CardDef = CardDef {
 /// "[chi] [ACTION MODIFIER] +1 stealth. [CHI] [COMBAT] Strike: combat ends.
 /// If this vampire was blocked while performing a non-bleed action, the
 /// action continues as if unblocked." (1 blood.) Shadow Body's continuation
-/// (rules-qa 63.6; RTR 19970630, RTR 20020501, ANK 20190116, LSJ
+/// (rules-qa 132.1; RTR 19970630, RTR 20020501, ANK 20190116, LSJ
 /// 20070808-1).
 pub static MIRROR_IMAGE: CardDef = CardDef {
     name: "Mirror Image",
@@ -3058,7 +3057,7 @@ pub static MIRRORS_VISAGE: CardDef = CardDef {
 /// referendum burns 1 blood when the results are tallied." Votes cast
 /// before it was played too (RTR 19951110); not in a referendum passing
 /// automatically (PIB 20150105, LSJ 19980107); not a cost, a vampire with
-/// no blood burns none (rules-qa 49.2).
+/// no blood burns none (spec §3.7.6).
 pub static CHEVAL_DE_BATAILLE: CardDef = CardDef {
     name: "Cheval de Bataille",
     modes: &[polling_mode!(
@@ -3210,7 +3209,7 @@ pub static LOBOTOMY: CardDef = CardDef {
 /// ready untitled Laibon Akunanse. Whenever this vampire is not a ready
 /// Laibon Akunanse or there is an older ready untitled Laibon Akunanse,
 /// move this card to (one of) the oldest ready untitled Laibon Akunanse (if
-/// any)." Osebo Kholo's text (rules-qa 77.1): an action modifier by the
+/// any)." Osebo Kholo's text (spec §5.8): an action modifier by the
 /// acting vampire, a reaction by another, locked too; never in a referendum
 /// passing automatically (PIB 20150105, LSJ 19980107: no polling step).
 pub static AKUNANSE_KHOLO: CardDef = CardDef {
@@ -3265,7 +3264,7 @@ const AKUNANSE_KHOLO_EFFECTS: &[Effect] = &[
 ];
 
 /// Akunanse Kholo's text for a Laibon Guruhi: "… to represent the unique
-/// Laibon title of Guruhi Kholo (worth 2 votes) …" (rules-qa 77.1).
+/// Laibon title of Guruhi Kholo (worth 2 votes) …" (spec §5.8).
 pub static GURUHI_KHOLO: CardDef = CardDef {
     name: "Guruhi Kholo",
     lines: &[0, 0],
@@ -3318,7 +3317,7 @@ const GURUHI_KHOLO_EFFECTS: &[Effect] = &[
 ];
 
 /// Akunanse Kholo's text for a Laibon Ishtarri: "… to represent the unique
-/// Laibon title of Ishtarri Kholo (worth 2 votes) …" (rules-qa 77.1).
+/// Laibon title of Ishtarri Kholo (worth 2 votes) …" (spec §5.8).
 pub static ISHTARRI_KHOLO: CardDef = CardDef {
     name: "Ishtarri Kholo",
     lines: &[0, 0],
@@ -3420,7 +3419,7 @@ pub static EXCELLENT_THIRST: CardDef = CardDef {
 /// this Guruhi gains an additional blood if successful. If this is an equip
 /// action, this Guruhi unlocks if the action is successful." (Guruhi.) The
 /// blood a hunt bonus (a card's hunt too); an equip as
-/// `ActionCtx::is_equip_action` reads it (rules-qa 78.28).
+/// `ActionCtx::is_equip_action` reads it (LSJ 20060222).
 pub static THE_GURUHI_ARE_THE_LAND: CardDef = CardDef {
     name: "Guruhi Are the Land, The",
     lines: &[0, 0, 0],
@@ -3496,7 +3495,7 @@ pub static HIGH_ORUN: CardDef = CardDef {
 /// ballots in opposition to this vampire burn 1 blood. Blood is gained or
 /// burned once results are tallied." By the final dispositions, nothing if
 /// this vampire abstains (LSJ 20020123), itself in agreement; Methuselah
-/// ballots move no blood (rules-qa 49.2's reading).
+/// ballots move no blood (spec §3.7.6's reading).
 pub static MADRIGAL: CardDef = CardDef {
     name: "Madrigal",
     modes: &[
@@ -3759,7 +3758,7 @@ pub static THE_GRANDEST_TRICK: CardDef = CardDef {
 /// referendum burns 2 blood." (Ishtarri, 1 blood.) The acting Methuselah
 /// asked too, any number of declines (LSJ 20051026); the vampires' votes
 /// and ballots forced in favor (Mustafa's force), the Methuselah's own
-/// ballots free; the tally's blood as Cheval de Bataille's (rules-qa 49.2).
+/// ballots free; the tally's blood as Cheval de Bataille's (spec §3.7.6).
 pub static IGOLIS_LOYALTY: CardDef = CardDef {
     name: "Igoli's Loyalty",
     modes: &[polling_mode!(
@@ -3989,7 +3988,7 @@ pub static CIRCUMSPECT_REVELATION: CardDef = CardDef {
 /// Sabbat vampire is attempting to block, that block attempt fails (do not
 /// lock that vampire). That vampire cannot block this action. Otherwise, the
 /// blocking minion gets -1 intercept." The burn option barred with every
-/// Seraph of its player in torpor (LSJ 20091204, rules-qa 33.8). A failed
+/// Seraph of its player in torpor (LSJ 20091204, ANK 20240610). A failed
 /// attempt leaves no attempt for the -1: the "otherwise".
 pub static COUNCIL_OF_SERAPHIM: CardDef = CardDef {
     name: "Council of Seraphim",
@@ -4030,8 +4029,7 @@ pub static DISARMING_PRESENCE: CardDef = CardDef {
 
 /// A Draught of the Soul line: after the acting vampire's diablerie or an
 /// action of its burning a vampire, an action modifier; after it burned the
-/// opposing vampire in combat, a combat card (LSJ 20090922; rules-qa 88.4,
-/// 127.77).
+/// opposing vampire in combat, a combat card (LSJ 20090922; rules-qa 88.4).
 const fn draught(effects: &'static [Effect]) -> [ModeDef; 2] {
     [
         mode_of(

@@ -1503,7 +1503,7 @@ fn political_actions_with_unmeetable_terms_are_not_offered() {
 
 // [ANK 20221019-3] Banishment "is not directed": prey and predator may
 // both attempt to block (each holds the intercept for the political
-// action's +1 stealth, rules-qa 6.2).
+// action's +1 stealth, spec §3.8.2).
 #[test]
 fn banishment_is_undirected() {
     let mut t = politics();
@@ -1999,7 +1999,7 @@ fn target_vitals_adds_nothing_to_an_oubliette() {
     hand(&mut e, 0, &["Target Vitals", "Oubliette"]);
     pick(&mut e, bleed(a));
     pick_when(&mut e, block(z));
-    // The strike first, the aim on it (rules-qa 55.8).
+    // The strike first, the aim on it (LSJ 20080409).
     pick_when(&mut e, play(1, 1, a));
     pick(&mut e, play(0, 0, a));
     until(&mut e, SeatId(0), WindowLabel::MinionPhase);
@@ -2688,7 +2688,7 @@ fn the_erciyes_fragments_card_is_seen_by_every_player() {
 // keep": a vampire and its copy, both empty and both under Pulled Fangs,
 // must hunt and go to torpor at once (Edged Illusion's own case:
 // edged_illusion_superior_sends_a_dual_form_pair_down_together); their
-// controller keeps the copy, the original burns (rules-qa 96.1).
+// controller keeps the copy, the original burns (spec §2.4.2).
 #[test]
 fn dual_form_keeps_the_one_chosen_of_a_set_going_down_together() {
     let mut e = game(2);

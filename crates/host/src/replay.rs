@@ -118,7 +118,7 @@ pub struct Replay {
 
 /// Choices absent in older protocols (pre-2.12..2.30): Seraph burns,
 /// withdrawals, paths, non-combatant combat polls, late wakes (LSJ
-/// 20091123), and batch-96 wakes (rules-qa 96.1, 96.3, 96.4).
+/// 20091123), and batch-96 wakes (spec §2.4.2; LSJ 20091021-2; rules-qa 96.4).
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct Then {
     before_withdrawals: bool,
@@ -498,8 +498,8 @@ impl Reader<'_> {
             );
         }
         // Pre-rules-qa 82.1 reopened block windows at the acting seat after
-        // short attempts; plays there returned impulse (1.2), so recorded
-        // passes after them are consumed in `round`.
+        // short attempts; plays there returned impulse (spec §2.1.1), so
+        // recorded passes after them are consumed in `round`.
         if let Some(round) = self.round.take() {
             self.read_round(round);
         }
@@ -516,7 +516,7 @@ impl Reader<'_> {
         }
         self.declines = notes.len();
         // Consume recorded Passes in windows this engine now elides (e.g.,
-        // single-pass options refused by rules-qa 99.1), excluding `req.seat`
+        // single-pass options refused by spec §1.1.3), excluding `req.seat`
         // whose Pass may be this very decision.
         let elided = e.elided_passes.as_deref().unwrap_or_default();
         for &(seat, window) in &elided[self.elided..] {
@@ -531,7 +531,7 @@ impl Reader<'_> {
             }
         }
         self.elided = elided.len();
-        // Before rules-qa 88.5, an unlock burn was ordered among riders; read
+        // Before LSJ 20080106, an unlock burn was ordered among riders; read
         // past any recorded rider ordering no longer offered.
         while let Some(d) = self.replay.decisions.get(self.next) {
             if d.choice.kind != zvtes_api::ids::OptionKind::ResolveRider || offered(e, req, d) {
@@ -539,7 +539,7 @@ impl Reader<'_> {
             }
             self.next += 1;
         }
-        // Before rules-qa 114.2, a card unlocking another minion to block
+        // Before rules-qa 48.3, a card unlocking another minion to block
         // during an attempt left the attempt to declare: recorded for the
         // minion the card now made the blocker, it is read past.
         let blocker = e.action().and_then(|a| match a.state {
@@ -618,7 +618,7 @@ impl Reader<'_> {
         }
     }
 
-    /// Before rules-qa 64.12 (2026-11-13), undirected actions went
+    /// Before spec §3.7.6 (2026-11-13), undirected actions went
     /// clockwise instead of prey-first (rulebook "Sequencing"); defers
     /// earlier-asked seats' non-mutating passes until their turn.
     fn reordered(&mut self, e: &Engine, req: &DecisionRequest) {
@@ -1027,7 +1027,7 @@ impl Replayer {
         let shown = loop {
             let shown = match self.session.advance() {
                 Next::Over => {
-                    // Game ended before a final rider order (rules-qa 88.5:
+                    // Game ended before a final rider order (LSJ 20080106:
                     // unlock burn ousting on pass): read past it.
                     let rest = self.replay.decisions.get(self.next..).unwrap_or_default();
                     if rest
@@ -1212,7 +1212,7 @@ mod then {
     use zvtes::state::find_card;
 
     /// A record from before 2.15.0 passes unread a combat window asked of a
-    /// Methuselah outside the combat (rules-qa 98.1): seat 2's Maman Boumba,
+    /// Methuselah outside the combat (spec §2.1.1): seat 2's Maman Boumba,
     /// polled in seat 0's and seat 1's combat.
     #[test]
     fn an_older_record_passes_a_non_combatants_combat_window() {

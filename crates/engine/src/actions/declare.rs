@@ -29,7 +29,7 @@ impl Engine {
             v.blood_lost_action.0 = 0;
         }
         let owner = self.state.minions[minion.index()].owner;
-        // Mandatory action flag (advanced rules §3.9, rules-qa 32.10): hand-off
+        // Mandatory action flag (spec §3.9): hand-off
         // or forced bleed (granted abilities set theirs in `use_ability`).
         let st = &self.state;
         let forced = st
@@ -93,7 +93,7 @@ impl Engine {
         }
         self.state.phase_actions = self.state.phase_actions.saturating_add(1);
         // Burned-to-attempt ally losing its last life still announces the
-        // action (rules-qa 41.4).
+        // action (spec §1.7).
         if self.burn_to_attempt(minion) {
             let v = &self.state.minions[minion.index()];
             if v.is_ally() && v.blood == 0 {
@@ -104,7 +104,7 @@ impl Engine {
         self.state.seats[seat.index()].acted_this_turn = true;
         self.state.minions[minion.index()].attempted_this_turn = true;
         let own_target = torpor_target.map(|t| self.state.minions[t.index()].owner == seat);
-        // Bleed-toll mark moves 1 blood to the marking minion (rules-qa 67.3).
+        // Bleed-toll mark moves 1 blood to the marking minion.
         if kind == ActionKind::Bleed {
             let marks: Vec<MinionId> = self
                 .state
@@ -157,7 +157,7 @@ impl Engine {
                 (1, None, t)
             }
             // Granted actions use only printed stealth, set by `use_ability`
-            // (rules-qa 6.2).
+            // (spec §3.8.2).
             ActionKind::EquipFound => (0, None, None),
             ActionKind::Equip => {
                 let play = card.expect("equipment card");
@@ -197,7 +197,7 @@ impl Engine {
             }
             ActionKind::BurnCard | ActionKind::StealCard => {
                 // Directed at other controller's card; granted actions have no
-                // default stealth (rules-qa 6.2).
+                // default stealth (spec §3.8.2).
                 let controller = self.state.card_controller(source.expect("source").card());
                 (0, None, (controller != seat).then_some(controller))
             }
@@ -455,7 +455,7 @@ impl Engine {
         self.host_announces_riders(minion);
         self.non_anarch_acts_riders(minion);
         // Rescue blood split is chosen at announcement, paid at resolution
-        // (rules-qa 48.8, 3.6).
+        // (ANK 20210124; rules-qa 48.8).
         if kind == ActionKind::Rescue {
             self.flow = Flow::RescueCost;
         }
@@ -500,8 +500,9 @@ impl Engine {
         !s.ousted && s.pool <= 0 && self.acting_pool_out(seat)
     }
 
-    /// End an action once its ousted acting seat settles (rules-qa 49.6, 51.5),
-    /// skipping active combat (`combat_ousts` handles it) and `GameOver`.
+    /// End an action once its ousted acting seat settles (RTR 19960530;
+    /// rules-qa 49.6), skipping active combat (`combat_ousts` handles it) and
+    /// `GameOver`.
     pub(crate) fn settle_acting_ousted(&mut self) {
         let out = self
             .action
@@ -726,7 +727,7 @@ impl Engine {
     }
 
     /// Whether `seat`'s corruption counters on `t` reach capacity/cost
-    /// (rules-qa 35.2, 58.19, 90.4, 121.131).
+    /// (LSJ 20030304; spec §6.3).
     pub(crate) fn corruption_steal_reached(&self, seat: SeatId, t: MinionId) -> bool {
         let v = &self.state.minions[t.index()];
         let need = self.state.capacity_or_cost_by(t, seat).unwrap_or(u8::MAX);
@@ -749,7 +750,7 @@ impl Engine {
     }
 
     /// Action card cost at resolution with live X (spec §1.7.1) and once-off
-    /// reduction (rules-qa 60.7): `(x, pool, blood, once_off, counters)`.
+    /// reduction (spec §1.7.3): `(x, pool, blood, once_off, counters)`.
     pub(super) fn action_card_cost(
         &self,
         a: &ActionCtx,
@@ -766,7 +767,7 @@ impl Engine {
             .printed_cost_off_x(a.acting, play.card, play.mode, x)
             .apply(&mut pool, &mut blood);
         // Card rescues apply rescue discounts and surcharges
-        // (rules-qa 124.204, 131.2).
+        // (rules-qa 131.2).
         if let (true, Target::Minion(t)) =
             (mode.effects.contains(&Effect::RescueAction), play.target)
         {
@@ -828,7 +829,7 @@ impl Engine {
     }
 
     /// Offer declined once-off reduction at resolution if blood was lost during
-    /// the action and makes it payable (LSJ 20091021-2; rules-qa 96.3).
+    /// the action and makes it payable (LSJ 20091021-2).
     pub(super) fn offer_reduction_at_resolution(&mut self) -> bool {
         let a = self.action.as_ref().expect("action context");
         let Some(play) = a.card.filter(|p| !p.once_off) else {
@@ -855,7 +856,7 @@ impl Engine {
     }
 
     /// Bleed/political card blood due: `(blood, once_off, counters)`; caller
-    /// calls `spend_once_cost_off` once paid (rules-qa 60.7, 93.9).
+    /// calls `spend_once_cost_off` once paid (spec §1.7.3; LSJ 20091021-2).
     pub(crate) fn card_blood_due(
         &self,
         a: &ActionCtx,
@@ -990,7 +991,7 @@ impl Engine {
     }
 
     /// Canonical cost reduction shared by offer, cost terms, and payment
-    /// (rules-qa 36.2): either, then blood, then counter sources.
+    /// (spec §1.7.3): either, then blood, then counter sources.
     pub(crate) fn reduced(
         &self,
         pool: i32,

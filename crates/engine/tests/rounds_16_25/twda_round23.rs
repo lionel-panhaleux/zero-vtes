@@ -1,7 +1,6 @@
 //! Round 23 (`ADDED_BATCHES`, slice 16ai): The Unaligned completed and the
-//! decks metric's last paying step (owner, 2026-10-29). Readings in rules-qa
-//! Batch 106. Windows with a single option are elided, so the scripts only
-//! stop where a real decision exists.
+//! decks metric's last paying step (owner, 2026-10-29). Windows with a single
+//! option are elided, so the scripts only stop where a real decision exists.
 
 use zvtes::cards::{AbilitySource, Stat, Target};
 use zvtes::crypt::{Sect, Title, CRYPT};
@@ -501,7 +500,7 @@ fn bez_dunsirn_discards_two_as_he_leaves_ready() {
 
 /// Bez Dunsirn banished (Banishment): he leaves the ready region by
 /// another route than burning or torpor, his discard still due (advanced
-/// rules §6.4.4; rules-qa 107).
+/// rules §6.4.4).
 #[test]
 fn bez_dunsirn_discards_two_as_he_is_banished() {
     let mut e = game(2);
@@ -616,7 +615,7 @@ fn rebekah_and_enzo_buy_votes() {
     });
 }
 
-/// Enzo Giovanni: his votes against join no cast in favor (rules-qa 107):
+/// Enzo Giovanni: his votes against join no cast in favor:
 /// cast in favor first, the ability is not offered; not cast, it is.
 #[test]
 fn votes_against_join_no_cast_in_favor() {
@@ -1208,7 +1207,7 @@ fn conniver_profits_from_the_prey_losing_pool() {
 /// Conniver: a bleed bounced to its prey (Deflection) on a third
 /// Methuselah's turn takes the prey's last pool, the oust waiting on
 /// Conniver's own player's Life Boon: declined, the prey is ousted, no
-/// offer; saved, offered (106.18).
+/// offer; saved, offered.
 #[test]
 fn conniver_waits_on_the_preys_life_boon() {
     for save in [false, true] {
@@ -1638,7 +1637,7 @@ fn steely_tenacity_replacement_edges() {
 
 /// Learjet: "each time you draw to replace": Steely Tenacity, its action
 /// card held until the action ends, brings the extra card if drawn for, none
-/// taken back from the ash heap (rules-qa 73.2, 106.14).
+/// taken back from the ash heap (spec §1.9.1; ANK 20200905).
 #[test]
 fn steely_tenacity_taken_back_brings_no_learjet_draw() {
     let steely = find_library("Steely Tenacity");
@@ -2107,7 +2106,7 @@ fn in_memory_of_the_two_lands_one_use_an_action() {
     }
 }
 
-/// From a Sinking Ship on an ally: taken, as a vampire is (106.3).
+/// From a Sinking Ship on an ally: taken, as a vampire is (TOM 19960226-1).
 #[test]
 fn from_a_sinking_ship_takes_an_ally() {
     let mut e = game(2);
@@ -2125,7 +2124,7 @@ fn from_a_sinking_ship_takes_an_ally() {
 }
 
 /// Blight [NEC]: its opponent presses to continue no more, a press card not
-/// offered while none was pressed to end against (106.5).
+/// offered while none was pressed to end against (LSJ 20011214-5).
 #[test]
 fn blight_bars_presses_to_continue() {
     for superior_mode in [true, false] {
@@ -2231,7 +2230,7 @@ fn anathema_follows_its_vampire_across_a_swap() {
 
 /// Nar-Sheptha burned in a combat Pocket Out of Time [TEM] started: that
 /// combat began from the first's natural pair (`last_combat`), so the
-/// usual order comes back (106.10).
+/// usual order comes back (ANK 20211022).
 #[test]
 fn nar_sheptha_gone_in_a_pocket_out_of_time_combat() {
     let mut e = game(2);

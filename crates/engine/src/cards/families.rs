@@ -2341,7 +2341,7 @@ mod tests {
 
     // Resilient Mind skips a card's effects on its vampire by
     // `acts_on_target`: every effect of a vampire-targeting mode it can
-    // answer (rules-qa 126.157) is on that list or acts elsewhere.
+    // answer (LSJ 20031125) is on that list or acts elsewhere.
     #[test]
     fn resilient_mind_reaches_every_effect_on_its_vampire() {
         use crate::cards::{discipline_key, Requirement, TargetKind};

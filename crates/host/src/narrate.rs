@@ -134,7 +134,7 @@ pub enum Fact {
         slots: [Option<u8>; 2],
     },
     /// To `to`, or contested: in its own contest, or out of play with
-    /// its contested minion (rules-qa 83.1).
+    /// its contested minion (spec §1.13.3).
     CardLeaves {
         card: CardId,
         to: Option<Place>,
@@ -1384,7 +1384,7 @@ mod tests {
     }
 
     /// The cards on a minion going into a contest are told leaving
-    /// contested with it (rules-qa 83.1).
+    /// contested with it (spec §1.13.3).
     #[test]
     fn a_card_on_a_contested_minion_is_told_leaving_contested() {
         let mut e = Engine::bare(2);
@@ -1625,10 +1625,10 @@ mod tests {
         (v, named.into_iter().filter_map(|(_, k)| k).collect())
     }
 
-    /// Betrayer's chosen vampire is hidden (owner's reading asked, rules-qa
-    /// Batch 125): seat 0 plays it on its uncontrolled Monica Giovanni,
-    /// seat 1's in play; told to seat 1, neither the events nor the view nor
-    /// the play's key name that vampire's card, its copy, or the slot's.
+    /// Betrayer's chosen vampire is hidden (rules-qa 125.4): seat 0 plays it
+    /// on its uncontrolled Monica Giovanni, seat 1's in play; told to seat 1,
+    /// neither the events nor the view nor the play's key name that vampire's
+    /// card, its copy, or the slot's.
     #[test]
     fn betrayers_chosen_vampire_is_never_told_to_its_victim() {
         use zvtes::copies::{CopyId, Untracked};

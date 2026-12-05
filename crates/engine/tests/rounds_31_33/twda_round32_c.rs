@@ -102,7 +102,7 @@ fn uncontrolled(e: &mut Engine, seat: usize, card: u16, counters: u8) -> u8 {
 /// Enforcer: "+1 stealth action. Put this card on the acting Osebo. This
 /// Osebo gets +1 strength. A minion can have only one Enforcer." The card
 /// itself on the actor, +1 strength; a second not offered to its bearer
-/// (rules-qa 99.1).
+/// (spec §1.1.3).
 #[test]
 fn enforcer_gives_its_osebo_strength() {
     let mut e = game(2);
@@ -378,7 +378,7 @@ fn clothos_gift_superior_lets_its_vampire_unlock_for_a_blood() {
 
 /// Choir [mel]: "Put this card in play. Burn this card during your influence
 /// phase." In play (itself) through the minion phase; in the influence
-/// phase a due its controller orders before passing (rules-qa 28.9), then
+/// phase a due its controller orders before passing (spec §1.1.2), then
 /// in the ash heap.
 #[test]
 fn choir_stays_until_the_influence_phase() {
@@ -446,8 +446,8 @@ fn choir_burns_the_new_prey_once_its_prey_is_ousted() {
     assert!(!e.state.cards[c1.index()].in_play && !e.state.cards[c2.index()].in_play);
 }
 
-/// Harmony: "Your prey burns 3 pool for each Choir you control" (rules-qa
-/// 113.94): with two Choirs, 6 pool, the Choirs burned.
+/// Harmony: "Your prey burns 3 pool for each Choir you control": with two
+/// Choirs, 6 pool, the Choirs burned.
 #[test]
 fn harmony_burns_three_per_choir() {
     let mut e = game(2);
@@ -613,7 +613,7 @@ fn concert_tour_fills_its_daughter_in_the_next_unlock_phase() {
 /// The hunt's blood; the card on the hunter (itself), +1 stealth on its
 /// hunts; at capacity the hunt is still successful (rules-digest §11.2,
 /// advanced rules §3.7.2.1), the card put on; a second played by its bearer
-/// hunts, not put on (rules-qa 99.2).
+/// hunts, not put on (spec §1.1.3).
 #[test]
 fn earth_feeder_hunts_and_stays_on_a_successful_hunter() {
     let mut e = game(2);
@@ -823,7 +823,7 @@ fn kiss_of_lachesis_superior_takes_equipment_from_any_ash_heap() {
 }
 
 /// Kiss of Lachesis [TEM] from its player's own ash heap: the half cost
-/// takes the reductions (rules-qa 36.5, 41.13): Anne-Marie Bourgeois
+/// takes the reductions (spec §1.7.3; spec §1.8.2): Anne-Marie Bourgeois
 /// ("Equipment cost Anne-Marie -1 pool") puts on the Helicopter (3 pool)
 /// for nothing, half of 3 being 1.
 #[test]
@@ -1127,7 +1127,7 @@ fn arts_traumatic_essence_fizzles_on_a_target_locked_by_resolution() {
 /// time they announce an action or attempt to block." On the prey's
 /// vampire (itself), locked; as its bleed is announced, 1 blood; as its
 /// attempt to block is made, 1 more; an ally attached with 1 life burned
-/// as it attempts, the attempt failing (rules-qa 41.4).
+/// as it attempts, the attempt failing (spec §1.7).
 #[test]
 fn arts_traumatic_essence_superior_taxes_actions_and_blocks() {
     let mut e = game(2);
@@ -1399,8 +1399,7 @@ fn clios_kiss_superior_makes_the_rival_yield_and_turns_yours_up() {
 
 /// Clio's Kiss [TEM], a titled vampire turned up: a contested copy, out of
 /// play, contested no title, so the yield leaves none contested; another
-/// vampire in play holding the title contests it as the copy turns up
-/// (owner, rules-qa 124.46).
+/// vampire in play holding the title contests it as the copy turns up.
 #[test]
 fn clios_kiss_turns_up_a_title_contested_only_by_another_vampire() {
     let princes: Vec<u16> = (0..CRYPT.len() as u16)
@@ -1907,7 +1906,7 @@ fn sense_vitality_rescues_without_rulebook_blood_or_feeds_its_vampire() {
 }
 
 /// Sense Vitality [val] is a rescue to every rescue reader, its cost (none)
-/// aside (owner, rules-qa 124.204): Ritual Goblet's "Once each turn, this
+/// aside (owner, rules-qa 131.2): Ritual Goblet's "Once each turn, this
 /// vampire can unlock after rescuing a vampire from torpor" offered,
 /// Humanitas' "+1 stealth when attempting to rescue" counted, Boss
 /// Callihan ("cannot rescue other vampires") offered no such play.
@@ -1941,7 +1940,7 @@ fn sense_vitality_is_a_rescue_to_rescue_readers() {
 
 /// Sense Vitality [val] by a Salubri with Saulot's Healing Touch ("if the
 /// action is successful, the rescued vampire gains 1 blood"): a rescue, so
-/// the rescued vampire gains it (owner, rules-qa 124.204).
+/// the rescued vampire gains it (owner, rules-qa 131.2).
 #[test]
 fn sense_vitality_rescue_takes_saulots_healing_touch_blood() {
     let mut e = game(2);
@@ -1959,7 +1958,7 @@ fn sense_vitality_rescue_takes_saulots_healing_touch_blood() {
 
 /// Healing Touch [OBE], a card rescue with a cost: Ritual Goblet's
 /// "Rescuing a vampire from torpor costs this vampire -1 blood" takes its 1
-/// blood off (owner, rules-qa 124.204).
+/// blood off (owner, rules-qa 131.2).
 #[test]
 fn healing_touch_superior_rescue_takes_the_rescue_discount() {
     let mut e = game(2);
@@ -2852,7 +2851,7 @@ fn muricias_call_retainer_takes_cost_reductions() {
 }
 
 /// A searched retainer pays its searcher's surcharge on any blood left
-/// (rules-qa 119.2; ANK 20200709): Jenna Cross ("Cards that cost blood cost
+/// (LSJ 20060209; ANK 20200709): Jenna Cross ("Cards that cost blood cost
 /// Jenna 1 additional blood to play") pays 1 + 1 for Muricia's Call's Raven
 /// Spy.
 #[test]
@@ -2880,7 +2879,7 @@ fn muricias_call_charges_jenna_cross_her_blood() {
 
 /// Jenna Cross at 1 blood: the Raven Spy would cost her 1 + 1, so Muricia's
 /// Call's search does not offer it (the employ gate counts her surcharge,
-/// rules-qa 119.2, 124.147).
+/// LSJ 20060209; TOM 19960130).
 #[test]
 fn muricias_call_offers_jenna_cross_no_retainer_she_cannot_pay() {
     let mut e = game(2);
@@ -2909,7 +2908,7 @@ fn muricias_call_offers_jenna_cross_no_retainer_she_cannot_pay() {
 /// "When choosing a card whose effect depend on Discipline level, the
 /// vampire decides in respect to his disciplines the normal way": a
 /// superior vampire's Raven Spy taken at [ANI] (its player's choice,
-/// rules-qa 125.17), its 2 life plus 1; the vampire unlocked
+/// LSJ 20080803), its 2 life plus 1; the vampire unlocked
 /// as the turn ends. [ANK 20180817] "Does not prevent the acting vampire
 /// from playing the equipment/retainer/ally directly this turn if he
 /// unlocks": unlocked, it employs another Raven Spy from hand.
@@ -2956,7 +2955,7 @@ fn muricias_call_superior_raven_spy_has_three_life_and_unlocks_at_end_of_turn() 
 }
 
 /// Muricia's Call [ani][spi]'s "additional life" is a starting life, as
-/// Tainted Spring [ANI]'s (rules-qa 74.12): its Raven Spy [ANI] at 3 life,
+/// Tainted Spring [ANI]'s: its Raven Spy [ANI] at 3 life,
 /// down to 1, is restored to 3 by Renewed Vigor [obe] ("enough life to …
 /// reach their starting life"); Tainted Spring [ANI]'s Murder of Crows
 /// likewise to 3.
@@ -3940,7 +3939,7 @@ fn an_action_card_played_from_the_erciyes_fragments_is_canceled_as_played() {
 /// Truck: [LSJ 20080803] "When choosing a card whose effect depend on
 /// Discipline level, the vampire decides in respect to his disciplines the
 /// normal way": Tinglestripe ([myt], [MYT]) equipped by a vampire with
-/// superior Mytherceria at [MYT], his player's choice (rules-qa 125.17), by
+/// superior Mytherceria at [MYT], his player's choice (LSJ 20080803), by
 /// one with basic at [myt] only, the found card's version never asked.
 #[test]
 fn an_equip_action_takes_tinglestripes_version_by_the_vampires_disciplines() {
@@ -4036,7 +4035,7 @@ fn an_equip_action_takes_tinglestripes_version_by_the_vampires_disciplines() {
     }
 }
 
-/// Rules-qa 125.17 (owner, 2026-11-19): a card a search or a storage card
+/// LSJ 20080803 (owner, 2026-11-19): a card a search or a storage card
 /// puts in play enters at the version its player chooses among those the
 /// vampire's Disciplines meet, as from hand: with superior Mytherceria, a
 /// Tinglestripe found by Magic of the Smith or on Delivery Truck, with
@@ -4481,7 +4480,7 @@ fn kamiri_burns_a_blocking_ally_after_combat() {
 
 /// Kamiri wa Itherero: the blocking ally that fought him burns as the
 /// action ends though Kamiri was burned in that combat: triggered as the
-/// combat occurs, not lost with its source (D33, rules-qa 74.2).
+/// combat occurs, not lost with its source (D33, spec §2.5.3).
 #[test]
 fn kamiri_burned_in_combat_still_burns_the_blocking_ally() {
     let mut e = game(2);
@@ -4735,7 +4734,7 @@ fn muricia_makes_a_gangrel_antitribu_a_sterile_ahrimane() {
     assert!(req.options.contains(&play(0, 0, g2)));
 }
 
-/// Muricia (rules-qa 124.146): used from torpor (D25); a
+/// Muricia (spec §5.9): used from torpor (D25); a
 /// Gangrel antitribu with inferior Spiritus raised to superior (capped
 /// there); the clan, sterility and level outliving Muricia (D33).
 #[test]
@@ -4792,8 +4791,8 @@ fn nangila_were_rushes_and_widens_the_hand() {
 /// called by Nkule. While he is ready, if you burn the Edge for a vote, you
 /// gain an additional 2 votes." His referendum: no Lasombra votes, his
 /// controller's own included; his Edge vote 3. Called by another vampire:
-/// Lasombra vote; the Edge counts 3 with him ready in any referendum (rules-qa
-/// 124.151, 80.10), 1 with him in torpor.
+/// Lasombra vote; the Edge counts 3 with him ready in any referendum, 1 with
+/// him in torpor.
 #[test]
 fn nkule_bars_lasombra_votes_and_prizes_the_edge() {
     for (nkule_calls, torpid, lasombra_vote, edge_votes) in [
@@ -4873,7 +4872,7 @@ fn olugbenga_pays_a_contest_with_blood() {
     assert_eq!((blood(&e, o), blood(&e, own)), (4 - 1, 3));
 }
 
-/// Olugbenga (rules-qa 124.155): a unit of blood from a vampire with none is
+/// Olugbenga: a unit of blood from a vampire with none is
 /// not offered: the contested vampire empty, pool or Olugbenga's blood only;
 /// Olugbenga empty too, pool only (paid unasked).
 #[test]

@@ -15,7 +15,7 @@ pub static DAFINA_HANGANU: VampireDef = VampireDef {
 /// (advanced rules §1.5.4), in torpor too (LSJ 20011022). The blood: the
 /// action's cost — with the action's own blood cost, payable as it is
 /// announced; paid first as it resolves, unpaid if it is blocked; unpayable
-/// by then, the action fizzles (rules-qa 3.6, 42.1, 42.6).
+/// by then, the action fizzles (ANK 20210124; spec §1.7).
 pub static DARIA: VampireDef = VampireDef {
     name: "Daria",
     abilities: &[mode_of(
@@ -59,7 +59,7 @@ pub static DARIUS_SHIRAZI: VampireDef = VampireDef {
 /// stealth." A card played in a strike mode (a dodge included) by the
 /// minion in combat with her, whether she acts or blocks — never her own;
 /// an ally pays in life, its last one too: it burns and the combat ends
-/// (rules-qa 41.4, 42.2; ANK 20180928-1). Read live.
+/// (spec §1.7; ANK 20180928-1). Read live.
 pub static DJENEBA: VampireDef = VampireDef {
     name: "Djeneba",
     printed: &[
@@ -181,7 +181,7 @@ pub static FLAVIO_GONCALVES: VampireDef = VampireDef {
 
 /// "During an action Gathii performs, you can reveal the top card of your
 /// library. If it is a master card, he burns 1 blood; otherwise, he gets +1
-/// stealth": once per action (rules-qa 15.1), usable before stealth is
+/// stealth": once per action, usable before stealth is
 /// needed, the stealth then not gained (ANK 20231031).
 pub static GATHII: VampireDef = VampireDef {
     name: "Gathii",
@@ -204,8 +204,8 @@ pub static GATHII: VampireDef = VampireDef {
 /// "If Aemilius is ready during your unlock phase, your prey chooses a ready
 /// minion they control; the chosen minion takes 1 unpreventable damage": a
 /// mandatory unlock-phase effect his controller orders among theirs
-/// (rules-qa 7.8), his readiness read then too; the minion chosen as it
-/// resolves (rules-qa 41.11).
+/// (spec §5.2.1), his readiness read then too; the minion chosen as it
+/// resolves (spec §1.1.2).
 pub static GNAEUS_AEMILIUS_AUGUSTINUS: VampireDef = VampireDef {
     name: "Gnaeus Aemilius Augustinus",
     riders: &[Rider {
@@ -221,8 +221,7 @@ pub static GNAEUS_AEMILIUS_AUGUSTINUS: VampireDef = VampireDef {
 /// unique older Nosferatu. The Guardian can lock after resolution of a
 /// successful bleed against you to enter combat with the acting minion."
 /// The acting minion acts first in that combat (ANK 20221102); it returns
-/// to the after-resolution window. A created vampire is not unique
-/// (rules-qa 41.5).
+/// to the after-resolution window. A created vampire is not unique.
 pub static GUARDIAN_THE: VampireDef = VampireDef {
     name: "Guardian, The",
     printed: &[own(
@@ -250,7 +249,7 @@ pub static GWENLLIAN_ARWYN: VampireDef = VampireDef {
     printed: &[own(Stat::Strength, 1, &[])],
     // The vampire attempting to block her action, for the rest of the
     // action, stealth needed or not (a reduction: LSJ 20020612); once per
-    // action (rules-qa 15.2).
+    // action (rules-qa 6.6).
     abilities: &[ModeDef {
         limit: Some(Limit::PerAction),
         ..mode_of(
@@ -279,7 +278,7 @@ const HECATA_OR_OBLIVION: &[CardFilter] =
 /// recruited: no requirement, X = 0, its inferior version, able to act this
 /// turn once unlocked (LSJ 20100204, 20040518-2, 20100302-1; RBK
 /// recruit-ally). Offered while the ash heap holds one; named as the
-/// action is declared, gone by resolution: no effect (rules-qa 41.6).
+/// action is declared, gone by resolution: no effect (spec §3.1.1).
 pub static HEL_BLA: VampireDef = VampireDef {
     name: "Hel-Blá",
     abilities: &[ModeDef {
@@ -338,7 +337,7 @@ pub static GILBERT_DUANE: VampireDef = VampireDef {
 /// tallied. You can burn the Edge during your discard phase to gain 1
 /// pool." The burn is no cost: a vampire without blood votes against and
 /// burns nothing; Hartmut too if he votes against his own; Methuselah
-/// ballots cost nothing (rules-qa 49.2). The Edge burn is his controller's,
+/// ballots cost nothing (spec §3.7.6). The Edge burn is his controller's,
 /// once per discard phase (rules-qa 6.6), from torpor too (advanced rules:
 /// printed abilities stay usable in torpor).
 pub static HARTMUT_STOVER: VampireDef = VampireDef {
@@ -359,11 +358,11 @@ pub static HARTMUT_STOVER: VampireDef = VampireDef {
 /// window, nothing but wakes (LSJ 20061207); the card is still played (ANK
 /// 20190104), replaced normally (LSJ 20080630); a limited effect canceled
 /// leaves the limit untouched (LSJ 20030224). Any reaction, in the
-/// referendum of her political action (rules-qa 51.8).
+/// referendum of her political action.
 pub static DIANA_IADANZA: VampireDef = VampireDef {
     name: "Diana Iadanza",
     printed: &[own(Stat::Bleed, 1, &[])],
-    // "During a referendum she calls": once in it (15.2).
+    // "During a referendum she calls": once in it (rules-qa 6.6).
     abilities: &[ModeDef {
         limit: Some(Limit::PerReferendum),
         ..mode_of(
@@ -423,8 +422,8 @@ pub static DEVORAH: VampireDef = VampireDef {
 };
 
 /// "Sabbat: After Fotini successfully bleeds (for 1 or more), you get +1
-/// hand size until your next discard phase." Until it begins (rules-qa
-/// 53.4).
+/// hand size until your next discard phase." Until it begins
+/// (spec §6.8.2).
 pub static FOTINI_KATSIKARIS: VampireDef = VampireDef {
     name: "Fotini Katsikaris",
     riders: &[Rider {
@@ -454,7 +453,7 @@ pub static GOSTOSO: VampireDef = VampireDef {
 
 /// "Sabbat: Eulogio can look at and reorder the top 5 cards of your
 /// library, and unlock as a +1 stealth action that costs 1 blood." Both at
-/// resolution, the blood too: not paid if blocked (rules-qa 55.3).
+/// resolution, the blood too: not paid if blocked.
 pub static EULOGIO: VampireDef = VampireDef {
     name: "Eulogio Sánchez de los Reyes",
     abilities: &[printed_action(
@@ -567,7 +566,7 @@ static DMITRA_REFERENDUM: ReferendumDef = ReferendumDef {
 
 /// "Camarilla Brujah Justicar: Dmitra can call a referendum to distribute 4
 /// blood from the blood bank among one or more ready vampires as a +1
-/// stealth political action." The 4 picked as terms (rules-qa 3.5), any
+/// stealth political action." The 4 picked as terms (spec §3.1.1), any
 /// Methuselah's ready vampires, one picked again as often as wished; at
 /// resolution a vampire no longer ready gets nothing, and blood over
 /// capacity is lost.
@@ -630,7 +629,7 @@ pub static FAKIR_AL_SIDI: VampireDef = VampireDef {
 /// "Independent: Del Georgio can remove two copies of the same card in your
 /// prey's ash heap from the game to hunt with +2 hunt as a +1 stealth
 /// action." A hunt action; the card named as it is announced, both copies
-/// removed as it resolves (its cost, rules-qa 54.4) — fewer by then, it
+/// removed as it resolves (its cost) — fewer by then, it
 /// fizzles.
 pub static GIOVANNI_DEL_GEORGIO: VampireDef = VampireDef {
     name: "Giovanni del Georgio",
@@ -653,8 +652,8 @@ pub static GIOVANNI_DEL_GEORGIO: VampireDef = VampireDef {
 
 /// "Camarilla Prince of Paris: François may steal up to 2 blood from a
 /// younger vampire as a +1 stealth Ⓓ action. +1 bleed." (Group 2; the G6
-/// card is another text of the same vampire, rules-qa 60.1.) The amount
-/// chosen at resolution, among what the target has (owner, rules-qa 62.4),
+/// card is another text of the same vampire, ANK 20220805-2.) The amount
+/// chosen at resolution, among what the target has (owner, spec §1.1.1),
 /// the excess over his capacity draining.
 pub static FRANCOIS_VILLON_G2: VampireDef = VampireDef {
     name: "François Villon",
@@ -762,7 +761,7 @@ pub static DON_MICHAEL_ANTONIO_GIOVANNI: VampireDef = VampireDef {
 /// "Independent: During your prey's unlock phase, you can choose a vampire
 /// controlled by a Methuselah other than your predator. If the chosen
 /// vampire attempts to bleed before your next unlock phase, they move 1
-/// blood to Donatello." Each attempt, as it is announced (rules-qa 67.3);
+/// blood to Donatello." Each attempt, as it is announced;
 /// in torpor too (no "if ready").
 pub static DONATELLO_GIOVANNI: VampireDef = VampireDef {
     name: "Donatello Giovanni",
@@ -1127,7 +1126,7 @@ pub static GRIMGROTH: VampireDef = VampireDef {
 
 /// "Camarilla Prince of Dublin: During your minion phase, Dónal can burn 1
 /// blood to unlock." In torpor too (LSJ 20011022); once in the phase (the
-/// "during" template, rules-qa 58.7).
+/// "during" template, rules-qa 6.6).
 pub static DONAL_OCONNOR_G6: VampireDef = VampireDef {
     name: "Dónal O'Connor",
     group: Some(6),
@@ -1185,7 +1184,7 @@ pub static DR_MORROW: VampireDef = VampireDef {
 };
 
 /// "Sabbat bishop: Younger vampires must burn 1 blood to attempt to block
-/// Julius." Mithras G6's toll (rules-qa 41.3, 42.4).
+/// Julius." Mithras G6's toll (spec §3.7.6).
 pub static DR_JULIUS_SUTPHEN: VampireDef = VampireDef {
     name: "Dr. Julius Sutphen",
     printed: &[JULIUS_TOLL],
@@ -1213,7 +1212,7 @@ pub static DAN_MURDOCK: VampireDef = VampireDef {
 
 /// "Sabbat Archbishop of Paris: Vampires must burn 1 blood to cast votes
 /// and ballots against referendums called by De Sade." Alexander
-/// Silverson's toll (rules-qa 41.3); the first cast only (ANK 20221019).
+/// Silverson's toll (spec §3.7.6); the first cast only (ANK 20221019).
 pub static DE_SADE: VampireDef = VampireDef {
     name: "De Sade",
     printed: &[Printed {
@@ -1247,7 +1246,7 @@ pub static GOLD_PAN_DAN: VampireDef = VampireDef {
 /// He inflicts +1 damage or steals 1 additional blood or life with ranged
 /// strikes (even at close range). Flight [FLIGHT]. +1 bleed. +2 strength."
 /// The added damage inherits the strike's (RTR 19970630); none on a strike
-/// dealing none (RTR 19960221). Flight generated (rules-qa 84.37).
+/// dealing none (RTR 19960221). Flight generated.
 pub static THE_DRACON: VampireDef = VampireDef {
     name: "Dracon, The",
     printed: &[
@@ -1290,7 +1289,7 @@ pub static GERALD_FITZGERALD: VampireDef = VampireDef {
 
 /// "Independent: Ghede can enter combat with a minion as a Ⓓ action. Combat
 /// cards requiring Serpentis [ser] cost him 1 fewer blood." The mode played
-/// (rules-qa 38.4).
+/// (spec §1.12.2).
 pub static GHEDE: VampireDef = VampireDef {
     name: "Ghede",
     printed: &[own(
@@ -1343,7 +1342,7 @@ pub static DONALD_CARGILL: VampireDef = VampireDef {
 /// resolution (NRA; ANK 20211015, RTR 20180719), was not blocked (LSJ
 /// 20070219) and keeps its after-resolution window (ANK 20221205). The card
 /// burned from hand goes to the ash heap and is replaced, as a discard
-/// (rules-qa 8.3); in torpor too (D25).
+/// (spec §6.8.3); in torpor too (D25).
 pub static EDWARD_VIGNES: VampireDef = VampireDef {
     name: "Edward Vignes",
     abilities: &[ModeDef {
@@ -1363,7 +1362,7 @@ pub static EDWARD_VIGNES: VampireDef = VampireDef {
 
 /// "Camarilla: Franciscus is burned (without going into torpor) if he takes
 /// more than 3 damage during a single combat." The damage landed, after
-/// prevention (rules-qa 29.3), every round of it.
+/// prevention (spec §4.5.2), every round of it.
 pub static FRANCISCUS: VampireDef = VampireDef {
     name: "Franciscus",
     printed: &[own(Stat::BurnedOverCombatDamage, 3, &[])],
@@ -1435,7 +1434,7 @@ pub static DR_SOLOMON_GREY: VampireDef = VampireDef {
 /// "Sabbat bishop: Perfidio can burn 1 blood to unlock and attempt to block
 /// an action directed at a location you control." Multiple times in the
 /// action (LSJ 20030605): no "during", no limit (rules-qa 79.3); a forced
-/// attempt keeps the blocking restrictions (42.8).
+/// attempt keeps the blocking restrictions (ANK 20260317).
 pub static GENERAL_PERFIDIO_DIOS: VampireDef = VampireDef {
     name: "General Perfidio Díos",
     abilities: &[ModeDef {
@@ -1470,10 +1469,9 @@ pub static FIORENZA_SAVONA: VampireDef = VampireDef {
     ..VAMP
 };
 
-/// "Independent: Allies and retainers requiring Necromancy [nec] or
-/// Giovanni cost Oliver 1 fewer blood or pool." Máddji's shape, one
-/// reduction even with both; however it is put in play (rules-qa 36.5,
-/// 41.13).
+/// "Independent: Allies and retainers requiring Necromancy [nec] or Giovanni
+/// cost Oliver 1 fewer blood or pool." Máddji's shape, one reduction even with
+/// both; however it is put in play (spec §1.7.3; spec §1.8.2).
 pub static DR_OLIVER_GENET: VampireDef = VampireDef {
     name: "Dr. Oliver Genet",
     printed: &[own(
@@ -1502,7 +1500,7 @@ pub static HESHA_RUHADZE_G2: VampireDef = VampireDef {
 
 /// "Sabbat cardinal: During each Methuselah's minion phase, Hannibal can
 /// burn 2 blood to unlock." (Advanced; merged: `HANNIBAL_MERGED`.)
-/// Once in each minion phase (the "during" template, rules-qa 58.7), in
+/// Once in each minion phase (the "during" template, rules-qa 6.6), in
 /// torpor too (D25): one mode for his controller's phase, one for the
 /// others'.
 pub static HANNIBAL_ADV: VampireDef = VampireDef {
@@ -1813,7 +1811,7 @@ pub static FAIRUZA: VampireDef = VampireDef {
 /// "Sabbat: You can burn the top card of the target Methuselah's library
 /// after Hecate bleeds successfully." After resolution, once that action
 /// (Gostoso's shape); none with that library empty or its Methuselah
-/// ousted (D14, rules-qa 78.20).
+/// ousted (D14, LSJ 20011022).
 pub static HECATE: VampireDef = VampireDef {
     name: "Hecate",
     abilities: &[ModeDef {
@@ -2203,7 +2201,7 @@ pub static DANIELLE_DIRON_MERGED: VampireDef = VampireDef {
 /// Giangaleazzo as a Ⓓ action. If there are any Gehenna events in play
 /// during your discard phase, he can burn 1 blood to unlock." Another
 /// Methuselah's Lasombra; the action requires a Lasombra (LSJ 20080604),
-/// Giangaleazzo ready (rules-qa 17.3); once in the phase.
+/// Giangaleazzo ready (spec §3.7.5); once in the phase.
 pub static GIANGALEAZZO_THE_TRAITOR: VampireDef = VampireDef {
     name: "Giangaleazzo, The Traitor",
     abilities: &[
@@ -2326,7 +2324,7 @@ pub static HAZIMEL: VampireDef = VampireDef {
 };
 
 /// "Anarch: Action cards cost Dorinha +1 blood." Action cards are every
-/// action card type (rules-qa 60.4).
+/// action card type (spec §1.4).
 pub static DORINHA: VampireDef = VampireDef {
     name: "Dorinha, a Confusa",
     printed: &[own(
@@ -2459,11 +2457,10 @@ pub static DOVEY_EBFWE: VampireDef = VampireDef {
     ..VAMP
 };
 
-/// "Independent: Evil Jensen can search your crypt for a vampire and move
-/// them to your uncontrolled region as a +1 stealth action that costs 2
-/// pool. She must burn 1 blood to attempt to block older vampires." The
-/// pool paid as the action resolves (3.6); "older" by capacity, never an
-/// ally (D30).
+/// "Independent: Evil Jensen can search your crypt for a vampire and move them
+/// to your uncontrolled region as a +1 stealth action that costs 2 pool. She
+/// must burn 1 blood to attempt to block older vampires." The pool paid as the
+/// action resolves (ANK 20210124); "older" by capacity, never an ally (D30).
 pub static EVIL_JENSEN: VampireDef = VampireDef {
     name: "Evil Jensen",
     printed: &[own(Stat::BlockToll, 1, &[R::OpponentOlder])],
@@ -2630,7 +2627,7 @@ pub static DON_CARAVELLI: VampireDef = VampireDef {
 /// combat ends. During the polling step of any referendum, he can discard a
 /// card requiring Blood Sorcery [tha] to get +2 votes." The clan Ventrue
 /// only; Rebekah's shape: once a referendum, locked too (ANK 20220705), a
-/// card printing [tha] (rules-qa 15.2).
+/// card printing [tha] (rules-qa 6.6).
 pub static DR_JOHN_DEE: VampireDef = VampireDef {
     name: "Dr. John Dee",
     printed: &[Printed {
@@ -2657,7 +2654,7 @@ pub static DR_JOHN_DEE: VampireDef = VampireDef {
 };
 
 /// "Camarilla: Titled vampires get +1 bleed against you." Any Methuselah's,
-/// the title read live as the bleed resolves (rules-qa 13.2).
+/// the title read live as the bleed resolves (LSJ 20011022).
 pub static FREDDY_GAGE: VampireDef = VampireDef {
     name: "Freddy Gage",
     printed: &[Printed {
@@ -2742,8 +2739,8 @@ pub static GWYEDD: VampireDef = VampireDef {
 };
 
 /// "Camarilla: You can draw 1 card after Herbert performs a successful
-/// equip action (discard down afterward)." Any equip action (rules-qa
-/// 80.44); a fizzle too (ANK 20220218); once after it.
+/// equip action (discard down afterward)." Any equip action
+/// (LSJ 20060222); a fizzle too (ANK 20220218); once after it.
 pub static HERBERT_WESTIN: VampireDef = VampireDef {
     name: "Herbert Westin",
     abilities: &[ability(
@@ -2760,7 +2757,7 @@ pub static HERBERT_WESTIN: VampireDef = VampireDef {
 /// cost 1 additional blood." Any minion's action, his own and his
 /// Methuselah's included, a card's or a granted one (a location's own burn
 /// action); an action cost as Marcellus's, his readiness read as announced
-/// and as it resolves (rules-qa 42.1, 62.7).
+/// and as it resolves (spec §1.7).
 pub static HIRAM_DEVRIES: VampireDef = VampireDef {
     name: "Hiram \"Hide\" DeVries",
     printed: &[
@@ -2851,8 +2848,8 @@ pub static FRANCIS_MILLINER: VampireDef = VampireDef {
 };
 
 /// "Independent: Ganesh gets +1 bleed against a Methuselah who controls a
-/// ready Giovanni." The bleed's target as it resolves (rules-qa 50.3); the
-/// clan named Giovanni, not Hecata (rules-qa 113.8).
+/// ready Giovanni." The bleed's target as it resolves (spec §3.7.1); the
+/// clan named Giovanni, not Hecata.
 pub static GANESH: VampireDef = VampireDef {
     name: "Ganesh",
     printed: &[own(
@@ -2872,7 +2869,7 @@ const FOUNDED: &[R] = &[R::SourceFounderCountersAtLeast(4)];
 /// your unlock phase, put 1 founder counter on Gwen. While she has 4 or more
 /// founder counters, she gets [ANI][AUS][CHI][FOR], +1 bleed and +1
 /// capacity." One counter an unlock phase, the condition read as it
-/// resolves (rules-qa 6.1), from torpor too (D25).
+/// resolves (spec §1.1.2), from torpor too (D25).
 pub static GWEN_BRAND: VampireDef = VampireDef {
     name: "Gwen Brand",
     printed: &[
@@ -2917,7 +2914,7 @@ pub static HAFSA_THE_WATCHER: VampireDef = VampireDef {
 };
 
 /// "Independent: While Halim is ready, mummies you control get +1
-/// stealth." Mummies by type line (rules-qa 115.1); a standing bonus (3.2).
+/// stealth." Mummies by type line; a standing bonus (3.2).
 pub static HALIM_BEY: VampireDef = VampireDef {
     name: "Halim Bey",
     printed: &[Printed {
@@ -3021,8 +3018,8 @@ pub static DR_JULIUS_SUTPHEN_MERGED: VampireDef = VampireDef {
 };
 
 /// "Sabbat: Drusilla can take control of a ready Ventrue until the end of
-/// the turn as a Ⓓ action that costs 2 blood." The Ailing Spirit's control
-/// (rules-qa 113.45): another Methuselah's ready Ventrue, removed from the
+/// the turn as a Ⓓ action that costs 2 blood." The Ailing Spirit's control:
+/// another Methuselah's ready Ventrue, removed from the
 /// game if its holder is ousted (LSJ 20081105).
 pub static DRUSILLA_EUPHEMIA: VampireDef = VampireDef {
     name: "Drusilla Euphemia",
@@ -3118,7 +3115,7 @@ pub static GRAVITNIR: VampireDef = VampireDef {
 };
 
 /// "Sabbat: Giovanni get +1 bleed against you. +1 stealth." Any
-/// Methuselah's Giovanni (not Hecata: rules-qa 121.54) bleeding his
+/// Methuselah's Giovanni (not Hecata) bleeding his
 /// controller as the bleed resolves (Bethany Ray's shape).
 pub static HAROLD_ZETTLER: VampireDef = VampireDef {
     name: "Harold Zettler, Pentex Director",
@@ -3267,8 +3264,8 @@ pub static EZE_THE_DEMON_PRINCE: VampireDef = VampireDef {
 /// lock Falhu and cause him not to unlock as normal on his next unlock
 /// phase." Any Methuselah's Laibon vampire, Falhu himself included (the
 /// text excludes no one); directed only when another Methuselah's Laibon
-/// takes it (rules-digest D12); the blood paid as it resolves (rules-qa
-/// 42.1).
+/// takes it (rules-digest D12); the blood paid as it resolves
+/// (spec §1.7).
 pub static FALHU_SHIBABA: VampireDef = VampireDef {
     name: "Falhu Shibaba",
     abilities: &[ModeDef {
@@ -3292,8 +3289,8 @@ pub static FALHU_SHIBABA: VampireDef = VampireDef {
 /// Ubende is ready, you gain a pool whenever Ganhuru successfully bleeds
 /// your prey." Never aggravated damage, even treated as normal (LSJ
 /// 20040812-2, PIB 20130327); any Methuselah's Ubende (D11), read as the
-/// bleed succeeds; the prey as resolved, a deflected bleed not (rules-qa
-/// 50.3).
+/// bleed succeeds; the prey as resolved, a deflected bleed not
+/// (spec §3.7.1).
 pub static GANHURU: VampireDef = VampireDef {
     name: "Ganhuru",
     abilities: &[ability(
@@ -3333,7 +3330,7 @@ pub static GENTHA_SHALE: VampireDef = VampireDef {
 /// that action +1 stealth, even if stealth is not yet needed, or increase
 /// the damage inflicted or blood burned by that action or strike by 1."
 /// Any Methuselah's Giovanni (D11), each player's turn (ANK 20180719-4), one
-/// use whichever branch (`Limit::PerTurnCard`, rules-qa 62.32); the strike
+/// use whichever branch (`Limit::PerTurnCard`, spec §1.2.1); the strike
 /// raised in its own kind (TOM 19960225), in or out of the combat, in the
 /// windows after it is chosen; action blood-burn raised by
 /// `ActionBurnPlus(1)` (Jar the Soul [NEC]).
@@ -3439,7 +3436,7 @@ pub static DOYLE_FINCHER: VampireDef = VampireDef {
 /// then during your unlock phase, you may make your prey discard one card
 /// at random from his or her hand (and draw back up to his or her hand
 /// size afterward)." Unlocked read as the turn begins, before anything
-/// unlocks (Bartholomew's, rules-qa 102.4); in torpor too (LSJ 20011022).
+/// unlocks (Bartholomew's, ANK 20231124); in torpor too (LSJ 20011022).
 pub static DR_JEST: VampireDef = VampireDef {
     name: "Dr. Jest",
     abilities: &[ModeDef {
@@ -3515,7 +3512,7 @@ pub static ELIOTT_SINCLAIR: VampireDef = VampireDef {
 /// Discipline master card from another vampire (moving the card to himself)
 /// if he does not already possess the superior level of that Discipline."
 /// Directed at the card's controller (LSJ 19970224), who becomes Ethan's
-/// (LSJ 19990709); never one's own (rules-qa 90.4); a vampire's, in torpor
+/// (LSJ 19990709); never one's own (spec §6.3); a vampire's, in torpor
 /// too.
 pub static ETHAN_LOCKE: VampireDef = VampireDef {
     name: "Ethan Locke",
@@ -3535,8 +3532,8 @@ pub static ETHAN_LOCKE: VampireDef = VampireDef {
     ..VAMP
 };
 
-/// "Sabbat: Gillian cannot perform political actions." Bela's (rules-qa
-/// 76.25).
+/// "Sabbat: Gillian cannot perform political actions." Bela's
+/// (LSJ 20011022).
 pub static GILLIAN_KRADER: VampireDef = VampireDef {
     name: "Gillian Krader",
     printed: &[own(Stat::NoPoliticalActions, 1, &[])],
@@ -3663,7 +3660,7 @@ pub static GORATRIX_MERGED: VampireDef = VampireDef {
 
 /// "Sabbat: Once each action, if Greta is ready and you are being bled by
 /// an ally or a younger vampire, Greta may burn a blood to reduce the bleed
-/// amount by one." Kaiser's frame (rules-qa 112.17): the bleed's current
+/// amount by one." Kaiser's frame: the bleed's current
 /// target her controller; younger by capacity as her controller reads it
 /// (D30); ready, locked or not (D28).
 pub static GRETA_KIRCHER: VampireDef = VampireDef {
@@ -3694,7 +3691,7 @@ pub static GWENDOLYN: VampireDef = VampireDef {
 };
 
 /// "Sabbat cardinal: Hannibal can steal up to 2 blood from a Sabbat vampire
-/// as a Ⓓ action." François Villon's steal (rules-qa 62.4: the amount at
+/// as a Ⓓ action." François Villon's steal (spec §1.1.1: the amount at
 /// resolution, among what the target has); any Methuselah's Sabbat vampire
 /// but himself, ready or in torpor, his own controller's undirected; the
 /// sect re-read at resolution. Merged: `HANNIBAL_MERGED`.
@@ -3731,8 +3728,8 @@ pub static HANNIBAL_MERGED: VampireDef = VampireDef {
 /// "Camarilla Nosferatu Inner Circle: During your unlock phase, you may
 /// look at a card in your prey's uncontrolled region. +2 bleed." Once in
 /// the phase, from torpor too (D25); the card picked by position as the
-/// look resolves (rules-qa 126.87), the look private; not offered with the
-/// prey's region empty (rules-qa 122.139). Title generated.
+/// look resolves, the look private; not offered with the
+/// prey's region empty (spec §1.6.5). Title generated.
 pub static HARROD: VampireDef = VampireDef {
     name: "Harrod",
     printed: &[own(Stat::Bleed, 2, &[])],
@@ -3746,7 +3743,7 @@ pub static HARROD: VampireDef = VampireDef {
 };
 
 /// "Sabbat: While Henri is in combat, you get +1 hand size. Black Hand."
-/// Merged Dancin' Dana's (rules-qa 125.59: read live); Black Hand
+/// Merged Dancin' Dana's (ANK 20180524: read live); Black Hand
 /// generated.
 pub static HENRI_LAVENANT: VampireDef = VampireDef {
     name: "Henri Lavenant",
@@ -3773,7 +3770,7 @@ pub static HENRY_TAYLOR: VampireDef = VampireDef {
 /// "Camarilla: If Damaskenos becomes the Prince of Cairo, each ready Ministry
 /// burns 1 blood. If he becomes the Malkavian Justicar, each ready Ministry
 /// burns 2 blood." As he becomes the title's effective holder: gained
-/// uncontested, or its contest resolved to him (rules-qa 76.3, rules-digest
+/// uncontested, or its contest resolved to him (rules-qa 3.1, rules-digest
 /// §3.15); any Methuselah's ready Ministry (D11).
 pub static DAMASKENOS: VampireDef = VampireDef {
     name: "Damaskenos, Herald of Leandro",
@@ -3802,7 +3799,7 @@ pub static DAMASKENOS: VampireDef = VampireDef {
 
 /// "Sabbat: After Doctor Streck successfully bleeds, the target Methuselah
 /// discards 1 card at random." For 1 or more, the bled Methuselah after
-/// redirects (rules-qa 50.3), the card replaced at once.
+/// redirects (spec §3.7.1), the card replaced at once.
 pub static DOCTOR_STRECK: VampireDef = VampireDef {
     name: "Doctor Streck",
     riders: &[Rider {
@@ -3900,8 +3897,8 @@ pub static ELISABETTA_ROMANO: VampireDef = VampireDef {
 
 /// "Camarilla Tremere Inner Circle: Etrius may steal up to 3 blood from a
 /// Tremere vampire as a +1 stealth Ⓓ action. +2 bleed." Any Methuselah's
-/// Tremere, torpid too, never himself; the amount at resolution (rules-qa
-/// 62.4).
+/// Tremere, torpid too, never himself; the amount at resolution
+/// (spec §1.1.1).
 pub static ETRIUS: VampireDef = VampireDef {
     name: "Etrius",
     printed: &[own(Stat::Bleed, 2, &[])],
@@ -3943,7 +3940,7 @@ pub static EZMERELDA: VampireDef = VampireDef {
 /// "Independent: Ferox can enter combat with a Nosferatu controlled by
 /// another Methuselah as a Ⓓ action. Younger vampires must burn 1 blood to
 /// attempt to block Ferox. Ferox cannot commit diablerie. Flight [FLIGHT]."
-/// A ready Nosferatu (rules-qa 17.3); Mithras's toll (41.3, 42.4); Flight
+/// A ready Nosferatu (spec §3.7.5); Mithras's toll (spec §3.7.6); Flight
 /// generated. Merged: `FEROX_THE_ROCK_LORD_MERGED`.
 pub static FEROX_THE_ROCK_LORD: VampireDef = VampireDef {
     name: "Ferox, The Rock Lord",
@@ -4021,7 +4018,7 @@ pub static FIDUS: VampireDef = VampireDef {
 /// blood. He can lock an ally or a younger vampire as a +1 stealth Ⓓ
 /// action." The cards played using [chi] (rules-digest D29); any
 /// Methuselah's ally or younger vampire, his own undirected (D12), locked or
-/// in torpor too (Thomas Arturo's, rules-qa 112.27).
+/// in torpor too (Thomas Arturo's).
 pub static GABRIN: VampireDef = VampireDef {
     name: "Gabrin",
     printed: &[own(
@@ -4070,7 +4067,7 @@ pub static GAEL_PILET: VampireDef = VampireDef {
 
 /// "Independent: Gillespi gets +1 bleed against a Methuselah who controls a
 /// ready Camarilla vampire." The bled Methuselah's, read live (Lille
-/// Haake's, rules-qa 109.37).
+/// Haake's).
 pub static GILLESPI_GIOVANNI: VampireDef = VampireDef {
     name: "Gillespi Giovanni",
     printed: &[own(
@@ -4089,7 +4086,7 @@ pub static GILLESPI_GIOVANNI: VampireDef = VampireDef {
 /// amount of blood on that card, any blood on that card is returned to
 /// your prey's pool." The card named by position as announced (D1), only
 /// one she can pay for; X read as it resolves, grown unpayable a fizzle,
-/// her blood paid as far as it goes (rules-qa 3.6, 117.1); X = 0
+/// her blood paid as far as it goes (ANK 20210124); X = 0
 /// free (LSJ 20040608); to its owner's ash heap, not burned from play (LSJ
 /// 20020208, LSJ 20060306). Priscus generated.
 pub static GISELA_HARDEN: VampireDef = VampireDef {
@@ -4277,8 +4274,8 @@ pub static ENZO_GIOVANNI: VampireDef = VampireDef {
 
 /// Merged Enzo: the base card's blocks and intercept, the advanced card's
 /// polling votes, and "[MERGED] If a referendum fails, your prey burns 1
-/// pool.": any referendum held and failed, never one canceled (rules-qa
-/// 126.115, 125.79), the prey read then (124.42).
+/// pool.": any referendum held and failed, never one canceled
+/// (LSJ 20031119; spec §3.7.5.2), the prey read then (124.42).
 pub static ENZO_GIOVANNI_MERGED: VampireDef = VampireDef {
     name: "Enzo Giovanni, Pentex Board of Directors",
     adv: true,
@@ -4329,7 +4326,7 @@ pub static HIGH_PRIEST_ANGRA_MAINYU: VampireDef = VampireDef {
 /// "Sabbat: Howler gets 1 optional maneuver each combat. She cannot use
 /// weapons. +1 strength. Sterile." She holds and equips weapons, never uses
 /// them (LSJ 20100321): their strikes, abilities and passive effects
-/// barred, their riders not (rules-qa 127.113, 127.17); a Ghoul Retainer on
+/// barred, their riders not (LSJ 20040608); a Ghoul Retainer on
 /// her uses one (LSJ 20040607). Sterile generated.
 pub static HOWLER: VampireDef = VampireDef {
     name: "Howler",
@@ -4387,7 +4384,7 @@ pub static HUSAMETTIN: VampireDef = VampireDef {
 /// location. If a location has a number of vandal counters equal to its
 /// cost (or 1 vandal counter if it has no cost), burn it." Any Methuselah's
 /// location, a locquipment too, her own undirected (Karmenita's); its cost
-/// Therbold Realty's reduction counted (rules-qa 126.7), read live while she
+/// Therbold Realty's reduction counted (LSJ 2009-11-24), read live while she
 /// is in play (LSJ 20001118). Merged: `DOMINIQUE_MERGED`.
 pub static DOMINIQUE: VampireDef = VampireDef {
     name: "Dominique",
@@ -4415,7 +4412,7 @@ pub static DOMINIQUE_MERGED: VampireDef = VampireDef {
 
 /// "Sabbat: Dragos does not burn blood to pay the cost of combat cards he
 /// plays." Helena's waiver on a card played as a combat card (Adana's,
-/// rules-qa 62.2), any X; never a "burn blood" effect of the card's text
+/// PIB 20150924-2), any X; never a "burn blood" effect of the card's text
 /// (LSJ 20090107, ANK 20210226).
 pub static DRAGOS: VampireDef = VampireDef {
     name: "Dragos",
@@ -4460,7 +4457,7 @@ pub static ELLEN_FENCE: VampireDef = VampireDef {
 
 /// "Sabbat: Any Gangrel antitribu can enter combat with Huang as a Ⓓ
 /// action." Margarite's: another Methuselah's Gangrel antitribu, an action
-/// requiring one (LSJ 20080604), Huang ready (rules-qa 122.118).
+/// requiring one (LSJ 20080604), Huang ready.
 pub static HUANG_BLOOD_CULTIST: VampireDef = VampireDef {
     name: "Huang, Blood Cultist",
     abilities: &[ModeDef {
@@ -4482,7 +4479,7 @@ pub static HUANG_BLOOD_CULTIST: VampireDef = VampireDef {
 };
 
 /// "Sabbat: Hugo gets -1 intercept against Lasombra and Tzimisce." Richard
-/// Tauber's (rules-qa 80.2).
+/// Tauber's (ANK 20180524).
 pub static HUGO: VampireDef = VampireDef {
     name: "Hugo",
     printed: RICHARD_TAUBER.printed,

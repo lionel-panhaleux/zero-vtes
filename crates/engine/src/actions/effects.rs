@@ -75,7 +75,7 @@ impl Engine {
                 a.no_lock_blockers
                     .push(play.actor.expect("the blocking minion"));
             }
-            // For the rest of the action (rules-qa 15.2).
+            // For the rest of the action (rules-qa 6.6).
             Effect::AddIntercept(n) => {
                 let m = play
                     .actor
@@ -364,7 +364,7 @@ impl Engine {
                 let h = crate::combat::Held::from_play(play, play.actor.expect("actor"), 0);
                 a.put_if_bleed_successful.push(h);
             }
-            // Hunt bonus for this action (rules-qa 63.12).
+            // Hunt bonus for this action (rules-qa 89.1).
             Effect::HuntBonusThisAction(n) => {
                 self.state.layers.push(cards::Layer {
                     scope: Scope::Action,
@@ -496,7 +496,7 @@ impl Engine {
             Effect::FailBlockForCorruption => a.corruption_fails += 1,
             Effect::UnlockForCorruption(n) => a.corruption_unlock = n,
             Effect::VeilThins(d) => {
-                // Each copy its toll (owner, rules-qa 69.12).
+                // Each copy its toll (owner, spec §3.3.2).
                 a.veil_thins.push(d);
                 if let ActionState::Attempt(m) = a.state {
                     if !self.state.has_discipline(m, d) {
@@ -520,7 +520,7 @@ impl Engine {
                 self.unlock_minion(t);
                 a.intercept_given.push((t, n as i8));
                 // No attempt if block toll is unpayable after card cost
-                // (rules-qa 42.8).
+                // (ANK 20260317).
                 if a.begins_attempt(&self.state, play.seat, t) && self.block_toll(&a, t).is_some() {
                     a.attempt(&self.state, t);
                     self.action = Some(a);
@@ -557,8 +557,7 @@ impl Engine {
                 }
             }
             Effect::LockIfNoBlock => a.lock_if_no_block.push(play.actor.expect("actor")),
-            // Applies to any attempting minion, including allies
-            // (rules-qa 121.66).
+            // Applies to any attempting minion, including allies.
             Effect::AttemptingMayCancel => {
                 if let ActionState::Attempt(m) = a.state {
                     let seat = self.state.minions[m.index()].owner;
@@ -715,7 +714,7 @@ impl Engine {
             }
             // Join an ongoing attempt or start a joint one, replacing
             // another's attempt (ANK 20181122-2, LSJ 20010714-2,
-            // ANK 20180623; rules-qa 48.3, 42.8).
+            // ANK 20180623; ANK 20260317; rules-qa 48.3).
             Effect::JointAttemptBlock => {
                 let m = play.actor.expect("the reacting vampire");
                 let Target::Minion(t) = play.target else {
@@ -813,7 +812,7 @@ impl Engine {
                     }
                 };
                 // Retargeting reopens block attempts for the new target,
-                // clearing passes (rulebook A.3 / C.2; rules-qa 1.3).
+                // clearing passes (rulebook A.3 / C.2; spec §3.3).
                 a.bleed_target = Some(t);
                 a.declined.clear();
                 a.state = ActionState::Open;
@@ -867,7 +866,7 @@ impl Engine {
                 self.hinder(play.seat, a.seat);
                 a.failed = true;
             }
-            // Its user's out-of-turn master card (rules-qa 3.3).
+            // Its user's out-of-turn master card (spec §6.7.1).
             Effect::SpendOutOfTurnMaster => {
                 self.state.seats[play.seat.index()].out_of_turn =
                     Some(crate::state::OutOfTurn { trifle: false });
@@ -1101,7 +1100,7 @@ impl Engine {
         for (src, e) in effects {
             match e {
                 // Tails fails immediately (no block or card cost), locks actor,
-                // counts for NRA (rules-qa 16.6), and applies any pool toll.
+                // counts for NRA (spec §3.5.2), and applies any pool toll.
                 Effect::CoinFlipActionFails { toll_pool } if self.rng.effect().below(2) == 0 => {
                     if self.state.minions[acting.index()].present() {
                         self.state.minions[acting.index()].locked = true;
@@ -1126,7 +1125,7 @@ impl Engine {
     }
 
     /// Burn blood on minions that did not block since play, even if another
-    /// minion blocked (LSJ 19990421, ANK 20230319; rules-qa 30.2).
+    /// minion blocked (LSJ 19990421, ANK 20230319).
     pub(super) fn awakening_burns(&mut self, blocker: Option<MinionId>) {
         let a = self.action.as_mut().expect("action context");
         let entries = std::mem::take(&mut a.burn_if_no_block);

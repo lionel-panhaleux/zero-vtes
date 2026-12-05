@@ -80,7 +80,8 @@ pub enum Requirement {
     EffectNormalDamagePending,
     ActorAllyCard(CardFilter),
     TargetAllyCard(CardFilter),
-    /// Played action card would target you or yours (rules-qa 38.6, 77.12).
+    /// Played action card would target you or yours (spec §3.1.4; RTR
+    /// 20001020).
     PlayedActionCardTargetsYou,
     /// Played action card targets your minion or card with this label.
     PlayedActionCardAtYour(crate::library::Label),
@@ -144,7 +145,7 @@ pub enum Requirement {
     /// Combatant strikes with this card's gun, no ammo used on it this combat.
     StrikingWithItsGun,
     /// Recipient controls no copy and has a matching card in ash heap
-    /// (D14, rules-qa 60.17).
+    /// (D14, spec §3.1.1).
     HoldRecipient(Recipient),
     /// Controller's hand holds a copy of the card stored on this card.
     HandHasStoredCopy,
@@ -189,7 +190,7 @@ pub enum Requirement {
     ActingNotYourPredator,
     IsBleed,
     /// Bleed against acting seat's prey, live; redirected is not
-    /// (rules-qa 50.3), ousting prey still is (rules-qa 61.2).
+    /// (spec §3.7.1), ousting prey still is (spec §3.7.1).
     BleedAgainstPrey,
     /// Bleed resolved for 1 pool or more (rulebook "Bleed").
     BleedSuccessful,
@@ -275,9 +276,9 @@ pub enum Requirement {
     NoQueuedCombat,
     ActingAllyOrYounger,
     /// Current action is a hunt, card hunts included
-    /// (LSJ 20050720-2, rules-qa 72.1).
+    /// (LSJ 20050720-2).
     IsHunt,
-    /// Current action is the rulebook hunt (rules-qa 72.2).
+    /// Current action is the rulebook hunt (PIB 20150820-2).
     RulebookHunt,
     /// Printed: current action is a diablerie.
     IsDiablerie,
@@ -307,7 +308,7 @@ pub enum Requirement {
     /// Actor is blocking an acting vampire younger than it.
     BlockingYoungerActing,
     /// Actor faces combat with younger acting vampire at resolution or queued
-    /// combat (rules-qa 55.7, 56.2, 88.10).
+    /// combat (ANK 20200702; LSJ 19991025).
     FoughtByYoungerActing,
     /// Own minion in combat is another copy of the host.
     OwnCombatantOtherCopy,
@@ -464,12 +465,12 @@ pub enum Requirement {
     AggravatedDamagePending,
     GunStrikeDamagePending,
     NonGunDamagePending,
-    /// Card was on blocker when it blocked, not equipped after (rules-qa 10.5).
+    /// Card was on blocker when it blocked, not equipped after (RTR 19970630).
     SourceHeldWhenBlocking,
     /// Card's controller controls its host (RTR 19951017).
     ControllerControlsHost,
     HostReady,
-    /// Card's host is a vampire; allies get nothing (rules-qa 60.17).
+    /// Card's host is a vampire; allies get nothing (spec §3.1.1).
     HostVampire,
     HostAlly,
     NoContinuePress,
@@ -486,7 +487,7 @@ pub enum Requirement {
     /// Political action's referendum polling step, not a blood hunt's
     /// (advanced rules §3.7.8.2).
     PollingStep,
-    /// Polling step of any referendum, blood hunts included (rules-qa 122.15).
+    /// Polling step of any referendum, blood hunts included (ANK 20220705).
     AnyPollingStep,
     ActorCalledReferendum,
     NotAbstaining,
@@ -514,10 +515,10 @@ pub enum Requirement {
     /// Action is directed (printed: action performed).
     ActionDirected,
     /// Directed at every remembered seat (`CardInPlay::against`), excluding
-    /// host's controller (LSJ 20100527, rules-qa 24.5).
+    /// host's controller (LSJ 20100527, rules-qa 3.2).
     DirectedAtRemembered,
     /// Actor diablerised a vampire this action, acting
-    /// or blocking leave-torpor (rules-qa 16.2).
+    /// or blocking leave-torpor.
     ActorDiablerised,
     /// Acting minion belongs to another seat; own minions' actions are
     /// undirected (LSJ 20030214-2).
@@ -583,7 +584,7 @@ pub enum Requirement {
     /// Active Methuselah controls a minion with pox counters.
     ActivePoxed,
     /// Player's ash heap has >= n cards, burned
-    /// vampires included (rules-qa 42.7).
+    /// vampires included.
     AshAtLeast(u8),
     NoVotesCast,
     /// Referendum caller is a titled vampire of this sect, read live.
@@ -677,7 +678,7 @@ pub enum Requirement {
     TargetHasYourCorruption,
     /// At maneuver only: range is long; no condition in other steps.
     ManeuverToClose,
-    /// Opposing minion has a weapon in play (rules-qa 22.3).
+    /// Opposing minion has a weapon in play.
     OpposingWeapon,
     ActorUnlocked,
     /// Actor is not barred from using equipment by combat or its own card.
@@ -710,7 +711,7 @@ pub enum Requirement {
     TargetWeaponStrikeUsable,
     PlayedCardType(CardType),
     PlayedNotCardType(CardType),
-    /// Played card's used mode requires a Discipline (rules-qa 38.4).
+    /// Played card's used mode requires a Discipline (spec §1.12.2).
     PlayedRequiresAnyDiscipline,
     /// Played card's used mode requires a Discipline or Virtue.
     PlayedRequiresAnyDisciplineOrVirtue,
@@ -838,7 +839,7 @@ pub enum Requirement {
     ActorFollowsNoPath,
     PlayedAsReaction,
     /// Printed: card is played in a strike
-    /// mode, dodge included (rules-qa 42.2).
+    /// mode, dodge included (ANK 20180928-1).
     PlayedInStrikeMode,
     /// Printed: vampire has diablerized an older vampire.
     DiablerizedOlder,
@@ -940,7 +941,7 @@ pub enum Requirement {
     /// User controls effective prince of this city.
     ControlsPrinceOf(&'static str),
     /// Any time in player's minion phase, actions included
-    /// (`Engine::in_own_minion_phase`; rules-qa 26.5).
+    /// (`Engine::in_own_minion_phase`; spec §2.1.1).
     OwnMinionPhase,
     ControlledByPredator,
     ControlledByActive,
@@ -982,7 +983,7 @@ pub enum Requirement {
     OpponentVampire,
     OpponentVampireNotOlder,
     OpponentNotReady,
-    /// Opposing combatant is still in play, not burned (rules-qa 75.1).
+    /// Opposing combatant is still in play, not burned (RTR 20030519).
     OpponentPresent,
     /// Target seat is about to be ousted, awaiting Life Boon
     /// (`Seat::oust_pending`).
@@ -1049,7 +1050,7 @@ pub enum Requirement {
     TargetOfActingOfSect(Sect),
     TermsChoseActor,
     /// Actor is acting, blocked by Sect vampire or
-    /// queued for combat with one (rules-qa 88.11).
+    /// queued for combat with one (LSJ 19991025).
     BlockedByVampireOfSect(Sect),
     /// Ready actor fought combat just ended
     /// against unready minion with contract on it.
@@ -1089,7 +1090,7 @@ pub enum Requirement {
     TargetPrey,
     TargetPredator,
     /// Target seat has >= n ash heap cards,
-    /// burned vampires included (rules-qa 42.7).
+    /// burned vampires included.
     TargetAshAtLeast(u8),
     /// Target seat has an uncontrolled minion (rules-digest D14).
     TargetHasUncontrolled,
@@ -1099,7 +1100,7 @@ pub enum Requirement {
     /// Printed: opponent's controller controls a Gehenna card.
     OpponentControllerHasGehenna,
     ReadyNamed(&'static str),
-    /// Vampire of this name is in controller's ready region (rules-qa 73.7).
+    /// Vampire of this name is in controller's ready region (rules-qa 32.7).
     OwnReadyNamed(&'static str),
     /// Actor is not sterile (rulebook "Traits").
     ActorNotSterile,
@@ -1213,7 +1214,7 @@ pub enum Requirement {
     /// Actor is attempting to block, intercept needed or not (rules-qa 3.2).
     ActorAttempting,
     /// Attempting blocker is a vampire of actor's
-    /// master clan, live (rules-qa 84.9).
+    /// master clan, live (ANK 20210124).
     AttemptingOfActorsMasterClan,
     /// Blocker is ally or <= n capacity; slave
     /// stand-in still reads blocker (ANK 20200114).
@@ -1227,7 +1228,7 @@ pub enum Requirement {
     /// Played card attaches to a non-controlled
     /// vampire with this Discipline, live.
     PlayedPutsOnUncontrolledWith(&'static str),
-    /// Actor is controller's slave enslaved to host's clan (rules-qa 84.9).
+    /// Actor is controller's slave enslaved to host's clan (ANK 20210124).
     ActorSlaveOfHostClan,
     /// Host's initial strike this round is or
     /// may still be this weapon (LSJ 20001126).
@@ -1396,7 +1397,7 @@ pub enum Requirement {
     /// (advanced rules §1.6.5, rules-digest D14).
     BledSeatInGame,
     /// Current bleed's target is in the game with a non-empty library
-    /// (rules-digest D14, rules-qa 78.20).
+    /// (rules-digest D14, LSJ 20011022).
     BledLibraryNotEmpty,
     TargetCapacityBelowX,
     ControlsNoReadyClan(&'static str),
@@ -1425,7 +1426,7 @@ pub enum Requirement {
     /// for player's ash heap (LSJ 20020911).
     PoliticalCardToAsh,
     /// Action underway (`GameState::acting`) and
-    /// player is not acting seat (rules-qa 122.1).
+    /// player is not acting seat (LSJ 20070417).
     NotActingMethuselah,
     DirectedAtActor,
     /// Acting minion is not a vampire older than actor (rules-digest D30).
@@ -1457,7 +1458,7 @@ pub enum Requirement {
     /// Actor is being burned in combat, not going to torpor.
     ActorBeingBurned,
     /// Actor is the blocker of this combat
-    /// (`CombatCtx::blocker`; rules-qa 122.74).
+    /// (`CombatCtx::blocker`).
     ActorBlockedThisCombat,
     OpposingStrikingWithRangedWeapon,
     /// Own combatant has normal damage or lethal aggravated damage pending
@@ -1475,7 +1476,7 @@ pub enum Requirement {
     /// Action card's played mode requires this Discipline; granted actions
     /// never (`PrintedCtx::action_card`).
     ActionCardRequiresDiscipline(&'static str),
-    /// Acting minion is ready (rules-qa 93.5).
+    /// Acting minion is ready (ANK 20220116).
     ActingReady,
     /// Target's chosen strike requires this Discipline as played
     /// (`CombatCtx::strike_tags`).
@@ -1512,7 +1513,7 @@ pub enum Requirement {
     /// Actor's side chooses strike first this pair, unchosen and unswapped.
     ChoosesStrikeFirst,
     /// Played card's mode puts a vampire in play
-    /// (`puts_vampire_in_play`; rules-qa 76.18).
+    /// (`puts_vampire_in_play`; spec §5.7.6).
     PlayedPutsVampireInPlay,
     /// Actor is older than all host controller's ready vampires of clan, or any
     /// if none (rules-digest D30).
@@ -1530,7 +1531,7 @@ pub enum Requirement {
     HostUnlockedAtTurnStart,
     EdgeUncontrolled,
     /// Target seat held the Edge at action declaration, not re-read at
-    /// resolution (RTR 19980623, rules-qa 90.7).
+    /// resolution (RTR 19980623).
     TargetSeatHasEdgeAsDeclared,
     /// Played by a vampire of actor's predator
     /// (excludes cards put in play by another card; RTR 20001020).
@@ -1539,7 +1540,7 @@ pub enum Requirement {
     /// Target seat controls a titled (effective)
     /// vampire outside these sects, torpor included.
     TargetSeatControlsTitledOutside(&'static [Sect]),
-    /// Looked library is non-empty (rules-digest D14, rules-qa 122.139); own
+    /// Looked library is non-empty (rules-digest D14, spec §1.6.5); own
     /// uses `LibraryAtLeast(1)`.
     LookedLibraryNotEmpty(LibraryOf),
     /// Weapon costing > `pool_above` (modified) or regular strike aggravated /
@@ -1555,7 +1556,7 @@ pub enum Requirement {
     BleedTargetControlsReadySect(crate::crypt::Sect),
     /// Played by a minion other than the actor.
     PlayedByOtherMinion,
-    /// Target seat's library is non-empty (rules-qa 122.139).
+    /// Target seat's library is non-empty (spec §1.6.5).
     TargetLibraryNotEmpty,
     /// Target is not a Seraph, read live.
     TargetNotSeraph,
@@ -1577,7 +1578,7 @@ pub enum Requirement {
     /// Printed: opposing minion (or blocker) has a seduction counter.
     OpponentSeduced,
     /// Actor's recruit/employ action succeeded (or fizzled) this turn
-    /// (`Minion::hired_this_turn`; rules-qa 56.1).
+    /// (`Minion::hired_this_turn`; LSJ 20090826).
     ActorHiredByActionThisTurn,
     /// Target seat's ash heap holds a library card,
     /// excluding burned vampires (LSJ 19990525).
@@ -1604,7 +1605,7 @@ pub enum Requirement {
     /// with blood <= acting minion's blood.
     PreySlotAffordable,
     /// No out-of-turn card played since user's
-    /// last master phase (rules-qa 3.3).
+    /// last master phase (spec §6.7.1).
     OutOfTurnMasterLeft,
     /// Opponent (intercept: acting) holds no effective title in these classes.
     OpponentTitleNotIn(&'static [TitleClass]),

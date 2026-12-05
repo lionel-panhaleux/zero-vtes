@@ -87,7 +87,7 @@ impl Engine {
             let i = i as u8;
             let (capacity, _) = st.slot_vampire(s, i as usize);
             let moves = moves && !st.slot_transfers_barred(s, i as usize);
-            // Any amount, over capacity too (rules-qa 28.3).
+            // Any amount, over capacity too (spec §5.1.1).
             if moves && left >= 1 && seat.pool > 0 {
                 options.push(Choice::Transfer { slot: i });
             }
@@ -136,7 +136,7 @@ impl Engine {
                 .into_iter()
                 .filter(|o| self.transfer_cost(o) <= left),
         );
-        // Due influence burns ordered by player before passing (rules-qa 28.9).
+        // Due influence burns ordered by player before passing (spec §1.1.2).
         let due = self.influence_burns_due();
         if !due.is_empty() {
             options.retain(|o| *o != Choice::Pass);
@@ -327,7 +327,7 @@ impl Engine {
         // (advanced rules 5.1.1).
         let m = match out.banished.map(|b| (b.minion, b.cards)) {
             // Banished vampire returns as it left, unlocked (LSJ 20060213;
-            // rules-qa 5.7).
+            // ANK 20200408-2).
             Some((m, on)) => {
                 let v = &mut self.state.minions[m.index()];
                 v.in_play = true;
@@ -496,7 +496,7 @@ impl Engine {
         // there in it (RTR 20080809).
         let own_influence = self.state.in_influence_phase.0 && self.state.active == s;
         // Entry library search before contests (LSJ 20080526); skipped if
-        // library is empty (rules-qa 78.20).
+        // library is empty (LSJ 20011022).
         if let Some((filter, shown)) = entry_effects(card, own_influence).find_map(|e| match *e {
             crate::cards::Effect::SearchLibraryOnEntry { filter, shown } => Some((filter, shown)),
             _ => None,

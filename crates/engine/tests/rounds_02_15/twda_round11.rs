@@ -1,8 +1,7 @@
-//! Legacy cards for TWDA decks, round 11 (`ADDED_BATCHES`, the
-//! twenty-first batch, slice 16w): the cards that bring the most 2025-2026
-//! TWDA decks into the kept corpus. Readings in rules-qa Batch 71. Windows
-//! with a single option are elided, so the scripts only stop where a real
-//! decision exists.
+//! Legacy cards for TWDA decks, round 11 (`ADDED_BATCHES`, the twenty-first
+//! batch, slice 16w): the cards that bring the most 2025-2026 TWDA decks into
+//! the kept corpus. Windows with a single option are elided, so the scripts
+//! only stop where a real decision exists.
 
 use zvtes::cards::{AbilitySource, Stat, Target};
 use zvtes::crypt::{Sect, Title, CRYPT};
@@ -1293,7 +1292,7 @@ fn taunt_table() -> (Engine, MinionId, MinionId, MinionId) {
 // maneuvers, strikes, presses)": the prey's vampire the first side; the
 // predator's, with no blood, sent to torpor — the prey's gains 4. Both its
 // targets: the action is directed at both Methuselahs (owner, 2026-10-14:
-// rules-qa 71.21), each of whom may block.
+// spec §3.1.4), each of whom may block.
 #[test]
 fn taunt_the_caged_beast_pits_prey_against_predator() {
     let (mut e, a, p, q) = taunt_table();
@@ -1351,7 +1350,7 @@ fn taunt_the_caged_beast_gain_is_told_by_its_card() {
 }
 
 // Shadow Cast [OBL] remembering a set of two Methuselahs: Taunt the Caged
-// Beast, directed at both (rules-qa 71.21), is "an action directed at the
+// Beast, directed at both (spec §3.1.4), is "an action directed at the
 // same set of Methuselahs" — its stealth offered against the prey's block.
 #[test]
 fn shadow_cast_matches_an_action_directed_at_two_methuselahs() {
@@ -1623,7 +1622,7 @@ fn clarity_referendum(
 
 // Perfect Clarity in the polling step: a reaction card requiring Presence
 // may be played, but does not affect this vampire (owner, 2026-10-14:
-// rules-qa 71.25) — Scalpel Tongue may not choose it, another vampire who
+// LSJ 20010621) — Scalpel Tongue may not choose it, another vampire who
 // cast votes still.
 #[test]
 fn perfect_clarity_keeps_scalpel_tongue_off_its_vampire() {
@@ -1640,7 +1639,7 @@ fn perfect_clarity_keeps_scalpel_tongue_off_its_vampire() {
 
 // Perfect Clarity in the polling step: Absolute Tyranny's [POT][PRE] "-1
 // vote", from a reacting vampire, does not reach this vampire (owner,
-// 2026-10-14: rules-qa 71.25); it reaches the others.
+// 2026-10-14: LSJ 20010621); it reaches the others.
 #[test]
 fn perfect_clarity_spares_its_vampire_absolute_tyrannys_minus_one() {
     for clarity in [false, true] {
@@ -1792,7 +1791,7 @@ fn groundfighting_does_not_cancel_a_range_setting() {
 
 // Groundfighting cancels a card restricting the anarch's strikes "this
 // round": Grasp of the Python [SER]'s hand-strikes-only bar is the next
-// round's, never canceled (rules-qa 71.6, 125.90).
+// round's, never canceled (LSJ 20050221; TOM 19960521).
 #[test]
 fn groundfighting_does_not_cancel_grasp_of_the_python() {
     let mut e = game(2);

@@ -25,8 +25,8 @@ impl Engine {
     }
 
     /// Resolve diablerie (rulebook "Diablerie"): burn-replace cancels it
-    /// without blood hunt (LSJ 20100228; advanced rules §3.7.8.3; rules-qa
-    /// 121.20); equipment choice precedes blood drain and burn.
+    /// without blood hunt (LSJ 20100228; advanced rules §3.7.8.3); equipment
+    /// choice precedes blood drain and burn.
     pub(crate) fn diablerise_to(
         &mut self,
         diablerist: MinionId,
@@ -124,7 +124,7 @@ impl Engine {
         let taken = self.state.minions[victim.index()].blood;
         let older = self.state.younger_than(diablerist, victim);
         // Check usable equipment on diablerist and younger allies before burn
-        // (rules-qa 76.16).
+        // (RTR 20010711).
         let borne = |e: &Self, stat| {
             if e.state.equipment_unusable(diablerist) {
                 0
@@ -154,7 +154,7 @@ impl Engine {
             .diableries
             .0
             .push((turn, clan));
-        // Drain blood as a loss (rules-qa 95.2) before burning from torpor.
+        // Drain blood as a loss (spec §5.5.1) before burning from torpor.
         self.state.victim_blood.0 = taken;
         self.state.lose_blood(victim, taken);
         self.burn_minion_now(victim);
@@ -329,7 +329,7 @@ impl Engine {
     /// (DESIGN §4.2).
     pub(super) fn end_action_into_blood_hunt(&mut self, diablerist: MinionId, victim: MinionId) {
         // Blood hunt is part of the action (spec §3.7.8.1): after-resolution
-        // follows it (rules-qa 5.8).
+        // follows it (rules-qa 88.4).
         self.action.as_mut().expect("action context").diablerist = Some(diablerist);
         let fueled = self
             .state
@@ -777,7 +777,7 @@ impl Engine {
         }
     }
 
-    /// Put master `card` on `m` directly without playing it (rules-qa 119.1),
+    /// Put master `card` on `m` directly without playing it (spec §1.8.2),
     /// applying mode 0 effects.
     pub(crate) fn put_on_minion(
         &mut self,
@@ -838,7 +838,7 @@ impl Engine {
             })
             .expect("a retainer's life");
         // Starting life bonus is fixed at entry (advanced rules §5.5.2;
-        // rules-qa 124.147).
+        // TOM 19960130).
         let bonus = if LIBRARY[play.card as usize]
             .labels
             .contains(&crate::library::Label::Zombie)
@@ -1019,7 +1019,7 @@ impl Engine {
     }
 
     /// Track once-per-game cards, including when put in play by another card
-    /// (rules-qa 38.7, 119.2).
+    /// (ANK 20221103; LSJ 20060209).
     pub(crate) fn note_once_played(&mut self, card: u16) {
         if lib_requires(card, cards::Requirement::NotPlayedThisGame)
             && !self.state.once_played.contains(&card)
@@ -1125,7 +1125,7 @@ impl Engine {
     }
 
     /// Equip from hand; `SwapsEquipmentFromPrey` checks prey's hand instead
-    /// (PIB 20150105-2; owner 2026-11-02, rules-qa 107.6).
+    /// (PIB 20150105-2; owner 2026-11-02, LSJ 20080702-4).
     pub(crate) fn equip_from_hand(
         &mut self,
         seat: SeatId,
@@ -1189,7 +1189,7 @@ impl Engine {
     }
 
     /// Prompt for `Terms::XConvictions` on non-played equipment
-    /// (rules-qa 102.1).
+    /// (RTR 20111202).
     pub(crate) fn ask_x_convictions(&mut self, seat: SeatId, minion: MinionId, id: Option<CardId>) {
         let Some(id) = id else { return };
         let (card, mode) = (
@@ -1235,7 +1235,7 @@ impl Engine {
             .then_some(ctx)
     }
 
-    /// Whether `m` meets requirements to equip `card` (rules-qa 7.1).
+    /// Whether `m` meets requirements to equip `card` (spec §1.13).
     pub(crate) fn equip_requirements_met(&self, m: MinionId, card: u16) -> bool {
         self.equip_requirements_met_by(m, card, false)
     }
@@ -1273,7 +1273,7 @@ impl Engine {
             && !self.once_played_out(card)
     }
 
-    /// Build library-search options: distinct payable equipment (rules-qa 9.3)
+    /// Build library-search options: distinct payable equipment (PIB 20121028)
     /// or matching `to_hand` cards.
     pub(crate) fn search_request(
         &self,
@@ -1291,7 +1291,7 @@ impl Engine {
                 return filter.matches(c);
             }
             // Payable with the reductions it could take once chosen
-            // (rules-qa 38.5).
+            // (TOM 19960130).
             equip.iter().all(|f| f.matches(c))
                 && self.equip_requirements_met(minion, c)
                 && (free
@@ -1354,7 +1354,7 @@ impl Engine {
                 s.hand.put(card, copy);
             }
             // Shuffle library, then choose version and cost reductions
-            // (rules-qa 38.5).
+            // (TOM 19960130).
             Choice::FindCard(card) => {
                 let library = &mut self.state.seats[seat.index()].library;
                 let k = library
@@ -1555,7 +1555,7 @@ impl Engine {
     }
 
     /// Search library for payable cards matching `filters`, ignoring
-    /// requirements (ANK 20200810) except own unique copies (rules-qa 7.1).
+    /// requirements (ANK 20200810) except own unique copies (spec §1.13).
     pub(crate) fn in_play_search_request(
         &self,
         filters: &'static [cards::CardFilter],
@@ -1642,7 +1642,7 @@ impl Engine {
         (15 - self.equip_versions(m, card).leading_zeros()) as u8
     }
 
-    /// Prompt version and cost reductions for found equipment (rules-qa 38.5).
+    /// Prompt version and cost reductions for found equipment (TOM 19960130).
     pub(crate) fn equip_found_with_terms(&mut self, ctx: PlayCtx) {
         let versions = self.equip_versions(ctx.actor.expect("equipping minion"), ctx.card);
         // `EquipFound` never resumes `Flow::Action`, but `phase()` reads it
@@ -1675,11 +1675,12 @@ impl Engine {
             k if k < 0 => crate::plays::reduce(&mut pool, &mut blood, k.unsigned_abs()),
             _ => {}
         }
-        // Apply announced card cost reducer (rules-qa 41.13).
+        // Apply announced card cost reducer (spec §1.8.2).
         let reduced = self.reducer_off(&ctx, &mut pool, &mut blood);
         let (pool, blood) = self.pay_named_discounts(&ctx, pool, blood);
-        // Ash-pick unpayable costs return the card and fizzle short (rules-qa
-        // 117.1); non-ash equips pay pool even if that ousts (RTR 19941109).
+        // Ash-pick unpayable costs return the card and fizzle short (ANK
+        // 20210124); non-ash equips pay pool even if that ousts (RTR
+        // 19941109).
         if let Some((from, _)) = self.action.as_ref().and_then(|a| a.ash_pick) {
             if self.state.seats[seat.index()].pool < pool
                 || self.state.minions[minion.index()].blood < blood

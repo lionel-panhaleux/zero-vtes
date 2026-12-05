@@ -1,6 +1,6 @@
 //! Card copy tracking (`CopyId`, `docs/online-plan.md`): bookkeeping
 //! outside game-state hashing (`Pile` hashes card ids alone, `Untracked`
-//! nothing); read by ownership/memory rules (rules-qa 96.2), skipped for
+//! nothing); read by ownership/memory rules (LSJ 20001031), skipped for
 //! unnumbered fixture cards.
 
 use std::hash::{Hash, Hasher};

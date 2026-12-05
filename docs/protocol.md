@@ -47,7 +47,7 @@ WebSocket session (`after` catch-up, auto-reconnect, `rate_limited` retry,
   (`withdraw_from_game`): kept until their next turn begins — no pool
   lost or spent, no blood a vampire of theirs loses or spends, no minion
   of theirs in combat — they leave the game with half a victory point,
-  their predator gaining nothing (rules-qa 95; tournament rules).
+  their predator gaining nothing (rules-qa 90.9; tournament rules).
 - While a First Tradition: The Masquerade is in play, each Methuselah's
   turn begins with the `may_skip_turn` decision: `skip_turn` skips their
   entire turn (nothing of it happens, the next Methuselah's turn begins), `pass`
@@ -56,7 +56,7 @@ WebSocket session (`after` catch-up, auto-reconnect, `rate_limited` retry,
   **path** may burn 1 blood to follow one (`follow_path`: its `minion`,
   the path its `value`: `caine`, `cathari`, `death_and_the_soul`,
   `power_and_the_inner_voice`); the path a vampire follows is its trait
-  (`path_of_…`, §6) (rules-qa 97; Black Chantry 2025-06-12).
+  (`path_of_…`, §6) (rules-qa 49.7; Black Chantry 2025-06-12).
 - A vampire meeting a card's requirement once each game (Vidal
   Jarbeaux), on a requirement listing alternatives, has its Methuselah
   choose which it meets as the card is played (`meet_as`, the decision's
@@ -67,8 +67,8 @@ WebSocket session (`after` catch-up, auto-reconnect, `rate_limited` retry,
   is left (owner, 2026-11-12).
 - A combat's windows ask every Methuselah in turn: the acting one, the
   defending one, then the others clockwise from the acting one, a
-  Methuselah outside the combat offered only what reaches it (rules-qa
-  98; from 2.15.0).
+  Methuselah outside the combat offered only what reaches it (spec
+  §2.1.1; from 2.15.0).
 - The engine asks one **decision** at a time, of one seat: a list of
   **options**, every legal move, each a whole move (card, mode, actor,
   target). The seat answers with an option's `index` (a `name_card` option
@@ -350,7 +350,7 @@ paid unit by unit by its units — `pool_or_blood`, `pool_or_hand_cards`,
 English rendering (the `text` setting) does. `due` says why a minion phase
 offers no `pass`: what it must do before it ends, each `{kind, copy}` — `hunt`
 (a vampire with no blood, or one a card says must hunt, hunts before any other
-action: rules-qa 17.2; other minions' actions wait), `action` (a vampire's
+action: spec §3.1.4; other minions' actions wait), `action` (a vampire's
 printed mandatory action, Elen Kamjian's bleed), `take_control` (the card taking
 control of its host this phase, Puppet Master), `bleed` (a vampire a card put in
 play must bleed before the phase ends: Chain of Command); empty whenever `pass`
@@ -422,7 +422,7 @@ the previous one, never the engine's state.
   granting the action, a blocker; a target out of play) is none.
   `acting` is a minion on the table: the action ends (`action_ends`,
   `ousted`) once its Methuselah is ousted, mid-way too (a cost paying
-  the last pool: rules-qa 51.5), and the effects under way
+  the last pool: RTR 19960530), and the effects under way
   (other seats' interrupts, a Life Boon) have settled.
 - `combat`: `minions` (acting first), `round`, `range`, `sides[]`
   (`strike` once declared — the blocker chooses knowing the acting
@@ -969,15 +969,15 @@ its engine skipped; one from before rules-qa 82.1 (protocol before
 after an attempt failed short of the stealth, reads past the passes it
 recorded there, and after a play there (read as the engine asks it) the
 round of passes that closed it; the engines from 22cf131 to it, never
-deployed, left no record read; one from before rules-qa 88.5, whose
+deployed, left no record read; one from before LSJ 20080106, whose
 engine ordered Anarch Revolt's burn among the unlock-phase riders, reads
 past the rider orders the engine no longer offers by their key, a last
 one too as the game ends before it; one from before 2.12.0 passes unread
 the burn option of a master card requiring a ready Seraph (Watchtower:
-Four Ride Forth), never offered then; one from before rules-qa 98
+Four Ride Forth), never offered then; one from before spec §2.1.1
 (protocol before 2.15.0), whose engine polled the combatants' Methuselahs
 alone, passes unread a combat's ordered window asked of a Methuselah
-outside the combat; one from before rules-qa 64.12's correction
+outside the combat; one from before spec §3.7.6's correction
 (2026-11-13), whose engine gave an undirected action's impulse clockwise
 from the acting Methuselah, the predator last, reads the decision of the
 seat asked now when the passes before it are those of seats that order
@@ -985,7 +985,7 @@ asked first and the prey, then the predator, order asks after it, those
 passes read at their seats' turns (a play among them, the record stops);
 and any record reads past a Pass recorded by a seat this engine elides
 there, as sure as the digest of the decision after it: a second Wall of
-Filth before rules-qa 99.1, refused, left the seat a lone Pass; from
+Filth before spec §1.1.3, refused, left the seat a lone Pass; from
 2.42.0 the engine uses keyed `ChaCha8` sub-streams (`library[seat]`,
 `crypt[seat]`, `effect`) with Lemire exact bounded sampling while
 pre-2.42.0 records continue to replay under legacy single-stream

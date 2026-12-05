@@ -24,10 +24,11 @@ people and agents alike; this page is the quick way in.
 - Engine work: [`docs/engine.md`](docs/engine.md) §2–5 (dispatch, what is
   enforced, adding a card, the comment policy) and
   [`docs/hazards.md`](docs/hazards.md).
-- Cards and rules: [`docs/rules-qa.md`](docs/rules-qa.md) (the owner's rulings;
-  cite them as `rules-qa N.M`, never renumber), its "Default readings", and
-  [`docs/rules-digest.md`](docs/rules-digest.md); the `add-cards` skill is the
-  procedure for newly released sets.
+- Cards and rules: [`docs/rules-digest.md`](docs/rules-digest.md) (default
+  readings D1–D34 and mechanism reference) and
+  [`docs/rules-qa.md`](docs/rules-qa.md) (unsettled owner rulings and engine
+  modeling calls; cite as `rules-qa N.M`, never renumber); the `add-cards`
+  skill is the procedure for newly released sets.
 - Clients and the server: [`docs/protocol.md`](docs/protocol.md); §14 defines
   minor and major versions.
 

@@ -1338,7 +1338,7 @@ mod tests {
     }
 
     /// Abilities whose blood burn is their effect, not a cost: a legal
-    /// no-op at 0 blood (D14, rules-qa 63.16, 17.4). An entry no ability
+    /// no-op at 0 blood (D14, RTR 20010711; rules-qa 17.4). An entry no ability
     /// matches fails.
     const BURN_IS_THE_EFFECT: &[&str] = &["Raphael Catarari"];
 
@@ -1443,7 +1443,7 @@ mod tests {
     }
 
     /// A card put on the opposing minion needs it there: no target once it
-    /// burned (rules-qa 75.1).
+    /// burned (RTR 20030519).
     #[test]
     fn every_card_put_on_the_opponent_needs_it_present() {
         let mut checked = 0;
@@ -1465,12 +1465,12 @@ mod tests {
         assert!(checked >= 3, "{checked} modes walked");
     }
 
-    /// A card or ability whose search names a crypt or library is not
-    /// offered with that zone empty (advanced rules §1.6.5; rules-qa 78.20,
-    /// 80.9, 121.117). Great Symposium distributes its blood all the same
-    /// (LSJ 20100306); the Mithraeum's requirement finds Mithras there. A
-    /// draw from the crypt's top is no search (Clotho's Gift [obf], from an
-    /// empty crypt too: LSJ 20060620).
+    /// A card or ability whose search names a crypt or library is not offered
+    /// with that zone empty (advanced rules §1.6.5; LSJ 20011022; LSJ
+    /// 20080526). Great Symposium distributes its blood all the same (LSJ
+    /// 20100306); the Mithraeum's requirement finds Mithras there. A draw from
+    /// the crypt's top is no search (Clotho's Gift [obf], from an empty crypt
+    /// too: LSJ 20060620).
     #[test]
     fn every_search_needs_its_zone_not_empty() {
         let library = |e: &Effect| {
@@ -1524,7 +1524,7 @@ mod tests {
     }
 
     /// A look at a library's top is not offered with that library empty
-    /// (rules-qa 122.139: a card naming an object there is none of; D14).
+    /// (spec §1.6.5: a card naming an object there is none of; D14).
     /// Tapestry of Blood's look is one effect of an action, not the whole.
     #[test]
     fn every_library_look_needs_a_card_there() {

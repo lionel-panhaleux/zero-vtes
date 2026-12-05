@@ -143,10 +143,10 @@ pub struct ActionCtx {
     pub torpor_target: Option<MinionId>,
     /// Locked minions allowed to block and play Auspex reactions as unlocked.
     pub aus_unlocked: Vec<MinionId>,
-    /// Acting minion or leave-torpor blocker that diablerised (rules-qa 16.2).
+    /// Acting minion or leave-torpor blocker that diablerised.
     pub diablerist: Option<MinionId>,
     /// Suspended combat during diablerie/blood hunt: `(state, was_ending)`
-    /// (owner 2026-11-11; rules-qa 113.10).
+    /// (owner 2026-11-11; ANK 20210424).
     pub hunt_in_combat: Option<(ActionState, bool)>,
     pub blocked_env_before_range: u8,
     pub bleed_target: Option<SeatId>,
@@ -191,7 +191,7 @@ pub struct ActionCtx {
     pub state: ActionState,
     pub window: OrderedWindow,
     pub order: Vec<SeatId>,
-    /// Seats that passed with no attempt pending; final (rules-qa 1.3).
+    /// Seats that passed with no attempt pending; final (spec §3.3).
     pub declined: Vec<SeatId>,
     pub woken: Vec<MinionId>,
     pub defer_reaction_replacement: bool,
@@ -204,7 +204,7 @@ pub struct ActionCtx {
     /// `(blood, stealth)` to continue after combat; cleared by
     /// `drop_continuations`.
     pub continuation: Option<(u8, u8)>,
-    /// Mandatory free continuation at after-resolution close (rules-qa 63.6).
+    /// Mandatory free continuation at after-resolution close (rules-qa 132.1).
     pub continue_free: bool,
     pub continued: bool,
     pub played: Vec<(MinionId, &'static str)>,
@@ -294,7 +294,7 @@ pub struct ActionCtx {
     pub blocker_was_unlocked: bool,
     pub rescue_cost: u8,
     /// Whether once-off reduction was already offered at resolution
-    /// (LSJ 20091021-2; rules-qa 96.3).
+    /// (LSJ 20091021-2).
     pub once_off_asked: bool,
     /// Acting minion's share of rescue cost chosen at announcement
     /// (rules-qa 48.8).
@@ -314,9 +314,9 @@ pub struct ActionCtx {
     /// Giver and announced equipment for `EquipFrom` (rulebook "Equip").
     pub giver: Option<MinionId>,
     pub taken: Vec<CardId>,
-    /// In-play abilities used once this action (rules-qa 9.6).
+    /// In-play abilities used once this action (rules-qa 3.2, 6.6).
     pub abilities_used: Vec<(cards::AbilitySource, u8)>,
-    /// Intercept granted for the rest of the action (rules-qa 15.2).
+    /// Intercept granted for the rest of the action (rules-qa 6.6).
     pub intercept_given: Vec<(MinionId, i8)>,
     pub no_lock_blockers: Vec<MinionId>,
     pub no_combat_ends: Vec<MinionId>,
@@ -328,22 +328,22 @@ pub struct ActionCtx {
     /// Disciplines whose lack adds 1 blood per entry to block attempt toll.
     pub veil_thins: Vec<&'static str>,
     pub block_toll_extra: u8,
-    /// True if acting seat's prey lost pool during this action (rules-qa 52.4).
+    /// True if acting seat's prey lost pool during this action (spec §3.7.1).
     pub prey_burned: bool,
     /// Blood-only attempt toll (allies cannot pay).
     pub block_toll_blood: u8,
     /// Combat queued by play; lost if action ends early or fails
-    /// (advanced rules 4.9.3; rules-qa 53.3, 56.1).
+    /// (advanced rules 4.9.3; ANK 20250613; LSJ 20090826).
     pub queued_combat: Option<QueuedCombat>,
     /// Queued follow-up combat with `(combat, state_to_restore)`.
     pub psyche_next: Option<(PsycheNext, ActionState)>,
     /// Minion locked when queued combat starts; skipped if ended early
     /// (LSJ 20090531).
     pub lock_at_combat: Option<MinionId>,
-    /// Pending end-of-action counter changes `(card, +1/-1)` (rules-qa 53.6).
+    /// Pending end-of-action counter changes `(card, +1/-1)`.
     pub momentum: Vec<(CardId, bool)>,
     /// Queued combat entered after effects; proceeds to after-resolution
-    /// (rules-qa 53.3).
+    /// (ANK 20250613).
     pub queued_at_resolution: Option<QueuedCombat>,
     pub put_if_bleed_successful: Vec<crate::combat::Held>,
     pub crypt_for_blood: Option<(MinionId, u8)>,
@@ -380,9 +380,9 @@ pub struct ActionCtx {
     /// (ANK 20230319).
     pub pool_if_no_block: Vec<(MinionId, usize, SeatId, crate::notes::Source)>,
     pub last_combat: Option<[MinionId; 2]>,
-    /// All pairs that fought in this action (rules-qa 122.28).
+    /// All pairs that fought in this action (spec §2.3.3).
     pub combats: Vec<[MinionId; 2]>,
-    /// Blockers burned at action end regardless of source (D33; rules-qa 74.2).
+    /// Blockers burned at action end regardless of source (D33; spec §2.5.3).
     pub doomed_blockers: Vec<MinionId>,
     /// Cards played in the last combat, once per combat (LSJ 20040617).
     pub combat_played: Vec<(MinionId, u16, crate::copies::CopyId)>,
@@ -464,7 +464,7 @@ pub struct ActionCtx {
     pub slot_pair: Option<((u8, u16), (u8, u16))>,
     pub slot_steal: Option<(u8, u16, u8)>,
     /// Combat action resolved into combat; ends to after-resolution
-    /// (rules-qa 17.3, 132.1).
+    /// (spec §3.7.5; rules-qa 132.1).
     pub resolved: bool,
     /// Bleed resolved for 1+ pool (rulebook "Bleed"; reduced to 0 is not,
     /// advanced rules §3.7.1.2).
@@ -485,11 +485,11 @@ pub struct ActionCtx {
     pub last_combat_inflicted: Vec<MinionId>,
     pub store_card_in: Option<CardId>,
     /// Acting seat's last pool paid at resolution waits for effect
-    /// (`Engine::release_held_oust`; PIB 20130627; rules-qa 45.1).
+    /// (`Engine::release_held_oust`; PIB 20130627; ANK 20220210).
     pub oust_held: bool,
 }
 
-/// Rulebook or card-granted hunt (LSJ 20050720-2; rules-qa 72.1).
+/// Rulebook or card-granted hunt (LSJ 20050720-2).
 pub fn is_hunt(kind: ActionKind, card_hunt: bool) -> bool {
     kind == ActionKind::Hunt || card_hunt
 }
@@ -499,7 +499,7 @@ impl ActionCtx {
         is_hunt(self.kind, self.card_hunt)
     }
 
-    /// Rulebook or card-granted rescue (rules-qa 124.204).
+    /// Rulebook or card-granted rescue (rules-qa 131.2).
     pub fn is_rescue(&self) -> bool {
         self.kind == ActionKind::Rescue || self.card_effects().contains(&Effect::RescueAction)
     }
@@ -557,7 +557,7 @@ impl ActionCtx {
         self.failed_attempts.contains(&(m, print))
     }
 
-    /// Live action stealth; may be negative (LSJ 20021211; rules-qa 48.1).
+    /// Live action stealth; may be negative (LSJ 20021211; spec §3.2).
     pub fn stealth(&self, st: &crate::state::GameState) -> i32 {
         let mode = match (self.card, self.source, self.ability) {
             (Some(p), _, _) => cards::lookup(p.card).and_then(|d| d.modes.get(p.mode as usize)),
@@ -602,7 +602,7 @@ impl ActionCtx {
                 .sum()
         });
         // Timed hunt stealth applies to all hunts, card-granted too
-        // (rules-qa 72.3).
+        // (LSJ 20050720-2).
         let hunts: i32 = if self.is_hunt() {
             st.seats
                 .iter()
@@ -751,7 +751,7 @@ impl ActionCtx {
     }
 
     /// Live intercept for `m`'s attempt (including joint partner); not
-    /// floored at 0 (rules-qa 48.1).
+    /// floored at 0 (spec §3.2).
     pub fn intercept_of(&self, st: &crate::state::GameState, m: MinionId) -> i32 {
         let joint = match (self.state, self.joint) {
             (ActionState::Attempt(x), Some(j)) if x == m => self.own_intercept(st, j),
@@ -897,7 +897,7 @@ impl ActionCtx {
         let against: i32 = st
             .borne(self.acting)
             .filter_map(|l| match l.modifier {
-                // Read by the card's controller (rules-qa 109.50).
+                // Read by the card's controller (LSJ 20090930).
                 cards::Modifier::YoungerInterceptAgainstBearer { n, who }
                     if (st.minions[m.index()].is_ally()
                         || st.younger_by(m, self.acting, st.cards[l.source.index()].owner))
@@ -1008,7 +1008,7 @@ impl ActionCtx {
     }
 
     /// Action requiring/making Anarch (LSJ 20080603, LSJ 20100725,
-    /// ANK 20180817, ANK 20250320; rules-qa 58.1, 62.21).
+    /// ANK 20180817, ANK 20250320; spec §3.7; rules-qa 62.21).
     pub fn requires_anarch(&self, st: &crate::state::GameState) -> bool {
         use crate::library::Label;
         if self.kind == ActionKind::BecomeAnarch {
@@ -1091,7 +1091,7 @@ impl ActionCtx {
         })
     }
 
-    /// Peeking predator's and prey's hands targets them (rules-qa 102.11).
+    /// Peeking predator's and prey's hands targets them.
     fn at_neighbor_hands(&self) -> bool {
         self.card_effects().contains(&Effect::PeekNeighborHands)
     }
@@ -1199,7 +1199,7 @@ impl ActionCtx {
     }
 
     /// Equip action (rules-digest §3.7; LSJ 20060222, ANK 20170326,
-    /// TOM 19960130; rules-qa 78.28).
+    /// TOM 19960130).
     pub fn is_equip_action(&self, st: &crate::state::GameState) -> bool {
         let effects = self.mode_effects(st);
         matches!(
@@ -1312,7 +1312,7 @@ impl ActionCtx {
 
     pub fn directed_seats(&self, st: &crate::state::GameState) -> crate::ids::SeatSet {
         // Multi-seat effects target every other living seat
-        // (rules-qa 17.2, 80.35).
+        // (spec §3.1.4; PIB 20121031).
         if self.at_every_methuselah() {
             return (0..st.seats.len())
                 .map(|i| SeatId(i as u8))
@@ -1451,7 +1451,7 @@ impl ActionCtx {
             .collect()
     }
 
-    /// Second target (action is directed at both; rules-qa 71.21).
+    /// Second target (action is directed at both; spec §3.1.4).
     pub fn second_target(&self) -> Option<MinionId> {
         second_target_of(self.card.as_ref())
     }
@@ -1579,8 +1579,7 @@ impl ActionCtx {
         }
     }
 
-    /// Whether `m` would replace a short attempt by `seat` (rules-qa 48.3,
-    /// 114.1, 114.2).
+    /// Whether `m` would replace a short attempt by `seat` (rules-qa 48.3).
     pub(crate) fn changes_blocker(
         &self,
         st: &crate::state::GameState,
@@ -1646,7 +1645,7 @@ impl ActionCtx {
     }
 
     /// Fail current attempt by effect/lock, returning impulse to actor
-    /// (rules-qa 1.2).
+    /// (spec §2.1.1).
     pub(super) fn attempt_failed(&mut self, st: &crate::state::GameState, barred: bool) {
         let ActionState::Attempt(m) = self.state else {
             return;

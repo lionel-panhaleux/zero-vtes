@@ -19,7 +19,7 @@ const fn power(requires: &'static [Requirement], effects: &'static [Effect]) -> 
 /// this imbued, you may move a conviction [1 CONVICTION] to this imbued from
 /// your hand or ash heap." Usable incapacitated (LSJ 20081016); the power
 /// locked with it (rulebook "Appendix: Imbued Rules" 3); in any
-/// Methuselah's combat (rules-qa 87.28).
+/// Methuselah's combat.
 pub static ABJURE: CardDef = CardDef {
     name: "Abjure",
     modes: &[power(

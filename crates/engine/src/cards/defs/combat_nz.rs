@@ -516,7 +516,7 @@ pub static PACK_ALPHA: CardDef = CardDef {
 /// "[ani] Strike: dodge. [ANI] As above, with 1 additional ranged strike:
 /// burn weapon." The superior version needs a weapon to burn; its
 /// additional strike burns one of the opposing minion's weapons, at any
-/// range, unless dodged (rules-qa 22.3).
+/// range, unless dodged.
 pub static VORACIOUS_VERMIN: CardDef = CardDef {
     name: "Voracious Vermin",
     modes: &[
@@ -647,14 +647,13 @@ pub static WIND_DANCE: CardDef = CardDef {
     ..CARD
 };
 
-/// "Frenzy. Only usable before range is determined. [ani] Only usable
-/// during the first round. This combat, the opposing minion cannot maneuver
-/// to close range, press to continue combat or use equipment. [ANI] This
-/// combat, combat cards cost the opposing vampire +1 blood. A vampire can
-/// play only one Terror Frenzy at superior each combat." (1 blood.) Played
-/// on the opposing minion, whom it affects (LSJ 20051113, ANK 20220409;
-/// rules-qa 28.11); the surcharge reaches cards played at the end of a
-/// round (ANK 20191221).
+/// "Frenzy. Only usable before range is determined. [ani] Only usable during
+/// the first round. This combat, the opposing minion cannot maneuver to close
+/// range, press to continue combat or use equipment. [ANI] This combat, combat
+/// cards cost the opposing vampire +1 blood. A vampire can play only one
+/// Terror Frenzy at superior each combat." (1 blood.) Played on the opposing
+/// minion, whom it affects (LSJ 20051113, ANK 20220409); the surcharge reaches
+/// cards played at the end of a round (ANK 20191221).
 pub static TERROR_FRENZY: CardDef = CardDef {
     name: "Terror Frenzy",
     modes: &[
@@ -736,7 +735,7 @@ pub static WEATHER_CONTROL: CardDef = CardDef {
 /// one Rage of Apedemak each combat. [ani] or [pot] This combat, you get +1
 /// hand size and this vampire's hand strikes inflict +1 damage. [ANI] or
 /// [POT] As above, but this vampire's hand strikes inflict +2 damage."
-/// (Path of Caine.) The excess discarded as the combat ends (rules-qa 54.8).
+/// (Path of Caine.) The excess discarded as the combat ends (spec §1.6.3).
 pub static RAGE_OF_APEDEMAK: CardDef = CardDef {
     name: "Rage of Apedemak",
     modes: &[
@@ -791,7 +790,7 @@ pub static SOULGRINDER: CardDef = CardDef {
 };
 
 /// "A vampire can have only one Wall of Filth": not played by one that has
-/// one (rules-qa 99.1).
+/// one (spec §1.1.3).
 const WALL_OF_FILTH_ONE: &[Requirement] =
     &[Requirement::ActorWithout(Holding::Named("Wall of Filth"))];
 
@@ -840,8 +839,8 @@ pub static WALL_OF_FILTH: CardDef = CardDef {
 /// inflicted on the opposing minion, they take +2 damage from this strike,
 /// and they cannot press this round. They can discard two combat cards to
 /// cancel this card as it is played." The strike chosen after it, a
-/// committed one included while it can still be used (LSJ 20080409;
-/// rules-qa 55.8); of the strike's kind (RTR 19970630); no effect on a strike
+/// committed one included while it can still be used (LSJ 20080409);
+/// of the strike's kind (RTR 19970630); no effect on a strike
 /// dealing none (RTR 19960221); canceled, its cost paid (PIB 20121031).
 pub static TARGET_VITALS: CardDef = CardDef {
     name: "Target Vitals",
@@ -1005,7 +1004,7 @@ pub static STAREDOWN: CardDef = CardDef {
 
 /// "[cel] Strike: dodge. [CEL] Strike: this vampire burns 1 blood to end
 /// combat." The blood burned as the strike is chosen, not offered without
-/// it (rules-qa 63.5).
+/// it (ANK 20200703-2).
 pub static PRETERNATURAL_EVASION: CardDef = CardDef {
     name: "Preternatural Evasion",
     modes: &[
@@ -1579,7 +1578,7 @@ pub static TYPHONIC_BEAST: CardDef = CardDef {
 /// too (rules-qa 25.2: "outferior"). [TEM]: the vampire's damage, not
 /// environmental (PIB 20120426), prevented and mended with the other
 /// pre-range damage as those effects are done (ANK 20170930), Weather
-/// Control's in the same window (rules-qa 78.32), still if the combat ends
+/// Control's in the same window, still if the combat ends
 /// early (ANK 20180104).
 pub static OUTSIDE_THE_HOURGLASS: CardDef = CardDef {
     name: "Outside the Hourglass",
@@ -1765,7 +1764,7 @@ pub static THIN_BLOOD: CardDef = CardDef {
 /// "[ven] [3 CONVICTION] Strike: strength+1 aggravated ranged damage. Even
 /// if the strike is dodged, burn any electronic equipment (e.g., IR
 /// Goggles, Laptop Computer, or Phased Motion Detector) on either
-/// combatant." The convictions its cost (rules-qa 102.1); the burn as the
+/// combatant." The convictions its cost (RTR 20111202); the burn as the
 /// strike resolves.
 pub static SMITE: CardDef = CardDef {
     name: "Smite",
@@ -2349,7 +2348,7 @@ pub static UNDEAD_PERSISTENCE: CardDef = CardDef {
 /// "Only usable before range is determined. Retainers on the opposing
 /// minion lose their abilities this combat. The opposing minion cannot
 /// maneuver to close or press to continue this combat." (Samedi.) Still
-/// retainers, damaged as such (rules-qa 49.3); not a frenzy card.
+/// retainers, damaged as such (spec §5.6); not a frenzy card.
 pub static OLID_LOA: CardDef = CardDef {
     name: "Olid Loa",
     modes: &[combat(
@@ -2764,7 +2763,7 @@ const OATH_TARGET: Option<TargetSpec> = target(
 /// put another oath counter on that vampire as a Ⓓ action. A vampire with 2
 /// oath counters from this vampire cannot block or enter combat with this
 /// vampire. A vampire can play only one Oath each round." In combat as the
-/// gain lands (Slake the Thirst's windows, rules-qa 68.2), out of it as a
+/// gain lands (Slake the Thirst's windows, LSJ 20100206-2), out of it as a
 /// reaction after the stealing action resolves; the Ⓓ action this vampire's
 /// for good, the card in the ash heap (`LastingOnActor`, rules-digest D33);
 /// its block bar `GameState::shuns`, as Reginald Moore's; no combat between
@@ -2913,7 +2912,7 @@ const SCORPIONS_TOUCH_WEAPON: ModeDef = ModeDef {
 /// during their unlock phase." (1 blood.) One card, two strikes each level
 /// (`lines`); a first strike's later opposing resolution weakened (PIB
 /// 20110830); its own hand strike, no other strike card (LSJ 20010627); a
-/// second still played, not put on (rules-qa 99.2).
+/// second still played, not put on (spec §1.1.3).
 pub static SCORPIONS_TOUCH: CardDef = CardDef {
     name: "Scorpion's Touch",
     lines: &[0, 0, 1, 1],
@@ -3114,7 +3113,7 @@ pub static TARGET_HEAD: CardDef = CardDef {
 /// use maneuvers or presses only if they require Obfuscate [obf], Blood
 /// Sorcery [tha] or Flight [FLIGHT] this action. A minion may play only one
 /// aim each strike." "Require": the card played using one (D29), Flight
-/// its trait (rules-qa 120).
+/// its trait (rulebook "Flight").
 pub static TARGET_LEG: CardDef = CardDef {
     name: "Target Leg",
     modes: &[combat(
@@ -3136,7 +3135,7 @@ pub static TARGET_LEG: CardDef = CardDef {
 /// stealth action. A minion can have only one Unholy Penance." (1 blood.)
 /// Put on after combat (RTR 19970630), at any range, not if dodged, nor if
 /// the combat continues (RTR 20020501); a second still played, not put on
-/// (rules-qa 99.2).
+/// (spec §1.1.3).
 pub static UNHOLY_PENANCE: CardDef = CardDef {
     name: "Unholy Penance",
     modes: &[
@@ -3301,7 +3300,7 @@ pub static SONG_OF_SERENITY: CardDef = CardDef {
 /// Discipline(s) required (if any)." The card played at once, the next
 /// decision, as Spiritual Guidance's (rules-qa 67.4), staying its owner's;
 /// timed by it and offered only where one is playable, as Spiritual
-/// Guidance (owner, 2026-11-17: rules-qa 122.155, 122.215); no other
+/// Guidance (owner, 2026-11-17: LSJ 20061207; rules-qa 122.215); no other
 /// restriction bypassed (LSJ 20020426).
 pub static REALITY_MIRROR: CardDef = CardDef {
     name: "Reality Mirror",
@@ -3600,8 +3599,8 @@ pub static VAMPIRIC_SPEED: CardDef = CardDef {
 /// round. During this combat, the opposing vampire cannot use maneuvers to
 /// maneuver to close range and cannot use presses to continue combat. [ABO]
 /// As above, and this vampire gets an optional maneuver this round." A
-/// frenzy card on the opposing vampire (rules-qa 28.11), lifted by
-/// Tranquility Shield (rules-qa 70.16); "the opposing vampire": not against
+/// frenzy card on the opposing vampire (LSJ 20051113), lifted by
+/// Tranquility Shield; "the opposing vampire": not against
 /// an ally (Drawing Out the Beast's wording).
 pub static WHISTLING_UP_THE_BEAST: CardDef = CardDef {
     name: "Whistling Up the Beast",
@@ -3795,14 +3794,14 @@ pub static TRACKERS_MARK: CardDef = CardDef {
     ..CARD
 };
 
-/// "Only usable before range is determined in combat with a vampire. A
-/// vampire can play only one Vitae Block each combat. [ani] This vampire
-/// gets 1 optional press this round. [obe] Put this card in play and move
-/// up to 2 blood from the opposing vampire to this card. During your unlock
-/// phase, move all the blood from this card to the opposing vampire and
-/// burn this card. [OBE] As [obe] above, but move up to 3 blood to this
-/// card." As much as the vampire has (rules-qa 55.2); the card its
-/// player's, in play on no minion; back to that vampire, in torpor too.
+/// "Only usable before range is determined in combat with a vampire. A vampire
+/// can play only one Vitae Block each combat. [ani] This vampire gets 1
+/// optional press this round. [obe] Put this card in play and move up to 2
+/// blood from the opposing vampire to this card. During your unlock phase,
+/// move all the blood from this card to the opposing vampire and burn this
+/// card. [OBE] As [obe] above, but move up to 3 blood to this card." As much
+/// as the vampire has; the card its player's, in play on no minion; back to
+/// that vampire, in torpor too.
 pub static VITAE_BLOCK: CardDef = CardDef {
     name: "Vitae Block",
     modes: &[
@@ -3852,7 +3851,7 @@ pub static VITAE_BLOCK: CardDef = CardDef {
 /// your hand instead." Read as the replacement comes due, Roll still in the
 /// ash heap; canceled, replaced at once (LSJ 20080630); held by the
 /// Meddling, still retaken then (LSJ 20100527); beside Visit from the
-/// Capuchin's replacement, its player chooses (rules-qa 106.14, ANK
+/// Capuchin's replacement, its player chooses (ANK 20200905, ANK
 /// 20200905 over LSJ 20080723).
 pub static ROLL: CardDef = CardDef {
     name: "Roll",
@@ -4639,7 +4638,7 @@ pub static UP_YOURS: CardDef = CardDef {
 /// torpor. [VIC] As above, and this vampire gains 2 blood." As Abandoning
 /// the Flesh: not against a blood hunt (LSJ 20070417), its controller's
 /// only (LSJ 19970224); a diablerie so saved unsuccessful, no blood hunt
-/// (LSJ 19970224; rules-qa 121.20).
+/// (LSJ 19970224; LSJ 20100228).
 pub static REFORM_BODY: CardDef = CardDef {
     name: "Reform Body",
     modes: &[
@@ -4705,8 +4704,8 @@ const WEAKNESS_ON: Option<TargetSpec> = target(
 /// takes one damage." (1 blood.) The card named with the strike, burned as
 /// it lands at close range if still there (Spontaneous Power counting, LSJ
 /// 20011205-2), the excess drained; [QUI]'s damage a damaging strike's,
-/// with none to burn the damage alone (as Absorb the Mind [MYT], rules-qa
-/// 113.43). Modes: [qui], [QUI], [QUI] with none to burn.
+/// with none to burn the damage alone (as Absorb the Mind [MYT],
+/// RTR 20010711). Modes: [qui], [QUI], [QUI] with none to burn.
 pub static WEAKNESS: CardDef = CardDef {
     name: "Weakness",
     lines: &[0, 1, 1],

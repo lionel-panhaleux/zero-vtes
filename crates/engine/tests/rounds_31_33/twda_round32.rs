@@ -333,8 +333,8 @@ fn gang_tactics_sets_before_an_asanbonsam_ghouls_block() {
     assert!(!ranges.is_empty() && ranges.iter().all(|r| *r == Range::Close));
 }
 
-/// Ohoyo Hopoksia standing in for a blocking Asanbonsam Ghoul (rules-qa
-/// 124.154): her combat is not the block's resulting combat: the Ghoul's
+/// Ohoyo Hopoksia standing in for a blocking Asanbonsam Ghoul
+/// (ANK 20200714): her combat is not the block's resulting combat: the Ghoul's
 /// "set the range for the first round of the resulting combat to close"
 /// and the bleeder's Gang Tactics both lapse, Ohoyo's combat determining
 /// range (owner, 2026-11-19). The Ghoul locks.
@@ -727,8 +727,8 @@ fn redcap_wilder_tolls_small_vampire_blockers() {
     placed_on(&e, "Redcap Wilder", Some(a));
 }
 
-/// Redcap Wilder, two on the acting minion: each tolls the attempt (rules-qa
-/// 69.12): a capacity 4-6 blocker burns 2 to attempt the block.
+/// Redcap Wilder, two on the acting minion: each tolls the attempt
+/// (spec §3.3.2): a capacity 4-6 blocker burns 2 to attempt the block.
 #[test]
 fn redcap_wilder_two_copies_toll_twice() {
     let mut e = game(2);
@@ -947,7 +947,7 @@ fn political_flux_sets_the_next_oust_reward() {
 }
 
 /// Political Flux, two Methuselahs ousted at once: every predator paid in that
-/// oust takes the Flux's amount (owner, rules-qa 124.173; LSJ 20010612 "Both,
+/// oust takes the Flux's amount (owner; LSJ 20010612 "Both,
 /// yes."). A Flux of 12 standing; seat 0's referendum with Scorn of Adonis,
 /// seats 1 and 3 (1 pool each) voting against, both ousted at the tally: seat 0
 /// (seat 1's predator) and seat 2 (seat 3's) gain 12 each. [LSJ 20100116] [LSJ
@@ -1016,7 +1016,7 @@ fn pit_of_contemplation_sends_a_vampire_to_its_owners_uncontrolled_region() {
 /// [LSJ 20011015] "The scarce penalty considers the apparent clan while
 /// controlled (in case of Clan Impersonation and Banishment)": seat 1's
 /// scarce vampire, its clan changed to Ventrue, banished by seat 0's
-/// Banishment, keeps the change (rules-qa 25.1: a banished vampire keeps
+/// Banishment, keeps the change (spec §5.1.1: a banished vampire keeps
 /// everything); influenced back beside seat 1's Ventrue, its toll is 3.
 #[test]
 fn a_banished_scarce_vampire_pays_its_toll_by_its_apparent_clan() {
@@ -1257,7 +1257,7 @@ fn poker_burns_when_fortitude_prevents_all_of_its_strike() {
 }
 
 /// Poker: a [for] prevention split by its preventer between the strike and
-/// other damage (rules-qa 29.3) still counts as [for]: Poker's 2 and
+/// other damage (spec §4.5.2) still counts as [for]: Poker's 2 and
 /// Murder of Crows' 1 on Z, Soak [for] prevents 2, Z's Methuselah books
 /// both to the strike — every point of the strike prevented by Fortitude
 /// cards, Poker burns; booked 1 to the strike, it stays.
@@ -1831,10 +1831,10 @@ fn ohoyo_takes_the_combat_of_a_rushed_minion() {
     }
 }
 
-/// The side staying reads its opponent-dependent bonuses live (rules-qa
-/// 124.88): independent A bears Redline ("one optional press when in
-/// combat with a Camarilla vampire") and rushes Camarilla Z; Ohoyo taking Z's
-/// place, A's press is gone; declined, A has it.
+/// The side staying reads its opponent-dependent bonuses live: independent A
+/// bears Redline ("one optional press when in combat with a Camarilla
+/// vampire") and rushes Camarilla Z; Ohoyo taking Z's place, A's press is
+/// gone; declined, A has it.
 #[test]
 fn ohoyo_swapped_in_takes_away_a_press_against_the_replaced_sect() {
     for stand_in in [true, false] {
@@ -2122,7 +2122,7 @@ fn conductor_gives_unlocked_or_acting_daughters_a_vote() {
 }
 
 /// Conductor: "While this Daughter of Cacophony is unlocked or acting" — her
-/// clan read live (rules-qa 9.1, rules-digest D31): its host turned
+/// clan read live (ANK 20180719-3, rules-digest D31): its host turned
 /// Malkavian, an unlocked Daughter gets no vote from it.
 #[test]
 fn conductor_gives_no_vote_once_its_host_is_no_daughter() {
@@ -2378,7 +2378,7 @@ fn feral_spirit_makes_a_gangrel_a_sterile_sabbat_ahrimane_while_on() {
     assert!(e.state.is_sterile(g));
 }
 
-/// Feral Spirit under a Derange (red, rules-qa Batch 124): the latest
+/// Feral Spirit under a Derange (red): the latest
 /// override applies — Malkavian while the Derange is on; moved away by its
 /// vampire's action, Ahrimane and Sabbat again (`override_without`).
 #[test]
@@ -2711,10 +2711,9 @@ fn dirty_contract_chosen_samedi_rushes_and_counts_for_open_dossier() {
 
 /// Dirty Contract's "any Samedi": Lisandro Giovanni ("You and Lisandro can
 /// play cards requiring a Samedi … as if he were of that required clan") is
-/// one for the Methuselah controlling him (rules-qa 41.2: "her
-/// Methuselah's cards"; card text addresses its controller, D11), not his
-/// owner: controlled by seat 0 though seat 1's, offered to seat 0; owned
-/// by seat 0 but seat 1's now, not.
+/// one for the Methuselah controlling him ("her Methuselah's cards"; card
+/// text addresses its controller, D11), not his owner: controlled by seat 0
+/// though seat 1's, offered to seat 0; owned by seat 0 but seat 1's now, not.
 #[test]
 fn dirty_contract_offers_lisandro_to_his_controller() {
     for controlled in [true, false] {
@@ -2846,7 +2845,7 @@ fn path_of_tears_refunds_a_scarce_salubris_toll() {
 /// Scorched Heart: "A vampire can follow only one path". A Path card is a
 /// path followed: made Sabbat (Into the Fire's "becomes Sabbat"), the
 /// Salubri bearing The Path of Tears and the True Brujah bearing the
-/// Scorched Heart are offered no Sabbat path (rules-qa 97.1's offer); a
+/// Scorched Heart are offered no Sabbat path (rules-qa 49.7's offer); a
 /// Sabbat vampire with no path is.
 #[test]
 fn path_of_tears_bars_following_a_sabbat_path() {
@@ -3207,7 +3206,7 @@ fn battle_frenzy_strikes_each_round_and_burns_in_the_press_step() {
 
 /// Battle Frenzy played after round 1's normal strikes (rules-digest D22:
 /// additional strikes come after the normal pair): its strike that round
-/// still (amber, rules-qa Batch 124), then the press step's burn.
+/// still (amber), then the press step's burn.
 #[test]
 fn battle_frenzy_after_the_normal_pair_strikes_that_round() {
     let mut e = game(2);
@@ -3286,8 +3285,8 @@ fn high_orun_burn_option_reads_the_orun_count() {
     }
 }
 
-/// Akunanse Kholo, Guruhi Kholo, Ishtarri Kholo (Osebo Kholo's text, rules-qa
-/// 77.1): "Put this card on this Laibon … to represent the unique Laibon
+/// Akunanse Kholo, Guruhi Kholo, Ishtarri Kholo (Osebo Kholo's text,
+/// spec §5.8): "Put this card on this Laibon … to represent the unique Laibon
 /// title of … Kholo (worth 2 votes). Not usable if there are any older
 /// ready untitled Laibon … Whenever this vampire is not a ready Laibon …,
 /// move this card to (one of) the oldest ready untitled Laibon …". The
@@ -3784,7 +3783,7 @@ fn bind_the_night_walker_ends_an_action_at_its_kerrie_bearer() {
     }
 }
 
-/// Bind the Night-Walker: not once a block is attempted (rules-qa 102.5's
+/// Bind the Night-Walker: not once a block is attempted (LSJ 20050114's
 /// reading; ANK 20260316): seat 1's other vampire attempts to block the
 /// Bum's Rush at the Kerrie bearer, and Bind is never offered after.
 #[test]
@@ -4043,7 +4042,7 @@ fn aversion_reduces_a_bleed_two_ways() {
 }
 
 /// Aversion [val]: "Burn X pool": X up to the whole pool, its Methuselah
-/// ousted by the last (rules-digest D3, D14; rules-qa 101.3). At 3 pool,
+/// ousted by the last (rules-digest D3, D14; spec §1.7). At 3 pool,
 /// X is offered 0 to 3; X = 3 ousts seat 1.
 #[test]
 fn aversion_burns_up_to_the_whole_pool() {
@@ -4518,7 +4517,7 @@ fn consume_the_dead_removes_a_burning_minion_instead() {
 
 /// Consume the Dead [REACTION]: a reaction, so only during an action, and
 /// never at a blood hunt's burn ("A burn from a blood hunt referendum opens
-/// no such window", advanced rules §5.4.4; rules-qa 122.1). Seat 0's
+/// no such window", advanced rules §5.4.4; LSJ 20070417). Seat 0's
 /// Vulnerability burns seat 1's torpid vampire in the master phase: seat
 /// 2's Nagaraja is never offered it. Seat 0's diablerist burned by the
 /// blood hunt it passes: never offered either.
@@ -5168,8 +5167,8 @@ fn uncontrolled_impulse_on_the_turns_first_action_only() {
 }
 
 /// Uncontrolled Impulse after a mandatory action only: a printed mandatory
-/// action is no "non-mandatory action" (advanced rules §3.9; rules-qa
-/// 32.10): A's bleed forced by Spirit Marionette [OBE] ("must bleed …
+/// action is no "non-mandatory action" (advanced rules §3.9;
+/// spec §3.9): A's bleed forced by Spirit Marionette [OBE] ("must bleed …
 /// before any other action") taken first, B's bleed is still offered it.
 #[test]
 fn uncontrolled_impulse_after_a_mandatory_action() {
@@ -5660,7 +5659,7 @@ fn phantom_speaker_chi_cancels_the_blocks_combat() {
 /// Phantom Speaker [mel]: "Not usable if the blocking minion is an older
 /// vampire. The block fails, and the action continues. The blocking minion
 /// cannot attempt to block this action again." The equal-capacity blocker
-/// is unlocked (not a successful block, rules-qa 121.85) and never offered
+/// is unlocked (not a successful block, RTR 20080808) and never offered
 /// the block again; its Methuselah's other vampire still is; declined, the
 /// bleed lands. An older blocker: never offered. [MEL]: "if this action is
 /// successful, lock the blocking minion after action resolution."

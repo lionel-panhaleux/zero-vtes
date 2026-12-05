@@ -73,7 +73,7 @@ fn unmended_damage_sends_the_blocker_to_torpor() {
     let _ = (t.b, t.y);
 }
 
-// rules-qa 1.2 — impulse-reset inside a combat step: the acting side has
+// spec §2.1.1 — impulse-reset inside a combat step: the acting side has
 // the first opportunity; after the opponent plays, the opportunity returns
 // to the acting side at the same step, and the step closes on consecutive
 // declines. Torn Signpost [POT] sets a strength of 3 (spec §4.4.1: replaces
@@ -152,7 +152,7 @@ fn dodge_voids_the_opposing_strike() {
     hand(e, 0, &["Roundhouse"]);
     hand(e, 1, &["Side Strike"]);
     blocked_bleed(e, t.a, z);
-    // No additional strike before strikes (rules-qa 47.2): Side Strike is
+    // No additional strike before strikes (spec §4.3.5): Side Strike is
     // Z's dodge only.
     pick(e, play(0, 1, t.a));
     pick(e, play(0, 0, z));
@@ -160,7 +160,7 @@ fn dodge_voids_the_opposing_strike() {
     assert_eq!((blood(e, t.a), blood(e, z)), (4, 4));
 }
 
-// Hidden Strength: X is the blood cost, chosen at play (rules-qa 3.5), up
+// Hidden Strength: X is the blood cost, chosen at play (spec §3.1.1), up
 // to the vampire's blood and possibly more than needed; prevents X+1. The
 // card is not offered with no damage to prevent (the prevention window is
 // elided for the undamaged side).
@@ -208,7 +208,7 @@ fn soak_cannot_prevent_aggravated_damage() {
 // Rulebook "Additional Strikes": one limited source per round — after
 // Blur [CEL] (2 additional strikes) Side Strike [CEL] is no longer
 // offered; the extra pairs are the striker's alone. Additional strike
-// cards only once the first pair is over (rules-qa 47.2): nothing before
+// cards only once the first pair is over (spec §4.3.5): nothing before
 // strikes, nor before the first pair resolves.
 #[test]
 fn additional_strikes_limited_once_per_round() {
@@ -236,7 +236,7 @@ fn additional_strikes_limited_once_per_round() {
     assert_eq!((blood(e, t.b), blood(e, t.x)), (4 - 1 - 1, 4 - 3));
 }
 
-// One additional-strike card at a time (rules-qa 48.2): after Pursuit
+// One additional-strike card at a time (spec §4.3.5): after Pursuit
 // [CEL], Quickness is not offered until Pursuit's pair has resolved; then
 // a new additional-strike window offers Quickness [CEL] (not against the
 // limit), its [cel] mode masked (one limited source a round).
@@ -324,7 +324,7 @@ fn would_end_replacement_loses_the_after_combat_rider() {
     assert_eq!(e.last_outcome, Some(Outcome::Blocked));
 }
 
-// rules-qa 3.4 — continuation keeps the declines: on a hunt (undirected,
+// spec §3.6.1 — continuation keeps the declines: on a hunt (undirected,
 // +1 stealth) the prey declines and the predator blocks with intercept;
 // after Form of Mist [PRO] the action continues with +1 stealth, the prey
 // gets no new attempt although it could now reach the stealth, and the
@@ -335,7 +335,7 @@ fn continuation_keeps_declines() {
     let mut e = Engine::bare(3);
     let p = e.add_minion(SeatId(0), find_card("Crystal Lynn"), 4, false);
     let x = e.add_minion(SeatId(1), find_card("Ángel Guerrero"), 4, false);
-    // A minion plays the same reaction once in an action (rules-qa 46.1):
+    // A minion plays the same reaction once in an action (ANK 20190104):
     // two cards for each. Z has Animalism and Auspex.
     let z = e.add_minion(SeatId(2), find_card("Clara Hjortshøj"), 4, false);
     e.state.turn = 4;
@@ -504,7 +504,7 @@ fn blocked_leave_torpor_blocker_may_diablerise() {
     assert!(!e.state.minions[tor.index()].in_play);
     assert_eq!(blood(e, z), 6.min(e.state.capacity_of(z).unwrap()));
     // The blood hunt rotation starts at the diablerist's controller; the
-    // hunt is inside the action (rules-qa 5.8), which ends blocked after it.
+    // hunt is inside the action (rules-qa 88.4), which ends blocked after it.
     expect(e, SeatId(1), WindowLabel::BloodHuntPolling);
     assert_eq!(e.last_outcome, None);
     while request(e).window == WindowLabel::BloodHuntPolling {

@@ -168,7 +168,7 @@ fn masquerade_endangered_needs_a_hunt_that_gained_blood() {
 }
 
 /// Rötschreck played by seat 1 on seat 0's acting vampire `a`, facing seat
-/// 1's aggravated strike (LSJ 20080821, rules-qa 94.1): "during this
+/// 1's aggravated strike (LSJ 20080821, RTR 19980623): "during this
 /// vampire's next unlock phase, burn this card": still on `a` after seat
 /// 1's unlock phase, burned in seat 0's (a fix: it burned in its player's).
 #[test]
@@ -412,7 +412,7 @@ fn path_of_evil_revelations_unlocks_infernals_for_a_pool() {
     assert!(!req.options.contains(&use_at(path, 0, None, Target::None)));
 }
 
-/// Path of Evil Revelations and The Textbook Damnation (rules-qa 125.207;
+/// Path of Evil Revelations and The Textbook Damnation (LSJ 20101230;
 /// LSJ 20100421: "Methuselah chooses Path. Untap all infernals. Now
 /// Textbook's effect is no longer available"): the Textbook's vampire
 /// (infernal by it) locked as the master phase begins, the Path's unlock
@@ -529,8 +529,8 @@ fn powerbase_berlin_two_actions_are_not_cross_restrictive() {
 }
 
 /// Powerbase: Berlin's steal not offered to a Methuselah who controls
-/// another Berlin: no voluntary self-contest (rules-qa 121.119, "as every
-/// 'take this card' ability"; 90.4). Seat 0 with its own Berlin: seat 1's
+/// another Berlin: no voluntary self-contest (ANK 20220116, "as every
+/// 'take this card' ability"; spec §6.3). Seat 0 with its own Berlin: seat 1's
 /// not offered; without it, offered.
 #[test]
 fn powerbase_berlin_is_not_stolen_into_a_self_contest() {
@@ -1536,7 +1536,7 @@ fn treachery_superior_burns_every_other_methuselah_in_favor() {
     assert_eq!(pool(&e), vec![10 + 2 - 1, 10, 10 - 1]);
 }
 
-/// Treachery [PRE]'s own player in favor (rules-qa 126.189: "any other
+/// Treachery [PRE]'s own player in favor ("any other
 /// Methuselahs" is other than the caller's controller): seat 1, which
 /// played it, casts its primogen's vote in favor and burns 1 pool too.
 #[test]
@@ -2282,8 +2282,8 @@ fn grenade_hurts_its_bearer_at_close_range_and_burns() {
     assert!(ash_has(&e, 0, "Grenade"));
 }
 
-/// Grenade dodged: the strike resolves without effect on the dodger (rules-qa
-/// 122.214), what it does to its own striker still happens: the bearer's 1
+/// Grenade dodged: the strike resolves without effect on the dodger
+/// (spec §4.6.2), what it does to its own striker still happens: the bearer's 1
 /// at close range, burned after use. X untouched.
 #[test]
 fn grenade_dodged_still_burns_and_hurts_its_bearer() {
@@ -3044,7 +3044,7 @@ fn bindusara_puts_a_library_in_play_paying_its_cost() {
 }
 
 /// Elder Library through Bindusara: 1 pool, its +1 hand size on; with one in
-/// play already, not offered (rules-qa 7.1); at 1 pool, Arcane Library
+/// play already, not offered (spec §1.13); at 1 pool, Arcane Library
 /// (2) not offered.
 #[test]
 fn bindusaras_elder_library_widens_the_hand() {
@@ -3192,11 +3192,11 @@ fn damaskenos_becoming_malkavian_justicar_burns_two_from_each_ready_ministry() {
 }
 
 /// Damaskenos "becomes" a title holder as the title becomes effective
-/// (rules-qa 126.61, 126.8; 76.3, rules-digest §3.15): a title gained
-/// contested makes no holder: seat 1's vampire claims the Malkavian Justicar
-/// title; Damaskenos's is contested, nothing burned; the rival yields in its
-/// unlock phase: Damaskenos becomes the justicar, each ready Ministry −2.
-/// (Cairo by the same rule: `HostGainsTitle` fires as the contest resolves.)
+/// (rules-qa 3.1, rules-digest §3.15): a title gained contested makes no
+/// holder: seat 1's vampire claims the Malkavian Justicar title; Damaskenos's
+/// is contested, nothing burned; the rival yields in its unlock phase:
+/// Damaskenos becomes the justicar, each ready Ministry −2. (Cairo by the same
+/// rule: `HostGainsTitle` fires as the contest resolves.)
 #[test]
 fn damaskenos_burns_the_ministry_only_once_he_holds_the_title() {
     let (mut e, d, [own, m1, _]) = damaskenos_table();
@@ -3356,7 +3356,7 @@ fn dominique_burns_palatial_estate_under_therbold_for_one() {
 
 /// Bulscu with Therbold Realty in another Methuselah's play: "costing 3 or
 /// less" reads the location's standing reduction (LSJ 20091124): Club Zombie
-/// (4, now 3) offered — a fix (rules-qa 116.102 read the printed cost).
+/// (4, now 3) offered — a fix (RTR 19941109 read the printed cost).
 #[test]
 fn bulscu_reads_therbold_realtys_reduction_of_a_location() {
     for therbold in [false, true] {

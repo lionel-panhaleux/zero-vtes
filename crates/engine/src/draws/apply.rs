@@ -294,7 +294,7 @@ impl Engine {
 
     /// Burn linked copies when one leaves ready across any chain (LSJ
     /// 20050117); if several leave together, controller keeps one
-    /// (`Interrupt::DualFormKept`, LSJ 20050805; rules-qa 96.1).
+    /// (`Interrupt::DualFormKept`, LSJ 20050805; spec §2.4.2).
     fn burn_dual_forms(&mut self, ms: &[crate::ids::MinionId]) {
         let mut handled: Vec<crate::ids::MinionId> = Vec::new();
         for &m in ms {
@@ -434,7 +434,7 @@ impl Engine {
     }
 
     /// Transfer control of a location; if borne by a minion, move it to a
-    /// new controller's minion or burn it (RTR 19960112; rules-qa 39.4, 88.9).
+    /// new controller's minion or burn it (RTR 19960112).
     pub(crate) fn give_location(&mut self, card: CardId, seat: SeatId) {
         self.give_card_control(card, seat);
         if self.state.cards[card.index()].host.is_none() {
@@ -461,7 +461,7 @@ impl Engine {
             self.enter_card_contest(m);
         }
         let def = cards::lookup(self.state.cards[card.index()].card);
-        // Clear target chosen by old controller's ability (rules-qa 77.16).
+        // Clear target chosen by old controller's ability.
         if def.is_some_and(|d| {
             d.abilities
                 .iter()
@@ -521,7 +521,7 @@ impl Engine {
     }
 
     /// Burn uncontrolled vampire `i` to owner's ash heap (not burned from
-    /// play, rules-qa 113.52), returning counters and banished cards.
+    /// play, ANK 20210813), returning counters and banished cards.
     pub(crate) fn burn_uncontrolled(&mut self, seat: SeatId, i: usize) {
         let slot = self.burn_slot(seat, i);
         let mut owner = seat;
@@ -1450,8 +1450,8 @@ impl Engine {
             (Interrupt::MastersFromHand { .. }, Choice::Pass) => {
                 self.interrupts.remove(0);
             }
-            // Played by effect, not normal fashion: no cost/reqs (rules-qa
-            // 119.1).
+            // Played by effect, not normal fashion: no cost/reqs
+            // (spec §1.8.2).
             (
                 Interrupt::MastersFromHand { seat, minion, left },
                 Choice::TakeFrom {
@@ -1570,7 +1570,7 @@ impl Engine {
                         self.state.cards[by.index()].chosen_card =
                             crate::state::SparseOption(Some(id));
                     }
-                    // Store search holding nothing is burned (rules-qa 11.3).
+                    // Store search holding nothing is burned.
                     if cards::searches_store(card) && self.state.cards[id.index()].stored.is_empty()
                     {
                         self.burn_card_in_play(id);
@@ -2185,7 +2185,7 @@ impl Engine {
                 let seat = &mut self.state.seats[s.index()];
                 let (card, copy) = seat.hand.take(i as usize);
                 // Under the cards moved before it: the last one chosen is
-                // the bottom card (rules-qa 9.5); on top, the top card.
+                // the bottom card; on top, the top card.
                 if top {
                     seat.library.put(card, copy);
                 } else {

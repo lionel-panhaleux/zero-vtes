@@ -23,7 +23,7 @@ pub enum Effect {
     /// (LSJ 20050720-2).
     HuntAction,
     /// Action counts as a rescue for all rescue readers (owner,
-    /// rules-qa 124.204).
+    /// rules-qa 131.2).
     RescueAction,
     /// Leave rider: torpored vampire of capacity <= n gets 1 hostage counter.
     HostageOnTorpor(u8),
@@ -87,7 +87,7 @@ pub enum Effect {
     /// Move n blood from target minion onto this card.
     BloodToCard(u8),
     /// Move all counters on this card to uncontrolled target, over capacity too
-    /// (rules-qa 28.3).
+    /// (spec §5.1.1).
     CountersToUncontrolledTarget,
     /// Granted action stealth for titled acting vampire, read live.
     StealthForTitled(i8),
@@ -136,7 +136,7 @@ pub enum Effect {
     /// press only to continue.
     FrenzyRound,
     /// Card becomes vampire of `sect` or sire's (rulebook "Sect";
-    /// rules-qa 32.6), `master_search` if actor meets it, `blood_from_sire`.
+    /// spec §5.9), `master_search` if actor meets it, `blood_from_sire`.
     BecomesVampire {
         sect: Option<Sect>,
         /// Printed clan, sire's clan, or none.
@@ -272,7 +272,7 @@ pub enum Effect {
     /// On successful bleed, may burn a prey ally costing <= bleed amount.
     BurnPreyAllyUpToBleed,
     /// Burn half blood (rounded down) on `Terms::PreySlot` if still there
-    /// (rules-qa 130.1).
+    /// (LSJ 20040728).
     BurnHalfPreySlot,
     /// Host burns n blood (`to_card`: onto card, vampire) or burns this card.
     HostBurnsBloodOrBurnSelf {
@@ -307,10 +307,10 @@ pub enum Effect {
     /// Enters play locked regardless of how equipped (LSJ 20100119).
     EntersLocked,
     /// Granted action pool cost at resolution; unpayable, it fizzles
-    /// (rules-qa 3.6).
+    /// (ANK 20210124).
     PayPool(u8),
     /// Controller of hook's minion burns n pool at once where it happened
-    /// (rules-qa 6.4).
+    /// (spec §2.1.3).
     TheirControllerBurnsPool(u8),
     SpendMasterPhaseAction,
     /// Host fetches a matching card from library or ash
@@ -324,7 +324,7 @@ pub enum Effect {
     AshCardToLibraryBottom,
     AddCounter(u8),
     /// Add n counters only if holding a face-down vampire (empty is a legal
-    /// no-op, rules-qa 128.70).
+    /// no-op, LSJ 20020413).
     AddCounterIfHeldVampire(u8),
     /// Burn this card once it holds n counters, checked at resolution.
     BurnSelfAtCounters(u8),
@@ -451,7 +451,7 @@ pub enum Effect {
     /// Reduce bleed against user by its amount at resolution (to 0).
     ReduceBleedToZero,
     /// Unlock minion; action ends unsuccessfully (not again this turn); also
-    /// before unblocked combat (rules-qa 55.7).
+    /// before unblocked combat (ANK 20200702).
     EndBlockedAction,
     /// Next X own actions this turn get +1 stealth, X blood burned from actor.
     StealthForNextActions,
@@ -475,7 +475,7 @@ pub enum Effect {
     /// another minion.
     MayMoveOffBurnedBearer,
     /// Moves onto striker as strike resolves, even out of range/dodged, not if
-    /// combat ends first (ANK 20200203-1; rules-qa 76.10).
+    /// combat ends first (ANK 20200203-1).
     PutOnSelfAsStrikeResolves,
     /// Weapon burned once its strike resolves.
     BurnAfterStrike,
@@ -613,7 +613,7 @@ pub enum Effect {
     /// as from hand, then removed from game.
     BearerAimStore,
     /// Marker: matching bearer plays stored cards as from hand; burned when
-    /// empty (rules-qa 9.1).
+    /// empty (ANK 20180719-3).
     BearerStore(Bearer),
     /// Marker: counters clear on moving to another minion (`set_host`).
     CountersClearOnNewBearer,
@@ -643,7 +643,7 @@ pub enum Effect {
     /// Inflict n damage on acting minion at once from ability.
     DamageActingNow(u8),
     /// Granted action blood cost paid at resolution; unpayable, it fizzles
-    /// (rules-qa 3.6).
+    /// (ANK 20210124).
     PayBlood(u8),
     /// Granted action blood cost of 1 per counter on card, as `PayBlood`.
     PayBloodPerCounter,
@@ -656,7 +656,7 @@ pub enum Effect {
     HostBloodToPool(u8),
     PoolToHostBlood(u8),
     /// Target gains n hunting-ground blood; counts as fed this turn either way
-    /// (rules-qa 6.5).
+    /// (spec §3.7.2).
     HuntingGroundBlood(u8),
     /// 1 blood to two oldest ready own vampires not yet fed by a hunting
     /// ground this turn.
@@ -759,8 +759,8 @@ pub enum Effect {
     /// Strike rider: undodgeable; dodge may be played to no effect
     /// (LSJ 20030902-2).
     UndodgeableStrike,
-    /// On damage strike reaching, n damage to opposing retainers through dodge
-    /// (rules-qa 126.12); `own` hits striker's too.
+    /// On damage strike reaching, n damage to opposing retainers through dodge;
+    /// `own` hits striker's too.
     RetainerDamageWithStrike {
         n: u8,
         aggravated: bool,
@@ -793,7 +793,7 @@ pub enum Effect {
     DiablerizeOnHit,
     BurnOpposingAllyOnHit,
     /// Strike rider: held until hit, else discarded; `only_one` bars duplicate
-    /// on minion (rules-qa 99.2).
+    /// on minion (spec §1.1.3).
     PutOnOpponentOnHit {
         counters: u8,
         only_one: bool,
@@ -877,7 +877,7 @@ pub enum Effect {
     BlockTollBlood(u8),
     LockAttempting,
     /// Queue combat with attempting blocker after block, or after resolution if
-    /// `after_resolution` (ANK 20250614; rules-qa 53.3).
+    /// `after_resolution` (ANK 20250614; ANK 20250613).
     QueueCombatWithAttempting {
         after_resolution: bool,
     },
@@ -966,8 +966,7 @@ pub enum Effect {
     PreyBurnsPoolPerTorpor,
     /// Put on opposing minion while user keeps control.
     PutOnOpposingKeepControl,
-    /// Burn granting card on declare (not a cost; costs paid at resolution,
-    /// rules-qa 54.4).
+    /// Burn granting card on declare (not a cost; costs paid at resolution).
     BurnSourceOnDeclare,
     /// Once this round, burn n blood for 1 maneuver to close range.
     CloseManeuverForBlood(u8),
@@ -986,12 +985,12 @@ pub enum Effect {
     HandStrikeBonusPerHeld(Holding),
     HandSizeThisCombat(u8),
     /// Chosen Sabbat vampire fights actor before referendum, which proceeds
-    /// only if actor stays ready (rules-qa 54.1).
+    /// only if actor stays ready (LSJ 20080201).
     YawpCourtCombat,
     /// Put combat card on vampire at resolution, usable for rest of combat.
     PutOnActorNow,
     /// Aim: if strike deals damage, +n of its kind; `no_press` bars opposing
-    /// press this round (rules-qa 55.1).
+    /// press this round (RTR 19970630).
     AimExtraDamage {
         n: u8,
         no_press: bool,
@@ -1015,7 +1014,7 @@ pub enum Effect {
     /// Remove named ash ally from game for n life to target zombie ally.
     EatAshAllyToTarget(u8),
     /// Remove acting ally from game at resolution to burn target ally or
-    /// retainer (rules-qa 55.4).
+    /// retainer (spec §1.7).
     RemoveActorToBurnTarget,
     /// Cap pool burned by this bleed at n; bleed amount itself unchanged.
     BleedPoolCap(u8),
@@ -1062,7 +1061,7 @@ pub enum Effect {
     ContinueAfterResolution,
     UnlockForBloodIfSuccessful(u8),
     /// Unlock rider: host burns n blood (all or nothing) or burns, else card
-    /// moves to another justicar/IC or burns (rules-qa 49.4).
+    /// moves to another justicar/IC or burns (ANK 20210109).
     HostBurnsBloodOrBurnedThenMoves(u8),
     /// Unlock rider: host burns n blood or is burned (controller's choice;
     /// burns if fewer).
@@ -1103,7 +1102,7 @@ pub enum Effect {
     /// Move named ash vampire to own uncontrolled region if still there.
     AshVampireToUncontrolled,
     /// Put named ash ally in play locked, inferior/free (LSJ 20100204;
-    /// rules-qa 41.6).
+    /// spec §3.1.1).
     AllyFromAshLocked(&'static [CardFilter]),
     /// Remove ash ally named at play (`PlayCtx::ash`) for n blood (and unlock).
     EatAshAlly {
@@ -1166,7 +1165,7 @@ pub enum Effect {
     },
     /// Enter with 1 counter per own Anarch; no burn at 0.
     EnterWithCountersPerOwnAnarch,
-    /// Store picked hand cards face up out of play, replaced (rules-qa 37.1).
+    /// Store picked hand cards face up out of play, replaced (spec §1.9.1).
     StorePickedFromHand,
     /// Card remembers uncontrolled target (`CardInPlay::chosen_crypt`).
     ChooseUncontrolledTarget,
@@ -1204,7 +1203,7 @@ pub enum Effect {
     /// Discard copy of stored card from hand, replaced.
     DiscardStoredCopy,
     /// Move `least`..=`max` actor blood to counters at resolution; burns at
-    /// `burn_at` (rules-qa 111.13; `Interrupt::BloodToCardUpTo`).
+    /// `burn_at` (`Interrupt::BloodToCardUpTo`).
     ActorBloodToSourceCardUpTo {
         least: u8,
         max: u8,
@@ -1268,7 +1267,7 @@ pub enum Effect {
     /// On success, target unlocks and acting seat steals it until end of turn.
     UnlockAndControlTargetUntilEndOfTurn,
     /// Look at random prey hand card; prey discards if matching `discard_if`,
-    /// replaced (rules-qa 71.8).
+    /// replaced.
     LookAtRandomPreyHandCard {
         discard_if: Option<CardFilter>,
     },
@@ -1702,7 +1701,7 @@ pub enum Effect {
     /// or continued (RTR 20020501).
     StunAfterCombatIfClose,
     /// After combat (`close_only`, undodged), burn `blood` to attach (`lock`,
-    /// `only_one`; RTR 20041202, ANK 20180420-1, rules-qa 99.2).
+    /// `only_one`; RTR 20041202, ANK 20180420-1, spec §1.1.3).
     PutOnOpponentAfterCombat {
         blood: u8,
         lock: bool,
@@ -1714,8 +1713,7 @@ pub enum Effect {
     SetRange(crate::combat::Range),
     /// Pending normal damage of opposing strike is removed, not prevented.
     ImmuneStrikeNonAggravated,
-    /// Pending normal damage of non-strike sources removed as one effect
-    /// (rules-qa 38.3).
+    /// Pending normal damage of non-strike sources removed as one effect.
     ImmuneEffectNonAggravated,
     /// Host's initial strike this round must be this card's (one per round;
     /// rulebook "Determine Range").
@@ -1755,7 +1753,7 @@ pub enum Effect {
     /// dodged, stays (ANK 20220923).
     BecomesOnOpponent,
     /// Once per combat, prevent up to n gun strike damage, 1 point per use,
-    /// rest kept (rules-qa 10.3).
+    /// rest kept (ANK 20200318).
     PreventGunStrikeAllowance(u8),
     PreventNonGun(u8),
     /// Cost: discard n random cards from hand, replaced.
@@ -1763,7 +1761,7 @@ pub enum Effect {
     /// Actor gets +n strength added each round this combat.
     StrengthThisCombat(u8),
     /// Weapon rider on strike choice: 1 optional continue press/combat, kept if
-    /// dodged/unresolved (rules-qa 10.4).
+    /// dodged/unresolved (spec §4.8).
     ContinuePressEachCombat,
     /// On success, equip matching library equipment as normal (spec §1.14.1).
     SearchEquip(&'static [CardFilter]),
@@ -2051,7 +2049,7 @@ pub enum Effect {
     TakeControlOfTargetUntilUnlock,
     /// Steal target until end of turn (`takes_control`).
     TakeControlOfTargetUntilEndOfTurn,
-    /// Actor may bleed once more this turn past cap (rules-qa 1.4).
+    /// Actor may bleed once more this turn past cap (spec §3.5.2).
     MayBleedAgainThisTurn,
     /// Ally immune to all non-aggravated damage, even unpreventable or out of
     /// combat (LSJ 20010627).
@@ -2092,7 +2090,7 @@ pub enum Effect {
     /// if waiting.
     EndTargetCardHold,
     BurnTargetCard,
-    /// Steal up to n blood from target, chosen at resolution (rules-qa 62.4;
+    /// Steal up to n blood from target, chosen at resolution (spec §1.1.1;
     /// `Interrupt::StealUpTo`).
     StealBloodUpTo(u8),
     /// On success, move up to n blood from target to acting vampire (rulebook
@@ -2115,10 +2113,10 @@ pub enum Effect {
     RearrangeEquipment,
     RecruiterUnlocksAtEndOfTurn,
     /// Move up to n top library cards out of play onto this card
-    /// (rules-qa 11.2).
+    /// (rules-qa 6.6).
     StoreTopCards(u8),
     /// Fetch <= n matching cards onto card, shuffle, contest (spec §1.13.2;
-    /// before equip contest, ANK 20221028); none, burn (rules-qa 11.3, 12.4).
+    /// before equip contest, ANK 20221028); none, burn (spec §1.9.1).
     SearchStore {
         n: u8,
         filter: CardFilter,
@@ -2126,8 +2124,8 @@ pub enum Effect {
     },
     /// Draw-alternative rider: burn card when its last stored card is drawn.
     BurnSelfWithoutStored,
-    /// Draw up to X (capped by library) without discarding, then bottom as many
-    /// (rules-qa 9.5, 11.1).
+    /// Draw up to X (capped by library) without discarding, then bottom as
+    /// many.
     DrawThenBottom,
     // Referendum effects (`referendum`).
     /// Political action card's referendum (with `DeclareAction`).
@@ -2135,7 +2133,7 @@ pub enum Effect {
     AddVotes(u8),
     /// Each matching own vampire gets the grant's votes in this referendum.
     GrantVotes(VoteGrant),
-    /// As `GrantVotes`, for every Methuselah's vampires (rules-qa 69.2).
+    /// As `GrantVotes`, for every Methuselah's vampires.
     GrantVotesAll(VoteGrant),
     /// Next referendum called by own vampire this turn passes automatically.
     NextReferendumPasses,
@@ -2199,7 +2197,7 @@ pub enum Effect {
     },
     BurnHostMinion,
     /// Save vampire from blood hunt burn (`crate::control`); `cancels` cancels
-    /// hunt so fail/cancel riders fire (rules-qa 116.87).
+    /// hunt so fail/cancel riders fire (LSJ 20100129).
     SaveFromHuntBurn {
         cancels: bool,
     },
@@ -2285,7 +2283,7 @@ pub enum Effect {
     /// Prevent all pending damage from opposing strike on own minion.
     PreventStrikeDamage,
     /// Prevent up to `n` pending opposing strike damage (`aggravated` too);
-    /// strike damage is single-kind (rules-qa 4.2).
+    /// strike damage is single-kind (spec §4.5.2).
     PreventStrike {
         n: u8,
         aggravated: bool,
@@ -2363,7 +2361,7 @@ pub enum Effect {
     /// Picked minions cannot block or play reaction cards this action.
     PicksCannotBlockOrReact,
     /// Without Discipline, burn 1 blood to attempt block (allies barred); each
-    /// copy own (LSJ 20031121-2; rules-qa 69.12).
+    /// copy own (LSJ 20031121-2; spec §3.3.2).
     VeilThins(&'static str),
     /// Minions whose block attempts failed lock before resolution.
     LockFailedBlockers,
@@ -2423,7 +2421,7 @@ pub enum Effect {
         burn: u8,
     },
     /// Discard named card from hand at resolution; none left, action fizzles
-    /// (rules-qa 59.1).
+    /// (spec §3.1.1).
     DiscardNamedFromHand(&'static str),
     /// n unpreventable damage on target and second pick.
     DamageTargets(u8),
@@ -2538,7 +2536,7 @@ pub enum Effect {
     /// (LSJ 20100421).
     MaySecondCopyFromHandOrAsh,
     /// Pick 0..=n at resolution (`Interrupt::DrawUpTo`), draw, then discard
-    /// down (rules-qa 11.1, 130.2).
+    /// down (rules-qa 17.4).
     DrawUpToThenDiscardDown(u8),
     /// On entry, bind unbound own location (`Interrupt::BindLocation`), or
     /// remove from game (LSJ 20091216); lost if location lost.
@@ -2636,7 +2634,7 @@ pub enum Effect {
     /// Optional press this round for side favored by round's strike damage.
     RoundPressByDamage(DamagePress),
     /// Actor's initial strike this round is `StrikeKind`, no maneuver (aims
-    /// stay, rules-qa 55.8).
+    /// stay, LSJ 20080409).
     CommitInitialStrike(StrikeKind),
     OpposingInitialFirstStrike,
     AlliesCannotBlockUnless(crate::library::Label),
@@ -2918,7 +2916,7 @@ pub enum Effect {
     /// card played; advanced rules §1.8).
     UsesStoredCard,
     /// Vampires casting against burn n blood at tally, not a cost
-    /// (rules-qa 49.2).
+    /// (spec §3.7.6).
     TallyBloodAgainst(u8),
     /// Change target's votes/ballots to this side (or restrict future ones,
     /// never compel; RTR 19991001, advanced rules §3.7.6.3).
@@ -2952,7 +2950,7 @@ pub enum Effect {
     /// fire (LSJ 20021010; `BurnWait`).
     RemoveActorFromGame,
     /// Actor's side cannot use equipment or its Disciplines this combat
-    /// (rules-qa 76.16).
+    /// (RTR 20010711).
     NoEquipmentThisCombat,
     /// Copy of this unique card that would contest it burns instead
     /// (LSJ 2006-10-16; `enter_library_contest`).
@@ -3022,7 +3020,7 @@ pub enum Effect {
     /// (non-gun first).
     AggravatedToNormal(u8),
     /// `Terms::Discard` moves onto vampire face down (`Minion::stored`),
-    /// replaced; only it plays it (rules-qa 37.1).
+    /// replaced; only it plays it (spec §1.9.1).
     StorePickedOnHost,
     /// Blocks rider: `BlockRider` for blocking host after acting side's
     /// (PIB 20120214).
@@ -3037,7 +3035,7 @@ pub enum Effect {
     /// Marker: votes/ballots in favor by vampires with these titles ignored.
     FavorIgnoredFromTitled(&'static [TitleClass]),
     /// Weapon rider: burns after strike if all damage prevented by cards
-    /// requiring this Discipline (rules-qa 38.4).
+    /// requiring this Discipline (spec §1.12.2).
     BurnIfAllPreventedByCardsRequiring(&'static str),
     /// Employ marker: if blocked, retainer attaches to acting minion now for
     /// free (LSJ 20090601).
@@ -3062,14 +3060,14 @@ pub enum Effect {
         favor: bool,
     },
     /// Move `all` (or 1) counters to target as blood; counts as hunting ground
-    /// fed either way (rules-qa 6.5).
+    /// fed either way (spec §3.7.2).
     CountersToTargetBloodFed {
         all: bool,
     },
     /// Add 1 counter if fewer than n, else nothing.
     AddCounterBelow(u8),
     BurnPreyLibraryTop(u8),
-    /// Target burns up to n blood, chosen at resolution (rules-qa 62.4;
+    /// Target burns up to n blood, chosen at resolution (spec §1.1.1;
     /// `Interrupt::BurnBloodUpTo`).
     TargetBurnsBloodUpTo(u8),
     /// Target has this clan and sect while attached (latest override wins;
@@ -3183,7 +3181,7 @@ pub enum Effect {
     JoinAsSecond,
     UnlockTargetHostAtDiscard,
     /// Marker: burns during controller's influence phase as an ordered due
-    /// (rules-qa 28.9).
+    /// (spec §1.1.2).
     BurnAtInfluence,
     HostBloodToCapacity,
     /// After successful hunt, attach card and its mode's layers to actor.
@@ -3285,8 +3283,7 @@ pub enum Effect {
     HandHitsSendDownThisRound {
         burn_blood: u8,
     },
-    /// Minion attempting to block at resolution may cancel its attempt
-    /// (rules-qa 121.66).
+    /// Minion attempting to block at resolution may cancel its attempt.
     AttemptingMayCancel,
     /// n preventable environmental damage on opponent as each press step begins
     /// (RTR 19970630, LSJ 20010312).
@@ -3340,7 +3337,7 @@ pub enum Effect {
         strength_at_life: (u8, i8),
     },
     /// Calling vampire (still in play) burns n blood if referendum is held and
-    /// fails (rules-qa 43.1).
+    /// fails (LSJ 20100129).
     CallerBurnsBloodIfReferendumFails(u8),
     BurnPoolPerCounter,
     /// Chosen minion's controller casts n votes per Red List minion in play
@@ -3354,7 +3351,7 @@ pub enum Effect {
     /// Opponent cannot play cards requiring these Disciplines this combat
     /// (rules-digest D29).
     OpposingBarredDisciplines(&'static [&'static str]),
-    /// Opposing werewolf ally (rules-qa 124.4) at resolution gets -n
+    /// Opposing werewolf ally (LSJ 20001114) at resolution gets -n
     /// strength this combat.
     OpposingWerewolfStrengthMinus(u8),
     /// Fetch master Discipline card from library (or ash unless `library_only`)
@@ -3364,10 +3361,10 @@ pub enum Effect {
         library_only: bool,
     },
     OwnReadyOfClanBloodToUncontrolledTarget(&'static str),
-    /// Player discards whole hand, each card replaced (rules-qa 122.40).
+    /// Player discards whole hand, each card replaced.
     DiscardOwnHandReplaced,
     /// Rider: host vampire gains n hunting-ground blood unless fed this turn
-    /// (rules-qa 6.5).
+    /// (spec §3.7.2).
     HostHuntingGroundBlood(u8),
     /// Burn own locations one at a time for +1 pool each
     /// (`Interrupt::BurnLocationsForPool`).
@@ -3479,13 +3476,13 @@ pub enum Effect {
     /// target uncontrolled slot.
     UncontrolledSourceBloodToTarget(u8),
     UncontrolledTargetToReadyIfFull,
-    /// Rider: each Methuselah burns n pool simultaneously (rules-qa 118.2).
+    /// Rider: each Methuselah burns n pool simultaneously (LSJ 20090208-2).
     EachMethuselahBurnsPool(u8),
     /// Steal host permanently, moved to ready region out of torpor
     /// (`ControlTerm::ForGoodToReady`).
     StealHostToReady,
     /// As `PutOnActor` after play; second copy stays played to ash as a legal
-    /// no-op (rules-qa 99.2).
+    /// no-op (spec §1.1.3).
     PutOnActorOnlyOne,
     /// If prey has ready vampire below capacity, n bank blood to one
     /// (controller's pick) and to host (`GainBlood`).
@@ -3648,12 +3645,11 @@ pub enum Effect {
     /// Host burns blood/pool cost of played card as as-played window takes use.
     HostBurnBloodPlayedCost,
     /// Move X counters (terms) onto uncontrolled target, over capacity too
-    /// (rules-qa 28.3).
+    /// (spec §5.1.1).
     CountersXToUncontrolledTarget,
     /// Card's chosen minion (if in play) burns n blood or ally life.
     ChosenBurnsBlood(u8),
-    /// Marker: when burned, chosen minion burns n blood or life
-    /// (rules-qa 125.142).
+    /// Marker: when burned, chosen minion burns n blood or life.
     BurnedChosenBurnsBlood(u8),
     /// User burns n life if action is blocked and combat starts (LSJ 20010716).
     UserBurnsLifeIfBlockCombat(u8),
@@ -3696,7 +3692,7 @@ pub enum Effect {
     /// Actor's player discards X random cards, replaced (rules-digest §3.22).
     ActorDiscardsXAtRandom,
     /// Cancel waiting diablerie (unsuccessful); diablerist burns
-    /// `diablerist_burns` blood (rules-qa 121.20).
+    /// `diablerist_burns` blood (LSJ 20100228).
     CancelDiablerie {
         diablerist_burns: u8,
     },
@@ -3725,7 +3721,7 @@ pub enum Effect {
     /// (`after_combat_gain`).
     TargetGainsAfterCombat(u8),
     /// Opponent ready after combat regains blood/life lost to combat damage
-    /// from play on (ANK 20220525; rules-qa 122.97).
+    /// from play on (ANK 20220525; LSJ 20010610).
     OpposingRegainsLostAfterCombat,
     /// This round, opposing maneuver/press cards (and `strike_cards`) cost +1
     /// blood once (ANK 20241106).
@@ -3836,15 +3832,15 @@ pub enum Effect {
     },
     LockReadyOfClan(&'static str),
     /// Target burns 1 blood and unlocks once every other hold is paid
-    /// (rules-qa 121.105).
+    /// (ANK 20170303).
     TargetBurnsBloodToUnlock,
     LookAtTargetSeatUncontrolled,
     /// Unlock-end: unless this copy's unlock was paid this phase, burn host.
     BurnHostUnlessUnlockPaid,
-    /// Move card onto target minion without locking it (rules-qa 49.4).
+    /// Move card onto target minion without locking it (ANK 20210109).
     MoveSelfToTarget,
     /// Target's clan is this while attached, sect kept (LSJ 19970703;
-    /// rules-qa 126.3).
+    /// LSJ 20021209).
     TargetClanOverride(&'static str),
     /// Hold declared own ash crypt card out of play on this card
     /// (LSJ 20040812).
@@ -3904,7 +3900,7 @@ pub enum Effect {
         limited: bool,
     },
     /// Burning vampire torpors instead; saved diablerie is unsuccessful
-    /// (LSJ 19970224; rules-qa 121.20).
+    /// (LSJ 19970224; LSJ 20100228).
     TorporInsteadOfBurning,
     /// Inflict n extra non-strike damage after preventions, with own prevention
     /// (LSJ 20020108, 20070930).

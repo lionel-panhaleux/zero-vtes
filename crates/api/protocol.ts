@@ -2226,7 +2226,7 @@ export type SeatView = {
     /**
      * Imbued that lost their last life, controlled, not ready, a life
      * gained there keeping them in it (rulebook "Appendix: Imbued Rules"
-     * 5; rules-qa 87.43).
+     * 5).
      */
     incapacitated?: MinionView[]
     /** Top last. */

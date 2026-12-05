@@ -1,5 +1,5 @@
 //! The Endless Dance (30th Anniversary): the deck's new cards, appended to
-//! the generated tables (`ADDED_BATCHES`); readings in rules-qa Batch 51.
+//! the generated tables (`ADDED_BATCHES`).
 //! Windows with a single option are elided, so the scripts only stop where
 //! a real decision exists.
 
@@ -149,8 +149,8 @@ fn francois_villon_locks_a_younger_vampire_in_his_unlock_phase() {
 
 // "Methuselahs casting (including controlling a minion casting) votes or
 // ballots against a referendum called by Marcos burn 1 pool once results
-// are tallied": once each Methuselah, however many sources (rules-qa
-// 51.1).
+// are tallied": once each Methuselah, however many sources
+// (spec §3.7.6).
 #[test]
 fn marcos_belegrad_burns_1_pool_from_each_methuselah_voting_against() {
     let (mut e, marcos) = table("Marcos Belegrad");
@@ -231,14 +231,13 @@ fn awe_adds_x_plus_1_votes_and_x_may_be_0() {
     }
 }
 
-// [RTR 19960530] Business Pressure: "there can be some give and take
-// during the resolution of the effect. For example, each Methuselah can
-// choose to burn one pool at a time as pool is burned for votes" (rules-qa
-// 51.5 superseded, owner 2026-11-11): in turn from its player, one pool at
-// a time, burned at once, on a side; the card resolves once all have
-// passed in a row. [PRE]: its player gets 3 votes a pool, the others 2.
-// [RTR 20040501] "Cannot be used before the terms are set": first offered
-// in the polling step.
+// [RTR 19960530] Business Pressure: "there can be some give and take during
+// the resolution of the effect. For example, each Methuselah can choose to
+// burn one pool at a time as pool is burned for votes" (RTR 19960530
+// superseded, owner 2026-11-11): in turn from its player, one pool at a time,
+// burned at once, on a side; the card resolves once all have passed in a row.
+// [PRE]: its player gets 3 votes a pool, the others 2. [RTR 20040501] "Cannot
+// be used before the terms are set": first offered in the polling step.
 #[test]
 fn business_pressure_burns_one_pool_at_a_time_until_all_pass() {
     let (mut e, diana) = table("Diana Iadanza");
@@ -285,7 +284,7 @@ fn business_pressure_burns_one_pool_at_a_time_until_all_pass() {
     assert_eq!(r.tally(&e.state), (6, 4));
 }
 
-// [LSJ 20081105] [rules-qa 51.5] Burning the last pool in Business Pressure:
+// [LSJ 20081105] [RTR 19960530] Burning the last pool in Business Pressure:
 // the caller ousting aborts the referendum without tallying or resolving its
 // effects; a non-caller ousting gets no votes for that pool (and ends the
 // game immediately when only one survivor remains).
@@ -396,7 +395,7 @@ fn business_pressure_ousts_abort_caller_referendum_and_grant_no_votes() {
     assert!(e.referendum().is_none());
 }
 
-// [rules-qa 49.6] [rules-qa 51.5] An off-turn caller (Enkil Cog) ousting
+// [rules-qa 49.6] [RTR 19960530] An off-turn caller (Enkil Cog) ousting
 // mid-referendum — via Ferraille or a deferred Life Boon declined during
 // Business Pressure — aborts the referendum and resumes the active seat's
 // minion phase.
@@ -476,7 +475,7 @@ fn off_turn_caller_oust_mid_referendum_aborts_and_resumes_minion_phase() {
 // negative votes, but net negative votes do not subtract from the total when
 // votes are tallied": Camarilla Conclave's -1 vote to each non-Camarilla
 // vampire reaches Hartmut's 2 votes already cast. Unique, a "during" ability:
-// once each political action, the votes or the stealth (rules-qa 51.2).
+// once each political action, the votes or the stealth (ANK 20251125).
 #[test]
 fn camarilla_conclave_takes_votes_from_non_camarilla_vampires_once_an_action() {
     let (mut e, diana) = table("Diana Iadanza");
@@ -516,7 +515,7 @@ fn camarilla_conclave_takes_votes_from_non_camarilla_vampires_once_an_action() {
 // Camarilla Conclave's "during a political action … or its polling step":
 // a political action called with no card (Anarch Revolt's "call a
 // referendum to burn this card"), yes; a referendum of no political action
-// (a diablerie's blood hunt), no (owner, 2026-10-07; rules-qa 51.2).
+// (a diablerie's blood hunt), no (owner, 2026-10-07; ANK 20251125).
 #[test]
 fn camarilla_conclave_needs_a_political_action_not_a_card() {
     let (mut e, diana) = table("Diana Iadanza");
@@ -695,8 +694,8 @@ fn the_louvre_locks_a_toreador_blocker_and_with_paris_any_minion() {
 // [ANK 20210608] The Louvre "Can be used at any time, even between two
 // actions, during another Methuselah's turn": seat 1, active, passes the
 // impulse (declaring the end of its minion phase); seat 0 locks its
-// Toreador; the impulse returns to seat 1, whose phase goes on (rules-qa
-// 51.4).
+// Toreador; the impulse returns to seat 1, whose phase goes on
+// (rules-qa 7.9).
 #[test]
 fn the_louvre_is_used_between_two_actions_of_another_methuselah() {
     let mut e = game(3);
@@ -761,7 +760,7 @@ fn reinforcements_shuffles_ash_cards_back_and_leaves_the_game() {
 }
 
 // Confiscation against Eye of Hazimel ("while the bearer is ready, this
-// equipment cannot be moved or stolen", rules-qa 78.42): it passes, the Eye
+// equipment cannot be moved or stolen", RTR 19960221): it passes, the Eye
 // stays.
 #[test]
 fn confiscation_cannot_take_eye_of_hazimel_off_a_ready_bearer() {

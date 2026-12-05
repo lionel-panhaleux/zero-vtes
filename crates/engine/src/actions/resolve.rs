@@ -50,7 +50,7 @@ impl Engine {
         })
     }
 
-    /// "Your prey" read as the action resolves (owner, rules-qa 121.120
+    /// "Your prey" read as the action resolves (owner
     /// corrected, 124.42): a seat target chosen as the prey becomes the
     /// acting Methuselah's prey now, the first one ousted.
     fn reread_prey_target(&self, a: &mut ActionCtx) {
@@ -169,7 +169,7 @@ impl Engine {
     }
 
     /// Political action's first term has no legal choice left
-    /// (rules-qa 43.1), read before its cost (owner, rules-qa 117.6).
+    /// (LSJ 20100129), read before its cost (owner, ANK 20210124).
     fn political_void(&self) -> bool {
         let a = self.action.as_ref().expect("action context");
         let effects = match a.card {
@@ -222,10 +222,10 @@ impl Engine {
             (Some(spec), t) => self.target_still_qualifies(seat, spec, a, t),
             (None, _) => true,
         }
-            // Burned Edge no longer controlled (rules-qa 58.11).
+            // Burned Edge no longer controlled (spec §5.8.1).
             && (!mode.effects.contains(&Effect::BurnEdge)
                 || self.state.seats[seat.index()].has_edge)
-            // Copy to discard gone (rules-qa 59.1).
+            // Copy to discard gone (spec §3.1.1).
             && mode.effects.iter().all(|e| match e {
                 Effect::DiscardNamedFromHand(name) => self.state.seats[seat.index()]
                     .hand
@@ -233,7 +233,7 @@ impl Engine {
                     .any(|&c| crate::library::LIBRARY[c as usize].name == *name),
                 _ => true,
             })
-            // Each ready minion a target (LSJ 20071024; rules-qa 117.1 1/).
+            // Each ready minion a target (LSJ 20071024; ANK 20210124 1/).
             && mode.effects.iter().all(|e| match (e, play.target) {
                 (Effect::DamageEachReadyMinionOfTargetSeat(_), Target::Seat(t)) => self
                     .state
@@ -256,7 +256,7 @@ impl Engine {
                 || play
                     .ash
                     .is_some_and(|(s, c)| self.state.seats[s.index()].ash.contains(&c)))
-            // Every pick gone or no longer qualifying (rules-qa 117.1,
+            // Every pick gone or no longer qualifying (ANK 20210124; rules-qa
             // 117.3); none picked, a legal no-op (D14).
             && match mode.terms {
                 Some(cards::Terms::XMinionPicks {
@@ -386,13 +386,13 @@ impl Engine {
         !qualifies || detached || unpaired || edge_lost || unraised
     }
 
-    /// Action surcharges paid before own cost (rules-qa 42.6), as far as
-    /// each goes: short fizzles after own cost (rules-qa 117.2, 117.4);
+    /// Action surcharges paid before own cost (ANK 20210124), as far as
+    /// each goes: short fizzles after own cost (ANK 20210124);
     /// last-pool ousts are held for the effect (`ActionCtx::oust_held`).
     fn pay_surcharges(&mut self, mut a: ActionCtx) -> (ActionCtx, bool) {
         let seat = a.seat;
         let mut short = false;
-        // Toll surcharge paid first (rules-qa 42.1, 42.6).
+        // Toll surcharge paid first (spec §1.7; ANK 20210124).
         let toll = self.action_toll(a.acting, a.printed_ctx(&self.state, None));
         if toll > 0 {
             // Ally pays life, burning on its last (rules-qa 73.5).
@@ -409,7 +409,7 @@ impl Engine {
                 a.blood_cost += toll;
             }
         }
-        // Blood/life surcharge paid with cost; short fizzles (rules-qa 3.6).
+        // Blood/life surcharge paid with cost; short fizzles (ANK 20210124).
         if let Some(t) = a
             .directed_minion()
             .filter(|&t| self.state.minions[t.index()].owner != seat)
@@ -437,7 +437,7 @@ impl Engine {
                 }
             }
         }
-        // Live blood/life surcharge; unpayable fizzles (rules-qa 3.6).
+        // Live blood/life surcharge; unpayable fizzles (ANK 20210124).
         if let Some(bcan) = self
             .state
             .vampire_making_taxed()
@@ -453,7 +453,7 @@ impl Engine {
             }
         }
         // Monster blood/life surcharge; one target suffices
-        // (LSJ 20080809-2); unpayable fizzles (rules-qa 3.6).
+        // (LSJ 20080809-2); unpayable fizzles (ANK 20210124).
         if let Some((n, lock)) = a
             .target_minions()
             .find_map(|t| self.state.targeted_monster_surcharge(t, seat))
@@ -485,7 +485,7 @@ impl Engine {
             }
         }
         // Blood-only surcharge, one target enough (LSJ 20080809-2);
-        // unpayable fizzles (rules-qa 3.6).
+        // unpayable fizzles (ANK 20210124).
         if let Some(n) = a
             .target_minions()
             .map(|t| self.state.targeted_surcharge(t, seat))
@@ -505,7 +505,7 @@ impl Engine {
         // Directed-action surcharge; own seat not directed (LSJ 20030214-2).
         if a.directed_seat(&self.state).is_some() {
             if let Some(t) = a.directed_minion() {
-                // Per-card and clan surcharges stack (rules-qa 9.1).
+                // Per-card and clan surcharges stack (ANK 20180719-3).
                 let on_card: i32 = self
                     .state
                     .borne(t)
@@ -532,8 +532,8 @@ impl Engine {
                 }
             }
         }
-        // Pool surcharge paid with surcharges (rules-qa 117.4), last
-        // pool ousting with the effect (rules-qa 45.1).
+        // Pool surcharge paid with surcharges (ANK 20210124), last
+        // pool ousting with the effect (ANK 20220210).
         let n = self.state.printed_mod(
             a.acting,
             cards::Stat::ActionPoolCost,
@@ -562,8 +562,7 @@ impl Engine {
     }
 
     /// Action fizzles on unpayable cost, paying as far as each goes
-    /// (ANK 20210124): blood, then pool, holding last-pool oust (owner,
-    /// rules-qa 117.1, 117.2).
+    /// (ANK 20210124): blood, then pool, holding last-pool oust (owner).
     pub(super) fn fizzle_short(&mut self, mut a: ActionCtx, blood: u8, pool: i32) {
         self.pay_short(&mut a, blood);
         let seat = a.seat;
@@ -597,7 +596,7 @@ impl Engine {
             return;
         }
         // Queued combat lost on failure (LSJ 20090826); runs on success
-        // (rules-qa 53.3), fizzles included (56.1).
+        // (ANK 20250613), fizzles included (LSJ 20090826).
         let successful = self
             .action
             .as_ref()
@@ -822,7 +821,7 @@ impl Engine {
             let a = self.action.as_mut().expect("action context");
             a.damage_after.normal += n;
         }
-        // Zero-bleed succeeds (rules-qa 24.4); unlock offered once
+        // Zero-bleed succeeds (spec §3.7.1); unlock offered once
         // unless already offered.
         let st = &self.state;
         let a = self.action.as_ref().expect("action context");
@@ -924,7 +923,7 @@ impl Engine {
         Some(q)
     }
 
-    /// Pre-window bleed-end riders, blocked included (rules-qa 53.6).
+    /// Pre-window bleed-end riders, blocked included.
     fn bleed_ends_riders(&mut self) {
         let Some(a) = self.action.as_ref() else {
             return;
@@ -984,7 +983,7 @@ impl Engine {
 
     /// Post-pre-referendum combat: ready check (LSJ 20090325-1), 2
     /// Sabbat damage (RTR 19970630); not ready ends (LSJ 20080821,
-    /// 20060902), else referendum (rules-qa 54.1).
+    /// 20060902), else referendum (LSJ 20080201).
     pub(crate) fn after_yawp_combat(
         &mut self,
         sabbat: MinionId,
@@ -1002,7 +1001,7 @@ impl Engine {
         };
         // Resolves ended with cost paid (LSJ 20060902, 20080201), no
         // more plays (RTR 20180719), queued combat lost (LSJ 20090826),
-        // end-of-action damage kept (rules-qa 88.1).
+        // end-of-action damage kept (LSJ 20060902).
         if !ready_at_end || !self.state.minions[acting.index()].ready() {
             a.ended_early = true;
             a.queued_combat = None;
@@ -1032,7 +1031,7 @@ impl Engine {
     /// (ANK 20250613, ANK 20250716).
     pub(crate) fn after_combat(&mut self) {
         let a = self.action.as_mut().expect("action context");
-        // Failed action loses queued combat (rules-qa 56.1).
+        // Failed action loses queued combat (LSJ 20090826).
         if a.failed {
             a.queued_combat = None;
         }
@@ -1102,7 +1101,7 @@ impl Engine {
     }
 
     /// The action reached resolution: the rulebook's once-a-turn bleed and
-    /// political action (NRA, rules-qa 1.4).
+    /// political action (NRA, spec §3.5.2).
     pub(super) fn mark_resolved(&mut self, acting: MinionId, kind: ActionKind) {
         let m = &mut self.state.minions[acting.index()];
         match kind {
@@ -1278,7 +1277,7 @@ impl Engine {
                     }
                 }
                 // Bleed card cost paid at resolution; unpayable fizzles
-                // (spec §1.7.1, rules-qa 3.6).
+                // (spec §1.7.1, ANK 20210124).
                 if let Some(play) = a.card {
                     let (blood, once, used) = self.card_blood_due(&a, play);
                     if short || self.state.minions[a.acting.index()].blood < blood {
@@ -1382,7 +1381,7 @@ impl Engine {
                     }
                 }
                 // Successful by the bleed's amount, not the pool lost
-                // (rules-qa 24.4): a capped bleed still fires them.
+                // (spec §3.7.1): a capped bleed still fires them.
                 if amount > 0 {
                     self.own_bleed_riders(seat, a.acting, prey, lost);
                 }
@@ -1503,7 +1502,7 @@ impl Engine {
                     })
                 }) {
                     // Target minion chosen at play regardless of amount
-                    // (rules-qa 31.2).
+                    // (spec §3.7.1).
                     if let Some(Target::Minion(t)) = a.card.map(|p| p.target) {
                         let v = &mut self.state.minions[t.index()];
                         if v.present() {
@@ -1587,7 +1586,7 @@ impl Engine {
                 a.rescue_gain = self.state.rescue_discount(a.acting, target).1;
                 // The split chosen as it was announced stands: a share its
                 // payer can no longer meet fizzles it, each paying its own
-                // as far as it goes (owner, rules-qa 48.8, 117.5).
+                // as far as it goes (owner, rules-qa 48.8).
                 let declared = a.rescue_split.unwrap_or(a.rescue_cost);
                 let from_acting = declared.min(a.rescue_cost);
                 let from_target = a.rescue_cost - from_acting;
@@ -1638,7 +1637,7 @@ impl Engine {
             }
             ActionKind::Employ | ActionKind::Recruit => {
                 // Paid at resolution (spec §1.7.1); unpayable, it fizzles
-                // (rules-qa 3.6).
+                // (ANK 20210124).
                 let play = a.card.expect("action card");
                 let acting = a.acting;
                 let mut pool =
@@ -1773,7 +1772,7 @@ impl Engine {
                 }
             }
             ActionKind::Equip => {
-                // Paid now (spec §1.7.1); unpayable fizzles (rules-qa 3.6).
+                // Paid now (spec §1.7.1); unpayable fizzles (ANK 20210124).
                 let play = a.card.expect("equipment card");
                 let acting = a.acting;
                 let mut pool =
@@ -1792,7 +1791,7 @@ impl Engine {
                 // Surcharge added before payment-type replacement.
                 blood = self.blood_if_any(acting, play.card, play.mode, blood);
                 let paid_by = self.blood_payment(a.blood_payer, &mut pool, &mut blood);
-                // Burn announced X convictions now (rules-qa 102.1).
+                // Burn announced X convictions now (RTR 20111202).
                 let convictions = cards::conviction_cost(play.card, play.mode, play.x);
                 let held = self
                     .state
@@ -1838,7 +1837,7 @@ impl Engine {
                 if play.from.is_none() {
                     let weapon = self.equip_from_hand(seat, acting, play);
                     // Attach weapon mod from ash heap only
-                    // (rules-qa 111.16).
+                    // (LSJ 20030520-2).
                     if let (Some(w), Some(h)) = (weapon, a.put_on_equipped) {
                         if self.state.seats[h.seat.index()].ash.contains(&h.card) {
                             self.place_held_at(h, acting, Some(w));
@@ -1908,7 +1907,7 @@ impl Engine {
             }
             ActionKind::EquipFound => {
                 // Equip first from top, else burn (TOM 19950407, RTR
-                // 19941109; rules-qa 9.3); paid even if it ousts.
+                // 19941109; PIB 20121028); paid even if it ousts.
                 let acting = a.acting;
                 let (label, on_any_own) = a
                     .source
@@ -1926,7 +1925,7 @@ impl Engine {
                     })
                     .unwrap_or((None, false));
                 // Payable counting the reductions it may take, offered
-                // once found (rules-qa 38.5).
+                // once found (TOM 19960130).
                 let library = &self.state.seats[seat.index()].library;
                 let found = library.iter().rposition(|&c| {
                     is_equipment(c)
@@ -1988,14 +1987,14 @@ impl Engine {
             }
             ActionKind::Card => {
                 // Its cost, X read now (spec §1.7.1); unpayable, it fizzles
-                // (rules-qa 3.6).
+                // (ANK 20210124).
                 let play = a.card.expect("action card");
                 let def = cards::lookup(play.card).expect("definition");
                 let mode = &def.modes[play.mode as usize];
                 let target_ok = !void;
                 let (x, pool, cost, once, used) = self.action_card_cost(&a, play);
                 // Its conviction, named as announced: still on the acting
-                // imbued (rules-qa 102.1, 48.8's declared payment).
+                // imbued (RTR 20111202; rules-qa 48.8's declared payment).
                 let conviction =
                     (cards::conviction_cost(play.card, play.mode, x) > 0).then_some(a.conviction);
                 let unpaid = conviction.is_some_and(|c| {
@@ -2033,7 +2032,7 @@ impl Engine {
                     {
                         self.interrupts.push(i);
                     }
-                    // Last pool ousts with effect (rules-qa 45.1).
+                    // Last pool ousts with effect (ANK 20220210).
                     a.oust_held |= pool > 0 && self.state.seats[seat.index()].pool == 0;
                 }
                 if let Some(&Effect::SearchEquip(equip)) = mode
@@ -2176,7 +2175,7 @@ impl Engine {
                     a.unlock_at_end = true;
                 }
                 // Chosen vampires move 1 blood before combat, or
-                // action cancels (rules-qa 68.6).
+                // action cancels.
                 let mut coagulated = None;
                 if let Some(prevent) = mode.effects.iter().find_map(|e| match e {
                     Effect::CoagulateFromPicks { prevent } => Some(*prevent),
@@ -2203,7 +2202,7 @@ impl Engine {
                     }
                 }
                 let target_ok = target_ok && !a.canceled;
-                // Hunt for 1+n with bonuses (rules-qa 59.1), skipped
+                // Hunt for 1+n with bonuses (spec §3.1.1), skipped
                 // if target lost (rules-qa 117.3).
                 if let (true, Some(n)) = (
                     target_ok,
@@ -2222,7 +2221,7 @@ impl Engine {
                     }
                 }
                 // Attaches on successful hunt; second copy ignored
-                // (rules-qa 99.2).
+                // (spec §1.1.3).
                 if a.hunt_successful
                     && mode.effects.contains(&Effect::PutOnActorIfHuntSuccessful)
                     && self.state.minions[a.acting.index()].present()
@@ -2276,7 +2275,7 @@ impl Engine {
                     }
                 }
                 // "Enter combat with a minion": the combat is the
-                // resolution, the action successful after it (rules-qa 17.3).
+                // resolution, the action successful after it (spec §3.7.5).
                 if target_ok && mode.effects.contains(&Effect::EnterCombatWithTarget) {
                     let t = ctx.target.minion();
                     if self.state.minions[a.acting.index()].ready()
@@ -2365,7 +2364,7 @@ impl Engine {
                     }
                 }
                 // Own ash heap equipment at half cost with reductions
-                // (rules-qa 36.5, 41.13).
+                // (spec §1.7.3; spec §1.8.2).
                 if target_ok && mode.effects.contains(&Effect::AshEquipmentToActor) {
                     if let Some(found) = self.ash_equipment_to_actor(&ctx) {
                         self.action = Some(a);
@@ -2403,8 +2402,8 @@ impl Engine {
                 {
                     self.unlock_minion(a.acting);
                 }
-                // Post-hunt Blood Hunt, at capacity too (LSJ 20090411;
-                // rules-qa 63.2), in resolution (LSJ 20100112), no
+                // Post-hunt Blood Hunt, at capacity too (LSJ 20090411),
+                // in resolution (LSJ 20100112), no
                 // diablerie (LSJ 20090724).
                 if mode.effects.contains(&Effect::BloodHuntIfHuntSuccessful)
                     && a.hunt_successful
@@ -2422,7 +2421,7 @@ impl Engine {
             }
             ActionKind::BurnCard => {
                 // Granted action cost paid now; unpayable fizzles
-                // (rules-qa 3.6).
+                // (ANK 20210124).
                 let (cost, blood) = self.granted_cost(&a);
                 let src = a.source.expect("source").card();
                 let edge = self.granted_effects(&a).contains(&Effect::BurnEdge);
@@ -2488,7 +2487,7 @@ impl Engine {
                     }
                 } else {
                     // Offer another seat's location-burn effect
-                    // (rules-qa 128.43).
+                    // (LSJ 20001121).
                     self.burn_location_by(src, a.seat);
                 }
                 if effects.contains(&Effect::UnlockActor)
@@ -2549,7 +2548,7 @@ impl Engine {
                 let effects = self.granted_effects(&a);
                 if void {
                     // Fizzle counts as success, still fetching ash card
-                    // (owner, 2026-10-17; rules-qa 78.38).
+                    // (owner, 2026-10-17; spec §3.1.1).
                     for e in effects {
                         if let Effect::AshCardToHandOnSuccess(of) = *e {
                             a.ash_to_hand_on_name = true;
@@ -2561,7 +2560,7 @@ impl Engine {
                                 });
                         }
                         // Success gain applies on fizzle
-                        // (rules-qa 56.1, 78.38).
+                        // (LSJ 20090826; spec §3.1.1).
                         if *e == Effect::ActingGainsConviction {
                             self.interrupts
                                 .push(crate::draws::Interrupt::GainConviction {
@@ -2596,7 +2595,7 @@ impl Engine {
                     })
                 });
                 // Action discard cost read at resolution (rules-digest
-                // D20; rules-qa 59.1), short if fewer (117.2).
+                // D20; spec §3.1.1), short if fewer (ANK 20210124).
                 let terms = match (a.source, a.ability) {
                     (Some(src), Some(ab)) => src.mode(&self.state, ab).terms,
                     _ => None,
@@ -2650,7 +2649,7 @@ impl Engine {
                     self.lifeless(acting);
                 }
                 self.paying(|e| e.state.seats[seat.index()].lose_pool(pool as i32));
-                // Last pool ousts with effect (rules-qa 45.1).
+                // Last pool ousts with effect (ANK 20220210).
                 a.oust_held |= pool > 0 && self.state.seats[seat.index()].pool == 0;
                 let src = a.source.expect("source");
                 let (target, exchange) = (a.target, a.exchange);
@@ -2676,7 +2675,7 @@ impl Engine {
                                     | Effect::LockHeldForUncontrolledBloodX(_)
                             ) && !self.uncontrolled_target_left(&ctx) => {}
                         // Already-locked target is a no-op
-                        // (PIB 20121031; rules-qa 57.10).
+                        // (PIB 20121031; rules-qa 17.4).
                         Granted::Shared => {
                             let plus = self.action.as_ref().map_or(0, |a| a.action_burn_plus);
                             let eff = self.boost_action_burn(*e, ctx.target, plus);
@@ -2728,7 +2727,7 @@ impl Engine {
                                 self.exchange_named(seat, exchange.expect("named cards"))
                             }
                             // Named ally if still in ash heap, else
-                            // no effect (rules-qa 32.12).
+                            // no effect (spec §3.1.1).
                             Effect::AllyFromAshLocked(_) => {
                                 let named = self.action.as_ref().and_then(|a| a.ash_named);
                                 if let Some(card) =
@@ -2978,8 +2977,8 @@ impl Engine {
                                     self.successful_hunt_riders(acting);
                                 }
                             }
-                            // Target burned and ally removed (rules-qa
-                            // 55.4), or counter-linked and removed.
+                            // Target burned and ally removed
+                            // (spec §1.7), or counter-linked and removed.
                             Effect::LinkCounterToTargetSeat => {
                                 let by = self.state.cards[src.card().index()].by;
                                 if let (Some(by), Target::Seat(t)) = (by, target) {
@@ -3142,7 +3141,7 @@ impl Engine {
                                     if self.state.cards[c.index()].present() && n > 0 {
                                         // Replacement burns blood
                                         // before converting life
-                                        // (rules-qa 126.197).
+                                        // (ANK 20180525).
                                         self.retainer_loses_life(c, n);
                                         self.state.gain_blood(acting, n);
                                     }
@@ -3198,7 +3197,7 @@ impl Engine {
                                 let taken = n.min(self.state.minions[t.index()].blood);
                                 self.state.lose_blood(t, taken);
                                 // Excess or blocked hunt blood goes to
-                                // bank (LSJ 20010809-1; rules-qa 59.4).
+                                // bank (LSJ 20010809-1).
                                 let gains = !hunt || self.state.hunt_gains(acting);
                                 if gains {
                                     self.state.gain_blood(acting, taken);
@@ -3304,8 +3303,8 @@ impl Engine {
                                     });
                             }
                             // Live X (rules-digest D20); if unpayable,
-                            // pays what possible and fizzles (rules-qa
-                            // 3.6, 117.1, 122.177).
+                            // pays what possible and fizzles
+                            // (ANK 20210124).
                             Effect::BurnNamedSlotForItsBlood => {
                                 let named = self.action.as_ref().and_then(|a| a.slot_steal);
                                 if let (Some((i, card, _)), Target::Seat(of), Some(by)) =
@@ -3518,8 +3517,8 @@ impl Engine {
                     None => None,
                 };
                 // Referendum called if actor ready (spec §3.7.5.1); NRA
-                // at resolution (rules-qa 1.4). Granted pays own pool
-                // (spec §1.5; rules-qa 52.10, 3.6).
+                // at resolution (spec §3.5.2). Granted pays own pool
+                // (spec §1.5; spec §1.7; ANK 20210124).
                 let (mode, (cost, once, used)) = match (a.card, a.source) {
                     // Named card pays its own cost, not the action's
                     // (LSJ 20091021).
@@ -3553,7 +3552,7 @@ impl Engine {
                     }
                 };
                 let due = if a.cost_paid_early { 0 } else { cost };
-                // Unpayable at resolution fizzles (rules-qa 3.6).
+                // Unpayable at resolution fizzles (ANK 20210124).
                 if short
                     || self.state.seats[seat.index()].pool < printed as i32
                     || self.state.minions[acting.index()].blood < due
@@ -3668,7 +3667,7 @@ impl Engine {
 
     /// Hunt gain of `n` blood to `m`: holds back 1 blood for move
     /// pick (`MinionPurpose::HuntBloodTo`), still gained at capacity
-    /// (rules-qa 89.26), none moved if diseased (rules-qa 59.4).
+    /// (rules-qa 89.1), none moved if diseased (LSJ 20010809-1).
     pub(crate) fn hunt_gain(&mut self, m: MinionId, n: u8) -> bool {
         let (successful, gained) = self.hunt_gain_blood(m, n);
         if let Some(a) = self.action.as_mut() {
@@ -4045,7 +4044,7 @@ impl Engine {
             }
         }
         // Played card not in ash heap yet for ash-copy check
-        // (rules-qa 113.25; fizzle succeeds, 56.1).
+        // (fizzle succeeds, LSJ 20090826).
         let back = self.action.as_ref().and_then(|a| {
             let successful = matches!(a.outcome, Some(Outcome::Successful | Outcome::Fizzled));
             a.copy_back.filter(|_| successful).map(|c| (a.seat, c))
@@ -4632,7 +4631,7 @@ impl Engine {
                 self.caused(by, |e| e.burn_pool_batch(&loss));
             }
         }
-        // Successful action removes card; fizzle counts (rules-qa 56.1).
+        // Successful action removes card; fizzle counts (LSJ 20090826).
         if let Some(a) = self.action.as_ref() {
             let m = a.acting;
             let successful = matches!(a.outcome, Some(Outcome::Successful | Outcome::Fizzled));

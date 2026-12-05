@@ -72,8 +72,10 @@ combinations). Diff against your design and grade:
   `vtes_rulings_archive`) first; present remaining red items to the owner as
   concrete yes/no scenarios before committing.
 
-Record all readings in the next `docs/rules-qa.md` batch and update its topical
-Index plus `docs/rules-digest.md` (`python3 scripts/digest_index.py --check`).
+Record only genuinely ambiguous owner rulings or engine modeling calls (not
+readings already answered by card text, rulebook, KRCG rulings, or
+`../vtes-advanced-rules`) in the next `docs/rules-qa.md` batch and index them
+in `docs/rules-digest.md` (`python3 scripts/digest_index.py --check`).
 
 ## 5. Tests, fuzz, and landing
 

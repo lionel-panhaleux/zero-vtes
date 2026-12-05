@@ -1,5 +1,5 @@
 //! Sabbat V5, the Path of Cathari: the deck's new cards (`ADDED_BATCHES`,
-//! a fifth batch). Readings in rules-qa Batch 53. Windows with a single
+//! a fifth batch). Windows with a single
 //! option are elided, so the scripts only stop where a real decision
 //! exists.
 
@@ -159,7 +159,7 @@ fn aelswith_blocked_costs_the_blockers_controller_a_pool() {
 }
 
 // The pool burned ousts the blocker's controller: their minion leaves
-// play with them, the action is blocked with no combat (rules-qa 53.1).
+// play with them, the action is blocked with no combat (spec §6.5.2).
 #[test]
 fn a_blockers_controller_ousted_by_aelswith_leaves_no_combat() {
     let (mut e, aelswith, z) = table(AELSWITH);
@@ -204,7 +204,7 @@ fn devorah_gets_stealth_while_her_controller_is_low_even_in_torpor() {
 
 // Fotini: "After Fotini successfully bleeds (for 1 or more), you get +1
 // hand size until your next discard phase": 8 cards drawn up, back to 7
-// as the discard phase begins (rules-qa 53.4).
+// as the discard phase begins (spec §6.8.2).
 #[test]
 fn fotini_gives_a_hand_size_until_the_discard_phase() {
     let (mut e, fotini, _) = table("Fotini Katsikaris");
@@ -363,7 +363,7 @@ fn fever_pitch_stays_to_foil_a_later_block() {
 }
 
 // Forward Momentum: a counter after a Cathari vampire's successful bleed,
-// one off after an unsuccessful one (blocked: rules-qa 53.6); 2 burned to
+// one off after an unsuccessful one (blocked); 2 burned to
 // unlock that vampire after its action.
 #[test]
 fn forward_momentum_counts_bleeds_and_unlocks() {
@@ -386,8 +386,7 @@ fn forward_momentum_counts_bleeds_and_unlocks() {
     assert_eq!(e.state.cards[fm.index()].counters, 0);
 
     // One window, the controller's order: blocked with 2 counters, both
-    // burned to unlock before the bleed's counter is (owner, 2026-10-08:
-    // rules-qa 53.6).
+    // burned to unlock before the bleed's counter is (owner, 2026-10-08).
     let (mut e, devorah, z) = table("Devorah");
     let fm = in_play(&mut e, 0, "Forward Momentum", None);
     e.state.cards[fm.index()].counters = 2;
@@ -411,7 +410,7 @@ fn forward_momentum_counts_bleeds_and_unlocks() {
 // acting Methuselah as a minion attempts to block — the attempt fails,
 // both lock, and a combat between them is queued. [ANK 20170918-2] "The
 // new combat is still part of the action": it begins once the block step
-// is over (rules-qa 53.3), and the bleed then resolves. [LSJ 20021121] [ANK
+// is over (ANK 20250613), and the bleed then resolves. [LSJ 20021121] [ANK
 // 20250613] "Other effects that queue a combat (eg. Psyche!) cannot be used
 // until the Hedonism combat": a second Hedonism [pre] is not offered against
 // the next attempt, its [PRE] (no combat) is; nor is Psyche! [CEL] in the
@@ -452,7 +451,7 @@ fn hedonism_fails_an_attempt_and_queues_a_combat_in_the_action() {
 
     // Unblocked after the failed attempt: the bleed resolves, then the
     // queued combat, still part of the action's resolution ("Queue a
-    // combat", Sabbat V5 rules; owner, 2026-10-08: rules-qa 53.3).
+    // combat", Sabbat V5 rules; owner, 2026-10-08: ANK 20250613).
     let (mut e, bleeder, z) = table("Ximena");
     let devorah = e.add_minion(SeatId(0), card("Devorah"), 4, false);
     hand(&mut e, 0, &["Hedonism", "Target Vitals"]);
@@ -735,7 +734,7 @@ fn the_hungry_coyote_feeds_sabbat_hunts() {
     assert_eq!(blood(&e, devorah), 3);
 
     // Psychophagia, a hunt eating an ash heap ally: 1 more blood, from the
-    // bank (owner, 2026-10-08: rules-qa 53.8).
+    // bank (owner, 2026-10-08: RTR 20030519).
     let (mut e, _, _) = table("Devorah");
     let aitana = e.add_minion(SeatId(0), card("Aitana, The Unholy"), 1, false);
     in_play(&mut e, 0, "Hungry Coyote, The", None);
@@ -799,7 +798,7 @@ fn kiss_of_cathari_stuns_after_combat() {
 }
 
 // Seeds of Terror [obf] or [pre], as the action is announced: minions burn
-// 1 blood to attempt to block — an ally has none (rules-qa 53.2). [OBF] or
+// 1 blood to attempt to block — an ally has none (spec §5.5.1). [OBF] or
 // [PRE]: the chosen vampire cannot block.
 #[test]
 fn seeds_of_terror_makes_blockers_pay_blood() {
@@ -872,7 +871,7 @@ fn swift_cover_dodges_or_gives_stealth() {
 }
 
 // Terrifying Visage: put on a ready vampire following the Path of Cathari
-// — any Methuselah's (rules-qa 53.7), not one on another path; one per
+// — any Methuselah's (rules-qa 49.7), not one on another path; one per
 // vampire.
 #[test]
 fn terrifying_visage_goes_on_a_ready_cathari_vampire() {

@@ -1,8 +1,7 @@
 //! Legacy cards for TWDA decks, round 7 (`ADDED_BATCHES`, the seventeenth
-//! batch, slice 16s): the next hundred cards by TWDA importance — the
-//! decks of eleven new archetypes. Readings in rules-qa Batch 67. Windows
-//! with a single option are elided, so the scripts only stop where a real
-//! decision exists.
+//! batch, slice 16s): the next hundred cards by TWDA importance — the decks of
+//! eleven new archetypes. Windows with a single option are elided, so the
+//! scripts only stop where a real decision exists.
 
 use zvtes::cards::{self, AbilitySource, Effect, Layer, Scope, Stat, Target};
 use zvtes::crypt::{Sect, CRYPT};
@@ -1874,7 +1873,7 @@ fn spiritual_guidance_plays_an_aim_on_the_chosen_strike() {
 // Spiritual Guidance's strike card canceled as it is played (Botched Move:
 // a copy of Burning Wrath revealed): Primo still chooses his strike, a
 // hand strike (its one option, elided: the Guidance's limit), 1 damage on
-// the Ventrue (owner, 2026-11-17: rules-qa 122.215, 84.3).
+// the Ventrue (owner, 2026-11-17: LSJ 20070214; rules-qa 122.215).
 #[test]
 fn spiritual_guidance_canceled_strike_card_leaves_the_strike_choice() {
     let (mut e, a, z) = guided(&["Burning Wrath"]);

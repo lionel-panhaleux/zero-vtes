@@ -400,7 +400,7 @@ pub static JACKIE_THERMAN: CardDef = CardDef {
 
 /// "Unique ghoul with 1 life. During your unlock phase, Carter's employer
 /// burns 1 blood, or Carter is burned. The vampire with this retainer gets
-/// +2 bleed." The employer's controller's choice (rules-qa 68.3).
+/// +2 bleed." The employer's controller's choice (LSJ 20051126).
 pub static ROBERT_CARTER: CardDef = CardDef {
     name: "Robert Carter",
     modes: &[employ(&[
@@ -646,7 +646,7 @@ pub static RAZOR_BAT: CardDef = CardDef {
 };
 
 /// "Changeling with 1 life. This Malkavian gets +1 bleed." Nothing for a
-/// bearer not Malkavian (rules-qa 9.1).
+/// bearer not Malkavian (ANK 20180719-3).
 pub static CHILDLING_MUSE: CardDef = CardDef {
     name: "Childling Muse",
     modes: &[employ(&[
@@ -701,12 +701,11 @@ pub static GHOUL_RETAINER: CardDef = CardDef {
     ..CARD
 };
 
-/// "Unique ghoul with 1 life. The employer can burn 1 blood to set the
-/// range for the round before range is determined during the first round
-/// of combat." (Banu Haqim, 1 pool.) Once, in the first round (rules-qa
-/// 58.7); a range already set has priority (PIB 20120214); other pre-range
-/// effects still follow (RTR 19970630, ANK 20180720); a ghoul is no mortal
-/// (ANK 20200203-2).
+/// "Unique ghoul with 1 life. The employer can burn 1 blood to set the range
+/// for the round before range is determined during the first round of combat."
+/// (Banu Haqim, 1 pool.) Once, in the first round (rules-qa 6.6); a range
+/// already set has priority (PIB 20120214); other pre-range effects still
+/// follow (RTR 19970630, ANK 20180720); a ghoul is no mortal (ANK 20200203-2).
 pub static OMAEL_KUMAN: CardDef = CardDef {
     name: "Omael Kuman",
     modes: &[employ(&[
@@ -783,7 +782,7 @@ pub static MALAJIT_CHANDRAMOULI: CardDef = CardDef {
 /// "Your prey" read as the burn happens; before anything keyed to the burn
 /// (LSJ 20071003-2), after the burning minion's own replacement and Book of
 /// Going Forth by Night's (ANK 20230816: another replacement may come
-/// first); "this Giovanni" the current employer (rules-qa 9.1).
+/// first); "this Giovanni" the current employer (ANK 20180719-3).
 pub static CHARIGGER_THE_AXE: CardDef = CardDef {
     name: "Charigger, The Axe",
     modes: &[employ(&[
@@ -898,11 +897,11 @@ pub static ELEPHANT_GUARDIAN: CardDef = CardDef {
     ..CARD
 };
 
-/// "Gargoyle creature with 4 life. The Gargoyle with this retainer can
-/// enter combat with a ready minion controlled by another Methuselah as a Ⓓ
-/// action. When the Gargoyle with this retainer is in combat, the opposing
-/// minion takes 1 damage during the initial strike resolution phase of each
-/// round when the range is close." (3 pool.) A Gargoyle's only (9.1), its
+/// "Gargoyle creature with 4 life. The Gargoyle with this retainer can enter
+/// combat with a ready minion controlled by another Methuselah as a Ⓓ action.
+/// When the Gargoyle with this retainer is in combat, the opposing minion
+/// takes 1 damage during the initial strike resolution phase of each round
+/// when the range is close." (3 pool.) A Gargoyle's only (ANK 20180719-3), its
 /// action requiring a Gargoyle (LSJ 20080604); the damage environmental (ANK
 /// 20180612), in the normal strike pair (RTR 19941109).
 pub static STONE_DOG: CardDef = CardDef {
@@ -928,7 +927,7 @@ pub static STONE_DOG: CardDef = CardDef {
 /// "Unique mage with 2 life. Requires a ready Laibon. This Laibon has +1
 /// intercept. When acting, this Laibon can shuffle this retainer back into
 /// his owner's library to get +1 stealth." (1 blood.) "This Laibon" read on
-/// the bearer (rules-qa 9.1); the stealth when needed (D15); the shuffle,
+/// the bearer (ANK 20180719-3); the stealth when needed (D15); the shuffle,
 /// not a burn.
 pub static SHAMAN: CardDef = CardDef {
     name: "Shaman",
@@ -965,7 +964,7 @@ const REDCAP_TOLL: Effect =
 /// burn a blood to attempt to block the minion with this retainer. [MYT] As
 /// above, but the cost to employ this retainer is reduced by 1 blood." (2
 /// blood.) A toll on the attempt, by the card's owner's reading of capacity
-/// (rules-qa 109.50); an ally never pays it; a vampire without the blood
+/// (LSJ 20090930); an ally never pays it; a vampire without the blood
 /// cannot attempt.
 pub static REDCAP_WILDER: CardDef = CardDef {
     name: "Redcap Wilder",
@@ -1179,7 +1178,7 @@ pub static RESPLENDENT_PROTECTOR: CardDef = CardDef {
 
 /// "Unique mortal with 1 life. This vampire gets +1 stealth during actions
 /// requiring Necromancy [nec]." (Giovanni.) The played mode (rules-digest
-/// D29); an ally employer nothing (rules-qa 121.179).
+/// D29); an ally employer nothing (spec §5.5.4).
 pub static GIUSEPPE_GRAVEDIGGER: CardDef = CardDef {
     name: "Giuseppe, Gravedigger",
     modes: &[employ(&[
@@ -1198,7 +1197,7 @@ pub static GIUSEPPE_GRAVEDIGGER: CardDef = CardDef {
 /// The employer gets +1 intercept. You can burn this retainer to give any
 /// minion +1 intercept. [NEC] As above, but Masquer has 2 life." (1 blood.)
 /// Its version the employing level's (RTR 19941109, ANK 20180612); the gift
-/// to any minion attempting a block that needs it (rules-qa 77.20).
+/// to any minion attempting a block that needs it (rules-qa 3.2).
 pub static MASQUER: CardDef = CardDef {
     name: "Masquer",
     modes: &[

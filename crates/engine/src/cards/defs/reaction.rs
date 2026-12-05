@@ -819,7 +819,7 @@ pub static ELDER_INTERVENTION: CardDef = CardDef {
 /// block until the end of the action). If they do not block this action, they
 /// burn 1 blood before action resolution." The blood as the action begins to
 /// resolve (LSJ 19990421) — another minion's block included, the block being
-/// the resolution (rules-qa 30.2) — not after a block of theirs, even one
+/// the resolution — not after a block of theirs, even one
 /// continued (LSJ 20070417), blocks before the card not counted (ANK
 /// 20230319); playable in the as-played window of an action, not in combat
 /// (ANK 20210819), after resolution too (LSJ 20091123).
@@ -1055,14 +1055,13 @@ pub static SENTRY_SIGNAL: CardDef = CardDef {
 /// not lock this vampire if they are blocking.) The acting vampire cannot
 /// perform the same action this turn. [DOM] As above, but do not unlock the
 /// acting vampire." The action reached resolution: NRA (LSJ 20070709), ended
-/// unsuccessfully at once, no combat, nothing more played (RTR 20180719);
-/// not against a minion taking the acting vampire's place (ANK 20171212).
-/// As a block succeeds, or against the combat the action itself begins (a
-/// rush, Deep Song: ANK 20200702), blocks declined, by an unlocked or woken
-/// vampire, a reaction (rules-qa 55.7); against the combat Psyche! queues
-/// with an unlocked older vampire (LSJ 19991025; rules-qa 88.10), not
-/// Hedonism's, whose vampire is not the acting one. Each version splits in
-/// two (`lines`).
+/// unsuccessfully at once, no combat, nothing more played (RTR 20180719); not
+/// against a minion taking the acting vampire's place (ANK 20171212). As a
+/// block succeeds, or against the combat the action itself begins (a rush,
+/// Deep Song: ANK 20200702), blocks declined, by an unlocked or woken vampire,
+/// a reaction; against the combat Psyche! queues with an unlocked older
+/// vampire (LSJ 19991025), not Hedonism's, whose vampire is not the acting
+/// one. Each version splits in two (`lines`).
 pub static OBEDIENCE: CardDef = CardDef {
     name: "Obedience",
     lines: &[0, 1, 0, 1],
@@ -1911,7 +1910,7 @@ pub static DETECT_AUTHORITY: CardDef = CardDef {
 /// action. This vampire gets +4 votes. [for] Only usable if an ally is
 /// acting. The action fails and the ally takes 1 environmental damage. Lock
 /// this Anarch." [aus]: the acting vampire's next gain this action, of any
-/// kind (owner, 2026-11-02: rules-qa 107.20).
+/// kind (owner, 2026-11-02).
 pub static FINAL_LOOSENING: CardDef = CardDef {
     name: "Final Loosening",
     modes: &[
@@ -2285,7 +2284,7 @@ pub static CAR_BOMB: CardDef = CardDef {
 /// discard phase. A Methuselah can have only 1 Elder Michaelis's Hold."
 /// Locked, a blocker's attempt fails (LSJ 20010702); leaving play, the card
 /// on it burns (LSJ 20021128); none in that ash heap, not played (D14,
-/// rules-qa 60.17); allies not taxed (D16).
+/// spec §3.1.1); allies not taxed (D16).
 pub static ELDER_MICHAELISS_HOLD: CardDef = CardDef {
     name: "Elder Michaelis's Hold",
     modes: &[mode_of(
@@ -2599,7 +2598,7 @@ pub static STRIX: CardDef = CardDef {
 /// intercept to a vampire to whom this vampire is enslaved. [VIS] Reduce a
 /// bleed against you by 2." The blood an effect, needed, not reduced (ANK
 /// 20210226); its master a vampire of its controller's of the clan it is
-/// enslaved to (rules-qa 84.9). [vis] splits.
+/// enslaved to (ANK 20210124). [vis] splits.
 pub static VOICES_OF_THE_CASTLE: CardDef = CardDef {
     name: "Voices of the Castle",
     lines: &[0, 1, 1, 2],
@@ -2635,7 +2634,7 @@ pub static VOICES_OF_THE_CASTLE: CardDef = CardDef {
 /// this reacting vampire. These two vampires attempt to block, using the sum
 /// of their intercept to see if the block succeeds. If successful, both lock
 /// and then you choose one to be the blocking vampire (and the other ceases
-/// to be blocking)." One attempt of the two (rules-qa 114.1), joined by one
+/// to be blocking)." One attempt of the two (rules-qa 48.3), joined by one
 /// already attempting (ANK 20181122-2), only where each could attempt (LSJ
 /// 20010714-2, ANK 20180623); the one not picked still blocked (LSJ
 /// 20090309).
@@ -3092,8 +3091,8 @@ pub static LOST_IN_TRANSLATION: CardDef = CardDef {
 /// "Not usable if the acting minion is an Banu Haqim or wraith or has
 /// flight [FLIGHT]. Reduce a bleed against you by 1. If the acting minion is
 /// an ally or vampire with capacity 5 or less, reduce the bleed amount by 3
-/// instead." Flight a trait, printed or gained (rules-qa 120); the 3 read
-/// live as the bleed resolves (D13).
+/// instead." Flight a trait, printed or gained (rulebook "Flight"); the 3
+/// read live as the bleed resolves (D13).
 pub static NEST_OF_EAGLES: CardDef = CardDef {
     name: "Nest of Eagles",
     modes: &[mode_of(
@@ -3331,7 +3330,7 @@ pub static LEGWORK: CardDef = CardDef {
 /// combat with the attached minion. Brujah antitribu can enter combat with
 /// the attached minion as a Ⓓ action. If the attached minion is in torpor,
 /// burn this card." (Brujah antitribu.) The amount the bleed resolved for;
-/// the rush any other Methuselah's Brujah antitribu's (rules-qa 17.3), an
+/// the rush any other Methuselah's Brujah antitribu's (spec §3.7.5), an
 /// action requiring the clan (LSJ 20080604).
 pub static VENDETTA: CardDef = CardDef {
     name: "Vendetta",
@@ -3389,7 +3388,7 @@ pub static VENDETTA: CardDef = CardDef {
 /// this card. This minion gets -1 bleed when bleeding you. Any minion may
 /// burn this card as a +1 stealth Ⓓ action." (1 blood.) Played via one
 /// Discipline, it requires that one (LSJ 20011204-3); X chosen as played
-/// (rules-qa 3.5), the pool an effect, not a cost; the -1 read live, the
+/// (spec §3.1.1), the pool an effect, not a cost; the -1 read live, the
 /// current bleed too.
 pub static AVERSION: CardDef = CardDef {
     name: "Aversion",
@@ -3443,7 +3442,7 @@ pub static AVERSION: CardDef = CardDef {
 /// (unsuccessfully), and no cost is paid. A minion may play only one Bind
 /// the Night-Walker each turn." Ends at once, nothing more played (RTR
 /// 20180719), having reached resolution (ANK 20211015); not once a block is
-/// attempted or made (rules-qa 102.5's reading: ANK 20260316, LSJ
+/// attempted or made (LSJ 20050114's reading: ANK 20260316, LSJ
 /// 20041022); the action's cost is paid at resolution, never reached.
 pub static BIND_THE_NIGHT_WALKER: CardDef = CardDef {
     name: "Bind the Night-Walker",
@@ -3568,7 +3567,7 @@ pub static INTERNAL_RECURSION: CardDef = CardDef {
 /// Guruhi. You may burn this card during any Methuselah's unlock phase to
 /// move up to 3 blood from that vampire to this Guruhi." (Guruhi.) A
 /// reaction: another Methuselah's Guruhi; any referendum's polling step (a
-/// blood hunt's takes no minion card, rules-qa 63.3, 124.261), never an
+/// blood hunt's takes no minion card, spec §3.7.6; spec §3.7.8.2), never an
 /// automatic pass (PIB 20150105);
 /// the margin and the cast read at the tally; the move chosen as used, what
 /// that vampire has.
@@ -3596,7 +3595,7 @@ pub static KINGS_FAVOR: CardDef = CardDef {
 
 /// "[aus] +1 intercept. [mel] Give a minion you control (even this one) +1
 /// intercept. [MEL] Give a minion +1 intercept." The gift to the minion
-/// attempting to block, for the rest of the action (rules-qa 77.20).
+/// attempting to block, for the rest of the action (rules-qa 3.2).
 pub static TOURETTES_VOICE: CardDef = CardDef {
     name: "Tourette's Voice",
     modes: &[
@@ -3991,7 +3990,7 @@ pub static UNDYING_THIRST: CardDef = CardDef {
 /// stealth to 0. (The minion can still increase their stealth.) [CHI] As
 /// above, and this blocking vampire can strike: steal 1 blood or life
 /// (becoming blood) during the resulting combat if they block." (2 blood.)
-/// "A blocking vampire" is one attempting to block (rules-qa 121.123,
+/// "A blocking vampire" is one attempting to block (PIB 20130704,
 /// Pseudo-Blindness's; owner, 2026-11-19); a fixed -X (RTR 20030519); the
 /// strike once, any round (RTR 19960112), not ranged (TOM 19951215-2), on an
 /// empty minion too (RTR 20010711).
@@ -4213,7 +4212,7 @@ pub static SURPRISE_INFLUENCE: CardDef = CardDef {
 /// cast votes or ballots in favor of the referendum burn 1 pool when the
 /// votes are tallied." [pre] after the referendum's effects (LSJ
 /// 20090115-2); [PRE] at the tally, before them (RTR 20010711), anyone but
-/// the caller's controller (rules-qa 126.189).
+/// the caller's controller.
 pub static TREACHERY: CardDef = CardDef {
     name: "Treachery",
     modes: &[

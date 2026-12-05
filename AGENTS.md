@@ -79,13 +79,18 @@ The full statement is [`docs/principles.md`](docs/principles.md) and
   (`LSJ`/`ANK`/`PIB`/`RTR`, including general-principle rulings like
   `ANK 20250121` applied across cards) and `vtes-advanced-rules` outrank
   `rules-qa` — cite them first whenever one governs.
-  [`docs/rules-qa.md`](docs/rules-qa.md) holds the owner's rulings for
-  unsettled readings (cited in code as `rules-qa N.M`, never renumbered);
-  [`docs/rules-digest.md`](docs/rules-digest.md) indexes settled readings by
-  mechanism (`scripts/digest_index.py --check`); `data/rulings-v5.csv` (CRLF)
-  tracks every KRCG ruling as `test:<fn>` or `n/a:<reason>` (never `blocked:`,
-  checked by `scripts/rulings_v5.py --check`); `data/window-matrix-reviewed.csv`
-  (CRLF) pins card windows (`scripts/window_matrix.py --check`).
+  [`docs/rules-qa.md`](docs/rules-qa.md) holds only genuinely ambiguous owner
+  rulings (not already answered by card text, rulebook, KRCG rulings, or
+  `../vtes-advanced-rules`) and deliberate engine modeling/UX calls (cited in
+  code as `rules-qa N.M`, never renumbered);
+  [`docs/rules-digest.md`](docs/rules-digest.md) is the concise mechanism
+  reference and index (`scripts/digest_index.py --check`, which also rejects
+  dangling `rules-qa` citations); [`docs/engine.md`](docs/engine.md) §6 stays a
+  concise mechanism reference without per-card logs; `data/rulings-v5.csv`
+  (CRLF) tracks every KRCG ruling as `test:<fn>` or `n/a:<reason>` (never
+  `blocked:`, checked by `scripts/rulings_v5.py --check`);
+  `data/window-matrix-reviewed.csv` (CRLF) pins card windows
+  (`scripts/window_matrix.py --check`).
 - **Card-printed data lives in definitions** (`cards/defs/`, `cards/vampires/`),
   never in engine code (`tests/lint.rs`). Every vampire definition quotes all
   its printed text. Conditions are evaluated live, never snapshotted. Legal

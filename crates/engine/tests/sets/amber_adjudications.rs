@@ -135,7 +135,7 @@ fn children_of_osiris_two_copies_with_derange_needs_one_osiris_plus_derange() {
 /// Card rescues take rescue surcharges as well as rescue discounts: free
 /// Sense Vitality [val] costs 1 blood to rescue Mitchell, The Headhunter,
 /// and 1 blood to rescue an older vampire under Torpid Blood (owner,
-/// rules-qa 131.2, revising 124.204).
+/// rules-qa 131.2).
 #[test]
 fn sense_vitality_takes_mitchell_and_torpid_blood_rescue_surcharges() {
     // 1. Mitchell, The Headhunter (+1 blood printed Stat::RescueCost).
@@ -189,8 +189,8 @@ fn shepherds_innocence_superior_overrides_hosted_card_control() {
 
 /// Master cards put in play by another card are played (not in the normal way)
 /// and trigger Methuselah-keyed master triggers (Sascha Vykos draw,
-/// Troglodytia hand peek; owner, rules-qa 131.4, revising 119.3). Rulebook
-/// diablerie's Discipline search (119.4, played by no card) still does not.
+/// Troglodytia hand peek; owner, rules-qa 131.4). Rulebook diablerie's
+/// Discipline search (LSJ 20040531, played by no card) still does not.
 #[test]
 fn master_put_in_play_by_card_triggers_sascha_vykos_and_troglodytia() {
     let cel = find_library("Celerity");
@@ -259,8 +259,8 @@ fn master_put_in_play_by_card_triggers_sascha_vykos_and_troglodytia() {
         .count();
     assert!(looks >= 1, "Troglodytia should peek at seat 0's hand");
 
-    // 2. Rulebook diablerie's Discipline search (119.4: played by no card)
-    //    must NOT trigger Sascha Vykos.
+    // 2. Rulebook diablerie's Discipline search (LSJ 20040531: played by no
+    // card) must NOT trigger Sascha Vykos.
     let mut e = game(2);
     let young = e.add_minion(SeatId(0), textless(|c| c.capacity <= 4, 0), 4, false);
     e.add_minion(SeatId(0), textless(|c| c.capacity >= 4, 1), 4, false);
@@ -384,7 +384,7 @@ fn blood_of_the_cobra_cancels_outer_only_inner_has_no_cancel_window() {
 
 /// Masquerade Enforcement: bringing a vampire from uncontrolled to controlled
 /// via non-influence paths (`ChosenUncontrolledToReady` / Gather) burns 1
-/// pool and ousts when pool hits 0 (rules-qa 126.124).
+/// pool and ousts when pool hits 0 (LSJ 20030527).
 #[test]
 fn masquerade_enforcement_ousts_on_non_influence_entry_paths() {
     let mut e = game(3);
@@ -413,7 +413,7 @@ fn masquerade_enforcement_ousts_on_non_influence_entry_paths() {
 
 /// Resilient Mind: immunity to a combat card also blocks non-damage strikes
 /// (Coma's Torpor, Tongue of the Serpent's StealBlood, Autonomic Mastery's
-/// BurnEquipment; rules-qa 126.157).
+/// BurnEquipment; LSJ 20031125).
 #[test]
 fn resilient_mind_blocks_non_damage_strikes() {
     // 1. Coma [dem] (StrikeKind::Torpor with skip_unlock).
@@ -468,8 +468,9 @@ fn resilient_mind_blocks_non_damage_strikes() {
 }
 
 /// Blood of the Cobra [QUI] enforces the named strike's play limit and
-/// forwards announced cost reductions (Dagon's Call `Limit::PerCombat` and
-/// The Shard, London for a 0-blood vampire; rules-qa 41.13, 119.2, 131.5).
+/// forwards announced cost reductions (Dagon's Call `Limit::PerCombat` and The
+/// Shard, London for a 0-blood vampire; spec §1.8.2; LSJ 20060209; rules-qa
+/// 131.5).
 #[test]
 fn blood_of_the_cobra_records_inner_limit_and_spends_announced_reduction() {
     let dagon = find_library("Dagon's Call");
@@ -636,7 +637,7 @@ fn goblinism_haven_put_in_play_triggers_sascha_vykos() {
 }
 
 /// Righteous Aura burns before its vampire leaves the ready region into a
-/// contest ([ANK 20180511-1], rules-qa 80.20).
+/// contest ([ANK 20180511-1]).
 #[test]
 fn righteous_aura_burns_when_vampire_enters_contest() {
     let mut e = game(2);
@@ -666,7 +667,7 @@ fn righteous_aura_burns_when_vampire_enters_contest() {
 }
 
 /// Visit from the Capuchin burning its last counter on a replacement must
-/// not count as a drawn replacement for Infernal Pursuit [CEL] (rules-qa 8.3).
+/// not count as a drawn replacement for Infernal Pursuit [CEL] (spec §6.8.3).
 #[test]
 fn visit_from_the_capuchin_last_counter_grants_no_infernal_pursuit_draw() {
     let (mut e, a, x) = duel(&["cel", "cel"], &[]);
@@ -706,8 +707,8 @@ fn visit_from_the_capuchin_last_counter_grants_no_infernal_pursuit_draw() {
 
 /// Steely Tenacity (RetakeFromAsh) + Development (research_holds) released
 /// together at MinionPhaseEnd under The Meddling of Semsith: Development's
-/// ReplaceFromResearch must still be offered after RetakeFromAsh (rules-qa
-/// 106.14, 73.1).
+/// ReplaceFromResearch must still be offered after RetakeFromAsh
+/// (ANK 20200905; PIB 20110718).
 #[test]
 fn steely_tenacity_retake_preserves_development_research_hold() {
     let mut e = game(2);
@@ -760,8 +761,7 @@ fn steely_tenacity_retake_preserves_development_research_hold() {
 }
 
 /// Cairo Int'l Airport: if the original prey is ousted mid-action, the action
-/// must fizzle rather than retargeting to the new prey's uncontrolled region
-/// (rules-qa 126.40).
+/// must fizzle rather than retargeting to the new prey's uncontrolled region.
 #[test]
 fn cairo_intl_airport_fizzles_when_prey_ousted_mid_action() {
     let mut e = game(3);

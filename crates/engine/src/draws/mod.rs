@@ -56,7 +56,7 @@ impl Engine {
     }
 
     /// Draw alternatives on cards in play; none if library empty or card
-    /// contested (spec §1.13.3; rules-qa 8.3, 9.4).
+    /// contested (spec §1.13.3; spec §6.8.3; ANK 20200905).
     pub(crate) fn draw_alternatives(&self, s: SeatId) -> Vec<Choice> {
         let st = &self.state;
         let mut out = Vec::new();
@@ -187,7 +187,7 @@ impl Engine {
     }
 
     /// Move the top `n` cards of the card's controller's library onto it,
-    /// as many as there are (rules-qa 11.2).
+    /// as many as there are (rules-qa 6.6).
     pub(crate) fn store_top_cards(&mut self, id: CardId, n: u8) {
         let s = self.state.card_controller(id);
         for _ in 0..n {
@@ -249,7 +249,7 @@ impl Engine {
     }
 
     /// End of store search: shuffle library; burn card if empty, else enter
-    /// contest now that cards are stored (spec §1.13.2; rules-qa 11.3).
+    /// contest now that cards are stored (spec §1.13.2).
     pub(super) fn finish_store_search(&mut self, s: SeatId, card: CardId) {
         self.shuffle_library(s);
         if self.state.cards[card.index()].stored.is_empty() {

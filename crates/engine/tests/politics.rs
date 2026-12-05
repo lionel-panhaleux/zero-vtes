@@ -1,6 +1,6 @@
 //! Slice 4 of the effects framework: politics (rulebook "Political Action",
 //! "The Referendum"). The political action as an action, terms chosen
-//! stepwise once it succeeds (rules-qa 3.5), the polling step with votes,
+//! stepwise once it succeeds (spec §3.1.1), the polling step with votes,
 //! ballots and card plays interleaved, the tally, simultaneous ousts, and
 //! the after-resolution window. Windows with a single option are elided,
 //! so the scripts only stop where a real decision exists.
@@ -59,7 +59,7 @@ fn table() -> Table {
     }
 }
 
-// rules-qa 3.5 — the terms of a political action are chosen once the action
+// spec §3.1.1 — the terms of a political action are chosen once the action
 // succeeds, before any vote is cast; the allocation is stepwise, seat by
 // seat clockwise from the caller, and the mask keeps "two or more
 // Methuselahs" satisfiable (the last seat is forced, so elided).
@@ -150,7 +150,7 @@ fn tied_referendum_fails() {
     assert_eq!(e.last_outcome, Some(Outcome::Successful));
 }
 
-// rules-qa 46.3 — "you can lock this card": a vote location is its
+// rules-qa 32.7 — "you can lock this card": a vote location is its
 // controller's to use. Power Structure (seat 0's) is offered to seat 0 in
 // the polling step, to no other Methuselah.
 #[test]
@@ -195,7 +195,7 @@ fn political_card_votes_once_per_methuselah() {
     pick(&mut e, play(0, 0, alexa));
     let req = expect(&mut e, SeatId(0), WindowLabel::ReferendumPolling);
     // The calling card is the caller's political card vote: they burn no
-    // other (rules-qa 5.4, 46.2).
+    // other (spec §3.7.6).
     assert!(req.options.contains(&Choice::CastCardVote { favor: true }));
     assert!(!req
         .options
@@ -389,7 +389,7 @@ fn simultaneous_ousts_score_predators_and_pay_survivors_only() {
 }
 
 // A blocked political action: combat, no referendum, and the political
-// action is still spent for the turn (NRA on resolution, rules-qa 1.4).
+// action is still spent for the turn (NRA on resolution, spec §3.5.2).
 #[test]
 fn blocked_political_action_calls_no_referendum() {
     let Table { mut e, alexa, .. } = table();
@@ -512,8 +512,8 @@ fn the_allocation_under_way_is_read_whole() {
 // Parity Shift whose richer Methuselah is no longer richer when its terms
 // are chosen (Tension in the Ranks burning their pool as an ally burns, in
 // play): no legal term, the action fizzles — successful, no referendum
-// (rules-qa 43.1), not paid: the terms are read before the cost (owner,
-// rules-qa 117.6). Found by training (a panic on an empty terms request).
+// (LSJ 20100129), not paid: the terms are read before the cost (owner,
+// ANK 20210124). Found by training (a panic on an empty terms request).
 #[test]
 fn parity_shift_with_nobody_richer_at_resolution_fizzles() {
     let Table { mut e, alexa, .. } = table();
@@ -651,9 +651,9 @@ fn banishment_sends_a_younger_vampire_to_the_uncontrolled_region() {
     );
     pick(&mut e, Choice::ChooseMinion(bret));
     // His corruption counters stay with him: a banished vampire keeps
-    // everything (owner, 2026-09-26: rules-qa 25.1).
+    // everything (owner, 2026-09-26: spec §5.1.1).
     e.state.minions[bret.index()].add_corruption(SeatId(0), 2);
-    // A retainer on Bret goes face down with him (rules-qa 5.7).
+    // A retainer on Bret goes face down with him (ANK 20200408-2).
     e.state.cards.push(CardInPlay {
         locked: true,
         counters: 1,
@@ -813,7 +813,7 @@ fn closed_session_bars_non_camarilla_votes() {
         &["Ancilla Empowerment", "Closed Session", "Closed Session"],
     );
     pick(&mut e, play(0, 0, alexa));
-    // The pre-vote stage, the caller first (rules-qa 64.12): Closed
+    // The pre-vote stage, the caller first (spec §3.7.6): Closed
     // Session (one each referendum: the stage then closes).
     pick(&mut e, play(0, 0, alexa));
     // The polling proper, from the caller. Votes cast: the second copy is
@@ -1043,7 +1043,7 @@ fn own_referendum_oust_pops_action_layers() {
     assert!(e.state.layers.is_empty());
 }
 
-// rules-qa 3.6 — a political action whose cost became unpayable by
+// ANK 20210124 — a political action whose cost became unpayable by
 // resolution fizzles: successful, no referendum, the political action
 // spent for the turn, the vampire paying what blood it has (ANK 20210124).
 #[test]

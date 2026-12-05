@@ -92,7 +92,7 @@ fn unlicensed_taxicab_gives_stealth_during_hunt_recruit_and_employ_actions() {
     assert_eq!(e.state.minions[horst.index()].blood, 4);
 }
 
-// "+1 stealth during hunt … actions": Abactor's hunt too (rules-qa 72.4).
+// "+1 stealth during hunt … actions": Abactor's hunt too (LSJ 20050720-2).
 // 1 + 1 stealth against Kevin's 1 intercept: his attempt cannot reach it;
 // without the Taxicab, it can.
 #[test]
@@ -253,7 +253,7 @@ fn treasured_samadji_taken_by_a_non_ravnos_gives_nothing() {
     request(&mut e);
     assert_eq!(host_of(&e, samadji), Some(horst));
 
-    // Not Ravnos: no +1 bleed (rules-qa 9.1).
+    // Not Ravnos: no +1 bleed (ANK 20180719-3).
     let mut e = Engine::bare(3);
     let horst = e.add_minion(SeatId(0), find_card("Horst von Brühl"), 4, false);
     equip(&mut e, "Treasured Samadji", horst);

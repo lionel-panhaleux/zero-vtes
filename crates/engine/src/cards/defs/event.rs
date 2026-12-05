@@ -519,7 +519,7 @@ pub static ABSIMILIARDS_ARMY: CardDef = CardDef {
 /// "Gehenna. Do not replace as long as this card is in play. During each
 /// Methuselah's discard phase, that Methuselah burns 1 pool for each vampire
 /// in torpor they control." Due as each discard phase begins, ordered among
-/// the phase's other effects (as The Uncoiling's, rules-qa 40.5).
+/// the phase's other effects (as The Uncoiling's, spec §1.1.2).
 pub static DRAGONBOUND: CardDef = CardDef {
     name: "Dragonbound",
     delayed_replacement: Some(Until::LeavesPlay),
@@ -565,7 +565,7 @@ pub static SCOURGE_OF_THE_ENOCHIANS: CardDef = CardDef {
 
 /// "Gehenna. Imbued get -1 intercept when attempting to block monsters. A
 /// ready monster can enter combat with an imbued as a Ⓓ action." Any
-/// Methuselah's monster, another Methuselah's imbued (rules-qa 17.3).
+/// Methuselah's monster, another Methuselah's imbued (spec §3.7.5).
 pub static BREAK_THE_CODE: CardDef = CardDef {
     name: "Break the Code",
     modes: &[event(
@@ -807,7 +807,7 @@ pub static THE_RISING: CardDef = CardDef {
 /// ally you control or discarding a White Nights Massacre from your hand,
 /// burn all vampires in torpor." Not the discard phase it is played in
 /// ("next"); any Methuselah's torpid vampires (D11); the discarded copy is
-/// not played (rules-qa 40.1).
+/// not played (spec §6.8).
 pub static WHITE_NIGHTS_MASSACRE: CardDef = CardDef {
     name: "White Nights Massacre",
     modes: &[event(&[], &[Effect::PutInPlay])],

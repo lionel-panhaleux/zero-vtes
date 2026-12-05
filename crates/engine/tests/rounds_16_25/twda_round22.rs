@@ -851,7 +851,7 @@ fn salvador_garcia_reduces_cards_requiring_an_anarch() {
 // you and Victor can play cards requiring a Prince as if Victor were a
 // Prince." A baron: a prince's reaction; not a baron, not that. A titled
 // Camarilla vampire's political action never: as Camarilla his baron's
-// title is dormant (owner, rules-qa 104.18). The prince's votes not his
+// title is dormant (owner). The prince's votes not his
 // (ANK 20231221); his sect untouched beyond the card (LSJ 20101013).
 // Rulings: [LSJ 20101013] [ANK 20190228] [ANK 20200705-2] [LSJ 20070708]
 // [RTR 20070707].
@@ -1181,9 +1181,8 @@ fn the_red_question_gives_protection_racket_its_titled_intercept() {
     }
 }
 
-// A bleed card's "+1 stealth action" is the action's stealth (rules-qa
-// 104.5): The Platinum Protocol [obf] bleeds past a blocker with no
-// intercept.
+// A bleed card's "+1 stealth action" is the action's stealth: The Platinum
+// Protocol [obf] bleeds past a blocker with no intercept.
 #[test]
 fn a_bleed_cards_printed_stealth_counts() {
     let mut e = game(2);
@@ -1200,7 +1199,7 @@ fn a_bleed_cards_printed_stealth_counts() {
 
 // Vulture after "successfully equipping": an equip action that fizzled
 // (a vehicle on its vampire by the resolution, one each) equipped nothing
-// — no unlock (rules-qa 104.19).
+// — no unlock (ANK 20180719-4).
 #[test]
 fn vulture_needs_an_equip_that_did_not_fizzle() {
     let mut e = game(2);
@@ -1216,7 +1215,7 @@ fn vulture_needs_an_equip_that_did_not_fizzle() {
     assert_eq!(e.state.seats[0].pool, pool, "not paid");
 }
 
-// Synner-G's "after successfully equipping" likewise (rules-qa 104.19): a
+// Synner-G's "after successfully equipping" likewise (ANK 20180719-4): a
 // Laptop Computer equip fizzled (another Laptop on him by the resolution,
 // one each) offers no unlock.
 #[test]
@@ -1232,10 +1231,9 @@ fn synner_g_needs_an_equip_that_did_not_fizzle() {
     assert!(e.state.minions[g.index()].locked);
 }
 
-// Jenna Cross's surcharge after a bleed card's reductions too (rules-qa
-// 104.14): Legal Manipulations (1 blood) with The Line locked for it costs
-// her nothing; without, 2.
-// Rulings: [ANK 20200709].
+// Jenna Cross's surcharge after a bleed card's reductions too: Legal
+// Manipulations (1 blood) with The Line locked for it costs her nothing;
+// without, 2. Rulings: [ANK 20200709].
 #[test]
 fn jenna_cross_pays_no_surcharge_on_a_bleed_card_the_line_empties() {
     for line in [true, false] {
@@ -1256,7 +1254,7 @@ fn jenna_cross_pays_no_surcharge_on_a_bleed_card_the_line_empties() {
     }
 }
 
-// Regina Blake's blood pays, it reduces nothing (rules-qa 104.14): Jenna
+// Regina Blake's blood pays, it reduces nothing (ANK 20200709): Jenna
 // Cross equipping Catacombs (1 blood) with Regina paying 1 still pays her
 // own +1.
 #[test]
@@ -1274,7 +1272,7 @@ fn jenna_cross_pays_her_surcharge_beside_regina_blakes_blood() {
 }
 
 // Thirst's blood burned after the minion phase is told with its cause, the
-// event (rules-qa 105.1).
+// event.
 #[test]
 fn thirst_tells_its_blood_burn() {
     let mut e = game(2);
@@ -1357,7 +1355,7 @@ fn daliah_gains_again_in_a_second_combat() {
 
 // A level from a card that is no equipment stays while its vampire's
 // equipment is barred in a combat (Drawing Out the Beast): Field Training's
-// and Blood Buff's (rules-qa 105.2).
+// and Blood Buff's.
 #[test]
 fn field_training_keeps_its_level_with_equipment_barred() {
     let mut e = game(3);
@@ -1390,7 +1388,7 @@ fn field_training_keeps_its_level_with_equipment_barred() {
 
 // Salvador Garcia's "cost you": a card requiring an Anarch a non-Anarch of
 // his Methuselah's plays (Vlad Tepes meeting the requirement) costs 1
-// fewer pool — Vivienne Géroux free (rules-qa 105.3).
+// fewer pool — Vivienne Géroux free.
 #[test]
 fn salvador_garcia_reduces_a_non_anarchs_pool_cost() {
     for salvador in [true, false] {

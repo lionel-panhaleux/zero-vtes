@@ -41,7 +41,7 @@ impl Engine {
     }
 
     /// Phase-end unlock riders resolve on pass, not ordered among other
-    /// effects (rules-qa 88.5).
+    /// effects (LSJ 20080106).
     fn read_at_phase_end(&self, id: CardId) -> bool {
         cards::lookup(self.state.cards[id.index()].card)
             .is_some_and(|d| d.riders.iter().any(|r| r.hook == Hook::UnlockPhaseEnd))
@@ -60,8 +60,8 @@ impl Engine {
     }
 
     /// Unlock-phase ordered window clockwise from active seat: mandatory
-    /// riders/contests before passing (rules-qa 6.1), phase-end riders on
-    /// pass (rules-qa 88.5), then others' abilities.
+    /// riders/contests before passing (spec §1.1.2), phase-end riders on
+    /// pass (LSJ 20080106), then others' abilities.
     pub(crate) fn abilities_request(
         &self,
         window: &OrderedWindow,
@@ -123,7 +123,7 @@ impl Engine {
 
     /// Burn option (rulebook): discard/replace once per unlock phase if no
     /// minion meets requirements (unique in play ignored, LSJ 20100203-2;
-    /// readiness only, not target filters, rules-qa 90.6).
+    /// readiness only, not target filters, ANK 20240610).
     fn burn_option_discards(&self, seat: SeatId) -> Vec<Choice> {
         let st = &self.state;
         if st.seats[seat.index()].burn_option_used {
@@ -139,7 +139,7 @@ impl Engine {
                     && !st.minions_of(seat).any(|m| {
                         let v = &st.minions[m.index()];
                         // Torpid meets action-modifier cards (combos too, ANK
-                        // 20240610); others need ready (rules-qa 33.8);
+                        // 20240610); others need ready (ANK 20240610);
                         // printed clan only (LSJ 20050225).
                         let torpid = lib.types.contains(&CardType::ActionModifier);
                         (v.ready() || torpid && v.in_torpor && v.in_play)
@@ -652,8 +652,7 @@ impl Engine {
                             })
                             .count() as i32;
                     }
-                    // 1 pool per vampire in torpor; if none, burn this card
-                    // (rules-qa 54.2).
+                    // 1 pool per vampire in torpor; if none, burn this card.
                     Effect::PreyBurnsPoolPerTorpor => {
                         let n = self
                             .state
@@ -849,7 +848,7 @@ impl Engine {
                             });
                         }
                     }
-                    // 5 blood or burn host, then move card (rules-qa 49.4).
+                    // 5 blood or burn host, then move card (ANK 20210109).
                     Effect::HostBurnsBloodOrBurnedThenMoves(n) => {
                         let host = self.state.cards[id.index()].bearer().expect("host");
                         if self.state.minions[host.index()].blood >= n {
@@ -953,7 +952,7 @@ impl Engine {
                         }
                     }
                     // Controller orders copy dues, picking which excess burns
-                    // (rules-qa 6.1).
+                    // (spec §1.1.2).
                     Effect::BurnBodyIfExcessCreated { clan } => {
                         let st = &self.state;
                         let card = st.cards[id.index()].card;
@@ -982,7 +981,7 @@ impl Engine {
                     Effect::DamageHost(n) => {
                         host_damage = self.state.cards[id.index()].bearer().map(|h| (h, n));
                     }
-                    // Readiness read at resolution (rules-qa 6.1).
+                    // Readiness read at resolution (spec §1.1.2).
                     Effect::HostGoesToTorpor => {
                         if let Some(h) = self.state.cards[id.index()].host {
                             let v = &self.state.minions[h.index()];
@@ -1113,7 +1112,7 @@ impl Engine {
                     }
                     Effect::AnarchMayHealHost => {
                         // Any Methuselah's anarch, controller's choice (owner,
-                        // 2026-11-02: rules-qa 107.25); lapses once healed.
+                        // 2026-11-02: ANK 20180731-1); lapses once healed.
                         if let Some(h) = self.state.cards[id.index()].bearer() {
                             for seat in self.state.clockwise_from(self.state.active) {
                                 self.interrupts.push(Interrupt::MinionOf {
@@ -2100,7 +2099,7 @@ impl Engine {
         bled: SeatId,
         amount: u8,
     ) {
-        // Action is already cleared; check bled seat live (rules-qa 50.3:
+        // Action is already cleared; check bled seat live (spec §3.7.1:
         // deflected bleed is not your prey).
         for r in self.printed_riders(acting, Hook::OwnBleedSuccessful, None) {
             if r.requires

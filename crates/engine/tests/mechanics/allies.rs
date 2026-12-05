@@ -378,9 +378,9 @@ fn taste_of_vitae_cannot_be_played_against_an_ally() {
 }
 
 // The cost is paid at resolution (spec §1.7.1): unpayable by then, the
-// recruit fizzles (rules-qa 3.6), the pool paid as far as it goes: the
-// last of it, and its Methuselah is ousted (owner, 2026-11-12; rules-qa
-// 117.1).
+// recruit fizzles (ANK 20210124), the pool paid as far as it goes: the
+// last of it, and its Methuselah is ousted (owner, 2026-11-12;
+// ANK 20210124).
 #[test]
 fn a_recruit_the_methuselah_cannot_pay_at_resolution_fizzles_paying_their_last_pool() {
     let mut e = Engine::bare(3);
@@ -956,7 +956,7 @@ fn bone_shambler_bleeds_more_with_another_copy_and_at_obl_a_hecatas_blood() {
     assert_eq!(e.state.minions[h.index()].blood, 3);
 }
 
-// Rules-qa 42.9: each of Bone Shambler's "during a bleed action" abilities
+// Rules-qa 6.6: each of Bone Shambler's "during a bleed action" abilities
 // is once per action per copy — during one bleed, one lock and one
 // Hecata's blood, neither again (a third copy and blood left to spare).
 #[test]
@@ -1093,7 +1093,7 @@ fn screamer_burns_for_minus_1_stealth_on_a_predator_or_prey_action() {
     let id = e.state.minions[screamer.index()].ally_id().unwrap();
     // A hunt (+1 stealth). Not as the action is announced: the card does
     // not say so; with the blocks, where Z's attempt is offered as the -1
-    // can reach it (rules-qa 66.1, 66.2).
+    // can reach it (spec §3.1; rules-qa 73.8).
     pick(&mut e, action(a, ActionKind::Hunt));
     let req = expect(&mut e, SeatId(1), WindowLabel::ActionBlock);
     assert!(req.options.contains(&Choice::DeclareBlock { minion: z }));
@@ -1858,7 +1858,7 @@ fn rotting_behemoth_superior_burns_life_for_a_press_in_the_first_round() {
     );
     until(&mut e, SeatId(0), WindowLabel::CombatPress);
     pick(&mut e, ability_of(id, 1, None));
-    // "During the first round": once (rules-qa 58.7).
+    // "During the first round": once (rules-qa 6.6).
     never_offered_until(
         &mut e,
         SeatId(0),
@@ -1894,7 +1894,7 @@ fn vozhd_of_gravesend_burns_life_to_cancel_an_opposing_strike_card() {
     expect(&mut e, SeatId(1), WindowLabel::CardAsPlayed);
     pick(&mut e, ability_of(id, 2, None));
     // Canceled, unpaid: A chooses a strike again — the second Roundhouse,
-    // not canceled ("during combat": once, rules-qa 58.7).
+    // not canceled ("during combat": once, rules-qa 6.6).
     let req = until(&mut e, SeatId(0), WindowLabel::CombatStrike);
     let rh = req
         .options
@@ -2004,7 +2004,7 @@ fn vozhd_of_juiz_de_fora_meets_animalism_for_pack_alpha_and_its_raven_spy() {
 
 // The blocker's Methuselah ousted before range by a combat card's cost
 // (Pack Alpha employing a Dog Pack with the last pool): the combat ends at
-// once, no end-of-round window, the action blocked (rules-qa 45.4).
+// once, no end-of-round window, the action blocked (ANK 20220210).
 #[test]
 fn a_blockers_methuselah_ousted_mid_combat_ends_the_combat() {
     let mut e = Engine::bare(3);
@@ -2018,7 +2018,7 @@ fn a_blockers_methuselah_ousted_mid_combat_ends_the_combat() {
     pick(&mut e, action(a, ActionKind::Bleed));
     pick_when(&mut e, Choice::DeclareBlock { minion: b });
     pick_when(&mut e, play(0, 0, b));
-    // At once, no end-of-round window (rules-qa 45.4): its card unoffered.
+    // At once, no end-of-round window (ANK 20220210): its card unoffered.
     never_offered_where(&mut e, SeatId(0), WindowLabel::MinionPhase, |c| {
         matches!(c, Choice::Play { card: 0, .. })
     });
@@ -2141,7 +2141,7 @@ fn spectral_servitor_paying_its_last_life_for_a_modifier_burns_and_the_action_fa
 
 // Powerbase: Munich: "Independent vampires can burn this location as a Ⓓ
 // action that costs 1 blood." An ally playing cards as a vampire is seen
-// as one only by the card it plays (owner, 2026-10-14: rules-qa 73.6): the
+// as one only by the card it plays (owner, 2026-10-14: spec §5.5.4): the
 // powerbase never offers Spectral Servitor its burn, an Independent
 // vampire has it; the Servitor still plays Consign to Oblivion [obl] as a
 // vampire.
@@ -2180,12 +2180,12 @@ fn powerbase_munich_never_sees_an_ally_playing_as_a_vampire() {
     assert!(req.options.contains(&play(0, 0, servitor)), "{req:?}");
 }
 
-// Spectral Servitor "can play non-action cards requiring basic Oblivion
-// [obl] as a vampire": the Discipline check honours the whole grant
-// (rules-qa 73.6), wherever it is read — an [obl] action
-// card (Shroud of Decay) is not met, an action modifier (Shadow Cloak) is.
-// No equipment of the pool requires a Discipline: the check is the one an
-// equipment found and equipped by an effect would pass.
+// Spectral Servitor "can play non-action cards requiring basic Oblivion [obl]
+// as a vampire": the Discipline check honours the whole grant (spec §5.5.4),
+// wherever it is read — an [obl] action card (Shroud of Decay) is not met, an
+// action modifier (Shadow Cloak) is. No equipment of the pool requires a
+// Discipline: the check is the one an equipment found and equipped by an
+// effect would pass.
 #[test]
 fn an_ally_meets_a_discipline_only_within_its_grant() {
     let mut e = Engine::bare(3);

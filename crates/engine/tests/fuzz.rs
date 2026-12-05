@@ -347,7 +347,7 @@ fn invariants(e: &Engine, totals: &[usize], seed: u64, req: &DecisionRequest) {
             s.held.total(),
         );
     }
-    // An equipment bar lives with its combat (rules-qa 76.16).
+    // An equipment bar lives with its combat (RTR 20010711).
     assert!(
         e.combat().is_some() || st.equipment_barred.is_empty(),
         "equipment bar outside combat (seed {seed})"
@@ -398,7 +398,7 @@ fn invariants(e: &Engine, totals: &[usize], seed: u64, req: &DecisionRequest) {
     );
     assert!(edges <= 1, "multiple Edges (seed {seed})");
     for (i, m) in st.minions.iter().enumerate() {
-        // Present: out of play (contested too, rules-qa 108.1), cards on
+        // Present: out of play (contested too, spec §5.1.1), cards on
         // it give nothing, and the blood they let it hold stays (advanced
         // rules 5.1.1).
         assert!(
@@ -418,7 +418,7 @@ fn invariants(e: &Engine, totals: &[usize], seed: u64, req: &DecisionRequest) {
             // Uniqueness: a seat never has two copies of a vampire, or of a
             // unique ally, in play (a created vampire, an Absimiliard's
             // Army ghoul or a Khazar's Diary wraith is non-unique; Illusions
-            // of the Kindred's vampire contests nothing, rules-qa 127.116).
+            // of the Kindred's vampire contests nothing, RTR 20000501).
             let created = match m.kind {
                 zvtes::state::MinionKind::Created { .. }
                 | zvtes::state::MinionKind::Token { .. } => true,
@@ -1445,7 +1445,7 @@ fuzz_tests! {
             // tables, the play coming and going as printed vampire text
             // shifts the games: scripted in tests/mechanics/draws.rs.)
             // draw_stored: past 300 seeds since the block changes of
-            // rules-qa 48.5/48.6 (within 600); tests/mechanics/draws.rs covers
+            // rules-qa 73.8, 48.6 (within 600); tests/mechanics/draws.rs covers
             // it.
             "play:Heart of Nizchetus",
             "ability:Heart of Nizchetus",
@@ -1463,7 +1463,7 @@ fuzz_tests! {
             // its announcement; scripted in tests/mechanics/allies.rs and
             // tests/vampires.rs.)
             // Lenelle's ability: no longer reached within 600 seeds since the
-            // reshuffle of rules-qa 47.2; vampires.rs covers it.
+            // reshuffle of spec §4.3.5; vampires.rs covers it.
             "ability:Theo Bell",
             // (Anarch Revolt's and Fame's riders are decisions only when
             // ordered against another unlock effect; alone they elide, so
@@ -3635,7 +3635,7 @@ fuzz_tests! {
         ],
         setup: |e, _| {
             // Zizi and Viri on one seat (`named` deals the names round
-            // the table): "in your ready region" (rules-qa 73.7).
+            // the table): "in your ready region" (rules-qa 32.7).
             named(
                 e,
                 &[
@@ -9301,7 +9301,7 @@ fuzz_tests! {
             "Touch of Pain",
             "Sanguinary Wind",
             // A diablerie in combat, its blood hunt with the combat
-            // suspended (rules-qa 113.10).
+            // suspended (ANK 20210424).
             "Amaranth",
             // Partners: strikes and equipment to play.
             "Body Flare",

@@ -116,7 +116,7 @@ pub fn requires_imbued(card: u16) -> bool {
 }
 
 /// Melee weapon's strength, hand, or close
-/// fixed-damage strike (LSJ 20090114; rules-qa 126.6).
+/// fixed-damage strike (LSJ 20090114).
 pub fn melee_strike(card: u16) -> Option<(usize, StrikeKind)> {
     if !is_melee_weapon(card) {
         return None;
@@ -257,7 +257,7 @@ pub fn card_title(card: u16) -> Option<Title> {
 }
 
 /// Disciplines required by an ability's declared action (matching its user's
-/// requirement; LSJ 20080604; rules-qa 123.1).
+/// requirement; LSJ 20080604; rules-qa 131.8).
 pub fn ability_disciplines(mode: &ModeDef) -> impl Iterator<Item = &'static str> + '_ {
     mode.requires.iter().filter_map(|r| match r {
         Requirement::ActorHasDiscipline(d) => Some(*d),
@@ -330,7 +330,7 @@ pub fn played_action_card_at(
     label: crate::library::Label,
     p: &PlayCtx,
 ) -> bool {
-    // A political action card's terms choose, never target (rules-qa 38.6).
+    // A political action card's terms choose, never target (spec §3.1.4).
     let action_card = lookup(p.card).is_some_and(|d| {
         d.modes[p.mode as usize].effects.iter().any(|e| {
             matches!(e, Effect::DeclareAction(k) if *k != crate::decision::ActionKind::Political)
@@ -373,7 +373,7 @@ pub fn played_action_card_targets(st: &GameState, seat: SeatId, p: &PlayCtx) -> 
 
 /// Checks "plays as" sect/title grants and `recruits_as_if` on card plays and
 /// resolution only, never abilities or in-play effects (LSJ 20101013;
-/// ANK 20250410; rules-qa 59.14).
+/// ANK 20250410).
 pub fn plays_as_sect_or_title(
     st: &GameState,
     m: MinionId,
@@ -411,7 +411,7 @@ pub fn plays_as_sect_or_title(
     }
 }
 
-/// Card resolves into a unique vampire (`rules-qa 7.1` bars duplicates).
+/// Card resolves into a unique vampire (`spec §1.13` bars duplicates).
 pub fn makes_unique_vampire(card: u16) -> bool {
     lookup(card).is_some_and(|d| {
         d.modes.iter().any(|m| {
@@ -431,7 +431,7 @@ pub fn plays_as_camarilla(st: &GameState, m: MinionId, mode: &ModeDef, card: (u1
 }
 
 /// True if an off-sect title requirement is dormant while `m`
-/// plays as Camarilla (rules-qa 104.18); `plays_as_sect_or_title`
+/// plays as Camarilla; `plays_as_sect_or_title`
 /// checks prince grants first.
 pub fn title_dormant_as_camarilla(
     st: &GameState,
@@ -582,7 +582,7 @@ pub fn lookup(card: u16) -> Option<&'static CardDef> {
         .flatten()
 }
 
-/// The vampire `m`'s title grant for `card`, an action card (rules-qa 60.4:
+/// The vampire `m`'s title grant for `card`, an action card (spec §1.4:
 /// action, political action, ally, equipment, retainer, power).
 pub fn title_grant(st: &GameState, m: MinionId, card: u16) -> Option<PlaysAsTitle> {
     vampire_of(&st.minions[m.index()])
@@ -591,7 +591,7 @@ pub fn title_grant(st: &GameState, m: MinionId, card: u16) -> Option<PlaysAsTitl
 }
 
 /// Printed non-clan, non-Discipline minion traits from mode 0 (also used for a
-/// master's burn option; ANK 20240610; rules-qa 33.8, 104.8).
+/// master's burn option; ANK 20240610; LSJ 20091204).
 pub fn trait_requirements(card: u16) -> impl Iterator<Item = Requirement> {
     lookup(card)
         .and_then(|d| d.modes.first())
@@ -971,7 +971,7 @@ pub fn pool_cost(st: &GameState, payer: SeatId, card: u16, target: Target) -> i3
 }
 
 /// The convictions "[n CONVICTION]" printed as the card's cost: burned from the
-/// imbued playing it (rules-qa 87.10, 102.1); X as chosen.
+/// imbued playing it (RTR 20111202); X as chosen.
 pub fn conviction_cost(card: u16, mode: u8, x: u8) -> u8 {
     match LIBRARY[card as usize].conviction_cost {
         // Mode-specific conviction cost.
@@ -1012,7 +1012,7 @@ pub fn mask_capable(st: &GameState, a: &ActionCtx, m: MinionId) -> bool {
     use crate::decision::ActionKind as K;
     let v = &st.minions[m.index()];
     // Rejects acting minion, canceled combat, host/card effects, or inherent
-    // stealth (RTR 19980623; RTR 20041202; LSJ 20090322; rules-qa 58.13).
+    // stealth (RTR 19980623; RTR 20041202; LSJ 20090322; spec §3.5.2).
     if m == a.acting
         || a.block_combat_canceled
         || !v.is_vampire()

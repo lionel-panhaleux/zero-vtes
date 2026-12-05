@@ -283,7 +283,7 @@ fn political_actions_with_no_legal_choice_are_not_called() {
 }
 
 /// Crusade: Detroit, New York, Philadelphia, Pittsburgh, Toronto: the card
-/// itself on its Sabbat caller as that city's archbishop (rules-qa 85.14);
+/// itself on its Sabbat caller as that city's archbishop;
 /// New York's beside Francisco Domingo de Polonia, its printed holder, the
 /// two contest it (3.1).
 #[test]
@@ -321,10 +321,10 @@ fn crusades_of_third_edition_title_their_sabbat_caller() {
     assert!(e.state.minions[f.index()].title_contested);
 }
 
-/// Crusade: Rome: "If this vampire is Brujah antitribu, they can unlock
-/// during your next discard phase": any time in it, once (rules-qa 69.9,
-/// 26.5; D7) — offered still after a discard, unlocked or left locked; a
-/// Lasombra is offered nothing.
+/// Crusade: Rome: "If this vampire is Brujah antitribu, they can unlock during
+/// your next discard phase": any time in it, once (spec §2.1.1; D7) — offered
+/// still after a discard, unlocked or left locked; a Lasombra is offered
+/// nothing.
 #[test]
 fn crusade_rome_lets_a_brujah_antitribu_unlock_at_the_discard_phase() {
     for (clan, unlock) in [
@@ -537,7 +537,7 @@ fn dogs_of_war_saves_a_brujah_antitribu_from_a_blood_hunt() {
 
 /// Dogs of War's cancel of a Veles' Hunt on a Brujah antitribu: its
 /// controller's, the hunted vampire's own Methuselah; canceled, "no more
-/// Veles' Hunts can be played this game" (rules-qa 116.87).
+/// Veles' Hunts can be played this game" (LSJ 20100129).
 #[test]
 fn dogs_of_war_cancels_a_veles_hunt_barring_it() {
     let mut e = game(2);
@@ -566,7 +566,7 @@ fn dogs_of_war_cancels_a_veles_hunt_barring_it() {
 }
 
 /// Excommunication: a printed archbishop loses the title for good; a
-/// Crusade's archbishop loses it with the card burned (rules-qa 19.6).
+/// Crusade's archbishop loses it with the card burned (spec §5.8.1).
 #[test]
 fn excommunication_strips_an_archbishops_title() {
     for crusade in [false, true] {
@@ -660,7 +660,7 @@ fn perpetual_care_burns_two_pool_per_torpid_vampire() {
 }
 
 /// Rabble Razing: every vampire of capacity below 4, any Methuselah's, in
-/// torpor too (rules-qa 59.9), burns 1 blood; capacity 4 untouched, an
+/// torpor too (spec §5.3.2), burns 1 blood; capacity 4 untouched, an
 /// empty one burns nothing.
 #[test]
 fn rabble_razing_bleeds_the_small_vampires() {
@@ -1016,11 +1016,11 @@ fn the_art_of_love_borrows_an_ally_until_the_turn_ends() {
     assert_eq!(e.state.minions[ally.index()].owner, SeatId(1), "back");
 }
 
-/// The Art of Love takes no copy of a unique ally its player controls
-/// (rules-qa 58.19, 121.33; no self-contest, 7.1): seat 0 with its own
-/// Carlton Van Wyk is not offered seat 1's; seat 1's Political Ally is.
-/// Both Carltons are set uncontested (the fixture: a copy entering play
-/// contests them).
+/// The Art of Love takes no copy of a unique ally its player controls (LSJ
+/// 20030304; RTR 19980928; no self-contest, spec §1.13): seat 0 with its own
+/// Carlton Van Wyk is not offered seat 1's; seat 1's Political Ally is. Both
+/// Carltons are set uncontested (the fixture: a copy entering play contests
+/// them).
 #[test]
 fn the_art_of_love_takes_no_copy_of_an_owned_unique_ally() {
     let mut e = game(2);
@@ -1139,7 +1139,7 @@ fn the_art_of_love_ally_removed_when_its_methuselah_is_ousted() {
 /// antitribu. You may play this card during your turn." Once the blood
 /// hunt passed (LSJ 20081203-2), by the diablerist's own Methuselah in
 /// their turn: the vampire stays, the card to the ash heap, counted
-/// against the next master phase (rules-qa 3.3). Not offered for a
+/// against the next master phase (spec §6.7.1). Not offered for a
 /// Lasombra.
 // Rulings: [LSJ 20081203-2].
 #[test]
@@ -1167,7 +1167,7 @@ fn gangrel_conspiracy_cancels_a_blood_hunt_on_a_gangrel_antitribu() {
 
 /// Gangrel Conspiracy canceling a Veles' Hunt on a Gangrel antitribu: the
 /// referendum counts as canceled, "no more Veles' Hunts can be played this
-/// game" (red reading; rules-qa 116.87, Dogs of War's `cancels: true`).
+/// game" (red reading; LSJ 20100129, Dogs of War's `cancels: true`).
 #[test]
 fn gangrel_conspiracy_cancels_a_veles_hunt_barring_it() {
     let mut e = game(2);
@@ -1843,7 +1843,7 @@ fn malkavian_game_winner_steals_two_pool() {
 
 /// Malkavian Game: "Each time you tie, play again, but for 1 additional
 /// pool." A tie, then seat 1 wins: 3 pool moved; a loser with less than
-/// the stake loses what they have, ousted (rules-qa 116.54).
+/// the stake loses what they have, ousted.
 #[test]
 fn malkavian_game_tie_raises_the_stake() {
     for short in [false, true] {
@@ -2655,7 +2655,7 @@ fn escaped_mental_patient_does_not_burn_when_combat_ends_before_his_strike() {
 
 /// Escaped Mental Patient's strike dodged (Side Strike [cel]) or of no
 /// effect on the vampire (Eyes of Blades [AUS][CEL]): it resolved, without
-/// damage, so he burns as the combat ends (owner, rules-qa 122.62).
+/// damage, so he burns as the combat ends (owner, spec §4.6.2).
 #[test]
 fn escaped_mental_patient_burns_though_his_strike_is_dodged() {
     for (levels, card, mode) in [
@@ -2676,7 +2676,7 @@ fn escaped_mental_patient_burns_though_his_strike_is_dodged() {
 
 /// Escaped Mental Patient against Gemini's Mirror [OBF]: tails, his strike
 /// has no effect on the vampire, heads, it lands (2 aggravated: torpor);
-/// both resolved, so he burns either way (owner, rules-qa 122.62). Over
+/// both resolved, so he burns either way (owner, spec §4.6.2). Over
 /// seeds, both happen.
 #[test]
 fn escaped_mental_patient_burns_though_a_geminis_mirror_voids_his_strike() {
@@ -2859,7 +2859,7 @@ fn dauntain_moves_a_discipline_master_to_a_torpid_vampire_of_yours() {
 }
 
 /// Dauntain Black Magician's move keeps the master's "Cannot be put on a
-/// vampire with superior Potence" (rules-qa 81.1, 122.48): his torpid
+/// vampire with superior Potence" (LSJ 20100909; rules-qa 81.1): his torpid
 /// vampire with superior Potence is never offered as the receiver; the
 /// card goes to his other vampire.
 #[test]
@@ -3004,8 +3004,7 @@ fn hexaped_put_in_play_links_for_no_one() {
 }
 
 /// Two link counters naming one recruiter (two Hexapeds it recruited) on
-/// one Methuselah: +2 stealth and +2 bleed, one each (a red reading, rules-qa
-/// Batch 122).
+/// one Methuselah: +2 stealth and +2 bleed, one each (a red reading).
 #[test]
 fn hexaped_links_stack_per_counter() {
     let mut e = game(2);
@@ -3953,7 +3952,7 @@ fn patterns_in_the_chaos_sees_the_bled_methuselahs_cards() {
 }
 
 /// Patterns in the Chaos with nothing to look at (D14; advanced rules
-/// §1.6.5; rules-qa 78.20): [dem] is not offered against an empty
+/// §1.6.5; LSJ 20011022): [dem] is not offered against an empty
 /// library, [DEM] still is; once the bleed ousted its target, neither.
 #[test]
 fn patterns_in_the_chaos_needs_a_library_and_a_seated_target() {
@@ -3983,8 +3982,8 @@ fn patterns_in_the_chaos_needs_a_library_and_a_seated_target() {
 }
 
 /// Hecate's library burn ("the top card of the target Methuselah's
-/// library") is not offered against an empty library (D14, rules-qa
-/// 78.20).
+/// library") is not offered against an empty library (D14,
+/// LSJ 20011022).
 #[test]
 fn hecate_burns_nothing_from_an_empty_library() {
     let mut e = game(2);
@@ -4038,7 +4037,7 @@ fn cardinal_sin_insubordination_sends_an_untitled_sabbat_attacker_to_torpor() {
 }
 
 /// Cardinal Sin: Insubordination after an earlier combat of the action
-/// (owner, rules-qa 122.28: any combat of the action): Devorah's Hedonism
+/// (owner, spec §2.3.3: any combat of the action): Devorah's Hedonism
 /// fails X's attempt and queues their combat; archbishop Y blocks A, both
 /// ready after; the queued combat comes last, and Y, in the action's
 /// after-combat window, sends A to torpor.
@@ -4506,7 +4505,7 @@ fn inconnu_tutelage_trades_four_transfers_and_a_vampire_for_any_card() {
 }
 
 /// Inconnu Tutelage "to search for any card in his or her library": not
-/// offered with an empty library (rules-qa 80.9, 78.20; advanced rules
+/// offered with an empty library (LSJ 20011022; advanced rules
 /// §1.6.5); offered with a card in it.
 #[test]
 fn inconnu_tutelage_needs_a_library_to_search() {
@@ -5500,7 +5499,7 @@ fn reality_mirror_keeps_clan_restrictions_and_is_once_a_game() {
 }
 
 /// Reality Mirror is timed by the card it plays (owner, 2026-11-17:
-/// rules-qa 122.155, 122.215): A's Burning Wrath [pot] in the ash heap, X
+/// LSJ 20061207; rules-qa 122.215): A's Burning Wrath [pot] in the ash heap, X
 /// (no Potence) is first offered the Mirror as it chooses its strike, the
 /// Wrath its strike, basic Potence lent: A takes 2 aggravated, to torpor.
 #[test]
@@ -5592,8 +5591,8 @@ fn diablerize(a: MinionId, x: MinionId) -> Choice {
 /// the game (diablerie, if any, is canceled) and put this card in play."
 /// A diablerizes the torpid X: X's controller is asked before the
 /// diablerie's steps (advanced rules §3.7.8) and plays it, as a reaction:
-/// X removed, the card itself in play; the diablerie unsuccessful (rules-qa
-/// 121.20): no blood, no diablerie recorded.
+/// X removed, the card itself in play; the diablerie unsuccessful
+/// (LSJ 20100228): no blood, no diablerie recorded.
 #[test]
 fn abandoning_the_flesh_saves_a_torpid_vampire_from_diablerie() {
     let (mut e, a, x) = torpid_dementation();
@@ -5639,9 +5638,9 @@ fn abandoning_the_flesh_one_per_methuselah() {
 }
 
 /// A standing replacement applying (Charigger's) applies, the acting
-/// Methuselah's choice (owner, rules-qa 122.2, 121.19): Abandoning the
+/// Methuselah's choice (owner, spec §5.4.3; spec §2.4.1): Abandoning the
 /// Flesh is never offered; X removed by Charigger, a soul counter on it,
-/// the diablerie unsuccessful (rules-qa 121.20), the card still in hand.
+/// the diablerie unsuccessful (LSJ 20100228), the card still in hand.
 #[test]
 fn charigger_takes_the_burn_before_abandoning_the_flesh() {
     let (mut e, a, x) = torpid_dementation();
@@ -5985,7 +5984,7 @@ fn concealed_weapon_puts_a_combat_shotgun_on_jennifer_vidisania() {
 /// she is considered to have superior Blood Sorcery [THA]." Basic, then
 /// superior with it; nothing on a bearer without it; back to basic once
 /// its bearer burns a Vial of Garou Blood ("cannot use other equipment
-/// cards": rules-qa 76.16).
+/// cards": RTR 20010711).
 #[test]
 fn codex_of_the_damned_raises_blood_sorcery_to_superior() {
     let (mut e, a, x) = duel(&["tha"], &["for"]);
@@ -6122,7 +6121,7 @@ fn enchanted_marionette_bleeds_for_two_with_stealth_starshell_takes_it() {
 /// Enchanted Marionette, clan equipment: "Once in play, can be equipped
 /// from the minion it's on (rulebook action) by another minion that does
 /// not meet the requirements." [ANK 20180719-3] A Brujah takes it from the
-/// Malkavian antitribu, then bleeds for 1 (rules-qa 9.1).
+/// Malkavian antitribu, then bleeds for 1.
 #[test]
 fn enchanted_marionette_taken_by_another_clan_gives_nothing() {
     let mut e = game(2);
@@ -6257,7 +6256,7 @@ fn local_1111_feeds_another_sabbat_vampire() {
 /// San Nicolás de los Servitas: "Actions directed at this Lasombra cost 1
 /// additional pool." Bum's Rush at the Lasombra costs seat 0 a pool as it
 /// resolves (Ambrosio's, LSJ 20030214-2); at a Ventrue holding it, nothing
-/// (rules-qa 9.1).
+/// (ANK 20180719-3).
 #[test]
 fn san_nicolas_taxes_actions_directed_at_its_lasombra() {
     for clan in ["Lasombra", "Ventrue"] {
@@ -6318,7 +6317,7 @@ fn san_nicolas_burned_damages_its_lasombra() {
 /// burns (LSJ 2006-10-16: "Any card that would contest this location is
 /// immediately burned before contesting begins"). Seat 0's Lasombra equips
 /// a copy while seat 1 has one: seat 0's burns, seat 1's stays
-/// uncontested; seat 0's Lasombra takes its 2 (red reading, rules-qa 122).
+/// uncontested; seat 0's Lasombra takes its 2 (red reading).
 #[test]
 fn a_second_san_nicolas_burns_as_it_enters() {
     let mut e = game(2);
@@ -6422,7 +6421,7 @@ fn sires_index_finger_gained_leaves_a_rotschreck_played_before() {
 
 /// Sire's Index Finger under an equipment bar: "A vampire that cannot use
 /// [Blade of Enoch] does not gain immunity to frenzy cards" [LSJ 20030607];
-/// rules-qa 76.16. A burns his Vial of Garou Blood ("cannot use other
+/// RTR 20010711. A burns his Vial of Garou Blood ("cannot use other
 /// equipment cards for the remainder of combat"): X's Terror Frenzy is
 /// offered at him then.
 #[test]
@@ -6565,7 +6564,7 @@ fn sword_of_judgment_gives_an_additional_strike_after_a_hand_strike() {
 
 /// Sword of Judgment: "Only usable by a Brujah antitribu." Clan equipment
 /// taken by another minion [ANK 20180719-3]: on a Brujah, neither its
-/// strike nor its additional strike is offered (rules-qa 9.1).
+/// strike nor its additional strike is offered.
 #[test]
 fn sword_of_judgment_taken_by_another_clan_is_unusable() {
     let mut e = game(2);
@@ -7037,7 +7036,7 @@ fn raphael_gains_or_burns_a_blood_for_a_master_phase_action() {
 }
 
 /// Raphael at 0 blood: "to burn a blood from him" is still offered, a legal
-/// no-op (D14; rules-qa 63.16, 17.4): the master phase action spent,
+/// no-op (D14; RTR 20010711; rules-qa 17.4): the master phase action spent,
 /// nothing burned.
 #[test]
 fn raphael_burns_nothing_at_zero_blood_for_a_master_phase_action() {
@@ -7101,7 +7100,7 @@ fn redbone_attacks_a_younger_camarilla_vampire() {
 
 /// Rico Loco: "If Rico is ready during your master phase, move a Bomb from
 /// your hand or ash heap to him (no cost) or he takes 1 damage." A due of the
-/// master phase (no pass before it, rules-qa 33.1): both zones and the damage
+/// master phase (no pass before it, spec §1.1.2): both zones and the damage
 /// offered; from hand, the Bomb itself on him, no blood or pool paid.
 #[test]
 fn rico_moves_a_bomb_onto_himself_each_master_phase() {
@@ -7446,7 +7445,7 @@ fn uta_pays_one_less_blood_for_blood_sorcery() {
 }
 
 /// Lord Tremere: "Cards requiring Blood Sorcery [tha] cost Lord Tremere 1
-/// fewer blood": the cards played using [tha] (rules-qa 60.5, D29), not a
+/// fewer blood": the cards played using [tha] (PIB 20150924-2, D29), not a
 /// card printing [tha] played at another Discipline. The regression of his
 /// discount once read on the card's printed Disciplines.
 #[test]
@@ -7987,8 +7986,7 @@ fn gravitnir_forces_nothing_from_torpor() {
 }
 
 /// Harold Zettler, Pentex Director: "Giovanni get +1 bleed against you."
-/// A Giovanni bleeding his controller takes 2; a Hecata 1 (rules-qa
-/// 121.54).
+/// A Giovanni bleeding his controller takes 2; a Hecata 1.
 #[test]
 fn harold_zettler_lets_giovanni_bleed_his_controller_harder() {
     for (clan, lost) in [("Giovanni", 2), ("Hecata", 1)] {
@@ -9140,9 +9138,9 @@ fn recruitment_moves_a_searched_vampire_to_the_uncontrolled_region() {
     assert_eq!(e.state.seats[0].pool, 8);
 }
 
-/// Recruitment and Coroner's Contact search a crypt: not offered with an
-/// empty one, nothing to search (advanced rules §1.6.5; rules-qa 78.20,
-/// 80.9, 113.14); offered once it holds a vampire.
+/// Recruitment and Coroner's Contact search a crypt: not offered with an empty
+/// one, nothing to search (advanced rules §1.6.5; LSJ 20011022); offered once
+/// it holds a vampire.
 #[test]
 fn recruitment_and_coroners_contact_need_a_crypt_to_search() {
     for stocked in [false, true] {
@@ -9305,7 +9303,7 @@ fn spirit_summoning_chamber_burns_tremere_antitribu_blood_for_a_sorcery_card() {
 }
 
 /// Spirit Summoning Chamber "to search your library": not offered with an
-/// empty library (rules-qa 121.117, 78.20); offered with a card in it.
+/// empty library (LSJ 20080526; LSJ 20011022); offered with a card in it.
 #[test]
 fn spirit_summoning_chamber_needs_a_library_to_search() {
     for stocked in [false, true] {
@@ -9521,7 +9519,7 @@ fn toy_chest_test_needs_a_big_sabbat_vampire() {
 
 /// Toy Chest Test "(not usable on a vampire that has been contested)": a
 /// vampire contested since it entered play, its rival yielded, is spared
-/// (rules-qa 122, red: contested since it last entered play).
+/// (red: contested since it last entered play).
 #[test]
 fn toy_chest_test_spares_a_contested_vampire() {
     let v = of_sect(Sect::Sabbat, 1..=3, 0);
@@ -10073,8 +10071,8 @@ fn martial_ritus_unlocks_its_actor_and_arms_a_younger_sabbat_until_unlock() {
 }
 
 /// Martial Ritus on another Methuselah's younger Sabbat vampire: directed
-/// (seat 1 asked to block); the card is then seat 1's (7.5) and "your next
-/// unlock phase" its controller's (red reading; 32.7, advanced rules
+/// (seat 1 asked to block); the card is then seat 1's (spec §1.12.2) and "your
+/// next unlock phase" its controller's (red reading; 32.7, advanced rules
 /// §6.2.5): it burns at seat 1's next unlock phase, before seat 0's.
 #[test]
 fn martial_ritus_on_another_methuselahs_vampire_burns_at_its_controllers_unlock() {
@@ -10509,7 +10507,7 @@ fn lunatic_eruption_forces_a_rush_on_the_prey_first() {
 
 /// Lunatic Eruption with no ready minion of the prey to fight: its vampire
 /// is stuck, no action offered to it (red reading, advanced rules §3.9
-/// "with one it cannot take, is stuck"; rules-qa 28.8).
+/// "with one it cannot take, is stuck"; spec §3.9).
 #[test]
 fn lunatic_eruption_with_no_ready_prey_minion_leaves_its_vampire_stuck() {
     let mut e = game(2);
@@ -10854,7 +10852,7 @@ fn bauble_superior_burns_at_any_time() {
 
 /// Bauble [vic], its equipment's bearer taken by another Methuselah: burned
 /// with it at any later impulse while that bearer is theirs (read live).
-/// Red reading (rules-qa batch 122): "after the minion with the chosen
+/// Red reading: "after the minion with the chosen
 /// equipment leaves the controlled region".
 #[test]
 fn bauble_basic_burns_once_its_equipment_bearer_is_taken() {
@@ -10986,7 +10984,7 @@ fn vuse(src: MinionId, ability: u8, actor: Option<MinionId>, target: Target) -> 
 }
 
 /// Hukros: "During your unlock phase, you may move a card from your hand
-/// to Hukros face down." Moved, the card is replaced (rules-qa 37.1), out
+/// to Hukros face down." Moved, the card is replaced (spec §1.9.1), out
 /// of the hand size; once each unlock phase, the next one's joining it.
 /// [LSJ 20070320-2] "He can accumulate as many cards as he likes with his
 /// special, at the rate of one each unlock."
@@ -11513,7 +11511,7 @@ fn leo_washingtons_older_opponent_gets_a_first_round_maneuver() {
     }
 }
 
-/// Leo Washington's "older" read live (D13; rules-qa 111.46, Hanna
+/// Leo Washington's "older" read live (D13; LSJ 20030214-2, Hanna
 /// Redmonds): the older blocker's first-round maneuver is withdrawn once
 /// it is no longer older.
 #[test]
@@ -11728,7 +11726,7 @@ fn margarite_is_rushed_by_another_methuselahs_tzimisce() {
     assert_eq!(blood(&e, tz), 3, "in combat with her");
 }
 
-/// A rush targets a ready minion (rules-qa 17.3): Margarite, Marcus Vitel
+/// A rush targets a ready minion (spec §3.7.5): Margarite, Marcus Vitel
 /// (advanced) and Giangaleazzo in torpor are offered to no rusher of their
 /// clan; ready, they are.
 #[test]
@@ -11773,7 +11771,7 @@ fn mary_johnson_is_stolen_by_an_older_presence_vampire() {
     assert_eq!(e.state.minions[mary.index()].owner, SeatId(0));
 }
 
-/// Mary Johnson's steal requires Presence (rules-qa 123.1): Blessing of
+/// Mary Johnson's steal requires Presence (rules-qa 131.8): Blessing of
 /// Chaos [DEM] on her ("minions cannot perform actions requiring any of
 /// those Disciplines directed at this vampire") bars it; [dem] does not.
 #[test]
@@ -11791,7 +11789,7 @@ fn mary_johnson_steal_barred_by_blessing_of_chaos() {
 }
 
 /// Maxwell stealing Mary Johnson: "+1 stealth on an action that requires
-/// Presence [pre]" bought when Kurt Densch blocks (rules-qa 123.1).
+/// Presence [pre]" bought when Kurt Densch blocks (rules-qa 131.8).
 #[test]
 fn maxwell_buys_stealth_on_mary_johnsons_steal() {
     let mut e = game(2);

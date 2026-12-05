@@ -1,9 +1,9 @@
 //! Legacy cards for TWDA decks, rounds 4 and 5 (`ADDED_BATCHES`, the
 //! fourteenth and fifteenth batches, slices 16p–16q): the Gangrel decks'
-//! missing cards — Anachronism, Bone Spur, The Kiss of Ra, Mind of the
-//! Wilds, Ossian, The Path of Lilith, Predator's Transformation, Read the
-//! Winds and Zip Gun. Readings in rules-qa Batch 64. Windows with a single
-//! option are elided, so the scripts only stop where a real decision exists.
+//! missing cards — Anachronism, Bone Spur, The Kiss of Ra, Mind of the Wilds,
+//! Ossian, The Path of Lilith, Predator's Transformation, Read the Winds and
+//! Zip Gun. Windows with a single option are elided, so the scripts only stop
+//! where a real decision exists.
 
 use zvtes::cards::{self, AbilitySource, Effect, Layer, Scope, Target};
 use zvtes::crypt::{Sect, CRYPT};

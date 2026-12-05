@@ -1,8 +1,7 @@
 //! Legacy cards for TWDA decks, round 8 (`ADDED_BATCHES`, the eighteenth
 //! batch, slice 16t): Blood Brother circles — the cards of the ten Blood
-//! Brother TWDA decks. Readings in rules-qa Batch 68. Windows with a single
-//! option are elided, so the scripts only stop where a real decision
-//! exists.
+//! Brother TWDA decks. Windows with a single option are elided, so the scripts
+//! only stop where a real decision exists.
 
 use zvtes::cards::{self, AbilitySource, Target};
 use zvtes::decision::{ActionKind, Choice, WindowLabel};
@@ -884,7 +883,7 @@ fn coordinate_attacks_redraws_and_discards_again_under_raptor() {
 }
 
 // Psyche! [CEL] with neither combatant the acting minion: no window before
-// the new combat (rules-qa 88.10), the same draw and discard (spec §6.8.1).
+// the new combat (LSJ 19991025), the same draw and discard (spec §6.8.1).
 #[test]
 fn psyche_without_the_acting_minion_redraws_and_discards_again_under_raptor() {
     let mut e = game(2);
@@ -901,7 +900,7 @@ fn psyche_without_the_acting_minion_redraws_and_discards_again_under_raptor() {
 }
 
 // A draw alternative at that restart: the choice comes though the size is
-// lowered again by then (rules-qa 9.4), one card, then the discard.
+// lowered again by then (ANK 20200905), one card, then the discard.
 #[test]
 fn a_restarted_combat_keeps_the_draw_choice_under_raptor() {
     let mut e = game(2);
@@ -1014,7 +1013,7 @@ fn unwholesome_bond_lets_new_blood_feed_a_circle_of_one() {
 // unlocked, the action "fizzles" (cost, if any, is paid, and it is
 // considered successful, but has no effect)": an unlocked minion is no
 // target; the locked one unlocked before resolution, no combat (not paid:
-// the database misreads ANK 20210124, rules-qa 117.1).
+// the database misreads ANK 20210124).
 #[test]
 fn ambush_needs_a_locked_minion() {
     for unlocked_later in [false, true] {
@@ -1540,7 +1539,7 @@ fn tom_pays_more_for_sanguinus() {
 }
 
 // Tom's surcharge counts before the play is offered and as a card that is
-// not an action card is paid (rules-qa 100.3): with 1 blood, no Hive Mind
+// not an action card is paid (spec §1.7): with 1 blood, no Hive Mind
 // (2 for him); his Octopod for Barry's combat costs him 2.
 #[test]
 fn toms_sanguinus_surcharge_bars_and_charges() {
@@ -1815,8 +1814,8 @@ fn zizi_unlocks_only_with_viri_ready() {
 }
 
 // "Your ready region" is Zizi's controller's (owner, 2026-10-14: rules-qa
-// 73.7): a ready Viri of another Methuselah's unlocks nothing, nor does
-// that Zizi give the other Viri +1 strength.
+// 32.7): a ready Viri of another Methuselah's unlocks nothing, nor does that
+// Zizi give the other Viri +1 strength.
 #[test]
 fn zizi_needs_viri_in_her_own_ready_region() {
     let mut e = game(2);
@@ -1892,7 +1891,7 @@ fn redistribution_moves_blood_and_equipment() {
 }
 
 // Redistribution never moves Eye of Hazimel off a ready bearer ("cannot be
-// moved or stolen", rules-qa 78.42): the Monocle offered, not the Eye.
+// moved or stolen", RTR 19960221): the Monocle offered, not the Eye.
 #[test]
 fn redistribution_leaves_eye_of_hazimel_on_its_ready_bearer() {
     let mut e = game(2);
@@ -2331,7 +2330,7 @@ fn new_blood_chooses_a_circle_or_keeps_his_own() {
 }
 
 // Slake the Thirst [ANK 20201228] "Can be played after a diablerie, before
-// the blood hunt ([SAN] after a normal diablerie)" (owner, rules-qa 68.2):
+// the blood hunt ([SAN] after a normal diablerie)" (owner, LSJ 20100206-2):
 // a Hermana diablerizes a torpid vampire; before the blood hunt, Slake gives
 // the other Hermana as much as she gained.
 #[test]

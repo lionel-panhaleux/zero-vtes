@@ -25,7 +25,7 @@ pub enum MoveAmong {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Interrupt {
     /// Move card to another justicar or Inner Circle (even in torpor),
-    /// else burn (ANK 20210109; rules-qa 49.4: not locked).
+    /// else burn (ANK 20210109: not locked).
     MoveCardToTitled {
         seat: SeatId,
         card: CardId,
@@ -109,16 +109,16 @@ pub enum Interrupt {
     CutLibrary {
         seat: SeatId,
     },
-    /// Keep one copy leaving ready together and burn the others (rules-qa
-    /// 96.1).
+    /// Keep one copy leaving ready together and burn the others
+    /// (spec §2.4.2).
     DualFormKept {
         seat: SeatId,
         root: crate::ids::MinionId,
         /// First leaving copy (kept by engines before 2.16.0).
         first: crate::ids::MinionId,
     },
-    /// Card unpayable without minion's reduction; may take it (rules-qa
-    /// 96.3).
+    /// Card unpayable without minion's reduction; may take it
+    /// (LSJ 20091021-2).
     ReductionAtResolution {
         seat: SeatId,
         minion: crate::ids::MinionId,
@@ -237,8 +237,8 @@ pub enum Interrupt {
         n: u8,
         card: Option<CardId>,
     },
-    /// Replacement rider beside a draw alternative (ANK 20200905; rules-qa
-    /// 9.4); `except` is the card replaced.
+    /// Replacement rider beside a draw alternative (ANK 20200905); `except` is
+    /// the card replaced.
     Replacement {
         seat: SeatId,
         except: Option<CardId>,
@@ -355,7 +355,7 @@ pub enum Interrupt {
         hold: bool,
     },
     /// Remove `left` ash cards (no heap order, LSJ 20090710; burned
-    /// vampires count, rules-qa 42.7), then `of` burns `pool`.
+    /// vampires count), then `of` burns `pool`.
     RemoveFromAsh {
         seat: SeatId,
         of: SeatId,
@@ -626,7 +626,7 @@ pub enum Interrupt {
         n: u8,
         may: bool,
         cause: crate::notes::Cause,
-        /// Printed capacity strictly above this ("older", rules-qa 60.18).
+        /// Printed capacity strictly above this ("older", spec §5.1).
         older_than: Option<u8>,
     },
     PoolOrVampire {
@@ -946,7 +946,7 @@ pub enum Interrupt {
         mode: u8,
         n: u8,
     },
-    /// Pick which standing burn replacement applies (rules-qa 121.19).
+    /// Pick which standing burn replacement applies (spec §2.4.1).
     BurnReplacement {
         seat: SeatId,
         minion: crate::ids::MinionId,
@@ -997,8 +997,8 @@ pub enum Interrupt {
         minion: crate::ids::MinionId,
         card: u16,
     },
-    /// Draw 0..=`max` cards (capped by library) and discard down (rules-qa
-    /// 130.2).
+    /// Draw 0..=`max` cards (capped by library) and discard down
+    /// (rules-qa 17.4).
     DrawUpTo {
         seat: SeatId,
         max: u8,
@@ -1044,7 +1044,7 @@ pub enum Interrupt {
         high: Option<(SeatId, u8)>,
         passes: u8,
     },
-    /// Set granted action's X at announcement (rules-qa 3.5).
+    /// Set granted action's X at announcement (spec §3.1.1).
     ActionX {
         seat: SeatId,
         minion: crate::ids::MinionId,
@@ -1148,7 +1148,7 @@ pub enum Interrupt {
         acting: crate::ids::MinionId,
         replaced: crate::ids::MinionId,
     },
-    /// Target burns 1..=`max` blood chosen at resolution (rules-qa 62.4).
+    /// Target burns 1..=`max` blood chosen at resolution (spec §1.1.1).
     BurnBloodUpTo {
         seat: SeatId,
         from: MinionId,
@@ -1322,7 +1322,7 @@ pub enum MinionPurpose {
         n: u8,
         except: crate::ids::MinionId,
     },
-    /// Oldest ready vampires gain 1 blood; tie is chooser's (rules-qa 69.1).
+    /// Oldest ready vampires gain 1 blood; tie is chooser's.
     OldestHuntingGround(Option<crate::ids::MinionId>),
     BlockMark(crate::ids::MinionId),
     HuntBloodTo {

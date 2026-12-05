@@ -23,7 +23,7 @@ pub use ctx::{
 /// What a minion phase waits for before it may end (`Engine::dues`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Due {
-    /// A vampire that must hunt first (rules-qa 17.2).
+    /// A vampire that must hunt first (spec §3.1.4).
     Hunt(MinionId),
     Action(MinionId),
     TakeControl(CardId),
@@ -84,7 +84,7 @@ pub enum Outcome {
 }
 
 /// Printed stealth on a card, granted action, or equipment; rulebook +1
-/// applies to political cards and undirected actions (rules-qa 6.2).
+/// applies to political cards and undirected actions (spec §3.8.2).
 pub(crate) fn printed_stealth(effects: &[Effect]) -> u8 {
     effects
         .iter()

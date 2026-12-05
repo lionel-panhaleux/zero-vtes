@@ -44,7 +44,7 @@ pub(super) fn strike_reaches(k: StrikeKind, close: bool, harmless: bool) -> bool
 }
 
 /// Side `i`'s first-round maneuver left, capped by the live opposing
-/// requirement (D13, rules-qa 111.46).
+/// requirement (D13, LSJ 20030214-2).
 pub(super) fn round_maneuver(st: &GameState, c: &CombatCtx, i: usize) -> u8 {
     let live = st.printed_mod(
         c.sides[i].minion,
@@ -387,7 +387,7 @@ mod tests {
 
     #[test]
     fn partial_prevention_of_mixed_damage_is_the_preventers_allocation() {
-        // rules-qa 4.2: 2 normal + 1 aggravated pending, prevent 2 — the
+        // spec §4.5.2: 2 normal + 1 aggravated pending, prevent 2 — the
         // preventer may cover 0 or 1 aggravated point (going to torpor with
         // blood intact is a legitimate choice).
         let mut e = Engine::bare(2);

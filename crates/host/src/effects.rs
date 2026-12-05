@@ -1730,7 +1730,7 @@ mod tests {
         }
     }
 
-    // Zayyat's three counts (abilities 0–2, rules-qa 111.51) told apart by
+    // Zayyat's three counts (abilities 0–2, spec §1.5.2) told apart by
     // data: each its own amount of his blood to the uncontrolled vampire.
     #[test]
     fn zayyat_counts_are_told_apart() {

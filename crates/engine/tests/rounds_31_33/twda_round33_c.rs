@@ -498,7 +498,7 @@ fn ethan_locke_steal_is_directed_at_the_cards_controller() {
 }
 
 /// Ethan Locke: not a Discipline he has at superior (Thaumaturgy), nor his
-/// own Methuselah's master card (rules-qa 90.4), nor a card on an ally
+/// own Methuselah's master card (spec §6.3), nor a card on an ally
 /// ("from another vampire").
 #[test]
 fn ethan_locke_cannot_steal_a_discipline_he_has_at_superior() {
@@ -1137,7 +1137,7 @@ fn tereza_rostas_steals_the_edge() {
 
 /// [RTR 19980623] "If the target of the action burns the Edge during the
 /// action, her controller still gets the Edge if the action succeeds"
-/// (rules-qa 90.7): seat 2 burns it with Hand Intervention's ability
+/// (RTR 19980623): seat 2 burns it with Hand Intervention's ability
 /// during the action; her Methuselah still gets it.
 #[test]
 fn tereza_rostas_steal_survives_the_edge_burned() {
@@ -1369,7 +1369,7 @@ fn until_seat0_ousted(e: &mut Engine) {
 /// Lorrie Dunsirn: "Non-hunt actions cost her an additional pool." Her cost
 /// and the bleed are simultaneous (rulebook 6.2.3; PIB 20130626-27,
 /// https://usenet.krcg.org/t/vekn-50461/#m12, #m24, #m28: "You
-/// simultaneously are ousted and oust your prey."; rules-qa 45.1): bleeding
+/// simultaneously are ousted and oust your prey."; ANK 20220210): bleeding
 /// for 1 with seat 0 and its prey both on 1 pool, both are ousted in one
 /// batch — seat 0 scores its prey's victory point, no 6 pool; seat 3, its
 /// predator, scores and takes 6.
@@ -1393,8 +1393,8 @@ fn lorrie_dunsirn_bleed_ousts_both_at_once() {
     assert_eq!(e.state.seats[2].pool, 10);
 }
 
-/// Lorrie Dunsirn's pool on a fizzle for a cost no longer payable (rules-qa
-/// 117.4: "on 3/ they are paid first … each as far as it goes"): no effect
+/// Lorrie Dunsirn's pool on a fizzle for a cost no longer payable (ANK
+/// 20210124: "on 3/ they are paid first … each as far as it goes"): no effect
 /// follows, the last pool still ousts. Her Bum's Rush at François "Warden"
 /// Loehr (1 blood more), her blood gone by resolution: seat 0 ousted, no
 /// combat.
@@ -1427,7 +1427,7 @@ fn lorrie_dunsirn_last_pool_on_a_fizzle_still_ousts() {
 }
 
 /// Lorrie Dunsirn's last pool paid for an action whose effect gains pool
-/// (rules-qa 45.1: "a pool the effect gains counting first"; PIB
+/// (ANK 20220210: "a pool the effect gains counting first"; PIB
 /// 20130627, https://usenet.krcg.org/t/vekn-50461/#m25): Social Charm
 /// [PRE] at 1 pool, the bleed successful: her cost 1, the pool gained 1,
 /// seat 0 left on 1, not ousted.
@@ -1447,7 +1447,7 @@ fn lorrie_dunsirn_last_pool_survives_a_pool_her_effect_gains() {
     assert_eq!(pool(&e), vec![1, 10 - 2, 10]);
 }
 
-/// Lorrie Dunsirn's last pool paid for a political action (rules-qa 45.1:
+/// Lorrie Dunsirn's last pool paid for a political action (ANK 20220210:
 /// "the effect being to … call a referendum, the payer is ousted before
 /// it"; vekn-50461 #m24): Kine Resources Contested at 1 pool ousts seat 0
 /// at resolution, no referendum ever called.
@@ -2710,7 +2710,7 @@ fn patrizia_employs_a_retainer_from_the_ash_heap_for_a_blood_more() {
 /// Patrizia: [LSJ 20080803] "When choosing a card whose effect depend on
 /// Discipline level, the vampire decides in respect to his disciplines the
 /// normal way": with superior Animalism, the Raven Spy named at either
-/// version, her player's choice as it is named (rules-qa 125.155), at 1 or
+/// version, her player's choice as it is named (LSJ 20080803), at 1 or
 /// 2 life, its 1 blood and her 1 paid.
 #[test]
 fn patrizia_employs_the_version_her_player_chooses() {
@@ -3341,7 +3341,7 @@ fn tiberius_looks_at_his_preys_library_top() {
 }
 
 /// A look at a library's top is not offered with that library empty
-/// (rules-qa 122.139: "a card naming an object there is none of", D14):
+/// (spec §1.6.5: "a card naming an object there is none of", D14):
 /// every library empty, neither Tiberius's look at his prey's, Kurt
 /// Densch's at his own, Weirding Stone's at the active Methuselah's nor
 /// Sweeper's at each Methuselah's is offered around the table; a card put
@@ -4015,7 +4015,7 @@ fn combat_began(e: &mut Engine) -> bool {
 
 /// Don Cruez: "Once each combat, Don Cruez may burn 1 blood to get one
 /// maneuver." The blood a cost (rules-digest D3): with none, never offered
-/// in his combat; "once each combat" (D32, rules-qa 14.2): used in a first
+/// in his combat; "once each combat" (D32, spec §4.8): used in a first
 /// combat, a second combat the same turn offers it again (1 blood more).
 #[test]
 fn don_cruez_maneuver_needs_a_blood_and_comes_back_each_combat() {
@@ -4058,9 +4058,9 @@ fn don_cruez_maneuver_needs_a_blood_and_comes_back_each_combat() {
 /// Doyle Fincher: "During your discard phase, if any of your prey's ready
 /// vampires are not at full capacity, move 1 blood from the blood bank to
 /// one of those vampires and 1 blood from the blood bank to Doyle." No
-/// "if ready" on Doyle: in torpor too (rules-qa 16.5, 111.43; D25); Doyle
+/// "if ready" on Doyle: in torpor too (spec §5.2; RTR 19970630; D25); Doyle
 /// at full capacity, the prey's vampire still gains and Doyle's blood
-/// drains off as usual (41.8).
+/// drains off as usual.
 #[test]
 fn doyle_fincher_feeds_from_torpor_and_at_full_capacity() {
     let cap = zvtes::crypt::CRYPT[find_card("Doyle Fincher") as usize].capacity;
@@ -4151,8 +4151,8 @@ fn elihu_strike_through_dodge(weapon: &str, ability: Option<u8>) -> (u8, u8) {
 }
 
 /// Elihu: "His strikes with melee weapons cannot be dodged." A melee
-/// weapon's ranged strike is a melee weapon strike (LSJ 20051220, rules-qa
-/// 124.128: Kerrie; Dagger alike), and a hand strike with Bundi is one too
+/// weapon's ranged strike is a melee weapon strike (LSJ 20051220:
+/// Kerrie; Dagger alike), and a hand strike with Bundi is one too
 /// (LSJ 20071020, LSJ 20090114): each lands through the dodge, Elihu's +2
 /// on it.
 #[test]
@@ -4199,7 +4199,7 @@ fn ethan_locke_steals_from_torpor_and_fizzles_once_superior() {
 
 /// Heather Florent: "If you gain pool from the Edge, you may move it to
 /// Heather." At capacity: still offered, a legal no-op (D14, rules-qa
-/// 17.4), the blood draining off as any gain (41.8): Heather stays at
+/// 17.4), the blood draining off as any gain: Heather stays at
 /// capacity, the pool not gained.
 #[test]
 fn heather_florent_at_capacity_still_takes_the_edge_pool() {
@@ -4320,7 +4320,7 @@ fn lena_rowe_takes_no_title_in_torpor() {
 /// Tereza Rostas: "Tereza can steal the Edge as a Ⓓ action". The Edge
 /// passed from the target to a third Methuselah during the action (no pool
 /// card does it; set by hand): she takes it from whoever holds it, its
-/// target read as declared (RTR 19980623, rules-qa 90.7).
+/// target read as declared (RTR 19980623).
 #[test]
 fn tereza_rostas_takes_the_edge_from_its_new_holder() {
     let mut e = game(3);
@@ -4425,8 +4425,8 @@ fn lucian_s_steal_leaves_the_stolen_weapon_s_strike_resolving() {
 // ---- Magdelena Schaefer -------------------------------------------------------------
 
 /// Magdelena Schaefer: "Strike cards that require Blood Sorcery [tha] cost
-/// Magdalena an additional blood." (rules-qa 42.2: "'strike cards' are
-/// cards played in a strike mode", 38.4: the mode played.) Made Anarch,
+/// Magdalena an additional blood." (ANK 20180928-1: "'strike cards' are
+/// cards played in a strike mode", spec §1.12.2: the mode played.) Made Anarch,
 /// blocked: Diversion's [tha] strike played at the determine-range step for
 /// its maneuver costs her 1 blood; Apportation's [THA] maneuver (no strike
 /// mode) nothing.
@@ -4502,7 +4502,7 @@ fn mariel_s_damage_is_lost_to_a_queued_combat() {
 // ---- Michael diCarlo ------------------------------------------------------------
 
 /// Michael diCarlo: "… he can set the range for the first round of the
-/// resulting combat to long." rules-qa 84.1: "once a range is set no effect
+/// resulting combat to long." RTR 19970630: "once a range is set no effect
 /// resets it that round … an earlier setter has priority (PIB 20120214)".
 /// His Fleetness [CEL] rush; he passes the before-range window, his target
 /// sets close with Brick by Brick [VIS]: the range stays close, his setter
@@ -4598,7 +4598,7 @@ fn patrizia_ash(ash: &[&str]) -> (Engine, MinionId, MinionId) {
 /// Patrizia: "Patrizia can employ a retainer from your ash heap as an
 /// action whose cost is increased by 1 blood." The named retainer gone
 /// from the ash heap by resolution: no effect, her blood still paid
-/// (rules-qa 41.6, Hel-Blá: "the ally gone by resolution: no effect (blood
+/// (spec §3.1.1, Hel-Blá: "the ally gone by resolution: no effect (blood
 /// paid)"); blocked: her blood unpaid — the block's combat costs her the
 /// blocker's hand strike only (5 - 1), the retainer left in the ash heap.
 #[test]
@@ -4646,10 +4646,10 @@ fn patrizia_s_ash_employ_asks_no_optional_reduction() {
 
 /// Rafaele Giovanni: "Rafaele can bleed your predator as a Ⓓ action." The
 /// predator is the seat named as the action is declared: seat 2 ousted
-/// mid-action by its own Direct Intervention's last pool (canceling his
-/// Spying Mission [OBF]; LSJ 20050607 "handle the oust before resolving
-/// the bleed"), the bleed fizzles (rules-qa 24.1) — seat 1, seat 0's
-/// predator now, takes the oust's 6 pool and is not bled.
+/// mid-action by its own Direct Intervention's last pool (canceling his Spying
+/// Mission [OBF]; LSJ 20050607 "handle the oust before resolving the bleed"),
+/// the bleed fizzles — seat 1, seat 0's predator now, takes the oust's 6 pool
+/// and is not bled.
 #[test]
 fn rafaele_s_bleed_stays_on_the_predator_declared() {
     let mut e = game(3);
@@ -4673,7 +4673,7 @@ fn rafaele_s_bleed_stays_on_the_predator_declared() {
 // ---- Rex, The Necronomist -------------------------------------------------------
 
 /// Rex: "Combat cards cost Rex +1 blood." A free combat card costs him 1,
-/// offered only with it (rules-qa 124.197, Rosemarie: "a 0-cost card costs
+/// offered only with it (PIB 20150924-2, Rosemarie: "a 0-cost card costs
 /// her 1 blood, offered only with it"): blocked, his last blood gone by
 /// then, his Dodge is never offered.
 #[test]
@@ -4798,7 +4798,7 @@ fn valerius_thefts(blocker: &[&str]) -> (usize, u8) {
 /// Sorcery [tha], he gains an optional additional strike (limited), only
 /// usable to strike with a strike that requires Blood Sorcery." He strikes
 /// with it, dodged or not (combat.rs: "after a strike card his requirements
-/// take, dodged or not"; rules-qa 111.43, D29): his first Theft of Vitae
+/// take, dodged or not"; RTR 19970630, D29): his first Theft of Vitae
 /// [THA] dodged (Dodge), the additional strike still follows and its 2
 /// blood land; undodged, both land.
 #[test]
@@ -4808,12 +4808,11 @@ fn valerius_maior_gains_his_strike_after_a_dodged_blood_sorcery_strike() {
 }
 
 /// Valerius Maior (advanced): "If Valerius attempts to block, the acting
-/// minion cannot play action modifier or combat cards that require
-/// Chimerstry [chi] or Obfuscate [obf]." [LSJ 20011204-3] A card of either
-/// Discipline requires the one used (D29; Arnulf's filter, rules-qa
-/// 121.7): blocked by him, a Cathari with [obf] and [pre] is offered Kiss
-/// of Cathari ("[obf] or [pre] Strike: combat ends."), played with [pre];
-/// one with [obf] alone is not.
+/// minion cannot play action modifier or combat cards that require Chimerstry
+/// [chi] or Obfuscate [obf]." [LSJ 20011204-3] A card of either Discipline
+/// requires the one used (D29; Arnulf's filter, LSJ 20080818): blocked by him,
+/// a Cathari with [obf] and [pre] is offered Kiss of Cathari ("[obf] or [pre]
+/// Strike: combat ends."), played with [pre]; one with [obf] alone is not.
 #[test]
 fn valerius_maior_advanced_bars_an_either_discipline_card_by_the_one_used() {
     for (levels, offered) in [(vec!["obf", "pre"], true), (vec!["obf"], false)] {
@@ -4947,7 +4946,7 @@ fn tariq_steals_an_allys_life() {
 // ---- Tura Vaughn -------------------------------------------------------------
 
 /// Tura Vaughn: "Tura gets +1 intercept when attempting to block other
-/// Brujah." The clan only (rules-qa 80.2's reading: "with a Malkavian (the
+/// Brujah." The clan only (ANK 20180524's reading: "with a Malkavian (the
 /// clan only)"): a Brujah antitribu bleeding at +1 stealth (Lost in
 /// Crowds) is not blocked.
 #[test]
@@ -4968,14 +4967,14 @@ fn tura_vaughn_gets_nothing_against_brujah_antitribu() {
 
 // ---- Count Germaine ----------------------------------------------------------
 
-/// Count Germaine (advanced): "Germaine gets +2 bleed against a Methuselah
-/// who controls a titled non-Independent, non-Anarch vampire." The title is
-/// the effective one (`title_of`; RTR 20180511 "Now looks for
-/// non-Independant non-Anarch"): a Camarilla prince whose title is
-/// contested, or a Camarilla primogen turned Sabbat (the title not of its
-/// sect), counts for nothing (bleed 1); an "n votes (titled)" vampire
-/// counts by its sect — Independent 1, made Camarilla 3. Merged (both
-/// cards' text, 111.19), Germaine keeps the +2 against a Camarilla primogen.
+/// Count Germaine (advanced): "Germaine gets +2 bleed against a Methuselah who
+/// controls a titled non-Independent, non-Anarch vampire." The title is the
+/// effective one (`title_of`; RTR 20180511 "Now looks for non-Independant
+/// non-Anarch"): a Camarilla prince whose title is contested, or a Camarilla
+/// primogen turned Sabbat (the title not of its sect), counts for nothing
+/// (bleed 1); an "n votes (titled)" vampire counts by its sect — Independent
+/// 1, made Camarilla 3. Merged (both cards' text, ANK 20180524), Germaine
+/// keeps the +2 against a Camarilla primogen.
 #[test]
 fn count_germaine_reads_the_effective_title() {
     let primogen = fixture_vampire(
