@@ -83,11 +83,13 @@ before touching any subsystem it names.
 no card in the pool or message in the protocol can reach.
 
 **Comments follow `docs/engine.md` §5 across all crates and scripts.** Keep:
-(a) printed card text on definitions, (b) ruling citations (`rules-qa N.M`,
-director dates, `vtes-advanced-rules` §), (c) 1–2 line vocabulary variant docs,
-and (d) one-line non-local traps invisible at the call site. Delete mechanism
-narration (belongs in `docs/engine.md`), changelogs, comments repeating the
-docs or code, and all parked-work markers (`tests/lint.rs`, `todo-lint` hook).
+(a) printed card text on definitions, (b) ruling citations (RD dates
+`LSJ`/`ANK`/`PIB`/`RTR` and `vtes-advanced-rules` § first — including
+general-principle rulings across cards — then `rules-qa N.M`), (c) 1–2 line
+docs on non-obvious variants, and (d) one-line non-local traps invisible at the
+call site. Delete card-by-card lists in core code, mechanism narration (belongs
+in `docs/engine.md`), changelogs, comments repeating the docs or code, and all
+parked-work markers (`tests/lint.rs`, `todo-lint`, and `comment-lint` hooks).
 
 **No red builds.** Never report done over a failing build, test, lint, schema
 check, ledger check, or `scripts/harness.py stale main`.

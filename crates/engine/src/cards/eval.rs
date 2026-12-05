@@ -1,5 +1,5 @@
-//! Live requirement and Discipline evaluators (`holds`, `holds_for_*`,
-//! `has_disciplines`).
+//! Live requirement and Discipline evaluators
+//! (`holds`, `holds_for_*`, `has_disciplines`).
 
 use super::query::is_virtue;
 use super::{
@@ -19,8 +19,8 @@ use crate::library::{CardType, Cost, LIBRARY};
 use crate::referendum::{RefKind, RefStep, ReferendumCtx};
 use crate::state::{CardId, GameState};
 
-/// `seat` controls `n` ready vampires of `clan` or more (a vampire playing
-/// as one for its Methuselah counted: Lady Scarlett Churchill).
+/// True if `seat` controls >= `n` ready
+/// vampires of `clan` ("plays as" counted).
 pub fn controls_ready_clan(st: &GameState, seat: SeatId, clan: &str, n: u8) -> bool {
     st.minions_of(seat)
         .filter(|&m| st.minions[m.index()].ready() && st.meets_clan(m, &[clan], true))
@@ -28,11 +28,8 @@ pub fn controls_ready_clan(st: &GameState, seat: SeatId, clan: &str, n: u8) -> b
         >= n as usize
 }
 
-/// The "as a vampire" grant ally or imbued `m` plays mode `mi` of `card`
-/// with, if any (`grant_fits`; an imbued's own lasting grant only): a card
-/// requiring one of its Disciplines, no action card where it says
-/// "non-action"; only that card sees a vampire (rules-qa 73.6). Else a
-/// stored card's use (`stored_use_grant`, Shadow Court Satyr).
+/// "As a vampire" grant allowing ally or imbued `m` to play mode `mi` of `card`
+/// (or stored-card use grant; rules-qa 73.6).
 pub fn plays_card_as_vampire(
     st: &GameState,
     m: MinionId,
@@ -43,8 +40,7 @@ pub fn plays_card_as_vampire(
     if !v.is_ally() && !v.is_imbued() {
         return None;
     }
-    // An imbued's grant is its own lasting one only (Leech; rules-qa
-    // round 29).
+    // An imbued uses only its own lasting grant (rules-qa round 29).
     let lasting_only = st.minions[m.index()].is_imbued();
     st.as_vampire_grants(m)
         .filter(|g| !lasting_only || st.lasting_grant(m, g))
@@ -52,15 +48,14 @@ pub fn plays_card_as_vampire(
         .or_else(|| stored_use_grant(st, m, card, mi))
 }
 
-/// Ally `m` plays a hand card as a vampire by a grant it has, not by a
-/// stored card's use (Shadow Court Satyr raised by Pressing Flesh).
+/// True if ally `m` plays a hand card via an "as a vampire" grant (not stored).
 pub fn plays_hand_card_as_vampire(st: &GameState, m: MinionId, card: u16, mi: usize) -> bool {
     st.as_vampire_grants(m)
         .any(|g| grant_fits(st, m, card, mi, &g))
 }
 
-/// The card on ally `m` it may use as if played from hand (Shadow Court
-/// Satyr): in combat, once each combat (LSJ 20060502; D32).
+/// Card on ally `m` usable as from hand: in
+/// combat, once/combat (LSJ 20060502; D32).
 pub fn stored_use_source(st: &GameState, m: MinionId) -> Option<crate::state::CardId> {
     let v = &st.minions[m.index()];
     if v.as_vampire_spent || !st.combatants.is_some_and(|c| c.contains(&m)) {
@@ -69,7 +64,6 @@ pub fn stored_use_source(st: &GameState, m: MinionId) -> Option<crate::state::Ca
     stored_use_card(st, m)
 }
 
-/// Ally `m`'s own card whose stored cards it uses (Shadow Court Satyr).
 fn stored_use_card(st: &GameState, m: MinionId) -> Option<crate::state::CardId> {
     if !st.minions[m.index()].is_ally() {
         return None;
@@ -85,10 +79,9 @@ fn stored_use_card(st: &GameState, m: MinionId) -> Option<crate::state::CardId> 
         })
 }
 
-/// The grant of a stored card's use (Shadow Court Satyr): an Independent
-/// vampire of capacity 1 with the basic level of the one Discipline of the
-/// mode used, none needed (LSJ 20080717); a superior mode or one needing two
-/// Disciplines out of reach (advanced rules §5.5; LSJ 20021210-2).
+/// Grant for a stored card's use: cap-1 Independent with basic of the mode's
+/// single Discipline (LSJ 20080717); superior or multi-Discipline disallowed
+/// (advanced rules §5.5; LSJ 20021210-2).
 fn stored_use_grant(st: &GameState, m: MinionId, card: u16, mi: usize) -> Option<AsVampire> {
     // The use under way: its grant holds until it resolves.
     let in_use = st.stored_use.0.filter(|&(u, _)| u == m).map(|(_, c)| c);
@@ -105,9 +98,7 @@ fn stored_use_grant(st: &GameState, m: MinionId, card: u16, mi: usize) -> Option
         && tags
             .iter()
             .all(|t| t.chars().all(|c| c.is_ascii_lowercase()));
-    // A card the used one brings in (Pack Alpha's Raven Spy) meets the
-    // Discipline it meets (LSJ 20080205-2); a hand card he plays never
-    // reaches this (`play_options_in`).
+    // Cards brought in by a stored card share its Discipline (LSJ 20080205-2).
     let associated = !tags.is_empty()
         && tags.iter().all(|t| {
             on.iter().copied().chain(in_use).any(|c| {
@@ -131,9 +122,9 @@ fn stored_use_grant(st: &GameState, m: MinionId, card: u16, mi: usize) -> Option
     })
 }
 
-/// Grant `g` covers mode `mi` of `card` for `m`: a strike, a combat card
-/// (a dual card's combat mode only, rules-digest D18), once each combat or
-/// turn, a non-action or non-ally card, as it says; one of its Disciplines.
+/// Grant `g` covers mode `mi` of `card` for `m`: a strike, a combat card (a
+/// dual card's combat mode only, rules-digest D18), once each combat or turn, a
+/// non-action or non-ally card, as it says; one of its Disciplines.
 fn grant_fits(st: &GameState, m: MinionId, card: u16, mi: usize, g: &AsVampire) -> bool {
     let tags = LIBRARY[card as usize].modes[library_mode(card, mi)].tags;
     let declares = lookup(card).is_some_and(|d| {
@@ -156,16 +147,14 @@ fn grant_fits(st: &GameState, m: MinionId, card: u16, mi: usize, g: &AsVampire) 
         && !(g.non_ally && lib.types.contains(&CardType::Ally))
 }
 
-/// Whether `m` meets the Discipline tags of mode `mi` of `card` (lower
-/// case any level, upper superior): every tag for a combo card, else one.
+/// Whether `m` meets the Discipline tags of mode `mi` of `card` (lower case any
+/// level, upper superior): every tag for a combo card, else one.
 pub fn has_disciplines(st: &GameState, m: MinionId, card: u16, mi: usize) -> bool {
     disciplines_met(st, m, card, mi, true)
 }
 
-/// What pays to meet mode `mi`'s Discipline for vampire `m` when nothing
-/// else meets it, each with its blood (Amulet of Temporal Perception,
-/// Infernal Familiar, Phagian): its player chooses which pays (rules-qa
-/// 122.85).
+/// Paid "as if" Discipline grants when nothing else meets mode `mi`, with blood
+/// cost; player chooses which pays (rules-qa 122.85).
 pub fn paid_disciplines(
     st: &GameState,
     m: MinionId,
@@ -186,8 +175,6 @@ pub fn paid_disciplines(
     payers
 }
 
-/// The least blood a payment meeting mode `mi`'s Discipline for vampire `m`
-/// costs, if one is needed (`paid_disciplines`).
 pub fn paid_discipline_blood(st: &GameState, m: MinionId, card: u16, mi: usize) -> Option<u8> {
     paid_disciplines(st, m, card, mi)
         .into_iter()
@@ -195,9 +182,8 @@ pub fn paid_discipline_blood(st: &GameState, m: MinionId, card: u16, mi: usize) 
         .min()
 }
 
-/// Mode `mi` of `card` met by vampire `m` as if it had the basic level of
-/// one Discipline the mode requires that it does not have (Reality Mirror):
-/// a superior mode never, a combo card's other tags its own.
+/// True if vampire `m` meets mode `mi` by borrowing basic of one missing
+/// Discipline (never superior; combo card's other tags must be met).
 pub fn met_lending_one_basic(st: &GameState, m: MinionId, card: u16, mi: usize) -> bool {
     if !st.minions[m.index()].is_vampire() {
         return false;
@@ -222,9 +208,8 @@ pub fn met_lending_one_basic(st: &GameState, m: MinionId, card: u16, mi: usize) 
     }
 }
 
-/// Mode `mi` of `card` met by vampire `m` as if it had `discipline`, at
-/// basic (`superior`: either level), every other tag its own (Persistent
-/// Echo; LSJ 20051114).
+/// True if vampire `m` meets mode `mi` as if it had `discipline` at basic (or
+/// either level if `superior`), all other tags its own (LSJ 20051114).
 pub fn met_lending(
     st: &GameState,
     m: MinionId,
@@ -249,10 +234,9 @@ pub fn met_lending(
 
 /// `has_disciplines`, a paid "as if" counted when `paid`.
 fn disciplines_met(st: &GameState, m: MinionId, card: u16, mi: usize, paid: bool) -> bool {
-    // An ally "as a vampire" meets a grant's basic Discipline, one
-    // requirement at a time (The Vozhd of Juiz de Fora, Spectral Servitor;
-    // LSJ 20011217; ANK 20180111), within the whole grant (rules-qa 73.6).
-    // An imbued's virtues are its own (rulebook "Appendix: Imbued Rules" 1).
+    // Allies meet a grant's basic Discipline one requirement at a time
+    // (LSJ 20011217; ANK 20180111; rules-qa 73.6); imbued virtues are their own
+    // (rulebook "Appendix: Imbued Rules" 1).
     let imbued = st.minions[m.index()].is_imbued();
     let vampire = st.minions[m.index()].is_vampire() || imbued;
     let grant = if st.minions[m.index()].is_vampire() {
@@ -261,7 +245,6 @@ fn disciplines_met(st: &GameState, m: MinionId, card: u16, mi: usize, paid: bool
         plays_card_as_vampire(st, m, card, mi)
     };
     let disc = grant.map_or(&[][..], |g| g.disciplines);
-    // A Discipline's tag, or "requires flight" (As the Crow, Patrol).
     let tags: Vec<&&str> = LIBRARY[card as usize].modes[library_mode(card, mi)]
         .tags
         .iter()
@@ -270,10 +253,8 @@ fn disciplines_met(st: &GameState, m: MinionId, card: u16, mi: usize, paid: bool
     if tags.is_empty() {
         return true;
     }
-    // The acting vampire's grant (Mouthpiece [DOM]), a vampire's borne one:
-    // a basic Discipline it does not have, never superior (ANK 20180111,
-    // LSJ 19980303).
-    // A card on the vampire (Bestow Vigor [for]): as its grant says.
+    // Grants lend missing basic Disciplines only, never superior (ANK 20180111,
+    // LSJ 19980303), except card-borne grants per their text.
     let lent = |t: &str| {
         vampire
             && t.chars().all(|c| c.is_ascii_lowercase())
@@ -283,11 +264,10 @@ fn disciplines_met(st: &GameState, m: MinionId, card: u16, mi: usize, paid: bool
                         || st.minions[m.index()].is_vampire() && grant_fits(st, m, card, mi, &g))
             })
     };
-    // Tremere Convocation: a combat card's superior at basic.
+    // Superior combat card played using basic Discipline.
     let combat = LIBRARY[card as usize].types.contains(&CardType::Combat);
     let has = |t: &str| {
-        // An ally's printed flight too (Herald of Topheth); a trait met once
-        // (Vidal Jarbeaux, LSJ 20081120-1).
+        // Includes printed flight and once-met flight (LSJ 20081120-1).
         if t == "FLIGHT" {
             st.has_discipline(m, t) || st.once_key(m, &[MetKey::Flight]).is_some()
         } else if vampire {
@@ -306,30 +286,28 @@ fn disciplines_met(st: &GameState, m: MinionId, card: u16, mi: usize, paid: bool
             disc.iter().any(|d| *d == t || *d == upper)
         }
     };
-    // A combo card, or a multi-Discipline card's mode (the set of
-    // Disciplines used, LSJ 20011204-3): every tag.
+    // A combo card, or a multi-Discipline card's mode (the set of Disciplines
+    // used, LSJ 20011204-3): every tag.
     let lib = &LIBRARY[card as usize];
     let multi = lib.labels.contains(&crate::library::Label::MultiDiscipline);
-    // A grant plays one requirement, not both of its Disciplines at once
-    // (Grey Thorne; ANK 20180731-1).
+    // A grant covers one requirement, not
+    // multiple Disciplines (ANK 20180731-1).
     if multi && !vampire && tags.len() > 1 {
         return false;
     }
-    // An "or" grant meets one requirement of a combo card (Samuel Haight's
-    // Hunter's Mark; LSJ 20011217).
+    // An "or" grant meets one requirement of a combo card (LSJ 20011217).
     if lib.combo && grant.is_some_and(|g| g.one_of_combo) && tags.len() > 1 {
         return false;
     }
-    // A paid "as if" (Amulet of Temporal Perception, Infernal Familiar) is
-    // a grant too.
+    // Paid "as if" counts as a grant here.
     let grant = |t: &str| {
         lent(t)
             || paid && vampire && !st.grant_payers(m, t).is_empty()
             || st.plays_stored_name(m, card)
     };
     if lib.combo || multi {
-        // Grants meet one missing requirement at most, however many (LSJ
-        // 20011217, LSJ 20020218).
+        // Grants meet one missing requirement at most, however many
+        // (LSJ 20011217, LSJ 20020218).
         let missing: Vec<&&&str> = tags.iter().filter(|t| !has(t)).collect();
         missing.is_empty() || missing.len() == 1 && grant(missing[0])
     } else {
@@ -625,8 +603,8 @@ pub fn holds(
         Requirement::PreyBurnedPool => action.is_some_and(|a| a.prey_burned),
         Requirement::ActingFollowsPath(path) => action.is_some_and(|a| st.follows(a.acting, path)),
         Requirement::NoQueuedCombat => !action.is_some_and(|a| a.queued_combat.is_some()),
-        // The target counted as seated: a bleed ousting the prey was
-        // against the prey (rules-qa 61.2).
+        // The target counted as seated: a bleed ousting the prey was against
+        // the prey (rules-qa 61.2).
         Requirement::BleedAgainstPrey => action.is_some_and(|a| {
             a.kind == ActionKind::Bleed
                 && a.bleed_target
@@ -658,7 +636,7 @@ pub fn holds(
                 })
         }
         Requirement::InterceptNeeded => action.is_some_and(|a| match a.state {
-            // A joint attempt's second vampire too (Coterie Tactics).
+            // Includes a joint attempt's second vampire.
             ActionState::Attempt(m) => {
                 actor.is_some_and(|x| a.attempting(x)) && a.stealth(st) > a.intercept_of(st, m)
             }
@@ -689,8 +667,7 @@ pub fn holds(
             };
             st.predator(seat) != st.prey(seat) && ready(st.predator(seat)) && ready(st.prey(seat))
         }
-        // Only master cards requiring the clan print it: a vampire playing
-        // as one for its Methuselah counts (Lady Scarlett Churchill).
+        // Includes vampires playing as that clan for their Methuselah.
         Requirement::ControlsReadyClan(clan, n) => controls_ready_clan(st, seat, clan, n),
         Requirement::OwnReadyClanWithBlood(clan) => st.minions_of(seat).any(|m| {
             let v = &st.minions[m.index()];
@@ -847,7 +824,6 @@ pub fn holds(
                 .into_iter()
                 .any(|d| st.discipline_level(m, d) == 2)
         }),
-        // "Changeling allies can burn this location" (Black Forest Base).
         Requirement::ActorSubtype(l) => actor.is_some_and(|m| st.has_subtype(m, l)),
         Requirement::ActorImbued => actor.is_some_and(|m| st.minions[m.index()].is_imbued()),
         Requirement::ActorConvictionAtLeast(n) => {
@@ -967,7 +943,7 @@ pub fn holds(
                 .iter()
                 .any(|t| ds.iter().any(|d| t.eq_ignore_ascii_case(d)))
         }),
-        // Thin-Blooded Seer's actor (its printed reading: `printed_holds`).
+        // Read against actor (`printed_holds` has the printed reading).
         Requirement::ActorCapacityAtMost(n) => {
             actor.is_some_and(|m| st.capacity_of(m).is_some_and(|c| c <= n))
         }
@@ -995,7 +971,7 @@ pub fn holds(
         Requirement::OpponentWithout(h) => combat
             .zip(side)
             .is_some_and(|(c, i)| !st.holds_a(c.sides[1 - i].minion, h)),
-        // Set's Call: still blocked (LSJ 20090901).
+        // Still counts as blocked (LSJ 20090901).
         Requirement::ActionBlocked => action.is_some_and(|a| {
             a.outcome == Some(crate::actions::Outcome::Blocked) || a.entrant_to.is_some()
         }),
@@ -1104,7 +1080,7 @@ pub fn holds(
         }
         Requirement::ActorInfernal => actor.is_some_and(|m| st.is_infernal(m)),
         Requirement::ActorSeraph => actor.is_some_and(|m| st.is_seraph(m)),
-        // Meat Hook: the bearer's opponent with Potence, read live.
+        // Bearer's opponent has Discipline `d`, read live.
         Requirement::ActorHasDiscipline(d) => actor.is_some_and(|m| st.has_discipline(m, d)),
         Requirement::IsEquipAction => action.is_some_and(|a| a.is_equip_action(st)),
         Requirement::ActingGotEquipment => {
@@ -1198,8 +1174,7 @@ pub fn holds(
         Requirement::StrikingWithMeleeWeapon => combat.is_some_and(|c| {
             side.is_some_and(|i| {
                 c.sides[i].strike_source.is_some_and(|w| {
-                    // Rowan Ring's torpor strike too: a legal no-op, offered
-                    // (rules-digest D14).
+                    // Torpor strikes count as a legal no-op (rules-digest D14).
                     is_melee_weapon(st.cards[w.index()].card) && st.cards[w.index()].host == actor
                 })
             })
@@ -1266,8 +1241,8 @@ pub fn holds(
                 .and_then(|m| c.side_of_minion(m))
                 .is_some_and(|i| c.sides[i].damage_last_round == 0)
         }),
-        // A combatant removed from the game as the combat ends is not ready
-        // then (Illusions of the Kindred's vampire: LSJ 20031008).
+        // Combatants removed from the game at
+        // combat end are not ready (LSJ 20031008).
         Requirement::BothCombatantsReady => combat.is_some_and(|c| {
             c.both_ready(st) && c.sides.iter().all(|s| !c.remove_at_end.contains(&s.minion))
         }),
@@ -1301,9 +1276,8 @@ pub fn holds(
         }
         Requirement::CombatWouldEnd => combat.is_some_and(|c| c.would_end() && !c.end_fixed),
         Requirement::ActorReady => actor.is_some_and(|m| st.minions[m.index()].ready()),
-        // The prevention half of a card needs damage to prevent; a mode
-        // with another window (Indomitability [FOR]'s press) is unaffected
-        // outside the prevention step.
+        // Only the prevention half needs incoming
+        // damage; other modes are unaffected.
         Requirement::OpponentGoingToTorpor => combat
             .zip(side)
             .is_some_and(|(c, i)| crate::combat::going_to_torpor(st, c, 1 - i)),
@@ -1392,8 +1366,8 @@ pub fn holds(
         | Requirement::HostAlly => true,
         Requirement::NoContinuePress => combat.is_some_and(|c| !c.press_continue),
         Requirement::ContinuePressStands => combat.is_some_and(|c| c.press_continue),
-        // A joint block's vampire not picked has blocked too (Coterie
-        // Tactics; LSJ 20090309).
+        // Unpicked vampires in a joint block
+        // count as having blocked (LSJ 20090309).
         Requirement::ActorHasBlocked => action.is_some_and(|a| {
             a.blocker.is_some() && a.blocker == actor
                 || actor.is_some_and(|m| a.joint_blocked.is_some_and(|(j, _)| j == m))
@@ -1406,8 +1380,8 @@ pub fn holds(
             let t = st.title_of(m);
             !classes.iter().any(|c| c.matches(t))
         }),
-        // An ally playing a card "as a vampire" is read so by that card
-        // only (`plays_card_as_vampire`, the play's listing).
+        // An ally playing a card "as a vampire" is read so by that card only
+        // (`plays_card_as_vampire`, the play's listing).
         Requirement::ActorSectIn(sects) => actor.is_some_and(|m| {
             st.sect_of(m).is_some_and(|s| sects.contains(&s))
                 || st.meets_sect_and_title_requirements(m)
@@ -1584,8 +1558,7 @@ pub fn holds(
         | Requirement::TargetAshHasLibraryCard
         | Requirement::TargetHasUncontrolled
         | Requirement::TargetSeatHasEdgeAsDeclared => true,
-        // Still the predator once the action ousted them (Donald Cargill,
-        // LSJ 20090115-2).
+        // Still the predator once the action ousted them (LSJ 20090115-2).
         Requirement::ActingByPredator => {
             action.is_some_and(|a| a.seat == st.predator_keeping(seat, a.seat) && a.seat != seat)
         }
@@ -1597,9 +1570,9 @@ pub fn holds(
         Requirement::ActorBloodAtLeast(n) => {
             actor.is_some_and(|m| st.minions[m.index()].blood >= n)
         }
-        // The kinds an ally takes (rulebook "Allies"), the card's own
-        // requirements read: no blood cost, clan, Discipline, sect, title
-        // or vampire.
+        // The kinds an ally takes (rulebook "Allies"), the card's
+        // own requirements read: no blood cost, clan, Discipline,
+        // sect, title or vampire.
         Requirement::ActionAllyCouldTake => action.is_some_and(|a| {
             use crate::decision::ActionKind as K;
             let kind = matches!(
@@ -1691,8 +1664,7 @@ pub fn holds(
         Requirement::PlayedByLacksDiscipline(d) => played
             .and_then(|p| p.actor)
             .is_some_and(|m| st.discipline_level(m, d) == 0),
-        // Orlando Oriundus's bar: his controller's vampires, while he is
-        // ready (the doubling's stat, read live).
+        // Controller's vampires checked while host is ready (read live).
         Requirement::MultiplierAllowedOnActing => political.is_some_and(|r| {
             r.calling.is_some_and(|c| {
                 let owner = st.minions[c.index()].owner;
@@ -1799,7 +1771,7 @@ pub fn holds(
                 v.owner == seat && v.ready() && v.clan() == Some(clan)
             })
         }),
-        // Charming Lobby, whatever it called (LSJ 20090430).
+        // Covers any referendum called by the action (LSJ 20090430).
         Requirement::OwnActionCardToAsh => action.is_some_and(|a| {
             a.seat == seat
                 && (a.lobby.is_some()
@@ -1874,8 +1846,8 @@ pub fn holds(
             ActionState::Attempt(m) => st.clan_or_creed(m) == Some(c),
             _ => false,
         }),
-        // Any minion's: in combat the opponent burned it (LSJ 20090922); by
-        // the action, not a referendum's or a side effect's (RTR 19960124).
+        // Any minion's: in combat the opponent burned it (LSJ 20090922); by the
+        // action, not a referendum's or a side effect's (RTR 19960124).
         Requirement::ActorBurnedMinion => actor.is_some_and(|m| {
             combat.is_some_and(|c| c.burned_minions.iter().any(|&(b, _)| b == m))
                 || action.is_some_and(|a| {
@@ -1914,7 +1886,6 @@ pub fn holds(
         }),
         Requirement::BledAtLeast(n) => action.is_some_and(|a| a.bleed_resolved && a.bled >= n),
         Requirement::IsRecruit => action.is_some_and(|a| a.kind == ActionKind::Recruit),
-        // "Not usable by a vampire with more than 0 intercept" (Legwork).
         Requirement::NotVampireWithInterceptAbove(n) => actor.is_some_and(|m| {
             !st.minions[m.index()].is_vampire()
                 || action.is_some_and(|a| a.own_intercept(st, m) <= n as i32)
@@ -1970,8 +1941,7 @@ pub fn holds(
         }
         Requirement::NoVotesCast => referendum.is_some_and(|r| !r.any_cast()),
         Requirement::ReferendumPassed => action.is_some_and(|a| a.referendum_passed),
-        // Held and failed, never canceled (Political Backlash; LSJ
-        // 20001019).
+        // Held and failed, never canceled (LSJ 20001019).
         Requirement::ReferendumFailed => action.is_some_and(|a| a.referendum_failed),
         Requirement::Younger
         | Requirement::TargetOlder
@@ -2133,8 +2103,7 @@ pub fn holds(
                 ActionState::AsAnnounced | ActionState::Open | ActionState::Declined
             )
         }),
-        // Non-derivative hunting grounds the other Methuselahs control
-        // (Poacher's Hunting Ground's X), read live.
+        // Non-derivative hunting grounds controlled by other seats, read live.
         Requirement::OthersHuntingGroundsAtLeast(n) => {
             let count = st
                 .cards
@@ -2511,14 +2480,11 @@ pub fn holds(
         | Requirement::PlayedAsCombat
         | Requirement::PlayedNotAsCombat
         | Requirement::ActorClaimsTitleIn(_) => true, // printed-modifier predicates
-        // An actor with no title (Powerbase: Barranquilla's untitled
-        // burner); the printed predicate's reading too.
         Requirement::OwnUncontrolledVampire => st.seats[seat.index()]
             .uncontrolled
             .iter()
             .any(|u| u.card == crate::state::CREATED || crate::state::vampire_card(u.card)),
         Requirement::ReadyNamed(name) => st.ready_named(name, None),
-        // "If /Viri/ is in your ready region" (Zizi's ability).
         Requirement::OwnReadyNamed(name) => st.ready_named(name, Some(seat)),
         Requirement::ActorHiredByActionThisTurn => {
             actor.is_some_and(|m| st.minions[m.index()].hired_this_turn.0)
@@ -2632,7 +2598,7 @@ pub fn holds(
         Requirement::ActorNotBlocker => action
             .and_then(|a| a.blocker)
             .is_none_or(|b| actor != Some(b)),
-        // The minion whose block is about to succeed too (Lesser Boon).
+        // Includes the minion whose block is about to succeed.
         Requirement::BlockerYours => action
             .and_then(|a| match a.state {
                 ActionState::Attempt(m) => Some(m),
@@ -2792,8 +2758,8 @@ pub fn holds_for_minion(
                 || (a.acting == m && a.combat_target(st).is_some_and(fights))
                 || (a.acting == m && a.queued_opponent(m).is_some_and(fights))
         }),
-        // The strike is read by the play's options (`play_options`), which
-        // see the combat; here, without it, a combatant.
+        // The strike is read by the play's options (`play_options`), which see
+        // the combat; here, without it, a combatant.
         Requirement::TargetFacesAggravatedStrike => st.combatants.is_some_and(|p| p.contains(&m)),
         Requirement::TargetDiablerieSinceYourLastTurn => v
             .diableries
@@ -2889,14 +2855,10 @@ pub fn holds_for_minion(
         Requirement::TargetNotOfPredator => {
             v.owner != st.predator(seat) || st.predator(seat) == seat
         }
-        // One of the alternatives ("another ready Tremere or Tremere
-        // antitribu", Lord Tremere).
         Requirement::AnyOf(alternatives) => alternatives.iter().any(|reqs| {
             reqs.iter()
                 .all(|&r| holds_for_minion(r, st, seat, referendum, acting, m, action))
         }),
-        // "Of the same clan as this acting vampire" (My Kin Against the
-        // World).
         Requirement::SameClanAsActor => {
             acting.is_some_and(|a| v.clan().is_some() && st.minions[a.index()].clan() == v.clan())
         }
@@ -2911,8 +2873,7 @@ pub fn holds_for_minion(
         Requirement::OtherThanActor => acting != Some(m),
         Requirement::TargetCorrupted => !v.corruption.is_empty(),
         Requirement::TargetNotSuperior(d) => st.discipline_level(m, d) < 2,
-        // A hostage cannot be moved to the ready region (Carver's Meat
-        // Packing and Storage): no effect can target it to.
+        // Hostages cannot be moved to the ready region, so exclude them.
         Requirement::TargetInTorpor => v.in_torpor && v.hostage == 0,
         Requirement::TargetIncapacitated => v.incapacitated,
         Requirement::TargetConvictionAtLeast(n) => st.convictions(m).len() >= n as usize,
@@ -2966,8 +2927,8 @@ pub fn holds_for_minion(
         Requirement::TargetEnteredSinceYourLastTurn => {
             v.entered_turn.0 > st.seats[seat.index()].previous_turn
         }
-        // Entered between a Methuselah's minion phase end and influence
-        // phase end (Legendary Vampire's stamps), since your last turn.
+        // Entered between a minion phase end and
+        // influence phase end since your last turn.
         Requirement::TargetInfluencedSinceYourLastTurn => {
             v.entered_turn.0 > st.seats[seat.index()].previous_turn
                 && st
@@ -3025,8 +2986,8 @@ pub fn holds_for_minion(
     }
 }
 
-/// The slots of `seat`'s uncontrolled region meeting `filter`, read
-/// against `chooser` (`Terms::OwnUncontrolled`).
+/// The slots of `seat`'s uncontrolled region meeting `filter`, read against
+/// `chooser` (`Terms::OwnUncontrolled`).
 pub fn uncontrolled_picks(
     st: &GameState,
     seat: SeatId,
@@ -3043,8 +3004,8 @@ pub fn uncontrolled_picks(
         .collect()
 }
 
-/// Evaluate a requirement against the vampire in slot `i` of `seat`'s
-/// uncontrolled region (Govern the Unaligned [DOM], Thing).
+/// Evaluate a requirement against the vampire
+/// in slot `i` of `seat`'s uncontrolled region.
 pub fn holds_for_uncontrolled(
     req: Requirement,
     st: &GameState,
@@ -3072,7 +3033,7 @@ pub fn holds_for_uncontrolled(
                 && clan == "Blood Brother"
                 && crate::crypt::CRYPT[slot as usize].circle.is_none()
         }
-        // Its printed circle: an uncontrolled New Blood has chosen none.
+        // Printed circle only: uncontrolled minions have not chosen a circle.
         Requirement::TargetSameCircle { .. } => acting.is_some_and(|a| {
             let slot = st.seats[seat.index()].uncontrolled[i].card;
             slot != crate::state::CREATED
@@ -3086,8 +3047,7 @@ pub fn holds_for_uncontrolled(
         Requirement::TargetCapacityAtLeast(n) => capacity >= n,
         // Gated where the targets are listed (`uncontrolled_target_qualifies`).
         Requirement::TargetImbued => true,
-        // Printed on the card in the uncontrolled region (Unholy
-        // Sacrament's "titled Sabbat vampire").
+        // Printed on the card in the uncontrolled region.
         Requirement::ActorSectIn(sects) => {
             st.slot_sect(seat, i).is_some_and(|s| sects.contains(&s))
         }
@@ -3100,7 +3060,7 @@ pub fn holds_for_uncontrolled(
             let card = st.seats[seat.index()].uncontrolled[i].card;
             card == crate::state::CREATED || !crate::crypt::CRYPT[card as usize].black_hand
         }
-        // Printed: a grant holds while controlled (Cadet).
+        // Printed only: grants only hold while controlled.
         Requirement::TargetBlackHand => {
             let card = st.seats[seat.index()].uncontrolled[i].card;
             card != crate::state::CREATED && crate::crypt::CRYPT[card as usize].black_hand
@@ -3124,7 +3084,7 @@ pub fn holds_for_uncontrolled(
         Requirement::SlotWithout(name) => !st.cards.iter().any(|c| {
             c.in_play && c.on_slot == Some((seat, i as u8)) && LIBRARY[c.card as usize].name == name
         }),
-        // Printed on the card, either level (The Call).
+        // Printed on the card (either level).
         Requirement::TargetDiscipline(d) => {
             let slot = &st.seats[seat.index()].uncontrolled[i];
             match slot.banished {
@@ -3187,8 +3147,7 @@ pub fn holds_for_seat(
     }
 }
 
-/// Evaluate a requirement against a candidate card target of `actor`'s
-/// action.
+/// Evaluate a requirement against a candidate card target of `actor`'s action.
 pub fn holds_for_card_target(
     req: Requirement,
     st: &GameState,
@@ -3201,11 +3160,11 @@ pub fn holds_for_card_target(
         Requirement::NotControlled => st.card_controller(id) != seat,
         Requirement::Controlled => st.card_controller(id) == seat,
         Requirement::NotHost => actor.is_none() || c.host != actor,
-        // A stand-in is no card on it: its card is in the ash heap, display
-        // only (rules-qa 21.1; Callirus).
+        // Stand-ins have no card on them; their
+        // card is in the ash (rules-qa 21.1).
         Requirement::TargetOnActor => actor.is_some() && c.host == actor && !c.effect_only,
-        // Its cost as modified in play, reductions on playing aside (ANK
-        // 20181215, LSJ 20080125, LSJ 20040701).
+        // Its cost as modified in play, reductions on playing aside
+        // (ANK 20181215, LSJ 20080125, LSJ 20040701).
         Requirement::TargetWeaponSeizable {
             pool_above,
             damage_above,
@@ -3216,16 +3175,14 @@ pub fn holds_for_card_target(
                     || regular_strike_damage(c.card)
                         .is_some_and(|(n, aggravated)| aggravated || n > damage_above))
         }
-        // A card that became another has no type nor label, still a card
-        // (Enhanced Coagulant).
+        // Transformed cards lose printed types and labels, remaining a card.
         Requirement::TargetCard(f) if f != CardFilter::Any && became(c.card, c.mode) => false,
-        // A location in play is no equipment (Living Manse; rules-qa 17.4);
-        // a card that became a weapon is (Weighted Walking Stick, Zip Gun).
+        // Locations in play are not equipment
+        // (rules-qa 17.4); cards that become weapons are.
         Requirement::TargetCard(CardFilter::Type(CardType::Equipment)) => {
             is_equipment_in_play(c.card) || becomes_weapon(c.card)
         }
-        // An equipment's cost read with its bearer's reductions (Ivan
-        // Krenyenko: RTR 19941109).
+        // Equipment cost includes its bearer's reductions (RTR 19941109).
         Requirement::TargetCard(CardFilter::CostAtMost(n)) => {
             match c.host.filter(|_| is_equipment_in_play(c.card)) {
                 Some(h) => {
@@ -3243,7 +3200,7 @@ pub fn holds_for_card_target(
                     let mut pool = pool as i32;
                     st.printed_cost_off(h, c.card, c.mode)
                         .apply(&mut pool, &mut blood);
-                    // A locquipment's standing reduction (Therbold Realty).
+                    // Locquipment standing reduction.
                     if st.card_in_play_matches(id, CardFilter::Location) {
                         let off = st.location_discount(st.card_controller(id));
                         pool = (pool - off as i32).max(0);
@@ -3251,8 +3208,8 @@ pub fn holds_for_card_target(
                     }
                     pool <= n as i32 && blood <= n
                 }
-                // A location's standing reduction, of its blood or pool cost
-                // (Therbold Realty; LSJ 20080107, LSJ 20091124).
+                // Location standing reduction on blood or pool cost
+                // (LSJ 20080107, LSJ 20091124).
                 None if st.card_in_play_matches(id, CardFilter::Location) => {
                     let lib = &LIBRARY[c.card as usize];
                     let off = st.location_discount(st.card_controller(id)) as i32;
@@ -3307,12 +3264,9 @@ pub fn holds_for_card_target(
         Requirement::ActorMayHoldTarget => {
             actor.is_some_and(|m| st.can_hold(m, c.card, &[])) && !st.pinned(id)
         }
-        // Unlocked, and not a card of that name (Powerbase: Savannah).
         Requirement::TargetUnlocked => !c.locked,
         Requirement::TargetLocked => c.locked,
         Requirement::TargetNotNamed(n) => LIBRARY[c.card as usize].name != n,
-        // A card on a locked non-anarch minion of the predator or prey
-        // (Smear Campaign).
         Requirement::TargetOnLockedMinion => c.host.is_some_and(|h| st.minions[h.index()].locked),
         Requirement::TargetMarkedThisTurn => st.marked_cards.0.iter().any(|&(by, m, turn)| {
             m == id
@@ -3344,7 +3298,6 @@ pub fn holds_for_card_target(
                 st.same_circle(a, h)
             }
         }),
-        // Equipment or retainer (Donnybrook [obf]).
         Requirement::AnyOf(alternatives) => alternatives.iter().any(|reqs| {
             reqs.iter()
                 .all(|&r| holds_for_card_target(r, st, seat, actor, id))
@@ -3353,8 +3306,8 @@ pub fn holds_for_card_target(
     }
 }
 
-/// Evaluate a predicate on the card in play itself (an in-play ability's
-/// "lock this card", a rider's counters), within the current action if any.
+/// Evaluate a predicate on the card in play itself (an in-play ability's "lock
+/// this card", a rider's counters), within the current action if any.
 pub fn holds_for_card(
     req: Requirement,
     st: &GameState,
@@ -3363,8 +3316,8 @@ pub fn holds_for_card(
 ) -> bool {
     let c = &st.cards[id.index()];
     match req {
-        // "This Lasombra" on a card its controller uses (Zaire River
-        // Ferry): read on its bearer, which may have changed (RTR 19960112).
+        // Host traits on a card read against its
+        // bearer, which may change (RTR 19960112).
         Requirement::HostClan(_)
         | Requirement::HostSect(_)
         | Requirement::HostDiscipline(_)
@@ -3382,8 +3335,6 @@ pub fn holds_for_card(
             let v = &st.minions[h.index()];
             v.in_play && v.out_of_play && v.is_vampire()
         }),
-        // The host in the combat that just ended, its opponent not ready
-        // (Monster).
         Requirement::HostCombatOpponentNotReady => {
             let host = c.bearer();
             action.and_then(|a| a.last_combat).is_some_and(|pair| {
@@ -3418,8 +3369,7 @@ pub fn holds_for_card(
                 used.len() >= n as usize
             })
         }
-        // Emerald Legionnaire: the copies its controller controls in play,
-        // against the ready unique vampires of the clan they control.
+        // Controller's copies in play vs. ready unique vampires of `clan`.
         Requirement::FewerCopiesThanReadyOfClan(clan) => {
             let controller = st.card_controller(id);
             let copies = st
@@ -3441,7 +3391,6 @@ pub fn holds_for_card(
                 .count();
             copies < ready
         }
-        // Phase uses by the copies its controller controls (Split the Veil).
         Requirement::FewerCopiesUsedThisPhase(n) => {
             let controller = st.card_controller(id);
             let used = st
@@ -3459,8 +3408,8 @@ pub fn holds_for_card(
                 .count();
             used < n as usize
         }
-        // The remembered set, its host's controller not counted (LSJ
-        // 20100527), all among the action's targets (rules-qa 24.5).
+        // The remembered set, its host's controller not counted (LSJ 20100527),
+        // all among the action's targets (rules-qa 24.5).
         Requirement::DirectedAtRemembered => {
             let remembered = match c.host {
                 Some(h) => c.against.without(st.minions[h.index()].owner),
@@ -3595,7 +3544,6 @@ pub fn holds_for_host(req: Requirement, st: &GameState, host: MinionId) -> bool 
             v.in_play && st.active != v.owner && st.active == st.prey(v.owner)
         }
         Requirement::HostControllerPutNoGehenna => !st.seats[v.owner.index()].gehenna_put,
-        // Gravebound Drone: another copy of it is the user's combatant.
         Requirement::OwnCombatantOtherCopy => st.combatants.is_some_and(|pair| {
             pair.iter().any(|&m| {
                 m != host

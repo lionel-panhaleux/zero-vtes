@@ -17,19 +17,13 @@ pub enum Step {
     BeforeRange,
     DetermineRange,
     BeforeStrikes,
-    /// Side `i` chooses its strike.
     ChooseStrike(usize),
-    /// The first strike chosen, before the second
-    /// (`Window::CombatStrikeAnnounced`; rules-qa 44.8).
+    /// Between strike choices (`Window::CombatStrikeAnnounced`; rules-qa 44.8).
     BetweenStrikes,
-    /// Both strikes chosen, before they resolve.
     BeforeResolution,
-    /// Side `i` prevents the damage pending on it.
     Prevent(usize),
-    /// A prevention of `n` covering part of mixed damage on `side`: `by`
-    /// picks the aggravated points it covers (spec §4.5.2; owner
-    /// 2026-09-04), then `back` to that side's prevention, None the others';
-    /// `with` as for `AllocateSource`.
+    /// Partial prevention split of mixed damage on `side` (spec §4.5.2; owner
+    /// 2026-09-04), then returns to `back` (or `OthersPrevent`).
     Allocate {
         side: usize,
         n: u8,
@@ -37,9 +31,8 @@ pub enum Step {
         back: Option<usize>,
         with: Option<&'static str>,
     },
-    /// Points just prevented on `side`: `by` picks how many were strike
-    /// damage, in `lo_a..=hi_a` / `lo_n..=hi_n` (Disarm reads it; rules-qa
-    /// 29.3). Then `back`, as for `Allocate`.
+    /// Split prevented points between strike and other damage (rules-qa
+    /// 29.3), then returns to `back`.
     AllocateSource {
         side: usize,
         lo_a: u8,
@@ -48,55 +41,38 @@ pub enum Step {
         hi_n: u8,
         by: SeatId,
         back: Option<usize>,
-        /// Poker's watched Discipline, when the prevention required it
-        /// (`Side::preventing_with`, kept for the pick).
+        /// Watched Discipline for `Side::preventing_with` during the pick.
         with: Option<&'static str>,
     },
-    /// Prevention by minions out of the combat, each Methuselah from the
-    /// acting one (Martyr's Resilience; ANK 20181101).
+    /// Out-of-combat prevention polling from the acting Methuselah
+    /// (ANK 20181101).
     OthersPrevent,
-    /// The damage about to land sends side `1 - i`'s vampire to torpor:
-    /// side `i` may replace it (Decapitate [POT]).
     GoingToTorpor(usize),
     AdditionalStrikes,
     Press,
     EndOfRound,
-    /// After the preventions, side `i`'s hand or melee weapon strike damage
-    /// about to land: its striker's moment (Twisting the Knife).
+    /// Post-prevention window as side `i`'s hand/melee strike damage lands.
     DamageLanding(usize),
 }
 
-/// What a strike's damage successfully inflicted on side `i` owes, settled
-/// as the damage lands (`Engine::settle_hit_due`).
 #[derive(Clone, Copy, Debug)]
 pub(super) enum HitDue {
-    /// An aim's clause (Target Hand, Head, Leg).
     Aim(cards::AimHit),
-    /// The struck ally burns later (Cobra Fangs).
     BurnLater,
-    /// The struck vampire's torpor at its unlock, the card's stand-in on
-    /// it (Cobra Fangs [SER]).
     TorporAtUnlock(Held),
 }
 
-/// Each side's damage set aside (pending, strike damage, unpreventable
-/// normal and aggravated), the retainers' (`CombatCtx::damage_shelf`).
+/// Shelved `(pending, strike_damage, unpreventable, unprev_agg)` + retainers.
 pub type DamageShelf = ([(Damage, Damage, u8, u8); 2], Vec<(CardId, u8)>);
 
-/// A strike effect landed (`CombatCtx::landed`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Landed {
-    /// Liquefy the Mortal Coil [vic]: that blood from that vampire.
     Liquefy(MinionId, u8),
-    /// Elixir of Distillation: that vampire and blood, if it landed, that
-    /// weapon.
     Distill(Option<(MinionId, u8)>, CardId),
-    /// Father Anthony: that minion stunned.
     Stun(MinionId),
 }
 
-/// Summary of a closed combat (`Engine::combat_outcomes`), untracked by
-/// `GameState` hashing.
+/// Closed combat summary (`Engine::combat_outcomes`); untracked in hash.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct CombatOutcome {
     pub combatants: [MinionId; 2],
@@ -109,364 +85,212 @@ pub struct CombatOutcome {
 pub struct CombatCtx {
     /// `sides[0]` is the acting minion's, `sides[1]` the opponent's.
     pub sides: [Side; 2],
-    /// Starting blood of `sides[0]` and `sides[1]` at `begin_combat`.
     pub(crate) start_blood: [u8; 2],
-    /// The Methuselahs in the game clockwise from the acting one, as the
-    /// combat began (an ousted one dropped): every one is polled
-    /// (`poll`), Martyr's Resilience's prevention in this order (rules-qa
-    /// 29.1).
+    /// Living Methuselahs clockwise from acting at combat start; out-of-combat
+    /// prevention polls in this order (rules-qa 29.1).
     pub ring: Vec<SeatId>,
-    /// The combatants as the combat began, acting first, before Nar-Sheptha
-    /// (`GameState::combat_order`; `Engine::reorder_combat`).
+    /// Combatants as combat began (acting first) before order overrides.
     pub natural: [MinionId; 2],
-    /// Weapons whose strike resolution burned the opposing vampire (Sword
-    /// of the Archangel).
+    /// Weapons whose strike resolution burned the opposing vampire.
     pub burned_by: Vec<CardId>,
-    /// Duma Rafiki's choices this round: the weapon to burn, or its damage.
+    /// Retainer weapon-burn choices this round: `(retainer, chosen_weapon)`.
     pub retainer_picks: Vec<(CardId, Option<CardId>)>,
-    /// Weapons whose bearer took their once-each-combat damage for
-    /// striking with them (Zip Gun).
     pub bearer_damaged: Vec<CardId>,
-    /// Damage each weapon inflicted on each opposing vampire this combat,
-    /// not dodged, prevented or immune to it counting (Wooden Stake,
-    /// `Effect::TorporAtWeaponDamage`).
+    /// Unprevented weapon damage inflicted per `(weapon, vampire)` this combat.
     pub weapon_damage: Vec<(CardId, MinionId, u8)>,
-    /// Minions burned in this combat: (the minion burning them, their
-    /// controller) — Predator's Transformation [ABO].
+    /// Minions burned this combat: `(burner, victim_controller)`.
     pub burned_minions: Vec<(MinionId, SeatId)>,
-    /// The titles of the vampires burned in this combat, by the minion
-    /// burning them, read as they burned (Monty Coven).
+    /// Titles of vampires burned this combat, read at burn: `(burner, title)`.
     pub burned_titles: Vec<(MinionId, crate::crypt::Title)>,
-    /// The minions that burned a vampire with a contract on it in this
-    /// combat, read as it burned (Husamettin).
     pub burned_contracted: Vec<MinionId>,
-    /// Each combatant's blood as last seen (Anathema: "reduced to 0 in
-    /// combat" — a loss, not entering at 0; `Engine::settle_anathema`).
+    /// Last seen blood per side to detect reduction to 0 (not entering at 0).
     pub anathema_seen: [u8; 2],
     pub round: u8,
     /// Strike pair within the round; 0 is the normal pair.
     pub pair: u8,
     pub range: Range,
-    /// The range was set by an effect: skip the determine range step.
     pub range_set: bool,
-    /// FBI Special Affairs Division: damage due to the acting vampire as
-    /// the combat ends (an ally burned in it).
+    /// Unpreventable end-of-combat damage to acting vampire (and source card).
     pub fbi_damage: u8,
-    /// The card inflicting it.
     pub fbi_card: Option<CardId>,
-    /// Every round's range, the step skipped (Storm Sewers, Gang Tactics).
     pub each_round_range: Option<Range>,
-    /// The acting minion's range each round of its action's combats, after
-    /// the block's riders and before any other setter (Neutral Guard [obe]);
-    /// whether this round's range is still that default, a block rider
-    /// setting it first (PIB 20120214).
+    /// Default range per round after block riders and before other setters
+    /// (PIB 20120214); `range_by_default` marks if still active.
     pub default_range: Option<Range>,
     pub range_by_default: bool,
     pub only_hand_strikes: bool,
-    /// "Neither combatant can strike" this round (One With the Land
-    /// [PRO]: the first round).
     pub no_strikes_round: Option<u8>,
     pub step: Step,
     pub window: OrderedWindow,
     pub last_maneuver: Option<usize>,
     pub last_press: Option<usize>,
-    /// An uncanceled press to continue stands.
     pub press_continue: bool,
-    /// Frenzy: this round has a press, only to continue, no minion's,
-    /// before any other (LSJ 20040521, ANK 20200525-1).
+    /// Non-minion round press to continue, ordered before any other (LSJ
+    /// 20040521, ANK 20200525-1).
     pub round_press: bool,
-    /// The side that just pressed to continue, its opponent's printed toll
-    /// to pay (Petra; `Engine::pay_press_toll`).
     pub press_toll: Option<usize>,
-    /// The round ended early (a combat ends strike, a combatant no longer
-    /// ready): straight to the end-of-round window.
     pub round_over: bool,
-    /// Damage dealt in the end-of-round window awaits prevention (Pulled
-    /// Fangs): the window resumes after it.
     pub end_of_round_damage: bool,
-    /// Pre-range damage awaits prevention (Outside the Hourglass): the
-    /// before-range step then closes.
     pub pre_range_damage: bool,
-    /// A would-end replacement started a new round.
     pub continued: bool,
-    /// Card names played per minion, for `Limit::PerRound` / `PerCombat`.
     pub played_round: Vec<(MinionId, &'static str)>,
-    /// For `Limit::PerExchange`, cleared as each pair resolves (Twisting
-    /// the Knife).
     pub played_exchange: Vec<(MinionId, &'static str)>,
-    /// `played_round` of the previous round (`Limit::NotAfterLastRound`).
     pub played_last_round: Vec<(MinionId, &'static str)>,
-    /// Cards a minion cannot play again this combat, outside an action
-    /// (Shape Mastery; `ActionCtx::barred_for_minion` in one).
     pub barred_for_minion: Vec<(MinionId, u16)>,
     pub played_combat: Vec<(MinionId, &'static str)>,
-    /// Card modes played per minion, for `Limit::PerCombatThisMode`.
     pub played_combat_modes: Vec<(MinionId, u16, u8)>,
-    /// The cards each combatant played, canceled ones too, by copy (Marthe
-    /// Dizier).
+    /// Cards each combatant played this combat (including canceled), by copy.
     pub played_cards: Vec<(MinionId, u16, crate::copies::CopyId)>,
-    /// Weather Control this combat: the round it was played and whether
-    /// its damage grows each subsequent round.
+    /// Environmental weather entries: `(round_played, escalates)`.
     pub weather: Vec<(u8, bool)>,
-    /// The round Weather Control's damage was dealt or staged, and the
-    /// amount staged with the pre-range damage (one window, rules-qa
-    /// 78.32): applied after prevention, unpreventable.
+    /// Round weather was dealt/staged; `weather_staged` holds unpreventable
+    /// amount deferred past pre-range prevention (rules-qa 78.32).
     pub weather_round: u8,
-    /// The previous round was at close range (Expiate).
     pub prev_close: bool,
     pub weather_staged: u8,
-    /// "All damage inflicted on vampires during the resulting combat is
-    /// aggravated" (Dawn Operation).
     pub all_aggravated: bool,
-    /// Rötschreck played on this vampire: locked and sent to torpor as the
-    /// combat ends, not if it continues.
     pub rotschreck: Option<MinionId>,
-    /// A card was played this round, by anyone (Undead Persistence).
     pub card_played_round: bool,
-    /// Rounds in a row with no card played since a combatant persists,
-    /// and how many end the combat (Undead Persistence).
     pub quiet_rounds: u8,
     pub quiet_limit: Option<u8>,
-    /// Hunting the Beast [AUS]: the acting vampire, and the uncontrolled
-    /// clan vampire and blood its Methuselah adds at the end of the combat
-    /// if it is ready and the opposing vampire is not.
     pub won_uncontrolled_blood: Option<(MinionId, &'static str, u8)>,
-    /// Each use of a weapon by its combatant bearer this combat, a strike
-    /// with it or an ability of it (Glaser Rounds; rules-qa 124.122).
+    /// Weapon uses by combatant bearers this combat (rules-qa 124.122).
     pub weapon_uses: Vec<CardId>,
-    /// A diablerie of this combat under way (`combat_diablerie`).
     pub diablerizing: bool,
-    /// Damage an effect of a burn in that diablerie deals once its blood
-    /// hunt is over: (minion, n, aggravated, the burned vampire dealing
-    /// it) (Nakova; LSJ 20020411).
+    /// Post-blood-hunt damage from a burn during combat diablerie:
+    /// `(target, n, aggravated, source_vampire)` (LSJ 20020411).
     pub after_hunt_damage: Vec<(MinionId, u8, bool, MinionId)>,
-    /// Games of Instinct: at the end, the only ready combatant gains blood
-    /// equal to the opposing vampire's capacity.
     pub lone_ready_gains_capacity: Option<Source>,
-    /// Damage aimed at retainers in this strike pair, waiting for
-    /// prevention like the combatants' (Martyr's Resilience).
     pub retainer_pending: Vec<(CardId, u8)>,
-    /// The others' prevention window of this pair has run.
     pub others_prevented: bool,
-    /// The strikes just resolved: Blood of Acid's reflection is staged once
-    /// their preventions are done.
     pub reflect_due: bool,
-    /// Each side's strike choice this pair: a strike canceled and chosen
-    /// anew reverts what it changed (Primal Instincts; `StrikeUndo`).
     pub strike_undo: [Option<Box<StrikeUndo>>; 2],
-    /// Weapons whose strike landed this round, a counter on each as it
-    /// ends (The Crimson Sentinel).
     pub round_end_counters: Vec<CardId>,
-    /// A prevention of its own under way (Blood of Acid, Twisting the
-    /// Knife): the damage pending set aside meanwhile (ANK 20200517-2, LSJ
+    /// Pending damage shelved during nested prevention (ANK 20200517-2, LSJ
     /// 20070930).
     pub damage_shelf: Option<DamageShelf>,
-    /// Potio Martyrium's damage just dealt, awaiting its prevention before
-    /// the combat goes on (LSJ 20100205).
+    /// Martyrdom damage awaiting prevention before resuming (LSJ 20100205).
     pub martyrdom: bool,
-    /// Byzar's burn replaced in an Amaranth's diablerie: his torpor goes
-    /// through the going-to-torpor step again (ANK 20210424).
+    /// Diablerie burn was replaced; re-run going-to-torpor step for victim
+    /// (ANK 20210424).
     pub back_to_torpor: bool,
-    /// The strike waiting on a first strike (a vampire striking "with first
-    /// strike", Elimelech): its side as chosen, resolved once the first
-    /// strike's damage is applied, if that minion is still ready.
+    /// Non-first-strike side held until the first strike's damage applies.
     pub held_strike: Option<(usize, Side)>,
-    /// A second choosing its strike: its side's own `Side` held aside
-    /// while the second's stands in `sides`, and the range, read as close
-    /// meanwhile (Winged Second: "as if at close range").
+    /// Active second choosing its strike: `(side_idx, main_side, saved_range)`
+    /// while range is temporarily treated as close.
     pub second_swap: Option<(usize, Box<Side>, Range)>,
-    /// The held strike is resolving: the pair's retainer and environmental
-    /// damage are already in.
+    /// Resolving a first-strike-held strike (pair env/retainer already ran).
     pub held_pass: bool,
-    /// In-play abilities used this combat, by copy ("each combat").
     pub abilities_used: Vec<(cards::AbilitySource, u8)>,
-    /// Abilities used this round ("each round", Rowena).
     pub abilities_used_round: Vec<(cards::AbilitySource, u8)>,
-    /// Abilities used this strike exchange, cleared as each pair resolves
-    /// (Bundi, `Limit::PerExchange`).
     pub abilities_used_exchange: Vec<(cards::AbilitySource, u8)>,
-    /// Weapons a retainer uses in a round's normal strike resolution: the
-    /// retainer, the weapon, the round, its strength (Ghoul Retainer).
+    /// Retainer weapon uses: `(retainer, weapon, round, strength)`.
     pub retainer_uses: Vec<(CardId, CardId, u8, u8)>,
-    /// Gun-strike prevention left this combat, by copy (Kevlar Vest).
     pub gun_prevention_left: Vec<(CardId, u8)>,
-    /// The equipment on the blocker when it blocked (Sniper Rifle); empty
-    /// unless this is the blocked minion's own combat (cleared after a new
-    /// combat, Coordinate Attacks, a slave's swap).
+    /// Blocker's equipment at block; empty unless this is the block combat.
     pub held_at_block: Vec<CardId>,
     /// The contracts on its minions as it began: (host, card, chosen).
     pub contracts: Vec<(MinionId, CardId, Vec<MinionId>)>,
-    /// Begun by a successful action's resolution (entering combat as a Ⓓ
-    /// action), not by a block: part of the action (spec §4.1.2), its
-    /// after-combat window leading to after resolution (rules-qa 17.3).
+    /// Combat begun by a Ⓓ action at resolution (spec §4.1.2); after-combat
+    /// leads to after-resolution (rules-qa 17.3).
     pub at_resolution: bool,
-    /// Begun by an ability used after the action's resolution (The
-    /// Guardian): over, it returns to the after-resolution window.
+    /// Combat begun after resolution; returns to after-resolution on close.
     pub after_resolution: bool,
-    /// Cards to put on their minion after combat ends (Pass Through Shadow
-    /// [OBL]), from the ash heap; not if the combat continues.
     pub after_combat: Vec<Held>,
-    /// Damage inflicted after combat ends: `(target, n, from, preventable)`;
-    /// preventable for Arianne, The Conqueror, unpreventable for Catatonic
-    /// Fear [PRE], Riposte, Loving Agony, and Mariel; not if combat continues.
+    /// Post-combat damage: `(target, n, from, preventable)`.
     pub after_combat_damage: Vec<(MinionId, u8, MinionId, bool)>,
-    /// Damage after combat ends on each retainer a combatant then has, and
-    /// its source (Mariel, Lady Thunder); not if the combat continues.
+    /// Post-combat retainer damage: `(combatant, n, from)`.
     pub after_combat_retainer_damage: Vec<(MinionId, u8, MinionId)>,
-    /// Meat Hook: the copies whose press on a hit was had this combat.
     pub hit_presses_had: Vec<CardId>,
-    /// The ammo used on each gun this combat (Caseless Rounds,
-    /// Scattershot): one a gun, its effect for the rest of the combat.
     pub ammo: Vec<(CardId, cards::Ammo)>,
-    /// Kiss of Cathari [OBF]/[PRE]: the minions stunned after combat ends.
     pub after_combat_stun: Vec<MinionId>,
-    /// Serpent's Numbing Kiss [PRE][SER], Morphean Blow [val]: the cards put
-    /// on these minions after combat ends, their strikers burning that
-    /// blood, the minion locked if set.
+    /// Post-combat placement: `(held, target, burn_blood, lock, only_one)`.
     pub after_combat_put: Vec<(Held, MinionId, u8, bool, bool)>,
-    /// Oubliette [OBT]: blood or life burned after combat ends, not damage
-    /// (LSJ 20080226).
+    /// Post-combat blood/life burn, not damage (LSJ 20080226):
+    /// `(target, n, from)`.
     pub after_combat_burn: Vec<(MinionId, u8, MinionId)>,
-    /// Mercy for the Weak: blood gained after combat, lost if the combat
-    /// continues or another begins (RTR 20020501).
+    /// Post-combat blood gain, lost if combat continues (RTR 20020501).
     pub after_combat_blood: Vec<(MinionId, u8, Source)>,
-    /// Mummify: its striker to torpor after combat, lost alike.
     pub torpor_after_combat: Vec<MinionId>,
-    /// Blood or life gained after combat by a minion still ready: n, or
-    /// what it lost to damage past the baseline n (Save Face; Imposing
-    /// Phantasm: `Side::combat_lost`); kept through a continued round, lost
-    /// to a new combat (rules-qa 65.1); its card the cause.
+    /// Post-combat gain if ready: `(minion, n, excess_over_lost, source)`;
+    /// kept across continued rounds, lost on new combat (rules-qa 65.1).
     pub after_combat_gain: Vec<(MinionId, u8, bool, Source)>,
-    /// Horrid Reality's weapons, burned (or shuffled back) as this combat
-    /// ends, a new one queued or not (LSJ 20020313).
+    /// Weapons to burn (`false`) or shuffle (`true`) at combat end, even if
+    /// another combat queues (LSJ 20020313).
     pub end_fate: Vec<(CardId, bool)>,
-    /// Illusions of the Kindred: (its player, its side, full blood), the
-    /// illusion's combat begun as this one ends.
+    /// Queued illusion combat at close: `(seat, side, full_blood)`.
     pub illusion: Option<(SeatId, usize, bool)>,
-    /// Minions removed from the game as this combat ends (Illusions of the
-    /// Kindred's vampire; PIB 20110810: burned, it stays burned).
+    /// Minions removed from game at close; if burned, stays burned
+    /// (PIB 20110810).
     pub remove_at_end: Vec<MinionId>,
-    /// (victim, striker): -1 capacity as this combat ends, once a combat
-    /// (Violet Tremain; LSJ 20020915).
+    /// `(victim, striker)`: -1 capacity at combat end, once per combat
+    /// (LSJ 20020915).
     pub shrink_at_end: Vec<(MinionId, MinionId)>,
-    /// Burned as the combat ends, still in it, its strike resolved (Escaped
-    /// Mental Patient; LSJ 20001127-2, LSJ 20100527).
+    /// Combatants burned at combat end if still in combat after strike
+    /// resolution (LSJ 20001127-2, LSJ 20100527).
     pub burn_self_at_end: Vec<MinionId>,
-    /// A combat the action queued (Hedonism): the action's step resumes
-    /// after it.
     pub queued: bool,
-    /// Psyche! [CEL]: a combat with the same minions queued as this one
-    /// ends.
     pub psyche: bool,
-    /// Coordinate Attacks, Follow the Alpha: the minion who locks and
-    /// enters combat with the opposing minion as this one ends, in place
-    /// of side `.1`'s minion, with an optional maneuver the first round if
-    /// `.2`, the opposing minion barred `.3` that round.
+    /// Queued replacement combat at close: `(new_minion, side_idx,
+    /// first_round_maneuver, opposing_bar)`.
     pub coordinate: Option<(MinionId, usize, bool, crate::cards::FirstRoundBar)>,
-    /// Legacy of Power: the combatants still ready and vampires go to
-    /// torpor after this combat, unless it continues or another begins.
     pub torpor_after: bool,
-    /// Haven Hunting's offers made, by side.
     pub again_asked: [bool; 2],
-    /// Stand-ins that last the combat (Liquefy [VIC]).
     pub stand_ins: Vec<CardId>,
-    /// Strike effects landed, applied once the strikes have resolved.
     pub landed: Vec<Landed>,
-    /// Liquefy [VIC]'s strike landed: its diablerie, made as the damage
-    /// applies.
     pub diablerie: Option<(MinionId, MinionId)>,
-    /// A diablerie made in the combat (Amaranth's, Liquefy [VIC]'s): its
-    /// blood hunt next, the combat suspended (rules-qa 113.10).
+    /// Combat diablerie awaiting its blood hunt, suspending combat
+    /// (rules-qa 113.10).
     pub diablerized: Option<(MinionId, MinionId)>,
-    /// Abuse of Power: at the end of the combat, if only one combatant is
-    /// ready, the controller of the other burns n pool.
     pub one_ready_burn: Option<(u8, Source)>,
-    /// Taunt the Caged Beast [ANI]: at the end of the combat, if only one
-    /// combatant is ready, it gains n blood; its card the cause.
     pub one_ready_gains: Option<(u8, Source)>,
-    /// Pillars Fall: the card put on the acting vampire at the end of the
-    /// combat if the opposing vampire is not ready.
     pub put_if_opposing_down: Option<Held>,
-    /// Yawp Court: the Sabbat vampire in combat with the acting vampire
-    /// before the referendum, and the location.
     pub yawp: Option<(MinionId, CardId)>,
-    /// Hunting the Quarry [cel]/[tha] played as the combat is about to
-    /// end: no "would end" effect after it (ANK 20191219).
+    /// Suppresses further "would end" effects after combat-end lock-in
+    /// (ANK 20191219).
     pub end_fixed: bool,
-    /// The minions sent to torpor during this combat.
     pub torpored: Vec<MinionId>,
-    /// Morbidity: (the card in play holding the blood, the vampire it came
-    /// from) — moved back as the combat ends and the card burns.
+    /// `(blood_holder_card, source_vampire)`: restored at combat end.
     pub morbidity: Vec<(CardId, MinionId)>,
-    /// Trap and Conquer the Beast in play: the card, and for Conquer its
-    /// vampire's side and whether its press is optional.
+    /// Active trap cards: `(card, Option<(side_idx, optional_press)>)`.
     pub traps: Vec<(CardId, Option<(usize, bool)>)>,
-    /// Cards put on a combatant for this combat, burned as it ends (Inner
-    /// Essence: "once this combat").
     pub burn_at_end: Vec<CardId>,
-    /// Out of play until the combat ends, no action under way (Dagger).
     pub return_at_end: Vec<CardId>,
-    /// Cards put in play this round ("not usable the round it is put in
-    /// play", Molotov Cocktail).
     pub placed_this_round: Vec<CardId>,
     /// Equipment stolen this round: its new bearer may not use it until the
     /// next round (rulebook "Steal Equipment"; LSJ 19980206).
     pub stolen_this_round: Vec<CardId>,
-    /// Blissful Agony [VAL]: the chosen minion the opposing vampire enters
-    /// combat with as this one ends, and the striker's side; lost if the
+    /// Redirect target `(minion, striker_side)` at combat end; lost if
     /// combat continues (RTR 20020501).
     pub redirect: Option<(MinionId, usize)>,
-    /// Blissful Agony [VAL] by both: the side whose resolves first.
     pub redirect_first: Option<usize>,
-    /// Darkness Within: (the card in play the blood moves to, its vampire),
-    /// each round of this combat.
+    /// Round-end drain sources: `(holder_card, vampire)`.
     pub drains: Vec<(CardId, MinionId)>,
-    /// Darkness Within beside a steal strike: whether the drain goes first,
-    /// as the acting Methuselah ordered it for this resolution.
     pub drain_first: Option<bool>,
-    /// Weapons burned as this round ends, if still in play (Baal's Bloody
-    /// Talons; LSJ 20100211-2).
+    /// Weapons burned at round end if still in play (LSJ 20100211-2).
     pub burn_at_round_end: Vec<CardId>,
-    /// The next round's range, set by the first effect setting it (Target
-    /// Head; PIB 20120214).
+    /// Next round's range; first setter wins (PIB 20120214).
     pub next_round_range: Option<Range>,
-    /// Allies whose burn waits for the combat's end, no action under way
-    /// (Cobra Fangs).
     pub burn_allies_at_end: Vec<MinionId>,
-    /// The blocker of the action, this combat begun by its block (not a
-    /// queued or Psyche! one): Collapse the Arches (rules-qa 122.74).
+    /// Actual blocker if this combat began from a block (rules-qa 122.74).
     pub blocker: Option<MinionId>,
-    /// Crawling Chamber [VIS]'s damage under prevention: the press step
-    /// opens once it is applied.
     pub press_step_prevention: bool,
-    /// Free Fight: (its player, the Blood Brothers it locked, the round its
-    /// before-range swap was last asked).
+    /// `(seat, locked_brothers, last_asked_round)` for combatant swaps.
     pub free_fight: Vec<(SeatId, Vec<MinionId>, u8)>,
-    /// Free Fight's swap asked as a combatant left the ready region.
     pub free_fight_ending: bool,
-    /// That swap asked mid-round, as the damage left it out of the ready
-    /// region: the newcomer goes on from the press step (rules-qa 124.89).
+    /// Mid-round swap after damage; newcomer resumes from current step
+    /// (rules-qa 124.89).
     pub free_fight_mid: bool,
-    /// Tracker's Mark's own window, its moment right after a damage
-    /// resolution whose next window is no untimed one (the press step's
-    /// damage): `window` polls for it first (owner, rules-qa 124.235).
+    /// Post-damage-loss window polled before the next non-untimed step
+    /// (owner, rules-qa 124.235).
     pub marking: bool,
-    /// Free Fight [SAN]: each Brother's optional press, the round it was
-    /// given, kept for the one swapped in (`Engine::become_combatant`).
+    /// Deferred optional presses for swapped-in brothers: `(minion, round)`.
     pub free_fight_presses: Vec<(MinionId, u8)>,
-    /// The last maneuver's undo: (its side, `last_maneuver` before it, its
-    /// side's banked presses before it); `maneuver_cancel_due`: the
-    /// opposing side may cancel it (Rigor Mortis [THN]).
+    /// Last maneuver undo: `(side, prev_last_maneuver, prev_presses)`.
     pub maneuver_undo: Option<(usize, Option<usize>, u8)>,
     pub maneuver_cancel_due: bool,
-    /// Each round of this combat defaults to long range (Fear of the Void
-    /// Below [dai]).
     pub long_by_default: bool,
-    /// The next round allows only hand strikes (Grasp of the Python
-    /// [SER]).
     pub next_round_hand_only: bool,
-    /// This pair, the opposing side chooses its strike first (Rapid
-    /// Thought [CEL]).
     pub strike_order_swapped: bool,
     /// Random discards due from this resolution: (seat, n).
     pub discards_due: Vec<(SeatId, u8)>,
@@ -485,7 +309,6 @@ pub(super) fn poll(sides: &[Side; 2], ring: &[SeatId]) -> Vec<SeatId> {
     order
 }
 
-/// The tags of the card mode `play` played.
 pub(crate) fn played_tags(play: &PlayCtx) -> &'static [&'static str] {
     match play.card {
         u16::MAX => &[],
@@ -496,14 +319,12 @@ pub(crate) fn played_tags(play: &PlayCtx) -> &'static [&'static str] {
     }
 }
 
-/// A card requiring `tags` requires one of `only` (Target Leg).
 pub(crate) fn requires_any(tags: &[&str], only: &[&str]) -> bool {
     tags.iter()
         .any(|t| only.iter().any(|o| o.eq_ignore_ascii_case(t)))
 }
 
 impl CombatCtx {
-    /// The damage pending set aside on `damage_shelf` (`DamageShelf`).
     pub(super) fn shelve_damage(&mut self) {
         let sides = self.sides.each_mut().map(|s| {
             (
@@ -535,9 +356,8 @@ impl CombatCtx {
         }
     }
 
-    /// Side `i` hobbled to `only` (Target Leg): the bank its next maneuver
-    /// (or press) comes from, one banked from a card requiring one of
-    /// them, in the order they are spent (rules-qa 121.161).
+    /// First bank on side `i` holding a maneuver/press requiring one of
+    /// `only`, in spend order (rules-qa 121.161).
     pub(super) fn spared_bank(
         &self,
         i: usize,
@@ -574,10 +394,8 @@ impl CombatCtx {
         self.sides[i].spared(banks, only)
     }
 
-    /// "The acting vampire" of this combat for the action `a`: the one
-    /// considered acting (side 0: Deep Song's target, Nar-Sheptha's
-    /// opponent) in a combat of its acting minion, else that minion
-    /// (Coordinate Attacks' Blood Brother's combat; rules-qa 106.11).
+    /// The minion treated as acting for `a` in this combat: `sides[0]` if
+    /// `a.acting` is in `natural`, else `a.acting` (rules-qa 106.11).
     pub fn acting_in(&self, a: &crate::actions::ActionCtx) -> MinionId {
         if self.natural.contains(&a.acting) {
             self.sides[0].minion
@@ -586,8 +404,7 @@ impl CombatCtx {
         }
     }
 
-    /// Side `i` as it stands in the combat: while its Winged Second
-    /// chooses its strike, the side held aside (`second_swap`).
+    /// Side `i`'s main combatant, even while `second_swap` is active.
     pub fn combatant_side(&self, i: usize) -> &Side {
         match &self.second_swap {
             Some((j, held, _)) if *j == i => held,
@@ -595,8 +412,6 @@ impl CombatCtx {
         }
     }
 
-    /// Side `i`'s Winged Second's side for this round's normal pair: the
-    /// one choosing now, or the one chosen.
     pub fn second_side(&self, i: usize) -> Option<&Side> {
         match &self.second_swap {
             Some((j, ..)) if *j == i => Some(&self.sides[i]),
@@ -604,14 +419,10 @@ impl CombatCtx {
         }
     }
 
-    /// The side choosing its strike first this pair (Rapid Thought [CEL]
-    /// swaps it).
     pub fn first_chooser(&self) -> usize {
         usize::from(self.strike_order_swapped)
     }
 
-    /// Side `i` would choose its strike first, now, none chosen yet and
-    /// the order not swapped (Rapid Thought [CEL]).
     pub fn chooses_first(&self, i: usize) -> bool {
         self.step == Step::ChooseStrike(i)
             && i == 0
@@ -633,15 +444,12 @@ impl CombatCtx {
         self.sides.iter().position(|s| s.minion == m)
     }
 
-    /// Side `i`'s strikes successfully inflicted more damage than the
-    /// opposing ones this round (`Side::inflicted_round`), retainers' and
-    /// environmental damage not counted (Pulled Fangs: LSJ 20010812).
+    /// True if side `i`'s strikes inflicted more damage this round, excluding
+    /// retainer and environmental damage (LSJ 20010812).
     pub fn inflicted_more(&self, i: usize) -> bool {
         self.sides[i].inflicted_round > self.sides[1 - i].inflicted_round
     }
 
-    /// Darkness Within's drains this round: (its card still in play, the
-    /// minion opposing its vampire).
     pub(super) fn live_drains(&self, st: &GameState) -> Vec<(CardId, MinionId)> {
         self.drains
             .iter()
@@ -653,7 +461,6 @@ impl CombatCtx {
             .collect()
     }
 
-    /// The minion in combat with `m`, if `m` is in this combat.
     pub fn opponent_of(&self, m: MinionId) -> Option<MinionId> {
         self.side_of_minion(m).map(|i| self.sides[1 - i].minion)
     }
@@ -664,9 +471,8 @@ impl CombatCtx {
             .all(|s| st.minions[s.minion.index()].ready())
     }
 
-    /// Does side `1 - i`'s chosen strike attempt to inflict aggravated
-    /// damage on side `i`'s minion at the current range (Rötschreck)? A
-    /// strike aimed at a retainer or a Winged Second does not.
+    /// True if side `1 - i`'s chosen strike targets side `i`'s minion at
+    /// current range with aggravated damage (excludes aimed-aside strikes).
     pub fn aggravated_strike_on(
         &self,
         st: &GameState,
@@ -684,7 +490,6 @@ impl CombatCtx {
             Some(StrikeKind::RangedStrength { .. }) => true,
             _ => false,
         };
-        // Dragon's Breath Rounds loaded on the striking gun.
         let breath = s.strike_source.is_some_and(|w| {
             self.ammo
                 .iter()
@@ -696,9 +501,8 @@ impl CombatCtx {
                 .is_some_and(|h| h.aggravated || breath && h.n > 0)
     }
 
-    /// Side `i`'s strength this round: printed strength (Massimiliano;
-    /// Kevin Jackson's, on him and on a Brujah opposing him) added to the
-    /// strength of 1 or to a set strength (spec §4.4.1).
+    /// Side `i`'s live strength this round, adding modifiers to base or set
+    /// strength (spec §4.4.1).
     pub(crate) fn strength_now(
         &self,
         st: &GameState,
@@ -711,17 +515,13 @@ impl CombatCtx {
             round: self.round,
             ..Default::default()
         };
-        // The acting minion's strength this action (Invigorate).
         let action_bonus = match action {
             Some(a) if a.acting == s.minion => a.strength_bonus as i32,
             _ => 0,
         } + action.map_or(0, |a| a.all_strength as i32);
-        // Strength from cards in play on the minion (Saulot's Avenging
-        // Fist).
         let bearer = action.map_or(0, |a| {
             st.bearer_mod_in(s.minion, cards::Stat::Strength, a.kind, a.card_hunt)
         });
-        // Ecstatic Agony: the damage it took last round.
         let agony = st
             .borne(s.minion)
             .filter(|l| l.modifier == cards::Modifier::HostStrengthPerLastRoundDamage)
@@ -740,8 +540,6 @@ impl CombatCtx {
             + s.strength_round
     }
 
-    /// Side `i`'s strength for the strike of this pair: `strength_now`,
-    /// and the initial strike's own bonus (Swoop).
     pub(super) fn strike_strength(
         &self,
         st: &GameState,
@@ -756,9 +554,6 @@ impl CombatCtx {
         self.strength_now(st, action, i) + initial + self.sides[i].pair_strength
     }
 
-    /// What strike `k` by side `i` inflicts on the opposing minion if it
-    /// lands, before prevention, as the strike resolution reads it (`None`:
-    /// not a damage strike). `strength`: side `i`'s, from `strength_now`.
     pub(super) fn strike_hit(
         &self,
         st: &GameState,
@@ -770,12 +565,8 @@ impl CombatCtx {
         self.strike_hit_past(st, action, i, k, strength, false)
     }
 
-    /// What side `i`'s strike `k` inflicts on an opposing minion immune to
-    /// it (a weapon's on Mictlantecuhtli, an ally's on Carolina Vález): none
-    /// lands, but it is inflicted (rules-qa 116.138), counted by an
-    /// "inflicts" (Haymaker, Weighted Walking Stick, Improvised
-    /// Flamethrower); 0 on no such immunity. Tye Cooper's is applied after
-    /// the strikes, `struck_round` counting it already.
+    /// Damage of strike `k` against a target immune to that source: none
+    /// lands, yet still counts as inflicted (rules-qa 116.138).
     pub(super) fn immune_hit(
         &self,
         st: &GameState,
@@ -799,8 +590,7 @@ impl CombatCtx {
             .map_or(0, |h| h.n)
     }
 
-    /// `strike_hit`, `past_immunity`: as if the opposing minion were not
-    /// immune to it (`immune_hit`).
+    /// Compute `strike_hit`, optionally ignoring source immunities.
     fn strike_hit_past(
         &self,
         st: &GameState,
@@ -811,8 +601,6 @@ impl CombatCtx {
         past_immunity: bool,
     ) -> Option<StrikeHit> {
         let (s, opp) = (&self.sides[i], self.sides[1 - i].minion);
-        // "Damage inflicted on a Kiasyd by this weapon is aggravated"
-        // (Banshee Ironwail; Dagger's both strikes).
         let against_clan = || {
             let against = st.minions[opp.index()].clan();
             s.strike_source.is_some_and(|w| {
@@ -825,10 +613,8 @@ impl CombatCtx {
                 })
             })
         };
-        // "Each strike … made by the opposing minion against Nephandus …
-        // inflicts 1 less damage": before prevention, unpreventable damage
-        // included (LSJ 20100519); Mateusz's at long range, the strike's
-        // amount (LSJ 20040518).
+        // Pre-prevention strike damage reductions (including unpreventable,
+        // LSJ 20100519) and long-range strike reductions (LSJ 20040518).
         let at_long = if self.range == Range::Long {
             st.printed_mod(
                 s.minion,
@@ -840,23 +626,20 @@ impl CombatCtx {
             0
         };
         let less = st.damage_reduced(opp, s.minion) + at_long;
-        // Immune: none of it, every bonus included (Carolina Vález).
+        // Source immunity zeros the strike after all bonuses.
         let immune = !past_immunity
             && (st.damage_immune(opp, s.minion) || st.immune_to.0.contains(&(*s.strike_copy, opp)));
-        // "Damage Petra inflicts on Baali is aggravated": her strikes'; True
-        // Faith's bearer's on an infernal.
         let ctx = crate::state::PrintedCtx {
             opponent: Some(opp),
             ..Default::default()
         };
         let printed = st.inflicts_aggravated_on(s.minion, opp, true);
-        // Harry Reese: +n on every damage-dealing strike, read on the
-        // opponent; Janni on a weapon's; none on a strike dealing none (RTR
-        // 19960221).
+        // Printed strike bonuses apply only to strikes dealing >0 damage
+        // (RTR 19960221).
         let plus = strike_plus(st, s, ctx);
         let with = |n: u8| if n > 0 { n + plus } else { n };
-        // Bundi: a melee weapon's hand strike takes the melee weapon bonuses
-        // too (LSJ 20071020, LSJ 20090114).
+        // A melee weapon's hand strike also gets melee weapon bonuses
+        // (LSJ 20071020, LSJ 20090114).
         let weapon_hand = s
             .strike_source
             .filter(|&w| st.melee_weapon(w))
@@ -866,10 +649,8 @@ impl CombatCtx {
                 .max(0) as u8
                     + st.melee_damage_bonus(s.minion, Some(w))
             });
-        // A melee weapon's damage past `base`: the printed and borne melee
-        // damage and the cleave, then the layered bonuses and the Sword of
-        // the Righteous' on a strike dealing some (Blessing of the Name,
-        // Blood Tempering: RTR 19960221).
+        // Layered melee bonuses apply only when base + pre-bonuses > 0
+        // (RTR 19960221).
         let melee_weapon_damage = |base: u8| -> (u8, bool) {
             let pre = (st.printed_mod(s.minion, cards::Stat::MeleeDamage, ctx)
                 + st.bearer_always(s.minion, cards::Stat::MeleeDamage))
@@ -914,7 +695,6 @@ impl CombatCtx {
             },
             StrikeKind::Melee { bonus, aggravated } => {
                 let clan = against_clan();
-                // Living Wood Staff: +X for an imbued.
                 let x = s.strike_source.map_or(0, |w| {
                     let c = &st.cards[w.index()];
                     let marked = cards::lookup(c.card).is_some_and(|d| {
@@ -945,8 +725,8 @@ impl CombatCtx {
             StrikeKind::RangedStrength { bonus } => {
                 let more = ranged_bonus(st, self, i, true, cards::Stat::RangedStrikeDamage);
                 let n = ((strength + bonus) as i32 + more).max(0) as u8;
-                // A melee weapon's ranged strike takes its melee bonuses
-                // (Kerrie, Dagger; LSJ 20051220).
+                // A melee weapon's ranged strike also gets melee bonuses
+                // (LSJ 20051220).
                 let (melee, sword_aggravated) =
                     if s.strike_source.is_some_and(|w| st.melee_weapon(w)) {
                         melee_weapon_damage(n)
@@ -967,19 +747,15 @@ impl CombatCtx {
                 ranged,
                 aggravated,
             } => {
-                // "+1 damage with ranged strikes (even at close range)"
-                // (Noluthando): part of the strike's damage.
                 let more = ranged_bonus(st, self, i, ranged, cards::Stat::RangedStrikeDamage);
                 let n = (n as i32 + more).max(0) as u8;
-                // A printed "melee weapon"'s fixed damage takes the melee
-                // weapon bonuses (Gas-Powered Chainsaw).
+                // Non-ranged fixed damage on melee weapon takes melee bonuses.
                 let melee_source = !ranged && s.strike_source.is_some_and(|w| st.melee_weapon(w));
                 let (melee, sword_aggravated) = if melee_source {
                     melee_weapon_damage(n)
                 } else {
                     (0, false)
                 };
-                // Blood Agony: a melee weapon strike's.
                 let sword_aggravated = sword_aggravated
                     || melee_source && (s.aggravate_next_hm || s.aggravated_melee_combat);
                 let n = with(n + melee);
@@ -997,7 +773,6 @@ impl CombatCtx {
                     (Some((_, long)), _) => n.saturating_add_signed(long),
                     _ => n,
                 };
-                // Joaquin Murietta: his guns at long range.
                 let n = if gun && self.range != Range::Close {
                     let more = st.printed_mod(
                         s.minion,
@@ -1015,7 +790,6 @@ impl CombatCtx {
                     aggravated: (aggravated || printed || sword_aggravated) && !s.never_aggravated,
                 }
             }
-            // Eye of Unforgiving Heaven: an opposing ally only if a demon.
             StrikeKind::Area { n, .. } => {
                 if st.minions[opp.index()].is_ally()
                     && !st.ally_of(opp, &[crate::library::Label::Demon])
@@ -1037,7 +811,7 @@ impl CombatCtx {
                     aggravated: !s.never_aggravated,
                 });
             }
-            // Fractured Armament [POT]: its damage a damaging strike's
+            // Damaging equipment-burn strikes resolve through damage math
             // (LSJ 19970225).
             StrikeKind::BurnEquipment { damage } if damage > 0 => {
                 let damage = StrikeKind::Damage {
@@ -1047,9 +821,8 @@ impl CombatCtx {
                 };
                 return self.strike_hit_past(st, action, i, damage, strength, past_immunity);
             }
-            // Scourge of Alecto: read as it resolves; the excess over the
-            // cap ignored, Dam the Heart's River's +n on the recipient
-            // counted in (rules-qa 113.135).
+            // Read live at resolution; cap applies before extra-damage-taken
+            // (rules-qa 113.135).
             StrikeKind::CapacityGap { minus, cap } => {
                 let seat = st.minions[s.minion.index()].owner;
                 let mine = st.capacity_by(s.minion, seat).unwrap_or(0);
@@ -1065,8 +838,8 @@ impl CombatCtx {
                 hit.n = hit.n.min(cap.saturating_sub(taken).max(1));
                 return Some(hit);
             }
-            // Machine Blitz, Up Yours!: the named weapon's definition, read
-            // gone or not, never aggravated (LSJ 20010806-1).
+            // Uses chosen weapon's printed stat even if gone, never aggravated
+            // (LSJ 20010806-1).
             StrikeKind::ChosenWeaponDamage { .. } | StrikeKind::ChosenWeaponPoolCost => {
                 let card = s.strike_weapon.map(|w| st.cards[w.index()].card);
                 let n = match k {
@@ -1089,12 +862,10 @@ impl CombatCtx {
             }
             _ => return None,
         };
-        // Coagulate Blood: an opposing ally as it resolves, on a strike
-        // dealing some (TOM 19960225).
+        // Bonus vs allies applies only on >0 damage strikes (TOM 19960225).
         if hit.n > 0 && st.minions[opp.index()].is_ally() {
             hit.n += s.plus_vs_ally;
         }
-        // Increased Strength: its strikes requiring the Discipline.
         let tags = self.strike_tags(st, i);
         hit.n += s
             .discipline_strike_bonus
@@ -1102,8 +873,7 @@ impl CombatCtx {
             .filter(|(d, _)| tags.iter().any(|t| t.eq_ignore_ascii_case(d)))
             .map(|&(_, n)| n)
             .sum::<u8>();
-        // Baal's Bloody Talons, Strike at the True Flesh: this weapon's
-        // strikes this round, none added to a strike dealing none (RTR
+        // Per-round weapon bonuses apply only to >0 damage strikes (RTR
         // 19960221).
         if let Some(w) = s.strike_source {
             for &(x, n, aggravated, _) in &s.weapon_round {
@@ -1115,32 +885,28 @@ impl CombatCtx {
                 }
             }
         }
-        // Remnant of the Endless Storm: the excess ignored.
         if let Some(cap) = st.damage_cap(self.sides[1 - i].minion) {
             hit.n = hit.n.min(cap);
         }
-        // Quick Jab: "if more than 1 damage is inflicted with this strike,
-        // ignore the excess" (LSJ 20071117).
+        // Strike cap ignores excess inflicted damage (LSJ 20071117).
         if let Some(cap) = s.strike_cap {
             hit.n = hit.n.min(cap);
         }
-        // Autonomic Mastery [DOM]: reduced to zero, every bonus included.
         if s.strike_zero || immune {
             hit.n = 0;
         }
         Some(hit)
     }
 
-    /// Side `i`'s area strike of `n` as its own bonuses raise it, the same
-    /// on each of its recipients (Eye of Unforgiving Heaven, rules-qa
-    /// 113.87); the opposing minion's own reductions are `strike_hit`'s.
+    /// Striker's area damage before target-specific reductions (rules-qa
+    /// 113.87).
     pub(super) fn area_damage(&self, st: &GameState, i: usize, n: u8) -> u8 {
         let s = &self.sides[i];
         let ctx = crate::state::PrintedCtx {
             opponent: Some(self.sides[1 - i].minion),
             ..Default::default()
         };
-        // Harry Reese, Janni: none on a strike dealing none (RTR 19960221).
+        // Printed bonuses apply only when damage > 0 (RTR 19960221).
         let plus = strike_plus(st, s, ctx) as i32;
         let more = ranged_bonus(st, self, i, true, cards::Stat::RangedStrikeDamage);
         let tags = self.strike_tags(st, i);
@@ -1155,9 +921,8 @@ impl CombatCtx {
         (n as u8).saturating_add(disc)
     }
 
-    /// The Disciplines side `i`'s strike required: its in-play source's, as
-    /// that card was played (Heroic Might, LSJ 20081120-2), else the strike
-    /// card's mode played (rules-qa 38.4).
+    /// Discipline tags required by side `i`'s strike: in-play source's played
+    /// mode (LSJ 20081120-2), else strike card's played mode (rules-qa 38.4).
     pub(crate) fn strike_tags(&self, st: &GameState, i: usize) -> &'static [&'static str] {
         let s = &self.sides[i];
         if let Some(w) = s.strike_source {
@@ -1184,11 +949,8 @@ impl CombatCtx {
         }
     }
 
-    /// `strike_hit` as a player is told it: the side's strength now, a
-    /// weapon strike made harmless (Blood Rage) or on a minion immune to
-    /// weapons (Mictlantecuhtli) at no damage, and Dawn Operation's
-    /// aggravated damage on vampires (`aggravate_vampires` applies it after
-    /// the strikes; Psychic Assault's stays normal).
+    /// Strike damage reported to players, accounting for harmless/immune
+    /// weapons and combat-wide vampire aggravation.
     pub fn strike_told(
         &self,
         st: &GameState,
@@ -1232,9 +994,8 @@ impl CombatCtx {
 
     pub(super) fn fresh_window(&mut self, step: Step) {
         let lost = self.sides.iter().any(|s| s.just_lost == 2);
-        // Primal Instincts: a chosen side's strike as the other side's
-        // choice or the resolution opens (`post`); each side's as its own
-        // opens (`pre`), a maneuver's commitment kept (LSJ 20000914).
+        // Snapshot strike-undo bounds: `pre` at own choice, `post` at next
+        // step, keeping prior maneuver commitments (LSJ 20000914).
         for j in 0..2 {
             let after = step == Step::ChooseStrike(1 - j) || step == Step::BeforeResolution;
             if after
@@ -1316,16 +1077,13 @@ impl CombatCtx {
         }
     }
 
-    /// Damage is pending on a retainer of side `i`'s minion.
     pub(crate) fn retainer_damage_on(&self, st: &GameState, i: usize) -> bool {
         self.retainer_pending
             .iter()
             .any(|&(r, n)| n > 0 && st.cards[r.index()].host == Some(self.sides[i].minion))
     }
 
-    /// A maneuver now: none to close range under a frenzy (Terror Frenzy
-    /// [ani]), Olid Loa, against Ysador the Foul or an imbued or True Faith
-    /// bearer of The Crusader Sword, read live.
+    /// True if `side` may maneuver at the current range, evaluated live.
     pub(crate) fn may_maneuver(&self, st: &GameState, side: usize) -> bool {
         let s = &self.sides[side];
         let opponent = self.sides[1 - side].minion;
@@ -1336,15 +1094,14 @@ impl CombatCtx {
                 }
                 _ => false,
             });
-        // Sword of Troile's bearer, Pedro Cortez, read live: every
-        // maneuver source, a card's too.
         let held_close = st.bears(s.minion, cards::Modifier::BearerNoManeuverToLong)
             || st.printed_mod(
                 s.minion,
                 cards::Stat::NoManeuverToLong,
                 crate::state::PrintedCtx::default(),
             ) > 0;
-        // Ysador the Foul: its requirements read on the maneuvering minion.
+        // Pass maneuvering minion as opponent so opposing restrictions evaluate
+        // it.
         let kept_long = st.printed_mod(
             opponent,
             cards::Stat::OpponentsNoManeuverToClose,
@@ -1363,14 +1120,10 @@ impl CombatCtx {
             && !self.frozen(side)
     }
 
-    /// Side `side` can use no maneuver nor strike this round (Ossian).
     pub(crate) fn frozen(&self, side: usize) -> bool {
         self.sides[side].frozen_round == Some(self.round)
     }
 
-    /// Side `side` cannot strike this round: neither combatant (One With the
-    /// Land [PRO]), this side (The Status Perfectus), or not against its
-    /// opponent (True Faith).
     pub(crate) fn strikes_barred(&self, st: &GameState, side: usize) -> bool {
         self.no_strikes_round == Some(self.round)
             || self.sides[side].no_strike_round == Some(self.round)
@@ -1378,13 +1131,9 @@ impl CombatCtx {
             || st.cannot_strike_against(self.sides[side].minion, self.sides[1 - side].minion)
     }
 
-    /// The side's minion cannot press at all (Condemnation: Languid), or a
-    /// press now would end the combat and it cannot press to end it (Don
-    /// Michael Antonio Giovanni), or continue it and it cannot press to
-    /// continue (Mukhtar Bey; others' presses for him still count, LSJ
-    /// 20040521).
+    /// True if `side` cannot press now (all presses barred, or directional
+    /// press barred; others' presses still count, LSJ 20040521).
     pub(crate) fn end_press_barred(&self, st: &GameState, side: usize) -> bool {
-        // Condemnation: Languid [DAI]: no press at all.
         if st.bears(self.sides[side].minion, cards::Modifier::HostCannotPress) {
             return true;
         }
@@ -1393,7 +1142,6 @@ impl CombatCtx {
         } else {
             cards::Stat::NoPressToContinue
         };
-        // Or its opponent's text bars it (Sayshila).
         st.printed_mod(
             self.sides[side].minion,
             stat,
@@ -1404,17 +1152,14 @@ impl CombatCtx {
         ) > 0
     }
 
-    /// Whether the next round's range is still to set: no earlier setter,
-    /// and no range for every round (Storm Sewers, Neutral Guard [obe])
-    /// overriding it at the new round (PIB 20120214).
+    /// True if next round's range is unset and not overridden by a per-round
+    /// range (PIB 20120214).
     pub(crate) fn next_range_open(&self) -> bool {
         self.next_round_range.is_none()
             && self.each_round_range.is_none()
             && self.default_range.is_none()
     }
 
-    /// The side's first-round mandatory presses left, none past round 1
-    /// (Talbot's Chainsaw).
     pub(crate) fn first_round_press(&self, side: usize) -> u8 {
         if self.round == 1 {
             self.sides[side].first_round_press
@@ -1423,8 +1168,6 @@ impl CombatCtx {
         }
     }
 
-    /// A press now: none to continue under a frenzy (Terror Frenzy [ani]),
-    /// Blight [NEC] (no frenzy: Tranquility Shield leaves it) or Olid Loa.
     pub(crate) fn may_press(&self, side: usize) -> bool {
         !((self.sides[side].no_continue_press
             || self.sides[side].no_additional_strikes
@@ -1436,14 +1179,10 @@ impl CombatCtx {
             && !self.sides[side].no_press_round
     }
 
-    /// Only hand strikes for side `i` now: a grapple's (Immortal Grapple)
-    /// or this additional strike's (Fractura).
     pub(crate) fn hand_only(&self, i: usize) -> bool {
         self.only_hand_strikes || self.pair > 0 && self.sides[i].hand_only_pair
     }
 
-    /// Cards named as `card` have no effect on side `i`'s minion now
-    /// (Penitent Resilience: Flash Grenade).
     pub(crate) fn immune_to(&self, i: usize, card: u16) -> bool {
         let name = LIBRARY[card as usize].name;
         self.sides[i]
@@ -1452,16 +1191,13 @@ impl CombatCtx {
             .any(|&(n, r)| n == name && r.is_none_or(|r| r == self.round))
     }
 
-    /// Can `mode` be played by `side` at this step (no two maneuvers or
-    /// presses in a row, one limited additional strike, hand strikes under
-    /// a grapple, one strike commitment a round: rulebook "Determine
-    /// Range")?
+    /// Whether `mode` is legal for `side` in the current combat step
+    /// (rulebook "Determine Range").
     pub(crate) fn allows(&self, st: &GameState, mode: &cards::ModeDef, side: usize) -> bool {
         self.allows_from(st, mode, side, None)
     }
 
-    /// `allows`, for an ability of card `from`: the strike already committed
-    /// to that card commits again (Deer Rifle's second maneuver).
+    /// Like `allows`, allowing a source `from` to re-commit to itself.
     pub(crate) fn allows_from(
         &self,
         st: &GameState,
@@ -1469,14 +1205,11 @@ impl CombatCtx {
         side: usize,
         from: Option<CardId>,
     ) -> bool {
-        // "Minions in combat with the employer cannot strike: combat ends"
-        // (Dog Pack; Faruq Abd al-Qadir for minions with his Methuselah's
-        // corruption counters).
         let no_ends = st.combat_ends_barred(self.sides[side].minion, self.sides[1 - side].minion)
             || self.sides[side].no_combat_ends_round == Some(self.round)
             || self.sides[side].no_combat_ends_combat;
-        // Ghoul Retainer: a weapon its retainer uses this round, not its
-        // bearer's (LSJ 20080210).
+        // Weapons used by a retainer this round are unavailable to their
+        // bearer (LSJ 20080210).
         if from.is_some_and(|w| {
             self.retainer_uses
                 .iter()
@@ -1499,8 +1232,8 @@ impl CombatCtx {
             )
         };
         mode.effects.iter().all(|e| match e {
-            // Shadowed Eyes: no strike usable at long range, nor a gun's
-            // maneuver committing to its strike (LSJ 20001126).
+            // Ranged strikes barred, including maneuvers committing to them
+            // (LSJ 20001126).
             Effect::Strike(k) | Effect::CommittedStrike(k) if k.ranged() && no_ranged() => false,
             Effect::CommitStrike | Effect::CommitStrikeOf(_)
                 if no_ranged()
@@ -1527,7 +1260,6 @@ impl CombatCtx {
                 false
             }
             Effect::Strike(StrikeKind::CombatEnds { .. }) if no_ends => false,
-            // Tanginé against a Salubri: a dodge or a combat ends only.
             Effect::Strike(k) | Effect::CommittedStrike(k)
                 if only_evade
                     && !matches!(k, StrikeKind::Dodge | StrikeKind::CombatEnds { .. }) =>
@@ -1547,7 +1279,6 @@ impl CombatCtx {
             {
                 false
             }
-            // Gabi: no dodge against her the first round.
             Effect::Strike(StrikeKind::Dodge)
                 if self.round == 1
                     && st.printed_mod(
@@ -1558,12 +1289,11 @@ impl CombatCtx {
             {
                 false
             }
-            // "Cannot maneuver to close range" (Terror Frenzy [ani]).
             Effect::Maneuver if self.step == Step::DetermineRange => {
                 self.last_maneuver != Some(side) && self.may_maneuver(st, side)
             }
-            // Nor the maneuver of a strike that cannot be used (LSJ
-            // 20001126).
+            // Nor maneuvers committing to a strike that cannot be used
+            // (LSJ 20001126).
             Effect::CommitStrike | Effect::CommitStrikeOf(_) => {
                 let committed = self.sides[side].committed;
                 (committed.is_none() || committed == from && from.is_some())
@@ -1589,9 +1319,8 @@ impl CombatCtx {
                     && !self.strikes_barred(st, side)
                     && !self.hand_only(side)
             }
-            // A weapon's own hand strike stays one (Bundi under Immortal
-            // Grapple; LSJ 20090114): its target filter runs that strike's
-            // gate.
+            // Targeted weapon strike cards check hand-strike eligibility via
+            // their target filter (LSJ 20090114).
             Effect::WeaponStrikePlus(_) if mode.target.is_some() => true,
             Effect::WeaponStrikePlus(_) | Effect::CommittedWeaponStrikePlus(_) => {
                 !self.hand_only(side)
@@ -1601,9 +1330,8 @@ impl CombatCtx {
                     && self.may_press(side)
                     && !self.end_press_barred(st, side)
             }
-            // One additional-strike card at a time: a combatant with an
-            // additional strike still to make gains no other before that
-            // pair resolves (rules-qa 48.2: Quickness after Pursuit's pair).
+            // Only one pending additional-strike grant at a time; next may be
+            // played after the prior pair resolves (rules-qa 48.2).
             Effect::AdditionalStrikes { limited: true, .. }
             | Effect::AdditionalStrikeWithStrength { limited: true, .. }
             | Effect::AdditionalStrikeWithUsedWeapon
@@ -1650,10 +1378,8 @@ pub(crate) struct Resolved {
     pub burned: bool,
 }
 
-/// Side `i`'s vampire, by the damage pending on it as it stands, would go
-/// to torpor, not be burned (Decapitate [POT]: "going into torpor"); the
-/// victim of Liquefy [VIC]'s landed diablerie is being diablerized, not
-/// going to torpor (rules-qa 113.155).
+/// True if side `i`'s vampire is going to torpor (not burned) from current
+/// pending damage; a landed diablerie victim is not (rules-qa 113.155).
 pub(crate) fn going_to_torpor(st: &crate::state::GameState, c: &CombatCtx, i: usize) -> bool {
     let s = &c.sides[i];
     let m = &st.minions[s.minion.index()];
@@ -1673,14 +1399,12 @@ pub(crate) fn going_to_torpor(st: &crate::state::GameState, c: &CombatCtx, i: us
     d.aggravated += s.unpreventable_aggravated;
     let d = s.landing(st, d);
     let r = resolve_damage_healing(m.blood, d, false, st.heal_per_blood(s.minion));
-    // Ashes to Ashes [for]: a burn becomes torpor.
     (r.wounded || s.sent_to_torpor || basilisk_sends(c, i))
         && (!r.burned || s.torpor_instead_of_burn)
 }
 
-/// Basilisk's Touch [myt]: the opposing hand strike's damage pending on side
-/// `i` this round sends it down as it lands, so its going-to-torpor step
-/// opens (owner, rules-qa 124.26).
+/// True if pending hand-strike damage sends side `i` down at landing,
+/// opening its going-to-torpor step (owner, rules-qa 124.26).
 fn basilisk_sends(c: &CombatCtx, i: usize) -> bool {
     let (s, o) = (&c.sides[i], &c.sides[1 - i]);
     o.hand_struck
@@ -1691,10 +1415,8 @@ fn basilisk_sends(c: &CombatCtx, i: usize) -> bool {
             > 0
 }
 
-/// Side `i`'s minion, by the damage pending on it, is being burned or going
-/// to torpor (Decapitate [POT]: "not usable by a vampire being burned or
-/// going into torpor"); the victim of Liquefy [VIC]'s landed diablerie is
-/// being burned (rules-qa 113.155).
+/// True if side `i`'s minion is burning or going to torpor from pending
+/// damage, including a landed diablerie victim (rules-qa 113.155).
 pub(crate) fn going_down(st: &crate::state::GameState, c: &CombatCtx, i: usize) -> bool {
     let s = &c.sides[i];
     if c.diablerie.is_some_and(|(_, v)| v == s.minion) {
@@ -1713,10 +1435,8 @@ pub(crate) fn going_down(st: &crate::state::GameState, c: &CombatCtx, i: usize) 
     r.wounded || r.burned || s.sent_to_torpor || s.burned_by_strike || basilisk_sends(c, i)
 }
 
-/// Side `i`'s vampire has an aggravated point pending that would destroy
-/// it: one on a vampire already wounded (in torpor, or normal damage its
-/// blood cannot mend), else a second (rulebook "Aggravated damage";
-/// Brother's Blood).
+/// True if pending aggravated damage would burn side `i`'s vampire
+/// (rulebook "Aggravated damage").
 pub(crate) fn destruction_pending(st: &crate::state::GameState, c: &CombatCtx, i: usize) -> bool {
     let s = &c.sides[i];
     let m = &st.minions[s.minion.index()];
@@ -1731,26 +1451,20 @@ pub(crate) fn destruction_pending(st: &crate::state::GameState, c: &CombatCtx, i
     aggravated >= if wounded { 1 } else { 2 }
 }
 
-/// `resolve_damage_healing` at 1 point a blood.
 #[cfg(test)]
 pub(crate) fn resolve_damage(blood: u8, d: Damage, in_torpor: bool) -> Resolved {
     resolve_damage_costly(blood, d, in_torpor, 0, 1, 1)
 }
 
-/// Normal damage first: 1 blood mends `heal` points (1 but for Regenerative
-/// Blood), unmended points wound. Then aggravated: no mending, the first
-/// point wounds; each further point on a wounded vampire burns 1 blood or
-/// the vampire (rulebook examples Nassir, Tamoszius, Ryan). A vampire in
-/// torpor is already wounded (rulebook "Wounded"): `in_torpor` makes every
-/// aggravated point burn, and `Resolved::wounded` reports only a vampire
-/// newly wounded.
+/// Mend normal damage at `heal`/blood (unmended wounds), then resolve
+/// aggravated (first wounds, further burn blood/vampire); `in_torpor` is
+/// already wounded (rulebook "Wounded"), `Resolved::wounded` only if newly.
 pub(crate) fn resolve_damage_healing(blood: u8, d: Damage, in_torpor: bool, heal: u8) -> Resolved {
     resolve_damage_costly(blood, d, in_torpor, 0, 1, heal)
 }
 
-/// As `resolve_damage_healing`, `costly` of the normal points mended for `cost`
-/// blood each (Sword of Nuln): short, the blood left is paid, the point
-/// unmended (LSJ 20090901); the others `heal` points a blood.
+/// Like `resolve_damage_healing`, with `costly` normal points costing `cost`
+/// blood each; partial blood is still paid (LSJ 20090901).
 pub(crate) fn resolve_damage_costly(
     blood: u8,
     d: Damage,
@@ -1794,10 +1508,8 @@ pub(crate) fn resolve_damage_costly(
     }
 }
 
-/// An ally (or retainer) treats aggravated damage as normal: 1 life burned
-/// per point, burned with its last life (rulebook "Damage Resolution",
-/// advanced rules box) — never wounded, allies have no torpor (advanced
-/// rules 5.3.3). Life stolen to 0 burns it too.
+/// Allies/retainers treat aggravated damage as normal (1 life/point, burn
+/// at 0, never wounded; rulebook "Damage Resolution", adv. 5.3.3).
 pub(crate) fn resolve_life_damage(life: u8, d: Damage) -> Resolved {
     let lost = life.min(d.total());
     Resolved {
@@ -1807,9 +1519,6 @@ pub(crate) fn resolve_life_damage(life: u8, d: Damage) -> Resolved {
     }
 }
 
-/// A combatant's side as it enters combat: what it brings in (the printed
-/// and borne bonuses for each combat, its action's; the first round's only
-/// when `first_round`).
 pub(super) fn init_side(
     st: &crate::state::GameState,
     action: Option<&crate::actions::ActionCtx>,
@@ -1827,10 +1536,7 @@ pub(super) fn init_side(
             crate::state::PrintedCtx::default(),
         )
         .max(0) as u8;
-    // "Brujah get 1 optional maneuver each combat" (Brujah Debate).
     s.combat_maneuvers += st.clan_combat_maneuvers(s.minion);
-    // "1 optional press each combat" (Serhat Gunde; Dread Mastiff
-    // [ANI] on its employer).
     s.combat_presses += st.combat_presses_of(s.minion, opponent);
     s.combat_continue_presses += st.continue_presses_vs(opponent);
     s.environmental_close += st
@@ -1840,7 +1546,6 @@ pub(super) fn init_side(
             crate::state::PrintedCtx::default(),
         )
         .max(0) as u8;
-    // Divine Image: each combat of its action.
     s.combat_prevents += action.map_or(0, |a| {
         a.combat_prevents
             .iter()
@@ -1848,14 +1553,11 @@ pub(super) fn init_side(
             .map(|&(_, n)| n)
             .sum()
     });
-    // Barred from combat ends for the action (Mind of the Wilds).
     s.no_combat_ends_combat = action.is_some_and(|a| a.no_combat_ends.contains(&s.minion));
     if !first_round {
         return;
     }
     s.first_round_press = st.first_round_presses_of(s.minion);
-    // Highway Haven: RV: 1 optional press to end combat, the first
-    // round.
     s.end_presses += st
         .borne(s.minion)
         .filter(|l| l.modifier == crate::cards::Modifier::BearerFirstRoundEndPress)
@@ -1870,9 +1572,6 @@ pub(super) fn init_side(
     (s.round_maneuver, s.round_maneuver_or_press) = first_round_vs(st, s.minion, opponent);
 }
 
-/// Leo Washington's and Hanna Redmonds' older opponent: `m`'s first-round
-/// maneuver and maneuver-or-press against `opponent`, banked for the first
-/// round.
 pub(super) fn first_round_vs(
     st: &crate::state::GameState,
     m: MinionId,
@@ -1892,14 +1591,10 @@ pub(super) fn first_round_vs(
 }
 
 impl CombatCtx {
-    /// Start a strike pair: the normal pair (both choose) or an additional
-    /// one (only minions with additional strikes choose; the range is the
-    /// round's).
     pub(super) fn begin_pair(&mut self, st: &GameState) {
         if self.step != Step::BeforeStrikes {
             self.pair += 1;
         }
-        // A side with no strike this pair has none to cancel.
         self.strike_undo = [None, None];
         self.others_prevented = false;
         self.strike_order_swapped = false;
@@ -1908,7 +1603,6 @@ impl CombatCtx {
         let barred = self.no_strikes_round == Some(self.round);
         let round = self.round;
         let normal = self.pair == 0;
-        // True Faith: an infernal minion cannot strike against its bearer.
         let faith = [0, 1]
             .map(|i| st.cannot_strike_against(self.sides[i].minion, self.sides[1 - i].minion));
         for (s, faith) in self.sides.iter_mut().zip(faith) {
@@ -1948,9 +1642,8 @@ impl CombatCtx {
         self.fresh_window(Step::ChooseStrike(0));
     }
 
-    /// Strike at the True Flesh: each side's hardened normal damage set
-    /// aside from a prevention that cannot take it (`unshelve_hardened`
-    /// puts it back); what is left of it, a gun's points kept apart.
+    /// Temporarily hide hardened normal damage from non-equipment/strike
+    /// prevention, preserving gun points separately.
     pub(crate) fn shelve_hardened(&mut self) -> [u8; 2] {
         let mut out = [0; 2];
         for (s, o) in self.sides.iter_mut().zip(&mut out) {
@@ -1968,8 +1661,7 @@ impl CombatCtx {
         }
     }
 
-    /// Side `i`'s pending damage any prevention may take (Strike at the
-    /// True Flesh: not its hardened part).
+    /// Pending damage on side `i` eligible for general prevention.
     pub(crate) fn preventable(&self, i: usize) -> u8 {
         let s = &self.sides[i];
         s.pending.total() - s.hardened.min(s.pending.normal)
@@ -1982,7 +1674,6 @@ impl CombatCtx {
         self.prevent_by(i, n, by, back);
     }
 
-    /// As `prevent`, by `by`'s card, the step going `back` afterward.
     pub(super) fn prevent_by(&mut self, i: usize, n: u8, by: SeatId, back: Option<usize>) {
         let d = self.sides[i].pending;
         if d.normal > 0 && d.aggravated > 0 && n < d.total() {
@@ -2000,10 +1691,8 @@ impl CombatCtx {
         }
     }
 
-    /// After a prevention on side `i` (from `before`): which points were
-    /// strike damage — settled at once when only one split fits, else the
-    /// preventer's pick (`Step::AllocateSource`; rules-qa 29.3). With
-    /// `non_gun`, no gun point was prevented. True when the pick is asked.
+    /// Attribute prevented points to strike damage or ask `AllocateSource` if
+    /// ambiguous (`non_gun` excludes gun points; rules-qa 29.3).
     pub(super) fn settle_source(
         &mut self,
         i: usize,
@@ -2021,8 +1710,6 @@ impl CombatCtx {
         let sa = sd.aggravated.min(before.aggravated);
         let sn = sd.normal.min(before.normal);
         let (oa, on) = (before.aggravated - sa, before.normal - sn);
-        // Strike points that may have been covered: no gun point for a
-        // prevention of other than gun damage.
         let sn_open = if non_gun { sn - sd.gun.min(sn) } else { sn };
         let sa_open = if non_gun {
             sa - sd.gun_aggravated.min(sa)
@@ -2087,11 +1774,9 @@ impl CombatCtx {
         o.maneuver_cancels_used += 1;
     }
 
-    /// A press: to continue if none stands, else to end the opponent's.
     pub(super) fn press(&mut self, i: usize) {
         self.press_continue = !self.press_continue;
         self.last_press = Some(i);
-        // A press to continue: Petra's toll, paid as the engine settles it.
         if self.press_continue {
             self.press_toll = Some(i);
         }

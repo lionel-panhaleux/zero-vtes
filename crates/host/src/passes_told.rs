@@ -25,10 +25,9 @@ fn pass(e: &Engine, req: &DecisionRequest) -> (Vec<Effect>, String) {
     (o.effects.clone(), o.text.clone().expect("told"))
 }
 
-/// Madison takes `action` (a bleed: 0 stealth; a hunt: +1) against Donny
-/// Kowalczyk's 0 intercept, his seat the prey, holding Enhanced Senses
-/// (the block window not elided while he is short): the minion phase's pass as she could
-/// have ended it, then Donny's seat in the block window.
+/// Seat 0 takes `action` against seat 1 (0 intercept, an intercept
+/// card in hand so the window is not elided): returns the minion-phase
+/// pass and seat 1's block window.
 fn block_window(action: ActionKind) -> (Engine, MinionId, (Vec<Effect>, String)) {
     let mut e = Engine::bare(3);
     let m = e.add_minion(SeatId(0), find_card("Madison"), 4, false);

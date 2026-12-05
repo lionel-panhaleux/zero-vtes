@@ -15,9 +15,8 @@ pub struct EngineCards(
     HashMap<u32, String>,
 );
 
-/// A card's name as printed: KRCG sorts "The Gate of Acheron" as "Gate of
-/// Acheron, The" (only a trailing ", The": "Smiling Jack, The Anarch" is
-/// printed so).
+/// A card's name as printed: moves only a trailing `", The"` to the
+/// front (internal `", The "` in titles stays as printed).
 pub fn printed(name: &str) -> String {
     match name.strip_suffix(", The") {
         Some(rest) => format!("The {rest}"),

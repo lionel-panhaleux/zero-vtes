@@ -11,10 +11,8 @@ use crate::notes::{Cause, Source};
 use crate::state::{distinct, CardId};
 
 impl Engine {
-    /// Alastor's half cost of `card`, rounded down: (pool, blood), X as 0;
-    /// each half less its payer's reductions, the pool half the caller's,
-    /// the blood half the chosen vampire's (owner, rules-qa 124.7; LSJ
-    /// 20040518).
+    /// Half cost of `card`, rounded down: (pool, blood) with X as 0, each
+    /// half less its payer's reductions (LSJ 20040518; rules-qa 124.7).
     pub(super) fn alastor_cost(
         &self,
         seat: SeatId,
@@ -31,11 +29,9 @@ impl Engine {
         (pool, blood)
     }
 
-    /// The equipment cards in `seat`'s library Alastor can put on `minion`:
-    /// by card (the order is hidden), its half cost payable — the pool
-    /// `seat`'s, the blood the vampire's. Requirements are ignored, not
-    /// "only one vehicle" and its kin (rules-digest §3.17: never a second).
-    /// Bauble's (`linked`): of its filters, at no cost.
+    /// Library equipment playable on `minion`: requirements ignored except
+    /// "only one" limits (rules-digest §3.17); if `linked`, matching its
+    /// filters at no cost, else payable at half cost.
     pub(crate) fn alastor_equipment(
         &self,
         seat: SeatId,
@@ -65,9 +61,8 @@ impl Engine {
         })
     }
 
-    /// Move `card`, an ally in `s`'s ash heap, to the ready region (locked
-    /// with `locked`): put in play, not recruited — its inferior version,
-    /// its starting life, able to act this turn (LSJ 20100204).
+    /// Put ash-heap ally `card` into play (not recruited): inferior, at
+    /// starting life, able to act this turn (LSJ 20100204).
     pub(crate) fn raise_ash_ally(&mut self, s: SeatId, card: u16, locked: bool) {
         let ash = &mut self.state.seats[s.index()].ash;
         let k = ash.iter().rposition(|&c| c == card).expect("ash ally");
@@ -76,11 +71,9 @@ impl Engine {
         self.state.minions[m.index()].locked |= locked;
     }
 
-    /// An ally put in play, not recruited: inferior, its starting life,
-    /// able to act this turn (LSJ 20100204).
-    /// Imbued `card` of `from`'s ash heap into `s`'s ready region as an
-    /// ally, its starting life, able to act (Pressing Flesh, LSJ
-    /// 20100211); its ash heap stays `from`'s.
+    /// Put imbued `card` from `from`'s ash heap into play as an ally (not
+    /// recruited, starting life, able to act; LSJ 20100204, LSJ 20100211);
+    /// its ash heap stays `from`'s.
     pub(crate) fn raise_crypt_ally(
         &mut self,
         s: SeatId,
@@ -112,8 +105,6 @@ impl Engine {
         m
     }
 
-    /// The vampires of `seat`'s ash heap a `NameAshVampire` may name, by
-    /// crypt card.
     pub(super) fn ash_vampire_names(&self, seat: SeatId, burned: Option<bool>) -> Vec<u16> {
         match burned {
             None => crate::state::distinct(
@@ -130,8 +121,6 @@ impl Engine {
         })
     }
 
-    /// The Methuselahs still in the game with a card `of` matches in their
-    /// ash heap.
     pub(crate) fn ash_heaps_with(&self, of: crate::cards::CardFilter) -> Vec<SeatId> {
         (0..self.state.seats.len() as u8)
             .map(SeatId)
@@ -149,10 +138,8 @@ impl Engine {
             .collect()
     }
 
-    /// The distinct crypt cards of `clan` in `seat`'s crypt (Disciple of
-    /// Lazarus's search; `None`: any vampire, no imbued, Evil Jensen), with
-    /// `CryptSearch`'s `below`, `max_level` (Soul Scan), `name` (Gramle:
-    /// that name's cards only, an imbued too), `scarce` and `with`.
+    /// Distinct crypt cards matching `CryptSearch`: `clan: None` selects
+    /// any vampire (and imbued only when `name` is set).
     pub(super) fn crypt_of_clan(&self, search: Interrupt) -> Vec<u16> {
         let Interrupt::CryptSearch {
             seat,
@@ -191,8 +178,6 @@ impl Engine {
         })
     }
 
-    /// `seat`'s uncontrolled vampires of `clan`, or all of them.
-    /// As `uncontrolled_of`, of printed capacity above `older_than` if set.
     pub(super) fn uncontrolled_older(
         &self,
         seat: SeatId,
@@ -212,15 +197,12 @@ impl Engine {
         }
     }
 
-    /// The slots of `seat`'s uncontrolled region holding a `clan` vampire.
     pub(super) fn uncontrolled_of_clan(&self, seat: SeatId, clan: &'static str) -> Vec<usize> {
         (0..self.state.seats[seat.index()].uncontrolled.len())
             .filter(|&i| self.state.slot_vampire(seat, i).1 == clan)
             .collect()
     }
 
-    /// The equipment on a diablerie's victim its diablerist could take:
-    /// one it could hold, not one barred from it (Soul Gem of Etrius).
     pub(crate) fn diablerie_equipment(
         &self,
         diablerist: MinionId,
@@ -239,9 +221,8 @@ impl Engine {
             .collect()
     }
 
-    /// The cards The Art of Memory may move for `minion`: those it played
-    /// this action still in `seat`'s ash heap, and the action card bound
-    /// for it (LSJ 20041115).
+    /// Cards `minion` played this action still in ash, plus the action
+    /// card bound for it (LSJ 20041115).
     pub(crate) fn memory_cards(&self, seat: SeatId, minion: crate::ids::MinionId) -> Vec<u16> {
         let Some(a) = self.action.as_ref() else {
             return Vec::new();
@@ -263,11 +244,8 @@ impl Engine {
         out
     }
 
-    /// The Discipline master cards `s` could take for `minion`, by zone and
-    /// card: the library's by card (its order hidden), the hand's and ash
-    /// heap's (`hand_only`: the hand's; `no_hand`: not the hand's;
-    /// `library_only`: the library's); not one of a Discipline `minion` has at
-    /// superior.
+    /// Discipline master cards `s` can place on `minion` from allowed
+    /// zones, excluding disciplines `minion` already has at superior.
     pub(super) fn discipline_masters(
         &self,
         s: SeatId,
@@ -279,8 +257,7 @@ impl Engine {
     ) -> Vec<Choice> {
         let st = &self.state;
         let seat = &st.seats[s.index()];
-        // Put on: the card's requirements ignored (LSJ 20051116-2: "eg.
-        // diablerie"), the level it adds still capped.
+        // Card requirements are ignored except superior cap (LSJ 20051116-2).
         let fits = |c: u16| {
             cards::lookup(c).is_some_and(|d| {
                 d.modes[0].target.is_none_or(|t| {
@@ -321,8 +298,6 @@ impl Engine {
         out
     }
 
-    /// The Disciplines card `id`, in play on a vampire, may give it: those
-    /// it lacks at superior, or the card's own list (`among`).
     pub(super) fn placed_disciplines(
         &self,
         id: crate::state::CardId,
@@ -340,8 +315,6 @@ impl Engine {
         }
     }
 
-    /// The powers requiring `virtue` imbued `m` could have, from `s`'s
-    /// library and hand, by zone and card, and `Pass` (no second copy).
     pub(super) fn power_sources(&self, s: SeatId, m: MinionId, virtue: &str) -> Vec<Choice> {
         let st = &self.state;
         let seat = &st.seats[s.index()];
@@ -363,8 +336,6 @@ impl Engine {
         out
     }
 
-    /// The conviction cards `s` could give an imbued, by zone and card, and
-    /// `Pass` (hand and ash heap; the library too with `library`).
     pub(super) fn conviction_sources(&self, s: SeatId, library: bool) -> Vec<Choice> {
         let seat = &self.state.seats[s.index()];
         let mut out = vec![Choice::Pass];
@@ -387,8 +358,6 @@ impl Engine {
         out
     }
 
-    /// One `BurnInPlay` per distinct conviction on imbued `m`: copies of
-    /// one card are the same choice.
     pub(super) fn conviction_choices(&self, m: MinionId) -> Vec<Choice> {
         let st = &self.state;
         let mut seen: Vec<u16> = Vec::new();
@@ -419,9 +388,8 @@ impl Engine {
         from.take(k).1
     }
 
-    /// The mage allies Antonio d'Erlette (`m`) could play, by zone and card:
-    /// payable after reductions (LSJ 20090920-2), no unique already in play;
-    /// `recruit`: the library's allies `m` could recruit (The Summoning).
+    /// Allies `m` can place or (`recruit`) recruit, payable after
+    /// reductions (LSJ 20090920-2), excluding uniques already in play.
     pub(super) fn searched_allies(&self, s: SeatId, m: MinionId, recruit: bool) -> Vec<Choice> {
         let st = &self.state;
         let seat = &st.seats[s.index()];
@@ -458,10 +426,9 @@ impl Engine {
         out
     }
 
-    /// The retainers of `s`'s library (and hand with `hand`) matching
-    /// `filter` that `m` could employ now, `off` less, by zone, with the
-    /// versions it may (a bit a mode; Muricia's Call, Children of Stone;
-    /// LSJ 20080803).
+    /// Retainers in `s`'s library (and hand if `hand`) matching `filter`
+    /// employable by `m` at `off` less, as `(zone, card, mode_bits)` (LSJ
+    /// 20080803).
     pub(super) fn searched_retainers(
         &self,
         s: SeatId,
@@ -483,11 +450,9 @@ impl Engine {
         out
     }
 
-    /// The versions of ally `card` vampire `m` may recruit, a bit a mode,
-    /// its requirements met as normal, never by playing as (LSJ 20050119:
-    /// Vlad Tepes's sect and title), but as if met by a recruiter's text
-    /// (LSJ 20100413: Petaniqua), by its Disciplines (LSJ 20080803),
-    /// payable (`searched_ally_cost`); none: `None`.
+    /// Mode bitmask of `card` recruitable by `m`: ignores "play as" (LSJ
+    /// 20050119) but honors recruiter "as if" text (LSJ 20100413) and
+    /// disciplines (LSJ 20080803).
     pub(super) fn recruit_versions(&self, s: SeatId, m: MinionId, card: u16) -> Option<u16> {
         let st = &self.state;
         let def = cards::lookup(card)?;
@@ -515,10 +480,9 @@ impl Engine {
         (bits != 0).then_some(bits)
     }
 
-    /// What Summon History may put in play for `m`: the library and ash
-    /// heap allies, retainers and equipment costing `x` or less (a cost X
-    /// as 0, PIB 20111101) `m` may hold, or (`vampire`) the crypt and ash
-    /// heap's non-scarce vampires of capacity `x` or less.
+    /// Put-in-play search candidates up to cost/capacity `x` (cost X as 0,
+    /// PIB 20111101): allies/retainers/equipment `m` can hold, or
+    /// non-scarce vampires.
     pub(super) fn put_in_play_finds(
         &self,
         s: SeatId,
@@ -562,7 +526,6 @@ impl Engine {
         out
     }
 
-    /// The pile Summon History searched, shuffled afterward.
     pub(super) fn shuffle_searched(&mut self, s: SeatId, vampire: bool) {
         if vampire {
             self.shuffle_crypt(s);
@@ -571,8 +534,6 @@ impl Engine {
         }
     }
 
-    /// A searched ally (`Interrupt::AllySearch`), its reductions picked
-    /// (`ctx.discounts`): paid, then recruited or put in play.
     pub(crate) fn ally_found(
         &mut self,
         ctx: crate::cards::PlayCtx,
@@ -592,8 +553,7 @@ impl Engine {
         });
         self.caused(paid, |e| e.state.lose_blood(minion, blood));
         match mode {
-            // Recruited: it cannot act this turn (RBK recruit-ally); the
-            // vampire's recruit riders.
+            // Recruited allies cannot act this turn (RBK recruit-ally).
             Some(mode) => {
                 self.recruit_ally(s, card, *ctx.copy, mode, 0);
                 self.recruits_or_employs_riders(minion);
@@ -614,9 +574,6 @@ impl Engine {
         }
     }
 
-    /// A searched retainer (`Interrupt::RetainerSearch`), its reductions
-    /// picked (`ctx.discounts`) and `off` taken: paid, then employed with
-    /// `extra_life`; the library shuffled if it was searched.
     pub(crate) fn retainer_found(
         &mut self,
         ctx: crate::cards::PlayCtx,
@@ -652,9 +609,8 @@ impl Engine {
         }
     }
 
-    /// One of Zhenga's hires (`Interrupt::ExtraHires`), its reductions
-    /// picked: hired, its entry effects before the next pick (War Ghoul
-    /// burning the first; LSJ 20070707), the hires asked on.
+    /// Resolve one extra hire: apply entry effects before asking the next
+    /// hire (LSJ 20070707).
     pub(crate) fn extra_hire(&mut self, ctx: crate::cards::PlayCtx, left: u8, hired: u8) {
         let (seat, minion) = (ctx.seat, ctx.actor.expect("the hiring vampire"));
         let before = self.interrupts.len();
@@ -674,10 +630,8 @@ impl Engine {
         }
     }
 
-    /// The (pool, blood) a searched ally costs, `m`'s printed reductions
-    /// and the cost modifiers in play applied; `recruit`, the version
-    /// recruited, its surcharges on `m` too, as a normal recruit pays them
-    /// (Darlene Killian, Jenna Cross; rules-qa 119.2).
+    /// Searched ally cost after reductions; when `recruit` is set, includes
+    /// recruit surcharges on `m` (rules-qa 119.2).
     fn searched_ally_cost(
         &self,
         s: SeatId,
@@ -704,8 +658,6 @@ impl Engine {
         (pool, blood)
     }
 
-    /// Goblinism [MYT]: the haven still in `seat`'s hand, `minion` with no
-    /// haven yet ("a minion can have only one haven"), its cost payable.
     pub(super) fn may_put_found_on(
         &self,
         seat: SeatId,
@@ -721,8 +673,6 @@ impl Engine {
             && st.minions[minion.index()].blood >= blood
     }
 
-    /// The pool and blood the haven costs "as normal" (Therbold Realty's
-    /// discount included).
     fn found_on_cost(&self, seat: SeatId, minion: crate::ids::MinionId, card: u16) -> (i32, u8) {
         let st = &self.state;
         let pool = crate::cards::pool_cost(st, seat, card, crate::cards::Target::Minion(minion));
@@ -731,8 +681,8 @@ impl Engine {
         (pool.max(0), blood)
     }
 
-    /// Put the haven from `seat`'s hand on `minion`, its cost paid: in play
-    /// with its own layers, with no as-played window.
+    /// Put `card` from `seat`'s hand onto `minion` with its cost paid and no
+    /// as-played window.
     pub(super) fn put_found_on(&mut self, seat: SeatId, minion: crate::ids::MinionId, card: u16) {
         let (pool, blood) = self.found_on_cost(seat, minion, card);
         let s = &mut self.state.seats[seat.index()];

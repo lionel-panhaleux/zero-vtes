@@ -1,4 +1,4 @@
-//! Round transitions, free fights, combat close, Psyche!, and combat diablerie.
+//! Round transitions, free fights, combat close, queued combats, and diablerie.
 
 use super::{Bank, CombatNote, Range, Step};
 use crate::actions::{ActionState, PsycheNext};
@@ -38,8 +38,8 @@ impl Engine {
             .iter()
             .any(|s| self.state.seats[s.seat.index()].ousted)
         {
-            // A combatant's Methuselah ousted: the combat ends at once, no
-            // end-of-round window; the action goes on without them.
+            // Combatant's Methuselah ousted: close immediately without an
+            // end-of-round window.
             let st = &self.state;
             let a = self.action.as_mut().expect("action context");
             a.order.retain(|s| !st.seats[s.index()].ousted);
@@ -49,17 +49,13 @@ impl Engine {
         false
     }
 
-    /// The combat's acting side re-read (`GameState::combat_order`): with
-    /// Nar-Sheptha gone, the acting minion is the usual one again at once,
-    /// for the rest of the combat (ANK 20211022). Read where no step names
-    /// a side: as such a step advances, after each pair of strikes, as a
-    /// round begins.
+    /// Re-read acting side order between side-indexed steps (ANK 20211022):
+    /// reverts immediately for the rest of combat when an override leaves.
     pub(super) fn reorder_combat(&mut self) {
         let natural = self.combat.as_ref().expect("combat context").natural;
         let order = self.state.combat_order(natural[0], natural[1]);
         let c = self.combat.as_mut().expect("combat context");
         if c.sides[0].minion != order[0] {
-            // Everything indexed by side follows it.
             c.sides.swap(0, 1);
             c.anathema_seen.swap(0, 1);
             c.start_blood.swap(0, 1);
@@ -88,14 +84,12 @@ impl Engine {
 
     pub(crate) fn new_round(&mut self) {
         self.round_end_counters();
-        // The combat continues: after-combat effects are lost (RTR
-        // 20020501).
+        // After-combat effects are lost when combat continues (RTR 20020501).
         self.discard_held(true);
         for m in &mut self.state.minions {
             m.timed.retain(|&(_, until, _)| until != Expiry::Round);
         }
         self.reorder_combat();
-        // Frenzy: its round's equipment bar lifted.
         let c = self.combat.as_ref().expect("combat context");
         let lifted: Vec<MinionId> = c
             .sides
@@ -111,10 +105,8 @@ impl Engine {
         c.pair = 0;
         c.placed_this_round.clear();
         c.stolen_this_round.clear();
-        // Rötschreck's torpor is lost as the combat continues (RTR
-        // 20020501): the card stays, and so does its unlock ban.
+        // Pending end-of-combat torpor is lost on continue (RTR 20020501).
         c.rotschreck = None;
-        // Relentless Pursuit [POT]: another round started.
         for s in &mut c.sides {
             let n = std::mem::take(&mut s.hand_size_next_round);
             if n > 0 {
@@ -128,8 +120,8 @@ impl Engine {
         for s in &mut c.sides {
             s.new_round();
         }
-        // Petaniqua: each round after the first, her opponent's damage
-        // before range, staged with the round's others (ANK 20170930).
+        // Each round after the first stages opponent pre-range environmental
+        // damage (ANK 20170930).
         let env = [0, 1].map(|i| {
             self.state
                 .printed_mod(
@@ -164,7 +156,7 @@ impl Engine {
         c.played_last_round = std::mem::take(&mut c.played_round);
         c.card_played_round = false;
         c.abilities_used_round.clear();
-        // After-combat riders are lost when the combat continues (spec
+        // After-combat continuations are lost if combat continues (spec
         // §4.9.2).
         if let Some(a) = self.action.as_mut() {
             a.drop_continuations();
@@ -172,9 +164,8 @@ impl Engine {
         c.fresh_window(Step::BeforeRange);
     }
 
-    /// "End a combat" outside strike resolution (Saulot's Guiding Wisdom):
-    /// no strike resolves nor prevention, the end-of-round window still
-    /// opens (advanced rules §4.7.2, §4.9).
+    /// End combat outside strike resolution: skips strikes and prevention,
+    /// opening the end-of-round window (advanced rules §4.7.2, §4.9).
     pub(crate) fn end_combat_now(&mut self) {
         let before_range = self
             .combat
@@ -186,10 +177,8 @@ impl Engine {
                     .iter()
                     .any(|s| s.pre_range > 0 || s.pre_range_environmental > 0)
             });
-        // Ended before range is determined: Weather Control's damage still
-        // lands (LSJ 19971110, ANK 20190725), and the combatants' (Outside
-        // the Hourglass; ANK 20180104), the weather then with the
-        // before-range step's close.
+        // Ended before range: weather (LSJ 19971110, ANK 20190725) and
+        // pending pre-range damage (ANK 20180104) still land.
         if before_range && !pre_range && self.weather_damage() {
             return;
         }
@@ -211,7 +200,6 @@ impl Engine {
         c.fresh_window(Step::EndOfRound);
     }
 
-    /// The weapons in play on `m` (Target Hand's "a weapon he or she has").
     pub(crate) fn weapons_on(&self, m: MinionId) -> Vec<CardId> {
         (0..self.state.cards.len())
             .map(|k| CardId(k as u32))
@@ -222,8 +210,8 @@ impl Engine {
             .collect()
     }
 
-    /// Haven Hunting: both combatants ready, an Anarch among them, no
-    /// combat queued (RTR 20020501): the end waits for its controller.
+    /// Offer an optional new combat when both ready and an Anarch has a
+    /// matching rider, if no combat is already queued (RTR 20020501).
     fn offer_new_combat(&mut self) -> bool {
         let Some(c) = self.combat.as_ref() else {
             return false;
@@ -254,10 +242,8 @@ impl Engine {
         true
     }
 
-    /// Free Fight's swap offered: before range once a round, or as its
-    /// player's combatant left the ready region (`ending`) while the other
-    /// is still ready, at the round's end only if a press continued the
-    /// combat. True when asked.
+    /// Offer a combatant swap before range, or when one combatant leaves
+    /// ready while the other stays and combat continues.
     pub(super) fn offer_free_fight(&mut self, ending: bool) -> bool {
         let Some(c) = self.combat.as_ref() else {
             return false;
@@ -303,7 +289,6 @@ impl Engine {
         true
     }
 
-    /// The Blood Brothers `seat`'s Free Fight locked, its combatant aside.
     pub(crate) fn free_fighters(&self, seat: SeatId) -> Vec<MinionId> {
         let Some(c) = self.combat.as_ref() else {
             return Vec::new();
@@ -317,16 +302,15 @@ impl Engine {
             .collect()
     }
 
-    /// `m` becomes `seat`'s combatant, the combat going on: a fresh side
-    /// with its own per-combat bonuses (`swap_combatant`), the old
-    /// combatant's combat effects its own (rules-qa Batch 124).
+    /// Swap `m` in as `seat`'s combatant with a fresh side; combat effects
+    /// stay with the leaving combatant (rules-qa Batch 124).
     pub(crate) fn become_combatant(&mut self, seat: SeatId, m: MinionId) {
         let Some(i) = self.combat.as_ref().expect("combat context").side_of(seat) else {
             return;
         };
         self.swap_combatant(i, m);
         let c = self.combat.as_mut().expect("combat context");
-        // Free Fight [SAN]: its own press, this round (TOM 19960521).
+        // Grant the swapped-in combatant its own press (TOM 19960521).
         let round = c.round;
         if let Some(k) = c
             .free_fight_presses
@@ -338,26 +322,22 @@ impl Engine {
         }
     }
 
-    /// Combat over: back to the action's after-resolution window (or queued
-    /// combat).
     pub(crate) fn end_combat(&mut self) {
-        // A diablerie made in the combat, the combat ended before its steps
-        // (an oust settled first): they come first.
+        // Resolve pending combat diablerie first if combat ended before its
+        // steps.
         if let Some((d, v)) = self.combat.as_mut().and_then(|c| c.diablerized.take()) {
             if self.suspend_for_hunt(d, v, true) {
                 return;
             }
         }
-        // Minor Boon: played after the combat ends (RTR 19950509-2), before
-        // anything it ends with.
+        // Post-combat torpor triggers before end-of-combat cleanup (RTR
+        // 19950509-2).
         if self.torpor_holds_combat_end() {
             return;
         }
         if self.offer_free_fight(true) || self.offer_new_combat() {
             return;
         }
-        // "After combat with Amelia, the opposing minion burns 1 blood or
-        // life."
         if let Some(c) = self.combat.as_ref() {
             let pairs = [
                 (c.sides[0].minion, c.sides[1].minion),
@@ -369,7 +349,6 @@ impl Engine {
                     cards::Stat::AfterCombatOpponentBurns,
                     crate::state::PrintedCtx::default(),
                 );
-                // Jason: the vampire blocking him.
                 let jason = self.action.as_ref().is_some_and(|a| {
                     a.acting == m
                         && a.blocker == Some(o)
@@ -392,8 +371,7 @@ impl Engine {
                     self.lifeless(o);
                 }
             }
-            // Caiaphas Smith: "Any vampire blocking Caiaphas is burned
-            // after the combat", torpid too.
+            // Blocking vampire burns after combat, even if in torpor.
             let burned: Vec<(MinionId, CardId)> = pairs
                 .iter()
                 .filter_map(|&(m, o)| {
@@ -415,9 +393,8 @@ impl Engine {
                 self.caused(cause, |e| e.burn_minion(o));
             }
         }
-        // Escaped Mental Patient: burned in the combat, by its opponent
-        // (advanced rules §5.4.1: FBI Special Affairs Division counts it,
-        // LSJ 20100527), past any save ending the combat (LSJ 20070507).
+        // End-of-combat self-burns count as burned by the opponent (advanced
+        // rules §5.4.1, LSJ 20100527), past saves (LSJ 20070507).
         let at_end = self
             .combat
             .as_mut()
@@ -445,11 +422,8 @@ impl Engine {
         self.close_combat();
     }
 
-    /// A diablerie made in the combat (Amaranth's, Liquefy [VIC]'s), its
-    /// own steps done: the cards played on it and its blood hunt follow at
-    /// once, the combat suspended (owner, 2026-11-11: rules-qa 113.10),
-    /// `ending` it once over. Whether it was (none once the diablerist left
-    /// play).
+    /// Suspend combat for a combat diablerie and its blood hunt when the
+    /// diablerist is still in play (owner 2026-11-11; rules-qa 113.10).
     pub(crate) fn suspend_for_hunt(&mut self, d: MinionId, v: MinionId, ending: bool) -> bool {
         if !self.state.minions[d.index()].in_play {
             return false;
@@ -460,8 +434,6 @@ impl Engine {
         true
     }
 
-    /// Before any decision: a diablerie made in the combat, what it asked
-    /// settled, the combat at rest between its steps.
     pub(crate) fn settle_combat_diablerie(&mut self) {
         let settled =
             self.interrupts.is_empty() && self.ousting.is_none() && !self.answer_pending();
@@ -473,9 +445,6 @@ impl Engine {
         }
     }
 
-    /// The suspended combat's blood hunt over, or none called: back into
-    /// the combat where it was, a combatant's Methuselah ousted meanwhile
-    /// ending it. Whether one was suspended.
     pub(crate) fn resume_hunted_combat(&mut self) -> bool {
         let Some((state, ending)) = self.action.as_mut().and_then(|a| a.hunt_in_combat.take())
         else {
@@ -499,8 +468,6 @@ impl Engine {
         true
     }
 
-    /// A combat cut short with its action (its Methuselah ousted), ended as
-    /// told.
     pub(crate) fn cut_combat(&mut self) {
         if let Some(c) = self.combat.take() {
             self.note(CombatNote::Ends {
@@ -515,8 +482,8 @@ impl Engine {
         self.state.leave_combat();
     }
 
-    /// Undead Persistence: to torpor now that the combat ended, a new
-    /// combat past (LSJ 20030214).
+    /// Send persisting ready combatants to torpor after combat ends (LSJ
+    /// 20030214).
     pub(crate) fn persisted_to_torpor(&mut self, combatants: [MinionId; 2]) {
         for m in combatants {
             let v = &mut self.state.minions[m.index()];
@@ -526,8 +493,6 @@ impl Engine {
         }
     }
 
-    /// The Crimson Sentinel: the round over, a counter on each weapon whose
-    /// strike landed in it, still in play.
     fn round_end_counters(&mut self) {
         let due = self
             .combat
@@ -552,8 +517,8 @@ impl Engine {
             a.action_combat_played
                 .extend(c.played_cards.iter().copied());
         }
-        // Yawp Court reads the acting vampire as the combat ends, before a
-        // Rötschreck's torpor (LSJ 20080821).
+        // Snapshot acting readiness before post-combat torpor effects (LSJ
+        // 20080821).
         let acting_ready = self
             .action
             .as_ref()
@@ -562,7 +527,6 @@ impl Engine {
             self.note(CombatNote::Ends {
                 minions: c.sides.each_ref().map(|s| s.minion),
             });
-            // Expiate unspent: a conviction a copy as the combat ends.
             for s in c.sides.iter().filter(|s| s.expiate > 0 && !s.expiated) {
                 let held = self.state.convictions(s.minion).len();
                 let n = (s.expiate as usize).min(held) as u8;
@@ -576,10 +540,9 @@ impl Engine {
                 }
             }
         }
-        // "Do not replace until after combat" (Lam Into): before a new
-        // combat Psyche! queued too (LSJ 20001122).
+        // Release held replacements before any queued combat begins (LSJ
+        // 20001122).
         self.release_held(Release::AfterCombat);
-        // Mind of a Killer: burned after a combat involving its host.
         for s in ended.iter().flat_map(|c| c.sides.iter()) {
             let m = s.minion;
             let on = |c: &crate::state::CardInPlay| c.host == Some(m);
@@ -591,9 +554,8 @@ impl Engine {
                 }
             }
         }
-        // Horrid Reality: its weapon wherever it is, still in play (LSJ
-        // 20001019), before the illusion leaves (LSJ 20040211), a new combat
-        // queued or not (LSJ 20020313).
+        // End-of-combat weapon fate runs wherever it is (LSJ 20001019),
+        // before illusions leave (LSJ 20040211), even queued (LSJ 20020313).
         for (id, back) in ended.iter().flat_map(|c| c.end_fate.clone()) {
             if self.state.cards[id.index()].in_play {
                 if back {
@@ -603,15 +565,15 @@ impl Engine {
                 }
             }
         }
-        // Illusions of the Kindred: its vampire removed from the game, a
-        // burned one left in the ash heap (PIB 20110810).
+        // Remove surviving temporary combatants; burned ones stay in the ash
+        // heap (PIB 20110810).
         for m in ended.iter().flat_map(|c| c.remove_at_end.clone()) {
             if self.state.minions[m.index()].in_play {
                 self.remove_from_game(m);
             }
         }
-        // Violet Tremain: for good (never below 1, LSJ 20000825), in torpor
-        // too, a Psyche! combat next or not (LSJ 20020915).
+        // Permanent capacity loss (min 1, LSJ 20000825), even in torpor or
+        // before a queued combat (LSJ 20020915).
         for (m, by) in ended.iter().flat_map(|c| c.shrink_at_end.clone()) {
             if self.state.minions[m.index()].in_play {
                 self.caused(Cause::Effect(Source::Minion(by)), |e| {
@@ -619,8 +581,8 @@ impl Engine {
                 });
             }
         }
-        // Darkness Within: half the blood, rounded up, to its vampire; the
-        // card burned with the rest, a new combat next too.
+        // Grant half of stored drain counters (rounded up) even if combat
+        // queues.
         for (id, to) in ended.iter().flat_map(|c| c.drains.clone()) {
             let n = std::mem::take(&mut self.state.cards[id.index()].counters).div_ceil(2);
             if self.state.minions[to.index()].present() {
@@ -632,10 +594,8 @@ impl Engine {
                 self.burn_card_in_play(id);
             }
         }
-        // Psyche! [CEL]: the new combat, both minions ready; this one's
-        // after-combat effects lost, continuations included (RTR 20020501),
-        // not its unlocks (LSJ 19980109).
-        // Its natural order: Nar-Sheptha's re-read in the new combat.
+        // Queued follow-up combat: drops continuations/after-combat effects
+        // (RTR 20020501), keeps unlocks (LSJ 19980109), re-reads combat order.
         if let Some(c) = ended.as_ref().filter(|c| c.psyche) {
             let [x, y] = c.natural;
             let ready = |m: MinionId| self.state.minions[m.index()].ready();
@@ -671,9 +631,6 @@ impl Engine {
                 return;
             }
         }
-        // Coordinate Attacks, Follow the Alpha: the actor locks and enters
-        // combat with the opposing minion, still ready, barred as the card
-        // says in the first round.
         if let Some((c, (m, i, maneuver, bar))) =
             ended.as_ref().and_then(|c| c.coordinate.map(|k| (c, k)))
         {
@@ -712,11 +669,9 @@ impl Engine {
                 return;
             }
         }
-        // Illusions of the Kindred: the crypt's bottom card, its blood before
-        // its entry effects (ANK 20240724), in combat with the opposing
-        // minion still ready, its player's own vampire need not be (ANK
-        // 20180104); an imbued enters incapacitated (LSJ 20060323), no
-        // combat; with none, it leaves as the action ends (LSJ 19991110).
+        // Crypt-bottom illusion: sets blood pre-entry (ANK 20240724); starts
+        // even if original fell (ANK 20180104); imbued enter incapacitated
+        // (LSJ 20060323), else leaves at action end (LSJ 19991110).
         if let Some((c, (seat, i, full))) = ended.as_ref().and_then(|c| c.illusion.map(|k| (c, k)))
         {
             let opposing = c.sides[1 - i].minion;
@@ -762,9 +717,8 @@ impl Engine {
                     .push(m);
             }
         }
-        // Blissful Agony [VAL]: the opposing vampire, still ready, enters
-        // combat with the chosen minion, still ready, going first (LSJ
-        // 20011214-3, LSJ 20100604-1).
+        // Redirected combat: opposing vampire enters ready combat going first
+        // (LSJ 20011214-3, LSJ 20100604-1).
         if let Some((c, (m, i))) = ended.as_ref().and_then(|c| c.redirect.map(|k| (c, k))) {
             let opposing = c.sides[1 - i].minion;
             let ready = |m: MinionId| self.state.minions[m.index()].ready();
@@ -787,7 +741,7 @@ impl Engine {
                 return;
             }
         }
-        // The combat Hedonism queued begins as this one ends (`after_combat`).
+        // Drop after-combat effects when a queued action combat follows.
         if let Some(c) = ended
             .as_mut()
             .filter(|c| !c.after_resolution && !c.queued && c.yawp.is_none())
@@ -796,9 +750,6 @@ impl Engine {
                 c.lose_after_combat_effects(true);
             }
         }
-        // FBI Special Affairs Division: its unpreventable environmental
-        // damage to the acting vampire after the combat; enough counters,
-        // burned.
         let fbi = ended.as_ref().map_or(0, |c| c.fbi_damage);
         if fbi > 0 {
             let acting = ended
@@ -825,15 +776,12 @@ impl Engine {
         if let Some(c) = &ended {
             self.persisted_to_torpor(c.sides.each_ref().map(|s| s.minion));
         }
-        // Rötschreck: locked and sent to torpor now that combat ended.
         if let Some(t) = ended.as_ref().and_then(|c| c.rotschreck) {
             if self.state.minions[t.index()].ready() {
                 self.state.minions[t.index()].locked = true;
                 self.minions_to_torpor(&[t]);
             }
         }
-        // Who fought, for "after a combat involving this vampire ends"
-        // (Monster).
         if let (Some(c), Some(a)) = (ended.as_ref(), self.action.as_mut()) {
             a.last_combat = Some(c.natural);
             a.last_combat_inflicted = c
@@ -845,22 +793,18 @@ impl Engine {
             a.fought(c.natural);
             a.last_contracts = c.contracts.clone();
         }
-        // Mummify: "goes into torpor; put this card on the vampire", in
-        // that order; an ally so sent burns (LSJ 20100413).
+        // Send to torpor before placing delayed cards; allies sent to torpor
+        // burn (LSJ 20100413).
         for m in ended.iter().flat_map(|c| c.torpor_after_combat.clone()) {
             if self.state.minions[m.index()].ready() {
                 self.minions_to_torpor(&[m]);
             }
         }
-        // "After combat ends, put this card on this vampire" (Pass Through
-        // Shadow [OBL]).
         for h in ended.iter().flat_map(|c| c.after_combat.clone()) {
             self.place_held(h, h.minion);
         }
-        // Catatonic Fear [PRE]: the vampire's damage, after combat, so no
-        // combat card prevents it (LSJ 20010205; RTR 19970630).
-        // Its striker's printed aggravation too, read as it lands: Samuel
-        // Haight's Riposte on Selena (rules-qa 77.23, corrected).
+        // Post-combat damage (no combat prevention, LSJ 20010205, RTR
+        // 19970630); printed aggravation read at landing (rules-qa 77.23).
         for (m, n, from, preventable) in ended.iter().flat_map(|c| c.after_combat_damage.clone()) {
             if self.state.minions[m.index()].present() {
                 // Not "in combat" (advanced rules §4.4.3): printed text only.
@@ -875,8 +819,8 @@ impl Engine {
                 });
             }
         }
-        // Mariel, Lady Thunder: the retainers the combatants have now; an
-        // immunity still holds (advanced rules §4.5.5).
+        // Post-combat retainer damage affects current retainers; immunities
+        // still apply (advanced rules §4.5.5).
         for (m, n, from) in ended
             .iter()
             .flat_map(|c| c.after_combat_retainer_damage.clone())
@@ -896,9 +840,6 @@ impl Engine {
                 self.caused(by, |e| e.retainer_loses_life(r, n));
             }
         }
-        // Kiss of Cathari [OBF]/[PRE]: locked again if it unlocked during
-        // the combat (LSJ 20040601), and it does not unlock next time.
-        // Oubliette [OBT]: an ally with no life left is burned.
         for (m, n, from) in ended.iter().flat_map(|c| c.after_combat_burn.clone()) {
             if self.state.minions[m.index()].present() {
                 let strike = Cause::Effect(Source::Minion(from));
@@ -909,14 +850,14 @@ impl Engine {
                 }
             }
         }
-        // Mercy for the Weak: torpid or not (RTR 19970630).
+        // Post-combat blood gain applies even in torpor (RTR 19970630).
         for (m, n, by) in ended.iter().flat_map(|c| c.after_combat_blood.clone()) {
             if self.state.minions[m.index()].present() {
                 self.caused(Cause::Effect(by), |e| e.state.gain_blood(m, n));
             }
         }
-        // Save Face, Imposing Phantasm: a minion still ready, whoever
-        // controls it now (ANK 20220525).
+        // Post-combat gain applies if ready regardless of current controller
+        // (ANK 20220525).
         for (m, n, lost, by) in ended.iter().flat_map(|c| c.after_combat_gain.clone()) {
             let gain = if lost {
                 ended
@@ -931,7 +872,7 @@ impl Engine {
                 self.caused(Cause::Effect(by), |e| e.state.gain_blood(m, gain));
             }
         }
-        // Legacy of Power: together, an ally untouched (RTR 19960112).
+        // Ready vampires go to torpor together; allies stay (RTR 19960112).
         if let Some(c) = ended.as_ref().filter(|c| c.torpor_after) {
             let st = &self.state;
             let sent: Vec<MinionId> = c
@@ -944,17 +885,16 @@ impl Engine {
                 self.minions_to_torpor(&sent);
             }
         }
-        // Serpent's Numbing Kiss [PRE][SER]: the blood burned is mandatory
-        // (ANK 20180420-2); locked again if unlocked meanwhile (LSJ
-        // 20040601).
+        // Blood burn is mandatory (ANK 20180420-2); re-locks if unlocked
+        // meanwhile (LSJ 20040601).
         for (h, on, blood, lock, only_one) in ended.iter().flat_map(|c| c.after_combat_put.clone())
         {
             if blood > 0 && self.state.minions[h.minion.index()].present() {
                 let by = Cause::Effect(Source::Minion(h.minion));
                 self.caused(by, |e| e.state.burn_blood(h.minion, blood));
             }
-            // "A minion can have only one" (Unholy Penance): still played,
-            // not put on (rules-qa 99.2).
+            // Uniqueness blocks placement only; card was still played
+            // (rules-qa 99.2).
             if self.state.minions[on.index()].present()
                 && !(only_one && self.state.holds_its_name(on, h.card))
             {
@@ -964,6 +904,7 @@ impl Engine {
                 }
             }
         }
+        // Re-locks even if unlocked during combat (LSJ 20040601).
         for m in ended.iter().flat_map(|c| c.after_combat_stun.clone()) {
             let v = &mut self.state.minions[m.index()];
             if v.present() {
@@ -974,8 +915,6 @@ impl Engine {
         if ended.as_ref().is_some_and(|c| c.at_resolution) {
             self.action.as_mut().expect("action context").resolved = true;
         }
-        // Morbidity: the blood back to the vampire it came from, the card
-        // burned.
         for (id, from) in ended.iter().flat_map(|c| c.morbidity.clone()) {
             let n = std::mem::take(&mut self.state.cards[id.index()].counters);
             if self.state.minions[from.index()].present() {
@@ -987,7 +926,6 @@ impl Engine {
                 self.burn_card_in_play(id);
             }
         }
-        // Inner Essence: its discount for this combat only.
         for id in ended.iter().flat_map(|c| c.burn_at_end.clone()) {
             if self.state.cards[id.index()].present() {
                 self.burn_card_in_play(id);
@@ -1001,23 +939,17 @@ impl Engine {
         for id in ended.iter().flat_map(|c| c.return_at_end.clone()) {
             self.return_out_of_play(id);
         }
-        // Trap, Conquer the Beast: burned as the combat ends.
         for (id, _) in ended.iter().flat_map(|c| c.traps.clone()) {
             if self.state.cards[id.index()].present() {
                 self.burn_card_in_play(id);
             }
         }
-        // Rage of Apedemak's hand size ends with the combat: the excess
-        // discarded at once. Infernal Pursuit's draws, Aura Reading's open
-        // hand end too.
         for s in ended.iter().flat_map(|c| c.sides.iter().map(|s| s.seat)) {
             self.state.seats[s.index()].timed.expire(Expiry::Combat);
             self.state.seats[s.index()].combat_open_hand = false;
         }
-        // Abuse of Power: one combatant ready, the other not — the
-        // controller of the ready one's opponent burns pool, the acting
-        // minion's own if it is the one down (owner, 2026-10-08: rules-qa
-        // 54.7).
+        // If only one combatant is ready, the downed minion's controller burns
+        // pool (owner 2026-10-08; rules-qa 54.7).
         if let Some(c) = &ended {
             if let Some((n, card)) = c.one_ready_burn {
                 let ready = |m: MinionId| self.state.minions[m.index()].ready();
@@ -1037,9 +969,6 @@ impl Engine {
                     self.caused(Cause::Effect(card), |e| e.state.gain_blood(m, n));
                 }
             }
-            // Pillars Fall: "if the opposing vampire is not ready, you can
-            // put this card on this acting vampire" — one per vampire; the
-            // action card enters play rather than the ash heap.
             if let Some(h) = c.put_if_opposing_down {
                 let opposing = c.sides.iter().map(|s| s.minion).find(|&m| m != h.minion);
                 let placed = (opposing.is_some_and(|o| !self.state.minions[o.index()].ready())
@@ -1070,7 +999,7 @@ impl Engine {
             self.record_combat_outcome(c);
         }
         self.state.leave_combat();
-        // Games of Instinct: after the combat (LSJ 20100324).
+        // Lone-ready capacity blood gain happens after combat (LSJ 20100324).
         if let Some((c, by)) = ended
             .as_ref()
             .and_then(|c| c.lone_ready_gains_capacity.map(|by| (c, by)))
@@ -1117,9 +1046,6 @@ impl Engine {
         );
     }
 
-    /// Where the action goes as its combats are over: back to its
-    /// after-resolution window, its step after a queued combat, or Yawp
-    /// Court's end (its Sabbat vampire, the acting one still ready).
     fn after_combat_ends(
         &mut self,
         after_resolution: bool,
@@ -1137,11 +1063,8 @@ impl Engine {
         }
     }
 
-    /// Psyche!'s combat begins, the same two minions: no block began it, so
-    /// block riders and "when blocking" equipment (Sniper Rifle) do not
-    /// carry over (LSJ 20010813, LSJ 20010814). Either one no longer ready
-    /// after Obedience's window, the action goes on as the first combat
-    /// ended.
+    /// Queued follow-up combat is not a block, dropping block riders and
+    /// equipment (LSJ 20010813, LSJ 20010814).
     pub(crate) fn begin_psyche_combat(&mut self, next: PsycheNext) {
         let [x, y] = next.pair;
         let ready = |m: MinionId| {
@@ -1163,18 +1086,16 @@ impl Engine {
         n.yawp = next.yawp;
     }
 
-    /// Psyche!'s next combat is with the acting minion: reactions keyed to
-    /// a minion "about to enter combat with" it may come first (Obedience,
-    /// LSJ 19991025), the window elided when none can.
+    /// Open pre-combat reaction window when a follow-up combat faces the
+    /// acting minion (LSJ 19991025).
     fn facing_acting(&self, x: MinionId, y: MinionId) -> bool {
         self.action
             .as_ref()
             .is_some_and(|a| (x == a.acting) != (y == a.acting))
     }
 
-    /// A diablerie in combat, its victim's controller asked: Amaranth's
-    /// instead of torpor (rules-qa 113.10), a replaced one back to torpor;
-    /// else Liquefy the Mortal Coil [VIC]'s.
+    /// Resolve combat diablerie (rules-qa 113.10); an averted replacement
+    /// sends a ready victim back to torpor.
     pub(crate) fn combat_diablerie(&mut self, d: MinionId, v: MinionId, amaranth: bool) {
         let rule = Cause::Effect(Source::Rule(Rule::Diablerie));
         if let Some(c) = self.combat.as_mut() {

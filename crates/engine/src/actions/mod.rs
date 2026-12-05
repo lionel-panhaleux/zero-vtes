@@ -1,8 +1,6 @@
-//! Actions: context and live queries (`ctx`), declaration and costs
-//! (`declare`), the block loop and reachability (`blocking`), action effects
-//! (`effects`), resolution and completion (`resolve`), specialized outcomes
-//! and entry/search flows (`outcomes`), and minion-phase options/dues
-//! (`options`; engine.md §6.5–6.6).
+//! Actions: context (`ctx`), declaration (`declare`), blocking (`blocking`),
+//! effects (`effects`), resolution (`resolve`), outcomes (`outcomes`), and
+//! minion-phase options/dues (`options`; engine.md §6.5–6.6).
 
 use crate::cards::{self, Effect, PlayCtx, Target};
 use crate::decision::ActionKind;
@@ -27,21 +25,15 @@ pub use ctx::{
 pub enum Due {
     /// A vampire that must hunt first (rules-qa 17.2).
     Hunt(MinionId),
-    /// A minion's mandatory action, printed (Elen Kamjian) or a card's on
-    /// it (Lunatic Eruption).
     Action(MinionId),
-    /// A card taking control of its host this phase (Puppet Master).
     TakeControl(CardId),
-    /// A vampire that must bleed (Chain of Command).
     Bleed(MinionId),
 }
 
-/// Does the card's first mode carry requirement `r`?
 pub(super) fn lib_requires(card: u16, r: cards::Requirement) -> bool {
     cards::lookup(card).is_some_and(|d| d.modes.first().is_some_and(|m| m.requires.contains(&r)))
 }
 
-/// An equipment card the engine can put in play (it has a definition).
 pub(super) fn is_equipment(card: u16) -> bool {
     LIBRARY[card as usize]
         .types
@@ -49,8 +41,6 @@ pub(super) fn is_equipment(card: u16) -> bool {
         && cards::lookup(card).is_some()
 }
 
-/// The play context of an equipment found in the library and equipped on
-/// `acting` (its only mode).
 pub(crate) fn found_play(
     seat: SeatId,
     acting: MinionId,
@@ -79,13 +69,12 @@ pub(crate) enum Taken {
     Lock,
     Burned,
     Kept,
-    /// The ally that is the card locks (Eccentric Billionaire).
+    /// The ally itself locks (when the reduction card is an ally).
     LockBody,
 }
 
-/// How an action ended (owner, 2026-09-04): *fizzled* is successful but
-/// without effect, its cost unpayable at resolution; failed: Archon
-/// Investigation's "not successful".
+/// Action outcome (owner, 2026-09-04): `Fizzled` is successful without
+/// effect (cost unpayable at resolution); `Failed` is "not successful".
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Outcome {
     Blocked,
@@ -94,9 +83,8 @@ pub enum Outcome {
     Fizzled,
 }
 
-/// The stealth an action card, a granted action or an equipment prints ("+1
-/// stealth action"); the rulebook's +1 applies to political action cards and
-/// the undirected rulebook actions (rules-qa 6.2).
+/// Printed stealth on a card, granted action, or equipment; rulebook +1
+/// applies to political cards and undirected actions (rules-qa 6.2).
 pub(crate) fn printed_stealth(effects: &[Effect]) -> u8 {
     effects
         .iter()
@@ -107,8 +95,6 @@ pub(crate) fn printed_stealth(effects: &[Effect]) -> u8 {
         .sum()
 }
 
-/// Does an action require Discipline `d`, at any level: its card's mode
-/// played, or the ability declaring it (`cards::ability_disciplines`)?
 pub(crate) fn action_requires_discipline(
     st: &crate::state::GameState,
     card: Option<(u16, u8)>,
@@ -125,11 +111,6 @@ pub(crate) fn action_requires_discipline(
     })
 }
 
-/// Taunt the Caged Beast [ANI]'s second target: the predator's vampire its
-/// terms picked (`Terms::TauntPair`).
-/// The card in play an action burns, read off its card's or granted
-/// ability's effects: its target card (Arson, Themistocles), or the card
-/// granting a burn-this-card action (Maabara).
 pub(super) fn burned_card(
     effects: &[Effect],
     target: Target,
@@ -169,21 +150,16 @@ pub(super) fn terms_of(p: &PlayCtx) -> Option<cards::Terms> {
     cards::lookup(p.card).and_then(|d| d.modes[p.mode as usize].terms)
 }
 
-/// Bujo's play: a referendum named in another's ash heap
-/// (`Terms::OthersAshReferendum`).
 pub(crate) fn names_ash_referendum(p: &PlayCtx) -> bool {
     terms_of(p) == Some(cards::Terms::OthersAshReferendum)
 }
 
-/// Charming Lobby's play: a referendum named with it
-/// (`Terms::NamedReferendum`).
 pub(super) fn names_referendum(p: &PlayCtx) -> bool {
     terms_of(p) == Some(cards::Terms::NamedReferendum)
 }
 
-/// An equip directed at its target minion's controller: one putting the
-/// card on it (Bloodstone) or choosing it (Incriminating Videotape: "the
-/// target", owner 2026-11-19; rules-digest §3.4).
+/// Equip directed at the target minion's controller ("the target",
+/// rules-digest §3.4; owner 2026-11-19).
 pub(super) fn equip_at_target(effects: &[Effect]) -> bool {
     effects.contains(&Effect::EquipOntoTarget) || effects.contains(&Effect::ChooseTarget)
 }

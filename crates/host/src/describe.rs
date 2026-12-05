@@ -1,9 +1,6 @@
-//! Options as data (docs/protocol.md §7): each engine `Choice` as its
-//! `ChoiceKey` — what identifies it among the decision's options, by
-//! card ids and copies, never by a position in a hand or a region.
-//!
-//! One derivation, two namings: a viewer's wire copies (the options a
-//! seat is shown) or the engine's own (the record's keys).
+//! Options as data (docs/protocol.md §7): derives `ChoiceKey` and
+//! effects by card ids and copies (never hand/region indices), using
+//! either viewer wire copies or engine copies (for records).
 
 use zvtes::cards::{AbilitySource, ModeDef, Target as T};
 use zvtes::copies::CopyId;
@@ -33,10 +30,8 @@ pub trait Names {
     }
 }
 
-/// The viewer's numbers for an option told in an event: a card or minion
-/// the viewer has not numbered yet (it came into play since the last
-/// view, or came and went) numbered fresh, as the events name one
-/// (`Numbering::name`); an uncontrolled vampire never (face down).
+/// Viewer copy namer for event-told options: numbers newly seen cards or
+/// minions on demand (`Numbering::name`), never uncontrolled slots.
 pub struct Telling<'a> {
     pub numbering: std::cell::RefCell<&'a mut crate::numbering::Numbering>,
     pub decks: &'a crate::numbering::Decks,
@@ -107,9 +102,8 @@ impl<N: Names> Ctx<'_, N> {
             .unwrap_or(UNSEEN)
     }
 
-    /// A card in play: its KRCG id and copy; a lasting effect whose card
-    /// is in the ash heap (Inner Essence) its id alone, as the view's
-    /// marker names it.
+    /// Card in play (`id` + copy); effect-only ash-heap cards omit `copy`
+    /// to match the view marker.
     fn in_play(&self, c: CardId) -> CardRef {
         let k = &self.e.state.cards[c.index()];
         CardRef {
@@ -119,11 +113,8 @@ impl<N: Names> Ctx<'_, N> {
         }
     }
 
-    /// The region an uncontrolled-slot index points into: the
-    /// interrupt's seat's (a vampire of another Methuselah named), else
-    /// the one a play's terms chose first (Undue Influence) or its
-    /// player's prey's (Brainwash, Memory's Fading Glimpse), else the
-    /// deciding seat's.
+    /// Seat whose uncontrolled region a slot index names: from the active
+    /// interrupt, `PlayTerms` (`PreySlot` or chosen `ash`), or `self.seat`.
     fn region(&self) -> SeatId {
         match self.e.interrupt() {
             Some(
@@ -136,7 +127,7 @@ impl<N: Names> Ctx<'_, N> {
                 | Interrupt::StealFromSlot { of, slot: None, .. }
                 | Interrupt::LookPreySlot { of, .. },
             ) => of,
-            // Undue Influence's chosen seat rides in `PlayTerms::ash`.
+            // Chosen seat for `UncontrolledSourceAny` is in `PlayTerms::ash`.
             _ => {
                 let terms = |p: &zvtes::cards::PlayCtx| {
                     zvtes::cards::lookup(p.card).and_then(|d| d.modes[p.mode as usize].terms)
@@ -190,17 +181,14 @@ impl<N: Names> Ctx<'_, N> {
         })
     }
 
-    /// A card in the deciding seat's hand (copies alike are one option):
-    /// its KRCG id, and the card (or minion: Hukros) it is stored on when
-    /// played from there.
+    /// Card in the deciding seat's virtual hand (`id` plus its source card
+    /// or minion when played from storage).
     fn hand(&self, i: u8) -> CardRef {
         let (c, stored) = self.e.virtual_hand(self.seat)[i as usize];
         CardRef {
             id: Some(LIBRARY[c as usize].id),
             copy: None,
-            // From a card in play; from the ash heap, no card (the key's
-            // `zone` says it).
-            // Hukros's: the minion they are on.
+            // From an in-play card or minion store; ash heap uses `zone`.
             from: stored.and_then(|s| match zvtes::state::minion_store_of(s) {
                 Some(m) => Some(self.minion(m)),
                 None => (!zvtes::state::virtual_source(s)).then(|| self.card(s)),
@@ -292,7 +280,7 @@ fn found_in(e: &Engine, req: &DecisionRequest) -> Option<ZoneRef> {
             | Interrupt::ExchangeLooked { of: seat, .. }
             | Interrupt::RemoveClanVampireOrBurn { seat, .. } => at(seat, Zone::AshHeap),
             Interrupt::StorePreyAsh { seat, .. } => at(e.state.prey(seat), Zone::AshHeap),
-            // Khazar's Diary: the heap chosen first, any Methuselah's.
+            // Any Methuselah's ash heap chosen first.
             Interrupt::NameAnyAshMinion { from: Some(t), .. } => at(t, Zone::AshHeap),
             Interrupt::SwapEquipFromPrey { seat, .. } => at(e.state.prey(seat), Zone::Hand),
             Interrupt::ReplaceFromResearch { seat, .. } => at(seat, Zone::Research),
@@ -490,12 +478,11 @@ fn found_in(e: &Engine, req: &DecisionRequest) -> Option<ZoneRef> {
             | Interrupt::TimeAuction { .. } => None,
         };
     }
-    // Lenelle's exchange; Psychophagia's heap once chosen, Sudario
-    // Refraction's own.
+    // Exchange action: deciding seat's ash heap.
     if req.window == W::ActionExchange {
         return at(req.seat, Zone::AshHeap);
     }
-    // Undele's referendum: its caller's heap.
+    // Referendum choosing ash heap cards: caller's ash heap.
     let ash_named = |r: &&zvtes::referendum::ReferendumCtx| {
         matches!(
             r.current_term(),
@@ -508,9 +495,9 @@ fn found_in(e: &Engine, req: &DecisionRequest) -> Option<ZoneRef> {
     if let Some(p) = e.play_terms() {
         let terms = zvtes::cards::lookup(p.card).and_then(|d| d.modes[p.mode as usize].terms);
         return match terms? {
-            // Shock Troops: the player's hand.
+            // Hand cards chosen for terms: player's hand.
             Terms::XHandCards(_) => at(p.seat, Zone::Hand),
-            // Precision, Gramle: names without taking.
+            // Named without taking from a zone.
             Terms::AnyCardName | Terms::NameInPlayOrAsh => None,
             Terms::PreyAshCard => at(e.state.prey(p.seat), Zone::AshHeap),
             Terms::HoldCardOfTarget => match p.target {
@@ -605,7 +592,7 @@ fn found_in(e: &Engine, req: &DecisionRequest) -> Option<ZoneRef> {
         Terms::AshCard | Terms::CombatPlayedAshCard | Terms::ActionCombatPlayedAshCard => {
             at(req.seat, Zone::AshHeap)
         }
-        // Luna Giovanni: the heap picked first; Prejudice: his prey's.
+        // Ability terms targeting a chosen or prey's ash heap.
         Terms::RemoveFromAnyAsh { .. } | Terms::RemoveFromPreyAsh { .. } => {
             at(e.ability_terms_heap()?, Zone::AshHeap)
         }
@@ -694,10 +681,9 @@ fn found_in(e: &Engine, req: &DecisionRequest) -> Option<ZoneRef> {
     }
 }
 
-/// A play's terms naming any library card (Precision): its one `FindCard`
-/// per name shown as one `name_card` option, answered with the card
-/// (docs/protocol.md §7). Not its payer or Vidal Jarbeaux's requirement,
-/// asked before the name under the same terms (`terms_request`).
+/// True when `PlayTerms` asks to name any library card (`name_card`
+/// option, docs/protocol.md §7), after any pre-name payment/titling
+/// terms.
 pub fn names_any_card(e: &Engine) -> bool {
     e.play_terms().is_some_and(|p| {
         !p.paying
@@ -716,8 +702,7 @@ pub fn naming(req: &DecisionRequest, id: zvtes_api::ids::KrcgId) -> Option<usize
         .position(|c| matches!(*c, Choice::FindCard(l) if LIBRARY[l as usize].id == id))
 }
 
-/// A play's terms naming a card, taking none: its library or crypt card in
-/// no zone (Precision, Gramle).
+/// True when `PlayTerms` names a library or crypt card without taking it.
 fn names_only(e: &Engine) -> bool {
     use zvtes::cards::Terms;
     e.play_terms().is_some_and(|p| {
@@ -728,10 +713,9 @@ fn names_only(e: &Engine) -> bool {
     })
 }
 
-/// What taking `choice` does (docs/protocol.md §7): an ability's
-/// effects, a play's mode's, each naming whom it applies to by copy; a
-/// play choosing a second vampire after its target says its role; a
-/// maneuver, the range it moves to.
+/// Curated effects of `choice` (docs/protocol.md §7): maps plays,
+/// abilities, terms, and interrupts, tagging maneuvers with the away
+/// range.
 pub fn effects(
     e: &Engine,
     req: &DecisionRequest,
@@ -783,7 +767,7 @@ fn effects_of(
             out.extend(second_chosen(m));
             out
         }
-        // The second vampire a play chooses (Toreador Grand Ball's).
+        // Second vampire chosen for `PlayTerms`.
         Choice::ChooseMinion(_) if req.window == zvtes::decision::WindowLabel::PlayTerms => e
             .play_terms()
             .and_then(|p| zvtes::cards::lookup(p.card)?.modes.get(p.mode as usize))
@@ -805,8 +789,7 @@ fn effects_of(
                 AbilitySource::Card(c) => {
                     let k = &st.cards[c.index()];
                     let abilities = zvtes::cards::lookup(k.card).map_or(&[][..], |d| d.abilities);
-                    // A lasting effect whose card is in the ash heap (Deploy
-                    // the Hand's target counter, its burn): no copy.
+                    // Effect-only ash-heap cards have no in-play copy.
                     let card = (!k.effect_only).then(|| x.card(c));
                     (abilities, k.host.map(|m| x.minion(m)), card)
                 }
@@ -833,7 +816,7 @@ fn effects_of(
         }
         Choice::SetX(n) => amount(&x, req, n),
         Choice::UseManeuver => vec![Effect::new(EffectKind::Maneuver)],
-        // Fleshforge Chamber: the card picked put on it, not discarded.
+        // Card picked from hand placed on the source instead of discarded.
         Choice::Discard(_)
             if e.ability_terms().is_some_and(|(_, m, _)| {
                 m.effects
@@ -850,7 +833,7 @@ fn effects_of(
                 ..Effect::new(EffectKind::Move)
             }]
         }
-        // Hukros: the card picked put on him face down.
+        // Card picked from hand stored face down on the host.
         Choice::Discard(_)
             if e.ability_terms().is_some_and(|(_, m, _)| {
                 m.effects.contains(&zvtes::cards::Effect::StorePickedOnHost)
@@ -867,7 +850,7 @@ fn effects_of(
                 _ => Vec::new(),
             }
         }
-        // The strike a card granted for the round (Hunger of Marduk).
+        // Round-granted strike from a card.
         Choice::RoundStrike { at: None } => match e.combat().map(|c| (c, c.step)) {
             Some((c, zvtes::combat::Step::ChooseStrike(i))) => c.sides[i]
                 .round_strike
@@ -900,8 +883,7 @@ fn effects_of(
             }
             out
         }
-        // The political action card's vote; Business Pressure's round: a
-        // pool burned for its rate of votes.
+        // Political card vote, or pooled vote-rate round.
         Choice::CastCardVote { favor } => match e.referendum().and_then(|r| r.pressure.as_ref()) {
             Some(p) => vec![
                 Effect {
@@ -922,16 +904,14 @@ fn effects_of(
                 ..Effect::new(EffectKind::Votes)
             }],
         },
-        // A cost's terms: a card's counters, a vampire's own (Nergal, Jack)
-        // reducing it.
+        // Cost reduction via card counters or vampire ability.
         Choice::ResolveRider { .. } | Choice::ResolvePrinted { .. }
             if req.window == zvtes::decision::WindowLabel::PlayTerms
                 && e.cost_terms().is_some() =>
         {
             vec![Effect::new(EffectKind::Cost)]
         }
-        // A discard-phase unlock grant's blood: Fiendish Tongue's 1,
-        // Crusade: Rome's none.
+        // Discard-phase unlock grant (with or without blood cost).
         Choice::UnlockForBlood { minion }
             if req.window == zvtes::decision::WindowLabel::DiscardPhase =>
         {
@@ -965,10 +945,9 @@ fn effects_of(
     }
 }
 
-/// What a pass does by its window: ends the phase; in the block window,
-/// declines to block for good (rules-qa 1.3), or, the seat's own attempt
-/// pending, lets it stand: it blocks if it meets the stealth when the
-/// round ends, else it is the decline (rules-qa 82.1).
+/// Effects of `Choice::Pass`: ends a phase, declines block for good
+/// (rules-qa 1.3), or lets an own attempt stand (declines if short of
+/// stealth, rules-qa 82.1).
 fn window_pass(x: &Ctx<impl Names>, req: &DecisionRequest, choice: &Choice) -> Option<Effect> {
     use zvtes::actions::ActionState;
     use zvtes::decision::WindowLabel as W;
@@ -1044,7 +1023,7 @@ fn referendum_terms(x: &Ctx<impl Names>, choice: &Choice) -> Vec<Effect> {
             on: Some(On::Card),
             ..Effect::new(EffectKind::Steal)
         }],
-        // Montecalme: the chosen location burns, passed.
+        // Burn the chosen card on pass.
         (Choice::ChooseCard(_), _, R::BurnChosenCard) => vec![Effect {
             on: Some(On::Card),
             ..Effect::new(EffectKind::Burn)
@@ -1102,8 +1081,7 @@ fn referendum_terms(x: &Ctx<impl Names>, choice: &Choice) -> Vec<Effect> {
     }
 }
 
-/// The second vampire a play chooses, of its clan (Toreador Grand Ball):
-/// what it becomes.
+/// Role effect for the second vampire chosen in `OwnOfClan` terms.
 fn second_chosen(m: &ModeDef) -> Option<Effect> {
     use zvtes::cards::{Effect as E, Modifier, Terms};
     let Some(Terms::OwnOfClan { clan, .. }) = m.terms else {
@@ -1211,13 +1189,13 @@ fn asked(x: &Ctx<impl Names>, i: Interrupt, choice: &Choice) -> Vec<Effect> {
             | P::DamageOtherMinion { n: d, .. }
             | P::DamageImbued { n: d, .. } => n(d as i32, chosen(EffectKind::Damage)),
         }],
-        // Unity: on top of the library.
+        // Ash-heap card placed on top of library.
         (Interrupt::AshToLibraryTop { .. }, Choice::FindCard(c)) => vec![Effect {
             card: library(c),
             to: Some(Zone::Library),
             ..Effect::new(EffectKind::Move)
         }],
-        // Ashur Tablets: to the hand, then into the library.
+        // Ash-heap pick moved to hand or library.
         (Interrupt::AshurPicks { to_library, .. }, Choice::FindCard(c)) => vec![Effect {
             card: library(c),
             to: Some(if to_library {
@@ -1227,7 +1205,7 @@ fn asked(x: &Ctx<impl Names>, i: Interrupt, choice: &Choice) -> Vec<Effect> {
             }),
             ..Effect::new(EffectKind::Move)
         }],
-        // Steely Tenacity, Lady Constancia: to the hand.
+        // Ash-heap pick returned to hand.
         (
             Interrupt::RetakeFromAsh { .. } | Interrupt::ReplaceFromAsh { .. },
             Choice::FindCard(c),
@@ -1259,8 +1237,7 @@ fn asked(x: &Ctx<impl Names>, i: Interrupt, choice: &Choice) -> Vec<Effect> {
                 ..Effect::new(EffectKind::Burn)
             },
         }],
-        // What the card does with its chosen vampire (Toreador Grand
-        // Ball's two, Priority Contract's).
+        // Role assigned to the chosen minion.
         (
             Interrupt::ChooseForCard {
                 card, clan, second, ..
@@ -1313,18 +1290,18 @@ fn asked(x: &Ctx<impl Names>, i: Interrupt, choice: &Choice) -> Vec<Effect> {
             copy: Some(x.minion(minion)),
             ..n(damage as i32, Effect::new(EffectKind::Damage))
         }],
-        // Leandro: no transfers in the next influence phase.
+        // Skip transfers in the next influence phase.
         (Interrupt::PoolOrNoTransfers { .. }, Choice::Pass) => vec![Effect {
             detail: Some("none_next_influence".into()),
             ..Effect::new(EffectKind::Transfers)
         }],
-        // Auto-da-fé: the vampire burned unless its pool is paid.
+        // Vampire burns unless pool is paid.
         (Interrupt::PoolOrMinionBurned { minion, .. }, Choice::Pass) => vec![Effect {
             copy: Some(x.minion(minion)),
             ..Effect::new(EffectKind::Burn)
         }],
-        // Guardian Ghoul: the location burned, or the ghoul instead (and
-        // the location still, if emptied: LSJ 20001121).
+        // Burn the location, or the ally instead (location still burns if
+        // emptied, LSJ 20001121).
         (Interrupt::MayBurnAllyForLocation { location, .. }, Choice::Pass) => vec![Effect {
             copy: Some(x.card(location)),
             ..Effect::new(EffectKind::Burn)
@@ -1364,7 +1341,7 @@ fn asked(x: &Ctx<impl Names>, i: Interrupt, choice: &Choice) -> Vec<Effect> {
                 ..Effect::new(EffectKind::Keep)
             },
         ],
-        // Victor Pelletier: the price paid, the title it buys.
+        // Pool price paid and title granted.
         (Interrupt::BuyTitle { offers, .. }, Choice::SetX(p)) => {
             let title = offers.iter().find(|&&(n, _)| n == p).map(|&(_, t)| t);
             vec![
@@ -1381,8 +1358,7 @@ fn asked(x: &Ctx<impl Names>, i: Interrupt, choice: &Choice) -> Vec<Effect> {
         (Interrupt::DistributeFrom { .. }, Choice::Slot(_)) => {
             vec![n(1, chosen(EffectKind::Blood))]
         }
-        // Gilbert Duane: the chosen becomes Anarch; once chosen, a pass
-        // gains 1 pool.
+        // Chosen becomes Anarch; once chosen, pass gains 1 pool.
         (Interrupt::AnarchConvert { chosen: None, .. }, Choice::ChooseMinion(_)) => {
             vec![Effect {
                 role: Some(Role::Anarch),
@@ -1437,9 +1413,8 @@ pub(crate) fn rider_payment(e: &Engine, card: CardId) -> Option<zvtes::cards::Ef
         })
 }
 
-/// The vampire a play's blood range moves blood from: Villein's target
-/// (to its Methuselah's pool), Grooming the Protégé's actor (to the
-/// uncontrolled target).
+/// Minion losing blood in `BloodRange` terms: actor when moving to
+/// uncontrolled, else target.
 fn blood_from(p: &zvtes::cards::PlayCtx) -> Option<MinionId> {
     use zvtes::cards::Effect as E;
     let mode = zvtes::cards::lookup(p.card)?.modes.get(p.mode as usize)?;
@@ -1481,8 +1456,7 @@ fn amount(x: &Ctx<impl Names>, req: &DecisionRequest, n: u8) -> Vec<Effect> {
                     return Vec::new();
                 };
                 return match terms {
-                    // From the vampire it moves from (`blood_from`), to the
-                    // uncontrolled target (Grooming the Protégé) or the pool.
+                    // From `minion` to uncontrolled `to`, else to the pool.
                     Terms::BloodRange { .. } => {
                         let to = match (p.target, x.target(p.target)) {
                             (
@@ -1542,30 +1516,28 @@ fn amount(x: &Ctx<impl Names>, req: &DecisionRequest, n: u8) -> Vec<Effect> {
                         detail: Some("then_bottom".into()),
                         ..of(EffectKind::Draw, n)
                     }],
-                    // Jake Washington.
                     Some(E::BloodToTargetX) => vec![Effect {
                         on: Some(On::Target),
                         copy: Some(x.minion(target.minion())),
                         ..of(EffectKind::Blood, n)
                     }],
-                    // King's Favor: between the vampires the card chose.
+                    // Blood moved between chosen vampires.
                     Some(E::MoveChosenBloodX) => vec![Effect {
                         detail: Some("chosen_blood".into()),
                         ..of(EffectKind::Blood, n)
                     }],
-                    // Nehemiah.
                     Some(E::HandToBottomX) => vec![Effect {
                         to: Some(Zone::Library),
                         detail: Some("hand_to_bottom".into()),
                         ..of(EffectKind::Move, n)
                     }],
-                    // Ilonka: from the acting minion's controller's hand.
+                    // Random discard from acting minion's controller's hand.
                     Some(E::ActingControllerDiscardsAtRandom) => vec![Effect {
                         seat: e.action().map(|a| a.seat.0),
                         detail: Some("at_random".into()),
                         ..of(EffectKind::Discard, n)
                     }],
-                    // Extremis Boon: from the card's controller.
+                    // Steal pool from card's controller.
                     Some(E::StealPoolFromControllerX) => vec![Effect {
                         seat: Some(e.state.card_controller(source.card()).0),
                         ..of(EffectKind::Steal, n)
@@ -1576,7 +1548,7 @@ fn amount(x: &Ctx<impl Names>, req: &DecisionRequest, n: u8) -> Vec<Effect> {
                 Some(Terms::XCounters | Terms::XCountersAboveTargetCapacity) => {
                     vec![per_x(EffectKind::Counters, 1)]
                 }
-                // The Vozhd: blood from the target to the host.
+                // Blood moved from target to host.
                 Some(Terms::LifeFromTarget) => vec![Effect {
                     on: Some(On::Host),
                     ..of(EffectKind::Blood, n)
@@ -1590,12 +1562,12 @@ fn amount(x: &Ctx<impl Names>, req: &DecisionRequest, n: u8) -> Vec<Effect> {
                 return Vec::new();
             };
             let cards = match rider_payment(e, card) {
-                // Constant Revolution: burned at random from the hand.
+                // Burned at random from hand.
                 Some(E::PoolOrRandomCardsPerCounter) => Effect {
                     detail: Some("hand_at_random".into()),
                     ..of(EffectKind::Burn, n)
                 },
-                // The Gate of Acheron: ash heap cards removed at random.
+                // Removed at random from ash heap.
                 Some(E::PoolOrAshCardsPerCounter) => Effect {
                     to: Some(Zone::Removed),
                     detail: Some("ash_at_random".into()),
@@ -1611,7 +1583,7 @@ fn amount(x: &Ctx<impl Names>, req: &DecisionRequest, n: u8) -> Vec<Effect> {
                 },
             ]
         }
-        // An interrupt's number (Victor Pelletier's price).
+        // Numeric choice for an interrupt.
         _ => e
             .interrupt()
             .map_or_else(Vec::new, |i| asked(x, i, &Choice::SetX(n as u8))),
@@ -2660,7 +2632,7 @@ pub fn about(e: &Engine, req: &DecisionRequest, names: &impl Names) -> Option<Ab
                 ..a()
             },
             I::Draws { left: n, .. } => About { n: Some(n), ..a() },
-            // Hourglass of the Mind [tem]: to the library's top.
+            // Cards put on top of library rather than bottom.
             I::Bottom { left: n, top, .. } => About {
                 n: Some(n),
                 detail: top.then(|| "top".to_string()),
@@ -2753,8 +2725,7 @@ pub fn about(e: &Engine, req: &DecisionRequest, names: &impl Names) -> Option<Ab
     match req.window {
         W::PlayTerms => {
             if let Some(p) = e.play_terms() {
-                // The card paying the Discipline its vampire lacks
-                // (Infernal Familiar, Amulet of Temporal Perception).
+                // Card paying for a missing Discipline.
                 if p.paying {
                     return Some(About {
                         minion: p.actor.and_then(m),
@@ -2762,8 +2733,7 @@ pub fn about(e: &Engine, req: &DecisionRequest, names: &impl Names) -> Option<Ab
                         ..a()
                     });
                 }
-                // Whether its vampire pays for a title it meets otherwise
-                // (Matteus).
+                // Whether actor pays for a title requirement.
                 if p.titling {
                     return Some(About {
                         minion: p.actor.and_then(m),
@@ -2771,7 +2741,7 @@ pub fn about(e: &Engine, req: &DecisionRequest, names: &impl Names) -> Option<Ab
                         ..a()
                     });
                 }
-                // The requirement its vampire meets once (Vidal Jarbeaux).
+                // Requirement met once for play.
                 if let Some(v) = p.meeting {
                     return Some(About {
                         minion: m(v),
@@ -2780,7 +2750,7 @@ pub fn about(e: &Engine, req: &DecisionRequest, names: &impl Names) -> Option<Ab
                     });
                 }
                 let mode = zvtes::cards::lookup(p.card)?.modes.get(p.mode as usize)?;
-                // A second vampire chosen (Toreador Grand Ball).
+                // Second vampire chosen for `OwnOfClan`.
                 if let Some(Terms::OwnOfClan { clan, .. }) = mode.terms {
                     let unblockable = mode
                         .effects
@@ -2796,8 +2766,7 @@ pub fn about(e: &Engine, req: &DecisionRequest, names: &impl Names) -> Option<Ab
                     });
                 }
                 return Some(match mode.terms? {
-                    // From `minion` to `to` (Grooming the Protégé's
-                    // uncontrolled vampire), else to the pool (Villein).
+                    // From `minion` to uncontrolled `to`, else to the pool.
                     Terms::BloodRange { .. } => About {
                         detail: detail("blood_range"),
                         minion: blood_from(p).and_then(m),
@@ -2904,7 +2873,7 @@ pub fn about(e: &Engine, req: &DecisionRequest, names: &impl Names) -> Option<Ab
             }
             let (_, mode, target) = e.ability_terms()?;
             Some(match mode.terms? {
-                // Fleshforge Chamber: the card put on it, not discarded.
+                // Card placed on source instead of discarded.
                 Terms::Discard { n, .. }
                     if mode.effects.contains(&E::StorePickedFromHand)
                         || mode.effects.contains(&E::StorePickedOnHost) =>
@@ -3048,8 +3017,7 @@ pub fn about(e: &Engine, req: &DecisionRequest, names: &impl Names) -> Option<Ab
                     ("lock_chosen", None, None)
                 }
                 (Term::ChooseClan, R::GainPerClanVampire) => ("gain_per_clan", None, None),
-                // Praxis Solomon: the contested card the step is for, by name
-                // (face down).
+                // Contested card for this yield step, by name.
                 (Term::ChooseYielderPerContest, R::ChosenSeatsYield) => {
                     let st = &e.state;
                     let item = *st.contested_groups().get(r.terms.yields.len())?.first()?;
@@ -3171,8 +3139,7 @@ pub fn key(e: &Engine, req: &DecisionRequest, choice: &Choice, names: &impl Name
             k.card = Some(r);
             let (played, from) = e.virtual_hand(req.seat)[card as usize];
             k.mode = Some(mode(played, m));
-            // Spiritual Guidance, a conviction: played from the ash heap;
-            // Vestgeir, Reality Mirror: from another Methuselah's.
+            // Card played from own or another Methuselah's ash heap.
             if let Some(f) = from.filter(|&f| zvtes::state::from_ash(f)) {
                 k.zone = Some(ZoneRef {
                     seat: zvtes::state::others_ash(f)
@@ -3249,7 +3216,7 @@ pub fn key(e: &Engine, req: &DecisionRequest, choice: &Choice, names: &impl Name
                 },
             });
         }
-        // The Great Beast's Disciplines: the one this slot of the list is.
+        // Discipline slot from `GREAT_BEAST_DISCIPLINES`.
         Choice::Slot(i) if matches!(e.interrupt(), Some(Interrupt::BeastDisciplines { .. })) => {
             k.value = zvtes::cards::GREAT_BEAST_DISCIPLINES
                 .get(i as usize)
@@ -3272,8 +3239,7 @@ pub fn key(e: &Engine, req: &DecisionRequest, choice: &Choice, names: &impl Name
                 copy: None,
                 from: None,
             });
-            // A crypt search takes it from the crypt; Legacy's merge from
-            // the crypt if there.
+            // Crypt searches and crypt-merge lookups pull from crypt if there.
             let crypt = match e.interrupt() {
                 Some(Interrupt::CryptSearch { .. }) => true,
                 Some(
@@ -3281,8 +3247,7 @@ pub fn key(e: &Engine, req: &DecisionRequest, choice: &Choice, names: &impl Name
                 ) => e.state.seats[seat.index()].crypt.contains(&c),
                 _ => false,
             };
-            // Else the ash heap it is taken from, another seat's too
-            // (Shroud of Decay: the prey's); a name only, none (Gramle).
+            // Else ash heap (prey's if scoped), or `None` when naming only.
             k.zone = if crypt {
                 Some(ZoneRef {
                     seat: req.seat.0,

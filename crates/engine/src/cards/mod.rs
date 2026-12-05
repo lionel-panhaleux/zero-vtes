@@ -1,8 +1,7 @@
-//! Card behavior (DESIGN §4.5): AST container definitions (`CardDef`,
-//! `ModeDef`, `Rider`, `VampireDef`, `PlayCtx`), vocabulary (`vocab`,
-//! `requirement`, `modifier`, `effect`), static/live queries (`query`), and
-//! requirement/Discipline evaluators (`eval`). Definitions live in `defs` and
-//! `vampires`; exhaustiveness classifiers in `families` and `slots`.
+//! Card behavior (DESIGN §4.5): AST containers (`CardDef`, `ModeDef`, `Rider`,
+//! `VampireDef`, `PlayCtx`), vocabulary, queries (`query`), and live evaluators
+//! (`eval`). Definitions live in `defs`/`vampires`; classifiers in
+//! `families`/`slots`.
 
 pub mod defs;
 pub mod families;
@@ -56,264 +55,176 @@ pub use vocab::{
 use crate::ids::{MinionId, SeatId};
 use crate::state::{CardId, GameState};
 
-/// Trigger points where riders of cards in play fire (mandatory
-/// effects in canonical order).
+/// Trigger points where riders of cards in play
+/// fire (mandatory effects in canonical order).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "export", derive(serde::Serialize, schemars::JsonSchema))]
 pub enum Hook {
-    /// A vampire of the controller's is blocked, before block resolution,
-    /// ordered with the acting minion's "if blocked" riders (Millicent
-    /// Smith; ANK 20220116).
+    /// Controller's vampire blocked, before block resolution; ordered with
+    /// acting "if blocked" riders (ANK 20220116).
     OwnVampireBlocked,
-    /// The minion the card chose is blocked, before block resolution: its
-    /// player may lock it for 1 blood on its vampire (Curmudgeon).
+    /// Chosen minion blocked, before block
+    /// resolution; player may lock it to burn 1 blood.
     ChosenMinionBlocked,
-    /// A vampire the controller controls is burned (Virolax Facility).
     OwnVampireBurned,
-    /// A referendum fails that the card's bearer cast votes or ballots
-    /// against, read at the tally (Traditionalist).
+    /// Referendum failed that bearer voted against, read at tally.
     BearerVotedAgainstFailed,
-    /// A vampire's own entry, influenced out, before its contests (Erlik).
+    /// Vampire enters play via influence, before contests.
     EntersPlay,
-    /// Another card of this label enters play (Watchtower: Four Ride
-    /// Forth burns).
     LabelEntersPlay(crate::library::Label),
-    /// The host plays a card, as it is played, before any cancel (Andrew
-    /// Stuart; LSJ 20100728).
+    /// Host plays a card, as played, before any cancel (LSJ 20100728).
     HostPlaysCard,
-    /// A vampire of the controller's predator or prey is burned, ready or
-    /// in torpor (Mina Grotius).
+    /// Predator's or prey's vampire burned (ready or in torpor).
     NeighborVampireBurned,
-    /// "During their unlock phase": ordered by the active Methuselah among
-    /// their unlock effects (spec §2.4.4; rules-qa 6.1), its condition read
-    /// as it resolves.
+    /// Active seat's unlock phase, ordered among
+    /// unlock effects (spec §2.4.4; rules-qa 6.1).
     UnlockPhase,
-    /// "During their unlock phase", its condition read as the phase ends:
-    /// resolved as the active Methuselah passes (Anarch Revolt; spec §5.2.2,
-    /// rules-qa 88.5).
+    /// Unlock phase end, condition read as active
+    /// seat passes (spec §5.2.2; rules-qa 88.5).
     UnlockPhaseEnd,
-    /// Any non-Anarch vampire's action, as announced, a later-canceled one
-    /// counted (Waiting Game; ANK 20210124).
+    /// Non-Anarch vampire's action as announced,
+    /// including canceled ones (ANK 20210124).
     NonAnarchVampireActs,
-    /// The turn ends (Loup).
     EndOfTurn,
-    /// A minion of the clan's successful action, as it ends (Loup).
     ClanActionSuccessful(&'static str),
-    /// The host went to torpor, fired where the torpor happened (Guardian
-    /// Angel, Fame; rules-qa 6.4).
+    /// Host went to torpor, fired where the torpor happened (rules-qa 6.4).
     HostToTorpor,
-    /// The host successfully recruits an ally or employs a retainer, by an
-    /// action or by another card (Baba Yaga; PIB 20150105-2).
+    /// Host recruits ally or employs retainer,
+    /// by action or card (PIB 20150105-2).
     HostRecruitsOrEmploys,
-    /// An action ends during which the card's controller's corruption
-    /// counters were burned (Rise of the Fallen).
+    /// Action ends during which controller's corruption counters burned.
     CorruptionBurnedInAction,
-    /// "During your discard phase", as the impulse leaves the active
-    /// Methuselah at the phase's end (The Coven).
+    /// Active seat's discard phase as the impulse leaves at phase end.
     DiscardPhase,
-    /// A ready minion, anyone's, was burned or sent to torpor (Tension in
-    /// the Ranks); not one removed with its ousted Methuselah (spec §1.10),
-    /// nor one burned from torpor or a contest.
+    /// Any ready minion burned or torpored (excludes ousted, torpid, or
+    /// contested; spec §1.10).
     ReadyMinionBurnedOrTorpor,
-    /// The controller would replace a card: the rider's effects instead,
-    /// for every replacement, a delayed one included (Visit from the
-    /// Capuchin; spec §6.8.3).
+    /// Controller would replace a card, including delayed ones (spec §6.8.3).
     WouldReplace,
-    /// The host was blocked, applied where the block resolves, before
-    /// combat or any other effect (vehicles; ANK 20220116).
+    /// Host blocked, at block resolution before combat/effects (ANK 20220116).
     HostBlocked,
-    /// The controller would draw from their library: a draw alternative
-    /// per card, while the library holds one (rules-qa 9.4).
+    /// Controller would draw from library: one alternative per card while
+    /// library is non-empty (rules-qa 9.4).
     WouldDraw,
-    /// An action at this vampire was announced, fired as the as-announced
-    /// window closes, before any block (Evan Klein).
+    /// Action targeting this vampire announced, as as-announced closes.
     ActionAnnouncedAtTarget,
-    /// A minion in combat with this vampire left the ready region, fired
-    /// with `ReadyMinionBurnedOrTorpor`, even if both left (Egidia Arrú;
-    /// advanced rules §6.4.4).
+    /// Combat opponent left ready, fired with `ReadyMinionBurnedOrTorpor` even
+    /// if both left (advanced rules §6.4.4).
     CombatOpponentLeftReady,
-    /// This vampire left the ready region (burned or to torpor), fired
-    /// with `ReadyMinionBurnedOrTorpor` (Bez Dunsirn).
+    /// Host left ready, fired with `ReadyMinionBurnedOrTorpor`.
     HostLeftReady,
-    /// Its vampire enters combat (Michael Luther).
     HostEntersCombat,
-    /// This vampire's political action's referendum was canceled or
-    /// failed, as the action resolves (Cedrick Calhoun).
+    /// Host's referendum canceled or failed, at action resolution.
     OwnReferendumFailed,
-    /// This vampire's referendum passed, as the action resolves (Juliet
-    /// Parr).
+    /// Host's referendum passed, at action resolution.
     OwnReferendumPassed,
-    /// Its bearer vampire is burned, read before the card burns with it
-    /// (Soul Gem of Etrius).
+    /// Bearer burned, read before this card burns with it.
     BearerBurned,
-    /// Any referendum passed, a blood hunt included; the host read
-    /// (Condemnation: Mute [DAI]).
+    /// Any referendum passed (including blood hunts), read on host.
     AnyReferendumPassed,
-    /// This vampire hunted successfully: blood was gained (Adisa; spec
-    /// §3.7.2.1).
+    /// Host hunted successfully and gained blood (spec §3.7.2.1).
     SuccessfulHunt,
-    /// Any vampire hunted successfully, any card in play's (Hunger Moon;
-    /// LSJ 20050720-2).
+    /// Any vampire hunted successfully (LSJ 20050720-2).
     VampireHuntsSuccessfully,
-    /// Another Gehenna event was played (Wormwood, Fueled by Heart's
-    /// Blood).
     GehennaPlayed,
-    /// The host blocked, before block resolution; conditions read on the
-    /// acting minion and the action (Rebel).
+    /// Host blocked, before block resolution (reads acting/action).
     HostBlocks,
-    /// The host announces an action (Slaughtering the Herd [DOM]).
     HostAnnouncesAction,
-    /// The controller's prey is ousted (Khabar: Glory).
     PreyOusted,
-    /// This ally is burned: where its card goes is replaced, still burned
-    /// (Saatet-ta; ANK 20200813), not a discard (RTR 20010711).
+    /// Ally burned: replaces destination, still
+    /// burned (ANK 20200813; RTR 20010711).
     SelfBurned,
-    /// A minion with a contract choosing a vampire of the controller's is
-    /// about to leave the ready region; optional, the card unlocked (The
-    /// Black Throne).
+    /// Minion with contract naming controller's vampire about to leave ready
+    /// (optional; unlocks card).
     ContractHostLeaves,
-    /// Each master phase, ordered among the phase's others, a copy played
-    /// in it included (Brujah Debate; `Engine::master_dues`).
+    /// Each master phase start, ordered with copies played in it.
     MasterPhaseStart,
-    /// A vampire in combat with one of `clan` of the controller's left the
-    /// ready region (Dead Pool).
     CombatOpponentOfOwnClanLeft(&'static str),
-    /// A minion opposing an Anarch in combat left the ready region; that
-    /// Anarch's controller acts, whoever controls this card (Flames of
-    /// Insurrection).
+    /// Opponent of an Anarch left ready in
+    /// combat; that Anarch's controller acts.
     CombatOpponentOfAnarchLeft,
-    /// A non-Camarilla vampire of the controller's sent an opposing vampire
-    /// to torpor in combat (The Path of Lilith).
+    /// Controller's non-Camarilla vampire
+    /// torpored an opposing vampire in combat.
     OwnNonCamarillaSendsToTorpor,
-    /// A vampire from the controller's uncontrolled region entered play
-    /// (Twilight Camp).
     OwnVampireInfluenced,
-    /// A combat of the controller's Anarch ends (Haven Hunting).
     OwnAnarchCombatEnded,
-    /// A vampire its controller influences out enters play (Alvusia: of
-    /// some clans, `Effect::AddCounterForEnteringClan`).
+    /// Controller's vampire influenced into play (`AddCounterForEnteringClan`).
     OwnVampireEntersInInfluence,
-    /// The controller's vampire successfully bled (Alamut).
     OwnBleedSuccessful,
-    /// The controller's bleed is over (resolved, blocked or failed), before
-    /// its after-resolution window, read on the acting minion (Forward
-    /// Momentum).
+    /// Controller's bleed ends (resolved/blocked/failed),
+    /// before after-resolution.
     OwnBleedEnds,
-    /// A zombie ally or retainer of the controller's is burned (Cursed
-    /// Abattoir).
     OwnZombieBurned,
-    /// A Methuselah who did not hold the Edge gets it, read for them (Form
-    /// of Corruption, `RiderScope::Prey`).
+    /// Seat that did not hold the Edge gains it, read for them.
     GainsEdgeAnew,
-    /// The minion that played this card (`CardInPlay::by`) leaves the
-    /// ready region (Slaughtering the Herd [DOM]).
+    /// Minion that played this card (`CardInPlay::by`) leaves ready.
     ByLeavesReady,
-    /// An Anarch arrives under the controller's control, or one of theirs
-    /// becomes Anarch (Hackerspace).
+    /// Anarch arrives under controller's control or becomes Anarch.
     OwnAnarchArrives,
-    /// The host is about to bleed the remembered Methuselah for 1 or more,
-    /// after every modifier and reaction (Spying Mission [OBF]; LSJ
-    /// 19980105), each such card at once (ANK 20200609).
+    /// Host about to bleed remembered seat for >=1, after modifiers and
+    /// reactions (LSJ 19980105; ANK 20200609).
     HostAboutToBleedRemembered,
-    /// Any political action's referendum passed, read on a ready vampire
-    /// after all its effects (Lutz von Hohenzollern).
+    /// Any political referendum passed, read
+    /// on ready vampire after its effects.
     PoliticalReferendumPassed,
-    /// The controller's minion phase ended, read on their vampires in play,
-    /// torpid ones included (Tupdog).
+    /// Controller's minion phase ended, read on ready and torpid vampires.
     MinionPhaseEnd,
-    /// The host imbued goes to the incapacitated region (Illuminate's burn:
-    /// "if this imbued leaves the ready region").
     HostIncapacitated,
-    /// The action under way ends, its combats over (Surge's counters).
+    /// Current action ends, after its combats.
     ActionEnds,
-    /// The controller's prey lost pool, any way, on neither's turn
-    /// (Conniver; `Engine::settle_pool_losses`).
+    /// Controller's prey lost pool on a third seat's turn
+    /// (`settle_pool_losses`).
     PreyLosesPool,
-    /// The bearer's successful action, as it ends, a fizzled one included
-    /// (Journal of Hrorsh).
+    /// Bearer's successful action ends, including fizzled ones.
     HostActionSuccessful,
-    /// Any Methuselah put a master location in play (Joseph DiGiaccomo).
     MasterLocationEntersPlay,
-    /// The controller's master phase ends (Winchester Mansion).
     MasterPhaseEnd,
-    /// The controller was successfully bled, for 1 or more after redirects
-    /// (rules-qa 24.4), read on their vampires as the bleed resolves
-    /// (Keller Thiel).
+    /// Controller bled for >=1 after redirects, read
+    /// on vampires at resolution (rules-qa 24.4).
     BledSuccessfully,
-    /// The bearer successfully rescued a vampire of this card's controller
-    /// from torpor (Minor Boon).
     HostRescuesYours,
-    /// Any Methuselah's unique minion in play was burned (Khazar's Diary).
     UniqueMinionBurned,
-    /// The vampire attempts to block, its toll paid (Arnulf Jormungandrsson;
-    /// `Engine::pay_block_toll`).
+    /// Vampire attempts to block, after toll paid (`pay_block_toll`).
     HostAttemptsBlock,
-    /// Any Methuselah played an investment card, canceled or not (Swiss
-    /// Cut; `Label::Investment`).
+    /// Any seat played an investment card, canceled or not.
     InvestmentPlayed,
-    /// An ally or retainer of the label entered play, any Methuselah's,
-    /// read on every vampire in play (Paolo Sardenzo; `Engine::enter_play`).
+    /// Any seat put an ally/retainer of `label` in play, read on all vampires.
     AllyOrRetainerEntersPlay(crate::library::Label),
-    /// The host is about to be burned or sent to torpor, still where it was
-    /// (Political Struggle; `Engine::host_burned_or_to_torpor`).
+    /// Host about to burn or go to torpor, still in its current region.
     HostBurnedOrToTorpor,
-    /// As `HostActionSuccessful`, a directed action only (Blood of the
-    /// Sabbat).
+    /// As `HostActionSuccessful`, directed actions only.
     HostDirectedActionSuccessful,
-    /// A Methuselah lost the Edge (`Engine::lose_edge`), read on every
-    /// vampire in play, `RiderScope` against the active Methuselah
-    /// (Sennadurek).
+    /// Seat lost the Edge (`lose_edge`), read on every vampire vs. active seat.
     MethuselahLosesEdge,
-    /// Any Methuselah's minion is blocked, with the "if blocked" effects
-    /// (`Engine::host_blocked_riders`; Dr. Marisa Fletcher, CDC).
+    /// Any minion blocked, fired with "if blocked" effects.
     VampireBlocked,
-    /// The minion that played this card (`CardInPlay::by`) enters combat
-    /// (Consignment to Duat).
     ByEntersCombat,
-    /// A combat its host was in ended (Mind of a Killer).
     HostCombatEnded,
-    /// Its controller, in their master phase, played a master Discipline
-    /// card (a master phase action) that went on this vampire (Basir): a
-    /// trifle's too; never a card another card puts (Codex of the Damned,
-    /// The Becoming) nor one canceled.
+    /// Controller played a master Discipline card (incl. trifle) onto host by
+    /// MPA; excludes card-placed or canceled.
     MasterDisciplineOnHostByMpa,
-    /// A minion opposing the bearer in combat dodged or ended the combat as
-    /// a strike, the strike resolved (Creep Show; `Engine::resolve_strikes`).
+    /// Combat opponent dodged or ended combat as a strike (`resolve_strikes`).
     CombatOpponentEvades,
-    /// A referendum its bearer called passed, after all its effects (Guru;
-    /// LSJ 20090115-2; `own_referendum_failed_riders`).
+    /// Bearer's referendum passed, after all its effects (LSJ 20090115-2).
     OwnReferendumPassedAfterEffects,
-    /// Any minion was burned from play, `RiderScope` read against its
-    /// controller (Path of Death and the Soul; `Engine::burn_minion_now`).
+    /// Any minion burned from play; `RiderScope` checked against controller.
     MinionBurned,
-    /// The vampire becomes the effective holder of this title: gained
-    /// uncontested, or its contest resolved to it (Damaskenos; rules-qa
-    /// 76.3; `Engine::title_became_effective`).
+    /// Vampire becomes effective holder of this title (rules-qa 76.3).
     HostGainsTitle(crate::crypt::Title),
-    /// The vampire becomes the effective holder of a title of this class,
-    /// holding none of it just before (Sela G2: LSJ 20031117;
-    /// `Engine::title_became_effective`).
+    /// Vampire gains a title of this class,
+    /// holding none of it before (LSJ 20031117).
     HostBecomesTitled(TitleClass),
-    /// The active Methuselah gained pool in their master phase, once that
-    /// phase; `RiderScope` read against them (The Realm of the Black Sun;
-    /// `Engine::settle_master_pool_gain`).
+    /// Active seat gained pool in their master phase, once per phase.
     PreyGainsPoolInMasterPhase,
-    /// Any referendum held and failed, a forced fail too, never one
-    /// canceled (merged Enzo Giovanni; the tally in `referendum_advance_now`).
+    /// Any referendum held and failed (incl. forced fail), never canceled.
     AnyReferendumFailed,
-    /// A minion in combat with this one was burned (not replaced): a
-    /// vampire's printed rider fires as it burns, even if this one left in
-    /// the same event (Aziz, Unre; advanced rules §6.4.4;
-    /// `burned_in_combat_gift`); a card's rider on the bearer, the bearer
-    /// still ready (Amam the Devourer; `Engine::leave_riders`).
+    /// Combat opponent burned (not replaced); fires even if this minion left in
+    /// the same event (advanced rules §6.4.4), or while bearer is ready.
     CombatOpponentBurned,
-    /// The bearer's action is announced, as the as-announced window closes
-    /// (Alternate Personality; Evan Klein's moment, rules-qa 16.6).
+    /// Bearer's action announced, as as-announced closes (rules-qa 16.6).
     HostActionAnnounced,
-    /// The host leaves torpor, by any means (Mummify; `Engine::leave_torpor`).
     HostLeavesTorpor,
-    /// The active Methuselah's minion phase begins, after the master phase's
-    /// end riders (Faithful Servant; `Engine::minion_phase_start_riders`).
+    /// Active seat's minion phase starts, after master-phase end riders.
     MinionPhaseStart,
 }
 
@@ -321,16 +232,10 @@ pub enum Hook {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "export", derive(serde::Serialize, schemars::JsonSchema))]
 pub enum RiderScope {
-    /// Every Methuselah's (Anarch Revolt).
     Every,
-    /// The controller's only (Creeping Sabotage).
     Controller,
-    /// Every other Methuselah's (Smiling Jack).
     Others,
-    /// The controller's prey's (The Gate of Acheron).
     Prey,
-    /// The controller's predator's and prey's (Arcanum Chapterhouse,
-    /// Alexandria).
     PredatorOrPrey,
 }
 
@@ -340,8 +245,8 @@ pub enum RiderScope {
 pub struct Rider {
     pub hook: Hook,
     pub scope: RiderScope,
-    /// Host predicates read when the rider is collected and again when it
-    /// resolves (Fame); an unmet rider is not pending.
+    /// Host predicates read when collected and
+    /// again at resolution; unmet riders drop.
     pub requires: &'static [Requirement],
     pub effects: &'static [Effect],
 }
@@ -362,10 +267,8 @@ impl RiderScope {
 }
 
 impl Hook {
-    /// Whether this hook's rider requirements are read in the action's
-    /// context (`holds`), else on the card and host
-    /// (`GameState::rider_holds`) or the vampire (`holds_for_host`).
-    /// `printed`: a vampire's riders.
+    /// Whether requirements read in action context (`holds`) vs. on card/host
+    /// (`rider_holds`/`holds_for_host`). `printed`: a vampire's riders.
     pub fn reads_action(self, printed: bool) -> bool {
         match self {
             Hook::HostBlocks | Hook::HostBlocked | Hook::OwnBleedEnds | Hook::VampireBlocked => {
@@ -396,11 +299,8 @@ pub struct ModeDef {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "export", derive(serde::Serialize, schemars::JsonSchema))]
 pub enum Retake {
-    /// Steely Tenacity.
     Always,
-    /// "If this minion is still ready when you would draw to replace this
-    /// card" (Roll): the minion that played it, read then
-    /// (`Seat::retake_by`).
+    /// Ready status of `Seat::retake_by` checked at replacement draw.
     IfMinionReady,
 }
 
@@ -410,40 +310,32 @@ pub enum Retake {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "export", derive(serde::Serialize, schemars::JsonSchema))]
 pub enum Until {
-    /// "Until your next unlock phase": before cards unlock.
+    /// Before cards unlock.
     NextUnlockPhase,
-    /// "Until your next discard phase": as the phase begins.
+    /// As the discard phase begins.
     NextDiscardPhase,
-    /// "Until after this action", at its end (Elder Intervention).
+    /// At the action's end.
     EndOfAction,
-    /// "Until after combat" (Lam Into): as the combat ends.
+    /// As combat ends.
     AfterCombat,
-    /// "Until a Methuselah is ousted" (Absimiliard's Army).
     MethuselahOusted,
-    /// "Until a vampire commits diablerie".
     Diablerie,
-    /// "As long as this card is in play": as it leaves play.
+    /// As this card leaves play.
     LeavesPlay,
-    /// "Until a titled vampire goes to torpor" (The New Inquisition).
     TitledToTorpor,
-    /// "Until a vampire successfully hunts" (Restricted Vitae).
     SuccessfulHunt,
-    /// "Until a vampire moves from torpor to the ready region" (Torpid
-    /// Blood).
     LeavesTorpor,
-    /// "Until a vampire becomes a liaison" (Rise of the Nephtali).
     Liaison,
-    /// "Until your prey is ousted" (The Rising).
     PreyOusted,
-    /// "Until after the current turn" (Sonar): as the turn ends.
+    /// As the current turn ends.
     EndOfTurn,
-    /// "Until your influence phase" (Lupine Assault): as it begins.
+    /// As your influence phase begins.
     InfluencePhase,
 }
 
 impl Until {
-    /// The release moment of a card held by this clause; `LeavesPlay`
-    /// waits on the card itself (`Seat::held_in_play`).
+    /// The release moment of a card held by this clause; `LeavesPlay` waits on
+    /// the card itself (`Seat::held_in_play`).
     pub fn release(self) -> Option<crate::state::Release> {
         use crate::state::Release;
         Some(match self {
@@ -495,8 +387,7 @@ pub const fn bleed(n: u8, limited: bool) -> Effect {
     Effect::BleedMod { n, limited }
 }
 
-/// The city Vlad Tepes names playing Anarch Secession as a prince of a
-/// made-up city (PIB 20150306): no crypt card is its prince.
+/// Made-up city name for "prince of a city of his choosing" (PIB 20150306).
 pub const MADE_UP_CITY: &str = "a city of his choosing";
 
 /// A card's defaults, spread as `..CARD` under its name and modes.
@@ -524,26 +415,18 @@ pub struct CardDef {
     pub trifle: bool,
     /// Out-of-turn master card (rulebook "Out-of-turn"; rules-qa 3.3).
     pub out_of_turn: bool,
-    /// "Do not replace until …" (Old Friends, Mirror Walk).
     pub delayed_replacement: Option<Until>,
-    /// Playable modes (from hand).
     pub modes: &'static [ModeDef],
-    /// In-play abilities (the host's, or a granted action's).
     pub abilities: &'static [ModeDef],
-    /// Riders of the card in play: mandatory effects fired at a hook.
     pub riders: &'static [Rider],
-    /// A clan's blood cost reduction (Mental Maze).
+    /// Clan-specific blood cost reduction.
     pub cheaper_for: Option<(&'static str, u8)>,
-    /// The printed line (`LIBRARY` mode) of each mode, where the definition
-    /// splits a printed choice; empty: the same index.
+    /// Printed `LIBRARY` mode index per definition mode; empty means identity.
     pub lines: &'static [u8],
-    /// "If you would replace this card, instead you can take this card from
-    /// your ash heap" (`Seat::retakes`).
     pub retake_from_ash: Option<Retake>,
-    /// "When drawing to replace this card, you may take … from your
-    /// research area instead" (Development; `Interrupt::ReplaceFromResearch`).
+    /// May replace from research area (`Interrupt::ReplaceFromResearch`).
     pub replace_from_research: bool,
-    /// X counted from the state, beside the mode's terms (`terms_x`).
+    /// State-counted X, beside the mode's terms (`terms_x`).
     pub x_counts: Option<XCount>,
 }
 
@@ -551,7 +434,6 @@ pub struct CardDef {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "export", derive(serde::Serialize, schemars::JsonSchema))]
 pub enum XCount {
-    /// The copies of the card in its player's ash heap (Sibyl's Tongue).
     CopiesInOwnAsh,
 }
 
@@ -560,13 +442,10 @@ pub enum XCount {
 #[cfg_attr(feature = "snapshot", derive(serde::Serialize))]
 #[cfg_attr(feature = "export", derive(schemars::JsonSchema))]
 pub enum PrintedTo {
-    /// The vampire itself.
     Itself,
-    /// The minion opposing it.
     Opponent,
-    /// The other minions its controller controls.
     OthersControlled,
-    /// Every other minion, any Methuselah's (Mary Anne Blaire).
+    /// Every other minion, any Methuselah's.
     Others,
 }
 
@@ -575,21 +454,20 @@ pub enum PrintedTo {
 #[cfg_attr(feature = "snapshot", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "export", derive(schemars::JsonSchema))]
 pub enum MinionCounter {
-    /// Aziz, Dammar of Istanbul: +1 vote each.
+    /// +1 vote each.
     Status,
-    /// Tegyrius, Vizier (G2): a Banu Haqim with any is considered Camarilla.
+    /// With any, a Banu Haqim counts as Camarilla.
     Allegiance,
-    /// Theron: as many as its capacity, the vampire is a Malkavian.
+    /// With at least capacity counters, the vampire is a Malkavian.
     Derangement,
-    /// Unre, Keeper of Golgotha: +1 intercept each.
+    /// +1 intercept each.
     Trap,
-    /// Byzar (`Stat::TorporInsteadOfBurn`).
+    /// Triggers `Stat::TorporInsteadOfBurn`.
     Burn,
-    /// Gwen Brand.
     Founder,
-    /// Nahir, Kanimana Belghazi: +1 hand size each to its controller.
+    /// +1 hand size each to controller.
     Research,
-    /// Makarios: cannot block him; burn one as an action.
+    /// Bars blocking host; burn one as an action.
     Seduction,
 }
 
@@ -599,45 +477,32 @@ pub enum MinionCounter {
 #[cfg_attr(feature = "export", derive(schemars::JsonSchema))]
 pub enum Per {
     One,
-    /// The Gehenna cards in play (Beckett advanced, Emergency Powers).
     GehennaInPlay,
-    /// Per unique equipment on it (uncontested).
+    /// Per unique uncontested equipment on it.
     UniqueEquipmentOn,
-    /// Per ready titled vampire of other Methuselahs (Gerald Windham).
     ReadyTitledOfOthers,
-    /// Per other vampire its controller controls with a title of this class
-    /// (Carter Vanderweyden: each other primogen).
     OtherOwnTitled(TitleClass),
-    /// Per titled vampire of the target Methuselah (Appolonius, advanced).
     TitledOfTarget,
-    /// Per location its controller controls, uncontested (Guillaume
-    /// Giovanni; LSJ 20080107).
+    /// Per uncontested location controller controls (LSJ 20080107).
     LocationsControlled,
-    /// Per card of the holding on it (Luanda Magere: "each Orun he has").
     Held(Holding),
-    /// Per ready unique infernal vampire its controller controls, itself
-    /// included (Xeper, Sultan of Lepers).
+    /// Per ready unique infernal vampire controller controls (incl. self).
     OwnReadyUniqueInfernal,
-    /// Per unique hunting ground in play, any Methuselah's, uncontested
-    /// (Santaleous).
+    /// Per unique uncontested hunting ground in play.
     UniqueHuntingGroundsInPlay,
-    /// Per diablerie it committed (Mugur Sabau; `Minion::diableries`).
     Diableries,
-    /// Per ready vampire of the target Methuselah with capacity above n,
-    /// read live (Servius Marius Pustula).
+    /// Per ready vampire of target seat with capacity > n, read live.
     TargetReadyVampiresCapacityAbove(u8),
-    /// Per ready titled vampire its controller controls, itself included,
-    /// the title read live (Ayo Igoli; rules-digest 3.15).
+    /// Per ready titled vampire controller
+    /// controls, incl. self (rules-digest 3.15).
     OwnReadyTitled,
-    /// Per vampire in the target Methuselah's ash heap, each copy, imbued
-    /// not (Yong-Sun, Harmonist).
+    /// Per vampire in target seat's ash heap (each copy; excludes imbued).
     VampiresInTargetAsh,
-    /// Per counter of this kind on it (`Minion::counters`: Aziz, Unre, Nahir).
     Counters(MinionCounter),
 }
 
-/// A vampire's printed modifier, read live (`GameState::printed_mod`) while
-/// it is in play, torpor included (LSJ 20011022), not while contested.
+/// A vampire's printed modifier, read live (`GameState::printed_mod`) while it
+/// is in play, torpor included (LSJ 20011022), not while contested.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "snapshot", derive(serde::Serialize))]
 #[cfg_attr(feature = "export", derive(schemars::JsonSchema))]
@@ -649,12 +514,11 @@ pub struct Printed {
     pub requires: &'static [Requirement],
 }
 
-/// Plays cards requiring a clan as if of it (Abraham Mellon); with
-/// `methuselah`, its Methuselah's cards too (Lady Scarlett Churchill).
+/// Plays cards requiring a clan as if of it; with `methuselah`, its
+/// Methuselah's cards too.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "export", derive(serde::Serialize, schemars::JsonSchema))]
 pub struct PlaysAs {
-    /// The clans it plays as (Lisandro Giovanni: two).
     pub clans: &'static [&'static str],
     pub methuselah: bool,
 }
@@ -690,49 +554,38 @@ pub const VAMP: VampireDef = VampireDef {
     },
 };
 
-/// Behavior of a vampire's printed text (`crypt.rs` stays the generated
-/// printed data: sect, title, disciplines).
+/// Behavior of a vampire's printed text (`crypt.rs` holds printed stats).
 #[derive(Debug)]
 #[cfg_attr(feature = "export", derive(serde::Serialize, schemars::JsonSchema))]
 pub struct VampireDef {
     /// Printed name; matched against `crypt::CRYPT`.
     pub name: &'static str,
-    /// The advanced card of the name (`CryptCard::adv`).
     pub adv: bool,
-    /// The group, when versions share the name (Theo Bell G2, G6); `None`
-    /// matches any. A merged definition's: its base card's.
+    /// Group when versions share a name (`None` matches any; merged uses base).
     pub group: Option<u8>,
     pub printed: &'static [Printed],
-    /// Printed abilities; the actor `Host` is the vampire.
+    /// Printed abilities; `Actor::Host` is this vampire.
     pub abilities: &'static [ModeDef],
     /// Printed mandatory effects; host predicates read on the vampire.
     pub riders: &'static [Rider],
-    /// The clan it plays cards requiring as if it were of it.
     pub plays_as: Option<PlaysAs>,
-    /// The allies of this label it recruits as if it met their
-    /// requirements, clan, sect and title (Winterlich's changelings,
-    /// Petaniqua's werewolves).
+    /// Allies of this label recruited as if meeting clan/sect/title.
     pub recruits_as_if: Option<crate::library::Label>,
-    /// The printed text not implemented yet, if any (rules-qa 13.1).
+    /// Unimplemented printed text, if any (rules-qa 13.1).
     pub incomplete: Option<&'static str>,
-    /// "+1 level of" these Disciplines (merged Helena).
+    /// "+1 level of" these Disciplines.
     pub levels: &'static [&'static str],
-    /// "While …, she gets [ANI][AUS]…": superior while it holds (Gwen
-    /// Brand).
+    /// Disciplines granted at superior while conditions hold.
     pub superior_while: Option<SuperiorWhile>,
-    /// Cards of these names cost every Methuselah 1 more pool while it is
-    /// ready (Tarautas).
+    /// Cards costing every Methuselah 1 more pool while ready.
     pub pool_surcharge: &'static [&'static str],
-    /// "Any vampire you control may play cards that require <d> at the
-    /// basic level, with the cost increased by n blood" (Phagian): read by
-    /// a scan of the controller's vampires (`GameState::grant_payers`).
+    /// Basic Discipline lent to controller's vampires for a blood surcharge
+    /// (`GameState::grant_payers`).
     pub lends_basic: Option<LendsBasic>,
-    /// "May burn n additional blood to play an action card that requires an
-    /// <class>" (Matteus): a requirement naming one of these titles met,
-    /// the blood burned as the card is played (`Engine::title_grant`).
+    /// Title-requiring action cards played as if, for a blood surcharge
+    /// (`Engine::title_grant`).
     pub plays_as_title: Option<PlaysAsTitle>,
-    /// The printed traits a merged definition's vampire loses as it merges
-    /// ("becomes non-infernal and non-Red List", Valerius Maior).
+    /// Printed traits lost upon merging.
     pub merged_loses: MergedLoses,
 }
 
@@ -753,8 +606,8 @@ pub struct LendsBasic {
     pub surcharge: u8,
 }
 
-/// Action cards requiring one of these titles played as if, for `blood`
-/// more (`VampireDef::plays_as_title`).
+/// Action cards requiring one of these titles played as if, for `blood` more
+/// (`VampireDef::plays_as_title`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "export", derive(serde::Serialize, schemars::JsonSchema))]
 pub struct PlaysAsTitle {
@@ -765,8 +618,7 @@ pub struct PlaysAsTitle {
 /// A bit per `Stat`.
 pub type StatSet = [u64; 4];
 
-/// The Disciplines the Great Beast may take (rulebook "Disciplines"),
-/// superior.
+/// The Disciplines the Great Beast may take (rulebook "Disciplines"), superior.
 pub const GREAT_BEAST_DISCIPLINES: &[&str] = &[
     "ABO", "ANI", "AUS", "CEL", "CHI", "DAI", "DEM", "DOM", "FOR", "MEL", "MYT", "NEC", "OBE",
     "OBF", "OBT", "POT", "PRE", "PRO", "QUI", "SAN", "SER", "SPI", "TEM", "THA", "THN", "VAL",
@@ -778,100 +630,66 @@ pub const GREAT_BEAST_DISCIPLINES: &[&str] = &[
 pub struct PlayCtx {
     pub seat: SeatId,
     pub card: u16,
-    /// The card's copy (`copies`), out of every zone while it is played.
+    /// Card's copy (`copies`), out of every zone while played.
     pub copy: crate::copies::Untracked<crate::copies::CopyId>,
     pub mode: u8,
-    /// The minion playing the card (modifiers, reactions, action cards).
     pub actor: Option<MinionId>,
     pub target: Target,
     pub x: u8,
-    /// The card in play chosen by `Terms::BurnNamedInPlay`.
     pub burn: Option<CardId>,
-    /// A card in hand and the mode it is used with, named by the terms
-    /// (`Terms::EmployFromHand`).
     pub named: Option<(u16, u8)>,
-    /// A vampire the card chooses as it is played (`Terms::OwnOfClan`:
-    /// Priority Contract, Toreador Grand Ball).
     pub chosen: Option<MinionId>,
-    /// A card in play it chooses as it is played (`Terms::OwnContestedCard`).
     pub chosen_card: Option<crate::state::CardId>,
-    /// A card in a Methuselah's ash heap named as the card is played
-    /// (`Terms::AnyAshAlly`, Psychophagia); the card `u16::MAX` while only
-    /// the ash heap is chosen. Also the seat whose uncontrolled region
-    /// Undue Influence [chi] chose (`Terms::UncontrolledSourceAny`).
+    /// Ash card (`Terms::AnyAshAlly`, `u16::MAX` before card picked) or seat
+    /// whose uncontrolled region was chosen (`Terms::UncontrolledSourceAny`).
     pub ash: Option<(SeatId, u16)>,
-    /// `ash` names a crypt card among library ones (Pressing Flesh's
-    /// imbued).
+    /// `ash` names a crypt card among library ones.
     pub ash_crypt: bool,
-    /// The cost reductions announced with the card: the source in play and
-    /// the amount (The Line, The Shard, Ravnos Carnival, Ravnos Cache).
+    /// Cost reductions announced with the card: `(source_in_play, amount)`.
     pub discounts: [Option<(CardId, u8)>; 3],
-    /// The vampire whose blood pays 1 of the card's cost, announced with the
-    /// reductions (Regina Blake).
+    /// Vampire paying 1 blood toward cost, announced with reductions.
     pub blood_payer: Option<MinionId>,
-    /// The card in play the card was played from, not the hand (Fleshforge
-    /// Chamber): it is not replaced.
+    /// Card in play this card was played from (not replaced).
     pub from: Option<CardId>,
-    /// Nergal's once-each-turn blood off, chosen for this card (rules-qa
-    /// 60.7).
+    /// Once-per-turn 1-blood reduction chosen for this card (rules-qa 60.7).
     pub once_off: bool,
-    /// The library cards named as the card is played: of the ash heap
-    /// (Sudario Refraction's three; LSJ 20050422), any name (Precision).
+    /// Library cards named as played (ash names: LSJ 20050422, or any name).
     pub ash_names: [Option<u16>; 8],
-    /// The Blood Brothers chosen by `Terms::CirclePicks`, in order.
+    /// Minions chosen by `Terms::CirclePicks`, in order.
     pub picks: [Option<MinionId>; 8],
-    /// The points allocated to each of `picks`, by slot
-    /// (`Terms::XPointsAmongMinions`).
+    /// Points allocated to `picks` by slot (`Terms::XPointsAmongMinions`).
     pub points: [u8; 8],
-    /// The uncontrolled vampires named by `Terms::CommandPicks`, by slot
-    /// and card.
+    /// Uncontrolled vampires named by `Terms::CommandPicks` `(slot, card)`.
     pub commanded: [Option<(u8, u16)>; 8],
-    /// The Discipline chosen as the card is played
-    /// (`Terms::SuperiorDiscipline`).
     pub discipline: Option<&'static str>,
-    /// The vampire locked to take pool off the card (Jack:
-    /// `Stat::LockForLocationDiscount`), announced with it.
+    /// Vampire locked for `Stat::LockForLocationDiscount`, announced with play.
     pub locker: Option<MinionId>,
-    /// The ready vampire taking 1 blood or pool off the card once each
-    /// turn (Baldesar Rossellini: `Stat::SeatCostOffOncePerTurn`),
-    /// announced with it.
+    /// Ready vampire applying
+    /// `Stat::SeatCostOffOncePerTurn`, announced with play.
     pub reducer: Option<MinionId>,
-    /// The vampire whose text buys +1 master phase action for 1 pool with
-    /// this out-of-turn master (Synesios: `Stat::PoolForNextMasterAction`),
-    /// announced with it.
+    /// Vampire buying +1 MPA via `Stat::PoolForNextMasterAction` on OOT master.
     pub action_buyer: Option<MinionId>,
-    /// Played as a prince by burning a card for it (Will of the Council):
-    /// the requirement met for this play, to its resolution.
+    /// Played as a prince by burning a card; holds until resolution.
     pub as_prince: bool,
-    /// The in-play political action named by `Terms::NamedReferendum`.
     pub named_ability: Option<(AbilitySource, u8)>,
-    /// The vampire locked to pay the location's pool cost with its blood
-    /// instead (Zelios: `Stat::LockPaysLocationPoolWithBlood`), announced
-    /// with it.
+    /// Vampire locked for `Stat::LockPaysLocationPoolWithBlood`,
+    /// announced with play.
     pub blood_locker: Option<MinionId>,
-    /// Where this play's requirements met once start in its vampire's
-    /// `Minion::met_once` (Vidal Jarbeaux: `Engine::spend_once_keys`), and
-    /// that vampire while its player chooses which alternative of the next
-    /// one it meets.
+    /// Start index in `Minion::met_once` for this
+    /// play, plus vampire choosing alternative.
     pub met_from: Option<u16>,
     pub meeting: Option<MinionId>,
-    /// Its player choosing which card pays the Discipline its vampire lacks
-    /// (`Engine::grant_payers`: two Infernal Familiars, a Familiar and an
-    /// Amulet of Temporal Perception, Phagian).
+    /// Player choosing which card pays a lacking Discipline (`grant_payers`).
     pub paying: bool,
-    /// Its player choosing whether its vampire pays for a title it meets
-    /// otherwise (Matteus; `Engine::title_grant`).
+    /// Player choosing whether to pay for a title grant (`title_grant`).
     pub titling: bool,
-    /// The clan chosen as the card is played (`Terms::ChooseYoungerClan`).
     pub clan: Option<&'static str>,
-    /// The frenzy toll paid in pool, its player's choice (Lord Aaron Wesley
-    /// Wilkshire: `Stat::FrenzyPlayedOnToll`).
+    /// Player chose to pay frenzy toll in pool (`Stat::FrenzyPlayedOnToll`).
     pub toll_in_pool: bool,
-    /// Blood the card's cost is increased by, the Discipline its vampire
-    /// lacks lent so (Phagian; `GrantPayer::Printed`).
+    /// Blood cost surcharge for a lent Discipline (`GrantPayer::Printed`).
     pub grant_surcharge: u8,
-    /// Half its printed cost, rounded down, before its reductions (Kiss of
-    /// Lachesis [TEM] from its player's ash heap; rules-qa 36.5, 41.13).
+    /// Half printed cost rounded down, before
+    /// reductions (rules-qa 36.5, 41.13).
     pub half_cost: bool,
 }
 

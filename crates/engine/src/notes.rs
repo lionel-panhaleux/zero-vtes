@@ -1,8 +1,6 @@
-//! What happened, in order, for a narrator (`Engine::notes`): the
-//! engine's own notes (actions, plays, reveals, looks, combats) and, at
-//! each of them and at each cause's bounds, the table as it then stood
-//! (`Ledger`) with what changed it (`Cause`). A narrator diffs two
-//! ledgers in a row; nothing reads the notes inside the engine.
+//! Ordered game history (`Engine::notes`) of events and table
+//! checkpoints (`Ledger`) with their `Cause`; nothing inside the engine
+//! reads the notes.
 
 use crate::actions::{ActionCtx, ActionNote, ActionState};
 use crate::cards::AbilitySource;
@@ -21,61 +19,46 @@ pub enum Note {
     Reveal(Reveal),
     Play(PlayNote),
     Look(Look),
-    /// Another minion now acting in the action under way (Mask of a
-    /// Thousand Faces): its end is theirs.
+    /// Another minion took over the current action; its end is theirs.
     Acting {
         seat: SeatId,
         minion: MinionId,
     },
-    /// The table after the changes since the ledger before, made by
-    /// `cause` (`None`: by the rules, unscoped).
+    /// Table snapshot after changes since the last ledger (`None`: unscoped).
     Ledger {
         ledger: Box<Ledger>,
         cause: Option<Cause>,
     },
 }
 
-/// What changed the table: a cost paid or an effect, by its source.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Cause {
     Cost(Source),
     Effect(Source),
 }
 
-/// Where a cost or an effect comes from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Source {
-    /// A card played, its copy (from the hand, or by another card).
     Played { card: u16, copy: CopyId },
-    /// A card in play.
     Card(CardId),
-    /// A minion: its action, its printed ability, the damage it inflicts.
     Minion(MinionId),
-    /// The game's rules (a hunt, the oust's reward, a transfer, a
-    /// diablerie, blood above capacity).
     Rule(Rule),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Rule {
-    /// Combat damage: a pair of strikes resolving (`CombatNote::Strikes`
-    /// before it).
+    /// Pair of strikes resolving (`CombatNote::Strikes` precedes it).
     Strikes,
     Transfer,
-    /// An oust: the predator's 6 pool, the ousted Methuselah's pool gone.
     Oust,
-    /// The Edge burned for its pool.
     Edge,
-    /// A contested card or title paid for.
     Contest,
-    /// A disease counter's blood, as its vampire unlocks (Vampiric
-    /// Disease).
+    /// Disease counter's blood burn on unlock.
     Disease,
     Diablerie,
     Capacity,
-    /// Pool burned for votes (Business Pressure's round).
+    /// Pool burned for votes.
     Vote,
-    /// A Methuselah withdrawing from the game, their cards removed.
     Withdrawal,
 }
 
@@ -89,7 +72,6 @@ impl From<AbilitySource> for Source {
 }
 
 impl crate::cards::PlayCtx {
-    /// The card played, as a cause's source.
     pub(crate) fn source(&self) -> Source {
         Source::Played {
             card: self.card,
@@ -99,8 +81,6 @@ impl crate::cards::PlayCtx {
 }
 
 impl ActionCtx {
-    /// What the action is of: its card, the card or vampire granting it,
-    /// or its acting minion.
     pub(crate) fn cause_source(&self) -> Source {
         match (&self.card, self.source) {
             (Some(p), _) => Source::Played {
@@ -113,45 +93,34 @@ impl ActionCtx {
     }
 }
 
-/// The table, as far as a narrator tells it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Ledger {
-    /// Game turn and active seat.
     pub turn: (u32, SeatId),
-    /// The turn order reversed (Reversal of Fortunes).
     pub turns_reversed: bool,
     pub phase: Phase,
-    /// The active seat's transfers left, in its influence phase.
     pub transfers: Option<u8>,
     pub pools: Vec<i32>,
     pub ousted: Vec<bool>,
-    /// Per seat: a withdrawal announced and not broken, and withdrawn.
+    /// Per seat: (announced and unbroken, already withdrawn).
     pub withdrawal: Vec<(bool, bool)>,
     pub edge: Option<SeatId>,
-    /// Per minion id.
     pub minions: Vec<MinionLedger>,
-    /// Per card id, in play (an ally is its minion).
+    /// Per card id in play (excludes allies, tracked as minions).
     pub cards: Vec<Option<CardLedger>>,
-    /// Each uncontrolled vampire: its seat, copy and counters.
+    /// Uncontrolled vampires: (seat, copy, counters).
     pub slots: Vec<(SeatId, CopyId, u8)>,
-    /// The banished ones (face up to every seat), by copy.
     pub banished: Vec<CopyId>,
-    /// Per seat, the seats that see its hand (a bit each: its own, an
-    /// open hand's viewers).
+    /// Bitmask per seat of seats that can see its hand.
     pub hands_seen: Vec<u8>,
-    /// Every copy and where it is.
     pub census: Vec<(CopyId, u16, Place)>,
     pub referendum: Option<RefLedger>,
-    /// The action under way's referendum passed, once it is over (a
-    /// political action's).
+    /// Referendum outcome once political action voting ends.
     pub passed: Option<bool>,
-    /// The minion attempting to block the action under way.
     pub attempting: Option<MinionId>,
-    /// The minion attempting to block or that blocked it.
+    /// Current or resolved blocker.
     pub blocker: Option<MinionId>,
 }
 
-/// A minion, as a narrator tells it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct MinionLedger {
     pub present: bool,
@@ -164,7 +133,6 @@ pub struct MinionLedger {
     pub controller: SeatId,
 }
 
-/// A card in play: on which minion, under whom.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct CardLedger {
     pub card: u16,
@@ -175,18 +143,16 @@ pub struct CardLedger {
     pub controller: SeatId,
 }
 
-/// A referendum under way.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RefLedger {
     pub kind: RefKind,
-    /// For and against, so far.
+    /// `(for, against)`.
     pub votes: (u32, u32),
     pub forced_fail: bool,
     pub canceled: bool,
 }
 
 impl Engine {
-    /// The table now (`Ledger`).
     pub fn table(&self) -> Ledger {
         let st = &self.state;
         // A handler running parks the flow as the game's end: the phase
@@ -304,7 +270,6 @@ impl Engine {
         }
     }
 
-    /// `n` noted, after the table as it stood.
     pub(crate) fn push_note(&mut self, n: Note) {
         if self.notes.is_some() {
             self.checkpoint();
@@ -312,7 +277,6 @@ impl Engine {
         }
     }
 
-    /// The table noted, if it changed since the last ledger noted.
     pub(crate) fn checkpoint(&mut self) {
         if self.notes.is_none() {
             return;
@@ -329,7 +293,6 @@ impl Engine {
         }
     }
 
-    /// `f` run with the table's changes noted as made by `cause`.
     pub(crate) fn caused<T>(&mut self, cause: Cause, f: impl FnOnce(&mut Self) -> T) -> T {
         if self.notes.is_none() {
             return f(self);
@@ -340,8 +303,7 @@ impl Engine {
         out
     }
 
-    /// `f` run as the cost of what is under way (the source of the
-    /// effect noted).
+    /// Run `f` as a cost of the current cause.
     pub(crate) fn paying<T>(&mut self, f: impl FnOnce(&mut Self) -> T) -> T {
         match self.cause {
             Some(Cause::Effect(s) | Cause::Cost(s)) => self.caused(Cause::Cost(s), f),
@@ -349,9 +311,8 @@ impl Engine {
         }
     }
 
-    /// The changes from here noted as made by `cause`, until `end_cause`
-    /// with what this returns (a stretch with no early return; `caused`
-    /// otherwise).
+    /// Start cause span until `end_cause`; must not early-return (use
+    /// `caused`).
     pub(crate) fn begin_cause(&mut self, cause: Cause) -> Option<Cause> {
         if self.notes.is_none() {
             return self.cause;
@@ -370,9 +331,8 @@ impl Engine {
         self.cause = outer;
     }
 
-    /// The interrupts queued under the cause now (none included), kept
-    /// with it as a cause's bounds pass: their answers are its too
-    /// (`interrupt_cause`).
+    /// Record current cause on newly queued interrupts so their handlers
+    /// inherit it (`interrupt_cause`).
     fn tag_interrupts(&mut self) {
         let queued = &self.interrupts;
         self.interrupt_causes.retain(|(i, _)| queued.contains(i));
@@ -383,8 +343,7 @@ impl Engine {
         }
     }
 
-    /// The changes from here noted as the front interrupt's (what it was
-    /// queued under; `outer` if it was not seen queued).
+    /// Set cause to the front interrupt's queued cause (or `outer`).
     pub(crate) fn cause_front(&mut self, outer: Option<Cause>) {
         if self.notes.is_some() {
             self.checkpoint();
@@ -393,7 +352,6 @@ impl Engine {
         }
     }
 
-    /// What the front interrupt was queued under, if seen queued.
     pub(crate) fn interrupt_cause(&self) -> Option<Option<Cause>> {
         let front = self.interrupts.first()?;
         self.interrupt_causes
@@ -402,8 +360,6 @@ impl Engine {
             .map(|&(_, c)| c)
     }
 
-    /// The notes so far, drained, the table noted last (`None`: not
-    /// noting).
     pub fn take_notes(&mut self) -> Option<Vec<Note>> {
         self.checkpoint();
         self.notes_drained += 1;

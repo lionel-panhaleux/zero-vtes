@@ -1,2492 +1,1678 @@
-//! Play, target, host, rider, and printed requirement vocabulary
-//! (`Requirement`).
+//! Play, target, host, rider, and printed requirement vocabulary.
 
 use super::{AshPick, CardFilter, CostSource, Holding, LibraryOf, Recipient, TitleClass};
 use crate::crypt::{Sect, Title};
 use crate::library::CardType;
 
-/// Legality predicates, the closed vocabulary, evaluated over the state and
-/// context; a target predicate reads the candidate target.
+/// Legality predicates evaluated over state and context; target predicates read
+/// the candidate target.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "snapshot", derive(serde::Serialize))]
 #[cfg_attr(feature = "export", derive(schemars::JsonSchema))]
 pub enum Requirement {
-    /// On a rider: one copy per controller resolves it each turn (Army of
-    /// Rats).
+    /// Rider: one copy per controller resolves it each turn.
     OneCopyPerTurn,
-    /// The acting minion, allies included, is not of this clan.
     ActorNotClan(&'static str),
-    /// The actor is not Black Hand (Mateusz Kazimirski).
     ActorNotBlackHand,
-    /// The Methuselah the action is at controls a ready ally (Preston
-    /// Varrick).
+    /// Action's target Methuselah controls a ready ally.
     TargetSeatControlsReadyAlly,
-    /// The Methuselah the action is at controls a ready minion (Fairuza).
+    /// Action's target Methuselah controls a ready minion.
     TargetSeatControlsReadyMinion,
-    /// The Methuselah the action is at controls no ready vampire above this
-    /// capacity (Zubeida).
+    /// Action's target Methuselah controls no ready vampire above n capacity.
     TargetSeatNoReadyCapacityAbove(u8),
-    /// The printed vampire is in torpor (Lin Jun).
+    /// Printed: printing vampire is in torpor.
     SourceInTorpor,
-    /// The modified minion is controlled by the printed vampire's
-    /// Methuselah's predator (Lin Jun).
+    /// Printed: modified minion is controlled by source's predator.
     ActorOfSourcesPredator,
-    /// Printed: the modified minion is controlled by the printed vampire's
-    /// Methuselah's prey or predator (Barth).
+    /// Printed: modified minion is controlled by source's prey or predator.
     ActorOfSourcesPreyOrPredator,
-    /// Printed: the modified minion is a vampire of capacity n or less
-    /// (Barth).
+    /// Printed: modified vampire has capacity n or less.
     ActorCapacityAtMost(u8),
-    /// Printed: the opponent holds a title of one of these classes (Ellison
-    /// Humboldt: princes).
+    /// Printed: opponent holds an effective title in these classes.
     OpponentTitleIn(&'static [TitleClass]),
-    /// The modified minion has this Discipline (Lin Jun).
+    /// Modified minion has this Discipline.
     ActorHasDiscipline(&'static str),
-    /// The actor is a vampire who can commit diablerie (Cloak of Blood,
-    /// Amaranth).
     ActorCanDiablerize,
-    /// The actor's initial strike of the round its [VIC] named (Liquefy the
-    /// Mortal Coil).
+    /// Actor's initial strike this round declared diablerie.
     DiablerieStrikeRound,
-    /// The minion opposing the actor is younger (Liquefy the Mortal Coil).
     CombatOpponentYounger,
-    /// The actor is a crypt vampire, unique, no created one (Unleash the
-    /// Hounds [VIS]).
+    /// Actor is a unique crypt vampire, not a created one.
     ActorCryptVampire,
-    /// The actor just diablerized a vampire of capacity n or more (Blade
-    /// Clot).
     DiablerizedCapacityAtLeast(u8),
-    /// After a diablerie: the victim's capacity was more than twice the
-    /// diablerist's (Subdued by the Blood; LSJ 20090415: before it).
+    /// Post-diablerie: victim's capacity exceeded
+    /// twice diablerist's before it (LSJ 20090415).
     DiablerizedAboveTwiceDiablerist,
-    /// The actor is a base vampire, unmerged (Epiphany).
     ActorUnmergedBase,
-    /// The action targets a minion of this clan its player controls (Joseph
-    /// Pander).
+    /// Action targets a controlled minion of this clan.
     DirectedAtOwnClan(&'static str),
-    /// An ally is acting (Final Loosening [for]).
     ActingIsAlly,
-    /// Its player controls another unlocked ready Anarch (Power of All).
     ControlsOtherUnlockedAnarch,
-    /// The actor's hand strike just inflicted damage (Shoulder Drop).
     HandStrikeInflicted,
-    /// Candidate: its action succeeded or fizzled this turn (Mustajib).
+    /// Candidate's action succeeded or fizzled this turn.
     TargetActedSuccessfully,
-    /// Uncontrolled target: no card of this name on it (Cadet).
+    /// Uncontrolled target has no card of this name on it.
     SlotWithout(&'static str),
-    /// The acting minion is Black Hand (Seraph's Second).
     ActingBlackHand,
-    /// The acting minion is not Black Hand (Truth in Ink).
     ActingNotBlackHand,
-    /// The acting minion is no Seraph (Seraph's Second).
     ActingNotSeraph,
-    /// The minion attempting to block is Black Hand (Census Taker).
     AttemptingBlackHand,
-    /// The ability's host is neither the acting minion nor the one
-    /// attempting to block ("any other", Census Taker).
+    /// Ability's host is neither acting nor attempting to block.
     HostNotInvolved,
-    /// The actor (in a target filter, the candidate) is Black Hand
-    /// (Recruitment Exercise, Shakar: the Hunt, Karif al Numair).
     ActorBlackHand,
-    /// Its player controls a ready Black Hand vampire (a master card's
-    /// "Requires a Black Hand vampire": Shakar: the Hunt).
     ControlsReadyBlackHand,
-    /// Its player controls a ready Seraph (Watchtower: Four Ride Forth).
     ControlsReadySeraph,
-    /// The minion attempting to block has at least this capacity (Kumpania).
     AttemptingCapacityAtLeast(u8),
-    /// The minion attempting to block is an ally or a vampire younger than
-    /// the acting one (Crocodile's Tongue).
     AttemptingAllyOrYounger,
-    /// The minion attempting to block is a vampire younger than the acting
-    /// one (Mélusine d'Anjou).
     AttemptingYoungerVampire,
-    /// The target vampire has at least this capacity (Golconda).
     TargetCapacityAtLeast(u8),
-    /// The target vampire has at most this capacity (Scourge of the
-    /// Enochians).
     TargetCapacityAtMost(u8),
-    /// The target is of the actor's clan (Grooming the Protégé).
     SameClanAsActor,
-    /// The actor and the target are both of the sect (My Kin Against the
-    /// World's Laibon).
     ActorAndTargetSect(Sect),
-    /// The user has a minion in the current combat (Mob Connections).
     OwnMinionInCombat,
-    /// Some minion attempts to block and needs intercept (WMRH Talk Radio).
     AnyAttemptNeedsIntercept,
-    /// The host was in the combat that just ended and its opponent is not
-    /// ready (Monster).
+    /// Host's opponent in the combat just ended is not ready.
     HostCombatOpponentNotReady,
-    /// As above, the opponent a vampire (Valerie Diaz).
+    /// Host's opposing vampire in the combat just ended is not ready.
     HostCombatOpposingVampireNotReady,
-    /// Normal damage from the opposing strike is pending on the actor's
-    /// side (Valerie Diaz, Opikun).
+    /// Normal damage from opposing strike is pending on actor's side.
     StrikeNormalDamagePending,
-    /// Normal damage from other sources than the opposing strike is pending
-    /// on the actor's side (Valerie Diaz).
+    /// Non-strike normal damage is pending on actor's side.
     EffectNormalDamagePending,
-    /// The actor is an ally whose card matches (Mobile HQ).
     ActorAllyCard(CardFilter),
-    /// The target minion is an ally whose card matches.
     TargetAllyCard(CardFilter),
-    /// The action card played would target the player or theirs (Esprit de
-    /// Corps; rules-qa 38.6, 77.12).
+    /// Played action card would target you or yours (rules-qa 38.6, 77.12).
     PlayedActionCardTargetsYou,
-    /// The card played is an action card at a minion or card of the user's
-    /// with this label (Mobile HQ).
+    /// Played action card targets your minion or card with this label.
     PlayedActionCardAtYour(crate::library::Label),
-    /// The host used at least n Disciplines to play cards during the action
-    /// (Dabbler).
+    /// Host used at least n Disciplines playing cards this action.
     HostUsedDisciplines(u8),
-    /// The action's card, or granting card, requires this clan, or the
-    /// action requires this Discipline (`ActionCtx::requires_discipline`)
-    /// (Cappadocian Crypt); an empty Discipline: the clan alone (Keegan).
+    /// Action or granting card requires this clan
+    /// or Discipline; empty checks clan alone.
     ActionRequiresClanOrDiscipline(&'static str, &'static str),
-    /// The action requires this Discipline (`ActionCtx::requires_discipline`;
-    /// Amenophobis: "any successful action requiring Serpentis"), printed
-    /// too (Allonzo Montoya's stealth).
+    /// Action requires this Discipline
+    /// (`ActionCtx::requires_discipline`), printed too.
     ActionRequiresDiscipline(&'static str),
-    /// The Methuselah the action is directed at has the Edge (Amenophobis).
+    /// Action's target Methuselah has the Edge.
     TargetSeatHasEdge,
-    /// The target has this Discipline (Powerbase: Munich).
     TargetDiscipline(&'static str),
-    /// The player controls no vampire of this name, and has one in their
-    /// crypt (The Mithraeum, London).
+    /// Player controls no vampire of this name and has one in crypt.
     NoVampireNamedButInCrypt(&'static str),
-    /// The target is /Mithras/ or a Mithraic Mysteries member.
+    /// Target is a Mithraic Mysteries member or its founder.
     TargetMithraic,
-    /// The target is not a vampire of this name (Mithraic Cultist).
     TargetNotNamed(&'static str),
-    /// The target is Anarch.
     TargetAnarch,
-    /// The directed action targets a ready vampire of this clan the player
-    /// controls (Yoruba Shrine).
+    /// Directed action targets your ready vampire of this clan.
     DirectedAtYourReadyClan(&'static str),
-    /// The directed action targets a vampire of this sect the player
-    /// controls, not the actor (Familial Bond: another Laibon).
+    /// Directed action targets another vampire of this sect you control.
     DirectedAtYourOtherOfSect(Sect),
-    /// Printed: the directed action targets a vampire of this clan the
-    /// vampire's controller controls, in torpor too (Delizbieta of the Dark
-    /// Eyes).
+    /// Printed: directed action targets your
+    /// vampire of this clan, in torpor too.
     DirectedAtYourClan(&'static str),
-    /// Printed: the directed action targets a minion the vampire's
-    /// controller controls other than the vampire, any one target, in torpor
-    /// too (Talley; RTR 20080808).
+    /// Printed: directed action targets another
+    /// controlled minion, in torpor too (RTR 20080808).
     DirectedAtYourOtherMinion,
-    /// The referendum's terms chose a ready vampire of this clan the player
-    /// controls (Yoruba Shrine).
+    /// Referendum terms chose your ready vampire of this clan.
     TermsChoseYourReadyClan(&'static str),
-    /// A plain equip from hand, the acting minion not yet unlocked this way
-    /// this turn (British Museum).
+    /// Plain equip from hand, actor not yet unlocked this way this turn.
     PlainEquipFromHandOncePerTurn,
-    /// The player's own action card costs blood (The Line: by a vampire),
-    /// or blood or pool (The Shard), or is an equip (Ravnos Cache).
+    /// Player's own action card matches `CostSource`.
     OwnActionCardCosts(CostSource),
-    /// The action under way is the player's, from an action card not put in
-    /// play: bound for their ash heap (Epikasta Rigatos).
+    /// Player's action card is not put in play (bound for ash heap).
     OwnActionCardToAsh,
-    /// On an ability: fewer than n of the controller's copies used it this
-    /// phase (Split the Veil).
+    /// Ability: fewer than n of controller's copies used it this phase.
     FewerCopiesUsedThisPhase(u8),
-    /// No action other than a mandatory one has been performed this turn
-    /// (Khabar: Glory).
+    /// No non-mandatory action has been performed this turn.
     NoOptionalActionThisTurn,
-    /// An ally is in some Methuselah's ash heap (Psychophagia: ANK
-    /// 20200420-3).
+    /// An ally is in some Methuselah's ash heap (ANK 20200420-3).
     AllyInAnyAsh,
-    /// A minion card (a vampire or imbued crypt card, an ally card) is in
-    /// some Methuselah's ash heap (Khazar's Diary; ANK 20200420-3).
+    /// A vampire, imbued, or ally card is in some ash heap (ANK 20200420-3).
     MinionInAnyAsh,
-    /// At least n copies of this card's name are in play, anyone's (Spell
-    /// of Life; LSJ 20090428).
+    /// At least n copies of this card's name in play, anyone's (LSJ 20090428).
     CopiesInPlayAtLeast(u8),
-    /// The player's ash heap holds an ally matching one of these (Hel-Blá).
+    /// Player's ash heap holds an ally matching one of these filters.
     AshHasAlly(&'static [CardFilter]),
-    /// On an unlock-phase rider: the active Methuselah controls a vampire
-    /// not of this sect, read as it resolves (Judgment: Camarilla
-    /// Segregation; ANK 20181016).
+    /// Unlock rider: active seat controls a
+    /// non-Sect vampire, read live (ANK 20181016).
     ActiveControlsNonSect(Sect),
-    /// The target minion is not of this sect.
     TargetSectNot(Sect),
-    /// The target is of this sect (Praetorian Backer).
     TargetSect(Sect),
-    /// Minion target: a Red List minion (Big Game).
     TargetRedList,
-    /// The target minion is not Black Hand (Shakar).
     TargetNotBlackHand,
-    /// The actor's strike this round is with a gun it bears on which no
-    /// ammo card was used this combat (Caseless Rounds; LSJ 20020425).
+    /// Actor's strike uses a gun with no ammo
+    /// played on it this combat (LSJ 20020425).
     StrikingWithUnloadedGun,
-    /// The combatant using it strikes this round with the gun this card is
-    /// on, no ammo used on it this combat (Magazine).
+    /// Combatant strikes with this card's gun, no ammo used on it this combat.
     StrikingWithItsGun,
-    /// The Methuselah a Hold goes to controls no copy of it ("only 1") and
-    /// has a card of the type it takes in their ash heap (D14, rules-qa
-    /// 60.17).
+    /// Recipient controls no copy and has a matching card in ash heap
+    /// (D14, rules-qa 60.17).
     HoldRecipient(Recipient),
-    /// Its controller's hand holds a copy of the card on this one (the
-    /// Holds' discard).
+    /// Controller's hand holds a copy of the card stored on this card.
     HandHasStoredCopy,
-    /// The target minion is Black Hand (Black Hand Ritual).
     TargetBlackHand,
-    /// The target vampire has not merged (Gift of Experience).
     TargetUnmerged,
-    /// The opposing minion lacks this Discipline, read live (Waxen
-    /// Poetica: "not usable against a vampire with Celerity").
+    /// Opposing minion lacks this Discipline, read live.
     OpponentLacksDiscipline(&'static str),
-    /// Minion target: not a Red List minion.
     TargetNotRedList,
-    /// Minion target: not the action's blocker (The Status Perfectus).
     TargetNotBlocker,
-    /// The target's controller is the action's target, its directed
-    /// Methuselahs, or for an undirected one the actor's predator or prey
-    /// (No Confidence).
+    /// Target's controller is action's target,
+    /// or actor's predator/prey if undirected.
     TargetAtActionsEnd,
-    /// The vampire cast votes in the latest referendum, since the player's
-    /// last turn (Tribunal Judgment).
+    /// Vampire cast votes in the latest referendum since player's last turn.
     TargetCastVotes,
-    /// Minion target: not the action's acting minion (Kateline Nadasdy's
-    /// "non-acting vampire").
     TargetNotActing,
-    /// Minion target: not the minion attempting to block (Palavra Sagrada).
     TargetNotAttempting,
-    /// The action's blocker is an Anarch the player controls (The Status
-    /// Perfectus).
     BlockerOwnAnarch,
-    /// The action's blocker is a minion the player controls (Bar Último
-    /// Trago).
     BlockerYours,
-    /// The blocker is the player's, and the combat just ended was between
-    /// it and the acting minion (Fast Reaction: not after the combat it
-    /// queued).
+    /// Your blocker just finished combat with acting minion
+    /// (not a queued combat).
     BlockerOwn,
-    /// The opposing vampire's pending damage, as it stands, sends it to
-    /// torpor (Decapitate [POT]).
+    /// Opposing vampire's pending damage sends it to torpor.
     OpponentGoingToTorpor,
-    /// The actor's own pending damage, as it stands, sends it to torpor
-    /// (Undead Persistence [for]).
+    /// Actor's own pending damage sends it to torpor.
     ActorGoingToTorpor,
-    /// The actor is not being burned or going to torpor by the damage
-    /// pending on it (Decapitate [POT]).
+    /// Actor is not burning or going to torpor from pending damage.
     ActorNotGoingDown,
-    /// The actor is not the blocker (Fast Reaction: "other than this
-    /// vampire").
     ActorNotBlocker,
-    /// The combat just ended was the blocker's with the acting minion, the
-    /// blocker still ready (Hidden Lurker; LSJ 20100604-1).
+    /// Blocker is still ready after its combat
+    /// with acting minion (LSJ 20100604-1).
     BlockerReadyAfterItsCombat,
-    /// Target minion is controlled by the player.
     Controlled,
-    /// Target minion has at least this much blood.
     BloodAtLeast(u8),
-    /// Target seat is not the acting minion's controller (bleed redirects).
     NotActingController,
-    /// Target seat is not the player.
     NotSelf,
-    /// Target seat is not the player's prey: a bleed at the prey is the
-    /// plain bleed already offered (Julia Prima's "any Methuselah").
+    /// Target seat is not player's prey (bleeding prey uses plain bleed).
     NotPrey,
-    /// The card being played (as-played context) is a master card.
     PlayedCardIsMaster,
-    /// The card being played was played by another Methuselah.
     PlayedByOtherSeat,
-    /// Playable only on another Methuselah's turn (out-of-turn masters).
     NotOwnTurn,
-    /// The current action is directed at the player.
     DirectedAtYou,
-    /// The acting minion's controller is not the player's predator (Two
-    /// Wrongs).
     ActingNotYourPredator,
-    /// The current action is a bleed.
     IsBleed,
-    /// The current action is a bleed against the acting Methuselah's prey
-    /// (Enkil Cog): read live, a redirected bleed is not (rules-qa 50.3);
-    /// a prey this bleed ousted still is (rules-qa 61.2).
+    /// Bleed against acting seat's prey, live; redirected is not
+    /// (rules-qa 50.3), ousting prey still is (rules-qa 61.2).
     BleedAgainstPrey,
-    /// The current bleed resolved for 1 pool or more (Ilonka; rulebook
-    /// "Bleed").
+    /// Bleed resolved for 1 pool or more (rulebook "Bleed").
     BleedSuccessful,
-    /// The current bleed amount is at least this.
     BleedAmountAtLeast(u8),
-    /// Blocks have been declined by all Methuselahs (state C).
     BlocksDeclined,
-    /// Blocks were declined, the action unblocked since: from then until
-    /// after its resolution (Ophidian Gaze [PRE][SER]: Voter Captivation,
-    /// Freak Drive; ANK 20180909).
+    /// Blocks declined and action unblocked,
+    /// until after resolution (ANK 20180909).
     AfterBlocksDeclined,
-    /// Stealth is needed: a block attempt is pending with intercept at
-    /// least equal to stealth (rules-qa 3.2). Waived by `waives_needed`.
+    /// Block attempt pending with intercept >= stealth; waived by
+    /// `waives_needed` (rules-qa 3.2).
     StealthNeeded,
-    /// Intercept is needed: the actor is the attempting minion and stealth
-    /// exceeds its intercept (rules-qa 3.2).
+    /// Actor is attempting to block with stealth > intercept (rules-qa 3.2).
     InterceptNeeded,
-    /// The actor minion is locked (wakes: "only usable by a locked vampire").
     LockedActor,
-    /// The host of this card in play is below its capacity.
     HostBelowCapacity,
     /// Target vampire has not gained blood from a hunting ground this turn.
     NotHuntingGroundFed,
-    /// The player controls a ready vampire with a title of these classes
-    /// (Papillon).
     ControlsReadyTitled(&'static [TitleClass]),
-    /// The player controls a ready vampire of these sects (Carfax Abbey).
     ControlsReadySect(&'static [Sect]),
-    /// The player controls at least n ready vampires of this sect (Communal
-    /// Haven: Cathedral's "between any two").
     ControlsReadyOfSect(Sect, u8),
-    /// The host's controller has at least n pool.
     HostControllerPoolAtLeast(u8),
-    /// The host of the card in play is locked.
     HostLocked,
-    /// The host of the card in play has at least this much blood.
     HostBloodAtLeast(u8),
-    /// The host holds at least n unlocked cards of this kind (Aye: "lock
-    /// three of his Aye").
     HostHoldsUnlocked(Holding, u8),
-    /// The host ally, its own card, is below its starting life (The Vozhd
-    /// of Juiz de Fora).
+    /// Host ally (its own card) is below starting life.
     HostBelowStartingLife,
-    /// The host has at most this much blood or life (Double Deuce).
+    /// Host has at most n blood or life.
     HostBloodAtMost(u8),
-    /// The host of the card in play is in torpor (Fame's unlock rider;
-    /// a host that left play with its Methuselah does not qualify).
+    /// Host is in torpor (excludes hosts that left play with an ousted player).
     HostInTorpor,
-    /// The host took no hunt action this turn (César Holfield).
+    /// Host took no hunt action this turn.
     HostDidNotHunt,
-    /// Its host announced no action this turn (Tori Longwood).
     HostAnnouncedNoAction,
-    /// Card predicate: the vampire it is on is out of play (Descent into
-    /// Darkness: never an ally, LSJ 20060124).
+    /// Vampire this card is on is out of play, never an ally (LSJ 20060124).
     HostOutOfPlay,
-    /// Engine-checked at a successful bleed's printed riders: the bled
-    /// Methuselah controls a ready titled vampire (Lubomira Hradok).
+    /// Printed rider at successful bleed: bled
+    /// seat controls a ready titled vampire.
     BledControlsReadyTitled,
-    /// The host's controller is the active Methuselah (Fear of Mekhet's
-    /// "this vampire's unlock phase").
     HostControllerActive,
-    /// The card's controller is the active Methuselah, wherever it moved
-    /// (Houngan's "during your unlock phase").
+    /// Card's controller is active, wherever the card moved.
     CardControllerActive,
-    /// The host's controller put no Gehenna card in play this discard phase
-    /// (Afifa, The Herald; `Seat::gehenna_put`).
+    /// Host's controller put no Gehenna card in play this discard phase.
     HostControllerPutNoGehenna,
-    /// The host's controller holds the Edge (Lucina's unlock rider; an
-    /// ability's own `HasEdge` reads its user's).
+    /// Host's controller holds the Edge
+    /// (an ability's `HasEdge` reads its user's).
     HostControllerHasEdge,
-    /// The player has a master phase action left (Tension in the Ranks).
     MasterPhaseActionLeft,
-    /// The player holds at least n cards matching the filter.
     HandHas(CardFilter, u8),
-    /// The actor is a vampire, not an ally.
     ActorVampire,
-    /// The actor has a Discipline at superior to choose (Field Training:
-    /// ANK 20180731-2).
+    /// Actor has at least one Discipline at superior (ANK 20180731-2).
     ActorHasSuperior,
-    /// The actor is an imbued (a power: rulebook "Appendix: Imbued Rules"
-    /// 3).
+    /// Actor is an imbued (rulebook "Appendix: Imbued Rules" 3).
     ActorImbued,
-    /// This card in play carries at least n counters (a rider with
-    /// nothing to pay is not pending: Smiling Jack at 0 counters).
+    /// Card in play has >= n counters (prevents pending rider at 0 counters).
     CountersAtLeast(u8),
-    /// This card's counters equal or exceed its host's blood, read live
-    /// (Temptation; 0 against 0 too, LSJ 20010828-2).
+    /// Card's counters >= host's blood live, 0
+    /// against 0 included (LSJ 20010828-2).
     CountersAtLeastHostBlood,
-    /// This card has n counters, the one its pending bleed gain adds
-    /// included (Forward Momentum, `ActionCtx::momentum`).
+    /// Card's counters including pending bleed
+    /// gain (`ActionCtx::momentum`) >= n.
     CountersWithBleedGainAtLeast(u8),
-    /// This card has at most n counters (Powerbase: Madrid: "if this card
-    /// has 3 or fewer counters").
     CountersAtMost(u8),
-    /// Printed condition: its controller controls another ready vampire of
-    /// these titles (Damian, Katarina Kornfeld; on a rider, Rosa Martínez).
+    /// Controller controls another ready vampire with one of these titles.
     ControlsReadyTitledOther(&'static [TitleClass]),
-    /// Printed: another ready vampire, any Methuselah's, holds one of these
-    /// titles (Anastasz di Zagreb).
+    /// Another ready vampire (anyone's) holds one of these titles.
     OtherReadyTitled(&'static [TitleClass]),
-    /// Printed: the vampire holds no card of this kind (Arriette Sylla: no
-    /// Orun).
+    /// Printed: vampire holds no card of this holding.
     SourceHoldsNone(Holding),
-    /// Printed condition: its controller's predator controls more ready
-    /// minions than they do (Khin Aye).
+    /// Printed: controller's predator controls more ready minions than they do.
     PredatorMoreReadyMinions,
-    /// Printed condition: its controller's prey has n pool or fewer
-    /// (Üresség).
+    /// Printed: controller's prey has n pool or fewer.
     PreyPoolAtMost(u8),
-    /// The source's controller's prey controls a vampire not of this sect,
-    /// in torpor too (Molly MacDonald: "a non-Camarilla vampire").
+    /// Source's controller's prey controls a non-Sect vampire, in torpor too.
     PreyControlsVampireNotOfSect(Sect),
-    /// The acting Methuselah's prey burned pool during this action
-    /// (Věnceslava).
+    /// Acting Methuselah's prey burned pool during this action.
     PreyBurnedPool,
-    /// The user controls at least n ready vampires following the path
-    /// (Privileged Position).
     ControlsReadyOnPath(&'static str, u8),
-    /// Printed condition: the action's target Methuselah controls a minion
-    /// of these clans (Osvaldo Kühnemann).
+    /// Printed: action's target Methuselah controls a minion of these clans.
     TargetSeatControlsClan(&'static [&'static str]),
-    /// The minion target follows the path (Terrifying Visage).
     TargetFollowsPath(&'static str),
-    /// The acting minion follows the path (Forward Momentum).
     ActingFollowsPath(&'static str),
-    /// No combat is queued in this action (advanced rules 4.9.3: one at a
-    /// time).
+    /// No combat queued in this action (advanced rules 4.9.3).
     NoQueuedCombat,
-    /// The acting minion is an ally or a vampire younger than the actor
-    /// (Confusion of the Eye [obf]).
     ActingAllyOrYounger,
-    /// The current action is a hunt, a card's included (Kalyani; LSJ
-    /// 20050720-2, rules-qa 72.1).
+    /// Current action is a hunt, card hunts included
+    /// (LSJ 20050720-2, rules-qa 72.1).
     IsHunt,
-    /// The current action is the rulebook hunt (Zöe; rules-qa 72.2).
+    /// Current action is the rulebook hunt (rules-qa 72.2).
     RulebookHunt,
-    /// Printed-modifier predicate: the action is a diablerie (Lisette
-    /// Vizquel).
+    /// Printed: current action is a diablerie.
     IsDiablerie,
-    /// The actor is not the acting minion (Yawp Court's Sabbat vampire).
     ActorNotActing,
-    /// The acting minion is the user's ally or a vampire younger than the
-    /// host (Abderrahim).
+    /// Acting minion is your ally or a vampire younger than the host.
     OwnActingAllyOrYounger,
-    /// The current action is a recruit or an employ (Frau Schädel).
     IsRecruitOrEmploy,
-    /// The current action employs a retainer (Rosa Hernández).
     IsEmploy,
-    /// An action to equip with a weapon card from hand (Adhiambo).
     IsEquipWeaponFromHand,
-    /// An action to equip from hand (not from another minion) with a card
-    /// meeting every filter (Forger's Hammer: a non-unique melee weapon).
+    /// Action equips from hand (not from another minion) matching every filter.
     EquipFromHand(&'static [CardFilter]),
-    /// An action to enter combat with a minion (Adhiambo).
     ActionEntersCombat,
-    /// An action whose card puts a vampire in play (João Bilé: The Embrace).
     ActionPutsVampireInPlay,
-    /// The opposing combatant is an ally (Entombment [obt], Carolina Vález).
     OpponentAlly,
-    /// The opposing minion is an ally not a mortal (Harry Reese).
     OpponentNonMortalAlly,
-    /// The player lacks the Edge ("unless you have the Edge").
     NoEdge,
-    /// The action's card, or granting card, has this path icon (Sakura).
+    /// Action or granting card has this path icon.
     ActionRequiresPath(&'static str),
-    /// The acting minion is an ally of these subtypes (Gifts From
-    /// Hereafter).
     ActingAllyOf(&'static [crate::library::Label]),
-    /// The acting minion holds no card of this kind (Pallid: no Aye).
     ActingHoldsNone(Holding),
-    /// The acting minion holds a card of this kind (Car Bomb: a vehicle).
     ActingHolds(Holding),
-    /// The minion target is an ally of these subtypes (Fiorella, Burial
-    /// Site Hunting Ground).
     TargetAllyOf(&'static [crate::library::Label]),
-    /// The minion target is neither a vampire nor an ally of these subtypes
-    /// (Heartrender); a retainer target is read by the card filter.
+    /// Minion target is neither a vampire nor an ally of these subtypes.
     TargetAllyNotOf(&'static [crate::library::Label]),
-    /// The minion target is another copy of the actor (Gravebound Drone).
+    /// Target is another controlled copy of the actor.
     TargetOtherCopyControlled,
-    /// The acting minion is a vampire younger than the actor, which is
-    /// about to enter combat with it as its blocker (Obedience).
+    /// Actor is blocking an acting vampire younger than it.
     BlockingYoungerActing,
-    /// The actor is about to enter combat with the acting minion, a
-    /// younger vampire: by the action's resolution, blocks declined, or in
-    /// the combat Psyche! queued (Obedience; rules-qa 55.7, 56.2, 88.10).
+    /// Actor faces combat with younger acting vampire at resolution or queued
+    /// combat (rules-qa 55.7, 56.2, 88.10).
     FoughtByYoungerActing,
-    /// The own minion in combat is another copy of the host (Gravebound
-    /// Drone's prevention).
+    /// Own minion in combat is another copy of the host.
     OwnCombatantOtherCopy,
-    /// The actor is an ally of one of these subtypes (Dance of the Dead).
     ActorAllyOf(&'static [crate::library::Label]),
-    /// The minion attempting to block is another ally of the user's of one
-    /// of these subtypes (Fiorella).
+    /// Minion attempting to block is another controlled ally of these subtypes.
     AttemptingAllyOf(&'static [crate::library::Label]),
-    /// The actor has chosen its strike, with no aim on it yet: one aim each
-    /// strike (Target Vitals; rules-qa 62.1).
+    /// Chosen strike has no aim yet: one aim per strike (rules-qa 62.1).
     NoAimYet,
-    /// This card in play is unlocked ("you can lock this card to …").
     CardUnlocked,
-    /// The player has the Edge ("if you have the Edge").
     HasEdge,
-    /// The player's hand is not empty.
     HandNotEmpty,
-    /// The user's crypt is not empty (Family Gathering, Wider View: RTR
-    /// 20000501, LSJ 20070411-2).
+    /// User's crypt is not empty (RTR 20000501, LSJ 20070411-2).
     CryptNotEmpty,
-    /// The target vampire is in torpor.
     TargetInTorpor,
-    /// The target imbued is incapacitated (Bond).
     TargetIncapacitated,
-    /// The target imbued holds n conviction cards or more (The Rose
-    /// Foundation).
     TargetConvictionAtLeast(u8),
-    /// The acting imbued holds n conviction cards or more (Expiate).
     ActorConvictionAtLeast(u8),
-    /// The target vampire has hostage counters.
     TargetHostage,
-    /// This card was not played before in this game.
     NotPlayedThisGame,
-    /// "A Methuselah can play only 1 <card> in a game" (Retribution): not
-    /// played by its player before, canceled included.
+    /// Not played by this seat before this game, canceled plays included.
     NotPlayedThisGameBySeat,
-    /// Not played this turn by anyone, a canceled play counting (Ashur
-    /// Tablets).
+    /// Not played this turn by anyone, canceled plays included.
     NotPlayedThisTurn,
-    /// n or more other Gehenna events in play, checked at play only (PIB
-    /// 20121031).
+    /// At least n other Gehenna events in play,
+    /// checked at play only (PIB 20121031).
     GehennaInPlay(u8),
-    /// At least n Gehenna cards other Methuselahs control in play
-    /// (Becoming of Ennoia; checked as played, PIB 20121031).
+    /// At least n Gehenna cards controlled by
+    /// others, checked at play (PIB 20121031).
     GehennaOfOthersInPlay(u8),
-    /// No Gehenna card in play (Claudio Severino's unlock-phase toll).
     NoGehennaInPlay,
-    /// Not while its player controls a copy (Raising the Portcullis; LSJ
-    /// 20100129).
+    /// Player controls no copy in play (LSJ 20100129).
     OnePerMethuselah,
-    /// The card being played has one of these labels and is played by the
-    /// minion opposing this card's bearer (Sword of the Archangel: grapple
-    /// or aim; Joumlon's Axe: grapple): engine-checked.
+    /// Card with one of these labels played by host's opponent; engine-checked.
     PlayedLabeledByOpponent(&'static [crate::library::Label]),
-    /// The card being played is played as a combat card by the minion
-    /// opposing the user (Asguresh): engine-checked.
+    /// Combat card played by actor's opponent; engine-checked.
     PlayedCombatByOpponent,
-    /// This weapon's strike resolution burned the opposing vampire this
-    /// combat (Sword of the Archangel): engine-checked.
+    /// This weapon's strike resolution burned
+    /// opponent this combat; engine-checked.
     WeaponBurnedOpponent,
-    /// The card being played is a frenzy card played on a vampire of the
-    /// clan the user controls (Meditative Grove): engine-checked.
+    /// Frenzy card played on a controlled vampire of this clan; engine-checked.
     PlayedFrenzyOnYour(&'static str),
-    /// The card being played is a frenzy card played on this card's host
-    /// (Aye; LSJ 20051113): engine-checked.
+    /// Frenzy card played on this card's host (LSJ 20051113); engine-checked.
     PlayedFrenzyOnHost,
-    /// The card being played is a frenzy card played on the actor
-    /// (Predator's Transformation [abo] reflex; LSJ 20051113): engine-checked.
+    /// Frenzy card played on the actor (LSJ 20051113); engine-checked.
     PlayedFrenzyOnActor,
-    /// The actor burned a minion, any Methuselah's, in this combat or by
-    /// this action, a diablerie's only before its blood hunt (Taking the
-    /// Skin: Minion, RTR 19991206).
+    /// Actor burned any minion in this combat or action, before diablerie blood
+    /// hunt (RTR 19991206).
     ActorBurnedMinion,
-    /// The actor burned a minion of its controller's prey, in this combat
-    /// or by this directed action (Predator's Transformation [ABO]; ANK
-    /// 20220507: a directed action that ends up burning an ally counts).
+    /// Actor burned prey's minion in this combat or directed action; allies
+    /// count (ANK 20220507).
     ActorBurnedPreyMinion,
-    /// The target is the minion this card is on (Haven Uncovered):
-    /// engine-checked.
+    /// Target is the minion this card is on; engine-checked.
     TargetIsHost,
-    /// The target vampire was chosen this turn by the ability's vampire
-    /// (Lucinde, Alastor G7): engine-checked.
+    /// Target chosen this turn by ability's vampire; engine-checked.
     TargetChosenByHostThisTurn,
-    /// The acting minion is the one this card is on (Haven Uncovered's
-    /// burn): engine-checked.
+    /// Acting minion is this card's host; engine-checked.
     ActorIsHost,
-    /// The acting minion is this card's chosen one (Priority Contract):
-    /// engine-checked.
+    /// Acting minion is this card's chosen one; engine-checked.
     ActorIsChosen,
-    /// The acting minion is among this card's chosen ones (Bloodlust):
-    /// engine-checked.
+    /// Acting minion is among this card's chosen ones; engine-checked.
     ActorAmongChosen,
-    /// The actor is older than this card's host (Dive into Madness):
-    /// engine-checked.
+    /// Actor is older than this card's host; engine-checked.
     ActorOlderThanHost,
-    /// The actor is older than the card's chosen vampire (Emissary).
     ActorOlderThanChosen,
-    /// The actor has not forced a vampire's cast yet this referendum
-    /// (Mustafa: once each Toreador, "during the polling step", D7).
+    /// Actor has not forced a vampire's cast this referendum (rules-digest D7).
     ActorNotForcedYet,
-    /// This card was not put in play this round of the combat ("not usable
-    /// the round it is put in play", Molotov Cocktail): engine-checked.
+    /// Card not put in play this combat round; engine-checked.
     NotPlacedThisRound,
-    /// Terms after the first: not the minion the first term chose (Public
-    /// Vilification's "other vampires").
+    /// Subsequent terms: not the minion chosen by the first term.
     NotFirstChosen,
-    /// The referendum is the one this card's own political action calls to
-    /// burn it (Tabriz Assembly's vote).
     ReferendumToBurnThisCard,
-    /// The target minion is controlled by the user's prey.
     ControlledByPrey,
-    /// The target card is controlled by the user's prey (Conquest of
-    /// Humanity).
     CardControlledByPrey,
-    /// The target card's controller controls more locations than the user
-    /// (Vritra).
+    /// Target card's controller controls more locations than user.
     CardControllerMoreLocations,
-    /// Card target: controlled by the player's predator or prey (Smash and
-    /// Grab [pot]: a location).
     CardControlledByPredatorOrPrey,
-    /// The user controls n ready vampires of the clan.
     ControlsReadyClan(&'static str, u8),
-    /// The user controls a ready vampire of the clan with blood (Chantry).
     OwnReadyClanWithBlood(&'static str),
-    /// The acting minion is a vampire.
     ActingVampire,
-    /// The acting minion is a monster (rulebook "Appendix: Imbued Rules" 4).
+    /// Acting minion is a monster (rulebook "Appendix: Imbued Rules" 4).
     ActingMonster,
-    /// The acting minion is an imbued.
     ActingImbued,
-    /// The host imbued holds n conviction cards or more.
     HostConvictionAtLeast(u8),
-    /// The host imbued is incapacitated.
     HostIncapacitated,
-    /// The host is a combatant of the combat under way (Abjure).
     HostInCombat,
-    /// A minion in play grants every incapacitated imbued its cheaper
-    /// recovery (Jennie "Cassie247" Orne's `Stat::GrantsImbuedRecovery`).
+    /// A minion in play grants cheaper recovery (`Stat::GrantsImbuedRecovery`).
     ImbuedRecoveryGranted,
-    /// The host may use a [REACTION] ability: ready, unlocked or woken, in
-    /// another Methuselah's action (advanced rules §1.5.1; LSJ 20070403).
+    /// Host is ready (unlocked or woken) in another's action
+    /// (advanced rules §1.5.1; LSJ 20070403).
     HostMayReact,
-    /// Target minion is a monster.
     TargetMonster,
-    /// The opposing combatant is a monster.
     OpponentMonster,
-    /// The opposing combatant is not infernal (Shame).
     OpponentNotInfernal,
-    /// The opposing combatant is no vampire of capacity above n (Shame).
     OpponentCapacityAtMost(u8),
-    /// The combat under way is between a monster and a mortal (Abjure).
     CombatMonsterVsMortal,
-    /// The combat under way is between two monsters (Maman Boumba).
     CombatBothMonsters,
-    /// The actor is a monster (Illuminate's granted action).
     ActorMonster,
-    /// The actor holds a card of this kind (Lupe's vehicle).
     ActorHolds(Holding),
-    /// The action's target minion is an imbued (Champion).
     ActionTargetsImbued,
-    /// The card being played targets the actor (React with Conviction).
     PlayedTargetsActor,
-    /// The card being played would take control of the actor (React with
-    /// Conviction).
     PlayedTakesControlOfActor,
-    /// "An imbued may burn only one <name> … each action": the host has
-    /// used no copy of this card's name this action (Second Sight).
+    /// Host has used no copy of this card's name this action.
     HostNameUnusedThisAction,
-    /// Printed: the action is not one to enter combat (Earl).
+    /// Printed: action is not one to enter combat.
     ActionNotEnteringCombat,
-    /// The combat under way comes from the action's success, not a block
-    /// (Erick "Shophet125" Franco).
+    /// Combat comes from action success, not a block.
     CombatFromSuccess,
-    /// The host's controller controls n ready imbued or more (Earl).
     HostControllerReadyImbuedAtLeast(u8),
-    /// A locked host may use a [REACTION] ability: ready, in another
-    /// Methuselah's action (Vigilance; LSJ 20070403).
+    /// Locked ready host may react in another's action (LSJ 20070403).
     HostMayReactLocked,
-    /// The acting minion is a vampire with capacity n or more (Monastery
-    /// of Shadows).
     ActingCapacityAtLeast(u8),
-    /// The acting minion is a vampire with capacity n or less (Victorine
-    /// Lafourcade).
     ActingCapacityAtMost(u8),
-    /// Another Methuselah's minion attempts to block and needs intercept
-    /// (KRCG News Radio's paid half).
+    /// Another Methuselah's minion attempts to block and needs intercept.
     OthersAttemptNeedsIntercept,
-    /// The acting minion is of the clan.
     ActingClan(&'static str),
-    /// The current action is undirected; in a printed modifier, the action
-    /// performed (Castellan).
+    /// Action is undirected (printed: action performed).
     ActionUndirected,
-    /// Not the first action announced in this minion phase (Channel 10).
     NotFirstActionOfPhase,
-    /// The user's ash heap holds a card requiring an Anarch, and their hand
-    /// a card (Garibaldi-Meucci Museum).
+    /// Ash heap holds an Anarch-requiring card and hand is non-empty.
     AnarchCardInAshAndHand,
-    /// The combat is between a vampire of the sect the user controls and
-    /// another of the sect (Garibaldi-Meucci Museum, Elysium: The Arboretum).
+    /// Combat between your Sect vampire and another of that sect.
     SectCombatWithYours(Sect),
-    /// Another Methuselah controls this card (a stealable location):
-    /// engine-checked.
+    /// Another Methuselah controls this card; engine-checked.
     OthersControlThisCard,
-    /// It is the turn of this card's controller (The Rack): engine-checked.
+    /// Active Methuselah is this card's controller; engine-checked.
     CardControllersTurn,
-    /// The target card is on a minion the user's prey controls (Anarch
-    /// Troublemaker).
     TargetOnPreyMinion,
-    /// The player has at least n pool (a granted action costing pool is not
-    /// declared unpayable).
+    /// Player has >= n pool (granted actions costing pool stay offered).
     PoolAtLeast(u8),
-    /// Combat: the round is at close range.
     RangeClose,
     RangeLong,
-    /// The actor is in combat with the acting minion (Chiram's Hold).
+    /// Actor is in combat with the acting minion.
     OpponentIsActing,
-    /// Damage was successfully inflicted on the actor this round of its
-    /// combat (Ecstatic Agony [AUS]).
+    /// Damage was inflicted on actor this round.
     ActorDamagedThisRound,
-    /// Combat: the first round.
     FirstRound,
     NotFirstRound,
-    /// Combat: a previous round, at long range as it ended (Seren
-    /// Sukardi).
+    /// Previous round ended at long range.
     PreviousRoundLong,
-    /// Combat: no damage was successfully inflicted on the actor in the
-    /// previous round (Seren Sukardi).
     ActorUndamagedLastRound,
-    /// Combat: both combatants are still ready, neither one removed from the
-    /// game as it ends (Telepathic Tracking [AUS], Psyche!; LSJ 20031008).
+    /// Both combatants ready and neither removed at combat end (LSJ 20031008).
     BothCombatantsReady,
-    /// Both combatants are vampires of this sect (Alfred Benezri: "combat
-    /// involving two other Sabbat vampires").
     BothCombatantsSect(Sect),
-    /// Both combatants are vampires other Methuselahs than the user control
-    /// (Sydnelson).
+    /// Both combatants are vampires controlled by other Methuselahs.
     BothCombatantsOthersVampires,
-    /// Combat: the end-of-round window, no press to continue standing, no
-    /// replacement yet (spec §4.9.1).
+    /// End-of-round window with no standing
+    /// continue press or replacement (spec §4.9.1).
     CombatWouldEnd,
-    /// The actor is ready (not being burned or going to torpor).
+    /// Actor is ready (not burning or going to torpor).
     ActorReady,
-    /// Damage is pending on the actor: no prevention without damage to
-    /// prevent (spec §4.5.1).
+    /// Damage pending on actor: no prevention without damage (spec §4.5.1).
     DamagePending,
-    /// Non-aggravated damage is pending on the actor (Soak).
     NonAggravatedDamagePending,
-    /// Aggravated damage is pending on the actor (O Encourado).
     AggravatedDamagePending,
-    /// Damage from gun strikes is pending on the actor (Kevlar Vest).
     GunStrikeDamagePending,
-    /// Damage from any source but gun strikes is pending on the actor.
     NonGunDamagePending,
-    /// This card was on the blocker when it blocked, not equipped after
-    /// (Sniper Rifle; rules-qa 10.5).
+    /// Card was on blocker when it blocked, not equipped after (rules-qa 10.5).
     SourceHeldWhenBlocking,
-    /// The card's controller controls its host (Vast Wealth; RTR 19951017).
+    /// Card's controller controls its host (RTR 19951017).
     ControllerControlsHost,
-    /// The card's host is ready (Shilmulo Tarot, Heart of Nizchetus).
     HostReady,
-    /// The card's host is a vampire ("the vampire with this location":
-    /// Palatial Estate; an ally gets nothing, rules-qa 60.17).
+    /// Card's host is a vampire; allies get nothing (rules-qa 60.17).
     HostVampire,
-    /// The card's host is an ally (Chave de Braço's "or 1 life").
     HostAlly,
-    /// No press to continue stands.
     NoContinuePress,
-    /// The actor is the minion that blocked this action.
     ActorHasBlocked,
-    /// The actor holds a title of one of these classes (effective title:
-    /// contested or yielded titles do not qualify).
+    /// Actor holds an effective title
+    /// (not contested or yielded) in these classes.
     ActorTitleIn(&'static [TitleClass]),
-    /// The actor holds no title of these classes (Valerius; effective
-    /// title).
+    /// Actor holds no effective title in these classes.
     ActorTitleNotIn(&'static [TitleClass]),
-    /// The actor belongs to one of these sects.
     ActorSectIn(&'static [Sect]),
-    /// The actor's capacity is at least n.
     ActorCapacityAtLeast(u8),
-    /// The current action is a political action.
     IsPolitical,
-    /// The current action is not a political action (Smoke and Mirrors [obf]).
     NotPolitical,
-    /// The polling step of a political action's referendum, not the blood
-    /// hunt's ("during the polling step of a political action"; advanced
-    /// rules §3.7.8.2).
+    /// Political action's referendum polling step, not a blood hunt's
+    /// (advanced rules §3.7.8.2).
     PollingStep,
-    /// The polling step of any referendum, blood hunts included ("during a
-    /// referendum": Aisha az-Zahra, the Kholos, Bribes; rules-qa 122.15).
+    /// Polling step of any referendum, blood hunts included (rules-qa 122.15).
     AnyPollingStep,
-    /// The referendum is the one the actor's political action called
-    /// (Queen Anne, Diana Iadanza).
     ActorCalledReferendum,
-    /// Target vampire is not abstaining from this referendum.
     NotAbstaining,
-    /// The actor is the acting minion.
     ActorActing,
-    /// The current action succeeded, read after resolution; a fizzled
-    /// action counts (ANK 20220218).
+    /// Action succeeded, read after resolution;
+    /// fizzled actions count (ANK 20220218).
     ActionSuccessful,
-    /// The action's cost, as paid after modifications, was 1 blood or more,
-    /// whoever paid it (Cavalier; PIB 20150725, LSJ 20100315).
+    /// Paid action cost was >= 1 blood after modifiers, whoever paid
+    /// (LSJ 20100315, PIB 20150725).
     ActionCostBlood,
-    /// A vampire of the player's ash heap burned from play while
-    /// controlled, with these superior Disciplines printed (Blessed
-    /// Resilience; ANK 20210813); if `yours_since_last_turn`, burned while
-    /// the player controlled it since their last turn ended (Augustus
-    /// Giovanni; LSJ 20020429).
+    /// Burned controlled vampire in ash with superior
+    /// `superior` (ANK 20210813); `yours_since_last_turn`
+    /// since last turn ended (LSJ 20020429).
     OwnAshBurnedVampire {
         superior: &'static [&'static str],
         yours_since_last_turn: bool,
     },
-    /// The current action did not fizzle: its effect happened ("after
-    /// successfully equipping", Synner-G, Vulture).
+    /// Action did not fizzle (its effect happened).
     ActionNotFizzled,
-    /// A combat occurred during the current action (Bravo).
     ActionHadCombat,
-    /// Before after-resolution, or after a combat occurred during the current
-    /// action (Pocket Out of Time [TEM]).
+    /// Before after-resolution, or after a combat occurred during this action.
     ActionDuringOrHadCombat,
-    /// The action successfully rescued a vampire from torpor, not one that
-    /// fizzled (Ritual Goblet).
+    /// Action rescued a vampire from torpor without fizzling.
     RescuedFromTorpor,
-    /// The current action is directed; in a printed modifier, the action
-    /// performed (Castellan).
+    /// Action is directed (printed: action performed).
     ActionDirected,
-    /// The current action is directed at every Methuselah this card
-    /// remembers (`CardInPlay::against`), its host's controller aside
-    /// (Shadow Cast [OBL]; LSJ 20100527, rules-qa 24.5).
+    /// Directed at every remembered seat (`CardInPlay::against`), excluding
+    /// host's controller (LSJ 20100527, rules-qa 24.5).
     DirectedAtRemembered,
-    /// The actor diablerised a vampire in this action, as the acting minion
-    /// or a leave-torpor action's blocker (rules-qa 16.2).
+    /// Actor diablerised a vampire this action, acting
+    /// or blocking leave-torpor (rules-qa 16.2).
     ActorDiablerised,
-    /// The acting minion belongs to another Methuselah: an action of one's
-    /// own minions is undirected (LSJ 20030214-2).
+    /// Acting minion belongs to another seat; own minions' actions are
+    /// undirected (LSJ 20030214-2).
     ActingOtherController,
-    /// The acting minion is the player's and is not the actor (Aline
-    /// Gädeke).
+    /// Acting minion is yours and not the actor.
     OtherActingControlled,
-    /// The acting minion is the player's, the actor or not (Maila).
+    /// Acting minion is yours (actor or not).
     OwnActing,
-    /// No action, combat or referendum under way; the blood hunt and the
-    /// post-resolution damage are in one (Heidelberg Castle; ANK 20171124,
-    /// LSJ 20090722-2).
+    /// No action, combat, or referendum underway; blood hunts and post-res
+    /// damage are in one (LSJ 20090722-2, ANK 20171124).
     NoActionUnderway,
-    /// An action is under way, its combats included (Alvusia's strength).
+    /// Action is underway, its combats included.
     ActionUnderway,
-    /// The player controls n ready vampires or more.
     ControlsReadyVampires(u8),
-    /// "Requires a ready imbued": the player controls one (Angel of
-    /// Berlin, The Church of Vindicated Faith, Moise Kasavubu).
     ControlsReadyImbued,
-    /// "Requires a ready imbued in play": any Methuselah's (Blood Cult
-    /// Awareness Network).
     ReadyImbuedInPlay,
-    /// The acting minion belongs to one of these sects.
     ActingSectIn(&'static [Sect]),
-    /// The acting minion holds a title of these classes, effective (The Art
-    /// Hole: a primogen).
+    /// Acting minion holds an effective title in these classes.
     ActingTitleIn(&'static [TitleClass]),
-    /// The vampire with this text belongs to one of these sects (Marcus
-    /// Vitel merged: "while he is ready and Sabbat").
+    /// Vampire with this printed text belongs to one of these sects.
     SourceSectIn(&'static [Sect]),
-    /// The acting minion is not of this sect, an ally included (The Mole).
+    /// Acting minion is not of this sect (allies included).
     ActingSectNot(Sect),
-    /// The actor is a vampire in torpor, its action a torpor action: blocked,
-    /// no combat, the blocker may diablerize (Rapid Healing, Movement of the
-    /// Slow Body).
+    /// Actor is in torpor
+    /// (blocked torpor actions have no combat; blocker may diablerize).
     ActorInTorpor,
-    /// An action of the actor succeeded this turn, a fizzle too (Loner).
+    /// Actor's action succeeded this turn, fizzles included.
     ActorSucceededThisTurn,
-    /// No other minion of the actor's controller announced an action this
-    /// turn (Loner; LSJ 20060616-1: those controlled now).
+    /// No other currently controlled minion announced
+    /// an action this turn (LSJ 20060616-1).
     NoOtherOwnAttemptedThisTurn,
-    /// The target card uses counters, blood or pool ones (Church of the
-    /// Order of St. Blaise; PIB 20110712-1).
+    /// Target card uses blood or pool counters (PIB 20110712-1).
     TargetUsesCounters,
-    /// A contract may be placed on the target minion (Iliana: "Contracts
-    /// cannot be placed on Iliana").
     TargetTakesContracts,
-    /// A vampire of the Methuselah the action is directed at successfully
-    /// hunted since the user's last turn (Songs of the Distant Vitae
-    /// [QUI]).
+    /// Vampire of action's target Methuselah
+    /// hunted successfully since your last turn.
     DirectedSeatHuntedSinceYourLastTurn,
-    /// The acting minion lacks this Discipline, read live (The Mole [cel]).
+    /// Acting minion lacks this Discipline, read live.
     ActingLacksDiscipline(&'static str),
-    /// The Methuselah the action is directed at has cards in hand.
     DirectedHandNotEmpty,
-    /// Target minion is controlled by the Methuselah the action is
-    /// directed at (Alicia Cortez).
+    /// Target minion is controlled by the action's target Methuselah.
     ControlledByDirectedSeat,
-    /// Target minion, or an ability's user, is not the vampire whose
-    /// ability it is (Alabástrom, Lord Ashton).
+    /// Target or user is not the vampire whose ability this is.
     NotHost,
-    /// The minion attempting to block is the player's and needs intercept
-    /// (Oskar Anasov; rules-qa 3.2).
+    /// Your minion attempting to block needs intercept (rules-qa 3.2).
     YourAttemptNeedsIntercept,
-    /// The acting minion is of this clan and is not the actor (Daria).
+    /// Acting minion is of this clan and is not the actor.
     OtherActingClan(&'static str),
-    /// The host is unlocked (a lock cost).
     HostUnlocked,
-    /// It is the player's turn (Kalinda).
     OwnTurn,
-    /// The actor must hunt: no blood, or made to (Restricted Vitae).
+    /// Actor must hunt (empty or forced).
     ActorMustHunt,
-    /// The player has a discard phase action left.
     DiscardPhaseActionLeft,
-    /// None of the player's minions announced an action this turn (NSA
-    /// Trio).
+    /// None of player's minions announced an action this turn.
     NoActionAnnouncedThisTurn,
-    /// The player has played a master card this master phase (Nonu Dis).
+    /// Player played a master card this master phase.
     MasterCardPlayed,
-    /// The current action requires an Anarch or makes its vampire Anarch
-    /// (CrimethInc.; `ActionCtx::requires_anarch`).
+    /// Action requires an Anarch or makes its vampire Anarch
+    /// (`ActionCtx::requires_anarch`).
     ActionRequiresAnarch,
-    /// The player's library holds at least n cards (Liquidation; LSJ
-    /// 20070901).
+    /// Player's library has at least n cards (LSJ 20070901).
     LibraryAtLeast(u8),
-    /// A minion of the active Methuselah has pox counters (Smallpox Griet).
+    /// Active Methuselah controls a minion with pox counters.
     ActivePoxed,
-    /// The player's ash heap holds at least n cards, burned vampires
-    /// included (Marchesa Liliana; rules-qa 42.7).
+    /// Player's ash heap has >= n cards, burned
+    /// vampires included (rules-qa 42.7).
     AshAtLeast(u8),
-    /// No votes or ballots have been cast yet in this referendum.
     NoVotesCast,
-    /// The referendum was called by a titled vampire of this sect, read now
-    /// (T.J.).
+    /// Referendum caller is a titled vampire of this sect, read live.
     CallerTitledOfSect(Sect),
-    /// Printed: the referendum's caller holds a title of these classes,
-    /// effective (Samira).
+    /// Printed: referendum caller holds an effective title in these classes.
     CallerTitleIn(&'static [TitleClass]),
-    /// The action's referendum passed (Voter Captivation).
     ReferendumPassed,
-    /// Target minion has cast votes or ballots in this referendum, still
-    /// standing (Scalpel Tongue).
+    /// Target minion has standing votes or ballots in this referendum.
     HasCastVotes,
-    /// Target minion is younger than the acting minion (lower capacity).
+    /// Target minion is younger than the acting minion.
     Younger,
-    /// The target is older than the actor (Stealing Years).
+    /// Target is older than the actor.
     TargetOlder,
-    /// The actor is not voting in favor: votes against cannot join a cast
-    /// in favor (Protected District).
+    /// Actor is not voting in favor (against votes cannot join in-favor cast).
     ActorNotVotingFor,
-    /// Any one of these requirement lists holds in full.
     AnyOf(&'static [&'static [Requirement]]),
-    /// The actor has no card in play of this kind ("only one vehicle"): no
-    /// equip offered to a minion already holding one.
+    /// Actor has no card in play of this holding.
     ActorWithout(Holding),
-    /// The actor holds fewer than n cards of this kind ("no more than two
-    /// Dive into Madness").
     ActorHoldsFewer(Holding, u8),
-    /// The actor holds at least n unlocked cards of this kind (Dusk Work:
-    /// three Aye).
     ActorHoldsUnlocked(Holding, u8),
-    /// The card being played is an action card targeting the actor
-    /// (Supernatural Resistance): engine-checked.
+    /// Played action card targets the actor; engine-checked.
     PlayedActionTargetsActor,
-    /// The card being played requires none of these Disciplines in the mode
-    /// used (Supernatural Resistance: not Celerity nor Potence).
+    /// Card's played mode requires none of these Disciplines.
     PlayedRequiresNone(&'static [&'static str]),
-    /// The actor holds at least n cards of this kind (Neebi: three Aye).
     ActorHoldsAtLeast(Holding, u8),
-    /// The player gained a victory point during the current action (Edge
-    /// of the World): `GameState::action_vps`.
+    /// Player gained a VP this action (`GameState::action_vps`).
     GainedVpThisAction,
-    /// The target minion has no card in play of this kind ("only one
-    /// archetype").
     TargetWithout(Holding),
-    /// The target's capacity or cost is at most twice the actor's unlocked
-    /// cards of this kind (Exile [PRE]: Orun).
+    /// Target's capacity or cost <= twice
+    /// actor's unlocked cards of this holding.
     TargetCapacityAtMostTwiceHeld(Holding),
-    /// The target holds at least n cards of this kind (Transcendent Laibon).
     TargetHoldsAtLeast(Holding, u8),
-    /// The target holds a title of one of these classes (Valerius;
-    /// effective title).
+    /// Target holds an effective title in these classes.
     TargetTitleIn(&'static [TitleClass]),
-    /// The target holds this very title (Calebros's "is the Prince of New
-    /// York"; effective title).
+    /// Target holds this effective title.
     TargetTitle(Title),
-    /// The target's title is under contest (Ephor).
     TargetTitleContested,
-    /// The prey's ash heap holds two copies of a card (Giovanni del
-    /// Georgio).
     PreyAshHasPair,
-    /// The minion is an infernal vampire.
     ActorInfernal,
-    /// The minion is a Seraph (`CryptCard::seraph`: Tattoo Signal).
+    /// Actor is a Seraph (`CryptCard::seraph`).
     ActorSeraph,
-    /// The action is an equip action (Hag's Wrinkles).
     IsEquipAction,
-    /// The action's last combatants are both still ready (Pocket Out of
-    /// Time; ANK 20220429).
+    /// Action's last combatants are both still ready (ANK 20220429).
     LastCombatantsReady,
-    /// Another minion of this clan controlled by the same Methuselah fought
-    /// the last combat and its opposing minion is still ready (Marie-Pierre;
-    /// ANK 20221202).
+    /// Controlled minion of clan fought last combat
+    /// and opponent is still ready (ANK 20221202).
     OtherOwnClanFoughtLastCombat(&'static str),
-    /// No card of this name was played during this action ("X and Y cannot
-    /// both be played on the same action": Into Thin Air, Lost in Crowds).
     NotPlayedThisAction(&'static str),
-    /// The actor played no card of this name this action ("A vampire cannot
-    /// play both Pack Tactics and Elder Intervention").
     ActorNotPlayedThisAction(&'static str),
-    /// The player has n victory points or more (Momentum's Edge).
     VictoryPointsAtLeast(u8),
-    /// This card in play was played in mode n (Condemnation: Mute's [DAI],
-    /// its third).
+    /// This card in play was played in mode n.
     CardMode(u8),
-    /// The player has n or more vampires in their uncontrolled region.
     UncontrolledAtLeast(u8),
-    /// The player's ash heap holds a library card (The Sargon Fragment, Gear
-    /// Up [nec]).
+    /// Player's ash heap holds a library card.
     OwnAshNotEmpty,
-    /// Their prey's ash heap holds a library card (The Erciyes Fragments).
+    /// Prey's ash heap holds a library card.
     PreyAshNotEmpty,
-    /// Their prey's ash heap holds any library or crypt card (Victim of Habit).
+    /// Prey's ash heap holds any library or crypt card.
     PreyAshAnyNotEmpty,
-    /// The player controls no Great Beast (LSJ 20101130).
+    /// Player controls no copy of this ally (LSJ 20101130).
     NoGreatBeastControlled,
-    /// No card is on this card in play ("only 1 card … at a time").
+    /// No card is stored on this card in play.
     StoreEmpty,
-    /// The actor meets the requirements of the card at this index on this
-    /// card and can pay for it (Delivery Truck; ANK 20180817), no copy of
-    /// an earlier one (Aaron Fletcher).
+    /// Actor meets requirements and cost for stored card at index, no duplicate
+    /// of earlier (ANK 20180817).
     ActorMayEquipStored(u8),
-    /// A card is on this card in play (Maabara).
+    /// A card is stored on this card in play.
     StoreNotEmpty,
-    /// "Once each turn" on a rider: once in each Methuselah's turn per copy
-    /// (Rebel).
+    /// Rider: once per Methuselah's turn per copy.
     OncePerTurn,
-    /// The target vampire is of none of these clans.
     TargetClanNotIn(&'static [&'static str]),
-    /// The target lacks this Discipline at superior (lower-case tag), read
-    /// live (Discipline master cards).
+    /// Target lacks this Discipline at superior, read live.
     TargetNotSuperior(&'static str),
-    /// The target is another minion than the one acting.
     OtherThanActor,
-    /// The target is another minion than the one playing the card
-    /// (Netwar).
+    /// Target is not the minion playing the card.
     OtherThanPlayer,
-    /// The target is younger than the vampire whose ability it is, not
-    /// the acting minion (Javier Montoya).
+    /// Target is younger than the ability's host, not the acting minion.
     YoungerThanHost,
-    /// This card in play entered before the current turn (Puppet Master
-    /// [DOM]).
     EnteredBeforeThisTurn,
-    /// This card in play entered before the current action (Under My Skin).
     EnteredBeforeThisAction,
-    /// The card in play whose ability this is is the player's:
-    /// engine-checked.
+    /// Ability's card in play is yours; engine-checked.
     YouControlThisCard,
-    /// Target minion is controlled by the player's predator or prey (Pit of
-    /// Contemplation).
     ControlledByPredatorOrPrey,
-    /// Target vampire's capacity is below this card's counters (Pit of
-    /// Contemplation): engine-checked.
+    /// Target vampire's capacity < this card's counters; engine-checked.
     TargetCapacityBelowCounters,
-    /// The target vampire has no more blood than this card has counters
-    /// (Form of Corruption): engine-checked.
+    /// Target vampire's blood <= this card's counters; engine-checked.
     TargetBloodAtMostCounters,
-    /// The target minion carries corruption counters, anyone's (Aniel).
+    /// Target minion has corruption counters (anyone's).
     TargetCorrupted,
-    /// The target minion carries the user's corruption counters
-    /// (Revelation of Desire [SER]).
+    /// Target minion has your corruption counters.
     TargetHasYourCorruption,
-    /// At the maneuver, only to get to close range: the range is long (Slam
-    /// [POT]); any other step, no condition.
+    /// At maneuver only: range is long; no condition in other steps.
     ManeuverToClose,
-    /// The opposing minion has a weapon in play, else the superior is not
-    /// chosen (Voracious Vermin [ANI]; rules-qa 22.3).
+    /// Opposing minion has a weapon in play (rules-qa 22.3).
     OpposingWeapon,
-    /// The actor is unlocked.
     ActorUnlocked,
-    /// The actor may use equipment: not barred this combat (Form of the
-    /// Bat) nor by its own card (Bone Shambler).
+    /// Actor is not barred from using equipment by combat or its own card.
     ActorMayUseEquipment,
-    /// Combat: the actor's strikes inflicted more damage on the opposing
-    /// vampire this round than it took, environmental damage aside (Disarm;
-    /// LSJ 20010812).
+    /// Actor's strikes inflicted more damage than it took, excluding
+    /// environmental (LSJ 20010812).
     InflictedMoreThisRound,
-    /// The current action is not a bleed.
     NotBleed,
-    /// The acting minion is younger than the actor (Redirection [dom]).
     ActingYounger,
-    /// The current action recruits or employs one of these subtypes (Paths
-    /// in Two Worlds).
+    /// Action recruits or employs one of these subtypes.
     RecruitingSubtype(&'static [crate::library::Label]),
-    /// The host of this card is attempting to block (Dogged Pursuit):
-    /// engine-checked.
+    /// Host is attempting to block; engine-checked.
     HostAttempting,
-    /// Another minion than the host is attempting to block (Gianni
-    /// D'Angelo): engine-checked.
+    /// Minion attempting to block is not the host; engine-checked.
     AttemptingNotHost,
-    /// The ability's user played this card (`CardInPlay::by`: Melange's
-    /// acting minion, Ensconced's vampire): engine-checked.
+    /// Ability user is the minion that played this
+    /// card (`CardInPlay::by`); engine-checked.
     ActingIsBy,
-    /// The bleed is against the controller of this card's host (Melange):
-    /// engine-checked.
+    /// Bleed targets controller of this card's host; engine-checked.
     BleedAgainstHostController,
-    /// Combat: the opposing minion holds no card in play of this kind
-    /// ("only one Disarm").
+    /// Opposing minion holds no card of this holding.
     OpponentWithout(Holding),
-    /// Target: a minion in the combat, or its retainer, with damage pending
-    /// (LSJ 20001114), not damage a Fortitude-proof strike inflicted to a
-    /// Fortitude card (LSJ 20050628): engine-checked.
+    /// Combatant or retainer with pending damage (LSJ 20001114), excluding
+    /// unpreventable-bypassed Fortitude (LSJ 20050628); engine-checked.
     TargetInCombatWithDamage,
-    /// As `TargetInCombatWithDamage`, non-aggravated damage pending
-    /// (Randall).
+    /// As `TargetInCombatWithDamage`, with non-aggravated damage pending.
     TargetInCombatWithNormalDamage,
-    /// Target: a weapon whose damaging strike its bearer may use now, its
-    /// own requirements and limit read (Strike with Conviction's "weapon
-    /// strike"): engine-checked.
+    /// Weapon whose damaging strike bearer may use
+    /// now (checks reqs/limits); engine-checked.
     TargetWeaponStrikeUsable,
-    /// The card being played is of this type (Hide the Mind).
     PlayedCardType(CardType),
-    /// The card being played is not of this type (Touch of Clarity).
     PlayedNotCardType(CardType),
-    /// The card played, in the mode played, requires a Discipline (Botched
-    /// Move; rules-qa 38.4).
+    /// Played card's used mode requires a Discipline (rules-qa 38.4).
     PlayedRequiresAnyDiscipline,
-    /// The card played, in the mode played, requires a Discipline or Virtue
-    /// (Mundane).
+    /// Played card's used mode requires a Discipline or Virtue.
     PlayedRequiresAnyDisciplineOrVirtue,
-    /// The card being played requires this Discipline in the mode used,
-    /// not its other Disciplines (PIB 20130704).
+    /// Played card's used mode requires this Discipline,
+    /// not other printed ones (PIB 20130704).
     PlayedRequiresDiscipline(&'static str),
-    /// On a printed cost reduction: the card played or put in play matches
+    /// Printed cost reduction: card played or put in play matches
     /// (`PrintedCtx::card`).
     PlayedCard(CardFilter),
-    /// Card target: on the minion in combat with the ability's host
-    /// (Heroic Might): engine-checked.
+    /// Card target on minion opposing ability's host; engine-checked.
     TargetOnOpposingCombatant,
-    /// The current action was blocked (Freak Drive [FOR]).
     ActionBlocked,
-    /// The seat has not played a superior Veil the Legions this turn.
+    /// Seat has not played this card at superior this turn.
     NoSuperiorVeilThisTurn,
-    /// The target card is on the actor (Pack Alpha [ANI]).
     TargetOnActor,
-    /// The combatant has damage pending from the opposing strikes (Rolling
-    /// with the Punches [FOR]; LSJ 20001114).
+    /// Damage from opposing strikes is pending on combatant (LSJ 20001114).
     StrikeDamagePending,
-    /// No reaction card was played this action, a canceled one counting
-    /// (Perfectionist; LSJ 20070330).
+    /// No reaction card played this action,
+    /// canceled plays included (LSJ 20070330).
     NoReactionPlayed,
-    /// The card's host is not in the combat (Saulot's Guiding Wisdom).
     HostOutOfCombat,
-    /// The host of the card in play is of this clan.
     HostClan(&'static str),
-    /// The host of the card in play is of this sect (Transcendent Laibon).
     HostSect(Sect),
-    /// The minion that blocked the current action holds a title of one of
-    /// these classes.
     BlockerTitleIn(&'static [TitleClass]),
-    /// The blocker is a non-Anarch vampire older than the actor, and both
-    /// its controller's crypt and the actor's controller's hold a card
-    /// (Bear-Baiting; RTR 20000501).
+    /// Blocker is older non-Anarch vampire and both controllers' crypts are
+    /// non-empty (RTR 20000501).
     BlockerOlderNonAnarchCrypts,
-    /// The host of the card in play has this discipline (lower case: any
-    /// level; upper case: superior).
+    /// Host has this discipline (lowercase: any level; uppercase: superior).
     HostDiscipline(&'static str),
-    /// Printed-modifier predicates (`GameState::printed_mod`) start here:
-    /// the vampire whose text it is is ready.
+    /// Printed-modifier predicates
+    /// (`GameState::printed_mod`): printing vampire is ready.
     ThisVampireReady,
-    /// The modified minion is an ally with any graft counters (Dr. Morrow;
-    /// LSJ 20070306).
+    /// Modified minion is an ally with graft counters (LSJ 20070306).
     ActorGraftedAlly,
-    /// The opposing minion is of this clan.
     OpponentClan(&'static str),
-    /// The opposing minion is not of this clan (Hazimel: "non-Ravnos").
     OpponentNotClan(&'static str),
-    /// The opposing minion bears this name, any version (Elizabeth
-    /// Dimitros: Hesha Ruhadze).
+    /// Opposing minion has this name, any version.
     OpponentNamed(&'static str),
-    /// Printed: the modified minion is another Methuselah's than the
-    /// printed vampire's (Legba).
+    /// Printed: modified minion belongs to another Methuselah.
     ActorOfOtherMethuselah,
-    /// The opposing minion is younger / older than the modified minion.
     OpponentYounger,
     OpponentOlder,
-    /// Printed: the opposing minion is Red List (Echo).
     OpponentRedList,
-    /// Printed: the opposing minion is infernal (Righteous Endeavor).
     OpponentInfernal,
-    /// Printed: the vampire's controller's prey controls a ready vampire
-    /// with one of these titles (Suhailah).
+    /// Printed: controller's prey controls a
+    /// ready vampire with one of these titles.
     PreyControlsReadyTitled(&'static [TitleClass]),
-    /// Printed: the action is directed at a card in play matching one of
-    /// these (Bulscu: a location or an equipment).
+    /// Printed: action is directed at a card in play matching one of these.
     DirectedAtCard(&'static [CardFilter]),
-    /// Printed: the vampire calls the referendum the votes are read in
-    /// (Maldavis).
+    /// Printed: source vampire called the referendum.
     SourceCalledReferendum,
-    /// Printed: another vampire calls the referendum the votes are read in
-    /// (Jezebelle).
+    /// Printed: another vampire called the referendum.
     OtherCalledReferendum,
-    /// Printed: the referendum the votes are read in, passing, gives a
-    /// vampire a title of these classes (Jezebelle: "to declare a prince";
-    /// `PrintedCtx::referendum_title`).
+    /// Printed: passing referendum grants one of these titles
+    /// (`PrintedCtx::referendum_title`).
     ReferendumGrantsTitle(&'static [TitleClass]),
-    /// Printed: the opposing minion is the one the vampire chose for its
-    /// blocks until its controller's next unlock (Christopher Houghton;
-    /// `GameState::unlock_marks`).
+    /// Printed: opponent chosen by source for blocks until next unlock
+    /// (`GameState::unlock_marks`).
     OpponentMarkedForBlocks,
-    /// The action equips its actor with an equipment card from hand bearing
-    /// this label (Synner-G: electronic).
+    /// Action equips an equipment from hand with this label.
     IsEquipLabeledFromHand(crate::library::Label),
-    /// The opposing minion is an ally or a younger vampire (Ragnar
-    /// Nordstrom).
     OpponentAllyOrYounger,
-    /// The opposing minion holds a title (effective title).
+    /// Opposing minion holds an effective title.
     OpponentTitled,
-    /// The modified minion carries the printed vampire's Methuselah's
-    /// corruption counters (Faruq Abd al-Qadir).
+    /// Modified minion has corruption counters from source's Methuselah.
     ActorCorruptedBySource,
-    /// The actor (for a printed modifier, the modified minion) is of this
-    /// clan.
+    /// Actor (or printed modified minion) is of this clan.
     ActorClan(&'static str),
-    /// The actor is a Blood Brother of the acting minion's circle (Claiming
-    /// the Body; LSJ 20020609: no circle, a circle of one).
+    /// Actor shares acting Blood Brother's circle; no
+    /// circle is a circle of one (LSJ 20020609).
     SameCircleAsActing,
-    /// The actor, out of the combat, is a Blood Brother of its player's
-    /// combatant's circle (Octopod, Three's a Crowd); `sanguinus`: the card
-    /// requires Sanguinus, so Angelo is of any circle for it (pinned to the
-    /// card's Disciplines by a test).
+    /// Out-of-combat actor shares own combatant's circle; `sanguinus` lets
+    /// wild-circle match any (pinned by test).
     SameCircleAsOwnCombatant {
         sanguinus: bool,
     },
-    /// The minion opposing its player's combatant is still ready
-    /// (Coordinate Attacks).
     OwnCombatantsOpponentReady,
-    /// Major Boon: a bleed for 1 or more of another Methuselah, by a minion
-    /// the player does not control, nobody burning pool in their place yet.
+    /// Bleed for >= 1 by another's minion
+    /// against another, no pool replacement yet.
     BoonableBleed,
-    /// Major Boon's burn: a bleed of its controller for 1 or more, nobody
-    /// burning pool in their place yet.
+    /// Bleed against controller for >= 1 with no pool replacement yet.
     BleedAtYouUnboonedForOne,
-    /// The acting minion is the host of this card (Loki's Gift).
     ActingIsHost,
-    /// The acting vampire is of the clan the vampire whose ability this is
-    /// is enslaved to (Raw Recruit's Gargoyle: `GameState::slave_clan`).
+    /// Acting vampire's clan matches the clan this vampire is enslaved to
+    /// (`GameState::slave_clan`).
     ActingOfHostsMasterClan,
-    /// A granted action's actor put the card in play or is a Blood Brother
-    /// of its circle (Oppugnant Night).
+    /// Granted action's actor put this card in play or shares its circle.
     ActorOfByCircle,
-    /// Its player controls another ready unlocked Blood Brother of the
-    /// actor's circle (Camaraderie [SAN]).
     ControlsOtherReadyUnlockedSameCircle,
-    /// Target filter: another Blood Brother of the actor's circle (Hive
-    /// Mind, Slake the Thirst); uncontrolled, its printed circle;
-    /// `sanguinus` as `SameCircleAsOwnCombatant`'s.
+    /// Other Blood Brother of actor's circle (printed if uncontrolled);
+    /// `sanguinus` as `SameCircleAsOwnCombatant`.
     TargetSameCircle {
         sanguinus: bool,
     },
-    /// The actor is a Blood Brother with no printed circle (New Blood,
-    /// Angelo: Unwholesome Bond, LSJ 20050927).
+    /// Actor is a Blood Brother with no printed circle (LSJ 20050927).
     ActorUnprintedCircle,
-    /// Target filter: a vampire lacking at superior a Discipline the actor
-    /// has at superior (Sanguine Instruction).
+    /// Vampire lacking at superior a Discipline the actor has at superior.
     TargetLacksActorSuperior,
-    /// Target filter: an uncontrolled Blood Brother with no printed circle,
-    /// in a circle of one (Unwholesome Bond, ANK 20211113).
+    /// Uncontrolled Blood Brother with no printed
+    /// circle, in a circle of one (ANK 20211113).
     TargetCirclelessBloodBrother,
-    /// The actor gained blood just before (`GameState::blood_gained`:
-    /// Slake the Thirst).
+    /// Actor gained blood just before (`GameState::blood_gained`).
     ActorGainedBlood,
-    /// The vampire's controller, or the player, has at most n pool
-    /// (Failsafe).
+    /// Vampire's controller or player has at most n pool.
     PoolAtMost(u8),
-    /// The vampire's controller controls an uncontested location / none.
+    /// Controller controls an uncontested location.
     ControlsLocation,
     ControlsNoLocation,
-    /// The vampire's controller controls a vampire in play of this name.
     ControlsVampireNamed(&'static str),
-    /// The vampire's controller controls no ready unique (crypt card)
-    /// vampire of this clan older than it (The Guardian).
+    /// Controller controls no ready unique (crypt)
+    /// vampire of this clan older than source.
     ControlsNoReadyOlderOfClan(&'static str),
-    /// Printed: the vampire's controller controls at least n vampires of
-    /// this clan, ready or in torpor, itself included (Al-Muntathir).
+    /// Printed: controller controls >= n vampires of this clan
+    /// (ready or torpor, self included).
     ControlsOfClan(&'static str, u8),
-    /// Printed: the vampire's controller controls no ready vampire with a
-    /// title of these classes (Jezebelle).
+    /// Printed: controller controls no ready vampire with one of these titles.
     ControlsNoReadyTitled(&'static [TitleClass]),
-    /// The current action is the player's, blocked, and no slave took its
-    /// combat yet (rulebook "Slave").
+    /// Player's blocked action where no slave
+    /// took combat yet (rulebook "Slave").
     NoSlaveInstead,
-    /// Printed: the vampire claims a title of these classes, its sect not
-    /// read (Karen Suadela: her immunity keeps her sect through a Fall).
+    /// Printed: vampire claims title class without checking sect.
     ActorClaimsTitleIn(&'static [TitleClass]),
-    /// Printed: the vampire has no title (Gerald Windham).
     ActorUntitled,
-    /// The actor follows no path, printed, chosen or a Path card (The Path
-    /// of the Scorched Heart: "a vampire can follow only one path").
+    /// Actor follows no path (printed, chosen, or Path card).
     ActorFollowsNoPath,
-    /// Printed: the card is played as a reaction (Scout Youngwood).
     PlayedAsReaction,
-    /// Printed: the card is played in a strike mode, a dodge included
-    /// (Antoinette DuChamp; rules-qa 42.2).
+    /// Printed: card is played in a strike
+    /// mode, dodge included (rules-qa 42.2).
     PlayedInStrikeMode,
-    /// Printed: the vampire has diablerized an older vampire (Smudge the
-    /// Ignored: "after … for the first time").
+    /// Printed: vampire has diablerized an older vampire.
     DiablerizedOlder,
-    /// Printed: the vampire whose text it is is the acting minion (Nergal,
-    /// advanced).
+    /// Printed: printing vampire is the acting minion.
     SourceActing,
-    /// Printed: the card is played as a combat card (Adana de Sforza); of
-    /// several types, the type it is played as (PIB 20150924-2).
+    /// Printed: card is played as a combat card, reading multi-type by played
+    /// type (PIB 20150924-2).
     PlayedAsCombat,
-    /// The actor could have performed the action under way, every effect
-    /// on it so far included (Mask of a Thousand Faces): not one equipment
-    /// or a card in play grants (LSJ 20020926), its card within its
-    /// requirements, modifiers within clan and Disciplines (RTR 19980623,
-    /// RTR 20030519).
+    /// Actor could perform current action with effects so far
+    /// (RTR 19980623, LSJ 20020926, RTR 20030519).
     MaskCapable,
-    /// The target is not immune to Gehenna events (Blood Trade, Karen
-    /// Suadela).
+    /// Target is not immune to Gehenna events.
     NotGehennaImmune,
-    /// No ready vampire is Black Hand, any Methuselah's (Fall of the
-    /// Sabbat).
     NoReadyBlackHand,
-    /// A vampire in play is Black Hand, any Methuselah's: one to choose
-    /// (Hand Contract).
     BlackHandVampireInPlay,
-    /// No vampire of this name is ready, any Methuselah's (Valkyrie).
     NoReadyNamed(&'static str),
-    /// The Methuselah controls a locked minion (Elen Kamjian).
     ControlsLockedMinion,
-    /// Target minion or card is controlled by another Methuselah (no combat
-    /// with one's own minion).
+    /// Target minion or card is controlled by another Methuselah.
     NotControlled,
-    /// Target card in play is of this kind.
     TargetCard(CardFilter),
-    /// Target card in play has no card of this name on it ("an equipment
-    /// can have only one": Blood Tempering).
+    /// Target card in play has no card of this name on it.
     TargetCardWithout(&'static str),
-    /// Target minion is a slave, not freed (Defender of the Haven;
-    /// `GameState::slave_clan`).
+    /// Target minion is an unfreed slave (`GameState::slave_clan`).
     TargetSlave,
-    /// Target card is on a ready minion.
     TargetOnReadyMinion,
-    /// The acting minion could hold the target card: none of its "only
-    /// one" limits reached.
+    /// Acting minion could hold target card
+    /// without violating uniqueness limits.
     ActorMayHoldTarget,
-    /// Target minion is locked (Nathaniel Bordruff).
     TargetLocked,
-    /// Target minion is a vampire, not an ally.
     TargetVampire,
-    /// Minion target: has no `CardInPlay` entry (vampires, imbued, crypt/
-    /// represented allies; Malkavian Time Auction's disjoint cover with Card).
+    /// Minion without `CardInPlay` (vampires, imbued, represented allies).
     TargetHasNoCardInPlay,
-    /// Target minion is an imbued.
     TargetImbued,
-    /// Target imbued has had no conviction played on it this unlock phase
+    /// Target imbued had no conviction played on it this unlock phase
     /// (rulebook "Appendix: Imbued Rules" 2).
     TargetConvictionUnplayed,
-    /// The current action is directed at a minion the player controls
-    /// (Szlachta Bodyguard).
     DirectedAtYourMinion,
-    /// As `DirectedAtYourMinion`, an ally (Screamer).
     DirectedAtYourAlly,
-    /// The current action is directed at a card in play the player controls
-    /// matching one of these (General Perfidio Díos: a location).
+    /// Directed at your card in play matching one of these filters.
     DirectedAtYourCard(&'static [CardFilter]),
-    /// The acting minion is controlled by the player's predator or prey
-    /// (Screamer).
     ActingByPredatorOrPrey,
-    /// In another Methuselah's minion phase: engine-checked
+    /// In another's minion phase; engine-checked
     /// (`Engine::in_others_minion_phase`).
     OthersMinionPhase,
-    /// This card's minion (an ally's own card) is locked.
+    /// Card's minion (ally's own card) is locked.
     CardLocked,
-    /// The card being played is a strike card of the host's opponent:
-    /// engine-checked (`Engine::played_strike_by_opponent`).
+    /// Strike card played by host's opponent; engine-checked
+    /// (`Engine::played_strike_by_opponent`).
     PlayedStrikeByOpponent,
-    /// The card being played is a strike or grapple card of the actor's
-    /// opponent (Charismatic Aura): engine-checked.
+    /// Strike or grapple card played by actor's opponent; engine-checked.
     PlayedStrikeOrGrappleByOpponent,
-    /// The card being played is the opposing combatant's (Botched Move).
     PlayedByOpposingMinion,
-    /// The opponent's card would restrict the actor's strikes (Groundfighting):
-    /// to hand strikes (a grapple, Immortal Grapple), or no equipment while
-    /// it has a weapon (Drawing Out the Beast; LSJ 20050221): engine-checked.
+    /// Opponent's card restricts actor's
+    /// strikes (LSJ 20050221); engine-checked.
     PlayedRestrictsStrikesByOpponent,
-    /// The card being played is an aim, frenzy or grapple card of the
-    /// actor's opponent (Bollix [pre]): engine-checked.
+    /// Aim, frenzy, or grapple card played by actor's opponent; engine-checked.
     PlayedAimFrenzyGrappleByOpponent,
-    /// The actor is an unmerged advanced vampire (Legacy).
     ActorUnmergedAdvanced,
-    /// The actor performed a political action whose referendum passed this
-    /// turn (Antonio Delgado).
     ActorPassedReferendumThisTurn,
-    /// The player has a vampire in their uncontrolled region (Lázár
-    /// Dobrescu: LSJ 19990215).
+    /// Player has a vampire in their uncontrolled region (LSJ 19990215).
     OwnUncontrolledVampire,
-    /// The current action is directed at the host of this card (Zaire River
-    /// Ferry): engine-checked.
+    /// Action is directed at this card's host; engine-checked.
     ActionTargetsHost,
-    /// Minion target: entered play since the player's last minion phase
-    /// ended (Chameleon; `Minion::entered_at`).
+    /// Target entered play since player's last minion phase ended
+    /// (`Minion::entered_at`).
     TargetEnteredSinceYourLastMinionPhase,
-    /// Minion target: entered play in the player's last influence phase
-    /// (Legendary Vampire; `Minion::entered_at`).
+    /// Target entered play in player's last influence phase
+    /// (`Minion::entered_at`).
     TargetEnteredInYourLastInfluencePhase,
-    /// Card target: a weapon (Fast Hands).
     TargetWeapon,
-    /// Minion target: an ally, or a vampire with capacity n or less
-    /// (Approximation of Loyalty).
     TargetAllyOrCapacityAtMost(u8),
-    /// Minion target: its controller has n pool or less, read live (From a
-    /// Sinking Ship).
+    /// Target's controller has <= n pool, read live.
     TargetControllerPoolAtMost(i32),
-    /// The card being played is played by an ally or a vampire with
-    /// capacity n or less (Approximation of Loyalty [PRE]).
     PlayedByAllyOrCapacityAtMost(u8),
-    /// The card being played is played by a vampire with capacity n or less
-    /// (Lucita).
     PlayedByVampireCapacityAtMost(u8),
-    /// The card being played is played by a vampire younger than the actor
-    /// (Mithras G3).
     PlayedByYoungerVampire,
-    /// No older ready untitled vampire of this clan and sect, any
-    /// Methuselah's (Osebo Kholo).
+    /// No older ready untitled vampire of this clan and sect in play.
     NoOlderReadyUntitled {
         clan: &'static str,
         sect: crate::crypt::Sect,
     },
-    /// The player's ash heap holds a burned vampire (Redeem the Lost Soul).
+    /// Player's ash heap holds a burned vampire.
     OwnAshVampire,
-    /// Combat: the opposing minion is an ally being burned this round, in
-    /// the end-of-round window (Orgy of Blood).
+    /// End-of-round window: opposing ally is being burned this round.
     OpposingAllyBurned,
-    /// The player's ash heap holds a card matching the filter (Drozodny).
     OwnAshHas(CardFilter),
-    /// The actor is no slave (Virstania's bleed).
     ActorNotSlave,
-    /// No Methuselah's crypt is empty (Petra Resonance).
     NoCryptEmpty,
-    /// The predator is not the prey, and each controls a ready vampire
-    /// (Taunt the Caged Beast [ANI]).
+    /// Predator != prey and each controls a ready vampire.
     PredatorAndPreyReadyVampires,
-    /// Seat target: the player's predator or prey (Josef von Bauren).
     TargetPredatorOrPrey,
-    /// Seat target: a Methuselah with more pool than the player
-    /// (Malabranca).
     TargetPoolMoreThanYours,
-    /// Host rider: the host was blocked by an older vampire (Spleen,
-    /// Georgio Gutterpunk): engine-checked.
+    /// Host blocked by an older vampire; engine-checked.
     BlockedByOlder,
-    /// Host rider: the host blocked an older vampire, the combat its block's
-    /// (Padraic Conroy): engine-checked.
+    /// Host blocked an older vampire (its block's combat); engine-checked.
     BlocksOlder,
-    /// Host rider: the referendum was held and failed, not canceled
-    /// (Hellene Panhard): engine-checked.
+    /// Referendum held and failed, not canceled; engine-checked.
     ReferendumFailed,
-    /// The user controls the prince of this city, its effective title (The
-    /// Louvre, Paris).
+    /// User controls effective prince of this city.
     ControlsPrinceOf(&'static str),
-    /// Any time of the player's own minion phase, actions included
+    /// Any time in player's minion phase, actions included
     /// (`Engine::in_own_minion_phase`; rules-qa 26.5).
     OwnMinionPhase,
-    /// Target minion is controlled by the player's predator.
     ControlledByPredator,
-    /// Target minion is controlled by the active Methuselah (Owain Evans).
     ControlledByActive,
-    /// No combat is under way (War Ghoul).
     NotInCombat,
-    /// The target's control is about to change to the acting Methuselah, by
-    /// their action (Sound of a Breaking Oath: "an action to steal").
+    /// Target's control is about to change to
+    /// acting Methuselah by their action.
     TargetStolenByAction,
-    /// The actor is in the combat under way (Lay Low's combat card, ANK
-    /// 20261125).
+    /// Actor is in the combat underway (ANK 20261125).
     ActorInCombat,
-    /// The current block has not been answered by continuing the action as
-    /// if unblocked already (Crypt's Sons: once per block).
+    /// Block not yet answered by continuing as if unblocked.
     NotContinued,
-    /// No damage resolution step is under way (Vagabond Mystic, LSJ
-    /// 20001111).
+    /// No damage resolution step underway (LSJ 20001111).
     NotInDamageResolution,
-    /// This card has at least n life: a retainer's counters, an ally's own
-    /// life.
+    /// Card has >= n life (retainer counters or ally's own life).
     LifeAtLeast(u8),
-    /// The actor is neither attempting to block nor the blocker (Underbridge
-    /// Stray).
+    /// Actor is neither attempting to block nor the blocker.
     ActorNotBlocking,
-    /// The current action recruits a ghoul ally requiring a Tzimisce
-    /// (Szlachta Assistant).
+    /// Action recruits a ghoul ally requiring Tzimisce.
     RecruitingTzimisceGhoul,
-    /// This card in play is its superior version (entered with mode 1).
+    /// Card in play entered with mode 1.
     SuperiorVersion,
-    /// This card in play is its basic version (entered with mode 0).
+    /// Card in play entered with mode 0.
     BasicVersion,
-    /// Target minion is another copy of the actor ally (Bone Shambler).
+    /// Target minion is another copy of the actor ally.
     TargetOtherCopy,
-    /// Target minion is unlocked.
     TargetUnlocked,
-    /// Target minion is an ally.
     TargetAlly,
-    /// The target card is on a vampire (Far Mastery).
     TargetOnVampire,
-    /// Target minion is an ally below its starting life (Vagabond Mystic;
-    /// advanced rules 5.5.2).
+    /// Target ally is below starting life (advanced rules 5.5.2).
     TargetAllyHurt,
-    /// No block is being attempted in the current action, nor has one
-    /// succeeded ("fail an action" after the as-announced window, ANK
-    /// 20260316).
+    /// No block attempted or succeeded in current action (ANK 20260316).
     NoBlockAttempt,
-    /// Target minion is an ally or a vampire younger than the acting
-    /// minion (Adisa).
+    /// Target is an ally or younger than the acting minion.
     AllyOrYounger,
-    /// The actor's opposing combatant is an ally of this subtype (Rowena).
     OpponentSubtype(crate::library::Label),
-    /// The actor (printed: the modified minion) is an ally of this subtype
-    /// (Jacob Fermor, Black Forest Base).
+    /// Actor (or printed modified minion) is an ally of this subtype.
     ActorSubtype(crate::library::Label),
-    /// The actor's opposing combatant is a vampire: a card naming the
-    /// opposing vampire has no object in an ally (Taste of Vitae; advanced
-    /// rules 5.5.1).
+    /// Opposing combatant is a vampire (advanced rules 5.5.1).
     OpponentVampire,
-    /// The opposing minion is a vampire not older than the actor (Alpha
-    /// Glint).
     OpponentVampireNotOlder,
-    /// The actor's opposing combatant is not ready (Hell-for-Leather
-    /// [obt]).
     OpponentNotReady,
-    /// The actor's opposing combatant is still in play, not burned
-    /// (Disarm, Pulled Fangs: a card put on it; rules-qa 75.1).
+    /// Opposing combatant is still in play, not burned (rules-qa 75.1).
     OpponentPresent,
-    /// The target Methuselah is about to be ousted, waiting on a Life
-    /// Boon (`Seat::oust_pending`).
+    /// Target seat is about to be ousted, awaiting Life Boon
+    /// (`Seat::oust_pending`).
     TargetSeatOusting,
-    /// The target Methuselah's ready titled vampire just left the ready
-    /// region (Leadership Vacuum: `GameState::titled_left`).
+    /// Target seat's ready titled vampire just left ready
+    /// (`GameState::titled_left`).
     TargetSeatLostTitled,
-    /// Rider: the active Methuselah is one the card remembers (`against`;
-    /// Leadership Vacuum).
+    /// Rider: active Methuselah is remembered in `against`.
     ActiveIsAgainst,
-    /// The user can give the target enough pool to stay in the game (1
-    /// above what they owe) and keep 1 of their own (Life Boon).
+    /// User can give enough pool to keep target at >= 1 while keeping >= 1.
     CanSaveTarget,
-    /// The target Methuselah this card remembers is the active one (Life
-    /// Boon).
+    /// Target Methuselah remembered by this card is active.
     BoonTargetActive,
-    /// A vampire in combat faces an opposing strike attempting aggravated
-    /// damage, effective at this range (Rötschreck: RTR 19980928; a strike
-    /// only, ANK 20220114; dodged or not, LSJ 20011005); any Methuselah's
-    /// (LSJ 20080821: on the acting vampire, by the Yawp Court's player).
+    /// Vampire faces effective aggravated strike
+    /// (RTR 19980928, LSJ 20011005, LSJ 20080821, ANK 20220114).
     CombatantFacesAggravatedStrike,
-    /// The target is that vampire (Rötschreck: RTR 19980623).
+    /// Target is the vampire facing the aggravated strike (RTR 19980623).
     TargetFacesAggravatedStrike,
-    /// The target minion is in the combat under way.
     TargetCombatant,
-    /// Control of the target is about to change (`crate::control`).
+    /// Target's control is about to change (`crate::control`).
     TargetControlAboutToChange,
-    /// The target is the vampire a passed blood hunt is about to burn
-    /// (`crate::control`).
+    /// Target is the vampire a passed blood hunt will burn (`crate::control`).
     TargetHuntedToBurn,
-    /// The target is about to enter combat: blocked or blocking, or fought
-    /// by the action's resolution (blocks declined) or the combat Psyche!
-    /// queued.
+    /// Target is about to enter combat
+    /// (block, action resolution, or queued combat).
     TargetAboutToEnterCombat,
-    /// The combat's acting side is a vampire the user controls, Deep Song's
-    /// target included (Powerbase: Savannah; ANK 20230814).
+    /// Acting combatant is your vampire,
+    /// combat-redirect actions included (ANK 20230814).
     ActingCombatantYourVampire,
-    /// The target minion has at most n blood (Jake Washington).
     BloodAtMost(u8),
-    /// The target vampire committed diablerie since the user's last turn
-    /// ended, the current turn counting (Carlton Van Wyk; LSJ 20020429).
+    /// Target committed diablerie since your last
+    /// turn ended, current included (LSJ 20020429).
     TargetDiablerieSinceYourLastTurn,
-    /// The target vampire diablerized a vampire of the acting vampire's
-    /// clan since the player's last turn (Community Justice; LSJ 20020429).
+    /// Target diablerized acting vampire's clan
+    /// since your last turn (LSJ 20020429).
     TargetDiablerizedActorClanSinceYourLastTurn,
-    /// The target burned a non-Red List vampire the user controlled, since
-    /// the user's last turn ended (Rubicon; LSJ 20020429, 20090923).
+    /// Target burned your non-Red List vampire since your last turn ended
+    /// (LSJ 20020429, 20090923).
     TargetBurnedYourVampireSinceYourLastTurn,
-    /// The target follows no path, printed, chosen or a Path card ("a
-    /// vampire can have only one path": Path of the Void; RTR 20250612).
+    /// Target follows no path: printed, chosen, or Path card (RTR 20250612).
     TargetFollowsNoPath,
-    /// The target minion successfully bled for at least `min` since the
-    /// user's last turn (its current turn counting; LSJ 20020429), the user
-    /// bled if `against_you` (Public Enemy, Retribution).
+    /// Target bled >= `min` since your last turn, current included
+    /// (LSJ 20020429); `against_you` restricts to you.
     TargetBledSinceYourLastTurn {
         min: u8,
         against_you: bool,
     },
-    /// The target minion is untitled (Public Enemy).
     TargetUntitled,
-    /// The target minion is infernal (Public Enemy); uncontrolled, its
-    /// printed card (Tend the Flock).
+    /// Target minion (or printed uncontrolled vampire) is infernal.
     TargetInfernal,
-    /// The uncontrolled vampire is unique (Thicker than Blood).
+    /// Uncontrolled target is unique.
     TargetUnique,
-    /// No vampire of the uncontrolled vampire's name is in play, anyone's:
-    /// it would not contest (Thicker than Blood, as Gather).
+    /// No copy of uncontrolled vampire's name is in play.
     TargetWouldNotContest,
-    /// The actor is a slave (`CryptCard::slave`; Alvusia).
+    /// Actor is a slave (`CryptCard::slave`).
     ActorSlave,
-    /// The actor is of the clan the card's player is enslaved to (Raw
-    /// Recruit: "a vampire you control to whom this Gargoyle is enslaved").
+    /// Actor is of the clan this card's player is enslaved to.
     ActorIsBysMaster,
-    /// The actor is not Red List (Public Enemy).
     ActorNotRedList,
-    /// The actor blocked an acting vampire of this sect (Promise of 1528,
-    /// as Obedience's `BlockingYoungerActing`).
     BlockingActingOfSect(Sect),
-    /// The actor is the combat target of an acting vampire of this sect,
-    /// blocks declined (Promise of 1528, as `FoughtByYoungerActing`).
+    /// Actor is combat target of an acting Sect vampire, blocks declined.
     FoughtByActingOfSect(Sect),
-    /// The actor is the minion target of a directed action of an acting
-    /// vampire of this sect (Promise of 1528).
+    /// Actor is minion target of directed action by an acting Sect vampire.
     TargetOfActingOfSect(Sect),
-    /// The actor is chosen in the terms of the referendum under way
-    /// (Promise of 1528).
     TermsChoseActor,
-    /// The actor is the acting minion, blocked by a vampire of this sect,
-    /// or about to fight one again in the combat Psyche! queued (Promise of
-    /// 1528 as an action modifier; rules-qa 88.11).
+    /// Actor is acting, blocked by Sect vampire or
+    /// queued for combat with one (rules-qa 88.11).
     BlockedByVampireOfSect(Sect),
-    /// The actor, ready, fought the combat just ended against a minion now
-    /// not ready that had a contract choosing it as it began (Provision of
-    /// the Silsila).
+    /// Ready actor fought combat just ended
+    /// against unready minion with contract on it.
     ActorFoughtItsContractsMinion,
-    /// Target minion, or vampire in the uncontrolled region, is of this
-    /// clan (Thing).
+    /// Target minion or uncontrolled vampire is of this clan.
     TargetClan(&'static str),
-    /// The acting minion is controlled by the actor's predator
-    /// (Instinctive Reaction, My Enemy's Enemy [AUS]).
     ActingByPredator,
-    /// More than two Methuselahs are left in the game (My Enemy's Enemy
-    /// [AUS]).
     MoreThanTwoLeft,
-    /// The minion attempting to block is of one of these sects (Organized
-    /// Resistance).
     AttemptingSectIn(&'static [crate::crypt::Sect]),
-    /// The minion attempting to block is of this clan (Market Square).
     AttemptingClan(&'static str),
-    /// The action was unsuccessful: blocked or failed (Neighborhood Watch
-    /// Commander).
+    /// Action was blocked or failed.
     ActionUnsuccessful,
-    /// No Neighborhood Watch Commander has inflicted its damage this
-    /// action.
+    /// No watch damage has been inflicted this action.
     NoWatchDamageThisAction,
-    /// No combat is queued (Psyche! [CEL]).
     NoCombatQueued,
-    /// A vampire without this Discipline attempts to block, read live (The
-    /// Kiss of Ra).
+    /// Vampire without this Discipline attempts to block, read live.
     AttemptingVampireWithout(&'static str),
-    /// The bleed's current target has n or fewer pool (Foreshadowing
-    /// Destruction [DOM]).
     BleedTargetPoolAtMost(u8),
-    /// Target minion is of none of these subtypes (Shell Break).
     TargetSubtypeNotIn(&'static [crate::library::Label]),
-    /// Target minion is unique (`GameState::is_unique_minion`; Shell
-    /// Break).
+    /// Target minion is unique (`GameState::is_unique_minion`).
     TargetUniqueMinion,
-    /// The card being played is a minion card, not a master (Direct
-    /// Intervention).
     PlayedCardIsMinionCard,
-    /// The card being played is played by a minion holding no card of this
-    /// kind (Mundane: no Orun).
     PlayedByMinionWithout(Holding),
-    /// The card being played is played by the actor's predator or prey
-    /// (Wash).
     PlayedByPredatorOrPrey,
-    /// The card being played is played by a monster (Determine).
     PlayedByMonster,
-    /// The actor has at least n blood, an effect burning it (ANK 20210226);
-    /// on a card played, beyond its cost as paid (`play_options`).
+    /// Actor has >= n blood for effect (ANK 20210226); when played, beyond paid
+    /// cost (`play_options`).
     ActorBloodAtLeast(u8),
-    /// The actor can attempt to block the current action, its lock aside,
-    /// or is attempting already (`Engine::can_attempt_block`; ANK
-    /// 20180623, LSJ 20010714-2).
+    /// Actor can attempt to block (ignoring lock) or is attempting
+    /// (`Engine::can_attempt_block`; LSJ 20010714-2, ANK 20180623).
     CanAttemptBlock,
-    /// As `CanAttemptBlock`, ignoring prey/predator/target restrictions:
-    /// any Methuselah but the acting one, every other bar standing (Eagle's
-    /// Sight [AUS]; RTR 19950413, RTR 20020501).
+    /// As `CanAttemptBlock`, ignoring prey/predator/target restrictions
+    /// (RTR 19950413, RTR 20020501).
     CanAttemptBlockAnyone,
-    /// The actor may be locked or unlocked: a permission, not a requirement
-    /// (Shadow Sentinel [OBL]).
+    /// Actor may be locked or unlocked (permission, not requirement).
     MayBeLocked,
-    /// Seat target: the player's prey (Shroud of Decay [OBL]).
     TargetPrey,
-    /// The target Methuselah is the user's predator (San Lorenzo de El
-    /// Escorial).
     TargetPredator,
-    /// Seat target: at least n cards in their ash heap, burned vampires
-    /// included (Shroud of Decay [OBL]; rules-qa 42.7).
+    /// Target seat has >= n ash heap cards,
+    /// burned vampires included (rules-qa 42.7).
     TargetAshAtLeast(u8),
-    /// Seat target: a minion in their uncontrolled region (San Lorenzo de
-    /// El Escorial; D14).
+    /// Target seat has an uncontrolled minion (rules-digest D14).
     TargetHasUncontrolled,
-    /// Seat target: the predator of the actor's predator (My Enemy's
-    /// Enemy [AUS]).
     PredatorsPredator,
-    /// Printed: the opposing minion is a vampire of one of these sects
-    /// (Céleste Lamontagne).
+    /// Printed: opposing minion is a vampire of one of these sects.
     OpponentSectIn(&'static [Sect]),
-    /// Printed: the opposing minion's controller controls a Gehenna card
-    /// (Céleste Lamontagne).
+    /// Printed: opponent's controller controls a Gehenna card.
     OpponentControllerHasGehenna,
-    /// A vampire of this name is ready, any Methuselah's (Rurik Rakoczy).
     ReadyNamed(&'static str),
-    /// A vampire of this name is in the controller's ready region (Viri,
-    /// Zizi; rules-qa 73.7).
+    /// Vampire of this name is in controller's ready region (rules-qa 73.7).
     OwnReadyNamed(&'static str),
-    /// The actor is not sterile (Childe of the Revolution; rulebook
-    /// "Traits").
+    /// Actor is not sterile (rulebook "Traits").
     ActorNotSterile,
-    /// In any Methuselah's master phase (Powerbase: Cape Verde):
-    /// engine-checked.
+    /// Any Methuselah's master phase; engine-checked.
     InMasterPhase,
-    /// The active Methuselah is the player's prey (Donatello Giovanni).
     ActiveIsPrey,
-    /// Minion target: not controlled by the player's predator.
     TargetNotOfPredator,
-    /// The action under way has not failed (Andre LeRoux: not after a
-    /// Spying Mission, PIB 20150612).
+    /// Action underway has not failed (PIB 20150612).
     ActionNotFailed,
-    /// Printed: the action is neither a hunt nor one the vampire's own text
-    /// grants (Black Annis).
+    /// Printed: action is neither a hunt nor granted by this vampire's text.
     OtherNonHuntAction,
-    /// The card played is not an out-of-turn one (Bleeding the Vine).
     PlayedNotOutOfTurn,
-    /// The minion that blocked the action is not ready (Shadow Boxing
-    /// [OBF][POT]).
     BlockerNotReady,
-    /// No combatant has declared a strike: combat ends this round
-    /// (Gianna di Canneto's damage; ANK 20211130).
+    /// No combatant declared a combat-ends strike this round (ANK 20211130).
     NoCombatEndsStrike,
-    /// After a combat resulting from a block, not one the action's
-    /// resolution began (Shadow Boxing [OBF][POT]; RTR 19970630).
+    /// After a block's combat, not one begun
+    /// by action resolution (RTR 19970630).
     CombatFromBlock,
-    /// No slave took the action's combat in its acting minion's place
-    /// (Shadow Boxing [OBF][POT]; ANK 20200114).
+    /// No slave took the combat in acting minion's place (ANK 20200114).
     NoSlaveTookCombat,
-    /// Printed: the Methuselah the action is directed at controls the
-    /// source vampire (Sir Ralph Hamilton: "when bleeding Ralph's
-    /// controller").
+    /// Printed: action is directed at source vampire's controller.
     TargetIsSourceController,
-    /// Printed: the target Methuselah controls a ready minion of one of
-    /// these clans, or (`not`) none (Queen Anne, Martin Franckel).
+    /// Printed: target seat controls
+    /// (or with `not`, lacks) a ready minion of `clans`.
     TargetSeatControlsReadyClan {
         clans: &'static [&'static str],
         not: bool,
     },
-    /// Printed: the target Methuselah controls a ready vampire of this clan
-    /// younger than the vampire (Stravinsky).
+    /// Printed: target seat controls a ready
+    /// vampire of this clan younger than source.
     TargetSeatControlsYoungerReadyClan(&'static str),
-    /// Printed: the target Methuselah controls a ready vampire of this
-    /// sect, or (`not`) not of it (Cornelius Ottavio, Marcus Vitel).
+    /// Printed: target seat controls
+    /// (or with `not`, lacks) a ready vampire of `sect`.
     TargetSeatControlsReadySect {
         sect: Sect,
         not: bool,
     },
-    /// Printed: the target Methuselah controls no ready vampire of this
-    /// sect (Kestrelle Hayes).
+    /// Printed: target seat controls no ready vampire of this sect.
     TargetSeatControlsNoReadySect(Sect),
-    /// Any Methuselah the action is directed at controls a ready vampire
-    /// with one of these titles (Maldavis: "a ready primogen"; Sela; PIB
-    /// 20150526).
+    /// Action's target seat controls a ready vampire
+    /// with one of these titles (PIB 20150526).
     TargetSeatControlsReadyTitled(&'static [TitleClass]),
-    /// Printed: the target Methuselah controls a location, uncontested
-    /// (Porphyry).
+    /// Printed: target seat controls an uncontested location.
     TargetSeatControlsLocation,
-    /// Printed: the action burns a location the vampire's controller
-    /// controls (Hiram "Hide" DeVries).
+    /// Printed: action burns a location controlled by source's controller.
     BurnsLocationYouControl,
-    /// Printed: the vampire whose text it is holds one of these titles
-    /// (Marcus Vitel).
+    /// Printed: source vampire holds one of these titles.
     SourceTitleIn(&'static [TitleClass]),
-    /// The other Methuselahs control at least n non-derivative hunting
-    /// grounds (Poacher's Hunting Ground: one pick each).
+    /// Others control >= n non-derivative hunting grounds.
     OthersHuntingGroundsAtLeast(u8),
-    /// Card target: on a locked minion (Smear Campaign).
     TargetOnLockedMinion,
-    /// Card target: on a minion not of this sect (Smear Campaign).
     TargetOnMinionNotOfSect(Sect),
-    /// Card target: on a minion controlled by the player's predator or prey.
     TargetOnPredatorOrPreyMinion,
-    /// Card target: not a card the filter matches (Smear Campaign).
     TargetCardNot(CardFilter),
-    /// On a card's ability: its controller controls fewer copies of it than
-    /// ready unique vampires of this clan (Emerald Legionnaire).
+    /// Ability: controller has fewer copies
+    /// than ready unique vampires of this clan.
     FewerCopiesThanReadyOfClan(&'static str),
-    /// The prey's uncontrolled region holds blood (Gemini), on a slot open
-    /// to transfers with `transfers` (Solomon Batanea; Brainwash).
+    /// Prey's uncontrolled region holds blood
+    /// (on transfer-open slot if `transfers`).
     PreyUncontrolledHasBlood {
         transfers: bool,
     },
-    /// The Methuselah the bleed is directed at has n cards in their ash
-    /// heap, burned vampires included (Trochomancy's removal).
+    /// Bled seat's ash heap has >= n cards, burned vampires included.
     BleedTargetAshAtLeast(u8),
-    /// Card target: on a minion the player controls (Threading the Path of
-    /// Orpheus).
     TargetOnOwnMinion,
-    /// Card target: played by another Methuselah (Threading the Path of
-    /// Orpheus).
     TargetCardPlayedByOther,
-    /// Target minion: not infernal (Warding the Beast).
     TargetNotInfernal,
-    /// Target minion: a slave enslaved to the acting vampire's clan
-    /// (Potio Martyrium).
     TargetSlaveOfActorClan,
-    /// An ally burned from play is in an ash heap (Pressing Flesh; ANK
-    /// 20200420-3).
+    /// Ally burned from play is in some ash heap (ANK 20200420-3).
     BurnedAllyInAnyAsh,
-    /// The player's ash heap holds an ally or retainer burned from play
-    /// since their last turn (Compel the Spirit; LSJ 20020429).
+    /// Own ash heap holds ally/retainer burned
+    /// from play since last turn (LSJ 20020429).
     OwnAshMinionCardBurnedSinceLastTurn,
-    /// A unique vampire is in some ash heap, one the player controls no
-    /// copy of (The Eternal Mask; ANK 20200420-3).
+    /// Unique vampire in some ash heap whose copy
+    /// player does not control (ANK 20200420-3).
     UniqueVampireInAnyAsh,
-    /// The minion this card chose is in play, the same incarnation (The
-    /// Eternal Mask; LSJ 20070928-1, LSJ 20040726).
+    /// Card's chosen minion is in play, same incarnation
+    /// (LSJ 20040726, LSJ 20070928-1).
     ChosenInPlay,
-    /// The actor's opposing combatant is not an ally of this subtype
-    /// (Autonomic Mastery's "non-wraith ally").
     OpponentNotSubtype(crate::library::Label),
-    /// The card being played is a frenzy card, the actor not barred from
-    /// canceling one (Bliss; `Engine::frenzy_on`).
+    /// Played card is a frenzy card, actor not barred from canceling
+    /// (`Engine::frenzy_on`).
     PlayedFrenzy,
-    /// Card target: a card giving a Discipline the actor lacks at superior
-    /// (Absorb the Mind [MYT]; LSJ 20011205-2).
+    /// Card giving a Discipline the actor lacks at superior (LSJ 20011205-2).
     TargetDisciplineNotSuperiorOnActor,
-    /// No card on the actor's opposing combatant meets these card-target
-    /// requirements (Absorb the Mind [MYT] with nothing to take).
+    /// Opposing combatant holds no card
+    /// matching these card-target requirements.
     OpponentHoldsNoCard(&'static [Requirement]),
-    /// Card target: on another Blood Brother of the actor's circle;
-    /// `sanguinus` as `SameCircleAsOwnCombatant`'s (Clockwerx).
+    /// Card on another Blood Brother of actor's circle; `sanguinus` as
+    /// `SameCircleAsOwnCombatant`.
     TargetOnSameCircle {
         sanguinus: bool,
     },
-    /// Target minion: not controlled by the controller of the minion
-    /// opposing the actor in combat (Blissful Agony [VAL]).
     TargetNotOfOpposingController,
-    /// Target minion: younger than the minion playing the card, not the
-    /// acting one (Knotted Cord by a reacting infernal): engine-checked.
+    /// Target younger than card-playing minion (not acting); engine-checked.
     YoungerThanPlayer,
-    /// The action is directed at the card this card is on (Ensconced).
     DirectedAtCardItIsOn,
-    /// The actor blocked an acting ally (Gift of Sleep, as
-    /// `BlockingActingOfSect`).
     BlockingActingAlly,
-    /// The actor is about to fight an acting ally, blocks declined or a
-    /// combat Psyche! queued (Gift of Sleep, as `FoughtByActingOfSect`).
+    /// Actor is about to fight an acting ally
+    /// (blocks declined or queued combat).
     FoughtByActingAlly,
-    /// The actor is the acting minion about to fight an ally: its blocker,
-    /// its rush's target, Psyche!'s opponent (Gift of Sleep).
+    /// Acting minion is about to fight an ally
+    /// (blocker, rush, or queued combat).
     FightsAlly,
-    /// The action was taken with an action card bound for its player's ash
-    /// heap as the action ends (Hay Ride; `Engine::action_card_to_ash`):
-    /// engine-checked.
+    /// Action card bound for player's ash heap at action end
+    /// (`Engine::action_card_to_ash`); engine-checked.
     ActionCardToAsh,
-    /// The actor is unlocked to lock as the effect, a woken one not (Hide
-    /// the Heart [VAL]; ANK 20230817).
+    /// Actor is unlocked to pay a lock cost
+    /// (woken does not qualify; ANK 20230817).
     ActorUnlockedToLock,
-    /// The actor is the minion attempting to block, intercept needed or not
-    /// (Strix [str]: "even if intercept is not yet needed", rules-qa 3.2).
+    /// Actor is attempting to block, intercept needed or not (rules-qa 3.2).
     ActorAttempting,
-    /// The minion attempting to block is a vampire of the clan the actor is
-    /// enslaved to, read live (Voices of the Castle [vis]; rules-qa 84.9).
+    /// Attempting blocker is a vampire of actor's
+    /// master clan, live (rules-qa 84.9).
     AttemptingOfActorsMasterClan,
-    /// The action's blocker is an ally or a vampire of capacity n or less
-    /// (Momentary Delay; a slave taking the combat: the blocker, ANK
-    /// 20200114).
+    /// Blocker is ally or <= n capacity; slave
+    /// stand-in still reads blocker (ANK 20200114).
     BlockerAllyOrCapacityAtMost(u8),
-    /// The action had at most n rounds of combat, every combat's (Momentary
-    /// Delay).
+    /// Total combat rounds across all combats in action <= n.
     ActionCombatRoundsAtMost(u8),
-    /// The actor lost fewer than n blood since the action was declared,
-    /// costs and effects included (Momentary Delay).
+    /// Actor lost < n blood this action (costs and effects included).
     ActorBloodLostThisActionBelow(u8),
-    /// The actor ended no combat of the action before its press step: a
-    /// combat ends strike, Anesthetic Touch's (Momentary Delay).
+    /// Actor ended no combat of this action before its press step.
     ActorEndedNoCombatEarly,
-    /// The card being played puts itself on a vampire with this Discipline
-    /// its player does not control, read live (Treat the Sick Mind [OBE]).
+    /// Played card attaches to a non-controlled
+    /// vampire with this Discipline, live.
     PlayedPutsOnUncontrolledWith(&'static str),
-    /// The actor is a slave of the host's controller enslaved to the host's
-    /// clan (Jar of Skin Eaters' Gargoyle; rules-qa 84.9).
+    /// Actor is controller's slave enslaved to host's clan (rules-qa 84.9).
     ActorSlaveOfHostClan,
-    /// The host's initial strike this round is or may still be this weapon:
-    /// none chosen yet and none committed elsewhere, or made with it
-    /// (Joumlon's Axe; LSJ 20001126).
+    /// Host's initial strike this round is or
+    /// may still be this weapon (LSJ 20001126).
     InitialStrikeIsOrMayBeThis,
-    /// The acting minion is not the actor and is infernal, a demon ally by
-    /// its card's Infernal label included (The Horde; rules-digest §3.6).
+    /// Acting minion is not actor and is infernal, including Infernal allies
+    /// (rules-digest §3.6).
     OtherActingInfernal,
-    /// The target's capacity, as the actor's player reads it, is at most n
-    /// times the actor's, read live (Jozz).
+    /// Target's capacity (as actor's controller reads it) <= n * actor's, live.
     TargetCapacityAtMostActorTimes(u8),
-    /// The card is played in the master phase of the vampire's controller
-    /// (Matthew; `PrintedCtx::master_phase_of`).
+    /// Card played in source vampire's controller's master phase
+    /// (`PrintedCtx::master_phase_of`).
     InOwnMasterPhase,
-    /// The actor's chosen strike is a gun's (Mikael Birkholm).
     StrikingWithGun,
-    /// The target minion is not of this clan, a clanless one included
-    /// (Tanginé: "any non-Salubri minion").
+    /// Target minion is not of this clan, including clanless minions.
     TargetNotOfClan(&'static str),
-    /// The target is of the actor's sect, Independent included (Scourge).
+    /// Target shares actor's sect (Independents match Independents).
     SameSectAsActor,
-    /// The target vampire may have a blood hunt called on it (Veles' Hunt's
-    /// terms: not Archon's host, Ariadne).
+    /// Target vampire may have a blood hunt called on it (not immune).
     TargetBloodHuntable,
-    /// Not while any Methuselah controls a copy in play (National Guard
-    /// Support).
     NoCopyInPlay,
-    /// No more played this game once its referendum failed or was
-    /// canceled (Veles' Hunt): `GameState::once_played`.
+    /// Never playable again this game once its referendum failed/canceled
+    /// (`GameState::once_played`).
     NoMoreOnceReferendumFails,
-    /// The target card is on an ally or on a vampire younger than the actor
-    /// (Brick Laying).
     TargetOnAllyOrYounger,
-    /// The target's title is none of these, read effective (Blood Hunt:
-    /// "not a prince, a justicar or an Inner Circle member").
+    /// Target holds no effective title in these classes.
     TargetTitleNotIn(&'static [TitleClass]),
-    /// The player's prey has the Edge or no Methuselah has it
-    /// (Instability).
     PreyHasEdgeOrNoneHas,
-    /// The card being played changes the bleed's target as its mode
-    /// resolves (Contingency Planning; `cards::mode_redirects_bleed`).
+    /// Played card's mode changes bleed target (`cards::mode_redirects_bleed`).
     PlayedCardRedirectsBleed,
-    /// The current action is a hunt that gained blood (XTC-Laced Blood;
-    /// LSJ 20050720-2).
+    /// Current action is a hunt that gained blood (LSJ 20050720-2).
     ActionHuntSucceeded,
-    /// The target is the acting minion (XTC-Laced Blood).
     TargetIsActing,
-    /// The target card was marked this turn by a card the user controls,
-    /// still present (Zoning Board; `GameState::marked_cards`).
+    /// Target card marked this turn by user's still-present card
+    /// (`GameState::marked_cards`).
     TargetMarkedThisTurn,
-    /// The target hunted successfully this turn while the host was ready
-    /// and unlocked (The Ankou; `GameState::hunt_marks`): engine-checked.
+    /// Target hunted successfully this turn while host was ready unlocked
+    /// (`GameState::hunt_marks`); engine-checked.
     TargetMarkedByHost,
-    /// The host may wake now: ready, locked, not woken yet, out of combat,
-    /// during another Methuselah's action or as they play an action card
-    /// (Gracetius; ANK 20210817): engine-checked.
+    /// Host may wake: ready, locked, not yet woken, out of combat, in another's
+    /// action (ANK 20210817); engine-checked.
     HostMayWake,
-    /// At the maneuver, only to get to long range: the range is close
-    /// (Backstep, High Ground); any other step, no condition.
+    /// At maneuver only: range is close; no condition in other steps.
     ManeuverToLong,
-    /// A press to continue stands: a press now only ends the combat (Read
-    /// Intentions [aus]).
+    /// A press to continue stands (a press now only ends combat).
     ContinuePressStands,
-    /// The strike chosen is the round's initial one, not an additional
-    /// strike (Stutter-Step [CEL]).
+    /// Chosen strike is the round's initial one, not an additional strike.
     InitialStrike,
-    /// The target vampire just stole blood from the actor or gained blood
-    /// from its Taste of Vitae (The Oath; `GameState::blood_taken`).
+    /// Target just stole blood from actor or gained from its blood-theft
+    /// (`GameState::blood_taken`).
     TargetTookBloodFromActor,
-    /// The target holds an oath counter from the actor (The Oath's Ⓓ
-    /// action: "another oath counter").
+    /// Target holds an oath counter from the actor.
     TargetHasOathFromActor,
-    /// Target minion: of the sect of the minion playing the card, two
-    /// Independents alike (Coterie Tactics): engine-checked.
+    /// Target shares card-playing minion's sect
+    /// (Independents match); engine-checked.
     SameSectAsPlayer,
-    /// The card's controller played no master card from their hand in this
-    /// master phase, a canceled one counting as played (Winchester Mansion).
+    /// Controller played no master from hand
+    /// this master phase, canceled included.
     NoMasterCardPlayed,
-    /// The host (the target minion) equipped from its player's hand outside
-    /// an action this phase with a card of this label (Synner-G, Vulture
-    /// after Pier 13; PIB 20150105-2).
+    /// Host equipped from hand outside an action
+    /// this phase with label (PIB 20150105-2).
     EquippedOffActionLabeled(crate::library::Label),
-    /// The target card is on a vampire in torpor (Arcane Appraiser).
     TargetOnTorpidVampire,
-    /// In the actor's prevention step, damage of the opposing melee weapon
-    /// strike of this exchange is pending (Bundi).
+    /// In prevention step, damage from opposing melee weapon strike is pending.
     MeleeWeaponStrikeDamagePending,
-    /// Target weapon: not struck with by its bearer this round, nor picked by
-    /// another retainer (Ghoul Retainer; engine-checked).
+    /// Weapon not struck with this round nor
+    /// picked by another retainer; engine-checked.
     WeaponFreeThisRound,
-    /// Printed: the action is directed at the vampire printing the text,
-    /// one of its targets (MacAlister Marshall).
+    /// Printed: action is directed at the printing vampire.
     DirectedAtThisVampire,
-    /// The target is the vampire whose torpor waits on another Methuselah
-    /// (`crate::control`; Minor Boon).
+    /// Target is the vampire whose torpor awaits
+    /// another Methuselah (`crate::control`).
     TargetGoingToTorpor,
-    /// The acting minion has not gone to torpor during this action: one
-    /// brought back has its action ended (Ambulance, Go-getter, Shadow
-    /// Boxing; ANK 20220218, LSJ 20090325-2).
+    /// Acting minion has not gone to torpor this action; rescued ones end
+    /// action (LSJ 20090325-2, ANK 20220218).
     ActorStayedReady,
-    /// The user's strike this round is with this card, dodged or not, until
-    /// its damage is applied (Garrote; ANK 20210612): engine-checked.
+    /// Strike this round uses this card, dodged or not, until damage applies
+    /// (ANK 20210612); engine-checked.
     StrikingWithSource,
-    /// The vampire whose text this is has n or more founder counters (Gwen
-    /// Brand).
     SourceFounderCountersAtLeast(u8),
-    /// The actor's chosen strike is from a melee weapon it bears (Baal's
-    /// Bloody Talons; LSJ 20020425).
+    /// Actor's chosen strike is from a borne melee weapon (LSJ 20020425).
     StrikingWithMeleeWeapon,
-    /// A contract on the opposing combatant has chosen the actor, read live
-    /// (The Khabar: Honor; `GameState::chosen_for_contract`).
+    /// Contract on opponent has chosen actor, live
+    /// (`GameState::chosen_for_contract`).
     ActorChosenForContractOnOpponent,
-    /// The opposing minion's strikes inflicted at least `damage` damage on
-    /// the actor this round, or `aggravated` aggravated damage, prevented
-    /// or not (Revelation of Wrath; rules-qa 116.44, 116.138).
+    /// Opponent's strikes inflicted >= `damage` or >= `aggravated`, prevented
+    /// or not (rules-qa 116.44, 116.138).
     OpponentInflictedThisRound {
         damage: u8,
         aggravated: u8,
     },
-    /// The acting minion lacks this Discipline at superior, read live
-    /// (Rooftop Shadow [CEL]).
+    /// Acting minion lacks this Discipline at superior, read live.
     ActingLacksSuperior(&'static str),
-    /// The acting minion is not of the clan (Nest of Eagles).
     ActingNotClan(&'static str),
-    /// The acting minion is not an ally of these subtypes (Nest of Eagles).
     ActingNotAllyOf(&'static [crate::library::Label]),
-    /// The current action is a hunt whose vampire would gain blood by it:
-    /// none barred, at least 1 to gain (Foul Blood; LSJ 20050720-2,
-    /// rules-qa 89.1).
+    /// Hunt whose vampire would gain >= 1 blood
+    /// (LSJ 20050720-2, rules-qa 89.1).
     HuntWouldSucceed,
-    /// Card target: a card on the acting minion (Hard Case [FOR]).
     TargetOnActing,
-    /// As `CanAttemptBlock`, a locked actor attempting without waking (Open
-    /// Dossier; LSJ 20080605): engine-checked.
+    /// As `CanAttemptBlock`, locked actor attempting without waking
+    /// (LSJ 20080605); engine-checked.
     CanAttemptBlockLocked,
-    /// A contract on the acting minion has chosen the actor, read live
-    /// (Open Dossier; LSJ 20070708; `GameState::chosen_for_contract`).
+    /// Contract on acting minion chose actor, live
+    /// (LSJ 20070708; `GameState::chosen_for_contract`).
     ActorChosenForContractOnActing,
-    /// The opposing minion carries a corruption counter of the printed
-    /// vampire's Methuselah, read live (Nakhthorheb; LSJ 20071021).
+    /// Opposing minion has source Methuselah's
+    /// corruption counter, live (LSJ 20071021).
     OpponentCorruptedBySource,
-    /// The opposing combatant, by the damage pending, would leave the ready
-    /// region (burned, or to torpor), no replacement taken yet (Lorenzo
-    /// Detuono; ANK 20210705, RTR 20010711).
+    /// Opponent's pending damage leaves ready (burn/torpor), unreplaced
+    /// (RTR 20010711, ANK 20210705).
     OpponentGoingDownUnreplaced,
-    /// The actor burned a titled vampire whose title is worth at least
-    /// `min_votes` votes, read as it burned: as `ActorBurnedMinion` (Monty
-    /// Coven).
+    /// Actor burned titled vampire worth >= `min_votes`, read as burned
+    /// (as `ActorBurnedMinion`).
     ActorBurnedTitled {
         min_votes: u8,
     },
-    /// The opposing combatant is a vampire of capacity at most n, or an ally
-    /// costing at most n (an imbued its starting life; Pentweret).
+    /// Opponent is vampire of capacity <= n or ally/imbued of cost/life <= n.
     OpponentCapacityOrCostAtMost(u8),
-    /// The ability's user is a Methuselah this card is against: chosen by
-    /// its terms (Hand Intervention's "that Methuselah"): engine-checked.
+    /// Ability user is a Methuselah chosen in `against`; engine-checked.
     UserIsAgainst,
-    /// The minion attempting to block is a vampire (Club Zombie).
     AttemptingVampire,
-    /// This card was unlocked as its controller's turn began, read before
-    /// anything unlocks (Club Zombie).
+    /// Card was unlocked at controller's turn start, before any unlocks.
     CardUnlockedAtTurnStart,
-    /// Target is the ally whose burn in combat waits (Left for Dead).
     TargetAllyWouldBurn,
-    /// The actor is no vampire, or one whose intercept against this action
-    /// is at most n, read live (Legwork).
+    /// Actor is not a vampire, or has intercept <= n against this action, live.
     NotVampireWithInterceptAbove(i8),
-    /// The target and the minion playing the card fought each other in the
-    /// action's last combat (Cardinal Sin: Insubordination): engine-checked.
+    /// Target and card-playing minion fought in
+    /// action's last combat; engine-checked.
     TargetFoughtPlayer,
-    /// The minion attempting to block is an ally, any Methuselah's
-    /// (Command).
     AttemptingAlly,
-    /// The bleed resolved for n or more (Vendetta; `ActionCtx::bled`).
+    /// Bleed resolved for >= n (`ActionCtx::bled`).
     BledAtLeast(u8),
-    /// The action is a recruit ally action (Lobotomy).
     IsRecruit,
-    /// The acting minion has this Discipline, any level, read live
-    /// (Abandoning the Flesh).
+    /// Acting minion has this Discipline at any level, live.
     ActingHasDiscipline(&'static str),
-    /// A card of this name is in play, any Methuselah's, uncontested (Radu
-    /// Bistri).
+    /// Uncontested card of this name in play (any Methuselah's).
     NamedInPlay(&'static str),
-    /// Printed: a Methuselah the action is directed at controls no ready
-    /// vampire with a title of these classes (Rain; PIB 20150526).
+    /// Printed: target seat controls no ready vampire
+    /// with one of these titles (PIB 20150526).
     TargetSeatControlsNoReadyTitled(&'static [TitleClass]),
-    /// Printed: the printing vampire's blood total is odd (Raphael
-    /// Catarari).
+    /// Printed: source vampire's blood total is odd.
     SourceBloodOdd,
-    /// The host holds a card of the holding, read live (Rico Loco).
     HostHolds(Holding),
-    /// Printed: the minion reading it is a vampire younger than the vampire
-    /// printing it, read live (Conrad Adoula).
+    /// Printed: modified vampire is younger than source vampire, live.
     ActorYoungerThanSource,
-    /// Printed: the printing vampire's controller's prey controls no ready
-    /// vampire of the sect, read live (Fabrizia Contreraz).
+    /// Printed: controller's prey controls no ready vampire of `sect`, live.
     PreyControlsNoReadySect(Sect),
-    /// The user is the minion this card chose for the current action
-    /// (`ActionCtx::chosen_for`; Pentex™ Loves You!).
+    /// User is minion chosen for current action (`ActionCtx::chosen_for`).
     ActorChosenForThisAction,
-    /// The player controls a ready vampire of this sect with a capacity of
-    /// at least n, read live (Toy Chest Test: "above 4").
     ControlsReadySectCapacityAtLeast(Sect, u8),
-    /// The target entered play since the end of the player's last turn,
-    /// this turn included (`Minion::entered_turn`; Toy Chest Test, LSJ
-    /// 20020429).
+    /// Target entered play since end of player's last turn
+    /// (`Minion::entered_turn`; LSJ 20020429).
     TargetEnteredSinceYourLastTurn,
-    /// The target's card was not contested since it entered play
-    /// (`Minion::was_contested`; Toy Chest Test).
+    /// Target's card was never contested since entering play
+    /// (`Minion::was_contested`).
     TargetNeverContested,
-    /// The equipment this card chose (`CardInPlay::chosen_card`) is in
-    /// play, the same card (Bauble; RTR 20080808, LSJ 20040726).
+    /// Card's chosen equipment (`CardInPlay::chosen_card`) is in play, same
+    /// card (LSJ 20040726, RTR 20080808).
     ChosenCardInPlay,
-    /// The chosen equipment's bearer is another Methuselah's (Bauble [vic]:
-    /// "after the minion with the chosen equipment leaves the controlled
-    /// region").
+    /// Chosen equipment's bearer is another Methuselah's.
     ChosenCardBearerNotYours,
-    /// The acting minion bears this name (Humo, Greensleeves: "if you also
-    /// control Greensleeves").
     ActingNamed(&'static str),
-    /// Printed: a card played, not as a combat card (Jane Sims: "non-combat
-    /// cards"; of several types, the type it is played as, PIB 20150924-2).
+    /// Printed: card not played as a combat card,
+    /// multi-type by played type (PIB 20150924-2).
     PlayedNotAsCombat,
-    /// The current bleed's target is still in the game (Patterns in the
-    /// Chaos [DEM]; D14, advanced rules §1.6.5).
+    /// Current bleed's target is still in the game
+    /// (advanced rules §1.6.5, rules-digest D14).
     BledSeatInGame,
-    /// The current bleed's target is in the game with a library (Patterns
-    /// in the Chaos [dem], Hecate; D14, rules-qa 78.20).
+    /// Current bleed's target is in the game with a non-empty library
+    /// (rules-digest D14, rules-qa 78.20).
     BledLibraryNotEmpty,
-    /// The target vampire's capacity is below the action card's X (The
-    /// Eldest Command Undeath).
     TargetCapacityBelowX,
-    /// The player controls no ready vampire of this clan, its own clan
-    /// (Bastille Opera House).
     ControlsNoReadyClan(&'static str),
-    /// The target entered the ready region in an influence phase since the
-    /// end of the player's last turn (New in Town; LSJ 20020429).
+    /// Target moved to ready in an influence phase
+    /// since last turn ended (LSJ 20020429).
     TargetInfluencedSinceYourLastTurn,
-    /// The actor has at most n blood, read live (Excellent Thirst: "with no
-    /// blood").
     ActorBloodAtMost(u8),
-    /// The minion attempting to block is no ally of these subtypes
-    /// (Devil-Channel: Throat's "non-werewolf ally").
     AttemptingNotAllyOf(&'static [crate::library::Label]),
-    /// The action is directed at the actor or at a card on it (Bind the
-    /// Night-Walker).
     DirectedAtActorOrItsCard,
-    /// The card being played is not played by the acting minion: a dual
-    /// action modifier/reaction played as a reaction (Hall of Hades' Court
-    /// [tem]; rules-digest D18).
+    /// Played card not played by acting minion
+    /// (dual card played as reaction; rules-digest D18).
     PlayedNotByActing,
-    /// The minion playing the card being played has no level of this
-    /// Discipline (Hall of Hades' Court [tem]).
     PlayedByLacksDiscipline(&'static str),
-    /// No multiplier yet on the acting vampire this action, and none barred
-    /// by a ready vampire of its controller's printing the bar (Hall of
-    /// Hades' Court [TEM]; Orlando Oriundus).
+    /// No multiplier on acting vampire this action and none barred by
+    /// controller's ready vampire.
     MultiplierAllowedOnActing,
-    /// An equip action bringing a weapon: from hand, or taken from another
-    /// minion (Gift of Bellona [val]; ANK 20170326).
+    /// Action equips a weapon (from hand or another minion; ANK 20170326).
     IsWeaponEquip,
-    /// The action equips a weapon from hand, that card bound for the ash
-    /// heap, its requirements met and its cost payable now outside the
-    /// action (Gift of Bellona [VAL]; `Engine::action_weapon_cost`).
+    /// Action equips a weapon from hand bound for ash whose cost/reqs are met
+    /// (`Engine::action_weapon_cost`).
     ActionWeaponEquippable,
-    /// The action is one an ally may take: no blood cost, no clan, sect,
-    /// title, Discipline or vampire required, not a hunt nor a political
-    /// action (The Grandest Trick).
+    /// Action could be taken by an ally
+    /// (no blood/clan/sect/title/Discipline/vampire req, hunt, or politics).
     ActionAllyCouldTake,
-    /// The political action card the referendum was called with is still
-    /// bound for its player's ash heap, not Charming Lobby's named one
-    /// (Echo of Harmonies [MEL]; LSJ 20020911).
+    /// Referendum's political card is still bound
+    /// for player's ash heap (LSJ 20020911).
     PoliticalCardToAsh,
-    /// An action is under way, an action card resolving included
-    /// (`GameState::acting`), and the player is not its acting Methuselah: a
-    /// reaction answering a moment, not an action's window (Consume the
-    /// Dead, Winged Second; rules-qa 122.1).
+    /// Action underway (`GameState::acting`) and
+    /// player is not acting seat (rules-qa 122.1).
     NotActingMethuselah,
-    /// The action is directed at the actor (Unseen Hibernation).
     DirectedAtActor,
-    /// The acting minion is no vampire older than the actor (Unseen
-    /// Hibernation; rules-digest D30).
+    /// Acting minion is not a vampire older than actor (rules-digest D30).
     ActingNotOlder,
-    /// The blocking minion is no vampire older than the acting one (Phantom
-    /// Speaker [mel]).
+    /// Blocker is not a vampire older than acting vampire.
     BlockerNotOlder,
-    /// The player controls no ready vampire outside this sect (Terra
-    /// Incognita).
     ControlsNoReadyVampireNotOfSect(Sect),
-    /// The card being played changes the bleed's target to the player
-    /// (Terra Incognita; `cards::mode_redirects_bleed`).
+    /// Played card redirects bleed to player (`cards::mode_redirects_bleed`).
     PlayedRedirectsBleedToYou,
-    /// The card being played is played by a minion not of this sect, an
-    /// ally included (Terra Incognita).
+    /// Played by a minion not of this sect, allies included.
     PlayedByNotOfSect(Sect),
-    /// The actor is ready and its strikes successfully inflicted damage on
-    /// the opposing minion in the action's last combat (Transfusion [THN];
-    /// rules-qa 116.138; ANK 20200517).
+    /// Actor is ready and its strikes inflicted damage in action's last combat
+    /// (ANK 20200517; rules-qa 116.138).
     ActorInflictedInLastCombat,
-    /// The minion opposing the player's combatant has no flight (Winged
-    /// Second).
     OpponentWithoutFlight,
-    /// Some Methuselah's ash heap holds a card the pick names (Emergency
-    /// Rations, Ghost-Eater, Kiss of Lachesis [TEM]; ANK 20200420-3).
+    /// Some Methuselah's ash heap holds a card
+    /// matching `AshPick` (ANK 20200420-3).
     AshPickInAnyAsh(AshPick),
-    /// Seat target: contests a card with the player, a vampire with
-    /// `vampire_only` (Clio's Kiss; a title is no card).
+    /// Seat contests a card (not a title) with
+    /// player, vampire-only if `vampire_only`.
     TargetSeatContestsWithYou {
         vampire_only: bool,
     },
-    /// Not played by its player during their last turn (Hanging Fermata).
     NotPlayedByYouLastTurn,
-    /// Card target: on an ally (Shadow of Taint [dom]).
     TargetOnAlly,
-    /// The actor used a weapon it still bears this round: struck with it,
-    /// dodged or not, or used it otherwise (Jack Dawson; `Side::used_weapons`;
-    /// rules-qa 124.122).
+    /// Actor used a still-borne weapon this round
+    /// (`Side::used_weapons`; rules-qa 124.122).
     UsedWeaponThisRound,
-    /// The actor is being burned in combat, not going to torpor (Ashes to
-    /// Ashes [for]: Decapitate's, Amaranth's, a burn by damage).
+    /// Actor is being burned in combat, not going to torpor.
     ActorBeingBurned,
-    /// The actor is the blocker of this combat, begun by its block
-    /// (`CombatCtx::blocker`; Collapse the Arches; rules-qa 122.74).
+    /// Actor is the blocker of this combat
+    /// (`CombatCtx::blocker`; rules-qa 122.74).
     ActorBlockedThisCombat,
-    /// The opposing minion's chosen strike is a weapon's ranged strike
-    /// (Darkling Trickery [MYT]).
     OpposingStrikingWithRangedWeapon,
-    /// The player's combatant has normal damage pending, or an aggravated
-    /// point that would destroy it (Brother's Blood;
-    /// `combat::destruction_pending`).
+    /// Own combatant has normal damage or lethal aggravated damage pending
+    /// (`combat::destruction_pending`).
     OwnCombatantDamagePending {
         aggravated: bool,
     },
-    /// The actor's strikes successfully inflicted damage on the opposing
-    /// minion this round (`Side::inflicted_round`; Infection [THN]; rules-qa
-    /// 116.138).
+    /// Actor's strikes inflicted damage this round
+    /// (`Side::inflicted_round`; rules-qa 116.138).
     InflictedThisRound,
-    /// The opposing minion burned blood or life to damage in the damage
-    /// resolution just done, the window right after it (`Side::just_lost`;
-    /// Tracker's Mark; owner, rules-qa 124.235).
+    /// Opposing minion burned blood/life to damage in damage step just done
+    /// (`Side::just_lost`; rules-qa 124.235).
     OpponentJustLostToDamage,
-    /// The opposing minion is a vampire of capacity n or more (Yseult's
-    /// block bar).
     OpponentCapacityAtLeast(u8),
-    /// The action's card, in the mode played, requires this Discipline: a
-    /// granted action never (Shasa Abu Badr; `PrintedCtx::action_card`).
+    /// Action card's played mode requires this Discipline; granted actions
+    /// never (`PrintedCtx::action_card`).
     ActionCardRequiresDiscipline(&'static str),
-    /// The acting minion is ready (Wamukota's continue; rules-qa 93.5).
+    /// Acting minion is ready (rules-qa 93.5).
     ActingReady,
-    /// The target combatant's chosen strike requires this Discipline, as
-    /// its card was played (`CombatCtx::strike_tags`; Gualtiero Ghiberti).
+    /// Target's chosen strike requires this Discipline as played
+    /// (`CombatCtx::strike_tags`).
     TargetStrikeRequiresDiscipline(&'static str),
-    /// The target could take the action under way: its action card's
-    /// Disciplines and clan (Massassi's Honor).
+    /// Target meets current action card's Disciplines and clan.
     TargetCouldTakeAction,
-    /// Target: the opposing combatant's Winged Second, ready ("may be the
-    /// target of effects that inflict damage or steal blood as a retainer
-    /// could be"): engine-checked.
+    /// Opposing combatant's ready second
+    /// (targetable as a retainer); engine-checked.
     TargetOpposingSecond,
-    /// Uncontrolled target: another Methuselah controls, present, a vampire
-    /// in play this one would contest (Betrayer).
+    /// Uncontrolled target: another Methuselah controls a present copy.
     TargetCopyControlledByOther,
-    /// Target: the minion the directed action targets, attempting to block
-    /// it and needing intercept (Warning Sirens; rules-digest D15).
+    /// Directed action's target minion attempting to block and needing
+    /// intercept (rules-digest D15).
     TargetIsActionTargetNeedingIntercept,
-    /// The player's combatant is of this clan, read live (Follow the
-    /// Alpha).
     OwnCombatantClan(&'static str),
-    /// The player's combatant is a vampire (Legacy of Power).
     OwnCombatantVampire,
-    /// Rider: the acting minion is a vampire of capacity, as this card's
-    /// controller reads it, below this card's counters (Dr. Marisa
-    /// Fletcher, CDC).
+    /// Rider: acting vampire's capacity
+    /// (as controller reads it) < card's counters.
     ActingCapacityBelowCounters,
-    /// The action's blocker is an ally or a vampire younger than the acting
-    /// minion (Psychomachia; rules-digest D30).
+    /// Blocker is an ally or a vampire younger
+    /// than acting minion (rules-digest D30).
     BlockerAllyOrYounger,
-    /// The actor is Red List (`GameState::is_red_list`; Rebirth).
+    /// Actor is Red List (`GameState::is_red_list`).
     ActorRedList,
-    /// The actor's latest action modifier resolved this action played
-    /// requiring this Discipline is still in its owner's ash heap
-    /// (`ActionCtx::resolved_modifiers`; Permanency [chi]).
+    /// Actor's latest resolved action modifier requiring this Discipline is in
+    /// ash (`ActionCtx::resolved_modifiers`).
     OwnResolvedModifierInAsh(&'static str),
-    /// The action's card, played requiring this Discipline, entered play
-    /// and is still there (Permanency [CHI]).
+    /// Action's card (played requiring this Discipline)
+    /// entered play and stays there.
     ActionCardInPlayRequiring(&'static str),
-    /// Aggravated damage from the opposing strike is pending on the actor's
-    /// side (Ignore the Searing Flames [ser][dai]; LSJ 20001114).
+    /// Aggravated damage from opposing strike is
+    /// pending on actor's side (LSJ 20001114).
     StrikeAggravatedDamagePending,
-    /// The actor's side chooses its strike first in this pair, not chosen
-    /// yet, the order not swapped already (Rapid Thought [CEL]).
+    /// Actor's side chooses strike first this pair, unchosen and unswapped.
     ChoosesStrikeFirst,
-    /// The card played, in the mode played, is an action putting a vampire
-    /// in play (`puts_vampire_in_play`): a printed cost reduction (Azaneal;
-    /// rules-qa 76.18).
+    /// Played card's mode puts a vampire in play
+    /// (`puts_vampire_in_play`; rules-qa 76.18).
     PlayedPutsVampireInPlay,
-    /// The actor is older (D30) than every ready vampire of the clan its
-    /// host's controller controls, the host included; with none, any actor
-    /// (Benedict Giovanni, Agent).
+    /// Actor is older than all host controller's ready vampires of clan, or any
+    /// if none (rules-digest D30).
     ActorOlderThanHostControllersReadyClan(&'static str),
-    /// Minion target: the action's blocker (Cagliostro, The Grand Copht).
     TargetIsBlocker,
-    /// Printed: the ally or retainer entering play carries this label
-    /// (`PrintedCtx::entrant`; Carmine Giovanni's wraiths).
+    /// Printed: entering ally or retainer carries this label
+    /// (`PrintedCtx::entrant`).
     EntrantLabeled(crate::library::Label),
-    /// The player's own influence phase (Hermana Hambrienta's and Sonja
-    /// Blue's "moved to the ready region in your influence phase": any way
-    /// there, RTR 20080809).
+    /// Player's own influence phase (RTR 20080809).
     InOwnInfluencePhase,
-    /// The host's controller's prey is the active Methuselah (Sonja Blue's
-    /// "during your prey's discard phase", read by her controller's
-    /// predator).
+    /// Host's controller's prey is the active Methuselah.
     HostControllersPreyActive,
-    /// The host was unlocked as its controller's turn began, read before
-    /// anything unlocks (Dr. Jest;
-    /// `GameState::vampires_unlocked_at_turn_start`).
+    /// Host was unlocked at controller's turn start, before unlocks
+    /// (`GameState::vampires_unlocked_at_turn_start`).
     HostUnlockedAtTurnStart,
-    /// No Methuselah controls the Edge (Jazz Wentworth).
     EdgeUncontrolled,
-    /// Seat target: has the Edge as the action is declared, not read again
-    /// at resolution (Tereza Rostas: RTR 19980623, rules-qa 90.7).
+    /// Target seat held the Edge at action declaration, not re-read at
+    /// resolution (RTR 19980623, rules-qa 90.7).
     TargetSeatHasEdgeAsDeclared,
-    /// The card being played is played by a vampire the actor's controller's
-    /// predator controls, never a card another card puts in play (Louhi;
-    /// RTR 20001020).
+    /// Played by a vampire of actor's predator
+    /// (excludes cards put in play by another card; RTR 20001020).
     PlayedByPredatorsVampire,
-    /// The source's controller's prey has more pool than its controller
-    /// (Uriah Winter).
     ControllersPreyHasMorePool,
-    /// Seat target: controls a titled vampire of none of these sects,
-    /// torpor included, its title effective (Count Germaine).
+    /// Target seat controls a titled (effective)
+    /// vampire outside these sects, torpor included.
     TargetSeatControlsTitledOutside(&'static [Sect]),
-    /// The library a look reads holds a card (rules-qa 122.139: no look
-    /// naming a card there is none of; D14); the player's own:
-    /// `LibraryAtLeast(1)`.
+    /// Looked library is non-empty (rules-digest D14, rules-qa 122.139); own
+    /// uses `LibraryAtLeast(1)`.
     LookedLibraryNotEmpty(LibraryOf),
-    /// Card target: a weapon costing more than `pool_above` pool as
-    /// modified in play, or whose regular strike is aggravated or does more
-    /// than `damage_above` (Illegal Search and Seizure; RTR 19980623, ANK
-    /// 20181215).
+    /// Weapon costing > `pool_above` (modified) or regular strike aggravated /
+    /// > `damage_above` (RTR 19980623, ANK 20181215).
     TargetWeaponSeizable {
         pool_above: u8,
         damage_above: u8,
     },
-    /// The player's prey has a card in their uncontrolled region
-    /// (Brainwash; `Terms::PreySlot`).
+    /// Prey has a card in uncontrolled (`Terms::PreySlot`).
     PreyHasUncontrolled,
-    /// Seat target: the player themself (Extremis Boon).
     TargetSelf,
-    /// The Methuselah the bleed is at controls a ready vampire of the sect,
-    /// read live (Bloodwork).
+    /// Bleed's target seat controls a ready vampire of this sect, live.
     BleedTargetControlsReadySect(crate::crypt::Sect),
-    /// The card being played is played by a minion other than the actor
-    /// (Resilient Mind's "another minion plays").
+    /// Played by a minion other than the actor.
     PlayedByOtherMinion,
-    /// Seat target: its library holds a card (rules-qa 122.139; Thin-Blooded
-    /// Seer's look).
+    /// Target seat's library is non-empty (rules-qa 122.139).
     TargetLibraryNotEmpty,
-    /// Minion target: not a Seraph, read live (Seraph's terms).
+    /// Target is not a Seraph, read live.
     TargetNotSeraph,
-    /// Minion target: a vampire printed scarce (Mistrust).
     TargetScarce,
-    /// Minion target: not older than the minion playing the card (Kindred
-    /// Coercion's picks; rules-digest D30).
+    /// Target not older than card-playing minion (rules-digest D30).
     NotOlderThanPlayer,
-    /// Rider: its controller controls more minions of this card's name than
-    /// Black Hand vampires, torpid ones counted (Marijava Thuggee).
+    /// Rider: controller has more copies of this name
+    /// than Black Hand vampires (torpor included).
     OwnCopiesOutnumberOwnBlackHand,
-    /// Seat target: a minion of that Methuselah's took a bleed action
-    /// blocked or failed since the user's controller's last turn
-    /// (`Seat::failed_bleed_turn`; Donatien).
+    /// Target seat had a blocked/failed bleed since user controller's last turn
+    /// (`Seat::failed_bleed_turn`).
     TargetSeatFailedBleedSinceYourLastTurn,
-    /// Controls a locked infernal minion (Path of Evil Revelations: an
-    /// unlock only, rules-qa 48.7).
+    /// Controls a locked infernal minion (unlocks only; rules-qa 48.7).
     ControlsLockedInfernal,
-    /// The action's acting minion and its blocker are in combat, in round n
-    /// (The Spawning Pool).
+    /// Acting minion and its blocker are in round n of combat.
     BlockCombatRound(u8),
-    /// The actor has a seduction counter (Makarios;
-    /// `MinionCounter::Seduction`).
+    /// Actor has a seduction counter (`MinionCounter::Seduction`).
     ActorSeduced,
-    /// Printed: the opposing minion, a blocker too, has a seduction counter
-    /// (Makarios).
+    /// Printed: opposing minion (or blocker) has a seduction counter.
     OpponentSeduced,
-    /// An action of the actor's to recruit an ally or employ a retainer
-    /// succeeded this turn, a fizzled one too (Szechenyi Jolán; rules-qa
-    /// 56.1; `Minion::hired_this_turn`).
+    /// Actor's recruit/employ action succeeded (or fizzled) this turn
+    /// (`Minion::hired_this_turn`; rules-qa 56.1).
     ActorHiredByActionThisTurn,
-    /// Seat target: a library card in their ash heap, burned vampires not
-    /// counted (Imogen; LSJ 19990525).
+    /// Target seat's ash heap holds a library card,
+    /// excluding burned vampires (LSJ 19990525).
     TargetAshHasLibraryCard,
-    /// As-played: the host has blood at least the cost of the card played,
-    /// pool and blood, as its player pays it (Watenda; LSJ 20091124, LSJ
-    /// 20071015-2).
+    /// As-played: host's blood >= played card's paid pool+blood cost
+    /// (LSJ 20071015-2, LSJ 20091124).
     HostBloodAtLeastPlayedCost,
-    /// Combat: the actor's chosen strike is a weapon's it has used before in
-    /// this combat, each use counted, this strike one (Glaser Rounds; RTR
-    /// 19941109; `CombatCtx::weapon_uses`).
+    /// Chosen strike is a weapon's used earlier this combat
+    /// (`CombatCtx::weapon_uses`; RTR 19941109).
     StrikingWeaponUsedBefore,
-    /// Combat: the opposing vampire burned this round, in the end-of-round
-    /// window (Ritual of the Bitter Rose; `Side::burned_blood`).
+    /// End-of-round window: opposing vampire burned this round
+    /// (`Side::burned_blood`).
     OpposingVampireBurned,
-    /// No card of this name is in play, any Methuselah's, uncontested (The
-    /// Mausoleum, Venice); `NamedInPlay`'s negation.
+    /// No uncontested card of this name in play (`NamedInPlay` negation).
     NoneNamedInPlay(&'static str),
-    /// The action's acting minion is this card's chosen one (Canopic Jar):
-    /// engine-checked.
+    /// Acting minion is this card's chosen one; engine-checked.
     ActingIsChosen,
-    /// No minion the player's prey controls holds a card of this kind,
-    /// read live (Madman's Quill).
+    /// No minion controlled by prey holds this holding, live.
     PreyMinionsWithout(Holding),
-    /// One of the player's minions is in the combat (Phobia).
     OwnCombatant,
-    /// The acting minion is this card's host (Phobia): engine-checked.
+    /// Acting minion is this card's host; engine-checked.
     HostActing,
-    /// The prey's uncontrolled region holds a card with no more blood than
-    /// the acting minion has (Gisela Harden: her action's cost payable as
-    /// announced).
+    /// Prey's uncontrolled region holds a card
+    /// with blood <= acting minion's blood.
     PreySlotAffordable,
-    /// The user has played no out-of-turn card since their last master
-    /// phase (rules-qa 3.3; Chas Giovanni Tello's "as an out-of-turn
-    /// master").
+    /// No out-of-turn card played since user's
+    /// last master phase (rules-qa 3.3).
     OutOfTurnMasterLeft,
-    /// The opposing minion (for intercept: the acting minion) holds no
-    /// title of these classes, read live; an ally never titled (Enzo
-    /// Giovanni).
+    /// Opponent (intercept: acting) holds no effective title in these classes.
     OpponentTitleNotIn(&'static [TitleClass]),
-    /// The burn the vampire's answer waits on is a diablerie's (Crimson
-    /// Fury; `Engine::burning_vampire`).
+    /// Pending vampire burn is a diablerie (`Engine::burning_vampire`).
     BeingDiablerized,
-    /// The blocker is a vampire of the acting vampire's clan (Clan Loyalty).
     BlockerVampireOfActingClan,
-    /// The actor could attempt to block the acting minion (Shilmulo
-    /// Deception; LSJ 20040319).
+    /// Actor could attempt to block the acting minion (LSJ 20040319).
     ActorMayBlockActing,
-    /// The actor could have played every reaction the blocker played this
-    /// action (Shilmulo Deception; LSJ 20030615, LSJ 20040219).
+    /// Actor could have played every reaction the blocker played this action
+    /// (LSJ 20030615, LSJ 20040219).
     ActorCouldPlayBlockersReactions,
-    /// The action under way targets this card's chosen card, which this
-    /// card's controller controls (Guard Duty).
     DirectedAtChosenCardYouControl,
-    /// This card's host would need intercept to block the action (Guard
-    /// Duty; LSJ 20010611, LSJ 20030912).
+    /// Card's host would need intercept to block the action
+    /// (LSJ 20010611, LSJ 20030912).
     HostInterceptWouldBeNeeded,
-    /// Target minion: of the clan of the minion playing the card, not the
-    /// acting one (Save Face by a vampire out of the combat):
-    /// engine-checked.
+    /// Target shares card-playing (not acting) minion's clan; engine-checked.
     SameClanAsPlayer,
-    /// The actor burned a vampire of its controller's prey: the opposing
-    /// vampire burned this round, or this action's burn (Soul Stealing;
-    /// LSJ 20090922).
+    /// Actor burned prey's vampire in this
+    /// round or by this action (LSJ 20090922).
     ActorBurnedPreyVampire,
-    /// This action's actor burned a vampire by it, a diablerie apart
-    /// (Draught of the Soul; RTR 19960124).
+    /// Actor burned a vampire by this action,
+    /// excluding diablerie (RTR 19960124).
     ActorBurnedVampireByAction,
-    /// The modified minion carries corruption counters, anyone's
-    /// (Khay'tall).
+    /// Modified minion has corruption counters (anyone's).
     ActorCorrupted,
-    /// On an unlock-phase rider: the active Methuselah controls a ready
-    /// vampire of these clans (Marianna).
+    /// Unlock rider: active Methuselah controls a ready vampire of these clans.
     ActiveControlsReadyClan(&'static [&'static str]),
-    /// The actor burned a vampire with a contract on it, read as it burned:
-    /// as `ActorBurnedTitled` (Husamettin).
+    /// Actor burned a contracted vampire, read as burned
+    /// (as `ActorBurnedTitled`).
     ActorBurnedContracted,
-    /// The actor equipped an equipment of the filter by an action that
-    /// succeeded (fizzled too) this turn (Yusuf; `Minion::equipped_this_turn`).
+    /// Actor equipped matching card by succeeded/fizzled action this turn
+    /// (`Minion::equipped_this_turn`).
     ActorEquippedByActionThisTurn(CardFilter),
-    /// An equip action of the actor's succeeded (fizzled too) this turn, one
-    /// equipping nothing too (Idalia; `Minion::equip_action_this_turn`).
+    /// Actor's equip action succeeded/fizzled this turn, even equipping nothing
+    /// (`Minion::equip_action_this_turn`).
     ActorEquipActionThisTurn,
-    /// The acting minion got equipment by this action, still on it, not
-    /// pinned (Reg Driscoll; `ActionCtx::gotten_equipment`).
+    /// Acting minion got equipment this action, still on it and unpinned
+    /// (`ActionCtx::gotten_equipment`).
     ActingGotEquipment,
-    /// Target minion can hold every card the acting minion got by this
-    /// action (Reg Driscoll: "all or none", LSJ 20050217).
+    /// Target can hold every equipment gotten
+    /// this action, all or none (LSJ 20050217).
     TargetHoldsActionEquipment,
-    /// This card became a retainer (Death Pact; `CardInPlay::became`).
+    /// Card became a retainer (`CardInPlay::became`).
     CardBecameRetainer,
-    /// Target vampire has less blood than its capacity (Triole's Revenge).
     TargetBelowCapacity,
-    /// The player contests a card with another Methuselah, a title not
-    /// (Thanks for the Donation's terms).
+    /// Player contests a card (not a title) with another Methuselah.
     ContestsACard,
-    /// Target minion: not controlled by the acting minion's controller
-    /// (Brujah Frenzy).
     TargetNotOfActingController,
-    /// Target Methuselah's crypt is not empty (Goodnight, Sweet Prince;
-    /// RTR 20000501).
+    /// Target seat's crypt is non-empty (RTR 20000501).
     TargetCryptNotEmpty,
-    /// The target card is on a vampire of this clan, read live (Tara, The
-    /// Hollow One).
+    /// Target card is on a vampire of this clan, read live.
     TargetOnClan(&'static str),
-    /// Combat: the actor has more blood than the opposing minion, read as
-    /// the card is played, before its cost (Mercy for the Weak; LSJ
-    /// 20000821).
+    /// Actor has more blood than opponent when played, pre-cost (LSJ 20000821).
     ActorMoreBloodThanOpponent,
-    /// Combat: the actor's strike damage still pending on the opposing
-    /// minion after the preventions and immunities is n or more (Twisting
-    /// the Knife; LSJ 20020215, rules-qa 116.138).
+    /// Pending strike damage on opponent after preventions/immunities >= n
+    /// (LSJ 20020215, rules-qa 116.138).
     StrikeInflictsAtLeast(u8),
-    /// Combat: the actor is the acting minion, or the one considered so
-    /// (`CombatCtx::acting_in`: Nar-Sheptha; Primal Instincts).
+    /// Actor is acting minion or treated as such (`CombatCtx::acting_in`).
     ActorActingInCombat,
-    /// The acting minion has no title, its effective one read live
-    /// (Cardinal Sin: Failure of Mission; rules-digest §3.15).
+    /// Acting minion has no effective title, read live (rules-digest §3.15).
     ActingUntitled,
-    /// The bled Methuselah, not ousted, has a card in their crypt
-    /// (Innocent Bystander).
+    /// Bled Methuselah (unousted) has a card in crypt.
     BledCryptNotEmpty,
-    /// The target card can take a counter more (`GameState::counter_room`:
-    /// Inveraray's cap; LSJ 20040518).
+    /// Target card can take another counter
+    /// (`GameState::counter_room`; LSJ 20040518).
     TargetCounterRoom,
-    /// The target card has n counters or more (Goth Band's source).
     TargetCardCountersAtLeast(u8),
-    /// The player controls a card in play meeting these card-target
-    /// requirements (Goth Band's destination).
+    /// Player controls a card in play meeting these card-target requirements.
     ControlsCardWith(&'static [Requirement]),
-    /// The action inflicts damage or burns blood from its target (Gualtiero
-    /// Ghiberti on Jar the Soul [NEC]).
     ActionBurnsBloodOrInflictsDamage,
 }

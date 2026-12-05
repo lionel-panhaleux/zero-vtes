@@ -50,8 +50,7 @@ fn played_on(mut e: Engine, card: &str, target: MinionId) -> Vec<Effect> {
     panic!("the play never offered");
 }
 
-/// Toreador Grand Ball: "Lock a ready Toreador you control": the lock on
-/// the target says the clan it must be.
+/// A play locking a ready minion of a clan tells that clan on the lock.
 #[test]
 fn a_target_s_clan_is_told_on_its_effects() {
     let mut e = Engine::bare(3);
@@ -66,8 +65,7 @@ fn a_target_s_clan_is_told_on_its_effects() {
     assert_eq!(lock.clan.as_deref(), Some("toreador"), "{effects:?}");
 }
 
-/// Priority Contract: put on a minion the prey controls: a move of the
-/// card played onto the target.
+/// A play put on an opponent's minion tells a move to in-play on it.
 #[test]
 fn a_card_put_on_its_target_is_told_moving_there() {
     let mut e = Engine::bare(3);
@@ -86,8 +84,7 @@ fn a_card_put_on_its_target_is_told_moving_there() {
     );
 }
 
-/// Saulot's Avenging Fist: "[ACTION] +1 stealth. Enter combat with a ready
-/// Tremere": an ability's effects on its target say the clan too.
+/// An ability entering combat with a clan tells that clan on the target.
 #[test]
 fn an_ability_s_target_clan_is_told() {
     let mut e = Engine::bare(3);

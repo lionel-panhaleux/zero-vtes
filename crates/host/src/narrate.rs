@@ -1,24 +1,7 @@
-//! What happened between decisions: the engine runs every window nobody
-//! can act in at once, so an action can resolve, a combat end or a
-//! referendum close with no decision to tell. The engine notes it in
-//! order (`zvtes::notes`), the table's ledger between its notes with
-//! the cause of each change; the session tells the notes and the
-//! difference of each two ledgers in a row as facts in the engine's ids
-//! (the host names them for each viewer: `events.rs`): how an action or
-//! a referendum ended, the phase and transfers, pool and blood moved,
-//! minions and cards in and out of play, torpor, the Edge, locks,
-//! counters, control, capacity and titles. What only a decision shows
-//! (a block attempt given up, a strike declared) is read from its marks.
-//! Every fact told is public. Computed state (the action's, the
-//! combat's, the referendum's, markers, traits) is told by `Game::view`
-//! from two views in a row.
-//!
-//! Every change is a fact; `told` marks the ones a log tells in words
-//! (a decision's own effects are its option's to say, unless the option
-//! does not: a rider, an ability).
-//!
-//! The marks read the engine alone (and its census for copies), not a
-//! view.
+//! Narrates public facts between decisions by diffing consecutive engine
+//! ledgers (`zvtes::notes`) and decision marks (block attempts, strikes).
+//! `told` flags events logged in words vs silent view updates (computed
+//! state like traits/markers is diffed separately by `Game::view`).
 
 use std::collections::{HashMap, HashSet};
 
@@ -276,10 +259,9 @@ impl Told {
     }
 }
 
-/// Each minion's copy and face (card, crypt) by `MinionId`, when a fact
-/// was told: facts are named at the next view, and a merge before it
-/// changes both (an event naming the merged copy would name a minion the
-/// viewer never saw).
+/// Each minion's copy and face when a fact was told: facts are named at
+/// the next view, and a merge before it would otherwise change both to an
+/// unseen copy.
 pub type Faces = std::sync::Arc<[(CopyId, u16, bool)]>;
 
 pub(crate) fn faces(e: &Engine) -> Faces {
@@ -291,10 +273,9 @@ pub(crate) fn faces(e: &Engine) -> Faces {
         .collect()
 }
 
-/// Minion `m` in another seat's hands: its controller, its move to that
-/// seat's region, and a card in its own contest on it (a contested Praxis
-/// Seizure on Uriah Winter, his prey's now: in no ledger, its controller
-/// the minion's still).
+/// Emits controller/zone facts when minion `m` changes hands, plus any
+/// contested card on it (contested cards aren't in ledgers, so their
+/// controller follows the minion).
 fn changed_hands(
     e: &Engine,
     (before, after): (&Ledger, &Ledger),
@@ -389,7 +370,7 @@ impl Mark {
                             (s.minion, c.round, c.pair, declared)
                         })
                         .collect();
-                    // A Winged Second's, beside its side's.
+                    // A second's strike beside its side's.
                     strikes.extend((0..2).filter_map(|i| c.second_side(i)).map(|s| {
                         let declared = s.chosen.then_some(Declared {
                             strike: s.strike,
@@ -434,18 +415,15 @@ pub struct Spot {
     pub seat: SeatId,
     pub region: crate::view::Region,
     pub on: Option<MinionId>,
-    /// The seats that see a card there, a bit each (`GameState::legal_view`'s
-    /// mask): none in a library or crypt; a hand's own and open viewers,
-    /// as the ledger had them; an uncontrolled vampire's own seat, every
-    /// seat's banished; a card stored face down, its card's controller
-    /// (these two read from the table as it stands: a slot gone, a card
-    /// changed hands since, is read so).
+    /// Viewer bitmask (`GameState::legal_view` semantics): hands/slots/
+    /// stored visibility read from the ledger; banished/transferred-card
+    /// visibility falls back to current table state if moved since.
     pub shown: u8,
-    /// The ledger had this card in play on no minion: still a card to it,
-    /// whatever it is now (a minion's body since: Trophy: Progeny).
+    /// Card was unhosted in play in the ledger (e.g. before becoming a
+    /// minion body).
     pub was_card: bool,
-    /// A card that is a minion there (an ally; a Fury while it blocks, as
-    /// the ledger had it): in the minion's region, not in play.
+    /// Card represents a minion in the ledger (ally or temporary blocker),
+    /// so its zone is the minion's region rather than in play.
     pub minion: bool,
 }
 
@@ -487,7 +465,7 @@ fn spot(e: &Engine, l: &Ledger, p: Place, copy: CopyId) -> Spot {
     };
     let shown = match p {
         Place::Zone(_, "library" | "crypt") => 0,
-        // A card drawn face up (Agaitas), or one leaving the hand so: all.
+        // Cards drawn or leaving hand face up are visible to all.
         Place::Zone(s, "hand")
             if st.seats[s as usize].face_up.0.contains(&copy)
                 || st.left_face_up.0.contains(&copy)
@@ -496,8 +474,7 @@ fn spot(e: &Engine, l: &Ledger, p: Place, copy: CopyId) -> Spot {
             ALL
         }
         Place::Zone(s, "hand") => l.hands_seen.get(s as usize).copied().unwrap_or(1 << s),
-        // Banished as the ledger had it: face up, its slot gone since too
-        // (Kaymakli Nightmares sending it to the crypt).
+        // Banished in the ledger: face up even if the slot moved since.
         Place::Uncontrolled(s) => match l.banished.contains(&copy) {
             true => ALL,
             false => 1 << s,
@@ -506,7 +483,7 @@ fn spot(e: &Engine, l: &Ledger, p: Place, copy: CopyId) -> Spot {
         | Place::Banished {
             stored: Some(id), ..
         } => stored(id),
-        // Hukros's: its controller's to look at.
+        // Stored under a minion: visible only to its controller.
         Place::MinionStored(id) => 1 << st.minions[id as usize].owner.0,
         _ => ALL,
     };
@@ -529,8 +506,7 @@ fn spot(e: &Engine, l: &Ledger, p: Place, copy: CopyId) -> Spot {
             let c = CardId(id);
             match (
                 l.cards.get(c.index()).copied().flatten(),
-                // The minion it is now, or was in the ledger (a Fury
-                // gone back to a card since).
+                // Present minion, or ledger minion before reverting to a card.
                 e.state.cards[c.index()].body.or_else(|| {
                     e.state.card_minion(c).filter(|m| {
                         e.state.minions[m.index()].in_play
@@ -538,8 +514,7 @@ fn spot(e: &Engine, l: &Ledger, p: Place, copy: CopyId) -> Spot {
                     })
                 }),
             ) {
-                // A card in the ledger was no minion yet (one become a
-                // minion since: Call the Great Beast).
+                // Card in the ledger before becoming a minion.
                 (Some(card), _) => match card.host {
                     Some(m) => at((minion(m).0, crate::view::Region::Ready), Some(m)),
                     None => Spot {
@@ -596,11 +571,9 @@ fn piles(l: &Ledger) -> [Vec<HashSet<CopyId>>; 4] {
     piles
 }
 
-/// What changed on the table from `before` to `after`, made by `cause`;
-/// `told`: in words too (across the engine's run, or a decision whose
-/// option does not tell its effects); `open`: the action under way, a
-/// political referendum's; `seen`: each copy's last place, kept up to
-/// date (a card resolving is in no place: it moves from where it was).
+/// Diffs `before` and `after` ledgers into `Told` facts (`told` adds text
+/// log entries; `open` tags political referendums; `seen` tracks each
+/// copy's last place across consecutive diffs).
 pub(crate) fn changes(
     e: &Engine,
     (before, after): (&Ledger, &Ledger),
@@ -630,10 +603,8 @@ pub(crate) fn changes(
     {
         tell(out, Fact::Transfers(left), false);
     }
-    // A block attempt that ended with no block (short of the stealth,
-    // or given up): the action goes on, or ends unblocked. One its
-    // action's end cut short is told by `Session::observe` at that end,
-    // which drops this one: keep the two alike.
+    // Attempt ended without blocking (short stealth or declined); attempts
+    // cut short by action end are emitted and cleared in `Session::observe`.
     if let Some(m) = before.attempting {
         if after.attempting != Some(m) && after.blocker != Some(m) {
             tell(out, Fact::BlockFails { minion: m }, true);
@@ -761,8 +732,8 @@ pub(crate) fn changes(
                     to: place(minion_copy(&e.state, i)),
                 };
                 tell(out, fact, told);
-                // Into a contest on its owner's board (a Parmenides
-                // taken by his predator, LSJ 20030304).
+                // Contested vampire entering under another controller
+                // (LSJ 20030304).
                 if e.state.minions[i].contested && now.controller != b.controller {
                     changed_hands(e, (before, after), m, out);
                 }
@@ -778,8 +749,7 @@ pub(crate) fn changes(
                     contested_in.push(m);
                     continue;
                 }
-                // Contested yet in play: the view shows it in its region,
-                // its blood too (Vampiric Disease's as it unlocks).
+                // Contested yet in play: still tracks blood and controller.
                 if e.state.minions[i].in_play && now.blood != b.blood {
                     let fact = Fact::Blood {
                         minion: m,
@@ -877,9 +847,8 @@ pub(crate) fn changes(
                 tell(out, fact, told);
                 cards_in.push(c);
             }
-            // Become a minion (Call the Great Beast): it stays, its entry
-            // told with the minions; moved from its place to the minion's
-            // (the census names both by the card).
+            // Card became a minion: entry is told with minions; emit zone
+            // move from card place to minion place.
             (Some(_), None)
                 if crate::view::face_of(&e.state, i)
                     .is_some_and(|m| e.state.minions[m.index()].present()) =>
@@ -994,10 +963,8 @@ pub(crate) fn changes(
         Place::Zone(s, _) | Place::Uncontrolled(s) | Place::InFlight(s) => Some(SeatId(s)),
         _ => None,
     };
-    // Each seat's uncontrolled region as the moves told so far leave it,
-    // and each vampire's place in it after: a card told into the region
-    // goes where the next view has it (Kaymakli Nightmares' redraw fills
-    // the places the old ones left).
+    // Track per-seat uncontrolled slots as moves proceed so additions
+    // land at the target index (a region redraw refills vacated slots).
     let mut regions: HashMap<u8, Vec<CopyId>> = HashMap::new();
     for &(s, c, _) in &before.slots {
         regions.entry(s.0).or_default().push(c);
@@ -1017,20 +984,14 @@ pub(crate) fn changes(
         else {
             continue;
         };
-        // An ousted Methuselah's places are out of the game (the view has
-        // none): nothing moving among them is told, nor a card going with
-        // a Methuselah ousted now (`ousted` tells it); one leaving a live
-        // place for an earlier ousted owner's is (Disarm burned: gone from
-        // the table, §9), and one leaving an ousted place for a live seat's
-        // (Agaitas's draw from the prey, removed to its owner).
+        // Ousted seats leave the game (`ousted` tells it); suppress moves
+        // within/into them, except cards leaving to/from live seats (§9).
         let live = |p: Place| seat(p).is_some_and(|s| !after.ousted[s.index()]);
-        // A card stored on a card changing hands goes with it (§7
-        // `card_moves`), its face to its new controller (Storage Annex
-        // taken by Disputed Territory).
+        // Stored card whose host changed hands moves to its new controller
+        // (§7 `card_moves`).
         let handed = matches!(from, Place::Card { stored: true, .. })
             && spot(e, before, from, copy).seat != spot(e, after, to, copy).seat;
-        // A banished vampire back face down in its region (Kaymakli
-        // Nightmares shuffling it in and drawing it out again).
+        // Banished card turned back face down in its uncontrolled region.
         let hidden = matches!(from, Place::Uncontrolled(_))
             && before.banished.contains(&copy)
             && !after.banished.contains(&copy);
@@ -1040,10 +1001,8 @@ pub(crate) fn changes(
         {
             continue;
         }
-        // A crypt card's places: a crypt pile, the uncontrolled region
-        // (but a banished created vampire's own card, to or from play as a
-        // card), a vampire (its own card's face: a token's is a library
-        // card).
+        // Crypt cards live in crypt piles, uncontrolled slots (unless
+        // banished as a card), or non-token minions.
         let as_card = [from, to].iter().any(|p| matches!(p, Place::Card { .. }));
         let crypt = [from, to].iter().any(|&p| match p {
             Place::Zone(_, "crypt" | "ash_crypt" | "removed_crypt") => true,
@@ -1154,11 +1113,8 @@ pub(crate) fn changes(
             tell(out, fact, false);
         }
     }
-    // A card come into a contest at once (a unique card put on a minion
-    // while another copy is in play, or back with its minion from the
-    // minion's contest into one of its own: Fame), told contested once on
-    // the table, its counters before (Mr. Winthrop's life: no ledger holds
-    // a contested card's).
+    // Cards entering a contest directly (or moving from a minion's contest
+    // to their own) lack ledger entries, so emit counters and leave facts.
     let on_table = |copy: CopyId, census: &[(CopyId, u16, Place)]| {
         census
             .iter()
@@ -1186,9 +1142,8 @@ pub(crate) fn changes(
             tell(out, fact, told);
         }
     }
-    // A card in its own contest on a minion going into one: its contest
-    // over, out of play with its minion (Pentex(TM) Subversion, its other
-    // copy left alone in play), told leaving with it.
+    // Card in its own contest on a minion entering a contest leaves play
+    // with the minion while its own contest ends.
     for (i, c) in e.state.cards.iter().enumerate() {
         let with = c.host.is_some_and(|m| contested_out.contains(&m));
         if with && c.in_play && !c.contested && before.cards.get(i).copied().flatten().is_none() {
@@ -1209,11 +1164,8 @@ pub(crate) fn changes(
         };
         tell(out, fact, told);
     }
-    // What a minion come into play has beyond what it brought (an
-    // uncontrolled vampire's counters, a returning minion's own blood,
-    // else none; unlocked), and a card's (its place's holder's; a new
-    // one no counters; unlocked). A minion's capacity, title, markers and
-    // traits are the other half: `Game::view`, as the view has them.
+    // Emit initial blood/counter/lock deltas for entering minions and cards
+    // beyond what they brought in; capacity/title/markers follow via view.
     for m in minions_in.into_iter().chain(contested_in) {
         let now = after.minions[m.index()];
         let copy = minion_copy(&e.state, m.index());

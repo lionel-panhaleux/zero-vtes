@@ -12,8 +12,8 @@ use crate::ids::{MinionId, SeatId};
 use crate::library::{CardType, LIBRARY};
 use crate::state::{CardId, GameState};
 
-/// Play windows: the names of data/window-matrix-reviewed.csv, plus the
-/// in-play ability hooks the engine opens (`UnlockPhaseAny`).
+/// Play windows: `data/window-matrix-reviewed.csv` names plus in-play ability
+/// hooks (`UnlockPhaseAny`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "export", derive(serde::Serialize, schemars::JsonSchema))]
 pub enum Window {
@@ -23,19 +23,16 @@ pub enum Window {
     ActionDeclare,
     ActionDeclarePolitical,
     ActionDeclareEquip,
-    /// An imbued's action to get a power (rulebook "Appendix: Imbued
-    /// Rules" 3: +1 stealth, as equipment).
+    /// Imbued action to gain a power (rulebook "Appendix: Imbued Rules" 3).
     ActionDeclarePower,
-    /// The active Methuselah's unlock phase: a conviction played on one of
-    /// their imbued, from hand or ash heap (rulebook "Appendix: Imbued
-    /// Rules" 2).
+    /// Active seat's unlock phase: conviction played on their imbued from hand
+    /// or ash (rulebook "Appendix: Imbued Rules" 2).
     UnlockConviction,
     ActionDeclareRecruit,
     ActionDeclareEmploy,
     ActionAsAnnounced,
-    /// As the action is announced, for a Methuselah other than the acting
-    /// one, after the acting one's own as-announced effects (Screamer, LSJ
-    /// 20081105).
+    /// As action is announced, for non-acting
+    /// seats after acting's effects (LSJ 20081105).
     ReactionAsAnnounced,
     ActionDuring,
     ActionStealthIntercept,
@@ -44,11 +41,9 @@ pub enum Window {
     ActionBlocksDeclined,
     ActionWouldBeSuccessful,
     ActionAfterResolution,
-    /// After a diablerie, before its blood hunt (Slake the Thirst; ANK
-    /// 20201228).
+    /// After a diablerie, before its blood hunt (ANK 20201228).
     ActionAfterDiablerie,
-    /// Before a combat Psyche! queued with the acting vampire (Obedience;
-    /// LSJ 19991025).
+    /// Before a queued combat with the acting vampire (LSJ 19991025).
     ActionQueuedCombat,
     ReactionDuringAction,
     ReactionUnlock,
@@ -61,87 +56,70 @@ pub enum Window {
     CombatStrikeDeclaration,
     CombatAdditionalStrike,
     CombatDamagePrevention,
-    /// After the preventions, damage about to send the opposing vampire to
-    /// torpor (Decapitate [POT]).
+    /// After preventions, damage about to send the opposing vampire to torpor.
     CombatGoingToTorpor,
     CombatPress,
     CombatEndOfRound,
     CombatWouldEnd,
     CombatUntimed,
-    /// Both strikes chosen, before they resolve, for a card triggered by
-    /// the opposing strike (Rötschreck; LSJ 19990217).
+    /// Both strikes chosen, before resolution,
+    /// triggered by opposing strike (LSJ 19990217).
     CombatBeforeResolution,
-    /// The first strike announced, before the second is chosen
-    /// (`Step::BetweenStrikes`): Rötschreck, before or after the vampire's
-    /// own strike (LSJ 19990217).
+    /// First strike announced, before second is
+    /// chosen (`Step::BetweenStrikes`; LSJ 19990217).
     CombatStrikeAnnounced,
-    /// A Methuselah with no pool, before the oust applies (Life Boon).
+    /// Seat at <=0 pool, before the oust applies.
     Ousting,
-    /// Control of a minion about to change, before it does: its
-    /// controller's (The Diamond Thunderbolt; `crate::control`).
+    /// Minion control about to change, for its controller (`crate::control`).
     ControlAboutToChange,
-    /// A passed blood hunt about to burn its vampire, before it does:
-    /// another Methuselah's (Redline; `crate::control`).
+    /// Passed blood hunt about to burn vampire,
+    /// for other seats (`crate::control`).
     BloodHuntWouldBurn,
-    /// A ready titled vampire about to be burned or sent to torpor
-    /// (Leadership Vacuum; `Interrupt::ReadyTitledLeft`).
+    /// Ready titled vampire about to burn or enter torpor
+    /// (`Interrupt::ReadyTitledLeft`).
     ReadyTitledLeft,
-    /// In-play ability hook: during any Methuselah's unlock phase.
     UnlockPhaseAny,
-    /// In-play ability hook: during the host's controller's unlock phase
-    /// (Vessel).
     UnlockPhaseOwn,
-    /// The active Methuselah's discard phase, for an ability spending a
-    /// discard phase action (Ayse Dhanial): no "during", not once per phase.
+    /// Active seat's discard phase, spending
+    /// a DPA (no "during", not once/phase).
     DiscardPhaseAction,
-    /// In-play ability hook: during the controller's influence phase, once
-    /// per phase per copy (Arcane Library).
     InfluencePhaseOwn,
-    /// The controller's influence phase, for an ability spending transfers
-    /// (Wider View): no "during", as often as the transfers last.
+    /// Controller's influence phase, spending transfers (no "during").
     Transfers,
-    /// In-play ability hook: any decision point where the controller holds
-    /// the impulse (ANK 20200616), except the as-played window (rules-qa
-    /// 2.4).
+    /// Any decision point where controller holds impulse (ANK 20200616), except
+    /// as-played (rules-qa 2.4).
     AnyImpulse,
-    /// In-play ability hook: another Methuselah's minion phase, as they
-    /// declare its end (rules-qa 7.9; Enkil Cog, rules-qa 49.6).
+    /// Another seat's minion phase as they
+    /// declare its end (rules-qa 7.9, 49.6).
     OthersMinionPhaseEnd,
-    /// Another Methuselah's discard phase, once each per copy (Giotto
-    /// Verducci; rules-qa 6.6).
+    /// Another seat's discard phase, once per copy (rules-qa 6.6).
     OthersDiscardPhase,
-    /// Another Methuselah's influence phase, offered in the rotation that
-    /// closes it (Gather; ANK 20240118).
+    /// Another seat's influence phase, in the
+    /// rotation closing it (ANK 20240118).
     OthersInfluencePhase,
-    /// A vampire about to go to torpor, before it does: another
-    /// Methuselah's (Minor Boon; `crate::control`).
+    /// Vampire about to go to torpor, for other seats (`crate::control`).
     GoingToTorpor,
-    /// The active Methuselah's influence phase, after they moved a vampire
-    /// to their ready region (Proxy Kissed): offered in the phase's own
-    /// request.
+    /// Active seat's influence phase after moving a vampire to ready.
     InfluencedOut,
-    /// A block attempt about to succeed, before the blocker locks or any
-    /// "if blocked" effect: its controller only (Lesser Boon;
-    /// `Interrupt::BlockWouldSucceed`).
+    /// Block attempt about to succeed, before lock or "if blocked" effects
+    /// (`Interrupt::BlockWouldSucceed`).
     BlockWouldSucceed,
-    /// An ally about to be burned in combat, before it is: any
-    /// Methuselah's answer (Left for Dead; `crate::control`).
+    /// Ally about to burn in combat, for any seat (`crate::control`).
     AllyWouldBurnInCombat,
-    /// A vampire about to be burned, but by a blood hunt: its controller's
-    /// card replacing the burn (Abandoning the Flesh; `BurnWait`).
+    /// Vampire about to burn (except blood
+    /// hunt), controller replaces (`BurnWait`).
     VampireWouldBurn,
-    /// A minion about to be burned but by a diablerie or a blood hunt: any
-    /// Methuselah's card replacing the burn (Consume the Dead; `BurnWait`;
-    /// rules-qa 122.1).
+    /// Minion about to burn (except diablerie/blood hunt), any seat replaces
+    /// (`BurnWait`; rules-qa 122.1).
     MinionWouldBurn,
-    /// After the preventions, a hand or melee weapon strike's damage about
-    /// to land, for its striker (Twisting the Knife; `Step::DamageLanding`).
+    /// After preventions, hand or melee weapon strike damage about to land
+    /// (`Step::DamageLanding`).
     CombatDamageLanding,
 }
 
 impl Window {
-    /// A phase window: an ability here is once per phase per copy
-    /// (rules-qa 6.6).
+    /// A phase window: an ability here is
+    /// once per phase per copy (rules-qa 6.6).
     pub fn is_phase(self) -> bool {
         matches!(
             self,
@@ -288,98 +266,68 @@ impl Window {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "export", derive(serde::Serialize, schemars::JsonSchema))]
 pub enum Actor {
-    /// The Methuselah, no minion (masters, events).
     Methuselah,
-    /// The acting minion (action modifiers).
     ActingMinion,
-    /// A ready unlocked minion of another Methuselah (reactions); locked
-    /// too with a wake or the mode's `LockedActor`.
+    /// Ready unlocked minion of another seat
+    /// (locked too with wake or `LockedActor`).
     ReactingMinion,
-    /// A ready unlocked minion of the active Methuselah acting with this
-    /// card (actions, equipment, allies, retainers).
+    /// Ready unlocked minion of active seat acting with this card.
     ActingCandidate,
-    /// The host minion of a card in play (in-play abilities).
     Host,
-    /// The controller of a card in play, no minion: the ability picks a
-    /// `target` (a hunting ground's vampire).
+    /// Card controller (no minion); ability picks a `target`.
     Controller,
-    /// The prey of a card in play's controller, no minion (419 Operation).
     ControllersPrey,
-    /// The player's minion in combat; ready, but in the end-of-round window
-    /// a minion being burned or sent to torpor may still play.
+    /// Player's minion in combat (end-of-round
+    /// allows minions being burned/torpored).
     Combatant,
-    /// An ability's host, in combat or not, torpor included, used for its
-    /// controller's combatant, to which the effects apply (Opikun).
+    /// Ability's host (even in torpor/out of
+    /// combat) acting for controller's combatant.
     ForOwnCombatant,
-    /// The acting minion for its controller, a reacting minion for others
-    /// (Scalpel Tongue, Ominous Chorus).
     ActingOrReactingMinion,
-    /// Another ready minion of the acting Methuselah, locked or not (Cloak
-    /// the Gathering [OBF], Veil the Legions; LSJ 19990425).
+    /// Another ready minion of acting seat, locked or not (LSJ 19990425).
     OtherOwnMinion,
-    /// A ready minion out of the combat of another of its controller's
-    /// minions, to which the effects apply (Touch of Valeren [FOR], Winged
-    /// Second).
+    /// Ready minion out of combat, acting for
+    /// another of its controller's combatants.
     OwnOutOfCombat,
-    /// The controller of the card's chosen vampire, in play (The Rack; ANK
-    /// 20200130-2).
+    /// Controller of the card's chosen vampire, in play (ANK 20200130-2).
     ChosenController,
-    /// A master played for a ready unlocked minion of its player, which
-    /// meets its requirements and pays its costs (Piper).
+    /// Master played for a ready unlocked own
+    /// minion (meets requirements, pays costs).
     MasterForMinion,
-    /// Any ready vampire of the user (Carver's Meat Packing and Storage).
     AnyReadyVampire,
-    /// The minion in combat with the card's bearer, the card the target
-    /// (Kaymakli Fragment).
+    /// Minion in combat with the card's bearer; card is the target.
     OpposingCombatant,
-    /// An unlocked vampire out of the combat, any Methuselah's (Martyr's
-    /// Resilience; ANK 20181101), in torpor too (LSJ 20020416).
+    /// Unlocked vampire out of combat, any seat's (ANK 20181101, LSJ 20020416).
     UnlockedOutOfCombat,
-    /// The vampire whose text it is, or a card's host, out of the combat,
-    /// acting on it: any Methuselah's combat (Randall, Maman Boumba,
-    /// Abjure; rules-qa 98.2).
+    /// Host out of combat acting in any seat's combat (rules-qa 98.2).
     HostOutOfCombat,
-    /// A card's host in the combat or out of it, acting on it with the
-    /// others' prevention: any Methuselah's combat (Draeven Softfoot).
+    /// Host in or out of combat acting in any
+    /// seat's combat (with others' prevention).
     HostAnyCombat,
-    /// The prey of the controller of the vampire whose text it is, the
-    /// vampire the host (Keith Moody).
     HostControllersPrey,
-    /// The predator of the controller of the vampire whose text it is, the
-    /// vampire the host (Jacob, The Glitch).
     HostControllersPredator,
-    /// A ready unlocked minion of another Methuselah than the controller of
-    /// the vampire whose text it is, acting with it, the vampire the host
-    /// (Calebros).
+    /// Ready unlocked minion of another seat than host's controller.
     OtherMethuselahsMinion,
-    /// As `OtherMethuselahsMinion`, its own Methuselah's minions included
-    /// (Calvin Cleaver).
+    /// Ready unlocked minion of any seat (acting for host).
     AnyMethuselahsMinion,
-    /// A vampire of another Methuselah than the controller of the vampire
-    /// whose text it is, in torpor too, using it outside an action of its
-    /// own, the vampire the host (Mustafa).
+    /// Vampire of another seat than host's
+    /// controller, incl. torpor, outside own action.
     OtherMethuselahsVampire,
-    /// Any Methuselah's vampire out of the current combat, locked or in
-    /// torpor too (Bliss; ANK 20181101, LSJ 20020416).
+    /// Any seat's vampire out of combat, incl.
+    /// locked/torpor (ANK 20181101, LSJ 20020416).
     OutOfCombatVampire,
-    /// The Methuselah the vampire whose text it is bleeds, as the bleed
-    /// resolved (after redirects), the vampire the host (Alex Wilkins).
+    /// Seat bled by host as bleed resolved after redirects.
     BledMethuselah,
-    /// As `OtherMethuselahsVampire`, its own Methuselah's vampires included
-    /// (Johan Wrede).
+    /// Any seat's vampire, incl. torpor, outside own action.
     AnyMethuselahsVampire,
-    /// The vampire whose burn waits on its controller (`BurnWait`), in
-    /// torpor too, if the card's type fits: a combatant, or during another
-    /// Methuselah's action, unlocked or woken (Abandoning the Flesh; D18).
+    /// Vampire whose burn waits on its controller
+    /// (`BurnWait`, incl. torpor; D18).
     BurningVampire,
-    /// The vampire a passed blood hunt would burn, as its controller answers
-    /// the burn (Lay Low; ANK 20170531).
+    /// Vampire a passed blood hunt would burn (ANK 20170531).
     HuntedVampire,
-    /// Any Methuselah but the vampire's controller, no minion; the vampire
-    /// the ability's host (Chas Giovanni Tello: "any other Methuselah can").
+    /// Any seat except host's controller (no minion).
     OtherMethuselahOfHost,
-    /// As `OutOfCombatVampire`, an ally too (Nosferatu Putrescence: "you may
-    /// play this card even if you are not involved"; ANK 20181101).
+    /// Any seat's minion out of combat, incl. locked/torpor (ANK 20181101).
     OutOfCombatMinion,
 }
 
@@ -398,7 +346,7 @@ pub enum Titled {
     Any,
     Titled,
     Untitled,
-    /// The effective title of one of these classes (Carthage Remembered).
+    /// Effective title of one of these classes.
     #[cfg_attr(
         feature = "snapshot",
         serde(deserialize_with = "crate::snapshot::static_slice::deserialize")
@@ -477,11 +425,8 @@ impl TitleClass {
 #[cfg_attr(feature = "snapshot", derive(serde::Serialize))]
 #[cfg_attr(feature = "export", derive(schemars::JsonSchema))]
 pub enum Recipient {
-    /// The target Methuselah (Cold Amber's Hold).
     Target,
-    /// The acting minion's controller (Chiram's, Elder Michaelis's Hold).
     ActingController,
-    /// The Methuselah whose turn it is (Regarhagan's Hold).
     Active,
 }
 
@@ -492,15 +437,14 @@ pub enum Ammo {
     /// Once each round, striking with it, an optional additional strike
     /// (limited), only with it.
     CaselessRounds,
-    /// +`close` damage at close range, +`long` at long (negative: less),
-    /// each strike (Scattershot, Manstopper Rounds).
+    /// +`close` damage at close, +`long` at long (negative: less) each strike.
     DamageByRange { close: i8, long: i8 },
-    /// +n aggravated damage beside the gun's own each strike, the gun burned
-    /// once its strike resolved (Dragon's Breath Rounds; LSJ 20030419-2).
+    /// +n aggravated damage each strike; gun burns
+    /// once strike resolves (LSJ 20030419-2).
     AggravatedDamage { n: u8 },
 }
 
-/// What a minion may hold only one of (a vehicle, a Kevlar Vest).
+/// What a minion may hold only one of.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "snapshot", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "snapshot", serde(bound(deserialize = "")))]
@@ -512,55 +456,39 @@ pub enum Holding {
         serde(deserialize_with = "crate::snapshot::static_str::deserialize")
     )]
     Named(crate::StaticStr),
-    /// A melee weapon (Castiel: "does not have a melee weapon";
-    /// `is_melee_weapon`).
     MeleeWeapon,
-    /// A gun, printed or one in play (`is_gun`: Suppressing Fire's "with a
-    /// gun").
     Gun,
 }
 
-/// A minion's permission to play cards "as a vampire": an ally's, a
-/// vampire's from a card it bears (Bestow Vigor).
+/// Permission to play cards "as a vampire" (ally, or vampire via card).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(feature = "snapshot", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "snapshot", serde(bound(deserialize = "")))]
 #[cfg_attr(feature = "export", derive(schemars::JsonSchema))]
 pub struct AsVampire {
-    /// The basic Disciplines it meets.
     #[cfg_attr(
         feature = "snapshot",
         serde(deserialize_with = "crate::snapshot::static_str_slice::deserialize")
     )]
     pub disciplines: crate::StaticSlice<crate::StaticStr>,
-    /// Its capacity for the cards it so plays (1 unless printed).
     pub capacity: u8,
-    /// Only non-action cards (Spectral Servitor).
     pub non_action: bool,
-    /// Only non-ally cards (Nocturn).
     pub non_ally: bool,
-    /// The sect it plays them as: Independent (rulebook "Allies"), or the
-    /// printed one ("as an Anarch vampire", Vivienne Géroux).
+    /// Sect played as: Independent (rulebook "Allies") or printed sect.
     pub sect: Sect,
-    /// Only strike cards (Ghouled).
     pub strike_only: bool,
-    /// Once each combat (Ghouled; `Minion::as_vampire_spent`).
     pub once_per_combat: bool,
-    /// Only cards played as combat cards (Reanimated Corpse).
     pub combat_only: bool,
-    /// Once each turn, any player's (Ananasi Vampirephile;
-    /// `Minion::as_vampire_turn`; ANK 20180719-4).
+    /// Once each turn, any player's
+    /// (`Minion::as_vampire_turn`; ANK 20180719-4).
     pub once_per_turn: bool,
-    /// "X or Y": one of its Disciplines for a combo card, never both
-    /// (Samuel Haight, Talaq, Grey Thorne; LSJ 20011217); "and/or" grants
-    /// both (Herald of Topheth).
+    /// "X or Y": one Discipline for a combo card,
+    /// never both (LSJ 20011217); "and/or" grants both.
     pub one_of_combo: bool,
 }
 
-// A layer's hash: `combat_only`, `once_per_turn`, `one_of_combo` written
-// only when set, the
-// games' state hashes (the fuzz goldens) unchanged by the field
-// (docs/hazards.md).
+// Hash `combat_only`/`once_per_turn`/`one_of_combo` only when set so fuzz state
+// hashes remain unchanged (docs/hazards.md).
 impl std::hash::Hash for AsVampire {
     fn hash<H: std::hash::Hasher>(&self, h: &mut H) {
         self.disciplines.hash(h);
@@ -582,9 +510,9 @@ impl std::hash::Hash for AsVampire {
     }
 }
 
-/// When a retainer's close-range damage applies: its employer meeting
-/// `who`, against the acting minion only with `vs_acting`. Hashed only
-/// when it is not `ALWAYS` (a `Modifier` field, `AsVampire`'s way).
+/// When a retainer's close-range damage applies: its employer meeting `who`,
+/// against the acting minion only with `vs_acting`. Hashed only when it is not
+/// `ALWAYS` (a `Modifier` field, `AsVampire`'s way).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(feature = "snapshot", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "export", derive(schemars::JsonSchema))]
@@ -609,8 +537,8 @@ impl std::hash::Hash for RetainerWhen {
     }
 }
 
-/// The trait printed text names the bearer by ("this Ravnos"), read on the
-/// current bearer: one without it gets nothing (rules-qa 9.1).
+/// Trait printed text names the bearer by, read
+/// live on the current bearer (rules-qa 9.1).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "snapshot", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "snapshot", serde(bound(deserialize = "")))]
@@ -629,15 +557,14 @@ pub enum Bearer {
         serde(deserialize_with = "crate::snapshot::static_str::deserialize")
     )]
     Discipline(crate::StaticStr),
-    /// While it has no title, read live (Bloodbath; LSJ 19970224).
+    /// While it has no title, read live (LSJ 19970224).
     Untitled,
-    /// While it holds a title of the class, Vlad Tepes meeting any (No
-    /// Secrets From the Magaji; PIB 20150306).
+    /// Holds a title of the class, including "plays as" grants (PIB 20150306).
     Title(TitleClass),
-    /// An ally, never a vampire ("this ally": Orb of Ulain).
+    /// Ally only, never a vampire.
     Ally,
-    /// Of the clan while it holds this very title, effective (Praxis
-    /// Seizure: Barcelona; TOM 19960210, advanced rules §5.8.1).
+    /// Of the clan while holding this effective title (TOM 19960210;
+    /// advanced rules §5.8.1).
     ClanTitled {
         #[cfg_attr(
             feature = "snapshot",
@@ -646,11 +573,9 @@ pub enum Bearer {
         clan: crate::StaticStr,
         title: crate::crypt::Title,
     },
-    /// A vampire, never an ally ("this vampire": The Textbook Damnation;
-    /// LSJ 20101230, rules-qa 121.179).
+    /// Vampire only, never an ally (LSJ 20101230; rules-qa 121.179).
     Vampire,
-    /// While its controller's prey controls a ready vampire of one of these
-    /// clans, read live (Jackal).
+    /// While controller's prey controls a ready vampire of one of these clans.
     #[cfg_attr(
         feature = "snapshot",
         serde(deserialize_with = "crate::snapshot::static_str_slice::deserialize")
@@ -688,75 +613,50 @@ impl Bearer {
 pub enum CardFilter {
     Any,
     Type(CardType),
-    /// A library card whose printed disciplines name this one.
     Discipline(&'static str),
-    /// A card of this type bearing this label ("a master archetype card").
     Labeled(CardType, crate::library::Label),
-    /// An equipment bearing none of these labels, a locquipment not one
-    /// (only a location once in play, spec §1.3.1).
+    /// Equipment without these labels; excludes locquipment (spec §1.3.1).
     EquipmentWithout(&'static [crate::library::Label]),
-    /// An equipment card bearing none of these labels, a locquipment
-    /// included: read as played, for its cost (Marie Faucigny; LSJ
-    /// 20080114, 20080109).
+    /// Equipment without these labels, incl. locquipment as played
+    /// (LSJ 20080114, 20080109).
     EquipmentCardWithout(&'static [crate::library::Label]),
-    /// A card requiring a Discipline, any one (Aniel).
     RequiresDiscipline,
-    /// An ally or retainer card.
     AllyOrRetainer,
-    /// A location (a locquipment in play included, spec §1.3.1).
+    /// Location (incl. locquipment in play, spec §1.3.1).
     Location,
-    /// A master location, not a locquipment (Danylo; LSJ 20080114).
+    /// Master location, excluding locquipment (LSJ 20080114).
     MasterLocation,
-    /// A melee weapon (`is_melee_weapon`), Weighted Walking Stick included.
     MeleeWeapon,
-    /// A non-unique equipment card.
     NonUniqueEquipment,
-    /// A card costing at most n pool (a blood or no cost: 0 pool).
+    /// Pool cost at most n (blood/no cost = 0 pool).
     PoolCostAtMost(u8),
-    /// Any card bearing this label (a ghoul ally or retainer).
     HasLabel(crate::library::Label),
-    /// A card requiring this clan ("an ally requiring Hecata").
     Clan(&'static str),
-    /// A card of this name ("a card named Golconda: Inner Peace").
     Named(&'static str),
-    /// A card of one of these names.
     NamedAny(&'static [&'static str]),
-    /// A minion card: any library card but a master or an event (rules-qa
-    /// 60.3).
+    /// Any library card except master or event (rules-qa 60.3).
     MinionCard,
-    /// An action card: an action, political action, ally, equipment or
-    /// retainer card (rules-qa 60.4; ANK 20200813-2).
+    /// Action, political action, ally, equipment, retainer, or power
+    /// (ANK 20200813-2; rules-qa 60.4).
     ActionCard,
-    /// Concealed Weapon's: a non-unique weapon whose regular strike (at
-    /// strength 1, LSJ 20020821) is neither aggravated nor 4 or more; its
-    /// cost is checked against the state (`equippable_from_hand`).
+    /// Non-unique weapon with regular strike neither aggravated nor >=4 damage
+    /// (LSJ 20020821); cost checked in `equippable_from_hand`.
     ConcealableWeapon,
-    /// A card that requires an imbued, a creed or a virtue: a power or a
-    /// conviction, a card of a creed or a virtue (the crypt's imbued's),
-    /// or one a mode of which requires an imbued (Unity).
+    /// Requires imbued, creed, or virtue (power,
+    /// conviction, creed/virtue, or imbued mode req).
     RequiresImbued,
-    /// A card of this type printing this Discipline requirement (Academia
-    /// de Campeões: combat cards requiring Potence).
     TypeRequiring(CardType, &'static str),
-    /// A card whose printed pool and blood costs are each at most n, free
-    /// included, an X cost never (New Management, Bulscu).
+    /// Printed pool and blood costs each <= n (X never matches).
     CostAtMost(u8),
-    /// A minion card (rules-qa 60.3) printing this Discipline requirement
-    /// (Spirit Summoning Chamber: "a minion card that requires [tha]").
+    /// Minion card (rules-qa 60.3) printing this Discipline requirement.
     MinionCardRequiring(&'static str),
-    /// A library card neither unique nor a master (Clio's Kiss [tem]).
     NonUniqueNonMaster,
-    /// A weapon whose damaging strike is ranged (Projectile; LSJ
-    /// 20050224-3).
+    /// Weapon with a ranged damaging strike (LSJ 20050224-3).
     RangedWeapon,
-    /// An action card one of whose modes bleeds (Scrying of Secrets: "action
-    /// cards that can be used to bleed").
+    /// Action card with at least one bleed mode.
     BleedActionCard,
-    /// A card not requiring this clan (Haunt [NEC]; the clan exactly,
-    /// rules-qa 121.54).
+    /// Card not requiring this exact clan (rules-qa 121.54).
     NotClan(&'static str),
-    /// A card printing a clan requirement, any (Al-Ashrad: "a location
-    /// requiring a clan").
     RequiresClan,
 }
 
@@ -855,727 +755,344 @@ impl CardFilter {
 #[cfg_attr(feature = "snapshot", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "export", derive(schemars::JsonSchema))]
 pub enum Stat {
-    /// Its damage is aggravated (Petra, the opponent read by the
-    /// requirements).
     AggravatedDamage,
-    /// Its hand strikes' damage is aggravated (Nizzam al-Latif).
     AggravatedHandStrikes,
-    /// Optional presses in the first round of each combat (Shaggydog).
     FirstRoundPress,
-    /// Frenzy cards cannot be played on it (Laecanus).
     FrenzyImmune,
-    /// Damage its melee weapon strikes inflict more (Nuriel).
     MeleeDamage,
-    /// Environmental damage each opposing minion takes each round at close
-    /// range (Mambo Jeanne).
     EnvironmentalClose,
-    /// Prisci ballots, cast with its votes, titled or not (Gratiano; LSJ
-    /// 20040519).
+    /// Prisci ballots cast with its votes, titled or not (LSJ 20040519).
     Ballots,
-    /// Any positive total bars its block attempts (Monçada).
     CannotBlock,
-    /// Blood gained after any political action's referendum it cast no
-    /// vote or ballot in (Alvaro, The Scion of Angelica).
     BloodIfAbstained,
-    /// Pool a directed action at it costs more, paid by the acting
-    /// Methuselah as it resolves (Ambrosio Luis Monçada).
+    /// Pool a directed action at it costs
+    /// more, paid by acting seat at resolution.
     DirectedAtCostsPool,
-    /// Blood burned by a vampire pressing to continue combat with it (Petra).
     ContinuePressToll,
-    /// It cannot press to end combat (Don Michael Antonio Giovanni).
     NoPressToEnd,
-    /// It cannot use presses to continue combat (Mukhtar Bey).
     NoPressToContinue,
-    /// The controller of an older vampire it diablerizes burns n pool
-    /// (Sandra White).
     PoolBurnAfterOlderDiablerie,
-    /// Sent to torpor or burned in combat, it burns, the opposing minion's
-    /// controller gaining n pool (Hector Trelane).
     PoolToOpponentIfBurnedInCombat,
-    /// It cannot act once any minion has acted this turn (Gharston Roland).
     NoActionAfterAnother,
-    /// Contracts cannot be placed on it (Iliana).
     NoContractsOn,
-    /// Minions opposing it in combat cannot use weapons (Count Germaine).
     OpponentsNoWeapons,
-    /// It cannot commit diablerie (Ferox).
     CannotDiablerize,
-    /// Its damage-dealing strikes inflict +n damage (Harry Reese, against
-    /// the opponent its requirements read; Reverend Blackwood, the strike
-    /// card's Disciplines).
+    /// +n damage on its damage-dealing strikes matching requirements.
     StrikeDamage,
-    /// It burns n blood when blocked, the blocker still ready at the end of
-    /// the action (Spider).
+    /// Burns n blood if blocked and blocker stays ready at action end.
     BurnsIfBlockerReady,
-    /// It cannot rescue other vampires from torpor (Boss Callihan).
     CannotRescue,
-    /// It cannot maneuver to long range (Pedro Cortez).
     NoManeuverToLong,
-    /// While it is in play, any incapacitated imbued may leave the region
-    /// for 2 conviction in any unlock phase (Jennie "Cassie247" Orne).
+    /// While in play, any incapacitated imbued may
+    /// recover for 2 conviction in any unlock phase.
     GrantsImbuedRecovery,
-    /// Other Methuselahs' actions targeting it cost n more blood or life,
-    /// paid by the acting minion as they resolve (François "Warden" Loehr).
+    /// Other seats' actions targeting it cost n more blood/life at resolution.
     TargetedCostsBlood,
-    /// Other Methuselahs' actions directed at it cost n additional blood,
-    /// as Chanjelin Ward's (`GameState::targeted_surcharge`): an ally
-    /// never pays it (Étienne Fauberge; LSJ 20030815, rules-qa 73.5).
+    /// Other seats' directed actions cost n more blood (`targeted_surcharge`);
+    /// allies never pay (LSJ 20030815; rules-qa 73.5).
     DirectedCostsBlood,
-    /// A card matching the requirements played on it by another than
-    /// itself costs n less blood or pool (Guillermo Arsuaga's haven
-    /// "played on" him; `GameState::played_on_cost_off`).
+    /// Matching cards played on it by others cost n less
+    /// (`played_on_cost_off`).
     CostOffPlayedOn,
-    /// No equip action, no equipment taken (Enkidu, The Noah; LSJ
-    /// 20050315), a location in play aside.
+    /// No equip action and no equipment taken, locations aside (LSJ 20050315).
     NoEquipment,
-    /// It unlocks at the end of the turn after a successful employ (Enkidu,
-    /// The Noah).
     UnlockAfterEmploy,
-    /// An extra draw on playing a card the requirements match (Ira Rivers).
     ExtraDrawOnPlay,
-    /// After replacing such a card, its controller may draw 1 more (Duality).
     ExtraDrawOnReplace,
-    /// After another Methuselah plays a master card, its controller may
-    /// draw 1, discarding after (Sascha Vykos; ANK 20190606-2).
+    /// After another seat's master, controller
+    /// may draw 1 and discard 1 (ANK 20190606-2).
     DrawAfterOthersMaster,
-    /// Each hand strike landing the round after one landed gives the
-    /// opponent a pox counter (Smallpox Griet; PIB 20141210).
+    /// Consecutive hand strikes give opponent a pox counter (PIB 20141210).
     PoxOnConsecutiveHandDamage,
-    /// Once each combat, its damage landing gives the opponent 1 of its
-    /// Methuselah's corruption counters (Elie Sansaricq).
+    /// Once/combat, landing damage gives opponent 1 corruption counter.
     CorruptOnDamageOncePerCombat,
-    /// Damage of its gun strikes at long range (Joaquin Murietta).
     GunDamageAtLong,
-    /// Animal retainers lose their text while it acts or is in combat
-    /// (Midget).
     AnimalRetainersLoseText,
-    /// Blood it can gain after diablerizing an older vampire (Marta).
     BloodAfterOlderDiablerie,
-    /// Burned once it has gone to torpor, its torpor riders fired (Julius).
     BurnedAfterTorpor,
-    /// Of the bearer's bleeds.
     Bleed,
-    /// Of the bearer's actions.
     Stealth,
-    /// Of the bearer's block attempts.
     Intercept,
-    /// Of the minion's strikes: added to its strength of 1 or to a strength
-    /// an effect sets (spec §4.4.1).
+    /// Added to base strength 1 or an effect-set strength (spec §4.4.1).
     Strength,
-    /// Votes the vampire can cast (only while ready).
+    /// Votes castable (only while ready).
     Votes,
-    /// Votes once a Methuselah burned the Edge for a vote in the referendum
-    /// (Tyler McGill).
     VotesAfterEdgeBurned,
-    /// Damage the opposing minion inflicts is reduced to 0 (Saulot, The
-    /// Wanderer, against Baali; `GameState::damage_reduction`).
+    /// Opposing strike/retainer damage reduced to 0 (`damage_reduction`).
     NoDamageFromOpponent,
-    /// Immune to the damage the opposing minion inflicts: none lands, but
-    /// it is inflicted (Carolina Vález: allies; Helena: demons;
-    /// `GameState::damage_immune`).
+    /// Immune to opposing damage: none lands,
+    /// still inflicted (`damage_immune`).
     DamageImmuneFromOpponent,
-    /// Its controller's hand size.
     HandSize,
-    /// The damage of its ranged strikes, at either range (Noluthando).
     RangedStrikeDamage,
-    /// The blood or life its ranged strikes steal, at either range (The
-    /// Dracon).
     RangedStrikeSteal,
-    /// Blood or life its stealing strikes steal more, at any range, the
-    /// strike card read (`PrintedCtx::card`: Ardan Lane's [tha]).
+    /// Extra blood/life stolen by stealing strikes (`PrintedCtx::card`).
     StrikeSteal,
-    /// The combat cards it plays are not replaced until its controller's
-    /// next unlock phase (Nedal, The Careless).
     CombatCardsHeldUntilUnlock,
-    /// Its controller's discard phase actions, read as the discard phase
-    /// begins (Sreelekha).
+    /// Controller's discard phase actions, read at discard phase start.
     DiscardPhaseActions,
-    /// A press (mandatory) each combat, only usable to continue combat
-    /// (Adrino Manauara).
     MandatoryContinuePress,
-    /// Optional presses each combat (Serhat Gunde: "1 optional press each
-    /// combat").
     CombatPress,
-    /// Starting life of the zombies its controller recruits or employs
-    /// (Ashur-uballit, while ready).
     ZombieStartingLife,
-    /// Of its votes cast against a blood hunt referendum (Jason "Son"
-    /// Newberry).
     VotesAgainstBloodHunt,
-    /// Votes in favor of a blood hunt referendum called on it, counted as
-    /// the referendum is called (Styles Margs).
+    /// Votes in favor of its own blood hunt, read when called.
     BloodHuntVotesInFavor,
-    /// While it is ready, blocking a wraith or zombie ally costs the top
-    /// library card (Parijat, the Dark Oracle).
+    /// While ready, blocking a wraith/zombie ally mills 1 card.
     WraithZombieBlockToll,
-    /// Any positive total bars strike: combat ends (Faruq Abd al-Qadir's
-    /// corrupted opponents).
     NoCombatEnds,
-    /// Each vampire casting votes or ballots against a referendum it calls
-    /// burns this much blood once results are tallied (Hartmut Stover;
-    /// rules-qa 49.2: not a cost).
+    /// Against-voters burn n blood at tally (rules-qa 49.2: not a cost).
     AgainstCastersBurnBlood,
-    /// Each Methuselah voting against a referendum it calls, by a minion
-    /// too, burns this much pool once each, after the tally (Marcos Belegrad).
+    /// Against-voting seats burn n pool once each after tally.
     AgainstMethuselahsBurnPool,
-    /// Its controller's transfers, read as the influence phase begins
-    /// (Ingrid Rossler).
+    /// Controller's transfers, read at influence phase start.
     Transfers,
-    /// Allies cannot block it (Stanislava): any positive total bars them.
     AlliesCannotBlock,
-    /// Vampires with capacity n or less cannot block it (Rexton: 3).
     SmallVampiresCannotBlock,
-    /// Any positive total, read with the minion attempting to block as the
-    /// opponent, bars its attempt (Aisling Sturbridge: younger Tremere).
+    /// Positive when read with candidate blocker as opponent bars block.
     CannotBeBlockedBy,
-    /// Votes it casts in a blood hunt referendum, either side (Karsh).
     VotesInBloodHunt,
-    /// Votes its controller gets more for burning the Edge for a vote
-    /// (Fiorenza Savona).
     EdgeVoteBonus,
-    /// Votes its controller gets more for burning a political action card
-    /// for a vote (Fiorenza Savona).
     BurnVoteBonus,
-    /// Its controller's investment cards' counters may pay the pool cost of
-    /// equipping (Alan Sovereign, advanced; `CostSource::Investment`).
+    /// Investment counters pay equip pool cost, no lock
+    /// (`CostSource::Investment`).
     InvestmentsPayEquip,
-    /// The retainers of a minion opposing it in combat lose their text for
-    /// that combat (Stanislava; rules-qa 49.3): any positive total.
+    /// Opposing retainers lose text for that combat (rules-qa 49.3).
     OpposingRetainersLoseText,
-    /// Blood off its rescue from torpor, the rescued one its opponent, off
-    /// the action's cost whoever pays it (Adelino; PIB 20110918).
+    /// Blood off rescue from torpor (rescued is
+    /// opponent), whoever pays (PIB 20110918).
     RescueDiscount,
-    /// Blood or life a minion, its opponent, burns to attempt to block it
-    /// (Sergio).
     BlockToll,
-    /// Blood a vampire, its opponent, burns to vote against a referendum it
-    /// calls (Alexander).
     VoteAgainstToll,
-    /// Pool off a card it plays or puts in play, the card read by the
-    /// printed predicates (Anne-Marie).
     PoolCostOff,
-    /// Blood off such a card (Roger).
     BloodCostOff,
-    /// Blood or pool off such a card, whichever it costs (Kuyén).
     CostOff,
-    /// Its blood may pay up to n of the cost of a card its Methuselah
-    /// plays, read by the printed predicates (Regina).
+    /// Own blood may pay up to n of controller's card cost.
     BloodPaysCost,
-    /// Any positive total bars directed actions (The Guardian).
     NoDirectedActions,
-    /// Any positive total bars political actions (Bela).
     NoPoliticalActions,
-    /// Intercept of a minion blocking it, read with the blocker as the
-    /// opponent (Rutor: "Tzimisce get -1 intercept against Rutor";
-    /// Gavrylo's allies and younger vampires).
+    /// Intercept modifier for blocker (read with blocker as opponent).
     InterceptAgainst,
-    /// Any positive total: no damage from retainers (Carolina Vález).
     NoRetainerDamage,
-    /// Blood more it pays to keep contesting a title (Vasily).
     TitleContestToll,
-    /// Any positive total bars its votes and ballots against a blood hunt
-    /// (Troius).
     NoVotesAgainstBloodHunt,
-    /// Any positive total bars its votes and ballots against the
-    /// referendum, its requirements read with the caller (Samira); printed
-    /// to `Opponent` on the calling vampire, the voters it reaches
-    /// (Khay'tall).
+    /// Bars votes/ballots against referendum (on caller: `Opponent` scope).
     NoVotesAgainst,
-    /// Blood its actions cost more, by kind and directedness (Daria,
-    /// Marcellus): payable at announcement, paid first at resolution.
+    /// Action blood surcharge; payable at
+    /// announcement, paid first at resolution.
     ActionCost,
-    /// Blood, or an ally's life, the opposing minion's strike cards cost
-    /// more (Djeneba; `Engine::combat_card_surcharge`).
+    /// Opposing strike card blood/life surcharge (`combat_card_surcharge`).
     StrikeCardToll,
-    /// Blood, or an ally's life, each strike of the opposing minion costs
-    /// more, but one aimed at a card on this one; it may choose not to
-    /// strike (Lucian, the Perfect; `Engine::printed_strike_toll`).
+    /// Opposing strike blood/life surcharge unless aimed at a card on it
+    /// (`printed_strike_toll`).
     StrikesAgainstToll,
-    /// Any positive total: it cannot hunt as normal, a card's hunt left to
-    /// it (Kyoko Shinsegawa; `GameState::cannot_hunt`).
+    /// Bars standard hunt; card hunts still allowed (`cannot_hunt`).
     CannotHunt,
-    /// Once each turn, it may burn this much blood instead of locking for a
-    /// successful block (Lucas Halton; `Interrupt::MayBurnForBlock`).
+    /// Once/turn, may burn n blood instead of locking on successful block.
     MayBurnInsteadOfBlockLock,
-    /// Any positive total: it does not lock to recruit an ally, and
-    /// recruits one each turn at most (Marlena).
     RecruitsUnlockedOncePerTurn,
-    /// Any positive total: its strikes with a gun are first strikes (Ruth
-    /// McGinley).
     GunFirstStrike,
-    /// Blood or pool its recruit ally actions of the card cost less, the
-    /// action's only as Charisma's (Erichtho; LSJ 20090115-1).
+    /// Cost reduction for recruit-ally actions
+    /// of the card only (LSJ 20090115-1).
     ActionRecruitCostOff,
-    /// As it diablerizes, it unlocks and gains this much blood from the bank
-    /// (Tyler).
     UnlockAndBloodOnDiablerie,
-    /// Any positive total: at the end of its controller's discard phase,
-    /// the cards discarded in it may go to the library, shuffled (Rachel
-    /// Brandywine; `Interrupt::MayReturnDiscards`).
+    /// At controller's discard phase end, discards may shuffle into library
+    /// (`Interrupt::MayReturnDiscards`).
     DiscardsToLibrary,
-    /// Any positive total makes the become-Anarch action free (Brunhilde).
     BecomeAnarchFree,
-    /// Any positive total: its strikes resolve first (Elimelech).
     FirstStrike,
-    /// Any positive total bars blocking or rushing the opponent (Reginald
-    /// Moore).
     NoBlockOrRush,
-    /// Blood a card it plays costs more, read by the printed predicates
-    /// (Scout Youngwood).
     BloodCostMore,
-    /// The controller of the minion in combat with this vampire plays with
-    /// an open hand (Harold Tanner).
     OpponentOpenHandInCombat,
-    /// Any positive total: Gehenna events do not affect it (Karen Suadela).
     GehennaImmune,
-    /// Any positive total: plays cards as a justicar (Karl Schrekt).
     PlaysAsJusticar,
-    /// Any positive total: a strike card played with Blood Sorcery that is
-    /// not usable in the first round is (Al-Ashrad).
     FirstRoundSorceryStrikes,
-    /// Any positive total, ready: its controller looks at the hand of a
-    /// predator or prey who used a discard phase action (Count Jocalo).
     LooksAfterDiscardAction,
-    /// Any positive total: plays political action cards from other
-    /// Methuselahs' ash heaps as if from hand, removed from the game
-    /// instead of burned (Vestgeir).
+    /// Plays others' ash political cards from hand-like, RFG instead of burned.
     PlaysPoliticalFromOthersAsh,
-    /// Printed on the vampire calling a referendum, to `Opponent`: the
-    /// minions it reaches cast no votes or ballots in it (Legba).
     CastsNoVotesInCallersReferendum,
-    /// Any positive total: it and its Methuselah play cards requiring a
-    /// Camarilla vampire as if it were one (Victor Gerard).
     PlaysAsCamarilla,
-    /// Any positive total: it and its Methuselah play cards requiring a
-    /// prince as if it were one (Victor Gerard, while a baron).
     PlaysAsPrince,
-    /// Blood a card it plays costs more once every reduction leaves blood
-    /// to pay: its player orders them so (Jenna Cross; ANK 20200709).
+    /// Blood surcharge after reductions if any
+    /// blood remains to pay (ANK 20200709).
     BloodCostMoreIfAny,
-    /// Pool off a master card its Methuselah plays, read by the printed
-    /// predicates (Salvador Garcia).
     SeatCostOff,
-    /// Any positive total: it cannot play the card in the mode read
-    /// (Nehemiah: cards requiring Celerity; LSJ 20050322-2).
+    /// Bars playing the card in the evaluated mode (LSJ 20050322-2).
     CannotPlay,
-    /// Any positive total: other Methuselahs cannot play master cards
-    /// targeting it (Mimir).
     NoOthersMasterTargeting,
-    /// Any positive total: its controller's vampires' votes are doubled as
-    /// a referendum is tallied (Orlando Oriundus).
     DoublesControllersVotes,
-    /// Any positive total: meets every sect and title requirement of the
-    /// cards it plays or uses, and is of that sect for them (Vlad Tepes).
+    /// Meets all sect/title requirements and counts as that sect for the play.
     MeetsSectAndTitleRequirements,
-    /// Any positive total: no blood hunt on it (Theo Bell G2).
     NoBloodHunt,
-    /// Any positive total: a blood hunt passed on it sends it to torpor
-    /// instead of burning it (Genina).
     TorporInsteadOfBloodHuntBurn,
-    /// Blood more (fewer, negative) a rescue of it from torpor costs, read
-    /// on the rescued vampire (Mitchell, The Headhunter; Ankla Hotep).
+    /// Rescue blood cost modifier (read on rescued vampire).
     RescueCost,
-    /// Any positive total: a vampire blocking it does not lock for the
-    /// block, the blocker its opponent (Reverend Adams: older ones).
+    /// Blocker (read as opponent) does not lock for blocking it.
     BlockerDoesNotLock,
-    /// Any positive total: its title, as it would be contested, is yielded
-    /// at once instead (Victor Pelletier).
     YieldsTitleInsteadOfContest,
-    /// Any positive total: once each turn, it may take 1 blood or pool off a
-    /// card its Methuselah plays, announced with it (Baldesar Rossellini:
-    /// a location or an equipment, his requirements).
+    /// Once/turn, takes 1 blood/pool off controller's played card.
     SeatCostOffOncePerTurn,
-    /// As `SeatCostOffOncePerTurn`, pool only, a card of its Methuselah's
-    /// discarded at random for it (Kali).
+    /// Like `SeatCostOffOncePerTurn`, pool only, via random discard.
     SeatPoolOffForRandomDiscard,
-    /// Any positive total: it cannot have or use retainers (Angelo).
     NoRetainers,
-    /// Any positive total: Blood Brothers play cards requiring Sanguinus as
-    /// if it were of any circle (Angelo; `GameState::same_circle_for_play`).
+    /// Blood Brothers play Sanguinus as if any circle (`same_circle_for_play`).
     AnyCircleForSanguinus,
-    /// Of its hunts, non-standard ones too (Ariadne; RTR 20030519).
+    /// Applies to all hunts, incl. non-standard (RTR 20030519).
     Hunt,
-    /// It cannot play action cards (The Beast): any positive total.
     NoActionCards,
-    /// Burned, it goes to the uncontrolled region for +n transfers next
-    /// influence phase (The Capuchin).
+    /// Burned: moves to uncontrolled for +n transfers next influence phase.
     ToUncontrolledWhenBurned,
-    /// Any positive total: never contested (Jimmy Dunn).
     NeverContested,
-    /// It cannot have or use equipment or retainers (The Beast).
     NoEquipmentOrRetainers,
-    /// Blood off one card it plays each turn, chosen at play
-    /// (`PlayCtx::once_off`, Nergal).
     BloodCostOffOncePerTurn,
-    /// Lock it for pool off a master location, announced with the card, in
-    /// torpor too (Jack; LSJ 20011022).
+    /// Lock (even in torpor, LSJ 20011022) for master location pool discount.
     LockForLocationDiscount,
-    /// Its opponent cannot dodge in the first round (Gabi).
     OpposingNoDodgeFirstRound,
-    /// A canceled card it plays may return to the library
-    /// (`PrintedCtx::card`, Victor Donaldson).
+    /// Canceled card played by it may return to library (`PrintedCtx::card`).
     RecyclesCanceled,
-    /// Any positive total: two master phase actions, read live (Anson;
-    /// `GameState::mpa_left`).
     TwoMasterPhaseActions,
-    /// n more master phase actions, its requirements read as the master
-    /// phase starts (Cybele: "if unlocked at the start").
+    /// Extra MPA if conditions hold at master phase start.
     MasterPhaseActionAtStart,
-    /// n pool from the bank as its controller's turn begins, its
-    /// requirements read then, before any unlock (Bartholomew: "if
-    /// unlocked at the beginning of your turn").
+    /// Pool gained at turn start if conditions hold before any unlock.
     PoolAtTurnStart,
-    /// Master cards targeting it cost its controller n more pool (Walker
-    /// Grimes; `GameState::master_surcharge_on`).
     MasterTargetingCostsYou,
-    /// Acting, its controller's played cards are replaced at the end of the
-    /// action (Skidmark).
     HoldsReplacementsWhileActing,
-    /// Present and unlocked, its controller's cards played during their
-    /// turn are replaced as it locks or the turn ends (Hagar Stone).
     HoldsReplacementsWhileUnlocked,
-    /// Equipping from its controller's hand, it may look at their prey's
-    /// hand and take an equipment instead of the one it played (Topaz).
+    /// Equipping from hand, may swap with an equipment in prey's hand.
     SwapsEquipmentFromPrey,
-    /// A younger vampire its controller puts in play from the uncontrolled
-    /// region may burn a blood to become Anarch (Jack Drake).
     YoungerEntrantsMayTurnAnarch,
-    /// Burned, not sent to torpor, once more than n damage landed on it in
-    /// one combat (Franciscus).
     BurnedOverCombatDamage,
-    /// After combat with it, the opposing minion burns n blood or life
-    /// (Amelia, The Blood Red Tears).
     AfterCombatOpponentBurns,
-    /// Blocked, the blocking vampire burns n blood after the combat (Jason,
-    /// The World's Voice).
     BlockerBurnsAfterBlockedCombat,
-    /// A younger vampire failing to block it is locked as the action ends
-    /// (Gracis Nostinus).
     LockFailedYoungerBlockers,
-    /// Its controller gets n votes in a blood hunt referendum on it (Ilyana
-    /// Ravidovich).
     OwnerVotesInOwnBloodHunt,
-    /// Once each turn, a successful action of it requiring Animalism: it
-    /// unlocks as the action ends (Cock Robin).
     UnlockAfterAniAction,
-    /// Any positive total: its title rivals cannot pay to contest (Rafael).
     RivalsYieldTitle,
-    /// Any positive total: it may block any Methuselah's vampire (Anneke).
     BlocksAnyVampire,
-    /// Any positive total: one redraw each turn (Blackhorse Tanner;
-    /// `Interrupt::Redraw`).
     RedrawOncePerTurn,
-    /// One optional maneuver or press in the first round of each combat,
-    /// used either way (Hanna Redmonds, to an older opponent).
     FirstRoundManeuverOrPress,
-    /// Capacity +n while in play (Jacob, The Glitch: "while he is
-    /// controlled"; `GameState::capacity_of`).
+    /// Capacity +n while in play (`GameState::capacity_of`).
     Capacity,
-    /// Blood the opposing vampire burns to announce a directed action at
-    /// it or a card on it, unless canceled as played (Hazimel;
-    /// `Engine::announce_toll`).
+    /// Opponent blood toll to announce directed action (`announce_toll`).
     DirectedAtAnnounceBlood,
-    /// Any positive total: the vampire burns, checked as each step settles,
-    /// read live (Al-Muntathir, Obaluaye; `Engine::settle_printed_burns`).
+    /// Vampire burns when positive, checked as each step settles.
     BurnsWhile,
-    /// Any positive total: it performs no action, leaving torpor included
-    /// (Toy; `GameState::only_actions`).
+    /// Performs no action, incl. leaving torpor (`only_actions`).
     CannotAct,
-    /// Any positive total: n of the blood its hunt would gain may go to
-    /// another vampire its controller controls instead (Azrael;
-    /// `Engine::hunt_gain`).
     HuntBloodElsewhere,
-    /// n: the burn counters that remove it from the game. Any positive
-    /// total: a burn of it, while controlled, puts 1 burn counter on it
-    /// and moves it to torpor instead, a replacement (Byzar;
-    /// `Engine::replace_burn`).
+    /// n: burn cap removing it; >0: burn puts 1 burn
+    /// counter & torpors instead (`replace_burn`).
     TorporInsteadOfBurn,
-    /// Any positive total: no blood hunt is called for its diablerie, read
-    /// as the diablerie begins (Harlan Graves; `ActionCtx::no_blood_hunt`).
+    /// No blood hunt for its diablerie (`ActionCtx::no_blood_hunt`).
     NoBloodHuntIfDiablerized,
-    /// Any positive total: after an action card it plays, a library copy may
-    /// go to the ash heap, back to hand if the action succeeds (Lord Ephraim
-    /// Wainwright; `Interrupt::MayMillCopy`).
     MillsPlayedActionCopy,
-    /// Any positive total: its controller looks at the hand of another
-    /// Methuselah who played a master card, after its replacement
-    /// (Troglodytia; `Engine::others_master_draws`; ANK 20180512).
+    /// Controller sees others' hands after
+    /// their master replacement (ANK 20180512).
     LooksAfterMaster,
-    /// Any positive total, ready: its controller sees the replacements other
-    /// Methuselahs draw during a referendum (Slag; `Engine::replace`).
     ShowsReferendumReplacements,
-    /// Any positive total: its only strikes are dodges and combat ends
-    /// (Tanginé, against a Salubri; `GameState::strikes_only_dodge_or_ends`).
     StrikesOnlyDodgeOrCombatEnds,
-    /// Any positive total for the card played (`PrintedCtx::card`): it
-    /// plays that card from its player's ash heap as if from hand (Karsh:
-    /// Blood Hunt; `state::ASH_GRANTED`).
+    /// Plays `PrintedCtx::card` from own ash (`state::ASH_GRANTED`).
     PlaysFromOwnAsh,
-    /// Any positive total: once a referendum's results are tallied, it
-    /// gains n blood for each Methuselah casting only votes against
-    /// (Carlak).
     BloodPerOnlyAgainstMethuselah,
-    /// Any positive total: it takes aggravated damage as normal in combat
-    /// (Gotsdam; `Engine::apply_damage_now`).
     AggravatedAsNormal,
-    /// Any positive total, read with the action: the younger vampires
-    /// whose attempt to block it failed lock as its after-resolution
-    /// window opens (Gwyedd).
     LockFailedYoungerBlockersAfterResolution,
-    /// n: the Methuselah canceling its political action card as played,
-    /// or the referendum it calls, burns n pool (Johannes Castelein).
     CancelerBurnsPool,
-    /// Any positive total: a haven on it is burned as the step settles,
-    /// however it came (Lynn Thompson; `Engine::settle_bound_burns`).
     BurnsHavensReceived,
-    /// Any positive total: immune to damage from weapons, none landing — a
-    /// weapon's strike, its additions, a weapon's own damage out of combat
-    /// (Mictlantecuhtli; `GameState::weapon_damage_immune`).
     WeaponDamageImmune,
-    /// After it commits diablerie, each other ready vampire of its
-    /// controller gains n blood, before the blood hunt (Mictlantecuhtli;
-    /// `Engine::diablerie_burns`).
+    /// On diablerie, other own ready vampires gain n blood before blood hunt.
     OwnReadyVampiresGainOnDiablerie,
-    /// Any positive total: any Methuselah's master Discipline cards are
-    /// played as trifles (Reiner Stoschka; `Engine::resolve_play`).
     MasterDisciplineTrifles,
-    /// n more hand size for its controller's prey, its requirements read
-    /// with that prey as the target (Tomaine; `GameState::hand_size`).
     PreyHandSize,
-    /// Any positive total: its controller may lock it, unlocked, to pay a
-    /// location's whole pool cost with its blood, announced with the card
-    /// (Zelios; `Engine::location_blood_lockers`).
     LockPaysLocationPoolWithBlood,
-    /// Any positive total: meets a clan, sect, title or vampire trait
-    /// requirement to play a card it lacks, each once a game
-    /// (Vidal Jarbeaux; `GameState::once_key`, `Minion::met_once`).
+    /// Meets one missing clan/sect/title/trait once/game (`once_key`).
     MeetsRequirementsOncePerGame,
-    /// Any positive total: it does not lock for blocking, its requirements
-    /// read with the acting minion as its opponent (Durga Syn).
     NoLockForBlocking,
-    /// Any positive total: the card of `PrintedCtx::card` cannot target it
-    /// (Johann Matheson; `GameState::shuns_card`, `Engine::aimed_at_shunning`).
     UntargetableByCard,
-    /// n environmental damage after resolution to the minion whose
-    /// successful action was directed at its controller or a card they
-    /// control, ordered among the after-resolution effects (Shemti; RTR
-    /// 19970630, ANK 20180206; `ActionCtx::damage_after`).
+    /// n environmental damage after resolution to successful directed actor
+    /// (RTR 19970630, ANK 20180206).
     DamagesSuccessfulDirectedActors,
-    /// n: after it is burned, its controller burns n pool (Sundervere;
-    /// `Engine::burn_minion`).
     ControllerBurnsPoolWhenBurned,
-    /// n: each minion its requirements read as the opposing one that
-    /// attempted to block it and failed burns n blood or life as the action
-    /// resolves (Ogwon; `Engine::succeed`).
     FailedBlockerBurns,
-    /// Any positive total: the Discipline cards on it add no capacity
-    /// (Seterpenre; `GameState::capacity_parts`).
     DisciplineCardsAddNoCapacity,
-    /// Borne, any positive total: after it commits diablerie, each other
-    /// ready vampire of its controller younger than the victim may receive
-    /// a master Discipline card (Codex of the Damned;
-    /// `Engine::diablerie_burns`).
     OwnYoungerVampiresMasterOnDiablerie,
-    /// Any positive total: the minion opposing it cannot maneuver to close
-    /// range, its requirements read with that minion as the opponent (Ysador
-    /// the Foul; `Combat::may_maneuver`).
     OpponentsNoManeuverToClose,
-    /// Any positive total: it does not unlock as normal, read as the unlock
-    /// phase unlocks (Raphael Catarari; LSJ 20060911;
-    /// `GameState::does_not_unlock`).
+    /// Does not unlock as normal in unlock phase (LSJ 20060911).
     DoesNotUnlock,
-    /// n more hand size for every Methuselah, its requirements and count
-    /// read with that Methuselah as the target (Servius Marius Pustula;
-    /// `GameState::hand_size`).
     EachMethuselahHandSize,
-    /// n damage it may inflict, burning 1 blood, on a ready vampire that
-    /// cast votes against a referendum it called, at the tally (Terrifisto;
-    /// rules-qa 51.1; `Interrupt::DamageVoterForBlood`).
+    /// May burn 1 blood for n damage to against-voter at tally (rules-qa 51.1).
     DamagesAgainstVoterForBlood,
-    /// Any positive total: each minion attempting to block it, its
-    /// requirements read with that minion as the opponent, may burn 1 blood
-    /// for +1 intercept, once each action, while the attempt needs intercept
-    /// (DeSalle; `ActionCtx::printed_burned`).
     AttemptingBurnsForIntercept,
-    /// Any positive total: it unlocks at the end of its action after
-    /// bleeding successfully (Luke Fellows; `ActionCtx::unlock_at_end`).
     UnlockAfterSuccessfulBleed,
-    /// n optional maneuvers banked for the first round of each combat
-    /// (Leo Washington's older opponent).
     FirstRoundManeuver,
-    /// Any positive total: once each turn, as its block succeeds, its
-    /// controller may discard a hand card matching its requirement's
-    /// `HandHas` filter instead of locking (Lucubratio;
-    /// `Interrupt::MayDiscardForBlock`).
     MayDiscardInsteadOfBlockLock,
-    /// n more, blood or pool as its player chooses, for a frenzy card
-    /// played on it (Lord Aaron Wesley Wilkshire, LSJ 20060831;
-    /// `Engine::frenzy_toll`).
+    /// Frenzy surcharge in blood or pool, player's choice (LSJ 20060831).
     FrenzyPlayedOnToll,
-    /// Any positive total: an ally whose block of its action led to combat
-    /// burns as the action ends, not burned by it, triggered as the combat
-    /// begins (Kamiri wa Itherero; D33; `Engine::start_combat`).
+    /// Ally blocker burns at action end, triggered at combat start (D33).
     AllyBlockerBurnsAtActionEnd,
-    /// n blood it burns as the action ends, once, if its action was
-    /// blocked or failed or its attempt to block failed (Maskini;
-    /// `Engine::end_action`).
     BurnsAfterUnsuccessfulAttempt,
-    /// n pool its controller gains after it burns in combat (Mr. Noir;
-    /// `Engine::burned_in_combat_gift`).
     ControllerGainsPoolIfBurnedInCombat,
-    /// n pool its controller burns after it burns in combat (Angela Decker;
-    /// `Engine::burned_in_combat_gift`).
     ControllerBurnsPoolIfBurnedInCombat,
-    /// Any positive total: a location with vandal counters as many as its
-    /// cost, or one without a cost, burns while it is in play (Dominique G2;
-    /// `Engine::settle_bound_burns`).
     VandalBurns,
-    /// n the damage one hand strike of its must successfully inflict on the
-    /// opposing vampire for it to get -1 capacity as the combat ends, once a
-    /// combat (Violet Tremain; `CombatCtx::shrink_at_end`).
     HandStrikeShrinksCapacity,
-    /// n blood it moves to a bishop of its controller's predator not at
-    /// full capacity once its attempt to block a Sabbat vampire failed, as
-    /// blocks end (Rigby; `Engine::failed_block_feeds`).
     FailedBlockBloodToPredatorsBishop,
-    /// Any positive total: its controller may pay each vampire's contest
-    /// with 1 blood from that vampire or this one (Olugbenga;
-    /// `Interrupt::ContestPayment`).
     ContestPaidWithBlood,
-    /// The leave torpor action costs it n less blood (Zhara;
-    /// `GameState::leave_torpor_cost`).
     LeaveTorporDiscount,
-    /// Once each turn, a successful non-hunt action of it: it unlocks as
-    /// the action ends, the once spent even if the action unlocked it (Eze;
-    /// LSJ 20051211; `ActionCtx::unlock_at_end`).
+    /// Once/turn, unlocks after non-hunt success
+    /// even if unlocked mid-action (LSJ 20051211).
     UnlockAfterNonHuntSuccess,
-    /// Any positive total, read with a voting vampire as the opponent: at
-    /// the tally, that vampire's standing votes and ballots count on this
-    /// vampire's side, unless this one has none standing (Astrid Thomas;
-    /// RTR 20001020; `ReferendumCtx::cast_with_leaders`).
+    /// Opponent's standing votes count with this
+    /// vampire's side if it has any (RTR 20001020).
     VotesCastWithIt,
-    /// Any positive total: while it may diablerize an older torpid vampire,
-    /// its diablerie actions are mandatory, again after an unlock, unless
-    /// it must hunt; none offered, it is free (Phillipe Rigaud; LSJ
-    /// 20050514, ANK 20211010; `Engine::mandatory_split`).
+    /// Must diablerize older torpid vampire
+    /// if able (LSJ 20050514, ANK 20211010).
     MustDiablerizeOlder,
-    /// Life every ally or retainer entering play gets, any Methuselah's,
-    /// the entrant read by the printed requirements (`EntrantLabeled`;
-    /// Carmine Giovanni: wraiths; `GameState::entrant_life_bonus`).
     EntrantLife,
-    /// Pool more a Methuselah contesting a card with this vampire's
-    /// controller pays to keep it; never a title's (Democritus; RTR
-    /// 19950509; `GameState::card_contest_cost`).
+    /// Contest surcharge on non-title card contests (RTR 19950509).
     CardContestToll,
-    /// Any positive total: it may block as an ally, the bars reading a
-    /// blocker's status barring it only if they bar it as a vampire and as
-    /// an ally; a vampire for all else (Sonja Blue; LSJ 20050224-1, LSJ
-    /// 20090626; `Engine::blocker_barred`).
+    /// Blocks as ally too; barred only if barred
+    /// as both (LSJ 20050224-1, LSJ 20090626).
     BlocksAsAlly,
-    /// Any positive total: removed from the game as it leaves play, burned
-    /// (its burn's triggers fired first), contested in play, banished to
-    /// the uncontrolled region or put out of play (Sonja Blue; advanced
-    /// rules §1.10.1, §1.13.2; `Engine::removed_on_leaving`).
+    /// Removed from game on leaving play, burn triggers first
+    /// (advanced rules §1.10.1, §1.13.2).
     RemovedOnLeavingPlay,
-    /// Its strikes whose source is a melee weapon cannot be dodged (Elihu;
-    /// `GameState::undodgeable`).
     MeleeWeaponStrikesUndodgeable,
-    /// It gains no title, a baron's included (Lena Rowe;
-    /// `GameState::may_gain_title`).
     CannotGainTitle,
-    /// +n damage on its strikes whose source is a weapon, none on a strike
-    /// dealing none (Janni; `CombatCtx::strike_hit`).
     WeaponStrikeDamage,
-    /// Its controller may move the Edge's pool to it as blood (Heather
-    /// Florent; `Interrupt::MayMoveEdgePool`).
     EdgePoolToHost,
-    /// Its controller sees the top card of their crypt (Grendel;
-    /// `GameState::crypt_top_seen_by`).
     SeesOwnCryptTop,
-    /// Any positive total: a mandatory additional strike (limited) each
-    /// round, after the normal pair (Lorrie Dunsirn; LSJ 20051016).
+    /// Mandatory limited additional strike each round (LSJ 20051016).
     AdditionalStrikeEachRound,
-    /// Pool its actions cost its Methuselah more, its requirements read on
-    /// the action: paid with the surcharges as the action resolves
-    /// (Lorrie Dunsirn; rules-qa 117.4; `Engine::pay_surcharges`).
+    /// Action pool surcharge paid with
+    /// surcharges at resolution (rules-qa 117.4).
     ActionPoolCost,
-    /// Any positive total: it, and its Methuselah, plays the cards requiring
-    /// a sect or a clan as if it were of that sect and clan, by their
-    /// requirements only (Mata Hari; `cards::plays_as_sect_or_title`,
-    /// `GameState::meets_clan`).
     PlaysAsAnySectAndClan,
-    /// n blood each time any Methuselah burns the Edge for a vote, in
-    /// torpor too (Melissa Barton; `Choice::CastEdge`).
     BloodWhenEdgeBurnedForVote,
-    /// n environmental damage on the minion opposing it before range in
-    /// each round of combat after the first, staged with the round's other
-    /// pre-range damage (Petaniqua; `Engine::new_round`).
     EnvironmentalBeforeRangeAfterFirstRound,
-    /// Any positive total: it takes no undirected action but hunts, a
-    /// card's hunt included (Pariah; ANK 20180202; `Engine::action_options`).
+    /// No undirected action except hunts, incl. card hunts (ANK 20180202).
     NoUndirectedButHunt,
-    /// Any positive total: it blocks only an action aimed at it or at a
-    /// card on it (Rabbat; `ActionCtx::aims_at`).
     CannotBlockUnlessAimedAt,
-    /// Up to n of the blood its hunt gains its controller may move to their
-    /// pool instead, its capacity no bar (Rabbat; LSJ 20050331;
-    /// `Interrupt::MayHuntBloodToPool`).
+    /// Up to n hunt blood to pool, ignoring capacity (LSJ 20050331).
     HuntBloodToPool,
-    /// Its controller sees the top card of their library (Tusk;
-    /// `GameState::library_top_seen_by`).
     SeesOwnLibraryTop,
-    /// Any positive total: its controller's prey takes control of it for
-    /// good as its controller's unlock phase begins (Uriah Winter;
-    /// `Engine::start_unlock_effects`).
     DefectsToRicherPrey,
-    /// Any positive total, its requirements read on the strike card played
-    /// (`PrintedCtx::card`): after striking with such a card, an optional
-    /// additional strike (limited), only usable for another such card
-    /// (Valerius Maior; `Side::additional_like`).
     StrikeGrantsLikeStrike,
-    /// Plays cards requiring a basic Discipline it lacks as if it had it,
-    /// nothing paid (Ian Forestal; `GameState::grant_payers`).
     PlaysMissingAsBasic,
-    /// Each master: Discipline card on it gives the superior level (Ian
-    /// Forestal; `granted_level_without_upgrade`).
     MasterDisciplineSuperior,
-    /// Its damaging strikes inflict n less at long range, part of the
-    /// strike's amount (Mateusz Gryzbowsky; LSJ 20040518).
+    /// Reduces damaging strike damage at long range (LSJ 20040518).
     StrikeDamageLessAtLong,
-    /// Any positive total: its controller may cancel each use of an ability
-    /// of a hunting ground their prey controls, the use spent (Klaus van der
-    /// Veken; `Interrupt::MayCancelHuntingGround`).
     CancelsPreyHuntingGround,
-    /// Blood more each other vampire contesting this vampire's title pays to
-    /// keep contesting (Wilhelm Waldburg).
     TitleRivalsContestToll,
-    /// Burned in combat, the opposing minion takes n unpreventable damage,
-    /// aggravated where the combat's damage is (Nakova; LSJ 19980427, LSJ
-    /// 19980413).
+    /// Unpreventable combat burn damage; aggravated
+    /// if combat is (LSJ 19980427, LSJ 19980413).
     DamageToOpponentIfBurnedInCombat,
-    /// Any positive total n: the minion's own intercept is at most n, any
-    /// more it gains lost (Gaël Pilet; `ActionCtx::own_intercept`).
     InterceptCap,
-    /// Once each turn, after a successful hunt of its own, the minion may
-    /// unlock as the action ends (Blanche Hill; `end_action`).
     MayUnlockAfterSuccessfulHunt,
-    /// A bearer's: aggravated damage done to it in combat is normal, out of
-    /// combat not (Elemental Stoicism [FOR][obf]).
+    /// Combat aggravated damage treated as normal (out of combat stays agg).
     AggravatedAsNormalInCombat,
-    /// Any positive total: its controller may draw a played card's own
-    /// replacement from their prey's library, face up (Agaitas;
-    /// `Interrupt::PreyReplacement`).
     ReplacesFromPrey,
-    /// Any positive total: it cannot use the weapons it holds, their strikes
-    /// and abilities barred where they are offered (Howler; LSJ 20100321).
+    /// Cannot use equipped weapons or their abilities (LSJ 20100321).
     CannotUseWeapons,
-    /// Any positive total: its controller may burn 1 pool as they play an
-    /// out-of-turn master, for +1 master phase action at their next master
-    /// phase (Synesios; `PlayCtx::action_buyer`).
     PoolForNextMasterAction,
-    /// Any positive total, read off its definition in the ash heap: burned
-    /// from play, its owner may move it to the uncontrolled region during
-    /// their next influence phase (Qufur am-Heru).
+    /// Read in ash: owner may move it to uncontrolled in next influence.
     ReturnsFromAshNextInfluence,
 }
 
@@ -1585,13 +1102,10 @@ pub enum Stat {
 #[cfg_attr(feature = "snapshot", derive(serde::Serialize))]
 #[cfg_attr(feature = "export", derive(schemars::JsonSchema))]
 pub enum LibraryOf {
-    /// The player's own (Anna "Dictatrix11" Suljic).
     Own,
-    /// The player's prey's (Tiberius).
     Prey,
-    /// The active Methuselah's (Weirding Stone).
     Active,
-    /// Any Methuselah's, the player's included (Sweeper).
+    /// Any Methuselah's, player's included.
     Any,
 }
 
@@ -1599,109 +1113,77 @@ pub enum LibraryOf {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "export", derive(serde::Serialize, schemars::JsonSchema))]
 pub enum BlockRider {
-    /// 1 optional maneuver in the resulting combat (Spirit's Touch).
     Maneuver,
-    /// 1 optional maneuver in its first round (Mind of the Wilds).
     ManeuverFirstRound,
-    /// The opposing minion (the blocker) gets 1 optional press in the first
-    /// round (Dive Bomb).
     OpponentPressFirstRound,
-    /// The blocker's "strike: combat ends" denied for the rest of the action,
-    /// any round of any combat (Mind of the Wilds; LSJ 20100308).
+    /// Blocker's "strike: combat ends" barred
+    /// for rest of action (LSJ 20100308).
     OpponentNoCombatEndsThisAction,
-    /// Prevent n damage in the first round (Precognition).
     PreventFirstRound(u8),
-    /// Strike: combat ends in the first round (Night Terrors [OBF][PRE]).
     CombatEndsFirstRound,
-    /// Neither combatant strikes in the first round (One With the Land
-    /// [PRO]).
     NoStrikesFirstRound,
-    /// Its minion's equipment abilities are unusable in the combat (Form of
-    /// the Bat).
+    /// Minion's equipment abilities unusable in that combat.
     NoEquipment,
-    /// Burn n blood to unlock, offered after the combat (Truth in Darkness
-    /// [OBL]).
     UnlockAfterForBlood(u8),
-    /// 1 optional press in that combat (Hunter's Mark).
     Press,
-    /// At that combat's end, the only ready combatant gains blood equal to
-    /// the opposing vampire's capacity (Games of Instinct).
+    /// At combat end, lone ready combatant gains opponent's capacity in blood.
     LoneReadyGainsCapacity,
-    /// The opposing "strike: combat ends" denied in the first round
-    /// (Hunter's Mark [CEL][THA]).
     OpponentNoCombatEndsFirstRound,
-    /// +n strength for the combat, chosen before range in the first round
-    /// (Show of Force).
     StrengthBeforeRange(u8),
-    /// Prevent n damage in any round of the combat (Beast Meld [ani][pro]).
     PreventInCombat(u8),
-    /// n environmental damage on the opposing minion in the first round's
-    /// strike resolution (Bar Último Trago, given to both combatants).
     EnvironmentalFirstRound(u8),
-    /// +n strength in that combat (Make the Misere [pot]).
     Strength(u8),
-    /// Combat over with this vampire ready and the opponent not: n blood to
-    /// an uncontrolled `clan` vampire, chosen then (Hunting the Beast [AUS]).
-    UncontrolledBloodIfWon { clan: &'static str, n: u8 },
-    /// 1 optional maneuver or press, one use (Mind Tricks [DEM]).
+    /// If ready and opponent isn't at combat end,
+    /// n blood to uncontrolled `clan` vampire.
+    UncontrolledBloodIfWon {
+        clan: &'static str,
+        n: u8,
+    },
     ManeuverOrPress,
-    /// The opposing minion cannot maneuver (Ni Dieu ni Maître [ani]).
     OpponentNoManeuver,
-    /// 1 optional maneuver in that combat, only to get to long range
-    /// (Repulsion [pre]).
     ManeuverToLong,
-    /// 1 optional press in that combat, only to continue (Harass).
     ContinuePress,
-    /// Its minion's controller's hand size +n in that combat (Rumble).
     HandSize(u8),
-    /// Its minion cannot strike in the first round (Fast Reaction).
     NoStrikeFirstRound,
-    /// Before block resolution, its player locks a younger non-blocking
-    /// vampire the blocker's controller controls (Loose Cannon [dem]).
+    /// Before block resolution, lock younger
+    /// non-blocking vampire of blocker's seat.
     LockYoungerOfBlockersSeat,
-    /// Before block resolution, n blood from a non-blocking vampire the
-    /// blocker's controller controls to its minion (Loose Cannon [tha]).
+    /// Before block resolution, steal n blood from
+    /// non-blocking vampire of blocker's seat.
     BloodFromBlockersSeat(u8),
-    /// Its minion's hand strikes aggravated in that combat (Loose Cannon
-    /// [vic]).
     AggravatedHands,
-    /// Before block resolution, its minion goes to torpor (Cry Wolf).
+    /// Before block resolution, minion goes to torpor.
     ActingToTorpor,
-    /// The first round's range is set, unless an earlier setter set it
-    /// (Charge of the Buffalo, Asanbonsam Ghoul; RTR 19970630, PIB 20120214).
+    /// Sets round 1 range unless an earlier
+    /// setter did (RTR 19970630, PIB 20120214).
     RangeFirstRound(Range),
-    /// Its minion's first-round initial strike is a hand strike at +n
-    /// damage (Charge of the Buffalo; rules-qa 10.1).
+    /// First-round initial strike is a hand
+    /// strike at +n damage (rules-qa 10.1).
     InitialHandStrikeFirstRound(u8),
-    /// Its minion does not unlock as normal during its next unlock phase
-    /// (Visionquest; LSJ 20050114).
+    /// Minion skips normal unlock during its next unlock phase (LSJ 20050114).
     SkipNextUnlock,
-    /// The opposing minion cannot play cards requiring these Disciplines
-    /// in that combat, the mode played (Pseudo-Blindness [CHI]; D29).
+    /// Opposing minion cannot play cards requiring these Disciplines (D29).
     OpponentBarredDisciplines(&'static [&'static str]),
-    /// Every round's range is set, unless an earlier setter set the first
-    /// (Gang Tactics, Storm Sewers; PIB 20120214).
+    /// Sets every round's range unless an
+    /// earlier setter set round 1 (PIB 20120214).
     RangeEachRound(Range),
-    /// Its minion can strike: combat ends in any round of that combat,
-    /// unlocking it before combat ends if the opposing minion is an ally or
-    /// younger then and `unlock_vs_ally_or_younger` (Internal Recursion
-    /// [pre]; RTR 20020501).
-    CombatEndsStrike { unlock_vs_ally_or_younger: bool },
-    /// n environmental damage on the opposing minion in strike resolution
-    /// each round of that combat, at close range only if `close`
-    /// (Conscripted Statue [vis]; RTR 19970630).
-    Environmental { n: u8, close: bool },
-    /// Before combat, the blocker burns n blood or life (Burning Touch
-    /// [val]; an ally's last burning it: rules-qa 53.1).
+    /// Grants `strike: combat ends`, unlocking if opponent is ally/younger when
+    /// `unlock_vs_ally_or_younger` (RTR 20020501).
+    CombatEndsStrike {
+        unlock_vs_ally_or_younger: bool,
+    },
+    /// n environmental damage each round at strike resolution, close only if
+    /// `close` (RTR 19970630).
+    Environmental {
+        n: u8,
+        close: bool,
+    },
+    /// Before combat, blocker burns n blood or
+    /// life (last life burns ally: rules-qa 53.1).
     BlockerBurnsBloodOrLife(u8),
-    /// Its minion can use this strike once in any round of that combat
-    /// (Veiled Sight [CHI]; RTR 19960112).
+    /// Minion may use this strike once in any round of combat (RTR 19960112).
     StrikeOnceInCombat(StrikeKind),
-    /// First strike with its hand and melee weapon strikes in the first
-    /// round (Veil of Silence).
     HandMeleeFirstStrikeFirstRound,
-    /// The opposing minion cannot dodge in the first round (Veil of
-    /// Silence [QUI]).
     OpponentNoDodgeFirstRound,
 }
 
@@ -1710,9 +1192,7 @@ pub enum BlockRider {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "export", derive(serde::Serialize, schemars::JsonSchema))]
 pub enum FirstRoundBar {
-    /// Play strike cards (Coordinate Attacks).
     StrikeCards,
-    /// Use maneuvers (Follow the Alpha).
     Maneuvers,
 }
 
@@ -1722,39 +1202,32 @@ pub enum FirstRoundBar {
 #[cfg_attr(feature = "snapshot", serde(bound(deserialize = "")))]
 #[cfg_attr(feature = "export", derive(schemars::JsonSchema))]
 pub enum CostSource {
-    /// Lock: an action card a vampire plays costs 1 blood less (The Line).
+    /// Lock: action card costs 1 blood less.
     Line,
-    /// With the Edge, lock: a card costs 2 pool or blood less (The Shard).
+    /// With Edge, lock: card costs 2 pool or blood less.
     Shard,
-    /// Its counters pay the blood of an action card a vampire of this clan
-    /// plays (Ravnos Carnival).
+    /// Counters pay blood of an action card played by this clan.
     #[cfg_attr(
         feature = "snapshot",
         serde(deserialize_with = "crate::snapshot::static_str::deserialize")
     )]
     Carnival(crate::StaticStr),
-    /// Lock: its counters pay an equip's blood or pool (Ravnos Cache).
+    /// Lock: counters pay equip's blood or pool.
     Cache,
-    /// An investment card, its controller's vampire printing
-    /// `Stat::InvestmentsPayEquip`: its counters pay an equip's pool only,
-    /// no lock (Alan Sovereign, advanced).
+    /// Investment counters pay equip's pool only, no lock (via
+    /// `Stat::InvestmentsPayEquip`).
     Investment,
-    /// Its counters pay an Anarch's equipment blood or pool, no lock
-    /// (Hackerspace).
+    /// Counters pay an Anarch's equipment blood or pool, no lock.
     Hackerspace,
-    /// Its ally locks: an equipment or location costs 1 pool less
-    /// (Eccentric Billionaire).
+    /// Ally locks: equipment or location costs 1 pool less.
     Billionaire,
-    /// Burned: a combat card its host plays costs 1 blood less (Focus the
-    /// Blood).
+    /// Burned: combat card host plays costs 1 blood less.
     FocusBlood,
-    /// Lock: recruiting a mortal ally or employing a mortal retainer costs
-    /// 1 blood or pool less (Sunset Strip, Hollywood), as an action or not
-    /// (ANK 20230824).
+    /// Lock: mortal ally/retainer costs 1 blood/pool
+    /// less, action or not (ANK 20230824).
     SunsetStrip,
-    /// Burned: recruiting an ally or employing a retainer requiring the
-    /// clan costs up to n blood or pool less, as an action or not (Soul of
-    /// the Earth: a Gargoyle; ANK 20210928).
+    /// Burned: ally/retainer requiring `clan` costs
+    /// up to n less, action or not (ANK 20210928).
     HireRequiringClan {
         #[cfg_attr(
             feature = "snapshot",
@@ -1763,9 +1236,8 @@ pub enum CostSource {
         clan: crate::StaticStr,
         n: u8,
     },
-    /// Its counters pay some or all of the blood cost of the cards its host
-    /// plays, requiring this Discipline if one is named (Fatuus Mastery;
-    /// Masochism, X costs too: LSJ 20010723).
+    /// Counters pay blood (incl. X costs, LSJ 20010723) of host's cards
+    /// requiring `discipline`.
     HostCounters {
         #[cfg_attr(
             feature = "snapshot",
@@ -1773,14 +1245,13 @@ pub enum CostSource {
         )]
         discipline: Option<crate::StaticStr>,
     },
-    /// Lock: a card its controller plays costs n pool less, minion cards
-    /// too (Powerbase: Tshwane; ANK 20221102, advanced rules §1.7.3).
+    /// Lock: card costs n pool less, incl. minion cards (ANK 20221102;
+    /// advanced rules §1.7.3).
     LockPool(u8),
-    /// Its counters pay some or all of the blood or pool cost of an
-    /// equipment its host equips, no lock (Trophy: Wealth).
+    /// Counters pay equip blood/pool on host, no lock.
     BearerEquip,
-    /// Burned: a card its host plays requiring the Discipline (the mode
-    /// played) costs 1 blood less (Succulent Vitae; rules-digest D29).
+    /// Burned: host's card requiring Discipline (played mode) costs 1 blood
+    /// less (rules-digest D29).
     #[cfg_attr(
         feature = "snapshot",
         serde(deserialize_with = "crate::snapshot::static_str::deserialize")
@@ -1792,9 +1263,7 @@ pub enum CostSource {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "export", derive(serde::Serialize, schemars::JsonSchema))]
 pub enum On {
-    /// The minion playing the card.
     Actor,
-    /// The acting minion.
     Acting,
 }
 
@@ -1803,13 +1272,11 @@ pub enum On {
 #[cfg_attr(feature = "export", derive(serde::Serialize, schemars::JsonSchema))]
 pub enum Points {
     Fixed(u8),
-    /// The Methuselahs in the game (Conservative Agitation).
     Methuselahs,
-    /// n points of the chosen Methuselah's pool; a shortfall at resolution
-    /// is re-allocated by the caller (Parity Shift; LSJ 20010606).
+    /// n points of chosen seat's pool; shortfall at resolution re-allocated by
+    /// caller (LSJ 20010606).
     PoolOfChosen(u8),
-    /// Half the acting vampire's capacity, rounded up, read as the terms
-    /// are chosen (Free States Rant).
+    /// Half acting vampire's capacity rounded up, read as terms are chosen.
     HalfActorCapacity,
 }
 
@@ -1817,13 +1284,9 @@ pub enum Points {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "export", derive(serde::Serialize, schemars::JsonSchema))]
 pub enum Among {
-    /// Any Methuselah, the caller included.
     Any,
-    /// Other Methuselahs only.
     Others,
-    /// Any Methuselah but the one chosen by the previous term.
     AnyNotChosen,
-    /// Other Methuselahs, the chosen one excluded (Camarilla's Iron Fist).
     OthersNotChosen,
 }
 
@@ -1832,91 +1295,92 @@ pub enum Among {
 #[cfg_attr(feature = "export", derive(serde::Serialize, schemars::JsonSchema))]
 pub enum SeatFilter {
     Any,
-    /// One with more pool than the caller (Parity Shift).
     MorePoolThanCaller,
-    /// Another Methuselah (The Meddling of Semsith).
     Other,
-    /// One given points by the allocation before it (Information
-    /// Exchange): read where the term is offered.
+    /// Given points by the preceding allocation (read where term is offered).
     Allocated,
-    /// One controlling no vampire, in torpor too, of capacity above n
-    /// (Tithings; rules-digest D28).
+    /// Controls no vampire (incl. torpor) of capacity > n (rules-digest D28).
     NoVampireCapacityAbove(u8),
-    /// One that received a victory point (two half points) since the
-    /// caller's last turn, the current turn counting (Lextalionis; LSJ
-    /// 20020429).
+    /// Received >= 1 VP since caller's last
+    /// turn, incl. this turn (LSJ 20020429).
     ReceivedVpSinceCallersLastTurn,
-    /// The Methuselah with the Edge (Code of Milan Suspended).
     HasEdge,
 }
 
-/// One term of a referendum, chosen stepwise by the caller once the action
-/// succeeds (rulebook "The Referendum" step 1; rules-qa 3.5).
+/// Referendum term chosen stepwise by caller at action success (rulebook "The
+/// Referendum" step 1; rules-qa 3.5).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "export", derive(serde::Serialize, schemars::JsonSchema))]
 pub enum Term {
-    /// Allocate points among at least `min_seats` Methuselahs (a point
-    /// total may exceed a Methuselah's pool: KRC rulings).
+    /// Allocate points among >= `min_seats` seats
+    /// (total may exceed a seat's pool: KRC rulings).
     Allocate {
         points: Points,
         among: Among,
         min_seats: u8,
     },
-    /// Choose between `min` and `max` Methuselahs.
-    ChooseSeats { min: u8, max: u8 },
-    /// Choose at least half of the Methuselahs in the game, rounded up
-    /// (Finding the Path).
+    ChooseSeats {
+        min: u8,
+        max: u8,
+    },
     ChooseSeatsHalfOrMore,
-    /// Choose one Methuselah or more, up to `max`, no card of this name in
-    /// play chose (Year of Fortune; Hand Intervention, Deploy the Hand).
-    ChooseSeatsUnchosen { name: &'static str, max: u8 },
-    /// Choose one Methuselah (the "chosen" one for later terms).
+    /// Choose 1..=`max` seats not chosen by any copy of `name` in play.
+    ChooseSeatsUnchosen {
+        name: &'static str,
+        max: u8,
+    },
+    /// Choose one seat ("chosen" for later terms).
     ChooseSeat(SeatFilter),
-    /// Choose between `min` and `max` minions meeting the filter.
     ChooseMinions {
         filter: &'static [Requirement],
         min: u8,
         max: u8,
     },
-    /// Choose X minions meeting the filter, X the political card's, fewer
-    /// if no more qualify (My Kin Against the World).
-    ChooseMinionsX { filter: &'static [Requirement] },
-    /// Choose a clan.
+    /// Choose X minions meeting `filter` (fewer if fewer qualify).
+    ChooseMinionsX {
+        filter: &'static [Requirement],
+    },
     ChooseClan,
-    /// Choose a card in play matching the filter: a choice, never a target
-    /// (Disputed Territory; rules-qa 38.6).
+    /// Choose a card in play matching filter (a
+    /// choice, never a target: rules-qa 38.6).
     ChooseCard(CardFilter),
-    /// Name `n` cards of the caller's ash heap matching the filter, by name,
-    /// a name twice for two copies (Undele; LSJ 20100917).
-    ChooseAshCards { of: CardFilter, n: u8 },
-    /// A Methuselah or a card, both with one of the `both` titles (Cold
-    /// War).
+    /// Name `n` cards in caller's ash matching
+    /// `of` (twice for 2 copies; LSJ 20100917).
+    ChooseAshCards {
+        of: CardFilter,
+        n: u8,
+    },
+    /// One seat and one card, both with one of `both` titles.
     SeatOrCard {
         card: CardFilter,
         both: &'static [TitleClass],
     },
-    /// Allocate `per` points per minion chosen by the previous term among
-    /// Methuselahs, locations and equipment (Revolutionary Council).
-    AllocatePerChosenWithCards { per: u8 },
-    /// Distribute blood among vampires, one point a pick, a vampire picked
-    /// at most `per_max` times if not 0 (Dmitra Ilyanova, Free States Rant).
+    /// Allocate `per` points per minion chosen in previous term among seats,
+    /// locations, and equipment.
+    AllocatePerChosenWithCards {
+        per: u8,
+    },
+    /// Distribute blood among vampires, 1/pick,
+    /// at most `per_max` per vampire if nonzero.
     DistributeBlood {
         points: Points,
         per_max: u8,
         filter: &'static [Requirement],
     },
-    /// Choose `n` cards in play matching the filter, up to `n + more` when
-    /// the calling vampire holds one of `titles` (The Secret Must Be Kept).
+    /// Choose `n` matching cards in play, up to `n
+    /// + more` if caller holds a title in `titles`.
     ChooseCardsTitledMore {
         filter: CardFilter,
         n: u8,
         more: u8,
         titles: &'static [TitleClass],
     },
-    /// Choose a number from `min` to `max` (Political Flux; `SetX`).
-    ChooseNumber { min: u8, max: u8 },
-    /// For each contested card, by name, the Methuselah owning a copy who
-    /// yields it, one step per card (Praxis Solomon; LSJ 20011002).
+    ChooseNumber {
+        min: u8,
+        max: u8,
+    },
+    /// For each contested card by name, pick
+    /// which owning seat yields it (LSJ 20011002).
     ChooseYielderPerContest,
 }
 
@@ -1926,7 +1390,6 @@ pub enum Term {
 pub struct Moves {
     /// Retainers too, not only blood and equipment.
     pub retainers: bool,
-    /// Both vampires of this sect (Communal Haven: Cathedral).
     pub sect: Option<Sect>,
 }
 
@@ -1934,297 +1397,202 @@ pub struct Moves {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "export", derive(serde::Serialize, schemars::JsonSchema))]
 pub enum RefEffect {
-    /// The calling vampire takes this title (Horatio Ballard, Maxwell).
     CallerTitle(crate::crypt::Title),
-    /// Each Methuselah burns 1 pool per point allocated.
     BurnAllocated,
-    /// Each Methuselah burns `base` pool plus n per minion of theirs `of`
-    /// names, counted when the effect applies (Treaty of Tyre Enforced).
-    BurnPerMinion { of: PerMinion, n: u8, base: u8 },
-    /// Every vampire in play, torpor too, of current bleed `n` or more is
-    /// burned, read as it passes (Justicar Retribution).
+    /// Each seat burns `base` + n per matching minion, counted at resolution.
+    BurnPerMinion {
+        of: PerMinion,
+        n: u8,
+        base: u8,
+    },
+    /// Every vampire (incl. torpor) with current bleed >= `n` burns.
     BurnVampiresBleedAtLeast(u8),
-    /// The calling vampire and the chosen minions unlock (My Kin Against
-    /// the World).
     UnlockCallerAndChosen,
-    /// Each chosen Methuselah burns `base` pool, plus `young_bonus` if they
-    /// control a ready vampire with capacity `young_cap` or less.
+    /// Chosen seats burn `base` + `young_bonus` if controlling ready vampire
+    /// with capacity <= `young_cap`.
     BurnChosen {
         base: u8,
         young_bonus: u8,
         young_cap: u8,
     },
-    /// As `BurnAllocated`, and the chosen Methuselah gains n pool.
     BurnAllocatedChosenGains(u8),
-    /// As `BurnAllocated`, and the caller looks at the chosen Methuselah's
-    /// hand and discards up to n cards of it (Information Exchange).
+    /// Burns allocated pool; caller peeks chosen
+    /// seat's hand and discards up to n cards.
     BurnAllocatedChosenDiscardsUpTo(u8),
-    /// The allocated points move from the chosen Methuselah's pool to the
-    /// recipients (Parity Shift).
     MoveAllocatedFromChosen,
-    /// Each Methuselah gains 1 pool per vampire of the chosen clan they
-    /// control.
     GainPerClanVampire,
-    /// Each Methuselah gains 1 pool per clan among their ready vampires
-    /// (Diversity).
     GainPerReadyClan,
-    /// Each chosen Methuselah burns n pool, each other one gains n
-    /// (Finding the Path).
     ChosenBurnOthersGain(u8),
-    /// Each ready Anarch gains 1 blood; each Methuselah controlling an
-    /// Anarch gains 1 pool.
+    /// Each ready Anarch gains 1 blood; seats
+    /// controlling an Anarch gain 1 pool.
     AnarchSalon,
-    /// The chosen vampire goes to its controller's uncontrolled region.
+    /// Chosen vampire moves to controller's uncontrolled region.
     Banish,
-    /// The chosen minions cannot play reaction cards, block or cast votes
-    /// or ballots this turn.
+    /// Chosen minions cannot play reactions,
+    /// block, or cast votes/ballots this turn.
     Expel,
-    /// Burn the card in play whose granted action called the referendum.
     BurnSource,
-    /// The political action card is put on the chosen vampire, if still in
-    /// play (Toreador Justicar: its title card); `equipment`: its caller
-    /// may then search their library for an equipment to put on it,
-    /// requirements ignored, for half its cost rounded down (Alastor;
-    /// `Interrupt::SearchEquipFor`); `unlocks_caller`: the calling vampire
-    /// unlocks once it is put on (Scourge).
+    /// Puts political card on chosen vampire if still in play (`equipment`:
+    /// search library for equip at half cost rounded down).
     PutOnChosen {
         equipment: bool,
         unlocks_caller: bool,
-        /// It gains this blood from the bank as the card goes on (Seraph).
         blood: u8,
-        /// The chosen vampire loses its title first (Wrath of the Inner
-        /// Circle).
         loses_title: bool,
     },
-    /// The political action card put on the vampire who called it, still in
-    /// play (Praxis Seizure: York); `unlocks_if`: of that clan at the next
-    /// discard phase, it unlocks then (Crusade: Istanbul), its controller's
-    /// choice with `may` (Crusade: Rome).
+    /// Puts card on caller (`unlocks_if`: clan unlocks at next discard).
     PutOnCaller {
         unlocks_if: Option<&'static str>,
         may: bool,
-        /// Unless the calling vampire is of this clan, every vampire of the
-        /// clan in play locks, torpor too (Praxis Seizure: Istanbul).
+        /// Unless caller is this clan, all vampires of the clan lock.
         locks_clan_unless_of: Option<&'static str>,
-        /// The card goes instead on the vampire of this name in play, if
-        /// of this sect (Crusade: Aragon's Lucita).
+        /// Goes instead on named vampire in play if of this sect.
         instead_on: Option<(&'static str, crate::crypt::Sect)>,
     },
-    /// The political action card is put in play, its caller's (Raising the
-    /// Portcullis).
     PutInPlay,
-    /// As `PutInPlay`, locking every vampire with capacity below n (Snipe
-    /// Hunt).
     PutInPlayLockBelow(u8),
-    /// The vampire granting the action is burned (Theo Bell, advanced).
     BurnSourceVampire,
-    /// n damage on each ready minion with any of the caller's corruption
-    /// counters (Kahina the Sorceress).
     DamageYourCorrupted(u8),
-    /// The chosen Methuselah takes the chosen card (Disputed Territory): one
-    /// on a minion moves onto one of theirs (RTR 19960112), not when it
-    /// stays with the same Methuselah (LSJ 19971002).
+    /// Chosen seat takes chosen card; moves host if owner changes
+    /// (RTR 19960112, LSJ 19971002).
     ChosenTakesChosenCard,
-    /// Lock each chosen minion, burn 1 pool per point allocated, burn each
-    /// card allocated a point (Revolutionary Council).
     LockChosenBurnAllocated,
-    /// Each Methuselah can choose a ready vampire (`RefStep::Choose`), gains
-    /// its capacity in pool, burns n (Ancient Influence).
     GainChosenCapacityBurn(u8),
-    /// Each Methuselah can choose a ready vampire of theirs, gains n pool,
-    /// burns their predator's chosen capacity (Reins of Power).
     GainBurnPredatorsChosenCapacity(u8),
-    /// Each Methuselah gains n pool per vampire of capacity `cap` or more
-    /// (Political Stranglehold).
-    GainPerVampireCapacityAtLeast { cap: u8, n: u8 },
-    /// Each Methuselah gains n pool per minion, allies and torpor included
-    /// (Autarkis Persecution).
+    GainPerVampireCapacityAtLeast {
+        cap: u8,
+        n: u8,
+    },
     GainPerMinion(u8),
-    /// The chosen minion is removed from the game (Permanent Vacation).
     RemoveChosen,
-    /// The chosen card moves onto the chosen vampire (Confiscation).
     ChosenVampireTakesChosenCard,
-    /// Each chosen Methuselah shuffles up to n ash heap library cards into
-    /// their library (Reinforcements).
     ChosenShuffleFromAsh(u8),
-    /// The chosen Methuselah burns n pool and the chosen card is burned
-    /// (Cold War).
     ChosenBurnsPoolCardBurned(u8),
-    /// The calling vampire's controller gains n pool (Black Forest Base).
     CallerGainsPool(u8),
-    /// The chosen vampire takes as much damage as it cast votes in the
-    /// previous referendum (Tribunal Judgment).
     ChosenDamagedByItsVotes,
-    /// The chosen minion, still ready, takes n unpreventable damage
-    /// (Mamadou Keita).
     DamageChosen(u8),
-    /// The ash heap cards named (`Term::ChooseAshCards`), a copy of each
-    /// still there, go to the caller's hand, discarded down after (Undele;
-    /// LSJ 20100917).
+    /// Named ash cards still present move to caller's
+    /// hand, then discard down (LSJ 20100917).
     AshChosenToHand,
-    /// Each Methuselah gains 1 pool per ready vampire of these sects they
-    /// control (Exclusion Principle).
     PoolPerReadySect(&'static [Sect]),
-    /// The caller gains 1 pool per ready vampire of the clan they control;
-    /// each vampire of another clan with votes or ballots standing in favor
-    /// gains 1 blood (Benefit Performance).
+    /// Caller gains 1 pool per ready `clan` vampire;
+    /// other-clan favorable voters gain 1 blood.
     CallerPoolPerReadyClanVotersBlood(&'static str),
-    /// Each chosen vampire still in play gains n blood; `put_in_play`, the
-    /// card enters play too (Fanfare for Elysium).
-    ChosenGainBlood { n: u8, put_in_play: bool },
-    /// Burn the Edge, if still the caller's controller's, to untitle the
-    /// vampire and burn n of its controller's pool (Patsy).
+    ChosenGainBlood {
+        n: u8,
+        put_in_play: bool,
+    },
     BurnEdgeToUntitle(u8),
-    /// The `DistributeBlood` points, from the bank, to vampires still
-    /// ready; what finds no room is lost.
+    /// `DistributeBlood` points from bank to ready picks (overflow lost).
     BloodToChosenEach,
-    /// The `DistributeBlood` points moved from the first chosen vampire,
-    /// still ready, to the vampires picked; short of blood, the caller
-    /// picks which receive (Public Vilification; LSJ 20010606).
+    /// `DistributeBlood` points moved from first pick; caller picks on
+    /// shortfall (LSJ 20010606).
     MoveDistributedFromFirst,
-    /// +n hand size for the game for the caller, per passed referendum
-    /// (Benjamin Rose).
     CallerHandSizeForGame(u8),
-    /// The calling vampire receives the chosen vampire's title and contests
-    /// it with them (Zane): both still in play, the chosen still a prince.
+    /// Caller receives chosen prince's title and contests it.
     CallerContestsChosenTitle,
-    /// Each chosen Methuselah burns `base` pool, plus `bonus` if they
-    /// control a ready titled vampire (Eat the Rich).
-    BurnChosenPlusIfTitled { base: u8, bonus: u8 },
-    /// Each chosen Methuselah burns `base` pool, plus `bonus` if they
-    /// control a ready vampire with capacity `cap` or more (Empires Fall).
-    BurnChosenPlusIfBig { base: u8, bonus: u8, cap: u8 },
-    /// Burn all allies; each Methuselah (`RefStep::Choose`) keeps theirs by
-    /// repaying their pool cost, 0 for a blood cost or none (Kindred
-    /// Segregation; RTR 20010711, LSJ 20060409; ANK 20190724).
+    BurnChosenPlusIfTitled {
+        base: u8,
+        bonus: u8,
+    },
+    BurnChosenPlusIfBig {
+        base: u8,
+        bonus: u8,
+        cap: u8,
+    },
+    /// Burn all allies unless controller repays pool cost (RTR 20010711,
+    /// LSJ 20060409, ANK 20190724).
     BurnAlliesUnlessKept,
-    /// As `BurnAlliesUnlessKept`, the weapons on each Methuselah's minions
-    /// (Peace Treaty; RTR 20010711: the pool cost only; ANK 20190724: one
-    /// with no pool cost may be kept or burned).
+    /// Burn all weapons unless controller repays
+    /// pool cost (RTR 20010711, ANK 20190724).
     BurnWeaponsUnlessKept,
-    /// Each vampire picked by `DistributeBlood` burns 1 blood per point
-    /// (Free States Rant).
     BurnBloodPerPick,
-    /// Each Methuselah gains `gain` pool, then burns 1 per card in play they
-    /// control matching any filter, each card once (Can't Take it with You;
-    /// LSJ 20071005-2).
+    /// Each seat gains `gain` pool, then burns 1 per
+    /// controlled matching card (LSJ 20071005-2).
     GainThenBurnPerControlled {
         gain: u8,
         cards: &'static [CardFilter],
     },
-    /// Each ready vampire of capacity `cap` or more, and each vampire of
-    /// that capacity in any uncontrolled region, gains n blood (Honor the
-    /// Elders).
-    BloodToCapacityAtLeast { cap: u8, n: u8 },
-    /// As `BurnSource`, the source's counters a vote each in favor, counted
-    /// as the polling opens (National Guard Support).
+    /// Ready and uncontrolled vampires of capacity >= `cap` gain n blood.
+    BloodToCapacityAtLeast {
+        cap: u8,
+        n: u8,
+    },
     BurnSourceCountersInFavor,
-    /// A blood hunt referendum on the chosen minion: burned as a passed blood
-    /// hunt burns, if still in play (Veles' Hunt, Bernard, the Scourge).
     BloodHuntChosen,
-    /// The chosen card is burned, if still in play (Montecalme).
     BurnChosenCard,
-    /// As `BurnWeaponsUnlessKept`, every location in play, on a minion or
-    /// not (Jericho Founding).
     BurnLocationsUnlessKept,
-    /// The caller steals n pool, as much as there is, from each other
-    /// Methuselah `from` names, all read before any moves (Transfer of
-    /// Power, Tithings).
-    StealPoolFromEach { n: u8, from: SeatFilter },
-    /// Every vampire in play, torpor too, of capacity below `cap` as it
-    /// passes (every one with none) burns n blood (Rabble Razing, The Final
-    /// Nights; rules-qa 59.9).
-    BurnBloodCapacityBelow { cap: Option<u8>, n: u8 },
-    /// The chosen vampire, still a legal choice, loses its title
-    /// (Excommunication; a title card burned, rules-qa 19.6).
+    StealPoolFromEach {
+        n: u8,
+        from: SeatFilter,
+    },
+    /// Vampires (incl. torpor) of capacity < `cap`
+    /// (all if `None`) burn n blood (rules-qa 59.9).
+    BurnBloodCapacityBelow {
+        cap: Option<u8>,
+        n: u8,
+    },
+    /// Chosen vampire loses its title (title card burns, rules-qa 19.6).
     ChosenLosesTitle,
-    /// The chosen vampire's controller burns `from` minus its capacity in
-    /// pool or burns it (Auto-da-fé; `Interrupt::PoolOrMinionBurned`).
-    PoolOrBurnChosen { from: u8 },
-    /// The card's lasting effect on the chosen vampire, still a legal
-    /// choice: an effect-only stand-in, the card to the ash heap (Sabbat
-    /// Priest; rules-qa 21.1, 68.12).
+    /// Chosen vampire's controller burns `from - capacity` pool or burns it
+    /// (`Interrupt::PoolOrMinionBurned`).
+    PoolOrBurnChosen {
+        from: u8,
+    },
+    /// Effect-only stand-in on chosen vampire;
+    /// card goes to ash (rules-qa 21.1, 68.12).
     LastingOnChosen,
-    /// An effect-only stand-in against each chosen Methuselah, controlled
-    /// by them (Deploy the Hand's target counters; rules-qa 21.1).
+    /// Effect-only stand-in against each chosen seat (rules-qa 21.1).
     LastingAgainstEachChosenSeat,
-    /// The source vampire goes to the caller's Methuselah for good, if
-    /// still in play (Kai Simmons).
     StealSourceVampire,
-    /// The chosen cards still in play burn (an ally burned), each of their
-    /// controllers burning n pool once (The Secret Must Be Kept).
     BurnChosenCardsControllersBurn(u8),
-    /// The chosen vampire, still a legal choice, is burned (The Eldest
-    /// Command Undeath; rules-digest D1).
+    /// Chosen vampire is burned (rules-digest D1).
     BurnChosenMinion,
-    /// The chosen number is the next oust's pool, instead of 6 (Political
-    /// Flux; `GameState::next_oust_pool`).
+    /// Chosen number sets next oust pool instead of 6 (`next_oust_pool`).
     NextOustPool,
-    /// The card put in play; each Methuselah (`RefStep::Choose`) picks, one
-    /// at a time, vampires of theirs of its `Modifier::ClanMayJoinSect`
-    /// clan to join its sect (Ravnos Acceptance).
     PutInPlayClanMayJoinSect,
-    /// Each Methuselah with an uncontrolled vampire burns one of them, of
-    /// their choosing (`RefStep::Choose`; Might of the Camarilla).
     EachBurnsOwnUncontrolledVampire,
-    /// A counter on each chosen Methuselah's effect-only stand-in of the
-    /// card, one per Methuselah, at most `cap` (Sabbat Threat; rules-qa
-    /// 21.1).
-    CounterAgainstEachChosenSeat { cap: u8 },
-    /// The ally whose card granted the action, still in play, becomes Red
-    /// List (Samuel Haight).
+    /// Counter on each chosen seat's effect-only
+    /// stand-in, up to `cap` (rules-qa 21.1).
+    CounterAgainstEachChosenSeat {
+        cap: u8,
+    },
     SourceAllyBecomesRedList,
-    /// The chosen Methuselah locks all their minions, none unlocking as
-    /// normal at their next unlock phase (Lextalionis).
     ChosenSeatLocksAllSkipUnlock,
-    /// The direction of turns reverses, from the next turn (Reversal of
-    /// Fortunes; LSJ 20001012).
+    /// Reverses turn order starting next turn (LSJ 20001012).
     ReverseTurnOrder,
-    /// The card in play that granted the action goes to the caller's
-    /// Methuselah, if still in play (Powerbase: Berlin).
     StealSource,
-    /// The second chosen vampire, a prince, loses its title; the card goes
-    /// on the first as archbishop of that city, both still legal (Blood
-    /// Siege).
+    /// Second chosen prince loses title; card goes on first as archbishop.
     ChosenPrinceLosesCityToChosen,
-    /// The chosen Methuselah burns n pool (Code of Milan Suspended; LSJ
-    /// 19980623: chosen as the terms are set).
+    /// Chosen seat burns n pool (LSJ 19980623: chosen as terms are set).
     ChosenBurnsPool(u8),
-    /// Every vampire in play of the chosen clan locks, torpor too
-    /// (Consanguineous Condemnation; rules-qa 59.9).
+    /// All vampires of chosen clan (incl. torpor) lock (rules-qa 59.9).
     LockClanVampires,
-    /// Every vampire in play of the clan burns n blood, torpor too; each
-    /// ready one left empty then goes to torpor (Corruption's Purge).
-    ClanBurnsBloodThenEmptyToTorpor { clan: &'static str, n: u8 },
-    /// Each Methuselah burns 1 pool per vampire in their prey's ash heap
-    /// (Mark of the Damned).
+    ClanBurnsBloodThenEmptyToTorpor {
+        clan: &'static str,
+        n: u8,
+    },
     BurnPerPreyAshVampires,
-    /// Each Methuselah burns `each` pool, the chosen one `more` besides
-    /// (Screw the Masquerade!).
-    BurnEachPlusChosen { each: u8, more: u8 },
-    /// The chosen Methuselah gets the Edge (Regaining the Upper Hand; LSJ
-    /// 19971002).
+    BurnEachPlusChosen {
+        each: u8,
+        more: u8,
+    },
+    /// Chosen seat gets the Edge (LSJ 19971002).
     ChosenGainsEdge,
-    /// Each Methuselah chosen per contested card yields it at once (Praxis
-    /// Solomon; LSJ 20011003).
+    /// Each seat chosen per contested card yields it at once (LSJ 20011003).
     ChosenSeatsYield,
 }
 
-/// Whose minions `RefEffect::BurnPerMinion` counts.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "export", derive(serde::Serialize, schemars::JsonSchema))]
 pub enum PerMinion {
     Any,
     Locked,
-    /// Vampires in torpor (Perpetual Care).
     VampireInTorpor,
-    /// Vampires of the clan, torpor too (Treaty of Tyre Enforced).
     VampireOfClan(&'static str),
 }
 
 impl RefEffect {
-    /// Whom `PutOnCaller` puts its card on: the caller, or the vampire it
-    /// goes to instead (Crusade: Aragon's Lucita).
     pub fn caller_recipient(self, st: &GameState, caller: MinionId) -> MinionId {
         match self {
             RefEffect::PutOnCaller {
@@ -2235,8 +1603,6 @@ impl RefEffect {
         }
     }
 
-    /// Burned unless each Methuselah repays its pool cost (`RefStep::Choose`
-    /// one keep at a time).
     pub fn keeps_by_repaying(self) -> bool {
         matches!(
             self,
@@ -2246,8 +1612,6 @@ impl RefEffect {
         )
     }
 
-    /// Each Methuselah chooses among their own as it passes, not a ready
-    /// vampire (Ravnos Acceptance, Might of the Camarilla).
     pub fn chooses_at_passage(self) -> bool {
         matches!(
             self,
@@ -2255,8 +1619,7 @@ impl RefEffect {
         )
     }
 
-    /// Each Methuselah chooses a ready vampire they control once the
-    /// referendum passes (rules-qa 49.1).
+    /// Each seat picks a ready vampire they control at passage (rules-qa 49.1).
     pub fn chooses_vampires(self) -> bool {
         matches!(
             self,
@@ -2265,31 +1628,23 @@ impl RefEffect {
     }
 }
 
-/// A political action card's referendum: its terms, its effect, and the
-/// votes it grants while it lasts (Toreador Justicar).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "export", derive(serde::Serialize, schemars::JsonSchema))]
 pub struct ReferendumDef {
     pub terms: &'static [Term],
     pub effect: RefEffect,
     pub grants: &'static [VoteGrant],
-    /// Non-Anarch titles worth -1 vote (Fee Stake: Boston).
     pub non_anarch_titles_minus: bool,
-    /// Priscus -1 ballot, other titled -1 vote, read live as votes are cast
-    /// (Eat the Rich).
+    /// Priscus -1 ballot, other titled -1 vote, read live as votes are cast.
     pub titled_minus: bool,
-    /// Burning the Edge worth n more votes (Eat the Rich).
     pub edge_bonus: u8,
-    /// Only this sect's vampires vote (Cardinal Benediction).
     pub only_sect: Option<Sect>,
 }
 
 /// Whom a referendum's vote penalty reaches (`ReferendumCtx::penalties`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Penalized {
-    /// Vampires not of the sect (Camarilla Conclave).
     NotSect(Sect),
-    /// Vampires not following the path (Absolute Tyranny [POT][PRE]).
     NotPath(&'static str),
 }
 
@@ -2302,26 +1657,18 @@ impl Penalized {
     }
 }
 
-/// The vampires a vote grant reaches, read live while the referendum lasts
-/// (one that has already cast adds them to its cast).
+/// Vampires a vote grant reaches, read live
+/// (already-cast vampires gain them too).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "export", derive(serde::Serialize, schemars::JsonSchema))]
 pub enum Voters {
-    /// A clan's vampires (Toreador Justicar, Power Structure).
     Clan(&'static str),
-    /// Titled vampires of the sect, effective title and sect (Elysium: The
-    /// Palace of Versailles).
     TitledSect(Sect),
-    /// Vampires of the clan and sect, effective (The Eldest Are Kholo).
     ClanSect(&'static str, Sect),
-    /// Seraphs (Watchtower: Greatest Fall).
     Seraph,
-    /// Vampires of the title class, effective (Investiture's cardinals).
     Title(TitleClass),
 }
 
-/// +n votes to each vampire `voters` names (of the granting Methuselah's
-/// when the grant comes from a card in play).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "export", derive(serde::Serialize, schemars::JsonSchema))]
 pub struct VoteGrant {
@@ -2345,17 +1692,14 @@ impl Voters {
 }
 
 impl ReferendumDef {
-    /// Can the terms be met (LSJ 20100129)? A choice of Methuselah only if
-    /// some choice leaves the following allocation feasible.
-    /// `mode`: the card's or ability's, read for Vlad Tepes's as if.
+    /// Can terms be met (LSJ 20100129)? Seat pick
+    /// must leave any following allocation feasible.
     pub fn feasible(&self, st: &GameState, seat: SeatId, actor: MinionId, mode: &ModeDef) -> bool {
         if st.seats[seat.index()].ousted {
             return false;
         }
-        // A title card naming a vampire that cannot gain its title (Persona
-        // Non Grata): "prohibited by card text" (LSJ 20100129). A title
-        // gained without a card (Horatio Ballard's) is a legal no-op as it
-        // resolves, not masked (rules-qa 17.4).
+        // Title card on prohibited vampire is barred (LSJ 20100129); non-card
+        // title gain is a legal no-op (rules-qa 17.4).
         let title = match self.effect {
             RefEffect::PutOnCaller { .. } | RefEffect::PutOnChosen { .. } => {
                 mode.effects.iter().find_map(|e| match e {
@@ -2371,7 +1715,7 @@ impl ReferendumDef {
             return false;
         }
         let on_chosen = matches!(self.effect, RefEffect::PutOnChosen { .. });
-        // Vidal Jarbeaux: as of the sect or title he would meet once.
+        // Includes sect/title met once for this play.
         let as_if = meets_as_if(st, actor, mode)
             || mode.requires.iter().any(|&r| {
                 matches!(
@@ -2413,9 +1757,9 @@ impl ReferendumDef {
                         return false;
                     }
                 }
-                // At least half of them: always feasible.
                 Term::ChooseSeatsHalfOrMore => {}
-                // One no copy in play chose (LSJ 20100129, ANK 20191228).
+                // Seat not chosen by any copy in
+                // play (LSJ 20100129, ANK 20191228).
                 Term::ChooseSeatsUnchosen { name, .. } => {
                     let taken = |s: SeatId| {
                         st.cards.iter().any(|c| {
@@ -2429,9 +1773,8 @@ impl ReferendumDef {
                     }
                 }
                 Term::ChooseMinions { filter, .. } | Term::DistributeBlood { filter, .. } => {
-                    // A distribution needs one recipient at least; capped
-                    // per vampire, enough to take every point (Free States
-                    // Rant; LSJ 20010810).
+                    // Needs enough distinct recipients
+                    // under per-target cap (LSJ 20010810).
                     let min = match self.terms[i] {
                         Term::ChooseMinions { min, .. } => min,
                         Term::DistributeBlood {
@@ -2481,11 +1824,10 @@ impl ReferendumDef {
                         return false;
                     }
                 }
-                // As many as qualify, up to X (none: the term is passed).
+                // As many as qualify, up to X.
                 Term::ChooseClan
                 | Term::AllocatePerChosenWithCards { .. }
                 | Term::ChooseMinionsX { .. } => {}
-                // A Methuselah is always there to choose.
                 Term::SeatOrCard { .. } => {}
                 Term::ChooseCard(filter) | Term::ChooseCardsTitledMore { filter, .. } => {
                     if !(0..st.cards.len())
@@ -2530,8 +1872,7 @@ pub fn seat_filter_holds(filter: SeatFilter, st: &GameState, caller: SeatId, s: 
         SeatFilter::Any => true,
         SeatFilter::MorePoolThanCaller => st.seats[s.index()].pool > st.seats[caller.index()].pool,
         SeatFilter::Other => s != caller,
-        // Needs the allocation: filtered where the term is offered
-        // (`ReferendumCtx` options), any other reader answered true.
+        // Checked where the term is offered (`ReferendumCtx` options).
         SeatFilter::Allocated => true,
         SeatFilter::NoVampireCapacityAbove(cap) => !st.minions_of(s).any(|m| {
             st.minions[m.index()].is_vampire() && st.capacity_by(m, caller).is_some_and(|c| c > cap)
@@ -2551,85 +1892,88 @@ pub fn seat_filter_holds(filter: SeatFilter, st: &GameState, caller: SeatId, s: 
     }
 }
 
-/// A strike (rulebook "Strike Effects"), from the hands, a card or a weapon.
+/// Strike (rulebook "Strike Effects"), from hands, card, or weapon.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "export", derive(serde::Serialize, schemars::JsonSchema))]
 pub enum StrikeKind {
-    /// Hand strike: strength (+bonus) damage at close range.
-    Hand { bonus: u8 },
-    /// A melee weapon's strength+n damage: close range, not a hand strike.
-    Melee { bonus: u8, aggravated: bool },
-    /// Defensive: the opposing strike has no effect on the dodging minion.
+    Hand {
+        bonus: u8,
+    },
+    /// Melee weapon's strength+n damage: close range, not a hand strike.
+    Melee {
+        bonus: u8,
+        aggravated: bool,
+    },
     Dodge,
-    /// Combat ends before any other strike resolves; `unlock`: the striker
-    /// unlocks first.
-    CombatEnds { unlock: bool },
-    /// Fixed damage; `ranged` works at any range.
+    CombatEnds {
+        unlock: bool,
+    },
     Damage {
         n: u8,
         ranged: bool,
         aggravated: bool,
     },
-    /// Move up to n blood from the opposing minion to the striker, before
-    /// damage is mended.
-    StealBlood { n: u8, ranged: bool },
-    /// Torpor a vampire (wounded, LSJ 20090622-2) or burn an ally, close
-    /// range (rules-qa 21.1), unpreventable (Touch of Oblivion [OBL]).
+    /// Steals up to n blood from opponent before damage is mended.
+    StealBlood {
+        n: u8,
+        ranged: bool,
+    },
+    /// Torpors vampire (wounded, LSJ 20090622-2) or burns ally, close,
+    /// unpreventable (rules-qa 21.1).
     TorporOrBurn,
-    /// Torpor a vampire (wounded, LSJ 20090622-2), an ally untouched, close
-    /// range (Coma [dem]); `skip_unlock` ([DEM]): no next unlock.
-    Torpor { skip_unlock: bool },
-    /// A strike whose effect is its card's rider (Touch of Oblivion [obl]):
-    /// no damage, close range unless `ranged` (rules-qa 21.1; Molotov
-    /// Cocktail's "Ranged strike"), dodged like any strike.
-    CardEffect { ranged: bool },
-    /// Steal the equipment named with the strike (`Side.strike_weapon`),
-    /// close range (rules-qa 21.1), if still there and holdable: a weapon
-    /// by its target filter (Fast Hands, Spider), any (Durga Syn).
+    /// Torpors vampire (wounded, LSJ 20090622-2),
+    /// close; `skip_unlock` skips next unlock.
+    Torpor {
+        skip_unlock: bool,
+    },
+    /// Effect is its card's rider; no damage,
+    /// close unless `ranged` (rules-qa 21.1).
+    CardEffect {
+        ranged: bool,
+    },
+    /// Steals `Side.strike_weapon` if still
+    /// present and holdable, close (rules-qa 21.1).
     StealEquipment,
-    /// Ranged: burn the weapon named with the strike, if still there
-    /// (Voracious Vermin [ANI]).
     BurnWeapon,
-    /// Burn the equipment or retainer named with the strike, close range
-    /// only (rules-qa 21.1), if still there (Heroic Might, Autonomic Mastery
-    /// [dom]); `damage` normal points beside, a damaging strike (Fractured
-    /// Armament [POT]; LSJ 19970225).
-    BurnEquipment { damage: u8 },
-    /// As `BurnEquipment`, at either range (Canine Horde [ANI], Morlock).
+    /// Burns `Side.strike_weapon` close only (rules-qa 21.1), plus `damage`
+    /// normal (LSJ 19970225).
+    BurnEquipment {
+        damage: u8,
+    },
     RangedBurnEquipment,
-    /// 1 corruption counter on the opponent, enough of them to steal it
-    /// (Contagion [DAI]): close range, dodged like any strike (ANK 20200909).
+    /// +1 corruption counter; close, dodged like any strike (ANK 20200909).
     Corrupt,
-    /// Strength (+bonus) damage at any range, not a hand strike
-    /// (Earthshock).
-    RangedStrength { bonus: u8 },
-    /// Burn n life from the opposing ally, at any range: no damage, so no
-    /// prevention (Argent Baton against a werewolf).
-    BurnLife { n: u8 },
-    /// Ranged n aggravated damage to the vampires, demon allies and demon
-    /// retainers in combat, the striker included (normal on it if
-    /// `self_normal`), a dodge sparing only the dodger's side (Eye of
-    /// Unforgiving Heaven).
-    Area { n: u8, self_normal: bool },
-    /// Ranged normal damage: the striker's capacity minus the opposing
-    /// minion's capacity or cost, minus `minus`, read as it resolves, none
-    /// below 0, at most `cap` (Scourge of Alecto).
-    CapacityGap { minus: u8, cap: u8 },
-    /// Take the opposing minion for good, close range, dodged like any
-    /// strike, if it is still a vampire of capacity or an ally of cost at
-    /// most `at_most` as the round's damage is done (Pentweret).
-    StealOpponent { at_most: u8 },
-    /// Ranged normal damage: the regular strike damage of the opposing
-    /// weapon named with the strike (`Side.strike_weapon`), plus `plus`,
-    /// the weapon not used (Machine Blitz; RTR 19980623, LSJ 20010806-1).
-    ChosenWeaponDamage { plus: u8 },
-    /// Close range normal damage: the printed pool cost of the opposing
-    /// weapon named with the strike (Up Yours!).
+    /// Strength (+bonus) damage at any range, not a hand strike.
+    RangedStrength {
+        bonus: u8,
+    },
+    /// Burns n life from opposing ally at any range (no damage, no prevent).
+    BurnLife {
+        n: u8,
+    },
+    /// Ranged n agg to vampires and demon
+    /// minions in combat (dodger's side spared).
+    Area {
+        n: u8,
+        self_normal: bool,
+    },
+    CapacityGap {
+        minus: u8,
+        cap: u8,
+    },
+    /// Steals opponent if capacity/cost <= `at_most` at damage resolution.
+    StealOpponent {
+        at_most: u8,
+    },
+    /// Ranged normal damage: opposing `Side.strike_weapon` regular damage +
+    /// `plus` (RTR 19980623, LSJ 20010806-1).
+    ChosenWeaponDamage {
+        plus: u8,
+    },
     ChosenWeaponPoolCost,
 }
 
 impl StrikeKind {
-    /// Usable at long range (Shadowed Eyes' "ranged strikes"; a gun's).
     pub fn ranged(self) -> bool {
         match self {
             StrikeKind::Damage { ranged, .. }
@@ -2657,86 +2001,68 @@ impl StrikeKind {
     }
 }
 
-/// "Only one X each round / combat / action": one play of the card name per
-/// minion per scope, a canceled play counting (Immortal Grapple rulings).
+/// "Only one X each round / combat / action": one play per minion per scope
+/// (canceled plays count).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "export", derive(serde::Serialize, schemars::JsonSchema))]
 pub enum Limit {
     PerRound,
     PerCombat,
     PerAction,
-    /// Once each action per copy, the card's abilities so limited sharing
-    /// the use (Camarilla Conclave; rules-qa 51.2).
+    /// Once/action per copy; card's so-limited
+    /// abilities share the use (rules-qa 51.2).
     PerActionCard,
-    /// Each mode of a "during X" clause its own once-per-phase use, not one
-    /// per copy (Carfax Abbey; rules-qa 6.6).
+    /// Each mode of a "during X" clause has
+    /// its own once/phase use (rules-qa 6.6).
     PerPhaseEach,
-    /// Once per referendum, unlocking mid-vote not restoring it (advanced
-    /// rules §1.2.1).
+    /// Once/referendum; unlocking mid-vote does not restore it
+    /// (advanced rules §1.2.1).
     PerReferendum,
-    /// As `PerReferendum`, the source's abilities so limited sharing the
-    /// use (Sean Rycek's lock or blood).
+    /// Once/referendum per copy; source's abilities share the use.
     PerReferendumCard,
-    /// Once per referendum for each minion using it (Tegyrius' grant to
-    /// each Camarilla Banu Haqim, Rant!'s to each ready anarch).
+    /// Once/referendum for each using minion.
     PerReferendumEachUser,
-    /// Once each Methuselah's turn per copy or vampire ability (advanced
-    /// rules §1.2.1); on a card mode per minion and card (Forced March).
+    /// Once/turn per copy or vampire ability (advanced rules §1.2.1); on a
+    /// mode, per minion and card.
     PerTurn,
-    /// One play of the card each action, by any minion (Veil the Legions).
+    /// One play of the card each action, by any minion.
     OnePerAction,
-    /// Once each combat per minion and card mode (Terror Frenzy).
+    /// Once/combat per minion and card mode.
     PerCombatThisMode,
-    /// Once each combat per copy, the card's abilities so limited sharing
-    /// the use (Dance of the Dead).
+    /// Once/combat per copy; card's so-limited abilities share the use.
     PerCombatCard,
-    /// Once each Methuselah's turn, the source's abilities so limited
-    /// sharing the use (Tyler: "+1 bleed or an additional vote").
+    /// Once/turn per source; source's so-limited abilities share the use.
     PerTurnCard,
-    /// Once each game per copy or vampire ability (Qadir al-Asmai).
     PerGame,
-    /// Twice each combat per copy (Deer Rifle).
     TwicePerCombat,
-    /// Once per minion and card name until its controller's next unlock
-    /// phase (On the Qui Vive).
+    /// Once per minion and card name until controller's next unlock phase.
     BetweenUnlockPhases,
-    /// One play of the card in this mode each action, by any minion, a
-    /// canceled one counted (Hide the Heart [val]; rules-qa 46.1).
+    /// One play of this mode each action by any
+    /// minion, incl. canceled (rules-qa 46.1).
     OnePerActionThisMode,
-    /// Once each round for the card, whichever of its abilities (Tinglestripe:
-    /// "used to strike only once each round").
+    /// Once/round for the card across all its abilities.
     PerRoundCard,
-    /// Not by a minion that played the card by name in the previous round of
-    /// this combat (Haymaker; a canceled play counted).
+    /// Barred if minion played this card name
+    /// in previous round (incl. canceled).
     NotAfterLastRound,
-    /// Once each strike exchange, an additional strikes' pair its own (Bundi:
-    /// "from each melee weapon strike").
+    /// Once per strike exchange (each additional strike's pair is its own).
     PerExchange,
-    /// Once per referendum for each Methuselah using it, the source's
-    /// abilities so limited sharing the use (Vox Senis: "each Methuselah
-    /// gets an additional vote").
+    /// Once/referendum per seat; source's abilities share the use.
     PerReferendumEachSeat,
-    /// One play of the card each combat, by any minion (Save Face).
+    /// One play of the card each combat, by any minion.
     OnePerCombat,
-    /// Once each phase per copy and target minion (Children of Osiris:
-    /// "each Ministry may … during each of his or her controller's unlock
-    /// phases").
+    /// Once/phase per copy and target minion.
     PerPhaseEachTarget,
 }
 
-/// Which Blood Brothers of the actor's circle a `Terms::CirclePicks`
-/// offers (all ready, controlled by the player).
+/// Which Blood Brothers of actor's circle
+/// `Terms::CirclePicks` offers (own, ready).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "export", derive(serde::Serialize, schemars::JsonSchema))]
 pub enum CirclePick {
-    /// Others, unlocked: they lock (Shell Game).
     OthersUnlocked,
-    /// Others (Coagulated Entity).
     Others,
-    /// The actor included, with 1 blood or more: they burn it (Walk of
-    /// Caine).
     WithBloodSelfIncluded,
-    /// The actor included (Gestalt).
     SelfIncluded,
 }
 
@@ -2746,9 +2072,8 @@ pub enum CirclePick {
 pub enum TargetKind {
     Minion,
     Seat,
-    /// A vampire in the player's uncontrolled region (slot index).
+    /// Vampire in player's uncontrolled region (slot index).
     Uncontrolled,
-    /// A library card in play (equipment to steal, a card to burn).
     Card,
 }
 
@@ -2759,7 +2084,7 @@ pub struct TargetSpec {
     pub filter: &'static [Requirement],
 }
 
-/// A resolved target of a play.
+/// Resolved target of a play.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "snapshot", derive(serde::Serialize, serde::Deserialize))]
 pub enum Target {
@@ -2767,16 +2092,14 @@ pub enum Target {
     None,
     Minion(MinionId),
     Seat(SeatId),
-    /// A slot of the player's uncontrolled region.
+    /// Slot in player's uncontrolled region.
     Uncontrolled(u8),
-    /// A library card in play: the action is directed at its controller
-    /// unless that is the acting Methuselah (rules-qa 17.1), not at the
-    /// minion it is on (rulebook "Target").
+    /// Card in play: directed at its controller unless acting seat
+    /// (rulebook "Target"; rules-qa 17.1).
     Card(CardId),
 }
 
 impl Target {
-    /// The minion targeted, where the mode's target spec makes one.
     #[track_caller]
     pub fn minion(self) -> MinionId {
         match self {
@@ -2785,7 +2108,6 @@ impl Target {
         }
     }
 
-    /// The card in play targeted, where the mode's target spec makes one.
     #[track_caller]
     pub fn card(self) -> CardId {
         match self {
@@ -2795,8 +2117,7 @@ impl Target {
     }
 }
 
-/// Where an ability used with `Choice::UseAbility` is printed: a card in
-/// play (arena index) or a vampire's own text (`cards::vampires`).
+/// Source of an ability used with `Choice::UseAbility`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "snapshot", derive(serde::Serialize, serde::Deserialize))]
 pub enum AbilitySource {
@@ -2805,11 +2126,8 @@ pub enum AbilitySource {
 }
 
 impl AbilitySource {
-    /// The Methuselah who played its card or vampire, whoever controls it
-    /// now: the reader Orun compares with the Laibon's controller (vampires
-    /// are played cards, LSJ 20090205; a card in play knows who played it,
-    /// LSJ 20090626; a stolen minion's ability reads as its player's, LSJ
-    /// 20090930).
+    /// Methuselah who played the card or vampire, regardless of current
+    /// controller (LSJ 20090205, LSJ 20090626, LSJ 20090930).
     pub fn player(self, st: &GameState) -> SeatId {
         match self {
             AbilitySource::Card(c) => st.cards[c.index()].owner,
@@ -2817,7 +2135,6 @@ impl AbilitySource {
         }
     }
 
-    /// The card in play of an ability whose effects act on that card.
     pub fn card(self) -> CardId {
         match self {
             AbilitySource::Card(c) => c,
@@ -2827,8 +2144,7 @@ impl AbilitySource {
         }
     }
 
-    /// The key an "each action / combat / round" limit counts by: per copy
-    /// (Kevlar Vest, rules-qa 10.3), per vampire ability (Abaddon).
+    /// Limit key per copy (`rules-qa 10.3`) or per vampire ability.
     pub fn use_key(self, ability: u8) -> (AbilitySource, u8) {
         match self {
             AbilitySource::Card(_) => (self, 0),
@@ -2836,14 +2152,13 @@ impl AbilitySource {
         }
     }
 
-    /// The key a "during an action" limit counts by: per ability of a copy
-    /// (Bone Shambler, rules-qa 42.9).
+    /// Limit key per ability of a copy (rules-qa 42.9).
     pub fn action_key(self, ability: u8) -> (AbilitySource, u8) {
         (self, ability)
     }
 
-    /// The NRA identity of the action this ability grants (spec §3.8.1), one
-    /// split by target kind keeping one (`Effect::SameActionAs`, Aniel).
+    /// NRA identity of the granted action (spec §3.8.1; split actions share one
+    /// via `Effect::SameActionAs`).
     pub fn action_id(self, st: &crate::state::GameState, ability: u8) -> crate::state::ActionId {
         let same = self.mode(st, ability).effects.iter().find_map(|e| match e {
             Effect::SameActionAs(n) => Some(*n),
@@ -2857,12 +2172,10 @@ impl AbilitySource {
         }
     }
 
-    /// The definition of ability `ability`, wherever it is printed.
     pub fn mode(self, st: &crate::state::GameState, ability: u8) -> &'static ModeDef {
         &self.abilities(st)[ability as usize]
     }
 
-    /// The abilities printed where this one is.
     pub fn abilities(self, st: &crate::state::GameState) -> &'static [ModeDef] {
         match self {
             AbilitySource::Card(c) => {
@@ -2879,207 +2192,140 @@ impl AbilitySource {
     }
 }
 
-/// Numeric terms chosen as the card is played (rules-qa 3.5).
+/// Terms chosen as the card is played (rules-qa 3.5).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "export", derive(serde::Serialize, schemars::JsonSchema))]
 pub enum Terms {
-    /// An integer in `min..=max`, what is taken at resolution capped by
-    /// what is there (Villein rulings).
-    BloodRange { min: u8, max: u8 },
-    /// 0 up to the target's blood as played, what is left taken at
-    /// resolution (Minion Tap; rules-qa 38.1).
+    /// Integer in `min..=max`; amount taken capped at resolution.
+    BloodRange {
+        min: u8,
+        max: u8,
+    },
+    /// 0 up to target's blood as played; capped at resolution (rules-qa 38.1).
     UpToTargetBlood,
-    /// X blood, 0 up to the actor's, more than needed allowed (Hidden
-    /// Strength); a vampire ability's X: 0 up to its host's blood, chosen
-    /// with the use (Bela Kardoza).
+    /// X blood from 0 up to actor's (or ability host's), excess allowed.
     XBlood,
-    /// X in `min..=max`, paid in blood, never above the actor's (Monkey
-    /// Wrench).
-    XBloodIn { min: u8, max: u8 },
-    /// X convictions, 0 up to the actor's (Living Wood Staff; X never
-    /// below 0, LSJ 20030502).
+    XBloodIn {
+        min: u8,
+        max: u8,
+    },
+    /// X convictions from 0 up to actor's (never below 0, LSJ 20030502).
     XConvictions,
-    /// X, 0 up to the actor's unlocked cards of this kind (Brutal
-    /// Influence: Orun).
+    /// X from 0 up to actor's unlocked holdings of this kind.
     XUnlockedHeld(Holding),
-    /// X from half the target's capacity or cost, rounded up, to the
-    /// actor's unlocked cards of this kind (Exile [PRE]: Orun).
+    /// X from ceil(target capacity or cost
+    /// / 2) up to actor's unlocked holdings.
     XHeldForTarget(Holding),
-    /// Up to n of the votes the referendum passed by (Voter Captivation
-    /// [PRE]).
+    /// Up to n of the referendum's passing margin.
     UpToMargin(u8),
-    /// The copies of this card controlled, read as the cost is paid
-    /// (Creeping Sabotage).
     CopiesControlled,
-    /// X: the ready unlocked vampires of this clan the player controls,
-    /// counted as the card is played (Ensemble).
     OwnReadyUnlockedOfClan(&'static str),
-    /// A copy in play of the name, any controller's, or none, announced
-    /// like a target, burned at resolution (Vessel; rules-qa 6.7).
+    /// Any copy in play of `name` (or none), announced as target, burned at
+    /// resolution (rules-qa 6.7).
     BurnNamedInPlay(&'static str),
-    /// Discard n cards of `of`, one at a time as the use is announced
-    /// (Tension in the Ranks, The Barrens, Kasim Bayar, Alexa Draper).
-    Discard { n: u8, of: CardFilter },
-    /// Discard X cards of `of`, one pick at a time, Pass ending after one;
-    /// X the number discarded (Angelica, LSJ 19981005).
-    DiscardAny { of: CardFilter },
-    /// A count in `min..=max`, chosen as the ability is used (Heart of
-    /// Nizchetus; rules-qa 11.1).
-    Count { min: u8, max: u8 },
-    /// Blood from the target to the host, 1 up to what both allow (the
-    /// host's starting life; The Vozhd of Juiz de Fora).
+    Discard {
+        n: u8,
+        of: CardFilter,
+    },
+    /// Discard X cards of `of`, Pass ending after 1+ (LSJ 19981005).
+    DiscardAny {
+        of: CardFilter,
+    },
+    /// Count in `min..=max` chosen as ability is used (rules-qa 11.1).
+    Count {
+        min: u8,
+        max: u8,
+    },
     LifeFromTarget,
-    /// A card in the user's ash heap, chosen by name as the ability is used
-    /// (Mora, the Death Seer).
     AshCard,
-    /// A card the host played in the combat just ended, still in the
-    /// user's ash heap, named as the ability is used, to hand (Marthe
-    /// Dizier; `ActionCtx::combat_played`).
+    /// Card host played in just-ended combat, still in user's ash, to hand.
     CombatPlayedAshCard,
-    /// A card with two copies in the prey's ash heap, named as announced,
-    /// both removed at resolution (Giovanni del Georgio).
     PreyAshPair,
-    /// A card of the prey's ash heap named as played, in `PlayCtx::ash`
-    /// (Victim of Habit).
     PreyAshCard,
-    /// Another vampire able to hold the target card, which moves onto it:
-    /// the user's, torpor too (Luciano Carvalho, rules-qa 41.7), or
-    /// `anyone`'s, `ready` only (Jayne Jonestown).
-    VampireToHoldTarget { anyone: bool, ready: bool },
-    /// X pool, 1 to the user's pool (Oxford University, England).
+    /// Another vampire able to hold target card (own incl. torpor,
+    /// rules-qa 41.7, or `anyone`'s `ready`).
+    VampireToHoldTarget {
+        anyone: bool,
+        ready: bool,
+    },
     XPool,
-    /// X counters, 1 to the card's counters (Alamut).
     XCounters,
-    /// An ally in any ash heap, the ash heap then the ally, named as played
-    /// (Psychophagia; rules-qa 32.12).
+    /// Ally in any ash heap (heap then ally), named as played (rules-qa 32.12).
     AnyAshAlly,
-    /// As `AnyAshAlly`, an ally burned from play (`Seat::burned_allies`;
-    /// Pressing Flesh, LSJ 20100325-2).
+    /// Like `AnyAshAlly`, for allies burned from
+    /// play (`burned_allies`; LSJ 20100325-2).
     AnyAshBurnedAlly,
-    /// A retainer from hand matching the filter to employ, card and version
-    /// named as played (Pack Alpha [ani]: an animal; LSJ 20100130; Nosferatu
-    /// Bestial: one requiring Animalism).
+    /// Matching retainer from hand to employ, named as played (LSJ 20100130).
     EmployFromHand(CardFilter),
-    /// As `EmployFromHand`, requirements ignored, the basic version always
-    /// (Biothaumaturgic Experiment [tha]; LSJ 20080803).
+    /// Like `EmployFromHand`, ignoring
+    /// requirements, basic version (LSJ 20080803).
     EmployFromHandIgnoring(CardFilter),
-    /// An ally or retainer from hand to recruit or employ, named as played
-    /// (Piper).
     RecruitOrEmployFromHand,
-    /// A card of the directed-at Methuselah's hand, by name, the choice
-    /// showing the hand; discarded at resolution (Richard de Worde).
     DirectedHandCard,
-    /// Equipment from hand, named as played, outside an action (Angel's
-    /// Gift, Contraband; LSJ 20100130); `blood_share`: up to half its pool
-    /// cost paid in blood (Contraband [OBF]).
+    /// Equipment from hand named as played outside action (LSJ 20100130);
+    /// `blood_share` pays up to half in blood.
     EquipFromHand {
         filter: CardFilter,
         blood_share: bool,
     },
-    /// A non-ranged strike card in hand requiring this Discipline, played
-    /// as if ranged when this card resolves (Blood of the Cobra [QUI];
-    /// owner, rules-qa 131.5).
+    /// Non-ranged strike card in hand requiring this Discipline, played as
+    /// ranged (rules-qa 131.5).
     StrikeFromHand(&'static str),
-    /// The prey's vampire is the target, the predator's `PlayCtx::picks[0]`,
-    /// both targets (Taunt the Caged Beast [ANI]; rules-qa 71.21).
+    /// Prey's and predator's vampires
+    /// (`PlayCtx::picks[0]`), both targets (rules-qa 71.21).
     TauntPair,
-    /// "Up to two": a second minion meeting the mode's own target filter,
-    /// or none (Pass), picked as played (`PlayCtx::picks[0]`, the action
-    /// directed at its Methuselah too: Liberty Club Intrigue);
-    /// `same_controller`: the first's controller's (Shattering Crescendo).
-    OptionalSecondTarget { same_controller: bool },
-    /// A ready vampire of the clan the user controls, as played; `other`:
-    /// not the target (Priority Contract, Toreador Grand Ball; rules-qa 28.5).
-    OwnOfClan { clan: &'static str, other: bool },
-    /// An ally of these subtypes the user controls, the target too
-    /// (`PlayCtx::chosen`: Funeral Wake [NEC]'s "up to two", the target
-    /// again picking none more).
+    /// Optional second minion target
+    /// (`PlayCtx::picks[0]`), also directed if chosen.
+    OptionalSecondTarget {
+        same_controller: bool,
+    },
+    /// Own ready `clan` vampire chosen as played;
+    /// `other` excludes target (rules-qa 28.5).
+    OwnOfClan {
+        clan: &'static str,
+        other: bool,
+    },
     OwnAllyOfSubtype(&'static [crate::library::Label]),
-    /// X up to the animals in hand, chosen as the card is played (Call the
-    /// Wild Hunt [ANI][PRO]).
     XAnimalsInHand,
-    /// Any Methuselah's Black Hand vampire in play, chosen as the card is
-    /// played (Hand Contract; rules-qa 28.5).
+    /// Any seat's Black Hand vampire in play, chosen as played (rules-qa 28.5).
     AnyBlackHandVampire,
-    /// X Blood Brothers of the actor's circle, picked one at a time as
-    /// played, Pass stopping (`PlayCtx::picks`; Shell Game, Walk of Caine,
-    /// Gestalt, Coagulated Entity).
     CirclePicks(CirclePick),
-    /// Up to n other minions the player controls, torpid ones too (D28),
-    /// picked one at a time as played, Pass stopping (`PlayCtx::picks`;
-    /// Blessing of the Name).
+    /// Up to n own other minions (incl. torpor, D28), Pass stopping.
     OwnOtherMinionsUpTo(u8),
-    /// A superior Discipline of the actor's the target lacks at superior
-    /// (Sanguine Instruction; `PlayCtx::discipline`).
     SuperiorDiscipline,
-    /// Any superior Discipline of the actor's (Field Training: a target
-    /// already superior gains nothing, a legal no-op).
+    /// Any superior Discipline of actor (legal no-op if target already has it).
     ActorSuperiorDiscipline,
-    /// Any Discipline the target lacks at superior (Spontaneous Power;
-    /// `PlayCtx::discipline`).
     AnyDiscipline,
-    /// A Discipline the ability's host vampire has at inferior, chosen as
-    /// the ability is used (Camarilla Vitae Slave).
     InferiorDiscipline,
-    /// Which of the actor's recent blood gains the card answers, by amount
-    /// (`PlayCtx::x`; Slake the Thirst, LSJ 20100203).
+    /// Actor's recent blood gain answered by
+    /// amount (`PlayCtx::x`; LSJ 20100203).
     ActorGain,
-    /// How many cards of the filter in hand the card takes as it resolves,
-    /// from none to all (`PlayCtx::x`; Gift of Proteus, PIB 20150428).
+    /// Matching cards in hand taken at resolution,
+    /// 0..=all (`PlayCtx::x`; PIB 20150428).
     HandCards(CardFilter),
-    /// Life Boon's gift: from the target's debt plus 1 up to leaving its
-    /// player 1 pool.
+    /// Life Boon transfer: target's debt + 1 up to leaving payer 1 pool.
     BoonPool,
-    /// X is the minion target's capacity, no decision (Chameleon).
     TargetCapacity,
-    /// A burned vampire in the user's ash heap, by crypt card, chosen as
-    /// the card is played (Redeem the Lost Soul; `PlayCtx::ash`).
     OwnAshVampire,
-    /// `OwnAshVampire` burned from play, with these superior Disciplines
-    /// printed (Blessed Resilience), as `Requirement::OwnAshBurnedVampire`.
     OwnAshBurnedVampire {
         superior: &'static [&'static str],
         yours_since_last_turn: bool,
     },
-    /// A vampire of the player's uncontrolled region meeting the filter
-    /// read against the minion target, by slot, chosen after the target as
-    /// the card is played (`PlayCtx::commanded`'s first: Tend the Flock,
-    /// Thicker than Blood).
+    /// Own uncontrolled vampire matching `filter` vs. minion target.
     OwnUncontrolled(&'static [Requirement]),
-    /// n ash heap library cards, named one at a time as played, a name
-    /// again only for another copy (Sudario Refraction).
     AshCards(u8),
-    /// X (+ `more`) younger uncontrolled vampires named one at a time as
-    /// played, X paid in blood (`PlayCtx::commanded`; Chain of Command, D1).
+    /// X (+ `more`) younger uncontrolled vampires named as played
+    /// (`PlayCtx::commanded`; D1).
     CommandPicks,
-    /// The Hold's card of the target's ash heap, named as played
-    /// (`PlayCtx::ash`; Cold Amber's Hold, D1, rules-qa 60.17).
+    /// Hold card in target's ash (`PlayCtx::ash`; D1, rules-qa 60.17).
     HoldCardOfTarget,
-    /// X: the copies of this card already played in this combat, by either
-    /// combatant, canceled ones too, no decision (Groaning Corpse).
     NamePlayedThisCombat,
-    /// n copies of one card from hand, one at a time as the use is
-    /// announced, the first pick naming the card (Specialization).
     DiscardSameName(u8),
-    /// A card of the filter from the acting Methuselah's hand, by name, the
-    /// choice showing those cards; discarded and replaced at resolution
-    /// (Sergei Voshkov).
     ActingHandCard(CardFilter),
-    /// A political action card's mode in hand (`PlayCtx::named`) or a
-    /// political action a card in play grants (`PlayCtx::named_ability`),
-    /// its referendum called at resolution (Charming Lobby).
     NamedReferendum,
-    /// Any library card name (`FindCard`, one per name), kept in
-    /// `PlayCtx::ash_names[0]` (Precision).
     AnyCardName,
-    /// Minions of any Methuselah, picked one at a time as played
-    /// (`PlayCtx::picks`), each meeting `filter` as a minion target; X, the
-    /// blood cost, is the picks less `extra` or plus `fewer` (Bloodlust:
-    /// X or X+1; Command the Legion: X-1); `one_exempt`: one vampire pick
-    /// may fail `filter` (Command the Legion [DOM]'s "same age or older");
-    /// `boost`: a vampire pick younger than the actor's capacity raised by
-    /// points X also pays, as many as the oldest pick needs (Blessed
-    /// Audience [MEL]).
+    /// Minions of any seat (`PlayCtx::picks`); X = picks - `extra` + `fewer`;
+    /// `one_exempt` skips filter once; `boost` raises younger capacity.
     XMinionPicks {
         filter: &'static [Requirement],
         extra: u8,
@@ -3087,118 +2333,69 @@ pub enum Terms {
         one_exempt: bool,
         boost: bool,
     },
-    /// A clan with a vampire in play younger than the actor, chosen as
-    /// played (`PlayCtx::clan`; Condemn the Sins of the Father).
     ChooseYoungerClan,
-    /// An ally or retainer of the player's ash heap burned from play since
-    /// their last turn, named as played (`PlayCtx::ash`; Compel the Spirit,
-    /// D1).
+    /// Own ash ally/retainer burned from play
+    /// since last turn (`PlayCtx::ash`; D1).
     OwnAshMinionCardBurnedSinceLastTurn,
-    /// A card in play or in any ash heap, by name, as played: a library
-    /// card's (`PlayCtx::ash_names[0]`) or a crypt card's (`PlayCtx::ash`)
-    /// (Gramle, D1).
+    /// Library or crypt card name in play or any ash (D1).
     NameInPlayOrAsh,
-    /// A unique vampire of any ash heap, the heap then the vampire, then X
-    /// up to the actor's blood less the card's cost, chosen as played
-    /// (`PlayCtx::ash`, `PlayCtx::x`; The Eternal Mask, D1).
+    /// Unique vampire in any ash + X blood (`PlayCtx::ash`, `PlayCtx::x`; D1).
     AnyAshUniqueVampireWithBlood,
-    /// X + `more` points allocated one at a time as played among minions of
-    /// any Methuselah, a minion again for another point (`PlayCtx::picks`,
-    /// `PlayCtx::points`); X, the blood cost, is the points less `more`
-    /// (Will-o'-the-Wisp [chi]; X 0 allowed, LSJ 20030502).
-    XPointsAmongMinions { more: u8 },
-    /// Remove X cards of `of` from any ash heaps from the game, one pick
-    /// at a time (the heap, then the card), Pass ending after one; X the
-    /// number removed (Luna Giovanni; `Flow::AbilityTerms::heap`).
-    RemoveFromAnyAsh { of: CardFilter },
-    /// Any Discipline, one already superior a legal no-op (Infernal Pact;
-    /// `PlayCtx::discipline`).
+    /// X + `more` points allocated among minions; X >= 0 (LSJ 20030502).
+    XPointsAmongMinions {
+        more: u8,
+    },
+    RemoveFromAnyAsh {
+        of: CardFilter,
+    },
+    /// Any Discipline (legal no-op if already superior).
     Discipline,
-    /// A Discipline another ready vampire of the actor's controller has at
-    /// superior, named as the action is declared (Nickolai;
-    /// `Interrupt::NameActionDiscipline`, rules-digest D1).
+    /// Superior Discipline on another own ready vampire (rules-digest D1).
     OtherOwnReadySuperiorDiscipline,
-    /// A second minion of the target filter, mandatory, distinct
-    /// (`PlayCtx::picks`; Esbat's "each of two"); the mode masked with none;
-    /// `paired`: of the first's clan and controller (Sires Command, Childer
-    /// Inherit).
-    SecondTarget { paired: bool },
-    /// Any Methuselah's vampire of the clan in play, chosen as the card is
-    /// played, or one of the player's playing as it for this card (Dirty
-    /// Contract; rules-qa 28.5, ANK 20220816-2).
+    /// Mandatory distinct second target (`PlayCtx::picks`); masked if none.
+    SecondTarget {
+        paired: bool,
+    },
+    /// Any seat's `clan` vampire (or own playing
+    /// as `clan`; ANK 20220816-2; rules-qa 28.5).
     AnyVampireOfClan(&'static str),
-    /// A card of any ash heap the pick names, the heap then the card, as
-    /// played (`PlayCtx::ash`, a crypt card with `ash_crypt`; D1).
+    /// Card in any ash (`PlayCtx::ash`, crypt if `ash_crypt`; D1).
     AnyAshPick(AshPick),
-    /// The player's vampire the target seat contests, chosen as played
-    /// (`PlayCtx::chosen`; Clio's Kiss [TEM]).
     OwnContestedVampire,
-    /// A minion (`PlayCtx::chosen`) or library card (`chosen_card`) of the
-    /// player's another Methuselah's copy contests, chosen as played, a
-    /// title apart (Thanks for the Donation).
     OwnContestedCard,
-    /// The minion the target card goes to, any Methuselah's, other than its
-    /// host, as the holder admits, chosen as played (`PlayCtx::chosen`;
-    /// Shadow of Taint; rules-digest D1).
+    /// Target card's destination minion per `Holder` (rules-digest D1).
     CardDestination(Holder),
-    /// X from 0 to n, at most the cards left in hand, chosen as the card is
-    /// played (The Death of My Conscience).
     XHandCardsUpTo(u8),
-    /// X cards of `of` in the player's ash heap, named one at a time as
-    /// played (`PlayCtx::ash_names`), Pass ending; X the names, paid in the
-    /// actor's blood (Summon Spirit Beast; rules-digest D1).
+    /// X matching cards in own ash, Pass
+    /// ending, paid in blood (rules-digest D1).
     XOwnAshCards(CardFilter),
-    /// X distinct-copy cards of `of` in the player's hand, named one at a
-    /// time as played (`PlayCtx::ash_names`), Pass ending; X the names,
-    /// paid in pool (Shock Troops; LSJ 20001103).
+    /// X distinct matching cards in hand, Pass
+    /// ending, paid in pool (LSJ 20001103).
     XHandCards(CardFilter),
-    /// One card of `of` in the user's prey's ash heap, removed from the game
-    /// as picked; masked with none (Prejudice; `Flow::AbilityTerms::heap`).
-    RemoveFromPreyAsh { of: CardFilter },
-    /// Any clan, chosen as the card is played (`PlayCtx::clan`; Trophy:
-    /// Clan Respect).
+    RemoveFromPreyAsh {
+        of: CardFilter,
+    },
     Clan,
-    /// `min` to `max` minions of any Methuselah, picked one at a time as
-    /// played (`PlayCtx::picks`), each meeting `filter` as a minion
-    /// target; fewer than `min` to pick, the card is not offered
-    /// (Inquisition, Shared Nightmare). The action is directed at each
-    /// pick's controller (D19).
+    /// `min..=max` minions of any seat; masked if
+    /// < `min`; directed at each pick's seat (D19).
     MinionPicks {
         filter: &'static [Requirement],
         min: u8,
         max: u8,
     },
-    /// A political action card in another Methuselah's ash heap, the heap
-    /// then the card, named as played (`PlayCtx::ash`), one whose
-    /// referendum the actor could call with it from hand now
-    /// (`Engine::others_ash_referendums`): its referendum called at
-    /// resolution, the card removed from the game; none, not offered
-    /// (Bujo; LSJ 20050308, LSJ 20100725).
+    /// Political card in another seat's ash callable from hand now, RFG on
+    /// resolution (LSJ 20050308, LSJ 20100725).
     OthersAshReferendum,
-    /// A vampire of any Methuselah's uncontrolled region but the target
-    /// slot, the region then the vampire, named as played (`PlayCtx::ash`'s
-    /// seat, `PlayCtx::commanded[0]`; Undue Influence [chi]): the action
-    /// directed at that region's owner if another's.
+    /// Vampire in any uncontrolled region except
+    /// target slot; directed at its owner if another's.
     UncontrolledSourceAny,
-    /// A card of the player's prey's uncontrolled region, by position,
-    /// named as played (`PlayCtx::ash`'s seat, `PlayCtx::commanded[0]`;
-    /// Brainwash, LSJ 20040728).
+    /// Card in prey's uncontrolled region by slot (LSJ 20040728).
     PreySlot,
-    /// X blood of the acting minion, 1 up to the stealth one above the
-    /// attempting minion's intercept, chosen as used (Forest of Shadows).
     XBloodToOneAboveIntercept,
-    /// A combat card the host played in any combat of the action just
-    /// resolved, still in the user's ash heap, named (`FindCard`) and put
-    /// on top of their library (Henry Taylor;
-    /// `ActionCtx::action_combat_played`).
     ActionCombatPlayedAshCard,
-    /// X pool, 0 up to n and the user's pool (Powerbase: Washington, D.C.).
     XPoolUpTo(u8),
-    /// X counters, from one above the target's capacity up to the card's
-    /// counters (Grand Temple of Set).
     XCountersAboveTargetCapacity,
-    /// X blood, 0 up to the actor's after the fixed cost and the cards its
-    /// player holds beside this one (Eruption of Vitae [QUI]: X discarded).
+    /// X blood up to actor's after fixed cost and cards held in hand.
     XBloodWithinHand,
 }
 
@@ -3207,53 +2404,44 @@ pub enum Terms {
 #[cfg_attr(feature = "snapshot", derive(serde::Serialize))]
 #[cfg_attr(feature = "export", derive(schemars::JsonSchema))]
 pub enum AshPick {
-    /// A mortal ally or retainer, or an imbued (rules-digest §3.6; ANK
-    /// 20200203-2: a ghoul is none).
+    /// Mortal ally, retainer, or imbued
+    /// (rules-digest §3.6; ANK 20200203-2: ghouls are not).
     Mortal,
-    /// A minion or retainer burned from play since the player's last turn
-    /// (LSJ 20020429; a vampire burned while controlled, ANK 20210813).
+    /// Minion or retainer burned from play since player's last turn
+    /// (LSJ 20020429, ANK 20210813).
     BurnedSinceYourLastTurn,
-    /// A non-unique equipment, a locquipment included.
+    /// Non-unique equipment, including locquipment.
     NonUniqueEquipment,
-    /// A minion card (a crypt card, an ally) or a retainer (Vulture's
-    /// Buffet).
     MinionOrRetainer,
-    /// A card of this type burned from play since the player's last turn,
-    /// library cards only (Resurrection [obe]/[OBE]; LSJ 20011216-1).
+    /// Library card of this type burned from
+    /// play since last turn (LSJ 20011216-1).
     BurnedSinceYourLastTurnOf(crate::library::CardType),
-    /// A vampire: a crypt card, not an imbued; a created vampire is a
-    /// library card there (LSJ 20020115; Lifeless Tongues).
+    /// Crypt vampire (not imbued); created
+    /// vampires are library cards (LSJ 20020115).
     Vampire,
-    /// A minion (a crypt card, an ally) burned from play since the
-    /// player's last turn, in another Methuselah's ash heap (Daemonic
-    /// Possession; LSJ 20020429).
+    /// Minion burned from play since last turn
+    /// in another seat's ash (LSJ 20020429).
     OthersMinionBurnedSinceYourLastTurn,
-    /// A non-location equipment of another Methuselah's ash heap, unique
-    /// ones too if set (Grasp the Ghostly).
-    OthersNonLocationEquipment { unique: bool },
+    OthersNonLocationEquipment {
+        unique: bool,
+    },
 }
 
-/// Who may receive the card `Effect::TargetCardToChosen` moves: one of the
-/// player's ready minions (Arcane Appraiser) or vampires, torpid ones too
-/// (Dauntain Black Magician; rules-digest D28).
+/// Who may receive the card `Effect::TargetCardToChosen`
+/// moves (rules-digest D28).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "export", derive(serde::Serialize, schemars::JsonSchema))]
 pub enum Holder {
     ReadyMinion,
     Vampire,
-    /// Any Methuselah's ally (Shadow of Taint [dom]).
     Ally,
-    /// Any Methuselah's minion on whom the card could be played, not a
-    /// vampire older than its host (Shadow of Taint [val];
-    /// `Engine::card_destination_ok`).
+    /// Any seat's minion on whom the card is playable, not older vampire.
     WherePlayable,
-    /// A vampire of the player's, torpid too (Shepherd's Innocence [ani]:
-    /// "any vampire you control"); the player's read where it is chosen.
+    /// Own vampire (incl. torpor); controller checked where chosen.
     OwnVampire,
 }
 
 impl Holder {
-    /// `v` may receive the card as this holder.
     pub fn admits(self, v: &crate::state::Minion) -> bool {
         match self {
             Holder::ReadyMinion => v.ready(),
@@ -3265,21 +2453,18 @@ impl Holder {
     }
 }
 
-/// What a rock-paper-scissors game (`Effect::RockPaperScissors`) is played
-/// for.
+/// Stakes for `Effect::RockPaperScissors`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "export", derive(serde::Serialize, schemars::JsonSchema))]
 pub enum RpsStakes {
-    /// A tie: each discards `tie_random` at random; else the loser
-    /// discards their hand; all replaced (Cracking the Wall).
+    /// Tie: each discards `tie_random` at random;
+    /// else loser discards hand (all replaced).
     Hands { tie_random: u8 },
-    /// The winner steals `stake` pool; each tie plays again for `raise`
-    /// more (Malkavian Game).
+    /// Winner steals `stake` pool; each tie raises by `raise`.
     Pool { stake: u8, raise: u8 },
 }
 
-/// A bonus lasting on a minion until an expiry (`Minion::timed`): Dive
-/// into Madness [dem], Gear Up.
+/// Bonus lasting on a minion until an expiry (`Minion::timed`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "snapshot", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "snapshot", serde(bound(deserialize = "")))]
@@ -3287,58 +2472,40 @@ pub enum RpsStakes {
 pub enum Lasting {
     Stealth(i8),
     Strength(i8),
-    /// Superior level in this Discipline (lower case).
     #[cfg_attr(
         feature = "snapshot",
         serde(deserialize_with = "crate::snapshot::static_str::deserialize")
     )]
     Superior(crate::StaticStr),
-    /// Its hand strikes' damage is aggravated (Mantle of the Bestial
-    /// Majesty).
     AggravatedHands,
-    /// Bleed added (Andre LeRoux).
     Bleed(i8),
-    /// Unlocks as `next_turn` sweeps it, pushed with `Expiry::EndOfTurn`
-    /// only (`GameState::unlock_at_end_of_turn`: Enkidu, The Noah's
-    /// employ, NRA PAC's equipping).
+    /// Unlocks in `next_turn` (`Expiry::EndOfTurn` only;
+    /// `unlock_at_end_of_turn`).
     UnlockAtEndOfTurn,
-    /// May unlock as the minion phase ends, pushed with `Expiry::EndOfTurn`
-    /// (Code of Samiel).
     MayUnlockAfterMinionPhase,
-    /// Plays cards as a vampire by this grant (Leech: an ally or an
-    /// imbued; `GameState::as_vampire_grants`).
     PlaysAsVampire(AsVampire),
-    /// Maneuvers and presses only from cards played requiring one of these
-    /// (Target Leg).
+    /// Maneuvers/presses only from cards requiring one of these.
     #[cfg_attr(
         feature = "snapshot",
         serde(deserialize_with = "crate::snapshot::static_str_slice::deserialize")
     )]
     Hobbled(crate::StaticSlice<crate::StaticStr>),
-    /// After a successful action of its, once, while of `sect` (read
-    /// then), may burn `blood` to unlock (Danse Macabre; spent on use,
-    /// `ActionCtx::lasting_unlock`).
+    /// Once after successful action while of
+    /// `sect`, may burn `blood` to unlock.
     MayUnlockForBloodAfterSuccess {
         blood: u8,
         sect: Sect,
     },
-    /// +n votes, a bonus vote (Political Struggle; `GameState::lasting_votes`).
     Votes(i8),
-    /// Cards played requiring any Discipline cost this minion n fewer blood
-    /// (High Orun; rules-digest D29: the played mode).
+    /// Cards requiring any Discipline cost n fewer
+    /// blood (D29: played mode; rules-digest D29).
     DisciplineBloodOff(u8),
-    /// Cannot enter or be in combat, nor block, this turn
-    /// (`GameState::sidelined`: Heaven's Gate).
     Sidelined,
-    /// +n strength while it has `life` life or more, read live (Demdemeh's
-    /// ally; `GameState::lasting`).
+    /// +n strength while life >= `life`, read live.
     StrengthWhileLifeAtLeast {
         life: u8,
         n: i8,
     },
-    /// Plays cards requiring `discipline` as if it had its basic level,
-    /// `superior` both, without having it (Shared Strength;
-    /// `GameState::lasting_plays_as`).
     PlaysDisciplineAs {
         #[cfg_attr(
             feature = "snapshot",
@@ -3347,48 +2514,33 @@ pub enum Lasting {
         discipline: crate::StaticStr,
         superior: bool,
     },
-    /// Cannot block (Shared Nightmare; `GameState::cannot_block`).
     CannotBlock,
-    /// Casts no votes or ballots (Shared Nightmare;
-    /// `ReferendumCtx::may_vote`).
     CastsNoVotes,
-    /// +1 level of this Discipline (lower case), a vampire's, superior at
-    /// most, no capacity (Vial of Elder Vitae).
+    /// +1 Discipline level (lower case), capped at superior, no capacity.
     #[cfg_attr(
         feature = "snapshot",
         serde(deserialize_with = "crate::snapshot::static_str::deserialize")
     )]
     DisciplineLevel(crate::StaticStr),
-    /// Plays the strikes requiring Blood Sorcery not usable in the first
-    /// round in it (Shotgun Ritual; `GameState::sorcery_first_round`).
     FirstRoundSorceryStrikes,
-    /// Attempts no bleed and no political action (Shock Troops' vampires).
     NoBleedOrPolitical,
-    /// Immune to non-aggravated damage (Bloodform [VIC];
-    /// `GameState::immune_non_aggravated`).
     ImmuneNonAggravated,
-    /// Treated as a mortal ally for the action under way, its blood its life
-    /// (The Grandest Trick; `Expiry::Action`).
+    /// Treated as a mortal ally for the current action (blood = life).
     AsMortalAlly,
-    /// Cannot play reaction cards, block, or cast votes or ballots this turn
-    /// (Expulsion; `Expiry::EndOfTurn`).
     Expelled,
 }
 
-/// The zones a search onto a card takes from (`Effect::SearchStore`).
+/// Zones a search onto a card takes from (`Effect::SearchStore`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "export", derive(serde::Serialize, schemars::JsonSchema))]
 pub enum StoreFrom {
-    /// Up to n, from the library (Black Market Cache).
     Library,
-    /// Up to n, from the library and the ash heap (Mokolé Blood).
     LibraryAndAsh,
-    /// Exactly n while there are any, from the hand (replaced), the ash heap
-    /// and the library (Inceptor: "put three cards"; ANK 20220903).
+    /// Exactly n while any exist, from hand
+    /// (replaced), ash, and library (ANK 20220903).
     HandAshOrLibrary,
 }
 
-/// A created vampire's clan (`Effect::BecomesVampire`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "export", derive(serde::Serialize, schemars::JsonSchema))]
 pub enum BornClan {
@@ -3397,27 +2549,21 @@ pub enum BornClan {
     Clanless,
 }
 
-/// The Portrait's printed bands, by the revealed crypt card's clan and
-/// cost (`Effect::RevealPreyCryptTopBands`).
+/// Printed bands by revealed crypt card's clan and cost
+/// (`RevealPreyCryptTopBands`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "export", derive(serde::Serialize, schemars::JsonSchema))]
 pub struct CryptBands {
-    /// Of this clan, the actor burns `clan_burn` blood.
     pub clan: &'static str,
     pub clan_burn: u8,
-    /// Below `low_below`, the actor gains `low_gain`.
     pub low_below: u8,
     pub low_gain: u8,
-    /// Up to `high_above`, the actor unlocks and must bleed the target next,
-    /// at +`bleed` bleed and +`stealth` stealth; above it, burns
-    /// `high_burn`.
     pub high_above: u8,
     pub bleed: i8,
     pub stealth: u8,
     pub high_burn: u8,
 }
 
-/// The allies `Effect::CannotBlockThisAction` bars.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "export", derive(serde::Serialize, schemars::JsonSchema))]
 pub enum AllyBar {
@@ -3426,7 +2572,6 @@ pub enum AllyBar {
     NonMortal,
 }
 
-/// The vampires `Effect::CannotBlockThisAction` bars.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "export", derive(serde::Serialize, schemars::JsonSchema))]
 pub enum VampireBar {
@@ -3435,27 +2580,17 @@ pub enum VampireBar {
     CapacityBelow(u8),
 }
 
-/// An aim's clause as its strike's damage is successfully inflicted
-/// (`Effect::AimOnHit`).
+/// Aim clause triggered when strike damage is inflicted (`Effect::AimOnHit`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "export", derive(serde::Serialize, schemars::JsonSchema))]
 pub enum AimHit {
-    /// No additional strikes nor presses this round (Target Head; LSJ
-    /// 20011214-5).
+    /// No additional strikes or presses this round (LSJ 20011214-5).
     NoAdditionalNorPress,
-    /// The aimer's player may set the next round's range (Target Head).
     MaySetNextRange,
-    /// n strength for the rest of the action, or of the combat without
-    /// one (Target Hand).
     StrengthThisAction(i8),
-    /// The aimer's player may burn a weapon of the struck minion's (Target
-    /// Hand).
     MayBurnWeapon,
-    /// The rest of the action, maneuvers and presses only from cards
-    /// played requiring one of these (Target Leg; `Lasting::Hobbled`).
     ManeuversPressesOnlyRequiring(&'static [&'static str]),
-    /// A vampire struck does not unlock as normal at its next unlock phase
-    /// (Spike-Thrower; LSJ 20050114).
+    /// Struck vampire skips normal unlock at next unlock phase (LSJ 20050114).
     VampireSkipsNextUnlock,
 }
 
@@ -3463,11 +2598,8 @@ pub enum AimHit {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "export", derive(serde::Serialize, schemars::JsonSchema))]
 pub enum DamagePress {
-    /// The opposing minion, if its strikes successfully inflicted any damage
-    /// on the actor this round (Backstep).
     OpposingIfHit,
-    /// The combatant whose strikes inflicted more damage on the other this
-    /// round, prevented or not (Haymaker; `Side::struck_round`).
+    /// Combatant whose strikes inflicted more damage (prevented or not).
     MoreDamage,
 }
 
@@ -3480,10 +2612,9 @@ impl From<Option<MinionId>> for Target {
     }
 }
 
-/// A requirement to play a card that a vampire printing
-/// `Stat::MeetsRequirementsOncePerGame` meets once each game (Vidal
-/// Jarbeaux): a clan, a sect, a title, a vampire trait (LSJ 20081120-1;
-/// a Sabbat path, slave and circle too: owner, 2026-11-12).
+/// Requirement met once/game via
+/// `Stat::MeetsRequirementsOncePerGame`: clan, sect, title, trait
+/// (LSJ 20081120-1), or path/slave/circle (owner, 2026-11-12).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "snapshot", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "snapshot", serde(bound(deserialize = "")))]
@@ -3495,22 +2626,19 @@ pub enum MetKey {
     BlackHand,
     Seraph,
     Flight,
-    /// The nondescript "X votes" title, meeting "titled" only, once
-    /// whatever X (ANK 20211019).
+    /// Nondescript "X votes" title; meets "titled" only (ANK 20211019).
     Votes,
     Slave,
-    /// "A Blood Brother of the same circle as" the other one.
     Circle,
     #[cfg_attr(feature = "snapshot", serde(with = "crate::snapshot::static_str"))]
     Path(crate::StaticStr),
-    /// "Non-" requirements: vampire traits too (LSJ 20081120-1).
+    /// "Non-" requirements count as vampire traits (LSJ 20081120-1).
     Untitled,
     NotRedList,
     NotSterile,
 }
 
-/// Every specific title class: "a titled vampire" chooses one of them
-/// (LSJ 20050128).
+/// Specific title classes for "a titled vampire" (LSJ 20050128).
 pub(super) const SPECIFIC_TITLES: &[TitleClass] = &[
     TitleClass::Primogen,
     TitleClass::Prince,
@@ -3526,8 +2654,7 @@ pub(super) const SPECIFIC_TITLES: &[TitleClass] = &[
 ];
 
 impl TitleClass {
-    /// The sect a title belongs to: one meeting it as if is of that sect
-    /// (LSJ 20050128).
+    /// Sect a title implies when met as if (LSJ 20050128).
     pub fn sect(self) -> Option<Sect> {
         match self {
             TitleClass::Primogen

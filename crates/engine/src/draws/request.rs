@@ -11,7 +11,6 @@ use crate::library::Label;
 use crate::state::{distinct, CardId};
 
 impl Engine {
-    /// The Disciplines `victim` had that `m` could still gain a level in.
     pub(super) fn victim_disciplines(
         &self,
         m: crate::ids::MinionId,
@@ -27,8 +26,6 @@ impl Engine {
             .collect()
     }
 
-    /// The locations `seat` controls in play, on a minion or not (Insurance
-    /// Scam).
     pub(crate) fn own_locations(&self, seat: SeatId) -> Vec<CardId> {
         let st = &self.state;
         (0..st.cards.len())
@@ -45,9 +42,8 @@ impl Engine {
             .collect()
     }
 
-    /// What `seat` may award `minion`: trophies in its hand, library or
-    /// ash heap unless `searched`, and those it has in play, not awarded
-    /// yet; none `minion` holds its printed most of (Trophy: Revered).
+    /// Trophies `seat` can award `minion` (respecting per-card limits and
+    /// excluding hand/library/ash once `searched`).
     pub(super) fn trophy_options(
         &self,
         seat: SeatId,
@@ -94,7 +90,6 @@ impl Engine {
         .collect()
     }
 
-    /// The decision of the front interrupt, once settled.
     pub(crate) fn interrupt_request(&self) -> Option<DecisionRequest> {
         let &front = self.interrupts.first()?;
         let s = front.seat();
@@ -122,8 +117,6 @@ impl Engine {
             ),
             Interrupt::StoreSearch { filter, from, .. } => {
                 use crate::cards::StoreFrom;
-                // By card: out of play, it needs no definition to be drawn
-                // later.
                 let found = distinct(&st.seats[s.index()].library, |c| filter.matches(c));
                 let mut options = vec![Choice::Pass];
                 options.extend(found.into_iter().map(Choice::FindCard));
@@ -147,7 +140,7 @@ impl Engine {
                             }),
                     );
                 }
-                // "Put three cards": no stopping while one is there.
+                // No stopping early while matching cards remain.
                 if from == StoreFrom::HandAshOrLibrary && options.len() > 1 {
                     options.remove(0);
                 }
@@ -213,7 +206,6 @@ impl Engine {
                     }
                 },
             ),
-            // Paying is offered if the pool covers it (down to 0 at most).
             Interrupt::PayOrBurn { pool, .. } => (
                 WindowLabel::ResolutionChoice,
                 if st.seats[s.index()].pool >= pool as i32 {
@@ -257,7 +249,6 @@ impl Engine {
                     vec![Choice::Pass]
                 },
             ),
-            // Burned, or the blood burned while it has enough.
             Interrupt::BloodOrBurned { minion, n, .. } => (
                 WindowLabel::ResolutionChoice,
                 if st.minions[minion.index()].blood >= n {
@@ -266,7 +257,6 @@ impl Engine {
                     vec![Choice::Pass]
                 },
             ),
-            // Lock it, or discard a card (one choice per card name).
             Interrupt::LockOrDiscard { of, .. } => {
                 let hand = &st.seats[s.index()].hand;
                 let mut options = vec![Choice::Pass];
@@ -298,7 +288,6 @@ impl Engine {
                     .map(|(card, _)| Choice::FindCard(card))
                     .collect(),
             ),
-            // The look made: the cards of the filter, one choice per name.
             Interrupt::DiscardFromHandOf {
                 of: Some(of),
                 up_to: Some((_, _, kind)),
@@ -313,7 +302,6 @@ impl Engine {
                     )
                     .collect(),
             ),
-            // The look: every card, one choice per card name.
             Interrupt::DiscardFromHandOf { of: Some(of), .. } => (
                 WindowLabel::ResolutionChoice,
                 distinct(&st.seats[of.index()].hand, |_| true)
@@ -321,7 +309,6 @@ impl Engine {
                     .map(Choice::FindCard)
                     .collect(),
             ),
-            // Vaticination: whose hand, each looked at (`peeks`).
             Interrupt::DiscardFromHandOf { of: None, .. } => (
                 WindowLabel::ResolutionChoice,
                 (0..st.seats.len())
@@ -380,7 +367,6 @@ impl Engine {
                     .map(Choice::ChooseMinion)
                     .collect(),
             ),
-            // A library search: the card stays hidden from the others.
             Interrupt::SearchEquipFor {
                 seat,
                 minion,
@@ -399,7 +385,6 @@ impl Engine {
                 WindowLabel::ResolutionChoice,
                 (1..=max).map(Choice::SetX).collect(),
             ),
-            // "Can": declining burns it.
             Interrupt::MoveOffBurnedBearer { from, .. } => (
                 WindowLabel::ResolutionChoice,
                 std::iter::once(Choice::Pass)
@@ -654,9 +639,8 @@ impl Engine {
                 }
                 (WindowLabel::Draw, options)
             }
-            // Beside Visit from the Capuchin, replaced as the rules do
-            // (`DrawLibrary`: its counter), its player's choice (rules-qa
-            // 8.3; ANK 20200905).
+            // Beside a replacement rider, player chooses it (`DrawLibrary`) or
+            // ash replacement (ANK 20200905; rules-qa 8.3).
             Interrupt::ReplaceFromAsh { seat, except } => (
                 WindowLabel::Draw,
                 self.replacement_rider(seat, None)
@@ -994,7 +978,6 @@ impl Engine {
                     vec![Choice::ResolveRider { card: card.0 }, Choice::BurnPool]
                 },
             ),
-            // By card, not by position: the order of the library is hidden.
             Interrupt::PutFoundOn { card, .. } => (
                 WindowLabel::ResolutionChoice,
                 vec![Choice::Pass, Choice::FindCard(card)],
@@ -1126,7 +1109,6 @@ impl Engine {
                         (1..=n).map(Choice::SetX).collect(),
                     ));
                 }
-                // Equipment only to a minion able to hold it.
                 let holds = |c: CardId, t: MinionId| {
                     st.cards[c.index()].host != Some(t)
                         && st.can_hold(t, st.cards[c.index()].card, &[])
@@ -1815,8 +1797,7 @@ impl Engine {
             }
             Interrupt::NameOwnAshCard { seat, of, upto } => (
                 WindowLabel::ResolutionChoice,
-                // "You can" (Tye Cooper), "up to" (Pochtli): none too; a
-                // name again only for another copy.
+                // Optional/up-to may pass; repeat a name only per extra copy.
                 self.action
                     .as_ref()
                     .is_some_and(|a| a.ash_to_hand_on_name || upto)
@@ -1848,8 +1829,7 @@ impl Engine {
                         .filter(|&i| st.seats[of.index()].uncontrolled[i as usize].counters > 0)
                         .map(Choice::Slot)
                         .collect(),
-                    // "To a vampire in your uncontrolled region": no imbued
-                    // (rulebook "Appendix: Imbued Rules", Lázár Dobrescu).
+                    // No imbued (rulebook "Appendix: Imbued Rules").
                     Some(_) => (0..st.seats[seat.index()].uncontrolled.len() as u8)
                         .filter(|&i| {
                             let c = st.seats[seat.index()].uncontrolled[i as usize].card;
@@ -1994,9 +1974,6 @@ impl Engine {
         Some(DecisionRequest::new(s, window, options))
     }
 
-    /// The minions a card leaving `from` may go on
-    /// (`Interrupt::MoveOffBurnedBearer`): every other one in play, arena
-    /// order.
     pub(crate) fn other_hosts(&self, from: crate::ids::MinionId) -> Vec<crate::ids::MinionId> {
         let st = &self.state;
         (0..st.minions.len())
@@ -2005,8 +1982,6 @@ impl Engine {
             .collect()
     }
 
-    /// The vampires `card` may move to (`Interrupt::MoveCardToTitled`):
-    /// every other justicar or Inner Circle member in play, arena order.
     pub(crate) fn titled_hosts(&self, card: CardId) -> Vec<crate::ids::MinionId> {
         use crate::cards::TitleClass;
         let st = &self.state;
@@ -2024,9 +1999,8 @@ impl Engine {
             .collect()
     }
 
-    /// Nod: could `m` take `card` once the rearranging ends? Its "only
-    /// one" limits read against the cards already placed, the ones still
-    /// to place left out: all chosen, then moved (ANK 20190617-1).
+    /// Whether `m` can take `card` after rearranging: "only one" limits
+    /// exclude cards still awaiting reassignment (ANK 20190617-1).
     fn rearrange_fits(&self, m: crate::ids::MinionId, card: CardId) -> bool {
         let st = &self.state;
         let undecided: Vec<CardId> = self
@@ -2065,8 +2039,8 @@ impl Engine {
                 })
     }
 
-    /// The minions of `of` an `Interrupt::MinionOf` may choose.
-    /// `by`: the chooser, whose card reads capacities (Blind Spot).
+    /// Minions of `of` choosable for `purpose`; `by` is the chooser whose
+    /// card reads capacities.
     pub(crate) fn minion_of_options(
         &self,
         by: SeatId,
@@ -2144,8 +2118,7 @@ impl Engine {
                     MinionPurpose::BurnBloodOfClan(c) => {
                         v.ready() && v.clan() == Some(c) && v.blood > 0
                     }
-                    // Any minion, a torpid one too (RTR 19960112, rules-qa
-                    // 88.9).
+                    // Any minion, even torpid (RTR 19960112; rules-qa 88.9).
                     MinionPurpose::HostCard(c) => st.can_hold(*m, st.cards[c.index()].card, &[]),
                     MinionPurpose::HolderAtSuccess(c, h) | MinionPurpose::HostCardOn(c, h) => {
                         h.admits(v)
@@ -2220,8 +2193,6 @@ impl Engine {
                                     >= 3
                             })
                     }
-                    // The oldest ready vampires left, the one picked
-                    // excluded.
                     MinionPurpose::OldestHuntingGround(first) => {
                         let left = |o: &crate::ids::MinionId| {
                             Some(*o) != first
@@ -2255,11 +2226,6 @@ impl Engine {
             .collect()
     }
 
-    /// The allies in `seat`'s ash heap matching one of `of` (any, if
-    /// empty), one entry per card.
-    /// Corrupt Construction's removals: ally and retainer cards of the ash
-    /// heap and hand, vampires of the ash heap (crypt cards are never in
-    /// hand), one choice per card.
     pub(crate) fn removable_for_life(&self, seat: SeatId) -> Vec<Choice> {
         use crate::decision::Zone;
         let s = &self.state.seats[seat.index()];
@@ -2300,8 +2266,8 @@ impl Engine {
             .collect()
     }
 
-    /// The non-titled vampires `seat` controls, in torpor too (Gilbert
-    /// Duane: an Anarch one a legal no-op pick).
+    /// Non-titled vampires `seat` controls (including in torpor and
+    /// already-Anarch legal no-ops).
     pub(super) fn untitled_vampires(&self, seat: SeatId) -> Vec<crate::ids::MinionId> {
         let st = &self.state;
         st.minions_of(seat)
@@ -2311,9 +2277,6 @@ impl Engine {
             .collect()
     }
 
-    /// The ready vampires a `ChooseForCard` may pick: its seat's, of its
-    /// clan, other than the first chosen for a second choice; with `of`, any
-    /// minion of that seat.
     pub(super) fn choosable(&self, front: Interrupt) -> Vec<crate::ids::MinionId> {
         let Interrupt::ChooseForCard {
             seat,
@@ -2341,8 +2304,6 @@ impl Engine {
             .collect()
     }
 
-    /// The cards a `MayPutDiscardedOnActor` may put: among the last ones of
-    /// its heap, those of its filter, a location never.
     pub(super) fn discarded_for_actor(&self, front: Interrupt) -> Vec<u16> {
         let Interrupt::MayPutDiscardedOnActor { from, last, of, .. } = front else {
             unreachable!("not a discard put");
@@ -2358,8 +2319,6 @@ impl Engine {
         out
     }
 
-    /// Does `seat` hold a card with a mode for `window` (cheap, before the
-    /// options are built)?
     pub(crate) fn holds_card_for(&self, seat: SeatId, window: crate::cards::Window) -> bool {
         self.state.seats[seat.index()].hand.iter().any(|&c| {
             crate::cards::lookup(c)
@@ -2367,8 +2326,6 @@ impl Engine {
         })
     }
 
-    /// The plays `seat` may make for `of`'s vampire just gone (Leadership
-    /// Vacuum): at `of` only.
     pub(crate) fn titled_left_plays(&self, seat: SeatId, of: SeatId) -> Vec<Choice> {
         self.play_options(seat, &[crate::cards::Window::ReadyTitledLeft], None)
             .into_iter()
@@ -2376,8 +2333,6 @@ impl Engine {
             .collect()
     }
 
-    /// Vampires of other Methuselahs a vampire of `seat`'s may give blood
-    /// to (Blood Trade).
     pub(super) fn blood_recipients(
         &self,
         seat: SeatId,
@@ -2400,8 +2355,6 @@ impl Engine {
             .collect()
     }
 
-    /// The other ready vampires of `seat`'s Heidelberg Castle moves to
-    /// from `from`.
     pub(super) fn move_recipients(
         &self,
         seat: SeatId,
@@ -2420,8 +2373,8 @@ impl Engine {
             .collect()
     }
 
-    /// The equipment on `from` that `to` could hold (LSJ 19980831: not on
-    /// a vampire barred from it), not pinned to it (Eye of Hazimel).
+    /// Equipment on `from` that `to` can hold (not barred, LSJ 19980831)
+    /// and not pinned.
     pub(super) fn holdable_equipment(&self, from: MinionId, to: MinionId) -> Vec<CardId> {
         self.state
             .equipment_on(from)
@@ -2435,7 +2388,6 @@ impl Engine {
             .collect()
     }
 
-    /// The equipment and retainers on `from` that `to` could have.
     pub(super) fn movable_cards(
         &self,
         from: MinionId,
@@ -2462,10 +2414,9 @@ impl Engine {
         out
     }
 
-    /// `of`'s ready vampires not older than `host`.
     pub(super) fn purge_candidates(&self, of: SeatId, host: MinionId) -> Vec<MinionId> {
         let st = &self.state;
-        // Read by the Purge's player, its host's controller (Orun's).
+        // Read from the host's controller's perspective.
         let by = st.minions[host.index()].owner;
         let cap = st.capacity_by(host, by).unwrap_or(0);
         st.minions_of(of)
@@ -2476,10 +2427,6 @@ impl Engine {
             .collect()
     }
 
-    /// The last copy of `card` taken out of `s`'s `zone`, for a search or a
-    /// take from hand or ash heap.
-    /// The ready vampires that cast votes against the referendum under way,
-    /// not canceled, arena order (Terrifisto).
     pub(crate) fn against_voters(&self) -> Vec<MinionId> {
         let Some(r) = self.referendum.as_ref() else {
             return Vec::new();
@@ -2499,13 +2446,12 @@ impl Engine {
         out
     }
 
-    /// The oldest ready untitled vampires a moving title card may go to.
     pub(super) fn oldest_for(&self, card: CardId) -> Vec<MinionId> {
         let st = &self.state;
         let Some((clan, sect)) = moving_title(st.cards[card.index()].card) else {
             return Vec::new();
         };
-        // Persona Non Grata's bearer cannot gain it.
+        // Skip minions barred from gaining this title.
         let title = st.cards[card.index()].represented_title();
         let all: Vec<MinionId> = st
             .ready_untitled(clan, sect)
@@ -2518,9 +2464,6 @@ impl Engine {
             .collect()
     }
 
-    /// The minions a `CircleBlood` move takes from and the ones it moves
-    /// to: a circle's Blood Brothers both, or one minion and the seat's
-    /// other ready vampires (Rave).
     fn move_among(&self, seat: SeatId, among: MoveAmong) -> (Vec<MinionId>, Vec<MinionId>) {
         match among {
             MoveAmong::Circle(c) => {
@@ -2546,7 +2489,6 @@ impl Engine {
         }
     }
 
-    /// `seat`'s Blood Brothers of `circle` in play (in torpor too).
     pub(crate) fn circle_members(&self, seat: SeatId, circle: &'static str) -> Vec<MinionId> {
         self.state
             .minions_of(seat)
@@ -2557,8 +2499,6 @@ impl Engine {
             .collect()
     }
 
-    /// The ready `clan` vampires below capacity the Methuselah controls,
-    /// from minion `next` on (Amici Noctis).
     pub(super) fn margin_recipients(&self, front: Interrupt) -> Vec<crate::ids::MinionId> {
         let (s, from, clan) = match front {
             Interrupt::MarginPool { seat, clan, .. } => (seat, 0, clan),
@@ -2579,8 +2519,8 @@ impl Engine {
             .collect()
     }
 
-    /// The pool amounts Amici Noctis may give: at most its cap, at least
-    /// what the vampires cannot take.
+    /// Pool allocation range: at most `cap`, at least what vampires lack
+    /// room for.
     pub(super) fn margin_pool_range(&self, front: Interrupt) -> Vec<u8> {
         let Interrupt::MarginPool { left, cap, .. } = front else {
             unreachable!("not the pool step");
@@ -2591,8 +2531,6 @@ impl Engine {
         (lo..=hi).collect()
     }
 
-    /// The allies (by card) and retainers `s` controls, other than the
-    /// entering `ally`: what War Ghoul's entry may burn.
     pub(super) fn entry_burn_options(&self, s: SeatId, ally: crate::ids::MinionId) -> Vec<Choice> {
         let st = &self.state;
         st.cards
@@ -2613,8 +2551,6 @@ impl Engine {
     }
 }
 
-/// The hand cards Lucubratio's text discards instead of locking for a block:
-/// its printed requirement's filter (`Stat::MayDiscardInsteadOfBlockLock`).
 fn block_discard_filter(
     st: &crate::state::GameState,
     m: crate::ids::MinionId,

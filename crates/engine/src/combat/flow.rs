@@ -14,9 +14,8 @@ use crate::state::CardId;
 use crate::window::OrderedWindow;
 
 impl Engine {
-    /// Block resolution produced a combat: `acting` is the acting minion,
-    /// `opposing` the blocker (rules-qa 1.2: the opponent is a "blocker"
-    /// only if it actually blocked).
+    /// Block-initiated combat: `opposing` is only marked as a blocker if it
+    /// actually blocked (rules-qa 1.2).
     pub(crate) fn start_combat(&mut self, acting: MinionId, opposing: MinionId) {
         self.begin_combat(acting, opposing, false);
         let blocked = self.action.as_ref().is_some_and(|a| {
@@ -25,8 +24,8 @@ impl Engine {
         if let Some(c) = self.combat.as_mut().filter(|_| blocked) {
             c.blocker = Some(opposing);
         }
-        // Kamiri wa Itherero: triggered as the combat occurs, kept though
-        // he leaves play in it (D33, rules-qa 74.2).
+        // Triggered on combat start and kept even if the ally leaves play
+        // (D33, rules-qa 74.2).
         if blocked
             && self.state.minions[opposing.index()].is_ally()
             && self.state.printed_mod(
@@ -50,10 +49,8 @@ impl Engine {
         }
     }
 
-    /// After the action's resolution, a minion enters combat with the
-    /// acting minion (or another pair, e.g. Hidden Lurker, Marie-Pierre): not
-    /// a block combat, so `held_at_block` is cleared (LSJ 20010813, ANK
-    /// 20200115).
+    /// Combat started after action resolution: not a block combat, so
+    /// `held_at_block` is cleared (LSJ 20010813, ANK 20200115).
     pub(crate) fn start_combat_after_resolution(&mut self, acting: MinionId, opposing: MinionId) {
         self.begin_combat(acting, opposing, false);
         if let Some(c) = self.combat.as_mut() {
@@ -62,9 +59,8 @@ impl Engine {
         }
     }
 
-    /// A successful action enters combat with its target (Theo Bell):
-    /// false when the oust its last pool held comes first, no combat
-    /// (`release_held_oust`).
+    /// Enter combat at action resolution; returns false if a held oust
+    /// resolves first.
     pub(crate) fn start_combat_at_resolution(
         &mut self,
         acting: MinionId,
@@ -92,8 +88,8 @@ impl Engine {
             let owner = self.state.minions[m.index()].owner;
             self.state.seats[owner.index()].withdrawal.r#break();
         }
-        // Ohoyo Hopoksia: the minion she may replace enters only once she
-        // is declined.
+        // A minion with a pending combat stand-in runs entry riders only if
+        // the swap is declined.
         let stand_in = self.rush_stand_in(acting, opposing, at_resolution);
         let entering: Vec<MinionId> = [acting, opposing]
             .into_iter()
@@ -102,7 +98,6 @@ impl Engine {
         for &m in &entering {
             self.printed_entry_riders(m);
         }
-        // Consignment to Duat: the card its acting minion played burns.
         for &m in &entering {
             let on = |c: &crate::state::CardInPlay| c.by == Some(m);
             for (id, r) in
@@ -113,17 +108,14 @@ impl Engine {
                 }
             }
         }
-        // The cards on a combatant: Blithe Acceptance, Fantasy World; each
-        // new combat again (ANK 20230527).
-        // Left for Dead: its ally burned as it enters, the combat then
-        // ended.
+        // Hosted entry riders fire each new combat (ANK 20230527).
         let mut burn_entering = Vec::new();
         for &m in &entering {
             if self.card_entry_riders(m) {
                 burn_entering.push(m);
             }
         }
-        // Set before the sides read their cards (Count Germaine's weapon bar).
+        // Set before side initialization reads in-combat modifiers.
         self.state.combatants = Some([first, second]);
         let st = &self.state;
         let mut sides = [
@@ -133,7 +125,6 @@ impl Engine {
         for (i, s) in sides.iter_mut().enumerate() {
             let opponent = if i == 0 { second } else { first };
             init_side(st, self.action.as_ref(), s, opponent, true);
-            // Portia: her blocked hunt's combat, its first round.
             if !at_resolution && s.minion == acting {
                 if let Some(a) = self
                     .action
@@ -144,9 +135,8 @@ impl Engine {
                 }
             }
         }
-        // NSA Trio: the turn's first combat of an acting vampire and the
-        // vampire that blocked it, counted whether the event is in play or
-        // not (LSJ 20050215).
+        // Count the turn's first vampire block combat even if no modifier is
+        // in play yet (LSJ 20050215).
         let block_combat = !at_resolution
             && self
                 .action
@@ -165,7 +155,6 @@ impl Engine {
             }
             self.state.vampire_block_combat_turn = Some(self.state.turn);
         }
-        // The Wildebeest: no equipment used, the combat's bar too.
         for s in &mut sides {
             if self
                 .state
@@ -210,7 +199,6 @@ impl Engine {
             contracts,
             ..Default::default()
         });
-        // Neutral Guard [obe]: a combat of the action's acting minion.
         if let Some(r) = self
             .action
             .as_ref()
@@ -255,11 +243,9 @@ impl Engine {
         }
     }
 
-    /// "When Michael enters combat, you may draw 1 card" (Michael Luther).
     fn printed_entry_riders(&mut self, m: MinionId) {
         let owner = self.state.minions[m.index()].owner;
         for r in self.printed_riders(m, crate::cards::Hook::HostEntersCombat, None) {
-            // Padraic Conroy: the combat of his block of an older vampire.
             if r.requires.contains(&crate::cards::Requirement::BlocksOlder)
                 && !self
                     .action
@@ -291,9 +277,8 @@ impl Engine {
         }
     }
 
-    /// The cards on `m` as it enters combat (Blithe Acceptance, Fantasy
-    /// World; each new combat again, ANK 20230527); true when one burns it
-    /// as it enters (Left for Dead).
+    /// Fire hosted `HostEntersCombat` riders on `m` (ANK 20230527); returns
+    /// true if any burns `m`.
     fn card_entry_riders(&mut self, m: MinionId) -> bool {
         let on = |c: &crate::state::CardInPlay| c.host == Some(m);
         let fired = self.fired_riders(
@@ -313,9 +298,6 @@ impl Engine {
         burns
     }
 
-    /// Ohoyo Hopoksia: a combat of the action's acting minion (not the
-    /// block's, asked as it resolves) whose other minion's controller may
-    /// lock her instead: (seat, her card, the acting minion, the replaced).
     fn rush_stand_in(
         &self,
         acting: MinionId,
@@ -323,10 +305,8 @@ impl Engine {
         at_resolution: bool,
     ) -> Option<(SeatId, CardId, MinionId, MinionId)> {
         let a = self.action.as_ref()?;
-        // A block's stand-in is asked before its combat begins
-        // (`action_advance`): the blocker's riders lapse, the acting side's
-        // carry (rules-qa 124.154); a swap inside the begun combat would
-        // keep the blocker's.
+        // Block stand-ins are asked before combat begins so blocker riders
+        // lapse while acting riders carry (rules-qa 124.154).
         if !at_resolution && a.blocker == Some(opposing) {
             return None;
         }
@@ -346,17 +326,13 @@ impl Engine {
         ))
     }
 
-    /// `m` is a combatant of the combat under way.
     pub(crate) fn in_combat(&self, m: MinionId) -> bool {
         self.combat
             .as_ref()
             .is_some_and(|c| c.side_of_minion(m).is_some())
     }
 
-    /// `m` takes side `i`'s place in the combat under way (Ohoyo
-    /// Hopoksia, Free Fight): a fresh side with its own per-combat bonuses
-    /// (`init_side`, the first round's only in round 1), its contracts and
-    /// blood as last seen, the natural order re-keyed.
+    /// Replace side `i`'s combatant with `m` and re-key combat order.
     pub(super) fn swap_combatant(&mut self, i: usize, m: MinionId) {
         let c = self.combat.as_mut().expect("combat context");
         let old = c.sides[i].minion;
@@ -370,10 +346,8 @@ impl Engine {
             c.round == 1,
         );
         c.sides[i] = side;
-        // The side staying reads its opponent-dependent bonuses against the
-        // newcomer (Redline's press, Leo Washington's maneuver) while none
-        // can be spent yet, before the first round's range; later, those
-        // banked against the first opponent stay (rules-qa 124.88).
+        // Before round 1 range, recompute opponent-dependent bonuses against
+        // `m`; later swaps keep already-banked bonuses (rules-qa 124.88).
         if c.round == 1 && c.step == Step::BeforeRange {
             let stay = &mut c.sides[1 - i];
             let st = &self.state;
@@ -408,9 +382,6 @@ impl Engine {
         self.reorder_combat();
     }
 
-    /// Ohoyo Hopoksia's answer in a combat just begun: `by` (locked, or
-    /// none if declined) enters it in `replaced`'s place, then the minion
-    /// entering meets what entering combat does.
     pub(crate) fn settle_rush_stand_in(&mut self, replaced: MinionId, by: Option<MinionId>) {
         let Some(c) = self.combat.as_mut() else {
             return;
@@ -445,9 +416,8 @@ impl Engine {
         }
     }
 
-    /// Blood Turnip: each moves with 1 blood or life, converted to the
-    /// opposing minion's (LSJ 20080704); an Anarch gets the blood and moves
-    /// the card, which must move (LSJ 20080704).
+    /// Move `MovesAsCombatBegins` cards with 1 blood/life (LSJ 20080704);
+    /// Anarchs choose a new host (LSJ 20080704).
     fn turnips_move(&mut self, pair: [MinionId; 2]) {
         // Read for both first: one moved is not moved back.
         let turnips: Vec<(MinionId, MinionId, CardId)> = (0..2)
@@ -486,9 +456,8 @@ impl Engine {
         }
     }
 
-    /// Ossian: in the first round, a vampire opposing him that played a
-    /// card requiring Auspex during this action can use no maneuver nor
-    /// strike — read at the combat's start and as each card is played.
+    /// Freeze round-1 maneuvers/strikes for opposing vampires that played
+    /// Auspex this action; re-checked on each play.
     pub(crate) fn freeze_auspex_foes(&mut self) {
         let (Some(c), Some(a)) = (self.combat.as_mut(), self.action.as_ref()) else {
             return;
@@ -510,9 +479,8 @@ impl Engine {
         }
     }
 
-    /// Rock Cat: an opposing vampire of capacity n or less cannot strike in
-    /// the first round, read at the combat's start and as each card is
-    /// played (LSJ 20001126: nor its strikes' maneuvers).
+    /// Bar round-1 strikes (and their maneuvers, LSJ 20001126) for opposing
+    /// vampires up to capacity `n`.
     pub(crate) fn bar_small_foes_first_round(&mut self) {
         let Some(c) = self.combat.as_mut() else {
             return;
@@ -549,8 +517,7 @@ impl Engine {
         }
     }
 
-    /// `n` noted at `at`, before the notes since, if none was drained
-    /// since (a decision between a first strike's two passes).
+    /// Insert note `n` at `at` if notes have not drained since.
     pub(super) fn insert_note(&mut self, at: Option<(usize, u64)>, n: CombatNote) {
         let drained = self.notes_drained;
         match (self.notes.as_mut(), at) {
@@ -561,14 +528,12 @@ impl Engine {
         }
     }
 
-    /// Where the next note goes, while the notes are not drained.
     pub(super) fn note_at(&self) -> Option<(usize, u64)> {
         self.notes.as_ref().map(|n| (n.len(), self.notes_drained))
     }
 
-    /// Tracker's Mark's moment: the cards played as the opposing minion
-    /// burns to damage, then what any impulse plays, the window open only
-    /// if a combatant has one of those cards (rules-qa 124.235).
+    /// Post-damage-loss window, open only when a combatant holds a card
+    /// requiring `OpponentJustLostToDamage` (rules-qa 124.235).
     fn marking_request(&self, c: &CombatCtx) -> Option<DecisionRequest> {
         let seat = c.window.current()?;
         let marks = |seat| {
@@ -597,16 +562,15 @@ impl Engine {
         Some(DecisionRequest::new(seat, c.label(), options))
     }
 
-    /// The aims `seat` may play on the strike its minion just chose (Target
-    /// Vitals), a strike committed at the maneuver included (LSJ 20080409;
-    /// rules-qa 55.8).
+    /// Aims playable on the just-chosen strike, including maneuver-committed
+    /// strikes (LSJ 20080409; rules-qa 55.8).
     fn aim_options(&self, seat: SeatId, windows: &[Window]) -> Vec<Choice> {
         let hand = self.virtual_hand(seat);
         self.play_options(seat, windows, None)
             .into_iter()
             .filter(|o| match *o {
-                // Or Spiritual Guidance or Reality Mirror, offered here only
-                // with an aim to play from the ash heap (rules-qa 122.215).
+                // Or ash-heap play cards, offered only with a playable aim
+                // (rules-qa 122.215).
                 Choice::Play { card, mode, .. } => {
                     hand.get(card as usize).is_some_and(|&(lib, _)| {
                         LIBRARY[lib as usize].labels.contains(&Label::Aim)
@@ -623,7 +587,6 @@ impl Engine {
                 }
                 _ => false,
             })
-            // An ability aiming the chosen strike (Mikael Birkholm).
             .chain(
                 self.ability_options(seat, Window::CombatStrikeDeclaration)
                     .into_iter()
@@ -640,8 +603,6 @@ impl Engine {
             .collect()
     }
 
-    /// The aim card found in the library (Mikael Birkholm), due as its
-    /// seat's next play: its plays, none if its requirements are not met.
     pub(crate) fn library_play_due(&self) -> Option<(SeatId, Vec<Choice>)> {
         let c = self.combat.as_ref()?;
         let side = c.sides.iter().find(|s| s.library_aim.is_some())?;
@@ -659,11 +620,8 @@ impl Engine {
         (!options.is_empty()).then_some((side.seat, options))
     }
 
-    /// Winged Second: its side's strike chosen in the normal pair, the
-    /// second chooses its own, its `Side` standing in for the side's
-    /// (`CombatCtx::second_swap`); chosen, the side's own put back and the
-    /// second's kept (`Side::second_strike`). Whether its choice is now
-    /// due.
+    /// Swap in the side's second after the normal strike choice so it can
+    /// choose its own strike, then restore the main side.
     fn second_turn(&mut self, i: usize) -> bool {
         let st = &self.state;
         let c = self.combat.as_mut().expect("combat context");
@@ -680,7 +638,7 @@ impl Engine {
             return false;
         };
         let seat = c.sides[i].seat;
-        // Primal Instincts: the combatant's own choice ends here.
+        // End the combatant's own strike-undo span before the second chooses.
         let snap = StrikeSnap::of(c, i);
         if let Some(u) = c.strike_undo[i].as_mut() {
             u.post.get_or_insert(snap);
@@ -692,11 +650,8 @@ impl Engine {
         true
     }
 
-    /// Winged Second's strike, its side standing in for its combatant's
-    /// (`CombatCtx::second_swap`): "may make a hand or melee weapon strike
-    /// (with or without a strike card)": no strike, a hand strike, a
-    /// melee weapon's it bears, or a strike card making one of those; no
-    /// aim after it.
+    /// Strike options for the active second (hand or melee weapon only, no
+    /// aim).
     fn second_strike_request(&self, i: usize) -> Option<DecisionRequest> {
         let c = self.combat.as_ref().expect("combat context");
         let side = &c.sides[i];
@@ -745,8 +700,6 @@ impl Engine {
         ))
     }
 
-    /// The strike choice among `options` (none without one), with the
-    /// any-impulse abilities and side `retainers`'s retainer targets.
     fn strike_request(
         &self,
         seat: SeatId,
@@ -756,8 +709,8 @@ impl Engine {
         if options.is_empty() {
             return None;
         }
-        // Dam the Heart's River [QUI]: a toll it cannot pay leaves it no
-        // strike but a strike card costing it (LSJ 20090703, rules-qa D3).
+        // Unaffordable strike toll leaves only strike cards and pass
+        // (LSJ 20090703; D3).
         let c = self.combat.as_ref().expect("combat context");
         if let Some(i) = c.side_of(seat) {
             let s = &c.sides[i];
@@ -769,7 +722,6 @@ impl Engine {
                     options.insert(0, Choice::Pass);
                 }
             } else if s.toll_for(None) + printed > blood {
-                // Imprison: a strike but "combat ends" it cannot pay.
                 options.retain(|o| {
                     matches!(
                         o,
@@ -785,8 +737,8 @@ impl Engine {
         if let Some(i) = retainers {
             options = self.with_retainer_targets(i, options);
         }
-        // Earthshock: not against a minion with flight, its retainers still
-        // aimed at (LSJ 20060509): read after the aims are added.
+        // Filter flight-barred strikes after retainer aims are added (LSJ
+        // 20060509).
         let c = self.combat.as_ref().expect("combat context");
         if let Some(i) = c.side_of(seat) {
             if self.state.discipline_level(c.sides[1 - i].minion, "flight") > 0 {
@@ -800,8 +752,7 @@ impl Engine {
         ))
     }
 
-    /// Spiritual Guidance or Reality Mirror resolving: its player and the
-    /// plays of an ash heap combat card they can make now (rules-qa 67.4).
+    /// Pending ash-heap combat card play options (rules-qa 67.4).
     pub(crate) fn ash_play_due(&self) -> Option<(SeatId, Vec<Choice>)> {
         let c = self.combat.as_ref()?;
         let seat = c.sides.iter().map(|s| s.seat).find(|s| {
@@ -813,16 +764,13 @@ impl Engine {
         (!options.is_empty()).then_some((seat, options))
     }
 
-    /// Side `i` not hobbled (Target Leg), or holding a maneuver (or press)
-    /// banked from a card requiring what it is left.
     fn hobble_spares(&self, c: &CombatCtx, i: usize, maneuver: bool) -> bool {
         self.state
             .hobbled(c.sides[i].minion)
             .is_none_or(|only| c.spared_bank(i, maneuver, only).is_some())
     }
 
-    /// Hanna Redmonds' first-round maneuver or press, its "older vampire"
-    /// read live (the counter only spends it).
+    /// First-round maneuver-or-press left, capped by live opposing stat.
     fn round_maneuver_or_press(&self, c: &CombatCtx, i: usize) -> u8 {
         let live = self.state.printed_mod(
             c.sides[i].minion,
@@ -837,8 +785,8 @@ impl Engine {
 
     pub(crate) fn combat_request(&self) -> Option<DecisionRequest> {
         let c = self.combat.as_ref().expect("combat context");
-        // Spiritual Guidance's play from the ash heap: its resolution, the
-        // impulse not going around (owner, 2026-10-12: rules-qa 67.4).
+        // Pending ash-heap or library play resolves directly without passing
+        // impulse (owner 2026-10-12; rules-qa 67.4).
         if let Some((seat, options)) = self.ash_play_due().or_else(|| self.library_play_due()) {
             return Some(DecisionRequest::new(seat, c.label(), options));
         }
@@ -849,8 +797,8 @@ impl Engine {
             Step::ChooseStrike(i) if c.second_swap.is_some() => self.second_strike_request(i),
             Step::ChooseStrike(i) => {
                 let side = &c.sides[i];
-                // The strike chosen: an aim on top of it, or pass (owner,
-                // 2026-10-11: rules-qa 62.1).
+                // Offer aims after a strike is chosen (owner 2026-10-11;
+                // rules-qa 62.1).
                 if side.chosen {
                     if side.strike.is_none() || side.aim > 0 || side.aim_declined || side.aim_played
                     {
@@ -868,16 +816,13 @@ impl Engine {
                         options,
                     ));
                 }
-                // A committed strike: that card's strike only — none at all
-                // if an effect now bars it (spec §4.3.1); AK-47's additional
-                // strike only with the gun, or none.
+                // Committed strikes restrict options to that source, or none
+                // if barred (spec §4.3.1).
                 let committed = if c.pair == 0 {
                     side.committed
                 } else {
                     side.additional_with
                 };
-                // Sword of Troile: at close range, each strike with it if it
-                // can strike.
                 let forced = committed
                     .is_none()
                     .then(|| {
@@ -893,9 +838,8 @@ impl Engine {
                     .flatten();
                 let (c_pair, committed_ability) = (c.pair, side.committed_ability);
                 if let Some(w) = committed.or(forced) {
-                    // Or that weapon's strike made through a card or an
-                    // ability using it (Strike with Conviction at +1, as
-                    // Target Vitals aims it: rules-qa 87.42).
+                    // Also allow cards or abilities that strike through that
+                    // weapon (rules-qa 87.42).
                     let st = &self.state;
                     let through = |mode: &cards::ModeDef, t: cards::Target| {
                         t == cards::Target::Card(w)
@@ -923,8 +867,8 @@ impl Engine {
                                 target,
                                 ..
                             } => through(source.mode(st, ability), target),
-                            // Rapid Thought [CEL]: the committed side still
-                            // chooses (advanced rules §4.3.1).
+                            // Committed side may still swap strike order
+                            // (advanced rules §4.3.1).
                             Choice::Play {
                                 card, mode, target, ..
                             } => hand
@@ -938,8 +882,7 @@ impl Engine {
                             _ => false,
                         })
                         .collect();
-                    // Dam the Heart's River [QUI] after the commitment, and
-                    // Lucian after a range set: it may still choose not to
+                    // Tolled or range-set commitments may still decline to
                     // strike (LSJ 20071017).
                     if c.pair > 0
                         || side.tolled()
@@ -951,8 +894,6 @@ impl Engine {
                         return self.strike_request(side.seat, options, Some(i));
                     }
                 }
-                // An additional strike only usable to burn a weapon
-                // (Voracious Vermin [ANI]): none if no weapon is left.
                 if c.pair > 0 && side.additional_only == Some(StrikeKind::BurnWeapon) {
                     let opposing = c.sides[1 - i].minion;
                     let mut options = Vec::new();
@@ -967,9 +908,6 @@ impl Engine {
                     }
                     return self.strike_request(side.seat, options, None);
                 }
-                // The initial strike a card committed at the maneuver (Slam
-                // [POT]), an additional strike only usable as one strike
-                // (Wind Dance [THA]'s dodge): that strike, if it can be used.
                 let only = if c.pair == 0 {
                     side.committed_card
                 } else {
@@ -985,8 +923,8 @@ impl Engine {
                         .then_some(Choice::CommittedStrike)
                         .into_iter()
                         .collect();
-                    // Rapid Thought [CEL]: the committed side still
-                    // chooses (advanced rules §4.3.1).
+                    // Committed side may still swap strike order (advanced
+                    // rules §4.3.1).
                     if c.pair == 0 {
                         let hand = &self.state.seats[side.seat.index()].hand;
                         options.extend(
@@ -1018,18 +956,14 @@ impl Engine {
                 } else {
                     Choice::HandStrike
                 }];
-                // Dam the Heart's River [QUI], Imprison, Lucian: it may
-                // choose not to strike — a strike committed aside (LSJ
-                // 20090528-2-2).
+                // Tolled or optional-strike combatants may pass without a
+                // committed strike (LSJ 20090528-2-2).
                 let declines = self
                     .state
                     .bears(side.minion, cards::Modifier::BearerMayDeclineStrike);
                 if !only_evade && (side.tolled() || self.printed_strike_toll(i) > 0 || declines) {
                     options.push(Choice::Pass);
                 }
-                // A granted "strike: combat ends" this round, unless combat
-                // ends strikes or strikes other than hand strikes are
-                // barred (Dog Pack, a grapple).
                 if (side.combat_ends_round == Some(c.round) || side.combat_ends_any.is_some())
                     && side.no_combat_ends_round != Some(c.round)
                     && !side.no_combat_ends_combat
@@ -1040,7 +974,6 @@ impl Engine {
                 {
                     options.push(Choice::StrikeCombatEnds);
                 }
-                // A strike granted for the round (Hunger of Marduk).
                 if let Some(k) = side.round_strike {
                     let evades = matches!(k, StrikeKind::Dodge | StrikeKind::CombatEnds { .. });
                     if (!c.hand_only(i) || matches!(k, StrikeKind::Hand { .. }))
@@ -1050,11 +983,7 @@ impl Engine {
                     }
                 }
                 options.extend(self.play_options(side.seat, &c.windows(), None));
-                // Strikes a card in play gives its bearer (Treasured
-                // Samadji's dodge).
                 options.extend(self.ability_options(side.seat, Window::CombatStrikeDeclaration));
-                // Valerius Maior's additional strike: only a strike card his
-                // requirements take, or none.
                 if let Some(like) = side.additional_like.filter(|_| c.pair > 0) {
                     let hand = self.virtual_hand(side.seat);
                     options.retain(|o| match *o {
@@ -1107,9 +1036,8 @@ impl Engine {
                 // retainers.
                 let free = c.preventable(i);
                 let free_normal = side.pending.normal - side.hardened.min(side.pending.normal);
-                // Death of the Drum: only an allowance a Fortitude or
-                // Visceratika card granted; a Fortitude-proof strike: none a
-                // Fortitude card granted (rules-qa 122.3).
+                // Enforce prevention Discipline restriction and Fortitude-proof
+                // strike blocks (rules-qa 122.3).
                 let general = side.prevention_only_by.is_none();
                 if (side.usable_round_prevent().is_some() || general && side.combat_prevents > 0)
                     && free > 0
@@ -1122,8 +1050,6 @@ impl Engine {
                 {
                     options.push(Choice::UsePrevent);
                 }
-                // A minion out of the combat prevents in the others' step
-                // (Randall).
                 options.extend(
                     self.impulse_options(side.seat, &c.windows())
                         .into_iter()
@@ -1155,8 +1081,8 @@ impl Engine {
                 if side.torpor_offered {
                     return None;
                 }
-                // What this moment offers only, as it opened (an
-                // any-impulse ability had the prevention window).
+                // Only window-specific options; any-impulse ran during
+                // prevention.
                 let w = Window::CombatGoingToTorpor;
                 let mut options = vec![Choice::Pass];
                 options.extend(self.play_options(side.seat, &[w], None));
@@ -1167,7 +1093,6 @@ impl Engine {
                     options,
                 ))
             }
-            // Prevention by minions out of the combat, any Methuselah's.
             Step::OthersPrevent => {
                 let seat = c.window.current()?;
                 let mut options = vec![Choice::Pass];
@@ -1194,8 +1119,7 @@ impl Engine {
                     options,
                 ))
             }
-            // Only the cards timed by the announced strike (Rötschreck): no
-            // impulse of its own for anything else.
+            // Only `CombatStrikeAnnounced` plays; no general impulse here.
             Step::BetweenStrikes => {
                 let seat = c.window.current()?;
                 let mut options = vec![Choice::Pass];
@@ -1206,8 +1130,6 @@ impl Engine {
                 let seat = c.window.current()?;
                 let mut options = vec![Choice::Pass];
                 let mut mandatory = false;
-                // A combatant's own options; any Methuselah's cards and
-                // abilities after.
                 match (c.step, c.side_of(seat)) {
                     (Step::DetermineRange, Some(i))
                         if (c.sides[i].maneuvers > 0
@@ -1230,9 +1152,6 @@ impl Engine {
                     {
                         options.push(Choice::UseManeuver);
                     }
-                    // Show of Force: the strength, before range is
-                    // determined in the first round.
-                    // Monomancy: its target may end the combat then.
                     (Step::BeforeRange, Some(i))
                         if c.round == 1
                             && (c.sides[i].strength_option > 0
@@ -1274,8 +1193,8 @@ impl Engine {
                     }
                     _ => {}
                 }
-                // Loving Agony [VAL]: until the combat ends, after the
-                // end-of-round effects too (ANK 20180618).
+                // Combat-long blood-unlock offer stays open in end-of-round too
+                // (ANK 20180618).
                 if let Some(i) = c.side_of(seat) {
                     let (m, n) = (c.sides[i].minion, c.sides[i].unlock_blood);
                     let v = &self.state.minions[m.index()];
@@ -1285,9 +1204,9 @@ impl Engine {
                 }
                 options.extend(self.impulse_options(seat, &c.windows()));
                 if mandatory {
-                    // Used before its controller passes (spec §1.1.2): a
-                    // press card played to continue first leaves it unused,
-                    // and it waits for a later round (rules-qa 14.1).
+                    // Mandatory press forbids passing while usable (spec
+                    // §1.1.2); a press card used first defers it (rules-qa
+                    // 14.1).
                     options.retain(|o| *o != Choice::Pass);
                 }
                 Some(DecisionRequest::new(seat, c.label(), options))
@@ -1339,20 +1258,13 @@ impl Engine {
             }
             return;
         }
-        // A maneuver's or a press's blood, paid after the borrow ends.
         let mut maneuver_paid = None;
-        // Loving Agony [VAL]: the blood burned, the vampire unlocked.
         let mut unlocked_for = None;
-        // A committed weapon strike, made after the borrow ends.
         let mut weapon_due = None;
-        // Monomancy: the combat ended, the card put on its taker.
         let mut ended_taking: Option<Held> = None;
-        // The seat playing a card through the as-played stack or using an
-        // ability (announced or used after the borrow ends).
         let acting = match (c.step, choice) {
             (Step::ChooseStrike(i), Choice::StrikeCombatEnds) => {
-                // Internal Recursion [pre]: the opposing minion read as the
-                // strike is chosen.
+                // Evaluate unlock condition live when the strike is chosen.
                 let o = c.sides[1 - i].minion;
                 let unlock = c.sides[i].combat_ends_any == Some(true)
                     && (self.state.minions[o.index()].is_ally()
@@ -1368,16 +1280,12 @@ impl Engine {
                 c.sides[i].toll_due = true;
                 None
             }
-            // The round's committed initial strike (Slam), or the only
-            // strike an additional one allows (Wind Dance [THA]).
             (Step::ChooseStrike(i), Choice::CommittedStrike) => {
                 let k = if c.pair == 0 {
                     c.sides[i].committed_card.take()
                 } else {
                     c.sides[i].additional_only.take()
                 };
-                // A committed weapon strike (Lam Into [for]): from that
-                // weapon, still on this minion — gone, no strike.
                 match c.sides[i].committed_weapon.take().filter(|_| c.pair == 0) {
                     Some((w, n)) => {
                         let m = c.sides[i].minion;
@@ -1392,8 +1300,8 @@ impl Engine {
                     None => {
                         c.sides[i].set_strike(k);
                         c.sides[i].chosen = true;
-                        // An additional strike is granted, not a card's: it
-                        // pays Dam's toll (LSJ 20090529).
+                        // Granted additional strikes pay strike tolls (LSJ
+                        // 20090529).
                         c.sides[i].toll_due = c.pair > 0;
                     }
                 }
@@ -1421,12 +1329,10 @@ impl Engine {
                 c.sides[i].toll_due = true;
                 None
             }
-            // No aim on the chosen strike.
             (Step::ChooseStrike(i), Choice::Pass) if c.sides[i].chosen => {
                 c.sides[i].aim_declined = true;
                 None
             }
-            // An optional additional strike declined.
             (Step::ChooseStrike(i), Choice::Pass) => {
                 c.sides[i].set_strike(None);
                 c.sides[i].additional_only = None;
@@ -1456,8 +1362,8 @@ impl Engine {
                 c.sides[i].torpor_offered = true;
                 Some(c.sides[i].seat)
             }
-            // The narrowest allowance first: a retainer's damage only (Eyes
-            // of Blades [aus][cel]), non-aggravated only (Mythic Form).
+            // Spend narrowest prevention allowances first (retainer-only, then
+            // normal).
             (Step::Prevent(i), Choice::UsePrevent)
                 if c.sides[i].prevention_only_by.is_none()
                     && c.sides[i].retainer_prevents > 0
@@ -1485,7 +1391,6 @@ impl Engine {
                 c.unshelve_hardened(shelved);
                 None
             }
-            // Strike damage only (Armor of Caine's Fury [val]).
             (Step::Prevent(i), Choice::UsePrevent)
                 if c.sides[i].prevention_only_by.is_none()
                     && c.sides[i].round_strike_prevents > 0
@@ -1561,7 +1466,6 @@ impl Engine {
                 None
             }
             (Step::Prevent(i), Choice::Play { .. }) => Some(c.sides[i].seat),
-            // An ability is not a card play: no as-played window.
             (
                 Step::Prevent(i)
                 | Step::ChooseStrike(i)
@@ -1582,8 +1486,6 @@ impl Engine {
                 let i = c
                     .side_of(c.window.current().expect("impulse"))
                     .expect("side");
-                // One only usable to close first, then this round's banked
-                // maneuver, then the combat-long one.
                 let only = self.state.hobbled(c.sides[i].minion);
                 if let Some(only) = only {
                     let b = c.spared_bank(i, true, only).expect("offered hobbled");
@@ -1597,7 +1499,6 @@ impl Engine {
                     && c.range == Range::Long
                     && c.sides[i].close_maneuver_blood > 0
                 {
-                    // Dance with the Devil: the blood paid as it is used.
                     let n = std::mem::take(&mut c.sides[i].close_maneuver_blood);
                     maneuver_paid = Some((c.sides[i].minion, n));
                 } else if c.sides[i].maneuvers > 0 {
@@ -1611,7 +1512,6 @@ impl Engine {
                 } else if c.sides[i].maneuver_or_press > 0 {
                     c.sides[i].spend(Bank::ManeuverOrPress, None);
                 } else {
-                    // Quick Meld [PRO]: its blood as it is used.
                     let n = std::mem::take(&mut c.sides[i].maneuver_blood);
                     maneuver_paid = Some((c.sides[i].minion, n));
                 }
@@ -1623,8 +1523,6 @@ impl Engine {
                 let i = c
                     .side_of(c.window.current().expect("impulse"))
                     .expect("side");
-                // A press only usable to continue goes first when
-                // continuing, the mandatory one before the optional.
                 let only = self.state.hobbled(c.sides[i].minion);
                 if let Some(only) = only {
                     let b = c.spared_bank(i, false, only).expect("offered hobbled");
@@ -1648,7 +1546,6 @@ impl Engine {
                 } else if c.sides[i].maneuver_or_press > 0 {
                     c.sides[i].spend(Bank::ManeuverOrPress, None);
                 } else {
-                    // Lead Fist [vis]: its blood as it is used.
                     let n = std::mem::take(&mut c.sides[i].continue_press_blood);
                     maneuver_paid = Some((c.sides[i].minion, n));
                 }
@@ -1701,7 +1598,7 @@ impl Engine {
         if let Some((m, w, n)) = weapon_due {
             self.weapon_strike_plus(m, w, n, true);
         }
-        // Put on as it ends combat (RTR 20020501: by Monomancy only).
+        // Placed as this effect ends combat (RTR 20020501).
         if let Some(h) = ended_taking {
             let placed = self.place_now(
                 crate::state::CardInPlay::entering(h.card, *h.copy, h.seat, Some(h.minion), h.mode),
@@ -1739,9 +1636,8 @@ impl Engine {
         }
     }
 
-    /// The press step opens: each Trap and Conquer the Beast burns a counter
-    /// for its press — Trap's to continue, no combatant's, first (ANK
-    /// 20200525-1); Conquer's its vampire's, mandatory at [ani].
+    /// Open press step: counter-based round presses apply first (ANK
+    /// 20200525-1), followed by vampire-owned trap presses.
     pub(super) fn trap_presses(&mut self) {
         let both = self
             .combat
@@ -1769,8 +1665,8 @@ impl Engine {
         }
     }
 
-    /// Backstep, Haymaker: their optional presses, settled by the round's
-    /// strike damage as the press step opens (TOM 19960521: this round's).
+    /// Settle damage-based optional presses using this round's strike damage
+    /// as the press step opens (TOM 19960521).
     pub(super) fn damage_presses(&mut self) {
         let c = self.combat.as_mut().expect("combat");
         for i in 0..2 {
@@ -1791,8 +1687,6 @@ impl Engine {
         }
     }
 
-    /// A vampire's or a card's ability used on the combat with the others'
-    /// prevention (`Actor::HostOutOfCombat`, `Actor::HostAnyCombat`).
     fn out_of_combat_ability(&self, o: &Choice) -> bool {
         use crate::cards::Actor;
         matches!(*o, Choice::UseAbility { source: s, ability, .. }
@@ -1802,9 +1696,8 @@ impl Engine {
         ))
     }
 
-    /// Vampiric Disease: at close range, a vampire combatant with a disease
-    /// counter gives one to the other vampire as strikes are about to be
-    /// chosen — whatever strike follows (ANK 20210422; LSJ 20040830).
+    /// Spread disease between close-range vampire combatants before strikes
+    /// are chosen, regardless of strike (ANK 20210422, LSJ 20040830).
     fn disease_spreads(&mut self) {
         let c = self.combat.as_ref().expect("combat context");
         if c.range != Range::Close {
@@ -1821,12 +1714,10 @@ impl Engine {
         }
     }
 
-    /// The current step is done (window closed, strike chosen, prevention
-    /// passed): move to the next one.
     pub(crate) fn combat_advance(&mut self) {
         self.flow = Flow::Combat;
         let c = self.combat.as_mut().expect("combat context");
-        // Tracker's Mark's window closed: the step's own opens.
+        // Post-damage-loss window closed; reopen the underlying step's window.
         if std::mem::take(&mut c.marking) {
             c.window = OrderedWindow::new(c.order());
             for s in &mut c.sides {
@@ -1835,8 +1726,8 @@ impl Engine {
             return;
         }
         let step = c.step;
-        // Nar-Sheptha gone since: the usual order before the next step
-        // (owner, 2026-10-29: "swap back at the burn").
+        // Re-read acting order if an override left since the last step
+        // (owner 2026-10-29).
         if matches!(
             step,
             Step::BeforeRange
@@ -1900,7 +1791,6 @@ impl Engine {
                     return;
                 }
                 self.resolve_strikes_noted();
-                // Duma Rafiki: the weapon burned with the strikes resolved.
                 if let Some(c) = self.combat.as_mut() {
                     let burns: Vec<CardId> = c.retainer_picks.iter().filter_map(|p| p.1).collect();
                     for w in burns {
@@ -1912,8 +1802,8 @@ impl Engine {
                 if let Some(c) = self.combat.as_mut() {
                     c.drain_first = None;
                 }
-                // Stunt Cycle: the prevention its strike carries, used up
-                // in this resolution (RTR 20041202, ANK 20200318).
+                // Strike shields are spent in this resolution (RTR 20041202,
+                // ANK 20200318).
                 let c = self.combat.as_mut().expect("combat context");
                 for s in &mut c.sides {
                     let n = std::mem::take(&mut s.strike_shield);
@@ -1946,10 +1836,8 @@ impl Engine {
                 {
                     c.begin_pair(&self.state);
                 } else {
-                    // Drawing Out the Beast [ANI]: its damage as the press
-                    // step begins (environmental, RTR 19970630; none in a
-                    // round the combat ended early, LSJ 20010312), as
-                    // Expiate's burn.
+                    // Press-step environmental damage (RTR 19970630) and burns
+                    // are skipped if combat ended early (LSJ 20010312).
                     self.expiate_burns();
                     self.press_step_burns();
                     if self.press_step_damage() {
@@ -1969,18 +1857,15 @@ impl Engine {
             // The end of round follows the press step whether a press
             // continues the combat or not (rules-qa 61.1).
             Step::Press => c.fresh_window(Step::EndOfRound),
-            // No new round once a combatant left the ready region (Disarm
-            // after Telepathic Tracking): the combat ends.
             Step::EndOfRound => {
-                // Baal's Bloody Talons: burned as the round ends, unless
-                // out of play by then (LSJ 20100211-2).
+                // Round-end weapon burns run only if still in play (LSJ
+                // 20100211-2).
                 for w in std::mem::take(&mut c.burn_at_round_end) {
                     if self.state.cards[w.index()].present() {
                         self.burn_card_in_play(w);
                     }
                 }
                 let c = self.combat.as_mut().expect("combat context");
-                // Chave de Braço: as the round ends, its damage counted.
                 let close = c.range == Range::Close;
                 let puts: Vec<(Held, MinionId)> = (0..2)
                     .filter_map(|i| {
@@ -1994,8 +1879,8 @@ impl Engine {
                     }
                 }
                 let c = self.combat.as_mut().expect("combat context");
-                // Masochism [FOR]: after the presses, a round ended early
-                // too (RTR 20030519), its host present still.
+                // Round-end damaged-host counters trigger even if the round
+                // ended early (RTR 20030519).
                 let damaged: Vec<MinionId> = c
                     .sides
                     .iter()
@@ -2018,8 +1903,6 @@ impl Engine {
                 }
                 self.state.trim_damage_counters();
                 let c = self.combat.as_mut().expect("combat context");
-                // Ossian: a life for each blood the opposing vampire lost to
-                // damage this round.
                 let mut gains = Vec::new();
                 for i in 0..2 {
                     let foe = c.sides[1 - i].minion;
@@ -2060,11 +1943,10 @@ impl Engine {
         }
     }
 
-    /// Dam the Heart's River [QUI]: each chosen strike not from a card
-    /// costs its minion the toll now, an ally's last life burning it (LSJ
-    /// 20090703). True when the combat ended.
+    /// Pay strike tolls on chosen non-card strikes; losing an ally's last
+    /// life burns it (LSJ 20090703).
     fn pay_strike_tolls(&mut self) -> bool {
-        // Lucian's: none on a strike at a card on him (LSJ 20090528-2).
+        // Printed strike tolls do not apply when aimed aside (LSJ 20090528-2).
         let printed: Vec<u8> = (0..2).map(|i| self.printed_strike_toll(i)).collect();
         let c = self.combat.as_mut().expect("combat context");
         let mut due = Vec::new();
@@ -2084,8 +1966,6 @@ impl Engine {
         self.combat.is_none()
     }
 
-    /// "Strikes against Lucian cost an additional blood or life": the
-    /// toll on side `i`'s strikes printed on the opposing minion, read live.
     pub(crate) fn printed_strike_toll(&self, i: usize) -> u8 {
         let c = self.combat.as_ref().expect("combat context");
         let ctx = crate::state::PrintedCtx {
@@ -2097,8 +1977,6 @@ impl Engine {
             .max(0) as u8
     }
 
-    /// A strike choice at the opposing minion itself (not aimed at a
-    /// retainer) whose mode is not usable against flight (Earthshock).
     fn strike_barred_against_flight(&self, seat: SeatId, o: &Choice) -> bool {
         let mode = match *o {
             Choice::Play {
@@ -2118,11 +1996,8 @@ impl Engine {
         mode.is_some_and(|m| m.effects.contains(&Effect::NotAgainstFlight))
     }
 
-    /// At long range, each ranged strike among `options` may instead be
-    /// aimed at one of the opposing minion's retainers (rulebook "Retainers
-    /// and Combat"), or at the opposing Winged Second ("as a retainer could
-    /// be"): the same choice with that retainer, or that minion, as its
-    /// target.
+    /// Add long-range retainer and second targets to ranged strike options
+    /// (rulebook "Retainers and Combat").
     fn with_retainer_targets(&self, i: usize, mut options: Vec<Choice>) -> Vec<Choice> {
         let c = self.combat.as_ref().expect("combat context");
         if c.range != Range::Long {
@@ -2147,7 +2022,7 @@ impl Engine {
         if retainers.is_empty() {
             return options;
         }
-        // Only usable against a vampire (Waxen Poetica): never a retainer.
+        // Vampire-only ranged strikes cannot target retainers.
         let ranged = |mode: &cards::ModeDef| {
             !mode.requires.contains(&cards::Requirement::OpponentVampire)
                 && mode.effects.iter().any(|e| {
@@ -2202,7 +2077,6 @@ impl Engine {
                 });
             }
         }
-        // The round's granted strike, if ranged.
         let round_ranged = matches!(
             c.sides[i].round_strike,
             Some(
@@ -2221,8 +2095,6 @@ impl Engine {
         options
     }
 
-    /// "A vampire burns 1 blood after using a press to continue combat with
-    /// her" (Petra): the press just used, if its opponent prints a toll.
     pub(crate) fn pay_press_toll(&mut self) {
         let Some(c) = self.combat.as_mut() else {
             return;
@@ -2248,7 +2120,6 @@ impl Engine {
         }
     }
 
-    /// `m`, in the combat, cannot strike this round (Skin Trap [VIC]).
     pub(crate) fn bar_strike_this_round(&mut self, m: MinionId) {
         if let Some(c) = self.combat.as_mut() {
             if let Some(i) = c.side_of_minion(m) {

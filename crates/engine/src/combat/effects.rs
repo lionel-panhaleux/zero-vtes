@@ -10,21 +10,18 @@ use crate::notes::Source;
 use crate::state::{Expiry, TimedStat};
 
 impl Engine {
-    /// Effects of a combat card resolved during the combat.
     pub(crate) fn apply_combat_effect(&mut self, effect: Effect, play: &PlayCtx) {
         self.apply_combat_effect_from(effect, play, played_tags(play));
     }
 
-    /// `apply_combat_effect`, its source requiring `tags`: an ability's,
-    /// the Disciplines its card in play was played with.
+    /// Apply a combat effect from a source requiring `tags`.
     pub(crate) fn apply_combat_effect_from(
         &mut self,
         effect: Effect,
         play: &PlayCtx,
         tags: &'static [&'static str],
     ) {
-        // Strike at the True Flesh: a prevention neither an equipment's nor
-        // a strike's leaves the hardened damage.
+        // Non-equipment prevention leaves hardened damage untouched.
         let equipment = play.card != u16::MAX
             && LIBRARY[play.card as usize]
                 .types
@@ -33,8 +30,8 @@ impl Engine {
             Some(c) if effect.prevents() && !equipment => c.shelve_hardened(),
             _ => [0; 2],
         };
-        // Poker: a prevention by a source requiring the watched Discipline
-        // (rules-qa 38.4: the mode played).
+        // Track prevention from sources requiring the watched Discipline
+        // (rules-qa 38.4).
         if let Some(c) = self.combat.as_mut().filter(|_| effect.prevents()) {
             for s in &mut c.sides {
                 s.preventing_with = s
@@ -52,8 +49,6 @@ impl Engine {
         self.offer_maneuver_cancel();
     }
 
-    /// A maneuver the opposing side may cancel (Rigor Mortis [THN]): its
-    /// player asked, the maneuvering minion offered.
     pub(super) fn offer_maneuver_cancel(&mut self) {
         let Some(c) = self.combat.as_mut() else {
             return;
@@ -78,22 +73,19 @@ impl Engine {
         play: &PlayCtx,
         tags: &'static [&'static str],
     ) {
-        // From a minion out of the combat (Alejandro Aguirre).
         if let Effect::DamageEachCombatantBeforeRange(n) = effect {
             let st = &self.state;
             let c = self.combat.as_mut().expect("combat context");
             for s in &mut c.sides {
                 s.pre_range_unpreventable += n;
-                // True Faith on Alejandro: his damage aggravated (ANK
-                // 20210620).
+                // Aggravation applies to pre-range damage too (ANK 20210620).
                 s.pre_range_aggravated |= play
                     .actor
                     .is_some_and(|a| st.inflicts_aggravated_on(a, s.minion, true));
             }
             return;
         }
-        // Brother's Blood: by a minion out of the combat, on its player's
-        // combatant; landed, not prevented (the donor's blood mending it).
+        // Out-of-combat mend lowers pending without counting as prevention.
         if let Effect::MendOwnCombatant { aggravated } = effect {
             let st = &self.state;
             let c = self.combat.as_mut().expect("combat context");
@@ -115,8 +107,6 @@ impl Engine {
             }
             return;
         }
-        // Masque of Judas [AUS][OBF], Lessons in the Steel [AUS][FOR]: the
-        // opposing minion's controller's hand.
         if let Effect::OpposingControllerDiscardsAtRandomHeld(_)
         | Effect::OpposingControllerDiscardsChosen = effect
         {
@@ -158,8 +148,6 @@ impl Engine {
                 }
             }
         }
-        // Armor of Vitality [FOR]: the opposing melee weapon whose strike
-        // damage is pending on the actor, burned before the damage resolves.
         if effect == Effect::BurnOpposingMeleeWeaponIfItHit {
             let c = self.combat.as_ref().expect("combat context");
             let actor = play.actor.expect("combat card actor");
@@ -180,9 +168,8 @@ impl Engine {
             }
             return;
         }
-        // Horrid Reality: the first weapon from the top (TOM 19951212-1), the
-        // library shuffled; its requirements unmet, burned (RTR 20010711);
-        // free, contesting nothing.
+        // First weapon from top, then shuffle (TOM 19951212-1); burn if
+        // requirements unmet (RTR 20010711); enters free and uncontested.
         if let Effect::EquipFirstWeaponFound { shuffle_back } = effect {
             let actor = play.actor.expect("combat card actor");
             let seat = play.seat;
@@ -209,8 +196,7 @@ impl Engine {
             }
             return;
         }
-        // Illusions of the Kindred: "Combat ends" (Outside the Hourglass's
-        // pre-range damage still landing, ANK 20180104).
+        // Ends combat now; pending pre-range damage still lands (ANK 20180104).
         if let Effect::IllusionaryCombat { full } = effect {
             let c = self.combat.as_mut().expect("combat context");
             let actor = play.actor.expect("combat card actor");
@@ -229,8 +215,6 @@ impl Engine {
         }
         let c = self.combat.as_mut().expect("combat context");
         let actor = play.actor.expect("combat card actor");
-        // Effects of a minion out of the combat, on the target in it
-        // (Martyr's Resilience).
         match effect {
             Effect::TargetStrikeDamagePlus(n) => {
                 if let cards::Target::Minion(m) = play.target {
@@ -290,12 +274,10 @@ impl Engine {
                 }
                 return;
             }
-            // In the combat or not (an actor out of it).
             Effect::ActorBurnsBloodX => {
                 self.state.burn_blood(actor, play.x);
                 return;
             }
-            // Save Face: by a vampire out of the combat, at a combatant.
             Effect::TargetMandatoryContinuePress => {
                 let t = play.target.minion();
                 if let Some(j) = c.side_of_minion(t) {
@@ -322,20 +304,17 @@ impl Engine {
             }
             _ => {}
         }
-        // An actor out of the combat plays for its Methuselah's combatant
-        // (`Actor::OwnOutOfCombat`).
+        // Out-of-combat actors resolve onto their controller's combatant.
         let i = c
             .side_of_minion(actor)
             .or_else(|| c.side_of(play.seat))
             .expect("actor in combat");
         match effect {
             Effect::JoinAsSecond => c.sides[i].second = Some(actor),
-            // A strike card's; `resolve_ability` names a card in play as
-            // the source afterward.
+            // Strike card defaults; `resolve_ability` sets source later.
             Effect::Strike(k) => {
                 let initial = c.pair == 0;
-                // A strike card paid its toll in its cost; a weapon's or a
-                // vampire's strike pays as the pair is chosen.
+                // Strike cards paid tolls in costs; innate/weapon pay here.
                 let card = cards::lookup(play.card).is_some_and(|d| {
                     d.modes.get(play.mode as usize).is_some_and(|m| {
                         m.effects.contains(&Effect::Strike(k))
@@ -350,8 +329,6 @@ impl Engine {
                 s.toll_due = !card;
                 s.burn_ally_later = false;
                 s.torpor_at_unlock = None;
-                // A card target: the retainer a ranged strike is aimed at,
-                // or the equipment a burn-equipment strike names.
                 match (k, play.target) {
                     (
                         StrikeKind::BurnEquipment { .. }
@@ -365,7 +342,6 @@ impl Engine {
                         s.strike_weapon = Some(w);
                     }
                     (_, cards::Target::Card(r)) => s.strike_at = Some(r),
-                    // Winged Second, aimed at "as a retainer could be".
                     (_, cards::Target::Minion(m)) if second == Some(m) => {
                         s.strike_at = None;
                         s.strike_at_second = true;
@@ -384,8 +360,6 @@ impl Engine {
             Effect::FortitudeProofStrike => c.sides[i].fortitude_proof = true,
             Effect::EquipmentProofStrike => c.sides[i].equipment_proof = true,
             Effect::StrikePlusX => c.sides[i].raise_strike(play.x),
-            // At the maneuver, a maneuver committing the strike (Slam
-            // [POT], Aid from Bats); at strike declaration, the strike.
             Effect::CommittedStrike(k) if c.step == Step::DetermineRange => {
                 c.maneuver(i);
                 c.sides[i].committed_card = Some(k);
@@ -398,14 +372,12 @@ impl Engine {
                 c.sides[i].additional_only = Some(kind);
                 c.sides[i].limited_used |= limited;
             }
-            // No strike got, no limit used (owner, 2026-09-26: rules-qa
+            // Zero strikes granted uses no limit (owner 2026-09-26; rules-qa
             // 29.8).
             Effect::AdditionalStrikesX { limited } => {
                 c.sides[i].additional += play.x;
                 c.sides[i].limited_used |= limited && play.x > 0;
             }
-            // At the maneuver, a maneuver committing the weapon's strike
-            // (Lam Into [for]); at strike declaration, the strike.
             Effect::CommittedWeaponStrikePlus(n) if c.step == Step::DetermineRange => {
                 let w = play.target.card();
                 let k = cards::weapon_damage_strike(self.state.cards[w.index()].card)
@@ -415,13 +387,12 @@ impl Engine {
                 c.sides[i].committed_card = Some(k);
                 c.sides[i].committed_weapon = Some((w, n));
             }
-            // The weapon's own strike and its riders, +n damage, from that
-            // card (gone by resolution, no effect: spec §4.10.4).
+            // Uses weapon's strike and riders (spec §4.10.4 if gone later).
             Effect::WeaponStrikePlus(n) | Effect::CommittedWeaponStrikePlus(n) => {
                 self.weapon_strike_plus(actor, play.target.card(), n, true);
             }
-            // Orgy of Blood: the burned ally's recruit cost, to each
-            // vampire of the player's in play (in torpor too).
+            // Gives burned ally's cost to each controlled vampire (in torpor
+            // too).
             Effect::OrgyOfBlood => {
                 let o = c.sides[1 - i].minion;
                 let x = if self.state.minions[o.index()].kind.ally_card().is_some() {
@@ -438,8 +409,6 @@ impl Engine {
                     self.state.gain_blood(m, x);
                 }
             }
-            // Drawing Out the Beast: a frenzy card on the opposing vampire,
-            // unless immune (Tranquility Shield).
             Effect::DrawOutBeast { damage } => {
                 let o = &mut c.sides[1 - i];
                 if !o.frenzy_immune {
@@ -450,8 +419,6 @@ impl Engine {
                     o.press_damage += u8::from(damage);
                 }
             }
-            // A frenzy card on the opposing minion, unless immune (Tranquility
-            // Shield).
             Effect::OpposingRestraint { equipment } => {
                 let o = &mut c.sides[1 - i];
                 if !o.frenzy_immune {
@@ -472,7 +439,6 @@ impl Engine {
             Effect::FrenzyShield => {
                 let s = &mut c.sides[i];
                 s.frenzy_immune = true;
-                // Dam the Heart's River's frenzy lifted.
                 s.strike_card_toll = s.strike_card_toll.saturating_sub(s.strike_toll);
                 s.strike_toll = 0;
                 s.more_damage_taken = 0;
@@ -508,10 +474,8 @@ impl Engine {
                     },
                 ))
             }
-            // Pulled Fangs: not strike damage, offered to prevention before
-            // it lands, the end of the round then resumed (rules-qa 74.1);
-            // on a vampire sent to torpor this round too (74.13); one
-            // burned is no target (`Requirement::OpponentPresent`).
+            // Non-strike damage at end of round: runs prevention then resumes
+            // (rules-qa 74.1, 74.13).
             Effect::DamageOpponentNow(n) => {
                 let (from, to) = (c.sides[i].minion, c.sides[1 - i].minion);
                 let n = n.saturating_sub(self.state.damage_reduction(to, from));
@@ -524,7 +488,7 @@ impl Engine {
                     c.step = Step::Prevent(1 - i);
                 }
             }
-            // At once, where it lands: the flow may move on (an oust).
+            // Apply immediately; an oust here ends the play flow.
             Effect::OpponentToTorporOrBurned => {
                 let o = &mut c.sides[1 - i];
                 if self.state.minions[o.minion.index()].ready() {
@@ -568,7 +532,7 @@ impl Engine {
                 }
                 self.state.minions[c.sides[i].minion.index()].torpor_after_combat = true;
             }
-            // At once: the flow may move on (an oust).
+            // Apply immediately; an oust here ends the play flow.
             Effect::OpposingControllerBurnsPool(n) => {
                 let seat = self.state.minions[c.sides[1 - i].minion.index()].owner;
                 let mut loss = vec![0; self.state.seats.len()];
@@ -593,8 +557,6 @@ impl Engine {
                 c.sides[i].aim = n;
                 c.sides[i].aim_no_press = no_press;
             }
-            // The retainer named as the aim was played (Target Retainer).
-            // The opposing Winged Second, as a retainer could be.
             Effect::AimAtTargetRetainer => match play.target {
                 cards::Target::Card(r) => c.sides[i].strike_at = Some(r),
                 cards::Target::Minion(m) if c.sides[1 - i].second == Some(m) => {
@@ -608,7 +570,7 @@ impl Engine {
             Effect::InitialFirstStrikeThisRound => c.sides[i].initial_first_strike = true,
             Effect::OpposingStrengthMinusThisRound(n) => c.sides[1 - i].strength_minus_round += n,
             Effect::UnlockOpponentWithCombatEnds => c.sides[i].unlock_opponent_rider = true,
-            // Skin Trap [VIC]: "allies cannot burn blood".
+            // Allies cannot pay a blood-or-no-strike cost.
             Effect::OpposingBurnsOrNoStrikeThisRound(n) => {
                 let o = c.sides[1 - i].minion;
                 let v = &self.state.minions[o.index()];
@@ -646,8 +608,6 @@ impl Engine {
                 c.sides[i].strike_at = None;
                 c.sides[i].steal_card_on_hit = Some(play.target.card());
             }
-            // Evil Eye [mal]: the canceled strike card's minion strikes not
-            // this exchange.
             Effect::OpposingGetsNoStrike => {
                 let o = &mut c.sides[1 - i];
                 o.set_strike(None);
@@ -664,9 +624,8 @@ impl Engine {
             Effect::ResolutionDamageEachRoundIfClose(n) => c.sides[i].resolution_damage_close += n,
             Effect::OpponentEntersCombatWithTarget => {
                 c.sides[i].redirect_rider = Some(play.target.minion());
-                // Played by both: the acting Methuselah picks which
-                // resolves first, the other lost (PIB 20120225, LSJ
-                // 20011215).
+                // If both redirect, acting Methuselah picks which goes first;
+                // the other is lost (PIB 20120225, LSJ 20011215).
                 if c.sides[1 - i].redirect_rider.is_some() {
                     self.interrupts
                         .push(crate::draws::Interrupt::RedirectFirst {
@@ -695,8 +654,8 @@ impl Engine {
                 for &m in &members {
                     self.state.minions[m.index()].locked = true;
                 }
-                // [SAN]: "each of these Blood Brothers gets an optional
-                // press", the actor's banked by the mode.
+                // Other locked brothers get an optional press; the actor's
+                // comes from the mode.
                 let presses = cards::lookup(play.card).is_some_and(|d| {
                     d.modes[play.mode as usize]
                         .effects
@@ -714,15 +673,14 @@ impl Engine {
                 c.sides[i].round_strike_prevents += n;
             }
             Effect::PreventableOnlyByStrike(only) => c.sides[i].preventable_only_by = Some(only),
-            // Fractura's hand-only slot, this round only.
             Effect::AdditionalHandStrikes { n, limited } => {
                 let s = &mut c.sides[i];
                 s.additional += n;
                 s.hand_only_strikes += n;
                 s.limited_used |= limited;
             }
-            // Ashes to Ashes [for]: a diablerie it averts is unsuccessful,
-            // another Amaranth may follow (LSJ 19970224, LSJ 20011214-4).
+            // An averted diablerie is unsuccessful; another may follow
+            // (LSJ 19970224, LSJ 20011214-4).
             Effect::TorporInsteadOfBurn => {
                 let m = c.sides[i].minion;
                 let s = &mut c.sides[i];
@@ -752,8 +710,7 @@ impl Engine {
             }
             Effect::PressStepDamageEachRound(n) => c.sides[i].press_env += n,
             Effect::OpposingWeaponStrikeHarmless => c.sides[1 - i].strike_harmless = true,
-            // Burned, not discarded; replaced after combat (the card's
-            // "do not replace these cards until after combat").
+            // Discarded cards are held for replacement until after combat.
             Effect::BurnChosenFromHandX => {
                 if play.x > 0 {
                     self.interrupts
@@ -783,8 +740,6 @@ impl Engine {
             Effect::PreventOpposingStrikesThisRound | Effect::PreventStrikeDamage => {
                 let s = &mut c.sides[i];
                 s.prevent_strike(u8::MAX, true);
-                // Rolling with the Punches: the rest of the round's strikes
-                // too; Touch of Valeren: that strike only.
                 s.strikes_prevented |= effect == Effect::PreventOpposingStrikesThisRound;
             }
             Effect::PreventStrike { n, aggravated } => c.sides[i].prevent_strike(n, aggravated),
@@ -856,8 +811,8 @@ impl Engine {
                 }
             }
             Effect::OptionalPress => {
-                // "Press, or prevent with 1 optional press": in the press
-                // step the card is the press itself.
+                // In the press step the card itself acts as the press rather
+                // than banking.
                 if c.step != Step::Press {
                     c.sides[i].bank(Bank::Presses, tags);
                 }
@@ -900,8 +855,7 @@ impl Engine {
                 c.sides[1 - i].no_initial_strike_round = Some(c.round)
             }
             Effect::OpposingNoStrikeCardsThisCombat => c.sides[1 - i].no_strike_cards_combat = true,
-            // Two plays add up (no limit printed), Call the Wild Hunt's
-            // too.
+            // Multiple plays in the same round add up.
             Effect::EnvironmentalDamageThisRound(n) => {
                 add_this_round(&mut c.sides[i].environmental_round, n, c.round)
             }
@@ -913,8 +867,8 @@ impl Engine {
             Effect::HalveOpposingStrikesThisCombat => c.sides[i].halve_strikes = true,
             Effect::CombatManeuver => c.sides[i].bank(Bank::CombatManeuvers, tags),
             Effect::FrenzyImmuneThisCombat => c.sides[i].frenzy_immune = true,
-            // Frenzy on the opposing minion (ANK 20220409): not on one
-            // immune.
+            // Frenzy effects on the opponent skip frenzy-immune targets
+            // (ANK 20220409).
             Effect::OpposingTakesMoreThisCombat(n) if !c.sides[1 - i].frenzy_immune => {
                 c.sides[1 - i].more_damage_taken += n
             }
@@ -967,7 +921,6 @@ impl Engine {
                     n as i8,
                 );
             }
-            // Played at once if one can be (`ash_play_due`).
             Effect::PlayCombatFromAsh => {
                 self.state.seats[play.seat.index()].ash_combat_play = true;
                 if self.ash_play_due().is_none() {
@@ -1007,8 +960,8 @@ impl Engine {
             }
             Effect::SetStrength(n) => c.sides[i].strength_set = Some(n),
             Effect::StrengthThisCombat(n) => c.sides[i].strength_mods += n,
-            // Primal Instincts [AUS]: the strike card's whole effect undone,
-            // the card spent (RTR 20040501, LSJ 19980319); chosen again.
+            // Undo the strike card's whole effect (card stays spent) and
+            // rechoose (RTR 20040501, LSJ 19980319).
             Effect::RechooseOwnStrike => {
                 if let Some(u) = c.strike_undo[i].take() {
                     let (pre, post) = (&u.pre, u.post.unwrap_or_else(|| StrikeSnap::of(c, i)));
@@ -1109,8 +1062,8 @@ impl Engine {
                 c.next_round_range.get_or_insert(Range::Close);
             }
             Effect::NextRoundOnlyHandStrikes => c.next_round_hand_only = true,
-            // A default, not a set range: determine range still opens and
-            // a maneuver moves it (LSJ 20100709).
+            // Default, not a set range: determine range opens and maneuvers
+            // move it (LSJ 20100709).
             Effect::LongRangeDefaultThisCombat => {
                 c.long_by_default = true;
                 if !c.range_set {
@@ -1132,8 +1085,8 @@ impl Engine {
             Effect::ImmuneAggravatedThisRound => c.sides[i].immune_aggravated_round = true,
             Effect::HandMeleeFirstStrikeThisRound => c.sides[i].hand_melee_first_round = true,
             Effect::ReflectsHandDamageThisRound => c.sides[i].reflects_hand_round += 1,
-            // Tortured Confession: no other going-to-torpor card after it
-            // (LSJ 20010524); the torpor lands (LSJ 20030710).
+            // Blocks further going-to-torpor plays (LSJ 20010524); torpor
+            // still lands (LSJ 20030710).
             Effect::CombatEndsAsDamageLands => {
                 for s in &mut c.sides {
                     s.torpor_offered = true;
@@ -1161,8 +1114,6 @@ impl Engine {
                 c.psyche = true;
                 c.end_fixed = true;
             }
-            // Coordinate Attacks: the actor out of the combat takes its
-            // Methuselah's combatant's place as the combat ends.
             Effect::CoordinateAttack { maneuver, bar } => {
                 c.coordinate = Some((actor, i, maneuver, bar));
                 c.end_fixed = true;
@@ -1220,7 +1171,6 @@ impl Engine {
                         .push(id);
                 }
             }
-            // After strike resolution, its prevention as any damage's.
             Effect::GrappleDamage(n) => {
                 c.sides[i].hand_landed = false;
                 c.sides[1 - i].no_press_round = true;
@@ -1331,8 +1281,6 @@ impl Engine {
             Effect::PutOnOpponentAtRoundEndIfMore => {
                 c.sides[i].round_end_put = Some(Held::from_play(play, actor, 0));
             }
-            // Hunting the Quarry [cel]/[tha]: on the opposing minion as the
-            // combat ends, its player keeping control.
             Effect::PutOnOpposingKeepControl => {
                 let opposing = c.sides[1 - i].minion;
                 c.after_combat.push(Held::from_play(play, opposing, 0));

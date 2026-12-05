@@ -129,10 +129,8 @@ impl Namer<'_> {
             Place::Card { id, stored: true } => {
                 (Zone::Stored, Some(self.in_play(CardId(id)).copy?))
             }
-            // An ally: a minion. A card become one this step is still where
-            // the ledger had it in `at`, on its old host (Call the Great
-            // Beast) or on none (`was_card`: Trophy: Progeny): told in play
-            // there.
+            // An ally is a minion; a card becoming one this step stays at its
+            // recorded `at` (old host or none) and is told in play there.
             Place::Card { .. } if at.minion => (minion, None),
             Place::Card { .. } => (Zone::InPlay, at.on.map(|m| self.minion(m))),
             // A merged vampire's base card: on the minion it is now.

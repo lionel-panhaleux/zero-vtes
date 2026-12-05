@@ -1,14 +1,7 @@
-//! A game record read back (docs/protocol.md §11): its deal, and each
-//! decision answered as recorded — by its key (`ChoiceKey` with the
-//! engine's copies), so a record keeps reading when the engine changes the
-//! options it offers or their order; it stops where the rules changed (the
-//! engine asks a decision the game never had, or no longer offers what was
-//! chosen, or, from 2.4.0, the position differs from the one recorded:
-//! `past`) — but for the block windows an earlier engine elided
-//! (`Replay::elided`) and the Passes of a window no longer asked. `Replay`
-//! reads at the engine's level (training starts, tools); `Replayer` tells
-//! it too, as a seat seeing everything would read it (human games as
-//! data: `zvtes_py`).
+//! Record replay (docs/protocol.md §11): matches recorded `ChoiceKey`s so
+//! replays survive option reordering, stopping on rules/digest divergence;
+//! skips legacy elided/reopened windows (`Replay::elided`). `Replay` steps
+//! the engine; `Replayer` adds viewer narration and Checkpoint resync.
 
 use std::panic::{catch_unwind, AssertUnwindSafe};
 
@@ -113,10 +106,9 @@ pub struct Replay {
     /// windows offering only attempts that cannot reach the stealth: read
     /// past them (`Replay::elided`), as the record reads further so.
     elides: bool,
-    /// Played on an engine before rules-qa 82.1 (protocol 1.9.0), which
-    /// reopened the block window at the acting Methuselah after an attempt
-    /// failed short of the stealth: its recorded passes there are read past
-    /// (`Reader::next`).
+    /// Before rules-qa 82.1 (protocol 1.9.0), reopened block windows asked
+    /// the acting seat through the blocker after a short attempt; its
+    /// recorded passes there are read past (`Reader::next`).
     reopens: bool,
     /// The options its engine did not offer yet (`Then`): a window with
     /// one option besides them (elided then) takes it unread
@@ -124,16 +116,9 @@ pub struct Replay {
     then: Then,
 }
 
-/// The choices a record's engine did not offer: a withdrawal before
-/// protocol 2.13.0, a path followed before 2.14.0, a combat's window to a
-/// Methuselah outside it before 2.15.0; before 2.16.0 a wake in an action
-/// card's as-played window, Nergal's reduction at resolution, the Dual
-/// Form kept (rules-qa 96.1, 96.3, 96.4); before 2.12.0 the burn option of
-/// a master card requiring a ready Seraph (Watchtower: Four Ride Forth,
-/// fixed within 2.11.0: no record of it after the fix met the card); before
-/// 2.29.0 a wake after combat or resolution (LSJ 20091123); before 2.30.0
-/// another minion's wake in an action card's as-played window (Shadow
-/// Sentinel [OBL], Fillip; rules-qa 96.4).
+/// Choices absent in older protocols (pre-2.12..2.30): Seraph burns,
+/// withdrawals, paths, non-combatant combat polls, late wakes (LSJ
+/// 20091123), and batch-96 wakes (rules-qa 96.1, 96.3, 96.4).
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct Then {
     before_withdrawals: bool,
@@ -204,6 +189,7 @@ impl Then {
                     })
                 })
             }
+            // Target wakes in action card's as-played window (rules-qa 96.4).
             Choice::Play { card, mode, .. }
                 if self.before_target_wake
                     && req.window == zvtes::decision::WindowLabel::CardAsPlayed
@@ -370,11 +356,9 @@ impl Replay {
         e
     }
 
-    /// The Pass of a block window offering only attempts that cannot reach
-    /// the stealth, in a record from an engine that elided it (`elides`),
-    /// the lone option beside those a record's engine did not offer, or a
-    /// combat window it never asked a Methuselah outside the combat
-    /// (`then`, `unasked`): taken without reading a recorded decision.
+    /// Returns the pass/lone-option index for windows or options added
+    /// after the record's protocol (`elides`, `then`, `unasked`), without
+    /// consuming a recorded decision.
     pub fn elided(&self, e: &Engine, req: &DecisionRequest) -> Option<usize> {
         if let Some(pass) = unasked(self.then, e, req) {
             return Some(pass);
@@ -467,12 +451,9 @@ impl Reader<'_> {
         self.next
     }
 
-    /// Read past the recorded passes of a reopened block window's `round`
-    /// (the seats asked again, in order, through the blocker), a seat not
-    /// asked again (no option left but the pass) skipped; a play by one of
-    /// them keeps the round, whole again from the acting seat, past the
-    /// play and its own decisions (a record before 1.9.0 has no windows to
-    /// tell them apart): the next passes by its seats close it.
+    /// Reads past recorded passes of a reopened block `round`, skipping
+    /// seats not re-asked; if one plays, keeps `round` for passes after
+    /// the play (pre-1.9.0 records lack window tags to separate them).
     fn read_round(&mut self, round: Vec<Reasked>) {
         let mut at = 0;
         while at < round.len() {
@@ -491,10 +472,9 @@ impl Reader<'_> {
         }
     }
 
-    /// The option the record takes at the decision `req` asks (on `e`, as
-    /// it stands then): the option whose key is the recorded one (its
-    /// recorded index among several alike). `None` when the record ends;
-    /// an error when no option is it (the rules changed).
+    /// Returns the matching option index for `req` by recorded `ChoiceKey`
+    /// (falling back to recorded index among ties), `None` at EOF, or an
+    /// error on rules mismatch.
     pub fn next(&mut self, e: &Engine, req: &DecisionRequest) -> Option<Result<usize, String>> {
         self.next_step(e, req).map(|r| r.map(|p| p.option))
     }
@@ -517,13 +497,9 @@ impl Reader<'_> {
                 }),
             );
         }
-        // Before rules-qa 82.1, an attempt failed short of the stealth
-        // reopened the block window at the acting Methuselah, the seats
-        // through the blocker asked again (the blocker's pass its decline):
-        // their recorded passes there, right after it, are read past. A
-        // play there is read (the engine asks its seat, the window going
-        // on), and gave the impulse back to the acting Methuselah (1.2):
-        // the reopened window closed only on the round of passes after it.
+        // Pre-rules-qa 82.1 reopened block windows at the acting seat after
+        // short attempts; plays there returned impulse (1.2), so recorded
+        // passes after them are consumed in `round`.
         if let Some(round) = self.round.take() {
             self.read_round(round);
         }
@@ -539,12 +515,9 @@ impl Reader<'_> {
             self.read_round(round);
         }
         self.declines = notes.len();
-        // A Pass recorded by a seat this engine elided in that window since
-        // the last decision is read past (a second Wall of Filth, refused
-        // by rules-qa 99.1, the seat left a lone Pass): as sure as the
-        // digest of the decision after it (`past`). Never the seat now
-        // asked: its Pass there may be this decision, the record's engine
-        // having elided it too.
+        // Consume recorded Passes in windows this engine now elides (e.g.,
+        // single-pass options refused by rules-qa 99.1), excluding `req.seat`
+        // whose Pass may be this very decision.
         let elided = e.elided_passes.as_deref().unwrap_or_default();
         for &(seat, window) in &elided[self.elided..] {
             let window = crate::ids::window(window);
@@ -558,10 +531,8 @@ impl Reader<'_> {
             }
         }
         self.elided = elided.len();
-        // Before rules-qa 88.5, Anarch Revolt's burn was ordered among the
-        // unlock-phase riders: a rider's order recorded there that the
-        // engine no longer asks (the Revolt not offered, a lone rider
-        // elided) is read past.
+        // Before rules-qa 88.5, an unlock burn was ordered among riders; read
+        // past any recorded rider ordering no longer offered.
         while let Some(d) = self.replay.decisions.get(self.next) {
             if d.choice.kind != zvtes_api::ids::OptionKind::ResolveRider || offered(e, req, d) {
                 break;
@@ -631,10 +602,9 @@ impl Reader<'_> {
         }
     }
 
-    /// The deferred pass of the seat `req` asks in its window, if it is
-    /// the next; any other decision drops them all: a play gave the
-    /// impulse back to the acting Methuselah, voiding the passes before it
-    /// in the game recorded too.
+    /// Returns the next deferred pass matching `req`'s seat and window;
+    /// any other decision clears the rest (a play returned impulse,
+    /// voiding earlier recorded passes too).
     fn deferred_pass(&mut self, req: &DecisionRequest) -> Option<usize> {
         let &k = self.deferred.first()?;
         let d = &self.replay.decisions[k];
@@ -648,15 +618,9 @@ impl Reader<'_> {
         }
     }
 
-    /// Before rules-qa 64.12's correction (2026-11-13), an undirected
-    /// action's impulse went clockwise from the acting Methuselah, the
-    /// predator last; it now goes to the prey, then the predator (rulebook
-    /// "Sequencing"). The seat asked now, its recorded decision after the
-    /// passes of seats the old order asked first and the new asks after
-    /// it, all in this window: that decision is read now, those passes
-    /// deferred to their seats' turns (a record before 2.4.0 holds no
-    /// windows: its seats alone tell). Passes change no position: the
-    /// digests still hold.
+    /// Before rules-qa 64.12 (2026-11-13), undirected actions went
+    /// clockwise instead of prey-first (rulebook "Sequencing"); defers
+    /// earlier-asked seats' non-mutating passes until their turn.
     fn reordered(&mut self, e: &Engine, req: &DecisionRequest) {
         let Some(a) = e.action() else {
             return;
@@ -692,23 +656,17 @@ impl Reader<'_> {
     }
 }
 
-/// Recorded window `recorded` matches current engine window `now`: before
-/// `ActionState::AfterCombat` collapsed into `ActionState::AfterResolution`
-/// (ANK 20250716), records wrote `ActionAfterCombat` for decisions that now
-/// land in `ActionAfterResolution`.
+/// Matches recorded window against current window: pre-ANK 20250716
+/// records wrote `ActionAfterCombat` for decisions now in
+/// `ActionAfterResolution`.
 fn window_matches(recorded: Window, now: Window) -> bool {
     recorded == now
         || (recorded == Window::ActionAfterCombat && now == Window::ActionAfterResolution)
 }
 
-/// How many of the record's decisions `rest` (the next first) are read
-/// past at the decision `req` asks (on `e`, as it stands then): the Passes
-/// of a window the engine no longer asks, the decision after them the one
-/// asked, in its window and on its position. An error when the next was
-/// taken in another window (one newly asked: a rules change) or on another
-/// position (a rules change moving hidden state with no decision: the game
-/// read is no longer the game played). A record before 2.4.0 holds neither
-/// and is read as before.
+/// Skips recorded passes from windows no longer asked and verifies
+/// seat, window, and position digest match `req` (pre-2.4.0 records
+/// omit window and digest).
 pub(crate) fn past(e: &Engine, req: &DecisionRequest, rest: &[Recorded]) -> Result<usize, String> {
     let Some(d) = rest.first() else {
         return Ok(0);
@@ -745,10 +703,8 @@ pub(crate) fn past(e: &Engine, req: &DecisionRequest, rest: &[Recorded]) -> Resu
     }
 }
 
-/// The option `d` takes at the decision `req` asks (on `e`, as it stands
-/// then): the option whose key is the recorded one (its recorded index
-/// among several alike); an error when no option is it (the rules
-/// changed).
+/// Resolves `d` to an option index in `req` by `ChoiceKey` (breaking
+/// ties by recorded index), or errors if the rules no longer offer it.
 pub(crate) fn recorded_option(
     e: &Engine,
     req: &DecisionRequest,
@@ -1071,9 +1027,8 @@ impl Replayer {
         let shown = loop {
             let shown = match self.session.advance() {
                 Next::Over => {
-                    // The game over before a rider's order recorded last
-                    // (rules-qa 88.5: the Revolt's burn ousting at the
-                    // pass): read past it.
+                    // Game ended before a final rider order (rules-qa 88.5:
+                    // unlock burn ousting on pass): read past it.
                     let rest = self.replay.decisions.get(self.next..).unwrap_or_default();
                     if rest
                         .iter()
@@ -1182,9 +1137,9 @@ impl Replayer {
     }
 }
 
-/// The Pass of a combat's ordered window asked of a Methuselah outside the
-/// combat, in a record from before such windows were (`Then`): its
-/// interrupts and Martyr's Resilience's poll were asked then.
+/// Pass for a combat ordered window asked of a non-combatant in
+/// pre-2.15.0 records (only interrupts and damage-prevention polls were
+/// asked then).
 fn unasked(then: Then, e: &Engine, req: &DecisionRequest) -> Option<usize> {
     use zvtes::decision::WindowLabel as W;
     let ordered = matches!(

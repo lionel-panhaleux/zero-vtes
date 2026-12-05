@@ -1,77 +1,58 @@
-//! Where each effect is interpreted: an exhaustive classification of
-//! `Effect` (a new variant does not compile until classified), the
-//! interpreters dispatching on it, checked over every definition by the
-//! tests below.
+//! Where each effect is interpreted: an exhaustive classification of `Effect`
+//! (a new variant does not compile until classified), the interpreters
+//! dispatching on it, checked over every definition by the tests below.
 
 use super::Effect;
 
 /// The interpreter resolving an effect.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Family {
-    /// A card played resolving (its action successful, entering play):
-    /// `Engine::apply_card_effect`'s own.
+    /// `Engine::apply_card_effect` (resolving played card).
     Play,
-    /// Resolved the same from a play and from an in-play ability:
-    /// `Engine::apply_shared_effect`.
+    /// `Engine::apply_shared_effect` (both play and in-play ability).
     Shared,
-    /// An in-play ability used, its costs included:
-    /// `Engine::resolve_ability`'s own.
+    /// `Engine::resolve_ability` (in-play ability and costs).
     Ability,
-    /// The action underway: `Engine::apply_action_effect`.
     Action,
-    /// The combat underway: `Engine::apply_combat_effect`.
     Combat,
-    /// The referendum underway: `Engine::apply_vote_effect`.
     Vote,
-    /// Resolved by the action's success (`Engine::succeed`): an action
-    /// card's, a granted action's, a successful bleed's.
+    /// `Engine::succeed` (action card, granted action, or successful bleed).
     Success,
-    /// Resolved as an ally or a retainer enters play
-    /// (`Engine::apply_entry_effects`).
+    /// `Engine::apply_entry_effects` (ally or retainer entering play).
     Entry,
-    /// Resolved by the loop firing its hook only (a rider's).
+    /// Fired only by its hook's rider loop.
     Rider,
-    /// Read by name where the card or the ability is offered, declared or
-    /// played, or by the event it waits for: the interpreters pass it.
+    /// Read directly at offer/declare/play/event; interpreters pass it.
     Marker,
 }
 
 /// The minion an unlocking effect reaches (`Effect::unlocks`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Unlocks {
-    /// The minion using it (a printed one's own, a card's player).
     Actor,
-    /// Its target minion.
     Target,
-    /// The minion its card is on, or the ally its card is.
     Host,
-    /// The acting minion.
     Acting,
-    /// The blocking minion.
     Blocker,
-    /// The minions its terms chose.
     Picks,
-    /// The actor and the minions its terms chose (Blessing of the Name).
     ActorAndPicks,
 }
 
-/// How a granted action's success resolves an effect of its ability
-/// (`Effect::granted`).
+/// How a granted action's success resolves an effect (`Effect::granted`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Granted {
-    /// Read as the action is declared or paid: passed as it resolves.
+    /// Read at declaration or payment; passed on resolution.
     Passed,
-    /// The resolver's own arm (`succeed`'s `ActionKind::Ability`).
+    /// `succeed`'s `ActionKind::Ability` arm.
     Own,
-    /// `Engine::apply_card_effect`'s arm, as a card played resolves it.
+    /// `Engine::apply_card_effect`.
     Play,
     /// `Engine::apply_shared_effect`.
     Shared,
 }
 
 impl Effect {
-    /// Does this effect act on the play's target minion (its effects a
-    /// minion immune to the card escapes: Resilient Mind)?
+    /// True if this effect acts on the target minion (skipped if immune).
     pub fn acts_on_target(self) -> bool {
         matches!(
             self,
@@ -110,28 +91,22 @@ impl Effect {
         )
     }
 
-    /// The interpreter resolving this effect.
     pub fn family(self) -> Family {
         self.class().0
     }
 
-    /// Does this effect prevent damage? The one prevention class: read it,
-    /// never list preventions by hand.
+    /// The one prevention classifier: read this instead of listing effects.
     pub fn prevents(self) -> bool {
         self.class().1
     }
 
-    /// The minion this effect unlocks, wakes or lets block as if unlocked,
-    /// if any (Burden the Mind's toll, `Engine::unlock_toll`): the one
-    /// class, read it.
+    /// Minion unlocked, woken, or allowed to block as unlocked (`unlock_toll`).
     pub fn unlocks(self) -> Option<Unlocks> {
         self.class().2
     }
 
-    /// Does this effect take control of its target minion? The one list
-    /// (React with Conviction's `PlayedTakesControlOfActor`; the target
-    /// masks of `GameState::controls_vampire_copy`): a new control-taking
-    /// effect joins it.
+    /// True if this effect takes control of its target minion (single source
+    /// for `controls_vampire_copy` masks and control-taking checks).
     pub fn takes_control(self) -> bool {
         matches!(
             self,
@@ -146,10 +121,9 @@ impl Effect {
         )
     }
 
-    /// Does this effect move its target card in play to its chooser's
-    /// control by choice? A unique copy its chooser already controls is no
-    /// target (rulebook "Contested Cards": never by choice; advanced rules
-    /// §1.13.1).
+    /// Moves a target card in play to its chooser's control by choice; unique
+    /// duplicates already controlled are illegal (advanced rules §1.13.1;
+    /// rulebook "Contested Cards").
     pub fn takes_card(self) -> bool {
         matches!(
             self,
@@ -160,9 +134,8 @@ impl Effect {
         )
     }
 
-    /// How a granted action (`ActionKind::Ability`) resolves this effect of
-    /// its ability as it succeeds (`Engine::succeed` dispatches on it):
-    /// `None`, it cannot sit there.
+    /// How `ActionKind::Ability` resolves this effect in `Engine::succeed`
+    /// (`None` if disallowed in a granted action).
     pub fn granted(self) -> Option<Granted> {
         use Effect as E;
         Some(match self {
@@ -280,8 +253,8 @@ impl Effect {
         })
     }
 
-    /// The family, whether it prevents and what it unlocks, classified
-    /// together so a new effect is classified where it is routed.
+    /// The family, whether it prevents and what it unlocks, classified together
+    /// so a new effect is classified where it is routed.
     fn class(self) -> (Family, bool, Option<Unlocks>) {
         use Effect as E;
         match self {
@@ -1475,9 +1448,8 @@ impl Effect {
             | E::MoveToYoungerLockedUnlessUnlockPaid
             | E::BurnHostUnlessUnlockPaid
             | E::HeldVampireToReadyAtCapacity => (Family::Rider, false, None),
-            // Read where the action is declared or offered: its kind, its
-            // cost, its stealth, its bleed (`declare_action`, `stealth`,
-            // `bleed_amount`).
+            // Read at declaration/offer (`declare_action`,
+            // `stealth`, `bleed_amount`).
             E::HuntAction
             | E::RescueAction
             | E::StealthForTitled(..)
@@ -1505,8 +1477,7 @@ impl Effect {
             | E::ChosenControllerVotesPerRedList(..)
             | E::ReturnsHostCardToHand
             | E::EquipOntoTarget => (Family::Marker, false, None),
-            // Read as the card is played: what cancels it, what it cancels,
-            // where it is played from (`as_played_request`, `resolve_play`,
+            // Read at play (`as_played_request`, `resolve_play`,
             // `cancel_shield`, `virtual_hand`).
             E::CancelPlayed { .. }
             | E::RevealTopForCopy { .. }
@@ -1543,15 +1514,13 @@ impl Effect {
             | E::StrikePlusSourceCounters
             | E::CounterAtRoundEndIfHit
             | E::MayBurnInsteadOfOwnLocation => (Family::Marker, false, None),
-            // Read by the referendum Charming Lobby calls (`start_referendum`,
-            // the tally).
+            // Read by `start_referendum` and the tally.
             E::NextReferendumPassesForAll | E::ActingVotesInReferendum(..) => {
                 (Family::Marker, false, None)
             }
             // Read by `give_card_control`, `about_to_leave_ready`,
-            // `start_influence`, `influence_apply`, the diablerie (Regent),
-            // `card_controller` (Melange [AUS]), `settle_servitors`, and
-            // `burn_minion` (a granted burn's success).
+            // `start_influence`, `influence_apply`, diablerie,
+            // `card_controller`, `settle_servitors`, and `burn_minion`.
             E::PoolWhenHostLeaves(..)
             | E::BurnAtInfluencePerPreyReady
             | E::HostOutBloodToOlderUncontrolled
@@ -1575,9 +1544,8 @@ impl Effect {
             | E::BloodHuntVotesForDiablerist(..)
             | E::BloodHuntVotesForAnarchs(..)
             | E::BloodHuntFavorOnlyClans(..) => (Family::Marker, false, None),
-            // Read as the combat begins (Abuse of Power, Pillars Fall), as the
-            // action is declared (Fiendish Tongue), as the bleed lands
-            // (Enthrall), by `frenzy_on`, and as the action succeeds.
+            // Read at combat start, action declaration, bleed landing,
+            // `frenzy_on`, and action success.
             E::CryptForBloodIfBleedSuccessful(..)
             | E::SectInterceptThisAction(..)
             | E::OpposingBurnsPoolIfOneReadyAfterCombat(..)
@@ -1603,8 +1571,8 @@ impl Effect {
             | E::ClanSectChosenForContract { .. }
             | E::BurnEdgeIfBlocked
             | E::TrophyCap(..) => (Family::Marker, false, None),
-            // Read when the strike resolves (`resolve_strikes`), with
-            // `PutOnActorNow` (Inner Essence).
+            // Read when the strike resolves
+            // (`resolve_strikes`), with `PutOnActorNow`.
             E::AggravatedAgainstClan(..)
             | E::ImbuedStrikesPlusX
             | E::SparedByCleave
@@ -1625,7 +1593,7 @@ impl Effect {
             | E::MaySecondCopyFromHandOrAsh
             | E::BurnIfAllPreventedByCardsRequiring(..)
             | E::OnActingIfBlocked => (Family::Marker, false, None),
-            // Done as the ability's terms were chosen (`ability_ash_apply`,
+            // Done as terms are chosen (`ability_ash_apply`,
             // `ability_discards_done`).
             E::AshCardToLibraryBottom
             | E::StorePickedFromHand
@@ -1694,8 +1662,8 @@ impl Effect {
             E::HostControllerBurnsLibraryTop(..) | E::HostControllerBurnsPool(..) => {
                 (Family::Rider, false, None)
             }
-            // Read by the influence-phase dues and the uncontrolled region's
-            // moves.
+            // Read by the influence-phase dues
+            // and the uncontrolled region's moves.
             E::BurnAtInfluence | E::BurnsLeavingUncontrolled => (Family::Marker, false, None),
             E::UnlockActing => (Family::Shared, false, Some(Unlocks::Acting)),
             E::UnlockActor

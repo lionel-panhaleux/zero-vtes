@@ -26,8 +26,6 @@ mod options;
 mod replace;
 mod riders;
 
-/// The once-per-phase key of an in-play ability: the copy, or the copy and
-/// mode under `Limit::PerPhaseEach`.
 fn phase_key(source: AbilitySource, ability: u8, limit: Option<Limit>) -> (AbilitySource, u8) {
     match limit {
         Some(Limit::PerPhaseEach) => (source, ability),
@@ -35,34 +33,22 @@ fn phase_key(source: AbilitySource, ability: u8, limit: Option<Limit>) -> (Abili
     }
 }
 
-/// Who uses an in-play ability (`Engine::ability_user`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct AbilityUser {
-    /// The Methuselah using it: its terms are theirs to choose, its
-    /// effects theirs.
     pub seat: SeatId,
-    /// The minion its host predicates read and its host costs are paid
-    /// by: the card's bearer, the vampire whose text it is, the vampire
-    /// using a card it is not on.
+    /// Minion read by host predicates and paying host costs (bearer or user).
     pub host: Option<MinionId>,
-    /// The minion its play predicates read as the actor, and its combat
-    /// effects apply to: the host, the minion declaring a granted action,
-    /// or the user's minion in combat for an ability used from out of the
-    /// combat (Opikun).
+    /// Minion read as actor (host, granted-action actor, or combat minion).
     pub actor: Option<MinionId>,
 }
 
-/// The ash heap a Spiritual Guidance or Reality Mirror played now would
-/// open (`Engine::ash_play_offered`).
+/// Whose ash heap an ash-play card played now opens.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum AshProbe {
-    /// The player's own (Spiritual Guidance).
     Own,
-    /// The opposing minion's controller's (Reality Mirror).
     Mirror(SeatId),
 }
 
-/// A record of ability uses a per-copy limit counts in.
 #[derive(Clone, Copy, Debug)]
 enum Ledger {
     Combat,
@@ -74,9 +60,7 @@ enum Ledger {
     Game,
 }
 
-/// Where `limit` counts the uses of `ability` of `source`: the ledger, the
-/// key, the uses allowed (`None`: unlimited, or once per phase through
-/// `phase_uses`).
+/// Ledger, key, and uses (`None`: unlimited or per-phase in `phase_uses`).
 fn limit_slot(
     limit: Option<Limit>,
     source: AbilitySource,
@@ -90,13 +74,9 @@ fn limit_slot(
         Limit::PerRound => (Ledger::Round, used, 1),
         Limit::PerRoundCard => (Ledger::Round, source.use_key(0), 1),
         Limit::PerExchange => (Ledger::Exchange, used, 1),
-        // Per copy per action (Haqim's Law: Retribution, ANK 20221102-2);
-        // once each action or referendum for this ability, whoever uses it
-        // ("after …", "during …": rules-qa 16.1, 58.7 — Forward Momentum,
-        // Alamut).
+        // Per copy per action (ANK 20221102-2); once each action or referendum
+        // for this ability, whoever uses it (rules-qa 16.1, 58.7).
         Limit::PerAction => (Ledger::Action, source.action_key(ability), 1),
-        // One use each action for the card, whoever the actor (Camarilla
-        // Conclave).
         Limit::PerActionCard => (Ledger::Action, source.action_key(0), 1),
         Limit::PerReferendum => (Ledger::Referendum, used, 1),
         Limit::PerReferendumCard => (Ledger::Referendum, source.action_key(0), 1),
@@ -120,7 +100,6 @@ fn limit_slot(
     })
 }
 
-/// The minion playing `ctx`, a political action card (Johannes Castelein).
 fn political_caller(ctx: &PlayCtx) -> Option<MinionId> {
     LIBRARY
         .get(ctx.card as usize)
@@ -128,8 +107,6 @@ fn political_caller(ctx: &PlayCtx) -> Option<MinionId> {
         .and(ctx.actor)
 }
 
-/// The blood the played mode itself takes off its card's cost (Hay Ride
-/// [SAN]: "this card costs 1 fewer blood").
 pub(crate) fn mode_blood_off(ctx: &PlayCtx) -> u8 {
     cards::lookup(ctx.card)
         .and_then(|d| d.modes.get(ctx.mode as usize))
@@ -144,13 +121,10 @@ pub(crate) fn mode_blood_off(ctx: &PlayCtx) -> u8 {
         })
 }
 
-/// The minion an equipment from hand goes to: the card's actor, or the
-/// minion a master targets (Angel of Berlin).
 fn equip_bearer(ctx: &PlayCtx) -> MinionId {
     ctx.actor.unwrap_or_else(|| ctx.target.minion())
 }
 
-/// The action an ability grants, if it does (`Effect::DeclareAction`).
 fn declared_kind(ability: &cards::ModeDef) -> Option<ActionKind> {
     ability.effects.iter().find_map(|e| match e {
         Effect::DeclareAction(k) => Some(*k),
@@ -158,49 +132,35 @@ fn declared_kind(ability: &cards::ModeDef) -> Option<ActionKind> {
     })
 }
 
-/// How a card put in play as it resolves (`Engine::place_now`) gets its
-/// mode's layers.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ModeLayers {
-    /// From the mode's own `Effect::Layer`s, which follow the placement in
-    /// the effects the play resolves (every definition: none comes first).
+    /// Mode `Effect::Layer`s follow placement in the play's effect loop.
     FromEffects,
-    /// All at once with the placement: no effect loop runs the mode's
-    /// layers (a referendum's card, Pillars Fall after combat).
+    /// Pushed with placement when no effect loop runs them.
     Push,
 }
 
-/// Who resolves a shared effect (`Engine::apply_shared_effect`): a card
-/// played, with the card it put in play if any, or an in-play ability.
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum By {
     Play(Option<CardId>),
     Ability(AbilitySource),
 }
 
-/// Where a hook fires (`Engine::fired_riders`).
 pub(crate) struct HookAt<'a> {
-    /// The seat a rider's scope is read against: the active Methuselah at a
-    /// phase hook, the event's seat at an "own" one; `None` where the scope
-    /// does not restrict.
+    /// Seat checked against rider scope (`None` = unscoped).
     pub seat: Option<SeatId>,
-    /// At a `Hook::reads_action` hook, the seat and minion its riders'
-    /// requirements are read for.
+    /// Acting seat and minion at a `Hook::reads_action` hook.
     pub acting: Option<(SeatId, MinionId)>,
-    /// The cards the hook fires on (the host's, the cards a minion played
-    /// …).
     pub on: &'a dyn Fn(&CardInPlay) -> bool,
 }
 
 impl HookAt<'static> {
-    /// Every card in play's riders, unscoped.
     pub(crate) const ANY: HookAt<'static> = HookAt {
         seat: None,
         acting: None,
         on: &|_| true,
     };
 
-    /// The riders of `seat`'s cards in play (scoped to that seat).
     pub(crate) fn of(seat: SeatId) -> HookAt<'static> {
         HookAt {
             seat: Some(seat),
@@ -210,7 +170,6 @@ impl HookAt<'static> {
 }
 
 impl<'a> HookAt<'a> {
-    /// The riders of the cards `on` names, unscoped.
     pub(crate) fn on(on: &'a dyn Fn(&CardInPlay) -> bool) -> HookAt<'a> {
         HookAt {
             seat: None,
@@ -220,20 +179,17 @@ impl<'a> HookAt<'a> {
     }
 }
 
-/// A card play between announcement and resolution: its as-played window is
-/// open (other Methuselahs may cancel it), possibly beneath a nested cancel.
+/// Card play in its as-played window, possibly under a nested cancel.
 #[derive(Clone, Debug)]
 pub(crate) struct PendingPlay {
     pub ctx: PlayCtx,
     pub window: OrderedWindow,
     pub canceled: bool,
-    /// Canceled "(cost is still paid)" (Meditative Grove): its cost is
-    /// paid as it is settled.
+    /// Canceled "(cost is still paid)"; cost is paid when settled.
     pub cost_paid: bool,
 }
 
-/// A frenzy card choosing minions (Bloodlust): played on its picks, not
-/// its actor (rules-qa 28.11).
+/// Frenzy card choosing minions: played on picks, not actor (rules-qa 28.11).
 fn frenzy_on_picks(card: u16, mode: u8) -> bool {
     LIBRARY[card as usize].labels.contains(&Label::Frenzy)
         && cards::lookup(card).is_some_and(|d| {
@@ -244,8 +200,8 @@ fn frenzy_on_picks(card: u16, mode: u8) -> bool {
         })
 }
 
-/// An action modifier or a reaction: a minion plays the same one once in
-/// an action (rulebook "Action Modifier", "Reaction").
+/// Action modifier or reaction: usable once per action by a minion
+/// (rulebook "Action Modifier", "Reaction").
 fn once_per_action(card: u16) -> bool {
     LIBRARY[card as usize]
         .types
@@ -253,7 +209,6 @@ fn once_per_action(card: u16) -> bool {
         .any(|t| matches!(t, CardType::ActionModifier | CardType::Reaction))
 }
 
-/// Use ability `ai` of card `id` in play.
 fn use_card(id: CardId, ai: usize, actor: Option<MinionId>, target: Target) -> Choice {
     Choice::UseAbility {
         source: AbilitySource::Card(id),
@@ -263,8 +218,7 @@ fn use_card(id: CardId, ai: usize, actor: Option<MinionId>, target: Target) -> C
     }
 }
 
-/// A card playing another from hand (Piper, Contraband, Blood of the Cobra
-/// [QUI]): the reductions and payers are the named card's.
+/// Card playing another from hand: reductions and payers are the named card's.
 fn names_another(mode: &cards::ModeDef) -> bool {
     mode.effects.iter().any(|e| {
         matches!(
@@ -274,9 +228,8 @@ fn names_another(mode: &cards::ModeDef) -> bool {
     })
 }
 
-/// Charisma's discount for `m` playing `mode`: a mode declaring a recruit
-/// ally action only, not a recruit outside an action (LSJ 20090115-1). The
-/// mode of the card played, never of a card it names (Piper's ally).
+/// Recruit discount for `m` on a declared recruit action only
+/// (LSJ 20090115-1), on the played mode, never a named card.
 fn recruit_off(
     st: &crate::state::GameState,
     (card, mi): (u16, u8),
@@ -293,7 +246,6 @@ fn recruit_off(
     }
 }
 
-/// The play's reduction of the card it names (`Effect::NamedCardOff`).
 fn named_card_off(ctx: &PlayCtx, pool: &mut i32, blood: &mut u8) {
     let off = cards::lookup(ctx.card)
         .into_iter()
@@ -311,8 +263,6 @@ fn named_card_off(ctx: &PlayCtx, pool: &mut i32, blood: &mut u8) {
     }
 }
 
-/// A reduction "by n blood or pool": off the cost's pool if it has any,
-/// else off its blood.
 pub(crate) fn reduce(pool: &mut i32, blood: &mut u8, n: u8) {
     if *pool > 0 {
         *pool = (*pool - n as i32).max(0);
@@ -321,9 +271,7 @@ pub(crate) fn reduce(pool: &mut i32, blood: &mut u8, n: u8) {
     }
 }
 
-/// Is a cost of `(pool, blood)`, reduced (`Engine::reduced`), payable out
-/// of `have`? A pool cost paid down to 0 counts; with `pool_may_oust`, any
-/// pool cost does.
+/// Whether `(pool, blood)` is payable; `pool_may_oust` allows ousting.
 fn payable(cost: (i32, u8), have: (i32, u8), pool_may_oust: bool) -> bool {
     let (pool, blood) = cost;
     if pool > 0 {
@@ -333,8 +281,6 @@ fn payable(cost: (i32, u8), have: (i32, u8), pool_may_oust: bool) -> bool {
     }
 }
 
-/// The tags a card is played with in definition mode `mode` (its library
-/// mode's: the Disciplines used, card-type markers of a combo card).
 pub(crate) fn played_disciplines(card: u16, mode: u8) -> &'static [&'static str] {
     LIBRARY[card as usize]
         .modes
@@ -342,37 +288,33 @@ pub(crate) fn played_disciplines(card: u16, mode: u8) -> &'static [&'static str]
         .map_or(&[], |m| m.tags)
 }
 
-/// What follows the cost reductions announced for a card.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CostThen {
-    /// The card's terms, then its as-played window.
     Terms,
-    /// Its as-played window: the reductions were asked after the card's
-    /// terms named the card they are for (Piper's ally, Contraband's
-    /// equipment).
+    /// Reductions ran after terms named the card they apply to.
     AsPlayed,
-    /// The equipment a library search found is paid and equipped (Magic of
-    /// the Smith, Michael Harris: offered once it is chosen, rules-qa 38.5).
+    /// Found equipment is paid and equipped once chosen (rules-qa 38.5).
     EquipFound,
-    /// The ally a search found is paid and put in play, or recruited
-    /// (Antonio d'Erlette: reductions apply, LSJ 20090920-2).
-    AllyFound { recruit: bool, from_hand: bool },
-    /// The retainer a search found is paid and employed, `off` less, with
-    /// `extra_life` (Muricia's Call, Children of Stone).
-    RetainerFound { extra_life: u8, off: u8 },
-    /// One of Zhenga's additional hires is paid and hired, the hires asked
-    /// on (`left`, `hired` so far).
-    ExtraHire { left: u8, hired: u8 },
-    /// The equipment a free search found is equipped, no cost (Lambach's
-    /// Eye of Hazimel): reached through its version only.
+    /// Found ally paid/placed/recruited; reductions apply (LSJ 20090920-2).
+    AllyFound {
+        recruit: bool,
+        from_hand: bool,
+    },
+    RetainerFound {
+        extra_life: u8,
+        off: u8,
+    },
+    ExtraHire {
+        left: u8,
+        hired: u8,
+    },
+    /// Reached through its version only.
     EquipFree,
-    /// The retainer Patrizia Giovanni names keeps its version for her
-    /// action's resolution: reached through its version only.
+    /// Keeps its version for action resolution; reached via version only.
     AshNamed,
 }
 
-/// The modes of `versions` (a bit a mode) a version choice offers: the
-/// first definition mode of each printed one (`CardDef::lines`).
+/// First definition mode per printed mode in `versions`.
 pub(crate) fn version_modes(card: u16, versions: u16) -> Vec<u8> {
     let mut seen = Vec::new();
     let mut out = Vec::new();
@@ -386,7 +328,6 @@ pub(crate) fn version_modes(card: u16, versions: u16) -> Vec<u8> {
     out
 }
 
-/// The strike a card's `mode` makes, if any (Imprison's toll reads it).
 fn mode_strike(card: u16, mode: u8) -> Option<cards::StrikeKind> {
     cards::lookup(card).and_then(|d| {
         d.modes[mode as usize].effects.iter().find_map(|e| match e {
@@ -396,9 +337,8 @@ fn mode_strike(card: u16, mode: u8) -> Option<cards::StrikeKind> {
     })
 }
 
-/// `o` plays from the hand, by `actor`, a strike card mode whose strikes
-/// are all non-ranged and that requires `d` (Blood of the Cobra [QUI];
-/// rules-digest D29).
+/// Hand strike mode by `actor` with all non-ranged strikes using `d`
+/// (rules-digest D29).
 pub(crate) fn strike_as_ranged(
     hand: &[(u16, Option<CardId>)],
     o: &Choice,
@@ -437,9 +377,6 @@ pub(crate) fn strike_as_ranged(
             .any(|t| t.eq_ignore_ascii_case(d))
 }
 
-/// A strike card, as played in `mode`: a strike — a dodge included — played
-/// at strike declaration or at the maneuver (Slam), or a card using a melee
-/// weapon's strike (Anticipation [aus]).
 pub(crate) fn is_strike_mode(card: u16, mode: u8) -> bool {
     cards::lookup(card).is_some_and(|d| {
         d.modes[mode as usize].effects.iter().any(|e| {
@@ -451,7 +388,6 @@ pub(crate) fn is_strike_mode(card: u16, mode: u8) -> bool {
     })
 }
 
-/// Chain of Command's vampires beyond X ([DOM]'s X+1).
 fn command_more(ctx: &PlayCtx) -> u8 {
     cards::lookup(ctx.card).expect("definition").modes[ctx.mode as usize]
         .effects
@@ -463,8 +399,7 @@ fn command_more(ctx: &PlayCtx) -> u8 {
         .expect("a command mode")
 }
 
-/// The marker effects of the card in play `id`, in the mode it was played
-/// in (Persistent Echo's [mel]); a mode-less placement reads its first.
+/// Mode effects of card `id` in play (mode-less placements read mode 0).
 fn store_markers(st: &crate::state::GameState, id: CardId) -> &'static [Effect] {
     let c = &st.cards[id.index()];
     cards::lookup(c.card).map_or(&[][..], |d| {
@@ -472,8 +407,6 @@ fn store_markers(st: &crate::state::GameState, id: CardId) -> &'static [Effect] 
     })
 }
 
-/// The Discipline the card in play `id` lends to the vampires playing its
-/// stored card, and whether at superior (Persistent Echo).
 fn store_lend(st: &crate::state::GameState, id: CardId) -> Option<(&'static str, bool)> {
     store_markers(st, id).iter().find_map(|e| match *e {
         Effect::VampiresPlayStoredAsIf {
@@ -488,7 +421,7 @@ fn store_lend(st: &crate::state::GameState, id: CardId) -> Option<(&'static str,
     })
 }
 
-/// The store `id`'s cards are used free, no play counted (Inscription).
+/// Cards stored here are used free without counting as a play.
 fn store_used_free(st: &crate::state::GameState, id: CardId) -> bool {
     !crate::state::virtual_source(id)
         && store_markers(st, id)
@@ -496,7 +429,6 @@ fn store_used_free(st: &crate::state::GameState, id: CardId) -> bool {
             .any(|e| matches!(e, Effect::BearerUsesStoredAsIf { .. }))
 }
 
-/// The blood an action's printed cost takes (`Effect::PayBlood`).
 fn action_blood(effects: &[Effect]) -> u8 {
     effects
         .iter()

@@ -257,6 +257,11 @@ variant exhaustively.
   in hand-written engine code (`crates/env`'s included) outside the
   definitions; each exception in `CARD_NAMES_ALLOWED` carries its reason,
   a stale one fails.
+- `core_comments_are_parsimonious` (`tests/lint.rs`): enforces §5 across
+  hand-written `crates/engine/src` (outside `cards/defs/` and
+  `cards/vampires/`) and `crates/host/src` (at most 3-line `//`/`///`
+  blocks, 4-line `//!` headers, no multi-word card names or `[DIS]` card
+  tags outside explicit rules-term exceptions, and comment-ratio ceilings).
 - `pool_and_blood_go_down_through_their_primitives` (`tests/lint.rs`):
   pool and blood are lowered only by `Seat::lose_pool` / `set_pool` and
   `GameState::lose_blood` / `set_blood` / `burn_blood` (a minion leaving
@@ -426,18 +431,28 @@ export_defs -- --check` plus `tests/export.rs` validating every `LIBRARY` and
 
 ## 5. Comment policy
 
-The owner's policy (2026-10-14, applied to the engine in one pass), for
-every crate and script (owner, 2026-10-22). Code comments are limited to:
+Applies to every crate and script. Code comments are limited to:
 
-- (a) the card's printed text on its definition (every vampire ends with
-  all its text, `AGENTS.md`);
-- (b) ruling citations on the code they justify (`rules-qa N.M`, `LSJ
-  yyyymmdd`, `ANK yyyymmdd`, `PIB …`, `RTR …`, advanced rules §);
-- (c) a one-line "why" where the code cannot say it.
+- (a) the card's printed text on its definition (`cards/defs/`,
+  `cards/vampires/`; every vampire quotes all its text, `AGENTS.md`);
+- (b) ruling citations on the code they justify. Official Rules Director
+  rulings (`LSJ`/`ANK`/`PIB`/`RTR`, including general-principle rulings
+  applied across cards such as `ANK 20250121` on `Dragonbound` in
+  `crates/host/src/session.rs`) and `vtes-advanced-rules` § outrank
+  `rules-qa`: cite the RD ruling or spec § first whenever one governs, and
+  `rules-qa N.M` only for owner rulings on genuinely unsettled points;
+- (c) a one-line "why" (non-local trap) where the code cannot say it.
 
-Doc comments on vocabulary variants (`Effect`, `Requirement`, `Hook`,
-`Modifier`, `Stat`, …) are one or two lines: what it does, which cards,
-the ruling. Mechanism explanations live here, not in the code.
+Card-by-card lists, example card names, and mechanism narration do not
+belong in core engine or host code (`crates/engine/src` outside definitions
+and `crates/host/src`); grep `cards/defs/` or `cards/vampires/` to find
+which cards use a primitive, and keep mechanism explanations in §6 here.
+Self-explanatory enum variants, fields, and branches carry no comment at
+all; non-obvious vocabulary variants (`Effect`, `Requirement`, `Hook`,
+`Modifier`, `Stat`, `Interrupt`) get 1–2 lines stating only non-obvious
+semantics and ruling citations, never card-name lists. Enforced mechanically
+by `.agents/hooks/comment-lint.py` (`PreToolUse`) and
+`core_comments_are_parsimonious` (`tests/lint.rs`).
 
 **Before** (`cards/effect.rs`, `Effect::HostBurnBlood`):
 
@@ -456,8 +471,8 @@ HostBurnBlood(u8),
 **After:**
 
 ```rust
-/// The host burns n blood, an ally life (Phantasmagoria, Marialena, Bowl
-/// of Convergence; rules-qa 73.5; as a cost never an ally's, adv. 5.5.1).
+/// Host burns n blood, an ally life (rules-qa 73.5; as a cost never an
+/// ally's, adv. 5.5.1).
 HostBurnBlood(u8),
 ```
 
@@ -481,17 +496,15 @@ HostBurnBlood(u8),
 
 ```rust
 /// Replace `n` cards that left `s`'s hand, `except` this card's own
-/// rider (spec §6.8.3; rules-qa 8.3, 9.4; ANK 20200905).
+/// rider (spec §6.8.3; ANK 20200905; rules-qa 8.3, 9.4).
 ```
 
 **Already right** (`plays/mod.rs`, `limit_slot`): an arm with its ruling
 and nothing else.
 
 ```rust
-// Per copy per action (Haqim's Law: Retribution, ANK 20221102-2);
-// once each action or referendum for this ability, whoever uses it
-// ("after …", "during …": rules-qa 16.1, 58.7 — Forward Momentum,
-// Alamut).
+// Per copy per action (ANK 20221102-2); once each action or referendum
+// for this ability, whoever uses it (rules-qa 16.1, 58.7).
 Limit::PerAction => (Ledger::Action, source.action_key(ability), 1),
 ```
 

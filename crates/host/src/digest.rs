@@ -1,11 +1,7 @@
-//! A position's digest (docs/protocol.md §11): what a record's decision
-//! was taken on, so a replay on a later engine stops where the game it
-//! reads is no longer the game played, though every choice still reads.
-//! Over KRCG ids only, in a canonical order, hashed by FNV-1a 64: stable
-//! across engine versions while the position is the same. Frozen: what it
-//! hashes changed, every record since 2.4.0 stops at its first decision,
-//! so a new definition is read by the record's `protocol`, the old one
-//! kept for the records before it.
+//! Position digest (docs/protocol.md §11): canonical KRCG-id FNV-1a 64
+//! hash so replays stop if a position diverges across versions. Frozen:
+//! changing the hash stops every record since 2.4.0 at decision 0 (read
+//! old records with their recorded `protocol`).
 
 use zvtes::crypt::CRYPT;
 use zvtes::game::Engine;

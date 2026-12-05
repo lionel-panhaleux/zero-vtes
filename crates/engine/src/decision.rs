@@ -2,7 +2,6 @@ use crate::cards::Target;
 use crate::game::Contest;
 use crate::ids::{MinionId, SeatId};
 
-/// Action kinds: the card-free rulebook actions, plus card actions.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "snapshot", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "export", derive(schemars::JsonSchema))]
@@ -11,63 +10,44 @@ pub enum ActionKind {
     Bleed,
     Hunt,
     LeaveTorpor,
-    /// Rescue a vampire from torpor (`target`); 2 blood, split at resolution.
+    /// 2 blood, split at resolution.
     Rescue,
-    /// Diablerise a vampire in torpor (`target`); triggers the blood hunt.
     Diablerie,
-    /// Employ a retainer from hand (rulebook "Employ Retainer": +1 stealth,
-    /// undirected; the cost paid at resolution).
+    /// Rulebook "Employ Retainer": +1 stealth, undirected; cost at resolution.
     Employ,
-    /// Recruit an ally from hand (rulebook "Recruit Ally": +1 stealth,
-    /// undirected, cost at resolution; the ally does not act the turn it is
-    /// recruited).
+    /// Rulebook "Recruit Ally": +1 stealth, undirected; ally cannot act
+    /// this turn.
     Recruit,
-    /// Call a referendum with a political action card (rulebook "Political
-    /// Action": +1 stealth, undirected; one per minion per turn).
+    /// Rulebook "Political Action": +1 stealth, undirected; 1 per minion/turn.
     Political,
-    /// An action card whose effects resolve on success (put in play, …);
-    /// its stealth is the card's own ("+1 stealth action").
+    /// Action card resolving on success; stealth from the card.
     Card,
-    /// Burn a card in play, granted by that card ("Minions can burn this
-    /// card as a Ⓓ action"): directed at its controller.
+    /// Card-granted burn action; directed at controller.
     BurnCard,
-    /// Steal a card in play, granted by that card ("Vampires can steal this
-    /// location as a Ⓓ action"): directed at its controller.
+    /// Card-granted steal action; directed at controller.
     StealCard,
-    /// Equip with an equipment card from hand (rulebook "Equip": +1
-    /// stealth, undirected; the cost paid at resolution).
+    /// Rulebook "Equip": +1 stealth, undirected; cost at resolution.
     Equip,
-    /// Equip with equipment taken from another minion the Methuselah
-    /// controls (rulebook "Equip": free, announced with the action; not a
-    /// card play, no requirement checked).
+    /// Rulebook "Equip": free transfer from own minion; no card play/reqs.
     EquipFrom,
-    /// Equip with the first equipment found in the library from the top
-    /// (Vast Wealth): granted by a card in play, undirected, its stealth
-    /// the card's; the search only on success (TOM 19951107).
+    /// Equip first equipment found in library (search on success, TOM
+    /// 19951107).
     EquipFound,
-    /// An action granted by an ability ("Sakhar can search your library …
-    /// as a +1 stealth action"), resolving on success; directed when its
-    /// target is another Methuselah's.
+    /// Ability-granted action; resolves on success, directed if targeting
+    /// another seat.
     Ability,
-    /// Rulebook "Become Anarch" (advanced rules): a ready untitled
-    /// non-Anarch vampire, +1 stealth, undirected; 2 blood, 1 with another
-    /// ready Anarch, paid at resolution.
+    /// Rulebook "Become Anarch" (adv. rules): +1 stealth, undirected; 2 blood
+    /// (1 with another ready Anarch) at resolution.
     BecomeAnarch,
-    /// Rulebook "Red List": enter combat with a Red List minion marked this
-    /// turn (`target`), +1 stealth, directed, 1 blood at resolution; once
-    /// each turn per vampire.
+    /// Rulebook "Red List": enter combat with marked Red List minion, +1
+    /// stealth, directed, 1 blood at resolution; once/turn per vampire.
     RedListHunt,
-    /// An imbued gets a power card from hand (rulebook "Appendix: Imbued
-    /// Rules" 3): +1 stealth, undirected; it unlocks if successful.
+    /// Rulebook "Appendix: Imbued Rules" 3: +1 stealth, undirected; unlocks.
     Power,
-    /// Burn an incapacitated imbued (`target`) and take its equipment
-    /// (rulebook "Appendix: Imbued Rules" 5): directed, as a diablerie.
+    /// Rulebook "Appendix: Imbued Rules" 5: directed, as a diablerie.
     BurnImbued,
 }
 
-/// One indexed option inside a decision request. `Pass` is always explicit;
-/// its meaning is window-specific (decline to block, end phase, keep the
-/// Edge, forfeit remaining transfers, cast no more votes this rotation).
 use crate::StaticStr;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -75,302 +55,232 @@ use crate::StaticStr;
 #[cfg_attr(feature = "snapshot", serde(bound(deserialize = "")))]
 pub enum Choice {
     Pass,
-    /// Unlock phase: "if you have the Edge, you may gain 1 pool" (the Edge
-    /// is kept; the name is historical).
+    /// Unlock phase: gain 1 pool if holding the Edge (Edge is kept).
     BurnEdge,
-    /// Unlock-phase contest upkeep: pay 1 pool (card) or 1 blood (title),
-    /// mandatory, ordered among the active Methuselah's unlock effects
-    /// (rules-qa 7.8).
+    /// Unlock-phase contest upkeep: 1 pool or 1 blood, mandatory, ordered
+    /// among active seat's unlock effects (rules-qa 7.8).
     PayContest(Contest),
-    /// Unlock-phase contest: yield — the card is burned / the title is lost.
     YieldContest(Contest),
-    /// Play a card from hand: hand index, mode index, the playing minion
-    /// (modifiers, reactions, action cards), resolved target.
     Play {
         card: u8,
         mode: u8,
         actor: Option<MinionId>,
         target: Target,
     },
-    /// Use an ability: where it is printed (a card in play, or a vampire's
-    /// text), its index, and the minion using it for a granted action.
     UseAbility {
         source: crate::cards::AbilitySource,
         ability: u8,
         actor: Option<MinionId>,
-        /// The ability's target when it picks one (a hunting ground's
-        /// vampire), announced with the use.
         target: Target,
     },
-    /// Resolve a mandatory effect of a card in play (arena index) pending
-    /// at this hook — the player orders them among their own effects.
+    /// Mandatory card-in-play rider pending at this hook (player-ordered).
     ResolveRider {
         card: u32,
     },
-    /// Resolve a mandatory effect printed on this vampire, pending at this
-    /// hook (Gnaeus Aemilius Augustinus's unlock-phase damage).
+    /// Mandatory printed vampire rider pending at this hook.
     ResolvePrinted {
         minion: MinionId,
     },
-    /// Terms of a play: burn this card in play (arena index) at resolution
-    /// — "you can burn a card named X (if any)"; `Pass` for none.
+    /// Play terms: burn this card in play at resolution (`Pass` for none).
     BurnInPlay {
         card: u32,
     },
-    /// A mandatory rider's unit of payment: burn 1 pool (Smiling Jack).
+    /// Mandatory rider payment: burn 1 pool.
     BurnPool,
-    /// A mandatory rider's unit of payment: burn 1 blood from this vampire
-    /// the player controls (Smiling Jack).
+    /// Mandatory rider payment: burn 1 blood from this controlled vampire.
     BurnBloodFrom {
         minion: MinionId,
     },
     /// Numeric terms of the play being announced (rules-qa 3.5).
     SetX(u8),
-    /// Discard phase action: discard the card at this hand index.
     Discard(u8),
-    /// A library search: take a copy of this card (LIBRARY index); `Pass`
-    /// finds nothing. Offered to the searching player only (spec §6.8.4).
+    /// Library search result (`Pass` finds nothing); offered only to the
+    /// searcher (spec §6.8.4).
     FindCard(u16),
-    /// A card (LIBRARY index) taken from one of the player's zones, by
-    /// card: a search of library, hand and ash heap at once (Childe of the
-    /// Revolution).
+    /// Take this library card from `zone`.
     TakeFrom {
         zone: Zone,
         card: u16,
     },
-    /// A vampire in the player's uncontrolled region, by slot: removed
-    /// from the game (Wider View).
+    /// Uncontrolled vampire by slot index.
     Slot(u8),
-    /// A vampire in the player's ash heap, by crypt card (CRYPT index):
-    /// Rotting Behemoth's entry removes it from the game.
+    /// Crypt vampire in ash heap (CRYPT index).
     AshVampire(u16),
-    /// A card drawn from the library as it would be (rules-qa 9.4): the
-    /// top card, rather than a draw alternative.
+    /// Draw top library card rather than a draw alternative (rules-qa 9.4).
     DrawLibrary,
-    /// A card drawn instead from those on a card in play (arena index),
-    /// by card (LIBRARY index): Black Market Cache, Shilmulo Tarot.
+    /// Draw stored library card from card in play (`card` = arena index).
     DrawStored {
         card: u32,
         stored: u16,
     },
-    /// Move the card at this hand index to the bottom of the library, under
-    /// the ones moved before it (Heart of Nizchetus; rules-qa 9.5).
+    /// Move hand card to bottom of library under prior ones (rules-qa 9.5).
     Bottom(u8),
-    /// Terms of an equip action from another minion: take this equipment
-    /// (arena index) too; `Pass` once at least one is taken.
+    /// Equip-from terms: take this equipment; `Pass` once >=1 taken.
     TakeEquipment {
         card: u32,
     },
     TakeAction {
         minion: MinionId,
         action: ActionKind,
-        /// Torpor vampire targeted by Rescue / Diablerie; `None` otherwise.
         target: Option<MinionId>,
     },
     DeclareBlock {
         minion: MinionId,
     },
-    /// Rescue cost split: blood paid by the acting vampire (the rescued
-    /// vampire pays the rest of the 2).
+    /// Rescue cost split: acting vampire pays `from_acting`, rescued pays rest.
     PayRescue {
         from_acting: u8,
     },
-    /// Polling commitment: a vampire source casts all its votes one way
-    /// (rules-qa 1.1: sources are atomic and independent).
+    /// Vampire vote source commits all its votes one way (rules-qa 1.1).
     CastVotes {
         minion: MinionId,
         favor: bool,
     },
-    /// Polling commitment: burn the Edge for 1 vote (a Methuselah ballot).
+    /// Burn the Edge for 1 Methuselah ballot vote.
     CastEdge {
         favor: bool,
     },
-    /// Polling commitment: the political action card that called the
-    /// referendum provides 1 vote for the acting Methuselah (rulebook
-    /// "Gaining Votes").
+    /// Calling political action card provides 1 vote for acting Methuselah
+    /// (rulebook "Gaining Votes").
     CastCardVote {
         favor: bool,
     },
-    /// Polling commitment: burn a political action card from hand (hand
-    /// index) for 1 vote; a Methuselah gains at most 1 vote from political
-    /// action cards per referendum.
+    /// Burn a political card from hand for 1 vote (max 1 per seat per
+    /// referendum).
     BurnForVote {
         card: u8,
         favor: bool,
     },
-    /// Referendum terms: allocate `n` points to this Methuselah (stepwise,
-    /// one seat at a time; rules-qa 3.5).
+    /// Referendum terms: allocate `n` points to `seat` (stepwise, rules-qa
+    /// 3.5).
     AllocateTo {
         seat: SeatId,
         n: u8,
     },
-    /// Referendum terms: choose this Methuselah.
     ChooseSeat(SeatId),
-    /// Referendum terms: choose this minion.
     ChooseMinion(MinionId),
-    /// Referendum terms: choose this clan.
     #[cfg_attr(feature = "snapshot", serde(with = "crate::snapshot::static_str"))]
     ChooseClan(StaticStr),
-    /// A Blood Brother circle (New Blood entering play).
     #[cfg_attr(feature = "snapshot", serde(with = "crate::snapshot::static_str"))]
     ChooseCircle(StaticStr),
-    /// A Discipline, lower case (Sanguine Instruction).
+    /// Lower-case Discipline name.
     #[cfg_attr(feature = "snapshot", serde(with = "crate::snapshot::static_str"))]
     ChooseDiscipline(StaticStr),
-    /// Referendum terms: choose this card in play (arena index; Disputed
-    /// Territory's location).
+    /// Referendum terms: card in play (arena index).
     ChooseCard(u32),
-    /// Referendum terms: allocate `n` points to this card in play (arena
-    /// index; Revolutionary Council's locations and equipment), stepwise
-    /// after the Methuselahs.
+    /// Referendum terms: allocate `n` points to card in play (after seats).
     AllocateToCard {
         card: u32,
         n: u8,
     },
-    /// 1 transfer: move 1 pool onto an uncontrolled vampire.
     Transfer {
         slot: u8,
     },
-    /// 2 transfers: move 1 counter from an uncontrolled vampire back to pool.
     Withdraw {
         slot: u8,
     },
-    /// 4 transfers and 1 pool: move the top crypt card to the uncontrolled
-    /// region.
     DrawCrypt,
-    /// Move a fully-funded uncontrolled vampire to the ready region.
     InfluenceOut {
         slot: u8,
     },
-    /// 4 transfers and 1 pool: merge the uncontrolled vampire with the
-    /// other version (base or advanced) the player controls (rulebook
+    /// 4 transfers + 1 pool: merge with controlled partner (rulebook
     /// "Advanced").
     Merge {
         slot: u8,
     },
-    /// Combat, choose strike: the default hand strike (rulebook "Strike
-    /// Effects").
+    /// Default hand strike (rulebook "Strike Effects").
     HandStrike,
-    /// Combat, determine range: use a maneuver banked this round.
     UseManeuver,
-    /// Combat, press step: use a press banked this round. Its direction
-    /// follows from the state: continue, or end the opponent's press to
-    /// continue (rulebook "Press").
+    /// Use banked press (direction follows state; rulebook "Press").
     UsePress,
-    /// Combat, damage prevention: prevent 1 damage with a prevention banked
-    /// this round (Precognition [AUS]).
+    /// Prevent 1 damage with a banked prevention.
     UsePrevent,
-    /// A block attempt's toll (Where the Veil Thins [OBL]): pay it (a pass
-    /// resigns the attempt).
+    /// Pay block attempt toll (`Pass` resigns the attempt).
     PayBlockToll,
-    /// As a card is played: burn the pool it names to cancel it (True
-    /// Love's Face [OBF][PRE], by the blocking minion's controller).
+    /// Burn named pool to cancel a card as played.
     PayToCancel,
-    /// Combat, choose strike: a granted "strike: combat ends" (Night
-    /// Terrors [OBF][PRE] in the first round).
+    /// Granted "strike: combat ends".
     StrikeCombatEnds,
-    /// Combat, choose strike: the strike granted for the round (Hunger of
-    /// Marduk), a ranged one aimed at a retainer at long range (`at`).
+    /// Granted round strike (`at`: target retainer at long range).
     RoundStrike {
         at: Option<crate::state::CardId>,
     },
-    /// After resolution: the acting minion's harms due then, the damage
-    /// (Daring the Dawn, Foul Blood) and burn (Ecstasy [SER]), ordered among
-    /// the window's effects.
+    /// After resolution: apply acting minion's pending harms in window order.
     TakeDamageAfterResolution,
-    /// Combat, choose strike: the strike a card played at the maneuver
-    /// committed (Slam [POT]).
+    /// Strike committed by a maneuver-window card.
     CommittedStrike,
-    /// Combat, choose strike: "ranged strike: burn weapon" at this opposing
-    /// weapon (Voracious Vermin [ANI]).
+    /// Ranged strike: burn target opposing weapon.
     BurnWeaponStrike {
         weapon: u32,
     },
-    /// Terms: employ this retainer card from hand with this mode (Pack
-    /// Alpha [ani]).
+    /// Terms: employ retainer `card` from hand with `mode`.
     EmployFromHand {
         card: u16,
         mode: u8,
     },
-    /// During a block attempt: the attempting minion burns 1 blood for +1
-    /// intercept (Eyes of the Wild).
+    /// Attempting blocker burns 1 blood for +1 intercept.
     BurnBloodForIntercept {
         minion: MinionId,
     },
-    /// After block resolution: the blocker burns blood to unlock (Truth in
-    /// Darkness [OBL]).
+    /// Blocker burns blood to unlock after block resolution.
     UnlockForBlood {
         minion: MinionId,
     },
-    /// In its controller's unlock phase: burn 1 pool to unlock this locked
-    /// infernal minion (rulebook "Infernal").
+    /// Unlock phase: burn 1 pool to unlock infernal minion (rulebook
+    /// "Infernal").
     UnlockInfernal {
         minion: MinionId,
     },
-    /// After combat: continue the action as if unblocked (Form of Mist
-    /// [PRO]), paying the rider's blood.
+    /// After combat: continue action as unblocked, paying rider's blood.
     ContinueAction,
-    /// Gain the strength a card offers before range is determined (Show of
-    /// Force).
+    /// Gain strength offered before range is determined.
     GainStrength,
-    /// Burn blood to be immune to damage instead (Rutor's Hand [THA]).
+    /// Burn blood to be immune to damage instead.
     BurnBloodToAvoid,
-    /// Burn 1 of your corruption counters from the minion attempting to
-    /// block: its attempt fails, and it cannot attempt again this action
-    /// (Enchanting Gaze [PRE][PRO]).
+    /// Burn 1 own corruption counter on blocker: attempt fails, barred.
     BurnCorruptionToFail {
         minion: MinionId,
     },
-    /// Burn 2 of your corruption counters from a minion of the bled
-    /// Methuselah to unlock the acting vampire (Revelation of the Serpent
-    /// [PRE][PRO]).
+    /// Burn 2 own corruption counters on bled seat's minion to unlock actor.
     BurnCorruptionToUnlock {
         minion: MinionId,
     },
-    /// A blocked leave-torpor: the blocking vampire diablerises the acting
-    /// vampire (rulebook "Leave Torpor").
+    /// Blocked leave-torpor: blocker diablerises actor (rulebook "Leave
+    /// Torpor").
     Diablerise,
-    /// Cancel the combat (Foresee; Stone Travel [MYT] after a block).
     CancelCombat,
-    /// Announce a withdrawal from the game (rulebook "Withdrawing from the
-    /// Game"): the library exhausted, the turn begun short of a full hand.
+    /// Announce withdrawal (rulebook "Withdrawing from the Game").
     WithdrawFromGame,
-    /// Burn 1 blood from a Sabbat vampire following no path for it to
-    /// follow `SABBAT_PATHS[path]` (Black Chantry 2025-06-12).
+    /// Burn 1 blood from pathless Sabbat vampire to follow `SABBAT_PATHS[path]`
+    /// (Black Chantry 2025-06-12).
     FollowPath {
         minion: MinionId,
         path: u8,
     },
-    /// Skip one's entire turn (First Tradition: The Masquerade).
     SkipTurn,
-    /// After resolution: the acting vampire goes to torpor (Day Operation),
-    /// ordered among the window's effects (LSJ 20040120-2).
+    /// After resolution: acting vampire goes to torpor in window order (LSJ
+    /// 20040120-2).
     TorporAfterResolution,
-    /// As a card is played, the alternative of its requirement `minion`
-    /// meets once each game (Vidal Jarbeaux: "prince or justicar", a clan
-    /// list, "titled"; owner, 2026-11-12).
+    /// Alternative of `minion`'s requirement met once per game (owner,
+    /// 2026-11-12).
     MeetAs {
         minion: MinionId,
         key: crate::cards::MetKey,
     },
-    /// Combat, before range in the first round: end the combat, the action
-    /// card offering it put on this side's minion (Monomancy).
+    /// Round-1 before-range: end combat, placing offering card on minion.
     EndCombat,
-    /// Polling commitment: the votes the calling card gives this
-    /// Methuselah, all one way (Trumped-Up Charges).
+    /// Polling commitment: all votes granted by calling card one way.
     CastGrantedVotes {
         favor: bool,
     },
-    /// The version (mode) a card a search or a storage card puts in play
-    /// enters at, among those its vampire's Disciplines meet (owner,
-    /// 2026-11-19: Magic of the Smith, Muricia's Call, Patrizia Giovanni).
+    /// Mode a card enters play at from search/storage among those Disciplines
+    /// meet (owner, 2026-11-19).
     Version {
         card: u16,
         mode: u8,
     },
 }
 
-/// Where a card is taken from (`Choice::TakeFrom`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "snapshot", derive(serde::Serialize, serde::Deserialize))]
 pub enum Zone {
@@ -383,110 +293,85 @@ pub enum Zone {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "snapshot", derive(serde::Serialize, serde::Deserialize))]
 pub enum WindowLabel {
-    /// The unlock-phase effects window (rules-qa 3.7, 6.1, 7.8): the active
-    /// Methuselah settles their mandatory effects, ordered among their
-    /// optional ones, before the impulse leaves; then every seat's
-    /// abilities in rotation.
+    /// Unlock-phase effects (rules-qa 3.7, 6.1, 7.8): active seat settles
+    /// mandatory/optional effects first, then all seats' abilities in rotation.
     UnlockAbilities,
     MasterPhase,
-    /// Terms of a play or of an in-play ability, chosen as it is announced
-    /// (an amount, a copy in play to burn, the master cards to discard).
     PlayTerms,
-    /// The choices a mandatory rider needs as it resolves (Smiling Jack:
-    /// pool or blood, one unit at a time).
+    /// Choices needed as a mandatory rider resolves.
     RiderTerms,
-    /// The end of one of the active Methuselah's phases: the impulse goes
-    /// round the other seats for their untimed and mandatory effects (The
-    /// Coven's transfer), back to the active player after each (rules-qa
-    /// 7.9).
+    /// Phase-end impulse rotation across non-active seats for untimed/mandatory
+    /// effects, returning to active after each (rules-qa 7.9).
     PhaseImpulse,
-    /// The as-played window of a card: cancels (and wakes, during an action)
-    /// only (rules-qa 2.4).
+    /// As-played window: cancels (and wakes during an action) only (rules-qa
+    /// 2.4).
     CardAsPlayed,
     MinionPhase,
-    /// "As the action is announced" plays.
     ActionAsAnnounced,
-    /// The block loop (rulebook states A and B): attempts, modifiers,
-    /// reactions.
+    /// Block loop (rulebook states A and B): attempts, modifiers, reactions.
     ActionBlock,
-    /// After resolution (including after block resolution and all queued
-    /// combats, ANK 20250716): Voter Captivation, Freak Drive, Cats' Guidance,
-    /// Extortion, Hidden Lurker, Fast Reaction, Marie-Pierre, Form of Mist's
-    /// continuation; for a political action, after the referendum.
+    /// After resolution (including block resolution and queued combats, ANK
+    /// 20250716; after referendum for political actions).
     ActionAfterResolution,
-    /// A bleed would be successful: the cards played "instead" of its pool
-    /// loss (Spying Mission [OBF]), after every other modifier and reaction.
+    /// Bleed would succeed: "instead" of pool loss cards after all other
+    /// modifiers and reactions.
     ActionWouldBeSuccessful,
-    /// Blocks declined by all (rulebook state C): redirects, Archon
-    /// Investigation, remaining modifiers.
+    /// Blocks declined by all (rulebook state C): redirects, remaining
+    /// modifiers.
     ActionBlocksDeclined,
-    /// Blocked, before block resolution (Crypt's Sons).
+    /// Blocked, before block resolution.
     ActionBlocked,
-    /// Between chained combats (Psyche!, Obedience, Marthe Dizier; ANK
-    /// 20250710).
+    /// Between chained combats (ANK 20250710).
     ActionAfterCombat,
-    /// A blocked leave-torpor: the blocker's diablerie opportunity.
+    /// Blocked leave-torpor: blocker's diablerie opportunity.
     TorporBlock,
     RescueCost,
-    /// An entering ally's effect with a choice (War Ghoul's burn).
     EntryEffect,
-    /// A choice made as an effect resolves (a minion to lock or corrupt:
-    /// Break the Bonds, The Platinum Protocol).
+    /// Choice made as an effect resolves.
     ResolutionChoice,
-    /// Pay a block attempt's toll or resign it (Where the Veil Thins).
     BlockToll,
-    /// Distribute blood among pool and minions (Amici Noctis).
+    /// Distribute blood among pool and minions.
     Distribution,
-    /// The blood hunt: polling only, no cards (rulebook "The Blood Hunt").
+    /// Blood hunt: polling only, no cards (rulebook "The Blood Hunt").
     BloodHuntPolling,
-    /// Terms of a political referendum, chosen by the caller once the
-    /// action succeeds (rules-qa 3.5).
+    /// Political referendum terms chosen on success (rules-qa 3.5).
     ReferendumTerms,
-    /// The polling step of a political referendum: votes and ballots
-    /// (unordered commitments) and card plays (rulebook "The Referendum").
+    /// Political referendum polling: votes, ballots, card plays (rulebook "The
+    /// Referendum").
     ReferendumPolling,
-    /// A hand over its size (rulebook "Drawing Cards": "immediately discard
-    /// down"): a card returned to hand, a hand-size bonus ended.
+    /// Hand over max size: discard down (rulebook "Drawing Cards").
     DiscardDown,
-    /// Terms of a rulebook action, chosen as it is announced: the equipment
-    /// an equip action takes from another minion.
+    /// Rulebook action terms chosen when announced.
     ActionTerms,
-    /// A library search at an action's or a card's resolution (Magic of the
-    /// Smith, Black Market Cache): a card or none, the library shuffled
-    /// after.
+    /// Library search at resolution; library shuffled after.
     LibrarySearch,
-    /// The cards an exchange action names as it is announced (Lenelle: the
-    /// library card in the ash heap, then the card from hand).
+    /// Cards named by an exchange action (ash heap card, then hand card).
     ActionExchange,
-    /// A card drawn while a draw alternative applies: from the library or
-    /// from a card in play (rules-qa 9.4); beside Visit from the Capuchin,
-    /// the treatment of a replacement (ANK 20200905).
+    /// Draw with draw alternatives or replacements active (ANK 20200905;
+    /// rules-qa 9.4).
     Draw,
-    /// The cards drawn by Heart of Nizchetus moved back to the bottom of
-    /// the library, one at a time (rules-qa 9.5, 11.1).
+    /// Move drawn cards back to library bottom one at a time (rules-qa 9.5,
+    /// 11.1).
     BottomCards,
     InfluenceTransfers,
     DiscardPhase,
-    /// Combat steps (rulebook "Combat Sequence"): ordered windows over every
-    /// Methuselah, the acting minion's controller, the opposing one's, then
-    /// the others clockwise (rules-qa 98.1).
+    /// Combat steps (rulebook "Combat Sequence"): active seat, opposing seat,
+    /// then others clockwise (rules-qa 98.1).
     CombatBeforeRange,
     CombatDetermineRange,
     CombatBeforeStrikes,
-    /// One combatant chooses its strike (acting first, then the opponent).
+    /// Acting combatant chooses strike first, then opponent.
     CombatStrike,
-    /// Both strikes chosen, before they resolve (spec §4.3.2).
+    /// Both strikes chosen, before resolution (spec §4.3.2).
     CombatBeforeResolution,
-    /// Damage prevention by the minion taking damage (acting side first).
+    /// Damage prevention, acting side first.
     CombatPrevention,
-    /// A partial prevention of mixed damage: how many aggravated points it
-    /// covers (`SetX`; rules-qa 4.2).
+    /// Partial prevention of mixed damage: aggravated points covered (`SetX`;
+    /// rules-qa 4.2).
     CombatPreventionAllocation,
-    /// Additional strikes after the normal pair.
     CombatAdditionalStrikes,
     CombatPress,
-    /// End of round, shared with the would-end replacement point (spec
-    /// §4.9.1).
+    /// End of round, shared with would-end replacement (spec §4.9.1).
     CombatEndOfRound,
 }
 

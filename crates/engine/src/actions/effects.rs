@@ -12,17 +12,13 @@ use crate::plays::{By, HookAt};
 use crate::state::CardInPlay;
 
 impl Engine {
-    /// `seat`'s card canceled, failed or bounced the action of `acting`:
-    /// a hindrance (`profile::Count::Hindrances`), unless the actor's own
-    /// (Spying Mission, Tangle Atropos' Hand). A blocked action ended is
-    /// the block's, counted as one.
+    /// Record a hindrance when `seat != acting` cancels, fails, or bounces.
     pub(crate) fn hinder(&mut self, seat: SeatId, acting: SeatId) {
         if seat != acting {
             self.profiles[seat.index()].add(crate::profile::Count::Hindrances, 1);
         }
     }
 
-    /// Effects of a modifier / reaction / master resolved during the action.
     pub(crate) fn apply_action_effect(&mut self, effect: Effect, play: &PlayCtx) {
         let mut a = self.action.take().expect("action context");
         let mut burned = None;
@@ -52,8 +48,6 @@ impl Engine {
             }
             Effect::AddStealth(n) => a.stealth_mods += n,
             Effect::ActionBurnPlus(n) => a.action_burn_plus = a.action_burn_plus.saturating_add(n),
-            // "The chosen vampire burns 1 blood, or this card has no effect"
-            // (Stealth Ritus): all or nothing, as Gestalt.
             Effect::StealthIfTargetBurnsBlood { blood, stealth } => {
                 if let Target::Minion(t) = play.target {
                     let v = &self.state.minions[t.index()];
@@ -63,8 +57,6 @@ impl Engine {
                     }
                 }
             }
-            // Its capacity, or an ally's printed cost, pool or blood (a
-            // token's 0).
             Effect::PactCountersOnActing(n) => {
                 let m = a.acting;
                 let cost = match self.state.minions[m.index()].kind.ally_card() {
@@ -85,8 +77,6 @@ impl Engine {
             }
             // For the rest of the action (rules-qa 15.2).
             Effect::AddIntercept(n) => {
-                // The minion given the intercept: the card's actor, else the
-                // minion attempting to block.
                 let m = play
                     .actor
                     .or(match a.state {
@@ -116,7 +106,6 @@ impl Engine {
                     a.bleed_mods += n;
                 }
             }
-            // Heads 0, as Esau's.
             Effect::CoinFlipUnblockableOrDamage(n) => {
                 if self.rng.effect().below(2) == 0 {
                     a.unblockable = true;
@@ -163,8 +152,7 @@ impl Engine {
                     self.unlock_minion(b);
                 }
             }
-            // Power of One [obt]: what it has, before block resolution; an
-            // ally's last life burns it.
+            // Ally losing its last life here burns before block resolution.
             Effect::BlockerBurnsBloodOrLife(n) => {
                 if let Some(&b) = a.blocked_by.last() {
                     self.state.burn_blood(b, n);
@@ -207,9 +195,8 @@ impl Engine {
                     ));
                 }
             }
-            // The card the referendum was called with, still bound for the
-            // ash heap as this resolves (LSJ 20050804); none with Charming
-            // Lobby's.
+            // Store the played political card only if bound for the ash heap
+            // (LSJ 20050804).
             Effect::StoreActionCardOnActor => {
                 if self.political_card_to_ash(&a) {
                     a.store_card_on = play.actor;
@@ -227,8 +214,7 @@ impl Engine {
                     a.idle_weapon = self.equip_from_hand(seat, acting, play);
                 }
             }
-            // The pool an effect, not a cost: X chosen as played, up to the
-            // whole pool (`Terms::XPool`).
+            // Pool loss here is an effect, not a cost (`Terms::XPool`).
             Effect::ReduceBleedForPoolX { mul, plus } => {
                 self.state.seats[play.seat.index()].lose_pool(play.x as i32);
                 if play.x > 0 && self.state.prey(a.seat) == play.seat && a.seat != play.seat {
@@ -316,8 +302,7 @@ impl Engine {
                 a.strike_toll_if_blocks
                     .push((play.actor.expect("actor"), n));
             }
-            // Hedonism: the attempting minion locked, a combat queued with
-            // it — before its attempt fails.
+            // Locks the attempting minion before its attempt fails.
             Effect::LockAttempting => {
                 if let ActionState::Attempt(m) = a.state {
                     self.state.minions[m.index()].locked = true;
@@ -347,9 +332,8 @@ impl Engine {
                 let m = play.actor.expect("the acting vampire");
                 self.state.minions[m.index()].next_action_stealth += n;
             }
-            // Fast Reaction, Hidden Lurker: enter combat at once in the
-            // after-resolution window (ANK 20221202, LSJ 20040220), dropping
-            // unused continuations (LSJ 19980109).
+            // Enter combat at once in after-resolution (ANK 20221202,
+            // LSJ 20040220), dropping unused continuations (LSJ 19980109).
             Effect::QueueCombatAfterBlock {
                 with_blocker,
                 press,
@@ -380,8 +364,7 @@ impl Engine {
                 let h = crate::combat::Held::from_play(play, play.actor.expect("actor"), 0);
                 a.put_if_bleed_successful.push(h);
             }
-            // Hospital Food: "the anarch gains an additional blood" — a
-            // hunt bonus of this action (rules-qa 63.12).
+            // Hunt bonus for this action (rules-qa 63.12).
             Effect::HuntBonusThisAction(n) => {
                 self.state.layers.push(cards::Layer {
                     scope: Scope::Action,
@@ -413,9 +396,8 @@ impl Engine {
                 }
             }
             Effect::GainBloodPerMargin => {
-                // Voter Captivation: 1 blood per vote of the margin; X of
-                // them to the pool instead (a passed referendum with no
-                // polling step passes by 0: PIB 20150105).
+                // Gain margin as blood (or pool for `play.x`); unpolled
+                // referendums pass by 0 (PIB 20150105).
                 let m = play.actor.expect("actor");
                 let to_pool = play.x.min(a.margin as u8);
                 self.state.gain_blood(m, a.margin as u8 - to_pool);
@@ -444,9 +426,6 @@ impl Engine {
                         .push((m, rider, crate::combat::played_tags(play)));
                 }
             }
-            // The minion attempting to block (Form of the Bat [pro]: "the
-            // blocking minion gets -1 intercept"), for the rest of the
-            // action.
             Effect::AttemptingIntercept(n) | Effect::AttemptingVampireIntercept(n) => {
                 let vampire_only = matches!(effect, Effect::AttemptingVampireIntercept(_));
                 if let ActionState::Attempt(m) = a.state {
@@ -519,8 +498,6 @@ impl Engine {
             Effect::VeilThins(d) => {
                 // Each copy its toll (owner, rules-qa 69.12).
                 a.veil_thins.push(d);
-                // The minion attempting now pays this card's blood (none
-                // with the Discipline), or resigns its attempt.
                 if let ActionState::Attempt(m) = a.state {
                     if !self.state.has_discipline(m, d) {
                         let seat = self.state.minions[m.index()].owner;
@@ -542,8 +519,8 @@ impl Engine {
                 let t = play.target.minion();
                 self.unlock_minion(t);
                 a.intercept_given.push((t, n as i8));
-                // Its toll unpayable by now (the card's own blood paid
-                // first): no attempt (rules-qa 42.8).
+                // No attempt if block toll is unpayable after card cost
+                // (rules-qa 42.8).
                 if a.begins_attempt(&self.state, play.seat, t) && self.block_toll(&a, t).is_some() {
                     a.attempt(&self.state, t);
                     self.action = Some(a);
@@ -580,7 +557,8 @@ impl Engine {
                 }
             }
             Effect::LockIfNoBlock => a.lock_if_no_block.push(play.actor.expect("actor")),
-            // Burning Touch [val]: any minion, an ally too (121.66).
+            // Applies to any attempting minion, including allies
+            // (rules-qa 121.66).
             Effect::AttemptingMayCancel => {
                 if let ActionState::Attempt(m) = a.state {
                     let seat = self.state.minions[m.index()].owner;
@@ -590,8 +568,6 @@ impl Engine {
             }
             Effect::DawnOperation { cancel } => {
                 a.dawn_operation = true;
-                // "If a vampire is currently attempting to block, they can
-                // cancel their block attempt."
                 if let (true, ActionState::Attempt(m)) = (cancel, a.state) {
                     if self.state.minions[m.index()].is_vampire() {
                         let seat = self.state.minions[m.index()].owner;
@@ -617,8 +593,8 @@ impl Engine {
                 a.burn_if_no_block
                     .push((play.actor.expect("actor"), since, n, card));
             }
-            // The block undone at once: no after-resolution card of it
-            // follows (LSJ 19981028).
+            // Undoes the block immediately; no after-resolution plays follow
+            // (LSJ 19981028).
             Effect::ContinueAfterResolution => {
                 a.continued = true;
                 if a.state == ActionState::AfterResolution {
@@ -630,8 +606,7 @@ impl Engine {
                 a.after_resolution_unlocks
                     .push((play.actor.expect("actor"), n));
             }
-            // "Lock that ally": the foe, a blocker kept locked as the action
-            // ends; the acting ally, by its foe (Gift of Sleep).
+            // Lock the opposing minion (and keep blocker locked past end).
             Effect::LockFoe => {
                 let foe = if play.actor == Some(a.acting) {
                     a.acting_foe(&self.state)
@@ -661,8 +636,7 @@ impl Engine {
                     }
                 }
             },
-            // Not an unlock (The Sleeping Mind): the lock for the block
-            // undone, a vampire locked before it left so.
+            // Undo only the block's lock; previously locked stay locked.
             Effect::BlockerNotLockedForBlock => match a.joint_blocked {
                 Some((j, was_unlocked)) if play.actor == Some(j) => {
                     if was_unlocked {
@@ -675,8 +649,7 @@ impl Engine {
                     }
                 }
             },
-            // X fixed as the card resolves (as Night Terrors, RTR
-            // 20030519); none for stealth below 1.
+            // Snapshots positive stealth at resolution (RTR 20030519).
             Effect::ReduceBleedByActingStealth => {
                 let x = a.stealth(&self.state).clamp(0, u8::MAX as i32) as u8;
                 a.bleed_reduce = a.bleed_reduce.saturating_add(x);
@@ -698,7 +671,6 @@ impl Engine {
             Effect::UnlockPicksIfSuccessful(n) => {
                 a.pick_unlocks = (play.picks.iter().flatten().copied().collect(), n);
             }
-            // Gestalt: all or nothing.
             Effect::CircleIntercept { borrow } => {
                 let picks: Vec<MinionId> = play.picks.iter().flatten().copied().collect();
                 let m = play.actor.expect("reacting vampire");
@@ -735,16 +707,15 @@ impl Engine {
                 a.bleed_mods += play.picks.iter().flatten().count() as u8;
                 a.limited_bleed_used = true;
             }
-            // Slake the Thirst, in combat too (its combat is an action's).
+            // Applies during action-scoped combat too.
             Effect::TargetGainsActorGain => {
                 if let cards::Target::Minion(t) = play.target {
                     self.state.gain_blood(t, play.x);
                 }
             }
-            // Already attempting, either joins (ANK 20181122-2); else the two
-            // begin one attempt, a change of blocker for another of theirs
-            // (rules-qa 48.3); each able to attempt now (LSJ 20010714-2, ANK
-            // 20180623), its toll paid (rules-qa 42.8).
+            // Join an ongoing attempt or start a joint one, replacing
+            // another's attempt (ANK 20181122-2, LSJ 20010714-2,
+            // ANK 20180623; rules-qa 48.3, 42.8).
             Effect::JointAttemptBlock => {
                 let m = play.actor.expect("the reacting vampire");
                 let Target::Minion(t) = play.target else {
@@ -836,16 +807,13 @@ impl Engine {
                 let t = match (effect, play.target) {
                     (Effect::RedirectBleed, cards::Target::Seat(t)) => t,
                     (Effect::RedirectBleed, _) => unreachable!("redirect without a seat target"),
-                    // "That minion is now bleeding his or her prey" (Two
-                    // Wrongs): shielded from the next change of target.
                     _ => {
                         a.redirect_shield = true;
                         self.state.prey(a.seat)
                     }
                 };
-                // A change of target reopens block attempts for the new
-                // target (rulebook A.3 / C.2; rules-qa 1.3): back to A with
-                // passes voided.
+                // Retargeting reopens block attempts for the new target,
+                // clearing passes (rulebook A.3 / C.2; rules-qa 1.3).
                 a.bleed_target = Some(t);
                 a.declined.clear();
                 a.state = ActionState::Open;
@@ -946,8 +914,7 @@ impl Engine {
             }
             Effect::ActingRangeEachRound(r) => a.acting_range = Some(r),
             Effect::BlockFails => self.fail_block(&mut a),
-            // Clan Loyalty: the blocker's clan as played (before
-            // `fail_block` clears it).
+            // Records blocker's clan as played (before `fail_block` clears it).
             Effect::BarBlockersClanThisTurn => {
                 if let Some(c) = a.blocker.and_then(|b| self.state.minions[b.index()].clan()) {
                     self.state.clan_block_bans.0.push((a.acting, c));
@@ -958,8 +925,8 @@ impl Engine {
                 a.slave = play.actor;
                 a.combat_at_once = true;
             }
-            // Shilmulo Deception: the original stays locked (LSJ 20071210),
-            // the new blocker locks (LSJ 20050304).
+            // Original blocker stays locked (LSJ 20071210); replacement locks
+            // (LSJ 20050304).
             Effect::ActorBecomesBlocker => {
                 if let (ActionState::Blocked(b), Some(m)) = (a.state, play.actor) {
                     a.blocker_was_unlocked = !self.state.minions[m.index()].locked;
@@ -996,9 +963,8 @@ impl Engine {
             }
             Effect::ActingVotesThisAction(n) => a.acting_votes += n,
             Effect::YoungerBlockerTollOrFails(n) => a.younger_blocker_toll += n,
-            // Each Methuselah's own counters; at `steal_at` of the player's,
-            // burned and the minion taken for good, requirements ignored
-            // (TOM 19960226-1).
+            // Per-seat counters; reaching `steal_at` burns them and steals the
+            // minion permanently, ignoring requirements (TOM 19960226-1).
             Effect::SeatCounterOnLastOpponent { steal_at } => {
                 let opposing = a.last_combat.and_then(|pair| {
                     let me = play.actor?;
@@ -1025,8 +991,7 @@ impl Engine {
             }
             other => unreachable!("not an action effect: {other:?}"),
         }
-        // A minion made unable to block fails its attempt (Psalm of the
-        // Damned [MAL]; LSJ 20090810).
+        // Minion barred mid-attempt fails its block attempt (LSJ 20090810).
         if let ActionState::Attempt(m) = a.state {
             let barred = |x: MinionId| self.blocker_barred(&a, x) || a.barred_blockers.contains(&x);
             if barred(m) || a.joint.is_some_and(barred) {
@@ -1049,11 +1014,10 @@ impl Engine {
             self.take_control(m, to, crate::control::ControlTerm::ForGood);
         }
         if let Some(m) = burned {
-            // Its riders (Tension in the Ranks) may oust the acting
-            // Methuselah: the play's resolution passes the turn.
+            // Burn riders may oust the acting seat; resolution passes turn.
             self.burn_minion(m);
         }
-        // Car Bomb: the vehicle burned before the damage.
+        // Held cards matching `burn_held` burn before damage resolves.
         if let Some((m, h)) = burn_held {
             let held: Vec<_> = (0..self.state.cards.len())
                 .map(|i| crate::state::CardId(i as u32))
@@ -1075,7 +1039,6 @@ impl Engine {
                 self.damage_out_of_combat(m, n, false);
             }
         }
-        // Make an Example: both at once, the action's end following.
         if let Some((acting, blocker, n)) = both {
             for m in std::iter::once(acting).chain(blocker) {
                 if self.state.minions[m.index()].present() {
@@ -1090,10 +1053,8 @@ impl Engine {
         }
     }
 
-    /// Riders printed on the vampire an action targets, and those of the
-    /// cards on the acting minion, fired as the as-announced window closes
-    /// (Evan Klein's coin flip, Alternate Personality's). Returns true when
-    /// the action ended.
+    /// Fire target-printed and actor-borne announcement riders as as-announced
+    /// closes; returns true if the action ended.
     pub(super) fn announced_at_target_riders(&mut self) -> bool {
         let a = self.action.as_ref().expect("action context");
         let acting = a.acting;
@@ -1115,8 +1076,8 @@ impl Engine {
             .filter(|t| self.state.minions[t.index()].present());
         let mut effects: Vec<(crate::notes::Source, Effect)> = Vec::new();
         if let Some(target) = target {
-            // Highway Haven: RV on an anarch: a vampire attempting an action
-            // at it does not unlock as normal next, successful or not.
+            // Anarch target bearing `ActingAtAnarchBearerSkipsUnlock` skips
+            // unlock.
             if self.state.sect_of(target) == Some(crate::crypt::Sect::Anarch)
                 && self.state.minions[acting.index()].is_vampire()
                 && self
@@ -1139,10 +1100,8 @@ impl Engine {
         effects.extend(on_acting);
         for (src, e) in effects {
             match e {
-                // Tails: the action fails at once — no block, no cost — the
-                // acting minion locked and the action counted for NRA
-                // (rules-qa 16.6); Alternate Personality's toll to its
-                // controller, an oust possible.
+                // Tails fails immediately (no block or card cost), locks actor,
+                // counts for NRA (rules-qa 16.6), and applies any pool toll.
                 Effect::CoinFlipActionFails { toll_pool } if self.rng.effect().below(2) == 0 => {
                     if self.state.minions[acting.index()].present() {
                         self.state.minions[acting.index()].locked = true;
@@ -1166,9 +1125,8 @@ impl Engine {
         false
     }
 
-    /// Forced Awakening: those that did not block since it was played burn
-    /// their blood as the action resolves, another's block included (LSJ
-    /// 19990421; rules-qa 30.2; ANK 20230319).
+    /// Burn blood on minions that did not block since play, even if another
+    /// minion blocked (LSJ 19990421, ANK 20230319; rules-qa 30.2).
     pub(super) fn awakening_burns(&mut self, blocker: Option<MinionId>) {
         let a = self.action.as_mut().expect("action context");
         let entries = std::mem::take(&mut a.burn_if_no_block);
@@ -1184,8 +1142,6 @@ impl Engine {
         }
     }
 
-    /// A bleed action card's "if the bleed is successful" effects (Break
-    /// the Bonds, The Platinum Protocol), in printed order.
     pub(super) fn bleed_successful_effects(&mut self, play: &PlayCtx, prey: SeatId, amount: u8) {
         let Some(def) = cards::lookup(play.card) else {
             return;
@@ -1195,8 +1151,6 @@ impl Engine {
                 continue;
             };
             for &e in *then {
-                // Resilient Mind: none on its vampire (Feast of the Soul's
-                // Secrets [DOM]).
                 if self.state.spares(*play.copy, play.target, e) {
                     continue;
                 }
@@ -1212,9 +1166,8 @@ impl Engine {
                 let purpose = match e {
                     Effect::LockMinionOfTarget => crate::draws::MinionPurpose::Lock,
                     Effect::CorruptMinionOfTarget => crate::draws::MinionPurpose::Corrupt,
-                    // The vampire named at declaration, if still a younger
-                    // one of the player's (Feast of the Soul's Secrets
-                    // [DOM]; ANK 20240628-2).
+                    // Only if the declared target is still a controlled minion
+                    // (ANK 20240628-2).
                     Effect::BloodToTarget(_)
                         if !matches!(play.target, Target::Minion(t)
                             if self.state.minions[t.index()].present()
@@ -1222,7 +1175,6 @@ impl Engine {
                     {
                         continue;
                     }
-                    // The vampire named at declaration, if still there.
                     Effect::BloodToUncontrolledTarget(_)
                         if !self.uncontrolled_target_left(play) =>
                     {
@@ -1255,16 +1207,13 @@ impl Engine {
         }
     }
 
-    /// Whether the uncontrolled vampire `ctx` targets is still in its slot
-    /// (none named: not).
     pub(super) fn uncontrolled_target_left(&self, ctx: &PlayCtx) -> bool {
         matches!(ctx.target, Target::Uncontrolled(i)
             if (i as usize) < self.state.seats[ctx.seat.index()].uncontrolled.len())
     }
 
-    /// Riders of the cards on the acting minion remembering the prey it is
-    /// about to bleed (Spying Mission [OBF]), all at once, last (ANK
-    /// 20200609, LSJ 19980105): the bleed they add.
+    /// Fire `HostAboutToBleedRemembered` riders for `prey` all at once, last
+    /// (ANK 20200609, LSJ 19980105), returning total bleed added.
     pub(super) fn about_to_bleed_riders(&mut self, acting: MinionId, prey: SeatId) -> u8 {
         let mut burns = Vec::new();
         let mut bleed = 0;
@@ -1286,8 +1235,8 @@ impl Engine {
         bleed
     }
 
-    /// `seat` gains the Edge, from whoever has it ("If your prey gets the
-    /// Edge anew": Form of Corruption, Curse of Nitocris; LSJ 19971006).
+    /// Give `seat` the Edge from its holder; fires `GainsEdgeAnew` only if
+    /// `seat` did not already hold it (LSJ 19971006).
     pub(crate) fn gain_edge(&mut self, seat: SeatId) {
         let anew = !self.state.seats[seat.index()].has_edge;
         if anew {
@@ -1321,9 +1270,8 @@ impl Engine {
         }
     }
 
-    /// `seat` loses the Edge, if it has it. Every loss goes through here:
-    /// taken, burned, ousted (Sennadurek's `Hook::MethuselahLosesEdge`, read
-    /// on every vampire in play against the active Methuselah).
+    /// Remove `seat`'s Edge and fire `Hook::MethuselahLosesEdge` against the
+    /// active Methuselah.
     pub(crate) fn lose_edge(&mut self, seat: SeatId) {
         if !std::mem::replace(&mut self.state.seats[seat.index()].has_edge, false) {
             return;
@@ -1348,16 +1296,12 @@ impl Engine {
         }
     }
 
-    /// Whoever has the Edge loses it (`lose_edge`).
     pub(crate) fn lose_edge_all(&mut self) {
         for s in 0..self.state.seats.len() {
             self.lose_edge(SeatId(s as u8));
         }
     }
 
-    /// `m` employs `card` of `seat`'s ash heap matching `of`, if still
-    /// there and employable at the version named with it: its cost paid,
-    /// then on `m` (Patrizia Giovanni).
     pub(super) fn employ_from_ash(
         &mut self,
         seat: SeatId,
@@ -1390,8 +1334,6 @@ impl Engine {
         self.retainer_found(ctx, 0, 0, false);
     }
 
-    /// A copy of the card named with the announcement, if still in `seat`'s
-    /// ash heap, to their hand (Drozodny, Gear Up [nec]).
     pub(crate) fn ash_named_to_hand(&mut self, seat: SeatId, named: Option<u16>) {
         let s = &mut self.state.seats[seat.index()];
         if let Some(i) = named.and_then(|n| s.ash.iter().position(|&x| x == n)) {

@@ -718,10 +718,9 @@ impl Game {
         })
     }
 
-    /// A game rebuilt from the record of one left going (a server restarted):
-    /// dealt again from its spec, its decisions taken again as recorded, by key
-    /// across all interactive seats, then live. Its bots must be made as
-    /// recorded; its entries stay the record's.
+    /// Rebuilds an in-progress game from its record by replaying entries
+    /// across all interactive seats (requiring identical bots), then
+    /// resumes live play.
     pub fn resume(
         id: String,
         record: &GameRecord,
@@ -1123,10 +1122,9 @@ impl Game {
         }
     }
 
-    /// Marks an interactive seat disconnected (its transport closed) and emits
-    /// a `presence` notification to other joined interactive seats and
-    /// spectators. Idempotent if the seat is not interactive, already
-    /// disconnected, or the game is over.
+    /// Marks an interactive seat disconnected and broadcasts `presence`
+    /// to joined seats and spectators; idempotent if non-interactive,
+    /// already disconnected, or over.
     pub fn disconnect(&mut self, seat: Seat) -> Delivery {
         let Some(vs) = self.viewers.get_mut(&seat) else {
             return Delivery::new();
@@ -2140,8 +2138,8 @@ fn option_view(
     let c = &req.options[i];
     let mut key = describe::key(e, req, c, names);
     let own = viewer == Some(req.seat.0);
-    // Secret numeric picks (Game of Malkav, Rock-Paper-Scissors, Malkavian
-    // Prank guesses): another viewer learns a choice was made, not which.
+    // Secret numeric picks: other viewers see that a choice was made,
+    // not which value.
     let secret = !own
         && matches!(
             e.interrupt(),

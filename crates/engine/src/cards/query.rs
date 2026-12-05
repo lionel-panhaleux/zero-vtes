@@ -1,5 +1,5 @@
-//! Card, vampire, mode, cost, and trait queries over static definitions and
-//! live state.
+//! Card, vampire, mode, cost, and trait queries
+//! over static definitions and live state.
 
 use super::{
     defs, holds_for_minion, vampires, CardDef, CardFilter, Effect, Hook, MetKey, ModeDef, Modifier,
@@ -13,8 +13,7 @@ use crate::library::{CardType, Cost, LIBRARY};
 use crate::referendum::ReferendumCtx;
 use crate::state::GameState;
 
-/// A mode requiring a title other than a Laibon's (Hiding in the Open's
-/// bar): a title class other than any title or magaji.
+/// Mode requiring a title class other than `Any` or `Magaji`.
 pub fn requires_non_laibon_title(mode: &ModeDef) -> bool {
     mode.requires.iter().any(|r| {
         matches!(r, Requirement::ActorTitleIn(cs)
@@ -22,14 +21,12 @@ pub fn requires_non_laibon_title(mode: &ModeDef) -> bool {
     })
 }
 
-/// A mortal ally or retainer (Sunset Strip, Hollywood's reduction).
 pub fn mortal_hire(card: u16) -> bool {
     let c = &crate::library::LIBRARY[card as usize];
     c.labels.contains(&crate::library::Label::Mortal)
         && (c.types.contains(&CardType::Ally) || c.types.contains(&CardType::Retainer))
 }
 
-/// The type of card a Hold played in `mode` takes from an ash heap.
 pub fn hold_of(mode: &ModeDef) -> Option<CardType> {
     mode.effects.iter().find_map(|e| match e {
         Effect::GiveHold { of, .. } => Some(*of),
@@ -37,8 +34,7 @@ pub fn hold_of(mode: &ModeDef) -> Option<CardType> {
     })
 }
 
-/// Do these effects give the player's own minion a maneuver, now or later
-/// this combat (Wave of Lethargy; LSJ 20060725)?
+/// True if effects grant a maneuver now or later this combat (LSJ 20060725).
 pub fn gives_maneuver(effects: &[Effect]) -> bool {
     effects.iter().any(|e| {
         matches!(
@@ -55,7 +51,6 @@ pub fn gives_maneuver(effects: &[Effect]) -> bool {
     })
 }
 
-/// Do these effects give a press (Decompose [THN]'s surcharge)?
 pub fn gives_press(effects: &[Effect]) -> bool {
     effects.iter().any(|e| {
         matches!(
@@ -69,16 +64,13 @@ pub fn gives_press(effects: &[Effect]) -> bool {
     })
 }
 
-/// An equipment or a conviction card (Din of the Damned's "equipment and
-/// conviction cards"); a vampire's own text (`u16::MAX`) is neither.
+/// Equipment or conviction card (`u16::MAX` sentinel returns `false`).
 pub fn equipment_or_conviction(card: u16) -> bool {
     LIBRARY.get(card as usize).is_some_and(|c| {
         c.types.contains(&CardType::Equipment) || c.types.contains(&CardType::Conviction)
     })
 }
 
-/// Do these effects grant intercept for the action (Din of the Damned's
-/// toll)?
 pub fn grants_intercept(effects: &[Effect]) -> bool {
     effects.iter().any(|e| match *e {
         Effect::AddIntercept(n) => n > 0,
@@ -93,14 +85,12 @@ pub fn grants_intercept(effects: &[Effect]) -> bool {
     })
 }
 
-/// An ally matching one of `of` (any, if empty): the allies an ash heap
-/// offers (Split the Veil, Hel-Blá).
+/// Ally matching `of` (any ally if `of` is empty).
 pub fn ash_ally(card: u16, of: &[CardFilter]) -> bool {
     LIBRARY[card as usize].types.contains(&CardType::Ally)
         && (of.is_empty() || of.iter().any(|f| f.matches(card)))
 }
 
-/// `CardFilter::RequiresImbued`.
 pub fn requires_imbued(card: u16) -> bool {
     let c = &LIBRARY[card as usize];
     let imbued = || crate::crypt::CRYPT.iter().filter(|v| v.imbued);
@@ -125,8 +115,8 @@ pub fn requires_imbued(card: u16) -> bool {
         })
 }
 
-/// A melee weapon's printed strike (Anticipation): its strength, hand or
-/// close fixed-damage strike (Bundi; LSJ 20090114; rules-qa 126.6).
+/// Melee weapon's strength, hand, or close
+/// fixed-damage strike (LSJ 20090114; rules-qa 126.6).
 pub fn melee_strike(card: u16) -> Option<(usize, StrikeKind)> {
     if !is_melee_weapon(card) {
         return None;
@@ -141,8 +131,7 @@ pub fn melee_strike(card: u16) -> Option<(usize, StrikeKind)> {
     })
 }
 
-/// A melee weapon: a weapon whose card says so, `Label::Melee` (rules-qa
-/// 127.236).
+/// Weapon carrying `Label::Melee` (rules-qa 127.236).
 pub fn is_melee_weapon(card: u16) -> bool {
     is_weapon(card)
         && LIBRARY[card as usize]
@@ -150,9 +139,8 @@ pub fn is_melee_weapon(card: u16) -> bool {
             .contains(&crate::library::Label::Melee)
 }
 
-/// A weapon's damaging strike, melee or not, a weapon's hand strike too
-/// (Bundi; not a card's own hand strike: Strike with Conviction): its
-/// ability's index and kind.
+/// Weapon's damaging strike (including a weapon's own hand strike):
+/// `(ability_idx, kind)`.
 pub fn weapon_damage_strike(card: u16) -> Option<(usize, StrikeKind)> {
     let def = lookup(card)?;
     let weapon = is_weapon(card);
@@ -167,8 +155,8 @@ pub fn weapon_damage_strike(card: u16) -> Option<(usize, StrikeKind)> {
     })
 }
 
-/// A weapon's regular strike damage against a generic opponent, and
-/// whether any is aggravated (RTR 19980623); None without a damaging strike.
+/// A weapon's regular strike damage against a generic opponent, and whether any
+/// is aggravated (RTR 19980623); None without a damaging strike.
 pub fn regular_strike_damage(card: u16) -> Option<(u8, bool)> {
     let def = lookup(card)?;
     def.abilities
@@ -187,8 +175,6 @@ pub fn regular_strike_damage(card: u16) -> Option<(u8, bool)> {
         .reduce(|(a, x), (b, y)| (a.max(b), x || y))
 }
 
-/// A card whose `mode` in play burns as the combat ends (Inner Essence,
-/// Molotov Cocktail).
 pub fn burns_at_combat_end(card: u16, mode: u8) -> bool {
     lookup(card).is_some_and(|d| {
         d.modes[mode as usize]
@@ -197,7 +183,6 @@ pub fn burns_at_combat_end(card: u16, mode: u8) -> bool {
     })
 }
 
-/// As `burns_at_combat_end`, for the action (Into Thin Air).
 pub fn burns_at_action_end(card: u16, mode: u8) -> bool {
     lookup(card).is_some_and(|d| {
         d.modes[mode as usize]
@@ -206,8 +191,6 @@ pub fn burns_at_action_end(card: u16, mode: u8) -> bool {
     })
 }
 
-/// A card that becomes weapon equipment once in play (Weighted Walking
-/// Stick).
 pub fn becomes_weapon(card: u16) -> bool {
     lookup(card).is_some_and(|d| {
         d.modes
@@ -216,7 +199,7 @@ pub fn becomes_weapon(card: u16) -> bool {
     })
 }
 
-/// A weapon with a ranged strike, Zip Gun included (LSJ 20060825).
+/// Weapon with a ranged strike (LSJ 20060825).
 pub fn is_ranged_weapon(card: u16) -> bool {
     is_weapon(card)
         && lookup(card).is_some_and(|d| {
@@ -227,7 +210,7 @@ pub fn is_ranged_weapon(card: u16) -> bool {
                         StrikeKind::Damage { ranged: true, .. }
                             | StrikeKind::StealBlood { ranged: true, .. }
                             | StrikeKind::RangedBurnEquipment
-                            // Kerrie, Dagger (LSJ 20060825).
+                            // Ranged strength-based strike (LSJ 20060825).
                             | StrikeKind::RangedStrength { .. }
                     )
                 )
@@ -235,7 +218,6 @@ pub fn is_ranged_weapon(card: u16) -> bool {
         })
 }
 
-/// The card searches cards onto itself as it enters (`Effect::SearchStore`).
 pub fn searches_store(card: u16) -> bool {
     lookup(card).is_some_and(|d| {
         d.modes.iter().any(|m| {
@@ -246,7 +228,7 @@ pub fn searches_store(card: u16) -> bool {
     })
 }
 
-/// A gun: printed so, or one once in play (Zip Gun, `Effect::BecomesGun`).
+/// Gun by printed label or `Effect::BecomesGun`.
 pub fn is_gun(card: u16) -> bool {
     LIBRARY[card as usize]
         .labels
@@ -258,7 +240,6 @@ pub fn is_gun(card: u16) -> bool {
         })
 }
 
-/// A weapon: printed so, or one once in play (`becomes_weapon`).
 pub fn is_weapon(card: u16) -> bool {
     LIBRARY[card as usize]
         .labels
@@ -266,7 +247,6 @@ pub fn is_weapon(card: u16) -> bool {
         || becomes_weapon(card)
 }
 
-/// The title a title card represents (`Effect::RepresentsTitle`), if any.
 pub fn card_title(card: u16) -> Option<Title> {
     lookup(card)?.modes.iter().find_map(|m| {
         m.effects.iter().find_map(|e| match e {
@@ -276,9 +256,8 @@ pub fn card_title(card: u16) -> Option<Title> {
     })
 }
 
-/// The Disciplines the action an ability declares requires: those its user
-/// must have, as an ability's clan gate makes its action require that clan
-/// (LSJ 20080604; Mary Johnson's steal requires Presence, rules-qa 123.1).
+/// Disciplines required by an ability's declared action (matching its user's
+/// requirement; LSJ 20080604; rules-qa 123.1).
 pub fn ability_disciplines(mode: &ModeDef) -> impl Iterator<Item = &'static str> + '_ {
     mode.requires.iter().filter_map(|r| match r {
         Requirement::ActorHasDiscipline(d) => Some(*d),
@@ -286,7 +265,6 @@ pub fn ability_disciplines(mode: &ModeDef) -> impl Iterator<Item = &'static str>
     })
 }
 
-/// A Discipline tag's identity, whatever its level ("obl" for "OBL").
 pub fn discipline_key(tag: &str) -> &'static str {
     let lower = tag.to_ascii_lowercase();
     DISCIPLINE_KEYS
@@ -296,13 +274,11 @@ pub fn discipline_key(tag: &str) -> &'static str {
         .unwrap_or("?")
 }
 
-/// A tag requiring a Discipline: Maleficia and Striga are "not a
-/// Discipline" (their master cards' text).
+/// True for Discipline tags; `"mal"` and `"str"` are not Disciplines.
 pub fn is_discipline(tag: &str) -> bool {
     !matches!(discipline_key(tag), "?" | "mal" | "str")
 }
 
-/// A tag requiring an Imbued Virtue.
 pub fn is_virtue(tag: &str) -> bool {
     matches!(
         tag.to_ascii_lowercase().as_str(),
@@ -310,16 +286,15 @@ pub fn is_virtue(tag: &str) -> bool {
     )
 }
 
-/// Every Discipline key (`discipline_key`), an index for a level table
-/// (Dual Form's copy).
+/// All Discipline keys; index matches `discipline_key` level tables.
 pub const DISCIPLINE_KEYS: [&str; 34] = [
     "abo", "ani", "aus", "cel", "chi", "dai", "dem", "dom", "fli", "for", "mel", "myt", "nec",
     "obe", "obf", "obl", "obt", "pot", "pre", "pro", "qui", "san", "ser", "spi", "str", "tem",
     "tha", "thn", "val", "vic", "vis", "mal", "flight", "vin",
 ];
 
-/// A non-electronic, non-vehicle, non-weapon equipment card (British
-/// Museum), locations in play included (ANK 20220824).
+/// Non-electronic, non-vehicle, non-weapon
+/// equipment (including locations; ANK 20220824).
 pub fn plain_equipment(card: u16) -> bool {
     use crate::library::Label;
     let c = &LIBRARY[card as usize];
@@ -338,8 +313,8 @@ pub fn library_mode(card: u16, mi: usize) -> usize {
     }
 }
 
-/// Card `card` played in mode `mode` requires Discipline `d`, at either
-/// level (rules-digest D29).
+/// Card `card` played in mode `mode` requires
+/// Discipline `d`, at either level (rules-digest D29).
 pub fn played_tags_require(card: u16, mode: u8, d: &str) -> bool {
     LIBRARY[card as usize].modes[library_mode(card, mode as usize)]
         .tags
@@ -347,17 +322,15 @@ pub fn played_tags_require(card: u16, mode: u8, d: &str) -> bool {
         .any(|t| t.eq_ignore_ascii_case(d))
 }
 
-/// An action card targeting `seat`'s minion or card with `label` (Mobile
-/// HQ), played from hand or as if (Fleshforge Chamber, LSJ 20060106); a
-/// card Piper names has no as-played window (RTR 20001020).
+/// True if `p` targets `seat`'s minion or card with `label`, from hand or as if
+/// (LSJ 20060106); named-only plays have no window (RTR 20001020).
 pub fn played_action_card_at(
     st: &GameState,
     seat: SeatId,
     label: crate::library::Label,
     p: &PlayCtx,
 ) -> bool {
-    // A political action card's terms choose, never target (rules-qa
-    // 38.6).
+    // A political action card's terms choose, never target (rules-qa 38.6).
     let action_card = lookup(p.card).is_some_and(|d| {
         d.modes[p.mode as usize].effects.iter().any(|e| {
             matches!(e, Effect::DeclareAction(k) if *k != crate::decision::ActionKind::Political)
@@ -377,8 +350,7 @@ pub fn played_action_card_at(
         }
 }
 
-/// Would the action card `p` target `seat`, a minion or a card of theirs
-/// (Esprit de Corps)? A bleed targets the Methuselah it bleeds.
+/// True if action card `p` targets `seat`, their minion/card, or bleeds them.
 pub fn played_action_card_targets(st: &GameState, seat: SeatId, p: &PlayCtx) -> bool {
     let kind = lookup(p.card).and_then(|d| {
         d.modes[p.mode as usize]
@@ -399,27 +371,22 @@ pub fn played_action_card_targets(st: &GameState, seat: SeatId, p: &PlayCtx) -> 
     }
 }
 
-/// `m` meets requirement `r` of the card it plays as if it were a Camarilla
-/// vampire or a prince (Victor Gerard, Will of the Council burned; Karsh for
-/// one card name), or a justicar (Karl Schrekt: a list naming one, never "a
-/// titled Camarilla vampire", ANK 20250410, rules-qa 59.14), or of any sect
-/// (Mata Hari), or an ally recruited as if it met them (Petaniqua's
-/// `VampireDef::recruits_as_if`): read on the play and as its action resolves,
-/// never by the card's effects in play nor by an ability (LSJ 20101013), so not
-/// in `holds`.
+/// Checks "plays as" sect/title grants and `recruits_as_if` on card plays and
+/// resolution only, never abilities or in-play effects (LSJ 20101013;
+/// ANK 20250410; rules-qa 59.14).
 pub fn plays_as_sect_or_title(
     st: &GameState,
     m: MinionId,
     r: Requirement,
     card: Option<(u16, u8)>,
 ) -> bool {
-    // The card played: a grant for one card name (Karsh: Blood Hunt).
+    // Card played, for single-card-name grants.
     let ctx = crate::state::PrintedCtx {
         card,
         ..Default::default()
     };
     let has = |stat| st.printed_mod(m, stat, ctx) > 0;
-    // Petaniqua's werewolf: every requirement of playing it.
+    // Recruit-as-if grants satisfy sect and title requirements.
     if matches!(
         r,
         Requirement::ActorSectIn(_) | Requirement::ActorTitleIn(_)
@@ -444,8 +411,7 @@ pub fn plays_as_sect_or_title(
     }
 }
 
-/// The card becomes a unique vampire as it resolves (Abomination): one in
-/// play under its player bars another (rules-qa 7.1).
+/// Card resolves into a unique vampire (`rules-qa 7.1` bars duplicates).
 pub fn makes_unique_vampire(card: u16) -> bool {
     lookup(card).is_some_and(|d| {
         d.modes.iter().any(|m| {
@@ -456,19 +422,17 @@ pub fn makes_unique_vampire(card: u16) -> bool {
     })
 }
 
-/// `m` plays the card in `mode` as a Camarilla vampire: a requirement met
-/// as if, a Camarilla title implying the sect for that card (LSJ 20050128,
-/// LSJ 20050128-2: Closed Session's caller votes; advanced rules §5.8.3).
+/// True if `m` plays `card` as Camarilla (a Camarilla title implies the sect;
+/// advanced rules §5.8.3; LSJ 20050128, LSJ 20050128-2).
 pub fn plays_as_camarilla(st: &GameState, m: MinionId, mode: &ModeDef, card: (u16, u8)) -> bool {
     mode.requires
         .iter()
         .any(|&r| plays_as_sect_or_title(st, m, r, Some(card)))
 }
 
-/// A title requirement beside a Camarilla one that `m` meets only as if: its
-/// off-sect title is dormant as it plays as Camarilla (Victor Gerard's
-/// baron's, owner, rules-qa 104.18). `plays_as_sect_or_title` reads the
-/// prince he may play as first.
+/// True if an off-sect title requirement is dormant while `m`
+/// plays as Camarilla (rules-qa 104.18); `plays_as_sect_or_title`
+/// checks prince grants first.
 pub fn title_dormant_as_camarilla(
     st: &GameState,
     m: MinionId,
@@ -488,8 +452,7 @@ pub fn title_dormant_as_camarilla(
         ) > 0
 }
 
-/// `m` meets the mode's sect or title requirement as if (Vlad Tepes; ANK
-/// 20201028).
+/// True if `m` meets the mode's sect or title as if (ANK 20201028).
 pub fn meets_as_if(st: &GameState, m: MinionId, mode: &ModeDef) -> bool {
     mode.requires.iter().any(|r| {
         matches!(
@@ -499,9 +462,8 @@ pub fn meets_as_if(st: &GameState, m: MinionId, mode: &ModeDef) -> bool {
     }) && st.meets_sect_and_title_requirements(m)
 }
 
-/// A referendum term's filter on `m`; `as_if`, the acting vampire choosing
-/// himself is of the sect and title his card required (Vlad Tepes: he can
-/// Archon himself, ANK 20201028).
+/// Referendum term filter on `m`; when `as_if`, the acting vampire counts as
+/// the card's required sect and title (ANK 20201028).
 #[allow(clippy::too_many_arguments)]
 pub fn term_filter_holds(
     r: Requirement,
@@ -527,7 +489,6 @@ pub fn is_trophy(card: u16) -> bool {
     lookup(card).is_some_and(|d| d.modes.iter().any(|m| m.effects.contains(&Effect::Trophy)))
 }
 
-/// The blood a trophy gives the vampire it is moved to (Trophy: Chosen).
 pub fn trophy_blood(card: u16) -> Option<u8> {
     lookup(card)?
         .modes
@@ -539,7 +500,6 @@ pub fn trophy_blood(card: u16) -> Option<u8> {
         })
 }
 
-/// How many trophies of this name a vampire may have (`Effect::TrophyCap`).
 pub fn trophy_cap(card: u16) -> Option<u8> {
     lookup(card)?
         .modes
@@ -551,8 +511,7 @@ pub fn trophy_cap(card: u16) -> Option<u8> {
         })
 }
 
-/// A card printing "burn this card when it has no counters" (Secret Horde,
-/// Swiss Cut): read when another card's effect takes its last counter.
+/// Burns when empty; checked when another effect removes its last counter.
 pub fn burns_without_counters(card: u16) -> bool {
     lookup(card).is_some_and(|d| {
         d.modes
@@ -565,8 +524,6 @@ pub fn burns_without_counters(card: u16) -> bool {
     })
 }
 
-/// Its no-counters burn a rider at its controller's unlock phase end
-/// (Powerbase: Barranquilla).
 pub fn burns_empty_at_unlock_phase_end(card: u16) -> bool {
     lookup(card).is_some_and(|d| {
         d.riders.iter().any(|r| {
@@ -575,15 +532,13 @@ pub fn burns_empty_at_unlock_phase_end(card: u16) -> bool {
     })
 }
 
-/// An investment card ("Master: investment.", "Unique investment.").
 pub fn is_investment(card: u16) -> bool {
     LIBRARY[card as usize]
         .labels
         .contains(&crate::library::Label::Investment)
 }
 
-/// A card in play that became another (Enhanced Coagulant): its windowless
-/// mode, typeless; only that mode's layers and riders apply.
+/// Windowless, typeless transformed mode: only its layers and riders apply.
 pub fn became(card: u16, mode: u8) -> bool {
     lookup(card).is_some_and(|d| {
         d.modes
@@ -592,14 +547,12 @@ pub fn became(card: u16, mode: u8) -> bool {
     })
 }
 
-/// Equipment once in play: not a location (Living Manse).
+/// Equipment in play (excludes locations).
 pub fn is_equipment_in_play(card: u16) -> bool {
     let c = &LIBRARY[card as usize];
     c.types.contains(&CardType::Equipment) && !c.labels.contains(&crate::library::Label::Location)
 }
 
-/// Do these effects put a vampire in play: a card's created vampire (The
-/// Embrace), a granted action's (Legion's fledgling)?
 pub fn puts_vampire_in_play(effects: &[Effect]) -> bool {
     effects.iter().any(|e| {
         matches!(
@@ -611,9 +564,9 @@ pub fn puts_vampire_in_play(effects: &[Effect]) -> bool {
     })
 }
 
-/// A library card's definition, if implemented (without one, it is
-/// unplayable but can be discarded). `None` for `u16::MAX`, the card a
-/// vampire's own ability or strike plays as.
+/// A library card's definition, if implemented (without one, it is unplayable
+/// but can be discarded). `None` for `u16::MAX`, the card a vampire's own
+/// ability or strike plays as.
 pub fn lookup(card: u16) -> Option<&'static CardDef> {
     // Indexed once: this is the engine's hottest path.
     static INDEX: std::sync::OnceLock<Vec<Option<&'static CardDef>>> = std::sync::OnceLock::new();
@@ -629,20 +582,16 @@ pub fn lookup(card: u16) -> Option<&'static CardDef> {
         .flatten()
 }
 
-/// The vampire `m`'s title grant for `card`, an action card (rules-qa
-/// 60.4: action, political action, ally, equipment, retainer, power).
+/// The vampire `m`'s title grant for `card`, an action card (rules-qa 60.4:
+/// action, political action, ally, equipment, retainer, power).
 pub fn title_grant(st: &GameState, m: MinionId, card: u16) -> Option<PlaysAsTitle> {
     vampire_of(&st.minions[m.index()])
         .and_then(|d| d.plays_as_title)
         .filter(|_| super::CardFilter::ActionCard.matches(card))
 }
 
-/// The printed trait a card requires of its minion, beyond clan and
-/// Discipline ("Requires a Seraph", "an infernal vampire", "an unmerged
-/// advanced vampire", a sect, "non-titled": The Red Question, "a Laibon
-/// with three or more Aye": High Aye, ANK 20240610), or a master card's
-/// "requires a ready Seraph": its first mode's (the burn option, rules-qa
-/// 33.8, 104.8).
+/// Printed non-clan, non-Discipline minion traits from mode 0 (also used for a
+/// master's burn option; ANK 20240610; rules-qa 33.8, 104.8).
 pub fn trait_requirements(card: u16) -> impl Iterator<Item = Requirement> {
     lookup(card)
         .and_then(|d| d.modes.first())
@@ -663,10 +612,8 @@ pub fn trait_requirements(card: u16) -> impl Iterator<Item = Requirement> {
         })
 }
 
-/// The traits a master's minion target must have, read for its burn
-/// option: "put this card on a Laibon with at least three Aye and three
-/// Orun" (Transcendent Laibon; LSJ 20110611-2) — never its uniqueness (LSJ
-/// 20100203-2).
+/// Target minion traits on mode 0 for burn-option matching (LSJ 20110611-2),
+/// never uniqueness (LSJ 20100203-2).
 pub fn trait_target_requirements(card: u16) -> impl Iterator<Item = Requirement> {
     lookup(card)
         .and_then(|d| d.modes.first())
@@ -685,7 +632,6 @@ pub fn trait_target_requirements(card: u16) -> impl Iterator<Item = Requirement>
         })
 }
 
-/// The card leaves the game once played in `mode` (Reinforcements).
 pub fn removed_once_played(card: u16, mode: u8) -> bool {
     lookup(card).is_some_and(|d| {
         d.modes
@@ -694,18 +640,19 @@ pub fn removed_once_played(card: u16, mode: u8) -> bool {
     })
 }
 
-/// Where a minion's text comes from: `vampire_of` and `printing` both
-/// read it.
+/// Where a minion's text comes from: `vampire_of` and `printing` both read it.
 enum TextOf {
-    /// The Great Beast's text is its card's.
     GreatBeast,
-    /// A created slave (Raw Recruit's Gargoyle): the slave's ability.
+    /// Created slave's ability.
     Slave,
-    /// A represented minion that can enter combat (Spell of Life's mummy).
+    /// Represented minion that can enter combat.
     Rush,
     /// A crypt card's; merged, the definition of both cards' text
     /// (`vampires::MERGED`) found by the base card, else the card's own.
-    Crypt { card: u16, merged: Option<u16> },
+    Crypt {
+        card: u16,
+        merged: Option<u16>,
+    },
 }
 
 fn text_of(m: &crate::state::Minion) -> Option<TextOf> {
@@ -725,8 +672,8 @@ fn text_of(m: &crate::state::Minion) -> Option<TextOf> {
     })
 }
 
-/// The merged definition of base card `base`, by its group: the advanced
-/// card merges with any group's base (ANK 20220805-2).
+/// The merged definition of base card `base`, by its group: the advanced card
+/// merges with any group's base (ANK 20220805-2).
 pub(crate) fn merged_def(base: u16) -> Option<&'static VampireDef> {
     let b = &crate::crypt::CRYPT[base as usize];
     vampires::MERGED
@@ -759,7 +706,6 @@ pub fn vampire_of(m: &crate::state::Minion) -> Option<&'static VampireDef> {
     }
 }
 
-/// `set` holds `stat`.
 pub fn holds_stat(set: &StatSet, stat: Stat) -> bool {
     set[stat as usize / 64] >> (stat as usize % 64) & 1 == 1
 }
@@ -770,8 +716,8 @@ fn union(a: &mut StatSet, b: &StatSet) {
     }
 }
 
-/// What any text of crypt card `card`'s name prints: its own, the other
-/// cards of the name (an advanced one), their merged definition.
+/// What any text of crypt card `card`'s name prints: its own, the other cards
+/// of the name (an advanced one), their merged definition.
 pub fn name_stats(card: u16) -> StatSet {
     static TABLE: std::sync::OnceLock<Vec<StatSet>> = std::sync::OnceLock::new();
     TABLE.get_or_init(|| {
@@ -794,9 +740,9 @@ pub fn name_stats(card: u16) -> StatSet {
     })[card as usize]
 }
 
-/// A stat some card's borne text prints (`Modifier::BearerPrints`), found
-/// from the definitions once: `GameState::printed_mod` skips the layers for
-/// every other stat.
+/// A stat some card's borne text prints (`Modifier::BearerPrints`),
+/// found from the definitions once: `GameState::printed_mod` skips the
+/// layers for every other stat.
 pub fn borne_printable(stat: Stat) -> bool {
     static SET: std::sync::OnceLock<StatSet> = std::sync::OnceLock::new();
     let set = SET.get_or_init(|| {
@@ -815,8 +761,8 @@ pub fn borne_printable(stat: Stat) -> bool {
     holds_stat(set, stat)
 }
 
-/// `gate` (`GameState::printable`), if any, widened to what crypt card
-/// `card`'s name prints: a minion of that card entering play.
+/// `gate` (`GameState::printable`), if any, widened to what crypt card `card`'s
+/// name prints: a minion of that card entering play.
 pub fn widen(gate: &mut Option<StatSet>, card: u16) {
     if let Some(set) = gate.as_mut() {
         union(set, &name_stats(card));
@@ -831,9 +777,9 @@ fn stat_set(d: Option<&VampireDef>) -> StatSet {
     set
 }
 
-/// `vampire_of(m)` if it prints a modifier to `stat`, found by a static
-/// index: `GameState::printed_mod` asks it of every minion on every stat
-/// read, and most stats are printed by one to three vampires.
+/// `vampire_of(m)` if it prints a modifier to `stat`, found by a static index:
+/// `GameState::printed_mod` asks it of every minion on every stat read, and
+/// most stats are printed by one to three vampires.
 pub fn printing(m: &crate::state::Minion, stat: Stat) -> Option<&'static VampireDef> {
     minion_stats(m)
         .is_some_and(|set| holds_stat(set, stat))
@@ -864,7 +810,6 @@ pub fn minion_stats(m: &crate::state::Minion) -> Option<&'static StatSet> {
     Some(match text_of(m)? {
         TextOf::GreatBeast => &i.beast,
         TextOf::Slave => &i.slave,
-        // It prints no modifier.
         TextOf::Rush => return None,
         TextOf::Crypt { card, merged } => merged
             .and_then(|b| i.merged[b as usize].as_ref())
@@ -872,14 +817,13 @@ pub fn minion_stats(m: &crate::state::Minion) -> Option<&'static StatSet> {
     })
 }
 
-/// Whether crypt card `card` prints `stat` unconditionally, read out of
-/// play (Jimmy Dunn).
+/// True if crypt card prints `stat` unconditionally (read out of play).
 pub fn prints(card: u16, stat: Stat) -> bool {
     vampire(card).is_some_and(|d| d.printed.iter().any(|p| p.stat == stat && p.n > 0))
 }
 
-/// A crypt card's `VampireDef`, if its text is implemented (without one,
-/// it plays with no text).
+/// A crypt card's `VampireDef`, if its text is
+/// implemented (without one, it plays with no text).
 pub fn vampire(card: u16) -> Option<&'static VampireDef> {
     // Read on every stat computation: indexed once by crypt card.
     static TABLE: std::sync::OnceLock<Vec<Option<&'static VampireDef>>> =
@@ -899,8 +843,8 @@ pub fn vampire(card: u16) -> Option<&'static VampireDef> {
     })[card as usize]
 }
 
-/// X for terms the game state determines, no decision (`CopiesControlled`:
-/// the seat's copies in play; `XCount::CopiesInOwnAsh`: in its ash heap).
+/// X for terms the game state determines, no decision (`CopiesControlled`: the
+/// seat's copies in play; `XCount::CopiesInOwnAsh`: in its ash heap).
 pub fn terms_x(st: &GameState, seat: SeatId, card: u16, mode: &ModeDef) -> Option<u8> {
     if let Some(XCount::CopiesInOwnAsh) = lookup(card).and_then(|d| d.x_counts) {
         let name = LIBRARY[card as usize].name;
@@ -973,7 +917,7 @@ pub fn pool_cost(st: &GameState, payer: SeatId, card: u16, target: Target) -> i3
             v.ready() && vampire_of(v).is_some_and(|d| d.pool_surcharge.contains(&def.name))
         })
         .count() as i32;
-    // Centralized Background Check: weapons, any Methuselah's.
+    // Label-scoped pool surcharges (any Methuselah's).
     for l in st.in_play_layers() {
         if let Modifier::LabelPoolSurcharge {
             label,
@@ -991,7 +935,7 @@ pub fn pool_cost(st: &GameState, payer: SeatId, card: u16, target: Target) -> i3
             }
         }
     }
-    // Walks-With-Might: his controller's master cards (LSJ 20081124-1).
+    // Controller's master card surcharges (LSJ 20081124-1).
     if def.types.contains(&CardType::Master) {
         for l in st.in_play_layers() {
             if let Modifier::ControllerMasterSurcharge(n) = l.modifier {
@@ -1001,8 +945,7 @@ pub fn pool_cost(st: &GameState, payer: SeatId, card: u16, target: Target) -> i3
             }
         }
     }
-    // Therbold Realty: a location master card (a locquipment's is
-    // `GameState::equip_discount`'s).
+    // Master location discount (`equip_discount` handles locquipment).
     if def.types.contains(&CardType::Master)
         && def.labels.contains(&crate::library::Label::Location)
     {
@@ -1013,7 +956,7 @@ pub fn pool_cost(st: &GameState, payer: SeatId, card: u16, target: Target) -> i3
             cost += st.master_surcharge_on(m, payer);
         }
     }
-    // A master card its Methuselah's vampire reduces (Salvador Garcia).
+    // Master card cost reduction from controller's vampires.
     if def.types.contains(&CardType::Master) {
         let ctx = crate::state::PrintedCtx {
             card: Some((card, 0)),
@@ -1027,11 +970,11 @@ pub fn pool_cost(st: &GameState, payer: SeatId, card: u16, target: Target) -> i3
     cost.max(0)
 }
 
-/// The convictions "[n CONVICTION]" printed as the card's cost: burned from
-/// the imbued playing it (rules-qa 87.10, 102.1); X as chosen.
+/// The convictions "[n CONVICTION]" printed as the card's cost: burned from the
+/// imbued playing it (rules-qa 87.10, 102.1); X as chosen.
 pub fn conviction_cost(card: u16, mode: u8, x: u8) -> u8 {
     match LIBRARY[card as usize].conviction_cost {
-        // A mode's own (Cleave).
+        // Mode-specific conviction cost.
         Cost::None => lookup(card)
             .and_then(|d| d.modes.get(mode as usize))
             .and_then(|m| {
@@ -1046,8 +989,7 @@ pub fn conviction_cost(card: u16, mode: u8, x: u8) -> u8 {
     }
 }
 
-/// Blood cost of `card`, paid by the playing minion at resolution, through
-/// the action-scoped cost layers (Consign to Oblivion).
+/// Blood cost of `card`, paid at resolution through action-scoped layers.
 pub fn blood_cost(st: &GameState, card: u16, x: u8) -> u8 {
     let def = &LIBRARY[card as usize];
     let mut cost = match def.blood_cost {
@@ -1065,17 +1007,12 @@ pub fn blood_cost(st: &GameState, card: u16, x: u8) -> u8 {
     cost.max(0) as u8
 }
 
-/// Whether `m` could have performed action `a`, with every card the acting
-/// minion played on it, read as for an action card's actor (Mask of a
-/// Thousand Faces).
+/// True if `m` could have performed action `a` with its played cards.
 pub fn mask_capable(st: &GameState, a: &ActionCtx, m: MinionId) -> bool {
     use crate::decision::ActionKind as K;
     let v = &st.minions[m.index()];
-    // An effect of a card on the acting minion used this action (Aching
-    // Beauty): not the masking vampire's (RTR 19980623); nor its inherent
-    // stealth, "not even a minion that has a similar stealth bonus" (RTR
-    // 20041202; rules-qa 58.13). The block's combat canceled, the action stays
-    // blocked (Bear-Baiting: LSJ 20090322).
+    // Rejects acting minion, canceled combat, host/card effects, or inherent
+    // stealth (RTR 19980623; RTR 20041202; LSJ 20090322; rules-qa 58.13).
     if m == a.acting
         || a.block_combat_canceled
         || !v.is_vampire()
@@ -1087,8 +1024,8 @@ pub fn mask_capable(st: &GameState, a: &ActionCtx, m: MinionId) -> bool {
     {
         return false;
     }
-    // Out of its Methuselah's turn, only a vampire that may act then takes
-    // it over (Madness Network: LSJ 19981007).
+    // Out of turn, only a vampire that may act
+    // out of turn takes over (LSJ 19981007).
     if a.seat != st.active && !st.acts_out_of_turn(m) {
         return false;
     }
@@ -1143,8 +1080,6 @@ pub fn mask_capable(st: &GameState, a: &ActionCtx, m: MinionId) -> bool {
     kind_ok && card_ok && played_ok
 }
 
-/// The mode `mode` of `card` changes a bleed's target (Two Wrongs,
-/// Contingency Planning).
 pub fn mode_redirects_bleed(card: u16, mode: u8) -> bool {
     lookup(card).is_some_and(|d| {
         d.modes.get(mode as usize).is_some_and(|m| {
@@ -1155,8 +1090,7 @@ pub fn mode_redirects_bleed(card: u16, mode: u8) -> bool {
     })
 }
 
-/// Card `card`'s definition puts, moves or reads counters on it (Church of
-/// the Order of St. Blaise's "a location … that uses counters").
+/// True if `card`'s definition puts, moves, or reads counters on it.
 pub fn uses_counters(card: u16) -> bool {
     let counting = |e: &Effect| {
         matches!(
@@ -1184,10 +1118,8 @@ pub fn uses_counters(card: u16) -> bool {
     })
 }
 
-/// The keys meeting requirement `r` of a card, its alternatives in printed
-/// order; none for a requirement that is no clan, sect, title or vampire
-/// trait (mortal, ready, capacity, infernal: LSJ 20081120-1; advanced:
-/// owner, 2026-11-12).
+/// Keys meeting `r` in printed order; empty for non-key traits (mortal, ready,
+/// capacity, infernal: LSJ 20081120-1; advanced: owner, 2026-11-12).
 pub fn once_keys(r: Requirement) -> Vec<MetKey> {
     match r {
         Requirement::ActorSectIn(ss) => ss.iter().map(|&s| MetKey::Sect(s)).collect(),
@@ -1218,11 +1150,8 @@ pub fn once_keys(r: Requirement) -> Vec<MetKey> {
     }
 }
 
-/// The keys meeting an either/or requirement (`Requirement::AnyOf`) none of
-/// whose alternatives `natural` meets: each alternative's, where it is one
-/// requirement short, in printed order (Mozambique Allure's "a Laibon or
-/// non-titled vampire"); none for any other requirement. An alternative two
-/// short offers nothing.
+/// Keys for an `AnyOf` requirement none of whose alternatives `natural` meets,
+/// in printed order, for alternatives one requirement short.
 pub fn any_of_once_keys(r: Requirement, natural: impl Fn(Requirement) -> bool) -> Vec<MetKey> {
     let Requirement::AnyOf(alternatives) = r else {
         return Vec::new();
@@ -1248,8 +1177,8 @@ pub fn any_of_once_keys(r: Requirement, natural: impl Fn(Requirement) -> bool) -
 }
 
 /// `m` could meet `r` of the card played in `mode` once, an alternative
-/// unspent; a sect requirement met by a title the same card's title
-/// requirement spends (LSJ 20050128).
+/// unspent; a sect requirement met by a title the same card's title requirement
+/// spends (LSJ 20050128).
 pub fn meets_once(st: &GameState, m: MinionId, mode: &ModeDef, r: Requirement) -> bool {
     if !st.meets_once_at_all(m) {
         return false;
@@ -1272,8 +1201,8 @@ pub fn meets_once(st: &GameState, m: MinionId, mode: &ModeDef, r: Requirement) -
     }
 }
 
-/// `m` spent a key on `card` meeting `r`, its title's sect included: it is
-/// so for that card's effects (RTR 20070707, LSJ 20101013).
+/// `m` spent a key on `card` meeting `r`, its title's sect included: it is so
+/// for that card's effects (RTR 20070707, LSJ 20101013).
 pub fn met_once_for_card(st: &GameState, m: MinionId, card: u16, r: Requirement) -> bool {
     let spent = |k: MetKey| st.minions[m.index()].met_once.0.contains(&(k, card));
     once_keys(r).into_iter().any(spent)

@@ -1,15 +1,11 @@
-//! Agents: whatever answers the engine's decision requests (DESIGN §4.1).
-//! `RandomLegal` is the fuzzing driver; the scripted reference bots are in
-//! `bots`.
+//! Agents answering engine decision requests (DESIGN §4.1).
 
 use crate::decision::DecisionRequest;
 use crate::game::{Engine, Step};
 use crate::rng::Rng;
 
-/// A policy: the index of the option to take. It may read the engine,
-/// but only what its seat's legal view shows (DESIGN §5): the bots'
-/// honesty is tested by answering the same request from the redacted
-/// state.
+/// Policy returning an option index, reading only its seat's legal view
+/// (DESIGN §5; verified against redacted state in tests).
 pub trait Agent: Send {
     fn decide(&mut self, engine: &Engine, req: &DecisionRequest) -> usize;
 
@@ -18,7 +14,6 @@ pub trait Agent: Send {
     fn fork(&self) -> Box<dyn Agent>;
 }
 
-/// Picks uniformly among the offered options (the fuzzing driver).
 #[derive(Clone)]
 pub struct RandomLegal {
     pub rng: Rng,
@@ -46,8 +41,7 @@ impl Agent for RandomLegal {
     }
 }
 
-/// Play a game to its end, each seat answered by its agent; the final
-/// VPs per seat, in half-point units.
+/// Play a game to completion; returns final VPs per seat in half-point units.
 pub fn play_out(engine: &mut Engine, agents: &mut [Box<dyn Agent>]) -> Vec<u32> {
     loop {
         match engine.run() {

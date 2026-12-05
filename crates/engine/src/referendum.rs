@@ -1,8 +1,6 @@
-//! Referendums (rulebook "The Referendum"): terms (rules-qa 3.5), polling
-//! (vote sources per rules-qa 1.1; card plays as commitments, DESIGN §4.2),
-//! tally. The blood hunt has no cards and no terms
-//! (rulebook "The Blood Hunt"). The context sits on the engine so plays
-//! resolved from the as-played stack can modify it.
+//! Referendums (rulebook "The Referendum", "The Blood Hunt"): terms
+//! (rules-qa 3.5), polling (DESIGN §4.2; rules-qa 1.1), tally. Context lives
+//! on the engine so as-played stack plays can mutate it.
 
 use crate::actions::Outcome;
 use crate::cards::{self, Points, RefEffect, ReferendumDef, Term, Window};
@@ -25,10 +23,7 @@ enum PollingPost {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RefKind {
-    /// Called automatically after a diablerie; passes: the diablerist is
-    /// burned.
     BloodHunt { diablerist: MinionId },
-    /// Called by a political action (part of its resolution).
     Political,
 }
 
@@ -36,62 +31,50 @@ pub enum RefKind {
 pub enum RefStep {
     Terms,
     Polling,
-    /// Passed, but the chosen Methuselah's pool falls short of the points
-    /// allocated from it (Parity Shift): the caller re-allocates what there
-    /// is within the terms (LSJ 20010606).
+    /// Passed with chosen seat's pool short of points: re-allocate within
+    /// terms (LSJ 20010606).
     Shortfall {
         points: u8,
     },
-    /// Passed: each Methuselah in `terms.pending`, clockwise from the
-    /// acting one, can choose a ready vampire they control, in the open
-    /// (Ancient Influence, Reins of Power; rules-qa 49.1).
+    /// Passed: seats in `terms.pending` choose in order (rules-qa 49.1).
     Choose,
 }
 
-/// A vote source (rules-qa 1.1): atomic, commits once, all its votes one
-/// way. Methuselah ballots (the Edge, a political action card) are
-/// independent of each other.
+/// Atomic vote source (rules-qa 1.1): all votes go one way; Methuselah
+/// ballots are independent.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Source {
     Vampire(MinionId),
-    /// Votes printed on a vampire that it does not cast (Styles Margs).
+    /// Printed votes on a vampire not cast by it.
     Printed(MinionId),
-    /// A card's counters, a vote each, cast by no Methuselah (National
-    /// Guard Support): its record's seat is its controller's.
+    /// Card counters voting (cast by no Methuselah; seat is controller).
     Counters(crate::state::CardId),
     Edge(SeatId),
     Card(SeatId),
-    /// Votes a card in play gives its Methuselah (Ventrue Headquarters).
+    /// Votes a card in play grants its Methuselah.
     InPlay(crate::state::CardId),
-    /// Votes a Methuselah got for a pool burned (Business Pressure): one
-    /// record per pool, each its own side.
+    /// Votes from pool burned: one record per pool, each on its own side.
     Pool(SeatId),
-    /// Votes an event in play adds, cast by no Methuselah (Urban Jungle):
-    /// its record's seat is its controller's.
+    /// Votes an event in play adds (cast by no Methuselah; seat is
+    /// controller).
     Event(crate::state::CardId),
-    /// Votes the calling card gives a Methuselah, cast on a side of their
-    /// choosing (Trumped-Up Charges).
+    /// Votes granted by calling card to a Methuselah on chosen side.
     Granted(SeatId),
 }
 
-/// Business Pressure resolving: in turn, clockwise from its player, each
-/// Methuselah burns one pool for votes on a side, or passes; the card
-/// resolves once all have passed in a row (give and take, RTR 19960530;
-/// rules-qa 51.5 superseded).
+/// Iterative pool-for-votes round: stops after all live seats pass in a
+/// row (RTR 19960530; rules-qa 51.5 superseded).
 #[derive(Clone, Debug)]
 pub struct Pressure {
-    /// The card's player: `own` votes a pool; the others `per`.
+    /// Caller gets `own` votes per pool; others get `per`.
     pub player: SeatId,
     pub per: u8,
     pub own: u8,
-    /// The Methuselah whose turn it is.
     pub turn: SeatId,
-    /// Passes in a row.
     pub passes: usize,
 }
 
 impl Pressure {
-    /// The votes `seat` gets for each pool it burns.
     pub fn rate(&self, seat: SeatId) -> u8 {
         if seat == self.player {
             self.own
@@ -107,42 +90,31 @@ pub struct VoteRecord {
     pub seat: SeatId,
     pub favor: bool,
     pub n: u8,
-    /// Canceled by an abstention (Scalpel Tongue): not tallied.
     pub canceled: bool,
-    /// The source's ballots in the prisci sub-referendum, on the same side
-    /// (rulebook "The Prisci Block"): a priscus casting's, and printed ones
-    /// (Gratiano's, title or not: LSJ 20040519).
+    /// Prisci sub-referendum ballots on the same side (rulebook "The
+    /// Prisci Block"; printed ballots too even untitled, LSJ 20040519).
     pub ballots: u8,
 }
 
 impl VoteRecord {
-    /// Cast by its record's Methuselah: not a card's own votes (National
-    /// Guard Support's counters, Urban Jungle).
+    /// True unless cast by a card/event itself rather than a Methuselah.
     pub fn by_methuselah(&self) -> bool {
         !matches!(self.source, Source::Counters(_) | Source::Event(_))
     }
 }
 
-/// What a per-count vote source counts, read again wherever its record's
-/// votes are read, the tally included: a count changed during the polling
-/// changes its votes (owner, 2026-11-19, overturning rules-qa 124.27).
+/// Per-count vote source re-evaluated live through polling and tally
+/// (owner 2026-11-19, overturning rules-qa 124.27).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LiveCount {
-    /// The seat's ready vampires of the sect (Aisha az-Zahra).
     ReadySect(SeatId, crate::crypt::Sect),
-    /// The counters on the card while in play (Powerbase: Madrid).
     Counters(crate::state::CardId),
-    /// The seat's ready vampires of the clan (Bastille Opera House).
     ReadyClan(SeatId, &'static str),
-    /// n per Red List minion in play (Trumped-Up Charges).
     RedList(u8),
-    /// The vampire's printed per-count votes (Ayo Igoli, Gerald Windham,
-    /// Carter Vanderweyden, Xeper).
     Printed(MinionId),
 }
 
-/// A per-count source's votes in the record of `source`: `cast` counted
-/// in its `n`, the count read again replacing it.
+/// Live vote delta tracking: `cast` is replaced by re-reading `count`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct LiveVotes {
     pub source: Source,
@@ -150,204 +122,115 @@ pub struct LiveVotes {
     pub cast: i32,
 }
 
-/// A recipient of referendum points: a Methuselah, or a card in play
-/// (Revolutionary Council's locations and equipment).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Recipient {
     Seat(SeatId),
     Card(crate::state::CardId),
 }
 
-/// An allocation of points under way (`Engine::allocation`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Allocation {
-    /// Points still to allocate: all of them, in the end.
     pub points: u8,
-    /// Recipients still to allocate to, in the order the decisions ask.
     pub recipients: Vec<Recipient>,
-    /// At most this many to each (a shortfall: what the terms gave), in
-    /// `recipients` order; `None`: no cap.
+    /// Per-recipient cap in `recipients` order (`None` = uncapped).
     pub caps: Vec<Option<u8>>,
-    /// How many of `recipients` must get at least 1 point (the terms'
-    /// minimum of Methuselahs, less those given points already).
+    /// Remaining recipients that must receive >= 1 point.
     pub min_nonzero: u8,
 }
 
 /// Terms under construction (rulebook "The Referendum" step 1).
 #[derive(Clone, Debug, Default)]
 pub struct TermsState {
-    /// Index of the term being chosen.
     pub term: usize,
-    /// How many minions the terms before the current one chose: a
-    /// distribution's own picks follow them (Public Vilification).
+    /// Start index in `minions` for the current term.
     pub term_start: usize,
-    /// Points allocated so far, in allocation order.
     pub alloc: Vec<(SeatId, u8)>,
-    /// Seats still to allocate for the current `Allocate` (or shortfall)
-    /// step.
     pub pending: Vec<SeatId>,
-    /// Chosen Methuselahs (`ChooseSeats`).
     pub seats: Vec<SeatId>,
-    /// The chosen Methuselah (`ChooseSeat`).
     pub chosen: Option<SeatId>,
     pub minions: Vec<MinionId>,
     pub clan: Option<&'static str>,
-    /// Chosen cards in play (`ChooseCard`).
     pub cards: Vec<crate::state::CardId>,
-    /// The number chosen (`ChooseNumber`).
     pub number: Option<u8>,
-    /// Ash heap cards named (`ChooseAshCards`), by name.
     pub ash: Vec<u16>,
-    /// Cards still to allocate points to, after the seats
-    /// (`AllocatePerChosenWithCards`), and the points they got.
+    /// Cards left to allocate (`AllocatePerChosenWithCards`), after seats.
     pub card_pending: Vec<crate::state::CardId>,
     pub card_alloc: Vec<(crate::state::CardId, u8)>,
-    /// The shortfall re-allocation, in allocation order.
     pub realloc: Vec<(SeatId, u8)>,
-    /// The vampires the Methuselahs chose as it passed (`RefStep::Choose`).
     pub picks: Vec<(SeatId, MinionId)>,
-    /// The weapons the Methuselahs kept as it passed (Peace Treaty).
     pub kept_cards: Vec<(SeatId, crate::state::CardId)>,
-    /// The uncontrolled slots the Methuselahs chose as it passed (Might of
-    /// the Camarilla).
     pub slot_picks: Vec<(SeatId, u8)>,
-    /// The copy each contested card's chosen Methuselah yields
-    /// (`ChooseYielderPerContest`).
     pub yields: Vec<(crate::game::Contest, SeatId)>,
 }
 
 #[derive(Clone, Debug)]
 pub struct ReferendumCtx {
     pub kind: RefKind,
-    /// The acting Methuselah (political) or the diablerist's controller.
     pub caller: SeatId,
-    /// The vampire calling it (a political action's acting minion).
     pub calling: Option<MinionId>,
     pub def: Option<&'static ReferendumDef>,
     pub step: RefStep,
     pub window: PollingWindow,
     pub records: Vec<VoteRecord>,
-    /// The per-count sources among the records' votes.
     pub live: Vec<LiveVotes>,
-    /// Vote bonuses granted to vampires that have not cast yet.
     pub bonus: Vec<(MinionId, u8)>,
-    /// Unexpected Coalition's vampire, and the clan voting with it.
     pub coalition: Vec<(MinionId, &'static str, Vec<MinionId>)>,
-    /// Vote grants in force this referendum (the calling card's, all
-    /// Methuselahs'; a card in play's, its Methuselah's), read live.
+    /// Live vote grants (`None` seat = all seats; `Some` = that seat).
     pub grants: Vec<(Option<SeatId>, cards::VoteGrant)>,
-    /// Vampires forced to abstain: they cast nothing more.
     pub abstaining: Vec<MinionId>,
-    /// Vampires whose bonus votes are against the referendum (Protected
-    /// District): they can only cast against.
     pub forced_against: Vec<MinionId>,
-    /// The votes against a card gave each vampire (Protected District):
-    /// not counted once it is forced to vote in favor (LSJ 20031115).
+    /// Votes only usable against; dropped if forced in favor (LSJ
+    /// 20031115).
     pub against_only: Vec<(MinionId, u8)>,
-    /// Only vampires of these clans cast votes or ballots in favor, if any
-    /// (Warding the Beast [VAL]'s blood hunt).
     pub favor_only_clans: &'static [&'static str],
-    /// The votes and ballots vampires with these titles cast in favor are
-    /// ignored at the tally (Overseer).
     pub favor_ignored: &'static [cards::TitleClass],
-    /// The vampires that forced another's cast this referendum (Mustafa's
-    /// Toreador: once each, "during the polling step").
     pub forcers: Vec<MinionId>,
-    /// Vampires not cast yet whose votes a change set to a side: they cast
-    /// on it only, if they cast (Kindred Manipulation; RTR 19991001).
+    /// Uncast minions restricted to one side if they cast (RTR 19991001).
     pub sides_set: Vec<(MinionId, bool)>,
-    /// Blood each vampire casting against burns at the tally (Cheval de
-    /// Bataille).
     pub blood_against: u8,
-    /// Vampires whose votes are doubled at the tally (Hall of Hades' Court
-    /// [TEM]): a multiplier played on them.
     pub doubled: Vec<MinionId>,
-    /// Vampires whose side feeds its voters `gain` blood and bleeds the
-    /// other side's `burn` at the tally (Madrigal [MEL]).
     pub side_blood: Vec<(MinionId, u8, u8)>,
-    /// Methuselahs who used their one political-action-card vote.
     pub card_voted: Vec<SeatId>,
-    /// Only vampires of this sect vote (Closed Session, Fall of the
-    /// Camarilla's ban, Private Audience, Cardinal Benediction).
     pub only_sect: Option<Sect>,
-    /// The vampire that played Closed Session as a Camarilla vampire,
-    /// voting under its bar (`cards::plays_as_camarilla`).
+    /// Caller treated as Camarilla under sect bar (`plays_as_camarilla`).
     pub only_sect_caller: Option<MinionId>,
-    /// Vampires of this sect do not vote (Bruce de Guy).
     pub barred_sect: Option<Sect>,
-    /// Votes each non-Camarilla vampire loses (Camarilla Conclave), but
-    /// the vampire a reaction does not affect (Perfect Clarity).
+    /// Per-minion vote penalties, plus optional spared reaction minion.
     pub penalties: Vec<(cards::Penalized, u8, Option<MinionId>)>,
-    /// Business Pressure's round under way: the polling step waits on it.
     pub pressure: Option<Pressure>,
-    /// Passes automatically, the polling step skipped (Día de los Muertos):
-    /// nothing "during the polling step" or "during a referendum" is
-    /// played, a margin it passed by is none (LSJ 19980107).
+    /// Skips polling with zero margin (LSJ 19980107).
     pub auto_pass: bool,
-    /// A political referendum's opening stage, before the polling proper:
-    /// the cards usable "before any votes" (Confusion of the Eye [OBF],
-    /// Fakir al Sidi) and nothing else, no vote, in the action's normal
-    /// sequencing, the acting Methuselah first (rules-qa 64.12).
+    /// Pre-vote window for "before any votes" effects (rules-qa 64.12).
     pub pre_vote: Option<OrderedWindow>,
-    /// Made to fail (Yoruba Shrine): no tally.
     pub forced_fail: bool,
-    /// Corrupted minions cast no votes or ballots (Velvet Tongue [SER]).
     pub corrupted_barred: bool,
-    /// Malkavian Rider Clause: the players whose next referendum passes
-    /// automatically if this one passes.
     pub rider_clauses: Vec<SeatId>,
-    /// Scorn of Adonis: pool burned at the tally by each Methuselah who
-    /// cast against (one per Scorn).
     pub scorn: u8,
-    /// Bribes: the Methuselahs who played one, a copy each, and its pool.
     pub bribes: Vec<(SeatId, u8)>,
-    /// Rant!: damage to the acting vampire if this referendum fails.
     pub fail_damage: Vec<(MinionId, u8)>,
-    /// Elder Kindred Network: the caller's pool burn if this referendum
-    /// fails, (base, per vote it failed by), one per copy.
     pub fail_pool: Vec<(u8, u8)>,
-    /// Disarming Presence: (its player, sparing their vampires) — each
-    /// vampire casting locks.
+    /// `(player, spare_own)`: lock vampires as they cast.
     pub lock_casters: Vec<(SeatId, bool)>,
-    /// Treachery [PRE]: pool burned at the tally by each Methuselah but the
-    /// caller's controller with a cast in favor, one per copy.
     pub favor_penalty: Vec<u8>,
-    /// Loyalist: (its player, its vampire, up to, the acting vampire's sect)
-    /// — blood moved if this referendum fails.
     pub fail_moves: Vec<(SeatId, MinionId, u8, crate::crypt::Sect)>,
-    /// Aura of Invincibility: cards put on the calling vampire if this
-    /// referendum passes, from the ash heap.
     pub place_if_passes: Vec<crate::combat::Held>,
-    /// King's Favor: the card, its voter's, entering play with this layer
-    /// if the referendum passes by no more than the votes that vampire cast
-    /// in favor.
+    /// Card entering play if pass margin <= that vampire's favor votes.
     pub narrow_pass: Vec<(crate::combat::Held, cards::Modifier)>,
-    /// Poison Pill: the Methuselahs whose pool lost to the referendum's
-    /// effect the acting vampire's controller loses as well.
     pub poison: Vec<SeatId>,
     pub terms: TermsState,
     pub canceled: bool,
-    /// A term had no legal choice when its turn came (Parity Shift with no
-    /// Methuselah left with more pool): the action fizzles, no referendum
-    /// is held (rules-qa 43.1).
+    /// Term had no legal choice: action fizzles with no referendum
+    /// (rules-qa 43.1).
     pub fizzled: bool,
-    /// Abilities used this referendum (`Limit::PerReferendum`).
     pub abilities_used: Vec<(cards::AbilitySource, u8)>,
-    /// Those used by each minion (`Limit::PerReferendumEachUser`).
     pub user_uses: Vec<(cards::AbilitySource, u8, MinionId)>,
-    /// The title the calling political action card represents (Praxis
-    /// Seizure), for `title_given`.
     pub card_title: Option<crate::crypt::Title>,
-    /// Tallied, a choice at the tally waiting before the effects
-    /// (Terrifisto): the effects follow it as the referendum advances.
+    /// Tallied with a pending post-tally choice before effects resolve.
     pub tallied: bool,
-    /// The sources used by each Methuselah (`Limit::PerReferendumEachSeat`).
     pub seat_uses: Vec<(cards::AbilitySource, SeatId)>,
 }
 
 impl ReferendumCtx {
-    /// A blood hunt referendum: after a diablerie, or called by a political
-    /// action on a chosen minion (Veles' Hunt).
     pub fn is_blood_hunt(&self) -> bool {
         matches!(self.kind, RefKind::BloodHunt { .. })
             || self
@@ -355,8 +238,6 @@ impl ReferendumCtx {
                 .is_some_and(|d| d.effect == RefEffect::BloodHuntChosen)
     }
 
-    /// The minion a blood hunt referendum is called on: the diablerist, or
-    /// the one chosen in the terms once chosen.
     pub fn blood_hunt_on(&self) -> Option<MinionId> {
         match self.kind {
             RefKind::BloodHunt { diablerist } => Some(diablerist),
@@ -365,8 +246,6 @@ impl ReferendumCtx {
         }
     }
 
-    /// The side a vote change set for `m` before it cast (Kindred
-    /// Manipulation).
     pub fn side_set(&self, m: MinionId) -> Option<bool> {
         self.sides_set
             .iter()
@@ -374,19 +253,14 @@ impl ReferendumCtx {
             .map(|&(_, favor)| favor)
     }
 
-    /// `m` cannot cast in favor: its bonus votes forced against (Protected
-    /// District), its votes changed against (Kindred Manipulation), or not
-    /// of the clans Warding the Beast [VAL] allows.
     pub fn barred_favor(&self, st: &crate::state::GameState, m: MinionId) -> bool {
         self.forced_against.contains(&m)
             || self.side_set(m) == Some(false)
             || self.clan_barred_favor(st, m)
     }
 
-    /// Not of the clans Warding the Beast [VAL] allows in favor: the one
-    /// bar a move at the tally keeps (Astrid Thomas). A force against is
-    /// silenced instead (LSJ 20031115), a side set is a change her later
-    /// one overrides (advanced rules §3.7.6.3, LSJ 20090304-2).
+    /// Barred from favoring by clan restriction (persists across tally
+    /// moves; advanced rules §3.7.6.3, LSJ 20031115, 20090304-2).
     fn clan_barred_favor(&self, st: &crate::state::GameState, m: MinionId) -> bool {
         !self.favor_only_clans.is_empty()
             && !st.minions[m.index()]
@@ -394,8 +268,6 @@ impl ReferendumCtx {
                 .is_some_and(|c| self.favor_only_clans.contains(&c))
     }
 
-    /// The title a vampire gets if this referendum passes (Jezebelle's "to
-    /// declare a prince"), the chosen vampire's read live.
     pub fn title_given(&self, st: &crate::state::GameState) -> Option<crate::crypt::Title> {
         match self.def?.effect {
             RefEffect::CallerTitle(t) => Some(t),
@@ -414,8 +286,6 @@ impl ReferendumCtx {
         }
     }
 
-    /// The votes record `r` stands for now: its per-count sources read
-    /// again.
     pub fn n_of(&self, st: &crate::state::GameState, r: &VoteRecord) -> u32 {
         let delta: i32 = self
             .live
@@ -426,7 +296,6 @@ impl ReferendumCtx {
         (r.n as i32 + delta).max(0) as u32
     }
 
-    /// What `count` reads now.
     pub fn live_count(&self, st: &crate::state::GameState, count: LiveCount) -> i32 {
         let ready = |seat: SeatId, f: &dyn Fn(MinionId) -> bool| {
             st.minions_of(seat)
@@ -465,7 +334,6 @@ impl ReferendumCtx {
         }
     }
 
-    /// `source`'s votes now carry `count`, as read now (`cast`).
     pub(crate) fn track(&mut self, st: &crate::state::GameState, source: Source, count: LiveCount) {
         let cast = self.live_count(st, count);
         self.live.push(LiveVotes {
@@ -475,10 +343,8 @@ impl ReferendumCtx {
         });
     }
 
-    /// Vampire `m`'s record cast now: its printed per-count votes as read
-    /// now; `turned` (cast again with what it stood for), every count
-    /// joined to it too. A first cast keeps the counts joined before it:
-    /// their bonus entered it as counted then.
+    /// Recompute vampire's live printed votes on cast; if `turned`, rebase
+    /// joined counts too.
     pub(crate) fn rebase(&mut self, st: &crate::state::GameState, m: MinionId, turned: bool) {
         let source = Source::Vampire(m);
         self.live
@@ -493,9 +359,6 @@ impl ReferendumCtx {
         self.track(st, source, LiveCount::Printed(m));
     }
 
-    /// Votes a vampire can cast right now: its title (ready holder,
-    /// uncontested) plus bonuses granted this referendum; none while
-    /// abstaining, expelled, or barred by sect.
     pub fn votes_of(&self, st: &crate::state::GameState, m: MinionId) -> u8 {
         if !self.may_vote(st, m) {
             return 0;
@@ -514,7 +377,7 @@ impl ReferendumCtx {
             })
             .map(|(_, g)| g.n)
             .sum();
-        // Printed votes (Neserian) count only while ready, as title votes.
+        // Printed votes count only while ready.
         let printed = st.printed_mod(
             m,
             crate::cards::Stat::Votes,
@@ -524,7 +387,6 @@ impl ReferendumCtx {
                 ..Default::default()
             },
         );
-        // "Each non-priscus titled vampire gets -1 vote" (Eat the Rich).
         let rich = i32::from(
             self.def.is_some_and(|d| d.titled_minus)
                 && !matches!(
@@ -532,10 +394,8 @@ impl ReferendumCtx {
                     crate::crypt::Title::None | crate::crypt::Title::Priscus
                 ),
         );
-        // "Non-Anarch titles are worth -1 vote" (Fee Stake: Boston), netted
-        // like every reduction: a priscus's title, worth none, takes a vote
-        // gained later (ANK 20251125; rules-qa 90.3); a title card's "+1
-        // vote during referendums they call".
+        // Non-Anarch title penalty nets against later votes (ANK 20251125;
+        // rules-qa 90.3).
         let title = st.title_of(m);
         let penalty = i32::from(
             self.def.is_some_and(|d| d.non_anarch_titles_minus)
@@ -544,8 +404,7 @@ impl ReferendumCtx {
                     crate::crypt::Title::None | crate::crypt::Title::Baron(_)
                 ),
         );
-        // Rastacourere: "the vampire's title is worth 1 less vote", netted
-        // as Fee Stake's; the prisci ballots untouched (LSJ 20041202).
+        // Title vote reductions leave prisci ballots untouched (LSJ 20041202).
         let penalty = penalty
             + if title == crate::crypt::Title::None {
                 0
@@ -562,10 +421,7 @@ impl ReferendumCtx {
         } else {
             0
         };
-        // Skaald: the caller's clan.
         let calling = own_call + st.caller_clan_votes(m, self.calling);
-        // "+1 vote after a Methuselah burns the Edge for a vote" (Tyler
-        // McGill).
         let edge = if self.edge_burned() {
             st.printed_mod(
                 m,
@@ -608,7 +464,6 @@ impl ReferendumCtx {
                 .iter()
                 .any(|&(l, ..)| l == crate::cards::Lasting::CastsNoVotes)
             && !(self.corrupted_barred && v.corruption.iter().any(|&(_, n)| n > 0))
-            // Printed on the calling vampire (Legba).
             && !self.calling.is_some_and(|c| {
                 st.printed_mod(
                     m,
@@ -625,8 +480,6 @@ impl ReferendumCtx {
             })
     }
 
-    /// The votes `m` casts on `favor`'s side: its votes, plus printed votes
-    /// for that side (Jason "Son" Newberry's +2 against a blood hunt).
     pub fn votes_cast(&self, st: &crate::state::GameState, m: MinionId, favor: bool) -> u8 {
         if !self.may_vote(st, m) || !favor && self.barred_against(st, m) {
             return 0;
@@ -640,8 +493,7 @@ impl ReferendumCtx {
                 side += read(crate::cards::Stat::VotesAgainstBloodHunt);
             }
         }
-        // Votes against only, uncounted in favor (a cast turned: LSJ
-        // 20031115).
+        // Against-only votes drop when cast is turned in favor (LSJ 20031115).
         let against_only: i32 = if favor {
             self.against_only
                 .iter()
@@ -654,8 +506,6 @@ impl ReferendumCtx {
         (self.votes_of(st, m) as i32 + side - against_only).max(0) as u8
     }
 
-    /// "Cannot cast votes or ballots against blood hunt referendums"
-    /// (Troius), "against referendums called by a prince" (Samira).
     pub(crate) fn barred_against(&self, st: &crate::state::GameState, m: MinionId) -> bool {
         self.is_blood_hunt()
             && st.printed_mod(
@@ -674,22 +524,18 @@ impl ReferendumCtx {
             ) > 0
     }
 
-    /// Has this vampire cast votes or ballots that still stand?
     pub fn has_cast(&self, m: MinionId) -> bool {
         self.records
             .iter()
             .any(|r| r.source == Source::Vampire(m) && !r.canceled)
     }
 
-    /// Is this vampire's standing cast in favor?
     pub fn voting_for(&self, m: MinionId) -> bool {
         self.records
             .iter()
             .any(|r| r.source == Source::Vampire(m) && !r.canceled && r.favor)
     }
 
-    /// Has any vote or ballot been cast ("before votes and ballots are
-    /// cast")?
     pub fn any_cast(&self) -> bool {
         !self.records.is_empty()
     }
@@ -698,22 +544,15 @@ impl ReferendumCtx {
         self.records.iter().any(|r| r.source == source)
     }
 
-    /// Has a Methuselah burned the Edge for a vote?
     fn edge_burned(&self) -> bool {
         self.records
             .iter()
             .any(|r| matches!(r.source, Source::Edge(_)))
     }
 
-    /// Astrid Thomas: as the votes are tallied, the standing casts of the
-    /// vampires another's text draws (`Stat::VotesCastWithIt`) move to that
-    /// vampire's side, for every reader of how they voted (advanced rules
-    /// §3.7.6.3); one a "cannot" bars from that side keeps its own, but
-    /// votes a card gave against only are silenced instead (LSJ 20031115),
-    /// and a vote change, made before or after the cast, yields to hers, the
-    /// last used (owner, 2026-11-19; LSJ 20090304-2). A vampire that
-    /// never cast abstains (RTR 19941006); the leader's votes canceled, or
-    /// none cast, nothing moves (RTR 19960530).
+    /// Move followers' casts to `VotesCastWithIt` leader's side unless barred
+    /// (advanced rules §3.7.6.3; LSJ 20031115, 20090304-2); uncast vampires
+    /// abstain and canceled leaders don't pull (RTR 19941006, 19960530).
     fn cast_with_leaders(&mut self, st: &crate::state::GameState) {
         if !st.printed_in_play(crate::cards::Stat::VotesCastWithIt) {
             return;
@@ -770,12 +609,8 @@ impl ReferendumCtx {
         }
     }
 
-    /// (for, against) over the standing records, the prisci block's 3 votes
-    /// to the side with more prisci ballots, none on a tie
-    /// (rulebook "The Prisci Block"; rules-qa 52.9); a vampire's votes
-    /// doubled while a ready vampire of its controller's doubles them, read
-    /// as it is tallied (Orlando Oriundus), or by a card (`doubled`); a
-    /// title's votes in favor ignored (`favor_ignored`: Overseer).
+    /// Tally standing `(for, against)` including prisci 3-vote block
+    /// (rulebook "The Prisci Block"; rules-qa 52.9) and live multipliers.
     pub fn tally(&self, st: &crate::state::GameState) -> (u32, u32) {
         let doubles = |s: SeatId| {
             st.minions_of(s).any(|m| {
@@ -786,14 +621,13 @@ impl ReferendumCtx {
                 ) > 0
             })
         };
-        // Overseer: a magaji's in favor, read at the tally.
         let ignored = |r: &&VoteRecord| {
             r.favor
                 && matches!(r.source, Source::Vampire(m)
                     if self.favor_ignored.iter().any(|t| t.matches(st.title_of(m))))
         };
-        // A corruption counter gained after casting voids the cast, the
-        // vampire abstaining (PIB 20141026-2: Velvet Tongue, Khay'tall).
+        // Gaining a corruption counter after casting voids the cast
+        // (PIB 20141026-2).
         let voided = |r: &&VoteRecord| {
             matches!(r.source, Source::Vampire(m) if {
                 let corrupted = st.minions[m.index()].corruption.iter().any(|&(_, n)| n > 0);
@@ -828,8 +662,7 @@ impl ReferendumCtx {
                 (f, a + r.ballots as u32)
             }
         });
-        // Unexpected Coalition: its votes count only if the clan stands
-        // together behind its vampire, abstaining losing them too.
+        // Coalition bonus votes count only if all casting clanmates agree.
         for (who, clan, gave) in &self.coalition {
             let of_clan = |m: MinionId| st.minions[m.index()].clan() == Some(*clan);
             let voted =
@@ -871,13 +704,11 @@ impl ReferendumCtx {
     }
 }
 
-/// A location or equipment in play (Revolutionary Council's recipients).
 fn allocatable_card(st: &crate::state::GameState, c: crate::state::CardId) -> bool {
     chooseable_card(st, c, cards::CardFilter::Location)
         || chooseable_card(st, c, cards::CardFilter::Type(CardType::Equipment))
 }
 
-/// A card in play a `ChooseCard` term may pick.
 pub(crate) fn chooseable_card(
     st: &crate::state::GameState,
     c: crate::state::CardId,
@@ -890,8 +721,6 @@ pub(crate) fn chooseable_card(
         && st.card_in_play_matches(c, filter)
 }
 
-/// Clans of the V5 crypt, in crypt order (Consanguineous Boon's choice);
-/// an imbued's creed is none.
 pub fn clans() -> Vec<&'static str> {
     let mut out: Vec<&'static str> = Vec::new();
     for c in CRYPT.iter().filter(|c| !c.imbued) {
@@ -902,10 +731,8 @@ pub fn clans() -> Vec<&'static str> {
     out
 }
 
-/// Feasible point values for the next seat of a stepwise allocation: `rem`
-/// points left, `nonzero` recipients so far, `after` seats still to come
-/// with their caps (`None`: unlimited), at least `min_seats` recipients in
-/// the end.
+/// Feasible point allocations for next seat given remaining points, cap,
+/// non-zero count, and downstream caps.
 fn feasible_points(
     rem: u8,
     cap: Option<u8>,
@@ -931,8 +758,7 @@ fn feasible_points(
 }
 
 impl Engine {
-    /// The first of `def`'s terms has no legal choice (rules-qa 43.1), as
-    /// its referendum would find it once called.
+    /// True if first term has no legal choice (rules-qa 43.1).
     pub(crate) fn terms_unchoosable(&self, caller: SeatId, def: &'static ReferendumDef) -> bool {
         if def.terms.is_empty() {
             return false;
@@ -963,7 +789,6 @@ impl Engine {
             window: PollingWindow::new(order),
             records: Vec::new(),
             live: Vec::new(),
-            // Those Who Endure Judge: any referendum during the action.
             bonus: self
                 .action
                 .as_ref()
@@ -1041,9 +866,8 @@ impl Engine {
         }
     }
 
-    /// Open a referendum. Rotations start at the caller, clockwise (DESIGN
-    /// §4.2); a political one's pre-vote stage follows the action's order.
-    /// Terms first, if the card has any.
+    /// Open referendum clockwise from caller (DESIGN §4.2), entering terms
+    /// first if any.
     pub(crate) fn start_referendum(
         &mut self,
         kind: RefKind,
@@ -1052,8 +876,6 @@ impl Engine {
     ) {
         let mut ctx = self.referendum_ctx(kind, caller, def);
         self.hunted_votes(&mut ctx);
-        // "Each counter represents a vote in favor" (National Guard
-        // Support): the card's, as polling opens.
         if def.is_some_and(|d| d.effect == RefEffect::BurnSourceCountersInFavor) {
             if let Some(cards::AbilitySource::Card(c)) = self.action.as_ref().and_then(|a| a.source)
             {
@@ -1070,8 +892,6 @@ impl Engine {
                 }
             }
         }
-        // Día de los Muertos: the first referendum a Sabbat vampire of
-        // theirs calls this turn, if the card was played before it.
         if let Some(m) = ctx.calling {
             if self.state.sect_of(m) == Some(Sect::Sabbat) {
                 let seat = &mut self.state.seats[caller.index()];
@@ -1082,14 +902,12 @@ impl Engine {
                 seat.sabbat_referendum_called = true;
             }
         }
-        // Cryptic Rider: the next referendum a vampire of theirs calls.
         if let Some(m) = ctx.calling {
             let seat = &mut self.state.seats[caller.index()];
             if (seat.auto_pass_next || seat.auto_pass_lasting)
                 && self.state.minions[m.index()].is_vampire()
             {
-                // The turn's (Cryptic Rider) used first: the lasting one
-                // keeps for a later referendum.
+                // Consume turn-scoped auto-pass before lasting auto-pass.
                 if seat.auto_pass_next {
                     seat.auto_pass_next = false;
                 } else {
@@ -1099,8 +917,8 @@ impl Engine {
                 ctx.window = PollingWindow::new(Vec::new());
             }
         }
-        // Charming Lobby: the next referendum any vampire calls (PIB
-        // 20110719), a blood hunt not one (TOM 19950921).
+        // Next vampire-called referendum auto-passes (PIB 20110719), not a
+        // blood hunt (TOM 19950921).
         if let Some(m) = ctx.calling {
             if self.state.auto_pass_any.0 > 0 && self.state.minions[m.index()].is_vampire() {
                 self.state.auto_pass_any.0 = 0;
@@ -1108,8 +926,6 @@ impl Engine {
                 ctx.window = PollingWindow::new(Vec::new());
             }
         }
-        // Charming Lobby [PRE], Bujo: its vampire's votes in this
-        // referendum.
         if let (RefKind::Political, Some(a)) = (kind, self.action.as_ref()) {
             let n = a
                 .lobby
@@ -1142,9 +958,7 @@ impl Engine {
         self.flow = Flow::Referendum;
     }
 
-    /// The votes a blood hunt on its minion brings, counted as it is called
-    /// on it: Styles Margs' printed votes in favor, Ilyana Ravidovich's
-    /// controller's votes on her, Urban Jungle's against.
+    /// Add blood hunt printed and layer votes once the target is known.
     fn hunted_votes(&self, ctx: &mut ReferendumCtx) {
         let Some(m) = ctx.blood_hunt_on() else {
             return;
@@ -1182,8 +996,7 @@ impl Engine {
         }
     }
 
-    /// The card's abilities for the referendum: an effect-only stand-in on
-    /// its actor, burned as the referendum ends (Rant!, Blood Siege).
+    /// Place effect-only stand-in for referendum abilities; burned at end.
     pub(crate) fn grant_for_referendum(&mut self, play: &crate::cards::PlayCtx) {
         let actor = play.actor.expect("the acting vampire");
         let chosen = match play.target {
@@ -1210,7 +1023,6 @@ impl Engine {
         }
     }
 
-    /// Move on to the next term with something to choose, or the polling.
     fn next_term(&self, ctx: &mut ReferendumCtx) {
         loop {
             ctx.terms.term += 1;
@@ -1218,7 +1030,6 @@ impl Engine {
             match ctx.current_term() {
                 None => {
                     ctx.step = RefStep::Polling;
-                    // A political blood hunt's minion is known now.
                     if ctx.kind == RefKind::Political {
                         self.hunted_votes(ctx);
                     }
@@ -1234,9 +1045,7 @@ impl Engine {
         }
     }
 
-    /// Set up the current term's state (the seats an allocation runs over,
-    /// clockwise from the caller); a term with no legal choice by then
-    /// fizzles the action (rules-qa 43.1).
+    /// Set up current term; fizzle action if no choice exists (rules-qa 43.1).
     fn begin_term(&self, ctx: &mut ReferendumCtx) {
         self.set_up_term(ctx);
         if self.terms_step_request(ctx).options.is_empty() {
@@ -1252,8 +1061,6 @@ impl Engine {
                 ctx.terms.pending =
                     cards::recipients(&self.state, ctx.caller, among, ctx.terms.chosen);
             }
-            // Every Methuselah, clockwise from the caller, then every
-            // location and equipment in play, arena order.
             Some(Term::AllocatePerChosenWithCards { .. }) => {
                 let st = &self.state;
                 ctx.terms.pending = st.clockwise_from(ctx.caller);
@@ -1279,8 +1086,6 @@ impl Engine {
         }
     }
 
-    /// The point allocation under way, whole (for a client; the decisions
-    /// still ask one recipient at a time); `None` outside those steps.
     pub fn allocation(&self) -> Option<Allocation> {
         let ctx = self.referendum.as_ref()?;
         if ctx.fizzled || ctx.canceled {
@@ -1364,8 +1169,7 @@ impl Engine {
         }
     }
 
-    /// The action's card or granted mode makes its vampire meet the
-    /// requirements it chooses by (Vlad Tepes's as if).
+    /// True if acting minion meets term filters via "as if" text.
     fn terms_as_if(&self) -> bool {
         let st = &self.state;
         self.action.as_ref().is_some_and(|a| {
@@ -1388,8 +1192,7 @@ impl Engine {
         })
     }
 
-    /// `m` may be the chosen minion of a `ChooseMinions` term of `filter`:
-    /// as chosen and again as the referendum resolves (rules-digest D1).
+    /// Checked at term choice and again at resolution (rules-digest D1).
     fn choosable_minion(
         &self,
         ctx: &ReferendumCtx,
@@ -1397,8 +1200,8 @@ impl Engine {
         m: MinionId,
     ) -> bool {
         let st = &self.state;
-        // Its title card cannot go on a vampire that cannot gain the title
-        // (Persona Non Grata; LSJ 20100129).
+        // Exclude vampires barred from gaining the card's title
+        // (LSJ 20100129).
         let title = ctx.card_title.filter(|_| {
             ctx.def
                 .is_some_and(|d| matches!(d.effect, RefEffect::PutOnChosen { .. }))
@@ -1419,8 +1222,6 @@ impl Engine {
             })
     }
 
-    /// How many cards a `ChooseCardsTitledMore` term may choose: more for a
-    /// calling vampire with one of its titles, read as it is set.
     fn cards_term_cap(&self, ctx: &ReferendumCtx) -> u8 {
         match ctx.current_term() {
             Some(Term::ChooseCardsTitledMore {
@@ -1435,14 +1236,11 @@ impl Engine {
         }
     }
 
-    /// The first chosen minion, still choosable as the referendum resolves
-    /// (rules-digest D1: illegal, no effect).
+    /// First chosen minion if still legal at resolution (D1: else no effect).
     fn chosen_still_legal(&self, ctx: &ReferendumCtx) -> Option<MinionId> {
         self.chosen_legal_at(ctx, 0)
     }
 
-    /// The minion the `i`-th one-minion `ChooseMinions` term chose, still
-    /// choosable by its filter (Blood Siege's two).
     fn chosen_legal_at(&self, ctx: &ReferendumCtx, i: usize) -> Option<MinionId> {
         let m = *ctx.terms.minions.get(i)?;
         let filter = ctx
@@ -1457,7 +1255,6 @@ impl Engine {
         self.choosable_minion(ctx, filter, m).then_some(m)
     }
 
-    /// Lock every vampire in play of `clan`, any Methuselah's, torpor too.
     fn lock_clan_vampires(&mut self, clan: &str) {
         for v in self.state.minions.iter_mut() {
             if v.present() && v.is_vampire() && v.clan() == Some(clan) {
@@ -1466,15 +1263,12 @@ impl Engine {
         }
     }
 
-    /// Minions a `ChooseMinions` term may pick, arena order.
     fn minion_choices(&self, ctx: &ReferendumCtx, filter: &[cards::Requirement]) -> Vec<MinionId> {
         let st = &self.state;
         (0..st.minions.len())
             .map(|i| MinionId(i as u32))
             .filter(|&m| {
                 self.choosable_minion(ctx, filter, m)
-                    // A distribution picks a vampire again as often as
-                    // wished, or up to its cap.
                     && match ctx.current_term() {
                         Some(cards::Term::DistributeBlood { per_max, .. }) => {
                             per_max == 0
@@ -1555,9 +1349,7 @@ impl Engine {
                 }
                 options
             }
-            // A Methuselah may be chosen only if the allocation that
-            // follows stays feasible (Camarilla's Iron Fist with two
-            // opponents: the beneficiary cannot be one of them).
+            // Exclude seats that would make a following `Allocate` infeasible.
             Term::ChooseSeat(filter) => st
                 .clockwise_from(ctx.caller)
                 .into_iter()
@@ -1577,8 +1369,7 @@ impl Engine {
                 })
                 .map(Choice::ChooseSeat)
                 .collect(),
-            // The term's own picks: a term before it may have chosen some
-            // (Blood Siege's two).
+            // Count only picks made in this term.
             Term::ChooseMinions { filter, min, max } => {
                 let mut options = Vec::new();
                 let picked = (ctx.terms.minions.len() - ctx.terms.term_start) as u8;
@@ -1625,7 +1416,6 @@ impl Engine {
                 options
             }
             Term::ChooseNumber { min, max } => (min..=max).map(Choice::SetX).collect(),
-            // The owner of each copy of the next contested card, mandatory.
             Term::ChooseYielderPerContest => st
                 .contested_groups()
                 .get(ctx.terms.yields.len())
@@ -1639,7 +1429,6 @@ impl Engine {
                 .filter(|&i| chooseable_card(st, crate::state::CardId(i as u32), filter))
                 .map(|i| Choice::ChooseCard(i as u32))
                 .collect(),
-            // A name once per copy there not named yet.
             Term::ChooseAshCards { of, .. } => {
                 let ash = &st.seats[ctx.caller.index()].ash;
                 crate::state::distinct(&ash.to_cards(), |c| {
@@ -1654,7 +1443,6 @@ impl Engine {
             Term::SeatOrCard { card, .. } => {
                 let (seat, cards) = (ctx.terms.chosen.is_none(), ctx.terms.cards.is_empty());
                 let mut options = Vec::new();
-                // The second of the two is optional.
                 if !(seat && cards) {
                     options.push(Choice::Pass);
                 }
@@ -1706,8 +1494,6 @@ impl Engine {
         DecisionRequest::new(ctx.caller, WindowLabel::ReferendumTerms, options)
     }
 
-    /// Re-allocation of a shortfall: each recipient may get at most what
-    /// the terms gave it, and all `points` are distributed.
     fn shortfall_request(&self, ctx: &ReferendumCtx, points: u8) -> DecisionRequest {
         let cap_of = |s: SeatId| {
             ctx.terms
@@ -1729,9 +1515,6 @@ impl Engine {
         DecisionRequest::new(ctx.caller, WindowLabel::ReferendumTerms, options)
     }
 
-    /// The blood `m` burns to cast votes against the referendum: printed on
-    /// the vampire calling it (Alexander Silverson) — a political action's,
-    /// not a blood hunt's, which has no calling vampire.
     fn vote_against_toll(&self, ctx: &ReferendumCtx, m: MinionId) -> u8 {
         self.state
             .printed_mod(
@@ -1745,8 +1528,6 @@ impl Engine {
             .max(0) as u8
     }
 
-    /// Business Pressure's round: the Methuselah whose turn it is burns a
-    /// pool for votes on a side, or passes.
     fn pressure_request(&self, ctx: &ReferendumCtx) -> Option<DecisionRequest> {
         let p = ctx.pressure.as_ref().expect("pressure round");
         Some(DecisionRequest::new(
@@ -1789,8 +1570,7 @@ impl Engine {
                     .as_mut()
                     .expect("pressure round")
                     .passes = 0;
-                // Burned at once: the last pool ousts (no votes if ousted,
-                // LSJ 20081105).
+                // Burned at once: ousting grants no votes (LSJ 20081105).
                 let mut loss = vec![0i32; self.state.seats.len()];
                 loss[seat.index()] = 1;
                 let votes = Cause::Cost(notes::Source::Rule(Rule::Vote));
@@ -1812,8 +1592,7 @@ impl Engine {
             }
             _ => unreachable!("illegal pressure choice {choice:?}"),
         }
-        // The acting Methuselah burned their last pool: the action is over
-        // (rules-qa 51.5).
+        // Action ends if acting Methuselah burns last pool (rules-qa 51.5).
         if self
             .action
             .as_ref()
@@ -1887,11 +1666,9 @@ impl Engine {
             options.push(Choice::CastGrantedVotes { favor: false });
         }
         // One political-action-card vote per Methuselah (rulebook "Gaining
-        // Votes"); the calling card is the acting one's (rules-qa 5.4): they
-        // burn no other (owner, 2026-09-30: rules-qa 46.2).
+        // Votes"); the calling card is the acting one's (rules-qa 5.4, 46.2).
         if !ctx.card_voted.contains(&seat) {
-            // A referendum granted by a card in play has no calling card.
-            // Bujo's named card was not played: no vote (LSJ 20080219).
+            // No calling-card vote unless played directly (LSJ 20080219).
             let card_called = self.action.as_ref().is_some_and(|a| {
                 a.card
                     .is_some_and(|p| !crate::actions::names_ash_referendum(&p))
@@ -1921,11 +1698,9 @@ impl Engine {
                 }
             }
         }
-        // Referendum abilities ("during the polling step of any referendum").
         options.extend(self.ability_options(seat, Window::Referendum));
         let window = match ctx.kind {
-            // "During a referendum": a master played from hand (Vox Senis'
-            // out-of-turn mode), no minion's card.
+            // Blood hunt allows only master cards from hand, not minion cards.
             RefKind::BloodHunt { .. } => {
                 let hand = self.virtual_hand(seat);
                 options.extend(
@@ -1941,7 +1716,6 @@ impl Engine {
                 WindowLabel::BloodHuntPolling
             }
             RefKind::Political => {
-                // Other Methuselahs' locked minions may wake to react.
                 let windows: &[Window] = if seat == ctx.caller {
                     &[Window::Referendum]
                 } else {
@@ -1956,8 +1730,6 @@ impl Engine {
         Some(DecisionRequest::new(seat, window, options))
     }
 
-    /// The pre-vote stage's decision: the plays and abilities "only
-    /// usable … before any votes and ballots are cast", or pass.
     fn pre_vote_request(&self, ctx: &ReferendumCtx, seat: SeatId) -> DecisionRequest {
         let st = &self.state;
         let before_votes =
@@ -2000,8 +1772,7 @@ impl Engine {
     }
 
     fn referendum_apply_now(&mut self, choice: &Choice) {
-        // Keep `self.referendum` intact during Business Pressure so nested
-        // `caused` / oust checkpoints never snapshot `referendum: None`.
+        // Keep `self.referendum` intact so nested checkpoints stay consistent.
         if self
             .referendum
             .as_ref()
@@ -2053,8 +1824,6 @@ impl Engine {
                     target,
                 } = choice
                 {
-                    // An untimed ability is a commitment of the rotation
-                    // like a card play.
                     let seat = ctx.window.current().expect("commit on closed window");
                     ctx.window.commit();
                     self.referendum = Some(ctx);
@@ -2074,8 +1843,8 @@ impl Engine {
                         self.referendum = Some(ctx);
                         self.flow = Flow::Referendum;
                         self.lose_edge(seat);
-                        // Melissa Barton: blood on any Methuselah's Edge,
-                        // in torpor too (LSJ 20011022).
+                        // Triggers on any seat's Edge burn, in torpor too
+                        // (LSJ 20011022).
                         if self
                             .state
                             .printed_in_play(crate::cards::Stat::BloodWhenEdgeBurnedForVote)
@@ -2117,7 +1886,7 @@ impl Engine {
                 }
             }
             RefStep::Choose => {
-                // Kindred Segregation: allies kept one by one, until a pass.
+                // Keep-by-repaying picks repeat until `Pass`.
                 let keeps = ctx.def.is_some_and(|d| {
                     d.effect.keeps_by_repaying() || d.effect == RefEffect::PutInPlayClanMayJoinSect
                 });
@@ -2222,7 +1991,6 @@ impl Engine {
                     Choice::Pass => {}
                     _ => unreachable!("illegal seat-or-card choice {c:?}"),
                 }
-                // Both only for the titles named, read as the term is set.
                 let titled = ctx
                     .calling
                     .is_some_and(|m| both.iter().any(|t| t.matches(self.state.title_of(m))));
@@ -2249,8 +2017,8 @@ impl Engine {
         }
     }
 
-    /// Apply a polling commitment; side effects that checkpoint (`caused`,
-    /// `replace`, `announce_play`) run after `self.referendum` is restored.
+    /// Apply polling commitment; checkpointing effects run after restoring
+    /// `self.referendum`.
     fn polling_apply(&mut self, ctx: &mut ReferendumCtx, choice: &Choice) -> PollingPost {
         let seat = ctx.window.current().expect("commit on closed window");
         let mut post = PollingPost::None;
@@ -2267,11 +2035,10 @@ impl Engine {
                 ctx.window.commit();
                 return PollingPost::None;
             }
-            // "Burning the Edge is worth 1 additional vote" (Eat the Rich).
             Choice::CastEdge { favor } => {
                 post = PollingPost::EdgeBurned(seat);
-                // Tyler McGill's +1 joins a cast already made (rules-qa
-                // 74.8, as 5.1).
+                // Vote bonus after Edge burn joins existing casts (rules-qa
+                // 74.8, 5.1).
                 if !ctx.edge_burned() {
                     for r in ctx.records.iter_mut().filter(|r| !r.canceled) {
                         if let Source::Vampire(m) = r.source {
@@ -2316,8 +2083,6 @@ impl Engine {
                 actor,
                 target,
             } => {
-                // A card play is a commitment of the rotation: it reopens a
-                // response opportunity for every other Methuselah.
                 ctx.window.commit();
                 return PollingPost::Play(*card, *mode, *actor, *target, seat);
             }
@@ -2335,11 +2100,7 @@ impl Engine {
         post
     }
 
-    /// The Methuselah the calling card gives votes, how many and how many a
-    /// Red List minion: the chosen minion's controller, n per Red List
-    /// minion in play, torpor and allies included (Trumped-Up Charges;
-    /// rules-digest D13), read as they are cast and again through the
-    /// polling (`LiveCount::RedList`).
+    /// Controller and live Red List count for granted votes (rules-digest D13).
     fn granted_votes(&self, ctx: &ReferendumCtx) -> Option<(SeatId, u8, u8)> {
         if ctx.kind != RefKind::Political {
             return None;
@@ -2365,11 +2126,8 @@ impl Engine {
         ))
     }
 
-    /// Vampire `m`'s cast on `favor`'s side, its toll against paid: its
-    /// votes and, a priscus, its prisci ballot on the same side ("each
-    /// priscus gets -1 ballot", Eat the Rich: a cast of nothing still
-    /// spends the source). None if it may cast only one way (against, or
-    /// in favor: Kindred Manipulation, `side_set`), or cannot pay the toll.
+    /// Build vampire's vote+ballot record, paying any against toll; none if
+    /// barred on that side or unable to pay.
     fn vampire_cast(
         &mut self,
         ctx: &ReferendumCtx,
@@ -2377,8 +2135,7 @@ impl Engine {
         favor: bool,
         first: bool,
     ) -> Option<VoteRecord> {
-        // A toll on votes against: the first cast only, not a turned one
-        // (ANK 20221019).
+        // Against toll applies only on first cast, not a turn (ANK 20221019).
         let toll = if favor || !first {
             0
         } else {
@@ -2400,8 +2157,8 @@ impl Engine {
             return None;
         }
         self.state.lose_blood(m, toll);
-        // Disarming Presence: locked as it votes, a side effect (RTR
-        // 19941109, RTR 19970425); a turned cast is no new vote.
+        // Lock on vote is a side effect (RTR 19941109, RTR 19970425), first
+        // cast only.
         let owner = self.state.minions[m.index()].owner;
         if first
             && ctx
@@ -2421,8 +2178,6 @@ impl Engine {
         })
     }
 
-    /// The polling window closed (or the referendum was canceled): tally
-    /// and resolve.
     pub(crate) fn referendum_advance(&mut self) {
         let source = match self.action.as_ref() {
             Some(a) => a.cause_source(),
@@ -2443,16 +2198,14 @@ impl Engine {
             return;
         }
         if ctx.fizzled {
-            // Held neither to pass, fail nor be canceled: no rider keyed
-            // to its result (rules-qa 43.1).
+            // Not held: no rider keyed to result fires (rules-qa 43.1).
             self.referendum = Some(ctx);
             self.abort_referendum();
             self.after_referendum(false);
             return;
         }
         if ctx.canceled {
-            // No tally: nothing keyed to the results happens (LSJ
-            // 20010209).
+            // No tally: nothing keyed to results fires (LSJ 20010209).
             self.after_referendum(true);
             return;
         }
@@ -2485,10 +2238,8 @@ impl Engine {
             .collect();
         let turn = self.state.turn;
         self.state.cast_votes_before = std::mem::replace(&mut self.state.cast_votes, (turn, votes));
-        // "When a referendum called by this vampire passes / fails" (Aura
-        // of Invincibility): its cards already there, then the cards this
-        // referendum puts on it — gone from the ash heap, nothing (ANK
-        // 20220805).
+        // Call riders on existing cards first, then place pass-granted cards
+        // if still in ash (ANK 20220805).
         if let Some(c) = ctx.calling.filter(|_| ctx.kind == RefKind::Political) {
             let hook = if passed {
                 cards::Hook::OwnReferendumPassed
@@ -2523,8 +2274,6 @@ impl Engine {
                 }
             }
         }
-        // King's Favor: its vampire's final cast in favor, the margin no
-        // more than it; the card out of the ash heap (none there: nothing).
         if passed && ctx.kind == RefKind::Political {
             let (favor, against) = ctx.tally(&self.state);
             for &(h, modifier) in &ctx.narrow_pass {
@@ -2556,15 +2305,14 @@ impl Engine {
                 }
             }
         }
-        // Rant!: its acting vampire, the referendum failed.
         if !passed {
             for &(m, n) in &ctx.fail_damage {
                 if self.state.minions[m.index()].present() {
                     self.damage_out_of_combat(m, n, false);
                 }
             }
-            // Loyalist: the acting vampire's sect read now (D13); up to its
-            // blood, 0 offered (rules-qa 124.267).
+            // Acting sect read at resolution (D13); offers 0..=blood
+            // (rules-qa 124.267).
             if let Some(acting) = self.action.as_ref().map(|a| a.acting) {
                 for &(seat, to, up_to, sect) in &ctx.fail_moves {
                     let a = &self.state.minions[acting.index()];
@@ -2584,7 +2332,7 @@ impl Engine {
                     }
                 }
             }
-            // The Final Nights: held and failed, not canceled (rules-qa 43.1).
+            // Triggered only if held and failed, not canceled (rules-qa 43.1).
             let burn = (ctx.kind == RefKind::Political)
                 .then(|| self.action.as_ref().and_then(|a| a.card))
                 .flatten()
@@ -2602,8 +2350,7 @@ impl Engine {
                     self.state.burn_blood(m, n);
                 }
             }
-            // A referendum made to fail with the votes for it: no
-            // difference.
+            // Margin is 0 if forced to fail while favor led.
             let margin = against.saturating_sub(favor) as i32;
             let mut loss = vec![0; self.state.seats.len()];
             for &(base, per_vote) in &ctx.fail_pool {
@@ -2613,8 +2360,6 @@ impl Engine {
                 self.burn_pool_batch(&loss);
             }
         }
-        // Traditionalist: once a turn, its vampire's votes against a failed
-        // referendum.
         if !passed {
             let on = |x: &crate::state::CardInPlay| x.bearer().is_some();
             for (id, r) in
@@ -2639,14 +2384,11 @@ impl Engine {
                 }
             }
         }
-        // Malkavian Rider Clause: no "this turn" — until it is used.
         if passed {
             for &s in &ctx.rider_clauses {
                 self.state.seats[s.index()].auto_pass_lasting = true;
             }
         }
-        // Charming Lobby's referendum passed: the next one passes (no "this
-        // turn").
         let lobby = self
             .action
             .as_ref()
@@ -2663,8 +2405,6 @@ impl Engine {
         {
             self.state.auto_pass_any.0 = 1;
         }
-        // "The attached vampire burns 1 blood after a referendum passes"
-        // (Condemnation: Mute [DAI]): any referendum.
         if passed {
             let hook = cards::Hook::AnyReferendumPassed;
             let on = |c: &crate::state::CardInPlay| c.bearer().is_some();
@@ -2682,8 +2422,8 @@ impl Engine {
                 }
             }
         }
-        // Merged Enzo Giovanni: any referendum failed, a forced fail too;
-        // each vampire's controller's prey, read now (rules-qa 124.42).
+        // Fires on any failed referendum (even forced); prey read live
+        // (rules-qa 124.42).
         if !passed {
             let mut loss = vec![0i32; self.state.seats.len()];
             for m in 0..self.state.minions.len() {
@@ -2709,8 +2449,6 @@ impl Engine {
                 self.burn_pool_batch(&loss);
             }
         }
-        // Carlak: any referendum's tally, a blood hunt's too; a Methuselah
-        // casting against by any source, none in favor.
         let only_against = (0..self.state.seats.len())
             .filter(|&i| {
                 let cast = |favor: bool| {
@@ -2742,8 +2480,7 @@ impl Engine {
             RefKind::BloodHunt { diablerist } => {
                 if passed {
                     if self.defer_hunt_burn(diablerist) {
-                        // Waiting in the referendum (`advance` left a
-                        // placeholder), its end settled with the burn.
+                        // Waiting in the referendum; end settled with burn.
                         self.flow = Flow::Referendum;
                         return;
                     }
@@ -2752,7 +2489,6 @@ impl Engine {
                 self.end_blood_hunt();
             }
             RefKind::Political => {
-                // Scorn of Adonis: paid at the tally, before the effects.
                 if ctx.scorn > 0 {
                     let mut loss = vec![0i32; self.state.seats.len()];
                     for r in ctx
@@ -2764,8 +2500,8 @@ impl Engine {
                     }
                     self.burn_pool_batch(&loss);
                 }
-                // Treachery [PRE]: at the tally, before the effects (RTR
-                // 20010711), every Methuselah but the caller's controller.
+                // Paid at tally before effects (RTR 20010711), every seat but
+                // caller's controller.
                 if !ctx.favor_penalty.is_empty() {
                     let n: i32 = ctx.favor_penalty.iter().map(|&n| n as i32).sum();
                     let mut loss = vec![0i32; self.state.seats.len()];
@@ -2780,8 +2516,6 @@ impl Engine {
                     }
                     self.burn_pool_batch(&loss);
                 }
-                // Bribes: gained at the tally, by the Methuselahs casting
-                // only in favor.
                 for &(p, n) in &ctx.bribes {
                     for i in 0..self.state.seats.len() {
                         let s = SeatId(i as u8);
@@ -2795,9 +2529,8 @@ impl Engine {
                         }
                     }
                 }
-                // Hartmut Stover, Cheval de Bataille: not a cost (no blood,
-                // none burned), and Methuselah ballots burn nothing (rules-qa
-                // 49.2).
+                // Tally effect, not a cost; Methuselah ballots burn nothing
+                // (rules-qa 49.2).
                 {
                     let printed = ctx.calling.map_or(0, |c| {
                         self.state
@@ -2819,8 +2552,7 @@ impl Engine {
                         }
                     }
                 }
-                // Madrigal [MEL]: by the final sides, nothing if its vampire
-                // abstained (LSJ 20020123); not a cost.
+                // Uses final sides; none if vampire abstained (LSJ 20020123).
                 for &(v, gain, burn) in &ctx.side_blood {
                     let side = |m: MinionId| {
                         ctx.records
@@ -2843,9 +2575,8 @@ impl Engine {
                         }
                     }
                 }
-                // Marcos Belegrad: each Methuselah casting against, by any
-                // source of theirs, burns pool once results are tallied —
-                // once each (rules-qa 51.1).
+                // Each seat casting against burns pool once at tally
+                // (rules-qa 51.1).
                 if let Some(c) = ctx.calling {
                     let n = self
                         .state
@@ -2867,9 +2598,8 @@ impl Engine {
                         self.burn_pool_batch(&loss);
                     }
                 }
-                // Terrifisto: his choice once results are tallied, before the
-                // effects (rules-qa 51.1's moment); the effects follow it
-                // (`ReferendumCtx::tallied`).
+                // Post-tally choice runs before effects (rules-qa 51.1;
+                // `tallied`).
                 if let Some(c) = ctx.calling {
                     let n = self
                         .state
@@ -2898,8 +2628,6 @@ impl Engine {
         }
     }
 
-    /// A political referendum tallied: its terms' shortfall, the passed
-    /// referendum's choices, then its effects.
     fn political_after_tally(&mut self, mut ctx: ReferendumCtx) {
         let passed = self
             .action
@@ -2959,8 +2687,6 @@ impl Engine {
         self.resolve_political(ctx);
     }
 
-    /// The clan and sect the political action card offers to join (its
-    /// `Modifier::ClanMayJoinSect` layer: Ravnos Acceptance).
     fn joined_sect(&self) -> Option<(&'static str, Sect)> {
         let p = self.action.as_ref()?.card?;
         cards::lookup(p.card)?.modes[p.mode as usize]
@@ -2974,8 +2700,7 @@ impl Engine {
             })
     }
 
-    /// `s`'s vampires in play, torpor too, of the card's clan, not of its
-    /// sect yet and not picked yet, arena order (rules-digest D11, D28).
+    /// Clanmates in play (even in torpor) eligible to join sect (D11, D28).
     fn sect_joiners(&self, ctx: &ReferendumCtx, s: SeatId) -> Vec<MinionId> {
         let Some((clan, sect)) = self.joined_sect() else {
             return Vec::new();
@@ -2993,8 +2718,7 @@ impl Engine {
             .collect()
     }
 
-    /// The slots of `s`'s uncontrolled region holding a vampire, an imbued
-    /// not one (rules-qa 87.8).
+    /// Uncontrolled slots holding a vampire, excluding imbued (rules-qa 87.8).
     fn uncontrolled_vampires(&self, s: SeatId) -> Vec<u8> {
         let st = &self.state;
         st.seats[s.index()]
@@ -3012,8 +2736,6 @@ impl Engine {
             .collect()
     }
 
-    /// The ready vampires `s` controls, arena order (a choice of
-    /// `RefStep::Choose`).
     pub(crate) fn ready_vampires_of(&self, s: SeatId) -> Vec<MinionId> {
         self.state
             .minions_of(s)
@@ -3024,8 +2746,6 @@ impl Engine {
             .collect()
     }
 
-    /// The allies `s` controls, arena order (Kindred Segregation's
-    /// choice).
     fn allies_of(&self, s: SeatId) -> Vec<MinionId> {
         self.state
             .minions_of(s)
@@ -3033,9 +2753,8 @@ impl Engine {
             .collect()
     }
 
-    /// An ally's pool cost to recruit (Kindred Segregation): its card's
-    /// pool cost — 0 for a blood cost, or an ally with no card (RTR
-    /// 20010711, LSJ 20060409).
+    /// Ally printed pool cost (0 for blood-cost or cardless, RTR 20010711,
+    /// LSJ 20060409).
     pub fn ally_pool_cost(&self, m: MinionId) -> i32 {
         match self.state.minions[m.index()]
             .kind
@@ -3047,8 +2766,6 @@ impl Engine {
         }
     }
 
-    /// The pool `s` has committed to keep allies so far (Kindred
-    /// Segregation), paid as the referendum resolves.
     fn kept_cost(&self, ctx: &ReferendumCtx, s: SeatId) -> i32 {
         let allies: i32 = ctx
             .terms
@@ -3067,9 +2784,6 @@ impl Engine {
         allies + weapons
     }
 
-    /// The cards in play of `s`'s a keep-by-repaying referendum burns: the
-    /// weapons on their minions (Peace Treaty), or the locations they
-    /// control, on a minion or not (Jericho Founding).
     fn kept_candidates(&self, effect: RefEffect, s: SeatId) -> Vec<CardId> {
         if effect != RefEffect::BurnLocationsUnlessKept {
             return self.weapons_of(s);
@@ -3088,7 +2802,6 @@ impl Engine {
             .collect()
     }
 
-    /// The weapons on `s`'s minions (Peace Treaty).
     fn weapons_of(&self, s: SeatId) -> Vec<CardId> {
         let st = &self.state;
         (0..st.cards.len())
@@ -3112,7 +2825,6 @@ impl Engine {
                 RefEffect::BurnWeaponsUnlessKept | RefEffect::BurnLocationsUnlessKept
             )
         }) {
-            // Each card kept in turn, while the pool covers its cost.
             let left = self.state.seats[seat.index()].pool - self.kept_cost(ctx, seat);
             std::iter::once(Choice::Pass)
                 .chain(
@@ -3127,8 +2839,7 @@ impl Engine {
             .def
             .is_some_and(|d| d.effect == RefEffect::BurnAlliesUnlessKept)
         {
-            // Each ally kept in turn, while the pool covers its cost (down
-            // to 0: the cost ousts).
+            // Pool paid can oust.
             let left = self.state.seats[seat.index()].pool - self.kept_cost(ctx, seat);
             std::iter::once(Choice::Pass)
                 .chain(
@@ -3143,7 +2854,6 @@ impl Engine {
             .def
             .is_some_and(|d| d.effect == RefEffect::EachBurnsOwnUncontrolledVampire)
         {
-            // "Burns a vampire": one, no pass.
             self.uncontrolled_vampires(seat)
                 .into_iter()
                 .map(Choice::Slot)
@@ -3152,7 +2862,6 @@ impl Engine {
             .def
             .is_some_and(|d| d.effect == RefEffect::PutInPlayClanMayJoinSect)
         {
-            // Each vampire's own choice, one at a time, until a pass.
             std::iter::once(Choice::Pass)
                 .chain(
                     self.sect_joiners(ctx, seat)
@@ -3186,8 +2895,8 @@ impl Engine {
                 self.apply_referendum_effect(def.effect, &ctx);
             }
         }
-        // Alvaro "abstained": no vote or ballot standing, title or not
-        // (LSJ 20010526); never worse to take, so gained (rules-qa 53.5).
+        // "Abstained" = no standing votes/ballots (LSJ 20010526; rules-qa
+        // 53.5).
         for i in 0..self.state.minions.len() {
             let m = MinionId(i as u32);
             let v = &self.state.minions[m.index()];
@@ -3208,8 +2917,6 @@ impl Engine {
                 self.state.gain_blood(m, n as u8);
             }
         }
-        // A blood hunt referendum burns as a diablerie's does (Genina,
-        // Redline): the burn may wait, the action's end with it.
         let hunted = if passed && ctx.is_blood_hunt() {
             self.chosen_still_legal(&ctx)
         } else {
@@ -3228,21 +2935,15 @@ impl Engine {
         self.after_referendum(true);
     }
 
-    /// The political action card put in play, its caller's (Raising the
-    /// Portcullis, Fanfare for Elysium [MEL]).
     fn political_card_in_play(&mut self, ctx: &ReferendumCtx) {
         let a = self.action.as_ref().expect("political action");
         let (seat, play) = (a.seat, a.card.expect("a political action card"));
-        // "A Methuselah can have only one" (Raising the
-        // Portcullis): not a second.
         let one = cards::lookup(play.card).is_some_and(|d| {
             d.modes[play.mode as usize]
                 .requires
                 .contains(&cards::Requirement::OnePerMethuselah)
         });
         if !(one && self.state.controls_card_copy(seat, play.card)) {
-            // The Methuselahs its terms chose, remembered (Rumors of
-            // Gehenna, The Meddling of Semsith).
             let mut against = crate::ids::SeatSet::EMPTY;
             for &s in ctx.terms.seats.iter().chain(ctx.terms.chosen.iter()) {
                 against.0 |= crate::ids::SeatSet::single(s).0;
@@ -3264,8 +2965,7 @@ impl Engine {
         }
     }
 
-    /// Effects of a passed referendum; pool losses are simultaneous, ousts
-    /// resolved as a batch (spec §6.5.4).
+    /// Effects of a passed referendum; pool losses are batched (spec §6.5.4).
     fn apply_referendum_effect(&mut self, effect: RefEffect, ctx: &ReferendumCtx) {
         let n_seats = self.state.seats.len();
         let mut loss = vec![0i32; n_seats];
@@ -3325,8 +3025,8 @@ impl Engine {
                         }
                     }
                 }
-                // Each Methuselah's pool read before any moves (spec §6.5.4);
-                // as much as there is (rules-qa 17.4), never the caller's own.
+                // Read before moves (spec §6.5.4); up to available (rules-qa
+                // 17.4), never caller's own.
                 RefEffect::StealPoolFromEach { n, from } => {
                     for s in st.clockwise_from(ctx.caller) {
                         if s != ctx.caller && cards::seat_filter_holds(from, st, ctx.caller, s) {
@@ -3397,9 +3097,8 @@ impl Engine {
                         loss[s.index()] += n as i32;
                     }
                 }
-                // A gain then a loss, the loss in all cases (ANK
-                // 20180813); no choice gains (or burns) nothing (rules-qa
-                // 49.1). The capacity is read as it resolves.
+                // Gain then loss (ANK 20180813); no choice gains/burns nothing
+                // (rules-qa 49.1); capacity read live.
                 RefEffect::GainChosenCapacityBurn(n) => {
                     for s in st.clockwise_from(ctx.caller) {
                         loss[s.index()] += n as i32;
@@ -3437,8 +3136,8 @@ impl Engine {
                         gain[m.owner.index()] += n as i32;
                     }
                 }
-                // The gain then the burn (one batch below); a minion card on
-                // a minion is its controller's (rules-digest D5).
+                // Gain then burn; minion cards on minions count for
+                // controller (rules-digest D5).
                 RefEffect::GainThenBurnPerControlled { gain: g, cards: of } => {
                     for (i, seat) in st.seats.iter().enumerate() {
                         if !seat.ousted {
@@ -3541,8 +3240,7 @@ impl Engine {
                         }
                     }
                 }
-                // The holder chosen as the terms are set, not re-read (LSJ
-                // 19980623).
+                // Holder chosen at terms, not re-read (LSJ 19980623).
                 RefEffect::ChosenBurnsPoolCardBurned(n) | RefEffect::ChosenBurnsPool(n) => {
                     if let Some(s) = ctx.terms.chosen {
                         loss[s.index()] += n as i32;
@@ -3556,7 +3254,6 @@ impl Engine {
                         loss[s.index()] += more as i32;
                     }
                 }
-                // Every vampire card in the prey's ash heap, an imbued not.
                 RefEffect::BurnPerPreyAshVampires => {
                     for s in st.clockwise_from(ctx.caller) {
                         loss[s.index()] += st.seats[st.prey(s).index()]
@@ -3566,8 +3263,6 @@ impl Engine {
                             .count() as i32;
                     }
                 }
-                // Each controller once (the card's cap), of the cards still
-                // there.
                 RefEffect::BurnChosenCardsControllersBurn(n) => {
                     let mut seats: Vec<SeatId> = ctx
                         .terms
@@ -3614,7 +3309,7 @@ impl Engine {
             }
         }
         match effect {
-            // Each still in play, in torpor too (no "ready").
+            // In torpor too.
             RefEffect::ChosenGainBlood { n, put_in_play } => {
                 for &m in &ctx.terms.minions {
                     if self.state.minions[m.index()].present() {
@@ -3625,8 +3320,6 @@ impl Engine {
                     self.political_card_in_play(ctx);
                 }
             }
-            // The votes and ballots standing in favor at the tally, a
-            // canceled casting not (Scalpel Tongue).
             RefEffect::CallerPoolPerReadyClanVotersBlood(clan) => {
                 let mut voters: Vec<MinionId> = ctx
                     .records
@@ -3723,9 +3416,8 @@ impl Engine {
                     }
                 }
             }
-            // Unpreventable: no prevention window opens.
-            // Kahina the Sorceress: 1 each, whatever its counters (LSJ
-            // 20030820).
+            // Unpreventable; deals `n` regardless of counter count
+            // (LSJ 20030820).
             RefEffect::DamageYourCorrupted(n) => {
                 let hit: Vec<MinionId> = (0..self.state.minions.len())
                     .map(|i| MinionId(i as u32))
@@ -3752,7 +3444,7 @@ impl Engine {
                     self.banish_home(m);
                 }
             }
-            // Free States Rant: in torpor too, as it passes.
+            // Applies in torpor too.
             RefEffect::BurnBloodPerPick => {
                 for &m in &ctx.terms.minions {
                     if self.state.minions[m.index()].present() {
@@ -3818,7 +3510,6 @@ impl Engine {
                     n as i8,
                 );
             }
-            // The pool was burned with the batch, the Edge read the same.
             RefEffect::BurnEdgeToUntitle(_) => {
                 if self.state.seats[ctx.caller.index()].has_edge {
                     self.lose_edge(ctx.caller);
@@ -3839,8 +3530,7 @@ impl Engine {
                     ));
                 }
             }
-            // The equipment moves onto the chosen vampire, if both are
-            // still there and it can hold it (rules-qa 51.3).
+            // Move equipment if both present and holdable (rules-qa 51.3).
             RefEffect::ChosenVampireTakesChosenCard => {
                 let (c, m) = (ctx.terms.cards[0], ctx.terms.minions[0]);
                 let card = self.state.cards[c.index()].card;
@@ -3932,8 +3622,7 @@ impl Engine {
                         ModeLayers::Push,
                         false,
                     );
-                    // Alastor: the equipment next; "finding equipment is
-                    // optional" (LSJ 20050331-2).
+                    // Finding equipment is optional (LSJ 20050331-2).
                     if let RefEffect::PutOnChosen {
                         equipment,
                         unlocks_caller,
@@ -4149,8 +3838,8 @@ impl Engine {
                 let r = &mut self.state.turn_reversed.0;
                 *r = 1 - *r;
             }
-            // Lextalionis: every minion of theirs, torpid too; an infernal
-            // one may still pay to unlock (LSJ 20050114).
+            // Affects torpid minions too; infernals may still unlock
+            // (LSJ 20050114).
             RefEffect::ChosenSeatLocksAllSkipUnlock => {
                 if let Some(s) = ctx.terms.chosen {
                     let ms: Vec<MinionId> = self.state.minions_of(s).collect();
@@ -4187,8 +3876,6 @@ impl Engine {
                     );
                 }
             }
-            // The picks change sect as the card enters play; a vampire
-            // already of the sect by now is unchanged.
             RefEffect::PutInPlayClanMayJoinSect => {
                 self.political_card_in_play(ctx);
                 if let Some((_, sect)) = self.joined_sect() {
@@ -4248,7 +3935,7 @@ impl Engine {
                     );
                 }
             }
-            // Montecalme: gone by now, nothing (D1).
+            // Gone by resolution: no effect (D1).
             RefEffect::BurnChosenCard => {
                 let c = ctx.terms.cards[0];
                 if self.state.cards[c.index()].present() {
@@ -4265,8 +3952,6 @@ impl Engine {
                     self.give_location(c, to);
                 }
             }
-            // Kept allies paid for as a batch (ousts with the referendum's),
-            // then every other ally burned, in torpor too.
             RefEffect::BurnWeaponsUnlessKept | RefEffect::BurnLocationsUnlessKept => {
                 let mut cost = vec![0i32; self.state.seats.len()];
                 for s in self.state.clockwise_from(ctx.caller) {
@@ -4380,17 +4065,14 @@ impl Engine {
             }
             _ => {}
         }
-        // Poison Pill: the losses only, never offset by a gain (ANK
-        // 20180813, LSJ 20041025); any decrease counts (ANK 20180719-2).
+        // Losses only, never offset by gains (ANK 20180813, LSJ 20041025);
+        // any pool decrease counts (ANK 20180719-2).
         for &p in &ctx.poison {
             loss[ctx.caller.index()] += loss[p.index()];
         }
         self.burn_pool_batch(&loss);
     }
 
-    /// The layers of the mode card `id` is in play with (a political action
-    /// card: Archon, Raising the Portcullis; a card placed or become in
-    /// combat).
     pub(crate) fn push_mode_layers(&mut self, id: crate::state::CardId) {
         let c = &self.state.cards[id.index()];
         let mode = &cards::lookup(c.card).expect("definition").modes[c.mode as usize];
@@ -4405,7 +4087,6 @@ impl Engine {
         }
     }
 
-    /// Simultaneous pool losses: every Methuselah at 0 is ousted at once.
     pub(crate) fn burn_pool_batch(&mut self, loss: &[i32]) {
         let mut ousted = Vec::new();
         let mut burned = Vec::new();
@@ -4430,9 +4111,8 @@ impl Engine {
         }
     }
 
-    /// Move a vampire to `to`'s uncontrolled region (Banishment, Pit of
-    /// Contemplation), keeping its blood and cards (rules-qa 25.1); one
-    /// removed as it leaves play (Sonja Blue) removed instead.
+    /// Move vampire to `to`'s uncontrolled region keeping blood/cards
+    /// (rules-qa 25.1), or remove from game if `removed_on_leaving`.
     pub(crate) fn banish(&mut self, m: MinionId, to: SeatId) {
         if self.removed_on_leaving(m) {
             if self.state.minions[m.index()].ready() {
@@ -4442,9 +4122,8 @@ impl Engine {
             return;
         }
         self.about_to_leave_ready(&[m]);
-        // It leaves the ready region (Slaughtering the Herd [DOM]): its
-        // cards burned so (Righteous Aura, ANK 20180511-1) while still in
-        // play, before the rest go out of play with it.
+        // Fires ready-leaving riders while cards are still in play
+        // (ANK 20180511-1).
         let was_ready = self.state.minions[m.index()].ready();
         if was_ready {
             self.by_left_ready(m);
@@ -4456,8 +4135,6 @@ impl Engine {
         let card = v.crypt_card().unwrap_or(crate::state::CREATED);
         let blood = v.blood;
         v.clear_blood();
-        // The cards on it go out of play until it returns, a created
-        // vampire's own card too.
         let mut on = Vec::new();
         for (ci, c) in self.state.cards.iter_mut().enumerate() {
             if c.in_play && (c.host == Some(m) || c.body == Some(m)) {
@@ -4482,9 +4159,7 @@ impl Engine {
         }
     }
 
-    /// End a referendum without a tally (caller ousted, turn or game
-    /// over): note it canceled before clearing so a narrator never reads
-    /// it as failed.
+    /// Abort referendum without tally (checkpoint canceled before clearing).
     pub(crate) fn abort_referendum(&mut self) {
         if let Some(r) = self.referendum.as_mut() {
             r.canceled = true;
@@ -4494,13 +4169,11 @@ impl Engine {
         }
     }
 
-    /// The acting Methuselah was ousted during their action: on their turn
-    /// the turn passes, else (Enkil Cog) the active one's phase goes on.
     pub(crate) fn acting_seat_ousted(&mut self) {
         self.abort_referendum();
         let seat = self.drop_action().expect("action").seat;
         self.release_action_scope();
-        // Its combat, suspended for a blood hunt (Amaranth), with it.
+        // Drop any combat suspended for this blood hunt.
         self.cut_combat();
         if self.state.living() <= 1 {
             self.flow = Flow::GameOver;
@@ -4511,8 +4184,6 @@ impl Engine {
         }
     }
 
-    /// A passed blood hunt burns its vampire; Genina goes to torpor
-    /// instead.
     pub(crate) fn hunt_burn_now(&mut self, diablerist: MinionId) {
         let torpor = self.state.printed_mod(
             diablerist,
@@ -4527,16 +4198,15 @@ impl Engine {
         }
     }
 
-    /// Part of the action (spec §3.7.8.1): the after-resolution window
-    /// follows the blood hunt (rules-qa 5.8).
+    /// After-resolution follows the blood hunt (spec §3.7.8.1; rules-qa
+    /// 5.8).
     pub(crate) fn end_blood_hunt(&mut self) {
         self.after_referendum(true);
     }
 
-    /// The referendum concluded: on to the action's after-resolution window
-    /// (`riders`: the failed-or-canceled riders apply, not if fizzled).
+    /// Conclude referendum; `riders` skips failed/canceled riders if
+    /// fizzled.
     fn after_referendum(&mut self, riders: bool) {
-        // Rant!, Emissary: their grants end with the referendum.
         let grants = self
             .action
             .as_mut()
@@ -4580,9 +4250,8 @@ impl Engine {
         self.after_resolution();
     }
 
-    /// Lutz: his controller's prey burns 1 pool after any political
-    /// referendum passes, after all its effects, not for a controller they
-    /// ousted (ANK 20220808); the prey read then.
+    /// Run political-pass riders after effects; skip ousted seats
+    /// (ANK 20220808).
     fn political_passed_riders(&mut self) {
         let a = self.action.as_ref().expect("action");
         if a.kind != crate::decision::ActionKind::Political || !a.referendum_passed {
@@ -4613,8 +4282,7 @@ impl Engine {
                 }
             }
         }
-        // Treachery: the calling vampire's controller, after the effects
-        // (LSJ 20090115-2).
+        // Calling controller's pool burn after effects (LSJ 20090115-2).
         let a = self.action.as_ref().expect("action");
         let caller = self.state.minions[a.acting.index()].owner;
         let seat = &self.state.seats[caller.index()];
@@ -4629,18 +4297,12 @@ impl Engine {
         }
     }
 
-    /// "If the referendum of a political action called by this vampire is
-    /// canceled or fails" riders (Cedrick Calhoun; Veles' Hunt barring its
-    /// copies), applied as the action resolves, before the after-resolution
-    /// window.
     fn own_referendum_failed_riders(&mut self) {
         let a = self.action.as_ref().expect("action");
         if a.kind != crate::decision::ActionKind::Political {
             return;
         }
         let (m, seat) = (a.acting, a.seat);
-        // "If this referendum fails or is canceled, no more Veles' Hunts can
-        // be played this game": every Methuselah's copy.
         if let Some(p) = a.card.filter(|_| !a.referendum_passed) {
             let bars = cards::lookup(p.card).is_some_and(|d| {
                 d.modes[p.mode as usize]
@@ -4651,9 +4313,7 @@ impl Engine {
                 self.state.once_played.push(p.card);
             }
         }
-        // Guru: after the effects (LSJ 20090115-2), in torpor too (no "if
-        // ready"); its "once per turn" is the rulebook's one political
-        // action a minion a turn.
+        // Fires after effects (LSJ 20090115-2), in torpor too.
         if self.action.as_ref().expect("action").referendum_passed {
             let on = |x: &crate::state::CardInPlay| x.bearer() == Some(m);
             for (id, r) in self.fired_riders(
@@ -4672,7 +4332,6 @@ impl Engine {
             }
         }
         let a = self.action.as_ref().expect("action");
-        // Theo Bell (advanced): failed or canceled, its caller to torpor.
         let torpor = !a.referendum_passed
             && a.source.zip(a.ability).is_some_and(|(src, ai)| {
                 self.ability_mode(src, ai)
@@ -4683,7 +4342,6 @@ impl Engine {
             self.minions_to_torpor(&[m]);
             return;
         }
-        // "After a referendum called by Juliet passes" (Juliet Parr).
         let hook = if a.referendum_passed {
             cards::Hook::OwnReferendumPassed
         } else {
@@ -4718,8 +4376,6 @@ impl Engine {
         }
     }
 
-    /// Votes card `id` in play gives its Methuselah, cast at once on one
-    /// side (Ventrue Headquarters).
     pub(crate) fn methuselah_votes(
         &mut self,
         id: crate::state::CardId,
@@ -4738,9 +4394,6 @@ impl Engine {
         });
     }
 
-    /// Igoli's Loyalty: the next Methuselah from `from` (it included if
-    /// `inclusive`), clockwise, with a ready titled vampire, read now, is
-    /// asked at `offer`; none, the auction ends.
     pub(crate) fn favor_auction_from(
         &mut self,
         from: SeatId,
@@ -4770,7 +4423,6 @@ impl Engine {
         }
     }
 
-    /// `m` abstains: its casts canceled, kept from casting (Abstain).
     pub(crate) fn abstain_minion(ctx: &mut ReferendumCtx, m: MinionId) {
         for r in &mut ctx.records {
             if r.source == Source::Vampire(m) {
@@ -4780,8 +4432,8 @@ impl Engine {
         ctx.abstaining.push(m);
     }
 
-    /// `m`'s votes changed to `favor`'s side: a cast turned, an uncast one
-    /// restricted to it (RTR 19991001, LSJ 20030828).
+    /// Change `m`'s votes to `favor`, or restrict uncast `m` (RTR 19991001,
+    /// LSJ 20030828).
     pub(crate) fn change_votes(&mut self, ctx: &mut ReferendumCtx, m: MinionId, favor: bool) {
         ctx.sides_set.retain(|&(x, _)| x != m);
         if ctx
@@ -4795,9 +4447,8 @@ impl Engine {
         }
     }
 
-    /// `m`'s votes and ballots cast on the side `favor`: a cast already made
-    /// is turned, cast again on that side (its printed side votes; no toll
-    /// again, ANK 20221019), the votes gained since it was cast kept.
+    /// Force/turn `m`'s votes onto `favor` (no repeat toll, ANK 20221019;
+    /// keeps prior bonuses).
     pub(crate) fn force_cast(&mut self, ctx: &mut ReferendumCtx, m: MinionId, favor: bool) {
         let old = ctx
             .records
@@ -4823,7 +4474,6 @@ impl Engine {
         }
     }
 
-    /// Effects of a modifier / reaction resolved during the polling step.
     pub(crate) fn apply_vote_effect(&mut self, effect: cards::Effect, play: &cards::PlayCtx) {
         // Reveal before taking `self.referendum` so the reveal note's
         // checkpoint keeps the referendum open.
@@ -4832,7 +4482,6 @@ impl Engine {
         }
         let mut ctx = self.referendum.take().expect("referendum context");
         let mut unlock = None;
-        // Johannes Castelein: the canceling Methuselah's toll.
         let mut canceled_call = None;
         match effect {
             cards::Effect::ClanCoalition(clan) => {
@@ -4888,8 +4537,7 @@ impl Engine {
                         LiveCount::ReadySect(play.seat, sect),
                     );
                 }
-                // Votes gained after casting join the cast, on the same
-                // side (all votes of a source agree).
+                // Votes gained after casting join the cast.
                 match ctx
                     .records
                     .iter_mut()
@@ -4914,9 +4562,8 @@ impl Engine {
                 ctx.sides_set.retain(|&(x, _)| x != m);
                 self.force_cast(&mut ctx, m, favor);
             }
-            // A change compels no vampire that has not cast: it casts on that
-            // side only, if it casts (RTR 19991001, LSJ 20030828); the last
-            // change governs (advanced rules §3.7.6.3).
+            // Does not force uncast vampires; last change governs
+            // (RTR 19991001, LSJ 20030828; advanced rules §3.7.6.3).
             cards::Effect::ChangeTargetVotes(favor) => {
                 self.change_votes(&mut ctx, play.target.minion(), favor)
             }
@@ -4936,7 +4583,6 @@ impl Engine {
                 ctx.grants.push((None, g));
             }
             cards::Effect::GrantVotes(g) => {
-                // Votes gained after casting join the cast.
                 for r in ctx.records.iter_mut().filter(|r| !r.canceled) {
                     if let Source::Vampire(m) = r.source {
                         if self.state.minions[m.index()].owner == play.seat
@@ -4949,10 +4595,8 @@ impl Engine {
                 ctx.grants.push((Some(play.seat), g));
             }
             cards::Effect::AddVotesAgainst(n) => {
-                // Votes against only: they join a cast against, or force
-                // the vampire's cast against (LSJ 20031119).
-                // Its votes either way (`votes_of`), never counted in a
-                // cast in favor (`votes_cast`; LSJ 20031115).
+                // Against-only votes force uncast vampire against (LSJ
+                // 20031119) and are excluded in favor (LSJ 20031115).
                 let m = play.actor.expect("voting minion");
                 ctx.against_only.push((m, n));
                 ctx.bonus.push((m, n));
@@ -5106,8 +4750,7 @@ impl Engine {
                     }
                     _ => unreachable!(),
                 };
-                // Not on the vampire under Perfect Clarity, from a
-                // reaction (owner, 2026-10-14: rules-qa 71.25).
+                // Exclude reaction-shielded vampire (rules-qa 71.25).
                 let spared = self.clarity_shielded(play.card, play.mode as usize, play.actor);
                 ctx.penalties.push((who, n, spared));
                 // Votes, not ballots (advanced rules §3.7.6.1).
@@ -5119,14 +4762,10 @@ impl Engine {
                     }
                 }
             }
-            // "Have the referendum fail" (Yoruba Shrine): the polling is
-            // over.
             cards::Effect::FailReferendum => {
                 ctx.forced_fail = true;
                 ctx.window = PollingWindow::new(Vec::new());
             }
-            // Confusion of the Eye [OBF]: the acting vampire casts no votes
-            // or ballots.
             cards::Effect::ActingAbstains => {
                 if let Some(t) = self.action.as_ref().map(|a| a.acting) {
                     for r in &mut ctx.records {
@@ -5137,9 +4776,8 @@ impl Engine {
                     ctx.abstaining.push(t);
                 }
             }
-            // "If the referendum requires a titled vampire, the referendum
-            // fails": a title requirement on the calling card or granted
-            // action (rules-qa 63.3).
+            // Title requirement on calling card or granted action fails
+            // referendum (rules-qa 63.3).
             cards::Effect::FailIfTitleRequired => {
                 let titled = self.action.as_ref().is_some_and(|a| {
                     let mode = match (a.card, a.source, a.ability) {
@@ -5173,17 +4811,14 @@ impl Engine {
                 let acting = self.action.as_ref().expect("political action").seat;
                 self.hinder(play.seat, acting);
                 let a = self.action.as_mut().expect("political action");
-                // The political action card returns to its owner's hand
-                // (before it is burned: LSJ 20050324) — not one removed
-                // from the game whatever happens (Reinforcements: rules-qa
-                // 51.6).
-                // Bujo: no political action card played (LSJ 20100527).
+                // Political card returns to owner's hand before burn (LSJ
+                // 20050324), unless removed once played (rules-qa 51.6) or
+                // ash-named (LSJ 20100527).
                 if let Some(card) = a.card.filter(|c| {
                     !cards::removed_once_played(c.card, c.mode)
                         && !crate::actions::names_ash_referendum(c)
                 }) {
-                    // Its owner's: the prey's card played from The Erciyes
-                    // Fragments goes back to them (rules-qa 60.19).
+                    // Foreign card returns to its owner (rules-qa 60.19).
                     let owner = card
                         .from
                         .filter(|&f| !crate::state::virtual_source(f))
@@ -5194,10 +4829,8 @@ impl Engine {
                         .put(card.card, *card.copy);
                     a.card_returned = true;
                 }
-                // The forbidden action is the card's from hand (by name),
-                // or this copy's in play: another copy's referendum stays
-                // available (LSJ 20020201).
-                // Charming Lobby's action, whatever it called (LSJ 20030426).
+                // Forbid card by name from hand, or this in-play source (LSJ
+                // 20020201); lobby cards forbid own action (LSJ 20030426).
                 let id = match (a.lobby.or(a.card), a.source) {
                     (Some(card), _) => Some(ActionId::Card(card.card)),
                     (None, Some(src)) => a.ability.map(|ab| src.action_id(&self.state, ab)),
@@ -5221,8 +4854,7 @@ impl Engine {
         self.canceler_toll(play.seat, canceled_call);
     }
 
-    /// `canceler` canceled the political action card or the referendum of
-    /// `caller`: the pool its text makes them burn, an effect (rules-qa D3).
+    /// Apply caller's canceler pool burn as an effect (rules-qa D3).
     pub(crate) fn canceler_toll(&mut self, canceler: SeatId, caller: Option<MinionId>) {
         let Some(m) = caller else {
             return;
@@ -5238,8 +4870,6 @@ impl Engine {
     }
 }
 
-/// A card's printed pool cost (0 for a blood cost or none): what Peace
-/// Treaty's keeper repays.
 fn card_pool_cost(card: u16) -> i32 {
     match crate::library::LIBRARY[card as usize].pool_cost {
         crate::library::Cost::Fixed(n) => n as i32,

@@ -8,10 +8,8 @@ use crate::notes::Cause;
 use crate::state::distinct;
 
 impl Engine {
-    /// Settle the queued interrupts needing no decision, front first, until
-    /// one needs a decision or none is left: those of an ousted Methuselah
-    /// are dropped; with no draw alternative left, draws and replacements
-    /// happen as usual.
+    /// Auto-settle front interrupts until one requires a decision; drop
+    /// ousted seats' entries.
     pub(crate) fn settle_interrupts(&mut self) {
         let outer = self.cause;
         self.settle_interrupts_now(outer);
@@ -24,21 +22,18 @@ impl Engine {
             let s = front.seat();
             if self.state.seats[s.index()].ousted {
                 self.interrupts.remove(0);
-                // Charnas the Imp kept from its employer's burn: no one to
-                // move it, it burns.
+                // Card kept from its employer's burn: no seat to move it, burn.
                 if let Interrupt::MoveOffBurnedBearer { card, .. } = front {
                     if self.state.cards[card.index()].in_play {
                         self.burn_card_in_play(card);
                     }
                 }
-                // No one to set the order: the burns left are one batch.
                 if let Interrupt::BurnOrder { .. } = front {
                     self.burn_in_order(true);
                     if self.ousting.is_some() {
                         break;
                     }
                 }
-                // No one to choose: the first replacement still applying.
                 if let Interrupt::BurnReplacement {
                     minion, to_torpor, ..
                 } = front
@@ -49,7 +44,6 @@ impl Engine {
                         self.burn_minion_now(minion);
                     }
                 }
-                // The diablerie goes on without its choice.
                 if let Interrupt::DiablerieEquipment {
                     diablerist,
                     victim,
@@ -69,10 +63,7 @@ impl Engine {
                     .is_some_and(|a| a.state == crate::actions::ActionState::Attempt(m))
             };
             let present = |m: MinionId| self.state.minions[m.index()].present();
-            // Waiting on a decision; if not, the arms that settle with an
-            // effect do it and go on, the others are dropped below.
             let wait = match front {
-                // A decision while the prey has a card; else drawn as usual.
                 Interrupt::PreyReplacement { except, .. } => {
                     let prey = self.state.prey(s);
                     if prey != s && !self.state.seats[prey.index()].library.is_empty() {
@@ -84,8 +75,7 @@ impl Engine {
                     }
                 }
                 Interrupt::Replacement { except, .. } => {
-                    // With an empty library nothing is replaced, so nothing
-                    // is replaced instead (rules-qa 8.3).
+                    // Empty library: nothing replaced instead (rules-qa 8.3).
                     match self.replacement_rider(s, except).filter(|_| !empty) {
                         None => false,
                         Some(_) if choice => true,
@@ -162,7 +152,6 @@ impl Engine {
                     self.state.minions[ally.index()].in_play
                         && !self.removable_for_life(seat).is_empty()
                 }
-                // Nothing to cancel once the attempt is over.
                 Interrupt::CancelAttempt { minion, .. } => attempting(minion),
                 Interrupt::BlockToll { minion, n, .. } => {
                     let v = &self.state.minions[minion.index()];
@@ -247,7 +236,6 @@ impl Engine {
                         true
                     }
                 }
-                // One card or one kind left to place: no choice.
                 Interrupt::Reorder {
                     seat,
                     total,
@@ -280,8 +268,6 @@ impl Engine {
                     if left > 0 && (held > left as usize || optional && held > 0) {
                         return;
                     }
-                    // As many as it holds, or fewer: all of them — then
-                    // the replacements.
                     self.interrupts.remove(0);
                     let st = &mut self.state.seats[seat.index()];
                     let k = if left > 0 { held } else { 0 };
@@ -291,15 +277,13 @@ impl Engine {
                     continue;
                 }
                 Interrupt::RemoveFromAsh { of, left, pool, .. } => {
-                    // Library cards and burned vampires alike (rules-qa
-                    // 42.7).
+                    // Library cards and burned vampires alike (rules-qa 42.7).
                     let st = &self.state.seats[of.index()];
                     let kinds =
                         distinct(&st.ash, |_| true).len() + distinct(&st.ash_crypt, |_| true).len();
                     if left > 0 && !st.ousted && kinds > 1 {
                         return;
                     }
-                    // One kind of card left, or none: no choice.
                     self.interrupts.remove(0);
                     let seat = &mut self.state.seats[of.index()];
                     let n = (left as usize).min(seat.ash.len());
@@ -325,7 +309,7 @@ impl Engine {
                 }
                 // Always asked: its answer ends the combat.
                 Interrupt::MayNewCombat { .. } => true,
-                // Too little blood now (a second Drink): passing is forced.
+                // Even with too little blood, passing must still be offered.
                 Interrupt::BurnOrFail { .. } => true,
                 Interrupt::BurnBloodToAnarch { minion, .. } => {
                     present(minion)
@@ -384,7 +368,6 @@ impl Engine {
                         _ => true,
                     }
                 }
-                // What is left to steal, re-read: the minions still there.
                 Interrupt::StealUpTo { from, to, .. } => present(from) && present(to),
                 Interrupt::BurnBloodUpTo { from, .. } => {
                     present(from) && self.state.minions[from.index()].blood > 0
@@ -399,7 +382,6 @@ impl Engine {
                 // the draw still happens.
                 Interrupt::RetakeFromAsh { .. } => true,
                 Interrupt::ReplaceFromResearch { .. } => true,
-                // None left to take: a draw, as any replacement.
                 Interrupt::ReplaceFromAsh { seat, except } => {
                     if self.ash_replacements(seat, except).is_empty() {
                         self.interrupts.remove(0);
@@ -408,8 +390,6 @@ impl Engine {
                     }
                     true
                 }
-                // Nothing left to choose (the card gone, or its host at
-                // superior in each): no Discipline.
                 Interrupt::PlacedDiscipline { card, among, .. } => {
                     !self.placed_disciplines(card, among).is_empty()
                 }
@@ -502,7 +482,6 @@ impl Engine {
                     }
                     return;
                 }
-                // Nothing left to bring: the hired cards replaced now.
                 Interrupt::ExtraHires {
                     seat,
                     minion,
@@ -527,7 +506,6 @@ impl Engine {
                         self.interrupts.remove(0);
                         continue;
                     }
-                    // One name: no choice.
                     let first = self.state.cards[held[0].index()].card;
                     if held
                         .iter()
@@ -632,7 +610,7 @@ impl Engine {
                         return;
                     }
                     self.interrupts.remove(0);
-                    // Bima: none in hand, burned.
+                    // None in hand when required: burn the minion.
                     if hand_or_burn {
                         if present(minion) {
                             self.burn_minion(minion);
@@ -662,7 +640,6 @@ impl Engine {
                         if let MinionPurpose::HuntBloodTo { hunter, n } = purpose {
                             self.state.gain_blood(hunter, n);
                         }
-                        // Both vampires of a joint block gone: it failed.
                         if let (MinionPurpose::JointBlocker(..), Some(a)) =
                             (purpose, self.action.as_mut())
                         {
@@ -801,8 +778,7 @@ impl Engine {
                             .iter()
                             .any(|&c| crate::library::LIBRARY[c as usize].types.contains(&of))
                 }
-                // Needs not be unlocked to look (LSJ 20001102); only to
-                // discard.
+                // Need not be unlocked to look, only to discard (LSJ 20001102).
                 Interrupt::MayLockToDiscardLooked { card, of, .. } => {
                     let st = &self.state;
                     let c = &st.cards[card.index()];
@@ -909,7 +885,7 @@ impl Engine {
                             .turn_uses
                             .contains(&crate::state::once_hand_size_key(minion))
                 }
-                // Burden the Mind's toll payable (D3).
+                // Unlock toll must be payable (D3).
                 Interrupt::MayUnlock {
                     seat,
                     minion,
@@ -1004,7 +980,6 @@ impl Engine {
                 | Interrupt::NamedX { minion, .. } => {
                     self.action.as_ref().is_some_and(|a| a.acting == minion)
                 }
-                // The card gone, the minion unlocks as normal.
                 Interrupt::MayBurnInsteadOfUnlock { minion, card, .. } => {
                     let c = &self.state.cards[card.index()];
                     if !(c.present() && c.host == Some(minion)) {
@@ -1017,7 +992,6 @@ impl Engine {
                     true
                 }
                 Interrupt::MayBurnWeapon { minion, .. } => !self.weapons_on(minion).is_empty(),
-                // The location gone, or its ghouls: nothing to replace.
                 Interrupt::MayBurnAllyForLocation { seat, location, .. } => {
                     if !self.state.cards[location.index()].present() {
                         self.interrupts.remove(0);
@@ -1093,7 +1067,6 @@ impl Engine {
                             .as_ref()
                             .is_some_and(|c| c.side_of_minion(minion).is_some())
                 }
-                // Unspent still, the card still in hand, another to draw.
                 Interrupt::Redraw { seat, minion, card } => {
                     self.redrawer(seat) == Some(minion)
                         && self.state.seats[seat.index()].hand.contains(&card)
@@ -1210,7 +1183,6 @@ impl Engine {
                     }
                 }
                 Interrupt::AnarchConvert { .. } => true,
-                // Nothing left to choose: the chosen cards are shuffled in.
                 Interrupt::AshurPicks {
                     seat,
                     left,
@@ -1293,7 +1265,6 @@ impl Engine {
                         self.apply_burn_replacement(minion, r, to_torpor);
                         continue;
                     }
-                    // None left: it burns, if still in play.
                     [] => {
                         self.interrupts.remove(0);
                         if present(minion) {
@@ -1325,7 +1296,6 @@ impl Engine {
                     _ if !self.state.minions[from.index()].ready() => false,
                     None => !self.move_recipients(seat, from, how).is_empty(),
                     Some(to) if !self.state.minions[to.index()].ready() => false,
-                    // No blood to move: on to the cards.
                     Some(_) if !blood_done && self.state.minions[from.index()].blood == 0 => {
                         self.interrupts[0] = Interrupt::MoveBetween {
                             seat,

@@ -19,8 +19,7 @@ impl MinionId {
     }
 }
 
-/// A set of Methuselahs, by seat ("the same set of Methuselahs", Shadow
-/// Cast [OBL]).
+/// A set of Methuselahs, by seat.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Default)]
 #[cfg_attr(feature = "snapshot", derive(serde::Serialize, serde::Deserialize))]
 pub struct SeatSet(pub u8);
@@ -48,7 +47,6 @@ impl SeatSet {
         self.0 == 0
     }
 
-    /// Every seat of `self` is in `other`.
     pub fn is_subset(self, other: SeatSet) -> bool {
         self.0 & !other.0 == 0
     }

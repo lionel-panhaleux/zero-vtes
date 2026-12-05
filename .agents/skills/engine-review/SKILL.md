@@ -63,8 +63,10 @@ each card added or modified, read its definition, its KRCG rulings, and its
    without it; regressions outside the ledger stay out of `tests/rulings.rs`;
    fuzz/perft goldens move only with a stated behavioral reason.
 8. **Comments** (`docs/engine.md` §5). Card text on definitions, ruling
-   citations on the code they justify, 1–2 line variant docs, one-line traps;
-   zero mechanism narration in code.
+   citations (RD dates and `vtes-advanced-rules` § first, including
+   general-principle rulings across cards, then `rules-qa N.M`), 1–2 line docs
+   on non-obvious variants, one-line traps; zero card-by-card lists or
+   mechanism narration in core code.
 9. **Guide and host surface.** Mechanism additions/changes update
    `docs/engine.md`; player-visible `Effect` variants map in
    `crates/host/src/effects.rs`; `Choice` order/variants stay stable or state

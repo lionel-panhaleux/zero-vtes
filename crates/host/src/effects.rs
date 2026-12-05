@@ -1,8 +1,6 @@
-//! The engine's effects as the contract's curated ones
-//! (`zvtes_api::option::Effect`, docs/protocol.md §7): what an ability
-//! or a card's mode does, each effect a kind, an amount, whom it applies
-//! to. The effects `add` does not tell (bookkeeping, markers, and effects
-//! no curated wording tells yet) are listed untold, by family.
+//! Curated option effects (`zvtes_api::option::Effect`,
+//! docs/protocol.md §7): maps engine `Effect`s to kind, amount, and
+//! target, with every untold variant listed explicitly by family.
 
 use zvtes::cards::Effect as E;
 use zvtes::combat::Range as R;
@@ -50,9 +48,8 @@ fn x(mut e: Effect) -> Effect {
     e
 }
 
-/// A card's mode played or an ability used: its effects, those on its
-/// target with the clan the target must be of (Toreador Grand Ball's
-/// "ready Toreador").
+/// Curated effects for a mode or ability, tagging target effects with
+/// any clan filter required on the target.
 pub fn mode(m: &zvtes::cards::ModeDef, whom: Whom) -> Vec<Effect> {
     use zvtes::cards::Requirement as Q;
     let mut out = curated(m.effects, whom);
@@ -399,7 +396,7 @@ fn add(e: &E, w: Whom, when: Option<When>, out: &mut Vec<Effect>) {
             to: Some(zvtes_api::ids::Zone::Library),
             ..detail(x(of(K::Move)), "hand_to_bottom")
         }),
-        // Paul Cordwood's cost.
+        // Vampire ability cost: remove top crypt card.
         E::RemoveCryptTop => push(cost(Effect {
             to: Some(zvtes_api::ids::Zone::Removed),
             ..detail(of(K::Move), "crypt_top")
@@ -434,10 +431,8 @@ fn add(e: &E, w: Whom, when: Option<When>, out: &mut Vec<Effect>) {
                 "beyond_first_non_aggravated"
             },
         )),
-        // Told by no curated effect (docs/protocol.md §7), each named so
-        // that a new effect is told above or listed here, by its family
-        // (owner, 2026-10-25).
-        // Play (a card played resolving).
+        // Untold by curated effects (docs/protocol.md §7); exhaustive by
+        // family (owner, 2026-10-25). Play (card played resolving):
         E::BloodToOwnUncontrolled { .. }
         | E::PutOnActionCard
         | E::FightsBlockerAsAlly { .. }
@@ -766,7 +761,7 @@ fn add(e: &E, w: Whom, when: Option<When>, out: &mut Vec<Effect>) {
         | E::OwnReadyOfClanBloodToUncontrolledTarget(..)
         | E::DiscardOwnHandReplaced
         | E::TargetRoundStrikeOnce(..)
-        // Betrayer's chosen, never told (it is hidden).
+        // Hidden chosen copy, never told.
         | E::ChooseInPlayCopyOfTarget
         | E::TargetBecomesSect(..)
         | E::ActorBecomesSect(..)

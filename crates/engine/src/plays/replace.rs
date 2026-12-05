@@ -3,12 +3,10 @@
 use super::*;
 
 impl Engine {
-    /// Draw up to hand size from the library (rulebook "Drawing Cards"):
-    /// the cards not replaced yet count against it; an empty library draws
-    /// nothing.
+    /// Draw up to hand size (rulebook "Drawing Cards"); unreplaced cards count
+    /// against it, and an empty library draws nothing.
     pub(crate) fn draw_up(&mut self, s: SeatId) {
-        // A draw alternative applies: each card drawn is a choice (rules-qa
-        // 9.4), made before any other decision.
+        // Draw alternative applies: each draw is a choice (rules-qa 9.4).
         if self.draws_interrupt(s) {
             self.interrupts.push(Interrupt::DrawUp { seat: s });
             return;
@@ -26,7 +24,6 @@ impl Engine {
         }
     }
 
-    /// `n` cards drawn for a hand size risen (`settle_hand_rises`).
     pub(crate) fn draw_rise(&mut self, s: SeatId, n: usize) {
         if self.draws_interrupt(s) {
             self.interrupts.push(Interrupt::DrawRise {
@@ -41,8 +38,6 @@ impl Engine {
         }
     }
 
-    /// `replace`, or with `hold` held until after combat (The Death of My
-    /// Conscience).
     pub(crate) fn replace_or_hold(&mut self, s: SeatId, n: usize, hold: bool) {
         if hold {
             let held = &mut self.state.seats[s.index()].held[crate::state::Release::AfterCombat];
@@ -52,10 +47,9 @@ impl Engine {
         }
     }
 
-    /// A played card's own replacement, drawn now: from the prey's library
-    /// if its player controls a vampire printing `Stat::ReplacesFromPrey`
-    /// and chooses so (Agaitas; LSJ 20011202, LSJ 20100304), else
-    /// `replace`. A replacement held is never one (LSJ 20020718).
+    /// Played card's replacement: from prey's library if a controlled vampire
+    /// has `Stat::ReplacesFromPrey` (LSJ 20011202, LSJ 20100304); held is
+    /// never one (LSJ 20020718).
     pub(crate) fn replace_played(&mut self, s: SeatId, except: Option<CardId>) {
         let st = &self.state;
         let prey = st.prey(s);
@@ -77,16 +71,15 @@ impl Engine {
     }
 
     /// Replace `n` cards that left `s`'s hand, `except` this card's own
-    /// rider (spec §6.8.3; rules-qa 8.3, 9.4; ANK 20200905).
+    /// rider (spec §6.8.3; ANK 20200905; rules-qa 8.3, 9.4).
     pub(crate) fn replace(&mut self, s: SeatId, n: usize, except: Option<CardId>) {
-        // Nothing but wakes and cancels in an as-played window, no draw
-        // either (owner, 2026-11-06; rules-qa 110.1).
+        // Only wakes/cancels in as-played window, no draw (owner, 2026-11-06;
+        // rules-qa 110.1).
         if n > 0 && self.in_as_played {
             let held = &mut self.state.seats[s.index()].held[Release::AsPlayedWindow];
             *held = held.saturating_add(n as u8);
             return;
         }
-        // The Meddling of Semsith: held until the minion phase ends.
         if n > 0 && self.state.in_minion_phase && self.state.meddled(s) {
             let held = &mut self.state.seats[s.index()].held[Release::MinionPhaseEnd];
             *held = held.saturating_add(n as u8);
@@ -108,9 +101,8 @@ impl Engine {
                 self.apply_replacement_rider(id);
             }
         }
-        // Infernal Pursuit [CEL]: k more drawn per card replaced, as many
-        // as the library has (LSJ 20060620), then discarded down; several
-        // replaced at once go one at a time (ANK 20180925-1).
+        // `ExtraDraws`: k more per card replaced, up to library (LSJ 20060620),
+        // then discard down; multiple go one at a time (ANK 20180925-1).
         let k = self.state.seats[s.index()]
             .timed
             .total(TimedStat::ExtraDraws) as u8;
@@ -125,9 +117,7 @@ impl Engine {
         self.draw_up_after_replacing(s, drawn, drawn > 0);
     }
 
-    /// `s` drawn up after `n` cards replaced, the draws shown to Slag in a
-    /// referendum, then Infernal Pursuit's extra draws if `drawing` (no
-    /// replacement rider took them).
+    /// Draw `s` up after `n` replacements, then extra combat draws if needed.
     pub(crate) fn draw_up_after_replacing(&mut self, s: SeatId, n: usize, drawing: bool) {
         let library_before = self.state.seats[s.index()].library.len();
         self.draw_up(s);
@@ -148,25 +138,17 @@ impl Engine {
         }
     }
 
-    /// Slag: the cards `s` drew off its library's top since it held
-    /// `before` cards, in a referendum, shown to each other Methuselah
-    /// controlling a ready Slag.
     pub(crate) fn show_referendum_replacements(&mut self, s: SeatId, before: usize) {
         let library = self.state.seats[s.index()].library.len();
         self.show_referendum_cards(s, before.saturating_sub(library));
     }
 
-    /// Slag: the card a replacement chosen in an interrupt just put into
-    /// `s`'s hand (a draw alternative, the library, the ash heap or the
-    /// research area), in a referendum.
     pub(crate) fn show_referendum_choice(&mut self, s: SeatId) {
         if self.referendum.is_some() {
             self.show_referendum_cards(s, 1);
         }
     }
 
-    /// Slag: the last `n` cards put into `s`'s hand, shown to each other
-    /// Methuselah controlling a ready Slag.
     fn show_referendum_cards(&mut self, s: SeatId, n: usize) {
         if self.notes.is_none() || n == 0 {
             return;
@@ -203,9 +185,8 @@ impl Engine {
         }
     }
 
-    /// "You may draw an additional card (discard afterward)",
-    /// after the normal replacement is seen (LSJ 20050224-4); none from an
-    /// empty library.
+    /// Extra draw offered after normal replacement is seen (LSJ 20050224-4);
+    /// none from an empty library.
     pub(crate) fn offer_extra_draw(
         &mut self,
         s: SeatId,
@@ -228,12 +209,9 @@ impl Engine {
         }
     }
 
-    /// The extra draws a card brings, each source its own (caps read
-    /// narrowly): Ira Rivers's on the play, Duality's and those of Learjet's
-    /// bearer as the acting minion on its replacement (its action's
-    /// modifiers, combat cards in its combats; a canceled one too). `begun`:
-    /// `ctx` is the action card, its action begun as it is replaced;
-    /// canceled, no action began (rules-qa 73.2).
+    /// Extra draws per source (capped per source). `begun`: `ctx` is the action
+    /// card whose action began on replacement; canceled, no action began
+    /// (rules-qa 73.2).
     pub(super) fn extra_draws(&self, ctx: &PlayCtx, begun: bool) -> ExtraDraws {
         let Some(m) = ctx.actor else {
             return ExtraDraws::default();
@@ -259,11 +237,9 @@ impl Engine {
         }
     }
 
-    /// "You can draw 1 card after another Methuselah plays a master card"
-    /// (Sascha Vykos): a canceled one too, played as announced, and one put
-    /// in play by another card (owner, rules-qa 131.4). Troglodytia's look
-    /// at that hand, after its replacement (ANK 20180512), unasked: a look
-    /// is never worse (rules-qa 106.21).
+    /// Extra draw or hand look after another Methuselah plays a master,
+    /// canceled or placed by another card too (ANK 20180512; rules-qa 106.21,
+    /// 131.4).
     pub(super) fn others_master_draws(&mut self, ctx: &PlayCtx) {
         self.others_master_draws_for(ctx.seat, ctx.card);
     }
@@ -309,9 +285,8 @@ impl Engine {
         }
     }
 
-    /// How many of `n` replacements of `s` something takes instead (Visit
-    /// from the Capuchin), nothing drawn for them. A choice between that and
-    /// a draw comes later: `Interrupt::Replacement` then drops the offers.
+    /// Replacements of `s` taken instead by a rider (none drawn); dropped if
+    /// a draw alternative choice is pending.
     pub(crate) fn replacements_taken(&self, s: SeatId, except: Option<CardId>, n: usize) -> usize {
         if self.draws_interrupt(s) {
             return 0;
@@ -321,9 +296,8 @@ impl Engine {
         })
     }
 
-    /// Offer `extra`, for a card of `s` just replaced, or wait with its
-    /// replacement if that was held (PIB 20110718); `held_before` as it
-    /// stood before it, `taken` if nothing was drawn for it.
+    /// Offer `extra` for a replaced card, or defer with held replacement
+    /// (PIB 20110718); `taken`: nothing was drawn for it.
     pub(super) fn offer_extra_draws(
         &mut self,
         s: SeatId,
@@ -351,20 +325,18 @@ impl Engine {
         }
     }
 
-    /// The end of the action (or of the turn it could not outlive): the
-    /// cards held back until then are replaced (Consign to Oblivion [OBL];
-    /// spec §1.9.2: after all combats).
+    /// Release cards held until end of action/turn (spec §1.9.2: after all
+    /// combats).
     pub(crate) fn release_action_holds(&mut self) {
         self.release_held(Release::EndOfAction);
         self.release_held(Release::Weakens);
     }
 
-    /// Every Methuselah's cards held back until this condition are
-    /// replaced ("do not replace until …"; LSJ 20080805: whether or not
-    /// the card is still in play).
+    /// Release cards held until `at` (LSJ 20080805: whether or not the card is
+    /// still in play).
     pub(crate) fn release_held(&mut self, at: Release) {
         for i in 0..self.state.seats.len() {
-            // The longest delay wins (Hagar Stone; LSJ 20070320-1).
+            // The longest delay wins (LSJ 20070320-1).
             if matches!(
                 at,
                 Release::EndOfAction | Release::Weakens | Release::AfterCombat
@@ -398,12 +370,9 @@ impl Engine {
         }
     }
 
-    /// Seat `s`'s replacements held until `at`, plus `also`, drawn now (a
-    /// Development's from the research area if its player picks) — deferred
-    /// whole to `Interrupt::RetakeFromAsh` when a Steely Tenacity among them
-    /// may come back from the ash heap, Learjet's draws with it; then Learjet's
-    /// extra draw for each one its bearer played (PIB 20110718), waiting with
-    /// them if the Meddling holds them again (rules-qa 73.1).
+    /// Replace `s`'s cards held until `at` plus `also`, deferring retakes
+    /// first; extra draws follow (PIB 20110718) or wait if held again
+    /// (rules-qa 73.1).
     pub(crate) fn replace_held(
         &mut self,
         s: SeatId,
@@ -416,8 +385,7 @@ impl Engine {
         let n = std::mem::take(&mut seat.held[at]);
         let due = seat.take_held_draws(at, n as usize);
         let meddled = seat.held[Release::MinionPhaseEnd];
-        // Steely Tenacity: a card still in the ash heap may be taken back
-        // instead, before anything is drawn (no draw-up first).
+        // Retake from ash heap runs before anything is drawn (no draw-up).
         let held_again = n > 0 && self.state.in_minion_phase && self.state.meddled(s);
         let retake = if held_again {
             None
@@ -441,7 +409,6 @@ impl Engine {
         }
         let count = n as usize + also;
         let taken = self.replacements_taken(s, except, count);
-        // Development's held replacement keeps its research option.
         let research = if held_again {
             0
         } else {
@@ -461,8 +428,7 @@ impl Engine {
         self.replace(s, count - research, except);
         let seat = &mut self.state.seats[s.index()];
         if seat.held[Release::MinionPhaseEnd] > meddled {
-            // The Meddling holds them again: the retakes wait with them
-            // (LSJ 20100527).
+            // Held again until MinionPhaseEnd: retakes wait too (LSJ 20100527).
             for r in &mut seat.retakes {
                 if r.0 == at {
                     r.0 = Release::MinionPhaseEnd;
@@ -479,7 +445,6 @@ impl Engine {
         }
     }
 
-    /// The extra draws due with `drawn` replacements just drawn.
     pub(crate) fn offer_held_draws(
         &mut self,
         s: SeatId,
@@ -492,9 +457,7 @@ impl Engine {
         }
     }
 
-    /// The next of seat `s`'s cards due at `at` that may be taken back from
-    /// the ash heap (Steely Tenacity), out of `Seat::retakes`; those no
-    /// longer there dropped, drawn for instead.
+    /// Next ash-heap retake due at `at`; ineligible ones drop and draw instead.
     pub(crate) fn next_retake(
         &mut self,
         s: SeatId,
@@ -502,7 +465,6 @@ impl Engine {
     ) -> Option<(u16, crate::copies::CopyId)> {
         let st = &self.state;
         let seat = &st.seats[s.index()];
-        // Roll: its minion still ready as the replacement comes due.
         let ready = |c: u16, copy| {
             cards::lookup(c).and_then(|d| d.retake_from_ash) != Some(cards::Retake::IfMinionReady)
                 || seat
@@ -531,8 +493,6 @@ impl Engine {
         taken.map(|(_, card, copy)| (card, copy))
     }
 
-    /// `n` cards of `seat`'s hand to the ash heap at random, one at a time:
-    /// those discarded.
     pub(crate) fn discard_at_random(
         &mut self,
         seat: SeatId,
@@ -549,8 +509,7 @@ impl Engine {
             .collect()
     }
 
-    /// Hold a replacement for Blood Weakens — drawn at once, with the ones
-    /// held before, if the hand is empty.
+    /// Hold a replacement for `Weakens`, or draw now if hand is empty.
     pub(super) fn hold_weakened(&mut self, s: SeatId, in_play: Option<CardId>) {
         if self.state.seats[s.index()].hand.is_empty() {
             self.replace_held(s, Release::Weakens, 1, in_play);
@@ -559,14 +518,11 @@ impl Engine {
         }
     }
 
-    /// During `s`'s turn, is one of its vampires holding its replacements
-    /// while unlocked (Hagar Stone)?
     pub(super) fn holds_unlocked(&self, s: SeatId) -> bool {
         self.state.active == s && self.state.has_unlocked_holder(s)
     }
 
-    /// Hagar Stone locked or gone: what he held is replaced, read live as
-    /// a vampire locks in dozens of ways.
+    /// Release `WhileUnlocked` holds once no unlocked holder remains.
     pub(crate) fn settle_unlocked_holds(&mut self) {
         let at = Release::WhileUnlocked;
         for i in 0..self.state.seats.len() {
@@ -586,8 +542,6 @@ impl Engine {
         }
     }
 
-    /// Does acting minion `m` hold its controller's replacements until the
-    /// end of the action (Skidmark)?
     pub(super) fn holds_replacements_of(&self, m: MinionId) -> bool {
         self.state.printed_mod(
             m,
@@ -596,9 +550,8 @@ impl Engine {
         ) > 0
     }
 
-    /// Minor Curse on the minion playing a card: its replacement held to
-    /// that turn's discard phase ([MAL]), else to the end of the action
-    /// under way or the one it `declares` ([mal]; none outside one).
+    /// `HostPlaysHeldUntil` on actor: turn discard phase, else end of action
+    /// (declared or current; none outside an action).
     pub(super) fn cursed_hold(&self, actor: Option<MinionId>, declares: bool) -> Option<Release> {
         let m = actor?;
         let holds: Vec<Release> = self
@@ -618,9 +571,6 @@ impl Engine {
         }
     }
 
-    /// Is this play's replacement held by Blood Weakens: a minion's card
-    /// played using a Discipline (during an action, or declaring one), the
-    /// minion no diablerist ignoring it?
     pub(super) fn weakened_card(&self, ctx: &PlayCtx) -> bool {
         self.state
             .global(cards::Modifier::HoldDisciplineReplacements)
@@ -633,10 +583,8 @@ impl Engine {
                 .any(|t| cards::is_discipline(t))
     }
 
-    /// Any Methuselah played an investment card, `id` in play (`None`:
-    /// canceled, still played, rules-qa 111.2): the riders of the cards in
-    /// play, the card itself aside (Swiss Cut), and its player's vampires'
-    /// extra counter on it (Alan Sovereign).
+    /// Resolve `Hook::InvestmentPlayed` (`id` `None` if canceled, still played:
+    /// rules-qa 111.2), excluding `id` itself.
     pub(super) fn investment_played(&mut self, player: SeatId, id: Option<CardId>) {
         for (c, r) in self.fired_riders(Hook::InvestmentPlayed, &HookAt::ANY) {
             if Some(c) == id {
@@ -663,11 +611,8 @@ impl Engine {
         }
     }
 
-    /// A Gehenna event was played by `player`: the others' counters go
-    /// down (Wormwood, Fueled by Heart's Blood), and diablerists no longer
-    /// ignore Blood Weakens and The Slow Withering. `id` the card in play;
-    /// `None` for one canceled as it was played, still played (rules-qa
-    /// 111.2, ANK 20190104), not put in play.
+    /// Resolve `Hook::GehennaPlayed` (`id` `None` if canceled, still played:
+    /// ANK 20190104; rules-qa 111.2) and strip `diablerie_shield`.
     pub(super) fn gehenna_played(&mut self, player: SeatId, id: Option<CardId>) {
         for m in &mut self.state.minions {
             m.diablerie_shield = false;
@@ -680,8 +625,6 @@ impl Engine {
                 self.apply_rider_effect(c, e, Hook::GehennaPlayed);
             }
         }
-        // The vampires' printed riders, scoped by who played it ("If you
-        // play a Gehenna card": Jesse Menks; "any Methuselah": Antara).
         let seat = &mut self.state.seats[player.index()];
         if id.is_some() && player == self.state.active && seat.phase_discards.is_some() {
             seat.gehenna_put = true;
@@ -723,8 +666,8 @@ impl Engine {
                                     n: k,
                                 });
                             }
-                            // Al-Muntaquim: offered only while locked (rules-qa
-                            // 48.7; the interrupt's own check).
+                            // Offered only while locked (rules-qa 48.7; checked
+                            // in interrupt).
                             Effect::MayUnlock { once_each_turn } => {
                                 en.interrupts.push(crate::draws::Interrupt::MayUnlock {
                                     seat: owner,
@@ -739,16 +682,12 @@ impl Engine {
                 });
             }
         }
-        // Wormwood's ceiling, as it enters or its counters go down.
         let capacity = Cause::Effect(Source::Rule(Rule::Capacity));
         self.caused(capacity, |e| e.state.drain_all_excess());
     }
 
-    /// May `seat`'s play move card `c` to `m` as `h` admits: another
-    /// minion able to hold it, `OwnVampire` one of `seat`'s;
-    /// `WherePlayable`, one its played mode's target filter takes for its
-    /// owner, as if its minion played it now, not a vampire older than its
-    /// host (Shadow of Taint [val]).
+    /// Whether `seat`'s move of `c` to `m` satisfies `h` (`WherePlayable` also
+    /// checks target filter and host not older than `m`).
     pub(crate) fn card_destination_ok(
         &self,
         seat: SeatId,
@@ -780,11 +719,8 @@ impl Engine {
         !older && playable
     }
 
-    /// Card `id` moves onto minion `m` by force (a weapon's transfer, Arcane
-    /// Appraiser's text), a move and no play: burned instead if `m`'s
-    /// controller already controls a copy of this unique card (rulebook
-    /// "Contested Cards": a forced contest with oneself). A chosen move
-    /// never reaches it (`Effect::takes_card`).
+    /// Forced move of `id` onto `m`: burned if `m`'s controller already has a
+    /// unique copy (rulebook "Contested Cards": forced self-contest).
     pub(crate) fn move_card_onto(&mut self, id: CardId, m: MinionId) {
         let to = self.state.minions[m.index()].owner;
         if self.state.contests_itself(id, to) {
@@ -794,14 +730,12 @@ impl Engine {
         }
     }
 
-    /// Card `c` burned by an effect of `by`'s card: a location of another
-    /// Methuselah's guarded by their Guardian Ghoul waits for their answer.
     pub(crate) fn burn_location_by(&mut self, c: CardId, by: SeatId) {
         self.burn_location_by_then(c, by, false);
     }
 
-    /// `burn_location_by`; `emptied`: saved, it burns again at once if it
-    /// still has no counters (LSJ 20001121).
+    /// Burn `c` (prompting location guard); if `emptied` and saved, it burns
+    /// again at once if still at 0 counters (LSJ 20001121).
     fn burn_location_by_then(&mut self, c: CardId, by: SeatId, emptied: bool) {
         let seat = self.state.card_controller(c);
         if seat != by
@@ -821,8 +755,6 @@ impl Engine {
         self.burn_card_in_play(c);
     }
 
-    /// Card `c` burned for having no counters: by the card of the seat that
-    /// took its last one, if another's (`CardInPlay::emptied_by`).
     pub(crate) fn burn_without_counters(&mut self, c: CardId) {
         match self.state.cards[c.index()].emptied_by.0.take() {
             Some(by) => self.burn_location_by_then(c, by, true),
@@ -830,17 +762,14 @@ impl Engine {
         }
     }
 
-    /// `by`'s card took counters from `c`: recorded if it took the last of a
-    /// card burning without counters, until the card's own text takes one
-    /// (whose it is read at the burn, `burn_location_by_then`).
+    /// Record `by` if it emptied a burn-when-empty card; cleared when own text
+    /// removes a counter.
     pub(crate) fn note_emptied(&mut self, c: CardId, by: SeatId) {
         let card = &mut self.state.cards[c.index()];
         let burns = cards::burns_without_counters(card.card);
         card.emptied_by.0 = (burns && card.counters == 0).then_some(by);
     }
 
-    /// `seat`'s allies that may burn instead of their location (Guardian
-    /// Ghoul): their cards, locked or not.
     pub(crate) fn location_guards(&self, seat: SeatId) -> Vec<CardId> {
         self.state
             .minions_of(seat)
@@ -859,8 +788,6 @@ impl Engine {
             .collect()
     }
 
-    /// The cards in play `seat` controls meeting `filter` (Goth Band's
-    /// destinations).
     pub(crate) fn counter_destinations(&self, seat: SeatId, filter: &[Requirement]) -> Vec<CardId> {
         let st = &self.state;
         (0..st.cards.len())

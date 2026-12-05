@@ -48,8 +48,9 @@ PRs), and **`watch-check`** (`WATCH.md` triggers).
 Subagents live under `.agents/agents/`: `reviewer` (`inherit`, read-only +
 shell), `mass-edit` (`flash`, no subagent tools), and `miner` (`flash`,
 read-only). Hooks live under `.agents/hooks.json` (`todo-lint` blocks
-parked-work markers via `PreToolUse`; `test-diff-flag` flags touched test
-files via `PostToolUse` + `PostInvocation`).
+parked-work markers and `comment-lint` guards core Rust comment parsimony via
+`PreToolUse`; `test-diff-flag` flags touched test files via `PostToolUse` +
+`PostInvocation`).
 
 **A unit of work lands as one change**: code changed, the docs pages named at
 intake updated (or their absence justified), the board line deleted. Docs
@@ -74,8 +75,12 @@ The full statement is [`docs/principles.md`](docs/principles.md) and
 - **Card pool and KRCG data**: 100% of non-banned VTES cards are implemented.
   `crypt.rs`, `library.rs`, and `twda.rs` are generated from KRCG's v5 schema
   via `scripts/gen_*.py` (`scripts/krcg.py`), never edited by hand.
-- **Rulings and rules Q&A**: [`docs/rules-qa.md`](docs/rules-qa.md) holds the
-  owner's rulings (cited in code as `rules-qa N.M`, never renumbered);
+- **Rulings and rules Q&A**: Official Rules Director rulings
+  (`LSJ`/`ANK`/`PIB`/`RTR`, including general-principle rulings like
+  `ANK 20250121` applied across cards) and `vtes-advanced-rules` outrank
+  `rules-qa` — cite them first whenever one governs.
+  [`docs/rules-qa.md`](docs/rules-qa.md) holds the owner's rulings for
+  unsettled readings (cited in code as `rules-qa N.M`, never renumbered);
   [`docs/rules-digest.md`](docs/rules-digest.md) indexes settled readings by
   mechanism (`scripts/digest_index.py --check`); `data/rulings-v5.csv` (CRLF)
   tracks every KRCG ruling as `test:<fn>` or `n/a:<reason>` (never `blocked:`,
@@ -99,10 +104,13 @@ The full statement is [`docs/principles.md`](docs/principles.md) and
 
 - **Comments are for traps, ruling citations, and card text only**
   ([`docs/engine.md`](docs/engine.md) §5). Allowed: printed card text on
-  definitions, ruling citations (`rules-qa N.M`, `LSJ`/`ANK`/`PIB`/`RTR` dates,
-  `vtes-advanced-rules` §), one-line non-local traps, and 1–2 line variant
-  docs. No mechanism narration (put it in `docs/engine.md`), no changelogs,
-  **no TODOs** (`tests/lint.rs` and the `todo-lint` hook).
+  definitions (`cards/defs/`, `cards/vampires/`), ruling citations (RD dates
+  `LSJ`/`ANK`/`PIB`/`RTR` and `vtes-advanced-rules` § first — including
+  general-principle rulings across cards — then `rules-qa N.M`), one-line
+  non-local traps, and 1–2 line docs on non-obvious variants. No card-by-card
+  lists or example inventories in core engine/host code, no mechanism narration
+  (put it in `docs/engine.md`), no changelogs, **no TODOs** (`tests/lint.rs`,
+  `todo-lint`, and `comment-lint` hooks).
 - **Locality over DRY.** Explicit greppable local code over shallow wrappers.
   Factor facts (schemas, constants, rules); keep causally unrelated shapes
   separate.

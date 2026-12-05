@@ -1243,3 +1243,335 @@ fn enter_combat_targets_require_ready() {
         bad.join("\n")
     );
 }
+
+/// Core hand-written Rust files governed by `docs/engine.md` §5:
+/// `crates/engine/src` (excluding card definitions and generated tables) and
+/// `crates/host/src`.
+fn comment_lint_sources() -> Vec<(bool, String, String)> {
+    let engine = concat!(env!("CARGO_MANIFEST_DIR"), "/src");
+    let host = concat!(env!("CARGO_MANIFEST_DIR"), "/../host/src");
+    let skip_files = ["crypt.rs", "library.rs", "twda.rs", "decks.rs"];
+    let skip_dirs = ["cards/defs/", "cards/vampires/"];
+    let skip_host_files = ["passes_told.rs", "targets_told.rs", "terms_told.rs"];
+    let mut out = Vec::new();
+    for (is_host, prefix, root) in [(false, "engine/", engine), (true, "host/", host)] {
+        let mut dirs = vec![std::path::PathBuf::from(root)];
+        while let Some(dir) = dirs.pop() {
+            for entry in std::fs::read_dir(&dir).unwrap() {
+                let path = entry.unwrap().path();
+                if path.is_dir() {
+                    dirs.push(path);
+                    continue;
+                }
+                let rel_local = path
+                    .strip_prefix(root)
+                    .unwrap()
+                    .to_string_lossy()
+                    .replace('\\', "/");
+                if !rel_local.ends_with(".rs") {
+                    continue;
+                }
+                if is_host && skip_host_files.contains(&rel_local.as_str()) {
+                    continue;
+                }
+                if !is_host
+                    && (skip_files.contains(&rel_local.as_str())
+                        || skip_dirs.iter().any(|d| rel_local.starts_with(d)))
+                {
+                    continue;
+                }
+                out.push((
+                    is_host,
+                    format!("{prefix}{rel_local}"),
+                    std::fs::read_to_string(&path).unwrap(),
+                ));
+            }
+        }
+    }
+    out.sort_by(|a, b| a.1.cmp(&b.1));
+    out
+}
+
+/// Production portion of a Rust file before a top-level inline
+/// `#[cfg(test)] mod <name> {` block (external `#[cfg(test)] mod foo;`
+/// declarations do not truncate subsequent production items).
+fn production_slice(src: &str) -> &str {
+    let lines: Vec<&str> = src.split_inclusive('\n').collect();
+    let mut offset = 0usize;
+    for i in 0..lines.len() {
+        let is_inline_test_mod = lines[i].trim() == "#[cfg(test)]"
+            && lines.get(i + 1).is_some_and(|next| {
+                let t = next.trim();
+                let is_mod = t.starts_with("mod ")
+                    || t.starts_with("pub mod ")
+                    || (t.starts_with("pub(") && t.contains(" mod "));
+                is_mod && t.ends_with('{')
+            });
+        if is_inline_test_mod {
+            return &src[..offset];
+        }
+        offset += lines[i].len();
+    }
+    src
+}
+
+fn has_discipline_tag(text: &str) -> Option<&str> {
+    const TAGS: &[&str] = &[
+        "abo", "ani", "aus", "cel", "chi", "dai", "def", "dem", "dom", "fli", "for", "inn", "jud",
+        "mal", "mar", "mel", "myt", "nec", "obe", "obf", "obl", "obt", "pot", "pre", "pro", "qui",
+        "red", "san", "ser", "spi", "str", "tem", "tha", "thn", "val", "ven", "vic", "vis", "viz",
+    ];
+    let bytes = text.as_bytes();
+    for (i, &b) in bytes.iter().enumerate() {
+        if b != b'[' {
+            continue;
+        }
+        let Some(rel_end) = text[i + 1..].find(']') else {
+            break;
+        };
+        let inner = &text[i + 1..i + 1 + rel_end];
+        if inner == "FLIGHT" {
+            return Some(&text[i..=i + 1 + rel_end]);
+        }
+        if inner.len() == 3 {
+            let all_lower = inner.bytes().all(|c| c.is_ascii_lowercase());
+            let all_upper = inner.bytes().all(|c| c.is_ascii_uppercase());
+            if (all_lower || all_upper) && TAGS.contains(&inner.to_ascii_lowercase().as_str()) {
+                return Some(&text[i..=i + 1 + rel_end]);
+            }
+        }
+    }
+    None
+}
+
+fn trailing_comment(line: &str) -> Option<&str> {
+    let bytes = line.as_bytes();
+    let mut in_str = false;
+    let mut in_char = false;
+    let mut esc = false;
+    let mut i = 0usize;
+    while i < bytes.len() {
+        let b = bytes[i];
+        if !in_str && !in_char && b == b'/' && bytes.get(i + 1) == Some(&b'/') {
+            return Some(&line[i..]);
+        }
+        if in_str {
+            if esc {
+                esc = false;
+            } else if b == b'\\' {
+                esc = true;
+            } else if b == b'"' {
+                in_str = false;
+            }
+        } else if in_char {
+            if esc {
+                esc = false;
+            } else if b == b'\\' {
+                esc = true;
+            } else if b == b'\'' {
+                in_char = false;
+            }
+        } else if b == b'"' {
+            in_str = true;
+        } else if b == b'\''
+            && (bytes.get(i + 1) == Some(&b'\\') || bytes.get(i + 2) == Some(&b'\''))
+        {
+            in_char = true;
+        }
+        i += 1;
+    }
+    None
+}
+
+/// Core Rust comment parsimony (`docs/engine.md` §5): at most 3-line `//` or
+/// `///` blocks (4-line `//!` headers), no `[DIS]` card tags, no multi-word
+/// VTES card names outside explicit rules-term collisions, and comment-ratio
+/// ceilings on `crates/engine/src` (non-def) and `crates/host/src`.
+#[test]
+fn core_comments_are_parsimonious() {
+    use std::collections::HashMap;
+
+    assert_eq!(
+        production_slice("#[cfg(test)]\nmod foo;\npub fn x() {}\n"),
+        "#[cfg(test)]\nmod foo;\npub fn x() {}\n"
+    );
+    assert_eq!(
+        production_slice("pub fn x() {}\n#[cfg(test)]\nmod tests {\n}\n"),
+        "pub fn x() {}\n"
+    );
+
+    const ALLOWED_MULTI_WORD_NAMES: &[&str] = &[
+        "Red List",
+        "Blood Hunt",
+        "Blood Bond",
+        "Anarch Convert",
+        "Life Boon",
+        "Mithraic Cultist",
+        "Mithraeum, London, The",
+    ];
+    let allowed: HashSet<&str> = ALLOWED_MULTI_WORD_NAMES.iter().copied().collect();
+
+    let mut card_names: HashSet<String> = HashSet::new();
+    for name in LIBRARY
+        .iter()
+        .map(|c| c.name)
+        .chain(CRYPT.iter().map(|c| c.name))
+    {
+        if name.contains(' ') && name.len() >= 6 && !allowed.contains(name) {
+            card_names.insert(name.to_string());
+        }
+        if let Some(base) = name.strip_suffix(", The") {
+            let the_name = format!("The {base}");
+            if the_name.len() >= 6 && !allowed.contains(the_name.as_str()) {
+                card_names.insert(the_name);
+            }
+        }
+    }
+    let mut by_first: HashMap<String, Vec<(usize, String)>> = HashMap::new();
+    for name in card_names {
+        if let Some(start) = name.find(|c: char| c.is_ascii_alphanumeric() || c == '_') {
+            let first: String = name[start..]
+                .chars()
+                .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
+                .collect();
+            by_first.entry(first).or_default().push((start, name));
+        }
+    }
+
+    let mut violations = Vec::new();
+    let mut eng_cmt = 0usize;
+    let mut eng_tot = 0usize;
+    let mut host_cmt = 0usize;
+    let mut host_tot = 0usize;
+
+    for (is_host, file, src) in comment_lint_sources() {
+        let prod = production_slice(&src);
+        let lines: Vec<&str> = prod.lines().collect();
+        if is_host {
+            host_tot += lines.len();
+        } else {
+            eng_tot += lines.len();
+        }
+
+        let mut blocks: Vec<(&str, usize, Vec<&str>)> = Vec::new();
+        let mut cur_kind: Option<&str> = None;
+        let mut cur_start = 0usize;
+        let mut cur_lines: Vec<&str> = Vec::new();
+
+        for (idx, line) in lines.iter().enumerate() {
+            let trimmed = line.trim_start();
+            let kind = if trimmed.starts_with("//!") {
+                Some("//!")
+            } else if trimmed.starts_with("///") {
+                Some("///")
+            } else if trimmed.starts_with("//") {
+                Some("//")
+            } else {
+                None
+            };
+            match kind {
+                Some(k) => {
+                    if is_host {
+                        host_cmt += 1;
+                    } else {
+                        eng_cmt += 1;
+                    }
+                    if cur_kind != Some(k) {
+                        if !cur_lines.is_empty() {
+                            blocks.push((
+                                cur_kind.unwrap(),
+                                cur_start,
+                                std::mem::take(&mut cur_lines),
+                            ));
+                        }
+                        cur_kind = Some(k);
+                        cur_start = idx + 1;
+                    }
+                    cur_lines.push(trimmed);
+                }
+                None => {
+                    if !cur_lines.is_empty() {
+                        blocks.push((cur_kind.unwrap(), cur_start, std::mem::take(&mut cur_lines)));
+                        cur_kind = None;
+                    }
+                    if let Some(inline) = trailing_comment(line) {
+                        blocks.push(("//", idx + 1, vec![inline]));
+                    }
+                }
+            }
+        }
+        if !cur_lines.is_empty() {
+            blocks.push((cur_kind.unwrap(), cur_start, cur_lines));
+        }
+
+        for (kind, start, blines) in blocks {
+            let max_lines = if kind == "//!" { 4 } else { 3 };
+            if blines.len() > max_lines {
+                violations.push(format!(
+                    "{file}:{start}: {kind} block has {} lines (max {max_lines})",
+                    blines.len()
+                ));
+            }
+            let joined = blines
+                .iter()
+                .map(|l| l[kind.len()..].trim())
+                .collect::<Vec<_>>()
+                .join(" ");
+            if let Some(tag) = has_discipline_tag(&joined) {
+                violations.push(format!(
+                    "{file}:{start}: discipline-tag card citation {tag} in core comment"
+                ));
+            }
+            let bytes = joined.as_bytes();
+            let mut i = 0usize;
+            while i < bytes.len() {
+                if bytes[i].is_ascii_alphanumeric() || bytes[i] == b'_' {
+                    let w_start = i;
+                    while i < bytes.len() && (bytes[i].is_ascii_alphanumeric() || bytes[i] == b'_')
+                    {
+                        i += 1;
+                    }
+                    let word = &joined[w_start..i];
+                    if let Some(cands) = by_first.get(word) {
+                        for (prefix_len, name) in cands {
+                            let Some(match_start) = w_start.checked_sub(*prefix_len) else {
+                                continue;
+                            };
+                            let left_ok = match_start == 0
+                                || !(bytes[match_start - 1].is_ascii_alphanumeric()
+                                    || bytes[match_start - 1] == b'_');
+                            if left_ok && bytes[match_start..].starts_with(name.as_bytes()) {
+                                let end = match_start + name.len();
+                                let right_ok = end == bytes.len()
+                                    || !(bytes[end].is_ascii_alphanumeric() || bytes[end] == b'_');
+                                if right_ok {
+                                    violations.push(format!(
+                                        "{file}:{start}: card name {name:?} in core comment"
+                                    ));
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    i += 1;
+                }
+            }
+        }
+    }
+
+    assert!(
+        violations.is_empty(),
+        "core Rust comment parsimony violations (docs/engine.md §5):\n{}",
+        violations.join("\n")
+    );
+    assert!(
+        eng_cmt * 100 <= eng_tot * 11,
+        "crates/engine/src non-def comment ratio {:.2}% ({eng_cmt}/{eng_tot}) exceeds 11% cap",
+        100.0 * eng_cmt as f64 / eng_tot.max(1) as f64
+    );
+    assert!(
+        host_cmt * 100 <= host_tot * 8,
+        "crates/host/src comment ratio {:.2}% ({host_cmt}/{host_tot}) exceeds 8% cap",
+        100.0 * host_cmt as f64 / host_tot.max(1) as f64
+    );
+}

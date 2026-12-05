@@ -1,82 +1,60 @@
 //! Where each requirement is read, and the requirement each ability cost
-//! implies: conventions of the definitions, checked over every definition
-//! by the tests below.
+//! implies: conventions of the definitions, checked over every
+//! definition by the tests below.
 
 use super::{Actor, Effect, Hook, ModeDef, Requirement};
 
-/// An evaluator of requirements: which positions of a definition really
-/// read a requirement depends on the evaluator the engine runs there.
+/// An evaluator of requirements: which positions of a definition really read a
+/// requirement depends on the evaluator the engine runs there.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Slot {
-    /// `holds`: the play's context (its seat and actor, the played card,
-    /// the action, combat or referendum underway).
+    /// `holds`: play context (seat, actor, card, action, combat, referendum).
     Play,
-    /// `holds_for_host`: the host of the card in play, or the vampire
-    /// whose text it is.
+    /// `holds_for_host`: host of the card in play, or the vampire itself.
     Host,
     /// `holds_for_card`: the card in play itself.
     Card,
-    /// `holds_for_minion`: a minion target, a referendum term's minion
-    /// choice, a live conditional bonus (`Effect::If`).
+    /// `holds_for_minion`: target minion, term choice, or live `Effect::If`.
     MinionTarget,
-    /// `holds_for_uncontrolled`: a vampire in the uncontrolled region.
+    /// `holds_for_uncontrolled`: uncontrolled vampire.
     UncontrolledTarget,
-    /// `holds_for_seat`: a Methuselah target.
+    /// `holds_for_seat`: target Methuselah.
     SeatTarget,
-    /// `holds_for_card_target`: a card in play targeted.
+    /// `holds_for_card_target`: targeted card in play.
     CardTarget,
-    /// `GameState::printed_holds`: a modifier printed on a vampire.
+    /// `GameState::printed_holds`: printed modifier on a vampire.
     Printed,
-    /// `GameState::rider_holds`' own arms: a rider's card predicates.
+    /// `GameState::rider_holds`: rider's card predicates.
     Rider,
-    /// Read by name where the engine enumerates a position, not by an
-    /// evaluator: `holds` passes it as `true`.
+    /// Checked directly by engine code; `holds` passes it as `true`.
     Engine(Site),
 }
 
-/// The engine code reading an engine-checked requirement.
+/// The engine site reading an engine-checked requirement.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Site {
-    /// `Engine::play_options` (and `reacting_candidates`), on a card mode's
-    /// requirements.
     PlayOptions,
-    /// `Engine::play_options`, on a card mode's minion target filter.
     PlayTarget,
-    /// `Engine::card_target_qualifies`: any card target.
     CardTargetQualifies,
-    /// `Engine::ability_targets_by` and `minion_target_qualifies_by`: an
-    /// in-play ability's minion target.
     AbilityTargets,
-    /// `Engine::ability_gate`, every in-play ability: its phase.
     AbilityWindow,
-    /// `Engine::ability_holds`, every in-play ability: a requirement read
-    /// by name.
+    /// `Engine::ability_holds`, every in-play ability: read by name.
     AbilityGate,
-    /// `Engine::ability_holds`, a card's ability only: a requirement on
-    /// the card in play read by name (its controller, bearer, chosen
-    /// vampire), and an `ActingCandidate` ability's `CardUnlocked`.
+    /// `Engine::ability_holds`, card abilities only (host/bearer/chosen/lock).
     AbilityGateCard,
-    /// `Engine::ability_options`, an `Actor::Controller` ability's minion
-    /// target.
+    /// `Engine::ability_options`, `Actor::Controller` minion target.
     ControllerTarget,
-    /// `Engine::vampire_ability_options`.
     VampireAbility,
-    /// `Engine::as_played_request`: an ability in `Window::CardAsPlayed`.
+    /// `Engine::as_played_request` in `Window::CardAsPlayed`.
     AsPlayed,
-    /// The site firing a card's riders at this hook, past
-    /// `Engine::fired_riders`.
     CardRider(Hook),
-    /// The site firing a vampire's printed riders at this hook, past
-    /// `Engine::printed_riders`.
     VampireRider(Hook),
 }
 
 impl Requirement {
-    /// Reads a minion's capacity or age, which Orun's "+2 for cards played
-    /// by others" changes with the reader, and nothing of its seat else
-    /// (not the combat side `holds` finds by seat: `OpponentCapacityAtMost`
-    /// stays out); an ability's reader is the Methuselah who played its
-    /// vampire or card (`AbilitySource::player`).
+    /// Reads a minion's capacity or age (affected by reader-dependent capacity
+    /// modifiers), not its seat's combat side; an ability's reader is
+    /// `AbilitySource::player`.
     pub fn reads_capacity(self) -> bool {
         use Requirement as R;
         matches!(
@@ -108,8 +86,8 @@ impl Requirement {
         )
     }
 
-    /// The evaluators that really read this requirement (any other passes
-    /// it as `true`): it belongs in a position whose evaluators meet these.
+    /// The evaluators that really read this requirement (any other passes it as
+    /// `true`): it belongs in a position whose evaluators meet these.
     pub fn slots(self) -> &'static [Slot] {
         use Requirement as R;
         use Slot as S;
@@ -799,7 +777,7 @@ impl Requirement {
             | R::CopiesInPlayAtLeast(..)
             | R::BasicVersion
             | R::EnteredBeforeThisAction => &[S::Card, S::Rider],
-            // Any user's ability of a card in play (Shadowed Eyes' burn).
+            // Any user's ability of a card in play.
             R::CardMode(..) => &[S::Card, S::Rider, S::Engine(Site::AbilityGateCard)],
             R::TargetBelowCapacity => &[S::MinionTarget],
             R::TargetNotNamed(..)
@@ -864,13 +842,13 @@ impl Requirement {
             | R::OwnResolvedModifierInAsh(..)
             | R::ActionCardInPlayRequiring(..) => &[S::Play],
             R::ActingCapacityBelowCounters => &[S::Rider],
-            // Esteem: the action's target seats; Amenophobis: its bleed's.
+            // Read on the action's or bleed's target seats.
             R::TargetSeatHasEdge => &[S::Play, S::Printed, S::SeatTarget],
             R::ActionWeaponEquippable | R::PoliticalCardToAsh => &[S::Engine(Site::PlayOptions)],
             R::TargetOnActing => &[S::Engine(Site::CardTargetQualifies)],
             R::CanAttemptBlockLocked => &[S::Engine(Site::PlayOptions)],
             R::HoldRecipient(..) => &[S::Engine(Site::PlayOptions)],
-            // A card's host or a vampire's own (Dive into Madness, Mustafa).
+            // A card's host or a vampire's own.
             R::ActorOlderThanHost
             | R::ActorOlderThanHostControllersReadyClan(..)
             | R::ActorOlderThanChosen
@@ -956,15 +934,13 @@ impl Requirement {
             | R::MayBeLocked
             | R::ActionCardToAsh => &[S::Engine(Site::PlayOptions)],
             R::BlockedByOlder => &[S::Engine(Site::VampireRider(Hook::HostBlocked))],
-            // Portia: read where her block is.
             R::IsHunt => &[
                 S::Play,
                 S::Printed,
                 S::Engine(Site::VampireRider(Hook::HostBlocked)),
             ],
             R::BlocksOlder => &[S::Engine(Site::VampireRider(Hook::HostEntersCombat))],
-            // Hermana Hambrienta, Sonja Blue: read where she enters play
-            // (`Engine::vampire_entered`).
+            // Read where the vampire enters play (`Engine::vampire_entered`).
             R::InOwnInfluencePhase => &[S::Engine(Site::VampireRider(Hook::EntersPlay))],
             R::ReferendumFailed => &[
                 S::Play,
@@ -977,7 +953,6 @@ impl Requirement {
                 S::Engine(Site::CardRider(Hook::HostBlocked)),
                 S::Engine(Site::VampireRider(Hook::HostBlocked)),
             ],
-            // Marcel de Breau: read where a Gehenna card is played.
             R::HasEdge => &[
                 S::Play,
                 S::Printed,
@@ -987,12 +962,12 @@ impl Requirement {
             R::BledControlsReadyTitled => {
                 &[S::Engine(Site::VampireRider(Hook::OwnBleedSuccessful))]
             }
-            // Ganhuru: read on the bled seat (`Engine::own_bleed_riders`).
+            // Read on the bled seat (`Engine::own_bleed_riders`).
             R::BleedAgainstPrey => &[
                 S::Play,
                 S::Engine(Site::VampireRider(Hook::OwnBleedSuccessful)),
             ],
-            // Ganhuru's printed rider (`holds_for_host`).
+            // Read on printed riders via `holds_for_host`.
             R::ReadyNamed(..) => &[S::Play, S::Printed, S::Host],
             R::GehennaInPlay(..)
             | R::NoGehennaInPlay
@@ -1003,13 +978,12 @@ impl Requirement {
             | R::ActorYoungerThanSource
             | R::PreyControlsNoReadySect(..) => &[S::Printed],
             R::HostHolds(..) => &[S::Host],
-            // Tears, The Dark Pierrot: read where his block is, too.
             R::IsBleed | R::IsPolitical => &[
                 S::Play,
                 S::Printed,
                 S::Engine(Site::VampireRider(Hook::HostBlocked)),
             ],
-            // Ysador the Foul: printed, on the maneuvering minion.
+            // Printed, on the maneuvering minion.
             R::OpponentNotInfernal | R::OpponentNotSubtype(..) => &[S::Play, S::Printed],
             R::GehennaOfOthersInPlay(..) => &[S::Play, S::Host],
             R::SourceFounderCountersAtLeast(..) => &[S::Printed],
@@ -1053,8 +1027,8 @@ impl Requirement {
     }
 }
 
-/// The requirement an ability of `payer` paying `cost` carries, offered
-/// only when payable (abilities only: a rider burns what there is).
+/// The requirement an ability of `payer` paying `cost` carries, offered only
+/// when payable (abilities only: a rider burns what there is).
 pub fn implied_requirement(payer: Actor, cost: Effect) -> Option<Requirement> {
     match cost {
         Effect::LockSelf => Some(Requirement::CardUnlocked),
@@ -1071,7 +1045,6 @@ pub fn implied_requirement(payer: Actor, cost: Effect) -> Option<Requirement> {
     }
 }
 
-/// The requirements `ability`'s costs imply (`implied_requirement`).
 pub fn implied_requirements(ability: &ModeDef) -> impl Iterator<Item = Requirement> + '_ {
     ability
         .effects

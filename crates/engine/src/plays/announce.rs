@@ -4,9 +4,7 @@
 use super::*;
 
 impl Engine {
-    /// X for terms the game determines, no decision: the state's
-    /// (`cards::terms_x`), or the copies of the card already played in the
-    /// combat, canceled ones too (Groaning Corpse).
+    /// Game-determined X for terms; combat copies include canceled plays.
     pub(crate) fn terms_x(&self, seat: SeatId, card: u16, mode: &cards::ModeDef) -> Option<u8> {
         match mode.terms {
             Some(Terms::NamePlayedThisCombat) => Some(self.combat.as_ref().map_or(0, |c| {
@@ -20,10 +18,8 @@ impl Engine {
         }
     }
 
-    /// The play limits `card` played counts for, even if canceled: "only
-    /// one … in a game" (an event once each game, rulebook "Event Cards"),
-    /// "… by each Methuselah", "… each turn", "… during your last turn".
-    /// Charming Lobby's named card counts too (rules-qa 116.24).
+    /// Play limits counted even if canceled (rulebook "Event Cards";
+    /// rules-qa 116.24: named cards count too).
     pub(crate) fn note_play_limits(&mut self, seat: SeatId, card: u16, mode: u8) {
         let requires = cards::lookup(card).expect("definition").modes[mode as usize].requires;
         if (requires.contains(&Requirement::NotPlayedThisGame)
@@ -51,10 +47,8 @@ impl Engine {
         }
     }
 
-    /// Announce a play (rulebook "Playing Cards"): the card paying a
-    /// missing Discipline (its player's pick among several), out-of-turn
-    /// accounting charged even if canceled, terms, then the as-played
-    /// window; the flow returns to `resume` once it settles.
+    /// Announce a play (rulebook "Playing Cards"): missing-Discipline
+    /// payment, out-of-turn flag, terms, then the as-played window.
     pub(crate) fn announce_play(
         &mut self,
         s: SeatId,
@@ -65,14 +59,11 @@ impl Engine {
         resume: Flow,
     ) {
         let (card, from) = self.virtual_hand(s)[hand as usize];
-        // Shadow Court Satyr's use plays no card (advanced rules §1.8):
-        // nothing counts it as played.
+        // Stored-use cards play no card (advanced rules §1.8).
         let stored_use = self.stored_use(from);
         if let (true, Some(m)) = (stored_use, actor) {
             self.state.stored_use = crate::state::SparseOption(Some((m, card)));
         }
-        // "Each time a card is played this combat, reset the number of
-        // counters on this card to 3" (Trap, Conquer the Beast).
         if let Some(c) = self.combat.as_ref().filter(|_| !stored_use) {
             for &(id, _) in &c.traps {
                 if self.state.cards[id.index()].present() {
@@ -82,7 +73,6 @@ impl Engine {
         }
         let copy = match from {
             None => self.state.seats[s.index()].hand.take(hand as usize).1,
-            // Spiritual Guidance's play, from the ash heap.
             Some(crate::state::ASH_PLAY) => {
                 let seat = &mut self.state.seats[s.index()];
                 let k = seat.ash.iter().position(|&c| c == card).expect("ash card");
@@ -98,7 +88,6 @@ impl Engine {
                 let k = seat.ash.iter().position(|&c| c == card).expect("ash card");
                 seat.ash.take(k).1
             }
-            // Mikael Birkholm's aim, the library shuffled after the search.
             Some(crate::state::LIBRARY_PLAY) => {
                 if let Some(c) = self.combat.as_mut() {
                     for side in &mut c.sides {
@@ -138,8 +127,6 @@ impl Engine {
                 let stored = &mut self.state.cards[loc.index()].stored;
                 let k = stored.iter().position(|&c| c == card).expect("stored card");
                 let copy = stored.take(k).1;
-                // Gift of Proteus: "burn this card if it has no cards on it";
-                // Persistent Echo burned to play its card.
                 let gift = store_markers(&self.state, loc).iter().any(|e| {
                     matches!(
                         e,
@@ -173,9 +160,7 @@ impl Engine {
         self.announce_granted(ctx, resume);
     }
 
-    /// A choice among `ctx`'s announcement terms (`Flow::PlayTerms`): a
-    /// nested play's outer as-played window parked as its resume, in
-    /// place of `resume`.
+    /// Park an outer as-played window as `resume` under `Flow::PlayTerms`.
     fn park_play_terms(&mut self, ctx: PlayCtx, resume: Flow) {
         let resume = match std::mem::replace(&mut self.flow, Flow::GameOver) {
             outer @ Flow::AsPlayed { .. } => outer,
@@ -187,8 +172,6 @@ impl Engine {
         };
     }
 
-    /// `park_play_terms` undone: a nested play's outer as-played window
-    /// back where the rest of the announcement reads it.
     fn unpark_play_terms(&mut self, resume: Flow) -> Flow {
         if matches!(resume, Flow::AsPlayed { .. }) {
             self.flow = resume;
@@ -198,8 +181,6 @@ impl Engine {
         }
     }
 
-    /// Matteus: the blood his title grant adds to `ctx`'s card and whether
-    /// the requirements naming its titles are met without it.
     pub(super) fn title_grant(&self, ctx: &PlayCtx) -> Option<(u8, bool)> {
         let st = &self.state;
         let m = ctx.actor?;
@@ -224,9 +205,8 @@ impl Engine {
         Some((g.blood, met))
     }
 
-    /// `announce_paid` past Matteus's title grant: its blood burned as he
-    /// plays the card (LSJ 20090722), kept if it is blocked or canceled;
-    /// offered when the card does not need it (LSJ 20020223; rules-qa 17.4).
+    /// Apply title grant: burned on play (LSJ 20090722), kept if blocked or
+    /// canceled; offered even when unneeded (LSJ 20020223; rules-qa 17.4).
     fn announce_granted(&mut self, mut ctx: PlayCtx, resume: Flow) {
         match self.title_grant(&ctx) {
             Some((blood, false)) => self.state.lose_blood(ctx.actor.expect("granted"), blood),
@@ -242,8 +222,6 @@ impl Engine {
         self.announce_paid(ctx, resume);
     }
 
-    /// Matteus's grant paid (`ChooseMinion`) or not (`Pass`), then the rest
-    /// of the announcement.
     fn title_grant_chosen(&mut self, mut ctx: PlayCtx, resume: Flow, choice: &Choice) {
         ctx.titling = false;
         if let (Choice::ChooseMinion(m), Some((blood, _))) = (choice, self.title_grant(&ctx)) {
@@ -253,10 +231,8 @@ impl Engine {
         self.announce_paid(ctx, resume);
     }
 
-    /// What may pay for `ctx`'s card the Discipline its vampire `m` lacks
-    /// (`cards::paid_disciplines`): an Amulet or Phagian only if its blood
-    /// leaves the card's own; one of copies alike (two unspent Amulets, two
-    /// Familiars with as many counters), the choice between them none.
+    /// Sources paying a missing Discipline; identical copies deduplicate and
+    /// sources fitting with card cost are preferred.
     fn grant_payers(&self, ctx: &PlayCtx, m: MinionId) -> Vec<(GrantPayer, u8)> {
         let st = &self.state;
         let alike = |p: (GrantPayer, u8)| match p.0 {
@@ -286,10 +262,8 @@ impl Engine {
         }
     }
 
-    /// Amulet of Temporal Perception: its blood burned and its turn's use
-    /// spent as the card is played, canceled or not; Infernal Familiar:
-    /// its counter (LSJ 20000424); Phagian: the card's cost increased, paid
-    /// with it (not if canceled).
+    /// Pay missing-Discipline grant: blood/turn-use/counter paid now
+    /// (LSJ 20000424); printed surcharge waits for cost payment.
     fn pay_grant(&mut self, ctx: &mut PlayCtx, m: MinionId, payer: GrantPayer, blood: u8) {
         let source = match payer {
             GrantPayer::Card(c) => c,
@@ -312,8 +286,7 @@ impl Engine {
         });
     }
 
-    /// The payment chosen among several (rules-qa 122.85): the card in
-    /// play paying, then the rest of the announcement.
+    /// Apply chosen missing-Discipline payer (rules-qa 122.85).
     fn pay_grant_chosen(&mut self, mut ctx: PlayCtx, resume: Flow, choice: &Choice) {
         let chosen = match *choice {
             Choice::ChooseCard(c) => GrantPayer::Card(CardId(c)),
@@ -332,8 +305,6 @@ impl Engine {
         self.announce_granted(ctx, resume);
     }
 
-    /// The payers of `ctx`'s missing Discipline: a card's `ChooseCard`, a
-    /// vampire's `ChooseMinion`.
     fn grant_payer_request(&self, ctx: &PlayCtx) -> DecisionRequest {
         let m = ctx.actor.expect("a paying vampire");
         let options = self
@@ -347,7 +318,6 @@ impl Engine {
         DecisionRequest::new(ctx.seat, WindowLabel::PlayTerms, options)
     }
 
-    /// `announce_play` past the payment of a missing Discipline.
     fn announce_paid(&mut self, ctx: PlayCtx, resume: Flow) {
         let (s, card, mode, actor, target, from) = (
             ctx.seat, ctx.card, ctx.mode, ctx.actor, ctx.target, ctx.from,
@@ -355,8 +325,7 @@ impl Engine {
         let copy = *ctx.copy;
         let stored_use = self.stored_use(from);
         let def = cards::lookup(card).expect("played card has a definition");
-        // Read before this play is recorded (Groaning Corpse: "already
-        // played").
+        // Read before this play is recorded ("already played").
         let terms_x = self.terms_x(s, card, &def.modes[mode as usize]);
         if stored_use {
             let ctx = PlayCtx {
@@ -371,27 +340,24 @@ impl Engine {
         if let Some(c) = self.combat.as_mut() {
             c.card_played_round = true;
         }
-        // Marthe Dizier: played in the normal manner, canceled or not (LSJ
-        // 20041119, 19980212).
+        // Tracked even if canceled (LSJ 20041119, 19980212).
         if let (Some(c), Some(m)) = (self.combat.as_mut(), actor) {
             if let Some(i) = c.side_of_minion(m) {
                 c.played_cards.push((m, card, copy));
-                // One aim each strike, canceled or not (LSJ 20100511).
+                // One aim per strike, canceled or not (LSJ 20100511).
                 if LIBRARY[card as usize].labels.contains(&Label::Aim) {
                     c.sides[i].aim_played = true;
                 }
             }
         }
-        // Shroudsight [NEC]: every card played during the action, canceled
-        // ones too (ANK 20190104).
+        // Every card played during action, canceled ones too (ANK 20190104).
         if let Some(a) = self.action.as_mut() {
             a.played_copies.push((s, card, copy));
             if let Some(m) = actor {
                 a.played_by.push((m, card, copy));
             }
         }
-        // The Disciplines a minion uses to play cards during an action,
-        // canceled ones too (Dabbler; ANK 20220411).
+        // Disciplines used during action, canceled ones too (ANK 20220411).
         if let (Some(a), Some(m)) = (self.action.as_mut(), actor) {
             for t in LIBRARY[card as usize].modes[cards::library_mode(card, mode as usize)].tags {
                 if cards::is_discipline(t) {
@@ -401,8 +367,8 @@ impl Engine {
         }
         self.freeze_auspex_foes();
         self.bar_small_foes_first_round();
-        // An action modifier or a reaction, once per minion per action; an
-        // inscribed card's use no play of it (ANK 20180627-1).
+        // Once per minion per action; free stored use does not count
+        // (ANK 20180627-1).
         let used = from.is_some_and(|f| store_used_free(&self.state, f));
         if let (Some(a), Some(m), None) = (self.action.as_mut(), actor, self.combat.as_ref()) {
             if once_per_action(card) && !used {
@@ -413,8 +379,7 @@ impl Engine {
             }
         }
         self.record_play_limits(s, card, mode, actor);
-        // Out of turn only outside the master phase: Mundane's other mode is
-        // a plain master.
+        // Only out-of-turn modes lacking `MasterPhase` mark `out_of_turn`.
         if def.out_of_turn
             && !def.modes[mode as usize]
                 .windows
@@ -422,8 +387,7 @@ impl Engine {
         {
             self.state.seats[s.index()].out_of_turn = Some(OutOfTurn { trifle: def.trifle });
         }
-        // A reaction card played during an action, canceled or not
-        // (Perfectionist; LSJ 20070330).
+        // Reaction played during action, canceled or not (LSJ 20070330).
         if LIBRARY[card as usize].types.contains(&CardType::Reaction) {
             if let Some(a) = self.action.as_mut() {
                 a.reaction_played = true;
@@ -435,7 +399,6 @@ impl Engine {
             grant_surcharge: ctx.grant_surcharge,
             ..PlayCtx::new(s, card, mode, actor, target, 0)
         };
-        // Will of the Council: a prince requirement met only by burning it.
         if let Some(will) = actor.and_then(|m| self.will_for_prince(s, m, card, mode)) {
             self.burn_card_in_play(will);
             ctx.as_prince = true;
@@ -443,7 +406,6 @@ impl Engine {
         if let Some(x) = terms_x {
             ctx.x = x;
         }
-        // Cost reductions to announce with the card, if any apply.
         if self.cost_choices(&ctx) {
             let resume = match std::mem::replace(&mut self.flow, Flow::GameOver) {
                 outer @ Flow::AsPlayed { .. } => outer,
@@ -460,9 +422,7 @@ impl Engine {
         self.announce_terms(ctx, resume);
     }
 
-    /// `from` is the store of an ally using the card on it (Shadow Court
-    /// Satyr), or an Inscription, burned as it is used (LSJ 20031203: "It
-    /// is not a card play").
+    /// Whether `from` uses a stored card without playing it (LSJ 20031203).
     pub(crate) fn stored_use(&self, from: Option<CardId>) -> bool {
         from.filter(|&loc| !crate::state::virtual_source(loc))
             .and_then(|loc| self.state.cards[loc.index()].body.map(|b| (loc, b)))
@@ -470,8 +430,6 @@ impl Engine {
             || from.is_some_and(|f| store_used_free(&self.state, f))
     }
 
-    /// `from` is a store whose cards are used, never played (Shadow Court
-    /// Satyr, Inscription), whether or not its use is still open.
     pub(super) fn used_store(&self, from: Option<CardId>) -> bool {
         from.filter(|&loc| !crate::state::virtual_source(loc))
             .is_some_and(|loc| {
@@ -481,9 +439,7 @@ impl Engine {
             })
     }
 
-    /// The card a stored use played back on its store, if the store is
-    /// still there; else to its owner's ash heap (Shadow Court Satyr: it
-    /// stays on him, never played; Inscription's burned with it).
+    /// Return stored-use card to its store if present, else ash heap.
     pub(super) fn back_to_store(&mut self, ctx: &PlayCtx) {
         self.state.stored_use = crate::state::SparseOption(None);
         let loc = ctx.from.expect("a store");
@@ -497,8 +453,6 @@ impl Engine {
         }
     }
 
-    /// The card on `m` burned to meet the prince requirement of `card`'s
-    /// mode, when nothing else meets it (Will of the Council).
     fn will_for_prince(&self, s: SeatId, m: MinionId, card: u16, mode: u8) -> Option<CardId> {
         let st = &self.state;
         let def = cards::lookup(card)?;
@@ -521,11 +475,8 @@ impl Engine {
         st.prince_by_burn(m)
     }
 
-    /// The rest of a play's announcement: its terms, then its as-played
-    /// window.
     fn announce_terms(&mut self, mut ctx: PlayCtx, resume: Flow) {
-        // Vidal Jarbeaux: the requirements he meets, spent as the card is
-        // played; an alternative to choose asked first.
+        // Once-per-game tokens spent on play; multi-choice asks first.
         if let Some(m) = self.spend_once_keys(&mut ctx) {
             ctx.meeting = Some(m);
             self.park_play_terms(ctx, resume);
@@ -533,7 +484,6 @@ impl Engine {
         }
         let def = cards::lookup(ctx.card).expect("played card has a definition");
         let mode = ctx.mode;
-        // Command the Legion: X-1 picks, none yet, X is 1.
         if let Some(Terms::XMinionPicks { fewer, .. }) = def.modes[mode as usize].terms {
             ctx.x = fewer;
         }
@@ -548,16 +498,13 @@ impl Engine {
         }
     }
 
-    /// The cost reductions that could apply to `ctx`'s card, not yet
-    /// picked: the source and what it takes off at most.
     pub(crate) fn cost_sources(&self, ctx: &PlayCtx) -> Vec<(CardId, u8)> {
         let st = &self.state;
         let Some(def) = cards::lookup(ctx.card) else {
             return Vec::new();
         };
         let played_mode = &def.modes[ctx.mode as usize];
-        // A card that plays another from hand (Piper, Contraband): the
-        // reductions are for the card it names, once named.
+        // Cards playing another from hand reduce the named card once chosen.
         let names = names_another(played_mode);
         let (card, mode) = match (names, ctx.named) {
             (true, None) => return Vec::new(),
@@ -617,7 +564,7 @@ impl Engine {
                 {
                     2
                 }
-                // Not a political action card's cost (LSJ 20091021).
+                // Never reduces a political action card's cost (LSJ 20091021).
                 Some(cards::CostSource::Carnival(clan))
                     if action_card
                         && actor.is_some_and(|v| v.clan() == Some(clan))
@@ -636,10 +583,8 @@ impl Engine {
                 {
                     1
                 }
-                // Pool only (advanced rules §1.7.3): "blood or pool" taken
-                // off the pool first, offered with a pool cost.
+                // Pool only (advanced rules §1.7.3): reduces pool first.
                 Some(cards::CostSource::LockPool(n)) if !c.locked && pool > 0 => n,
-                // "Only one Billionaire may be used to reduce the cost".
                 Some(cards::CostSource::Billionaire)
                     if pool > 0
                         && c.body.is_some_and(|b| {
@@ -653,8 +598,6 @@ impl Engine {
                 {
                     1
                 }
-                // Soul of the Earth: any hire of its controller's, its
-                // Gargoyle burning it.
                 Some(cards::CostSource::HireRequiringClan { clan, n })
                     if c.host.is_some_and(|h| st.minions[h.index()].present())
                         && (LIBRARY[card as usize].types.contains(&CardType::Ally)
@@ -664,7 +607,6 @@ impl Engine {
                 {
                     n
                 }
-                // Focus the Blood: a combat card its host plays.
                 Some(cards::CostSource::FocusBlood)
                     if c.host.is_some()
                         && c.host == ctx.actor
@@ -674,7 +616,6 @@ impl Engine {
                 {
                     1
                 }
-                // Succulent Vitae: a card its host plays requiring Quietus.
                 Some(cards::CostSource::HostBurnedForDiscipline(d))
                     if c.host.is_some()
                         && c.host == ctx.actor
@@ -685,8 +626,7 @@ impl Engine {
                 {
                     1
                 }
-                // Fatuus Mastery: a card its host plays with Chimerstry, any
-                // type (rules-digest D29); Masochism: any card.
+                // Any card type when a discipline is named (rules-digest D29).
                 Some(cards::CostSource::HostCounters { discipline })
                     if c.host.is_some()
                         && c.host == ctx.actor
@@ -699,9 +639,7 @@ impl Engine {
                 {
                     c.counters.min(blood)
                 }
-                // Alan Sovereign (advanced): an equip's pool only.
                 Some(cards::CostSource::Investment) if equip && pool > 0 => c.counters.min(pool),
-                // Its host's equipment (Trophy: Wealth).
                 Some(cards::CostSource::BearerEquip)
                     if equip
                         && c.host.is_some()
@@ -710,7 +648,6 @@ impl Engine {
                 {
                     c.counters.min(blood.max(pool))
                 }
-                // An Anarch's equipment (Hackerspace).
                 Some(cards::CostSource::Hackerspace)
                     if equip
                         && ctx
@@ -729,13 +666,10 @@ impl Engine {
         out
     }
 
-    /// The vampires whose blood may pay 1 of `ctx`'s card's cost (Regina
-    /// Blake): a location, in torpor too (LSJ 20011022), a locquipment as
-    /// equipment (LSJ 20080107), one another card puts in play (rules-qa
-    /// 41.13).
+    /// Vampires whose blood may pay 1 cost (LSJ 20011022: torpor too;
+    /// LSJ 20080107: locquipment too; rules-qa 41.13: placed by another card).
     pub(crate) fn blood_payers(&self, ctx: &PlayCtx) -> Vec<MinionId> {
         let st = &self.state;
-        // A card playing another (Piper, Contraband): the one it names.
         let names =
             cards::lookup(ctx.card).is_some_and(|d| names_another(&d.modes[ctx.mode as usize]));
         let (card, mode, target) = match (names, ctx.named) {
@@ -761,9 +695,8 @@ impl Engine {
             .collect()
     }
 
-    /// The vampires that may lock to take 1 pool off a location master
-    /// card their Methuselah plays (Jack), in torpor too (LSJ 20011022):
-    /// none once one is announced.
+    /// Vampires that may lock for 1 pool off a location master (LSJ 20011022:
+    /// torpor too); none if one is already chosen.
     pub(crate) fn location_lockers(&self, ctx: &PlayCtx) -> Vec<MinionId> {
         let st = &self.state;
         let lib = &LIBRARY[ctx.card as usize];
@@ -785,12 +718,8 @@ impl Engine {
             .collect()
     }
 
-    /// The next requirement of `ctx`'s card that only a vampire meeting them
-    /// once each game meets (Vidal Jarbeaux), not met yet for this play: the
-    /// vampire and the alternatives it may still spend, in printed order.
-    /// The clan, the titles first (each bringing its sect, LSJ 20050128),
-    /// the sects and traits, an either/or requirement's, the path, flight.
-    /// For a master card, the first ready vampire of the seat meeting them.
+    /// Next unmet once-per-game requirement on `ctx`: titles first (bringing
+    /// sects, LSJ 20050128), then sects/traits/AnyOf/path/flight.
     fn once_slot(&self, ctx: &PlayCtx) -> Option<(MinionId, Vec<cards::MetKey>)> {
         let st = &self.state;
         let (s, card, mode, actor) = (ctx.seat, ctx.card, ctx.mode, ctx.actor);
@@ -836,7 +765,6 @@ impl Engine {
                 .tags
                 .contains(&"FLIGHT")
             && !st.has_discipline(m, "FLIGHT");
-        // Each requirement's alternatives, with the sects a title brings.
         let mut slots: Vec<(Vec<cards::MetKey>, &[crate::crypt::Sect])> = Vec::new();
         if !clan_met {
             slots.push((clans.iter().map(|&c| cards::MetKey::Clan(c)).collect(), &[]));
@@ -885,10 +813,8 @@ impl Engine {
         })
     }
 
-    /// Spends, as `ctx`'s card is played (canceled or not, ANK 20200710),
-    /// each requirement met once with a single alternative left; the vampire
-    /// whose player chooses which alternative it meets when one has several
-    /// (owner, 2026-11-12).
+    /// Spend single-choice once-per-game requirements on play (ANK 20200710;
+    /// owner, 2026-11-12); return minion if a choice remains.
     fn spend_once_keys(&mut self, ctx: &mut PlayCtx) -> Option<MinionId> {
         while let Some((m, keys)) = self.once_slot(ctx) {
             if keys.len() > 1 {
@@ -905,8 +831,6 @@ impl Engine {
         spent.push((k, ctx.card));
     }
 
-    /// The alternatives of the requirement `ctx`'s card has its vampire meet
-    /// once, each a `Choice::MeetAs`.
     pub(crate) fn meet_as_request(&self, ctx: &PlayCtx) -> DecisionRequest {
         let (m, keys) = self.once_slot(ctx).expect("a requirement to meet");
         let options = keys
@@ -916,9 +840,8 @@ impl Engine {
         DecisionRequest::new(ctx.seat, WindowLabel::PlayTerms, options)
     }
 
-    /// The ready, unlocked vampires that may lock to pay the whole pool cost
-    /// left of a location their Methuselah plays with their blood (Zelios),
-    /// with that much blood (rules-digest D3): none once one is announced.
+    /// Ready unlocked vampires that may lock to pay location pool with blood
+    /// (rules-digest D3); none if already chosen.
     pub(crate) fn location_blood_lockers(&self, ctx: &PlayCtx) -> Vec<MinionId> {
         let st = &self.state;
         if ctx.blood_locker.is_some()
@@ -945,9 +868,8 @@ impl Engine {
             .collect()
     }
 
-    /// The vampires whose text may buy +1 master phase action with this
-    /// out-of-turn master for 1 pool (Synesios), in torpor too: none once
-    /// one is announced.
+    /// Vampires able to spend 1 pool for +1 MPA on out-of-turn master
+    /// (torpid too); none if already chosen.
     pub(crate) fn action_buyers(&self, ctx: &PlayCtx) -> Vec<MinionId> {
         let st = &self.state;
         let out_of_turn = cards::lookup(ctx.card).is_some_and(|d| {
@@ -966,13 +888,10 @@ impl Engine {
             .collect()
     }
 
-    /// The ready vampires that may take 1 blood or pool off a card their
-    /// Methuselah plays, once each turn (Baldesar Rossellini; Kali, pool
-    /// only, with a card in hand to discard): none once one is announced,
-    /// nor for a card costing nothing.
+    /// Ready vampires able to reduce cost by 1 once/turn (none if chosen or
+    /// free).
     pub(crate) fn seat_reducers(&self, ctx: &PlayCtx) -> Vec<MinionId> {
         let st = &self.state;
-        // The card another card names (Contraband's equipment).
         let (card, mode) = ctx.named.unwrap_or((ctx.card, ctx.mode));
         if ctx.reducer.is_some()
             || (cards::blood_cost(st, card, ctx.x) == 0
@@ -1000,7 +919,6 @@ impl Engine {
             .collect()
     }
 
-    /// The reducer takes pool only, for a card discarded at random (Kali).
     fn reducer_discards(&self, ctx: &PlayCtx, b: MinionId) -> bool {
         let (card, mode) = ctx.named.unwrap_or((ctx.card, ctx.mode));
         let pctx = crate::state::PrintedCtx {
@@ -1012,9 +930,8 @@ impl Engine {
             > 0
     }
 
-    /// The reducer's 1 off `(pool, blood)` — the pool while the card costs
-    /// some, Kali's pool only —, if still ready and unspent this turn;
-    /// spent with `spend_reducer` as the cost is paid.
+    /// Reducer's 1 off `(pool, blood)` if ready and unspent; spent in
+    /// `spend_reducer`.
     pub(crate) fn reducer_off(&self, ctx: &PlayCtx, pool: &mut i32, blood: &mut u8) -> bool {
         let Some(b) = ctx.reducer else {
             return false;
@@ -1042,7 +959,6 @@ impl Engine {
         true
     }
 
-    /// The reducer's once each turn spent, its discard made (Kali).
     pub(crate) fn spend_reducer(&mut self, ctx: &PlayCtx) {
         if let Some(b) = ctx.reducer {
             self.state
@@ -1055,8 +971,6 @@ impl Engine {
         }
     }
 
-    /// Anything to announce with the card: a reduction, a vampire's blood, a
-    /// master phase action bought (Synesios).
     pub(crate) fn cost_choices(&self, ctx: &PlayCtx) -> bool {
         !self.cost_sources(ctx).is_empty()
             || !self.blood_payers(ctx).is_empty()
@@ -1068,7 +982,6 @@ impl Engine {
             || self.toll_choice(ctx)
     }
 
-    /// What reduction `c` could take off `ctx`'s card at most.
     fn cost_source_max(&self, ctx: &PlayCtx, c: CardId) -> u8 {
         self.cost_sources(ctx)
             .iter()
@@ -1082,7 +995,6 @@ impl Engine {
         pending: Option<CardId>,
     ) -> DecisionRequest {
         let options = match pending {
-            // How many counters (Ravnos Carnival, Ravnos Cache).
             Some(c) => (1..=self.cost_source_max(ctx, c))
                 .map(Choice::SetX)
                 .collect(),
@@ -1097,35 +1009,30 @@ impl Engine {
                         .map(|(c, _)| Choice::ResolveRider { card: c.0 }),
                 );
                 options.extend(self.blood_payers(ctx).into_iter().map(Choice::ChooseMinion));
-                // Nergal: his blood off, for this card (rules-qa 60.7).
+                // Once-off blood discount (rules-qa 60.7).
                 if let (true, Some(m)) = (self.once_off_available(ctx), ctx.actor) {
                     options.push(Choice::ResolvePrinted { minion: m });
                 }
-                // Jack: locked for 1 pool off a location.
                 options.extend(
                     self.location_lockers(ctx)
                         .into_iter()
                         .map(|m| Choice::ResolvePrinted { minion: m }),
                 );
-                // Synesios: 1 pool for a master phase action.
                 options.extend(
                     self.action_buyers(ctx)
                         .into_iter()
                         .map(|m| Choice::ResolvePrinted { minion: m }),
                 );
-                // Baldesar: 1 off, once each turn.
                 options.extend(
                     self.seat_reducers(ctx)
                         .into_iter()
                         .map(|m| Choice::ResolvePrinted { minion: m }),
                 );
-                // Zelios: locked, the pool cost paid in his blood.
                 options.extend(
                     self.location_blood_lockers(ctx)
                         .into_iter()
                         .map(|m| Choice::ResolvePrinted { minion: m }),
                 );
-                // Lord Aaron: the frenzy toll in pool, not blood.
                 if self.toll_choice(ctx) {
                     options.push(Choice::BurnPool);
                 }
@@ -1135,19 +1042,14 @@ impl Engine {
         DecisionRequest::new(ctx.seat, WindowLabel::PlayTerms, options)
     }
 
-    /// Could the card's cost be paid with every reduction it may take
-    /// (British Museum's, then those announced: a searched equipment,
-    /// rules-qa 38.5)? A pool cost paid down to 0 counts; with
-    /// `pool_may_oust`, any pool cost does (Vast Wealth, RTR 19941109).
-    /// Equipment searched for only: no surcharge reaches it, unlike
-    /// `play_cost`'s.
+    /// Whether cost is payable with all potential reductions (RTR 19941109:
+    /// `pool_may_oust` allows ousting; rules-qa 38.5); no play surcharges.
     pub(crate) fn payable_with_potential(&self, ctx: &PlayCtx, pool_may_oust: bool) -> bool {
         self.payable_adjusted(ctx, 0, pool_may_oust)
     }
 
-    /// `payable_with_potential` with Filchware's Pawn Shop's adjustment
-    /// (`ActionCtx::ash_cost_adjust`), taken after the equip discount as
-    /// `equip_found_now` pays it.
+    /// `payable_with_potential` with ash-search cost adjustment after equip
+    /// discount.
     pub(super) fn payable_adjusted(&self, ctx: &PlayCtx, ash: i8, pool_may_oust: bool) -> bool {
         let st = &self.state;
         let m = ctx.actor.expect("minion");
@@ -1171,11 +1073,8 @@ impl Engine {
         payable((pool, blood), have, pool_may_oust)
     }
 
-    /// `(pool, blood)` less every reduction `ctx`'s card may still take
-    /// (`Engine::reduced`), `either` more "blood or pool" besides, with the
-    /// payer's surcharge on what is left (Jenna Cross), Regina Blake's
-    /// payment off it and Zelios's blood paying the pool: what it costs at
-    /// best, as it is offered.
+    /// Best-case `(pool, blood)` after all reductions, surcharges, and
+    /// blood-for-pool options.
     pub(crate) fn with_potential(
         &self,
         ctx: &PlayCtx,
@@ -1193,19 +1092,16 @@ impl Engine {
         if let Some(m) = ctx.actor {
             blood = self.blood_if_any(m, ctx.card, ctx.mode, blood);
         }
-        // A vampire's blood paying 1 of what is left (Regina Blake).
         if !self.blood_payers(ctx).is_empty() {
             reduce(&mut pool, &mut blood, 1);
         }
-        // Zelios's blood paying the pool.
         if !self.location_blood_lockers(ctx).is_empty() {
             pool = 0;
         }
         (pool, blood)
     }
 
-    /// Record card-level and mode-level play limits (called both by
-    /// `announce_paid` and when another card plays a card from hand;
+    /// Record play limits (both `announce_paid` and cards played from hand;
     /// rules-qa 119.2, 127.53).
     pub(super) fn record_play_limits(
         &mut self,
@@ -1271,12 +1167,11 @@ impl Engine {
         }
     }
 
-    /// Can the card's cost be paid with the reductions picked so far (an
-    /// unaffordable card must announce them: LSJ 20090705)?
+    /// Whether cost is payable with picked reductions (unaffordable cards
+    /// still announce them: LSJ 20090705).
     pub(super) fn affordable_with_discounts(&self, ctx: &PlayCtx) -> bool {
         let st = &self.state;
-        // Blood of the Cobra [QUI]: reductions are announced for the named
-        // strike card, so affordability must check the named strike too
+        // Reductions apply to named strike, so check its affordability too
         // (rules-qa 41.13, 119.2).
         if let Some((nc, nm)) = ctx.named {
             if cards::lookup(ctx.card).is_some_and(|d| {
@@ -1307,8 +1202,7 @@ impl Engine {
             }
         }
         let (pool, blood) = self.play_cost(ctx);
-        // An ally has no blood to pay with, unless playing this card "as a
-        // vampire".
+        // Allies have no blood unless playing "as a vampire".
         let have_blood = ctx.actor.map_or(u8::MAX, |m| {
             let v = &st.minions[m.index()];
             if v.is_ally()
@@ -1326,17 +1220,11 @@ impl Engine {
         )
     }
 
-    /// The pool and blood the card of `ctx` costs as announced so far: the
-    /// acting minion's surcharges in, its printed reductions, Charisma's, the
-    /// mode's own (Hay Ride) and the reductions announced with the card out,
-    /// a maneuver's strike tolls past them (`maneuver_strike_toll`), Lord
-    /// Aaron's frenzy toll (`frenzy_toll`).
-    /// Not the payment itself: `resolve_play` also adds a master card's
-    /// surcharge (Secure Haven) and reads the Shard's and Nergal's reductions
-    /// as they stand then.
+    /// Announced `(pool, blood)` including surcharges, printed/announced
+    /// discounts, and tolls; excludes resolution-only master surcharges.
     pub(super) fn play_cost(&self, ctx: &PlayCtx) -> (i32, u8) {
         let st = &self.state;
-        // Inscription's card: paid as it was stored.
+        // Paid when stored.
         if ctx.from.is_some_and(|f| store_used_free(st, f)) {
             return (0, 0);
         }
@@ -1356,11 +1244,9 @@ impl Engine {
                 + self.combat_card_surcharge(m, ctx.card, ctx.mode, ctx.target)
                 - self.maneuver_strike_toll(ctx);
             let mode = &cards::lookup(ctx.card).expect("played card").modes[ctx.mode as usize];
-            // A card playing another from hand: its reductions are the
-            // named card's.
             let names = names_another(mode);
             if !names {
-                // The extra on before the reductions off, as paid.
+                // Extra applied before reductions.
                 blood = (blood + self.printed_extra(ctx))
                     .saturating_sub(self.printed_off_play(ctx, &mut pool));
             }
@@ -1372,7 +1258,6 @@ impl Engine {
             let (card, mode) = ctx.named.unwrap_or((ctx.card, ctx.mode));
             blood = self.blood_if_any(m, card, mode, blood);
         }
-        // A vampire's blood paying 1 of what is left (Regina Blake).
         if ctx.blood_payer.is_some() {
             reduce(&mut pool, &mut blood, 1);
         }
@@ -1442,9 +1327,8 @@ impl Engine {
             {
                 ctx.action_buyer = Some(*minion)
             }
-            // One encoding for Jack's lock, Synesios's purchase, Baldesar's
-            // reducer, Zelios's lock and Nergal's once-off, told apart in this
-            // order: no vampire prints two.
+            // Disambiguate `Choice::ResolvePrinted` in this order (no vampire
+            // prints two).
             (None, Choice::ResolvePrinted { minion })
                 if self.seat_reducers(&ctx).contains(minion) =>
             {
@@ -1463,7 +1347,6 @@ impl Engine {
             }
             (p, c) => unreachable!("illegal cost terms choice {c:?} ({p:?})"),
         }
-        // More to pick, or done when nothing else applies.
         if !self.cost_choices(&ctx) {
             self.cost_terms_done(ctx, resume, then);
         } else {
@@ -1476,11 +1359,8 @@ impl Engine {
         }
     }
 
-    /// A named card's cost after the reductions announced with the card
-    /// that played it, those taken now: The Line and The Shard locked, the
-    /// counters spent for what they cover ("blood or pool" first, then
-    /// blood-only, then counters: rules-qa 36.2) — after the paying
-    /// minion's printed ones (Kuyén: ANK 20210913).
+    /// Pay named card's cost after announced reductions (ANK 20210913: printed
+    /// first; rules-qa 36.2: either, blood-only, then counters).
     pub(crate) fn pay_named_discounts(&mut self, ctx: &PlayCtx, pool: i32, blood: u8) -> (i32, u8) {
         let (mut pool, mut blood) = (pool, blood);
         if let Some(m) = ctx.actor {
@@ -1493,8 +1373,6 @@ impl Engine {
         let (p, b, used) = self.reduced(pool, blood, (either, blood_off, &counters));
         (pool, blood) = (p, b);
         self.spend_counters(&used);
-        // Jenna Cross's surcharge, then a vampire's blood paying 1 of what
-        // is left (Regina Blake: a payment, not a reduction).
         if let Some(m) = ctx.actor {
             let (card, mode) = ctx.named.unwrap_or((ctx.card, ctx.mode));
             blood = self.blood_if_any(m, card, mode, blood);
@@ -1505,8 +1383,6 @@ impl Engine {
         (pool, blood)
     }
 
-    /// The reductions announced: the card's terms next, or (named by them
-    /// already) its as-played window.
     fn cost_terms_done(&mut self, ctx: PlayCtx, resume: Flow, then: CostThen) {
         match (then, resume) {
             (CostThen::Terms, r @ Flow::AsPlayed { .. }) => {
@@ -1539,11 +1415,8 @@ impl Engine {
         }
     }
 
-    /// `card` (mode `mode`) from `s`'s hand recruited or employed by `m` as
-    /// another card or ability has it, not played in the normal way (no
-    /// as-played window), requirements and cost as normal
-    /// (`employable_from_hand`; Zhenga's extra hires), not replaced yet
-    /// (LSJ 20060530-1).
+    /// Recruit/employ `ctx.card` from hand via another card (not played, no
+    /// as-played window, not replaced yet: LSJ 20060530-1).
     pub(crate) fn hire_from_hand(&mut self, ctx: PlayCtx) {
         let (s, card, mode) = (ctx.seat, ctx.card, ctx.mode);
         let m = ctx.actor.expect("the hiring minion");
@@ -1555,10 +1428,8 @@ impl Engine {
         self.hire_paid(s, m, (card, mode), pool, blood);
     }
 
-    /// The cost reductions of a card put in play otherwise than played (a
-    /// searched or found ally, retainer or equipment, Zhenga's hires)
-    /// asked first when there are any (LSJ 20090920-2; rules-qa 38.5), then
-    /// `then`, `resume` or else the flow under way resumed after.
+    /// Prompt cost reductions for non-played entry (LSJ 20090920-2;
+    /// rules-qa 38.5) before `then`.
     pub(crate) fn found_cost_choices(
         &mut self,
         ctx: PlayCtx,
@@ -1578,12 +1449,8 @@ impl Engine {
         true
     }
 
-    /// A card a search, a storage card or Patrizia Giovanni puts in play,
-    /// `versions` (a bit a mode) the ones its vampire's Disciplines meet:
-    /// asked (`Interrupt::FoundVersion`) when more than one is offered
-    /// (owner, 2026-11-19: the player's choice, as from hand), then
-    /// `found_versioned`. `resume`: an action's flow, taken while the
-    /// choice finding it applies, to wait in.
+    /// Prompt version choice when multiple modes qualify (owner, 2026-11-19)
+    /// before `found_versioned`.
     pub(crate) fn found_version(
         &mut self,
         ctx: PlayCtx,
@@ -1611,8 +1478,6 @@ impl Engine {
         self.found_versioned(PlayCtx { mode, ..ctx }, then, resume);
     }
 
-    /// `found_version` past its version: the cost reductions asked
-    /// (`found_cost_choices`), then `then`.
     pub(crate) fn found_versioned(&mut self, ctx: PlayCtx, then: CostThen, resume: Option<Flow>) {
         match then {
             CostThen::EquipFree => {
@@ -1636,8 +1501,6 @@ impl Engine {
         }
     }
 
-    /// `hire_from_hand` past its cost: `pool` and `blood` paid (the card's
-    /// surcharges on `m` included by the caller).
     pub(super) fn hire_paid(
         &mut self,
         s: SeatId,
@@ -1661,21 +1524,18 @@ impl Engine {
             copy: crate::copies::Untracked(copy),
             ..PlayCtx::new(s, card, mode, Some(m), Target::Minion(m), 0)
         };
-        // An ally recruited so cannot act this turn (RBK recruit-ally).
+        // Ally recruited this way cannot act this turn (RBK recruit-ally).
         if LIBRARY[card as usize].types.contains(&CardType::Ally) {
             self.recruit_ally(s, card, copy, mode, 0);
         } else {
             self.put_retainer(s, m, play, true);
         }
-        // Baba Yaga's unlock: a recruit or employ by another card counts
-        // (PIB 20150105-2).
+        // Recruit or employ by another card counts for riders (PIB 20150105-2).
         self.recruits_or_employs_riders(m);
     }
 
-    /// The unique vampires of `s`'s ash heap, one entry each, but those
-    /// `me` already controls a copy of (no voluntary self-contest) (The
-    /// Eternal Mask; created vampires are library cards there, rules-qa
-    /// 116.1).
+    /// Distinct unique vampires in `s`'s ash not controlled by `me` (created
+    /// vampires are library cards: rules-qa 116.1).
     fn unique_ash_vampires(&self, s: SeatId, me: SeatId) -> Vec<u16> {
         if self.state.seats[s.index()].ousted {
             return Vec::new();
@@ -1685,9 +1545,7 @@ impl Engine {
         })
     }
 
-    /// The X in `min..=max` whose blood cost the actor can pay as announced,
-    /// its surcharges in (Thin-Blooded Seer's doubling, X chosen then
-    /// doubled: rules-qa 70.17).
+    /// Affordable X in `min..=max` (X chosen then doubled: rules-qa 70.17).
     pub(super) fn x_blood_in(&self, ctx: &PlayCtx, min: u8, max: u8) -> Vec<u8> {
         let have = self.state.minions[ctx.actor.expect("actor").index()].blood;
         (min..=max)
@@ -1695,8 +1553,6 @@ impl Engine {
             .collect()
     }
 
-    /// Any Methuselah's vampire of `clan` in play, or one of `seat`'s
-    /// playing as it (`Terms::AnyVampireOfClan`).
     pub(super) fn clan_vampires_to_choose(
         &self,
         seat: SeatId,
@@ -1731,18 +1587,16 @@ impl Engine {
             Some(Terms::NamedReferendum) => {
                 self.named_referendums(ctx.seat, ctx.actor.expect("actor"), (ctx.card, ctx.mode))
             }
-            // The amount is announced in the printed range; at resolution
-            // you take what you can (Villein rulings, LSJ 20100216).
-            // From the actor (Unburdening the Bestial Soul): what it has.
+            // Announced in printed range; takes what it can at resolution
+            // (LSJ 20100216).
             Some(Terms::BloodRange { min, max }) => {
                 let max = ctx
                     .actor
                     .map_or(max, |a| max.min(self.state.minions[a.index()].blood));
                 (min..=max).map(Choice::SetX).collect()
             }
-            // An X pool cost (Secret Horde): 0 or more (LSJ 20030502), up to
-            // the last pool, its payer ousted (rules-digest D3, D14; rules-qa
-            // 101.3).
+            // 0 or more (LSJ 20030502), up to last pool (rules-digest D3, D14;
+            // rules-qa 101.3).
             Some(Terms::XPool) => {
                 let pool = self.state.seats[ctx.seat.index()].pool;
                 (0..=pool.clamp(0, u8::MAX as i32) as u8)
@@ -1765,10 +1619,8 @@ impl Engine {
                     .map(Choice::SetX)
                     .collect()
             }
-            // X may exceed what is needed but never the actor's blood
-            // (Hidden Strength rulings); a fixed blood cost besides
-            // (Lightning Reflexes [CEL]) is paid first, as paid: Terror
-            // Frenzy's surcharge in, the reductions announced out.
+            // X may exceed need, never actor's blood after fixed cost and
+            // surcharges.
             Some(Terms::XBlood) => {
                 let blood = self.state.minions[ctx.actor.expect("actor").index()].blood;
                 let (_, fixed) = self.play_cost(ctx);
@@ -1776,8 +1628,7 @@ impl Engine {
                     .map(Choice::SetX)
                     .collect()
             }
-            // Eruption of Vitae [QUI]: the X discards possible too
-            // (rules-digest D3: what the payer does not have is not offered).
+            // Bounded by hand size (rules-digest D3: unpayable X not offered).
             Some(Terms::XBloodWithinHand) => {
                 let blood = self.state.minions[ctx.actor.expect("actor").index()].blood;
                 let (_, fixed) = self.play_cost(ctx);
@@ -1824,7 +1675,7 @@ impl Engine {
                     .count() as u8;
                 (0..=n).map(Choice::SetX).collect()
             }
-            // Choosing is targeting (Secure Haven; LSJ 20031010).
+            // Choosing is targeting (LSJ 20031010).
             Some(Terms::CardDestination(h)) => match ctx.target {
                 Target::Card(c) => (0..self.state.minions.len())
                     .map(|i| MinionId(i as u32))
@@ -1836,7 +1687,7 @@ impl Engine {
                     .collect(),
                 _ => unreachable!("a destination without its card"),
             },
-            // The card itself out of the hand as it is played.
+            // Played card is already out of hand.
             Some(Terms::XHandCardsUpTo(n)) => {
                 let held = self.state.seats[ctx.seat.index()].hand.len();
                 (0..=n.min(held.min(u8::MAX as usize) as u8))
@@ -1866,8 +1717,8 @@ impl Engine {
                 .minions_of(ctx.seat)
                 .filter(|&m| {
                     let v = &self.state.minions[m.index()];
-                    // A vampire playing as the clan the card requires may
-                    // be chosen (ANK 20220816-2).
+                    // Vampire playing as card's clan may be chosen (ANK
+                    // 20220816-2).
                     let of_clan = if LIBRARY[ctx.card as usize].clans.contains(&clan) {
                         self.state.meets_clan(m, &[clan], true)
                     } else {
@@ -1877,7 +1728,6 @@ impl Engine {
                 })
                 .map(Choice::ChooseMinion)
                 .collect(),
-            // The equipment, then its blood share (Contraband [OBF]).
             Some(Terms::EquipFromHand {
                 filter,
                 blood_share,
@@ -1887,7 +1737,6 @@ impl Engine {
                     .into_iter()
                     .map(|(card, mode)| Choice::EmployFromHand { card, mode })
                     .collect(),
-                // At least what the pool cannot pay.
                 Some((card, _)) => {
                     let m = ctx.actor.expect("actor");
                     let max = self.blood_share_max(ctx.seat, m, card);
@@ -1977,7 +1826,6 @@ impl Engine {
                     .map(Choice::Slot)
                     .collect()
             }
-            // The ash heap, then the ally in it (Psychophagia).
             Some(Terms::AnyAshAlly) => match ctx.ash {
                 None => self
                     .ash_ally_heaps()
@@ -1996,8 +1844,7 @@ impl Engine {
                     .map(Choice::Slot)
                     .collect()
             }
-            // The ash heap, then its card (D1): a library card by
-            // `FindCard`, a crypt card by `AshVampire`.
+            // Ash heap, then slot (D1).
             Some(Terms::UncontrolledSourceAny) => match ctx.ash {
                 None => (0..self.state.seats.len() as u8)
                     .map(SeatId)
@@ -2067,8 +1914,8 @@ impl Engine {
                     .collect(),
                 _ => unreachable!("Clio's Kiss without its Methuselah"),
             },
-            // Pressing Flesh: only an ally burned from play (LSJ
-            // 20100325-2), or an imbued (LSJ 20100211).
+            // Only allies burned from play (LSJ 20100325-2) or imbued
+            // (LSJ 20100211).
             Some(Terms::AnyAshBurnedAlly) => match ctx.ash {
                 None => (0..self.state.seats.len() as u8)
                     .map(SeatId)
@@ -2092,8 +1939,6 @@ impl Engine {
                     )
                     .collect(),
             },
-            // Sanguine Instruction: the actor's superior Disciplines the
-            // target lacks at superior.
             Some(terms @ (Terms::SuperiorDiscipline | Terms::ActorSuperiorDiscipline)) => {
                 let m = ctx.actor.expect("actor");
                 let t = match ctx.target {
@@ -2128,7 +1973,6 @@ impl Engine {
                     .map(Choice::ChooseDiscipline)
                     .collect()
             }
-            // Slake the Thirst: each amount the actor gained, by one effect.
             Some(Terms::HandCards(of)) => {
                 let n = self.state.seats[ctx.seat.index()]
                     .hand
@@ -2150,8 +1994,6 @@ impl Engine {
                 amounts.dedup();
                 amounts.into_iter().map(Choice::SetX).collect()
             }
-            // Taunt the Caged Beast [ANI]: the predator's ready vampire, the
-            // prey's the target.
             Some(Terms::TauntPair) => {
                 let of = self.state.predator(ctx.seat);
                 self.state
@@ -2166,11 +2008,7 @@ impl Engine {
                     .map(Choice::ChooseMinion)
                     .collect()
             }
-            // "Up to two" (Liberty Club Intrigue): another of the target
-            // filter, or none.
-            // Shattering Crescendo [mel]: "controlled by a single
-            // Methuselah".
-            // Esbat's "each of two": mandatory, the mode masked with none.
+            // Paired modes check same clan/controller; mandatory if no pass.
             Some(Terms::SecondTarget { paired }) => {
                 let spec = cards::lookup(ctx.card)
                     .and_then(|d| d.modes[ctx.mode as usize].target)
@@ -2205,8 +2043,7 @@ impl Engine {
                                     && self.state.minions[m.index()].present()
                                     && (!same_controller
                                         || first == Some(self.state.minions[m.index()].owner))
-                                    // Choosing is targeting (Secure Haven; LSJ
-                                    // 20031010).
+                                    // Choosing is targeting (LSJ 20031010).
                                     && ctx.actor.is_none_or(|a| self.state.may_direct_at(a, m))
                                     && self.minion_target_qualifies(ctx.seat, spec, ctx.actor, m)
                             })
@@ -2214,9 +2051,8 @@ impl Engine {
                     )
                     .collect()
             }
-            // Other minions of the player's, torpid ones too (rules-digest
-            // D28), one at a time; Pass stops (none chosen: a legal no-op,
-            // rules-qa 17.4).
+            // Includes torpid (rules-digest D28); Pass offers 0
+            // (rules-qa 17.4).
             Some(Terms::OwnOtherMinionsUpTo(n)) => {
                 let mut options = vec![Choice::Pass];
                 if ctx.picks.iter().flatten().count() < n as usize {
@@ -2233,8 +2069,7 @@ impl Engine {
                 }
                 options
             }
-            // Blood Brothers of the actor's circle, one at a time; Pass
-            // stops (X may be 0: a legal no-op, rules-qa 17.4).
+            // Pass offers X=0 (rules-qa 17.4).
             Some(Terms::CirclePicks(kind)) => {
                 let mut options = vec![Choice::Pass];
                 if ctx.picks.iter().any(Option::is_none) {
@@ -2246,9 +2081,8 @@ impl Engine {
                 }
                 options
             }
-            // Any Methuselah's minions (rules-digest D11), torpid ones too
-            // (D28), one at a time within the actor's blood; Pass once the
-            // picks X needs at least are in (X 0: a legal no-op, D14).
+            // Any seat's minions (rules-digest D11), torpid too (D28); Pass at
+            // X=0 (D14).
             Some(Terms::XMinionPicks {
                 filter,
                 extra,
@@ -2263,8 +2097,7 @@ impl Engine {
                     options.push(Choice::Pass);
                 }
                 let blood = self.state.minions[m.index()].blood as usize;
-                // The cost at that X, its waivers applied (Helena: any X,
-                // LSJ 20051117).
+                // Cost at X with waivers applied (LSJ 20051117).
                 let cost = |x: usize| {
                     self.play_cost(&PlayCtx {
                         x: x.min(u8::MAX as usize) as u8,
@@ -2317,7 +2150,7 @@ impl Engine {
                 }
                 options
             }
-            // Any Methuselah's minions (D11), `min` to `max`.
+            // Any seat's minions (D11).
             Some(Terms::MinionPicks { filter, min, max }) => {
                 let m = ctx.actor.expect("actor");
                 let picked = ctx.picks.iter().flatten().count();
@@ -2337,8 +2170,7 @@ impl Engine {
                 }
                 options
             }
-            // Any Methuselah's minions (rules-digest D11), a point at a
-            // time within the actor's blood; Pass once `more` are placed.
+            // Any seat's minions (rules-digest D11), one point per choice.
             Some(Terms::XPointsAmongMinions { more }) => {
                 let m = ctx.actor.expect("actor");
                 let placed: u8 = ctx.points.iter().sum();
@@ -2354,8 +2186,7 @@ impl Engine {
                     options.extend(
                         (0..self.state.minions.len())
                             .map(|i| MinionId(i as u32))
-                            // Choosing is targeting, as the picks (rules-qa
-                            // 35.1).
+                            // Choosing is targeting (rules-qa 35.1).
                             .filter(|&p| {
                                 self.state.minions[p.index()].present()
                                     && (p == m || self.state.may_direct_at(m, p))
@@ -2366,8 +2197,6 @@ impl Engine {
                 }
                 options
             }
-            // Gramle: every name of a card in play (a minion's card, a card
-            // on one or alone) or in an ash heap, once.
             Some(Terms::NameInPlayOrAsh) => {
                 let st = &self.state;
                 let mut lib: Vec<u16> = st
@@ -2393,8 +2222,7 @@ impl Engine {
                     .chain(crypt.into_iter().map(Choice::AshVampire))
                     .collect()
             }
-            // The Eternal Mask: the heap, the unique vampire, then the
-            // blood (Minion Tap's way, rules-qa 38.1).
+            // Seat, unique vampire, then blood (rules-qa 38.1).
             Some(Terms::AnyAshUniqueVampireWithBlood) => match ctx.ash {
                 None => (0..self.state.seats.len())
                     .map(|i| SeatId(i as u8))
@@ -2420,8 +2248,7 @@ impl Engine {
                 .into_iter()
                 .map(Choice::FindCard)
                 .collect(),
-            // Condemn the Sins of the Father: a clan with a younger vampire
-            // in play (none: nothing to choose, D14).
+            // Clans with a younger vampire in play (none: no choice, D14).
             Some(Terms::ChooseYoungerClan) => {
                 let m = ctx.actor.expect("actor");
                 crate::referendum::clans()
@@ -2430,8 +2257,6 @@ impl Engine {
                     .map(Choice::ChooseClan)
                     .collect()
             }
-            // Sudario Refraction: a library card of the ash heap with a copy
-            // not named yet; none left, the naming ends.
             Some(Terms::AshCards(_)) => {
                 let ash = &self.state.seats[ctx.seat.index()].ash;
                 let named = |c: u16| ctx.ash_names.iter().filter(|&&n| n == Some(c)).count();
@@ -2447,8 +2272,6 @@ impl Engine {
                     options
                 }
             }
-            // Summon Spirit Beast: one more card of the filter with a copy not
-            // named yet, X within the actor's blood; Pass ending.
             Some(Terms::XOwnAshCards(of)) => {
                 let ash = &self.state.seats[ctx.seat.index()].ash;
                 let named = |c: u16| ctx.ash_names.iter().filter(|&&n| n == Some(c)).count();
@@ -2466,8 +2289,6 @@ impl Engine {
                 }
                 options
             }
-            // Shock Troops: one more hand card of the filter, a copy not
-            // named yet, X within the pool; Pass ending.
             Some(Terms::XHandCards(of)) => {
                 let hand = &self.state.seats[ctx.seat.index()].hand;
                 let named = |c: u16| ctx.ash_names.iter().filter(|&&n| n == Some(c)).count();
@@ -2485,8 +2306,6 @@ impl Engine {
                 }
                 options
             }
-            // Chain of Command: a younger vampire not named yet, X within
-            // the actor's blood; Pass once the mode's extra one is named.
             Some(Terms::CommandPicks) => {
                 let m = ctx.actor.expect("actor");
                 let more = command_more(ctx);
@@ -2504,7 +2323,6 @@ impl Engine {
                         k == i || (crate::crypt::CRYPT[c as usize].unique && name(k) == name(i))
                     })
                 };
-                // Eight names at most (`PlayCtx::commanded`).
                 if named < ctx.commanded.len()
                     && (named + 1).saturating_sub(more as usize)
                         <= blood.saturating_sub(fixed) as usize
@@ -2546,8 +2364,7 @@ impl Engine {
                 .map(Choice::FindCard)
                 .collect()
             }
-            // "You can burn a card named X (if any)": any copy in play,
-            // whoever controls it, or none; nothing in play elides it.
+            // Optional ("if any"): Pass kept even with none in play.
             Some(Terms::BurnNamedInPlay(name)) => {
                 let mut options = vec![Choice::Pass];
                 for (i, c) in self.state.cards.iter().enumerate() {
@@ -2587,8 +2404,6 @@ impl Engine {
         DecisionRequest::new(ctx.seat, WindowLabel::PlayTerms, options)
     }
 
-    /// The Blood Brothers a `Terms::CirclePicks` still offers: ready, its
-    /// player's, of the actor's circle, not picked yet.
     fn circle_candidates(&self, ctx: &PlayCtx, kind: cards::CirclePick) -> Vec<MinionId> {
         let st = &self.state;
         let Some(actor) = ctx.actor else {
@@ -2691,8 +2506,7 @@ impl Engine {
                     ..
                 }) = terms
                 {
-                    // Blessed Audience [MEL]: the capacity points the oldest
-                    // pick needs, paid with X.
+                    // Capacity points needed by oldest pick, added to X.
                     let gained = match (boost, ctx.actor) {
                         (true, Some(a)) => ctx
                             .picks
@@ -2705,7 +2519,6 @@ impl Engine {
                     };
                     ctx.x = (free as u8 + 1 + fewer).saturating_sub(extra) + gained;
                 }
-                // Taunt the Caged Beast: its one pick made, on to the play.
                 let pair_done = matches!(
                     terms,
                     Some(
@@ -2722,8 +2535,8 @@ impl Engine {
                     return;
                 }
             }
-            // Lord Aaron picked by a frenzy card's terms (Bloodlust): its
-            // player chooses blood or pool now (LSJ 20060831).
+            // Target picked by frenzy terms may trigger blood-or-pool toll
+            // (LSJ 20060831).
             if frenzy_on_picks(ctx.card, ctx.mode) && self.toll_choice(&ctx) {
                 self.flow = Flow::CostTerms {
                     ctx,
@@ -2785,7 +2598,6 @@ impl Engine {
             return;
         }
         if let Some(n) = ash_cards {
-            // One name more, until n are named or none is left.
             let named = ctx.ash_names.iter().filter(|c| c.is_some()).count();
             if let Choice::FindCard(card) = choice {
                 ctx.ash_names[named] = Some(*card);
@@ -2813,7 +2625,6 @@ impl Engine {
             } => ctx.named_ability = Some((*source, *ability)),
             Choice::EmployFromHand { card, mode } => {
                 ctx.named = Some((*card, *mode));
-                // A blood share to choose next (Contraband [OBF]).
                 let share = cards::lookup(ctx.card).is_some_and(|d| {
                     matches!(
                         d.modes[ctx.mode as usize].terms,
@@ -2875,8 +2686,6 @@ impl Engine {
                 };
                 ctx.ash = Some((s, *card));
             }
-            // Redeem the Lost Soul: the burned vampire, by crypt card; Pressing
-            // Flesh's imbued, in the heap chosen.
             Choice::AshVampire(card) => {
                 let s = match (ctx.ash, terms) {
                     (Some((s, _)), _) => s,
@@ -2888,7 +2697,6 @@ impl Engine {
                     terms,
                     Some(Terms::AnyAshBurnedAlly | Terms::AnyAshPick(_) | Terms::PreyAshCard)
                 );
-                // The Eternal Mask: its blood next.
                 if terms == Some(Terms::AnyAshUniqueVampireWithBlood) {
                     self.flow = Flow::PlayTerms {
                         ctx,
@@ -2915,8 +2723,7 @@ impl Engine {
             Choice::Pass => ctx.burn = None,
             other => unreachable!("illegal terms choice {other:?}"),
         }
-        // The card just named may take reductions (Piper's ally,
-        // Contraband's equipment; ANK 20230824, RTR 20070707).
+        // Named card may now take reductions (ANK 20230824, RTR 20070707).
         if ctx.named.is_some() && self.cost_choices(&ctx) {
             self.flow = Flow::CostTerms {
                 ctx,
@@ -2926,8 +2733,7 @@ impl Engine {
             };
             return;
         }
-        // A nested play resumes the outer as-played stack it interrupted;
-        // restore it so the new window stacks on top.
+        // Nested play restores outer stack so new window stacks on top.
         if let Flow::AsPlayed { .. } = resume {
             self.flow = resume;
             self.open_as_played(ctx, Flow::GameOver);
@@ -2936,9 +2742,8 @@ impl Engine {
         }
     }
 
-    /// Open the as-played window of `ctx`: an ordered window over the other
-    /// living Methuselahs, clockwise from the player. Nested inside another
-    /// as-played window (a cancel being canceled), it stacks.
+    /// Open clockwise as-played window over other living seats (stacks if
+    /// nested).
     fn open_as_played(&mut self, ctx: PlayCtx, resume: Flow) {
         let order: Vec<SeatId> = self
             .state
@@ -2953,9 +2758,8 @@ impl Engine {
             cost_paid: false,
         };
         self.opening = Some(ctx);
-        // Andrew Stuart: the top card revealed as he plays a card requiring
-        // his Discipline; requiring it too, the play canceled at once (LSJ
-        // 20100728), its cost paid (RBK cancel-a-card), his blood burned.
+        // Cancel immediately if top card matches discipline (LSJ 20100728;
+        // RBK cancel-a-card: cost still paid).
         if let Some(m) = ctx.actor {
             for r in self.printed_riders(m, Hook::HostPlaysCard, None) {
                 for e in r.effects {
@@ -2978,8 +2782,7 @@ impl Engine {
                 }
             }
         }
-        // Vicissitude Poisoning: the cards on the minion playing it count
-        // the plays requiring their Discipline, a canceled one too.
+        // Canceled plays still trigger host play counters.
         if let Some(m) = ctx.actor {
             let tags = played_disciplines(ctx.card, ctx.mode);
             let fired: Vec<(CardId, &'static cards::Rider)> = self
@@ -3004,9 +2807,8 @@ impl Engine {
                 }
             }
         }
-        // Phased Motion Detector: as a vampire of the acting side plays an
-        // action modifier (rules-digest D18), before any cancel (LSJ
-        // 20100728).
+        // Grants intercept as action modifier is played (rules-digest D18),
+        // before cancel (LSJ 20100728).
         if let Some((m, a)) = ctx.actor.zip(self.action.as_ref()) {
             let acting_side = self.state.minions[a.acting.index()].owner;
             let modifier = self.state.minions[m.index()].owner == acting_side
@@ -3037,10 +2839,8 @@ impl Engine {
                 a.intercept_given.push((bearer, 1));
             }
         }
-        // Veil of Darkness: a vampire's first card requiring a Discipline
-        // this turn, canceled unpaid before anyone could answer (LSJ
-        // 20100728, 20090213); not an ally playing as a vampire (LSJ
-        // 20050606).
+        // First discipline card by a vampire (not ally as vampire, LSJ
+        // 20050606) canceled unpaid before answers (LSJ 20090213, 20100728).
         if let Some(m) = ctx
             .actor
             .filter(|&m| self.state.minions[m.index()].is_vampire())
@@ -3072,8 +2872,8 @@ impl Engine {
                 }
             }
         }
-        // Two Wrongs: the next card that would change the bleed's target,
-        // canceled as it is played, its cost paid (RBK cancel-a-card).
+        // Next bleed redirect canceled as played, cost paid
+        // (RBK cancel-a-card).
         let redirects = cards::mode_redirects_bleed(ctx.card, ctx.mode);
         if let Some(a) = self
             .action
@@ -3084,9 +2884,8 @@ impl Engine {
             pending.canceled = true;
             pending.cost_paid = true;
         }
-        // Blood of Sandman [THA]: a reaction card its locked host plays,
-        // canceled as played, its cost paid (ANK 20260216); a card the
-        // acting minion plays is a modifier, not a reaction.
+        // Locked host's reaction canceled as played, cost paid (ANK 20260216);
+        // acting minion plays modifiers, not reactions.
         if ctx.actor.is_some_and(|m| {
             self.state.minions[m.index()].locked
                 && self.action.as_ref().is_none_or(|a| a.acting != m)
@@ -3100,9 +2899,7 @@ impl Engine {
             pending.canceled = true;
             pending.cost_paid = true;
         }
-        // Canceled as it is played, before anyone could answer (Andrew
-        // Stuart, Veil of Darkness, Two Wrongs): settled at once, nothing
-        // being played any more; an open stack's window goes on.
+        // Self-canceled plays settle immediately; open stack continues.
         if pending.canceled {
             self.settle_canceled(pending.ctx, pending.cost_paid);
             self.opening = None;
@@ -3118,8 +2915,8 @@ impl Engine {
         let flow = std::mem::replace(&mut self.flow, Flow::GameOver);
         match flow {
             Flow::AsPlayed { mut stack, resume } => {
-                // Dark Influences: a cancel of another Methuselah's minion
-                // card is canceled unpaid, the shield burned instead.
+                // Cancel of another seat's minion card is canceled unpaid,
+                // shield burned.
                 if let Some(shield) = self.cancel_shield(&stack, &pending.ctx) {
                     pending.canceled = true;
                     pending.cost_paid = false;
@@ -3137,9 +2934,6 @@ impl Engine {
         }
     }
 
-    /// The Dark Influences in play a cancel `ctx` of the stack's top card
-    /// runs into: the canceled card a minion card of another Methuselah
-    /// than the canceling one.
     fn cancel_shield(&self, stack: &[PendingPlay], ctx: &PlayCtx) -> Option<CardId> {
         let below = stack.last()?;
         let cancels = cards::lookup(ctx.card).is_some_and(|d| {
@@ -3162,20 +2956,18 @@ impl Engine {
             })
     }
 
-    /// The as-played window admits cancels, and wakes during an action
-    /// (rules-qa 2.4; the Wake mode lists CardAsPlayed among its windows).
+    /// As-played window admits cancels and action wakes (rules-qa 2.4).
     pub(crate) fn as_played_request(&self, stack: &[PendingPlay]) -> Option<DecisionRequest> {
         let top = stack.last().expect("as-played stack");
         let seat = top.window.current()?;
         let mut options = vec![Choice::Pass];
-        // A stored card's use is no card played: only its own text cancels
-        // it (LSJ 20010716, ANK 20221011).
+        // Stored-card use is not a play: only own text cancels (LSJ 20010716,
+        // ANK 20221011).
         if !self.used_store(top.ctx.from) {
             options.extend(self.play_options(seat, &[Window::CardAsPlayed], Some(&top.ctx)));
         }
-        // "The blocking minion's controller can burn 1 pool to cancel this
-        // card as it is played" (True Love's Face [OBF][PRE]): a last pool
-        // too, a cost (Default readings; rules-qa 101.3).
+        // Blocker's controller may burn pool to cancel, last pool too
+        // (rules-qa 101.3).
         if let Some(n) = cards::lookup(top.ctx.card).and_then(|d| {
             d.modes[top.ctx.mode as usize]
                 .effects
@@ -3195,8 +2987,6 @@ impl Engine {
                 options.push(Choice::PayToCancel);
             }
         }
-        // "The blocking minion can burn 1 blood or life to cancel this card
-        // as it is played" (Crocodile's Tongue): while it has them.
         if let Some(n) = cards::lookup(top.ctx.card).and_then(|d| {
             d.modes[top.ctx.mode as usize]
                 .effects
@@ -3217,8 +3007,6 @@ impl Engine {
                 }
             }
         }
-        // "Their controller can burn 2 pool to cancel this card as it is
-        // played" (Golconda: Inner Peace): the target vampire's controller.
         if let (Some(n), Target::Minion(t)) = (
             cards::lookup(top.ctx.card).and_then(|d| {
                 d.modes[top.ctx.mode as usize]
@@ -3237,9 +3025,6 @@ impl Engine {
                 options.push(Choice::PayToCancel);
             }
         }
-        // "Any Methuselah can cancel this card as it is played by burning 2
-        // pool (the cost of this card is not paid in that case)" (Personal
-        // Involvement).
         if let Some(n) = cards::lookup(top.ctx.card).and_then(|d| {
             d.modes[top.ctx.mode as usize]
                 .effects
@@ -3253,8 +3038,6 @@ impl Engine {
                 options.push(Choice::PayToCancel);
             }
         }
-        // "They can discard two combat cards to cancel this card as it is
-        // played" (Target Vitals): the opposing minion's controller.
         if let Some(n) = cards::lookup(top.ctx.card).and_then(|d| {
             d.modes[top.ctx.mode as usize]
                 .effects
@@ -3277,9 +3060,6 @@ impl Engine {
                 options.push(Choice::PayToCancel);
             }
         }
-        // Abilities cancelling a card as it is played (The Vozhd of
-        // Gravesend: a strike card of the minion opposing it); none for a
-        // stored card's use.
         let stored_use = self.used_store(top.ctx.from);
         options.extend(
             self.ability_options(seat, Window::CardAsPlayed)
@@ -3332,8 +3112,7 @@ impl Engine {
                     _ => true,
                 }),
         );
-        // A card an ability canceled is canceled: no cancel of it again
-        // (Santaleous, Khalu).
+        // Already canceled: cannot be canceled again.
         if top.canceled {
             let cancel = |m: &cards::ModeDef| {
                 m.effects
@@ -3359,9 +3138,6 @@ impl Engine {
         ))
     }
 
-    /// Is the card being played a frenzy card (a frenzy mode, Deep Song
-    /// [ANI], or the Frenzy label) on a vampire of `clan` that `seat`
-    /// controls, its target or its player (Meditative Grove)?
     fn played_frenzy_on(&self, seat: SeatId, clan: &str, ctx: &PlayCtx) -> bool {
         self.frenzy_on_all(ctx).into_iter().any(|m| {
             let v = &self.state.minions[m.index()];
@@ -3369,9 +3145,6 @@ impl Engine {
         })
     }
 
-    /// The pool a played card costs before reductions: its printed cost, X
-    /// chosen as played for an X cost (Secret Horde), Burden the Mind's
-    /// toll.
     pub(super) fn played_pool_cost(&self, ctx: &PlayCtx) -> i32 {
         let effects = cards::lookup(ctx.card).map_or(&[][..], |d| {
             d.modes
@@ -3387,8 +3160,7 @@ impl Engine {
         }
     }
 
-    /// Every minion the frenzy card being played is played on: the
-    /// minions it chose (Bloodlust; rules-qa 28.11), else `frenzy_on`'s.
+    /// Minions frenzy card is played on (picks if chosen: rules-qa 28.11).
     pub(super) fn frenzy_on_all(&self, p: &PlayCtx) -> Vec<MinionId> {
         if frenzy_on_picks(p.card, p.mode) {
             return p.picks.iter().flatten().copied().collect();
@@ -3398,7 +3170,6 @@ impl Engine {
             .collect()
     }
 
-    /// `m` cannot cancel frenzy cards this combat (Taming the Beast).
     pub(super) fn frenzy_cancel_barred(&self, m: MinionId) -> bool {
         self.combat.as_ref().is_some_and(|c| {
             c.side_of_minion(m)
@@ -3406,8 +3177,6 @@ impl Engine {
         })
     }
 
-    /// The minion a card with no target is aimed at: a combat card's
-    /// opposing combatant, a reaction's acting minion.
     pub(super) fn aimed_at(&self, card: u16, actor: Option<MinionId>) -> Option<MinionId> {
         let types = LIBRARY[card as usize].types;
         if let (Some(c), Some(m)) = (self.combat.as_ref(), actor) {
@@ -3423,10 +3192,8 @@ impl Engine {
             .map(|a| a.acting)
     }
 
-    /// The minion a frenzy card is played on: the one it targets, chooses
-    /// or affects (LSJ 20051113) — the opposing minion for a combat card
-    /// affecting it (Terror Frenzy; ANK 20220409), else its player's own.
-    /// None for a card that is no frenzy card.
+    /// Minion a frenzy card is played on (LSJ 20051113; ANK 20220409: opposing
+    /// combatant for opposing-affecting combat cards).
     pub(crate) fn frenzy_on(
         &self,
         card: u16,
@@ -3440,8 +3207,7 @@ impl Engine {
         if !frenzy {
             return None;
         }
-        // Brujah Frenzy: the acting Brujah, "frenzied whilst performing"
-        // its action (LSJ 20000814), not the minion it fights.
+        // Acting vampire is frenzied during action (LSJ 20000814), not target.
         if effects.contains(&Effect::FailsIntoCombatWithTarget) {
             return self.action.as_ref().map(|a| a.acting);
         }
@@ -3483,7 +3249,7 @@ impl Engine {
                     .last()
                     .and_then(|p| p.window.current())
                     .expect("as-played impulse holder");
-                // The play voids prior passes on the window it interrupts.
+                // Play voids prior passes on the interrupted window.
                 stack.last_mut().expect("as-played stack").window.play();
                 self.flow = Flow::AsPlayed { stack, resume };
                 self.announce_play(seat, *card, *mode, *actor, *target, Flow::GameOver);
@@ -3494,7 +3260,6 @@ impl Engine {
                 actor,
                 target,
             } => {
-                // Watenda: the card's cost as its player pays it, in blood.
                 if source
                     .mode(&self.state, *ability)
                     .effects
@@ -3510,8 +3275,6 @@ impl Engine {
                 let top = stack.last_mut().expect("as-played stack");
                 let seat = top.window.current().expect("as-played impulse holder");
                 top.window.play();
-                // "Cancel a card as it is played": the play below is
-                // canceled, settled as the window closes.
                 if let Some(refund) =
                     source
                         .mode(&self.state, *ability)
@@ -3527,7 +3290,6 @@ impl Engine {
                     let caller = political_caller(&top.ctx);
                     self.canceler_toll(seat, caller);
                 }
-                // Resilient Mind: its vampire immune to the card played.
                 if source
                     .mode(&self.state, *ability)
                     .effects
@@ -3541,8 +3303,6 @@ impl Engine {
                         self.state.immune_to.0.push((copy, h));
                     }
                 }
-                // "That Methuselah gains another master phase action"
-                // (Bleeding the Vine), as Wash's.
                 if source
                     .mode(&self.state, *ability)
                     .effects
@@ -3573,7 +3333,6 @@ impl Engine {
                     },
                 ) =>
             {
-                // Target Vitals: two combat cards of their choice discarded.
                 let top = stack.last_mut().expect("as-played stack");
                 let n = cards::lookup(top.ctx.card)
                     .and_then(|d| {
@@ -3589,7 +3348,7 @@ impl Engine {
                 let seat = top.window.current().expect("as-played impulse holder");
                 top.window.play();
                 top.canceled = true;
-                // Its cost still paid, a surcharge included (PIB 20121031).
+                // Cost still paid, surcharge included (PIB 20121031).
                 top.cost_paid = true;
                 self.interrupts.push(Interrupt::DiscardChosen {
                     seat,
@@ -3603,7 +3362,6 @@ impl Engine {
             }
             Choice::PayToCancel => {
                 let top = stack.last_mut().expect("as-played stack");
-                // Crocodile's Tongue: the blocking minion's blood or life.
                 let blocker = cards::lookup(top.ctx.card).and_then(|d| {
                     d.modes[top.ctx.mode as usize]
                         .effects
@@ -3648,7 +3406,6 @@ impl Engine {
                 let seat = top.window.current().expect("as-played impulse holder");
                 top.window.play();
                 top.canceled = true;
-                // Personal Involvement: its own cost not paid then.
                 if cards::lookup(top.ctx.card).is_some_and(|d| {
                     d.modes[top.ctx.mode as usize]
                         .effects
@@ -3662,8 +3419,7 @@ impl Engine {
                     copy: *top.ctx.copy,
                 });
                 self.caused(canceled, |e| e.pay_pool_for_ability(seat, n as i32));
-                // Its last pool, one Methuselah left: the game over, not
-                // resumed (Golconda's cancel has no action to end it).
+                // Game over on last pool: do not resume.
                 if self.state.living() <= 1 {
                     return;
                 }
@@ -3673,10 +3429,6 @@ impl Engine {
         }
     }
 
-    /// Is the card being played one of `labels` (a grapple, an aim) played
-    /// by the minion opposing `source`'s bearer in combat (Sword of the
-    /// Archangel, Joumlon's Axe), or the vampire whose ability it is
-    /// (Michaela)?
     fn played_labeled_by_opponent(
         &self,
         source: AbilitySource,
@@ -3697,9 +3449,8 @@ impl Engine {
             .is_some_and(|(cb, h)| cb.opponent_of(h).is_some_and(|o| ctx.actor == Some(o)))
     }
 
-    /// The card played (`ctx`) is played as a combat card (its mode's
-    /// windows all combat ones, rules-digest D18) by the minion opposing
-    /// `source`'s user (Asguresh).
+    /// Whether `ctx` plays a combat card (all combat windows, rules-digest
+    /// D18) by `source`'s opponent.
     fn played_combat_by_opponent(&self, source: AbilitySource, ctx: &PlayCtx) -> bool {
         let host = match source {
             AbilitySource::Card(c) => self.state.cards[c.index()].bearer(),
@@ -3717,8 +3468,6 @@ impl Engine {
                 .is_some_and(|(cb, h)| cb.opponent_of(h).is_some_and(|o| ctx.actor == Some(o)))
     }
 
-    /// The card played (`ctx`) is a strike card of the minion opposing
-    /// `source`'s host in its combat (The Vozhd of Gravesend).
     fn played_strike_by_opponent(&self, source: AbilitySource, ctx: &PlayCtx) -> bool {
         let host = match source {
             AbilitySource::Card(c) => self.state.cards[c.index()].bearer(),
@@ -3727,8 +3476,6 @@ impl Engine {
         host.is_some_and(|h| self.strike_card_against(h, ctx))
     }
 
-    /// `ctx` plays an aim, frenzy or grapple card for the minion opposing
-    /// `m` in combat (Bollix [pre]).
     pub(crate) fn aim_frenzy_grapple_against(&self, m: MinionId, ctx: &PlayCtx) -> bool {
         let Some(cb) = self.combat.as_ref() else {
             return false;
@@ -3749,12 +3496,8 @@ impl Engine {
                     .any(|l| labels.contains(l)))
     }
 
-    /// `ctx` plays, for `m`'s combat opponent, a card restricting `m`'s
-    /// strikes (Groundfighting): hand strikes only (Immortal Grapple), no
-    /// dodge or no combat ends (Sanguine Entrapment, rules-qa 77.9), no
-    /// equipment while `m` is armed (Drawing Out the Beast), or `m`'s strike
-    /// card it cancels barred (Shape Mastery); not range, undodgeable
-    /// strikes, strike counts, equipment or Disciplines (LSJ 20050221).
+    /// Whether `ctx` restricts `m`'s strikes (LSJ 20050221: excludes
+    /// range/undodgeable/counts/equipment/disciplines; rules-qa 77.9).
     pub(crate) fn restricts_strikes_of(&self, m: MinionId, ctx: &PlayCtx) -> bool {
         let Some(cb) = self.combat.as_ref() else {
             return false;
@@ -3765,8 +3508,7 @@ impl Engine {
         let armed = self
             .state
             .holds_a(m, cards::Holding::Label(crate::library::Label::Weapon));
-        // Shape Mastery canceling this minion's strike card, it barred for
-        // the action (LSJ 20050224-2).
+        // Canceling `m`'s strike card bars it for the action (LSJ 20050224-2).
         let below = match &self.flow {
             Flow::AsPlayed { stack, .. } if stack.last().is_some_and(|p| p.ctx == *ctx) => {
                 stack.len().checked_sub(2).map(|k| &stack[k].ctx)
@@ -3791,8 +3533,6 @@ impl Engine {
             })
     }
 
-    /// The card played (`ctx`) is a grapple card of the minion opposing `m`
-    /// in its combat.
     pub(crate) fn grapple_card_against(&self, m: MinionId, ctx: &PlayCtx) -> bool {
         let Some(cb) = self.combat.as_ref() else {
             return false;
@@ -3804,9 +3544,6 @@ impl Engine {
             && ctx.actor == Some(cb.sides[1 - i].minion)
     }
 
-    /// The card played (`ctx`) is a strike card (at strike declaration or
-    /// the maneuver, Slam) of the minion in combat with `m` (Anticipation
-    /// [AUS]).
     pub(crate) fn strike_card_against(&self, m: MinionId, ctx: &PlayCtx) -> bool {
         let Some(cb) = self.combat.as_ref() else {
             return false;
@@ -3817,9 +3554,8 @@ impl Engine {
         is_strike_mode(ctx.card, ctx.mode) && ctx.actor == Some(cb.sides[1 - i].minion)
     }
 
-    /// The top as-played window closed: resolve (or discard) that play, then
-    /// continue beneath it. A play canceled by the one just resolved is
-    /// settled immediately: nothing is "being played" any more.
+    /// Resolve or settle closed top of stack, then settle canceled plays
+    /// immediately beneath it.
     pub(crate) fn as_played_advance(&mut self, mut stack: Vec<PendingPlay>, resume: Box<Flow>) {
         let top = stack.pop().expect("as-played stack");
         debug_assert!(top.window.is_closed());
@@ -3837,13 +3573,10 @@ impl Engine {
             self.settle_canceled(p.ctx, p.cost_paid);
         }
         self.in_as_played = false;
-        // Resolution may have ousted the player (pool paid down to 0), in
-        // which case the flow already moved on and must not be resumed; a
-        // resolved action card has opened its action instead.
+        // Do not resume after oust or declared action.
         if self.ousted_during_play {
             self.ousted_during_play = false;
             self.state.pre_woken.clear();
-            // The stack dropped with the oust: its window closed.
             self.as_played_closed();
             return;
         }
@@ -3852,10 +3585,9 @@ impl Engine {
             return;
         }
         if stack.is_empty() {
-            // No action declared: a wake for it is gone.
+            // No action declared: drop pre-woken state.
             self.state.pre_woken.clear();
-            // A play that opened a new combat (Follow the Blood, Hidden
-            // Lurker, Fast Reaction) has already moved the flow to Combat.
+            // Do not overwrite Flow::Combat if play opened a new combat.
             if !(!had_combat && self.combat.is_some()) {
                 self.flow = *resume;
             }
@@ -3864,10 +3596,7 @@ impl Engine {
         }
     }
 
-    /// A card of the as-played stack about to resolve or settle, `stack`
-    /// the cards below it: in their window, its draws wait; the last
-    /// one's window closed, those held in it come before it resolves
-    /// (rules-qa 110.1).
+    /// Release held as-played draws once last window closes (rules-qa 110.1).
     fn as_played_resolving(&mut self, stack: &[PendingPlay]) {
         if stack.is_empty() {
             self.as_played_closed();
@@ -3876,8 +3605,6 @@ impl Engine {
         }
     }
 
-    /// The as-played windows closed: the replacements held in them drawn,
-    /// then the extra draws that wait on them offered.
     fn as_played_closed(&mut self) {
         self.in_as_played = false;
         self.release_held(Release::AsPlayedWindow);
@@ -3886,8 +3613,8 @@ impl Engine {
         }
     }
 
-    /// Lord Ephraim Wainwright: after an action card he plays, played or
-    /// canceled (ANK 20190104), a library copy may go to the ash heap.
+    /// Offer library copy mill after action card played or canceled
+    /// (ANK 20190104).
     pub(super) fn may_mill_copy(&mut self, ctx: &PlayCtx) {
         let Some(m) = ctx.actor else {
             return;
@@ -3910,13 +3637,8 @@ impl Engine {
         }
     }
 
-    /// A canceled card was still played (spec §1.8.3): to its owner's ash
-    /// heap and replaced (§1.9.3), not from a Fleshforge Chamber (rules-qa
-    /// 37.1); a stored card's use back to its store.
-    /// Costs are paid at resolution (§1.7.1): only a "still paid" cancel
-    /// (Meditative Grove) pays a non-action card's now, surcharges included
-    /// (ANK 20260216), the reductions announced with it taken (rules-qa
-    /// 101.1).
+    /// Settle canceled card (spec §1.8.3, §1.7.1, §1.9.3; ANK 20260216:
+    /// cost-paid pays surcharges; rules-qa 37.1, 101.1: reductions taken).
     fn settle_canceled(&mut self, ctx: PlayCtx, cost_paid: bool) {
         self.note_play(&ctx, true, true);
         if LIBRARY[ctx.card as usize].labels.contains(&Label::Gehenna) {
@@ -3933,15 +3655,12 @@ impl Engine {
         });
         if action_card {
             self.may_mill_copy(&ctx);
-            // Spirit Marionette [OBE]: the next action's card canceled, the
-            // minion still returns (RTR 20020501).
+            // Canceled next action still returns minion (RTR 20020501).
             self.next_action_ended();
         }
         if cost_paid && !action_card {
             let mut pool = cards::pool_cost(&self.state, ctx.seat, ctx.card, ctx.target);
-            // Less the playing minion's printed reductions, as at resolution
-            // (Roger de Camden, Ragnar Nordstrom) — not a card naming
-            // another's (Piper): those are the named card's.
+            // Printed reductions at resolution (not for cards naming another).
             let names =
                 cards::lookup(ctx.card).is_some_and(|d| names_another(&d.modes[ctx.mode as usize]));
             let mut blood_off = if names {
@@ -3949,7 +3668,8 @@ impl Engine {
             } else {
                 self.printed_off_play(&ctx, &mut pool)
             };
-            // Paid, so Nergal's reduction is spent (advanced rules §1.8.3).
+            // Cost paid, so once-off blood discount spends
+            // (advanced rules §1.8.3).
             if !names {
                 let blood =
                     cards::blood_cost(&self.state, ctx.card, ctx.x).saturating_sub(blood_off);
@@ -3971,8 +3691,6 @@ impl Engine {
                 e.pay_play_conviction(&ctx);
             });
         }
-        // "Remove this card from the game, even if … canceled"
-        // (Reinforcements).
         if self.used_store(ctx.from) {
             self.back_to_store(&ctx);
         } else if self.played_from_removing_store(ctx.from) {
@@ -3997,8 +3715,6 @@ impl Engine {
             self.offer_extra_draws(ctx.seat, extra, held_before, taken);
         }
         self.others_master_draws(&ctx);
-        // Victor Donaldson: his Methuselah's canceled card back to the
-        // library, if they will — once it is replaced.
         let pc = crate::state::PrintedCtx {
             card: Some((ctx.card, ctx.mode)),
             ..Default::default()
@@ -4016,9 +3732,8 @@ impl Engine {
         }
     }
 
-    /// An aim card its bearer just used, resolved or canceled, now in the
-    /// ash heap: its player may move it onto the Light Intensifying Goggles
-    /// it bears, asked each time (owner, 2026-10-18; rules-qa 80.42).
+    /// Offer moving used aim card to storage on bearer (owner, 2026-10-18;
+    /// rules-qa 80.42).
     pub(super) fn offer_aim_store(&mut self, ctx: &PlayCtx) {
         let Some(m) = ctx.actor else {
             return;
@@ -4044,9 +3759,7 @@ impl Engine {
         }
     }
 
-    /// The owner of a card played by `seat` from `from` (The Erciyes
-    /// Fragments: the prey's card stays its owner's — its removal and its
-    /// return to hand, rules-qa 60.19; Vestgeir's from another's ash heap).
+    /// Owner of card played from `from` (rules-qa 60.19: prey's stays theirs).
     pub(crate) fn played_card_owner(&self, seat: SeatId, from: Option<CardId>) -> SeatId {
         if let Some(o) =
             from.and_then(|f| crate::state::others_ash(f).or_else(|| crate::state::mirrored_ash(f)))
@@ -4058,9 +3771,8 @@ impl Engine {
             .unwrap_or(seat)
     }
 
-    /// Sacrificial Lamb's burn of `victim`, its controller asked: its
-    /// equipment to `taker`, then its blood; not burned (Byzar,
-    /// Charigger): no equipment, no blood (LSJ 20100423).
+    /// Burn `victim`, transferring equipment then blood unless replaced
+    /// (LSJ 20100423).
     pub(crate) fn sacrifice(&mut self, seat: SeatId, taker: MinionId, victim: MinionId) {
         if !self.burn_replaced(victim, true) {
             self.interrupts.push(Interrupt::DiablerieEquipment {
@@ -4072,11 +3784,7 @@ impl Engine {
         }
     }
 
-    /// Was a card played from a store whose cards are removed instead of
-    /// burned (The Erciyes Fragments; another's ash heap: Vestgeir)?
     pub(crate) fn played_from_removing_store(&self, from: Option<CardId>) -> bool {
-        // Spiritual Guidance: "if that card would be burned, instead remove
-        // it from the game".
         if from == Some(crate::state::ASH_PLAY) || from.and_then(crate::state::others_ash).is_some()
         {
             return true;
@@ -4091,8 +3799,6 @@ impl Engine {
             })
     }
 
-    /// Can Nergal take his once-each-turn blood off `ctx`'s card: his to
-    /// play, costing blood, unspent this turn, not yet chosen?
     pub(crate) fn once_off_available(&self, ctx: &PlayCtx) -> bool {
         let st = &self.state;
         let Some(m) = ctx.actor else {
@@ -4109,9 +3815,8 @@ impl Engine {
             && st.printed_mod(m, cards::Stat::BloodCostOffOncePerTurn, pctx) > 0
     }
 
-    /// Nergal's blood off, if chosen for `ctx`'s card, off a cost of
-    /// `blood`: spent only as the cost is paid (LSJ 20091021-2: not by a
-    /// card canceled unpaid nor an action left unpayable).
+    /// Once-off blood discount if chosen; spent only when paid (LSJ
+    /// 20091021-2: not if canceled unpaid or unpayable).
     pub(crate) fn once_off_amount(&self, ctx: &PlayCtx, blood: u8) -> u8 {
         match (ctx.once_off, ctx.actor) {
             (true, Some(m))
@@ -4127,7 +3832,6 @@ impl Engine {
         }
     }
 
-    /// Nergal's blood off taken: spent for the turn.
     pub(crate) fn spend_once_cost_off(&mut self, ctx: &PlayCtx, taken: u8) {
         if let (true, Some(m)) = (taken > 0, ctx.actor) {
             self.state
@@ -4136,12 +3840,8 @@ impl Engine {
         }
     }
 
-    /// The reductions announced with `ctx`'s card, one naming no other
-    /// (Piper's are the named card's), taken as its cost is paid (`pool`,
-    /// `blood_off`): at resolution, or for a card canceled with its cost
-    /// still paid (`canceled`; rules-qa 101.1), then without the lock-type
-    /// locations, never locked by a canceled card (`Taken::Lock`: The Shard,
-    /// Sunset Strip; ANK 20230620).
+    /// Apply announced reductions at payment (ANK 20230620: lock sources
+    /// never lock on canceled card; rules-qa 101.1).
     pub(super) fn take_announced(
         &mut self,
         ctx: &PlayCtx,
@@ -4167,8 +3867,6 @@ impl Engine {
                 }
             }
         }
-        // The Shard and Sunset Strip locked, Focus the Blood burned; no
-        // counters pay a card that is no action.
         let (either, blood, _) = self.take_discounts(&ctx);
         if *pool > 0 {
             *pool = (*pool - either as i32).max(0);
@@ -4176,7 +3874,6 @@ impl Engine {
             *blood_off += either;
         }
         *blood_off += blood;
-        // A vampire's blood paying 1 of it (Regina Blake).
         if let Some(r) = ctx.blood_payer {
             let before = cards::blood_cost(&self.state, ctx.card, ctx.x).saturating_sub(*blood_off);
             let mut blood = before;
@@ -4185,21 +3882,18 @@ impl Engine {
                 *blood_off += before - blood;
             }
         }
-        // Baldesar: 1 off, if still ready.
         let mut blood = cards::blood_cost(&self.state, ctx.card, ctx.x).saturating_sub(*blood_off);
         let before = blood;
         if self.reducer_off(&ctx, pool, &mut blood) {
             *blood_off += before - blood;
             self.spend_reducer(&ctx);
         }
-        // Synesios: 1 pool burned for a master phase action, but with a card
-        // canceled (rules-qa Batch 127).
+        // 1 pool for next MPA, except on a canceled card (rules-qa Batch 127).
         if let (Some(_), false) = (ctx.action_buyer, canceled) {
             let seat = &mut self.state.seats[ctx.seat.index()];
             seat.lose_pool(1);
             seat.mpa_next += 1;
         }
-        // Jack: locked for 1 pool off, if still unlocked.
         if let Some(j) = ctx.locker {
             let v = &self.state.minions[j.index()];
             if v.in_play && !v.locked {
@@ -4207,7 +3901,6 @@ impl Engine {
                 *pool = (*pool - 1).max(0);
             }
         }
-        // Zelios: locked, the pool left paid in his blood, if he still can.
         if let Some(z) = ctx.blood_locker {
             let v = &self.state.minions[z.index()];
             if *pool > 0 && v.ready() && !v.locked && v.blood as i32 >= *pool {
@@ -4218,9 +3911,8 @@ impl Engine {
         }
     }
 
-    /// The playing minion's printed reductions on `ctx`'s card: taken off
-    /// `pool` — "blood or pool" off the pool while some is left —, the
-    /// blood they take off returned.
+    /// Printed cost reductions on `ctx` (`either` cuts pool first, returns
+    /// blood off).
     pub(super) fn printed_off_play(&self, ctx: &PlayCtx, pool: &mut i32) -> u8 {
         let on = self
             .state
@@ -4241,9 +3933,6 @@ impl Engine {
         }
     }
 
-    /// The playing minion's printed surcharge on `ctx`'s card ("cards that
-    /// require Sanguinus cost Tom an additional blood"), not on a card
-    /// naming another's.
     fn printed_extra(&self, ctx: &PlayCtx) -> u8 {
         match ctx.actor {
             Some(m)
@@ -4258,8 +3947,7 @@ impl Engine {
         }
     }
 
-    /// "[n CONVICTION]" as a card's cost is paid: n of the playing imbued's
-    /// convictions burned, its player choosing which (rules-qa 87.10).
+    /// Burn `n` convictions chosen by player (rules-qa 87.10).
     pub(super) fn pay_play_conviction(&mut self, ctx: &PlayCtx) {
         let n = cards::conviction_cost(ctx.card, ctx.mode, ctx.x);
         if let (true, Some(m)) = (n > 0, ctx.actor) {
@@ -4272,8 +3960,6 @@ impl Engine {
         }
     }
 
-    /// The blood `ctx`'s card costs its minion as it is paid, less
-    /// `blood_off`, the frenzy toll apart.
     fn play_blood_due(&self, ctx: &PlayCtx, m: MinionId, blood_off: u8) -> u8 {
         let late = self.maneuver_strike_toll(ctx);
         let blood = (cards::blood_cost(&self.state, ctx.card, ctx.x)
@@ -4288,8 +3974,6 @@ impl Engine {
         self.blood_if_any(m, ctx.card, ctx.mode, blood)
     }
 
-    /// The toll on a frenzy card played on minions printing one (Lord Aaron
-    /// Wesley Wilkshire: "+1 blood or pool").
     pub(crate) fn frenzy_toll(&self, ctx: &PlayCtx) -> u8 {
         let stat = cards::Stat::FrenzyPlayedOnToll;
         if !self.state.printed_in_play(stat) {
@@ -4301,9 +3985,8 @@ impl Engine {
             .sum()
     }
 
-    /// The frenzy toll is paid in pool: its player chose so (LSJ
-    /// 20060831), or no minion's blood can pay it beside `blood` (a
-    /// master, an ally).
+    /// Whether frenzy toll is paid in pool: chosen (LSJ 20060831) or minion
+    /// cannot pay blood.
     fn toll_in_pool(&self, ctx: &PlayCtx, blood: u8) -> bool {
         let toll = self.frenzy_toll(ctx);
         ctx.toll_in_pool
@@ -4316,7 +3999,6 @@ impl Engine {
             })
     }
 
-    /// The frenzy toll as `ctx`'s card is paid: `(pool, blood)`.
     pub(super) fn frenzy_toll_due(&self, ctx: &PlayCtx, blood_off: u8) -> (i32, u8) {
         let toll = self.frenzy_toll(ctx);
         let blood = ctx
@@ -4329,8 +4011,6 @@ impl Engine {
         }
     }
 
-    /// May `ctx`'s player choose to pay its frenzy toll in pool rather
-    /// than blood: both payable.
     fn toll_choice(&self, ctx: &PlayCtx) -> bool {
         if ctx.toll_in_pool || self.frenzy_toll(ctx) == 0 {
             return false;
@@ -4348,16 +4028,14 @@ impl Engine {
             )
     }
 
-    /// Pay the blood (or, for an ally playing as a vampire, life) a card
-    /// costs its player, surcharges included, less `blood_off`: true if
-    /// that burned the ally paying it.
+    /// Pay blood (or life for ally as vampire); true if ally burned.
     pub(super) fn pay_play_blood(&mut self, ctx: &PlayCtx, blood_off: u8) -> bool {
         let Some(m) = ctx.actor else {
             return false;
         };
         let blood = self.play_blood_due(ctx, m, blood_off) + self.frenzy_toll_due(ctx, blood_off).1;
         if self.reaction_surcharge(ctx.card, ctx.mode) > 0 {
-            // "The next reaction card": this one takes it.
+            // Consumed by this next reaction card.
             self.action.as_mut().expect("action").reaction_surcharge = 0;
         }
         let before = self.state.minions[m.index()].blood;
@@ -4373,8 +4051,7 @@ impl Engine {
                 .as_ref()
                 .is_some_and(|c| c.side_of_minion(m).is_some());
             self.lifeless(m);
-            // A combatant gone, the combat ends: no strike resolves (ANK
-            // 20180928-1).
+            // Combat ends immediately if a combatant burns (ANK 20180928-1).
             if combatant && self.combat.is_some() {
                 self.end_combat_now();
             }
@@ -4383,9 +4060,6 @@ impl Engine {
         false
     }
 
-    /// The card in its as-played window, if one is (the top of the stack):
-    /// what an ability's "played card" predicates read (Diana Iadanza's
-    /// "cancel a reaction card as it is played").
     pub(crate) fn as_played_top(&self) -> Option<&PlayCtx> {
         match &self.flow {
             Flow::AsPlayed { stack, .. } => stack.last().map(|p| &p.ctx),

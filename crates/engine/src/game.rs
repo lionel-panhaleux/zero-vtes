@@ -39,34 +39,30 @@ pub enum Contest {
     Library(CardId),
 }
 
-/// A mandatory unlock-phase effect the active Methuselah has yet to
-/// settle, in the order they choose (rules-qa 6.1, 7.8).
+/// Mandatory unlock-phase effect the active seat must settle in chosen
+/// order (rules-qa 6.1, 7.8).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Pending {
-    /// A card in play's "during their unlock phase" rider.
     Rider(CardId),
-    /// A vampire's printed one ("if Aemilius is ready during your unlock
-    /// phase", Gnaeus Aemilius Augustinus).
+    /// Printed vampire unlock-phase rider.
     Printed(crate::ids::MinionId),
-    /// Contest upkeep: pay or yield.
     Contest(Contest),
 }
 
-/// A standing replacement of a minion's burn (`Engine::burn_replacements`).
+/// Standing replacement of a minion's burn (`Engine::burn_replacements`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BurnReplacement {
-    /// The burning minion's own (Byzar).
+    /// Burning minion's own printed replacement.
     Own,
-    /// The Book of Going Forth by Night stealing an ally.
+    /// Card in play stealing an ally instead of burning.
     Book(CardId),
-    /// Charigger, The Axe removing a minion of its controller's prey.
+    /// Card in play removing a prey's minion instead of burning.
     Remover(CardId),
-    /// The Name Forgotten removing its vampire and every other of its name.
+    /// Card in play removing its vampire and same-named copies.
     Forgotten(CardId),
 }
 
 impl BurnReplacement {
-    /// Its option for `minion`'s burn.
     pub(crate) fn choice(self, minion: crate::ids::MinionId) -> crate::decision::Choice {
         match self {
             Self::Own => crate::decision::Choice::ResolvePrinted { minion },
@@ -79,131 +75,107 @@ impl BurnReplacement {
 
 #[derive(Clone, Debug)]
 pub(crate) enum Flow {
-    /// Master phase: an offer window for the active seat's master phase
-    /// actions (rulebook "Master Phase").
     MasterPhase,
-    /// Numeric terms of a play, chosen as it is announced (rules-qa 3.5).
+    /// Numeric terms of a play, chosen as announced (rules-qa 3.5).
     PlayTerms {
         ctx: PlayCtx,
         resume: Box<Flow>,
     },
-    /// The cost reductions announced with a card (The Line, The Shard,
-    /// Ravnos Carnival, Ravnos Cache): the sources picked one at a time,
-    /// a counter source's number next (`pending`).
+    /// Cost reductions announced with a card (`pending`: counter source
+    /// awaiting its count).
     CostTerms {
         ctx: PlayCtx,
         resume: Box<Flow>,
         pending: Option<crate::state::CardId>,
-        /// What follows the reductions.
         then: crate::plays::CostThen,
     },
-    /// As-played windows of pending plays, innermost last; `resume` is the
-    /// flow to return to once the stack empties.
+    /// As-played windows of pending plays, innermost last; resumes `resume`
+    /// once empty.
     AsPlayed {
         stack: Vec<PendingPlay>,
         resume: Box<Flow>,
     },
-    /// Terms of an in-play ability being used (the master cards Tension in
-    /// the Ranks' burn discards), chosen one at a time; then the ability
-    /// resolves and `resume` goes on.
+    /// In-play ability terms chosen one at a time before resolving.
     AbilityTerms {
         source: crate::cards::AbilitySource,
         ability: u8,
-        /// The target chosen with the use (Alicia Cortez).
         target: crate::cards::Target,
-        /// The seat that chose to use it.
         seat: SeatId,
-        /// The minion using it, if any (Alamut's vampire).
+        /// Minion using the ability, if any.
         user: Option<MinionId>,
         picked: Vec<u8>,
-        /// The ash heap picked from, its card next
-        /// (`Terms::RemoveFromAnyAsh`).
+        /// Ash heap picked for `Terms::RemoveFromAnyAsh`.
         heap: Option<SeatId>,
         resume: Box<Flow>,
     },
-    /// The impulse rotation closing one of the active Methuselah's phases
-    /// (rules-qa 7.9): `resume` is the phase it returns to, or ends.
+    /// Impulse rotation closing an active phase (rules-qa 7.9); returns to
+    /// `resume`.
     PhaseRotation {
         resume: Box<Flow>,
         window: OrderedWindow,
     },
-    /// A mandatory rider resolving with choices (Smiling Jack): `left`
-    /// units still to pay by the active Methuselah, then `resume`.
+    /// Mandatory rider choices: `left` units for active seat, then `resume`.
     RiderTerms {
         card: CardId,
         left: u8,
         resume: Box<Flow>,
     },
-    /// In-play abilities usable during any Methuselah's unlock phase.
     Abilities {
         window: OrderedWindow,
-        /// Mandatory unlock-phase effects the active seat has yet to settle.
         pending: Vec<Pending>,
-        /// The Edge's pool was gained this phase (once: the Edge stays).
+        /// Edge pool gained this phase (Edge stays).
         edge_taken: bool,
     },
-    /// Minion phase: offer actions for the active seat's ready minions.
     MinionPhase,
-    /// Another Methuselah's vampire acts in the active one's minion phase
-    /// (Enkil Cog, rules-qa 49.6): `seat` picks `minion`'s action or passes.
+    /// Another seat's vampire acts in active seat's minion phase (rules-qa
+    /// 49.6).
     CogAction {
         seat: SeatId,
         minion: MinionId,
     },
-    /// An equip action from another minion being announced: the
-    /// equipment `minion` takes from `giver`, picked one at a time.
+    /// Equip-from-minion terms: equipment `minion` takes from `giver`.
     ActionTerms {
         minion: MinionId,
         giver: MinionId,
         picked: Vec<CardId>,
     },
-    /// A successful action's library search (Magic of the Smith): the
-    /// equipment `minion` equips with, chosen at resolution (spec §1.14.1).
+    /// Successful action's library search at resolution (spec §1.14.1).
     LibrarySearch {
         minion: MinionId,
-        /// Filters an equipment found must match (Dark Web Procurer).
+        /// Filters found equipment must match.
         equip: &'static [crate::cards::CardFilter],
-        /// A card of this kind moved to hand (Sakhar), not equipped, and
-        /// whether it is revealed to all (the card says so).
+        /// Move matching card to hand (`bool`: reveal to all) instead of equip.
         to_hand: Option<(crate::cards::CardFilter, bool)>,
-        /// Equipped at no cost (Lambach).
         free: bool,
-        /// A master archetype put on `minion` (Guide and Mentor).
+        /// Place master archetype on `minion`.
         archetype: bool,
-        /// The hand searched too, an equipment from it offered as
-        /// `EmployFromHand` (Moise Kasavubu).
+        /// Also search hand, offering equipment via `EmployFromHand`.
         hand: bool,
-        /// A card of these put in play, paid (Bindusara); empty otherwise.
+        /// Put matching card in play (paid); empty otherwise.
         in_play: &'static [crate::cards::CardFilter],
     },
-    /// The cards an exchange action names as it is announced (Lenelle):
-    /// the ash card, then the hand card.
+    /// Exchange action terms: ash card first, then hand card.
     Exchange {
         ash: Option<u16>,
     },
-    /// An action is under way (`Engine::action`).
     Action,
-    /// A combat is under way inside the action (`Engine::combat`).
     Combat,
-    /// A blocked leave-torpor: the blocking vampire may diablerise the
-    /// acting vampire (rulebook "Leave Torpor").
+    /// Blocked leave-torpor: blocker may diablerise actor (rulebook "Leave
+    /// Torpor").
     TorporBlock,
-    /// Rescue resolved unblocked: split the 2-blood cost (paid at resolution).
+    /// Unblocked rescue: split 2-blood cost at resolution.
     RescueCost,
-    /// A referendum is under way (`Engine::referendum`): the blood hunt
-    /// after a diablerie, or a political action's (inside the action).
+    /// Referendum under way (`Engine::referendum`: blood hunt or political).
     Referendum,
     Influence {
         left: u8,
     },
-    /// Discard phase: an offer window for the discard phase action.
     Discard,
     GameOver,
 }
 
 impl Flow {
-    /// The flow a terms window or a phase's rotation resumes: the phase
-    /// under way.
+    /// Inner phase/flow behind any open terms or rotation frames.
     pub(crate) fn resumed(&self) -> &Flow {
         match self {
             Flow::PlayTerms { resume, .. }
@@ -245,104 +217,69 @@ pub struct Engine {
     /// ends at the turn boundary once `state.turn` reaches it.
     pub time_limit: u32,
     pub(crate) flow: Flow,
-    /// The action under way, if any (`Flow::Action` and its sub-windows).
     pub(crate) action: Option<ActionCtx>,
-    /// The combat under way inside the action, if any (`Flow::Combat`).
     pub(crate) combat: Option<CombatCtx>,
-    /// The referendum under way, if any (`Flow::Referendum`).
     pub(crate) referendum: Option<ReferendumCtx>,
-    /// Set when a play's resolution ousted its player: the as-played stack
-    /// must not resume the ousted seat's phase.
+    /// Play resolution ousted its seat; do not resume its phase.
     pub(crate) ousted_during_play: bool,
-    /// A play resolving in another card's as-played window: its
-    /// replacement (`replace`) and extra draws (`offer_extra_draw`) wait
-    /// for that window to close. Set only while `as_played_advance`
-    /// resolves it: a window card's replacement made later, by an
-    /// interrupt, would not wait, nor one of a card canceled as it is
-    /// played into the window (`open_as_played`: Andrew Stuart's reveal);
-    /// no wake or cancel in the pool reaches either.
+    /// Set while `as_played_advance` resolves a nested play so replacements
+    /// and extra draws defer until the window closes (excludes interrupts
+    /// and plays canceled as announced).
     pub(crate) in_as_played: bool,
-    /// The extra draws `offer_extra_draw` held in an as-played window:
-    /// (seat, source, a replacement's, group), offered as it closes.
+    /// Extra draws held until an as-played window closes.
     pub(crate) window_draws: Vec<(SeatId, crate::draws::DrawSource, bool, u32)>,
-    /// The Methuselahs whose minions an action card's effects burn as it
-    /// resolves, its context out of `action` meanwhile: folded into the
-    /// action's `burned_owners` (Smash and Grab [ani] for Predator's
-    /// Transformation [ABO] and the Trophies; ANK 20220507), with the
-    /// titles of the vampires burned (Monty Coven).
+    /// Minion burns from resolving action card effects, folded into
+    /// `ActionCtx::burned_owners` (ANK 20220507).
     pub(crate) card_burns: Option<Vec<(SeatId, crate::crypt::Title, Option<u8>)>>,
-    /// The card entering play now contests nothing (Horrid Reality's
-    /// weapon; `enter_library_contest`).
+    /// Next card entering play skips library contests.
     pub(crate) uncontested_entry: bool,
-    /// A play being opened, before its as-played window: in flight for the
-    /// copy census, a play canceled as it is announced (Andrew Stuart, Two
-    /// Wrongs) included.
+    /// Play being opened before as-played window (keeps canceled plays in
+    /// copy census).
     pub(crate) opening: Option<crate::cards::PlayCtx>,
-    /// Choices about cards drawn, moved or stored, served in order before
-    /// any other decision (`draws`).
+    /// Interrupt choices served in order before any other decision (`draws`).
     pub(crate) interrupts: Vec<Interrupt>,
-    /// Methuselahs about to be ousted while someone may save them with a
-    /// Life Boon (`ousting`): the oust waits on that decision.
+    /// Pending ousts waiting on `Window::Ousting` plays (`ousting`).
     pub(crate) ousting: Option<crate::ousting::Ousting>,
-    /// Pool burns waiting on the order the acting Methuselah sets
-    /// (`Interrupt::BurnOrder`).
+    /// Pool burns waiting on acting seat's order (`Interrupt::BurnOrder`).
     pub(crate) burn_order: Option<crate::ousting::BurnOrder>,
-    /// An event losing several minions is under way
-    /// (`Engine::lost_together`): its pool burns wait for its end.
+    /// Set during `lost_together` so pool burns wait until the event ends.
     pub(crate) burns_collected: bool,
-    /// Baltimore Purge's vampires chosen so far (`Interrupt::PurgePick`),
-    /// sent to torpor together once every pick is made.
+    /// Minions picked so far for `Interrupt::PurgePick`, torpored together.
     pub(crate) purge_picks: Vec<MinionId>,
-    /// Game of Malkav's secret picks so far, revealed together
-    /// (`Interrupt::SecretNumber`): outside the state, so no view shows
-    /// them.
+    /// Secret picks for `Interrupt::SecretNumber`, hidden from views.
     pub(crate) secret_numbers: Vec<(SeatId, u8)>,
-    /// Malkavian Prank's guesses: the Methuselah guessed and the number
-    /// (`Interrupt::GuessNumber`).
+    /// Guesses for `Interrupt::GuessNumber`: `(target_seat, number)`.
     pub(crate) guesses: Vec<(SeatId, u8)>,
-    /// How the most recent action ended (tests).
+    /// Most recent action outcome (tests).
     pub last_outcome: Option<crate::actions::Outcome>,
-    /// What happened, in order, for a narrator (`notes::Note`): `None`,
-    /// the default, keeps nothing; the taker drains it (`take_notes`).
+    /// Ordered narrator log (`take_notes` drains it; `None` by default).
     pub notes: Option<Vec<crate::notes::Note>>,
-    /// Closed combat summaries when enabled (`Some(Vec::new())`), outside
-    /// `GameState` so state hashes stay unchanged.
+    /// Closed combat summaries outside `GameState` so state hashes stay
+    /// unchanged.
     pub combat_outcomes: Option<Vec<crate::combat::CombatOutcome>>,
-    /// The last table noted (`notes::Ledger`).
     pub(crate) noted: Option<Box<crate::notes::Ledger>>,
-    /// What the table's changes are noted as made by (`caused`).
     pub(crate) cause: Option<crate::notes::Cause>,
-    /// The interrupts queued under a cause, with it (`notes`).
+    /// Interrupts tagged with the cause under which they were queued.
     pub(crate) interrupt_causes: Vec<(Interrupt, Option<crate::notes::Cause>)>,
-    /// Each block attempt failed short of the stealth, its blocker's
-    /// decline (rules-qa 82.1): the seats an engine before it asked again
-    /// (`Reasked`), for a record reader. `None`, the default, keeps
-    /// nothing.
+    /// Failed short block attempts recorded for pre-rules-qa 82.1 record
+    /// readers (`None` by default).
     pub short_declines: Option<Vec<Vec<Reasked>>>,
-    /// Each window `run` elided at a lone Pass, its seat and window, for a
-    /// record reader: an engine offering that seat more there asked it (a
-    /// second Wall of Filth before rules-qa 99.1). `None`, the default,
-    /// keeps nothing.
+    /// Lone-Pass windows elided by `run`, for pre-rules-qa 99.1 record
+    /// readers (`None` by default).
     pub elided_passes: Option<Vec<(SeatId, WindowLabel)>>,
-    /// A pair's strikes note waiting for the strike a first strike held
-    /// back (`CombatCtx::held_strike`): one note a pair.
+    /// Strikes note held until a first strike's opponent strike resolves.
     pub(crate) held_note: Option<crate::combat::CombatNote>,
-    /// Where `held_note` goes among the notes (`insert_note`).
+    /// Insertion index and drain count for `held_note`.
     pub(crate) held_at: Option<(usize, u64)>,
-    /// How many times the notes were drained (`take_notes`).
     pub(crate) notes_drained: u64,
     /// Per-(seat, zone) keyed ChaCha8 sub-streams (or legacy SplitMix64 for
     /// pre-2.42 records).
     pub(crate) rng: GameRng,
-    /// The last [`HISTORY`] public choices, oldest first (observations'
-    /// memory, `zvtes_env::obs::Version::V2`).
+    /// Last `HISTORY` public choices, oldest first (obs V2).
     pub history: std::collections::VecDeque<Event>,
-    /// The last [`REVEALS`] cards revealed to all, oldest first, each with
-    /// the game turn it was revealed on (observations' memory,
-    /// `zvtes_env::obs::Version::V4`): kept whether or not `notes` are.
+    /// Last `REVEALS` public reveals with game turn, oldest first (obs V4).
     pub reveals: std::collections::VecDeque<(u32, Reveal)>,
-    /// Each seat's public play over the whole game, counted (`profile`,
-    /// the observations' seats' context).
+    /// Per-seat public play counts (`profile`).
     pub profiles: Vec<crate::profile::Profile>,
     #[cfg(feature = "snapshot")]
     pub(crate) capture_checkpoints: bool,
@@ -350,15 +287,12 @@ pub struct Engine {
     pub(crate) pending_checkpoints: Vec<crate::snapshot::TurnSnapshot>,
 }
 
-/// How many public choices [`Engine::history`] keeps.
 pub const HISTORY: usize = 32;
 
-/// How many reveals [`Engine::reveals`] keeps.
 pub const REVEALS: usize = 8;
 
-/// A public choice: who made it, on which game turn, and the card a hand
-/// index named (`Play`, `Discard`, `BurnForVote`: the index is dead once
-/// the card has left the hand).
+/// Public choice with turn and resolved card id (hand indices are dead once
+/// the card leaves hand).
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[cfg_attr(feature = "snapshot", derive(serde::Serialize, serde::Deserialize))]
 pub struct Event {
@@ -368,9 +302,8 @@ pub struct Event {
     pub card: Option<u16>,
 }
 
-/// Whether every seat sees `c` made, and all it names (plays, actions,
-/// blocks, strikes, votes, targets, discards). Never a search, a draw, a
-/// hidden zone, nor a Pass (the most frequent choice, it says little).
+/// True if every seat sees `c` and its parameters (excludes searches,
+/// draws, hidden zones, and `Pass`).
 pub fn public_choice(c: &Choice) -> bool {
     use Choice::*;
     matches!(
@@ -444,9 +377,7 @@ pub struct Reveal {
     pub crypt: bool,
 }
 
-/// Cards of `seat`'s looked at by another (SchreckNET, Vaticination): as
-/// they stood (LIBRARY indices, CRYPT ones from a crypt), for the viewer
-/// alone; a hand's look ends with the action (`GameState::peeks`).
+/// Cards looked at (for `viewer` only; hand peeks end with the action).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Look {
     pub viewer: SeatId,
@@ -455,35 +386,29 @@ pub struct Look {
     pub zone: LookedZone,
 }
 
-/// Where a `Look`'s cards are: the hand, or the top of a library (Anna
-/// "Dictatrix11" Suljic, Patterns in the Chaos) or of a crypt (Sabbat
-/// Inquisitor), top first.
+/// Zone of a `Look` (library/crypt ordered top first).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LookedZone {
     Hand,
     Library,
     Crypt,
-    /// A card of an uncontrolled region (Harrod): a crypt card, else a
-    /// banished created vampire's own library card.
+    /// Uncontrolled slot card (crypt, or banished created vampire's own).
     Uncontrolled {
         crypt: bool,
     },
 }
 
-/// A seat an engine before rules-qa 82.1 asked again after a block attempt
-/// failed short of the stealth, as it reopened the block window at the
-/// acting Methuselah (`Engine::short_declines`).
+/// Seat reasked by a pre-rules-qa 82.1 engine after a failed short block
+/// attempt (`Engine::short_declines`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Reasked {
     pub seat: SeatId,
-    /// Offered only attempts that cannot reach the stealth: not asked
-    /// before rules-qa 73.8 either.
+    /// Only futile attempts offered (not asked before rules-qa 73.8).
     pub futile: bool,
 }
 
-/// A play finished, for a narrator: resolved (its mode's effects; an
-/// action card's end is its action's), or canceled (spec §1.8.3: still
-/// played, to the ash heap).
+/// Finished play for narrator (canceled plays still enter ash heap, spec
+/// §1.8.3).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PlayNote {
     pub seat: SeatId,
@@ -493,18 +418,14 @@ pub struct PlayNote {
     pub actor: Option<crate::ids::MinionId>,
     pub target: crate::cards::Target,
     pub canceled: bool,
-    /// Its effects not applied (canceled, its payer burned paying).
     pub no_effect: bool,
-    /// The combat's range as it resolves, before its effects: a maneuver
-    /// moves away from it (noted now, the combat perhaps over before the
-    /// narrator reads it).
+    /// Range before effects resolve (maneuvers may alter/end combat).
     pub range: Option<crate::combat::Range>,
 }
 
 impl Engine {
-    /// Ananasi Vampirephile: its "once each turn" play as a vampire spent
-    /// once the play resolved, its Raven Spy met by the same use (LSJ
-    /// 20080205-2), or as it is canceled.
+    /// Spend "once each turn" play-as-vampire grant on resolution or
+    /// cancellation (LSJ 20080205-2).
     pub(crate) fn spend_turn_grant(&mut self, ctx: &crate::cards::PlayCtx) {
         if let Some(m) = ctx.actor {
             if crate::cards::plays_card_as_vampire(&self.state, m, ctx.card, ctx.mode as usize)
@@ -515,15 +436,13 @@ impl Engine {
         }
     }
 
-    /// A play finished, noted for a narrator.
     pub(crate) fn note_play(
         &mut self,
         ctx: &crate::cards::PlayCtx,
         canceled: bool,
         no_effect: bool,
     ) {
-        // Ghouled: its "once each combat" play as a vampire, spent; Shadow
-        // Court Satyr's use too.
+        // Spend any "once each combat" play-as-vampire grant.
         if let Some(m) = ctx.actor {
             if crate::cards::plays_card_as_vampire(&self.state, m, ctx.card, ctx.mode as usize)
                 .is_some_and(|g| g.once_per_combat)
@@ -547,7 +466,6 @@ impl Engine {
         }));
     }
 
-    /// `seat`'s crypt or library top card revealed to all.
     pub(crate) fn reveal_top(&mut self, seat: SeatId, crypt: bool) {
         let zone = &self.state.seats[seat.index()];
         let top = if crypt {
@@ -560,8 +478,7 @@ impl Engine {
         }
     }
 
-    /// `viewer` sees `seat`'s hand until the action ends
-    /// (`hand_visible_to`), the look noted for a narrator.
+    /// Grant `viewer` hand visibility until action ends and note `Look`.
     pub(crate) fn peek(&mut self, viewer: SeatId, seat: SeatId) {
         self.state.peeks.push((viewer, seat));
         if self.notes.is_some() {
@@ -575,8 +492,7 @@ impl Engine {
         }
     }
 
-    /// `viewer` sees `seat`'s hand until the turn ends (`turn_peeks`), the
-    /// look noted as `peek`'s.
+    /// Grant `viewer` hand visibility until turn ends and note `Look`.
     pub(crate) fn peek_this_turn(&mut self, viewer: SeatId, seat: SeatId) {
         if !self.state.turn_peeks.0.contains(&(viewer, seat)) {
             self.state.turn_peeks.0.push((viewer, seat));
@@ -584,9 +500,7 @@ impl Engine {
         self.peek(viewer, seat);
     }
 
-    /// `viewer` looks at the top `n` cards of `seat`'s library (its own, or
-    /// the active Methuselah's: Weirding Stone), noted for a narrator to
-    /// tell it alone.
+    /// Note `viewer` looking at top `n` cards of `seat`'s library.
     pub(crate) fn look_library_top(&mut self, viewer: SeatId, seat: SeatId, n: u8) {
         if self.notes.is_some() {
             let cards = self.state.seats[seat.index()]
@@ -605,8 +519,6 @@ impl Engine {
         }
     }
 
-    /// A card of `seat`'s crypt or library revealed to all: kept in
-    /// `reveals`, noted for a narrator.
     pub(crate) fn reveal(&mut self, seat: SeatId, card: u16, crypt: bool) {
         let r = Reveal { seat, card, crypt };
         if self.reveals.len() == REVEALS {
@@ -946,9 +858,8 @@ impl Engine {
         e
     }
 
-    /// Test fixture: put the vampire (or imbued) `card`, a CRYPT index, into play for
-    /// `owner`, ready and unlocked (or in torpor), with `blood`. Contests
-    /// are *not* entered — use [`Engine::stage_contests`] to stage one.
+    /// Test fixture: put vampire/imbued `card` (CRYPT index) into play for
+    /// `owner`; contests are *not* entered (use [`Engine::stage_contests`]).
     pub fn add_minion(&mut self, owner: SeatId, card: u16, blood: u8, in_torpor: bool) -> MinionId {
         let kind = if crate::crypt::CRYPT[card as usize].imbued {
             MinionKind::Imbued(card)
@@ -1006,8 +917,7 @@ impl Engine {
         self.start_master_phase();
     }
 
-    /// Unlock `m`: a disease counter's blood burned as it unlocks, told as
-    /// the disease's whatever unlocks it (Vampiric Disease).
+    /// Unlock `m`, noting any disease counter blood burn as `Rule::Disease`.
     pub(crate) fn unlock_minion(&mut self, m: MinionId) {
         let v = &self.state.minions[m.index()];
         if v.locked && v.disease {
@@ -1018,8 +928,7 @@ impl Engine {
         }
     }
 
-    /// Conniver: a Methuselah's prey lost pool on a turn neither's — its
-    /// player may lock it for 1 blood on its vampire.
+    /// Trigger `Hook::PreyLosesPool` for non-active seats that lost pool.
     fn settle_pool_losses(&mut self) {
         // A loss whose oust waits on a Life Boon settles once the oust
         // does: saved, still the prey; ousted, no longer (rules-qa 106.18).
@@ -1047,10 +956,9 @@ impl Engine {
         }
     }
 
-    /// Pathos counters in `s`'s unlock phase, their card's controller's or
-    /// its `pathos_seat`: 1 burned, the card removed from the game with none
-    /// left (Ambrosius's retainers, after he left play too: rules-qa 74.2,
-    /// rules-digest D33; Grasp the Ghostly's player's, 127.104).
+    /// Burn 1 pathos counter in `s`'s unlock phase (`pathos_seat` or
+    /// controller), removing the card at 0 (rules-digest D33; rules-qa
+    /// 74.2, 127.104).
     fn wane_pathos(&mut self, s: SeatId) {
         let waning: Vec<CardId> = (0..self.state.cards.len())
             .map(|i| CardId(i as u32))
@@ -1073,9 +981,8 @@ impl Engine {
         }
     }
 
-    /// The Realm of the Black Sun: the active Methuselah gained pool in
-    /// their master phase — once a phase (rules-digest D7), each predator's
-    /// copy offered its gain.
+    /// Once per master phase (rules-digest D7), offer predators'
+    /// `Hook::PreyGainsPoolInMasterPhase` riders.
     fn settle_master_pool_gain(&mut self) {
         if self.state.master_pool_gain.0 != 1 {
             return;
@@ -1093,9 +1000,8 @@ impl Engine {
         }
     }
 
-    /// Count Jocalo: once a discard phase action is done (the phase's
-    /// rotation back, its replacement drawn), his ready controller looks at
-    /// the hand of the predator or prey who used it.
+    /// After a discard-phase action settles, apply ready minions'
+    /// `Stat::LooksAfterDiscardAction` peeks.
     fn settle_discard_looks(&mut self) {
         if self.state.discard_actions_used.is_empty() || !matches!(self.flow, Flow::Discard) {
             return;
@@ -1122,9 +1028,8 @@ impl Engine {
         }
     }
 
-    /// "If you control 4 or more True Brujah, burn Al-Muntathir": a printed
-    /// burn read live as each step settles (`Stat::BurnsWhile`; Infernal
-    /// Servitor's timing, rules-qa 70.19); a contested vampire gives nothing.
+    /// Burn minions whose live `Stat::BurnsWhile` is positive as each
+    /// step settles (rules-qa 70.19).
     fn settle_printed_burns(&mut self) {
         let st = &self.state;
         let burns = st.printed_in_play(cards::Stat::BurnsWhile);
@@ -1143,8 +1048,7 @@ impl Engine {
                 }
             }
         });
-        // Grotesque: removed once its controller no longer controls its
-        // location (gone, contested or taken).
+        // Remove minions whose bound location is no longer controlled.
         let st = &self.state;
         let unbound: Vec<MinionId> = (0..st.minions.len())
             .map(|i| MinionId(i as u32))
@@ -1161,10 +1065,8 @@ impl Engine {
         }
     }
 
-    /// High Museum of Art, Atlanta: control of the card gained or lost
-    /// since last seen, read live — burned, removed, stolen, moved, or
-    /// contested (no one controls it then); its entry gain is its play's.
-    /// Its ousted controller pays nothing.
+    /// Settle `Modifier::ControlToll` on live control changes (entry gain
+    /// is from play; ousted controller pays nothing).
     fn settle_control_tolls(&mut self) {
         for l in &self.state.layers {
             if matches!(l.modifier, cards::Modifier::ControlToll { .. })
@@ -1216,29 +1118,15 @@ impl Engine {
         self.burn_pool_batch(&loss);
     }
 
-    /// The burns bound to a condition, read live: a card whose host's attempt
-    /// to block a vampire failed (No Secrets From the Magaji); The Becoming's
-    /// vampire holding no Discipline card once its picks are over; a card whose
-    /// host unlocked (Anima Gathering); one bound to its chosen minion or
-    /// uncontrolled vampire (Tomb of Rameses III), a Seraph or a Gehenna card;
-    /// one burning "if this vampire changes sect" whose host is no longer of
-    /// the sect it made it, an override landing too (Field Training, The Red
-    /// Question; LSJ 20100811); one whose host is no longer infernal
-    /// (Maleficia), or is (True Faith); a card a Martinelli's Ring on its host
-    /// shuns; a haven on Lynn Thompson; the vampire under an Infernal Familiar
-    /// with more counters than its capacity; a card with as many counters as
-    /// the Methuselahs in the game (Strained Vitae Supply); a mortal under
-    /// Mercy for Seth; Glass Walker Pact; a location with vandal counters
-    /// reaching its cost while a Dominique G2 is in play. Read with them: The
-    /// Treatment's damage on its prince's unlock, Betrayer's `against`
-    /// following its chosen.
+    /// Settle live condition-bound burns (`settle_bound_burns`; LSJ
+    /// 20100811), prince-unlock damage, and `against` tracking.
     fn settle_bound_burns(&mut self) {
         for c in self.failed_block_burns() {
             self.burn_card_in_play(c);
         }
         let unlocked = std::mem::take(&mut self.state.unlocked_now.0);
-        // The Treatment: each unlock of its prince, read as one now (LSJ
-        // 19980209); nothing on an empty torpid one (TOM 19960423).
+        // `UnlockPrinceDamage`: each prince unlock read live (LSJ 19980209);
+        // nothing on an empty torpid prince (TOM 19960423).
         let st = &self.state;
         let treated: Vec<(MinionId, u8, CardId)> = st
             .in_play_layers()
@@ -1261,8 +1149,7 @@ impl Engine {
             let card = crate::notes::Cause::Effect(crate::notes::Source::Card(c));
             self.caused(card, |e| e.damage_out_of_combat(h, n, false));
         }
-        // Betrayer: against its chosen's controller, none while contested
-        // (RTR 19941109).
+        // `FollowsChosenController`: none while contested (RTR 19941109).
         let follow: Vec<(CardId, crate::ids::SeatSet)> = self
             .state
             .in_play_layers()
@@ -1281,7 +1168,7 @@ impl Engine {
         for (c, against) in follow {
             self.state.cards[c.index()].against = against;
         }
-        // The Becoming: once its picks are over.
+        // Burn if `NeedsDisciplineCard` holds none once picks finish.
         let picking: Vec<MinionId> = self
             .interrupts
             .iter()
@@ -1302,8 +1189,7 @@ impl Engine {
                             && !st.has_discipline_cards(m)
                     })
                 }
-                // Infernal Familiar: its counters above its vampire's
-                // capacity, read live (a capacity lowered later too).
+                // Read live (a capacity lowered later also triggers it).
                 cards::Modifier::HostBurnedOverCounters if st.layer_active(l) => {
                     let c = &st.cards[l.source.index()];
                     c.host.filter(|&h| {
@@ -1311,8 +1197,6 @@ impl Engine {
                             && st.capacity_of(h).is_some_and(|cap| c.counters > cap)
                     })
                 }
-                // Mercy for Seth: "If the attached minion is a mortal, they
-                // are burned", read live.
                 cards::Modifier::HostBurnedIfMortal if st.layer_active(l) => {
                     let c = &st.cards[l.source.index()];
                     c.host.filter(|&h| {
@@ -1380,8 +1264,7 @@ impl Engine {
                         .filter(|&h| c.in_play && st.is_infernal(h))
                         .map(|_| l.source)
                 }
-                // Glass Walker Pact: an ally of the subtype, another
-                // Methuselah's (rules-qa 124.4).
+                // Controlled by another seat (rules-qa 124.4).
                 cards::Modifier::BurnIfOthersControlSubtype(label) if st.layer_active(l) => {
                     let owner = st.card_controller(l.source);
                     (st.cards[l.source.index()].in_play
@@ -1404,8 +1287,6 @@ impl Engine {
                 _ => None,
             })
             .collect();
-        // Martinelli's Ring: the shunned cards on its bearer burn, those
-        // there as it arrives and those arriving later.
         let shunned = st
             .layers
             .iter()
@@ -1424,7 +1305,6 @@ impl Engine {
                 })
             }))
             .collect();
-        // Lynn Thompson: "any haven that she would receive is burned".
         let st = &self.state;
         let havens = st.cards.iter().enumerate().filter_map(|(i, c)| {
             (c.present()
@@ -1445,8 +1325,8 @@ impl Engine {
             }
             self.burn_card_in_play(id);
         }
-        // Dominique G2: her text, while she is in play (in torpor too); the
-        // cost read now, at least 1 (LSJ 20001118).
+        // `Stat::VandalBurns` (in torpor too); cost read live, min 1 (LSJ
+        // 20001118).
         if self.state.printed_in_play(cards::Stat::VandalBurns) {
             let st = &self.state;
             let dominique = (0..st.minions.len())
@@ -1465,8 +1345,8 @@ impl Engine {
                             && card.vandal.0 >= st.location_cost(c).max(1)
                     })
                     .collect();
-                // Her controller's card burning it: a Guardian Ghoul saving it
-                // leaves it at its cost, offered again (rules-qa 128.43).
+                // Controller's card burns it; if saved, stays at cost and
+                // triggers again (rules-qa 128.43).
                 let by = st.minions[d.index()].owner;
                 let cause = crate::notes::Cause::Effect(crate::notes::Source::Minion(d));
                 for c in vandalized {
@@ -1476,8 +1356,7 @@ impl Engine {
         }
     }
 
-    /// Familial Bond: its Laibon's block failed: the acting Methuselah may
-    /// make the action fail, asked once.
+    /// Ask acting seat once if a Laibon block failed.
     fn settle_bond_failed(&mut self) {
         if let Some(a) = self
             .action
@@ -1491,11 +1370,8 @@ impl Engine {
         }
     }
 
-    /// A card burning by its host's holdings (more such cards than its
-    /// capacity: Orun, Aye; Mundane, Transcendent Laibon) or its host's
-    /// controller's pool (Lesser Boon): one at a time, the rest read again
-    /// after each burn; of two kinds, the host's controller picks which
-    /// (rules-qa 109.2).
+    /// Burn cards over host capacity or controller's pool one at a time,
+    /// re-reading after each (host's controller picks ties, rules-qa 109.2).
     fn settle_over_capacity(&mut self) {
         loop {
             let st = &self.state;
@@ -1548,8 +1424,7 @@ impl Engine {
         }
     }
 
-    /// The cards `h` holds over its capacity (Orun, Aye), the newest of
-    /// each kind (copies are alike); none under capacity or out of the sect.
+    /// Cards `h` holds over capacity, newest per kind.
     pub(crate) fn over_capacity_burns(&self, h: MinionId) -> Vec<CardId> {
         let st = &self.state;
         let mut kinds: Vec<CardId> = Vec::new();
@@ -1574,8 +1449,7 @@ impl Engine {
         kinds
     }
 
-    /// `m` becomes Anarch (the Become Anarch action, Anarch Convert, Gilbert
-    /// Duane, Twilight Camp): an Anarch already stays one, nothing arrives.
+    /// Make `m` Anarch; no-op if already Anarch.
     pub(crate) fn make_anarch(&mut self, m: MinionId) {
         let was = self.state.sect_of(m) == Some(crate::crypt::Sect::Anarch);
         self.state.minions[m.index()].sect_override = Some(crate::crypt::Sect::Anarch);
@@ -1585,8 +1459,7 @@ impl Engine {
         }
     }
 
-    /// An Anarch came into play under `seat`'s control or became one: the
-    /// cards counting it (Hackerspace).
+    /// Record an Anarch entering play or becoming Anarch under `seat`.
     pub(crate) fn anarch_arrives(&mut self, seat: SeatId) {
         let hook = Hook::OwnAnarchArrives;
         for (id, r) in self.fired_riders(hook, &HookAt::of(seat)) {
@@ -1596,15 +1469,13 @@ impl Engine {
         }
     }
 
-    /// Test fixture: enter the card and title contests `m` would have
-    /// entered on coming into play.
+    /// Test fixture: stage card and title contests for `m`.
     pub fn stage_contests(&mut self, m: MinionId) {
         self.enter_card_contest(m);
         self.enter_title_contest(m);
     }
 
-    /// The card a `Choice::Play` index names: the hand, then the cards on
-    /// the seat's Fleshforge Chambers.
+    /// Card id for `Choice::Play` index (hand, then stored playable cards).
     pub fn playable_card(&self, seat: SeatId, index: u8) -> u16 {
         self.virtual_hand(seat)[index as usize].0
     }
@@ -1658,7 +1529,7 @@ impl Engine {
         }
         let mut out = Vec::new();
         walk(&self.flow, &mut out);
-        // Topaz's equipment, waiting on her swap.
+        // Equipment awaiting equip-swap interrupt.
         out.extend(self.interrupts.iter().filter_map(|i| match i {
             Interrupt::SwapEquipFromPrey { play, .. } => Some(play),
             _ => None,
@@ -1666,13 +1537,11 @@ impl Engine {
         out
     }
 
-    /// The action under way, if any (read-only).
     pub fn action(&self) -> Option<&ActionCtx> {
         self.action.as_ref()
     }
 
-    /// The play whose terms are being chosen, if any (read-only): what a
-    /// client names the choice for (Toreador Grand Ball's second Toreador).
+    /// Play whose numeric/card terms are being chosen.
     pub fn play_terms(&self) -> Option<&PlayCtx> {
         match &self.flow {
             Flow::PlayTerms { ctx, .. } => Some(ctx),
@@ -1680,7 +1549,6 @@ impl Engine {
         }
     }
 
-    /// The cost reductions being announced with a play, if any.
     pub fn cost_terms(&self) -> Option<&PlayCtx> {
         match &self.flow {
             Flow::CostTerms { ctx, .. } => Some(ctx),
@@ -1688,8 +1556,7 @@ impl Engine {
         }
     }
 
-    /// The cost reduction whose counters are being counted with a play
-    /// (Ravnos Carnival, Ravnos Cache, Hackerspace), if any.
+    /// Cost reduction source currently awaiting its counter count.
     pub fn cost_terms_source(&self) -> Option<CardId> {
         match &self.flow {
             Flow::CostTerms { pending, .. } => *pending,
@@ -1697,8 +1564,6 @@ impl Engine {
         }
     }
 
-    /// The in-play ability whose terms are being chosen, if any: its
-    /// source, its definition and the target chosen with the use.
     pub fn ability_terms(
         &self,
     ) -> Option<(cards::AbilitySource, &'static cards::ModeDef, cards::Target)> {
@@ -1713,8 +1578,7 @@ impl Engine {
         }
     }
 
-    /// The ash heap an in-play ability's terms picked, its card named next
-    /// (`Terms::RemoveFromAnyAsh`, Luna Giovanni), if any.
+    /// Ash heap picked for `Terms::RemoveFromAnyAsh`.
     pub fn ability_terms_heap(&self) -> Option<SeatId> {
         match &self.flow {
             Flow::AbilityTerms { heap, .. } => *heap,
@@ -1722,8 +1586,7 @@ impl Engine {
         }
     }
 
-    /// The rider being paid (Smiling Jack), if any: the card, the units
-    /// left.
+    /// Mandatory rider being paid (`(card, units_left)`).
     pub fn rider_terms(&self) -> Option<(CardId, u8)> {
         match &self.flow {
             Flow::RiderTerms { card, left, .. } => Some((*card, *left)),
@@ -1731,9 +1594,7 @@ impl Engine {
         }
     }
 
-    /// The choice an effect asks as it resolves, if one is pending: it
-    /// comes before anything else the engine asks, but an oust
-    /// (`asking_queued`): none while it waits behind one.
+    /// Pending interrupt choice; runs before other decisions except ousts.
     pub fn interrupt(&self) -> Option<Interrupt> {
         self.interrupts
             .first()
@@ -1741,10 +1602,8 @@ impl Engine {
             .filter(|_| self.asking_queued())
     }
 
-    /// Are the queued choices (interrupts, a control change, a hunt burn,
-    /// a discard down) asked and settled now? Not while an oust is
-    /// pending: between a pool reaching 0 and its oust nothing is asked
-    /// but the Boon and its play (ANK 20220210).
+    /// True if queued choices run now; false during an oust wait where only
+    /// Boons and their plays run (ANK 20220210).
     pub(crate) fn asking_queued(&self) -> bool {
         self.ousting.is_none()
             || self.ousting.as_ref().is_some_and(|o| o.playing)
@@ -1754,18 +1613,15 @@ impl Engine {
                 )
     }
 
-    /// The referendum under way, if any (read-only).
     pub fn referendum(&self) -> Option<&ReferendumCtx> {
         self.referendum.as_ref()
     }
 
-    /// The current pair's strikes note while a first strike holds the
-    /// opposing strike back (between the two resolutions).
+    /// Strikes note held while a first strike holds back the opposing strike.
     pub fn waiting_strikes(&self) -> Option<&crate::combat::CombatNote> {
         self.held_note.as_ref()
     }
 
-    /// The combat under way, if any (read-only).
     pub fn combat(&self) -> Option<&CombatCtx> {
         self.combat.as_ref()
     }
@@ -1858,7 +1714,7 @@ impl Engine {
                 self.abort_referendum();
                 self.place_action_card();
                 self.drop_action();
-                // Gambit Accepted: its victory points to its standing player.
+                // Pay end-of-game bonus VP once.
                 if !std::mem::replace(&mut self.state.end_bonus_paid, true) {
                     let due: Vec<(SeatId, u8)> = (0..self.state.seats.len())
                         .map(|i| SeatId(i as u8))
@@ -1912,8 +1768,7 @@ impl Engine {
         }
     }
 
-    /// Notes the blood gained since the last look (Slake the Thirst: "only
-    /// usable after this Blood Brother gains blood"), and taken (The Oath).
+    /// Record blood gained or taken since last check.
     fn note_blood_gains(&mut self) {
         let st = &mut self.state;
         for (m, n) in std::mem::take(&mut st.gains_pending) {
@@ -1924,12 +1779,10 @@ impl Engine {
         }
     }
 
-    /// A gain, or blood taken (The Oath), stays usable while the real
-    /// decisions stay in the window of the first one after it (rules-qa
-    /// 68.2); whether the record changed.
+    /// Keep blood gain/take flags while real decisions stay in the same
+    /// window (rules-qa 68.2); returns true if flags changed.
     fn settle_gain_window(&mut self, window: WindowLabel) -> bool {
-        // A play's own terms and as-played window, an effect's choices as
-        // it resolves (Redistribution's moves), are the same moment.
+        // Play terms, as-played window, and effect choices share one moment.
         if matches!(
             window,
             WindowLabel::PlayTerms
@@ -1955,7 +1808,6 @@ impl Engine {
         gains.len() != before || taken_changed
     }
 
-    /// Answer the pending decision request by option index.
     pub fn choose(&mut self, idx: usize) {
         let req = self.request().expect("no pending decision");
         assert!(idx < req.options.len(), "option index out of range");
@@ -1967,10 +1819,8 @@ impl Engine {
         self.apply(&choice);
     }
 
-    /// Spiritual Guidance's (or Reality Mirror's) play from the ash heap is
-    /// its player's next decision, forced (`Engine::ash_play_due`, rules-qa
-    /// 67.4): a decision other than it (the play no longer possible) lets it
-    /// lapse.
+    /// Clear forced ash-play flag unless this choice is the due ash play
+    /// (`Engine::ash_play_due`, rules-qa 67.4).
     fn settle_ash_play(&mut self, req: &DecisionRequest, choice: &Choice) {
         let s = req.seat;
         let seat = &self.state.seats[s.index()];
@@ -2022,12 +1872,9 @@ impl Engine {
             .find(|&s| !st.seats[s.index()].hand.is_empty() && st.hand_excess(s) > 0)
     }
 
-    /// A hand size risen draws at once, in an action or a combat too (spec
-    /// §6.8.1): by the rise alone, a hand short of its size then may be
-    /// short of a card in flight, not drawn for early. A combat left for
-    /// another in one step calls it itself: to this read, the size lowered
-    /// again never rose (Raptor [ANI]; LSJ 20030530). True when the draw was
-    /// queued as a draw choice.
+    /// Draw immediately when hand size rises (spec §6.8.1), including in
+    /// combat; a transient rise dropping again in one step never triggers
+    /// (LSJ 20030530). True if a draw choice was queued.
     pub(crate) fn settle_hand_rises(&mut self) -> bool {
         if matches!(self.flow, Flow::GameOver) {
             return false;
@@ -2085,9 +1932,8 @@ impl Engine {
         false
     }
 
-    /// The pending decision, an option listed twice offered once: one
-    /// card or ability reachable from two of its windows at once (Helena,
-    /// during a block attempt) is one choice.
+    /// Next pending decision, deduplicating options reachable from multiple
+    /// windows at once.
     fn request(&self) -> Option<DecisionRequest> {
         let mut req = self.raw_request()?;
         let mut seen = Vec::with_capacity(req.options.len());
@@ -2107,10 +1953,8 @@ impl Engine {
             return Some(req);
         }
         let queued = self.asking_queued();
-        // Draws first: a hand is discarded down once its draws are done
-        // (Heart of Nizchetus: "without discarding"); any other choice
-        // pending waits for the discard, at once (rulebook "Drawing Cards":
-        // Flurry of Action's draw before Curse of Nitocris's pick).
+        // Draws settle before discarding down (rulebook "Drawing Cards");
+        // other pending choices wait for the discard.
         if !self.discards_first() {
             if let Some(req) = self.interrupt_request().filter(|_| queued) {
                 return Some(req);
@@ -2197,7 +2041,6 @@ impl Engine {
         }
     }
 
-    /// Deterministic transitions for states with no decision to offer.
     fn advance(&mut self) {
         let flow = std::mem::replace(&mut self.flow, Flow::GameOver);
         match flow {
@@ -2216,9 +2059,8 @@ impl Engine {
 
     /// A hand over size waits for no pending choice but a draw's own.
     fn discards_first(&self) -> bool {
-        // Goblinism [MYT]'s haven goes on the vampire "instead" of the
-        // hand: chosen before the discard; Scrounging's "discard
-        // afterward".
+        // "Instead of hand" replacement runs before discard down; "discard
+        // afterward" waits.
         if matches!(
             self.interrupts.first(),
             Some(
@@ -2265,7 +2107,7 @@ impl Engine {
             let seat = &mut self.state.seats[s.index()];
             let (card, copy) = seat.hand.take(*i as usize);
             seat.to_ash(card, copy);
-            // Pandora's Whisper [MYT]: once down, its discards may go on top.
+            // Once down to hand size, discards may go on top.
             if seat.discards_may_top.0 > 0 {
                 seat.top_discards.0.push(copy);
                 if self.state.hand_excess(s) == 0 {
@@ -2290,8 +2132,8 @@ impl Engine {
             (Flow::AsPlayed { stack, resume }, c) => self.as_played_apply(stack, resume, c),
             (Flow::Discard, c) => self.discard_apply(c),
             (Flow::MinionPhase, Choice::Pass) => self.open_phase_rotation(Flow::MinionPhase),
-            // The Cog's action let go: the Cog stays locked, the active
-            // Methuselah's phase goes on (LSJ 20081213-1).
+            // Pass ends extra minion's action; minion stays locked (LSJ
+            // 20081213-1).
             (Flow::CogAction { .. }, Choice::Pass) => self.flow = Flow::MinionPhase,
             (
                 Flow::CogAction { .. },
@@ -2310,8 +2152,8 @@ impl Engine {
                 }
                 _ => self.declare_action(*minion, *action, *target, None, None),
             },
-            // An action card or a granted action canceled as it is played
-            // leaves the Cog's action to take again (LSJ 20081213-1).
+            // Canceled action card/ability leaves extra action available (LSJ
+            // 20081213-1).
             (
                 Flow::CogAction { seat, minion },
                 Choice::UseAbility {
@@ -2346,7 +2188,6 @@ impl Engine {
                     target,
                 },
             ) => match action {
-                // The equipment taken is announced with the action.
                 ActionKind::EquipFrom => {
                     self.flow = Flow::ActionTerms {
                         minion: *minion,
@@ -2373,8 +2214,7 @@ impl Engine {
                     target,
                 },
             ) => {
-                // A granted action opens its action; an untimed ability
-                // (The Coven) leaves the minion phase where it was.
+                // Granted action opens Action; untimed ability stays in phase.
                 let s = self.state.active;
                 if !self.use_ability(s, *source, *ability, *actor, *target, Flow::MinionPhase) {
                     self.flow = Flow::MinionPhase;
@@ -2580,13 +2420,11 @@ impl Engine {
         }
     }
 
-    /// The unlock-phase effects window (rules-qa 3.7, 6.1, 7.8): the active
-    /// Methuselah's mandatory effects in their chosen order (each copy of a
-    /// card in play, whoever controls it, spec §1.15), those read as the
-    /// phase ends as they pass (88.5), then the others'; Uriah Winter's
-    /// defection before any of them.
+    /// Unlock-phase effects window (spec §1.15; rules-qa 3.7, 6.1, 7.8,
+    /// 88.5): richer-prey defection runs first, then active seat orders
+    /// mandatory effects before passing impulse.
     pub(crate) fn start_unlock_effects(&mut self) {
-        // Blade Clot: an ally cannot go to torpor, it burns (LSJ 20080612-3).
+        // Ally cannot go to torpor: burns instead (LSJ 20080612-3).
         let s = self.state.active;
         for m in self.state.minions_of(s).collect::<Vec<_>>() {
             let v = &self.state.minions[m.index()];
@@ -2603,8 +2441,8 @@ impl Engine {
         self.state.in_master_phase = crate::state::Sparse(0);
         self.state.in_influence_phase = crate::state::Unhashed(false);
         let s = self.state.active;
-        // Uriah Winter: to a richer prey, compared as the phase begins, in
-        // torpor too (RTR 19941109), before any unlock-phase effect.
+        // `DefectsToRicherPrey`: moves to richer prey before unlock effects
+        // (in torpor too, RTR 19941109).
         if self.state.printed_in_play(cards::Stat::DefectsToRicherPrey) {
             let ctx = crate::state::PrintedCtx::default();
             let defecting: Vec<MinionId> = self
@@ -2624,8 +2462,7 @@ impl Engine {
         for seat in &mut self.state.seats {
             seat.burn_option_used = false;
         }
-        // A shattered counter: no card behind it, it outlasts its giver
-        // (Shatter the Gate; LSJ 20100206-2).
+        // Shattered counters outlast their source (LSJ 20100206-2).
         let shattered = self.state.seats[s.index()].shattered.0;
         if shattered > 0 {
             self.state.seats[s.index()].lose_pool(shattered as i32);
@@ -2655,8 +2492,8 @@ impl Engine {
             .collect();
         riders.dedup();
         pending.extend(riders.into_iter().map(Pending::Rider));
-        // Web of Knives Recruit, in the uncontrolled region: a training
-        // counter to burn (`Engine::train`).
+        // Training cards in uncontrolled region burn a counter
+        // (`Engine::train`).
         pending.extend(
             self.state
                 .cards
@@ -2665,8 +2502,7 @@ impl Engine {
                 .filter(|(_, c)| c.training && c.controller == s && c.counters > 0)
                 .map(|(i, _)| Pending::Rider(CardId(i as u32))),
         );
-        // Any Methuselah's vampire, its rider's scope deciding (Arika's:
-        // in her controller's prey's unlock phase).
+        // Printed unlock riders across seats, filtered by rider scope.
         let printed: Vec<Pending> = (0..self.state.minions.len())
             .map(|i| MinionId(i as u32))
             .filter(|&m| !self.printed_unlock_riders(m).is_empty())
@@ -2681,8 +2517,7 @@ impl Engine {
         };
     }
 
-    /// `m` out of play to the bottom of its owner's crypt, not burned (Chain
-    /// of Command): its blood to the bank, the cards on it burned.
+    /// Move `m` to bottom of owner's crypt without burning; cards on it burn.
     pub(crate) fn minion_to_crypt_bottom(&mut self, m: MinionId) {
         self.titled_leaving(&[m]);
         self.about_to_leave_ready(&[m]);
@@ -2709,8 +2544,7 @@ impl Engine {
         }
     }
 
-    /// Byzar's burn counters for removal, if his own replacement applies
-    /// (`replace_burn`), else 0.
+    /// Burn counters for removal under `Stat::TorporInsteadOfBurn`, else 0.
     fn own_burn_replacement(&self, m: MinionId) -> i32 {
         let v = &self.state.minions[m.index()];
         if !(v.present() && v.is_vampire()) {
@@ -2723,9 +2557,7 @@ impl Engine {
         )
     }
 
-    /// The standing replacements of `m`'s burn applying now, read live: its
-    /// own (Byzar), Book of Going Forth by Night's, Charigger's, The Name
-    /// Forgotten's.
+    /// Active standing burn replacements for `m`, read live.
     pub(crate) fn burn_replacements(&self, m: MinionId) -> Vec<BurnReplacement> {
         let mut v = Vec::new();
         if self.own_burn_replacement(m) > 0 {
@@ -2749,11 +2581,9 @@ impl Engine {
         v
     }
 
-    /// Whether a standing replacement takes `m`'s burn: one applies at
-    /// once; with two or more the acting Methuselah, or the one whose turn
-    /// it is outside an action, chooses which (`Interrupt::BurnReplacement`;
-    /// advanced rules §2.4.1; owner, rules-qa 121.19), and the burn waits
-    /// for the answer. `to_torpor` as in `replace_burn`.
+    /// Apply standing burn replacement for `m` (`to_torpor` as in
+    /// `replace_burn`); if >=2 apply, acting/active seat chooses
+    /// (`Interrupt::BurnReplacement`, advanced rules §2.4.1; rules-qa 121.19).
     pub(crate) fn burn_replaced(&mut self, m: MinionId, to_torpor: bool) -> bool {
         match self.burn_replacements(m)[..] {
             [] => false,
@@ -2818,13 +2648,9 @@ impl Engine {
         }
     }
 
-    /// "If Byzar would be burned, instead put 1 burn counter on him and move
-    /// him to torpor. If he has 3 burn counters, remove him from the game"
-    /// (`Stat::TorporInsteadOfBurn`): a replacement while controlled (LSJ
-    /// 20100423), nothing keyed to his burn fires (LSJ 20091217). Whether
-    /// it replaced the burn. Short of his last counter and not `to_torpor`,
-    /// the caller moves him to torpor (Amaranth's going-to-torpor step
-    /// again, ANK 20210424).
+    /// `Stat::TorporInsteadOfBurn`: add 1 burn counter and send to torpor
+    /// (3 removes; only while controlled, LSJ 20100423; no burn triggers,
+    /// LSJ 20091217; re-triggers torpor step if `!to_torpor`, ANK 20210424).
     pub(crate) fn replace_burn(&mut self, m: MinionId, to_torpor: bool) -> bool {
         let n = self.own_burn_replacement(m);
         if n <= 0 {
@@ -2844,9 +2670,8 @@ impl Engine {
         true
     }
 
-    /// Burned in combat against `foe`: Hector Trelane's pool to `foe`'s
-    /// controller, Mr. Noir's to his own, Angela Decker's burned from hers (a
-    /// blood hunt's burn in it too, LSJ 20091210); Aziz's counter on `foe`.
+    /// Combat burn pool/counter triggers against `foe` (blood hunt burns
+    /// included, LSJ 20091210).
     pub(crate) fn burned_in_combat_gift(&mut self, m: MinionId, foe: MinionId) {
         let outer = self.begin_cause(Cause::Effect(crate::notes::Source::Minion(m)));
         let gift = self.state.printed_mod(
@@ -2858,9 +2683,8 @@ impl Engine {
             let s = self.state.minions[foe.index()].owner;
             self.state.gain_pool(s, gift);
         }
-        // Nakova: the damage at once, in the combat (LSJ 19980427), Dawn
-        // Operation's aggravated too (LSJ 19980413); after the whole of an
-        // Amaranth's diablerie, its blood hunt included (LSJ 20020411).
+        // Combat-burn damage at once (LSJ 19980427; aggravated too, LSJ
+        // 19980413), after full diablerie and blood hunt (LSJ 20020411).
         let n = self.state.printed_mod(
             m,
             cards::Stat::DamageToOpponentIfBurnedInCombat,
@@ -2875,7 +2699,6 @@ impl Engine {
                 self.damage_out_of_combat(foe, n as u8, aggravated);
             }
         }
-        // Mr. Noir: "you gain 2 pool", his controller as he burns.
         let own = self.state.printed_mod(
             m,
             cards::Stat::ControllerGainsPoolIfBurnedInCombat,
@@ -2885,8 +2708,7 @@ impl Engine {
             let s = self.state.minions[m.index()].owner;
             self.state.gain_pool(s, own);
         }
-        // Angela Decker: "burn 2 pool", her controller as she burns, an oust
-        // read at once (Sandra White's burn).
+        // Controller burns pool on combat burn; oust checked immediately.
         let n = self.state.printed_mod(
             m,
             cards::Stat::ControllerBurnsPoolIfBurnedInCombat,
@@ -2897,8 +2719,8 @@ impl Engine {
             loss[self.state.minions[m.index()].owner.index()] = n;
             self.burn_pool_batch(&loss);
         }
-        // Aziz, Unre: a counter on the vampire in combat with it, even if it
-        // left in the same event (advanced rules §6.4.4).
+        // Counter on opposing vampire even if it left in same event (advanced
+        // rules §6.4.4).
         let vampire = self.state.minions[m.index()].is_vampire();
         for r in self.printed_riders(foe, Hook::CombatOpponentBurned, None) {
             if r.requires.contains(&cards::Requirement::OpponentVampire) && !vampire {
@@ -2916,10 +2738,8 @@ impl Engine {
         self.end_cause(outer);
     }
 
-    /// Young Bloods: burned in combat with `foe` or by the effect of an action
-    /// as it succeeds, the burning vampire of another Methuselah gains blood
-    /// (advanced rules §5.4.1); after the strike's damage, mended already
-    /// (LSJ 20080212).
+    /// Opposing burning vampire grants blood in combat or succeeding action
+    /// (advanced rules §5.4.1; after strike damage mends, LSJ 20080212).
     fn burner_gains_blood(&mut self, m: MinionId, foe: Option<MinionId>) {
         let n: u8 = self
             .state
@@ -2953,19 +2773,17 @@ impl Engine {
         }
     }
 
-    /// A minion is burned, the cards on it to their owners' ash heaps
-    /// (spec §1.12.1); "after a ready minion is burned" riders if it was ready.
+    /// Burn `m`, returning hosted cards to owners' ash heaps (spec §1.12.1).
     pub(crate) fn burn_minion(&mut self, m: MinionId) {
-        // Asked of its controller (Abandoning the Flesh), or two
-        // replacements asked: the minion stays in play until the answer, the
-        // rest of the burning effect going on meanwhile.
+        // Wait if controller or >=2 replacements apply; minion stays in play
+        // until answered.
         if !self.ask_burn(m, crate::control::BurnThen::Burn) {
             self.burn_minion_now(m);
         }
     }
 
-    /// `burn_minion`, its controller's card asked already or not to be
-    /// (a blood hunt's burn, LSJ 20070417; a diablerie's, asked before it).
+    /// `burn_minion` skipping `ask_burn` (already asked or unreplaceable,
+    /// e.g. blood hunt LSJ 20070417).
     pub(crate) fn burn_minion_now(&mut self, m: MinionId) {
         if !self.state.minions[m.index()].in_play {
             return;
@@ -2991,8 +2809,7 @@ impl Engine {
             self.burned_in_combat_gift(m, f);
         }
         self.burner_gains_blood(m, foe);
-        // Burned by a directed action, out of combat (Predator's
-        // Transformation [ABO]).
+        // Burned out of combat by a directed action.
         if self.combat.is_none() {
             let owner = self.state.minions[m.index()].owner;
             let st = &self.state;
@@ -3010,8 +2827,7 @@ impl Engine {
                 burns.push((owner, title, capacity));
             }
         }
-        // "After a zombie (ally or retainer) you control is burned, you can
-        // add 1 counter to this location" (Cursed Abattoir; rules-qa 55.6).
+        // Controlled zombie (ally or retainer) burned trigger (rules-qa 55.6).
         let zombie = self.state.minions[m.index()]
             .kind
             .ally_card()
@@ -3024,9 +2840,8 @@ impl Engine {
             let owner = self.state.minions[m.index()].owner;
             self.zombie_burned(owner);
         }
-        // FBI Special Affairs Division: an ally burned in combat with the
-        // acting vampire, the one considered acting in the combat (not an
-        // ally made the acting minion by Nar-Sheptha, ANK 20180913-2).
+        // Ally burned in combat with acting vampire (not an ally acting via
+        // swap, ANK 20180913-2).
         if self.state.minions[m.index()].is_ally() {
             let acting = self
                 .combat
@@ -3050,16 +2865,16 @@ impl Engine {
         let was_ready = self.state.minions[m.index()].ready();
         let unique_burned =
             self.state.minions[m.index()].present() && self.state.is_unique_minion(m);
-        // A contested vampire yielded is no controlled vampire burned
-        // (advanced rules §1.13.3; rules-qa 124.94): no Mina, no Virolax.
+        // Yielded contested vampire is not a controlled burn (advanced rules
+        // §1.13.3; rules-qa 124.94).
         let (burned_vampire, burned_owner) = {
             let v = &self.state.minions[m.index()];
             (v.in_play && v.is_vampire() && !v.contested, v.owner)
         };
         let burned_from_play = self.state.minions[m.index()].in_play;
         let burned_capacity = self.state.capacity_of(m).unwrap_or(0);
-        // The Capuchin: to his owner's uncontrolled region, a new vampire,
-        // his controller's transfers next influence phase (ANK 20200417).
+        // Returns to owner's uncontrolled region as a new vampire (ANK
+        // 20200417).
         let capuchin = self.state.minions[m.index()].in_play.then(|| {
             self.state.printed_mod(
                 m,
@@ -3068,7 +2883,6 @@ impl Engine {
             )
         });
         let capuchin = capuchin.filter(|&n| n > 0);
-        // Sundervere: his controller as he burns, ready or in torpor.
         let toll = self.state.minions[m.index()].in_play.then(|| {
             self.state.printed_mod(
                 m,
@@ -3077,13 +2891,12 @@ impl Engine {
             )
         });
         let toll = toll.filter(|&n| n > 0);
-        // Sonja Blue: burned, then removed from the game, every burn
-        // trigger fired (advanced rules §1.10.1).
+        // Burned first, then removed from game after all burn triggers
+        // (advanced rules §1.10.1).
         let removed = self.removed_on_leaving(m);
-        // The cards on it kept from its burn: Soul Gem of Etrius on a
-        // vampire, then drawn for (LSJ 20010729: whatever kept it from using
-        // equipment); Charnas the Imp, its controller's choice next
-        // (`Interrupt::MoveOffBurnedBearer`), unless that controller is out.
+        // Cards kept from burn: `SoulGemDraw` draws after (even if barred
+        // from equipment, LSJ 20010729); `MoveOffBurnedBearer` unless
+        // controller is out.
         let (mut gem, mut movers, mut breaks) = (None, Vec::new(), Vec::new());
         if self.state.minions[m.index()].in_play {
             let on = |c: &crate::state::CardInPlay| c.host == Some(m);
@@ -3107,9 +2920,9 @@ impl Engine {
                             subtype,
                             layers,
                         } => breaks.push((id, life, subtype, layers)),
-                        // Bounty: burned in combat, its opponent's whatever
-                        // the cause (advanced rules §5.4.1, LSJ 20090922), or
-                        // by a diablerie action.
+                        // Combat burn grants counters to opponent regardless of
+                        // cause (advanced rules §5.4.1; LSJ 20090922), or on
+                        // diablerie action.
                         crate::cards::Effect::CountersToVanquisher { up_to: None } => {
                             let diablerist = self
                                 .action
@@ -3139,8 +2952,7 @@ impl Engine {
         if let Some(g) = gem {
             self.state.cards[g.index()].host = None;
         }
-        // Shell Break: to the vampire that played it, if still in play, a
-        // retainer from now; else it burns with its bearer.
+        // Retainer returning to its player as a retainer if still in play.
         for (id, life, subtype, layers) in breaks {
             let to = self.state.cards[id.index()].by.filter(|&b| {
                 let v = &self.state.minions[b.index()];
@@ -3211,16 +3023,15 @@ impl Engine {
                     }
                 }
             }
-            // Hukros's cards burn with him (LSJ 2006-10-10), to their
-            // owners' ash heaps (`foreign`).
+            // Stored cards burn to owners' ash heaps (`foreign`, LSJ
+            // 2006-10-10).
             let stash = std::mem::take(&mut v.stored.0);
             let controller = v.owner;
             for (card, copy) in stash.pairs() {
                 self.state.seats[controller.index()].to_ash(card, copy);
             }
             let v = &mut self.state.minions[m.index()];
-            // Absimiliard's Army's ghoul: burned, then removed from the game
-            // (LSJ 20090920).
+            // Token burned then removed from the game (LSJ 20090920).
             if let crate::state::MinionKind::Token { card, .. } = v.kind {
                 let owner = v.owner_seat();
                 self.state.seats[owner.index()].removed.put(card, *v.copy);
@@ -3236,13 +3047,9 @@ impl Engine {
                 }
             }
         }
-        // The cards on it, and an ally's own card, to their owners' ash
-        // heaps.
         let controlled = !self.state.minions[m.index()].contested;
         for ci in 0..self.state.cards.len() {
             let c = &self.state.cards[ci];
-            // "If she is burned, shuffle her into her owner's library"
-            // (Saatet-ta).
             let shuffled = c.body == Some(m)
                 && crate::cards::lookup(c.card).is_some_and(|d| {
                     d.riders.iter().any(|r| {
@@ -3254,8 +3061,7 @@ impl Engine {
             if shuffled {
                 self.shuffle_into_library(CardId(ci as u32));
             } else if c.host == Some(m) || c.body == Some(m) {
-                // An ally burned from play as itself (Pressing Flesh; LSJ
-                // 20100325-2).
+                // Ally burned from play recorded as itself (LSJ 20100325-2).
                 let ally = c.body == Some(m)
                     && controlled
                     && crate::library::LIBRARY[c.card as usize]
@@ -3275,11 +3081,9 @@ impl Engine {
         if was_ready {
             self.leave_riders(Hook::ReadyMinionBurnedOrTorpor, &[m]);
         }
-        // "Whenever a vampire controlled by your predator or prey is
-        // burned, Mina gains 3 blood" — from torpor too.
+        // Predator/prey vampire burn triggers (from torpor too).
         if burned_vampire {
             self.neighbor_vampire_burned(burned_owner);
-            // Virolax Facility: one of its controller's, big enough.
             for (id, r) in self.fired_riders(Hook::OwnVampireBurned, &HookAt::of(burned_owner)) {
                 for e in r.effects {
                     match *e {
@@ -3304,8 +3108,7 @@ impl Engine {
                 }
             }
         }
-        // Betrayer: "If the vampire chosen for Betrayer is burned, so is
-        // Betrayer" (RTR 19941109).
+        // Cards burning when their chosen vampire burns (RTR 19941109).
         let with: Vec<CardId> = self
             .state
             .in_play_layers()
@@ -3320,8 +3123,6 @@ impl Engine {
                 self.burn_card_in_play(c);
             }
         }
-        // "After a unique minion in play is burned" (Khazar's Diary): any
-        // Methuselah's, ready or torpid.
         if unique_burned {
             for (id, r) in self.fired_riders(Hook::UniqueMinionBurned, &HookAt::ANY) {
                 for &e in r.effects {
@@ -3329,8 +3130,6 @@ impl Engine {
                 }
             }
         }
-        // "When a minion controlled by another Methuselah is burned" (Path
-        // of Death and the Soul): ready or torpid, any burn from play.
         if burned_from_play {
             for (id, r) in self.fired_riders(Hook::MinionBurned, &HookAt::of(burned_owner)) {
                 for e in r.effects {
@@ -3358,8 +3157,7 @@ impl Engine {
         }
     }
 
-    /// The slots of `s`'s uncontrolled region holding a vampire (Spell of
-    /// Life): not an imbued, a created vampire or a banished one.
+    /// Slots in `s`'s uncontrolled region holding a representable vampire.
     pub(crate) fn represent_slots(&self, s: SeatId) -> Vec<usize> {
         let seat = &self.state.seats[s.index()];
         (0..seat.uncontrolled.len())
@@ -3372,11 +3170,9 @@ impl Engine {
             .collect()
     }
 
-    /// `card` (CRYPT if `crypt`, else LIBRARY; `owner`'s) into `s`'s ready
-    /// region representing `of`: put in play, not recruited, able to act
-    /// (LSJ 20080426), contesting as it enters when unique; its starting
-    /// life `of`'s, else its card's (a crypt card's capacity), plus any
-    /// entrant bonus (`GameState::entrant_life_bonus`).
+    /// Place `card` in `s`'s ready region representing `of`: able to act
+    /// (LSJ 20080426), contesting if unique, using `of`'s life or card's
+    /// capacity/life plus entrant bonus.
     pub(crate) fn raise_represented(
         &mut self,
         s: SeatId,
@@ -3386,7 +3182,7 @@ impl Engine {
         copy: crate::copies::Untracked<crate::copies::CopyId>,
         of: &'static crate::state::Represent,
     ) -> MinionId {
-        // A library card's printed life (Demdemeh's retainer).
+        // Library card's printed life.
         let life = of.life.unwrap_or_else(|| {
             if crypt {
                 crate::crypt::CRYPT[card as usize].capacity
@@ -3423,8 +3219,7 @@ impl Engine {
         m
     }
 
-    /// Unleash Hell's Fury's token is in play only while it attempts to
-    /// block.
+    /// Remove fury tokens from play once no longer attempting to block.
     fn rest_fury_tokens(&mut self) {
         let attempting = self.action.as_ref().and_then(|a| match a.state {
             crate::actions::ActionState::Attempt(m) => Some(m),
@@ -3441,9 +3236,8 @@ impl Engine {
         }
     }
 
-    /// Call the Great Beast `id` with 11 ritual counters or more: off its
-    /// Baali, who burns, it enters its controller's ready region as the
-    /// Great Beast, 9 blood, unlocked; three Disciplines chosen next.
+    /// Transform ritual host with >=11 counters: burns Baali, enters ready
+    /// with 9 blood unlocked, then picks 3 Disciplines.
     pub(crate) fn great_beast_at_eleven(&mut self, id: CardId) {
         let c = &self.state.cards[id.index()];
         if !c.present() || c.counters < 11 {
@@ -3467,13 +3261,12 @@ impl Engine {
         self.stage_contests(m);
     }
 
-    /// Soul Gem of Etrius, its vampire of capacity `cap` burned: a younger
-    /// crypt top card enters ready with the Gem (a new vampire, LSJ 20100213;
-    /// burned again, the Gem draws again, RTR 20010711), else the Gem burns.
+    /// On burned vampire (`cap`): younger crypt top card enters ready with
+    /// card (LSJ 20100213; repeats if it burns, RTR 20010711), else burns.
     fn soul_gem(&mut self, g: CardId, seat: SeatId, cap: u8) {
         let drawn = self.state.seats[seat.index()].crypt.take_top();
-        // A copy of a vampire already theirs: it burns as it would enter,
-        // and the Gem draws again against it (RTR 20010711; 58.19).
+        // Already controlled copy burns on entry and repeats (RTR 20010711;
+        // 58.19).
         if let Some((card, copy)) = drawn.filter(|&(c, _)| {
             crate::crypt::CRYPT[c as usize].capacity < cap && self.state.controls_copy(seat, c)
         }) {
@@ -3482,8 +3275,8 @@ impl Engine {
         }
         match drawn {
             Some((card, copy)) if crate::crypt::CRYPT[card as usize].capacity < cap => {
-                // An imbued gets no life: incapacitated at once (rulebook
-                // "Appendix: Imbued Rules", card rulings).
+                // Imbued gets no life and incapacitates at once (rulebook
+                // "Appendix: Imbued Rules").
                 let imbued = crate::crypt::CRYPT[card as usize].imbued;
                 let capacity = if imbued {
                     0
@@ -3496,8 +3289,7 @@ impl Engine {
                 }
                 self.state.minions[v.index()].copy = Untracked(copy);
                 self.state.set_host(g, v);
-                // Put in play: its entry effects as any (Gran Madre di Dio,
-                // Dr. Solomon Grey), the Anarch count, the contest.
+                // Put in play: entry effects, Anarch count, and contest.
                 self.vampire_entered(seat, v, card, false);
             }
             other => {
@@ -3552,29 +3344,24 @@ impl Engine {
         }
     }
 
-    /// Minions go to torpor, their riders (Guardian Angel, Fame) at once
-    /// (rules-qa 6.4); an ally is burned instead (advanced rules 5.3.3), an
-    /// imbued incapacitated (rules-qa 87.2); a vampire another Methuselah
-    /// may save (Minor Boon) waits first (`defer_torpor`).
+    /// Send minions to torpor (allies burn, adv. 5.3.3; imbued
+    /// incapacitate, rules-qa 87.2; riders fire at once, rules-qa 6.4).
     pub(crate) fn minions_to_torpor(&mut self, ms: &[MinionId]) {
         let ms = self.defer_torpor(ms);
         self.torpor_now(&ms);
     }
 
-    /// `minions_to_torpor`, no Methuselah left to save them: lost together
-    /// (the acting Methuselah orders their pool burns).
+    /// Finalize torpors as `lost_together` once no seat can save them.
     pub(crate) fn torpor_now(&mut self, ms: &[MinionId]) {
         self.lost_together(|e| e.torpor_together(ms));
     }
 
     fn torpor_together(&mut self, ms: &[MinionId]) {
-        // Who went to torpor during the combat under way (Yawp Court: out of
-        // it again at once, still not ready at its end, LSJ 20090325-1).
+        // Track combat torpors even if rescued before end (LSJ 20090325-1).
         if let Some(c) = self.combat.as_mut() {
             c.torpored.extend(ms.iter().copied());
         }
-        // "Until a titled vampire goes to torpor": replaced before any other
-        // effect (LSJ 20100527: before Fame's pool).
+        // Titled-torpor replacement fires before other riders (LSJ 20100527).
         if ms.iter().any(|&m| {
             let v = &self.state.minions[m.index()];
             v.is_vampire() && !v.in_torpor && self.state.title_of(m) != crate::crypt::Title::None
@@ -3588,8 +3375,7 @@ impl Engine {
             self.lifeless(m);
         }
         let ms = &ms[..];
-        // Will of the Council: the princes going to torpor, their titles
-        // read as they go.
+        // Read princes' titles before they enter torpor.
         let princes: Vec<(MinionId, crate::crypt::Title)> = ms
             .iter()
             .map(|&m| (m, self.state.claimed_title(m)))
@@ -3657,15 +3443,13 @@ impl Engine {
         }
     }
 
-    /// Unlock minion `m` by an effect — not during an action that forbids
-    /// it (`ActionCtx::no_unlock`).
+    /// Unlock `m` by effect unless blocked by `ActionCtx::no_unlock`.
     pub(crate) fn effect_unlock(&mut self, m: MinionId) {
         if !self.action.as_ref().is_some_and(|a| a.no_unlock) {
             self.unlock_minion(m);
         }
     }
 
-    /// Unlock a card in play — an ally's own card unlocks the ally.
     pub(crate) fn unlock_card(&mut self, id: CardId) {
         match self.state.cards[id.index()].body {
             Some(m) => self.effect_unlock(m),
@@ -3673,7 +3457,6 @@ impl Engine {
         }
     }
 
-    /// Lock a card in play — an ally's own card locks the ally.
     pub(crate) fn lock_card(&mut self, id: CardId) {
         match self.state.cards[id.index()].body {
             Some(m) => self.state.minions[m.index()].locked = true,
@@ -3681,8 +3464,8 @@ impl Engine {
         }
     }
 
-    /// Retainer `card` loses `n` life, burned with none left; Ilomba's host
-    /// pays each point instead (ANK 20180525).
+    /// Retainer `card` loses `n` life (host pays if `life_from_host`, ANK
+    /// 20180525).
     pub(crate) fn retainer_loses_life(&mut self, card: CardId, n: u8) {
         if let Some(h) = self.life_from_host(card) {
             for _ in 0..n {
@@ -3699,8 +3482,6 @@ impl Engine {
         }
     }
 
-    /// The controller of a present card on `id` returning it to hand
-    /// instead of its burn (`Effect::ReturnsHostCardToHand`).
     fn returned_instead_of_burned(&self, id: CardId) -> Option<SeatId> {
         let st = &self.state;
         (0..st.cards.len()).find_map(|i| {
@@ -3716,7 +3497,6 @@ impl Engine {
         })
     }
 
-    /// The present host of a card whose life its host pays (Ilomba).
     pub(crate) fn life_from_host(&self, card: CardId) -> Option<MinionId> {
         let st = &self.state;
         let c = &st.cards[card.index()];
@@ -3733,8 +3513,7 @@ impl Engine {
             .then_some(h)
     }
 
-    /// `h` burns a blood or life for its Ilomba, burned if it has none: is
-    /// it still in play?
+    /// Host burns 1 blood/life for its retainer; true if still in play.
     fn host_pays_life(&mut self, h: MinionId) -> bool {
         if self.state.minions[h.index()].blood == 0 {
             self.burn_minion(h);
@@ -3746,8 +3525,6 @@ impl Engine {
         self.state.minions[h.index()].present()
     }
 
-    /// Burn every card in play, any Methuselah's, whose library card
-    /// matches `f`.
     pub(crate) fn burn_in_play_where(&mut self, f: impl Fn(&crate::library::LibraryCard) -> bool) {
         for i in 0..self.state.cards.len() {
             let c = &self.state.cards[i];
@@ -3757,17 +3534,15 @@ impl Engine {
         }
     }
 
-    /// Burn a card in play: to its owner's ash heap with the cards on it
-    /// (LSJ 20021128), its layers dropped; returned to a hand instead
-    /// (Permanency [CHI]), the cards on it still burned.
+    /// Burn `id` to owner's ash heap (cards on it too, LSJ 20021128), or
+    /// return to hand if `returned_instead_of_burned`.
     pub(crate) fn burn_card_in_play(&mut self, id: CardId) {
-        // Ilomba "would otherwise be burned": its host pays instead.
+        // Host pays life instead of burning.
         if let Some(h) = self.life_from_host(id) {
             self.host_pays_life(h);
             return;
         }
-        // Permanency [CHI]: to its controller's hand instead, the cards on
-        // it burned as it leaves play (LSJ 20021128).
+        // Returned to hand instead; hosted cards still burn (LSJ 20021128).
         if let Some(to) = self.returned_instead_of_burned(id) {
             let c = &self.state.cards[id.index()];
             let (owner, card, copy) = (c.owner, c.card, *c.copy);
@@ -3782,14 +3557,13 @@ impl Engine {
             }
             return;
         }
-        // An ally's card burned is the ally burned (its card with it).
         if let Some(m) = self.state.cards[id.index()].body {
             if self.state.minions[m.index()].in_play {
                 self.burn_minion(m);
                 return;
             }
         }
-        // A retainer's burn may be answered (Consume the Dead).
+        // Retainer's burn may be replaced.
         if let Some(h) = self.state.cards[id.index()]
             .host
             .filter(|_| self.state.is_retainer(id))
@@ -3801,8 +3575,7 @@ impl Engine {
         self.burn_card_in_play_now(id);
     }
 
-    /// A zombie `owner` controls burned, an ally or a retainer: Cursed
-    /// Abattoir's riders (rules-qa 55.6).
+    /// Controlled zombie burned trigger (rules-qa 55.6).
     fn zombie_burned(&mut self, owner: SeatId) {
         for (id, r) in self.fired_riders(Hook::OwnZombieBurned, &HookAt::of(owner)) {
             for e in r.effects {
@@ -3821,10 +3594,9 @@ impl Engine {
         }
     }
 
-    /// `burn_card_in_play`, its retainer's answer given or not asked.
     pub(crate) fn burn_card_in_play_now(&mut self, id: CardId) {
-        // Eye of Hazimel: unpreventable environmental damage on the bearer,
-        // San Nicolás's on a Lasombra, read before it goes (rules-qa 9.1).
+        // Unpreventable damage on bearer/clan, read before leaving (rules-qa
+        // 9.1).
         let c = &self.state.cards[id.index()];
         let hit = c.host.and_then(|h| {
             cards::lookup(c.card)?
@@ -3838,7 +3610,6 @@ impl Engine {
                     _ => None,
                 })
         });
-        // Vial of Zapathasura's Vitae: its bearer to torpor.
         let torpor = c.host.filter(|_| {
             cards::lookup(c.card).is_some_and(|d| {
                 d.modes.iter().any(|md| {
@@ -3847,7 +3618,6 @@ impl Engine {
                 })
             })
         });
-        // Mind of a Killer [DEM]: in the mode it was played in.
         let lock = c.host.filter(|_| {
             cards::lookup(c.card).is_some_and(|d| {
                 d.modes[c.mode as usize]
@@ -3855,8 +3625,8 @@ impl Engine {
                     .contains(&cards::Effect::BurnedLocksBearer)
             })
         });
-        // Canopic Jar [SER]: its chosen minion, whoever burns it (rules-qa
-        // 125.142's shape).
+        // Chosen minion burns blood regardless of who burns it (rules-qa
+        // 125.142).
         let chosen_burns = cards::lookup(c.card).and_then(|d| {
             d.modes[c.mode as usize]
                 .effects
@@ -3867,7 +3637,7 @@ impl Engine {
                 })
         });
         let chosen = c.chosen.first().copied();
-        // Zombie: a zombie retainer burned (Cursed Abattoir).
+        // Zombie retainer burned.
         let zombie = (c.present()
             && self.state.is_retainer(id)
             && crate::library::LIBRARY[c.card as usize]
@@ -3899,16 +3669,13 @@ impl Engine {
         }
     }
 
-    /// Remove a (non-minion) card in play from the game (Ashur Tablets):
-    /// as burned, but to its owner's removed cards.
+    /// Remove non-minion `id` from the game (as burned, to removed pile).
     pub(crate) fn remove_card_in_play(&mut self, id: CardId) {
         self.card_leaves_play(id, true);
     }
 
-    /// Remove a minion from the game (Permanent Vacation, Golconda): its
-    /// card to its owner's removed cards (a vampire's, a crypt card; an
-    /// ally's or a created vampire's, its body), the cards on it burned;
-    /// not burned, so no burn rider fires.
+    /// Remove minion `m` from the game (cards on it burn; not burned, so
+    /// no burn riders fire).
     pub(crate) fn remove_from_game(&mut self, m: MinionId) {
         if !self.state.minions[m.index()].in_play {
             return;
@@ -3963,8 +3730,6 @@ impl Engine {
         }
     }
 
-    /// Is `m`, in play, removed from the game as it leaves play (Sonja
-    /// Blue's `Stat::RemovedOnLeavingPlay`)?
     pub(crate) fn removed_on_leaving(&self, m: MinionId) -> bool {
         self.state.printed_mod(
             m,
@@ -3973,9 +3738,7 @@ impl Engine {
         ) > 0
     }
 
-    /// A vampire of `owner`'s was burned: the vampires in play whose
-    /// controller has `owner` for predator or prey gain what their
-    /// `Hook::NeighborVampireBurned` rider says (Mina Grotius: 3 blood).
+    /// Fire `Hook::NeighborVampireBurned` for `owner`'s predator and prey.
     fn neighbor_vampire_burned(&mut self, owner: SeatId) {
         let mut gains = Vec::new();
         for (i, v) in self.state.minions.iter().enumerate() {
@@ -4006,8 +3769,7 @@ impl Engine {
         if !c.in_play {
             return;
         }
-        // Magazine: burned with the gun it is on (LSJ 20021128: the card
-        // on it with it).
+        // Cards hosted on burned card burn with it (LSJ 20021128).
         let on: Vec<CardId> = (0..self.state.cards.len())
             .map(|i| CardId(i as u32))
             .filter(|&o| {
@@ -4018,8 +3780,8 @@ impl Engine {
         for o in on {
             self.burn_card_in_play(o);
         }
-        // Derange gone: back to the underlying clan and sect (RTR 20201130),
-        // or the latest other Feral Spirit's on it; any clan override gone.
+        // Sect override gone: revert to underlying or latest other override
+        // (RTR 20201130); clan override gone.
         for v in &mut self.state.minions {
             v.clan_overrides.0.retain(|&(_, c)| c != id);
             if v.clan_overrides.0.len() == 1
@@ -4039,9 +3801,8 @@ impl Engine {
             }
         }
         let c = &mut self.state.cards[id.index()];
-        // Field Training's, The Red Question's sect change ends with the
-        // card, unless another replaced it (owner, 2026-10-28: rules-qa
-        // 104.3).
+        // Sect change ends with the card unless another replaced it (owner,
+        // 2026-10-28: rules-qa 104.3).
         if let (Some((before, wrote)), Some(h)) = (c.sect_change.take(), c.host) {
             let v = &mut self.state.minions[h.index()];
             if v.sect_override == Some(wrote) {
@@ -4060,15 +3821,14 @@ impl Engine {
         let removed = removed || c.removed_when_burned;
         let (owner, card, copy) = (c.owner, c.card, *c.copy);
         let stored = std::mem::take(&mut c.stored);
-        // Raw Recruit: its vampire burned with it (LSJ 20021128).
+        // Held vampire burns with it (LSJ 20021128).
         if let Some((v, vcopy, vowner)) = c.held_vampire.take() {
             self.state.seats[vowner.index()].burn_vampire(v, vcopy.0, None);
         }
         let c = &mut self.state.cards[id.index()];
-        // The Erciyes Fragments: the card on it burns to its owner's.
+        // Stored cards burn to `stored_owner` or controller.
         let stored_to = c.stored_owner.unwrap_or(owner);
         self.remove_ghouls_of(id);
-        // "Do not replace as long as this card is in play".
         for i in 0..self.state.seats.len() {
             if let Some(k) = self.state.seats[i]
                 .held_in_play
@@ -4081,10 +3841,9 @@ impl Engine {
                 }
             }
         }
-        // A lingering effect ends; its card is already in the ash heap.
+        // Lingering effect's card is already in the ash heap.
         if !self.state.cards[id.index()].effect_only {
-            // A retainer burned from play as itself (Compel the Spirit),
-            // Charnas the Imp off its burned employer too.
+            // Retainer burned from play recorded as itself.
             let retainer = crate::library::LIBRARY[card as usize]
                 .types
                 .contains(&crate::library::CardType::Retainer);
@@ -4109,10 +3868,8 @@ impl Engine {
         self.release_unmeddled();
     }
 
-    /// The Meddling of Semsith gone mid-phase (burned, or removed with its
-    /// ousted player: LSJ 20021008), its effect ends: the replacements it
-    /// held are drawn at once (rules-qa 88.8), unless another copy still
-    /// holds them.
+    /// Release `Release::MinionPhaseEnd` draws if the last holding card
+    /// left mid-phase (LSJ 20021008; rules-qa 88.8).
     fn release_unmeddled(&mut self) {
         for i in 0..self.state.seats.len() {
             let s = SeatId(i as u8);
@@ -4123,9 +3880,8 @@ impl Engine {
         }
     }
 
-    /// Absimiliard's Army `id` leaving play (burned, or removed with its
-    /// ousted controller): its ghouls are removed from the game, not burned
-    /// (LSJ 20090920); the cards on them are burned.
+    /// Remove ghouls created by `id` from the game without burning them
+    /// (LSJ 20090920); cards on them burn.
     fn remove_ghouls_of(&mut self, id: CardId) {
         for i in 0..self.state.minions.len() {
             let v = &self.state.minions[i];
@@ -4150,9 +3906,7 @@ impl Engine {
         }
     }
 
-    /// A card in play shuffled into its owner's library (Aranthebes, The
-    /// Immortal), an ousted owner's out of the game; the cards stored on it
-    /// to the ash heap.
+    /// Shuffle `id` into owner's library (or removed if ousted); stored burn.
     pub(crate) fn shuffle_into_library(&mut self, id: CardId) {
         let c = &mut self.state.cards[id.index()];
         if !c.in_play {
@@ -4186,17 +3940,15 @@ impl Engine {
         };
     }
 
-    /// The Frontal Assaults, Social Ladders and Choirs still due: a mandatory
-    /// influence-phase effect, resolved when its controller chooses before
-    /// they pass (owner, 2026-09-26: rules-qa 28.9).
+    /// Mandatory influence-phase effects resolved before passing (owner,
+    /// 2026-09-26: rules-qa 28.9).
     pub(crate) fn influence_burns_due(&self) -> Vec<CardId> {
         let s = self.state.active;
         (0..self.state.cards.len())
             .map(|ci| CardId(ci as u32))
             .filter(|&id| {
                 let c = &self.state.cards[id.index()];
-                // Hanging Fermata: no card of the name burns this influence
-                // phase.
+                // Spared by `spared_at_influence` this phase.
                 let spared = self.state.seats[s.index()]
                     .spared_at_influence
                     .0
@@ -4217,14 +3969,12 @@ impl Engine {
             .collect()
     }
 
-    /// Resolve one mandatory influence-phase effect: Frontal Assault's burn,
-    /// the prey's ready minions counted now, Social Ladder's host removed,
-    /// or a card burning itself (Choir). True if it ousted the active
-    /// Methuselah (the turn passed).
+    /// Resolve one mandatory influence-phase effect; true if active seat
+    /// was ousted and turn passed.
     pub(crate) fn influence_burn(&mut self, id: CardId) -> bool {
         let s = self.state.active;
         let c = &self.state.cards[id.index()];
-        // Social Ladder: its host removed, ready or not, the blood read now.
+        // Host removed regardless of readiness; blood read live.
         if let Some(h) = c.host.filter(|_| {
             crate::cards::lookup(c.card).is_some_and(|d| {
                 d.modes[c.mode as usize]
@@ -4250,7 +4000,6 @@ impl Engine {
             }
             return false;
         }
-        // Choir [mel]: the card burns, nothing else.
         if crate::cards::lookup(c.card).is_some_and(|d| {
             d.modes[c.mode as usize]
                 .effects
@@ -4270,8 +4019,7 @@ impl Engine {
         loss > 0 && self.state.seats[s.index()].pool <= 0 && self.oust_and_pass(s)
     }
 
-    /// The Book of Going Forth by Night stealing `m` as it would burn: the
-    /// Book and the life it leaves.
+    /// Card in play stealing `m` on burn, and the life it leaves.
     fn book_steal(&self, m: MinionId) -> Option<(CardId, u8)> {
         let c = self.combat.as_ref()?;
         let st = &self.state;
@@ -4287,9 +4035,8 @@ impl Engine {
         .then_some(book)
     }
 
-    /// The Book of Going Forth by Night: an ally opposing its vampire in
-    /// combat, about to burn, is stolen and locked instead, 1 life if it had
-    /// none; the control change ends the combat (LSJ 20020618).
+    /// Opposing ally about to burn is stolen locked (1 life if 0), ending
+    /// combat (LSJ 20020618).
     fn book_takes_ally(&mut self, m: MinionId) -> bool {
         let Some((_, life)) = self.book_steal(m) else {
             return false;
@@ -4325,8 +4072,7 @@ impl Engine {
             .map(|l| l.source)
     }
 
-    /// Pulled Fangs, Antithesis: in its controller's minion phase, a ready
-    /// unlocked bearer that must hunt goes to torpor instead, read live.
+    /// Send ready unlocked bearers that must hunt to torpor, read live.
     fn settle_hunts_to_torpor(&mut self) {
         if !matches!(self.flow, Flow::MinionPhase) || self.action.is_some() || self.combat.is_some()
         {
@@ -4348,7 +4094,6 @@ impl Engine {
         }
     }
 
-    /// Everyone passed: the phase ends.
     pub(crate) fn close_phase(&mut self, phase: Flow) {
         self.state.equipped_off_action.0.clear();
         match phase {
@@ -4363,30 +4108,24 @@ impl Engine {
             }
             Flow::MinionPhase => {
                 self.end_minion_phase();
-                // "During your influence phase" abilities: once per phase.
                 self.state.phase_uses.clear();
                 self.state.phase_uses_on.0.clear();
                 let a = self.state.active;
                 let earned = transfers_for_turn(self.state.turn, self.state.format)
                     + self.state.transfer_bonus(a)
                     + std::mem::take(&mut self.state.seats[a.index()].transfers_next);
-                // Leandro: all of them lost, this phase.
                 let none = std::mem::take(&mut self.state.seats[a.index()].no_transfers_next);
                 self.flow = Flow::Influence {
                     left: if none { 0 } else { earned },
                 };
                 self.state.in_influence_phase = crate::state::Unhashed(true);
-                // The Meddling of Semsith's held replacements.
                 self.release_held(Release::MinionPhaseEnd);
-                // "Do not replace until your influence phase" (Lupine
-                // Assault): as it begins.
                 if self.state.seats[a.index()].held[Release::InfluencePhase] > 0 {
                     self.replace_held(a, Release::InfluencePhase, 0, None);
                 }
             }
             Flow::Influence { left } => {
                 if self.offer_influence_end_moves() {
-                    // The phase ends once they are answered.
                     let a = self.state.active;
                     self.flow = Flow::PhaseRotation {
                         resume: Box::new(Flow::Influence { left }),
@@ -4397,8 +4136,8 @@ impl Engine {
                 }
             }
             Flow::Discard => {
-                // Rachel Brandywine, ready as the phase ends: asked once,
-                // the turn ending as it is answered.
+                // End-of-discard choice on ready minion; turn ends after
+                // answer.
                 let a = self.state.active;
                 let discards = self.state.seats[a.index()].phase_discards.take();
                 let rachel = self.state.minions_of(a).find(|&m| {
@@ -4423,11 +4162,10 @@ impl Engine {
         }
     }
 
-    /// The active Methuselah's minion phase ends: its end effects, before
-    /// the influence phase or Last Stand's cut (`settle_turn_cut`).
+    /// Run minion-phase end effects before influence or turn cut.
     fn end_minion_phase(&mut self) {
         self.state.in_minion_phase = false;
-        // Chameleon: the minions in play so far entered before it.
+        // Settle entered-this-turn markers before end effects.
         self.state.settle_entries();
         self.state.entry_clock += 1;
         let a = self.state.active;
@@ -4439,10 +4177,8 @@ impl Engine {
         self.unlocks_after_minion_phase();
     }
 
-    /// Thirst: as the minion phase ends, each ready vampire of the active
-    /// Methuselah with capacity below the Gehenna events in play that did
-    /// not hunt this turn burns 1 blood (an unsuccessful hunt counts, LSJ
-    /// 20050727).
+    /// Burn 1 blood on ready vampires below Gehenna count that did not hunt
+    /// this turn (failed hunts count, LSJ 20050727).
     fn thirst(&mut self) {
         let Some(thirst) = self.state.global(crate::cards::Modifier::Thirst) else {
             return;
@@ -4468,8 +4204,6 @@ impl Engine {
         }
     }
 
-    /// "At the end of your master phase" (Winchester Mansion): the active
-    /// seat's cards' riders.
     fn master_phase_end_riders(&mut self) {
         let s = self.state.active;
         let hook = cards::Hook::MasterPhaseEnd;
@@ -4504,8 +4238,7 @@ impl Engine {
         }
     }
 
-    /// The active Methuselah's minion phase begins: its cards' riders, a
-    /// torpid host fed (Faithful Servant), mandatory.
+    /// Minion-phase start riders (including mandatory torpid feeds).
     fn minion_phase_start_riders(&mut self) {
         let s = self.state.active;
         let hook = cards::Hook::MinionPhaseStart;
@@ -4524,8 +4257,7 @@ impl Engine {
         }
     }
 
-    /// A minion phase over: the retainers summoned until it ends burn
-    /// (Summon Spirit Beast); gone already, nothing.
+    /// Burn retainers summoned until minion phase ends.
     fn summoned_phase_end(&mut self) {
         let active = self.state.active;
         let mut due = Vec::new();
@@ -4545,9 +4277,8 @@ impl Engine {
         }
     }
 
-    /// Last Stand's cut, once no action, combat or referendum is under way
-    /// (LSJ 20090731: post-resolution plays first): the minion phase ends,
-    /// no influence or discard phase follows, the turn ends.
+    /// Cut turn after minion phase if triggered (post-resolution plays run
+    /// first, LSJ 20090731).
     fn settle_turn_cut(&mut self) -> bool {
         let idle = matches!(
             self.flow,
@@ -4570,7 +4301,7 @@ impl Engine {
         if self.state.in_minion_phase {
             self.end_minion_phase();
             self.release_held(Release::MinionPhaseEnd);
-            // Code of Samiel's unlock answered first; the turn ends after.
+            // Wait for post-phase unlock interrupts before ending turn.
             if !self.interrupts.is_empty() {
                 return true;
             }
@@ -4581,10 +4312,8 @@ impl Engine {
         true
     }
 
-    /// "After the end of your minion phase, burn Tupdog and move the top
-    /// card from your crypt to your uncontrolled region": each such vampire
-    /// of the active Methuselah, in torpor too; an empty crypt moves
-    /// nothing.
+    /// Active seat's minion-phase end riders (in torpor too; empty crypt
+    /// moves nothing).
     fn minion_phase_end_riders(&mut self) {
         let s = self.state.active;
         let ms: Vec<MinionId> = self.state.minions_of(s).collect();
@@ -4617,8 +4346,6 @@ impl Engine {
                 }
             }
         }
-        // "Burn this card at the end of this minion phase" (Oppugnant
-        // Night): any Methuselah's copy.
         let hook = cards::Hook::MinionPhaseEnd;
         for (id, r) in self.fired_riders(hook, &HookAt::of(s)) {
             for &e in r.effects {
@@ -4627,8 +4354,6 @@ impl Engine {
         }
     }
 
-    /// The vampires that earned an unlock after this minion phase (Code of
-    /// Samiel): each offered it, if still present and locked.
     fn unlocks_after_minion_phase(&mut self) {
         for i in 0..self.state.minions.len() {
             let v = &mut self.state.minions[i];
@@ -4647,8 +4372,7 @@ impl Engine {
         }
     }
 
-    /// The Uncoiling `u`, in its controller's discard phase: another event
-    /// in play burned at random.
+    /// Burn another random event in play.
     pub(crate) fn uncoiling(&mut self, u: CardId) {
         if !self.state.cards[u.index()].present() {
             return;
@@ -4671,10 +4395,8 @@ impl Engine {
         }
     }
 
-    /// The mandatory discard-phase effects due now for the active
-    /// Methuselah, read live: The Uncoiling (its controller's), Dragonbound
-    /// (every Methuselah's) — one played during this discard phase applies
-    /// in it (rules-qa 57.5) — less those resolved this phase.
+    /// Pending discard-phase mandatory cards for active seat (includes
+    /// cards played this discard phase, rules-qa 57.5).
     pub(crate) fn discard_dues(&self) -> Vec<CardId> {
         let s = self.state.active;
         let mut due: Vec<CardId> = self
@@ -4695,14 +4417,12 @@ impl Engine {
             })
             .collect();
         due.dedup();
-        // "During your discard phase, burn 1 counter from this card" (Palla
-        // Grande): the controller's own, not The Coven's predator's.
+        // Only controller's own counters (not predator's).
         let mut own: Vec<CardId> = self
             .fired_riders(Hook::DiscardPhase, &HookAt::of(s))
             .into_iter()
             .filter(|&(id, r)| {
-                // Sensory Overload: "their discard phase", its host's
-                // controller's though the card is another's.
+                // Host's controller's discard phase, even if card is another's.
                 (self.state.card_controller(id) == s
                     || r.requires
                         .contains(&crate::cards::Requirement::HostControllerActive))
@@ -4719,10 +4439,8 @@ impl Engine {
         due
     }
 
-    /// "At the end of your influence phase, … you may move the vampire to
-    /// the ready region" (Tomb of Rameses III: the phase's end part, RT
-    /// 20080809): each Tomb whose counters and its vampire's reach that
-    /// vampire's capacity, not a copy its player controls. Once a phase.
+    /// Offer once-per-phase influence-end moves to ready (RTR 20080809)
+    /// where counters + vampire's reach capacity and no copy is controlled.
     fn offer_influence_end_moves(&mut self) -> bool {
         if std::mem::replace(
             &mut self.state.influence_end_asked,
@@ -4758,12 +4476,11 @@ impl Engine {
         !due.is_empty()
     }
 
-    /// End of the influence phase: on to the discard phase.
     pub(crate) fn end_influence(&mut self) {
         self.state.in_influence_phase = crate::state::Unhashed(false);
         self.state.influence_end_asked = crate::state::Unhashed(false);
         let s = self.state.active;
-        // Legendary Vampire: the vampires in play so far entered by now.
+        // Settle entered-this-turn markers.
         self.state.settle_entries();
         self.state.entry_clock += 1;
         self.state.seats[s.index()].influence_end = self.state.entry_clock;
@@ -4775,13 +4492,10 @@ impl Engine {
             self.replace_held(s, Release::NextDiscardPhase, 0, None);
         }
         self.release_held(Release::TurnDiscardPhase);
-        // The Uncoiling's and Dragonbound's effects: due again this phase.
         self.state.seats[s.index()].discard_resolved.clear();
         self.state.seats[s.index()].phase_discards = Some(Vec::new());
         let printed = self.state.printed_discard_actions(s);
         self.state.seats[s.index()].dpa = (1 + printed).max(0) as u8;
-        // Ruins of Charizel: "during your predator's discard phase, burn all
-        // the counters from this card".
         let wiped: Vec<CardId> = self
             .state
             .in_play_layers()
@@ -4797,13 +4511,11 @@ impl Engine {
         self.state.seats[s.index()].granted_dpa = 0;
         self.state.seats[s.index()].event_played = false;
         self.state.seats[s.index()].gehenna_put = false;
-        // Fotini Katsikaris's bonus ends as the discard phase begins
-        // (rules-qa 53.4).
+        // Discard-phase bonus ends (rules-qa 53.4).
         self.state.seats[s.index()]
             .timed
             .expire(Expiry::DiscardPhase);
-        // "Unlock this vampire during the next discard phase" (Feral Hound,
-        // Crusade: Istanbul, Crusade: Rome; rules-qa 69.9, 26.5).
+        // Next-discard-phase unlocks (rules-qa 69.9, 26.5).
         for i in 0..self.state.minions.len() {
             let v = &mut self.state.minions[i];
             match v.pending_discard_unlock.take() {
@@ -4822,22 +4534,18 @@ impl Engine {
         self.flow = Flow::Discard;
     }
 
-    /// End of the discard phase: "until the end of the turn" effects end
-    /// (the hand size bonus, LSJ 20100812; cards over size stay), and the
-    /// turn passes.
+    /// End-of-turn cleanup (hand size bonus ends, LSJ 20100812; cards over
+    /// size stay) and pass turn.
     pub(crate) fn end_turn(&mut self) {
         let s = self.state.active;
-        // "Burn this card at the end of the turn" (Loup); "of your next
-        // turn" (Bestow Vigor: scoped to its controller).
         for (id, r) in self.fired_riders(Hook::EndOfTurn, &HookAt::of(s)) {
             for &e in r.effects {
                 self.apply_rider_effect(id, e, Hook::EndOfTurn);
             }
         }
-        // Temporary control "until the end of your turn" (Puppet Master
-        // [DOM]) ends: the minion returns as it is, in torpor included (LSJ
-        // 20010119) — removed from the game if its Methuselah was ousted
-        // meanwhile (ANK 20181110).
+        // End-of-turn temporary control returns minion as-is (torpor
+        // included, LSJ 20010119), or removes if owner ousted (ANK
+        // 20181110).
         for i in 0..self.state.minions.len() {
             let m = &self.state.minions[i];
             let Some(t) = m.temp.filter(|_| m.owner == s && m.in_play) else {
@@ -4857,21 +4565,18 @@ impl Engine {
         }
         self.state.forced_bleeds.0.clear();
         self.state.cardless_bleeds.0.clear();
-        // Resilient Mind: the immunity to a card ends with the turn once
-        // the card is out of play (kept through its own resolution: Form
-        // of Corruption burns itself before it steals).
+        // Immunity ends with turn once source is out of play (kept through its
+        // own resolution).
         let cards = &self.state.cards;
         self.state
             .immune_to
             .0
             .retain(|&(copy, _)| cards.iter().any(|c| c.in_play && *c.copy == copy));
-        // Dreams of the Sphinx's hand size (LSJ 20100812); any Methuselah's,
-        // gained in another's turn too (Sascha Vykos, Shahid).
+        // Turn-scoped hand-size bonuses end across all seats (LSJ 20100812).
         for seat in &mut self.state.seats {
             seat.timed.expire(Expiry::EndOfTurn);
         }
-        // Fiendish Tongue's and Crusade: Rome's unlock: that discard phase
-        // only.
+        // Next-discard-phase unlock flag lasts one discard phase.
         for m in &mut self.state.minions {
             if m.owner == s {
                 m.discard_unlock = None;
@@ -4880,9 +4585,8 @@ impl Engine {
         self.next_turn();
     }
 
-    /// Descent into Darkness: `m`, its cards but `card` and its counters out
-    /// of play, temporary control broken — it and `card` to its permanent
-    /// controller (LSJ 20040526).
+    /// Move `m`, its cards (but `card`), and counters out of play; breaks
+    /// temporary control to permanent controller (LSJ 20040526).
     pub(crate) fn descend(&mut self, m: MinionId, card: CardId) {
         if let Some(t) = self.state.minions[m.index()].temp.take() {
             self.state.minions[m.index()].owner = t.from;
@@ -4899,9 +4603,8 @@ impl Engine {
         self.leave_contests(m);
     }
 
-    /// Back from Descent into Darkness: `m` and its cards in play, the
-    /// cards unlocked (LSJ 20060908), `m` unlocked or locked, `card`
-    /// burned.
+    /// Return `m` and its cards to play (cards unlocked, LSJ 20060908),
+    /// burning `card`.
     pub(crate) fn ascend(&mut self, m: MinionId, card: CardId, unlocked: bool) {
         let v = &mut self.state.minions[m.index()];
         v.out_of_play = false;
@@ -4913,8 +4616,7 @@ impl Engine {
         self.enter_title_contest(m);
     }
 
-    /// Control taken "until the end of the minion phase" (Miguel
-    /// Cordovera) ends: back as it is, in torpor included.
+    /// End minion-phase temporary control (returns as-is, torpor included).
     fn minion_phase_controls_end(&mut self) {
         for i in 0..self.state.minions.len() {
             let m = &self.state.minions[i];
@@ -4927,14 +4629,12 @@ impl Engine {
         }
     }
 
-    /// `m` to its last permanent controller's uncontrolled region, a
-    /// temporary control broken first (Banishment, ANK 20200408-2; Yavu
-    /// Matebo).
+    /// Return `m` to last permanent controller's uncontrolled region,
+    /// breaking temporary control first (ANK 20200408-2).
     pub(crate) fn banish_home(&mut self, m: MinionId) {
         if let Some(back) = self.state.minions[m.index()].temp_from() {
             self.return_temporary(m.index(), back);
         }
-        // Removed from the game, its Methuselah ousted meanwhile.
         let v = &self.state.minions[m.index()];
         if v.in_play {
             let owner = v.owner;
@@ -4942,9 +4642,8 @@ impl Engine {
         }
     }
 
-    /// `m` to its owner's uncontrolled region ("to his or her owner's":
-    /// Exile [PRE], Pit of Contemplation), a temporary control broken first;
-    /// removed from the game if that owner was ousted (ANK 20181110).
+    /// Return `m` to owner's uncontrolled region, breaking temporary
+    /// control first (removed from game if owner ousted, ANK 20181110).
     pub(crate) fn banish_to_owner(&mut self, m: MinionId) {
         if let Some(back) = self.state.minions[m.index()].temp_from() {
             self.return_temporary(m.index(), back);
@@ -4999,10 +4698,9 @@ impl Engine {
         self.oust_batch(&[s]);
     }
 
-    /// Oust these Methuselahs at once (simultaneous pool losses,
-    /// spec §6.5.4), unless a Life Boon may save one (`ousting`). The turn
-    /// does not pass: on the ousted one's turn, the caller passes it
-    /// (`oust_and_pass`; a play's pool burn: `resolve_play`).
+    /// Oust `seats` simultaneously (spec §6.5.4), deferring if a Life Boon
+    /// can save one; does not pass the turn (caller handles active-seat
+    /// oust).
     pub(crate) fn oust_batch(&mut self, seats: &[SeatId]) {
         if self.defer_oust(seats) {
             return;
@@ -5010,12 +4708,10 @@ impl Engine {
         self.oust_now(seats);
     }
 
-    /// The oust itself: each predator scores the victory point even if
-    /// ousted in the same batch; the 6 pool (Political Flux's amount to
-    /// every one paid, owner, rules-qa 124.173) goes only to surviving
-    /// predators, and only for their own prey.
+    /// Oust `seats`: all predators score VPs, but only surviving
+    /// predators gain 6 + bonus pool for their own prey (rules-qa 124.173).
     pub(crate) fn oust_now(&mut self, seats: &[SeatId]) {
-        // Last Stand: another Methuselah's oust, its controller standing.
+        // `TurnEndsOnOtherOust` seats standing at another's oust.
         let stands: Vec<CardId> = self
             .state
             .in_play_layers()
@@ -5029,8 +4725,8 @@ impl Engine {
             .iter()
             .map(|&(s, pred)| (pred, self.gambits_of(s)))
             .collect();
-        // Political Seizure: an ousted Methuselah yields all, the seized
-        // cards taken (LSJ 19980811).
+        // Ousted seat yields all contests; seized cards transfer (LSJ
+        // 19980811).
         for &s in seats {
             let seized: Vec<(CardId, CardId)> = (0..self.state.cards.len())
                 .map(|i| CardId(i as u32))
@@ -5053,8 +4749,8 @@ impl Engine {
             for c in stands {
                 self.burn_card_in_play(c);
             }
-            // The first ousted clockwise from the active one's left, the
-            // active one last: its predator now (LSJ 20050808).
+            // First ousted clockwise from active's left, active last: its
+            // predator now (LSJ 20050808).
             let n = self.state.seats.len();
             let active = self.state.active.index();
             let first = (1..=n)
@@ -5063,17 +4759,15 @@ impl Engine {
                 .expect("an ousted seat");
             self.state.turn_cut.0 = Some(self.state.predator(first));
         }
-        // "Do not replace until a Methuselah is ousted" (Absimiliard's Army).
         self.release_held(Release::MethuselahOusted);
-        // "After a Methuselah is ousted, burn this card."
         if let Some(army) = self.state.global(crate::cards::Modifier::GhoulArmy) {
             self.burn_card_in_play(army);
         }
         for (pred, n) in gambits {
             self.gain_half_vps(pred, 2 * n);
         }
-        // Political Flux: each predator paid in this oust takes it (LSJ
-        // 20010612, LSJ 20100116), used up once one is.
+        // One-shot oust pool bonus shared across predators in this oust (LSJ
+        // 20010612, LSJ 20100116).
         let flux = self.state.next_oust_pool.0;
         if preds.iter().any(|(_, pred)| !seats.contains(pred)) {
             self.state.next_oust_pool.0 = None;
@@ -5081,13 +4775,10 @@ impl Engine {
         for (_, pred) in &preds {
             self.gain_half_vps(*pred, 2);
             if !seats.contains(pred) {
-                // "Do not replace until your prey is ousted" (The Rising).
                 self.replace_held(*pred, Release::PreyOusted, 0, None);
                 let oust = Cause::Effect(Source::Rule(Rule::Oust));
                 let reward = flux.map_or(6, i32::from);
                 self.caused(oust, |e| e.state.gain_pool(*pred, reward));
-                // "If your prey is ousted, you gain 4 additional pool"
-                // (Khabar: Glory), per copy.
                 let extra: Vec<(CardId, i32)> = self
                     .fired_riders(Hook::PreyOusted, &HookAt::of(*pred))
                     .into_iter()
@@ -5103,7 +4794,6 @@ impl Engine {
                     let glory = Cause::Effect(Source::Card(id));
                     self.caused(glory, |e| e.state.gain_pool(*pred, n));
                 }
-                // "After your prey is ousted, burn this card" (War of Ages).
                 let burned: Vec<CardId> = self
                     .fired_riders(Hook::PreyOusted, &HookAt::of(*pred))
                     .into_iter()
@@ -5118,8 +4808,7 @@ impl Engine {
         self.last_standing();
     }
 
-    /// Gambit Accepted: its predator's victory points as `s` leaves the
-    /// game.
+    /// Predator VPs due as `s` leaves the game.
     fn gambits_of(&self, s: SeatId) -> u32 {
         self.state
             .controlled_layers(s)
@@ -5130,10 +4819,8 @@ impl Engine {
             .sum()
     }
 
-    /// The game's end as Methuselahs leave it (an oust, a withdrawal).
     fn last_standing(&mut self) {
         match self.state.living() {
-            // The last Methuselah standing gains one additional VP.
             1 => {
                 let survivor = (0..self.state.seats.len())
                     .find(|&i| !self.state.seats[i].ousted)
@@ -5141,21 +4828,17 @@ impl Engine {
                 self.gain_half_vps(SeatId(survivor as u8), 2);
                 self.flow = Flow::GameOver;
             }
-            // Everyone ousted at once (rules-qa 6.9): the prey VPs stand,
-            // nobody is last standing; the game win, if any, follows from
-            // the VPs (`GameState::game_win`).
+            // Everyone ousted at once (rules-qa 6.9): prey VPs stand, nobody
+            // is last standing.
             0 => self.flow = Flow::GameOver,
             _ => {}
         }
     }
 
-    /// `s` withdraws: out of the game as an ousted Methuselah is, with half
-    /// a victory point (rules-qa 90.9); the predator gains nothing, and
-    /// nothing waiting on an oust follows (rulebook "Withdrawing from the
-    /// Game").
+    /// `s` withdraws (rulebook "Withdrawing from the Game"): 0.5 VP (rules-qa
+    /// 90.9), no predator reward or oust triggers.
     pub(crate) fn withdraw(&mut self, s: SeatId) {
-        // Set before `remove_seat`: the ledger `caused` takes around it
-        // tells the host `withdrew`, not `ousted`.
+        // Set before `remove_seat` so ledger distinguishes withdrew vs ousted.
         self.state.seats[s.index()].withdrew = true;
         let (pred, gambits) = (self.state.predator(s), self.gambits_of(s));
         self.gain_half_vps(pred, 2 * gambits);
@@ -5166,8 +4849,7 @@ impl Engine {
         self.last_standing();
     }
 
-    /// An ally leaves play shuffled into its owner's library, not burned
-    /// (Mulher de Branco): the cards on it burned.
+    /// Shuffle ally `m` into owner's library without burning; hosted burn.
     pub(crate) fn shuffle_ally_into_library(&mut self, m: MinionId) {
         self.about_to_leave_ready(&[m]);
         let v = &mut self.state.minions[m.index()];
@@ -5184,18 +4866,14 @@ impl Engine {
         }
     }
 
-    /// Rulebook "Ending the Game": all the cards the ousted Methuselah
-    /// controls are removed from the game — with the layers they carried.
+    /// Rulebook "Ending the Game": remove all cards controlled by `s`.
     fn remove_seat(&mut self, s: SeatId) {
-        // Polled no more in a combat going on.
         if let Some(c) = self.combat.as_mut() {
             c.ring.retain(|&o| o != s);
             c.window.remove(s);
         }
-        // Losing the Edge as it leaves (Sennadurek).
         self.lose_edge(s);
-        // Another's card in the hand (Agaitas's draw from the prey) is
-        // removed to its owner, as another's card in play.
+        // Foreign cards in hand return to owner.
         let st = &mut self.state;
         for k in (0..st.seats[s.index()].hand.len()).rev() {
             let copy = st.seats[s.index()].hand.copies()[k];
@@ -5220,7 +4898,6 @@ impl Engine {
             seat.hand.clear();
             seat.ash.clear();
         }
-        // Polled no more in a referendum going on.
         if let Some(r) = self.referendum.as_mut() {
             r.window.remove(s);
             if let Some(w) = r.pre_vote.as_mut() {
@@ -5239,9 +4916,8 @@ impl Engine {
                 }
             }
         }
-        // What the Methuselah controlled is removed, not burned
-        // (spec §6.1.2, §1.10); another's card on a removed minion burns
-        // (owner, 2026-09-06).
+        // Controlled cards removed (not burned, spec §6.1.2, §1.10);
+        // another's card on a removed minion burns (owner, 2026-09-06).
         let leaving: Vec<MinionId> = self.state.minions_of(s).collect();
         self.about_to_leave_ready(&leaving);
         for &m in &leaving {
@@ -5266,15 +4942,14 @@ impl Engine {
                 if owner != s && !effect_only {
                     self.state.seats[owner.index()].removed.put(card, copy);
                 }
-                // Another Methuselah's cards on it (The Erciyes Fragments)
-                // burn to their owner's ash heap, as the cards on a
-                // removed minion (owner, 2026-09-06; rules-qa 67.1).
+                // Another seat's stored cards burn to owner's ash heap (owner,
+                // 2026-09-06; rules-qa 67.1).
                 let stored = std::mem::take(&mut self.state.cards[ci].stored);
                 match self.state.cards[ci].stored_owner {
                     Some(o) if o != s => self.state.seats[o.index()].to_ash_all(stored),
                     _ => {}
                 }
-                // Absimiliard's Army: the other Methuselahs' ghouls too.
+                // Also remove ghouls controlled by other seats.
                 self.remove_ghouls_of(id);
             } else if c
                 .host
@@ -5291,16 +4966,14 @@ impl Engine {
     }
 
     pub(crate) fn next_turn(&mut self) {
-        // A minion phase cut short (its Methuselah ousted): over, its held
-        // replacements due (The Meddling of Semsith).
+        // Cut-short minion phase releases its held replacements.
         if std::mem::take(&mut self.state.in_minion_phase) {
             self.release_held(Release::MinionPhaseEnd);
             self.minion_phase_controls_end();
             self.summoned_phase_end();
         }
         self.release_held(Release::EndOfTurn);
-        // The end of the turn: the Red List marks lapse, the bonuses until
-        // then too (Andre LeRoux's bleed), Enkidu unlocks.
+        // End-of-turn cleanup: Red List marks, turn bonuses, unlocks.
         self.state.red_list_marks.clear();
         self.state.blind_spots.clear();
         self.state.clan_block_bans.0.clear();
@@ -5332,15 +5005,13 @@ impl Engine {
             self.flow = Flow::GameOver;
             return;
         }
-        // An action cannot outlive the turn (the acting Methuselah ousted
-        // by its own referendum or a cost): its scoped state goes with it.
+        // An action cannot outlive the turn; clean up scoped state.
         self.abort_referendum();
         if self.drop_action().is_some() {
             self.release_action_scope();
         }
         self.cut_combat();
-        // A passed blood hunt's burn wait ends with its referendum (Count
-        // Zaroff's cancel paid with the last pool, in his own action).
+        // Clear blood-hunt burn wait if referendum aborted.
         self.state.hunt_burn = None;
         self.state
             .layers
@@ -5378,19 +5049,16 @@ impl Engine {
         self.start_turn(next);
     }
 
-    /// Seat `s`'s turn starts: made active only as it begins (a turn it
-    /// skips never begins, the previous turn's seat and phase standing
-    /// while the skip is asked).
+    /// `state.active` stays on the previous seat until the turn actually
+    /// begins (a skipped turn never flips `active` while its skip is asked).
     fn start_turn(&mut self, s: SeatId) {
-        // A withdrawal kept until this unlock phase: out of the game.
         let withdrawal = std::mem::take(&mut self.state.seats[s.index()].withdrawal);
         let forced = std::mem::take(&mut self.state.seats[s.index()].withdrawal_forced);
         if withdrawal != crate::state::Withdrawal::None || forced {
             self.state.active = s;
         }
         if withdrawal == crate::state::Withdrawal::Announced {
-            // Brinksmanship: "if any Methuselah successfully withdraws,
-            // you are ousted."
+            // Lose if `ForcedWithdrawals` is active on successful withdrawal.
             let losers: Vec<SeatId> = self
                 .state
                 .in_play_layers()
@@ -5413,7 +5081,7 @@ impl Engine {
             }
             return;
         }
-        // Brinksmanship: the forced withdrawal failed.
+        // Forced withdrawal failed.
         if forced && withdrawal == crate::state::Withdrawal::Broken {
             self.oust_now(&[s]);
             if self.state.living() > 1 {
@@ -5421,8 +5089,7 @@ impl Engine {
             }
             return;
         }
-        // First Tradition: The Masquerade: the skip is decided before the
-        // unlock phase (ANK 20210110).
+        // Turn skip is decided before unlock phase (ANK 20210110).
         if self
             .state
             .in_play_layers()
@@ -5430,16 +5097,13 @@ impl Engine {
         {
             self.interrupts
                 .push(crate::draws::Interrupt::MaySkipTurn { seat: s });
-            // The previous turn's last phase stands until it is decided (the
-            // flow is out while a choice applies).
+            // Previous turn's last phase stands while skip is asked.
             self.flow = Flow::Discard;
             return;
         }
         self.begin_turn(s);
     }
 
-    /// Seat `s`'s turn begins, not skipped: it becomes active, the unlock
-    /// phase.
     pub(crate) fn begin_turn(&mut self, s: SeatId) {
         self.state.active = s;
         let short = self.state.seats[s.index()].library.is_empty()
@@ -5472,8 +5136,8 @@ impl Engine {
             seat.auto_pass_next = false;
             seat.sabbat_referendum_called = false;
         }
-        // Malkavian Dementia: back as this unlock phase begins, before any
-        // unlock or contest (ANK 20200629-2), as it is (LSJ 20010119).
+        // Until-unlock temporary control returns before unlock/contests (ANK
+        // 20200629-2), as-is (LSJ 20010119).
         for i in 0..self.state.minions.len() {
             let m = &self.state.minions[i];
             match m.temp {
@@ -5483,7 +5147,7 @@ impl Engine {
                 }) if m.owner == s => {
                     self.return_temporary(i, from);
                 }
-                // Parmenides: his giver's unlock phase (LSJ 20010622).
+                // Until giver's unlock phase (LSJ 20010622).
                 Some(crate::state::TempControl {
                     from,
                     until: crate::state::TempUntil::GiversUnlock,
@@ -5493,8 +5157,7 @@ impl Engine {
                 _ => {}
             }
         }
-        // Juliet Parr's and Babalawo Alafin's hand sizes, Sunset Strip's
-        // hunt stealth last until this unlock phase.
+        // Until-unlock hand-size and hunt-stealth modifiers expire.
         self.state.seats[s.index()]
             .timed
             .expire(Expiry::UnlockPhase);
@@ -5503,7 +5166,6 @@ impl Engine {
                 .retain(|&(_, until, seat)| (until, seat) != (Expiry::UnlockPhase, s));
         }
         self.state.seats[s.index()].training_burned = 0;
-        // Marks last until their vampire's controller's unlock.
         let st = &self.state;
         let keep: Vec<_> = st
             .unlock_marks
@@ -5519,7 +5181,6 @@ impl Engine {
         // "Do not replace until your next unlock phase": drawn before
         // unlocking (ANK 20200129).
         self.replace_held(s, Release::NextUnlockPhase, 0, None);
-        // Veil the Legions lasts the turn.
         for seat in &mut self.state.seats {
             seat.veil_left = 0;
             seat.acted_this_turn = false;
@@ -5548,8 +5209,7 @@ impl Engine {
                 m.played_since_unlock.clear();
             }
         }
-        // "If Club Zombie is unlocked at the start of your turn": read
-        // before anything unlocks, kept only for a card whose rider reads it.
+        // Read start-of-turn lock state before unlocking.
         let reads = |c: u16| {
             cards::lookup(c).is_some_and(|d| {
                 d.riders.iter().any(|r| {
@@ -5562,14 +5222,14 @@ impl Engine {
             .map(|i| CardId(i as u32))
             .filter(|&id| {
                 let c = &self.state.cards[id.index()];
-                // An ally's own card: the ally's lock (Caiaphas Smith).
+                // Ally's lock tracks its own card.
                 let locked = c
                     .body
                     .map_or(c.locked, |m| self.state.minions[m.index()].locked);
                 c.in_play && !locked && self.state.card_controller(id) == s && reads(c.card)
             })
             .collect();
-        // Dr. Jest's: the same moment, for a vampire whose text reads it.
+        // Same moment for printed vampire riders.
         let reads = |m: MinionId| {
             self.state.minions[m.index()]
                 .crypt_card()
@@ -5586,8 +5246,7 @@ impl Engine {
             .minions_of(s)
             .filter(|&m| !self.state.minions[m.index()].locked && reads(m))
             .collect();
-        // "If Bartholomew is unlocked at the beginning of your turn, you gain
-        // 1 pool": read before anything unlocks.
+        // Read start-of-turn unlocked pool gains before unlocking.
         let gains: Vec<(MinionId, i32)> = self
             .state
             .minions_of(s)
@@ -5605,18 +5264,15 @@ impl Engine {
             let gain = Cause::Effect(Source::Minion(m));
             self.caused(gain, |e| e.state.gain_pool(s, n));
         }
-        // Unlock phase: the active seat's minions unlock (torpor included).
         for i in 0..self.state.minions.len() {
             let id = MinionId(i as u32);
             let m = &self.state.minions[i];
             if m.owner != s || !m.in_play || m.out_of_play {
                 continue;
             }
-            // Fata Amria, Putrefaction: "can burn this card … instead of
-            // unlocking as normal", unlocked or not (LSJ 20010814-3, LSJ
-            // 20020109); held from unlocking, Putrefaction only (RTR
-            // 20070707; Fata Amria not, Sensory Deprivation: LSJ
-            // 20020109): passing, it unlocks only if it would.
+            // `MayBurnInsteadOfUnlock`: whether locked or not (LSJ
+            // 20010814-3, LSJ 20020109); if held, `held` gates whether it
+            // still fires (RTR 20070707; LSJ 20020109).
             let fata = self.state.borne(id).find_map(|l| match l.modifier {
                 cards::Modifier::MayBurnInsteadOfUnlock { held } => Some((l.source, held)),
                 _ => None,
@@ -5639,26 +5295,21 @@ impl Engine {
                 }
             }
             let m = &self.state.minions[i];
-            // Stolen Police Cruiser: "does not unlock as normal".
             if m.skip_unlock {
                 self.state.minions[i].skip_unlock = false;
                 continue;
             }
-            // Rowan Ring, Wooden Stake: while in torpor (LSJ 19980831); an
-            // infernal one may still pay to unlock (LSJ 20050114).
+            // Torpor no-unlock (LSJ 19980831); infernal may still pay (LSJ
+            // 20050114).
             if m.in_torpor && m.no_unlock_in_torpor.0 > 0 {
                 continue;
             }
-            // Infernal: not as normal; its controller may pay instead.
             if self.state.unlocks_as_infernal(id) {
                 continue;
             }
-            // "Does not unlock as normal" (Puppet Master [DOM]).
             if self.state.does_not_unlock(id) {
                 continue;
             }
-            // "You may choose not to unlock this minion as normal" (Anima
-            // Gathering): asked, in the unlock phase.
             if m.locked
                 && self
                     .state
@@ -5672,8 +5323,8 @@ impl Engine {
                 });
                 continue;
             }
-            // Extortion [ser]: its blood to unlock, burned; an ally or an
-            // empty vampire stays locked (LSJ 20020604, LSJ 20011004).
+            // Unlock blood toll; allies and empty vampires stay locked (LSJ
+            // 20020604, LSJ 20011004).
             let toll: u8 = self
                 .state
                 .borne(id)
@@ -5682,8 +5333,7 @@ impl Engine {
                     _ => 0,
                 })
                 .sum::<u8>()
-                // Whispers of the Nictuku: every vampire of the clan, read
-                // live.
+                // Live count of same-clan vampires.
                 + self
                     .state
                     .in_play_layers()
@@ -5705,9 +5355,8 @@ impl Engine {
                 }
                 continue;
             }
-            // "Burns 1 counter from this card instead of unlocking as normal"
-            // (Touch of Oblivion): a substitution, also for an unlocked
-            // minion (advanced rules §5.2.2).
+            // `counter_instead_of_unlock` substitutes even when already
+            // unlocked (advanced rules §5.2.2).
             let substitutes = self.state.counter_instead_of_unlock(id);
             if substitutes.is_empty() {
                 self.unlock_minion(id);
@@ -5721,8 +5370,6 @@ impl Engine {
                 }
             }
         }
-        // … and the cards they control, but "this card doesn't unlock as
-        // normal" (Corporal Reservoir).
         for ci in 0..self.state.cards.len() {
             let id = CardId(ci as u32);
             if self.state.cards[ci].in_play
@@ -5740,10 +5387,8 @@ impl Engine {
         self.start_unlock_effects();
     }
 
-    /// `s` skips their entire turn (First Tradition: The Masquerade): a
-    /// counter on each copy they control, burned at its count (LSJ
-    /// 20031011, RTR 19941222); nothing of the turn happens, the next
-    /// Methuselah's begins (`next_in_turn`).
+    /// Skip `s`'s entire turn (LSJ 20031011, RTR 19941222), advancing to
+    /// `next_in_turn`.
     pub(crate) fn skip_turn(&mut self, s: SeatId) {
         let copies: Vec<(CardId, u8)> = self
             .state

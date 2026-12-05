@@ -19,8 +19,8 @@ use crate::profile::{Profile, PROFILE};
 use crate::rng::GameRng;
 use crate::state::{DiscardUnlock, GameState, Release, SparseOption, SparseVec};
 
-/// Unlock-boundary engine state captured right before `start_turn(next_seat)`
-/// so `replay_decisions` can resync at Turn `T+1` past a localized rules change.
+/// Unlock-boundary state captured before `start_turn(next_seat)` so
+/// `replay_decisions` can resync at Turn `T+1` past a localized rules change.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct TurnSnapshot {
@@ -40,8 +40,8 @@ pub struct TurnSnapshot {
 }
 
 impl TurnSnapshot {
-    /// Whether this snapshot's seat count, active seat, and RNG streams match
-    /// a `seats`-player game (guards against truncated `#[serde(default)]` blobs).
+    /// Whether seat count, active seat, and RNG streams match a
+    /// `seats`-player game (guards against truncated `#[serde(default)]`).
     pub fn is_valid_for(&self, seats: usize) -> bool {
         if self.state.seats.len() != seats || self.next_seat.index() >= seats {
             return false;
@@ -402,10 +402,9 @@ pub(crate) mod sparse_vec_minion_str {
     }
 }
 
-/// Deserializes `Modifier::BearerPrints(&'static [Printed])` by the defining
-/// card's name in `cards::DEFS`, avoiding `Requirement` deserialization;
-/// `layers` encodes it the same way in snapshots while `Modifier::serialize`
-/// keeps the full `Printed` AST for `defs.json`.
+/// Deserializes `Modifier::BearerPrints` by card name in `cards::DEFS`
+/// (matching `layers` in snapshots, whereas `Modifier::serialize` emits the
+/// full `Printed` AST for `defs.json`).
 pub(crate) mod bearer_prints {
     use super::*;
 

@@ -21,10 +21,9 @@ pub struct Resolved {
     pub library: Vec<(u16, u8)>,
 }
 
-/// A decklist's key: a KRCG id, or a card's name as `GET /cards` gives
-/// it (any case): a vampire whose name several carry takes KRCG's suffix,
-/// its group and whether advanced (`Theo Bell (G2 ADV)`); bare, the base
-/// vampire of its one group.
+/// A decklist key: a KRCG id or card name as `GET /cards` returns it
+/// (case-insensitive); a shared-name vampire takes its group/ADV suffix,
+/// or bare selects the single base vampire.
 fn id_of(key: &str) -> Option<u32> {
     if let Ok(id) = key.parse::<u32>() {
         return Some(id);
@@ -97,10 +96,9 @@ pub fn cards() -> Vec<(u32, String)> {
     crypt.chain(library).collect()
 }
 
-/// `seat`'s decklist keyed by KRCG ids, a card named twice (by id and by
-/// name) one key with its copies summed: what a game and its record take,
-/// so a name a later card shares does not change a recorded deck. A key
-/// that is no card of the engine's pool is refused, each named.
+/// Normalizes `seat`'s decklist to KRCG ids (summing duplicate keys) so
+/// future shared card names cannot alter a recorded deck; rejects any
+/// unknown key.
 pub fn by_id(seat: Seat, list: &DeckList) -> Result<DeckList, SpecError> {
     let mut out = DeckList::new();
     let mut unsupported = Vec::new();
@@ -185,11 +183,9 @@ pub fn crypt(cards: &[(u16, u8)]) -> Crypt {
     out
 }
 
-/// What a table's crypts contest (the bots' deal, owner, 2026-11-28: no
-/// two seats share a vampire but Anarch Convert and one other at 1–2
-/// copies in each crypt holding it): the vampires beyond that, and the
-/// copies shared (a draw sharing less the lower); none beyond, the table
-/// qualifies.
+/// Scores table crypt sharing (owner, 2026-11-28): returns vampires
+/// beyond one shared 1–2-copy exception (aside from Anarch Convert)
+/// and total shared copies; 0 means the table qualifies.
 pub fn contest(table: &[&Crypt]) -> (usize, u32) {
     let mut held: HashMap<&str, Vec<u32>> = HashMap::new();
     for c in table {
@@ -210,10 +206,8 @@ pub fn contest(table: &[&Crypt]) -> (usize, u32) {
 /// Random draws tried before the least-sharing one is kept.
 const TRIES: usize = 256;
 
-/// `open` decks of `pool` for the seats around the crypts `sent`, each
-/// at most once, contesting nothing beyond the rule (`contest`): the
-/// pool shuffled, each seat its first deck qualifying, the draw sharing
-/// least of `TRIES` when none qualifies.
+/// Deals `open` distinct decks from `pool` around `sent` that qualify
+/// under `contest`, or picks the least-sharing draw after `TRIES` tries.
 pub fn deal(sent: &[Crypt], pool: &[&Crypt], open: usize, rng: &mut Rng) -> Vec<usize> {
     let mut best: Option<((usize, u32), Vec<usize>)> = None;
     for _ in 0..TRIES {
@@ -260,17 +254,14 @@ pub fn list_of(deck: &Deck) -> DeckList {
         .collect()
 }
 
-/// Every deck the engine ships, by name: the precons, the New Blood
-/// minis, the anniversary decks, the Sabbat V5 decks, then the TWDA decks.
+/// Every deck the engine ships, in catalog order.
 pub fn catalog() -> Vec<(String, DeckList)> {
     Deck::all()
         .map(|d| (d.name.to_string(), list_of(&d)))
         .collect()
 }
 
-/// The catalog's decks, in its order, each with what it is: a precon, a
-/// New Blood starter, or a tournament winner with its archive's title,
-/// event, date and id.
+/// Catalog decks in order with kind (precon, starter, or TWDA metadata).
 pub fn catalog_decks() -> Vec<zvtes_api::CatalogDeck> {
     use zvtes::decks::Kind;
     use zvtes_api::DeckKind;

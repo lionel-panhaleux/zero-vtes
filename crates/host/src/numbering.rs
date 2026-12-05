@@ -1,10 +1,7 @@
-//! Copies as one viewer knows them (docs/protocol.md §3): the engine's
-//! copies (dealt in decklist order, `zvtes::copies`) renamed per viewer.
-//! A copy the viewer sees keeps its number; out of sight at a view it is
-//! forgotten, and back in sight it takes a fresh one, never used before
-//! for this viewer (out of sight and back between two views, it keeps
-//! it). `nth` labels the visible copies of a card from one deck: the
-//! lowest number no other holds.
+//! Viewer-scoped copy numbering (docs/protocol.md §3): renames engine
+//! copies per viewer; out-of-sight copies are forgotten and get a fresh
+//! wire id on re-entry (unless seen/gone between two views). `nth`
+//! labels visible copies per deck with the lowest unused index.
 
 use std::collections::{BTreeSet, HashMap};
 

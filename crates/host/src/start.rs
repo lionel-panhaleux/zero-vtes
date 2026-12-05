@@ -1,15 +1,7 @@
-//! Games from positions of recorded games (owner, 2026-10-04, road 2 of
-//! the replay review: the network never meets the boards a rescue, a
-//! diablerie or a burned drain pays on, so it never learns them). A start
-//! replays one of the games (`data/records`) to a decision and hands every
-//! seat to its player from there (`zvtes_py`'s pool: training tables
-//! queued with a `start`).
-//!
-//! The replay fixes every library and crypt order: from one position,
-//! every game would draw the same cards, a future to memorize. So at the
-//! branch each seat's library and crypt are shuffled again from the
-//! pool's seed; hands, the uncontrolled region and the table stay as they
-//! are.
+//! Games branched from recorded positions (owner, 2026-10-04): replays a
+//! record to a decision, then re-shuffles each seat's library and crypt
+//! from the pool seed so training cannot memorize the recorded draw
+//! order (hands, uncontrolled region, and table stay fixed).
 
 use zvtes::game::Engine;
 use zvtes::rng::Rng;

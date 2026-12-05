@@ -21,18 +21,14 @@ pub(crate) use ctx::{
 pub use ctx::{CombatCtx, CombatOutcome, DamageShelf, Landed, Step};
 pub use side::{Bank, CombatNote, Damage, Held, Range, Side, StrikeHit, StrikeUndo};
 
-/// The copies of Cleave on the strike's weapon this action.
 pub(super) fn cleaves(action: Option<&crate::actions::ActionCtx>, source: Option<CardId>) -> u8 {
     action.map_or(0, |a| {
         a.cleaved.iter().filter(|&&w| Some(w) == source).count() as u8
     })
 }
 
-/// Whether a damaging strike of kind `k` reaches the opposing minion, dodges
-/// and immunities aside: a hand strike at close range, a melee or damage
-/// strike at its range unless made harmless, Earthshock at any range,
-/// Fractured Armament's damage at close range. The immune share (rules-qa
-/// 116.138) and the strike's own arm both read it.
+/// Whether strike `k` reaches the opposing minion, dodges and immunities
+/// aside; read by both the immune share (rules-qa 116.138) and resolution.
 pub(super) fn strike_reaches(k: StrikeKind, close: bool, harmless: bool) -> bool {
     match k {
         StrikeKind::Hand { .. } => close,
@@ -47,8 +43,8 @@ pub(super) fn strike_reaches(k: StrikeKind, close: bool, harmless: bool) -> bool
     }
 }
 
-/// Side `i`'s first-round maneuver left, while its opponent still grants it
-/// (Leo Washington's "older" read live: rules-qa 111.46, D13).
+/// Side `i`'s first-round maneuver left, capped by the live opposing
+/// requirement (D13, rules-qa 111.46).
 pub(super) fn round_maneuver(st: &GameState, c: &CombatCtx, i: usize) -> u8 {
     let live = st.printed_mod(
         c.sides[i].minion,
@@ -61,11 +57,9 @@ pub(super) fn round_maneuver(st: &GameState, c: &CombatCtx, i: usize) -> u8 {
     c.sides[i].round_maneuver.min(live.max(0) as u8)
 }
 
-/// Side `s`'s printed damage added to a damage-dealing strike: on every
-/// strike (Harry Reese), on a weapon's (Janni, a melee weapon's hand strike
-/// too: Bundi's reading, LSJ 20071020).
+/// Printed bonus damage on a damaging strike; a melee weapon's hand strike
+/// counts as a weapon strike (LSJ 20071020).
 pub(super) fn strike_plus(st: &GameState, s: &Side, ctx: crate::state::PrintedCtx) -> u8 {
-    // The strike card played: its Disciplines (Reverend Blackwood).
     let ctx = crate::state::PrintedCtx {
         card: s.strike_play,
         ..ctx
@@ -73,8 +67,7 @@ pub(super) fn strike_plus(st: &GameState, s: &Side, ctx: crate::state::PrintedCt
     let weapon = s
         .strike_source
         .is_some_and(|w| cards::is_weapon(st.cards[w.index()].card));
-    // Mass Reality: its controller's minions, copies stacking (LSJ
-    // 20020904).
+    // Controller-scoped weapon strike bonuses stack per copy (LSJ 20020904).
     let owner = st.minions[s.minion.index()].owner;
     let mass: i32 = st
         .in_play_layers()
@@ -96,8 +89,7 @@ pub(super) fn strike_plus(st: &GameState, s: &Side, ctx: crate::state::PrintedCt
     n.max(0) as u8
 }
 
-/// Side `i`'s printed bonus to a ranged strike, at either range
-/// (Noluthando's damage, The Dracon's steal).
+/// Side `i`'s printed bonus to a ranged strike, applying at either range.
 pub(super) fn ranged_bonus(
     st: &GameState,
     c: &CombatCtx,
@@ -115,7 +107,6 @@ pub(super) fn ranged_bonus(
     st.printed_mod(c.sides[i].minion, stat, ctx)
 }
 
-/// Darkness Within: 1 blood or life from `foe` to its `card`, if any left.
 pub(super) fn drain_one(st: &mut GameState, card: CardId, foe: MinionId) {
     if st.minions[foe.index()].blood > 0 {
         st.lose_blood(foe, 1);
@@ -123,9 +114,6 @@ pub(super) fn drain_one(st: &mut GameState, card: CardId, foe: MinionId) {
     }
 }
 
-/// Does the weapon a strike came from carry rider `e` on its strike?
-/// The weapons side `i`'s retainers use this round, still in play on its
-/// minion: (retainer, weapon, strength) (Ghoul Retainer).
 pub(super) fn retainer_uses_now(
     st: &crate::state::GameState,
     c: &CombatCtx,
@@ -140,7 +128,6 @@ pub(super) fn retainer_uses_now(
         .collect()
 }
 
-/// The strike a weapon's strike ability makes (its first `Strike`).
 pub(super) fn weapon_strike_kind(st: &crate::state::GameState, w: CardId) -> Option<StrikeKind> {
     cards::lookup(st.cards[w.index()].card)?
         .abilities
@@ -153,18 +140,14 @@ pub(super) fn weapon_strike_kind(st: &crate::state::GameState, w: CardId) -> Opt
         })
 }
 
-/// What a retainer's weapon uses leave to apply after the strikes.
 #[derive(Default)]
 pub(super) struct RetainerSpent {
     pub(super) burned: Vec<CardId>,
     counters: Vec<(CardId, u8)>,
 }
 
-/// Side `i`'s retainer uses weapon `w` in the normal strike resolution: no
-/// strike, its damage the retainer's environmental damage (dodge or not;
-/// `immune`: Carolina Vález, Mictlantecuhtli, none lands), at `strength`,
-/// the weapon's riders as its strike's, its bearer the employer (Ghoul
-/// Retainer; LSJ 20080210, ANK 20171003, TOM 19951114).
+/// Retainer weapon use: deals environmental damage at `strength` (bypassing
+/// dodge, carrying weapon riders; LSJ 20080210, ANK 20171003, TOM 19951114).
 pub(super) fn retainer_weapon_use(
     st: &crate::state::GameState,
     c: &mut CombatCtx,
@@ -247,8 +230,6 @@ pub(super) fn retainer_weapon_use(
     }
 }
 
-/// The Discipline whose cards preventing all of weapon `w`'s strike burn it
-/// (Poker).
 pub(super) fn all_prevented_rider(st: &crate::state::GameState, w: CardId) -> Option<&'static str> {
     cards::lookup(st.cards[w.index()].card)?
         .abilities
@@ -271,8 +252,6 @@ pub(super) fn source_rider(
     })
 }
 
-/// Does the weapon's ability striking `k` carry rider `e` (Dagger: its
-/// ranged strike's only)?
 pub(super) fn strike_rider(
     st: &crate::state::GameState,
     w: CardId,
@@ -289,8 +268,6 @@ pub(super) fn strike_rider(
     })
 }
 
-/// Weather Control's damage this round: 1 a copy, growing each round after
-/// it for [THA].
 pub(super) fn weather_amount(c: &CombatCtx) -> u8 {
     c.weather
         .iter()
@@ -298,15 +275,13 @@ pub(super) fn weather_amount(c: &CombatCtx) -> u8 {
         .sum()
 }
 
-/// `n` more for `round`, an earlier round's amount dropped.
 pub(crate) fn add_this_round(slot: &mut Option<(u8, u8)>, n: u8, round: u8) {
     let k = slot.filter(|&(_, r)| r == round).map_or(0, |(k, _)| k);
     *slot = Some((k + n, round));
 }
 
-/// Improvised Flamethrower: each copy on side `i`'s minion burns, its
-/// bearer taking n aggravated damage, its own (a second copy its own too,
-/// ANK 20230316).
+/// Trigger `BackfiresAtLong` copies on side `i`; each copy deals its own
+/// bearer damage (ANK 20230316).
 pub(super) fn backfire(st: &GameState, c: &mut CombatCtx, i: usize) -> Vec<CardId> {
     let mut out = Vec::new();
     for l in st.borne(c.sides[i].minion) {

@@ -1,8 +1,6 @@
-//! The engine stepped one decision at a time: who decides next (a human
-//! seat asked, a bot or a standing order answering), the opportunities a
-//! human seat passes on, allocations and vote orders answered whole, undo
-//! by snapshots, and the facts the table's changes tell (`narrate`). No
-//! words: the game names and describes (`game.rs`, `describe.rs`).
+//! Stepped session wrapper around `Engine`: tracks who decides next,
+//! filters human opportunities, expands vote/allocation commands, manages
+//! undo snapshots, and collects table change facts (`narrate`).
 
 use std::collections::{BTreeMap, HashMap};
 
@@ -28,10 +26,9 @@ use crate::view::Viewer;
 /// (a replay would not have the bots answer as they did).
 const SNAPSHOTS: usize = 64;
 
-/// How a decision was taken: by a bot, by a human seat (what it knew of
-/// the cards when it was asked), by a human seat passing on an
-/// opportunity by itself, or as the rest of a command answered whole (a
-/// vote order's casts, an allocation's later steps): undone with it.
+/// How a decision was taken: by bot, human (with visible card knowledge
+/// for undo), auto-passed opportunity, or bulk command (`Order`, undone
+/// together).
 #[derive(Clone, Debug, PartialEq)]
 pub enum Taken {
     Bot,
@@ -84,12 +81,11 @@ enum Opportunity {
     Wake(bool),
     /// An ability usable at any time.
     AnyTime,
-    /// A denial of a block attempt (Stygian Shroud: -1 intercept, or the
-    /// attempt fails), needed or not: the attempt meets the stealth.
+    /// Block denial or stealth reduction; `true` while attempt meets
+    /// stealth.
     Denial(bool),
-    /// A legal no-op: an ability gaining nothing now (`Engine::gains_nothing`:
-    /// Powerbase: Madrid's burn with no counter, votes for a vampire that
-    /// cannot vote; owner, 2026-10-14: rules-qa 73.3, 73.4).
+    /// Legal no-op (`Engine::gains_nothing`; owner, 2026-10-14; rules-qa
+    /// 73.3, 73.4).
     Nothing,
     /// A block attempt that cannot reach the action's stealth
     /// (`Engine::block_can_reach`; rules-qa 48.5, 66.2, 73.8).
@@ -98,8 +94,7 @@ enum Opportunity {
     /// under way is short of the stealth: the blocker's to answer and the
     /// table's to help (rules-qa 82.1).
     Unmatched,
-    /// A strike's damage made aggravated (Claws of the Dead, Bone Spur), in
-    /// its moment or not: the strikes chosen, before they resolve.
+    /// Aggravated hand-damage option (`true` after strikes are chosen).
     Aggravation(bool),
 }
 
@@ -167,10 +162,9 @@ pub struct Session {
     told: Vec<Told>,
     /// Who took each decision, and how (`undo`).
     history: Vec<(SeatId, Taken)>,
-    /// The engine before each human decision undo may take back, by the
-    /// history's length then: restored, not replayed; with the bots as they
-    /// stood then in a game against bots (`solo`). Cleared when a bot
-    /// decides (but in such a game); the oldest dropped past `SNAPSHOTS`.
+    /// Pre-decision snapshots for undo (dropped past `SNAPSHOTS`). Cleared
+    /// when a bot decides except in `solo` games, where bot RNG/state is
+    /// saved too.
     snapshots: Vec<Snapshot>,
     /// One human seat (the bots copied by `Agent::fork`): undo takes back
     /// the human's previous decision whatever was decided or revealed
@@ -391,11 +385,9 @@ impl Session {
         }
     }
 
-    /// Mark the table, telling what happened since the last mark: the
-    /// engine's notes in their order, each change to the table told by
-    /// the ledger after it, with its cause (`ran`: across the engine's
-    /// run, not a decision's own effect, in words), then the strikes
-    /// declared in the combat still under way.
+    /// Processes engine notes since the last mark into `Told` facts
+    /// (`ran`: emit prose events for engine-driven changes) and records
+    /// declared combat strikes.
     fn observe(&mut self, ran: bool) {
         let notes = self.engine.take_notes().unwrap_or_default();
         let now = Mark::of(&self.engine);
@@ -403,8 +395,8 @@ impl Session {
         let mut revealed = false;
         let mut table = self.mark.as_ref().map(|m| &m.ledger);
         let mut open = self.mark.as_ref().and_then(|m| m.action);
-        // A block attempt the action's end cut short (its acting minion
-        // gone: Shadow Play burning Nocturn), told failed before the end.
+        // Block attempt cut short by action end (e.g., acting minion burned),
+        // emitted as failed before the action-end event.
         let mut cut: Option<zvtes::ids::MinionId> = None;
         for n in &notes {
             let fact = match n {
@@ -494,8 +486,8 @@ impl Session {
             }
             self.snapshots.clear();
         }
-        // A minion merged in this run (Epiphany's acting vampire) is named
-        // as it was by the facts before its merge.
+        // Minions merged during this step keep their pre-merge faces for
+        // earlier facts in the batch.
         let before = self.mark.as_ref().map(|m| m.faces.clone());
         let mut faces = now.faces.clone();
         for t in told.iter_mut().rev() {
@@ -571,7 +563,8 @@ impl Session {
                         };
                     }
                 }
-                // Engine keeps 0-pool Dragonbound legal (rules-qa 57.5, 17.4).
+                // Engine keeps 0-pool Dragonbound legal (ANK 20250121;
+                // rules-qa 57.5, 17.4).
                 let pref = &self.prefs[req.seat.index()];
                 if !pref.opportunities
                     && pref.stops.get(&win) != Some(&zvtes_api::spec::StopMode::Stop)
@@ -732,11 +725,9 @@ impl Session {
         k
     }
 
-    /// How many decisions undoing takes back: the pending decision is the
-    /// seat's again, right after its previous one, nothing decided since
-    /// (by a bot, or a standing order; the opportunities it passed on by
-    /// itself go back with it) and nothing hidden revealed to it; against
-    /// bots (`solo`), back to its previous one whatever came since.
+    /// Decisions to roll back on undo (`None` if forbidden): stops at a
+    /// bot, standing vote, or revealed card—except in `solo` games, which
+    /// undo back to the seat's previous decision.
     fn undo_depth(&self) -> Option<usize> {
         let req = self.pending.as_ref()?;
         if self.agents[req.seat.index()].is_some()
@@ -774,10 +765,9 @@ impl Session {
         None
     }
 
-    /// Take back the seat's previous decision: the engine as it was
-    /// before it (kept; dealt again and replayed when a long run of
-    /// decisions dropped it, but against bots: then no undo). The number of
-    /// decisions taken back.
+    /// Reverts the seat's last decision (from snapshot or deal+replay,
+    /// except in `solo` games once snapshots expire) and returns the
+    /// number of engine decisions rolled back.
     pub fn undo(&mut self) -> Result<usize, Refused> {
         self.step();
         let Some(k) = self.undo_depth() else {
@@ -822,7 +812,7 @@ impl Session {
                 engine
             }
         };
-        // The combats, reveals, looks, plays and actions since were told already.
+        // Combats, reveals, looks, plays, and actions since were already told.
         engine.notes = Some(Vec::new());
         engine.clear_checkpoints();
         engine.enable_checkpoints();
@@ -860,18 +850,13 @@ impl Session {
         })
     }
 
-    /// Whether `c` is an opportunity: a wake or a reaction's unlock (in its
-    /// moment or not: `wake_moment`; as a card is played, in a referendum, or
-    /// after combat/resolution: `wake_cancels`, `wake_plays_in_referendum`,
-    /// `wake_plays_after`), an `AnyImpulse` ability outside `any_time_moment`,
-    /// a block denial or stealth reduction, a legal no-op, a futile block
-    /// attempt, the acting seat's option against a short attempt, or a
-    /// strike's damage made aggravated (in its moment or not).
+    /// Classifies `c` when it is an interactive opportunity (wake,
+    /// `AnyImpulse`, block denial/stealth reduction, legal no-op, futile
+    /// block, unmatched action option, or combat aggravation).
     fn opportunity(&self, req: &DecisionRequest, c: &Choice) -> Option<Opportunity> {
         let e = &self.engine;
         let st = &e.state;
-        // A legal no-op (Gathii's reveal before stealth is needed, owner
-        // 2026-10-17: "really an uninteresting cornercase").
+        // Legal no-op (owner, 2026-10-17: uninteresting cornercase).
         if e.gains_nothing(req.seat, c) {
             return Some(Opportunity::Nothing);
         }
@@ -898,8 +883,7 @@ impl Session {
                     return Some(Opportunity::Wake(self.wake_cancels(req, c)));
                 }
                 // Nor in a referendum (owner, 2026-10-19) unless the woken
-                // minion could then play a card there (owner, 2026-11-08:
-                // "wakes to play Delaying Tactics").
+                // minion can play a card there (owner, 2026-11-08).
                 if wakes && e.referendum().is_some() {
                     return Some(Opportunity::Wake(
                         self.wake_plays_in_referendum(req, c, mode),
@@ -946,14 +930,9 @@ impl Session {
         }
     }
 
-    /// Whether a wake or a reaction's unlock is in its moment: an action
-    /// directed at the seat, or an undirected one of its prey or predator —
-    /// never one directed at another seat (owner, 2026-10-11) — while blocks
-    /// are open, only the seat's own block moment (owner, 2026-10-17) and,
-    /// during an attempt, only while short of stealth; once blocks are
-    /// declined, only on a bleed at the seat (owner, 2026-10-19); never in a
-    /// referendum (`wake_plays_in_referendum`) or after combat/resolution
-    /// (`wake_plays_after`).
+    /// True when a wake/unlock is relevant: directed at seat or undirected
+    /// by prey/predator (owner, 2026-10-11), in seat's block moment if
+    /// needed (owner, 2026-10-17), or on a declined bleed (owner, 2026-10-19).
     fn wake_moment(&self, req: &DecisionRequest) -> bool {
         let e = &self.engine;
         let st = &e.state;
@@ -993,10 +972,8 @@ impl Session {
         }
     }
 
-    /// The wake `c`, in a card's as-played window, lets the woken
-    /// minion cancel that card (rules-qa 96.4: Rewind Time, Touch of
-    /// Clarity): the seat is then offered a play canceling it (owner,
-    /// 2026-10-25).
+    /// True when wake `c` in `CardAsPlayed` lets the woken minion play a
+    /// cancel card (rules-qa 96.4; owner, 2026-10-25).
     fn wake_cancels(&self, req: &DecisionRequest, c: &Choice) -> bool {
         let Some((probe, next)) = self.after_wake(req, c) else {
             return false;
@@ -1017,8 +994,8 @@ impl Session {
             })
     }
 
-    /// The wake `c`, in a referendum, lets the woken minion play a non-wake
-    /// card there (Delaying Tactics).
+    /// True when wake `c` in a referendum lets the woken minion play a
+    /// non-wake card there.
     fn wake_plays_in_referendum(
         &self,
         req: &DecisionRequest,
@@ -1048,9 +1025,8 @@ impl Session {
             })
     }
 
-    /// The wake `c`, after combat or action resolution, lets the woken minion
-    /// play a reaction or use a non-untimed ability there (Burnt Offerings,
-    /// Fast Reaction, Political Backlash).
+    /// True when wake `c` after combat/resolution lets the woken minion
+    /// play a reaction or use a non-untimed ability there.
     fn wake_plays_after(&self, req: &DecisionRequest, c: &Choice, mode: Option<&ModeDef>) -> bool {
         let Some(woken) = Self::woken_minion(mode, c) else {
             return false;
@@ -1130,11 +1106,9 @@ impl Session {
         None
     }
 
-    /// `effects` deny the block attempt under way: needed only while the
-    /// attempt meets the action's stealth (owner, 2026-10-12: "we should
-    /// not propose block denials on attempts not matching stealth with
-    /// intercept"); the acting seat is asked again if the blocker gains
-    /// intercept.
+    /// True (`Denial(true)`) if `effects` deny an attempt currently meeting
+    /// stealth (owner, 2026-10-12: do not offer denials on attempts short
+    /// of stealth); re-offered if the blocker gains intercept.
     fn denial(&self, effects: &[Effect]) -> Option<Opportunity> {
         let a = self.engine.action()?;
         let ActionState::Attempt(x) = a.state else {
@@ -1153,8 +1127,8 @@ impl Session {
         denies.then(|| Opportunity::Denial(a.intercept_of(st, x) >= a.stealth(st)))
     }
 
-    /// Stealth reduction (`Screamer`, `Night Terrors`, `Aranthebes`), needed
-    /// only while blocking may still use it (`docs/human-play.md`).
+    /// Stealth reduction, needed only while blocking may still use it
+    /// (`docs/human-play.md`).
     fn stealth_reduction(&self, req: &DecisionRequest, effects: &[Effect]) -> Option<Opportunity> {
         let a = self.engine.action()?;
         let reduces = effects
@@ -1230,13 +1204,9 @@ impl Session {
         }
     }
 
-    /// `mode` makes a strike's damage aggravated and is usable once the
-    /// strikes are chosen: offered only then, before they resolve, not at
-    /// every untimed step (owner, 2026-10-18: "offer to make damage
-    /// aggravated only after choosing strike ... right now it's offered at
-    /// many different points during combat (which is correct and legal but
-    /// noisy)"). A mode not usable then (Raking Talons, before range) keeps
-    /// its moments.
+    /// Combat-untimed/before-resolution aggravation abilities are offered
+    /// only after strikes are chosen (`BeforeResolution`; owner,
+    /// 2026-10-18); earlier-window aggravation keeps its own moments.
     fn aggravation(&self, mode: &ModeDef) -> Option<Opportunity> {
         let aggravates = mode.effects.iter().any(|f| {
             matches!(
@@ -1254,17 +1224,9 @@ impl Session {
         ))
     }
 
-    /// The options a human seat is shown: all, unless it passes on its
-    /// opportunities. Then no wake out of its moment, no denial short of
-    /// the stealth, no legal no-op, no block attempt short of it, none of the
-    /// acting seat's options but the pass while the attempt under way is
-    /// short of it, no aggravation before the strikes are chosen, and the
-    /// abilities usable at any time only where the decision pauses anyway,
-    /// not held to between actions: one matters mid-action (Alexandra's, a
-    /// blocker locked during its attempt failing it, rules-qa 62.3; owner,
-    /// 2026-11-13); all if none is left. A play naming any library card
-    /// shows its first option alone, as the `name_card` its answer's card
-    /// picks among the rest (`check`).
+    /// Indices of options shown to a human seat: drops unneeded
+    /// opportunities (keeping `AnyTime` if another option pauses, e.g.
+    /// locking a blocker mid-attempt, rules-qa 62.3; owner, 2026-11-13).
     pub(crate) fn shown(&self, req: &DecisionRequest) -> Vec<usize> {
         if crate::describe::names_any_card(&self.engine) {
             return vec![0];
@@ -1311,7 +1273,7 @@ impl Session {
         let Some(ctx) = self.engine.referendum() else {
             return Vec::new();
         };
-        // Business Pressure's round: one pool at a time, not a vote order.
+        // Pool-for-votes round: one pool at a time, not a vote order.
         if ctx.pressure.is_some() {
             return Vec::new();
         }
@@ -1335,10 +1297,8 @@ impl Session {
         (t.0 > 0 || t.1 > 0).then_some(t)
     }
 
-    /// Cast every vote of the seat's `favor`'s way, now and as its turn
-    /// comes in this polling: the first cast's option, to `take` as the
-    /// seat's own answer (`human()`); the order stands from then on, its
-    /// later casts `Taken::Order`.
+    /// Queues a standing `vote_all` order for `seat` during this polling
+    /// and returns the first matching vote option index.
     pub fn vote_all(&mut self, seat: SeatId, decision: u64, favor: bool) -> Result<usize, Refused> {
         self.seat_asked(seat, decision)?;
         let req = self.pending.as_ref().expect("checked");
@@ -1419,8 +1379,7 @@ impl Session {
     }
 }
 
-/// The library cards a decision lets its seat take by name: a library
-/// search, Childe of the Revolution's library (LIBRARY indices).
+/// Library indices the deciding seat may take by name in a search.
 pub fn searched(req: &DecisionRequest) -> Vec<u16> {
     req.options
         .iter()
@@ -1435,9 +1394,8 @@ pub fn searched(req: &DecisionRequest) -> Vec<u16> {
         .collect()
 }
 
-/// A decision whose option does not tell what it did: a rider resolved,
-/// an ability used (Fame's pool, Wider View's +2 pool) — its pool and
-/// blood changes are told in words as an engine run's are.
+/// True for choices whose pool/blood effects are narrated in prose by
+/// engine notes rather than by the option itself.
 fn untold_effects(c: &Choice) -> bool {
     matches!(
         c,

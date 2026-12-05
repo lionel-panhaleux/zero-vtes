@@ -17,21 +17,18 @@ mod settle;
 
 pub use interrupt::{Interrupt, MinionPurpose, MoveAmong, SecretGame};
 
-/// What brings an extra draw (`Interrupt::MayDrawExtra`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "snapshot", derive(serde::Serialize, serde::Deserialize))]
 pub enum DrawSource {
     Learjet,
-    /// A vampire's text (Ira Rivers, Duality).
     Vampire(crate::ids::MinionId),
-    /// A card's "can draw n cards", all or none (Pandora's Whisper [myt]).
+    /// All-or-none extra draws granted by a card.
     Card {
         card: u16,
         n: u8,
     },
 }
 
-/// The extra draws one card brings (`Engine::extra_draws`).
 #[derive(Clone, Copy, Debug, Default)]
 pub struct ExtraDraws {
     /// As the card is played, whatever becomes of its replacement.
@@ -41,8 +38,7 @@ pub struct ExtraDraws {
 }
 
 impl Engine {
-    /// The library cards of `seat`'s ash heap but the copy `except` (Lady
-    /// Constancia's replacement), by name.
+    /// Distinct library cards in `seat`'s ash heap, excluding `except`.
     pub(super) fn ash_replacements(
         &self,
         seat: SeatId,
@@ -59,9 +55,8 @@ impl Engine {
         out
     }
 
-    /// The cards `s` could draw instead of their library's top card, by
-    /// card on each card in play (rules-qa 9.4); none from an empty library
-    /// (rules-qa 8.3), none from a contested card (spec §1.13.3).
+    /// Draw alternatives on cards in play; none if library empty or card
+    /// contested (spec §1.13.3; rules-qa 8.3, 9.4).
     pub(crate) fn draw_alternatives(&self, s: SeatId) -> Vec<Choice> {
         let st = &self.state;
         let mut out = Vec::new();
@@ -91,7 +86,6 @@ impl Engine {
         out
     }
 
-    /// A Hold: `card` of `from`'s ash heap moves onto `on`, face up.
     pub(crate) fn store_from_ash(&mut self, on: CardId, from: SeatId, card: u16) {
         let ash = &mut self.state.seats[from.index()].ash;
         let i = ash
@@ -103,9 +97,8 @@ impl Engine {
         self.state.cards[on.index()].stored_owner = Some(from);
     }
 
-    /// The distinct cards of `seat`'s hand matching `of` a store may take:
-    /// with `earmarked`, among the seat's earmarked ones (Gift of Proteus,
-    /// PIB 20150428).
+    /// Distinct hand cards matching `of`; if `earmarked`, only earmarked
+    /// copies (PIB 20150428).
     pub(crate) fn store_candidates(
         &self,
         seat: SeatId,
@@ -144,7 +137,6 @@ impl Engine {
         out
     }
 
-    /// A stored card's printed cost: (pool, blood).
     pub(super) fn store_cost(&self, seat: SeatId, card: u16) -> (i32, u8) {
         (
             cards::pool_cost(&self.state, seat, card, crate::cards::Target::None),
@@ -152,9 +144,8 @@ impl Engine {
         )
     }
 
-    /// The card whose `WouldReplace` rider takes a replacement of `s`
-    /// instead (Visit from the Capuchin), `except` the card being replaced
-    /// ("a card other than this card").
+    /// Card whose `WouldReplace` rider takes `s`'s replacement, excluding
+    /// `except` ("other than this card").
     pub(crate) fn replacement_rider(&self, s: SeatId, except: Option<CardId>) -> Option<CardId> {
         self.fired_riders(Hook::WouldReplace, &HookAt::of(s))
             .into_iter()
@@ -180,8 +171,6 @@ impl Engine {
         });
     }
 
-    /// A replacement taken by that rider instead: a counter burned, the
-    /// card burned with none left.
     pub(crate) fn apply_replacement_rider(&mut self, id: CardId) {
         let def = cards::lookup(self.state.cards[id.index()].card).expect("definition");
         for r in def.riders.iter().filter(|r| r.hook == Hook::WouldReplace) {
@@ -191,8 +180,8 @@ impl Engine {
         }
     }
 
-    /// Whether `s`'s draws are choices now: a draw alternative applies, or
-    /// choices of theirs are still queued (their draws keep their order).
+    /// True if `s` has queued interrupts or draw alternatives, preserving
+    /// draw order.
     pub(crate) fn draws_interrupt(&self, s: SeatId) -> bool {
         self.interrupts.iter().any(|i| i.seat() == s) || !self.draw_alternatives(s).is_empty()
     }
@@ -217,8 +206,8 @@ impl Engine {
         }
     }
 
-    /// `s`'s vampire with an unspent once-each-turn redraw (Blackhorse
-    /// Tanner): in torpor too, each Methuselah's turn (ANK 20180719-4).
+    /// `s`'s vampire with an unspent once-per-turn redraw: works in torpor
+    /// and on each Methuselah's turn (ANK 20180719-4).
     pub(super) fn redrawer(&self, s: SeatId) -> Option<MinionId> {
         let st = &self.state;
         st.minions_of(s).find(|&m| {
@@ -231,8 +220,7 @@ impl Engine {
         })
     }
 
-    /// `card` was just drawn from `s`'s library: offer its redraw, if any
-    /// — with no other card in the library there is nothing new to draw.
+    /// Offer redraw for `card` unless `s`'s library is now empty.
     pub(crate) fn offer_redraw(&mut self, s: SeatId, card: u16) {
         if self.state.seats[s.index()].library.is_empty() {
             return;
@@ -246,8 +234,6 @@ impl Engine {
         }
     }
 
-    /// A card drawn from a card in play instead; the card's draw rider
-    /// follows ("if this location has no cards on it, burn it").
     pub(super) fn take_stored(&mut self, s: SeatId, card: u32, stored: u16) {
         let id = CardId(card);
         let on = &mut self.state.cards[id.index()].stored;
@@ -262,10 +248,8 @@ impl Engine {
         }
     }
 
-    /// The end of Black Market Cache's search: the library is shuffled;
-    /// holding no card, the location is burned at once (rules-qa 11.3),
-    /// else a unique copy enters contest now that its cards are on it
-    /// (spec §1.13.2).
+    /// End of store search: shuffle library; burn card if empty, else enter
+    /// contest now that cards are stored (spec §1.13.2; rules-qa 11.3).
     pub(super) fn finish_store_search(&mut self, s: SeatId, card: CardId) {
         self.shuffle_library(s);
         if self.state.cards[card.index()].stored.is_empty() {
@@ -275,7 +259,6 @@ impl Engine {
         }
     }
 
-    /// One discard choice per card name in `s`'s hand (its first copy).
     pub(crate) fn discard_choices(&self, s: SeatId) -> Vec<Choice> {
         let hand = &self.state.seats[s.index()].hand;
         (0..hand.len())

@@ -1,6 +1,5 @@
-//! The decision point before an oust (docs/engine.md §6.17): Life Boon,
-//! Extremis Boon and any other card played as a pool reaches 0, right
-//! before the oust (ANK 20220210; rules-qa 126.4).
+//! Pre-oust decision window (docs/engine.md §6.17) for cards played as
+//! pool reaches 0, right before the oust (ANK 20220210; rules-qa 126.4).
 
 use crate::cards::{Target, Window};
 use crate::decision::{Choice, DecisionRequest, WindowLabel};
@@ -18,34 +17,26 @@ pub struct Pending {
     pub at: i32,
 }
 
-/// Methuselahs about to be ousted, and the Methuselahs who may save them.
 #[derive(Clone, Debug)]
 pub struct Ousting {
-    /// The batches in the order their pools ran out, each ousted together
-    /// once no Boon saves it; the front one is being asked.
+    /// Batches in pool-depletion order; front is currently being asked.
     pub batches: Vec<Vec<Pending>>,
-    /// The front batch's Boon holders, clockwise from the active
-    /// Methuselah; `next` the one deciding.
+    /// Front batch's Boon holders clockwise from active; `next` decides.
     pub order: Vec<SeatId>,
     pub next: usize,
-    /// A Boon of `order[next]` is being played (its terms, its as-played
-    /// window): the play's own decisions come first.
+    /// `order[next]` is resolving a Boon; its own decisions run first.
     pub playing: bool,
 }
 
-/// Pool burns owed by separate triggers of one event (minions lost
-/// together under Tension in the Ranks): not simultaneous, the acting
-/// Methuselah sets their order (LSJ 20090208-2).
+/// Pool burns from separate triggers of one event: not simultaneous,
+/// acting Methuselah orders them (LSJ 20090208-2).
 #[derive(Clone, Debug)]
 pub struct BurnOrder {
-    /// Each Methuselah's burn, by seat.
     pub loss: Vec<i32>,
-    /// Those to burn first, in order.
     pub picked: Vec<SeatId>,
     pub by: Option<Source>,
 }
 
-/// Life Boon's LIBRARY index.
 pub fn life_boon() -> u16 {
     static CARD: std::sync::OnceLock<u16> = std::sync::OnceLock::new();
     *CARD.get_or_init(|| {
@@ -56,7 +47,6 @@ pub fn life_boon() -> u16 {
     })
 }
 
-/// Is a play by `seat` still under way somewhere in `flow`?
 pub(crate) fn in_flight(flow: &Flow, seat: SeatId) -> bool {
     match flow {
         Flow::PlayTerms { ctx, resume } | Flow::CostTerms { ctx, resume, .. } => {
@@ -70,10 +60,8 @@ pub(crate) fn in_flight(flow: &Flow, seat: SeatId) -> bool {
 }
 
 impl Engine {
-    /// Should the oust of `seats` wait on a card playable at it (any card
-    /// with a `Window::Ousting` mode, held by a Methuselah other than the
-    /// active one, inside the batch too: `boon_holders`)? Behind an oust
-    /// already waiting it waits its turn, a batch of its own.
+    /// Defer `seats`'s oust if any non-active seat holds a `Window::Ousting`
+    /// card (batch included); behind an active wait, queues a new batch.
     pub(crate) fn defer_oust(&mut self, seats: &[SeatId]) -> bool {
         let st = &mut self.state;
         let batch: Vec<Pending> = seats
@@ -105,9 +93,8 @@ impl Engine {
         true
     }
 
-    /// Who may play a card at an oust (`Window::Ousting`): its holders
-    /// still in the game, the batch's too (`boon_plays`), clockwise from
-    /// the active Methuselah, never the active one.
+    /// Living seats holding a `Window::Ousting` card (batch included),
+    /// clockwise from active, excluding the active seat.
     fn boon_holders(&self) -> Vec<SeatId> {
         let st = &self.state;
         let at_oust = |c: u16| {
@@ -124,8 +111,8 @@ impl Engine {
             .collect()
     }
 
-    /// The Boon plays `h` may make now, each on a Methuselah of the front
-    /// batch: one of the batch saves none but themself (Extremis Boon).
+    /// `Window::Ousting` plays `h` can make on the front batch; a seat in
+    /// the batch may target only itself.
     fn boon_plays(&self, h: SeatId) -> Vec<Choice> {
         let front = &self.ousting.as_ref().expect("ousting").batches[0];
         let inside = front.iter().any(|p| p.seat == h);
@@ -138,14 +125,13 @@ impl Engine {
             .collect()
     }
 
-    /// Before any decision: end a finished Boon play's wait, drop the
-    /// saved, and oust each batch in turn once no one is left to ask.
+    /// Settle finished Boon plays, drop saved seats, and oust ready batches.
     pub(crate) fn settle_ousting(&mut self) {
         let Some(o) = self.ousting.as_ref() else {
             return;
         };
         if o.playing {
-            // Extremis Boon's bids part of its play.
+            // Auction bids are part of the Boon play.
             let bids = self
                 .interrupts
                 .iter()
@@ -216,8 +202,6 @@ impl Engine {
         }
     }
 
-    /// The Boon holder's decision: pass, or play a Boon on a Methuselah of
-    /// the batch.
     pub(crate) fn ousting_request(&self) -> Option<DecisionRequest> {
         let o = self.ousting.as_ref().filter(|o| !o.playing)?;
         let h = *o.order.get(o.next)?;
@@ -249,9 +233,8 @@ impl Engine {
         }
     }
 
-    /// One event losing several minions (a strike resolution, a torpor
-    /// with its riders): the pool burns its triggers owe are collected and
-    /// ordered once, as it ends.
+    /// Batch pool burns from triggers of minions lost in one event so they
+    /// are ordered once at the end.
     pub(crate) fn lost_together(&mut self, event: impl FnOnce(&mut Self)) {
         let outer = std::mem::replace(&mut self.burns_collected, true);
         event(self);
@@ -261,8 +244,7 @@ impl Engine {
         }
     }
 
-    /// A pool burn owed by a trigger of a minion lost, by seat: with those
-    /// of the same event (`lost_together`), or of an order still asked.
+    /// Record a minion-loss trigger's pool burn into the current batch.
     pub(crate) fn burn_separately(&mut self, loss: Vec<i32>, by: Option<Source>) {
         match self.burn_order.as_mut() {
             Some(b) => {
@@ -283,9 +265,8 @@ impl Engine {
         }
     }
 
-    /// The burns collected: their order is asked (`Interrupt::BurnOrder`)
-    /// only when two Methuselahs or more would burn their last pool, no
-    /// other order showing; else one batch, here.
+    /// Ask `Interrupt::BurnOrder` only when >=2 seats face fatal burns and
+    /// no order is already queued; otherwise burn immediately.
     fn order_burns(&mut self) {
         let asked = self
             .interrupts
@@ -303,8 +284,7 @@ impl Engine {
             .push(crate::draws::Interrupt::BurnOrder { seat });
     }
 
-    /// The Methuselahs whose place in the order is still to set: those
-    /// who would burn their last pool, while two or more are left.
+    /// Seats facing a fatal burn whose position in the order is still unset.
     pub(crate) fn burn_order_left(&self) -> Vec<SeatId> {
         let b = self.burn_order.as_ref().expect("burn order");
         (0..b.loss.len())
@@ -317,10 +297,8 @@ impl Engine {
             .collect()
     }
 
-    /// Burn the pool owed: those picked one at a time, each ousted before
-    /// the next burns, then the rest together; nothing past a game over.
-    /// `late`, after the event that owed them: what an oust interrupts is
-    /// settled here, no caller left to.
+    /// Burn owed pool: picked seats one at a time, then the rest together;
+    /// `late` settles interrupted state when called after the owning event.
     pub(crate) fn burn_in_order(&mut self, late: bool) {
         let b = self.burn_order.take().expect("burn order");
         let living = self.state.living();
@@ -346,8 +324,7 @@ impl Engine {
         }
     }
 
-    /// Settle what a deferred oust interrupts, as its callers would have:
-    /// game over, combat, the turn passing, the action's order.
+    /// Settle interrupted state after a deferred oust.
     pub(crate) fn after_deferred_oust(&mut self) {
         if matches!(self.flow, Flow::GameOver) {
             return;
@@ -379,8 +356,8 @@ impl Engine {
         self.state.cards[card.index()].against = crate::ids::SeatSet::single(target);
     }
 
-    /// Extremis Boon `card` played by `target`: the other Methuselahs bid,
-    /// clockwise from its left (rules-qa 126.75).
+    /// Start a boon auction for `target` on `card`, clockwise from its
+    /// prey (rules-qa 126.75).
     pub(crate) fn start_boon_auction(&mut self, target: SeatId, card: CardId) {
         match self.next_boon_bidder(target, target, None, crate::ids::SeatSet::default()) {
             // Asked before what the oust holds back (`asking_queued`).
@@ -398,9 +375,6 @@ impl Engine {
         }
     }
 
-    /// The next bidder after `after`, clockwise: a living Methuselah other
-    /// than the target and the high bidder who has not passed; none, the
-    /// auction is over.
     pub(crate) fn next_boon_bidder(
         &self,
         target: SeatId,

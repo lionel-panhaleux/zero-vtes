@@ -9,24 +9,19 @@ use crate::ids::{MinionId, SeatId};
 use crate::state::{ActionId, CardId};
 
 impl Engine {
-    /// The Methuselah of the action under way, else the active one (an
-    /// action is the acting minion's controller's: Enkil Cog's in another
-    /// Methuselah's phase).
+    /// Acting minion's controller if an action is under way, else active seat.
     pub(crate) fn acting_seat(&self) -> SeatId {
         self.action.as_ref().map_or(self.state.active, |a| a.seat)
     }
 
-    /// Rulebook "Minion Phase": the active Methuselah's actions. A vampire
-    /// with no blood must hunt, the phase not ending before; an ally takes
-    /// no hunt, rescue or diablerie, nor any action the turn it is
-    /// recruited (rulebook "Recruit Ally").
+    /// Active Methuselah's minion-phase options (rulebook "Minion Phase";
+    /// "Recruit Ally": allies cannot act the turn recruited).
     pub(crate) fn minion_phase_options(&self) -> Vec<Choice> {
         self.action_options(self.state.active, None)
     }
 
-    /// The actions `s` may take now: in their minion phase, with any ready
-    /// unlocked minion; with `only`, that one alone — Enkil Cog's action in
-    /// another Methuselah's phase, which may also be let go (Pass).
+    /// Actions `s` may take now; `only` restricts to one minion (out-of-turn
+    /// action that may also Pass).
     pub(crate) fn action_options(&self, s: SeatId, only: Option<MinionId>) -> Vec<Choice> {
         let options = self.seat_action_options(s, only);
         let Some(m) = only else {
@@ -41,27 +36,19 @@ impl Engine {
             .collect()
     }
 
-    /// The ready unlocked vampires of `s` that must hunt before any other
-    /// action (rulebook "Minion Phase": no blood; a card's `must_hunt`), an
-    /// ally never; with `only`, that one alone.
+    /// Ready unlocked vampires of `s` that must hunt first (rulebook "Minion
+    /// Phase"), optionally restricted to `only`.
     fn starving(&self, s: SeatId, only: Option<MinionId>) -> Vec<MinionId> {
         let st = &self.state;
         st.ready_unlocked(s)
             .into_iter()
             .filter(|&m| only.is_none_or(|o| o == m))
-            .filter(|m| {
-                // Not one that cannot act this turn (Bamba, Third
-                // Tradition: Progeny).
-                st.must_hunt(*m) && !st.minions[m.index()].recruited
-            })
+            .filter(|m| st.must_hunt(*m) && !st.minions[m.index()].recruited)
             .collect()
     }
 
-    /// What a minion phase decision withholding its end (`req` offering
-    /// no Pass) waits for: the hunts due (rules-qa 17.2), the mandatory
-    /// actions (Elen Kamjian's printed one, Lunatic Eruption's on its
-    /// bearer), a card taking control of its host (Puppet Master); for
-    /// interfaces telling what the phase must do before it ends.
+    /// Pending minion-phase obligations withholding `Pass`: hunts (rules-qa
+    /// 17.2), mandatory actions, forced bleeds, and host-takeovers.
     pub fn dues(&self, req: &DecisionRequest) -> Vec<Due> {
         if req.window != WindowLabel::MinionPhase || req.options.contains(&Choice::Pass) {
             return Vec::new();
@@ -88,12 +75,10 @@ impl Engine {
                     source: cards::AbilitySource::Vampire(v),
                     ..
                 } => Some(v),
-                // A card on the minion (Lunatic Eruption).
                 Choice::UseAbility {
                     source: cards::AbilitySource::Card(c),
                     ..
                 } => self.state.cards[c.index()].bearer(),
-                // An action of a type (Phillipe Rigaud's diablerie).
                 Choice::TakeAction { minion, .. } => Some(minion),
                 Choice::Play { actor, .. } => actor,
                 _ => None,
@@ -102,7 +87,6 @@ impl Engine {
                 out.push(Due::Action(v));
             }
         }
-        // Massassi's Honor: the handed-off action.
         if let Some(h) = self.handoff_due(req.seat).filter(|h| {
             req.options
                 .iter()
@@ -120,8 +104,6 @@ impl Engine {
         out
     }
 
-    /// The card `o` uses to take control of its host, if it must (Puppet
-    /// Master): due this minion phase.
     fn takes_control(&self, o: &Choice) -> Option<CardId> {
         match *o {
             Choice::UseAbility {
@@ -137,8 +119,7 @@ impl Engine {
         }
     }
 
-    /// `s`'s actions, a handed-off action due the only ones (Massassi's
-    /// Honor): its minion's, matching it.
+    /// `s`'s options, narrowed to a pending handed-off action if one is due.
     fn seat_action_options(&self, s: SeatId, only: Option<MinionId>) -> Vec<Choice> {
         let options = self.hunt_first(s, self.free_action_options(s, only));
         let Some(h) = self.handoff_due(s) else {
@@ -156,8 +137,6 @@ impl Engine {
         }
     }
 
-    /// `s`'s minions that must hunt as their first action this minion
-    /// phase (Triole's Revenge), not yet hunted.
     fn hunts_first(&self, s: SeatId) -> Vec<MinionId> {
         let st = &self.state;
         st.minions_of(s)
@@ -167,9 +146,8 @@ impl Engine {
             .collect()
     }
 
-    /// Triole's Revenge: its vampire's other actions masked before its hunt,
-    /// none at all with no hunt to take; with one, the phase not ending
-    /// (TOM 19951214: other minions act freely).
+    /// Mask non-hunt actions for minions forced to hunt first; `Pass` stays
+    /// if no hunt is offered (TOM 19951214: other minions act freely).
     fn hunt_first(&self, s: SeatId, mut options: Vec<Choice>) -> Vec<Choice> {
         for m in self.hunts_first(s) {
             let hunts = |o: &Choice| {
@@ -190,7 +168,6 @@ impl Engine {
         options
     }
 
-    /// The handed-off action `s` owes, not yet declared, its card in play.
     pub(crate) fn handoff_due(&self, s: SeatId) -> Option<crate::state::HandOff> {
         let st = &self.state;
         st.handed_off.0.iter().copied().find(|h| {
@@ -200,8 +177,6 @@ impl Engine {
         })
     }
 
-    /// Does `o` declare the handed-off action `h`: its minion, kind and
-    /// target, the stored copy of its action card or its granting ability?
     pub(crate) fn is_handed_off(&self, s: SeatId, h: &crate::state::HandOff, o: &Choice) -> bool {
         match *o {
             Choice::TakeAction {
@@ -239,8 +214,8 @@ impl Engine {
         }
     }
 
-    /// Massassi's Honor: a hand-off whose card left play is gone; one its
-    /// minion cannot take as its controller's minion phase asks burns.
+    /// Prune hand-offs whose source card left play, and burn one whose
+    /// minion cannot take it at minion-phase prompt.
     pub(crate) fn settle_handed_off(&mut self) {
         if self.state.handed_off.0.is_empty() {
             return;
@@ -277,9 +252,8 @@ impl Engine {
         }
     }
 
-    /// The vampires in torpor `m`, bearing Undying Thirst, could diablerize
-    /// now (as `free_action_options` offers them); none for one barred from
-    /// diablerie (LSJ 20050324-2).
+    /// Torpid vampires `m` may diablerize under `OnlyDiablerieWhileAble`;
+    /// empty if barred from diablerie (LSJ 20050324-2).
     fn thirst_victims(&self, s: SeatId, m: MinionId) -> Vec<MinionId> {
         let st = &self.state;
         if !st.bears(m, cards::Modifier::OnlyDiablerieWhileAble)
@@ -302,9 +276,8 @@ impl Engine {
     fn free_action_options(&self, s: SeatId, only: Option<MinionId>) -> Vec<Choice> {
         let st = &self.state;
         let starving = self.starving(s, only);
-        // A vampire that does not hunt as normal must take the hunt it can
-        // (Week of Nightmares), else takes no action (rules-qa 28.8); so
-        // does one a card forbade the hunt (Change of Target, LSJ 19980112).
+        // Starving vampires barred from normal hunting must take a special
+        // hunt if able, else no action (LSJ 19980112; rules-qa 28.8).
         let (unusual, starving): (Vec<MinionId>, Vec<MinionId>) =
             starving.into_iter().partition(|&m| {
                 st.cannot_hunt(m)
@@ -322,8 +295,6 @@ impl Engine {
                     actor: Some(m),
                     ..
                 } => {
-                    // Or any vampire that must hunt (Restricted Vitae's
-                    // special hunt).
                     (unusual.contains(&m) || starving.contains(&m))
                         && source
                             .mode(st, ability)
@@ -333,8 +304,7 @@ impl Engine {
                 _ => false,
             })
             .collect();
-        // A hunt action card is a hunt too, for any vampire that must hunt
-        // (Psychophagia; owner, 2026-09-26: rules-qa 32.13).
+        // Hunt action cards count as hunts (owner 2026-09-26; rules-qa 32.13).
         let hunt_cards: Vec<Choice> = self
             .play_options(s, &[Window::ActionDeclare], None)
             .into_iter()
@@ -365,10 +335,8 @@ impl Engine {
             })
             .collect();
         if !starving.is_empty() || !special.is_empty() {
-            // The forced hunt, after any untimed ability first (The Coven's
-            // blood spares it; owner, 2026-09-06), beside any other
-            // mandatory action in the player's order (rules-qa 17.2); under
-            // Undying Thirst, a diablerie instead (LSJ 20081213-2).
+            // Forced hunts (or diablerie, LSJ 20081213-2) and mandatory or
+            // untimed abilities in any order (owner 2026-09-06; rules-qa 17.2).
             let thirst: Vec<Choice> = starving
                 .iter()
                 .flat_map(|&minion| {
@@ -394,8 +362,6 @@ impl Engine {
             let (forced, _) =
                 self.mandatory_split(s, &self.ability_options(s, Window::ActionDeclare));
             options.extend(forced);
-            // Phillipe Rigaud's diablerie: an action of a type, not an
-            // ability.
             if only.is_none() && st.printed_in_play(cards::Stat::MustDiablerizeOlder) {
                 for m in st.ready_unlocked(s).into_iter().filter(|&m| {
                     st.printed_mod(m, cards::Stat::MustDiablerizeOlder, Default::default()) > 0
@@ -404,8 +370,8 @@ impl Engine {
                     options.extend(self.diableries_due(s, m, &own));
                 }
             }
-            // Spirit Marionette [OBE]'s bleed, mandatory too: in the
-            // player's order (owner, rules-qa 124.218).
+            // Forced bleeds are mandatory too, in player's order
+            // (rules-qa 124.218).
             for m in st
                 .forced_bleeds
                 .0
@@ -427,8 +393,6 @@ impl Engine {
         }
         let mut options = vec![Choice::Pass];
         let torpid = st.in_torpor();
-        // A rulebook action a card forbade repeating this turn (Change of
-        // Target).
         let forbidden = |minion: MinionId, kind: ActionKind, target: Option<MinionId>| {
             st.minions[minion.index()]
                 .acted
@@ -445,9 +409,7 @@ impl Engine {
                 continue;
             }
             if m.in_torpor {
-                // Leave torpor: its blood cost must be payable; a hostage
-                // cannot be moved to the ready region (Carver's Meat
-                // Packing and Storage).
+                // Leave torpor requires payable blood and not being a hostage.
                 if m.blood >= st.leave_torpor_cost(id)
                     && m.hostage == 0
                     && !st.hosts(id, cards::Modifier::HostNoLeaveTorporAction)
@@ -468,7 +430,6 @@ impl Engine {
                 });
             }
             let vampire = !m.is_ally();
-            // Become Anarch: its cost payable as it is announced.
             if vampire
                 && st.may_become_anarch(id)
                 && m.blood >= st.become_anarch_cost(id)
@@ -480,8 +441,8 @@ impl Engine {
                     target: None,
                 });
             }
-            // Rulebook "Red List": once each turn, at a minion its
-            // Methuselah marked, 1 blood payable.
+            // Rulebook "Red List": once per turn per minion, 1 blood, marked
+            // target.
             if vampire
                 && m.blood >= 1
                 && !m
@@ -503,7 +464,6 @@ impl Engine {
                     }
                 }
             }
-            // "Ravnos … do not hunt as normal" (Week of Nightmares).
             if vampire && !st.cannot_hunt(id) {
                 options.push(Choice::TakeAction {
                     minion: id,
@@ -511,8 +471,7 @@ impl Engine {
                     target: None,
                 });
             }
-            // Equip from another minion the Methuselah controls, ready or
-            // in torpor (rules-qa 9.2), with something this one could hold.
+            // Equip from controlled minion, ready or in torpor (rules-qa 9.2).
             for g in st.minions_of(s).filter(|&g| g != id) {
                 if st
                     .equipment_on(g)
@@ -526,8 +485,7 @@ impl Engine {
                     });
                 }
             }
-            // An incapacitated imbued, any Methuselah's, burned (rulebook
-            // "Appendix: Imbued Rules" 5).
+            // Burn incapacitated imbued (rulebook "Appendix: Imbued Rules" 5).
             for t in (0..st.minions.len()).map(|i| MinionId(i as u32)) {
                 let v = &st.minions[t.index()];
                 if v.present() && v.incapacitated && self.may_direct(s, id, Target::Minion(t)) {
@@ -543,8 +501,8 @@ impl Engine {
                 .iter()
                 .filter(|&&t| vampire && st.minions[t.index()].hostage == 0)
             {
-                // Rescue: its cost as announced (rules-qa 48.8), payable by
-                // acting, rescued, or split.
+                // Rescue cost fixed at announcement (rules-qa 48.8),
+                // splittable.
                 let cost = self.rescue_cost_now(id, t);
                 if m.blood + st.minions[t.index()].blood >= cost
                     && self.may_direct(s, id, Target::Minion(t))
@@ -564,8 +522,7 @@ impl Engine {
                 }
             }
         }
-        // Card actions from hand (employ …), declared by a ready unlocked
-        // minion; NRA by card name per minion per turn (rules-qa 1.4).
+        // Hand action cards; NRA per card per minion per turn (rules-qa 1.4).
         let mut declared = self.play_options(
             s,
             &[
@@ -578,8 +535,6 @@ impl Engine {
             ],
             None,
         );
-        // Actions granted by cards in play (Anarch Revolt's referendum, "burn
-        // this card as a Ⓓ action").
         declared.extend(self.ability_options(s, Window::ActionDeclare));
         declared.extend(self.ability_options(s, Window::ActionDeclarePolitical));
         declared.retain(|o| {
@@ -599,9 +554,8 @@ impl Engine {
         });
         options.extend(declared);
         options.extend(self.any_impulse_options(s));
-        // "During your next minion phase, burn this card to … take control"
-        // (Puppet Master [DOM]): at any point of it (LSJ 20001201), but the
-        // phase cannot end before.
+        // Minion-phase control-takeover abilities may run at any point, but
+        // withhold `Pass` until taken (LSJ 20001201).
         let due = options.iter().any(|o| self.takes_control(o).is_some());
         if due {
             options.retain(|o| *o != Choice::Pass);
@@ -614,13 +568,12 @@ impl Engine {
             };
             !actor.is_some_and(|a| frozen.contains(&a))
         });
-        // "Cannot perform directed actions" (The Guardian, Shadowed Eyes).
         let barred: Vec<MinionId> = st
             .minions_of(s)
             .filter(|&m| {
                 st.no_directed_actions(m)
-                    // A slave with no ready vampire of its master clan
-                    // (rulebook "Slave"), a crypt card or a created one.
+                    // Slaves without a ready master-clan vampire
+                    // (rulebook "Slave").
                     || st.slave_clan(m).is_some_and(|clan| {
                         !st.minions_of(s).any(|o| {
                             let w = &st.minions[o.index()];
@@ -636,8 +589,7 @@ impl Engine {
                     .is_some_and(|m| barred.contains(&m))
             });
         }
-        // "Cannot take undirected actions other than hunting" (Pariah): a
-        // card's hunt is a hunt (ANK 20180202).
+        // `NoUndirectedButHunt`: card-granted hunts still count (ANK 20180202).
         options.retain(|o| {
             !self
                 .option_action(s, o)
@@ -652,7 +604,6 @@ impl Engine {
                         && self.directed_actor(s, o).is_none()
                 })
         });
-        // Reality [chi]: only an action burning that card, each copy's.
         options.retain(|o| {
             let Some((m, _, _)) = self.option_action(s, o) else {
                 return true;
@@ -663,16 +614,12 @@ impl Engine {
                     matches!(*o, Choice::UseAbility { source: cards::AbilitySource::Card(c), .. } if c == l.source)
                 })
         });
-        // "Cannot act" (Ponticulus), "cannot perform non-hunt actions"
-        // (Nosferatu Bestial).
         options.retain(|o| {
             !self.option_action(s, o).is_some_and(|(m, kind, _)| {
                 st.only_actions(m).is_some_and(|only| !only.contains(&kind))
                     || kind != ActionKind::Diablerie && !self.thirst_victims(s, m).is_empty()
             })
         });
-        // "Cannot perform an action if any minion has already performed an
-        // action (successful or not) this turn" (Gharston Roland).
         options.retain(|o| {
             !self.option_action(s, o).is_some_and(|(m, _, _)| {
                 st.printed_mod(
@@ -683,8 +630,7 @@ impl Engine {
                     && st.minions.iter().any(|v| v.attempted_this_turn)
             })
         });
-        // "Cannot rescue other vampires from torpor" (Boss Callihan), by a
-        // card too (owner, rules-qa 124.204).
+        // `CannotRescue` also bars rescue action cards (rules-qa 124.204).
         let card_rescue = |o: &Choice| match *o {
             Choice::Play {
                 card,
@@ -712,15 +658,12 @@ impl Engine {
                     ) > 0
             })
         });
-        // "Cannot perform political actions" (Bela).
         options.retain(|o| {
             !self.option_action(s, o).is_some_and(|(m, kind, _)| {
                 kind == ActionKind::Political && st.cannot_act_politically(m)
             })
         });
-        // "Directed actions cost her +1 blood" (Daria; Marcellus's
-        // political surcharge): payable with the action's own blood as it
-        // is announced (rules-qa 42.1).
+        // Tolls must be payable alongside announced blood (rules-qa 42.1).
         options.retain(|o| {
             let Some((m, kind, card_hunt)) = self.option_action(s, o) else {
                 return true;
@@ -736,7 +679,6 @@ impl Engine {
                 burned_card: self.option_burned_card(s, o),
                 ..Default::default()
             };
-            // Hazimel's: burned as it is announced.
             let announce = match ctx.directed {
                 Some(true) => {
                     let (target, through) = self.option_toll_target(o);
@@ -749,9 +691,9 @@ impl Engine {
                 _ => 0,
             };
             let toll = self.action_toll(m, ctx) + announce;
-            // A granted action's printed blood too, with no toll (Jayakumar).
+            // Granted actions can have a printed blood cost even with no toll.
             let granted = matches!(o, Choice::UseAbility { .. });
-            // Condemnation: Betrayed: an ally cannot pay blood.
+            // `HostBleedTollBloodOnly` bars allies since they cannot pay blood.
             let blood_only = kind == ActionKind::Bleed
                 && st.minions[m.index()].is_ally()
                 && st
@@ -764,7 +706,6 @@ impl Engine {
         self.mandatory_actions(s, options)
     }
 
-    /// The card in play action `o` burns (`burned_card`).
     fn option_burned_card(&self, seat: SeatId, o: &Choice) -> Option<CardId> {
         match *o {
             Choice::Play {
@@ -791,7 +732,6 @@ impl Engine {
         }
     }
 
-    /// Does action `o` enter combat, free of a card's toll (Enrage [PRE])?
     fn option_enters_combat(&self, seat: SeatId, o: &Choice) -> bool {
         let effects = match *o {
             Choice::Play { card, mode, .. } => self
@@ -811,9 +751,6 @@ impl Engine {
         effects.contains(&Effect::EnterCombatWithTarget)
     }
 
-    /// The minion `o` has perform an action, the action's kind and whether
-    /// a card makes it a hunt, if it is one: a rulebook action, an action
-    /// card, a granted action.
     fn option_action(&self, seat: SeatId, o: &Choice) -> Option<(MinionId, ActionKind, bool)> {
         let declared = |effects: &[Effect]| {
             let kind = effects.iter().find_map(|e| match e {
@@ -847,9 +784,8 @@ impl Engine {
         }
     }
 
-    /// The minion `o` has perform a directed action, if it does: a bleed, or
-    /// an action at another Methuselah or what they control (rules-qa 17.2,
-    /// 17.4); a political action is undirected.
+    /// Acting minion if `o` is directed (bleed or targeting another seat/card,
+    /// not political; rules-qa 17.2, 17.4).
     fn directed_actor(&self, seat: SeatId, o: &Choice) -> Option<MinionId> {
         let st = &self.state;
         let at_other = |t: Target| match t {
@@ -912,17 +848,16 @@ impl Engine {
         }
     }
 
-    /// Mandatory printed actions (spec §3.9, Elen Kamjian): while one is
-    /// due, the only action on offer, the phase not ending; a vampire that
-    /// cannot take it is stuck.
+    /// Mandatory actions take precedence and withhold `Pass`; a minion unable
+    /// to take its due mandatory action cannot act (spec §3.9).
     fn mandatory_actions(&self, s: SeatId, mut options: Vec<Choice>) -> Vec<Choice> {
         let (mut forced, stuck) = self.mandatory_split(s, &options);
         if !forced.is_empty() {
             forced.extend(self.any_impulse_options(s));
             return forced;
         }
-        // Spirit Marionette [OBE]: its bleed of the prey before any other
-        // action (LSJ 20011216-2), a bleed card too (LSJ 20021121-2).
+        // Forced prey-bleed must precede other actions, including bleed cards
+        // (LSJ 20011216-2, LSJ 20021121-2).
         let marionette: Vec<Choice> = options
             .iter()
             .copied()
@@ -933,7 +868,6 @@ impl Engine {
             forced.extend(self.any_impulse_options(s));
             return forced;
         }
-        // Chain of Command's vampires must bleed: the phase waits on them.
         if !self.bleeds_due(s, &options).is_empty() {
             options.retain(|o| *o != Choice::Pass);
         }
@@ -948,15 +882,13 @@ impl Engine {
         options
     }
 
-    /// Is `o` a bleed of `s`'s prey by a minion that must bleed it (Spirit
-    /// Marionette [OBE]), not one that must hunt?
     fn forced_bleed_option(&self, s: SeatId, o: &Choice) -> bool {
         let st = &self.state;
         let Some((m, kind, _)) = self.option_action(s, o) else {
             return false;
         };
         let prey = st.prey(s);
-        // The Portrait's: its cardless bleed only (LSJ 20020221).
+        // Cardless forced bleeds require the rulebook action (LSJ 20020221).
         let cardless = st.cardless_bleeds.0.iter().any(|e| e.0 == m);
         kind == ActionKind::Bleed
             && (!cardless
@@ -982,8 +914,6 @@ impl Engine {
                 | Choice::UseAbility { target: Target::Seat(t), .. } if t != prey)
     }
 
-    /// Chain of Command's vampires of `s` that must still bleed, a bleed
-    /// among `options`.
     fn bleeds_due(&self, s: SeatId, options: &[Choice]) -> Vec<MinionId> {
         let forced = self
             .state
@@ -1006,8 +936,6 @@ impl Engine {
             .collect()
     }
 
-    /// `s`'s uncontrolled vampires Chain of Command may put in play for
-    /// `than`: younger, no unique one already in play.
     pub(crate) fn commandable(&self, s: SeatId, than: MinionId) -> Vec<u8> {
         let st = &self.state;
         let Some(cap) = st.capacity_of(than) else {
@@ -1026,9 +954,8 @@ impl Engine {
             .collect()
     }
 
-    /// Before any decision, between actions: a command whose vampire bled
-    /// successfully, or none of whose can bleed any more, ends — its
-    /// vampires in play to the bottom of their crypt (LSJ 20040518-2).
+    /// End finished or exhausted commands between actions, moving surviving
+    /// members to the bottom of their crypt (LSJ 20040518-2).
     pub(crate) fn settle_commands(&mut self) {
         if self.action.is_some() || !self.interrupts.is_empty() {
             return;
@@ -1059,10 +986,8 @@ impl Engine {
         }
     }
 
-    /// The mandatory actions among `options`, printed on a minion or on a
-    /// card on it, and the minions stuck under one they cannot take (two
-    /// copies of one card forcing theirs included). A vampire with no
-    /// blood must hunt instead ("unless she must hunt", Elen Kamjian).
+    /// Collect mandatory actions and minions stuck under unpayable ones
+    /// (hunting takes precedence over mandatory actions at 0 blood).
     fn mandatory_split(&self, s: SeatId, options: &[Choice]) -> (Vec<Choice>, Vec<MinionId>) {
         let st = &self.state;
         let mut forced = Vec::new();
@@ -1072,8 +997,6 @@ impl Engine {
             if v.is_vampire() && v.blood == 0 {
                 continue;
             }
-            // A vampire's printed text, or an ally's card (Cry Wolf); the
-            // cards on it (Lunatic Eruption).
             let own = match cards::vampire_of(v) {
                 Some(_) => Some(cards::AbilitySource::Vampire(m)),
                 None => st
@@ -1101,7 +1024,7 @@ impl Engine {
                     }
                 }
             }
-            // Two copies of one card forcing it: stuck (LSJ 20041103;
+            // Two copies forcing the same action leave it stuck (LSJ 20041103;
             // advanced rules §3.9.3).
             let name = |src: cards::AbilitySource| match src {
                 cards::AbilitySource::Card(id) => Some(st.cards[id.index()].card),
@@ -1139,9 +1062,8 @@ impl Engine {
         (forced, stuck)
     }
 
-    /// Phillipe Rigaud's diablerie actions among `options`, any of them
-    /// (a type required: advanced rules §3.9.1), while one at an older
-    /// torpid vampire is offered; none, he is free (LSJ 20050514).
+    /// Mandatory diablerie actions while an older torpid vampire is a legal
+    /// target; otherwise free (LSJ 20050514; advanced rules §3.9.1).
     fn diableries_due(&self, s: SeatId, m: MinionId, options: &[Choice]) -> Vec<Choice> {
         let st = &self.state;
         if st.printed_mod(m, cards::Stat::MustDiablerizeOlder, Default::default()) <= 0

@@ -7,28 +7,20 @@ use crate::game::Engine;
 use crate::ids::{MinionId, SeatId};
 use crate::state::CardId;
 
-/// How long the control taken lasts.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "snapshot", derive(serde::Serialize, serde::Deserialize))]
 pub enum ControlTerm {
-    /// Until the end of the turn (Puppet Master [DOM], Gengis).
     UntilEndOfTurn,
-    /// Back at the end of its controller's next turn (Ayelea).
     UntilNextTurn,
-    /// Back at the taker's next unlock phase.
     UntilUnlock,
-    /// For good, a combat it is in ended first (Graverobbing; corruption
-    /// counters at capacity: Cave of Apples, Contagion).
+    /// Permanent; an ongoing combat ends first.
     ForGood,
-    /// Back as the current minion phase ends (Miguel Cordovera).
     UntilMinionPhaseEnd,
-    /// Back as the next action ends, any minion's, else with the turn
-    /// (Spirit Marionette [OBE]; owner, rules-qa 124.218).
+    /// Back as the next action ends, any minion's, else at end of turn
+    /// (rules-qa 124.218).
     UntilNextActionEnd,
-    /// For good, moved to the taker's ready region, out of torpor, not a
-    /// rescue (Sonja Blue).
+    /// Permanent, moved ready out of torpor (not a rescue).
     ForGoodToReady,
-    /// Back as its giver's next unlock phase begins (Parmenides).
     UntilGiversUnlock,
 }
 
@@ -39,16 +31,13 @@ pub struct ControlChange {
     pub from: SeatId,
     pub to: SeatId,
     pub term: ControlTerm,
-    /// A card of `from`'s is being played (its terms, its as-played
-    /// window): the play's own decisions come first.
+    /// `from` is resolving a response card; its decisions run first.
     pub playing: bool,
-    /// A card stopped it.
     pub stopped: bool,
 }
 
-/// Who answers a wait's minion: `order` asked in turn, `next` the one
-/// deciding, `playing` while their card resolves, `saved` once a card
-/// saved it.
+/// Response polling state (`order[next]` decides; `playing` while a
+/// card resolves; `saved` if stopped/replaced).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "snapshot", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "snapshot", serde(default))]
@@ -67,8 +56,7 @@ pub struct Answers<T> {
     pub ask: Ask,
 }
 
-/// A passed blood hunt about to burn `minion` (one hunt resolves at a
-/// time).
+/// Passed blood hunt about to burn `minion` (one resolves at a time).
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "snapshot", derive(serde::Serialize, serde::Deserialize))]
 pub struct HuntBurn {
@@ -76,75 +64,63 @@ pub struct HuntBurn {
     pub ask: Ask,
 }
 
-/// Allies about to be burned in combat, still in play, their burn waiting
-/// on the Methuselahs (Left for Dead), each beside the minion burning it.
+/// Allies about to burn in combat, beside the minion burning each.
 pub type CombatBurnWait = Answers<(MinionId, Option<MinionId>)>;
 
-/// What a vampire's burn, waiting on its controller (`BurnWait`), goes on
-/// with: a plain burn, or a diablerie's at its site.
+/// Continuation after a `BurnWait` vampire burn is not replaced.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "snapshot", derive(serde::Serialize, serde::Deserialize))]
 pub enum BurnThen {
     Burn,
-    /// The diablerie action's resolution.
     DiablerieAction {
         diablerist: MinionId,
     },
-    /// A blocked leave-torpor's diablerie.
     TorporBlock {
         blocker: MinionId,
     },
-    /// A diablerie in combat: Amaranth's, else Liquefy the Mortal Coil's.
+    /// Combat diablerie (`amaranth`: victim returns to torpor if saved).
     CombatDiablerie {
         diablerist: MinionId,
         amaranth: bool,
     },
-    /// Sacrificial Lamb's burn of `minion` by `taker`, for `seat`.
+    /// Sacrifice burn of `minion` by `taker` for `seat`.
     Sacrifice {
         taker: MinionId,
         seat: SeatId,
     },
-    /// The retainer card on the waiting minion burns (Consume the Dead's
-    /// "a minion or retainer").
+    /// Retainer card on the waiting minion burns.
     Retainer(CardId),
-    /// Jimmy Dunn's first copy, burned by the rule: saved by a card into
-    /// torpor, burned anyhow since he cannot be contested (LSJ 19990719,
-    /// RTR 19991001).
+    /// Uncontested-rule burn: even if saved to torpor, still burns since
+    /// it cannot be contested (LSJ 19990719; RTR 19991001).
     Uncontested,
 }
 
-/// What a replacing card saves from its burn (Consume the Dead).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Burning {
     Minion(MinionId),
     Retainer(CardId),
 }
 
-/// Vampires about to be burned (but by a blood hunt, LSJ 20070417), each
-/// burn waiting on its controller's card replacing it (Abandoning the
-/// Flesh): asked before the burn and before a diablerie's steps, which
-/// nothing interrupts (advanced rules §3.7.8); never while a standing
-/// replacement applies (`Engine::burn_replacements`; rules-qa 122.2).
+/// Burns (not blood hunts, LSJ 20070417) waiting on controller/table
+/// replacements before the burn or diablerie steps (advanced rules
+/// §3.7.8), skipped if a standing replacement applies (rules-qa 122.2).
 pub type BurnWait = Answers<(MinionId, BurnThen)>;
 
-/// Vampires about to go to torpor, provisionally there (a combat ends on
-/// it), their torpor waiting on the other Methuselahs.
+/// Vampires provisionally in torpor while others may replace/cancel it.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "snapshot", derive(serde::Serialize, serde::Deserialize))]
 pub struct TorporWait {
     pub answers: Answers<MinionId>,
-    /// Sent there in the combat under way: asked as it ends (RTR
-    /// 19950509-2).
+    /// Sent during combat: asked as combat ends (RTR 19950509-2).
     pub in_combat: bool,
-    /// The combat's end waits on it.
+    /// Combat's end waits on this queue.
     pub ending: bool,
-    /// Those declined so far: their torpors land together once the queue
-    /// drains, lost together (rules-qa 118.2).
+    /// Declined torpors; they land together once the queue drains
+    /// (rules-qa 118.2).
     pub declined: Vec<MinionId>,
 }
 
-/// The waits a card from hand answers, in the order they are settled and
-/// asked (docs/engine.md §6.17).
+/// Wait queues settled and asked in this order (docs/engine.md §6.17).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Wait {
     Hunt,
@@ -156,9 +132,8 @@ pub(crate) enum Wait {
 impl Wait {
     const ALL: [Wait; 4] = [Wait::Hunt, Wait::CombatBurn, Wait::Torpor, Wait::Burn];
 
-    /// The windows its answers are played in: a burn's also any
-    /// Methuselah's replacement (Consume the Dead); a blood hunt's burn opens
-    /// no such window (advanced rules §5.4.4, rules-qa 122.1).
+    /// Response windows (`BloodHuntWouldBurn` opens no replacement window,
+    /// advanced rules §5.4.4; rules-qa 122.1).
     fn windows(self) -> &'static [Window] {
         match self {
             Wait::Hunt => &[Window::BloodHuntWouldBurn],
@@ -170,9 +145,8 @@ impl Wait {
 }
 
 impl Engine {
-    /// `to` is about to take control of `m` for `term`: the change waits
-    /// while `m`'s controller may still stop it, behind any change already
-    /// waiting (rules-qa 111.5).
+    /// Queue a control change of `m` to `to` for `term`, waiting if `m`'s
+    /// controller can stop it (rules-qa 111.5).
     pub(crate) fn take_control(&mut self, m: MinionId, to: SeatId, term: ControlTerm) {
         if self.state.control_change.is_some() {
             self.state.control_queue.push((m, to, term));
@@ -209,9 +183,8 @@ impl Engine {
         }
     }
 
-    /// An action of `to` stealing `m` burns it instead, its acting minion
-    /// taking `n` unpreventable damage (Sound of a Breaking Oath; LSJ
-    /// 20080205).
+    /// Action by `to` stealing `m` burns it instead and deals `n`
+    /// unpreventable damage to the acting minion (LSJ 20080205).
     pub(crate) fn steal_burns_instead(&mut self, m: MinionId, to: SeatId, n: u8) {
         let acting = self.state.stealing_action(to);
         if self.state.minions[m.index()].present() {
@@ -222,8 +195,7 @@ impl Engine {
         }
     }
 
-    /// The next queued change, once the one before settled: one whose
-    /// minion left play meanwhile is dropped.
+    /// Next queued change; drops changes whose minion left play.
     fn next_control_change(&mut self) {
         while self.state.control_change.is_none() && !self.state.control_queue.is_empty() {
             let (m, to, term) = self.state.control_queue.remove(0);
@@ -234,7 +206,7 @@ impl Engine {
     }
 
     fn change_control(&mut self, m: MinionId, to: SeatId, term: ControlTerm) {
-        // Hukros's cards go with him, still their owner's.
+        // Stored cards go with the minion, still owned by original owner.
         let from = self.state.minions[m.index()].owner;
         let st = &mut self.state;
         for copy in st.minions[m.index()].stored.0.copies().to_vec() {
@@ -275,13 +247,11 @@ impl Engine {
         }
     }
 
-    /// The plays `seat` may make on the change about to happen.
     fn control_plays(&self, seat: SeatId) -> Vec<Choice> {
         self.play_options(seat, &[Window::ControlAboutToChange], None)
     }
 
-    /// Before any decision: end a finished play's wait; make the change
-    /// once no play may stop it, drop it once one did.
+    /// Settle finished control-change response, then apply or drop it.
     fn settle_control_change(&mut self) {
         let Some(mut c) = self.state.control_change else {
             return;
@@ -303,7 +273,6 @@ impl Engine {
         self.next_control_change();
     }
 
-    /// The losing Methuselah's decision: let it change, or play a card.
     fn control_request(&self) -> Option<DecisionRequest> {
         let c = self.state.control_change.filter(|c| !c.playing)?;
         let plays = self.control_plays(c.from);
@@ -342,7 +311,6 @@ impl Engine {
         }
     }
 
-    /// `w`'s minion asked and who answers it, if it waits.
     fn ask(&self, w: Wait) -> Option<(MinionId, &Ask)> {
         let st = &self.state;
         match w {
@@ -375,15 +343,13 @@ impl Engine {
         }
     }
 
-    /// Who may answer `m`'s wait: every Methuselah still in, clockwise
-    /// from the active one; a torpor's not its controller; a burn's its
-    /// controller first.
+    /// Eligible responders clockwise from active (torpor excludes
+    /// controller; burn puts controller first).
     fn answer_order(&self, w: Wait, m: MinionId) -> Vec<SeatId> {
         let owner = self.state.minions[m.index()].owner;
         let living = |s: &SeatId| !self.state.seats[s.index()].ousted;
         match w {
-            // Its controller first (Abandoning the Flesh), then the others
-            // clockwise (Consume the Dead).
+            // Controller first, then other seats clockwise.
             Wait::Burn => std::iter::once(owner)
                 .chain(
                     self.state
@@ -402,14 +368,13 @@ impl Engine {
         }
     }
 
-    /// A Methuselah's card (or a vampire's ability, LSJ 20081203-2:
-    /// Dogs of War) for `w` is pending: no other decision is asked.
+    /// True if any wait or control change is pending (cards or abilities,
+    /// LSJ 20081203-2).
     pub(crate) fn answer_pending(&self) -> bool {
         self.state.control_change.is_some() || Wait::ALL.into_iter().any(|w| self.ask(w).is_some())
     }
 
-    /// Asked now: a torpor in combat as the combat ends (or once it is
-    /// gone), any other at once.
+    /// True when asked now (combat torpors wait until combat ends/leaves).
     fn answer_asked(&self, w: Wait) -> bool {
         match w {
             Wait::Torpor => self
@@ -422,14 +387,12 @@ impl Engine {
         }
     }
 
-    /// The plays `seat` may make on `w`'s minion: on that minion where the
-    /// card targets one, a blood hunt's abilities too.
+    /// Legal answers on `w`'s minion (blood hunts also allow abilities).
     fn answer_plays(&self, w: Wait, seat: SeatId) -> Vec<Choice> {
         let Some((m, _)) = self.ask(w) else {
             return Vec::new();
         };
-        // A diablerie's burn: its controller's card only (Consume the Dead:
-        // "by any means except diablerie").
+        // Diablerie burn: controller's replacement cards only.
         let windows = match self.state.burn_wait.0.as_ref().map(|a| a.queue[0].1) {
             Some(BurnThen::Burn | BurnThen::Sacrifice { .. }) | None => w.windows(),
             Some(BurnThen::Retainer(_)) if w == Wait::Burn => &w.windows()[1..],
@@ -447,14 +410,11 @@ impl Engine {
         options
     }
 
-    /// Some Methuselah of `w`'s order could answer it.
     fn answerable(&self, w: Wait) -> bool {
         self.ask(w)
             .is_some_and(|(_, a)| a.order.iter().any(|&s| !self.answer_plays(w, s).is_empty()))
     }
 
-    /// The first Methuselah from `next` on who may answer, `next` moved to
-    /// them.
     fn answer_next(&mut self, w: Wait) -> Option<SeatId> {
         loop {
             let (_, a) = self.ask(w)?;
@@ -466,9 +426,8 @@ impl Engine {
         }
     }
 
-    /// Before any decision: the control change, then each wait: a finished
-    /// play's wait ended; once a card saved the minion or no one is left to
-    /// ask, the kind's own end (`answered`).
+    /// Settle control changes then each wait queue, calling `answered` once
+    /// saved or all declined.
     pub(crate) fn settle_answers(&mut self) {
         self.settle_control_change();
         for w in Wait::ALL {
@@ -501,7 +460,6 @@ impl Engine {
         }
     }
 
-    /// The control change's request, else the first wait's.
     pub(crate) fn answer_request(&self) -> Option<DecisionRequest> {
         self.control_request()
             .or_else(|| Wait::ALL.into_iter().find_map(|w| self.wait_request(w)))
@@ -526,8 +484,6 @@ impl Engine {
         ))
     }
 
-    /// Applies `choice` to the request `answer_request` serves: false when
-    /// it serves none.
     pub(crate) fn answer_apply(&mut self, choice: &Choice) -> bool {
         if self.control_request().is_some() {
             self.control_apply(choice);
@@ -555,7 +511,7 @@ impl Engine {
                 let resume = self.flow.clone();
                 self.announce_play(s, card, mode, actor, target, resume);
             }
-            // An ability resolves at once (no terms at this moment).
+            // Abilities resolve immediately (no terms window).
             Choice::UseAbility {
                 source,
                 ability,
@@ -571,8 +527,7 @@ impl Engine {
         true
     }
 
-    /// The minion whose burn waits on the card now resolving (Consume the
-    /// Dead), and that wait marked saved.
+    /// Target of the resolving burn replacement, marked saved.
     pub(crate) fn save_burning(&mut self) -> Option<Burning> {
         let (m, a) = self.ask(Wait::Burn)?;
         if !a.playing {
@@ -586,7 +541,7 @@ impl Engine {
         Some(retainer.map_or(Burning::Minion(m), Burning::Retainer))
     }
 
-    /// A card saved `w`'s minion if it is `target`: true when it did.
+    /// Mark `w` saved if a replacement targeted its minion.
     pub(crate) fn save_answer(&mut self, w: Wait, target: Target) -> bool {
         if self.ask(w).is_none_or(|(m, _)| Target::Minion(m) != target) {
             return false;
@@ -595,8 +550,7 @@ impl Engine {
         true
     }
 
-    /// `w`'s minion answered: its kind's end. True when the settling
-    /// stops (a combat's end the torpors held, now run).
+    /// Handle an answered wait; true stops settling (deferred combat end).
     fn answered(&mut self, w: Wait) -> bool {
         match w {
             Wait::Hunt => {
@@ -654,12 +608,10 @@ impl Engine {
         }
     }
 
-    /// A passed blood hunt burns (or sends to torpor: Genina) `m` — unless
-    /// a Methuselah may still answer it: then it waits, the referendum's
-    /// end with it. True when it waits.
+    /// Defer a passed blood hunt on `m` if a seat can cancel; true if waiting.
     pub(crate) fn defer_hunt_burn(&mut self, m: MinionId) -> bool {
-        // Its own Methuselah too: a cancel of a hunt called on their
-        // vampire (Dogs of War; LSJ 20081203-2).
+        // Include hunted vampire's seat (can cancel via ability, LSJ
+        // 20081203-2).
         self.state.hunt_burn = Some(HuntBurn {
             minion: m,
             ask: self.fresh_ask(Wait::Hunt, m),
@@ -671,11 +623,8 @@ impl Engine {
         false
     }
 
-    /// The allies of `burned` a Methuselah may save as they would burn in
-    /// combat (Left for Dead) are held back, still in play, their burn
-    /// waiting; the others are returned. Only the damage resolution's
-    /// burns reach here, never a burn as the combat ends (Escaped Mental
-    /// Patient, LSJ 20070507).
+    /// Hold allies burning in combat damage if a seat can respond;
+    /// end-of-combat burns never enter this window (LSJ 20070507).
     pub(crate) fn defer_combat_burns(&mut self, burned: Vec<MinionId>) -> Vec<MinionId> {
         let held = (0..self.state.seats.len()).any(|i| {
             !self.state.seats[i].ousted
@@ -704,8 +653,7 @@ impl Engine {
         rest
     }
 
-    /// Some Methuselah could play a card saving `m` from its burn, the
-    /// wait under way set aside meanwhile.
+    /// Defer `m`'s combat burn if a seat can respond (pauses current wait).
     fn combat_burn_savable(&mut self, m: MinionId) -> bool {
         let alone = Answers {
             queue: vec![(m, None)],
@@ -717,9 +665,7 @@ impl Engine {
         any
     }
 
-    /// The ready vampires of `ms` another Methuselah may save from torpor
-    /// (Minor Boon) go there provisionally, their torpor waiting; the
-    /// others are returned.
+    /// Provisionally move ready vampires to torpor if others can respond.
     pub(crate) fn defer_torpor(&mut self, ms: &[MinionId]) -> Vec<MinionId> {
         let mut rest = Vec::new();
         for &m in ms {
@@ -759,8 +705,7 @@ impl Engine {
         rest
     }
 
-    /// Some Methuselah could play a card saving `m`, its torpor waiting
-    /// (the wait under way set aside meanwhile).
+    /// Defer `m`'s torpor if others can respond (pauses current wait).
     fn torpor_savable(&mut self, m: MinionId) -> bool {
         let alone = TorporWait {
             answers: Answers {
@@ -779,7 +724,7 @@ impl Engine {
         any
     }
 
-    /// The combat's end waits on the torpors it caused: true when it does.
+    /// True if combat's end is waiting on pending torpors.
     pub(crate) fn torpor_holds_combat_end(&mut self) -> bool {
         match self.state.torpor_wait.0.as_mut() {
             Some(t) if t.in_combat && !t.ending => {
@@ -790,9 +735,8 @@ impl Engine {
         }
     }
 
-    /// A torpor answered: the next one's asked, else the torpors declined
-    /// land together; then the combat's end it held. True once that end
-    /// ran.
+    /// Advance torpor queue; once empty, land declined torpors and finish
+    /// deferred combat end (true if it ran).
     fn torpor_answered(&mut self) -> bool {
         let mut t = self.state.torpor_wait.0.take().expect("torpor wait");
         let m = t.answers.queue.remove(0);
@@ -833,15 +777,9 @@ impl Engine {
         false
     }
 
-    /// `m` (or, `BurnThen::Retainer`, a retainer on it) is about to be
-    /// burned (`then` going on once it is): it waits if its controller may
-    /// play a card instead, or any Methuselah one replacing a minion's
-    /// burn (`BurnWait`; Consume the Dead, not a diablerie's), behind any
-    /// burn already waiting (two vampires burned together). True when it
-    /// waits. Not asked while a standing replacement applies (Charigger's,
-    /// Byzar's own, Book of Going Forth by Night's): it applies, the acting
-    /// Methuselah choosing among several, and the card is not playable
-    /// (owner, rules-qa 122.2, 121.19).
+    /// Defer `m`'s (or `BurnThen::Retainer`'s) burn if a replacement card
+    /// is held, unless a standing replacement applies (`burn_replacements`,
+    /// rules-qa 122.2, 121.19); acting seat orders standing ones.
     pub(crate) fn ask_burn(&mut self, m: MinionId, then: BurnThen) -> bool {
         let v = &self.state.minions[m.index()];
         let seat = v.owner;
@@ -882,16 +820,15 @@ impl Engine {
         any
     }
 
-    /// `Actor::HuntedVampire` for `seat`: the vampire the blood hunt would
-    /// burn, `seat`'s, `seat` answering it.
+    /// `Actor::HuntedVampire` for `seat` when answering its blood hunt.
     pub(crate) fn hunted_vampire(&self, seat: SeatId) -> Option<MinionId> {
         let (m, a) = self.ask(Wait::Hunt)?;
         let v = &self.state.minions[m.index()];
         (a.order.first() == Some(&seat) && v.present() && v.owner == seat).then_some(m)
     }
 
-    /// `Actor::BurningVampire` for `seat`; `locked_ok`: "usable by a locked
-    /// vampire" (Crimson Fury).
+    /// `Actor::BurningVampire` for `seat` (`locked_ok` allows locked
+    /// vampires).
     pub(crate) fn burning_vampire(&self, seat: SeatId, locked_ok: bool) -> Option<MinionId> {
         let (m, a) = self.ask(Wait::Burn)?;
         if a.order.first() != Some(&seat) {
@@ -912,7 +849,6 @@ impl Engine {
             .then_some(m)
     }
 
-    /// The burn not replaced: as if never asked.
     fn burn_goes_on(&mut self, m: MinionId, then: BurnThen) {
         match then {
             BurnThen::Burn | BurnThen::Uncontested => self.burn_minion_now(m),
@@ -927,9 +863,8 @@ impl Engine {
         }
     }
 
-    /// The vampire removed instead, or its diablerie canceled (Crimson Fury
-    /// [ani]): a diablerie action unsuccessful, as a replaced burn makes it
-    /// (rules-qa 121.20); Amaranth's victim back to torpor.
+    /// Victim saved from burn/diablerie: diablerie fails (rules-qa
+    /// 121.20); combat diablerie sends a ready victim back to torpor.
     fn burn_saved(&mut self, m: MinionId, then: BurnThen) {
         match then {
             BurnThen::DiablerieAction { .. } | BurnThen::TorporBlock { .. } => {
@@ -958,7 +893,6 @@ impl Engine {
         }
     }
 
-    /// The diablerist of the diablerie waiting on the vampire answering it.
     pub(crate) fn burning_diablerist(&self) -> Option<MinionId> {
         match self.state.burn_wait.0.as_ref()?.queue[0].1 {
             BurnThen::DiablerieAction { diablerist }
@@ -973,9 +907,7 @@ impl Engine {
 }
 
 impl Engine {
-    /// `blocker`'s attempt is about to succeed: its controller, holding a
-    /// card for the moment (Lesser Boon), is asked first; else block
-    /// resolution begins.
+    /// Defer `blocker`'s block success if its controller holds a response.
     pub(crate) fn block_would_succeed(&mut self, blocker: MinionId) {
         let seat = self.state.minions[blocker.index()].owner;
         if self.holds_card_for(seat, Window::BlockWouldSucceed)
@@ -989,13 +921,12 @@ impl Engine {
         }
     }
 
-    /// The plays `seat` may make as its minion's block would succeed.
     pub(crate) fn block_moment_plays(&self, seat: SeatId) -> Vec<Choice> {
         self.play_options(seat, &[Window::BlockWouldSucceed], None)
     }
 
-    /// The attempt under way does not succeed: the action resolves as if
-    /// unblocked, no further attempt made (Lesser Boon; RTR 20080808).
+    /// Abort block attempt; action resolves unblocked with no further
+    /// block attempts (RTR 20080808).
     pub(crate) fn void_block(&mut self) {
         if let Some(a) = self.action.as_mut() {
             if matches!(a.state, crate::actions::ActionState::Attempt(_)) {

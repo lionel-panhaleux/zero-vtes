@@ -13,9 +13,7 @@ use crate::referendum::RefKind;
 use crate::state::{CardId, CardInPlay, Release};
 
 impl Engine {
-    /// The diablerie action's resolution, its victim's controller asked.
     pub(crate) fn diablerie_action(&mut self, diablerist: MinionId, victim: MinionId) {
-        // A diablerie card's own text, once it is done.
         let play = self.action.as_ref().and_then(|a| a.card);
         if !self.diablerise_to(diablerist, victim, true) {
             return self.after_resolution();
@@ -26,15 +24,9 @@ impl Engine {
         self.after_diablerie(diablerist, victim);
     }
 
-    /// Rulebook "Diablerie": the steps resolve as one, nothing played
-    /// between them. Step 2 (the victim's equipment taken) is a choice:
-    /// with equipment the diablerist could hold, an interrupt asks it, and
-    /// steps 1 and 3 (`diablerie_burns`) follow as it ends.
-    /// Whether it succeeded: the victim's burn replaced (Byzar's own,
-    /// Charigger's) makes it unsuccessful, the diablerist getting nothing,
-    /// no blood hunt (LSJ 20100228; advanced rules §3.7.8.3; owner, rules-qa
-    /// 121.20); Byzar's torpor left to the caller unless `to_torpor`
-    /// (`Engine::replace_burn`).
+    /// Resolve diablerie (rulebook "Diablerie"): burn-replace cancels it
+    /// without blood hunt (LSJ 20100228; advanced rules §3.7.8.3; rules-qa
+    /// 121.20); equipment choice precedes blood drain and burn.
     pub(crate) fn diablerise_to(
         &mut self,
         diablerist: MinionId,
@@ -44,8 +36,8 @@ impl Engine {
         if self.burn_replaced(victim, to_torpor) {
             return false;
         }
-        // Crimson Fury [ANI]: the diablerist burned first, the victim burned
-        // once, nothing gained; still successful (LSJ 20011008).
+        // If diablerist burned first, burn victim with nothing gained; action
+        // still succeeds (LSJ 20011008).
         if !self.state.minions[diablerist.index()].present() {
             self.burn_minion_now(victim);
             return true;
@@ -58,7 +50,6 @@ impl Engine {
         if let (true, Some(a)) = (barred, self.action.as_mut()) {
             a.no_blood_hunt = true;
         }
-        // Path of the Void: burned as its vampire diablerizes.
         let burn: Vec<CardId> = self
             .state
             .borne(diablerist)
@@ -68,14 +59,13 @@ impl Engine {
         for c in burn {
             self.burn_card_in_play(c);
         }
-        // Read for Blade Clot as the diablerist's player (Orun's).
+        // Cache capacities as read by the diablerist's controller before burn.
         let by = self.state.minions[diablerist.index()].owner;
         self.state.victim_capacity = self.state.capacity_by(victim, by).unwrap_or(0);
         self.state.diablerist_capacity =
             crate::state::Unhashed(self.state.capacity_by(diablerist, by).unwrap_or(0));
         self.burned_by(diablerist, victim);
-        // Regent: to a Sabbat diablerist, before the victim burns (and the
-        // blood hunt is called).
+        // Transfer Sabbat-moveable cards before victim burns or blood hunt.
         if self.state.sect_of(diablerist) == Some(crate::crypt::Sect::Sabbat) {
             for ci in 0..self.state.cards.len() {
                 let c = &self.state.cards[ci];
@@ -86,7 +76,6 @@ impl Engine {
                             .effects
                             .contains(&Effect::MovesToSabbatDiablerist)
                     });
-                // Persona Non Grata's bearer cannot gain it: the card stays.
                 let moves = moves
                     && c.represented_title()
                         .is_none_or(|t| self.state.may_gain_title(diablerist, t));
@@ -114,9 +103,8 @@ impl Engine {
         true
     }
 
-    /// The victim's equipment taken: a diablerie's step 3, or Sacrificial
-    /// Lamb's burn, blood equal to its capacity read before (ignore excess
-    /// blood), if it burned.
+    /// Finish burn after victim equipment is resolved: diablerie step 3, or
+    /// non-diablerie burn granting blood equal to pre-burn capacity.
     pub(crate) fn taken_from_burns(&mut self, taker: MinionId, victim: MinionId, diablerie: bool) {
         if diablerie {
             self.diablerie_burns(taker, victim);
@@ -131,15 +119,12 @@ impl Engine {
         }
     }
 
-    /// Rulebook "Diablerie" steps 1 and 3: blood to the diablerist, victim
-    /// burned.
+    /// Rulebook "Diablerie" steps 1 and 3: drain blood and burn victim.
     pub(crate) fn diablerie_burns(&mut self, diablerist: MinionId, victim: MinionId) {
         let taken = self.state.minions[victim.index()].blood;
-        // Marta: an older victim, read before it burns.
         let older = self.state.younger_than(diablerist, victim);
-        // Codex of the Damned: read on the diablerist as it commits the
-        // diablerie, its equipment usable (rules-qa 76.16); the younger
-        // vampires against the victim's capacity before it burns.
+        // Check usable equipment on diablerist and younger allies before burn
+        // (rules-qa 76.16).
         let borne = |e: &Self, stat| {
             if e.state.equipment_unusable(diablerist) {
                 0
@@ -169,8 +154,7 @@ impl Engine {
             .diableries
             .0
             .push((turn, clan));
-        // Its blood taken, a loss (rules-qa 95.2); burned from torpor: the
-        // cards on it go, no "ready minion" rider.
+        // Drain blood as a loss (rules-qa 95.2) before burning from torpor.
         self.state.victim_blood.0 = taken;
         self.state.lose_blood(victim, taken);
         self.burn_minion_now(victim);
@@ -190,7 +174,6 @@ impl Engine {
             if n > 0 {
                 self.state.gain_blood(diablerist, n as u8);
             }
-            // Sandra White: the victim's controller burns pool.
             let n = self.state.printed_mod(
                 diablerist,
                 cards::Stat::PoolBurnAfterOlderDiablerie,
@@ -202,7 +185,6 @@ impl Engine {
                 self.burn_pool_batch(&loss);
             }
         }
-        // Tyler: unlocked, n blood from the bank, any diablerie.
         let n = self.state.printed_mod(
             diablerist,
             cards::Stat::UnlockAndBloodOnDiablerie,
@@ -212,8 +194,7 @@ impl Engine {
             self.effect_unlock(diablerist);
             self.state.gain_blood(diablerist, n as u8);
         }
-        // Mictlantecuhtli, Codex of the Damned: each other ready vampire of
-        // the diablerist's controller, before the blood hunt.
+        // Feed other ready controlled vampires before the blood hunt.
         let n = self.state.printed_mod(
             diablerist,
             cards::Stat::OwnReadyVampiresGainOnDiablerie,
@@ -232,13 +213,11 @@ impl Engine {
                 self.state.gain_blood(m, n as u8);
             }
         }
-        // Blood Weakens, The Slow Withering: ignored until a Gehenna event
-        // is played; their replacement is drawn.
+        // Mark diablerie shield and release held diablerie replacements.
         self.state.minions[diablerist.index()].diablerie_shield = true;
         self.release_held(Release::Diablerie);
-        // Advanced rules 4: an older victim gives a Discipline, its blood
-        // already drained (a capacity the card adds brings none); asked
-        // before the cards played on the diablerie (rules-qa 81.1).
+        // Older victim grants a Discipline (advanced rules 4), prompted before
+        // diablerie reaction cards (rules-qa 81.1).
         if older {
             self.interrupts
                 .push(crate::draws::Interrupt::DisciplineSearch {
@@ -271,7 +250,6 @@ impl Engine {
         }
     }
 
-    /// Cloak of Blood's Discipline, Stealing Years on the diablerist.
     fn diablerie_card_text(&mut self, diablerist: MinionId, victim: MinionId, p: PlayCtx) {
         let effects = cards::lookup(p.card).map_or(&[][..], |d| d.modes[p.mode as usize].effects);
         for e in effects {
@@ -296,9 +274,8 @@ impl Engine {
         }
     }
 
-    /// `by` is burning `victim`: a non-Red List vampire is recorded on `by`
-    /// (Rubicon); for a Red List one, `by`'s controller may award a trophy
-    /// (rulebook "Red List"), before any blood hunt.
+    /// Record burned non-Red List vampires on `by`, or prompt for a trophy
+    /// for Red List victims before any blood hunt (rulebook "Red List").
     pub(crate) fn burned_by(&mut self, by: MinionId, victim: MinionId) {
         let red_list = self.state.is_red_list(victim);
         if !red_list && self.state.minions[victim.index()].is_vampire() {
@@ -315,8 +292,6 @@ impl Engine {
         }
     }
 
-    /// A diablerie card's votes in its blood hunt (Cloak of Blood, Stealing
-    /// Years), kept with the referendum's bonuses.
     fn diablerie_card_votes(&mut self, diablerist: MinionId, card: Option<PlayCtx>) {
         let Some(p) = card else { return };
         let effects = cards::lookup(p.card).map_or(&[][..], |d| d.modes[p.mode as usize].effects);
@@ -342,8 +317,7 @@ impl Engine {
         }
     }
 
-    /// The diablerie made: a window for the cards played on its blood
-    /// (Slake the Thirst), the blood hunt as it closes.
+    /// Open `AfterDiablerie` window before the blood hunt.
     pub(crate) fn after_diablerie(&mut self, diablerist: MinionId, victim: MinionId) {
         let a = self.action.as_mut().expect("action context");
         a.state = ActionState::AfterDiablerie(diablerist, victim);
@@ -354,12 +328,9 @@ impl Engine {
     /// The blood hunt referendum, from the diablerist's controller clockwise
     /// (DESIGN §4.2).
     pub(super) fn end_action_into_blood_hunt(&mut self, diablerist: MinionId, victim: MinionId) {
-        // The blood hunt is part of the action (spec §3.7.8.1): the action
-        // ends after it, through its after-resolution window (rules-qa 5.8).
+        // Blood hunt is part of the action (spec §3.7.8.1): after-resolution
+        // follows it (rules-qa 5.8).
         self.action.as_mut().expect("action context").diablerist = Some(diablerist);
-        // "Blood hunts cannot be called on the attached vampire" (Archon).
-        // Fueled by Heart's Blood: not on a vampire with capacity above its
-        // counters who diablerized a younger one.
         let fueled = self
             .state
             .global(cards::Modifier::NoBloodHuntAboveCounters)
@@ -368,13 +339,11 @@ impl Engine {
                 self.state.capacity_by(diablerist, by).unwrap_or(0)
                     > self.state.cards[c.index()].counters
                     && self.state.younger_by(victim, diablerist, by)
-                    // Not Karen (LSJ 20100121).
+                    // Gehenna-immune vampires cannot bypass (LSJ 20100121).
                     && !self.state.gehenna_immune(diablerist)
             });
-        // Harlan's bar is his diablerie's: a second one in the action has
-        // its own hunt.
+        // Consume per-diablerie blood-hunt bar so a second one calls its own.
         let victims = std::mem::take(&mut self.action.as_mut().expect("action").no_blood_hunt);
-        // A diablerist burned by its victim's Crimson Fury: no blood hunt.
         let gone = !self.state.minions[diablerist.index()].present();
         if self.state.blood_hunt_barred(diablerist) || fueled || victims || gone {
             if !self.resume_hunted_combat() {
@@ -391,11 +360,8 @@ impl Engine {
         self.diablerie_card_votes(diablerist, card);
     }
 
-    /// Unpreventable damage outside combat (Daring the Dawn): blood burned,
-    /// torpor, or burned outright (rulebook "Damage Resolution"). Konrad
-    /// Fleischer or Jalan-Aajav, out of his combat, is asked first whether
-    /// he treats aggravated damage as normal, once per damaging effect
-    /// (`Interrupt::MayTakeAggravatedAsNormal`; owner, rules-qa 122.96).
+    /// Unpreventable out-of-combat damage (rulebook "Damage Resolution");
+    /// prompts to treat aggravated as normal first (rules-qa 122.96).
     pub(crate) fn damage_out_of_combat(&mut self, m: MinionId, n: u8, aggravated: bool) {
         if aggravated && n > 0 && self.aggravated_as_normal_out_of_combat(m).is_some() {
             self.interrupts
@@ -410,9 +376,8 @@ impl Engine {
         self.damage_out_of_combat_at_once(&[m], n, aggravated);
     }
 
-    /// `n` unpreventable damage out of combat on `m` and each retainer on it
-    /// at once: with an Ilomba on a vampire whose fate the order decides,
-    /// its controller orders the two (LSJ 20090617-2).
+    /// Unpreventable out-of-combat damage to `m` and retainers; controller
+    /// orders `life_from_host` retainers when order matters (LSJ 20090617-2).
     pub(crate) fn damage_with_retainers(&mut self, m: MinionId, n: u8) {
         let v = &self.state.minions[m.index()];
         let decides = v.is_vampire() && v.blood >= n && v.blood < 2 * n;
@@ -434,8 +399,8 @@ impl Engine {
         self.damage_retainers_on(&[m], n);
     }
 
-    /// `n` non-aggravated damage on each retainer on `minions`, a Shell
-    /// Break's immune; each point Ilomba's host pays (ANK 20180525).
+    /// Non-aggravated damage to retainers on `minions` unless immune;
+    /// `life_from_host` retainers drain host per point (ANK 20180525).
     pub(crate) fn damage_retainers_on(&mut self, minions: &[MinionId], n: u8) {
         let st = &self.state;
         let hit: Vec<crate::state::CardId> = (0..st.cards.len())
@@ -455,11 +420,8 @@ impl Engine {
         }
     }
 
-    /// How much aggravated damage vampire `m` may treat as normal by its
-    /// printed ability outside its combat, and the blood it burns for it:
-    /// Konrad Fleischer's 1 (`Effect::AggravatedToNormal`), Jalan-Aajav's
-    /// all for 1 blood (`Effect::AggravatedAsNormal`, a blood he has; owner,
-    /// rules-qa 122.96). In its combat, its own window uses it.
+    /// Out-of-combat printed `(max_normal, blood_cost)` for treating
+    /// aggravated damage as normal (rules-qa 122.96).
     pub(crate) fn aggravated_as_normal_out_of_combat(&self, m: MinionId) -> Option<(u8, u8)> {
         let v = &self.state.minions[m.index()];
         if !v.present()
@@ -470,8 +432,7 @@ impl Engine {
         {
             return None;
         }
-        // "Once each combat" frames Merrill Molitor's to combat (LSJ
-        // 19981105).
+        // `PerCombat` abilities apply in combat only (LSJ 19981105).
         cards::vampire_of(v)?
             .abilities
             .iter()
@@ -497,14 +458,12 @@ impl Engine {
             .filter(|&(k, blood)| k > 0 && v.blood >= blood)
     }
 
-    /// `n` aggravated damage on `m` out of combat, `normal` of it treated
-    /// as normal.
     pub(crate) fn damage_out_of_combat_split(&mut self, m: MinionId, n: u8, normal: u8) {
         self.damage_minions_out_of_combat(&[m], n, true, normal);
     }
 
-    /// `damage_out_of_combat` on several minions at once: those wounded go
-    /// to torpor together (Edged Illusion [CHI]; LSJ 20050805).
+    /// Out-of-combat damage to multiple minions; torpor together
+    /// (LSJ 20050805).
     pub(crate) fn damage_out_of_combat_at_once(
         &mut self,
         ms: &[MinionId],
@@ -514,9 +473,8 @@ impl Engine {
         self.damage_minions_out_of_combat(ms, n, aggravated, 0);
     }
 
-    /// Like `damage_out_of_combat`, but preventable non-aggravated damage lets
-    /// an imbued with Surge counters prevent it
-    /// (`Interrupt::MayPreventOutOfCombat`).
+    /// Out-of-combat damage offering counter-based prevention for preventable
+    /// non-aggravated hits (`Interrupt::MayPreventOutOfCombat`).
     pub(crate) fn damage_out_of_combat_preventable(
         &mut self,
         m: MinionId,
@@ -542,8 +500,6 @@ impl Engine {
         self.damage_out_of_combat(m, n, aggravated);
     }
 
-    /// Card on ready `m` with counters usable to prevent non-aggravated damage
-    /// out of combat (Surge: `RemoveCounter(1)` + `PreventNonAggravated(1)`).
     fn out_of_combat_preventer(&self, m: MinionId) -> Option<crate::state::CardId> {
         if !self.state.minions[m.index()].ready() {
             return None;
@@ -561,7 +517,6 @@ impl Engine {
         })
     }
 
-    /// Apply remaining non-aggravated damage after `MayPreventOutOfCombat`.
     pub(crate) fn apply_out_of_combat_after_prevent(&mut self, m: MinionId, rem: u8) {
         if rem > 0 {
             self.apply_out_of_combat_hits(&[(m, rem)], false, 0);
@@ -569,15 +524,14 @@ impl Engine {
     }
 
     fn effective_out_of_combat_damage(&self, m: MinionId, n: u8) -> u8 {
-        // Dealt to a combatant during its combat (Botched Move): Dam the
-        // Heart's River raises it too (ANK 20181128).
+        // Combatants still take `more_damage_taken` out of combat
+        // (ANK 20181128).
         let more = self
             .combat
             .as_ref()
             .and_then(|c| c.sides.iter().find(|s| s.minion == m))
             .map_or(0, |s| s.more_damage_taken);
         let n = if n > 0 { n + more } else { 0 };
-        // Walks-With-Might: each damaging effect 1 less.
         let n = n.saturating_sub(self.state.damage_less_each(m));
         self.state.damage_cap(m).map_or(n, |cap| n.min(cap))
     }
@@ -608,7 +562,6 @@ impl Engine {
         for &(m, n) in hits {
             self.state.damage_counters(m, n);
             let mut d = crate::combat::Damage::default();
-            // Armor of Terra: out of combat too (no "in combat" printed).
             let as_normal = if self.state.bearer_always(m, Stat::AggravatedAsNormal) > 0 {
                 n
             } else {
@@ -639,8 +592,6 @@ impl Engine {
         }
     }
 
-    /// The rescue's blood cost as things stand: 2, the torpid surcharge,
-    /// the rescued vampire's own change, less discounts, never below 0.
     pub(super) fn rescue_cost_now(&self, acting: MinionId, target: MinionId) -> u8 {
         let (discount, _) = self.state.rescue_discount(acting, target);
         let own = self.state.printed_mod(
@@ -652,8 +603,8 @@ impl Engine {
         (2 + own + surcharge - discount as i32).max(0) as u8
     }
 
-    /// As the rescue is announced: the part of its cost the acting vampire
-    /// pays (rules-qa 48.8), the splits the blood allows now, else all.
+    /// Choose rescue blood split at announcement (rules-qa 48.8); offers all
+    /// splits if none are currently payable.
     pub(crate) fn rescue_request(&self) -> DecisionRequest {
         let a = self.action.as_ref().expect("action context");
         let st = &self.state;
@@ -674,14 +625,13 @@ impl Engine {
         DecisionRequest::new(self.acting_seat(), WindowLabel::RescueCost, options)
     }
 
-    /// The split chosen as the rescue is announced: the action goes on.
     pub(crate) fn rescue_declare(&mut self, from_acting: u8) {
         self.action.as_mut().expect("action context").rescue_split = Some(from_acting);
         self.flow = Flow::Action;
     }
 
-    /// The card granting the action, still in play, moves to `to`;
-    /// Derange's clan and sect move with it (LSJ 20070707).
+    /// Move source card to `to`, carrying any clan/sect override
+    /// (LSJ 20070707).
     pub(crate) fn move_source_card(&mut self, c: CardId, to: MinionId) {
         if !self.state.cards[c.index()].present() {
             return;
@@ -716,8 +666,7 @@ impl Engine {
         self.after_resolution();
     }
 
-    /// Blade Clot: an older rescuer burns them all (PIB 20150122), as the
-    /// clots' player reads capacities.
+    /// Older rescuer clears clots as read by clots' controller (PIB 20150122).
     pub(crate) fn rescue_clots(&mut self, acting: MinionId, target: MinionId) {
         let by = self.state.minions[target.index()]
             .clots_by
@@ -727,9 +676,7 @@ impl Engine {
         }
     }
 
-    /// Rescued by `acting`: to the ready region, lock state untouched,
-    /// `gain` blood, the rescuer's "rescues a vampire you control" riders
-    /// (Minor Boon).
+    /// Move `target` to ready region preserving lock state; fire rescue riders.
     pub(crate) fn rescued(&mut self, acting: MinionId, target: MinionId, gain: u8) {
         self.leave_torpor(target);
         self.state.gain_blood(target, gain);
@@ -744,10 +691,8 @@ impl Engine {
         }
     }
 
-    /// An ally enters play in `seat`'s ready region, unlocked, with its printed
-    /// life and any entrant bonus (`GameState::entrant_life_bonus`; rulebook
-    /// "Ally cards"): a minion and its card in play, linked; it cannot act this
-    /// turn (rulebook "Recruit Ally").
+    /// Recruit an ally into `seat`'s ready region (rulebook "Ally cards";
+    /// "Recruit Ally": cannot act this turn).
     pub(crate) fn recruit_ally(
         &mut self,
         seat: SeatId,
@@ -756,8 +701,6 @@ impl Engine {
         mode: u8,
         x: u8,
     ) -> MinionId {
-        // The version's type line: printed, or its superior mode's ("[ANI]
-        // As above, but this ally has 2 life and 1 strength").
         let body = cards::lookup(card)
             .and_then(|d| {
                 d.modes[mode as usize].effects.iter().find_map(|e| match e {
@@ -767,7 +710,6 @@ impl Engine {
             })
             .or(LIBRARY[card as usize].body)
             .expect("an ally's type line");
-        // "Zombies you recruit get +1 starting life" (Ashur-uballit).
         let mut body = body;
         if LIBRARY[card as usize]
             .labels
@@ -778,8 +720,7 @@ impl Engine {
         body.life += self.state.entrant_life_bonus(LIBRARY[card as usize].labels);
         let life = body.life;
         let m = MinionId(self.state.minions.len() as u32);
-        // An X-cost ally's X, set as it is recruited (Khobar Towers; ANK
-        // 20170716).
+        // Fix X at recruitment for X-cost allies (ANK 20170716).
         let id = self.enter_play(CardInPlay {
             body: Some(m),
             fixed_x: x,
@@ -793,10 +734,8 @@ impl Engine {
                 life,
             )
         });
-        // Its text in play: layers on the ally itself (`CardInPlay::bearer`).
         let ctx = PlayCtx::new(seat, card, mode, Some(m), Target::Minion(m), x);
         self.apply_entry_effects(&ctx, id, false);
-        // Gone at once (Reanimated Corpse with no counter).
         if !self.state.minions[m.index()].in_play {
             return m;
         }
@@ -805,9 +744,8 @@ impl Engine {
         m
     }
 
-    /// Minion `m` just put in play: a Gran Madre di Dio of its controller's
-    /// predator or prey locks it, out of the unlock phase, and a vampire
-    /// younger than its bearer burns 1 blood (each such card).
+    /// Apply `LocksEnteringFromNeighbours` riders when `m` enters play outside
+    /// the unlock phase.
     pub(crate) fn entered_play_riders(&mut self, m: MinionId) {
         if self.phase() == crate::game::Phase::Unlock {
             return;
@@ -839,10 +777,8 @@ impl Engine {
         }
     }
 
-    /// Put the master card `card` on `m`, not played in the normal fashion
-    /// (no cost, no requirement, nothing to cancel; rules-qa 119.1), its
-    /// first mode's effects applying as it enters play (Childe of the
-    /// Revolution's Discipline card).
+    /// Put master `card` on `m` directly without playing it (rules-qa 119.1),
+    /// applying mode 0 effects.
     pub(crate) fn put_on_minion(
         &mut self,
         seat: SeatId,
@@ -874,9 +810,8 @@ impl Engine {
         }
     }
 
-    /// A retainer enters play on the acting minion with its version's life
-    /// (rulebook "Employ Retainer"). `outside_action`: employed by an effect
-    /// (Pack Alpha), no employ action's riders (Feral Hound).
+    /// Put a retainer into play (rulebook "Employ Retainer"); `outside_action`
+    /// skips employ-action entry effects and unlocks.
     pub(crate) fn put_retainer(
         &mut self,
         seat: SeatId,
@@ -885,8 +820,6 @@ impl Engine {
         outside_action: bool,
     ) -> crate::state::CardId {
         let def = cards::lookup(play.card).expect("definition");
-        // Enkidu, The Noah: his successful employ action unlocks him at the
-        // end of the turn.
         if !outside_action
             && self.state.printed_mod(
                 acting,
@@ -904,10 +837,8 @@ impl Engine {
                 _ => None,
             })
             .expect("a retainer's life");
-        // "Zombies … you employ get +1 starting life" (Ashur-uballit),
-        // "Wraiths come into play with 1 additional life" (Carmine
-        // Giovanni): its starting life, fixed as it enters (rules-qa
-        // 124.147; advanced rules §5.5.2).
+        // Starting life bonus is fixed at entry (advanced rules §5.5.2;
+        // rules-qa 124.147).
         let bonus = if LIBRARY[play.card as usize]
             .labels
             .contains(&crate::library::Label::Zombie)
@@ -918,8 +849,8 @@ impl Engine {
         } + self
             .state
             .entrant_life_bonus(LIBRARY[play.card as usize].labels);
-        // "Put Charnas on a minion": the employ action's target; put in
-        // play otherwise, on the playing minion (LSJ 20090824).
+        // Targeted employ attaches to target; otherwise to actor
+        // (LSJ 20090824).
         let host = match (def.modes[play.mode as usize].target, play.target) {
             (Some(_), Target::Minion(t)) if !outside_action => t,
             _ => acting,
@@ -938,8 +869,7 @@ impl Engine {
         id
     }
 
-    /// Tainted Spring on retainer `id`: +n to the damage it inflicts, of
-    /// its kind, and +life life.
+    /// Boost retainer `id`'s damage by `+n` and life by `+life`.
     pub(super) fn boost_retainer(&mut self, id: crate::state::CardId, n: u8, life: u8) {
         let extra = self.state.layers.iter().find_map(|l| match l.modifier {
             cards::Modifier::RetainerDamage(_) if l.source == id => {
@@ -964,8 +894,6 @@ impl Engine {
         self.state.cards[id.index()].extra_life.0 += life;
     }
 
-    /// The effects of a minion card entering play from its mode (layers),
-    /// the action's own announcement effects aside.
     fn apply_entry_effects(&mut self, ctx: &PlayCtx, id: CardId, outside_action: bool) {
         let Some(def) = cards::lookup(ctx.card) else {
             return;
@@ -973,16 +901,12 @@ impl Engine {
         let mut in_play = Some(id);
         for e in def.modes[ctx.mode as usize].effects {
             match *e {
-                // Read as the action began (Cry Wolf's "if blocked").
                 Effect::DeclareAction(_)
                 | Effect::AddStealth(_)
                 | Effect::EmployRetainer { .. }
                 | Effect::IfBlocks(_)
                 | Effect::Version(_) => {}
-                // No employ action to have succeeded.
                 Effect::UnlockActor | Effect::UnlockActorAtDiscard if outside_action => {}
-                // The acting minion, at the action's resolution (Feral
-                // Hound).
                 Effect::UnlockActor => {
                     self.unlock_minion(ctx.actor.expect("actor"));
                 }
@@ -1073,8 +997,8 @@ impl Engine {
                             any: true,
                         });
                 }
-                // Reanimated Corpse: none, out of the game at once (LSJ
-                // 20071015).
+                // Enters with 0 counters: removed from the game at once
+                // (LSJ 20071015).
                 Effect::EntryCountersXPlus(n) => {
                     let k = ctx.x + n;
                     self.state.cards[id.index()].counters = k;
@@ -1094,9 +1018,8 @@ impl Engine {
         }
     }
 
-    /// "Only one … can be played or equipped in a game" (Flaming Candle): a
-    /// card another card equips or puts in play is played too (rules-qa
-    /// 38.7, 119.2).
+    /// Track once-per-game cards, including when put in play by another card
+    /// (rules-qa 38.7, 119.2).
     pub(crate) fn note_once_played(&mut self, card: u16) {
         if lib_requires(card, cards::Requirement::NotPlayedThisGame)
             && !self.state.once_played.contains(&card)
@@ -1105,16 +1028,13 @@ impl Engine {
         }
     }
 
-    /// Whether `card` is one "only one … can be played or equipped in a
-    /// game" already played.
     pub(crate) fn once_played_out(&self, card: u16) -> bool {
         lib_requires(card, cards::Requirement::NotPlayedThisGame)
             && self.state.once_played.contains(&card)
     }
 
-    /// Put an equipment card from outside play on `acting` (or on its play's
-    /// target: Bloodstone's `EquipOntoTarget`), its cost paid: its mode's own
-    /// effects apply, and a unique enters contest.
+    /// Place equipment on `acting` (or target if `EquipOntoTarget`) and
+    /// contest.
     pub(crate) fn put_equipment(
         &mut self,
         seat: SeatId,
@@ -1123,8 +1043,8 @@ impl Engine {
     ) -> Option<CardId> {
         let def = cards::lookup(play.card).expect("definition");
         self.note_once_played(play.card);
-        // "Put this equipment on any minion" (Bloodstone): the play's
-        // target, a search's being the acting minion (LSJ 20090824).
+        // `EquipOntoTarget` uses play target; searches equip acting
+        // (LSJ 20090824).
         let onto = def.modes[play.mode as usize]
             .effects
             .contains(&Effect::EquipOntoTarget);
@@ -1136,9 +1056,7 @@ impl Engine {
             target: Target::Minion(host),
             ..play
         };
-        // Filchware's Pawn Shop: another Methuselah's card stays theirs,
-        // controlled with its bearer; so does one used from another's
-        // Inscription.
+        // Cards taken from another's ash heap keep their original owner.
         let owner = match self.action.as_ref().and_then(|a| a.ash_pick) {
             Some((from, _)) => from,
             None => self.played_card_owner(seat, play.from),
@@ -1160,8 +1078,8 @@ impl Engine {
             .iter()
             .filter(|e| !matches!(e, Effect::DeclareAction(_) | Effect::AddStealth(_)))
         {
-            // Incriminating Videotape: the minion its play chose; equipped
-            // by another card, one chosen now (LSJ 20090506).
+            // Use play target if present, else prompt to choose now
+            // (LSJ 20090506).
             if *e == Effect::ChooseTarget && !onto {
                 match play.target {
                     Target::Minion(t) if t != acting => {
@@ -1181,8 +1099,8 @@ impl Engine {
             }
             self.apply_card_effect(*e, &ctx, &mut in_play);
         }
-        // Mokolé Blood: its search, before the contest (ANK 20221028),
-        // `finish_store_search` contesting it.
+        // Run `SearchStore` before contesting; `finish_store_search` contests
+        // (ANK 20221028).
         let search = def.modes[play.mode as usize]
             .effects
             .iter()
@@ -1206,10 +1124,8 @@ impl Engine {
         in_play
     }
 
-    /// `play`'s equipment on `minion`, from `seat`'s hand: Topaz first looks
-    /// at the prey's hand, however it was played (PIB 20150105-2), the card
-    /// entering only if none is taken: "instead" (owner, 2026-11-02: rules-qa
-    /// 107.6). None if that waits.
+    /// Equip from hand; `SwapsEquipmentFromPrey` checks prey's hand instead
+    /// (PIB 20150105-2; owner 2026-11-02, rules-qa 107.6).
     pub(crate) fn equip_from_hand(
         &mut self,
         seat: SeatId,
@@ -1230,8 +1146,8 @@ impl Engine {
             }
         }
         let id = self.put_equipment(seat, minion, play);
-        // "After they equip this Dagger from your hand", however (LSJ
-        // 20100421).
+        // Trigger `MaySecondCopyFromHandOrAsh` on any hand equip
+        // (LSJ 20100421).
         if cards::lookup(play.card).is_some_and(|d| {
             d.modes[play.mode as usize]
                 .effects
@@ -1247,7 +1163,6 @@ impl Engine {
         id
     }
 
-    /// The equipment names in `seat`'s prey's hand.
     pub(crate) fn prey_equipment(&self, seat: SeatId, on: MinionId) -> Vec<u16> {
         let prey = self.state.prey(seat);
         let st = &self.state;
@@ -1273,9 +1188,8 @@ impl Engine {
         names
     }
 
-    /// An "[X CONVICTION]" equipment found or named rather than played
-    /// (Moise Kasavubu, Angel of Berlin): its X paid now, a conviction at a
-    /// time (`Interrupt::XConvictions`; rules-qa 102.1).
+    /// Prompt for `Terms::XConvictions` on non-played equipment
+    /// (rules-qa 102.1).
     pub(crate) fn ask_x_convictions(&mut self, seat: SeatId, minion: MinionId, id: Option<CardId>) {
         let Some(id) = id else { return };
         let (card, mode) = (
@@ -1297,11 +1211,8 @@ impl Engine {
         }
     }
 
-    /// The card at index `i` on `src` as `acting` would equip it, if it
-    /// meets its requirements and can pay (Delivery Truck, Aaron Fletcher).
-    /// Payable at its highest version, the version chosen after: no pool
-    /// equipment's versions differ in cost (Tinglestripe's both require
-    /// [myt]); one that does needs payability asked per version.
+    /// Check stored equipment at `i` for `acting` at its highest met version
+    /// (assumes equipment versions share cost; otherwise check per version).
     pub(crate) fn stored_equip(
         &self,
         seat: SeatId,
@@ -1324,15 +1235,12 @@ impl Engine {
             .then_some(ctx)
     }
 
-    /// Could minion `m` equip with library card `card` as a card play would
-    /// (requirements, "only one", no unique copy already its controller's:
-    /// rules-qa 7.1)? Not without a definition.
+    /// Whether `m` meets requirements to equip `card` (rules-qa 7.1).
     pub(crate) fn equip_requirements_met(&self, m: MinionId, card: u16) -> bool {
         self.equip_requirements_met_by(m, card, false)
     }
 
-    /// `equip_requirements_met`, a unique copy held beside it if
-    /// `uncontested` (Horrid Reality's weapon contests nothing).
+    /// Like `equip_requirements_met`; `uncontested` skips unique check.
     pub(crate) fn equip_requirements_met_by(
         &self,
         m: MinionId,
@@ -1348,8 +1256,8 @@ impl Engine {
             && lib.path.is_none_or(|p| st.follows(m, p))
             && !lib.modes.is_empty()
             && cards::has_disciplines(st, m, card, 0)
-            // "Requires an Anarch" (Elixir of Distillation): found or
-            // stored, as from hand (ANK 20180817).
+            // Actor sect/title/vampire requirements apply on found/stored
+            // equips (ANK 20180817).
             && cards::lookup(card).is_none_or(|d| {
                 let owner = st.minions[m.index()].owner;
                 d.modes[0].requires.iter().all(|&r| {
@@ -1365,9 +1273,8 @@ impl Engine {
             && !self.once_played_out(card)
     }
 
-    /// The search of a successful Magic of the Smith: every equipment the
-    /// vampire can equip and pay for (rules-qa 9.3), by card, or none; a
-    /// search to hand, every card of its kind.
+    /// Build library-search options: distinct payable equipment (rules-qa 9.3)
+    /// or matching `to_hand` cards.
     pub(crate) fn search_request(
         &self,
         minion: MinionId,
@@ -1446,9 +1353,8 @@ impl Engine {
                 let (_, copy) = s.library.take(k);
                 s.hand.put(card, copy);
             }
-            // Out of the library (shuffled afterward), then its cost: the
-            // reductions announced for it first, if any apply (rules-qa
-            // 38.5).
+            // Shuffle library, then choose version and cost reductions
+            // (rules-qa 38.5).
             Choice::FindCard(card) => {
                 let library = &mut self.state.seats[seat.index()].library;
                 let k = library
@@ -1474,9 +1380,8 @@ impl Engine {
         self.after_resolution();
     }
 
-    /// Raw Recruit `id`: its held vampire removed from the game, the card a
-    /// Gargoyle of that capacity enslaved to `master`'s clan, of its
-    /// player's sect.
+    /// Convert held vampire on `id` into an enslaved Gargoyle of its capacity
+    /// and its creator's sect.
     pub(super) fn recruit_gargoyle(&mut self, id: crate::state::CardId, master: MinionId) {
         let seat = self.state.card_controller(id);
         let c = &mut self.state.cards[id.index()];
@@ -1515,10 +1420,8 @@ impl Engine {
         self.entered_play_riders(m);
     }
 
-    /// Legion: master Discipline `card`, from hand else ash heap, enters play
-    /// as a fledgling of `sire`'s clan and sect (1 capacity, 1 level of its
-    /// Discipline, not unique: LSJ 20100221's Raw Recruit), tethered to
-    /// `sire`; the rest of the hand discarded, then replaced.
+    /// Put named master Discipline in play as a 1-cap fledgling tethered to
+    /// `sire` (LSJ 20100221), discarding and replacing the rest of hand.
     pub(super) fn fledgling_from_named_master(
         &mut self,
         seat: SeatId,
@@ -1553,9 +1456,8 @@ impl Engine {
         self.replace(seat, n, None);
     }
 
-    /// A master Discipline card entering play as a 1-capacity vampire of
-    /// `clan` and `sect` with 1 level of the card's Discipline (none for
-    /// Agent of Power: LSJ 20100422), no blood (Legion, Shock Troops).
+    /// Create a 0-blood 1-capacity vampire from a master Discipline card
+    /// (none if no `DisciplineLevel`, LSJ 20100422).
     pub(crate) fn created_vampire_from_card(
         &mut self,
         seat: SeatId,
@@ -1592,8 +1494,7 @@ impl Engine {
         (m, id)
     }
 
-    /// Guide and Mentor: the X pool its archetype `card` costs beyond its own,
-    /// a copy each on its controller's minions.
+    /// Extra X pool cost for archetype `card` (copies on own minions).
     fn archetype_copies(&self, seat: SeatId, card: u16) -> i32 {
         let st = &self.state;
         st.cards
@@ -1606,8 +1507,6 @@ impl Engine {
             .count() as i32
     }
 
-    /// Guide and Mentor's search: each master archetype `minion` may take
-    /// and its Methuselah pay for, by card, or none.
     pub(crate) fn archetype_search_request(&self, minion: MinionId) -> DecisionRequest {
         let st = &self.state;
         let seat = self.acting_seat();
@@ -1629,8 +1528,6 @@ impl Engine {
         DecisionRequest::new(seat, WindowLabel::LibrarySearch, options)
     }
 
-    /// The archetype found put on `minion`, paid (its last pool ousting), the
-    /// library shuffled.
     pub(crate) fn archetype_search_apply(&mut self, minion: MinionId, choice: &Choice) {
         let seat = self.acting_seat();
         if let Choice::FindCard(card) = *choice {
@@ -1657,9 +1554,8 @@ impl Engine {
         self.after_resolution();
     }
 
-    /// Bindusara's search: a card of `filters` its player can pay for, its
-    /// requirements ignored (ANK 20200810), not a unique its player already
-    /// has in play (rules-qa 7.1), or none.
+    /// Search library for payable cards matching `filters`, ignoring
+    /// requirements (ANK 20200810) except own unique copies (rules-qa 7.1).
     pub(crate) fn in_play_search_request(
         &self,
         filters: &'static [cards::CardFilter],
@@ -1682,8 +1578,6 @@ impl Engine {
         DecisionRequest::new(seat, WindowLabel::LibrarySearch, options)
     }
 
-    /// The card found put in play, paid (its last pool ousting), entering
-    /// its contest; the library shuffled.
     pub(crate) fn in_play_search_apply(&mut self, choice: &Choice) {
         let seat = self.acting_seat();
         if let Choice::FindCard(card) = *choice {
@@ -1711,8 +1605,6 @@ impl Engine {
         self.after_resolution();
     }
 
-    /// The ready minions of `seat`'s a found equipment may go on (Repo
-    /// Man): its requirements met, its cost payable.
     pub(crate) fn equip_found_candidates(
         &self,
         seat: SeatId,
@@ -1729,9 +1621,8 @@ impl Engine {
             .collect()
     }
 
-    /// The equip versions of `card` `m`'s Disciplines meet, a bit a mode
-    /// (Tinglestripe found by Magic of the Smith; LSJ 20080803); none met:
-    /// the basic one.
+    /// Bitmask of equip modes of `card` whose Disciplines `m` meets (falls
+    /// back to basic mode 0; LSJ 20080803).
     pub(crate) fn equip_versions(&self, m: MinionId, card: u16) -> u16 {
         let met = cards::lookup(card).map_or(0, |def| {
             (0..def.modes.len())
@@ -1747,24 +1638,19 @@ impl Engine {
         met.max(1)
     }
 
-    /// The highest of `equip_versions`.
     fn equip_version(&self, m: MinionId, card: u16) -> u8 {
         (15 - self.equip_versions(m, card).leading_zeros()) as u8
     }
 
-    /// A found equipment paid for (rules-qa 38.5): its version chosen
-    /// (`found_version`), its cost reductions chosen first when it has
-    /// any, then equipped.
+    /// Prompt version and cost reductions for found equipment (rules-qa 38.5).
     pub(crate) fn equip_found_with_terms(&mut self, ctx: PlayCtx) {
         let versions = self.equip_versions(ctx.actor.expect("equipping minion"), ctx.card);
-        // Its flow taken out by the choice being applied: never resumed
-        // (`EquipFound`), but `phase()` reads it, the phase under way.
+        // `EquipFound` never resumes `Flow::Action`, but `phase()` reads it
+        // for the current phase.
         let resume = Some(Flow::Action);
         self.found_version(ctx, versions, crate::plays::CostThen::EquipFound, resume);
     }
 
-    /// A searched or found equipment (Magic of the Smith, Michael Harris,
-    /// Vast Wealth) paid, British Museum's reduction first, and equipped.
     pub(crate) fn equip_found(&mut self, ctx: PlayCtx) {
         let found = crate::notes::Source::Played {
             card: ctx.card,
@@ -1783,19 +1669,17 @@ impl Engine {
         }
         let discount = self.state.equip_discount(minion, card);
         crate::plays::reduce(&mut pool, &mut blood, discount);
-        // Filchware's Pawn Shop: +1 pool from its controller's ash heap, 1
-        // less pool or blood from another's (never below 0).
+        // Apply `ash_cost_adjust` (+pool from own ash, -cost from other's).
         match self.action.as_ref().map_or(0, |a| a.ash_cost_adjust) {
             k if k > 0 => pool += k as i32,
             k if k < 0 => crate::plays::reduce(&mut pool, &mut blood, k.unsigned_abs()),
             _ => {}
         }
-        // Baldesar: 1 off, announced with the card (rules-qa 41.13).
+        // Apply announced card cost reducer (rules-qa 41.13).
         let reduced = self.reducer_off(&ctx, &mut pool, &mut blood);
         let (pool, blood) = self.pay_named_discounts(&ctx, pool, blood);
-        // Filchware's Pawn Shop: a cost no longer payable leaves the card
-        // in its ash heap, paid as far as it goes (rules-qa 117.1). Vast
-        // Wealth's pool is paid even if that ousts (RTR 19941109).
+        // Ash-pick unpayable costs return the card and fizzle short (rules-qa
+        // 117.1); non-ash equips pay pool even if that ousts (RTR 19941109).
         if let Some((from, _)) = self.action.as_ref().and_then(|a| a.ash_pick) {
             if self.state.seats[seat.index()].pool < pool
                 || self.state.minions[minion.index()].blood < blood
@@ -1818,8 +1702,6 @@ impl Engine {
         }
     }
 
-    /// The cards Lenelle's exchange names: a library card in the ash heap,
-    /// by card, then a card from hand, by card (copies are alike).
     pub(crate) fn exchange_request(&self, ash: Option<u16>) -> DecisionRequest {
         let seat = self.acting_seat();
         let s = &self.state.seats[seat.index()];
@@ -1844,7 +1726,6 @@ impl Engine {
         DecisionRequest::new(seat, WindowLabel::ActionExchange, options)
     }
 
-    /// The exchange's named cards, if both are still where they were.
     pub(super) fn exchange_named(&mut self, seat: SeatId, (ash, held): (u16, u16)) {
         let s = &mut self.state.seats[seat.index()];
         let from_ash = s.ash.iter().position(|&c| c == ash);

@@ -79,10 +79,12 @@ one caller). First-review growth is normal and expected.
 
 **7. The comment pass.** A named pass run on every diff touching code, reported
 by name. Check against `docs/engine.md` §5: keep printed card text on
-definitions, ruling citations (`rules-qa N.M`, director dates, advanced rules
-§), 1–2 line variant docs, and one-line non-local traps. **Demand deletion of
-any mechanism narration or comment repeating a docs page, another comment, or
-the code itself.**
+definitions, ruling citations (RD dates `LSJ`/`ANK`/`PIB`/`RTR` — including
+general-principle rulings applied across cards — and `vtes-advanced-rules` §
+outrank `rules-qa N.M`), 1–2 line docs on non-obvious variants, and one-line
+non-local traps. **Demand deletion of card-by-card lists in core code,
+mechanism narration, or comments repeating a docs page, another comment, or the
+code itself.**
 
 **Test suspicion.** Weakening or deleting a test (or moving fuzz/perft goldens
 without a stated behavioral cause) is **blocking** unless the declared behavior

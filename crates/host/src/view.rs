@@ -1,8 +1,6 @@
-//! The table as a seat sees it, from the engine (docs/protocol.md §6):
-//! the engine's legal view (hidden cards blanked, their copies too),
-//! copies renamed per viewer (`numbering`), every field data. Built in two
-//! passes: the first collects the copies in sight, the numbering updates,
-//! the second builds with wire numbers.
+//! Seat-scoped table view (docs/protocol.md §6): projects `legal_view`
+//! (blanking hidden cards) in two passes—first collecting visible copies
+//! to update per-viewer numbering, then emitting wire ids.
 
 use std::cell::RefCell;
 
@@ -180,8 +178,8 @@ impl Build<'_> {
             .collect()
     }
 
-    /// Seat `s`'s crypt: backs, but the top its controller sees (Grendel),
-    /// its card numbered.
+    /// Seat `s`'s crypt: backs, except the top card when its controller
+    /// sees it.
     fn crypt(&self, s: SeatId) -> Vec<Card> {
         let seen = self
             .viewer
@@ -189,8 +187,8 @@ impl Build<'_> {
         self.seen_top(&self.st.seats[s.index()].crypt, seen, true)
     }
 
-    /// Seat `s`'s library: backs, but the top its controller sees (Tusk),
-    /// its card numbered.
+    /// Seat `s`'s library: backs, except the top card when its controller
+    /// sees it.
     fn library(&self, s: SeatId) -> Vec<Card> {
         let seen = self
             .viewer
@@ -235,9 +233,8 @@ impl Build<'_> {
         self.known(c).unwrap_or(u32::MAX)
     }
 
-    /// A copy the viewer numbers: none once it left the viewer's sight (its
-    /// Methuselah ousted: the vampire whose votes still count, the card
-    /// granting the action, its blocker; a target gone: Harass's).
+    /// Wire copy for `c`, or `None` once out of sight (ousted actor,
+    /// granting card, blocker, or removed target).
     fn known(&self, c: CopyId) -> Option<u32> {
         self.numbering.and_then(|(n, _)| n.get(c)).map(|(w, _)| w)
     }
@@ -265,10 +262,9 @@ impl Build<'_> {
                     ActionState::Attempt(m) | ActionState::Blocked(m) => Some(m),
                     _ => None,
                 };
-                // While Charming Lobby's named card is still in hand, show
-                // Charming Lobby itself for card, mode, x, and target; once
-                // an action card has returned to a hidden zone, drop its copy
-                // so Numbering forgets it (protocol §3).
+                // While a deferred named card is still in hand, show the
+                // granting card; once an action card returns to a hidden
+                // zone, drop its copy so Numbering forgets it (protocol §3).
                 let active_card = if a.lobby.is_some() && !a.named_played {
                     a.lobby.as_ref()
                 } else {
@@ -854,18 +850,17 @@ pub(crate) fn minion_face(m: &zvtes::state::Minion) -> (u16, bool) {
     }
 }
 
-/// A library card in play shown as its own card: not an ally's or created
-/// vampire's body (the minion shows it), not an effect whose card is in
-/// the ash heap on a minion (a marker on it shows it; one on no minion,
-/// Deploy the Hand's target counter, is shown with no copy).
+/// Library card shown as its own card: not a minion body and not an
+/// effect-only ash-heap card attached to a minion (unattached markers
+/// show without a copy).
 fn shown_card(st: &GameState, i: usize) -> bool {
     let c = &st.cards[i];
     c.in_play && (!c.effect_only || c.host.is_none()) && face_of(st, i).is_none()
 }
 
-/// The minion card `i` is: its `body` (an ally's, kept as it leaves
-/// play), else the one in play it is (`GameState::minion_of_card`: a
-/// Fury's card is one only while it blocks, its `body` never set).
+/// Minion represented by card `i`: its `body` (kept when an ally leaves
+/// play), else its in-play card (`GameState::minion_of_card`, e.g. a
+/// `Mk::Fury` card while blocking).
 pub(crate) fn face_of(st: &GameState, i: usize) -> Option<MinionId> {
     st.cards[i]
         .body
@@ -980,7 +975,7 @@ pub(crate) fn strike(k: Sk, card: Option<u32>) -> Strike {
         }
         Sk::Corrupt => StrikeKind::Corrupt,
         Sk::StealOpponent { .. } => StrikeKind::StealMinion,
-        // Earthshock: a ranged damage strike, its amount told live.
+        // Ranged damage strike; amount told live.
         Sk::RangedStrength { .. } => {
             s.ranged = true;
             StrikeKind::Damage
@@ -990,20 +985,19 @@ pub(crate) fn strike(k: Sk, card: Option<u32>) -> Strike {
             s.ranged = true;
             StrikeKind::BurnLife
         }
-        // Eye of Unforgiving Heaven: a ranged aggravated damage strike, `n`
-        // to each target.
+        // Area ranged aggravated damage.
         Sk::Area { n, .. } => {
             s.n = Some(n);
             s.ranged = true;
             s.aggravated = true;
             StrikeKind::Damage
         }
-        // Scourge of Alecto: a ranged damage strike, its amount told live.
+        // Ranged damage strike; amount told live.
         Sk::CapacityGap { .. } => {
             s.ranged = true;
             StrikeKind::Damage
         }
-        // Machine Blitz, Up Yours!: a damage strike, its amount told live.
+        // Ranged damage strike; amount told live.
         Sk::ChosenWeaponDamage { .. } => {
             s.ranged = true;
             StrikeKind::Damage
@@ -1148,7 +1142,7 @@ fn action_step(s: ActionState) -> ActionStep {
         ActionState::Declined => ActionStep::Declined,
         ActionState::WouldSucceed => ActionStep::WouldSucceed,
         ActionState::Blocked(_) => ActionStep::Blocked,
-        // Between Psyche!'s combats: the first one is over.
+        // Between chained combats: the prior combat is over.
         ActionState::QueuedCombat => ActionStep::AfterCombat,
         ActionState::AfterResolution => ActionStep::Resolved,
         ActionState::AfterDiablerie(..) => ActionStep::Diablerie,

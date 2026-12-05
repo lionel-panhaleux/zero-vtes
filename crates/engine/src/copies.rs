@@ -1,17 +1,7 @@
-//! Card copies (docs/online-plan.md "Copies"): each physical card's number,
-//! dealt in decklist order (independent of the seed) and carried through every
-//! zone. Bookkeeping for clients and records, never part of the game's
-//! identity: a `Pile` hashes its card ids alone, `Untracked` nothing. Five
-//! rules read them: a hand card's owner (`GameState::foreign`, rules-qa 96.2),
-//! the ash heap card a replacement takes back (`Seat::retakes`, Steely
-//! Tenacity; `GameState::ash_index`) and the card a vampire is immune to
-//! (`GameState::immune_to`, Resilient Mind: until a turn ends with the card out
-//! of play), each skipped for a card with no copy; the hand cards an action
-//! card announced (`Seat::earmarked`, Gift of Proteus); and the ash heap cards
-//! burned from play (`Seat::burned_from_play`, `burned_allies`: Blessed
-//! Resilience, Pressing Flesh), a fixture's unnumbered copies alike until
-//! `number_unnumbered`. A fixture's game and its replay are numbered alike:
-//! unnumbered, these rules match other cards.
+//! Card copy tracking (`CopyId`, `docs/online-plan.md`): bookkeeping
+//! outside game-state hashing (`Pile` hashes card ids alone, `Untracked`
+//! nothing); read by ownership/memory rules (rules-qa 96.2), skipped for
+//! unnumbered fixture cards.
 
 use std::hash::{Hash, Hasher};
 use std::ops::Deref;
@@ -20,9 +10,7 @@ use crate::game::Engine;
 use crate::rng::Rng;
 use crate::state::{GameState, MinionKind, CREATED};
 
-/// Test fixture: number every card a fixture put in place without a copy
-/// (`Pile::push`, `add_minion`, slots and cards in play built by hand), so
-/// a game from a fixture table follows its copies too.
+/// Test fixture: assign `CopyId`s to unnumbered fixture cards.
 #[cfg(feature = "fixtures")]
 pub fn number_unnumbered(e: &mut Engine) {
     let st = &mut e.state;
@@ -77,43 +65,37 @@ pub fn number_unnumbered(e: &mut Engine) {
     }
 }
 
-/// Where a card copy is, for `census`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Place {
-    /// A seat's zone: crypt, library, hand, ash heap (and its crypt
-    /// cards), removed cards (and vampires), research area.
     Zone(u8, &'static str),
-    /// An uncontrolled vampire's card: a crypt card, or a banished created
-    /// vampire's own library card.
+    /// Uncontrolled crypt card, or banished created vampire's library card.
     Uncontrolled(u8),
-    /// A card in play, by its arena index; `stored`: a card stored on it
-    /// (or on a training card).
-    Card { id: u32, stored: bool },
-    /// A crypt vampire or a token in play, by its arena index; `merged`:
-    /// its base card.
-    Minion { id: u32, merged: bool },
-    /// A card a Methuselah is playing (announced, in its as-played window,
-    /// or the action under way's card).
+    /// Card in play (`stored`: stored on it or on a training card).
+    Card {
+        id: u32,
+        stored: bool,
+    },
+    /// Crypt vampire or token in play (`merged`: base card).
+    Minion {
+        id: u32,
+        merged: bool,
+    },
     InFlight(u8),
-    /// Out of play on a banished vampire in `seat`'s uncontrolled region
-    /// (Banishment: it stays with it), `slot` that vampire's copy;
-    /// `stored`: stored on that card (its arena index), face down perhaps.
+    /// On a banished vampire in `seat`'s uncontrolled region (`slot`:
+    /// vampire's copy, `stored`: arena index of host card if stored).
     Banished {
         seat: u8,
         slot: CopyId,
         stored: Option<u32>,
     },
-    /// In `seat`'s uncontrolled region with training counters (Web of
-    /// Knives Recruit), out of play.
+    /// In `seat`'s uncontrolled region with training counters (out of play).
     Training(u8),
-    /// Stored face down on a minion in play, by its arena index (Hukros:
-    /// `Minion::stored`).
+    /// Stored face down on a minion in play (`Minion::stored`).
     MinionStored(u32),
 }
 
-/// Every card in the game with its copy and where it is (`NONE` for an
-/// unnumbered fixture card); an ousted Methuselah's cards are in none
-/// (rulebook "Ending the Game": removed from every zone).
+/// Copy census (`CopyId::NONE` for unnumbered fixture cards); ousted
+/// seats' cards are absent (rulebook "Ending the Game").
 pub fn census(e: &Engine) -> Vec<(CopyId, u16, Place)> {
     let st = &e.state;
     let mut out = Vec::new();
@@ -210,7 +192,7 @@ pub fn census(e: &Engine) -> Vec<(CopyId, u16, Place)> {
     for p in e.in_flight().into_iter().chain(&e.opening) {
         add(*p.copy, p.card, Place::InFlight(p.seat.0));
     }
-    // Repo Man's equipment, found, waiting on the minion to take it.
+    // Found equipment waiting on the minion to take it.
     for i in &e.interrupts {
         if let crate::draws::Interrupt::MinionOf {
             seat,
@@ -221,9 +203,8 @@ pub fn census(e: &Engine) -> Vec<(CopyId, u16, Place)> {
             add(copy, card, Place::InFlight(seat.0));
         }
     }
-    // The action's card, until it enters play or goes back to the hand.
-    // Charming Lobby's: in flight until the action ends, the card it named
-    // in hand until played (`ActionCtx::lobby`).
+    // Action card until it enters play or returns to hand, plus any
+    // named lobby card in flight (`ActionCtx::lobby`).
     if let Some(a) = e.action() {
         if let Some(p) = &a.lobby {
             add(*p.copy, p.card, Place::InFlight(p.seat.0));
@@ -236,8 +217,7 @@ pub fn census(e: &Engine) -> Vec<(CopyId, u16, Place)> {
     out
 }
 
-/// A minion's card copy: a vampire's or a token's own, else its card in
-/// play's (an ally, a created vampire, the Great Beast, a Fury).
+/// Minion's `CopyId`: its own for crypt/token, else its card in play's.
 pub fn minion_copy(st: &GameState, i: usize) -> CopyId {
     let m = &st.minions[i];
     match m.kind {
@@ -249,8 +229,7 @@ pub fn minion_copy(st: &GameState, i: usize) -> CopyId {
     }
 }
 
-/// A card copy's number; `NONE` (the default) for a card with none (a
-/// test fixture's).
+/// Physical card copy id (`NONE` for unnumbered test-fixture cards).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[cfg_attr(feature = "snapshot", derive(serde::Serialize, serde::Deserialize))]
 pub struct CopyId(pub u16);
@@ -289,9 +268,8 @@ impl<T> Deref for Untracked<T> {
     }
 }
 
-/// A zone's cards (CRYPT or LIBRARY indices, top at the end) with their
-/// copies. Reads go through the card ids (`Deref` to `[u16]`); every move
-/// takes and puts a card with its copy.
+/// Zone cards (`CRYPT`/`LIBRARY` indices, top last) with paired copies;
+/// `Deref`s to `[u16]` and every move keeps card and copy together.
 #[derive(Clone, Debug, Default)]
 #[cfg_attr(feature = "snapshot", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "snapshot", serde(default))]
@@ -309,14 +287,13 @@ impl PartialEq for Pile {
 impl Eq for Pile {}
 
 impl PartialEq<Vec<u16>> for Pile {
-    /// As its card ids.
     fn eq(&self, o: &Vec<u16>) -> bool {
         &self.cards == o
     }
 }
 
 impl Hash for Pile {
-    /// As the card ids alone (the hash a `Vec<u16>` zone had).
+    /// Hash card ids alone (matching `Vec<u16>`).
     fn hash<H: Hasher>(&self, h: &mut H) {
         self.cards.hash(h)
     }
@@ -334,7 +311,6 @@ impl Pile {
         Pile::default()
     }
 
-    /// The copy of the card at `i`.
     pub fn copy(&self, i: usize) -> CopyId {
         self.copies[i]
     }
@@ -343,58 +319,51 @@ impl Pile {
         &self.copies
     }
 
-    /// The cards with their copies, bottom first.
+    /// Bottom first.
     pub fn pairs(&self) -> impl DoubleEndedIterator<Item = (u16, CopyId)> + '_ {
         self.cards.iter().copied().zip(self.copies.iter().copied())
     }
 
-    /// The card ids, owned (a zone's contents read as a list).
     pub fn to_cards(&self) -> Vec<u16> {
         self.cards.clone()
     }
 
-    /// Put a card on top.
     pub fn put(&mut self, card: u16, copy: CopyId) {
         self.cards.push(card);
         self.copies.push(copy);
     }
 
-    /// Put a card at `i` (0: the bottom).
+    /// Insert at `i` (0 = bottom).
     pub fn put_at(&mut self, i: usize, card: u16, copy: CopyId) {
         self.cards.insert(i, card);
         self.copies.insert(i, copy);
     }
 
-    /// Take the card at `i`.
     pub fn take(&mut self, i: usize) -> (u16, CopyId) {
         (self.cards.remove(i), self.copies.remove(i))
     }
 
-    /// Take the card at `i`, the top card taking its place.
     pub fn swap_take(&mut self, i: usize) -> (u16, CopyId) {
         (self.cards.swap_remove(i), self.copies.swap_remove(i))
     }
 
-    /// Take the top card.
     pub fn take_top(&mut self) -> Option<(u16, CopyId)> {
         let card = self.cards.pop()?;
         Some((card, self.copies.pop().expect("a copy per card")))
     }
 
-    /// Take the first card equal to `card` (from the bottom).
+    /// Take the first matching `card` from the bottom.
     pub fn take_card(&mut self, card: u16) -> Option<(u16, CopyId)> {
         let i = self.cards.iter().position(|&c| c == card)?;
         Some(self.take(i))
     }
 
-    /// Take every card, bottom first.
     pub fn take_all(&mut self) -> Vec<(u16, CopyId)> {
         let cards = std::mem::take(&mut self.cards);
         let copies = std::mem::take(&mut self.copies);
         cards.into_iter().zip(copies).collect()
     }
 
-    /// Take the cards from `at` up (the top `len - at`), bottom first.
     pub fn take_from(&mut self, at: usize) -> Pile {
         Pile {
             cards: self.cards.split_off(at),
@@ -402,13 +371,12 @@ impl Pile {
         }
     }
 
-    /// Take the bottom `n` cards, bottom first.
     pub fn take_bottom(&mut self, n: usize) -> Vec<(u16, CopyId)> {
         let cards = self.cards.drain(..n);
         cards.zip(self.copies.drain(..n)).collect()
     }
 
-    /// Take the cards `keep` rejects, bottom first; the rest stay in order.
+    /// Remove cards rejected by `keep`, bottom first, preserving order.
     pub fn take_unless(&mut self, mut keep: impl FnMut(u16) -> bool) -> Vec<(u16, CopyId)> {
         let mut out = Vec::new();
         let mut i = 0;
@@ -422,7 +390,6 @@ impl Pile {
         out
     }
 
-    /// Put cards on top, in order.
     pub fn put_all(&mut self, cards: impl IntoIterator<Item = (u16, CopyId)>) {
         for (card, copy) in cards {
             self.put(card, copy);
@@ -434,7 +401,6 @@ impl Pile {
         self.copies.clear();
     }
 
-    /// Shuffle the top `n` cards (the end), the rest in place.
     pub fn shuffle_top(&mut self, n: usize, rng: &mut Rng) {
         let from = self.cards.len().saturating_sub(n);
         let mut order: Vec<usize> = (from..self.cards.len()).collect();
@@ -447,8 +413,7 @@ impl Pile {
         self.copies.extend(copies);
     }
 
-    /// Shuffle, copies following their cards: the same random draws as
-    /// shuffling the card ids alone.
+    /// Shuffle cards and copies using the same RNG draws as card ids alone.
     pub fn shuffle(&mut self, rng: &mut Rng) {
         let mut order: Vec<usize> = (0..self.cards.len()).collect();
         rng.shuffle(&mut order);
@@ -456,7 +421,6 @@ impl Pile {
         self.copies = order.iter().map(|&i| self.copies[i]).collect();
     }
 
-    /// Reorder by `key`, stably, copies following their cards.
     pub fn sort_by_key<K: Ord>(&mut self, mut key: impl FnMut(u16) -> K) {
         let mut pairs: Vec<_> = self.pairs().collect();
         pairs.sort_by_key(|&(c, _)| key(c));
@@ -464,44 +428,38 @@ impl Pile {
         self.copies = pairs.iter().map(|p| p.1).collect();
     }
 
-    /// Change the card at `i`, keeping its copy (a redacted view's
-    /// hidden card).
+    /// Redact card id at `i` while keeping its copy.
     pub fn set_card(&mut self, i: usize, card: u16) {
         self.cards[i] = card;
     }
 
-    /// Set every copy (a redacted view: the copies a viewer may not follow).
+    /// Redact every copy in a hidden view.
     pub fn set_copies(&mut self, copy: CopyId) {
         self.copies.fill(copy);
     }
 
-    /// Test fixture: put a card with no copy on top.
     #[cfg(feature = "fixtures")]
     pub fn push(&mut self, card: u16) {
         self.put(card, CopyId::NONE);
     }
 
-    /// Test fixture: reverse the order, copies following their cards.
     #[cfg(feature = "fixtures")]
     pub fn reverse(&mut self) {
         self.cards.reverse();
         self.copies.reverse();
     }
 
-    /// Test fixture: keep the bottom `n` cards.
     #[cfg(feature = "fixtures")]
     pub fn truncate(&mut self, n: usize) {
         self.cards.truncate(n);
         self.copies.truncate(n);
     }
 
-    /// Test fixture: keep the cards `keep` accepts.
     #[cfg(feature = "fixtures")]
     pub fn retain(&mut self, mut keep: impl FnMut(&u16) -> bool) {
         self.take_unless(|c| keep(&c));
     }
 
-    /// Test fixture: put a card with no copy at `i`.
     #[cfg(feature = "fixtures")]
     pub fn insert(&mut self, i: usize, card: u16) {
         self.put_at(i, card, CopyId::NONE);
@@ -510,7 +468,6 @@ impl Pile {
 
 #[cfg(feature = "fixtures")]
 impl Extend<u16> for Pile {
-    /// Test fixture: put cards with no copy on top.
     fn extend<I: IntoIterator<Item = u16>>(&mut self, cards: I) {
         for c in cards {
             self.push(c);
@@ -520,7 +477,6 @@ impl Extend<u16> for Pile {
 
 #[cfg(feature = "fixtures")]
 impl From<Vec<u16>> for Pile {
-    /// Test fixture: cards with no copy.
     fn from(cards: Vec<u16>) -> Pile {
         let copies = vec![CopyId::NONE; cards.len()];
         Pile { cards, copies }
@@ -529,7 +485,6 @@ impl From<Vec<u16>> for Pile {
 
 #[cfg(feature = "fixtures")]
 impl FromIterator<u16> for Pile {
-    /// Test fixture: cards with no copy.
     fn from_iter<I: IntoIterator<Item = u16>>(cards: I) -> Pile {
         Pile::from(cards.into_iter().collect::<Vec<_>>())
     }
@@ -546,7 +501,6 @@ impl FromIterator<(u16, CopyId)> for Pile {
 impl IntoIterator for Pile {
     type Item = (u16, CopyId);
     type IntoIter = std::iter::Zip<std::vec::IntoIter<u16>, std::vec::IntoIter<CopyId>>;
-    /// The cards with their copies, bottom first.
     fn into_iter(self) -> Self::IntoIter {
         self.cards.into_iter().zip(self.copies)
     }
@@ -560,21 +514,18 @@ impl<'a> IntoIterator for &'a Pile {
     }
 }
 
-/// Copies dealt in order from a counter: the decklists' cards first, then
-/// whatever the game creates.
+/// Copies dealt in order: decklists first, then created cards.
 #[derive(Clone, Copy, Debug, Default)]
 #[cfg_attr(feature = "snapshot", derive(serde::Serialize, serde::Deserialize))]
 pub struct CopyCounter(pub u16);
 
 impl CopyCounter {
-    /// The next copy number.
     pub fn deal(&mut self) -> CopyId {
         let c = CopyId(self.0);
         self.0 += 1;
         c
     }
 
-    /// The cards, numbered in their order.
     pub fn number(&mut self, cards: Vec<u16>) -> Pile {
         cards.into_iter().map(|c| (c, self.deal())).collect()
     }

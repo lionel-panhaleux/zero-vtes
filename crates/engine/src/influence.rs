@@ -10,9 +10,8 @@ use crate::ids::{MinionId, SeatId};
 use crate::notes::{Cause, Source};
 use crate::state::UncontrolledSlot;
 
-/// Transfers granted at the start of an influence phase: 1/2/3 on the first
-/// three turns of the game, 4 thereafter (rulebook "Influence Phase"); in
-/// the two-player variant, 3 on the first turn, 4 thereafter.
+/// Transfers granted at start of influence phase: 1/2/3 on turns 1–3 then
+/// 4 (rulebook "Influence Phase"); two-player: 3 on turn 1 then 4.
 pub fn transfers_for_turn(turn: u32, format: crate::state::Format) -> u8 {
     match format {
         crate::state::Format::Standard => turn.min(4) as u8,
@@ -22,8 +21,8 @@ pub fn transfers_for_turn(turn: u32, format: crate::state::Format) -> u8 {
 }
 
 impl Engine {
-    /// The active seat's transfers left, during its influence phase (a
-    /// window opened in it too).
+    /// Active seat's transfers left in its influence phase (including nested
+    /// windows).
     pub fn transfers_left(&self) -> Option<u8> {
         match *self.flow.resumed() {
             Flow::Influence { left } => Some(left),
@@ -31,9 +30,8 @@ impl Engine {
         }
     }
 
-    /// The transfers left at the influence phase's own decision only, not
-    /// in a window opened in it (the observation's transfers feature,
-    /// trained on that reading).
+    /// Transfers left at the influence phase's own decision only (read by
+    /// observations; excludes nested windows).
     pub fn influence_transfers_left(&self) -> Option<u8> {
         match self.flow {
             Flow::Influence { left } => Some(left),
@@ -41,7 +39,6 @@ impl Engine {
         }
     }
 
-    /// The transfers an ability use gains ("lock to get +1 transfer").
     fn transfer_gain(&self, choice: &Choice) -> u8 {
         let Choice::UseAbility {
             source, ability, ..
@@ -60,7 +57,6 @@ impl Engine {
             .sum()
     }
 
-    /// The transfers an ability use costs ("you can use 1 transfer to …").
     fn transfer_cost(&self, choice: &Choice) -> u8 {
         let Choice::UseAbility {
             source, ability, ..
@@ -98,8 +94,8 @@ impl Engine {
             if moves && left >= 2 && slot.counters > 0 {
                 options.push(Choice::Withdraw { slot: i });
             }
-            // No voluntary self-contest, but Anarch Convert: he leaves as
-            // he enters, before any contest.
+            // No voluntary self-contest; Anarch Convert leaves before
+            // contesting.
             if slot.counters >= capacity
                 && (slot.card == crate::state::CREATED
                     || !st.controls_copy(s, slot.card)
@@ -111,7 +107,7 @@ impl Engine {
         if left >= 4 && seat.pool > 0 && !seat.crypt.is_empty() {
             options.push(Choice::DrawCrypt);
         }
-        // Qufur am-Heru: back to the uncontrolled region, no transfer spent.
+        // Ash-heap vampire returns to uncontrolled, no transfer spent.
         options.extend(st.ash_returns(s).into_iter().map(Choice::AshVampire));
         if left >= 4 && seat.pool > 0 {
             options.extend(
@@ -129,21 +125,18 @@ impl Engine {
                 }),
         );
         options.extend(self.any_impulse_options(s));
-        // After a vampire moved to the ready region (Proxy Kissed).
         options.extend(self.play_options(
             s,
             &[Window::InfluencedOut, Window::InfluencePhaseOwn],
             None,
         ));
         options.extend(self.ability_options(s, Window::InfluencePhaseOwn));
-        // Abilities paid in transfers: while enough are left.
         options.extend(
             self.ability_options(s, Window::Transfers)
                 .into_iter()
                 .filter(|o| self.transfer_cost(o) <= left),
         );
-        // Frontal Assault's burn: in the order the player chooses, before
-        // they pass (rules-qa 28.9).
+        // Due influence burns ordered by player before passing (rules-qa 28.9).
         let due = self.influence_burns_due();
         if !due.is_empty() {
             options.retain(|o| *o != Choice::Pass);
@@ -174,8 +167,8 @@ impl Engine {
                 }
             }
             Choice::Transfer { slot } => {
-                // Tomb of Rameses III: a transfer to its chosen vampire
-                // (its 1999 text; LSJ 20030312 "Card text is correct").
+                // CounterPerOwnTransfer triggers on transfer to its chosen slot
+                // (LSJ 20030312).
                 let tombs: Vec<crate::state::CardId> = self
                     .state
                     .in_play_layers()
@@ -250,8 +243,6 @@ impl Engine {
             Choice::InfluenceOut { slot } => {
                 let m = self.slot_to_ready(s, *slot as usize);
                 self.flow = Flow::Influence { left };
-                // Twilight Camp: a non-titled non-Anarch vampire put in play
-                // from the uncontrolled region may be made Anarch.
                 if self.state.title_of(m) == crate::crypt::Title::None
                     && self.state.sect_of(m) != Some(crate::crypt::Sect::Anarch)
                 {
@@ -276,8 +267,6 @@ impl Engine {
                         }
                     }
                 }
-                // Alvusia: a Tremere or Gargoyle entering in its
-                // controller's influence phase, 1 counter.
                 let hook = crate::cards::Hook::OwnVampireEntersInInfluence;
                 let entering = self.state.minions[m.index()].clan();
                 for (id, r) in self.fired_riders(hook, &crate::plays::HookAt::of(s)) {
@@ -330,17 +319,15 @@ impl Engine {
 }
 
 impl Engine {
-    /// `s`'s uncontrolled vampire at `slot` to the ready region with its
-    /// counters (the influence phase's move; Gather's): its entry effects
-    /// and contest.
+    /// Move `s`'s uncontrolled `slot` to ready with counters and entry.
     pub(crate) fn slot_to_ready(&mut self, s: SeatId, slot: usize) -> crate::ids::MinionId {
         let (out, on) = self.state.take_slot(s, slot);
         let forced = out.card != crate::state::CREATED && self.state.controls_copy(s, out.card);
-        // Excess over capacity drains, a returning vampire's
-        // capacity counting its cards (advanced rules 5.1.1).
+        // Excess over capacity drains; returning vampire counts its cards
+        // (advanced rules 5.1.1).
         let m = match out.banished.map(|b| (b.minion, b.cards)) {
-            // A banished vampire returns as it left, its cards
-            // with it, unlocked (rules-qa 5.7; LSJ 20060213).
+            // Banished vampire returns as it left, unlocked (LSJ 20060213;
+            // rules-qa 5.7).
             Some((m, on)) => {
                 let v = &mut self.state.minions[m.index()];
                 v.in_play = true;
@@ -356,8 +343,7 @@ impl Engine {
                 self.state.minions[m.index()].raise_blood(out.counters.min(capacity));
                 m
             }
-            // Its counters (all of its capacity for an influence; Gather's
-            // move takes what it has), the excess draining.
+            // Counters up to capacity become blood (excess drains).
             None => {
                 let capacity = CRYPT[out.card as usize].capacity;
                 let m = self.add_minion(s, out.card, out.counters.min(capacity), false);
@@ -370,8 +356,8 @@ impl Engine {
         m
     }
 
-    /// The cards on an uncontrolled vampire leaving the region onto it as a
-    /// minion; Founders of the Ebony Kingdom's burns instead.
+    /// Move cards on an uncontrolled vampire onto it, or burn
+    /// `BurnsLeavingUncontrolled`.
     pub(crate) fn slot_cards_onto(
         &mut self,
         on: Vec<crate::state::CardId>,
@@ -391,13 +377,9 @@ impl Engine {
         }
     }
 
-    /// Scarce: 3 pool for each vampire of its clan already controlled —
-    /// the apparent clan (LSJ 20011015) — as it leaves the uncontrolled
-    /// region; whether the pool ran out.
-    /// The pool `s` burns bringing vampire `m` out of their uncontrolled
-    /// region: Masquerade Enforcement's, a copy each (any Methuselah;
-    /// merging is no such move, LSJ 20030527), then the scarce toll;
-    /// whether the pool ran out.
+    /// Pool `s` burns bringing `m` from uncontrolled: `ToControlledBurnsPool`
+    /// (merging is not such a move, LSJ 20030527) then scarce toll (3 pool
+    /// per controlled same apparent clan, LSJ 20011015); true if out of pool.
     pub(crate) fn entry_tolls(&mut self, s: SeatId, m: crate::ids::MinionId) -> bool {
         let tolls: Vec<(crate::state::CardId, u8)> = if self.state.minions[m.index()].is_vampire() {
             self.state
@@ -445,8 +427,7 @@ impl Engine {
         self.state.seats[s.index()].pool <= 0
     }
 
-    /// The vampire at `k` in `s`'s crypt ash heap back in `s`'s ready
-    /// region with `blood`, a new minion, contesting as any entering one.
+    /// Return ash-crypt vampire `k` to `s`'s ready region with `blood`.
     pub(crate) fn ash_vampire_enters(&mut self, s: SeatId, k: usize, blood: u8) -> MinionId {
         let seat = &mut self.state.seats[s.index()];
         let (card, copy) = seat.ash_crypt.take(k);
@@ -458,15 +439,12 @@ impl Engine {
         m
     }
 
-    /// A crypt card just put in play as `s`'s vampire `m`: its entry
-    /// effects, then any contest (influenced out, or put in play: Summon
-    /// History); `forced`: another copy already controlled.
+    /// Run entry effects then contest for `s`'s entering vampire `m`.
     pub(crate) fn vampire_entered(&mut self, s: SeatId, m: MinionId, card: u16, forced: bool) {
         self.vampire_entered_from(s, m, card, forced, false);
     }
 
-    /// `vampire_entered`, `from_uncontrolled` its move out of the
-    /// uncontrolled region (Jack Dawson's entry equip).
+    /// `vampire_entered`; `from_uncontrolled` gates uncontrolled-move riders.
     pub(crate) fn vampire_entered_from(
         &mut self,
         s: SeatId,
@@ -476,7 +454,6 @@ impl Engine {
         from_uncontrolled: bool,
     ) {
         self.entered_play_riders(m);
-        // Jack Drake, whichever way it came out of the uncontrolled region.
         let turned = (0..self.state.minions.len())
             .map(|i| MinionId(i as u32))
             .any(|o| {
@@ -494,7 +471,7 @@ impl Engine {
             self.interrupts
                 .push(crate::draws::Interrupt::BurnBloodToAnarch { seat: s, minion: m });
         }
-        // Ravnos Acceptance: one offer, whatever the copies in play.
+        // One offer regardless of copies in play.
         let clan = self.state.minions[m.index()].clan();
         let joins = self.state.in_play_layers().find_map(|l| match l.modifier {
             crate::cards::Modifier::ClanMayJoinSect { clan: c, sect }
@@ -511,16 +488,15 @@ impl Engine {
                 sect,
             });
         }
-        // An Anarch entering play: counted first, the Convert's
-        // ability next (Hackerspace, ANK 20210410).
+        // Count entering Anarch before Anarch Convert's ability (ANK 20210410).
         if self.state.sect_of(m) == Some(crate::crypt::Sect::Anarch) {
             self.anarch_arrives(s);
         }
         // "Moved to the ready region in your influence phase": any way
         // there in it (RTR 20080809).
         let own_influence = self.state.in_influence_phase.0 && self.state.active == s;
-        // Porphyrion: "you can search", before any contest (LSJ 20080526);
-        // none with an empty library (rules-qa 78.20).
+        // Entry library search before contests (LSJ 20080526); skipped if
+        // library is empty (rules-qa 78.20).
         if let Some((filter, shown)) = entry_effects(card, own_influence).find_map(|e| match *e {
             crate::cards::Effect::SearchLibraryOnEntry { filter, shown } => Some((filter, shown)),
             _ => None,
@@ -537,7 +513,6 @@ impl Engine {
                     });
             }
         }
-        // Inez: a power requiring her virtue, from library or hand.
         if let Some(virtue) = entry_effects(card, own_influence).find_map(|e| match *e {
             crate::cards::Effect::SearchPowerOnEntry(v) => Some(v),
             _ => None,
@@ -548,8 +523,8 @@ impl Engine {
                 virtue,
             });
         }
-        // An imbued entering play with no conviction may gain one (rulebook
-        // "Appendix: Imbued Rules" 2), but Liz.
+        // Entering imbued with no conviction may gain one unless barred
+        // (rulebook "Appendix: Imbued Rules" 2).
         if self.state.minions[m.index()].is_imbued()
             && self.state.convictions(m).is_empty()
             && !entry_has(card, own_influence, crate::cards::Effect::NoEntryConviction)
@@ -561,8 +536,7 @@ impl Engine {
                     library: true,
                 });
         }
-        // Grotesque: its location chosen as it enters, before any contest
-        // (LSJ 20080526).
+        // Location bound on entry before contests (LSJ 20080526).
         if entry_has(
             card,
             own_influence,
@@ -571,8 +545,6 @@ impl Engine {
             self.interrupts
                 .push(crate::draws::Interrupt::BindLocation { seat: s, minion: m });
         }
-        // New Blood: "choose any circle and draw 1 card from your
-        // crypt" as he enters during your influence phase.
         if entry_has(
             card,
             own_influence,
@@ -581,8 +553,7 @@ impl Engine {
             self.interrupts
                 .push(crate::draws::Interrupt::ChooseCircle { seat: s, minion: m });
         }
-        // Hermana Hambrienta: "burns 2 blood or is burned", after
-        // the excess drained (LSJ 20051126).
+        // Entry blood burn or burn after excess drains (LSJ 20051126).
         if let Some(n) = entry_burn(card, own_influence) {
             self.interrupts
                 .push(crate::draws::Interrupt::BloodOrBurned {
@@ -603,8 +574,7 @@ impl Engine {
                 });
             }
         }
-        // Dr. Solomon Grey: before any contest (LSJ 20080526); the last
-        // pool ousts, and nothing more of his entry follows.
+        // Entry pool burn before contests (LSJ 20080526); oust aborts entry.
         if let Some(n) = entry_pool(card, own_influence) {
             let mut loss = vec![0; self.state.seats.len()];
             loss[s.index()] = n as i32;
@@ -615,15 +585,13 @@ impl Engine {
                 return;
             }
         }
-        // Sonja Blue: before any contest, the copy contesting gaining it
-        // (LSJ 20070829-2).
+        // Entry pool gain before contests, even if contested (LSJ 20070829-2).
         if let Some(n) = entry_pool_gain(card, own_influence) {
             self.caused(Cause::Effect(Source::Minion(m)), |e| {
                 e.state.gain_pool(s, n as i32)
             });
         }
-        // Verbruch: "as he enters play, you can search your crypt", before
-        // any contest (LSJ 20080526); the search reads nothing of him.
+        // Entry crypt search before contests (LSJ 20080526); ignores self.
         if let Some(clan) = entry_crypt_search(card, own_influence) {
             self.interrupts.push(crate::draws::Interrupt::CryptSearch {
                 seat: s,
@@ -636,9 +604,8 @@ impl Engine {
                 with: None,
             });
         }
-        // Parmenides: to the predator before any contest (LSJ 20010623); a
-        // copy the predator holds from this Methuselah goes back, one burned
-        // (LSJ 20030305; `take_control_now`).
+        // Control to predator before contests (LSJ 20010623); existing copy
+        // held by predator returns and one burns (LSJ 20030305).
         if entry_has(
             card,
             own_influence,
@@ -650,7 +617,7 @@ impl Engine {
                 return;
             }
         }
-        // Anarch Convert: his entry ability before any contest.
+        // Anarch Convert: entry ability before contests.
         if is_anarch_convert(card) {
             self.interrupts
                 .push(crate::draws::Interrupt::AnarchConvert {
@@ -660,8 +627,7 @@ impl Engine {
                     chosen: None,
                 });
         } else if let Some(offers) = entry_title_offers(card, own_influence) {
-            // Victor Pelletier: the title bought before any contest (LSJ
-            // 20080526, LSJ 20100902).
+            // Buy title on entry before contests (LSJ 20080526, LSJ 20100902).
             self.interrupts.push(crate::draws::Interrupt::BuyTitle {
                 seat: s,
                 minion: m,
@@ -671,8 +637,7 @@ impl Engine {
             crate::cards::Effect::DisciplineMastersOnEntry(n) => Some(n),
             _ => None,
         }) {
-            // Seterpenre: up to n master Discipline cards, before any
-            // contest (LSJ 20080526).
+            // Entry discipline search before contests (LSJ 20080526).
             self.interrupts
                 .push(crate::draws::Interrupt::DisciplineSearch {
                     seat: s,
@@ -692,7 +657,7 @@ impl Engine {
             })
             .filter(|&f| from_uncontrolled && !self.equippable_from_hand(s, m, f, false).is_empty())
         {
-            // Jack Dawson: before any contest (LSJ 20080526).
+            // Entry equip from hand before contests (LSJ 20080526).
             self.interrupts
                 .push(crate::draws::Interrupt::EquipFromHandOnEntry {
                     seat: s,
@@ -700,7 +665,7 @@ impl Engine {
                     filter,
                 });
         } else if let Some((n, clan)) = entry_distribution(card, own_influence) {
-            // Erlik: before any contest (LSJ 20080526).
+            // Entry blood distribution before contests (LSJ 20080526).
             self.interrupts
                 .push(crate::draws::Interrupt::DistributeFrom {
                     seat: s,
@@ -715,8 +680,7 @@ impl Engine {
 }
 
 impl Engine {
-    /// The vampire `s` controls that uncontrolled slot `i` may merge with:
-    /// the other version of its name, unmerged, in torpor too.
+    /// Ready or torpid unmerged partner of the other version for `slot`.
     pub(crate) fn merge_partner(
         &self,
         s: crate::ids::SeatId,
@@ -735,8 +699,7 @@ impl Engine {
         })
     }
 
-    /// Epiphany: `m`'s advanced version, from `s`'s crypt, uncontrolled
-    /// region or ash heap in that order, merged with it; none, no effect.
+    /// Merge `m` with its advanced copy from crypt, uncontrolled, or ash.
     pub(crate) fn merge_with_advanced(
         &mut self,
         s: SeatId,
@@ -780,10 +743,9 @@ impl Engine {
         }
     }
 
-    /// Merge `m` with crypt card `card` (rulebook "Advanced"): the advanced
-    /// card on top, its sect taking over any other (advanced rules 5.1.2); a
-    /// title it now claims contested if another claims it (rulebook
-    /// "Contested Titles"), else effective (Sela G2, LSJ 20031117).
+    /// Merge `m` with `card` (rulebook "Advanced"; advanced rules 5.1.2);
+    /// newly claimed title contests if rivaled (rulebook "Contested
+    /// Titles"), else becomes effective (LSJ 20031117).
     pub(crate) fn merge(
         &mut self,
         m: crate::ids::MinionId,
@@ -816,15 +778,11 @@ impl Engine {
     }
 }
 
-/// Anarch Convert's crypt card ("as the convert enters play, you can remove
-/// him from the game …").
 fn is_anarch_convert(card: u16) -> bool {
     card != crate::state::CREATED && CRYPT[card as usize].name == "Anarch Convert"
 }
 
-/// The effects of a crypt card's entry riders (none for a created vampire),
-/// including `Requirement::InOwnInfluencePhase` riders only when
-/// `own_influence`.
+/// Entry riders for `card` (`InOwnInfluencePhase` gated by `own_influence`).
 fn entry_effects(
     card: u16,
     own_influence: bool,
@@ -844,9 +802,6 @@ fn entry_effects(
         .flat_map(|r| r.effects)
 }
 
-/// A vampire's "as he enters play, you can distribute up to n blood from
-/// him to your uncontrolled <clan>" (Erlik, Paulo de Castille): its entry
-/// rider.
 fn entry_distribution(card: u16, own_influence: bool) -> Option<(u8, &'static str)> {
     entry_effects(card, own_influence).find_map(|e| match *e {
         crate::cards::Effect::DistributeToUncontrolled { n, clan } => Some((n, clan)),
@@ -854,8 +809,6 @@ fn entry_distribution(card: u16, own_influence: bool) -> Option<(u8, &'static st
     })
 }
 
-/// A vampire's "when moved to the ready region in your influence phase,
-/// this vampire burns n blood or is burned" (Hermana Hambrienta).
 fn entry_burn(card: u16, own_influence: bool) -> Option<u8> {
     entry_effects(card, own_influence).find_map(|e| match *e {
         crate::cards::Effect::BurnsBloodOrIsBurnedOnEntry(n) => Some(n),
@@ -863,8 +816,6 @@ fn entry_burn(card: u16, own_influence: bool) -> Option<u8> {
     })
 }
 
-/// A vampire's "gain n pool when moved to the ready region in your
-/// influence phase" (Sonja Blue).
 fn entry_pool_gain(card: u16, own_influence: bool) -> Option<u8> {
     entry_effects(card, own_influence).find_map(|e| match *e {
         crate::cards::Effect::GainPool(n) => Some(n),
@@ -872,7 +823,6 @@ fn entry_pool_gain(card: u16, own_influence: bool) -> Option<u8> {
     })
 }
 
-/// A vampire's "burn n pool as he enters play" (Dr. Solomon Grey).
 fn entry_pool(card: u16, own_influence: bool) -> Option<u8> {
     entry_effects(card, own_influence).find_map(|e| match *e {
         crate::cards::Effect::BurnPool(n) => Some(n),
@@ -880,8 +830,6 @@ fn entry_pool(card: u16, own_influence: bool) -> Option<u8> {
     })
 }
 
-/// A vampire's "when he enters play, you may pay n pool to make him
-/// <title>" (Victor Pelletier): its entry rider's offers.
 fn entry_title_offers(
     card: u16,
     own_influence: bool,
@@ -892,8 +840,6 @@ fn entry_title_offers(
     })
 }
 
-/// A vampire's "as he enters play, you can search your crypt for a <clan>
-/// and move it to your uncontrolled region" (Verbruch): its entry rider.
 fn entry_crypt_search(card: u16, own_influence: bool) -> Option<&'static str> {
     entry_effects(card, own_influence).find_map(|e| match *e {
         crate::cards::Effect::CryptSearchOnEntry(clan) => Some(clan),
@@ -901,7 +847,6 @@ fn entry_crypt_search(card: u16, own_influence: bool) -> Option<&'static str> {
     })
 }
 
-/// Does `effect` figure among the vampire's entry riders (New Blood)?
 fn entry_has(card: u16, own_influence: bool, effect: crate::cards::Effect) -> bool {
     entry_effects(card, own_influence).any(|e| *e == effect)
 }

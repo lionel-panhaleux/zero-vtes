@@ -4,8 +4,6 @@
 use super::*;
 
 impl Engine {
-    /// The most stealth the acting minion may burn blood for, to 1 above
-    /// the attempting minion's intercept (Forest of Shadows).
     pub(super) fn stealth_to_one_above(&self) -> u8 {
         self.action.as_ref().map_or(0, |a| {
             let room = a.attempt_intercept(&self.state) - a.stealth(&self.state) + 1;
@@ -13,9 +11,8 @@ impl Engine {
         })
     }
 
-    /// Resolution: pay the cost, apply the effects, move the card, replace.
-    /// Returns true when the play declared an action (the flow is now the
-    /// action's).
+    /// Pay cost, apply effects, move card, and replace; true if action
+    /// declared.
     pub(super) fn resolve_play(&mut self, ctx: PlayCtx, stack: &mut [PendingPlay]) -> bool {
         let s = ctx.seat;
         let own_turn = s == self.state.active;
@@ -24,17 +21,15 @@ impl Engine {
         let is_reaction = LIBRARY[ctx.card as usize]
             .types
             .contains(&CardType::Reaction);
-        // An action card: the action is declared now (cost at the action's
-        // resolution) and the card is replaced before any modifier (spec
-        // §1.9.1).
+        // Action card: declared now, replaced before modifiers (spec §1.9.1).
         if let Some(Effect::DeclareAction(kind)) = mode
             .effects
             .iter()
             .find(|e| matches!(e, Effect::DeclareAction(_)))
         {
             let actor = ctx.actor.expect("acting minion");
-            // Gift of Proteus: the cards it may take, before the
-            // replacement is drawn (PIB 20150428).
+            // Snapshot eligible hand cards before replacement draws
+            // (PIB 20150428).
             let earmarked: Vec<crate::copies::CopyId> = mode
                 .effects
                 .iter()
@@ -53,17 +48,14 @@ impl Engine {
                         .collect()
                 })
                 .unwrap_or_default();
-            // Not from the hand (Fleshforge Chamber): nothing to replace.
-            // Blood Weakens holds a Discipline action card until its action
-            // ends (LSJ 20080809; rules-qa 40.4); Bum's Rush's "after this
-            // action" too, after every combat and after-resolution effect
-            // (LSJ 20001120, LSJ 20101021).
+            // Discipline action held by `weakened_card` ends with action
+            // (LSJ 20080809; rules-qa 40.4); delayed replacements wait after
+            // all combats (LSJ 20001120, LSJ 20101021).
             if ctx.from.is_none() {
                 let extra = self.extra_draws(&ctx, true);
                 let held_before = self.state.seats[s.index()].held;
                 let taken = self.replacements_taken(s, None, 1) > 0;
-                // The card's own longer delay (Pandora's Whisper: "until your
-                // unlock phase"; spec §1.9.2: the longest delay wins).
+                // Card's own longer delay (spec §1.9.2: longest delay wins).
                 let own = def
                     .delayed_replacement
                     .filter(|&u| u != Until::EndOfAction)
@@ -93,15 +85,13 @@ impl Engine {
                 }
                 self.offer_extra_draws(s, extra, held_before, taken);
             }
-            // A diablerie card names its victim as a rulebook one does.
             let victim = (*kind == ActionKind::Diablerie).then(|| ctx.target.minion());
             self.spend_turn_grant(&ctx);
             self.declare_action(actor, *kind, victim, Some(ctx), None);
             self.state.seats[s.index()].earmarked = earmarked;
             self.may_mill_copy(&ctx);
-            // An action card's conviction, named as it is announced (RTR
-            // 20111202), burned as the action resolves (rules-qa 102.1); an
-            // equipment's are paid as it resolves, like its blood.
+            // Action card convictions named on play (RTR 20111202), burned on
+            // resolution (rules-qa 102.1); equipment pays at resolution.
             if *kind != ActionKind::Equip && cards::conviction_cost(ctx.card, ctx.mode, ctx.x) > 0 {
                 self.interrupts
                     .push(crate::draws::Interrupt::NameConviction {
@@ -117,15 +107,12 @@ impl Engine {
         };
         let outer = self.begin_cause(Cause::Cost(played));
         let mut pool = self.played_pool_cost(&ctx);
-        // Choosing is targeting (Secure Haven; LSJ 20031010): a master card
-        // choosing a vampire as it is played, or played for one (Piper),
-        // costs 1 more for its haven.
+        // Choosing is targeting (LSJ 20031010): surcharge applies to chosen.
         if LIBRARY[ctx.card as usize].types.contains(&CardType::Master) {
             let for_minion = matches!(mode.actor, Actor::MasterForMinion)
                 .then_some(ctx.actor)
                 .flatten();
-            // Archon Investigation targets the bleeding vampire (LSJ
-            // 20010817).
+            // Targets the bleeding vampire (LSJ 20010817).
             let acting = mode
                 .effects
                 .contains(&Effect::BurnActingMinion)
@@ -138,10 +125,7 @@ impl Engine {
             }
         }
         let mut blood_off = mode_blood_off(&ctx);
-        // A card playing another from hand (Piper, Contraband): its
-        // reductions are the named card's, taken as that card is paid.
         let names = names_another(mode);
-        // The playing minion's printed reductions (Roger de Camden).
         if !names {
             blood_off += self.printed_off_play(&ctx, &mut pool);
             let blood = cards::blood_cost(&self.state, ctx.card, ctx.x).saturating_sub(blood_off);
@@ -151,7 +135,6 @@ impl Engine {
             self.take_announced(&ctx, &mut pool, &mut blood_off, false);
         }
         pool += self.frenzy_toll_due(&ctx, blood_off).0;
-        // Inscription's card: paid as it was stored.
         let free = ctx.from.is_some_and(|f| store_used_free(&self.state, f));
         if free {
             pool = 0;
@@ -160,20 +143,15 @@ impl Engine {
         if pool > 0 {
             self.note_pool_burned(s);
         }
-        // An ally playing "as a vampire" pays in life: its last life
-        // burns it, and the card has no effect — an action modifier so
-        // played fails the action, a strike ends the combat (ANK
-        // 20180928-1).
+        // Ally playing as vampire pays life; dying skips effects and ends
+        // combat (ANK 20180928-1).
         let payer_burned = !free && self.pay_play_blood(&ctx, blood_off);
         self.pay_play_conviction(&ctx);
         self.end_cause(outer);
-        // Resolved, an action card's action declared instead (its end the
-        // action's); no effect when its payer burned paying.
         self.note_play(&ctx, false, payer_burned);
         let mut in_play: Option<CardId> = None;
         let mut search = None;
-        // A card whose delayed effect is represented in play takes its
-        // layers then (the card itself goes to the ash heap now).
+        // Delayed placement cards defer layers until placed.
         let held = mode.effects.iter().any(|e| {
             matches!(
                 e,
@@ -188,18 +166,15 @@ impl Engine {
         });
         let outer = self.begin_cause(Cause::Effect(played));
         for effect in mode.effects.iter().filter(|_| !payer_burned) {
-            // Ousted by an effect (True Faith's 2 pool): nothing more of the
-            // card resolves, its cards having left play.
+            // Ousted mid-resolution: remaining effects do not resolve.
             if self.state.seats[s.index()].ousted {
                 break;
             }
             match *effect {
                 Effect::Layer(_) if held => {}
-                // Once the card is replaced (rules-qa 12.4).
+                // Runs after card is replaced (rules-qa 12.4).
                 Effect::SearchStore { n, filter, from } => search = Some((n, filter, from)),
                 Effect::CancelPlayed { refund } => {
-                    // The play beneath this one on the stack is the card
-                    // being played that this cancel targets.
                     if let Some(below) = stack.last_mut() {
                         below.canceled = true;
                         below.cost_paid = !refund;
@@ -207,8 +182,6 @@ impl Engine {
                         self.canceler_toll(ctx.seat, caller);
                     }
                 }
-                // Botched Move: the top n of its player's library shown,
-                // the rest left in order.
                 Effect::RevealTopForCopy { n, damage } => {
                     if let Some(below) = stack.last_mut() {
                         let (s, card) = (below.ctx.seat, below.ctx.card);
@@ -229,7 +202,7 @@ impl Engine {
                         for c in shown {
                             self.reveal(s, c, false);
                         }
-                        // From the top down, so the indices stay valid.
+                        // Reverse index order keeps positions valid.
                         for k in copies {
                             let lib = &mut self.state.seats[s.index()].library;
                             let (c, copy) = lib.take(k);
@@ -245,8 +218,7 @@ impl Engine {
                         self.state.barred_this_turn.push(below.ctx.card);
                     }
                 }
-                // Tranquility [DOM]: the frenzy card's target, if in the
-                // combat (rules-digest 3.19: `frenzy_on_all`).
+                // Targets frenzy card's targets in combat (rules-digest 3.19).
                 Effect::CanceledFrenzyTargetEndPress => {
                     let on = stack
                         .last()
@@ -259,7 +231,6 @@ impl Engine {
                         }
                     }
                 }
-                // Evil Eye [MAL]: the minion that played the canceled card.
                 Effect::LockCanceledActor => {
                     if let Some(m) = stack.last().and_then(|below| below.ctx.actor) {
                         self.state.minions[m.index()].locked = true;
@@ -302,7 +273,6 @@ impl Engine {
         }
         self.master_discipline_on_host(&ctx, in_play);
         self.end_cause(outer);
-        // Not canceled as played (Permanency [chi]).
         if let (Some(a), Some(m), false) = (self.action.as_mut(), ctx.actor, payer_burned) {
             if LIBRARY[ctx.card as usize]
                 .types
@@ -313,15 +283,12 @@ impl Engine {
             }
         }
         self.spend_turn_grant(&ctx);
-        // Its lasting effect alone in play (Inner Essence): the card goes
-        // where a card that never entered play goes.
+        // Effect-only stand-ins do not enter play as physical cards.
         let in_play = in_play.filter(|id| !self.state.cards[id.index()].effect_only);
         match in_play {
-            // Its search puts its cards on it first: the search's end
-            // enters the contest (Black Market Cache).
+            // Search enters contest once its cards are stored.
             Some(_) if search.is_some() => {}
-            // Entered play: a unique copy contests once its own entry
-            // effects have resolved (spec §1.13.2).
+            // Unique copy contests once entry effects finish (spec §1.13.2).
             Some(id) => {
                 if self.played_from_removing_store(ctx.from) {
                     let owner = self.played_card_owner(s, ctx.from);
@@ -346,8 +313,7 @@ impl Engine {
                     .put(ctx.card, *ctx.copy)
             }
             None if self.used_store(ctx.from) => self.back_to_store(&ctx),
-            // "Remove this card from the game when it is played" (The Art of
-            // Memory): an action card's goes in `place_action_card`.
+            // Action cards handle removal in `place_action_card`.
             None if cards::removed_once_played(ctx.card, ctx.mode) => {
                 self.state.seats[s.index()].removed.put(ctx.card, *ctx.copy)
             }
@@ -357,8 +323,6 @@ impl Engine {
                 self.offer_aim_store(&ctx);
             }
         }
-        // A stored card's use over, gone into play or not (Weighted Walking
-        // Stick: no longer stored).
         if self.used_store(ctx.from) {
             self.state.stored_use = crate::state::SparseOption(None);
         }
@@ -374,17 +338,14 @@ impl Engine {
                 .action
                 .as_ref()
                 .is_some_and(|a| a.defer_reaction_replacement);
-        // Extra draws: this play's, now or with its replacement.
         let extra = self.extra_draws(&ctx, false);
         let held_before = self.state.seats[s.index()].held;
         let taken = self.replacements_taken(s, in_play, 1) > 0;
         let cursed = self.cursed_hold(ctx.actor, false);
-        // The card's own "do not replace until" clause outlasts an
-        // end-of-action deferral (spec §1.9.2: the longest delay wins).
+        // Card's delay outlasts end-of-action deferral (spec §1.9.2).
         match def.delayed_replacement {
             _ if ctx.from.is_some() => {}
-            // The replacement waits on the condition, not on the card: a
-            // burned card still waits (LSJ 20080805).
+            // Delayed replacement waits even if card burns (LSJ 20080805).
             Some(u) => match (u.release(), in_play) {
                 (Some(at), _) => {
                     if let Some(id) = in_play {
@@ -396,12 +357,9 @@ impl Engine {
                         seat.push_retake(at, ctx.card, *ctx.copy, r, ctx.actor);
                     }
                 }
-                // "As long as this card is in play".
                 (None, Some(id)) => self.state.seats[s.index()].held_in_play.push(id),
                 (None, None) => self.replace(s, 1, None),
             },
-            // Nedal: "combat cards Nedal plays are not replaced until your
-            // next unlock phase", the longest delay.
             None if ctx.actor.is_some_and(|m| {
                 LIBRARY[ctx.card as usize].types.contains(&CardType::Combat)
                     && self.state.printed_mod(
@@ -428,8 +386,7 @@ impl Engine {
             None if self.holds_unlocked(s) => {
                 self.state.seats[s.index()].held[Release::WhileUnlocked] += 1
             }
-            // Blood Weakens: a minion's card played using a Discipline
-            // during an action waits for its end, or for the hand to empty.
+            // Discipline card during action waits for action end/empty hand.
             None if self.action.is_some() && self.weakened_card(&ctx) => {
                 self.hold_weakened(s, in_play)
             }
@@ -453,8 +410,7 @@ impl Engine {
             self.offer_extra_draws(s, extra, held_before, taken);
         }
         self.others_master_draws(&ctx);
-        // A forced attempt's library toll, once the card is replaced (ANK
-        // 20260317).
+        // Forced attempt's library toll runs after replacement (ANK 20260317).
         let tolls = self
             .action
             .as_mut()
@@ -463,9 +419,7 @@ impl Engine {
         for (seat, n) in tolls {
             self.burn_library_top(seat, n);
         }
-        // Black Market Cache's search, chosen as it resolves after its
-        // replacement is drawn (rules-qa 12.4): queued behind that draw's
-        // choices, if any.
+        // Search queues behind replacement draw choices (rules-qa 12.4).
         if let (Some((left, filter, from)), Some(card)) = (search, in_play) {
             self.interrupts.push(Interrupt::StoreSearch {
                 seat: s,
@@ -475,10 +429,7 @@ impl Engine {
                 from,
             });
         }
-        // Its effects may have ousted the player already (Piper's ally,
-        // paid down to 0 as it resolves): on their turn, the turn passes,
-        // unless the oust passed it (`oust_and_pass`; a pool burn's batch
-        // oust does not: Cyscek's Gehenna toll).
+        // Effect-ousted active seat passes turn unless batch oust already did.
         let ousted_by_effects = self.state.seats[s.index()].ousted;
         if ousted_by_effects && own_turn {
             if self.state.active == s && self.state.living() > 1 {
@@ -491,8 +442,7 @@ impl Engine {
                     self.ousted_during_play = true;
                 }
             } else {
-                // An out-of-turn play paid down to 0 (Archon Investigation
-                // at 3 pool): ousted, the turn goes on without them.
+                // Out-of-turn oust removes seat without passing the turn.
                 if !ousted_by_effects {
                     self.oust(s);
                 }
@@ -506,17 +456,14 @@ impl Engine {
                         a.order.retain(|&o| o != s);
                         a.window.remove(s);
                     }
-                    // A combatant's: the combat ends at once, the play's
-                    // flow with it (rules-qa 45.4: Pack Alpha's employ).
+                    // Combatant oust ends combat immediately (rules-qa 45.4).
                     if self.combat.is_some() && self.combat_ousts() {
                         self.ousted_during_play = true;
                     }
                 }
             }
         } else if self.state.seats[self.state.active.index()].ousted {
-            // A rider fired by the play's effects (Archon Investigation's
-            // burn under Tension in the Ranks) ousted the active Methuselah:
-            // the turn passes with the action.
+            // Rider ousting active seat passes turn with the action.
             if self.state.living() > 1 {
                 self.next_turn();
             }
@@ -525,11 +472,9 @@ impl Engine {
         false
     }
 
-    /// A library card enters play (the single entry point: contests are
-    /// checked by the caller once the card's entry effects resolved).
+    /// Enter play before caller checks unique contests.
     pub(crate) fn enter_play(&mut self, mut card: CardInPlay) -> CardId {
-        // Another's card in hand (Agaitas's draw) is still theirs in play,
-        // at once: an oust before `settle_foreign_cards` reads the owner.
+        // Foreign card in hand keeps its owner immediately on entry.
         let copy = *card.copy;
         if let Some(&(_, o)) = self
             .state
@@ -549,8 +494,6 @@ impl Engine {
         CardId(self.state.cards.len() as u32 - 1)
     }
 
-    /// Any vampire's printed rider on an ally or retainer of a label
-    /// entering play, in torpor too (Paolo Sardenzo).
     fn ally_or_retainer_entered(&mut self, card: u16) {
         for &l in LIBRARY[card as usize].labels {
             let hook = Hook::AllyOrRetainerEntersPlay(l);
@@ -578,9 +521,6 @@ impl Engine {
         }
     }
 
-    /// Basir: a master Discipline card its player put on him in their
-    /// master phase (a master phase action spent), its layers in place
-    /// first: "gains 1 blood after", within the capacity it gave.
     fn master_discipline_on_host(&mut self, ctx: &PlayCtx, in_play: Option<CardId>) {
         let s = ctx.seat;
         let lib = &LIBRARY[ctx.card as usize];
@@ -604,11 +544,8 @@ impl Engine {
         }
     }
 
-    /// "Put this card on … / in play" as the card resolves: the card itself
-    /// enters play (rules-qa 47.1; from the ash heap: `place_held`,
-    /// rules-qa 21.1); with `one_per_vampire`, not a second of its name on
-    /// its host (a legal no-op, rules-qa 17.4); a title card gives its
-    /// title, a unique one's once its contest is over (rules-qa 19.1).
+    /// Place card in play now (rules-qa 47.1; deferred ash uses `place_held`,
+    /// rules-qa 21.1); unique title waits for contest (rules-qa 17.4, 19.1).
     pub(crate) fn place_now(
         &mut self,
         card: CardInPlay,
@@ -637,7 +574,6 @@ impl Engine {
                 }
             }
         }
-        // Joseph DiGiaccomo: any vampire's, in torpor too.
         if cards::CardFilter::MasterLocation.matches(c) {
             for i in 0..self.state.minions.len() {
                 let m = MinionId(i as u32);
@@ -663,8 +599,6 @@ impl Engine {
         Some(id)
     }
 
-    /// The capacity points actor `a` needs for vampire `q` to be younger
-    /// (Blessed Audience [MEL]); none for an ally.
     pub(super) fn capacity_boost_for(&self, seat: SeatId, a: MinionId, q: MinionId) -> u8 {
         let st = &self.state;
         if !st.minions[q.index()].is_vampire() || st.younger_by(q, a, seat) {
@@ -676,8 +610,6 @@ impl Engine {
         (other + 1).saturating_sub(own)
     }
 
-    /// The card `Terms::AnyAshPick` named, out of its ash heap and the
-    /// game: the card, and whether a crypt card.
     fn take_ash_pick(&mut self, ctx: &PlayCtx) -> Option<(u16, bool)> {
         let (from, card) = ctx.ash?;
         let heap = &mut self.state.seats[from.index()];
@@ -693,14 +625,8 @@ impl Engine {
         Some((card, ctx.ash_crypt))
     }
 
-    /// Kiss of Lachesis [TEM]: the equipment named as played, still in its
-    /// ash heap, onto the actor at its inferior version, requirements
-    /// ignored and X 0 (LSJ 20100204); from another's heap free and still
-    /// that Methuselah's (Filchware's Pawn Shop's reading); from its
-    /// player's own, the play returned to pay half its printed cost rounded
-    /// down, its reductions on the half (rules-qa 36.5, 41.13), unpayable
-    /// even so leaving it there (38.5's reading); no equip action, so a
-    /// card played once a game comes back (LSJ 20060209).
+    /// Ash equipment onto actor at inferior ignoring requirements and X=0
+    /// (LSJ 20060209, LSJ 20100204; rules-qa 36.5, 38.5, 41.13: half cost).
     pub(crate) fn ash_equipment_to_actor(&mut self, ctx: &PlayCtx) -> Option<PlayCtx> {
         let (Some((from, card)), Some(m)) = (ctx.ash, ctx.actor) else {
             unreachable!("an ash heap equipment named at play");
@@ -737,8 +663,7 @@ impl Engine {
         None
     }
 
-    /// The uncontrolled vampire `Terms::OwnUncontrolled` picked, still in
-    /// the region and still meeting the filter against the target (D1).
+    /// Uncontrolled pick still in region and matching filter (D1).
     fn picked_uncontrolled(&self, ctx: &PlayCtx) -> Option<usize> {
         let (_, card) = ctx.commanded[0]?;
         let Some(Terms::OwnUncontrolled(filter)) =
@@ -759,9 +684,6 @@ impl Engine {
             .find(|&i| region[i].card == card)
     }
 
-    /// One effect of a card resolving (a play, or an action card on
-    /// success): its own (`Family::Play`: entering play, blood moves,
-    /// layers), the others passed to their family's interpreter.
     pub(crate) fn apply_card_effect(
         &mut self,
         effect: Effect,
@@ -769,13 +691,11 @@ impl Engine {
         in_play: &mut Option<CardId>,
     ) {
         let s = ctx.seat;
-        // Resilient Mind: no effect of this card on its vampire.
         if self.state.spares(*ctx.copy, ctx.target, effect) {
             return;
         }
         match effect {
-            // The hunt's blood back to the bank; a later copy on the same
-            // hunt takes nothing more (TOM 19950921).
+            // Taken once per hunt (TOM 19950921).
             Effect::TargetLosesHuntBlood => {
                 let n = self
                     .action
@@ -792,7 +712,7 @@ impl Engine {
                 }
             }
             Effect::NextActionFromAsh => {
-                // Charming Lobby, the action's card, not the one it named.
+                // Action's own card, not any card it named.
                 let card = self
                     .action
                     .as_ref()
@@ -814,7 +734,7 @@ impl Engine {
                     .count() as u8;
                 self.state.gain_blood(m, x + 1);
             }
-            // Ties all count; locked ones are ready, torpid ones not (D28).
+            // Ties all gain; torpid do not count (D28).
             Effect::OldestReadyOfClanControllersGainPool { clan, pool } => {
                 let st = &self.state;
                 let clanned: Vec<MinionId> = (0..st.minions.len())
@@ -870,8 +790,7 @@ impl Engine {
                     }
                 }
             }
-            // Tribute to the Master: each ready vampire's, none needed
-            // (ANK 20210717).
+            // Each ready vampire pays if able; none needed (ANK 20210717).
             Effect::OwnReadyOfClanBloodToUncontrolledTarget(clan) => {
                 let Target::Uncontrolled(i) = ctx.target else {
                     unreachable!("blood to the uncontrolled region without a slot");
@@ -898,8 +817,8 @@ impl Engine {
                     cb.sides[i].round_strike_once = true;
                 }
             }
-            // Betrayer: the vampire named as it is played (RTR 19980928),
-            // one even if several qualify (LSJ 19990419).
+            // Named as played (RTR 19980928); picks one if several qualify
+            // (LSJ 19990419).
             Effect::ChooseInPlayCopyOfTarget => {
                 let Target::Uncontrolled(i) = ctx.target else {
                     unreachable!("a copy chosen without a slot");
@@ -933,7 +852,6 @@ impl Engine {
                     self.state.gain_pool(s, 1);
                 }
             }
-            // Major Boon: in play now, remembering the bled Methuselah.
             Effect::TakeBleedForTarget => {
                 if let (Some(a), Some(id)) = (self.action.as_mut(), *in_play) {
                     if let Some(t) = a.bleed_target {
@@ -942,9 +860,8 @@ impl Engine {
                     }
                 }
             }
-            // Sudario Refraction: the named cards on top, drawn into a hand
-            // not full (LSJ 20080612-2), then 3 discarded at random and
-            // replaced.
+            // Named cards on top, drawn if hand not full (LSJ 20080612-2),
+            // then 3 discarded at random.
             Effect::SudarioRefraction => {
                 for card in ctx.ash_names.into_iter().flatten() {
                     let seat = &mut self.state.seats[s.index()];
@@ -1007,7 +924,6 @@ impl Engine {
                     });
                 }
             }
-            // Trochomancy: from the ash heap of the Methuselah bled.
             Effect::RemoveBleedTargetAshCards(n) => {
                 let st = &self.state;
                 if let Some(t) = self.action.as_ref().and_then(|a| a.directed_seat(st)) {
@@ -1019,8 +935,7 @@ impl Engine {
                     });
                 }
             }
-            // Legacy: unlocked, then the search (an action effect: the
-            // action's own rule not barring an "unlock this vampire").
+            // Unlocked by action rule after action, not barred as "unlock".
             Effect::LockTargetMergeFromCrypt => {
                 let m = ctx.target.minion();
                 if self.state.minions[m.index()].present() {
@@ -1066,8 +981,6 @@ impl Engine {
                     }
                 }
             }
-            // Liquidation: "burn 7 cards from the top of your library to
-            // gain 3 pool".
             Effect::BurnLibraryTop(n) => self.burn_library_top(s, n),
             Effect::BloodToEachUncontrolledOfSect(sect, n) => {
                 for i in 0..self.state.seats[s.index()].uncontrolled.len() {
@@ -1077,8 +990,7 @@ impl Engine {
                 }
             }
             Effect::FuryEnters => {
-                // A token whose card has left play is taken again (no leak
-                // over a long game).
+                // Reuse spent Fury token slots.
                 let spent = (0..self.state.minions.len()).find(|&i| {
                     matches!(self.state.minions[i].kind, crate::state::MinionKind::Fury { id, .. }
                         if !self.state.cards[id.index()].present())
@@ -1103,8 +1015,7 @@ impl Engine {
                     });
                 }
             }
-            // Call the Great Beast: X counters, X the Baali's capacity — 11
-            // or more, it rises at once (ANK 20180723).
+            // Rises at 11+ counters immediately (ANK 20180723).
             Effect::CountersFromTargetCapacity => {
                 if let (Some(id), Target::Minion(t)) = (*in_play, ctx.target) {
                     self.state.cards[id.index()].counters = self.state.capacity_of(t).unwrap_or(0);
@@ -1128,8 +1039,6 @@ impl Engine {
                     self.great_beast_at_eleven(id);
                 }
             }
-            // Condemnation: Mute: the other condemnation cards on its
-            // minion.
             Effect::BurnOthersLabeledOnTarget(label) => {
                 if let Target::Minion(t) = ctx.target {
                     let others: Vec<CardId> = (0..self.state.cards.len())
@@ -1164,12 +1073,11 @@ impl Engine {
                     }
                 }
             }
-            // Vampiric Disease: one counter at most.
             Effect::DiseaseTarget => {
                 let t = ctx.target.minion();
                 self.state.minions[t.index()].disease = true;
             }
-            // Chosen as the card was played (rules-qa 28.5).
+            // Chosen as card was played (rules-qa 28.5).
             Effect::ChooseSecondOfClan(_) => {
                 if let Some(id) = *in_play {
                     let chosen = &mut self.state.cards[id.index()].chosen;
@@ -1197,9 +1105,8 @@ impl Engine {
                     self.state.cards[id.index()].chosen = vec![t];
                 }
             }
-            // Not one meeting its requirement once or as if (Vidal
-            // Jarbeaux, Mata Hari): chosen by the card in play, not as it is
-            // played (LSJ 20070708, LSJ 20071109).
+            // Not one using once-per-game or as-if; chosen in play
+            // (LSJ 20070708, LSJ 20071109).
             Effect::ChooseActor => {
                 if let (Some(id), Some(m)) = (*in_play, ctx.actor) {
                     if !self.state.minions[m.index()]
@@ -1226,7 +1133,6 @@ impl Engine {
                 if_younger,
                 shuffle,
             } => {
-                // Younger than the acting vampire, read now (Mesu Bedshet).
                 let than = ctx.actor.and_then(|m| self.state.capacity_of(m));
                 self.reveal_top(s, true);
                 let seat = &mut self.state.seats[s.index()];
@@ -1251,8 +1157,7 @@ impl Engine {
                     }
                 }
             }
-            // The card put in play is the vampire (its `body`), ready and
-            // unlocked with no blood, as the ally's card is its ally.
+            // Card itself is the vampire's `body`, unlike an ally.
             Effect::TrainInUncontrolled { counters, .. } => {
                 *in_play = Some(self.enter_play(CardInPlay {
                     in_play: false,
@@ -1275,10 +1180,7 @@ impl Engine {
                     });
                 }
             }
-            // Mozambique Allure: the crypt draw ends in the uncontrolled
-            // region; the new sect replaces the old, its title none
-            // (required untitled). Vidal meeting Laibon is Laibon for it
-            // (116.128).
+            // Once-per-game Laibon satisfies the check (rules-qa 116.128).
             Effect::LaibonOrCryptDraw(clans) => {
                 let m = ctx.actor.expect("actor");
                 let laibon = &[crate::crypt::Sect::Laibon];
@@ -1327,7 +1229,6 @@ impl Engine {
                     .or_else(|| ctx.actor.and_then(|a| self.state.sect_of(a)))
                     .expect("a sire with a sect");
                 let id = in_play.expect("the card put in play");
-                // A clanless acting vampire (the Great Beast): clanless.
                 let sire_clan = ctx.actor.and_then(|a| self.state.minions[a.index()].clan());
                 let clan = match printed_clan {
                     cards::BornClan::Sire => sire_clan,
@@ -1338,8 +1239,6 @@ impl Engine {
                 let v = &mut self.state.minions[m.index()];
                 v.slave_of = sire_clan.filter(|_| slave);
                 v.must_hunt = must_hunt;
-                // "Cannot perform actions this turn" (Third Tradition:
-                // Progeny), as a recruited ally.
                 v.recruited = idle;
                 let meets = |reqs: &[Requirement]| {
                     reqs.iter().all(|&r| {
@@ -1369,9 +1268,7 @@ impl Engine {
                     }
                 }
             }
-            // Frenzy: the chosen vampire this round, unless frenzy cards do
-            // not affect it (Tranquility Shield); the round's press either
-            // way.
+            // Round press still applies even if target is frenzy-immune.
             Effect::FrenzyRound => {
                 let t = ctx.target.minion();
                 let cb = self.combat.as_mut().expect("combat context");
@@ -1387,8 +1284,7 @@ impl Engine {
                     }
                 }
             }
-            // Played after this round's normal pair: its strike this round
-            // too.
+            // Grants an additional strike this round if played after pair.
             Effect::FrenzyStrikesEachRound { press_burn } => {
                 let t = ctx.target.minion();
                 let cb = self.combat.as_mut().expect("combat context");
@@ -1405,7 +1301,7 @@ impl Engine {
                     }
                 }
             }
-            // The latest override applies (a red reading, rules-qa Batch 124).
+            // Latest override wins (red reading, rules-qa Batch 124).
             Effect::TargetClanAndSect { clan, sect } => {
                 if let (Some(id), Target::Minion(t)) = (*in_play, ctx.target) {
                     self.state.minions[t.index()].deranged = Some((clan, sect, id));
@@ -1433,7 +1329,6 @@ impl Engine {
                     self.entered_play_riders(m);
                 }
             }
-            // Reliquary: Shango Remains, however it enters.
             Effect::EntryRemoveClanVampireOrBurn {
                 clan,
                 uncontrolled_pool,
@@ -1492,7 +1387,7 @@ impl Engine {
                     }
                 }
             }
-            // The entry and the capacity read as it resolves.
+            // Entry and capacity read at resolution.
             Effect::FetchHeldOntoTarget(held) => {
                 if let Target::Minion(t) = ctx.target {
                     let st = &self.state;
@@ -1532,8 +1427,6 @@ impl Engine {
                     self.end_combat_now();
                 }
             }
-            // Three copies controlled: every copy in play removed from the
-            // game (to their owners'), 3 pool, then the picks.
             Effect::BoonAuction => {
                 let (Target::Seat(t), Some(id)) = (ctx.target, *in_play) else {
                     unreachable!("a Boon without its Methuselah");
@@ -1571,9 +1464,6 @@ impl Engine {
                     });
                 }
             }
-            // The master card in play as its ally (Jake Washington): the
-            // card and the minion linked, as a recruited ally's; a unique
-            // one another Methuselah has is contested.
             Effect::BecomesAllyIfTargetBurned(body) => {
                 let gone = match ctx.target {
                     Target::Minion(t) => !self.state.minions[t.index()].in_play,
@@ -1584,8 +1474,7 @@ impl Engine {
                     self.apply_card_effect(Effect::BecomesAlly(body), ctx, in_play);
                 }
             }
-            // Consume the Dead: removed instead of burned, nothing keyed to
-            // a burn firing; a card's printed cost (none, X = 0).
+            // Removed instead of burned (burn triggers skipped).
             Effect::RemoveBurningFromGame {
                 vampire_blood,
                 cost_plus,
@@ -1623,10 +1512,7 @@ impl Engine {
                     }
                 }
             }
-            // Conscripted Statue [VIS]: the card in play as its ally, fighting
-            // the blocker in the acting minion's stead.
-            // The acting minion's other plays of this action, in the ash
-            // heap now, moved onto the card; the action card as it ends.
+            // Moves other action plays from ash onto card; action card on end.
             Effect::HandOffAction => {
                 let card = in_play.expect("a card that entered play");
                 let Target::Minion(chosen) = ctx.target else {
@@ -1704,18 +1590,12 @@ impl Engine {
                 *in_play = Some(id);
                 self.enter_card_contest(m);
             }
-            // "Put this card on this vampire" as the combat card resolves
-            // (Wall of Filth): the card itself enters play, not the ash heap
-            // — one of its name a vampire: the play masked by the mode's
-            // own requirement (rules-qa 99.1), a second come by another
-            // route to the ash heap;
-            // `LastingOnActor`: its effect alone, the card to the ash heap
-            // (rules-qa 68.12).
+            // `PutOnActorNow`: physical card, one per name (rules-qa 99.1);
+            // `LastingOnActor`: effect-only stand-in (rules-qa 68.12).
             Effect::PutOnActorNow | Effect::PutOnActorNowStacking | Effect::LastingOnActor => {
                 let actor = ctx.actor.expect("a combatant");
                 let effect_only = effect == Effect::LastingOnActor;
-                // A lasting grant is one ability, however often granted
-                // (The Oath's Ⓓ action).
+                // Lasting ability grant is one per name.
                 let once = effect == Effect::PutOnActorNow
                     || effect_only
                         && cards::lookup(ctx.card).is_some_and(|d| !d.abilities.is_empty());
@@ -1740,21 +1620,18 @@ impl Engine {
                     .flatten();
                 if let Some(id) = placed {
                     *in_play = Some(id);
-                    // Inner Essence: for this combat only.
                     let ends = cards::burns_at_combat_end(ctx.card, ctx.mode);
                     if let (true, Some(c)) = (ends, self.combat.as_mut()) {
                         c.burn_at_end.push(id);
                     }
-                    // Into Thin Air: for this action only.
                     let ends = cards::burns_at_action_end(ctx.card, ctx.mode);
                     if let (true, Some(a)) = (ends, self.action.as_mut()) {
                         a.burn_at_end.push(id);
                     }
                 }
             }
-            // Cleave: the weapon chosen, or this card put on as one; +1
-            // damage and burned as the action ends, Living Wood Staff
-            // spared; not if out of play by then (LSJ 20100211-2).
+            // +1 weapon damage; burned at action end if still in play
+            // (LSJ 20100211-2), unless spared.
             Effect::CleaveWeapon => {
                 let w = in_play.or(match ctx.target {
                     Target::Card(w) => Some(w),
@@ -1772,7 +1649,6 @@ impl Engine {
                     }
                 }
             }
-            // Trap, Conquer the Beast: in play for the combat, 3 counters.
             Effect::TrapPresses | Effect::BeastPresses { .. } => {
                 let actor = ctx.actor.expect("a combatant");
                 let id = self.enter_play(CardInPlay {
@@ -1792,9 +1668,7 @@ impl Engine {
                 c.traps.push((id, owner));
                 *in_play = Some(id);
             }
-            // Morbidity, Vitae Block: "put this card in play" with up to n
-            // of the opposing vampire's blood, as much as it has (rules-qa
-            // 55.2): until the combat ends, or the vampire recorded.
+            // Takes up to n of opposing vampire's blood (rules-qa 55.2).
             Effect::OpposingBloodOntoCard {
                 n,
                 back_after_combat,
@@ -1825,8 +1699,7 @@ impl Engine {
                 }
                 *in_play = Some(id);
             }
-            // Command [DOM]: the card itself on the ally attempting to block,
-            // before its attempt fails.
+            // Placed on attempting minion before attempt fails.
             Effect::PutOnAttemptingNow => {
                 let attempting = self.action.as_ref().and_then(|a| match a.state {
                     crate::actions::ActionState::Attempt(m) => Some(m),
@@ -1843,13 +1716,7 @@ impl Engine {
                     );
                 }
             }
-            // Disarm: on the opposing vampire as it resolves, the card
-            // itself (rules-qa 47.1); "only one" and a burned opponent
-            // masked as it is played (`OpponentWithout`, `OpponentPresent`).
-            // "Put this card on the acting minion" (Shattered Mirror): the
-            // card itself (rules-qa 47.1), "only one" a legal no-op here
-            // where the card prints it (its mask); a second Vendetta or Fata
-            // Amria goes on too.
+            // Physical card (rules-qa 47.1); "only one" checks mask if printed.
             Effect::PutOnActingNow => {
                 let acting = self.action.as_ref().map(|a| a.acting);
                 let name = LIBRARY[ctx.card as usize].name;
@@ -1869,6 +1736,7 @@ impl Engine {
                     );
                 }
             }
+            // Physical card on opponent (rules-qa 47.1).
             Effect::PutOnOpponent => {
                 let actor = ctx.actor.expect("a combatant");
                 let c = self.combat.as_ref().expect("combat");
@@ -1932,10 +1800,8 @@ impl Engine {
                     );
                 }
             }
-            // Instead of its burn (`BurnWait`): not burned, nothing keyed
-            // to a burn fires (LSJ 20021010).
-            // Reform Body: its burn replaced by torpor, the vampire there
-            // already staying (LSJ 19970224).
+            // Replaced burn fires no burn triggers (LSJ 20021010); already
+            // torpid stays there (LSJ 19970224).
             Effect::TorporInsteadOfBurning => {
                 if let Some(crate::control::Burning::Minion(m)) = self.save_burning() {
                     if self.state.minions[m.index()].ready() {
@@ -1951,8 +1817,7 @@ impl Engine {
                     self.remove_from_game(m);
                 }
             }
-            // Crimson Fury [ani]: unsuccessful, as a replaced burn's (rules-qa
-            // 121.20); the diablerist's blood an effect, none burns nothing.
+            // Burn replaced (rules-qa 121.20); diablerist still burns blood.
             Effect::CancelDiablerie { diablerist_burns } => {
                 let diablerist = self.burning_diablerist();
                 if self.save_burning().is_some() {
@@ -1961,10 +1826,9 @@ impl Engine {
                     }
                 }
             }
-            // Crimson Fury [ANI]: the diablerist burned now; the diablerie
-            // goes on, its victim burned once (LSJ 20011008).
+            // Victim still burns once (LSJ 20011008).
             Effect::BurnDiablerist => {
-                // Asked of its controller like any burn (rules-qa 122.1).
+                // Controller chooses like any burn (rules-qa 122.1).
                 if let Some(d) = self
                     .burning_diablerist()
                     .filter(|d| self.state.minions[d.index()].present())
@@ -1972,7 +1836,6 @@ impl Engine {
                     self.burn_minion(d);
                 }
             }
-            // Soul Stealing: the burn its requirement found, the latest.
             Effect::GainHalfBurnedPreyVampireCapacity => {
                 let Some(m) = ctx.actor else { return };
                 let prey = self.state.prey(self.state.minions[m.index()].owner);
@@ -2014,7 +1877,7 @@ impl Engine {
                     self.replace(t, k, None);
                 }
             }
-            // Dismemberment of Osiris: any Methuselah's, the clan read now.
+            // Clan read at resolution.
             Effect::ReadyOfTargetClanBurnBlood(n) => {
                 if let Target::Minion(t) = ctx.target {
                     if let Some(clan) = self.state.minions[t.index()].clan() {
@@ -2143,7 +2006,7 @@ impl Engine {
                 else {
                     return;
                 };
-                // The title it had: claimed, read after its sect change.
+                // Claimed title read after sect change.
                 let city = match self.state.claimed_title(m) {
                     crate::crypt::Title::Prince(c)
                     | crate::crypt::Title::Archbishop(c)
@@ -2166,7 +2029,8 @@ impl Engine {
                         ModeLayers::FromEffects,
                         false,
                     );
-                    // Vlad Tepes: a city in play instead (PIB 20150306).
+                    // Made-up city picks an existing city in play (PIB
+                    // 20150306).
                     if let Some(c) = in_play.filter(|_| city == Some(cards::MADE_UP_CITY)) {
                         let purpose = crate::draws::MinionPurpose::SecessionCity(c);
                         if !self.minion_of_options(s, s, purpose).is_empty() {
@@ -2179,15 +2043,13 @@ impl Engine {
                     }
                 }
             }
-            // Memory's Fading Glimpse: the cards on it burn (SFC 19960919);
-            // merged, both cards, the advanced lowest (LSJ 20030422); a
-            // created vampire burned (LSJ 20041201-2).
+            // Cards on it burn (SFC 19960919); merged puts advanced lowest
+            // (LSJ 20030422); created vampire burns (LSJ 20041201-2).
             Effect::UncontrolledToCryptBottom { to_actor } => {
                 let (Some((region, _)), Some((i, card))) = (ctx.ash, ctx.commanded[0]) else {
                     return;
                 };
-                // The named card gone from the region (its prey ousted: the
-                // region emptied, rules-qa 124.42), no effect.
+                // Gone from region (e.g. prey ousted, rules-qa 124.42).
                 let held = self.state.seats[region.index()]
                     .uncontrolled
                     .get(i as usize)
@@ -2229,7 +2091,7 @@ impl Engine {
                 let rest = (slot.counters - to) as i32;
                 self.caused(own, |e| e.state.gain_pool(region, rest));
             }
-            // Brainwash: the card named, still on its slot (D1).
+            // Slot must still hold that card (D1).
             Effect::PutOnNamedSlot => {
                 if let (Some((region, _)), Some((i, card))) = (ctx.ash, ctx.commanded[0]) {
                     let held = self.state.seats[region.index()]
@@ -2272,10 +2134,8 @@ impl Engine {
                         .map_or(Default::default(), |a| a.directed_seats(&self.state)),
                     _ => Default::default(),
                 };
-                // "A vampire can have only one" is a requirement of these
-                // modes (`ActorWithout`, `TargetWithout`: Heart of the City,
-                // Secure Haven), masked as the card is played (rules-qa
-                // 99.1); put on after the play, `PutOnActorOnlyOne` (99.2).
+                // "Only one" masked on play or checked here (rules-qa 99.1,
+                // 99.2).
                 let on_slot = match (effect, ctx.target) {
                     (Effect::PutOnTarget, Target::Uncontrolled(i)) => Some((s, i)),
                     _ => None,
@@ -2293,9 +2153,7 @@ impl Engine {
                     effect == Effect::PutOnActorOnlyOne,
                 );
             }
-            // An action card's steal, on success: nothing if the target left
-            // play meanwhile (PIB 20121031: still successful, and paid).
-            // Through `take_control`: Sound of a Breaking Oath reads it.
+            // Target gone on success: no steal, still paid (PIB 20121031).
             Effect::StealTargetAlly => {
                 if let Target::Minion(m) = ctx.target {
                     if self.state.minions[m.index()].present() {
@@ -2303,16 +2161,12 @@ impl Engine {
                     }
                 }
             }
-            // Still in hand, still allowed and payable: equipped, not an
-            // action (LSJ 20080815).
+            // If still in hand and payable; not an action (LSJ 20080815).
             Effect::EquipNamed => {
                 let Some((card, mode)) = ctx.named else {
                     unreachable!("an equip without its named card");
                 };
                 let m = equip_bearer(ctx);
-                // The card's mode's terms, its ability's (Pier 13), or its
-                // vampire's ability's (Fatima al-Faqadi, White Lily: no
-                // library card).
                 let equip = |t: &Option<Terms>| matches!(t, Some(Terms::EquipFromHand { .. }));
                 let terms = match (ctx.card != u16::MAX).then(|| cards::lookup(ctx.card)) {
                     Some(d) => d.and_then(|d| {
@@ -2348,7 +2202,6 @@ impl Engine {
                         cards::pool_cost(&self.state, s, card, Target::Minion(m)),
                         cards::blood_cost(&self.state, card, 0),
                     );
-                    // Baldesar: 1 off, announced with the card.
                     if self.reducer_off(ctx, &mut pool, &mut blood) {
                         self.spend_reducer(ctx);
                     }
@@ -2361,14 +2214,10 @@ impl Engine {
                         copy: crate::copies::Untracked(copy),
                         ..PlayCtx::new(s, card, mode, Some(m), Target::Minion(m), 0)
                     };
-                    // Paid down to 0 pool: ousted by the caller
-                    // (`resolve_play`; `resolve_ability_now` for an ability).
                     let id = self.equip_from_hand(s, m, play);
                     self.ask_x_convictions(s, m, id);
-                    // Equipped by an equip action (Anonymous Freight): its
-                    // own terms hold, of that action (Baseball Bat).
-                    // (An ability's index is no mode: Pier 13's equip mode
-                    // is not the one equipping here.)
+                    // Action equips apply equipment's own terms (ability
+                    // indices differ from mode indices).
                     let as_action = cards::lookup(ctx.card).is_some_and(|d| {
                         d.modes.get(ctx.mode as usize).is_some_and(|md| {
                             md.effects.contains(&Effect::EquipNamed)
@@ -2382,8 +2231,8 @@ impl Engine {
                     if as_action {
                         self.state.equipped_named = Some((card, mode));
                     } else {
-                        // An equip from hand outside an action: Synner-G's
-                        // and Vulture's (PIB 20150105-2), till the phase ends.
+                        // Off-action equip tracked until phase ends
+                        // (PIB 20150105-2).
                         self.state.equipped_off_action.0.push((m, card));
                     }
                     if terms.is_some_and(|d| d.delayed_replacement == Some(Until::EndOfAction)) {
@@ -2393,9 +2242,8 @@ impl Engine {
                     }
                 }
             }
-            // Blood of the Cobra [QUI]: named strike played by Cobra, not in
-            // the normal way (no as-played cancel window; owner, rules-qa
-            // 131.5).
+            // Named strike resolves without as-played cancel window
+            // (rules-qa 131.5).
             Effect::PlayStrikeFromHandAsRanged(d) => {
                 let Some((card, mode)) = ctx.named else {
                     unreachable!("a ranged strike without its named card");
@@ -2440,8 +2288,7 @@ impl Engine {
                     self.combat.as_mut().unwrap().sides[side].chosen = true;
                 }
             }
-            // Summon Spirit Beast: put in play, not employed (LSJ 20100204):
-            // no requirement, the inferior version.
+            // Placed directly at inferior ignoring requirements (LSJ 20100204).
             Effect::AshRetainersOnActor { next_own_phase } => {
                 let Some(m) = ctx
                     .actor
@@ -2449,8 +2296,7 @@ impl Engine {
                 else {
                     return;
                 };
-                // "This minion phase", or "your next": past this one if it
-                // is the player's own.
+                // "Your next minion phase" skips current phase if active's own.
                 let ends = if next_own_phase && self.state.in_minion_phase && s == self.state.active
                 {
                     2
@@ -2482,15 +2328,11 @@ impl Engine {
                     });
                 }
             }
-            // The named retainer from hand, if still there and affordable:
-            // its cost paid, requirements as normal, not an action (Pack
-            // Alpha [ani]); a card played from hand is replaced.
+            // Named retainer from hand if still there/payable; not an action.
             Effect::EmployNamed => {
                 let (Some((card, mode)), Some(m)) = (ctx.named, ctx.actor) else {
                     unreachable!("an employ without its named card");
                 };
-                // The card's mode's terms, or its ability's (Nosferatu
-                // Bestial's unlock-phase employ).
                 let employ = |t: &Option<Terms>| {
                     matches!(
                         t,
@@ -2523,22 +2365,18 @@ impl Engine {
                     );
                     named_card_off(ctx, &mut pool, &mut blood);
                     let (pool, blood) = self.pay_named_discounts(ctx, pool, blood);
-                    // What the card costs this minion more, played by
-                    // another card too (Darlene Killian, rules-qa 113.13).
+                    // Card cost surcharges apply when played via another card
+                    // (rules-qa 113.13).
                     let blood = blood + self.card_surcharge(m, card, mode, 0);
                     self.hire_paid(s, m, (card, mode), pool, blood);
                     self.replace(s, 1, None);
-                    // Paid down to 0 on one's own turn (Piper): ousted, the
-                    // turn passed with it; out of turn, the caller ousts
-                    // them and the turn goes on (`resolve_play`;
-                    // `resolve_ability_now` for an ability).
+                    // Own-turn oust passes turn; out-of-turn handled by caller.
                     if pool > 0 && self.state.seats[s.index()].pool == 0 && s == self.state.active {
                         self.oust_and_pass(s);
                     }
                 }
             }
-            // A steal (Reformation) or a move (Clockwerx): no requirement
-            // checked (spec §3.7.3.2).
+            // Steal or move checks no requirements (spec §3.7.3.2).
             Effect::StealTargetCard | Effect::TargetCardToActor => {
                 if let Target::Card(c) = ctx.target {
                     let acting = ctx.actor.expect("the acting minion");
@@ -2556,8 +2394,6 @@ impl Engine {
                     }
                 }
             }
-            // Darkness Within: the card itself in play, the blood moving to
-            // it each round (`CombatCtx::drains`).
             Effect::DrainToCardEachRound => {
                 let actor = ctx.actor.expect("a combatant");
                 let id = self.enter_play(CardInPlay {
@@ -2586,8 +2422,8 @@ impl Engine {
                     }
                 }
             }
-            // Its own too: one on an ally of the player's must move (LSJ
-            // 20080803-2), one on a vampire of theirs may stay.
+            // Includes own; retainers/equipment on own allies must move
+            // (LSJ 20080803-2).
             Effect::TakeControlOfAllRequiring(d) => {
                 let filter = cards::CardFilter::Discipline(d);
                 let taken: Vec<CardId> = (0..self.state.cards.len())
@@ -2625,8 +2461,7 @@ impl Engine {
                     }
                 }
             }
-            // The source still holding that vampire (D1); none left on it,
-            // nothing.
+            // Source must still hold that vampire (D1).
             Effect::UncontrolledSourceBloodToTarget(n) => {
                 let (Target::Uncontrolled(i), Some((t, _)), Some((j, card))) =
                     (ctx.target, ctx.ash, ctx.commanded[0])
@@ -2702,14 +2537,13 @@ impl Engine {
                 self.state.minions[a.index()].capacity_less += 1;
                 let cap = self.state.capacity_of(a).unwrap_or(1);
                 let levels = cards::DISCIPLINE_KEYS.map(|k| self.state.discipline_level(a, k));
-                // The Great Beast's copy is clanless as it is.
                 let clan = self.state.minions[a.index()].clan();
                 let sect = self.state.sect_of(a).expect("a vampire");
                 let m = MinionId(self.state.minions.len() as u32);
                 self.state.minions.push(crate::state::Minion {
                     locked: true,
                     copy_of: Some((cap, levels)),
-                    // A copy's copy joins the original's set (LSJ 20050117).
+                    // Copy of a copy joins the original's set (LSJ 20050117).
                     dual_of: Some(self.state.minions[a.index()].dual_of.unwrap_or(a)),
                     ..crate::state::Minion::new(
                         s,
@@ -2745,12 +2579,10 @@ impl Engine {
                 let id = in_play.expect("counters on a card that entered play");
                 self.state.cards[id.index()].counters = n;
             }
-            // Slave Auction: the Methuselahs not ousted, as it resolves.
             Effect::EnterWithCountersPerMethuselah => {
                 let id = in_play.expect("counters on a card that entered play");
                 self.state.cards[id.index()].counters = self.state.living().min(255) as u8;
             }
-            // Sermon of Caine: its vampire still ready as it resolves.
             Effect::BloodMovesFromTarget => {
                 if let Target::Minion(f) = ctx.target {
                     if self.state.minions[f.index()].ready() {
@@ -2766,7 +2598,7 @@ impl Engine {
                     }
                 }
             }
-            // Secret Horde: 2X; none, it burns at once (LSJ 20070308).
+            // Burns at once if 0 counters (LSJ 20070308).
             Effect::EnterWithCountersPerX { per, plus } => {
                 let id = in_play.expect("counters on a card that entered play");
                 let n = per * ctx.x + plus;
@@ -2819,7 +2651,7 @@ impl Engine {
                     if let Some(id) = *in_play {
                         self.give_card_control(id, r);
                         match ctx.ash {
-                            // Named as the action was announced (D1).
+                            // Named at announcement (D1).
                             Some((from, card)) => self.store_from_ash(id, from, card),
                             None => self.interrupts.push(Interrupt::StoreFromAshOf {
                                 seat: s,
@@ -2938,8 +2770,7 @@ impl Engine {
                     payer: None,
                 });
             }
-            // Searched (Magic of the Smith), the hand as it resolves (LSJ
-            // 20091206).
+            // Searched from hand at resolution (LSJ 20091206).
             Effect::StoreOneFromHandPaid(of) => {
                 let card = in_play.expect("a card that entered play");
                 let payer = ctx.actor;
@@ -2962,10 +2793,7 @@ impl Engine {
                     self.state.seats[s.index()].earmarked.clear();
                 }
             }
-            // None to put there, it burns at once ("if it has no cards on
-            // it").
-            // Persistent Echo: chosen as it resolves, from the hand as
-            // announced (PIB 20150428); none left, it stays empty.
+            // Chosen at resolution from announced hand (PIB 20150428).
             Effect::StoreOneFromHand(of) => {
                 let card = in_play.expect("a card that entered play");
                 if !self.store_candidates(ctx.seat, of, true).is_empty() {
@@ -2985,8 +2813,8 @@ impl Engine {
             }
             Effect::StoreFromHandX(of) => {
                 let card = in_play.expect("a card that entered play");
-                // A master (Blessing of the Beast): the hand as it resolves,
-                // before its replacement (PIB 20150428).
+                // Non-action stores from hand before replacement (PIB
+                // 20150428).
                 let declares = cards::lookup(ctx.card).expect("definition").modes
                     [ctx.mode as usize]
                     .effects
@@ -3102,7 +2930,6 @@ impl Engine {
                     })
                     .count();
                 self.state.cards[id.index()].counters = n.min(u8::MAX as usize) as u8;
-                // "If this location has no counters, burn it."
                 if n == 0 {
                     self.burn_card_in_play(id);
                 }
@@ -3114,11 +2941,8 @@ impl Engine {
                 self.state.gain_pool(s, moved as i32);
             }
             Effect::Layer(modifier) => {
-                // A placement that left nothing in play holds no layer:
-                // Pressing Flesh's Reanimated Corpse, raised at X 0, is
-                // removed as it enters (LSJ 20071015). A trophy has no effect
-                // until moved to a vampire (rulebook "Trophy"): its layers
-                // come with the award.
+                // No layer if card did not enter (LSJ 20071015) or unattached
+                // trophy (rulebook "Trophy").
                 let Some(source) = *in_play else {
                     return;
                 };
@@ -3131,11 +2955,7 @@ impl Engine {
                     source,
                 });
             }
-            // Kaymakli Nightmares: each Methuselah's crypt cards in the
-            // uncontrolled region back to the crypt, their blood to the pool,
-            // the cards on them burned; a created vampire burned instead (LSJ
-            // 20041201-2), not counted; the crypt shuffled, as many drawn
-            // out.
+            // Created vampires burn instead of returning (LSJ 20041201-2).
             Effect::KaymakliNightmares => {
                 for t in self.state.clockwise_from(s) {
                     let n_slots = self.state.seats[t.index()].uncontrolled.len();
@@ -3170,8 +2990,6 @@ impl Engine {
                     }
                 }
             }
-            // The tops revealed, not moved; a crypt emptied since shows
-            // nothing.
             Effect::PetraResonance => {
                 let shown: Vec<(SeatId, u8)> = self
                     .state
@@ -3230,8 +3048,7 @@ impl Engine {
                     may: None,
                 });
             }
-            // Little Mountain Cemetery: "younger" read against the actor's
-            // capacity in play, the slot's printed one (rules-qa 60.18).
+            // "Younger" compares actor live vs slot printed (rules-qa 60.18).
             Effect::BloodToOwnUncontrolled { filter, n } => {
                 let picks = cards::uncontrolled_picks(
                     &self.state,
@@ -3278,7 +3095,7 @@ impl Engine {
                     self.state.gain_blood(m, n);
                 }
             }
-            // All at once, then replaced unseen (Revelations' LSJ 20100119).
+            // All discarded at once, then replaced unseen (LSJ 20100119).
             Effect::TargetDiscardsAllOf {
                 filter,
                 blood_each,
@@ -3294,8 +3111,7 @@ impl Engine {
                 for (c, copy) in gone {
                     seat.to_ash(c, copy);
                 }
-                // Sleight of Hand [CHI]: one of them onto its vampire, the
-                // pick at resolution (a revealed result, D1).
+                // Picked at resolution from revealed discards (D1).
                 if let (Some(of), Some(minion)) = (put_on_actor, ctx.actor) {
                     if k > 0 {
                         self.interrupts.push(Interrupt::MayPutDiscardedOnActor {
@@ -3315,10 +3131,8 @@ impl Engine {
                     }
                 }
             }
-            // Each still a legal target; one is enough for the action
-            // (Lord of Serenity's ANK 20210124).
-            // Shadow of Taint: the destination chosen as played, re-checked
-            // (D1); the card keeps its controller, mode and counters.
+            // Re-check legality/destination (ANK 20210124; D1); one legal
+            // target suffices, keeping controller, mode, and counters.
             Effect::TargetCardToChosen(h) => {
                 if let (Target::Card(c), Some(m)) = (ctx.target, ctx.chosen) {
                     if self.card_destination_ok(ctx.seat, c, h, m) {
@@ -3384,7 +3198,6 @@ impl Engine {
                     }
                 }
             }
-            // After the card itself is placed (its id the link).
             Effect::SearchEquipOntoTarget(filter) => {
                 if let (Target::Minion(m), Some(id)) = (ctx.target, *in_play) {
                     if self.state.minions[m.index()].present() {
@@ -3397,7 +3210,6 @@ impl Engine {
                     }
                 }
             }
-            // Off Kilter: the Edge gotten anew (its riders fire), or traded.
             Effect::GainEdgeOrBurnItForPool(n) => {
                 if self.state.seats[s.index()].has_edge {
                     self.interrupts.push(Interrupt::MayBurnEdgeForPool {
@@ -3409,8 +3221,8 @@ impl Engine {
                     self.gain_edge(s);
                 }
             }
-            // Each target still in torpor rescued, no blood paid (ANK
-            // 20181017); one gone, the other still is (D1).
+            // Each still in torpor is rescued without paying blood
+            // (ANK 20181017; D1).
             Effect::TargetsLeaveTorpor => {
                 for t in [
                     match ctx.target {
@@ -3444,8 +3256,7 @@ impl Engine {
                     }
                 }
             }
-            // Its copy checked as the action succeeded (`succeed`).
-            // "If possible": no copy, nothing (Precision).
+            // Named copy checked in `succeed`; no-op if none.
             Effect::TargetDiscardsNamed { then } => {
                 let (Target::Seat(t), Some(named)) = (ctx.target, ctx.ash_names[0]) else {
                     return;
@@ -3499,8 +3310,6 @@ impl Engine {
                     }
                 }
             }
-            // Still in that ash heap, burned from play: under the actor's
-            // controller, its card its owner's, this card on it.
             Effect::RaiseAshAllyWithThis { extra } => {
                 let Some((from, card)) = ctx.ash else {
                     unreachable!("an ash ally named at play");
@@ -3563,7 +3372,6 @@ impl Engine {
                     }
                 }
             }
-            // What the sire has (Third Tradition: Progeny's "1 blood").
             Effect::ActingBloodToNew(n) => {
                 let to = in_play.and_then(|id| self.state.cards[id.index()].body);
                 if let (Some(from), Some(to)) = (ctx.actor, to) {
@@ -3577,11 +3385,9 @@ impl Engine {
                     self.state.gain_blood(to, n);
                 }
             }
-            // Gone from the ash heap, or moved out and back: nothing (RTR
-            // 19980928); a new minion, no NRA carried (LSJ 20010627). From
-            // any heap (Resurrection): "since your last turn" the player's
-            // (LSJ 20020429), the card its owner's still, controlled by the
-            // player.
+            // Missing or re-entered ash fails (RTR 19980928); enters as new
+            // minion, no NRA (LSJ 20010627). "Since last turn" is actor's
+            // (LSJ 20020429); keeps owner, controlled by actor.
             Effect::AshMinionCardToHand | Effect::AshMinionCardToPlay => {
                 let Some((from, card)) = ctx.ash else { return };
                 let since = self.state.seats[s.index()].previous_turn;
@@ -3595,7 +3401,6 @@ impl Engine {
                 else {
                     return;
                 };
-                // A retainer the actor cannot have stays (The Wildebeest).
                 if effect == Effect::AshMinionCardToPlay
                     && !LIBRARY[card as usize].types.contains(&CardType::Ally)
                     && ctx.actor.is_some_and(|a| {
@@ -3627,9 +3432,8 @@ impl Engine {
                     self.state.cards[id.index()].owner = from;
                 }
             }
-            // Any ash heap, not burned from play only; the vampire's owner
-            // kept (its ash heap's Methuselah); what the actor has left at
-            // resolution moves (LSJ 20100216).
+            // Any ash heap, keeps owner; actor moves whatever blood remains
+            // at resolution (LSJ 20100216).
             Effect::AshVampireToReadyWithActorBlood => {
                 let Some((from, card)) = ctx.ash else { return };
                 let heap = &self.state.seats[from.index()];
@@ -3654,8 +3458,6 @@ impl Engine {
                     self.state.gain_blood(m, n);
                 }
             }
-            // Gramle: none found, nothing moves; the library or crypt
-            // shuffled by the search.
             Effect::SearchNamedToHandOrUncontrolled => {
                 if let Some(c) = ctx.ash_names[0] {
                     self.interrupts.push(Interrupt::LibraryToHand {
@@ -3690,7 +3492,7 @@ impl Engine {
                         .collect();
                 }
             }
-            // Inquisition: each pick still qualifying (D13).
+            // Each pick still qualifying (D13).
             Effect::PicksLoseTitle => {
                 for p in self.standing_picks(ctx) {
                     self.lose_title(p);
@@ -3706,8 +3508,7 @@ impl Engine {
                     self.state.minions[p.index()].timed.push((l, until, s));
                 }
             }
-            // A pick no longer qualifying (no longer younger, gone) is
-            // spared (rules-digest D13).
+            // Picks no longer qualifying are spared (rules-digest D13).
             Effect::LockXPicks => {
                 let def = cards::lookup(ctx.card).expect("definition");
                 let Some(Terms::XMinionPicks {
@@ -3726,8 +3527,7 @@ impl Engine {
                 };
                 let actor = ctx.actor;
                 let mut exempt = one_exempt;
-                // The capacity points bought as announced (X less the picks'
-                // share), read against the capacities now (D13).
+                // Boost bought at play, checked against live capacities (D13).
                 let picks = ctx.picks.iter().flatten().count() as u8;
                 let gained = ctx.x.saturating_sub((picks + fewer).saturating_sub(extra));
                 for &p in ctx.picks.iter().flatten() {
@@ -3803,8 +3603,6 @@ impl Engine {
                     }
                 }
             }
-            // "Each other Methuselah can draw 2 cards. You draw 5": queued
-            // behind their choices (the printed order).
             Effect::DrawAfterOthers { n, may_top } => {
                 self.interrupts.push(Interrupt::DrawRise {
                     seat: s,
@@ -3812,8 +3610,6 @@ impl Engine {
                     may_top,
                 });
             }
-            // Third Tradition: Progeny: up to n of the acting vampire's
-            // blood to the new vampire, decided now (PIB 20150418).
             Effect::SearchRecruit => {
                 if let Some(minion) = ctx
                     .actor
@@ -3835,6 +3631,7 @@ impl Engine {
                     });
                 }
             }
+            // Amount moved is decided at resolution (PIB 20150418).
             Effect::ActingBloodToNewUpTo(n) => {
                 let to = in_play.and_then(|id| self.state.cards[id.index()].body);
                 if let (Some(from), Some(to)) = (ctx.actor, to) {
@@ -3872,8 +3669,7 @@ impl Engine {
                     self.remove_from_game(d);
                 }
             }
-            // Still there, burned from play (rules-qa default readings: chosen
-            // as played): a new minion, contesting as any entering vampire.
+            // Chosen as played (rules-qa default); enters as new minion.
             Effect::AshVampireToReady => {
                 let seat = &self.state.seats[s.index()];
                 let found = ctx.ash.and_then(|(_, card)| {
@@ -3885,8 +3681,7 @@ impl Engine {
                     self.ash_vampire_enters(s, k, 0);
                 }
             }
-            // Any vampire card of the heap, burned from play or not; what was
-            // on it before is gone (LSJ 20040726).
+            // Any ash vampire card; prior attachments are gone (LSJ 20040726).
             Effect::NamedAshVampireTo { ready_blood } => {
                 let seat = &self.state.seats[s.index()];
                 let found = ctx
@@ -3927,7 +3722,6 @@ impl Engine {
                 self.interrupts
                     .push(Interrupt::ResearchSearch { seat: s, left: n });
             }
-            // Redeem the Lost Soul: the vampire still in the ash heap.
             Effect::RedeemAshVampire => {
                 let seat = &mut self.state.seats[s.index()];
                 if let Some(i) = ctx
@@ -3940,9 +3734,6 @@ impl Engine {
                     self.state.gain_pool(s, (cap / 2) as i32);
                 }
             }
-            // "Steal 1 blood or life from a minion" (Tier of Souls): an ally
-            // left with no life is burned; blood the acting vampire cannot
-            // hold goes to the bank.
             Effect::StealBloodFromTarget(n) => {
                 let t = ctx.target.minion();
                 let taken = n.min(self.state.minions[t.index()].blood);
@@ -3990,8 +3781,7 @@ impl Engine {
             Effect::RemoveAshPick => {
                 self.take_ash_pick(ctx);
             }
-            // A hunt for the card's printed capacity or starting life, hunt
-            // bonuses included (Psychophagia's reading, rules-qa 59.1).
+            // Hunt for printed capacity/life; bonuses apply (rules-qa 59.1).
             Effect::EatAshPick => {
                 let (Some((card, crypt)), Some(acting)) = (self.take_ash_pick(ctx), ctx.actor)
                 else {
@@ -4017,9 +3807,8 @@ impl Engine {
                     self.burn_pool_batch(&loss);
                 }
             }
-            // A yield burns the copy (rulebook "Contested Cards"); alone, the
-            // player's copy turns face up at once, unlocked (Clio's Kiss
-            // [TEM]: its text).
+            // Yield burns rival (rulebook "Contested Cards"); alone unlocks
+            // now.
             Effect::TargetSeatYieldsContestedVampire => {
                 let (Target::Seat(t), Some(own)) = (ctx.target, ctx.chosen) else {
                     unreachable!("Clio's Kiss without its vampire");
@@ -4042,8 +3831,7 @@ impl Engine {
                     self.state.minions[own.index()].locked = false;
                 }
             }
-            // As much as the library holds (LSJ 20060620), then as many
-            // cards as asked, or the hand holds, to its top.
+            // Up to library size (LSJ 20060620), then return up to n from hand.
             Effect::DrawThenHandToTop(n) => {
                 for _ in 0..n {
                     let seat = &mut self.state.seats[s.index()];
@@ -4066,11 +3854,8 @@ impl Engine {
                 self.state.seats[s.index()].spared_at_influence =
                     crate::state::SparseOption(Some((name, self.state.turn)));
             }
-            // The ally named as the card was played, if still in that ash
-            // heap (else no effect); the acting vampire gains the blood (a
-            // hunt: successful, at capacity too, rules-qa 89.26), a hunt
-            // bonus more from the bank (The Hungry Coyote; owner,
-            // 2026-10-08: rules-qa 53.8).
+            // Named as played; as hunt gains capacity+bonuses (rules-qa 53.8,
+            // 89.26).
             Effect::EatAshAlly { blood, unlock } => {
                 let (Some((from, card)), Some(acting)) = (ctx.ash, ctx.actor) else {
                     unreachable!("an ash ally named at play");
@@ -4106,8 +3891,6 @@ impl Engine {
                     }
                 }
             }
-            // Putrescent Sustenance: the named ash heap ally out of the game,
-            // life to the zombie ally chosen.
             Effect::EatAshAllyToTarget(n) => {
                 let Some((from, card)) = ctx.ash else {
                     unreachable!("an ash ally named at play");
@@ -4124,7 +3907,6 @@ impl Engine {
                     }
                 }
             }
-            // "Gains enough blood to reach full capacity" (Giant's Blood).
             Effect::BloodToTargetFull => {
                 let t = ctx.target.minion();
                 if let Some(cap) = self.state.capacity_of(t) {
@@ -4132,9 +3914,6 @@ impl Engine {
                     self.state.set_blood(t, b);
                 }
             }
-            // "Move up to 3 blood from a ready vampire you control to a
-            // younger vampire of the same clan in your uncontrolled region"
-            // (Grooming the Protégé): X named at play, what the vampire has.
             Effect::MoveBloodXToUncontrolledTarget => {
                 let Target::Uncontrolled(i) = ctx.target else {
                     unreachable!("a move without an uncontrolled target");
@@ -4144,9 +3923,8 @@ impl Engine {
                 self.state.lose_blood(a, n);
                 self.state.add_uncontrolled_blood(s, i as usize, n);
             }
-            // Its control changes; one on a minion moves onto a minion of
-            // the player's, their choice, or is burned if none can hold it
-            // (RTR 19960112, rules-qa 88.9).
+            // Gehenna/conviction burn; small vampires torpored (RTR 19960112;
+            // rules-qa 88.9).
             Effect::FourthCycle(cap) => {
                 self.burn_in_play_where(|lib| {
                     lib.labels.contains(&Label::Gehenna)
@@ -4171,8 +3949,6 @@ impl Engine {
             Effect::BurnAllBoons => {
                 self.burn_in_play_where(|lib| lib.labels.contains(&Label::Boon));
             }
-            // The others first, clockwise, the player last; the last pick
-            // reveals.
             Effect::GameOfMalkav => {
                 let others: Vec<SeatId> = self
                     .state
@@ -4195,8 +3971,6 @@ impl Engine {
                     game: crate::draws::SecretGame::Numbers,
                 });
             }
-            // The other Methuselah chosen as played; ousted by then,
-            // nothing.
             Effect::RockPaperScissors(stakes) => {
                 if let Target::Seat(o) = ctx.target {
                     if !self.state.seats[o.index()].ousted {
@@ -4210,8 +3984,6 @@ impl Engine {
                     }
                 }
             }
-            // Each Methuselah, the player first, discards n of their choice,
-            // drawn back up once theirs are made.
             Effect::EachMethuselahDiscardsThenDrawsUp(n) => {
                 for o in self.state.clockwise_from(s) {
                     let left = (n as usize).min(self.state.seats[o.index()].hand.len()) as u8;
@@ -4227,8 +3999,7 @@ impl Engine {
                     }
                 }
             }
-            // Malkavian Time Auction: from the player's left, the player
-            // never bidding (LSJ 20030604).
+            // Leftward from prey; player never bids (LSJ 20030604).
             Effect::AuctionAmongOthers => {
                 let first = self.state.prey(s);
                 if first != s {
@@ -4242,7 +4013,7 @@ impl Engine {
                     });
                 }
             }
-            // The player opens the bidding (LSJ 19990104).
+            // Player opens the bidding (LSJ 19990104).
             Effect::AuctionControlOfTarget => {
                 if let Target::Minion(t) = ctx.target {
                     self.interrupts.push(Interrupt::Bid {
@@ -4253,8 +4024,6 @@ impl Engine {
                     });
                 }
             }
-            // The others' picks first, clockwise; then a guess for each, the
-            // last revealing all.
             Effect::GuessSecretNumbers(max) => {
                 let others: Vec<SeatId> = self
                     .state
@@ -4279,8 +4048,7 @@ impl Engine {
                     });
                 }
             }
-            // One's own location: no change of control (New Management;
-            // LSJ 20080803-2).
+            // Own location: no control change (LSJ 20080803-2).
             Effect::StealLocation => {
                 if let Target::Card(c) = ctx.target {
                     if self.state.cards[c.index()].present()
@@ -4310,7 +4078,6 @@ impl Engine {
                 };
                 self.state.gain_pool(s, n as i32);
             }
-            // Zoning Board: the location's controller as it moves.
             Effect::TargetCardToOwnersLibraryForCost => {
                 if let Target::Card(c) = ctx.target {
                     if self.state.cards[c.index()].present() {
@@ -4390,8 +4157,7 @@ impl Engine {
                     });
                 }
             }
-            // Read before the card burns (Rewilding: "burn a location and
-            // burn 2 pool from its controller").
+            // Read before target card burns.
             Effect::ActingControllerBurnsPool(n) => {
                 if let Some(a) = self.action.as_ref() {
                     let mut loss = vec![0; self.state.seats.len()];
@@ -4399,8 +4165,7 @@ impl Engine {
                     self.burn_pool_batch(&loss);
                 }
             }
-            // An ally its life, burned at none (rules-qa 73.5: Voice of
-            // Madness [DEM]).
+            // Ally burns life (burned if 0, rules-qa 73.5).
             Effect::ActingBurnsBlood(n) => {
                 if let Some(acting) = self.action.as_ref().map(|a| a.acting) {
                     if self.state.burn_blood_or_life(acting, n) {
@@ -4433,9 +4198,7 @@ impl Engine {
                         up_to: None,
                     });
             }
-            // Vaticination: every hand looked at, then one card discarded
-            // from among them, its owner replacing it unseen (PIB 20121031).
-            // Border Skirmish: each other Methuselah, at random, replaced.
+            // Replaced unseen (PIB 20121031).
             Effect::EachOtherDiscardsAtRandom(n) => {
                 for t in self.state.clockwise_from(s) {
                     if t == s {
@@ -4495,8 +4258,6 @@ impl Engine {
                     self.state.cards[id.index()].locked = true;
                 }
             }
-            // Rutor's Hand: the damage, or [THA] 3 blood instead if the
-            // vampire has them (its controller's choice).
             Effect::ActorTakesAggravated { damage, avoid_for } => {
                 let m = ctx.actor.expect("actor");
                 let v = &self.state.minions[m.index()];
@@ -4538,14 +4299,11 @@ impl Engine {
                     self.burn_card_in_play(id);
                 }
             }
-            // An action card's own conditional stealth, read live
-            // (`ActionCtx::stealth`): nothing to push.
+            // Read live in `ActionCtx::stealth`.
             Effect::If {
                 then: Effect::AddStealth(_),
                 ..
             } => {}
-            // A bonus whose condition is read live for the rest of the
-            // action.
             Effect::If { on, requires, then } => {
                 let a = self
                     .action
@@ -4559,7 +4317,6 @@ impl Engine {
                     Effect::BleedMod { n, limited } => {
                         (cards::Stat::Bleed, n as i8, a.acting, limited)
                     }
-                    // A conditional reduction (Nest of Eagles), never limited.
                     Effect::ReduceBleed(n) => (cards::Stat::Bleed, -(n as i8), a.acting, false),
                     Effect::AddIntercept(n) => {
                         let to = ctx
@@ -4583,12 +4340,10 @@ impl Engine {
                     limited,
                 });
             }
-            // A wake in an action card's as-played window, its action not
-            // declared yet (rules-qa 96.4).
+            // As-played wake before action declares (rules-qa 96.4).
             Effect::Wake if self.action.is_none() => {
                 self.state.pre_woken.push(ctx.actor.expect("waking minion"));
             }
-            // Its target alike (Shadow Sentinel [OBL], Fillip).
             Effect::WakeTarget if self.action.is_none() => {
                 self.state.pre_woken.push(ctx.target.minion());
             }
@@ -4596,9 +4351,7 @@ impl Engine {
                 Family::Shared => self.apply_shared_effect(e, ctx, By::Play(*in_play)),
                 Family::Action => self.apply_action_effect(e, ctx),
                 Family::Combat => self.apply_combat_effect(e, ctx),
-                // A mode shared between a bleed and the polling step
-                // (Protected District) carries both effects; the one
-                // without a context does nothing.
+                // Dual-use bleed/vote modes skip the inapplicable half.
                 Family::Vote => {
                     if self.referendum.is_some() {
                         self.apply_vote_effect(e, ctx)
@@ -4613,9 +4366,7 @@ impl Engine {
         }
     }
 
-    /// Card `id`'s sect override on `m` is the latest, after the Writs on
-    /// it arrived unlisted (`GameState::considered_sect`); listed only
-    /// beside a Writ.
+    /// Record latest sect override, ordered after Writs if any Writ exists.
     pub(crate) fn consider(&mut self, m: MinionId, sect: crate::crypt::Sect, id: CardId) {
         let writs: Vec<(crate::crypt::Sect, CardId)> = self
             .state
@@ -4627,7 +4378,7 @@ impl Engine {
             .collect();
         let v = &mut self.state.minions[m.index()];
         v.considered.0.retain(|&(_, c)| c != id);
-        // No Writ: `deranged` alone says it (the fuzz goldens' hashes).
+        // No Writ: `deranged` alone suffices (preserves golden hashes).
         if writs.is_empty() && v.considered.0.is_empty() {
             return;
         }
@@ -4639,10 +4390,7 @@ impl Engine {
         v.considered.0.push((sect, id));
     }
 
-    /// Clan override `clan` from card `id` arrives on `m`, the latest
-    /// governing (LSJ 20021209, adv. §5.9.2): pushed by a clan-only override
-    /// (`always`, Clan Impersonation), and by Derange or Feral Spirit beside
-    /// one; with none, `deranged` alone says it (the fuzz goldens' hashes).
+    /// Record clan override, latest governing (LSJ 20021209, adv. §5.9.2).
     pub(crate) fn clan_override(
         &mut self,
         m: MinionId,
@@ -4663,7 +4411,6 @@ impl Engine {
         v.clan_overrides.0.push((clan, id));
     }
 
-    /// `m` joins `sect` (Out of the Frying Pan, Ravnos Acceptance).
     pub(crate) fn become_sect(&mut self, m: MinionId, sect: crate::crypt::Sect) {
         if sect == crate::crypt::Sect::Anarch {
             self.make_anarch(m);
@@ -4672,9 +4419,7 @@ impl Engine {
         }
     }
 
-    /// `m` is no longer Red List: made, printed or by a card, the cards on
-    /// it making it so burned ("burn this card if the minion is no longer
-    /// Red List": Trumped-Up Charges; Priority Shift).
+    /// Clear Red List status and burn cards granting it.
     pub(crate) fn lift_red_list(&mut self, m: MinionId) {
         let v = &mut self.state.minions[m.index()];
         v.made_red_list = false;
@@ -4695,8 +4440,6 @@ impl Engine {
         }
     }
 
-    /// The card in play `id` becomes a vampire of `s` (Childe of the
-    /// Revolution, Trophy: Progeny): its body, no blood yet, its entry told.
     pub(crate) fn card_becomes_vampire(
         &mut self,
         s: SeatId,
@@ -4723,12 +4466,8 @@ impl Engine {
         m
     }
 
-    /// One effect resolved the same from a play and from an in-play ability
-    /// (`Family::Shared`): `ctx` is the play's or the ability's, whose actor
-    /// is its host (or the user's combatant).
     pub(crate) fn apply_shared_effect(&mut self, effect: Effect, ctx: &PlayCtx, by: By) {
         match effect {
-            // Mind Numb's action, Mummy's Tongue's burn.
             Effect::Stun => {
                 let t = ctx.target.minion();
                 let v = &mut self.state.minions[t.index()];
@@ -4736,8 +4475,6 @@ impl Engine {
                 v.skip_unlock = true;
             }
             Effect::GainEdgeAsPlayed => self.gain_edge(ctx.seat),
-            // An employ action's card, or Trophy: Retainers' unlock-phase
-            // employ by its vampire (no action).
             Effect::SearchEmploy {
                 filter,
                 extra_life,
@@ -4768,16 +4505,13 @@ impl Engine {
                     may: None,
                 });
             }
-            // The Oath: from "this vampire", its play's or its action's.
             Effect::OathCounterOnTarget => {
                 let (giver, t) = (ctx.actor.expect("the Oath's vampire"), ctx.target.minion());
                 if self.state.minions[t.index()].present() {
                     self.state.minions[t.index()].add_oath(giver);
                 }
             }
-            // Brujah Frenzy: the window of the reactions to a minion about
-            // to enter combat with the acting one first (Obedience: LSJ
-            // 20090531), the chosen locked as the combat begins.
+            // Reactions run before combat starts (LSJ 20090531), then lock.
             Effect::FailsIntoCombatWithTarget => {
                 if let (Target::Minion(t), Some(a)) = (ctx.target, self.action.as_mut()) {
                     if self.state.minions[t.index()].ready() {
@@ -4797,11 +4531,9 @@ impl Engine {
                 }
             }
             Effect::FailsIntoCombatWithActor => self.fail_into_combat(ctx.actor.expect("actor")),
-            // Szlachta Assistant's ability, Forger's Hammer [POT]'s play.
             Effect::ReduceActionCost(n) => {
                 self.action.as_mut().expect("action context").cost_reduction += n;
             }
-            // Khazar's Diary's action too: the target still in play.
             Effect::AddCounterToTargetCard(n) => {
                 if let Target::Card(c) = ctx.target {
                     if self.state.cards[c.index()].in_play {
@@ -4835,8 +4567,6 @@ impl Engine {
                     .expect("the actor");
                 self.lock_held(m, h, n, None);
             }
-            // Celestial Harmony: each shown Methuselah keeps one hidden; a
-            // hand of one shows nothing.
             Effect::ShowHandButOne { every } => {
                 let shown: Vec<SeatId> = match (every, ctx.target) {
                     (true, _) => self
@@ -4877,8 +4607,8 @@ impl Engine {
                     }
                 }
             }
-            // Put, not equipped (Sleight of Hand's path); one the actor
-            // cannot hold burned to its owner's ash heap (TOM 19950407).
+            // Placed without equip; unholdable burns to owner's ash
+            // (TOM 19950407).
             Effect::RandomTargetHandCardOntoActor => {
                 let (Target::Seat(t), Some(actor)) = (ctx.target, ctx.actor) else {
                     return;
@@ -5002,8 +4732,7 @@ impl Engine {
                     self.peek(ctx.seat, t);
                 }
             }
-            // "The target Methuselah" of a successful bleed: its target as it
-            // resolved, redirected or not (Patterns in the Chaos, Courier).
+            // Uses final bleed target after redirects.
             Effect::PeekBledHand => {
                 if let Some(t) = self.action.as_ref().and_then(|a| a.bleed_target) {
                     self.peek(ctx.seat, t);
@@ -5014,7 +4743,6 @@ impl Engine {
                     self.look_library_top(ctx.seat, t, n);
                 }
             }
-            // Mandatory, none pushed when no top card matches.
             Effect::BledDiscardsFromLibraryTop { n, of } => {
                 if let Some(t) = self.action.as_ref().and_then(|a| a.bleed_target) {
                     let lib = &self.state.seats[t.index()].library;
@@ -5108,7 +4836,7 @@ impl Engine {
                 self.state.minions[ctx.actor.expect("actor").index()].pending_discard_unlock =
                     Some(crate::state::PendingDiscardUnlock::Always);
             }
-            // As much as the library holds (LSJ 20060620).
+            // Up to library size (LSJ 20060620).
             Effect::DrawThenDiscardDown(n) => {
                 for _ in 0..n {
                     let seat = &mut self.state.seats[ctx.seat.index()];
@@ -5118,8 +4846,6 @@ impl Engine {
                     }
                 }
             }
-            // Sabbat Inquisitor: seen by the user, burned only if a vampire
-            // (not an imbued) with the Discipline at either level.
             Effect::BurnTargetCryptTop {
                 only_vampire_with,
                 pool_if,
@@ -5172,8 +4898,7 @@ impl Engine {
                     }
                 }
             }
-            // The vampires named as played, each still there and still
-            // eligible; a slot taken shifts the later ones down.
+            // Re-check eligibility; earlier removed slots shift indices down.
             Effect::CommandUncontrolled { blood, .. } => {
                 let (s, than) = (ctx.seat, ctx.actor.expect("the acting vampire"));
                 let mut taken: Vec<u8> = Vec::new();
@@ -5202,19 +4927,12 @@ impl Engine {
                     done: false,
                 });
             }
-            // For good: the cards on it go with it; its ash heap stays its
-            // owner's; a title it carries may now be contested
-            // (Graverobbing, Form of Corruption).
             Effect::StealTargetVampire => {
                 let (t, s) = (ctx.target.minion(), ctx.seat);
                 if self.state.minions[t.index()].present() {
                     self.take_control(t, s, crate::control::ControlTerm::ForGood);
                 }
             }
-            // Removed from the game, not burned; its controller gains pool
-            // equal to its capacity, an ally its printed cost (Golconda:
-            // Inner Peace, Khobar Towers).
-            // Chair of Hades: not burned, no burn rider.
             Effect::RemoveTargetFromGame => match ctx.target {
                 Target::Minion(t) if self.state.minions[t.index()].present() => {
                     self.remove_from_game(t)
@@ -5224,9 +4942,8 @@ impl Engine {
                 }
                 _ => {}
             },
-            // Edged Illusion [CHI]: "each ready minion" a target (LSJ
-            // 20071024), one it cannot target spared (RTR 20080808), all
-            // at once (LSJ 20050805).
+            // Ready vampires are targets (LSJ 20071024), untargetable spared
+            // (RTR 20080808), simultaneous (LSJ 20050805).
             Effect::ReadyVampiresOfTargetSeatBurnBlood(n) => {
                 let Target::Seat(t) = ctx.target else {
                     unreachable!("a Methuselah target")
@@ -5248,7 +4965,7 @@ impl Engine {
                     self.state.blocker_clan_bans.0.push((t, clan));
                 }
             }
-            // The allies as it resolves (rules-qa 121.116's reading).
+            // Allies read at resolution (rules-qa 121.116).
             Effect::LockAllAllies => {
                 for v in self.state.minions.iter_mut() {
                     if v.present() && v.is_ally() {
@@ -5270,8 +4987,7 @@ impl Engine {
                     .collect();
                 self.damage_out_of_combat_at_once(&hit, n, false);
             }
-            // Enticement: the Edge gone, no pool burned, the bleed bar
-            // still applies (LSJ 20100527).
+            // Without Edge no pool burns, bleed bar applies (LSJ 20100527).
             Effect::BurnEdgeForTargetPool(n) => {
                 let Target::Seat(t) = ctx.target else {
                     unreachable!("a Methuselah target")
@@ -5296,8 +5012,7 @@ impl Engine {
                 let v = &self.state.minions[t.index()];
                 if v.present() {
                     let controller = v.owner;
-                    // An X-cost ally: the X set when it was recruited (ANK
-                    // 20170716).
+                    // X-cost allies use X set when recruited (ANK 20170716).
                     let x = match v.kind.ally_card() {
                         Some(card) => {
                             let lib = &LIBRARY[card as usize];
@@ -5339,8 +5054,6 @@ impl Engine {
                     }
                 }
             }
-            // A card action's own gain (Rapid Healing [FOR]); a bleed's is
-            // the bleed's (Keystone Kine).
             Effect::ActorGainsBlood(n) => {
                 if let Some(m) = ctx
                     .actor
@@ -5396,8 +5109,8 @@ impl Engine {
             Effect::DamageTarget(n) | Effect::UnpreventableDamageTarget(n) => {
                 let preventable = matches!(effect, Effect::DamageTarget(_));
                 if let Target::Minion(t) = ctx.target {
-                    // Chosen by a Gehenna event (The New Inquisition),
-                    // Karen takes none (LSJ 20081120-2).
+                    // Chosen by Gehenna event: immune targets spared (LSJ
+                    // 20081120-2).
                     let card = match by {
                         By::Ability(AbilitySource::Card(c)) => {
                             Some(self.state.cards[c.index()].card)
@@ -5410,8 +5123,6 @@ impl Engine {
                             .get(c as usize)
                             .is_some_and(|l| l.labels.contains(&Label::Gehenna))
                     });
-                    // An ally's own damage: its victim's immunity (Carolina
-                    // Vález, "immune to damage from allies").
                     let ally = match by {
                         By::Ability(AbilitySource::Card(c)) => self.state.cards[c.index()].body,
                         _ => None,
@@ -5428,7 +5139,7 @@ impl Engine {
                     }
                 }
             }
-            // Jar of Skin Eaters: no prevention outside combat.
+            // Unpreventable outside combat.
             Effect::AggravatedDamageTarget(n) => {
                 if let Target::Minion(t) = ctx.target {
                     if self.state.minions[t.index()].present() {
@@ -5436,7 +5147,7 @@ impl Engine {
                     }
                 }
             }
-            // Mehemet: the vampire, 0 blood fine (LSJ 20010816).
+            // 0 blood is fine (LSJ 20010816).
             Effect::TargetCardHostBurnsBlood(n) => {
                 if let Target::Card(c) = ctx.target {
                     let card = &self.state.cards[c.index()];
@@ -5448,7 +5159,7 @@ impl Engine {
                     }
                 }
             }
-            // Tara: read before the card burns.
+            // Read before card burns.
             Effect::TargetCardHostGainsCostAsBlood { no_cost } => {
                 if let Target::Card(c) = ctx.target {
                     let card = &self.state.cards[c.index()];
@@ -5506,8 +5217,6 @@ impl Engine {
                     }
                 }
             }
-            // Revelation of the Sire: the acting vampire's clan as it
-            // resolves, held by the card put on the target.
             Effect::TargetBecomesActingClan => {
                 let clan = ctx.actor.and_then(|a| self.state.minions[a.index()].clan());
                 if let (Target::Minion(t), Some(clan)) = (ctx.target, clan) {
@@ -5569,7 +5278,7 @@ impl Engine {
                     _ => None,
                 };
                 if let Some(t) = who.filter(|t| self.state.minions[t.index()].present()) {
-                    // The card put on it holds the change (rules-qa 104.3).
+                    // Card put on it holds the change (rules-qa 104.3).
                     if let By::Play(Some(id)) = by {
                         if self.state.cards[id.index()].host == Some(t) {
                             let before = self.state.minions[t.index()].sect_override;
@@ -5594,8 +5303,6 @@ impl Engine {
                     self.peek(ctx.seat, t);
                 }
             }
-            // Ritual of the Bitter Rose: the actor's opposing combatant's
-            // blood as it burned, else the diablerized victim's.
             Effect::ReadyVampiresGainBurnedBlood => {
                 let burned = self.combat.as_ref().and_then(|c| {
                     ctx.actor
@@ -5631,9 +5338,6 @@ impl Engine {
                     }
                 }
             }
-            // The target of a master card (Life in the City) or the
-            // vampire in the uncontrolled region an action card chose
-            // (Govern the Unaligned [DOM]); re-checked at resolution.
             Effect::SaveFromHuntBurn { cancels } => {
                 if self.save_answer(crate::control::Wait::Hunt, ctx.target) {
                     if let Some(a) = self.action.as_mut().filter(|_| cancels) {
@@ -5657,8 +5361,7 @@ impl Engine {
                     }
                 }
             }
-            // "They cannot enter (or be involved in) combat, perform
-            // actions, or block this turn" (Heaven's Gate; ANK 20220429).
+            // No combat, actions, or blocks this turn (ANK 20220429).
             Effect::SidelineTargetThisTurn => {
                 if let Target::Minion(m) = ctx.target {
                     let seat = self.state.active;
@@ -5729,8 +5432,6 @@ impl Engine {
                         .add_uncontrolled_blood(ctx.seat, i as usize, ctx.x);
                 }
             }
-            // "Move a counter from your pool to …" (Paul "Sixofswords29"
-            // Moreton): the counter moved, the pool's last ousting.
             Effect::PoolToUncontrolledTarget(n) => {
                 let Target::Uncontrolled(i) = ctx.target else {
                     unreachable!("pool to the uncontrolled region without a slot");
@@ -5740,22 +5441,16 @@ impl Engine {
                 self.note_pool_burned(ctx.seat);
                 self.oust_if_out(ctx.seat);
             }
-            // "Add 3 blood or life to a minion, not to exceed their starting
-            // life" (Touch of Valeren [ACTION]); "add enough life to …
-            // reach their starting life" (Mobile HQ): up to it, no further.
             Effect::BloodToTargetToStart(n) => {
                 if let Target::Minion(t) = ctx.target {
                     let v = &self.state.minions[t.index()];
                     if v.present() {
-                        // Renewed Vigor's "enough … to reach" passes u8::MAX.
                         let b = self.state.cap_starting(t, v.blood.saturating_add(n));
                         self.state.set_blood(t, b);
                     }
                 }
             }
-            // "This vampire gains n blood": the minion playing the card
-            // (Restoration); an ability's actor is its host, not the acting
-            // minion it helps.
+            // Play's actor, or action's acting minion for an ability.
             Effect::BloodToActing(n) => {
                 let to = match by {
                     By::Play(_) => ctx.actor,
@@ -5767,7 +5462,6 @@ impl Engine {
                     }
                 }
             }
-            // Loki's Gift [PRO]: "burn 1 blood from any vampire".
             Effect::TargetBurnsBlood(n) => {
                 if let Target::Minion(t) = ctx.target {
                     self.state.burn_blood(t, n);
@@ -5793,8 +5487,7 @@ impl Engine {
             Effect::SacrificeTarget => {
                 if let (Target::Minion(t), Some(actor)) = (ctx.target, ctx.actor) {
                     let v = &self.state.minions[t.index()];
-                    // Not burned (Byzar, Charigger): no equipment, no blood
-                    // (LSJ 20100423).
+                    // Burn replaced: no equipment, no blood (LSJ 20100423).
                     let then = crate::control::BurnThen::Sacrifice {
                         taker: actor,
                         seat: ctx.seat,
@@ -5804,8 +5497,8 @@ impl Engine {
                     }
                 }
             }
-            // Quincy: kept through torpor and control changes, the two
-            // actions in two different turns (ANK 20170202).
+            // Persists across torpor/control changes; distinct turns
+            // (ANK 20170202).
             Effect::BurnTargetOnSecondAction => {
                 if let (Target::Minion(t), Some(a)) = (ctx.target, ctx.actor) {
                     if self.state.minions[t.index()].in_play {
@@ -5820,7 +5513,6 @@ impl Engine {
                     }
                 }
             }
-            // Vulnerability: the vampire still in play (re-checked).
             Effect::PlayerBurnsPool(n) => {
                 self.state.seats[ctx.seat.index()].lose_pool(n as i32);
                 self.note_pool_burned(ctx.seat);
@@ -5835,7 +5527,6 @@ impl Engine {
                     });
                 }
             }
-            // After resolution, the acting vampire still ready.
             Effect::FollowActing { maneuver } => {
                 let m = ctx.actor.expect("reacting minion");
                 self.state.minions[m.index()].locked = true;
@@ -5863,8 +5554,7 @@ impl Engine {
                     purpose: crate::draws::MinionPurpose::LockOtherAnarch(actor),
                 });
             }
-            // The World's a Canvas [dom]: slot named at declaration (D1;
-            // rules-qa 130.1).
+            // Slot named at declaration (rules-digest D1; rules-qa 130.1).
             Effect::BurnHalfPreySlot => {
                 if let (Some((t, _)), Some((j, card))) = (ctx.ash, ctx.commanded[0]) {
                     let region = &mut self.state.seats[t.index()].uncontrolled;
@@ -5912,8 +5602,6 @@ impl Engine {
                     }
                 }
             }
-            // The target card, if still in play (Pack Alpha [ANI]: the
-            // animal retainer burned; War Ghoul's location).
             Effect::BurnTargetCard => {
                 if let Target::Card(c) = ctx.target {
                     if self.state.cards[c.index()].in_play {
@@ -5921,8 +5609,6 @@ impl Engine {
                     }
                 }
             }
-            // Renewed Vigor [obe]: a vampire out of torpor (the card action
-            // re-checked its target).
             Effect::TargetLeavesTorpor => {
                 if let Target::Minion(t) = ctx.target {
                     if self.state.minions[t.index()].present() {
@@ -5950,10 +5636,8 @@ impl Engine {
                     self.state.burn_corruption(t, ctx.seat, n, ctx.seat);
                 }
             }
-            // The Portrait: the card stays on top; a bleed after one
-            // already this turn is lost, the unlock kept (LSJ 20021118); a
-            // cardless bleed (LSJ 20020221), the bonus the Portrait-taker's
-            // on it only (LSJ 20030922).
+            // Card stays on top; cardless bleed (LSJ 20020221, 20030922); one
+            // bleed/turn still caps (LSJ 20021118).
             Effect::RevealPreyCryptTopBands(b) => {
                 let (Target::Seat(t), Some(a)) = (ctx.target, ctx.actor) else {
                     return;
@@ -5993,10 +5677,7 @@ impl Engine {
                     }
                 }
             }
-            // The target's filter decides whether it must be ready: an
-            // action card's is re-checked as it succeeds (Hive Mind's), an
-            // ability's met as it is used (Zizi and Metro Underground
-            // unlock a locked vampire, ready or not).
+            // Ready requirement depends on caller (action re-checks).
             Effect::UnlockTarget => {
                 if let Target::Minion(t) = ctx.target {
                     self.effect_unlock(t);
@@ -6008,14 +5689,11 @@ impl Engine {
                     m.skip_unlock = true;
                 }
             }
-            // In an action or out of one (Piper's Anarch in the master
-            // phase, Daria's lock).
             Effect::LockActor => {
                 self.state.minions[ctx.actor.expect("actor").index()].locked = true;
             }
-            // Hive Mind [san]: the acting Blood Brother, at its action's
-            // resolution; during an action, the action's own rule ("does
-            // not unlock", Daring the Dawn) applies (Kalinda's unlock).
+            // During an action, action rules ("does not unlock") take
+            // precedence.
             Effect::UnlockActor => self.effect_unlock(ctx.actor.expect("actor")),
             Effect::SpendOffActionEquip(l) => {
                 let m = ctx.actor.expect("actor");
@@ -6033,8 +5711,6 @@ impl Engine {
                     self.leave_torpor(m);
                 }
             }
-            // Mariel, Lady Thunder: queued for after the combat ends, a
-            // combatant's Dam the Heart's River counted now.
             Effect::CombatantsDamageAfterCombat(n) => {
                 let from = match by {
                     By::Ability(AbilitySource::Vampire(m)) => m,
@@ -6053,8 +5729,6 @@ impl Engine {
                     }
                 }
             }
-            // A played combat card ending the combat before range (Alpha
-            // Glint [ANI][FOR]).
             Effect::EndCombat => {
                 if self.combat.is_some() {
                     self.end_combat_now();
@@ -6070,9 +5744,6 @@ impl Engine {
                 let seat = &mut self.state.seats[ctx.seat.index()];
                 seat.half_vps = seat.half_vps.saturating_sub(2 * n as u32);
             }
-            // "Your prey burns n pool" (Predator's Transformation [ABO]);
-            // "burn 1 pool from your prey" (Privileged Position).
-            // Read after its cost is paid.
             Effect::PreyBurnsPoolIfRicher(n) => {
                 let prey = self.state.prey(ctx.seat);
                 if self.state.seats[prey.index()].pool > self.state.seats[ctx.seat.index()].pool {
@@ -6091,8 +5762,6 @@ impl Engine {
                 loss[ctx.seat.index()] = n as i32;
                 self.burn_pool_batch(&loss);
             }
-            // Redistribution: the acting vampire's circle; Jerry: his
-            // circle's blood moved among his Methuselah's.
             Effect::CircleBloodMoves { equipment } => {
                 if let Some(c) = ctx
                     .actor
@@ -6109,8 +5778,7 @@ impl Engine {
                     });
                 }
             }
-            // Rave: from the acting minion to the player's other ready
-            // vampires (rules-qa 68.10's moves).
+            // Moves to other ready vampires (rules-qa 68.10).
             Effect::BloodMovesFromActing { equipment } => {
                 if let Some(f) = ctx
                     .actor
@@ -6127,8 +5795,6 @@ impl Engine {
                     });
                 }
             }
-            // On the card that entered play, or on the ability's (Shilmulo
-            // Tarot, on equip and in its unlock ability).
             Effect::StoreTopCards(n) => {
                 let id = match by {
                     By::Play(in_play) => in_play.expect("cards stored on a card that entered play"),
@@ -6140,9 +5806,7 @@ impl Engine {
         }
     }
 
-    /// `t` out of torpor by `ctx`'s card (`played`, not an ability): a
-    /// rescue by its acting vampire where the mode is one (owner, rules-qa
-    /// 124.204), else a move.
+    /// Rescue when played as rescue action (owner, rules-qa 124.204).
     fn leave_torpor_or_rescue(&mut self, ctx: &PlayCtx, t: MinionId, played: bool) {
         let rescue = played
             && cards::lookup(ctx.card).is_some_and(|d| {

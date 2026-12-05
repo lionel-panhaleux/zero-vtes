@@ -1,8 +1,5 @@
-//! Each seat's public play over the whole game, counted (`Engine::profiles`;
-//! DESIGN §5 "The seats' context"): the choices `game::public_choice`
-//! lets every seat see, by kind, and the outcomes every seat sees (actions
-//! declared, blocks that land, hindrances, pool bled). The history keeps
-//! only the last few choices.
+//! Per-seat public play counts (`Engine::profiles`; DESIGN §5) from
+//! `game::public_choice` and public outcomes.
 
 use crate::cards::Effect;
 use crate::decision::{ActionKind, Choice};
@@ -43,7 +40,6 @@ pub enum Count {
     Hindrances,
 }
 
-/// `Count`'s names, by position.
 pub const PROFILE: [&str; 21] = [
     "plays_action",
     "plays_modifier",
@@ -70,7 +66,6 @@ pub const PROFILE: [&str; 21] = [
 
 const _: () = assert!(PROFILE.len() == Count::Hindrances as usize + 1 && PROFILE.len() <= 32);
 
-/// A seat's counts (`Count`).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 #[cfg_attr(feature = "snapshot", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "snapshot", serde(default))]
@@ -89,7 +84,6 @@ impl Profile {
         self.counts[k as usize]
     }
 
-    /// Each of `set` once.
     pub fn add_all(&mut self, set: Counts) {
         for (i, c) in self.counts.iter_mut().enumerate() {
             if set.0 & (1 << i) != 0 {
@@ -99,7 +93,6 @@ impl Profile {
     }
 }
 
-/// A set of `Count`s (a bit each).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Counts(u32);
 
@@ -109,8 +102,8 @@ impl Counts {
     }
 }
 
-/// What `choice`, a public choice `seat` makes on `e`, counts (before it
-/// applies: a hand index still names its card), as a set of `Count`s.
+/// Counts for public `choice` by `seat` (evaluated before it applies so
+/// hand indices still resolve).
 pub fn counts(e: &Engine, seat: SeatId, choice: &Choice) -> Counts {
     let mut out = Counts::default();
     if rush(e, seat, choice).is_some() {
@@ -173,12 +166,8 @@ pub fn counts(e: &Engine, seat: SeatId, choice: &Choice) -> Counts {
     out
 }
 
-/// `o` declares a rush: an action entering combat with its target on
-/// success (`Effect::EnterCombatWithTarget`, from a card, a card in play's
-/// or a vampire's ability; the Red List hunt). The minion it takes on.
-/// Actions only: the reactions entering combat (The Guardian, The Status
-/// Perfectus, Hidden Lurker's queued combat …) are not rushes, nor Taunt
-/// the Caged Beast's or Yawp Court's combats; no precon holds them.
+/// Target minion if `o` declares a rush (`Effect::EnterCombatWithTarget`
+/// or Red List hunt; excludes reaction or other queued combats).
 pub fn rush(e: &Engine, seat: SeatId, o: &Choice) -> Option<MinionId> {
     use crate::cards::Target;
     let (effects, target): (&[Effect], Target) = match *o {

@@ -224,7 +224,7 @@ fn hand(e: &mut Engine, seat: usize, cards: &[&str]) {
     }
 }
 
-// Heart of Nizchetus: the cards drawn, then as many put back.
+// Drawn cards, then as many returned to the bottom.
 #[test]
 fn heart_of_nizchetus_counts_cards_drawn_then_bottomed() {
     let mut e = game(2);
@@ -257,7 +257,7 @@ fn heart_of_nizchetus_counts_cards_drawn_then_bottomed() {
     );
 }
 
-// Jake Washington: blood put on the vampire chosen with the burn.
+// Blood put on the chosen vampire with the burn.
 #[test]
 fn jake_washington_counts_blood_on_his_target() {
     let mut e = game(2);
@@ -299,7 +299,7 @@ fn jake_washington_counts_blood_on_his_target() {
     assert_eq!(text(o), format!("3 blood on {}", name(card)));
 }
 
-// Nehemiah: cards from the hand to the bottom of the library.
+// Cards moved from hand to the bottom of the library.
 #[test]
 fn nehemiah_counts_cards_moved_to_the_bottom() {
     let mut e = game(2);
@@ -329,7 +329,7 @@ fn nehemiah_counts_cards_moved_to_the_bottom() {
     assert_eq!(text(o), "2 card(s) to the bottom of the library");
 }
 
-// Ilonka: cards discarded at random from the bleeder's controller's hand.
+// Cards discarded at random from the bleeder's controller's hand.
 #[test]
 fn ilonka_counts_cards_discarded_at_random_from_the_bleeders_hand() {
     let mut e = game(2);
@@ -360,7 +360,7 @@ fn ilonka_counts_cards_discarded_at_random_from_the_bleeders_hand() {
     assert_eq!(text(o), "Discard 1 card(s) at random from Ann's hand");
 }
 
-// Fleshforge Chamber: the ghoul picked is put on it, not discarded.
+// Selected ghoul from hand is put on the source, not discarded.
 #[test]
 fn fleshforge_chamber_puts_the_card_picked_on_itself() {
     let mut e = game(3);
@@ -405,7 +405,7 @@ fn card_id(name: &str) -> u32 {
     LIBRARY[find_library(name) as usize].id
 }
 
-// Angelica: any number of master cards, one at a time.
+// Any number of master cards discarded, one at a time.
 #[test]
 fn angelica_discards_any_masters_one_at_a_time() {
     let mut e = game(2);
@@ -451,7 +451,7 @@ fn prey_pays(card: &str, counters: u8) -> (Engine, CardId) {
     (e, id)
 }
 
-// Smiling Jack: each unit 1 pool or 1 blood of a vampire.
+// Each unit paid as 1 pool or 1 blood from a vampire.
 #[test]
 fn smiling_jack_tells_each_unit_paid_in_pool_or_blood() {
     let (mut e, jack) = prey_pays("Smiling Jack, The Anarch", 2);
@@ -471,7 +471,7 @@ fn smiling_jack_tells_each_unit_paid_in_pool_or_blood() {
     );
 }
 
-// Constant Revolution: cards burned at random from the hand, the rest pool.
+// Cards burned at random from hand, the rest paid in pool.
 #[test]
 fn constant_revolution_tells_cards_burned_from_the_hand_and_pool() {
     let (mut e, cr) = prey_pays("Constant Revolution", 2);
@@ -500,7 +500,7 @@ fn constant_revolution_tells_cards_burned_from_the_hand_and_pool() {
     );
 }
 
-// The Gate of Acheron: ash heap cards removed at random, the rest pool.
+// Ash heap cards removed at random, the rest paid in pool.
 #[test]
 fn gate_of_acheron_tells_ash_cards_removed_and_pool() {
     let (mut e, gate) = prey_pays("Gate of Acheron, The", 2);
@@ -535,7 +535,7 @@ fn gate_of_acheron_tells_ash_cards_removed_and_pool() {
     );
 }
 
-// Spectral Servitor [OBL]: 1 pool, or the ally burned.
+// 1 pool paid, or the ally burned.
 #[test]
 fn spectral_servitor_tells_pool_or_burn() {
     let mut e = game(3);
@@ -552,7 +552,7 @@ fn spectral_servitor_tells_pool_or_burn() {
     assert_eq!(text(&d.options[1]), "Burn Spectral Servitor");
 }
 
-// Villein: blood from its vampire to its Methuselah's pool.
+// Blood moved from target vampire to controller's pool.
 #[test]
 fn villein_tells_blood_moved_from_its_vampire_to_the_pool() {
     let mut e = game(2);
@@ -595,7 +595,7 @@ fn villein_tells_blood_moved_from_its_vampire_to_the_pool() {
     assert_eq!(text(o), format!("2 blood from {}", name(card)));
 }
 
-// Grooming the Protégé: blood from the actor to the uncontrolled vampire.
+// Blood moved from the actor to the uncontrolled vampire.
 #[test]
 fn grooming_the_protege_tells_blood_moved_from_the_actor_to_the_protege() {
     let mut e = game(3);
@@ -646,7 +646,7 @@ fn grooming_the_protege_tells_blood_moved_from_the_actor_to_the_protege() {
     assert_eq!(text(o), format!("3 blood from {}", name(card)));
 }
 
-// Ravnos Carnival: its counters counted with the action card they pay.
+// Location counters counted with the action card they pay for.
 #[test]
 fn ravnos_carnival_tells_the_counters_used_for_a_play() {
     let mut e = game(3);
