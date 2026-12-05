@@ -1619,7 +1619,7 @@ impl ActionCtx {
         self.fresh_window();
     }
 
-    pub(super) fn blocks_locked(&self, st: &crate::state::GameState, m: MinionId) -> bool {
+    pub(crate) fn blocks_locked(&self, st: &crate::state::GameState, m: MinionId) -> bool {
         st.minions[self.acting.index()].is_vampire()
             && st.borne(m).any(|l| {
                 matches!(l.modifier, cards::Modifier::HostBlocksVampiresLocked(who) if who.is(st, m))

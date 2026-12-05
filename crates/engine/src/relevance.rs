@@ -233,7 +233,7 @@ impl Engine {
             };
         }
         if mode.windows.contains(&Window::AnyImpulse)
-            && !self.any_time_moment(req, mode, ability_source)
+            && !self.any_time_moment(req, c, mode, ability_source)
         {
             return OptionRelevance::Noise(NoiseReason::OutOfMomentAnyTime);
         }
@@ -670,6 +670,7 @@ impl Engine {
     fn any_time_moment(
         &self,
         req: &DecisionRequest,
+        c: &Choice,
         mode: &ModeDef,
         source: Option<AbilitySource>,
     ) -> bool {
@@ -687,7 +688,31 @@ impl Engine {
                     Effect::UnlockHost | Effect::UnlockActor | Effect::UnlockTarget
                 )
             });
+        let target_minion = match *c {
+            Choice::UseAbility {
+                target: Target::Minion(m),
+                ..
+            }
+            | Choice::Play {
+                target: Target::Minion(m),
+                ..
+            } => Some(m),
+            _ => None,
+        };
+        let locks_target = mode
+            .effects
+            .iter()
+            .any(|f| matches!(f, Effect::LockTarget | Effect::ToggleLockTarget));
         match req.window {
+            // Closing another Methuselah's master phase is the last impulse
+            // before their minion phase (ANK 20210608).
+            WindowLabel::PhaseImpulse if self.phase() == Phase::Master && st.active != req.seat => {
+                locks_target
+                    && target_minion.is_some_and(|m| {
+                        let v = &st.minions[m.index()];
+                        v.owner == st.active && v.ready() && !v.locked
+                    })
+            }
             WindowLabel::PhaseImpulse
                 if self.phase() == Phase::Discard && st.active == st.predator(req.seat) =>
             {
@@ -733,8 +758,27 @@ impl Engine {
                 mode.requires.contains(&Requirement::OwnMinionPhase) || unlocks_minion
             }
             WindowLabel::MasterPhase => mode.requires.contains(&Requirement::InMasterPhase),
+            WindowLabel::ActionBlock => {
+                mode.requires.contains(&Requirement::ActionUnderway)
+                    || (unlocks_minion && self.wake_moment(req))
+                    // Locking an unwoken blocker fails the block
+                    // (LSJ 20010702).
+                    || (locks_target
+                        && self.action().is_some_and(|a| match a.state {
+                            ActionState::Attempt(blocker) => {
+                                a.intercept_of(st, blocker) >= a.stealth(st)
+                                    && target_minion.is_some_and(|m| {
+                                        (m == blocker || a.joint == Some(m))
+                                            && !st.minions[m.index()].locked
+                                            && !a.woken.contains(&m)
+                                            && a.locked_attempt != Some(m)
+                                            && !a.blocks_locked(st, m)
+                                    })
+                            }
+                            _ => false,
+                        }))
+            }
             WindowLabel::ActionAsAnnounced
-            | WindowLabel::ActionBlock
             | WindowLabel::ActionBlocksDeclined
             | WindowLabel::ActionWouldBeSuccessful
             | WindowLabel::ActionBlocked

@@ -1115,3 +1115,250 @@ fn wake_in_as_played_hidden_when_direct_intervention_already_available() {
     }
     assert!(saw_as_played);
 }
+
+/// `The Louvre, Paris` (`AnyImpulse` `LockTarget`) is `Relevant` at
+/// `PhaseImpulse` closing another Methuselah's `MasterPhase` when targeting a
+/// ready unlocked minion of the active seat (so the controller can lock a
+/// predator's minion before it acts), auto-passes when the active seat has no
+/// ready unlocked legal target, and stays `Relevant` in `ActionBlock` when
+/// locking an unwoken blocker fails a matching block attempt (`LSJ 20010702`).
+#[test]
+fn the_louvre_prompts_before_others_minion_phase_and_on_matching_block_attempt() {
+    // Part 1: MasterPhase PhaseImpulse on predator's turn — relevant with
+    // Prince of Paris targeting predator's ready unlocked minion; noise when
+    // targeting another seat's minion, a locked minion, or when predator has
+    // no legal target (no Prince of Paris and predator has no Toreador).
+    for (with_prince, pred_locked, expect_ask) in [
+        (true, false, true),
+        (true, true, false),
+        (false, false, false),
+    ] {
+        let mut e = Engine::bare(3);
+        let pred_v = e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+        let own_v = if with_prince {
+            e.add_minion(SeatId(1), find_card("François Villon"), 4, false)
+        } else {
+            e.add_minion(SeatId(1), find_card("Diana Iadanza"), 4, false)
+        };
+        let prey_v = e.add_minion(SeatId(2), find_card("Aline Gädeke"), 4, false);
+        for seat in &mut e.state.seats {
+            seat.library.put(find_library("Minion Tap"), CopyId::NONE);
+        }
+        let louvre = CardId(e.state.cards.len() as u32);
+        e.state.cards.push(CardInPlay::entering(
+            find_library("Louvre, Paris, The"),
+            CopyId::NONE,
+            SeatId(1),
+            None,
+            0,
+        ));
+        // Advance to Seat 0's next turn (Seat 1's predator).
+        e.state.active = SeatId(2);
+        let (mut saw_unlock, mut saw_master_impulse) = (false, false);
+        for _ in 0..80 {
+            let Step::Decision(req) = e.run() else {
+                panic!("game ended early");
+            };
+            if pred_locked && e.state.active == SeatId(0) && e.phase() == zvtes::game::Phase::Master
+            {
+                e.state.minions[pred_v.index()].locked = true;
+            }
+            if req.seat == SeatId(1) && e.state.active == SeatId(0) {
+                if req.window == WindowLabel::UnlockAbilities {
+                    assert!(
+                        matches!(e.smart_filter(&req), SmartDecision::AutoTake(_)),
+                        "Louvre stays auto-passed at predator's UnlockAbilities"
+                    );
+                    saw_unlock = true;
+                }
+                if req.window == WindowLabel::PhaseImpulse
+                    && e.phase() == zvtes::game::Phase::Master
+                {
+                    let lock_pred = Choice::UseAbility {
+                        source: AbilitySource::Card(louvre),
+                        ability: 1,
+                        actor: None,
+                        target: Target::Minion(pred_v),
+                    };
+                    let lock_prey = Choice::UseAbility {
+                        source: AbilitySource::Card(louvre),
+                        ability: 1,
+                        actor: None,
+                        target: Target::Minion(prey_v),
+                    };
+                    let _ = own_v;
+                    if expect_ask {
+                        let pi = req
+                            .options
+                            .iter()
+                            .position(|o| *o == lock_pred)
+                            .expect("Louvre on predator's minion offered");
+                        let qi = req
+                            .options
+                            .iter()
+                            .position(|o| *o == lock_prey)
+                            .expect("Louvre on prey's minion offered");
+                        assert_eq!(e.classify_option(&req, pi), OptionRelevance::Relevant);
+                        assert_eq!(
+                            e.classify_option(&req, qi),
+                            OptionRelevance::Noise(NoiseReason::OutOfMomentAnyTime)
+                        );
+                        assert!(
+                            matches!(e.smart_filter(&req), SmartDecision::Ask(ref s) if s.contains(&pi))
+                        );
+                    } else {
+                        assert!(
+                            matches!(e.smart_filter(&req), SmartDecision::AutoTake(_)),
+                            "with_prince={with_prince}, pred_locked={pred_locked}: should auto-pass"
+                        );
+                    }
+                    saw_master_impulse = true;
+                    break;
+                }
+            }
+            let pass = req
+                .options
+                .iter()
+                .position(|o| *o == Choice::Pass)
+                .unwrap_or(0);
+            e.choose(pass);
+        }
+        assert!(
+            saw_unlock && saw_master_impulse,
+            "with_prince={with_prince}, pred_locked={pred_locked}: unlock={saw_unlock}, master={saw_master_impulse}"
+        );
+    }
+
+    // Part 2: ActionBlock on a matching block attempt — relevant against an
+    // unwoken unlocked blocker, out of moment if the blocker woke.
+    for woke in [false, true] {
+        let mut e = Engine::bare(3);
+        let francois = e.add_minion(SeatId(0), find_card("François Villon"), 4, false);
+        e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+        let blocker = e.add_minion(SeatId(1), plain("Brujah", 1), 4, false);
+        if woke {
+            e.state.minions[blocker.index()].locked = true;
+            e.state.seats[1]
+                .hand
+                .push(find_library("Wake with Evening's Freshness"));
+        }
+        e.add_minion(SeatId(2), plain("Brujah", 2), 4, false);
+        let louvre = CardId(e.state.cards.len() as u32);
+        e.state.cards.push(CardInPlay::entering(
+            find_library("Louvre, Paris, The"),
+            CopyId::NONE,
+            SeatId(0),
+            None,
+            0,
+        ));
+        let bleed = Choice::TakeAction {
+            minion: francois,
+            action: ActionKind::Bleed,
+            target: None,
+        };
+        let block = Choice::DeclareBlock { minion: blocker };
+        let lock_blocker = Choice::UseAbility {
+            source: AbilitySource::Card(louvre),
+            ability: 1,
+            actor: None,
+            target: Target::Minion(blocker),
+        };
+        let mut saw_attempt = false;
+        for _ in 0..80 {
+            let Step::Decision(req) = e.run() else {
+                panic!("game ended early");
+            };
+            if req.seat == SeatId(0) && req.window == WindowLabel::ActionBlock {
+                if let Some(a) = e.action() {
+                    if a.state == ActionState::Attempt(blocker) {
+                        let idx = req
+                            .options
+                            .iter()
+                            .position(|o| *o == lock_blocker)
+                            .expect("Louvre on blocker offered");
+                        if woke {
+                            assert_eq!(
+                                e.classify_option(&req, idx),
+                                OptionRelevance::Noise(NoiseReason::OutOfMomentAnyTime)
+                            );
+                        } else {
+                            assert_eq!(e.classify_option(&req, idx), OptionRelevance::Relevant);
+                            assert!(
+                                matches!(e.smart_filter(&req), SmartDecision::Ask(ref s) if s.contains(&idx))
+                            );
+                        }
+                        saw_attempt = true;
+                        break;
+                    }
+                }
+            }
+            let wake_play = req.options.iter().position(|o| {
+                matches!(*o, Choice::Play { card, .. }
+                    if req.seat == SeatId(1)
+                        && e.virtual_hand(SeatId(1))[card as usize].0 == find_library("Wake with Evening's Freshness"))
+            });
+            let pick = req
+                .options
+                .iter()
+                .position(|o| *o == bleed)
+                .or(wake_play)
+                .or_else(|| req.options.iter().position(|o| *o == block))
+                .or_else(|| req.options.iter().position(|o| *o == Choice::Pass))
+                .unwrap_or(0);
+            e.choose(pick);
+        }
+        assert!(saw_attempt, "woke={woke}");
+    }
+
+    // Part 3: `ToggleLockTarget` (`Alexandra`) in `ActionBlock` also prompts
+    // against an unwoken matching blocker (`LSJ 20010702`).
+    let mut e = Engine::bare(3);
+    let alexandra = e.add_minion(SeatId(0), find_card("Alexandra"), 4, false);
+    e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+    let blocker = e.add_minion(SeatId(1), find_card("Diana Iadanza"), 4, false);
+    e.add_minion(SeatId(2), plain("Brujah", 2), 4, false);
+    let bleed = Choice::TakeAction {
+        minion: alexandra,
+        action: ActionKind::Bleed,
+        target: None,
+    };
+    let block = Choice::DeclareBlock { minion: blocker };
+    let toggle_lock = Choice::UseAbility {
+        source: AbilitySource::Vampire(alexandra),
+        ability: 0,
+        actor: None,
+        target: Target::Minion(blocker),
+    };
+    let mut saw_toggle = false;
+    for _ in 0..80 {
+        let Step::Decision(req) = e.run() else {
+            panic!("game ended early");
+        };
+        if req.seat == SeatId(0) && req.window == WindowLabel::ActionBlock {
+            if let Some(a) = e.action() {
+                if a.state == ActionState::Attempt(blocker) {
+                    let idx = req
+                        .options
+                        .iter()
+                        .position(|o| *o == toggle_lock)
+                        .expect("Alexandra ToggleLockTarget offered");
+                    assert_eq!(e.classify_option(&req, idx), OptionRelevance::Relevant);
+                    assert!(
+                        matches!(e.smart_filter(&req), SmartDecision::Ask(ref s) if s.contains(&idx))
+                    );
+                    saw_toggle = true;
+                    break;
+                }
+            }
+        }
+        let pick = req
+            .options
+            .iter()
+            .position(|o| *o == bleed)
+            .or_else(|| req.options.iter().position(|o| *o == block))
+            .or_else(|| req.options.iter().position(|o| *o == Choice::Pass))
+            .unwrap_or(0);
+        e.choose(pick);
+    }
+    assert!(saw_toggle);
+}

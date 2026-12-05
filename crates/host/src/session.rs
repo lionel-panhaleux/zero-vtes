@@ -3079,4 +3079,174 @@ mod tests {
             .contains(&Choice::ResolveRider { card: dragon.0 }));
         assert!(!req.options.contains(&Choice::Pass));
     }
+
+    /// Under `PromptMode::Smart`, `The Louvre, Paris` prompts at `PhaseImpulse`
+    /// closing the predator's `MasterPhase` right before the predator enters
+    /// `MinionPhase`, allowing the controller to lock the predator's minion
+    /// before it acts (`ANK 20210608`).
+    #[test]
+    fn the_louvre_prompts_before_predators_minion_phase_in_smart_mode() {
+        let (mut s, _) = session();
+        let mut e = Engine::bare(3);
+        let pred_v = e.add_minion(SeatId(0), find_card("Osric Vladislav"), 4, false);
+        e.add_minion(SeatId(1), find_card("François Villon"), 4, false);
+        e.add_minion(SeatId(2), find_card("Aline Gädeke"), 4, false);
+        for seat in &mut e.state.seats {
+            seat.library.put(find_library("Minion Tap"), CopyId::NONE);
+        }
+        let louvre = CardId(e.state.cards.len() as u32);
+        e.state.cards.push(CardInPlay::entering(
+            find_library("Louvre, Paris, The"),
+            CopyId::NONE,
+            SeatId(1),
+            None,
+            0,
+        ));
+        e.state.active = SeatId(2);
+        e.notes = Some(Vec::new());
+        s.engine = e;
+        s.set_prompt_mode(PromptMode::Smart);
+
+        let lock_pred = Choice::UseAbility {
+            source: AbilitySource::Card(louvre),
+            ability: 1,
+            actor: None,
+            target: Target::Minion(pred_v),
+        };
+        let mut used_before_predator_acted = false;
+        for _ in 0..80 {
+            let next = s.advance();
+            let req = s.request().expect("pending decision").clone();
+            if req.seat == SeatId(0)
+                && req.window == WindowLabel::MinionPhase
+                && !used_before_predator_acted
+            {
+                panic!("predator reached MinionPhase before Louvre prompted");
+            }
+            if req.seat == SeatId(1)
+                && req.window == WindowLabel::PhaseImpulse
+                && s.engine.state.active == SeatId(0)
+                && s.engine.phase() == Phase::Master
+            {
+                let Next::Ask { shown, .. } = &next else {
+                    panic!("expected Ask for Louvre at end of predator's MasterPhase");
+                };
+                let idx = req
+                    .options
+                    .iter()
+                    .position(|o| *o == lock_pred)
+                    .expect("Louvre on predator's minion offered");
+                assert!(shown.contains(&idx));
+                let t = s.human();
+                s.take(idx, t);
+                used_before_predator_acted = true;
+                assert!(s.engine.state.minions[pred_v.index()].locked);
+                break;
+            }
+            match next {
+                Next::Take { index, taken } => s.take(index, taken),
+                Next::Ask { shown, .. } => {
+                    let pass = shown
+                        .iter()
+                        .copied()
+                        .find(|&i| req.options[i] == Choice::Pass)
+                        .unwrap_or(shown[0]);
+                    let t = s.human();
+                    s.take(pass, t);
+                }
+                Next::Over => panic!("game ended early"),
+            }
+        }
+        assert!(used_before_predator_acted);
+    }
+
+    /// `François Villon` (G6) in `UnlockAbilities` emits host `OptionView`
+    /// entries targeting an opponent's younger vampire (`Aline Gädeke`)
+    /// alongside the controller's own younger vampires, with `minion`/`user`
+    /// set to Villon and `target` set to each target vampire's copy.
+    #[test]
+    fn francois_villon_unlock_ability_offers_opponent_target_view() {
+        let (mut s, _) = session();
+        let mut e = Engine::bare(3);
+        e.add_minion(SeatId(0), find_card("François Villon"), 4, false);
+        e.add_minion(SeatId(0), find_card("Modius"), 4, false);
+        e.add_minion(SeatId(0), find_card("Silvian Popescu"), 0, false);
+        e.add_minion(SeatId(1), find_card("Aline Gädeke"), 4, false);
+        e.add_minion(SeatId(2), find_card("Anita Wainwright"), 3, false);
+        for (i, m) in e.state.minions.iter_mut().enumerate() {
+            m.copy = zvtes::copies::Untracked(CopyId(i as u16 + 1));
+        }
+        for seat in &mut e.state.seats {
+            seat.library.put(find_library("Minion Tap"), CopyId::NONE);
+        }
+        e.state.active = SeatId(2);
+        e.notes = Some(Vec::new());
+        s.engine = e;
+        s.set_prompt_mode(PromptMode::Smart);
+
+        let mut checked = false;
+        for _ in 0..80 {
+            let next = s.advance();
+            let req = s.request().expect("pending decision").clone();
+            if req.seat == SeatId(0) && req.window == WindowLabel::UnlockAbilities {
+                let Next::Ask { shown, .. } = &next else {
+                    panic!("expected Ask at Seat 0 UnlockAbilities");
+                };
+                let dec = crate::terms_told::told(&s.engine, &req);
+                let copy_of = |name: &str| {
+                    dec.view
+                        .seats
+                        .iter()
+                        .flat_map(|seat| seat.ready.iter())
+                        .find(|m| m.name == name)
+                        .and_then(|m| m.card.copy)
+                        .unwrap_or_else(|| panic!("{name} copy in view"))
+                };
+                let villon_copy = copy_of("François Villon");
+                let modius_copy = copy_of("Modius");
+                let silvian_copy = copy_of("Silvian Popescu");
+                let aline_copy = copy_of("Aline Gädeke");
+                let villon_targets: Vec<u32> = shown
+                    .iter()
+                    .map(|&i| &dec.options[i])
+                    .filter(|o| {
+                        o.key.kind == zvtes_api::ids::OptionKind::UseAbility
+                            && o.key.minion == Some(villon_copy)
+                            && o.user == Some(zvtes_api::option::User::Minion { copy: villon_copy })
+                    })
+                    .filter_map(|o| match o.key.target {
+                        Some(zvtes_api::view::Target::Card { copy }) => Some(copy),
+                        _ => None,
+                    })
+                    .collect();
+                assert!(villon_targets.contains(&aline_copy));
+                assert!(villon_targets.contains(&modius_copy));
+                assert!(villon_targets.contains(&silvian_copy));
+                // Silvian's own unlock ability targets Villon with Silvian as
+                // `minion`/`user`.
+                assert!(shown.iter().map(|&i| &dec.options[i]).any(|o| {
+                    o.key.kind == zvtes_api::ids::OptionKind::UseAbility
+                        && o.key.minion == Some(silvian_copy)
+                        && o.user == Some(zvtes_api::option::User::Minion { copy: silvian_copy })
+                        && o.key.target == Some(zvtes_api::view::Target::Card { copy: villon_copy })
+                }));
+                checked = true;
+                break;
+            }
+            match next {
+                Next::Take { index, taken } => s.take(index, taken),
+                Next::Ask { shown, .. } => {
+                    let pass = shown
+                        .iter()
+                        .copied()
+                        .find(|&i| req.options[i] == Choice::Pass)
+                        .unwrap_or(shown[0]);
+                    let t = s.human();
+                    s.take(pass, t);
+                }
+                Next::Over => panic!("game ended early"),
+            }
+        }
+        assert!(checked);
+    }
 }

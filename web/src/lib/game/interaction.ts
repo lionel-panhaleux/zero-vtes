@@ -213,20 +213,31 @@ function optionMatchesStage(
     if (!isHandCardOption(opt) || opt.card?.id !== stage.cardId) return false
   }
   if (stage.cardCopy != null) {
-    // Board-card clicks never play hand cards or other rendered board cards.
+    // Board-card clicks never play hand cards or other rendered owners.
     if (stage.cardId == null && isHandCardOption(opt)) return false
     const boardCopy = isBoardCardOption(opt)
-    if (
-      stage.cardId == null &&
-      boardCopy != null &&
-      boardCopy !== stage.cardCopy &&
-      (!renderedCopies || renderedCopies.has(boardCopy))
-    ) {
-      return false
-    }
     const actor = optionActorCopy(opt)
     const minion = opt.minion ?? null
     const targetCopy = opt.target?.kind === 'card' ? opt.target.copy : null
+    if (stage.cardId == null) {
+      const hasRenderedBoard =
+        boardCopy != null && (!renderedCopies || renderedCopies.has(boardCopy))
+      if (hasRenderedBoard && boardCopy !== stage.cardCopy) {
+        return false
+      }
+      const hasRenderedActor =
+        actor != null && (!renderedCopies || renderedCopies.has(actor))
+      const hasRenderedMinion =
+        minion != null && (!renderedCopies || renderedCopies.has(minion))
+      if (
+        !hasRenderedBoard &&
+        (hasRenderedActor || hasRenderedMinion) &&
+        actor !== stage.cardCopy &&
+        minion !== stage.cardCopy
+      ) {
+        return false
+      }
+    }
     if (
       boardCopy !== stage.cardCopy &&
       actor !== stage.cardCopy &&

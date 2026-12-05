@@ -1275,4 +1275,92 @@ describe('engine log formatting and deckbuilder link detection', () => {
       classifyCompactOption('Use a press', { index: 1, kind: 'use_press' }, [], 'none').label,
     ).toBe('Press to Continue')
   })
+
+  it('keeps vampire ability targets glowing when another own vampire targets that vampire', () => {
+    const fx = buildFivePlayerChaosFixture()
+    const villonCopy = fx.view.seats[2]!.ready[0]!.card.copy!
+    const modiusCopy = fx.view.seats[2]!.ready[1]!.card.copy!
+    const silvianCopy = fx.view.seats[2]!.ready[2]!.card.copy!
+    const alineCopy = fx.view.seats[3]!.ready[0]!.card.copy!
+
+    const dec = {
+      ...fx.decision!,
+      window: 'unlock_abilities' as const,
+      options: [
+        { index: 0, kind: 'pass' as const },
+        {
+          index: 1,
+          kind: 'use_ability' as const,
+          minion: villonCopy,
+          ability: 0,
+          user: { kind: 'minion' as const, copy: villonCopy },
+          target: { kind: 'card' as const, copy: alineCopy },
+          text: 'Use François Villon on Aline Gädeke',
+        },
+        {
+          index: 2,
+          kind: 'use_ability' as const,
+          minion: villonCopy,
+          ability: 0,
+          user: { kind: 'minion' as const, copy: villonCopy },
+          target: { kind: 'card' as const, copy: modiusCopy },
+          text: 'Use François Villon on Modius',
+        },
+        {
+          index: 3,
+          kind: 'use_ability' as const,
+          minion: villonCopy,
+          ability: 0,
+          user: { kind: 'minion' as const, copy: villonCopy },
+          target: { kind: 'card' as const, copy: silvianCopy },
+          text: 'Use François Villon on Silvian Popescu',
+        },
+        {
+          index: 4,
+          kind: 'use_ability' as const,
+          minion: silvianCopy,
+          ability: 0,
+          user: { kind: 'minion' as const, copy: silvianCopy },
+          target: { kind: 'card' as const, copy: villonCopy },
+          text: 'Use Silvian Popescu on François Villon',
+        },
+      ],
+    }
+
+    const init = computeInteraction(dec, fx.view, {})
+    expect(init.usableCopies.has(villonCopy)).toBe(true)
+    expect(init.usableCopies.has(silvianCopy)).toBe(true)
+    expect(init.usableCopies.has(alineCopy)).toBe(false)
+
+    // Clicking Villon stages only Villon's ability, not Silvian's.
+    const stagedVillon = clickBoardCopy(dec, villonCopy, {}, init)
+    expect(stagedVillon.kind).toBe('stage')
+    if (stagedVillon.kind !== 'stage') return
+
+    const afterVillon = computeInteraction(dec, fx.view, stagedVillon.stage)
+    expect(afterVillon.step).toBe('target')
+    expect(afterVillon.candidateCopies.has(alineCopy)).toBe(true)
+    expect(afterVillon.candidateCopies.has(modiusCopy)).toBe(true)
+    expect(afterVillon.candidateCopies.has(silvianCopy)).toBe(true)
+    expect(afterVillon.candidateCopies.has(villonCopy)).toBe(false)
+
+    const pickAline = clickBoardCopy(dec, alineCopy, stagedVillon.stage, afterVillon)
+    expect(pickAline.kind).toBe('submit')
+    if (pickAline.kind === 'submit') {
+      expect(pickAline.option.index).toBe(1)
+    }
+
+    const pickSilvianAsTarget = clickBoardCopy(dec, silvianCopy, stagedVillon.stage, afterVillon)
+    expect(pickSilvianAsTarget.kind).toBe('submit')
+    if (pickSilvianAsTarget.kind === 'submit') {
+      expect(pickSilvianAsTarget.option.index).toBe(3)
+    }
+
+    // Clicking Silvian directly submits Silvian's own ability alone.
+    const clickSilvian = clickBoardCopy(dec, silvianCopy, {}, init)
+    expect(clickSilvian.kind).toBe('submit')
+    if (clickSilvian.kind === 'submit') {
+      expect(clickSilvian.option.index).toBe(4)
+    }
+  })
 })

@@ -866,25 +866,29 @@ CryptAlly}`.
   `ReactionUnlockAttempt` outside `block_moment` while keeping unreachable
   `ReactionUnlockAttempt` hand cards relevant for cycling/unlocking),
   `OutOfMomentAnyTime` (`Window::AnyImpulse` abilities and plays outside their
-  natural moments — predator's `Discard` `PhaseImpulse` for unlimited
-  self-locking recurring resources, own `UnlockAbilities` for draw/hand-size or
-  cycling, own `MinionPhase`/`MasterPhase` for phase-scoped or unlock options,
-  action windows for `ActionUnderway` or minion-unlocking options in
-  `wake_moment` — kept whenever another option pauses), `UnneededDenial` (pure
-  `AttemptingIntercept(<0)` while `intercept < stealth`, exempting side-effect
-  denials such as `Command` / `Siren's Lure`; stealth reduction once blocks are
-  declined, outside `block_moment` while open, or during an attempt already
-  meeting stealth), `UnmatchedAttempt` (acting-seat options during a short block
-  attempt except side-effect denials, `rules-qa 82.1`), `EarlyBleedReduction`
-  (pure bleed reduction before `ActionBlocksDeclined`, keeping hand cards
-  relevant once at `ActionBlocksDeclined` even at 0 bleed for cycling), and
-  `EarlyCombatEffect` (`CombatUntimed` / `CombatBeforeResolution` aggravation
-  and anti-aggravated options before `CombatStep::BeforeResolution` — keeping
-  anti-aggravated options relevant in `BeforeRange` when pre-range aggravated
-  damage is staged via `CombatCtx::side_takes_pre_range_aggravated` — showing
-  hand cards once at `BeforeResolution` for cycling and in-play anti-aggravated
-  abilities only when aggravated damage is incoming via
-  `CombatCtx::side_takes_aggravated`).
+  natural moments — another Methuselah's `Master` `PhaseImpulse` for
+  `Effect::LockTarget` / `Effect::ToggleLockTarget` targeting a ready unlocked
+  minion of the active seat (`ANK 20210608`), predator's `Discard`
+  `PhaseImpulse` for unlimited self-locking recurring resources, own
+  `UnlockAbilities` for draw/hand-size or cycling, own
+  `MinionPhase`/`MasterPhase` for phase-scoped or unlock options, `ActionBlock`
+  for `Effect::LockTarget` / `Effect::ToggleLockTarget` locking an unwoken
+  blocker on a matching attempt (`LSJ 20010702`), and action windows for
+  `ActionUnderway` or minion-unlocking options in `wake_moment` — kept whenever
+  another option pauses), `UnneededDenial` (pure `AttemptingIntercept(<0)` while
+  `intercept < stealth`, exempting side-effect denials such as `Command` /
+  `Siren's Lure`; stealth reduction once blocks are declined, outside
+  `block_moment` while open, or during an attempt already meeting stealth),
+  `UnmatchedAttempt` (acting-seat options during a short block attempt except
+  side-effect denials, `rules-qa 82.1`), `EarlyBleedReduction` (pure bleed
+  reduction before `ActionBlocksDeclined`, keeping hand cards relevant once at
+  `ActionBlocksDeclined` even at 0 bleed for cycling), and `EarlyCombatEffect`
+  (`CombatUntimed` / `CombatBeforeResolution` aggravation and anti-aggravated
+  options before `CombatStep::BeforeResolution` — keeping anti-aggravated
+  options relevant in `BeforeRange` when pre-range aggravated damage is staged
+  via `CombatCtx::side_takes_pre_range_aggravated` — showing hand cards once at
+  `BeforeResolution` for cycling and in-play anti-aggravated abilities only when
+  aggravated damage is incoming via `CombatCtx::side_takes_aggravated`).
 - `AutoResolveReason::ZeroEffectTrigger`: mandatory `Modifier::TorporPoolBurn`
   (`Dragonbound`) in `DiscardPhase` when the seat controls 0 vampires in torpor
   (`spec §1.1.2`; `rules-qa 17.4`). `Engine::smart_filter` returns
