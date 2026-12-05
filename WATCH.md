@@ -92,3 +92,15 @@ dropped, and waiting is not exemption from that verdict.
 - **Fired**: Through `/intake` — add random per-game weight assignment on
   `zvtes-server` and per-arm human win-rate / VP comparison in
   `scripts/games_report.py`, then delete this item.
+
+## Bot v2 Stage 1 (`p21`) cloud GPU run
+
+- **When**: The open engine and bot fixes on [`BOARD.md`](BOARD.md) ahead of
+  training are landed on `main` and the owner is ready to activate the OVHcloud
+  €200 Public Cloud free credit (30-day window; fallback Vast.ai).
+- **Check**: `cat BOARD.md` (no remaining engine or politics defects blocking
+  training) and ask the owner whether to launch Stage 1 (`p21`).
+- **Fired**: Follow [`docs/bot-v2.md`](docs/bot-v2.md) §6 (pre-launch
+  checkpoint/`bc_stopped` check, `rsync`, `scripts/stage1_p21.sh` on OVH
+  `l40s-1-gpu`, pull back `runs/p21/best.{pt,zvp}` and evaluate against Stage 1
+  exit gates), then delete this item.

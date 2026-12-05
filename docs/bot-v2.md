@@ -228,3 +228,53 @@ iters, `lr=1e-4` flat, `0` engine panics):
      for Stage 1 (nearly `2x` training cost while trailing `B1 + B2 + B4` on
      `decks`, unseen transfer, `humanset` replays, and rush aggression); keep
      **`B5` opt-in / off on `NETWORK`**.
+
+## 6. Stage 1 (`p21`) cloud execution plan
+
+Ready to launch once the open engine/bot fixes on [`BOARD.md`](../BOARD.md)
+finish (no additional local M6 pre-training needed).
+
+- **Primary provider — OVHcloud Public Cloud (€200 first-project free credit,
+  30-day expiry):** covers Stage 1 (`p21`) plus Stages 2–3 (`p22`–`p23`,
+  ~80–90 GPU-hours total) for `€0` once GPU quota is active on the existing
+  paid OVH account.
+  - Activate the €200 Public Cloud project only when ready to run `p21`
+    within the 30-day window; verify **Project Management → Quotas** allows a
+    GPU instance (request quota unlock via OVH Support if initially `0`;
+    **AI Training / AI Notebooks** is an alternate entry point if raw instance
+    quota lags).
+  - **Preferred flavor:** `l40s-1-gpu` (1× NVIDIA L40S 48 GB, 13 vCPUs,
+    80 GB RAM, ~`€1.42/hr`, ~11–13h for `p21`) on Ubuntu 24.04/22.04 GPU
+    image with NVIDIA drivers.
+  - **OVH fallback:** `l4-1-gpu` (1× NVIDIA L4 24 GB, 20 vCPUs, 80 GB RAM,
+    ~`€0.75/hr`, ~18–22h). Skip older Turing `RTX 5000` (no native BF16).
+- **Backup provider (if OVH declines GPU quota on trial credit):** Vast.ai
+  verified on-demand `1× RTX 5090` (`~$0.55–$0.64/hr`, CUDA `>= 12.8`) or
+  `1× RTX 4090` (`~$0.35–$0.47/hr`) with `>= 16 vCPU`, `>= 32 GB RAM`,
+  `50 GB` disk, `>= 98%` reliability, image `vastai/pytorch:cuda-12.8.1-auto`
+  (`~€4–€7` for `p21`).
+- **Pre-launch checks (on `main` before syncing):**
+  1. Confirm `runs/served-p18.pt` and `runs/bench-v2-precons/best.pt` load
+     cleanly against current `obs::vocab_keys()` (named `WindowLabel` remapping
+     if `WindowLabel::ActionAfterCombat` was removed).
+  2. Check `bc_stopped` on `data/records` + `data/server-records` and append
+     any newly harvested human wins to `HELD_GAMES` in
+     [`scripts/stage1_p21.sh`](../scripts/stage1_p21.sh).
+- **Execution (`scripts/stage1_p21.sh`):**
+  1. `rsync` the repo (excluding `.git`, `target`, `.venv`, `.worktrees`,
+     `runs`, `web`, `deploy`) plus the 3 untracked inputs (~76 MB total:
+     `runs/served-p18.pt`, `runs/bench-v2-precons/best.pt`,
+     `data/server-records/`) to the GPU host — no GitHub credentials on the
+     cloud box.
+  2. Launch inside `tmux`: `./scripts/stage1_p21.sh 2>&1 | tee stage1_p21.log`
+     (`train/ppo.py` auto-selects `cuda` with TF32 + BF16 autocast).
+     - **Phase 1A (`d21`, 120 iters, ~30–45 min):** distills
+       `runs/bench-v2-precons/best.pt` (`d=96, L=2`) into `d=256, L=4`
+       (`B1+B2+B4`) + critic warmup across `precons,anniversary,sabbat,twda`.
+     - **Phase 1B (`p21`, 1,000 iters, ~10–13h, ~70–80M learner decisions):**
+       resumes `runs/d21/best.pt` for full-pool PPO against `served-p18.pt`
+       with `--bc-coef 0.01`, then exports `runs/p21/best.zvp`.
+  3. Pull back `runs/p21/{best.pt,best.zvp,metrics.jsonl}` and
+     `runs/d21/{best.pt,metrics.jsonl}`, destroy the cloud instance, and run
+     the Stage 1 exit-gate eval (`decks --served`, `decks --file`, `humanset`,
+     `waste`).
