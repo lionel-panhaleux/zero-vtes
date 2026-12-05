@@ -9,7 +9,14 @@ import {
   isImbuedVirtue,
   pathSvgUrl,
 } from '../src/lib/cards/assets'
-import { computeTextMetrics, parseCardText, stripCardMarkup } from '../src/lib/cards/cardText'
+import {
+  computeTextMetrics,
+  formatSectLabel,
+  gainedSectBadge,
+  parseCardText,
+  printedSectOf,
+  stripCardMarkup,
+} from '../src/lib/cards/cardText'
 import { sortCryptDisciplines } from '../src/lib/cards/catalog'
 import { extractSvgMarkup, TIGHT_SQUARE_VIEWBOX } from '../src/lib/cards/svgCache'
 
@@ -175,5 +182,34 @@ describe('4-layer card compositor logic', () => {
     expect(pathSvgUrl('Power and the Inner Voice')).toMatch(
       /\/path\/power\.svg$/,
     )
+  })
+
+  it('shows a gained-sect badge when live sect differs from printed sect and omits matching printed sect', () => {
+    const nakhthorheb = {
+      kind: 'Crypt',
+      text: 'Independent: Nakhthorheb gets +1 bleed when bleeding your prey.',
+    }
+    expect(printedSectOf(nakhthorheb)).toBe('independent')
+    expect(gainedSectBadge('anarch', nakhthorheb)).toBe('Anarch')
+    expect(gainedSectBadge('independent', nakhthorheb)).toBeNull()
+    expect(gainedSectBadge(null, nakhthorheb)).toBeNull()
+    expect(gainedSectBadge('unknown', nakhthorheb)).toBeNull()
+
+    const advancedCamarilla = {
+      kind: 'Crypt',
+      text: 'Advanced, Camarilla: +1 stealth.',
+    }
+    expect(printedSectOf(advancedCamarilla)).toBe('camarilla')
+    expect(gainedSectBadge('camarilla', advancedCamarilla)).toBeNull()
+    expect(gainedSectBadge('sabbat', advancedCamarilla)).toBe('Sabbat')
+
+    const embrace = {
+      kind: 'Library',
+      text: 'Put this card in play as a 1-capacity vampire.',
+    }
+    expect(printedSectOf(embrace)).toBeNull()
+    expect(gainedSectBadge('anarch', embrace)).toBe('Anarch')
+    expect(formatSectLabel('anarch')).toBe('Anarch')
+    expect(formatSectLabel('unknown')).toBeNull()
   })
 })

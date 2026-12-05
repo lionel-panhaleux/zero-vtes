@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::ids::{
     ActionKind, ActionStep, CopyId, DecisionNo, KrcgId, MarkerKind, MinionKind, Phase, Range,
-    ReferendumStep, Seat, StrikeKind, Trait, VoteSource,
+    ReferendumStep, Seat, Sect, StrikeKind, Trait, VoteSource,
 };
 use crate::option::Mode;
 
@@ -164,6 +164,10 @@ pub struct MinionView {
     pub contested: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub title: Option<Title>,
+    /// Its live sect (printed, overridden, or considered), absent for
+    /// non-vampires or while contested.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sect: Option<Sect>,
     /// The Methuselah whose ash heap it goes to, when not its controller.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub owner: Option<Seat>,

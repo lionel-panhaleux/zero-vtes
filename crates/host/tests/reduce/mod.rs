@@ -286,6 +286,7 @@ impl Table {
                             locked: false,
                             contested: false,
                             title: None,
+                            sect: None,
                             // As told, else out of another seat's
                             // uncontrolled region (Parmenides to the
                             // predator): that seat's.
@@ -567,6 +568,7 @@ impl Table {
                     }
                     m.contested = true;
                     m.title = None;
+                    m.sect = None;
                     m.capacity = None;
                     m.traits.clear();
                     m.card.numbered = card.numbered;
@@ -650,6 +652,11 @@ impl Table {
             EventKind::Title { minion, title } => {
                 if let Some(m) = self.minion_mut(*minion) {
                     m.title = title.clone();
+                }
+            }
+            EventKind::Sect { minion, sect } => {
+                if let Some(m) = self.minion_mut(*minion) {
+                    m.sect = *sect;
                 }
             }
             EventKind::Markers { minion, markers } => {

@@ -11,15 +11,15 @@ use zvtes::cards::{AbilitySource, StrikeKind as Sk, Target as T};
 use zvtes::combat::Range as R;
 pub use zvtes::copies::minion_copy;
 use zvtes::copies::CopyId;
-use zvtes::crypt::{Title as Ti, CRYPT};
+use zvtes::crypt::{Sect as Se, Title as Ti, CRYPT};
 use zvtes::decision::ActionKind as Ak;
 use zvtes::game::{Engine, Phase as P};
 use zvtes::ids::{MinionId, SeatId};
 use zvtes::library::LIBRARY;
-use zvtes::referendum::{RefStep, Source};
+use zvtes::referendum::{RefKind, RefStep, Source};
 use zvtes::state::{CardId, GameState, MinionKind as Mk, HIDDEN};
 use zvtes_api::ids::{
-    ActionKind, ActionStep, MarkerKind, MinionKind, Phase, Range, ReferendumStep, StrikeKind,
+    ActionKind, ActionStep, MarkerKind, MinionKind, Phase, Range, ReferendumStep, Sect, StrikeKind,
     Trait, VoteSource,
 };
 use zvtes_api::option::{DisciplineLevel, Mode};
@@ -390,10 +390,24 @@ impl Build<'_> {
                         RefStep::Choose => ReferendumStep::Choose,
                     },
                     calling: r.calling.map(|m| self.minion_ref(m)),
-                    card: e
-                        .action()
-                        .and_then(|a| a.card.as_ref())
-                        .map(|p| LIBRARY[p.card as usize].id),
+                    card: match r.kind {
+                        RefKind::BloodHunt { .. } => None,
+                        RefKind::Political => e.action().and_then(|a| match (&a.card, a.source) {
+                            (Some(p), _) => Some(LIBRARY[p.card as usize].id),
+                            (None, Some(AbilitySource::Card(c))) => {
+                                Some(LIBRARY[e.state.cards[c.index()].card as usize].id)
+                            }
+                            (None, Some(AbilitySource::Vampire(m))) => {
+                                let (card, crypt) = minion_face(&e.state.minions[m.index()]);
+                                Some(if crypt {
+                                    CRYPT[card as usize].id
+                                } else {
+                                    LIBRARY[card as usize].id
+                                })
+                            }
+                            (None, None) => None,
+                        }),
+                    },
                     votes_for: tally(true),
                     votes_against: tally(false),
                     terms: Terms {
@@ -725,6 +739,11 @@ impl Build<'_> {
             } else {
                 None
             },
+            // Out of play in a contest: none, as no title nor capacity.
+            sect: (!m.contested && m.is_vampire())
+                .then(|| st.sect_of(id))
+                .flatten()
+                .map(sect),
             owner: Some(m.owner_seat()).filter(|&o| o != m.owner).map(|o| o.0),
             cards: (0..st.cards.len())
                 .filter(|&c| shown_card(st, c) && st.cards[c].host == Some(id))
@@ -869,6 +888,16 @@ pub(crate) fn title_detail(t: Ti) -> String {
         }) => format!("{id}_of_{}", snake(&of)),
         Some(Title { id, .. }) => id,
         None => "none".into(),
+    }
+}
+
+pub(crate) fn sect(s: Se) -> Sect {
+    match s {
+        Se::Camarilla => Sect::Camarilla,
+        Se::Anarch => Sect::Anarch,
+        Se::Independent => Sect::Independent,
+        Se::Sabbat => Sect::Sabbat,
+        Se::Laibon => Sect::Laibon,
     }
 }
 
@@ -1526,5 +1555,185 @@ mod tests {
             saw_lobby_action,
             "test must pause while a.lobby is set and !a.named_played (attempted={attempted_block}, played_lab={played_lab})"
         );
+    }
+
+    #[test]
+    fn minion_view_reports_live_sect_including_anarch_convert_override() {
+        use zvtes::decision::Choice;
+        use zvtes::game::Step;
+        use zvtes::state::UncontrolledSlot;
+        use zvtes::state::{find_card, find_library, CardId, CardInPlay, MinionKind as Mk};
+        use zvtes_api::ids::Sect;
+
+        let mut e = Engine::bare(2);
+        let nak = e.add_minion(SeatId(0), find_card("Nakhthorheb"), 10, false);
+        let ally = e.add_minion(SeatId(0), crypt(|c| !c.unique), 1, false);
+        let ally_card = find_library("Carlton Van Wyk");
+        let mut body = CardInPlay::new(ally_card, SeatId(0), None, 0);
+        body.body = Some(ally);
+        body.copy = e.state.minions[ally.index()].copy;
+        e.state.cards.push(body);
+        let body_id = CardId(e.state.cards.len() as u32 - 1);
+        e.state.minions[ally.index()].kind = Mk::Ally {
+            card: ally_card,
+            id: body_id,
+            body: zvtes::library::LIBRARY[ally_card as usize]
+                .body
+                .expect("ally body"),
+        };
+        let contested = e.add_minion(SeatId(1), find_card("Anson"), 8, false);
+        e.state.minions[contested.index()].contested = true;
+        e.state.seats[0].uncontrolled.push(UncontrolledSlot {
+            card: find_card("Anarch Convert"),
+            copy: zvtes::copies::Untracked(zvtes::copies::CopyId(99)),
+            counters: 1,
+            banished: None,
+        });
+
+        let names = vec!["a".to_string(), "b".to_string()];
+        let decks = Decks::dealt(&e);
+        let before = Viewer::new(Some(SeatId(0))).view(&e, &decks, &names);
+        assert_eq!(before.seats[0].ready[0].sect, Some(Sect::Independent));
+        assert_eq!(before.seats[0].ready[1].sect, None, "ally has no sect");
+        assert_eq!(before.seats[1].ready[0].sect, None, "contested omits sect");
+
+        let mut influenced = false;
+        let mut chose_nak = false;
+        for _ in 0..80 {
+            let Step::Decision(req) = e.run() else {
+                break;
+            };
+            if req.seat == SeatId(0) {
+                if let Some(i) = req
+                    .options
+                    .iter()
+                    .position(|o| matches!(o, Choice::InfluenceOut { .. }))
+                {
+                    influenced = true;
+                    e.choose(i);
+                    continue;
+                }
+                if influenced {
+                    if let Some(i) = req
+                        .options
+                        .iter()
+                        .position(|o| matches!(o, Choice::ChooseMinion(minion) if *minion == nak))
+                    {
+                        chose_nak = true;
+                        e.choose(i);
+                        break;
+                    }
+                }
+            }
+            let pass = req.options.iter().position(|o| *o == Choice::Pass);
+            e.choose(pass.unwrap_or(0));
+        }
+        assert!(
+            influenced && chose_nak,
+            "Anarch Convert must turn Nakhthorheb Anarch"
+        );
+        let after = Viewer::new(Some(SeatId(0))).view(&e, &decks, &names);
+        let nak_view = after.seats[0]
+            .ready
+            .iter()
+            .find(|m| m.name == "Nakhthorheb")
+            .expect("Nakhthorheb in play");
+        assert_eq!(nak_view.sect, Some(Sect::Anarch));
+    }
+
+    #[test]
+    fn referendum_view_card_falls_back_to_action_source_and_omits_blood_hunt() {
+        use zvtes::decision::{Choice, WindowLabel};
+        use zvtes::game::Step;
+        use zvtes::library::LIBRARY;
+        use zvtes::state::{find_card, find_library, CardId, CardInPlay};
+
+        let mut e = Engine::bare(2);
+        let actor = e.add_minion(SeatId(0), find_card("Anson"), 8, false);
+        let host = e.add_minion(SeatId(1), find_card("Nakhthorheb"), 10, false);
+        e.state.minions[host.index()].sect_override = Some(zvtes::crypt::Sect::Anarch);
+        let fee_stake = find_library("Fee Stake: Corte");
+        let mut card = CardInPlay::new(fee_stake, SeatId(1), Some(host), 0);
+        card.copy = zvtes::copies::Untracked(zvtes::copies::CopyId(77));
+        e.state.cards.push(card);
+        let fee_stake_id = CardId(e.state.cards.len() as u32 - 1);
+        e.state.seats[0].has_edge = true;
+
+        let names = vec!["a".to_string(), "b".to_string()];
+        let decks = Decks::dealt(&e);
+        let mut saw_fee_stake_ref = false;
+        for _ in 0..40 {
+            let Step::Decision(req) = e.run() else {
+                break;
+            };
+            if e.referendum().is_some() {
+                let v = Viewer::new(Some(SeatId(0))).view(&e, &decks, &names);
+                assert_eq!(
+                    v.referendum.as_ref().and_then(|r| r.card),
+                    Some(LIBRARY[fee_stake as usize].id),
+                    "ability-called political action must expose action.source card id"
+                );
+                saw_fee_stake_ref = true;
+                break;
+            }
+            if req.window == WindowLabel::MinionPhase && req.seat == SeatId(0) {
+                if let Some(i) = req.options.iter().position(|o| {
+                    matches!(
+                        o,
+                        Choice::UseAbility {
+                            source: zvtes::cards::AbilitySource::Card(c),
+                            actor: Some(a),
+                            ..
+                        } if *c == fee_stake_id && *a == actor
+                    )
+                }) {
+                    e.choose(i);
+                    continue;
+                }
+            }
+            let pass = req.options.iter().position(|o| *o == Choice::Pass);
+            e.choose(pass.unwrap_or(0));
+        }
+        assert!(saw_fee_stake_ref, "must reach Fee Stake: Corte referendum");
+
+        let mut e = Engine::bare(2);
+        let diablerist = e.add_minion(SeatId(0), find_card("Anson"), 8, false);
+        let victim = e.add_minion(SeatId(1), find_card("Nakhthorheb"), 1, true);
+        e.state.seats[0].has_edge = true;
+        let decks = Decks::dealt(&e);
+        let mut saw_blood_hunt = false;
+        for _ in 0..40 {
+            let Step::Decision(req) = e.run() else {
+                break;
+            };
+            if req.window == WindowLabel::BloodHuntPolling {
+                let v = Viewer::new(Some(SeatId(0))).view(&e, &decks, &names);
+                assert_eq!(
+                    v.referendum.as_ref().and_then(|r| r.card),
+                    None,
+                    "blood hunt referendum must not carry a calling card"
+                );
+                saw_blood_hunt = true;
+                break;
+            }
+            if req.window == WindowLabel::MinionPhase && req.seat == SeatId(0) {
+                if let Some(i) = req.options.iter().position(|o| {
+                    matches!(
+                        o,
+                        Choice::TakeAction {
+                            minion: a,
+                            action: zvtes::decision::ActionKind::Diablerie,
+                            target: Some(t),
+                        } if *a == diablerist && *t == victim
+                    )
+                }) {
+                    e.choose(i);
+                    continue;
+                }
+            }
+            let pass = req.options.iter().position(|o| *o == Choice::Pass);
+            e.choose(pass.unwrap_or(0));
+        }
+        assert!(saw_blood_hunt, "must reach blood hunt polling");
     }
 }

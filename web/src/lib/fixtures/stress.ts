@@ -109,6 +109,7 @@ function makeMinion(
     locked: opts.locked ?? false,
     markers: opts.markers ?? [],
     name,
+    sect: opts.sect ?? null,
     title: opts.title ?? null,
     traits: opts.traits ?? [],
   }

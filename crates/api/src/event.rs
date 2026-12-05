@@ -5,7 +5,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::ids::{
-    ActionKind, CopyId, DecisionNo, MinionKind, Phase, Range, Seat, Trait, Window, Zone,
+    ActionKind, CopyId, DecisionNo, MinionKind, Phase, Range, Seat, Sect, Trait, Window, Zone,
 };
 use crate::option::{OptionView, SlotRef};
 use crate::view::{ActionView, Card, CombatView, Marker, ReferendumView, Strike, Target, Title};
@@ -265,6 +265,12 @@ pub enum EventKind {
         minion: CopyId,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         title: Option<Title>,
+    },
+    /// A vampire's live sect now (absent: non-vampire or contested).
+    Sect {
+        minion: CopyId,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        sect: Option<Sect>,
     },
     Torpor {
         minion: CopyId,

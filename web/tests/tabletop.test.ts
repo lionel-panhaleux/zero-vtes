@@ -1063,6 +1063,7 @@ describe('engine log formatting and deckbuilder link detection', () => {
       referendum: {
         caller: 2,
         calling: m1.card.copy!,
+        card: 100713,
         step: 'polling' as const,
         votes_for: 0,
         votes_against: 0,
@@ -1070,11 +1071,11 @@ describe('engine log formatting and deckbuilder link detection', () => {
         terms: {},
       },
     }
-    expect(resolveReferendumCardId(srcActionView)).toBe(inPlayCard.card.id)
+    expect(resolveReferendumCardId(srcActionView)).toBe(100713)
     expect(resolveActionLabel(srcActionView)).not.toBe('Political Action')
     expect(
       getResolvingCard(null, srcActionView, computeInteraction(null, srcActionView, {})),
-    ).toEqual({ id: inPlayCard.card.id!, tag: 'VOTE' })
+    ).toEqual({ id: 100713, tag: 'VOTE' })
     expect(
       formatReferendumTerms(srcActionView.referendum, srcActionView, 2),
     ).toEqual([{ label: m2.name, tone: 'card', alert: false }])

@@ -214,3 +214,38 @@ export function computeTextMetrics(
     dense,
   }
 }
+
+const PRINTED_SECT_RE = /^(?:Advanced,\s*)?(Camarilla|Anarch|Independent|Sabbat|Laibon)\b/i
+
+const SECT_LABELS: Record<string, string> = {
+  camarilla: 'Camarilla',
+  anarch: 'Anarch',
+  independent: 'Independent',
+  sabbat: 'Sabbat',
+  laibon: 'Laibon',
+}
+
+export function printedSectOf(
+  card: { kind: string; text: string } | null | undefined,
+): string | null {
+  if (!card || card.kind !== 'Crypt') return null
+  const m = card.text.trim().match(PRINTED_SECT_RE)
+  return m ? m[1]!.toLowerCase() : null
+}
+
+export function formatSectLabel(sect: string | null | undefined): string | null {
+  if (!sect || sect === 'unknown') return null
+  return SECT_LABELS[sect.toLowerCase()] ?? sect
+}
+
+export function gainedSectBadge(
+  liveSect: string | null | undefined,
+  card: { kind: string; text: string } | null | undefined,
+): string | null {
+  const label = formatSectLabel(liveSect)
+  if (!label || !liveSect) return null
+  if (card?.kind === 'Crypt' && printedSectOf(card) === liveSect.toLowerCase()) {
+    return null
+  }
+  return label
+}

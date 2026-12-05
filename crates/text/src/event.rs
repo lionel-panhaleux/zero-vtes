@@ -70,6 +70,7 @@ pub fn event(e: &EventKind, n: &Names) -> Option<String> {
         | EventKind::Capacity { .. }
         | EventKind::Hand { .. }
         | EventKind::Title { .. }
+        | EventKind::Sect { .. }
         | EventKind::Markers { .. }
         | EventKind::Traits { .. }
         | EventKind::VictoryPoints { .. }

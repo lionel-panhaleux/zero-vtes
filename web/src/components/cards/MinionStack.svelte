@@ -173,6 +173,7 @@
         capacity={minion.capacity}
         contested={Boolean(minion.contested)}
         minionKind={minion.kind}
+        sect={minion.sect ?? null}
         title={minion.title}
         traits={minion.traits}
         markers={minion.markers}

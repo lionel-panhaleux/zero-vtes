@@ -18,7 +18,7 @@ is created by one request, each interactive seat claims its own private
 token once, and each plays over a WebSocket. Every game is recorded,
 anonymously, and kept two years to train and test the engine (§11).
 
-Version **3.2.0**. The types: the models of the [API
+Version **3.3.0**. The types: the models of the [API
 reference](https://engine.krcg.org/docs), also as
 [JSON Schema](https://engine.krcg.org/schema.json) (2020-12) and
 [TypeScript](https://engine.krcg.org/protocol.ts). A zero-dependency
@@ -391,19 +391,21 @@ the previous one, never the engine's state.
 - Minion: `card`, `kind` (`vampire`, `ally`: a library card, or a crypt one
   for an imbued raised as an ally (Pressing Flesh), `created`, `token`,
   `imbued`: a crypt card as a mortal ally, its `blood` its life), `name`,
-  `blood`, `capacity`, `locked`, `contested`, `title` (id), `owner` (its
-  card's Methuselah, when not its controller), `cards[]` (in play on it),
-  `markers[]` (`kind`, `seat`, `n`, `card`), `traits[]` (`black_hand`,
-  `infernal`, `red_list`, `blood_cursed`, `scarce`, `sterile`, `seraph`,
-  `path_of_caine`, `path_of_cathari`, `path_of_death_and_the_soul`,
-  `path_of_power_and_the_inner_voice`: as they stand, Black Hand gained,
-  infernal made and a path followed included, none while it is contested; a
-  Red List minion marked this turn carries a `red_list_mark` marker, its
-  `seat` the marking Methuselah; a minion out of play with its cards, an
-  `out_of_play` one; one contested yet in play, a `contested` one, its
-  `contested` field false: a two-player game, §1), `stored[]` (cards stored
-  on it face down, Hukros, or on an ally's card, Shadow Court Satyr: hidden
-  to the other seats, top last).
+  `blood`, `capacity`, `locked`, `contested`, `title` (id), `sect`
+  (`camarilla`, `anarch`, `independent`, `sabbat`, `laibon`: live sect,
+  printed, overridden, or considered; absent for non-vampires or while
+  contested), `owner` (its card's Methuselah, when not its controller),
+  `cards[]` (in play on it), `markers[]` (`kind`, `seat`, `n`, `card`),
+  `traits[]` (`black_hand`, `infernal`, `red_list`, `blood_cursed`, `scarce`,
+  `sterile`, `seraph`, `path_of_caine`, `path_of_cathari`,
+  `path_of_death_and_the_soul`, `path_of_power_and_the_inner_voice`: as they
+  stand, Black Hand gained, infernal made and a path followed included, none
+  while it is contested; a Red List minion marked this turn carries a
+  `red_list_mark` marker, its `seat` the marking Methuselah; a minion out of
+  play with its cards, an `out_of_play` one; one contested yet in play, a
+  `contested` one, its `contested` field false: a two-player game, §1),
+  `stored[]` (cards stored on it face down, Hukros, or on an ally's card,
+  Shadow Court Satyr: hidden to the other seats, top last).
 - `action`: `seat`, `acting`, `kind` (`bleed`, `hunt`, …, `card`), `step`
   (`announced`, `open`, `attempt`, `declined`, `would_succeed`,
   `blocked`, `after_combat`, `resolved`, `diablerie`: the cards played
@@ -435,9 +437,10 @@ the previous one, never the engine's state.
   resolves; `resolved`, once the pair resolved, the strike's damage,
   before prevention.
 - `referendum`: `caller`, `step` (`terms`, `polling`, `shortfall`),
-  `calling`, `card`, `votes_for`, `votes_against`, `terms` (`seats`,
-  `cards`, `clan`, `allocated`), every `vote` cast (`seat`, `source`,
-  `copy`: none once gone with its ousted Methuselah, its votes still
+  `calling`, `card` (the political action card, or the card or vampire whose
+  ability called it; absent for a blood hunt), `votes_for`, `votes_against`,
+  `terms` (`seats`, `cards`, `clan`, `allocated`), every `vote` cast (`seat`,
+  `source`, `copy`: none once gone with its ousted Methuselah, its votes still
   counted, `favor`, `n`, `canceled`). A vote counted per something (ready
   Anarchs, counters, Red List minions) is counted again until the tally:
   its `n`, and the totals, are the count now, not the count at the cast.
@@ -835,14 +838,14 @@ tests hold every view to it. What it applies:
   blood, else nothing; unlocked; a card its place's holder as controller, a
   card back its counters), then each difference told after its move:
   `blood`, `locked`, `counters`, `controller`, and a minion's `capacity`,
-  `title`, `markers` and `traits` as the view finds them (its name is its
-  card's, none for a nameless `token`: Absimiliard's Army; its kind its
+  `title`, `sect`, `markers` and `traits` as the view finds them (its name is
+  its card's, none for a nameless `token`: Absimiliard's Army; its kind its
   `enters_play`'s, or the `leaves_play`'s of one into a contest at once, its
   `numbered` its move's or its `enters_play`'s);
 - a contest: `leaves_play` `contested` puts a minion out of play there (no
-  title, capacity nor traits while it lasts) or a card in its own contest
-  (`contested`; the cards on a contested minion are out of play with it,
-  unmarked: one in its own contest told so as its minion goes, its own
+  title, sect, capacity nor traits while it lasts) or a card in its own
+  contest (`contested`; the cards on a contested minion are out of play with
+  it, unmarked: one in its own contest told so as its minion goes, its own
   contest over), told after its move when it comes into the contest at
   once (a second copy influenced out, a unique card played, a card back
   with its minion into a contest of its own); `enters_play` ends it;
@@ -850,8 +853,8 @@ tests hold every view to it. What it applies:
   torpor), `incapacitated` (ready or incapacitated), `locked` (a card or
   minion in a contest too), `counters` (a card's, in training too; a slot by
   its place), `vandal_counters` (a location's `vandal`), `controller` (a
-  card in a contest on a minion taken too), `capacity`, `title`, `markers`,
-  `traits`, `hand` (a hand turned face up or down for the viewer),
+  card in a contest on a minion taken too), `capacity`, `title`, `sect`,
+  `markers`, `traits`, `hand` (a hand turned face up or down for the viewer),
   `victory_points`, `edge`, `turn` (its unlock phase), `turn_order` and
   `phase`, `transfers` (none once a phase begins), a decision's number
   after `decided` and `auto_passed` (which may trail `view.decision` by
@@ -871,8 +874,8 @@ Where a card sits within its place is the next view's to show (a minion
 out of torpor, a card come into play); so are the cards a search shows
 its seat in its library (the decision's, §6). A card is numbered as the
 next view numbers it (one that went out of sight and back between two
-views keeps its number, §3). The `*_state` events, `markers`, `traits`,
-`victory_points`, training counters and a minion's state as it comes
+views keeps its number, §3). The `*_state` events, `sect`, `markers`,
+`traits`, `victory_points`, training counters and a minion's state as it comes
 into play are told as a view finds them (after the events of the step
 that moved them; none against the view an `undone` drops): their values
 are computed (a stealth, an intercept, the votes), not moved by one
@@ -1006,8 +1009,8 @@ Snake_case ids from sets the protocol does not close:
   `of`: Karsh's `Imperator`), `votes` (a title by its votes only).
 
 Closed sets (`Window`, `OptionKind`, `EffectKind`, `Role`, `MarkerKind`,
-`Trait`, `Zone`…) are listed in the schema; a client should read a value a later
-host adds as unknown.
+`Sect`, `Trait`, `Zone`…) are listed in the schema; a client should read a
+value a later host adds as unknown.
 
 ## 13. In and out of scope
 

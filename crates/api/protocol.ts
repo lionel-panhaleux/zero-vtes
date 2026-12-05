@@ -1,6 +1,6 @@
-/* zvtes protocol 3.2.0 (docs/protocol.md): generated from
+/* zvtes protocol 3.3.0 (docs/protocol.md): generated from
  * crates/api/schema.json by scripts/gen_ts.py, do not edit. */
-export const PROTOCOL_VERSION = '3.2.0'
+export const PROTOCOL_VERSION = '3.3.0'
 
 /**
  * Take the seat (the first frame on a connection: the seat's token,
@@ -1352,6 +1352,13 @@ type EventTitle = {
     title?: Title | null
 }
 
+/** A vampire's live sect now (absent: non-vampire or contested). */
+type EventSect = {
+    kind: 'sect'
+    minion: number
+    sect?: Sect | null
+}
+
 type EventTorpor = {
     /** Goes to torpor (true) or leaves it. */
     enters: boolean
@@ -1549,6 +1556,7 @@ export type Event = {
     | EventTraits
     | EventVictoryPoints
     | EventTitle
+    | EventSect
     | EventTorpor
     | EventIncapacitated
     | EventOusted
@@ -1674,6 +1682,11 @@ export type MinionView = {
     name: string
     /** The Methuselah whose ash heap it goes to, when not its controller. */
     owner?: number | null
+    /**
+     * Its live sect (printed, overridden, or considered), absent for
+     * non-vampires or while contested.
+     */
+    sect?: Sect | null
     /** Cards stored on it face down (Hukros), hidden to others, top last. */
     stored?: Card[]
     title?: Title | null
@@ -2257,6 +2270,9 @@ export type SeatView = {
     /** Out of the game by a withdrawal. */
     withdrew?: boolean
 }
+
+/** A vampire's sect (rulebook "Vampiric Sects"). */
+export type Sect = 'camarilla' | 'anarch' | 'independent' | 'sabbat' | 'laibon' | 'unknown'
 
 /**
  * A seat's preferences (fields left out take their default); changed during

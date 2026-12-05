@@ -334,13 +334,7 @@ export function resolveActionLabel(view: TableView | null): string {
 }
 
 export function resolveReferendumCardId(view: TableView | null): number | null {
-  if (!view?.referendum) return null
-  if (view.referendum.card != null) return view.referendum.card
-  // Blood hunts run while their parent action (diablerie/bleed) is active.
-  if (view.action?.kind === 'political' && view.referendum.calling != null) {
-    return resolveActionCardId(view)
-  }
-  return null
+  return view?.referendum?.card ?? null
 }
 
 function formatActionKind(kind: string): string {

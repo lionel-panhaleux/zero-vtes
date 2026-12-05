@@ -6,6 +6,19 @@ server runs.
 `python3 scripts/schema_compat.py` lists what a schema change adds or
 removes; its `--check` fails a removal without a major version.
 
+## 3.3.0
+
+Additive live minion sect and ability-called referendum card resolution (no
+field or id removed):
+
+- `Sect` (`camarilla`, `anarch`, `independent`, `sabbat`, `laibon`),
+  `MinionView.sect`, and `EventKind::Sect`: exposes a vampire's live sect
+  (printed, overridden, or considered; absent for non-vampires or while
+  contested) and emits `sect` events when it is set or changes.
+- `ReferendumView.card`: falls back to the calling ability's card or vampire
+  (`action.source`) on political actions (`RefKind::Political`), remaining
+  `null` on blood hunts (`RefKind::BloodHunt`).
+
 ## 3.2.0
 
 Additive purpose for out-of-combat damage prevention with Surge counters (no

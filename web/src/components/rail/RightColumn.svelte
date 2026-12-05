@@ -52,6 +52,7 @@
         vandal={subject.inPlay?.vandal ?? null}
         contested={Boolean(subject.minion?.contested || subject.inPlay?.contested)}
         minionKind={subject.minion?.kind ?? null}
+        sect={subject.minion?.sect ?? null}
         title={subject.minion?.title ?? null}
         traits={subject.minion?.traits ?? []}
         markers={subject.minion?.markers ?? []}

@@ -178,6 +178,17 @@ ids!(
 );
 
 ids!(
+    /// A vampire's sect (rulebook "Vampiric Sects").
+    Sect {
+        Camarilla,
+        Anarch,
+        Independent,
+        Sabbat,
+        Laibon,
+    }
+);
+
+ids!(
     /// A minion's trait (rulebook "Traits"), printed or gained; a trait
     /// with a parameter (Slave, a circle) is not one of them.
     Trait {

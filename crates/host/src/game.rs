@@ -343,6 +343,10 @@ impl ViewerState {
                         let title = m.title.clone();
                         state.push(EventKind::Title { minion, title });
                     }
+                    if base.map_or(m.sect.is_some(), |x| x.sect != m.sect) {
+                        let sect = m.sect;
+                        state.push(EventKind::Sect { minion, sect });
+                    }
                     if b.is_some() || base.map_or(!m.markers.is_empty(), |x| x.markers != m.markers)
                     {
                         let markers = m.markers.clone();
@@ -357,6 +361,10 @@ impl ViewerState {
                 let Some(b) = b.filter(|b| !b.contested && !m.contested) else {
                     continue;
                 };
+                if b.sect != m.sect {
+                    let sect = m.sect;
+                    state.push(EventKind::Sect { minion, sect });
+                }
                 if b.markers != m.markers {
                     let markers = m.markers.clone();
                     state.push(EventKind::Markers { minion, markers });
@@ -2625,6 +2633,76 @@ mod tests {
         g.viewers.get_mut(&human).unwrap().backlog.clear();
         g.view();
         assert!(g.viewers[&human].backlog.is_empty(), "told again");
+    }
+
+    #[test]
+    fn a_sect_change_is_told_once_as_a_sect_event() {
+        let mut g = game(1);
+        let human = g.human();
+        g.handle(
+            human,
+            In {
+                id: None,
+                command: Command::Join {
+                    token: None,
+                    after: None,
+                },
+            },
+        );
+        let vampire = |g: &Game| {
+            let st = &g.session.engine().state;
+            (0..st.minions.len()).find(|&i| {
+                let v = &st.minions[i];
+                v.present()
+                    && v.is_vampire()
+                    && st.sect_of(zvtes::ids::MinionId(i as u32))
+                        != Some(zvtes::crypt::Sect::Anarch)
+            })
+        };
+        let mut steps = 0;
+        let m = loop {
+            if let Some(m) = vampire(&g) {
+                break m;
+            }
+            let d = g.pending.as_ref().expect("a decision");
+            let (decision, option) = (d.decision, d.options[0].index);
+            g.handle(
+                human,
+                In {
+                    id: None,
+                    command: Command::Answer {
+                        decision,
+                        option,
+                        card: None,
+                    },
+                },
+            );
+            steps += 1;
+            assert!(steps < 500, "no non-Anarch vampire came into play");
+        };
+        g.view();
+        g.viewers.get_mut(&human).unwrap().backlog.clear();
+        g.session.engine_mut().state.minions[m].sect_override = Some(zvtes::crypt::Sect::Anarch);
+        g.view();
+        let told = g.viewers[&human].backlog.iter().any(|t| {
+            matches!(
+                t,
+                Told::Event(e) if matches!(
+                    &e.kind,
+                    EventKind::Sect {
+                        sect: Some(zvtes_api::ids::Sect::Anarch),
+                        ..
+                    }
+                )
+            )
+        });
+        assert!(told, "no sect event told");
+        g.viewers.get_mut(&human).unwrap().backlog.clear();
+        g.view();
+        assert!(
+            g.viewers[&human].backlog.is_empty(),
+            "sect event told again"
+        );
     }
 
     fn join(g: &mut Game) -> Vec<Out> {

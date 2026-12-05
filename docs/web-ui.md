@@ -236,21 +236,25 @@ Predator on RIGHT**.
   / `Press: Canceled`), and direct combat action buttons (`Hand Strike`,
   `Maneuver`, `Press to Continue` / `Press to End`, `Prevent`, `Combat Ends`).
   Referendum panels and floating `VOTE` cards show the political card name
-  (resolving `action.source` for ability-driven referendums while excluding
+  (`ReferendumView.card`, including ability-driven referendums while excluding
   blood hunts), caller, and color-coded `terms` (`Target` vs `Gain` / `Card`,
   with `YOU` highlighted crimson), and vote choices label their source
-  (`Edge: For/Against`, `Card: For/Against`, `1 Pool → For/Against`). Loupe
-  badges sit over the upper art (never covering the rules text) and show only
-  gained titles/traits and live markers, omitting printed card text. Active
-  resolving/played cards display on the center-right cloth with their prompt
-  line, target/deflection seat, and on-card choice buttons (preserving
-  descriptive `set_x` labels and substantive `pass` alternatives such as `Burn
-  Spectral Servitor`) until resolved, alongside any reactions, modifiers, or
-  combat cards played during the active action. Blood/pool exchanges (`Vessel`,
-  `Blood Doll`, etc.) render as compact color-coded `Blood → Pool` /
-  `Pool → Blood` pills matching Influence tones. Incoming opponent plays hold
-  briefly (`~240–250ms` per card/action beat, `~85ms` for quick non-card steps,
-  `0ms` for self plays; `Space` or `Skip` flushes immediately).
+  (`Edge: For/Against`, `Card: For/Against`, `1 Pool → For/Against`). Gained
+  live sects (when `MinionView.sect` differs from a vampire's printed sect,
+  such as `Anarch Convert`) render as compact upper-art badges on board cards
+  and in the Loupe (created vampires show their live sect on their overlay
+  chip); Loupe badges sit over the upper art (never covering the rules text)
+  and show only gained sects/titles/traits and live markers, omitting printed
+  card text. Active resolving/played cards display on the center-right cloth
+  with their prompt line, target/deflection seat, and on-card choice buttons
+  (preserving descriptive `set_x` labels and substantive `pass` alternatives
+  such as `Burn Spectral Servitor`) until resolved, alongside any reactions,
+  modifiers, or combat cards played during the active action. Blood/pool
+  exchanges (`Vessel`, `Blood Doll`, etc.) render as compact color-coded
+  `Blood → Pool` / `Pool → Blood` pills matching Influence tones. Incoming
+  opponent plays hold briefly (`~240–250ms` per card/action beat, `~85ms` for
+  quick non-card steps, `0ms` for self plays; `Space` or `Skip` flushes
+  immediately).
 - **Compact flat smart-merged log**: stays flat (no collapsible trees), drops
   empty phase headers, merges consecutive transfers + pool ticks into one line,
   and collapses `influence_out` / `play` + `enters_play` pairs.

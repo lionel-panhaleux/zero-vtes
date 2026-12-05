@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "zvtes protocol",
-  "version": "3.2.0",
+  "version": "3.3.0",
   "$defs": {
     "About": {
       "description": "What a choice is about (`Decision::about`): each field given where\nthe purpose (or the terms) has it (docs/protocol.md §5).",
@@ -3029,6 +3029,35 @@
           ]
         },
         {
+          "description": "A vampire's live sect now (absent: non-vampire or contested).",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "sect"
+            },
+            "minion": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "sect": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Sect"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "minion"
+          ]
+        },
+        {
           "type": "object",
           "properties": {
             "enters": {
@@ -4185,6 +4214,17 @@
           "format": "uint8",
           "maximum": 255,
           "minimum": 0
+        },
+        "sect": {
+          "description": "Its live sect (printed, overridden, or considered), absent for\nnon-vampires or while contested.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Sect"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "stored": {
           "description": "Cards stored on it face down (Hukros), hidden to others, top last.",
@@ -6455,6 +6495,26 @@
         "torpor",
         "in_play",
         "limbo"
+      ]
+    },
+    "Sect": {
+      "description": "A vampire's sect (rulebook \"Vampiric Sects\").",
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "camarilla",
+            "anarch",
+            "independent",
+            "sabbat",
+            "laibon"
+          ]
+        },
+        {
+          "description": "A value this reader does not know.",
+          "type": "string",
+          "const": "unknown"
+        }
       ]
     },
     "Settings": {

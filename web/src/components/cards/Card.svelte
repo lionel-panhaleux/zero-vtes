@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { Marker, MinionKind, Title, Trait } from '@krcg/zvtes-client'
+  import type { Marker, MinionKind, Sect, Title, Trait } from '@krcg/zvtes-client'
   import {
     artUrlForCard,
     cardBackUrl,
@@ -8,7 +8,12 @@
     frameHasBakedClanCrest,
     frameUrlForCard,
   } from '../../lib/cards/assets'
-  import { computeTextMetrics, parseCardText } from '../../lib/cards/cardText'
+  import {
+    computeTextMetrics,
+    formatSectLabel,
+    gainedSectBadge,
+    parseCardText,
+  } from '../../lib/cards/cardText'
   import { getCard, sortCryptDisciplines, type KrcgCard } from '../../lib/cards/catalog'
   import type { CardRim } from '../../lib/game/interaction'
   import SvgIcon from './SvgIcon.svelte'
@@ -27,7 +32,7 @@
     contested?: boolean
     minionKind?: MinionKind | null
     createdClan?: string | null
-    createdSect?: string | null
+    sect?: Sect | null
     title?: Title | null
     traits?: Trait[]
     markers?: Marker[]
@@ -59,7 +64,7 @@
     contested = false,
     minionKind = null,
     createdClan = null,
-    createdSect = null,
+    sect = null,
     title = null,
     traits = [],
     markers = [],
@@ -145,6 +150,8 @@
   let displayCapacity = $derived(capacity ?? resolved?.capacity ?? null)
   let isCreatedVampire = $derived(minionKind === 'created' && !isCrypt)
   let isToken = $derived(minionKind === 'token' && !resolved)
+  let createdSectLabel = $derived(formatSectLabel(sect))
+  let gainedSect = $derived(isCreatedVampire ? null : gainedSectBadge(sect, resolved))
 
   let groupLabel = $derived.by(() => {
     const g = resolved?.group
@@ -634,12 +641,16 @@
 
   {#if isCreatedVampire}
     <div class="created-chip">
-      {#if createdClan || createdSect}
-        {#if createdClan}{formatClanId(createdClan)}{/if}{#if createdClan && createdSect} · {/if}{#if createdSect}{createdSect}{/if}
+      {#if createdClan || createdSectLabel}
+        {#if createdClan}{formatClanId(createdClan)}{/if}{#if createdClan && createdSectLabel} · {/if}{#if createdSectLabel}{createdSectLabel}{/if}
       {:else}
         Created Vampire
       {/if}
     </div>
+  {/if}
+
+  {#if !loupe && gainedSect}
+    <div class="live-sect-badge" title={`Sect: ${gainedSect}`}>{gainedSect}</div>
   {/if}
 
   {#if blood != null}
@@ -671,8 +682,11 @@
   {/if}
 
   {#if loupe &&
-    (gainedTitleBadge || gainedTraits.length > 0 || activeMarkers.length > 0)}
+    (gainedSect || gainedTitleBadge || gainedTraits.length > 0 || activeMarkers.length > 0)}
     <div class="loupe-badges">
+      {#if gainedSect}
+        <span class="badge-pill badge-sect">{gainedSect}</span>
+      {/if}
       {#if gainedTitleBadge}
         <span class="badge-pill">{gainedTitleBadge}</span>
       {/if}
@@ -1403,6 +1417,27 @@
     border-radius: 2px;
   }
 
+  .live-sect-badge {
+    position: absolute;
+    left: 17%;
+    top: 10.5%;
+    max-width: 52%;
+    z-index: 6;
+    padding: 0.9cqw 2.8cqw;
+    border-radius: 2px;
+    background: rgba(16, 14, 15, 0.92);
+    border: 1px solid var(--accent-border);
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.85);
+    color: var(--ink-primary);
+    font-weight: 700;
+    font-size: max(8px, 8.2cqw);
+    line-height: 1.15;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    pointer-events: none;
+  }
+
   .loupe-badges {
     position: absolute;
     left: 17%;
@@ -1424,6 +1459,10 @@
     background: rgba(16, 14, 15, 0.9);
     border: 1px solid var(--border-strong);
     color: var(--ink-primary);
+  }
+
+  .badge-sect {
+    border-color: var(--accent-border);
   }
 
   .badge-marker {

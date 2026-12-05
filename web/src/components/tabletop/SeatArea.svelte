@@ -302,6 +302,7 @@
                     blood={m.blood}
                     capacity={m.capacity}
                     minionKind={m.kind}
+                    sect={m.sect ?? null}
                     numbered={m.card.numbered}
                     onclick={(e) => onMinionClick(m, e)}
                     onmouseenter={() => {
@@ -425,6 +426,7 @@
                   blood={m.blood}
                   capacity={m.capacity}
                   minionKind={m.kind}
+                  sect={m.sect ?? null}
                   numbered={m.card.numbered}
                   onclick={(e) => onMinionClick(m, e)}
                   onmouseenter={() => {

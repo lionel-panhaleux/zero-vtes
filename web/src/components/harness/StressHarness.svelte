@@ -108,7 +108,7 @@
                   loupe={true}
                   minionKind={item.created ? 'created' : null}
                   createdClan={item.created ? 'toreador' : null}
-                  createdSect={item.created ? 'Camarilla' : null}
+                  sect={item.created ? 'camarilla' : null}
                   blood={item.created ? 1 : null}
                 />
               </div>
@@ -119,7 +119,7 @@
                   width={84}
                   minionKind={item.created ? 'created' : null}
                   createdClan={item.created ? 'toreador' : null}
-                  createdSect={item.created ? 'Camarilla' : null}
+                  sect={item.created ? 'camarilla' : null}
                   blood={item.created ? 1 : null}
                 />
               </div>
