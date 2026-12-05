@@ -6,11 +6,12 @@
 //! terms are announced).
 
 use crate::bots::does;
+use crate::context;
 use zvtes::cards::{CardFilter, RefEffect, Term};
 use zvtes::decision::{Choice, DecisionRequest, WindowLabel};
 use zvtes::game::Engine;
 use zvtes::ids::{MinionId, SeatId};
-use zvtes::referendum::RefStep;
+use zvtes::referendum::{Pressure, RefKind, RefStep, ReferendumCtx, Source};
 use zvtes::state::CardId;
 
 /// How much the caller wants a Methuselah to lose pool: the caller never,
@@ -465,27 +466,203 @@ fn stake(e: &Engine, me: SeatId) -> Option<i32> {
     }
 }
 
+fn seat_favor(e: &Engine, r: &ReferendumCtx, s: SeatId, police: bool) -> Option<bool> {
+    if r.caller == s {
+        return Some(true);
+    }
+    let st = stake(e, s).unwrap_or(0);
+    if st < 0 || (police && st == 0 && polices_table(e, s)) {
+        Some(false)
+    } else if st > 0 {
+        Some(true)
+    } else {
+        None
+    }
+}
+
+/// Pool burned or transferred away from `seat` if `r` passes.
+fn pool_burn_on(e: &Engine, r: &ReferendumCtx, seat: SeatId) -> i32 {
+    let Some(def) = r.def else { return 0 };
+    let alloc: i32 = r
+        .terms
+        .alloc
+        .iter()
+        .filter(|(s, _)| *s == seat)
+        .map(|(_, n)| *n as i32)
+        .sum();
+    match def.effect {
+        RefEffect::BurnAllocated
+        | RefEffect::BurnAllocatedChosenGains(_)
+        | RefEffect::BurnAllocatedChosenDiscardsUpTo(_)
+        | RefEffect::LockChosenBurnAllocated => alloc,
+        RefEffect::MoveAllocatedFromChosen => {
+            if r.terms.chosen == Some(seat) {
+                r.terms.alloc.iter().map(|(_, n)| *n as i32).sum()
+            } else {
+                0
+            }
+        }
+        RefEffect::GainChosenCapacityBurn(n) => (n as i32 - biggest_ready(e, seat)).max(0),
+        RefEffect::GainBurnPredatorsChosenCapacity(n) => {
+            (biggest_ready(e, e.state.predator(seat)) - n as i32).max(0)
+        }
+        _ => 0,
+    }
+}
+
+/// Max pool `me` may burn in Business Pressure's round and the minimum pool it
+/// must keep afterward: `(budget, min_pool_after)`.
+fn pressure_budget(
+    e: &Engine,
+    r: &ReferendumCtx,
+    me: SeatId,
+    favor: bool,
+    police: bool,
+) -> (i32, i32) {
+    let st = &e.state;
+    let pool = st.seats[me.index()].pool;
+    let effect = r.def.map(|d| d.effect);
+    let pure_pool = matches!(
+        effect,
+        Some(
+            RefEffect::BurnAllocated
+                | RefEffect::BurnAllocatedChosenGains(_)
+                | RefEffect::BurnAllocatedChosenDiscardsUpTo(_)
+                | RefEffect::MoveAllocatedFromChosen
+                | RefEffect::GainChosenCapacityBurn(_)
+                | RefEffect::GainBurnPredatorsChosenCapacity(_)
+                | RefEffect::GainPerVampireCapacityAtLeast { .. }
+                | RefEffect::GainPerMinion(_)
+                | RefEffect::GainPerClanVampire
+        )
+    );
+    if !favor {
+        let burn = pool_burn_on(e, r, me);
+        if burn > 0 && burn >= pool {
+            return (i32::MAX, 1);
+        }
+        let s = stake(e, me).unwrap_or(0);
+        if pure_pool && s < 0 {
+            return ((-s - 1).max(0), 1);
+        }
+        if police && s == 0 && polices_table(e, me) {
+            return (3, 5);
+        }
+        let budget = if matches!(
+            effect,
+            Some(RefEffect::Banish | RefEffect::Expel | RefEffect::RemoveChosen)
+        ) {
+            3
+        } else {
+            2
+        };
+        return (budget, 5);
+    }
+    let prey = st.prey(me);
+    let prey_burn = if r.caller == me && prey != me && !st.seats[prey.index()].ousted {
+        pool_burn_on(e, r, prey)
+    } else {
+        0
+    };
+    if prey_burn > 0 && prey_burn >= st.seats[prey.index()].pool {
+        return (5, 2);
+    }
+    if pure_pool {
+        let gain = stake(e, me).unwrap_or(0) + prey_burn;
+        return ((gain - 1).clamp(0, 4), 4);
+    }
+    (if r.caller == me { 3 } else { 2 }, 4)
+}
+
+/// Public uncast votes for `s`: `(free, edge)`.
+fn uncast_votes(e: &Engine, r: &ReferendumCtx, s: SeatId) -> (u32, u32) {
+    let (unlocked, locked, edge) = context::seat_votes(e, s);
+    let card_vote = u32::from(
+        s == r.caller
+            && r.kind == RefKind::Political
+            && !r.card_voted.contains(&s)
+            && e.action().is_some_and(|a| a.card.is_some()),
+    );
+    (unlocked + locked + card_vote, edge)
+}
+
+/// Mask for `PoolForVotesRound` (Business Pressure): burning pool is not free
+/// and ousting grants no votes (LSJ 20081105), so pass when forced, at 1 pool,
+/// neutral, already ahead on public votes, or over budget / pool floor.
+fn pressure_mask(
+    e: &Engine,
+    req: &DecisionRequest,
+    r: &ReferendumCtx,
+    p: &Pressure,
+    police: bool,
+) -> Vec<bool> {
+    let pass_only = || req.options.iter().map(|o| *o == Choice::Pass).collect();
+    let st = &e.state;
+    let me = req.seat;
+    let pool = st.seats[me.index()].pool;
+    if r.auto_pass || r.forced_fail || pool <= 1 {
+        return pass_only();
+    }
+    let Some(favor) = seat_favor(e, r, me, police) else {
+        return pass_only();
+    };
+    let (mut ally_free, _) = uncast_votes(e, r, me);
+    let mut opp_uncast = 0u32;
+    for (i, seat) in st.seats.iter().enumerate() {
+        let s = SeatId(i as u8);
+        if s == me || seat.ousted {
+            continue;
+        }
+        match seat_favor(e, r, s, police) {
+            Some(f) if f == favor => ally_free += uncast_votes(e, r, s).0,
+            Some(_) => {
+                let (free, edge) = uncast_votes(e, r, s);
+                opp_uncast += free + edge;
+            }
+            None => {}
+        }
+    }
+    let (yes, no) = r.tally(st);
+    let need = if favor {
+        (no + opp_uncast + 1).saturating_sub(yes + ally_free)
+    } else {
+        (yes + opp_uncast).saturating_sub(no + ally_free)
+    };
+    if need == 0 {
+        return pass_only();
+    }
+    let pools_needed = need.div_ceil(u32::from(p.rate(me)).max(1)) as i32;
+    let already_burned = r
+        .records
+        .iter()
+        .filter(|rec| rec.source == Source::Pool(me))
+        .count() as i32;
+    let (budget, min_pool_after) = pressure_budget(e, r, me, favor, police);
+    if already_burned.saturating_add(pools_needed) > budget || pool - pools_needed < min_pool_after
+    {
+        return pass_only();
+    }
+    req.options
+        .iter()
+        .map(|o| match *o {
+            Choice::CastCardVote { favor: f } => f == favor,
+            _ => true,
+        })
+        .collect()
+}
+
 /// The options a network seat may take while votes are cast: `None` when
-/// the rule has no opinion (a referendum it does not read, a seat the
-/// terms leave alone).
+/// the rule has no opinion outside `PoolForVotesRound`.
 fn vote_mask(e: &Engine, req: &DecisionRequest, police: bool) -> Option<Vec<bool>> {
     if req.window != WindowLabel::ReferendumPolling {
         return None;
     }
     let r = e.referendum()?;
+    if let Some(p) = &r.pressure {
+        return Some(pressure_mask(e, req, r, p, police));
+    }
     let me = req.seat;
-    let favor = if r.caller == me {
-        true
-    } else {
-        let s = stake(e, me).unwrap_or(0);
-        if s < 0 || (police && s == 0 && polices_table(e, me)) {
-            false
-        } else if s > 0 {
-            true
-        } else {
-            return None;
-        }
-    };
+    let favor = seat_favor(e, r, me, police)?;
     let free = |o: &Choice| matches!(*o, Choice::CastVotes { favor: f, .. } | Choice::CastCardVote { favor: f } | Choice::CastGrantedVotes { favor: f } if f == favor);
     let has_free = req.options.iter().any(free);
     let mask: Vec<bool> = req

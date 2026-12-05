@@ -1432,4 +1432,164 @@ pub(crate) mod tests {
         assert!(loaded.coalition_politics);
         assert_eq!(loaded.version, obs::Version::V5);
     }
+
+    #[test]
+    fn net_agent_passes_business_pressure_when_decided_or_one_pool() {
+        use zvtes::state::{find_card, find_library};
+        let mut e = Engine::bare(4);
+        let modius = e.add_minion(SeatId(0), find_card("Modius"), 8, false);
+        e.add_minion(SeatId(0), find_card("Aunt Linda"), 4, false);
+        e.add_minion(SeatId(1), find_card("Alonso Petrodon"), 10, false);
+        e.add_minion(SeatId(2), find_card("Ayse Dhanial"), 4, false);
+        e.add_minion(SeatId(3), find_card("Madison"), 6, false);
+        let ps = find_library("Political Stranglehold");
+        let bp = find_library("Business Pressure");
+        e.state.seats[0].hand.extend([ps, bp]);
+        e.state.seats[0].library.extend([ps; 7]);
+        let mut played_bp = false;
+        let pools_before: Vec<i32> = e.state.seats.iter().map(|s| s.pool).collect();
+        let net = std::sync::Arc::new(uniform_net());
+        let mut agents: Vec<NetAgent> = (0..4)
+            .map(|s| NetAgent::new(net.clone(), 42 + s).temperature(0.5))
+            .collect();
+        loop {
+            let req = match e.run() {
+                Step::Over(_) => break,
+                Step::Decision(r) => r,
+            };
+            if req.window == WindowLabel::MinionPhase && req.seat == SeatId(0) {
+                if let Some(p) = req.options.iter().position(|c| {
+                    matches!(c, Choice::Play { card, actor: Some(m), .. }
+                        if *m == modius && e.playable_card(SeatId(0), *card) == ps)
+                }) {
+                    e.choose(p);
+                    continue;
+                }
+                break;
+            }
+            if req.window == WindowLabel::ReferendumPolling {
+                if e.referendum().is_some_and(|r| r.pressure.is_some()) {
+                    let pick = agents[req.seat.index()].decide(&e, &req);
+                    assert_eq!(
+                        req.options[pick],
+                        Choice::Pass,
+                        "NetAgent must pass on already-passing Business Pressure (seat {:?})",
+                        req.seat
+                    );
+                    e.choose(pick);
+                    continue;
+                }
+                if req.seat == SeatId(0) && !played_bp {
+                    if let Some(v) = req
+                        .options
+                        .iter()
+                        .position(|c| matches!(c, Choice::CastVotes { favor: true, .. }))
+                    {
+                        e.choose(v);
+                        continue;
+                    }
+                    if let Some(p) = req.options.iter().position(|c| {
+                        matches!(c, Choice::Play { card, mode: 1, .. }
+                            if e.playable_card(SeatId(0), *card) == bp)
+                    }) {
+                        played_bp = true;
+                        e.choose(p);
+                        continue;
+                    }
+                }
+            }
+            let pass = req
+                .options
+                .iter()
+                .position(|c| *c == Choice::Pass)
+                .unwrap_or(0);
+            e.choose(pass);
+        }
+        assert!(played_bp, "reached Business Pressure round");
+        assert!(
+            e.state.seats.iter().all(|s| !s.ousted),
+            "no bot self-ousted"
+        );
+        // Political Stranglehold grants +3 pool per cap 8+ vampire (Modius,
+        // Alonso Petrodon) and zero pool was burned during Business Pressure.
+        assert_eq!(e.state.seats[0].pool, pools_before[0] + 3);
+        assert_eq!(e.state.seats[1].pool, pools_before[1] + 3);
+        assert_eq!(e.state.seats[2].pool, pools_before[2]);
+        assert_eq!(e.state.seats[3].pool, pools_before[3]);
+
+        // Also verify NetAgent passes at 1 pool when losing a lethal KRC in
+        // Business Pressure (never self-ousts for 0 votes, LSJ 20081105).
+        let mut e = Engine::bare(4);
+        let modius = e.add_minion(SeatId(0), find_card("Modius"), 8, false);
+        e.add_minion(SeatId(0), find_card("Aunt Linda"), 4, false);
+        e.add_minion(SeatId(1), find_card("Aunt Linda"), 4, false);
+        e.add_minion(SeatId(2), find_card("Ayse Dhanial"), 4, false);
+        e.add_minion(SeatId(3), find_card("Madison"), 6, false);
+        e.state.seats[1].pool = 1;
+        let krc = find_library("Kine Resources Contested");
+        e.state.seats[0].hand.extend([krc, bp]);
+        e.state.seats[0].library.extend([krc; 7]);
+        let mut saw_seat1_pressure = false;
+        let mut played_bp = false;
+        loop {
+            let req = match e.run() {
+                Step::Over(_) => break,
+                Step::Decision(r) => r,
+            };
+            if req.window == WindowLabel::MinionPhase && req.seat == SeatId(0) {
+                let p = req
+                    .options
+                    .iter()
+                    .position(|c| {
+                        matches!(c, Choice::Play { card, actor: Some(m), .. }
+                            if *m == modius && e.playable_card(SeatId(0), *card) == krc)
+                    })
+                    .unwrap();
+                e.choose(p);
+                continue;
+            }
+            if req.window == WindowLabel::ReferendumTerms {
+                let pick = politics::terms_choice(&e, &req).unwrap_or(0);
+                e.choose(pick);
+                continue;
+            }
+            if req.window == WindowLabel::ReferendumPolling {
+                if e.referendum().is_some_and(|r| r.pressure.is_some()) {
+                    if req.seat == SeatId(1) {
+                        let pick = agents[1].decide(&e, &req);
+                        assert_eq!(req.options[pick], Choice::Pass);
+                        saw_seat1_pressure = true;
+                        break;
+                    }
+                    e.choose(0);
+                    continue;
+                }
+                if req.seat == SeatId(0) && !played_bp {
+                    if let Some(v) = req
+                        .options
+                        .iter()
+                        .position(|c| matches!(c, Choice::CastVotes { favor: true, .. }))
+                    {
+                        e.choose(v);
+                        continue;
+                    }
+                    if let Some(p) = req.options.iter().position(|c| {
+                        matches!(c, Choice::Play { card, mode: 1, .. }
+                            if e.playable_card(SeatId(0), *card) == bp)
+                    }) {
+                        played_bp = true;
+                        e.choose(p);
+                        continue;
+                    }
+                }
+            }
+            let pass = req
+                .options
+                .iter()
+                .position(|c| *c == Choice::Pass)
+                .unwrap_or(0);
+            e.choose(pass);
+        }
+        assert!(saw_seat1_pressure, "reached Seat 1 at 1 pool in pressure");
+    }
 }

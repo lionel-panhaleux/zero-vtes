@@ -285,11 +285,12 @@ impl Scripted {
         let Some(r) = e.referendum() else { return 0 };
         let mine = r.caller == me;
         match *o {
-            // Business Pressure's round: a pool at a time, while its side is
-            // not ahead and pool is to spare.
             Choice::CastCardVote { favor } if r.pressure.is_some() => {
+                if r.auto_pass || r.forced_fail {
+                    return -5;
+                }
                 let (yes, no) = r.tally(&e.state);
-                let behind = if mine { yes <= no } else { no <= yes };
+                let behind = if mine { yes <= no } else { yes > no };
                 if favor == mine && behind && e.state.seats[me.index()].pool > 4 {
                     15
                 } else {

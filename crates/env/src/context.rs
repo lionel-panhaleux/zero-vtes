@@ -168,7 +168,7 @@ pub fn disciplines(st: &GameState, s: SeatId, of: &[&str]) -> Vec<f32> {
 /// `s`. During a referendum, excludes vampires that have cast or are
 /// abstaining and an Edge already burned so `caller_vote_margin` never
 /// double-counts votes already in `r.tally(st)`.
-fn seat_votes(e: &Engine, s: SeatId) -> (u32, u32, u32) {
+pub(crate) fn seat_votes(e: &Engine, s: SeatId) -> (u32, u32, u32) {
     let st = &e.state;
     let seat = &st.seats[s.index()];
     if seat.ousted {

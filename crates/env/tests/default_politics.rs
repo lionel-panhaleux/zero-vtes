@@ -241,8 +241,10 @@ fn check(seats: usize, games: u64) -> Seen {
                                 let free = req.options.iter().zip(&mask).any(|(o, &m)| {
                                     m && matches!(
                                         o,
-                                        Choice::CastVotes { .. } | Choice::CastCardVote { .. }
-                                    )
+                                        Choice::CastVotes { .. } | Choice::CastGrantedVotes { .. }
+                                    ) || (m
+                                        && r.pressure.is_none()
+                                        && matches!(o, Choice::CastCardVote { .. }))
                                 });
                                 assert_eq!(ok, !free, "game {g}: free votes are cast");
                             }
@@ -448,4 +450,250 @@ fn b4_polices_kingmaking_oust_and_offers_pareto_packages() {
     }
     assert!(saw_pareto, "tested coalition Pareto terms mask");
     assert!(saw_policed, "tested cross-table VP-leader policing");
+}
+
+#[test]
+fn business_pressure_respects_margin_budget_and_pool_floor() {
+    use zvtes::state::{find_card, find_library};
+
+    // Reach Business Pressure's PoolForVotesRound after Seat 0 calls
+    // `vote_card` with Modius (Prince, [PRE], 2 votes).
+    let setup = |vote_card: &str,
+                 seat1_vamp: (&str, u8),
+                 seat1_pool: i32,
+                 cast_before_pressure: bool|
+     -> (Engine, zvtes::decision::DecisionRequest) {
+        let mut e = Engine::bare(4);
+        let modius = e.add_minion(SeatId(0), find_card("Modius"), 8, false);
+        let _spare = e.add_minion(SeatId(0), find_card("Aunt Linda"), 4, false);
+        e.add_minion(SeatId(1), find_card(seat1_vamp.0), seat1_vamp.1, false);
+        e.add_minion(SeatId(2), find_card("Ayse Dhanial"), 4, false);
+        e.add_minion(SeatId(3), find_card("Madison"), 6, false);
+        e.state.seats[1].pool = seat1_pool;
+        let vote = find_library(vote_card);
+        let bp = find_library("Business Pressure");
+        e.state.seats[0].hand.extend([vote, bp]);
+        e.state.seats[0].library.extend([vote; 7]);
+        let mut played_bp = false;
+        loop {
+            let req = match e.run() {
+                Step::Over(_) => panic!("game ended before Business Pressure"),
+                Step::Decision(r) => r,
+            };
+            if req.window == WindowLabel::MinionPhase && req.seat == SeatId(0) {
+                let pick = req
+                    .options
+                    .iter()
+                    .position(|c| {
+                        matches!(c, Choice::Play { card, actor: Some(m), .. }
+                            if *m == modius && e.playable_card(SeatId(0), *card) == vote)
+                    })
+                    .expect("political action offered");
+                e.choose(pick);
+                continue;
+            }
+            if req.window == WindowLabel::ReferendumTerms {
+                let pick = terms_choice(&e, &req).unwrap_or(0);
+                e.choose(pick);
+                continue;
+            }
+            if req.window == WindowLabel::ReferendumPolling {
+                if e.referendum().is_some_and(|r| r.pressure.is_some()) {
+                    return (e, req);
+                }
+                if req.seat == SeatId(0) && !played_bp {
+                    if cast_before_pressure {
+                        if let Some(v) = req
+                            .options
+                            .iter()
+                            .position(|c| matches!(c, Choice::CastVotes { favor: true, .. }))
+                        {
+                            e.choose(v);
+                            continue;
+                        }
+                    }
+                    if let Some(p) = req.options.iter().position(|c| {
+                        matches!(c, Choice::Play { card, mode: 1, .. }
+                            if e.playable_card(SeatId(0), *card) == bp)
+                    }) {
+                        played_bp = true;
+                        e.choose(p);
+                        continue;
+                    }
+                }
+            }
+            let pass = req
+                .options
+                .iter()
+                .position(|c| *c == Choice::Pass)
+                .unwrap_or(0);
+            e.choose(pass);
+        }
+    };
+
+    // 1. Political Stranglehold already passing (2-0, no opponent votes):
+    // caller (Seat 0), positive-stake Seat 1, and neutral Seats 2/3 all pass.
+    let (mut e, mut req) = setup("Political Stranglehold", ("Alonso Petrodon", 10), 15, true);
+    for expected_seat in [SeatId(0), SeatId(1), SeatId(2), SeatId(3)] {
+        assert_eq!(req.seat, expected_seat);
+        let pass_only = vec![true, false, false];
+        assert_eq!(
+            mask(&e, &req),
+            Some(pass_only.clone()),
+            "seat {expected_seat:?} must pass on already-passing Political Stranglehold"
+        );
+        assert_eq!(coalition_mask(&e, &req), Some(pass_only.clone()));
+        let mut view = e.clone();
+        view.state = e.state.legal_view(req.seat);
+        assert_eq!(
+            mask(&view, &req),
+            Some(pass_only),
+            "pressure mask must read only public state"
+        );
+        e.choose(0);
+        match e.run() {
+            Step::Decision(r) => req = r,
+            Step::Over(_) => panic!("game ended early"),
+        }
+    }
+    assert!(
+        e.referendum().is_none_or(|r| r.pressure.is_none()),
+        "Business Pressure ends after all 4 seats pass"
+    );
+
+    // 2. KRC (3 on prey Seat 1 with uncast Alonso 3 votes): Seat 0 casts Modius
+    // (2) + plays Business Pressure before Seat 1 casts -> Seat 0 is behind
+    // (2+1 card vote = 3 <= 3) so may burn 1 pool (rate 3 -> 5+1=6 > 3); once
+    // ahead, Seat 0 passes; Seat 1 (budget 2 on 3-pool KRC) may burn, and both
+    // stop cleanly within budget instead of looping.
+    let (mut e, mut req) = setup(
+        "Kine Resources Contested",
+        ("Alonso Petrodon", 10),
+        15,
+        true,
+    );
+    assert_eq!(req.seat, SeatId(0));
+    assert_eq!(
+        mask(&e, &req),
+        Some(vec![true, true, false]),
+        "caller behind projected uncast votes may burn for"
+    );
+    // Seat 0 burns 1 pool (+3 votes -> 5 for + 1 card vote vs 3 uncast).
+    e.choose(1);
+    let mut burns = [0u32; 4];
+    burns[0] = 1;
+    loop {
+        match e.run() {
+            Step::Decision(r) => req = r,
+            Step::Over(_) => panic!("game ended during KRC pressure"),
+        }
+        if e.referendum().is_none_or(|r| r.pressure.is_none()) {
+            break;
+        }
+        let m = mask(&e, &req).expect("pressure always masked");
+        assert!(m[0], "Pass is always allowed in Business Pressure");
+        // Pick the non-Pass option whenever allowed to stress-test termination.
+        let pick = m
+            .iter()
+            .enumerate()
+            .skip(1)
+            .find_map(|(i, &ok)| ok.then_some(i))
+            .unwrap_or(0);
+        if pick != 0 {
+            burns[req.seat.index()] += 1;
+        }
+        e.choose(pick);
+    }
+    assert!(
+        burns[0] <= 2 && burns[1] <= 2 && burns[2] == 0 && burns[3] == 0,
+        "bidding war must respect pool-value budget: {burns:?}"
+    );
+    assert!(
+        e.state.seats.iter().all(|s| !s.ousted),
+        "no seat self-ousts"
+    );
+
+    // 3. Lethal KRC defense (Seat 1 pool 3, KRC burns 3) vs self-oust guard at
+    // pool 1: Seat 1 can burn down to 1 pool, then must pass at pool 1.
+    let (mut e, req) = setup("Kine Resources Contested", ("Aunt Linda", 4), 3, true);
+    // Seat 0 leads 3-0 (2 cast + 1 card vote) and passes.
+    assert_eq!(req.seat, SeatId(0));
+    assert_eq!(mask(&e, &req), Some(vec![true, false, false]));
+    e.choose(0);
+    let Step::Decision(req) = e.run() else {
+        panic!("expected Seat 1 decision");
+    };
+    assert_eq!(req.seat, SeatId(1));
+    // Seat 1 needs 3 votes (2 pools) from 3 pool -> 1 pool left -> allowed.
+    assert_eq!(
+        mask(&e, &req),
+        Some(vec![true, false, true]),
+        "lethal KRC defense allows burning down to 1 pool"
+    );
+    e.choose(2);
+    let mut saw_second_burn = false;
+    for _ in 0..4 {
+        let Step::Decision(r) = e.run() else {
+            panic!("expected decision");
+        };
+        if r.seat == SeatId(1) {
+            assert_eq!(mask(&e, &r), Some(vec![true, false, true]));
+            e.choose(2);
+            saw_second_burn = true;
+            break;
+        }
+        e.choose(0);
+    }
+    assert!(saw_second_burn, "Seat 1 reached second burn down to 1 pool");
+    // At 1 pool, burning self-ousts with 0 votes (LSJ 20081105): must pass.
+    loop {
+        let Step::Decision(r) = e.run() else {
+            panic!("expected decision");
+        };
+        if r.seat == SeatId(0) {
+            e.choose(1);
+            continue;
+        }
+        if r.seat == SeatId(1) {
+            assert_eq!(e.state.seats[1].pool, 1);
+            assert_eq!(
+                mask(&e, &r),
+                Some(vec![true, false, false]),
+                "pool 1 must always pass and never self-oust"
+            );
+            break;
+        }
+        e.choose(0);
+    }
+
+    // 4. Unaffordable deficit: Seat 1 has 2 pool facing 6-0 (needs 3 pools > 1
+    // affordable) -> passes immediately.
+    let (mut e, _) = setup("Kine Resources Contested", ("Aunt Linda", 4), 2, true);
+    e.choose(1);
+    let Step::Decision(r) = e.run() else {
+        panic!("expected Seat 1");
+    };
+    assert_eq!(r.seat, SeatId(1));
+    assert_eq!(
+        mask(&e, &r),
+        Some(vec![true, false, false]),
+        "unaffordable deficit must pass instead of burning pool pointlessly"
+    );
+
+    // 5. Allied uncast free votes: Seat 0 plays Business Pressure before
+    // casting Modius (2+1 uncast) on Political Stranglehold; untitled cap-8
+    // Seat 1 (0 own votes, +3 stake) sees ally_free > 0 and passes.
+    let (mut e, req) = setup("Political Stranglehold", ("Abaddon", 8), 15, false);
+    assert_eq!(req.seat, SeatId(0));
+    assert_eq!(mask(&e, &req), Some(vec![true, false, false]));
+    e.choose(0);
+    let Step::Decision(r) = e.run() else {
+        panic!("expected Seat 1");
+    };
+    assert_eq!(r.seat, SeatId(1));
+    assert_eq!(
+        mask(&e, &r),
+        Some(vec![true, false, false]),
+        "0-vote ally must pass when caller's uncast free votes decide the vote"
+    );
 }

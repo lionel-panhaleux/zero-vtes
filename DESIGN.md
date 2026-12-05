@@ -839,7 +839,10 @@ stays offered and legal, rules-qa 17.4)
   it, a few decisions a game scored at its end): terms moving pool by rule
   (damage to the prey, then the predator, the caller only when forced; gains
   to the caller); votes masked to the side the terms put a Methuselah on, Pass
-  masked while a free right-side vote is left; Banishment and Expulsion on a
+  masked while a free right-side vote is left (in Business Pressure's
+  `PoolForVotesRound`, pool burns are never free: masked out whenever forced,
+  pool <= 1, neutral, already ahead on public votes, or over the referendum's
+  pool budget / safety floor); Banishment and Expulsion on a
   neighbour's minion (the network picks which); Revolutionary Council on the
   prey's pool and the others' locations; Disputed Territory for the caller;
   titles on the caller's biggest vampire; Consanguineous Boon naming the

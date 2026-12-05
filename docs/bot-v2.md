@@ -130,8 +130,9 @@ and Rust/Python `.zvp` forward parity (`train/tests/test_export.py`):
   2-round `board_aux` regularizer (stripped on `.zvp` export).
 - **`B4`** (`--coalition-politics true`): `VOTE_LEDGER` in `context::names()`
   (excluding cast votes and burned Edge during polling), `coalition_mask` /
-  `coalition_terms_choice` Pareto packages + `polices_table`, `.zvp` header
-  `coalition_politics 1`.
+  `coalition_terms_choice` Pareto packages + `polices_table` (plus
+  `PoolForVotesRound` margin/budget/pool-floor guarding in both `mask` and
+  `coalition_mask`), `.zvp` header `coalition_politics 1`.
 - **`B5`** (`NetAgent::combat_search(k)`, `--search K` in `waste` / `decks`):
   determinized combat micro-search in `crates/policy/src/search.rs` strictly
   over `Engine::rollout_clone` (`legal_view`), opt-in (off on `NETWORK`).
