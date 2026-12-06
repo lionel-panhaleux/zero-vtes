@@ -231,9 +231,10 @@ impl ActionFact {
             card: a.card.as_ref().map(|p| (p.card, *p.copy)),
             source: a.source.filter(|&s| s != AbilitySource::Vampire(a.acting)),
             bleed_target: a.bleed_target,
-            target: match (a.target, &a.card) {
-                (zvtes::cards::Target::None, Some(p)) => p.target,
-                (t, _) => t,
+            target: match (a.torpor_target, a.target, &a.card) {
+                (Some(m), _, _) => zvtes::cards::Target::Minion(m),
+                (None, zvtes::cards::Target::None, Some(p)) => p.target,
+                (None, t, _) => t,
             },
         }
     }

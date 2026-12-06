@@ -773,13 +773,13 @@
     top: 10%;
     transform: translateX(-50%);
     z-index: 6;
-    padding: 2cqw 6cqw;
+    padding: max(1px, 2cqw) max(3px, 6cqw);
     border-radius: 999px;
     background: rgba(180, 62, 22, 0.92);
     border: 1px solid rgba(255, 198, 150, 0.85);
     color: #fff6ee;
     font-family: var(--font-body);
-    font-size: 9cqw;
+    font-size: clamp(7.5px, 9cqw, 11px);
     font-weight: 800;
     letter-spacing: 0.08em;
     pointer-events: none;

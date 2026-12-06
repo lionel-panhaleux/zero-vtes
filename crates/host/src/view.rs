@@ -290,7 +290,7 @@ impl Build<'_> {
                         _ => None,
                     },
                     target: self
-                        .target(a.target)
+                        .target(a.torpor_target.map_or(a.target, T::Minion))
                         .or_else(|| active_card.and_then(|p| self.target(p.target))),
                     bleed_target: a.bleed_target.map(|s| s.0),
                     bleed: (a.kind == Ak::Bleed).then(|| a.bleed_amount(&e.state)),
@@ -1733,5 +1733,200 @@ mod tests {
             e.choose(pass.unwrap_or(0));
         }
         assert!(saw_blood_hunt, "must reach blood hunt polling");
+    }
+
+    #[test]
+    fn rescue_and_torpor_targeted_actions_expose_target() {
+        use zvtes::cards::Target as CardTarget;
+        use zvtes::decision::{ActionKind as Ak, Choice, WindowLabel};
+        use zvtes::game::Step;
+        use zvtes::state::{find_card, find_library};
+        use zvtes_api::event::EventKind;
+        use zvtes_api::ids::ActionKind as WireActionKind;
+        use zvtes_api::view::Target as WireTarget;
+
+        let names = vec!["a".to_string(), "b".to_string()];
+
+        let number_minions = |e: &mut Engine| {
+            for (i, m) in e.state.minions.iter_mut().enumerate() {
+                m.copy = zvtes::copies::Untracked(zvtes::copies::CopyId(i as u16));
+            }
+        };
+
+        // 1. Rulebook Rescue: ActionView.target and ActionStarts name the
+        // torporized target during RescueCost and ActionBlock.
+        let mut e = Engine::bare(2);
+        let rescuer = e.add_minion(SeatId(0), find_card("Anson"), 8, false);
+        let torpid = e.add_minion(SeatId(0), find_card("Nakhthorheb"), 1, true);
+        let _blocker = e.add_minion(SeatId(1), find_card("Arika"), 11, false);
+        number_minions(&mut e);
+        let decks = Decks::dealt(&e);
+        let mut seat1_viewer = Viewer::new(Some(SeatId(1)));
+        let init = seat1_viewer.view(&e, &decks, &names);
+        let torpid_copy = init.seats[0].torpor[0].card.copy.expect("torpor copy");
+
+        let mut saw_rescue_cost = false;
+        let mut saw_block_view = false;
+        for _ in 0..40 {
+            let Step::Decision(req) = e.run() else {
+                break;
+            };
+            if req.window == WindowLabel::RescueCost {
+                let mut v0 = Viewer::new(Some(SeatId(0)));
+                let view0 = v0.view(&e, &decks, &names);
+                let t0 = view0.seats[0].torpor[0].card.copy.expect("torpor copy");
+                assert_eq!(
+                    view0.action.as_ref().and_then(|a| a.target),
+                    Some(WireTarget::Card { copy: t0 }),
+                    "ActionView.target must be set during RescueCost"
+                );
+                saw_rescue_cost = true;
+            }
+            if req.window == WindowLabel::ActionBlock && req.seat == SeatId(1) {
+                let a = e.action().expect("active rescue action");
+                let fact = crate::narrate::ActionFact::of(a);
+                assert_eq!(fact.target, CardTarget::Minion(torpid));
+                let told = vec![crate::narrate::Told {
+                    fact: crate::narrate::Fact::ActionStarts(fact),
+                    told: true,
+                    faces: crate::narrate::faces(&e),
+                }];
+                let (view1, events) = seat1_viewer.tell(&e, &decks, &names, told);
+                assert_eq!(
+                    view1.action.as_ref().and_then(|a| a.target),
+                    Some(WireTarget::Card { copy: torpid_copy }),
+                    "ActionView.target must name the torporized target during ActionBlock"
+                );
+                assert!(
+                    events.iter().any(|(_, ev)| matches!(
+                        ev,
+                        Some(EventKind::ActionStarts { action, .. })
+                            if action.kind == WireActionKind::Rescue
+                                && action.target == Some(WireTarget::Card { copy: torpid_copy })
+                    )),
+                    "ActionStarts for Rescue must target the torporized vampire"
+                );
+                saw_block_view = true;
+                break;
+            }
+            if req.window == WindowLabel::MinionPhase && req.seat == SeatId(0) {
+                if let Some(i) = req.options.iter().position(|o| {
+                    matches!(
+                        o,
+                        Choice::TakeAction {
+                            minion: a,
+                            action: Ak::Rescue,
+                            target: Some(t),
+                        } if *a == rescuer && *t == torpid
+                    )
+                }) {
+                    e.choose(i);
+                    continue;
+                }
+            }
+            let pass = req.options.iter().position(|o| *o == Choice::Pass);
+            e.choose(pass.unwrap_or(0));
+        }
+        assert!(saw_rescue_cost, "must observe RescueCost window");
+        assert!(saw_block_view, "must observe ActionBlock for Rescue");
+
+        // 2. Rulebook Diablerie: ActionView.target names the torporized victim.
+        let mut e = Engine::bare(2);
+        let diablerist = e.add_minion(SeatId(0), find_card("Anson"), 8, false);
+        let victim = e.add_minion(SeatId(1), find_card("Nakhthorheb"), 1, true);
+        let _blocker = e.add_minion(SeatId(1), find_card("Arika"), 11, false);
+        number_minions(&mut e);
+        let decks = Decks::dealt(&e);
+        let mut seat1_viewer = Viewer::new(Some(SeatId(1)));
+        let init = seat1_viewer.view(&e, &decks, &names);
+        let victim_copy = init.seats[1].torpor[0].card.copy.expect("victim copy");
+        let mut saw_diablerie = false;
+        for _ in 0..40 {
+            let Step::Decision(req) = e.run() else {
+                break;
+            };
+            if req.window == WindowLabel::ActionBlock && req.seat == SeatId(1) {
+                let view1 = seat1_viewer.view(&e, &decks, &names);
+                assert_eq!(
+                    view1.action.as_ref().and_then(|a| a.target),
+                    Some(WireTarget::Card { copy: victim_copy }),
+                    "ActionView.target must name the torporized Diablerie victim"
+                );
+                saw_diablerie = true;
+                break;
+            }
+            if req.window == WindowLabel::MinionPhase && req.seat == SeatId(0) {
+                if let Some(i) = req.options.iter().position(|o| {
+                    matches!(
+                        o,
+                        Choice::TakeAction {
+                            minion: a,
+                            action: Ak::Diablerie,
+                            target: Some(t),
+                        } if *a == diablerist && *t == victim
+                    )
+                }) {
+                    e.choose(i);
+                    continue;
+                }
+            }
+            let pass = req.options.iter().position(|o| *o == Choice::Pass);
+            e.choose(pass.unwrap_or(0));
+        }
+        assert!(saw_diablerie, "must observe ActionBlock for Diablerie");
+
+        // 3. Card-driven torpor rescue (Healing Touch [OBE]): ActionView.target
+        // names the torporized vampire.
+        let mut e = Engine::bare(2);
+        let actor = e.add_minion(SeatId(0), find_card("Anson"), 8, false);
+        e.state.minions[actor.index()]
+            .gained_levels
+            .extend(["obe", "obe"]);
+        let torpid = e.add_minion(SeatId(0), find_card("Nakhthorheb"), 1, true);
+        let _blocker = e.add_minion(SeatId(1), find_card("Arika"), 11, false);
+        number_minions(&mut e);
+        let healing_touch = find_library("Healing Touch");
+        e.state.seats[0].hand.push(healing_touch);
+        let decks = Decks::dealt(&e);
+        let mut seat1_viewer = Viewer::new(Some(SeatId(1)));
+        let init = seat1_viewer.view(&e, &decks, &names);
+        let torpid_copy = init.seats[0].torpor[0].card.copy.expect("torpor copy");
+        let mut saw_card_rescue = false;
+        for _ in 0..40 {
+            let Step::Decision(req) = e.run() else {
+                break;
+            };
+            if req.window == WindowLabel::ActionBlock && req.seat == SeatId(1) {
+                let view1 = seat1_viewer.view(&e, &decks, &names);
+                assert_eq!(
+                    view1.action.as_ref().and_then(|a| a.target),
+                    Some(WireTarget::Card { copy: torpid_copy }),
+                    "ActionView.target must name the torporized target for card rescue"
+                );
+                saw_card_rescue = true;
+                break;
+            }
+            if req.window == WindowLabel::MinionPhase && req.seat == SeatId(0) {
+                if let Some(i) = req.options.iter().position(|o| {
+                    matches!(
+                        o,
+                        Choice::Play {
+                            card: 0,
+                            target: CardTarget::Minion(t),
+                            ..
+                        } if *t == torpid
+                    )
+                }) {
+                    e.choose(i);
+                    continue;
+                }
+            }
+            let pass = req.options.iter().position(|o| *o == Choice::Pass);
+            e.choose(pass.unwrap_or(0));
+        }
+        assert!(
+            saw_card_rescue,
+            "must observe ActionBlock for Healing Touch"
+        );
     }
 }

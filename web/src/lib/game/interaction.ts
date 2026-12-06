@@ -5,6 +5,7 @@ import type {
   DisciplineLevel,
   Effect,
   Event,
+  MinionView,
   Mode,
   OptionView,
   ReferendumView,
@@ -288,20 +289,36 @@ export function findCardByCopy(
   id: number | null
   name: string
   seat: number | null
+  zone: 'ready' | 'torpor' | 'incapacitated' | 'in_play' | 'uncontrolled'
+  minion?: MinionView
 } | null {
   if (!view || copy == null) return null
   for (const s of view.seats) {
-    for (const m of [...s.ready, ...s.torpor, ...(s.incapacitated ?? [])]) {
-      if (m.card.copy === copy) {
-        const suffix = m.card.numbered && m.card.numbered > 1 ? ` (${m.card.numbered})` : ''
-        return { id: m.card.id ?? null, name: `${m.name}${suffix}`, seat: s.seat }
-      }
-      for (const c of m.cards) {
-        if (c.card.copy === copy) {
+    const minionGroups: readonly [readonly MinionView[], 'ready' | 'torpor' | 'incapacitated'][] = [
+      [s.ready, 'ready'],
+      [s.torpor, 'torpor'],
+      [s.incapacitated ?? [], 'incapacitated'],
+    ]
+    for (const [list, zone] of minionGroups) {
+      for (const m of list) {
+        if (m.card.copy === copy) {
+          const suffix = m.card.numbered && m.card.numbered > 1 ? ` (${m.card.numbered})` : ''
           return {
-            id: c.card.id ?? null,
-            name: cardDisplayName(c.card.id),
+            id: m.card.id ?? null,
+            name: `${m.name}${suffix}`,
             seat: s.seat,
+            zone,
+            minion: m,
+          }
+        }
+        for (const c of m.cards) {
+          if (c.card.copy === copy) {
+            return {
+              id: c.card.id ?? null,
+              name: cardDisplayName(c.card.id),
+              seat: s.seat,
+              zone: 'in_play',
+            }
           }
         }
       }
@@ -312,6 +329,7 @@ export function findCardByCopy(
           id: c.card.id ?? null,
           name: cardDisplayName(c.card.id),
           seat: s.seat,
+          zone: 'in_play',
         }
       }
     }
@@ -321,11 +339,94 @@ export function findCardByCopy(
           id: u.card.id ?? null,
           name: cardDisplayName(u.card.id, 'Uncontrolled'),
           seat: s.seat,
+          zone: 'uncontrolled',
         }
       }
     }
   }
   return null
+}
+
+export interface ActionTargetInfo {
+  label: string
+  shortLabel: string
+  alert: boolean
+  cardId: number | null
+  copy: number | null
+  minion: MinionView | null
+  inTorpor: boolean
+}
+
+export function resolveActionTarget(
+  view: TableView | null,
+  viewerSeat: number | null,
+): ActionTargetInfo | null {
+  const a = view?.action
+  if (!a) return null
+  if (a.bleed_target != null) {
+    const isViewer = a.bleed_target === viewerSeat
+    return {
+      label: isViewer ? 'YOU' : `Seat ${seatLetter(a.bleed_target)}`,
+      shortLabel: isViewer ? 'YOU' : seatLetter(a.bleed_target),
+      alert: isViewer,
+      cardId: null,
+      copy: null,
+      minion: null,
+      inTorpor: false,
+    }
+  }
+  if (a.target?.kind === 'seat') {
+    const isViewer = a.target.seat === viewerSeat
+    return {
+      label: isViewer ? 'YOU' : `Seat ${seatLetter(a.target.seat)}`,
+      shortLabel: isViewer ? 'YOU' : seatLetter(a.target.seat),
+      alert: isViewer && a.seat !== viewerSeat,
+      cardId: null,
+      copy: null,
+      minion: null,
+      inTorpor: false,
+    }
+  }
+  if (a.target?.kind === 'card') {
+    const found = findCardByCopy(view, a.target.copy)
+    const baseName = found?.name ?? `#${a.target.copy}`
+    const inTorpor =
+      found?.zone === 'torpor' || found?.zone === 'incapacitated'
+    const label = found
+      ? found.seat != null && found.seat !== viewerSeat
+        ? `${found.name} (${seatLetter(found.seat)})`
+        : found.name
+      : baseName
+    return {
+      label,
+      shortLabel: baseName,
+      alert: found?.seat === viewerSeat && a.seat !== viewerSeat,
+      cardId: found?.id ?? null,
+      copy: a.target.copy,
+      minion: found?.minion ?? null,
+      inTorpor,
+    }
+  }
+  return null
+}
+
+export function getCardRim(
+  copy: number | null | undefined,
+  inter: InteractionHighlights,
+  view: TableView | null,
+): CardRim {
+  if (copy == null) return 'none'
+  if (inter.stagedCopy === copy) return 'staged'
+  if (!inter.hasStage && inter.sourceCopy === copy) return 'staged'
+  if (inter.candidateCopies.has(copy)) return 'candidate'
+  if (inter.step === 'none' && inter.blockCopies.has(copy)) return 'block'
+  if (inter.step === 'none' && inter.usableCopies.has(copy)) return 'usable'
+  const actTarget = view?.action?.target
+  if (actTarget?.kind === 'card' && actTarget.copy === copy) return 'target'
+  if (view?.referendum?.terms?.cards?.includes(copy)) {
+    return 'target'
+  }
+  return 'none'
 }
 
 export function resolveActionCardId(view: TableView | null): number | null {
@@ -2872,6 +2973,12 @@ export function formatDecisionPrompt(
   const fromTerms = formatTermsPrompt(decision, view, viewerSeat)
   if (fromTerms) return fromTerms
 
+  if (decision.window === 'rescue_cost') {
+    const target = resolveActionTarget(view, viewerSeat)
+    return target
+      ? `Rescue ${target.shortLabel}: choose blood split`
+      : 'Choose rescue blood split'
+  }
   if (decision.window === 'discard_phase' && !inter.passOption) {
     return 'Discard a card from your hand'
   }

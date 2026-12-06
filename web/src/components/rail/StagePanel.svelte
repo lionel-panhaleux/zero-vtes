@@ -2,7 +2,6 @@
   import type { Allocation, OptionView, TableView } from '@krcg/zvtes-client'
   import { cardDisplayName, getCachedCatalog } from '../../lib/cards/catalog'
   import {
-    findCardByCopy,
     formatAllocationSummary,
     formatCombatWindow,
     formatCompactOption,
@@ -11,6 +10,7 @@
     getBoardCardChoices,
     getCombatDirectChoices,
     resolveActionLabel,
+    resolveActionTarget,
     resolveReferendumCardId,
   } from '../../lib/game/interaction'
   import { seatLetter } from '../../lib/game/seating'
@@ -127,40 +127,7 @@
   }
 
   let referendumCardId = $derived(resolveReferendumCardId(view))
-  let actionTargetInfo = $derived.by(() => {
-    const a = view.action
-    if (!a) return null
-    if (a.bleed_target != null) {
-      const isViewer = a.bleed_target === viewerSeat
-      return {
-        label: isViewer ? 'YOU' : `Seat ${seatLetter(a.bleed_target)}`,
-        alert: isViewer,
-        cardId: null as number | null,
-      }
-    }
-    if (a.target?.kind === 'seat') {
-      const isViewer = a.target.seat === viewerSeat
-      return {
-        label: isViewer ? 'YOU' : `Seat ${seatLetter(a.target.seat)}`,
-        alert: isViewer,
-        cardId: null as number | null,
-      }
-    }
-    if (a.target?.kind === 'card') {
-      const found = findCardByCopy(view, a.target.copy)
-      const label = found
-        ? found.seat != null && found.seat !== viewerSeat
-          ? `${found.name} (${seatLetter(found.seat)})`
-          : found.name
-        : `#${a.target.copy}`
-      return {
-        label,
-        alert: found?.seat === viewerSeat,
-        cardId: found?.id ?? null,
-      }
-    }
-    return null
-  })
+  let actionTargetInfo = $derived(resolveActionTarget(view, viewerSeat))
 
   let combatStep = $derived(formatCombatWindow(decision?.window))
   let combatDirectChoices = $derived(
@@ -224,10 +191,15 @@
             <span
               class="stat-badge stat-target"
               class:stat-crimson={actionTargetInfo.alert}
-              title={`Target: ${actionTargetInfo.label}`}
+              title={actionTargetInfo.inTorpor
+                ? `Target (in torpor): ${actionTargetInfo.label}`
+                : `Target: ${actionTargetInfo.label}`}
               onmouseenter={() => {
                 if (actionTargetInfo.cardId != null) {
-                  controller.hovered = { cardId: actionTargetInfo.cardId }
+                  controller.hovered = {
+                    cardId: actionTargetInfo.cardId,
+                    ...(actionTargetInfo.minion ? { minion: actionTargetInfo.minion } : {}),
+                  }
                 }
               }}
               onmouseleave={() => {
@@ -583,14 +555,16 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 6px;
+    flex-wrap: wrap;
+    gap: 4px 6px;
   }
 
   .action-badges {
     display: inline-flex;
     align-items: center;
+    flex-wrap: wrap;
     gap: 4px;
-    flex-shrink: 0;
+    max-width: 100%;
   }
 
   .actor-name {
@@ -612,7 +586,7 @@
     background: rgba(240, 138, 75, 0.24);
     border: 1px solid rgba(240, 138, 75, 0.72);
     color: #ffe2cc;
-    max-width: 145px;
+    max-width: 100%;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;

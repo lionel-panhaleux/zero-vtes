@@ -16,12 +16,14 @@ import {
   formatDecisionPrompt,
   formatReferendumTerms,
   getBoardCardChoices,
+  getCardRim,
   getCombatDirectChoices,
   getInfluenceSlotActions,
   getMandatoryPromptCue,
   getResolvingCard,
   modeSignature,
   resolveActionLabel,
+  resolveActionTarget,
   resolveReferendumCardId,
   selectModePill,
   slotKey,
@@ -31,6 +33,7 @@ import {
 import { computeBoardLayout, groupPermanents, HAND_DOCK_TOP_PAD } from '../src/lib/game/layout'
 import {
   appendEventsToLog,
+  type CopyDirectory,
   formatEventsToLog,
   indexTableViewCopies,
   paceDelayForEvents,
@@ -1587,5 +1590,159 @@ describe('engine log formatting and deckbuilder link detection', () => {
     if (clickSilvian.kind === 'submit') {
       expect(clickSilvian.option.index).toBe(4)
     }
+  })
+
+  it('names and highlights torporized targets on Rescue and other torpor-targeted actions', () => {
+    const fx = buildFivePlayerChaosFixture()
+    const oppSeat = fx.view.seats[1]!
+    const selfSeat = fx.view.seats[2]!
+    const rescuer = oppSeat.ready[0]!
+    const oppTorpor = oppSeat.torpor[0] ?? {
+      ...oppSeat.ready[1]!,
+      card: { ...oppSeat.ready[1]!.card, copy: 901 },
+    }
+    const selfBlocker = selfSeat.ready[0]!
+    const selfTorpor = selfSeat.torpor[0]!
+
+    const viewWithOppTorpor = {
+      ...fx.view,
+      seats: fx.view.seats.map((s) =>
+        s.seat === oppSeat.seat
+          ? {
+              ...s,
+              ready: s.ready.filter((m) => m.card.copy !== oppTorpor.card.copy),
+              torpor: [oppTorpor],
+            }
+          : s,
+      ),
+      action: {
+        seat: oppSeat.seat,
+        acting: rescuer.card.copy!,
+        kind: 'rescue' as const,
+        step: 'open' as const,
+        target: { kind: 'card' as const, copy: oppTorpor.card.copy! },
+        stealth: 1,
+      },
+    }
+
+    const blockDec = {
+      ...fx.decision!,
+      seat: selfSeat.seat,
+      window: 'action_block' as const,
+      options: [
+        { index: 0, kind: 'pass' as const, text: 'Pass' },
+        {
+          index: 1,
+          kind: 'declare_block' as const,
+          minion: selfBlocker.card.copy!,
+          text: `Block with ${selfBlocker.name}`,
+        },
+      ],
+    }
+
+    const blockInter = computeInteraction(blockDec, viewWithOppTorpor, {})
+    expect(resolveActionLabel(viewWithOppTorpor)).toBe('Rescue from Torpor')
+    const oppTarget = resolveActionTarget(viewWithOppTorpor, selfSeat.seat)
+    expect(oppTarget).toEqual({
+      label: `${oppTorpor.name} (${seatLetter(oppSeat.seat)})`,
+      shortLabel: oppTorpor.name,
+      alert: false,
+      cardId: oppTorpor.card.id ?? null,
+      copy: oppTorpor.card.copy!,
+      minion: oppTorpor,
+      inTorpor: true,
+    })
+    expect(getCardRim(oppTorpor.card.copy!, blockInter, viewWithOppTorpor)).toBe('target')
+    expect(getCardRim(selfBlocker.card.copy!, blockInter, viewWithOppTorpor)).toBe('block')
+
+    // Target highlight persists during resolution when no decision is active.
+    const resolvingView = {
+      ...viewWithOppTorpor,
+      action: { ...viewWithOppTorpor.action, step: 'resolved' as const },
+    }
+    const resolvedInter = computeInteraction(null, resolvingView, {})
+    expect(getCardRim(oppTorpor.card.copy!, resolvedInter, resolvingView)).toBe('target')
+    expect(resolveActionTarget(resolvingView, selfSeat.seat)?.shortLabel).toBe(oppTorpor.name)
+
+    // Event log names the rescued vampire when ActionStarts carries target.
+    const copies: CopyDirectory = new Map()
+    indexTableViewCopies(copies, viewWithOppTorpor)
+    const logEntries = appendEventsToLog(
+      [],
+      [
+        {
+          kind: 'action_starts',
+          seat: oppSeat.seat,
+          acting: rescuer.card,
+          minion: 'vampire',
+          action: {
+            kind: 'rescue',
+            target: { kind: 'card', copy: oppTorpor.card.copy! },
+          },
+        },
+      ],
+      { copies },
+    )
+    expect(logEntries).toHaveLength(1)
+    expect(
+      logEntries[0]!.tokens
+        .map((t) => (t.kind === 'card' ? t.name : t.kind === 'text' ? t.text : ''))
+        .join(''),
+    ).toContain(`@ ${oppTorpor.name}`)
+
+    // Self Rescue during rescue_cost: non-alert target, prompt names target.
+    const selfRescueView = {
+      ...fx.view,
+      action: {
+        seat: selfSeat.seat,
+        acting: selfBlocker.card.copy!,
+        kind: 'rescue' as const,
+        step: 'announced' as const,
+        target: { kind: 'card' as const, copy: selfTorpor.card.copy! },
+        stealth: 1,
+      },
+    }
+    const rescueCostDec = {
+      ...fx.decision!,
+      seat: selfSeat.seat,
+      window: 'rescue_cost' as const,
+      options: [
+        { index: 0, kind: 'pay_rescue' as const, amount: 2, text: 'The rescuer pays 2 blood' },
+        { index: 1, kind: 'pay_rescue' as const, amount: 1, text: 'The rescuer pays 1 blood' },
+      ],
+    }
+    const costInter = computeInteraction(rescueCostDec, selfRescueView, {})
+    expect(resolveActionTarget(selfRescueView, selfSeat.seat)).toEqual({
+      label: selfTorpor.name,
+      shortLabel: selfTorpor.name,
+      alert: false,
+      cardId: selfTorpor.card.id ?? null,
+      copy: selfTorpor.card.copy!,
+      minion: selfTorpor,
+      inTorpor: true,
+    })
+    expect(formatDecisionPrompt(rescueCostDec, selfRescueView, costInter, selfSeat.seat)).toBe(
+      `Rescue ${selfTorpor.name}: choose blood split`,
+    )
+    expect(getMandatoryPromptCue(rescueCostDec, selfRescueView, costInter, selfSeat.seat)?.text).toBe(
+      `Rescue ${selfTorpor.name}: choose blood split`,
+    )
+
+    // Opponent Diablerie on viewer's torporized vampire alerts and glows.
+    const diablerieView = {
+      ...fx.view,
+      action: {
+        seat: oppSeat.seat,
+        acting: rescuer.card.copy!,
+        kind: 'diablerie' as const,
+        step: 'open' as const,
+        target: { kind: 'card' as const, copy: selfTorpor.card.copy! },
+        stealth: 0,
+      },
+    }
+    const diablerieTarget = resolveActionTarget(diablerieView, selfSeat.seat)
+    expect(diablerieTarget?.alert).toBe(true)
+    expect(diablerieTarget?.inTorpor).toBe(true)
+    expect(getCardRim(selfTorpor.card.copy!, blockInter, diablerieView)).toBe('target')
   })
 })

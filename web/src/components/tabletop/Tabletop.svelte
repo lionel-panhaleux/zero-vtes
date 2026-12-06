@@ -2,7 +2,6 @@
   import type { TableView } from '@krcg/zvtes-client'
   import { cardDisplayName, getCard } from '../../lib/cards/catalog'
   import {
-    findCardByCopy,
     formatCompactOption,
     formatDecisionPrompt,
     formatReferendumTerms,
@@ -10,6 +9,7 @@
     getInfluenceSlotActions,
     getMandatoryPromptCue,
     getResolvingCard,
+    resolveActionTarget,
     resolveReferendumCardId,
   } from '../../lib/game/interaction'
   import { computeBoardLayout } from '../../lib/game/layout'
@@ -123,19 +123,9 @@
     const base = getResolvingCard(controller.decision, view, inter)
     if (!base) return null
     const a = view.action
-    let targetLabel: string | null = null
-    let isTargetingViewer = false
-    if (a?.bleed_target != null) {
-      isTargetingViewer = a.bleed_target === viewerSeat
-      targetLabel = isTargetingViewer ? 'YOU' : seatLetter(a.bleed_target)
-    } else if (a?.target?.kind === 'seat') {
-      isTargetingViewer = a.target.seat === viewerSeat
-      targetLabel = isTargetingViewer ? 'YOU' : seatLetter(a.target.seat)
-    } else if (a?.target?.kind === 'card') {
-      const found = findCardByCopy(view, a.target.copy)
-      isTargetingViewer = found?.seat === viewerSeat
-      targetLabel = found?.name ?? `#${a.target.copy}`
-    }
+    const targetInfo = resolveActionTarget(view, viewerSeat)
+    const targetLabel = targetInfo?.shortLabel ?? null
+    const isTargetingViewer = targetInfo?.alert ?? false
     const seatNote =
       a != null
         ? targetLabel != null
