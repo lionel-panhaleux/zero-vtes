@@ -7,7 +7,7 @@ ready, the lunge) and against both together. Fitted on self-play games
 of a checkpoint (every seat its policy), scored on held-out ones and on
 the human records.
 
-`uv run python -m train.position runs/<name>/best.pt [--games 512]
+`uv run python -m train.position runs/<name>/best.safetensors [--games 512]
 [--records data/records,…] [--out report.json] [--phi phi.json]`
 """
 
@@ -18,12 +18,13 @@ import json
 import os
 from types import SimpleNamespace
 
+import mlx.core as mx
 import numpy as np
-import torch
 import zvtes_py
 
 from train.assess import load
 from train.league import deck_list
+from train.model import load_checkpoint
 from train.ppo import C_TOK, Config, act, collate_critic, device_of, nudges, rewards, shaped
 
 STAGES = ((0.0, 0.25), (0.25, 0.5), (0.5, 0.75), (0.75, 1.01))
@@ -32,9 +33,7 @@ CRITIC_KEYS = [f"critic_{a}_{b}" for a in ("tok", "deck") for b in ("ids", "f", 
 
 def trained_pool(cfg, games, seats, seed, budget):
     """`games` self-play games at the settings the checkpoint (`cfg`, its
-    config) trained on. A pool's defaults are no politics, no chores and no
-    nudges: games the network never met, which the critic reads far worse
-    in the first half (DESIGN §11.2 "The critic against the position")."""
+    config) trained on."""
     decks = deck_list(cfg.get("decks", "precons"))
     tables = [{"seats": ["net:0"] * (seats or 4 + g % 2)} for g in range(games)]
     pool = zvtes_py.GamePool(
@@ -73,23 +72,16 @@ def critic_row(obs, i):
     )
 
 
-@torch.no_grad()
 def play(policy, critic, cfg, games, seats, seed, device, budget=20_000, parallel=0, keep=None):
     """`games` self-play games, `parallel` at a time (0: all), each yielded
-    as it ends: (game, its episode, its decisions' rows). A row: (seat,
-    position features, critic value, the critic's inputs — `critic_row` —
-    with `keep`, else None); with `keep`, only that share of the decisions,
-    drawn. Games are counted in the order they began: the ones a refill
-    begins past `games` are played, never yielded (counted as they end,
-    the long games still running would be left out)."""
+    as it ends: (game, its episode, its decisions' rows)."""
+    mx.set_default_device(device)
+    dt = mx.bfloat16 if device == mx.gpu else mx.float32
     parallel = min(parallel or games, games)
     pool = trained_pool(cfg, parallel, seats, seed, budget)
     if parallel < games:
         pool.queue([{"seats": ["net:0"] * (seats or 4 + g % 2)} for g in range(parallel, games)])
-    # Refilled, so a row stays its slot's (`observe` reads every game).
-    policy, critic = policy.to(device), critic.to(device)
     rng = np.random.default_rng(seed)
-    # Its own stream: the draws leave the games as they are without `keep`.
     sample = np.random.default_rng(seed + 1)
     open_rows = {}
     h_state = {}
@@ -97,15 +89,19 @@ def play(policy, critic, cfg, games, seats, seed, device, budget=20_000, paralle
     while left:
         obs = pool.observe()
         feats = pool.positions()
-        actions, *_ = act({0: policy}, obs, device, rng, h_state=h_state)
+        actions, *_ = act({0: policy}, obs, rng, h_state=h_state, dtype=dt)
         idx = np.arange(len(obs["tok_n"]))
         if keep is not None:
             idx = idx[sample.random(len(idx)) < keep]
         if len(idx):
             part = shaped({k: obs[k] for k in CRITIC_KEYS}, idx)
-            args = [torch.from_numpy(part[k]).to(device) for k in CRITIC_KEYS]
-            args = [a.long() if not k.endswith(("_f", "ctx")) else a.float() for k, a in zip(CRITIC_KEYS, args)]
-            values = critic(*args).float().cpu().numpy()[: len(idx)]
+            args = [
+                mx.array(part[k].astype(np.float32 if k.endswith(("_f", "ctx")) else np.int32, copy=False))
+                for k in CRITIC_KEYS
+            ]
+            v_mx = critic.compiled_eval(dtype=dt)(*args)[: len(idx)]
+            mx.eval(v_mx)
+            values = np.asarray(v_mx, dtype=np.float32)
             for j, i in enumerate(idx):
                 inputs = critic_row(obs, i) if keep is not None else None
                 open_rows.setdefault(i, []).append((int(obs["seat"][i]), feats[i], float(values[j]), inputs))
@@ -172,19 +168,19 @@ def from_records(critic, cfg, paths):
     return out, over
 
 
-@torch.no_grad()
 def critic_values(critic, decisions, batch=64):
     keys = ("critic_tok_ids", "critic_tok_f", "critic_deck_ids", "critic_deck_f", "ctx")
     rows = [critic_inputs(*(d[k] for k in keys)) for d in decisions]
     values = []
     for i in range(0, len(rows), batch):
-        values += critic(*collate_critic(rows[i : i + batch], "cpu")).tolist()
+        v = critic(*collate_critic(rows[i : i + batch]))
+        mx.eval(v)
+        values += np.asarray(v, dtype=np.float32).tolist()
     return values
 
 
 def table(samples, over):
-    """Arrays: features X, critic values v, targets y, stages (the
-    decision's turn over the game's), games."""
+    """Arrays: features X, critic values v, targets y, stages, games."""
     names = zvtes_py.position_names()
     turn = names.index("turn")
     X = np.array([f for _, _, f, _ in samples], np.float64)
@@ -197,14 +193,13 @@ def table(samples, over):
 
 def unshaped(t, shaping):
     """`table`'s arrays with the critic's values as predictions of the
-    result: a critic trained with shaping (`train.ppo --shaping`, the
-    checkpoint's `shaping`) learns the result less coef × Φ, so Φ goes
-    back on."""
+    result: a critic trained with shaping learns the result less coef × Φ,
+    so Φ goes back on."""
     if not shaping:
         return t
-    X, v, y, stage, games = t
+    X, v, y, stg, games = t
     phi = X @ np.array(shaping["weights"]) + shaping["intercept"]
-    return X, v + shaping["coef"] * phi, y, stage, games
+    return X, v + shaping["coef"] * phi, y, stg, games
 
 
 def fit(X, y, ridge=1e-3):
@@ -227,32 +222,24 @@ def r2(y, p):
 
 
 def measure(train, tests):
-    """Per stage, fit on `train` (self-play) and score on each of `tests`:
-    the explained variance of the critic as it is, of the features' fit,
-    of the whole-game fit (`phi`) and of both together (the critic's
-    value as one more feature); the features' weights scaled by their
-    spread (a weight per standard deviation of the feature); and the
-    whole-game fit itself (`report["phi"]`, `--phi`'s)."""
     names = zvtes_py.position_names()
     report = {"weights": {}}
     fits = {}
-    X, v, y, stage, _ = train
-    # One fit over the whole game: a potential the position alone gives
-    # (no stage, which needs the game's end), `--phi`'s.
+    X, v, y, stg, _ = train
     w_all = fit(X, y)
     report["phi"] = {"names": names, "weights": w_all[:-1].tolist(), "intercept": float(w_all[-1])}
     for lo, hi in STAGES:
-        m = (stage >= lo) & (stage < hi)
+        m = (stg >= lo) & (stg < hi)
         key = f"{lo:.2f}-{min(hi, 1):.2f}"
         w_f = fit(X[m], y[m])
         w_b = fit(np.hstack([X[m], v[m, None]]), y[m])
         fits[key] = (lo, hi, w_f, w_b)
         sd = X[m].std(0)
         report["weights"][key] = dict(zip(names, (w_f[:-1] * sd).round(3).tolist()))
-    for name, (X, v, y, stage, _) in tests.items():
+    for name, (X, v, y, stg, _) in tests.items():
         rows = []
         for key, (lo, hi, w_f, w_b) in fits.items():
-            m = (stage >= lo) & (stage < hi)
+            m = (stg >= lo) & (stg < hi)
             if m.sum() < 20:
                 continue
             rows.append(
@@ -290,9 +277,7 @@ def main():
     policy, critic, cfg, _ = load(a.checkpoint)
     if critic is None:
         raise SystemExit("the checkpoint has no critic")
-    shaping = torch.load(a.checkpoint, map_location="cpu").get("shaping")
-    # A value network's potential cannot be added back as `unshaped` adds
-    # a linear one.
+    shaping = load_checkpoint(a.checkpoint).get("shaping")
     if shaping and "weights" not in shaping:
         raise SystemExit("the checkpoint trained with a value network's potential: its critic does not predict the result")
     samples, over, dropped = self_play(policy, critic, cfg, a.games, a.seats, a.seed, device_of(a.device), a.budget)
@@ -303,7 +288,7 @@ def main():
     tests = {"self-play (held out)": test}
     if a.records:
         paths = record_paths(a.records)
-        rs, ro = from_records(critic.cpu(), cfg, paths)
+        rs, ro = from_records(critic, cfg, paths)
         if rs:
             tests["human records"] = unshaped(table(rs, ro), shaping)
     report = {"checkpoint": a.checkpoint, "games": len(over), "dropped": dropped, "decisions": len(samples)}

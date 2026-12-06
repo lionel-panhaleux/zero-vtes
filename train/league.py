@@ -31,15 +31,13 @@ copies) plays with the punishing habits (`net:k+habits`,
 `zvtes_env::habits`: rescues, burns others' Ⓓ-burnable cards, diablerizes,
 keeps its last minion home); their beat rates are kept apart."""
 
-import copy
 import json
 from pathlib import Path
 
 import numpy as np
-import torch
 import zvtes_py
 
-from train.model import remap_vocab
+from train.model import load_checkpoint, load_state_dict, remap_vocab, save_checkpoint, state_dict
 
 BOTS = ["aggro", "wall", "random"]
 TABLES = (4, 5)
@@ -114,15 +112,15 @@ class League:
         self.frozen_labels = []
         self.frozen_versions = {}  # net id -> the encoding it reads
 
-    def load_opponents(self, make, vocab, device):
+    def load_opponents(self, make, vocab):
         """The `opponents` checkpoints, each into a network `make(config)`
         builds (their sizes may differ), its embeddings remapped to `vocab`."""
         paths = [p.strip() for p in self.cfg.opponents.split(",") if p.strip()]
         for k, path in enumerate(paths):
-            saved = torch.load(path, map_location=device)
+            saved = load_checkpoint(path)
             net = make(saved.get("config", {}))
             old = saved.get("vocab", vocab)
-            net.load_state_dict(remap_vocab(saved["model"], old, vocab, net.state_dict()))
+            load_state_dict(net, remap_vocab(saved["model"], old, vocab, state_dict(net)))
             self.frozen[FROZEN + k] = net.eval()
             self.frozen_versions[FROZEN + k] = saved.get("config", {}).get("obs", 1)
             self.frozen_labels.append(f"{Path(path).parent.name}@{saved.get('iteration', '?')}")
@@ -132,19 +130,19 @@ class League:
         (their embeddings remapped if the vocabulary changed since)."""
         path = self.dir / "vocab.json"
         old = json.loads(path.read_text()) if path.exists() else vocab
-        for path in sorted(self.dir.glob("*.pt"), key=lambda p: int(p.stem)):
-            net = copy.deepcopy(model)
-            state = torch.load(path, map_location=next(model.parameters()).device)
-            net.load_state_dict(remap_vocab(state, old, vocab, model.state_dict()))
-            self.snapshots[int(path.stem)] = net.eval()
+        for snap_path in sorted(self.dir.glob("*.safetensors"), key=lambda p: int(p.stem)):
+            net = model.clone()
+            state = load_checkpoint(snap_path)["model"]
+            load_state_dict(net, remap_vocab(state, old, vocab, state_dict(model)))
+            self.snapshots[int(snap_path.stem)] = net.eval()
             if old != vocab:
-                torch.save(net.state_dict(), path)
+                save_checkpoint(snap_path, {"model": state_dict(net)})
         (self.dir / "vocab.json").write_text(json.dumps(vocab))
         self.trim()
 
     def add(self, key, model):
-        net = copy.deepcopy(model).eval()
-        torch.save(net.state_dict(), self.dir / f"{key}.pt")
+        net = model.clone().eval() if hasattr(model, "clone") else model.eval()
+        save_checkpoint(self.dir / f"{key}.safetensors", {"model": state_dict(net)})
         self.snapshots[key] = net
         self.trim()
 
@@ -295,6 +293,6 @@ class League:
         if "p" in state:  # older checkpoints saved the beat rates alone
             self.p, self.exploiter_since = state["p"], state["exploiter_since"]
             self.generation = state.get("generation", 0)
-            self.decks_of = state.get("decks_of", {})
+            self.decks_of = {int(k): v for k, v in state.get("decks_of", {}).items()}
         else:
             self.p = state

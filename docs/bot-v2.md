@@ -26,7 +26,7 @@ Four code bottlenecks drive those numbers:
    modifiers, and AST mechanics; `with_deck` collapses remaining library/crypt
    tokens via an unweighted mean that washes out tactical card counts; human BC
    (`89%` train vs. `52%` held-out) memorizes specific IDs.
-2. **Stateless Markovian policy** (`train/model.py`): `Policy.forward` carries
+2. **Stateless Markovian policy** (`train/model.py`): `Policy.__call__` carries
    no recurrent state across decisions, and `Engine::history` keeps only the
    last 32 *public* choices (omitting discards, tutors, bottomed cards, and
    closed hand reveals).
@@ -79,10 +79,11 @@ Four code bottlenecks drive those numbers:
 
 ## 3. Compute strategy and `< €100` staged budget
 
-Medium ragged token sets (~80–120 tokens) paired with Rayon `GamePool` saturate
-prosumer Ada/Blackwell GPUs (`RTX 5090` / `L40S` with 16–32 vCPU at
-`$0.60–$0.90/hr`, ~2,500–4,500 dec/s) at ~1/4th the cost of an H100 while
-avoiding local MPS shape-compilation overhead.
+Medium ragged token sets (~80–120 tokens) paired with Rayon `GamePool` run on
+Apple MLX (`bf16` + bucketed `mx.compile`, Metal on M6 at ~16 s/iter for
+`d=96, L=2`; `mlx[cuda12]` extra on Linux NVIDIA). Prosumer Ada/Blackwell GPUs
+(`RTX 5090` / `L40S` with 16–32 vCPU at `$0.60–$0.90/hr`, ~2,500–4,500 dec/s)
+handle full-pool `d=256, L=4` scaling at ~1/4th the cost of an H100.
 
 | Stage | Hardware | Scope | Time | Cost | Exit gate |
 |---|---|---|---|---|---|
@@ -252,30 +253,33 @@ finish (no additional local M6 pre-training needed).
 - **Backup provider (if OVH declines GPU quota on trial credit):** Vast.ai
   verified on-demand `1× RTX 5090` (`~$0.55–$0.64/hr`, CUDA `>= 12.8`) or
   `1× RTX 4090` (`~$0.35–$0.47/hr`) with `>= 16 vCPU`, `>= 32 GB RAM`,
-  `50 GB` disk, `>= 98%` reliability, image `vastai/pytorch:cuda-12.8.1-auto`
-  (`~€4–€7` for `p21`).
+  `50 GB` disk, `>= 98%` reliability, CUDA 12 Linux image (`uv sync --extra
+  cuda12` installs `mlx[cuda12]`, `~€4–€7` for `p21`).
 - **Pre-launch checks (on `main` before syncing):**
-  1. Confirm `runs/served-p18.pt` and `runs/bench-v2-precons/best.pt` load
-     cleanly against current `obs::vocab_keys()` (named `WindowLabel` remapping
-     if `WindowLabel::ActionAfterCombat` was removed).
+  1. Confirm `runs/served-p18.safetensors` and
+     `runs/bench-v2-precons/best.safetensors` (converted from legacy `.pt` via
+     `train.convert_pt`) load cleanly against current `obs::vocab_keys()`.
   2. Check `bc_stopped` on `data/records` + `data/server-records` and append
      any newly harvested human wins to `HELD_GAMES` in
      [`scripts/stage1_p21.sh`](../scripts/stage1_p21.sh).
 - **Execution (`scripts/stage1_p21.sh`):**
   1. `rsync` the repo (excluding `.git`, `target`, `.venv`, `.worktrees`,
      `runs`, `web`, `deploy`) plus the 3 untracked inputs (~76 MB total:
-     `runs/served-p18.pt`, `runs/bench-v2-precons/best.pt`,
+     `runs/served-p18.safetensors`, `runs/bench-v2-precons/best.safetensors`,
      `data/server-records/`) to the GPU host — no GitHub credentials on the
      cloud box.
   2. Launch inside `tmux`: `./scripts/stage1_p21.sh 2>&1 | tee stage1_p21.log`
-     (`train/ppo.py` auto-selects `cuda` with TF32 + BF16 autocast).
+     (`train/ppo.py` auto-selects MLX GPU with `bf16` compute and bucketed
+     `mx.compile`).
      - **Phase 1A (`d21`, 120 iters, ~30–45 min):** distills
-       `runs/bench-v2-precons/best.pt` (`d=96, L=2`) into `d=256, L=4`
-       (`B1+B2+B4`) + critic warmup across `precons,anniversary,sabbat,twda`.
+       `runs/bench-v2-precons/best.safetensors` (`d=96, L=2`) into `d=256,
+       L=4` (`B1+B2+B4`) + critic warmup across
+       `precons,anniversary,sabbat,twda`.
      - **Phase 1B (`p21`, 1,000 iters, ~10–13h, ~70–80M learner decisions):**
-       resumes `runs/d21/best.pt` for full-pool PPO against `served-p18.pt`
-       with `--bc-coef 0.01`, then exports `runs/p21/best.zvp`.
-  3. Pull back `runs/p21/{best.pt,best.zvp,metrics.jsonl}` and
-     `runs/d21/{best.pt,metrics.jsonl}`, destroy the cloud instance, and run
-     the Stage 1 exit-gate eval (`decks --served`, `decks --file`, `humanset`,
-     `waste`).
+       resumes `runs/d21/best.safetensors` for full-pool PPO against
+       `runs/served-p18.safetensors` with `--bc-coef 0.01`, then exports
+       `runs/p21/best.zvp`.
+  3. Pull back `runs/p21/{best.safetensors,best.zvp,metrics.jsonl}` and
+     `runs/d21/{best.safetensors,metrics.jsonl}`, destroy the cloud instance,
+     and run the Stage 1 exit-gate eval (`decks --served`, `decks --file`,
+     `humanset`, `waste`).

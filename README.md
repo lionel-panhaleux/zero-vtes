@@ -28,7 +28,7 @@ deep-RL agent for the V5 card pool.
 | `crates/host` | the engine behind the protocol: views per viewer, events, records |
 | `crates/text` | the optional English renderer, over the protocol only |
 | `crates/server` | the HTTP and WebSocket server (Postgres or files) |
-| `crates/policy`, `crates/py`, `train/` | the bots: inference in Rust, training in PyTorch |
+| `crates/policy`, `crates/py`, `train/` | the bots: inference in Rust, training in MLX |
 | `deploy/` | the server's deployment (pyinfra) |
 
 [`docs/index.md`](docs/index.md) maps the documentation; [`DESIGN.md`](DESIGN.md)

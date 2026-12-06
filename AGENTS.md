@@ -2,7 +2,7 @@
 
 Rules-enforcing VTES (Vampire: The Eternal Struggle) engine in Rust,
 authoritative online server (`engine.krcg.org`), deep-RL self-play bot
-(PyO3 + PyTorch), and web table clients.
+(PyO3 + MLX), and web table clients.
 
 ## Three lifespans
 

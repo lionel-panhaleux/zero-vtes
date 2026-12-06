@@ -4,8 +4,8 @@
 
 import json
 
+import mlx.core as mx
 import numpy as np
-import torch
 import zvtes_py
 
 from train.model import Critic, Policy
@@ -73,16 +73,15 @@ def test_measure_recovers_a_linear_result():
 
 
 def test_self_play_ends_on_truncated_games():
-    # A game cut at its decision budget has no result: dropped, counted,
-    # and the measure still ends.
     schema = json.loads(zvtes_py.schema())
-    torch.manual_seed(0)
+    mx.set_default_device(mx.cpu)
+    mx.random.seed(0)
     policy = Policy(schema, d=4, layers=1, heads=1).eval()
     critic = Critic(schema, d=4, layers=1, heads=1).eval()
     cfg = {"obs": 3, "decks": "3"}
-    out, over, dropped = self_play(policy, critic, cfg, 3, 4, 1, torch.device("cpu"), budget=40)
+    out, over, dropped = self_play(policy, critic, cfg, 3, 4, 1, mx.cpu, budget=40)
     assert (out, over, dropped) == ([], {}, 3)
-    samples, over, dropped = self_play(policy, critic, cfg, 1, 4, 11, torch.device("cpu"), budget=20_000)
+    samples, over, dropped = self_play(policy, critic, cfg, 1, 4, 11, mx.cpu, budget=20_000)
     assert dropped + len(over) == 1 and over, "seeded: a game ends within the budget"
     X, v, y, stage, games = table(samples, over)
     assert X.shape == (len(samples), len(NAMES)) and np.isfinite(v).all()
@@ -90,8 +89,6 @@ def test_self_play_ends_on_truncated_games():
 
 
 def test_the_measure_plays_as_training_played():
-    # The same random answers in the measure's pool and in one built with
-    # training's settings give the same decisions; a pool's defaults do not.
     cfg = {"obs": 3, "decks": "precons", "bleed_bonus": 4.0, "draw_bonus": 7.0, "iteration": 12, "nudge_until": 24}
 
     def played(pool):
@@ -117,8 +114,6 @@ def test_the_measure_plays_as_training_played():
 
 
 def test_a_shaped_critic_is_read_with_its_potential():
-    # A critic trained with shaping learns the result less coef × Φ: the
-    # measure adds Φ back before comparing it with the result.
     rng = np.random.default_rng(2)
     X = rng.normal(size=(50, len(NAMES)))
     w, b, coef = rng.normal(size=len(NAMES)), 0.3, 0.7

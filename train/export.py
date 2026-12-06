@@ -1,7 +1,7 @@
 """A checkpoint's policy as a `.zvp` file: what `zvtes-policy` loads to play
 outside Python (the server's bots, docs/online-plan.md "The bots").
 
-`uv run python -m train.export runs/<name>/best.pt policy.zvp`
+`uv run python -m train.export runs/<name>/best.safetensors policy.zvp`
 
 The file: a text header — `zvp 1`, `d`, `layers`, `heads`, `obs <version>`
 when the network reads `zvtes_env::obs::Version::V2` or later (absent: V1),
@@ -14,8 +14,10 @@ pool, as `remap_vocab` does here.
 
 import sys
 
+import mlx.core as mx
 import numpy as np
-import torch
+
+from train.model import load_checkpoint
 
 
 def dump(state, vocab, d, layers, heads=4, obs=1, coalition_politics=False):
@@ -32,14 +34,16 @@ def dump(state, vocab, d, layers, heads=4, obs=1, coalition_politics=False):
     for name, tensor in state.items():
         if name.startswith("board_aux."):
             continue
-        values = tensor.detach().cpu().numpy().astype("<f4")
+        if isinstance(tensor, mx.array):
+            tensor = tensor.astype(mx.float32)
+        values = np.asarray(tensor, dtype="<f4")
         header.append(" ".join(["tensor", name, *map(str, values.shape)]))
         blobs.append(values.tobytes())
     return ("\n".join(header) + "\n\n").encode() + b"".join(blobs)
 
 
 def export(checkpoint, out):
-    saved = torch.load(checkpoint, map_location="cpu")
+    saved = load_checkpoint(checkpoint)
     state = saved["model"]
     cfg = saved.get("config", {})
     d = state["vocab.weight"].shape[1]

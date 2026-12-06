@@ -13,22 +13,38 @@ random seats and the scripted bots, or the `--opponents`.
 """
 
 import argparse
-import copy
 import dataclasses
 import hashlib
 import itertools
 import json
 import math
 import time
-from contextlib import nullcontext
+from functools import partial
 from pathlib import Path
 
+import mlx.core as mx
+import mlx.nn as nn
+import mlx.optimizers as optim
 import numpy as np
-import torch
 import zvtes_py
+from mlx.utils import tree_map
 
 from train.league import EXP, EXPLOITER, HABITS, TABLES, League, deck_list, label, net_id
-from train.model import Critic, Policy, load_value, remap_vocab
+from train.model import (
+    Critic,
+    Policy,
+    flatten_opt_state,
+    load_checkpoint,
+    load_opt_state,
+    load_state_dict,
+    load_value,
+    remap_vocab,
+    save_checkpoint,
+    state_dict,
+)
+
+# Capture hardware default before any test sets CPU mode.
+_AUTO_DEVICE = mx.default_device()
 
 
 @dataclasses.dataclass
@@ -39,9 +55,7 @@ class Config:
     epochs: int = 3
     minibatch: int = 1024
     # A minibatch is run in chunks of at most this many rows × tokens²
-    # (gradients accumulated: the same step). The attention maps of 1024
-    # rows of ~200 tokens (observation V2) filled the MPS allocator's cache
-    # past the machine's memory (2026-10-03).
+    # (gradients accumulated: the same step).
     attention_budget: int = 16_000_000
     lr: float = 3e-4
     # The learning rate tapers linearly over the run (from its start
@@ -54,8 +68,7 @@ class Config:
     entropy_coef: float = 0.02
     # Adaptive entropy bonus: after each update the coefficient is scaled by
     # `entropy_step` toward keeping the policy's entropy at `entropy_target`
-    # (0: fixed coefficient). Every run so far peaked against the bots near
-    # 0.64 and declined once the entropy fell under ~0.6 (DESIGN §11.2).
+    # (0: fixed coefficient).
     entropy_target: float = 0.65
     entropy_step: float = 1.1
     # The omniscient critic (DESIGN §5): the learner's values come from a
@@ -67,30 +80,16 @@ class Config:
     # `critic_warmup` iterations train it alone, the policy frozen.
     critic_warmup: int = 10
     # The game win's weight in the reward, in VPs (tournament ranking puts
-    # game wins first). p9 runs at 5 (owner, 2026-10-10: "penalize doing
-    # only 1vp and not winning": ousting a prey then dying earned half a
-    # 3-VP win's reward at 2; win-only would leave ~70% of the games
-    # without a gradient). The default since p16 ran at the old one, 2, by
-    # omission: a different reward and selection score from p9-p15's.
+    # game wins first).
     gw_weight: float = 5.0
     # Potential-based shaping (DESIGN §11.2 "The critic against the
-    # position", "The turn-level value"): a `train.position --phi` file, Φ
-    # a linear fit of the deciding seat's position
-    # (`zvtes_py.position_names`) to its result, or a `train.value fit`
-    # checkpoint (`.pt`), Φ that network on the decision's omniscient view
-    # (needs the critic's tokens: `critic`); each learner decision's reward
-    # gains `shaping_coef` × (γΦ(next) − Φ(this)), the last −Φ(last): a
-    # game's shaped return is its result less Φ at its first decision, so
-    # the best play is unchanged.
+    # position", "The turn-level value"): a `train.position --phi` JSON file
+    # or a `train.value fit` checkpoint (`.safetensors`).
     shaping: str = ""
     shaping_coef: float = 1.0
-    # Distillation (owner, 2026-10-25: a larger network from p14 before
-    # p16): with `teacher` (a checkpoint), the policy term is
-    # `distill_coef` × KL(teacher ‖ learner) on the learner's own decisions
-    # (it plays; the teacher labels what it reaches), in place of the
-    # clipped surrogate and the entropy bonus. The critic trains as ever,
-    # from the first iteration (no warmup: the policy's term needs no
-    # values).
+    # Distillation: with `teacher` (a checkpoint), the policy term is
+    # `distill_coef` × KL(teacher ‖ learner) on the learner's own decisions,
+    # in place of the clipped surrogate and the entropy bonus.
     teacher: str = ""
     distill_coef: float = 1.0
     d: int = 96
@@ -107,263 +106,136 @@ class Config:
     gru: bool = False
     bptt: int = 16
     board_aux_coef: float = 0.1
-    # The observation the learner reads (`zvtes_env::obs::Version`): 2 adds
-    # the ash heaps' contents and the last public choices; 3 reads the
-    # same in ~40% fewer tokens (the deck pooled out of attention, others'
-    # face-down vampires as counts) and the transfers left (owner,
-    # 2026-10-06: lighter training); 4 adds the cards revealed to all; 5 adds
-    # `Minion::path` and dedicated `Choice::FollowPath` encoding (`Bot v2`).
-    # Frozen networks read the one they were trained on (`obs` in their
-    # config, else 1).
+    # The observation the learner reads (`zvtes_env::obs::Version`).
     obs: int = 3
-    # Network seats play the default politics (zvtes_env::politics, DESIGN
-    # §11.2): referendum terms by rule, wrong-side votes masked; kept (owner,
-    # 2026-11-09: no longer to be relaxed).
+    # Network seats play the default politics (`zvtes_env::politics`).
     politics: bool = True
     # `B4` coalition-aware Pareto terms packages (`zvtes_env::politics`).
     coalition_politics: bool = False
-    # Network seats never decline a chore (`zvtes_policy::chores`; owner,
-    # 2026-10-08: options "a human is allowed to forget … but it's never
-    # good to do so"): the Edge's pool, a hunting ground's blood.
+    # Network seats never decline a chore (`zvtes_policy::chores`).
     chores: bool = True
     seed: int = 0
-    # Evaluations, every `eval_every` iterations (owner, 2026-10-05:
-    # iterations faster; evaluation took ~40% of p7's time). Against the
-    # bots, once frozen opponents select `best.pt`, only at the first
-    # evaluation from each multiple of `bots_every` (their scores sat at
-    # 2.4–2.8 VP for hundreds of iterations).
     eval_every: int = 20
-    # 0: never, once frozen opponents select (owner, 2026-10-10: "scripted
-    # bots are too bad to matter").
     bots_every: int = 50
     eval_games: int = 256
-    # Games an evaluation plays from the held-out human wins
-    # (`Trainer.evaluate_held`); 0: none.
     held_games: int = 0
-    # The frozen seats' temperature, and in evaluation the learner's too:
-    # the served bot's plays what humans meet (1: as trained). The learner
-    # still samples at 1 in training: its log-probabilities are PPO's.
     served_temperature: float = 1.0
-    # A checkpoint kept per evaluation (`it-N.pt`), beside `best.pt`.
     keep_evals: bool = False
     budget: int = 20_000
     device: str = "auto"
+    # Mixed precision on GPU: bfloat16 matmuls/attention with float32 master
+    # weights, float32 output heads, and float32 Adam moments.
+    bf16: bool = True
     out: str = "runs/ppo"
     resume: str = ""
-    # The league (train/league.py).
-    # Deck families drawn per seat, comma-separated: "precons" (the 14 V5
-    # precons), "anniversary" (the reviewed anniversary decks: Reign of
-    # Stanislava, The Endless Dance), "sabbat" (the Sabbat V5 precons, drawn by
-    # path), "twda" (tournament winners fully in the pool). The New Blood
-    # minis are half decks, not legal: never trained on. A seat draws a clan,
-    # then a deck of it (Reign of Stanislava is a Gangrel deck). Deck indices
-    # (`zvtes_py.deck_names()`) name decks one by one, but only on the engine
-    # they were read from: the TWDA decks follow the precons in TWDA order,
-    # so a card round keeping a new one shifts every index past it, a
-    # checkpoint's `decks` included.
+    # The league (`train/league.py`).
     decks: str = "precons,anniversary"
     league: bool = False
     snapshot_every: int = 10
     opponents_kept: int = 4
-    # The learner's seats a league table (owner, 2026-10-07: lighter
-    # training): 2 trains on twice the decisions for the same inference
-    # (~80% of the rollout's is the opponents' with 1).
     learner_seats: int = 1
-    # The share of league tables with a second learner seat across the
-    # table from the first (owner, 2026-10-14: "pairing the trainee with a
-    # copy of the trainee network cross-table"): restraint between
-    # cross-table seats, which mostly helps their neighbours until one is
-    # ousted, pays only once both sides learn it — frozen opponents never
-    # do. Kept to a share: a cross-table seat that holds back is not given.
     partner_rate: float = 0.0
-    # The share of opponent seats drawn among the bots (the rest among the
-    # snapshots): the evaluation is against the bots (owner, 2026-09-29).
     bot_seats: float = 0.6
-    # The bots drawn for those seats, comma-separated among aggro, wall,
-    # random (the evaluation always plays aggro and wall).
     bots: str = "aggro,wall,random"
-    # At most this many bot seats a table (once a snapshot exists).
     table_bots: int = 5
-    # Checkpoint selection (`best.pt`): see `run`.
     best_seeds: int = 3
-    # 0.05 (was 0.1): on p7's last 44 evaluations, 24 re-measures instead
-    # of 39, none of its 15 new bests missed (0 would have missed 2).
     best_margin: float = 0.05
     pfsp_rate: float = 0.1
     retire_random: float = 0.85
-    # Off: with the learner's reward and weights it never led the learner
-    # (DESIGN §11.2, second league run).
     exploiter: bool = False
     exploiter_beaten: float = 0.3
     exploiter_reset: int = 50
-    # The exploiter's own learning rate, tapered as the learner's (0: the
-    # learner's), and the decks it specializes on (`train/league.py`;
-    # owner, 2026-11-11: deck-specialized exploiters at 1e-4, what gained
-    # on p17 frozen, DESIGN §11.2 "The exploitability probe").
     exploiter_lr: float = 0.0
     exploiter_decks: str = ""
-    # Frozen opponents (checkpoint paths, comma-separated): with `league`,
-    # every other seat is one of them, and `best.pt` is selected on games
-    # against them (train/league.py).
     opponents: str = ""
-    # The share of frozen opponent seats playing with the punishing habits
-    # (`net:k+habits`, `zvtes_env::habits`; owner, 2026-10-04: opponents that
-    # punish what the replays show the network never does); evaluated as
-    # `vs_habits4/5`, not used for `best.pt`.
     habit_seats: float = 0.0
-    # The share of frozen opponent seats at a table not begun from a human
-    # game given one of `opponent_decks` (deck indices, comma-separated;
-    # owner, 2026-11-12, p19: the rush decks, against which the bots' combat
-    # lost most, DESIGN §11.2 "Settled by measurement"), else drawn as ever.
     opponent_decks: str = ""
     opponent_deck_rate: float = 0.0
-    # Which habits those seats play (`zvtes_env::habits::Set`): a forced rescue
-    # costs nothing measurable, a forced burn, diablerie or minion kept home
-    # costs strength (DESIGN §11.2).
     habits: str = "rescue,burn,diablerie,home"
-    # The nudges (`zvtes_policy::Nudges`; owner, 2026-10-05: "encouraged
-    # more as a guiding harness … until it learns by itself"): added to
-    # every network seat's logits, in the distribution sampled and trained
-    # alike. `rescue_bonus` on a rescue of one's own vampire; `pass_bonus`
-    # on passing one's discard phase with a card to cycle (the hand kept);
-    # `reaction_bonus` taken off cycling a reaction card; `bleed_bonus`
-    # taken off a bleed for nothing (a minion bleeding for 0 before any
-    # action modifier: Aggressive Corpse, `zvtes_policy::empty_bleed`;
-    # owner, 2026-10-05: "an action with no effect should not be
-    # favored"); `idle_bonus` taken off ending the influence phase while a
-    # crypt draw is still offered with 5 pool or more
-    # (`zvtes_policy::idle_influence`). All full until
-    # iteration `nudge_from`, then fading linearly to 0 at `nudge_until`
-    # (0: never fades). Evaluation plays with the iteration's nudges.
+    # The nudges (`zvtes_policy::Nudges`).
     rescue_bonus: float = 0.0
     pass_bonus: float = 0.0
     reaction_bonus: float = 0.0
     bleed_bonus: float = 0.0
     idle_bonus: float = 0.0
-    # Added to a crypt draw with 5 pool or more (owner, 2026-10-10: "the
-    # bot never pays 4 transfers to draw from the crypt").
     draw_bonus: float = 0.0
-    # Taken off a transfer onto a second copy of a unique vampire one has
-    # in play (`zvtes_policy::stuck_transfer`: never offered out while
-    # the first stays) and off a nightmare counter onto one's own minion
-    # (`zvtes_policy::own_nightmare`; owner, 2026-10-10).
     stuck_bonus: float = 0.0
     nightmare_bonus: float = 0.0
     nudge_from: int = 0
     nudge_until: int = 0
-    # Starts (owner, 2026-10-04): the share of training tables begun from a
-    # decision of one of the games in `starts` (a directory of records or
-    # comma-separated files, players' games read, `players_game`;
-    # `zvtes_protocol::start`), the learner at a random seat, the libraries
-    # and crypts shuffled again.
+    # Starts from recorded human games.
     starts: str = ""
     start_tables: float = 0.0
-    # The starts narrowed to the humans' wins, the learner in the winner's
-    # seat (owner, 2026-11-02, p17: where playing like the human pays
-    # against these bots, which self-play's tables never show).
     start_winner: bool = False
-    # Imitation (owner, 2026-10-10, the p9 plan; AlphaStar's recipe: RL
-    # leads, the human term guides): each PPO minibatch adds `bc_coef` ×
-    # the cross-entropy of the policy (its own logits, no nudge) on
-    # `bc_batch` of the humans' choices with an alternative, from the
-    # records in `bc` (as `starts`). Every `bc_holdout`-th game (0: none)
-    # is held out: its loss is logged, never imitated (overfitting).
-    # `bc_held_games` (comma-separated parts of file names, the p10 plan:
-    # games never trained on, for an honest held-out) holds those out
-    # instead.
+    # Imitation (BC).
     bc: str = ""
     bc_coef: float = 0.0
     bc_batch: int = 256
-    # The imitation term on every `bc_every`-th minibatch, at `bc_every` ×
-    # `bc_coef`: the same expected imitation gradient before clipping (the
-    # clip and Adam see the k× step), a quarter of its cost at 4 —
-    # human rows are long, a 256-row batch cost a quarter of p12's update
-    # (DESIGN §11.2 "Faster iterations", 2026-10-16).
     bc_every: int = 1
     bc_holdout: int = 8
-    # Held out of the starts too: a game a network began tables from is not
-    # one it never trained on.
     bc_held_games: str = ""
-    # Weak decks (deck indices, comma-separated; owner, 2026-10-10, the p9
-    # plan): the learner's seat is given one of them on `weak_rate` of
-    # the tables, its opponents' decks drawn as ever; in a start, the
-    # learner sits at a seat playing one when there is one.
     weak_decks: str = ""
     weak_rate: float = 0.0
-    # The learner's deck at every table not begun from a human game,
-    # training and evaluation, over the weak decks' routing (a deck index,
-    # `zvtes_py.deck_names`; -1: drawn): the exploitability probe's one
-    # deck at a time (DESIGN §11.2 "The measures").
     deck: int = -1
-    # The human winners' choices with a weak deck drawn into the imitation
-    # minibatches `bc_weak_weight` times as often as the others (owner,
-    # 2026-10-21, p14: the rush and wall decks).
     bc_weak_weight: float = 1.0
-    # The human winners' combat entries (a rush or a block declared,
-    # `replay_decisions`' `combat`) drawn `bc_combat_weight` times as often,
-    # times the other weights (owner, 2026-11-12, p19).
     bc_combat_weight: float = 1.0
-    # Named games' winners drawn more often (`part=W,…`: parts of file
-    # names, as `bc_held_games`, and their weight — the first part a name
-    # holds, not their product; times the weak deck's):
-    # the owner's games (the training board; no record names its player,
-    # so a player's games are named by game: `zero-vtes-replay` the 24
-    # converted fork games, all the owner's, a harvested one by its id).
     bc_games_weight: str = ""
 
 
 def device_of(name):
-    if name != "auto":
-        return torch.device(name)
-    if torch.cuda.is_available():
-        return torch.device("cuda")
-    return torch.device("mps" if torch.backends.mps.is_available() else "cpu")
-
-
-def autocast_ctx(device):
-    """BF16 autocast on CUDA (`Policy` and `Critic` return float32 heads);
-    no-op on MPS and CPU."""
-    if device.type == "cuda":
-        return torch.amp.autocast("cuda", dtype=torch.bfloat16)
-    return nullcontext()
+    """Map device name (`auto`, `gpu`, `metal`, `mps`, `cuda`, `cpu`) to an
+    MLX device."""
+    if name == "auto":
+        return _AUTO_DEVICE
+    if name in ("gpu", "metal", "mps", "cuda"):
+        return mx.gpu
+    if name == "cpu":
+        return mx.cpu
+    raise ValueError(f"unknown device {name!r}")
 
 
 FIELDS = ("tok_ids", "tok_f", "opt_ids", "opt_f", "deck_ids", "deck_f")
-# A row's items (`rows`): the observation, `V3`'s deck rows (empty
-# before), the critic's tokens and deck rows (None without the critic),
-# the options' logit bias (the nudges), the seats' context.
 TOK, TOK_F, OPT, OPT_F, DECK, DECK_F, C_TOK, C_TOK_F, C_DECK, C_DECK_F, BIAS, CTX = range(12)
 
-# A decision's arrays as `zvtes_py.replay_decisions` names them, in a
-# row's order (`rows`, the bias aside).
 ROW_KEYS = [
     f"{c}{k}"
     for c, ks in (("", FIELDS), ("critic_", ("tok_ids", "tok_f", "deck_ids", "deck_f")))
     for k in ks
 ]
 
-# Batch shapes are rounded up to these multiples (rows, tokens, options):
-# the MPS backend compiles and keeps a graph per shape, never freed — the
-# shapes of observation V2's longer, more varied rows grew it by ~1 GB an
-# iteration (2026-10-03). Padding is masked: the values are the same.
-ROWS, TOKENS, OPTIONS = 64, 16, 8
+# Fixed bucket ladders for `(B, T, O, K)` so `mx.compile` caches a tiny set
+# of shapes instead of recompiling on ragged batch dimensions.
+ROW_BUCKETS = (4, 8, 16, 32, 64, 128, 256, 384, 512, 768, 1024, 1536, 2048)
+TOK_BUCKETS = (64, 96, 128, 192, 256, 384, 512)
+OPT_BUCKETS = (16, 32, 64, 128, 256)
+DECK_BUCKETS = (0, 32, 64, 96, 128)
 
 
-def bucket(n, k):
-    return -(-n // k) * k
+def bucket_of(n, ladder, step=128):
+    for b in ladder:
+        if n <= b:
+            return b
+    return -(-n // step) * step
 
 
 def shaped(obs, idx):
-    """Rows `idx` of a pool observation, their count padded to a multiple
-    of ROWS (repeating the first) and their tokens and options to TOKENS
-    and OPTIONS (zeros past the counts)."""
-    idx = np.concatenate([idx, np.full(bucket(len(idx), ROWS) - len(idx), idx[0])])
+    """Rows `idx` of a pool observation padded to fixed `(B, T, O, K)` buckets
+    (rows repeat the first; tokens/options/deck zero-pad past counts)."""
+    b = bucket_of(len(idx), ROW_BUCKETS, step=512)
+    idx = np.concatenate([idx, np.full(b - len(idx), idx[0])])
     out = {}
     for k, v in obs.items():
         v = v[idx]
         if v.ndim == 3:
-            m = OPTIONS if k.startswith("opt") else TOKENS
-            v = np.pad(v, ((0, 0), (0, bucket(v.shape[1], m) - v.shape[1]), (0, 0)))
+            if k.startswith("opt"):
+                ladder = OPT_BUCKETS
+            elif "deck" in k:
+                ladder = DECK_BUCKETS
+            else:
+                ladder = TOK_BUCKETS
+            target = bucket_of(v.shape[1], ladder)
+            if target > v.shape[1]:
+                v = np.pad(v, ((0, 0), (0, target - v.shape[1]), (0, 0)))
         out[k] = v
     return out
 
@@ -398,79 +270,82 @@ def rows(obs):
     return out
 
 
-def pad_rows(samples, ids, f, device, prefix):
+def pad_rows(samples, ids, f, prefix, ladder=TOK_BUCKETS):
     """Items `ids` and `f` of the rows padded into `{prefix}_ids`,
-    `{prefix}_f`, `{prefix}_n` tensors. The features cross to the device
-    as the rows keep them (float16: half the bytes of the copy, which
-    costs more than the padding) and are widened there."""
+    `{prefix}_f`, `{prefix}_n` MLX arrays using fixed `ladder` buckets."""
     b = len(samples)
-    t = bucket(max(s[ids].shape[0] for s in samples), TOKENS)
-    out_ids = np.zeros((b, t, samples[0][ids].shape[1]), np.int64)
-    out_f = np.zeros((b, t, samples[0][f].shape[1]), samples[0][f].dtype)
-    n = np.zeros(b, np.int64)
+    t = bucket_of(max(s[ids].shape[0] for s in samples), ladder)
+    out_ids = np.zeros((b, t, samples[0][ids].shape[1]), np.int32)
+    out_f = np.zeros((b, t, samples[0][f].shape[1]), np.float32)
+    n = np.zeros(b, np.int32)
     for i, s in enumerate(samples):
-        n[i] = s[ids].shape[0]
-        out_ids[i, : n[i]] = s[ids]
-        out_f[i, : n[i]] = s[f]
+        ni = s[ids].shape[0]
+        n[i] = ni
+        out_ids[i, :ni] = s[ids]
+        out_f[i, :ni] = s[f]
     return {
-        f"{prefix}_ids": torch.from_numpy(out_ids).to(device),
-        f"{prefix}_f": torch.from_numpy(out_f).to(device).float(),
-        f"{prefix}_n": torch.from_numpy(n).to(device),
+        f"{prefix}_ids": mx.array(out_ids),
+        f"{prefix}_f": mx.array(out_f),
+        f"{prefix}_n": mx.array(n),
     }
 
 
-def collate_bias(samples, width, device):
+def collate_bias(samples, width):
     """The rows' option biases, padded to `width`."""
     out = np.zeros((len(samples), width), np.float32)
     for i, s in enumerate(samples):
         out[i, : len(s[BIAS])] = s[BIAS]
-    return torch.from_numpy(out).to(device)
+    return mx.array(out)
 
 
-def collate_ctx(samples, device):
+def collate_ctx(samples):
     """The rows' seats' contexts [B, LEN]."""
-    return torch.from_numpy(np.stack([s[CTX] for s in samples]).astype(np.float32)).to(device)
+    return mx.array(np.stack([s[CTX] for s in samples]).astype(np.float32))
 
 
-def collate_critic(samples, device):
+def collate_critic(samples):
     """The critic's inputs (tokens, deck rows, the seats' context) padded
-    into a batch."""
-    tok = pad_rows(samples, C_TOK, C_TOK_F, device, "tok")
-    deck = pad_rows(samples, C_DECK, C_DECK_F, device, "deck")
-    ctx = collate_ctx(samples, device)
+    into fixed-bucket MLX arrays."""
+    tok = pad_rows(samples, C_TOK, C_TOK_F, "tok", TOK_BUCKETS)
+    deck = pad_rows(samples, C_DECK, C_DECK_F, "deck", DECK_BUCKETS)
+    ctx = collate_ctx(samples)
     return (tok["tok_ids"], tok["tok_f"], tok["tok_n"], deck["deck_ids"], deck["deck_f"], deck["deck_n"], ctx)
 
 
-def collate(samples, device):
-    """Pad trimmed observations into a batch."""
+def collate(samples):
+    """Pad trimmed observations into fixed-bucket MLX arrays."""
     b = len(samples)
-    o = bucket(max(s[OPT].shape[0] for s in samples), OPTIONS)
-    opt_ids = np.zeros((b, o, samples[0][OPT].shape[1]), np.int64)
+    o = bucket_of(max(s[OPT].shape[0] for s in samples), OPT_BUCKETS)
+    opt_ids = np.zeros((b, o, samples[0][OPT].shape[1]), np.int32)
     opt_f = np.zeros((b, o, samples[0][OPT_F].shape[1]), np.float32)
-    opt_n = np.zeros(b, np.int64)
+    opt_n = np.zeros(b, np.int32)
     for i, s in enumerate(samples):
-        opt_n[i] = s[OPT].shape[0]
-        opt_ids[i, : opt_n[i]] = s[OPT]
-        opt_f[i, : opt_n[i]] = s[OPT_F]
-    batch = pad_rows(samples, TOK, TOK_F, device, "tok")
-    batch |= pad_rows(samples, DECK, DECK_F, device, "deck")
-    batch["opt_ids"] = torch.from_numpy(opt_ids).to(device)
-    batch["opt_f"] = torch.from_numpy(opt_f).to(device)
-    batch["opt_n"] = torch.from_numpy(opt_n).to(device)
-    batch["ctx"] = collate_ctx(samples, device)
+        ni = s[OPT].shape[0]
+        opt_n[i] = ni
+        opt_ids[i, :ni] = s[OPT]
+        opt_f[i, :ni] = s[OPT_F]
+    batch = pad_rows(samples, TOK, TOK_F, "tok", TOK_BUCKETS)
+    batch |= pad_rows(samples, DECK, DECK_F, "deck", DECK_BUCKETS)
+    batch["opt_ids"] = mx.array(opt_ids)
+    batch["opt_f"] = mx.array(opt_f)
+    batch["opt_n"] = mx.array(opt_n)
+    batch["ctx"] = collate_ctx(samples)
     return batch
 
 
-def batch_of(obs, device):
-    batch = {k: torch.from_numpy(obs[k]).to(device) for k in FIELDS}
-    batch["tok_ids"] = batch["tok_ids"].long()
-    batch["opt_ids"] = batch["opt_ids"].long()
-    batch["deck_ids"] = batch["deck_ids"].long()
-    batch["tok_n"] = torch.from_numpy(obs["tok_n"]).long().to(device)
-    batch["opt_n"] = torch.from_numpy(obs["opt_n"]).long().to(device)
-    batch["deck_n"] = torch.from_numpy(obs["deck_n"]).long().to(device)
-    batch["ctx"] = torch.from_numpy(obs["ctx"]).float().to(device)
-    return batch
+def batch_of(obs):
+    return {
+        "tok_ids": mx.array(obs["tok_ids"].astype(np.int32, copy=False)),
+        "tok_f": mx.array(obs["tok_f"].astype(np.float32, copy=False)),
+        "tok_n": mx.array(obs["tok_n"].astype(np.int32, copy=False)),
+        "opt_ids": mx.array(obs["opt_ids"].astype(np.int32, copy=False)),
+        "opt_f": mx.array(obs["opt_f"].astype(np.float32, copy=False)),
+        "opt_n": mx.array(obs["opt_n"].astype(np.int32, copy=False)),
+        "deck_ids": mx.array(obs["deck_ids"].astype(np.int32, copy=False)),
+        "deck_f": mx.array(obs["deck_f"].astype(np.float32, copy=False)),
+        "deck_n": mx.array(obs["deck_n"].astype(np.int32, copy=False)),
+        "ctx": mx.array(obs["ctx"].astype(np.float32, copy=False)),
+    }
 
 
 def forward(
@@ -482,26 +357,27 @@ def forward(
     return_board=False,
     drop_ids=True,
     step_counts=None,
+    dtype=mx.float32,
 ):
-    with autocast_ctx(batch["tok_f"].device):
-        return model(
-            batch["tok_ids"],
-            batch["tok_f"],
-            batch["tok_n"],
-            batch["opt_ids"],
-            batch["opt_f"],
-            batch["opt_n"],
-            batch["deck_ids"],
-            batch["deck_f"],
-            batch["deck_n"],
-            batch["ctx"],
-            return_combat=return_combat,
-            h=h,
-            return_h=return_h,
-            return_board=return_board,
-            drop_ids=drop_ids,
-            step_counts=step_counts,
-        )
+    return model(
+        batch["tok_ids"],
+        batch["tok_f"],
+        batch["tok_n"],
+        batch["opt_ids"],
+        batch["opt_f"],
+        batch["opt_n"],
+        batch["deck_ids"],
+        batch["deck_f"],
+        batch["deck_n"],
+        batch["ctx"],
+        return_combat=return_combat,
+        h=h,
+        return_h=return_h,
+        return_board=return_board,
+        drop_ids=drop_ids,
+        step_counts=step_counts,
+        dtype=dtype,
+    )
 
 
 def step(chain, t, cfg):
@@ -553,43 +429,54 @@ def eval_tables(opponents, games):
     return out
 
 
-@torch.no_grad()
-def act(nets, obs, device, rng, temperature=None, h_state=None):
+def act(nets, obs, rng, temperature=None, h_state=None, dtype=mx.float32):
     """Sample every row's option from its network (`obs["agent"]` → `nets`),
     at its `temperature` ({agent: t}, 1 for one not named; after the nudges,
     as `NetAgent`): actions, their log-probabilities and the values. Updates
     `h_state[(game_id, seat)]` in place for `B3` GRU networks."""
     b = len(obs["tok_n"])
     actions, logp, values = np.zeros(b, np.int64), np.zeros(b), np.zeros(b, np.float32)
+    o_raw = obs["opt_ids"].shape[1]
     for agent in np.unique(obs["agent"]):
         idx = np.nonzero(obs["agent"] == agent)[0]
         part = shaped({k: obs[k] for k in (*FIELDS, "tok_n", "opt_n", "deck_n", "ctx")}, idx)
         net = nets[int(agent)]
+        batch = batch_of(part)
+        args = (
+            batch["tok_ids"], batch["tok_f"], batch["tok_n"],
+            batch["opt_ids"], batch["opt_f"], batch["opt_n"],
+            batch["deck_ids"], batch["deck_f"], batch["deck_n"],
+            batch["ctx"],
+        )
         if net.gru is not None and h_state is not None:
             keys = [(int(obs["decision_key"][i, 0]), int(obs["seat"][i])) for i in idx]
             h_in = np.zeros((len(part["tok_n"]), net.d), np.float32)
             for k, key in enumerate(keys):
                 if key in h_state:
                     h_in[k] = h_state[key]
-            logits, v, h_new = forward(
-                net, batch_of(part, device), h=torch.from_numpy(h_in).to(device), return_h=True
-            )
-            h_np = h_new[: len(idx)].float().cpu().numpy()
+            logits, v, h_new = net.compiled_eval(dtype=dtype, return_h=True)(*args, mx.array(h_in))
+        else:
+            logits, v = net.compiled_eval(dtype=dtype, return_h=False)(*args)
+            h_new = None
+        logits = logits[: len(idx), :o_raw] + mx.array(obs["opt_bias"][idx].astype(np.float32, copy=False))
+        v = v[: len(idx)]
+        if temperature:
+            logits = logits / float(temperature.get(int(agent), 1.0))
+        probs_mx = mx.softmax(logits, axis=-1)
+        if h_new is not None:
+            h_slice = h_new[: len(idx)]
+            mx.eval(probs_mx, v, h_slice)
+            h_np = np.asarray(h_slice, dtype=np.float32)
             for k, key in enumerate(keys):
                 h_state[key] = h_np[k]
         else:
-            logits, v = forward(net, batch_of(part, device))
-        logits, v = logits[: len(idx), : obs["opt_ids"].shape[1]], v[: len(idx)]
-        # The nudges: part of the distribution sampled and trained.
-        logits = logits.float() + torch.from_numpy(obs["opt_bias"][idx]).to(logits.device)
-        if temperature:
-            logits = logits / temperature.get(int(agent), 1.0)
-        probs = torch.softmax(logits.float(), -1).cpu().numpy().astype(np.float64)
+            mx.eval(probs_mx, v)
+        probs = np.asarray(probs_mx, dtype=np.float64)
         probs /= probs.sum(1, keepdims=True)
         a = np.array([rng.choice(len(p), p=p) for p in probs])
         actions[idx] = a
         logp[idx] = np.log(probs[np.arange(len(a)), a] + 1e-12)
-        values[idx] = v.float().cpu().numpy()
+        values[idx] = np.asarray(v, dtype=np.float32)
     return actions, logp, values
 
 
@@ -615,8 +502,7 @@ def nudges(cfg, it):
 
 def made(record):
     """A record's decision entries the game went on with: an undo takes
-    back those from its `to` on (`zvtes_host`'s reader, `Replay::new`) —
-    `load_replays`' log, to tell the same game kept twice."""
+    back those from its `to` on (`zvtes_host`'s reader, `Replay::new`)."""
     out = []
     for e in record["entries"]:
         if e.get("type") == "undo":
@@ -668,22 +554,14 @@ def deck_index(seat):
 
 DECK_INDEX = None
 
-
-# The ends of a game played out: its winner won at the end (also
-# `scripts/promote.py`'s).
 PLAYED_OUT = {"last_standing", "time_limit"}
-
-# The clients whose games are not players' (`spec.client`): as
-# `scripts/games_report.py`'s `TEST_CLIENTS` (the server's test scripts,
-# Succubus Club's demo games, whose human seat replays the network).
 TEST_CLIENTS = ("client.mjs", "load.mjs", "succubus-club-demo")
 
 
 def players_game(record):
     """Whether a record (parsed) is a players' game played out: last
     standing or the time limit (`PLAYED_OUT`), a human seat, not a test
-    client's — what the training reads (owner, 2026-10-29: "unfinished
-    game records are really of no use")."""
+    client's."""
     reason = ((record.get("result") or {}).get("reason") or {}).get("type")
     spec = record["spec"]
     human = any(s["player"]["type"] == "human" for s in spec["seats"])
@@ -703,29 +581,12 @@ def human_winner(record):
     return winner if record["spec"]["seats"][winner]["player"]["type"] == "human" else None
 
 
-# The bias of an option the human was not shown (their settings hid it):
-# no probability in the imitation target.
 HIDDEN = -1e9
 
 
 def imitation(replays, obs, holdout, games=()):
-    """The choices of the human who won, in `replays` (owner, 2026-10-15:
-    "only imitate games where the human actually won at the end" — a
-    strong bot, and not every human is good; a players' game played out,
-    `players_game`: an abandoned, cut-short or test client's one gives
-    nothing, its leader recorded as winner or not), with an
-    alternative among the options they were shown (a record's `shown`: the
-    others, hidden by their settings, get the bias `HIDDEN`, else 0) — rows
-    as the rollout's, and the option chosen: (trained, held out), every
-    `holdout`-th game held out — or, with `games` (parts of file names),
-    those games (and their names); and the games the engine stops reading
-    partway (a rules change since they were played), left out whole: their
-    choices up to the stop would train on a game cut short, and a held-out
-    one would shrink the evaluation set unseen (2026-10-18: rules-qa 82.1
-    stopped six harvested games). Last, each trained choice's deck (the
-    winner's pool deck index, `deck_index`; None for a list of their own),
-    its game's file name, and whether it enters a combat
-    (`replay_decisions`' `combat`)."""
+    """The choices of the human who won, in `replays`, with an alternative
+    among the options they were shown (`shown`)."""
     for part in games:
         if not any(part in path.name for path, _, _ in replays):
             raise ValueError(f"no replay named like {part!r} to hold out")
@@ -753,17 +614,8 @@ def imitation(replays, obs, holdout, games=()):
                 or d["seat"] not in game["humans"]
             ):
                 continue
-            # The entry the read took, never the n-th: a pass the reader
-            # reads past (rules-qa 82.1's short declines, a window no longer
-            # asked) leaves its entry unpaired.
             entry = record["entries"][d["entry"]]
             bias = np.zeros(len(d["options"]), np.float32)
-            # `shown` indexes the recorded options, which a later engine may
-            # move (the record keeps no option count): read only when the
-            # chosen one kept its recorded index and is among those shown,
-            # and every index is still an option — never a hidden choice;
-            # an option inserted after the chosen one may still hide a
-            # wrong alternative.
             shown = entry.get("shown") or []
             if (
                 shown
@@ -784,11 +636,7 @@ def imitation(replays, obs, holdout, games=()):
 
 def sampling(decks, weak, weight, sources, games, combat, combat_weight):
     """The imitation minibatches' draw over choices of `decks` from games
-    `sources` entering a combat or not (`combat`; `imitation`'s last
-    three): a weak deck's `weight` times another's, times the weight of the
-    first part of `games` ({part of a file name: weight}) its game's name
-    holds, times `combat_weight` for a combat entry; None, uniform, when
-    every weight is 1."""
+    `sources` entering a combat or not (`combat`)."""
     w = np.array([weight if d in weak else 1.0 for d in decks])
     if games:
         w = w * np.array([next((g for part, g in games.items() if part in s), 1.0) for s in sources])
@@ -819,28 +667,42 @@ class Learner:
     def __init__(self, agent, model, lr):
         self.agent = agent
         self.model = model
-        # The base rate `run` tapers.
         self.lr = lr
-        self.opt = torch.optim.Adam(model.parameters(), lr=lr)
-        # (slot, seat) -> transitions [obs, action, logp, value, reward, done]
+        self.opt = optim.Adam(learning_rate=lr, bias_correction=True)
         self.chains = {}
+        self._compiled = {}
+        self._step_fn = None
+
+    def apply_grads(self, grads):
+        if self._step_fn is None:
+            state = [self.model.state, self.opt.state]
+
+            @partial(mx.compile, inputs=state, outputs=state)
+            def _step(g):
+                g, _ = optim.clip_grad_norm(g, 1.0)
+                self.opt.update(self.model, g)
+
+            self._step_fn = _step
+        self._step_fn(grads)
+        mx.eval(self.model.state, self.opt.state)
 
     def restart(self, weights, lr):
         """New weights and a fresh optimizer; the open chains (sampled by
         the old policy) are dropped."""
-        self.model.load_state_dict(weights)
-        self.opt = torch.optim.Adam(self.model.parameters(), lr=lr)
+        load_state_dict(self.model, weights)
+        self.opt = optim.Adam(learning_rate=lr, bias_correction=True)
         self.chains = {}
+        self._step_fn = None
 
 
 class Trainer:
     def __init__(self, cfg):
         self.cfg = cfg
         self.device = device_of(cfg.device)
-        if self.device.type == "cuda":
-            torch.set_float32_matmul_precision("high")
+        mx.set_default_device(self.device)
+        self.compute_dtype = mx.bfloat16 if (cfg.bf16 and self.device == mx.gpu) else mx.float32
         self.schema = json.loads(zvtes_py.schema())
-        torch.manual_seed(cfg.seed)
+        mx.random.seed(cfg.seed)
         self.rng = np.random.default_rng(cfg.seed)
         self.vocab_mech = zvtes_py.vocab_mech()
         vm = self.vocab_mech if cfg.mech else None
@@ -852,7 +714,8 @@ class Trainer:
             id_dropout=cfg.id_dropout,
             cross_attn=cfg.cross_attn,
             use_gru=cfg.gru,
-        ).to(self.device).eval()
+        ).eval()
+        mx.eval(model.parameters())
         self.combat_targets = {}
         self.h_state = {}
         self.learner = Learner(0, model, cfg.lr)
@@ -861,18 +724,19 @@ class Trainer:
         saved, same_shapes = {}, False
         self.vocab = zvtes_py.vocab_keys()
         if cfg.resume:
-            saved = torch.load(cfg.resume, map_location=self.device)
+            saved = load_checkpoint(cfg.resume)
             old = saved.get("vocab", self.vocab)
-            model.load_state_dict(remap_vocab(saved["model"], old, self.vocab, model.state_dict()))
+            fresh = state_dict(model)
+            load_state_dict(model, remap_vocab(saved["model"], old, self.vocab, fresh))
             same_shapes = old == self.vocab and all(
-                k in saved["model"] and v.shape == saved["model"][k].shape for k, v in model.state_dict().items()
+                k in saved["model"] and v.shape == saved["model"][k].shape for k, v in fresh.items()
             )
             if "optimizer" in saved and same_shapes:
-                self.learner.opt.load_state_dict(saved["optimizer"])
+                load_opt_state(self.learner.opt, saved["optimizer"])
             self.start = saved.get("iteration", 0) + 1
         self.teacher = None
         if cfg.teacher:
-            taught = torch.load(cfg.teacher, map_location=self.device)
+            taught = load_checkpoint(cfg.teacher)
             tc = taught.get("config", {})
             if tc.get("obs", 1) != cfg.obs:
                 raise ValueError(f"{cfg.teacher}: trained on observation {tc.get('obs', 1)}, not {cfg.obs}")
@@ -888,19 +752,20 @@ class Trainer:
                 vocab_mech=tvm,
                 cross_attn=tca,
                 use_gru=False,
-            ).to(self.device)
-            self.teacher.load_state_dict(
-                remap_vocab(taught["model"], taught.get("vocab", self.vocab), self.vocab, self.teacher.state_dict())
+            )
+            load_state_dict(
+                self.teacher,
+                remap_vocab(taught["model"], taught.get("vocab", self.vocab), self.vocab, state_dict(self.teacher)),
             )
             self.teacher.eval()
         self.phi = self.phi_net = None
-        if cfg.shaping.endswith(".pt"):
+        if cfg.shaping.endswith(".safetensors"):
             if not cfg.critic:
                 raise ValueError("--shaping with a value network needs --critic (its tokens)")
             net, fitted = load_value(cfg.shaping, self.schema, self.vocab, vocab_mech=self.vocab_mech)
             if fitted.get("gw_weight") != cfg.gw_weight:
                 raise ValueError(f"{cfg.shaping}: fitted at --gw-weight {fitted.get('gw_weight')}")
-            self.phi_net = net.to(self.device)
+            self.phi_net = net
             self.phi_sha = hashlib.sha256(Path(cfg.shaping).read_bytes()).hexdigest()
         elif cfg.shaping:
             phi = json.load(open(cfg.shaping))
@@ -910,30 +775,29 @@ class Trainer:
                 raise ValueError(f"{cfg.shaping}: fitted at --gw-weight {phi['gw_weight']}")
             self.phi = (np.array(phi["weights"], np.float32), float(phi["intercept"]))
         self.critic = None
+        self.critic_opt = None
+        self._critic_chunk_fn = None
+        self._critic_step_fn = None
         self.warmup = 0
         if cfg.critic:
             # Bootstrapped GAE targets come from `critic.eval()`; stochastic
             # `id_dropout` in `critic.train()` diverges `eval` vs `train` TD.
             self.critic = Critic(
                 self.schema, d=cfg.d, layers=cfg.layers, vocab_mech=vm, id_dropout=0.0
-            ).to(self.device).eval()
+            ).eval()
             if "critic" in saved:
                 old = saved.get("vocab", self.vocab)
-                self.critic.load_state_dict(
-                    remap_vocab(saved["critic"], old, self.vocab, self.critic.state_dict())
+                load_state_dict(
+                    self.critic,
+                    remap_vocab(saved["critic"], old, self.vocab, state_dict(self.critic)),
                 )
             else:
-                # A copy of the policy's encoder and value head.
-                self.critic.load_state_dict(model.state_dict(), strict=False)
+                load_state_dict(self.critic, state_dict(model), strict=False)
                 self.warmup = cfg.critic_warmup
-            self.critic_opt = torch.optim.Adam(self.critic.parameters(), lr=cfg.lr)
+            self.critic_opt = optim.Adam(learning_rate=cfg.lr, bias_correction=True)
             if "critic_optimizer" in saved and same_shapes:
-                self.critic_opt.load_state_dict(saved["critic_optimizer"])
+                load_opt_state(self.critic_opt, saved["critic_optimizer"])
             self.warmup = saved.get("critic_warmup", self.warmup)
-            # A new observation is a new input for the critic too, a new
-            # game-win weight a new scale for its returns, a new potential
-            # or coefficient new returns (its values move by −Φ): compared
-            # by value, not by the file's path.
             old_cfg = saved.get("config", {})
             changed = (
                 old_cfg.get("obs", 1) != cfg.obs
@@ -944,9 +808,6 @@ class Trainer:
                 self.warmup = cfg.critic_warmup
             if self.teacher is not None:
                 self.warmup = 0
-        # The best selection evaluation so far (`best.pt`: against the bots
-        # or the frozen opponents; kept across a resume into the same
-        # directory).
         same = cfg.resume and Path(cfg.resume).parent.resolve() == Path(cfg.out).resolve()
         self.best = saved.get("best", float("-inf")) if same else float("-inf")
         self.entropy_coef = saved.get("entropy_coef", cfg.entropy_coef) if same else cfg.entropy_coef
@@ -980,42 +841,33 @@ class Trainer:
                         vocab_mech=self.vocab_mech if c.get("mech") else None,
                         cross_attn=bool(c.get("cross_attn", False)),
                         use_gru=bool(c.get("gru", False)),
-                    ).to(self.device),
+                    ),
                     self.vocab,
-                    self.device,
                 )
                 self.legacy = [k for k, v in self.league.frozen_versions.items() if v == 1]
-                # Each frozen network reads the observation it was trained on.
                 self.net_obs = list(self.league.frozen_versions.items())
             self.league.load(model, self.vocab)
             if not self.league.learner_snapshots() and self.start > 1 and not cfg.opponents:
                 self.league.add(self.start - 1, model)
             if "pfsp" in saved:
                 self.league.restore(saved["pfsp"])
-            if cfg.opponents:  # beat rates of other runs' opponents: noise
+            if cfg.opponents:
                 names = set(self.league.opponents()) | {EXP}
                 self.league.p = {k: v for k, v in self.league.p.items() if k in names}
             if cfg.exploiter:
-                self.exploiter = Learner(EXPLOITER, copy.deepcopy(model), cfg.exploiter_lr or cfg.lr)
+                self.exploiter = Learner(EXPLOITER, model.clone(), cfg.exploiter_lr or cfg.lr)
                 if "exploiter" in saved:
                     old = saved.get("vocab", self.vocab)
-                    fresh = self.exploiter.model.state_dict()
-                    self.exploiter.model.load_state_dict(remap_vocab(saved["exploiter"], old, self.vocab, fresh))
-                    if same_shapes:
-                        self.exploiter.opt.load_state_dict(saved["exploiter_optimizer"])
+                    fresh = state_dict(self.exploiter.model)
+                    load_state_dict(self.exploiter.model, remap_vocab(saved["exploiter"], old, self.vocab, fresh))
+                    if same_shapes and "exploiter_optimizer" in saved:
+                        load_opt_state(self.exploiter.opt, saved["exploiter_optimizer"])
                 else:
-                    # A checkpoint without an exploiter: its league's count
-                    # of iterations, deck rotation and EXP rate are not this
-                    # exploiter's.
                     self.league.exploiter_since = 0
                     self.league.generation = 0
                     self.league.p.pop(EXP, None)
         self.decks = deck_list(cfg.decks)
-        # Players' games only (`players_game`): a harvest also holds
-        # abandoned, unfinished and test clients' games, kept for its
-        # report; those and the held-out games left out, and named.
         self.starts, self.start_winners, left_out = [], [], []
-        # The held-out human wins: ((path, text, seats), the winner's seat).
         self.held_starts = []
         held_parts = [g.strip() for g in cfg.bc_held_games.split(",") if g.strip()]
         for r in load_replays(cfg.starts):
@@ -1036,7 +888,6 @@ class Trainer:
             raise ValueError("--held-games needs --opponents and held-out human wins among --starts")
         if self.held_starts:
             print(json.dumps({"held_starts": [r[0].name for r, _ in self.held_starts]}), flush=True)
-        # Each start's seats' pool decks (None: a human's own list).
         self.start_decks = [
             [deck_index(s) for s in json.loads(text)["spec"]["seats"]] for _, text, _ in self.starts
         ]
@@ -1165,7 +1016,6 @@ class Trainer:
         self.pool.queue([self.spec() for _ in range(self.cfg.games)])
         for _ in range(self.cfg.steps):
             obs = self.pool.observe()
-            # Snapshot pre-step h before act mutates h_state.
             h_before = {}
             if self.cfg.gru:
                 for i in range(len(obs["tok_n"])):
@@ -1174,7 +1024,7 @@ class Trainer:
                         hk = (int(obs["decision_key"][i, 0]), int(obs["seat"][i]))
                         h_before[i] = self.h_state.get(hk, np.zeros(lr.model.d, np.float32)).copy()
             actions, logp, values = act(
-                self.nets(), obs, self.device, self.rng, self.temperatures(False), self.h_state
+                self.nets(), obs, self.rng, self.temperatures(False), self.h_state, dtype=self.compute_dtype
             )
             if self.critic is not None:
                 values = self.critic_values(obs, values)
@@ -1194,8 +1044,6 @@ class Trainer:
                 for s in range(len(ep["seats"])):
                     self.h_state.pop((ep["game"], s), None)
                 if "panic" in ep:
-                    # An engine bug (named on stderr): the game's chains
-                    # are dropped, not rewarded.
                     stats["panics"] += 1
                     for s in range(len(ep["seats"])):
                         for learner in self.learners():
@@ -1224,14 +1072,12 @@ class Trainer:
             for chain in closed[learner.agent]:
                 steps_out = self.advantages(chain, bootstrap=None, complete=True)
                 out += self.bptt_segments(steps_out) if use_gru else steps_out
-            # Open chains: the last decision bootstraps the others and waits.
             for key, chain in list(learner.chains.items()):
                 if len(chain) > 1:
                     steps_out = self.advantages(chain[:-1], bootstrap=chain[-1][3], complete=False)
                     out += self.bptt_segments(steps_out) if use_gru else steps_out
                     learner.chains[key] = [chain[-1]]
             samples[learner.agent] = out
-        # Prune stale combat targets for games no longer in any open chain.
         live_keys = {(t[7][0], t[7][2]) for lr in self.learners() for ch in lr.chains.values() for t in ch}
         self.combat_targets = {k: v for k, v in self.combat_targets.items() if k in live_keys}
         return samples, stats
@@ -1257,7 +1103,6 @@ class Trainer:
         w, b = self.phi
         return self.pool.positions() @ w + b
 
-    @torch.no_grad()
     def critic_values(self, obs, values, net=None, agents=(0,)):
         """The learner's rows (`agents`') valued by the omniscient critic
         (or `net`, a network reading the same tokens)."""
@@ -1265,11 +1110,15 @@ class Trainer:
         if len(idx):
             keys = [f"critic_{a}_{b}" for a in ("tok", "deck") for b in ("ids", "f", "n")] + ["ctx"]
             part = shaped({k: obs[k] for k in keys}, idx)
-            t = {k: torch.from_numpy(part[k]).to(self.device) for k in keys}
-            args = [t[k].long() if not k.endswith(("_f", "ctx")) else t[k].float() for k in keys]
+            args = [
+                mx.array(part[k].astype(np.float32 if k.endswith(("_f", "ctx")) else np.int32, copy=False))
+                for k in keys
+            ]
+            target = net or self.critic
+            v = target.compiled_eval(dtype=self.compute_dtype)(*args)[: len(idx)]
+            mx.eval(v)
             values = values.copy()
-            with autocast_ctx(self.device):
-                values[idx] = (net or self.critic)(*args).cpu().numpy()[: len(idx)]
+            values[idx] = np.asarray(v, dtype=np.float32)
         return values
 
     def board_score(self, row):
@@ -1325,13 +1174,7 @@ class Trainer:
         return segs
 
     def minibatches(self, samples):
-        """An epoch's minibatches, bucketed by length: a random order cut
-        into chunks of 8 minibatches, each sorted by token count (the
-        critic's when it reads them: the costlier encoder) and cut in
-        minibatches, which are then shuffled — every sample once, little
-        padding (tokens vary 20–80 a decision). A last partial minibatch is
-        dropped (its shape would be new: `ROWS`), unless it is the only
-        one; the epochs' orders differ, so each drops other samples."""
+        """An epoch's minibatches, bucketed by length."""
         mb = self.cfg.minibatch
         width = C_TOK if samples[0][0][C_TOK] is not None else TOK
         size = np.array([s[0][width].shape[0] for s in samples])
@@ -1346,16 +1189,166 @@ class Trainer:
         return [batches[i] for i in self.rng.permutation(len(batches))]
 
     def chunks(self, samples, idx):
-        """`idx` cut so that each chunk's attention maps (rows × tokens²,
-        the longest row's tokens: the critic's when it reads them) stay
-        within `attention_budget`, halving: power-of-two sizes of a
-        power-of-two minibatch (few shapes: `ROWS`)."""
+        """`idx` cut so that each chunk's attention maps (rows × tokens²) stay
+        within `attention_budget`, halving to power-of-two chunk sizes."""
         width = C_TOK if samples[0][0][C_TOK] is not None else TOK
-        t = bucket(max(samples[i][0][width].shape[0] for i in idx), TOKENS)
+        t = bucket_of(max(samples[i][0][width].shape[0] for i in idx), TOK_BUCKETS)
         size = len(idx)
         while size > 1 and size * t * t > self.cfg.attention_budget:
             size = -(-size // 2)
         return [idx[k : k + size] for k in range(0, len(idx), size)]
+
+    def _policy_chunk_fn(self, learner, use_combat, separate_critic):
+        key = (use_combat, separate_critic, self.teacher is not None, self.compute_dtype)
+        fn = learner._compiled.get(key)
+        if fn is not None:
+            return fn
+        model = learner.model
+        teacher = self.teacher
+        dt = self.compute_dtype
+        clip = float(self.cfg.clip)
+        value_coef = float(self.cfg.value_coef)
+        distill_coef = float(self.cfg.distill_coef)
+        combat_aux_coef = float(self.cfg.combat_aux_coef)
+
+        def loss_fn(
+            tok_ids, tok_f, tok_n, opt_ids, opt_f, opt_n, deck_ids, deck_f, deck_n, ctx,
+            bias, a, old, ad, ret, combat_tgt, combat_mask, entropy_coef,
+        ):
+            # Keep `drop_ids=False` on PPO updates so `pi_train == pi_eval`.
+            if use_combat:
+                logits, values, combat_pred = model(
+                    tok_ids, tok_f, tok_n, opt_ids, opt_f, opt_n, deck_ids, deck_f, deck_n, ctx,
+                    return_combat=True, drop_ids=False, dtype=dt,
+                )
+            else:
+                logits, values = model(
+                    tok_ids, tok_f, tok_n, opt_ids, opt_f, opt_n, deck_ids, deck_f, deck_n, ctx,
+                    drop_ids=False, dtype=dt,
+                )
+                combat_pred = None
+            logits = logits + bias
+            logp_all = nn.log_softmax(logits, axis=-1)
+            logp = mx.take_along_axis(logp_all, a[:, None], axis=1).squeeze(1)
+            ratio = mx.exp(logp - old)
+            vf = ((values - ret) ** 2).mean()
+            ent = -(mx.exp(logp_all) * logp_all).sum(axis=-1).mean()
+            if teacher is not None:
+                t_logits = teacher(
+                    tok_ids, tok_f, tok_n, opt_ids, opt_f, opt_n, deck_ids, deck_f, deck_n, ctx,
+                    drop_ids=False, dtype=dt,
+                )[0]
+                t = mx.stop_gradient(nn.log_softmax(t_logits + bias, axis=-1))
+                pg = distill_coef * (mx.exp(t) * (t - logp_all)).sum(axis=-1).mean()
+                loss = pg if separate_critic else pg + value_coef * vf
+            else:
+                pg = -mx.minimum(ratio * ad, mx.clip(ratio, 1.0 - clip, 1.0 + clip) * ad).mean()
+                loss = pg - entropy_coef * ent
+                if not separate_critic:
+                    loss = loss + value_coef * vf
+            closs = mx.array(0.0, dtype=mx.float32)
+            if combat_pred is not None:
+                pred = mx.take_along_axis(combat_pred, a[:, None, None], axis=1).squeeze(1)
+                bce = nn.losses.binary_cross_entropy(
+                    pred[:, :2], combat_tgt[:, :2], with_logits=True, reduction="none"
+                ).mean(axis=-1)
+                huber = nn.losses.smooth_l1_loss(
+                    pred[:, 2:], combat_tgt[:, 2:], reduction="none"
+                ).mean(axis=-1)
+                c_count = combat_mask.sum()
+                closs = ((bce + huber) * combat_mask).sum() / mx.maximum(c_count, 1.0)
+                loss = loss + combat_aux_coef * closs
+            kl = mx.stop_gradient(((ratio - 1.0) - (logp - old)).mean())
+            clipped = mx.stop_gradient((mx.abs(ratio - 1.0) > clip).astype(mx.float32).mean())
+            stats_vec = mx.stack([mx.stop_gradient(pg), mx.stop_gradient(vf), mx.stop_gradient(ent), kl, clipped, mx.stop_gradient(closs)])
+            return loss, stats_vec
+
+        vg = nn.value_and_grad(model, loss_fn)
+        in_state = [model.state, teacher.state] if teacher is not None else [model.state]
+
+        # `nn.value_and_grad` calls `update()`; `mx.compile` needs outputs.
+        @partial(mx.compile, inputs=in_state, outputs=[model.state])
+        def compiled(*args):
+            (_, stats_vec), grads = vg(*args)
+            return stats_vec, grads
+
+        learner._compiled[key] = compiled
+        return compiled
+
+    def _critic_chunk(self):
+        if self._critic_chunk_fn is None:
+            critic = self.critic
+            dt = self.compute_dtype
+            value_coef = float(self.cfg.value_coef)
+
+            def loss_fn(tok_ids, tok_f, tok_n, deck_ids, deck_f, deck_n, ctx, ret):
+                v = critic(tok_ids, tok_f, tok_n, deck_ids, deck_f, deck_n, ctx, dtype=dt)
+                vf = ((v - ret) ** 2).mean()
+                return value_coef * vf, mx.stop_gradient(vf)
+
+            vg = nn.value_and_grad(critic, loss_fn)
+
+            @partial(mx.compile, inputs=[critic.state], outputs=[critic.state])
+            def compiled(*args):
+                (_, vf), grads = vg(*args)
+                return vf, grads
+
+            self._critic_chunk_fn = compiled
+        return self._critic_chunk_fn
+
+    def _apply_critic_grads(self, grads):
+        if self._critic_step_fn is None:
+            state = [self.critic.state, self.critic_opt.state]
+
+            @partial(mx.compile, inputs=state, outputs=state)
+            def _step(g):
+                g, _ = optim.clip_grad_norm(g, 1.0)
+                self.critic_opt.update(self.critic, g)
+
+            self._critic_step_fn = _step
+        self._critic_step_fn(grads)
+        mx.eval(self.critic.state, self.critic_opt.state)
+
+    def _bc_grad_fn(self, learner):
+        key = ("bc", self.compute_dtype, learner.model.training)
+        fn = learner._compiled.get(key)
+        if fn is not None:
+            return fn
+        model = learner.model
+        dt = self.compute_dtype
+
+        def loss_fn(tok_ids, tok_f, tok_n, opt_ids, opt_f, opt_n, deck_ids, deck_f, deck_n, ctx, bias, chosen, scale):
+            logits, _ = model(
+                tok_ids, tok_f, tok_n, opt_ids, opt_f, opt_n, deck_ids, deck_f, deck_n, ctx,
+                drop_ids=True, dtype=dt,
+            )
+            logits = logits + bias
+            logp = nn.log_softmax(logits, axis=-1)
+            nll = -mx.take_along_axis(logp, chosen[:, None], axis=1).squeeze(1).mean()
+            return scale * nll, mx.stop_gradient(nll)
+
+        vg = nn.value_and_grad(model, loss_fn)
+        state = [model.state, mx.random.state]
+
+        @partial(mx.compile, inputs=state, outputs=state)
+        def compiled(*args):
+            (_, nll), grads = vg(*args)
+            return nll, grads
+
+        learner._compiled[key] = compiled
+        return compiled
+
+    def _bc_step_grads(self, learner, pairs, scale):
+        rows_p = [r for r, _ in pairs]
+        b = collate(rows_p)
+        bias = collate_bias(rows_p, b["opt_ids"].shape[1])
+        chosen = mx.array([c for _, c in pairs], dtype=mx.int32)
+        return self._bc_grad_fn(learner)(
+            b["tok_ids"], b["tok_f"], b["tok_n"],
+            b["opt_ids"], b["opt_f"], b["opt_n"],
+            b["deck_ids"], b["deck_f"], b["deck_n"],
+            b["ctx"], bias, chosen, mx.array(scale, dtype=mx.float32),
+        )
 
     def update(self, learner, samples):
         cfg = self.cfg
@@ -1370,93 +1363,119 @@ class Trainer:
         critic = self.critic is not None and learner.agent == 0
         warming = critic and self.warmup > 0
         use_combat = learner.model.opt_q is not None and not warming and cfg.combat_aux_coef > 0
+        ent_coef_mx = mx.array(self.entropy_coef, dtype=mx.float32)
         for _ in range(cfg.epochs):
             for idx in self.minibatches(samples):
-                learner.opt.zero_grad()
-                if critic:
-                    self.critic_opt.zero_grad()
-                # Gradients accumulated over chunks of the minibatch, each
-                # within `attention_budget` (the same step, less memory).
                 totals = np.zeros(5)
-                for part in self.chunks(samples, idx):
+                acc_p = None
+                acc_c = None
+                parts = self.chunks(samples, idx)
+                for part in parts:
                     w = len(part) / len(idx)
-                    rows = [samples[i][0] for i in part]
-                    batch = collate(rows, self.device)
-                    # Keep `drop_ids=False` on PPO surrogate updates so
-                    # `pi_train == pi_eval` at epoch 0 (no dropout KL spike);
-                    # only supervised `imitation_loss` (BC) keeps `id_dropout`.
-                    if use_combat:
-                        logits, values, combat_pred = forward(
-                            learner.model, batch, return_combat=True, drop_ids=False
-                        )
-                    else:
-                        logits, values = forward(learner.model, batch, drop_ids=False)
-                        combat_pred = None
-                    bias = collate_bias(rows, logits.shape[1], self.device)
-                    logits = logits.float() + bias
-                    if critic:
-                        with autocast_ctx(self.device):
-                            values = self.critic(*collate_critic(rows, self.device))
-                    logp_all = torch.log_softmax(logits, -1)
-                    a = torch.tensor([samples[i][1] for i in part], device=self.device)
-                    logp = logp_all.gather(1, a[:, None]).squeeze(1)
-                    old = torch.tensor([samples[i][2] for i in part], device=self.device)
-                    ad = torch.tensor(adv[part], device=self.device)
-                    ret = torch.tensor([samples[i][4] for i in part], device=self.device)
-                    ratio = torch.exp(logp - old)
-                    vf = ((values - ret) ** 2).mean()
-                    ent = -(logp_all.exp() * logp_all).sum(-1).mean()
-                    if self.teacher is not None:
-                        with torch.no_grad():
-                            t = torch.log_softmax(forward(self.teacher, batch)[0].float() + bias, -1)
-                        # Padding: both at -1e9, the teacher's weight 0.
-                        pg = cfg.distill_coef * (t.exp() * (t - logp_all)).sum(-1).mean()
-                        loss = pg + cfg.value_coef * vf
-                    else:
-                        pg = -torch.min(ratio * ad, ratio.clamp(1 - cfg.clip, 1 + cfg.clip) * ad).mean()
-                        loss = pg + cfg.value_coef * vf - self.entropy_coef * ent
-                    if combat_pred is not None:
-                        ci = [k for k, i in enumerate(part) if samples[i][5] is not None]
-                        if ci:
-                            pred = combat_pred[ci, a[ci]]
-                            tgt = torch.from_numpy(np.stack([samples[part[k]][5] for k in ci])).to(self.device)
-                            closs = (
-                                torch.nn.functional.binary_cross_entropy_with_logits(
-                                    pred[:, :2].contiguous(), tgt[:, :2].contiguous()
-                                )
-                                + torch.nn.functional.smooth_l1_loss(
-                                    pred[:, 2:].contiguous(), tgt[:, 2:].contiguous()
-                                )
-                            )
-                            loss = loss + cfg.combat_aux_coef * closs
-                            combat_losses.append(closs.item())
-                            combat_n += len(ci)
+                    rows_p = [samples[i][0] for i in part]
+                    batch = collate(rows_p)
+                    bias = collate_bias(rows_p, batch["opt_ids"].shape[1])
+                    a = mx.array([samples[i][1] for i in part], dtype=mx.int32)
+                    old = mx.array([samples[i][2] for i in part], dtype=mx.float32)
+                    ad = mx.array(adv[part], dtype=mx.float32)
+                    ret = mx.array([samples[i][4] for i in part], dtype=mx.float32)
+
                     if warming:
-                        loss = cfg.value_coef * vf
-                    (w * loss).backward()
-                    with torch.no_grad():
-                        # How far the update has moved the policy from the
-                        # one that played (k3 estimator), and the share of
-                        # samples the clip holds.
-                        kl = ((ratio - 1) - (logp - old)).mean()
-                        clipped = ((ratio - 1).abs() > cfg.clip).float().mean()
-                    totals += w * np.array([pg.item(), vf.item(), ent.item(), kl.item(), clipped.item()])
+                        logits, _ = learner.model.compiled_eval(dtype=self.compute_dtype)(
+                            batch["tok_ids"], batch["tok_f"], batch["tok_n"],
+                            batch["opt_ids"], batch["opt_f"], batch["opt_n"],
+                            batch["deck_ids"], batch["deck_f"], batch["deck_n"],
+                            batch["ctx"],
+                        )
+                        logits = logits + bias
+                        logp_all = nn.log_softmax(logits, axis=-1)
+                        logp = mx.take_along_axis(logp_all, a[:, None], axis=1).squeeze(1)
+                        ratio = mx.exp(logp - old)
+                        ent = -(mx.exp(logp_all) * logp_all).sum(axis=-1).mean()
+                        pg = -mx.minimum(ratio * ad, mx.clip(ratio, 1.0 - cfg.clip, 1.0 + cfg.clip) * ad).mean()
+                        kl = ((ratio - 1.0) - (logp - old)).mean()
+                        clipped = (mx.abs(ratio - 1.0) > cfg.clip).astype(mx.float32).mean()
+                        stats_vec = mx.stack([pg, mx.array(0.0, dtype=mx.float32), ent, kl, clipped, mx.array(0.0, dtype=mx.float32)])
+                    else:
+                        if use_combat:
+                            c_tgt_np = np.zeros((len(part), 4), np.float32)
+                            c_mask_np = np.zeros(len(part), np.float32)
+                            ci_count = 0
+                            for k, i in enumerate(part):
+                                if samples[i][5] is not None:
+                                    c_tgt_np[k] = samples[i][5]
+                                    c_mask_np[k] = 1.0
+                                    ci_count += 1
+                            combat_tgt = mx.array(c_tgt_np)
+                            combat_mask = mx.array(c_mask_np)
+                        else:
+                            ci_count = 0
+                            combat_tgt = mx.zeros((len(part), 4), dtype=mx.float32)
+                            combat_mask = mx.zeros((len(part),), dtype=mx.float32)
+                        stats_vec, g_p = self._policy_chunk_fn(learner, use_combat, critic)(
+                            batch["tok_ids"], batch["tok_f"], batch["tok_n"],
+                            batch["opt_ids"], batch["opt_f"], batch["opt_n"],
+                            batch["deck_ids"], batch["deck_f"], batch["deck_n"],
+                            batch["ctx"], bias, a, old, ad, ret, combat_tgt, combat_mask, ent_coef_mx,
+                        )
+                        if w == 1.0:
+                            acc_p = g_p if acc_p is None else tree_map(lambda x, y: x + y, acc_p, g_p)
+                        else:
+                            w_mx = mx.array(w, dtype=mx.float32)
+                            acc_p = (
+                                tree_map(lambda y: w_mx * y, g_p)
+                                if acc_p is None
+                                else tree_map(lambda x, y: x + w_mx * y, acc_p, g_p)
+                            )
+
+                    if critic:
+                        c_args = collate_critic(rows_p)
+                        vf_c, g_c = self._critic_chunk()(*c_args, ret)
+                        if w == 1.0:
+                            acc_c = g_c if acc_c is None else tree_map(lambda x, y: x + y, acc_c, g_c)
+                        else:
+                            w_mx = mx.array(w, dtype=mx.float32)
+                            acc_c = (
+                                tree_map(lambda y: w_mx * y, g_c)
+                                if acc_c is None
+                                else tree_map(lambda x, y: x + w_mx * y, acc_c, g_c)
+                            )
+                    else:
+                        vf_c = None
+
+                    # Materialize grads between chunks under `attention_budget`.
+                    eval_list = [stats_vec]
+                    if acc_p is not None and len(parts) > 1:
+                        eval_list.append(acc_p)
+                    if acc_c is not None and len(parts) > 1:
+                        eval_list.append(acc_c)
+                    if vf_c is not None:
+                        eval_list.append(vf_c)
+                    mx.eval(*eval_list)
+
+                    sv = np.asarray(stats_vec, dtype=np.float64)
+                    if vf_c is not None:
+                        sv[1] = float(vf_c.item())
+                    totals += w * sv[:5]
+                    if use_combat and ci_count > 0:
+                        combat_losses.append(float(sv[5]))
+                        combat_n += ci_count
+
                 if self.bc and learner.agent == 0 and not warming and len(losses) % cfg.bc_every == 0:
                     pick = self.rng.choice(
                         len(self.bc), min(cfg.bc_batch, len(self.bc)), replace=False, p=self.bc_p
                     )
-                    nll, _ = self.imitation_loss(learner.model, [self.bc[i] for i in pick])
-                    (cfg.bc_every * cfg.bc_coef * nll).backward()
-                    bc.append(nll.item())
-                torch.nn.utils.clip_grad_norm_(learner.model.parameters(), 1.0)
-                if not warming:
-                    learner.opt.step()
-                if critic:
-                    torch.nn.utils.clip_grad_norm_(self.critic.parameters(), 1.0)
-                    self.critic_opt.step()
+                    nll, g_bc = self._bc_step_grads(learner, [self.bc[i] for i in pick], cfg.bc_every * cfg.bc_coef)
+                    acc_p = g_bc if acc_p is None else tree_map(lambda x, y: x + y, acc_p, g_bc)
+                    mx.eval(nll, acc_p, mx.random.state)
+                    bc.append(float(nll.item()))
+
+                if not warming and acc_p is not None:
+                    learner.apply_grads(acc_p)
+                if critic and acc_c is not None:
+                    self._apply_critic_grads(acc_c)
                 losses.append(totals)
         pg, vf, ent, kl, clipfrac = np.mean(losses, 0)
-        # Of the last epoch: what the epochs add up to.
         last = np.mean(losses[-max(1, len(losses) // cfg.epochs) :], 0)
         out = {"distill" if self.teacher is not None else "pg": pg, "vf": vf, "entropy": ent, "kl": last[3], "clipfrac": last[4]}
         if bc:
@@ -1479,43 +1498,41 @@ class Trainer:
         use_combat = learner.model.opt_q is not None and not warming and cfg.combat_aux_coef > 0
         use_board = learner.model.board_aux is not None and not warming and cfg.board_aux_coef > 0
         mb_segs = max(1, cfg.minibatch // max(1, cfg.bptt))
+        dt = self.compute_dtype
         for _ in range(cfg.epochs):
             order = self.rng.permutation(len(segments))
             for k in range(0, len(order), mb_segs):
                 batch_segs = [segments[i] for i in order[k : k + mb_segs]]
                 total_steps = sum(len(seg) for seg, _ in batch_segs)
-                learner.opt.zero_grad()
-                if critic:
-                    self.critic_opt.zero_grad()
                 totals = np.zeros(5)
-                # During critic warmup, skip policy forward/BPTT completely.
+                acc_p = None
+                acc_c = None
                 if warming:
                     flat = [s for seg, _ in batch_segs for s in seg]
                     for part_i in self.chunks(flat, list(range(len(flat)))):
                         w = len(part_i) / total_steps
                         rows_p = [flat[i][0] for i in part_i]
-                        with autocast_ctx(self.device):
-                            values = self.critic(*collate_critic(rows_p, self.device))
-                        ret = torch.tensor([flat[i][4] for i in part_i], device=self.device)
-                        vf = ((values - ret) ** 2).mean()
-                        (w * cfg.value_coef * vf).backward()
-                        totals += w * np.array([0.0, vf.item(), 0.0, 0.0, 0.0])
-                    torch.nn.utils.clip_grad_norm_(self.critic.parameters(), 1.0)
-                    self.critic_opt.step()
+                        ret = mx.array([flat[i][4] for i in part_i], dtype=mx.float32)
+                        vf_c, g_c = self._critic_chunk()(*collate_critic(rows_p), ret)
+                        w_mx = mx.array(w, dtype=mx.float32)
+                        acc_c = (
+                            tree_map(lambda y: w_mx * y, g_c)
+                            if acc_c is None
+                            else tree_map(lambda x, y: x + w_mx * y, acc_c, g_c)
+                        )
+                        mx.eval(vf_c, acc_c)
+                        totals += w * np.array([0.0, float(vf_c.item()), 0.0, 0.0, 0.0])
+                    if acc_c is not None:
+                        self._apply_critic_grads(acc_c)
                     losses.append(totals)
                     continue
-                # Sub-chunk segments under `attention_budget` (halving sizes)
-                # so BPTT autograd stays bounded on MPS and GPU alike.
                 width = C_TOK if batch_segs[0][0][0][0][C_TOK] is not None else TOK
-                max_tok = bucket(max(s[0][width].shape[0] for seg, _ in batch_segs for s in seg), TOKENS)
+                max_tok = bucket_of(max(s[0][width].shape[0] for seg, _ in batch_segs for s in seg), TOK_BUCKETS)
                 max_l = max(len(seg) for seg, _ in batch_segs)
                 csize = len(batch_segs)
                 while csize > 1 and csize * max_l * max_tok * max_tok > cfg.attention_budget:
                     csize = -(-csize // 2)
                 for cs in range(0, len(batch_segs), csize):
-                    # Sort by descending length so timestep `t` is always the
-                    # contiguous prefix `0..n_t` and one batched transformer +
-                    # cross-attention pass covers the whole BPTT chunk.
                     sub_segs = sorted(batch_segs[cs : cs + csize], key=lambda x: len(x[0]), reverse=True)
                     sub_len = len(sub_segs[0][0])
                     step_counts, flat_items = [], []
@@ -1529,88 +1546,134 @@ class Trainer:
                                 break
                         step_counts.append(n_t)
                     rows_c = [s[0] for s in flat_items]
-                    batch_c = collate(rows_c, self.device)
-                    h0 = torch.from_numpy(np.stack([h for _, h in sub_segs])).to(self.device)
-                    res = forward(
-                        learner.model,
-                        batch_c,
-                        return_combat=use_combat,
-                        h=h0,
-                        return_board=use_board,
-                        drop_ids=False,
-                        step_counts=step_counts,
-                    )
-                    idx_r = 2
-                    logits, values = res[0], res[1]
-                    combat_pred = res[idx_r] if use_combat else None
+                    batch_c = collate(rows_c)
+                    h0 = mx.array(np.stack([h for _, h in sub_segs]).astype(np.float32))
+                    bias = collate_bias(rows_c, batch_c["opt_ids"].shape[1])
+                    a = mx.array([s[1] for s in flat_items], dtype=mx.int32)
+                    old = mx.array([s[2] for s in flat_items], dtype=mx.float32)
+                    ad = mx.array([(s[3] - mean_a) / std_a for s in flat_items], dtype=mx.float32)
+                    ret = mx.array([s[4] for s in flat_items], dtype=mx.float32)
+
+                    c_tgt_np = np.zeros((len(flat_items), 4), np.float32)
+                    c_mask_np = np.zeros(len(flat_items), np.float32)
+                    ci_count = 0
                     if use_combat:
-                        idx_r += 1
-                    board_pred = res[idx_r] if use_board else None
-                    bias = collate_bias(rows_c, logits.shape[1], self.device)
-                    logits = logits.float() + bias
-                    if critic:
-                        with autocast_ctx(self.device):
-                            values = self.critic(*collate_critic(rows_c, self.device))
-                    logp_all = torch.log_softmax(logits, -1)
-                    a = torch.tensor([s[1] for s in flat_items], device=self.device)
-                    logp = logp_all.gather(1, a[:, None]).squeeze(1)
-                    old = torch.tensor([s[2] for s in flat_items], device=self.device)
-                    ad = torch.tensor([(s[3] - mean_a) / std_a for s in flat_items], device=self.device)
-                    ret = torch.tensor([s[4] for s in flat_items], device=self.device)
-                    ratio = torch.exp(logp - old)
-                    vf = ((values - ret) ** 2).mean()
-                    ent = -(logp_all.exp() * logp_all).sum(-1).mean()
-                    if self.teacher is not None:
-                        with torch.no_grad():
-                            t_lp = torch.log_softmax(forward(self.teacher, batch_c)[0].float() + bias, -1)
-                        pg = cfg.distill_coef * (t_lp.exp() * (t_lp - logp_all)).sum(-1).mean()
-                        loss = pg + cfg.value_coef * vf
-                    else:
-                        pg = -torch.min(ratio * ad, ratio.clamp(1 - cfg.clip, 1 + cfg.clip) * ad).mean()
-                        loss = pg + cfg.value_coef * vf - self.entropy_coef * ent
-                    if combat_pred is not None:
-                        ci = [pos for pos, s in enumerate(flat_items) if s[5] is not None]
-                        if ci:
-                            pred = combat_pred[ci, a[ci]]
-                            tgt = torch.from_numpy(np.stack([flat_items[pos][5] for pos in ci])).to(self.device)
-                            closs = (
-                                torch.nn.functional.binary_cross_entropy_with_logits(
-                                    pred[:, :2].contiguous(), tgt[:, :2].contiguous()
-                                )
-                                + torch.nn.functional.smooth_l1_loss(
-                                    pred[:, 2:].contiguous(), tgt[:, 2:].contiguous()
-                                )
+                        for pos, s in enumerate(flat_items):
+                            if s[5] is not None:
+                                c_tgt_np[pos] = s[5]
+                                c_mask_np[pos] = 1.0
+                                ci_count += 1
+                    b_tgt_np = np.zeros(len(flat_items), np.float32)
+                    b_mask_np = np.zeros(len(flat_items), np.float32)
+                    bi_count = 0
+                    if use_board:
+                        for pos, s in enumerate(flat_items):
+                            if s[6] is not None:
+                                b_tgt_np[pos] = s[6]
+                                b_mask_np[pos] = 1.0
+                                bi_count += 1
+                    combat_tgt, combat_mask = mx.array(c_tgt_np), mx.array(c_mask_np)
+                    board_tgt, board_mask = mx.array(b_tgt_np), mx.array(b_mask_np)
+
+                    def _gru_loss():
+                        res = forward(
+                            learner.model,
+                            batch_c,
+                            return_combat=use_combat,
+                            h=h0,
+                            return_board=use_board,
+                            drop_ids=False,
+                            step_counts=step_counts,
+                            dtype=dt,
+                        )
+                        idx_r = 2
+                        logits, values = res[0], res[1]
+                        combat_pred = res[idx_r] if use_combat else None
+                        if use_combat:
+                            idx_r += 1
+                        board_pred = res[idx_r] if use_board else None
+                        logits = logits + bias
+                        logp_all = nn.log_softmax(logits, axis=-1)
+                        logp = mx.take_along_axis(logp_all, a[:, None], axis=1).squeeze(1)
+                        ratio = mx.exp(logp - old)
+                        vf = ((values - ret) ** 2).mean()
+                        ent = -(mx.exp(logp_all) * logp_all).sum(axis=-1).mean()
+                        if self.teacher is not None:
+                            t_lp = mx.stop_gradient(
+                                nn.log_softmax(forward(self.teacher, batch_c, drop_ids=False, dtype=dt)[0] + bias, axis=-1)
                             )
+                            pg = cfg.distill_coef * (mx.exp(t_lp) * (t_lp - logp_all)).sum(axis=-1).mean()
+                            loss = pg if critic else pg + cfg.value_coef * vf
+                        else:
+                            pg = -mx.minimum(ratio * ad, mx.clip(ratio, 1.0 - cfg.clip, 1.0 + cfg.clip) * ad).mean()
+                            loss = pg - self.entropy_coef * ent
+                            if not critic:
+                                loss = loss + cfg.value_coef * vf
+                        closs = mx.array(0.0, dtype=mx.float32)
+                        if combat_pred is not None and ci_count > 0:
+                            pred = mx.take_along_axis(combat_pred, a[:, None, None], axis=1).squeeze(1)
+                            bce = nn.losses.binary_cross_entropy(
+                                pred[:, :2], combat_tgt[:, :2], with_logits=True, reduction="none"
+                            ).mean(axis=-1)
+                            huber = nn.losses.smooth_l1_loss(
+                                pred[:, 2:], combat_tgt[:, 2:], reduction="none"
+                            ).mean(axis=-1)
+                            closs = ((bce + huber) * combat_mask).sum() / mx.maximum(combat_mask.sum(), 1.0)
                             loss = loss + cfg.combat_aux_coef * closs
-                            combat_losses.append(closs.item())
-                            combat_n += len(ci)
-                    if board_pred is not None:
-                        bi = [pos for pos, s in enumerate(flat_items) if s[6] is not None]
-                        if bi:
-                            btgt = torch.tensor(
-                                [flat_items[pos][6] for pos in bi], dtype=torch.float32, device=self.device
-                            )
-                            bloss = torch.nn.functional.smooth_l1_loss(board_pred[bi], btgt)
+                        bloss = mx.array(0.0, dtype=mx.float32)
+                        if board_pred is not None and bi_count > 0:
+                            bloss = (
+                                nn.losses.smooth_l1_loss(board_pred, board_tgt, reduction="none") * board_mask
+                            ).sum() / mx.maximum(board_mask.sum(), 1.0)
                             loss = loss + cfg.board_aux_coef * bloss
-                            board_losses.append(bloss.item())
+                        kl = mx.stop_gradient(((ratio - 1.0) - (logp - old)).mean())
+                        clipped = mx.stop_gradient((mx.abs(ratio - 1.0) > cfg.clip).astype(mx.float32).mean())
+                        sv = mx.stack([
+                            mx.stop_gradient(pg), mx.stop_gradient(vf), mx.stop_gradient(ent),
+                            kl, clipped, mx.stop_gradient(closs), mx.stop_gradient(bloss),
+                        ])
+                        return loss, sv
+
+                    (_, sv_mx), g_p = nn.value_and_grad(learner.model, _gru_loss)()
                     w = len(flat_items) / total_steps
-                    (w * loss).backward()
-                    with torch.no_grad():
-                        kl = ((ratio - 1) - (logp - old)).mean()
-                        clipped = ((ratio - 1).abs() > cfg.clip).float().mean()
-                    totals += w * np.array([pg.item(), vf.item(), ent.item(), kl.item(), clipped.item()])
+                    w_mx = mx.array(w, dtype=mx.float32)
+                    acc_p = (
+                        tree_map(lambda y: w_mx * y, g_p)
+                        if acc_p is None
+                        else tree_map(lambda x, y: x + w_mx * y, acc_p, g_p)
+                    )
+                    if critic:
+                        vf_c, g_c = self._critic_chunk()(*collate_critic(rows_c), ret)
+                        acc_c = (
+                            tree_map(lambda y: w_mx * y, g_c)
+                            if acc_c is None
+                            else tree_map(lambda x, y: x + w_mx * y, acc_c, g_c)
+                        )
+                        mx.eval(sv_mx, acc_p, vf_c, acc_c)
+                    else:
+                        vf_c = None
+                        mx.eval(sv_mx, acc_p)
+                    sv = np.asarray(sv_mx, dtype=np.float64)
+                    if vf_c is not None:
+                        sv[1] = float(vf_c.item())
+                    totals += w * sv[:5]
+                    if ci_count > 0:
+                        combat_losses.append(float(sv[5]))
+                        combat_n += ci_count
+                    if bi_count > 0:
+                        board_losses.append(float(sv[6]))
                 if self.bc and learner.agent == 0 and len(losses) % cfg.bc_every == 0:
                     pick = self.rng.choice(
                         len(self.bc), min(cfg.bc_batch, len(self.bc)), replace=False, p=self.bc_p
                     )
-                    nll, _ = self.imitation_loss(learner.model, [self.bc[i] for i in pick])
-                    (cfg.bc_every * cfg.bc_coef * nll).backward()
-                    bc.append(nll.item())
-                torch.nn.utils.clip_grad_norm_(learner.model.parameters(), 1.0)
-                learner.opt.step()
-                if critic:
-                    torch.nn.utils.clip_grad_norm_(self.critic.parameters(), 1.0)
-                    self.critic_opt.step()
+                    nll, g_bc = self._bc_step_grads(learner, [self.bc[i] for i in pick], cfg.bc_every * cfg.bc_coef)
+                    acc_p = g_bc if acc_p is None else tree_map(lambda x, y: x + y, acc_p, g_bc)
+                    mx.eval(nll, acc_p, mx.random.state)
+                    bc.append(float(nll.item()))
+                if acc_p is not None:
+                    learner.apply_grads(acc_p)
+                if critic and acc_c is not None:
+                    self._apply_critic_grads(acc_c)
                 losses.append(totals)
         pg, vf, ent, kl, clipfrac = np.mean(losses, 0)
         last = np.mean(losses[-max(1, len(losses) // cfg.epochs) :], 0)
@@ -1633,16 +1696,16 @@ class Trainer:
     def imitation_loss(self, model, pairs):
         """The policy's mean -log p of the humans' choices in `pairs` (row,
         chosen), and how often it is the policy's favourite."""
-        rows = [r for r, _ in pairs]
-        logits, _ = forward(model, collate(rows, self.device))
-        # The options the human was not shown out of the target (`HIDDEN`).
-        logits = logits.float() + collate_bias(rows, logits.shape[1], self.device)
-        chosen = torch.tensor([c for _, c in pairs], device=self.device)
-        logp = torch.log_softmax(logits, -1)
-        nll = -logp.gather(1, chosen[:, None]).squeeze(1).mean()
-        return nll, (logits.argmax(-1) == chosen).float().mean().item()
+        rows_p = [r for r, _ in pairs]
+        b = collate(rows_p)
+        logits, _ = forward(model, b, dtype=self.compute_dtype)
+        logits = logits + collate_bias(rows_p, logits.shape[1])
+        chosen = mx.array([c for _, c in pairs], dtype=mx.int32)
+        logp = nn.log_softmax(logits, axis=-1)
+        nll = -mx.take_along_axis(logp, chosen[:, None], axis=1).squeeze(1).mean()
+        acc = (mx.argmax(logits, axis=-1) == chosen).astype(mx.float32).mean()
+        return nll, float(acc.item())
 
-    @torch.no_grad()
     def imitation_check(self):
         """The held-out human choices' loss and agreement (and the trained
         ones', on as many), the policy in eval mode."""
@@ -1654,16 +1717,11 @@ class Trainer:
             for k in range(0, len(pairs), 256):
                 part = pairs[k : k + 256]
                 a, b = self.imitation_loss(self.model, part)
-                nll, acc, n = nll + a.item() * len(part), acc + b * len(part), n + len(part)
+                nll, acc, n = nll + float(a.item()) * len(part), acc + b * len(part), n + len(part)
             out[f"{name}_nll"], out[f"{name}_acc"] = round(nll / n, 4), round(acc / n, 4)
         return out
 
     def evaluate(self, opponents, games, seed=0):
-        """The learner's mean VPs and game-win rate over `games` games
-        against `opponents`: every seat for the learner and every distinct
-        order of the opponents around it, in turn (a fixed order would, at
-        4 seats, always sit the same opponent across the table); its deck
-        `Config.deck`'s if pinned."""
         tables = self.evaluation_tables(opponents, games)
         return self.played(self.eval_pool(tables, 10_000 + 1_000 * seed), games, seed)
 
@@ -1671,8 +1729,6 @@ class Trainer:
         return [self.pinned({"seats": seats}) for seats in eval_tables(opponents, games)]
 
     def held_tables(self, games):
-        """`games` tables from the held-out human wins, taken in turn, the
-        learner in the winner's seat, the others an evaluation's."""
         tables = []
         for g in range(games):
             i = g % len(self.held_starts)
@@ -1681,17 +1737,10 @@ class Trainer:
         return tables
 
     def evaluate_held(self, games, seed=0):
-        """The learner's mean VPs and game-win rate from the held-out human
-        wins (`held_tables`), each game from a decision of its last four
-        fifths, the libraries and crypts shuffled (`GamePool`'s starts):
-        out of this run's imitation and starts (`Config.bc_held_games`)."""
         replays = [r[1] for r, _ in self.held_starts]
         return self.played(self.eval_pool(self.held_tables(games), 20_000 + 1_000 * seed, replays), games, seed)
 
     def eval_pool(self, tables, seed, replays=()):
-        """An evaluation's pool over `tables`. Every game at once, none
-        after (`refill`): the network's batches as wide as they can be, no
-        throwaway game in them."""
         return zvtes_py.GamePool(
             len(tables),
             tables[0]["seats"],
@@ -1711,18 +1760,15 @@ class Trainer:
         )
 
     def played(self, pool, games, seed):
-        """`games` queued games of an evaluation pool played out: the
-        learner's mean VPs and game-win rate with two standard errors, the
-        games truncated, and from a start its wins and games by start."""
         pool.nudges = self.pool.nudges
         rng = np.random.default_rng(seed)
         vps, wins, done, truncated = [], 0, 0, 0
         by_start = {}
         eval_h = {}
-        # The queued tables are games 0..games-1; later ones (the default
-        # table, once the queue runs out) are not counted.
         while done < games:
-            actions, _, _ = act(self.nets(), pool.observe(), self.device, rng, self.temperatures(True), eval_h)
+            actions, _, _ = act(
+                self.nets(), pool.observe(), rng, self.temperatures(True), eval_h, dtype=self.compute_dtype
+            )
             for ep in pool.act(actions.tolist()):
                 for s in range(len(ep["seats"])):
                     eval_h.pop((ep["game"], s), None)
@@ -1743,17 +1789,18 @@ class Trainer:
         out = {
             "vps": round(float(np.mean(vps)), 3),
             "gw": round(gw, 3),
-            # Two standard errors (DESIGN §11.2 "The measures").
             "vps_2se": round(2 * float(np.std(vps)) / np.sqrt(len(vps)), 3),
             "gw_2se": round(2 * np.sqrt(gw * (1 - gw) / games), 3),
             "truncated": truncated,
         }
         return out | ({"by_start": {str(k): by_start[k] for k in sorted(by_start)}} if by_start else {})
 
-    def checkpoint(self, it):
-        saved = {
-            "model": self.model.state_dict(),
-            "optimizer": self.learner.opt.state_dict(),
+    def _checkpoint_payload(self, it):
+        sections = {
+            "model": state_dict(self.model),
+            "optimizer": flatten_opt_state(self.learner.opt),
+        }
+        meta = {
             "iteration": it,
             "config": dataclasses.asdict(self.cfg),
             "pfsp": self.league.state() if self.league else {},
@@ -1763,20 +1810,21 @@ class Trainer:
             "shaping": self.shaping_state(),
         }
         if self.critic is not None:
-            saved["critic"] = self.critic.state_dict()
-            saved["critic_optimizer"] = self.critic_opt.state_dict()
-            saved["critic_warmup"] = self.warmup
+            sections["critic"] = state_dict(self.critic)
+            sections["critic_optimizer"] = flatten_opt_state(self.critic_opt)
+            meta["critic_warmup"] = self.warmup
         if self.exploiter:
-            saved["exploiter"] = self.exploiter.model.state_dict()
-            saved["exploiter_optimizer"] = self.exploiter.opt.state_dict()
-        torch.save(saved, self.out / "model.pt")
-        return saved
+            sections["exploiter"] = state_dict(self.exploiter.model)
+            sections["exploiter_optimizer"] = flatten_opt_state(self.exploiter.opt)
+        return sections, meta
+
+    def checkpoint(self, it):
+        sections, meta = self._checkpoint_payload(it)
+        save_checkpoint(self.out / "model.safetensors", sections, meta)
+        return sections, meta
 
     def release(self):
-        """Return the MPS allocator's cached blocks: batches of every shape
-        leave some, and they are not reused across shapes."""
-        if self.device.type == "mps":
-            torch.mps.empty_cache()
+        mx.clear_cache()
 
     def run(self):
         cfg = self.cfg
@@ -1791,8 +1839,7 @@ class Trainer:
             if self.critic is not None:
                 opts.append((self.critic_opt, lr))
             for opt, rate in opts:
-                for group in opt.param_groups:
-                    group["lr"] = rate
+                opt.learning_rate = rate
             for learner in self.learners():
                 learner.model.eval()
             if self.critic is not None:
@@ -1837,9 +1884,6 @@ class Trainer:
                 "entropy_coef": float(f"{self.entropy_coef:.3g}"),
                 **stats,
                 **{k: round(float(v), 4) for k, v in metrics.items()},
-                # The learner's (offered, taken) per habit this rollout;
-                # "keep": (discard phases with a card to cycle, passed),
-                # "reaction": (those holding a reaction, cycling one).
                 "habits": {k: list(v) for k, v in self.pool.habits().items()},
                 **(
                     {"nudges": {k: round(v, 3) for k, v in self.pool.nudges.items()}}
@@ -1850,7 +1894,7 @@ class Trainer:
             if self.league:
                 if self.league.step():
                     self.league.retire_exploiter(it, self.exploiter.model)
-                    self.exploiter.restart(self.model.state_dict(), self.exploiter.lr)
+                    self.exploiter.restart(state_dict(self.model), self.exploiter.lr)
                     row["exploiter_retired"] = True
                 if it % cfg.snapshot_every == 0 and not self.league.frozen:
                     self.league.add(it, self.model)
@@ -1864,8 +1908,6 @@ class Trainer:
                 if bots:
                     row["vs_bots4"] = self.evaluate(["aggro", "wall", "aggro"], cfg.eval_games)
                     row["vs_bots5"] = self.evaluate(["aggro", "wall", "aggro", "wall"], cfg.eval_games)
-                # The selection's tables: the frozen opponents in turn
-                # around the learner, else the bots.
                 if frozen:
                     sel = [[frozen[k % len(frozen)] for k in range(n - 1)] for n in TABLES]
                     row["vs_frozen4"] = self.evaluate(sel[0], cfg.eval_games)
@@ -1888,32 +1930,25 @@ class Trainer:
                     snap = f"net:{self.league.latest()}"
                     row["vs_snapshot"] = self.evaluate([snap] * 4, cfg.eval_games)
                     row["pfsp"] = {label(k): round(v, 2) for k, v in sorted(self.league.p.items())}
-                # `best.pt`: the reward's measure at 4 and 5 seats (`sel`):
-                # VPs + `gw_weight` × game wins, averaged (owner,
-                # 2026-10-10: winning first; VPs alone until p9) —
-                # a candidate within `best_margin` of the best is measured
-                # again on `best_seeds` - 1 more evaluation seeds, and
-                # kept on the mean (one evaluation's noise, ±0.15 VP, would
-                # otherwise pick lucky checkpoints).
                 score = selection(*first, cfg.gw_weight)
                 better = False
                 if score > self.best - cfg.best_margin:
-                    scores = [score]
+                    scores_list = [score]
                     for k in range(1, cfg.best_seeds):
                         b4 = self.evaluate(sel[0], cfg.eval_games, seed=k)
                         b5 = self.evaluate(sel[1], cfg.eval_games, seed=k)
-                        scores.append(selection(b4, b5, cfg.gw_weight))
-                    mean = float(np.mean(scores))
+                        scores_list.append(selection(b4, b5, cfg.gw_weight))
+                    mean = float(np.mean(scores_list))
                     row["frozen_mean" if frozen else "bots_mean"] = round(mean, 3)
                     better = mean > self.best
                     if better:
                         self.best = mean
                         row["best"] = True
-                saved = self.checkpoint(it)
+                sections, meta = self.checkpoint(it)
                 if better:
-                    torch.save(saved, self.out / "best.pt")
+                    save_checkpoint(self.out / "best.safetensors", sections, meta)
                 if cfg.keep_evals:
-                    torch.save(saved, self.out / f"it-{it}.pt")
+                    save_checkpoint(self.out / f"it-{it}.safetensors", sections, meta)
             self.release()
             print(json.dumps(row), flush=True)
             log.write(json.dumps(row) + "\n")

@@ -162,11 +162,10 @@ costs no dependency (tract, the alternative, added 3.3–4.9 MB gzipped
 to the wasm build of the time) and the bot stays an engine `Agent`.
 Weights come as a `.zvp` file (`python -m train.export`);
 `train/tests/test_export.py` holds the Rust and Python forward passes
-equal, so a change to `Policy.forward` that `crates/policy` lacks fails
+equal, so a change to `Policy.__call__` that `crates/policy` lacks fails
 it. A checkpoint older than the observation's features still loads but
-plays off its training. `scripts/export_onnx.py` is the ONNX export
-check. The server's neural profile is `zvtes_policy::profiles::PROFILES`
-(`network`, temperature 0.5 + trained nudges; no lower-grade bot tiers); the
+plays off its training. The server's neural profile is
+`zvtes_policy::profiles::PROFILES` (`network`, temperature 0.5 + trained
 scripted bots (`zvtes_env::bots`) are the host's `BUILT_IN` profiles.
 
 ## The server

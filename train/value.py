@@ -6,33 +6,34 @@ trained on, `train.position.play`), then measured as the critic is: its
 explained variance by stage on held-out games and on the human records,
 beside the checkpoint's own critic on the same decisions.
 
-  uv run python -m train.value gen runs/served-p18.pt runs/value/train --games 20000 --keep 0.03 --seed 1
-  uv run python -m train.value gen runs/served-p18.pt runs/value/held --games 1000 --keep 0.05 --seed 2
-  uv run python -m train.value fit runs/served-p18.pt runs/value/train runs/value/held runs/value/v.pt
-  uv run python -m train.value measure runs/served-p18.pt runs/value/v.pt runs/value/held --records data/records,…
+  uv run python -m train.value gen runs/served-p18.safetensors runs/value/train --games 20000 --keep 0.03 --seed 1
+  uv run python -m train.value gen runs/served-p18.safetensors runs/value/held --games 1000 --keep 0.05 --seed 2
+  uv run python -m train.value fit runs/served-p18.safetensors runs/value/train runs/value/held runs/value/v.safetensors
+  uv run python -m train.value measure runs/served-p18.safetensors runs/value/v.safetensors runs/value/held --records data/records,…
 """
 
 import argparse
-import copy
 import glob
 import json
 import os
+import pickle
+from functools import partial
 
+import mlx.core as mx
+import mlx.nn as nn
+import mlx.optimizers as optim
 import numpy as np
-import torch
 import zvtes_py
 
 from train.assess import load
-from train.model import Critic, load_value
+from train.model import Critic, load_checkpoint, load_state_dict, load_value, save_checkpoint, state_dict
 from train.position import STAGES, from_records, play, played_out, r2, record_paths, stage, table
 from train.ppo import C_TOK, Config, collate_critic, device_of, rewards
 
 
 def gen(policy, critic, cfg, games, seed, keep, device, parallel=256, budget=20_000):
     """Per game of `games` self-play games played out, as it ends, its
-    decisions kept (a `keep` share): dicts of `row` (the critic's inputs),
-    `seat`, `turn` (the position's turn feature), `critic` (the checkpoint
-    critic's value), `target` (the seat's result), `game`, `turns`."""
+    decisions kept (a `keep` share)."""
     gw = cfg.get("gw_weight", Config.gw_weight)
     turn = zvtes_py.position_names().index("turn")
     for g, ep, rows in play(policy, critic, cfg, games, 0, seed, device, budget, parallel, keep):
@@ -57,27 +58,45 @@ def batches(rows, size, rng):
     return chunks
 
 
-@torch.no_grad()
 def predict(net, rows, device, size=256):
+    mx.set_default_device(device)
+    dt = mx.bfloat16 if device == mx.gpu else mx.float32
     net.eval()
     out = np.zeros(len(rows), np.float32)
     for chunk in batches(rows, size, np.random.default_rng(0)):
-        out[chunk] = net(*collate_critic([rows[i]["row"] for i in chunk], device)).float().cpu().numpy()
+        v = net.compiled_eval(dtype=dt)(*collate_critic([rows[i]["row"] for i in chunk]))
+        mx.eval(v)
+        out[chunk] = np.asarray(v, dtype=np.float32)
     return out
 
 
 def fit(net, shards, held, device, epochs=10, lr=1e-4, size=256, seed=0, log=print):
-    """`net` fitted to the targets of `shards` (each a loader of rows, read
-    one at a time: the rows of every game do not fit in memory) by mean
-    squared error and AdamW, the weights of its best epoch on `held` kept
-    — its starting ones if none beats them (a critic it starts from is
-    never made worse)."""
+    """`net` fitted to the targets of `shards` by mean squared error and
+    AdamW, the weights of its best epoch on `held` kept — its starting ones
+    if none beats them."""
+    mx.set_default_device(device)
+    dt = mx.bfloat16 if device == mx.gpu else mx.float32
     rng = np.random.default_rng(seed)
-    net.to(device)
-    opt = torch.optim.AdamW(net.parameters(), lr=lr, weight_decay=1e-4)
+    opt = optim.AdamW(learning_rate=lr, weight_decay=1e-4, bias_correction=True)
+
+    def loss_fn(tok_ids, tok_f, tok_n, deck_ids, deck_f, deck_n, ctx, y):
+        v = net(tok_ids, tok_f, tok_n, deck_ids, deck_f, deck_n, ctx, dtype=dt)
+        return ((v - y) ** 2).mean()
+
+    vg = nn.value_and_grad(net, loss_fn)
+    state = [net.state, opt.state]
+
+    @partial(mx.compile, inputs=state, outputs=state)
+    def step(tok_ids, tok_f, tok_n, deck_ids, deck_f, deck_n, ctx, y):
+        loss, grads = vg(tok_ids, tok_f, tok_n, deck_ids, deck_f, deck_n, ctx, y)
+        grads, _ = optim.clip_grad_norm(grads, 1.0)
+        opt.update(net, grads)
+        return loss
+
     y_held = np.array([x["target"] for x in held], np.float32)
     best = float(((predict(net, held, device) - y_held) ** 2).mean())
-    best_state = copy.deepcopy(net.state_dict())
+    best_state = {k: mx.array(v) for k, v in state_dict(net).items()}
+    mx.eval(best_state)
     log(json.dumps({"epoch": -1, "held_mse": round(best, 4)}))
     for epoch in range(epochs):
         net.train()
@@ -85,19 +104,17 @@ def fit(net, shards, held, device, epochs=10, lr=1e-4, size=256, seed=0, log=pri
         for k in rng.permutation(len(shards)):
             train = shards[k]()
             for chunk in batches(train, size, rng):
-                y = torch.tensor([train[i]["target"] for i in chunk], device=device)
-                v = net(*collate_critic([train[i]["row"] for i in chunk], device))
-                loss = ((v - y) ** 2).mean()
-                opt.zero_grad()
-                loss.backward()
-                torch.nn.utils.clip_grad_norm_(net.parameters(), 1.0)
-                opt.step()
-                loss_sum, n = loss_sum + float(loss.detach()) * len(chunk), n + len(chunk)
+                y = mx.array([train[i]["target"] for i in chunk], dtype=mx.float32)
+                loss = step(*collate_critic([train[i]["row"] for i in chunk]), y)
+                mx.eval(loss, state)
+                loss_sum, n = loss_sum + float(loss.item()) * len(chunk), n + len(chunk)
         mse = float(((predict(net, held, device) - y_held) ** 2).mean())
         log(json.dumps({"epoch": epoch, "train_mse": round(loss_sum / max(n, 1), 4), "held_mse": round(mse, 4)}))
         if mse < best:
-            best, best_state = mse, copy.deepcopy(net.state_dict())
-    net.load_state_dict(best_state)
+            best = mse
+            best_state = {k: mx.array(v) for k, v in state_dict(net).items()}
+            mx.eval(best_state)
+    load_state_dict(net, best_state)
     return net.eval()
 
 
@@ -127,18 +144,23 @@ def measure(net, critic, cfg, held, records, device):
     if records:
         cols = {}
         for name, model in (("critic", critic), ("value", net)):
-            _, cols[name], y, stages, _ = table(*from_records(model.cpu(), cfg, records))
+            _, cols[name], y, stages, _ = table(*from_records(model, cfg, records))
         report["human records"] = by_stage(y, cols, stages)
     return report
 
 
 def save_rows(rows, path):
     os.makedirs(path, exist_ok=True)
-    torch.save(rows, os.path.join(path, f"shard-{len(glob.glob(os.path.join(path, 'shard-*.pt'))):03d}.pt"))
+    idx = len(glob.glob(os.path.join(path, "shard-*.pkl")))
+    with open(os.path.join(path, f"shard-{idx:03d}.pkl"), "wb") as f:
+        pickle.dump(rows, f, protocol=pickle.HIGHEST_PROTOCOL)
 
 
 def shard_loaders(path):
-    return [lambda f=f: torch.load(f, weights_only=False) for f in sorted(glob.glob(os.path.join(path, "shard-*.pt")))]
+    return [
+        lambda f=f: pickle.load(open(f, "rb"))
+        for f in sorted(glob.glob(os.path.join(path, "shard-*.pkl")))
+    ]
 
 
 def load_rows(path):
@@ -179,13 +201,9 @@ def main():
     policy, critic, cfg, _ = load(a.checkpoint)
     if critic is None:
         raise SystemExit("the checkpoint has no critic")
-    # A critic trained with shaping learns the result less coef × Φ: read
-    # as a prediction of the result, it would be beaten for nothing.
-    if torch.load(a.checkpoint, map_location="cpu").get("shaping"):
+    if load_checkpoint(a.checkpoint).get("shaping"):
         raise SystemExit("the checkpoint trained with shaping: its critic does not predict the result")
     if a.cmd == "gen":
-        # Shards are numbered after those already there: another run's
-        # would be read as this one's.
         if shard_loaders(a.out):
             raise SystemExit(f"{a.out} already holds shards")
         shard, n = [], 0
@@ -208,16 +226,17 @@ def main():
             vm = zvtes_py.vocab_mech() if cfg.get("mech") else None
             net = Critic(schema, d=a.d or cfg.get("d", 96), layers=a.layers or cfg.get("layers", 2), vocab_mech=vm)
         net = fit(net, shard_loaders(a.train), held, device, a.epochs, a.lr, log=lambda s: print(s, flush=True))
-        size = {"d": net.tok_f.out_features, "layers": len(net.trunk.layers)}
+        size = {"d": net.d, "layers": len(net.trunk.layers)}
         gw = cfg.get("gw_weight", Config.gw_weight)
-        torch.save(
-            {"value": net.cpu().state_dict(), "size": size, "vocab": zvtes_py.vocab_keys(), "checkpoint": a.checkpoint, "gw_weight": gw},
+        save_checkpoint(
             a.out,
+            {"value": state_dict(net)},
+            {"size": size, "vocab": zvtes_py.vocab_keys(), "checkpoint": a.checkpoint, "gw_weight": gw},
         )
     else:
         net, _ = load_value(a.value, json.loads(zvtes_py.schema()), zvtes_py.vocab_keys(), vocab_mech=zvtes_py.vocab_mech())
         report = {"checkpoint": a.checkpoint, "value": a.value}
-        report |= measure(net.to(device), critic.to(device), cfg, load_rows(a.held), record_paths(a.records), device)
+        report |= measure(net, critic, cfg, load_rows(a.held), record_paths(a.records), device)
         print(json.dumps(report, indent=1))
         if a.out:
             json.dump(report, open(a.out, "w"), indent=1)

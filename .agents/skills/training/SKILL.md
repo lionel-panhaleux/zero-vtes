@@ -51,10 +51,11 @@ targets (`docs/bot-v2.md`):
 
 1. Measure `<served>.decks.json` (`--example decks -- --file <served.zvp> 100`)
    on a clean `main` worktree.
-2. Export from an immutable copy (`runs/served-pN.pt` -> `runs/served-pN.zvp`),
-   preserving `runs/served-prev-<date>-<run>.zvp` alongside its `.decks.json`.
-3. Deploy with the owner's word (`docs/operations.md`), archiving `<sha>.pt` in
-   `/opt/zvtes/weights/` on `frankfurt`.
+2. Export from an immutable copy (`runs/served-pN.safetensors` ->
+   `runs/served-pN.zvp`), preserving `runs/served-prev-<date>-<run>.zvp`
+   alongside its `.decks.json`.
+3. Deploy with the owner's word (`docs/operations.md`), archiving
+   `<sha>.safetensors` in `/opt/zvtes/weights/` on `frankfurt`.
 
 ## Taking a new engine
 

@@ -106,8 +106,8 @@ Pushes, tags, and deploys happen on the owner's word:
   that every game carries `ended`), then run the smoke test (`node
   crates/server/tests/client.mjs https://engine.krcg.org`).
 - Served weights (`ZVTES_WEIGHTS`) ship alongside `<name>.decks.json`
-  (`ZVTES_DECKS`, served at `GET /catalog/taught`) and archive `<sha>.pt` in
-  `/opt/zvtes/weights/` (`training` skill).
+  (`ZVTES_DECKS`, served at `GET /catalog/taught`) and archive
+  `<sha>.safetensors` in `/opt/zvtes/weights/` (`training` skill).
 
 ## Watch list
 
@@ -124,7 +124,7 @@ current documentation — never answer from memory:
   (`https://mcp.krcg.org/mcp`), `vtes.json` (`scripts/krcg.py`),
   `../vtes-advanced-rules`, [`rules-qa.md`](rules-qa.md), and
   [`rules-digest.md`](rules-digest.md).
-- **Libraries** (Rust crates, PyTorch, Vue, Svelte, pyinfra): `Context7` MCP
+- **Libraries** (Rust crates, MLX, Vue, Svelte, pyinfra): `Context7` MCP
   (`resolve-library-id` -> `query-docs`), falling back to `docs.rs` or official
   project docs.
 - **Agent harnesses**: `agy-customizations` / `antigravity-guide` skills or

@@ -3,7 +3,7 @@ step 1, the diagnostic). The game is a game record (the server's, or the
 corpus's: `data/records`); every decision is replayed and encoded as the
 network reads it.
 
-`uv run python -m train.assess data/records/<game>.json [runs/<name>/best.pt] [--top N]`
+`uv run python -m train.assess data/records/<game>.json [runs/<name>/best.safetensors] [--top N]`
 
 - The human's choices the policy found least likely (where its play and a
   human's part), with the option it preferred; agreement by window.
@@ -18,19 +18,19 @@ import argparse
 import json
 from collections import defaultdict
 
+import mlx.core as mx
 import numpy as np
-import torch
 import zvtes_py
 
 from train.league import deck_list
-from train.model import Critic, Policy, remap_vocab
+from train.model import Critic, Policy, load_checkpoint, load_state_dict, remap_vocab, state_dict
 from train.ppo import ROW_KEYS, collate, collate_critic, forward
 
 
 def load(path):
     """The checkpoint's policy and critic (None without one), its config,
     and the KRCG ids of its training decks' cards."""
-    saved = torch.load(path, map_location="cpu")
+    saved = load_checkpoint(path)
     cfg = saved.get("config", {})
     schema, vocab = json.loads(zvtes_py.schema()), zvtes_py.vocab_keys()
     old = saved.get("vocab", vocab)
@@ -39,49 +39,49 @@ def load(path):
     ca = bool(cfg.get("cross_attn") or "opt_q.weight" in saved["model"])
     ug = bool(cfg.get("gru") or "gru.weight_ih" in saved["model"])
     policy = Policy(schema, **size, vocab_mech=vm, cross_attn=ca, use_gru=ug)
-    policy.load_state_dict(remap_vocab(saved["model"], old, vocab, policy.state_dict()))
+    load_state_dict(policy, remap_vocab(saved["model"], old, vocab, state_dict(policy)))
     critic = None
     if "critic" in saved:
         cvm = zvtes_py.vocab_mech() if (cfg.get("mech") or "mech_proj.weight" in saved["critic"]) else None
         critic = Critic(schema, **size, vocab_mech=cvm)
-        critic.load_state_dict(remap_vocab(saved["critic"], old, vocab, critic.state_dict()))
+        load_state_dict(critic, remap_vocab(saved["critic"], old, vocab, state_dict(critic)))
         critic.eval()
     decks = deck_list(cfg.get("decks", "precons"))
     trained = {c for d in decks for c, _ in zvtes_py.deck_cards(d)}
     return policy.eval(), critic, cfg | {"iteration": saved.get("iteration", "?")}, trained
 
 
-@torch.no_grad()
 def evaluate(policy, critic, decisions, batch=64):
     """Each decision's option probabilities and the critic's value."""
-    rows = [
-        tuple(d[k] for k in ROW_KEYS) + (None, d["ctx"])
-        for d in decisions
-    ]
+    rows = [tuple(d[k] for k in ROW_KEYS) + (None, d["ctx"]) for d in decisions]
     probs, values = [], []
     if policy.gru is not None:
         h_by_seat = {}
         for d, row in zip(decisions, rows):
-            b = collate([row], "cpu")
+            b = collate([row])
             seat = d["seat"]
-            h_in = h_by_seat.get(seat, torch.zeros(1, policy.d))
-            logits, v, h_new = forward(policy, b, h=h_in, return_h=True)
+            h_in = h_by_seat.get(seat, mx.zeros((1, policy.d), dtype=mx.float32))
+            logits, v, h_new = forward(policy, b, h=h_in, return_h=True, drop_ids=False)
             h_by_seat[seat] = h_new
-            p = torch.softmax(logits, -1)
-            probs.append(p[0, : int(b["opt_n"][0])].numpy())
+            p = mx.softmax(logits, axis=-1)
             if critic is not None:
-                v = critic(*collate_critic([row], "cpu"))
-            values.append(float(v[0]))
+                v = critic(*collate_critic([row]))
+            mx.eval(p, v, h_new)
+            probs.append(np.asarray(p[0, : int(b["opt_n"][0].item())], dtype=np.float32))
+            values.append(float(v[0].item()))
         return probs, values
     for i in range(0, len(rows), batch):
         part = rows[i : i + batch]
-        b = collate(part, "cpu")
-        logits, v = forward(policy, b)
-        p = torch.softmax(logits, -1)
-        probs += [p[k, : int(b["opt_n"][k])].numpy() for k in range(len(part))]
+        b = collate(part)
+        logits, v = forward(policy, b, drop_ids=False)
+        p = mx.softmax(logits, axis=-1)
         if critic is not None:
-            v = critic(*collate_critic(part, "cpu"))
-        values += v.tolist()
+            v = critic(*collate_critic(part))
+        mx.eval(p, v)
+        p_np = np.asarray(p, dtype=np.float32)
+        opt_n = np.asarray(b["opt_n"], dtype=np.int32)
+        probs += [p_np[k, : int(opt_n[k])] for k in range(len(part))]
+        values += np.asarray(v, dtype=np.float32).tolist()
     return probs, values
 
 
@@ -127,7 +127,7 @@ def human_report(game, probs, trained, top):
 def bot_report(game, values, top):
     names, decisions = game["names"], game["decisions"]
     bots = [s for s in range(len(names)) if s not in game["humans"]]
-    at = defaultdict(list)  # seat -> its decisions' indices
+    at = defaultdict(list)
     for i, d in enumerate(decisions):
         at[d["seat"]].append(i)
     print("\n== The critic's value per seat (start → lowest → last decision)")
@@ -163,7 +163,7 @@ def bot_report(game, values, top):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("replay", help="a game record (JSON)")
-    parser.add_argument("checkpoint", nargs="?", default="runs/p5-self/best.pt")
+    parser.add_argument("checkpoint", nargs="?", default="runs/served-p18.safetensors")
     parser.add_argument("--top", type=int, default=15)
     args = parser.parse_args()
     policy, critic, cfg, trained = load(args.checkpoint)
@@ -172,7 +172,7 @@ def main():
         game = zvtes_py.replay_decisions(f.read(), obs)
     decisions = game["decisions"]
     if decisions and decisions[-1]["chosen"] is None:
-        decisions.pop()  # the log ends on an unanswered decision
+        decisions.pop()
     probs, values = evaluate(policy, critic, decisions)
     over = game.get("over", {}).get("vps")
     print(f"{args.replay}: {len(decisions)} decisions, VPs {over or 'unfinished'}")

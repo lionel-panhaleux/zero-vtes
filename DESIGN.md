@@ -20,7 +20,7 @@ reused), card data from [KRCG](https://static.krcg.org/data/vtes.json).
 
 1. **A fast, rules-enforcing V5 engine** (Rust): deterministic, replayable, driven
    through a serializable decision protocol any client can use.
-2. **A self-play agent** (PyTorch, AlphaStar-style scaled down) playing legal,
+2. **A self-play agent** (Apple MLX, AlphaStar-style scaled down) playing legal,
    competent, eventually strong VTES on 4–5 player tables with the V5 precons.
 3. **A pluggable bot**: the policy behind the engine-as-rules-oracle, a community
    training partner.
@@ -762,10 +762,14 @@ run. The full run journal to p17, cut on 2026-11-09: `git show
   bootstrap from a chain's last decision. Entropy bonus adaptive toward
   `entropy_target` 0.65 (×1.1 or ÷1.1 after each update, within [0.001, 0.2],
   kept in the checkpoint): every early run peaked near 0.64 and declined under
-  ~0.6. Minibatch 1024, ragged option sets, bucketed by token count; batch
-  shapes rounded (rows to 64, tokens to 16, options to 8, padding masked) and
-  minibatches chunked within `attention_budget` (rows × tokens²) for MPS's
-  per-shape graph cache.
+  ~0.6. Minibatch 1024, dense option scoring (`Policy.__call__`) with fixed
+  `(B, T, O, K)` bucket ladders (`ROW_BUCKETS`, `TOK_BUCKETS`, `OPT_BUCKETS`,
+  `DECK_BUCKETS`, padding masked) and `attention_budget` chunking so
+  `mx.compile` caches a tiny set of shapes without ragged recompiles; GPU runs
+  use `bfloat16` matmuls/attention with `float32` master weights, heads, and
+  Adam moments (`--bf16`). Checkpoints are single-file `.safetensors`
+  archives with embedded JSON metadata (legacy `.pt` checkpoints convert via
+  `train.convert_pt`).
 - The omniscient critic (`critic`; `model.Critic`, `obs::encode_critic`): the
   learner's values come from a separate network reading `encode`'s tokens plus
   every other hand and every face-down uncontrolled vampire, trained on the
@@ -781,7 +785,7 @@ run. The full run journal to p17, cut on 2026-11-09: `git show
   restart, its retired copies keeping it, but at a table begun from a human
   game, which keeps that game's decks), the others by PFSP (weight (1 −
   p)² + 0.02, p the learner's beat rate against that seat) among the bots and
-  the learner's last snapshots — or, with `--opponents a.pt,b.pt`, frozen
+  the learner's last snapshots — or, with `--opponents a.safetensors,b`, frozen
   checkpoints only (owner, 2026-10-03: "the opponents should be good enough to
   learn from"; each reads its own encoding), with the exploiter's retired
   copies at the training tables (never the evaluations', `vs_held` included).
@@ -789,9 +793,9 @@ run. The full run journal to p17, cut on 2026-11-09: `git show
   Evaluation every `eval_every` (20): the learner at every seat against every
   order of the opponents (`eval_tables`: a fixed seating once made fake
   plateaus and fake gains), all games at once, `vs_frozen4`/`vs_frozen5`
-  (VPs + `gw_weight` × wins, averaged); `best.pt` moves only when a candidate
-  within `best_margin` (0.05) of the best is beaten again on `best_seeds` − 1
-  more seeds.
+  (VPs + `gw_weight` × wins, averaged); `best.safetensors` moves only when a
+  candidate within `best_margin` (0.05) of the best is beaten again on
+  `best_seeds` − 1 more seeds.
   Game-win benchmarks at a 5-seat table (owner): over 16% very good, over 30%
   very strong, near 50% top level.
 - Imitation (AlphaStar's recipe: RL leads, the human term guides): `--bc`
@@ -885,13 +889,10 @@ improvement total … to make this project viable"). In place: evaluations play
 all their games at once (`refill=False`), every 20 iterations; observation
 `V3`; `learner_seats` 1; `--bc-every 4`; no pairing. The rollout is mostly the
 networks' forwards (the frozen opponents ~45% of it), the engine ~10%; the
-update is GPU-bound (backward ~40%). On the M6 (32 GB, from 2026-11-08), PPO
-from p17 without evaluations: ~62 s an iteration (rollout 25 s, update 36 s,
-~14,600 samples) after ~10 warm-up iterations (Z-train, 2026-11-09); half
-precision, no faster on the M3, is not measured on the M6. Memory (d16 at d
-192, 4 layers): 11–12 GB in rollout, 14–16 GB in the update, no leak; the
-update's extra is the layers' activations, which `attention_budget` does not
-count.
+update is GPU-bound (backward ~40%). On the M6 (32 GB), MLX `bf16` with
+bucketed `mx.compile` (`bench-v2-precons` `B1+B2+B4`, `d=96, L=2`,
+`games=1024, steps=64, epochs=3, minibatch=1024`, ~13,200 samples) runs at
+~16.0 s/iter once warm (rollout 6.2 s, update 9.8 s).
 
 **The measures** (the training skill's steps 4 and 5 run them; ± two standard
 errors)
@@ -954,8 +955,8 @@ errors)
   checkpoint's self-play at its training settings (`gen`, shards of rows; `fit`,
   from the checkpoint's critic or new, never ending worse than it began on the
   held-out games), measured as the critic is, by stage, beside it on the same
-  decisions (`measure`). Its reward (`train.ppo --shaping <value.pt>`, needs
-  `--critic`) is used only if it reads better than the critic at every stage, on
+  decisions (`measure`). Its reward (`train.ppo --shaping <val.safetensors>`,
+  needs `--critic`) is used only if it reads better than the critic at every
   self-play and on the human records. On p18 (2026-11-14; the engine at
   `b28d786`, `train.value` at `9a18a0f`: 20,000 self-play games, 3% of their
   decisions; 1,000 held out, 5%; 67 human records), fitted from p18's critic
