@@ -139,6 +139,55 @@ fn has_denial_side_effect(mode: &ModeDef) -> bool {
 }
 
 impl Engine {
+    fn option_mode<'a>(
+        &'a self,
+        seat: crate::ids::SeatId,
+        c: &Choice,
+    ) -> Option<(&'a ModeDef, bool, Option<AbilitySource>)> {
+        match *c {
+            Choice::Play { card, mode, .. } => {
+                let played = self.virtual_hand(seat)[card as usize].0;
+                cards::lookup(played)
+                    .and_then(|d| d.modes.get(mode as usize))
+                    .map(|m| (m, true, None))
+            }
+            Choice::UseAbility {
+                source, ability, ..
+            } => Some((source.mode(&self.state, ability), false, Some(source))),
+            _ => None,
+        }
+    }
+
+    fn unlocks_minion(&self, mode: &ModeDef, source: Option<AbilitySource>) -> bool {
+        // An ally card locks through its body (`docs/hazards.md`).
+        let ally_unlock_self = mode.effects.contains(&Effect::UnlockSelf)
+            && matches!(
+                source,
+                Some(AbilitySource::Card(id)) if self.state.cards[id.index()].body.is_some()
+            );
+        ally_unlock_self
+            || mode.effects.iter().any(|f| {
+                matches!(
+                    f,
+                    Effect::UnlockHost | Effect::UnlockActor | Effect::UnlockTarget
+                )
+            })
+    }
+
+    /// True when `req.options[index]` is a wake or action minion unlock.
+    pub fn is_wake_option(&self, req: &DecisionRequest, index: usize) -> bool {
+        let Some(c) = req.options.get(index) else {
+            return false;
+        };
+        let Some((mode, _, source)) = self.option_mode(req.seat, c) else {
+            return false;
+        };
+        wakes(mode)
+            || mode.windows.contains(&Window::ReactionUnlock)
+            || mode.windows.contains(&Window::ReactionUnlockAttempt)
+            || (mode.windows.contains(&Window::AnyImpulse) && self.unlocks_minion(mode, source))
+    }
+
     /// Classifies `req.options[index]` for smart-pass prompting.
     pub fn classify_option(&self, req: &DecisionRequest, index: usize) -> OptionRelevance {
         let Some(c) = req.options.get(index) else {
@@ -166,18 +215,7 @@ impl Engine {
         if self.gains_nothing(req.seat, c) {
             return OptionRelevance::Noise(NoiseReason::NoOp);
         }
-        let mode_info: Option<(&ModeDef, bool, Option<AbilitySource>)> = match *c {
-            Choice::Play { card, mode, .. } => {
-                let played = self.virtual_hand(req.seat)[card as usize].0;
-                cards::lookup(played)
-                    .and_then(|d| d.modes.get(mode as usize))
-                    .map(|m| (m, true, None))
-            }
-            Choice::UseAbility {
-                source, ability, ..
-            } => Some((source.mode(st, ability), false, Some(source))),
-            _ => None,
-        };
+        let mode_info = self.option_mode(req.seat, c);
         if let Some(a) = self.action() {
             if let ActionState::Attempt(x) = a.state {
                 if req.seat == a.seat
@@ -210,7 +248,7 @@ impl Engine {
             ) {
                 self.wake_plays_after(req, index, mode)
             } else {
-                self.wake_moment(req)
+                self.wake_in_action(req, index, mode)
             };
             return if keep {
                 OptionRelevance::Relevant
@@ -219,7 +257,12 @@ impl Engine {
             };
         }
         if mode.windows.contains(&Window::ReactionUnlock) {
-            return if self.wake_moment(req) {
+            let keep = if req.window == WindowLabel::ActionBlocksDeclined {
+                self.wake_in_action(req, index, mode)
+            } else {
+                self.wake_moment(req)
+            };
+            return if keep {
                 OptionRelevance::Relevant
             } else {
                 OptionRelevance::Noise(NoiseReason::OutOfMomentWake)
@@ -233,7 +276,7 @@ impl Engine {
             };
         }
         if mode.windows.contains(&Window::AnyImpulse)
-            && !self.any_time_moment(req, c, mode, ability_source)
+            && !self.any_time_moment(req, index, c, mode, ability_source)
         {
             return OptionRelevance::Noise(NoiseReason::OutOfMomentAnyTime);
         }
@@ -292,7 +335,7 @@ impl Engine {
         SmartDecision::Ask(shown)
     }
 
-    fn wake_moment(&self, req: &DecisionRequest) -> bool {
+    fn wake_action_eligible(&self, req: &DecisionRequest, any_declined: bool) -> bool {
         let st = &self.state;
         let Some(a) = self.action() else {
             return false;
@@ -313,18 +356,27 @@ impl Engine {
                 self.block_moment(req.seat) && a.intercept_of(st, x) < a.stealth(st)
             }
             ActionState::Declined => {
-                a.kind == ActionKind::Bleed && a.directed_seat(st) == Some(req.seat)
+                any_declined
+                    || (a.kind == ActionKind::Bleed && a.directed_seat(st) == Some(req.seat))
             }
             _ => false,
         }
     }
 
+    fn wake_moment(&self, req: &DecisionRequest) -> bool {
+        self.wake_action_eligible(req, false)
+    }
+
     fn woken_minion(&self, mode: &ModeDef, c: &Choice) -> Option<MinionId> {
+        let targets_woken = mode
+            .effects
+            .iter()
+            .any(|f| matches!(f, Effect::WakeTarget | Effect::UnlockTarget));
         match *c {
             Choice::Play {
                 target: Target::Minion(m),
                 ..
-            } if mode.effects.contains(&Effect::WakeTarget) => Some(m),
+            } if targets_woken => Some(m),
             Choice::Play { actor, .. } => actor,
             Choice::UseAbility {
                 source,
@@ -332,18 +384,146 @@ impl Engine {
                 target,
                 ..
             } => {
-                if mode.effects.contains(&Effect::WakeTarget) {
+                if targets_woken {
                     if let Target::Minion(m) = target {
                         return Some(m);
                     }
                 }
                 actor.or(match source {
                     AbilitySource::Vampire(v) => Some(v),
-                    AbilitySource::Card(id) => self.state.cards[id.index()].host,
+                    AbilitySource::Card(id) => {
+                        let card = &self.state.cards[id.index()];
+                        card.host.or(card.body)
+                    }
                 })
             }
             _ => None,
         }
+    }
+
+    fn is_new_option(
+        &self,
+        req: &DecisionRequest,
+        probe: &Engine,
+        next: &DecisionRequest,
+        ni: usize,
+    ) -> bool {
+        let opt = &next.options[ni];
+        match *opt {
+            Choice::Pass => false,
+            Choice::Play {
+                card,
+                mode,
+                actor,
+                target,
+            } => {
+                let played = probe.virtual_hand(next.seat)[card as usize].0;
+                let before_hand = self.virtual_hand(req.seat);
+                !req.options.iter().any(|p| {
+                    matches!(
+                        *p,
+                        Choice::Play {
+                            card: pc,
+                            mode: pm,
+                            actor: pa,
+                            target: pt,
+                        } if pa == actor && pm == mode && pt == target && before_hand[pc as usize].0 == played
+                    )
+                })
+            }
+            _ => !req.options.contains(opt),
+        }
+    }
+
+    fn option_uses_minion(probe: &Engine, opt: &Choice, m: MinionId) -> bool {
+        match *opt {
+            Choice::Play { actor: Some(a), .. } => a == m,
+            Choice::UseAbility { source, actor, .. } => {
+                actor == Some(m)
+                    || matches!(source, AbilitySource::Vampire(v) if v == m)
+                    || matches!(
+                        source,
+                        AbilitySource::Card(id) if probe.state.cards[id.index()].host == Some(m)
+                    )
+            }
+            _ => false,
+        }
+    }
+
+    fn is_non_wake_relevant(probe: &Engine, next: &DecisionRequest, ni: usize) -> bool {
+        let opt = &next.options[ni];
+        if let Some((m, _, _)) = probe.option_mode(next.seat, opt) {
+            // Skip wakes/unlocks to prevent recursive probing.
+            if wakes(m)
+                || m.windows.contains(&Window::ReactionUnlock)
+                || m.windows.contains(&Window::ReactionUnlockAttempt)
+                || m.windows.contains(&Window::AnyImpulse)
+            {
+                return false;
+            }
+        }
+        probe.classify_option(next, ni) == OptionRelevance::Relevant
+    }
+
+    /// True when a wake or reaction unlock in `ActionBlock` or
+    /// `ActionBlocksDeclined` enables a reachable block or newly relevant
+    /// non-wake option for the waking seat.
+    fn wake_in_action(&self, req: &DecisionRequest, index: usize, mode: &ModeDef) -> bool {
+        if !self.wake_action_eligible(req, true) {
+            return false;
+        }
+        let Some((mut probe, next)) = self.after_wake(req, index) else {
+            return false;
+        };
+        let would_succeed_play = |probe: &Engine, asked: &DecisionRequest| {
+            self.woken_minion(mode, &req.options[index])
+                .is_some_and(|woken| {
+                    asked.options.iter().enumerate().any(|(ni, opt)| {
+                        Self::option_uses_minion(probe, opt, woken)
+                            && Self::is_non_wake_relevant(probe, asked, ni)
+                    })
+                })
+        };
+        if req.window == WindowLabel::ActionBlocksDeclined
+            && next.window == WindowLabel::ActionWouldBeSuccessful
+        {
+            return would_succeed_play(&probe, &next);
+        }
+        if next.window != req.window {
+            return false;
+        }
+        if (0..next.options.len()).any(|ni| {
+            self.is_new_option(req, &probe, &next, ni)
+                && Self::is_non_wake_relevant(&probe, &next, ni)
+        }) {
+            return true;
+        }
+        // In `ActionBlocksDeclined`, waking may unlock an
+        // `ActionWouldBeSuccessful` reaction.
+        if req.window == WindowLabel::ActionBlocksDeclined {
+            let mut cur = next;
+            for _ in 0..=probe.state.seats.len() + 1 {
+                let Some(pass) = cur.options.iter().position(|o| *o == Choice::Pass) else {
+                    break;
+                };
+                probe.choose(pass);
+                let Step::Decision(asked) = probe.run() else {
+                    break;
+                };
+                if asked.window == WindowLabel::ActionWouldBeSuccessful {
+                    if asked.seat == req.seat {
+                        return would_succeed_play(&probe, &asked);
+                    }
+                    cur = asked;
+                    continue;
+                }
+                if asked.window != WindowLabel::ActionBlocksDeclined {
+                    break;
+                }
+                cur = asked;
+            }
+        }
+        false
     }
 
     /// True when wake at `index` in `CardAsPlayed` enables a newly available
@@ -355,41 +535,17 @@ impl Engine {
         if next.window != WindowLabel::CardAsPlayed {
             return false;
         }
-        let before_hand = self.virtual_hand(req.seat);
-        next.options.iter().any(|o| match *o {
-            Choice::Play {
-                card,
-                mode,
-                actor,
-                target,
-            } => {
-                let played = probe.virtual_hand(next.seat)[card as usize].0;
-                let already = req.options.iter().any(|p| {
-                    matches!(
-                        *p,
-                        Choice::Play {
-                            card: pc,
-                            mode: pm,
-                            actor: pa,
-                            target: pt,
-                        } if pa == actor && pm == mode && pt == target && before_hand[pc as usize].0 == played
-                    )
-                });
-                !already
-                    && cards::lookup(played)
-                        .and_then(|d| d.modes.get(mode as usize))
-                        .is_some_and(|m| !wakes(m))
-            }
-            Choice::UseAbility {
-                source, ability, ..
-            } => !req.options.contains(o) && !wakes(source.mode(&probe.state, ability)),
-            Choice::PayToCancel => !req.options.contains(o),
-            _ => false,
+        next.options.iter().enumerate().any(|(ni, opt)| {
+            matches!(
+                opt,
+                Choice::Play { .. } | Choice::UseAbility { .. } | Choice::PayToCancel
+            ) && self.is_new_option(req, &probe, &next, ni)
+                && Self::is_non_wake_relevant(&probe, &next, ni)
         })
     }
 
     /// True when wake at `index` in a referendum lets the woken minion play a
-    /// non-wake card there.
+    /// newly available non-wake option there.
     fn wake_plays_in_referendum(
         &self,
         req: &DecisionRequest,
@@ -403,19 +559,11 @@ impl Engine {
             return false;
         };
         probe.referendum().is_some()
-            && next.options.iter().any(|o| match *o {
-                Choice::Play {
-                    card,
-                    mode,
-                    actor: Some(a),
-                    ..
-                } if a == woken => {
-                    let played = probe.virtual_hand(next.seat)[card as usize].0;
-                    cards::lookup(played)
-                        .and_then(|d| d.modes.get(mode as usize))
-                        .is_some_and(|m| !wakes(m))
-                }
-                _ => false,
+            && next.options.iter().enumerate().any(|(ni, opt)| {
+                matches!(opt, Choice::Play { .. })
+                    && Self::option_uses_minion(&probe, opt, woken)
+                    && self.is_new_option(req, &probe, &next, ni)
+                    && Self::is_non_wake_relevant(&probe, &next, ni)
             })
     }
 
@@ -431,47 +579,11 @@ impl Engine {
         if next.window != req.window {
             return false;
         }
-        let before_hand = self.virtual_hand(req.seat);
-        next.options.iter().any(|o| match *o {
-            Choice::Play {
-                card,
-                mode,
-                actor: Some(a),
-                ..
-            } if a == woken => {
-                let played = probe.virtual_hand(next.seat)[card as usize].0;
-                let already = req.options.iter().any(|p| {
-                    matches!(
-                        *p,
-                        Choice::Play {
-                            card: pc,
-                            mode: pm,
-                            actor: Some(pa),
-                            ..
-                        } if pa == woken && pm == mode && before_hand[pc as usize].0 == played
-                    )
-                });
-                !already
-                    && cards::lookup(played)
-                        .and_then(|d| d.modes.get(mode as usize))
-                        .is_some_and(|m| !wakes(m))
-            }
-            Choice::UseAbility {
-                source,
-                ability,
-                actor,
-                ..
-            } if !req.options.contains(o) => {
-                let m = source.mode(&probe.state, ability);
-                !m.windows.contains(&Window::AnyImpulse)
-                    && (actor == Some(woken)
-                        || matches!(source, AbilitySource::Vampire(v) if v == woken)
-                        || matches!(
-                            source,
-                            AbilitySource::Card(id) if probe.state.cards[id.index()].host == Some(woken)
-                        ))
-            }
-            _ => false,
+        next.options.iter().enumerate().any(|(ni, opt)| {
+            matches!(opt, Choice::Play { .. } | Choice::UseAbility { .. })
+                && Self::option_uses_minion(&probe, opt, woken)
+                && self.is_new_option(req, &probe, &next, ni)
+                && Self::is_non_wake_relevant(&probe, &next, ni)
         })
     }
 
@@ -489,20 +601,27 @@ impl Engine {
         let mut probe = self.clone();
         probe.state.seats[req.seat.index()].library = crate::copies::Pile::new();
         probe.choose(index);
-        for _ in 0..16 {
+        for _ in 0..24 {
             let Step::Decision(asked) = probe.run() else {
                 return None;
             };
             let settled = if req.window == WindowLabel::CardAsPlayed {
                 asked.window == WindowLabel::CardAsPlayed && probe.as_played_depth() == depth
             } else {
-                asked.window != WindowLabel::CardAsPlayed
+                !matches!(
+                    asked.window,
+                    WindowLabel::CardAsPlayed | WindowLabel::PlayTerms
+                )
             };
             if asked.seat == req.seat && settled {
                 return Some((probe, asked));
             }
-            let pass = asked.options.iter().position(|o| *o == Choice::Pass)?;
-            probe.choose(pass);
+            let pick = asked
+                .options
+                .iter()
+                .position(|o| *o == Choice::Pass)
+                .or_else(|| (asked.window == WindowLabel::PlayTerms).then_some(0))?;
+            probe.choose(pick);
         }
         None
     }
@@ -670,24 +789,13 @@ impl Engine {
     fn any_time_moment(
         &self,
         req: &DecisionRequest,
+        index: usize,
         c: &Choice,
         mode: &ModeDef,
         source: Option<AbilitySource>,
     ) -> bool {
         let st = &self.state;
-        // An ally card locks through its body (`docs/hazards.md`).
-        let ally_unlock_self = mode.effects.contains(&Effect::UnlockSelf)
-            && matches!(
-                source,
-                Some(AbilitySource::Card(id)) if st.cards[id.index()].body.is_some()
-            );
-        let unlocks_minion = ally_unlock_self
-            || mode.effects.iter().any(|f| {
-                matches!(
-                    f,
-                    Effect::UnlockHost | Effect::UnlockActor | Effect::UnlockTarget
-                )
-            });
+        let unlocks_minion = self.unlocks_minion(mode, source);
         let target_minion = match *c {
             Choice::UseAbility {
                 target: Target::Minion(m),
@@ -778,8 +886,11 @@ impl Engine {
                             _ => false,
                         }))
             }
+            WindowLabel::ActionBlocksDeclined => {
+                mode.requires.contains(&Requirement::ActionUnderway)
+                    || (unlocks_minion && self.wake_in_action(req, index, mode))
+            }
             WindowLabel::ActionAsAnnounced
-            | WindowLabel::ActionBlocksDeclined
             | WindowLabel::ActionWouldBeSuccessful
             | WindowLabel::ActionBlocked
             | WindowLabel::ActionAfterResolution => {

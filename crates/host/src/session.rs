@@ -41,6 +41,18 @@ pub enum Taken {
     Revealed,
 }
 
+/// A human seat that passed a wake/unlock prompt on an action window.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct WakeDeclined {
+    seat: SeatId,
+    action_serial: u32,
+    window: WindowLabel,
+    /// Action stealth (`ActionBlock`) or bleed amount (`ActionBlocksDeclined`).
+    metric: i32,
+    bleed_target: Option<SeatId>,
+    blocked_count: usize,
+}
+
 /// The game before a human decision, for undo: the history's length
 /// then, the engine, the vote orders, (`Session::solo`) each bot's copy
 /// and the strikes the view shows resolved.
@@ -51,6 +63,7 @@ struct Snapshot {
     bots: Vec<Option<Box<dyn Agent>>>,
     /// The last pair of strikes resolved then (`Session::struck`).
     struck: Option<CombatNote>,
+    wake_declined: Vec<WakeDeclined>,
 }
 
 /// The cards a seat can see, by (crypt, KRCG id): what undo must not
@@ -128,6 +141,8 @@ pub struct Session {
     /// asked again as it was until taken (a settings change applies from
     /// the next decision, never passing one already shown).
     asked: Option<(u64, Vec<usize>)>,
+    /// Seats that explicitly passed a wake/unlock prompt on the current action.
+    wake_declined: Vec<WakeDeclined>,
     /// The last pair of strikes resolved: what each side struck with once
     /// the strikes are spent (the view's `resolved`).
     struck: Option<CombatNote>,
@@ -255,6 +270,7 @@ impl Session {
             ordered: None,
             prefs,
             asked: None,
+            wake_declined: Vec::new(),
             struck: None,
             mark,
             places,
@@ -344,12 +360,28 @@ impl Session {
         std::mem::take(&mut self.told)
     }
 
+    fn prune_wake_declined(&mut self) {
+        if let Some(a) = self.engine.action() {
+            let serial = self.engine.state.action_serial;
+            let bleed_target = a.bleed_target;
+            let blocked_count = a.blocked_by.len();
+            self.wake_declined.retain(|w| {
+                w.action_serial == serial
+                    && w.bleed_target == bleed_target
+                    && w.blocked_count == blocked_count
+            });
+        } else {
+            self.wake_declined.clear();
+        }
+    }
+
     fn step(&mut self) {
         if self.pending.is_none() && self.over.is_none() {
             match self.engine.run() {
                 Step::Decision(req) => self.pending = Some(req),
                 Step::Over(vps) => self.over = Some(vps),
             }
+            self.prune_wake_declined();
             self.observe(true);
         }
     }
@@ -535,7 +567,7 @@ impl Session {
                     && pref.prompt_mode == zvtes_api::spec::PromptMode::Smart
                     && pref.stops.get(&win) != Some(&zvtes_api::spec::StopMode::Stop)
                 {
-                    match self.engine.smart_filter(&req) {
+                    match self.smart_decision(&req) {
                         SmartDecision::AutoTake(index) => {
                             return Next::Take {
                                 index,
@@ -622,7 +654,7 @@ impl Session {
     /// Apply option `index` of the pending decision, taken as `taken`.
     pub fn take(&mut self, index: usize, taken: Taken) {
         let req = self.pending.take().expect("a decision pending");
-        self.asked = None;
+        let asked_shown = self.asked.take().map(|(_, s)| s);
         let decision = self.decision();
         self.told.push(Told::new(Fact::Decided(decision), false));
         let said = !untold_effects(&req.options[index]);
@@ -648,15 +680,62 @@ impl Session {
                     standing: self.standing.clone(),
                     bots,
                     struck: self.struck,
+                    wake_declined: self.wake_declined.clone(),
                 });
             }
             Taken::Passed | Taken::Order => {}
+        }
+        let win = crate::ids::window(req.window);
+        let pref = &self.prefs[req.seat.index()];
+        let smart_active = pref.prompt_mode == zvtes_api::spec::PromptMode::Smart
+            && pref.stops.get(&win) != Some(&zvtes_api::spec::StopMode::Stop);
+        if smart_active
+            && matches!(taken, Taken::Human(_))
+            && req.options[index] == Choice::Pass
+            && matches!(
+                req.window,
+                WindowLabel::ActionBlock | WindowLabel::ActionBlocksDeclined
+            )
+        {
+            let offered_wake = asked_shown.as_deref().is_some_and(|shown| {
+                shown.iter().any(|&i| {
+                    self.engine.is_wake_option(&req, i)
+                        && self.engine.classify_option(&req, i)
+                            == zvtes::relevance::OptionRelevance::Relevant
+                })
+            });
+            if offered_wake {
+                if let Some(a) = self.engine.action() {
+                    let metric = match req.window {
+                        WindowLabel::ActionBlock => a.stealth(&self.engine.state),
+                        WindowLabel::ActionBlocksDeclined => {
+                            i32::from(a.bleed_amount(&self.engine.state))
+                        }
+                        _ => 0,
+                    };
+                    let entry = WakeDeclined {
+                        seat: req.seat,
+                        action_serial: self.engine.state.action_serial,
+                        window: req.window,
+                        metric,
+                        bleed_target: a.bleed_target,
+                        blocked_count: a.blocked_by.len(),
+                    };
+                    self.wake_declined.retain(|w| {
+                        !(w.seat == entry.seat
+                            && w.action_serial == entry.action_serial
+                            && w.window == entry.window)
+                    });
+                    self.wake_declined.push(entry);
+                }
+            }
         }
         if let Some((seat, favor)) = self.ordered.take() {
             self.standing.retain(|&(s, _)| s != seat);
             self.standing.push((seat, favor));
         }
         self.engine.choose(index);
+        self.prune_wake_declined();
         self.history.push((req.seat, taken));
         self.observe(!said);
     }
@@ -747,6 +826,7 @@ impl Session {
                 self.snapshots.truncate(i);
                 self.standing = s.standing;
                 self.struck = s.struck;
+                self.wake_declined = s.wake_declined;
                 for (seat, bot) in s.bots.into_iter().enumerate() {
                     if bot.is_some() {
                         self.agents[seat] = bot;
@@ -756,6 +836,7 @@ impl Session {
             }
             None => {
                 self.snapshots.clear();
+                self.wake_declined.clear();
                 let log = &self.engine.log[..self.engine.log.len() - k];
                 let mut engine = deal(self.seed, self.time_limit, &self.decks);
                 for &index in log {
@@ -793,8 +874,69 @@ impl Session {
         Ok(k)
     }
 
+    fn wake_suppressed(&self, req: &DecisionRequest) -> bool {
+        let Some(a) = self.engine.action() else {
+            return false;
+        };
+        let serial = self.engine.state.action_serial;
+        let bleed_target = a.bleed_target;
+        let blocked_count = a.blocked_by.len();
+        self.wake_declined.iter().any(|w| {
+            if w.seat != req.seat
+                || w.action_serial != serial
+                || w.window != req.window
+                || w.bleed_target != bleed_target
+                || w.blocked_count != blocked_count
+            {
+                return false;
+            }
+            match req.window {
+                WindowLabel::ActionBlock => a.stealth(&self.engine.state) >= w.metric,
+                WindowLabel::ActionBlocksDeclined => {
+                    i32::from(a.bleed_amount(&self.engine.state)) <= w.metric
+                }
+                _ => true,
+            }
+        })
+    }
+
+    fn smart_decision(&self, req: &DecisionRequest) -> SmartDecision {
+        let dec = self.engine.smart_filter(req);
+        let SmartDecision::Ask(mut shown) = dec else {
+            return dec;
+        };
+        if !self.wake_suppressed(req) {
+            return SmartDecision::Ask(shown);
+        }
+        let before = shown.len();
+        shown.retain(|&i| !self.engine.is_wake_option(req, i));
+        if shown.len() == before {
+            return SmartDecision::Ask(shown);
+        }
+        let is_any_time = |i: usize| {
+            self.engine.classify_option(req, i)
+                == zvtes::relevance::OptionRelevance::Noise(
+                    zvtes::relevance::NoiseReason::OutOfMomentAnyTime,
+                )
+        };
+        let pause = shown
+            .iter()
+            .any(|&i| req.options[i] != Choice::Pass && !is_any_time(i));
+        if !pause {
+            shown.retain(|&i| !is_any_time(i));
+        }
+        if shown.len() == 1 && req.options[shown[0]] == Choice::Pass {
+            return SmartDecision::AutoTake(shown[0]);
+        }
+        if shown.is_empty() {
+            return SmartDecision::Ask((0..req.options.len()).collect());
+        }
+        SmartDecision::Ask(shown)
+    }
+
     /// Indices of options shown to a human seat, delegating smart-pass
-    /// classification to `Engine::smart_filter`.
+    /// classification to `Engine::smart_filter` plus per-action wake decline
+    /// suppression.
     pub(crate) fn shown(&self, req: &DecisionRequest) -> Vec<usize> {
         if crate::describe::names_any_card(&self.engine) {
             return vec![0];
@@ -807,7 +949,7 @@ impl Session {
         {
             return all;
         }
-        match self.engine.smart_filter(req) {
+        match self.smart_decision(req) {
             SmartDecision::Ask(shown) => shown,
             SmartDecision::AutoTake(i) => vec![i],
         }
@@ -1975,28 +2117,37 @@ mod tests {
         );
     }
 
-    /// A wake is shown in the seat's own block moment only (owner,
-    /// 2026-10-17): On the Qui Vive for the predator's locked vampire is
-    /// hidden while the prey's attempt is under way, the predator's turn to
-    /// block not come.
+    /// A wake is shown in the seat's own block moment only when waking can
+    /// reach stealth or react (owner, 2026-10-17): On the Qui Vive for the
+    /// predator's locked vampire is hidden while the prey's attempt is under
+    /// way, hidden at the predator's block moment without intercept against a
+    /// +1 stealth hunt, and shown once it holds intercept to block.
     #[test]
     fn a_wake_waits_for_the_seats_own_block_moment() {
-        wake_waits_for_the_block_moment("Malachi", "On the Qui Vive", 0);
+        wake_waits_for_the_block_moment("Malachi", "On the Qui Vive", 0, true, true);
+        wake_waits_for_the_block_moment("Malachi", "On the Qui Vive", 0, false, false);
     }
 
     /// A reaction's unlock waits for a wake's moment (owner, 2026-11-04:
     /// "much less opportunities, the way we do for wakes"): Deep Ecology's
-    /// [pro] waits for the seat's block moment as On the Qui Vive does.
+    /// [pro] waits for the seat's block moment as On the Qui Vive does and
+    /// stays relevant there because it permanently unlocks the vampire.
     #[test]
     fn a_reaction_unlock_waits_for_the_seats_own_block_moment() {
-        wake_waits_for_the_block_moment("Indira", "Deep Ecology", 2);
+        wake_waits_for_the_block_moment("Indira", "Deep Ecology", 2, false, true);
     }
 
     /// The predator's locked `vampire` holding `card`, whose `mode` wakes or
     /// unlocks it: hidden under `PromptMode::Smart` while the prey's attempt
-    /// at a hunt is under way, shown under `PromptMode::All`, and shown in
-    /// the predator's own block moment.
-    fn wake_waits_for_the_block_moment(vampire: &str, card: &str, mode: u8) {
+    /// at a hunt is under way, shown under `PromptMode::All`, and at the
+    /// predator's own block moment shown iff `expect_at_moment`.
+    fn wake_waits_for_the_block_moment(
+        vampire: &str,
+        card: &str,
+        mode: u8,
+        with_intercept: bool,
+        expect_at_moment: bool,
+    ) {
         let (mut s, _) = session();
         let mut e = Engine::bare(3);
         let h = e.add_minion(SeatId(0), find_card("Madison"), 4, false);
@@ -2005,6 +2156,12 @@ mod tests {
         let w = e.add_minion(SeatId(2), find_card(vampire), 3, false);
         e.state.minions[w.index()].locked = true;
         e.state.seats[2].hand.put(find_library(card), CopyId::NONE);
+        if with_intercept {
+            e.state.minions[w.index()].gained_levels.push("aus");
+            e.state.seats[2]
+                .hand
+                .put(find_library("Enhanced Senses"), CopyId::NONE);
+        }
         e.notes = Some(Vec::new());
         s.engine = e;
         let Step::Decision(req) = s.engine.run() else {
@@ -2052,8 +2209,7 @@ mod tests {
             .find(|o| matches!(o, Choice::Play { actor: Some(a), mode: m, .. } if *a == w && *m == mode))
             .unwrap_or_else(|| panic!("{card} offered in {:?}", req.options));
         hidden_off(&mut s, &req, wake);
-        // The prey's attempt fails, the prey declines: the predator's
-        // moment, its wake shown under `PromptMode::Smart`.
+        // The prey's attempt fails, the prey declines: the predator's moment.
         let pass = |req: &DecisionRequest| {
             req.options
                 .iter()
@@ -2079,17 +2235,22 @@ mod tests {
             .position(|o| *o == wake)
             .expect("the wake again");
         s.set_prompt_mode(PromptMode::Smart);
-        assert!(s.shown(&req).contains(&i), "shown in its moment");
+        assert_eq!(
+            s.shown(&req).contains(&i),
+            expect_at_moment,
+            "at moment (with_intercept={with_intercept})"
+        );
     }
 
     /// Once blocks are declined, a wake is shown under `PromptMode::Smart`
-    /// only on a bleed at the seat, to wake and bounce it (owner,
-    /// 2026-10-19): an undirected hunt of its predator's hides it then;
-    /// both show it in the seat's block moment.
+    /// only when waking unlocks a bleed reaction (e.g. Deflection; owner,
+    /// 2026-10-19); without one it stays hidden, and an undirected +1 stealth
+    /// hunt without intercept hides it in `Open` too.
     #[test]
     fn a_wake_after_blocks_are_declined_is_shown_on_a_bleed_at_the_seat() {
-        assert_eq!(wake_shown(ActionKind::Bleed), (true, true));
-        assert_eq!(wake_shown(ActionKind::Hunt), (true, false));
+        assert_eq!(wake_shown(ActionKind::Bleed, true), (true, true));
+        assert_eq!(wake_shown(ActionKind::Bleed, false), (true, false));
+        assert_eq!(wake_shown(ActionKind::Hunt, false), (false, false));
     }
 
     /// Whether the seat's locked vampire's wake is shown in its predator's
@@ -2195,10 +2356,10 @@ mod tests {
     }
 
     /// Seat 0's `action` (a bleed is at seat 1) against seat 1's locked
-    /// vampire holding a wake: whether the wake is shown,
-    /// `PromptMode::Smart`, in seat 1's block moment and once blocks are
-    /// declined.
-    fn wake_shown(action: ActionKind) -> (bool, bool) {
+    /// vampire holding a wake (plus Deflection when `with_bounce`): whether
+    /// the wake is shown, `PromptMode::Smart`, in seat 1's block moment and
+    /// once blocks are declined.
+    fn wake_shown(action: ActionKind, with_bounce: bool) -> (bool, bool) {
         let (mut s, _) = session();
         let mut e = Engine::bare(3);
         let p = e.add_minion(SeatId(0), find_card("Madison"), 4, false);
@@ -2208,6 +2369,12 @@ mod tests {
         e.state.seats[1]
             .hand
             .put(find_library("On the Qui Vive"), CopyId::NONE);
+        if with_bounce {
+            e.state.minions[z.index()].gained_levels.push("dom");
+            e.state.seats[1]
+                .hand
+                .put(find_library("Deflection"), CopyId::NONE);
+        }
         e.notes = Some(Vec::new());
         s.engine = e;
         let Step::Decision(req) = s.engine.run() else {
@@ -2892,7 +3059,9 @@ mod tests {
 
     /// Under `PromptMode::Smart`, waking another vampire (`Eyes of Argus`
     /// [AUS]) during the seat's own block attempt is hidden while that
-    /// attempt already meets stealth and shown while it is short of stealth.
+    /// attempt already meets stealth, hidden while short if waking cannot
+    /// reach stealth or react, and shown while short when waking enables a
+    /// reachable replacement block.
     #[test]
     fn eyes_of_argus_wake_during_own_attempt_requires_short_stealth() {
         let aus_vamp = (0..zvtes::crypt::CRYPT.len() as u16)
@@ -2903,7 +3072,11 @@ mod tests {
                     && zvtes::cards::vampire(i).is_none()
             })
             .expect("plain AUS vampire");
-        for (action, expect_shown) in [(ActionKind::Bleed, false), (ActionKind::Hunt, true)] {
+        for (action, with_intercept, expect_shown) in [
+            (ActionKind::Bleed, true, false),
+            (ActionKind::Hunt, false, false),
+            (ActionKind::Hunt, true, true),
+        ] {
             let (mut s, _) = session();
             let mut e = Engine::bare(3);
             let p = e.add_minion(SeatId(0), find_card("Madison"), 4, false);
@@ -2914,6 +3087,11 @@ mod tests {
             e.state.seats[1]
                 .hand
                 .put(find_library("Eyes of Argus"), CopyId::NONE);
+            if with_intercept {
+                e.state.seats[1]
+                    .hand
+                    .put(find_library("Enhanced Senses"), CopyId::NONE);
+            }
             e.notes = Some(Vec::new());
             s.engine = e;
             let act = Choice::TakeAction {
@@ -3248,5 +3426,711 @@ mod tests {
             }
         }
         assert!(checked);
+    }
+
+    /// Explicitly passing a `Relevant` wake prompt in `PromptMode::Smart`
+    /// suppresses repeat wake prompts across subsequent stealth bumps on the
+    /// same action's `ActionBlock` (re-opening on stealth drop), suppresses
+    /// repeat `ActionBlocksDeclined` prompts at the same bleed (re-opening on
+    /// bleed increase and restoring on undo), clears on bleed redirect, and is
+    /// never polluted by piggybacking `OutOfMomentAnyTime` unlocks.
+    #[test]
+    fn declining_wake_suppresses_repeat_prompts_until_material_change_or_undo() {
+        // Part 1a: ActionBlock — stealth bump (1 -> 2) stays auto-passed after
+        // explicit wake decline.
+        let (mut s, _) = session();
+        let mut e = Engine::bare(3);
+        let actor = e.add_minion(SeatId(0), find_card("Madison"), 4, false);
+        e.state.minions[actor.index()]
+            .gained_levels
+            .extend(["obf", "obf"]);
+        e.add_minion(SeatId(0), find_card("Crystal Lynn"), 4, false);
+        let b = e.add_minion(SeatId(1), find_card("Crystal Lynn"), 4, false);
+        let z = e.add_minion(SeatId(1), find_card("Malachi"), 5, false);
+        e.state.minions[z.index()].locked = true;
+        e.add_minion(SeatId(2), find_card("Crystal Lynn"), 4, false);
+        let krcg = CardId(e.state.cards.len() as u32);
+        e.state.cards.push(CardInPlay::entering(
+            find_library("KRCG News Radio"),
+            CopyId::NONE,
+            SeatId(2),
+            None,
+            0,
+        ));
+        e.state.seats[0]
+            .hand
+            .put(find_library("Cloak the Gathering"), CopyId::NONE);
+        e.state.seats[0]
+            .hand
+            .put(find_library("Faceless Night"), CopyId::NONE);
+        e.state.seats[1]
+            .hand
+            .put(find_library("On the Qui Vive"), CopyId::NONE);
+        e.state.seats[1]
+            .hand
+            .put(find_library("Eyes of Argus"), CopyId::NONE);
+        e.notes = Some(Vec::new());
+        s.engine = e;
+        s.set_seat_settings(
+            SeatId(1),
+            PromptMode::Smart,
+            std::collections::BTreeMap::new(),
+        );
+
+        let bleed = Choice::TakeAction {
+            minion: actor,
+            action: ActionKind::Bleed,
+            target: None,
+        };
+        let block = Choice::DeclareBlock { minion: b };
+        let use_krcg = Choice::UseAbility {
+            source: AbilitySource::Card(krcg),
+            ability: 1,
+            actor: None,
+            target: Target::None,
+        };
+        let cloak = find_library("Cloak the Gathering");
+        let faceless = find_library("Faceless Night");
+        let qui_vive = find_library("On the Qui Vive");
+
+        let mut wake_asks_at_1 = 0;
+        let mut played_cloak = false;
+        let mut used_krcg = false;
+        let mut played_faceless = false;
+        let mut auto_passed_at_2 = false;
+        for _ in 0..100 {
+            let next = s.advance();
+            let req = s.request().expect("decision").clone();
+            if req.seat == SeatId(0) && req.window == WindowLabel::MinionPhase {
+                if let Some(i) = req.options.iter().position(|o| *o == bleed) {
+                    let t = s.human();
+                    s.take(i, t);
+                    continue;
+                }
+            }
+            if req.seat == SeatId(1)
+                && req.window == WindowLabel::ActionBlock
+                && s.engine
+                    .action()
+                    .is_some_and(|a| a.state == ActionState::Open)
+            {
+                if let Some(i) = req.options.iter().position(|o| *o == block) {
+                    let t = s.human();
+                    s.take(i, t);
+                    continue;
+                }
+            }
+            if req.seat == SeatId(0) && req.window == WindowLabel::ActionBlock {
+                if !played_cloak {
+                    if let Some(i) = req.options.iter().position(|o| {
+                        matches!(*o, Choice::Play { card, mode: 0, .. }
+                            if s.engine.virtual_hand(SeatId(0))[card as usize].0 == cloak)
+                    }) {
+                        played_cloak = true;
+                        let t = s.human();
+                        s.take(i, t);
+                        continue;
+                    }
+                } else if used_krcg && !played_faceless {
+                    if let Some(i) = req.options.iter().position(|o| {
+                        matches!(*o, Choice::Play { card, mode: 0, .. }
+                            if s.engine.virtual_hand(SeatId(0))[card as usize].0 == faceless)
+                    }) {
+                        played_faceless = true;
+                        let t = s.human();
+                        s.take(i, t);
+                        continue;
+                    }
+                }
+            }
+            if req.seat == SeatId(2)
+                && req.window == WindowLabel::ActionBlock
+                && wake_asks_at_1 == 1
+                && !used_krcg
+            {
+                if let Some(i) = req.options.iter().position(|o| *o == use_krcg) {
+                    used_krcg = true;
+                    let t = s.human();
+                    s.take(i, t);
+                    continue;
+                }
+            }
+            if req.seat == SeatId(1)
+                && req.window == WindowLabel::ActionBlock
+                && matches!(
+                    s.engine.action().map(|a| a.state),
+                    Some(ActionState::Attempt(_))
+                )
+            {
+                let stealth = s.engine.action().unwrap().stealth(&s.engine.state);
+                let has_wake = req.options.iter().any(|o| {
+                    matches!(*o, Choice::Play { card, actor: Some(a), .. }
+                        if a == z && s.engine.virtual_hand(SeatId(1))[card as usize].0 == qui_vive)
+                });
+                if has_wake && played_cloak && !used_krcg {
+                    assert_eq!(stealth, 1);
+                    let Next::Ask { shown, .. } = &next else {
+                        panic!("first stealth bump should ask seat 1 to wake");
+                    };
+                    assert!(shown.iter().any(|&i| s.engine.is_wake_option(&req, i)));
+                    wake_asks_at_1 += 1;
+                    let pass = req.options.iter().position(|o| *o == Choice::Pass).unwrap();
+                    let t = s.human();
+                    s.take(pass, t);
+                    continue;
+                }
+                if has_wake && played_faceless {
+                    assert_eq!(stealth, 2);
+                    assert!(
+                        matches!(
+                            next,
+                            Next::Take {
+                                taken: Taken::Passed,
+                                ..
+                            }
+                        ),
+                        "stealth bump (1 -> 2) after wake decline must auto-pass"
+                    );
+                    auto_passed_at_2 = true;
+                    break;
+                }
+            }
+            match next {
+                Next::Take { index, taken } => s.take(index, taken),
+                Next::Ask { shown, .. } => {
+                    let pass = shown
+                        .iter()
+                        .copied()
+                        .find(|&i| req.options[i] == Choice::Pass)
+                        .unwrap_or(shown[0]);
+                    let t = s.human();
+                    s.take(pass, t);
+                }
+                Next::Over => break,
+            }
+        }
+        assert_eq!(wake_asks_at_1, 1);
+        assert!(
+            auto_passed_at_2,
+            "krcg={used_krcg} faceless={played_faceless} auto2={auto_passed_at_2}"
+        );
+
+        // Part 1b: ActionBlock — during a short block attempt at stealth 2,
+        // declining wake and then having stealth drop (2 -> 1 via Screamer)
+        // while the attempt stays short (0 < 1) re-prompts via Next::Ask at
+        // Session::advance.
+        let (mut s, _) = session();
+        let mut e = Engine::bare(3);
+        let actor = e.add_minion(SeatId(0), find_card("Madison"), 4, false);
+        e.state.minions[actor.index()].timed.push((
+            zvtes::cards::Lasting::Stealth(2),
+            zvtes::state::Expiry::EndOfTurn,
+            SeatId(0),
+        ));
+        e.add_minion(SeatId(0), find_card("Crystal Lynn"), 4, false);
+        let b = e.add_minion(SeatId(1), find_card("Crystal Lynn"), 4, false);
+        let z = e.add_minion(SeatId(1), find_card("Malachi"), 5, false);
+        e.state.minions[z.index()].locked = true;
+        e.add_minion(SeatId(2), find_card("Crystal Lynn"), 4, false);
+        let screamer = e.add_ally(SeatId(2), find_library("Screamer"));
+        let screamer_id = e.state.minions[screamer.index()].ally_id().unwrap();
+        e.state.seats[1]
+            .hand
+            .put(find_library("On the Qui Vive"), CopyId::NONE);
+        e.state.seats[1]
+            .hand
+            .put(find_library("Eyes of Argus"), CopyId::NONE);
+        e.notes = Some(Vec::new());
+        s.engine = e;
+        s.set_seat_settings(
+            SeatId(1),
+            PromptMode::Smart,
+            std::collections::BTreeMap::new(),
+        );
+
+        let bleed = Choice::TakeAction {
+            minion: actor,
+            action: ActionKind::Bleed,
+            target: None,
+        };
+        let block = Choice::DeclareBlock { minion: b };
+        let burn_screamer = Choice::UseAbility {
+            source: AbilitySource::Card(screamer_id),
+            ability: 0,
+            actor: None,
+            target: Target::None,
+        };
+        let mut declined_at_2 = false;
+        let mut burned_screamer = false;
+        let mut reprompted_at_1 = false;
+        for _ in 0..80 {
+            let next = s.advance();
+            let req = s.request().expect("decision").clone();
+            if req.seat == SeatId(0) && req.window == WindowLabel::MinionPhase {
+                if let Some(i) = req.options.iter().position(|o| *o == bleed) {
+                    let t = s.human();
+                    s.take(i, t);
+                    continue;
+                }
+            }
+            if req.seat == SeatId(1)
+                && req.window == WindowLabel::ActionBlock
+                && s.engine
+                    .action()
+                    .is_some_and(|a| a.state == ActionState::Open)
+            {
+                if let Some(i) = req.options.iter().position(|o| *o == block) {
+                    let t = s.human();
+                    s.take(i, t);
+                    continue;
+                }
+            }
+            if req.seat == SeatId(1)
+                && req.window == WindowLabel::ActionBlock
+                && matches!(
+                    s.engine.action().map(|a| a.state),
+                    Some(ActionState::Attempt(_))
+                )
+            {
+                let stealth = s.engine.action().unwrap().stealth(&s.engine.state);
+                if !declined_at_2 && stealth == 2 {
+                    let Next::Ask { shown, .. } = &next else {
+                        panic!("short attempt at stealth 2 should ask seat 1 to wake");
+                    };
+                    assert!(shown.iter().any(|&i| s.engine.is_wake_option(&req, i)));
+                    declined_at_2 = true;
+                    let pass = req.options.iter().position(|o| *o == Choice::Pass).unwrap();
+                    let t = s.human();
+                    s.take(pass, t);
+                    continue;
+                }
+                if burned_screamer && stealth == 1 {
+                    let Next::Ask { shown, .. } = &next else {
+                        panic!("stealth drop (2 -> 1) must re-prompt seat 1 via Next::Ask");
+                    };
+                    assert!(shown.iter().any(|&i| s.engine.is_wake_option(&req, i)));
+                    reprompted_at_1 = true;
+                    break;
+                }
+            }
+            if req.seat == SeatId(2)
+                && req.window == WindowLabel::ActionBlock
+                && declined_at_2
+                && !burned_screamer
+            {
+                if let Some(i) = req.options.iter().position(|o| *o == burn_screamer) {
+                    burned_screamer = true;
+                    let t = s.human();
+                    s.take(i, t);
+                    continue;
+                }
+            }
+            match next {
+                Next::Take { index, taken } => s.take(index, taken),
+                Next::Ask { shown, .. } => {
+                    let pass = shown
+                        .iter()
+                        .copied()
+                        .find(|&i| req.options[i] == Choice::Pass)
+                        .unwrap_or(shown[0]);
+                    let t = s.human();
+                    s.take(pass, t);
+                }
+                Next::Over => break,
+            }
+        }
+        assert!(
+            declined_at_2 && burned_screamer && reprompted_at_1,
+            "declined2={declined_at_2} screamer={burned_screamer} reprompt1={reprompted_at_1}"
+        );
+
+        // Part 2: ActionBlocksDeclined — declining wake in ActionBlock still
+        // prompts in ActionBlocksDeclined when Deflection [dom] needs wake;
+        // declining at bleed 1 auto-passes a same-bleed impulse reset, re-opens
+        // when Conditioning raises bleed to 3, and restores on undo.
+        let (mut s, _) = session();
+        let mut e = Engine::bare(3);
+        let actor = e.add_minion(SeatId(0), find_card("Madison"), 4, false);
+        e.state.minions[actor.index()]
+            .gained_levels
+            .extend(["dom", "dom"]);
+        e.add_minion(SeatId(0), find_card("Crystal Lynn"), 4, false);
+        // Inferior dom only (superior DOM plays Deflection while locked).
+        let z = e.add_minion(SeatId(1), find_card("Crystal Lynn"), 4, false);
+        e.state.minions[z.index()].locked = true;
+        e.state.minions[z.index()].gained_levels.push("dom");
+        let w2a = e.add_minion(SeatId(2), find_card("Arika"), 11, false);
+        e.state.minions[w2a.index()].locked = true;
+        let w2b = e.add_minion(SeatId(2), find_card("Anson"), 8, false);
+        e.state.minions[w2b.index()].locked = true;
+        e.state.seats[0]
+            .hand
+            .put(find_library("Conditioning"), CopyId::NONE);
+        e.state.seats[1]
+            .hand
+            .put(find_library("On the Qui Vive"), CopyId::NONE);
+        e.state.seats[1]
+            .hand
+            .put(find_library("Deflection"), CopyId::NONE);
+        e.state.seats[2]
+            .hand
+            .put(find_library("Wake with Evening's Freshness"), CopyId::NONE);
+        e.state.seats[2]
+            .hand
+            .put(find_library("On the Qui Vive"), CopyId::NONE);
+        e.notes = Some(Vec::new());
+        s.engine = e;
+        s.solo = true;
+        s.set_seat_settings(
+            SeatId(1),
+            PromptMode::Smart,
+            std::collections::BTreeMap::new(),
+        );
+
+        let bleed = Choice::TakeAction {
+            minion: actor,
+            action: ActionKind::Bleed,
+            target: None,
+        };
+        let cond = find_library("Conditioning");
+        let wake_card = find_library("Wake with Evening's Freshness");
+        let mut declined_open = false;
+        let mut declined_bleed_1 = false;
+        let mut seat2_reset_1 = false;
+        let mut auto_passed_bleed_1 = false;
+        let mut seat2_reset_2 = false;
+        let mut played_cond = false;
+        let mut prompted_bleed_3 = false;
+        for _ in 0..100 {
+            let next = s.advance();
+            let req = s.request().expect("decision").clone();
+            if req.seat == SeatId(0) && req.window == WindowLabel::MinionPhase {
+                if let Some(i) = req.options.iter().position(|o| *o == bleed) {
+                    let t = s.human();
+                    s.take(i, t);
+                    continue;
+                }
+            }
+            if req.seat == SeatId(1) && req.window == WindowLabel::ActionBlock {
+                if let Next::Ask { shown, .. } = &next {
+                    if shown.iter().any(|&i| s.engine.is_wake_option(&req, i)) {
+                        declined_open = true;
+                        let pass = req.options.iter().position(|o| *o == Choice::Pass).unwrap();
+                        let t = s.human();
+                        s.take(pass, t);
+                        continue;
+                    }
+                }
+            }
+            if req.seat == SeatId(2) && req.window == WindowLabel::ActionBlocksDeclined {
+                if declined_bleed_1 && !seat2_reset_1 {
+                    if let Some(i) = req.options.iter().position(|o| {
+                        matches!(*o, Choice::Play { card, actor: Some(a), .. }
+                            if a == w2a && s.engine.virtual_hand(SeatId(2))[card as usize].0 == wake_card)
+                    }) {
+                        seat2_reset_1 = true;
+                        let t = s.human();
+                        s.take(i, t);
+                        continue;
+                    }
+                } else if auto_passed_bleed_1 && !seat2_reset_2 {
+                    if let Some(i) = req.options.iter().position(|o| {
+                        matches!(*o, Choice::Play { card, actor: Some(a), .. }
+                            if a == w2b && s.engine.virtual_hand(SeatId(2))[card as usize].0 == qui_vive)
+                    }) {
+                        seat2_reset_2 = true;
+                        let t = s.human();
+                        s.take(i, t);
+                        continue;
+                    }
+                }
+            }
+            if req.seat == SeatId(0)
+                && req.window == WindowLabel::ActionBlocksDeclined
+                && seat2_reset_2
+                && !played_cond
+            {
+                if let Some(i) = req.options.iter().position(|o| {
+                    matches!(*o, Choice::Play { card, mode: 0, .. }
+                        if s.engine.virtual_hand(SeatId(0))[card as usize].0 == cond)
+                }) {
+                    played_cond = true;
+                    let t = s.human();
+                    s.take(i, t);
+                    continue;
+                }
+            }
+            if req.seat == SeatId(1) && req.window == WindowLabel::ActionBlocksDeclined {
+                let amt = s.engine.action().unwrap().bleed_amount(&s.engine.state);
+                if amt == 1 && !declined_bleed_1 {
+                    let Next::Ask { shown, .. } = &next else {
+                        panic!("expected initial Ask in ActionBlocksDeclined at bleed 1");
+                    };
+                    assert!(shown.iter().any(|&i| s.engine.is_wake_option(&req, i)));
+                    declined_bleed_1 = true;
+                    let pass = req.options.iter().position(|o| *o == Choice::Pass).unwrap();
+                    let t = s.human();
+                    s.take(pass, t);
+                    continue;
+                } else if amt == 1 && seat2_reset_1 && !auto_passed_bleed_1 {
+                    assert!(
+                        matches!(
+                            next,
+                            Next::Take {
+                                taken: Taken::Passed,
+                                ..
+                            }
+                        ),
+                        "same-bleed impulse reset must auto-pass after wake decline"
+                    );
+                    auto_passed_bleed_1 = true;
+                } else if amt > 1 && played_cond {
+                    let Next::Ask { shown, .. } = &next else {
+                        panic!("bleed increase must re-prompt wake in ActionBlocksDeclined");
+                    };
+                    assert!(shown.iter().any(|&i| s.engine.is_wake_option(&req, i)));
+                    prompted_bleed_3 = true;
+                    // Undo rolls back to seat 1's bleed-1 decision and restores
+                    // `wake_declined`, so the wake prompt returns at bleed 1.
+                    s.undo().expect("undo back to bleed-1 wake decline");
+                    let Next::Ask {
+                        shown: after_undo, ..
+                    } = s.advance()
+                    else {
+                        panic!("undo must restore bleed-1 wake prompt");
+                    };
+                    let req_again = s.request().expect("decision").clone();
+                    assert_eq!(req_again.seat, SeatId(1));
+                    assert_eq!(req_again.window, WindowLabel::ActionBlocksDeclined);
+                    assert_eq!(s.engine.action().unwrap().bleed_amount(&s.engine.state), 1);
+                    assert!(after_undo
+                        .iter()
+                        .any(|&i| s.engine.is_wake_option(&req_again, i)));
+                    break;
+                }
+            }
+            match next {
+                Next::Take { index, taken } => s.take(index, taken),
+                Next::Ask { shown, .. } => {
+                    let pass = shown
+                        .iter()
+                        .copied()
+                        .find(|&i| req.options[i] == Choice::Pass)
+                        .unwrap_or(shown[0]);
+                    let t = s.human();
+                    s.take(pass, t);
+                }
+                Next::Over => break,
+            }
+        }
+        assert!(
+            declined_open
+                && declined_bleed_1
+                && auto_passed_bleed_1
+                && played_cond
+                && prompted_bleed_3
+        );
+
+        // Part 3: Bleed redirect (Seat 1 -> Seat 2 -> Seat 1) clears
+        // `wake_declined`, so Seat 1 is re-prompted in `ActionBlock`.
+        let (mut s, _) = session();
+        let mut e = Engine::bare(3);
+        let actor = e.add_minion(SeatId(0), find_card("Madison"), 4, false);
+        e.add_minion(SeatId(0), find_card("Crystal Lynn"), 4, false);
+        let z1 = e.add_minion(SeatId(1), find_card("Crystal Lynn"), 4, false);
+        e.state.minions[z1.index()].locked = true;
+        let d1 = e.add_minion(SeatId(1), find_card("Anson"), 8, false);
+        e.state.minions[d1.index()].gained_levels.push("dom");
+        let d2 = e.add_minion(SeatId(2), find_card("Arika"), 11, false);
+        e.state.minions[d2.index()].gained_levels.push("dom");
+        e.state.seats[1]
+            .hand
+            .put(find_library("On the Qui Vive"), CopyId::NONE);
+        e.state.seats[1]
+            .hand
+            .put(find_library("Deflection"), CopyId::NONE);
+        e.state.seats[2]
+            .hand
+            .put(find_library("Deflection"), CopyId::NONE);
+        e.notes = Some(Vec::new());
+        s.engine = e;
+        s.set_seat_settings(
+            SeatId(1),
+            PromptMode::Smart,
+            std::collections::BTreeMap::new(),
+        );
+        let bleed = Choice::TakeAction {
+            minion: actor,
+            action: ActionKind::Bleed,
+            target: None,
+        };
+        let defl = find_library("Deflection");
+        let (mut declined_first, mut bounced_to_2, mut bounced_back, mut reprompted) =
+            (false, false, false, false);
+        for _ in 0..80 {
+            let next = s.advance();
+            let req = s.request().expect("decision").clone();
+            if req.seat == SeatId(0) && req.window == WindowLabel::MinionPhase {
+                if let Some(i) = req.options.iter().position(|o| *o == bleed) {
+                    let t = s.human();
+                    s.take(i, t);
+                    continue;
+                }
+            }
+            if req.seat == SeatId(1) && req.window == WindowLabel::ActionBlock {
+                if !declined_first {
+                    let Next::Ask { shown, .. } = &next else {
+                        panic!("expected initial ActionBlock Ask on Seat 1");
+                    };
+                    assert!(shown.iter().any(|&i| s.engine.is_wake_option(&req, i)));
+                    declined_first = true;
+                    let pass = req.options.iter().position(|o| *o == Choice::Pass).unwrap();
+                    let t = s.human();
+                    s.take(pass, t);
+                    continue;
+                } else if bounced_back {
+                    let Next::Ask { shown, .. } = &next else {
+                        panic!("bounce-back must clear wake_declined and re-prompt Seat 1");
+                    };
+                    assert!(shown.iter().any(|&i| s.engine.is_wake_option(&req, i)));
+                    reprompted = true;
+                    break;
+                }
+            }
+            if req.seat == SeatId(1)
+                && req.window == WindowLabel::ActionBlocksDeclined
+                && declined_first
+                && !bounced_to_2
+            {
+                if let Some(i) = req.options.iter().position(|o| {
+                    matches!(*o, Choice::Play { card, target: Target::Seat(SeatId(2)), .. }
+                        if s.engine.virtual_hand(SeatId(1))[card as usize].0 == defl)
+                }) {
+                    bounced_to_2 = true;
+                    let t = s.human();
+                    s.take(i, t);
+                    continue;
+                }
+            }
+            if req.seat == SeatId(2)
+                && req.window == WindowLabel::ActionBlocksDeclined
+                && bounced_to_2
+                && !bounced_back
+            {
+                if let Some(i) = req.options.iter().position(|o| {
+                    matches!(*o, Choice::Play { card, target: Target::Seat(SeatId(1)), .. }
+                        if s.engine.virtual_hand(SeatId(2))[card as usize].0 == defl)
+                }) {
+                    bounced_back = true;
+                    let t = s.human();
+                    s.take(i, t);
+                    continue;
+                }
+            }
+            match next {
+                Next::Take { index, taken } => s.take(index, taken),
+                Next::Ask { shown, .. } => {
+                    let pass = shown
+                        .iter()
+                        .copied()
+                        .find(|&i| req.options[i] == Choice::Pass)
+                        .unwrap_or(shown[0]);
+                    let t = s.human();
+                    s.take(pass, t);
+                }
+                Next::Over => break,
+            }
+        }
+        assert!(declined_first && bounced_to_2 && bounced_back && reprompted);
+
+        // Part 4: Passing a piggybacking `OutOfMomentAnyTime` unlock during
+        // another seat's attempt does not pollute `wake_declined` when the
+        // seat's own `block_moment` later opens.
+        let (mut s, _) = session();
+        let mut e = Engine::bare(3);
+        let actor = e.add_minion(SeatId(0), find_card("Madison"), 4, false);
+        e.add_minion(SeatId(0), find_card("Crystal Lynn"), 4, false);
+        let b1 = e.add_minion(SeatId(1), find_card("Crystal Lynn"), 4, false);
+        let shalmath = e.add_minion(SeatId(2), find_card("Shalmath"), 10, false);
+        e.state.minions[shalmath.index()].locked = true;
+        let _h2 = e.add_minion(SeatId(2), find_card("Doc Martina"), 6, false);
+        e.state.seats[2]
+            .hand
+            .put(find_library("Night Terrors"), CopyId::NONE);
+        e.notes = Some(Vec::new());
+        s.engine = e;
+        s.set_seat_settings(
+            SeatId(2),
+            PromptMode::Smart,
+            std::collections::BTreeMap::new(),
+        );
+        let hunt = Choice::TakeAction {
+            minion: actor,
+            action: ActionKind::Hunt,
+            target: None,
+        };
+        let block1 = Choice::DeclareBlock { minion: b1 };
+        let unlock_shal = Choice::UseAbility {
+            source: AbilitySource::Vampire(shalmath),
+            ability: 0,
+            actor: None,
+            target: Target::None,
+        };
+        let (mut passed_during_attempt, mut prompted_at_own_moment) = (false, false);
+        for _ in 0..80 {
+            let next = s.advance();
+            let req = s.request().expect("decision").clone();
+            if req.seat == SeatId(0) && req.window == WindowLabel::MinionPhase {
+                if let Some(i) = req.options.iter().position(|o| *o == hunt) {
+                    let t = s.human();
+                    s.take(i, t);
+                    continue;
+                }
+            }
+            if req.seat == SeatId(1) && req.window == WindowLabel::ActionBlock {
+                if let Some(i) = req.options.iter().position(|o| *o == block1) {
+                    let t = s.human();
+                    s.take(i, t);
+                    continue;
+                }
+            }
+            if req.seat == SeatId(2) && req.window == WindowLabel::ActionBlock {
+                let si = req.options.iter().position(|o| *o == unlock_shal);
+                if !s.engine.block_moment(SeatId(2)) {
+                    let Next::Ask { shown, .. } = &next else {
+                        panic!("Night Terrors should pause Seat 2 during Seat 1's short attempt");
+                    };
+                    // Shalmath rides along as OutOfMomentAnyTime alongside
+                    // Night Terrors.
+                    assert!(si.is_some_and(|i| shown.contains(&i)));
+                    passed_during_attempt = true;
+                    let pass = req.options.iter().position(|o| *o == Choice::Pass).unwrap();
+                    let t = s.human();
+                    s.take(pass, t);
+                    continue;
+                } else if passed_during_attempt {
+                    let Next::Ask { shown, .. } = &next else {
+                        panic!("Shalmath must still prompt at Seat 2's own block_moment");
+                    };
+                    assert!(si.is_some_and(|i| shown.contains(&i)));
+                    prompted_at_own_moment = true;
+                    break;
+                }
+            }
+            match next {
+                Next::Take { index, taken } => s.take(index, taken),
+                Next::Ask { shown, .. } => {
+                    let pass = shown
+                        .iter()
+                        .copied()
+                        .find(|&i| req.options[i] == Choice::Pass)
+                        .unwrap_or(shown[0]);
+                    let t = s.human();
+                    s.take(pass, t);
+                }
+                Next::Over => break,
+            }
+        }
+        assert!(passed_during_attempt && prompted_at_own_moment);
     }
 }

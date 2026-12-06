@@ -849,7 +849,8 @@ CryptAlly}`.
 ### 6.24 Option relevance and smart-pass
 
 `relevance.rs`: `OptionRelevance`, `NoiseReason`, `AutoResolveReason`,
-`SmartDecision`, `Engine::classify_option`, `Engine::smart_filter`.
+`SmartDecision`, `Engine::classify_option`, `Engine::smart_filter`,
+`Engine::is_wake_option`.
 
 - The engine still offers every legal move (`rules-qa 17.4`), and classifies
   each option in a `DecisionRequest` into `Relevant`, `Noise(NoiseReason)`, or
@@ -860,22 +861,26 @@ CryptAlly}`.
 - `NoiseReason` variants: `NoOp` (`Engine::gains_nothing` and 0-bleed ability
   reductions), `FutileBlock` (`DeclareBlock` failing `block_can_reach`,
   `rules-qa 73.8`), `OutOfMomentWake` (card and ability wakes outside
-  `wake_moment` / `wake_cancels` / `wake_plays_in_referendum` /
-  `wake_plays_after` probing with an empty library so replacement draws never
-  leak hidden cards, `ReactionUnlock` outside `wake_moment`, and
-  `ReactionUnlockAttempt` outside `block_moment` while keeping unreachable
-  `ReactionUnlockAttempt` hand cards relevant for cycling/unlocking),
-  `OutOfMomentAnyTime` (`Window::AnyImpulse` abilities and plays outside their
-  natural moments — another Methuselah's `Master` `PhaseImpulse` for
-  `Effect::LockTarget` / `Effect::ToggleLockTarget` targeting a ready unlocked
-  minion of the active seat (`ANK 20210608`), predator's `Discard`
-  `PhaseImpulse` for unlimited self-locking recurring resources, own
-  `UnlockAbilities` for draw/hand-size or cycling, own
+  `wake_in_action` / `wake_cancels` / `wake_plays_in_referendum` /
+  `wake_plays_after` — each probing `after_wake` with an empty library so
+  replacement draws never leak hidden cards and verifying a reachable block or
+  newly `Relevant` non-wake option, including `ActionWouldBeSuccessful`
+  reactions such as `Strix` from `ActionBlocksDeclined` — `ReactionUnlock`
+  outside `wake_moment` in `ActionBlock` or outside `wake_in_action` in
+  `ActionBlocksDeclined`, and `ReactionUnlockAttempt` outside `block_moment`
+  while keeping unreachable `ReactionUnlockAttempt` hand cards relevant for
+  cycling/unlocking), `OutOfMomentAnyTime` (`Window::AnyImpulse` abilities and
+  plays outside their natural moments — another Methuselah's `Master`
+  `PhaseImpulse` for `Effect::LockTarget` / `Effect::ToggleLockTarget`
+  targeting a ready unlocked minion of the active seat (`ANK 20210608`),
+  predator's `Discard` `PhaseImpulse` for unlimited self-locking recurring
+  resources, own `UnlockAbilities` for draw/hand-size or cycling, own
   `MinionPhase`/`MasterPhase` for phase-scoped or unlock options, `ActionBlock`
   for `Effect::LockTarget` / `Effect::ToggleLockTarget` locking an unwoken
   blocker on a matching attempt (`LSJ 20010702`), and action windows for
-  `ActionUnderway` or minion-unlocking options in `wake_moment` — kept whenever
-  another option pauses), `UnneededDenial` (pure `AttemptingIntercept(<0)` while
+  `ActionUnderway` or minion-unlocking options (`wake_in_action` in
+  `ActionBlocksDeclined`, `wake_moment` elsewhere) — kept whenever another
+  option pauses), `UnneededDenial` (pure `AttemptingIntercept(<0)` while
   `intercept < stealth`, exempting side-effect denials such as `Command` /
   `Siren's Lure`; stealth reduction once blocks are declined, outside
   `block_moment` while open, or during an attempt already meeting stealth),
