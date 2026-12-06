@@ -283,3 +283,106 @@ finish (no additional local M6 pre-training needed).
      `runs/d21/{best.safetensors,metrics.jsonl}`, destroy the cloud instance,
      and run the Stage 1 exit-gate eval (`decks --served`, `decks --file`,
      `humanset`, `waste`).
+
+## 7. Stage 2 (`p22`) representation, supervision, and guardrail plan
+
+Architectural refinements settled while Stage 1 (`p21`) trains, designed to
+keep representations dense, avoid hand-coded strategic biases, and **warm-start
+directly from `runs/p21/best.safetensors`** (all widened `mech_proj`,
+`deck_mech`, and `ctx` layers zero-pad in `remap_vocab`, and new `T_SEAT`
+projections zero-init).
+
+### 7.1 Uncollapsed card/vampire AST features (`crates/env/src/mech.rs`)
+
+Extend `MECH_DIM` (`96d -> ~112d`, 100% AST-derived) to separate strategic
+mechanics currently collapsed into single bits:
+
+- **Bleed and bleed defense**: split `M_BOUNCE_REDUCE` into `M_BOUNCE`
+  (`RedirectBleed`) vs. `M_BLEED_REDUCE`; add continuous `M_BLEED_MAG` (`+1`
+  vs. `+2`/`+3`).
+- **Orthogonal combat axes** (*Disabling / Grinding / Resisting* postures):
+  split `M_STRIKE_DAMAGE`, `M_STRIKE_DEFENSE`, and `M_MANEUVER_PRESS` into
+  `M_RANGED_STRIKE`, `M_AGGRAVATED`, `M_NO_SCE_GRAPPLE`, `M_ADD_STRIKE`,
+  `M_MANEUVER`, `M_PRESS`, `M_SCE_DODGE`, and `M_PREVENT`.
+- **Politics**: add `M_VOTE_PUSH` (vote enhancers such as *Bewitching Oration*,
+  *Awe*, *Voter Captivation*, *Closed Session*, *Cryptic Rider*) and
+  `M_VOTE_POOL_BURN` (*Kine Resources Contested*, *Parity Shift*, *Conservative
+  Agitation*).
+- **Bloat vs. table pressure**: split `M_POOL_ECON` into `M_POOL_GAIN` (leech,
+  action, and vote bloat such as *Villein*, *Vessel*, *Powerbase: Montreal*,
+  *Parity Shift*) vs. `M_POOL_BURN` (*Smiling Jack*, *Constant Revolution*,
+  *Creeping Sabotage*, *Anarch Revolt*, *Fame*).
+
+### 7.2 Dense per-seat capabilities, peaks, and `T_SEAT` injection
+
+Keep `context::names()` existing columns intact (including legacy `VOTE_LEDGER`
+slots for `p21` warm-start compatibility) and append dense per-seat signals
+with **no new lock/unlock splits** (minions unlock every turn; `unlocked` stays
+solely for immediate defensive readiness on other seats; starting crypt size
+`F_CRYPT` on `T_SEAT` already flags 24+ Tupdog crypts; crypt-transfer patterns
+are omitted):
+
+- **Discipline ceiling (`context.rs`)**: append `max_disc_level[29]` (`0.0`
+  none, `0.5` inferior only, `1.0` superior) beside summed levels so `2× [aus]`
+  no longer aliases `1× [AUS]`.
+- **Live board capabilities (`context.rs`)**: `live_ready_bleed` (via
+  `GameState::current_bleed`), `ready_vampires` vs. `ready_allies`,
+  `live_perm_intercept`, and live title classes (`prince_justicar`, `baron`,
+  `inner_circle`, `sabbat_titled` — capturing *Second Tradition* vs. *Organized
+  Resistance* / *Bait and Switch* and gained titles).
+- **Observed ceilings, split defenses, and hand churn (`profile.rs`)**:
+  - Action ceilings: `max_action_stealth`, `max_block_intercept`,
+    `max_bleed_declared` (measured pre-bounce/reduce), and
+    `mean_bleed_declared`.
+  - Split defense, vote, and recency counts: `bounces_shown`,
+    `bleed_reduces_shown`, `wakes_shown`, `cancels_shown`, `sce_shown`,
+    `prevent_shown`, `grapple_shown`, `vote_push_shown`, `vote_pool_burned`,
+    and `draws_since_combat`.
+- **`T_SEAT[0..N]` injection (`train/model.py`, `crates/policy`)**: project
+  each seat's `ctx` slice directly onto its `T_SEAT[k]` token via a zero-init
+  residual `seat_ctx` layer, alongside a copy-weighted `observed_mech` summary
+  pooled over that seat's public `T_ASH` and in-play `T_CARD` tokens (so
+  observed tech such as `[PRE]` vote vs. `[PRE]` bleed persists past the
+  32-choice `HISTORY` window).
+
+### 7.3 Training-only seating, archetype, and belief supervision
+
+Attach lightweight training-only heads to `T_SEAT[0..N]` (stripped cleanly on
+`.zvp` export; true PPO reward stays pure `(VPs + 5 * GW) / 5`):
+
+- **Opponent deck-profile head (`T_SEAT[1..N]`)**: predict each opponent's true
+  continuous `deck_mech` role profile from public state alone (with
+  `id_dropout=0.25` active on the aux loss for zero-shot homebrew
+  generalization while amplifying signature-vampire residuals such as *Antonio
+  d'Erlette*, *Jacob*, *The Unnamed*, and *Lutz*).
+- **Table-balance / oust-order heads (`T_SEAT[0..N]`)**: predict
+  `P(next_oust = seat k)` (masked softmax over live seats) and per-seat final
+  returns `E[return_k]`, forcing self-attention to learn clockwise seating
+  matchups and runaway-table threats with denser, lower-variance gradients than
+  scalar `V(me)` alone.
+- **Opponent-hand belief head (`T_SEAT[1..N]`)**: predict opponent hand role
+  bits (S:CE, prevent, grapple, bounce, wake, stealth) from ash-heap depletion
+  plus `draws_since_combat`.
+- **Deck-aware omniscient Critic**: provide every seat's true `deck_mech` on
+  `T_SEAT[0..N]` to the training-only `Critic` so Turn-1 seating advantage
+  sharpens early-game GAE advantages.
+- **Pre-`p22` `€0` M6 validation probe**: once `runs/p21/best.safetensors`
+  completes, run an offline `train.value` check on `p21` self-play games to
+  verify Q1/H1 Critic $R^2$ lift and Turn 2/4/8 unseen-TWDA opponent-profile
+  accuracy before spending cloud GPU budget on `p22`.
+
+### 7.4 Guardrail refinements (`B4.1` politics and `B5` determinizer)
+
+- **Vote-aware `B4.1` coalition politics (`crates/env/src/politics.rs`)**:
+  consult `context::seat_votes`; when votes are contested, surface pool-bribe
+  packages (`2–1` on Parity Shift `Allocate`, ally `ChooseSeat` on Camarilla's
+  Iron Fist and Lily Prelude `[MEL]`) for non-leader opponents with public
+  votes or the Edge; let `polices_table` override small positive bribes against
+  kingmaking ousts; filter mandatory `min_seats: 2` splash points on
+  `BurnAllocated` around predator and 0-vote seats while keeping full-burn
+  predator/leader options.
+- **Depletion-aware `B5` determinizer (`crates/policy/src/search.rs`)**:
+  replace sampling with replacement from `ash + in_play` (which over-samples
+  already-spent cards) with a discipline- and observed-card-conditioned
+  posterior over the library pool that subtracts seen copies and samples
+  opponent hands without replacement.
