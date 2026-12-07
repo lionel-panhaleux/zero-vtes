@@ -19,8 +19,7 @@
     served as a static SPA (`deploy/sc_bot.py`,
     [`human-play.md`](human-play.md));
   - `https://zero.krcg.org`: the first-party `zvtes-web` SPA, built locally and
-    served from `/var/www/zero` (`deploy/web.py`, [`web-ui.md`](web-ui.md);
-    pending first deploy).
+    served from `/var/www/zero` (`deploy/web.py`, [`web-ui.md`](web-ui.md)).
 
   Restoring weights on `frankfurt` as root:
 

@@ -323,12 +323,13 @@ Predator on RIGHT**.
      and `258x224+74+57` library boxes) and falls back to exact geometric
      window alignment over `static.krcg.org/card/*.jpg` until hosted.
 2. **Svelte 5 + Vite + TypeScript SPA (`web/`)**:
-   - Wired to monorepo `@krcg/zvtes-client` (`sdk/ts/`), self-hosted SIL OFL
+   - Live at `https://zero.krcg.org` (backed by `https://engine.krcg.org`):
+     wired to monorepo `@krcg/zvtes-client` (`sdk/ts/`), self-hosted SIL OFL
      fonts (`@fontsource/philosopher`, `@fontsource/poppins`,
      `@fontsource/cabin`), `mise.toml` (`web-check`, `web-test`, `web-build`,
      `web-assets-check`, `deploy-web`), and `deploy/web.py` (syncing locally
      built `web/dist/` into `/var/www/zero` on `frankfurt` behind
-     `server_setup.nginx_site` for `zero.krcg.org`).
+     `server_setup.nginx_site`).
    - Run locally against a local `zvtes-server` with
      `VITE_ENGINE_SERVER=http://127.0.0.1:8040 npm run dev --prefix web`.
 3. **Stress-Fixture Harness (`?fixture=`)**:
