@@ -2,6 +2,8 @@
   import type { Allocation, OptionView, TableView } from '@krcg/zvtes-client'
   import { cardDisplayName, getCachedCatalog } from '../../lib/cards/catalog'
   import {
+    allocationMinNonzeroHint,
+    canIncrementAllocation,
     formatAllocationSummary,
     formatCombatWindow,
     formatCompactOption,
@@ -9,6 +11,8 @@
     formatReferendumTerms,
     getBoardCardChoices,
     getCombatDirectChoices,
+    isAllocationValid,
+    maxAllocationForRecipient,
     resolveActionLabel,
     resolveActionTarget,
     resolveReferendumCardId,
@@ -66,24 +70,23 @@
 
   let allocSpent = $derived(allocAmounts.reduce((a, b) => a + b, 0))
   let allocRemaining = $derived((decision?.allocation?.points ?? 0) - allocSpent)
-  let allocValid = $derived.by(() => {
-    const alloc = decision?.allocation
-    if (!alloc) return false
-    if (allocRemaining !== 0) return false
-    const nonzero = allocAmounts.filter((n) => n > 0).length
-    if (nonzero < alloc.min_nonzero) return false
-    for (let i = 0; i < alloc.recipients.length; i++) {
-      const cap = alloc.recipients[i]!.cap
-      if (cap != null && (allocAmounts[i] ?? 0) > cap) return false
-    }
-    return true
-  })
+  let allocValid = $derived(
+    decision?.allocation ? isAllocationValid(decision.allocation, allocAmounts) : false,
+  )
+  let allocMinHint = $derived(
+    decision?.allocation && !allocValid
+      ? allocationMinNonzeroHint(decision.allocation, allocAmounts)
+      : null,
+  )
 
   function adjustAlloc(idx: number, delta: number, alloc: Allocation): void {
     const cur = allocAmounts[idx] ?? 0
-    const cap = alloc.recipients[idx]?.cap ?? alloc.points
-    const next = Math.max(0, Math.min(cap, cur + delta))
-    if (delta > 0 && allocRemaining <= 0) return
+    const maxVal =
+      delta > 0
+        ? maxAllocationForRecipient(alloc, allocAmounts, idx)
+        : (alloc.recipients[idx]?.cap ?? alloc.points)
+    const next = Math.max(0, Math.min(maxVal, cur + delta))
+    if (next === cur) return
     const copy = [...allocAmounts]
     copy[idx] = next
     allocAmounts = copy
@@ -400,17 +403,21 @@
               <button
                 type="button"
                 class="step-btn"
-                disabled={allocRemaining <= 0 || (rec.cap != null && (allocAmounts[idx] ?? 0) >= rec.cap)}
+                disabled={!canIncrementAllocation(alloc, allocAmounts, idx)}
                 onclick={() => adjustAlloc(idx, 1, alloc)}
               >+</button>
             </div>
           </div>
         {/each}
       </div>
+      {#if allocMinHint}
+        <div class="alloc-req">{allocMinHint}</div>
+      {/if}
       <button
         type="button"
         class="primary full-btn"
         disabled={!allocValid}
+        title={allocMinHint ?? undefined}
         onclick={() => controller.submitAllocation(allocAmounts)}
       >
         Confirm Allocation
@@ -833,6 +840,12 @@
     font-size: 11px;
     font-weight: 600;
     color: var(--silver);
+  }
+
+  .alloc-req {
+    font-size: 10.5px;
+    font-weight: 600;
+    color: var(--rim-candidate);
   }
 
   .alloc-list {

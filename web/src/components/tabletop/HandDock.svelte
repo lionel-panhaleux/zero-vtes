@@ -50,6 +50,7 @@
     ) {
       return 'staged'
     }
+    if (inter.candidateHandIds.has(c.id)) return 'candidate'
     if (inter.step === 'none' && inter.usableHandIds.has(c.id)) return 'usable'
     return 'none'
   }
@@ -147,7 +148,7 @@
           width={cardWidth}
           {rim}
           nth={card.nth}
-          draggable={rim === 'usable' || rim === 'staged'}
+          draggable={rim === 'usable' || rim === 'staged' || rim === 'candidate'}
           ondragstart={(e) => handleDragStart(card, e)}
           onclick={(e) => {
             e.stopPropagation()

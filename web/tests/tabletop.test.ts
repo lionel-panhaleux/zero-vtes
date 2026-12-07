@@ -5,6 +5,8 @@ import {
   CARD_IDS,
 } from '../src/lib/fixtures/stress'
 import {
+  allocationMinNonzeroHint,
+  canIncrementAllocation,
   clickBoardCopy,
   clickHandCard,
   clickUncontrolledSlot,
@@ -21,6 +23,8 @@ import {
   getInfluenceSlotActions,
   getMandatoryPromptCue,
   getResolvingCard,
+  isAllocationValid,
+  maxAllocationForRecipient,
   modeSignature,
   resolveActionLabel,
   resolveActionTarget,
@@ -153,21 +157,86 @@ describe('natural-move option narrowing', () => {
     }
   })
 
-  it('keeps hand plays card-first, formats compact Vessel pills, and keeps mode signatures distinct', () => {
+  it('supports minion-first hand-card play alongside card-first play, formats compact Vessel pills, and keeps mode signatures distinct', () => {
     const fx = buildFivePlayerChaosFixture()
     const dec = fx.decision!
     const fanchonCopy = fx.view.seats[2]!.ready[0]!.card.copy!
+    const nergalCopy = fx.view.seats[2]!.ready[2]!.card.copy!
     const initial = computeInteraction(dec, fx.view, {})
 
-    // Clicking Fanchon stages board actions only, never hand plays.
+    // Clicking Fanchon stages board actions and highlights playable hand cards.
     const staged = clickBoardCopy(dec, fanchonCopy, {}, initial)
     expect(staged.kind).toBe('stage')
     if (staged.kind !== 'stage') return
     const afterMinion = computeInteraction(dec, fx.view, staged.stage)
     expect(afterMinion.step).toBe('mode')
     expect(afterMinion.modePills.map((p) => p.label)).toEqual(['Bleed', 'Hunt'])
+    expect(afterMinion.candidateHandIds.has(CARD_IDS.govern)).toBe(true)
+    expect(afterMinion.candidateHandIds.has(CARD_IDS.dreams)).toBe(false)
+    expect(formatDecisionPrompt(dec, fx.view, afterMinion, 2)).toBe(
+      'Choose action or glowing hand card',
+    )
 
-    // Freak Drive window: hand card glows, clicking minion is a no-op.
+    // Clicking a playable hand card narrows directly to that minion's modes.
+    const handNext = clickHandCard(dec, { id: CARD_IDS.govern }, 0, staged.stage)
+    expect(handNext.kind).toBe('stage')
+    if (handNext.kind !== 'stage') return
+    const afterHand = computeInteraction(dec, fx.view, handNext.stage)
+    expect(afterHand.step).toBe('mode')
+    expect(afterHand.stagedCopy).toBe(fanchonCopy)
+    expect(afterHand.stagedHandId).toBe(CARD_IDS.govern)
+    expect(afterHand.modePills).toHaveLength(2)
+
+    // Single-mode minion-first hand play auto-submits on the hand card click.
+    const nergalStaged = clickBoardCopy(dec, nergalCopy, {}, initial)
+    expect(nergalStaged.kind).toBe('stage')
+    if (nergalStaged.kind !== 'stage') return
+    const nergalPlay = clickHandCard(dec, { id: CARD_IDS.govern }, 0, nergalStaged.stage)
+    expect(nergalPlay.kind).toBe('submit')
+    if (nergalPlay.kind === 'submit') {
+      expect(nergalPlay.option.index).toBe(3)
+    }
+
+    // Unplayable hand card falls back cleanly to card-first play.
+    const dreamsDec = {
+      ...dec,
+      options: [
+        ...dec.options,
+        { index: 99, kind: 'play' as const, card: { id: CARD_IDS.dreams } },
+      ],
+    }
+    const dreamsFallback = clickHandCard(dreamsDec, { id: CARD_IDS.dreams }, 1, staged.stage)
+    expect(dreamsFallback.kind).toBe('submit')
+    if (dreamsFallback.kind === 'submit') {
+      expect(dreamsFallback.option.index).toBe(99)
+    }
+
+    // One board action + playable hand card stages instead of auto-submitting.
+    const singleBoardDec = {
+      ...dec,
+      options: [
+        { index: 0, kind: 'pass' as const },
+        { index: 1, kind: 'take_action' as const, action: 'bleed' as const, actor: fanchonCopy },
+        {
+          index: 2,
+          kind: 'play' as const,
+          card: { id: CARD_IDS.govern },
+          actor: fanchonCopy,
+          mode: { index: 0, line: 0, disciplines: [{ discipline: 'dom', superior: false }] },
+        },
+      ],
+    }
+    const sbInit = computeInteraction(singleBoardDec, fx.view, {})
+    const sbClick = clickBoardCopy(singleBoardDec, fanchonCopy, {}, sbInit)
+    expect(sbClick.kind).toBe('stage')
+    if (sbClick.kind === 'stage') {
+      const sbAfter = computeInteraction(singleBoardDec, fx.view, sbClick.stage)
+      expect(sbAfter.step).toBe('mode')
+      expect(sbAfter.modePills.map((p) => p.label)).toEqual(['Bleed'])
+      expect(sbAfter.candidateHandIds.has(CARD_IDS.govern)).toBe(true)
+    }
+
+    // Freak Drive: ready minion can stage to highlight playable hand cards.
     const freakDec = {
       ...dec,
       window: 'action_after_resolution' as const,
@@ -184,8 +253,29 @@ describe('natural-move option narrowing', () => {
     }
     const freakInter = computeInteraction(freakDec, fx.view, {})
     expect(freakInter.usableHandIds.has(CARD_IDS.freakDrive)).toBe(true)
-    expect(freakInter.usableCopies.has(fanchonCopy)).toBe(false)
-    expect(clickBoardCopy(freakDec, fanchonCopy, {}, freakInter).kind).toBe('noop')
+    expect(freakInter.usableCopies.has(fanchonCopy)).toBe(true)
+    const freakCardFirst = clickHandCard(freakDec, { id: CARD_IDS.freakDrive }, 0, {})
+    expect(freakCardFirst.kind).toBe('submit')
+    const freakMinionFirst = clickBoardCopy(freakDec, fanchonCopy, {}, freakInter)
+    expect(freakMinionFirst.kind).toBe('stage')
+    if (freakMinionFirst.kind === 'stage') {
+      const freakAfter = computeInteraction(freakDec, fx.view, freakMinionFirst.stage)
+      expect(freakAfter.step).toBe('hand')
+      expect(freakAfter.candidateHandIds.has(CARD_IDS.freakDrive)).toBe(true)
+      expect(formatDecisionPrompt(freakDec, fx.view, freakAfter, 2)).toBe(
+        'Pick glowing hand card',
+      )
+      const freakSubmit = clickHandCard(
+        freakDec,
+        { id: CARD_IDS.freakDrive },
+        0,
+        freakMinionFirst.stage,
+      )
+      expect(freakSubmit.kind).toBe('submit')
+      if (freakSubmit.kind === 'submit') {
+        expect(freakSubmit.option.index).toBe(1)
+      }
+    }
 
     // Compact blood <-> pool labels derive from structured effects.
     expect(
@@ -791,7 +881,7 @@ describe('engine log formatting and deckbuilder link detection', () => {
       formatCompactOption({ index: 2, kind: 'set_x', amount: 2 }, fx.view).label,
     ).toBe('X = 2')
 
-    const singleAttDec = {
+    const singleAttOnlyDec = {
       ...fx.decision!,
       window: 'action_block' as const,
       options: [
@@ -803,6 +893,17 @@ describe('engine log formatting and deckbuilder link detection', () => {
           minion: hostCopy,
           text: 'Use Feral Hound: +1 intercept',
         },
+      ],
+    }
+    const interOnly = computeInteraction(singleAttOnlyDec, fx.view, {})
+    const clickOnly = clickBoardCopy(singleAttOnlyDec, hostCopy, {}, interOnly)
+    expect(clickOnly.kind).toBe('submit')
+    if (clickOnly.kind === 'submit') expect(clickOnly.option.index).toBe(1)
+
+    const singleAttDec = {
+      ...singleAttOnlyDec,
+      options: [
+        ...singleAttOnlyDec.options,
         {
           index: 2,
           kind: 'play' as const,
@@ -813,8 +914,21 @@ describe('engine log formatting and deckbuilder link detection', () => {
     }
     const inter1 = computeInteraction(singleAttDec, fx.view, {})
     const click1 = clickBoardCopy(singleAttDec, hostCopy, {}, inter1)
-    expect(click1.kind).toBe('submit')
-    if (click1.kind === 'submit') expect(click1.option.index).toBe(1)
+    expect(click1.kind).toBe('stage')
+    if (click1.kind === 'stage') {
+      const staged1 = computeInteraction(singleAttDec, fx.view, click1.stage)
+      expect(staged1.step).toBe('mode')
+      expect(staged1.modePills).toHaveLength(1)
+      expect(staged1.candidateHandIds.has(CARD_IDS.freakDrive)).toBe(true)
+      const handPlay = clickHandCard(
+        singleAttDec,
+        { id: CARD_IDS.freakDrive },
+        0,
+        click1.stage,
+      )
+      expect(handPlay.kind).toBe('submit')
+      if (handPlay.kind === 'submit') expect(handPlay.option.index).toBe(2)
+    }
 
     const multiAttDec = {
       ...singleAttDec,
@@ -836,6 +950,7 @@ describe('engine log formatting and deckbuilder link detection', () => {
       const staged = computeInteraction(multiAttDec, fx.view, click2.stage)
       expect(staged.step).toBe('mode')
       expect(staged.modePills).toHaveLength(2)
+      expect(staged.candidateHandIds.has(CARD_IDS.freakDrive)).toBe(true)
       const toggleOff = clickBoardCopy(
         multiAttDec,
         hostCopy,
@@ -1744,5 +1859,71 @@ describe('engine log formatting and deckbuilder link detection', () => {
     expect(diablerieTarget?.alert).toBe(true)
     expect(diablerieTarget?.inTorpor).toBe(true)
     expect(getCardRim(selfTorpor.card.copy!, blockInter, diablerieView)).toBe('target')
+  })
+
+  it('caps per-recipient allocation increments to preserve min_nonzero and reports the requirement', () => {
+    const krcAlloc = {
+      points: 4,
+      min_nonzero: 2,
+      recipients: [
+        { to: { kind: 'seat' as const, seat: 0 }, cap: null, effects: [{ kind: 'pool' as const, n: -1 }] },
+        { to: { kind: 'seat' as const, seat: 1 }, cap: null, effects: [{ kind: 'pool' as const, n: -1 }] },
+        { to: { kind: 'seat' as const, seat: 2 }, cap: 2, effects: [{ kind: 'pool' as const, n: -1 }] },
+        { to: { kind: 'seat' as const, seat: 3 }, cap: null, effects: [{ kind: 'pool' as const, n: -1 }] },
+      ],
+    }
+
+    // With 0 nonzero and min_nonzero=2, uncapped seats cap at points - 1 = 3.
+    expect(maxAllocationForRecipient(krcAlloc, [0, 0, 0, 0], 0)).toBe(3)
+    expect(maxAllocationForRecipient(krcAlloc, [0, 0, 0, 0], 2)).toBe(2)
+    expect(allocationMinNonzeroHint(krcAlloc, [0, 0, 0, 0])).toBe(
+      'At least 2 recipients required (0/2)',
+    )
+
+    // At 3 points, seat 0 cannot take the last point, while other seats can.
+    expect(canIncrementAllocation(krcAlloc, [3, 0, 0, 0], 0)).toBe(false)
+    expect(canIncrementAllocation(krcAlloc, [3, 0, 0, 0], 1)).toBe(true)
+    expect(isAllocationValid(krcAlloc, [3, 0, 0, 0])).toBe(false)
+    expect(allocationMinNonzeroHint(krcAlloc, [3, 0, 0, 0])).toBe(
+      'At least 2 recipients required (1/2)',
+    )
+
+    // Giving seat 1 a point satisfies min_nonzero=2 and enables Confirm.
+    expect(isAllocationValid(krcAlloc, [3, 1, 0, 0])).toBe(true)
+    expect(allocationMinNonzeroHint(krcAlloc, [3, 1, 0, 0])).toBeNull()
+
+    // With min_nonzero=3 and 4 points, first caps at 2 and second at 1.
+    const threeWayAlloc = {
+      points: 4,
+      min_nonzero: 3,
+      recipients: [
+        { to: { kind: 'seat' as const, seat: 0 }, cap: null },
+        { to: { kind: 'seat' as const, seat: 1 }, cap: null },
+        { to: { kind: 'seat' as const, seat: 2 }, cap: null },
+        { to: { kind: 'seat' as const, seat: 3 }, cap: null },
+      ],
+    }
+    expect(maxAllocationForRecipient(threeWayAlloc, [0, 0, 0, 0], 0)).toBe(2)
+    expect(canIncrementAllocation(threeWayAlloc, [2, 0, 0, 0], 0)).toBe(false)
+    expect(canIncrementAllocation(threeWayAlloc, [2, 0, 0, 0], 1)).toBe(true)
+    expect(canIncrementAllocation(threeWayAlloc, [2, 1, 0, 0], 0)).toBe(false)
+    expect(canIncrementAllocation(threeWayAlloc, [2, 1, 0, 0], 1)).toBe(false)
+    expect(canIncrementAllocation(threeWayAlloc, [2, 1, 0, 0], 2)).toBe(true)
+    expect(isAllocationValid(threeWayAlloc, [2, 1, 1, 0])).toBe(true)
+    expect(allocationMinNonzeroHint(threeWayAlloc, [2, 1, 1, 0])).toBeNull()
+
+    // min_nonzero <= 1 imposes no split cap or requirement hint.
+    const singleAlloc = {
+      points: 3,
+      min_nonzero: 1,
+      recipients: [
+        { to: { kind: 'seat' as const, seat: 0 }, cap: null },
+        { to: { kind: 'seat' as const, seat: 1 }, cap: null },
+      ],
+    }
+    expect(maxAllocationForRecipient(singleAlloc, [0, 0], 0)).toBe(3)
+    expect(canIncrementAllocation(singleAlloc, [2, 0], 0)).toBe(true)
+    expect(isAllocationValid(singleAlloc, [3, 0])).toBe(true)
+    expect(allocationMinNonzeroHint(singleAlloc, [0, 0])).toBeNull()
   })
 })
