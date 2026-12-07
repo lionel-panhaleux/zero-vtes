@@ -117,3 +117,15 @@ dropped, and waiting is not exemption from that verdict.
   `scripts/schema_compat.py --check` and [`docs/protocol.md`](docs/protocol.md)
   §14 so removed/renamed schema fields require a major `PROTOCOL_VERSION` bump,
   then delete this item.
+
+## Deploy `zero.krcg.org` (`zvtes-web`) to `frankfurt`
+
+- **When**: `zero.krcg.org` DNS points to `57.129.110.107` (`frankfurt`) and
+  `deploy/web.py` is landed on `main`.
+- **Check**: `dig +short zero.krcg.org` returns `57.129.110.107` and
+  `deploy/web.py` exists on `main`.
+- **Fired**: Run `mise run deploy-web` (`-y` on the owner's word), verify
+  `https://zero.krcg.org` serves the SPA and `/frames/`/`/icons/`/`/cards/`
+  with HTTP 200 over TLS against `https://engine.krcg.org`, mark
+  `zero.krcg.org` live in [`docs/operations.md`](docs/operations.md) and
+  [`docs/web-ui.md`](docs/web-ui.md), and delete this item.
