@@ -180,7 +180,7 @@ if [ "$P22_ONLY" -eq 0 ]; then
   D22_DONE=0
   D22_RESUME_ARGS=()
   if [ -f runs/d22/model.safetensors ] && [ "$DRY_RUN" -eq 0 ]; then
-    D22_CUR="$("${PY_CMD[@]}" -c "import json; from safetensors import safe_open; f = safe_open('runs/d22/model.safetensors', framework='numpy'); print(json.loads(f.metadata().get('meta', '{}')).get('iteration', 0))" 2>/dev/null || echo 0)"
+    D22_CUR="$("${PY_CMD[@]}" -c "import json, mlx.core as mx; _, m = mx.load('runs/d22/model.safetensors', return_metadata=True); print(json.loads(m.get('meta', '{}')).get('iteration', 0))" 2>/dev/null || echo 0)"
     if [ "$D22_CUR" -ge "$D22_ITERS" ] && [ -f runs/d22/best.safetensors ]; then
       D22_DONE=1
     elif [ "$D22_CUR" -gt 0 ]; then
