@@ -88,9 +88,9 @@ handle full-pool `d=256, L=4` scaling at ~1/4th the cost of an H100.
 | Stage | Hardware | Scope | Time | Cost | Exit gate |
 |---|---|---|---|---|---|
 | Stage 0 (`B1`–`B5` ablations) | Local Apple M6 (32 GB) | Five 200-iter runs on 5-archetype `bench` (*Rush, Star, Vote, Wall, S&B*) + 0-training `B5` test | ~3.75h/run (~19h) | `€0` | Each kept lever beats `p18` beyond `2 SE` on its target metric (`decks.rs` unseen transfer, `waste` takedowns/sculpting). |
-| Stage 1 (`p21` scaling) | 1x RTX 5090 / L40S | Full TWDA + precons, `d=256, L=4` + winning `B1`–`B4` (~70M dec) | ~12–15h | `~€8–€12` | Unseen TWDA VP share `0.18 -> >= 0.22`; Rush VP share `0.14 -> >= 0.20`. |
-| Stage 2 (`p22` league + Reanalyze) | 1x RTX 5090 / L40S | Archetype exploiters + `NashPG` KL + distilled `B5` combat targets + beta games (~180M dec) | ~30–35h | `~€20–€28` | Beats `p21` decisively; strong `humanset` gain on actions, crypt draws, and combat entry. |
-| Stage 3 (`p23` hardening) | 1x RTX 5090 / L40S | Broader beta harvest (`--starts` / `--bc`) + export single strongest `network` profile | ~30–35h | `~€20–€28` | Clears the Human-Level Proof Gate below (**total: `~€48–€68`**, `< €100`). |
+| Stage 1 (`p21` scaling, **done**) | Local Apple M6 (32 GB) | `d21` distill (`bench-v2-precons -> d=256, L=4`) + `p21` 1,000 PPO iters full TWDA + precons (`B1+B2+B4`, `obs=5`, ~70M dec) | 24.5h | `€0` | **Served (`runs/served-p21.zvp`, `21.7 MB`)**: TWDA VP share `0.178 -> 0.217`, TWDA rush takedowns `68% / 9% own`, `humanset` `56.7%` (`DESIGN.md` §11.2). |
+| Stage 2 (`d22` + `p22` `obs=6` + `NashPG`) | 1x RTX 5090 / L40S (or M6) | `d22` cross-obs distill (`p21 + nudges -> obs=6` raw) + `p22` hybrid league, `NashPG` EMA-KL, distributional Critic & `T_SEAT` aux (~180M dec; ~1.8–2× faster attention with `T_ASH` pooled) | ~20–28h | `~€15–€24` | Beats `p21` decisively (`1v3`, `2v2`, `vs p21+habits`); closes `p21`'s Q1 (`9%`) and precons (`0.482 VP`) gaps; nudge-free `waste` holds. |
+| Stage 3 (`p23` Reanalyze + beta hardening) | 1x RTX 5090 / L40S | Open-beta winner harvest (`--starts` / `--bc`) + counterfactual `B5` Reanalyze (`ΔV` search) + archetype PFSP + export single strongest `network` profile | ~25–30h | `~€18–€26` | Clears the Human-Level Proof Gate below (**remaining: `~€33–€50`**, `< €100`). |
 
 ## 4. The "convincing human-level" Proof Gate
 
@@ -231,158 +231,355 @@ iters, `lr=1e-4` flat, `0` engine panics):
      `decks`, unseen transfer, `humanset` replays, and rush aggression); keep
      **`B5` opt-in / off on `NETWORK`**.
 
-## 6. Stage 1 (`p21`) cloud execution plan
+## 6. Stage 1 (`p21`) completion and cloud GPU notes
 
-Ready to launch once the open engine/bot fixes on [`BOARD.md`](../BOARD.md)
-finish (no additional local M6 pre-training needed).
+Stage 1 (`d21` + `p21`) ran locally on the Apple M6 (`€0`, `24.5h`, `~73
+s/iter`, `0` panics, `1` truncation) via
+[`scripts/stage1_p21.sh`](../scripts/stage1_p21.sh) and shipped as
+`runs/served-p21.zvp` (`21.7 MB`; full metrics in [`../DESIGN.md`](../DESIGN.md)
+§11.2). Cloud GPU providers remain reserved for Stages 2–3 (`p22`–`p23`,
+`~50–60` GPU-hours, `~€33–€50` paid or `€0` on trial credit):
 
 - **Primary provider — OVHcloud Public Cloud (€200 first-project free credit,
-  30-day expiry):** covers Stage 1 (`p21`) plus Stages 2–3 (`p22`–`p23`,
-  ~80–90 GPU-hours total) for `€0` once GPU quota is active on the existing
-  paid OVH account.
-  - Activate the €200 Public Cloud project only when ready to run `p21`
-    within the 30-day window; verify **Project Management → Quotas** allows a
-    GPU instance (request quota unlock via OVH Support if initially `0`;
-    **AI Training / AI Notebooks** is an alternate entry point if raw instance
-    quota lags).
-  - **Preferred flavor:** `l40s-1-gpu` (1× NVIDIA L40S 48 GB, 13 vCPUs,
-    80 GB RAM, ~`€1.42/hr`, ~11–13h for `p21`) on Ubuntu 24.04/22.04 GPU
-    image with NVIDIA drivers.
-  - **OVH fallback:** `l4-1-gpu` (1× NVIDIA L4 24 GB, 20 vCPUs, 80 GB RAM,
-    ~`€0.75/hr`, ~18–22h). Skip older Turing `RTX 5000` (no native BF16).
-- **Backup provider (if OVH declines GPU quota on trial credit):** Vast.ai
-  verified on-demand `1× RTX 5090` (`~$0.55–$0.64/hr`, CUDA `>= 12.8`) or
-  `1× RTX 4090` (`~$0.35–$0.47/hr`) with `>= 16 vCPU`, `>= 32 GB RAM`,
-  `50 GB` disk, `>= 98%` reliability, CUDA 12 Linux image (`uv sync --extra
-  cuda12` installs `mlx[cuda12]`, `~€4–€7` for `p21`).
-- **Pre-launch checks (on `main` before syncing):**
-  1. Confirm `runs/served-p18.safetensors` and
-     `runs/bench-v2-precons/best.safetensors` (converted from legacy `.pt` via
-     `train.convert_pt`) load cleanly against current `obs::vocab_keys()`.
-  2. Check `bc_stopped` on `data/records` + `data/server-records` and append
-     any newly harvested human wins to `HELD_GAMES` in
-     [`scripts/stage1_p21.sh`](../scripts/stage1_p21.sh).
-- **Execution (`scripts/stage1_p21.sh`):**
-  1. `rsync` the repo (excluding `.git`, `target`, `.venv`, `.worktrees`,
-     `runs`, `web`, `deploy`) plus the 3 untracked inputs (~76 MB total:
-     `runs/served-p18.safetensors`, `runs/bench-v2-precons/best.safetensors`,
-     `data/server-records/`) to the GPU host — no GitHub credentials on the
-     cloud box.
-  2. Launch inside `tmux`: `./scripts/stage1_p21.sh 2>&1 | tee stage1_p21.log`
-     (`train/ppo.py` auto-selects MLX GPU with `bf16` compute and bucketed
-     `mx.compile`).
-     - **Phase 1A (`d21`, 120 iters, ~30–45 min):** distills
-       `runs/bench-v2-precons/best.safetensors` (`d=96, L=2`) into `d=256,
-       L=4` (`B1+B2+B4`) + critic warmup across
-       `precons,anniversary,sabbat,twda`.
-     - **Phase 1B (`p21`, 1,000 iters, ~10–13h, ~70–80M learner decisions):**
-       resumes `runs/d21/best.safetensors` for full-pool PPO against
-       `runs/served-p18.safetensors` with `--bc-coef 0.01`, then exports
-       `runs/p21/best.zvp`.
-  3. Pull back `runs/p21/{best.safetensors,best.zvp,metrics.jsonl}` and
-     `runs/d21/{best.safetensors,metrics.jsonl}`, destroy the cloud instance,
-     and run the Stage 1 exit-gate eval (`decks --served`, `decks --file`,
-     `humanset`, `waste`).
+  30-day expiry):** activate only when ready to launch within the 30-day window
+  and confirm GPU instance quota (`l40s-1-gpu` 48 GB at `~€1.42/hr`, fallback
+  `l4-1-gpu` 24 GB at `~€0.75/hr`; skip Turing `RTX 5000` with no native BF16).
+- **Backup provider:** Vast.ai verified on-demand `1× RTX 5090`
+  (`~$0.55–$0.64/hr`, CUDA `>= 12.8`) or `1× RTX 4090` (`~$0.35–$0.47/hr`) with
+  `>= 16 vCPU`, `>= 32 GB RAM`, `50 GB` disk, `>= 98%` reliability, CUDA 12
+  Linux image (`uv sync --extra cuda12` installs `mlx[cuda12]`).
+- **Sync hygiene:** `rsync` the repo (excluding `.git`, `target`, `.venv`,
+  `.worktrees`, `runs`, `web`, `deploy`) plus only the required checkpoint and
+  `data/server-records/` inputs (no GitHub credentials on the cloud box), pull
+  back `best.safetensors`, `best.zvp`, and `metrics.jsonl`, then destroy the
+  instance.
 
-## 7. Stage 2 (`p22`) representation, supervision, and guardrail plan
+## 7. Stage 2 (`d22` → `p22`) architecture, supervision, and training plan
 
-Architectural refinements settled while Stage 1 (`p21`) trains, designed to
-keep representations dense, avoid hand-coded strategic biases, and **warm-start
-directly from `runs/p21/best.safetensors`** (all widened `mech_proj`,
-`deck_mech`, and `ctx` layers zero-pad in `remap_vocab`, and new `T_SEAT`
-projections zero-init).
+Architectural and training upgrades settled as Stage 1 (`p21`, `DESIGN.md`
+§11.2: `21.7 MB`, TWDA VP share `0.178 -> 0.217`, TWDA rush takedowns `68% /
+9% own`, `humanset` agreement `56.7%`, but Q1 replays `9%` vs. Q3 `68%` and
+precons h2h vs. 3× `p18` `0.482 VP`) ships on `engine.krcg.org`. Designed to
+close the Q1 credit-assignment, mode-blindness, and live action/combat gaps
+while staying **strictly frugal on vector widths, memory traffic, and parameter
+count** (`< €100` budget, `< 2 ms` pure-Rust CPU serving).
 
-### 7.1 Uncollapsed card/vampire AST features (`crates/env/src/mech.rs`)
+Stage 2 uses a short **Phase 2A (`d22`) cross-obs distillation hop** (~30–45
+min on cloud GPU, or ~2–3h on M6) from `p21` (`obs=5`) into a clean `obs=6`
+architecture — which also cleanly retires external logit nudges — followed by
+**Phase 2B (`p22`)** RL. Legacy `obs <= 5` encodings, `vocab_mech_v5()` (`96d`),
+`context::features()`, and per-agent `net_nudges` stay intact so frozen `p18`
+and `p21` opponents play identically in `GamePool` and `.zvp` loading.
 
-Extend `MECH_DIM` (`96d -> ~112d`, 100% AST-derived) to separate strategic
-mechanics currently collapsed into single bits:
+### 7.1 Vector sizes and parameter footprint budget (`d=256, L=4, heads=4`)
 
-- **Bleed and bleed defense**: split `M_BOUNCE_REDUCE` into `M_BOUNCE`
-  (`RedirectBleed`) vs. `M_BLEED_REDUCE`; add continuous `M_BLEED_MAG` (`+1`
-  vs. `+2`/`+3`).
-- **Orthogonal combat axes** (*Disabling / Grinding / Resisting* postures):
-  split `M_STRIKE_DAMAGE`, `M_STRIKE_DEFENSE`, and `M_MANEUVER_PRESS` into
-  `M_RANGED_STRIKE`, `M_AGGRAVATED`, `M_NO_SCE_GRAPPLE`, `M_ADD_STRIKE`,
-  `M_MANEUVER`, `M_PRESS`, `M_SCE_DODGE`, and `M_PREVENT`.
-- **Politics**: add `M_VOTE_PUSH` (vote enhancers such as *Bewitching Oration*,
-  *Awe*, *Voter Captivation*, *Closed Session*, *Cryptic Rider*) and
-  `M_VOTE_POOL_BURN` (*Kine Resources Contested*, *Parity Shift*, *Conservative
-  Agitation*).
-- **Bloat vs. table pressure**: split `M_POOL_ECON` into `M_POOL_GAIN` (leech,
-  action, and vote bloat such as *Villein*, *Vessel*, *Powerbase: Montreal*,
-  *Parity Shift*) vs. `M_POOL_BURN` (*Smiling Jack*, *Constant Revolution*,
-  *Creeping Sabotage*, *Anarch Revolt*, *Fame*).
+Exact counts against `p21`'s `5,412,358`-parameter (`21.7 MB` `.zvp`, `vocab =
+4,311`, `token_types = 76`, `choice_kinds = 66`) baseline — net served Policy
+growth is **`+0.5%`** while mid/late-game attention runs **`~1.8–2.2×`
+faster**:
 
-### 7.2 Dense per-seat capabilities, peaks, and `T_SEAT` injection
+| Tensor / component | `p21` (`obs=5`) | `p22` (`obs=6`) | Footprint & speed impact |
+|---|---|---|---|
+| `TOK_F` / `OPT_F` | `64` / `24` | **`64` / `24` (unchanged)** | `0` new floats; live action/combat/minion/slot/hand features reuse disjoint unused slots per token type. |
+| `OPT_IDS` | `5` | **`6`** (`+1` `i32` `mode_id`) | Indexes compile-time `mode_mech()` (`5,699 × 108`, `~2.46 MB` VRAM); reuses `mech_proj` (`0` new params, no float copies over PyO3). |
+| `MECH_DIM` | `96` (`vocab_mech_v5`) | **`108`** (`+12` AST slots; `v5` `96d` kept separate) | `mech_proj` `+3.1K` (`27.6K`), `deck_mech` `+6.1K` (`55.3K`), `T_ACTION_CARD` `token_type` `+0.3K`. |
+| Seat context | Flat `ctx` `[5 × 74 = 370]` on `T_CONTEXT` (`94.7K` params) | Shared per-seat `seat_ctx` **`[73]`** on `T_SEAT[0..N]` (`18.7K` params) | **Saves `76.0K` params** vs. `p21`; drops duplicates of `T_SEAT.tok_f`, `sum_disc[29]`, and ash-redundant profile counts. |
+| Ash heaps (`T_ASH`) | `~80–120` tokens in self-attention | Packed **`ash_ids: [B, A, 3]`** (`[rel_seat, vocab_id, copies]`, **no `ash_f`**) + `obs_mech` `[108]` (`+27.6K` params) on `T_SEAT[0..N]` | **22.7× smaller** ash transfer (`12 B` vs. `272 B`/entry), cuts late-game `T` by **~35–50%** (`256 -> 96–128` buckets; **~1.8–2.2× faster attention**), stops ash dilution of value pooling. |
+| `OptAttn` query | `opt` only (blind to `ctx`) | `opt + Linear(ctx)` (`+65.5K` params) | Gives pointer-less options (`Pass`, `HandStrike`, `DrawCrypt`, `UsePress`, `UsePrevent`) window-conditioned cross-attention. |
+| **Served Policy (`.zvp`)** | **`5.41M` params (`21.7 MB`)** | **`5.44M` params (`21.8 MB`, `+26.6K` = `+0.5%`)** | Faster mid/late-game forward pass than `p21`; zero extra runtime deps. |
+| **Training-only Policy aux** | `0` (`board_aux` dropped) | **`~16.3K` params (`0.3%`)** on `T_SEAT[0..N]` | Stripped on `.zvp` export (`opp_deck_mech` `40d`: `10.3K`, `seat_return` `12d` + `draw`: `3.6K`, `opp_hand_belief` `8d`: `2.1K`, `next_oust` `1d`: `0.3K`). |
+| **Training-only Critic** | `d=256, L=4`, scalar `2d->d->1` (`131.6K`) | `d=256, L=4`, no `T_ASH` in attn, shared `deck_mech` on `T_SEAT[0..N]` (`0` extra), distributional `d->d->12` + `draw` (`69K`, **`-62K` net**) | Faster and slightly smaller than `p21`'s Critic; stripped on export. |
 
-Keep `context::names()` existing columns intact (including legacy `VOTE_LEDGER`
-slots for `p21` warm-start compatibility) and append dense per-seat signals
-with **no new lock/unlock splits** (minions unlock every turn; `unlocked` stays
-solely for immediate defensive readiness on other seats; starting crypt size
-`F_CRYPT` on `T_SEAT` already flags 24+ Tupdog crypts; crypt-transfer patterns
-are omitted):
+### 7.2 Uncollapsed card/vampire AST and per-mode option mechanics (`crates/env/src/mech.rs`)
 
-- **Discipline ceiling (`context.rs`)**: append `max_disc_level[29]` (`0.0`
-  none, `0.5` inferior only, `1.0` superior) beside summed levels so `2× [aus]`
-  no longer aliases `1× [AUS]`.
-- **Live board capabilities (`context.rs`)**: `live_ready_bleed` (via
-  `GameState::current_bleed`), `ready_vampires` vs. `ready_allies`,
-  `live_perm_intercept`, and live title classes (`prince_justicar`, `baron`,
-  `inner_circle`, `sabbat_titled` — capturing *Second Tradition* vs. *Organized
-  Resistance* / *Bait and Switch* and gained titles).
-- **Observed ceilings, split defenses, and hand churn (`profile.rs`)**:
-  - Action ceilings: `max_action_stealth`, `max_block_intercept`,
-    `max_bleed_declared` (measured pre-bounce/reduce), and
-    `mean_bleed_declared`.
-  - Split defense, vote, and recency counts: `bounces_shown`,
-    `bleed_reduces_shown`, `wakes_shown`, `cancels_shown`, `sce_shown`,
-    `prevent_shown`, `grapple_shown`, `vote_push_shown`, `vote_pool_burned`,
-    and `draws_since_combat`.
-- **`T_SEAT[0..N]` injection (`train/model.py`, `crates/policy`)**: project
-  each seat's `ctx` slice directly onto its `T_SEAT[k]` token via a zero-init
-  residual `seat_ctx` layer, alongside a copy-weighted `observed_mech` summary
-  pooled over that seat's public `T_ASH` and in-play `T_CARD` tokens (so
-  observed tech such as `[PRE]` vote vs. `[PRE]` bleed persists past the
-  32-choice `HISTORY` window).
+1. **Versioned `MECH_DIM` (`96d` preserved as `vocab_mech_v5()`, `obs=6` uses
+   `108d` `vocab_mech()`)**:
+   - Keep `MECH_DIM_V5 = 96` (`vocab_mech_v5()`) intact and route `obs <= 5`
+     vs. `obs >= 6` in `zvtes_py.vocab_mech(obs)`, `Trainer`/`League`, and
+     `Net::load`/`Net::forward` so frozen `p18`/`p21` opponents, the `d22`
+     teacher, and `p21.zvp` stay bit-for-bit invariant.
+   - Extend `obs=6` `MECH_DIM` to `108` (`+12`, 100% AST-derived):
+     - **Bleed and bleed defense (`+2`)**: split `M_BOUNCE_REDUCE` into
+       `M_BOUNCE` (`RedirectBleed`) vs. `M_BLEED_REDUCE`; add continuous
+       `M_BLEED_MAG` (`+1` vs. `+2`/`+3`).
+     - **Orthogonal combat axes (`+6`)** (*Disabling / Grinding / Resisting*):
+       split `M_STRIKE_DAMAGE`, `M_STRIKE_DEFENSE`, and `M_MANEUVER_PRESS` into
+       `M_MELEE_DAMAGE`, `M_RANGED_STRIKE`, `M_AGGRAVATED`, `M_NO_SCE_GRAPPLE`,
+       `M_ADD_STRIKE`, `M_MANEUVER`, `M_PRESS`, `M_SCE_DODGE`, and `M_PREVENT`.
+     - **Politics (`+2`)**: add `M_VOTE_PUSH` (*Bewitching Oration*, *Awe*,
+       *Voter Captivation*, *Closed Session*, *Cryptic Rider*) and
+       `M_VOTE_POOL_BURN` (*Kine Resources Contested*, *Parity Shift*,
+       *Conservative Agitation*).
+     - **Bloat vs. table pressure (`+1`)**: split `M_POOL_ECON` into
+       `M_POOL_GAIN` (*Villein*, *Vessel*, *Powerbase: Montreal*, *Parity
+       Shift*) vs. `M_POOL_BURN` (*Smiling Jack*, *Constant Revolution*,
+       *Creeping Sabotage*, *Anarch Revolt*, *Fame*).
+     - **Cancels vs. permanent removal (`+1`)**: split `M_CANCEL_REMOVAL` into
+       `M_CANCEL` (*Sudden Reversal*, *Wash*, *Direct Intervention*, *Delaying
+       Tactics*) vs. `M_REMOVAL` (*Banishment*, *Pentex Subversion*,
+       *BurnWeapon*, *Diablerie*).
+2. **Per-mode / per-ability `mode_mech()` on options (closes `B1`'s mode
+   blindness)**:
+   - Currently `vocab_mech()` unions every `ModeDef` and `Ability` of a card,
+     leaving `Choice::Play { mode }` and `Choice::UseAbility { ability }`
+     distinguished only by scalar `f[O_MODE]` — blinding zero-shot and
+     `id_dropout` play on dual-purpose VTES staples (*Govern the Unaligned*,
+     *Telepathic Misdirection*, *Deep Song*, *Swallowed by the Night*, *Eyes of
+     Argus*, *Form of Mist*, *Majesty*, *Blood Doll*, *Vessel*, *Dreams of the
+     Sphinx*).
+   - Build a compile-time `mode_mech()` table covering all library modes
+     (`3,665`), library abilities (`1,180`), crypt abilities (`759`),
+     `merged_def` abilities (`91`), synthetic `VampireDef`s (`3`:
+     `GREAT_BEAST`, `REPRESENTED_RUSH`, `RECRUITED_SLAVE`), plus pad `0`
+     (`5,699 × 108`, `~2.46 MB` VRAM, recomputed at load time in Rust).
+   - **Strict mode isolation**: populate `M_DISC` strictly from
+     `card.modes[cards::library_mode(index, mi)].tags` (never unioning all
+     modes, so `[dom]` vs. `[DOM]` stay distinct), and never inherit play-mode
+     windows on `CardDef.abilities`.
+   - `obs.rs` writes `mode_id` into `opt_ids[5]` (`0` = card-level
+     `vocab_mech`) on `Choice::Play`, `Choice::UseAbility`,
+     `Choice::EmployFromHand`, and `Choice::Version` (tighten pointer checks in
+     `crates/env/tests/obs.rs` from `ids[2..]` to `ids[2..5]`).
+   - In Python `Policy`, options with `mode_id > 0` compute
+     `vocab(vocab_id) + mech_proj(mode_mech[mode_id])` (with `id_dropout`
+     touching `vocab(vocab_id)` only). In Rust `Net::load`, keep `self.vocab`
+     pre-folded with `mech_proj(vocab_mech)` for fast token lookups, and for
+     options with `mode_id > 0` add the exact delta
+     `mech_proj(mode_mech[mode_id] - vocab_mech[vocab_id])` (no double-counting;
+     verified by `train/tests/test_export.py`).
 
-### 7.3 Training-only seating, archetype, and belief supervision
+### 7.3 `obs=6` `TableView` parity, `T_ASH` pooling, `T_SEAT` injection, and `OptAttn`
 
-Attach lightweight training-only heads to `T_SEAT[0..N]` (stripped cleanly on
-`.zvp` export; true PPO reward stays pure `(VPs + 5 * GW) / 5`):
+Keep `TOK_F = 64` and `OPT_F = 24` unchanged by placing `obs=6` features into
+verified collision-free slots (`F_ACTION` spans `36..51` with `N_ACTION_KINDS =
+15`, `F_CALLER` spans `57..63`, leaving `6..32`, `34..36`, and `63` free on
+`T_CONTEXT`):
 
-- **Opponent deck-profile head (`T_SEAT[1..N]`)**: predict each opponent's true
-  continuous `deck_mech` role profile from public state alone (with
-  `id_dropout=0.25` active on the aux loss for zero-shot homebrew
-  generalization while amplifying signature-vampire residuals such as *Antonio
-  d'Erlette*, *Jacob*, *The Unnamed*, and *Lutz*).
-- **Table-balance / oust-order heads (`T_SEAT[0..N]`)**: predict
-  `P(next_oust = seat k)` (masked softmax over live seats) and per-seat final
-  returns `E[return_k]`, forcing self-attention to learn clockwise seating
-  matchups and runaway-table threats with denser, lower-variance gradients than
-  scalar `V(me)` alone.
-- **Opponent-hand belief head (`T_SEAT[1..N]`)**: predict opponent hand role
-  bits (S:CE, prevent, grapple, bounce, wake, stealth) from ash-heap depletion
-  plus `draws_since_combat`.
-- **Deck-aware omniscient Critic**: provide every seat's true `deck_mech` on
-  `T_SEAT[0..N]` to the training-only `Critic` so Turn-1 seating advantage
-  sharpens early-game GAE advantages.
-- **Pre-`p22` `€0` M6 validation probe**: once `runs/p21/best.safetensors`
-  completes, run an offline `train.value` check on `p21` self-play games to
-  verify Q1/H1 Critic $R^2$ lift and Turn 2/4/8 unseen-TWDA opponent-profile
-  accuracy before spending cloud GPU budget on `p22`.
+- **Live Action / Block / Combat parity (`T_CONTEXT`, matching
+  `crates/host/src/view.rs` and `docs/hazards.md`)**:
+  - **Active action & block (`6..13`, 7 slots)**: `intercept / 5`,
+    `flag(intercept >= stealth)` (non-linear block-success indicator replacing
+    linearly redundant `stealth - intercept`), and 5-way `ActionState` one-hot
+    (`Open`, `Attempt`, `Blocked`, `Declined`, `WouldSucceed`; `AsAnnounced` /
+    `AfterResolution` / `AfterDiablerie` / `QueuedCombat` are already carried
+    by `req.window`). Populate `F_REL[0..6]` for all `directed_seats` (giving
+    `is_directed` for free via `sum > 0`). When `combat` and `referendum` are
+    `None`, point `b_ptr` to the attempting/confirmed blocker
+    (`Attempt`/`Blocked`) else the action target (`torpor_target`, `a.target`,
+    `active_card.target`, or `combat_target`). Emit at most one
+    `T_ACTION_CARD = 76` (`token_types = 77`, compile-time
+    `assert!(T_ACTION_CARD >= T_EVENT + N_CHOICE_KINDS as i32)`) carrying the
+    redacted public `active_card` (`[T_ACTION_CARD, library_id, acting_ptr,
+    target_ptr]`, `F_MODE = mode`) while an action card is in flight.
+  - **Active combat scoreboard (`13..32`, 19 slots, slot `63` spare)**:
+    symmetric per combatant side `i ∈ {0, 1}` aligned with `a_ptr`/`b_ptr`,
+    reading `c.combatant_side(i)`, `c.combat_range()`, and
+    `pub CombatCtx::strength_now` (respecting `second_swap` per
+    `docs/hazards.md`; while `combat.is_some()`, including `hunt_in_combat`,
+    `referendum` never overwrites `b_ptr`): `pending_normal[2] / 6`,
+    `pending_agg[2] / 4`, `eff_strength[2] / 6`, `maneuvers[2] / 3`,
+    `presses[2] / 3`, per-side `no_sce[2]`, `declared_evade[2]` (`-1` dodge,
+    `0` none, `+1` S:CE), `declared_strike_dmg[2] / 6`, `declared_agg[2]`, plus
+    `hand_only_grapple`.
+  - **Critic-only timeout clock (`34..36`, `encode_critic` only)**:
+    `let rem = e.time_limit.saturating_sub(st.turn);` emitting
+    `turns_left = rem as f32 / 90.0` (`34`) and `near_timeout = flag(rem <= 10)`
+    (`35`), always `0.0` in `encode` (zero collision with `F_CALLER[57..63]`).
+- **Live per-minion, influence-slot, and hand-sculpting features**:
+  - **`T_MINION` (`6..10`)**: `live_strength / 6`, `live_bleed / 5`,
+    `live_intercept / 4`, and `live_votes / 4` (fixes `F_TITLED` 1-bit aliasing
+    between 1-vote Primogens and 4-vote Inner Circles).
+  - **`T_SLOT` (`6..10`)**: `deficit = (cap - counters) / 11`,
+    `can_influence_now`, `self_unique_dup`, and `table_contested_unique`
+    (reads strictly public `in_play` and public banished slots — never
+    opponents' face-down uncontrolled slots; guards `slot.card == CREATED` and
+    opponent-owned banished slots).
+  - **`T_HAND` (`6..9`)**: `playable_by_ready`, `playable_by_uncontrolled`, and
+    `copies_in_hand / 4` (evaluated against the hand's owner in
+    `encode_critic`).
+- **Compact `T_ASH` pooling out of self-attention onto `T_SEAT[0..N]`**:
+  - `T_ASH` has zero incoming pointers yet accounts for ~80–120 tokens in late
+    5p games. Extract ash heaps into packed integer rows `ash_ids: [B, A, 3]` =
+    `[rel_seat, vocab_id, copies]` (**no `ash_f` tensor** — **22.7× smaller**
+    than `[B, A, 64]`, coarse `ASH_BUCKETS = (0, 64, 128, 256)` to keep
+    `mx.compile`'s shape cache tight).
+  - Inject per-seat copy-weighted `embed_vocab(ash)` plus copy-weighted
+    `observed_mech` (`108d` over each seat's `ash` library cards and owned
+    in-play `T_CARD`s, shared `Linear(108, d)`) directly onto `T_SEAT[0..N]`.
+- **Frugal deduplicated per-seat `SEAT_CTX` (`73d`) & `deck_mech` on
+  `T_SEAT[0..N]`**:
+  - Replace the flat `ctx` (`370d`) projection on `T_CONTEXT` with one shared
+    `seat_ctx: Linear(73, d)` (`18.7K` params, **saving `76K` params** vs.
+    `p21`) onto `T_SEAT[0..N]` (legacy `context::features()` and `PROFILE[21]`
+    kept untouched for `obs <= 5`):
+    - **Live board, lunge, and star (`16`)**: `ready_vampires`, `ready_allies`,
+      `unlocked`, `ready_blood`, `torpor`, `lunge`, `lunged`, `prey_margin`,
+      `ready_capacity`, `ready_equipment`, `live_ready_bleed`,
+      `live_perm_intercept`, `star_max_cap`, `star_max_blood`, `star_max_gear`,
+      `uncontrolled_invested`.
+    - **Live votes and title classes (`8`)**: `ready_unlocked_votes`,
+      `ready_locked_votes`, `edge_vote`, `caller_vote_margin`,
+      `prince_justicar`, `baron`, `inner_circle`, `sabbat_titled`.
+    - **Discipline ceiling (`29`)**: `max_disc_level[29]` (`0.0` none, `0.5`
+      inferior, `1.0` superior; drops redundant `sum_disc_level[29]` since
+      ready vampires on `T_MINION` already carry their individual `29d`
+      disciplines via `vocab_mech`).
+    - **Non-ash gameplay profile & peaks (`20`)**: the `14` action/outcome
+      counts from `PROFILE[21]` (omitting the `7` `plays_*` counts already in
+      `observed_mech[M_TYPES]`), plus `6` non-ash fields stored as separate
+      `#[serde(default)]` fields on `Profile` (never overflowing `Counts(u32)`
+      and updating `tests/obs.rs` for public draws): `max_action_stealth`,
+      `max_block_intercept`, `max_bleed_declared`, `mean_bleed_declared`,
+      `vote_pool_burned`, and `draws_since_combat` (the `8` `*_shown` defense/
+      vote flags are already exact AST columns of `observed_mech[108]`).
+  - Move viewer `deck_mech` (`216d`) injection from `T_CONTEXT` onto
+    **`T_SEAT[0]`**, so `Critic` shares the exact same `deck_mech` layer across
+    `T_SEAT[0..N]` (`0` extra Critic params; clean `strict=False` warm-start).
+- **Masked `T_SEAT` value pooling & `ctx → opt_q`**:
+  - Replace `glob = concat([ctx, mean(all_tokens)])` with
+    `glob = concat([ctx, mean(T_SEAT)])` masked strictly by
+    `tok_ids[..., 0] == T_SEAT` (supports 2p–6p tables; keeps ousted seats
+    since their VPs determine GW) so `T_EVENT` tokens never dilute value heads.
+  - Add `opt = opt + Linear(ctx)` before `opt_norm`/`opt_q` in `OptAttn` so
+    pointer-less options (`Pass`, `HandStrike`, `DrawCrypt`, `UsePress`,
+    `UsePrevent`) form window-conditioned queries over hand and board.
 
-### 7.4 Guardrail refinements (`B4.1` politics and `B5` determinizer)
+### 7.4 Full-game episode sidecar, distributional Critic, and `T_SEAT` supervision
+
+Attach lightweight training-only heads to `T_SEAT[0..N]` (`~16.3K` total on
+Policy, stripped cleanly on `.zvp` export; true PPO reward stays pure
+`(VPs + 5 * GW) / 5`):
+
+- **Subsampled full-game episode sidecar (fixes 64-step chain flushing)**:
+  - Because `train/ppo.py` flushes `learner.chains` every 64 pool steps,
+    `closed[learner.agent]` holds only the final ~1–15 decisions of a finished
+    game — starving Q1/Q2 supervision on `P(next_oust)` and `E[return_k]`.
+  - Keep PPO strictly on-policy on the 64-step stream, while keeping a per-game
+    reservoir of **`20–32` subsampled observations** tagged with their
+    oust-epoch across all turns (paired with a short 2–4 iter sliding queue of
+    completed non-truncated, non-panic episodes so each iter has `~3,000–6,000+`
+    unbiased Q1–Q4 samples). When an episode ends, emit exact ground-truth
+    `(next_oust_after_epoch, winner_or_draw, vps[0..N], opp_unseen_lib_40d,
+    opp_hand_8d)` to train both the distributional Critic and Policy `T_SEAT`
+    aux heads on unbiased full-game Monte-Carlo targets.
+- **Structured Distributional `(VP, GW)` Omniscient Critic**:
+  - Uses the same `obs=6` `d=256, L=4` backbone (no `T_ASH` in attention),
+    shares `deck_mech` across `T_SEAT[0..N]`, and reads Critic-only
+    `turns_left`/`near_timeout` on `T_CONTEXT[34..36]`.
+  - Replaces scalar MSE onto bimodal `(VPs + 5 * GW) / 5` with a per-seat
+    distributional head (`Linear(d, d) + GELU + Linear(d, 12)` + `draw` logit
+    `Linear(2d, 1)` from `glob`, `~69K` params — **`-62K` smaller** than
+    `p21`'s `131.6K` scalar head):
+    - **Joint table `GW` softmax** over `[GW_seat_0, ..., GW_seat_{N-1}, draw]`
+      (never masking out ousted seats, since an ousted `>= 2 VP` seat can win
+      the GW in VTES; enforces `sum P(GW_k) <= 1`).
+    - **Categorical / HL-Gauss `11`-bin VP head** (`0, 0.5, ..., 5.0`) per seat,
+      reconstructing `V_k = (E[VP_k] + gw_weight * P(GW_k)) / 5` for GAE.
+- **Training-only `T_SEAT` auxiliary heads on Policy (`~16.3K` params)**:
+  - **Opponent deck-profile head (`T_SEAT[1..N]`, `40d`, `10.3K`)**: predict
+    the `40` active tactical role columns (`M_TYPES[12]` + `28` AST mechanics)
+    of each opponent's remaining unseen library (`library + hand`, copy-
+    weighted, Huber loss, `id_dropout=0.25` strictly on this sidecar forward
+    and BC — never on PPO surrogate updates).
+  - **Table-balance / oust-order heads (`T_SEAT[0..N]`, `3.9K`)**: predict
+    `P(next_oust = seat k)` (masked softmax over live seats, loss masked to `0`
+    on snapshots with no subsequent oust) and per-seat distributional `(GW, VP)`
+    returns from public state alone.
+  - **Opponent-hand belief head (`T_SEAT[1..N]`, `8d`, `2.1K`)**: predict 8
+    opponent hand role bits (S:CE, prevent, grapple, bounce, wake, stealth,
+    intercept, bleed-mod) from ash-heap depletion + `draws_since_combat`.
+- **Pre-`p22` `€0` M6 validation probe**: add a `critic_obs` override to
+  `GamePool` (so `p21` at `obs=5` can emit `obs=6` Critic data cleanly) and run
+  `train.value` on `p21` self-play games to verify Q1/H1 distributional Critic
+  $R^2$ lift and Turn 2/4/8 unseen-TWDA opponent-profile accuracy before
+  spending cloud GPU budget.
+
+### 7.5 Distillation (`d22`), nudge retirement, credit assignment, and `NashPG` league
+
+- **Phase 2A (`d22`, ~120 iters) — cross-obs distillation & nudge retirement**:
+  - Add per-agent `net_nudges` on `GamePool` (mirroring `net_obs`) so frozen
+    `p18`/`p21` opponents keep their served `NETWORK` nudges while `d22`/`p22`
+    train and evaluate nudge-free (`Nudges::default()`); record a `nudges 0`
+    header (or `obs >= 6` default `Nudges::default()`) in `.zvp` respected by
+    `Profile::agent` / `Profile::record` and all eval binaries.
+  - Precompute the frozen teacher's `t_logp = log_softmax(p21(teacher_obs) +
+    teacher_bias)` **once per iter during rollout** (`[O]` `float16`, never
+    storing `obs=5` `teacher_obs` in `learner.chains` — saves `~3–5 GB` RAM and
+    cuts teacher GPU work `3×`), distilling `p21 + p21_nudges` into `d22`'s raw
+    un-nudged logits alongside distributional Critic warmup.
+  - Retiring external nudges ends the BC-vs-Nudges logit tug-of-war and stops
+    `temperature = 0.5` from doubling hardcoded biases on unseen/Star decks. If
+    `waste` reveals any regression on strictly-dominated errors
+    (`stuck_transfer`, `own_nightmare`), move only those to `chores`; keep
+    `draw`, `idle`, `rescue`, and `empty_bleed` 100% learned.
+- **Phase 2B (`p22`) credit assignment & optimization**:
+  - **Turn-clocked GAE $\lambda$**: emit exact integer `turn: [B] i32` from
+    `GamePool::observe()` and decay by `lam_t = λ_intra` (`0.995`) when
+    `dt == 0` else `λ_turn ** dt` (`λ_turn = 0.94`, `dt = turn[t+1] - turn[t]`),
+    preventing 12-decision combats from cutting credit by `0.54×` within one
+    turn and pushing terminal VP/GW directly into `p21`'s `9%` Q1 gap.
+  - **Normalized entropy targeting**: normalize both the PPO entropy bonus and
+    the adaptive controller metric by `log(max(opt_n, 2))` with a recalibrated
+    normalized target (`~0.30–0.40`, not raw `0.65`) so binary windows and
+    40-option `MinionPhase` windows share one balanced exploration scale.
+  - **`AdamW` with light weight decay** (`1e-4`, especially on residual
+    `vocab.weight`) to prevent card-ID residuals from overriding `mech_proj`.
+- **Winner-only open-beta BC guardrails**:
+  - Keep BC strictly **winner-only** (cleanest zero-account filter for
+    `zvtes-web`), with **masked label smoothing (`ε = 0.05–0.1`)** distributed
+    strictly over valid unmasked options `(bias > -1e8) & (ar_o < opt_n)`,
+    **cosine-tapered `bc_coef` (`0.015 -> 0.002`)**, **opponent-strength game
+    weights** keyed on `record["bots"][*]["weights"]` SHA-256 prefixes (wins
+    vs. `p21`/`p22` weighted above `p14`/`p18`), and a **per-deck sample cap**
+    keyed on `frozenset(seat["deck"].items())`. Pair with winning-human
+    `--starts`.
+- **Hybrid League + `NashPG` EMA-KL**:
+  - Seed `--opponents` with **both** `runs/served-p21.safetensors` and
+    `runs/served-p18.safetensors` (so PFSP automatically closes `p21`'s `0.482`
+    precons gap while pushing TWDA higher), and unlock rolling learner
+    snapshots in **both** `train/league.py` (`League.opponents()` includes
+    `learner_snapshots()` while `League.candidates()` stays frozen-only for
+    evals) and `train/ppo.py` (snapshot saving & init).
+  - Add `NashPG` reverse-KL to a slow EMA anchor (`pi_ema`), precomputing
+    `ema_logp` (`[O]` `float16`) **once per iter during rollout** (cuts EMA GPU
+    work `3×` and keeps `pi_ema` out of `_policy_chunk_fn`'s compiled state).
+  - Add `vs p21+habits` and/or `2v2` mirror-pair eval checks beside
+    `vs_frozen4/5` to detect 1v3 fish-farming early.
+
+### 7.6 Guardrail refinements (`B4.1` politics and `B5` determinizer)
 
 - **Vote-aware `B4.1` coalition politics (`crates/env/src/politics.rs`)**:
   consult `context::seat_votes`; when votes are contested, surface pool-bribe
   packages (`2–1` on Parity Shift `Allocate`, ally `ChooseSeat` on Camarilla's
-  Iron Fist and Lily Prelude `[MEL]`) for non-leader opponents with public
-  votes or the Edge; let `polices_table` override small positive bribes against
-  kingmaking ousts; filter mandatory `min_seats: 2` splash points on
-  `BurnAllocated` around predator and 0-vote seats while keeping full-burn
-  predator/leader options.
+  Iron Fist and Lily Prelude `[MEL]`, avoiding burn allocation onto a bribed
+  `chosen` ally on *Lily Prelude*'s `Among::Any`) for non-leader opponents with
+  public votes or the Edge; fix `polices_table` so a 2-VP leader burning prey's
+  pool on `BurnAllocated` (where `stake(caller) == 0`) or Banishing/Expelling
+  prey's minion also triggers policing, and let `polices_table` override small
+  positive bribes against kingmaking ousts; restrict mandatory `min_seats: 2`
+  splash points on `BurnAllocated` to predator or 0-vote seats while keeping
+  full-burn predator/leader options.
 - **Depletion-aware `B5` determinizer (`crates/policy/src/search.rs`)**:
   replace sampling with replacement from `ash + in_play` (which over-samples
   already-spent cards) with a discipline- and observed-card-conditioned
   posterior over the library pool that subtracts seen copies and samples
   opponent hands without replacement.
+
+### 7.7 Deferred to Stage 3 (`p23`) and post-`p22`
+
+Explicitly scoped out of `p22` to keep the Stage 2 diff crisp and measurable:
+
+- **Counterfactual `B5` Combat Reanalyze + `ΔV` leaf scoring (`search.rs`)**:
+  replace `search.rs`'s flat combat leaf heuristic (`+2.5` regardless of
+  capacity/stars/action value) with `V(s_after) - V(s_before)` from the policy
+  value head, and label top-K unchosen Rush/Block candidates via determinized
+  `legal_view` rollouts (zero schema change — validate offline on `p22` first).
+- **Option-set DeepSets pooling**: max/mean pooling across legal options so
+  `Pass` directly prices competing alternatives (ablate on M6 first; requires
+  coupling with BC `shown` masks).
+- **Archetype-stratified table dealing & per-archetype PFSP**: design after
+  inspecting `p21`/`p22` `decks.json` weakest-archetype splits.
+- **Policy `time_pressure` clock**: defer until `zvtes-web` implements optional
+  game clocks; bridge live wall-clock timers via a coarse, noisy
+  `time_pressure ∈ [0, 1]` scalar trained on 50% timed / 50% untimed (`0.0`)
+  tables.
