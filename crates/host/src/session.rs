@@ -3353,6 +3353,145 @@ mod tests {
             .contains(&Choice::ResolveRider { card: nm.0 }));
     }
 
+    /// With `PromptMode::Smart` (and no explicit `Stop` on `UnlockAbilities`),
+    /// `Recalled to the Founder` auto-resolves when the active seat controls
+    /// fewer than 3 same-clan vampires, while controlling 3+ same-clan
+    /// vampires, explicit `Stop`, or a state-mutating trigger (`Army of Rats`)
+    /// still prompts.
+    #[test]
+    fn recalled_and_state_mutating_triggers_under_smart_mode() {
+        let setup_recalled = |crowded: bool| -> (Session, CardId) {
+            let (mut s, _) = session();
+            let mut e = Engine::bare(3);
+            e.state.active = SeatId(2);
+            e.add_minion(SeatId(0), find_card("Adelino Da Silva"), 3, false);
+            e.add_minion(SeatId(0), find_card("Aline Gädeke"), 3, false);
+            if crowded {
+                e.add_minion(SeatId(0), find_card("Anita Wainwright"), 3, false);
+            }
+            e.add_minion(SeatId(1), find_card("Royce"), 1, false);
+            e.add_minion(SeatId(2), find_card("Royce"), 1, false);
+            for seat in &mut e.state.seats {
+                seat.library.put(find_library("Minion Tap"), CopyId::NONE);
+            }
+            e.state.seats[0].has_edge = true;
+            let recalled = CardId(e.state.cards.len() as u32);
+            e.state.cards.push(CardInPlay::new(
+                find_library("Recalled to the Founder"),
+                SeatId(1),
+                None,
+                0,
+            ));
+            for _ in 0..80 {
+                let Step::Decision(r) = e.run() else {
+                    panic!("expected decision");
+                };
+                if r.seat == SeatId(0) && r.window == WindowLabel::UnlockAbilities {
+                    break;
+                }
+                let pass = r
+                    .options
+                    .iter()
+                    .position(|o| *o == Choice::Pass)
+                    .unwrap_or(0);
+                e.choose(pass);
+            }
+            e.notes = Some(Vec::new());
+            s.engine = e;
+            (s, recalled)
+        };
+
+        // 2 same-clan vampires + `PromptMode::Smart`: auto-resolves.
+        let (mut s, recalled) = setup_recalled(false);
+        s.set_prompt_mode(PromptMode::Smart);
+        let next = s.advance();
+        let req = s.request().expect("unlock decision").clone();
+        let resolve = Choice::ResolveRider { card: recalled.0 };
+        let idx = req
+            .options
+            .iter()
+            .position(|o| *o == resolve)
+            .expect("Recalled to the Founder due in engine");
+        assert!(matches!(
+            next,
+            Next::Take {
+                index,
+                taken: Taken::Passed
+            } if index == idx
+        ));
+
+        // 2 same-clan vampires + `PromptMode::Smart` + explicit Stop: prompts.
+        let (mut s, recalled) = setup_recalled(false);
+        s.set_seat_settings(
+            SeatId(0),
+            PromptMode::Smart,
+            [(
+                zvtes_api::ids::Window::UnlockAbilities,
+                zvtes_api::spec::StopMode::Stop,
+            )]
+            .into_iter()
+            .collect(),
+        );
+        assert!(matches!(s.advance(), Next::Ask { .. }));
+        assert!(s
+            .request()
+            .unwrap()
+            .options
+            .contains(&Choice::ResolveRider { card: recalled.0 }));
+
+        // 3 same-clan vampires + `PromptMode::Smart`: still prompts.
+        let (mut s, recalled) = setup_recalled(true);
+        s.set_prompt_mode(PromptMode::Smart);
+        assert!(matches!(s.advance(), Next::Ask { .. }));
+        assert!(s
+            .request()
+            .unwrap()
+            .options
+            .contains(&Choice::ResolveRider { card: recalled.0 }));
+
+        // State-mutating trigger (`Army of Rats`) prompts in Smart mode.
+        let (mut s, _) = session();
+        let mut e = Engine::bare(3);
+        e.state.active = SeatId(2);
+        e.add_minion(SeatId(0), find_card("Madison"), 4, false);
+        e.add_minion(SeatId(1), find_card("Crystal Lynn"), 4, false);
+        e.add_minion(SeatId(2), find_card("Donny Kowalczyk"), 4, false);
+        for seat in &mut e.state.seats {
+            seat.library.put(find_library("Minion Tap"), CopyId::NONE);
+        }
+        e.state.seats[0].has_edge = true;
+        let rats = CardId(e.state.cards.len() as u32);
+        e.state.cards.push(CardInPlay::new(
+            find_library("Army of Rats"),
+            SeatId(0),
+            None,
+            0,
+        ));
+        for _ in 0..80 {
+            let Step::Decision(r) = e.run() else {
+                panic!("expected decision");
+            };
+            if r.seat == SeatId(0) && r.window == WindowLabel::UnlockAbilities {
+                break;
+            }
+            let pass = r
+                .options
+                .iter()
+                .position(|o| *o == Choice::Pass)
+                .unwrap_or(0);
+            e.choose(pass);
+        }
+        e.notes = Some(Vec::new());
+        s.engine = e;
+        s.set_prompt_mode(PromptMode::Smart);
+        assert!(matches!(s.advance(), Next::Ask { .. }));
+        assert!(s
+            .request()
+            .unwrap()
+            .options
+            .contains(&Choice::ResolveRider { card: rats.0 }));
+    }
+
     /// Under `PromptMode::Smart`, `The Louvre, Paris` prompts at `PhaseImpulse`
     /// closing the predator's `MasterPhase` right before the predator enters
     /// `MinionPhase`, allowing the controller to lock the predator's minion

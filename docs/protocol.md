@@ -653,9 +653,10 @@ any time by `settings`:
   abilities only when aggravated damage is incoming); `AnyImpulse` options
   outside their natural moments when nothing else pauses; and legal no-op
   abilities — while `declare_block` declines always stay prompted.
-  A decision left with `pass` alone — or a zero-effect mandatory trigger
-  (0-torpor `Dragonbound`, `Nightmares upon Nightmares` with no affected
-  minion) — auto-resolves (`auto_passed`, sent privately to this seat only).
+  A decision left with `pass` alone — or a zero-effect mandatory phase trigger
+  (such as 0-torpor `Dragonbound`, `Nightmares upon Nightmares` with no
+  affected minion, or `Recalled to the Founder` with fewer than 3 same-clan
+  vampires) — auto-resolves (`auto_passed`, sent privately to this seat only).
 - `stops` (default `{}`): map of `Window` → `StopMode` (`stop` or
   `auto_pass`). Per-window overrides take precedence over `prompt_mode`:
   - `stop`: always prompt in that window with every legal option, even

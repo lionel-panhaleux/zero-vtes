@@ -435,7 +435,7 @@ Applies to every crate and script. Code comments are limited to:
   `cards/vampires/`; every vampire quotes all its text, `AGENTS.md`);
 - (b) ruling citations on the code they justify. Official Rules Director
   rulings (`LSJ`/`ANK`/`PIB`/`RTR`, including general-principle rulings
-  applied across cards such as `ANK 20250121` on `Dragonbound` in
+  applied across cards such as `ANK 20250121` on `ZeroEffectTrigger` in
   `crates/engine/src/relevance.rs`) and `vtes-advanced-rules` § outrank
   `rules-qa`: cite the RD ruling or spec § first whenever one governs, and
   `rules-qa N.M` only for owner rulings on genuinely unsettled points;
@@ -897,10 +897,15 @@ CryptAlly}`.
   via `CombatCtx::side_takes_pre_range_aggravated` — showing hand cards once at
   `BeforeResolution` for cycling and in-play anti-aggravated abilities only when
   aggravated damage is incoming via `CombatCtx::side_takes_aggravated`).
-- `AutoResolveReason::ZeroEffectTrigger`: mandatory `Modifier::TorporPoolBurn`
-  (`Dragonbound`) in `DiscardPhase` when the seat controls 0 vampires in torpor,
-  and mandatory `Effect::LockUnlessDiscard` (`Nightmares upon Nightmares`) in
-  `UnlockAbilities` when the active seat controls no affected minion
-  (`spec §1.1.2`; `rules-qa 17.4`). `Engine::smart_filter` returns
-  `SmartDecision::AutoTake` on an `AutoResolve` trigger or when filtering leaves
-  `Choice::Pass` alone, and `SmartDecision::Ask(shown)` otherwise.
+- `AutoResolveReason::ZeroEffectTrigger`: generic clone-probe on mandatory
+  phase `Choice::ResolveRider` / `Choice::ResolvePrinted` options
+  (`UnlockAbilities`, `DiscardPhase`, `MasterPhase`, `MinionPhase`,
+  `InfluenceTransfers`) with redacted libraries and crypts (`Pile::redact`,
+  preserving pile lengths so hidden identities never leak while draws/mills
+  still mutate state), classifying a trigger as zero-effect when applying it
+  and settling interrupts produces no interrupt, ousting, burn order, flow
+  transition, note, or `GameState` change aside from clearing that pending
+  trigger (`ANK 20250121`; `spec §1.1.2`; `rules-qa 17.4`).
+  `Engine::smart_filter` returns `SmartDecision::AutoTake` on an `AutoResolve`
+  trigger or when filtering leaves `Choice::Pass` alone, and
+  `SmartDecision::Ask(shown)` otherwise.

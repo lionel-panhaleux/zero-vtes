@@ -4,7 +4,7 @@
 
 use crate::actions::ActionState;
 use crate::cards::{
-    self, AbilitySource, Effect, Hook, ModeDef, Modifier, Requirement, Target, Terms, Window,
+    self, AbilitySource, Effect, ModeDef, Modifier, Requirement, Target, Terms, Window,
 };
 use crate::combat::Step as CombatStep;
 use crate::decision::{ActionKind, Choice, DecisionRequest, WindowLabel};
@@ -192,36 +192,10 @@ impl Engine {
             return OptionRelevance::Relevant;
         };
         let st = &self.state;
-        // Keep 0-pool torpor burn legal in engine (`ANK 20250121`;
+        // Probe mandatory phase triggers for zero effect (`ANK 20250121`;
         // `spec §1.1.2`; rules-qa 17.4).
-        if req.window == WindowLabel::DiscardPhase {
-            if let Choice::ResolveRider { card } = *c {
-                let zero_torpor = !st.minions_of(req.seat).any(|m| {
-                    let v = &st.minions[m.index()];
-                    v.is_vampire() && v.in_torpor
-                });
-                if zero_torpor
-                    && st
-                        .layers
-                        .iter()
-                        .any(|l| l.source == CardId(card) && l.modifier == Modifier::TorporPoolBurn)
-                {
-                    return OptionRelevance::AutoResolve(AutoResolveReason::ZeroEffectTrigger);
-                }
-            }
-        }
-        if req.window == WindowLabel::UnlockAbilities {
-            if let Choice::ResolveRider { card } = *c {
-                let id = CardId(card);
-                let is_lock_unless = cards::lookup(st.cards[id.index()].card).is_some_and(|d| {
-                    let mut unlock = d.riders.iter().filter(|r| r.hook == Hook::UnlockPhase);
-                    unlock.clone().next().is_some()
-                        && unlock.all(|r| r.effects == [Effect::LockUnlessDiscard])
-                });
-                if is_lock_unless && st.lock_unless_discard_targets(req.seat, id).is_empty() {
-                    return OptionRelevance::AutoResolve(AutoResolveReason::ZeroEffectTrigger);
-                }
-            }
+        if self.is_zero_effect_trigger(req, index) {
+            return OptionRelevance::AutoResolve(AutoResolveReason::ZeroEffectTrigger);
         }
         if self.gains_nothing(req.seat, c) {
             return OptionRelevance::Noise(NoiseReason::NoOp);
@@ -593,6 +567,64 @@ impl Engine {
                 && self.is_new_option(req, &probe, &next, ni)
                 && Self::is_non_wake_relevant(&probe, &next, ni)
         })
+    }
+
+    fn is_zero_effect_trigger(&self, req: &DecisionRequest, index: usize) -> bool {
+        if !matches!(
+            req.window,
+            WindowLabel::UnlockAbilities
+                | WindowLabel::DiscardPhase
+                | WindowLabel::MasterPhase
+                | WindowLabel::MinionPhase
+                | WindowLabel::InfluenceTransfers
+        ) {
+            return false;
+        }
+        let choice = req.options[index];
+        if !matches!(
+            choice,
+            Choice::ResolveRider { .. } | Choice::ResolvePrinted { .. }
+        ) {
+            return false;
+        }
+        let mut probe = self.clone();
+        // Redact hidden piles preserving lengths so draws/mills still mutate
+        // state while hidden identities never leak.
+        for seat in &mut probe.state.seats {
+            seat.library.redact();
+            seat.crypt.redact();
+        }
+        let mut before = probe.state.clone();
+        match (req.window, choice) {
+            (WindowLabel::DiscardPhase, Choice::ResolveRider { card }) => {
+                before.seats[req.seat.index()]
+                    .discard_resolved
+                    .push(CardId(card));
+            }
+            (WindowLabel::MasterPhase, Choice::ResolveRider { card }) => {
+                before.seats[req.seat.index()]
+                    .master_resolved
+                    .push(CardId(card));
+            }
+            (WindowLabel::MasterPhase, Choice::ResolvePrinted { minion }) => {
+                before.seats[req.seat.index()]
+                    .master_resolved_minions
+                    .0
+                    .push(minion);
+            }
+            _ => {}
+        }
+        probe.notes = Some(Vec::new());
+        probe.noted = Some(Box::new(probe.table()));
+        let flow_before = std::mem::discriminant(&probe.flow);
+        probe.choose(index);
+        probe.settle_interrupts();
+        probe.interrupts.is_empty()
+            && probe.ousting.is_none()
+            && probe.burn_order.is_none()
+            && std::mem::discriminant(&probe.flow) == flow_before
+            && probe.notes.as_ref().is_none_or(Vec::is_empty)
+            && probe.state == before
     }
 
     fn as_played_depth(&self) -> usize {

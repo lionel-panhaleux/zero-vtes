@@ -2030,3 +2030,204 @@ fn reaction_unlock_with_cost_terms_settles_past_play_terms_in_blocks_declined() 
     }
     assert!(saw_declined);
 }
+
+/// `Recalled to the Founder` (`Effect::BurnOfCrowdedClan`) auto-resolves as
+/// `AutoResolve(ZeroEffectTrigger)` when the active seat controls fewer than 3
+/// vampires of the same clan or already ignores it, and stays `Relevant` when
+/// 3+ same-clan vampires are controlled.
+#[test]
+fn recalled_to_the_founder_zero_effect_auto_resolves_via_clone_probe() {
+    #[derive(Clone, Copy, Debug)]
+    enum Case {
+        TwoSameClan,
+        ThreeSameClan,
+        ThreeSameClanIgnored,
+    }
+    for (case, expect_auto) in [
+        (Case::TwoSameClan, true),
+        (Case::ThreeSameClan, false),
+        (Case::ThreeSameClanIgnored, true),
+    ] {
+        let mut e = Engine::bare(3);
+        e.state.active = SeatId(2);
+        e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+        e.add_minion(SeatId(0), plain("Brujah", 1), 4, false);
+        if matches!(case, Case::ThreeSameClan | Case::ThreeSameClanIgnored) {
+            e.add_minion(SeatId(0), plain("Brujah", 2), 4, false);
+        }
+        if matches!(case, Case::ThreeSameClanIgnored) {
+            e.state.seats[0].recalled_ignored = true;
+        }
+        e.add_minion(SeatId(1), plain("Brujah", 0), 4, false);
+        e.add_minion(SeatId(2), plain("Brujah", 0), 4, false);
+        for seat in &mut e.state.seats {
+            seat.library.put(find_library("Minion Tap"), CopyId::NONE);
+        }
+        let recalled = CardId(e.state.cards.len() as u32);
+        e.state.cards.push(CardInPlay::entering(
+            find_library("Recalled to the Founder"),
+            CopyId::NONE,
+            SeatId(1),
+            None,
+            0,
+        ));
+        e.state.seats[0].has_edge = true;
+
+        let mut saw_unlock = false;
+        for _ in 0..80 {
+            let Step::Decision(req) = e.run() else {
+                panic!("game ended early ({case:?})");
+            };
+            if req.seat == SeatId(0) && req.window == WindowLabel::UnlockAbilities {
+                let idx = req
+                    .options
+                    .iter()
+                    .position(|o| *o == Choice::ResolveRider { card: recalled.0 })
+                    .expect("Recalled to the Founder offered");
+                if expect_auto {
+                    assert_eq!(
+                        e.classify_option(&req, idx),
+                        OptionRelevance::AutoResolve(AutoResolveReason::ZeroEffectTrigger),
+                        "case={case:?}"
+                    );
+                    assert_eq!(e.smart_filter(&req), SmartDecision::AutoTake(idx));
+                } else {
+                    assert_eq!(
+                        e.classify_option(&req, idx),
+                        OptionRelevance::Relevant,
+                        "case={case:?}"
+                    );
+                    assert!(matches!(e.smart_filter(&req), SmartDecision::Ask(_)));
+                }
+                saw_unlock = true;
+                break;
+            }
+            let pass = req
+                .options
+                .iter()
+                .position(|o| *o == Choice::Pass)
+                .unwrap_or(0);
+            e.choose(pass);
+        }
+        assert!(saw_unlock, "case={case:?}");
+    }
+}
+
+/// Non-zero state-mutating mandatory triggers (`Army of Rats` burning prey
+/// pool; `Condemnation: Betrayed` [DAI] burning the top library card when the
+/// library is non-empty) stay `Relevant`, while an empty-library
+/// `Condemnation: Betrayed` [DAI] auto-resolves as `ZeroEffectTrigger`.
+#[test]
+fn state_mutating_mandatory_triggers_stay_relevant_while_empty_mill_auto_resolves() {
+    // Army of Rats: prey loses 1 pool directly (no interrupt).
+    {
+        let mut e = Engine::bare(3);
+        e.state.active = SeatId(2);
+        e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+        e.add_minion(SeatId(1), plain("Brujah", 0), 4, false);
+        e.add_minion(SeatId(2), plain("Brujah", 0), 4, false);
+        for seat in &mut e.state.seats {
+            seat.library.put(find_library("Minion Tap"), CopyId::NONE);
+        }
+        let rats = CardId(e.state.cards.len() as u32);
+        e.state.cards.push(CardInPlay::entering(
+            find_library("Army of Rats"),
+            CopyId::NONE,
+            SeatId(0),
+            None,
+            0,
+        ));
+        e.state.seats[0].has_edge = true;
+
+        let mut saw_unlock = false;
+        for _ in 0..80 {
+            let Step::Decision(req) = e.run() else {
+                panic!("game ended early (Army of Rats)");
+            };
+            if req.seat == SeatId(0) && req.window == WindowLabel::UnlockAbilities {
+                let idx = req
+                    .options
+                    .iter()
+                    .position(|o| *o == Choice::ResolveRider { card: rats.0 })
+                    .expect("Army of Rats offered");
+                assert_eq!(e.classify_option(&req, idx), OptionRelevance::Relevant);
+                assert!(matches!(e.smart_filter(&req), SmartDecision::Ask(_)));
+                saw_unlock = true;
+                break;
+            }
+            let pass = req
+                .options
+                .iter()
+                .position(|o| *o == Choice::Pass)
+                .unwrap_or(0);
+            e.choose(pass);
+        }
+        assert!(saw_unlock);
+    }
+
+    // Condemnation: Betrayed [DAI]: library-top burn stays Relevant when
+    // library is non-empty (redacted probe preserves length), auto-resolves
+    // when library is empty.
+    for has_library in [true, false] {
+        let mut e = Engine::bare(3);
+        e.state.active = SeatId(2);
+        let host = e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+        e.add_minion(SeatId(1), plain("Brujah", 0), 4, false);
+        e.add_minion(SeatId(2), plain("Brujah", 0), 4, false);
+        if has_library {
+            for _ in 0..10 {
+                e.state.seats[0]
+                    .library
+                    .put(find_library("Minion Tap"), CopyId::NONE);
+            }
+        }
+        e.state.seats[1]
+            .library
+            .put(find_library("Minion Tap"), CopyId::NONE);
+        e.state.seats[2]
+            .library
+            .put(find_library("Minion Tap"), CopyId::NONE);
+        let betrayed = CardId(e.state.cards.len() as u32);
+        e.state.cards.push(CardInPlay::entering(
+            find_library("Condemnation: Betrayed"),
+            CopyId::NONE,
+            SeatId(1),
+            Some(host),
+            2,
+        ));
+        e.state.seats[0].has_edge = true;
+
+        let mut saw_unlock = false;
+        for _ in 0..80 {
+            let Step::Decision(req) = e.run() else {
+                panic!("game ended early (has_library={has_library})");
+            };
+            if req.seat == SeatId(0) && req.window == WindowLabel::UnlockAbilities {
+                let idx = req
+                    .options
+                    .iter()
+                    .position(|o| *o == Choice::ResolveRider { card: betrayed.0 })
+                    .expect("Condemnation: Betrayed offered");
+                if has_library {
+                    assert_eq!(e.classify_option(&req, idx), OptionRelevance::Relevant);
+                    assert!(matches!(e.smart_filter(&req), SmartDecision::Ask(_)));
+                } else {
+                    assert_eq!(
+                        e.classify_option(&req, idx),
+                        OptionRelevance::AutoResolve(AutoResolveReason::ZeroEffectTrigger)
+                    );
+                    assert_eq!(e.smart_filter(&req), SmartDecision::AutoTake(idx));
+                }
+                saw_unlock = true;
+                break;
+            }
+            let pass = req
+                .options
+                .iter()
+                .position(|o| *o == Choice::Pass)
+                .unwrap_or(0);
+            e.choose(pass);
+        }
+        assert!(saw_unlock, "has_library={has_library}");
+    }
+}

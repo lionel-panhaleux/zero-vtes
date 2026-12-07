@@ -47,16 +47,16 @@ the protocol's. What the host (`crates/host/src/session.rs`) adds to them:
   aggravation/anti-aggravated effects, and out-of-moment `AnyImpulse` options
   while always prompting `DeclareBlock` declines and keeping legitimate wake
   and cycling opportunities in their natural window, and auto-resolving
-  zero-effect mandatory triggers (0-torpor `Dragonbound`
-  `Modifier::TorporPoolBurn`, `Nightmares upon Nightmares`
-  `Effect::LockUnlessDiscard` with no affected minion) or a decision left with
-  `Pass` alone. Once a human seat in `smart` mode (without a window `stop`)
-  explicitly passes a `Relevant` wake/unlock prompt (`Engine::is_wake_option`)
-  in `ActionBlock` or `ActionBlocksDeclined`, `Session` suppresses repeat
-  wake/unlock prompts in that window for the rest of the same action unless
-  stealth drops (`ActionBlock`), bleed increases (`ActionBlocksDeclined`), the
-  bleed target redirects, or the action continues after a block, restoring that
-  state on undo.
+  zero-effect mandatory phase triggers (detected generically via clone-probe,
+  such as 0-torpor `Dragonbound`, `Nightmares upon Nightmares` with no affected
+  minion, or `Recalled to the Founder` with fewer than 3 same-clan vampires) or
+  a decision left with `Pass` alone. Once a human seat in `smart` mode (without
+  a window `stop`) explicitly passes a `Relevant` wake/unlock prompt
+  (`Engine::is_wake_option`) in `ActionBlock` or `ActionBlocksDeclined`,
+  `Session` suppresses repeat wake/unlock prompts in that window for the rest
+  of the same action unless stealth drops (`ActionBlock`), bleed increases
+  (`ActionBlocksDeclined`), the bleed target redirects, or the action continues
+  after a block, restoring that state on undo.
   A hidden option keeps its engine index; the record keeps the options shown.
 - **All votes one way** casts the seat's vampires' votes and its
   political card's vote as each turn of the polling comes; the Edge, a
