@@ -113,19 +113,21 @@ decks_file = (
     else None
 )
 
-# The run's checkpoint (`<name>.pt` beside the weights: policy, critic,
-# optimizer), kept by the weights' hash: the only copy off the training
-# machine a next run can resume from; the server never reads it.
-checkpoint = weights.with_suffix(".pt")
-if checkpoint.exists():
-    files.put(
-        name="Run checkpoint",
-        src=str(checkpoint),
-        dest=f"{opt}/weights/{digest}.pt",
-        user="root",
-        group=name,
-        mode="644",
-    )
+# The run's checkpoint (`<name>.safetensors` or legacy `<name>.pt` beside the
+# weights: policy, critic, optimizer), kept by the weights' hash: the only
+# copy off the training machine a next run can resume from; unread by server.
+for ext in (".safetensors", ".pt"):
+    checkpoint = weights.with_suffix(ext)
+    if checkpoint.exists():
+        files.put(
+            name="Run checkpoint",
+            src=str(checkpoint),
+            dest=f"{opt}/weights/{digest}{ext}",
+            user="root",
+            group=name,
+            mode="644",
+        )
+        break
 
 # The host's orphan scan skips a restic repo declared in repos.d
 # (server-setup OPERATIONS.md "Backup layout").

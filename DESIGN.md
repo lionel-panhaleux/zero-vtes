@@ -1227,6 +1227,24 @@ starting from it; see the `training` skill)
   (± 2.0); A&B within two errors, its prey's R worse beyond them at 4 and 5
   seats and on TWDA (−3.41 / −3.56 / −3.07 against −3.53 / −3.74 / −3.22).
   Not served (owner, 2026-11-15).
+- **p21** (`runs/d21` + `runs/p21`, 2026-12-06/07, `35c68db5`, MLX `bf16` on
+  M6; `d21` 120 iters distilling `bench-v2-precons` into `d=256, L=4`,
+  `B1+B2+B4`, `--obs 5 --mech true --id-dropout 0.25 --cross-attn true
+  --combat-aux-coef 0.25 --coalition-politics true --gru false`, then `p21`
+  1,000 PPO iters to iter `1120` on `--decks precons,anniversary,sabbat,twda
+  --games 1024 --minibatch 1024 --attention-budget 8000000 --lr 1e-4
+  --opponents runs/served-p18.safetensors --bc-coef 0.01`; 0 panics, 1
+  truncation, ~73 s/iter, 24.5h): best at iter `1100` (`frozen_mean 1.921`:
+  4p `0.988 ± 0.176 VP` / `24.2% GW`, 5p `0.963 ± 0.190 VP` / `18.4% GW`).
+  TWDA h2h vs 3× `p18` (256g): **`1.137 ± 0.194 VP` (`27.7% GW`)**; 122-deck
+  TWDA VP share (`served-p21.decks.json`, 25g/deck): **`0.217`** (`74/122`
+  `>= 0.15`, vs `p18`'s `0.178`, `56/122`); `waste`: rush takedowns **68% /
+  9% own** on TWDA (**43% / 18%** precons, vs `p18`'s `17% / 29%`), discard
+  cycling **59%** on precons (from `92%`), `0%` futile blocks / empty bleeds;
+  held-out `humanset` (8 unseen wins, 1,842 dec): **`56.7%`** agreement vs
+  `p18`'s `53.1%` (`+3.6pp`), `<1%` collapse **`9.1%`** vs `11.5%`, replays
+  `9% / 45% / 68%`; precons-only h2h vs 3× `p18` (`decks --served`): `0.482
+  ± 0.135 VP`. Served as `runs/served-p21.zvp` (21.7 MB; owner, 2026-12-07).
 
 ### 11.3 Open gaps
 
