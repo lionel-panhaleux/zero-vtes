@@ -290,7 +290,7 @@ A JSON object with `seq`, `reply_to`? and a `type`:
 | `type` | Fields |
 |---|---|
 | `joined` | `protocol`, `engine` (commit), `game`, `seat` (`null` for a spectator), `spectator` (`true` for a spectator), `seats` (`name`, `kind`: `human` / `bot` / `external_agent`, `bot` profile, `connected`? for interactive seats), `settings`, `idle_timeout`, `view` |
-| `events` | `events`: one step — a decision taken and what it did until the next — or the engine's run before a decision or the end (§9); `view` after a step when `views` is `steps` |
+| `events` | `events`: one step — a decision taken and what it did until the next — or the engine's run before a decision or the end (§9); `view` after a step, or after the run before a decision the host takes, when `views` is `steps` (§8) |
 | `decision` | `decision`, `seat`, `window`, `source`?, `purpose`?, `about`?, `due`?, `options`, `undo`, `allocation`?, `votes`?, `view`; `prompt` with `text` |
 | `over` | `vp_halves` (per seat), `winner`? (the most VPs, at least 2, alone), `reason` (`{"type": …}`: `last_standing`, `time_limit`, `humans_ousted`, `abandoned` + `seat`, `engine_error`; in a record only, `server_restart`), `view` |
 | `noted` | `decision`: the seat's `feedback` recorded, at that decision (`reply_to` its `id`) |
@@ -666,8 +666,12 @@ any time by `settings`:
   - In `SettingsPatch.stops`, setting a window to `null` clears its
     override back to the default `prompt_mode` rule.
 - `views` (default `decisions`): `steps` adds the view to every `events`
-  message — a client animating each move. Larger: compression
-  (permessage-deflate) is on at the server.
+  message — a client animating each move. The engine's run before a
+  decision the host takes (a bot's, an auto pass) is then a message of its
+  own, with the table as that decision finds it: each view is the table
+  right after exactly the events of its message. With `decisions`, that run
+  is told in the message of the decision, ahead of its `decided`. Larger:
+  compression (permessage-deflate) is on at the server.
 - `text` (default `false`): English renderings beside the data — `text`
   on options, events, strikes and markers, a decision's `prompt` (a
   minion phase's: what it owes first, its `due`) — for a client that

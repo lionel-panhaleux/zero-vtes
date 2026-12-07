@@ -1772,7 +1772,8 @@ impl Game {
 
     /// Apply the pending decision's option `index`, record it, and push
     /// per-viewer redacted events to every joined interactive seat and the
-    /// public spectator stream.
+    /// public spectator stream (the run before it first, for a seat that
+    /// asks `views: steps`).
     fn take(
         &mut self,
         index: usize,
@@ -1781,6 +1782,7 @@ impl Game {
         msgs: &mut BTreeMap<Recipient, Vec<Message>>,
     ) {
         self.session.ready();
+        self.tell_run(msgs);
         let req = self.session.request().expect("a decision pending").clone();
         let decision = self.session.decision();
         let seat = req.seat.0;
@@ -1932,6 +1934,36 @@ impl Game {
             deliver(vs);
         }
         deliver(&mut self.spectator);
+    }
+
+    /// The run before a decision taken, told on its own with the table as the
+    /// decision finds it, to the seats that ask `views: steps`; the others get
+    /// it with the decision.
+    fn tell_run(&mut self, msgs: &mut BTreeMap<Recipient, Vec<Message>>) {
+        let steps =
+            |vs: &ViewerState| vs.joined && vs.settings.views == zvtes_api::spec::Views::Steps;
+        if !self.session.has_told() || !(self.viewers.values().any(steps) || steps(&self.spectator))
+        {
+            return;
+        }
+        let views = self.update_views();
+        let mut tell = |vs: &mut ViewerState| {
+            if !steps(vs) {
+                return;
+            }
+            let Some(Message::Events { events, .. }) = vs.flush() else {
+                return;
+            };
+            let r = vs.recipient();
+            let view = views.get(&r).cloned();
+            msgs.entry(r)
+                .or_default()
+                .push(Message::Events { events, view });
+        };
+        for vs in self.viewers.values_mut() {
+            tell(vs);
+        }
+        tell(&mut self.spectator);
     }
 
     fn flush_all(&mut self, msgs: &mut BTreeMap<Recipient, Vec<Message>>) {
@@ -2370,6 +2402,10 @@ mod tests {
     }
 
     fn game(seed: u64) -> Game {
+        game_viewed(seed, zvtes_api::spec::Views::Steps)
+    }
+
+    fn game_viewed(seed: u64, views: zvtes_api::spec::Views) -> Game {
         let decks = crate::catalog();
         let styles = ["aggro_bleed", "wall", "random"];
         let spec = GameSpec {
@@ -2384,7 +2420,7 @@ mod tests {
                     player: if i == seed as usize % 4 {
                         Player::Human {
                             settings: Settings {
-                                views: zvtes_api::spec::Views::Steps,
+                                views,
                                 ..Settings::default()
                             },
                         }
@@ -2744,6 +2780,71 @@ mod tests {
             })
             .flatten()
             .collect()
+    }
+
+    /// `views: steps` (docs/protocol.md §8): the run before a decision taken
+    /// is a message of its own with its view, a decision's message starts with
+    /// `decided`, and a view is the table after exactly its events. With
+    /// `decisions`, the run is told with the decision.
+    #[test]
+    fn the_run_before_a_decision_is_told_with_its_own_view() {
+        use zvtes_api::spec::Views;
+        let mut runs = 0;
+        for views in [Views::Steps, Views::Decisions] {
+            let mut g = game_viewed(1, views);
+            let mut outs = join(&mut g);
+            let mut merged = false;
+            for _ in 0..60 {
+                for o in &outs {
+                    let Message::Events { events, view } = &o.message else {
+                        continue;
+                    };
+                    let decided = events.iter().position(|e| {
+                        matches!(
+                            e.kind,
+                            EventKind::Decided { .. } | EventKind::AutoPassed { .. }
+                        )
+                    });
+                    if views == Views::Decisions {
+                        assert!(view.is_none());
+                        merged |= decided.is_some_and(|at| at > 0);
+                        continue;
+                    }
+                    assert!(
+                        decided.is_none_or(|at| at == 0),
+                        "events told before a decision: {events:?}"
+                    );
+                    let Some(view) = view else { continue };
+                    runs += usize::from(decided.is_none());
+                    let mut pools = BTreeMap::new();
+                    for e in events {
+                        if let EventKind::Pool { seat, pool, .. } = e.kind {
+                            pools.insert(seat, pool);
+                        }
+                    }
+                    for (seat, pool) in pools {
+                        assert_eq!(
+                            view.seats[seat as usize].pool, pool,
+                            "a view past its events"
+                        );
+                    }
+                    if let Some(phase) = events.iter().rev().find_map(|e| match e.kind {
+                        EventKind::Phase { phase } => Some(phase),
+                        _ => None,
+                    }) {
+                        assert_eq!(view.phase, phase, "a view past its events");
+                    }
+                }
+                if g.is_over() {
+                    break;
+                }
+                outs = answer(&mut g, 0);
+            }
+            if views == Views::Decisions {
+                assert!(merged, "no run told with its decision");
+            }
+        }
+        assert!(runs > 0, "no run told on its own");
     }
 
     /// Hukros's stash (docs/protocol.md §9 `card_moves`, §6 `stored`): the
