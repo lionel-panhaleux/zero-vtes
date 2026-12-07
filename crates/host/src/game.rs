@@ -928,7 +928,7 @@ impl Game {
             )?;
             self.take(i, Taken::Order, By::Order, msgs);
         }
-        self.advance(msgs);
+        self.advance(msgs, &mut |_| {});
         Ok(())
     }
 
@@ -1041,20 +1041,53 @@ impl Game {
     /// affected recipient (joined interactive seats and the public spectator
     /// stream). A panic ends the game `engine_error`, delivered unrendered.
     pub fn handle_all(&mut self, seat: Seat, input: In) -> Delivery {
+        let mut all = Delivery::new();
+        self.handle_streaming(seat, input, |delivery| {
+            for (recipient, outs) in delivery {
+                all.entry(recipient).or_default().extend(outs);
+            }
+        });
+        all
+    }
+
+    /// Handle one seat's command, streaming each step's outgoing messages to
+    /// `on_delivery` as soon as it completes (before subsequent bot steps run).
+    /// A panic ends the game `engine_error`, delivered unrendered.
+    pub fn handle_streaming<F>(&mut self, seat: Seat, input: In, mut on_delivery: F)
+    where
+        F: FnMut(Delivery),
+    {
         let id = input.id;
-        match catch_unwind(AssertUnwindSafe(|| self.serve(seat, input))) {
-            Ok(delivery) => delivery,
-            Err(panic) => {
-                let mut msgs = BTreeMap::new();
-                if self.over.is_none() {
-                    self.fail(panic_text(&panic), &mut msgs);
-                } else {
-                    msgs.insert(
-                        Recipient::Seat(seat),
-                        vec![Message::Over(self.over_for(Recipient::Seat(seat)))],
-                    );
+        let was_over = self.over.is_some();
+        let result = catch_unwind(AssertUnwindSafe(|| {
+            self.serve(seat, input, &mut on_delivery)
+        }));
+        if let Err(panic) = result {
+            let mut msgs = BTreeMap::new();
+            if self.over.is_none() {
+                self.fail(panic_text(&panic), &mut msgs);
+            } else if !was_over {
+                for (&s, vs) in &self.viewers {
+                    if vs.joined {
+                        msgs.entry(Recipient::Seat(s))
+                            .or_default()
+                            .push(Message::Over(self.over_for(Recipient::Seat(s))));
+                    }
                 }
-                self.emit_all(id, msgs, false)
+                if self.spectator.joined {
+                    msgs.entry(Recipient::Spectator)
+                        .or_default()
+                        .push(Message::Over(self.over_for(Recipient::Spectator)));
+                }
+            } else {
+                msgs.insert(
+                    Recipient::Seat(seat),
+                    vec![Message::Over(self.over_for(Recipient::Seat(seat)))],
+                );
+            }
+            let delivery = self.emit_all(id, msgs, false);
+            if !delivery.is_empty() {
+                on_delivery(delivery);
             }
         }
     }
@@ -1182,7 +1215,7 @@ impl Game {
             .collect()
     }
 
-    fn serve(&mut self, seat: Seat, input: In) -> Delivery {
+    fn serve(&mut self, seat: Seat, input: In, on_delivery: &mut dyn FnMut(Delivery)) {
         if let Command::Join {
             after: Some(after), ..
         } = input.command
@@ -1203,7 +1236,8 @@ impl Game {
                             Delivery::new()
                         };
                         d.insert(Recipient::Seat(seat), rest);
-                        return d;
+                        on_delivery(d);
+                        return;
                     }
                 }
             }
@@ -1216,7 +1250,9 @@ impl Game {
             );
         } else {
             let cmd = input.command.clone();
-            match catch_unwind(AssertUnwindSafe(|| self.command(seat, cmd, &mut msgs))) {
+            match catch_unwind(AssertUnwindSafe(|| {
+                self.command(seat, cmd, &mut msgs, on_delivery)
+            })) {
                 Ok(()) => {}
                 Err(panic) => {
                     msgs.clear();
@@ -1224,7 +1260,23 @@ impl Game {
                 }
             }
         }
-        self.emit_all(input.id, msgs, true)
+        self.flush_delivery(input.id, &mut msgs, on_delivery);
+    }
+
+    fn flush_delivery(
+        &mut self,
+        id: Option<u64>,
+        msgs: &mut BTreeMap<Recipient, Vec<Message>>,
+        on_delivery: &mut dyn FnMut(Delivery),
+    ) {
+        if msgs.is_empty() {
+            return;
+        }
+        let taken = std::mem::take(msgs);
+        let delivery = self.emit_all(id, taken, true);
+        if !delivery.is_empty() {
+            on_delivery(delivery);
+        }
     }
 
     /// Number, render, and buffer messages for every recipient; record
@@ -1280,7 +1332,13 @@ impl Game {
         }
     }
 
-    fn command(&mut self, seat: Seat, c: Command, msgs: &mut BTreeMap<Recipient, Vec<Message>>) {
+    fn command(
+        &mut self,
+        seat: Seat,
+        c: Command,
+        msgs: &mut BTreeMap<Recipient, Vec<Message>>,
+        on_delivery: &mut dyn FnMut(Delivery),
+    ) {
         let push = |msgs: &mut BTreeMap<Recipient, Vec<Message>>, m: Message| {
             msgs.entry(Recipient::Seat(seat)).or_default().push(m);
         };
@@ -1288,7 +1346,7 @@ impl Game {
             if let Some(vs) = self.viewers.get_mut(&seat) {
                 vs.resumed = false;
             }
-            self.join(seat, msgs);
+            self.join(seat, msgs, on_delivery);
             return;
         }
         if let Command::Feedback { text } = c {
@@ -1325,7 +1383,7 @@ impl Game {
                 settings: updated,
             });
             if self.pending.as_ref().is_some_and(|d| d.seat == seat) {
-                self.advance(msgs);
+                self.advance(msgs, on_delivery);
             }
             return;
         }
@@ -1371,7 +1429,8 @@ impl Game {
                 let taken = self.session.human();
                 let by = self.by_of(seat);
                 self.take(index, taken, by, msgs);
-                self.advance(msgs);
+                self.flush_delivery(None, msgs, on_delivery);
+                self.advance(msgs, on_delivery);
             }
             Command::Allocate { decision, amounts } => {
                 match self.session.allocate(sid, decision, &amounts) {
@@ -1384,7 +1443,8 @@ impl Game {
                             };
                             self.take(i, taken, By::Order, msgs);
                         }
-                        self.advance(msgs);
+                        self.flush_delivery(None, msgs, on_delivery);
+                        self.advance(msgs, on_delivery);
                     }
                     Err(e) => push(msgs, Message::Error(refused(e, 0))),
                 }
@@ -1394,7 +1454,8 @@ impl Game {
                     Ok(i) => {
                         let taken = self.session.human();
                         self.take(i, taken, By::Order, msgs);
-                        self.advance(msgs);
+                        self.flush_delivery(None, msgs, on_delivery);
+                        self.advance(msgs, on_delivery);
                     }
                     Err(e) => push(msgs, Message::Error(refused(e, 0))),
                 }
@@ -1453,7 +1514,8 @@ impl Game {
                                     view: None,
                                 });
                         }
-                        self.advance(msgs);
+                        self.flush_delivery(None, msgs, on_delivery);
+                        self.advance(msgs, on_delivery);
                     }
                     Err(e) => push(msgs, Message::Error(refused(e, 0))),
                 }
@@ -1492,7 +1554,12 @@ impl Game {
         Message::Noted { decision }
     }
 
-    fn join(&mut self, seat: Seat, msgs: &mut BTreeMap<Recipient, Vec<Message>>) {
+    fn join(
+        &mut self,
+        seat: Seat,
+        msgs: &mut BTreeMap<Recipient, Vec<Message>>,
+        on_delivery: &mut dyn FnMut(Delivery),
+    ) {
         let first_start = !self.started;
         let first_join = !self.viewers[&seat].joined;
         let was_connected = self.viewers[&seat].connected;
@@ -1552,7 +1619,8 @@ impl Game {
                 .push(Message::Over(over));
         } else if first_start {
             self.started = true;
-            self.advance(msgs);
+            self.flush_delivery(None, msgs, on_delivery);
+            self.advance(msgs, on_delivery);
         } else if let Some(d) = &self.pending {
             if d.seat == seat {
                 // Rebuild the pending decision with this seat's current
@@ -1652,8 +1720,13 @@ impl Game {
         !self.interactive.iter().any(|&s| !seats[s as usize].ousted)
     }
 
-    /// Runs the game to the next interactive decision or the end.
-    fn advance(&mut self, msgs: &mut BTreeMap<Recipient, Vec<Message>>) {
+    /// Runs the game to the next interactive decision or the end, flushing each
+    /// completed step immediately.
+    fn advance(
+        &mut self,
+        msgs: &mut BTreeMap<Recipient, Vec<Message>>,
+        on_delivery: &mut dyn FnMut(Delivery),
+    ) {
         self.pending = None;
         if self.all_interactive_ousted() {
             self.end_all(EndReason::HumansOusted, None, msgs);
@@ -1712,6 +1785,7 @@ impl Game {
                         self.end_all(EndReason::HumansOusted, None, msgs);
                         return;
                     }
+                    self.flush_delivery(None, msgs, on_delivery);
                 }
                 Next::Over => {
                     self.update_views();
@@ -2009,8 +2083,13 @@ impl Game {
     ) {
         if failure.is_none() {
             let _ = catch_unwind(AssertUnwindSafe(|| self.update_views()));
+            self.flush_all(msgs);
+        } else {
+            for vs in self.viewers.values_mut() {
+                vs.backlog.clear();
+            }
+            self.spectator.backlog.clear();
         }
-        self.flush_all(msgs);
         let vp_halves: Vec<u32> = self
             .session
             .engine()
