@@ -4,7 +4,7 @@
 
 use crate::actions::ActionState;
 use crate::cards::{
-    self, AbilitySource, Effect, ModeDef, Modifier, Requirement, Target, Terms, Window,
+    self, AbilitySource, Effect, Hook, ModeDef, Modifier, Requirement, Target, Terms, Window,
 };
 use crate::combat::Step as CombatStep;
 use crate::decision::{ActionKind, Choice, DecisionRequest, WindowLabel};
@@ -25,8 +25,6 @@ pub enum OptionRelevance {
 pub enum NoiseReason {
     /// Legal no-op ability (`Engine::gains_nothing`; rules-qa 17.4).
     NoOp,
-    /// Block attempt that cannot reach stealth (`Engine::block_can_reach`; rules-qa 73.8).
-    FutileBlock,
     /// Wake or reaction unlock outside its relevant moment (rules-qa 96.4).
     OutOfMomentWake,
     /// `Window::AnyImpulse` option outside its natural moment; kept when another pauses.
@@ -212,6 +210,19 @@ impl Engine {
                 }
             }
         }
+        if req.window == WindowLabel::UnlockAbilities {
+            if let Choice::ResolveRider { card } = *c {
+                let id = CardId(card);
+                let is_lock_unless = cards::lookup(st.cards[id.index()].card).is_some_and(|d| {
+                    let mut unlock = d.riders.iter().filter(|r| r.hook == Hook::UnlockPhase);
+                    unlock.clone().next().is_some()
+                        && unlock.all(|r| r.effects == [Effect::LockUnlessDiscard])
+                });
+                if is_lock_unless && st.lock_unless_discard_targets(req.seat, id).is_empty() {
+                    return OptionRelevance::AutoResolve(AutoResolveReason::ZeroEffectTrigger);
+                }
+            }
+        }
         if self.gains_nothing(req.seat, c) {
             return OptionRelevance::Noise(NoiseReason::NoOp);
         }
@@ -228,10 +239,7 @@ impl Engine {
                 }
             }
         }
-        if let Choice::DeclareBlock { minion } = *c {
-            if !self.block_can_reach(req.seat, minion) {
-                return OptionRelevance::Noise(NoiseReason::FutileBlock);
-            }
+        if matches!(*c, Choice::DeclareBlock { .. }) {
             return OptionRelevance::Relevant;
         }
         let Some((mode, is_play, ability_source)) = mode_info else {
@@ -248,7 +256,7 @@ impl Engine {
             ) {
                 self.wake_plays_after(req, index, mode)
             } else {
-                self.wake_in_action(req, index, mode)
+                (is_play && self.wake_moment(req)) || self.wake_in_action(req, index, mode)
             };
             return if keep {
                 OptionRelevance::Relevant
@@ -258,7 +266,7 @@ impl Engine {
         }
         if mode.windows.contains(&Window::ReactionUnlock) {
             let keep = if req.window == WindowLabel::ActionBlocksDeclined {
-                self.wake_in_action(req, index, mode)
+                (is_play && self.wake_moment(req)) || self.wake_in_action(req, index, mode)
             } else {
                 self.wake_moment(req)
             };
@@ -466,7 +474,7 @@ impl Engine {
     }
 
     /// True when a wake or reaction unlock in `ActionBlock` or
-    /// `ActionBlocksDeclined` enables a reachable block or newly relevant
+    /// `ActionBlocksDeclined` enables a block or newly relevant
     /// non-wake option for the waking seat.
     fn wake_in_action(&self, req: &DecisionRequest, index: usize, mode: &ModeDef) -> bool {
         if !self.wake_action_eligible(req, true) {

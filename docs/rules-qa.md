@@ -108,7 +108,7 @@ Conventions:
 
 **73.5** `"Burn n blood"` on a card's host burns blood on a vampire and life on an ally (last life burns the ally; `Effect::HostBurnBlood`); as an ability cost, blood costs stay unpayable by allies (`spec §5.5.1`; owner, 2026-10-14).
 
-**73.8** Every legal block attempt is offered by the engine, including attempts that cannot reach stealth (`17.4`); `Engine::classify_option` (`Engine::block_can_reach`) classifies unreachable `DeclareBlock` attempts as `NoiseReason::FutileBlock` for `prompt_mode: "smart"` and `zvtes_policy::reachable_blocks` (owner, 2026-10-14).
+**73.8** Every legal block attempt is offered by the engine, including attempts that cannot reach stealth (`17.4`), and stays `Relevant` in `prompt_mode: "smart"` so players explicitly decline to block on directed actions and undirected prey/predator actions; `Engine::block_can_reach` masks unreachable `DeclareBlock` attempts for bots (`zvtes_policy::reachable_blocks`) and pre-`73.8` replay (owner, 2026-10-14; smart-pass updated 2026-12-07).
 
 **76.24** `Camarilla Vitae Slave`: chosen Discipline stays superior until controller's next master phase, as printed (`spec §2.5.3`), overriding `LSJ 19970224`'s `"unlock phase"` slip (owner, 2026-10-16).
 

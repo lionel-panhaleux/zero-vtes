@@ -252,9 +252,10 @@ Discipline.
 
 ## 9. Stealth, intercept, blocks
 
-- Engine offers all legal block attempts, including futile ones (73.8);
-  `Engine::classify_option` (`NoiseReason::FutileBlock`) filters unreachable
-  `DeclareBlock` attempts under `prompt_mode: "smart"` and in bots.
+- Engine offers all legal block attempts, including futile ones (73.8), and
+  `prompt_mode: "smart"` always prompts explicit block declines; bots mask
+  unreachable attempts via `Engine::block_can_reach`
+  (`zvtes_policy::reachable_blocks`).
 - Change of blocker (48.3, 82.1): while an ongoing attempt is not succeeding
   (short of stealth, barred, or facing a resignable toll), the defender may
   switch to another minion or decline all further blocks in one move (passing
@@ -446,7 +447,7 @@ unchanged failed block retry), `48.7` (zero-effect self-unlock pruning), `49.6`
 (`Enkil Cog` non-own-turn/legal-action pruning), `53.5`/`55.6` (bot auto-take
 options), `57.7` (one-way `Heidelberg Castle`), `59.10` (`Lodin`
 aggravated-first), `68.1` (`New Blood` circle-of-one scope), `68.11` (`Monocle
-of Clarity`), `73.8` (engine offers futile blocks, host filters), `81.1`
+of Clarity`), `73.8` (engine offers futile blocks, bots mask), `81.1`
 (diablerie Discipline search first), `118.4` (`Life Boon` mid-effect limit),
 `122.215` (`Spiritual Guidance`/`Reality Mirror` ash-heap playability gate).
 

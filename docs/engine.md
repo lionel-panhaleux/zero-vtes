@@ -353,8 +353,7 @@ export_defs -- --check` plus `tests/export.rs` validating every `LIBRARY` and
 - Conditions are read live, never snapshotted (`principles.md`): no
   test can see a snapshot that nothing changes yet.
 - Third-party intercept and stealth strips must be counted by
-  `block_can_reach` (§6.6), or `Engine::classify_option` (§6.24) hides a live
-  attempt (the engine offers it) and the network bots never make it, in
+  `block_can_reach` (§6.6), or the network bots never make a live attempt, in
   training and on the server alike (`zvtes_policy::reachable_blocks`): no
   game would show the loss. It also stands for the pruning of the
   engines before rules-qa 73.8 when a record of theirs is read
@@ -616,9 +615,10 @@ not here; grep those directories to find card tenants of a primitive.
   wideners (`can_attempt_block_anyone`) and live bars (`blocker_barred`, checked
   both at offer time and against an ongoing attempt after action effects).
 - Engine offers every legal block attempt including futile ones (rules-qa 73.8);
+  `DeclareBlock` stays `Relevant` under `prompt_mode: "smart"`, while
   `Engine::block_can_reach` computes reachability (counting third-party
-  intercept and stealth strips) for `Engine::classify_option` (§6.24),
-  `zvtes_policy::reachable_blocks`, and pre-`73.8` replay.
+  intercept and stealth strips) for `zvtes_policy::reachable_blocks` and
+  pre-`73.8` replay.
 - Passing on a short attempt declines further blocks once the rest of the table
   passes without helping it reach stealth (rules-qa 48.3, 82.1); failed
   attempts are not re-offered unchanged (rules-qa 48.6).
@@ -855,30 +855,33 @@ CryptAlly}`.
 - The engine still offers every legal move (`rules-qa 17.4`), and classifies
   each option in a `DecisionRequest` into `Relevant`, `Noise(NoiseReason)`, or
   `AutoResolve(AutoResolveReason)` so `crates/host` (`prompt_mode: "smart"`)
-  and `crates/policy` (`reachable_blocks`) share one source of truth (optional
-  bot chores stay separate in `crates/policy/src/chores.rs` so humans can still
-  forget them).
+  filters out-of-moment noise while keeping every legal `DeclareBlock`
+  `Relevant` (bot reachability masking stays on `Engine::block_can_reach` via
+  `zvtes_policy::reachable_blocks`, and optional bot chores stay separate in
+  `crates/policy/src/chores.rs` so humans can still forget them).
 - `NoiseReason` variants: `NoOp` (`Engine::gains_nothing` and 0-bleed ability
-  reductions), `FutileBlock` (`DeclareBlock` failing `block_can_reach`,
-  `rules-qa 73.8`), `OutOfMomentWake` (card and ability wakes outside
-  `wake_in_action` / `wake_cancels` / `wake_plays_in_referendum` /
-  `wake_plays_after` — each probing `after_wake` with an empty library so
-  replacement draws never leak hidden cards and verifying a reachable block or
-  newly `Relevant` non-wake option, including `ActionWouldBeSuccessful`
-  reactions such as `Strix` from `ActionBlocksDeclined` — `ReactionUnlock`
-  outside `wake_moment` in `ActionBlock` or outside `wake_in_action` in
-  `ActionBlocksDeclined`, and `ReactionUnlockAttempt` outside `block_moment`
-  while keeping unreachable `ReactionUnlockAttempt` hand cards relevant for
-  cycling/unlocking), `OutOfMomentAnyTime` (`Window::AnyImpulse` abilities and
-  plays outside their natural moments — another Methuselah's `Master`
-  `PhaseImpulse` for `Effect::LockTarget` / `Effect::ToggleLockTarget`
-  targeting a ready unlocked minion of the active seat (`ANK 20210608`),
-  predator's `Discard` `PhaseImpulse` for unlimited self-locking recurring
-  resources, own `UnlockAbilities` for draw/hand-size or cycling, own
-  `MinionPhase`/`MasterPhase` for phase-scoped or unlock options, `ActionBlock`
-  for `Effect::LockTarget` / `Effect::ToggleLockTarget` locking an unwoken
-  blocker on a matching attempt (`LSJ 20010702`), and action windows for
-  `ActionUnderway` or minion-unlocking options (`wake_in_action` in
+  reductions), `OutOfMomentWake` (card and ability wakes outside
+  `wake_moment` for hand plays or `wake_in_action` / `wake_cancels` /
+  `wake_plays_in_referendum` / `wake_plays_after` — hand wakes stay `Relevant`
+  at `wake_moment` so players can wake to block or cycle on directed actions,
+  undirected prey/predator actions at their `block_moment`, short own attempts,
+  and directed bleeds in `ActionBlocksDeclined`, while `wake_in_action` probes
+  `after_wake` with an empty library to keep ability wakes and non-bleed
+  `ActionBlocksDeclined` wakes relevant whenever waking enables a `DeclareBlock`
+  or newly `Relevant` non-wake option including `ActionWouldBeSuccessful`
+  reactions such as `Strix`; `ReactionUnlock` follows `wake_moment` in
+  `ActionBlock` and `(is_play && wake_moment) || wake_in_action` in
+  `ActionBlocksDeclined`, and `ReactionUnlockAttempt` stays `Relevant` at
+  `block_moment` for cycling/unlocking), `OutOfMomentAnyTime`
+  (`Window::AnyImpulse` abilities and plays outside their natural moments —
+  another Methuselah's `Master` `PhaseImpulse` for `Effect::LockTarget` /
+  `Effect::ToggleLockTarget` targeting a ready unlocked minion of the active
+  seat (`ANK 20210608`), predator's `Discard` `PhaseImpulse` for unlimited
+  self-locking recurring resources, own `UnlockAbilities` for draw/hand-size or
+  cycling, own `MinionPhase`/`MasterPhase` for phase-scoped or unlock options,
+  `ActionBlock` for `Effect::LockTarget` / `Effect::ToggleLockTarget` locking
+  an unwoken blocker on a matching attempt (`LSJ 20010702`), and action windows
+  for `ActionUnderway` or minion-unlocking options (`wake_in_action` in
   `ActionBlocksDeclined`, `wake_moment` elsewhere) — kept whenever another
   option pauses), `UnneededDenial` (pure `AttemptingIntercept(<0)` while
   `intercept < stealth`, exempting side-effect denials such as `Command` /
@@ -895,7 +898,9 @@ CryptAlly}`.
   `BeforeResolution` for cycling and in-play anti-aggravated abilities only when
   aggravated damage is incoming via `CombatCtx::side_takes_aggravated`).
 - `AutoResolveReason::ZeroEffectTrigger`: mandatory `Modifier::TorporPoolBurn`
-  (`Dragonbound`) in `DiscardPhase` when the seat controls 0 vampires in torpor
+  (`Dragonbound`) in `DiscardPhase` when the seat controls 0 vampires in torpor,
+  and mandatory `Effect::LockUnlessDiscard` (`Nightmares upon Nightmares`) in
+  `UnlockAbilities` when the active seat controls no affected minion
   (`spec §1.1.2`; `rules-qa 17.4`). `Engine::smart_filter` returns
   `SmartDecision::AutoTake` on an `AutoResolve` trigger or when filtering leaves
   `Choice::Pass` alone, and `SmartDecision::Ask(shown)` otherwise.

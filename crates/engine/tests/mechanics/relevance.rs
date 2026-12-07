@@ -1427,145 +1427,215 @@ fn the_louvre_prompts_before_others_minion_phase_and_on_matching_block_attempt()
     assert!(saw_toggle);
 }
 
-/// On an undirected predator/prey +1 stealth action (`Hunt`), a temporary wake
-/// (`On the Qui Vive`) is `OutOfMomentWake` when the woken vampire cannot reach
-/// stealth or play a reaction, and `Relevant` once it holds intercept
-/// (`Enhanced Senses`). Likewise, spending the sole `Eyes of Argus` to wake on
-/// a +1 stealth bleed leaves 0 intercept (`OutOfMomentWake`), whereas holding a
-/// second intercept card keeps it `Relevant`.
+/// Unreachable `DeclareBlock` attempts stay `Relevant` in `PromptMode::Smart`
+/// so players explicitly decline to block on directed actions and undirected
+/// prey/predator actions (while `Engine::block_can_reach` remains false for
+/// `zvtes_policy::reachable_blocks` and pre-`73.8` replay).
 #[test]
-fn wake_in_action_block_requires_reachable_block_or_reaction() {
-    // Part 1: Undirected +1 stealth Hunt — hidden without intercept, shown
-    // once intercept reaches stealth.
-    for with_intercept in [false, true] {
+fn unreachable_declare_block_stays_relevant_in_smart_mode() {
+    for (action, stealth_bonus, check_seats) in [
+        (ActionKind::Bleed, 1, vec![SeatId(1)]),
+        (ActionKind::Hunt, 0, vec![SeatId(1), SeatId(2)]),
+    ] {
         let mut e = Engine::bare(3);
         let actor = e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+        if stealth_bonus > 0 {
+            e.state.minions[actor.index()].timed.push((
+                Lasting::Stealth(stealth_bonus),
+                Expiry::EndOfTurn,
+                SeatId(0),
+            ));
+        }
         e.add_minion(SeatId(0), plain("Brujah", 1), 4, false);
-        let v = e.add_minion(SeatId(1), plain("Brujah", 0), 4, false);
-        e.state.minions[v.index()].locked = true;
-        e.state.minions[v.index()].gained_levels.push("aus");
-        e.add_minion(SeatId(2), plain("Brujah", 0), 4, false);
-        e.state.seats[1].hand.push(find_library("On the Qui Vive"));
-        if with_intercept {
-            e.state.seats[1].hand.push(find_library("Enhanced Senses"));
-        }
-        let hunt = Choice::TakeAction {
-            minion: actor,
-            action: ActionKind::Hunt,
-            target: None,
-        };
-        let mut saw = false;
-        for _ in 0..40 {
-            let Step::Decision(req) = e.run() else {
-                panic!("game ended early");
-            };
-            if req.seat == SeatId(1) && req.window == WindowLabel::ActionBlock {
-                let wi = req
-                    .options
-                    .iter()
-                    .position(|o| {
-                        matches!(*o, Choice::Play { card, actor: Some(a), .. }
-                            if a == v && e.virtual_hand(SeatId(1))[card as usize].0 == find_library("On the Qui Vive"))
-                    })
-                    .expect("On the Qui Vive offered");
-                if with_intercept {
-                    assert_eq!(e.classify_option(&req, wi), OptionRelevance::Relevant);
-                } else {
-                    assert_eq!(
-                        e.classify_option(&req, wi),
-                        OptionRelevance::Noise(NoiseReason::OutOfMomentWake)
-                    );
-                }
-                saw = true;
-                break;
-            }
-            let pick = req
-                .options
-                .iter()
-                .position(|o| *o == hunt)
-                .or_else(|| req.options.iter().position(|o| *o == Choice::Pass))
-                .unwrap_or(0);
-            e.choose(pick);
-        }
-        assert!(saw, "with_intercept={with_intercept}");
-    }
+        let m1 = e.add_minion(SeatId(1), plain("Brujah", 0), 4, false);
+        let m2 = e.add_minion(SeatId(2), plain("Brujah", 0), 4, false);
 
-    // Part 2: Sole `Eyes of Argus` on a +1 stealth directed bleed leaves 0
-    // intercept after spending itself to wake -> `OutOfMomentWake`; a second
-    // copy keeps it `Relevant`.
-    for copies in [1usize, 2] {
-        let mut e = Engine::bare(3);
-        let actor = e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
-        e.state.minions[actor.index()].timed.push((
-            Lasting::Stealth(1),
-            Expiry::EndOfTurn,
-            SeatId(0),
-        ));
-        e.add_minion(SeatId(0), plain("Brujah", 1), 4, false);
-        let v = e.add_minion(SeatId(1), plain("Brujah", 0), 4, false);
-        e.state.minions[v.index()].locked = true;
-        e.state.minions[v.index()]
-            .gained_levels
-            .extend(["aus", "aus"]);
-        e.add_minion(SeatId(2), plain("Brujah", 0), 4, false);
-        for _ in 0..copies {
-            e.state.seats[1].hand.push(find_library("Eyes of Argus"));
-        }
-        let bleed = Choice::TakeAction {
+        let act = Choice::TakeAction {
             minion: actor,
-            action: ActionKind::Bleed,
+            action,
             target: None,
         };
-        let mut saw = false;
+        let mut seen = Vec::new();
         for _ in 0..40 {
             let Step::Decision(req) = e.run() else {
                 panic!("game ended early");
             };
-            if req.seat == SeatId(1) && req.window == WindowLabel::ActionBlock {
-                let wi = req
-                    .options
-                    .iter()
-                    .position(|o| {
-                        matches!(*o, Choice::Play { card, mode: 1, actor: Some(a), .. }
-                            if a == v && e.virtual_hand(SeatId(1))[card as usize].0 == find_library("Eyes of Argus"))
-                    })
-                    .expect("Eyes of Argus [AUS] offered");
-                if copies == 2 {
-                    assert_eq!(e.classify_option(&req, wi), OptionRelevance::Relevant);
-                } else {
-                    assert_eq!(
-                        e.classify_option(&req, wi),
-                        OptionRelevance::Noise(NoiseReason::OutOfMomentWake)
+            if req.window == WindowLabel::ActionBlock && check_seats.contains(&req.seat) {
+                let minion = if req.seat == SeatId(1) { m1 } else { m2 };
+                let block = Choice::DeclareBlock { minion };
+                if let Some(bi) = req.options.iter().position(|o| *o == block) {
+                    assert!(
+                        !e.block_can_reach(req.seat, minion),
+                        "block must be unreachable"
                     );
+                    assert_eq!(e.classify_option(&req, bi), OptionRelevance::Relevant);
+                    assert!(
+                        matches!(e.smart_filter(&req), SmartDecision::Ask(ref s) if s.contains(&bi)),
+                        "smart_filter must prompt unreachable DeclareBlock for {:?}",
+                        req.seat
+                    );
+                    if !seen.contains(&req.seat) {
+                        seen.push(req.seat);
+                    }
+                    if seen.len() == check_seats.len() {
+                        break;
+                    }
                 }
-                saw = true;
-                break;
             }
             let pick = req
                 .options
                 .iter()
-                .position(|o| *o == bleed)
+                .position(|o| *o == act)
                 .or_else(|| req.options.iter().position(|o| *o == Choice::Pass))
                 .unwrap_or(0);
             e.choose(pick);
         }
-        assert!(saw, "copies={copies}");
+        assert_eq!(seen.len(), check_seats.len(), "action={action:?}");
     }
 }
 
-/// On an unreachable (+2 stealth) bleed at the seat, a wake stays
-/// `OutOfMomentWake` in `ActionBlock` (cannot block; `Telepathic Counter` is
-/// deferred as `EarlyBleedReduction`) and becomes `Relevant` in
-/// `ActionBlocksDeclined` iff waking unlocks a bounce (`Deflection`), bleed
-/// reduction (`Telepathic Counter`), or `ActionWouldBeSuccessful` reaction
-/// (`Strix`).
+/// On directed actions and undirected prey/predator actions (even at +1 stealth
+/// with no intercept in hand), hand wakes (`On the Qui Vive`, `Eyes of Argus`)
+/// stay `Relevant` at the seat's `block_moment` so players can wake to block or
+/// cycle, while staying `OutOfMomentWake` on unrelated cross-table actions.
 #[test]
-fn wake_in_blocks_declined_requires_newly_relevant_reaction() {
-    for (extra_card, expect_declined_relevant) in [
-        (None, false),
-        (Some("Deflection"), true),
-        (Some("Telepathic Counter"), true),
-        (Some("Strix"), true),
+fn wake_in_action_block_prompts_on_directed_and_adjacent_but_hides_unrelated() {
+    // Part 1: 4-seat undirected +1 stealth Hunt — Relevant for prey (seat 1)
+    // and predator (seat 3) at their block_moment, OutOfMomentWake for
+    // cross-table seat 2.
+    let mut e = Engine::bare(4);
+    let actor = e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+    e.add_minion(SeatId(0), plain("Brujah", 1), 4, false);
+    let mut locked = [None; 4];
+    for s in 1..4usize {
+        let v = e.add_minion(SeatId(s as u8), plain("Brujah", 0), 4, false);
+        e.state.minions[v.index()].locked = true;
+        e.state.seats[s].hand.push(find_library("On the Qui Vive"));
+        locked[s] = Some(v);
+    }
+    let hunt = Choice::TakeAction {
+        minion: actor,
+        action: ActionKind::Hunt,
+        target: None,
+    };
+    let mut saw = [false; 4];
+    for _ in 0..80 {
+        let Step::Decision(req) = e.run() else {
+            panic!("game ended early");
+        };
+        if req.window == WindowLabel::ActionBlock && req.seat.index() > 0 {
+            let s = req.seat.index();
+            let v = locked[s].unwrap();
+            if let Some(wi) = req.options.iter().position(|o| {
+                matches!(*o, Choice::Play { card, actor: Some(a), .. }
+                    if a == v && e.virtual_hand(req.seat)[card as usize].0 == find_library("On the Qui Vive"))
+            }) {
+                let expected = if e.block_moment(req.seat) && (s == 1 || s == 3) {
+                    OptionRelevance::Relevant
+                } else {
+                    OptionRelevance::Noise(NoiseReason::OutOfMomentWake)
+                };
+                assert_eq!(
+                    e.classify_option(&req, wi),
+                    expected,
+                    "seat={s}, block_moment={}",
+                    e.block_moment(req.seat)
+                );
+                if expected == OptionRelevance::Relevant || s == 2 {
+                    saw[s] = true;
+                }
+            }
+        }
+        if saw[1] && saw[2] && saw[3] {
+            break;
+        }
+        let pick = req
+            .options
+            .iter()
+            .position(|o| *o == hunt)
+            .or_else(|| req.options.iter().position(|o| *o == Choice::Pass))
+            .unwrap_or(0);
+        e.choose(pick);
+    }
+    assert!(saw[1] && saw[2] && saw[3], "saw={saw:?}");
+
+    // Part 2: Sole `Eyes of Argus` on a +1 stealth directed bleed at seat 1 —
+    // Relevant for target seat 1 (wake to block/cycle), OutOfMomentWake for
+    // unrelated seat 2.
+    let mut e = Engine::bare(3);
+    let actor = e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+    e.state.minions[actor.index()]
+        .timed
+        .push((Lasting::Stealth(1), Expiry::EndOfTurn, SeatId(0)));
+    e.add_minion(SeatId(0), plain("Brujah", 1), 4, false);
+    let v1 = e.add_minion(SeatId(1), plain("Brujah", 0), 4, false);
+    e.state.minions[v1.index()].locked = true;
+    e.state.minions[v1.index()]
+        .gained_levels
+        .extend(["aus", "aus"]);
+    e.state.seats[1].hand.push(find_library("Eyes of Argus"));
+    let v2 = e.add_minion(SeatId(2), plain("Brujah", 0), 4, false);
+    e.state.minions[v2.index()].locked = true;
+    e.state.minions[v2.index()]
+        .gained_levels
+        .extend(["aus", "aus"]);
+    e.state.seats[2].hand.push(find_library("Eyes of Argus"));
+
+    let bleed = Choice::TakeAction {
+        minion: actor,
+        action: ActionKind::Bleed,
+        target: None,
+    };
+    let (mut saw_target, mut saw_other) = (false, false);
+    for _ in 0..60 {
+        let Step::Decision(req) = e.run() else {
+            panic!("game ended early");
+        };
+        if req.window == WindowLabel::ActionBlock && req.seat != SeatId(0) {
+            let v = if req.seat == SeatId(1) { v1 } else { v2 };
+            if let Some(wi) = req.options.iter().position(|o| {
+                matches!(*o, Choice::Play { card, mode: 1, actor: Some(a), .. }
+                    if a == v && e.virtual_hand(req.seat)[card as usize].0 == find_library("Eyes of Argus"))
+            }) {
+                if req.seat == SeatId(1) {
+                    assert_eq!(e.classify_option(&req, wi), OptionRelevance::Relevant);
+                    saw_target = true;
+                } else {
+                    assert_eq!(
+                        e.classify_option(&req, wi),
+                        OptionRelevance::Noise(NoiseReason::OutOfMomentWake)
+                    );
+                    saw_other = true;
+                }
+            }
+        }
+        if saw_target && saw_other {
+            break;
+        }
+        let pick = req
+            .options
+            .iter()
+            .position(|o| *o == bleed)
+            .or_else(|| req.options.iter().position(|o| *o == Choice::Pass))
+            .unwrap_or(0);
+        e.choose(pick);
+    }
+    assert!(saw_target && saw_other);
+}
+
+/// On a directed bleed at the seat, a hand wake (`On the Qui Vive`) stays
+/// `Relevant` in `ActionBlock` and `ActionBlocksDeclined` (even without a
+/// bounce/reduction in hand, so the player can cycle), while on an undirected
+/// `Hunt` it stays `OutOfMomentWake` in `ActionBlocksDeclined` without a newly
+/// unlocked reaction, and an in-play ability wake (`Gracetius`) in
+/// `ActionBlocksDeclined` still requires a newly unlocked reaction.
+#[test]
+fn wake_in_blocks_declined_prompts_hand_cycling_on_bleed_and_reactions_otherwise() {
+    for extra_card in [
+        None,
+        Some("Deflection"),
+        Some("Telepathic Counter"),
+        Some("Strix"),
     ] {
         let mut e = Engine::bare(3);
         let actor = e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
@@ -1604,20 +1674,15 @@ fn wake_in_blocks_declined_requires_newly_relevant_reaction() {
                     if req.window == WindowLabel::ActionBlock {
                         assert_eq!(
                             e.classify_option(&req, wi),
-                            OptionRelevance::Noise(NoiseReason::OutOfMomentWake),
-                            "extra={extra_card:?}: unreachable ActionBlock wake must be hidden"
+                            OptionRelevance::Relevant,
+                            "extra={extra_card:?}: directed bleed ActionBlock wake stays Relevant"
                         );
                         saw_open = true;
                     } else if req.window == WindowLabel::ActionBlocksDeclined {
-                        let expected = if expect_declined_relevant {
-                            OptionRelevance::Relevant
-                        } else {
-                            OptionRelevance::Noise(NoiseReason::OutOfMomentWake)
-                        };
                         assert_eq!(
                             e.classify_option(&req, wi),
-                            expected,
-                            "extra={extra_card:?} in ActionBlocksDeclined"
+                            OptionRelevance::Relevant,
+                            "extra={extra_card:?}: directed bleed ActionBlocksDeclined hand wake stays Relevant"
                         );
                         saw_declined = true;
                         break;
@@ -1637,14 +1702,120 @@ fn wake_in_blocks_declined_requires_newly_relevant_reaction() {
             "extra={extra_card:?}: open={saw_open}, declined={saw_declined}"
         );
     }
+
+    // Undirected Hunt: hand wake stays OutOfMomentWake in ActionBlocksDeclined
+    // without a newly unlocked reaction (already prompted in ActionBlock).
+    let mut e = Engine::bare(3);
+    let actor = e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+    e.add_minion(SeatId(0), plain("Brujah", 1), 4, false);
+    let v = e.add_minion(SeatId(1), plain("Brujah", 0), 4, false);
+    e.state.minions[v.index()].locked = true;
+    e.add_minion(SeatId(2), plain("Brujah", 0), 4, false);
+    e.state.seats[1].hand.push(find_library("On the Qui Vive"));
+    let hunt = Choice::TakeAction {
+        minion: actor,
+        action: ActionKind::Hunt,
+        target: None,
+    };
+    let mut saw_hunt_declined = false;
+    for _ in 0..60 {
+        let Step::Decision(req) = e.run() else {
+            panic!("game ended early");
+        };
+        if req.seat == SeatId(1) && req.window == WindowLabel::ActionBlocksDeclined {
+            let wi = req
+                .options
+                .iter()
+                .position(|o| {
+                    matches!(*o, Choice::Play { card, actor: Some(a), .. }
+                        if a == v && e.virtual_hand(SeatId(1))[card as usize].0 == find_library("On the Qui Vive"))
+                })
+                .expect("On the Qui Vive offered");
+            assert_eq!(
+                e.classify_option(&req, wi),
+                OptionRelevance::Noise(NoiseReason::OutOfMomentWake)
+            );
+            saw_hunt_declined = true;
+            break;
+        }
+        let pick = req
+            .options
+            .iter()
+            .position(|o| *o == hunt)
+            .or_else(|| req.options.iter().position(|o| *o == Choice::Pass))
+            .unwrap_or(0);
+        e.choose(pick);
+    }
+    assert!(saw_hunt_declined);
+
+    // In-play ability wake (`Gracetius`) in ActionBlocksDeclined on a directed
+    // bleed cannot cycle: OutOfMomentWake without a reaction, Relevant with
+    // Deflection.
+    for with_deflection in [false, true] {
+        let mut e = Engine::bare(3);
+        let actor = e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+        e.add_minion(SeatId(0), plain("Brujah", 1), 4, false);
+        let gracetius = e.add_minion(SeatId(1), find_card("Gracetius"), 6, false);
+        e.state.minions[gracetius.index()].locked = true;
+        e.state.minions[gracetius.index()].gained_levels.push("dom");
+        e.state.seats[1].has_edge = true;
+        if with_deflection {
+            e.state.seats[1].hand.push(find_library("Deflection"));
+        }
+        e.add_minion(SeatId(2), plain("Brujah", 0), 4, false);
+        let bleed = Choice::TakeAction {
+            minion: actor,
+            action: ActionKind::Bleed,
+            target: None,
+        };
+        let mut saw_declined = false;
+        for _ in 0..60 {
+            let Step::Decision(req) = e.run() else {
+                panic!("game ended early");
+            };
+            if req.seat == SeatId(1) && req.window == WindowLabel::ActionBlocksDeclined {
+                let gi = req
+                    .options
+                    .iter()
+                    .position(|o| {
+                        matches!(*o, Choice::UseAbility {
+                            source: AbilitySource::Vampire(v),
+                            ..
+                        } if v == gracetius)
+                    })
+                    .expect("Gracetius wake offered");
+                let expected = if with_deflection {
+                    OptionRelevance::Relevant
+                } else {
+                    OptionRelevance::Noise(NoiseReason::OutOfMomentWake)
+                };
+                assert_eq!(
+                    e.classify_option(&req, gi),
+                    expected,
+                    "with_deflection={with_deflection}"
+                );
+                saw_declined = true;
+                break;
+            }
+            let pick = req
+                .options
+                .iter()
+                .position(|o| *o == bleed)
+                .or_else(|| req.options.iter().position(|o| *o == Choice::Pass))
+                .unwrap_or(0);
+            e.choose(pick);
+        }
+        assert!(saw_declined, "with_deflection={with_deflection}");
+    }
 }
 
-/// During a seat's own short block attempt, waking a locked vampire is
-/// `OutOfMomentWake` when the woken vampire cannot reach stealth or help the
-/// attempt, and `Relevant` when it can reach stealth as a replacement blocker.
+/// During a seat's own block attempt, a hand wake (`Eyes of Argus [AUS]`) is
+/// `Relevant` while the attempt is short of stealth (so the player can wake to
+/// switch blockers or cycle) and `OutOfMomentWake` once intercept meets
+/// stealth.
 #[test]
-fn wake_during_own_short_attempt_requires_useful_woken_minion() {
-    for with_intercept in [false, true] {
+fn wake_during_own_attempt_prompts_only_while_short_of_stealth() {
+    for (action, expect_relevant) in [(ActionKind::Hunt, true), (ActionKind::Bleed, false)] {
         let mut e = Engine::bare(3);
         let actor = e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
         e.add_minion(SeatId(0), plain("Brujah", 1), 4, false);
@@ -1656,12 +1827,9 @@ fn wake_during_own_short_attempt_requires_useful_woken_minion() {
             .extend(["aus", "aus"]);
         e.add_minion(SeatId(2), plain("Brujah", 0), 4, false);
         e.state.seats[1].hand.push(find_library("Eyes of Argus"));
-        if with_intercept {
-            e.state.seats[1].hand.push(find_library("Enhanced Senses"));
-        }
-        let hunt = Choice::TakeAction {
+        let act = Choice::TakeAction {
             minion: actor,
-            action: ActionKind::Hunt,
+            action,
             target: None,
         };
         let block = Choice::DeclareBlock { minion: b };
@@ -1684,7 +1852,7 @@ fn wake_during_own_short_attempt_requires_useful_woken_minion() {
                             if a == z && e.virtual_hand(SeatId(1))[card as usize].0 == find_library("Eyes of Argus"))
                     })
                     .expect("Eyes of Argus [AUS] offered");
-                if with_intercept {
+                if expect_relevant {
                     assert_eq!(e.classify_option(&req, wi), OptionRelevance::Relevant);
                 } else {
                     assert_eq!(
@@ -1698,13 +1866,109 @@ fn wake_during_own_short_attempt_requires_useful_woken_minion() {
             let pick = req
                 .options
                 .iter()
-                .position(|o| *o == hunt)
+                .position(|o| *o == act)
                 .or_else(|| req.options.iter().position(|o| *o == block))
                 .or_else(|| req.options.iter().position(|o| *o == Choice::Pass))
                 .unwrap_or(0);
             e.choose(pick);
         }
-        assert!(saw_attempt, "with_intercept={with_intercept}");
+        assert!(saw_attempt, "action={action:?}");
+    }
+}
+
+/// Zero-effect `Nightmares upon Nightmares` (`Effect::LockUnlessDiscard`)
+/// auto-resolves as `AutoResolve(ZeroEffectTrigger)` when the active seat
+/// controls no affected minion (none, only vampires above the Gehenna count, or
+/// only mortal allies), and stays `Relevant` when an affected vampire or
+/// non-mortal ally is controlled.
+#[test]
+fn nightmares_upon_nightmares_zero_effect_auto_resolves_via_engine_classifier() {
+    #[derive(Clone, Copy, Debug)]
+    enum Case {
+        NoMinions,
+        BigVampireOnly,
+        MortalAllyOnly,
+        SmallVampire,
+        NonMortalAlly,
+    }
+    for (case, expect_auto) in [
+        (Case::NoMinions, true),
+        (Case::BigVampireOnly, true),
+        (Case::MortalAllyOnly, true),
+        (Case::SmallVampire, false),
+        (Case::NonMortalAlly, false),
+    ] {
+        let mut e = Engine::bare(3);
+        e.state.active = SeatId(2);
+        match case {
+            Case::NoMinions => {}
+            Case::BigVampireOnly => {
+                e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+            }
+            Case::MortalAllyOnly => {
+                e.add_ally(SeatId(0), find_library("Vagabond Mystic"));
+            }
+            Case::SmallVampire => {
+                e.add_minion(SeatId(0), find_card("Royce"), 1, false);
+            }
+            Case::NonMortalAlly => {
+                e.add_ally(SeatId(0), find_library("Ossian"));
+            }
+        }
+        e.add_minion(SeatId(1), plain("Brujah", 0), 4, false);
+        e.add_minion(SeatId(2), plain("Brujah", 0), 4, false);
+        for seat in &mut e.state.seats {
+            seat.library.put(find_library("Minion Tap"), CopyId::NONE);
+        }
+        let nm = CardId(e.state.cards.len() as u32);
+        e.state.cards.push(CardInPlay::entering(
+            find_library("Nightmares upon Nightmares"),
+            CopyId::NONE,
+            SeatId(1),
+            None,
+            0,
+        ));
+        // Give seat 0 the Edge so UnlockAbilities has >= 2 options and does
+        // not elide in the engine.
+        e.state.seats[0].has_edge = true;
+
+        let mut saw_unlock = false;
+        for _ in 0..80 {
+            let Step::Decision(req) = e.run() else {
+                panic!("game ended early ({case:?})");
+            };
+            if req.seat == SeatId(0) && req.window == WindowLabel::UnlockAbilities {
+                let idx = req
+                    .options
+                    .iter()
+                    .position(|o| *o == Choice::ResolveRider { card: nm.0 })
+                    .expect("Nightmares upon Nightmares offered");
+                if expect_auto {
+                    assert_eq!(
+                        e.classify_option(&req, idx),
+                        OptionRelevance::AutoResolve(AutoResolveReason::ZeroEffectTrigger),
+                        "case={case:?}"
+                    );
+                    assert_eq!(e.smart_filter(&req), SmartDecision::AutoTake(idx));
+                } else {
+                    assert_eq!(
+                        e.classify_option(&req, idx),
+                        OptionRelevance::Relevant,
+                        "case={case:?}"
+                    );
+                    assert!(matches!(e.smart_filter(&req), SmartDecision::Ask(_)));
+                }
+                saw_unlock = true;
+                break;
+            }
+            let pass = req
+                .options
+                .iter()
+                .position(|o| *o == Choice::Pass)
+                .unwrap_or(0);
+            e.choose(pass);
+        }
+        assert!(saw_unlock, "case={case:?}");
     }
 }
 

@@ -651,11 +651,11 @@ any time by `settings`:
   anti-aggravated options before strikes are chosen (hand cards stay offered
   once at `combat_before_resolution` for cycling, in-play anti-aggravated
   abilities only when aggravated damage is incoming); `AnyImpulse` options
-  outside their natural moments when nothing else pauses; legal no-op
-  abilities; and futile `declare_block` attempts that cannot reach stealth.
+  outside their natural moments when nothing else pauses; and legal no-op
+  abilities — while `declare_block` declines always stay prompted.
   A decision left with `pass` alone — or a zero-effect mandatory trigger
-  (0-torpor `Dragonbound`) — auto-resolves (`auto_passed`, sent privately to
-  this seat only).
+  (0-torpor `Dragonbound`, `Nightmares upon Nightmares` with no affected
+  minion) — auto-resolves (`auto_passed`, sent privately to this seat only).
 - `stops` (default `{}`): map of `Window` → `StopMode` (`stop` or
   `auto_pass`). Per-window overrides take precedence over `prompt_mode`:
   - `stop`: always prompt in that window with every legal option, even

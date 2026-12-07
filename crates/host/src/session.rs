@@ -1792,13 +1792,12 @@ mod tests {
         assert!(s.shown(&req).contains(&i), "a counter to burn: shown");
     }
 
-    /// A block attempt that cannot reach the stealth is offered (rules-qa
-    /// 73.8), hidden under `PromptMode::Smart`: a hunt (+1 stealth)
-    /// against a 0-intercept vampire whose Methuselah holds no card; shown
-    /// again once an intercept card is in hand, a library to draw from
-    /// (rules-qa 73.8).
+    /// Unreachable block attempts stay offered and prompted under
+    /// `PromptMode::Smart` (rules-qa 73.8) so players explicitly decline to
+    /// block on directed and undirected prey/predator actions (while
+    /// `Engine::block_can_reach` stays false for bot masking).
     #[test]
-    fn a_futile_block_attempt_is_hidden_with_the_opportunities_off() {
+    fn an_unreachable_block_attempt_still_prompts_under_smart_mode() {
         let (mut s, _) = session();
         let mut e = Engine::bare(3);
         let h = e.add_minion(SeatId(0), find_card("Madison"), 4, false);
@@ -1830,15 +1829,8 @@ mod tests {
         assert!(s.shown(&req).contains(&i), "shown under `PromptMode::All`");
         s.set_prompt_mode(PromptMode::Smart);
         let shown = s.shown(&req);
-        assert!(!shown.contains(&i), "hidden under `PromptMode::Smart`");
-        assert_eq!(
-            shown.iter().map(|&j| req.options[j]).collect::<Vec<_>>(),
-            [Choice::Pass]
-        );
-        let senses = find_library("Enhanced Senses");
-        s.engine.state.seats[1].hand.put(senses, CopyId::NONE);
-        s.engine.state.seats[1].library.put(senses, CopyId::NONE);
-        assert!(s.shown(&req).contains(&i), "it may reach: shown");
+        assert!(shown.contains(&i), "still shown under `PromptMode::Smart`");
+        assert!(matches!(s.advance(), Next::Ask { .. }));
     }
     /// A wake as an action card is played is shown under
     /// `PromptMode::Smart` only when the woken minion could then cancel the
@@ -2117,15 +2109,13 @@ mod tests {
         );
     }
 
-    /// A wake is shown in the seat's own block moment only when waking can
-    /// reach stealth or react (owner, 2026-10-17): On the Qui Vive for the
-    /// predator's locked vampire is hidden while the prey's attempt is under
-    /// way, hidden at the predator's block moment without intercept against a
-    /// +1 stealth hunt, and shown once it holds intercept to block.
+    /// A wake waits for the seat's own block moment: hidden while the prey's
+    /// attempt is under way, then shown at the predator's own block moment
+    /// (with or without intercept, so the player can wake to block or cycle).
     #[test]
     fn a_wake_waits_for_the_seats_own_block_moment() {
         wake_waits_for_the_block_moment("Malachi", "On the Qui Vive", 0, true, true);
-        wake_waits_for_the_block_moment("Malachi", "On the Qui Vive", 0, false, false);
+        wake_waits_for_the_block_moment("Malachi", "On the Qui Vive", 0, false, true);
     }
 
     /// A reaction's unlock waits for a wake's moment (owner, 2026-11-04:
@@ -2242,15 +2232,15 @@ mod tests {
         );
     }
 
-    /// Once blocks are declined, a wake is shown under `PromptMode::Smart`
-    /// only when waking unlocks a bleed reaction (e.g. Deflection; owner,
-    /// 2026-10-19); without one it stays hidden, and an undirected +1 stealth
-    /// hunt without intercept hides it in `Open` too.
+    /// Under `PromptMode::Smart`, a hand wake is shown in `ActionBlock` on a
+    /// directed bleed or undirected prey/predator hunt, and once blocks are
+    /// declined is shown on a directed bleed (to bounce/reduce or cycle) but
+    /// hidden on a hunt with no newly unlocked reaction.
     #[test]
     fn a_wake_after_blocks_are_declined_is_shown_on_a_bleed_at_the_seat() {
         assert_eq!(wake_shown(ActionKind::Bleed, true), (true, true));
-        assert_eq!(wake_shown(ActionKind::Bleed, false), (true, false));
-        assert_eq!(wake_shown(ActionKind::Hunt, false), (false, false));
+        assert_eq!(wake_shown(ActionKind::Bleed, false), (true, true));
+        assert_eq!(wake_shown(ActionKind::Hunt, false), (true, false));
     }
 
     /// Whether the seat's locked vampire's wake is shown in its predator's
@@ -3059,9 +3049,8 @@ mod tests {
 
     /// Under `PromptMode::Smart`, waking another vampire (`Eyes of Argus`
     /// [AUS]) during the seat's own block attempt is hidden while that
-    /// attempt already meets stealth, hidden while short if waking cannot
-    /// reach stealth or react, and shown while short when waking enables a
-    /// reachable replacement block.
+    /// attempt already meets stealth, and shown while short of stealth (with or
+    /// without extra intercept, to switch blockers or cycle).
     #[test]
     fn eyes_of_argus_wake_during_own_attempt_requires_short_stealth() {
         let aus_vamp = (0..zvtes::crypt::CRYPT.len() as u16)
@@ -3074,7 +3063,7 @@ mod tests {
             .expect("plain AUS vampire");
         for (action, with_intercept, expect_shown) in [
             (ActionKind::Bleed, true, false),
-            (ActionKind::Hunt, false, false),
+            (ActionKind::Hunt, false, true),
             (ActionKind::Hunt, true, true),
         ] {
             let (mut s, _) = session();
@@ -3256,6 +3245,112 @@ mod tests {
             .options
             .contains(&Choice::ResolveRider { card: dragon.0 }));
         assert!(!req.options.contains(&Choice::Pass));
+    }
+
+    /// With `PromptMode::Smart` (and no explicit `Stop` on `UnlockAbilities`),
+    /// `Nightmares upon Nightmares` auto-resolves when the active seat controls
+    /// no affected minion; `PromptMode::All`, explicit `Stop`, or controlling
+    /// an affected minion still prompts.
+    #[test]
+    fn nightmares_upon_nightmares_auto_resolves_only_when_zero_effect_under_smart_mode() {
+        let setup = |affected: bool| -> (Session, CardId) {
+            let (mut s, _) = session();
+            let mut e = Engine::bare(3);
+            e.state.active = SeatId(2);
+            if affected {
+                e.add_minion(SeatId(0), find_card("Royce"), 1, false);
+            } else {
+                e.add_minion(SeatId(0), find_card("Madison"), 4, false);
+            }
+            e.add_minion(SeatId(1), find_card("Crystal Lynn"), 4, false);
+            e.add_minion(SeatId(2), find_card("Donny Kowalczyk"), 4, false);
+            for seat in &mut e.state.seats {
+                seat.library.put(find_library("Minion Tap"), CopyId::NONE);
+            }
+            e.state.seats[0].has_edge = true;
+            let nm = CardId(e.state.cards.len() as u32);
+            e.state.cards.push(CardInPlay::new(
+                find_library("Nightmares upon Nightmares"),
+                SeatId(1),
+                None,
+                0,
+            ));
+            for _ in 0..80 {
+                let Step::Decision(r) = e.run() else {
+                    panic!("expected decision");
+                };
+                if r.seat == SeatId(0) && r.window == WindowLabel::UnlockAbilities {
+                    break;
+                }
+                let pass = r
+                    .options
+                    .iter()
+                    .position(|o| *o == Choice::Pass)
+                    .unwrap_or(0);
+                e.choose(pass);
+            }
+            e.notes = Some(Vec::new());
+            s.engine = e;
+            (s, nm)
+        };
+
+        // No affected minion + `PromptMode::Smart`: auto-resolves Nightmares.
+        let (mut s, nm) = setup(false);
+        s.set_prompt_mode(PromptMode::Smart);
+        let next = s.advance();
+        let req = s.request().expect("unlock decision").clone();
+        let resolve = Choice::ResolveRider { card: nm.0 };
+        let idx = req
+            .options
+            .iter()
+            .position(|o| *o == resolve)
+            .expect("Nightmares due in engine");
+        assert!(matches!(
+            next,
+            Next::Take {
+                index,
+                taken: Taken::Passed
+            } if index == idx
+        ));
+
+        // No affected minion + `PromptMode::All`: still prompts.
+        let (mut s, nm) = setup(false);
+        s.set_prompt_mode(PromptMode::All);
+        assert!(matches!(s.advance(), Next::Ask { .. }));
+        assert!(s
+            .request()
+            .unwrap()
+            .options
+            .contains(&Choice::ResolveRider { card: nm.0 }));
+
+        // No affected minion + `PromptMode::Smart` + explicit Stop: prompts.
+        let (mut s, nm) = setup(false);
+        s.set_seat_settings(
+            SeatId(0),
+            PromptMode::Smart,
+            [(
+                zvtes_api::ids::Window::UnlockAbilities,
+                zvtes_api::spec::StopMode::Stop,
+            )]
+            .into_iter()
+            .collect(),
+        );
+        assert!(matches!(s.advance(), Next::Ask { .. }));
+        assert!(s
+            .request()
+            .unwrap()
+            .options
+            .contains(&Choice::ResolveRider { card: nm.0 }));
+
+        // Affected minion + `PromptMode::Smart`: still prompts.
+        let (mut s, nm) = setup(true);
+        s.set_prompt_mode(PromptMode::Smart);
+        assert!(matches!(s.advance(), Next::Ask { .. }));
+        assert!(s
+            .request()
+            .unwrap()
+            .options
+            .contains(&Choice::ResolveRider { card: nm.0 }));
     }
 
     /// Under `PromptMode::Smart`, `The Louvre, Paris` prompts at `PhaseImpulse`

@@ -2493,6 +2493,24 @@ impl GameState {
             .map(|(i, _)| MinionId(i as u32))
     }
 
+    pub(crate) fn lock_unless_discard_targets(
+        &self,
+        seat: SeatId,
+        source: CardId,
+    ) -> Vec<MinionId> {
+        let n = self.gehenna_in_play();
+        let owner = self.cards[source.index()].owner;
+        self.minions_of(seat)
+            .filter(|&m| {
+                let v = &self.minions[m.index()];
+                let mortal = self.is_mortal(m);
+                let big =
+                    v.is_vampire() && self.capacity_by(m, owner).is_some_and(|c| c as usize > n);
+                !mortal && !big
+            })
+            .collect()
+    }
+
     pub fn ready_unlocked(&self, s: SeatId) -> Vec<MinionId> {
         self.minions_of(s)
             .filter(|m| {
