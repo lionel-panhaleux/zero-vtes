@@ -131,14 +131,13 @@ is sc.md "The integration's shape".
   WebSocket (its seed the server's, not the one it asks), has a deck
   with a card outside the pool refused and one checked by its cards'
   names (`/cards`, `/decks/check`) (with `ZVTES_ADMIN_TOKEN`, its
-  feedback read back from `/admin/feedback`, the refused card counted at
-  `/admin/unsupported`, one spec dealt twice differently and the
-  operator's seed kept), `node crates/server/tests/load.mjs <url> <n>` n
-  at once, `node crates/server/tests/rejoin.mjs <url>` a seat joining
-  again (after its last `seq`, after an older one, afresh, on a second
-  socket taking the seat from the first). `uv run --script
-  scripts/minimal_client.py <url>` plays protocol §2's Python client
-  against it.
+  feedback read back from `/admin/feedback`, one spec dealt twice
+  differently and the operator's seed kept), `node
+  crates/server/tests/load.mjs <url> <n>` n at once, `node
+  crates/server/tests/rejoin.mjs <url>` a seat joining again (after its
+  last `seq`, after an older one, afresh, on a second socket taking the
+  seat from the first). `uv run --script scripts/minimal_client.py
+  <url>` plays protocol §2's Python client against it.
 
 ## Running the fork
 

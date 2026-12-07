@@ -5,8 +5,7 @@
 // with a card outside the pool refused, a deck checked by its cards'
 // names (/cards, /decks/check), what each deck is (/catalog/decks), the
 // taught decks (/catalog/taught, when measured); with ZVTES_ADMIN_TOKEN,
-// the feedback read from /admin/feedback and the refused card counted at
-// /admin/unsupported.
+// the feedback read from /admin/feedback.
 // `node crates/server/tests/client.mjs [http://127.0.0.1:8040]`
 const base = process.argv[2] ?? 'http://127.0.0.1:8040'
 const version = await (await fetch(`${base}/version`)).json()
@@ -50,16 +49,11 @@ if (zero.status != 400) throw new Error('all-bot game accepted')
 const six = await fetch(`${base}/games`, { method: 'POST', headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ ...spec, seats: [...spec.seats, spec.seats[1], spec.seats[2]] }) })
 if (six.status != 400) throw new Error('six-seat game accepted')
-// A card outside the pool: refused, its id counted for the admin.
+// A card outside the pool: refused.
 const outside = '299999'
 const asked = await fetch(`${base}/games`, { method: 'POST', headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ ...spec, seats: spec.seats.map((s, i) => i ? s : { ...s, deck: { ...s.deck, [outside]: 1 } }) }) })
 if (asked.status != 400 || !(await asked.text()).includes(outside)) throw new Error('an unsupported card accepted')
-if (process.env.ZVTES_ADMIN_TOKEN) {
-    const demand = await (await fetch(`${base}/admin/unsupported`, { headers: { authorization: `Bearer ${process.env.ZVTES_ADMIN_TOKEN}` } })).json()
-    if (!demand.some(d => d.id == Number(outside) && d.count >= 1)) throw new Error('the refused card not counted')
-    console.log(`demand: ${outside} counted (${demand.length} ids listed)`)
-}
 // A deck checked without a game, by its cards' names.
 const names = new Map(await (await fetch(`${base}/cards`)).json())
 const check = deck => fetch(`${base}/decks/check`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(deck) })

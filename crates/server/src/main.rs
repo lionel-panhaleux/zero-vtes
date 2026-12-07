@@ -16,11 +16,10 @@
 //!   `ZVTES_RETENTION` days (730), `ZVTES_RATE` commands per
 //!   `ZVTES_RATE_WINDOW_MS` (20 per 1000 ms)
 //! - `ZVTES_ADMIN_SHA256`: the admin token's SHA-256 (hex), never the
-//!   token: `GET /admin/games`, `/admin/games/{id}/record`,
-//!   `/admin/feedback` and `/admin/unsupported` with `Authorization:
-//!   Bearer <token>`, and a `POST /games` keeping its spec's seed (a
-//!   playtest's fixed deal); absent: no admin routes, the server's seeds
-//!   always
+//!   token: `GET /admin/games`, `/admin/games/{id}/record` and
+//!   `/admin/feedback` with `Authorization: Bearer <token>`, and a
+//!   `POST /games` keeping its spec's seed (a playtest's fixed deal);
+//!   absent: no admin routes, the server's seeds always
 
 mod deal;
 mod games;
@@ -188,7 +187,6 @@ async fn main() {
         .route("/admin/games", get(admin_games))
         .route("/admin/games/{id}/record", get(admin_record))
         .route("/admin/feedback", get(admin_feedback))
-        .route("/admin/unsupported", get(admin_unsupported))
         .layer(cors(&app.config.origins))
         .with_state(app.clone());
     let listener = tokio::net::TcpListener::bind(&listen)
@@ -331,8 +329,7 @@ async fn cards() -> Json<Vec<(u32, String)>> {
 }
 
 /// A deck checked for a game of `seats` (4 when absent): playable, or the
-/// refusal `POST /games` would make. Not counted at `/admin/unsupported`:
-/// a platform checking its players' decks is no demand for a card.
+/// refusal `POST /games` would make.
 async fn check_deck(
     Query(q): Query<SeatsQuery>,
     Json(list): Json<zvtes_api::DeckList>,
@@ -454,17 +451,7 @@ async fn create(
     .await
     {
         Ok(created) => Json(created).into_response(),
-        Err(e) => {
-            // The cards players ask for (ids and counts only, no player
-            // data), for the cards line's round choice.
-            if let SpecError::Unsupported { cards, .. } = &e {
-                let ids = demanded(cards);
-                if let Err(why) = app.records.count_unsupported(&ids).await {
-                    eprintln!("unsupported: {why}");
-                }
-            }
-            refuse(StatusCode::BAD_REQUEST, e)
-        }
+        Err(e) => refuse(StatusCode::BAD_REQUEST, e),
     }
 }
 
@@ -487,20 +474,6 @@ async fn claim(
         Err(games::ClaimError::Invalid) => StatusCode::UNAUTHORIZED.into_response(),
         Err(games::ClaimError::AlreadyClaimed) => StatusCode::CONFLICT.into_response(),
     }
-}
-
-/// A refusal's card ids as counted: KRCG ids only, each once, at most a
-/// deck's worth (a client sends what it likes).
-fn demanded(cards: &[String]) -> Vec<u64> {
-    let mut ids: Vec<u64> = cards
-        .iter()
-        .filter_map(|c| c.parse().ok())
-        .filter(|id| (100_000..300_000).contains(id))
-        .collect();
-    ids.sort_unstable();
-    ids.dedup();
-    ids.truncate(200);
-    ids
 }
 
 async fn record(State(app): State<Shared>, Path(id): Path<String>, headers: HeaderMap) -> Response {
@@ -590,24 +563,6 @@ async fn admin_feedback(
     let limit = q.limit.unwrap_or(1000).clamp(1, 10_000);
     match app.records.feedback(q.since, limit).await {
         Ok(f) => Json(f).into_response(),
-        Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, e).into_response(),
-    }
-}
-
-/// The card ids refused decks named, counted, the most asked first (the
-/// admin's).
-async fn admin_unsupported(State(app): State<Shared>, headers: HeaderMap) -> Response {
-    if !admin(&app, &headers) {
-        return StatusCode::UNAUTHORIZED.into_response();
-    }
-    match app.records.unsupported().await {
-        Ok(counts) => {
-            let list: Vec<_> = counts
-                .into_iter()
-                .map(|(id, count)| json!({"id": id, "count": count}))
-                .collect();
-            Json(list).into_response()
-        }
         Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, e).into_response(),
     }
 }
