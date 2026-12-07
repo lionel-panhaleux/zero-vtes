@@ -508,10 +508,11 @@ Policy, stripped cleanly on `.zvp` export; true PPO reward stays pure
     cuts teacher GPU work `3×`), distilling `p21 + p21_nudges` into `d22`'s raw
     un-nudged logits alongside distributional Critic warmup.
   - Retiring external nudges ends the BC-vs-Nudges logit tug-of-war and stops
-    `temperature = 0.5` from doubling hardcoded biases on unseen/Star decks. If
-    `waste` reveals any regression on strictly-dominated errors
-    (`stuck_transfer`, `own_nightmare`), move only those to `chores`; keep
-    `draw`, `idle`, `rescue`, and `empty_bleed` 100% learned.
+    `temperature = 0.5` from doubling hardcoded biases on unseen/Star decks.
+    `d22-cal` `waste` confirmed `stuck_transfer` (`2.3%`), `empty_bleed`
+    (`2.4%`), `rescue` (`73.8%`), and `draw`/`idle` learn cleanly without
+    nudges; only strictly-dominated `own_nightmare` (`39%`) moved to
+    `chores::mask`, keeping the rest 100% learned.
 - **Phase 2B (`p22`) credit assignment & optimization**:
   - **Turn-clocked GAE $\lambda$**: emit exact integer `turn: [B] i32` from
     `GamePool::observe()` and decay by `lam_t = λ_intra` (`0.995`) when

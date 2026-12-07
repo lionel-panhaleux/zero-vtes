@@ -86,7 +86,7 @@ const M_PERMANENT: usize = 94;
 const M_COMPLEXITY: usize = 95;
 const _: () = assert!(M_COMPLEXITY + 1 == MECH_DIM);
 
-/// Cached `obs <= 5` 96d mechanical feature table indexed by `obs` vocabulary id.
+/// Cached `obs <= 5` 96d mechanical table indexed by `obs` vocabulary id.
 pub fn vocab_mech_v5() -> &'static [[f32; MECH_DIM_V5]] {
     static TABLE: OnceLock<Vec<[f32; MECH_DIM_V5]>> = OnceLock::new();
     TABLE.get_or_init(build_table)

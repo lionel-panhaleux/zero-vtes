@@ -138,6 +138,8 @@ class Config:
     sidecar_per_game: int = 24
     sidecar_iters: int = 3
     sidecar_batch: int = 256
+    sidecar_every: int = 4
+    sidecar_critic_steps: int = 4
     dist_critic_coef: float = 0.5
     aux_deck_coef: float = 0.1
     aux_oust_coef: float = 0.1
@@ -1864,69 +1866,56 @@ class Trainer:
             self._sidecar_aux_fn = compiled
         return self._sidecar_aux_fn
 
+    def _sidecar_aux_step_grads(self, part):
+        """Compute Policy `T_SEAT` aux gradients for a minibatch of completed
+        sidecar items (folded into `acc_p` alongside PPO/distill gradients)."""
+        rows_p = [x["row"] for x in part]
+        b = collate(rows_p)
+        vps_mx = mx.array(np.stack([x["vps_rel"] for x in part]), dtype=mx.float32)
+        win_mx = mx.array([x["winner_rel"] for x in part], dtype=mx.int32)
+        opp_deck = mx.array(np.stack([x["opp_deck"] for x in part]).astype(np.float32))
+        opp_hand = mx.array(np.stack([x["opp_hand"] for x in part]).astype(np.float32))
+        alive = mx.array(np.stack([x["seat_alive"] for x in part]), dtype=mx.int32)
+        next_oust = mx.array([x["next_oust_rel"] for x in part], dtype=mx.int32)
+        return self._sidecar_aux_grad_fn()(
+            b["tok_ids"], b["tok_f"], b["tok_n"],
+            b["opt_ids"], b["opt_f"], b["opt_n"],
+            b["deck_ids"], b["deck_f"], b["deck_n"],
+            b["ash_ids"], b["seat_ctx"], b["obs_mech"],
+            opp_deck, opp_hand, alive, vps_mx, win_mx, next_oust,
+        )
+
     def update_sidecar(self, warming):
-        """Train `obs >= 6` distributional Critic and Policy `T_SEAT` aux heads
-        on the unbiased Q1–Q4 completed-episode reservoir queue."""
+        """Train `obs >= 6` distributional Critic on up to `sidecar_critic_steps`
+        minibatches from the completed-episode reservoir queue (Policy `T_SEAT`
+        aux gradients are folded into `update()`'s `acc_p` to prevent drift)."""
         items = [x for batch in self.sidecar_queue for x in batch]
         if not items:
             return {}
         cfg = self.cfg
         do_critic = self.critic is not None and self.critic.obs >= 6 and cfg.dist_critic_coef > 0.0
-        do_aux = (
-            self.model.obs >= 6
-            and not warming
-            and (cfg.aux_deck_coef > 0 or cfg.aux_oust_coef > 0 or cfg.aux_return_coef > 0 or cfg.aux_hand_coef > 0)
-        )
-        if not (do_critic or do_aux):
-            return {}
+        if not do_critic:
+            return {"sidecar_n": len(items)}
         order = self.rng.permutation(len(items))
         mb = max(1, cfg.sidecar_batch)
-        crit_losses, aux_vals = [], []
-        if do_critic:
-            self.critic.train()
-        if do_aux:
-            self.model.train()
+        cap = max(1, cfg.sidecar_critic_steps) * mb if cfg.sidecar_critic_steps > 0 else len(order)
+        order = order[:cap]
+        crit_losses = []
+        self.critic.train()
         for k in range(0, len(order), mb):
-            chunk_idx = order[k : k + mb]
-            part = [items[i] for i in chunk_idx]
+            part = [items[i] for i in order[k : k + mb]]
             rows_p = [x["row"] for x in part]
             vps_mx = mx.array(np.stack([x["vps_rel"] for x in part]), dtype=mx.float32)
             win_mx = mx.array([x["winner_rel"] for x in part], dtype=mx.int32)
-            if do_critic:
-                c_args = collate_critic(rows_p, v6=True)
-                dloss, g_c = self._sidecar_critic_grad_fn()(*c_args, vps_mx, win_mx)
-                mx.eval(dloss, g_c)
-                self._apply_critic_grads(g_c)
-                crit_losses.append(float(dloss.item()))
-            if do_aux:
-                b = collate(rows_p)
-                opp_deck = mx.array(np.stack([x["opp_deck"] for x in part]).astype(np.float32))
-                opp_hand = mx.array(np.stack([x["opp_hand"] for x in part]).astype(np.float32))
-                alive = mx.array(np.stack([x["seat_alive"] for x in part]), dtype=mx.int32)
-                next_oust = mx.array([x["next_oust_rel"] for x in part], dtype=mx.int32)
-                sv, g_p = self._sidecar_aux_grad_fn()(
-                    b["tok_ids"], b["tok_f"], b["tok_n"],
-                    b["opt_ids"], b["opt_f"], b["opt_n"],
-                    b["deck_ids"], b["deck_f"], b["deck_n"],
-                    b["ash_ids"], b["seat_ctx"], b["obs_mech"],
-                    opp_deck, opp_hand, alive, vps_mx, win_mx, next_oust,
-                )
-                mx.eval(sv, g_p, mx.random.state)
-                self.learner.apply_grads(g_p)
-                aux_vals.append(np.asarray(sv, dtype=np.float64))
-        if do_critic:
-            self.critic.eval()
-        if do_aux:
-            self.model.eval()
+            c_args = collate_critic(rows_p, v6=True)
+            dloss, g_c = self._sidecar_critic_grad_fn()(*c_args, vps_mx, win_mx)
+            mx.eval(dloss, g_c)
+            self._apply_critic_grads(g_c)
+            crit_losses.append(float(dloss.item()))
+        self.critic.eval()
         out = {"sidecar_n": len(items)}
         if crit_losses:
             out["dist_critic"] = float(np.mean(crit_losses))
-        if aux_vals:
-            m = np.mean(aux_vals, axis=0)
-            out["aux_deck"] = float(m[0])
-            out["aux_oust"] = float(m[1])
-            out["aux_return"] = float(m[2])
-            out["aux_hand"] = float(m[3])
         return out
 
     def _bc_grad_fn(self, learner):
@@ -2004,13 +1993,25 @@ class Trainer:
             return self.update_gru(learner, samples, bc_coef=bc_coef)
         adv = np.array([s[3] for s in samples], np.float32)
         adv = (adv - adv.mean()) / (adv.std() + 1e-8)
-        losses, bc, combat_losses, ema_kls = [], [], [], []
+        losses, bc, combat_losses, ema_kls, aux_vals = [], [], [], [], []
         combat_n = 0
         critic = self.critic is not None and learner.agent == 0
         critic_v6 = critic and self.critic.obs >= 6
         warming = critic and self.warmup > 0
         use_combat = learner.model.opt_q is not None and not warming and cfg.combat_aux_coef > 0
         use_ref = (self.teacher is not None) or (self.ema_model is not None and learner.agent == 0)
+        sidecar_items = (
+            [x for b in self.sidecar_queue for x in b]
+            if (
+                self.sidecar_enabled
+                and learner.agent == 0
+                and not warming
+                and learner.model.obs >= 6
+                and (cfg.aux_deck_coef > 0 or cfg.aux_oust_coef > 0 or cfg.aux_return_coef > 0 or cfg.aux_hand_coef > 0)
+            )
+            else []
+        )
+        sidecar_every = max(1, cfg.sidecar_every)
         ent_coef_mx = mx.array(self.entropy_coef, dtype=mx.float32)
         for _ in range(cfg.epochs):
             for idx in self.minibatches(samples):
@@ -2136,6 +2137,15 @@ class Trainer:
                     mx.eval(nll, acc_p, mx.random.state)
                     bc.append(float(nll.item()))
 
+                if sidecar_items and len(losses) % sidecar_every == 0:
+                    spick = self.rng.choice(
+                        len(sidecar_items), min(cfg.sidecar_batch, len(sidecar_items)), replace=False
+                    )
+                    sv_aux, g_aux = self._sidecar_aux_step_grads([sidecar_items[i] for i in spick])
+                    acc_p = g_aux if acc_p is None else tree_map(lambda x, y: x + y, acc_p, g_aux)
+                    mx.eval(sv_aux, acc_p, mx.random.state)
+                    aux_vals.append(np.asarray(sv_aux, dtype=np.float64))
+
                 if not warming and acc_p is not None:
                     learner.apply_grads(acc_p)
                 if critic and acc_c is not None:
@@ -2151,6 +2161,12 @@ class Trainer:
             out["combat_n"] = combat_n
         if ema_kls:
             out["ema_kl"] = float(np.mean(ema_kls))
+        if aux_vals:
+            m = np.mean(aux_vals, axis=0)
+            out["aux_deck"] = float(m[0])
+            out["aux_oust"] = float(m[1])
+            out["aux_return"] = float(m[2])
+            out["aux_hand"] = float(m[3])
         return out
 
     def update_gru(self, learner, segments, bc_coef=None):

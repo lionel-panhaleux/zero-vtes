@@ -17,6 +17,11 @@
 //!   is no option (the engine adds it; only its order with the unlock is
 //!   chosen).
 //!
+//! - Never moving a nightmare counter onto one's own minion when another option
+//!   (an opponent minion or `Pass`) is offered (`crate::own_nightmare`; owner,
+//!   2026-10-10: "never a good move", moved from nudges into chores during
+//!   `d22` nudge retirement).
+//!
 //! Self-play (`examples/census.rs`, `p7-politics@1800`, 32 games): the
 //! network took the Edge's pool 97% of the time, but declined the hunting
 //! grounds 26–33%. Reads only public state.
@@ -62,14 +67,32 @@ pub fn is_chore(e: &Engine, req: &DecisionRequest, o: &Choice) -> bool {
     }
 }
 
-/// The options left once the chores offered are not declined: all but
-/// `Pass` when a chore is offered (`None`: no opinion).
+/// The options left once chores are not declined and strictly-dominated
+/// `own_nightmare` self-targets are withheld whenever another option is
+/// offered (`None`: no opinion).
 pub fn mask(e: &Engine, req: &DecisionRequest) -> Option<Vec<bool>> {
-    if !req.options.iter().any(|o| is_chore(e, req, o)) {
+    let has_chore = req.options.iter().any(|o| is_chore(e, req, o));
+    let has_own_nightmare = req
+        .options
+        .iter()
+        .any(|o| crate::own_nightmare(e, req.seat, o) == Some(true));
+    if !has_chore && !has_own_nightmare {
         return None;
     }
-    let mask: Vec<bool> = req.options.iter().map(|o| *o != Choice::Pass).collect();
-    mask.iter().any(|&b| !b).then_some(mask)
+    let mask: Vec<bool> = req
+        .options
+        .iter()
+        .map(|o| {
+            if has_chore && *o == Choice::Pass {
+                return false;
+            }
+            if has_own_nightmare && crate::own_nightmare(e, req.seat, o) == Some(true) {
+                return false;
+            }
+            true
+        })
+        .collect();
+    (mask.iter().any(|&b| b) && mask.iter().any(|&b| !b)).then_some(mask)
 }
 
 #[cfg(test)]
@@ -79,8 +102,9 @@ mod tests {
     use zvtes::decks::Deck;
     use zvtes::game::Step;
 
-    /// On random games: a mask only ever withholds `Pass`, and only when a
-    /// chore is offered; both chores are met; it reads the legal view.
+    /// On random games: a mask withholds only `Pass` when a chore is offered
+    /// (or own-minion nightmare moves when another option exists); both chores
+    /// are met; it reads the legal view.
     #[test]
     fn chores_withhold_only_passing() {
         let (mut edge, mut ground) = (0, 0);
@@ -94,8 +118,11 @@ mod tests {
                 (0..4).map(|s| RandomLegal::new(seed * 10 + s)).collect();
             while let Step::Decision(req) = e.run() {
                 if let Some(m) = mask(&e, &req) {
+                    let has_chore = req.options.iter().any(|o| is_chore(&e, &req, o));
                     for (o, &kept) in req.options.iter().zip(&m) {
-                        assert_eq!(kept, *o != Choice::Pass);
+                        let drop_own = crate::own_nightmare(&e, req.seat, o) == Some(true);
+                        let want = !(has_chore && *o == Choice::Pass) && !drop_own;
+                        assert_eq!(kept, want);
                     }
                     edge += req.options.contains(&Choice::BurnEdge) as u32;
                     ground += req
@@ -115,5 +142,59 @@ mod tests {
             edge > 0 && ground > 0,
             "edge {edge}, hunting grounds {ground}"
         );
+    }
+
+    #[test]
+    fn chores_withhold_own_nightmare_when_opponent_offered() {
+        use zvtes::copies::CopyId;
+        use zvtes::ids::SeatId;
+        use zvtes::state::{find_card, find_library, CardId, CardInPlay};
+
+        let mut e = Engine::bare(2);
+        let m0 = e.add_minion(SeatId(0), find_card("Arika"), 5, false);
+        let m1 = e.add_minion(SeatId(1), find_card("Anneke"), 5, false);
+        let mut card = CardInPlay::entering(
+            find_library("Week of Nightmares"),
+            CopyId::NONE,
+            SeatId(0),
+            None,
+            0,
+        );
+        card.counters = 1;
+        let won = CardId(e.state.cards.len() as u32);
+        e.state.cards.push(card);
+        let opts = vec![
+            Choice::UseAbility {
+                source: AbilitySource::Card(won),
+                ability: 1,
+                actor: None,
+                target: Target::Minion(m0),
+            },
+            Choice::UseAbility {
+                source: AbilitySource::Card(won),
+                ability: 1,
+                actor: None,
+                target: Target::Minion(m1),
+            },
+            Choice::Pass,
+        ];
+        let req = DecisionRequest {
+            seat: SeatId(0),
+            window: WindowLabel::MinionPhase,
+            options: opts,
+        };
+        assert_eq!(mask(&e, &req), Some(vec![false, true, true]));
+        let own_or_pass = DecisionRequest {
+            seat: SeatId(0),
+            window: WindowLabel::MinionPhase,
+            options: vec![req.options[0], Choice::Pass],
+        };
+        assert_eq!(mask(&e, &own_or_pass), Some(vec![false, true]));
+        let own_only = DecisionRequest {
+            seat: SeatId(0),
+            window: WindowLabel::MinionPhase,
+            options: vec![req.options[0]],
+        };
+        assert_eq!(mask(&e, &own_only), None);
     }
 }
