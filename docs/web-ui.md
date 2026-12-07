@@ -325,8 +325,10 @@ Predator on RIGHT**.
 2. **Svelte 5 + Vite + TypeScript SPA (`web/`)**:
    - Wired to monorepo `@krcg/zvtes-client` (`sdk/ts/`), self-hosted SIL OFL
      fonts (`@fontsource/philosopher`, `@fontsource/poppins`,
-     `@fontsource/cabin`), and `mise.toml` (`web-check`, `web-test`,
-     `web-build`, `web-assets-check`).
+     `@fontsource/cabin`), `mise.toml` (`web-check`, `web-test`, `web-build`,
+     `web-assets-check`, `deploy-web`), and `deploy/web.py` (syncing locally
+     built `web/dist/` into `/var/www/zero` on `frankfurt` behind
+     `server_setup.nginx_site` for `zero.krcg.org`).
    - Run locally against a local `zvtes-server` with
      `VITE_ENGINE_SERVER=http://127.0.0.1:8040 npm run dev --prefix web`.
 3. **Stress-Fixture Harness (`?fixture=`)**:
@@ -339,4 +341,4 @@ Predator on RIGHT**.
    - Upload the `--art` pre-cropped WebP dataset to `static.krcg.org` and set
      `VITE_ART_BASE_URL` for lower per-card bandwidth.
    - Empirically playtest shingling thresholds vs. sub-lane density on live
-     games and wire the `frankfurt` nginx static deploy script.
+     games.
