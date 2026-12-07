@@ -4,17 +4,21 @@
 //! none), so a new card is a new vocabulary id, never a new output.
 //! `tests/obs.rs` pins it: the full state encodes as its legal view.
 
-use zvtes::cards::{AbilitySource, Target};
+use zvtes::actions::ActionState;
+use zvtes::cards::{AbilitySource, StrikeKind, Target};
+use zvtes::combat::Range;
 use zvtes::crypt::{Title, CRYPT};
 use zvtes::decision::{ActionKind, Choice, DecisionRequest, WindowLabel, Zone};
 use zvtes::game::{Contest, Engine};
 use zvtes::ids::{MinionId, SeatId};
-use zvtes::library::LIBRARY;
-use zvtes::state::{CardId, GameState, MinionKind, HIDDEN};
+use zvtes::library::{CardType, LIBRARY};
+use zvtes::state::{CardId, GameState, MinionKind, CREATED, HIDDEN};
 
 /// Token and option id widths.
 pub const TOK_IDS: usize = 4;
-pub const OPT_IDS: usize = 5;
+pub const OPT_IDS: usize = 6;
+/// Packed ash-heap entry width (`obs=6`: `[rel_seat, vocab_id, copies]`).
+pub const ASH_IDS: usize = 3;
 /// Token and option feature widths.
 pub const TOK_F: usize = 64;
 pub const OPT_F: usize = 24;
@@ -33,7 +37,7 @@ pub const T_DECK: i32 = 7;
 /// so far; a second one names a chosen clan.
 pub const T_REFERENDUM: i32 = 8;
 
-/// A card in a seat's ash heap, with its copies (`V2`).
+/// A card in a seat's ash heap, with its copies (`V2`–`V5`; pooled in `V6`).
 pub const T_ASH: i32 = 9;
 /// A public choice (`Engine::history`, `V2`): `T_EVENT` + its choice kind
 /// (`opt_ids[0]`), a token type per kind.
@@ -41,6 +45,9 @@ pub const T_EVENT: i32 = 10;
 /// A card revealed to all (`Engine::reveals`, `V4`): the event type of no
 /// choice kind (kinds are 1-based), so the type table keeps its rows.
 pub const T_REVEAL: i32 = T_EVENT;
+/// Public action card in flight (`V6`, docs/bot-v2.md §7.3).
+pub const T_ACTION_CARD: i32 = 76;
+const _: () = assert!(T_ACTION_CARD >= T_EVENT + N_CHOICE_KINDS as i32);
 
 /// The encoding's version: what a network was trained to read.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
@@ -60,6 +67,10 @@ pub enum Version {
     /// `V4` plus `Minion::path` one-hot on minions and dedicated
     /// `Choice::FollowPath` encoding (`Bot v2`, docs/bot-v2.md).
     V5,
+    /// `V5` + `TableView` parity (live action/block/combat/minion/slot/hand),
+    /// `T_ACTION_CARD`, `opt_ids[5]` `mode_id`, packed `ash_ids` pooling,
+    /// `SEAT_CTX` (`73d`), and `observed_mech` (`108d`) on `T_SEAT[0..N]`.
+    V6,
 }
 
 /// The vocabulary of `ids[1]`: 0 none, then the crypt, the library, a
@@ -153,12 +164,50 @@ const O_TITLE: usize = 4;
 const O_ACTION: usize = 5; // action kind one-hot
 const _: () = assert!(O_ACTION + N_ACTION_KINDS <= OPT_F);
 
+// `V6` feature offsets reusing unused slots within `TOK_F = 64`:
+// `T_CONTEXT` (`6..32`, `34..36`; `F_ACTION` `36..51`, `F_CALLER` `57..63`).
+const C6_INTERCEPT: usize = 6;
+const C6_BLOCK_REACHES: usize = 7;
+const C6_STATE: usize = 8; // 5-way ActionState one-hot (8..13)
+const C6_PENDING_NORMAL: usize = 13; // [2] (13..15)
+const C6_PENDING_AGG: usize = 15; // [2] (15..17)
+const C6_EFF_STRENGTH: usize = 17; // [2] (17..19)
+const C6_MANEUVERS: usize = 19; // [2] (19..21)
+const C6_PRESSES: usize = 21; // [2] (21..23)
+const C6_NO_SCE: usize = 23; // [2] (23..25)
+const C6_EVADE: usize = 25; // [2] (25..27)
+const C6_STRIKE_DMG: usize = 27; // [2] (27..29)
+const C6_STRIKE_AGG: usize = 29; // [2] (29..31)
+const C6_HAND_ONLY: usize = 31;
+const C6_TURNS_LEFT: usize = 34; // Critic-only
+const C6_NEAR_TIMEOUT: usize = 35; // Critic-only
+const _: () = assert!(C6_HAND_ONLY < F_TURN);
+const _: () = assert!(C6_NEAR_TIMEOUT < F_ACTION);
+const _: () = assert!(F_CALLER + SEATS <= TOK_F);
+
+// `T_MINION` (`6..10` unused)
+const M6_STRENGTH: usize = 6;
+const M6_BLEED: usize = 7;
+const M6_INTERCEPT: usize = 8;
+const M6_VOTES: usize = 9;
+
+// `T_SLOT` (`6..10` unused)
+const S6_DEFICIT: usize = 6;
+const S6_CAN_INFLUENCE: usize = 7;
+const S6_SELF_DUP: usize = 8;
+const S6_TABLE_CONTESTED: usize = 9;
+
+// `T_HAND` (`6..9` unused)
+const H6_PLAYABLE_READY: usize = 6;
+const H6_PLAYABLE_UNC: usize = 7;
+const H6_COPIES: usize = 8;
+
 /// One observation: tokens and options, row by row; with `V3`, the
 /// viewer's library and crypt apart (`T_DECK` rows the network pools into
-/// the context token, nothing points at them), empty before; in every
-/// version, the seats' context (`context::features`, `context::LEN`),
-/// which a network trained with it adds to the context token (the
-/// policy's encoding only: the critic reads that one).
+/// the context token, or `T_SEAT[0..N]` in `V6`), empty before; in `V1`–`V5`,
+/// `ctx` (`context::LEN`) holds flat seat context; in `V6`, `ash_ids`
+/// (`[A, 3]`), `seat_ctx` (`[N, 73]`), and `obs_mech` (`[N, 108]`) pool ash
+/// heaps and per-seat context onto `T_SEAT[0..N]`.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Obs {
     pub tok_ids: Vec<[i32; TOK_IDS]>,
@@ -168,6 +217,9 @@ pub struct Obs {
     pub deck_ids: Vec<[i32; TOK_IDS]>,
     pub deck_f: Vec<[f32; TOK_F]>,
     pub ctx: Vec<f32>,
+    pub ash_ids: Vec<[i32; ASH_IDS]>,
+    pub seat_ctx: Vec<[f32; crate::context::SEAT_CTX_LEN]>,
+    pub obs_mech: Vec<[f32; crate::mech::MECH_DIM]>,
 }
 
 /// Token indices of the entities, for pointers (index + 1; 0 = none).
@@ -255,6 +307,208 @@ fn rel(st: &GameState, viewer: SeatId, s: SeatId) -> usize {
 
 fn flag(b: bool) -> f32 {
     b as u8 as f32
+}
+
+fn minion_meets_card(st: &GameState, m: MinionId, c: u16) -> bool {
+    let lib = &LIBRARY[c as usize];
+    if !lib.clans.is_empty()
+        && !st.minions[m.index()]
+            .clan()
+            .is_some_and(|cl| lib.clans.contains(&cl))
+    {
+        return false;
+    }
+    if let Some(p) = lib.path {
+        if st.minions[m.index()].path() != Some(p) {
+            return false;
+        }
+    }
+    if lib.disciplines.is_empty() {
+        return true;
+    }
+    if lib.modes.is_empty() {
+        return lib
+            .disciplines
+            .iter()
+            .any(|&d| st.discipline_level(m, d) > 0);
+    }
+    lib.modes.iter().any(|md| {
+        md.tags.iter().all(|&tag| {
+            let lower = tag.to_ascii_lowercase();
+            if !zvtes::cards::is_discipline(&lower) {
+                return true;
+            }
+            let need = if tag.bytes().any(|b| b.is_ascii_uppercase()) {
+                2
+            } else {
+                1
+            };
+            st.discipline_level(m, &lower) >= need
+        })
+    })
+}
+
+fn crypt_meets_card(crypt_idx: u16, c: u16) -> bool {
+    let lib = &LIBRARY[c as usize];
+    let card = &CRYPT[crypt_idx as usize];
+    if !lib.clans.is_empty() && !lib.clans.contains(&card.clan) {
+        return false;
+    }
+    if let Some(p) = lib.path {
+        if card.path != Some(p) {
+            return false;
+        }
+    }
+    if lib.disciplines.is_empty() {
+        return true;
+    }
+    let level = |d: &str| -> u8 {
+        let mut best = 0u8;
+        for &cd in card.disciplines {
+            if cd.eq_ignore_ascii_case(d) {
+                best = best.max(if cd.bytes().any(|b| b.is_ascii_uppercase()) {
+                    2
+                } else {
+                    1
+                });
+            }
+        }
+        best
+    };
+    if lib.modes.is_empty() {
+        return lib.disciplines.iter().any(|&d| level(d) > 0);
+    }
+    lib.modes.iter().any(|md| {
+        md.tags.iter().all(|&tag| {
+            let lower = tag.to_ascii_lowercase();
+            if !zvtes::cards::is_discipline(&lower) {
+                return true;
+            }
+            let need = if tag.bytes().any(|b| b.is_ascii_uppercase()) {
+                2
+            } else {
+                1
+            };
+            level(&lower) >= need
+        })
+    })
+}
+
+fn hand_playability(st: &GameState, seat: SeatId, card: u16) -> (bool, bool) {
+    if (card as usize) >= LIBRARY.len() {
+        return (false, false);
+    }
+    let lib = &LIBRARY[card as usize];
+    let ready_ok = if (lib.types.contains(&CardType::Master)
+        || lib.types.contains(&CardType::Event))
+        && lib.clans.is_empty()
+        && lib.disciplines.is_empty()
+        && lib.path.is_none()
+    {
+        true
+    } else {
+        st.minions_of(seat)
+            .filter(|&m| st.minions[m.index()].ready())
+            .any(|m| minion_meets_card(st, m, card))
+    };
+    let unc_ok = st.seats[seat.index()].uncontrolled.iter().any(|slot| {
+        slot.card != HIDDEN
+            && slot.card != CREATED
+            && (slot.card as usize) < CRYPT.len()
+            && crypt_meets_card(slot.card, card)
+    });
+    (ready_ok, unc_ok)
+}
+
+/// True if another seat publicly has a copy of unique crypt `card` in play or
+/// in a public banished slot (never reads opponents' face-down uncontrolled).
+fn table_contested_unique(st: &GameState, owner: SeatId, card: u16) -> bool {
+    if card == HIDDEN || card == CREATED || (card as usize) >= CRYPT.len() {
+        return false;
+    }
+    let c = &CRYPT[card as usize];
+    if !c.unique || zvtes::cards::prints(card, zvtes::cards::Stat::NeverContested) {
+        return false;
+    }
+    let name = c.name;
+    let in_play = st
+        .minions
+        .iter()
+        .any(|m| m.in_play && m.owner != owner && m.name() == name);
+    if in_play {
+        return true;
+    }
+    st.seats
+        .iter()
+        .enumerate()
+        .filter(|&(s, _)| SeatId(s as u8) != owner)
+        .any(|(_, seat)| {
+            seat.uncontrolled.iter().any(|u| {
+                u.banished.is_some()
+                    && u.card != HIDDEN
+                    && u.card != CREATED
+                    && (u.card as usize) < CRYPT.len()
+                    && CRYPT[u.card as usize].name == name
+            })
+        })
+}
+
+/// Public per-seat copy-weighted `observed_mech` (`[N, 108]`) over each seat's
+/// ash library cards and owned in-play `T_CARD`s, in relative seat order.
+fn observed_mech(st: &GameState, viewer: SeatId) -> Vec<[f32; crate::mech::MECH_DIM]> {
+    let table = crate::mech::vocab_mech();
+    let n = st.seats.len();
+    let mut out = vec![[0.0f32; crate::mech::MECH_DIM]; n];
+    for (k, dst) in out.iter_mut().enumerate() {
+        let s = SeatId(((viewer.index() + k) % n) as u8);
+        for &c in &st.seats[s.index()].ash {
+            if (c as usize) < LIBRARY.len() {
+                let row = &table[V_LIBRARY as usize + c as usize];
+                for (a, &b) in dst.iter_mut().zip(row) {
+                    *a += b / 10.0;
+                }
+            }
+        }
+    }
+    for c in &st.cards {
+        if c.in_play && (c.card as usize) < LIBRARY.len() {
+            let k = rel(st, viewer, c.owner);
+            let row = &table[V_LIBRARY as usize + c.card as usize];
+            for (a, &b) in out[k].iter_mut().zip(row) {
+                *a += b / 10.0;
+            }
+        }
+    }
+    out
+}
+
+fn push_deck_rows(o: &mut Obs, st: &GameState, seat: SeatId, rel_seat: usize, v: Version) {
+    let s = &st.seats[seat.index()];
+    for (cards, crypt) in [(&s.library, false), (&s.crypt, true)] {
+        let mut left = std::collections::BTreeMap::new();
+        for &c in cards {
+            *left.entry(c).or_insert(0u32) += 1;
+        }
+        for (c, n) in left {
+            let mut f = [0.0; TOK_F];
+            f[F_REL + rel_seat.min(SEATS - 1)] = 1.0;
+            f[F_BLOOD] = n as f32 / 10.0;
+            let id = if crypt {
+                f[F_CAPACITY] = CRYPT[c as usize].capacity as f32 / 11.0;
+                crypt_id(c)
+            } else {
+                library_id(c)
+            };
+            let rel_id = if v >= Version::V6 { rel_seat as i32 } else { 0 };
+            if v >= Version::V3 {
+                o.deck_ids.push([T_DECK, id, rel_id, 0]);
+                o.deck_f.push(f);
+            } else {
+                o.tok_ids.push([T_DECK, id, 0, 0]);
+                o.tok_f.push(f);
+            }
+        }
+    }
 }
 
 /// Encode `req` as `req.seat` sees it.
@@ -368,15 +622,29 @@ fn encode_as(e: &Engine, req: &DecisionRequest, v: Version, omniscient: bool) ->
                 }
             }
         }
+        if v >= Version::V6 {
+            f[M6_STRENGTH] = crate::context::live_strength(st, id) as f32 / 6.0;
+            f[M6_BLEED] = crate::context::live_bleed(st, id) as f32 / 5.0;
+            f[M6_INTERCEPT] = crate::context::live_intercept(st, id) as f32 / 4.0;
+            f[M6_VOTES] = st.votes_held(id) as f32 / 4.0;
+        }
         ix.minions[i] = push(&mut o, [T_MINION, minion_id(m.kind), 0, 0], f);
     }
 
     // The viewer's hand, as `Choice::Play` indexes it (with Fleshforge
     // Chamber's cards).
-    for (k, (card, _)) in e.virtual_hand(viewer).into_iter().enumerate() {
+    let vhand = e.virtual_hand(viewer);
+    for (k, &(card, _)) in vhand.iter().enumerate() {
         let mut f = [0.0; TOK_F];
         f[F_REL] = 1.0;
         f[F_POSITION] = k as f32 / 10.0;
+        if v >= Version::V6 {
+            let (pr, pu) = hand_playability(st, viewer, card);
+            let copies = vhand.iter().filter(|&&(c, _)| c == card).count();
+            f[H6_PLAYABLE_READY] = flag(pr);
+            f[H6_PLAYABLE_UNC] = flag(pu);
+            f[H6_COPIES] = copies as f32 / 4.0;
+        }
         let t = push(&mut o, [T_HAND, library_id(card), 0, 0], f);
         ix.hand.push(t);
     }
@@ -386,10 +654,18 @@ fn encode_as(e: &Engine, req: &DecisionRequest, v: Version, omniscient: bool) ->
             if seat == viewer {
                 continue;
             }
-            for (k, &card) in st.seats[s].hand.iter().enumerate() {
+            let hand = &st.seats[s].hand;
+            for (k, &card) in hand.iter().enumerate() {
                 let mut f = [0.0; TOK_F];
                 f[F_REL + rel(st, viewer, seat).min(SEATS - 1)] = 1.0;
                 f[F_POSITION] = k as f32 / 10.0;
+                if v >= Version::V6 {
+                    let (pr, pu) = hand_playability(st, seat, card);
+                    let copies = hand.iter().filter(|&&c| c == card).count();
+                    f[H6_PLAYABLE_READY] = flag(pr);
+                    f[H6_PLAYABLE_UNC] = flag(pu);
+                    f[H6_COPIES] = copies as f32 / 4.0;
+                }
                 push(&mut o, [T_HAND, library_id(card), 0, 0], f);
             }
         }
@@ -436,7 +712,18 @@ fn encode_as(e: &Engine, req: &DecisionRequest, v: Version, omniscient: bool) ->
             f[F_BLOOD] = slot.counters as f32 / 10.0;
             f[F_POSITION] = k as f32 / 10.0;
             if seen && slot.card != HIDDEN {
-                f[F_CAPACITY] = st.slot_vampire(seat, k).0 as f32 / 11.0;
+                let cap = st.slot_vampire(seat, k).0;
+                f[F_CAPACITY] = cap as f32 / 11.0;
+                if v >= Version::V6 {
+                    let self_dup = slot.card != CREATED
+                        && (slot.card as usize) < CRYPT.len()
+                        && st.controls_copy(seat, slot.card);
+                    let contested = table_contested_unique(st, seat, slot.card);
+                    f[S6_DEFICIT] = cap.saturating_sub(slot.counters) as f32 / 11.0;
+                    f[S6_CAN_INFLUENCE] = flag(slot.counters >= cap && !self_dup);
+                    f[S6_SELF_DUP] = flag(self_dup);
+                    f[S6_TABLE_CONTESTED] = flag(contested);
+                }
             }
             // A banished vampire is its arena entry (a created one has no
             // crypt card: `CREATED`).
@@ -453,31 +740,18 @@ fn encode_as(e: &Engine, req: &DecisionRequest, v: Version, omniscient: bool) ->
         }
     }
 
-    // What remains of the viewer's own library and crypt: a token per
-    // card, with its copies (the order is never read).
-    let seat = &st.seats[viewer.index()];
-    for (cards, crypt) in [(&seat.library, false), (&seat.crypt, true)] {
-        let mut left = std::collections::BTreeMap::new();
-        for &c in cards {
-            *left.entry(c).or_insert(0u32) += 1;
-        }
-        for (c, n) in left {
-            let mut f = [0.0; TOK_F];
-            f[F_REL] = 1.0;
-            f[F_BLOOD] = n as f32 / 10.0;
-            let id = if crypt {
-                f[F_CAPACITY] = CRYPT[c as usize].capacity as f32 / 11.0;
-                crypt_id(c)
-            } else {
-                library_id(c)
-            };
-            if v >= Version::V3 {
-                o.deck_ids.push([T_DECK, id, 0, 0]);
-                o.deck_f.push(f);
-            } else {
-                push(&mut o, [T_DECK, id, 0, 0], f);
+    // What remains of the viewer's own library and crypt (and every seat's
+    // in `V6` omniscient Critic): a row per card, with its copies.
+    if v >= Version::V6 && omniscient {
+        let n_seats = st.seats.len();
+        for k in 0..n_seats {
+            let s = SeatId(((viewer.index() + k) % n_seats) as u8);
+            if !st.seats[s.index()].ousted {
+                push_deck_rows(&mut o, st, s, k, v);
             }
         }
+    } else {
+        push_deck_rows(&mut o, st, viewer, 0, v);
     }
 
     // The political referendum: its card and the votes so far (the terms
@@ -509,21 +783,26 @@ fn encode_as(e: &Engine, req: &DecisionRequest, v: Version, omniscient: bool) ->
     }
 
     if v != Version::V1 {
-        // The ash heaps: a token per seat and card, with its copies.
+        // Ash heaps: tokens in `V2`–`V5`, packed `ash_ids` (`[rel, vid, n]`)
+        // pooled out of self-attention onto `T_SEAT[0..N]` in `V6`.
         for s in 0..st.seats.len() {
             let seat = &st.seats[s];
-            let rel = rel(st, viewer, SeatId(s as u8)).min(SEATS - 1);
+            let rel_s = rel(st, viewer, SeatId(s as u8)).min(SEATS - 1);
             for (cards, crypt) in [(&seat.ash, false), (&seat.ash_crypt, true)] {
                 let mut heap = std::collections::BTreeMap::new();
                 for &c in cards {
                     *heap.entry(c).or_insert(0u32) += 1;
                 }
                 for (c, n) in heap {
-                    let mut f = [0.0; TOK_F];
-                    f[F_REL + rel] = 1.0;
-                    f[F_BLOOD] = n as f32 / 4.0;
                     let id = if crypt { crypt_id(c) } else { library_id(c) };
-                    push(&mut o, [T_ASH, id, 0, 0], f);
+                    if v >= Version::V6 {
+                        o.ash_ids.push([rel_s as i32, id, n as i32]);
+                    } else {
+                        let mut f = [0.0; TOK_F];
+                        f[F_REL + rel_s] = 1.0;
+                        f[F_BLOOD] = n as f32 / 4.0;
+                        push(&mut o, [T_ASH, id, 0, 0], f);
+                    }
                 }
             }
         }
@@ -536,7 +815,7 @@ fn encode_as(e: &Engine, req: &DecisionRequest, v: Version, omniscient: bool) ->
         evix.hand.clear();
         for (k, ev) in e.history.iter().enumerate() {
             evix.slots.clone_from(&ix.seat_slots[ev.seat.index()]);
-            let (ids, of) = option(e, ev.seat, &evix, &clans, &ev.choice, ev.card);
+            let (ids, of) = option(e, ev.seat, &evix, &clans, &ev.choice, ev.card, v);
             let mut f = [0.0; TOK_F];
             f[F_REL + rel(st, viewer, ev.seat).min(SEATS - 1)] = 1.0;
             f[E_AGE] = (n - k) as f32 / zvtes::game::HISTORY as f32;
@@ -562,6 +841,28 @@ fn encode_as(e: &Engine, req: &DecisionRequest, v: Version, omniscient: bool) ->
             push(&mut o, [T_REVEAL, id, 0, 0], f);
         }
     }
+    if v >= Version::V6 {
+        // Redacted public action card in flight (matches `TableView`).
+        if let Some(a) = e.action() {
+            let active_card = if a.lobby.is_some() && !a.named_played {
+                a.lobby.as_ref()
+            } else {
+                a.card.as_ref()
+            };
+            if let Some(p) = active_card {
+                let mut f = [0.0; TOK_F];
+                f[F_REL + rel(st, viewer, a.seat).min(SEATS - 1)] = 1.0;
+                f[F_MODE] = p.mode as f32;
+                let act_ptr = ix.minion(a.acting);
+                let tgt_ptr = ix.target(p.target);
+                push(
+                    &mut o,
+                    [T_ACTION_CARD, library_id(p.card), act_ptr, tgt_ptr],
+                    f,
+                );
+            }
+        }
+    }
 
     // The context: window, action, combat, referendum.
     let mut f = [0.0; TOK_F];
@@ -570,45 +871,144 @@ fn encode_as(e: &Engine, req: &DecisionRequest, v: Version, omniscient: bool) ->
     if let Some(left) = e.influence_transfers_left().filter(|_| v >= Version::V3) {
         f[F_MPA] = left as f32 / 4.0;
     }
+    if v >= Version::V6 && omniscient {
+        let rem = e.time_limit.saturating_sub(st.turn);
+        f[C6_TURNS_LEFT] = rem as f32 / 90.0;
+        f[C6_NEAR_TIMEOUT] = flag(rem <= 10);
+    }
     if let Some(a) = e.action() {
         f[F_ACTION + action_slot(a.kind)] = 1.0;
         if let Some(t) = a.bleed_target {
             f[F_REL + rel(st, viewer, t).min(SEATS - 1)] = 1.0;
         }
-        f[F_STEALTH] = a.stealth(st) as f32 / 5.0;
+        let stealth = a.stealth(st);
+        f[F_STEALTH] = stealth as f32 / 5.0;
         f[F_BLEED_AMOUNT] = a.bleed_amount(st) as f32 / 5.0;
         a_ptr = ix.minion(a.acting);
+        if v >= Version::V6 {
+            let directed = a.directed_seats(st);
+            for s in 0..st.seats.len() {
+                let sid = SeatId(s as u8);
+                if directed.contains(sid) {
+                    f[F_REL + rel(st, viewer, sid).min(SEATS - 1)] = 1.0;
+                }
+            }
+            match a.state {
+                ActionState::Open => f[C6_STATE] = 1.0,
+                ActionState::Attempt(m) => {
+                    let ic = a.intercept_of(st, m);
+                    f[C6_INTERCEPT] = ic as f32 / 5.0;
+                    f[C6_BLOCK_REACHES] = flag(ic >= stealth);
+                    f[C6_STATE + 1] = 1.0;
+                }
+                ActionState::Blocked(m) => {
+                    let ic = a.intercept_of(st, m);
+                    f[C6_INTERCEPT] = ic as f32 / 5.0;
+                    f[C6_BLOCK_REACHES] = flag(ic >= stealth);
+                    f[C6_STATE + 2] = 1.0;
+                }
+                ActionState::Declined => f[C6_STATE + 3] = 1.0,
+                ActionState::WouldSucceed => f[C6_STATE + 4] = 1.0,
+                _ => {}
+            }
+            if e.combat().is_none() && e.referendum().is_none() {
+                let active_card = if a.lobby.is_some() && !a.named_played {
+                    a.lobby.as_ref()
+                } else {
+                    a.card.as_ref()
+                };
+                b_ptr = match a.state {
+                    ActionState::Attempt(m) | ActionState::Blocked(m) => ix.minion(m),
+                    _ => a
+                        .torpor_target
+                        .map(|m| ix.minion(m))
+                        .filter(|&p| p > 0)
+                        .or_else(|| Some(ix.target(a.target)).filter(|&p| p > 0))
+                        .or_else(|| active_card.map(|p| ix.target(p.target)).filter(|&p| p > 0))
+                        .or_else(|| a.combat_target(st).map(|m| ix.minion(m)))
+                        .unwrap_or(0),
+                };
+            }
+        }
     }
     if let Some(c) = e.combat() {
-        f[F_LONG] = flag(c.range == zvtes::combat::Range::Long);
+        let range = if v >= Version::V6 {
+            c.combat_range()
+        } else {
+            c.range
+        };
+        f[F_LONG] = flag(range == Range::Long);
         f[F_ROUND] = c.round as f32 / 5.0;
-        a_ptr = ix.minion(c.sides[0].minion);
-        b_ptr = ix.minion(c.sides[1].minion);
+        if v >= Version::V6 {
+            let s0 = c.combatant_side(0);
+            let s1 = c.combatant_side(1);
+            a_ptr = ix.minion(s0.minion);
+            b_ptr = ix.minion(s1.minion);
+            for i in 0..2 {
+                let side = c.combatant_side(i);
+                f[C6_PENDING_NORMAL + i] = side.pending.normal as f32 / 6.0;
+                f[C6_PENDING_AGG + i] = side.pending.aggravated as f32 / 4.0;
+                f[C6_EFF_STRENGTH + i] = c.combatant_strength_now(st, e.action(), i) as f32 / 6.0;
+                f[C6_MANEUVERS + i] = side.maneuvers as f32 / 3.0;
+                f[C6_PRESSES + i] = side.presses as f32 / 3.0;
+                f[C6_NO_SCE + i] =
+                    flag(side.no_combat_ends_combat || side.no_combat_ends_round == Some(c.round));
+                if side.chosen {
+                    if let Some(k) = side.strike {
+                        match k {
+                            StrikeKind::Dodge => f[C6_EVADE + i] = -1.0,
+                            StrikeKind::CombatEnds { .. } => f[C6_EVADE + i] = 1.0,
+                            _ => {}
+                        }
+                        let standing = c.second_swap.as_ref().is_none_or(|sw| sw.0 != i);
+                        if standing && side.strike_at.is_none() && !side.strike_at_second {
+                            if let Some(hit) = c.strike_told(st, e.action(), i, k) {
+                                f[C6_STRIKE_DMG + i] = hit.n as f32 / 6.0;
+                                f[C6_STRIKE_AGG + i] = flag(hit.aggravated);
+                            }
+                        }
+                    }
+                }
+            }
+            f[C6_HAND_ONLY] = flag(c.only_hand_strikes);
+        } else {
+            a_ptr = ix.minion(c.sides[0].minion);
+            b_ptr = ix.minion(c.sides[1].minion);
+        }
     }
     if let Some(r) = e.referendum() {
         f[F_CALLER + rel(st, viewer, r.caller).min(SEATS - 1)] = 1.0;
+        let in_combat = v >= Version::V6 && e.combat().is_some();
         match r.kind {
             zvtes::referendum::RefKind::Political => f[F_POLITICAL_REF] = 1.0,
             zvtes::referendum::RefKind::BloodHunt { diablerist } => {
                 f[F_BLOOD_HUNT] = 1.0;
-                b_ptr = ix.minion(diablerist);
+                if !in_combat {
+                    b_ptr = ix.minion(diablerist);
+                }
             }
         }
         if let Some(m) = r.calling {
-            b_ptr = ix.minion(m);
+            if !in_combat {
+                b_ptr = ix.minion(m);
+            }
         }
     }
     let window = V_WINDOW + req.window as i32;
     push(&mut o, [T_CONTEXT, window, a_ptr, b_ptr], f);
 
     for choice in &req.options {
-        let (ids, f) = option(e, viewer, &ix, &clans, choice, None);
+        let (ids, f) = option(e, viewer, &ix, &clans, choice, None, v);
         o.opt_ids.push(ids);
         o.opt_f.push(f);
     }
     // Public: the critic reads the policy's (`ctx`), its own left empty.
     if !omniscient {
         o.ctx = crate::context::features(e, viewer);
+    }
+    if v >= Version::V6 {
+        o.seat_ctx = crate::context::seat_features(e, viewer);
+        o.obs_mech = observed_mech(st, viewer);
     }
     o
 }
@@ -626,6 +1026,7 @@ fn option(
     clans: &[&str],
     choice: &Choice,
     played: Option<u16>,
+    v: Version,
 ) -> ([i32; OPT_IDS], [f32; OPT_F]) {
     let mut f = [0.0; OPT_F];
     let hand = |i: u8| at(&ix.hand, i as usize);
@@ -637,7 +1038,7 @@ fn option(
     let minion_v = |m: MinionId| minion_id(e.state.minions[m.index()].kind);
     let mut n = |x: u8| f[O_N] = x as f32 / 10.0;
     // [kind, vocabulary, pointer a, pointer b, pointer c]
-    let ids: [i32; OPT_IDS] = match *choice {
+    let base: [i32; 5] = match *choice {
         Choice::Pass => [1, 0, 0, 0, 0],
         Choice::BurnEdge => [2, 0, 0, 0, 0],
         Choice::PayContest(c) | Choice::YieldContest(c) => {
@@ -854,7 +1255,24 @@ fn option(
             [64, library_id(card), 0, 0, 0]
         }
     };
-    (ids, f)
+    let mode_id = if v >= Version::V6 {
+        match *choice {
+            Choice::Play { card, mode, .. } => {
+                let id = played.unwrap_or_else(|| e.playable_card(viewer, card));
+                crate::mech::library_play_mode_id(id, mode)
+            }
+            Choice::UseAbility {
+                source, ability, ..
+            } => crate::mech::ability_mode_id(&e.state, source, ability),
+            Choice::EmployFromHand { card, mode } | Choice::Version { card, mode } => {
+                crate::mech::library_play_mode_id(card, mode)
+            }
+            _ => 0,
+        }
+    } else {
+        0
+    };
+    ([base[0], base[1], base[2], base[3], base[4], mode_id], f)
 }
 
 /// A stable key per vocabulary id (the id is its index): `crypt:<KRCG
@@ -900,12 +1318,20 @@ pub fn schema_json() -> String {
     let vocab = vocab_len();
     format!(
         "{{\"tok_ids\": {TOK_IDS}, \"tok_f\": {TOK_F}, \"opt_ids\": {OPT_IDS}, \
-         \"opt_f\": {OPT_F}, \"vocab\": {vocab}, \"choice_kinds\": {N_CHOICE_KINDS}, \
-         \"token_types\": {}, \"windows\": {N_WINDOWS}, \"action_kinds\": {N_ACTION_KINDS}, \
-         \"ctx\": {}, \"ctx_slots\": {}, \"mech_dim\": {}, \"f_blood\": {F_BLOOD}}}",
-        T_EVENT + N_CHOICE_KINDS as i32,
+         \"opt_f\": {OPT_F}, \"ash_ids\": {ASH_IDS}, \"vocab\": {vocab}, \
+         \"choice_kinds\": {N_CHOICE_KINDS}, \"token_types\": {}, \"windows\": {N_WINDOWS}, \
+         \"action_kinds\": {N_ACTION_KINDS}, \"ctx\": {}, \"ctx_slots\": {}, \
+         \"seat_ctx\": {}, \"mech_dim\": {}, \"mech_dim_v5\": {}, \"mode_mech\": {}, \
+         \"opp_deck_dim\": {}, \"opp_hand_dim\": {}, \"f_blood\": {F_BLOOD}, \
+         \"t_seat\": {T_SEAT}}}",
+        T_ACTION_CARD + 1,
         crate::context::LEN,
         crate::context::SLOTS,
+        crate::context::SEAT_CTX_LEN,
         crate::mech::MECH_DIM,
+        crate::mech::MECH_DIM_V5,
+        crate::mech::mode_mech().len(),
+        crate::mech::OPP_DECK_DIM,
+        crate::mech::OPP_HAND_DIM,
     )
 }

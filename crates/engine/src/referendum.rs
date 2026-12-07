@@ -4066,6 +4066,16 @@ impl Engine {
         for &p in &ctx.poison {
             loss[ctx.caller.index()] += loss[p.index()];
         }
+        let opp_burned: i32 = loss
+            .iter()
+            .enumerate()
+            .filter(|&(i, _)| i != ctx.caller.index() && !self.state.seats[i].ousted)
+            .map(|(_, &n)| n.max(0))
+            .sum();
+        if opp_burned > 0 {
+            self.profiles[ctx.caller.index()]
+                .record_vote_pool_burned(opp_burned.min(u16::MAX as i32) as u16);
+        }
         self.burn_pool_batch(&loss);
     }
 

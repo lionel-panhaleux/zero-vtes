@@ -111,6 +111,7 @@ class League:
         self.frozen = {}  # net id -> frozen opponent (`opponents`)
         self.frozen_labels = []
         self.frozen_versions = {}  # net id -> the encoding it reads
+        self.frozen_configs = {}  # net id -> saved config dict
 
     def load_opponents(self, make, vocab):
         """The `opponents` checkpoints, each into a network `make(config)`
@@ -118,11 +119,13 @@ class League:
         paths = [p.strip() for p in self.cfg.opponents.split(",") if p.strip()]
         for k, path in enumerate(paths):
             saved = load_checkpoint(path)
-            net = make(saved.get("config", {}))
+            ocfg = saved.get("config", {})
+            net = make(ocfg)
             old = saved.get("vocab", vocab)
             load_state_dict(net, remap_vocab(saved["model"], old, vocab, state_dict(net)))
             self.frozen[FROZEN + k] = net.eval()
-            self.frozen_versions[FROZEN + k] = saved.get("config", {}).get("obs", 1)
+            self.frozen_versions[FROZEN + k] = ocfg.get("obs", 1)
+            self.frozen_configs[FROZEN + k] = ocfg
             self.frozen_labels.append(f"{Path(path).parent.name}@{saved.get('iteration', '?')}")
 
     def load(self, model, vocab):
@@ -176,8 +179,11 @@ class League:
 
     def opponents(self):
         """The training tables' candidates: `candidates`, and with frozen
-        opponents the exploiter's retired copies."""
+        opponents the exploiter's retired copies and (when `hybrid_snapshots`
+        is set) the learner's own rolling snapshots."""
         names = self.candidates()
+        if self.frozen and getattr(self.cfg, "hybrid_snapshots", False):
+            names += [f"net:{k}" for k in self.learner_snapshots()[-self.cfg.opponents_kept :]]
         if self.frozen and self.cfg.exploiter:
             names += [f"net:{k}" for k in self.exploiter_snapshots()[-self.cfg.opponents_kept :]]
         return names

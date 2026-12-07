@@ -56,6 +56,7 @@ impl WeightedTable {
 struct Prior {
     by_disc: HashMap<&'static str, WeightedTable>,
     generic: WeightedTable,
+    typical_copies: Vec<u32>,
 }
 
 fn prior() -> &'static Prior {
@@ -63,12 +64,16 @@ fn prior() -> &'static Prior {
     PRIOR.get_or_init(|| {
         let mut by_disc: HashMap<&'static str, HashMap<u16, u32>> = HashMap::new();
         let mut generic: HashMap<u16, u32> = HashMap::new();
+        let mut sum_copies = vec![0u32; LIBRARY.len()];
+        let mut deck_count = vec![0u32; LIBRARY.len()];
         let mut add = |lib: &[(u16, u8)]| {
             for &(id, n) in lib {
                 let Some(card) = LIBRARY.get(id as usize) else {
                     continue;
                 };
                 let w = u32::from(n);
+                sum_copies[id as usize] = sum_copies[id as usize].saturating_add(w);
+                deck_count[id as usize] = deck_count[id as usize].saturating_add(1);
                 if card.disciplines.is_empty() {
                     if card.clans.is_empty() {
                         *generic.entry(id).or_default() += w;
@@ -92,23 +97,29 @@ fn prior() -> &'static Prior {
         for d in &TWDA {
             add(d.library);
         }
+        let typical_copies: Vec<u32> = (0..LIBRARY.len())
+            .map(|i| {
+                if LIBRARY[i].labels.contains(&zvtes::library::Label::Unique) {
+                    1
+                } else if deck_count[i] > 0 {
+                    sum_copies[i].div_ceil(deck_count[i]).clamp(1, 12)
+                } else {
+                    2
+                }
+            })
+            .collect();
         Prior {
             by_disc: by_disc
                 .into_iter()
                 .map(|(k, m)| (k, WeightedTable::from_counts(m)))
                 .collect(),
             generic: WeightedTable::from_counts(generic),
+            typical_copies,
         }
     })
 }
 
-fn sample_opp_library(observed: &[u16], discs: &[&'static str], p: &Prior, rng: &mut Rng) -> u16 {
-    if !observed.is_empty() {
-        let n = observed.len();
-        if rng.below(n + 12) < n {
-            return observed[rng.below(n)];
-        }
-    }
+fn sample_prior_card(discs: &[&'static str], p: &Prior, rng: &mut Rng) -> u16 {
     if !discs.is_empty() && rng.below(10) < 7 {
         let d = discs[rng.below(discs.len())];
         if let Some(tbl) = p.by_disc.get(d) {
@@ -118,10 +129,67 @@ fn sample_opp_library(observed: &[u16], discs: &[&'static str], p: &Prior, rng: 
     p.generic.sample(rng)
 }
 
-type SeatPools = Vec<(Vec<u16>, Vec<&'static str>)>;
+/// Build a depletion-aware finite posterior multiset of `need` unseen library
+/// cards for an opponent, subtracting already-seen copies (`seen_counts`) and
+/// shuffling so hands and libraries sample without replacement.
+fn build_opp_pool(
+    need: usize,
+    seen_counts: &[(u16, u32)],
+    discs: &[&'static str],
+    p: &Prior,
+    rng: &mut Rng,
+) -> Vec<u16> {
+    if need == 0 {
+        return Vec::new();
+    }
+    let mut used: HashMap<u16, u32> = seen_counts.iter().copied().collect();
+    let mut pool = Vec::with_capacity(need);
+    // Residual copies of already-seen non-depleted cards.
+    for &(id, seen) in seen_counts {
+        let cap = p.typical_copies.get(id as usize).copied().unwrap_or(2);
+        let rem = cap.saturating_sub(seen);
+        for _ in 0..rem {
+            pool.push(id);
+            *used.entry(id).or_default() += 1;
+        }
+    }
+    if pool.len() > need {
+        // Uniformly subsample `need` cards without replacement.
+        for i in (1..pool.len()).rev() {
+            let j = rng.below(i + 1);
+            pool.swap(i, j);
+        }
+        pool.truncate(need);
+        return pool;
+    }
+    // Fill remaining hidden slots from discipline-conditioned prior respecting
+    // remaining copy caps (`typical_copies - seen - already_added`).
+    while pool.len() < need {
+        let mut chosen = None;
+        for _ in 0..8 {
+            let c = sample_prior_card(discs, p, rng);
+            let cap = p.typical_copies.get(c as usize).copied().unwrap_or(2);
+            let cur = used.get(&c).copied().unwrap_or(0);
+            if cur < cap {
+                chosen = Some(c);
+                break;
+            }
+        }
+        let c = chosen.unwrap_or_else(|| sample_prior_card(discs, p, rng));
+        *used.entry(c).or_default() += 1;
+        pool.push(c);
+    }
+    for i in (1..pool.len()).rev() {
+        let j = rng.below(i + 1);
+        pool.swap(i, j);
+    }
+    pool
+}
 
-/// Public per-opponent observed library cards and visible minion disciplines,
-/// built once per decision from `legal_view(viewer)`.
+type SeatPools = Vec<(Vec<(u16, u32)>, Vec<&'static str>)>;
+
+/// Public per-opponent observed library card counts and visible minion
+/// disciplines, built once per decision from `legal_view(viewer)`.
 fn opponent_pools(st: &GameState, viewer: SeatId) -> SeatPools {
     let n_seats = st.seats.len();
     let mut pools = Vec::with_capacity(n_seats);
@@ -132,27 +200,29 @@ fn opponent_pools(st: &GameState, viewer: SeatId) -> SeatPools {
             continue;
         }
         let seat = &st.seats[s];
-        let mut obs = Vec::new();
+        let mut counts: HashMap<u16, u32> = HashMap::new();
         for &c in &seat.ash {
             if (c as usize) < LIBRARY.len() {
-                obs.push(c);
+                *counts.entry(c).or_default() += 1;
             }
         }
         for &c in &seat.removed {
             if (c as usize) < LIBRARY.len() {
-                obs.push(c);
+                *counts.entry(c).or_default() += 1;
             }
         }
         for &c in &seat.hand {
             if c != HIDDEN && (c as usize) < LIBRARY.len() {
-                obs.push(c);
+                *counts.entry(c).or_default() += 1;
             }
         }
         for c in &st.cards {
             if c.owner == sid && c.in_play && (c.card as usize) < LIBRARY.len() {
-                obs.push(c.card);
+                *counts.entry(c.card).or_default() += 1;
             }
         }
+        let mut obs: Vec<(u16, u32)> = counts.into_iter().collect();
+        obs.sort_by_key(|&(id, _)| id);
         let mut discs = Vec::new();
         for &d in DISCIPLINES.iter().chain(LATE_DISCIPLINES.iter()) {
             if st.minions_of(sid).any(|m| st.discipline_level(m, d) > 0) {
@@ -164,15 +234,46 @@ fn opponent_pools(st: &GameState, viewer: SeatId) -> SeatPools {
     pools
 }
 
-/// Fill `HIDDEN` zones in a `legal_view(viewer)` state and shuffle viewer's
-/// sorted library/crypt (preserving known top cards) so rollouts never read
-/// true hidden cards or panic on `HIDDEN`.
+/// Fill `HIDDEN` zones in a `legal_view(viewer)` state without replacement and
+/// shuffle viewer's sorted library/crypt (preserving known top cards) so
+/// rollouts never read true hidden cards or panic on `HIDDEN`.
 fn determinize(st: &mut GameState, viewer: SeatId, pools: &SeatPools, rng: &mut Rng) {
     let p = prior();
     let n_seats = st.seats.len();
     let viewer_lib_top = st.library_top_seen_by(viewer, viewer);
     let viewer_crypt_top = st.crypt_top_seen_by(viewer, viewer);
     let crypt_len = CRYPT.len().max(1);
+
+    // Count hidden library slots per opponent (hand, lib, research, stored).
+    let mut need = vec![0usize; n_seats];
+    for s in 0..n_seats {
+        if SeatId(s as u8) == viewer {
+            continue;
+        }
+        let seat = &st.seats[s];
+        need[s] += seat.hand.iter().filter(|&&c| c == HIDDEN).count();
+        need[s] += seat.library.iter().filter(|&&c| c == HIDDEN).count();
+        need[s] += seat.research.iter().filter(|&&c| c == HIDDEN).count();
+    }
+    for c in &st.cards {
+        if c.owner != viewer {
+            need[c.owner.index()] += c.stored.iter().filter(|&&x| x == HIDDEN).count();
+        }
+    }
+    for m in &st.minions {
+        if m.owner != viewer {
+            need[m.owner.index()] += m.stored.0.iter().filter(|&&x| x == HIDDEN).count();
+        }
+    }
+    let mut opp_decks: Vec<Vec<u16>> = (0..n_seats)
+        .map(|s| {
+            if SeatId(s as u8) == viewer {
+                Vec::new()
+            } else {
+                build_opp_pool(need[s], &pools[s].0, &pools[s].1, p, rng)
+            }
+        })
+        .collect();
 
     for s in 0..n_seats {
         let sid = SeatId(s as u8);
@@ -190,23 +291,23 @@ fn determinize(st: &mut GameState, viewer: SeatId, pools: &SeatPools, rng: &mut 
             }
             continue;
         }
-        let (obs, discs) = &pools[s];
+        let deck = &mut opp_decks[s];
         let seat = &mut st.seats[s];
         for i in 0..seat.hand.len() {
             if seat.hand[i] == HIDDEN {
-                let c = sample_opp_library(obs, discs, p, rng);
+                let c = deck.pop().unwrap_or_else(|| p.generic.sample(rng));
                 seat.hand.set_card(i, c);
             }
         }
         for i in 0..seat.library.len() {
             if seat.library[i] == HIDDEN {
-                let c = sample_opp_library(obs, discs, p, rng);
+                let c = deck.pop().unwrap_or_else(|| p.generic.sample(rng));
                 seat.library.set_card(i, c);
             }
         }
         for i in 0..seat.research.len() {
             if seat.research[i] == HIDDEN {
-                let c = sample_opp_library(obs, discs, p, rng);
+                let c = deck.pop().unwrap_or_else(|| p.generic.sample(rng));
                 seat.research.set_card(i, c);
             }
         }
@@ -222,19 +323,19 @@ fn determinize(st: &mut GameState, viewer: SeatId, pools: &SeatPools, rng: &mut 
         }
     }
     for c in &mut st.cards {
-        let (obs, discs) = &pools[c.owner.index()];
+        let deck = &mut opp_decks[c.owner.index()];
         for i in 0..c.stored.len() {
             if c.stored[i] == HIDDEN {
-                let card = sample_opp_library(obs, discs, p, rng);
+                let card = deck.pop().unwrap_or_else(|| p.generic.sample(rng));
                 c.stored.set_card(i, card);
             }
         }
     }
     for m in &mut st.minions {
-        let (obs, discs) = &pools[m.owner.index()];
+        let deck = &mut opp_decks[m.owner.index()];
         for i in 0..m.stored.0.len() {
             if m.stored.0[i] == HIDDEN {
-                let card = sample_opp_library(obs, discs, p, rng);
+                let card = deck.pop().unwrap_or_else(|| p.generic.sample(rng));
                 m.stored.0.set_card(i, card);
             }
         }
@@ -720,6 +821,30 @@ mod tests {
             "guard intercept ({:.2}) must strongly beat letting fragile take rush ({:.2})",
             logits[i_block],
             logits[i_pass]
+        );
+    }
+
+    #[test]
+    fn determinizer_subtracts_seen_copies_and_samples_without_replacement() {
+        let p = prior();
+        let unique_card = find_library("Heart of Nizchetus");
+        assert_eq!(p.typical_copies[unique_card as usize], 1);
+        let mut rng = Rng::new(123);
+        let pool = build_opp_pool(10, &[(unique_card, 1)], &["dom"], p, &mut rng);
+        assert_eq!(pool.len(), 10);
+        assert!(
+            !pool.contains(&unique_card),
+            "already-seen unique card must not be re-sampled into hidden zones"
+        );
+        // Depleted staple (all typical copies in ash) is not over-sampled.
+        let ig = find_library("Immortal Grapple");
+        let cap = p.typical_copies[ig as usize];
+        let mut rng2 = Rng::new(456);
+        let pool2 = build_opp_pool(12, &[(ig, cap)], &["pot"], p, &mut rng2);
+        assert_eq!(pool2.len(), 12);
+        assert!(
+            !pool2.contains(&ig),
+            "fully depleted card ({cap} seen) must not be re-sampled"
         );
     }
 }

@@ -821,6 +821,19 @@ run. The full run journal to p17, cut on 2026-11-09: `git show
 - `--opponent-decks`, `--opponent-deck-rate`: that share of the frozen
   seats at a table not begun from a human game plays one of those decks
   (p19: the rush decks, `waste --by-deck`'s rush offered).
+- **Stage 2 (`obs=6`, `d22` → `p22`, `docs/bot-v2.md` §7)**: `108d`
+  `vocab_mech` + `5,700 × 108` compile-time `mode_mech` via `opt_ids[5]` (with
+  `vocab_mech_v5` `96d` preserved for `obs <= 5`), `TableView` parity in
+  `TOK_F = 64` (live action/block/symmetric combat scoreboard, `T_ACTION_CARD`,
+  live minion/slot/hand stats, Critic-only timeout clock), packed `ash_ids`
+  pooling + per-seat `SEAT_CTX` (`73d`) + `obs_mech` (`108d`) + `deck_mech`
+  injected onto `T_SEAT[0..N]`, masked `T_SEAT` value pooling, `opt_ctx`,
+  subsampled full-game episode sidecar + distributional `(GW, VP)` Critic +
+  stripped `T_SEAT` Policy aux heads, nudge-free `.zvp` (`nudges 0`) via
+  per-agent `net_nudges` + cross-obs precomputed-logit distillation,
+  turn-clocked GAE, normalized entropy, `AdamW`, masked label-smoothed/tapered
+  BC, hybrid snapshot + `NashPG` EMA-KL league (`vs_2v2`), `B4.1` vote-aware
+  coalition politics, and depletion-aware without-replacement `B5` search.
 - **Human games as data** (owner, 2026-10-03: "use the game log as a teaching
   vector"): a record replays exactly, every decision as (observation,
   options, choice) for any seat (`zvtes_py.replay_decisions`,

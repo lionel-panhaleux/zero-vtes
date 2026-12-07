@@ -1655,9 +1655,12 @@ impl Engine {
                 self.flow = Flow::Action;
             }
             ActionState::Open => {
+                let stealth = a.stealth(&self.state);
+                let act_seat = a.seat;
                 a.state = ActionState::Declined;
                 a.fresh_window();
                 self.flow = Flow::Action;
+                self.profiles[act_seat.index()].record_action_stealth(stealth);
                 self.failed_block_feeds();
             }
             ActionState::Attempt(blocker) => {
@@ -1669,39 +1672,47 @@ impl Engine {
                 if locked_out || barred {
                     a.attempt_failed(&self.state, barred);
                     self.flow = Flow::Action;
-                } else if a.intercept_of(&self.state, blocker) >= a.stealth(&self.state) {
-                    match a.joint {
-                        Some(j) => {
-                            for m in [blocker, j] {
-                                let v = &mut self.state.minions[m.index()];
-                                if !v.locked {
-                                    a.joint_unlocked.push(m);
-                                }
-                                v.locked = true;
-                            }
-                            let seat = self.state.minions[blocker.index()].owner;
-                            self.interrupts.push(crate::draws::Interrupt::MinionOf {
-                                seat,
-                                of: seat,
-                                purpose: crate::draws::MinionPurpose::JointBlocker(blocker, j),
-                            });
-                            self.flow = Flow::Action;
-                        }
-                        None => self.block_would_succeed(blocker),
-                    }
                 } else {
-                    // Short after table round: owner's pass counts as decline,
-                    // impulse resumes after owner (rules-qa 82.1).
-                    let owner = self.state.minions[blocker.index()].owner;
-                    a.record_failed_with_joint(&self.state, blocker, false);
-                    if !a.declined.contains(&owner) {
-                        a.declined.push(owner);
+                    let intercept = a.intercept_of(&self.state, blocker);
+                    let stealth = a.stealth(&self.state);
+                    let act_seat = a.seat;
+                    let blk_owner = self.state.minions[blocker.index()].owner;
+                    self.profiles[act_seat.index()].record_action_stealth(stealth);
+                    self.profiles[blk_owner.index()].record_block_intercept(intercept);
+                    if intercept >= stealth {
+                        match a.joint {
+                            Some(j) => {
+                                for m in [blocker, j] {
+                                    let v = &mut self.state.minions[m.index()];
+                                    if !v.locked {
+                                        a.joint_unlocked.push(m);
+                                    }
+                                    v.locked = true;
+                                }
+                                let seat = self.state.minions[blocker.index()].owner;
+                                self.interrupts.push(crate::draws::Interrupt::MinionOf {
+                                    seat,
+                                    of: seat,
+                                    purpose: crate::draws::MinionPurpose::JointBlocker(blocker, j),
+                                });
+                                self.flow = Flow::Action;
+                            }
+                            None => self.block_would_succeed(blocker),
+                        }
+                    } else {
+                        // Short after table round: owner's pass declines,
+                        // impulse resumes after owner (rules-qa 82.1).
+                        let owner = self.state.minions[blocker.index()].owner;
+                        a.record_failed_with_joint(&self.state, blocker, false);
+                        if !a.declined.contains(&owner) {
+                            a.declined.push(owner);
+                        }
+                        self.note_short_decline(owner);
+                        let a = self.action.as_mut().expect("action context");
+                        a.state = ActionState::Open;
+                        a.window = OrderedWindow::after(a.order.clone(), owner);
+                        self.flow = Flow::Action;
                     }
-                    self.note_short_decline(owner);
-                    let a = self.action.as_mut().expect("action context");
-                    a.state = ActionState::Open;
-                    a.window = OrderedWindow::after(a.order.clone(), owner);
-                    self.flow = Flow::Action;
                 }
             }
             // Canceled pre-resolution skips outcome, NRA, after-resolution.
@@ -2182,11 +2193,9 @@ impl Engine {
     }
 
     pub(crate) fn blocked(&mut self, blocker: MinionId) {
-        if self
-            .action
-            .as_ref()
-            .is_some_and(|a| a.kind == ActionKind::Bleed)
-        {
+        if let Some(a) = self.action.as_ref().filter(|a| a.kind == ActionKind::Bleed) {
+            let amt = a.bleed_amount(&self.state);
+            self.profiles[a.seat.index()].record_bleed_declared(amt);
             self.state.seat_bleed_this_turn.0.clear();
         }
         let owner = self.state.minions[blocker.index()].owner;

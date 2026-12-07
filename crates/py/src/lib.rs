@@ -12,6 +12,8 @@
 //! decision budget is cut (`truncated`): the rulebook allows unbounded
 //! repeats (DESIGN §11.3) and an untrained policy finds them.
 
+use std::collections::HashMap;
+
 use numpy::{PyArray1, PyArrayMethods};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
@@ -24,7 +26,11 @@ use zvtes::game::{Engine, Step};
 use zvtes::library::{CardType, LIBRARY};
 use zvtes::rng::Rng;
 use zvtes_env::bots::{Scripted, Style};
-use zvtes_env::obs::{encode, encode_critic, Obs, Version, OPT_F, OPT_IDS, TOK_F, TOK_IDS};
+use zvtes_env::context::{SEAT_CTX_LEN, SLOTS};
+use zvtes_env::mech::{MECH_DIM, MECH_DIM_V5, OPP_DECK_DIM, OPP_HAND_DIM};
+use zvtes_env::obs::{
+    encode, encode_critic, Obs, Version, ASH_IDS, OPT_F, OPT_IDS, TOK_F, TOK_IDS,
+};
 use zvtes_env::{habits, politics};
 use zvtes_host::start::Start;
 use zvtes_policy::Nudges;
@@ -100,6 +106,8 @@ struct Episode {
     start: Option<(usize, usize)>,
     /// The engine panicked (`Game::advance_caught`): its message.
     panic: Option<String>,
+    /// Chronological order of ousted seat indices during the episode.
+    oust_order: Vec<u8>,
 }
 
 /// A network rush or block choice tracked until its combat resolves (`B2`).
@@ -146,6 +154,10 @@ struct Game {
     /// Resolved combat outcomes: `(game, decision) -> [target_torpor,
     /// actor_torpor, d_blood_actor/10, d_blood_target/10]`.
     completed_combats: Vec<((u64, u64), [f32; 4])>,
+    /// Chronological ousted seat indices recorded as seats leave the game.
+    oust_order: Vec<u8>,
+    /// Optional explicit observation version for `encode_critic`.
+    critic_obs: Option<Version>,
 }
 
 /// A caught panic's message.
@@ -215,6 +227,17 @@ impl Game {
             crashed: None,
             pending_combats: Vec::new(),
             completed_combats: Vec::new(),
+            oust_order: Vec::new(),
+            critic_obs: None,
+        }
+    }
+
+    fn poll_ousts(&mut self) {
+        for (i, seat) in self.engine.state.seats.iter().enumerate() {
+            let s = i as u8;
+            if seat.ousted && !self.oust_order.contains(&s) {
+                self.oust_order.push(s);
+            }
         }
     }
 
@@ -304,6 +327,7 @@ impl Game {
             log: keep_log.then(|| e.log.clone()),
             start: self.start,
             panic: Some(message),
+            oust_order: self.oust_order.clone(),
         })
     }
 
@@ -322,6 +346,7 @@ impl Game {
             log: keep_log.then(|| self.engine.log.clone()),
             start: self.start,
             panic: None,
+            oust_order: self.oust_order.clone(),
         }
     }
 
@@ -336,11 +361,13 @@ impl Game {
     ) -> Option<Episode> {
         loop {
             self.poll_combat(false);
+            self.poll_ousts();
             if self.engine.decisions >= budget {
                 let vps = self.engine.state.seats.iter().map(|s| s.half_vps).collect();
                 return Some(self.episode(slot, vps, true, keep_log));
             }
             let step = self.engine.run();
+            self.poll_ousts();
             let idle = matches!(
                 &step,
                 Step::Decision(r) if r.window == zvtes::decision::WindowLabel::MinionPhase
@@ -428,11 +455,12 @@ impl Game {
                         };
                         self.offered = offered;
                         let obs = encode(&self.engine, &req, self.versions[req.seat.index()]);
-                        let cv = self
-                            .versions
-                            .iter()
-                            .copied()
-                            .fold(Version::V2, Version::max);
+                        let cv = self.critic_obs.unwrap_or_else(|| {
+                            self.versions
+                                .iter()
+                                .copied()
+                                .fold(Version::V2, Version::max)
+                        });
                         self.critic = critic.then(|| encode_critic(&self.engine, &req, cv));
                         self.pending = Some((req, obs));
                         return None;
@@ -505,6 +533,75 @@ impl Versions {
     }
 }
 
+/// Pack `V6` `ash_ids` (`[B, A, 3]`, `{prefix}ash_n` `[B]`), `seat_ctx`
+/// (`[B, S, 73]`), and `obs_mech` (`[B, S, 108]`) into `d`. When no row in
+/// `obs` is `V6` (`seat_ctx` empty), `S = 0` and `A = 0` (zero transfer cost).
+fn pack_v6(py: Python<'_>, d: &Bound<'_, PyDict>, prefix: &str, obs: &[&Obs]) -> PyResult<()> {
+    let b = obs.len();
+    let a = obs.iter().map(|o| o.ash_ids.len()).max().unwrap_or(0);
+    let mut ash_ids = vec![0i32; b * a * ASH_IDS];
+    let mut ash_n = Vec::with_capacity(b);
+    for (i, o) in obs.iter().enumerate() {
+        for (k, row) in o.ash_ids.iter().enumerate() {
+            let at = (i * a + k) * ASH_IDS;
+            ash_ids[at..at + ASH_IDS].copy_from_slice(row);
+        }
+        ash_n.push(o.ash_ids.len() as i32);
+    }
+    d.set_item(
+        format!("{prefix}ash_ids"),
+        PyArray1::from_vec(py, ash_ids).reshape([b, a, ASH_IDS])?,
+    )?;
+    d.set_item(format!("{prefix}ash_n"), PyArray1::from_vec(py, ash_n))?;
+
+    let any_v6 = obs.iter().any(|o| !o.seat_ctx.is_empty());
+    let s_max = if any_v6 { SLOTS } else { 0 };
+    let mut sc = vec![0f32; b * s_max * SEAT_CTX_LEN];
+    let mut om = vec![0f32; b * s_max * MECH_DIM];
+    if any_v6 {
+        for (i, o) in obs.iter().enumerate() {
+            for (k, row) in o.seat_ctx.iter().enumerate().take(s_max) {
+                let at = (i * s_max + k) * SEAT_CTX_LEN;
+                sc[at..at + SEAT_CTX_LEN].copy_from_slice(row);
+            }
+            for (k, row) in o.obs_mech.iter().enumerate().take(s_max) {
+                let at = (i * s_max + k) * MECH_DIM;
+                om[at..at + MECH_DIM].copy_from_slice(row);
+            }
+        }
+    }
+    d.set_item(
+        format!("{prefix}seat_ctx"),
+        PyArray1::from_vec(py, sc).reshape([b, s_max, SEAT_CTX_LEN])?,
+    )?;
+    d.set_item(
+        format!("{prefix}obs_mech"),
+        PyArray1::from_vec(py, om).reshape([b, s_max, MECH_DIM])?,
+    )?;
+    Ok(())
+}
+
+fn apply_nudge_map(target: &mut Nudges, d: HashMap<String, f32>) -> PyResult<()> {
+    for (k, v) in d {
+        match k.as_str() {
+            "rescue" => target.rescue = v,
+            "pass" => target.pass = v,
+            "reaction" => target.reaction = v,
+            "bleed" => target.bleed = v,
+            "idle" => target.idle = v,
+            "draw" => target.draw = v,
+            "stuck" => target.stuck = v,
+            "nightmare" => target.nightmare = v,
+            _ => {
+                return Err(PyValueError::new_err(format!(
+                    "nudge {k:?}: rescue, pass, reaction, bleed, idle, draw, stuck, nightmare"
+                )))
+            }
+        }
+    }
+    Ok(())
+}
+
 fn version(v: u8) -> PyResult<Version> {
     match v {
         1 => Ok(Version::V1),
@@ -512,7 +609,8 @@ fn version(v: u8) -> PyResult<Version> {
         3 => Ok(Version::V3),
         4 => Ok(Version::V4),
         5 => Ok(Version::V5),
-        _ => Err(PyValueError::new_err("obs: 1 to 5")),
+        6 => Ok(Version::V6),
+        _ => Err(PyValueError::new_err("obs: 1 to 6")),
     }
 }
 
@@ -594,6 +692,14 @@ struct GamePool {
     /// Added to every network seat's logits (`opt_bias`; owner,
     /// 2026-10-05: encouraged, not forced): `zvtes_policy::Nudges`.
     nudges: Nudges,
+    /// Per-agent nudge overrides (e.g. served `NETWORK` nudges for frozen
+    /// `p18`/`p21` opponents while `d22`/`p22` train nudge-free).
+    net_nudges: HashMap<u16, Nudges>,
+    /// Optional explicit observation version for `encode_critic`.
+    critic_obs: Option<Version>,
+    /// Optional cross-obs distillation teacher version & nudges (`d22`).
+    teacher_obs: Option<Version>,
+    teacher_nudges: Nudges,
     /// The learner's minion-phase decisions offering each habit
     /// (`zvtes_env::habits::Habit`: rescue, burn, diablerie) and those taking
     /// it, since the last `habits()`.
@@ -649,6 +755,7 @@ impl GamePool {
             g.habits = self.habits;
             g.chores = self.chores;
             g.coalition_politics = self.coalition_politics;
+            g.critic_obs = self.critic_obs;
             if self.track_combat {
                 g.engine.combat_outcomes = Some(Vec::new());
             }
@@ -668,6 +775,7 @@ impl GamePool {
         g.habits = self.habits;
         g.chores = self.chores;
         g.coalition_politics = self.coalition_politics;
+        g.critic_obs = self.critic_obs;
         if self.track_combat {
             g.engine.combat_outcomes = Some(Vec::new());
         }
@@ -776,7 +884,7 @@ impl GamePool {
     // A Python constructor with keyword arguments.
     #[allow(clippy::too_many_arguments)]
     #[new]
-    #[pyo3(signature = (n_games, seats, seed=0, rotate=false, decks=None, budget=20_000, keep_logs=false, tables=None, time_limits=(60, 90), critic=false, obs=1, legacy=Vec::new(), net_obs=Vec::new(), politics=false, replays=Vec::new(), habits="rescue,burn,diablerie,home", refill=true, chores=false, track_combat=false, coalition_politics=false))]
+    #[pyo3(signature = (n_games, seats, seed=0, rotate=false, decks=None, budget=20_000, keep_logs=false, tables=None, time_limits=(60, 90), critic=false, obs=1, legacy=Vec::new(), net_obs=Vec::new(), politics=false, replays=Vec::new(), habits="rescue,burn,diablerie,home", refill=true, chores=false, track_combat=false, coalition_politics=false, critic_obs=None, teacher_obs=None))]
     fn new(
         py: Python<'_>,
         n_games: usize,
@@ -799,6 +907,8 @@ impl GamePool {
         chores: bool,
         track_combat: bool,
         coalition_politics: bool,
+        critic_obs: Option<u8>,
+        teacher_obs: Option<u8>,
     ) -> PyResult<Self> {
         if time_limits.0 == 0 || time_limits.0 > time_limits.1 {
             return Err(PyValueError::new_err(
@@ -867,6 +977,10 @@ impl GamePool {
             habits: habits::Set::parse(habits).map_err(PyValueError::new_err)?,
             chores,
             nudges: Nudges::default(),
+            net_nudges: HashMap::new(),
+            critic_obs: critic_obs.map(version).transpose()?,
+            teacher_obs: teacher_obs.map(version).transpose()?,
+            teacher_nudges: Nudges::default(),
             discard_counts: [(0, 0); 2],
             track_combat,
             combat_outcomes: Vec::new(),
@@ -958,11 +1072,17 @@ impl GamePool {
         )?;
         d.set_item("opt_n", PyArray1::from_vec(py, opt_n))?;
         let mut bias = vec![0f32; b * n];
-        if !self.nudges.is_zero() {
+        if !self.nudges.is_zero() || !self.net_nudges.is_empty() {
             for (i, g) in self.games.iter().enumerate() {
                 let (r, _) = g.pending.as_ref().expect("a pending decision");
-                for (k, o) in r.options.iter().enumerate() {
-                    bias[i * n + k] = self.nudges.bias(&g.engine, r, o);
+                let n_cfg = self
+                    .net_nudges
+                    .get(&(agent[i] as u16))
+                    .unwrap_or(&self.nudges);
+                if !n_cfg.is_zero() {
+                    for (k, o) in r.options.iter().enumerate() {
+                        bias[i * n + k] = n_cfg.bias(&g.engine, r, o);
+                    }
                 }
             }
         }
@@ -970,6 +1090,24 @@ impl GamePool {
         d.set_item("seat", PyArray1::from_vec(py, seat))?;
         d.set_item("agent", PyArray1::from_vec(py, agent))?;
         d.set_item("window", PyArray1::from_vec(py, window))?;
+        let turn: Vec<i32> = self
+            .games
+            .iter()
+            .map(|g| g.engine.state.turn as i32)
+            .collect();
+        let n_seats: Vec<i32> = self
+            .games
+            .iter()
+            .map(|g| g.engine.state.seats.len() as i32)
+            .collect();
+        let oust_epoch: Vec<i32> = self
+            .games
+            .iter()
+            .map(|g| g.oust_order.len() as i32)
+            .collect();
+        d.set_item("turn", PyArray1::from_vec(py, turn))?;
+        d.set_item("n_seats", PyArray1::from_vec(py, n_seats))?;
+        d.set_item("oust_epoch", PyArray1::from_vec(py, oust_epoch))?;
         let mut dec_key = Vec::with_capacity(b * 2);
         for g in &self.games {
             dec_key.push(g.number as i64);
@@ -988,23 +1126,171 @@ impl GamePool {
             "ctx",
             PyArray1::from_vec(py, ctx).reshape([b, zvtes_env::context::LEN])?,
         )?;
+        let obs_refs: Vec<&Obs> = obs.iter().map(|(_, o)| *o).collect();
         // `V3`'s decks apart (`Obs::deck_ids`), empty before.
-        padded(
-            py,
-            &d,
-            "deck",
-            &obs.iter().map(|(_, o)| *o).collect::<Vec<_>>(),
-            |o| (&o.deck_ids, &o.deck_f),
-        )?;
+        padded(py, &d, "deck", &obs_refs, |o| (&o.deck_ids, &o.deck_f))?;
+        pack_v6(py, &d, "", &obs_refs)?;
         if self.critic {
-            let obs: Vec<&Obs> = self
+            let cobs: Vec<&Obs> = self
                 .games
                 .iter()
                 .map(|g| g.critic.as_ref().expect("a critic encoding"))
                 .collect();
-            padded(py, &d, "critic_tok", &obs, |o| (&o.tok_ids, &o.tok_f))?;
-            padded(py, &d, "critic_deck", &obs, |o| (&o.deck_ids, &o.deck_f))?;
+            padded(py, &d, "critic_tok", &cobs, |o| (&o.tok_ids, &o.tok_f))?;
+            padded(py, &d, "critic_deck", &cobs, |o| (&o.deck_ids, &o.deck_f))?;
+            pack_v6(py, &d, "critic_", &cobs)?;
         }
+        Ok(d)
+    }
+
+    /// Cross-obs distillation teacher observations (`d22`, bot-v2 §7.5):
+    /// encodes pending decisions belonging to `agent` under `teacher_obs` with
+    /// `teacher_nudges`, returning `{idx, tok_*, opt_*, opt_bias, deck_*, ctx,
+    /// ash_*, seat_ctx, obs_mech}`.
+    #[pyo3(signature = (agent=0))]
+    fn observe_teacher<'py>(&self, py: Python<'py>, agent: u16) -> PyResult<Bound<'py, PyDict>> {
+        let tv = self
+            .teacher_obs
+            .ok_or_else(|| PyValueError::new_err("pool has no teacher_obs"))?;
+        let mut idx: Vec<i32> = Vec::new();
+        let mut encoded: Vec<(&DecisionRequest, &Engine, Obs)> = Vec::new();
+        for (i, g) in self.games.iter().enumerate() {
+            let (r, _) = g.pending.as_ref().expect("a pending decision");
+            if matches!(g.kinds[r.seat.index()], Kind::Net(k, _) if k == agent) {
+                idx.push(i as i32);
+                encoded.push((r, &g.engine, encode(&g.engine, r, tv)));
+            }
+        }
+        let b = encoded.len();
+        let t = encoded
+            .iter()
+            .map(|(_, _, o)| o.tok_ids.len())
+            .max()
+            .unwrap_or(0);
+        let n = encoded
+            .iter()
+            .map(|(_, _, o)| o.opt_ids.len())
+            .max()
+            .unwrap_or(0);
+        let mut tok_ids = vec![0i32; b * t * TOK_IDS];
+        let mut tok_f = vec![0f32; b * t * TOK_F];
+        let mut opt_ids = vec![0i32; b * n * OPT_IDS];
+        let mut opt_f = vec![0f32; b * n * OPT_F];
+        let mut bias = vec![0f32; b * n];
+        let (mut tok_n, mut opt_n) = (Vec::with_capacity(b), Vec::with_capacity(b));
+        for (i, (r, eng, o)) in encoded.iter().enumerate() {
+            for (k, row) in o.tok_ids.iter().enumerate() {
+                let at = (i * t + k) * TOK_IDS;
+                tok_ids[at..at + TOK_IDS].copy_from_slice(row);
+            }
+            for (k, row) in o.tok_f.iter().enumerate() {
+                let at = (i * t + k) * TOK_F;
+                tok_f[at..at + TOK_F].copy_from_slice(row);
+            }
+            for (k, row) in o.opt_ids.iter().enumerate() {
+                let at = (i * n + k) * OPT_IDS;
+                opt_ids[at..at + OPT_IDS].copy_from_slice(row);
+            }
+            for (k, row) in o.opt_f.iter().enumerate() {
+                let at = (i * n + k) * OPT_F;
+                opt_f[at..at + OPT_F].copy_from_slice(row);
+            }
+            if !self.teacher_nudges.is_zero() {
+                for (k, ch) in r.options.iter().enumerate() {
+                    bias[i * n + k] = self.teacher_nudges.bias(eng, r, ch);
+                }
+            }
+            tok_n.push(o.tok_ids.len() as i32);
+            opt_n.push(o.opt_ids.len() as i32);
+        }
+        let d = PyDict::new(py);
+        d.set_item("idx", PyArray1::from_vec(py, idx))?;
+        d.set_item(
+            "tok_ids",
+            PyArray1::from_vec(py, tok_ids).reshape([b, t, TOK_IDS])?,
+        )?;
+        d.set_item(
+            "tok_f",
+            PyArray1::from_vec(py, tok_f).reshape([b, t, TOK_F])?,
+        )?;
+        d.set_item("tok_n", PyArray1::from_vec(py, tok_n))?;
+        d.set_item(
+            "opt_ids",
+            PyArray1::from_vec(py, opt_ids).reshape([b, n, OPT_IDS])?,
+        )?;
+        d.set_item(
+            "opt_f",
+            PyArray1::from_vec(py, opt_f).reshape([b, n, OPT_F])?,
+        )?;
+        d.set_item("opt_n", PyArray1::from_vec(py, opt_n))?;
+        d.set_item("opt_bias", PyArray1::from_vec(py, bias).reshape([b, n])?)?;
+        let ctx: Vec<f32> = encoded
+            .iter()
+            .flat_map(|(_, _, o)| o.ctx.iter().copied())
+            .collect();
+        d.set_item(
+            "ctx",
+            PyArray1::from_vec(py, ctx).reshape([b, zvtes_env::context::LEN])?,
+        )?;
+        let obs_refs: Vec<&Obs> = encoded.iter().map(|(_, _, o)| o).collect();
+        padded(py, &d, "deck", &obs_refs, |o| (&o.deck_ids, &o.deck_f))?;
+        pack_v6(py, &d, "", &obs_refs)?;
+        Ok(d)
+    }
+
+    /// Ground-truth opponent-deck (`[M, 5, 40]`), opponent-hand (`[M, 5, 8]`),
+    /// and live-seat (`[M, 5]`) sidecar targets in relative seat order for
+    /// selected pending game `slots` (`docs/bot-v2.md` §7.4).
+    fn sidecar_targets<'py>(
+        &self,
+        py: Python<'py>,
+        slots: Vec<usize>,
+    ) -> PyResult<Bound<'py, PyDict>> {
+        let m = slots.len();
+        let mut opp_deck = vec![0f32; m * SLOTS * OPP_DECK_DIM];
+        let mut opp_hand = vec![0f32; m * SLOTS * OPP_HAND_DIM];
+        let mut seat_alive = vec![0i32; m * SLOTS];
+        for (row_i, &slot) in slots.iter().enumerate() {
+            let g = self
+                .games
+                .get(slot)
+                .ok_or_else(|| PyValueError::new_err(format!("slot {slot} out of range")))?;
+            let (req, _) = g.pending.as_ref().expect("a pending decision");
+            let st = &g.engine.state;
+            let n = st.seats.len();
+            let viewer = req.seat.index();
+            for k in 0..n.min(SLOTS) {
+                let s = (viewer + k) % n;
+                let seat = &st.seats[s];
+                seat_alive[row_i * SLOTS + k] = i32::from(!seat.ousted);
+                if seat.ousted {
+                    continue;
+                }
+                let mut unseen: Vec<u16> = Vec::with_capacity(seat.library.len() + seat.hand.len());
+                unseen.extend(seat.library.iter().copied());
+                unseen.extend(seat.hand.iter().copied());
+                let dp = zvtes_env::mech::opp_deck_profile(&unseen);
+                let at_d = (row_i * SLOTS + k) * OPP_DECK_DIM;
+                opp_deck[at_d..at_d + OPP_DECK_DIM].copy_from_slice(&dp);
+                let hand_vec: Vec<u16> = seat.hand.iter().copied().collect();
+                let hb = zvtes_env::mech::opp_hand_bits(&hand_vec);
+                let at_h = (row_i * SLOTS + k) * OPP_HAND_DIM;
+                opp_hand[at_h..at_h + OPP_HAND_DIM].copy_from_slice(&hb);
+            }
+        }
+        let d = PyDict::new(py);
+        d.set_item(
+            "opp_deck",
+            PyArray1::from_vec(py, opp_deck).reshape([m, SLOTS, OPP_DECK_DIM])?,
+        )?;
+        d.set_item(
+            "opp_hand",
+            PyArray1::from_vec(py, opp_hand).reshape([m, SLOTS, OPP_HAND_DIM])?,
+        )?;
+        d.set_item(
+            "seat_alive",
+            PyArray1::from_vec(py, seat_alive).reshape([m, SLOTS])?,
+        )?;
         Ok(d)
     }
 
@@ -1113,6 +1399,13 @@ impl GamePool {
                 d.set_item("turns", ep.turns)?;
                 d.set_item("decisions", ep.decisions)?;
                 d.set_item("truncated", ep.truncated)?;
+                d.set_item(
+                    "oust_order",
+                    ep.oust_order
+                        .into_iter()
+                        .map(usize::from)
+                        .collect::<Vec<_>>(),
+                )?;
                 if let Some(log) = ep.log {
                     d.set_item("log", log)?;
                 }
@@ -1196,24 +1489,25 @@ impl GamePool {
     }
 
     #[setter]
-    fn set_nudges(&mut self, d: std::collections::HashMap<String, f32>) -> PyResult<()> {
-        for (k, v) in d {
-            match k.as_str() {
-                "rescue" => self.nudges.rescue = v,
-                "pass" => self.nudges.pass = v,
-                "reaction" => self.nudges.reaction = v,
-                "bleed" => self.nudges.bleed = v,
-                "idle" => self.nudges.idle = v,
-                "draw" => self.nudges.draw = v,
-                "stuck" => self.nudges.stuck = v,
-                "nightmare" => self.nudges.nightmare = v,
-                _ => {
-                    return Err(PyValueError::new_err(format!(
-                        "nudge {k:?}: rescue, pass, reaction, bleed, idle, draw, stuck, nightmare"
-                    )))
-                }
-            }
-        }
+    fn set_nudges(&mut self, d: HashMap<String, f32>) -> PyResult<()> {
+        apply_nudge_map(&mut self.nudges, d)
+    }
+
+    /// Set per-agent logit nudges overriding `pool.nudges` (e.g. served
+    /// `NETWORK` nudges for frozen `p18`/`p21` opponents while `net:0` trains
+    /// nudge-free).
+    fn set_net_nudges(&mut self, agent: u16, d: HashMap<String, f32>) -> PyResult<()> {
+        let mut n = Nudges::default();
+        apply_nudge_map(&mut n, d)?;
+        self.net_nudges.insert(agent, n);
+        Ok(())
+    }
+
+    /// Set logit nudges applied to `observe_teacher` (`d22` distillation).
+    fn set_teacher_nudges(&mut self, d: HashMap<String, f32>) -> PyResult<()> {
+        let mut n = Nudges::default();
+        apply_nudge_map(&mut n, d)?;
+        self.teacher_nudges = n;
         Ok(())
     }
 
@@ -1344,13 +1638,29 @@ fn vocab_keys() -> Vec<String> {
     zvtes_env::obs::vocab_keys()
 }
 
-/// Compositional mechanical feature matrix `[vocab, MECH_DIM]` (`B1`,
-/// `zvtes_env::mech::vocab_mech`).
+/// Compositional mechanical feature matrix `[vocab, MECH_DIM]` (`obs >= 6`:
+/// `108d`; `obs <= 5`: `96d` `vocab_mech_v5`).
 #[pyfunction]
-fn vocab_mech<'py>(py: Python<'py>) -> PyResult<Bound<'py, numpy::PyArray2<f32>>> {
-    let table = zvtes_env::mech::vocab_mech();
+#[pyo3(signature = (obs=6))]
+fn vocab_mech<'py>(py: Python<'py>, obs: u8) -> PyResult<Bound<'py, numpy::PyArray2<f32>>> {
+    if obs <= 5 {
+        let table = zvtes_env::mech::vocab_mech_v5();
+        let flat: Vec<f32> = table.iter().flat_map(|r| r.iter().copied()).collect();
+        PyArray1::from_vec(py, flat).reshape([table.len(), MECH_DIM_V5])
+    } else {
+        let table = zvtes_env::mech::vocab_mech();
+        let flat: Vec<f32> = table.iter().flat_map(|r| r.iter().copied()).collect();
+        PyArray1::from_vec(py, flat).reshape([table.len(), MECH_DIM])
+    }
+}
+
+/// Compile-time per-mode / per-ability mechanical feature matrix
+/// `[mode_mech_len, 108]` (`obs=6`, indexed by `opt_ids[5]`).
+#[pyfunction]
+fn mode_mech<'py>(py: Python<'py>) -> PyResult<Bound<'py, numpy::PyArray2<f32>>> {
+    let table = zvtes_env::mech::mode_mech();
     let flat: Vec<f32> = table.iter().flat_map(|r| r.iter().copied()).collect();
-    PyArray1::from_vec(py, flat).reshape([table.len(), zvtes_env::mech::MECH_DIM])
+    PyArray1::from_vec(py, flat).reshape([table.len(), MECH_DIM])
 }
 
 /// The decklist families: name -> deck indices ("precons", "minis",
@@ -1375,7 +1685,7 @@ fn deck_families() -> Vec<(&'static str, Vec<usize>)> {
 /// `train/model.py` reads this. `deck_ids`/`deck_f`: `V3`'s deck rows;
 /// `ctx`: the seats' context (`zvtes_env::context::LEN`).
 #[pyfunction]
-#[pyo3(signature = (weights, tok_ids, tok_f, opt_ids, opt_f, deck_ids, deck_f, ctx))]
+#[pyo3(signature = (weights, tok_ids, tok_f, opt_ids, opt_f, deck_ids, deck_f, ctx, ash_ids=None, seat_ctx=None, obs_mech=None))]
 #[allow(clippy::too_many_arguments)]
 fn policy_forward(
     weights: &[u8],
@@ -1386,6 +1696,9 @@ fn policy_forward(
     deck_ids: Vec<[i32; TOK_IDS]>,
     deck_f: Vec<[f32; TOK_F]>,
     ctx: Vec<f32>,
+    ash_ids: Option<Vec<[i32; ASH_IDS]>>,
+    seat_ctx: Option<Vec<[f32; SEAT_CTX_LEN]>>,
+    obs_mech: Option<Vec<[f32; MECH_DIM]>>,
 ) -> PyResult<(Vec<f32>, f32)> {
     let net = zvtes_policy::Net::load(weights).map_err(PyValueError::new_err)?;
     Ok(net.forward(&Obs {
@@ -1396,13 +1709,16 @@ fn policy_forward(
         deck_ids,
         deck_f,
         ctx,
+        ash_ids: ash_ids.unwrap_or_default(),
+        seat_ctx: seat_ctx.unwrap_or_default(),
+        obs_mech: obs_mech.unwrap_or_default(),
     }))
 }
 
 /// Stateful variant of `policy_forward` for `B3` GRU parity tests: returns
 /// `(logits, value, h_new)`.
 #[pyfunction]
-#[pyo3(signature = (weights, tok_ids, tok_f, opt_ids, opt_f, deck_ids, deck_f, ctx, h))]
+#[pyo3(signature = (weights, tok_ids, tok_f, opt_ids, opt_f, deck_ids, deck_f, ctx, h, ash_ids=None, seat_ctx=None, obs_mech=None))]
 #[allow(clippy::too_many_arguments)]
 fn policy_forward_gru(
     weights: &[u8],
@@ -1414,6 +1730,9 @@ fn policy_forward_gru(
     deck_f: Vec<[f32; TOK_F]>,
     ctx: Vec<f32>,
     mut h: Vec<f32>,
+    ash_ids: Option<Vec<[i32; ASH_IDS]>>,
+    seat_ctx: Option<Vec<[f32; SEAT_CTX_LEN]>>,
+    obs_mech: Option<Vec<[f32; MECH_DIM]>>,
 ) -> PyResult<(Vec<f32>, f32, Vec<f32>)> {
     let net = zvtes_policy::Net::load(weights).map_err(PyValueError::new_err)?;
     let (logits, value) = net.forward_with_state(
@@ -1425,6 +1744,9 @@ fn policy_forward_gru(
             deck_ids,
             deck_f,
             ctx,
+            ash_ids: ash_ids.unwrap_or_default(),
+            seat_ctx: seat_ctx.unwrap_or_default(),
+            obs_mech: obs_mech.unwrap_or_default(),
         },
         Some(&mut h),
     );
@@ -1442,6 +1764,7 @@ fn zvtes_py(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(deck_names, m)?)?;
     m.add_function(wrap_pyfunction!(vocab_keys, m)?)?;
     m.add_function(wrap_pyfunction!(vocab_mech, m)?)?;
+    m.add_function(wrap_pyfunction!(mode_mech, m)?)?;
     m.add_function(wrap_pyfunction!(deck_families, m)?)?;
     m.add_function(wrap_pyfunction!(policy_forward, m)?)?;
     m.add_function(wrap_pyfunction!(policy_forward_gru, m)?)?;

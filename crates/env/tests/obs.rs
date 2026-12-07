@@ -20,9 +20,10 @@ use zvtes::library::{CardType, LIBRARY};
 use zvtes::profile;
 use zvtes_env::bots::{Scripted, Style};
 use zvtes_env::context;
+use zvtes_env::mech;
 use zvtes_env::obs::{
-    encode, encode_critic, Obs, Version, T_ASH, T_CONTEXT, T_DECK, T_EVENT, T_HAND, T_REFERENDUM,
-    T_REVEAL, T_SEAT, T_SLOT, V_CRYPT, V_HIDDEN, V_LIBRARY,
+    encode, encode_critic, Obs, Version, T_ACTION_CARD, T_ASH, T_CONTEXT, T_DECK, T_EVENT, T_HAND,
+    T_MINION, T_REFERENDUM, T_REVEAL, T_SEAT, T_SLOT, V_CRYPT, V_HIDDEN, V_LIBRARY,
 };
 
 const DECISION_BUDGET: u64 = 100_000;
@@ -73,11 +74,17 @@ fn check(o: &Obs, req: &zvtes::decision::DecisionRequest, what: &str) {
             "{what}: token {t:?}"
         );
     }
+    let mode_len = mech::mode_mech().len() as i32;
     assert_eq!(o.opt_ids.len(), req.options.len());
     for (ids, c) in o.opt_ids.iter().zip(&req.options) {
         assert!(
-            ids[2..].iter().all(|&p| (0..=n).contains(&p)),
+            ids[2..5].iter().all(|&p| (0..=n).contains(&p)),
             "{what}: {c:?}"
+        );
+        assert!(
+            (0..mode_len).contains(&ids[5]),
+            "{what}: mode_id {} out of range for {c:?}",
+            ids[5]
         );
         // A card or minion out of play names no token but keeps its
         // identity.
@@ -168,7 +175,13 @@ fn lightens_v2(v2: &Obs, v3: &Obs, omniscient: bool, what: &str) {
     let moved = |ids: &[i32]| -> Vec<i32> {
         ids.iter()
             .enumerate()
-            .map(|(j, &p)| if j >= 2 { map[p as usize] } else { p })
+            .map(|(j, &p)| {
+                if (2..5).contains(&j) {
+                    map[p as usize]
+                } else {
+                    p
+                }
+            })
             .collect()
     };
     let kept = (0..v2.tok_ids.len()).filter(|&i| !gone(&v2.tok_ids[i]));
@@ -243,6 +256,46 @@ fn game(what: &str, mut e: Engine, agents: &mut [Box<dyn Agent>], stats: &mut St
         reveals_on_v3(&seeing_v3, &seeing_v4, &e, &what);
         let seeing_v5 = encode(&e, &req, Version::V5);
         check(&seeing_v5, &req, &what);
+        let seeing_v6 = encode(&e, &req, Version::V6);
+        check(&seeing_v6, &req, &what);
+        assert!(
+            seeing_v6.tok_ids.iter().all(|t| t[0] != T_ASH),
+            "{what}: V6 pools T_ASH out of attention"
+        );
+        assert_eq!(
+            seeing_v6.seat_ctx.len(),
+            e.state.seats.len(),
+            "{what}: V6 seat_ctx"
+        );
+        assert_eq!(
+            seeing_v6.obs_mech.len(),
+            e.state.seats.len(),
+            "{what}: V6 obs_mech"
+        );
+        let ctx_tok = seeing_v6.tok_f.last().expect("context token");
+        assert_eq!(ctx_tok[34], 0.0, "{what}: V6 policy never sees turns_left");
+        assert_eq!(
+            ctx_tok[35], 0.0,
+            "{what}: V6 policy never sees near_timeout"
+        );
+        let critic_v6 = encode_critic(&e, &req, Version::V6);
+        check(&critic_v6, &req, &what);
+        assert!(
+            critic_v6.tok_ids.iter().all(|t| t[0] != T_ASH),
+            "{what}: V6 critic pools T_ASH out of attention"
+        );
+        assert_eq!(
+            critic_v6.seat_ctx, seeing_v6.seat_ctx,
+            "{what}: V6 seat_ctx public"
+        );
+        assert_eq!(
+            critic_v6.obs_mech, seeing_v6.obs_mech,
+            "{what}: V6 obs_mech public"
+        );
+        assert_eq!(
+            critic_v6.ash_ids, seeing_v6.ash_ids,
+            "{what}: V6 ash_ids public"
+        );
         lightens_v2(
             &encode_critic(&e, &req, Version::V2),
             &encode_critic(&e, &req, Version::V3),
@@ -261,6 +314,7 @@ fn game(what: &str, mut e: Engine, agents: &mut [Box<dyn Agent>], stats: &mut St
             assert!(encode(&view, &req, Version::V3) == seeing_v3, "{what}: V3");
             assert!(encode(&view, &req, Version::V4) == seeing_v4, "{what}: V4");
             assert!(encode(&view, &req, Version::V5) == seeing_v5, "{what}: V5");
+            assert!(encode(&view, &req, Version::V6) == seeing_v6, "{what}: V6");
             assert!(
                 encode(&view, &req, Version::V2) == seeing_v2,
                 "{what}: {:?}",
@@ -628,4 +682,89 @@ fn every_seat_sees_a_card_revealed() {
     assert_eq!(t[1], V_LIBRARY + top as i32);
     // Gathii's Methuselah, one seat on from the viewer.
     assert_eq!(f[1], 1.0);
+}
+
+#[test]
+fn v6_exposes_action_card_live_stats_ash_pooling_and_critic_clock() {
+    use common::{hand, pick, play, until};
+    use zvtes::decision::WindowLabel;
+    use zvtes::ids::SeatId;
+    use zvtes::state::{find_card, find_library, UncontrolledSlot};
+    let mut e = Engine::bare(3);
+    e.time_limit = 60;
+    e.state.turn = 52;
+    let stan = e.add_minion(SeatId(0), find_card("Stanislava"), 11, false);
+    let mad = e.add_minion(SeatId(1), find_card("Madison"), 6, false);
+    let _ = mad;
+    let gov = find_library("Govern the Unaligned");
+    let cond = find_library("Conditioning");
+    e.state.seats[0].ash.extend([cond, cond]);
+    e.state.seats[1].library.extend([gov; 12]);
+    e.state.seats[2].library.extend([cond; 12]);
+    e.state.seats[0].uncontrolled.push(UncontrolledSlot {
+        card: find_card("Stanislava"),
+        copy: Default::default(),
+        counters: 11,
+        banished: None,
+    });
+    hand(&mut e, 0, &["Govern the Unaligned"]);
+    let req0 = until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+    let v6_pre = encode(&e, &req0, Version::V6);
+    assert!(v6_pre.tok_ids.iter().all(|t| t[0] != T_ASH));
+    assert!(
+        v6_pre.ash_ids.contains(&[0, V_LIBRARY + cond as i32, 2]),
+        "ash_ids packs [rel_seat, vocab_id, copies]"
+    );
+    // Own duplicate unique Stanislava in uncontrolled slot: self_dup=1.
+    let slot_i = v6_pre
+        .tok_ids
+        .iter()
+        .position(|t| t[0] == T_SLOT)
+        .expect("slot token");
+    assert_eq!(v6_pre.tok_f[slot_i][8], 1.0, "self_unique_dup");
+    assert_eq!(
+        v6_pre.tok_f[slot_i][7], 0.0,
+        "cannot influence duplicate unique"
+    );
+    // Stanislava T_MINION exposes live votes (4/4 = 1.0) and strength (2/6).
+    let stan_i = v6_pre
+        .tok_ids
+        .iter()
+        .position(|t| t[0] == T_MINION && t[1] == V_CRYPT + find_card("Stanislava") as i32)
+        .expect("stanislava minion");
+    assert_eq!(v6_pre.tok_f[stan_i][9], 1.0, "live_votes = 4 / 4");
+    // Govern in hand is playable by ready Stanislava ([DOM]).
+    let hand_i = v6_pre
+        .tok_ids
+        .iter()
+        .position(|t| t[0] == T_HAND && t[1] == V_LIBRARY + gov as i32)
+        .expect("govern in hand");
+    assert_eq!(v6_pre.tok_f[hand_i][6], 1.0, "playable_by_ready");
+    // Play Govern [dom] -> T_ACTION_CARD appears for seat 1's block window.
+    pick(&mut e, play(0, 0, stan));
+    let req_blk = until(&mut e, SeatId(1), WindowLabel::ActionBlock);
+    let v6_blk = encode(&e, &req_blk, Version::V6);
+    let ac = v6_blk
+        .tok_ids
+        .iter()
+        .find(|t| t[0] == T_ACTION_CARD)
+        .expect("T_ACTION_CARD emitted while action card in flight");
+    assert_eq!(ac[1], V_LIBRARY + gov as i32);
+    // Critic sees turns_left = (60-52)/90, near_timeout = 1, seat 1 deck.
+    let crit = encode_critic(&e, &req_blk, Version::V6);
+    let cf = crit.tok_f.last().expect("context");
+    assert!((cf[34] - 8.0 / 90.0).abs() < 1e-6, "critic turns_left");
+    assert_eq!(cf[35], 1.0, "critic near_timeout (rem=8 <= 10)");
+    assert!(
+        crit.deck_ids
+            .iter()
+            .any(|d| d[2] == 0 && d[1] == V_LIBRARY + gov as i32),
+        "critic deck_ids tagged with rel_seat 0"
+    );
+    assert!(
+        crit.deck_ids
+            .iter()
+            .any(|d| d[2] == 1 && d[1] == V_LIBRARY + cond as i32),
+        "critic deck_ids includes opponent seat tagged with rel_seat 1"
+    );
 }

@@ -8,10 +8,13 @@
 //! `remap_vocab` widen an older layer with zero columns at the end;
 //! `tests/context.rs` holds the names to their order).
 
+use zvtes::cards::Stat;
+use zvtes::crypt::Title;
+use zvtes::decision::ActionKind;
 use zvtes::game::Engine;
-use zvtes::ids::SeatId;
+use zvtes::ids::{MinionId, SeatId};
 use zvtes::profile::PROFILE;
-use zvtes::state::GameState;
+use zvtes::state::{GameState, PrintedCtx};
 
 /// The relative seats encoded (tables have 4 or 5).
 pub const SLOTS: usize = 5;
@@ -297,6 +300,174 @@ pub fn features(e: &Engine, viewer: SeatId) -> Vec<f32> {
         for (f, x) in seat.enumerate() {
             out[f * SLOTS + k] = x;
         }
+    }
+    out
+}
+
+/// Live minion strength outside combat (base + bearer + lasting + printed).
+pub(crate) fn live_strength(st: &GameState, m: MinionId) -> i32 {
+    (st.base_strength(m) as i32
+        + st.bearer_mod(m, Stat::Strength, ActionKind::Card)
+        + st.lasting(m).1
+        + st.printed_mod(m, Stat::Strength, PrintedCtx::default()))
+    .max(0)
+}
+
+/// Live minion bleed (base + bearer + lasting + printed).
+pub(crate) fn live_bleed(st: &GameState, m: MinionId) -> i32 {
+    (st.base_bleed(m) as i32
+        + st.bearer_mod(m, Stat::Bleed, ActionKind::Bleed)
+        + st.lasting_bleed(m)
+        + st.printed_mod(m, Stat::Bleed, PrintedCtx::default()))
+    .max(0)
+}
+
+/// Live permanent minion intercept (bearer + printed).
+pub(crate) fn live_intercept(st: &GameState, m: MinionId) -> i32 {
+    (st.bearer_mod(m, Stat::Intercept, ActionKind::Card)
+        + st.printed_mod(m, Stat::Intercept, PrintedCtx::default()))
+    .max(0)
+}
+
+/// Width of each seat's deduplicated `obs=6` `SEAT_CTX` vector (`73d`,
+/// docs/bot-v2.md §7.3): live board/lunge/star (`16`), live votes & title
+/// classes (`8`), discipline ceiling (`29`), non-ash gameplay profile (`14`),
+/// and non-ash peaks/counters (`6`).
+pub const SEAT_CTX_LEN: usize = 73;
+
+/// Per-seat `obs=6` context vectors (`[N, 73]`), in relative order clockwise
+/// from `viewer`. Public information only.
+pub fn seat_features(e: &Engine, viewer: SeatId) -> Vec<[f32; SEAT_CTX_LEN]> {
+    let st = &e.state;
+    let n = st.seats.len();
+    let rounds = (st.turn as f32 / n as f32).max(1.0);
+    let votes: Vec<(u32, u32, u32)> = (0..n).map(|i| seat_votes(e, SeatId(i as u8))).collect();
+    let totals: Vec<i32> = votes
+        .iter()
+        .map(|&(u, l, eg)| (u + l + eg) as i32)
+        .collect();
+    let table_total: i32 = totals.iter().sum();
+    let ref_info = e.referendum().map(|r| {
+        let (yes, no) = r.tally(st);
+        (r.caller, yes as i32 - no as i32)
+    });
+    let ready_bleeds: Vec<f32> = (0..n)
+        .map(|i| {
+            ready(st, SeatId(i as u8))
+                .map(|m| live_bleed(st, m) as f32)
+                .sum()
+        })
+        .collect();
+    let mut out = Vec::with_capacity(n);
+    for k in 0..n {
+        let s = SeatId(((viewer.index() + k) % n) as u8);
+        let seat = &st.seats[s.index()];
+        let (prey, pred) = (st.prey(s), st.predator(s));
+        let prey_pool = st.seats[prey.index()].pool as f32;
+        let own = minions(st, s);
+        let ready_vamps = ready(st, s)
+            .filter(|&m| st.minions[m.index()].is_vampire())
+            .count() as f32;
+        let ready_allies = ready(st, s)
+            .filter(|&m| !st.minions[m.index()].is_vampire())
+            .count() as f32;
+        let capacity: f32 = ready(st, s)
+            .map(|m| st.capacity_of(m).unwrap_or(0) as f32)
+            .sum();
+        let equipment: f32 = ready(st, s).map(|m| st.equipment_on(m).len() as f32).sum();
+        let bleed_sum = ready_bleeds[s.index()];
+        let pred_bleed = ready_bleeds[pred.index()];
+        let intercept_sum: f32 = ready(st, s).map(|m| live_intercept(st, m) as f32).sum();
+        let star = star_features(st, s);
+
+        let (unlocked_v, locked_v, edge_v) = votes[s.index()];
+        let my_total = totals[s.index()];
+        let margin = match ref_info {
+            Some((caller, tally_diff)) if s == caller => {
+                let others = table_total - my_total;
+                (tally_diff + my_total - others) as f32 / 12.0
+            }
+            Some((caller, tally_diff)) => {
+                (-tally_diff + my_total - totals[caller.index()]) as f32 / 12.0
+            }
+            None => (my_total - (table_total - my_total)) as f32 / 12.0,
+        };
+        let (mut pj, mut baron, mut ic, mut sabbat) = (0.0f32, 0.0f32, 0.0f32, 0.0f32);
+        for m in ready(st, s) {
+            if !st.minions[m.index()].is_vampire() {
+                continue;
+            }
+            match st.title_of(m) {
+                Title::Prince(_) | Title::Justicar(_) => pj += 1.0,
+                Title::Baron(_) => baron += 1.0,
+                Title::InnerCircle(_) => ic += 1.0,
+                Title::Bishop
+                | Title::Archbishop(_)
+                | Title::Priscus
+                | Title::Cardinal
+                | Title::Regent => sabbat += 1.0,
+                _ => {}
+            }
+        }
+
+        let mut row = [0.0f32; SEAT_CTX_LEN];
+        // Live board, lunge, and star (0..16)
+        row[0] = ready_vamps / 5.0;
+        row[1] = ready_allies / 5.0;
+        row[2] = own[1] / 5.0;
+        row[3] = own[2] / 20.0;
+        row[4] = own[3] / 5.0;
+        row[5] = (!seat.ousted && prey != s && bleed_sum >= prey_pool) as u8 as f32;
+        row[6] = (!seat.ousted && pred != s && pred_bleed >= seat.pool as f32) as u8 as f32;
+        row[7] = (prey_pool - bleed_sum) / 30.0;
+        row[8] = capacity / 30.0;
+        row[9] = equipment / 5.0;
+        row[10] = bleed_sum / 10.0;
+        row[11] = intercept_sum / 6.0;
+        row[12] = star[0];
+        row[13] = star[1];
+        row[14] = star[2];
+        row[15] = star[3];
+        // Live votes and title classes (16..24)
+        row[16] = unlocked_v as f32 / 8.0;
+        row[17] = locked_v as f32 / 8.0;
+        row[18] = edge_v as f32;
+        row[19] = margin;
+        row[20] = pj / 2.0;
+        row[21] = baron / 2.0;
+        row[22] = ic / 2.0;
+        row[23] = sabbat / 2.0;
+        // Discipline ceiling across ready minions (24..53, 29 slots)
+        for m in ready(st, s) {
+            for (j, &d) in DISCIPLINES
+                .iter()
+                .chain(LATE_DISCIPLINES.iter())
+                .enumerate()
+            {
+                let lvl = match st.discipline_level(m, d) {
+                    0 => 0.0,
+                    1 => 0.5,
+                    _ => 1.0,
+                };
+                if lvl > row[24 + j] {
+                    row[24 + j] = lvl;
+                }
+            }
+        }
+        // Non-ash gameplay profile: 14 action/outcome counts (53..67), skipping
+        // `Plays*` (`0..7`) already covered by `observed_mech[M_TYPES]`.
+        let prof = &e.profiles[s.index()];
+        for (j, &c) in prof.counts[7..].iter().enumerate() {
+            row[53 + j] = c as f32 / rounds / 3.0;
+        }
+        // 6 non-ash peak/counter fields (67..73)
+        row[67] = prof.max_action_stealth as f32 / 5.0;
+        row[68] = prof.max_block_intercept as f32 / 5.0;
+        row[69] = prof.max_bleed_declared as f32 / 5.0;
+        row[70] = prof.mean_bleed_declared() / 5.0;
+        row[71] = prof.vote_pool_burned as f32 / 10.0;
+        row[72] = (prof.draws_since_combat as f32 / 15.0).min(1.0);
+        out.push(row);
     }
     out
 }

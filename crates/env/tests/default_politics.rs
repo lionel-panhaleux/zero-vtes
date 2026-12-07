@@ -697,3 +697,186 @@ fn business_pressure_respects_margin_budget_and_pool_floor() {
         "0-vote ally must pass when caller's uncast free votes decide the vote"
     );
 }
+
+#[test]
+fn b41_polices_2vp_leader_krc_and_overrides_small_kingmaking_bribes() {
+    use zvtes::state::{find_card, find_library};
+    // 1. 2-VP leader (Seat 0) calls KRC burning prey (Seat 1, pool 10)
+    //    with stake(caller) == 0; Seat 2 (Anneke, 3 votes) must police.
+    let mut e = Engine::bare(4);
+    let caller = e.add_minion(SeatId(0), find_card("Stanislava"), 11, false);
+    e.add_minion(SeatId(0), find_card("Madison"), 6, false);
+    e.add_minion(SeatId(1), find_card("Donny Kowalczyk"), 4, false);
+    let s2 = e.add_minion(SeatId(2), find_card("Anneke"), 10, false);
+    e.add_minion(SeatId(3), find_card("Malachi"), 4, false);
+    e.state.seats[0].half_vps = 4; // 2-VP leader
+    e.state.seats[1].pool = 10;
+    let krc = find_library("Kine Resources Contested");
+    e.state.seats[0].hand.push(krc);
+    e.state.seats[0].library.extend([krc; 7]);
+    let mut policed_leader = false;
+    loop {
+        let req = match e.run() {
+            Step::Over(_) => break,
+            Step::Decision(r) => r,
+        };
+        if req.window == WindowLabel::MinionPhase && req.seat == SeatId(0) {
+            if let Some(i) = req
+                .options
+                .iter()
+                .position(|c| matches!(c, Choice::Play { actor: Some(m), .. } if *m == caller))
+            {
+                e.choose(i);
+                continue;
+            }
+            break;
+        }
+        if req.window == WindowLabel::ReferendumTerms && req.seat == SeatId(0) {
+            // Splash check: Seat 2 (3 votes) is disallowed 1-point splash.
+            if req
+                .options
+                .iter()
+                .any(|c| matches!(c, Choice::AllocateTo { seat, n: 1 } if *seat == SeatId(2)))
+            {
+                let m = coalition_mask(&e, &req).expect("coalition mask");
+                let splash_idx = req
+                    .options
+                    .iter()
+                    .position(|c| {
+                        *c == Choice::AllocateTo {
+                            seat: SeatId(2),
+                            n: 1,
+                        }
+                    })
+                    .unwrap();
+                assert!(
+                    !m[splash_idx],
+                    "must not splash 1 point onto voting cross-table seat"
+                );
+            }
+            let pick = terms_choice(&e, &req).unwrap_or(0);
+            e.choose(pick);
+            continue;
+        }
+        if req.window == WindowLabel::ReferendumPolling && req.seat == SeatId(2) {
+            let m = coalition_mask(&e, &req).expect("2-VP leader KRC must be policed");
+            for (o, &ok) in req.options.iter().zip(&m) {
+                if let Choice::CastVotes { minion, favor } = *o {
+                    if minion == s2 {
+                        assert_eq!(ok, !favor, "cross-table seat must oppose 2-VP leader KRC");
+                        policed_leader = true;
+                    }
+                }
+            }
+            break;
+        }
+        let pass = req
+            .options
+            .iter()
+            .position(|c| matches!(c, Choice::Pass))
+            .unwrap_or(0);
+        e.choose(pass);
+    }
+    assert!(policed_leader, "verified 2-VP leader KRC policing");
+
+    // 2. Contested Parity Shift surfaces 2-1 bribe onto voting Seat 2,
+    //    and on a kingmaking oust (Seat 1 pool 3, Seat 0 has 1 VP),
+    //    Seat 2's policing overrides the +1 pool bribe.
+    let mut e = Engine::bare(4);
+    let modius = e.add_minion(SeatId(0), find_card("Modius"), 8, false); // 2 votes
+    e.add_minion(SeatId(0), find_card("Madison"), 6, false);
+    e.add_minion(SeatId(1), find_card("Donny Kowalczyk"), 4, false);
+    let s2 = e.add_minion(SeatId(2), find_card("Anneke"), 10, false); // 3 votes (contested!)
+    e.add_minion(SeatId(3), find_card("Malachi"), 4, false);
+    e.state.seats[0].half_vps = 2; // 1 VP -> ousting Seat 1 gives 2 VPs (kingmaking)
+    e.state.seats[0].pool = 2;
+    e.state.seats[1].pool = 3; // more pool than caller -> eligible for Parity Shift
+    let ps = find_library("Parity Shift");
+    e.state.seats[0].hand.push(ps);
+    e.state.seats[0].library.extend([ps; 7]);
+    let mut saw_bribe_option = false;
+    let mut saw_bribe_overridden = false;
+    loop {
+        let req = match e.run() {
+            Step::Over(_) => break,
+            Step::Decision(r) => r,
+        };
+        if req.window == WindowLabel::MinionPhase && req.seat == SeatId(0) {
+            if let Some(i) = req
+                .options
+                .iter()
+                .position(|c| matches!(c, Choice::Play { actor: Some(m), .. } if *m == modius))
+            {
+                e.choose(i);
+                continue;
+            }
+            break;
+        }
+        if req.window == WindowLabel::ReferendumTerms && req.seat == SeatId(0) {
+            assert!(
+                coalition_terms_choice(&e, &req).is_none(),
+                "contested Parity Shift leaves target and 2-1 bribe allocation to policy"
+            );
+            let m = coalition_mask(&e, &req).expect("coalition mask on Parity Shift");
+            if let Some(i) = req
+                .options
+                .iter()
+                .position(|c| *c == Choice::ChooseSeat(SeatId(1)))
+            {
+                assert!(m[i]);
+                e.choose(i);
+                continue;
+            }
+            if let Some(i) = req.options.iter().position(|c| {
+                *c == Choice::AllocateTo {
+                    seat: SeatId(0),
+                    n: 2,
+                }
+            }) {
+                assert!(m[i], "2-1 bribe allows caller taking 2");
+                e.choose(i);
+                continue;
+            }
+            if let Some(i) = req.options.iter().position(|c| {
+                *c == Choice::AllocateTo {
+                    seat: SeatId(2),
+                    n: 1,
+                }
+            }) {
+                assert!(m[i], "2-1 bribe allows 1 pool to voting ally Seat 2");
+                saw_bribe_option = true;
+                e.choose(i);
+                continue;
+            }
+            let first = m.iter().position(|&ok| ok).unwrap_or(0);
+            e.choose(first);
+            continue;
+        }
+        if req.window == WindowLabel::ReferendumPolling && req.seat == SeatId(2) {
+            let m = coalition_mask(&e, &req).expect("kingmaking oust overrides +1 bribe");
+            for (o, &ok) in req.options.iter().zip(&m) {
+                if let Choice::CastVotes { minion, favor } = *o {
+                    if minion == s2 {
+                        assert_eq!(
+                            ok, !favor,
+                            "Seat 2 must oppose kingmaking oust despite +1 bribe"
+                        );
+                        saw_bribe_overridden = true;
+                    }
+                }
+            }
+            break;
+        }
+        let pass = req
+            .options
+            .iter()
+            .position(|c| matches!(c, Choice::Pass))
+            .unwrap_or(0);
+        e.choose(pass);
+    }
+    assert!(saw_bribe_option, "verified 2-1 Parity Shift bribe option");
+    assert!(
+        saw_bribe_overridden,
+        "verified policing overrides small kingmaking bribe"
+    );
+}

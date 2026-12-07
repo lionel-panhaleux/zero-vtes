@@ -37,8 +37,17 @@ def compare(model, data, obs):
     mx.eval(logits, values)
     logits_np = np.asarray(logits, dtype=np.float32)
     values_np = np.asarray(values, dtype=np.float32)
+    is_v6 = getattr(model, "obs", 5) >= 6
     for i in range(len(obs["tok_n"])):
         t, o, k = int(obs["tok_n"][i]), int(obs["opt_n"][i]), int(obs["deck_n"][i])
+        kw = {}
+        if is_v6:
+            a = int(obs["ash_n"][i])
+            kw = dict(
+                ash_ids=obs["ash_ids"][i, :a].tolist(),
+                seat_ctx=obs["seat_ctx"][i].tolist(),
+                obs_mech=obs["obs_mech"][i].tolist(),
+            )
         got, value = zvtes_py.policy_forward(
             data,
             obs["tok_ids"][i, :t].tolist(),
@@ -48,6 +57,7 @@ def compare(model, data, obs):
             obs["deck_ids"][i, :k].tolist(),
             obs["deck_f"][i, :k].tolist(),
             obs["ctx"][i].tolist(),
+            **kw,
         )
         np.testing.assert_allclose(got, logits_np[i, :o], atol=2e-4)
         assert abs(value - float(values_np[i])) < 2e-4
@@ -149,8 +159,8 @@ def test_b1_mech_policy_matches_and_zero_shot_rekeys():
     mx.set_default_device(mx.cpu)
     mx.random.seed(7)
     schema = json.loads(zvtes_py.schema())
-    vm = zvtes_py.vocab_mech()
-    assert vm.shape == (schema["vocab"], schema["mech_dim"])
+    vm = zvtes_py.vocab_mech(5)
+    assert vm.shape == (schema["vocab"], schema["mech_dim_v5"])
     model = Policy(schema, d=32, layers=2, vocab_mech=vm).eval()
     randomize_params(model, 0.1)
     data = dump(state_dict(model), zvtes_py.vocab_keys(), 32, 2, obs=5)
@@ -181,7 +191,7 @@ def test_b1_id_dropout_only_drops_cards():
     mx.set_default_device(mx.cpu)
     mx.random.seed(9)
     schema = json.loads(zvtes_py.schema())
-    vm = zvtes_py.vocab_mech()
+    vm = zvtes_py.vocab_mech(5)
     model = Policy(schema, d=32, layers=1, vocab_mech=vm, id_dropout=1.0).train()
     randomize_params(model, 0.2)
     card_id = mx.array([1, 2, 100], dtype=mx.int32)
@@ -200,7 +210,7 @@ def test_b2_cross_attn_and_combat_head_match_rust():
     mx.set_default_device(mx.cpu)
     mx.random.seed(13)
     schema = json.loads(zvtes_py.schema())
-    vm = zvtes_py.vocab_mech()
+    vm = zvtes_py.vocab_mech(5)
     for use_mech in (False, True):
         model = Policy(
             schema, d=32, layers=2, vocab_mech=vm if use_mech else None, cross_attn=True
@@ -228,7 +238,7 @@ def test_b3_gru_multi_step_matches_rust():
     mx.set_default_device(mx.cpu)
     mx.random.seed(23)
     schema = json.loads(zvtes_py.schema())
-    vm = zvtes_py.vocab_mech()
+    vm = zvtes_py.vocab_mech(5)
     for full in (False, True):
         model = Policy(
             schema,
@@ -265,6 +275,38 @@ def test_b3_gru_multi_step_matches_rust():
             np.testing.assert_allclose(h_rs, np.asarray(h_py[0]), atol=2e-4)
 
 
+def test_v6_policy_mode_mech_ash_seat_ctx_matches_rust():
+    """`obs=6` Policy (108d `vocab_mech`, `mode_mech` via `opt_ids[5]`,
+    `ash_ids` pooling, `seat_ctx`, `obs_mech`, `opt_ctx`, masked `T_SEAT`
+    value pooling, `nudges 0` header, and stripped `T_SEAT` aux heads)
+    matches Rust `zvtes_policy::Net` bit-for-bit."""
+    mx.set_default_device(mx.cpu)
+    mx.random.seed(41)
+    schema = json.loads(zvtes_py.schema())
+    vm = zvtes_py.vocab_mech(6)
+    mm = zvtes_py.mode_mech()
+    assert vm.shape == (schema["vocab"], schema["mech_dim"])
+    assert mm.shape == (schema["mode_mech"], schema["mech_dim"])
+    model = Policy(
+        schema, d=32, layers=2, vocab_mech=vm, cross_attn=True, obs=6, mode_mech=mm
+    ).eval()
+    randomize_params(model, 0.1)
+    data = dump(state_dict(model), zvtes_py.vocab_keys(), 32, 2, obs=6, coalition_politics=True)
+    assert b"\nobs 6\n" in data
+    assert b"\nnudges 0\n" in data
+    assert b"tensor ctx.weight " not in data
+    for prefix in (b"opp_deck_head.", b"next_oust_head.", b"seat_return_head.", b"seat_draw_head.", b"opp_hand_head."):
+        assert prefix not in data
+    seen_mode = 0
+    seen_ash = 0
+    for obs in observations(50, seed=43, obs=6):
+        seen_mode += int((obs["opt_ids"][..., 5] > 0).sum())
+        seen_ash += int(obs["ash_n"].sum())
+        compare(model, data, obs)
+    assert seen_mode > 0
+    assert seen_ash > 0
+
+
 def test_convert_pt_roundtrips_without_torch(tmp_path):
     """One-time `.pt` converter (`train.convert_pt`) reads legacy PyTorch zip
     archives without `torch` and preserves exact `.zvp` logit/value parity."""
@@ -280,7 +322,7 @@ def test_convert_pt_roundtrips_without_torch(tmp_path):
     mx.set_default_device(mx.cpu)
     mx.random.seed(31)
     schema = json.loads(zvtes_py.schema())
-    vm = zvtes_py.vocab_mech()
+    vm = zvtes_py.vocab_mech(5)
     model = Policy(schema, d=16, layers=1, vocab_mech=vm, cross_attn=True).eval()
     randomize_params(model, 0.1)
     sd = {k: np.asarray(v, dtype=np.float32) for k, v in state_dict(model).items()}

@@ -24,7 +24,7 @@ import zvtes_py
 
 from train.league import deck_list
 from train.model import Critic, Policy, load_checkpoint, load_state_dict, remap_vocab, state_dict
-from train.ppo import ROW_KEYS, collate, collate_critic, forward
+from train.ppo import C_SEAT_CTX, collate, collate_critic, decision_row, forward
 
 
 def load(path):
@@ -34,16 +34,21 @@ def load(path):
     cfg = saved.get("config", {})
     schema, vocab = json.loads(zvtes_py.schema()), zvtes_py.vocab_keys()
     old = saved.get("vocab", vocab)
+    obs = cfg.get("obs", 1)
+    c_obs = cfg.get("critic_obs") or obs
     size = dict(d=cfg.get("d", 96), layers=cfg.get("layers", 2))
-    vm = zvtes_py.vocab_mech() if (cfg.get("mech") or "mech_proj.weight" in saved["model"]) else None
+    use_mech = bool(cfg.get("mech") or "mech_proj.weight" in saved["model"])
+    vm = zvtes_py.vocab_mech(obs) if use_mech else None
+    mm = zvtes_py.mode_mech() if (use_mech and obs >= 6) else None
     ca = bool(cfg.get("cross_attn") or "opt_q.weight" in saved["model"])
     ug = bool(cfg.get("gru") or "gru.weight_ih" in saved["model"])
-    policy = Policy(schema, **size, vocab_mech=vm, cross_attn=ca, use_gru=ug)
+    policy = Policy(schema, **size, vocab_mech=vm, cross_attn=ca, use_gru=ug, obs=obs, mode_mech=mm)
     load_state_dict(policy, remap_vocab(saved["model"], old, vocab, state_dict(policy)))
     critic = None
     if "critic" in saved:
-        cvm = zvtes_py.vocab_mech() if (cfg.get("mech") or "mech_proj.weight" in saved["critic"]) else None
-        critic = Critic(schema, **size, vocab_mech=cvm)
+        c_use_mech = bool(cfg.get("mech") or "mech_proj.weight" in saved["critic"])
+        cvm = zvtes_py.vocab_mech(c_obs) if c_use_mech else None
+        critic = Critic(schema, **size, vocab_mech=cvm, obs=c_obs, gw_weight=cfg.get("gw_weight", 5.0))
         load_state_dict(critic, remap_vocab(saved["critic"], old, vocab, state_dict(critic)))
         critic.eval()
     decks = deck_list(cfg.get("decks", "precons"))
@@ -53,7 +58,9 @@ def load(path):
 
 def evaluate(policy, critic, decisions, batch=64):
     """Each decision's option probabilities and the critic's value."""
-    rows = [tuple(d[k] for k in ROW_KEYS) + (None, d["ctx"]) for d in decisions]
+    rows = [decision_row(d) for d in decisions]
+    c_v6 = critic is not None and critic.obs >= 6
+    use_critic = critic is not None and (not c_v6 or (bool(rows) and rows[0][C_SEAT_CTX] is not None))
     probs, values = [], []
     if policy.gru is not None:
         h_by_seat = {}
@@ -64,8 +71,8 @@ def evaluate(policy, critic, decisions, batch=64):
             logits, v, h_new = forward(policy, b, h=h_in, return_h=True, drop_ids=False)
             h_by_seat[seat] = h_new
             p = mx.softmax(logits, axis=-1)
-            if critic is not None:
-                v = critic(*collate_critic([row]))
+            if use_critic:
+                v = critic.compiled_eval()(*collate_critic([row], v6=c_v6))
             mx.eval(p, v, h_new)
             probs.append(np.asarray(p[0, : int(b["opt_n"][0].item())], dtype=np.float32))
             values.append(float(v[0].item()))
@@ -75,8 +82,8 @@ def evaluate(policy, critic, decisions, batch=64):
         b = collate(part)
         logits, v = forward(policy, b, drop_ids=False)
         p = mx.softmax(logits, axis=-1)
-        if critic is not None:
-            v = critic(*collate_critic(part))
+        if use_critic:
+            v = critic.compiled_eval()(*collate_critic(part, v6=c_v6))
         mx.eval(p, v)
         p_np = np.asarray(p, dtype=np.float32)
         opt_n = np.asarray(b["opt_n"], dtype=np.int32)

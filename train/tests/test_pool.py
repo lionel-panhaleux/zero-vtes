@@ -251,7 +251,7 @@ def test_each_network_reads_its_own_observation():
         pool.act(random_actions(obs, rng))
     assert all(seen.values())
     with pytest.raises(ValueError):
-        zvtes_py.GamePool(1, ["net:0"] * 4, obs=6)
+        zvtes_py.GamePool(1, ["net:0"] * 4, obs=7)
 
 
 def test_tables_start_from_an_owner_game():
@@ -320,3 +320,66 @@ def test_a_seat_given_a_deck_keeps_it():
     for ep in done:
         assert ep["decks"][1] == 12
     assert len({ep["decks"][0] for ep in done}) > 1, "the others drawn"
+
+
+def test_v6_mixed_obs_net_nudges_critic_obs_teacher_and_sidecar():
+    """Stage 2 (`docs/bot-v2.md` §7.3–7.5): mixed `obs=6` nudge-free learner vs
+    `obs=5` nudged opponent, `critic_obs=6` override with `obs=5` policy,
+    cross-obs `observe_teacher`, `sidecar_targets`, and `oust_order`."""
+    # 1. Mixed obs=6 (nudge-free net:0) vs obs=5 (nudged net:1) + teacher_obs=5
+    pool = zvtes_py.GamePool(
+        8,
+        ["net:0", "net:1", "net:0", "net:1"],
+        seed=17,
+        obs=6,
+        net_obs=[(1, 5)],
+        teacher_obs=5,
+    )
+    nudge_v5 = {"rescue": 6.0, "bleed": 4.0, "idle": 3.0, "draw": 7.0, "stuck": 6.0, "nightmare": 6.0}
+    pool.set_net_nudges(1, nudge_v5)
+    pool.set_teacher_nudges(nudge_v5)
+    rng = np.random.default_rng(17)
+    seen_v5_bias = 0
+    seen_t_bias = 0
+    seen_oust_order = 0
+    for _ in range(300):
+        obs = pool.observe()
+        for i, agent in enumerate(obs["agent"]):
+            o = int(obs["opt_n"][i])
+            if agent == 0:
+                assert (obs["opt_bias"][i, :o] == 0.0).all(), "obs=6 learner must be nudge-free"
+                assert obs["seat_ctx"][i].shape == (5, 73)
+                assert obs["obs_mech"][i].shape == (5, 108)
+            else:
+                seen_v5_bias += int((obs["opt_bias"][i, :o] != 0.0).any())
+        t_obs = pool.observe_teacher(0)
+        if len(t_obs["idx"]) > 0:
+            assert t_obs["seat_ctx"].shape[1] == 0, "teacher_obs=5 carries no V6 seat_ctx"
+            seen_t_bias += int((t_obs["opt_bias"] != 0.0).any())
+            tgts = pool.sidecar_targets(t_obs["idx"].tolist())
+            assert tgts["opp_deck"].shape == (len(t_obs["idx"]), 5, 40)
+            assert tgts["opp_hand"].shape == (len(t_obs["idx"]), 5, 8)
+            assert tgts["seat_alive"].shape == (len(t_obs["idx"]), 5)
+            assert (tgts["opp_deck"][:, 1:].sum(axis=-1) > 0).any()
+        for ep in pool.act(random_actions(obs, rng)):
+            if not ep["truncated"] and ep.get("oust_order"):
+                seen_oust_order += 1
+    assert seen_v5_bias > 0, "obs=5 opponent must receive per-agent net_nudges"
+    assert seen_t_bias > 0, "teacher_obs=5 must receive teacher_nudges"
+    assert seen_oust_order > 0, "finished games must report oust_order"
+
+    # 2. critic_obs=6 with obs=5 policy (pre-p22 offline probe path)
+    cpool = zvtes_py.GamePool(4, ["net:0"] * 4, seed=19, obs=5, critic=True, critic_obs=6)
+    crng = np.random.default_rng(19)
+    seen_critic_ash = 0
+    for _ in range(120):
+        cobs = cpool.observe()
+        assert cobs["seat_ctx"].shape[1] == 0
+        assert cobs["critic_seat_ctx"].shape == (4, 5, 73)
+        assert cobs["critic_obs_mech"].shape == (4, 5, 108)
+        assert not (cobs["critic_tok_ids"][..., 0] == 9).any(), "obs=6 critic pools T_ASH out of attention"
+        seen_critic_ash += int(cobs["critic_ash_n"].sum())
+        if seen_critic_ash > 0:
+            break
+        cpool.act(random_actions(cobs, crng))
+    assert seen_critic_ash > 0, "ash cards appeared and were pooled into critic_ash_ids"

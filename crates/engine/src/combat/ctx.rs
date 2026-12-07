@@ -509,9 +509,33 @@ impl CombatCtx {
         action: Option<&crate::actions::ActionCtx>,
         i: usize,
     ) -> u8 {
-        let s = &self.sides[i];
+        self.strength_for_side(st, action, &self.sides[i], self.sides[1 - i].minion)
+    }
+
+    /// Main combatant `i`'s live strength this round, respecting `second_swap`.
+    pub fn combatant_strength_now(
+        &self,
+        st: &GameState,
+        action: Option<&crate::actions::ActionCtx>,
+        i: usize,
+    ) -> u8 {
+        self.strength_for_side(
+            st,
+            action,
+            self.combatant_side(i),
+            self.combatant_side(1 - i).minion,
+        )
+    }
+
+    fn strength_for_side(
+        &self,
+        st: &GameState,
+        action: Option<&crate::actions::ActionCtx>,
+        s: &Side,
+        opponent: MinionId,
+    ) -> u8 {
         let ctx = crate::state::PrintedCtx {
-            opponent: Some(self.sides[1 - i].minion),
+            opponent: Some(opponent),
             round: self.round,
             ..Default::default()
         };
@@ -533,7 +557,7 @@ impl CombatCtx {
             + s.frenzy_strength as i32
             + bearer
             + agony
-            + st.strength_against(s.minion, self.sides[1 - i].minion)
+            + st.strength_against(s.minion, opponent)
             + st.lasting(s.minion).1
             + st.printed_mod(s.minion, cards::Stat::Strength, ctx))
         .max(0) as u8

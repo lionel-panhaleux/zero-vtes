@@ -87,6 +87,7 @@ impl Engine {
         for m in [acting, opposing] {
             let owner = self.state.minions[m.index()].owner;
             self.state.seats[owner.index()].withdrawal.r#break();
+            self.profiles[owner.index()].reset_draws_since_combat();
         }
         // A minion with a pending combat stand-in runs entry riders only if
         // the swap is declined.

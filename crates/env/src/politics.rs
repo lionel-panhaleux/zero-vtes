@@ -55,11 +55,32 @@ fn owner(e: &Engine, m: MinionId) -> SeatId {
     e.state.minions[m.index()].owner
 }
 
-/// Whether `me` should police the referendum (`B4`, docs/bot-v2.md §2):
-/// (a) passing would oust another seat giving a non-`me` predator a `>= 2 VP`
-/// or table-leading VP, or (b) the caller already holds `>= 2 VP` and directly
-/// gains from the referendum.
-fn polices_table(e: &Engine, me: SeatId) -> bool {
+/// Whether `s` holds any public votes (ready vampires) or the Edge.
+fn seat_has_votes(e: &Engine, s: SeatId) -> bool {
+    let (u, l, edge) = context::seat_votes(e, s);
+    u + l + edge > 0
+}
+
+/// Whether `caller` lacks a clear public vote lock (caller's public votes +
+/// card vote <= sum of other living seats' public votes + Edge).
+fn votes_contested(e: &Engine, caller: SeatId) -> bool {
+    let (u, l, edge) = context::seat_votes(e, caller);
+    let mine = u + l + edge + 1;
+    let mut others = 0u32;
+    for (i, seat) in e.state.seats.iter().enumerate() {
+        let s = SeatId(i as u8);
+        if s == caller || seat.ousted {
+            continue;
+        }
+        let (ou, ol, oe) = context::seat_votes(e, s);
+        others += ou + ol + oe;
+    }
+    others >= mine
+}
+
+/// Whether passing this referendum would oust another seat giving a non-`me`
+/// predator `>= 2 VP` or the table lead.
+fn kingmaking_oust(e: &Engine, me: SeatId) -> bool {
     let Some(r) = e.referendum() else {
         return false;
     };
@@ -67,12 +88,6 @@ fn polices_table(e: &Engine, me: SeatId) -> bool {
         return false;
     };
     let st = &e.state;
-    if r.caller != me
-        && st.seats[r.caller.index()].half_vps >= 4
-        && stake(e, r.caller).unwrap_or(0) > 0
-    {
-        return true;
-    }
     let max_half_vps = st.seats.iter().map(|s| s.half_vps).max().unwrap_or(0);
     let threatens = |victim: SeatId, burn: i32| -> bool {
         if victim == me || st.seats[victim.index()].ousted || burn < st.seats[victim.index()].pool {
@@ -106,10 +121,37 @@ fn polices_table(e: &Engine, me: SeatId) -> bool {
     }
 }
 
-/// Coalition-aware terms rule (`B4`): delegates non-allocation choices to
-/// `terms_choice`, while returning `None` on pool-allocation and Parity Shift
-/// target picks so the policy chooses among `coalition_terms_mask`'s Pareto
-/// macro-packages.
+/// Whether `me` should police the referendum (`B4`/`B4.1`, docs/bot-v2.md
+/// §7.6): (a) kingmaking oust, or (b) the caller already holds `>= 2 VP` and
+/// gains directly, burns prey's pool, or banishes/expels prey's minion.
+fn polices_table(e: &Engine, me: SeatId) -> bool {
+    let Some(r) = e.referendum() else {
+        return false;
+    };
+    let Some(def) = r.def else {
+        return false;
+    };
+    let st = &e.state;
+    if r.caller != me && st.seats[r.caller.index()].half_vps >= 4 {
+        let prey = st.prey(r.caller);
+        let hurts_prey = prey != r.caller
+            && !st.seats[prey.index()].ousted
+            && (pool_burn_on(e, r, prey) > 0
+                || (matches!(
+                    def.effect,
+                    RefEffect::Banish | RefEffect::Expel | RefEffect::RemoveChosen
+                ) && r.terms.minions.iter().any(|&m| owner(e, m) == prey)));
+        if stake(e, r.caller).unwrap_or(0) > 0 || hurts_prey {
+            return true;
+        }
+    }
+    kingmaking_oust(e, me)
+}
+
+/// Coalition-aware terms rule (`B4`/`B4.1`): leaves burn allocations,
+/// `MoveAllocatedFromChosen` target & contested pool-bribe allocations, and
+/// contested ally `ChooseSeat` on `BurnAllocatedChosenGains` to the policy
+/// under `coalition_terms_mask`.
 pub fn coalition_terms_choice(e: &Engine, req: &DecisionRequest) -> Option<usize> {
     if req.window != WindowLabel::ReferendumTerms {
         return None;
@@ -134,16 +176,39 @@ pub fn coalition_terms_choice(e: &Engine, req: &DecisionRequest) -> Option<usize
             .options
             .iter()
             .any(|o| matches!(o, Choice::ChooseSeat(_)));
-    if is_pareto_alloc || is_pareto_shift_target {
+    let contested = r.step == RefStep::Terms && votes_contested(e, req.seat);
+    let me = req.seat;
+    let is_leader = |s: SeatId| s != me && e.state.seats[s.index()].half_vps >= 4;
+    let has_bribeable_alloc_voter = contested
+        && r.terms
+            .pending
+            .iter()
+            .copied()
+            .any(|s| s != me && !is_leader(s) && seat_has_votes(e, s));
+    let is_pareto_shift_bribe = has_bribeable_alloc_voter
+        && def.effect == RefEffect::MoveAllocatedFromChosen
+        && req
+            .options
+            .iter()
+            .any(|o| matches!(o, Choice::AllocateTo { .. }));
+    let is_pareto_ally_choose = contested
+        && matches!(def.effect, RefEffect::BurnAllocatedChosenGains(_))
+        && matches!(r.current_term(), Some(Term::ChooseSeat(_)))
+        && req
+            .options
+            .iter()
+            .any(|o| matches!(o, Choice::ChooseSeat(_)));
+    if is_pareto_alloc || is_pareto_shift_target || is_pareto_shift_bribe || is_pareto_ally_choose {
         return None;
     }
     terms_choice(e, req)
 }
 
-/// Pareto macro-package mask for coalition-aware referendum terms (`B4`,
-/// docs/bot-v2.md §2): keeps 3–5 strategically sound packages (e.g., full burn
-/// on prey, `3–1` deal split, or shifting burn onto a lunging predator or 2-VP
-/// table leader) while pruning self-harm and non-leader cross-table dumps.
+/// Pareto macro-package mask for coalition-aware referendum terms (`B4`/`B4.1`,
+/// docs/bot-v2.md §7.6): keeps 3–5 strategically sound packages including
+/// vote-aware pool bribes when votes are contested, avoids burning a bribed
+/// `chosen` ally on `Among::Any`, and restricts mandatory `min_seats: 2`
+/// splash points on `BurnAllocated` to predator or 0-vote seats.
 fn coalition_terms_mask(e: &Engine, req: &DecisionRequest) -> Option<Vec<bool>> {
     if req.window != WindowLabel::ReferendumTerms {
         return None;
@@ -162,6 +227,71 @@ fn coalition_terms_mask(e: &Engine, req: &DecisionRequest) -> Option<Vec<bool>> 
             .map(|o| match *o {
                 Choice::ChooseSeat(s) => {
                     s != me && (s == st.prey(me) || s == st.predator(me) || is_leader(s))
+                }
+                _ => true,
+            })
+            .collect();
+        return mask.iter().any(|&m| m).then_some(mask);
+    }
+    if def.effect == RefEffect::MoveAllocatedFromChosen
+        && req
+            .options
+            .iter()
+            .any(|o| matches!(o, Choice::AllocateTo { .. }))
+    {
+        let least = req
+            .options
+            .iter()
+            .filter_map(|o| match *o {
+                Choice::AllocateTo { n, .. } => Some(n),
+                _ => None,
+            })
+            .min()
+            .unwrap_or(0);
+        let max = req
+            .options
+            .iter()
+            .filter_map(|o| match *o {
+                Choice::AllocateTo { n, .. } => Some(n),
+                _ => None,
+            })
+            .max()
+            .unwrap_or(least);
+        let can_bribe = r.step == RefStep::Terms
+            && votes_contested(e, me)
+            && r.terms
+                .pending
+                .iter()
+                .copied()
+                .any(|s| s != me && !is_leader(s) && seat_has_votes(e, s));
+        let mask: Vec<bool> = req
+            .options
+            .iter()
+            .map(|o| match *o {
+                Choice::AllocateTo { seat, n } => {
+                    if seat == me {
+                        n == max || (can_bribe && max >= 2 && n == max - 1)
+                    } else if can_bribe && !is_leader(seat) && seat_has_votes(e, seat) {
+                        n == least || n == 1
+                    } else {
+                        n == least
+                    }
+                }
+                _ => true,
+            })
+            .collect();
+        return mask.iter().any(|&m| m).then_some(mask);
+    }
+    if matches!(def.effect, RefEffect::BurnAllocatedChosenGains(_))
+        && matches!(r.current_term(), Some(Term::ChooseSeat(_)))
+    {
+        let contested = votes_contested(e, me);
+        let mask: Vec<bool> = req
+            .options
+            .iter()
+            .map(|o| match *o {
+                Choice::ChooseSeat(s) => {
+                    s == me || (contested && !is_leader(s) && seat_has_votes(e, s))
                 }
                 _ => true,
             })
@@ -196,19 +326,22 @@ fn coalition_terms_mask(e: &Engine, req: &DecisionRequest) -> Option<Vec<bool>> 
             })
             .max()
             .unwrap_or(least);
+        let bribed_ally = r.terms.chosen.filter(|&s| s != me);
         let mask: Vec<bool> = req
             .options
             .iter()
             .map(|o| match *o {
                 Choice::AllocateTo { seat, n } => {
-                    if seat == me {
+                    if seat == me || Some(seat) == bribed_ally {
                         n == least
                     } else if seat == st.prey(me) {
                         n == max || n == max.saturating_sub(1) || n == least
                     } else if seat == st.predator(me) || is_leader(seat) {
                         n == max || n == 1 || n == least
-                    } else {
+                    } else if !seat_has_votes(e, seat) {
                         n == least || n == 1
+                    } else {
+                        n == least
                     }
                 }
                 _ => true,
@@ -471,7 +604,9 @@ fn seat_favor(e: &Engine, r: &ReferendumCtx, s: SeatId, police: bool) -> Option<
         return Some(true);
     }
     let st = stake(e, s).unwrap_or(0);
-    if st < 0 || (police && st == 0 && polices_table(e, s)) {
+    if st < 0
+        || (police && ((st == 0 && polices_table(e, s)) || (st <= 1 && kingmaking_oust(e, s))))
+    {
         Some(false)
     } else if st > 0 {
         Some(true)

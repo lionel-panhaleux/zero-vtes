@@ -29,13 +29,20 @@ from train.ppo import C_TOK, Config, act, collate_critic, device_of, nudges, rew
 
 STAGES = ((0.0, 0.25), (0.25, 0.5), (0.5, 0.75), (0.75, 1.01))
 CRITIC_KEYS = [f"critic_{a}_{b}" for a in ("tok", "deck") for b in ("ids", "f", "n")] + ["ctx"]
+CRITIC_KEYS_V6 = [f"critic_{a}_{b}" for a in ("tok", "deck") for b in ("ids", "f", "n")] + [
+    "critic_ash_ids",
+    "critic_seat_ctx",
+    "critic_obs_mech",
+]
 
 
-def trained_pool(cfg, games, seats, seed, budget):
+def trained_pool(cfg, games, seats, seed, budget, critic_obs=None):
     """`games` self-play games at the settings the checkpoint (`cfg`, its
     config) trained on."""
     decks = deck_list(cfg.get("decks", "precons"))
     tables = [{"seats": ["net:0"] * (seats or 4 + g % 2)} for g in range(games)]
+    obs_v = cfg.get("obs", 1)
+    c_obs = critic_obs if critic_obs else (cfg.get("critic_obs") or None)
     pool = zvtes_py.GamePool(
         games,
         ["net:0"] * (seats or 4),
@@ -44,7 +51,8 @@ def trained_pool(cfg, games, seats, seed, budget):
         tables=tables,
         budget=budget,
         critic=True,
-        obs=cfg.get("obs", 1),
+        obs=obs_v,
+        critic_obs=c_obs if c_obs != obs_v else None,
         politics=cfg.get("politics", Config.politics),
         coalition_politics=cfg.get("coalition_politics", Config.coalition_politics),
         chores=cfg.get("chores", Config.chores),
@@ -54,31 +62,49 @@ def trained_pool(cfg, games, seats, seed, budget):
     return pool
 
 
-def critic_inputs(tok_ids, tok_f, deck_ids, deck_f, ctx):
+def critic_inputs(tok_ids, tok_f, deck_ids, deck_f, ctx, ash_ids=None, seat_ctx=None, obs_mech=None):
     """The critic's inputs laid out as `train.ppo`'s rows (`collate_critic`
     reads them), the policy's items empty."""
-    return (None,) * C_TOK + (tok_ids, tok_f, deck_ids, deck_f, None, ctx)
+    return (None,) * C_TOK + (
+        tok_ids, tok_f, deck_ids, deck_f, None, ctx,
+        None, None, None,
+        ash_ids, seat_ctx, obs_mech,
+    )
 
 
 def critic_row(obs, i):
     """Row `i` of a pool observation as `critic_inputs`."""
     c, k = obs["critic_tok_n"][i], obs["critic_deck_n"][i]
+    has_v6 = "critic_seat_ctx" in obs and obs["critic_seat_ctx"].shape[1] > 0
+    if has_v6:
+        ca = obs["critic_ash_n"][i]
+        ash = obs["critic_ash_ids"][i, :ca].astype(np.int32)
+        sc = obs["critic_seat_ctx"][i].astype(np.float16)
+        om = obs["critic_obs_mech"][i].astype(np.float16)
+    else:
+        ash = sc = om = None
     return critic_inputs(
         obs["critic_tok_ids"][i, :c].astype(np.int32),
         obs["critic_tok_f"][i, :c].astype(np.float16),
         obs["critic_deck_ids"][i, :k].astype(np.int32),
         obs["critic_deck_f"][i, :k].astype(np.float16),
         obs["ctx"][i].astype(np.float32),
+        ash,
+        sc,
+        om,
     )
 
 
-def play(policy, critic, cfg, games, seats, seed, device, budget=20_000, parallel=0, keep=None):
+def play(policy, critic, cfg, games, seats, seed, device, budget=20_000, parallel=0, keep=None, critic_obs=None):
     """`games` self-play games, `parallel` at a time (0: all), each yielded
     as it ends: (game, its episode, its decisions' rows)."""
     mx.set_default_device(device)
     dt = mx.bfloat16 if device == mx.gpu else mx.float32
     parallel = min(parallel or games, games)
-    pool = trained_pool(cfg, parallel, seats, seed, budget)
+    pool = trained_pool(cfg, parallel, seats, seed, budget, critic_obs=critic_obs)
+    eff_c_obs = critic_obs or cfg.get("critic_obs") or cfg.get("obs", 1)
+    score_critic = critic is not None and ((critic.obs >= 6) == (eff_c_obs >= 6))
+    c_keys = CRITIC_KEYS_V6 if (score_critic and critic.obs >= 6) else CRITIC_KEYS
     if parallel < games:
         pool.queue([{"seats": ["net:0"] * (seats or 4 + g % 2)} for g in range(parallel, games)])
     rng = np.random.default_rng(seed)
@@ -94,14 +120,22 @@ def play(policy, critic, cfg, games, seats, seed, device, budget=20_000, paralle
         if keep is not None:
             idx = idx[sample.random(len(idx)) < keep]
         if len(idx):
-            part = shaped({k: obs[k] for k in CRITIC_KEYS}, idx)
-            args = [
-                mx.array(part[k].astype(np.float32 if k.endswith(("_f", "ctx")) else np.int32, copy=False))
-                for k in CRITIC_KEYS
-            ]
-            v_mx = critic.compiled_eval(dtype=dt)(*args)[: len(idx)]
-            mx.eval(v_mx)
-            values = np.asarray(v_mx, dtype=np.float32)
+            if score_critic:
+                part = shaped({k: obs[k] for k in c_keys}, idx)
+                args = [
+                    mx.array(
+                        part[k].astype(
+                            np.float32 if k.endswith(("_f", "ctx", "obs_mech")) else np.int32,
+                            copy=False,
+                        )
+                    )
+                    for k in c_keys
+                ]
+                v_mx = critic.compiled_eval(dtype=dt)(*args)[: len(idx)]
+                mx.eval(v_mx)
+                values = np.asarray(v_mx, dtype=np.float32)
+            else:
+                values = np.zeros(len(idx), dtype=np.float32)
             for j, i in enumerate(idx):
                 inputs = critic_row(obs, i) if keep is not None else None
                 open_rows.setdefault(i, []).append((int(obs["seat"][i]), feats[i], float(values[j]), inputs))
@@ -147,13 +181,14 @@ def record_paths(spec):
     )
 
 
-def from_records(critic, cfg, paths):
+def from_records(critic, cfg, paths, obs_override=None):
     """The records' decisions read whole: (game, seat, features, critic
     value), and per game its turns and per-seat targets."""
+    obs_v = obs_override or getattr(critic, "obs", cfg.get("obs", 1))
     out, over = [], {}
     for g, path in enumerate(paths):
         try:
-            game = zvtes_py.replay_decisions(open(path).read(), cfg.get("obs", 1))
+            game = zvtes_py.replay_decisions(open(path).read(), obs_v)
         except ValueError:
             continue
         if "over" not in game:
@@ -170,10 +205,19 @@ def from_records(critic, cfg, paths):
 
 def critic_values(critic, decisions, batch=64):
     keys = ("critic_tok_ids", "critic_tok_f", "critic_deck_ids", "critic_deck_f", "ctx")
-    rows = [critic_inputs(*(d[k] for k in keys)) for d in decisions]
+    v6 = getattr(critic, "obs", 5) >= 6
+    rows = [
+        critic_inputs(
+            *(d[k] for k in keys),
+            d["critic_ash_ids"] if v6 else None,
+            d["critic_seat_ctx"] if v6 else None,
+            d["critic_obs_mech"] if v6 else None,
+        )
+        for d in decisions
+    ]
     values = []
     for i in range(0, len(rows), batch):
-        v = critic(*collate_critic(rows[i : i + batch]))
+        v = critic.compiled_eval()(*collate_critic(rows[i : i + batch], v6=v6))
         mx.eval(v)
         values += np.asarray(v, dtype=np.float32).tolist()
     return values

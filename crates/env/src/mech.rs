@@ -1,25 +1,28 @@
-//! Compositional mechanical feature table (`B1`, docs/bot-v2.md §2): a fixed
-//! `MECH_DIM`-dimensional feature vector per vocabulary entry derived directly
-//! from `CRYPT`, `LIBRARY`, `CardDef`, and `VampireDef`. Cached once per
-//! process so Rust inference (`zvtes-policy`) and Python training (`zvtes_py`)
-//! share one exact table with zero runtime file dependencies.
+//! Compositional mechanical feature tables (`B1` / `obs=6`, docs/bot-v2.md
+//! §7.2): `vocab_mech()` (`108d` card/vampire AST vectors) and `mode_mech()`
+//! (`5,700 × 108` per-mode / per-ability vectors indexed by `opt_ids[5]`),
+//! while re-exporting frozen `vocab_mech_v5()` (`96d`) for `obs <= 5`.
 
+use std::collections::HashMap;
 use std::sync::OnceLock;
 
+use zvtes::cards::vampires::{GREAT_BEAST, MERGED, RECRUITED_SLAVE, REPRESENTED_RUSH};
 use zvtes::cards::{
-    self, BlockRider, CardDef, Effect, ModeDef, Modifier, Printed, PrintedTo, Requirement, Stat,
-    StrikeKind, VampireDef, Window,
+    self, AbilitySource, BlockRider, CardDef, Effect, ModeDef, Modifier, Printed, PrintedTo,
+    RefEffect, Requirement, Stat, StrikeKind, VampireDef, Window,
 };
 use zvtes::crypt::{CryptCard, Sect, Title, CRYPT};
 use zvtes::decision::ActionKind;
 use zvtes::library::{CardType, Cost, Label, LibraryCard, LIBRARY};
-use zvtes::state::{title_votes, SABBAT_PATHS};
+use zvtes::state::{title_votes, GameState, SABBAT_PATHS};
 
 use crate::context::{DISCIPLINES, LATE_DISCIPLINES};
 use crate::obs::{self, V_CLAN, V_CRYPT, V_HIDDEN, V_LIBRARY};
 
-/// Width of each vocabulary entry's mechanical feature vector.
-pub const MECH_DIM: usize = 96;
+pub use crate::mech_v5::{vocab_mech_v5, MECH_DIM_V5};
+
+/// Width of each `obs=6` vocabulary/mode mechanical feature vector.
+pub const MECH_DIM: usize = 108;
 
 /// Index of the `is_crypt` indicator (1.0 for crypt cards).
 pub const MECH_IS_CRYPT: usize = 0;
@@ -29,7 +32,9 @@ pub const MECH_IS_LIBRARY: usize = 1;
 // Block A: kind & CardType (0..16)
 const M_IMBUED: usize = 2;
 const M_ADV: usize = 3;
-const M_TYPES: usize = 4; // 12 CardType variants (4..16)
+/// Start of the 12 `CardType` indicators (`4..16`).
+pub const M_TYPES: usize = 4;
+pub const N_TYPES: usize = 12;
 
 // Block B: costs, body, crypt stats (16..32)
 const M_CAPACITY: usize = 16;
@@ -61,7 +66,7 @@ const M_DISC: usize = 44;
 const N_DISC: usize = DISCIPLINES.len() + LATE_DISCIPLINES.len();
 const _: () = assert!(M_DISC + N_DISC == 73);
 
-// Block E: play windows (73..80) & AST mechanics (80..96)
+// Block E1: play windows (73..80)
 const M_W_MASTER: usize = 73;
 const M_W_ACTION_DECLARE: usize = 74;
 const M_W_ACTION_MOD: usize = 75;
@@ -70,31 +75,166 @@ const M_W_REFERENDUM: usize = 77;
 const M_W_COMBAT_OFFENSE: usize = 78;
 const M_W_COMBAT_DEFENSE: usize = 79;
 
-const M_BLEED: usize = 80;
-const M_STEALTH: usize = 81;
-const M_INTERCEPT: usize = 82;
-const M_BOUNCE_REDUCE: usize = 83;
-const M_WAKE_UNLOCK: usize = 84;
-const M_RUSH_COMBAT: usize = 85;
-const M_STRIKE_DAMAGE: usize = 86;
-const M_STRIKE_DEFENSE: usize = 87;
-const M_MANEUVER_PRESS: usize = 88;
-const M_POLITICAL: usize = 89;
-const M_POOL_ECON: usize = 90;
-const M_BLOOD_HUNT: usize = 91;
-const M_TUTOR_DRAW: usize = 92;
-const M_CANCEL_REMOVAL: usize = 93;
-const M_PERMANENT: usize = 94;
-const M_COMPLEXITY: usize = 95;
+// Block E2: 28 uncollapsed AST mechanics (80..108)
+pub const M_AST_START: usize = 80;
+pub const M_AST_LEN: usize = 28;
+pub const M_BLEED: usize = 80;
+pub const M_BLEED_MAG: usize = 81;
+pub const M_STEALTH: usize = 82;
+pub const M_INTERCEPT: usize = 83;
+pub const M_BOUNCE: usize = 84;
+pub const M_BLEED_REDUCE: usize = 85;
+pub const M_WAKE_UNLOCK: usize = 86;
+pub const M_RUSH_COMBAT: usize = 87;
+pub const M_MELEE_DAMAGE: usize = 88;
+pub const M_RANGED_STRIKE: usize = 89;
+pub const M_AGGRAVATED: usize = 90;
+pub const M_NO_SCE_GRAPPLE: usize = 91;
+pub const M_ADD_STRIKE: usize = 92;
+pub const M_MANEUVER: usize = 93;
+pub const M_PRESS: usize = 94;
+pub const M_SCE_DODGE: usize = 95;
+pub const M_PREVENT: usize = 96;
+pub const M_POLITICAL: usize = 97;
+pub const M_VOTE_PUSH: usize = 98;
+pub const M_VOTE_POOL_BURN: usize = 99;
+pub const M_POOL_GAIN: usize = 100;
+pub const M_POOL_BURN: usize = 101;
+pub const M_BLOOD_HUNT: usize = 102;
+pub const M_TUTOR_DRAW: usize = 103;
+pub const M_CANCEL: usize = 104;
+pub const M_REMOVAL: usize = 105;
+pub const M_PERMANENT: usize = 106;
+pub const M_COMPLEXITY: usize = 107;
 const _: () = assert!(M_COMPLEXITY + 1 == MECH_DIM);
+const _: () = assert!(M_AST_START + M_AST_LEN == MECH_DIM);
 
-/// Cached mechanical feature table indexed by `obs` vocabulary id.
+/// Opponent unseen library tactical-role target dimension (`M_TYPES[12]` +
+/// `28` AST mechanics = `40d`).
+pub const OPP_DECK_DIM: usize = N_TYPES + M_AST_LEN;
+const _: () = assert!(OPP_DECK_DIM == 40);
+
+/// Opponent hand belief role bits (`8d`: S:CE, prevent, grapple, bounce, wake,
+/// stealth, intercept, bleed).
+pub const OPP_HAND_DIM: usize = 8;
+pub const OPP_HAND_COLS: [usize; OPP_HAND_DIM] = [
+    M_SCE_DODGE,
+    M_PREVENT,
+    M_NO_SCE_GRAPPLE,
+    M_BOUNCE,
+    M_WAKE_UNLOCK,
+    M_STEALTH,
+    M_INTERCEPT,
+    M_BLEED,
+];
+
+/// Cached `obs=6` `108d` mechanical table indexed by `obs` vocabulary id.
 pub fn vocab_mech() -> &'static [[f32; MECH_DIM]] {
     static TABLE: OnceLock<Vec<[f32; MECH_DIM]>> = OnceLock::new();
-    TABLE.get_or_init(build_table)
+    TABLE.get_or_init(build_vocab_table)
 }
 
-fn build_table() -> Vec<[f32; MECH_DIM]> {
+struct ModeTable {
+    rows: Vec<[f32; MECH_DIM]>,
+    lib_mode_base: Vec<i32>,
+    lib_mode_len: Vec<u8>,
+    lib_ability_base: Vec<i32>,
+    lib_ability_len: Vec<u8>,
+    vampire_ability_base: HashMap<usize, (i32, u8)>,
+}
+
+fn mode_table() -> &'static ModeTable {
+    static TABLE: OnceLock<ModeTable> = OnceLock::new();
+    TABLE.get_or_init(build_mode_table)
+}
+
+/// Compile-time per-mode / per-ability `108d` feature table (`mode_id = 0` is
+/// zero padding, denoting card-level `vocab_mech`).
+pub fn mode_mech() -> &'static [[f32; MECH_DIM]] {
+    &mode_table().rows
+}
+
+/// `mode_id` (`opt_ids[5]`) for a library card's play mode (`Choice::Play`,
+/// `Choice::EmployFromHand`, `Choice::Version`), or `0` if none.
+pub fn library_play_mode_id(card: u16, mode: u8) -> i32 {
+    let t = mode_table();
+    let i = card as usize;
+    if i < t.lib_mode_len.len() && mode < t.lib_mode_len[i] {
+        t.lib_mode_base[i] + mode as i32
+    } else {
+        0
+    }
+}
+
+/// `mode_id` (`opt_ids[5]`) for a library card's in-play ability.
+pub fn library_ability_mode_id(card: u16, ability: u8) -> i32 {
+    let t = mode_table();
+    let i = card as usize;
+    if i < t.lib_ability_len.len() && ability < t.lib_ability_len[i] {
+        t.lib_ability_base[i] + ability as i32
+    } else {
+        0
+    }
+}
+
+/// `mode_id` (`opt_ids[5]`) for a `VampireDef` ability (crypt, merged, or
+/// synthetic `GREAT_BEAST` / `REPRESENTED_RUSH` / `RECRUITED_SLAVE`).
+pub fn vampire_ability_mode_id(def: &'static VampireDef, ability: u8) -> i32 {
+    let key = def as *const VampireDef as usize;
+    match mode_table().vampire_ability_base.get(&key) {
+        Some(&(base, len)) if ability < len => base + ability as i32,
+        _ => 0,
+    }
+}
+
+/// `mode_id` (`opt_ids[5]`) for `Choice::UseAbility`.
+pub fn ability_mode_id(st: &GameState, source: AbilitySource, ability: u8) -> i32 {
+    match source {
+        AbilitySource::Card(c) => library_ability_mode_id(st.cards[c.index()].card, ability),
+        AbilitySource::Vampire(m) => cards::vampire_of(&st.minions[m.index()])
+            .map_or(0, |def| vampire_ability_mode_id(def, ability)),
+    }
+}
+
+/// Copy-weighted `40d` tactical role profile (`M_TYPES[12]` + `28` AST
+/// mechanics, scaled by `/ 10.0`) over unseen library cards (`library + hand`).
+pub fn opp_deck_profile(cards: &[u16]) -> [f32; OPP_DECK_DIM] {
+    let table = vocab_mech();
+    let mut out = [0.0f32; OPP_DECK_DIM];
+    for &c in cards {
+        if (c as usize) >= LIBRARY.len() {
+            continue;
+        }
+        let row = &table[V_LIBRARY as usize + c as usize];
+        for j in 0..N_TYPES {
+            out[j] += row[M_TYPES + j] / 10.0;
+        }
+        for j in 0..M_AST_LEN {
+            out[N_TYPES + j] += row[M_AST_START + j] / 10.0;
+        }
+    }
+    out
+}
+
+/// Binary `8d` role presence indicators for a seat's hand (`OPP_HAND_COLS`).
+pub fn opp_hand_bits(hand: &[u16]) -> [f32; OPP_HAND_DIM] {
+    let table = vocab_mech();
+    let mut out = [0.0f32; OPP_HAND_DIM];
+    for &c in hand {
+        if (c as usize) >= LIBRARY.len() {
+            continue;
+        }
+        let row = &table[V_LIBRARY as usize + c as usize];
+        for (dst, &col) in out.iter_mut().zip(&OPP_HAND_COLS) {
+            if row[col] > 0.0 {
+                *dst = 1.0;
+            }
+        }
+    }
+    out
+}
+
+fn build_vocab_table() -> Vec<[f32; MECH_DIM]> {
     let keys = obs::vocab_keys();
     let mut table = vec![[0.0; MECH_DIM]; keys.len()];
     for (i, card) in CRYPT.iter().enumerate() {
@@ -114,6 +254,93 @@ fn build_table() -> Vec<[f32; MECH_DIM]> {
     table
 }
 
+fn build_mode_table() -> ModeTable {
+    let mut rows = vec![[0.0; MECH_DIM]];
+    let mut lib_mode_base = vec![0i32; LIBRARY.len()];
+    let mut lib_mode_len = vec![0u8; LIBRARY.len()];
+    let mut lib_ability_base = vec![0i32; LIBRARY.len()];
+    let mut lib_ability_len = vec![0u8; LIBRARY.len()];
+    let mut vampire_ability_base = HashMap::new();
+
+    for (i, card) in LIBRARY.iter().enumerate() {
+        let Some(def) = cards::lookup(i as u16) else {
+            continue;
+        };
+        if !def.modes.is_empty() {
+            lib_mode_base[i] = rows.len() as i32;
+            lib_mode_len[i] = def.modes.len() as u8;
+            for (mi, m) in def.modes.iter().enumerate() {
+                rows.push(encode_library_mode(i as u16, card, def, mi, m));
+            }
+        }
+    }
+    for (i, card) in LIBRARY.iter().enumerate() {
+        let Some(def) = cards::lookup(i as u16) else {
+            continue;
+        };
+        if !def.abilities.is_empty() {
+            lib_ability_base[i] = rows.len() as i32;
+            lib_ability_len[i] = def.abilities.len() as u8;
+            for a in def.abilities {
+                rows.push(encode_library_ability(card, a));
+            }
+        }
+    }
+    for (i, card) in CRYPT.iter().enumerate() {
+        let Some(def) = cards::vampire(i as u16) else {
+            continue;
+        };
+        if !def.abilities.is_empty() {
+            let key = def as *const VampireDef as usize;
+            if vampire_ability_base.contains_key(&key) {
+                continue;
+            }
+            let base = rows.len() as i32;
+            vampire_ability_base.insert(key, (base, def.abilities.len() as u8));
+            for a in def.abilities {
+                rows.push(encode_vampire_ability(Some(card), def, a));
+            }
+        }
+    }
+    for &def in &MERGED {
+        if !def.abilities.is_empty() {
+            let key = def as *const VampireDef as usize;
+            if vampire_ability_base.contains_key(&key) {
+                continue;
+            }
+            let base = rows.len() as i32;
+            vampire_ability_base.insert(key, (base, def.abilities.len() as u8));
+            let card = CRYPT
+                .iter()
+                .find(|c| c.name == def.name && def.group.is_none_or(|g| g == c.group));
+            for a in def.abilities {
+                rows.push(encode_vampire_ability(card, def, a));
+            }
+        }
+    }
+    for def in [&GREAT_BEAST, &REPRESENTED_RUSH, &RECRUITED_SLAVE] {
+        if !def.abilities.is_empty() {
+            let key = def as *const VampireDef as usize;
+            if vampire_ability_base.contains_key(&key) {
+                continue;
+            }
+            let base = rows.len() as i32;
+            vampire_ability_base.insert(key, (base, def.abilities.len() as u8));
+            for a in def.abilities {
+                rows.push(encode_vampire_ability(None, def, a));
+            }
+        }
+    }
+    ModeTable {
+        rows,
+        lib_mode_base,
+        lib_mode_len,
+        lib_ability_base,
+        lib_ability_len,
+        vampire_ability_base,
+    }
+}
+
 fn disc_index(tag: &str) -> Option<usize> {
     let lower = tag.to_ascii_lowercase();
     DISCIPLINES.iter().position(|&d| d == lower).or_else(|| {
@@ -131,6 +358,12 @@ fn set_disc(v: &mut [f32; MECH_DIM], tag: &str) {
         if level > v[M_DISC + slot] {
             v[M_DISC + slot] = level;
         }
+    }
+}
+
+fn set_max(slot: &mut f32, val: f32) {
+    if val > *slot {
+        *slot = val;
     }
 }
 
@@ -173,7 +406,7 @@ fn cost_val(c: Cost, scale: f32) -> (f32, bool) {
     }
 }
 
-fn encode_crypt(index: u16, card: &CryptCard) -> [f32; MECH_DIM] {
+fn encode_crypt_base(card: &CryptCard) -> [f32; MECH_DIM] {
     let mut v = [0.0; MECH_DIM];
     v[MECH_IS_CRYPT] = 1.0;
     if card.imbued {
@@ -207,6 +440,11 @@ fn encode_crypt(index: u16, card: &CryptCard) -> [f32; MECH_DIM] {
     for &d in card.disciplines {
         set_disc(&mut v, d);
     }
+    v
+}
+
+fn encode_crypt(index: u16, card: &CryptCard) -> [f32; MECH_DIM] {
+    let mut v = encode_crypt_base(card);
     if let Some(def) = cards::vampire(index) {
         encode_vampire_def(&mut v, def);
     }
@@ -232,18 +470,38 @@ fn encode_vampire_def(v: &mut [f32; MECH_DIM], def: &VampireDef) {
     v[M_COMPLEXITY] = (count.min(6) as f32) / 6.0;
 }
 
+fn encode_vampire_ability(
+    card: Option<&CryptCard>,
+    def: &VampireDef,
+    ability: &ModeDef,
+) -> [f32; MECH_DIM] {
+    let mut v = match card {
+        Some(c) => encode_crypt_base(c),
+        None => {
+            let mut v = [0.0; MECH_DIM];
+            v[MECH_IS_CRYPT] = 1.0;
+            v
+        }
+    };
+    for &d in def.levels {
+        set_disc(&mut v, d);
+    }
+    encode_mode_def(&mut v, ability);
+    v
+}
+
 fn encode_printed(v: &mut [f32; MECH_DIM], p: &Printed) {
     if p.n >= 0 && matches!(p.to, PrintedTo::Itself | PrintedTo::OthersControlled) {
-        encode_stat(v, p.stat);
+        encode_stat(v, p.stat, p.n);
     }
 }
 
-fn encode_library(index: u16, card: &LibraryCard) -> [f32; MECH_DIM] {
+fn encode_library_static(card: &LibraryCard, include_card_mechanics: bool) -> [f32; MECH_DIM] {
     let mut v = [0.0; MECH_DIM];
     v[MECH_IS_LIBRARY] = 1.0;
     for &t in card.types {
         v[M_TYPES + card_type_index(t)] = 1.0;
-        if t == CardType::PoliticalAction {
+        if t == CardType::PoliticalAction && include_card_mechanics {
             v[M_POLITICAL] = 1.0;
         }
         if matches!(
@@ -272,8 +530,9 @@ fn encode_library(index: u16, card: &LibraryCard) -> [f32; MECH_DIM] {
         v[M_BODY_LIFE] = body.life as f32 / 5.0;
         v[M_BODY_STRENGTH] = body.strength as f32 / 4.0;
         v[M_BODY_BLEED] = body.bleed as f32 / 3.0;
-        if body.bleed > 0 {
+        if include_card_mechanics && body.bleed > 0 {
             v[M_BLEED] = 1.0;
+            set_max(&mut v[M_BLEED_MAG], (body.bleed as f32 / 3.0).min(1.0));
         }
     }
     if !card.clans.is_empty() {
@@ -281,14 +540,6 @@ fn encode_library(index: u16, card: &LibraryCard) -> [f32; MECH_DIM] {
     }
     if let Some(p) = card.path.and_then(path_index) {
         v[M_PATH + p] = 1.0;
-    }
-    for &d in card.disciplines {
-        set_disc(&mut v, d);
-    }
-    for m in card.modes {
-        for &tag in m.tags {
-            set_disc(&mut v, tag);
-        }
     }
     for &label in card.labels {
         match label {
@@ -300,9 +551,17 @@ fn encode_library(index: u16, card: &LibraryCard) -> [f32; MECH_DIM] {
             Label::RequiresAnarch | Label::MakesAnarch => {
                 v[M_SECT + sect_index(Sect::Anarch)] = 1.0;
             }
-            Label::Weapon | Label::Gun | Label::Melee => {
+            Label::Gun => {
                 v[M_WEAPON] = 1.0;
-                v[M_STRIKE_DAMAGE] = 1.0;
+                if include_card_mechanics {
+                    v[M_RANGED_STRIKE] = 1.0;
+                }
+            }
+            Label::Weapon | Label::Melee => {
+                v[M_WEAPON] = 1.0;
+                if include_card_mechanics {
+                    v[M_MELEE_DAMAGE] = 1.0;
+                }
             }
             Label::Location | Label::Haven | Label::Watchtower => {
                 v[M_LOCATION] = 1.0;
@@ -311,27 +570,92 @@ fn encode_library(index: u16, card: &LibraryCard) -> [f32; MECH_DIM] {
             Label::HuntingGround => {
                 v[M_LOCATION] = 1.0;
                 v[M_PERMANENT] = 1.0;
-                v[M_BLOOD_HUNT] = 1.0;
+                if include_card_mechanics {
+                    v[M_BLOOD_HUNT] = 1.0;
+                }
             }
             Label::Title => {
                 v[M_TITLED] = 1.0;
-                v[M_POLITICAL] = 1.0;
+                if include_card_mechanics {
+                    v[M_POLITICAL] = 1.0;
+                }
             }
-            Label::Grapple => {
-                v[M_STRIKE_DAMAGE] = 1.0;
-                v[M_MANEUVER_PRESS] = 1.0;
+            Label::Grapple if include_card_mechanics => {
+                v[M_NO_SCE_GRAPPLE] = 1.0;
+                v[M_MELEE_DAMAGE] = 1.0;
             }
             Label::Investment => {
                 v[M_PERMANENT] = 1.0;
-                v[M_POOL_ECON] = 1.0;
+                if include_card_mechanics {
+                    v[M_POOL_GAIN] = 1.0;
+                }
             }
-            Label::Boon => v[M_POOL_ECON] = 1.0,
+            Label::Boon if include_card_mechanics => v[M_POOL_GAIN] = 1.0,
             _ => {}
+        }
+    }
+    v
+}
+
+fn encode_library(index: u16, card: &LibraryCard) -> [f32; MECH_DIM] {
+    let mut v = encode_library_static(card, true);
+    for &d in card.disciplines {
+        set_disc(&mut v, d);
+    }
+    for m in card.modes {
+        for &tag in m.tags {
+            set_disc(&mut v, tag);
         }
     }
     if let Some(def) = cards::lookup(index) {
         encode_card_def(&mut v, index, def);
     }
+    v
+}
+
+/// Strict per-mode encoding for `Choice::Play`, `Choice::EmployFromHand`, and
+/// `Choice::Version`: `M_DISC` reads strictly `card.modes[library_mode].tags`,
+/// and only `def.modes[mi]`'s windows/requirements/effects are encoded.
+fn encode_library_mode(
+    index: u16,
+    card: &LibraryCard,
+    def: &CardDef,
+    mi: usize,
+    m: &ModeDef,
+) -> [f32; MECH_DIM] {
+    let mut v = encode_library_static(card, false);
+    if def.trifle {
+        v[M_TRIFLE] = 1.0;
+    }
+    if def.out_of_turn {
+        v[M_OUT_OF_TURN] = 1.0;
+    }
+    if def.delayed_replacement.is_some() {
+        v[M_PERMANENT] = 1.0;
+    }
+    if let Some(lm) = card.modes.get(cards::library_mode(index, mi)) {
+        for &tag in lm.tags {
+            set_disc(&mut v, tag);
+        }
+    } else {
+        for &d in card.disciplines {
+            set_disc(&mut v, d);
+        }
+    }
+    encode_mode_def(&mut v, m);
+    if cards::mode_redirects_bleed(index, mi as u8) {
+        v[M_BOUNCE] = 1.0;
+    }
+    let count = def.modes.len() + def.abilities.len() + def.riders.len();
+    v[M_COMPLEXITY] = (count.min(6) as f32) / 6.0;
+    v
+}
+
+/// Strict per-ability encoding for in-play `CardDef.abilities`: never inherits
+/// play-mode windows or other modes' effects.
+fn encode_library_ability(card: &LibraryCard, ability: &ModeDef) -> [f32; MECH_DIM] {
+    let mut v = encode_library_static(card, false);
+    encode_mode_def(&mut v, ability);
     v
 }
 
@@ -348,7 +672,7 @@ fn encode_card_def(v: &mut [f32; MECH_DIM], index: u16, def: &CardDef) {
     for (mi, m) in def.modes.iter().enumerate() {
         encode_mode_def(v, m);
         if cards::mode_redirects_bleed(index, mi as u8) {
-            v[M_BOUNCE_REDUCE] = 1.0;
+            v[M_BOUNCE] = 1.0;
         }
     }
     for a in def.abilities {
@@ -370,8 +694,11 @@ fn encode_mode_def(v: &mut [f32; MECH_DIM], m: &ModeDef) {
     for r in m.requires {
         encode_requirement(v, r);
     }
-    if cards::gives_maneuver(m.effects) || cards::gives_press(m.effects) {
-        v[M_MANEUVER_PRESS] = 1.0;
+    if cards::gives_maneuver(m.effects) {
+        v[M_MANEUVER] = 1.0;
+    }
+    if cards::gives_press(m.effects) {
+        v[M_PRESS] = 1.0;
     }
     if cards::grants_intercept(m.effects) {
         v[M_INTERCEPT] = 1.0;
@@ -478,43 +805,53 @@ fn encode_requirement(v: &mut [f32; MECH_DIM], r: &Requirement) {
     }
 }
 
-fn encode_stat(v: &mut [f32; MECH_DIM], stat: Stat) {
+fn encode_stat(v: &mut [f32; MECH_DIM], stat: Stat, n: i8) {
     match stat {
-        Stat::Bleed => v[M_BLEED] = 1.0,
+        Stat::Bleed => {
+            v[M_BLEED] = 1.0;
+            if n > 0 {
+                set_max(&mut v[M_BLEED_MAG], (n as f32 / 3.0).min(1.0));
+            }
+        }
         Stat::Stealth => v[M_STEALTH] = 1.0,
         Stat::Intercept | Stat::InterceptAgainst | Stat::BlocksAnyVampire => v[M_INTERCEPT] = 1.0,
         Stat::Strength
         | Stat::StrikeDamage
         | Stat::WeaponStrikeDamage
-        | Stat::RangedStrikeDamage
-        | Stat::GunDamageAtLong
         | Stat::FirstStrike
+        | Stat::StrikeSteal => v[M_MELEE_DAMAGE] = 1.0,
+        Stat::RangedStrikeDamage
+        | Stat::GunDamageAtLong
         | Stat::GunFirstStrike
-        | Stat::AdditionalStrikeEachRound
-        | Stat::StrikeSteal
-        | Stat::RangedStrikeSteal => v[M_STRIKE_DAMAGE] = 1.0,
+        | Stat::RangedStrikeSteal => v[M_RANGED_STRIKE] = 1.0,
+        Stat::AdditionalStrikeEachRound => v[M_ADD_STRIKE] = 1.0,
         Stat::NoDamageFromOpponent
         | Stat::DamageImmuneFromOpponent
         | Stat::WeaponDamageImmune
         | Stat::AggravatedAsNormal
-        | Stat::AggravatedAsNormalInCombat => v[M_STRIKE_DEFENSE] = 1.0,
-        Stat::CombatPress
-        | Stat::MandatoryContinuePress
-        | Stat::FirstRoundManeuver
-        | Stat::FirstRoundManeuverOrPress => v[M_MANEUVER_PRESS] = 1.0,
+        | Stat::AggravatedAsNormalInCombat => v[M_PREVENT] = 1.0,
+        Stat::CombatPress | Stat::MandatoryContinuePress => v[M_PRESS] = 1.0,
+        Stat::FirstRoundManeuver => v[M_MANEUVER] = 1.0,
+        Stat::FirstRoundManeuverOrPress => {
+            v[M_MANEUVER] = 1.0;
+            v[M_PRESS] = 1.0;
+        }
         Stat::Votes
         | Stat::VotesAfterEdgeBurned
         | Stat::VotesInBloodHunt
         | Stat::DoublesControllersVotes
         | Stat::EdgeVoteBonus
-        | Stat::BurnVoteBonus => v[M_POLITICAL] = 1.0,
+        | Stat::BurnVoteBonus => {
+            v[M_POLITICAL] = 1.0;
+            v[M_VOTE_PUSH] = 1.0;
+        }
         Stat::Hunt | Stat::HuntBloodToPool => v[M_BLOOD_HUNT] = 1.0,
         Stat::HandSize
         | Stat::ExtraDrawOnPlay
         | Stat::ExtraDrawOnReplace
         | Stat::RedrawOncePerTurn => v[M_TUTOR_DRAW] = 1.0,
         Stat::PoolAtTurnStart | Stat::PoolCostOff | Stat::SeatCostOff | Stat::CostOff => {
-            v[M_POOL_ECON] = 1.0
+            v[M_POOL_GAIN] = 1.0;
         }
         Stat::UnlockAfterSuccessfulBleed
         | Stat::MayUnlockAfterSuccessfulHunt
@@ -528,26 +865,96 @@ fn encode_stat(v: &mut [f32; MECH_DIM], stat: Stat) {
 
 fn encode_strike(v: &mut [f32; MECH_DIM], k: StrikeKind) {
     match k {
-        StrikeKind::Dodge | StrikeKind::CombatEnds { .. } => v[M_STRIKE_DEFENSE] = 1.0,
+        StrikeKind::Dodge | StrikeKind::CombatEnds { .. } => v[M_SCE_DODGE] = 1.0,
         StrikeKind::Hand { .. }
-        | StrikeKind::Melee { .. }
-        | StrikeKind::Damage { .. }
-        | StrikeKind::StealBlood { .. }
         | StrikeKind::TorporOrBurn
         | StrikeKind::Torpor { .. }
-        | StrikeKind::BurnLife { .. }
-        | StrikeKind::Area { .. }
-        | StrikeKind::RangedStrength { .. }
         | StrikeKind::CapacityGap { .. }
         | StrikeKind::ChosenWeaponDamage { .. }
-        | StrikeKind::ChosenWeaponPoolCost => v[M_STRIKE_DAMAGE] = 1.0,
+        | StrikeKind::ChosenWeaponPoolCost => v[M_MELEE_DAMAGE] = 1.0,
+        StrikeKind::Melee { aggravated, .. } => {
+            v[M_MELEE_DAMAGE] = 1.0;
+            if aggravated {
+                v[M_AGGRAVATED] = 1.0;
+            }
+        }
+        StrikeKind::Damage {
+            ranged, aggravated, ..
+        } => {
+            if ranged {
+                v[M_RANGED_STRIKE] = 1.0;
+            } else {
+                v[M_MELEE_DAMAGE] = 1.0;
+            }
+            if aggravated {
+                v[M_AGGRAVATED] = 1.0;
+            }
+        }
+        StrikeKind::StealBlood { ranged, .. } => {
+            if ranged {
+                v[M_RANGED_STRIKE] = 1.0;
+            } else {
+                v[M_MELEE_DAMAGE] = 1.0;
+            }
+        }
+        StrikeKind::RangedStrength { .. } | StrikeKind::BurnLife { .. } => {
+            v[M_RANGED_STRIKE] = 1.0;
+        }
+        StrikeKind::Area { .. } => {
+            v[M_RANGED_STRIKE] = 1.0;
+            v[M_AGGRAVATED] = 1.0;
+        }
         StrikeKind::BurnWeapon
         | StrikeKind::BurnEquipment { .. }
         | StrikeKind::RangedBurnEquipment
         | StrikeKind::StealEquipment
         | StrikeKind::StealOpponent { .. }
         | StrikeKind::Corrupt
-        | StrikeKind::CardEffect { .. } => v[M_CANCEL_REMOVAL] = 1.0,
+        | StrikeKind::CardEffect { .. } => v[M_REMOVAL] = 1.0,
+    }
+}
+
+fn encode_ref_effect(v: &mut [f32; MECH_DIM], eff: RefEffect) {
+    v[M_POLITICAL] = 1.0;
+    match eff {
+        RefEffect::BurnAllocated | RefEffect::BurnAllocatedChosenDiscardsUpTo(_) => {
+            v[M_VOTE_POOL_BURN] = 1.0;
+            v[M_POOL_BURN] = 1.0;
+        }
+        RefEffect::BurnAllocatedChosenGains(_) | RefEffect::MoveAllocatedFromChosen => {
+            v[M_VOTE_POOL_BURN] = 1.0;
+            v[M_POOL_BURN] = 1.0;
+            v[M_POOL_GAIN] = 1.0;
+        }
+        RefEffect::BurnPerMinion { .. }
+        | RefEffect::GainChosenCapacityBurn(_)
+        | RefEffect::GainBurnPredatorsChosenCapacity(_) => {
+            v[M_VOTE_POOL_BURN] = 1.0;
+            v[M_POOL_BURN] = 1.0;
+            v[M_POOL_GAIN] = 1.0;
+        }
+        RefEffect::StealPoolFromEach { .. } => {
+            v[M_VOTE_POOL_BURN] = 1.0;
+            v[M_POOL_BURN] = 1.0;
+            v[M_POOL_GAIN] = 1.0;
+        }
+        RefEffect::GainPerVampireCapacityAtLeast { .. }
+        | RefEffect::GainPerMinion(_)
+        | RefEffect::GainPerClanVampire => {
+            v[M_POOL_GAIN] = 1.0;
+        }
+        RefEffect::Banish
+        | RefEffect::Expel
+        | RefEffect::RemoveChosen
+        | RefEffect::BurnAlliesUnlessKept
+        | RefEffect::LockChosenBurnAllocated => {
+            v[M_REMOVAL] = 1.0;
+            if matches!(eff, RefEffect::LockChosenBurnAllocated) {
+                v[M_VOTE_POOL_BURN] = 1.0;
+                v[M_POOL_BURN] = 1.0;
+            }
+        }
+        _ => classify_tag(v, &format!("{eff:?}")),
     }
 }
 
@@ -558,7 +965,7 @@ fn encode_action_kind(v: &mut [f32; MECH_DIM], kind: ActionKind) {
         ActionKind::Diablerie
         | ActionKind::BurnImbued
         | ActionKind::BurnCard
-        | ActionKind::StealCard => v[M_CANCEL_REMOVAL] = 1.0,
+        | ActionKind::StealCard => v[M_REMOVAL] = 1.0,
         ActionKind::Employ
         | ActionKind::Recruit
         | ActionKind::Equip
@@ -574,13 +981,10 @@ fn encode_action_kind(v: &mut [f32; MECH_DIM], kind: ActionKind) {
 
 fn encode_block_rider(v: &mut [f32; MECH_DIM], r: BlockRider) {
     match r {
-        BlockRider::Maneuver
-        | BlockRider::ManeuverFirstRound
-        | BlockRider::OpponentPressFirstRound
-        | BlockRider::Press => v[M_MANEUVER_PRESS] = 1.0,
-        BlockRider::PreventFirstRound(_)
-        | BlockRider::CombatEndsFirstRound
-        | BlockRider::NoStrikesFirstRound => v[M_STRIKE_DEFENSE] = 1.0,
+        BlockRider::Maneuver | BlockRider::ManeuverFirstRound => v[M_MANEUVER] = 1.0,
+        BlockRider::OpponentPressFirstRound | BlockRider::Press => v[M_PRESS] = 1.0,
+        BlockRider::PreventFirstRound(_) => v[M_PREVENT] = 1.0,
+        BlockRider::CombatEndsFirstRound | BlockRider::NoStrikesFirstRound => v[M_SCE_DODGE] = 1.0,
         BlockRider::UnlockAfterForBlood(_) => v[M_WAKE_UNLOCK] = 1.0,
         _ => classify_tag(v, &format!("{r:?}")),
     }
@@ -598,10 +1002,10 @@ fn encode_modifier(v: &mut [f32; MECH_DIM], m: &Modifier) {
         | Modifier::TitleStat { stat, n, .. }
         | Modifier::EveryMinionStat { stat, n, .. } => {
             if n >= 0 {
-                encode_stat(v, stat);
+                encode_stat(v, stat, n);
             }
         }
-        Modifier::BearerPerCounter { stat, .. } => encode_stat(v, stat),
+        Modifier::BearerPerCounter { stat, .. } => encode_stat(v, stat, 1),
         Modifier::InterceptMod { n, .. }
         | Modifier::CorruptedInterceptMod(n)
         | Modifier::MonsterInterceptMod(n)
@@ -648,6 +1052,10 @@ fn encode_effect(v: &mut [f32; MECH_DIM], e: &Effect) {
             encode_action_kind(v, kind);
             return;
         }
+        Effect::CallReferendum(rdef) => {
+            encode_ref_effect(v, rdef.effect);
+            return;
+        }
         Effect::If { then, .. } => {
             encode_effect(v, then);
             return;
@@ -677,8 +1085,14 @@ fn encode_effect(v: &mut [f32; MECH_DIM], e: &Effect) {
             v[M_PERMANENT] = 1.0;
             return;
         }
-        Effect::BleedMod { .. } => {
+        Effect::BleedMod { n, .. } => {
             v[M_BLEED] = 1.0;
+            set_max(&mut v[M_BLEED_MAG], (n as f32 / 3.0).min(1.0));
+            return;
+        }
+        Effect::BleedModX { .. } => {
+            v[M_BLEED] = 1.0;
+            set_max(&mut v[M_BLEED_MAG], 2.0 / 3.0);
             return;
         }
         Effect::AddStealth(_) => {
@@ -723,8 +1137,12 @@ fn encode_effect(v: &mut [f32; MECH_DIM], e: &Effect) {
             v[M_STEALTH] = 1.0;
             return;
         }
-        Effect::RedirectBleed | Effect::RedirectBleedToActingPrey | Effect::ReduceBleedToZero => {
-            v[M_BOUNCE_REDUCE] = 1.0;
+        Effect::RedirectBleed | Effect::RedirectBleedToActingPrey => {
+            v[M_BOUNCE] = 1.0;
+            return;
+        }
+        Effect::ReduceBleedToZero => {
+            v[M_BLEED_REDUCE] = 1.0;
             return;
         }
         Effect::Wake => {
@@ -732,11 +1150,11 @@ fn encode_effect(v: &mut [f32; MECH_DIM], e: &Effect) {
             return;
         }
         Effect::EndCombat | Effect::MayCancelCombat | Effect::MayCancelCombatIfBlocked { .. } => {
-            v[M_STRIKE_DEFENSE] = 1.0;
+            v[M_SCE_DODGE] = 1.0;
             return;
         }
         Effect::CancelPlayed { .. } | Effect::ActionFails | Effect::EndBlockedAction => {
-            v[M_CANCEL_REMOVAL] = 1.0;
+            v[M_CANCEL] = 1.0;
             return;
         }
         _ => {}
@@ -749,8 +1167,10 @@ fn encode_effect(v: &mut [f32; MECH_DIM], e: &Effect) {
 fn classify_tag(v: &mut [f32; MECH_DIM], debug: &str) {
     let head = debug.split(['(', '{', ' ']).next().unwrap_or(debug);
     if head.contains("Bleed") {
-        if head.contains("Redirect") || head.contains("Reduce") {
-            v[M_BOUNCE_REDUCE] = 1.0;
+        if head.contains("Redirect") {
+            v[M_BOUNCE] = 1.0;
+        } else if head.contains("Reduce") || head.contains("Minus") || head.contains("Prevent") {
+            v[M_BLEED_REDUCE] = 1.0;
         } else {
             v[M_BLEED] = 1.0;
         }
@@ -778,41 +1198,71 @@ fn classify_tag(v: &mut [f32; MECH_DIM], debug: &str) {
     if head.contains("EnterCombat") || head.contains("Rush") || head.contains("NewCombat") {
         v[M_RUSH_COMBAT] = 1.0;
     }
-    let no_ce = head.contains("NoCombatEnds");
-    if no_ce {
-        v[M_STRIKE_DAMAGE] = 1.0;
+    let no_ce = head.contains("NoCombatEnds") || head.contains("OnlyHandStrikes");
+    if no_ce || head.contains("Grapple") {
+        v[M_NO_SCE_GRAPPLE] = 1.0;
     }
-    if head.contains("Strike")
-        || head.contains("Damage")
-        || head.contains("Strength")
-        || head.contains("Aggravated")
-    {
-        if head.contains("Prevent")
-            || (!no_ce && head.contains("CombatEnds"))
-            || head.contains("ReduceDamage")
-            || head.contains("Avoid")
-        {
-            v[M_STRIKE_DEFENSE] = 1.0;
-        } else {
-            v[M_STRIKE_DAMAGE] = 1.0;
-        }
+    if head.contains("AdditionalStrike") || head.contains("ExtraStrike") {
+        v[M_ADD_STRIKE] = 1.0;
     }
-    if head.contains("Prevent")
-        || (!no_ce && head.contains("CombatEnds"))
+    if head.contains("Aggravated") && !head.contains("AsNormal") {
+        v[M_AGGRAVATED] = 1.0;
+    }
+    if head.contains("Prevent") || head.contains("ReduceDamage") || head.contains("Avoid") {
+        v[M_PREVENT] = 1.0;
+    }
+    if (!no_ce && head.contains("CombatEnds"))
         || head.contains("EndCombat")
         || head.contains("CancelCombat")
-        || head.contains("Avoid")
+        || head.to_ascii_lowercase().contains("dodge")
     {
-        v[M_STRIKE_DEFENSE] = 1.0;
+        v[M_SCE_DODGE] = 1.0;
     }
-    if head.contains("Maneuver") || head.contains("Press") || head.contains("Range") {
-        v[M_MANEUVER_PRESS] = 1.0;
+    if head.contains("Ranged") {
+        v[M_RANGED_STRIKE] = 1.0;
+    } else if (head.contains("Strike") || head.contains("Damage") || head.contains("Strength"))
+        && !head.contains("Prevent")
+        && !head.contains("ReduceDamage")
+        && !head.contains("Avoid")
+        && !head.contains("AdditionalStrike")
+    {
+        v[M_MELEE_DAMAGE] = 1.0;
+    }
+    if head.contains("Maneuver") || head.contains("Range") {
+        v[M_MANEUVER] = 1.0;
+    }
+    if head.contains("Press") {
+        v[M_PRESS] = 1.0;
     }
     if head.contains("Vote") || head.contains("Referendum") || head.contains("Title") {
         v[M_POLITICAL] = 1.0;
+        if head.contains("Vote")
+            || head.contains("Passes")
+            || head.contains("Ballot")
+            || head.contains("Delay")
+        {
+            v[M_VOTE_PUSH] = 1.0;
+        }
     }
     if head.contains("Pool") || head.contains("Transfer") {
-        v[M_POOL_ECON] = 1.0;
+        let burns = head.contains("Burn")
+            || head.contains("Lose")
+            || head.contains("Damage")
+            || head.contains("Tax")
+            || head.contains("Cost")
+            || head.contains("Pay");
+        let gains = head.contains("Gain")
+            || head.contains("Move")
+            || head.contains("Steal")
+            || head.contains("Transfer")
+            || head.contains("BloodToPool")
+            || head.contains("Reclaim");
+        if burns {
+            v[M_POOL_BURN] = 1.0;
+        }
+        if gains || !burns {
+            v[M_POOL_GAIN] = 1.0;
+        }
     }
     let leaves_torpor = head.contains("LeavesTorpor") || head.contains("LeaveTorpor");
     if head.contains("Blood") || head.contains("Hunt") || head.contains("Life") || leaves_torpor {
@@ -826,13 +1276,21 @@ fn classify_tag(v: &mut [f32; MECH_DIM], debug: &str) {
     {
         v[M_TUTOR_DRAW] = 1.0;
     }
-    if head.contains("Cancel")
-        || (!leaves_torpor && head.contains("Torpor"))
+    if head.contains("Cancel") || head.contains("Delay") || head.contains("Fail") {
+        v[M_CANCEL] = 1.0;
+    }
+    if (!leaves_torpor && head.contains("Torpor"))
         || head.contains("Diabler")
         || head.contains("BurnMinion")
         || head.contains("BurnVampire")
+        || head.contains("Banish")
+        || head.contains("Expel")
+        || head.contains("BurnEquipment")
+        || head.contains("BurnWeapon")
+        || head.contains("BurnLocation")
+        || head.contains("BurnAlly")
     {
-        v[M_CANCEL_REMOVAL] = 1.0;
+        v[M_REMOVAL] = 1.0;
     }
     if head.contains("Equip")
         || head.contains("Recruit")

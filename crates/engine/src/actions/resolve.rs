@@ -1163,6 +1163,10 @@ impl Engine {
         self.awakening_burns(None);
         let mut a = self.action.take().expect("action context");
         let seat = a.seat;
+        self.profiles[seat.index()].record_action_stealth(a.stealth(&self.state));
+        if a.kind == ActionKind::Bleed {
+            self.profiles[seat.index()].record_bleed_declared(a.bleed_amount(&self.state));
+        }
         a.outcome = Some(Outcome::Successful);
         self.reread_prey_target(&mut a);
         // Once-per-turn unlock spent even when unlocked (LSJ 20051211).

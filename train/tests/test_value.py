@@ -70,3 +70,35 @@ def test_the_fit_never_ends_worse_than_it_began(sample_games):
     net = fit(critic, [lambda: train], held, CPU, epochs=2, lr=1e-2, log=lambda s: None)
     assert held_mse(net, held) == start
     assert all(np.array_equal(np.asarray(v), state[k]) for k, v in state_dict(net).items())
+
+
+def test_v6_distributional_critic_offline_probe(tmp_path):
+    """Pre-`p22` `€0` M6 offline probe (`docs/bot-v2.md` §7.4): an `obs=5`
+    policy generates `critic_obs=6` shards with per-seat `(vps_rel, winner_rel)`,
+    fits an `obs=6` distributional `Critic`, and round-trips via `load_value`."""
+    from train.model import load_value, save_checkpoint
+
+    mx.set_default_device(CPU)
+    mx.random.seed(5)
+    schema = json.loads(zvtes_py.schema())
+    vm5 = zvtes_py.vocab_mech(5)
+    vm6 = zvtes_py.vocab_mech(6)
+    pol5 = Policy(schema, d=16, layers=1, heads=2, vocab_mech=vm5, obs=5).eval()
+    crit5 = Critic(schema, d=16, layers=1, heads=2, vocab_mech=vm5, obs=5).eval()
+    cfg5 = {"obs": 5, "decks": "3,7,8,9", "gw_weight": 5.0, "mech": True}
+    games = list(gen(pol5, crit5, cfg5, 2, 7, 0.4, CPU, parallel=2, critic_obs=6))
+    rows = [x for g in games for x in g]
+    assert rows and "vps_rel" in rows[0] and "winner_rel" in rows[0]
+    crit6 = Critic(schema, d=16, layers=1, heads=2, vocab_mech=vm6, obs=6, gw_weight=5.0)
+    fitted = fit(crit6, [lambda: rows], rows, CPU, epochs=2, lr=1e-3, log=lambda s: None)
+    preds_before = predict(fitted, rows, CPU)
+    assert np.all(np.isfinite(preds_before))
+    ckpt = tmp_path / "v6_value.safetensors"
+    save_checkpoint(
+        ckpt,
+        {"value": state_dict(fitted)},
+        {"size": {"d": 16, "layers": 1, "heads": 2}, "vocab": zvtes_py.vocab_keys(), "gw_weight": 5.0, "obs": 6},
+    )
+    loaded, meta = load_value(ckpt, schema, zvtes_py.vocab_keys(), vocab_mech=vm6)
+    assert loaded.obs == 6 and meta["obs"] == 6
+    np.testing.assert_allclose(predict(loaded, rows, CPU), preds_before, atol=1e-5)

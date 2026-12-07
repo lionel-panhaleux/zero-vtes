@@ -17,6 +17,7 @@ impl Engine {
             match seat.library.take_top() {
                 Some((c, copy)) => {
                     seat.hand.put(c, copy);
+                    self.profiles[s.index()].record_draw();
                     self.offer_redraw(s, c);
                 }
                 None => break,
@@ -131,7 +132,10 @@ impl Engine {
             for _ in 0..n * k {
                 let seat = &mut self.state.seats[s.index()];
                 match seat.library.take_top() {
-                    Some((c, copy)) => seat.hand.put(c, copy),
+                    Some((c, copy)) => {
+                        seat.hand.put(c, copy);
+                        self.profiles[s.index()].record_draw();
+                    }
                     None => break,
                 }
             }

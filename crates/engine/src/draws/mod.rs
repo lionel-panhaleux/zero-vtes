@@ -202,6 +202,7 @@ impl Engine {
         let seat = &mut self.state.seats[s.index()];
         if let Some((c, copy)) = seat.library.take_top() {
             seat.hand.put(c, copy);
+            self.profiles[s.index()].record_draw();
             self.offer_redraw(s, c);
         }
     }

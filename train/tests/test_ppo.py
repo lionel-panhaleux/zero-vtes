@@ -748,8 +748,12 @@ def test_distillation_draws_the_learner_to_its_teacher(tmp_path, ckpts):
     out = trainer.update(trainer.learner, samples)
     assert "distill" in out and "pg" not in out
     assert kl() < 0.8 * before
-    with pytest.raises(ValueError):
-        Trainer(Config(**FAST, obs=2, teacher=teacher, out=str(tmp_path / "other")))
+    # Cross-obs distillation (`docs/bot-v2.md` §7.5) is supported cleanly.
+    cross = Trainer(Config(**FAST, obs=2, teacher=teacher, out=str(tmp_path / "other")))
+    assert cross.teacher_obs == 3
+    csamples, _ = cross.rollout()
+    cout = cross.update(cross.learner, csamples[0])
+    assert "distill" in cout and cout["distill"] >= 0.0
 
 
 def test_starts_and_imitation_read_only_players_games(tmp_path):
@@ -885,7 +889,7 @@ def test_b2_cross_attn_resumes_identically_and_trains_combat_head(tmp_path, ckpt
         resume=ckpts["b1"], out=str(tmp_path / "pre"),
     ))
     b2 = Trainer(Config(
-        **{**FAST, "games": 8, "steps": 140, "iterations": 2, "eval_every": 10, "budget": 400},
+        **{**FAST, "games": 8, "steps": 200, "iterations": 2, "eval_every": 10, "budget": 400},
         obs=5,
         mech=True,
         cross_attn=True,
@@ -951,7 +955,7 @@ def test_b3_batched_bptt_matches_sequential_forward_and_gradients():
     mx.random.seed(7)
     pool = zvtes_py.GamePool(4, ["net:0"] * 4, seed=11, decks=[3, 7, 8, 9], obs=5)
     schema = json.loads(zvtes_py.schema())
-    mech = zvtes_py.vocab_mech()
+    mech = zvtes_py.vocab_mech(5)
     model = Policy(
         schema, d=32, layers=1, heads=4, vocab_mech=mech, id_dropout=0.25,
         cross_attn=True, use_gru=True,
@@ -1048,7 +1052,7 @@ def test_mlx_bf16_bucketing_and_stage1_distill_resume(tmp_path, ckpts):
     mx.set_default_device(mx.cpu)
     pool = zvtes_py.GamePool(4, ["net:0"] * 4, seed=5, decks=[3, 7, 8, 9], obs=5, critic=True)
     schema = json.loads(zvtes_py.schema())
-    mech = zvtes_py.vocab_mech()
+    mech = zvtes_py.vocab_mech(5)
     pol = Policy(schema, d=32, layers=2, heads=4, vocab_mech=mech, id_dropout=0.25, cross_attn=True)
     crit = Critic(schema, d=32, layers=2, heads=4, vocab_mech=mech, id_dropout=0.0)
     obs = pool.observe()
@@ -1106,3 +1110,171 @@ def test_mlx_bf16_bucketing_and_stage1_distill_resume(tmp_path, ckpts):
     p21.run()
     row = json.loads((tmp_path / "p21" / "metrics.jsonl").read_text().splitlines()[-1])
     assert "pg" in row and row["panics"] == 0
+
+
+def test_stage2_d22_cross_obs_distillation_and_p22_training_loop(tmp_path, ckpts):
+    """Stage 2 (`docs/bot-v2.md` §7.1–7.6): `d22` cross-obs distillation
+    (`obs=5` teacher + nudges → `obs=6` nudge-free student + distributional
+    Critic + `T_SEAT` sidecar aux), `.zvp` export parity, and `p22` PPO
+    resume with turn-clocked GAE, normalized entropy, `AdamW`, `NashPG`
+    EMA-KL, hybrid snapshot league, and `vs_2v2` eval."""
+    from train.export import export
+
+    mx.set_default_device(mx.cpu)
+    # 1. Phase 2A (`d22`): obs=5 teacher -> obs=6 nudge-free student + sidecar.
+    d22_base = dict(
+        **{
+            **FAST,
+            "games": 8,
+            "steps": 180,
+            "iterations": 2,
+            "eval_every": 2,
+            "eval_games": 4,
+            "d": 32,
+            "layers": 2,
+            "budget": 4000,
+        },
+        decks="3,7,8,9",
+        obs=6,
+        mech=True,
+        id_dropout=0.25,
+        cross_attn=True,
+        combat_aux_coef=0.25,
+        coalition_politics=True,
+        critic=True,
+        critic_warmup=0,
+        adamw_wd=1e-4,
+        sidecar_per_game=16,
+        sidecar_iters=2,
+        sidecar_batch=32,
+    )
+    d22 = Trainer(Config(**d22_base, teacher=ckpts["b2"], out=str(tmp_path / "d22")))
+    assert d22.teacher_obs == 5 and d22.model.obs == 6 and d22.critic.obs == 6
+    assert d22.sidecar_enabled and d22.warmup == 0
+    d22.run()
+    d22_rows = [json.loads(line) for line in (tmp_path / "d22" / "metrics.jsonl").read_text().splitlines()]
+    assert "distill" in d22_rows[-1] and d22_rows[-1]["panics"] == 0
+    assert "nudges" not in d22_rows[-1], "obs=6 student trains nudge-free"
+    assert any(r.get("sidecar_n", 0) > 0 for r in d22_rows), "completed games populate episode sidecar"
+    sc_row = next(r for r in d22_rows if r.get("sidecar_n", 0) > 0)
+    for k in ("dist_critic", "aux_deck", "aux_oust", "aux_return", "aux_hand"):
+        assert k in sc_row and np.isfinite(sc_row[k]), f"missing/non-finite sidecar metric {k}: {sc_row}"
+
+    # Export `.zvp` and verify `obs 6`, `nudges 0`, aux strip, Rust parity.
+    zvp_path = tmp_path / "d22" / "policy.zvp"
+    export(tmp_path / "d22" / "model.safetensors", zvp_path)
+    zvp_bytes = zvp_path.read_bytes()
+    assert b"\nobs 6\n" in zvp_bytes and b"\nnudges 0\n" in zvp_bytes
+    for prefix in (b"opp_deck_head.", b"next_oust_head.", b"seat_return_head.", b"seat_draw_head.", b"opp_hand_head."):
+        assert prefix not in zvp_bytes
+    obs6 = d22.pool.observe()
+    logits_py, val_py = forward(d22.model.eval(), batch_of(obs6), drop_ids=False)
+    mx.eval(logits_py, val_py)
+    t, o, k, a = int(obs6["tok_n"][0]), int(obs6["opt_n"][0]), int(obs6["deck_n"][0]), int(obs6["ash_n"][0])
+    got, v_rs = zvtes_py.policy_forward(
+        zvp_bytes,
+        obs6["tok_ids"][0, :t].tolist(),
+        obs6["tok_f"][0, :t].tolist(),
+        obs6["opt_ids"][0, :o].tolist(),
+        obs6["opt_f"][0, :o].tolist(),
+        obs6["deck_ids"][0, :k].tolist(),
+        obs6["deck_f"][0, :k].tolist(),
+        obs6["ctx"][0].tolist(),
+        ash_ids=obs6["ash_ids"][0, :a].tolist(),
+        seat_ctx=obs6["seat_ctx"][0].tolist(),
+        obs_mech=obs6["obs_mech"][0].tolist(),
+    )
+    np.testing.assert_allclose(got, np.asarray(logits_py[0, :o], dtype=np.float32), atol=2e-4)
+    assert abs(v_rs - float(val_py[0].item())) < 2e-4
+
+    # 2. Phase 2B (`p22`): resume d22 with turn-clocked GAE, norm entropy,
+    #    NashPG EMA-KL, hybrid snapshot league vs frozen obs=5 opponent.
+    p22 = Trainer(
+        Config(
+            **{**d22_base, "iterations": 4, "eval_every": 4},
+            resume=str(tmp_path / "d22" / "model.safetensors"),
+            lam_intra=0.995,
+            lam_turn=0.94,
+            norm_entropy=True,
+            entropy_target=0.35,
+            ema_kl_coef=0.02,
+            ema_decay=0.99,
+            league=True,
+            opponents=ckpts["b2"],
+            hybrid_snapshots=True,
+            snapshot_every=1,
+            out=str(tmp_path / "p22"),
+        )
+    )
+    assert p22.ema_model is not None
+    assert p22.league.frozen_versions == {20_000: 5}
+    p22.run()
+    p22_rows = [json.loads(line) for line in (tmp_path / "p22" / "metrics.jsonl").read_text().splitlines()]
+    last = p22_rows[-1]
+    assert "pg" in last and "ema_kl" in last and last["panics"] == 0
+    assert "vs_2v2" in last and "vs_frozen4" in last and "vs_frozen5" in last
+    assert p22.league.candidates() == ["net:20000"], "eval candidates stay frozen-only"
+    assert len(p22.league.opponents()) > 1, "hybrid_snapshots adds rolling learner snapshots to training pool"
+    saved_p22 = load_checkpoint(tmp_path / "p22" / "model.safetensors")
+    assert "ema" in saved_p22 and "critic" in saved_p22
+
+
+def test_turn_clocked_gae_and_bc_guardrails(tmp_path):
+    """Turn-clocked GAE (`dt == 0 -> lam_intra`, `dt > 0 -> lam_turn ** dt`),
+    masked BC label smoothing, cosine taper, opponent SHA weights, and per-deck cap."""
+    mx.set_default_device(mx.cpu)
+    trainer = Trainer(
+        Config(
+            **{**FAST, "iterations": 10},
+            obs=6,
+            mech=True,
+            lam_intra=0.995,
+            lam_turn=0.94,
+            bc="data/records/zero-vtes-replay-2026-10-08T20-32-01-306Z.json",
+            bc_holdout=0,
+            bc_coef=0.015,
+            bc_coef_final=0.002 / 0.015,
+            bc_label_smooth=0.1,
+            out=str(tmp_path / "gae"),
+        )
+    )
+    assert trainer.bc, "obs=6 replay yields BC choices"
+    trainer.model.train()
+    nll, g_bc = trainer._bc_step_grads(trainer.learner, trainer.bc[:8], 0.015)
+    mx.eval(nll, g_bc, mx.random.state)
+    assert np.isfinite(float(nll.item())) and float(nll.item()) > 0.0
+    # 3-step chain: t0(turn=1) -> t1(turn=1, dt=0) -> t2(turn=3, dt=2, done).
+    dummy_row = None
+    chain = [
+        [dummy_row, 0, -0.5, 0.0, 0.0, False, 0.0, (0, 0, 0), None, 1, None],
+        [dummy_row, 0, -0.5, 0.0, 0.0, False, 0.0, (0, 0, 1), None, 1, None],
+        [dummy_row, 0, -0.5, 0.0, 1.0, True, 0.0, (0, 0, 2), None, 3, None],
+    ]
+    out = trainer.advantages(chain, bootstrap=None, complete=True)
+    assert abs(out[2][3] - 1.0) < 1e-6
+    assert abs(out[1][3] - (0.94 ** 2)) < 1e-6, "cross-turn dt=2 decays by lam_turn**2"
+    assert abs(out[0][3] - (0.995 * (0.94 ** 2))) < 1e-6, "intra-turn dt=0 decays by lam_intra"
+
+    # Cosine BC taper: start == bc_coef, end == bc_coef * bc_coef_final.
+    assert abs(trainer._bc_coef(1) - 0.015) < 1e-6
+    assert abs(trainer._bc_coef(10) - 0.002) < 1e-6
+
+    # Opponent-strength weights and per-deck sample cap in `sampling`.
+    deck_a = frozenset([(1, 10)])
+    deck_b = frozenset([(2, 10)])
+    p = sampling(
+        [None, None, None, None],
+        [],
+        1.0,
+        ["g1", "g1", "g1", "g2"],
+        {},
+        [False, False, False, False],
+        1.0,
+        deck_keys=[deck_a, deck_a, deck_a, deck_b],
+        deck_cap=1,
+        opp_hashes=[("p21sha",), ("p21sha",), ("p21sha",), ("p18sha",)],
+        opp_weights={"p21": 2.0},
+    )
+    # deck_a capped to 1 * 2.0 across 3 rows; deck_b has 1 * 1.0.
+    assert abs(p[:3].sum() - 2.0 / 3.0) < 1e-6
+    assert abs(p[3] - 1.0 / 3.0) < 1e-6

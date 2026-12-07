@@ -13,7 +13,9 @@ use zvtes::decision::{Choice, DecisionRequest, WindowLabel};
 use zvtes::game::Engine;
 use zvtes::library::LIBRARY;
 use zvtes_api::record::GameRecord;
-use zvtes_env::obs::{encode, encode_critic, Obs, OPT_F, OPT_IDS, TOK_F, TOK_IDS};
+use zvtes_env::context::SEAT_CTX_LEN;
+use zvtes_env::mech::MECH_DIM;
+use zvtes_env::obs::{encode, encode_critic, Obs, ASH_IDS, OPT_F, OPT_IDS, TOK_F, TOK_IDS};
 use zvtes_host::replay::{Read, Replayer, Step};
 
 use crate::{all_decks, version};
@@ -43,6 +45,24 @@ fn put(py: Python<'_>, d: &Bound<'_, PyDict>, prefix: &str, o: Obs, options: boo
     d.set_item(
         format!("{prefix}tok_f"),
         PyArray1::from_vec(py, f).reshape([t, TOK_F])?,
+    )?;
+    let a = o.ash_ids.len();
+    let ash_ids: Vec<i32> = o.ash_ids.into_iter().flatten().collect();
+    d.set_item(
+        format!("{prefix}ash_ids"),
+        PyArray1::from_vec(py, ash_ids).reshape([a, ASH_IDS])?,
+    )?;
+    let s = o.seat_ctx.len();
+    let sc: Vec<f32> = o.seat_ctx.into_iter().flatten().collect();
+    d.set_item(
+        format!("{prefix}seat_ctx"),
+        PyArray1::from_vec(py, sc).reshape([s, SEAT_CTX_LEN])?,
+    )?;
+    let om_n = o.obs_mech.len();
+    let om: Vec<f32> = o.obs_mech.into_iter().flatten().collect();
+    d.set_item(
+        format!("{prefix}obs_mech"),
+        PyArray1::from_vec(py, om).reshape([om_n, MECH_DIM])?,
     )?;
     if options {
         let n = o.opt_ids.len();

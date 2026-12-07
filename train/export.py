@@ -17,10 +17,21 @@ import sys
 import mlx.core as mx
 import numpy as np
 
-from train.model import load_checkpoint
+from train.model import AUX_HEAD_PREFIXES, load_checkpoint
+
+NUDGE_KEYS = (
+    "rescue_bonus",
+    "pass_bonus",
+    "reaction_bonus",
+    "bleed_bonus",
+    "idle_bonus",
+    "draw_bonus",
+    "stuck_bonus",
+    "nightmare_bonus",
+)
 
 
-def dump(state, vocab, d, layers, heads=4, obs=1, coalition_politics=False):
+def dump(state, vocab, d, layers, heads=4, obs=1, coalition_politics=False, nudges=None):
     """The `.zvp` bytes of a policy's state dict saved under vocabulary
     `vocab` (keys by id), reading observation version `obs`."""
     assert len(vocab) == state["vocab.weight"].shape[0], "vocabulary and embedding differ"
@@ -29,10 +40,14 @@ def dump(state, vocab, d, layers, heads=4, obs=1, coalition_politics=False):
         header.append(f"obs {obs}")
     if coalition_politics:
         header.append("coalition_politics 1")
+    if nudges is None and obs >= 6:
+        nudges = False
+    if nudges is not None:
+        header.append(f"nudges {1 if nudges else 0}")
     header += [f"vocab {key}" for key in vocab]
     blobs = []
     for name, tensor in state.items():
-        if name.startswith("board_aux."):
+        if name.startswith(AUX_HEAD_PREFIXES):
             continue
         if isinstance(tensor, mx.array):
             tensor = tensor.astype(mx.float32)
@@ -50,13 +65,16 @@ def export(checkpoint, out):
     layers = cfg.get("layers") or 1 + max(
         int(k.split(".")[2]) for k in state if k.startswith("trunk.layers.")
     )
+    obs = cfg.get("obs", 1)
+    has_nudges = any(float(cfg.get(k, 0.0)) != 0.0 for k in NUDGE_KEYS)
     data = dump(
         state,
         saved["vocab"],
         d,
         layers,
-        obs=cfg.get("obs", 1),
+        obs=obs,
         coalition_politics=bool(cfg.get("coalition_politics", False)),
+        nudges=(has_nudges if obs >= 6 else None),
     )
     with open(out, "wb") as f:
         f.write(data)

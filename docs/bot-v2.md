@@ -264,10 +264,11 @@ close the Q1 credit-assignment, mode-blindness, and live action/combat gaps
 while staying **strictly frugal on vector widths, memory traffic, and parameter
 count** (`< €100` budget, `< 2 ms` pure-Rust CPU serving).
 
-Stage 2 uses a short **Phase 2A (`d22`) cross-obs distillation hop** (~30–45
-min on cloud GPU, or ~2–3h on M6) from `p21` (`obs=5`) into a clean `obs=6`
-architecture — which also cleanly retires external logit nudges — followed by
-**Phase 2B (`p22`)** RL. Legacy `obs <= 5` encodings, `vocab_mech_v5()` (`96d`),
+Stage 2's code (`obs=6`, `mode_mech`, distributional Critic + episode sidecar,
+cross-obs `d22` distillation, `NashPG` EMA-KL + hybrid snapshot league, `B4.1`
+politics, and depletion-aware `B5` search) is implemented and verified on the
+`p22` branch, ready for the M6 `train.value` offline probe and `d22` → `p22`
+runs. Legacy `obs <= 5` encodings, `vocab_mech_v5()` (`96d`),
 `context::features()`, and per-agent `net_nudges` stay intact so frozen `p18`
 and `p21` opponents play identically in `GamePool` and `.zvp` loading.
 
@@ -281,7 +282,7 @@ faster**:
 | Tensor / component | `p21` (`obs=5`) | `p22` (`obs=6`) | Footprint & speed impact |
 |---|---|---|---|
 | `TOK_F` / `OPT_F` | `64` / `24` | **`64` / `24` (unchanged)** | `0` new floats; live action/combat/minion/slot/hand features reuse disjoint unused slots per token type. |
-| `OPT_IDS` | `5` | **`6`** (`+1` `i32` `mode_id`) | Indexes compile-time `mode_mech()` (`5,699 × 108`, `~2.46 MB` VRAM); reuses `mech_proj` (`0` new params, no float copies over PyO3). |
+| `OPT_IDS` | `5` | **`6`** (`+1` `i32` `mode_id`) | Indexes compile-time `mode_mech()` (`5,700 × 108`, `~2.46 MB` VRAM); reuses `mech_proj` (`0` new params, no float copies over PyO3). |
 | `MECH_DIM` | `96` (`vocab_mech_v5`) | **`108`** (`+12` AST slots; `v5` `96d` kept separate) | `mech_proj` `+3.1K` (`27.6K`), `deck_mech` `+6.1K` (`55.3K`), `T_ACTION_CARD` `token_type` `+0.3K`. |
 | Seat context | Flat `ctx` `[5 × 74 = 370]` on `T_CONTEXT` (`94.7K` params) | Shared per-seat `seat_ctx` **`[73]`** on `T_SEAT[0..N]` (`18.7K` params) | **Saves `76.0K` params** vs. `p21`; drops duplicates of `T_SEAT.tok_f`, `sum_disc[29]`, and ash-redundant profile counts. |
 | Ash heaps (`T_ASH`) | `~80–120` tokens in self-attention | Packed **`ash_ids: [B, A, 3]`** (`[rel_seat, vocab_id, copies]`, **no `ash_f`**) + `obs_mech` `[108]` (`+27.6K` params) on `T_SEAT[0..N]` | **22.7× smaller** ash transfer (`12 B` vs. `272 B`/entry), cuts late-game `T` by **~35–50%** (`256 -> 96–128` buckets; **~1.8–2.2× faster attention**), stops ash dilution of value pooling. |
@@ -329,9 +330,9 @@ faster**:
      Sphinx*).
    - Build a compile-time `mode_mech()` table covering all library modes
      (`3,665`), library abilities (`1,180`), crypt abilities (`759`),
-     `merged_def` abilities (`91`), synthetic `VampireDef`s (`3`:
-     `GREAT_BEAST`, `REPRESENTED_RUSH`, `RECRUITED_SLAVE`), plus pad `0`
-     (`5,699 × 108`, `~2.46 MB` VRAM, recomputed at load time in Rust).
+     `merged_def` abilities (`91`), synthetic `VampireDef` abilities (`4`:
+     `GREAT_BEAST` ×2, `REPRESENTED_RUSH`, `RECRUITED_SLAVE`), plus pad `0`
+     (`5,700 × 108`, `~2.46 MB` VRAM, recomputed at load time in Rust).
    - **Strict mode isolation**: populate `M_DISC` strictly from
      `card.modes[cards::library_mode(index, mi)].tags` (never unioning all
      modes, so `[dom]` vs. `[DOM]` stay distinct), and never inherit play-mode
@@ -343,10 +344,9 @@ faster**:
    - In Python `Policy`, options with `mode_id > 0` compute
      `vocab(vocab_id) + mech_proj(mode_mech[mode_id])` (with `id_dropout`
      touching `vocab(vocab_id)` only). In Rust `Net::load`, keep `self.vocab`
-     pre-folded with `mech_proj(vocab_mech)` for fast token lookups, and for
-     options with `mode_id > 0` add the exact delta
-     `mech_proj(mode_mech[mode_id] - vocab_mech[vocab_id])` (no double-counting;
-     verified by `train/tests/test_export.py`).
+     pre-folded with `mech_proj(vocab_mech)` for fast token lookups, and keep
+     `vocab_raw` + pre-projected `mode_proj` (`mech_proj(mode_mech)`) for exact
+     `mode_id > 0` option lookups (verified by `train/tests/test_export.py`).
 
 ### 7.3 `obs=6` `TableView` parity, `T_ASH` pooling, `T_SEAT` injection, and `OptAttn`
 

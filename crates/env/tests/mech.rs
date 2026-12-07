@@ -6,22 +6,30 @@ use zvtes::decision::{Choice, DecisionRequest, WindowLabel};
 use zvtes::game::Engine;
 use zvtes::ids::SeatId;
 use zvtes::state::{find_card, find_library, SABBAT_PATHS};
-use zvtes_env::mech::{vocab_mech, MECH_DIM, MECH_IS_CRYPT, MECH_IS_LIBRARY};
+use zvtes_env::mech::{
+    self, library_ability_mode_id, library_play_mode_id, mode_mech, vocab_mech, vocab_mech_v5,
+    MECH_DIM, MECH_DIM_V5, MECH_IS_CRYPT, MECH_IS_LIBRARY,
+};
 use zvtes_env::obs::{encode, vocab_keys, Version, T_MINION, V_CRYPT, V_HIDDEN, V_LIBRARY};
 
-fn lib_row(name: &str) -> &'static [f32; MECH_DIM] {
+fn lib_row(name: &str) -> &'static [f32; MECH_DIM_V5] {
+    let i = find_library(name) as usize;
+    &vocab_mech_v5()[V_LIBRARY as usize + i]
+}
+
+fn crypt_row(name: &str) -> &'static [f32; MECH_DIM_V5] {
+    let i = find_card(name) as usize;
+    &vocab_mech_v5()[V_CRYPT as usize + i]
+}
+
+fn lib_row_v6(name: &str) -> &'static [f32; MECH_DIM] {
     let i = find_library(name) as usize;
     &vocab_mech()[V_LIBRARY as usize + i]
 }
 
-fn crypt_row(name: &str) -> &'static [f32; MECH_DIM] {
-    let i = find_card(name) as usize;
-    &vocab_mech()[V_CRYPT as usize + i]
-}
-
 #[test]
 fn table_matches_vocab_and_is_finite() {
-    let table = vocab_mech();
+    let table = vocab_mech_v5();
     assert_eq!(table.len(), vocab_keys().len());
     assert!(table[0].iter().all(|&x| x == 0.0), "padding row is zero");
     assert!(
@@ -30,7 +38,34 @@ fn table_matches_vocab_and_is_finite() {
     );
     for (i, row) in table.iter().enumerate() {
         for &x in row {
-            assert!(x.is_finite() && x >= 0.0, "vocab {i}: bad feature {x}");
+            assert!(x.is_finite() && x >= 0.0, "vocab_v5 {i}: bad feature {x}");
+        }
+    }
+    let table6 = vocab_mech();
+    assert_eq!(table6.len(), vocab_keys().len());
+    assert!(
+        table6[0].iter().all(|&x| x == 0.0),
+        "v6 padding row is zero"
+    );
+    assert!(
+        table6[V_HIDDEN as usize].iter().all(|&x| x == 0.0),
+        "v6 hidden row is zero"
+    );
+    for (i, row) in table6.iter().enumerate() {
+        for &x in row {
+            assert!(x.is_finite() && x >= 0.0, "vocab_v6 {i}: bad feature {x}");
+        }
+    }
+    let modes = mode_mech();
+    assert!(
+        modes.len() > 5000,
+        "compile-time mode_mech populated: {}",
+        modes.len()
+    );
+    assert!(modes[0].iter().all(|&x| x == 0.0), "mode pad 0 is zero");
+    for (i, row) in modes.iter().enumerate() {
+        for &x in row {
+            assert!(x.is_finite() && x >= 0.0, "mode {i}: bad feature {x}");
         }
     }
 }
@@ -149,7 +184,77 @@ fn canonical_crypt_cards_expose_stats_disciplines_and_path() {
         .iter()
         .position(|&s| s == card.path.unwrap())
         .unwrap();
+    assert_eq!(vocab_mech_v5()[V_CRYPT as usize + idx][37 + p_idx], 1.0);
     assert_eq!(vocab_mech()[V_CRYPT as usize + idx][37 + p_idx], 1.0);
+}
+
+#[test]
+fn v6_uncollapsed_axes_and_strict_mode_isolation() {
+    // Bounce vs bleed reduction and continuous bleed magnitude.
+    let defl = lib_row_v6("Deflection");
+    assert_eq!(defl[mech::M_BOUNCE], 1.0);
+    assert_eq!(defl[mech::M_BLEED_REDUCE], 0.0);
+
+    let archon_cond = lib_row_v6("Conditioning");
+    assert_eq!(archon_cond[mech::M_BLEED], 1.0);
+    assert!(archon_cond[mech::M_BLEED_MAG] > 0.9, "+3 bleed -> 1.0");
+
+    // Orthogonal combat axes.
+    let magnum = lib_row_v6(".44 Magnum");
+    assert_eq!(magnum[mech::M_RANGED_STRIKE], 1.0);
+    assert_eq!(magnum[mech::M_MANEUVER], 1.0);
+
+    let grapple = lib_row_v6("Immortal Grapple");
+    assert_eq!(grapple[mech::M_NO_SCE_GRAPPLE], 1.0);
+    assert_eq!(grapple[mech::M_PRESS], 1.0);
+
+    let blur = lib_row_v6("Blur");
+    assert_eq!(blur[mech::M_ADD_STRIKE], 1.0);
+
+    let majesty = lib_row_v6("Majesty");
+    assert_eq!(majesty[mech::M_SCE_DODGE], 1.0);
+
+    let skin = lib_row_v6("Skin of Steel");
+    assert_eq!(skin[mech::M_PREVENT], 1.0);
+    assert_eq!(skin[mech::M_SCE_DODGE], 0.0);
+
+    // Politics & bloat vs burn & cancel vs removal.
+    let krc = lib_row_v6("Kine Resources Contested");
+    assert_eq!(krc[mech::M_VOTE_POOL_BURN], 1.0);
+    assert_eq!(krc[mech::M_POOL_BURN], 1.0);
+
+    let bewitch = lib_row_v6("Bewitching Oration");
+    assert_eq!(bewitch[mech::M_VOTE_PUSH], 1.0);
+
+    let villein = lib_row_v6("Villein");
+    assert_eq!(villein[mech::M_POOL_GAIN], 1.0);
+
+    let sudden = lib_row_v6("Sudden Reversal");
+    assert_eq!(sudden[mech::M_CANCEL], 1.0);
+
+    // Mode isolation on Govern the Unaligned ([dom] bleed vs [DOM] pool).
+    let gov_id = find_library("Govern the Unaligned");
+    let m0 = &mode_mech()[library_play_mode_id(gov_id, 0) as usize];
+    let m1 = &mode_mech()[library_play_mode_id(gov_id, 1) as usize];
+    assert_eq!(m0[44 + 2], 0.5, "Govern mode 0 is inferior [dom]");
+    assert_eq!(m1[44 + 2], 1.0, "Govern mode 1 is superior [DOM]");
+    assert_eq!(m0[mech::M_BLEED], 1.0, "Govern [dom] bleeds");
+    assert_eq!(m1[mech::M_BLEED], 0.0, "Govern [DOM] does not bleed");
+
+    // Mode isolation on Telepathic Misdirection ([aus] +1 int vs [AUS] bounce).
+    let tm_id = find_library("Telepathic Misdirection");
+    let tm0 = &mode_mech()[library_play_mode_id(tm_id, 0) as usize];
+    let tm1 = &mode_mech()[library_play_mode_id(tm_id, 1) as usize];
+    assert_eq!(tm0[44 + 8], 0.5, "TM mode 0 is inferior [aus]");
+    assert_eq!(tm1[44 + 8], 1.0, "TM mode 1 is superior [AUS]");
+    assert_eq!(tm0[mech::M_BOUNCE], 0.0, "TM [aus] does not bounce");
+    assert_eq!(tm1[mech::M_BOUNCE], 1.0, "TM [AUS] bounces");
+
+    // CardDef.abilities never inherit play-mode windows (Blood Doll).
+    let bd_id = find_library("Blood Doll");
+    let bd_ab = &mode_mech()[library_ability_mode_id(bd_id, 0) as usize];
+    assert!(library_ability_mode_id(bd_id, 0) > 0);
+    assert_eq!(bd_ab[74], 0.0, "ability does not inherit ActionDeclare");
 }
 
 #[test]

@@ -72,6 +72,13 @@ const _: () = assert!(PROFILE.len() == Count::Hindrances as usize + 1 && PROFILE
 pub struct Profile {
     #[cfg_attr(feature = "snapshot", serde(with = "crate::snapshot::profile_counts"))]
     pub counts: [u16; PROFILE.len()],
+    pub max_action_stealth: u8,
+    pub max_block_intercept: u8,
+    pub max_bleed_declared: u8,
+    pub bleed_declared_sum: u32,
+    pub bleed_declared_count: u16,
+    pub vote_pool_burned: u16,
+    pub draws_since_combat: u16,
 }
 
 impl Profile {
@@ -90,6 +97,42 @@ impl Profile {
                 *c = c.saturating_add(1);
             }
         }
+    }
+
+    pub fn record_action_stealth(&mut self, stealth: i32) {
+        let s = stealth.clamp(0, u8::MAX as i32) as u8;
+        self.max_action_stealth = self.max_action_stealth.max(s);
+    }
+
+    pub fn record_block_intercept(&mut self, intercept: i32) {
+        let v = intercept.clamp(0, u8::MAX as i32) as u8;
+        self.max_block_intercept = self.max_block_intercept.max(v);
+    }
+
+    pub fn record_bleed_declared(&mut self, amount: u8) {
+        self.max_bleed_declared = self.max_bleed_declared.max(amount);
+        self.bleed_declared_sum = self.bleed_declared_sum.saturating_add(u32::from(amount));
+        self.bleed_declared_count = self.bleed_declared_count.saturating_add(1);
+    }
+
+    pub fn mean_bleed_declared(&self) -> f32 {
+        if self.bleed_declared_count == 0 {
+            0.0
+        } else {
+            self.bleed_declared_sum as f32 / self.bleed_declared_count as f32
+        }
+    }
+
+    pub fn record_vote_pool_burned(&mut self, burned: u16) {
+        self.vote_pool_burned = self.vote_pool_burned.saturating_add(burned);
+    }
+
+    pub fn record_draw(&mut self) {
+        self.draws_since_combat = self.draws_since_combat.saturating_add(1);
+    }
+
+    pub fn reset_draws_since_combat(&mut self) {
+        self.draws_since_combat = 0;
     }
 }
 

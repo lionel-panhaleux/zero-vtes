@@ -50,16 +50,26 @@ pub const NETWORK: Profile = Profile {
 pub const PROFILES: [Profile; 1] = [NETWORK];
 
 impl Profile {
-    /// Its agent over `net`, sampling from `seed`.
+    /// Its agent over `net`, sampling from `seed`. Respects `net.nudges`
+    /// (`obs >= 6` / `nudges 0` checkpoints run nudge-free).
     pub fn agent(&self, net: Arc<Net>, seed: u64) -> NetAgent {
+        let nudges = if net.nudges {
+            self.nudges
+        } else {
+            Nudges::default()
+        };
         NetAgent::new(net, seed)
             .temperature(self.temperature)
-            .nudges(self.nudges)
+            .nudges(nudges)
     }
 
-    /// How a record names it: the weights' hash, its temperature and its
-    /// nudges not zero.
-    pub fn record(&self, weights: &str, seed: u64) -> BotRecord {
+    /// How a record names it for `net`: omits nudges when `!net.nudges`.
+    pub fn record(&self, net: &Net, weights: &str, seed: u64) -> BotRecord {
+        let nudges = if net.nudges {
+            self.nudges
+        } else {
+            Nudges::default()
+        };
         BotRecord {
             seat: 0,
             profile: self.name.into(),
@@ -67,8 +77,7 @@ impl Profile {
             weights: Some(weights.into()),
             temperature: Some(self.temperature),
             seed,
-            nudges: self
-                .nudges
+            nudges: nudges
                 .named()
                 .into_iter()
                 .filter(|&(_, v)| v != 0.0)
@@ -102,7 +111,7 @@ impl zvtes_host::Bots for Profiles {
         let p = PROFILES.iter().find(|p| p.name == profile)?;
         Some((
             Box::new(p.agent(served.net.clone(), seed)),
-            p.record(&served.hash, seed),
+            p.record(&served.net, &served.hash, seed),
         ))
     }
 }
@@ -113,11 +122,13 @@ mod tests {
 
     use zvtes_host::Bots;
 
-    use super::{Profiles, Served};
+    use super::{Profiles, Served, NETWORK};
 
     // No weights served: no network profile offered or made. Served: the
     // network profile offered and made, its record naming the weights,
-    // its temperature, its nudges not zero; another name none.
+    // its temperature, its nudges not zero; another name none; a nudge-free
+    // (`obs >= 6` / `nudges 0`) net records empty nudges and builds a
+    // nudge-free agent.
     #[test]
     fn a_profile_needs_weights_and_is_recorded_whole() {
         let none = Profiles(None);
@@ -142,6 +153,22 @@ mod tests {
         assert_eq!(
             named,
             ["bleed", "draw", "idle", "nightmare", "rescue", "stuck"]
+        );
+
+        let mut nf_net = crate::tests::uniform_net();
+        nf_net.version = zvtes_env::obs::Version::V6;
+        nf_net.nudges = false;
+        let nf = Arc::new(nf_net);
+        let nf_served = Profiles(Some(Arc::new(Served {
+            net: nf.clone(),
+            hash: "v6".into(),
+        })));
+        let (_, r_nf) = nf_served.make("network", 9).expect("v6 network made");
+        assert!(r_nf.nudges.is_empty(), "nudge-free net records no nudges");
+        let agent = NETWORK.agent(nf, 9);
+        assert!(
+            agent.nudges.named().iter().all(|&(_, v)| v == 0.0),
+            "nudge-free net builds a nudge-free NetAgent"
         );
     }
 }
