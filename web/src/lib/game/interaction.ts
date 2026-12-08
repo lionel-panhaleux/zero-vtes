@@ -145,6 +145,7 @@ export interface InteractionHighlights {
   blockCopies: Set<number>
   renderedCopies: Set<number>
   readyCopies: Set<number>
+  attachmentHosts: Map<number, number>
   usableSlots: Set<string>
   usableSeats: Set<number>
   candidateHandIds: Set<number>
@@ -288,6 +289,25 @@ function collectReadyMinionCopies(view: TableView | null): Set<number> {
     }
   }
   return copies
+}
+
+function collectAttachmentHosts(view: TableView | null): Map<number, number> {
+  const hosts = new Map<number, number>()
+  if (!view) return hosts
+  for (const s of view.seats) {
+    for (const m of [...s.ready, ...s.torpor, ...(s.incapacitated ?? [])]) {
+      const hostCopy = m.card.copy
+      if (hostCopy == null) continue
+      for (const att of m.cards) {
+        if (att.card.copy != null) hosts.set(att.card.copy, hostCopy)
+      }
+    }
+  }
+  return hosts
+}
+
+function isEquipFromOption(opt: OptionView): boolean {
+  return opt.kind === 'take_action' && opt.action === 'equip_from'
 }
 
 function optionMatchesStage(
@@ -650,7 +670,7 @@ export function resolveReferendumCardId(view: TableView | null): number | null {
   return view?.referendum?.card ?? null
 }
 
-function formatActionKind(kind: string): string {
+export function formatActionKind(kind: string): string {
   const labels: Record<string, string> = {
     bleed: 'Bleed',
     hunt: 'Hunt',
@@ -663,6 +683,7 @@ function formatActionKind(kind: string): string {
     burn_card: 'Burn Card',
     steal_card: 'Steal Card',
     equip: 'Equip',
+    equip_from: 'Equip from',
     become_anarch: 'Become Anarch',
     red_list_hunt: 'Hunt Red List',
     burn_imbued: 'Burn Imbued',
@@ -1792,6 +1813,7 @@ export function computeInteraction(
   const blockCopies = new Set<number>()
   const renderedCopies = collectRenderedCopies(view)
   const readyCopies = collectReadyMinionCopies(view)
+  const attachmentHosts = collectAttachmentHosts(view)
   const usableSlots = new Set<string>()
   const usableSeats = new Set<number>()
   const candidateHandIds = new Set<number>()
@@ -1808,6 +1830,7 @@ export function computeInteraction(
       blockCopies,
       renderedCopies,
       readyCopies,
+      attachmentHosts,
       usableSlots,
       usableSeats,
       candidateHandIds,
@@ -1951,6 +1974,7 @@ export function computeInteraction(
       blockCopies,
       renderedCopies,
       readyCopies,
+      attachmentHosts,
       usableSlots,
       usableSeats,
       candidateHandIds,
@@ -1982,6 +2006,7 @@ export function computeInteraction(
       blockCopies,
       renderedCopies,
       readyCopies,
+      attachmentHosts,
       usableSlots,
       usableSeats,
       candidateHandIds,
@@ -2025,6 +2050,7 @@ export function computeInteraction(
       blockCopies,
       renderedCopies,
       readyCopies,
+      attachmentHosts,
       usableSlots,
       usableSeats,
       candidateHandIds,
@@ -2109,8 +2135,10 @@ export function computeInteraction(
           (!hasView || renderedCopies.has(o.target.copy)),
       )
     : []
-  const baseMinionOptions = isMinionActionMenu
-    ? remaining.filter((o) => !directCardTargets.includes(o))
+  const menuPillOptions = isMinionActionMenu
+    ? remaining.filter(
+        (o) => !directCardTargets.includes(o) || isEquipFromOption(o),
+      )
     : []
 
   if (stage.actorCopy == null && distinctActors.size > 1) {
@@ -2120,9 +2148,9 @@ export function computeInteraction(
     for (const o of directCardTargets) {
       if (o.target?.kind === 'card') candidateCopies.add(o.target.copy)
     }
-    if (baseMinionOptions.length > 0) {
+    if (menuPillOptions.length > 0) {
       step = 'mode'
-      modePills = buildModePills(baseMinionOptions, view, stage)
+      modePills = buildModePills(menuPillOptions, view, stage)
     } else {
       step = 'target'
     }
@@ -2164,6 +2192,7 @@ export function computeInteraction(
     blockCopies,
     renderedCopies,
     readyCopies,
+    attachmentHosts,
     usableSlots,
     usableSeats,
     candidateHandIds,
@@ -2268,6 +2297,30 @@ export function clickBoardCopy(
       { ...currentStage, target: { kind: 'card', copy } },
       rendered,
     )
+  }
+  const hostCopy = highlights.attachmentHosts.get(copy)
+  if (
+    (highlights.step === 'target' || highlights.step === 'mode') &&
+    hostCopy != null &&
+    highlights.candidateCopies.has(hostCopy)
+  ) {
+    const equipFromMatches = highlights.remaining.filter(
+      (o) =>
+        isEquipFromOption(o) &&
+        o.target?.kind === 'card' &&
+        o.target.copy === hostCopy,
+    )
+    if (equipFromMatches.length > 0) {
+      return finalizeNarrow(
+        decision,
+        {
+          ...currentStage,
+          modeKey: modeSignature(equipFromMatches[0]!),
+          target: { kind: 'card', copy: hostCopy },
+        },
+        rendered,
+      )
+    }
   }
   if (highlights.step === 'minion' && highlights.candidateCopies.has(copy)) {
     return finalizeNarrow(

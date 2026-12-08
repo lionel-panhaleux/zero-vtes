@@ -19,6 +19,7 @@ import {
   describeOption,
   dropCardOnCopy,
   findLimboCards,
+  formatActionKind,
   formatAllocationSummary,
   formatCombatWindow,
   formatCompactOption,
@@ -2920,5 +2921,212 @@ describe('engine log formatting and deckbuilder link detection', () => {
     const optionalInter = computeInteraction(optionalDec, fx.view, {})
     expect(formatDecisionPrompt(optionalDec, fx.view, optionalInter, 2)).toBeNull()
     expect(getMandatoryPromptCue(optionalDec, fx.view, optionalInter, 2)).toBeNull()
+  })
+
+  it('formats equip_from labels and surfaces equip_from on staged minions for single-giver and multi-giver selection', () => {
+    const fx = buildFivePlayerChaosFixture()
+    const selfReady = fx.view.seats[2]!.ready
+    const actor = selfReady[0]!
+    const giverA = selfReady[1]!
+    const giverB = selfReady[2]!
+    const actorCopy = actor.card.copy!
+    const giverACopy = giverA.card.copy!
+    const giverBCopy = giverB.card.copy!
+    const opponentCopy = fx.view.seats[3]!.ready[0]!.card.copy!
+
+    const equipACopy = 9501
+    const equipBCopy = 9502
+    giverA.cards = [
+      { card: { copy: equipACopy, id: CARD_IDS.sniperRifle }, controller: 2, counters: 0, locked: false },
+    ]
+    giverB.cards = [
+      { card: { copy: equipBCopy, id: CARD_IDS.magnum }, controller: 2, counters: 0, locked: false },
+    ]
+
+    // Label formatting for equip_from
+    expect(formatActionKind('equip_from')).toBe('Equip from')
+    const sampleOpt = {
+      index: 3,
+      kind: 'take_action' as const,
+      action: 'equip_from' as const,
+      actor: actorCopy,
+      target: { kind: 'card' as const, copy: giverACopy },
+    }
+    expect(formatCompactOption(sampleOpt, fx.view)).toEqual({
+      label: 'Equip from',
+      tone: 'default',
+    })
+    expect(describeOption(sampleOpt, fx.view)).toBe(
+      `${actor.name} Equip from → ${giverA.name}`,
+    )
+    expect(
+      resolveActionLabel({
+        ...fx.view,
+        action: {
+          acting: actorCopy,
+          seat: 2,
+          kind: 'equip_from',
+          target: { kind: 'card', copy: giverACopy },
+          stealth: 0,
+          step: 'announced',
+        },
+      }),
+    ).toBe('Equip from')
+
+    // Single-giver equip_from: pill direct-submits; giver and attachment clicks
+    // both submit.
+    const singleDec = {
+      ...fx.decision!,
+      options: [
+        { index: 0, kind: 'pass' as const },
+        {
+          index: 1,
+          kind: 'take_action' as const,
+          action: 'bleed' as const,
+          actor: actorCopy,
+          target: { kind: 'seat' as const, seat: 3 },
+        },
+        {
+          index: 2,
+          kind: 'take_action' as const,
+          action: 'hunt' as const,
+          actor: actorCopy,
+        },
+        sampleOpt,
+      ],
+    }
+    const singleInit = computeInteraction(singleDec, fx.view, {})
+    const singleStageRes = clickBoardCopy(singleDec, actorCopy, {}, singleInit)
+    expect(singleStageRes.kind).toBe('stage')
+    if (singleStageRes.kind !== 'stage') return
+
+    const singleStaged = computeInteraction(singleDec, fx.view, singleStageRes.stage)
+    expect(singleStaged.step).toBe('mode')
+    expect(singleStaged.modePills.map((p) => p.label)).toEqual([
+      'Bleed',
+      'Hunt',
+      'Equip from',
+    ])
+    expect(singleStaged.candidateCopies.has(giverACopy)).toBe(true)
+
+    const equipPillSingle = singleStaged.modePills.find((p) => p.label === 'Equip from')!
+    expect(equipPillSingle.directOption?.index).toBe(3)
+    const pillSubmit = selectModePill(
+      singleDec,
+      equipPillSingle,
+      singleStageRes.stage,
+      singleStaged.renderedCopies,
+    )
+    expect(pillSubmit).toEqual({ kind: 'submit', option: sampleOpt })
+
+    const directGiver = clickBoardCopy(
+      singleDec,
+      giverACopy,
+      singleStageRes.stage,
+      singleStaged,
+    )
+    expect(directGiver).toEqual({ kind: 'submit', option: sampleOpt })
+
+    const attClickSingle = clickBoardCopy(
+      singleDec,
+      equipACopy,
+      singleStageRes.stage,
+      singleStaged,
+    )
+    expect(attClickSingle).toEqual({ kind: 'submit', option: sampleOpt })
+
+    // Multi-giver equip_from: pill narrows to step='target' highlighting only
+    // givers; direct giver & attachment clicks resolve.
+    const equipFromB = {
+      index: 4,
+      kind: 'take_action' as const,
+      action: 'equip_from' as const,
+      actor: actorCopy,
+      target: { kind: 'card' as const, copy: giverBCopy },
+    }
+    const burnOpp = {
+      index: 5,
+      kind: 'take_action' as const,
+      action: 'burn_card' as const,
+      actor: actorCopy,
+      target: { kind: 'card' as const, copy: opponentCopy },
+    }
+    const multiDec = {
+      ...singleDec,
+      options: [...singleDec.options, equipFromB, burnOpp],
+    }
+    const multiInit = computeInteraction(multiDec, fx.view, {})
+    const multiStageRes = clickBoardCopy(multiDec, actorCopy, {}, multiInit)
+    expect(multiStageRes.kind).toBe('stage')
+    if (multiStageRes.kind !== 'stage') return
+
+    const multiStaged = computeInteraction(multiDec, fx.view, multiStageRes.stage)
+    expect(multiStaged.step).toBe('mode')
+    expect(multiStaged.modePills.map((p) => p.label)).toEqual([
+      'Bleed',
+      'Hunt',
+      'Equip from',
+    ])
+    expect(multiStaged.candidateCopies.has(giverACopy)).toBe(true)
+    expect(multiStaged.candidateCopies.has(giverBCopy)).toBe(true)
+    expect(multiStaged.candidateCopies.has(opponentCopy)).toBe(true)
+
+    // Direct click on giver or its attached equipment in mode step submits.
+    expect(
+      clickBoardCopy(multiDec, giverBCopy, multiStageRes.stage, multiStaged),
+    ).toEqual({ kind: 'submit', option: equipFromB })
+    expect(
+      clickBoardCopy(multiDec, equipACopy, multiStageRes.stage, multiStaged),
+    ).toEqual({ kind: 'submit', option: sampleOpt })
+
+    // Clicking the Equip from pill narrows to step='target' with only givers.
+    const equipPillMulti = multiStaged.modePills.find((p) => p.label === 'Equip from')!
+    expect(equipPillMulti.directOption).toBeUndefined()
+    expect(equipPillMulti.optionCount).toBe(2)
+    const narrowed = selectModePill(
+      multiDec,
+      equipPillMulti,
+      multiStageRes.stage,
+      multiStaged.renderedCopies,
+    )
+    expect(narrowed.kind).toBe('stage')
+    if (narrowed.kind !== 'stage') return
+
+    const targetStep = computeInteraction(multiDec, fx.view, narrowed.stage)
+    expect(targetStep.step).toBe('target')
+    expect([...targetStep.candidateCopies].sort((a, b) => a - b)).toEqual(
+      [giverACopy, giverBCopy].sort((a, b) => a - b),
+    )
+    expect(targetStep.candidateCopies.has(opponentCopy)).toBe(false)
+
+    // From step='target', clicking a giver or its attached equipment submits.
+    expect(
+      clickBoardCopy(multiDec, giverBCopy, narrowed.stage, targetStep),
+    ).toEqual({ kind: 'submit', option: equipFromB })
+    expect(
+      clickBoardCopy(multiDec, equipACopy, narrowed.stage, targetStep),
+    ).toEqual({ kind: 'submit', option: sampleOpt })
+
+    // If an attachment is itself a direct card target, clicking it targets it.
+    const burnEquipA = {
+      index: 6,
+      kind: 'take_action' as const,
+      action: 'burn_card' as const,
+      actor: actorCopy,
+      target: { kind: 'card' as const, copy: equipACopy },
+    }
+    const directAttDec = {
+      ...singleDec,
+      options: [...singleDec.options, burnEquipA],
+    }
+    const directAttStaged = computeInteraction(
+      directAttDec,
+      fx.view,
+      singleStageRes.stage,
+    )
+    expect(directAttStaged.candidateCopies.has(equipACopy)).toBe(true)
+    expect(
+      clickBoardCopy(directAttDec, equipACopy, singleStageRes.stage, directAttStaged),
+    ).toEqual({ kind: 'submit', option: burnEquipA })
   })
 })
