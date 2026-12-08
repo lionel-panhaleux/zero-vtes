@@ -17,7 +17,7 @@ import {
   printedSectOf,
   stripCardMarkup,
 } from '../src/lib/cards/cardText'
-import { sortCryptDisciplines } from '../src/lib/cards/catalog'
+import { resolveEffectiveDisciplines, sortCryptDisciplines } from '../src/lib/cards/catalog'
 import { extractSvgMarkup, TIGHT_SQUARE_VIEWBOX } from '../src/lib/cards/svgCache'
 
 describe('4-layer card compositor logic', () => {
@@ -30,6 +30,41 @@ describe('4-layer card compositor logic', () => {
       { code: 'aus', superior: true },
       { code: 'dom', superior: true },
       { code: 'obf', superior: true },
+    ])
+  })
+
+  it('resolves effective MinionView.disciplines with gained/upgraded flags and contested fallback', () => {
+    // Printed: CEL, PRE, aus, dom; live adds obf and upgrades aus to superior.
+    const live = [
+      { discipline: 'aus', superior: true },
+      { discipline: 'cel', superior: true },
+      { discipline: 'dom', superior: false },
+      { discipline: 'obf', superior: false },
+      { discipline: 'pre', superior: true },
+    ]
+    expect(resolveEffectiveDisciplines(['CEL', 'PRE', 'aus', 'dom'], live, false)).toEqual([
+      { code: 'dom', superior: false, gained: false },
+      { code: 'obf', superior: false, gained: true },
+      { code: 'aus', superior: true, gained: true },
+      { code: 'cel', superior: true, gained: false },
+      { code: 'pre', superior: true, gained: false },
+    ])
+
+    // Non-crypt minion (e.g. The Great Beast) with chosen disciplines.
+    expect(
+      resolveEffectiveDisciplines(undefined, [
+        { discipline: 'pot', superior: false },
+        { discipline: 'ani', superior: false },
+      ]),
+    ).toEqual([
+      { code: 'ani', superior: false, gained: true },
+      { code: 'pot', superior: false, gained: true },
+    ])
+
+    // Contested vampire falls back to printed disciplines.
+    expect(resolveEffectiveDisciplines(['CEL', 'aus'], [], true)).toEqual([
+      { code: 'aus', superior: false, gained: false },
+      { code: 'cel', superior: true, gained: false },
     ])
   })
 

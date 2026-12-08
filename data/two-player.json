@@ -1,6 +1,6 @@
 {
  "source": "https://www.vekn.net/two-player-format/657-list-of-allowed-cards-in-2-player-vtes",
- "updated": "October 3, 2026",
+ "updated": "December 7, 2026",
  "allowed": [
   {
    "id": 100046,
@@ -795,6 +795,50 @@
    "name": "Vozhd of Juiz de Fora, The"
   },
   {
+   "id": 102366,
+   "name": "Porto de Santos"
+  },
+  {
+   "id": 102370,
+   "name": "Backroom Deal"
+  },
+  {
+   "id": 102372,
+   "name": "Cãoera"
+  },
+  {
+   "id": 102373,
+   "name": "Chave de Braço"
+  },
+  {
+   "id": 102376,
+   "name": "Deadly Secrets"
+  },
+  {
+   "id": 102378,
+   "name": "Double Spiral Corporation"
+  },
+  {
+   "id": 102379,
+   "name": "Emboldened Councilor"
+  },
+  {
+   "id": 102381,
+   "name": "Hálito Negro"
+  },
+  {
+   "id": 102383,
+   "name": "Information Exchange"
+  },
+  {
+   "id": 102385,
+   "name": "Meia Lua"
+  },
+  {
+   "id": 102388,
+   "name": "Respected Representative"
+  },
+  {
    "id": 200081,
    "name": "André the Manipulator"
   },
@@ -1245,6 +1289,98 @@
   {
    "id": 201785,
    "name": "Noluthando"
+  },
+  {
+   "id": 201787,
+   "name": "Addison Payne"
+  },
+  {
+   "id": 201788,
+   "name": "Aisling Sturbridge"
+  },
+  {
+   "id": 201791,
+   "name": "Caçador de Raposas"
+  },
+  {
+   "id": 201793,
+   "name": "Carter Vanderweyden"
+  },
+  {
+   "id": 201796,
+   "name": "Eduardo, o Oráculo Mascarado"
+  },
+  {
+   "id": 201797,
+   "name": "Elie Sansaricq"
+  },
+  {
+   "id": 201798,
+   "name": "Gianni D'Angelo"
+  },
+  {
+   "id": 201799,
+   "name": "Hellene Panhard"
+  },
+  {
+   "id": 201801,
+   "name": "Julia Sowinski"
+  },
+  {
+   "id": 201802,
+   "name": "Kaiser"
+  },
+  {
+   "id": 201803,
+   "name": "Kali"
+  },
+  {
+   "id": 201804,
+   "name": "Katherine Wiese"
+  },
+  {
+   "id": 201805,
+   "name": "Luana do Lago"
+  },
+  {
+   "id": 201807,
+   "name": "Marcela"
+  },
+  {
+   "id": 201809,
+   "name": "Mel, a Guerreira Vibrante"
+  },
+  {
+   "id": 201810,
+   "name": "O Encourado"
+  },
+  {
+   "id": 201811,
+   "name": "O Grande Arquiteto"
+  },
+  {
+   "id": 201813,
+   "name": "Qadir al-Asmai"
+  },
+  {
+   "id": 201815,
+   "name": "Samira"
+  },
+  {
+   "id": 201817,
+   "name": "Tereza Rossi"
+  },
+  {
+   "id": 201818,
+   "name": "Tharmas"
+  },
+  {
+   "id": 201819,
+   "name": "Thomas Arturo"
+  },
+  {
+   "id": 201821,
+   "name": "Tubarão"
   }
  ],
  "decks": [

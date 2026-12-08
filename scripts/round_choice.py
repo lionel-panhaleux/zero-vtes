@@ -12,9 +12,7 @@ Printed, for the owner to pick the cut:
   the bundle adding the most kept decks per new card, step after step: the
   cards (by id), kept, the cost per kept deck;
 - with `--set NAME` (repeated): each set's missing cards, and what
-  completing them does, alone and together;
-- with `--demand FILE` (coverage.py's): the asked ids among the cards
-  added.
+  completing them does, alone and together.
 
 `--cut N` prints the ids of the chosen round: the `--set` cards and the
 first N greedy steps' (computed over the pool, before the sets), one per
@@ -22,13 +20,12 @@ line, for scripts/window_matrix.py's ADDED_BATCHES.
 
 Usage: python3 scripts/round_choice.py vtes.json --twda twda.json
            [--set NAME]… [--steps 15] [--bundle 8] [--cut N]
-           [--demand FILE]
 """
 import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import coverage  # noqa: E402  (the demand reader)
+import coverage  # noqa: E402
 import gen_twda  # noqa: E402
 import krcg  # noqa: E402
 
@@ -73,7 +70,7 @@ def main():
     sets = []
     while "--set" in args:
         sets.append(opt("--set"))
-    twda_path, demand_path = opt("--twda"), opt("--demand")
+    twda_path = opt("--twda")
     steps, bundle = int(opt("--steps", 15)), int(opt("--bundle", 8))
     cut = opt("--cut")
     # One --set a set name: a second name after one flag would be dropped.
@@ -132,13 +129,6 @@ def main():
             set_ids |= ids
             print(f"{name}: {len(ids)} missing: {measure(ids)}")
         print(f"together: {len(set_ids)}: {measure(set_ids)}")
-
-    if demand_path:
-        asked = coverage.demand_counts(demand_path)
-        hit = sorted((n, i) for i, n in asked.items() if i in extra | set_ids)
-        print(f"\n## Demand: {len(hit)} asked ids among the cards above")
-        for n, i in reversed(hit):
-            print(f"{n:>5}  {i}  {krcg.full_name(by_id[i])}")
 
     if cut is not None:
         ids = set_ids | {i for step in chosen[:int(cut)] for i in step}

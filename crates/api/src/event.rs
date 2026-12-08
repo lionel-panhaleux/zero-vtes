@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use crate::ids::{
     ActionKind, CopyId, DecisionNo, MinionKind, Phase, Range, Seat, Sect, Trait, Window, Zone,
 };
-use crate::option::{OptionView, SlotRef};
+use crate::option::{DisciplineLevel, OptionView, SlotRef};
 use crate::view::{ActionView, Card, CombatView, Marker, ReferendumView, Strike, Target, Title};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -252,6 +252,12 @@ pub enum EventKind {
     Traits {
         minion: CopyId,
         traits: Vec<Trait>,
+    },
+    /// A minion's live effective Disciplines and virtues now (the view's
+    /// `disciplines`), told when they changed since the last view.
+    Disciplines {
+        minion: CopyId,
+        disciplines: Vec<DisciplineLevel>,
     },
     /// A Methuselah's victory points now, in halves (the view's
     /// `vp_halves`), told when they changed since the last view: an oust's

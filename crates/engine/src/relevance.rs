@@ -25,8 +25,6 @@ pub enum OptionRelevance {
 pub enum NoiseReason {
     /// Legal no-op ability (`Engine::gains_nothing`; rules-qa 17.4).
     NoOp,
-    /// Block attempt that cannot reach stealth (`Engine::block_can_reach`; rules-qa 73.8).
-    FutileBlock,
     /// Wake or reaction unlock outside its relevant moment (rules-qa 96.4).
     OutOfMomentWake,
     /// `Window::AnyImpulse` option outside its natural moment; kept when another pauses.
@@ -194,23 +192,10 @@ impl Engine {
             return OptionRelevance::Relevant;
         };
         let st = &self.state;
-        // Keep 0-pool torpor burn legal in engine (`ANK 20250121`;
+        // Probe mandatory phase triggers for zero effect (`ANK 20250121`;
         // `spec §1.1.2`; rules-qa 17.4).
-        if req.window == WindowLabel::DiscardPhase {
-            if let Choice::ResolveRider { card } = *c {
-                let zero_torpor = !st.minions_of(req.seat).any(|m| {
-                    let v = &st.minions[m.index()];
-                    v.is_vampire() && v.in_torpor
-                });
-                if zero_torpor
-                    && st
-                        .layers
-                        .iter()
-                        .any(|l| l.source == CardId(card) && l.modifier == Modifier::TorporPoolBurn)
-                {
-                    return OptionRelevance::AutoResolve(AutoResolveReason::ZeroEffectTrigger);
-                }
-            }
+        if self.is_zero_effect_trigger(req, index) {
+            return OptionRelevance::AutoResolve(AutoResolveReason::ZeroEffectTrigger);
         }
         if self.gains_nothing(req.seat, c) {
             return OptionRelevance::Noise(NoiseReason::NoOp);
@@ -228,10 +213,7 @@ impl Engine {
                 }
             }
         }
-        if let Choice::DeclareBlock { minion } = *c {
-            if !self.block_can_reach(req.seat, minion) {
-                return OptionRelevance::Noise(NoiseReason::FutileBlock);
-            }
+        if matches!(*c, Choice::DeclareBlock { .. }) {
             return OptionRelevance::Relevant;
         }
         let Some((mode, is_play, ability_source)) = mode_info else {
@@ -248,7 +230,7 @@ impl Engine {
             ) {
                 self.wake_plays_after(req, index, mode)
             } else {
-                self.wake_in_action(req, index, mode)
+                (is_play && self.wake_moment(req)) || self.wake_in_action(req, index, mode)
             };
             return if keep {
                 OptionRelevance::Relevant
@@ -258,7 +240,7 @@ impl Engine {
         }
         if mode.windows.contains(&Window::ReactionUnlock) {
             let keep = if req.window == WindowLabel::ActionBlocksDeclined {
-                self.wake_in_action(req, index, mode)
+                (is_play && self.wake_moment(req)) || self.wake_in_action(req, index, mode)
             } else {
                 self.wake_moment(req)
             };
@@ -466,7 +448,7 @@ impl Engine {
     }
 
     /// True when a wake or reaction unlock in `ActionBlock` or
-    /// `ActionBlocksDeclined` enables a reachable block or newly relevant
+    /// `ActionBlocksDeclined` enables a block or newly relevant
     /// non-wake option for the waking seat.
     fn wake_in_action(&self, req: &DecisionRequest, index: usize, mode: &ModeDef) -> bool {
         if !self.wake_action_eligible(req, true) {
@@ -585,6 +567,64 @@ impl Engine {
                 && self.is_new_option(req, &probe, &next, ni)
                 && Self::is_non_wake_relevant(&probe, &next, ni)
         })
+    }
+
+    fn is_zero_effect_trigger(&self, req: &DecisionRequest, index: usize) -> bool {
+        if !matches!(
+            req.window,
+            WindowLabel::UnlockAbilities
+                | WindowLabel::DiscardPhase
+                | WindowLabel::MasterPhase
+                | WindowLabel::MinionPhase
+                | WindowLabel::InfluenceTransfers
+        ) {
+            return false;
+        }
+        let choice = req.options[index];
+        if !matches!(
+            choice,
+            Choice::ResolveRider { .. } | Choice::ResolvePrinted { .. }
+        ) {
+            return false;
+        }
+        let mut probe = self.clone();
+        // Redact hidden piles preserving lengths so draws/mills still mutate
+        // state while hidden identities never leak.
+        for seat in &mut probe.state.seats {
+            seat.library.redact();
+            seat.crypt.redact();
+        }
+        let mut before = probe.state.clone();
+        match (req.window, choice) {
+            (WindowLabel::DiscardPhase, Choice::ResolveRider { card }) => {
+                before.seats[req.seat.index()]
+                    .discard_resolved
+                    .push(CardId(card));
+            }
+            (WindowLabel::MasterPhase, Choice::ResolveRider { card }) => {
+                before.seats[req.seat.index()]
+                    .master_resolved
+                    .push(CardId(card));
+            }
+            (WindowLabel::MasterPhase, Choice::ResolvePrinted { minion }) => {
+                before.seats[req.seat.index()]
+                    .master_resolved_minions
+                    .0
+                    .push(minion);
+            }
+            _ => {}
+        }
+        probe.notes = Some(Vec::new());
+        probe.noted = Some(Box::new(probe.table()));
+        let flow_before = std::mem::discriminant(&probe.flow);
+        probe.choose(index);
+        probe.settle_interrupts();
+        probe.interrupts.is_empty()
+            && probe.ousting.is_none()
+            && probe.burn_order.is_none()
+            && std::mem::discriminant(&probe.flow) == flow_before
+            && probe.notes.as_ref().is_none_or(Vec::is_empty)
+            && probe.state == before
     }
 
     fn as_played_depth(&self) -> usize {
@@ -766,11 +806,31 @@ impl Engine {
         mode: &ModeDef,
     ) -> Option<NoiseReason> {
         let a = self.action()?;
-        let reduces = mode
-            .effects
-            .iter()
-            .any(|f| matches!(f, Effect::ReduceStealth(_) | Effect::ReduceStealthToZero));
+        let reduces = mode.effects.iter().any(|f| {
+            matches!(
+                f,
+                Effect::ReduceStealth(_)
+                    | Effect::ReduceStealthToZero
+                    | Effect::ActionStealthMinus(_)
+            )
+        });
         if !reduces {
+            return None;
+        }
+        let has_side_effect = mode.effects.iter().any(|f| {
+            !matches!(
+                f,
+                Effect::ReduceStealth(_)
+                    | Effect::ReduceStealthToZero
+                    | Effect::ActionStealthMinus(_)
+                    | Effect::IfBlocks(_)
+                    | Effect::LockSelf
+                    | Effect::LockActor
+                    | Effect::LockHost
+                    | Effect::BurnSelf
+            )
+        });
+        if has_side_effect {
             return None;
         }
         let has_block_rider = mode
@@ -779,6 +839,7 @@ impl Engine {
             .any(|f| matches!(f, Effect::IfBlocks(_)));
         let st = &self.state;
         let needed = match a.state {
+            ActionState::AsAnnounced => true,
             ActionState::Open => self.block_moment(req.seat),
             ActionState::Attempt(x) => has_block_rider || a.intercept_of(st, x) < a.stealth(st),
             _ => false,

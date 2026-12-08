@@ -297,6 +297,7 @@ impl Table {
                             cards,
                             markers: vec![],
                             traits: vec![],
+                            disciplines: vec![],
                             stored: vec![],
                         }
                     }
@@ -571,6 +572,7 @@ impl Table {
                     m.sect = None;
                     m.capacity = None;
                     m.traits.clear();
+                    m.disciplines.clear();
                     m.card.numbered = card.numbered;
                 } else if let Some(x) = self.in_play_mut(*c) {
                     // With its minion, unmarked: its own contest over.
@@ -667,6 +669,14 @@ impl Table {
             EventKind::Traits { minion, traits } => {
                 if let Some(m) = self.minion_mut(*minion) {
                     m.traits = traits.clone();
+                }
+            }
+            EventKind::Disciplines {
+                minion,
+                disciplines,
+            } => {
+                if let Some(m) = self.minion_mut(*minion) {
+                    m.disciplines = disciplines.clone();
                 }
             }
             EventKind::VictoryPoints { seat, vp_halves } => {

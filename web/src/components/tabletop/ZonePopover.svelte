@@ -47,11 +47,15 @@
   })
   let inter = $derived(controller.interaction)
 
-  function rimForCopy(copy: number | null | undefined): 'none' | 'usable' | 'staged' | 'candidate' {
+  function rimForCopy(
+    copy: number | null | undefined,
+  ): 'none' | 'low-impact' | 'usable' | 'staged' | 'candidate' {
     if (popover.zone !== 'attachments' || copy == null) return 'none'
     if (inter.stagedCopy === copy) return 'staged'
     if (inter.candidateCopies.has(copy)) return 'candidate'
-    if (inter.step === 'none' && inter.usableCopies.has(copy)) return 'usable'
+    if (inter.step === 'none' && inter.usableCopies.has(copy)) {
+      return inter.lowImpactCopies.has(copy) ? 'low-impact' : 'usable'
+    }
     return 'none'
   }
 </script>

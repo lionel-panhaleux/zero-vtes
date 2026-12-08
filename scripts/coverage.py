@@ -1,23 +1,18 @@
 #!/usr/bin/env python3
 """Card coverage: the engine pool (the generated `crypt.rs` and `library.rs`
-tables) against the full KRCG card list, by type and by set; the TWDA decks
-of gen_twda.py's window, those fully in the pool and those kept (`twda.rs`,
-gen_twda.py's rules); and the card ids players asked for, most asked first,
-when a demand file is given.
+tables) against the full KRCG card list, by type and by set; and the TWDA
+decks of gen_twda.py's window, those fully in the pool and those kept
+(`twda.rs`, gen_twda.py's rules).
 `add-cards` §1 runs it before adding a newly released set.
 
 Banned cards are out of scope (owner, 2026-10-14): counted apart, never as
-missing. A demand file is the server's count of the ids its refusals named
-(`/admin/unsupported`, behind the admin token): a JSON list of
-{"id": <KRCG id>, "count": n}, most asked first.
+missing.
 
-Usage: python3 scripts/coverage.py [vtes.json] [--twda twda.json]
-                                   [--demand demand.json] [--sets]
+Usage: python3 scripts/coverage.py [vtes.json] [--twda twda.json] [--sets]
 Downloads https://static.krcg.org/data/vtes.json (and twda.json) when no
 path is given (KRCG's v5 schema, read through scripts/krcg.py); `--sets`
 prints every set, the summary only its totals.
 """
-import json
 import os
 import sys
 
@@ -37,11 +32,6 @@ def ratio(done, total):
     return f"{done:,} of {total:,} ({100 * done / total:.1f}%)" if total else "0 of 0"
 
 
-def demand_counts(path):
-    """The server's `/admin/unsupported`: [{"id": <KRCG id>, "count": n}, …]."""
-    return {int(d["id"]): int(d["count"]) for d in json.load(open(path))}
-
-
 def main():
     args = sys.argv[1:]
 
@@ -53,7 +43,7 @@ def main():
             return value
         return None
 
-    twda_path, demand_path = opt("--twda"), opt("--demand")
+    twda_path = opt("--twda")
     all_sets = "--sets" in args
     if all_sets:
         args.remove("--sets")
@@ -62,7 +52,6 @@ def main():
 
     pool = set(gen_twda.table_ids(os.path.join(SRC, "crypt.rs"), "CRYPT"))
     pool |= set(gen_twda.table_ids(os.path.join(SRC, "library.rs"), "LIBRARY"))
-    by_id = {c["id"]: c for c in cards}
     banned = {c["id"] for c in cards if c.get("banned")}
 
     print("# Coverage")
@@ -100,18 +89,6 @@ def main():
     print("\n## TWDA")
     print(f"{len(twda)} decks, {len(window)} from {start}: {ratio(len(decks), len(window))} "
           f"in the pool; kept {len(keep)}")
-
-    print("\n## Demand")
-    if not demand_path:
-        print("none given (--demand: the server's /admin/unsupported counts)")
-        return
-    asked = demand_counts(demand_path)
-    missing = sorted(((n, i) for i, n in asked.items() if i not in pool), reverse=True)
-    print(f"{len(asked)} ids asked, {len(missing)} not in the pool:")
-    for n, i in missing:
-        card = by_id.get(i)
-        name = krcg.full_name(card) if card else "unknown id"
-        print(f"{n:>5}  {i}  {name}{' (banned)' if i in banned else ''}")
 
 
 if __name__ == "__main__":

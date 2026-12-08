@@ -42,19 +42,21 @@ the protocol's. What the host (`crates/host/src/session.rs`) adds to them:
   override, `Session::advance` and `Session::shown` delegate all noise and
   zero-effect classification to `Engine::smart_filter`
   (`crates/engine/src/relevance.rs`, `docs/engine.md` §6.24): hiding
-  out-of-moment wakes/unlocks, futile block attempts, legal no-ops, pure block
-  denials and unmatched-attempt options, early bleed reductions, early
-  combat-untimed aggravation/anti-aggravated effects, and out-of-moment
-  `AnyImpulse` options while keeping legitimate cycling opportunities once in
-  their natural window, and auto-resolving 0-torpor `Dragonbound`
-  (`Modifier::TorporPoolBurn`) or a decision left with `Pass` alone. Once a
-  human seat in `smart` mode (without a window `stop`) explicitly passes a
-  `Relevant` wake/unlock prompt (`Engine::is_wake_option`) in `ActionBlock` or
-  `ActionBlocksDeclined`, `Session` suppresses repeat wake/unlock prompts in
-  that window for the rest of the same action unless stealth drops
-  (`ActionBlock`), bleed increases (`ActionBlocksDeclined`), the bleed target
-  redirects, or the action continues after a block, restoring that state on
-  undo.
+  out-of-moment wakes/unlocks, legal no-ops, pure block denials and
+  unmatched-attempt options, early bleed reductions, early combat-untimed
+  aggravation/anti-aggravated effects, and out-of-moment `AnyImpulse` options
+  while always prompting `DeclareBlock` declines and keeping legitimate wake
+  and cycling opportunities in their natural window, and auto-resolving
+  zero-effect mandatory phase triggers (detected generically via clone-probe,
+  such as 0-torpor `Dragonbound`, `Nightmares upon Nightmares` with no affected
+  minion, or `Recalled to the Founder` with fewer than 3 same-clan vampires) or
+  a decision left with `Pass` alone. Once a human seat in `smart` mode (without
+  a window `stop`) explicitly passes a `Relevant` wake/unlock prompt
+  (`Engine::is_wake_option`) in `ActionBlock` or `ActionBlocksDeclined`,
+  `Session` suppresses repeat wake/unlock prompts in that window for the rest
+  of the same action unless stealth drops (`ActionBlock`), bleed increases
+  (`ActionBlocksDeclined`), the bleed target redirects, or the action continues
+  after a block, restoring that state on undo.
   A hidden option keeps its engine index; the record keeps the options shown.
 - **All votes one way** casts the seat's vampires' votes and its
   political card's vote as each turn of the polling comes; the Edge, a
@@ -129,14 +131,13 @@ is sc.md "The integration's shape".
   WebSocket (its seed the server's, not the one it asks), has a deck
   with a card outside the pool refused and one checked by its cards'
   names (`/cards`, `/decks/check`) (with `ZVTES_ADMIN_TOKEN`, its
-  feedback read back from `/admin/feedback`, the refused card counted at
-  `/admin/unsupported`, one spec dealt twice differently and the
-  operator's seed kept), `node crates/server/tests/load.mjs <url> <n>` n
-  at once, `node crates/server/tests/rejoin.mjs <url>` a seat joining
-  again (after its last `seq`, after an older one, afresh, on a second
-  socket taking the seat from the first). `uv run --script
-  scripts/minimal_client.py <url>` plays protocol §2's Python client
-  against it.
+  feedback read back from `/admin/feedback`, one spec dealt twice
+  differently and the operator's seed kept), `node
+  crates/server/tests/load.mjs <url> <n>` n at once, `node
+  crates/server/tests/rejoin.mjs <url>` a seat joining again (after its
+  last `seq`, after an older one, afresh, on a second socket taking the
+  seat from the first). `uv run --script scripts/minimal_client.py
+  <url>` plays protocol §2's Python client against it.
 
 ## Running the fork
 

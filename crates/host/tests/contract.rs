@@ -1227,3 +1227,200 @@ fn seat_presence_connect_disconnect_reconnect_without_hidden_leaks() {
     assert!(g.disconnect(0).is_empty());
     assert!(g.disconnect(1).is_empty());
 }
+
+#[test]
+fn streaming_delivers_human_and_bot_steps_incrementally_matching_handle_all() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::Arc;
+    use zvtes::agent::{Agent, RandomLegal};
+    use zvtes_api::event::EventKind;
+    use zvtes_api::record::BotRecord;
+    use zvtes_host::{Bots, Recipient};
+
+    #[derive(Clone)]
+    struct CountingAgent {
+        inner: RandomLegal,
+        picks: Arc<AtomicUsize>,
+    }
+
+    impl Agent for CountingAgent {
+        fn decide(
+            &mut self,
+            engine: &zvtes::game::Engine,
+            req: &zvtes::decision::DecisionRequest,
+        ) -> usize {
+            self.picks.fetch_add(1, Ordering::SeqCst);
+            self.inner.decide(engine, req)
+        }
+
+        fn fork(&self) -> Box<dyn Agent> {
+            Box::new(self.clone())
+        }
+    }
+
+    struct CountingBots(Arc<AtomicUsize>);
+
+    impl Bots for CountingBots {
+        fn profiles(&self) -> Vec<String> {
+            vec!["counting".into()]
+        }
+
+        fn make(&self, profile: &str, seed: u64) -> Option<(Box<dyn Agent>, BotRecord)> {
+            (profile == "counting").then(|| {
+                (
+                    Box::new(CountingAgent {
+                        inner: RandomLegal::new(seed),
+                        picks: self.0.clone(),
+                    }) as Box<dyn Agent>,
+                    BotRecord {
+                        seat: 0,
+                        profile: "counting".into(),
+                        kind: "counting".into(),
+                        weights: None,
+                        temperature: None,
+                        seed,
+                        nudges: Default::default(),
+                    },
+                )
+            })
+        }
+    }
+
+    let (_, deck) = zvtes_host::catalog().remove(0);
+    let spec = GameSpec {
+        seed: Some(zvtes_api::format_seed(7)),
+        time_limit: None,
+        spectator_delay: None,
+        client: None,
+        seats: (0..4)
+            .map(|i| SeatSpec {
+                name: format!("p{i}"),
+                deck: deck.clone(),
+                player: if i == 0 {
+                    Player::Human {
+                        settings: Settings::default(),
+                    }
+                } else {
+                    Player::Bot {
+                        profile: "counting".into(),
+                    }
+                },
+            })
+            .collect(),
+    };
+
+    let stream_picks = Arc::new(AtomicUsize::new(0));
+    let batch_picks = Arc::new(AtomicUsize::new(0));
+    let mut g_stream = Game::new(
+        "stream".into(),
+        spec.clone(),
+        &CountingBots(stream_picks.clone()),
+        Box::new(Ticks(Default::default())),
+    )
+    .unwrap();
+    let mut g_batch = Game::new(
+        "stream".into(),
+        spec,
+        &CountingBots(batch_picks),
+        Box::new(Ticks(Default::default())),
+    )
+    .unwrap();
+
+    let merge = |chunks: &[(usize, zvtes_host::Delivery)]| -> zvtes_host::Delivery {
+        let mut all = zvtes_host::Delivery::new();
+        for (_, d) in chunks {
+            for (&r, outs) in d {
+                all.entry(r).or_default().extend(outs.iter().cloned());
+            }
+        }
+        all
+    };
+
+    let join = cmd(Command::Join {
+        token: None,
+        after: None,
+    });
+    let mut join_chunks = Vec::new();
+    g_stream.handle_streaming(0, join.clone(), |d| {
+        join_chunks.push((stream_picks.load(Ordering::SeqCst), d));
+    });
+    let batch_join = g_batch.handle_all(0, join);
+    assert_eq!(merge(&join_chunks), batch_join);
+    assert!(
+        matches!(
+            join_chunks[0].1[&Recipient::Seat(0)][0].message,
+            Message::Joined(_)
+        ),
+        "first streamed chunk must be Joined"
+    );
+    assert_eq!(join_chunks[0].0, 0, "Joined must flush before any bot runs");
+
+    let mut pending = batch_join[&Recipient::Seat(0)]
+        .iter()
+        .rev()
+        .find_map(|o| match &o.message {
+            Message::Decision(d) => Some(d.clone()),
+            _ => None,
+        });
+    let mut saw_burst = false;
+    for _ in 0..40 {
+        let Some(d) = pending.take() else { break };
+        let opt = d
+            .options
+            .iter()
+            .find(|o| o.key.kind == OptionKind::Pass)
+            .unwrap_or(&d.options[0]);
+        let ans = cmd(Command::Answer {
+            decision: d.decision,
+            option: opt.index,
+            card: None,
+        });
+        let before = stream_picks.load(Ordering::SeqCst);
+        let mut chunks = Vec::new();
+        g_stream.handle_streaming(0, ans.clone(), |del| {
+            chunks.push((stream_picks.load(Ordering::SeqCst), del));
+        });
+        let after = stream_picks.load(Ordering::SeqCst);
+        let batch_del = g_batch.handle_all(0, ans);
+        let merged = merge(&chunks);
+        assert_eq!(merged, batch_del, "streamed output must match handle_all");
+
+        if after - before >= 2 {
+            // First chunk is the human's own step, flushed before any bot pick.
+            assert_eq!(
+                chunks[0].0, before,
+                "human Events must flush before bots run"
+            );
+            let human_outs = &chunks[0].1[&Recipient::Seat(0)];
+            assert!(human_outs.iter().any(|o| matches!(
+                &o.message,
+                Message::Events { events, .. }
+                    if events.iter().any(|e| matches!(e.kind, EventKind::Decided { seat: 0, .. }))
+            )));
+            // Subsequent bot chunks flush incrementally before the burst ends.
+            let bot_pick_counts: Vec<usize> = chunks[1..]
+                .iter()
+                .filter(|(_, del)| {
+                    del.get(&Recipient::Seat(0)).is_some_and(|outs| {
+                        outs.iter()
+                            .any(|o| matches!(o.message, Message::Events { .. }))
+                    })
+                })
+                .map(|(n, _)| *n)
+                .collect();
+            assert!(
+                bot_pick_counts.iter().any(|&n| n > before && n < after),
+                "bot steps must flush incrementally before burst finishes: before={before}, after={after}, counts={bot_pick_counts:?}"
+            );
+            saw_burst = true;
+            break;
+        }
+        pending = batch_del.get(&Recipient::Seat(0)).and_then(|outs| {
+            outs.iter().rev().find_map(|o| match &o.message {
+                Message::Decision(d) => Some(d.clone()),
+                _ => None,
+            })
+        });
+    }
+    assert!(saw_burst, "expected a multi-bot burst during seat 0's turn");
+}

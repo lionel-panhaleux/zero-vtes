@@ -753,6 +753,11 @@ impl Build<'_> {
             markers,
             // Out of play in a contest: none, as no title nor capacity.
             traits: if m.contested { vec![] } else { traits(st, id) },
+            disciplines: if m.contested {
+                vec![]
+            } else {
+                disciplines(st, id)
+            },
             // An ally's or a created minion's cards stored on its card in
             // play, as on the minion.
             stored: self
@@ -785,6 +790,25 @@ fn traits(st: &zvtes::state::GameState, m: MinionId) -> Vec<Trait> {
     .filter_map(|(has, t)| has.then_some(t))
     .chain(path(st.minions[m.index()].path()))
     .collect()
+}
+
+const VIRTUE_KEYS: [&str; 7] = ["def", "inn", "jud", "mar", "red", "ven", "viz"];
+
+/// A minion's live effective Disciplines and virtues, read live.
+fn disciplines(st: &zvtes::state::GameState, m: MinionId) -> Vec<DisciplineLevel> {
+    let mut out: Vec<DisciplineLevel> = zvtes::cards::DISCIPLINE_KEYS
+        .into_iter()
+        .chain(VIRTUE_KEYS)
+        .filter_map(|d| {
+            let level = st.discipline_level(m, d);
+            (level > 0).then(|| DisciplineLevel {
+                discipline: d.to_string(),
+                superior: level >= 2,
+            })
+        })
+        .collect();
+    out.sort_by(|a, b| a.discipline.cmp(&b.discipline));
+    out
 }
 
 /// The trait of a Sabbat path, by its name (`SABBAT_PATHS`).
@@ -1637,6 +1661,54 @@ mod tests {
             .find(|m| m.name == "Nakhthorheb")
             .expect("Nakhthorheb in play");
         assert_eq!(nak_view.sect, Some(Sect::Anarch));
+    }
+
+    #[test]
+    fn minion_view_reports_live_effective_disciplines() {
+        use zvtes::state::find_card;
+        use zvtes_api::option::DisciplineLevel;
+
+        let mut e = Engine::bare(2);
+        let anson = e.add_minion(SeatId(0), find_card("Anson"), 8, false);
+        // Anson prints CEL, PRE, aus, dom; grant +1 aus (superior) and +1 obf.
+        e.state.minions[anson.index()]
+            .gained_levels
+            .extend(["aus", "obf"]);
+        let contested = e.add_minion(SeatId(1), find_card("Anson"), 8, false);
+        e.state.minions[contested.index()].contested = true;
+
+        let names = vec!["a".to_string(), "b".to_string()];
+        let decks = Decks::dealt(&e);
+        let view = Viewer::new(Some(SeatId(0))).view(&e, &decks, &names);
+        assert_eq!(
+            view.seats[0].ready[0].disciplines,
+            vec![
+                DisciplineLevel {
+                    discipline: "aus".into(),
+                    superior: true,
+                },
+                DisciplineLevel {
+                    discipline: "cel".into(),
+                    superior: true,
+                },
+                DisciplineLevel {
+                    discipline: "dom".into(),
+                    superior: false,
+                },
+                DisciplineLevel {
+                    discipline: "obf".into(),
+                    superior: false,
+                },
+                DisciplineLevel {
+                    discipline: "pre".into(),
+                    superior: true,
+                },
+            ]
+        );
+        assert!(
+            view.seats[1].ready[0].disciplines.is_empty(),
+            "contested minion omits disciplines"
+        );
     }
 
     #[test]

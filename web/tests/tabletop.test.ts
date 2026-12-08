@@ -5,23 +5,32 @@ import {
   CARD_IDS,
 } from '../src/lib/fixtures/stress'
 import {
+  allocationMinNonzeroHint,
+  canIncrementAllocation,
   clickBoardCopy,
   clickHandCard,
   clickUncontrolledSlot,
   computeInteraction,
+  describeOption,
   dropCardOnCopy,
   formatAllocationSummary,
   formatCombatWindow,
   formatCompactOption,
   formatDecisionPrompt,
+  formatPassOption,
   formatReferendumTerms,
   getBoardCardChoices,
   getCardRim,
   getCombatDirectChoices,
+  getHandCardRim,
   getInfluenceSlotActions,
   getMandatoryPromptCue,
   getResolvingCard,
+  isAllocationValid,
+  isCombatPressChoice,
+  maxAllocationForRecipient,
   modeSignature,
+  optionDisciplineIcons,
   resolveActionLabel,
   resolveActionTarget,
   resolveReferendumCardId,
@@ -153,21 +162,86 @@ describe('natural-move option narrowing', () => {
     }
   })
 
-  it('keeps hand plays card-first, formats compact Vessel pills, and keeps mode signatures distinct', () => {
+  it('supports minion-first hand-card play alongside card-first play, formats compact Vessel pills, and keeps mode signatures distinct', () => {
     const fx = buildFivePlayerChaosFixture()
     const dec = fx.decision!
     const fanchonCopy = fx.view.seats[2]!.ready[0]!.card.copy!
+    const nergalCopy = fx.view.seats[2]!.ready[2]!.card.copy!
     const initial = computeInteraction(dec, fx.view, {})
 
-    // Clicking Fanchon stages board actions only, never hand plays.
+    // Clicking Fanchon stages board actions and highlights playable hand cards.
     const staged = clickBoardCopy(dec, fanchonCopy, {}, initial)
     expect(staged.kind).toBe('stage')
     if (staged.kind !== 'stage') return
     const afterMinion = computeInteraction(dec, fx.view, staged.stage)
     expect(afterMinion.step).toBe('mode')
     expect(afterMinion.modePills.map((p) => p.label)).toEqual(['Bleed', 'Hunt'])
+    expect(afterMinion.candidateHandIds.has(CARD_IDS.govern)).toBe(true)
+    expect(afterMinion.candidateHandIds.has(CARD_IDS.dreams)).toBe(false)
+    expect(formatDecisionPrompt(dec, fx.view, afterMinion, 2)).toBe(
+      'Choose action or glowing hand card',
+    )
 
-    // Freak Drive window: hand card glows, clicking minion is a no-op.
+    // Clicking a playable hand card narrows directly to that minion's modes.
+    const handNext = clickHandCard(dec, { id: CARD_IDS.govern }, 0, staged.stage)
+    expect(handNext.kind).toBe('stage')
+    if (handNext.kind !== 'stage') return
+    const afterHand = computeInteraction(dec, fx.view, handNext.stage)
+    expect(afterHand.step).toBe('mode')
+    expect(afterHand.stagedCopy).toBe(fanchonCopy)
+    expect(afterHand.stagedHandId).toBe(CARD_IDS.govern)
+    expect(afterHand.modePills).toHaveLength(2)
+
+    // Single-mode minion-first hand play auto-submits on the hand card click.
+    const nergalStaged = clickBoardCopy(dec, nergalCopy, {}, initial)
+    expect(nergalStaged.kind).toBe('stage')
+    if (nergalStaged.kind !== 'stage') return
+    const nergalPlay = clickHandCard(dec, { id: CARD_IDS.govern }, 0, nergalStaged.stage)
+    expect(nergalPlay.kind).toBe('submit')
+    if (nergalPlay.kind === 'submit') {
+      expect(nergalPlay.option.index).toBe(3)
+    }
+
+    // Unplayable hand card falls back cleanly to card-first play.
+    const dreamsDec = {
+      ...dec,
+      options: [
+        ...dec.options,
+        { index: 99, kind: 'play' as const, card: { id: CARD_IDS.dreams } },
+      ],
+    }
+    const dreamsFallback = clickHandCard(dreamsDec, { id: CARD_IDS.dreams }, 1, staged.stage)
+    expect(dreamsFallback.kind).toBe('submit')
+    if (dreamsFallback.kind === 'submit') {
+      expect(dreamsFallback.option.index).toBe(99)
+    }
+
+    // One board action + playable hand card stages instead of auto-submitting.
+    const singleBoardDec = {
+      ...dec,
+      options: [
+        { index: 0, kind: 'pass' as const },
+        { index: 1, kind: 'take_action' as const, action: 'bleed' as const, actor: fanchonCopy },
+        {
+          index: 2,
+          kind: 'play' as const,
+          card: { id: CARD_IDS.govern },
+          actor: fanchonCopy,
+          mode: { index: 0, line: 0, disciplines: [{ discipline: 'dom', superior: false }] },
+        },
+      ],
+    }
+    const sbInit = computeInteraction(singleBoardDec, fx.view, {})
+    const sbClick = clickBoardCopy(singleBoardDec, fanchonCopy, {}, sbInit)
+    expect(sbClick.kind).toBe('stage')
+    if (sbClick.kind === 'stage') {
+      const sbAfter = computeInteraction(singleBoardDec, fx.view, sbClick.stage)
+      expect(sbAfter.step).toBe('mode')
+      expect(sbAfter.modePills.map((p) => p.label)).toEqual(['Bleed'])
+      expect(sbAfter.candidateHandIds.has(CARD_IDS.govern)).toBe(true)
+    }
+
+    // Freak Drive: ready minion can stage to highlight playable hand cards.
     const freakDec = {
       ...dec,
       window: 'action_after_resolution' as const,
@@ -184,8 +258,29 @@ describe('natural-move option narrowing', () => {
     }
     const freakInter = computeInteraction(freakDec, fx.view, {})
     expect(freakInter.usableHandIds.has(CARD_IDS.freakDrive)).toBe(true)
-    expect(freakInter.usableCopies.has(fanchonCopy)).toBe(false)
-    expect(clickBoardCopy(freakDec, fanchonCopy, {}, freakInter).kind).toBe('noop')
+    expect(freakInter.usableCopies.has(fanchonCopy)).toBe(true)
+    const freakCardFirst = clickHandCard(freakDec, { id: CARD_IDS.freakDrive }, 0, {})
+    expect(freakCardFirst.kind).toBe('submit')
+    const freakMinionFirst = clickBoardCopy(freakDec, fanchonCopy, {}, freakInter)
+    expect(freakMinionFirst.kind).toBe('stage')
+    if (freakMinionFirst.kind === 'stage') {
+      const freakAfter = computeInteraction(freakDec, fx.view, freakMinionFirst.stage)
+      expect(freakAfter.step).toBe('hand')
+      expect(freakAfter.candidateHandIds.has(CARD_IDS.freakDrive)).toBe(true)
+      expect(formatDecisionPrompt(freakDec, fx.view, freakAfter, 2)).toBe(
+        'Pick glowing hand card',
+      )
+      const freakSubmit = clickHandCard(
+        freakDec,
+        { id: CARD_IDS.freakDrive },
+        0,
+        freakMinionFirst.stage,
+      )
+      expect(freakSubmit.kind).toBe('submit')
+      if (freakSubmit.kind === 'submit') {
+        expect(freakSubmit.option.index).toBe(1)
+      }
+    }
 
     // Compact blood <-> pool labels derive from structured effects.
     expect(
@@ -791,7 +886,7 @@ describe('engine log formatting and deckbuilder link detection', () => {
       formatCompactOption({ index: 2, kind: 'set_x', amount: 2 }, fx.view).label,
     ).toBe('X = 2')
 
-    const singleAttDec = {
+    const singleAttOnlyDec = {
       ...fx.decision!,
       window: 'action_block' as const,
       options: [
@@ -803,6 +898,17 @@ describe('engine log formatting and deckbuilder link detection', () => {
           minion: hostCopy,
           text: 'Use Feral Hound: +1 intercept',
         },
+      ],
+    }
+    const interOnly = computeInteraction(singleAttOnlyDec, fx.view, {})
+    const clickOnly = clickBoardCopy(singleAttOnlyDec, hostCopy, {}, interOnly)
+    expect(clickOnly.kind).toBe('submit')
+    if (clickOnly.kind === 'submit') expect(clickOnly.option.index).toBe(1)
+
+    const singleAttDec = {
+      ...singleAttOnlyDec,
+      options: [
+        ...singleAttOnlyDec.options,
         {
           index: 2,
           kind: 'play' as const,
@@ -813,8 +919,21 @@ describe('engine log formatting and deckbuilder link detection', () => {
     }
     const inter1 = computeInteraction(singleAttDec, fx.view, {})
     const click1 = clickBoardCopy(singleAttDec, hostCopy, {}, inter1)
-    expect(click1.kind).toBe('submit')
-    if (click1.kind === 'submit') expect(click1.option.index).toBe(1)
+    expect(click1.kind).toBe('stage')
+    if (click1.kind === 'stage') {
+      const staged1 = computeInteraction(singleAttDec, fx.view, click1.stage)
+      expect(staged1.step).toBe('mode')
+      expect(staged1.modePills).toHaveLength(1)
+      expect(staged1.candidateHandIds.has(CARD_IDS.freakDrive)).toBe(true)
+      const handPlay = clickHandCard(
+        singleAttDec,
+        { id: CARD_IDS.freakDrive },
+        0,
+        click1.stage,
+      )
+      expect(handPlay.kind).toBe('submit')
+      if (handPlay.kind === 'submit') expect(handPlay.option.index).toBe(2)
+    }
 
     const multiAttDec = {
       ...singleAttDec,
@@ -836,6 +955,7 @@ describe('engine log formatting and deckbuilder link detection', () => {
       const staged = computeInteraction(multiAttDec, fx.view, click2.stage)
       expect(staged.step).toBe('mode')
       expect(staged.modePills).toHaveLength(2)
+      expect(staged.candidateHandIds.has(CARD_IDS.freakDrive)).toBe(true)
       const toggleOff = clickBoardCopy(
         multiAttDec,
         hostCopy,
@@ -1744,5 +1864,399 @@ describe('engine log formatting and deckbuilder link detection', () => {
     expect(diablerieTarget?.alert).toBe(true)
     expect(diablerieTarget?.inTorpor).toBe(true)
     expect(getCardRim(selfTorpor.card.copy!, blockInter, diablerieView)).toBe('target')
+  })
+
+  it('caps per-recipient allocation increments to preserve min_nonzero and reports the requirement', () => {
+    const krcAlloc = {
+      points: 4,
+      min_nonzero: 2,
+      recipients: [
+        { to: { kind: 'seat' as const, seat: 0 }, cap: null, effects: [{ kind: 'pool' as const, n: -1 }] },
+        { to: { kind: 'seat' as const, seat: 1 }, cap: null, effects: [{ kind: 'pool' as const, n: -1 }] },
+        { to: { kind: 'seat' as const, seat: 2 }, cap: 2, effects: [{ kind: 'pool' as const, n: -1 }] },
+        { to: { kind: 'seat' as const, seat: 3 }, cap: null, effects: [{ kind: 'pool' as const, n: -1 }] },
+      ],
+    }
+
+    // With 0 nonzero and min_nonzero=2, uncapped seats cap at points - 1 = 3.
+    expect(maxAllocationForRecipient(krcAlloc, [0, 0, 0, 0], 0)).toBe(3)
+    expect(maxAllocationForRecipient(krcAlloc, [0, 0, 0, 0], 2)).toBe(2)
+    expect(allocationMinNonzeroHint(krcAlloc, [0, 0, 0, 0])).toBe(
+      'At least 2 recipients required (0/2)',
+    )
+
+    // At 3 points, seat 0 cannot take the last point, while other seats can.
+    expect(canIncrementAllocation(krcAlloc, [3, 0, 0, 0], 0)).toBe(false)
+    expect(canIncrementAllocation(krcAlloc, [3, 0, 0, 0], 1)).toBe(true)
+    expect(isAllocationValid(krcAlloc, [3, 0, 0, 0])).toBe(false)
+    expect(allocationMinNonzeroHint(krcAlloc, [3, 0, 0, 0])).toBe(
+      'At least 2 recipients required (1/2)',
+    )
+
+    // Giving seat 1 a point satisfies min_nonzero=2 and enables Confirm.
+    expect(isAllocationValid(krcAlloc, [3, 1, 0, 0])).toBe(true)
+    expect(allocationMinNonzeroHint(krcAlloc, [3, 1, 0, 0])).toBeNull()
+
+    // With min_nonzero=3 and 4 points, first caps at 2 and second at 1.
+    const threeWayAlloc = {
+      points: 4,
+      min_nonzero: 3,
+      recipients: [
+        { to: { kind: 'seat' as const, seat: 0 }, cap: null },
+        { to: { kind: 'seat' as const, seat: 1 }, cap: null },
+        { to: { kind: 'seat' as const, seat: 2 }, cap: null },
+        { to: { kind: 'seat' as const, seat: 3 }, cap: null },
+      ],
+    }
+    expect(maxAllocationForRecipient(threeWayAlloc, [0, 0, 0, 0], 0)).toBe(2)
+    expect(canIncrementAllocation(threeWayAlloc, [2, 0, 0, 0], 0)).toBe(false)
+    expect(canIncrementAllocation(threeWayAlloc, [2, 0, 0, 0], 1)).toBe(true)
+    expect(canIncrementAllocation(threeWayAlloc, [2, 1, 0, 0], 0)).toBe(false)
+    expect(canIncrementAllocation(threeWayAlloc, [2, 1, 0, 0], 1)).toBe(false)
+    expect(canIncrementAllocation(threeWayAlloc, [2, 1, 0, 0], 2)).toBe(true)
+    expect(isAllocationValid(threeWayAlloc, [2, 1, 1, 0])).toBe(true)
+    expect(allocationMinNonzeroHint(threeWayAlloc, [2, 1, 1, 0])).toBeNull()
+
+    // min_nonzero <= 1 imposes no split cap or requirement hint.
+    const singleAlloc = {
+      points: 3,
+      min_nonzero: 1,
+      recipients: [
+        { to: { kind: 'seat' as const, seat: 0 }, cap: null },
+        { to: { kind: 'seat' as const, seat: 1 }, cap: null },
+      ],
+    }
+    expect(maxAllocationForRecipient(singleAlloc, [0, 0], 0)).toBe(3)
+    expect(canIncrementAllocation(singleAlloc, [2, 0], 0)).toBe(true)
+    expect(isAllocationValid(singleAlloc, [3, 0])).toBe(true)
+    expect(allocationMinNonzeroHint(singleAlloc, [0, 0])).toBeNull()
+  })
+
+  it('renders low-impact rim only when all legal options for a card are low_impact while keeping full glow for meaningful, block, staged, and choice cards', () => {
+    const fixture = buildFivePlayerChaosFixture()
+    const view = fixture.view
+    const seatIdx = fixture.decision!.seat
+    const selfSeat = view.seats[seatIdx]!
+    const m0 = selfSeat.ready[0]!
+    const m1 = selfSeat.ready[1]!
+    const m0Copy = m0.card.copy!
+    const m1Copy = m1.card.copy!
+    const lowHandId = CARD_IDS.deflection
+    const mixedHandId = CARD_IDS.govern
+    const meaningfulHandId = CARD_IDS.dreams
+
+    const decision = {
+      decision: 99,
+      seat: seatIdx,
+      window: 'action_block' as const,
+      undo: false,
+      view,
+      options: [
+        // Hand card with only a low_impact option (e.g. Scobax [str] /
+        // Elder Imp [OBF] / out-of-moment wake).
+        {
+          index: 0,
+          kind: 'play' as const,
+          card: { id: lowHandId },
+          actor: m0Copy,
+          low_impact: true,
+        },
+        // Hand card with both a low_impact mode and a meaningful mode stays
+        // 'usable'.
+        {
+          index: 1,
+          kind: 'play' as const,
+          card: { id: mixedHandId },
+          actor: m1Copy,
+          mode: { index: 0, line: 0, disciplines: [] },
+          low_impact: true,
+        },
+        {
+          index: 2,
+          kind: 'play' as const,
+          card: { id: mixedHandId },
+          actor: m1Copy,
+          mode: { index: 1, line: 1, disciplines: [] },
+        },
+        // Meaningful hand card
+        {
+          index: 3,
+          kind: 'play' as const,
+          card: { id: meaningfulHandId },
+          actor: m1Copy,
+        },
+        { index: 4, kind: 'pass' as const },
+      ],
+    }
+
+    const base = computeInteraction(decision, view, {})
+    expect(base.usableHandIds.has(lowHandId)).toBe(true)
+    expect(base.lowImpactHandIds.has(lowHandId)).toBe(true)
+    expect(base.lowImpactHandIds.has(mixedHandId)).toBe(false)
+    expect(base.lowImpactHandIds.has(meaningfulHandId)).toBe(false)
+    expect(getHandCardRim(lowHandId, 0, base)).toBe('low-impact')
+    expect(getHandCardRim(mixedHandId, 1, base)).toBe('usable')
+    expect(getHandCardRim(meaningfulHandId, 2, base)).toBe('usable')
+
+    // m0 only has a low_impact play -> 'low-impact'; m1 has meaningful plays
+    // -> 'usable'.
+    expect(getCardRim(m0Copy, base, view)).toBe('low-impact')
+    expect(getCardRim(m1Copy, base, view)).toBe('usable')
+
+    // Staging m0 keeps 'staged' on m0 and 'candidate' glow on choice hand
+    // cards even if low_impact.
+    const stagedM0 = computeInteraction(decision, view, { cardCopy: m0Copy })
+    expect(getCardRim(m0Copy, stagedM0, view)).toBe('staged')
+    expect(getHandCardRim(lowHandId, 0, stagedM0)).toBe('candidate')
+
+    // Staging the low-impact hand card itself keeps 'staged' glow
+    const stagedHand = computeInteraction(decision, view, { cardId: lowHandId, anchorHandId: lowHandId, anchorHandIdx: 0 })
+    expect(getHandCardRim(lowHandId, 0, stagedHand)).toBe('staged')
+
+    // Adding a declare_block option on m0 gives it 'block' rim even alongside
+    // a low_impact play.
+    const withBlock = computeInteraction(
+      {
+        ...decision,
+        options: [
+          ...decision.options,
+          { index: 5, kind: 'declare_block' as const, minion: m0Copy },
+        ],
+      },
+      view,
+      {},
+    )
+    expect(getCardRim(m0Copy, withBlock, view)).toBe('block')
+  })
+
+  it('excludes press-granting abilities like Mob Connections from isCombatPressChoice so use_press shows Press to Continue', () => {
+    const mobConnectionsChoice = {
+      index: 0,
+      kind: 'use_ability' as const,
+      card: { id: 101222, copy: 77, crypt: false },
+      effects: [
+        { kind: 'lock' as const },
+        { kind: 'press' as const, detail: 'continue' },
+      ],
+    }
+    const endBankChoice = {
+      index: 1,
+      kind: 'play' as const,
+      card: { id: 100001, copy: 78, crypt: false },
+      effects: [{ kind: 'press' as const, detail: 'end' }],
+    }
+    const directCardPress = {
+      index: 2,
+      kind: 'play' as const,
+      card: { id: 100002, copy: 79, crypt: false },
+      effects: [{ kind: 'press' as const }],
+    }
+    const usePress = { index: 3, kind: 'use_press' as const }
+
+    expect(isCombatPressChoice('combat_press', mobConnectionsChoice)).toBe(false)
+    expect(isCombatPressChoice('combat_press', endBankChoice)).toBe(false)
+    expect(isCombatPressChoice('combat_press', directCardPress)).toBe(true)
+    expect(isCombatPressChoice('combat_press', usePress)).toBe(true)
+
+    // Using Mob Connections in combat_press keeps state at 'none'.
+    const afterGrant = updateCombatPressState(
+      'none',
+      [{ kind: 'decided', decision: 80, seat: 0, window: 'combat_press', choice: mobConnectionsChoice }],
+      null,
+    )
+    expect(afterGrant).toBe('none')
+    expect(
+      formatCompactOption(usePress, null, { combatPressState: afterGrant }).label,
+    ).toBe('Press to Continue')
+
+    // Log also reports 'presses to continue' after Mob Connections + use_press.
+    const log = formatEventsToLog([
+      { kind: 'decided', decision: 80, seat: 0, window: 'combat_press', choice: mobConnectionsChoice },
+      { kind: 'decided', decision: 81, seat: 0, window: 'combat_press', choice: usePress },
+    ])
+    const pressLine = log.find((e) => e.kind === 'combat')
+    expect(pressLine?.tokens.some((t) => t.kind === 'delta' && t.text === 'presses to continue')).toBe(true)
+
+    // Direct Effect::Press still flips state to 'continue'.
+    const afterDirect = updateCombatPressState(
+      'none',
+      [{ kind: 'decided', decision: 82, seat: 0, window: 'combat_press', choice: directCardPress }],
+      null,
+    )
+    expect(afterDirect).toBe('continue')
+    expect(
+      formatCompactOption(usePress, null, { combatPressState: afterDirect }).label,
+    ).toBe('Press to End')
+  })
+
+  it('formats Choice::Slot discipline picks with icons and names in interaction and log', () => {
+    const fx = buildFivePlayerChaosFixture()
+    const slotOpt = { index: 0, kind: 'slot' as const, value: 'ani' }
+    const dec = {
+      decision: 286,
+      seat: 0,
+      window: 'resolution_choice' as const,
+      purpose: 'beast_disciplines' as const,
+      undo: false,
+      view: fx.view,
+      options: [slotOpt, { index: 1, kind: 'slot' as const, value: 'for' }],
+    }
+    expect(formatCompactOption(slotOpt, null, { decision: dec }).label).toBe('Animalism')
+    expect(describeOption(slotOpt, null, dec)).toBe('Animalism')
+    expect(optionDisciplineIcons(slotOpt)).toEqual([{ discipline: 'ani', superior: false }])
+    expect(formatDecisionPrompt(dec, null, computeInteraction(dec, null, {}), 0)).toBe(
+      'Choose a discipline for The Great Beast',
+    )
+
+    const log = formatEventsToLog([
+      { kind: 'decided', decision: 286, seat: 0, window: 'resolution_choice', choice: slotOpt },
+    ])
+    expect(log).toHaveLength(1)
+    expect(log[0]!.tokens).toContainEqual({ kind: 'disc', code: 'ani', superior: false })
+    expect(log[0]!.tokens.some((t) => t.kind === 'text' && t.text.includes('Animalism'))).toBe(true)
+  })
+
+  it('labels Pass dynamically for Anarch Convert entry and surfaces clear prompts', () => {
+    const fx = buildFivePlayerChaosFixture()
+    const selfSeat = fx.view.seats[2]!
+    const targetMinion = selfSeat.ready[0]!
+
+    // d174: choose vampire to become Anarch, or keep Anarch Convert in play.
+    const d174 = {
+      decision: 174,
+      seat: selfSeat.seat,
+      window: 'resolution_choice' as const,
+      purpose: 'anarch_convert' as const,
+      source: { id: 200076, copy: 990, crypt: true },
+      about: { minion: 990 },
+      undo: false,
+      view: fx.view,
+      options: [
+        {
+          index: 0,
+          kind: 'choose_minion' as const,
+          minion: targetMinion.card.copy!,
+          effects: [{ kind: 'role' as const, role: 'anarch' as const, on: 'chosen' as const }],
+        },
+        { index: 1, kind: 'pass' as const },
+      ],
+    }
+    const inter174 = computeInteraction(d174, fx.view, {})
+    expect(formatPassOption(inter174.passOption!, fx.view, d174).label).toBe('Keep him in play')
+    expect(formatDecisionPrompt(d174, fx.view, inter174, selfSeat.seat)).toBe(
+      'Choose a vampire to become Anarch, or keep him in play',
+    )
+
+    // d175: move blood to a vampire, or pass to gain 1 pool.
+    const d175 = {
+      decision: 175,
+      seat: selfSeat.seat,
+      window: 'resolution_choice' as const,
+      purpose: 'anarch_convert' as const,
+      source: { id: 200076, copy: 990, crypt: true },
+      about: { minion: 990, detail: 'chosen' },
+      undo: false,
+      view: fx.view,
+      options: [
+        { index: 0, kind: 'choose_minion' as const, minion: targetMinion.card.copy! },
+        {
+          index: 1,
+          kind: 'pass' as const,
+          effects: [{ kind: 'pool' as const, n: 1 }],
+        },
+      ],
+    }
+    const inter175 = computeInteraction(d175, fx.view, {})
+    expect(formatPassOption(inter175.passOption!, fx.view, d175).label).toBe('Gain 1 pool')
+    expect(formatDecisionPrompt(d175, fx.view, inter175, selfSeat.seat)).toBe(
+      'Choose a vampire for blood, or gain 1 pool',
+    )
+  })
+
+  it('surfaces continue_action in globalOptions/resolving card and shortens on-card contest labels', () => {
+    const fx = buildFivePlayerChaosFixture()
+    const selfSeat = fx.view.seats[2]!
+    const actor = selfSeat.ready[0]!
+    const viewWithAction = {
+      ...fx.view,
+      action: {
+        seat: selfSeat.seat,
+        acting: actor.card.copy!,
+        kind: 'bleed' as const,
+        step: 'after_combat' as const,
+        card: { id: CARD_IDS.govern, copy: 912, crypt: false },
+        stealth: 1,
+      },
+    }
+    const contOpt = {
+      index: 0,
+      kind: 'continue_action' as const,
+      actor: actor.card.copy!,
+    }
+    const dec = {
+      decision: 152,
+      seat: selfSeat.seat,
+      window: 'action_after_combat' as const,
+      undo: false,
+      view: viewWithAction,
+      options: [contOpt, { index: 1, kind: 'pass' as const }],
+    }
+    const inter = computeInteraction(dec, viewWithAction, {})
+    expect(inter.globalOptions.map((o) => o.kind)).toContain('continue_action')
+    expect(getBoardCardChoices(dec, viewWithAction, inter).map((o) => o.kind)).toContain(
+      'continue_action',
+    )
+
+    // Concise on-card contest labels vs card-named stage labels.
+    const payOpt = {
+      index: 0,
+      kind: 'pay_contest' as const,
+      card: { id: CARD_IDS.dreams, copy: 500, crypt: false },
+    }
+    const yieldOpt = {
+      index: 1,
+      kind: 'yield_contest' as const,
+      card: { id: CARD_IDS.dreams, copy: 500, crypt: false },
+    }
+    expect(formatCompactOption(payOpt, fx.view).label).toBe('Contest: Pay')
+    expect(formatCompactOption(yieldOpt, fx.view).label).toBe('Contest: Yield')
+    expect(formatCompactOption(payOpt, fx.view, { includeCardName: true }).label).toMatch(
+      /^Contest: Pay \(/,
+    )
+    expect(formatCompactOption(yieldOpt, fx.view, { includeCardName: true }).label).toMatch(
+      /^Contest: Yield \(/,
+    )
+  })
+
+  it('reserves square lock-slot width for torpor cards in board layout', () => {
+    const fx = buildFivePlayerChaosFixture()
+    const withoutTorpor = {
+      ...fx.view,
+      seats: fx.view.seats.map((s) => ({ ...s, torpor: [] })),
+    }
+    const withLockedTorpor = {
+      ...fx.view,
+      seats: fx.view.seats.map((s, idx) =>
+        idx === 0
+          ? {
+              ...s,
+              torpor: [
+                {
+                  card: { id: 200100, copy: 777, crypt: true },
+                  kind: 'vampire' as const,
+                  name: 'Torpor Vamp',
+                  blood: 0,
+                  capacity: 5,
+                  locked: true,
+                  cards: [],
+                },
+              ],
+            }
+          : { ...s, torpor: [] },
+      ),
+    }
+    const layWithout = computeBoardLayout(withoutTorpor, 2, 1440, 900)
+    const layWith = computeBoardLayout(withLockedTorpor, 2, 1440, 900)
+    expect(layWith.seats.get(0)!.minWidth).toBeGreaterThan(layWithout.seats.get(0)!.minWidth)
   })
 })

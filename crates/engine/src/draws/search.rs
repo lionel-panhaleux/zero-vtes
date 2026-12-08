@@ -493,7 +493,7 @@ impl Engine {
         x: u8,
         vampire: bool,
     ) -> Vec<Choice> {
-        use crate::library::{CardType, Cost};
+        use crate::library::CardType;
         let seat = &self.state.seats[s.index()];
         if vampire {
             let ok = |c: u16| {
@@ -508,14 +508,12 @@ impl Engine {
         }
         let ok = |c: u16| {
             let lib = &crate::library::LIBRARY[c as usize];
-            let cost = |k: Cost| match k {
-                Cost::Fixed(n) => n,
-                Cost::None | Cost::X => 0,
-            };
             let kind = [CardType::Ally, CardType::Retainer, CardType::Equipment]
                 .iter()
                 .any(|t| lib.types.contains(t));
-            kind && cost(lib.pool_cost).max(cost(lib.blood_cost)) <= x
+            let (pool, blood) = self.state.effective_card_cost(s, Some(m), c, 0);
+            kind && pool <= x as i32
+                && blood <= x
                 && (lib.types.contains(&CardType::Ally) || self.state.can_hold(m, c, &[]))
         };
         let mut out = Vec::new();

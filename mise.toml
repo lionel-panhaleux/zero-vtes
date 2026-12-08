@@ -122,3 +122,10 @@ description = "Deploy zvtes-server to frankfurt via pyinfra (shows diff first)"
 dir = "deploy"
 interactive = true
 run = "uv run --group deploy pyinfra inventory.py deploy.py --diff"
+
+[tasks.deploy-web]
+description = "Build zvtes-web and deploy it to zero.krcg.org on frankfurt via pyinfra (shows diff first)"
+depends = ["web-build"]
+dir = "deploy"
+interactive = true
+run = "uv run --group deploy pyinfra inventory.py web.py --diff"

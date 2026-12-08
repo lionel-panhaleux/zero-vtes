@@ -21,6 +21,10 @@ use zvtes_policy::profiles::{Profiles, Served};
 
 use crate::store::{Put, Store, StoredTokens};
 
+/// Sized to match the host's 4,096-frame `after` buffer so streaming one
+/// frame per bot step never lags a spectator during long bursts.
+const SPECTATOR_BROADCAST_CAP: usize = 4096;
+
 /// A request to a game's thread.
 pub enum Job {
     /// Atomically attaches a WebSocket's ordered push channel on the game
@@ -247,7 +251,7 @@ pub async fn start(
     let (ready_tx, ready_rx) = oneshot::channel();
     let (jobs_tx, jobs_rx) = mpsc::channel::<Job>();
     let seats = Arc::new(Mutex::new(HashMap::new()));
-    let (spectator_tx, _) = broadcast::channel(256);
+    let (spectator_tx, _) = broadcast::channel(SPECTATOR_BROADCAST_CAP);
     let thread_id = id.clone();
     let registry = games.clone();
     let over = Arc::new(AtomicBool::new(false));
@@ -338,7 +342,7 @@ pub async fn resume(
     let (ready_tx, ready_rx) = oneshot::channel();
     let (jobs_tx, jobs_rx) = mpsc::channel::<Job>();
     let seats = Arc::new(Mutex::new(HashMap::new()));
-    let (spectator_tx, _) = broadcast::channel(256);
+    let (spectator_tx, _) = broadcast::channel(SPECTATOR_BROADCAST_CAP);
     let thread_id = id.clone();
     let registry = games.clone();
     let over = Arc::new(AtomicBool::new(false));
@@ -552,8 +556,9 @@ fn run(
                     }
                 };
                 if attached {
-                    let delivery = game.handle_all(seat, input);
-                    deliver(delivery, seats, spectator_tx);
+                    game.handle_streaming(seat, input, |delivery| {
+                        deliver(delivery, seats, spectator_tx);
+                    });
                 }
             }
             Ok(Job::Disconnect { seat, mine }) => {
@@ -575,12 +580,20 @@ fn run(
                 }
             }
             Ok(Job::Command { seat, input, reply }) => {
-                let mut delivery = game.handle_all(seat, input);
                 if let Some(reply) = reply {
-                    let mine = delivery.remove(&Recipient::Seat(seat)).unwrap_or_default();
+                    let mut mine = Vec::new();
+                    game.handle_streaming(seat, input, |mut delivery| {
+                        if let Some(outs) = delivery.remove(&Recipient::Seat(seat)) {
+                            mine.extend(outs);
+                        }
+                        deliver(delivery, seats, spectator_tx);
+                    });
                     let _ = reply.send(mine);
+                } else {
+                    game.handle_streaming(seat, input, |delivery| {
+                        deliver(delivery, seats, spectator_tx);
+                    });
                 }
-                deliver(delivery, seats, spectator_tx);
             }
             Ok(Job::SpectatorJoin { after, reply }) => {
                 let _ = reply.send(game.spectator_join(after));
@@ -986,9 +999,23 @@ mod tests {
                 },
             })
             .unwrap();
-        let o0 = push0.recv().await.unwrap();
+        let mut o0 = push0.recv().await.unwrap();
         let o1 = push1.recv().await.unwrap();
-        let p0_s1 = push0.recv().await.unwrap();
+        // `first_start` streams `Joined` separately from the initial
+        // `Events`/`Decision`, followed by seat 1's `Presence`.
+        let p0_s1 = loop {
+            let chunk = push0.recv().await.unwrap();
+            if chunk.len() == 1
+                && chunk[0].message
+                    == (Message::Presence {
+                        seat: s1,
+                        connected: true,
+                    })
+            {
+                break chunk;
+            }
+            o0.extend(chunk);
+        };
         assert_eq!(
             p0_s1.len(),
             1,
@@ -1040,26 +1067,36 @@ mod tests {
                 reply: None,
             })
             .unwrap();
-        let pushed_other = if other == s0 {
-            push0.recv().await.unwrap()
+        // Wait for both queued commands to finish on the game thread so every
+        // streamed chunk is in the push channels before verifying seq order.
+        let (sync_tx, sync_rx) = oneshot::channel();
+        h.jobs.send(Job::Record(sync_tx)).unwrap();
+        let _ = sync_rx.await.unwrap();
+        let (other_push, active_push) = if other == s0 {
+            (&mut push0, &mut push1)
         } else {
-            push1.recv().await.unwrap()
+            (&mut push1, &mut push0)
         };
         let mut other_seq = if other == s0 { seq0 } else { seq1 };
-        for o in &pushed_other {
-            assert_eq!(o.seq, other_seq + 1, "ordered push seq");
-            other_seq = o.seq;
+        let mut saw_other = false;
+        while let Ok(chunk) = other_push.try_recv() {
+            saw_other = true;
+            for o in &chunk {
+                assert_eq!(o.seq, other_seq + 1, "ordered push seq");
+                other_seq = o.seq;
+            }
         }
-        let pushed_active = if active == s0 {
-            push0.recv().await.unwrap()
-        } else {
-            push1.recv().await.unwrap()
-        };
+        assert!(saw_other, "other seat received pushed frames");
         let mut active_seq = if active == s0 { seq0 } else { seq1 };
-        for o in &pushed_active {
-            assert_eq!(o.seq, active_seq + 1, "ordered reply seq");
-            active_seq = o.seq;
+        let mut saw_active = false;
+        while let Ok(chunk) = active_push.try_recv() {
+            saw_active = true;
+            for o in &chunk {
+                assert_eq!(o.seq, active_seq + 1, "ordered reply seq");
+                active_seq = o.seq;
+            }
         }
+        assert!(saw_active, "active seat received streamed frames");
         assert!(spec_rx.try_recv().is_ok(), "spectator received broadcast");
 
         // Reconnect `other` with `after` while another command is queued:
@@ -1166,8 +1203,17 @@ mod tests {
                 },
             })
             .unwrap();
-        let o0 = push0.recv().await.unwrap();
-        let mut seq0 = o0.last().unwrap().seq;
+        let (sync_tx, sync_rx) = oneshot::channel();
+        h.jobs.send(Job::Record(sync_tx)).unwrap();
+        let _ = sync_rx.await.unwrap();
+        let mut seq0 = 0;
+        while let Ok(chunk) = push0.try_recv() {
+            for o in &chunk {
+                assert_eq!(o.seq, seq0 + 1);
+                seq0 = o.seq;
+            }
+        }
+        assert!(seq0 >= 1);
         let (_, spec_s0) = spec_rx.recv().await.unwrap();
         assert_eq!(
             spec_s0[0].message,
@@ -1176,6 +1222,7 @@ mod tests {
                 connected: true
             }
         );
+        while spec_rx.try_recv().is_ok() {}
 
         h.jobs
             .send(Job::Join {
@@ -1298,6 +1345,380 @@ mod tests {
             spec_rx.try_recv().is_err(),
             "takeover must not flicker spectator presence"
         );
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[tokio::test]
+    async fn streams_human_and_bot_events_before_bot_completion() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        use std::sync::Condvar;
+        use zvtes::agent::{Agent, RandomLegal};
+        use zvtes_api::event::EventKind;
+        use zvtes_api::ids::OptionKind;
+        use zvtes_api::record::BotRecord;
+        use zvtes_host::Bots;
+
+        struct Gate {
+            permits: Mutex<usize>,
+            cvar: Condvar,
+            waiting: AtomicUsize,
+            picks: AtomicUsize,
+        }
+
+        impl Gate {
+            fn new() -> Self {
+                Self {
+                    permits: Mutex::new(0),
+                    cvar: Condvar::new(),
+                    waiting: AtomicUsize::new(0),
+                    picks: AtomicUsize::new(0),
+                }
+            }
+
+            fn allow(&self, n: usize) {
+                let mut g = self.permits.lock().unwrap();
+                *g = g.saturating_add(n);
+                self.cvar.notify_all();
+            }
+
+            fn acquire(&self) {
+                let mut g = self.permits.lock().unwrap();
+                self.waiting.fetch_add(1, Ordering::SeqCst);
+                while *g == 0 {
+                    g = self.cvar.wait(g).unwrap();
+                }
+                self.waiting.fetch_sub(1, Ordering::SeqCst);
+                if *g != usize::MAX {
+                    *g -= 1;
+                }
+                self.picks.fetch_add(1, Ordering::SeqCst);
+            }
+        }
+
+        #[derive(Clone)]
+        struct GatedAgent {
+            inner: RandomLegal,
+            gate: Arc<Gate>,
+        }
+
+        impl Agent for GatedAgent {
+            fn decide(
+                &mut self,
+                engine: &zvtes::game::Engine,
+                req: &zvtes::decision::DecisionRequest,
+            ) -> usize {
+                self.gate.acquire();
+                self.inner.decide(engine, req)
+            }
+
+            fn fork(&self) -> Box<dyn Agent> {
+                Box::new(self.clone())
+            }
+        }
+
+        struct GatedBots(Arc<Gate>);
+
+        impl Bots for GatedBots {
+            fn profiles(&self) -> Vec<String> {
+                vec!["gated".into()]
+            }
+
+            fn make(&self, profile: &str, seed: u64) -> Option<(Box<dyn Agent>, BotRecord)> {
+                (profile == "gated").then(|| {
+                    (
+                        Box::new(GatedAgent {
+                            inner: RandomLegal::new(seed),
+                            gate: self.0.clone(),
+                        }) as Box<dyn Agent>,
+                        BotRecord {
+                            seat: 0,
+                            profile: "gated".into(),
+                            kind: "gated".into(),
+                            weights: None,
+                            temperature: None,
+                            seed,
+                            nudges: Default::default(),
+                        },
+                    )
+                })
+            }
+        }
+
+        let dir = std::env::temp_dir().join(format!("zvtes-stream-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let store = Store::open(None, dir.clone()).await;
+        let (put, rx) = tokio::sync::mpsc::unbounded_channel();
+        tokio::spawn(store.clone().run(rx));
+
+        let (_, deck) = zvtes_host::catalog().remove(0);
+        let spec = GameSpec {
+            seed: Some(zvtes_api::format_seed(7)),
+            time_limit: None,
+            spectator_delay: None,
+            client: None,
+            seats: (0..4)
+                .map(|i| SeatSpec {
+                    name: format!("p{i}"),
+                    deck: deck.clone(),
+                    player: if i == 0 {
+                        Player::Human {
+                            settings: Settings::default(),
+                        }
+                    } else {
+                        Player::Bot {
+                            profile: "gated".into(),
+                        }
+                    },
+                })
+                .collect(),
+        };
+
+        let gate = Arc::new(Gate::new());
+        let id = "stream-test".to_string();
+        let (jobs_tx, jobs_rx) = mpsc::channel::<Job>();
+        let seats = Arc::new(Mutex::new(HashMap::new()));
+        let token = "seat0-token".to_string();
+        let token_hash = crate::store::hash(&token);
+        seats
+            .lock()
+            .unwrap()
+            .insert(0, SeatSlot::resumed(Some(token_hash.clone())));
+        let (spectator_tx, mut spec_rx) = broadcast::channel(SPECTATOR_BROADCAST_CAP);
+        let over = Arc::new(AtomicBool::new(false));
+        let h = Handle {
+            seats: seats.clone(),
+            spectator_hash: None,
+            spectator_delay: Duration::ZERO,
+            spectator_tx: spectator_tx.clone(),
+            jobs: jobs_tx,
+            over: over.clone(),
+        };
+
+        let thread_gate = gate.clone();
+        let thread_id = id.clone();
+        let thread_put = put.clone();
+        let handle_thread = std::thread::spawn(move || {
+            let bots = GatedBots(thread_gate);
+            let mut game =
+                Game::new(thread_id.clone(), spec, &bots, Box::new(SystemClock)).unwrap();
+            let _ = thread_put.send(Put::Start {
+                game: thread_id,
+                token_hash: crate::store::hash("spec"),
+                record: GameRecord {
+                    entries: vec![],
+                    ..game.record().clone()
+                },
+            });
+            run(
+                &mut game,
+                &jobs_rx,
+                &thread_put,
+                Duration::from_secs(60),
+                &over,
+                &seats,
+                &spectator_tx,
+                0,
+            );
+        });
+
+        let conn0 = h.join_seat(&token_hash).unwrap();
+        let mut push0 = conn0.push_rx;
+        h.jobs
+            .send(Job::Join {
+                seat: 0,
+                mine: conn0.mine,
+                push: conn0.push_tx,
+                input: In {
+                    id: None,
+                    command: Command::Join {
+                        token: Some(token),
+                        after: None,
+                    },
+                },
+            })
+            .unwrap();
+
+        let timeout = Duration::from_secs(2);
+        let mut last_seq0 = 0u64;
+        let mut last_spec_seq = 0u64;
+        let check_seq = |outs: &[Out], last: &mut u64| {
+            for o in outs {
+                assert_eq!(o.seq, *last + 1, "out-of-order seq: {o:?}");
+                *last = o.seq;
+            }
+        };
+
+        // Joined arrives immediately while all bots are blocked (permits = 0).
+        let joined = tokio::time::timeout(timeout, push0.recv())
+            .await
+            .expect("Joined timed out")
+            .unwrap();
+        check_seq(&joined, &mut last_seq0);
+        assert!(matches!(joined[0].message, Message::Joined(_)));
+        assert_eq!(gate.picks.load(Ordering::SeqCst), 0);
+
+        // Drain until seat 0's first decision (granting permits if a bot acts).
+        let mut dec = pending(&joined);
+        while dec.is_none() {
+            if gate.waiting.load(Ordering::SeqCst) > 0 {
+                gate.allow(1);
+            }
+            let batch = tokio::time::timeout(timeout, push0.recv())
+                .await
+                .expect("waiting for first decision")
+                .unwrap();
+            check_seq(&batch, &mut last_seq0);
+            dec = pending(&batch);
+        }
+        while let Ok((_, s_outs)) = spec_rx.try_recv() {
+            check_seq(&s_outs, &mut last_spec_seq);
+        }
+
+        // Play seat 0's decisions with bots blocked until a bot must decide.
+        let mut triggered_bot = false;
+        for _ in 0..40 {
+            let d = dec.take().expect("pending decision");
+            let opt = d
+                .options
+                .iter()
+                .find(|o| o.key.kind == OptionKind::Pass)
+                .unwrap_or(&d.options[0]);
+            let picks_before = gate.picks.load(Ordering::SeqCst);
+            h.jobs
+                .send(Job::Command {
+                    seat: 0,
+                    input: In {
+                        id: None,
+                        command: Command::Answer {
+                            decision: d.decision,
+                            option: opt.index,
+                            card: None,
+                        },
+                    },
+                    reply: None,
+                })
+                .unwrap();
+
+            // Human's own Events frame streams even if a bot blocks next.
+            let human_batch = tokio::time::timeout(timeout, push0.recv())
+                .await
+                .expect("human Events must stream before bot completion")
+                .unwrap();
+            check_seq(&human_batch, &mut last_seq0);
+            assert!(human_batch.iter().any(|o| matches!(
+                &o.message,
+                Message::Events { events, .. }
+                    if events.iter().any(|e| matches!(e.kind, EventKind::Decided { seat: 0, .. }))
+            )));
+            assert_eq!(
+                gate.picks.load(Ordering::SeqCst),
+                picks_before,
+                "human Events must arrive before any bot pick completes"
+            );
+
+            // Spectator also gets human's Events before bots complete.
+            let (_, spec_human) = tokio::time::timeout(timeout, spec_rx.recv())
+                .await
+                .expect("spectator must receive human Events before bot completion")
+                .unwrap();
+            check_seq(&spec_human, &mut last_spec_seq);
+
+            // Either seat 0 gets another Decision, or a bot blocks on `gate`.
+            let next = tokio::select! {
+                Some(b) = push0.recv() => Some(b),
+                _ = async {
+                    while gate.waiting.load(Ordering::SeqCst) == 0 {
+                        tokio::task::yield_now().await;
+                    }
+                } => None,
+            };
+            if let Some(b) = next {
+                check_seq(&b, &mut last_seq0);
+                dec = pending(&b);
+                while let Ok((_, s_outs)) = spec_rx.try_recv() {
+                    check_seq(&s_outs, &mut last_spec_seq);
+                }
+                continue;
+            }
+
+            // Bot is blocked mid-decision; allow 1 permit for the first step.
+            assert_eq!(gate.picks.load(Ordering::SeqCst), picks_before);
+            gate.allow(1);
+            let bot1_batch = tokio::time::timeout(timeout, push0.recv())
+                .await
+                .expect("first bot Events must stream before second bot runs")
+                .unwrap();
+            check_seq(&bot1_batch, &mut last_seq0);
+            assert!(bot1_batch
+                .iter()
+                .any(|o| matches!(o.message, Message::Events { .. })));
+            assert_eq!(
+                gate.picks.load(Ordering::SeqCst),
+                picks_before + 1,
+                "first bot step must stream before second bot completes"
+            );
+            let (_, spec_bot1) = tokio::time::timeout(timeout, spec_rx.recv())
+                .await
+                .expect("spectator must receive first bot step incrementally")
+                .unwrap();
+            check_seq(&spec_bot1, &mut last_spec_seq);
+
+            // Unblock remaining bots and drain until Decision or Over.
+            gate.allow(usize::MAX);
+            loop {
+                let batch = tokio::time::timeout(timeout, push0.recv())
+                    .await
+                    .expect("draining remaining bot burst")
+                    .unwrap();
+                check_seq(&batch, &mut last_seq0);
+                if batch
+                    .iter()
+                    .any(|o| matches!(o.message, Message::Decision(_) | Message::Over(_)))
+                {
+                    break;
+                }
+            }
+            while let Ok((_, s_outs)) = spec_rx.try_recv() {
+                check_seq(&s_outs, &mut last_spec_seq);
+            }
+            triggered_bot = true;
+            break;
+        }
+        assert!(triggered_bot, "expected seat 0's turn to hand off to bots");
+
+        // Leave to end the game and verify record persistence.
+        h.jobs
+            .send(Job::Command {
+                seat: 0,
+                input: In {
+                    id: None,
+                    command: Command::Leave,
+                },
+                reply: None,
+            })
+            .unwrap();
+        let mut ended = None;
+        for _ in 0..200 {
+            ended = store.record(&id, None).await.filter(|r| r.ended.is_some());
+            if ended.is_some() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        let rec = ended.expect("record persisted");
+        assert!(
+            rec.entries.iter().any(|e| matches!(
+                e,
+                Entry::Decision {
+                    by: zvtes_api::record::By::Bot,
+                    ..
+                }
+            )),
+            "bot decisions must be persisted"
+        );
+
+        drop(h);
+        let _ = handle_thread.join();
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }

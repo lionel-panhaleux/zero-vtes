@@ -18,6 +18,71 @@ import { formatClanId } from '../cards/assets'
 import { cardDisplayName } from '../cards/catalog'
 import { seatLetter } from './seating'
 
+export const DISCIPLINE_NAMES: Record<string, string> = {
+  abo: 'Abombwe',
+  ani: 'Animalism',
+  aus: 'Auspex',
+  cel: 'Celerity',
+  chi: 'Chimerstry',
+  dai: 'Daimoinon',
+  dem: 'Dementation',
+  dom: 'Dominate',
+  fli: 'Flight',
+  flight: 'Flight',
+  for: 'Fortitude',
+  mal: 'Maleficia',
+  mel: 'Melpominee',
+  myt: 'Mytherceria',
+  nec: 'Necromancy',
+  obe: 'Obeah',
+  obf: 'Obfuscate',
+  obl: 'Oblivion',
+  obt: 'Obtenebration',
+  pot: 'Potence',
+  pre: 'Presence',
+  pro: 'Protean',
+  qui: 'Quietus',
+  san: 'Sanguinus',
+  ser: 'Serpentis',
+  spi: 'Spiritus',
+  str: 'Striga',
+  tem: 'Temporis',
+  tha: 'Blood Sorcery',
+  thn: 'Thanatosis',
+  val: 'Valeren',
+  vic: 'Vicissitude',
+  vis: 'Visceratika',
+  def: 'Defense',
+  inn: 'Innocence',
+  jud: 'Judgment',
+  jus: 'Judgment',
+  mar: 'Martyrdom',
+  red: 'Redemption',
+  ven: 'Vengeance',
+  vin: 'Vision',
+  viz: 'Vision',
+}
+
+export function formatDisciplineName(code: string | null | undefined): string {
+  if (!code) return ''
+  const key = code.toLowerCase()
+  return DISCIPLINE_NAMES[key] ?? formatValueId(code)
+}
+
+export function optionDisciplineIcons(opt: OptionView): DisciplineLevel[] {
+  if (opt.mode?.disciplines && opt.mode.disciplines.length > 0) {
+    return opt.mode.disciplines
+  }
+  if (
+    (opt.kind === 'choose_discipline' || opt.kind === 'slot') &&
+    opt.value &&
+    DISCIPLINE_NAMES[opt.value.toLowerCase()]
+  ) {
+    return [{ discipline: opt.value.toLowerCase(), superior: false }]
+  }
+  return []
+}
+
 export interface StagedFilter {
   cardId?: number
   cardCopy?: number
@@ -34,6 +99,7 @@ export interface StagedFilter {
 export type PromptStepKind =
   | 'none'
   | 'actor'
+  | 'hand'
   | 'mode'
   | 'target'
   | 'minion'
@@ -45,6 +111,7 @@ export type PromptStepKind =
 export type CardRim =
   | 'none'
   | 'usable'
+  | 'low-impact'
   | 'block'
   | 'staged'
   | 'candidate'
@@ -72,11 +139,15 @@ export interface SearchCandidate {
 
 export interface InteractionHighlights {
   usableHandIds: Set<number>
+  lowImpactHandIds: Set<number>
   usableCopies: Set<number>
+  lowImpactCopies: Set<number>
   blockCopies: Set<number>
   renderedCopies: Set<number>
+  readyCopies: Set<number>
   usableSlots: Set<string>
   usableSeats: Set<number>
+  candidateHandIds: Set<number>
   candidateCopies: Set<number>
   candidateSeats: Set<number>
   candidateSlots: Set<string>
@@ -203,6 +274,17 @@ function collectRenderedCopies(view: TableView | null): Set<number> {
     }
     for (const ip of s.in_play) {
       if (ip.card.copy != null) copies.add(ip.card.copy)
+    }
+  }
+  return copies
+}
+
+function collectReadyMinionCopies(view: TableView | null): Set<number> {
+  const copies = new Set<number>()
+  if (!view) return copies
+  for (const s of view.seats) {
+    for (const m of s.ready) {
+      if (m.card.copy != null) copies.add(m.card.copy)
     }
   }
   return copies
@@ -420,11 +502,32 @@ export function getCardRim(
   if (!inter.hasStage && inter.sourceCopy === copy) return 'staged'
   if (inter.candidateCopies.has(copy)) return 'candidate'
   if (inter.step === 'none' && inter.blockCopies.has(copy)) return 'block'
-  if (inter.step === 'none' && inter.usableCopies.has(copy)) return 'usable'
+  if (inter.step === 'none' && inter.usableCopies.has(copy)) {
+    return inter.lowImpactCopies.has(copy) ? 'low-impact' : 'usable'
+  }
   const actTarget = view?.action?.target
   if (actTarget?.kind === 'card' && actTarget.copy === copy) return 'target'
   if (view?.referendum?.terms?.cards?.includes(copy)) {
     return 'target'
+  }
+  return 'none'
+}
+
+export function getHandCardRim(
+  cardId: number | null | undefined,
+  idx: number,
+  inter: InteractionHighlights,
+): CardRim {
+  if (cardId == null) return 'none'
+  if (
+    inter.stagedHandId === cardId &&
+    (inter.stagedHandIdx == null || inter.stagedHandIdx === idx)
+  ) {
+    return 'staged'
+  }
+  if (inter.candidateHandIds.has(cardId)) return 'candidate'
+  if (inter.step === 'none' && inter.usableHandIds.has(cardId)) {
+    return inter.lowImpactHandIds.has(cardId) ? 'low-impact' : 'usable'
   }
   return 'none'
 }
@@ -964,12 +1067,18 @@ export function formatCompactOption(
     return { label: `Meet as ${formatValueId(opt.value)}`, tone: 'default' }
   }
   if (opt.kind === 'pay_contest') {
-    const what = cardName ?? minionName ?? 'contest'
-    return { label: `Pay contest (${what})`, tone: 'to-pool' }
+    const what = cardName ?? minionName
+    return {
+      label: ctx.includeCardName && what ? `Contest: Pay (${what})` : 'Contest: Pay',
+      tone: 'to-pool',
+    }
   }
   if (opt.kind === 'yield_contest') {
-    const what = cardName ?? minionName ?? 'contest'
-    return { label: `Yield ${what}`, tone: 'default' }
+    const what = cardName ?? minionName
+    return {
+      label: ctx.includeCardName && what ? `Contest: Yield (${what})` : 'Contest: Yield',
+      tone: 'default',
+    }
   }
   if (opt.favor != null) {
     return formatVoteOption(opt, Boolean(ctx.includeCardName))
@@ -1040,7 +1149,10 @@ export function formatCompactOption(
     }
   }
   if (opt.kind === 'choose_discipline') {
-    return { label: `[${(opt.value ?? '').toLowerCase()}]`, tone: 'default' }
+    return { label: formatDisciplineName(opt.value) || 'Discipline', tone: 'default' }
+  }
+  if (opt.kind === 'slot' && opt.value) {
+    return { label: formatDisciplineName(opt.value), tone: 'default' }
   }
   if (opt.kind === 'choose_clan' || opt.kind === 'choose_circle') {
     return { label: formatValueId(opt.value), tone: 'default' }
@@ -1184,7 +1296,7 @@ function formatSetXOption(
   }
 }
 
-function formatPassOption(
+export function formatPassOption(
   opt: OptionView,
   view: TableView | null,
   decision: Decision | null,
@@ -1234,7 +1346,7 @@ function formatPassOption(
   }
   if (decision?.purpose) {
     const p = decision.purpose
-    if (p === 'anarch_convert') return { label: 'Keep in play', tone: 'default' }
+    if (p === 'anarch_convert') return { label: 'Keep him in play', tone: 'default' }
     if (p === 'named_onto_or_damage' && decision.about?.n != null) {
       return { label: `Take ${decision.about.n} damage`, tone: 'to-pool' }
     }
@@ -1488,8 +1600,11 @@ export function describeOption(
       return minion?.name ?? 'Choose minion'
     case 'choose_clan':
     case 'choose_circle':
-    case 'choose_discipline':
       return formatValueId(opt.value) || opt.kind.replace(/_/g, ' ')
+    case 'choose_discipline':
+      return formatDisciplineName(opt.value) || 'Choose discipline'
+    case 'slot':
+      return opt.value ? formatDisciplineName(opt.value) : (cardName ?? 'Choose slot')
     case 'name_card':
       return 'Name a library card…'
     case 'discard':
@@ -1547,7 +1662,7 @@ function buildModePills(
       key,
       label: fmt.label,
       tone: fmt.tone,
-      disciplines: first.mode?.disciplines ?? [],
+      disciplines: optionDisciplineIcons(first),
       cardType: first.mode?.card_type ?? null,
       optionCount: group.length,
       directOption: group.length === 1 ? first : undefined,
@@ -1562,11 +1677,17 @@ export function computeInteraction(
   stage: StagedFilter,
 ): InteractionHighlights {
   const usableHandIds = new Set<number>()
+  const meaningfulHandIds = new Set<number>()
   const usableCopies = new Set<number>()
+  const meaningfulCopies = new Set<number>()
+  const lowImpactHandIds = new Set<number>()
+  const lowImpactCopies = new Set<number>()
   const blockCopies = new Set<number>()
   const renderedCopies = collectRenderedCopies(view)
+  const readyCopies = collectReadyMinionCopies(view)
   const usableSlots = new Set<string>()
   const usableSeats = new Set<number>()
+  const candidateHandIds = new Set<number>()
   const candidateCopies = new Set<number>()
   const candidateSeats = new Set<number>()
   const candidateSlots = new Set<string>()
@@ -1574,11 +1695,15 @@ export function computeInteraction(
   if (!decision) {
     return {
       usableHandIds,
+      lowImpactHandIds,
       usableCopies,
+      lowImpactCopies,
       blockCopies,
       renderedCopies,
+      readyCopies,
       usableSlots,
       usableSeats,
+      candidateHandIds,
       candidateCopies,
       candidateSeats,
       candidateSlots,
@@ -1631,14 +1756,17 @@ export function computeInteraction(
   const globalOptions: OptionView[] = []
 
   for (const opt of nonPass) {
+    const isMeaningful = !opt.low_impact
     let boundToTable = false
     if (isHandCardOption(opt) && opt.card?.id != null) {
       usableHandIds.add(opt.card.id)
+      if (isMeaningful) meaningfulHandIds.add(opt.card.id)
       boundToTable = true
     }
     const boardCopy = isBoardCardOption(opt)
     if (boardCopy != null && (!hasView || renderedCopies.has(boardCopy))) {
       usableCopies.add(boardCopy)
+      if (isMeaningful) meaningfulCopies.add(boardCopy)
       boundToTable = true
     }
     const actor = optionActorCopy(opt)
@@ -1648,11 +1776,12 @@ export function computeInteraction(
       (!hasView || renderedCopies.has(boardCopy))
     if (
       actor != null &&
-      !isHandCardOption(opt) &&
+      (!isHandCardOption(opt) || !hasView || readyCopies.has(actor)) &&
       !ownedByOtherBoard &&
       (!hasView || renderedCopies.has(actor))
     ) {
       usableCopies.add(actor)
+      if (isMeaningful) meaningfulCopies.add(actor)
       boundToTable = true
     }
     if (
@@ -1661,6 +1790,7 @@ export function computeInteraction(
       (!hasView || renderedCopies.has(opt.minion))
     ) {
       usableCopies.add(opt.minion)
+      if (isMeaningful) meaningfulCopies.add(opt.minion)
       if (opt.kind === 'declare_block') blockCopies.add(opt.minion)
       boundToTable = true
     }
@@ -1678,6 +1808,7 @@ export function computeInteraction(
       (!hasView || renderedCopies.has(opt.target.copy))
     ) {
       usableCopies.add(opt.target.copy)
+      if (isMeaningful) meaningfulCopies.add(opt.target.copy)
       boundToTable = true
     }
     if (!boundToTable && hasView && (opt.kind === 'draw_crypt' || opt.kind === 'draw_library')) {
@@ -1687,19 +1818,30 @@ export function computeInteraction(
       const hasEdge = view.seats.some((s) => s.edge)
       if (hasEdge) boundToTable = true
     }
-    if (!boundToTable && opt.kind !== 'name_card') {
+    if ((!boundToTable || opt.kind === 'continue_action') && opt.kind !== 'name_card') {
       globalOptions.push(opt)
     }
+  }
+
+  for (const id of usableHandIds) {
+    if (!meaningfulHandIds.has(id)) lowImpactHandIds.add(id)
+  }
+  for (const copy of usableCopies) {
+    if (!meaningfulCopies.has(copy)) lowImpactCopies.add(copy)
   }
 
   if (nameCardOption && nonPass.length === 1) {
     return {
       usableHandIds,
+      lowImpactHandIds,
       usableCopies,
+      lowImpactCopies,
       blockCopies,
       renderedCopies,
+      readyCopies,
       usableSlots,
       usableSeats,
+      candidateHandIds,
       candidateCopies,
       candidateSeats,
       candidateSlots,
@@ -1722,11 +1864,15 @@ export function computeInteraction(
   if (isSearchWindow && !hasStage) {
     return {
       usableHandIds,
+      lowImpactHandIds,
       usableCopies,
+      lowImpactCopies,
       blockCopies,
       renderedCopies,
+      readyCopies,
       usableSlots,
       usableSeats,
+      candidateHandIds,
       candidateCopies,
       candidateSeats,
       candidateSlots,
@@ -1761,11 +1907,15 @@ export function computeInteraction(
   if (!hasStage) {
     return {
       usableHandIds,
+      lowImpactHandIds,
       usableCopies,
+      lowImpactCopies,
       blockCopies,
       renderedCopies,
+      readyCopies,
       usableSlots,
       usableSeats,
+      candidateHandIds,
       candidateCopies,
       candidateSeats,
       candidateSlots,
@@ -1813,6 +1963,22 @@ export function computeInteraction(
     }
   }
 
+  const stagedReadyCopy =
+    stage.cardId == null && stage.target == null && stage.modeKey == null
+      ? (stage.cardCopy ?? stage.minionCopy ?? null)
+      : null
+  if (stagedReadyCopy != null && (!hasView || readyCopies.has(stagedReadyCopy))) {
+    for (const opt of nonPass) {
+      if (
+        isHandCardOption(opt) &&
+        opt.card?.id != null &&
+        optionActorCopy(opt) === stagedReadyCopy
+      ) {
+        candidateHandIds.add(opt.card.id)
+      }
+    }
+  }
+
   let step: PromptStepKind = 'choices'
   let modePills: ModePill[] = []
 
@@ -1851,7 +2017,8 @@ export function computeInteraction(
   } else if (
     stage.modeKey == null &&
     (distinctModes.size > 1 ||
-      (remaining.length === 1 && remaining[0]!.kind === 'hand_strike'))
+      (remaining.length === 1 &&
+        (remaining[0]!.kind === 'hand_strike' || candidateHandIds.size > 0)))
   ) {
     step = 'mode'
     modePills = buildModePills(remaining, view, stage)
@@ -1871,17 +2038,23 @@ export function computeInteraction(
     for (const m of distinctMinions) candidateCopies.add(m)
   } else if (remaining.length > 0 && remaining.every((o) => o.kind === 'name_card')) {
     step = 'name_card'
+  } else if (remaining.length === 0 && candidateHandIds.size > 0) {
+    step = 'hand'
   } else {
     step = 'choices'
   }
 
   return {
     usableHandIds,
+    lowImpactHandIds,
     usableCopies,
+    lowImpactCopies,
     blockCopies,
     renderedCopies,
+    readyCopies,
     usableSlots,
     usableSeats,
+    candidateHandIds,
     candidateCopies,
     candidateSeats,
     candidateSlots,
@@ -1937,6 +2110,19 @@ export function clickHandCard(
   if (currentStage.cardId === card.id && currentStage.anchorHandIdx === handIdx) {
     return { kind: 'stage', stage: {} }
   }
+  const stagedActor =
+    currentStage.cardId == null
+      ? (currentStage.cardCopy ?? currentStage.minionCopy ?? currentStage.actorCopy ?? null)
+      : null
+  if (stagedActor != null) {
+    const withActor = finalizeNarrow(decision, {
+      cardId: card.id,
+      actorCopy: stagedActor,
+      anchorHandId: card.id,
+      anchorHandIdx: handIdx,
+    })
+    if (withActor.kind !== 'noop') return withActor
+  }
   return finalizeNarrow(decision, {
     cardId: card.id,
     anchorHandId: card.id,
@@ -1982,18 +2168,32 @@ export function clickBoardCopy(
   if (currentStage.cardCopy === copy || currentStage.anchorCopy === copy) {
     return { kind: 'stage', stage: {} }
   }
-  const direct = finalizeNarrow(
-    decision,
-    { cardCopy: copy, anchorCopy: copy },
-    rendered,
-  )
-  if (direct.kind !== 'noop') return direct
+  const directStage: StagedFilter = { cardCopy: copy, anchorCopy: copy }
+  const isReadyMinion =
+    highlights.renderedCopies.size === 0 || highlights.readyCopies.has(copy)
+  const hasPlayableHand =
+    isReadyMinion &&
+    decision.options.some(
+      (o) =>
+        o.kind !== 'pass' &&
+        isHandCardOption(o) &&
+        optionActorCopy(o) === copy,
+    )
+  const direct = finalizeNarrow(decision, directStage, rendered)
+  if (direct.kind !== 'noop') {
+    return hasPlayableHand ? { kind: 'stage', stage: directStage } : direct
+  }
   // Fall back to usable attached abilities when host has no own actions.
   const attached = decision.options.filter(
     (o) =>
       o.kind === 'use_ability' && !isHandCardOption(o) && o.minion === copy,
   )
-  if (attached.length === 0) return { kind: 'noop' }
+  if (attached.length === 0) {
+    return hasPlayableHand ? { kind: 'stage', stage: directStage } : { kind: 'noop' }
+  }
+  if (hasPlayableHand) {
+    return { kind: 'stage', stage: { minionCopy: copy, anchorCopy: copy } }
+  }
   const attachedCopies = new Set(
     attached
       .map((o) => isBoardCardOption(o))
@@ -2362,7 +2562,7 @@ export function isCombatPressChoice(
   if (
     window === 'combat_press' &&
     (choice.kind === 'play' || choice.kind === 'use_ability') &&
-    choice.effects?.some((e) => e.kind === 'press')
+    choice.effects?.some((e) => e.kind === 'press' && !e.detail)
   ) {
     return true
   }
@@ -2528,6 +2728,61 @@ export function formatReferendumTerms(
   }
 
   return chips
+}
+
+export function maxAllocationForRecipient(
+  alloc: Allocation,
+  amounts: readonly number[],
+  idx: number,
+): number {
+  const rec = alloc.recipients[idx]
+  if (!rec) return 0
+  const cur = amounts[idx] ?? 0
+  const spent = amounts.reduce((a, b) => a + b, 0)
+  const remaining = Math.max(0, alloc.points - spent)
+  const otherNonzero = amounts.reduce(
+    (acc, n, i) => acc + (i !== idx && n > 0 ? 1 : 0),
+    0,
+  )
+  const reservedForOthers = Math.max(0, alloc.min_nonzero - (otherNonzero + 1))
+  const maxByMinNonzero = cur + Math.max(0, remaining - reservedForOthers)
+  return rec.cap != null ? Math.min(rec.cap, maxByMinNonzero) : maxByMinNonzero
+}
+
+export function canIncrementAllocation(
+  alloc: Allocation,
+  amounts: readonly number[],
+  idx: number,
+): boolean {
+  const cur = amounts[idx] ?? 0
+  return cur < maxAllocationForRecipient(alloc, amounts, idx)
+}
+
+export function isAllocationValid(
+  alloc: Allocation,
+  amounts: readonly number[],
+): boolean {
+  const spent = amounts.reduce((a, b) => a + b, 0)
+  if (spent !== alloc.points) return false
+  const nonzero = amounts.filter((n) => n > 0).length
+  if (nonzero < alloc.min_nonzero) return false
+  for (let i = 0; i < alloc.recipients.length; i++) {
+    const val = amounts[i] ?? 0
+    if (val < 0) return false
+    const cap = alloc.recipients[i]!.cap
+    if (cap != null && val > cap) return false
+  }
+  return true
+}
+
+export function allocationMinNonzeroHint(
+  alloc: Allocation,
+  amounts: readonly number[],
+): string | null {
+  if (alloc.min_nonzero <= 1) return null
+  const nonzero = amounts.filter((n) => n > 0).length
+  if (nonzero >= alloc.min_nonzero) return null
+  return `At least ${alloc.min_nonzero} recipients required (${nonzero}/${alloc.min_nonzero})`
 }
 
 export function formatAllocationSummary(
@@ -2929,6 +3184,12 @@ function formatPurposePrompt(
       return 'Choose a secret number'
     case 'guess_number':
       return 'Guess the number'
+    case 'anarch_convert':
+      return d === 'chosen'
+        ? 'Choose a vampire for blood, or gain 1 pool'
+        : 'Choose a vampire to become Anarch, or keep him in play'
+    case 'beast_disciplines':
+      return 'Choose a discipline for The Great Beast'
     case 'bid':
     case 'boon_auction':
     case 'time_auction':
@@ -2946,12 +3207,17 @@ export function formatDecisionPrompt(
 ): string | null {
   if (!decision) return null
   if (inter.step === 'actor') return 'Pick glowing minion'
+  if (inter.step === 'hand') return 'Pick glowing hand card'
   if (inter.step === 'target') {
     return formatStagedTargetHint(inter.remaining, view) ?? 'Pick glowing target'
   }
   if (inter.step === 'minion') return 'Pick glowing minion'
   if (inter.step === 'slot') return 'Pick glowing uncontrolled'
-  if (inter.step === 'mode') return 'Choose mode'
+  if (inter.step === 'mode') {
+    return inter.candidateHandIds.size > 0
+      ? 'Choose action or glowing hand card'
+      : 'Choose mode'
+  }
 
   if (decision.allocation) {
     return formatAllocationSummary(decision.allocation, decision, viewerSeat)

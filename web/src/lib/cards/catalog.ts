@@ -114,6 +114,49 @@ export function sortCryptDisciplines(disciplines: readonly string[] | undefined)
   ]
 }
 
+export interface EffectiveDiscipline {
+  code: string
+  superior: boolean
+  gained: boolean
+}
+
+/**
+ * Resolve a minion's displayed disciplines in VTES order (Inferior A–Z on top,
+ * Superior A–Z below), flagging disciplines gained or upgraded beyond printed.
+ */
+export function resolveEffectiveDisciplines(
+  printed: readonly string[] | undefined,
+  live: readonly { discipline: string; superior: boolean }[] | null | undefined,
+  contested = false,
+): EffectiveDiscipline[] {
+  if (!live || contested) {
+    return sortCryptDisciplines(printed).map((d) => ({ ...d, gained: false }))
+  }
+  const printedLevels = new Map<string, number>()
+  for (const raw of printed ?? []) {
+    if (!raw) continue
+    const isSup = raw === raw.toUpperCase() && raw !== raw.toLowerCase()
+    const code = raw.toLowerCase()
+    printedLevels.set(code, Math.max(printedLevels.get(code) ?? 0, isSup ? 2 : 1))
+  }
+  const inf: EffectiveDiscipline[] = []
+  const sup: EffectiveDiscipline[] = []
+  for (const d of live) {
+    const code = d.discipline.toLowerCase()
+    const level = d.superior ? 2 : 1
+    const gained = level > (printedLevels.get(code) ?? 0)
+    const entry: EffectiveDiscipline = { code, superior: d.superior, gained }
+    if (d.superior) {
+      sup.push(entry)
+    } else {
+      inf.push(entry)
+    }
+  }
+  inf.sort((a, b) => a.code.localeCompare(b.code))
+  sup.sort((a, b) => a.code.localeCompare(b.code))
+  return [...inf, ...sup]
+}
+
 interface StoredRecord {
   savedAt: number
   cards: KrcgCard[]

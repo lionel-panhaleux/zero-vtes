@@ -2034,11 +2034,14 @@ pub static JAKE_WASHINGTON: CardDef = CardDef {
         &[Window::MasterPhase],
         Actor::Methuselah,
         &[],
-        &[Effect::BecomesAlly(crate::library::Body {
-            life: 1,
-            strength: 0,
-            bleed: 0,
-        })],
+        &[
+            Effect::BecomesAlly(crate::library::Body {
+                life: 1,
+                strength: 0,
+                bleed: 0,
+            }),
+            Effect::Layer(Modifier::BearerSubtypeOnly(Label::Mortal)),
+        ],
     )],
     abilities: &[ModeDef {
         target: target(

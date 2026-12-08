@@ -1,6 +1,10 @@
 import type { Event, OptionView, TableView } from '@krcg/zvtes-client'
 import { cardDisplayName } from '../cards/catalog'
-import { isCombatPressChoice } from './interaction'
+import {
+  DISCIPLINE_NAMES,
+  formatDisciplineName,
+  isCombatPressChoice,
+} from './interaction'
 import { seatLetter } from './seating'
 
 export interface CopyInfo {
@@ -306,6 +310,21 @@ function appendDecided(
       text: `votes ${choice.favor ? 'FOR' : 'AGAINST'}`,
     })
     out.push({ id: nextLogId++, kind: 'referendum', tokens })
+    return
+  }
+
+  if (
+    (choice.kind === 'slot' || choice.kind === 'choose_discipline') &&
+    choice.value &&
+    DISCIPLINE_NAMES[choice.value.toLowerCase()]
+  ) {
+    const code = choice.value.toLowerCase()
+    tokens.push(
+      { kind: 'text', text: 'chooses ' },
+      { kind: 'disc', code, superior: false },
+      { kind: 'text', text: ` ${formatDisciplineName(code)}` },
+    )
+    out.push({ id: nextLogId++, kind: 'action', tokens })
     return
   }
 

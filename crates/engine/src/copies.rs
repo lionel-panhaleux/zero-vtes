@@ -352,6 +352,12 @@ impl Pile {
         Some((card, self.copies.pop().expect("a copy per card")))
     }
 
+    /// Wipe hidden card identities while preserving pile length.
+    pub(crate) fn redact(&mut self) {
+        self.cards.fill(0);
+        self.copies.fill(CopyId::NONE);
+    }
+
     /// Take the first matching `card` from the bottom.
     pub fn take_card(&mut self, card: u16) -> Option<(u16, CopyId)> {
         let i = self.cards.iter().position(|&c| c == card)?;

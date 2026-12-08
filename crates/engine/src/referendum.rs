@@ -2756,14 +2756,10 @@ impl Engine {
     /// Ally printed pool cost (0 for blood-cost or cardless, RTR 20010711,
     /// LSJ 20060409).
     pub fn ally_pool_cost(&self, m: MinionId) -> i32 {
-        match self.state.minions[m.index()]
-            .kind
+        let v = &self.state.minions[m.index()];
+        v.kind
             .ally_card()
-            .map(|c| crate::library::LIBRARY[c as usize].pool_cost)
-        {
-            Some(crate::library::Cost::Fixed(n)) => n as i32,
-            _ => 0,
-        }
+            .map_or(0, |c| self.state.effective_card_cost(v.owner, None, c, 0).0)
     }
 
     fn kept_cost(&self, ctx: &ReferendumCtx, s: SeatId) -> i32 {
@@ -2779,7 +2775,7 @@ impl Engine {
             .kept_cards
             .iter()
             .filter(|(p, _)| *p == s)
-            .map(|&(_, c)| card_pool_cost(self.state.cards[c.index()].card))
+            .map(|&(_, c)| self.state.effective_card_cost_in_play(c).0)
             .sum();
         allies + weapons
     }
@@ -2831,7 +2827,7 @@ impl Engine {
                     self.kept_candidates(d.effect, seat)
                         .into_iter()
                         .filter(|c| !ctx.terms.kept_cards.iter().any(|(_, k)| k == c))
-                        .filter(|c| card_pool_cost(self.state.cards[c.index()].card) <= left)
+                        .filter(|c| self.state.effective_card_cost_in_play(*c).0 <= left)
                         .map(|c| Choice::ChooseCard(c.0)),
                 )
                 .collect()
@@ -4867,12 +4863,5 @@ impl Engine {
             loss[canceler.index()] = n;
             self.burn_pool_batch(&loss);
         }
-    }
-}
-
-fn card_pool_cost(card: u16) -> i32 {
-    match crate::library::LIBRARY[card as usize].pool_cost {
-        crate::library::Cost::Fixed(n) => n as i32,
-        _ => 0,
     }
 }

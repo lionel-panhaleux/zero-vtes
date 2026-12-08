@@ -17,7 +17,9 @@
     years;
   - `https://sc-bot.krcg.org`: the Succubus Club fork, built on the box and
     served as a static SPA (`deploy/sc_bot.py`,
-    [`human-play.md`](human-play.md)).
+    [`human-play.md`](human-play.md));
+  - `https://zero.krcg.org`: the first-party `zvtes-web` SPA, built locally and
+    served from `/var/www/zero` (`deploy/web.py`, [`web-ui.md`](web-ui.md)).
 
   Restoring weights on `frankfurt` as root:
 
@@ -61,12 +63,14 @@ once before committing (or the underlying commands directly):
   (`ci` profile) and runs `npm test --prefix sdk/ts` against an ephemeral
   local server.
 - **First-party web client (`mise run web-check` / `web-test` / `web-build` /
-  `web-assets-check`)**: `npm install --prefix web` installs `web/`
-  dependencies; `mise run web-check` runs `svelte-check` and `tsc --noEmit`;
-  `mise run web-test` runs the Vitest unit suite; `mise run web-build`
-  bundles the static SPA into `web/dist`; `mise run web-assets-check` checks
-  all 64 WebP card frames and V5 cost icons in `web/public/` (regenerated via
-  `scripts/gen_web_assets.py --frames`). Local dev against a local server:
+  `web-assets-check` / `deploy-web`)**: `npm install --prefix web` installs
+  `web/` dependencies; `mise run web-check` runs `svelte-check` and `tsc
+  --noEmit`; `mise run web-test` runs the Vitest unit suite; `mise run
+  web-build` bundles the static SPA into `web/dist`; `mise run
+  web-assets-check` checks all 64 WebP card frames and V5 cost icons in
+  `web/public/` (regenerated via `scripts/gen_web_assets.py --frames`); `mise
+  run deploy-web` runs `web-build` and deploys `deploy/web.py` (`--diff`) to
+  `zero.krcg.org` on `frankfurt`. Local dev against a local server:
   `VITE_ENGINE_SERVER=http://127.0.0.1:8040 npm run dev --prefix web` (or open
   `/?fixture=5p-chaos` / `/?fixture=card-gallery` for the offline stress
   harness).
@@ -108,6 +112,14 @@ Pushes, tags, and deploys happen on the owner's word:
 - Served weights (`ZVTES_WEIGHTS`) ship alongside `<name>.decks.json`
   (`ZVTES_DECKS`, served at `GET /catalog/taught`) and archive
   `<sha>.safetensors` in `/opt/zvtes/weights/` (`training` skill).
+- First-party web SPA (`zero.krcg.org`, static site on `frankfurt` via
+  `deploy/web.py`): builds `web/dist/` locally, uploads a deterministic tarball
+  when the digest changes, syncs `/var/www/zero`, and configures nginx +
+  HTTP-01 TLS (`server_setup.nginx_site(..., type="spa")`):
+
+  ```sh
+  mise run deploy-web
+  ```
 
 ## Watch list
 

@@ -164,8 +164,9 @@ option that is not a pass) has no counterfactual: its elision is the shared
 `apply` itself. Elision is what makes self-play viable (only live choices reach the
 network; credit assignment shortens accordingly). Every legal block attempt
 is offered, one that cannot reach the stealth included (rules-qa 73.8:
-every legal play); `Engine::classify_option` (`NoiseReason::FutileBlock`)
-hides those under `prompt_mode: "smart"` (docs/engine.md §6.6, §6.24).
+every legal play), and stays prompted under `prompt_mode: "smart"` while
+`Engine::block_can_reach` masks unreachable attempts for bots
+(`zvtes_policy::reachable_blocks`; docs/engine.md §6.6, §6.24).
 
 The human-facing shortcut protocol of the play procedures (binding shortcuts,
 interrupt-and-rewind, "stops") is a client-layer concern on top of the decision

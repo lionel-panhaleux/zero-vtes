@@ -153,8 +153,8 @@ The full statement is [`docs/principles.md`](docs/principles.md) and
 - **Local machine**: check `pgrep -f train.ppo` before running release builds
   or full fuzz sweeps so memory pressure never kills a live training run (`ci`
   profile checks are safe). Kill processes by PID, never broad `pkill -f`.
-- **`frankfurt` (`engine.krcg.org` and `sc-bot.krcg.org`)**: pyinfra + sops
-  deployment (`deploy/`). Never play automated test games against
+- **`frankfurt` (`engine.krcg.org`, `sc-bot.krcg.org`, `zero.krcg.org`)**:
+  pyinfra + sops deployment (`deploy/`). Never play automated test games against
   `https://engine.krcg.org` — they pollute the recorded training corpus; run a
   local `zvtes-server` instead.
 - **Secrets never enter context**: never print, echo, or commit

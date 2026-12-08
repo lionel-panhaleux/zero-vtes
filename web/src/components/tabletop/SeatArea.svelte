@@ -284,25 +284,28 @@
               <span class="out-tag tag-torpor">TRP</span>
               {#each seat.torpor as m (`trp-${m.card.copy}`)}
                 <div class="out-card-wrap">
-                  <Card
-                    cardId={m.card.id}
-                    width={oppOutW}
-                    rim={rimForCopy(m.card.copy)}
-                    blood={m.blood}
-                    capacity={m.capacity}
-                    minionKind={m.kind}
-                    sect={m.sect ?? null}
-                    numbered={m.card.numbered}
-                    onclick={(e) => onMinionClick(m, e)}
-                    onmouseenter={() => {
-                      controller.hovered = { cardId: m.card.id ?? null, minion: m }
-                    }}
-                    onmouseleave={() => {
-                      controller.hovered = null
-                    }}
-                    ondragover={handleDragOver}
-                    ondrop={(e) => handleDropOnCopy(m.card.copy, e)}
-                  />
+                  <CardSlot cardWidth={oppOutW} locked={m.locked}>
+                    <Card
+                      cardId={m.card.id}
+                      width={oppOutW}
+                      rim={rimForCopy(m.card.copy)}
+                      blood={m.blood}
+                      capacity={m.capacity}
+                      minionKind={m.kind}
+                      sect={m.sect ?? null}
+                      disciplines={m.disciplines ?? null}
+                      numbered={m.card.numbered}
+                      onclick={(e) => onMinionClick(m, e)}
+                      onmouseenter={() => {
+                        controller.hovered = { cardId: m.card.id ?? null, minion: m }
+                      }}
+                      onmouseleave={() => {
+                        controller.hovered = null
+                      }}
+                      ondragover={handleDragOver}
+                      ondrop={(e) => handleDropOnCopy(m.card.copy, e)}
+                    />
+                  </CardSlot>
                 </div>
               {/each}
             </div>
@@ -408,25 +411,28 @@
             <span class="self-out-label label-torpor">TORPOR</span>
             <div class="self-out-row">
               {#each seat.torpor as m (`self-trp-${m.card.copy}`)}
-                <Card
-                  cardId={m.card.id}
-                  width={selfOutW}
-                  rim={rimForCopy(m.card.copy)}
-                  blood={m.blood}
-                  capacity={m.capacity}
-                  minionKind={m.kind}
-                  sect={m.sect ?? null}
-                  numbered={m.card.numbered}
-                  onclick={(e) => onMinionClick(m, e)}
-                  onmouseenter={() => {
-                    controller.hovered = { cardId: m.card.id ?? null, minion: m }
-                  }}
-                  onmouseleave={() => {
-                    controller.hovered = null
-                  }}
-                  ondragover={handleDragOver}
-                  ondrop={(e) => handleDropOnCopy(m.card.copy, e)}
-                />
+                <CardSlot cardWidth={selfOutW} locked={m.locked}>
+                  <Card
+                    cardId={m.card.id}
+                    width={selfOutW}
+                    rim={rimForCopy(m.card.copy)}
+                    blood={m.blood}
+                    capacity={m.capacity}
+                    minionKind={m.kind}
+                    sect={m.sect ?? null}
+                    disciplines={m.disciplines ?? null}
+                    numbered={m.card.numbered}
+                    onclick={(e) => onMinionClick(m, e)}
+                    onmouseenter={() => {
+                      controller.hovered = { cardId: m.card.id ?? null, minion: m }
+                    }}
+                    onmouseleave={() => {
+                      controller.hovered = null
+                    }}
+                    ondragover={handleDragOver}
+                    ondrop={(e) => handleDropOnCopy(m.card.copy, e)}
+                  />
+                </CardSlot>
               {/each}
             </div>
           </div>

@@ -818,23 +818,12 @@ impl Engine {
                         }
                     }
                     Effect::LockUnlessDiscard => {
-                        let n = self.state.gehenna_in_play();
-                        let ms: Vec<MinionId> = self.state.minions_of(s).collect();
-                        for m in ms {
-                            let v = &self.state.minions[m.index()];
-                            let mortal = self.state.is_mortal(m);
-                            let big = v.is_vampire()
-                                && self
-                                    .state
-                                    .capacity_by(m, self.state.cards[id.index()].owner)
-                                    .is_some_and(|c| c as usize > n);
-                            if !mortal && !big {
-                                self.interrupts.push(Interrupt::LockOrDiscard {
-                                    seat: s,
-                                    minion: m,
-                                    of: None,
-                                });
-                            }
+                        for m in self.state.lock_unless_discard_targets(s, id) {
+                            self.interrupts.push(Interrupt::LockOrDiscard {
+                                seat: s,
+                                minion: m,
+                                of: None,
+                            });
                         }
                     }
                     Effect::BurnOfCrowdedClan => {

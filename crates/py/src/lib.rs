@@ -1287,12 +1287,9 @@ fn futile_blocks(
         let Step::Decision(req) = e.run() else { break };
         let is_futile = |idx: usize| {
             req.window == WindowLabel::ActionBlock
-                && matches!(req.options[idx], Choice::DeclareBlock { .. })
                 && matches!(
-                    e.classify_option(&req, idx),
-                    zvtes::relevance::OptionRelevance::Noise(
-                        zvtes::relevance::NoiseReason::FutileBlock
-                    )
+                    req.options[idx],
+                    Choice::DeclareBlock { minion } if !e.block_can_reach(req.seat, minion)
                 )
         };
         if (0..req.options.len()).any(is_futile) {

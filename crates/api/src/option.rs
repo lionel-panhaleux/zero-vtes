@@ -32,6 +32,11 @@ pub struct OptionView {
     /// An ability's: who uses it, a minion or the Methuselah with none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub user: Option<User>,
+    /// True when the engine classifies this offered option as cycle/no-effect
+    /// noise (`OptionRelevance::Noise(_)`), e.g. out-of-moment wakes or
+    /// unneeded denials.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub low_impact: bool,
     /// The option in English, when the seat's settings ask for text.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub text: Option<String>,

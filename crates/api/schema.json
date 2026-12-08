@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "zvtes protocol",
-  "version": "3.5.0",
+  "version": "3.7.0",
   "$defs": {
     "About": {
       "description": "What a choice is about (`Decision::about`): each field given where\nthe purpose (or the terms) has it (docs/protocol.md §5).",
@@ -2981,6 +2981,32 @@
           ]
         },
         {
+          "description": "A minion's live effective Disciplines and virtues now (the view's\n`disciplines`), told when they changed since the last view.",
+          "type": "object",
+          "properties": {
+            "disciplines": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/DisciplineLevel"
+              }
+            },
+            "kind": {
+              "type": "string",
+              "const": "disciplines"
+            },
+            "minion": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "kind",
+            "minion",
+            "disciplines"
+          ]
+        },
+        {
           "description": "A Methuselah's victory points now, in halves (the view's\n`vp_halves`), told when they changed since the last view: an oust's\npredator, the last one standing, a survivor at the time limit.",
           "type": "object",
           "properties": {
@@ -4197,6 +4223,13 @@
         "contested": {
           "type": "boolean"
         },
+        "disciplines": {
+          "description": "Its live effective Disciplines and virtues (printed, gained, granted,\nor lent), absent while contested.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/DisciplineLevel"
+          }
+        },
         "kind": {
           "$ref": "#/$defs/MinionKind"
         },
@@ -4588,6 +4621,10 @@
         },
         "kind": {
           "$ref": "#/$defs/OptionKind"
+        },
+        "low_impact": {
+          "description": "True when the engine classifies this offered option as cycle/no-effect\nnoise (`OptionRelevance::Noise(_)`), e.g. out-of-moment wakes or\nunneeded denials.",
+          "type": "boolean"
         },
         "minion": {
           "description": "The minion the option is about otherwise (blocker, voter, payer,\nthe vampire an ability is on).",

@@ -34,6 +34,7 @@ fn option(index: u32, key: ChoiceKey) -> OptionView {
         abilities: None,
         apart: vec![],
         user: None,
+        low_impact: false,
         text: None,
     }
 }

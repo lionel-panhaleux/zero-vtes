@@ -18,7 +18,7 @@ is created by one request, each interactive seat claims its own private
 token once, and each plays over a WebSocket. Every game is recorded,
 anonymously, and kept two years to train and test the engine (§11).
 
-Version **3.5.0**. The types: the models of the [API
+Version **3.7.0**. The types: the models of the [API
 reference](https://engine.krcg.org/docs), also as
 [JSON Schema](https://engine.krcg.org/schema.json) (2020-12) and
 [TypeScript](https://engine.krcg.org/protocol.ts). A zero-dependency
@@ -398,6 +398,8 @@ the previous one, never the engine's state.
   `red_list_mark` marker, its `seat` the marking Methuselah; a minion out of
   play with its cards, an `out_of_play` one; one contested yet in play, a
   `contested` one, its `contested` field false: a two-player game, §1),
+  `disciplines[]` (`{discipline, superior}`: live effective Disciplines and
+  virtues — printed, gained, granted, or lent; omitted while contested),
   `stored[]` (cards stored on it face down, Hukros, or on an ally's card,
   Shadow Court Satyr: hidden to the other seats, top last).
 - `action`: `seat`, `acting`, `kind` (`bleed`, `hunt`, …, `card`), `step`
@@ -603,6 +605,12 @@ seat 2; burn 2 pool to keep card 9.)
   text its controller's prey uses; the seat said, so a `user` reads
   alone). An absent `actor` is not the
   Methuselah: `user` says.
+- `low_impact` — optional boolean (`true` when set, omitted when false) on
+  offered `Decision.options[]`: true when the engine's relevance classifier
+  marks the option as cycle/no-effect noise (`Noise(_)` — e.g. out-of-moment
+  wakes, unneeded stealth reductions or block denials, or legal no-op
+  abilities). Clients may use it to render a subtler rim while keeping the
+  option playable.
 - A pass doing more than declining the options beside it says what in
   its `effects`: `end_phase` (`detail`: `master`, `minion`,
   `influence`, `discard`) ends the phase; in `action_block`, `block`
@@ -651,11 +659,12 @@ any time by `settings`:
   anti-aggravated options before strikes are chosen (hand cards stay offered
   once at `combat_before_resolution` for cycling, in-play anti-aggravated
   abilities only when aggravated damage is incoming); `AnyImpulse` options
-  outside their natural moments when nothing else pauses; legal no-op
-  abilities; and futile `declare_block` attempts that cannot reach stealth.
-  A decision left with `pass` alone — or a zero-effect mandatory trigger
-  (0-torpor `Dragonbound`) — auto-resolves (`auto_passed`, sent privately to
-  this seat only).
+  outside their natural moments when nothing else pauses; and legal no-op
+  abilities — while `declare_block` declines always stay prompted.
+  A decision left with `pass` alone — or a zero-effect mandatory phase trigger
+  (such as 0-torpor `Dragonbound`, `Nightmares upon Nightmares` with no
+  affected minion, or `Recalled to the Founder` with fewer than 3 same-clan
+  vampires) — auto-resolves (`auto_passed`, sent privately to this seat only).
 - `stops` (default `{}`): map of `Window` → `StopMode` (`stop` or
   `auto_pass`). Per-window overrides take precedence over `prompt_mode`:
   - `stop`: always prompt in that window with every legal option, even
@@ -778,6 +787,7 @@ Additionally:
 | `title` | `minion`, `title`? (absent: none): a vampire's title now |
 | `markers` | `minion`, `markers` (§6's): a minion's markers now, told when they changed since the last view, or as it returns to play (a Red List mark, a counter of a kind; a lasting effect, its card told entering play too) |
 | `traits` | `minion`, `traits` (§6's): a minion's traits now, told when they changed since the last view, or as it returns to play (Black Hand gained, made Red List or infernal) |
+| `disciplines` | `minion`, `disciplines` (§6's): a minion's live effective Disciplines and virtues now, told when they changed since the last view, or as it returns to play |
 | `victory_points` | `seat`, `vp_halves`: a Methuselah's victory points now, told when they changed since the last view (an oust's predator, as the table stood before the Methuselahs ousted at once; the last standing; a survivor at the time limit) |
 | `ousted` | `seat` |
 | `withdrawal_announced` | `seat`: a withdrawal announced (§1) |
@@ -851,24 +861,24 @@ tests hold every view to it. What it applies:
   blood, else nothing; unlocked; a card its place's holder as controller, a
   card back its counters), then each difference told after its move:
   `blood`, `locked`, `counters`, `controller`, and a minion's `capacity`,
-  `title`, `sect`, `markers` and `traits` as the view finds them (its name is
-  its card's, none for a nameless `token`: Absimiliard's Army; its kind its
-  `enters_play`'s, or the `leaves_play`'s of one into a contest at once, its
-  `numbered` its move's or its `enters_play`'s);
+  `title`, `sect`, `markers`, `traits` and `disciplines` as the view finds them
+  (its name is its card's, none for a nameless `token`: Absimiliard's Army; its
+  kind its `enters_play`'s, or the `leaves_play`'s of one into a contest at
+  once, its `numbered` its move's or its `enters_play`'s);
 - a contest: `leaves_play` `contested` puts a minion out of play there (no
-  title, sect, capacity nor traits while it lasts) or a card in its own
-  contest (`contested`; the cards on a contested minion are out of play with
-  it, unmarked: one in its own contest told so as its minion goes, its own
-  contest over), told after its move when it comes into the contest at
-  once (a second copy influenced out, a unique card played, a card back
-  with its minion into a contest of its own); `enters_play` ends it;
+  title, sect, capacity, traits nor disciplines while it lasts) or a card in
+  its own contest (`contested`; the cards on a contested minion are out of play
+  with it, unmarked: one in its own contest told so as its minion goes, its own
+  contest over), told after its move when it comes into the contest at once (a
+  second copy influenced out, a unique card played, a card back with its minion
+  into a contest of its own); `enters_play` ends it;
 - the rest by the event of its field: `pool`, `blood`, `torpor` (ready or in
   torpor), `incapacitated` (ready or incapacitated), `locked` (a card or
   minion in a contest too), `counters` (a card's, in training too; a slot by
-  its place), `vandal_counters` (a location's `vandal`), `controller` (a
-  card in a contest on a minion taken too), `capacity`, `title`, `sect`,
-  `markers`, `traits`, `hand` (a hand turned face up or down for the viewer),
-  `victory_points`, `edge`, `turn` (its unlock phase), `turn_order` and
+  its place), `vandal_counters` (a location's `vandal`), `controller` (a card
+  in a contest on a minion taken too), `capacity`, `title`, `sect`, `markers`,
+  `traits`, `disciplines`, `hand` (a hand turned face up or down for the
+  viewer), `victory_points`, `edge`, `turn` (its unlock phase), `turn_order` and
   `phase`, `transfers` (none once a phase begins), a decision's number
   after `decided` and `auto_passed` (which may trail `view.decision` by
   suppressed hidden-hand silent passes of other seats), and the action,
@@ -888,8 +898,8 @@ out of torpor, a card come into play); so are the cards a search shows
 its seat in its library (the decision's, §6). A card is numbered as the
 next view numbers it (one that went out of sight and back between two
 views keeps its number, §3). The `*_state` events, `sect`, `markers`,
-`traits`, `victory_points`, training counters and a minion's state as it comes
-into play are told as a view finds them (after the events of the step
+`traits`, `disciplines`, `victory_points`, training counters and a minion's
+state as it comes into play are told as a view finds them (after the events of
 that moved them; none against the view an `undone` drops): their values
 are computed (a stealth, an intercept, the votes), not moved by one
 change. A client animating from events resyncs on the next view. The
@@ -911,7 +921,7 @@ its strikes, then ended; every card `resolved` or `canceled` told played
 | `GET /catalog/decks` | what each of `GET /catalog`'s decks is, in its order (`CatalogDeck`): its `name`, `title` (the deck's own name: `name` without its ` (set)`, `Hecata`, or a tournament winner's ` (event, date)`), `kind` (`precon`: the V5 precons, the anniversary and Sabbat V5 decks; `starter`: a New Blood mini-starter, a half deck; `twda`: a tournament-winning deck), `list`, and a `twda` deck's `twda` id, `event` and `date` (`YYYY-MM-DD`) |
 | `GET /catalog/taught` | the decks the bot plays worst: the training line's measure of the served weights on the catalog's tournament-winning decks (`TaughtDecks`): `weights` (`GET /version`'s), `engine`, `measured` (a day), `measure` (how, one line), `decks` the lowest VP share first, each its catalog `name`, its `title` (the deck's own name: `name` without ` (event, date)`), `list`, `twda` id, `event`, `date`, `games`, `wins`, `vp` (a game), `vp_share` (0.25 even at four seats). 404 while the served weights have no measure |
 | `GET /cards` | the cards the engine plays, `[id, name]`: KRCG id, and the name a decklist may give for it (a vampire whose name several carry with KRCG's suffix: `Theo Bell (G2)`, `Theo Bell (G6)`; `(ADV)` an advanced vampire) |
-| `POST /decks/check?seats=` | body: a decklist (`DeckList`, as a seat's `deck`); `{"playable": true}`, or the `SpecError` (400) a game of `seats` (2 to 5, default 4; 2: the two-player variant, §1) would refuse it with, its `seat` 0: `unsupported` naming each card outside the pool, `deck_size`, `two_player_deck`. A deck checked is not counted at `/admin/unsupported` |
+| `POST /decks/check?seats=` | body: a decklist (`DeckList`, as a seat's `deck`); `{"playable": true}`, or the `SpecError` (400) a game of `seats` (2 to 5, default 4; 2: the two-player variant, §1) would refuse it with, its `seat` 0: `unsupported` naming each card outside the pool, `deck_size`, `two_player_deck` |
 | `POST /games` | body: a `GameSpec` (2 to 5 seats, 1 to 5 interactive seats, optional `spectator_delay` in seconds); returns `CreatedGame` (`{game, seats: [{seat, claim}], spectator_token, dealt}`), or a `SpecError` (400). The deal's seed is the server's, 128 random bits from OS CSPRNG formatted as 32 lowercase hex digits: a spec's `seed` is kept only with the admin token (a playtest's fixed deal), 1–32 hex digits, else `SpecError` `seed`. A bot seat sent with no `deck` is dealt one, by the seed: a precon or a tournament winner the served weights take a VP share of at least 0.15 with (`GET /catalog/taught`), at two seats one of VEKN's two-player lists (`GET /catalog?seats=2`), so that no two seats share a vampire (by name: advanced and base, every group, one) but Anarch Convert and one other at 1–2 copies in each crypt holding it, else the draw sharing least; `dealt` names each seat's dealt deck as `GET /catalog` does (`null`: a deck sent, played as sent) |
 | `POST /games/{game}/claim` | body: `{"claim": "…"}`; exchanges one interactive seat's one-time claim code for `{"game", "seat", "token"}` (200), or 404 (no such game), 401 (bad claim), 409 (already claimed) |
 | `GET /games/{game}/ws` | WebSocket: one JSON command or message per text frame; the first command is `join` with either a claimed seat `token` or `spectator_token`. 404 to any request once the game has left the server (the idle timeout passed, after its end or with no command, or a server restart ended it), so a client whose socket will not reopen can `fetch` it to tell |
@@ -919,7 +929,6 @@ its strikes, then ended; every card `resolved` or `canceled` told played
 | `GET /admin/games?since=&engine=&limit=` | the games recorded, oldest first: `id`, `engine`, `client`, `started`, `ended` (absent: going on the server now), `result`, `entries` (the operator's: `Authorization: Bearer <admin token>`) |
 | `GET /admin/games/{game}/record` | any game's record, as far as it went (the operator's) |
 | `GET /admin/feedback?since=&limit=` | the players' feedback, oldest first: `game`, `engine`, `at` (Unix ms), `decision`, `text` (the operator's) |
-| `GET /admin/unsupported` | the cards refused decks named (`SpecError` `unsupported`), counted: `[{id, count}]`, KRCG ids, the most asked first (ids and counts only; the operator's; a card a deck named by name is not counted: the engine knows no name outside its pool) |
 
 No account: the token is the seat, never in a URL. Any page may play
 (`engine.krcg.org` allows every origin, the WebSocket's too): the

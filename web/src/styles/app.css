@@ -89,6 +89,12 @@ button.danger:hover:not(:disabled) {
     0 0 22px rgba(108, 199, 232, 0.28);
 }
 
+.rim-low-impact {
+  box-shadow:
+    0 0 0 1.5px var(--rim-low-impact),
+    0 0 7px rgba(122, 138, 150, 0.34);
+}
+
 .rim-staged {
   box-shadow:
     0 0 0 3px var(--rim-staged),

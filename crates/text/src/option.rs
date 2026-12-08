@@ -1229,6 +1229,7 @@ mod tests {
             abilities: None,
             apart: Vec::new(),
             user: None,
+            low_impact: false,
             text: None,
         }
     }

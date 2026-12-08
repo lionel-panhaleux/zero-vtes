@@ -2814,7 +2814,7 @@ pub fn holds_for_minion(
             f == CardFilter::HasLabel(crate::library::Label::Mortal)
         }
         Requirement::TargetAllyCard(f) => {
-            matches!(v.kind, crate::state::MinionKind::Ally { card, .. } if f.matches(card))
+            matches!(v.kind, crate::state::MinionKind::Ally { id, .. } if st.card_in_play_matches(id, f))
         }
         Requirement::TargetUnlocked => !v.locked,
         Requirement::TargetBelowCapacity => {
@@ -3161,9 +3161,8 @@ pub fn holds_for_card_target(
             pool_above,
             damage_above,
         } => {
-            let target = c.host.map_or(Target::None, Target::Minion);
             is_weapon(c.card)
-                && (pool_cost(st, st.card_controller(id), c.card, target) > pool_above as i32
+                && (st.effective_card_cost_in_play(id).0 > pool_above as i32
                     || regular_strike_damage(c.card)
                         .is_some_and(|(n, aggravated)| aggravated || n > damage_above))
         }
@@ -3174,49 +3173,15 @@ pub fn holds_for_card_target(
         Requirement::TargetCard(CardFilter::Type(CardType::Equipment)) => {
             is_equipment_in_play(c.card) || becomes_weapon(c.card)
         }
-        // Equipment cost includes its bearer's reductions (RTR 19941109).
+        // Effective cost includes bearer reductions and standing discounts
+        // (RTR 19941109, LSJ 20080107, LSJ 20091124).
         Requirement::TargetCard(CardFilter::CostAtMost(n)) => {
-            match c.host.filter(|_| is_equipment_in_play(c.card)) {
-                Some(h) => {
-                    let fixed = |k: Cost| match k {
-                        Cost::Fixed(k) => Some(k),
-                        Cost::None => Some(0),
-                        Cost::X => None,
-                    };
-                    let lib = &LIBRARY[c.card as usize];
-                    let (Some(pool), Some(mut blood)) =
-                        (fixed(lib.pool_cost), fixed(lib.blood_cost))
-                    else {
-                        return false;
-                    };
-                    let mut pool = pool as i32;
-                    st.printed_cost_off(h, c.card, c.mode)
-                        .apply(&mut pool, &mut blood);
-                    // Locquipment standing reduction.
-                    if st.card_in_play_matches(id, CardFilter::Location) {
-                        let off = st.location_discount(st.card_controller(id));
-                        pool = (pool - off as i32).max(0);
-                        blood = blood.saturating_sub(off);
-                    }
-                    pool <= n as i32 && blood <= n
-                }
-                // Location standing reduction on blood or pool cost
-                // (LSJ 20080107, LSJ 20091124).
-                None if st.card_in_play_matches(id, CardFilter::Location) => {
-                    let lib = &LIBRARY[c.card as usize];
-                    let off = st.location_discount(st.card_controller(id)) as i32;
-                    match (lib.pool_cost, lib.blood_cost) {
-                        (Cost::X, _) | (_, Cost::X) => false,
-                        (p, b) => {
-                            let k = |k: Cost| match k {
-                                Cost::Fixed(k) => k as i32,
-                                _ => 0,
-                            };
-                            (k(p) - off).max(0) <= n as i32 && (k(b) - off).max(0) <= n as i32
-                        }
-                    }
-                }
-                None => CardFilter::CostAtMost(n).matches(c.card),
+            let lib = &LIBRARY[c.card as usize];
+            if lib.pool_cost == Cost::X || lib.blood_cost == Cost::X {
+                false
+            } else {
+                let (pool, blood) = st.effective_card_cost_in_play(id);
+                pool <= n as i32 && blood <= n
             }
         }
         Requirement::TargetCard(f) => st.card_in_play_matches(id, f),
