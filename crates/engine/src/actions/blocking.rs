@@ -1116,8 +1116,7 @@ impl Engine {
                     ]
                 }
             }
-            ActionState::WouldSucceed if !a.failed => vec![Window::ActionWouldBeSuccessful],
-            ActionState::WouldSucceed => vec![],
+            ActionState::WouldSucceed => vec![Window::ActionWouldBeSuccessful],
             // Queued after-resolution combat precedes after-resolution plays
             // (ANK 20250716).
             ActionState::AfterResolution if a.queued_combat.is_some_and(|q| q.after_resolution) => {
@@ -1138,14 +1137,12 @@ impl Engine {
 
     pub(crate) fn action_request(&self) -> Option<DecisionRequest> {
         let a = self.action.as_ref().expect("action context");
-        if self.acting_gone(a) || a.fail_combat.is_some() {
+        if self.acting_gone(a) || a.fail_combat.is_some() || Self::failed_pre_resolution(a) {
             return None;
         }
         let seat = a.window.current()?;
         let mut options = vec![Choice::Pass];
-        // A failed action cannot be blocked anymore.
         if a.state == ActionState::Open
-            && !a.failed
             && !a.ended_early
             && self.eligible_blockers(a).contains(&seat)
             && !a.declined.contains(&seat)
@@ -1160,7 +1157,6 @@ impl Engine {
         // A change of blocker while ongoing attempt is not succeeding
         // (Rulebook B.3, LSJ 20081202, rules-qa 48.3).
         if matches!(a.state, ActionState::Attempt(_))
-            && !a.failed
             && !a.ended_early
             && !a.declined.contains(&seat)
             && self.eligible_blockers(a).contains(&seat)
@@ -1584,6 +1580,20 @@ impl Engine {
             )
     }
 
+    /// Action failed without fail-combat before resolution: close immediately.
+    fn failed_pre_resolution(a: &ActionCtx) -> bool {
+        a.failed
+            && a.fail_combat.is_none()
+            && matches!(
+                a.state,
+                ActionState::AsAnnounced
+                    | ActionState::Open
+                    | ActionState::Attempt(_)
+                    | ActionState::Declined
+                    | ActionState::WouldSucceed
+            )
+    }
+
     /// Advance action state on window close (rulebook A.4, B.4, C.3;
     /// spec §2.2).
     pub(crate) fn action_advance(&mut self) {
@@ -1606,6 +1616,13 @@ impl Engine {
             } else {
                 self.flow = Flow::Action;
             }
+            return;
+        }
+        if Self::failed_pre_resolution(self.action.as_ref().expect("action context")) {
+            // Failed before resolution closes pre-resolution windows and still
+            // counts for NRA (ANK 20211015, RTR 20180719).
+            self.failed_block_feeds();
+            self.resolved_as(Outcome::Failed);
             return;
         }
         if self.action.as_ref().expect("action context").state == ActionState::AsAnnounced
@@ -1696,7 +1713,6 @@ impl Engine {
             ActionState::Declined if a.ended_early => self.resolved_as(Outcome::Failed),
             ActionState::Declined | ActionState::WouldSucceed => {
                 let would_succeed = a.state == ActionState::Declined
-                    && !a.failed
                     && (a.kind == ActionKind::Bleed
                         && a.bleed_amount(&self.state) > 0
                         && a.bleed_target
@@ -1706,10 +1722,6 @@ impl Engine {
                     a.state = ActionState::WouldSucceed;
                     a.fresh_window();
                     self.flow = Flow::Action;
-                } else if a.failed {
-                    // Failed at resolution still counts for NRA (ANK 20211015,
-                    // RTR 20180719).
-                    self.resolved_as(Outcome::Failed);
                 } else if !self.offer_reduction_at_resolution() && !self.offer_named_x() {
                     let source = self.action.as_ref().expect("action").cause_source();
                     self.caused(Cause::Effect(source), Self::succeed);

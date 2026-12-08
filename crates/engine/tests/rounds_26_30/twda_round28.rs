@@ -6760,6 +6760,77 @@ fn scobax_superior_fails_unless_paid() {
     }
 }
 
+/// Failing an action before resolution (`Scobax` `[STR]` with 0 blood or
+/// declined payment, and `ActionFails` via `Faerie Wards`) closes
+/// pre-resolution windows immediately without offering further `ActionBlock`
+/// or `ActionBlocksDeclined` prompts.
+#[test]
+fn failed_action_closes_pre_resolution_windows_immediately() {
+    for case in ["scobax_zero_blood", "scobax_declined", "action_fails"] {
+        let mut e = game(2);
+        let a = e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+        e.state.minions[a.index()].gained_levels.push("dom");
+        if case == "scobax_zero_blood" {
+            e.state.minions[a.index()].blood = 0;
+        }
+        e.add_minion(SeatId(0), plain("Brujah", 1), 4, false);
+        let r = if case == "action_fails" {
+            let v = e.add_minion(SeatId(1), textless(|c| c.capacity >= 7, 0), 4, false);
+            e.state.minions[v.index()].gained_levels.push("myt");
+            v
+        } else {
+            let v = e.add_minion(SeatId(1), plain("Ventrue", 0), 4, false);
+            striga(&mut e, 1, v, 2);
+            v
+        };
+        e.add_minion(SeatId(1), plain("Ventrue", 1), 4, false);
+        // Cards playable in `ActionBlock` / `ActionBlocksDeclined` so neither
+        // window would elide if left open after the action fails.
+        hand(&mut e, 0, &["Conditioning"]);
+        if case == "action_fails" {
+            hand(&mut e, 1, &["Faerie Wards", "On the Qui Vive"]);
+        } else {
+            hand(&mut e, 1, &["Scobax", "Scobax", "On the Qui Vive"]);
+        }
+        if case != "scobax_zero_blood" {
+            // A 0-blood vampire's mandatory hunt elides straight into
+            // `ActionBlock`.
+            pick(&mut e, bleed(a));
+        }
+        if case == "action_fails" {
+            pick_when(&mut e, act(0, 1, r, Target::None));
+        } else {
+            pick_when(&mut e, act(0, 2, r, Target::None));
+            if case == "scobax_declined" {
+                pick_when(&mut e, Choice::Pass);
+            }
+        }
+        loop {
+            let req = request(&mut e);
+            assert!(
+                !matches!(
+                    req.window,
+                    WindowLabel::ActionAsAnnounced
+                        | WindowLabel::ActionBlock
+                        | WindowLabel::ActionBlocksDeclined
+                        | WindowLabel::ActionWouldBeSuccessful
+                ),
+                "{case}: pre-resolution window {:?} offered to {:?} after action failed",
+                req.window,
+                req.seat
+            );
+            if req.seat == SeatId(0) && req.window == WindowLabel::MinionPhase {
+                break;
+            }
+            pick(&mut e, Choice::Pass);
+        }
+        assert_eq!(
+            e.state.seats[1].pool, 10,
+            "{case}: failed bleed dealt no pool"
+        );
+    }
+}
+
 /// Scobax in a hand keeps a block in reach (docs/engine.md §3: third-party
 /// stealth strips counted by `block_can_reach`): a 0-intercept vampire
 /// against a +1 stealth hunt reaches it only with a [str] vampire and a
