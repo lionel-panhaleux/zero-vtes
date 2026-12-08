@@ -159,16 +159,17 @@ client                                  host
 - The game ends when one Methuselah is left, at the time limit, when
   every interactive seat (`human` and `external_agent`) has been ousted
   (`humans_ousted`; when one human is ousted while another remains in the
-  game, play continues), when an active interactive seat leaves, or after
-  the idle timeout (`joined.idle_timeout`). A server restart resumes the
-  games going, rebuilt from their records: every claimed seat (and
-  spectator) joining again with its token gets a fresh start, `joined`
-  and any pending decision, interactive seats named `human` or
-  `external_agent` (a record keeps no display name). One the restart
-  cannot resume (its idle time run out, a rules change its record no
-  longer replays on, a bot no longer served as recorded) is ended,
-  `server_restart` (§11): joining it then finds no game (its socket's
-  URL answers 404, §10).
+  game, play continues), or when an active interactive seat leaves
+  (`abandoned`). After the idle timeout (`joined.idle_timeout`), the host
+  evicts the game from memory with `over` (`idle_timeout`). A claimed seat
+  reconnecting later with its token to `/games/{game}/ws` lazily resumes an
+  `idle_timeout` or `server_restart` game from its record: every seat
+  joining gets a fresh start (`joined` and any pending decision, interactive
+  seats named `human` or `external_agent` — a record keeps no display name).
+  A server restart resumes active games still within their idle window at
+  startup and marks the rest `server_restart` (§11); if a record can no
+  longer replay (a rules change or a bot no longer served as recorded),
+  joining it is refused (`over` or 404, §10).
 
 ### A minimal client
 
@@ -297,7 +298,7 @@ A JSON object with `seq`, `reply_to`? and a `type`:
 | `joined` | `protocol`, `engine` (commit), `game`, `seat` (`null` for a spectator), `spectator` (`true` for a spectator), `seats` (`name`, `kind`: `human` / `bot` / `external_agent`, `bot` profile, `connected`? for interactive seats), `settings`, `idle_timeout`, `view` |
 | `events` | `events`: one step — a decision taken and what it did until the next — or the engine's run before a decision or the end (§9); `view` after a step, or after the run before a decision the host takes, when `views` is `steps` (§8) |
 | `decision` | `decision`, `seat`, `window`, `source`?, `purpose`?, `about`?, `due`?, `options`, `undo`, `allocation`?, `votes`?, `view`; `prompt` with `text` |
-| `over` | `vp_halves` (per seat), `winner`? (the most VPs, at least 2, alone), `reason` (`{"type": …}`: `last_standing`, `time_limit`, `humans_ousted`, `abandoned` + `seat`, `engine_error`; in a record only, `server_restart`), `view` |
+| `over` | `vp_halves` (per seat), `winner`? (the most VPs, at least 2, alone), `reason` (`{"type": …}`: `last_standing`, `time_limit`, `humans_ousted`, `abandoned` + `seat`, `idle_timeout`, `engine_error`; in a record only, `server_restart`), `view` |
 | `noted` | `decision`: the seat's `feedback` recorded, at that decision (`reply_to` its `id`) |
 | `presence` | `seat`, `connected`: an interactive seat connected (`true`) or disconnected (`false`), sent to other joined interactive seats and spectators while the game is live |
 | `replay` | `through`: sent first, unnumbered, to a seat joining `after` 0 (§2): the messages up to this `seq` are the game told again, the ones after it are live |
@@ -930,8 +931,8 @@ its strikes, then ended; every card `resolved` or `canceled` told played
 | `POST /decks/check?seats=` | body: a decklist (`DeckList`, as a seat's `deck`); `{"playable": true}`, or the `SpecError` (400) a game of `seats` (2 to 5, default 4; 2: the two-player variant, §1) would refuse it with, its `seat` 0: `unsupported` naming each card outside the pool, `deck_size`, `two_player_deck` |
 | `POST /games` | body: a `GameSpec` (2 to 5 seats, 1 to 5 interactive seats, optional `spectator_delay` in seconds); returns `CreatedGame` (`{game, seats: [{seat, claim}], spectator_token, dealt}`), or a `SpecError` (400). The deal's seed is the server's, 128 random bits from OS CSPRNG formatted as 32 lowercase hex digits: a spec's `seed` is kept only with the admin token (a playtest's fixed deal), 1–32 hex digits, else `SpecError` `seed`. A bot seat sent with no `deck` is dealt one, by the seed: a precon or a tournament winner the served weights take a VP share of at least 0.15 with (`GET /catalog/taught`), at two seats one of VEKN's two-player lists (`GET /catalog?seats=2`), so that no two seats share a vampire (by name: advanced and base, every group, one) but Anarch Convert and one other at 1–2 copies in each crypt holding it, else the draw sharing least; `dealt` names each seat's dealt deck as `GET /catalog` does (`null`: a deck sent, played as sent) |
 | `POST /games/{game}/claim` | body: `{"claim": "…"}`; exchanges one interactive seat's one-time claim code for `{"game", "seat", "token"}` (200), or 404 (no such game), 401 (bad claim), 409 (already claimed) |
-| `GET /games/{game}/ws` | WebSocket: one JSON command or message per text frame; the first command is `join` with either a claimed seat `token` or `spectator_token`. 404 to any request once the game has left the server (the idle timeout passed, after its end or with no command, or a server restart ended it), so a client whose socket will not reopen can `fetch` it to tell |
-| `GET /games/{game}/record` | the game's record (§11), `Authorization: Bearer <token>` (any claimed seat token or `spectator_token`), once the game is over (409 before: the record replayed would show the hidden cards) |
+| `GET /games/{game}/ws` | WebSocket: one JSON command or message per text frame; the first command is `join` with either a claimed seat `token` or `spectator_token`. Reconnecting with a seat token lazily resumes a game evicted on `idle_timeout` or `server_restart` (§2). 404 to any request once the game is permanently gone, so a client whose socket will not reopen can `fetch` it to tell |
+| `GET /games/{game}/record` | the game's record (§11), `Authorization: Bearer <token>` (any claimed seat token or `spectator_token`), once the game is permanently over (409 while live or resumable on `idle_timeout`/`server_restart`: the record replayed would show the hidden cards) |
 | `GET /admin/games?since=&engine=&limit=` | the games recorded, oldest first: `id`, `engine`, `client`, `started`, `ended` (absent: going on the server now), `result`, `entries` (the operator's: `Authorization: Bearer <admin token>`) |
 | `GET /admin/games/{game}/record` | any game's record, as far as it went (the operator's) |
 | `GET /admin/feedback?since=&limit=` | the players' feedback, oldest first: `game`, `engine`, `at` (Unix ms), `decision`, `text` (the operator's) |

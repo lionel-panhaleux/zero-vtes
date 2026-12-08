@@ -368,6 +368,13 @@ pub async fn resume(
                     return;
                 }
             };
+            // Queue `Reopen` before `ready_tx` and `run()` so FIFO ordering
+            // places it strictly after any prior `End` and before new writes.
+            if record.result.is_some() && !game.is_over() {
+                let _ = store.send(Put::Reopen {
+                    game: thread_id.clone(),
+                });
+            }
             let _ = ready_tx.send(Ok(game.interactive().to_vec()));
             let flushed = record.entries.len();
             run(
@@ -519,8 +526,8 @@ fn deliver(
     }
 }
 
-/// Serves a game's jobs until it is idle too long; then it ends (as
-/// abandoned if not over) and the thread exits. `flushed`: the record's
+/// Serves a game's jobs until it is idle too long; then it pauses
+/// (`idle_timeout` if not over) and the thread exits. `flushed`: the record's
 /// entries already stored.
 #[allow(clippy::too_many_arguments)]
 fn run(
@@ -722,8 +729,8 @@ mod tests {
         })
     }
 
-    // A game never joined ends at its idle timeout too (docs/protocol.md
-    // §2), recorded abandoned: its seat's leave would be refused, not
+    // A game never joined pauses at its idle timeout too (docs/protocol.md
+    // §2), recorded `idle_timeout`: its seat's leave would be refused, not
     // joined, and the record left going.
     #[tokio::test]
     async fn a_game_never_joined_ends_at_its_idle_timeout() {
@@ -744,7 +751,6 @@ mod tests {
         .await
         .unwrap();
         let id = created.game;
-        let seat = created.seats[0].seat;
         let mut ended = None;
         for _ in 0..300 {
             ended = store.record(&id, None).await.filter(|r| r.ended.is_some());
@@ -754,10 +760,7 @@ mod tests {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
         let r = ended.expect("recorded ended");
-        assert_eq!(
-            r.result.map(|g| g.reason),
-            Some(EndReason::Abandoned { seat })
-        );
+        assert_eq!(r.result.map(|g| g.reason), Some(EndReason::IdleTimeout));
         assert!(r.entries.is_empty(), "nothing refused: {:?}", r.entries);
         assert!(!store.going().await.unwrap().iter().any(|(g, _)| *g == id));
         let _ = std::fs::remove_dir_all(&dir);
@@ -1720,5 +1723,171 @@ mod tests {
         drop(h);
         let _ = handle_thread.join();
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    // A game evicted on idle timeout (`EndReason::IdleTimeout`) stays resumable
+    // from its record and reopens cleanly on reconnect; an explicitly left
+    // (`Abandoned`) game is not resumable.
+    #[tokio::test]
+    async fn an_idle_timed_out_game_can_be_resumed_while_abandoned_cannot() {
+        let dir = std::env::temp_dir().join(format!("zvtes-idle-resume-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let store = Store::open(None, dir.clone()).await;
+        let (put, rx) = tokio::sync::mpsc::unbounded_channel();
+        tokio::spawn(store.clone().run(rx));
+        let games = Games::default();
+        let created = start(
+            &games,
+            spec(),
+            vec![None; 4],
+            None,
+            put.clone(),
+            Duration::from_millis(80),
+        )
+        .await
+        .unwrap();
+        let id = created.game.clone();
+        let claim = created.seats[0].claim.clone();
+        let h = games.get(&id).unwrap();
+        let (seat, token) = h.claim(&id, &claim, &put).unwrap();
+        let seat_hash = crate::store::hash(&token);
+        let conn = h.join_seat(&seat_hash).unwrap();
+        h.jobs
+            .send(Job::Join {
+                seat,
+                mine: conn.mine,
+                push: conn.push_tx,
+                input: In {
+                    id: None,
+                    command: Command::Join {
+                        token: None,
+                        after: None,
+                    },
+                },
+            })
+            .unwrap();
+        let mut push = conn.push_rx;
+        let mut first_outs = Vec::new();
+        while let Some(batch) = push.recv().await {
+            let has_decision = batch
+                .iter()
+                .any(|o| matches!(o.message, Message::Decision(_)));
+            first_outs.extend(batch);
+            if has_decision {
+                break;
+            }
+        }
+        let before = pending(&first_outs).expect("initial decision").clone();
+        drop(h);
+        drop(push);
+
+        // Wait for idle timeout eviction.
+        let mut ended = None;
+        for _ in 0..300 {
+            if games.get(&id).is_none() {
+                ended = store.record(&id, None).await.filter(|r| r.ended.is_some());
+                if ended.is_some() {
+                    break;
+                }
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        let rec = ended.expect("idle-timed-out record");
+        assert_eq!(
+            rec.result.as_ref().map(|r| r.reason),
+            Some(EndReason::IdleTimeout)
+        );
+        assert!(store.is_resumable(&id).await);
+        let tokens = store.tokens(&id).await.expect("stored tokens");
+        assert!(tokens.has_seat(&seat_hash));
+        assert!(!tokens.has_seat("not-a-seat-token"));
+
+        // Lazily resume: `resume()` itself reopens the store before joins.
+        resume(
+            &games,
+            id.clone(),
+            rec,
+            tokens,
+            None,
+            put.clone(),
+            Duration::from_secs(60),
+        )
+        .await
+        .expect("lazy resume");
+        let mut reopened = false;
+        for _ in 0..200 {
+            if store
+                .record(&id, None)
+                .await
+                .is_some_and(|r| r.ended.is_none())
+            {
+                reopened = true;
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        assert!(reopened, "Put::Reopen clears ended/result");
+
+        let h2 = games.get(&id).expect("resumed handle");
+        let conn2 = h2.join_seat(&seat_hash).expect("seat token still valid");
+        h2.jobs
+            .send(Job::Join {
+                seat,
+                mine: conn2.mine,
+                push: conn2.push_tx,
+                input: In {
+                    id: None,
+                    command: Command::Join {
+                        token: None,
+                        after: Some(99),
+                    },
+                },
+            })
+            .unwrap();
+        let mut push2 = conn2.push_rx;
+        let mut resumed_outs = Vec::new();
+        while let Some(batch) = push2.recv().await {
+            let has_decision = batch
+                .iter()
+                .any(|o| matches!(o.message, Message::Decision(_)));
+            resumed_outs.extend(batch);
+            if has_decision {
+                break;
+            }
+        }
+        let after = pending(&resumed_outs).expect("resumed decision").clone();
+        assert_eq!(after.decision, before.decision);
+        assert_eq!(after.options, before.options);
+
+        // Explicit Leave records Abandoned and is NOT resumable.
+        let (tx, rx) = oneshot::channel();
+        h2.jobs
+            .send(Job::Command {
+                seat,
+                input: In {
+                    id: None,
+                    command: Command::Leave,
+                },
+                reply: Some(tx),
+            })
+            .unwrap();
+        let _ = rx.await;
+        let mut left = false;
+        for _ in 0..200 {
+            if store
+                .record(&id, None)
+                .await
+                .and_then(|r| r.result)
+                .is_some_and(|r| matches!(r.reason, EndReason::Abandoned { .. }))
+            {
+                left = true;
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        assert!(left, "Leave recorded Abandoned");
+        assert!(!store.is_resumable(&id).await);
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

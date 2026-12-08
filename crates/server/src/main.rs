@@ -78,6 +78,84 @@ struct App {
     records: Store,
     /// Games created per address, the last hour.
     created: Mutex<HashMap<String, Vec<Instant>>>,
+    /// Per-game singleflight lock serializing lazy idle-timeout resumes.
+    resuming: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
+}
+
+enum ResumeErr {
+    Unauthorized,
+    Over,
+}
+
+impl App {
+    /// Lazily resume an `idle_timeout` or `server_restart` game from its
+    /// stored record once a seat presents a valid persisted token.
+    async fn resume_if_needed(
+        &self,
+        id: &str,
+        token_hash: &str,
+    ) -> Result<Arc<games::Handle>, ResumeErr> {
+        if let Some(h) = self.games.get(id) {
+            return Ok(h);
+        }
+        let lock = {
+            let mut map = self.resuming.lock().unwrap();
+            map.entry(id.to_string())
+                .or_insert_with(|| Arc::new(tokio::sync::Mutex::new(())))
+                .clone()
+        };
+        let result = {
+            let _guard = lock.lock().await;
+            if let Some(h) = self.games.get(id) {
+                Ok(h)
+            } else {
+                self.resume_locked(id, token_hash).await
+            }
+        };
+        let mut map = self.resuming.lock().unwrap();
+        if map.get(id).is_some_and(|existing| {
+            Arc::ptr_eq(existing, &lock) && Arc::strong_count(existing) == 2
+        }) {
+            map.remove(id);
+        }
+        result
+    }
+
+    async fn resume_locked(
+        &self,
+        id: &str,
+        token_hash: &str,
+    ) -> Result<Arc<games::Handle>, ResumeErr> {
+        let tokens = self.records.tokens(id).await.ok_or(ResumeErr::Over)?;
+        if !tokens.has_seat(token_hash) {
+            return Err(ResumeErr::Unauthorized);
+        }
+        let record = self.records.record(id, None).await.ok_or(ResumeErr::Over)?;
+        if record.result.as_ref().is_some_and(|r| {
+            !matches!(
+                r.reason,
+                zvtes_api::message::EndReason::IdleTimeout
+                    | zvtes_api::message::EndReason::ServerRestart
+            )
+        }) {
+            return Err(ResumeErr::Over);
+        }
+        if let Err(e) = games::resume(
+            &self.games,
+            id.to_string(),
+            record,
+            tokens,
+            self.policy.clone(),
+            self.store.clone(),
+            self.config.idle,
+        )
+        .await
+        {
+            eprintln!("resume: {id}: {e}");
+            return Err(ResumeErr::Over);
+        }
+        self.games.get(id).ok_or(ResumeErr::Over)
+    }
 }
 
 type Shared = Arc<App>;
@@ -154,6 +232,7 @@ async fn main() {
         store: tx,
         records: store,
         created: Mutex::new(HashMap::new()),
+        resuming: Mutex::new(HashMap::new()),
     });
     let router = Router::new()
         .route("/", get(|| async { Redirect::to("/docs") }))
@@ -485,11 +564,19 @@ async fn record(State(app): State<Shared>, Path(id): Path<String>, headers: Head
         return StatusCode::UNAUTHORIZED.into_response();
     };
     // A game held answers from its thread; one gone from the store. Only
-    // once over: a record holds the seed and every decision, so a player
-    // replaying it mid-game would read the hidden cards.
-    let over = |r: GameRecord| match r.result {
-        Some(_) => Json(r).into_response(),
-        None => StatusCode::CONFLICT.into_response(),
+    // once permanently over: a resumable (`idle_timeout`/`server_restart`)
+    // record still holds hidden cards for a future reconnect.
+    let over = |r: GameRecord| match &r.result {
+        Some(res)
+            if !matches!(
+                res.reason,
+                zvtes_api::message::EndReason::IdleTimeout
+                    | zvtes_api::message::EndReason::ServerRestart
+            ) =>
+        {
+            Json(r).into_response()
+        }
+        _ => StatusCode::CONFLICT.into_response(),
     };
     if let Some(h) = app.games.get(&id) {
         if !h.authorize_record(&store::hash(bearer)) {
@@ -599,7 +686,7 @@ async fn socket(
             return StatusCode::FORBIDDEN.into_response();
         }
     }
-    if app.games.get(&id).is_none() {
+    if app.games.get(&id).is_none() && !app.records.is_resumable(&id).await {
         return StatusCode::NOT_FOUND.into_response();
     }
     match ws {
@@ -801,10 +888,6 @@ async fn serve(app: Shared, id: String, mut ws: WebSocket) {
             }
             continue;
         }
-        let Some(h) = app.games.get(&id) else {
-            let _ = ws.send(unnumbered(Error::Over)).await;
-            return;
-        };
         let input = match serde_json::from_str::<In>(&text) {
             Ok(i) => i,
             Err(e) => {
@@ -814,6 +897,32 @@ async fn serve(app: Shared, id: String, mut ws: WebSocket) {
                     }))
                     .await;
                 continue;
+            }
+        };
+        let h = match app.games.get(&id) {
+            Some(h) => h,
+            None if role.is_none() => match &input.command {
+                Command::Join { token: Some(t), .. } => {
+                    match app.resume_if_needed(&id, &store::hash(t)).await {
+                        Ok(h) => h,
+                        Err(ResumeErr::Unauthorized) => {
+                            let _ = ws.send(unnumbered(Error::NotJoined)).await;
+                            continue;
+                        }
+                        Err(ResumeErr::Over) => {
+                            let _ = ws.send(unnumbered(Error::Over)).await;
+                            return;
+                        }
+                    }
+                }
+                _ => {
+                    let _ = ws.send(unnumbered(Error::NotJoined)).await;
+                    continue;
+                }
+            },
+            None => {
+                let _ = ws.send(unnumbered(Error::Over)).await;
+                return;
             }
         };
         match &role {

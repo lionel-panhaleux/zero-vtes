@@ -9,14 +9,18 @@ bump once published (`docs/protocol.md` §14).
 
 ## 3.8.0
 
-Additive `replay` message for a client rebuilding its table from the game's
-start (no field or id removed):
+Additive `replay` message and `idle_timeout` end reason (no field or id
+removed):
 
 - `Message::Replay { through }` (`crates/api/src/message.rs`): sent first,
   unnumbered, to a seat joining `after` 0 when the host holds every message;
   the messages up to `through` are the game told again, the ones after it (the
   pending decision, or the end) are live. A host that no longer holds the
   first message answers as a fresh start, without it.
+- `EndReason::IdleTimeout` (`crates/api/src/message.rs`): distinguishes a
+  game paused and evicted on idle timeout from an explicit `Command::Leave`
+  (`Abandoned`). A seat reconnecting to `/games/{game}/ws` with its token
+  lazily resumes an `idle_timeout` or `server_restart` game from its record.
 
 ## 3.7.0
 

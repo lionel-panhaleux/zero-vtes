@@ -7,9 +7,12 @@
     selfSeat: number
     onReturnFrontDoor: () => void
     onReport: () => void
+    onResume?: () => void
   }
 
-  let { over, selfSeat, onReturnFrontDoor, onReport }: Props = $props()
+  let { over, selfSeat, onReturnFrontDoor, onReport, onResume }: Props = $props()
+
+  let isPaused = $derived(over.reason.type === 'idle_timeout' && onResume != null)
 
   let reasonText = $derived.by(() => {
     switch (over.reason.type) {
@@ -21,6 +24,8 @@
         return 'All human seats ousted'
       case 'abandoned':
         return `Abandoned by Seat ${seatLetter(over.reason.seat)}`
+      case 'idle_timeout':
+        return 'Paused (idle timeout)'
       case 'engine_error':
         return 'Engine error'
       default:
@@ -32,7 +37,9 @@
 <div class="gameover-backdrop">
   <div class="gameover-card" role="dialog" aria-label="Game over">
     <h2 class="go-title">
-      {#if over.winner != null}
+      {#if isPaused}
+        Table Paused
+      {:else if over.winner != null}
         Seat {seatLetter(over.winner)} Wins
       {:else}
         Table Complete
@@ -52,7 +59,12 @@
 
     <div class="go-actions">
       <button type="button" class="ghost" onclick={onReport}>Report Issue</button>
-      <button type="button" class="primary" onclick={onReturnFrontDoor}>New Table</button>
+      {#if isPaused}
+        <button type="button" class="ghost" onclick={onReturnFrontDoor}>New Table</button>
+        <button type="button" class="primary" onclick={onResume}>Resume Table</button>
+      {:else}
+        <button type="button" class="primary" onclick={onReturnFrontDoor}>New Table</button>
+      {/if}
     </div>
   </div>
 </div>

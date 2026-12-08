@@ -1614,7 +1614,7 @@
           ]
         },
         {
-          "description": "A seat left (`Command::Leave`) or went idle too long.",
+          "description": "A seat left (`Command::Leave`).",
           "type": "object",
           "properties": {
             "seat": {
@@ -1631,6 +1631,19 @@
           "required": [
             "type",
             "seat"
+          ]
+        },
+        {
+          "description": "The game went idle too long: evicted from memory, resumable on\nreconnect with a seat token (docs/protocol.md §2).",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "idle_timeout"
+            }
+          },
+          "required": [
+            "type"
           ]
         },
         {
@@ -3963,7 +3976,7 @@
           "type": "string"
         },
         "idle_timeout": {
-          "description": "Seconds without a command before the game ends as abandoned.",
+          "description": "Seconds without a command before the game pauses (`idle_timeout`).",
           "type": [
             "integer",
             "null"

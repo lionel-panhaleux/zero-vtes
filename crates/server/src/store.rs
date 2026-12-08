@@ -37,15 +37,26 @@ pub enum Put {
     },
     /// The game ended: its record whole (result, end time).
     End { game: String, record: GameRecord },
+    /// A paused (`idle_timeout` / `server_restart`) game was lazily resumed:
+    /// clear its `ended` and `result` so it is live again.
+    Reopen { game: String },
 }
 
 /// Token hashes persisted for a game, used to restore active seats and
-/// spectators after a server restart.
+/// spectators after a server restart or idle-timeout resume.
 #[derive(Clone, Debug, Default)]
 pub struct StoredTokens {
     pub legacy: String,
     pub spectator: Option<String>,
     pub seats: BTreeMap<Seat, String>,
+}
+
+impl StoredTokens {
+    /// Whether `hash` belongs to a claimed interactive seat of this game.
+    pub fn has_seat(&self, hash: &str) -> bool {
+        self.seats.values().any(|h| h == hash)
+            || (self.seats.is_empty() && self.spectator.is_none() && self.legacy == hash)
+    }
 }
 
 /// A game's row in the admin's list: id, engine, client, started and
@@ -166,6 +177,7 @@ impl Store {
                         entries,
                     } => (game, json(&("entries", from, entries))),
                     Put::End { game, record } => (game, json(&("end", record))),
+                    Put::Reopen { game } => (game, json(&("reopen",))),
                 };
                 let mut f = std::fs::OpenOptions::new()
                     .create(true)
@@ -234,6 +246,14 @@ impl Store {
                     let ended = record.ended.unwrap_or(record.started);
                     end_row(pool, &game, ended, value(&record.result)).await
                 }
+                Put::Reopen { game } => sqlx::query(
+                    "update games set ended = null, result = null where id = $1",
+                )
+                .bind(&game)
+                .execute(pool)
+                .await
+                .map(|_| ())
+                .map_err(|e| e.to_string()),
             },
         }
     }
@@ -317,6 +337,11 @@ impl Store {
                             let r = record.as_mut()?;
                             r.ended = end.ended;
                             r.result = end.result;
+                        }
+                        "reopen" => {
+                            let r = record.as_mut()?;
+                            r.ended = None;
+                            r.result = None;
                         }
                         _ => {}
                     }
@@ -488,6 +513,34 @@ impl Store {
                 .filter(|g| g.ended.is_none())
                 .map(|g| (g.id, 0))
                 .collect()),
+        }
+    }
+
+    /// Whether `game` has a persisted record paused by an idle timeout or
+    /// server restart (so a seat reconnecting with its token can resume it).
+    pub async fn is_resumable(&self, game: &str) -> bool {
+        match self {
+            Store::Postgres(pool) => {
+                let row: Option<(Option<String>,)> =
+                    sqlx::query_as("select result->'reason'->>'type' from games where id = $1")
+                        .bind(game)
+                        .fetch_optional(pool)
+                        .await
+                        .ok()
+                        .flatten();
+                matches!(
+                    row.as_ref().map(|(r,)| r.as_deref()),
+                    Some(None | Some("idle_timeout" | "server_restart"))
+                )
+            }
+            Store::Files(_) => self.record(game, None).await.is_some_and(|r| {
+                r.result.as_ref().is_none_or(|res| {
+                    matches!(
+                        res.reason,
+                        EndReason::IdleTimeout | EndReason::ServerRestart
+                    )
+                })
+            }),
         }
     }
 

@@ -748,7 +748,11 @@ impl Game {
         bots: &dyn Bots,
         clock: Box<dyn Clock>,
     ) -> Result<Game, String> {
-        if record.result.is_some() {
+        if record
+            .result
+            .as_ref()
+            .is_some_and(|r| !matches!(r.reason, EndReason::IdleTimeout | EndReason::ServerRestart))
+        {
             return Err("the game is over".into());
         }
         if record.spec.seed.is_none() {
@@ -2219,20 +2223,14 @@ impl Game {
         }
     }
 
-    /// The idle timeout (docs/protocol.md §2): ends the game abandoned by the
-    /// pending seat (or the first interactive seat if none is pending) and
-    /// returns the `over` delivery for connected viewers.
+    /// The idle timeout (docs/protocol.md §2): pauses the game (`IdleTimeout`)
+    /// so it can be evicted from memory and resumed later on reconnect.
     pub fn abandon(&mut self) -> Delivery {
         if self.over.is_some() {
             return Delivery::new();
         }
-        let seat = self
-            .pending
-            .as_ref()
-            .map(|d| d.seat)
-            .unwrap_or_else(|| self.human());
         let mut msgs = BTreeMap::new();
-        self.end_all(EndReason::Abandoned { seat }, None, &mut msgs);
+        self.end_all(EndReason::IdleTimeout, None, &mut msgs);
         self.emit_all(None, msgs, true)
     }
 

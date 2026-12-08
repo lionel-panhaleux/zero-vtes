@@ -820,10 +820,18 @@ type EndReasonHumansOusted = {
     type: 'humans_ousted'
 }
 
-/** A seat left (`Command::Leave`) or went idle too long. */
+/** A seat left (`Command::Leave`). */
 type EndReasonAbandoned = {
     seat: number
     type: 'abandoned'
+}
+
+/**
+ * The game went idle too long: evicted from memory, resumable on
+ * reconnect with a seat token (docs/protocol.md §2).
+ */
+type EndReasonIdleTimeout = {
+    type: 'idle_timeout'
 }
 
 /**
@@ -856,6 +864,7 @@ export type EndReason =
     | EndReasonTimeLimit
     | EndReasonHumansOusted
     | EndReasonAbandoned
+    | EndReasonIdleTimeout
     | EndReasonEngineError
     | EndReasonServerRestart
     | EndReasonUnknown
@@ -1638,7 +1647,7 @@ export type Joined = {
     /** The engine's version: its commit. */
     engine: string
     game: string
-    /** Seconds without a command before the game ends as abandoned. */
+    /** Seconds without a command before the game pauses (`idle_timeout`). */
     idle_timeout?: number | null
     /** `PROTOCOL_VERSION` of the host. */
     protocol: string

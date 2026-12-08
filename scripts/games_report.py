@@ -236,7 +236,7 @@ def game_of(path, record, catalog, turns, args):
         g["status"] = "engine error"
     elif g["client"] in args.test_clients:
         g["status"] = "test client"
-    elif g["reason"] == "abandoned":
+    elif g["reason"] in ("abandoned", "idle_timeout"):
         g["status"] = "abandoned"
     elif g["reason"] == "server_restart":
         g["status"] = "server restart"

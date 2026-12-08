@@ -536,6 +536,7 @@
       onReport={() => {
         controller.feedbackOpen = true
       }}
+      onResume={controller.fixtureMode ? undefined : () => void controller.resumeGame()}
     />
   {/if}
 </div>

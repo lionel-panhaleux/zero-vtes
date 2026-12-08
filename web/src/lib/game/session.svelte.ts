@@ -79,6 +79,7 @@ function toAnchorRect(rect: DOMRect | AnchorRect | null | undefined): AnchorRect
 export class GameController {
   readonly client: ZvtesClient
   private session: ZvtesSession | null = null
+  private lastCredentials: { game: string; token: string } | null = null
   private unsubs: Array<() => void> = []
 
   private frameQueue: QueuedFrame[] = []
@@ -185,11 +186,29 @@ export class GameController {
       throw new Error('Server returned no interactive seat claim')
     }
     const claimed = await this.client.claimSeat(created.game, seatClaim.claim)
+    this.lastCredentials = { game: created.game, token: claimed.token }
     // Attach listeners before connect() so opening events and first decision are never missed.
     const session = this.client.session(created.game, claimed.token)
     this.attachSession(session)
     await session.connect()
     void this.ensureServerCards()
+  }
+
+  async resumeGame(): Promise<void> {
+    if (!this.lastCredentials) return
+    const { game, token } = this.lastCredentials
+    this.disconnect()
+    this.over = null
+    this.decision = null
+    this.errorBanner = null
+    this.stage = {}
+    const session = this.client.session(game, token)
+    this.attachSession(session)
+    try {
+      await session.connect()
+    } catch (err) {
+      this.errorBanner = err instanceof Error ? err.message : 'Failed to resume table'
+    }
   }
 
   private enqueueFrame(frame: QueuedFrame): void {

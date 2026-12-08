@@ -75,7 +75,7 @@ pub struct Joined {
     pub spectator: bool,
     pub seats: Vec<SeatInfo>,
     pub settings: Settings,
-    /// Seconds without a command before the game ends as abandoned.
+    /// Seconds without a command before the game pauses (`idle_timeout`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub idle_timeout: Option<u32>,
     pub view: TableView,
@@ -240,10 +240,13 @@ pub enum EndReason {
     /// The last human seat was ousted: the bots do not play on (victory
     /// points as they stand).
     HumansOusted,
-    /// A seat left (`Command::Leave`) or went idle too long.
+    /// A seat left (`Command::Leave`).
     Abandoned {
         seat: Seat,
     },
+    /// The game went idle too long: evicted from memory, resumable on
+    /// reconnect with a seat token (docs/protocol.md §2).
+    IdleTimeout,
     /// The engine failed (or ran out of steps); the game is recorded with
     /// the failure.
     EngineError,
