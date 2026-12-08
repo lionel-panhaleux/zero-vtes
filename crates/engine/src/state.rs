@@ -4320,61 +4320,19 @@ impl GameState {
         }
     }
 
-    /// Like `printed_cost_off` with chosen X cost (halved after choosing if
-    /// applicable; owner, 2026-10-14: rules-qa 70.17).
-    pub fn printed_cost_off_x(&self, m: MinionId, card: u16, mode: u8, x: u8) -> CostOff {
+    /// Unconditional minion cost modifiers for `card` in `mode`, excluding
+    /// play-only or action-limited discounts (LSJ 20040701, ANK 20181215).
+    fn unconditional_cost_off(&self, m: MinionId, card: u16, mode: u8) -> CostOff {
         let ctx = PrintedCtx {
             card: Some((card, mode)),
             ..PrintedCtx::default()
         };
         let n = |stat| self.printed_mod(m, stat, ctx).max(0) as u8;
-        // Halved (rounded down) unless played as an action modifier
-        // (owner, 2026-10-14: rules-qa 70.17).
         let lib = &LIBRARY[card as usize];
-        let as_modifier = lib.types.contains(&CardType::ActionModifier)
-            && (lib.types.len() == 1
-                || self.acting == Some(m)
-                    && !cards::lookup(card)
-                        .and_then(|d| d.modes.get(mode as usize))
-                        .is_some_and(|md| md.windows.iter().all(|w| w.is_combat())));
-        let base = match lib.blood_cost {
-            crate::library::Cost::Fixed(c) => c,
-            crate::library::Cost::X => x,
-            crate::library::Cost::None => 0,
-        };
-        // Doubled first (`card_surcharge`), then halved (PIB 20150917).
-        let base = if self.bears(m, Modifier::DoublesBloodCosts) {
-            2 * base
-        } else {
-            base
-        };
-        let half = if !as_modifier && self.hosts(m, Modifier::HalvesBloodCosts) {
-            base - base / 2
-        } else {
-            0
-        };
         let clan_off = cards::lookup(card)
             .and_then(|d| d.cheaper_for)
             .filter(|(clan, _)| self.minions[m.index()].clan() == Some(*clan))
             .map_or(0, |(_, n)| n);
-        // Combat-card blood discount applies only to vampires
-        // with usable equipment.
-        let as_combat = lib.types.contains(&CardType::Combat)
-            && (lib.types.len() == 1
-                || cards::lookup(card)
-                    .and_then(|d| d.modes.get(mode as usize))
-                    .is_some_and(|md| md.windows.iter().all(|w| w.is_combat())));
-        let equip_off: u8 =
-            if as_combat && self.minions[m.index()].is_vampire() && !self.equipment_unusable(m) {
-                self.borne(m)
-                    .map(|l| match l.modifier {
-                        Modifier::BearerCombatCostOff(k) => k,
-                        _ => 0,
-                    })
-                    .sum()
-            } else {
-                0
-            };
         // Discipline-specific discount applies only to played mode on matching
         // clan (spec §1.12.2).
         let tags = lib.modes.get(mode as usize).map_or(&[][..], |md| md.tags);
@@ -4421,10 +4379,101 @@ impl GameState {
         };
         CostOff {
             pool: n(Stat::PoolCostOff),
-            blood: n(Stat::BloodCostOff) + half + clan_off + equip_off + path_off + lasting_off,
+            blood: n(Stat::BloodCostOff) + clan_off + path_off + lasting_off,
             either: n(Stat::CostOff),
             blood_extra: (-self.printed_mod(m, Stat::BloodCostOff, ctx)).max(0) as u8,
         }
+    }
+
+    /// Effective `(pool, blood)` cost of `card` in `mode` for cost checks and
+    /// readers (LSJ 20040701, ANK 20181215, RTR 19941109, LSJ 20091124).
+    pub fn effective_card_cost(
+        &self,
+        payer: SeatId,
+        minion: Option<MinionId>,
+        card: u16,
+        mode: u8,
+    ) -> (i32, u8) {
+        let target = minion.map_or(cards::Target::None, cards::Target::Minion);
+        let mut pool = cards::pool_cost(self, payer, card, target);
+        let mut blood = cards::blood_cost(self, card, 0);
+        if let Some(m) = minion {
+            self.unconditional_cost_off(m, card, mode)
+                .apply(&mut pool, &mut blood);
+        }
+        let lib = &LIBRARY[card as usize];
+        // `cards::pool_cost` already discounts master locations' pool cost.
+        if lib.labels.contains(&Label::Location) {
+            let off = self.location_discount(payer);
+            if !lib.types.contains(&CardType::Master) {
+                crate::plays::reduce(&mut pool, &mut blood, off);
+            } else if lib.pool_cost == crate::library::Cost::None {
+                blood = blood.saturating_sub(off);
+            }
+        }
+        (pool, blood)
+    }
+
+    /// Effective `(pool, blood)` cost of a card in play (or after leaving).
+    pub fn effective_card_cost_in_play(&self, id: CardId) -> (i32, u8) {
+        let c = &self.cards[id.index()];
+        self.effective_card_cost(
+            self.card_controller(id),
+            c.host.filter(|_| c.present()),
+            c.card,
+            c.mode,
+        )
+    }
+
+    /// Like `printed_cost_off` with chosen X cost (halved after choosing if
+    /// applicable; owner, 2026-10-14: rules-qa 70.17).
+    pub fn printed_cost_off_x(&self, m: MinionId, card: u16, mode: u8, x: u8) -> CostOff {
+        let mut off = self.unconditional_cost_off(m, card, mode);
+        // Halved (rounded down) unless played as an action modifier
+        // (owner, 2026-10-14: rules-qa 70.17).
+        let lib = &LIBRARY[card as usize];
+        let as_modifier = lib.types.contains(&CardType::ActionModifier)
+            && (lib.types.len() == 1
+                || self.acting == Some(m)
+                    && !cards::lookup(card)
+                        .and_then(|d| d.modes.get(mode as usize))
+                        .is_some_and(|md| md.windows.iter().all(|w| w.is_combat())));
+        let base = match lib.blood_cost {
+            crate::library::Cost::Fixed(c) => c,
+            crate::library::Cost::X => x,
+            crate::library::Cost::None => 0,
+        };
+        // Doubled first (`card_surcharge`), then halved (PIB 20150917).
+        let base = if self.bears(m, Modifier::DoublesBloodCosts) {
+            2 * base
+        } else {
+            base
+        };
+        let half = if !as_modifier && self.hosts(m, Modifier::HalvesBloodCosts) {
+            base - base / 2
+        } else {
+            0
+        };
+        // Combat-card blood discount applies only to vampires
+        // with usable equipment.
+        let as_combat = lib.types.contains(&CardType::Combat)
+            && (lib.types.len() == 1
+                || cards::lookup(card)
+                    .and_then(|d| d.modes.get(mode as usize))
+                    .is_some_and(|md| md.windows.iter().all(|w| w.is_combat())));
+        let equip_off: u8 =
+            if as_combat && self.minions[m.index()].is_vampire() && !self.equipment_unusable(m) {
+                self.borne(m)
+                    .map(|l| match l.modifier {
+                        Modifier::BearerCombatCostOff(k) => k,
+                        _ => 0,
+                    })
+                    .sum()
+            } else {
+                0
+            };
+        off.blood += half + equip_off;
+        off
     }
 
     /// Single mutator for gaining pool (`Seat::lose_pool` decreases);
@@ -5649,13 +5698,8 @@ impl GameState {
     /// Cost of `c` less controller's standing location discount (LSJ 20091124);
     /// 0 if no fixed cost (LSJ 2009-11-24).
     pub fn location_cost(&self, c: CardId) -> u8 {
-        let lib = &LIBRARY[self.cards[c.index()].card as usize];
-        let off = self.location_discount(self.card_controller(c));
-        match (lib.pool_cost, lib.blood_cost) {
-            (crate::library::Cost::Fixed(p), _) => p.saturating_sub(off),
-            (_, crate::library::Cost::Fixed(b)) => b.saturating_sub(off),
-            _ => 0,
-        }
+        let (pool, blood) = self.effective_card_cost_in_play(c);
+        (pool + blood as i32) as u8
     }
 
     pub fn mithraic_member(&self, m: MinionId) -> bool {

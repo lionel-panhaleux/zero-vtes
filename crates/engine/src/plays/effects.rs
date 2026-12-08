@@ -4082,12 +4082,9 @@ impl Engine {
                 if let Target::Card(c) = ctx.target {
                     if self.state.cards[c.index()].present() {
                         let controller = self.state.card_controller(c);
-                        let x = match LIBRARY[self.state.cards[c.index()].card as usize].pool_cost {
-                            crate::library::Cost::Fixed(k) => k,
-                            crate::library::Cost::None | crate::library::Cost::X => 0,
-                        };
+                        let x = self.state.effective_card_cost_in_play(c).0;
                         self.shuffle_into_library(c);
-                        self.state.gain_pool(controller, x as i32);
+                        self.state.gain_pool(controller, x);
                     }
                 }
             }
@@ -5167,12 +5164,9 @@ impl Engine {
                         .host
                         .filter(|h| card.present() && self.state.minions[h.index()].present())
                     {
-                        let lib = &LIBRARY[card.card as usize];
-                        let x = match (lib.pool_cost, lib.blood_cost) {
-                            (crate::library::Cost::Fixed(p), _) if p > 0 => p,
-                            (_, crate::library::Cost::Fixed(b)) if b > 0 => b,
-                            _ => no_cost,
-                        };
+                        let (pool, blood) = self.state.effective_card_cost_in_play(c);
+                        let total = pool + blood as i32;
+                        let x = if total > 0 { total as u8 } else { no_cost };
                         self.state.gain_blood(h, x);
                     }
                 }

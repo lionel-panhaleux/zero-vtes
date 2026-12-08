@@ -1292,8 +1292,13 @@ impl Engine {
             }
             // Payable with the reductions it could take once chosen
             // (TOM 19960130).
-            equip.iter().all(|f| f.matches(c))
-                && self.equip_requirements_met(minion, c)
+            equip.iter().all(|f| match *f {
+                cards::CardFilter::PoolCostAtMost(n) => {
+                    crate::library::LIBRARY[c as usize].pool_cost != crate::library::Cost::X
+                        && st.effective_card_cost(seat, Some(minion), c, 0).0 <= n as i32
+                }
+                _ => f.matches(c),
+            }) && self.equip_requirements_met(minion, c)
                 && (free
                     || self.payable_with_potential(
                         &found_play(seat, minion, c, crate::copies::CopyId::NONE),

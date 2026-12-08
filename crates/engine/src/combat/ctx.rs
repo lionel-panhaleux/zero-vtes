@@ -939,20 +939,20 @@ impl CombatCtx {
                 hit.n = hit.n.min(cap.saturating_sub(taken).max(1));
                 return Some(hit);
             }
-            // Uses chosen weapon's printed stat even if gone, never aggravated
+            // Uses chosen weapon's stat even if gone, never aggravated
             // (LSJ 20010806-1).
             StrikeKind::ChosenWeaponDamage { .. } | StrikeKind::ChosenWeaponPoolCost => {
-                let card = s.strike_weapon.map(|w| st.cards[w.index()].card);
                 let n = match k {
                     StrikeKind::ChosenWeaponDamage { plus } => {
-                        card.and_then(cards::regular_strike_damage)
+                        s.strike_weapon
+                            .map(|w| st.cards[w.index()].card)
+                            .and_then(cards::regular_strike_damage)
                             .map_or(0, |(n, _)| n)
                             + plus
                     }
-                    _ => card.map_or(0, |c| match crate::library::LIBRARY[c as usize].pool_cost {
-                        crate::library::Cost::Fixed(n) => n,
-                        _ => 0,
-                    }),
+                    _ => s
+                        .strike_weapon
+                        .map_or(0, |w| st.effective_card_cost_in_play(w).0 as u8),
                 };
                 let damage = StrikeKind::Damage {
                     n,
