@@ -50,6 +50,12 @@ pub enum Message {
         seat: Seat,
         connected: bool,
     },
+    /// Sent first (unnumbered) when a seat joins `after` 0 and the host holds
+    /// every message: those up to `through` are the game so far, told again;
+    /// the ones after it are live (docs/protocol.md §2).
+    Replay {
+        through: u64,
+    },
 }
 
 /// The answer to `join`.

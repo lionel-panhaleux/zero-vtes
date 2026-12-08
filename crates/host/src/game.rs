@@ -515,7 +515,10 @@ impl ViewerState {
                     tell_view(&mut o.view, known);
                 }
             }
-            Message::Error(_) | Message::Noted { .. } | Message::Presence { .. } => {}
+            Message::Error(_)
+            | Message::Noted { .. }
+            | Message::Presence { .. }
+            | Message::Replay { .. } => {}
         }
     }
 
@@ -1233,6 +1236,32 @@ impl Game {
             .collect()
     }
 
+    /// The whole game resent to a seat, behind the `replay` that ends the past
+    /// before the last message when it is the seat's pending decision or the end.
+    fn replayed(&self, seat: Seat, mut rest: Vec<Out>) -> Vec<Out> {
+        let pending = |decision| {
+            self.pending
+                .as_ref()
+                .is_some_and(|p| p.seat == seat && p.decision == decision)
+        };
+        let live = match rest.last().map(|o| &o.message) {
+            Some(Message::Over(_)) => 1,
+            Some(Message::Decision(d)) if pending(d.decision) => 1,
+            _ => 0,
+        };
+        if let Some(through) = rest.len().checked_sub(live + 1).map(|i| rest[i].seq) {
+            rest.insert(
+                0,
+                Out {
+                    seq: 0,
+                    reply_to: None,
+                    message: Message::Replay { through },
+                },
+            );
+        }
+        rest
+    }
+
     fn serve(&mut self, seat: Seat, input: In, on_delivery: &mut dyn FnMut(Delivery)) {
         if let Command::Join {
             after: Some(after), ..
@@ -1252,6 +1281,11 @@ impl Game {
                             self.emit_all(None, msgs, true)
                         } else {
                             Delivery::new()
+                        };
+                        let rest = if after == 0 {
+                            self.replayed(seat, rest)
+                        } else {
+                            rest
                         };
                         d.insert(Recipient::Seat(seat), rest);
                         on_delivery(d);
@@ -3236,6 +3270,91 @@ mod tests {
             (failure(&g), g.record().ended),
             (Some("render".into()), ended)
         );
+    }
+
+    fn rejoin(g: &mut Game, after: u64) -> Vec<Out> {
+        let human = g.human();
+        g.handle(
+            human,
+            In {
+                id: None,
+                command: Command::Join {
+                    token: None,
+                    after: Some(after),
+                },
+            },
+        )
+    }
+
+    /// A join `after` 0 tells the game again behind a `replay` that ends the
+    /// past before the pending decision or the end (docs/protocol.md §2); a
+    /// later `after` has none.
+    #[test]
+    fn a_join_after_zero_tells_the_past_apart_from_what_is_live() {
+        let mut g = game(1);
+        join(&mut g);
+        for _ in 0..5 {
+            let option = g.pending.as_ref().expect("a decision").options[0].index;
+            answer(&mut g, option as usize);
+        }
+        let pending = g.pending.as_ref().expect("a decision").decision;
+        let outs = rejoin(&mut g, 0);
+        let Message::Replay { through } = outs[0].message else {
+            panic!("no replay first: {:?}", outs[0]);
+        };
+        assert_eq!(outs[0].seq, 0);
+        let numbers: Vec<u64> = outs[1..].iter().map(|o| o.seq).collect();
+        assert_eq!(numbers, (1..=through + 1).collect::<Vec<_>>());
+        assert!(
+            matches!(&outs[outs.len() - 1].message, Message::Decision(d) if d.decision == pending),
+            "the pending decision is live: {:?}",
+            outs[outs.len() - 1]
+        );
+        let later = rejoin(&mut g, 1);
+        assert_eq!(later[0].seq, 2);
+        assert!(later
+            .iter()
+            .all(|o| !matches!(o.message, Message::Replay { .. })));
+
+        let human = g.human();
+        g.handle(
+            human,
+            In {
+                id: None,
+                command: Command::Leave,
+            },
+        );
+        let ended = rejoin(&mut g, 0);
+        let last = &ended[ended.len() - 1];
+        assert!(matches!(last.message, Message::Over(_)), "{last:?}");
+        assert!(
+            matches!(ended[0].message, Message::Replay { through } if through + 1 == last.seq),
+            "the end is live: {:?}",
+            ended[0]
+        );
+    }
+
+    /// A host that no longer holds the first message answers a join `after`
+    /// 0 as a fresh start: no replay.
+    #[test]
+    fn a_join_after_zero_without_the_first_message_is_a_fresh_start() {
+        let mut g = game(1);
+        join(&mut g);
+        let human = g.human();
+        g.viewers
+            .get_mut(&human)
+            .expect("interactive seat")
+            .sent
+            .pop_front();
+        let outs = rejoin(&mut g, 0);
+        assert!(
+            matches!(outs[0].message, Message::Joined(_)),
+            "{:?}",
+            outs[0]
+        );
+        assert!(outs
+            .iter()
+            .all(|o| !matches!(o.message, Message::Replay { .. })));
     }
 
     /// An invalid hex seed (non-hex or > 32 chars) is refused.

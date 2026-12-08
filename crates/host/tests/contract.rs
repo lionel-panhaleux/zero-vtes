@@ -970,7 +970,7 @@ fn seat_presence_connect_disconnect_reconnect_without_hidden_leaks() {
                         );
                     }
                     Message::Error(e) => panic!("{r:?} unexpected error: {e:?}"),
-                    Message::Noted { .. } => {}
+                    Message::Noted { .. } | Message::Replay { .. } => {}
                 }
             }
         }

@@ -18,7 +18,7 @@ is created by one request, each interactive seat claims its own private
 token once, and each plays over a WebSocket. Every game is recorded,
 anonymously, and kept two years to train and test the engine (§11).
 
-Version **3.7.0**. The types: the models of the [API
+Version **3.8.0**. The types: the models of the [API
 reference](https://engine.krcg.org/docs), also as
 [JSON Schema](https://engine.krcg.org/schema.json) (2020-12) and
 [TypeScript](https://engine.krcg.org/protocol.ts). A zero-dependency
@@ -116,6 +116,11 @@ client                                  host
   disconnection the client sends `join` with `after`: the last `seq` it
   received. The host resends what followed (or, if it no longer holds
   it, `joined` and the pending decision: a fresh start from the view).
+- A client that rebuilds its table from the game's start (a refreshed page)
+  joins `after` 0. When the host still holds every message, it sends `replay`
+  (unnumbered), then the messages from `seq` 1: those up to `replay.through`
+  are the game so far, told again; what follows (the pending decision, or the
+  end) is live. Otherwise it answers as a fresh start, with no `replay`.
 - In multi-human games, when one seat answers a decision, the host pushes
   the resulting redacted `events` (and next `decision`, if applicable)
   immediately over every other connected seat's WebSocket.
@@ -274,7 +279,7 @@ an `error`).
 
 | `type` | Fields | Effect |
 |---|---|---|
-| `join` | `token`?, `after`? | take the seat (the first frame on a server connection: the seat's token); `after`: resend the messages after that `seq` |
+| `join` | `token`?, `after`? | take the seat (the first frame on a server connection: the seat's token); `after`: resend the messages after that `seq` (0: the whole game, behind a `replay`, §2) |
 | `answer` | `decision`, `option`, `card`? | take an option; a `name_card` option with `card`, the library card named (a KRCG id of `GET /cards`) |
 | `allocate` | `decision`, `amounts` | an allocation of points answered whole (one amount per `allocation.recipients`) |
 | `vote_all` | `decision`, `favor` | all the votes `votes` counts, one way; holds for the rest of the polling |
@@ -295,6 +300,7 @@ A JSON object with `seq`, `reply_to`? and a `type`:
 | `over` | `vp_halves` (per seat), `winner`? (the most VPs, at least 2, alone), `reason` (`{"type": …}`: `last_standing`, `time_limit`, `humans_ousted`, `abandoned` + `seat`, `engine_error`; in a record only, `server_restart`), `view` |
 | `noted` | `decision`: the seat's `feedback` recorded, at that decision (`reply_to` its `id`) |
 | `presence` | `seat`, `connected`: an interactive seat connected (`true`) or disconnected (`false`), sent to other joined interactive seats and spectators while the game is live |
+| `replay` | `through`: sent first, unnumbered, to a seat joining `after` 0 (§2): the messages up to this `seq` are the game told again, the ones after it are live |
 | `error` | `error`: `stale` (+ `expected`), `not_your_turn`, `option` (+ `index`), `card` (+ `id`: a `name_card` answer without a library card of the host's, or a card sent with another option), `no_undo`, `allocation` (+ `reason`: `none`, `length`, `total`, `cap`, `min_nonzero`), `no_votes`, `over`, `not_joined`, `malformed` (+ `reason`), `rate_limited`, `seat_taken` |
 
 `window` is a stable id (`minion_phase`, `action_block`, `combat_strike`,
