@@ -2400,3 +2400,195 @@ fn scobax_stealth_reduction_noise_respects_attempt_and_side_effects() {
         assert!(saw_declined);
     }
 }
+
+/// `Vagabond Mystic` (`AnyImpulse` `BloodToTarget`) pauses smart-pass when
+/// targeting a hurt combatant in `CombatBeforeStrikes`, `CombatPress`, and
+/// `CombatEndOfRound`, stays barred during `CombatPrevention` (`LSJ 20001111`),
+/// and stays `OutOfMomentAnyTime` for a hurt non-combatant ally.
+#[test]
+fn vagabond_mystic_pauses_smart_pass_for_hurt_combatant_outside_damage_resolution() {
+    // 1. Hurt combatant ally (`Double Deuce` at 2/3 life): Relevant in
+    // BeforeStrikes / Press / EndOfRound, barred in CombatPrevention, and
+    // OutOfMomentAnyTime in BeforeRange / DetermineRange / BeforeResolution.
+    {
+        let mut e = Engine::bare(3);
+        let actor = e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+        e.add_minion(SeatId(0), plain("Brujah", 1), 4, false);
+        e.add_minion(SeatId(1), plain("Brujah", 2), 4, false);
+        let mystic = e.add_ally(SeatId(1), find_library("Vagabond Mystic"));
+        let deuce = e.add_ally(SeatId(1), find_library("Double Deuce"));
+        e.state.minions[deuce.index()].blood = 2;
+        let mystic_id = e.state.minions[mystic.index()].ally_id().unwrap();
+        // Keep `CombatPrevention` non-elided for seat 1 via an `AnyImpulse`
+        // card not barred in damage resolution (targeting non-combatant).
+        e.state.cards.push(CardInPlay::entering(
+            find_library("Coven, The"),
+            CopyId::NONE,
+            SeatId(1),
+            None,
+            0,
+        ));
+
+        let bleed = Choice::TakeAction {
+            minion: actor,
+            action: ActionKind::Bleed,
+            target: None,
+        };
+        let block = Choice::DeclareBlock { minion: deuce };
+        let heal = Choice::UseAbility {
+            source: AbilitySource::Card(mystic_id),
+            ability: 0,
+            actor: None,
+            target: Target::Minion(deuce),
+        };
+        let mut saw_before_range = false;
+        let mut saw_before_strikes = false;
+        let mut saw_prevention = false;
+        let mut saw_press = false;
+        let mut saw_end_of_round = false;
+
+        for _ in 0..80 {
+            let Step::Decision(req) = e.run() else {
+                panic!("game ended early");
+            };
+            if req.seat == SeatId(1) {
+                match req.window {
+                    WindowLabel::CombatBeforeRange
+                    | WindowLabel::CombatDetermineRange
+                    | WindowLabel::CombatBeforeResolution => {
+                        let hi = req
+                            .options
+                            .iter()
+                            .position(|o| *o == heal)
+                            .expect("Vagabond Mystic offered");
+                        assert_eq!(
+                            e.classify_option(&req, hi),
+                            OptionRelevance::Noise(NoiseReason::OutOfMomentAnyTime),
+                            "window={:?}",
+                            req.window
+                        );
+                        let pass = req.options.iter().position(|o| *o == Choice::Pass).unwrap();
+                        assert_eq!(e.smart_filter(&req), SmartDecision::AutoTake(pass));
+                        if req.window == WindowLabel::CombatBeforeRange {
+                            saw_before_range = true;
+                        }
+                    }
+                    WindowLabel::CombatBeforeStrikes
+                    | WindowLabel::CombatPress
+                    | WindowLabel::CombatEndOfRound => {
+                        let hi = req
+                            .options
+                            .iter()
+                            .position(|o| *o == heal)
+                            .expect("Vagabond Mystic offered");
+                        assert_eq!(
+                            e.classify_option(&req, hi),
+                            OptionRelevance::Relevant,
+                            "window={:?}",
+                            req.window
+                        );
+                        assert!(
+                            matches!(e.smart_filter(&req), SmartDecision::Ask(ref s) if s.contains(&hi)),
+                            "smart_filter must pause for Vagabond Mystic in {:?}",
+                            req.window
+                        );
+                        match req.window {
+                            WindowLabel::CombatBeforeStrikes => saw_before_strikes = true,
+                            WindowLabel::CombatPress => saw_press = true,
+                            WindowLabel::CombatEndOfRound => {
+                                saw_end_of_round = true;
+                                break;
+                            }
+                            _ => {}
+                        }
+                    }
+                    WindowLabel::CombatPrevention => {
+                        assert!(
+                            !req.options.contains(&heal),
+                            "Vagabond Mystic must stay barred in CombatPrevention"
+                        );
+                        saw_prevention = true;
+                    }
+                    _ => {}
+                }
+            }
+            let pick = req
+                .options
+                .iter()
+                .position(|o| *o == bleed)
+                .or_else(|| req.options.iter().position(|o| *o == block))
+                .or_else(|| {
+                    req.options
+                        .iter()
+                        .position(|o| matches!(o, Choice::Pass | Choice::HandStrike))
+                })
+                .unwrap_or(0);
+            e.choose(pick);
+        }
+        assert!(saw_before_range);
+        assert!(saw_before_strikes);
+        assert!(saw_prevention);
+        assert!(saw_press);
+        assert!(saw_end_of_round);
+    }
+
+    // 2. Hurt non-combatant ally only: stays OutOfMomentAnyTime in combat.
+    {
+        let mut e = Engine::bare(3);
+        let actor = e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+        e.add_minion(SeatId(0), plain("Brujah", 1), 4, false);
+        let mystic = e.add_ally(SeatId(1), find_library("Vagabond Mystic"));
+        let deuce = e.add_ally(SeatId(1), find_library("Double Deuce"));
+        let bystander = e.add_ally(SeatId(1), find_library("Carlton Van Wyk"));
+        e.state.minions[bystander.index()].blood = 1;
+        let mystic_id = e.state.minions[mystic.index()].ally_id().unwrap();
+
+        let bleed = Choice::TakeAction {
+            minion: actor,
+            action: ActionKind::Bleed,
+            target: None,
+        };
+        let block = Choice::DeclareBlock { minion: deuce };
+        let heal_bystander = Choice::UseAbility {
+            source: AbilitySource::Card(mystic_id),
+            ability: 0,
+            actor: None,
+            target: Target::Minion(bystander),
+        };
+        let mut saw_before_strikes = false;
+
+        for _ in 0..80 {
+            let Step::Decision(req) = e.run() else {
+                panic!("game ended early");
+            };
+            if req.seat == SeatId(1) && req.window == WindowLabel::CombatBeforeStrikes {
+                let hi = req
+                    .options
+                    .iter()
+                    .position(|o| *o == heal_bystander)
+                    .expect("Vagabond Mystic offered for hurt bystander");
+                assert_eq!(
+                    e.classify_option(&req, hi),
+                    OptionRelevance::Noise(NoiseReason::OutOfMomentAnyTime)
+                );
+                let pass = req.options.iter().position(|o| *o == Choice::Pass).unwrap();
+                assert_eq!(e.smart_filter(&req), SmartDecision::AutoTake(pass));
+                saw_before_strikes = true;
+                break;
+            }
+            let pick = req
+                .options
+                .iter()
+                .position(|o| *o == bleed)
+                .or_else(|| req.options.iter().position(|o| *o == block))
+                .or_else(|| {
+                    req.options
+                        .iter()
+                        .position(|o| matches!(o, Choice::Pass | Choice::HandStrike))
+                })
+                .unwrap_or(0);
+            e.choose(pick);
+        }
+        assert!(saw_before_strikes);
+    }
+}

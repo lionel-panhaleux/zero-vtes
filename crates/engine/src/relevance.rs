@@ -958,6 +958,25 @@ impl Engine {
                 mode.requires.contains(&Requirement::ActionUnderway)
                     || (unlocks_minion && self.wake_moment(req))
             }
+            WindowLabel::CombatBeforeStrikes
+            | WindowLabel::CombatPress
+            | WindowLabel::CombatEndOfRound => {
+                let heals_target = mode.effects.iter().any(|f| {
+                    matches!(
+                        f,
+                        Effect::BloodToTarget(_) | Effect::BloodToTargetToStart(_)
+                    )
+                });
+                heals_target
+                    && target_minion.is_some_and(|m| {
+                        st.combatants.is_some_and(|pair| pair.contains(&m))
+                            && st
+                                .ally_body(m)
+                                .map(|b| b.life)
+                                .or_else(|| st.capacity_of(m))
+                                .is_some_and(|max| st.minions[m.index()].blood < max)
+                    })
+            }
             _ => false,
         }
     }

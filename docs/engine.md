@@ -880,18 +880,20 @@ CryptAlly}`.
   self-locking recurring resources, own `UnlockAbilities` for draw/hand-size or
   cycling, own `MinionPhase`/`MasterPhase` for phase-scoped or unlock options,
   `ActionBlock` for `Effect::LockTarget` / `Effect::ToggleLockTarget` locking
-  an unwoken blocker on a matching attempt (`LSJ 20010702`), and action windows
+  an unwoken blocker on a matching attempt (`LSJ 20010702`), action windows
   for `ActionUnderway` or minion-unlocking options (`wake_in_action` in
-  `ActionBlocksDeclined`, `wake_moment` elsewhere) — kept whenever another
-  option pauses), `UnneededDenial` (pure `AttemptingIntercept(<0)` while
-  `intercept < stealth`, exempting side-effect denials such as `Command` /
-  `Siren's Lure`; pure stealth reduction via `ReduceStealth`,
-  `ReduceStealthToZero`, or `ActionStealthMinus` — exempting side-effect modes
-  such as `Scobax` `[STR]` / `Divine Image` and `AsAnnounced` plays such as
-  `Car Bomb` — once blocks are declined, outside `block_moment` while open, or
-  during an attempt already meeting stealth), `UnmatchedAttempt` (acting-seat
-  options during a short block attempt except side-effect denials, `rules-qa
-  82.1`), `EarlyBleedReduction` (pure bleed
+  `ActionBlocksDeclined`, `wake_moment` elsewhere), and non-damage-resolution
+  combat windows (`CombatBeforeStrikes`, `CombatPress`, `CombatEndOfRound`)
+  for `Effect::BloodToTarget` / `Effect::BloodToTargetToStart` targeting a
+  hurt combatant — kept whenever another option pauses), `UnneededDenial`
+  (pure `AttemptingIntercept(<0)` while `intercept < stealth`, exempting
+  side-effect denials such as `Command` / `Siren's Lure`; pure stealth
+  reduction via `ReduceStealth`, `ReduceStealthToZero`, or `ActionStealthMinus`
+  — exempting side-effect modes such as `Scobax` `[STR]` / `Divine Image` and
+  `AsAnnounced` plays such as `Car Bomb` — once blocks are declined, outside
+  `block_moment` while open, or during an attempt already meeting stealth),
+  `UnmatchedAttempt` (acting-seat options during a short block attempt except
+  side-effect denials, `rules-qa 82.1`), `EarlyBleedReduction` (pure bleed
   reduction before `ActionBlocksDeclined`, keeping hand cards relevant once at
   `ActionBlocksDeclined` even at 0 bleed for cycling), and `EarlyCombatEffect`
   (`CombatUntimed` / `CombatBeforeResolution` aggravation and anti-aggravated

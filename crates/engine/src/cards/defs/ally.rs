@@ -407,7 +407,7 @@ pub static VAGABOND_MYSTIC: CardDef = CardDef {
         ),
         ..mode_of(
             &[Window::AnyImpulse],
-            Actor::Host,
+            Actor::HostAnyCombat,
             &[
                 Requirement::CardUnlocked,
                 Requirement::NotInDamageResolution,
