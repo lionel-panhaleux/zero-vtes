@@ -18,8 +18,10 @@ library outside 40 to 60) is excluded, its reason kept.
 Usage: python3 scripts/two_player.py [pages-dir] > data/two-player.json
        python3 scripts/two_player.py [pages-dir] --check data/two-player.json
 Downloads the pages from vekn.net unless a directory holds them (`index.html`
-the variant's index, then each page by its number: `657.html` the list).
+the variant's index, then each page by its number: `657.html` the list,
+`675.html` the updates folded in when newer than `657`'s `Last updated on`).
 """
+from datetime import datetime
 import html
 import json
 import os
@@ -31,6 +33,7 @@ import urllib.request
 SITE = "https://www.vekn.net"
 INDEX = "/two-player-format"
 LIST = "/two-player-format/657-list-of-allowed-cards-in-2-player-vtes"
+UPDATES = "/two-player-format/675-two-player-format-updates"
 # VEKN's spellings the pool spells otherwise.
 ALIASES = {
     "bone shamblers": "Bone Shambler",
@@ -92,6 +95,52 @@ def updated(text):
     return m.group(1) if m else None
 
 
+def _clean(raw_html):
+    text = html.unescape(re.sub(r"<[^>]+>", "", raw_html)).replace("\xa0", " ")
+    return re.sub(r"\s+", " ", text).strip()
+
+
+def parse_date(s):
+    for fmt in ("%B %d, %Y", "%Y-%m-%d", "%d/%m/%Y"):
+        try:
+            return datetime.strptime(s.strip(), fmt).date()
+        except ValueError:
+            pass
+    raise ValueError(f"unrecognized date: {s!r}")
+
+
+def parse_updates(raw):
+    """Chronological `(date, added, removed)` entries from the 675 updates page."""
+    m = re.search(r'itemprop="articleBody"(.*?)</div>', raw, re.S)
+    body = m.group(1) if m else raw
+    parts = re.split(r"<h1[^>]*>(.*?)</h1>", body, flags=re.S | re.I)
+    entries = []
+    for heading, section in zip(parts[1::2], parts[2::2]):
+        hm = re.search(r"(\d{4}-\d{2}-\d{2}|\d{2}/\d{2}/\d{4})\s+[Uu]pdate", _clean(heading))
+        if not hm:
+            continue
+        date = parse_date(hm.group(1))
+        added, removed = [], []
+        for sub, ul in re.findall(
+            r"<h3[^>]*>(.*?)</h3>\s*<ul[^>]*>(.*?)</ul>", section, flags=re.S | re.I
+        ):
+            label = _clean(sub).lower()
+            if label not in ("added cards to the format", "removed cards from the format"):
+                continue
+            items = [
+                _clean(li)
+                for li in re.findall(r"<li[^>]*>(.*?)</li>", ul, flags=re.S | re.I)
+            ]
+            items = [s for s in items if s]
+            if label.startswith("added"):
+                added.extend(items)
+            else:
+                removed.extend(items)
+        entries.append((date, added, removed))
+    entries.sort(key=lambda e: e[0])
+    return entries
+
+
 def main():
     args = sys.argv[1:]
     check = None
@@ -128,16 +177,44 @@ def main():
             unmatched.append(name)
         return [c["id"] for c in found]
 
+    def resolve_any(name):
+        if re.fullmatch(r".* g\d+", name):
+            return crypt_ids(name)
+        k = key(ALIASES.get(key(name), name))
+        in_crypt, in_lib = k in by_crypt, k in by_library
+        if in_crypt and in_lib:
+            sys.exit(f"ambiguous card name in updates (both crypt and library): {name}")
+        if in_crypt:
+            return crypt_ids(name)
+        if in_lib:
+            return library_ids(name)
+        unmatched.append(name)
+        return []
+
     text = lines(page(src, LIST))
     list_updated = updated(text)
     rows = text[text.index("Type") + 1 :]
-    allowed = []
+    allowed_by_id = {}
     for name, kind in zip(rows[::2], rows[1::2]):
         ids = crypt_ids(name) if kind == "Crypt" else library_ids(name)
-        allowed.extend({"id": i, "name": name} for i in ids)
+        for i in ids:
+            allowed_by_id[i] = name
+    list_date = parse_date(list_updated) if list_updated else None
+    effective_updated = list_updated
+    for update_date, added, removed in parse_updates(page(src, UPDATES)):
+        if list_date is not None and update_date <= list_date:
+            continue
+        for name in added:
+            for i in resolve_any(name):
+                allowed_by_id[i] = name
+        for name in removed:
+            for i in resolve_any(name):
+                allowed_by_id.pop(i, None)
+        effective_updated = f"{update_date.strftime('%B')} {update_date.day}, {update_date.year}"
     if unmatched:
         sys.exit(f"names on the list matching no card: {unmatched}")
-    ok = {c["id"] for c in allowed}
+    allowed = [{"id": i, "name": name} for i, name in sorted(allowed_by_id.items())]
+    ok = set(allowed_by_id)
     pages = sorted(
         set(re.findall(r'href="(/two-player-format/\d+-2-player-decklist[^"]*)"', page(src, INDEX))),
         key=lambda p: int(p.rsplit("/", 1)[1].split("-")[0]),
@@ -185,8 +262,8 @@ def main():
             decks.append({**deck, "cards": cards})
     out = {
         "source": SITE + LIST,
-        "updated": list_updated,
-        "allowed": sorted(allowed, key=lambda c: c["id"]),
+        "updated": effective_updated,
+        "allowed": allowed,
         "decks": decks,
         "excluded": excluded,
     }

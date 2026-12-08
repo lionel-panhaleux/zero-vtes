@@ -404,6 +404,28 @@ mod tests {
         }
     }
 
+    /// VEKN's 2026-12-07 two-player additions are legal under
+    /// `two_player_legal` (V5 group only for multi-group vampires).
+    #[test]
+    fn two_player_2026_12_07_additions_are_legal() {
+        let mut list = two_player_catalog()[0].1.clone();
+        let backroom_deal = id_of("Backroom Deal").expect("Backroom Deal");
+        let aisling_g6 = id_of("Aisling Sturbridge (G6)").expect("Aisling Sturbridge (G6)");
+        let aisling_g2 = id_of("Aisling Sturbridge (G2)").expect("Aisling Sturbridge (G2)");
+        list.insert(backroom_deal.to_string(), 1);
+        list.insert(aisling_g6.to_string(), 1);
+        let r = resolve(0, &list).expect("deck with 2026-12-07 additions");
+        assert_eq!(two_player_legal(0, &r), Ok(()));
+
+        list.insert(aisling_g2.to_string(), 1);
+        let r_legacy = resolve(0, &list).expect("deck with legacy Aisling");
+        assert!(matches!(
+            two_player_legal(0, &r_legacy),
+            Err(SpecError::TwoPlayerDeck { seat: 0, cards, .. })
+                if cards == vec![aisling_g2.to_string()]
+        ));
+    }
+
     /// Every card resolves from the name `cards()` gives it, in any case;
     /// a vampire's name several carry, bare, is refused, not guessed.
     #[test]
