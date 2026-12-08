@@ -103,8 +103,9 @@ function selfOutTrayWidth(seat: SeatView, cardW: number): number {
   const total = unc + torp + inc
   if (total === 0) return 0
   const outW = selfOutCardWidth(cardW)
+  const outH = Math.round((outW * 7) / 5)
   const groups = (unc > 0 ? 1 : 0) + (torp > 0 ? 1 : 0) + (inc > 0 ? 1 : 0)
-  return total * (outW + 5) + Math.max(0, groups - 1) * 10 + 12
+  return (unc + inc) * (outW + 5) + torp * (outH + 5) + Math.max(0, groups - 1) * 10 + 12
 }
 
 function outStripMinWidth(seat: SeatView, isSelf: boolean, cardW: number): number {
@@ -122,7 +123,9 @@ function outStripMinWidth(seat: SeatView, isSelf: boolean, cardW: number): numbe
   const outCount = unc + torp + inc
   const groups = (unc > 0 ? 1 : 0) + (torp > 0 ? 1 : 0) + (inc > 0 ? 1 : 0)
   const outW = oppOutCardWidth(cardW)
-  const cardsW = outCount > 0 ? outCount * (outW + 8) + groups * 32 + 12 : 0
+  const outH = Math.round((outW * 7) / 5)
+  const cardsW =
+    outCount > 0 ? (unc + inc) * (outW + 8) + torp * (outH + 8) + groups * 32 + 12 : 0
   return badgesW + cardsW
 }
 

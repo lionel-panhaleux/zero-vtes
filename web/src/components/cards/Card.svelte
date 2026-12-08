@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { Marker, MinionKind, Sect, Title, Trait } from '@krcg/zvtes-client'
+  import type { DisciplineLevel, Marker, MinionKind, Sect, Title, Trait } from '@krcg/zvtes-client'
   import {
     artUrlForCard,
     cardBackUrl,
@@ -14,7 +14,11 @@
     gainedSectBadge,
     parseCardText,
   } from '../../lib/cards/cardText'
-  import { getCard, sortCryptDisciplines, type KrcgCard } from '../../lib/cards/catalog'
+  import {
+    getCard,
+    resolveEffectiveDisciplines,
+    type KrcgCard,
+  } from '../../lib/cards/catalog'
   import type { CardRim } from '../../lib/game/interaction'
   import SvgIcon from './SvgIcon.svelte'
 
@@ -35,6 +39,7 @@
     sect?: Sect | null
     title?: Title | null
     traits?: Trait[]
+    disciplines?: DisciplineLevel[] | null
     markers?: Marker[]
     nth?: number | null
     numbered?: number | null
@@ -67,6 +72,7 @@
     sect = null,
     title = null,
     traits = [],
+    disciplines = null,
     markers = [],
     nth = null,
     numbered = null,
@@ -94,7 +100,12 @@
   )
 
   let cryptDisciplines = $derived(
-    isCrypt ? sortCryptDisciplines(resolved?.disciplines) : [],
+    isCrypt ? resolveEffectiveDisciplines(resolved?.disciplines, disciplines, contested) : [],
+  )
+  let liveMinionDisciplines = $derived(
+    !isCrypt && minionKind != null && disciplines && disciplines.length > 0 && !contested
+      ? resolveEffectiveDisciplines(undefined, disciplines, false)
+      : [],
   )
   let libraryReqDisciplines = $derived.by(() => {
     if (!resolved || isCrypt) return []
@@ -435,7 +446,7 @@
             class:discs-compact={cryptDisciplines.length >= 6}
           >
             {#each cryptDisciplines as d}
-              <div class="disc-item" class:disc-sup={d.superior}>
+              <div class="disc-item" class:disc-sup={d.superior} class:disc-gained={d.gained}>
                 <SvgIcon
                   kind="disc"
                   code={d.code}
@@ -647,6 +658,23 @@
       {:else}
         Created Vampire
       {/if}
+    </div>
+  {/if}
+
+  {#if liveMinionDisciplines.length > 0}
+    <div class="live-minion-discs">
+      {#each liveMinionDisciplines as d}
+        <div class="live-minion-disc-item" class:disc-sup={d.superior}>
+          <SvgIcon
+            kind="disc"
+            code={d.code}
+            superior={d.superior}
+            backed={true}
+            size="100%"
+            title={d.superior ? d.code.toUpperCase() : d.code}
+          />
+        </div>
+      {/each}
     </div>
   {/if}
 
@@ -1025,6 +1053,32 @@
   .disc-item.disc-sup {
     width: 96%;
     margin: 0.45cqw 0;
+  }
+
+  .disc-item.disc-gained {
+    filter: drop-shadow(0 0 2.5px rgba(242, 185, 80, 0.92));
+  }
+
+  .live-minion-discs {
+    position: absolute;
+    left: 2.5%;
+    bottom: 22%;
+    width: 10.0%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2.4cqw;
+    z-index: 6;
+    pointer-events: none;
+  }
+
+  .live-minion-disc-item {
+    width: 96%;
+    aspect-ratio: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    filter: drop-shadow(0 0 2.5px rgba(242, 185, 80, 0.92));
   }
 
   .crypt-textbox {

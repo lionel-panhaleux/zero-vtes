@@ -11,11 +11,13 @@ import {
   clickHandCard,
   clickUncontrolledSlot,
   computeInteraction,
+  describeOption,
   dropCardOnCopy,
   formatAllocationSummary,
   formatCombatWindow,
   formatCompactOption,
   formatDecisionPrompt,
+  formatPassOption,
   formatReferendumTerms,
   getBoardCardChoices,
   getCardRim,
@@ -25,8 +27,10 @@ import {
   getMandatoryPromptCue,
   getResolvingCard,
   isAllocationValid,
+  isCombatPressChoice,
   maxAllocationForRecipient,
   modeSignature,
+  optionDisciplineIcons,
   resolveActionLabel,
   resolveActionTarget,
   resolveReferendumCardId,
@@ -2023,5 +2027,236 @@ describe('engine log formatting and deckbuilder link detection', () => {
       {},
     )
     expect(getCardRim(m0Copy, withBlock, view)).toBe('block')
+  })
+
+  it('excludes press-granting abilities like Mob Connections from isCombatPressChoice so use_press shows Press to Continue', () => {
+    const mobConnectionsChoice = {
+      index: 0,
+      kind: 'use_ability' as const,
+      card: { id: 101222, copy: 77, crypt: false },
+      effects: [
+        { kind: 'lock' as const },
+        { kind: 'press' as const, detail: 'continue' },
+      ],
+    }
+    const endBankChoice = {
+      index: 1,
+      kind: 'play' as const,
+      card: { id: 100001, copy: 78, crypt: false },
+      effects: [{ kind: 'press' as const, detail: 'end' }],
+    }
+    const directCardPress = {
+      index: 2,
+      kind: 'play' as const,
+      card: { id: 100002, copy: 79, crypt: false },
+      effects: [{ kind: 'press' as const }],
+    }
+    const usePress = { index: 3, kind: 'use_press' as const }
+
+    expect(isCombatPressChoice('combat_press', mobConnectionsChoice)).toBe(false)
+    expect(isCombatPressChoice('combat_press', endBankChoice)).toBe(false)
+    expect(isCombatPressChoice('combat_press', directCardPress)).toBe(true)
+    expect(isCombatPressChoice('combat_press', usePress)).toBe(true)
+
+    // Using Mob Connections in combat_press keeps state at 'none'.
+    const afterGrant = updateCombatPressState(
+      'none',
+      [{ kind: 'decided', decision: 80, seat: 0, window: 'combat_press', choice: mobConnectionsChoice }],
+      null,
+    )
+    expect(afterGrant).toBe('none')
+    expect(
+      formatCompactOption(usePress, null, { combatPressState: afterGrant }).label,
+    ).toBe('Press to Continue')
+
+    // Log also reports 'presses to continue' after Mob Connections + use_press.
+    const log = formatEventsToLog([
+      { kind: 'decided', decision: 80, seat: 0, window: 'combat_press', choice: mobConnectionsChoice },
+      { kind: 'decided', decision: 81, seat: 0, window: 'combat_press', choice: usePress },
+    ])
+    const pressLine = log.find((e) => e.kind === 'combat')
+    expect(pressLine?.tokens.some((t) => t.kind === 'delta' && t.text === 'presses to continue')).toBe(true)
+
+    // Direct Effect::Press still flips state to 'continue'.
+    const afterDirect = updateCombatPressState(
+      'none',
+      [{ kind: 'decided', decision: 82, seat: 0, window: 'combat_press', choice: directCardPress }],
+      null,
+    )
+    expect(afterDirect).toBe('continue')
+    expect(
+      formatCompactOption(usePress, null, { combatPressState: afterDirect }).label,
+    ).toBe('Press to End')
+  })
+
+  it('formats Choice::Slot discipline picks with icons and names in interaction and log', () => {
+    const fx = buildFivePlayerChaosFixture()
+    const slotOpt = { index: 0, kind: 'slot' as const, value: 'ani' }
+    const dec = {
+      decision: 286,
+      seat: 0,
+      window: 'resolution_choice' as const,
+      purpose: 'beast_disciplines' as const,
+      undo: false,
+      view: fx.view,
+      options: [slotOpt, { index: 1, kind: 'slot' as const, value: 'for' }],
+    }
+    expect(formatCompactOption(slotOpt, null, { decision: dec }).label).toBe('Animalism')
+    expect(describeOption(slotOpt, null, dec)).toBe('Animalism')
+    expect(optionDisciplineIcons(slotOpt)).toEqual([{ discipline: 'ani', superior: false }])
+    expect(formatDecisionPrompt(dec, null, computeInteraction(dec, null, {}), 0)).toBe(
+      'Choose a discipline for The Great Beast',
+    )
+
+    const log = formatEventsToLog([
+      { kind: 'decided', decision: 286, seat: 0, window: 'resolution_choice', choice: slotOpt },
+    ])
+    expect(log).toHaveLength(1)
+    expect(log[0]!.tokens).toContainEqual({ kind: 'disc', code: 'ani', superior: false })
+    expect(log[0]!.tokens.some((t) => t.kind === 'text' && t.text.includes('Animalism'))).toBe(true)
+  })
+
+  it('labels Pass dynamically for Anarch Convert entry and surfaces clear prompts', () => {
+    const fx = buildFivePlayerChaosFixture()
+    const selfSeat = fx.view.seats[2]!
+    const targetMinion = selfSeat.ready[0]!
+
+    // d174: choose vampire to become Anarch, or keep Anarch Convert in play.
+    const d174 = {
+      decision: 174,
+      seat: selfSeat.seat,
+      window: 'resolution_choice' as const,
+      purpose: 'anarch_convert' as const,
+      source: { id: 200076, copy: 990, crypt: true },
+      about: { minion: 990 },
+      undo: false,
+      view: fx.view,
+      options: [
+        {
+          index: 0,
+          kind: 'choose_minion' as const,
+          minion: targetMinion.card.copy!,
+          effects: [{ kind: 'role' as const, role: 'anarch' as const, on: 'chosen' as const }],
+        },
+        { index: 1, kind: 'pass' as const },
+      ],
+    }
+    const inter174 = computeInteraction(d174, fx.view, {})
+    expect(formatPassOption(inter174.passOption!, fx.view, d174).label).toBe('Keep him in play')
+    expect(formatDecisionPrompt(d174, fx.view, inter174, selfSeat.seat)).toBe(
+      'Choose a vampire to become Anarch, or keep him in play',
+    )
+
+    // d175: move blood to a vampire, or pass to gain 1 pool.
+    const d175 = {
+      decision: 175,
+      seat: selfSeat.seat,
+      window: 'resolution_choice' as const,
+      purpose: 'anarch_convert' as const,
+      source: { id: 200076, copy: 990, crypt: true },
+      about: { minion: 990, detail: 'chosen' },
+      undo: false,
+      view: fx.view,
+      options: [
+        { index: 0, kind: 'choose_minion' as const, minion: targetMinion.card.copy! },
+        {
+          index: 1,
+          kind: 'pass' as const,
+          effects: [{ kind: 'pool' as const, n: 1 }],
+        },
+      ],
+    }
+    const inter175 = computeInteraction(d175, fx.view, {})
+    expect(formatPassOption(inter175.passOption!, fx.view, d175).label).toBe('Gain 1 pool')
+    expect(formatDecisionPrompt(d175, fx.view, inter175, selfSeat.seat)).toBe(
+      'Choose a vampire for blood, or gain 1 pool',
+    )
+  })
+
+  it('surfaces continue_action in globalOptions/resolving card and shortens on-card contest labels', () => {
+    const fx = buildFivePlayerChaosFixture()
+    const selfSeat = fx.view.seats[2]!
+    const actor = selfSeat.ready[0]!
+    const viewWithAction = {
+      ...fx.view,
+      action: {
+        seat: selfSeat.seat,
+        acting: actor.card.copy!,
+        kind: 'bleed' as const,
+        step: 'after_combat' as const,
+        card: { id: CARD_IDS.govern, copy: 912, crypt: false },
+        stealth: 1,
+      },
+    }
+    const contOpt = {
+      index: 0,
+      kind: 'continue_action' as const,
+      actor: actor.card.copy!,
+    }
+    const dec = {
+      decision: 152,
+      seat: selfSeat.seat,
+      window: 'action_after_combat' as const,
+      undo: false,
+      view: viewWithAction,
+      options: [contOpt, { index: 1, kind: 'pass' as const }],
+    }
+    const inter = computeInteraction(dec, viewWithAction, {})
+    expect(inter.globalOptions.map((o) => o.kind)).toContain('continue_action')
+    expect(getBoardCardChoices(dec, viewWithAction, inter).map((o) => o.kind)).toContain(
+      'continue_action',
+    )
+
+    // Concise on-card contest labels vs card-named stage labels.
+    const payOpt = {
+      index: 0,
+      kind: 'pay_contest' as const,
+      card: { id: CARD_IDS.dreams, copy: 500, crypt: false },
+    }
+    const yieldOpt = {
+      index: 1,
+      kind: 'yield_contest' as const,
+      card: { id: CARD_IDS.dreams, copy: 500, crypt: false },
+    }
+    expect(formatCompactOption(payOpt, fx.view).label).toBe('Contest: Pay')
+    expect(formatCompactOption(yieldOpt, fx.view).label).toBe('Contest: Yield')
+    expect(formatCompactOption(payOpt, fx.view, { includeCardName: true }).label).toMatch(
+      /^Contest: Pay \(/,
+    )
+    expect(formatCompactOption(yieldOpt, fx.view, { includeCardName: true }).label).toMatch(
+      /^Contest: Yield \(/,
+    )
+  })
+
+  it('reserves square lock-slot width for torpor cards in board layout', () => {
+    const fx = buildFivePlayerChaosFixture()
+    const withoutTorpor = {
+      ...fx.view,
+      seats: fx.view.seats.map((s) => ({ ...s, torpor: [] })),
+    }
+    const withLockedTorpor = {
+      ...fx.view,
+      seats: fx.view.seats.map((s, idx) =>
+        idx === 0
+          ? {
+              ...s,
+              torpor: [
+                {
+                  card: { id: 200100, copy: 777, crypt: true },
+                  kind: 'vampire' as const,
+                  name: 'Torpor Vamp',
+                  blood: 0,
+                  capacity: 5,
+                  locked: true,
+                  cards: [],
+                },
+              ],
+            }
+          : { ...s, torpor: [] },
+      ),
+    }
+    const layWithout = computeBoardLayout(withoutTorpor, 2, 1440, 900)
+    const layWith = computeBoardLayout(withLockedTorpor, 2, 1440, 900)
+    expect(layWith.seats.get(0)!.minWidth).toBeGreaterThan(layWithout.seats.get(0)!.minWidth)
   })
 })

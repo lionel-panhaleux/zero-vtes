@@ -180,6 +180,7 @@
         sect={minion.sect ?? null}
         title={minion.title}
         traits={minion.traits}
+        disciplines={minion.disciplines ?? null}
         markers={minion.markers}
         numbered={minion.card.numbered}
         nth={minion.card.nth}

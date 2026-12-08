@@ -6,7 +6,7 @@ use crate::ids::{
     ActionKind, ActionStep, CopyId, DecisionNo, KrcgId, MarkerKind, MinionKind, Phase, Range,
     ReferendumStep, Seat, Sect, StrikeKind, Trait, VoteSource,
 };
-use crate::option::{Effect, Mode};
+use crate::option::{DisciplineLevel, Effect, Mode};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -177,6 +177,10 @@ pub struct MinionView {
     /// Its traits as they stand (Black Hand gained included).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub traits: Vec<Trait>,
+    /// Its live effective Disciplines and virtues (printed, gained, granted,
+    /// or lent), absent while contested.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub disciplines: Vec<DisciplineLevel>,
     /// Cards stored on it face down (Hukros), hidden to others, top last.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub stored: Vec<Card>,

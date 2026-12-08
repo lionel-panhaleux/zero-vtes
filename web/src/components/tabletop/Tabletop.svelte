@@ -9,6 +9,7 @@
     getInfluenceSlotActions,
     getMandatoryPromptCue,
     getResolvingCard,
+    optionDisciplineIcons,
     resolveActionTarget,
     resolveReferendumCardId,
   } from '../../lib/game/interaction'
@@ -158,7 +159,11 @@
     if (!resolvingCard) return null
     const text = formatDecisionPrompt(controller.decision, view, inter, viewerSeat)
     if (!text || text === resolvingCard.name) return null
-    if (resolvingCardChoices.length > 0 || controller.decision?.about?.detail != null) {
+    if (
+      resolvingCardChoices.length > 0 ||
+      controller.decision?.about?.detail != null ||
+      controller.decision?.purpose != null
+    ) {
       return text
     }
     return null
@@ -336,6 +341,7 @@
               {@const compact = formatCompactOption(opt, view, {
                 decision: controller.decision,
               })}
+              {@const discIcons = optionDisciplineIcons(opt)}
               <button
                 type="button"
                 class="mode-pill resolving-choice-btn"
@@ -351,9 +357,9 @@
                   controller.hovered = null
                 }}
               >
-                {#if opt.mode?.disciplines && opt.mode.disciplines.length > 0}
+                {#if discIcons.length > 0}
                   <span class="pill-discs">
-                    {#each opt.mode.disciplines as d}
+                    {#each discIcons as d}
                       <SvgIcon
                         kind="disc"
                         code={d.discipline}

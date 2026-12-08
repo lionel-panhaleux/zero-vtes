@@ -356,6 +356,17 @@ impl ViewerState {
                         let traits = m.traits.clone();
                         state.push(EventKind::Traits { minion, traits });
                     }
+                    if b.is_some()
+                        || base.map_or(!m.disciplines.is_empty(), |x| {
+                            x.disciplines != m.disciplines
+                        })
+                    {
+                        let disciplines = m.disciplines.clone();
+                        state.push(EventKind::Disciplines {
+                            minion,
+                            disciplines,
+                        });
+                    }
                     continue;
                 }
                 let Some(b) = b.filter(|b| !b.contested && !m.contested) else {
@@ -372,6 +383,13 @@ impl ViewerState {
                 if b.traits != m.traits {
                     let traits = m.traits.clone();
                     state.push(EventKind::Traits { minion, traits });
+                }
+                if b.disciplines != m.disciplines {
+                    let disciplines = m.disciplines.clone();
+                    state.push(EventKind::Disciplines {
+                        minion,
+                        disciplines,
+                    });
                 }
             }
         }

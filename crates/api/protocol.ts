@@ -1,6 +1,6 @@
-/* zvtes protocol 3.6.0 (docs/protocol.md): generated from
+/* zvtes protocol 3.7.0 (docs/protocol.md): generated from
  * crates/api/schema.json by scripts/gen_ts.py, do not edit. */
-export const PROTOCOL_VERSION = '3.6.0'
+export const PROTOCOL_VERSION = '3.7.0'
 
 /**
  * Take the seat (the first frame on a connection: the seat's token,
@@ -1340,6 +1340,16 @@ type EventTraits = {
 }
 
 /**
+ * A minion's live effective Disciplines and virtues now (the view's
+ * `disciplines`), told when they changed since the last view.
+ */
+type EventDisciplines = {
+    disciplines: DisciplineLevel[]
+    kind: 'disciplines'
+    minion: number
+}
+
+/**
  * A Methuselah's victory points now, in halves (the view's
  * `vp_halves`), told when they changed since the last view: an oust's
  * predator, the last one standing, a survivor at the time limit.
@@ -1559,6 +1569,7 @@ export type Event = {
     | EventCapacity
     | EventMarkers
     | EventTraits
+    | EventDisciplines
     | EventVictoryPoints
     | EventTitle
     | EventSect
@@ -1681,6 +1692,11 @@ export type MinionView = {
     card: Card
     cards: InPlayView[]
     contested?: boolean
+    /**
+     * Its live effective Disciplines and virtues (printed, gained, granted,
+     * or lent), absent while contested.
+     */
+    disciplines?: DisciplineLevel[]
     kind: MinionKind
     locked: boolean
     markers?: Marker[]

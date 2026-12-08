@@ -73,6 +73,7 @@ pub fn event(e: &EventKind, n: &Names) -> Option<String> {
         | EventKind::Sect { .. }
         | EventKind::Markers { .. }
         | EventKind::Traits { .. }
+        | EventKind::Disciplines { .. }
         | EventKind::VictoryPoints { .. }
         | EventKind::CardMoves { .. }
         | EventKind::CombatState { .. }

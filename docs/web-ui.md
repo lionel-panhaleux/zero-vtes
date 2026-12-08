@@ -240,9 +240,11 @@ Predator on RIGHT**.
   active combat step (`Before Range`, `Determine Range`, `Choose Strike`,
   `Press`, etc.), explicit range (`Undetermined` / `Close` / `Long`), per-side
   maneuver/press chips, live press status (`Press: Continuing` / `Press:
-  Canceled`), and direct combat action buttons (`Hand Strike`, `Maneuver`,
-  `Press to Continue` / `Press to End`, `Prevent`, `Combat Ends`). Referendum
-  panels and floating `VOTE` cards show the political card name
+  Canceled`, excluding banked press-granting abilities such as *Mob
+  Connections* whose `press` effect carries a `detail` so `use_press` still
+  labels `Press to Continue`), and direct combat action buttons (`Hand Strike`,
+  `Maneuver`, `Press to Continue` / `Press to End`, `Prevent`, `Combat Ends`).
+  Referendum panels and floating `VOTE` cards show the political card name
   (`ReferendumView.card`, including ability-driven referendums while excluding
   blood hunts), caller, and polarity-accurate `terms` derived directly from
   `ReferendumView.terms.effects` and `Allocated.effects` (`Gain` vs `Lose` /
@@ -259,16 +261,24 @@ Predator on RIGHT**.
   `favor`, `value`) and `Decision` (`window`, `purpose`, `about`, `due`,
   `allocation`) fields without regex scraping of English `opt.text` or
   `decision.prompt` (keeping the client i18n-ready with no per-card UI
-  tables). Gained live sects (when `MinionView.sect` differs from a vampire's
-  printed sect, such as `Anarch Convert`) render as compact upper-art badges on
-  board cards and in the Loupe (created vampires show their live sect on their
-  overlay chip); Loupe badges sit over the upper art (never covering the rules
-  text) and show only gained sects/titles/traits and live markers, omitting
-  printed card text. Active resolving/played cards display on the center-right
-  cloth with their structured prompt line, target/deflection seat, and on-card
-  choice buttons (preserving descriptive `set_x` labels and substantive `pass`
-  alternatives such as `Burn` from `opt.effects`) until resolved, alongside any
-  reactions, modifiers, or combat cards played during the active action.
+  tables). `Choice::Slot` discipline picks (e.g. *The Great Beast*) render with
+  KRCG discipline SVG icons and full discipline names in Stage/center buttons
+  and the log, and live effective `MinionView.disciplines` render on board
+  cards (including non-crypt minions and torpor lock slots) and in the Loupe,
+  highlighting gained or upgraded levels. `continue_action` (*Form of Mist*)
+  surfaces directly in the Stage / center resolving card without requiring a
+  click on the acting vampire, and on-card contest options use concise
+  `Contest: Pay` / `Contest: Yield` labels. Gained live sects (when
+  `MinionView.sect` differs from a vampire's printed sect, such as `Anarch
+  Convert`) render as compact upper-art badges on board cards and in the Loupe
+  (created vampires show their live sect on their overlay chip); Loupe badges
+  sit over the upper art (never covering the rules text) and show only gained
+  sects/titles/traits and live markers, omitting printed card text. Active
+  resolving/played cards display on the center-right cloth with their
+  structured prompt line, target/deflection seat, and on-card choice buttons
+  (preserving descriptive `set_x` labels and substantive `pass` alternatives
+  such as `Burn` from `opt.effects`) until resolved, alongside any reactions,
+  modifiers, or combat cards played during the active action.
   Whenever a decision cannot be passed (`!hasPass`, e.g. mandatory `Discard`,
   multi-step target/slot selection such as `Toreador Grand Ball`, referendum
   term/allocation choices, `combat_strike`, or `due` actions), a non-blocking
@@ -288,7 +298,9 @@ Predator on RIGHT**.
     `Exit` in the rail footer).
   - Unambiguous **Smart pass** slider toggle (ON by default; auto-passes
     trivial windows — no phase-by-phase stop pips).
-  - `Undo` (`Backspace`) and steel-blue **`Pass [Space]`**.
+  - `Undo` (`Backspace`) and steel-blue **`Pass [Space]`** (labeled dynamically
+    via `formatPassOption` whenever `Pass` carries a concrete effect such as
+    `Gain 1 pool` or `Keep him in play` on *Anarch Convert* entry).
 
 ## 6. v1 front door (bots-only) and future milestones
 

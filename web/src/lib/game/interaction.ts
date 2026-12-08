@@ -18,6 +18,71 @@ import { formatClanId } from '../cards/assets'
 import { cardDisplayName } from '../cards/catalog'
 import { seatLetter } from './seating'
 
+export const DISCIPLINE_NAMES: Record<string, string> = {
+  abo: 'Abombwe',
+  ani: 'Animalism',
+  aus: 'Auspex',
+  cel: 'Celerity',
+  chi: 'Chimerstry',
+  dai: 'Daimoinon',
+  dem: 'Dementation',
+  dom: 'Dominate',
+  fli: 'Flight',
+  flight: 'Flight',
+  for: 'Fortitude',
+  mal: 'Maleficia',
+  mel: 'Melpominee',
+  myt: 'Mytherceria',
+  nec: 'Necromancy',
+  obe: 'Obeah',
+  obf: 'Obfuscate',
+  obl: 'Oblivion',
+  obt: 'Obtenebration',
+  pot: 'Potence',
+  pre: 'Presence',
+  pro: 'Protean',
+  qui: 'Quietus',
+  san: 'Sanguinus',
+  ser: 'Serpentis',
+  spi: 'Spiritus',
+  str: 'Striga',
+  tem: 'Temporis',
+  tha: 'Blood Sorcery',
+  thn: 'Thanatosis',
+  val: 'Valeren',
+  vic: 'Vicissitude',
+  vis: 'Visceratika',
+  def: 'Defense',
+  inn: 'Innocence',
+  jud: 'Judgment',
+  jus: 'Judgment',
+  mar: 'Martyrdom',
+  red: 'Redemption',
+  ven: 'Vengeance',
+  vin: 'Vision',
+  viz: 'Vision',
+}
+
+export function formatDisciplineName(code: string | null | undefined): string {
+  if (!code) return ''
+  const key = code.toLowerCase()
+  return DISCIPLINE_NAMES[key] ?? formatValueId(code)
+}
+
+export function optionDisciplineIcons(opt: OptionView): DisciplineLevel[] {
+  if (opt.mode?.disciplines && opt.mode.disciplines.length > 0) {
+    return opt.mode.disciplines
+  }
+  if (
+    (opt.kind === 'choose_discipline' || opt.kind === 'slot') &&
+    opt.value &&
+    DISCIPLINE_NAMES[opt.value.toLowerCase()]
+  ) {
+    return [{ discipline: opt.value.toLowerCase(), superior: false }]
+  }
+  return []
+}
+
 export interface StagedFilter {
   cardId?: number
   cardCopy?: number
@@ -1002,12 +1067,18 @@ export function formatCompactOption(
     return { label: `Meet as ${formatValueId(opt.value)}`, tone: 'default' }
   }
   if (opt.kind === 'pay_contest') {
-    const what = cardName ?? minionName ?? 'contest'
-    return { label: `Pay contest (${what})`, tone: 'to-pool' }
+    const what = cardName ?? minionName
+    return {
+      label: ctx.includeCardName && what ? `Contest: Pay (${what})` : 'Contest: Pay',
+      tone: 'to-pool',
+    }
   }
   if (opt.kind === 'yield_contest') {
-    const what = cardName ?? minionName ?? 'contest'
-    return { label: `Yield ${what}`, tone: 'default' }
+    const what = cardName ?? minionName
+    return {
+      label: ctx.includeCardName && what ? `Contest: Yield (${what})` : 'Contest: Yield',
+      tone: 'default',
+    }
   }
   if (opt.favor != null) {
     return formatVoteOption(opt, Boolean(ctx.includeCardName))
@@ -1078,7 +1149,10 @@ export function formatCompactOption(
     }
   }
   if (opt.kind === 'choose_discipline') {
-    return { label: `[${(opt.value ?? '').toLowerCase()}]`, tone: 'default' }
+    return { label: formatDisciplineName(opt.value) || 'Discipline', tone: 'default' }
+  }
+  if (opt.kind === 'slot' && opt.value) {
+    return { label: formatDisciplineName(opt.value), tone: 'default' }
   }
   if (opt.kind === 'choose_clan' || opt.kind === 'choose_circle') {
     return { label: formatValueId(opt.value), tone: 'default' }
@@ -1222,7 +1296,7 @@ function formatSetXOption(
   }
 }
 
-function formatPassOption(
+export function formatPassOption(
   opt: OptionView,
   view: TableView | null,
   decision: Decision | null,
@@ -1272,7 +1346,7 @@ function formatPassOption(
   }
   if (decision?.purpose) {
     const p = decision.purpose
-    if (p === 'anarch_convert') return { label: 'Keep in play', tone: 'default' }
+    if (p === 'anarch_convert') return { label: 'Keep him in play', tone: 'default' }
     if (p === 'named_onto_or_damage' && decision.about?.n != null) {
       return { label: `Take ${decision.about.n} damage`, tone: 'to-pool' }
     }
@@ -1526,8 +1600,11 @@ export function describeOption(
       return minion?.name ?? 'Choose minion'
     case 'choose_clan':
     case 'choose_circle':
-    case 'choose_discipline':
       return formatValueId(opt.value) || opt.kind.replace(/_/g, ' ')
+    case 'choose_discipline':
+      return formatDisciplineName(opt.value) || 'Choose discipline'
+    case 'slot':
+      return opt.value ? formatDisciplineName(opt.value) : (cardName ?? 'Choose slot')
     case 'name_card':
       return 'Name a library card…'
     case 'discard':
@@ -1585,7 +1662,7 @@ function buildModePills(
       key,
       label: fmt.label,
       tone: fmt.tone,
-      disciplines: first.mode?.disciplines ?? [],
+      disciplines: optionDisciplineIcons(first),
       cardType: first.mode?.card_type ?? null,
       optionCount: group.length,
       directOption: group.length === 1 ? first : undefined,
@@ -1741,7 +1818,7 @@ export function computeInteraction(
       const hasEdge = view.seats.some((s) => s.edge)
       if (hasEdge) boundToTable = true
     }
-    if (!boundToTable && opt.kind !== 'name_card') {
+    if ((!boundToTable || opt.kind === 'continue_action') && opt.kind !== 'name_card') {
       globalOptions.push(opt)
     }
   }
@@ -2485,7 +2562,7 @@ export function isCombatPressChoice(
   if (
     window === 'combat_press' &&
     (choice.kind === 'play' || choice.kind === 'use_ability') &&
-    choice.effects?.some((e) => e.kind === 'press')
+    choice.effects?.some((e) => e.kind === 'press' && !e.detail)
   ) {
     return true
   }
@@ -3107,6 +3184,12 @@ function formatPurposePrompt(
       return 'Choose a secret number'
     case 'guess_number':
       return 'Guess the number'
+    case 'anarch_convert':
+      return d === 'chosen'
+        ? 'Choose a vampire for blood, or gain 1 pool'
+        : 'Choose a vampire to become Anarch, or keep him in play'
+    case 'beast_disciplines':
+      return 'Choose a discipline for The Great Beast'
     case 'bid':
     case 'boon_auction':
     case 'time_auction':

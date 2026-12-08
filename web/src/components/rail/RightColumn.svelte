@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { TableView } from '@krcg/zvtes-client'
+  import { formatPassOption } from '../../lib/game/interaction'
   import { seatLetter } from '../../lib/game/seating'
   import type { GameController } from '../../lib/game/session.svelte'
   import Card from '../cards/Card.svelte'
@@ -20,6 +21,11 @@
   let inter = $derived(controller.interaction)
   let canUndo = $derived(Boolean(controller.decision?.undo))
   let canPass = $derived(Boolean(inter.passOption))
+  let passLabel = $derived(
+    inter.passOption
+      ? formatPassOption(inter.passOption, view, controller.decision).label
+      : 'Pass',
+  )
 
   $effect(() => {
     const _len = controller.log.length
@@ -55,6 +61,7 @@
         sect={subject.minion?.sect ?? null}
         title={subject.minion?.title ?? null}
         traits={subject.minion?.traits ?? []}
+        disciplines={subject.minion?.disciplines ?? null}
         markers={subject.minion?.markers ?? []}
       />
     {:else}
@@ -162,10 +169,11 @@
         type="button"
         class="primary pass-btn"
         disabled={!canPass && !controller.pacing}
-        title={controller.pacing ? 'Fast-forward opponent play (Space)' : 'Pass (Space)'}
+        title={controller.pacing ? 'Fast-forward opponent play (Space)' : `${passLabel} (Space)`}
         onclick={() => controller.pass()}
       >
-        {controller.pacing ? 'Skip ▶▶' : 'Pass'} <kbd>Space</kbd>
+        <span class="pass-btn-label">{controller.pacing ? 'Skip ▶▶' : passLabel}</span>
+        <kbd>Space</kbd>
       </button>
     </div>
   </footer>
@@ -416,13 +424,21 @@
 
   .pass-btn {
     padding: 7px 10px;
+    min-width: 0;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     gap: 6px;
   }
 
+  .pass-btn-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
   .pass-btn kbd {
+    flex-shrink: 0;
     font-family: inherit;
     font-size: 10px;
     padding: 1px 4px;

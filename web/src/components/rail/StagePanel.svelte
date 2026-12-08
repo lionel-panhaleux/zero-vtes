@@ -13,6 +13,7 @@
     getCombatDirectChoices,
     isAllocationValid,
     maxAllocationForRecipient,
+    optionDisciplineIcons,
     resolveActionLabel,
     resolveActionTarget,
     resolveReferendumCardId,
@@ -480,6 +481,7 @@
               decision,
               combatPressState: controller.combatPressState,
             })}
+            {@const discIcons = optionDisciplineIcons(opt)}
             <button
               type="button"
               class="choice-btn"
@@ -493,9 +495,9 @@
                 controller.hovered = null
               }}
             >
-              {#if opt.mode?.disciplines && opt.mode.disciplines.length > 0}
+              {#if discIcons.length > 0}
                 <span class="choice-discs">
-                  {#each opt.mode.disciplines as d}
+                  {#each discIcons as d}
                     <SvgIcon kind="disc" code={d.discipline} superior={d.superior} backed={true} size="13px" />
                   {/each}
                 </span>
