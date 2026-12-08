@@ -248,7 +248,10 @@ Predator on RIGHT**.
   Canceled`, excluding banked press-granting abilities such as *Mob
   Connections* whose `press` effect carries a `detail` so `use_press` still
   labels `Press to Continue`), and direct combat action buttons (`Hand Strike`,
-  `Maneuver`, `Press to Continue` / `Press to End`, `Prevent`, `Combat Ends`).
+  `Maneuver`, `Press to Continue` / `Press to End`, `Prevent`, `Combat Ends`,
+  and untargeted combatant `use_ability` embedded strikes and damage prevention
+  such as *War Ghoul* / *Vozhd of Gravesend* with card-name labels and Loupe
+  hover).
   Referendum panels and floating `VOTE` cards show the political card name
   (`ReferendumView.card`, including ability-driven referendums while excluding
   blood hunts), caller, and polarity-accurate `terms` derived directly from
@@ -266,16 +269,18 @@ Predator on RIGHT**.
   `favor`, `value`) and `Decision` (`window`, `purpose`, `about`, `due`,
   `allocation`) fields without regex scraping of English `opt.text` or
   `decision.prompt` (keeping the client i18n-ready with no per-card UI
-  tables). `Choice::Slot` discipline picks (e.g. *The Great Beast*) render with
-  KRCG discipline SVG icons and full discipline names in Stage/center buttons
-  and the log, and live effective `MinionView.disciplines` render on board
-  cards (including non-crypt minions and torpor lock slots) and in the Loupe,
-  highlighting gained or upgraded levels. `continue_action` (*Form of Mist*)
-  and `unlock_for_blood` (*Gifts From Hereafter*, *Forced March*, etc.) surface
-  directly in the Stage / center resolving card alongside board highlights
-  (`unlock_for_blood` labels its blood cost and minion name, e.g.
-  `Burn 1 blood → Unlock <minion>`, or `Unlock <minion>` when free), and
-  on-card contest options use concise `Contest: Pay` / `Contest: Yield` labels.
+  tables); `ashur_picks` distinguishes the first ash-heap pick going to hand
+  from remaining picks shuffled into the library. `Choice::Slot` discipline
+  picks (e.g. *The Great Beast*) render with KRCG discipline SVG icons and full
+  discipline names in Stage/center buttons and the log, and live effective
+  `MinionView.disciplines` render on board cards (including non-crypt minions
+  and torpor lock slots) and in the Loupe, highlighting gained or upgraded
+  levels. `continue_action` (*Form of Mist*) and `unlock_for_blood` (*Gifts From
+  Hereafter*, *Forced March*, etc.) surface directly in the Stage / center
+  resolving card alongside board highlights (`unlock_for_blood` labels its blood
+  cost and minion name, e.g. `Burn 1 blood → Unlock <minion>`, or `Unlock
+  <minion>` when free), and on-card contest options use concise `Contest: Pay` /
+  `Contest: Yield` labels.
   Gained live sects (when `MinionView.sect` differs from a vampire's printed
   sect, such as `Anarch Convert`) render as compact upper-art badges on board
   cards and in the Loupe (created vampires show their live sect on their overlay
@@ -297,10 +302,12 @@ Predator on RIGHT**.
   auto-focus the acting minion in the Loupe.
   Whenever a decision cannot be passed (`!hasPass`, e.g. mandatory `Discard`,
   multi-step target/slot selection such as `Toreador Grand Ball`, referendum
-  term/allocation choices, `combat_strike`, or `due` actions), a non-blocking
-  central mandatory-prompt cue (`DISCARD` / `CHOOSE` / `ALLOCATE` / `STRIKE` /
-  `REQUIRED` badge + source + structured prompt) sits along the center seam so
-  the required choice is unmistakable on the tabletop. Blood/pool exchanges
+  term/allocation choices, `combat_strike`, `due` actions, or mandatory
+  `resolve_rider`/`resolve_printed` cards such as *Fame* during
+  `unlock_abilities`), a non-blocking central mandatory-prompt cue (`DISCARD` /
+  `CHOOSE` / `ALLOCATE` / `STRIKE` / `REQUIRED` badge + source + structured
+  prompt naming pending mandatory riders) sits along the center seam so the
+  required choice is unmistakable on the tabletop. Blood/pool exchanges
   (`Vessel`, `Blood Doll`, etc.) render as compact color-coded `Blood → Pool` /
   `Pool → Blood` pills matching Influence tones. Incoming opponent plays hold
   briefly (`~240–250ms` per card/action beat, `~85ms` for quick non-card steps,

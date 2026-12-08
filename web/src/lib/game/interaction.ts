@@ -2503,7 +2503,16 @@ export function getCombatDirectChoices(
   if (!decision.window.startsWith('combat_')) return []
   if (decision.allocation) return []
   if (inter.step === 'search' || inter.step === 'name_card') return []
-  return decision.options.filter((o) => DIRECT_COMBAT_OPTION_KINDS.has(o.kind))
+  const combatCopies = new Set(view.combat.sides.map((s) => s.minion))
+  return decision.options.filter((o) => {
+    if (DIRECT_COMBAT_OPTION_KINDS.has(o.kind)) return true
+    if (o.kind !== 'use_ability' || o.target != null) return false
+    return (
+      (o.card?.copy != null && combatCopies.has(o.card.copy)) ||
+      (o.minion != null && combatCopies.has(o.minion)) ||
+      (o.actor != null && combatCopies.has(o.actor))
+    )
+  })
 }
 
 function hasSubstantivePass(
@@ -3323,6 +3332,12 @@ function formatPurposePrompt(
       return d === 'chosen'
         ? 'Choose a vampire for blood, or gain 1 pool'
         : 'Choose a vampire to become Anarch, or keep him in play'
+    case 'ashur_picks':
+      return d === 'to_library'
+        ? a?.n != null
+          ? `Choose up to ${plural(a.n, 'card', 'cards')} to shuffle into library`
+          : 'Choose card to shuffle into library'
+        : 'Choose 1 card for your hand'
     case 'beast_disciplines':
       return 'Choose a discipline for The Great Beast'
     case 'bid':
@@ -3392,6 +3407,10 @@ export function formatDecisionPrompt(
   if (decision.window === 'distribution') {
     return 'Distribute points'
   }
+  if (!inter.passOption) {
+    const pending = formatPendingMandatoryResolvers(decision, view)
+    if (pending) return pending
+  }
   if (decision.source?.id != null) {
     return cardDisplayName(decision.source.id)
   }
@@ -3408,6 +3427,28 @@ export interface MandatoryPromptCue {
   badge: string
   sourceName: string | null
   text: string
+}
+
+function formatPendingMandatoryResolvers(
+  decision: Decision,
+  view: TableView | null,
+): string | null {
+  const names: string[] = []
+  for (const opt of decision.options) {
+    if (opt.kind !== 'resolve_rider' && opt.kind !== 'resolve_printed') continue
+    const name =
+      opt.card?.id != null
+        ? cardDisplayName(opt.card.id)
+        : opt.card?.copy != null
+          ? findCardByCopy(view, opt.card.copy)?.name ?? null
+          : opt.minion != null
+            ? findCardByCopy(view, opt.minion)?.name ?? null
+            : null
+    if (name && !names.includes(name)) names.push(name)
+  }
+  if (names.length === 0) return null
+  if (names.length <= 3) return `Resolve ${names.join(', ')}`
+  return `Resolve ${names.slice(0, 3).join(', ')} (+${names.length - 3} more)`
 }
 
 export function getMandatoryPromptCue(

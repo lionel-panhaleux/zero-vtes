@@ -118,6 +118,16 @@
     return `#${copy}`
   }
 
+  function findMinionCardId(copy: number | null | undefined): number | null {
+    if (copy == null) return null
+    for (const s of view.seats) {
+      for (const m of [...s.ready, ...s.torpor, ...(s.incapacitated ?? [])]) {
+        if (m.card.copy === copy) return m.card.id ?? null
+      }
+    }
+    return null
+  }
+
   let referendumCardId = $derived(resolveReferendumCardId(view))
   let actionTargetInfo = $derived(resolveActionTarget(view, viewerSeat))
 
@@ -299,13 +309,24 @@
             {@const compact = formatCompactOption(opt, view, {
               decision,
               combatPressState: controller.combatPressState,
+              includeCardName: opt.kind === 'use_ability',
+              preferApart: opt.kind === 'use_ability',
             })}
+            {@const hoverCardId =
+              opt.card?.id ??
+              (opt.minion != null ? findMinionCardId(opt.minion) : null)}
             <button
               type="button"
               class="choice-btn combat-action-btn"
               class:tone-to-pool={compact.tone === 'to-pool'}
               class:tone-to-blood={compact.tone === 'to-blood'}
               onclick={() => controller.submitOption(opt)}
+              onmouseenter={() => {
+                if (hoverCardId != null) controller.hovered = { cardId: hoverCardId }
+              }}
+              onmouseleave={() => {
+                if (hoverCardId != null) controller.hovered = null
+              }}
             >
               <span class="choice-label">{compact.label}</span>
             </button>

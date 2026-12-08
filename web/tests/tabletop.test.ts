@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import SeatArea from '../src/components/tabletop/SeatArea.svelte'
 import Tabletop from '../src/components/tabletop/Tabletop.svelte'
 import StagePanel from '../src/components/rail/StagePanel.svelte'
+import { cardDisplayName } from '../src/lib/cards/catalog'
 import { detectDeckProvider } from '../src/lib/game/decks'
 import {
   buildFivePlayerChaosFixture,
@@ -2700,5 +2701,224 @@ describe('engine log formatting and deckbuilder link detection', () => {
     expect(infStageHtml).toContain('stat-disc')
     expect(infStageHtml).not.toContain('stat-disc-sup')
     expect(infStageHtml).toContain('>INF<')
+  })
+
+  it('includes combatant use_ability embedded strikes and damage prevention in getCombatDirectChoices and StagePanel', () => {
+    const fx = buildFivePlayerChaosFixture()
+    const selfMinion = fx.view.seats[2]!.ready[0]!
+    const oppMinion = fx.view.seats[3]!.ready[0]!
+    const bystander = fx.view.seats[2]!.ready[1]!
+    const combatView = {
+      ...fx.view,
+      combat: {
+        round: 1,
+        range: 'close' as const,
+        minions: [selfMinion.card.copy!, oppMinion.card.copy!],
+        sides: [
+          { minion: selfMinion.card.copy!, maneuvers: 0, presses: 0 },
+          { minion: oppMinion.card.copy!, maneuvers: 0, presses: 0 },
+        ],
+      },
+    }
+
+    const preventDec = {
+      ...fx.decision!,
+      window: 'combat_prevention' as const,
+      options: [
+        { index: 0, kind: 'pass' as const },
+        {
+          index: 1,
+          kind: 'use_ability' as const,
+          card: { id: CARD_IDS.carlton, copy: selfMinion.card.copy! },
+          actor: selfMinion.card.copy!,
+          effects: [{ kind: 'prevent' as const, n: 1 }],
+        },
+        {
+          index: 2,
+          kind: 'use_ability' as const,
+          card: { id: CARD_IDS.dreams, copy: 9001 },
+          actor: bystander.card.copy!,
+          effects: [{ kind: 'draw' as const, n: 1 }],
+        },
+        {
+          index: 3,
+          kind: 'use_ability' as const,
+          card: { id: CARD_IDS.carlton, copy: selfMinion.card.copy! },
+          actor: selfMinion.card.copy!,
+          target: { kind: 'card' as const, copy: oppMinion.card.copy! },
+          effects: [{ kind: 'burn' as const }],
+        },
+      ],
+    }
+    const preventInter = computeInteraction(preventDec, combatView, {})
+    const preventDirect = getCombatDirectChoices(preventDec, combatView, preventInter)
+    expect(preventDirect.map((o) => o.index)).toEqual([1])
+
+    const stagePreventHtml = render(StagePanel, {
+      props: {
+        view: combatView,
+        controller: {
+          view: combatView,
+          decision: preventDec,
+          joined: { seat: 2 },
+          interaction: preventInter,
+          influenceSlot: null,
+          hovered: null,
+          combatPressState: 'none',
+          serverCards: [],
+          clearStage() {},
+          submitOption() {},
+          submitAllocation() {},
+          voteAll() {},
+        } as never,
+      },
+    }).body
+    expect(stagePreventHtml).toContain('combat-action-btn')
+    expect(stagePreventHtml).toContain(`${cardDisplayName(CARD_IDS.carlton)}: Prevent 1`)
+
+    const strikeDec = {
+      ...fx.decision!,
+      window: 'combat_strike' as const,
+      options: [
+        { index: 0, kind: 'hand_strike' as const, actor: selfMinion.card.copy! },
+        {
+          index: 1,
+          kind: 'use_ability' as const,
+          card: { id: CARD_IDS.magnum, copy: 9002 },
+          minion: selfMinion.card.copy!,
+          actor: selfMinion.card.copy!,
+          effects: [{ kind: 'strike' as const, strike: { kind: 'damage' as const, n: 2, ranged: true } }],
+        },
+        {
+          index: 2,
+          kind: 'use_ability' as const,
+          minion: selfMinion.card.copy!,
+          effects: [{ kind: 'strike' as const, strike: { kind: 'damage' as const, n: 1, aggravated: true } }],
+        },
+      ],
+    }
+    const strikeInter = computeInteraction(strikeDec, combatView, {})
+    const strikeDirect = getCombatDirectChoices(strikeDec, combatView, strikeInter)
+    expect(strikeDirect.map((o) => o.index)).toEqual([0, 1, 2])
+    const stageStrikeHtml = render(StagePanel, {
+      props: {
+        view: combatView,
+        controller: {
+          view: combatView,
+          decision: strikeDec,
+          joined: { seat: 2 },
+          interaction: strikeInter,
+          influenceSlot: null,
+          hovered: null,
+          combatPressState: 'none',
+          serverCards: [],
+          clearStage() {},
+          submitOption() {},
+          submitAllocation() {},
+          voteAll() {},
+        } as never,
+      },
+    }).body
+    expect(stageStrikeHtml).toContain('Hand Strike')
+    expect(stageStrikeHtml).toContain(`${cardDisplayName(CARD_IDS.magnum)}:`)
+  })
+
+  it('distinguishes ashur_picks hand pick from remaining library shuffles in formatDecisionPrompt', () => {
+    const fx = buildFivePlayerChaosFixture()
+    const baseAshur = {
+      ...fx.decision!,
+      window: 'resolution_choice' as const,
+      purpose: 'ashur_picks' as const,
+      options: [
+        { index: 0, kind: 'pass' as const },
+        { index: 1, kind: 'find_card' as const, card: { id: CARD_IDS.govern } },
+      ],
+    }
+
+    const handPick = { ...baseAshur, about: { n: 3 } }
+    const handInter = computeInteraction(handPick, fx.view, {})
+    expect(formatDecisionPrompt(handPick, fx.view, handInter, 2)).toBe(
+      'Choose 1 card for your hand',
+    )
+
+    const libPickTwo = { ...baseAshur, about: { n: 2, detail: 'to_library' } }
+    const libInterTwo = computeInteraction(libPickTwo, fx.view, {})
+    expect(formatDecisionPrompt(libPickTwo, fx.view, libInterTwo, 2)).toBe(
+      'Choose up to 2 cards to shuffle into library',
+    )
+
+    const libPickOne = { ...baseAshur, about: { n: 1, detail: 'to_library' } }
+    const libInterOne = computeInteraction(libPickOne, fx.view, {})
+    expect(formatDecisionPrompt(libPickOne, fx.view, libInterOne, 2)).toBe(
+      'Choose up to 1 card to shuffle into library',
+    )
+  })
+
+  it('surfaces mandatory resolve_rider and resolve_printed card names instead of Choose an option', () => {
+    const fx = buildFivePlayerChaosFixture()
+    const selfMinion = fx.view.seats[2]!.ready[0]!
+    const fameId = 100718
+    const unlockMandatoryDec = {
+      ...fx.decision!,
+      window: 'unlock_abilities' as const,
+      purpose: undefined,
+      source: undefined,
+      due: undefined,
+      options: [
+        {
+          index: 0,
+          kind: 'resolve_rider' as const,
+          card: { id: fameId, copy: 9101 },
+          effects: [{ kind: 'pool' as const, n: -1 }],
+        },
+        {
+          index: 1,
+          kind: 'use_ability' as const,
+          card: { id: CARD_IDS.vessel, copy: 9102 },
+          effects: [{ kind: 'blood' as const, n: -1, detail: 'to_pool' }],
+        },
+      ],
+    }
+    const unlockInter = computeInteraction(unlockMandatoryDec, fx.view, {})
+    const expectedSingle = `Resolve ${cardDisplayName(fameId)}`
+    expect(formatDecisionPrompt(unlockMandatoryDec, fx.view, unlockInter, 2)).toBe(
+      expectedSingle,
+    )
+    expect(getMandatoryPromptCue(unlockMandatoryDec, fx.view, unlockInter, 2)).toEqual({
+      badge: 'REQUIRED',
+      sourceName: null,
+      text: expectedSingle,
+    })
+
+    const dualMandatoryDec = {
+      ...unlockMandatoryDec,
+      options: [
+        unlockMandatoryDec.options[0]!,
+        {
+          index: 1,
+          kind: 'resolve_printed' as const,
+          minion: selfMinion.card.copy!,
+          effects: [{ kind: 'blood' as const, n: -1 }],
+        },
+      ],
+    }
+    const dualInter = computeInteraction(dualMandatoryDec, fx.view, {})
+    const expectedDual = `Resolve ${cardDisplayName(fameId)}, ${selfMinion.name}`
+    expect(formatDecisionPrompt(dualMandatoryDec, fx.view, dualInter, 2)).toBe(
+      expectedDual,
+    )
+    expect(getMandatoryPromptCue(dualMandatoryDec, fx.view, dualInter, 2)).toEqual({
+      badge: 'REQUIRED',
+      sourceName: null,
+      text: expectedDual,
+    })
+
+    const optionalDec = {
+      ...unlockMandatoryDec,
+      options: [{ index: 0, kind: 'pass' as const }, ...unlockMandatoryDec.options.map((o, i) => ({ ...o, index: i + 1 }))],
+    }
+    const optionalInter = computeInteraction(optionalDec, fx.view, {})
+    expect(formatDecisionPrompt(optionalDec, fx.view, optionalInter, 2)).toBeNull()
+    expect(getMandatoryPromptCue(optionalDec, fx.view, optionalInter, 2)).toBeNull()
   })
 })
