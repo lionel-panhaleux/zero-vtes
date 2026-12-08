@@ -515,7 +515,10 @@ impl ViewerState {
                     tell_view(&mut o.view, known);
                 }
             }
-            Message::Error(_) | Message::Noted { .. } | Message::Presence { .. } => {}
+            Message::Error(_)
+            | Message::Noted { .. }
+            | Message::Presence { .. }
+            | Message::Replay { .. } => {}
         }
     }
 
@@ -1233,6 +1236,37 @@ impl Game {
             .collect()
     }
 
+    /// The whole game resent to a seat, behind the `replay` that ends the past
+    /// before the seat's pending decision or the end (even if trailing
+    /// `noted`, `presence`, or `error` frames followed it).
+    fn replayed(&self, seat: Seat, mut rest: Vec<Out>) -> Vec<Out> {
+        let pending = |decision| {
+            self.pending
+                .as_ref()
+                .is_some_and(|p| p.seat == seat && p.decision == decision)
+        };
+        let live_at = rest.iter().rposition(|o| match &o.message {
+            Message::Over(_) => true,
+            Message::Decision(d) => pending(d.decision),
+            _ => false,
+        });
+        let through_at = match live_at {
+            Some(i) => i.checked_sub(1),
+            None => rest.len().checked_sub(1),
+        };
+        if let Some(through) = through_at.map(|i| rest[i].seq) {
+            rest.insert(
+                0,
+                Out {
+                    seq: 0,
+                    reply_to: None,
+                    message: Message::Replay { through },
+                },
+            );
+        }
+        rest
+    }
+
     fn serve(&mut self, seat: Seat, input: In, on_delivery: &mut dyn FnMut(Delivery)) {
         if let Command::Join {
             after: Some(after), ..
@@ -1252,6 +1286,11 @@ impl Game {
                             self.emit_all(None, msgs, true)
                         } else {
                             Delivery::new()
+                        };
+                        let rest = if after == 0 {
+                            self.replayed(seat, rest)
+                        } else {
+                            rest
                         };
                         d.insert(Recipient::Seat(seat), rest);
                         on_delivery(d);
@@ -1871,8 +1910,7 @@ impl Game {
     }
 
     /// Apply the pending decision's option `index`, record it, and push
-    /// per-viewer redacted events to every joined interactive seat and the
-    /// public spectator stream.
+    /// per-viewer redacted events (preceded by the run before it for `views: steps`).
     fn take(
         &mut self,
         index: usize,
@@ -1881,6 +1919,7 @@ impl Game {
         msgs: &mut BTreeMap<Recipient, Vec<Message>>,
     ) {
         self.session.ready();
+        self.tell_run(msgs);
         let req = self.session.request().expect("a decision pending").clone();
         let decision = self.session.decision();
         let seat = req.seat.0;
@@ -2032,6 +2071,36 @@ impl Game {
             deliver(vs);
         }
         deliver(&mut self.spectator);
+    }
+
+    /// The run before a decision taken, told on its own with the table as the
+    /// decision finds it, to the seats that ask `views: steps`; the others get
+    /// it with the decision.
+    fn tell_run(&mut self, msgs: &mut BTreeMap<Recipient, Vec<Message>>) {
+        let steps =
+            |vs: &ViewerState| vs.joined && vs.settings.views == zvtes_api::spec::Views::Steps;
+        if !self.session.has_told() || !(self.viewers.values().any(steps) || steps(&self.spectator))
+        {
+            return;
+        }
+        let views = self.update_views();
+        let mut tell = |vs: &mut ViewerState| {
+            if !steps(vs) {
+                return;
+            }
+            let Some(Message::Events { events, .. }) = vs.flush() else {
+                return;
+            };
+            let r = vs.recipient();
+            let view = views.get(&r).cloned();
+            msgs.entry(r)
+                .or_default()
+                .push(Message::Events { events, view });
+        };
+        for vs in self.viewers.values_mut() {
+            tell(vs);
+        }
+        tell(&mut self.spectator);
     }
 
     fn flush_all(&mut self, msgs: &mut BTreeMap<Recipient, Vec<Message>>) {
@@ -2476,6 +2545,10 @@ mod tests {
     }
 
     fn game(seed: u64) -> Game {
+        game_viewed(seed, zvtes_api::spec::Views::Steps)
+    }
+
+    fn game_viewed(seed: u64, views: zvtes_api::spec::Views) -> Game {
         let decks = crate::catalog();
         let styles = ["aggro_bleed", "wall", "random"];
         let spec = GameSpec {
@@ -2490,7 +2563,7 @@ mod tests {
                     player: if i == seed as usize % 4 {
                         Player::Human {
                             settings: Settings {
-                                views: zvtes_api::spec::Views::Steps,
+                                views,
                                 ..Settings::default()
                             },
                         }
@@ -2850,6 +2923,71 @@ mod tests {
             })
             .flatten()
             .collect()
+    }
+
+    /// `views: steps` (docs/protocol.md §8): the run before a decision taken
+    /// is a message of its own with its view, a decision's message starts with
+    /// `decided`, and a view is the table after exactly its events. With
+    /// `decisions`, the run is told with the decision.
+    #[test]
+    fn the_run_before_a_decision_is_told_with_its_own_view() {
+        use zvtes_api::spec::Views;
+        let mut runs = 0;
+        for views in [Views::Steps, Views::Decisions] {
+            let mut g = game_viewed(1, views);
+            let mut outs = join(&mut g);
+            let mut merged = false;
+            for _ in 0..60 {
+                for o in &outs {
+                    let Message::Events { events, view } = &o.message else {
+                        continue;
+                    };
+                    let decided = events.iter().position(|e| {
+                        matches!(
+                            e.kind,
+                            EventKind::Decided { .. } | EventKind::AutoPassed { .. }
+                        )
+                    });
+                    if views == Views::Decisions {
+                        assert!(view.is_none());
+                        merged |= decided.is_some_and(|at| at > 0);
+                        continue;
+                    }
+                    assert!(
+                        decided.is_none_or(|at| at == 0),
+                        "events told before a decision: {events:?}"
+                    );
+                    let Some(view) = view else { continue };
+                    runs += usize::from(decided.is_none());
+                    let mut pools = BTreeMap::new();
+                    for e in events {
+                        if let EventKind::Pool { seat, pool, .. } = e.kind {
+                            pools.insert(seat, pool);
+                        }
+                    }
+                    for (seat, pool) in pools {
+                        assert_eq!(
+                            view.seats[seat as usize].pool, pool,
+                            "a view past its events"
+                        );
+                    }
+                    if let Some(phase) = events.iter().rev().find_map(|e| match e.kind {
+                        EventKind::Phase { phase } => Some(phase),
+                        _ => None,
+                    }) {
+                        assert_eq!(view.phase, phase, "a view past its events");
+                    }
+                }
+                if g.is_over() {
+                    break;
+                }
+                outs = answer(&mut g, 0);
+            }
+            if views == Views::Decisions {
+                assert!(merged, "no run told with its decision");
+            }
+        }
+        assert!(runs > 0, "no run told on its own");
     }
 
     /// Hukros's stash (docs/protocol.md §9 `card_moves`, §6 `stored`): the
@@ -3236,6 +3374,138 @@ mod tests {
             (failure(&g), g.record().ended),
             (Some("render".into()), ended)
         );
+    }
+
+    fn rejoin(g: &mut Game, after: u64) -> Vec<Out> {
+        let human = g.human();
+        g.handle(
+            human,
+            In {
+                id: None,
+                command: Command::Join {
+                    token: None,
+                    after: Some(after),
+                },
+            },
+        )
+    }
+
+    /// A join `after` 0 tells the game again behind a `replay` that ends the
+    /// past before the pending decision or the end (docs/protocol.md §2); a
+    /// later `after` has none.
+    #[test]
+    fn a_join_after_zero_tells_the_past_apart_from_what_is_live() {
+        let mut g = game(1);
+        join(&mut g);
+        for _ in 0..5 {
+            let option = g.pending.as_ref().expect("a decision").options[0].index;
+            answer(&mut g, option as usize);
+        }
+        let pending = g.pending.as_ref().expect("a decision").decision;
+        let outs = rejoin(&mut g, 0);
+        let Message::Replay { through } = outs[0].message else {
+            panic!("no replay first: {:?}", outs[0]);
+        };
+        assert_eq!(outs[0].seq, 0);
+        let numbers: Vec<u64> = outs[1..].iter().map(|o| o.seq).collect();
+        assert_eq!(numbers, (1..=through + 1).collect::<Vec<_>>());
+        assert!(
+            matches!(&outs[outs.len() - 1].message, Message::Decision(d) if d.decision == pending),
+            "the pending decision is live: {:?}",
+            outs[outs.len() - 1]
+        );
+        let later = rejoin(&mut g, 1);
+        assert_eq!(later[0].seq, 2);
+        assert!(later
+            .iter()
+            .all(|o| !matches!(o.message, Message::Replay { .. })));
+
+        let human = g.human();
+        // A trailing `noted` (or `presence`/`error`) after the pending
+        // decision must not pull the decision into the past.
+        g.handle(
+            human,
+            In {
+                id: Some(99),
+                command: Command::Feedback {
+                    text: "note while pending".into(),
+                },
+            },
+        );
+        let with_note = rejoin(&mut g, 0);
+        let Message::Replay {
+            through: through_with_note,
+        } = with_note[0].message
+        else {
+            panic!("no replay first: {:?}", with_note[0]);
+        };
+        assert_eq!(through_with_note, through);
+        assert!(
+            matches!(&with_note[with_note.len() - 2].message, Message::Decision(d) if d.decision == pending),
+            "pending decision stays live before trailing noted: {:?}",
+            &with_note[with_note.len() - 2..]
+        );
+        assert!(matches!(
+            with_note[with_note.len() - 1].message,
+            Message::Noted { .. }
+        ));
+
+        g.handle(
+            human,
+            In {
+                id: None,
+                command: Command::Leave,
+            },
+        );
+        let ended = rejoin(&mut g, 0);
+        let last = &ended[ended.len() - 1];
+        assert!(matches!(last.message, Message::Over(_)), "{last:?}");
+        let over_seq = last.seq;
+        assert!(
+            matches!(ended[0].message, Message::Replay { through } if through + 1 == over_seq),
+            "the end is live: {:?}",
+            ended[0]
+        );
+
+        // Feedback after `over` must also keep `over` live.
+        g.handle(
+            human,
+            In {
+                id: Some(100),
+                command: Command::Feedback {
+                    text: "post-game note".into(),
+                },
+            },
+        );
+        let ended_with_note = rejoin(&mut g, 0);
+        assert!(
+            matches!(ended_with_note[0].message, Message::Replay { through } if through + 1 == over_seq),
+            "the end stays live before trailing noted: {:?}",
+            ended_with_note[0]
+        );
+    }
+
+    /// A host that no longer holds the first message answers a join `after`
+    /// 0 as a fresh start: no replay.
+    #[test]
+    fn a_join_after_zero_without_the_first_message_is_a_fresh_start() {
+        let mut g = game(1);
+        join(&mut g);
+        let human = g.human();
+        g.viewers
+            .get_mut(&human)
+            .expect("interactive seat")
+            .sent
+            .pop_front();
+        let outs = rejoin(&mut g, 0);
+        assert!(
+            matches!(outs[0].message, Message::Joined(_)),
+            "{:?}",
+            outs[0]
+        );
+        assert!(outs
+            .iter()
+            .all(|o| !matches!(o.message, Message::Replay { .. })));
     }
 
     /// An invalid hex seed (non-hex or > 32 chars) is refused.

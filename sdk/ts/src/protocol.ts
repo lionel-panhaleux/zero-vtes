@@ -47,3 +47,4 @@ export type OverMessage = Extract<Out, { type: 'over' }>
 export type ErrorMessage = Extract<Out, { type: 'error' }>
 export type NotedMessage = Extract<Out, { type: 'noted' }>
 export type PresenceMessage = Extract<Out, { type: 'presence' }>
+export type ReplayMessage = Extract<Out, { type: 'replay' }>

@@ -15,6 +15,7 @@ import type {
     Out,
     OverMessage,
     PresenceMessage,
+    ReplayMessage,
     SettingsPatch,
     TableView,
 } from './protocol.js'
@@ -34,6 +35,7 @@ export interface SessionEventMap {
     over: OverMessage
     noted: NotedMessage
     presence: PresenceMessage
+    replay: ReplayMessage
     protocol_error: ErrorMessage
     error: globalThis.Error
     connection: { state: ConnectionState; attempt?: number }
@@ -1011,6 +1013,11 @@ export class ZvtesSession implements AsyncIterable<Out> {
                 }
                 this.emit('message', msg)
                 this.emit('presence', msg)
+                break
+
+            case 'replay':
+                this.emit('message', msg)
+                this.emit('replay', msg)
                 break
 
             case 'error':

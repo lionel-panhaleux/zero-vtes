@@ -354,6 +354,11 @@ impl Session {
         }
     }
 
+    /// Whether facts wait to be taken (`take_told`).
+    pub fn has_told(&self) -> bool {
+        !self.told.is_empty()
+    }
+
     /// The facts since the last call, in order, each decision taken among
     /// them marked (`Fact::Decided`).
     pub fn take_told(&mut self) -> Vec<Told> {

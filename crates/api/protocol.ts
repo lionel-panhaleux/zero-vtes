@@ -1,6 +1,6 @@
-/* zvtes protocol 3.7.0 (docs/protocol.md): generated from
+/* zvtes protocol 3.8.0 (docs/protocol.md): generated from
  * crates/api/schema.json by scripts/gen_ts.py, do not edit. */
-export const PROTOCOL_VERSION = '3.7.0'
+export const PROTOCOL_VERSION = '3.8.0'
 
 /**
  * Take the seat (the first frame on a connection: the seat's token,
@@ -144,6 +144,16 @@ type OutPresence = {
 }
 
 /**
+ * Sent first (unnumbered) when a seat joins `after` 0 and the host holds
+ * every message: those up to `through` are the game so far, told again;
+ * the ones after it are live (docs/protocol.md §2).
+ */
+type OutReplay = {
+    through: number
+    type: 'replay'
+}
+
+/**
  * A message as sent: numbered per seat from 1, so a client rejoining
  * `after` the last it received gets the rest.
  */
@@ -159,6 +169,7 @@ export type Out = {
     | OutError
     | OutNoted
     | OutPresence
+    | OutReplay
 )
 
 export type GameSpec = {
