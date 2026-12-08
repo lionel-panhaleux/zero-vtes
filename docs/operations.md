@@ -102,13 +102,15 @@ Pushes, tags, and deploys happen on the owner's word:
   (`.github/workflows/release.yml`), never compiling on `frankfurt`:
 
   ```sh
-  cd deploy && ZVTES_REPO=lionel-panhaleux/zero-vtes RELEASE_TAG=v<x.y.z> \
-    uv run --group deploy pyinfra inventory.py deploy.py -y
+  mise run deploy-server v<x.y.z>
   ```
 
-- Deploy only with zero live games (`GET /admin/games?since=<24h_ms>`, checking
-  that every game carries `ended`), then run the smoke test (`node
-  crates/server/tests/client.mjs https://engine.krcg.org`).
+- `deploy-server` runs `mise run live-games` first (checking
+  `GET /admin/games?since=<24h_ms>` for zero live games and aborting if any
+  game lacks `ended`), deploys `ZVTES_REPO=lionel-panhaleux/zero-vtes` at
+  `RELEASE_TAG=v<x.y.z>` via `deploy/deploy.py -y`, and finishes with
+  `mise run smoke-test` (`node crates/server/tests/client.mjs
+  https://engine.krcg.org`).
 - Served weights (`ZVTES_WEIGHTS`) ship alongside `<name>.decks.json`
   (`ZVTES_DECKS`, served at `GET /catalog/taught`) and archive
   `<sha>.safetensors` in `/opt/zvtes/weights/` (`training` skill).

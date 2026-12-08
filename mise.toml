@@ -117,6 +117,36 @@ run = "cargo test --profile ci -p zero-vtes-engine --test fuzz --test perft"
 description = "Run PPO self-play training (pass flags after --)"
 run = "uv run python -m train.ppo"
 
+[tasks.live-games]
+description = "Check engine.krcg.org for active live games in the last 24h (exits non-zero if any are live)"
+run = """
+python3 - <<'PY'
+import json, pathlib, sys, time, urllib.request
+tok = pathlib.Path.home().joinpath(".config/zvtes/admin_token").read_text().strip()
+since = int((time.time() - 86400) * 1000)
+req = urllib.request.Request(
+    f"https://engine.krcg.org/admin/games?since={since}",
+    headers={"Authorization": f"Bearer {tok}"},
+)
+games = json.load(urllib.request.urlopen(req, timeout=15))
+live = [g for g in games if not g.get("ended")]
+print(f"total_24h={len(games)} live={len(live)}")
+sys.exit(1 if live else 0)
+PY
+"""
+
+[tasks.smoke-test]
+description = "Run the production smoke test against https://engine.krcg.org"
+run = "node crates/server/tests/client.mjs https://engine.krcg.org"
+
+[tasks.deploy-server]
+description = "Verify zero live games, deploy a GitHub release tag of zvtes-server to frankfurt, and run the smoke test"
+usage = 'arg "<tag>" help="Release tag to deploy (e.g. v3.7.0)"'
+depends = ["live-games"]
+depends_post = ["smoke-test"]
+dir = "deploy"
+run = 'ZVTES_REPO=lionel-panhaleux/zero-vtes RELEASE_TAG="{{ usage.tag }}" uv run --group deploy pyinfra inventory.py deploy.py -y'
+
 [tasks.deploy]
 description = "Deploy zvtes-server to frankfurt via pyinfra (shows diff first)"
 dir = "deploy"
