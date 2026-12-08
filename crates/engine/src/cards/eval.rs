@@ -2814,7 +2814,7 @@ pub fn holds_for_minion(
             f == CardFilter::HasLabel(crate::library::Label::Mortal)
         }
         Requirement::TargetAllyCard(f) => {
-            matches!(v.kind, crate::state::MinionKind::Ally { card, .. } if f.matches(card))
+            matches!(v.kind, crate::state::MinionKind::Ally { id, .. } if st.card_in_play_matches(id, f))
         }
         Requirement::TargetUnlocked => !v.locked,
         Requirement::TargetBelowCapacity => {

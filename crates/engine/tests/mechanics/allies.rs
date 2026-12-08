@@ -713,6 +713,229 @@ fn war_ghoul_burns_an_ally_or_retainer_on_entry_or_itself() {
 }
 
 #[test]
+fn war_ghoul_can_burn_jake_washington_on_entry() {
+    // Jake Washington as sole other ally: War Ghoul burns Jake and survives.
+    let mut e = Engine::bare(3);
+    let v = e.add_minion(SeatId(0), plain("Tzimisce", 0), 4, false);
+    e.add_minion(SeatId(0), plain("Tzimisce", 1), 4, false);
+    hand(&mut e, 0, &["Jake Washington", "War Ghoul"]);
+    e.at_master_phase();
+    pick(&mut e, master_play(0));
+    expect(&mut e, SeatId(0), WindowLabel::MinionPhase);
+    let jake_card = e
+        .state
+        .cards
+        .iter()
+        .enumerate()
+        .find_map(|(i, c)| {
+            (c.present() && c.card == find_library("Jake Washington")).then_some(CardId(i as u32))
+        })
+        .expect("Jake Washington in play");
+    let jake_minion = e.state.cards[jake_card.index()].body.expect("Jake's body");
+    pick(&mut e, play(0, 0, v));
+    expect(&mut e, SeatId(0), WindowLabel::MinionPhase);
+    assert!(!e.state.minions[jake_minion.index()].in_play);
+    assert!(e.state.seats[0]
+        .ash
+        .contains(&find_library("Jake Washington")));
+    let ghoul = MinionId(e.state.minions.len() as u32 - 1);
+    assert!(e.state.minions[ghoul.index()].in_play);
+    assert!(!e.state.seats[0].ash.contains(&find_library("War Ghoul")));
+
+    // With a retainer in play: EntryEffect offers both Jake and the retainer.
+    let mut e = Engine::bare(3);
+    let v = e.add_minion(SeatId(0), plain("Tzimisce", 0), 4, false);
+    e.add_minion(SeatId(0), plain("Tzimisce", 1), 4, false);
+    let rev = retainer(&mut e, "Revenant", v, 0);
+    hand(&mut e, 0, &["Jake Washington", "War Ghoul"]);
+    e.at_master_phase();
+    pick(&mut e, master_play(0));
+    expect(&mut e, SeatId(0), WindowLabel::MinionPhase);
+    let jake_card = e
+        .state
+        .cards
+        .iter()
+        .enumerate()
+        .find_map(|(i, c)| {
+            (c.present() && c.card == find_library("Jake Washington")).then_some(CardId(i as u32))
+        })
+        .expect("Jake Washington in play");
+    let jake_minion = e.state.cards[jake_card.index()].body.expect("Jake's body");
+    pick(&mut e, play(0, 0, v));
+    let req = expect(&mut e, SeatId(0), WindowLabel::EntryEffect);
+    assert_eq!(
+        req.options,
+        vec![
+            Choice::BurnInPlay { card: rev.0 },
+            Choice::BurnInPlay { card: jake_card.0 },
+        ]
+    );
+    pick(&mut e, Choice::BurnInPlay { card: jake_card.0 });
+    expect(&mut e, SeatId(0), WindowLabel::MinionPhase);
+    assert!(!e.state.minions[jake_minion.index()].in_play);
+    assert!(e.state.cards[rev.index()].in_play);
+    let ghoul = MinionId(e.state.minions.len() as u32 - 1);
+    assert!(e.state.minions[ghoul.index()].in_play);
+}
+
+#[test]
+fn becomes_ally_cards_match_ally_filters_in_play() {
+    use zvtes::cards::CardFilter;
+    use zvtes::library::{CardType, Label};
+
+    // Jake Washington (Master -> unique mortal ally) and House of Sorrow
+    // (must not offer to unlock Jake since he is a minion/ally).
+    let mut e = Engine::bare(2);
+    let v = e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+    e.add_minion(SeatId(0), plain("Brujah", 1), 4, false);
+    let house = CardId(e.state.cards.len() as u32);
+    e.state.cards.push(CardInPlay::new(
+        find_library("House of Sorrow"),
+        SeatId(0),
+        None,
+        0,
+    ));
+    hand(&mut e, 0, &["Jake Washington"]);
+    e.at_master_phase();
+    pick(&mut e, master_play(0));
+    expect(&mut e, SeatId(0), WindowLabel::MinionPhase);
+    let jake_card = e
+        .state
+        .cards
+        .iter()
+        .enumerate()
+        .find_map(|(i, c)| {
+            (c.present() && c.card == find_library("Jake Washington")).then_some(CardId(i as u32))
+        })
+        .expect("Jake Washington in play");
+    let jake_minion = e.state.cards[jake_card.index()].body.expect("Jake's body");
+    assert!(e
+        .state
+        .card_in_play_matches(jake_card, CardFilter::AllyOrRetainer));
+    assert!(e
+        .state
+        .card_in_play_matches(jake_card, CardFilter::Type(CardType::Ally)));
+    assert!(e
+        .state
+        .card_in_play_matches(jake_card, CardFilter::MinionCard));
+    assert!(e.state.card_in_play_matches(
+        jake_card,
+        CardFilter::Labeled(CardType::Ally, Label::Unique)
+    ));
+    assert!(e.state.card_in_play_matches(
+        jake_card,
+        CardFilter::Labeled(CardType::Ally, Label::Mortal)
+    ));
+    assert!(e
+        .state
+        .card_in_play_matches(jake_card, CardFilter::HasLabel(Label::Mortal)));
+    assert!(!e
+        .state
+        .card_in_play_matches(jake_card, CardFilter::Type(CardType::Retainer)));
+    assert!(!e.state.card_in_play_matches(
+        jake_card,
+        CardFilter::Labeled(CardType::Ally, Label::Animal)
+    ));
+    assert!(e.state.is_mortal(jake_minion));
+
+    // Lock Jake and a non-minion card, then open a fresh window via v bleeding:
+    // House of Sorrow must offer the non-minion card, never Jake.
+    let doll = CardId(e.state.cards.len() as u32);
+    let mut doll_card = CardInPlay::new(find_library("Blood Doll"), SeatId(0), Some(v), 0);
+    doll_card.locked = true;
+    e.state.cards.push(doll_card);
+    e.state.minions[jake_minion.index()].locked = true;
+    pick(&mut e, bleed(v));
+    let req = request(&mut e);
+    assert!(req.options.contains(&Choice::UseAbility {
+        source: AbilitySource::Card(house),
+        ability: 0,
+        actor: None,
+        target: Target::Card(doll),
+    }));
+    assert!(!req.options.contains(&Choice::UseAbility {
+        source: AbilitySource::Card(house),
+        ability: 0,
+        actor: None,
+        target: Target::Card(jake_card),
+    }));
+
+    // Set's Curse (Action -> animal ally) matches ally and animal filters.
+    let mut e = Engine::bare(2);
+    let actor = e.add_minion(SeatId(0), plain("Ministry", 0), 4, false);
+    e.state.minions[actor.index()].gained_levels.push("ser");
+    e.add_minion(SeatId(0), plain("Ministry", 1), 4, false);
+    let prey_ally = e.add_ally(SeatId(1), find_library("Political Ally"));
+    hand(&mut e, 0, &["Set's Curse"]);
+    pick(
+        &mut e,
+        Choice::Play {
+            card: 0,
+            mode: 0,
+            actor: Some(actor),
+            target: Target::Minion(prey_ally),
+        },
+    );
+    expect(&mut e, SeatId(0), WindowLabel::MinionPhase);
+    let curse_card = e
+        .state
+        .cards
+        .iter()
+        .enumerate()
+        .find_map(|(i, c)| {
+            (c.present() && c.card == find_library("Set's Curse")).then_some(CardId(i as u32))
+        })
+        .expect("Set's Curse in play");
+    assert!(e
+        .state
+        .card_in_play_matches(curse_card, CardFilter::AllyOrRetainer));
+    assert!(e
+        .state
+        .card_in_play_matches(curse_card, CardFilter::Type(CardType::Ally)));
+    assert!(e
+        .state
+        .card_in_play_matches(curse_card, CardFilter::MinionCard));
+    assert!(e.state.card_in_play_matches(
+        curse_card,
+        CardFilter::Labeled(CardType::Ally, Label::Animal)
+    ));
+    assert!(e
+        .state
+        .card_in_play_matches(curse_card, CardFilter::HasLabel(Label::Animal)));
+    assert!(!e.state.card_in_play_matches(
+        curse_card,
+        CardFilter::Labeled(CardType::Ally, Label::Mortal)
+    ));
+    assert!(!e
+        .state
+        .card_in_play_matches(curse_card, CardFilter::Type(CardType::Retainer)));
+
+    // A Created vampire (Embrace, The) also sets `c.body`, but is not an ally.
+    let mut e = Engine::bare(2);
+    let sire = e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+    e.add_minion(SeatId(0), plain("Brujah", 1), 4, false);
+    hand(&mut e, 0, &["Embrace, The"]);
+    pick(&mut e, play(0, 0, sire));
+    expect(&mut e, SeatId(0), WindowLabel::MinionPhase);
+    let embrace_card = e
+        .state
+        .cards
+        .iter()
+        .enumerate()
+        .find_map(|(i, c)| {
+            (c.present() && c.card == find_library("Embrace, The")).then_some(CardId(i as u32))
+        })
+        .expect("Embrace, The in play");
+    assert!(e.state.cards[embrace_card.index()].body.is_some());
+    assert!(!e
+        .state
+        .card_in_play_matches(embrace_card, CardFilter::AllyOrRetainer));
+    assert!(!e
+        .state
+        .card_in_play_matches(embrace_card, CardFilter::Type(CardType::Ally)));
+}
+
+#[test]
 fn war_ghoul_enters_combat_with_a_vampire_and_prevents_1_damage_each_round() {
     let (mut e, ghoul, id) = war_ghoul();
     let z = e.add_minion(SeatId(1), plain("Brujah", 0), 4, false);

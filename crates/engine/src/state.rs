@@ -8266,6 +8266,16 @@ impl GameState {
                 F::AllyOrRetainer | F::MinionCard => true,
                 _ => false,
             })
+            || c.body
+                .filter(|&m| matches!(self.minions[m.index()].kind, MinionKind::Ally { .. }))
+                .is_some_and(|m| match filter {
+                    F::Type(CardType::Ally) | F::AllyOrRetainer | F::MinionCard => true,
+                    F::Labeled(CardType::Ally, l) => {
+                        self.has_subtype(m, l) || LIBRARY[c.card as usize].labels.contains(&l)
+                    }
+                    F::HasLabel(l) => self.has_subtype(m, l),
+                    _ => false,
+                })
     }
 
     /// Retainer in play (printed or became one); out-of-play zones
