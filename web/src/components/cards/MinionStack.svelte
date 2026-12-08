@@ -52,16 +52,19 @@
   let totalHeight = $derived(cardHeight + attOffsetY)
   let cardLeftPx = $derived(Math.round((cardHeight - cardWidth) / 2))
 
-  let hiddenRim = $derived.by((): 'none' | 'usable' | 'staged' | 'candidate' => {
-    let best: 'none' | 'usable' | 'staged' | 'candidate' = 'none'
-    for (const att of hiddenAtts) {
-      const r = rimForCopy(att.card.copy)
-      if (r === 'staged') return 'staged'
-      if (r === 'candidate') best = 'candidate'
-      else if (r === 'usable' && best === 'none') best = 'usable'
-    }
-    return best
-  })
+  let hiddenRim = $derived.by(
+    (): 'none' | 'low-impact' | 'usable' | 'staged' | 'candidate' => {
+      let best: 'none' | 'low-impact' | 'usable' | 'staged' | 'candidate' = 'none'
+      for (const att of hiddenAtts) {
+        const r = rimForCopy(att.card.copy)
+        if (r === 'staged') return 'staged'
+        if (r === 'candidate') best = 'candidate'
+        else if (r === 'usable' && (best === 'none' || best === 'low-impact')) best = 'usable'
+        else if (r === 'low-impact' && best === 'none') best = 'low-impact'
+      }
+      return best
+    },
+  )
 
   function handlePointerMove(ev: PointerEvent): void {
     if (!stackEl) return
@@ -147,6 +150,7 @@
       type="button"
       class="att-overflow-badge"
       class:rim-usable={hiddenRim === 'usable'}
+      class:rim-low-impact={hiddenRim === 'low-impact'}
       class:rim-staged={hiddenRim === 'staged'}
       class:rim-candidate={hiddenRim === 'candidate'}
       title={`Inspect all ${minion.cards.length} attachments on ${minion.name}`}

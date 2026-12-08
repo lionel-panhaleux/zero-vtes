@@ -1064,6 +1064,7 @@ impl Replayer {
                     abilities: describe::abilities(e, c),
                     apart: describe::ability_apart(e, c),
                     user: describe::ability_user(e, &req, c, names),
+                    low_impact: false,
                     text: None,
                 }
             })

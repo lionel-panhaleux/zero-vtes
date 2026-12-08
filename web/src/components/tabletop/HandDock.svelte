@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Card as WireCard, SeatView } from '@krcg/zvtes-client'
+  import { getHandCardRim, type CardRim } from '../../lib/game/interaction'
   import type { GameController } from '../../lib/game/session.svelte'
   import Card from '../cards/Card.svelte'
   import SvgIcon from '../cards/SvgIcon.svelte'
@@ -42,17 +43,8 @@
     seat.ash_heap.length > 0 ? seat.ash_heap[seat.ash_heap.length - 1]! : null,
   )
 
-  function rimForHand(c: WireCard, idx: number): 'none' | 'usable' | 'staged' | 'candidate' {
-    if (c.id == null) return 'none'
-    if (
-      inter.stagedHandId === c.id &&
-      (inter.stagedHandIdx == null || inter.stagedHandIdx === idx)
-    ) {
-      return 'staged'
-    }
-    if (inter.candidateHandIds.has(c.id)) return 'candidate'
-    if (inter.step === 'none' && inter.usableHandIds.has(c.id)) return 'usable'
-    return 'none'
+  function rimForHand(c: WireCard, idx: number): CardRim {
+    return getHandCardRim(c.id, idx, inter)
   }
 
   function handleDragStart(c: WireCard, ev: DragEvent): void {
@@ -148,7 +140,12 @@
           width={cardWidth}
           {rim}
           nth={card.nth}
-          draggable={rim === 'usable' || rim === 'staged' || rim === 'candidate'}
+          draggable={
+            rim === 'usable' ||
+            rim === 'low-impact' ||
+            rim === 'staged' ||
+            rim === 'candidate'
+          }
           ondragstart={(e) => handleDragStart(card, e)}
           onclick={(e) => {
             e.stopPropagation()

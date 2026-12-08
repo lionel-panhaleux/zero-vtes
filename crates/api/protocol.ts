@@ -1,6 +1,6 @@
-/* zvtes protocol 3.5.0 (docs/protocol.md): generated from
+/* zvtes protocol 3.6.0 (docs/protocol.md): generated from
  * crates/api/schema.json by scripts/gen_ts.py, do not edit. */
-export const PROTOCOL_VERSION = '3.5.0'
+export const PROTOCOL_VERSION = '3.6.0'
 
 /**
  * Take the seat (the first frame on a connection: the seat's token,
@@ -1853,6 +1853,12 @@ export type OptionView = {
      */
     index: number
     kind: OptionKind
+    /**
+     * True when the engine classifies this offered option as cycle/no-effect
+     * noise (`OptionRelevance::Noise(_)`), e.g. out-of-moment wakes or
+     * unneeded denials.
+     */
+    low_impact?: boolean
     /**
      * The minion the option is about otherwise (blocker, voter, payer,
      * the vampire an ability is on).

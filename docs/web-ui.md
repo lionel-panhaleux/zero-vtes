@@ -48,7 +48,7 @@ Theme: **Black Chantry V5 Print Charcoal**.
 | **Primary UI accent** | **Steel-blue** `#37667d` / `#427894` / border `#5a94b0` | **Primary CTAs (*Start Table*, *Pass*, *Confirm*), active tabs, active toggles** |
 | **Semantic crimson** | `#a81c28` / `#cf2a38` | **Strictly reserved for Blood, Pool, Damage, Torpor, Warnings — never primary buttons** |
 | Impulse / active | Cold silver `#dce2e8` | Active turn/phase, self seat letter pill |
-| Interaction rims | Usable `#6cc7e8` · Block `#e84555` · Staged `#f8dfa6` · Candidate `#f2b950` · Target `#f08a4b` | Card zones keep `>= 4px` inner padding so glow rims never clip |
+| Interaction rims | Usable `#6cc7e8` · Low-impact/cycle `#7a8a96` · Block `#e84555` · Staged `#f8dfa6` · Candidate `#f2b950` · Target `#f08a4b` | Card zones keep `>= 4px` inner padding so glow rims never clip |
 
 ## 3. Authentic 4-layer VTES card compositor
 
@@ -229,21 +229,26 @@ Predator on RIGHT**.
   stages its base actions without repeating the minion's name and highlights
   hand cards playable by that minion as gold candidates to click next, while
   targetable board cards glow gold for direct click and other usable cards in
-  play stay clickable on their own cards. Blockers and block-capable minions
-  glow crimson red (`--rim-block`) distinct from cyan usable actions and
-  gold-amber targets. The Combat stage block displays the active combat step
-  (`Before Range`, `Determine Range`, `Choose Strike`, `Press`, etc.), explicit
-  range (`Undetermined` / `Close` / `Long`), per-side maneuver/press chips, live
-  press status (`Press: Continuing` / `Press: Canceled`), and direct combat
-  action buttons (`Hand Strike`, `Maneuver`, `Press to Continue` / `Press to
-  End`, `Prevent`, `Combat Ends`). Referendum panels and floating `VOTE` cards
-  show the political card name (`ReferendumView.card`, including ability-driven
-  referendums while excluding blood hunts), caller, and polarity-accurate
-  `terms` derived directly from `ReferendumView.terms.effects` and
-  `Allocated.effects` (`Gain` vs `Lose` / `Burn` / `Card`, with `YOU`
-  highlighted crimson); allocation panels likewise read
-  `Allocation.recipients[].effects` so pool-burn allocations (`Camarilla's Iron
-  Fist`) render `-1 pool` / `Allocate N pool burned` while pool-transfer
+  play stay clickable on their own cards. Cards whose only legal options in the
+  current window are marked `OptionView.low_impact` (cycle/no-effect plays such
+  as unneeded denials, unneeded stealth reductions, or out-of-moment wakes in
+  `all` mode) render a subtle muted slate-steel rim (`--rim-low-impact`) while
+  staying clickable/draggable, whereas cards with any meaningful option or
+  choice cards keep their full cyan/crimson/gold glow. Blockers and
+  block-capable minions glow crimson red (`--rim-block`) distinct from cyan
+  usable actions and gold-amber targets. The Combat stage block displays the
+  active combat step (`Before Range`, `Determine Range`, `Choose Strike`,
+  `Press`, etc.), explicit range (`Undetermined` / `Close` / `Long`), per-side
+  maneuver/press chips, live press status (`Press: Continuing` / `Press:
+  Canceled`), and direct combat action buttons (`Hand Strike`, `Maneuver`,
+  `Press to Continue` / `Press to End`, `Prevent`, `Combat Ends`). Referendum
+  panels and floating `VOTE` cards show the political card name
+  (`ReferendumView.card`, including ability-driven referendums while excluding
+  blood hunts), caller, and polarity-accurate `terms` derived directly from
+  `ReferendumView.terms.effects` and `Allocated.effects` (`Gain` vs `Lose` /
+  `Burn` / `Card`, with `YOU` highlighted crimson); allocation panels likewise
+  read `Allocation.recipients[].effects` so pool-burn allocations (`Camarilla's
+  Iron Fist`) render `-1 pool` / `Allocate N pool burned` while pool-transfer
   allocations (`Parity Shift`) render `+1 pool` / `Allocate N pool gained`,
   capping per-recipient `+` increments so allocating points never leaves fewer
   than `min_nonzero` recipients possible and displaying the `min_nonzero`

@@ -323,6 +323,7 @@
 <div
   class="vtes-card"
   class:rim-usable={rim === 'usable'}
+  class:rim-low-impact={rim === 'low-impact'}
   class:rim-block={rim === 'block'}
   class:rim-staged={rim === 'staged'}
   class:rim-candidate={rim === 'candidate'}
@@ -736,6 +737,12 @@
       0 0 0 2.5px var(--rim-usable),
       0 0 12px rgba(108, 199, 232, 0.78),
       0 0 22px rgba(108, 199, 232, 0.34);
+  }
+
+  .vtes-card.rim-low-impact {
+    box-shadow:
+      0 0 0 1.5px var(--rim-low-impact),
+      0 0 7px rgba(122, 138, 150, 0.34);
   }
 
   .vtes-card.rim-block {

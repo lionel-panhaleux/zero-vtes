@@ -1672,6 +1672,14 @@ impl Game {
                 .map(|&i| {
                     let mut v = option_view(e, req, i, names, Some(seat));
                     unnamed(e, &mut v);
+                    if !describe::names_any_card(e)
+                        && matches!(
+                            e.classify_option(req, i),
+                            zvtes::relevance::OptionRelevance::Noise(_)
+                        )
+                    {
+                        v.low_impact = true;
+                    }
                     v
                 })
                 .collect(),
@@ -2252,6 +2260,7 @@ fn option_view(
         abilities: describe::abilities(e, c),
         apart: describe::ability_apart(e, c),
         user: describe::ability_user(e, req, c, names),
+        low_impact: false,
         text: None,
     }
 }
@@ -3563,5 +3572,118 @@ mod tests {
             e.choose(pass.unwrap_or(0));
         }
         assert!(checked_hukros, "Hukros reached StorePickedOnHost terms");
+    }
+
+    #[test]
+    fn decision_marks_noise_options_low_impact_and_omits_when_false() {
+        use zvtes::decision::{ActionKind, Choice, WindowLabel};
+        use zvtes::game::Engine;
+        use zvtes::ids::SeatId;
+        use zvtes::state::{find_card, find_library};
+        use zvtes_api::spec::{DeckList, GameSpec, Player, PromptMode, SeatSpec, Settings};
+
+        let decks = crate::deck::catalog();
+        let spec = GameSpec {
+            seed: None,
+            client: None,
+            time_limit: None,
+            spectator_delay: None,
+            seats: vec![
+                SeatSpec {
+                    name: "H0".into(),
+                    deck: DeckList::from(decks[0].1.clone()),
+                    player: Player::Human {
+                        settings: Settings {
+                            prompt_mode: PromptMode::All,
+                            ..Settings::default()
+                        },
+                    },
+                },
+                SeatSpec {
+                    name: "H1".into(),
+                    deck: DeckList::from(decks[1].1.clone()),
+                    player: Player::Human {
+                        settings: Settings {
+                            prompt_mode: PromptMode::All,
+                            ..Settings::default()
+                        },
+                    },
+                },
+                SeatSpec {
+                    name: "Bot".into(),
+                    deck: DeckList::from(decks[2].1.clone()),
+                    player: Player::Bot {
+                        profile: "wall".into(),
+                    },
+                },
+            ],
+        };
+        let mut g = Game::new("low-impact".into(), spec, &NoBots, Box::new(SystemClock)).unwrap();
+        let mut e = Engine::bare(3);
+        let actor = e.add_minion(SeatId(0), find_card("Anita Wainwright"), 4, false);
+        let blocker = e.add_minion(SeatId(1), find_card("Anita Wainwright"), 4, false);
+        e.state.minions[blocker.index()].gained_levels.push("str");
+        e.add_minion(SeatId(2), find_card("Anita Wainwright"), 4, false);
+        let scobax = find_library("Scobax");
+        e.state.seats[1].hand.push(scobax);
+        for (i, m) in e.state.minions.iter_mut().enumerate() {
+            m.copy = zvtes::copies::Untracked(zvtes::copies::CopyId(i as u16 + 1));
+        }
+
+        let bleed = Choice::TakeAction {
+            minion: actor,
+            action: ActionKind::Bleed,
+            target: None,
+        };
+        let block = Choice::DeclareBlock { minion: blocker };
+        *g.session.engine_mut() = e;
+        loop {
+            let _ = g.session.advance();
+            let req = g.session.request().expect("pending decision").clone();
+            let e = g.session.engine();
+            if req.seat == SeatId(1)
+                && req.window == WindowLabel::ActionBlock
+                && matches!(
+                    e.action().map(|a| a.state),
+                    Some(zvtes::actions::ActionState::Attempt(_))
+                )
+            {
+                break;
+            }
+            let pick = req
+                .options
+                .iter()
+                .position(|o| *o == bleed)
+                .or_else(|| req.options.iter().position(|o| *o == block))
+                .or_else(|| req.options.iter().position(|o| *o == Choice::Pass))
+                .unwrap_or(0);
+            let taken = g.session.human();
+            g.session.take(pick, taken);
+        }
+
+        let dec = g.build_decision(1, false);
+        let scobax_krcg = zvtes::library::LIBRARY[scobax as usize].id;
+        let scobax_opt = dec
+            .options
+            .iter()
+            .find(|o| {
+                o.key.kind == OptionKind::Play && o.key.card.and_then(|c| c.id) == Some(scobax_krcg)
+            })
+            .expect("Scobax [str] option present");
+        assert!(scobax_opt.low_impact);
+        let scobax_json = serde_json::to_value(scobax_opt).unwrap();
+        assert_eq!(
+            scobax_json.get("low_impact"),
+            Some(&serde_json::json!(true))
+        );
+
+        let pass_opt = dec
+            .options
+            .iter()
+            .find(|o| o.key.kind == OptionKind::Pass)
+            .expect("Pass option present");
+        assert!(!pass_opt.low_impact);
+        let pass_json = serde_json::to_value(pass_opt).unwrap();
+        assert!(pass_json.get("low_impact").is_none());
     }
 }

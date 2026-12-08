@@ -20,6 +20,7 @@ import {
   getBoardCardChoices,
   getCardRim,
   getCombatDirectChoices,
+  getHandCardRim,
   getInfluenceSlotActions,
   getMandatoryPromptCue,
   getResolvingCard,
@@ -1925,5 +1926,102 @@ describe('engine log formatting and deckbuilder link detection', () => {
     expect(canIncrementAllocation(singleAlloc, [2, 0], 0)).toBe(true)
     expect(isAllocationValid(singleAlloc, [3, 0])).toBe(true)
     expect(allocationMinNonzeroHint(singleAlloc, [0, 0])).toBeNull()
+  })
+
+  it('renders low-impact rim only when all legal options for a card are low_impact while keeping full glow for meaningful, block, staged, and choice cards', () => {
+    const fixture = buildFivePlayerChaosFixture()
+    const view = fixture.view
+    const seatIdx = fixture.decision!.seat
+    const selfSeat = view.seats[seatIdx]!
+    const m0 = selfSeat.ready[0]!
+    const m1 = selfSeat.ready[1]!
+    const m0Copy = m0.card.copy!
+    const m1Copy = m1.card.copy!
+    const lowHandId = CARD_IDS.deflection
+    const mixedHandId = CARD_IDS.govern
+    const meaningfulHandId = CARD_IDS.dreams
+
+    const decision = {
+      decision: 99,
+      seat: seatIdx,
+      window: 'action_block' as const,
+      undo: false,
+      view,
+      options: [
+        // Hand card with only a low_impact option (e.g. Scobax [str] /
+        // Elder Imp [OBF] / out-of-moment wake).
+        {
+          index: 0,
+          kind: 'play' as const,
+          card: { id: lowHandId },
+          actor: m0Copy,
+          low_impact: true,
+        },
+        // Hand card with both a low_impact mode and a meaningful mode stays
+        // 'usable'.
+        {
+          index: 1,
+          kind: 'play' as const,
+          card: { id: mixedHandId },
+          actor: m1Copy,
+          mode: { index: 0, line: 0, disciplines: [] },
+          low_impact: true,
+        },
+        {
+          index: 2,
+          kind: 'play' as const,
+          card: { id: mixedHandId },
+          actor: m1Copy,
+          mode: { index: 1, line: 1, disciplines: [] },
+        },
+        // Meaningful hand card
+        {
+          index: 3,
+          kind: 'play' as const,
+          card: { id: meaningfulHandId },
+          actor: m1Copy,
+        },
+        { index: 4, kind: 'pass' as const },
+      ],
+    }
+
+    const base = computeInteraction(decision, view, {})
+    expect(base.usableHandIds.has(lowHandId)).toBe(true)
+    expect(base.lowImpactHandIds.has(lowHandId)).toBe(true)
+    expect(base.lowImpactHandIds.has(mixedHandId)).toBe(false)
+    expect(base.lowImpactHandIds.has(meaningfulHandId)).toBe(false)
+    expect(getHandCardRim(lowHandId, 0, base)).toBe('low-impact')
+    expect(getHandCardRim(mixedHandId, 1, base)).toBe('usable')
+    expect(getHandCardRim(meaningfulHandId, 2, base)).toBe('usable')
+
+    // m0 only has a low_impact play -> 'low-impact'; m1 has meaningful plays
+    // -> 'usable'.
+    expect(getCardRim(m0Copy, base, view)).toBe('low-impact')
+    expect(getCardRim(m1Copy, base, view)).toBe('usable')
+
+    // Staging m0 keeps 'staged' on m0 and 'candidate' glow on choice hand
+    // cards even if low_impact.
+    const stagedM0 = computeInteraction(decision, view, { cardCopy: m0Copy })
+    expect(getCardRim(m0Copy, stagedM0, view)).toBe('staged')
+    expect(getHandCardRim(lowHandId, 0, stagedM0)).toBe('candidate')
+
+    // Staging the low-impact hand card itself keeps 'staged' glow
+    const stagedHand = computeInteraction(decision, view, { cardId: lowHandId, anchorHandId: lowHandId, anchorHandIdx: 0 })
+    expect(getHandCardRim(lowHandId, 0, stagedHand)).toBe('staged')
+
+    // Adding a declare_block option on m0 gives it 'block' rim even alongside
+    // a low_impact play.
+    const withBlock = computeInteraction(
+      {
+        ...decision,
+        options: [
+          ...decision.options,
+          { index: 5, kind: 'declare_block' as const, minion: m0Copy },
+        ],
+      },
+      view,
+      {},
+    )
+    expect(getCardRim(m0Copy, withBlock, view)).toBe('block')
   })
 })

@@ -7,6 +7,16 @@ server runs.
 removes; its `--check` enforces a minor bump during alpha `3.x` and a major
 bump once published (`docs/protocol.md` §14).
 
+## 3.6.0
+
+Additive cycle/no-effect option hint on `OptionView` (no field or id removed):
+
+- `OptionView.low_impact` (`crates/api/src/option.rs`, omitted when false):
+  true on offered `Decision.options[]` that the engine classifies as
+  `OptionRelevance::Noise(_)` (e.g. out-of-moment wakes, unneeded stealth
+  reductions or block denials, or legal no-op abilities), allowing clients to
+  render a subtle cycle/no-effect rim while keeping every legal move playable.
+
 ## 3.5.0
 
 Additive referendum term/allocation polarity and complete AST-derived ability

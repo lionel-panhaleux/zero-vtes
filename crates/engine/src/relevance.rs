@@ -806,11 +806,31 @@ impl Engine {
         mode: &ModeDef,
     ) -> Option<NoiseReason> {
         let a = self.action()?;
-        let reduces = mode
-            .effects
-            .iter()
-            .any(|f| matches!(f, Effect::ReduceStealth(_) | Effect::ReduceStealthToZero));
+        let reduces = mode.effects.iter().any(|f| {
+            matches!(
+                f,
+                Effect::ReduceStealth(_)
+                    | Effect::ReduceStealthToZero
+                    | Effect::ActionStealthMinus(_)
+            )
+        });
         if !reduces {
+            return None;
+        }
+        let has_side_effect = mode.effects.iter().any(|f| {
+            !matches!(
+                f,
+                Effect::ReduceStealth(_)
+                    | Effect::ReduceStealthToZero
+                    | Effect::ActionStealthMinus(_)
+                    | Effect::IfBlocks(_)
+                    | Effect::LockSelf
+                    | Effect::LockActor
+                    | Effect::LockHost
+                    | Effect::BurnSelf
+            )
+        });
+        if has_side_effect {
             return None;
         }
         let has_block_rider = mode
@@ -819,6 +839,7 @@ impl Engine {
             .any(|f| matches!(f, Effect::IfBlocks(_)));
         let st = &self.state;
         let needed = match a.state {
+            ActionState::AsAnnounced => true,
             ActionState::Open => self.block_moment(req.seat),
             ActionState::Attempt(x) => has_block_rider || a.intercept_of(st, x) < a.stealth(st),
             _ => false,

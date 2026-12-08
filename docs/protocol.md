@@ -18,7 +18,7 @@ is created by one request, each interactive seat claims its own private
 token once, and each plays over a WebSocket. Every game is recorded,
 anonymously, and kept two years to train and test the engine (§11).
 
-Version **3.5.0**. The types: the models of the [API
+Version **3.6.0**. The types: the models of the [API
 reference](https://engine.krcg.org/docs), also as
 [JSON Schema](https://engine.krcg.org/schema.json) (2020-12) and
 [TypeScript](https://engine.krcg.org/protocol.ts). A zero-dependency
@@ -603,6 +603,12 @@ seat 2; burn 2 pool to keep card 9.)
   text its controller's prey uses; the seat said, so a `user` reads
   alone). An absent `actor` is not the
   Methuselah: `user` says.
+- `low_impact` — optional boolean (`true` when set, omitted when false) on
+  offered `Decision.options[]`: true when the engine's relevance classifier
+  marks the option as cycle/no-effect noise (`Noise(_)` — e.g. out-of-moment
+  wakes, unneeded stealth reductions or block denials, or legal no-op
+  abilities). Clients may use it to render a subtler rim while keeping the
+  option playable.
 - A pass doing more than declining the options beside it says what in
   its `effects`: `end_phase` (`detail`: `master`, `minion`,
   `influence`, `discard`) ends the phase; in `action_block`, `block`

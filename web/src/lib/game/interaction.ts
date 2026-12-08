@@ -46,6 +46,7 @@ export type PromptStepKind =
 export type CardRim =
   | 'none'
   | 'usable'
+  | 'low-impact'
   | 'block'
   | 'staged'
   | 'candidate'
@@ -73,7 +74,9 @@ export interface SearchCandidate {
 
 export interface InteractionHighlights {
   usableHandIds: Set<number>
+  lowImpactHandIds: Set<number>
   usableCopies: Set<number>
+  lowImpactCopies: Set<number>
   blockCopies: Set<number>
   renderedCopies: Set<number>
   readyCopies: Set<number>
@@ -434,11 +437,32 @@ export function getCardRim(
   if (!inter.hasStage && inter.sourceCopy === copy) return 'staged'
   if (inter.candidateCopies.has(copy)) return 'candidate'
   if (inter.step === 'none' && inter.blockCopies.has(copy)) return 'block'
-  if (inter.step === 'none' && inter.usableCopies.has(copy)) return 'usable'
+  if (inter.step === 'none' && inter.usableCopies.has(copy)) {
+    return inter.lowImpactCopies.has(copy) ? 'low-impact' : 'usable'
+  }
   const actTarget = view?.action?.target
   if (actTarget?.kind === 'card' && actTarget.copy === copy) return 'target'
   if (view?.referendum?.terms?.cards?.includes(copy)) {
     return 'target'
+  }
+  return 'none'
+}
+
+export function getHandCardRim(
+  cardId: number | null | undefined,
+  idx: number,
+  inter: InteractionHighlights,
+): CardRim {
+  if (cardId == null) return 'none'
+  if (
+    inter.stagedHandId === cardId &&
+    (inter.stagedHandIdx == null || inter.stagedHandIdx === idx)
+  ) {
+    return 'staged'
+  }
+  if (inter.candidateHandIds.has(cardId)) return 'candidate'
+  if (inter.step === 'none' && inter.usableHandIds.has(cardId)) {
+    return inter.lowImpactHandIds.has(cardId) ? 'low-impact' : 'usable'
   }
   return 'none'
 }
@@ -1576,7 +1600,11 @@ export function computeInteraction(
   stage: StagedFilter,
 ): InteractionHighlights {
   const usableHandIds = new Set<number>()
+  const meaningfulHandIds = new Set<number>()
   const usableCopies = new Set<number>()
+  const meaningfulCopies = new Set<number>()
+  const lowImpactHandIds = new Set<number>()
+  const lowImpactCopies = new Set<number>()
   const blockCopies = new Set<number>()
   const renderedCopies = collectRenderedCopies(view)
   const readyCopies = collectReadyMinionCopies(view)
@@ -1590,7 +1618,9 @@ export function computeInteraction(
   if (!decision) {
     return {
       usableHandIds,
+      lowImpactHandIds,
       usableCopies,
+      lowImpactCopies,
       blockCopies,
       renderedCopies,
       readyCopies,
@@ -1649,14 +1679,17 @@ export function computeInteraction(
   const globalOptions: OptionView[] = []
 
   for (const opt of nonPass) {
+    const isMeaningful = !opt.low_impact
     let boundToTable = false
     if (isHandCardOption(opt) && opt.card?.id != null) {
       usableHandIds.add(opt.card.id)
+      if (isMeaningful) meaningfulHandIds.add(opt.card.id)
       boundToTable = true
     }
     const boardCopy = isBoardCardOption(opt)
     if (boardCopy != null && (!hasView || renderedCopies.has(boardCopy))) {
       usableCopies.add(boardCopy)
+      if (isMeaningful) meaningfulCopies.add(boardCopy)
       boundToTable = true
     }
     const actor = optionActorCopy(opt)
@@ -1671,6 +1704,7 @@ export function computeInteraction(
       (!hasView || renderedCopies.has(actor))
     ) {
       usableCopies.add(actor)
+      if (isMeaningful) meaningfulCopies.add(actor)
       boundToTable = true
     }
     if (
@@ -1679,6 +1713,7 @@ export function computeInteraction(
       (!hasView || renderedCopies.has(opt.minion))
     ) {
       usableCopies.add(opt.minion)
+      if (isMeaningful) meaningfulCopies.add(opt.minion)
       if (opt.kind === 'declare_block') blockCopies.add(opt.minion)
       boundToTable = true
     }
@@ -1696,6 +1731,7 @@ export function computeInteraction(
       (!hasView || renderedCopies.has(opt.target.copy))
     ) {
       usableCopies.add(opt.target.copy)
+      if (isMeaningful) meaningfulCopies.add(opt.target.copy)
       boundToTable = true
     }
     if (!boundToTable && hasView && (opt.kind === 'draw_crypt' || opt.kind === 'draw_library')) {
@@ -1710,10 +1746,19 @@ export function computeInteraction(
     }
   }
 
+  for (const id of usableHandIds) {
+    if (!meaningfulHandIds.has(id)) lowImpactHandIds.add(id)
+  }
+  for (const copy of usableCopies) {
+    if (!meaningfulCopies.has(copy)) lowImpactCopies.add(copy)
+  }
+
   if (nameCardOption && nonPass.length === 1) {
     return {
       usableHandIds,
+      lowImpactHandIds,
       usableCopies,
+      lowImpactCopies,
       blockCopies,
       renderedCopies,
       readyCopies,
@@ -1742,7 +1787,9 @@ export function computeInteraction(
   if (isSearchWindow && !hasStage) {
     return {
       usableHandIds,
+      lowImpactHandIds,
       usableCopies,
+      lowImpactCopies,
       blockCopies,
       renderedCopies,
       readyCopies,
@@ -1783,7 +1830,9 @@ export function computeInteraction(
   if (!hasStage) {
     return {
       usableHandIds,
+      lowImpactHandIds,
       usableCopies,
+      lowImpactCopies,
       blockCopies,
       renderedCopies,
       readyCopies,
@@ -1920,7 +1969,9 @@ export function computeInteraction(
 
   return {
     usableHandIds,
+    lowImpactHandIds,
     usableCopies,
+    lowImpactCopies,
     blockCopies,
     renderedCopies,
     readyCopies,

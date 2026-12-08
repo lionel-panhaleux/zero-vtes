@@ -44,6 +44,7 @@ pub(crate) fn told(e: &Engine, req: &DecisionRequest) -> Decision {
             abilities: describe::abilities(e, c),
             apart: describe::ability_apart(e, c),
             user: describe::ability_user(e, req, c, n),
+            low_impact: false,
             text: None,
         })
         .collect();

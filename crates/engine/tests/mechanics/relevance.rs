@@ -2231,3 +2231,172 @@ fn state_mutating_mandatory_triggers_stay_relevant_while_empty_mill_auto_resolve
         assert!(saw_unlock, "has_library={has_library}");
     }
 }
+
+/// `Scobax` `[str]` (`Effect::ActionStealthMinus(1)`) is `Relevant` on a short
+/// block attempt, `Noise(UnneededDenial)` when the attempt already meets
+/// stealth or blocks are declined, while `[STR]` (with `ActingBurnsOrFails`
+/// side effect) stays `Relevant` when blocks are declined.
+#[test]
+fn scobax_stealth_reduction_noise_respects_attempt_and_side_effects() {
+    // 1. Short attempt (Hunt at 1 stealth vs 0 intercept): [str] is Relevant.
+    {
+        let mut e = Engine::bare(3);
+        let actor = e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+        let blocker = e.add_minion(SeatId(1), plain("Brujah", 0), 4, false);
+        e.state.minions[blocker.index()].gained_levels.push("str");
+        e.add_minion(SeatId(2), plain("Brujah", 0), 4, false);
+        e.state.seats[1].hand.push(find_library("Scobax"));
+
+        let hunt = Choice::TakeAction {
+            minion: actor,
+            action: ActionKind::Hunt,
+            target: None,
+        };
+        let block = Choice::DeclareBlock { minion: blocker };
+        let mut saw_short = false;
+        for _ in 0..60 {
+            let Step::Decision(req) = e.run() else {
+                panic!("game ended early");
+            };
+            if req.seat == SeatId(1) && req.window == WindowLabel::ActionBlock {
+                if let Some(a) = e.action() {
+                    if let ActionState::Attempt(x) = a.state {
+                        assert!(a.intercept_of(&e.state, x) < a.stealth(&e.state));
+                        let si = req
+                            .options
+                            .iter()
+                            .position(|o| {
+                                matches!(*o, Choice::Play { card, mode: 1, .. }
+                                    if e.virtual_hand(SeatId(1))[card as usize].0 == find_library("Scobax"))
+                            })
+                            .expect("Scobax [str] offered on short attempt");
+                        assert_eq!(e.classify_option(&req, si), OptionRelevance::Relevant);
+                        saw_short = true;
+                        break;
+                    }
+                }
+            }
+            let pick = req
+                .options
+                .iter()
+                .position(|o| *o == hunt)
+                .or_else(|| req.options.iter().position(|o| *o == block))
+                .or_else(|| req.options.iter().position(|o| *o == Choice::Pass))
+                .unwrap_or(0);
+            e.choose(pick);
+        }
+        assert!(saw_short);
+    }
+
+    // 2. Matching attempt (Bleed at 0 stealth vs 0 intercept): [str] is
+    // UnneededDenial.
+    {
+        let mut e = Engine::bare(3);
+        let actor = e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+        let blocker = e.add_minion(SeatId(1), plain("Brujah", 0), 4, false);
+        e.state.minions[blocker.index()].gained_levels.push("str");
+        e.add_minion(SeatId(2), plain("Brujah", 0), 4, false);
+        e.state.seats[1].hand.push(find_library("Scobax"));
+
+        let bleed = Choice::TakeAction {
+            minion: actor,
+            action: ActionKind::Bleed,
+            target: None,
+        };
+        let block = Choice::DeclareBlock { minion: blocker };
+        let mut saw_matched = false;
+        for _ in 0..60 {
+            let Step::Decision(req) = e.run() else {
+                panic!("game ended early");
+            };
+            if req.seat == SeatId(1) && req.window == WindowLabel::ActionBlock {
+                if let Some(a) = e.action() {
+                    if let ActionState::Attempt(x) = a.state {
+                        assert!(a.intercept_of(&e.state, x) >= a.stealth(&e.state));
+                        let si = req
+                            .options
+                            .iter()
+                            .position(|o| {
+                                matches!(*o, Choice::Play { card, mode: 1, .. }
+                                    if e.virtual_hand(SeatId(1))[card as usize].0 == find_library("Scobax"))
+                            })
+                            .expect("Scobax [str] offered on matching attempt");
+                        assert_eq!(
+                            e.classify_option(&req, si),
+                            OptionRelevance::Noise(NoiseReason::UnneededDenial)
+                        );
+                        saw_matched = true;
+                        break;
+                    }
+                }
+            }
+            let pick = req
+                .options
+                .iter()
+                .position(|o| *o == bleed)
+                .or_else(|| req.options.iter().position(|o| *o == block))
+                .or_else(|| req.options.iter().position(|o| *o == Choice::Pass))
+                .unwrap_or(0);
+            e.choose(pick);
+        }
+        assert!(saw_matched);
+    }
+
+    // 3. Blocks declined: [str] is UnneededDenial, while [STR] (burn or fail)
+    // stays Relevant.
+    {
+        let mut e = Engine::bare(3);
+        let actor = e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+        let reactor = e.add_minion(SeatId(1), plain("Brujah", 0), 4, false);
+        e.state.minions[reactor.index()]
+            .gained_levels
+            .extend(["str", "str"]);
+        e.add_minion(SeatId(2), plain("Brujah", 0), 4, false);
+        e.state.seats[1].hand.push(find_library("Scobax"));
+
+        let bleed = Choice::TakeAction {
+            minion: actor,
+            action: ActionKind::Bleed,
+            target: None,
+        };
+        let mut saw_declined = false;
+        for _ in 0..60 {
+            let Step::Decision(req) = e.run() else {
+                panic!("game ended early");
+            };
+            if req.seat == SeatId(1) && req.window == WindowLabel::ActionBlocksDeclined {
+                let inf = req
+                    .options
+                    .iter()
+                    .position(|o| {
+                        matches!(*o, Choice::Play { card, mode: 1, .. }
+                            if e.virtual_hand(SeatId(1))[card as usize].0 == find_library("Scobax"))
+                    })
+                    .expect("Scobax [str] offered when blocks declined");
+                let sup = req
+                    .options
+                    .iter()
+                    .position(|o| {
+                        matches!(*o, Choice::Play { card, mode: 2, .. }
+                            if e.virtual_hand(SeatId(1))[card as usize].0 == find_library("Scobax"))
+                    })
+                    .expect("Scobax [STR] offered when blocks declined");
+                assert_eq!(
+                    e.classify_option(&req, inf),
+                    OptionRelevance::Noise(NoiseReason::UnneededDenial)
+                );
+                assert_eq!(e.classify_option(&req, sup), OptionRelevance::Relevant);
+                saw_declined = true;
+                break;
+            }
+            let pick = req
+                .options
+                .iter()
+                .position(|o| *o == bleed)
+                .or_else(|| req.options.iter().position(|o| *o == Choice::Pass))
+                .unwrap_or(0);
+            e.choose(pick);
+        }
+        assert!(saw_declined);
+    }
+}
