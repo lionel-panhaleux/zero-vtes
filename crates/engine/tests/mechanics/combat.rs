@@ -1417,3 +1417,58 @@ fn after_resolution_orders_perfectionist_go_getter_and_momentary_delay() {
         .iter()
         .any(|c| c.in_play && c.host == Some(a) && c.card == find_library("Extortion")));
 }
+
+// Mid-round burn via Anathema at 0 blood ends the round immediately: skips
+// `CombatAdditionalStrikes` even when the surviving combatant holds Pursuit.
+#[test]
+fn anathema_burn_at_zero_blood_skips_additional_strikes() {
+    let mut t = table();
+    let e = &mut t.e;
+    let rifle = in_play(e, 0, "Assault Rifle", Some(t.b));
+    in_play(e, 1, "Anathema", Some(t.x));
+    hand(e, 0, &["Pursuit"]);
+    let cap = e.state.capacity_of(t.x).unwrap() as i32;
+    let pool_before = e.state.seats[0].pool;
+
+    blocked_bleed(e, t.b, t.x);
+    // Decline maneuvers (Assault Rifle / Pursuit [cel]) at DetermineRange.
+    let req = expect(e, SeatId(0), WindowLabel::CombatDetermineRange);
+    assert!(req.options.contains(&Choice::Pass));
+    pick(e, Choice::Pass);
+    // Strike with Assault Rifle (4R), reducing x from 4 to 0 blood.
+    let req = expect(e, SeatId(0), WindowLabel::CombatStrike);
+    let shoot = req
+        .options
+        .iter()
+        .copied()
+        .find(|o| {
+            matches!(
+                *o,
+                Choice::UseAbility {
+                    source: AbilitySource::Card(id),
+                    ..
+                } if id == rifle
+            )
+        })
+        .expect("Assault Rifle strike");
+    pick(e, shoot);
+
+    // Anathema burns x immediately; CombatAdditionalStrikes must never open.
+    loop {
+        let req = request(e);
+        assert_ne!(
+            req.window,
+            WindowLabel::CombatAdditionalStrikes,
+            "additional strikes offered after Anathema burned the opposing vampire: {req:?}"
+        );
+        if req.seat == SeatId(0) && req.window == WindowLabel::MinionPhase {
+            break;
+        }
+        pick(e, Choice::Pass);
+    }
+
+    assert!(!e.state.minions[t.x.index()].in_play, "burned by Anathema");
+    assert_eq!(e.state.seats[0].pool, pool_before + cap);
+    assert_eq!(e.state.seats[0].hand.len(), 1, "Pursuit unused");
+    assert!(e.combat().is_none());
+}

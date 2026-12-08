@@ -536,6 +536,18 @@ impl Engine {
         if let Some(c) = self.combat.as_mut() {
             if !c.both_ready(&self.state) {
                 c.round_over = true;
+                if !matches!(
+                    c.step,
+                    Step::EndOfRound
+                        | Step::Prevent(_)
+                        | Step::Allocate { .. }
+                        | Step::AllocateSource { .. }
+                        | Step::OthersPrevent
+                        | Step::GoingToTorpor(_)
+                        | Step::DamageLanding(_)
+                ) {
+                    c.fresh_window(Step::EndOfRound);
+                }
             }
         }
     }

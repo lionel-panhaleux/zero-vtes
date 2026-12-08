@@ -1126,6 +1126,7 @@ impl Engine {
                 options.extend(self.play_options(seat, &c.windows(), None));
                 Some(DecisionRequest::new(seat, c.label(), options))
             }
+            Step::AdditionalStrikes if c.round_over || !c.both_ready(&self.state) => None,
             _ => {
                 let seat = c.window.current()?;
                 let mut options = vec![Choice::Pass];
@@ -1830,7 +1831,10 @@ impl Engine {
                 self.after_prevention_or_next();
             }
             Step::AdditionalStrikes => {
-                if c.sides
+                if c.round_over || !c.both_ready(&self.state) {
+                    c.fresh_window(Step::EndOfRound);
+                } else if c
+                    .sides
                     .iter()
                     .any(|s| s.additional > 0 && !s.no_additional(&self.state))
                 {
@@ -1844,7 +1848,7 @@ impl Engine {
                         return;
                     }
                     let c = self.combat.as_mut().expect("combat context");
-                    if c.round_over {
+                    if c.round_over || !c.both_ready(&self.state) {
                         c.fresh_window(Step::EndOfRound);
                     } else {
                         c.fresh_window(Step::Press);
