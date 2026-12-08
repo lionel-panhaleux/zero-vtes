@@ -238,6 +238,7 @@
         minWidth: 0,
         shinglePermanents: false,
         permanentStacks: [],
+        minionRows: 1 as const,
       }}
       <SeatArea
         {seat}
@@ -388,6 +389,7 @@
         minWidth: 0,
         shinglePermanents: false,
         permanentStacks: [],
+        minionRows: 1 as const,
       }}
       <SeatArea
         {seat}

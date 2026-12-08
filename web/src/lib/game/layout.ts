@@ -12,6 +12,7 @@ export interface SeatLayout {
   minWidth: number
   shinglePermanents: boolean
   permanentStacks: PermanentStack[]
+  minionRows: 1 | 2
 }
 
 export interface BoardLayoutMetrics {
@@ -96,6 +97,13 @@ export function groupPermanents(
   return stacks
 }
 
+export function splitMinionRows<T>(minions: readonly T[], rows: 1 | 2): T[][] {
+  if (minions.length === 0) return []
+  if (rows === 1 || minions.length < 2) return [Array.from(minions)]
+  const split = Math.ceil(minions.length / 2)
+  return [minions.slice(0, split), minions.slice(split)]
+}
+
 function selfOutTrayWidth(seat: SeatView, cardW: number): number {
   const unc = seat.uncontrolled.length
   const torp = seat.torpor.length
@@ -108,9 +116,15 @@ function selfOutTrayWidth(seat: SeatView, cardW: number): number {
   return (unc + inc) * (outW + 5) + torp * (outH + 5) + Math.max(0, groups - 1) * 10 + 12
 }
 
-function outStripMinWidth(seat: SeatView, isSelf: boolean, cardW: number): number {
+function outStripMinWidth(
+  seat: SeatView,
+  isSelf: boolean,
+  isActive: boolean,
+  cardW: number,
+): number {
   const badgesW =
     112 +
+    (isActive && !seat.ousted ? 44 : 0) +
     (seat.edge ? 56 : 0) +
     (seat.vp_halves > 0 ? 44 : 0) +
     112
@@ -129,24 +143,66 @@ function outStripMinWidth(seat: SeatView, isSelf: boolean, cardW: number): numbe
   return badgesW + cardsW
 }
 
-function seatWidthNeeded(
+function rowMaxAttachments(row: readonly SeatView['ready'][number][]): number {
+  return row.reduce(
+    (m, u) => Math.max(m, Math.min(MAX_VISIBLE_ATTACHMENTS, u.cards.length)),
+    0,
+  )
+}
+
+function seatMinionsMetrics(
   seat: SeatView,
   isSelf: boolean,
   cardW: number,
   cardH: number,
-  stacks: readonly PermanentStack[],
-): number {
-  const minionCount = seat.ready.length
-  let minionRowW =
-    minionCount > 0 ? minionCount * cardH + (minionCount - 1) * SLOT_GAP : 0
+  minionRows: 1 | 2,
+): { width: number; height: number } {
+  const trayW = isSelf ? selfOutTrayWidth(seat, cardW) : 0
+  const selfOutH =
+    isSelf &&
+    (seat.uncontrolled.length > 0 ||
+      seat.torpor.length > 0 ||
+      (seat.incapacitated?.length ?? 0) > 0)
+      ? Math.round((selfOutCardWidth(cardW) * 7) / 5) + 14
+      : 0
 
-  if (isSelf) {
-    // Self's tray tucks into bottom-right; reserve horizontal clearance.
-    const trayW = selfOutTrayWidth(seat, cardW)
-    if (trayW > 0) {
-      minionRowW = minionRowW > 0 ? minionRowW + 10 + trayW : trayW
-    }
+  if (seat.ready.length === 0) {
+    return { width: trayW, height: selfOutH }
   }
+
+  const rows = splitMinionRows(seat.ready, minionRows)
+  if (rows.length === 1) {
+    const r0 = rows[0]!
+    const rowW = r0.length * cardH + (r0.length - 1) * SLOT_GAP
+    const width = trayW > 0 ? rowW + 10 + trayW : rowW
+    const height = Math.max(selfOutH, cardH + rowMaxAttachments(r0) * ATTACHMENT_STEP_PX)
+    return { width, height }
+  }
+
+  const r0 = rows[0]!
+  const r1 = rows[1]!
+  const r0W = r0.length * cardH + Math.max(0, r0.length - 1) * SLOT_GAP
+  const r1W = r1.length * cardH + Math.max(0, r1.length - 1) * SLOT_GAP
+  // Self's tray sits in the bottom-right corner beside the lower minion row.
+  const r1TotalW = trayW > 0 ? r1W + 10 + trayW : r1W
+  const r0H = cardH + rowMaxAttachments(r0) * ATTACHMENT_STEP_PX
+  const r1H = Math.max(selfOutH, cardH + rowMaxAttachments(r1) * ATTACHMENT_STEP_PX)
+  return {
+    width: Math.max(r0W, r1TotalW),
+    height: r0H + r1H + SLOT_GAP,
+  }
+}
+
+function seatWidthNeeded(
+  seat: SeatView,
+  isSelf: boolean,
+  isActive: boolean,
+  cardW: number,
+  cardH: number,
+  stacks: readonly PermanentStack[],
+  minionRows: 1 | 2,
+): number {
+  const minionRowW = seatMinionsMetrics(seat, isSelf, cardW, cardH, minionRows).width
 
   // Singleton permanents sit inside `cardH x cardH` lockable CardSlots; shingled stacks occupy `cardW`.
   let permRowW = 0
@@ -155,23 +211,71 @@ function seatWidthNeeded(
     permRowW += stacks[i]!.cards.length === 1 ? cardH : cardW
   }
   const playW = Math.max(minionRowW, permRowW) + SEAT_PAD_X
-  return Math.max(playW, outStripMinWidth(seat, isSelf, cardW))
+  return Math.max(playW, outStripMinWidth(seat, isSelf, isActive, cardW))
 }
 
-function laneFitsWidth(
+function chooseLaneMinionRows(
   seats: SeatView[],
   selfSeat: number,
+  activeSeat: number,
   clothW: number,
   cardW: number,
   cardH: number,
   shingleLevel: 0 | 1 | 2,
-): boolean {
-  let total = 0
+  allowWrap: boolean,
+): { rows: Map<number, 1 | 2>; totalW: number } {
+  const rows = new Map<number, 1 | 2>()
+  const stacksBySeat = new Map<number, PermanentStack[]>()
+  const widthBySeat = new Map<number, number>()
+  let totalW = 0
+
   for (const s of seats) {
     const stacks = groupPermanents(s.in_play, shingleLevel)
-    total += seatWidthNeeded(s, s.seat === selfSeat, cardW, cardH, stacks)
+    stacksBySeat.set(s.seat, stacks)
+    rows.set(s.seat, 1)
+    const w = seatWidthNeeded(
+      s,
+      s.seat === selfSeat,
+      s.seat === activeSeat,
+      cardW,
+      cardH,
+      stacks,
+      1,
+    )
+    widthBySeat.set(s.seat, w)
+    totalW += w
   }
-  return total <= clothW
+
+  while (allowWrap && totalW > clothW) {
+    let bestSeat: number | null = null
+    let bestSavings = 0
+    let bestNewW = 0
+    for (const s of seats) {
+      if (rows.get(s.seat) === 2 || s.ready.length < 2) continue
+      const curW = widthBySeat.get(s.seat)!
+      const nextW = seatWidthNeeded(
+        s,
+        s.seat === selfSeat,
+        s.seat === activeSeat,
+        cardW,
+        cardH,
+        stacksBySeat.get(s.seat)!,
+        2,
+      )
+      const savings = curW - nextW
+      if (savings > bestSavings) {
+        bestSavings = savings
+        bestSeat = s.seat
+        bestNewW = nextW
+      }
+    }
+    if (bestSeat == null) break
+    rows.set(bestSeat, 2)
+    widthBySeat.set(bestSeat, bestNewW)
+    totalW -= bestSavings
+  }
+
+  return { rows, totalW }
 }
 
 function outStripHeight(seats: SeatView[], selfSeat: number, cardW: number): number {
@@ -194,36 +298,28 @@ function laneNeedsHeight(
   cardW: number,
   cardH: number,
   shingleLevel: 0 | 1 | 2,
+  minionRows: Map<number, 1 | 2>,
 ): number {
-  let maxMinionsH = 0
-  let maxPermsH = 0
+  let maxSeatActiveH = 0
   for (const s of seats) {
-    if (s.ready.length > 0) {
-      const maxAtts = s.ready.reduce(
-        (m, u) => Math.max(m, Math.min(MAX_VISIBLE_ATTACHMENTS, u.cards.length)),
-        0,
-      )
-      maxMinionsH = Math.max(maxMinionsH, cardH + maxAtts * ATTACHMENT_STEP_PX)
-    }
-    if (
-      s.seat === selfSeat &&
-      (s.uncontrolled.length > 0 ||
-        s.torpor.length > 0 ||
-        (s.incapacitated?.length ?? 0) > 0)
-    ) {
-      const outH = Math.round((selfOutCardWidth(cardW) * 7) / 5) + 14
-      maxMinionsH = Math.max(maxMinionsH, outH)
-    }
+    const minionsH = seatMinionsMetrics(
+      s,
+      s.seat === selfSeat,
+      cardW,
+      cardH,
+      minionRows.get(s.seat) ?? 1,
+    ).height
     const stacks = groupPermanents(s.in_play, shingleLevel)
-    if (stacks.length > 0) {
-      const deepest = stacks.reduce((m, st) => Math.max(m, st.cards.length), 1)
-      maxPermsH = Math.max(maxPermsH, cardH + (deepest - 1) * 15)
-    }
+    const permsH =
+      stacks.length > 0
+        ? cardH + (stacks.reduce((m, st) => Math.max(m, st.cards.length), 1) - 1) * 15
+        : 0
+    const innerGap = minionsH > 0 ? 6 : 0
+    maxSeatActiveH = Math.max(maxSeatActiveH, minionsH + permsH + innerGap)
   }
-  const innerGap = maxMinionsH > 0 && maxPermsH > 0 ? 6 : 0
   // Reserve two in-play lines + 2–3 stacked cards so card size stays stable.
   const reservedTwoLinesH = 2 * cardH + 2 * ATTACHMENT_STEP_PX + 6
-  const activeH = Math.max(reservedTwoLinesH, maxMinionsH + maxPermsH + innerGap)
+  const activeH = Math.max(reservedTwoLinesH, maxSeatActiveH)
   // Include `.play-field` Y padding (8px) + two `.sublane` paddings (8px).
   return outStripHeight(seats, selfSeat, cardW) + activeH + 16
 }
@@ -237,6 +333,7 @@ export function computeBoardLayout(
   const safeW = Math.max(600, clothWidth)
   const safeH = Math.max(420, clothHeight)
   const { topSeats, bottomSeats, selfSeat } = computeTableSeating(view, viewerSeat)
+  const activeSeat = view.active
 
   const self = view.seats[selfSeat]
   const handCount = self ? Math.max(self.hand.length, 7) : 7
@@ -251,42 +348,96 @@ export function computeBoardLayout(
   const solveFor = (
     cardW: number,
     shingle: 0 | 1 | 2,
-  ): { fits: boolean; dockH: number } => {
+    allowWrap: boolean,
+  ): {
+    fits: boolean
+    dockH: number
+    topRows: Map<number, 1 | 2>
+    botRows: Map<number, 1 | 2>
+  } => {
     const cardH = Math.round((cardW * 7) / 5)
     const dockH = Math.max(fixedDockH, Math.min(132, Math.round(cardH * 0.64)))
     // Top and Bottom lanes share `flex: 1` equally (`availH / 2` each).
     const eachLaneH = (safeH - dockH - LANE_SEAM_H) / 2
-    const topH = laneNeedsHeight(topSeats, selfSeat, cardW, cardH, shingle)
-    const botH = laneNeedsHeight(bottomSeats, selfSeat, cardW, cardH, shingle)
-    if (topH > eachLaneH || botH > eachLaneH) return { fits: false, dockH }
-    if (!laneFitsWidth(topSeats, selfSeat, safeW, cardW, cardH, shingle)) {
-      return { fits: false, dockH }
+    const topRes = chooseLaneMinionRows(
+      topSeats,
+      selfSeat,
+      activeSeat,
+      safeW,
+      cardW,
+      cardH,
+      shingle,
+      allowWrap,
+    )
+    const botRes = chooseLaneMinionRows(
+      bottomSeats,
+      selfSeat,
+      activeSeat,
+      safeW,
+      cardW,
+      cardH,
+      shingle,
+      allowWrap,
+    )
+    if (topRes.totalW > safeW || botRes.totalW > safeW) {
+      return { fits: false, dockH, topRows: topRes.rows, botRows: botRes.rows }
     }
-    if (!laneFitsWidth(bottomSeats, selfSeat, safeW, cardW, cardH, shingle)) {
-      return { fits: false, dockH }
+    const topH = laneNeedsHeight(topSeats, selfSeat, cardW, cardH, shingle, topRes.rows)
+    const botH = laneNeedsHeight(bottomSeats, selfSeat, cardW, cardH, shingle, botRes.rows)
+    if (topH > eachLaneH || botH > eachLaneH) {
+      return { fits: false, dockH, topRows: topRes.rows, botRows: botRes.rows }
     }
-    return { fits: true, dockH }
+    return { fits: true, dockH, topRows: topRes.rows, botRows: botRes.rows }
   }
 
   let chosenW = MIN_CARD_W
   let chosenShingle: 0 | 1 | 2 = 2
   let chosenDockH = fixedDockH
+  let chosenTopRows = new Map<number, 1 | 2>()
+  let chosenBotRows = new Map<number, 1 | 2>()
 
   let found = false
   for (let w = MAX_CARD_W; w >= MIN_CARD_W && !found; w -= 2) {
-    for (const sh of [0, 1, 2] as const) {
-      const res = solveFor(w, sh)
-      if (res.fits) {
-        chosenW = w
-        chosenShingle = sh
-        chosenDockH = res.dockH
-        found = true
-        break
+    for (const allowWrap of [false, true] as const) {
+      for (const sh of [0, 1, 2] as const) {
+        const res = solveFor(w, sh, allowWrap)
+        if (res.fits) {
+          chosenW = w
+          chosenShingle = sh
+          chosenDockH = res.dockH
+          chosenTopRows = res.topRows
+          chosenBotRows = res.botRows
+          found = true
+          break
+        }
       }
+      if (found) break
     }
   }
 
   const cardHeight = Math.round((chosenW * 7) / 5)
+  if (!found) {
+    chosenTopRows = chooseLaneMinionRows(
+      topSeats,
+      selfSeat,
+      activeSeat,
+      safeW,
+      chosenW,
+      cardHeight,
+      chosenShingle,
+      true,
+    ).rows
+    chosenBotRows = chooseLaneMinionRows(
+      bottomSeats,
+      selfSeat,
+      activeSeat,
+      safeW,
+      chosenW,
+      cardHeight,
+      chosenShingle,
+      true,
+    ).rows
+  }
   const handCardWidth = Math.max(baseHandW, Math.min(chosenW, MAX_HAND_W, maxHandByW))
   const handCardHeight = Math.round((handCardWidth * 7) / 5)
   const maxMiniForDock = Math.floor(((chosenDockH - 18) * 5) / 7)
@@ -294,18 +445,24 @@ export function computeBoardLayout(
   const handLiftPx = Math.max(0, handCardHeight - chosenDockH + HAND_DOCK_TOP_PAD)
 
   const seatsMap = new Map<number, SeatLayout>()
-  for (const lane of [topSeats, bottomSeats]) {
+  for (const [lane, laneRows] of [
+    [topSeats, chosenTopRows],
+    [bottomSeats, chosenBotRows],
+  ] as const) {
     for (const s of lane) {
       const isSelf = s.seat === selfSeat
+      const isActive = s.seat === activeSeat
+      const minionRows = laneRows.get(s.seat) ?? 1
       const stacks = groupPermanents(s.in_play, chosenShingle)
-      const needed = seatWidthNeeded(s, isSelf, chosenW, cardHeight, stacks)
-      const minW = Math.round(outStripMinWidth(s, isSelf, chosenW))
+      const needed = seatWidthNeeded(s, isSelf, isActive, chosenW, cardHeight, stacks, minionRows)
+      const minW = Math.round(outStripMinWidth(s, isSelf, isActive, chosenW))
       seatsMap.set(s.seat, {
         seat: s.seat,
         flexWeight: Math.max(1, Math.round(needed)),
         minWidth: isSelf ? 0 : minW,
         shinglePermanents: chosenShingle > 0,
         permanentStacks: stacks,
+        minionRows,
       })
     }
   }

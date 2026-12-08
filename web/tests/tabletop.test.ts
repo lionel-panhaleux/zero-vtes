@@ -1,4 +1,6 @@
+import { render } from 'svelte/server'
 import { describe, expect, it } from 'vitest'
+import SeatArea from '../src/components/tabletop/SeatArea.svelte'
 import { detectDeckProvider } from '../src/lib/game/decks'
 import {
   buildFivePlayerChaosFixture,
@@ -39,7 +41,12 @@ import {
   updateActionCards,
   updateCombatPressState,
 } from '../src/lib/game/interaction'
-import { computeBoardLayout, groupPermanents, HAND_DOCK_TOP_PAD } from '../src/lib/game/layout'
+import {
+  computeBoardLayout,
+  groupPermanents,
+  HAND_DOCK_TOP_PAD,
+  splitMinionRows,
+} from '../src/lib/game/layout'
 import {
   appendEventsToLog,
   type CopyDirectory,
@@ -2258,5 +2265,195 @@ describe('engine log formatting and deckbuilder link detection', () => {
     const layWithout = computeBoardLayout(withoutTorpor, 2, 1440, 900)
     const layWith = computeBoardLayout(withLockedTorpor, 2, 1440, 900)
     expect(layWith.seats.get(0)!.minWidth).toBeGreaterThan(layWithout.seats.get(0)!.minWidth)
+  })
+
+  it('surfaces unlock_for_blood in globalOptions alongside board glow with minion name and blood cost', () => {
+    const fx = buildFivePlayerChaosFixture()
+    const selfSeat = fx.view.seats[2]!
+    const targetMinion = selfSeat.ready[0]!
+    const unlockOpt = {
+      index: 0,
+      kind: 'unlock_for_blood' as const,
+      minion: targetMinion.card.copy!,
+    }
+    const dec = {
+      decision: 153,
+      seat: selfSeat.seat,
+      window: 'action_after_resolution' as const,
+      undo: false,
+      view: fx.view,
+      options: [unlockOpt, { index: 1, kind: 'pass' as const }],
+    }
+    const inter = computeInteraction(dec, fx.view, {})
+    expect(inter.usableCopies.has(targetMinion.card.copy!)).toBe(true)
+    expect(inter.globalOptions.map((o) => o.kind)).toContain('unlock_for_blood')
+
+    const afterResLabel = formatCompactOption(unlockOpt, fx.view, { decision: dec })
+    expect(afterResLabel).toEqual({
+      label: `Burn 1 blood → Unlock ${targetMinion.name}`,
+      tone: 'to-pool',
+    })
+
+    const paidTwoLabel = formatCompactOption(
+      {
+        ...unlockOpt,
+        effects: [
+          { kind: 'blood', n: -2, cost: true },
+          { kind: 'unlock', copy: targetMinion.card.copy! },
+        ],
+      },
+      fx.view,
+      { decision: dec },
+    )
+    expect(paidTwoLabel).toEqual({
+      label: `Burn 2 blood → Unlock ${targetMinion.name}`,
+      tone: 'to-pool',
+    })
+
+    const freeUnlockLabel = formatCompactOption(
+      {
+        ...unlockOpt,
+        effects: [{ kind: 'unlock', copy: targetMinion.card.copy! }],
+      },
+      fx.view,
+      { decision: dec },
+    )
+    expect(freeUnlockLabel).toEqual({
+      label: `Unlock ${targetMinion.name}`,
+      tone: 'to-blood',
+    })
+  })
+
+  it('wraps crowded minion lanes onto two rows before shrinking board cardWidth to minimum', () => {
+    const fx = buildFivePlayerChaosFixture()
+    const baseMinion = fx.view.seats[0]!.ready[0]!
+    const crowdedView = {
+      ...fx.view,
+      seats: fx.view.seats.map((s, idx) =>
+        idx === 0
+          ? {
+              ...s,
+              ready: Array.from({ length: 12 }, (_, i) => ({
+                ...baseMinion,
+                card: { ...baseMinion.card, copy: 900 + i },
+                name: `Ally ${i + 1}`,
+                cards: [],
+              })),
+              in_play: s.in_play.slice(0, 1),
+              uncontrolled: [],
+              torpor: [],
+            }
+          : {
+              ...s,
+              ready: s.ready.slice(0, 2).map((m) => ({ ...m, cards: [] })),
+              in_play: s.in_play.slice(0, 1),
+              uncontrolled: [],
+              torpor: [],
+            },
+      ),
+    }
+
+    for (const [w, h, minExpectedCardW] of [
+      [1366 - 244, 768, 60],
+      [1440 - 244, 900, 72],
+      [1920 - 244, 1080, 90],
+    ] as const) {
+      const layout = computeBoardLayout(crowdedView, w, h, 2)
+      expect(layout.cardWidth).toBeGreaterThanOrEqual(minExpectedCardW)
+      expect(layout.seats.get(0)!.minionRows).toBe(2)
+      expect(layout.seats.get(1)!.minionRows).toBe(1)
+      expect(layout.seats.get(2)!.minionRows).toBe(1)
+      const split = splitMinionRows(crowdedView.seats[0]!.ready, layout.seats.get(0)!.minionRows)
+      expect(split).toHaveLength(2)
+      expect(split[0]).toHaveLength(6)
+      expect(split[1]).toHaveLength(6)
+    }
+  })
+
+  it('renders a clear active-turn indicator and wrapped two-row minions in SeatArea', () => {
+    const fx = buildFivePlayerChaosFixture()
+    const baseMinion = fx.view.seats[0]!.ready[0]!
+    const seat0 = {
+      ...fx.view.seats[0]!,
+      ready: Array.from({ length: 12 }, (_, i) => ({
+        ...baseMinion,
+        card: { ...baseMinion.card, copy: 950 + i },
+        name: `Swarm ${i + 1}`,
+        cards: [],
+      })),
+      in_play: fx.view.seats[0]!.in_play.slice(0, 1),
+      ousted: false,
+    }
+    const stubController = {
+      view: fx.view,
+      decision: null,
+      interaction: computeInteraction(null, fx.view, {}),
+      influenceSlot: null,
+      hovered: null,
+      onBoardCopyClick: () => {},
+      onSeatClick: () => {},
+      onUncontrolledClick: () => {},
+      onDropHandCardOnCopy: () => {},
+      onDropHandCardOnSeat: () => {},
+      openPopover: () => {},
+      submitOption: () => {},
+    } as never
+    const wrappedLayout = {
+      seat: seat0.seat,
+      flexWeight: 600,
+      minWidth: 260,
+      shinglePermanents: false,
+      permanentStacks: groupPermanents(seat0.in_play, 0),
+      minionRows: 2 as const,
+    }
+
+    const activeOpp = render(SeatArea, {
+      props: {
+        seat: seat0,
+        lane: 'top',
+        isSelf: false,
+        isActive: true,
+        cardWidth: 74,
+        seatLayout: wrappedLayout,
+        controller: stubController,
+      },
+    }).body
+    expect(activeOpp).toContain('strip-active')
+    expect(activeOpp).toContain('turn-pill')
+    expect(activeOpp).toContain('>TURN<')
+    expect(activeOpp).toMatch(/class="[^"]*minions-lane[^"]*is-wrapped[^"]*"/)
+    expect(activeOpp).toContain('data-minion-rows="2"')
+    expect(activeOpp.match(/class="minions-row/g)).toHaveLength(2)
+
+    const activeSelf = render(SeatArea, {
+      props: {
+        seat: { ...seat0, seat: 2 },
+        lane: 'bottom',
+        isSelf: true,
+        isActive: true,
+        cardWidth: 74,
+        seatLayout: { ...wrappedLayout, seat: 2, minionRows: 1 as const },
+        controller: stubController,
+      },
+    }).body
+    expect(activeSelf).toContain('strip-active')
+    expect(activeSelf).toMatch(/class="[^"]*seat-letter[^"]*is-self[^"]*is-active[^"]*"/)
+    expect(activeSelf).toContain('>TURN<')
+    expect(activeSelf).toContain('data-minion-rows="1"')
+    expect(activeSelf.match(/class="minions-row/g)).toHaveLength(1)
+
+    const inactive = render(SeatArea, {
+      props: {
+        seat: seat0,
+        lane: 'top',
+        isSelf: false,
+        isActive: false,
+        cardWidth: 74,
+        seatLayout: { ...wrappedLayout, minionRows: 1 as const },
+        controller: stubController,
+      },
+    }).body
+    expect(inactive).not.toContain('strip-active')
+    expect(inactive).not.toContain('turn-pill')
   })
 })

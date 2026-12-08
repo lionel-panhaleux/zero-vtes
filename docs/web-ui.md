@@ -179,12 +179,17 @@ Predator on RIGHT**.
   scroll vertically. Crowding resolves strictly in order:
   1. **Multiple real title-bar shingled stacks** (identical copies and grouped
      permanents).
-  2. **Elastic horizontal growth** at less-crowded neighbors' expense.
-  3. **Uniform board-wide card-width reduction** only as a last resort so the
+  2. **Two-row minion wrapping** for seats with many ready minions (splitting
+     into balanced rows while keeping fixed square lock slots).
+  3. **Elastic horizontal growth** at less-crowded neighbors' expense.
+  4. **Uniform board-wide card-width reduction** only as a last resort so the
      full table stays flat and visible at a glance.
-- **Global seat lettering (`A`–`E`)**: letters are identical for all players
-  and spectators (`A` = first player, not always "you"). Self carries the cold
-  silver `.is-self` badge highlight wherever seated.
+- **Global seat lettering (`A`–`E`) and active-turn indicator**: letters are
+  identical for all players and spectators (`A` = first player, not always
+  "you"). Self carries the cold silver `.is-self` badge highlight wherever
+  seated, and the active-turn seat displays a high-contrast `TURN` pill, a
+  steel-blue ring on its seat letter, and a subtle active out-strip accent bar
+  distinguishable on both opponents and `.is-self`.
 - **Physical Edge token**: rendered as a distinct medallion (`Edge`) in the
   holder's outer info / uncontrolled strip — never a bare `"E"` badge that
   collides with Seat `E`.
@@ -266,19 +271,21 @@ Predator on RIGHT**.
   and the log, and live effective `MinionView.disciplines` render on board
   cards (including non-crypt minions and torpor lock slots) and in the Loupe,
   highlighting gained or upgraded levels. `continue_action` (*Form of Mist*)
-  surfaces directly in the Stage / center resolving card without requiring a
-  click on the acting vampire, and on-card contest options use concise
-  `Contest: Pay` / `Contest: Yield` labels. Gained live sects (when
-  `MinionView.sect` differs from a vampire's printed sect, such as `Anarch
-  Convert`) render as compact upper-art badges on board cards and in the Loupe
-  (created vampires show their live sect on their overlay chip); Loupe badges
-  sit over the upper art (never covering the rules text) and show only gained
-  sects/titles/traits and live markers, omitting printed card text. Active
-  resolving/played cards display on the center-right cloth with their
-  structured prompt line, target/deflection seat, and on-card choice buttons
-  (preserving descriptive `set_x` labels and substantive `pass` alternatives
-  such as `Burn` from `opt.effects`) until resolved, alongside any reactions,
-  modifiers, or combat cards played during the active action.
+  and `unlock_for_blood` (*Gifts From Hereafter*, *Forced March*, etc.) surface
+  directly in the Stage / center resolving card alongside board highlights
+  (`unlock_for_blood` labels its blood cost and minion name, e.g.
+  `Burn 1 blood → Unlock <minion>`, or `Unlock <minion>` when free), and
+  on-card contest options use concise `Contest: Pay` / `Contest: Yield` labels.
+  Gained live sects (when `MinionView.sect` differs from a vampire's printed
+  sect, such as `Anarch Convert`) render as compact upper-art badges on board
+  cards and in the Loupe (created vampires show their live sect on their overlay
+  chip); Loupe badges sit over the upper art (never covering the rules text) and
+  show only gained sects/titles/traits and live markers, omitting printed card
+  text. Active resolving/played cards display on the center-right cloth with
+  their structured prompt line, target/deflection seat, and on-card choice
+  buttons (preserving descriptive `set_x` labels and substantive `pass`
+  alternatives such as `Burn` from `opt.effects`) until resolved, alongside any
+  reactions, modifiers, or combat cards played during the active action.
   Whenever a decision cannot be passed (`!hasPass`, e.g. mandatory `Discard`,
   multi-step target/slot selection such as `Toreador Grand Ball`, referendum
   term/allocation choices, `combat_strike`, or `due` actions), a non-blocking

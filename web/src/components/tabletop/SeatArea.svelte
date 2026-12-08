@@ -1,7 +1,12 @@
 <script lang="ts">
   import type { InPlayView, MinionView, SeatView } from '@krcg/zvtes-client'
   import { getCardRim, slotKey, type CardRim } from '../../lib/game/interaction'
-  import { oppOutCardWidth, selfOutCardWidth, type SeatLayout } from '../../lib/game/layout'
+  import {
+    oppOutCardWidth,
+    selfOutCardWidth,
+    splitMinionRows,
+    type SeatLayout,
+  } from '../../lib/game/layout'
   import { formatVp, seatLetter } from '../../lib/game/seating'
   import type { GameController } from '../../lib/game/session.svelte'
   import Card from '../cards/Card.svelte'
@@ -118,6 +123,8 @@
         seat.torpor.length > 0 ||
         (seat.incapacitated?.length ?? 0) > 0),
   )
+
+  let minionRowGroups = $derived(splitMinionRows(seat.ready, seatLayout.minionRows))
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
@@ -145,6 +152,7 @@
     <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
     <div
       class="out-strip"
+      class:strip-active={isActive && !seat.ousted}
       class:strip-interactive={seatRim !== 'none'}
       class:strip-candidate={seatRim === 'candidate'}
       onclick={(e) => {
@@ -169,6 +177,9 @@
         </span>
         <span class="seat-name" title={seat.name}>{seat.name}</span>
         <span class="pool-pill" title="Pool">{seat.pool}</span>
+        {#if isActive && !seat.ousted}
+          <span class="turn-pill" title="Active turn">TURN</span>
+        {/if}
         {#if seat.vp_halves > 0}
           <span class="vp-pill" title="Victory Points">{formatVp(seat.vp_halves)} VP</span>
         {/if}
@@ -340,34 +351,42 @@
   {/snippet}
 
   {#snippet minionsLane()}
-    <div class="sublane minions-lane">
-      {#each seat.ready as minion (minion.card.copy ?? minion.name)}
-        {@const rim = rimForCopy(minion.card.copy)}
-        {@const isActing = controller.view?.action?.acting === minion.card.copy}
-        {@const isBlocker = controller.view?.action?.blocker === minion.card.copy}
-        {@const inCombat = controller.view?.combat?.minions.includes(minion.card.copy ?? -1) ?? false}
-        <MinionStack
-          {minion}
-          {cardWidth}
-          {rim}
-          {rimForCopy}
-          {isActing}
-          {isBlocker}
-          {inCombat}
-          {onMinionClick}
-          onAttachmentClick={onPermanentClick}
-          onMoreAttachmentsClick={() => {
-            controller.openPopover(seat.seat, 'attachments', minion.card.copy ?? undefined)
-          }}
-          onHoverMinion={(m) => {
-            controller.hovered = m ? { cardId: m.card.id ?? null, minion: m } : null
-          }}
-          onHoverAttachment={(att) => {
-            controller.hovered = att ? { cardId: att.card.id ?? null, inPlay: att } : null
-          }}
-          ondragover={handleDragOver}
-          ondrop={(e) => handleDropOnCopy(minion.card.copy, e)}
-        />
+    <div
+      class="sublane minions-lane"
+      class:is-wrapped={seatLayout.minionRows === 2 && minionRowGroups.length > 1}
+      data-minion-rows={minionRowGroups.length || 1}
+    >
+      {#each minionRowGroups as row, rowIdx (`mrow-${rowIdx}`)}
+        <div class="minions-row">
+          {#each row as minion (minion.card.copy ?? minion.name)}
+            {@const rim = rimForCopy(minion.card.copy)}
+            {@const isActing = controller.view?.action?.acting === minion.card.copy}
+            {@const isBlocker = controller.view?.action?.blocker === minion.card.copy}
+            {@const inCombat = controller.view?.combat?.minions.includes(minion.card.copy ?? -1) ?? false}
+            <MinionStack
+              {minion}
+              {cardWidth}
+              {rim}
+              {rimForCopy}
+              {isActing}
+              {isBlocker}
+              {inCombat}
+              {onMinionClick}
+              onAttachmentClick={onPermanentClick}
+              onMoreAttachmentsClick={() => {
+                controller.openPopover(seat.seat, 'attachments', minion.card.copy ?? undefined)
+              }}
+              onHoverMinion={(m) => {
+                controller.hovered = m ? { cardId: m.card.id ?? null, minion: m } : null
+              }}
+              onHoverAttachment={(att) => {
+                controller.hovered = att ? { cardId: att.card.id ?? null, inPlay: att } : null
+              }}
+              ondragover={handleDragOver}
+              ondrop={(e) => handleDropOnCopy(minion.card.copy, e)}
+            />
+          {/each}
+        </div>
       {/each}
     </div>
   {/snippet}
@@ -565,6 +584,18 @@
     border-top: 1px solid var(--border-subtle);
   }
 
+  .out-strip.strip-active {
+    background: rgba(55, 102, 125, 0.22);
+    border-bottom-color: var(--accent-border);
+    box-shadow: inset 0 2px 0 var(--silver);
+  }
+
+  .lane-bottom .out-strip.strip-active {
+    border-bottom-color: transparent;
+    border-top-color: var(--accent-border);
+    box-shadow: inset 0 -2px 0 var(--silver);
+  }
+
   .out-strip.strip-interactive {
     cursor: pointer;
     background: rgba(108, 199, 232, 0.14);
@@ -605,7 +636,21 @@
   }
 
   .seat-letter.is-active {
-    box-shadow: 0 0 0 1.5px var(--silver);
+    border-color: var(--accent-border);
+    box-shadow: 0 0 0 2px var(--accent-border);
+  }
+
+  .turn-pill {
+    font-size: 9.5px;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    padding: 1px 6px;
+    border-radius: 2px;
+    background: var(--silver);
+    color: #0a090a;
+    border: 1px solid #ffffff;
+    line-height: 1.25;
+    flex-shrink: 0;
   }
 
   .seat-name {
@@ -793,6 +838,24 @@
 
   .minions-lane {
     justify-content: flex-start;
+  }
+
+  .minions-lane.is-wrapped {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+  }
+
+  .minions-row {
+    display: flex;
+    align-items: flex-end;
+    flex-wrap: nowrap;
+    gap: 4px;
+    min-height: 0;
+  }
+
+  .lane-top .minions-row {
+    align-items: flex-start;
   }
 
   .self-out-tray {

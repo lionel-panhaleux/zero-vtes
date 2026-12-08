@@ -1195,10 +1195,22 @@ export function formatCompactOption(
     return { label: minionName ? `1 Pool → Unlock ${minionName}` : 'Unlock (1 pool)', tone: 'to-pool' }
   }
   if (opt.kind === 'unlock_for_blood') {
-    const burnsBlood = opt.effects?.some((e) => e.kind === 'blood')
+    const bloodEff = opt.effects?.find((e) => e.kind === 'blood')
+    const hasExplicitFreeUnlock =
+      !bloodEff && Boolean(opt.effects?.some((e) => e.kind === 'unlock'))
+    const unlockTarget = minionName ? `Unlock ${minionName}` : 'Unlock'
+    if (hasExplicitFreeUnlock) {
+      return { label: unlockTarget, tone: 'to-blood' }
+    }
+    const cost =
+      bloodEff?.n != null
+        ? Math.abs(bloodEff.n)
+        : opt.amount != null
+          ? Math.abs(opt.amount)
+          : 1
     return {
-      label: burnsBlood ? `Burn blood → Unlock` : 'Unlock',
-      tone: burnsBlood ? 'to-pool' : 'to-blood',
+      label: `Burn ${cost} blood → ${unlockTarget}`,
+      tone: 'to-pool',
     }
   }
   if (opt.kind === 'burn_blood_for_intercept') {
@@ -1818,7 +1830,12 @@ export function computeInteraction(
       const hasEdge = view.seats.some((s) => s.edge)
       if (hasEdge) boundToTable = true
     }
-    if ((!boundToTable || opt.kind === 'continue_action') && opt.kind !== 'name_card') {
+    if (
+      (!boundToTable ||
+        opt.kind === 'continue_action' ||
+        opt.kind === 'unlock_for_blood') &&
+      opt.kind !== 'name_card'
+    ) {
       globalOptions.push(opt)
     }
   }
