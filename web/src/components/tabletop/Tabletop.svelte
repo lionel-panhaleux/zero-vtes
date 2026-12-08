@@ -2,8 +2,10 @@
   import type { TableView } from '@krcg/zvtes-client'
   import { cardDisplayName, getCard } from '../../lib/cards/catalog'
   import {
+    findLimboCards,
     formatCompactOption,
     formatDecisionPrompt,
+    formatDisciplineName,
     formatReferendumTerms,
     getBoardCardChoices,
     getInfluenceSlotActions,
@@ -12,6 +14,8 @@
     optionDisciplineIcons,
     resolveActionTarget,
     resolveReferendumCardId,
+    resolveTabletopAction,
+    type ActionPlayedCard,
   } from '../../lib/game/interaction'
   import { computeBoardLayout } from '../../lib/game/layout'
   import { computeTableSeating, seatLetter } from '../../lib/game/seating'
@@ -123,12 +127,14 @@
   let resolvingCard = $derived.by(() => {
     const base = getResolvingCard(controller.decision, view, inter)
     if (!base) return null
+    const isLimboCard = base.seat != null
     const a = view.action
-    const targetInfo = resolveActionTarget(view, viewerSeat)
+    const targetInfo = isLimboCard ? null : resolveActionTarget(view, viewerSeat)
     const targetLabel = targetInfo?.shortLabel ?? null
     const isTargetingViewer = targetInfo?.alert ?? false
-    const seatNote =
-      a != null
+    const seatNote = isLimboCard
+      ? seatLetter(base.seat!)
+      : a != null
         ? targetLabel != null
           ? `${seatLetter(a.seat)} → ${targetLabel}`
           : seatLetter(a.seat)
@@ -137,10 +143,40 @@
           : null
     return {
       ...base,
+      disciplines: base.disciplines ?? [],
       name: cardDisplayName(base.id),
       seatNote,
       isTargetingViewer,
     }
+  })
+
+  let nonCardAction = $derived.by(() => {
+    if (resolvingCard) return null
+    const act = resolveTabletopAction(view, viewerSeat)
+    if (!act) return null
+    const seatNote = act.targetShortLabel
+      ? `${seatLetter(act.seat)} → ${act.targetShortLabel}`
+      : seatLetter(act.seat)
+    return { ...act, seatNote }
+  })
+
+  let trayCards = $derived.by((): ActionPlayedCard[] => {
+    const out: ActionPlayedCard[] = [...controller.actionCards]
+    let synthKey = -1_000_000
+    for (const c of findLimboCards(view)) {
+      if (
+        resolvingCard &&
+        resolvingCard.id === c.id &&
+        (resolvingCard.seat == null || resolvingCard.seat === c.seat)
+      ) {
+        continue
+      }
+      if (out.some((p) => p.cardId === c.id && p.seat === c.seat && !p.canceled)) {
+        continue
+      }
+      out.push({ key: synthKey--, cardId: c.id, seat: c.seat })
+    }
+    return out
   })
 
   let resolvingCardChoices = $derived(
@@ -265,18 +301,38 @@
     {/if}
   </div>
 
-  {#if resolvingCard || controller.actionCards.length > 0}
+  {#if resolvingCard || nonCardAction || trayCards.length > 0}
     <div
       class="resolving-card-stage"
       aria-label={resolvingCard
         ? `${resolvingCard.tag}: ${resolvingCard.name}`
-        : 'Played cards'}
+        : nonCardAction
+          ? `ACTION: ${nonCardAction.label}`
+          : 'Played cards'}
     >
-      {#if controller.actionCards.length > 0}
+      {#if trayCards.length > 0}
         <div class="action-played-tray">
-          {#each controller.actionCards as played (played.key)}
+          {#each trayCards as played (played.key)}
             <div class="played-mini-shell" class:is-canceled={played.canceled}>
               <span class="played-mini-seat">{seatLetter(played.seat)}</span>
+              {#if played.disciplines && played.disciplines.length > 0}
+                <span class="played-mini-discs">
+                  {#each played.disciplines as d}
+                    <span
+                      class="played-mini-disc"
+                      title={`${formatDisciplineName(d.discipline)} (${d.superior ? 'Superior' : 'Inferior'})`}
+                    >
+                      <SvgIcon
+                        kind="disc"
+                        code={d.discipline}
+                        superior={d.superior}
+                        backed={true}
+                        size="12px"
+                      />
+                    </span>
+                  {/each}
+                </span>
+              {/if}
               {#if played.canceled}
                 <span class="played-canceled-tag">CANCELED</span>
               {/if}
@@ -306,6 +362,26 @@
             </span>
           {/if}
         </div>
+        {#if resolvingCard.disciplines.length > 0}
+          <div class="resolving-disc-row">
+            {#each resolvingCard.disciplines as d}
+              <span
+                class="resolving-disc-badge"
+                class:disc-sup={d.superior}
+                title={`${formatDisciplineName(d.discipline)} (${d.superior ? 'Superior' : 'Inferior'})`}
+              >
+                <SvgIcon
+                  kind="disc"
+                  code={d.discipline}
+                  superior={d.superior}
+                  backed={true}
+                  size="14px"
+                />
+                <span>{d.superior ? 'SUP' : 'INF'}</span>
+              </span>
+            {/each}
+          </div>
+        {/if}
         <Card
           cardId={resolvingCard.id}
           width={98}
@@ -376,6 +452,45 @@
             {/each}
           </div>
         {/if}
+        </div>
+      {:else if nonCardAction}
+        <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+        <div
+          class="resolving-card-shell noncard-action-shell"
+          onclick={(e) => e.stopPropagation()}
+          onmouseenter={() => {
+            if (nonCardAction.actingCardId != null) {
+              controller.hovered = {
+                cardId: nonCardAction.actingCardId,
+                ...(nonCardAction.actingMinion
+                  ? { minion: nonCardAction.actingMinion }
+                  : {}),
+              }
+            }
+          }}
+          onmouseleave={() => {
+            if (nonCardAction.actingCardId != null) controller.hovered = null
+          }}
+        >
+          <div class="resolving-head">
+            <span class="resolving-tag">ACTION</span>
+            <span class="resolving-seat" class:seat-alert={nonCardAction.isTargetingViewer}>
+              {nonCardAction.seatNote}
+            </span>
+          </div>
+          <div class="noncard-action-title">{nonCardAction.label}</div>
+          <div class="noncard-action-actor">{nonCardAction.actingName}</div>
+          <div class="noncard-action-stats">
+            {#if nonCardAction.bleed != null}
+              <span class="noncard-chip chip-crimson">Bleed {nonCardAction.bleed}</span>
+            {/if}
+            <span class="noncard-chip">Stealth {nonCardAction.stealth}</span>
+            {#if nonCardAction.intercept != null}
+              <span class="noncard-chip chip-block">Int {nonCardAction.intercept}</span>
+            {:else}
+              <span class="noncard-chip chip-muted">{nonCardAction.step}</span>
+            {/if}
+          </div>
         </div>
       {/if}
     </div>
@@ -812,6 +927,25 @@
     line-height: 1.25;
   }
 
+  .played-mini-discs {
+    position: absolute;
+    top: -6px;
+    right: 4px;
+    z-index: 4;
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 1px 3px;
+    border-radius: 3px;
+    background: rgba(14, 12, 14, 0.92);
+    border: 1px solid var(--border-strong);
+  }
+
+  .played-mini-disc {
+    display: inline-flex;
+    align-items: center;
+  }
+
   .resolving-card-shell {
     display: flex;
     flex-direction: column;
@@ -823,6 +957,98 @@
     border: 1px solid rgba(248, 223, 166, 0.55);
     box-shadow: 0 10px 28px rgba(0, 0, 0, 0.82);
     pointer-events: auto;
+  }
+
+  .resolving-disc-row {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
+  .resolving-disc-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    padding: 1px 5px;
+    border-radius: 3px;
+    background: var(--bg-elevated);
+    border: 1px solid var(--border-strong);
+    color: var(--ink-secondary);
+    font-size: 9px;
+    font-weight: 800;
+    letter-spacing: 0.05em;
+    line-height: 1.2;
+  }
+
+  .resolving-disc-badge.disc-sup {
+    background: rgba(248, 223, 166, 0.16);
+    border-color: rgba(248, 223, 166, 0.72);
+    color: var(--rim-staged);
+  }
+
+  .noncard-action-shell {
+    min-width: 126px;
+    max-width: 184px;
+    padding: 7px 9px;
+    gap: 4px;
+    border-color: rgba(220, 226, 232, 0.55);
+  }
+
+  .noncard-action-title {
+    font-family: var(--font-title);
+    font-size: 13.5px;
+    font-weight: 700;
+    color: var(--ink-primary);
+    text-align: center;
+    line-height: 1.15;
+  }
+
+  .noncard-action-actor {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--ink-secondary);
+    text-align: center;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .noncard-action-stats {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    margin-top: 2px;
+  }
+
+  .noncard-chip {
+    font-size: 9.5px;
+    font-weight: 700;
+    padding: 1px 5px;
+    border-radius: 3px;
+    background: var(--bg-elevated);
+    border: 1px solid var(--border-strong);
+    color: var(--ink-primary);
+  }
+
+  .noncard-chip.chip-crimson {
+    background: var(--crimson);
+    border-color: var(--crimson-bright);
+    color: #fff;
+  }
+
+  .noncard-chip.chip-block {
+    border-color: var(--rim-candidate);
+  }
+
+  .noncard-chip.chip-muted {
+    color: var(--ink-muted);
+    border-color: var(--border-subtle);
   }
 
   .resolving-tag {

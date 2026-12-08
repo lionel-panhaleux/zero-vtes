@@ -281,11 +281,20 @@ Predator on RIGHT**.
   cards and in the Loupe (created vampires show their live sect on their overlay
   chip); Loupe badges sit over the upper art (never covering the rules text) and
   show only gained sects/titles/traits and live markers, omitting printed card
-  text. Active resolving/played cards display on the center-right cloth with
-  their structured prompt line, target/deflection seat, and on-card choice
+  text. Active resolving/played cards — including cards in `SeatView.limbo`
+  during `card_as_played` cancel/impulse windows (e.g. a Master or Event such
+  as *Garibaldi-Meucci Museum*, auto-focused in the Loupe and prompted as
+  `As played: <card>`) — display on the center-right cloth with their
+  structured prompt line, seat/target badge, played Discipline level badges
+  (KRCG SVG + `INF`/`SUP` on both the tabletop action card and the `ACTION`
+  Stage panel, plus discipline icons on played tray cards), and on-card choice
   buttons (preserving descriptive `set_x` labels and substantive `pass`
   alternatives such as `Burn` from `opt.effects`) until resolved, alongside any
-  reactions, modifiers, or combat cards played during the active action.
+  reactions, modifiers, or combat cards played during the active action;
+  non-card actions (such as *Hunt*, base *Bleed*, *Rescue from Torpor*, or
+  *Diablerie*) render a matching tabletop action plaque (action label, acting
+  minion, bleed/stealth/intercept, and step) in the same center-right stage and
+  auto-focus the acting minion in the Loupe.
   Whenever a decision cannot be passed (`!hasPass`, e.g. mandatory `Discard`,
   multi-step target/slot selection such as `Toreador Grand Ball`, referendum
   term/allocation choices, `combat_strike`, or `due` actions), a non-blocking

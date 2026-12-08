@@ -26,7 +26,9 @@ import {
   dropCardOnSeat,
   getInfluenceSlotActions,
   resolveActionCardId,
+  resolveLimboCard,
   resolveReferendumCardId,
+  resolveTabletopAction,
   selectModePill,
   updateActionCards,
   updateCombatPressState,
@@ -130,6 +132,20 @@ export class GameController {
     }
     if (this.decision?.source?.id != null) {
       return { cardId: this.decision.source.id }
+    }
+    const limboCard = resolveLimboCard(this.view)
+    if (limboCard) {
+      return { cardId: limboCard.id }
+    }
+    const nonCardAction = resolveTabletopAction(
+      this.view,
+      this.joined?.seat ?? this.view?.viewer ?? null,
+    )
+    if (nonCardAction?.actingCardId != null) {
+      return {
+        cardId: nonCardAction.actingCardId,
+        ...(nonCardAction.actingMinion ? { minion: nonCardAction.actingMinion } : {}),
+      }
     }
     return null
   })

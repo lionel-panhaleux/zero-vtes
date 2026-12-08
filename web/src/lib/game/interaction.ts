@@ -541,6 +541,101 @@ export function resolveActionCardId(view: TableView | null): number | null {
   return null
 }
 
+export function resolveActionDisciplines(
+  view: TableView | null,
+): DisciplineLevel[] {
+  return (
+    view?.action?.mode?.disciplines?.filter((d) => Boolean(d.discipline)) ?? []
+  )
+}
+
+export interface LimboCardInfo {
+  id: number
+  copy: number | null
+  seat: number
+}
+
+export function findLimboCards(view: TableView | null): LimboCardInfo[] {
+  if (!view || view.seats.length === 0) return []
+  const n = view.seats.length
+  const start = ((view.active % n) + n) % n
+  const actCard = view.action?.card ?? null
+  const actSeat = view.action?.seat ?? null
+  const out: LimboCardInfo[] = []
+  for (let offset = 0; offset < n; offset++) {
+    const seat = view.seats[(start + offset) % n]
+    if (!seat || !seat.limbo || seat.limbo.length === 0) continue
+    for (const c of seat.limbo) {
+      if (c.id == null) continue
+      const isActionCard =
+        actCard?.id != null &&
+        (c.copy != null && actCard.copy != null
+          ? c.copy === actCard.copy
+          : seat.seat === actSeat && c.id === actCard.id)
+      if (isActionCard) continue
+      out.push({ id: c.id, copy: c.copy ?? null, seat: seat.seat })
+    }
+  }
+  return out
+}
+
+export function resolveLimboCard(view: TableView | null): LimboCardInfo | null {
+  return findLimboCards(view)[0] ?? null
+}
+
+export function formatActionStep(step: string): string {
+  const map: Record<string, string> = {
+    announced: 'As announced',
+    open: 'Block window',
+    attempt: 'Block attempt',
+    declined: 'Blocks declined',
+    would_succeed: 'Succeeding',
+    blocked: 'Blocked',
+    after_combat: 'After combat',
+    resolved: 'After resolution',
+    diablerie: 'Diablerie',
+  }
+  return map[step] ?? step.replace(/_/g, ' ')
+}
+
+export interface TabletopNonCardAction {
+  label: string
+  seat: number
+  actingName: string
+  actingCardId: number | null
+  actingMinion: MinionView | null
+  targetShortLabel: string | null
+  isTargetingViewer: boolean
+  bleed: number | null
+  stealth: number
+  intercept: number | null
+  step: string
+}
+
+export function resolveTabletopAction(
+  view: TableView | null,
+  viewerSeat: number | null,
+): TabletopNonCardAction | null {
+  if (!view?.action) return null
+  if (resolveActionCardId(view) != null) return null
+  const a = view.action
+  const actor = findCardByCopy(view, a.acting)
+  const targetInfo = resolveActionTarget(view, viewerSeat)
+  return {
+    label: resolveActionLabel(view),
+    seat: a.seat,
+    actingName: actor?.name ?? `#${a.acting}`,
+    actingCardId: actor?.id ?? null,
+    actingMinion: actor?.minion ?? null,
+    targetShortLabel: targetInfo?.shortLabel ?? null,
+    isTargetingViewer: targetInfo?.alert ?? false,
+    bleed: a.bleed ?? null,
+    stealth: a.stealth,
+    intercept: a.blocker != null ? (a.intercept ?? 0) : null,
+    step: formatActionStep(a.step),
+  }
+}
+
 export function resolveActionLabel(view: TableView | null): string {
   if (!view?.action) return ''
   if (view.action.card?.id != null) return cardDisplayName(view.action.card.id)
@@ -2323,7 +2418,9 @@ export function dropCardOnSeat(
 
 export interface ResolvingCardSource {
   id: number
-  tag: 'RESOLVING' | 'VOTE' | 'ACTION' | 'PLAYING'
+  tag: 'RESOLVING' | 'VOTE' | 'ACTION' | 'AS PLAYED' | 'PLAYING'
+  seat?: number
+  disciplines?: DisciplineLevel[]
 }
 
 export function getResolvingCard(
@@ -2334,18 +2431,35 @@ export function getResolvingCard(
   const srcId = decision?.source?.id ?? null
   const refId = resolveReferendumCardId(view)
   const actId = resolveActionCardId(view)
+  const actionDiscs = resolveActionDisciplines(view)
+  if (srcId != null) {
+    return {
+      id: srcId,
+      tag: 'RESOLVING',
+      ...(srcId === actId && actionDiscs.length > 0
+        ? { disciplines: actionDiscs }
+        : {}),
+    }
+  }
+  if (refId != null) return { id: refId, tag: 'VOTE' }
+  if (actId != null) {
+    return {
+      id: actId,
+      tag: 'ACTION',
+      ...(actionDiscs.length > 0 ? { disciplines: actionDiscs } : {}),
+    }
+  }
+  const limbo = resolveLimboCard(view)
+  if (limbo != null) {
+    return {
+      id: limbo.id,
+      tag: decision?.window === 'card_as_played' ? 'AS PLAYED' : 'PLAYING',
+      seat: limbo.seat,
+    }
+  }
   const stagedId = inter.stagedHandId ?? null
-  const id = srcId ?? refId ?? actId ?? stagedId
-  if (id == null) return null
-  const tag =
-    srcId != null
-      ? 'RESOLVING'
-      : refId != null
-        ? 'VOTE'
-        : actId != null
-          ? 'ACTION'
-          : 'PLAYING'
-  return { id, tag }
+  if (stagedId != null) return { id: stagedId, tag: 'PLAYING' }
+  return null
 }
 
 const DIRECT_COMBAT_OPTION_KINDS = new Set<string>([
@@ -2479,6 +2593,7 @@ export interface ActionPlayedCard {
   seat: number
   canceled?: boolean
   sticky?: boolean
+  disciplines?: DisciplineLevel[]
 }
 
 let nextStickyKey = -1
@@ -2529,11 +2644,14 @@ export function updateActionCards(
       (ACTION_PLAY_WINDOWS.has(ev.window) || ev.window.startsWith('combat_'))
     ) {
       const sticky = ev.window === 'card_as_played'
+      const discs =
+        ev.choice.mode?.disciplines?.filter((d) => Boolean(d.discipline)) ?? []
       next.push({
         key: ev.decision,
         cardId: ev.choice.card.id,
         seat: ev.seat,
         ...(sticky ? { sticky: true } : {}),
+        ...(discs.length > 0 ? { disciplines: discs } : {}),
       })
       if (next.length > 4) next = next.slice(-4)
       continue
@@ -3276,6 +3394,12 @@ export function formatDecisionPrompt(
   }
   if (decision.source?.id != null) {
     return cardDisplayName(decision.source.id)
+  }
+  if (decision.window === 'card_as_played') {
+    const limbo = resolveLimboCard(view)
+    if (limbo) {
+      return `As played: ${cardDisplayName(limbo.id)}`
+    }
   }
   return null
 }

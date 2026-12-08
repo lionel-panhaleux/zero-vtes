@@ -4,16 +4,19 @@
   import {
     allocationMinNonzeroHint,
     canIncrementAllocation,
+    formatActionStep,
     formatAllocationSummary,
     formatCombatWindow,
     formatCompactOption,
     formatDecisionPrompt,
+    formatDisciplineName,
     formatReferendumTerms,
     getBoardCardChoices,
     getCombatDirectChoices,
     isAllocationValid,
     maxAllocationForRecipient,
     optionDisciplineIcons,
+    resolveActionDisciplines,
     resolveActionLabel,
     resolveActionTarget,
     resolveReferendumCardId,
@@ -32,21 +35,6 @@
   let decision = $derived(controller.decision)
   let inter = $derived(controller.interaction)
   let viewerSeat = $derived(controller.joined?.seat ?? view.viewer ?? null)
-
-  function formatActionStep(step: string): string {
-    const map: Record<string, string> = {
-      announced: 'As announced',
-      open: 'Block window',
-      attempt: 'Block attempt',
-      declined: 'Blocks declined',
-      would_succeed: 'Succeeding',
-      blocked: 'Blocked',
-      after_combat: 'After combat',
-      resolved: 'After resolution',
-      diablerie: 'Diablerie',
-    }
-    return map[step] ?? step.replace(/_/g, ' ')
-  }
 
   let hasBoardCardChoices = $derived(
     getBoardCardChoices(decision, view, inter).length > 0,
@@ -177,6 +165,7 @@
 <section class="stage-panel">
   {#if view.action}
     {@const actionLabel = resolveActionLabel(view)}
+    {@const actionDisciplines = resolveActionDisciplines(view)}
     <div class="stage-block">
       <div class="block-head">
         <span class="block-tag">ACTION</span>
@@ -187,6 +176,22 @@
       <div class="action-line">
         <span class="actor-name">{findMinionName(view.action.acting)}</span>
         <div class="action-badges">
+          {#each actionDisciplines as d}
+            <span
+              class="stat-badge stat-disc"
+              class:stat-disc-sup={d.superior}
+              title={`${formatDisciplineName(d.discipline)} (${d.superior ? 'Superior' : 'Inferior'})`}
+            >
+              <SvgIcon
+                kind="disc"
+                code={d.discipline}
+                superior={d.superior}
+                backed={true}
+                size="13px"
+              />
+              <span>{d.superior ? 'SUP' : 'INF'}</span>
+            </span>
+          {/each}
           {#if view.action.bleed != null}
             <span class="stat-badge stat-crimson">Bleed {view.action.bleed}</span>
           {/if}
@@ -589,6 +594,25 @@
     font-weight: 700;
     padding: 1px 6px;
     border-radius: 3px;
+  }
+
+  .stat-disc {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    padding: 1px 5px;
+    font-size: 9.5px;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    background: var(--bg-elevated);
+    border: 1px solid var(--border-strong);
+    color: var(--ink-secondary);
+  }
+
+  .stat-disc.stat-disc-sup {
+    background: rgba(248, 223, 166, 0.16);
+    border-color: rgba(248, 223, 166, 0.72);
+    color: var(--rim-staged);
   }
 
   .stat-target {

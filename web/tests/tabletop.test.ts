@@ -1,6 +1,8 @@
 import { render } from 'svelte/server'
 import { describe, expect, it } from 'vitest'
 import SeatArea from '../src/components/tabletop/SeatArea.svelte'
+import Tabletop from '../src/components/tabletop/Tabletop.svelte'
+import StagePanel from '../src/components/rail/StagePanel.svelte'
 import { detectDeckProvider } from '../src/lib/game/decks'
 import {
   buildFivePlayerChaosFixture,
@@ -15,6 +17,7 @@ import {
   computeInteraction,
   describeOption,
   dropCardOnCopy,
+  findLimboCards,
   formatAllocationSummary,
   formatCombatWindow,
   formatCompactOption,
@@ -33,9 +36,12 @@ import {
   maxAllocationForRecipient,
   modeSignature,
   optionDisciplineIcons,
+  resolveActionDisciplines,
   resolveActionLabel,
   resolveActionTarget,
+  resolveLimboCard,
   resolveReferendumCardId,
+  resolveTabletopAction,
   selectModePill,
   slotKey,
   updateActionCards,
@@ -2455,5 +2461,244 @@ describe('engine log formatting and deckbuilder link detection', () => {
     }).body
     expect(inactive).not.toContain('strip-active')
     expect(inactive).not.toContain('turn-pill')
+  })
+
+  it('surfaces limbo cards, non-card actions, and played discipline levels on tabletop and stage', () => {
+    const fx = buildFivePlayerChaosFixture()
+    const baseView = { ...fx.view, action: null, combat: null, referendum: null }
+    const actor = baseView.seats[0]!.ready[0]!
+
+    // 1. Limbo card during card_as_played surfaces on tabletop + prompt.
+    const limboView = {
+      ...baseView,
+      active: 0,
+      seats: baseView.seats.map((s) =>
+        s.seat === 0
+          ? { ...s, limbo: [{ id: CARD_IDS.dreams, copy: 9901 }] }
+          : s.seat === 1
+            ? { ...s, limbo: [{ id: CARD_IDS.deflection, copy: 9902 }] }
+            : { ...s, limbo: [] },
+      ),
+    }
+    const cancelDec = {
+      ...fx.decision!,
+      window: 'card_as_played' as const,
+      source: null,
+      options: [{ index: 0, kind: 'pass' as const, text: 'Pass' }],
+    }
+    const limboInter = computeInteraction(cancelDec, limboView, {})
+    expect(findLimboCards(limboView)).toEqual([
+      { id: CARD_IDS.dreams, copy: 9901, seat: 0 },
+      { id: CARD_IDS.deflection, copy: 9902, seat: 1 },
+    ])
+    expect(resolveLimboCard(limboView)).toEqual({
+      id: CARD_IDS.dreams,
+      copy: 9901,
+      seat: 0,
+    })
+    expect(getResolvingCard(cancelDec, limboView, limboInter)).toEqual({
+      id: CARD_IDS.dreams,
+      tag: 'AS PLAYED',
+      seat: 0,
+    })
+    expect(formatDecisionPrompt(cancelDec, limboView, limboInter, 2)).toContain('As played:')
+
+    const makeController = (view: typeof fx.view, decision: typeof fx.decision, actionCards: ReturnType<typeof updateActionCards> = []) =>
+      ({
+        view,
+        decision,
+        joined: { seat: 2 },
+        interaction: computeInteraction(decision, view, {}),
+        influenceSlot: null,
+        anchorRect: null,
+        hovered: null,
+        popover: null,
+        errorBanner: null,
+        over: null,
+        fixtureMode: true,
+        combatPressState: 'none',
+        actionCards,
+        serverCards: [],
+        clearStage() {},
+        closePopover() {},
+        submitOption() {},
+        onModePillClick() {},
+        queueTransfers() {},
+      }) as never
+
+    const limboHtml = render(Tabletop, {
+      props: {
+        view: limboView,
+        controller: makeController(limboView, cancelDec),
+        onReturnFrontDoor() {},
+      },
+    }).body
+    expect(limboHtml).toContain('resolving-card-stage')
+    expect(limboHtml).toContain('>AS PLAYED<')
+    expect(limboHtml).toContain('action-played-tray')
+
+    // 2. Non-card action (Hunt) surfaces a tabletop action plaque.
+    const huntView = {
+      ...baseView,
+      active: 0,
+      action: {
+        seat: 0,
+        acting: actor.card.copy!,
+        kind: 'hunt' as const,
+        step: 'open' as const,
+        stealth: 1,
+      },
+    }
+    expect(getResolvingCard(null, huntView, computeInteraction(null, huntView, {}))).toBeNull()
+    expect(resolveTabletopAction(huntView, 2)).toMatchObject({
+      label: 'Hunt',
+      seat: 0,
+      actingName: actor.name,
+      stealth: 1,
+      step: 'Block window',
+    })
+    const huntHtml = render(Tabletop, {
+      props: {
+        view: huntView,
+        controller: makeController(huntView, null),
+        onReturnFrontDoor() {},
+      },
+    }).body
+    expect(huntHtml).toContain('noncard-action-shell')
+    expect(huntHtml).toContain('>Hunt<')
+    expect(huntHtml).toContain(actor.name)
+    expect(huntHtml).toContain('Stealth 1')
+
+    // Limbo card from another seat during a non-card bleed targeting viewer
+    // uses the limbo card's own seat badge, not the action's target alert.
+    const bleedWithOppLimbo = {
+      ...baseView,
+      active: 0,
+      action: {
+        seat: 0,
+        acting: actor.card.copy!,
+        kind: 'bleed' as const,
+        step: 'open' as const,
+        bleed: 1,
+        bleed_target: 2,
+        stealth: 0,
+      },
+      seats: baseView.seats.map((s) =>
+        s.seat === 1
+          ? { ...s, limbo: [{ id: CARD_IDS.deflection, copy: 9903 }] }
+          : { ...s, limbo: [] },
+      ),
+    }
+    const bleedLimboHtml = render(Tabletop, {
+      props: {
+        view: bleedWithOppLimbo,
+        controller: makeController(bleedWithOppLimbo, cancelDec),
+        onReturnFrontDoor() {},
+      },
+    }).body
+    expect(bleedLimboHtml).toContain('>AS PLAYED<')
+    expect(bleedLimboHtml).toContain('>B<')
+    expect(bleedLimboHtml).not.toContain('seat-alert')
+    expect(bleedLimboHtml).not.toContain('A → YOU')
+
+    // 3. Action discipline level shows on card, stage panel, and tray.
+    const supActionView = {
+      ...baseView,
+      active: 0,
+      action: {
+        seat: 0,
+        acting: actor.card.copy!,
+        kind: 'bleed' as const,
+        step: 'open' as const,
+        card: { id: CARD_IDS.govern, copy: 9910 },
+        mode: {
+          index: 1,
+          line: 1,
+          disciplines: [{ discipline: 'dom', superior: true }],
+        },
+        bleed: 3,
+        bleed_target: 2,
+        stealth: 0,
+      },
+    }
+    expect(resolveActionDisciplines(supActionView)).toEqual([
+      { discipline: 'dom', superior: true },
+    ])
+    expect(
+      getResolvingCard(null, supActionView, computeInteraction(null, supActionView, {})),
+    ).toEqual({
+      id: CARD_IDS.govern,
+      tag: 'ACTION',
+      disciplines: [{ discipline: 'dom', superior: true }],
+    })
+    const playedWithDisc = updateActionCards(
+      [],
+      [
+        {
+          kind: 'decided',
+          decision: 42,
+          window: 'action_block',
+          seat: 0,
+          choice: {
+            index: 1,
+            kind: 'play',
+            card: { id: CARD_IDS.deflection },
+            mode: {
+              index: 0,
+              line: 0,
+              disciplines: [{ discipline: 'dom', superior: false }],
+            },
+          },
+        },
+      ],
+      supActionView,
+      2,
+    )
+    expect(playedWithDisc[0]!.disciplines).toEqual([
+      { discipline: 'dom', superior: false },
+    ])
+
+    const supTableHtml = render(Tabletop, {
+      props: {
+        view: supActionView,
+        controller: makeController(supActionView, null, playedWithDisc),
+        onReturnFrontDoor() {},
+      },
+    }).body
+    expect(supTableHtml).toContain('resolving-disc-badge')
+    expect(supTableHtml).toContain('disc-sup')
+    expect(supTableHtml).toContain('>SUP<')
+    expect(supTableHtml).toContain('played-mini-discs')
+
+    const supStageHtml = render(StagePanel, {
+      props: {
+        view: supActionView,
+        controller: makeController(supActionView, null),
+      },
+    }).body
+    expect(supStageHtml).toContain('stat-disc')
+    expect(supStageHtml).toContain('stat-disc-sup')
+    expect(supStageHtml).toContain('>SUP<')
+
+    const infActionView = {
+      ...supActionView,
+      action: {
+        ...supActionView.action,
+        mode: {
+          index: 0,
+          line: 0,
+          disciplines: [{ discipline: 'dom', superior: false }],
+        },
+      },
+    }
+    const infStageHtml = render(StagePanel, {
+      props: {
+        view: infActionView,
+        controller: makeController(infActionView, null),
+      },
+    }).body
+    expect(infStageHtml).toContain('stat-disc')
+    expect(infStageHtml).not.toContain('stat-disc-sup')
+    expect(infStageHtml).toContain('>INF<')
   })
 })
