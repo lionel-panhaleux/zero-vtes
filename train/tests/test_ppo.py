@@ -1278,3 +1278,29 @@ def test_turn_clocked_gae_and_bc_guardrails(tmp_path):
     # deck_a capped to 1 * 2.0 across 3 rows; deck_b has 1 * 1.0.
     assert abs(p[:3].sum() - 2.0 / 3.0) < 1e-6
     assert abs(p[3] - 1.0 / 3.0) < 1e-6
+
+
+def test_league_trim_and_ensure_reloads_evicted_snapshot(tmp_path):
+    """`League.trim` retains enough snapshots for a `budget`-length game and
+    `League.ensure` reloads an evicted snapshot from disk on cache miss."""
+    from train.league import League
+    from train.model import Policy
+
+    schema = json.loads(zvtes_py.schema())
+    model = Policy(schema, d=16, layers=1, obs=3)
+    cfg = Config(
+        bots="aggro",
+        opponents_kept=1,
+        budget=128,
+        steps=64,
+        snapshot_every=1,
+        exploiter_decks="",
+    )
+    lg = League(cfg, np.random.default_rng(0), tmp_path)
+    # budget=128, steps=64, snapshot_every=1 -> game_snaps=2 -> keep=5.
+    for k in range(1, 8):
+        lg.add(k, model)
+    assert sorted(lg.snapshots) == [3, 4, 5, 6, 7]
+    assert 1 not in lg.snapshots
+    lg.ensure(1, model)
+    assert 1 in lg.snapshots

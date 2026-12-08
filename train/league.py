@@ -155,10 +155,26 @@ class League:
     def exploiter_snapshots(self):
         return sorted(k for k in self.snapshots if k > EXPLOITER)
 
+    def ensure(self, key, model):
+        """Reload a trimmed snapshot from disk if an in-flight game still
+        references it."""
+        if key in self.snapshots or key in self.frozen:
+            return
+        snap_path = self.dir / f"{key}.safetensors"
+        if not snap_path.exists():
+            return
+        net = model.clone()
+        load_state_dict(net, load_checkpoint(snap_path)["model"])
+        self.snapshots[key] = net.eval()
+
     def trim(self):
-        # Kept in memory three times longer than they are drawn: a game
-        # started against a snapshot outlives its turn as a candidate.
-        keep = 3 * self.cfg.opponents_kept
+        # Keep snapshots in memory long enough to outlive any `budget`-length
+        # game started while the snapshot was an active candidate.
+        budget = getattr(self.cfg, "budget", 0)
+        steps = max(1, getattr(self.cfg, "steps", 64))
+        every = max(1, getattr(self.cfg, "snapshot_every", 10))
+        game_snaps = (budget // steps + every - 1) // every if budget else 0
+        keep = max(3 * self.cfg.opponents_kept, self.cfg.opponents_kept + game_snaps + 2)
         for k in self.learner_snapshots()[:-keep] + self.exploiter_snapshots()[:-keep]:
             del self.snapshots[k]
 

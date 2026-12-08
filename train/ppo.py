@@ -1379,8 +1379,15 @@ class Trainer:
                         hk = (int(obs["decision_key"][i, 0]), int(obs["seat"][i]))
                         h_before[i] = self.h_state.get(hk, np.zeros(lr.model.d, np.float32)).copy()
             ref_logps = self._precompute_ref_logp(obs)
+            nets = self.nets()
+            if self.league is not None:
+                missing = [int(a) for a in np.unique(obs["agent"]) if int(a) not in nets]
+                if missing:
+                    for a in missing:
+                        self.league.ensure(a, self.model)
+                    nets = self.nets()
             actions, logp, values = act(
-                self.nets(), obs, self.rng, self.temperatures(False), self.h_state, dtype=self.compute_dtype
+                nets, obs, self.rng, self.temperatures(False), self.h_state, dtype=self.compute_dtype
             )
             if self.critic is not None:
                 values = self.critic_values(obs, values)

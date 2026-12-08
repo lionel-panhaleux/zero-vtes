@@ -58,6 +58,10 @@ D22_ITERS="${D22_ITERS:-120}"
 D22_LR="${D22_LR:-0.0003}"
 D22_LR_FINAL="${D22_LR_FINAL:-0.3}"
 P22_ITERS="${P22_ITERS:-1120}"
+P22_LR="${P22_LR:-0.0001}"
+P22_LR_FINAL="${P22_LR_FINAL:-0.3}"
+P22_BC_COEF="${P22_BC_COEF:-0.015}"
+P22_BC_COEF_FINAL="${P22_BC_COEF_FINAL:-0.1333}"
 
 if [ "$(uname -s)" = "Darwin" ]; then
   GAMES="${GAMES:-1024}"
@@ -216,8 +220,8 @@ if [ "$D22_ONLY" -eq 0 ]; then
   run_cmd "${PY_CMD[@]}" -m train.ppo \
     --out runs/p22 \
     --resume "$P22_RESUME" \
-    --lr 0.0001 \
-    --lr-final 0.3 \
+    --lr "$P22_LR" \
+    --lr-final "$P22_LR_FINAL" \
     --lam-intra 0.995 \
     --lam-turn 0.94 \
     --entropy-coef 0.02 \
@@ -228,8 +232,8 @@ if [ "$D22_ONLY" -eq 0 ]; then
     --hybrid-snapshots true \
     --snapshot-every 25 \
     --habit-seats 0.15 \
-    --bc-coef 0.015 \
-    --bc-coef-final 0.1333 \
+    --bc-coef "$P22_BC_COEF" \
+    --bc-coef-final "$P22_BC_COEF_FINAL" \
     --iterations "$P22_ITERS" \
     --eval-every 25 \
     "${COMMON_ARGS[@]}"
