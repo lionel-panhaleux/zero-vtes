@@ -189,7 +189,10 @@ Predator on RIGHT**.
   "you"). Self carries the cold silver `.is-self` badge highlight wherever
   seated, and the active-turn seat displays a high-contrast `TURN` pill, a
   steel-blue ring on its seat letter, and a subtle active out-strip accent bar
-  distinguishable on both opponents and `.is-self`.
+  distinguishable on both opponents and `.is-self`. Seat strips omit
+  `PREY`/`PRED` pills (seating order already conveys predator/prey) and pin
+  the seat letter and `.pool-pill` inside a non-shrinking `.strip-core` so
+  pool totals stay visible even on narrow 3-seat top strips.
 - **Physical Edge token**: rendered as a distinct medallion (`Edge`) in the
   holder's outer info / uncontrolled strip — never a bare `"E"` badge that
   collides with Seat `E`.
@@ -210,7 +213,12 @@ Predator on RIGHT**.
 - **Contextual Stage block**: active Action (Stealth vs. Intercept), Combat
   Duel, Referendum Polling (`Vote All`), Point Allocation (`Command::Allocate`),
   and `name_card` autocomplete live predictably below the Loupe. One-click
-  Library and Ash Heap search overlays the center cloth.
+  Library and Ash Heap search overlays the center cloth: deduplicated
+  `find_card` options carry `OptionView.count` (`>= 2`), so `SearchOverlay`
+  expands duplicate copies into individual cards and hides its filter input
+  when fewer than 6 cards are revealed (e.g. top-3 `Reorder`), and keeps
+  deduplicated cards with a `×N` copy-count badge and filter input when 6 or
+  more cards are revealed.
 - **Real shingled minion attachments and smart title-strip z-order**:
   cards attached to a ready minion render as real shingled `Card` layers behind
   the minion (up to 3 visible cards plus a `+N` overflow badge opening the
@@ -249,9 +257,11 @@ Predator on RIGHT**.
   Connections* whose `press` effect carries a `detail` so `use_press` still
   labels `Press to Continue`), and direct combat action buttons (`Hand Strike`,
   `Maneuver`, `Press to Continue` / `Press to End`, `Prevent`, `Combat Ends`,
-  and untargeted combatant `use_ability` embedded strikes and damage prevention
-  such as *War Ghoul* / *Vozhd of Gravesend* with card-name labels and Loupe
-  hover).
+  `Gain +N strength (<Card>)` for `gain_strength` options such as *Show of
+  Force* — also surfaced on the resolving action card with an explicit
+  `Before range` hint and Loupe hover — and untargeted combatant `use_ability`
+  embedded strikes and damage prevention such as *War Ghoul* / *Vozhd of
+  Gravesend* with card-name labels and Loupe hover).
   Referendum panels and floating `VOTE` cards show the political card name
   (`ReferendumView.card`, including ability-driven referendums while excluding
   blood hunts), caller, and polarity-accurate `terms` derived directly from

@@ -1,6 +1,6 @@
-/* zvtes protocol 3.8.0 (docs/protocol.md): generated from
+/* zvtes protocol 3.9.0 (docs/protocol.md): generated from
  * crates/api/schema.json by scripts/gen_ts.py, do not edit. */
-export const PROTOCOL_VERSION = '3.8.0'
+export const PROTOCOL_VERSION = '3.9.0'
 
 /**
  * Take the seat (the first frame on a connection: the seat's token,
@@ -1875,6 +1875,11 @@ export type OptionView = {
     blood?: number | null
     /** The card played, used, taken, discarded or named. */
     card?: CardRef | null
+    /**
+     * Copies of this card in the searched pool represented by a deduplicated
+     * `find_card` option when > 1 (offered `Decision.options` only).
+     */
+    count?: number | null
     /**
      * What taking it does when its key does not say: a cost, what a
      * chosen Methuselah or minion gets, an ability's effects, what a

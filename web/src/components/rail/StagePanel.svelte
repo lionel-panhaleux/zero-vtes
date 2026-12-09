@@ -164,6 +164,7 @@
     if (
       !inter.hasStage &&
       stageChoices.length === 0 &&
+      combatDirectChoices.length === 0 &&
       getBoardCardChoices(decision, view, inter).length > 0
     ) {
       return null
@@ -313,7 +314,8 @@
             {@const compact = formatCompactOption(opt, view, {
               decision,
               combatPressState: controller.combatPressState,
-              includeCardName: opt.kind === 'use_ability',
+              includeCardName:
+                opt.kind === 'use_ability' || opt.kind === 'gain_strength',
               preferApart: opt.kind === 'use_ability',
             })}
             {@const hoverCardId =

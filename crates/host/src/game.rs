@@ -1741,6 +1741,7 @@ impl Game {
                     {
                         v.low_impact = true;
                     }
+                    v.count = describe::option_count(e, req, &req.options[i]);
                     v
                 })
                 .collect(),
@@ -2346,6 +2347,7 @@ fn option_view(
         apart: describe::ability_apart(e, c),
         user: describe::ability_user(e, req, c, names),
         low_impact: false,
+        count: None,
         text: None,
     }
 }
@@ -3971,5 +3973,240 @@ mod tests {
         assert!(!pass_opt.low_impact);
         let pass_json = serde_json::to_value(pass_opt).unwrap();
         assert!(pass_json.get("low_impact").is_none());
+    }
+
+    #[test]
+    fn gain_strength_attaches_source_card_and_strength_bonus() {
+        use zvtes::decision::{Choice, WindowLabel};
+        use zvtes::game::Engine;
+        use zvtes::ids::SeatId;
+        use zvtes::state::{find_card, find_library};
+        use zvtes_api::option::{EffectKind, On};
+        use zvtes_api::spec::{DeckList, GameSpec, Player, PromptMode, SeatSpec, Settings};
+
+        let decks = crate::deck::catalog();
+        let spec = GameSpec {
+            seed: None,
+            client: None,
+            time_limit: None,
+            spectator_delay: None,
+            seats: vec![
+                SeatSpec {
+                    name: "H0".into(),
+                    deck: DeckList::from(decks[0].1.clone()),
+                    player: Player::Human {
+                        settings: Settings {
+                            prompt_mode: PromptMode::All,
+                            ..Settings::default()
+                        },
+                    },
+                },
+                SeatSpec {
+                    name: "H1".into(),
+                    deck: DeckList::from(decks[1].1.clone()),
+                    player: Player::Human {
+                        settings: Settings {
+                            prompt_mode: PromptMode::All,
+                            ..Settings::default()
+                        },
+                    },
+                },
+                SeatSpec {
+                    name: "Bot".into(),
+                    deck: DeckList::from(decks[2].1.clone()),
+                    player: Player::Bot {
+                        profile: "wall".into(),
+                    },
+                },
+            ],
+        };
+        let mut g =
+            Game::new("gain-strength".into(), spec, &NoBots, Box::new(SystemClock)).unwrap();
+        let mut e = Engine::bare(3);
+        let actor = e.add_minion(SeatId(0), find_card("Anita Wainwright"), 4, false);
+        e.state.minions[actor.index()]
+            .gained_levels
+            .extend(["pot", "pre"]);
+        let blocker = e.add_minion(SeatId(1), find_card("Anita Wainwright"), 4, false);
+        e.add_minion(SeatId(2), find_card("Anita Wainwright"), 4, false);
+        let show = find_library("Show of Force");
+        e.state.seats[0].hand.push(show);
+        for (i, m) in e.state.minions.iter_mut().enumerate() {
+            m.copy = zvtes::copies::Untracked(zvtes::copies::CopyId(i as u16 + 1));
+        }
+
+        let block = Choice::DeclareBlock { minion: blocker };
+        *g.session.engine_mut() = e;
+        loop {
+            let _ = g.session.advance();
+            let req = g.session.request().expect("pending decision").clone();
+            if req.seat == SeatId(0) && req.window == WindowLabel::CombatBeforeRange {
+                break;
+            }
+            let pick = req
+                .options
+                .iter()
+                .position(|o| matches!(o, Choice::Play { actor: Some(a), .. } if *a == actor))
+                .or_else(|| req.options.iter().position(|o| *o == block))
+                .or_else(|| req.options.iter().position(|o| *o == Choice::Pass))
+                .unwrap_or(0);
+            let taken = g.session.human();
+            g.session.take(pick, taken);
+        }
+
+        let dec = g.build_decision(0, false);
+        let show_krcg = zvtes::library::LIBRARY[show as usize].id;
+        let gs = dec
+            .options
+            .iter()
+            .find(|o| o.key.kind == OptionKind::GainStrength)
+            .expect("GainStrength option offered");
+        assert!(gs.key.actor.is_some());
+        assert_eq!(gs.key.card.and_then(|c| c.id), Some(show_krcg));
+        let eff = gs
+            .effects
+            .iter()
+            .find(|ef| ef.kind == EffectKind::Strength)
+            .expect("strength effect attached");
+        assert_eq!(eff.n, Some(1));
+        assert_eq!(eff.on, Some(On::Actor));
+        assert_eq!(eff.copy, gs.key.actor);
+    }
+
+    #[test]
+    fn find_card_options_report_copy_count_on_duplicates_and_omit_singletons() {
+        use zvtes::decision::Choice;
+        use zvtes::draws::Interrupt;
+        use zvtes::game::Engine;
+        use zvtes::ids::SeatId;
+        use zvtes::state::{find_card, find_library, CardInPlay};
+        use zvtes_api::spec::{DeckList, GameSpec, Player, PromptMode, SeatSpec, Settings};
+
+        let decks = crate::deck::catalog();
+        let spec = GameSpec {
+            seed: None,
+            client: None,
+            time_limit: None,
+            spectator_delay: None,
+            seats: vec![
+                SeatSpec {
+                    name: "H0".into(),
+                    deck: DeckList::from(decks[0].1.clone()),
+                    player: Player::Human {
+                        settings: Settings {
+                            prompt_mode: PromptMode::All,
+                            ..Settings::default()
+                        },
+                    },
+                },
+                SeatSpec {
+                    name: "H1".into(),
+                    deck: DeckList::from(decks[1].1.clone()),
+                    player: Player::Human {
+                        settings: Settings {
+                            prompt_mode: PromptMode::All,
+                            ..Settings::default()
+                        },
+                    },
+                },
+                SeatSpec {
+                    name: "H2".into(),
+                    deck: DeckList::from(decks[2].1.clone()),
+                    player: Player::Human {
+                        settings: Settings {
+                            prompt_mode: PromptMode::All,
+                            ..Settings::default()
+                        },
+                    },
+                },
+            ],
+        };
+        let mut g = Game::new("find-count".into(), spec, &NoBots, Box::new(SystemClock)).unwrap();
+        let mut e = Engine::bare(3);
+        e.add_minion(SeatId(0), find_card("Anita Wainwright"), 4, false);
+        e.add_minion(SeatId(1), find_card("Anita Wainwright"), 4, false);
+        e.add_minion(SeatId(2), find_card("Anita Wainwright"), 4, false);
+        let cathedral = find_library("St. Patrick's Cathedral, New York");
+        let deflection = find_library("Deflection");
+        let wake = find_library("Wake with Evening's Freshness");
+        let mut card = CardInPlay::new(cathedral, SeatId(0), None, 0);
+        card.copy = zvtes::copies::Untracked(zvtes::copies::CopyId(100));
+        e.state.cards.push(card);
+        // Full hand so draw-up does not take from the library before Unlock.
+        for _ in 0..7 {
+            e.state.seats[0].hand.push(wake);
+        }
+        // Library top is last: buried Deflection below top-3 is not counted.
+        e.state.seats[0]
+            .library
+            .extend([deflection, wake, deflection, deflection]);
+        e.state.seats[1].library.push(wake);
+        e.state.seats[2].library.push(wake);
+        for (i, m) in e.state.minions.iter_mut().enumerate() {
+            m.copy = zvtes::copies::Untracked(zvtes::copies::CopyId(i as u16 + 1));
+        }
+
+        *g.session.engine_mut() = e;
+        loop {
+            let _ = g.session.advance();
+            let req = g.session.request().expect("pending decision").clone();
+            if matches!(
+                g.session.engine().interrupt(),
+                Some(Interrupt::Reorder { placed: 0, .. })
+            ) {
+                break;
+            }
+            let pick = req
+                .options
+                .iter()
+                .position(|o| matches!(o, Choice::UseAbility { .. }))
+                .or_else(|| req.options.iter().position(|o| *o == Choice::Pass))
+                .unwrap_or(0);
+            let taken = g.session.human();
+            g.session.take(pick, taken);
+        }
+
+        let deflection_krcg = zvtes::library::LIBRARY[deflection as usize].id;
+        let wake_krcg = zvtes::library::LIBRARY[wake as usize].id;
+
+        let dec = g.build_decision(0, false);
+        let def_opt = dec
+            .options
+            .iter()
+            .find(|o| {
+                o.key.kind == OptionKind::FindCard
+                    && o.key.card.and_then(|c| c.id) == Some(deflection_krcg)
+            })
+            .expect("Deflection FindCard option present");
+        assert_eq!(def_opt.count, Some(2));
+        let def_json = serde_json::to_value(def_opt).unwrap();
+        assert_eq!(def_json.get("count"), Some(&serde_json::json!(2)));
+
+        let wake_opt = dec
+            .options
+            .iter()
+            .find(|o| {
+                o.key.kind == OptionKind::FindCard
+                    && o.key.card.and_then(|c| c.id) == Some(wake_krcg)
+            })
+            .expect("Wake FindCard option present");
+        assert_eq!(wake_opt.count, None);
+        let wake_json = serde_json::to_value(wake_opt).unwrap();
+        assert!(wake_json.get("count").is_none());
+
+        // Picking one Deflection leaves 1 Deflection + 1 Wake unplaced.
+        let taken = g.session.human();
+        g.session.take(def_opt.index as usize, taken);
+        let _ = g.session.advance();
+        let next_dec = g.build_decision(0, false);
+        let remaining_def = next_dec
+            .options
+            .iter()
+            .find(|o| {
+                o.key.kind == OptionKind::FindCard
+                    && o.key.card.and_then(|c| c.id) == Some(deflection_krcg)
+            })
+            .expect("remaining Deflection option present");
+        assert_eq!(remaining_def.count, None);
     }
 }

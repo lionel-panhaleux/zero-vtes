@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { formatDecisionPrompt } from '../../lib/game/interaction'
+  import { buildSearchDisplay, formatDecisionPrompt } from '../../lib/game/interaction'
   import type { GameController } from '../../lib/game/session.svelte'
   import Card from '../cards/Card.svelte'
 
@@ -11,11 +11,7 @@
 
   let query = $state('')
   let candidates = $derived(controller.interaction.searchCandidates)
-  let filtered = $derived.by(() => {
-    const q = query.trim().toLowerCase()
-    if (!q) return candidates
-    return candidates.filter((c) => c.label.toLowerCase().includes(q))
-  })
+  let display = $derived(buildSearchDisplay(candidates, query))
   let passOpt = $derived(controller.interaction.passOption)
   let viewerSeat = $derived(controller.joined?.seat ?? controller.view?.viewer ?? null)
   let searchTitle = $derived(
@@ -32,15 +28,17 @@
   <header class="search-header">
     <div class="search-title">
       {searchTitle}
-      <span class="search-count">({filtered.length})</span>
+      <span class="search-count">({display.matchingCards})</span>
     </div>
     <div class="search-actions">
-      <input
-        type="text"
-        class="search-filter"
-        placeholder="Filter cards…"
-        bind:value={query}
-      />
+      {#if display.showFilter}
+        <input
+          type="text"
+          class="search-filter"
+          placeholder="Filter cards…"
+          bind:value={query}
+        />
+      {/if}
       {#if passOpt}
         <button type="button" class="primary" onclick={() => controller.submitOption(passOpt)}>
           Done / Pass
@@ -50,21 +48,28 @@
   </header>
 
   <div class="search-grid">
-    {#each filtered as item (item.option.index)}
+    {#each display.items as item (item.key)}
       <div class="search-card-wrap">
         {#if item.cardId != null}
-          <Card
-            cardId={item.cardId}
-            width={106}
-            rim="candidate"
-            onclick={() => controller.submitOption(item.option)}
-            onmouseenter={() => {
-              controller.hovered = { cardId: item.cardId }
-            }}
-            onmouseleave={() => {
-              controller.hovered = null
-            }}
-          />
+          <div class="search-card-box">
+            <Card
+              cardId={item.cardId}
+              width={106}
+              rim="candidate"
+              onclick={() => controller.submitOption(item.option)}
+              onmouseenter={() => {
+                controller.hovered = { cardId: item.cardId }
+              }}
+              onmouseleave={() => {
+                controller.hovered = null
+              }}
+            />
+            {#if item.badgeCount != null}
+              <span class="search-copy-badge" title={`${item.badgeCount} copies`}>
+                ×{item.badgeCount}
+              </span>
+            {/if}
+          </div>
         {:else}
           <button
             type="button"
@@ -146,6 +151,32 @@
     flex-direction: column;
     align-items: center;
     gap: 4px;
+  }
+
+  .search-card-box {
+    position: relative;
+    display: inline-flex;
+  }
+
+  .search-copy-badge {
+    position: absolute;
+    top: -6px;
+    right: -6px;
+    min-width: 22px;
+    height: 20px;
+    padding: 0 5px;
+    border-radius: 999px;
+    background: var(--accent-bg);
+    border: 1px solid var(--accent-border);
+    color: #ffffff;
+    font-family: var(--font-number);
+    font-weight: 800;
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+    line-height: 18px;
+    text-align: center;
+    pointer-events: none;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.72);
   }
 
   .search-zone-tag {

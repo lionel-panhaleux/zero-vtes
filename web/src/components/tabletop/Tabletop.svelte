@@ -18,7 +18,7 @@
     type ActionPlayedCard,
   } from '../../lib/game/interaction'
   import { computeBoardLayout } from '../../lib/game/layout'
-  import { computeTableSeating, seatLetter, seatRelation } from '../../lib/game/seating'
+  import { computeTableSeating, seatLetter } from '../../lib/game/seating'
   import type { GameController } from '../../lib/game/session.svelte'
   import Card from '../cards/Card.svelte'
   import SvgIcon from '../cards/SvgIcon.svelte'
@@ -292,7 +292,6 @@
         lane="top"
         isSelf={seat.seat === seating.selfSeat}
         isActive={view.active === seat.seat}
-        relation={seatRelation(view, seat.seat, seating.selfSeat)}
         compactStrip={seating.topSeats.length >= 3}
         cardWidth={layout.cardWidth}
         seatLayout={sLayout}
@@ -616,7 +615,6 @@
         lane="bottom"
         isSelf={seat.seat === seating.selfSeat}
         isActive={view.active === seat.seat}
-        relation={seatRelation(view, seat.seat, seating.selfSeat)}
         cardWidth={layout.cardWidth}
         seatLayout={sLayout}
         {controller}

@@ -1,6 +1,7 @@
 import type { Decision } from '@krcg/zvtes-client'
 import { render } from 'svelte/server'
 import { describe, expect, it } from 'vitest'
+import SearchOverlay from '../src/components/tabletop/SearchOverlay.svelte'
 import SeatArea from '../src/components/tabletop/SeatArea.svelte'
 import Tabletop from '../src/components/tabletop/Tabletop.svelte'
 import StagePanel from '../src/components/rail/StagePanel.svelte'
@@ -12,6 +13,7 @@ import {
 } from '../src/lib/fixtures/stress'
 import {
   allocationMinNonzeroHint,
+  buildSearchDisplay,
   canIncrementAllocation,
   clickBoardCopy,
   clickHandCard,
@@ -3572,5 +3574,254 @@ describe('engine log formatting and deckbuilder link detection', () => {
     )
     expect(selfTurnBeat.relevant).toBe(true)
     expect(selfTurnBeat.delayMs).toBe(RELEVANT_HOLD_MS)
+  })
+})
+
+describe('playtest UX fixes (GainStrength, SeatArea strip, SearchOverlay copy counts)', () => {
+  it('surfaces GainStrength with source card, bonus, and explicit hint on action card and StagePanel', () => {
+    const fx = buildFivePlayerChaosFixture()
+    const actingCopy = fx.view.seats[2]!.ready[0]!.card.copy!
+    const blockerCopy = fx.view.seats[3]!.ready[0]!.card.copy!
+    const showOfForceId = 101750 // Show of Force
+    const combatView = {
+      ...fx.view,
+      active: 2,
+      action: {
+        seat: 2,
+        acting: actingCopy,
+        kind: 'card' as const,
+        step: 'blocked' as const,
+        card: { id: showOfForceId },
+        mode: { index: 0, line: 0, disciplines: [] },
+        x: null,
+        source: null,
+        target: null,
+        bleed_target: 3,
+        bleed: 2,
+        stealth: 0,
+        blocker: blockerCopy,
+        intercept: 0,
+        joint_blocker: null,
+        declined: [] as number[],
+        declining: false,
+      },
+      combat: {
+        minions: [actingCopy, blockerCopy] as [number, number],
+        round: 1,
+        range: null,
+        sides: [
+          { minion: actingCopy, strike: null, maneuvers: 0, presses: 0, second: null, second_strike: null },
+          { minion: blockerCopy, strike: null, maneuvers: 0, presses: 0, second: null, second_strike: null },
+        ],
+      },
+      referendum: null,
+    }
+    const dec: Decision = {
+      ...fx.decision!,
+      seat: 2,
+      window: 'combat_before_range',
+      source: null,
+      purpose: null,
+      options: [
+        { index: 0, kind: 'pass' },
+        {
+          index: 1,
+          kind: 'gain_strength',
+          actor: actingCopy,
+          card: { id: showOfForceId },
+          effects: [{ kind: 'strength', n: 1, on: 'actor', copy: actingCopy }],
+        },
+      ],
+      view: combatView,
+    }
+    const inter = computeInteraction(dec, combatView, {})
+    const combatChoices = getCombatDirectChoices(dec, combatView, inter)
+    expect(combatChoices.map((o) => o.kind)).toEqual(['gain_strength'])
+
+    const boardChoices = getBoardCardChoices(dec, combatView, inter)
+    expect(boardChoices.map((o) => o.kind)).toEqual(['gain_strength'])
+
+    expect(formatCompactOption(dec.options[1]!, combatView).label).toBe('Gain +1 strength')
+    expect(
+      formatCompactOption(dec.options[1]!, combatView, { includeCardName: true }).label,
+    ).toBe(`Gain +1 strength (${cardDisplayName(showOfForceId)})`)
+
+    const hint = formatDecisionPrompt(dec, combatView, inter, 2)
+    expect(hint).toBe(
+      `Before range — ${cardDisplayName(showOfForceId)}: gain +1 strength or pass`,
+    )
+
+    const stubController = {
+      view: combatView,
+      decision: dec,
+      interaction: inter,
+      joined: { seat: 2 },
+      influenceSlot: null,
+      combatPressState: 'none',
+      hovered: null,
+      submitOption: () => {},
+      submitAllocation: () => {},
+      submitVoteAll: () => {},
+      submitNameCard: () => {},
+      cancelStage: () => {},
+    } as never
+    const stageHtml = render(StagePanel, {
+      props: { view: combatView, controller: stubController },
+    }).body
+    expect(stageHtml).toContain(`Gain +1 strength (${cardDisplayName(showOfForceId)})`)
+    expect(stageHtml).toContain(
+      `Before range — ${cardDisplayName(showOfForceId)}: gain +1 strength or pass`,
+    )
+  })
+
+  it('omits PREY/PRED pills in SeatArea and places pool-pill in non-shrinking strip-core', () => {
+    const fx = buildFivePlayerChaosFixture()
+    const seat0 = fx.view.seats[0]!
+    const seatLayout = {
+      seat: seat0.seat,
+      flexWeight: 1,
+      minWidth: 140,
+      shinglePermanents: false,
+      permanentStacks: [],
+      minionRows: 1 as const,
+    }
+    const stubController = {
+      view: fx.view,
+      decision: null,
+      interaction: computeInteraction(null, fx.view, {}),
+      hovered: null,
+      openPopover: null,
+      onSeatClick: () => {},
+      submitOption: () => {},
+      onBoardCopyClick: () => {},
+      onUncontrolledClick: () => {},
+      onCardDrop: () => {},
+    } as never
+    const html = render(SeatArea, {
+      props: {
+        seat: seat0,
+        lane: 'top',
+        isSelf: false,
+        isActive: false,
+        compactStrip: true,
+        cardWidth: 74,
+        seatLayout,
+        controller: stubController,
+      },
+    }).body
+    expect(html).not.toContain('relation-pill')
+    expect(html).not.toContain('>PREY<')
+    expect(html).not.toContain('>PRED<')
+    expect(html).toContain('strip-core')
+    const coreIdx = html.indexOf('strip-core')
+    const poolIdx = html.indexOf('pool-pill')
+    const identityIdx = html.indexOf('strip-identity')
+    expect(coreIdx).toBeGreaterThan(-1)
+    expect(poolIdx).toBeGreaterThan(coreIdx)
+    expect(identityIdx).toBeGreaterThan(poolIdx)
+  })
+
+  it('expands duplicate find_card copies when < 6 cards are revealed, hides filter, and badges >= 6', () => {
+    const fx = buildFivePlayerChaosFixture()
+    const reorderDec: Decision = {
+      ...fx.decision!,
+      seat: 2,
+      window: 'resolution_choice',
+      purpose: 'reorder',
+      about: { n: 1, m: 3 },
+      options: [
+        {
+          index: 0,
+          kind: 'find_card',
+          card: { id: CARD_IDS.deflection },
+          zone: { seat: 2, zone: 'library' },
+          count: 2,
+        },
+        {
+          index: 1,
+          kind: 'find_card',
+          card: { id: CARD_IDS.govern },
+          zone: { seat: 2, zone: 'library' },
+        },
+      ],
+    }
+    const smallInter = computeInteraction(reorderDec, fx.view, {})
+    expect(smallInter.step).toBe('search')
+    const smallDisplay = buildSearchDisplay(smallInter.searchCandidates)
+    expect(smallDisplay.totalCards).toBe(3)
+    expect(smallDisplay.showFilter).toBe(false)
+    expect(smallDisplay.items).toHaveLength(3)
+    expect(smallDisplay.items.filter((i) => i.cardId === CARD_IDS.deflection)).toHaveLength(2)
+    expect(smallDisplay.items.every((i) => i.badgeCount === null)).toBe(true)
+
+    const smallHtml = render(SearchOverlay, {
+      props: {
+        controller: {
+          view: fx.view,
+          decision: reorderDec,
+          interaction: smallInter,
+          joined: { seat: 2 },
+          hovered: null,
+          submitOption: () => {},
+        } as never,
+      },
+    }).body
+    expect(smallHtml).not.toContain('search-filter')
+    expect(smallHtml).not.toContain('search-copy-badge')
+    expect(smallHtml).toContain('(3)')
+
+    const bigDec: Decision = {
+      ...reorderDec,
+      window: 'library_search',
+      purpose: null,
+      options: [
+        { index: 0, kind: 'pass' },
+        {
+          index: 1,
+          kind: 'find_card',
+          card: { id: CARD_IDS.deflection },
+          zone: { seat: 2, zone: 'library' },
+          count: 4,
+        },
+        {
+          index: 2,
+          kind: 'find_card',
+          card: { id: CARD_IDS.govern },
+          zone: { seat: 2, zone: 'library' },
+          count: 2,
+        },
+      ],
+    }
+    const bigInter = computeInteraction(bigDec, fx.view, {})
+    const bigDisplay = buildSearchDisplay(bigInter.searchCandidates)
+    expect(bigDisplay.totalCards).toBe(6)
+    expect(bigDisplay.showFilter).toBe(true)
+    expect(bigDisplay.items).toHaveLength(2)
+    expect(bigDisplay.items[0]!.badgeCount).toBe(4)
+    expect(bigDisplay.items[1]!.badgeCount).toBe(2)
+
+    const governLabel = cardDisplayName(CARD_IDS.govern)
+    const filteredDisplay = buildSearchDisplay(bigInter.searchCandidates, governLabel.slice(0, 6))
+    expect(filteredDisplay.matchingCards).toBe(2)
+    expect(filteredDisplay.items).toHaveLength(1)
+    expect(filteredDisplay.items[0]!.badgeCount).toBe(2)
+
+    const bigHtml = render(SearchOverlay, {
+      props: {
+        controller: {
+          view: fx.view,
+          decision: bigDec,
+          interaction: bigInter,
+          joined: { seat: 2 },
+          hovered: null,
+          submitOption: () => {},
+        } as never,
+      },
+    }).body
+    expect(bigHtml).toContain('search-filter')
+    expect(bigHtml).toContain('search-copy-badge')
+    expect(bigHtml).toContain('×4')
+    expect(bigHtml).toContain('×2')
+    expect(bigHtml).toContain('(6)')
   })
 })

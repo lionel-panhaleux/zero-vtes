@@ -24,5 +24,3 @@ Context lives in the docs; asks live here. Bulky context for an in-flight line
 goes in `board/<slug>.md`, deleted with the line.
 
 Board changes ride the commit that earns them.
-
-- **`zvtes-web` + host playtest UX fixes (`a18a026a`, `4167394b`)**: attach the source card and strength bonus to `Choice::GainStrength` in `crates/host/src/describe.rs` and surface it on the action card / Stage panel with an explicit hint (not an unhinted vampire click); remove the `PREY`/`PRED` pills from `web/src/components/tabletop/SeatArea.svelte` and keep `.pool-pill` always visible on narrow seat strips; surface copy counts on deduplicated `find_card` options (e.g. `Reorder` with duplicate copies in top-3) so `SearchOverlay` expands duplicates into individual cards when fewer than 6 cards are revealed (and shows a count badge otherwise) and hides its filter input when fewer than 6 cards are revealed; **Done when** host and Vitest tests cover all three fixes and `mise run test`, `mise run lint-check`, and `mise run stale` pass. Docs: `docs/protocol.md`, `docs/web-ui.md`.

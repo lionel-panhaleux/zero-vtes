@@ -37,6 +37,10 @@ pub struct OptionView {
     /// unneeded denials.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub low_impact: bool,
+    /// Copies of this card in the searched pool represented by a deduplicated
+    /// `find_card` option when > 1 (offered `Decision.options` only).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub count: Option<u8>,
     /// The option in English, when the seat's settings ask for text.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub text: Option<String>,

@@ -224,7 +224,15 @@ fn base(
         K::DrawLibrary => "Draw from the library".into(),
         K::ResolvePrinted => format!("Resolve {}'s effect", minion(k.minion)),
         K::ContinueAction => "Continue the action as if unblocked".into(),
-        K::GainStrength => "Gain the strength".into(),
+        K::GainStrength => match o
+            .effects
+            .iter()
+            .find(|e| e.kind == EffectKind::Strength)
+            .and_then(|e| e.n)
+        {
+            Some(n) => format!("Gain +{n} strength"),
+            None => "Gain the strength".into(),
+        },
         K::BurnBloodToAvoid => "Burn blood to avoid the damage".into(),
         K::Diablerise => "Diablerize the acting vampire".into(),
         K::CancelCombat => "Cancel the combat".into(),
@@ -1230,6 +1238,7 @@ mod tests {
             apart: Vec::new(),
             user: None,
             low_impact: false,
+            count: None,
             text: None,
         }
     }

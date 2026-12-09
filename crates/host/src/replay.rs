@@ -1065,6 +1065,7 @@ impl Replayer {
                     apart: describe::ability_apart(e, c),
                     user: describe::ability_user(e, &req, c, names),
                     low_impact: false,
+                    count: describe::option_count(e, &req, c),
                     text: None,
                 }
             })

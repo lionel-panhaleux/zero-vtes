@@ -135,6 +135,67 @@ export interface SearchCandidate {
   copy: number | null
   zoneLabel: string
   label: string
+  count: number
+}
+
+export interface SearchDisplayItem {
+  key: string
+  option: OptionView
+  cardId: number | null
+  copy: number | null
+  zoneLabel: string
+  label: string
+  badgeCount: number | null
+}
+
+export interface SearchDisplay {
+  totalCards: number
+  matchingCards: number
+  showFilter: boolean
+  items: SearchDisplayItem[]
+}
+
+export const SEARCH_EXPAND_THRESHOLD = 6
+
+export function buildSearchDisplay(
+  candidates: readonly SearchCandidate[],
+  query = '',
+): SearchDisplay {
+  const totalCards = candidates.reduce((sum, c) => sum + Math.max(1, c.count), 0)
+  const showFilter = totalCards >= SEARCH_EXPAND_THRESHOLD
+  const q = showFilter ? query.trim().toLowerCase() : ''
+  const matching = q
+    ? candidates.filter((c) => c.label.toLowerCase().includes(q))
+    : candidates
+  const matchingCards = matching.reduce((sum, c) => sum + Math.max(1, c.count), 0)
+  const items: SearchDisplayItem[] = []
+  for (const c of matching) {
+    const count = Math.max(1, c.count)
+    if (!showFilter && count > 1) {
+      for (let i = 0; i < count; i++) {
+        items.push({
+          key: `${c.option.index}-${i}`,
+          option: c.option,
+          cardId: c.cardId,
+          copy: c.copy,
+          zoneLabel: c.zoneLabel,
+          label: c.label,
+          badgeCount: null,
+        })
+      }
+    } else {
+      items.push({
+        key: `${c.option.index}`,
+        option: c.option,
+        cardId: c.cardId,
+        copy: c.copy,
+        zoneLabel: c.zoneLabel,
+        label: c.label,
+        badgeCount: count > 1 ? count : null,
+      })
+    }
+  }
+  return { totalCards, matchingCards, showFilter, items }
 }
 
 export interface InteractionHighlights {
@@ -1151,7 +1212,14 @@ export function formatCompactOption(
   if (opt.kind === 'take_damage_after_resolution') return { label: 'Take damage', tone: 'to-pool' }
   if (opt.kind === 'torpor_after_resolution') return { label: 'Go to torpor', tone: 'to-pool' }
   if (opt.kind === 'continue_action') return { label: 'Continue action', tone: 'to-blood' }
-  if (opt.kind === 'gain_strength') return { label: 'Gain strength', tone: 'to-blood' }
+  if (opt.kind === 'gain_strength') {
+    const bonus = opt.effects?.find((e) => e.kind === 'strength' && e.n != null)?.n
+    const base = bonus != null ? `Gain +${bonus} strength` : 'Gain strength'
+    return {
+      label: ctx.includeCardName && cardName ? `${base} (${cardName})` : base,
+      tone: 'to-blood',
+    }
+  }
   if (opt.kind === 'diablerise') return { label: 'Diablerize', tone: 'to-pool' }
   if (opt.kind === 'cancel_combat') return { label: 'Cancel combat', tone: 'to-blood' }
   if (opt.kind === 'end_combat') return { label: 'End combat', tone: 'to-blood' }
@@ -2011,6 +2079,7 @@ export function computeInteraction(
           ? `${seatLetter(opt.zone.seat)} ${opt.zone.zone.replace(/_/g, ' ')}`
           : decision.window.replace(/_/g, ' '),
         label: describeOption(opt, view),
+        count: Math.max(1, opt.count ?? 1),
       }))
     : []
 
@@ -2667,6 +2736,7 @@ const DIRECT_COMBAT_OPTION_KINDS = new Set<string>([
   'use_maneuver',
   'use_press',
   'use_prevent',
+  'gain_strength',
   'take_damage_after_resolution',
   'torpor_after_resolution',
 ])
@@ -2752,7 +2822,8 @@ export function getBoardCardChoices(
   inter: InteractionHighlights,
 ): OptionView[] {
   if (!decision || decision.allocation) return []
-  if (!getResolvingCard(decision, view, inter)) return []
+  const resolvingCard = getResolvingCard(decision, view, inter)
+  if (!resolvingCard) return []
   if (inter.step === 'search' || inter.step === 'name_card') return []
   const combatShown = new Set(
     getCombatDirectChoices(decision, view, inter).map((o) => o.index),
@@ -2777,15 +2848,26 @@ export function getBoardCardChoices(
     combatShown.size > 0
       ? list.filter((o) => !combatShown.has(o.index))
       : list
+  const actionCardChoices =
+    inter.step === 'none'
+      ? decision.options.filter(
+          (o) =>
+            o.kind === 'gain_strength' &&
+            o.card?.id === resolvingCard.id &&
+            !filtered.some((f) => f.index === o.index),
+        )
+      : []
+  const combined =
+    actionCardChoices.length > 0 ? [...filtered, ...actionCardChoices] : filtered
   if (
-    filtered.length > 0 &&
+    combined.length > 0 &&
     (decision.source?.id != null || decision.window === 'resolution_choice') &&
     hasSubstantivePass(inter.passOption, decision) &&
-    !filtered.some((o) => o.index === inter.passOption!.index)
+    !combined.some((o) => o.index === inter.passOption!.index)
   ) {
-    return [...filtered, inter.passOption!]
+    return [...combined, inter.passOption!]
   }
-  return filtered
+  return combined
 }
 
 export function getStageChoices(
@@ -3747,6 +3829,16 @@ export function formatDecisionPrompt(
     return 'Choose strike'
   }
   if (decision.window === 'combat_before_range') {
+    const gs = decision.options.find((o) => o.kind === 'gain_strength')
+    if (gs) {
+      const bonus = gs.effects?.find((e) => e.kind === 'strength' && e.n != null)?.n
+      const src = gs.card?.id != null ? cardDisplayName(gs.card.id) : null
+      const gainText = bonus != null ? `gain +${bonus} strength` : 'gain strength'
+      const tail = inter.usableHandIds.size > 0 ? ', play cards, or pass' : ' or pass'
+      return src
+        ? `Before range — ${src}: ${gainText}${tail}`
+        : `Before range — ${gainText}${tail}`
+    }
     return 'Before range — play cards or pass'
   }
   if (decision.window === 'combat_determine_range') {

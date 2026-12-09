@@ -7,7 +7,7 @@
     splitMinionRows,
     type SeatLayout,
   } from '../../lib/game/layout'
-  import { formatVp, seatLetter, type SeatRelation } from '../../lib/game/seating'
+  import { formatVp, seatLetter } from '../../lib/game/seating'
   import type { GameController } from '../../lib/game/session.svelte'
   import Card from '../cards/Card.svelte'
   import CardSlot from '../cards/CardSlot.svelte'
@@ -19,7 +19,6 @@
     lane: 'top' | 'bottom'
     isSelf: boolean
     isActive: boolean
-    relation?: SeatRelation | null
     compactStrip?: boolean
     cardWidth: number
     seatLayout: SeatLayout
@@ -31,7 +30,6 @@
     lane,
     isSelf,
     isActive,
-    relation = null,
     compactStrip = false,
     cardWidth,
     seatLayout,
@@ -176,17 +174,14 @@
       role={seatRim !== 'none' ? 'button' : undefined}
       tabindex={seatRim !== 'none' ? 0 : undefined}
     >
-      <div class="strip-identity">
+      <div class="strip-core">
         <span class="seat-letter" class:is-self={isSelf} class:is-active={isActive}>
           {letter}
         </span>
-        <span class="seat-name" title={seat.name}>{seat.name}</span>
-        {#if relation === 'prey'}
-          <span class="relation-pill relation-prey" title="Your prey">PREY</span>
-        {:else if relation === 'predator'}
-          <span class="relation-pill relation-pred" title="Your predator">PRED</span>
-        {/if}
         <span class="pool-pill" title="Pool">{seat.pool}</span>
+      </div>
+      <div class="strip-identity">
+        <span class="seat-name" title={seat.name}>{seat.name}</span>
         {#if isActive && !seat.ousted}
           <span class="turn-pill" title="Active turn">TURN</span>
         {/if}
@@ -619,6 +614,13 @@
     background: rgba(242, 185, 80, 0.2);
   }
 
+  .strip-core {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+
   .strip-identity {
     display: flex;
     align-items: center;
@@ -674,31 +676,9 @@
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-    min-width: 38px;
+    min-width: 0;
     max-width: 96px;
-  }
-
-  .relation-pill {
-    font-size: 9px;
-    font-weight: 700;
-    letter-spacing: 0.06em;
-    padding: 1px 4px;
-    border-radius: 2px;
-    border: 1px solid var(--border-strong);
-    background: rgba(33, 30, 32, 0.72);
-    color: var(--ink-secondary);
-    line-height: 1.2;
-    flex-shrink: 0;
-  }
-
-  .relation-prey {
-    border-color: rgba(108, 199, 232, 0.45);
-    color: #b7dfee;
-  }
-
-  .relation-pred {
-    border-color: rgba(207, 42, 56, 0.45);
-    color: #e4b4b9;
+    flex: 0 1 auto;
   }
 
   .pool-pill {
@@ -847,6 +827,7 @@
     padding: 3px 5px;
   }
 
+  .out-strip.is-compact .strip-core,
   .out-strip.is-compact .strip-identity {
     gap: 4px;
   }

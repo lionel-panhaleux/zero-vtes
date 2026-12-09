@@ -18,7 +18,7 @@ is created by one request, each interactive seat claims its own private
 token once, and each plays over a WebSocket. Every game is recorded,
 anonymously, and kept two years to train and test the engine (§11).
 
-Version **3.8.0**. The types: the models of the [API
+Version **3.9.0**. The types: the models of the [API
 reference](https://engine.krcg.org/docs), also as
 [JSON Schema](https://engine.krcg.org/schema.json) (2020-12) and
 [TypeScript](https://engine.krcg.org/protocol.ts). A zero-dependency
@@ -496,8 +496,9 @@ seat 2; burn 2 pool to keep card 9.)
   `follow_path` its `minion` and the path's `value`; `meet_as` its `minion` and
   the requirement's `value`; a combatant's choice (`hand_strike`,
   `round_strike`, `use_maneuver`, `use_press`, `use_prevent`,
-  `strike_combat_ends`, `committed_strike`, `gain_strength`, `cancel_combat`,
-  `end_combat`) and the acting minion's own (`continue_action`,
+  `strike_combat_ends`, `committed_strike`, `gain_strength` (with the granting
+  action `card` when present and its `strength` bonus in `effects`),
+  `cancel_combat`, `end_combat`) and the acting minion's own (`continue_action`,
   `take_damage_after_resolution`, `torpor_after_resolution`) its `actor`;
   `diablerise` the blocker diablerising as `actor`, the acting vampire as
   `minion`; a card chosen (`discard`, `bottom`, `find_card`, `take_from`,
@@ -618,6 +619,11 @@ seat 2; burn 2 pool to keep card 9.)
   wakes, unneeded stealth reductions or block denials, or legal no-op
   abilities). Clients may use it to render a subtler rim while keeping the
   option playable.
+- `count` — optional integer (`>= 2`, omitted when 1 or inapplicable) on
+  offered `Decision.options[]`: how many identical copies in the searched pool
+  a deduplicated `find_card` option represents (e.g. duplicate copies in a
+  `Reorder` top-N slice or library/ash-heap search). Clients can expand small
+  reveals into individual cards or render a copy-count badge.
 - A pass doing more than declining the options beside it says what in
   its `effects`: `end_phase` (`detail`: `master`, `minion`,
   `influence`, `discard`) ends the phase; in `action_block`, `block`

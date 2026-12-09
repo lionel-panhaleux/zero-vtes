@@ -702,6 +702,72 @@ pub fn naming(req: &DecisionRequest, id: zvtes_api::ids::KrcgId) -> Option<usize
         .position(|c| matches!(*c, Choice::FindCard(l) if LIBRARY[l as usize].id == id))
 }
 
+/// Copies of `card` in the searched pool represented by a deduplicated
+/// `Choice::FindCard`, when greater than 1.
+pub fn option_count(e: &Engine, req: &DecisionRequest, choice: &Choice) -> Option<u8> {
+    let Choice::FindCard(card) = *choice else {
+        return None;
+    };
+    if names_any_card(e) || names_only(e) {
+        return None;
+    }
+    let count_in = |cards: &[u16]| cards.iter().filter(|&&c| c == card).count();
+    let n = match e.interrupt() {
+        Some(Interrupt::Reorder {
+            seat,
+            total,
+            placed,
+        }) => {
+            let lib = &e.state.seats[seat.index()].library;
+            let len = lib.len();
+            count_in(&lib[len - total as usize..len - placed as usize])
+        }
+        Some(Interrupt::LookedToHand { seat, n, .. }) => e.state.seats[seat.index()]
+            .library
+            .iter()
+            .rev()
+            .take(n as usize)
+            .filter(|&&c| c == card)
+            .count(),
+        Some(Interrupt::BurnFromLibraryTop { of, n, .. }) => e.state.seats[of.index()]
+            .library
+            .iter()
+            .rev()
+            .take(n as usize)
+            .filter(|&&c| c == card)
+            .count(),
+        Some(Interrupt::NameOwnAshCard {
+            seat, upto: true, ..
+        }) => {
+            let have = count_in(&e.state.seats[seat.index()].ash);
+            let named = e
+                .action()
+                .map_or(0, |a| a.ash_names.iter().filter(|&&x| x == card).count());
+            have.saturating_sub(named)
+        }
+        _ => match found_in(e, req) {
+            Some(ZoneRef {
+                seat,
+                zone: Zone::Library,
+            }) => count_in(&e.state.seats[seat as usize].library),
+            Some(ZoneRef {
+                seat,
+                zone: Zone::Hand,
+            }) => count_in(&e.state.seats[seat as usize].hand),
+            Some(ZoneRef {
+                seat,
+                zone: Zone::AshHeap,
+            }) => count_in(&e.state.seats[seat as usize].ash),
+            Some(ZoneRef {
+                seat,
+                zone: Zone::Research,
+            }) => count_in(&e.state.seats[seat as usize].research),
+            _ => 0,
+        },
+    };
+    (n > 1).then(|| n.min(u8::MAX as usize) as u8)
+}
+
 /// True when `PlayTerms` names a library or crypt card without taking it.
 fn names_only(e: &Engine) -> bool {
     use zvtes::cards::Terms;
@@ -816,6 +882,20 @@ fn effects_of(
         }
         Choice::SetX(n) => amount(&x, req, n),
         Choice::UseManeuver => vec![Effect::new(EffectKind::Maneuver)],
+        Choice::GainStrength => e
+            .combat()
+            .and_then(|c| {
+                let i = c.side_of(req.seat)?;
+                let n = c.sides[i].strength_option;
+                (n > 0).then(|| Effect {
+                    n: Some(n as i32),
+                    on: Some(On::Actor),
+                    copy: Some(x.minion(c.sides[i].minion)),
+                    ..Effect::new(EffectKind::Strength)
+                })
+            })
+            .into_iter()
+            .collect(),
         // Card picked from hand placed on the source instead of discarded.
         Choice::Discard(_)
             if e.ability_terms().is_some_and(|(_, m, _)| {
@@ -3654,9 +3734,18 @@ pub fn key(e: &Engine, req: &DecisionRequest, choice: &Choice, names: &impl Name
         | Choice::UsePrevent
         | Choice::StrikeCombatEnds
         | Choice::CommittedStrike
-        | Choice::GainStrength
         | Choice::EndCombat
         | Choice::CancelCombat => k.actor = combatant(),
+        Choice::GainStrength => {
+            k.actor = combatant();
+            k.card = e.action().and_then(|a| {
+                a.card.as_ref().map(|p| CardRef {
+                    id: Some(LIBRARY[p.card as usize].id),
+                    copy: names.copy(*p.copy),
+                    from: None,
+                })
+            });
+        }
         Choice::TakeDamageAfterResolution
         | Choice::TorporAfterResolution
         | Choice::ContinueAction => k.actor = acting(),

@@ -7,6 +7,20 @@ server runs.
 removes; its `--check` enforces a minor bump during alpha `3.x` and a major
 bump once published (`docs/protocol.md` §14).
 
+## 3.9.0
+
+Additive copy-count hint on deduplicated `find_card` options and richer
+`gain_strength` option metadata (no field or id removed):
+
+- `OptionView.count` (`Option<u8>`, omitted when absent or `<= 1`) in
+  `crates/api/src/option.rs` and `crates/host/src/describe.rs`: reports how
+  many identical copies in the searched pool a deduplicated `find_card` option
+  represents on offered `Decision.options[]` (e.g. duplicate cards in a
+  `Reorder` top-N slice or library/ash-heap search).
+- `gain_strength` options in `crates/host/src/describe.rs` now carry the
+  granting action `card` on `ChoiceKey` and a `strength` `Effect` with the
+  signed bonus `n` on `actor`.
+
 ## 3.8.0
 
 Additive `replay` message and `idle_timeout` end reason (no field or id

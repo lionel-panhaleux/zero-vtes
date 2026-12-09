@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "zvtes protocol",
-  "version": "3.8.0",
+  "version": "3.9.0",
   "$defs": {
     "About": {
       "description": "What a choice is about (`Decision::about`): each field given where\nthe purpose (or the terms) has it (docs/protocol.md §5).",
@@ -4611,6 +4611,16 @@
               "type": "null"
             }
           ]
+        },
+        "count": {
+          "description": "Copies of this card in the searched pool represented by a deduplicated\n`find_card` option when > 1 (offered `Decision.options` only).",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0
         },
         "effects": {
           "description": "What taking it does when its key does not say: a cost, what a\nchosen Methuselah or minion gets, an ability's effects, what a\npass lets happen.",
