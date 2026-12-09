@@ -4439,4 +4439,114 @@ mod tests {
             }
         }
     }
+
+    /// Under `PromptMode::Smart`, waking a locked vampire (`Eyes of Argus`) on
+    /// a cross-table bleed prompts when the vampire can then play
+    /// `Eagle's Sight [AUS]`, and auto-passes without `Eagle's Sight` or when
+    /// the vampire lacks `[AUS]`.
+    #[test]
+    fn smart_pass_cross_table_wake_for_eagles_sight() {
+        let eyes = find_library("Eyes of Argus");
+        let qui_vive = find_library("On the Qui Vive");
+        let eagle = find_library("Eagle's Sight");
+        let falcon = find_library("Falcon's Eye");
+        for (gained, wake_card, block_card, expect_prompt) in [
+            (&["aus", "aus"][..], eyes, Some(eagle), true),
+            (&["aus", "aus"][..], eyes, None, false),
+            (&["aus"][..], qui_vive, Some(eagle), false),
+            (&["aus", "aus"][..], eyes, Some(falcon), false),
+        ] {
+            let (mut s, _) = session();
+            let mut e = Engine::bare(3);
+            let b = e.add_minion(SeatId(0), find_card("Crystal Lynn"), 4, false);
+            e.add_minion(SeatId(0), find_card("Doc Martina"), 4, false);
+            e.add_minion(SeatId(1), find_card("Donny Kowalczyk"), 4, false);
+            let w = e.add_minion(SeatId(2), find_card("Madison"), 4, false);
+            e.state.minions[w.index()].locked = true;
+            e.state.minions[w.index()]
+                .gained_levels
+                .extend_from_slice(gained);
+            e.state.seats[2].hand.put(wake_card, CopyId::NONE);
+            if let Some(card) = block_card {
+                e.state.seats[2].hand.put(card, CopyId::NONE);
+            }
+            e.notes = Some(Vec::new());
+            s.engine = e;
+            s.set_seat_settings(
+                SeatId(2),
+                PromptMode::Smart,
+                std::collections::BTreeMap::new(),
+            );
+
+            let Next::Ask { .. } = s.advance() else {
+                panic!("minion phase");
+            };
+            let req = s.request().expect("decision").clone();
+            let bleed = req
+                .options
+                .iter()
+                .position(|o| {
+                    *o == Choice::TakeAction {
+                        minion: b,
+                        action: ActionKind::Bleed,
+                        target: None,
+                    }
+                })
+                .expect("bleed");
+            let t = s.human();
+            s.take(bleed, t);
+
+            let mut saw_seat2 = false;
+            for _ in 0..40 {
+                let next = s.advance();
+                let req = s.request().expect("decision").clone();
+                if req.seat == SeatId(2) && req.window == WindowLabel::ActionBlock {
+                    let wake = req
+                        .options
+                        .iter()
+                        .position(|o| matches!(o, Choice::Play { actor: Some(a), .. } if *a == w))
+                        .expect("wake offered");
+                    let pass = req.options.iter().position(|o| *o == Choice::Pass).unwrap();
+                    if expect_prompt {
+                        let Next::Ask { shown, .. } = next else {
+                            panic!(
+                                "expected Smart prompt for gained={gained:?} block_card={block_card:?}"
+                            );
+                        };
+                        assert!(shown.contains(&pass) && shown.contains(&wake));
+                    } else {
+                        assert!(
+                            matches!(
+                                next,
+                                Next::Take {
+                                    index,
+                                    taken: Taken::Passed,
+                                } if index == pass
+                            ),
+                            "expected Smart auto-pass for gained={gained:?} block_card={block_card:?}"
+                        );
+                    }
+                    saw_seat2 = true;
+                    break;
+                }
+                match next {
+                    Next::Take { index, taken } => s.take(index, taken),
+                    Next::Ask { shown, .. } => {
+                        let pass = shown
+                            .iter()
+                            .copied()
+                            .find(|&i| req.options[i] == Choice::Pass)
+                            .unwrap_or(shown[0]);
+                        let t = s.human();
+                        s.take(pass, t);
+                    }
+                    Next::Over => break,
+                }
+            }
+            assert!(
+                saw_seat2,
+                "gained={gained:?} block_card={block_card:?} expect_prompt={expect_prompt}"
+            );
+        }
+    }
 }

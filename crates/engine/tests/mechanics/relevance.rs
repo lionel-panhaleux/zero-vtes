@@ -2690,3 +2690,102 @@ fn torpid_red_list_mark_is_noise_while_ready_is_relevant() {
     }
     assert!(saw_master);
 }
+
+/// On a cross-table bleed, waking a locked vampire (`Eyes of Argus`) stays
+/// `Relevant` when it unlocks a cross-table block (`Eagle's Sight [AUS]` or
+/// `Anneke`'s `BlocksAnyVampire`), and is `Noise(OutOfMomentWake)` without a
+/// playable cross-table block (missing card or lacking `[AUS]`).
+#[test]
+fn cross_table_wake_for_eagles_sight_and_anneke() {
+    let eyes = find_library("Eyes of Argus");
+    let qui_vive = find_library("On the Qui Vive");
+    let eagle = find_library("Eagle's Sight");
+    let falcon = find_library("Falcon's Eye");
+    for (vampire, gained, wake_card, block_card, expect_relevant) in [
+        ("Madison", &["aus", "aus"][..], eyes, Some(eagle), true),
+        ("Madison", &["aus", "aus"][..], eyes, None, false),
+        ("Madison", &["aus"][..], qui_vive, Some(eagle), false),
+        ("Madison", &["aus", "aus"][..], eyes, Some(falcon), false),
+        ("Anneke", &[][..], eyes, None, true),
+    ] {
+        let mut e = Engine::bare(3);
+        let b = e.add_minion(SeatId(0), plain("Ventrue", 0), 4, false);
+        e.add_minion(SeatId(0), plain("Ventrue", 1), 4, false);
+        e.add_minion(SeatId(1), plain("Brujah", 0), 4, false);
+        let w = e.add_minion(SeatId(2), find_card(vampire), 4, false);
+        e.state.minions[w.index()].locked = true;
+        e.state.minions[w.index()]
+            .gained_levels
+            .extend_from_slice(gained);
+        e.state.seats[2].hand.put(wake_card, CopyId::NONE);
+        if let Some(card) = block_card {
+            e.state.seats[2].hand.put(card, CopyId::NONE);
+        }
+
+        let Step::Decision(req) = e.run() else {
+            panic!("minion phase");
+        };
+        let bleed = req
+            .options
+            .iter()
+            .position(|o| {
+                *o == Choice::TakeAction {
+                    minion: b,
+                    action: ActionKind::Bleed,
+                    target: None,
+                }
+            })
+            .expect("bleed");
+        e.choose(bleed);
+
+        let mut saw_seat2 = false;
+        for _ in 0..40 {
+            let Step::Decision(req) = e.run() else {
+                panic!("game ended early");
+            };
+            if req.seat == SeatId(2) && req.window == WindowLabel::ActionBlock {
+                let wake = req
+                    .options
+                    .iter()
+                    .position(|o| matches!(o, Choice::Play { actor: Some(a), .. } if *a == w))
+                    .expect("wake offered");
+                let pass = req.options.iter().position(|o| *o == Choice::Pass).unwrap();
+                if expect_relevant {
+                    assert_eq!(
+                        e.classify_option(&req, wake),
+                        OptionRelevance::Relevant,
+                        "vampire={vampire} gained={gained:?} block_card={block_card:?}"
+                    );
+                    assert_eq!(
+                        e.smart_filter(&req),
+                        SmartDecision::Ask(vec![pass, wake]),
+                        "vampire={vampire} gained={gained:?} block_card={block_card:?}"
+                    );
+                } else {
+                    assert_eq!(
+                        e.classify_option(&req, wake),
+                        OptionRelevance::Noise(NoiseReason::OutOfMomentWake),
+                        "vampire={vampire} gained={gained:?} block_card={block_card:?}"
+                    );
+                    assert_eq!(
+                        e.smart_filter(&req),
+                        SmartDecision::AutoTake(pass),
+                        "vampire={vampire} gained={gained:?} block_card={block_card:?}"
+                    );
+                }
+                saw_seat2 = true;
+                break;
+            }
+            let pass = req
+                .options
+                .iter()
+                .position(|o| *o == Choice::Pass)
+                .expect("pass");
+            e.choose(pass);
+        }
+        assert!(
+            saw_seat2,
+            "vampire={vampire} gained={gained:?} block_card={block_card:?}"
+        );
+    }
+}

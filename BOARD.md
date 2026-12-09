@@ -24,5 +24,3 @@ Context lives in the docs; asks live here. Bulky context for an in-flight line
 goes in `board/<slug>.md`, deleted with the line.
 
 Board changes ride the commit that earns them.
-
-- **Smart-pass wake for cross-table block reactions (`Eagle's Sight`)**: update `wake_action_eligible` in `crates/engine/src/relevance.rs` so waking a locked vampire remains `Relevant` in `PromptMode::Smart` on actions directed at another seat when that vampire (once woken) can play a cross-table block reaction or ability (such as `Eagle's Sight`); **Done when** engine/host smart-pass tests cover waking with `Eyes of Argus` with and without `Eagle's Sight` in hand and `mise run test`, `mise run lint-check`, and `mise run stale` pass. Docs: `docs/engine.md`.

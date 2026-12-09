@@ -247,7 +247,10 @@ impl Engine {
             };
         }
         if mode.windows.contains(&Window::ReactionUnlock) {
-            let keep = if req.window == WindowLabel::ActionBlocksDeclined {
+            let keep = if matches!(
+                req.window,
+                WindowLabel::ActionBlock | WindowLabel::ActionBlocksDeclined
+            ) {
                 (is_play && self.wake_moment(req)) || self.wake_in_action(req, index, mode)
             } else {
                 self.wake_moment(req)
@@ -325,7 +328,17 @@ impl Engine {
         SmartDecision::Ask(shown)
     }
 
-    fn wake_action_eligible(&self, req: &DecisionRequest, any_declined: bool) -> bool {
+    fn has_cross_table_block(&self, seat: crate::ids::SeatId) -> bool {
+        self.virtual_hand(seat).iter().any(|&(card, _)| {
+            cards::lookup(card).is_some_and(|def| {
+                def.modes
+                    .iter()
+                    .any(|m| m.requires.contains(&Requirement::CanAttemptBlockAnyone))
+            })
+        })
+    }
+
+    fn wake_action_eligible(&self, req: &DecisionRequest, probe: bool) -> bool {
         let st = &self.state;
         let Some(a) = self.action() else {
             return false;
@@ -333,21 +346,25 @@ impl Engine {
         if self.referendum().is_some() {
             return false;
         }
-        let relevant = match a.directed_seat(st) {
-            Some(target) => target == req.seat,
-            None => a.seat == st.prey(req.seat) || a.seat == st.predator(req.seat),
-        };
-        if !relevant {
-            return false;
-        }
         match a.state {
-            ActionState::Open => self.block_moment(req.seat),
+            ActionState::Open => {
+                self.block_moment(req.seat)
+                    || (probe
+                        && req.seat != a.seat
+                        && !a.declined.contains(&req.seat)
+                        && self.has_cross_table_block(req.seat))
+            }
             ActionState::Attempt(x) => {
                 self.block_moment(req.seat) && a.intercept_of(st, x) < a.stealth(st)
             }
             ActionState::Declined => {
-                any_declined
-                    || (a.kind == ActionKind::Bleed && a.directed_seat(st) == Some(req.seat))
+                let relevant = match a.directed_seat(st) {
+                    Some(target) => target == req.seat,
+                    None => a.seat == st.prey(req.seat) || a.seat == st.predator(req.seat),
+                };
+                relevant
+                    && (probe
+                        || (a.kind == ActionKind::Bleed && a.directed_seat(st) == Some(req.seat)))
             }
             _ => false,
         }
@@ -937,7 +954,8 @@ impl Engine {
             WindowLabel::MasterPhase => mode.requires.contains(&Requirement::InMasterPhase),
             WindowLabel::ActionBlock => {
                 mode.requires.contains(&Requirement::ActionUnderway)
-                    || (unlocks_minion && self.wake_moment(req))
+                    || (unlocks_minion
+                        && (self.wake_moment(req) || self.wake_in_action(req, index, mode)))
                     // Locking an unwoken blocker fails the block
                     // (LSJ 20010702).
                     || (locks_target

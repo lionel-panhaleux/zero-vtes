@@ -864,16 +864,19 @@ CryptAlly}`.
   minion in `MasterPhase`), `OutOfMomentWake` (card and ability wakes outside
   `wake_moment` for hand plays or `wake_in_action` / `wake_cancels` /
   `wake_plays_in_referendum` / `wake_plays_after` — hand wakes stay `Relevant`
-  at `wake_moment` so players can wake to block or cycle on directed actions,
-  undirected prey/predator actions at their `block_moment`, short own attempts,
-  and directed bleeds in `ActionBlocksDeclined`, while `wake_in_action` probes
-  `after_wake` with an empty library to keep ability wakes and non-bleed
-  `ActionBlocksDeclined` wakes relevant whenever waking enables a `DeclareBlock`
-  or newly `Relevant` non-wake option including `ActionWouldBeSuccessful`
-  reactions such as `Strix`; `ReactionUnlock` follows `wake_moment` in
-  `ActionBlock` and `(is_play && wake_moment) || wake_in_action` in
-  `ActionBlocksDeclined`, and `ReactionUnlockAttempt` stays `Relevant` at
-  `block_moment` for cycling/unlocking), `OutOfMomentAnyTime`
+  at `wake_moment` so players can wake to block or cycle at their `block_moment`
+  (covering directed targets, prey/predator on undirected actions, and
+  cross-table eligible blockers such as `Stat::BlocksAnyVampire`), on short own
+  attempts, and on directed bleeds in `ActionBlocksDeclined`, while
+  `wake_in_action` probes `after_wake` with an empty library to keep ability
+  wakes, non-bleed `ActionBlocksDeclined` wakes, and `ActionState::Open`
+  cross-table wakes (when the seat holds a `Requirement::CanAttemptBlockAnyone`
+  card such as `Eagle's Sight` or `Falcon's Eye`) relevant whenever waking
+  enables a `DeclareBlock` or newly `Relevant` non-wake option including
+  cross-table block plays and `ActionWouldBeSuccessful` reactions such as
+  `Strix`; `ReactionUnlock` follows `(is_play && wake_moment) || wake_in_action`
+  in `ActionBlock` and `ActionBlocksDeclined`, and `ReactionUnlockAttempt` stays
+  `Relevant` at `block_moment` for cycling/unlocking), `OutOfMomentAnyTime`
   (`Window::AnyImpulse` abilities and plays outside their natural moments —
   another Methuselah's `Master` `PhaseImpulse` for `Effect::LockTarget` /
   `Effect::ToggleLockTarget` targeting a ready unlocked minion of the active
@@ -882,11 +885,12 @@ CryptAlly}`.
   cycling, own `MinionPhase`/`MasterPhase` for phase-scoped or unlock options,
   `ActionBlock` for `Effect::LockTarget` / `Effect::ToggleLockTarget` locking
   an unwoken blocker on a matching attempt (`LSJ 20010702`), action windows
-  for `ActionUnderway` or minion-unlocking options (`wake_in_action` in
-  `ActionBlocksDeclined`, `wake_moment` elsewhere), and non-damage-resolution
-  combat windows (`CombatBeforeStrikes`, `CombatPress`, `CombatEndOfRound`)
-  for `Effect::BloodToTarget` / `Effect::BloodToTargetToStart` targeting a
-  hurt combatant — kept whenever another option pauses), `UnneededDenial`
+  for `ActionUnderway` or minion-unlocking options (`wake_moment ||
+  wake_in_action` in `ActionBlock`, `wake_in_action` in `ActionBlocksDeclined`,
+  `wake_moment` elsewhere), and non-damage-resolution combat windows
+  (`CombatBeforeStrikes`, `CombatPress`, `CombatEndOfRound`) for
+  `Effect::BloodToTarget` / `Effect::BloodToTargetToStart` targeting a hurt
+  combatant — kept whenever another option pauses), `UnneededDenial`
   (pure `AttemptingIntercept(<0)` while `intercept < stealth`, exempting
   side-effect denials such as `Command` / `Siren's Lure`; pure stealth
   reduction via `ReduceStealth`, `ReduceStealthToZero`, or `ActionStealthMinus`
