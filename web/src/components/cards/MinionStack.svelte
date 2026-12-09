@@ -132,8 +132,11 @@
       style:left={`${cardLeftPx}px`}
       style:top={`${idx * ATTACHMENT_STEP_PX}px`}
       style:z-index={raisedAttIdx === idx ? 40 : idx + 1}
-      title={attInfo?.printed_name ?? 'Attachment'}
+      title={`${attInfo?.printed_name ?? 'Attachment'}${att.locked ? ' (Locked)' : ''}`}
     >
+      {#if att.locked}
+        <span class="att-locked-badge" aria-label="Locked">LOCKED</span>
+      {/if}
       <Card
         cardId={att.card.id}
         width={cardWidth}
@@ -223,12 +226,35 @@
 
   .att-card-layer {
     position: absolute;
+    transform-origin: center center;
     transition: transform 140ms ease, top 140ms ease;
   }
 
   .att-card-layer.att-locked {
-    transform: translateX(7px);
-    opacity: 0.86;
+    transform: translateX(6px) rotate(10deg);
+  }
+
+  .att-card-layer.att-locked > :global(.vtes-card) {
+    filter: saturate(0.45) brightness(0.76);
+  }
+
+  .att-locked-badge {
+    position: absolute;
+    top: 1px;
+    right: 3px;
+    z-index: 12;
+    pointer-events: none;
+    padding: 1px 4px;
+    border-radius: 2px;
+    background: rgba(10, 9, 10, 0.92);
+    border: 1px solid var(--silver);
+    color: var(--silver);
+    font-size: 7.5px;
+    font-weight: 800;
+    letter-spacing: 0.07em;
+    line-height: 1.15;
+    white-space: nowrap;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.85);
   }
 
   .minion-front-layer {

@@ -226,7 +226,9 @@ Predator on RIGHT**.
   the front (keeping raised attachments clickable across their upper half until
   moving down into the minion's lower band), and clicking a host minion with no
   own actions in the current window falls back to its usable attached abilities
-  (such as locking a retainer for intercept).
+  (such as locking a retainer for intercept). Locked attachments tilt out from
+  the stack, desaturate, and display a high-contrast `LOCKED` badge on their
+  exposed title strip so locked retainers and equipment read at a glance.
 - **Readable Uncontrolled / Torpor regions and direct Influence controls**:
   Self's Uncontrolled and Torpor tray tucks into the bottom-right corner
   (overlapping the empty half of Self's bottom badge strip at `~72%` of board
@@ -329,7 +331,10 @@ Predator on RIGHT**.
   beat, `~85ms` for quick non-card steps, `0ms` for self plays), while opponent
   plays, blocks, strikes, cancels, or torpor/burn outcomes directly involving
   the viewer hold for `2s` on the center-right stage with a `2px` auto-skip bar,
-  hover/click pause (`⏸`/`▶`), Loupe focus, and `Space` / `⏭` skip.
+  hover/click pause (`⏸`/`▶`), Loupe focus, and `Space` / `⏭` skip — except
+  when the next impulse already pauses on a viewer decision, in which case the
+  hold is skipped (or canceled immediately on arrival) so the table only holds
+  when it would otherwise fast-forward past the play.
 - **Compact flat smart-merged log**: stays flat (no collapsible trees), drops
   empty phase headers, merges consecutive transfers + pool ticks into one line,
   and collapses `influence_out` / `play` + `enters_play` pairs.

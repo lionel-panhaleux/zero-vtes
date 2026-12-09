@@ -1,10 +1,18 @@
-import type { Decision } from '@krcg/zvtes-client'
+import type {
+  Decision,
+  DecisionMessage,
+  EventsMessage,
+  JoinedMessage,
+  ZvtesSession,
+} from '@krcg/zvtes-client'
 import { render } from 'svelte/server'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import MinionStack from '../src/components/cards/MinionStack.svelte'
 import SearchOverlay from '../src/components/tabletop/SearchOverlay.svelte'
 import SeatArea from '../src/components/tabletop/SeatArea.svelte'
 import Tabletop from '../src/components/tabletop/Tabletop.svelte'
 import StagePanel from '../src/components/rail/StagePanel.svelte'
+import { GameController } from '../src/lib/game/session.svelte'
 import { cardDisplayName } from '../src/lib/cards/catalog'
 import { detectDeckProvider } from '../src/lib/game/decks'
 import {
@@ -3823,5 +3831,218 @@ describe('playtest UX fixes (GainStrength, SeatArea strip, SearchOverlay copy co
     expect(bigHtml).toContain('×4')
     expect(bigHtml).toContain('×2')
     expect(bigHtml).toContain('(6)')
+  })
+})
+
+describe('opponent hold on own impulse and locked attachment visibility', () => {
+  function createStubSession() {
+    const handlers = new Map<string, Set<(payload: unknown) => void>>()
+    const answers: Array<[number, number]> = []
+    const session = {
+      state: 'open' as const,
+      on(event: string, fn: (payload: unknown) => void) {
+        let set = handlers.get(event)
+        if (!set) {
+          set = new Set()
+          handlers.set(event, set)
+        }
+        set.add(fn)
+        return () => set!.delete(fn)
+      },
+      emit(event: string, payload: unknown) {
+        for (const fn of handlers.get(event) ?? []) fn(payload)
+      },
+      answer(decision: number, option: number) {
+        answers.push([decision, option])
+      },
+      close() {},
+    }
+    return { session, answers }
+  }
+
+  it('skips or cancels opponent hold when next impulse pauses on the viewer, and holds when fast-forwarding', () => {
+    vi.useFakeTimers()
+    try {
+      const fx = buildFivePlayerChaosFixture()
+      const selfTargetedView = {
+        ...fx.view,
+        active: 0,
+        action: {
+          ...fx.view.action!,
+          seat: 0,
+          acting: fx.view.seats[0]!.ready[0]!.card.copy!,
+          blocker: null,
+          target: { kind: 'seat' as const, seat: 2 },
+        },
+        combat: null,
+      }
+      const joinedMsg: JoinedMessage = {
+        type: 'joined',
+        seq: 1,
+        game: 'test-game',
+        engine: 'test',
+        protocol: '3.9.0',
+        seat: 2,
+        seats: [],
+        spectator: false,
+        settings: { prompt_mode: 'smart', views: 'steps', text: true },
+        view: selfTargetedView,
+      }
+      const relevantPlay = (seq: number, decision: number, cardId: number): EventsMessage => ({
+        type: 'events',
+        seq,
+        view: selfTargetedView,
+        events: [
+          {
+            kind: 'decided',
+            decision,
+            window: 'action_block',
+            seat: 0,
+            choice: { index: 1, kind: 'play', card: { id: cardId } },
+          },
+        ],
+      })
+      const silentPass = (seq: number, decision: number): EventsMessage => ({
+        type: 'events',
+        seq,
+        view: selfTargetedView,
+        events: [
+          {
+            kind: 'decided',
+            decision,
+            window: 'action_block',
+            seat: 1,
+            choice: { index: 0, kind: 'pass' },
+          },
+        ],
+      })
+      const viewerDecision = (seq: number, decision: number): DecisionMessage => ({
+        type: 'decision',
+        seq,
+        ...fx.decision!,
+        decision,
+        view: selfTargetedView,
+        options: [
+          { index: 0, kind: 'pass' },
+          { index: 1, kind: 'declare_block', actor: fx.view.seats[2]!.ready[0]!.card.copy! },
+        ],
+      })
+
+      // Single opponent play + viewer decision: hold cancels immediately.
+      const s1 = createStubSession()
+      const c1 = new GameController('http://127.0.0.1:0')
+      c1.attachSession(s1.session as unknown as ZvtesSession)
+      s1.session.emit('joined', joinedMsg)
+      s1.session.emit('events', relevantPlay(2, 10, CARD_IDS.govern))
+      expect(c1.pacing).toBe(true)
+      expect(c1.paceBeat?.relevant).toBe(true)
+
+      s1.session.emit('decision', viewerDecision(3, 11))
+      expect(c1.pacing).toBe(false)
+      expect(c1.paceBeat).toBeNull()
+      expect(c1.decision?.decision).toBe(11)
+      c1.disconnect()
+
+      // Relevant play + 0ms pass + viewer decision: cancels immediately.
+      const s2 = createStubSession()
+      const c2 = new GameController('http://127.0.0.1:0')
+      c2.attachSession(s2.session as unknown as ZvtesSession)
+      s2.session.emit('joined', joinedMsg)
+      s2.session.emit('events', relevantPlay(2, 20, CARD_IDS.govern))
+      s2.session.emit('events', silentPass(3, 21))
+      expect(c2.pacing).toBe(true)
+      s2.session.emit('decision', viewerDecision(4, 22))
+      expect(c2.pacing).toBe(false)
+      expect(c2.paceBeat).toBeNull()
+      expect(c2.decision?.decision).toBe(22)
+      c2.disconnect()
+
+      // Multiple plays before viewer decision: holds first, skips second.
+      const s3 = createStubSession()
+      const c3 = new GameController('http://127.0.0.1:0')
+      c3.attachSession(s3.session as unknown as ZvtesSession)
+      s3.session.emit('joined', joinedMsg)
+      s3.session.emit('events', relevantPlay(2, 30, CARD_IDS.govern))
+      s3.session.emit('events', relevantPlay(3, 31, CARD_IDS.deflection))
+      s3.session.emit('decision', viewerDecision(4, 32))
+      expect(c3.pacing).toBe(true)
+      expect(c3.paceBeat?.relevant).toBe(true)
+      expect(c3.paceBeat?.featured?.cardId).toBe(CARD_IDS.govern)
+      expect(c3.decision).toBeNull()
+
+      vi.advanceTimersByTime(RELEVANT_HOLD_MS)
+      expect(c3.pacing).toBe(false)
+      expect(c3.paceBeat).toBeNull()
+      expect(c3.decision?.decision).toBe(32)
+      c3.disconnect()
+
+      // Auto-passed single-pass decision keeps the hold (table fast-forwards).
+      const s4 = createStubSession()
+      const c4 = new GameController('http://127.0.0.1:0')
+      c4.attachSession(s4.session as unknown as ZvtesSession)
+      s4.session.emit('joined', joinedMsg)
+      s4.session.emit('events', relevantPlay(2, 40, CARD_IDS.govern))
+      const autoPassDecision: DecisionMessage = {
+        ...viewerDecision(3, 41),
+        options: [{ index: 0, kind: 'pass' }],
+      }
+      s4.session.emit('decision', autoPassDecision)
+      expect(c4.pacing).toBe(true)
+      expect(c4.paceBeat?.relevant).toBe(true)
+      expect(s4.answers).toHaveLength(0)
+
+      vi.advanceTimersByTime(RELEVANT_HOLD_MS)
+      expect(c4.pacing).toBe(false)
+      expect(s4.answers).toEqual([[41, 0]])
+      c4.disconnect()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('renders locked attachments in MinionStack with unmistakable lock class, badge, and title', () => {
+    const fx = buildFivePlayerChaosFixture()
+    const baseMinion = fx.view.seats[2]!.ready[0]!
+    const minionWithAttachments = {
+      ...baseMinion,
+      cards: [
+        {
+          card: { id: CARD_IDS.ravenSpy, copy: 9001 },
+          controller: 2,
+          locked: true,
+          counters: 1,
+        },
+        {
+          card: { id: CARD_IDS.heart, copy: 9002 },
+          controller: 2,
+          locked: false,
+          counters: 0,
+        },
+      ],
+    }
+
+    const html = render(MinionStack, {
+      props: {
+        minion: minionWithAttachments,
+        cardWidth: 100,
+        rim: 'none' as const,
+        rimForCopy: () => 'none' as const,
+        isActing: false,
+        isBlocker: false,
+        inCombat: false,
+        onMinionClick: () => {},
+        onAttachmentClick: () => {},
+        onMoreAttachmentsClick: () => {},
+        onHoverMinion: () => {},
+        onHoverAttachment: () => {},
+      },
+    }).body
+
+    expect(html).toMatch(/class="att-card-layer\b[^"]*\batt-locked\b/)
+    expect(html).toContain('att-locked-badge')
+    expect(html).toContain('>LOCKED<')
+    expect(html).toContain('(Locked)')
+    expect(html.match(/att-locked-badge/g)).toHaveLength(1)
+    expect(html.match(/att-locked(?=["\s])/g)).toHaveLength(1)
   })
 })

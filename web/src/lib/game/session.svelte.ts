@@ -42,6 +42,7 @@ import {
 import {
   appendEventsToLog,
   indexTableViewCopies,
+  paceDelayForEvents,
   paceForEvents,
   type CopyDirectory,
   type LogEntry,
@@ -242,8 +243,62 @@ export class GameController {
     }
   }
 
+  private willPauseOnDecision(msg: DecisionMessage): boolean {
+    if (this.pendingTransfers && this.pendingTransfers.remaining > 0 && this.session) {
+      const target = this.pendingTransfers.slot
+      const hasTransfer = msg.options.some(
+        (o) =>
+          o.kind === 'transfer' &&
+          o.slot?.seat === target.seat &&
+          o.slot?.slot === target.slot,
+      )
+      if (hasTransfer) return false
+    }
+    const canSend =
+      this.session != null &&
+      (this.session.state === 'open' || this.session.state === 'reconnecting')
+    if (
+      this.smartPass &&
+      canSend &&
+      msg.options.length === 1 &&
+      msg.options[0]!.kind === 'pass'
+    ) {
+      return false
+    }
+    return true
+  }
+
+  private nextFrameIsPlayerDecision(selfSeat: number | null): boolean {
+    for (const frame of this.frameQueue) {
+      if (frame.kind === 'decision') {
+        return this.willPauseOnDecision(frame.msg)
+      }
+      if (frame.kind === 'over') {
+        return false
+      }
+      if (paceDelayForEvents(frame.msg.events, selfSeat) > 0) {
+        return false
+      }
+    }
+    return false
+  }
+
   private enqueueFrame(frame: QueuedFrame): void {
     this.frameQueue.push(frame)
+    const selfSeat = this.joined?.seat ?? this.view?.viewer ?? null
+    if (
+      this.pacing &&
+      !this.paceManualPause &&
+      this.nextFrameIsPlayerDecision(selfSeat)
+    ) {
+      if (this.paceTimer != null) {
+        clearTimeout(this.paceTimer)
+        this.paceTimer = null
+      }
+      this.paceBeat = null
+      this.pacePaused = false
+      this.paceManualPause = false
+    }
     this.drainQueue()
   }
 
@@ -303,7 +358,7 @@ export class GameController {
   }
 
   private drainQueue(): void {
-    if (this.paceTimer != null) return
+    if (this.paceTimer != null || this.pacePaused) return
     const selfSeat = this.joined?.seat ?? this.view?.viewer ?? null
 
     while (this.frameQueue.length > 0) {
@@ -334,15 +389,16 @@ export class GameController {
           this.view,
           selfSeat,
         )
-        const beat = this.fixtureMode
-          ? { delayMs: 0, relevant: false }
-          : paceForEvents(
-              frame.msg.events,
-              selfSeat,
-              viewBefore,
-              this.view,
-              this.copyDirectory,
-            )
+        const beat =
+          this.fixtureMode || this.nextFrameIsPlayerDecision(selfSeat)
+            ? { delayMs: 0, relevant: false }
+            : paceForEvents(
+                frame.msg.events,
+                selfSeat,
+                viewBefore,
+                this.view,
+                this.copyDirectory,
+              )
         if (beat.delayMs > 0) {
           const delay =
             !beat.relevant && this.frameQueue.length > 16
@@ -505,7 +561,7 @@ export class GameController {
     this.paceBeat = null
   }
 
-  private attachSession(session: ZvtesSession): void {
+  attachSession(session: ZvtesSession): void {
     this.session = session
     this.connectionState = session.state
 
