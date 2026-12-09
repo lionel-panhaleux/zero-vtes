@@ -392,6 +392,15 @@ Predator on RIGHT**.
      `server_setup.nginx_site`).
    - Run locally against a local `zvtes-server` with
      `VITE_ENGINE_SERVER=http://127.0.0.1:8040 npm run dev --prefix web`.
+   - **Brand icons, SEO, social card, and AI discovery** (`web/index.html`,
+     `web/public/`): ships a V5 Print Charcoal icon set (`favicon.svg`,
+     multi-size `favicon.ico` at `16`/`32`/`48`, `180x180`
+     `apple-touch-icon.png`, `192x192` `icon-192.png`, `512x512` `icon-512.png`,
+     `site.webmanifest`), a `1200x630` `og-image.png` social card with Dark Pack
+     attribution, canonical URL (`https://zero.krcg.org/`), meta description,
+     `theme-color` (`#0a090a`), Open Graph / Twitter Card tags, JSON-LD
+     `WebApplication` metadata, `robots.txt`, `sitemap.xml`, and `llms.txt`,
+     verified against built `web/dist/` outputs by `web/tests/brand.test.ts`.
 3. **Stress-Fixture Harness (`?fixture=`)**:
    - Interactive `?fixture=` routes (`5p-chaos`, `combat`, `referendum`,
      `voltron`, `card-gallery`) exercise extreme real `TableView` states

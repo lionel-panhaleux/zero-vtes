@@ -1,0 +1,23 @@
+# Zero VTES
+
+> Rules-enforcing Vampire: The Eternal Struggle (VTES) web client at https://zero.krcg.org/, backed by the authoritative Zero VTES engine (https://engine.krcg.org) and self-play AI bots.
+
+Zero VTES (`zvtes-web`) lets players play 4- and 5-player Vampire: The Eternal Struggle tables directly in a desktop web browser against deep-RL self-play AI bots over the full non-banned VTES card pool.
+
+## Features
+
+- **Authoritative rules enforcement**: every legal play, impulse window, polling commitment, combat step, and referendum term is computed server-side by `engine.krcg.org`.
+- **Deck selection**: import saved deckbuilder links from `vdb.im`, `amaranth.vtes.co.nz`, or `vtesdecks.com` (refreshed live before each game), pick official Precons, or play **Teach the Bot** decks.
+- **Opponent configuration**: seat 4 or 5 players with bots chosen by archetype (`Any`, `Bleed`, `Wall`, `Rush`, `Politics`, `Toolbox`) or specific TWDA / Precon decks.
+- **Authentic VTES card rendering**: 4-layer V5 Print Charcoal compositor using KRCG card data and artwork.
+
+## Links
+
+- [Zero VTES Web Client](https://zero.krcg.org/): Play VTES against AI bots in the browser
+- [Zero VTES Engine Server](https://engine.krcg.org): Authoritative game server and wire API
+- [KRCG Static Data](https://static.krcg.org): VTES card database, vector discipline/clan icons, and card artwork
+- [KRCG](https://krcg.org/): Vampire: The Eternal Struggle developer ecosystem
+
+## Attribution and Data Notice
+
+Portions of the materials are the copyrights and trademarks of Paradox Interactive AB, used under the Dark Pack Agreement. Games are recorded anonymously for two years to train and improve the rules engine and bot.
