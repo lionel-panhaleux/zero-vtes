@@ -28,7 +28,36 @@
   restic -r "$RESTIC_REPOSITORY_BASE/zvtes_weights" restore latest --target /
   ```
 
-## Checks (`mise.toml`)
+## Checks and tasks (`mise.toml`)
+
+Prefer `mise run <target>` over raw shell chains:
+
+| Target | Purpose |
+|---|---|
+| `test` | Full fast suite (`rust-test`, `py-test`, `web-test`, `lint-check`) |
+| `rust-test` | Rust workspace (skipping `random_games`), server, and `ts-test` |
+| `py-test` | Python test suite (`train/tests`, `scripts/tests`) |
+| `lint-check` | `cargo fmt --check`, clippy (all targets), and `gates` |
+| `lint` | Auto-format Rust (`cargo fmt`), clippy, and `gates` |
+| `gates` | `schema-check`, `defs-check`, `ts/web` checks, ledgers, orphans |
+| `stale` | Check diff vs `main` for stale citations, line width, stubs |
+| `schema-check` | Wire JSON Schema, OpenAPI, `protocol.ts`, semver compat |
+| `defs-check` | Verify `data/defs.json` and `defs.schema.json` against engine |
+| `ts-check` | Build and strict type-check `sdk/ts` (`@krcg/zvtes-client`) |
+| `ts-test` | Build `zvtes-server` (`ci`) and run `sdk/ts` integration tests |
+| `web-check` | Type-check `web/` (`svelte-check` + `tsc --noEmit`) |
+| `web-test` | Run `web/` Vitest unit suite |
+| `web-build` | Build `zvtes-web` static SPA into `web/dist` |
+| `web-serve` | Run `zvtes-web` dev server (`127.0.0.1:5173` → `:8040`) |
+| `web-assets-check` | Verify all WebP card frames, icons, and card backs |
+| `fuzz-quick` | Fast fuzz invariant and replay check (`FUZZ_QUICK=1`) |
+| `fuzz` | Full fuzz golden sweep and `perft` counts |
+| `train` | Run PPO self-play training (`uv run python -m train.ppo`) |
+| `live-games` | Check `engine.krcg.org` for active 24h games (fails if any) |
+| `smoke-test` | Production smoke test against `https://engine.krcg.org` |
+| `deploy-server <tag>` | `live-games` → deploy release tag to `frankfurt` → `smoke-test` |
+| `deploy` | Interactive `zvtes-server` deploy (`pyinfra ... --diff`) |
+| `deploy-web` | `web-build` → deploy `zvtes-web` (`-y`) to `zero.krcg.org` |
 
 Before spawning `reviewer` (`/ship` step 4), run fast targeted checks for the
 touched surfaces plus `mise run lint-check` and `mise run stale`. Once review
