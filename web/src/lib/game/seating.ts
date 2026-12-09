@@ -43,3 +43,40 @@ export function formatVp(vpHalves: number): string {
   if (vpHalves % 2 === 0) return String(vpHalves / 2)
   return (vpHalves / 2).toFixed(1)
 }
+
+export type SeatRelation = 'self' | 'prey' | 'predator'
+
+/**
+ * Live VTES table relationship of `seat` relative to `selfSeat`, skipping
+ * ousted seats (so Prey and Predator update automatically as players are ousted).
+ */
+export function seatRelation(
+  view: TableView | null | undefined,
+  seat: number,
+  selfSeat: number | null | undefined,
+): SeatRelation | null {
+  if (!view || selfSeat == null) return null
+  if (seat === selfSeat) return 'self'
+  const n = view.seats.length
+  if (n < 2) return null
+  const target = view.seats[seat]
+  if (!target || target.ousted) return null
+  const self = view.seats[selfSeat]
+  if (!self || self.ousted) return null
+
+  for (let offset = 1; offset < n; offset++) {
+    const idx = (selfSeat + offset) % n
+    if (!view.seats[idx]?.ousted) {
+      if (idx === seat) return 'prey'
+      break
+    }
+  }
+  for (let offset = 1; offset < n; offset++) {
+    const idx = (selfSeat - offset + n) % n
+    if (!view.seats[idx]?.ousted) {
+      if (idx === seat) return 'predator'
+      break
+    }
+  }
+  return null
+}

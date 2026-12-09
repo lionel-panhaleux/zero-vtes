@@ -21,6 +21,12 @@
   let inter = $derived(controller.interaction)
   let canUndo = $derived(Boolean(controller.decision?.undo))
   let canPass = $derived(Boolean(inter.passOption))
+  let hasUncastVotes = $derived(
+    Boolean(
+      controller.decision?.votes &&
+        (controller.decision.votes.favor > 0 || controller.decision.votes.against > 0),
+    ),
+  )
   let passLabel = $derived(
     inter.passOption
       ? formatPassOption(inter.passOption, view, controller.decision).label
@@ -167,7 +173,8 @@
       </button>
       <button
         type="button"
-        class="primary pass-btn"
+        class="pass-btn"
+        class:primary={!hasUncastVotes || controller.pacing}
         disabled={!canPass && !controller.pacing}
         title={controller.pacing ? 'Fast-forward opponent play (Space)' : `${passLabel} (Space)`}
         onclick={() => controller.pass()}

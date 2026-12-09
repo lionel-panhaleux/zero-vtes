@@ -1056,13 +1056,15 @@ pub(crate) fn minion_base(m: &zvtes::state::Minion) -> String {
 }
 
 /// The card types a mode's tags may name (a multi-type card's line).
-const CARD_TYPES: [(&str, &str); 6] = [
+const CARD_TYPES: [(&str, &str); 8] = [
     ("ACTION", "action"),
+    ("ACTION MODIFIER", "action_modifier"),
     ("ACTIONMODIFIER", "action_modifier"),
     ("REACTION", "reaction"),
     ("COMBAT", "combat"),
     ("REFLEX", "reflex"),
     ("POLITICAL", "political_action"),
+    ("POLITICAL ACTION", "political_action"),
 ];
 
 /// A play's mode: its printed line's Disciplines (level by case) and type.
@@ -1999,6 +2001,21 @@ mod tests {
         assert!(
             saw_card_rescue,
             "must observe ActionBlock for Healing Touch"
+        );
+    }
+
+    #[test]
+    fn action_modifier_mode_tag_maps_to_card_type() {
+        let swallowed = zvtes::library::LIBRARY
+            .iter()
+            .position(|c| c.name == "Swallowed by the Night")
+            .expect("Swallowed by the Night in LIBRARY") as u16;
+        let m = super::mode(swallowed, 0);
+        assert_eq!(m.card_type.as_deref(), Some("action_modifier"));
+        assert!(
+            !m.disciplines.iter().any(|d| d.discipline.contains(' ')),
+            "card type tag must not leak into disciplines: {:?}",
+            m.disciplines
         );
     }
 }

@@ -65,7 +65,7 @@ import {
   paceDelayForEvents,
   tokenizeTextWithDiscs,
 } from '../src/lib/game/log'
-import { computeTableSeating, seatLetter } from '../src/lib/game/seating'
+import { computeTableSeating, seatLetter, seatRelation } from '../src/lib/game/seating'
 
 describe('clockwise seating and global A-E lettering', () => {
   it('places Prey on bottom-left, Self on bottom-right, and wraps Top Lane clockwise', () => {
@@ -853,7 +853,7 @@ describe('engine log formatting and deckbuilder link detection', () => {
         },
         fx.view,
       ).label,
-    ).toBe('Edge: For')
+    ).toBe('Burn Edge: For')
     expect(
       formatCompactOption(
         {
@@ -863,7 +863,7 @@ describe('engine log formatting and deckbuilder link detection', () => {
         },
         fx.view,
       ).label,
-    ).toBe('Card: Against')
+    ).toBe('Card vote: Against')
     expect(
       formatCompactOption(
         {
@@ -3295,5 +3295,68 @@ describe('engine log formatting and deckbuilder link detection', () => {
         'pass',
       ])
     }
+  })
+
+  it('tracks live Prey/Predator relations, resets combat press state on new round, labels Abstain/block hint, and keeps end-phase concise', () => {
+    const fx = buildFivePlayerChaosFixture()
+    expect(seatRelation(fx.view, 2, 2)).toBe('self')
+    expect(seatRelation(fx.view, 3, 2)).toBe('prey')
+    expect(seatRelation(fx.view, 1, 2)).toBe('predator')
+    expect(seatRelation(fx.view, 0, 2)).toBeNull()
+
+    // When Seat 3 is ousted, Seat 4 becomes live Prey.
+    const oustedView = {
+      ...fx.view,
+      seats: fx.view.seats.map((s) => (s.seat === 3 ? { ...s, ousted: true } : s)),
+    }
+    expect(seatRelation(oustedView, 3, 2)).toBeNull()
+    expect(seatRelation(oustedView, 4, 2)).toBe('prey')
+
+    // Combat press state resets when a new combat round begins (range == null).
+    expect(
+      updateCombatPressState(
+        'continue',
+        [
+          {
+            kind: 'combat_state',
+            combat: { round: 2, range: null, minions: [], sides: [] },
+          },
+        ],
+        fx.view,
+      ),
+    ).toBe('none')
+
+    // End-phase pass labels stay concise without truncating next to Space.
+    expect(
+      formatPassOption(
+        { index: 0, kind: 'pass', effects: [{ kind: 'end_phase', detail: 'influence' }] },
+        fx.view,
+        fx.decision!,
+      ).label,
+    ).toBe('End influence')
+
+    // Referendum polling with uncast votes labels Pass as Abstain.
+    const pollDec: Decision = {
+      ...fx.decision!,
+      window: 'referendum_polling',
+      votes: { favor: 5, against: 5 },
+      options: [{ index: 0, kind: 'pass' }],
+    }
+    expect(formatPassOption(pollDec.options[0]!, fx.view, pollDec).label).toBe('Abstain')
+
+    // Block window gives an explicit 1-line cue for highlighted blockers.
+    const blockerCopy = fx.view.seats[2]!.ready[0]!.card.copy!
+    const blockDec: Decision = {
+      ...fx.decision!,
+      window: 'action_block',
+      options: [
+        { index: 0, kind: 'pass' },
+        { index: 1, kind: 'declare_block', minion: blockerCopy },
+      ],
+    }
+    const blockInter = computeInteraction(blockDec, fx.view, {})
+    expect(formatDecisionPrompt(blockDec, fx.view, blockInter, 2)).toBe(
+      'Click a highlighted minion to block',
+    )
   })
 })

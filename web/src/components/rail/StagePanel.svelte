@@ -12,6 +12,7 @@
     formatDisciplineName,
     formatReferendumTerms,
     getCombatDirectChoices,
+    getInfluenceSlotActions,
     getStageChoices,
     isAllocationValid,
     maxAllocationForRecipient,
@@ -21,7 +22,7 @@
     resolveActionTarget,
     resolveReferendumCardId,
   } from '../../lib/game/interaction'
-  import { seatLetter } from '../../lib/game/seating'
+  import { seatLetter, seatRelation } from '../../lib/game/seating'
   import type { GameController } from '../../lib/game/session.svelte'
   import SvgIcon from '../cards/SvgIcon.svelte'
 
@@ -80,7 +81,12 @@
   function recipientLabel(alloc: Allocation, idx: number): string {
     const r = alloc.recipients[idx]
     if (!r) return `#${idx + 1}`
-    if (r.to.kind === 'seat') return `Seat ${seatLetter(r.to.seat)}`
+    if (r.to.kind === 'seat') {
+      const rel = seatRelation(view, r.to.seat, viewerSeat)
+      const tag =
+        rel === 'self' ? ' (You)' : rel === 'prey' ? ' (Prey)' : rel === 'predator' ? ' (Pred)' : ''
+      return `Seat ${seatLetter(r.to.seat)}${tag}`
+    }
     for (const s of view.seats) {
       for (const m of [...s.ready, ...s.torpor]) {
         if (m.card.copy === r.to.copy) return m.name
@@ -148,7 +154,12 @@
 
   let guidanceHint = $derived.by((): string | null => {
     if (!decision) return null
-    if (controller.influenceSlot) return 'Transfer blood'
+    if (decision.allocation) return null
+    if (controller.influenceSlot) {
+      const inf = getInfluenceSlotActions(decision, controller.influenceSlot)
+      if (inf?.influenceOut && !inf.transfer) return 'Influence out'
+      return 'Transfer blood'
+    }
     return formatDecisionPrompt(decision, view, inter, viewerSeat)
   })
 </script>
@@ -259,7 +270,7 @@
                 class="combat-chip"
                 title={`${side.maneuvers} optional maneuver(s)`}
               >
-                {side.maneuvers}M
+                {side.maneuvers} man
               </span>
             {/if}
             {#if side.presses > 0}
@@ -267,7 +278,7 @@
                 class="combat-chip"
                 title={`${side.presses} optional press(es)`}
               >
-                {side.presses}P
+                {side.presses} press
               </span>
             {/if}
             <span class="side-detail">

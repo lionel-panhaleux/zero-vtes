@@ -121,13 +121,14 @@ function outStripMinWidth(
   isSelf: boolean,
   isActive: boolean,
   cardW: number,
+  compactStrip = false,
 ): number {
   const badgesW =
-    112 +
+    (compactStrip ? 138 : 112) +
     (isActive && !seat.ousted ? 44 : 0) +
     (seat.edge ? 56 : 0) +
     (seat.vp_halves > 0 ? 44 : 0) +
-    112
+    (compactStrip ? 92 : 112)
   if (isSelf) {
     return Math.max(seat.edge ? 310 : 250, badgesW + selfOutTrayWidth(seat, cardW))
   }
@@ -135,11 +136,17 @@ function outStripMinWidth(
   const torp = seat.torpor.length
   const inc = seat.incapacitated?.length ?? 0
   const outCount = unc + torp + inc
-  const groups = (unc > 0 ? 1 : 0) + (torp > 0 ? 1 : 0) + (inc > 0 ? 1 : 0)
+  const groups = (unc > 0 && !compactStrip ? 1 : 0) + (torp > 0 ? 1 : 0) + (inc > 0 ? 1 : 0)
   const outW = oppOutCardWidth(cardW)
   const outH = Math.round((outW * 7) / 5)
+  const uncW =
+    unc === 0
+      ? 0
+      : compactStrip
+        ? outW + 2 + Math.max(0, unc - 1) * Math.max(16, outW - 12)
+        : unc * (outW + 8)
   const cardsW =
-    outCount > 0 ? (unc + inc) * (outW + 8) + torp * (outH + 8) + groups * 32 + 12 : 0
+    outCount > 0 ? uncW + inc * (outW + 8) + torp * (outH + 8) + groups * 28 + 8 : 0
   return badgesW + cardsW
 }
 
@@ -201,6 +208,7 @@ function seatWidthNeeded(
   cardH: number,
   stacks: readonly PermanentStack[],
   minionRows: 1 | 2,
+  compactStrip = false,
 ): number {
   const minionRowW = seatMinionsMetrics(seat, isSelf, cardW, cardH, minionRows).width
 
@@ -211,7 +219,7 @@ function seatWidthNeeded(
     permRowW += stacks[i]!.cards.length === 1 ? cardH : cardW
   }
   const playW = Math.max(minionRowW, permRowW) + SEAT_PAD_X
-  return Math.max(playW, outStripMinWidth(seat, isSelf, isActive, cardW))
+  return Math.max(playW, outStripMinWidth(seat, isSelf, isActive, cardW, compactStrip))
 }
 
 function chooseLaneMinionRows(
@@ -229,6 +237,7 @@ function chooseLaneMinionRows(
   const widthBySeat = new Map<number, number>()
   let totalW = 0
 
+  const compactStrip = seats.length >= 3
   for (const s of seats) {
     const stacks = groupPermanents(s.in_play, shingleLevel)
     stacksBySeat.set(s.seat, stacks)
@@ -241,6 +250,7 @@ function chooseLaneMinionRows(
       cardH,
       stacks,
       1,
+      compactStrip,
     )
     widthBySeat.set(s.seat, w)
     totalW += w
@@ -261,6 +271,7 @@ function chooseLaneMinionRows(
         cardH,
         stacksBySeat.get(s.seat)!,
         2,
+        compactStrip,
       )
       const savings = curW - nextW
       if (savings > bestSavings) {
@@ -449,13 +460,23 @@ export function computeBoardLayout(
     [topSeats, chosenTopRows],
     [bottomSeats, chosenBotRows],
   ] as const) {
+    const compactStrip = lane.length >= 3
     for (const s of lane) {
       const isSelf = s.seat === selfSeat
       const isActive = s.seat === activeSeat
       const minionRows = laneRows.get(s.seat) ?? 1
       const stacks = groupPermanents(s.in_play, chosenShingle)
-      const needed = seatWidthNeeded(s, isSelf, isActive, chosenW, cardHeight, stacks, minionRows)
-      const minW = Math.round(outStripMinWidth(s, isSelf, isActive, chosenW))
+      const needed = seatWidthNeeded(
+        s,
+        isSelf,
+        isActive,
+        chosenW,
+        cardHeight,
+        stacks,
+        minionRows,
+        compactStrip,
+      )
+      const minW = Math.round(outStripMinWidth(s, isSelf, isActive, chosenW, compactStrip))
       seatsMap.set(s.seat, {
         seat: s.seat,
         flexWeight: Math.max(1, Math.round(needed)),

@@ -263,8 +263,9 @@ Predator on RIGHT**.
   capping per-recipient `+` increments so allocating points never leaves fewer
   than `min_nonzero` recipients possible and displaying the `min_nonzero`
   requirement while Confirm is disabled. Vote choices label their source
-  (`Edge: For/Against`, `Card: For/Against`, `1 Pool → For/Against`). All option
-  pills, stage prompts, and resolving-card choices render directly from
+  (`Burn Edge: For/Against`, `Card vote: For/Against`, `1 Pool → For/Against`),
+  and `Pass` relabels as secondary `Abstain` while uncast votes remain. All
+  option pills, stage prompts, and resolving-card choices render directly from
   structured `OptionView` (`kind`, `effects`, `apart`, `mode`, `amount`,
   `favor`, `value`) and `Decision` (`window`, `purpose`, `about`, `due`,
   `allocation`) fields without regex scraping of English `opt.text` or
@@ -320,9 +321,9 @@ Predator on RIGHT**.
   empty phase headers, merges consecutive transfers + pool ticks into one line,
   and collapses `influence_out` / `play` + `enters_play` pairs.
 - **Streamlined footer and dock HUD**:
-  - Dedicated `Feedback` (`Shift+F`, `Command::Feedback`) and `Fullscreen`
-    (`F`) buttons live on the left edge of the Hand dock (plus `Feedback` /
-    `Exit` in the rail footer).
+  - Dedicated `Fullscreen` (`F`) button lives on the left edge of the Hand dock;
+    `Feedback` (`Shift+F`, `Command::Feedback`) and `Exit` live in the rail
+    footer.
   - Unambiguous **Smart pass** slider toggle (ON by default; auto-passes
     trivial windows — no phase-by-phase stop pips).
   - `Undo` (`Backspace`) and steel-blue **`Pass [Space]`** (labeled dynamically

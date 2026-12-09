@@ -7,7 +7,7 @@
     splitMinionRows,
     type SeatLayout,
   } from '../../lib/game/layout'
-  import { formatVp, seatLetter } from '../../lib/game/seating'
+  import { formatVp, seatLetter, type SeatRelation } from '../../lib/game/seating'
   import type { GameController } from '../../lib/game/session.svelte'
   import Card from '../cards/Card.svelte'
   import CardSlot from '../cards/CardSlot.svelte'
@@ -19,6 +19,8 @@
     lane: 'top' | 'bottom'
     isSelf: boolean
     isActive: boolean
+    relation?: SeatRelation | null
+    compactStrip?: boolean
     cardWidth: number
     seatLayout: SeatLayout
     controller: GameController
@@ -29,6 +31,8 @@
     lane,
     isSelf,
     isActive,
+    relation = null,
+    compactStrip = false,
     cardWidth,
     seatLayout,
     controller,
@@ -152,6 +156,7 @@
     <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
     <div
       class="out-strip"
+      class:is-compact={compactStrip}
       class:strip-active={isActive && !seat.ousted}
       class:strip-interactive={seatRim !== 'none'}
       class:strip-candidate={seatRim === 'candidate'}
@@ -176,6 +181,11 @@
           {letter}
         </span>
         <span class="seat-name" title={seat.name}>{seat.name}</span>
+        {#if relation === 'prey'}
+          <span class="relation-pill relation-prey" title="Your prey">PREY</span>
+        {:else if relation === 'predator'}
+          <span class="relation-pill relation-pred" title="Your predator">PRED</span>
+        {/if}
         <span class="pool-pill" title="Pool">{seat.pool}</span>
         {#if isActive && !seat.ousted}
           <span class="turn-pill" title="Active turn">TURN</span>
@@ -260,7 +270,7 @@
       {#if !isSelf}
         <div class="out-cards">
           {#if seat.uncontrolled.length > 0}
-            <div class="out-group" title="Uncontrolled region">
+            <div class="out-group out-unc" title="Uncontrolled region">
               <span class="out-tag">UNC</span>
               {#each seat.uncontrolled as slot, sIdx (`unc-${seat.seat}-${sIdx}`)}
                 {@const sRim = rimForSlot(sIdx, slot.card.copy)}
@@ -660,7 +670,31 @@
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+    min-width: 38px;
     max-width: 96px;
+  }
+
+  .relation-pill {
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    padding: 1px 4px;
+    border-radius: 2px;
+    border: 1px solid var(--border-strong);
+    background: rgba(33, 30, 32, 0.72);
+    color: var(--ink-secondary);
+    line-height: 1.2;
+    flex-shrink: 0;
+  }
+
+  .relation-prey {
+    border-color: rgba(108, 199, 232, 0.45);
+    color: #b7dfee;
+  }
+
+  .relation-pred {
+    border-color: rgba(207, 42, 56, 0.45);
+    color: #e4b4b9;
   }
 
   .pool-pill {
@@ -802,6 +836,36 @@
 
   .out-card-wrap {
     padding: 4px;
+  }
+
+  .out-strip.is-compact {
+    gap: 4px;
+    padding: 3px 5px;
+  }
+
+  .out-strip.is-compact .strip-identity {
+    gap: 4px;
+  }
+
+  .out-strip.is-compact .zone-chip {
+    padding: 1px 3.5px;
+    font-size: 10px;
+  }
+
+  .out-strip.is-compact .out-unc .out-tag {
+    display: none;
+  }
+
+  .out-strip.is-compact .out-unc {
+    gap: 0;
+  }
+
+  .out-strip.is-compact .out-unc .out-card-wrap {
+    padding: 3px 1px;
+  }
+
+  .out-strip.is-compact .out-unc .out-card-wrap + .out-card-wrap {
+    margin-left: -14px;
   }
 
   .play-field {

@@ -362,6 +362,8 @@
         {#if deckTab === 'link'}
           <div class="link-form">
             <input
+              id="deck-link-input"
+              name="deckLink"
               type="url"
               class="link-input"
               placeholder="https://vdb.im/decks/… · amaranth.vtes.co.nz · vtesdecks.com"
@@ -427,6 +429,8 @@
           </div>
         {:else if deckTab === 'taught'}
           <input
+            id="taught-deck-filter"
+            name="taughtDeckFilter"
             type="text"
             class="filter-input"
             placeholder="Filter weakest bot matchups…"
@@ -453,6 +457,8 @@
           </div>
         {:else}
           <input
+            id="precon-deck-filter"
+            name="preconDeckFilter"
             type="text"
             class="filter-input"
             placeholder="Filter preconstructed decks…"
@@ -495,6 +501,8 @@
 
               <div class="opp-controls">
                 <select
+                  id={`opponent-supertype-${idx}`}
+                  name={`opponentSupertype${idx}`}
                   class="supertype-select"
                   aria-label={`${opponentRoleLabel(idx)} supertype`}
                   value={opp.deck ? '__custom' : opp.supertype}
@@ -532,6 +540,8 @@
         <div class="start-wrap">
           <label class="fs-pref">
             <input
+              id="auto-fullscreen-pref"
+              name="autoFullscreen"
               type="checkbox"
               checked={autoFullscreen}
               onchange={(e) => toggleAutoFullscreen((e.currentTarget as HTMLInputElement).checked)}

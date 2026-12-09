@@ -18,7 +18,7 @@
     type ActionPlayedCard,
   } from '../../lib/game/interaction'
   import { computeBoardLayout } from '../../lib/game/layout'
-  import { computeTableSeating, seatLetter } from '../../lib/game/seating'
+  import { computeTableSeating, seatLetter, seatRelation } from '../../lib/game/seating'
   import type { GameController } from '../../lib/game/session.svelte'
   import Card from '../cards/Card.svelte'
   import SvgIcon from '../cards/SvgIcon.svelte'
@@ -102,10 +102,10 @@
       cap != null && cap > unc.counters ? cap - unc.counters : null
     const addSteps: number[] = []
     if (maxAdd >= 1) addSteps.push(1)
-    if (neededToOut != null && neededToOut > 1 && neededToOut < maxAdd) {
-      addSteps.push(neededToOut)
+    if (neededToOut != null && neededToOut > 1) {
+      const bulk = Math.min(maxAdd, neededToOut)
+      if (bulk > 1) addSteps.push(bulk)
     }
-    if (maxAdd > 1) addSteps.push(maxAdd)
     return {
       slotRef,
       name: info?.printed_name ?? `Slot ${slotRef.slot + 1}`,
@@ -193,6 +193,7 @@
 
   let resolvingPrompt = $derived.by((): string | null => {
     if (!resolvingCard) return null
+    if (controller.decision?.allocation) return null
     const text = formatDecisionPrompt(controller.decision, view, inter, viewerSeat)
     if (!text || text === resolvingCard.name) return null
     if (
@@ -281,6 +282,8 @@
         lane="top"
         isSelf={seat.seat === seating.selfSeat}
         isActive={view.active === seat.seat}
+        relation={seatRelation(view, seat.seat, seating.selfSeat)}
+        compactStrip={seating.topSeats.length >= 3}
         cardWidth={layout.cardWidth}
         seatLayout={sLayout}
         {controller}
@@ -511,6 +514,7 @@
         lane="bottom"
         isSelf={seat.seat === seating.selfSeat}
         isActive={view.active === seat.seat}
+        relation={seatRelation(view, seat.seat, seating.selfSeat)}
         cardWidth={layout.cardWidth}
         seatLayout={sLayout}
         {controller}
@@ -544,7 +548,7 @@
             title="Withdraw 1 blood back to pool (costs 2 transfers)"
             onclick={() => controller.submitOption(wOpt, undefined, true)}
           >
-            -1
+            -1 (2T)
           </button>
         {/if}
         {#each influenceSummary.addSteps as step}
@@ -664,7 +668,7 @@
     position: relative;
     display: flex;
     flex-direction: column;
-    overflow: hidden;
+    overflow: clip;
     background: radial-gradient(ellipse at 50% 46%, var(--bg-cloth-center) 0%, var(--bg-cloth) 72%, #0e0c0d 100%);
   }
 
@@ -690,7 +694,7 @@
     min-height: 0;
     display: flex;
     flex-direction: row;
-    overflow: hidden;
+    overflow: clip;
   }
 
   .center-seam {

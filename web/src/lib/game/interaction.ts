@@ -1108,7 +1108,10 @@ export function formatCompactOption(
         ? findCardByCopy(view, opt.target.copy)?.name ?? `#${opt.target.copy}`
         : null
 
-  if (opt.kind === 'hand_strike') return { label: 'Hand Strike', tone: 'to-pool' }
+  if (opt.kind === 'hand_strike') {
+    const strikeDmg = opt.effects?.find((e) => e.strike?.n != null)?.strike?.n
+    return { label: strikeDmg != null ? `Hand Strike (${strikeDmg})` : 'Hand Strike', tone: 'to-pool' }
+  }
   if (opt.kind === 'strike_combat_ends') return { label: 'Combat Ends', tone: 'to-blood' }
   if (opt.kind === 'committed_strike') return { label: 'Committed Strike', tone: 'to-pool' }
   if (opt.kind === 'burn_weapon_strike') {
@@ -1535,7 +1538,7 @@ export function formatPassOption(
 ): { label: string; tone: PillTone } {
   const endPhase = opt.effects?.find((e) => e.kind === 'end_phase')
   if (endPhase) {
-    return { label: `End ${endPhase.detail ?? ''} phase`.trim(), tone: 'default' }
+    return { label: `End ${endPhase.detail ?? ''}`.trim(), tone: 'default' }
   }
   const blockEff = opt.effects?.find((e) => e.kind === 'block')
   if (blockEff) {
@@ -1579,6 +1582,13 @@ export function formatPassOption(
   if (decision) {
     const byPurpose = formatPurposePassOption(decision, view)
     if (byPurpose) return byPurpose
+    if (
+      (decision.window === 'referendum_polling' || decision.window === 'blood_hunt_polling') &&
+      decision.votes &&
+      (decision.votes.favor > 0 || decision.votes.against > 0)
+    ) {
+      return { label: 'Abstain', tone: 'default' }
+    }
   }
   return { label: 'Pass', tone: 'default' }
 }
@@ -1696,7 +1706,7 @@ function formatVoteOption(
   const side = opt.favor ? 'For' : 'Against'
   const tone: PillTone = opt.favor ? 'to-blood' : 'to-pool'
   if (opt.kind === 'cast_edge') {
-    return { label: `Edge: ${side}`, tone }
+    return { label: `Burn Edge: ${side}`, tone }
   }
   if (opt.kind === 'cast_granted_votes') {
     return { label: `Granted: ${side}`, tone }
@@ -1705,7 +1715,7 @@ function formatVoteOption(
     const burnsPool = opt.effects?.some(
       (e) => e.kind === 'pool' && (e.n ?? 0) < 0,
     )
-    return { label: burnsPool ? `1 Pool → ${side}` : `Card: ${side}`, tone }
+    return { label: burnsPool ? `1 Pool → ${side}` : `Card vote: ${side}`, tone }
   }
   if (opt.kind === 'burn_for_vote') {
     const cardName = opt.card?.id != null ? cardDisplayName(opt.card.id) : null
@@ -2933,7 +2943,8 @@ export function updateCombatPressState(
       ev.kind === 'combat_begins' ||
       ev.kind === 'strikes' ||
       ev.kind === 'combat_ends' ||
-      ev.kind === 'undone'
+      ev.kind === 'undone' ||
+      (ev.kind === 'combat_state' && ev.combat.range == null)
     ) {
       state = 'none'
     } else if (
@@ -3144,8 +3155,11 @@ export function formatAllocationSummary(
   viewerSeat: number | null,
 ): string {
   const firstEff = alloc.recipients.find((r) => (r.effects?.length ?? 0) > 0)?.effects?.[0]
+  const allSeats = alloc.recipients.length > 0 && alloc.recipients.every((r) => r.to.kind === 'seat')
   const minNote =
-    alloc.min_nonzero > 1 ? ` (min ${alloc.min_nonzero})` : ''
+    alloc.min_nonzero > 1
+      ? ` (min ${alloc.min_nonzero} ${allSeats ? 'players' : 'targets'})`
+      : ''
   if (firstEff?.kind === 'pool' && (firstEff.n ?? 0) > 0) {
     const fromSeat = decision?.about?.seat
     const fromWho =
@@ -3678,9 +3692,8 @@ export function formatDecisionPrompt(
   if (inter.step === 'minion') return 'Pick glowing minion'
   if (inter.step === 'slot') return 'Pick glowing uncontrolled'
   if (inter.step === 'mode') {
-    return inter.candidateHandIds.size > 0
-      ? 'Choose action or glowing hand card'
-      : 'Choose mode'
+    if (inter.candidateHandIds.size > 0) return 'Choose action or glowing hand card'
+    return inter.stagedHandId == null ? 'Choose action' : 'Choose mode'
   }
 
   if (decision.allocation) {
@@ -3703,6 +3716,9 @@ export function formatDecisionPrompt(
   const fromTerms = formatTermsPrompt(decision, view, viewerSeat)
   if (fromTerms) return fromTerms
 
+  if (decision.window === 'action_block' && inter.step === 'none' && inter.blockCopies.size > 0) {
+    return 'Click a highlighted minion to block'
+  }
   if (decision.window === 'rescue_cost') {
     const target = resolveActionTarget(view, viewerSeat)
     return target

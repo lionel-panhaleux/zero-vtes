@@ -59,16 +59,6 @@
   <div class="dock-hud" onclick={(e) => e.stopPropagation()}>
     <button
       type="button"
-      class="hud-btn hud-feedback"
-      title="Send quick UI, card, or rules feedback (Shift+F)"
-      onclick={() => {
-        controller.feedbackOpen = true
-      }}
-    >
-      Feedback
-    </button>
-    <button
-      type="button"
       class="hud-btn"
       title={isFullscreen ? 'Exit fullscreen (F)' : 'Enter fullscreen (F)'}
       onclick={onToggleFullscreen}
@@ -272,16 +262,6 @@
   .hud-btn:hover {
     background: var(--bg-elevated-hover);
     border-color: var(--silver);
-  }
-
-  .hud-feedback {
-    background: var(--accent-bg);
-    border-color: var(--accent-border);
-    color: #ffffff;
-  }
-
-  .hud-feedback:hover {
-    background: var(--accent-bg-hover);
   }
 
   .hud-pace {

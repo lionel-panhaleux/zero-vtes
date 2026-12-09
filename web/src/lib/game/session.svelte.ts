@@ -613,6 +613,9 @@ export class GameController {
     } else if (result.kind === 'stage') {
       this.stage = result.stage
       this.influenceSlot = null
+      if (result.stage.cardId != null) {
+        this.hovered = null
+      }
       const hasAny = Object.keys(result.stage).length > 0
       this.anchorRect = hasAny ? toAnchorRect(anchor) : null
     }
