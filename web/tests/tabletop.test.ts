@@ -3346,17 +3346,69 @@ describe('engine log formatting and deckbuilder link detection', () => {
 
     // Block window gives an explicit 1-line cue for highlighted blockers.
     const blockerCopy = fx.view.seats[2]!.ready[0]!.card.copy!
+    const noBlockerView = {
+      ...fx.view,
+      action: fx.view.action ? { ...fx.view.action, blocker: null } : null,
+    }
     const blockDec: Decision = {
       ...fx.decision!,
       window: 'action_block',
       options: [
-        { index: 0, kind: 'pass' },
+        { index: 0, kind: 'pass', effects: [{ kind: 'block', detail: 'declines' }] },
         { index: 1, kind: 'declare_block', minion: blockerCopy },
       ],
     }
-    const blockInter = computeInteraction(blockDec, fx.view, {})
-    expect(formatDecisionPrompt(blockDec, fx.view, blockInter, 2)).toBe(
+    const blockInter = computeInteraction(blockDec, noBlockerView, {})
+    expect(formatDecisionPrompt(blockDec, noBlockerView, blockInter, 2)).toBe(
       'Click a highlighted minion to block',
+    )
+    expect(formatPassOption(blockDec.options[0]!, noBlockerView, blockDec).label).toBe(
+      'Decline block',
+    )
+
+    // After declaring a blocker, show needed intercept and Pass.
+    const postBlockView = {
+      ...fx.view,
+      action: {
+        ...fx.view.action!,
+        seat: 1,
+        acting: fx.view.seats[1]!.ready[0]!.card.copy!,
+        kind: 'bleed' as const,
+        stealth: 2,
+        intercept: 1,
+        blocker: blockerCopy,
+      },
+    }
+    const postBlockInter = computeInteraction(blockDec, postBlockView, {})
+    expect(formatDecisionPrompt(blockDec, postBlockView, postBlockInter, 2)).toBe(
+      'Need +1 intercept to block',
+    )
+    expect(formatPassOption(blockDec.options[0]!, postBlockView, blockDec).label).toBe('Pass')
+
+    // Anytime board cards explain pauses on opponent Discard / own Unlock.
+    const barrensCopy = fx.view.seats[2]!.in_play[0]!.card.copy!
+    const barrensName = cardDisplayName(fx.view.seats[2]!.in_play[0]!.card.id)
+    const oppDiscardView = {
+      ...fx.view,
+      active: 1,
+      phase: 'discard' as const,
+      action: null,
+      combat: null,
+      referendum: null,
+    }
+    const pauseDec: Decision = {
+      ...fx.decision!,
+      window: 'discard_phase',
+      source: null,
+      purpose: null,
+      options: [
+        { index: 0, kind: 'pass' },
+        { index: 1, kind: 'use_ability', card: { copy: barrensCopy } },
+      ],
+    }
+    const pauseInter = computeInteraction(pauseDec, oppDiscardView, {})
+    expect(formatDecisionPrompt(pauseDec, oppDiscardView, pauseInter, 2)).toBe(
+      `Use ${barrensName} or pass`,
     )
   })
 })

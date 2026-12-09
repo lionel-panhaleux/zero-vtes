@@ -1543,7 +1543,11 @@ export function formatPassOption(
   const blockEff = opt.effects?.find((e) => e.kind === 'block')
   if (blockEff) {
     if (blockEff.detail === 'resigned') return { label: 'Resign block', tone: 'to-pool' }
-    if (blockEff.detail === 'declines') return { label: 'Decline block', tone: 'default' }
+    if (blockEff.detail === 'declines') {
+      return view?.action?.blocker != null
+        ? { label: 'Pass', tone: 'default' }
+        : { label: 'Decline block', tone: 'default' }
+    }
     return { label: 'Keep block', tone: 'to-blood' }
   }
   const burnEff = opt.effects?.find((e) => e.kind === 'burn')
@@ -3716,8 +3720,16 @@ export function formatDecisionPrompt(
   const fromTerms = formatTermsPrompt(decision, view, viewerSeat)
   if (fromTerms) return fromTerms
 
-  if (decision.window === 'action_block' && inter.step === 'none' && inter.blockCopies.size > 0) {
-    return 'Click a highlighted minion to block'
+  if (decision.window === 'action_block' && inter.step === 'none') {
+    if (view?.action?.blocker != null) {
+      const need = view.action.stealth - (view.action.intercept ?? 0)
+      return need > 0
+        ? `Need +${need} intercept to block`
+        : 'Blocking — play reactions or pass'
+    }
+    if (inter.blockCopies.size > 0) {
+      return 'Click a highlighted minion to block'
+    }
   }
   if (decision.window === 'rescue_cost') {
     const target = resolveActionTarget(view, viewerSeat)
@@ -3748,6 +3760,28 @@ export function formatDecisionPrompt(
     const limbo = resolveLimboCard(view)
     if (limbo) {
       return `As played: ${cardDisplayName(limbo.id)}`
+    }
+  }
+  if (
+    inter.step === 'none' &&
+    inter.passOption != null &&
+    view &&
+    !view.action &&
+    !view.combat &&
+    !view.referendum &&
+    inter.usableCopies.size > 0 &&
+    inter.usableHandIds.size === 0 &&
+    inter.usableSlots.size === 0 &&
+    (view.active !== viewerSeat || view.phase === 'unlock' || view.phase === 'discard')
+  ) {
+    const names: string[] = []
+    for (const copy of inter.usableCopies) {
+      const name = findCardByCopy(view, copy)?.name
+      if (name && !names.includes(name)) names.push(name)
+      if (names.length >= 2) break
+    }
+    if (names.length > 0) {
+      return `Use ${names.join(' / ')} or pass`
     }
   }
   return null

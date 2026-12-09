@@ -372,6 +372,9 @@
             {@const rim = rimForCopy(minion.card.copy)}
             {@const isActing = controller.view?.action?.acting === minion.card.copy}
             {@const isBlocker = controller.view?.action?.blocker === minion.card.copy}
+            {@const isActionTarget =
+              controller.view?.action?.target?.kind === 'card' &&
+              controller.view.action.target.copy === minion.card.copy}
             {@const inCombat = controller.view?.combat?.minions.includes(minion.card.copy ?? -1) ?? false}
             <MinionStack
               {minion}
@@ -380,6 +383,7 @@
               {rimForCopy}
               {isActing}
               {isBlocker}
+              {isActionTarget}
               {inCombat}
               {onMinionClick}
               onAttachmentClick={onPermanentClick}

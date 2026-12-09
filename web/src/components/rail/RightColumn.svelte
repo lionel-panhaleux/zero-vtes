@@ -120,10 +120,25 @@
     {/if}
 
     <div class="footer-status">
-      <div class="turn-phase">
-        <span class="turn-badge">T{view.turn} · {seatLetter(view.active)}</span>
-        <span class="phase-badge">{phaseLabel}</span>
-      </div>
+      <span class="turn-badge">T{view.turn} · {seatLetter(view.active)}</span>
+      <span class="phase-badge">{phaseLabel}</span>
+    </div>
+
+    <div class="footer-controls">
+      <label class="smart-pass-row">
+        <span class="sp-label">Smart pass</span>
+        <button
+          type="button"
+          role="switch"
+          aria-label="Toggle smart pass"
+          aria-checked={controller.smartPass}
+          class="sp-switch"
+          class:is-on={controller.smartPass}
+          onclick={() => controller.toggleSmartPass()}
+        >
+          <span class="sp-knob"></span>
+        </button>
+      </label>
       <div class="footer-meta-btns">
         <button
           type="button"
@@ -145,21 +160,6 @@
         </button>
       </div>
     </div>
-
-    <label class="smart-pass-row">
-      <span class="sp-label">Smart pass</span>
-      <button
-        type="button"
-        role="switch"
-        aria-label="Toggle smart pass"
-        aria-checked={controller.smartPass}
-        class="sp-switch"
-        class:is-on={controller.smartPass}
-        onclick={() => controller.toggleSmartPass()}
-      >
-        <span class="sp-knob"></span>
-      </button>
-    </label>
 
     <div class="footer-actions">
       <button
@@ -340,11 +340,11 @@
     gap: 6px;
   }
 
-  .turn-phase {
+  .footer-controls {
     display: flex;
     align-items: center;
-    gap: 5px;
-    min-width: 0;
+    justify-content: space-between;
+    gap: 6px;
   }
 
   .turn-badge {
@@ -380,11 +380,11 @@
   }
 
   .smart-pass-row {
-    display: flex;
+    display: inline-flex;
     align-items: center;
-    justify-content: space-between;
+    gap: 6px;
     cursor: pointer;
-    font-size: 12px;
+    font-size: 11.5px;
     color: var(--ink-secondary);
   }
 

@@ -11,6 +11,7 @@
     formatDecisionPrompt,
     formatDisciplineName,
     formatReferendumTerms,
+    getBoardCardChoices,
     getCombatDirectChoices,
     getInfluenceSlotActions,
     getStageChoices,
@@ -159,6 +160,13 @@
       const inf = getInfluenceSlotActions(decision, controller.influenceSlot)
       if (inf?.influenceOut && !inf.transfer) return 'Influence out'
       return 'Transfer blood'
+    }
+    if (
+      !inter.hasStage &&
+      stageChoices.length === 0 &&
+      getBoardCardChoices(decision, view, inter).length > 0
+    ) {
+      return null
     }
     return formatDecisionPrompt(decision, view, inter, viewerSeat)
   })

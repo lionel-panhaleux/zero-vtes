@@ -13,6 +13,7 @@
     rimForCopy: (copy: number | null | undefined) => CardRim
     isActing: boolean
     isBlocker: boolean
+    isActionTarget?: boolean
     inCombat: boolean
     onMinionClick: (minion: MinionView, ev: MouseEvent) => void
     onAttachmentClick: (att: InPlayView, ev: MouseEvent) => void
@@ -30,6 +31,7 @@
     rimForCopy,
     isActing,
     isBlocker,
+    isActionTarget = false,
     inCombat,
     onMinionClick,
     onAttachmentClick,
@@ -168,6 +170,13 @@
     style:top={`${attOffsetY}px`}
     style:z-index={attCount + 2}
   >
+    {#if isActing && !inCombat}
+      <span class="role-badge badge-acting">ACTING</span>
+    {:else if isBlocker && !inCombat}
+      <span class="role-badge badge-blocking">BLOCKING</span>
+    {:else if isActionTarget && !inCombat}
+      <span class="role-badge badge-target">TARGET</span>
+    {/if}
     <CardSlot {cardWidth} locked={minion.locked}>
       <Card
         cardId={minion.card.id}
@@ -223,6 +232,41 @@
   .minion-front-layer {
     position: absolute;
     left: 0;
+  }
+
+  .role-badge {
+    position: absolute;
+    top: -6px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 35;
+    pointer-events: none;
+    padding: 1px 5px;
+    border-radius: 2px;
+    font-size: 8.5px;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    line-height: 1.25;
+    white-space: nowrap;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.85);
+  }
+
+  .badge-acting {
+    background: var(--silver);
+    color: #0a090a;
+    border: 1px solid #ffffff;
+  }
+
+  .badge-blocking {
+    background: var(--crimson);
+    color: #ffffff;
+    border: 1px solid #f4a3aa;
+  }
+
+  .badge-target {
+    background: var(--rim-candidate);
+    color: #14100b;
+    border: 1px solid #ffe4a3;
   }
 
   .att-overflow-badge {
