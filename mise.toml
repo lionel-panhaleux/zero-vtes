@@ -68,8 +68,13 @@ description = "Run web/ (zvtes-web) unit tests with Vitest"
 run = "npm test --prefix web"
 
 [tasks.web-build]
-description = "Build web/ (zvtes-web) static SPA into web/dist"
+description = "Build zvtes-web static SPA into web/dist"
 run = "npm run build --prefix web"
+
+[tasks.web-serve]
+description = "Run zvtes-web dev server on 127.0.0.1:5173 pointed at local zvtes-server (127.0.0.1:8040)"
+env = { VITE_ENGINE_SERVER = "http://127.0.0.1:8040" }
+run = "npm run dev --prefix web -- --host 127.0.0.1 --port 5173"
 
 [tasks.web-assets-check]
 description = "Verify all 64 WebP card frames and V5 cost icons exist in web/public"
@@ -154,8 +159,7 @@ interactive = true
 run = "uv run --group deploy pyinfra inventory.py deploy.py --diff"
 
 [tasks.deploy-web]
-description = "Build zvtes-web and deploy it to zero.krcg.org on frankfurt via pyinfra (shows diff first)"
+description = "Build zvtes-web and deploy it to zero.krcg.org on frankfurt via pyinfra"
 depends = ["web-build"]
 dir = "deploy"
-interactive = true
-run = "uv run --group deploy pyinfra inventory.py web.py --diff"
+run = "uv run --group deploy pyinfra inventory.py web.py -y"
