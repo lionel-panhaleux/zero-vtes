@@ -57,9 +57,11 @@ and evaluation), `sc-change` (`../succubus-club`).
 
 **Scope grows in place.** When exploration reveals adjacent necessary work, an
 engine bug, a missing event mapping, or a stale page sharing the same
-abstraction, fix it inside this task. Only genuinely separable discoveries go
-through `/intake`. Never leave the board longer than you found it, minus the
-line you completed.
+abstraction, fix it inside this task. Whenever fixing a defect in a card's
+interpretation, examine all similar cards (sharing the same mechanism,
+requirement, window, or wording) for the same defect and fix them in the same
+change. Only genuinely separable discoveries go through `/intake`. Never leave
+the board longer than you found it, minus the line you completed.
 
 ### Key code rules (`docs/principles.md`)
 

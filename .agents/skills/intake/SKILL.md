@@ -54,7 +54,10 @@ loop as an ordinary line.
 
 **Scope** — split only on real abstraction boundaries (crate, wire contract,
 independent subsystem) so an agent holds each part in context. **Never split to
-defer.** A large cohesive change is one line.
+defer.** A large cohesive change is one line. Whenever a defect in a card's
+interpretation is detected, include a sibling audit of all similar cards
+(sharing the same mechanism, requirement, window, or wording) inside the same
+line.
 
 **Doc-impact** — name the docs pages this work will touch before it starts.
 Review checks that list. "None" is a legitimate answer and must be justified.
