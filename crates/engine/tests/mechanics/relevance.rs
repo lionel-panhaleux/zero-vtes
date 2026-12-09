@@ -2592,3 +2592,101 @@ fn vagabond_mystic_pauses_smart_pass_for_hurt_combatant_outside_damage_resolutio
         assert!(saw_before_strikes);
     }
 }
+
+/// Marking a Red List minion in torpor during `MasterPhase` is `Noise(NoOp)`
+/// and auto-passes in `smart_filter`, while marking a ready Red List minion
+/// stays `Relevant` and prompts.
+#[test]
+fn torpid_red_list_mark_is_noise_while_ready_is_relevant() {
+    for in_torpor in [true, false] {
+        let mut e = Engine::bare(2);
+        let rl = e.add_minion(SeatId(0), find_card("Enkidu, The Noah"), 6, in_torpor);
+        e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+        e.add_minion(SeatId(1), plain("Ventrue", 0), 4, false);
+        e.add_minion(SeatId(1), plain("Ventrue", 1), 4, false);
+
+        let mut saw_master = false;
+        for _ in 0..40 {
+            let Step::Decision(req) = e.run() else {
+                panic!("game ended early");
+            };
+            if req.seat == SeatId(1) && req.window == WindowLabel::MasterPhase {
+                let mark = req
+                    .options
+                    .iter()
+                    .position(|o| *o == Choice::ChooseMinion(rl))
+                    .expect("Red List mark offered");
+                let pass = req.options.iter().position(|o| *o == Choice::Pass).unwrap();
+                if in_torpor {
+                    assert_eq!(
+                        e.classify_option(&req, mark),
+                        OptionRelevance::Noise(NoiseReason::NoOp)
+                    );
+                    assert_eq!(e.smart_filter(&req), SmartDecision::AutoTake(pass));
+                } else {
+                    assert_eq!(e.classify_option(&req, mark), OptionRelevance::Relevant);
+                    assert_eq!(e.smart_filter(&req), SmartDecision::Ask(vec![pass, mark]));
+                }
+                saw_master = true;
+                break;
+            }
+            let pick = req
+                .options
+                .iter()
+                .position(|o| *o == Choice::Pass)
+                .unwrap_or(0);
+            e.choose(pick);
+        }
+        assert!(saw_master, "in_torpor={in_torpor}");
+    }
+
+    // With both a ready and a torpid Red List minion, only the ready mark is
+    // kept in `smart_filter`.
+    let mut e = Engine::bare(2);
+    let ready_rl = e.add_minion(SeatId(0), find_card("Enkidu, The Noah"), 6, false);
+    let torpid_rl = e.add_minion(SeatId(0), plain("Brujah", 0), 4, true);
+    e.state.minions[torpid_rl.index()].made_red_list = true;
+    e.add_minion(SeatId(1), plain("Ventrue", 0), 4, false);
+    e.add_minion(SeatId(1), plain("Ventrue", 1), 4, false);
+
+    let mut saw_master = false;
+    for _ in 0..40 {
+        let Step::Decision(req) = e.run() else {
+            panic!("game ended early");
+        };
+        if req.seat == SeatId(1) && req.window == WindowLabel::MasterPhase {
+            let ready_idx = req
+                .options
+                .iter()
+                .position(|o| *o == Choice::ChooseMinion(ready_rl))
+                .expect("ready Red List mark offered");
+            let torpid_idx = req
+                .options
+                .iter()
+                .position(|o| *o == Choice::ChooseMinion(torpid_rl))
+                .expect("torpid Red List mark offered");
+            let pass = req.options.iter().position(|o| *o == Choice::Pass).unwrap();
+            assert_eq!(
+                e.classify_option(&req, ready_idx),
+                OptionRelevance::Relevant
+            );
+            assert_eq!(
+                e.classify_option(&req, torpid_idx),
+                OptionRelevance::Noise(NoiseReason::NoOp)
+            );
+            assert_eq!(
+                e.smart_filter(&req),
+                SmartDecision::Ask(vec![pass, ready_idx])
+            );
+            saw_master = true;
+            break;
+        }
+        let pick = req
+            .options
+            .iter()
+            .position(|o| *o == Choice::Pass)
+            .unwrap_or(0);
+        e.choose(pick);
+    }
+    assert!(saw_master);
+}

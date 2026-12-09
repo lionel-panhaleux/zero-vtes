@@ -23,7 +23,8 @@ pub enum OptionRelevance {
 /// Why an optional move is filtered in smart-pass mode.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NoiseReason {
-    /// Legal no-op ability (`Engine::gains_nothing`; rules-qa 17.4).
+    /// Legal no-op option (`Engine::gains_nothing`, 0-bleed reduction, or
+    /// non-ready Red List mark; rules-qa 17.4).
     NoOp,
     /// Wake or reaction unlock outside its relevant moment (rules-qa 96.4).
     OutOfMomentWake,
@@ -215,6 +216,13 @@ impl Engine {
         }
         if matches!(*c, Choice::DeclareBlock { .. }) {
             return OptionRelevance::Relevant;
+        }
+        if req.window == WindowLabel::MasterPhase {
+            if let Choice::ChooseMinion(m) = *c {
+                if st.is_red_list(m) && !st.minions[m.index()].ready() {
+                    return OptionRelevance::Noise(NoiseReason::NoOp);
+                }
+            }
         }
         let Some((mode, is_play, ability_source)) = mode_info else {
             return OptionRelevance::Relevant;

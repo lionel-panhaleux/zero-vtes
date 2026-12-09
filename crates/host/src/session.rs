@@ -4372,4 +4372,71 @@ mod tests {
         }
         assert!(passed_during_attempt && prompted_at_own_moment);
     }
+
+    /// Under `PromptMode::Smart`, marking a torpid Red List minion in
+    /// `MasterPhase` auto-passes, while `PromptMode::All` and ready Red List
+    /// minions still prompt.
+    #[test]
+    fn smart_pass_red_list_mark_torpid_vs_ready() {
+        for in_torpor in [true, false] {
+            for mode in [PromptMode::Smart, PromptMode::All] {
+                let (mut s, _) = session();
+                let mut e = Engine::bare(2);
+                let rl = e.add_minion(SeatId(0), find_card("Enkidu, The Noah"), 6, in_torpor);
+                e.add_minion(SeatId(0), find_card("Madison"), 4, false);
+                e.add_minion(SeatId(1), find_card("Crystal Lynn"), 4, false);
+                e.add_minion(SeatId(1), find_card("Doc Martina"), 6, false);
+                e.notes = Some(Vec::new());
+                s.engine = e;
+                s.set_seat_settings(SeatId(1), mode, std::collections::BTreeMap::new());
+
+                let mut saw_master = false;
+                for _ in 0..40 {
+                    let next = s.advance();
+                    let req = s.request().expect("decision").clone();
+                    if req.seat == SeatId(1) && req.window == WindowLabel::MasterPhase {
+                        let mark = req
+                            .options
+                            .iter()
+                            .position(|o| *o == Choice::ChooseMinion(rl))
+                            .expect("Red List mark offered");
+                        let pass = req.options.iter().position(|o| *o == Choice::Pass).unwrap();
+                        if in_torpor && mode == PromptMode::Smart {
+                            assert!(
+                                matches!(
+                                    next,
+                                    Next::Take {
+                                        index,
+                                        taken: Taken::Passed,
+                                    } if index == pass
+                                ),
+                                "torpid Red List mark should auto-pass under Smart"
+                            );
+                        } else {
+                            let Next::Ask { shown, .. } = next else {
+                                panic!("expected prompt for in_torpor={in_torpor} mode={mode:?}");
+                            };
+                            assert!(shown.contains(&pass) && shown.contains(&mark));
+                        }
+                        saw_master = true;
+                        break;
+                    }
+                    match next {
+                        Next::Take { index, taken } => s.take(index, taken),
+                        Next::Ask { shown, .. } => {
+                            let pass = shown
+                                .iter()
+                                .copied()
+                                .find(|&i| req.options[i] == Choice::Pass)
+                                .unwrap_or(shown[0]);
+                            let t = s.human();
+                            s.take(pass, t);
+                        }
+                        Next::Over => break,
+                    }
+                }
+                assert!(saw_master, "in_torpor={in_torpor} mode={mode:?}");
+            }
+        }
+    }
 }

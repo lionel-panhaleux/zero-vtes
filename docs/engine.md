@@ -859,8 +859,9 @@ CryptAlly}`.
   `Relevant` (bot reachability masking stays on `Engine::block_can_reach` via
   `zvtes_policy::reachable_blocks`, and optional bot chores stay separate in
   `crates/policy/src/chores.rs` so humans can still forget them).
-- `NoiseReason` variants: `NoOp` (`Engine::gains_nothing` and 0-bleed ability
-  reductions), `OutOfMomentWake` (card and ability wakes outside
+- `NoiseReason` variants: `NoOp` (`Engine::gains_nothing`, 0-bleed ability
+  reductions, and `Choice::ChooseMinion` marking a non-ready/torpid Red List
+  minion in `MasterPhase`), `OutOfMomentWake` (card and ability wakes outside
   `wake_moment` for hand plays or `wake_in_action` / `wake_cancels` /
   `wake_plays_in_referendum` / `wake_plays_after` — hand wakes stay `Relevant`
   at `wake_moment` so players can wake to block or cycle on directed actions,
