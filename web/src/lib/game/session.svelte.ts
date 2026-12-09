@@ -42,9 +42,10 @@ import {
 import {
   appendEventsToLog,
   indexTableViewCopies,
-  paceDelayForEvents,
+  paceForEvents,
   type CopyDirectory,
   type LogEntry,
+  type PaceFeatured,
 } from './log'
 
 export interface LoupeSubject {
@@ -99,6 +100,17 @@ export class GameController {
   combatPressState = $state<CombatPressState>('none')
   errorBanner = $state<string | null>(null)
   pacing = $state<boolean>(false)
+  pacePaused = $state<boolean>(false)
+  paceManualPause = $state<boolean>(false)
+  paceBeat = $state<{
+    id: number
+    durationMs: number
+    remainingMs: number
+    startedAt: number
+    relevant: boolean
+    featured?: PaceFeatured
+  } | null>(null)
+  private nextPaceBeatId = 1
 
   // Protocol `prompt_mode: 'smart'` hides noise (Smart pass ON).
   smartPass = $state<boolean>(true)
@@ -119,6 +131,9 @@ export class GameController {
 
   readonly loupeSubject: LoupeSubject | null = $derived.by(() => {
     if (this.hovered) return this.hovered
+    if (this.paceBeat?.relevant && this.paceBeat.featured?.cardId != null) {
+      return { cardId: this.paceBeat.featured.cardId }
+    }
     if (this.interaction.stagedHandId != null) {
       return { cardId: this.interaction.stagedHandId }
     }
@@ -294,6 +309,7 @@ export class GameController {
     while (this.frameQueue.length > 0) {
       const frame = this.frameQueue.shift()!
       if (frame.kind === 'events') {
+        const viewBefore = this.view
         if (frame.msg.view) {
           const prevRound = this.view?.combat?.round ?? null
           const nextRound = frame.msg.view.combat?.round ?? null
@@ -318,14 +334,36 @@ export class GameController {
           this.view,
           selfSeat,
         )
-        const rawDelay = this.fixtureMode
-          ? 0
-          : paceDelayForEvents(frame.msg.events, selfSeat)
-        if (rawDelay > 0) {
-          const delay = this.frameQueue.length > 16 ? Math.round(rawDelay * 0.6) : rawDelay
+        const beat = this.fixtureMode
+          ? { delayMs: 0, relevant: false }
+          : paceForEvents(
+              frame.msg.events,
+              selfSeat,
+              viewBefore,
+              this.view,
+              this.copyDirectory,
+            )
+        if (beat.delayMs > 0) {
+          const delay =
+            !beat.relevant && this.frameQueue.length > 16
+              ? Math.round(beat.delayMs * 0.6)
+              : beat.delayMs
           this.pacing = true
+          this.pacePaused = false
+          this.paceManualPause = false
+          this.paceBeat = {
+            id: this.nextPaceBeatId++,
+            durationMs: delay,
+            remainingMs: delay,
+            startedAt: Date.now(),
+            relevant: beat.relevant,
+            ...(beat.featured ? { featured: beat.featured } : {}),
+          }
           this.paceTimer = setTimeout(() => {
             this.paceTimer = null
+            this.paceBeat = null
+            this.pacePaused = false
+            this.paceManualPause = false
             this.drainQueue()
           }, delay)
           return
@@ -346,6 +384,60 @@ export class GameController {
     }
 
     this.pacing = false
+    this.pacePaused = false
+    this.paceManualPause = false
+    this.paceBeat = null
+  }
+
+  pausePacing(manual = false): void {
+    if (!this.paceBeat?.relevant) return
+    if (manual) this.paceManualPause = true
+    if (this.pacePaused) return
+    if (this.paceTimer != null) {
+      clearTimeout(this.paceTimer)
+      this.paceTimer = null
+    }
+    const elapsed = Date.now() - this.paceBeat.startedAt
+    this.paceBeat = {
+      ...this.paceBeat,
+      remainingMs: Math.max(200, this.paceBeat.remainingMs - elapsed),
+    }
+    this.pacePaused = true
+  }
+
+  resumePacing(fromManual = false): void {
+    if (!this.paceBeat?.relevant || !this.pacePaused) return
+    if (!fromManual && this.paceManualPause) return
+    this.paceManualPause = false
+    this.pacePaused = false
+    const rem = this.paceBeat.remainingMs
+    this.paceBeat = { ...this.paceBeat, startedAt: Date.now() }
+    this.paceTimer = setTimeout(() => {
+      this.paceTimer = null
+      this.paceBeat = null
+      this.pacePaused = false
+      this.paceManualPause = false
+      this.drainQueue()
+    }, rem)
+  }
+
+  togglePacePause(): void {
+    if (this.pacePaused && this.paceManualPause) {
+      this.resumePacing(true)
+    } else {
+      this.pausePacing(true)
+    }
+  }
+
+  skipPaceBeat(): void {
+    if (this.paceTimer != null) {
+      clearTimeout(this.paceTimer)
+      this.paceTimer = null
+    }
+    this.paceBeat = null
+    this.pacePaused = false
+    this.paceManualPause = false
+    this.drainQueue()
   }
 
   flushPacing(): void {
@@ -353,6 +445,9 @@ export class GameController {
       clearTimeout(this.paceTimer)
       this.paceTimer = null
     }
+    this.paceBeat = null
+    this.pacePaused = false
+    this.paceManualPause = false
     const selfSeat = this.joined?.seat ?? this.view?.viewer ?? null
     while (this.frameQueue.length > 0) {
       const frame = this.frameQueue.shift()!
@@ -405,6 +500,9 @@ export class GameController {
     }
     this.frameQueue = []
     this.pacing = false
+    this.pacePaused = false
+    this.paceManualPause = false
+    this.paceBeat = null
   }
 
   private attachSession(session: ZvtesSession): void {
@@ -565,7 +663,11 @@ export class GameController {
 
   pass(): void {
     if (this.pacing) {
-      this.flushPacing()
+      if (this.paceBeat?.relevant) {
+        this.skipPaceBeat()
+      } else {
+        this.flushPacing()
+      }
       return
     }
     const p = this.interaction.passOption

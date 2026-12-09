@@ -76,7 +76,11 @@
     if (ev.key === ' ' && !ev.repeat) {
       if (controller.pacing) {
         ev.preventDefault()
-        controller.flushPacing()
+        if (controller.paceBeat?.relevant) {
+          controller.skipPaceBeat()
+        } else {
+          controller.flushPacing()
+        }
       } else if (controller.interaction.passOption) {
         ev.preventDefault()
         controller.pass()

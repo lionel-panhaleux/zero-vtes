@@ -124,6 +124,16 @@
       inter.modePills.length > 0,
   )
 
+  let activeHold = $derived(
+    controller.paceBeat?.relevant && controller.paceBeat.featured
+      ? {
+          id: controller.paceBeat.id,
+          durationMs: controller.paceBeat.durationMs,
+          featured: controller.paceBeat.featured,
+        }
+      : null,
+  )
+
   let resolvingCard = $derived.by(() => {
     const base = getResolvingCard(controller.decision, view, inter)
     if (!base) return null
@@ -304,16 +314,18 @@
     {/if}
   </div>
 
-  {#if resolvingCard || nonCardAction || trayCards.length > 0}
+  {#if activeHold || resolvingCard || nonCardAction || trayCards.length > 0}
     <div
       class="resolving-card-stage"
-      aria-label={resolvingCard
-        ? `${resolvingCard.tag}: ${resolvingCard.name}`
-        : nonCardAction
-          ? `ACTION: ${nonCardAction.label}`
-          : 'Played cards'}
+      aria-label={activeHold
+        ? `${activeHold.featured.tag}: ${activeHold.featured.caption}`
+        : resolvingCard
+          ? `${resolvingCard.tag}: ${resolvingCard.name}`
+          : nonCardAction
+            ? `ACTION: ${nonCardAction.label}`
+            : 'Played cards'}
     >
-      {#if trayCards.length > 0}
+      {#if !activeHold && trayCards.length > 0}
         <div class="action-played-tray">
           {#each trayCards as played (played.key)}
             <div class="played-mini-shell" class:is-canceled={played.canceled}>
@@ -354,7 +366,97 @@
           {/each}
         </div>
       {/if}
-      {#if resolvingCard}
+      {#if activeHold}
+        {@const feat = activeHold.featured}
+        <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+        <div
+          class="resolving-card-shell pace-hold-shell"
+          class:is-paused={controller.pacePaused}
+          onclick={(e) => e.stopPropagation()}
+          onmouseenter={() => {
+            controller.pausePacing(false)
+            if (feat.cardId != null) controller.hovered = { cardId: feat.cardId }
+          }}
+          onmouseleave={() => {
+            controller.hovered = null
+            controller.resumePacing(false)
+          }}
+        >
+          <div class="resolving-head">
+            <span
+              class="resolving-tag"
+              class:tag-alert={feat.canceled || feat.tag === 'TORPOR' || feat.tag === 'BURNED' || feat.tag === 'BLOCK FAILS'}
+            >
+              {feat.tag}
+            </span>
+            <div class="pace-head-ctrls">
+              {#if feat.seat != null}
+                <span class="resolving-seat">{seatLetter(feat.seat)}</span>
+              {/if}
+              <button
+                type="button"
+                class="pace-icon-btn"
+                title={controller.pacePaused && controller.paceManualPause ? 'Resume auto-skip' : 'Pause to read'}
+                onclick={(e) => {
+                  e.stopPropagation()
+                  controller.togglePacePause()
+                }}
+              >
+                {controller.pacePaused && controller.paceManualPause ? '▶' : '⏸'}
+              </button>
+              <button
+                type="button"
+                class="pace-icon-btn"
+                title="Skip (Space)"
+                onclick={(e) => {
+                  e.stopPropagation()
+                  controller.skipPaceBeat()
+                }}
+              >
+                ⏭
+              </button>
+            </div>
+          </div>
+          {#if feat.disciplines && feat.disciplines.length > 0}
+            <div class="resolving-disc-row">
+              {#each feat.disciplines as d}
+                <span
+                  class="resolving-disc-badge"
+                  class:disc-sup={d.superior}
+                  title={`${formatDisciplineName(d.discipline)} (${d.superior ? 'Superior' : 'Inferior'})`}
+                >
+                  <SvgIcon
+                    kind="disc"
+                    code={d.discipline}
+                    superior={d.superior}
+                    backed={true}
+                    size="14px"
+                  />
+                  <span>{d.superior ? 'SUP' : 'INF'}</span>
+                </span>
+              {/each}
+            </div>
+          {/if}
+          {#if feat.cardId != null}
+            <Card
+              cardId={feat.cardId}
+              width={98}
+              rim="staged"
+              dimmed={Boolean(feat.canceled)}
+            />
+          {/if}
+          <div class="pace-hold-caption">{feat.caption}</div>
+          {#key activeHold.id}
+            <div class="pace-progress-track">
+              <div
+                class="pace-progress-bar"
+                class:is-paused={controller.pacePaused}
+                style:animation-duration={`${activeHold.durationMs}ms`}
+              ></div>
+            </div>
+          {/key}
+        </div>
+      {:else if resolvingCard}
         <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
         <div class="resolving-card-shell" onclick={(e) => e.stopPropagation()}>
         <div class="resolving-head">
@@ -876,6 +978,87 @@
     align-items: center;
     gap: 6px;
     pointer-events: none;
+  }
+
+  .pace-hold-shell {
+    position: relative;
+    overflow: hidden;
+    border-color: var(--accent-border);
+    min-width: 136px;
+  }
+
+  .pace-hold-shell.is-paused {
+    border-color: var(--rim-staged);
+  }
+
+  .pace-head-ctrls {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+  }
+
+  .pace-icon-btn {
+    padding: 0 4px;
+    min-width: 18px;
+    height: 16px;
+    font-size: 9px;
+    line-height: 1;
+    background: var(--bg-elevated);
+    border: 1px solid var(--border-strong);
+    color: var(--ink-primary);
+    border-radius: 2px;
+  }
+
+  .pace-icon-btn:hover {
+    background: var(--accent-bg);
+    border-color: var(--accent-border);
+    color: #fff;
+  }
+
+  .resolving-tag.tag-alert {
+    color: var(--crimson-bright);
+  }
+
+  .pace-hold-caption {
+    max-width: 150px;
+    text-align: center;
+    font-size: 10.5px;
+    font-weight: 600;
+    line-height: 1.25;
+    color: var(--ink-primary);
+  }
+
+  .pace-progress-track {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 2px;
+    background: rgba(255, 255, 255, 0.1);
+  }
+
+  .pace-progress-bar {
+    height: 100%;
+    width: 100%;
+    background: var(--accent-border);
+    transform-origin: left center;
+    animation-name: pace-shrink;
+    animation-timing-function: linear;
+    animation-fill-mode: forwards;
+  }
+
+  .pace-progress-bar.is-paused {
+    animation-play-state: paused;
+    background: var(--rim-staged);
+  }
+
+  @keyframes pace-shrink {
+    from {
+      transform: scaleX(1);
+    }
+    to {
+      transform: scaleX(0);
+    }
   }
 
   .action-played-tray {

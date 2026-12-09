@@ -314,9 +314,12 @@ Predator on RIGHT**.
   prompt naming pending mandatory riders) sits along the center seam so the
   required choice is unmistakable on the tabletop. Blood/pool exchanges
   (`Vessel`, `Blood Doll`, etc.) render as compact color-coded `Blood → Pool` /
-  `Pool → Blood` pills matching Influence tones. Incoming opponent plays hold
-  briefly (`~240–250ms` per card/action beat, `~85ms` for quick non-card steps,
-  `0ms` for self plays; `Space` or `Skip` flushes immediately).
+  `Pool → Blood` pills matching Influence tones. Incoming opponent plays use
+  relevance-aware pacing: bot-vs-bot plays zip through (`~240–250ms` per card
+  beat, `~85ms` for quick non-card steps, `0ms` for self plays), while opponent
+  plays, blocks, strikes, cancels, or torpor/burn outcomes directly involving
+  the viewer hold for `2s` on the center-right stage with a `2px` auto-skip bar,
+  hover/click pause (`⏸`/`▶`), Loupe focus, and `Space` / `⏭` skip.
 - **Compact flat smart-merged log**: stays flat (no collapsible trees), drops
   empty phase headers, merges consecutive transfers + pool ticks into one line,
   and collapses `influence_out` / `play` + `enters_play` pairs.

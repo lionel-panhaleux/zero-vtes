@@ -1,4 +1,4 @@
-import type { Event, OptionView, TableView } from '@krcg/zvtes-client'
+import type { DisciplineLevel, Event, OptionView, TableView } from '@krcg/zvtes-client'
 import { cardDisplayName } from '../cards/catalog'
 import {
   DISCIPLINE_NAMES,
@@ -139,6 +139,186 @@ export function tokenizeTextWithDiscs(text: string): LogToken[] {
     out.push({ kind: 'text', text: text.slice(last) })
   }
   return out
+}
+
+export const RELEVANT_HOLD_MS = 2000
+
+export interface PaceFeatured {
+  cardId: number | null
+  seat: number | null
+  tag: string
+  caption: string
+  disciplines?: DisciplineLevel[]
+  canceled?: boolean
+}
+
+export interface PaceBeat {
+  delayMs: number
+  relevant: boolean
+  featured?: PaceFeatured
+}
+
+function seatOwnsCopy(
+  copy: number | null | undefined,
+  selfSeat: number,
+  view: TableView | null | undefined,
+  copies?: CopyDirectory,
+): boolean {
+  if (copy == null) return false
+  const info = copies?.get(copy)
+  if (info?.seat === selfSeat) return true
+  const s = view?.seats[selfSeat]
+  if (!s) return false
+  for (const m of [...s.ready, ...s.torpor, ...(s.incapacitated ?? [])]) {
+    if (m.card.copy === copy) return true
+    if (m.cards.some((c) => c.card.copy === copy)) return true
+  }
+  return s.in_play.some((c) => c.card.copy === copy)
+}
+
+function viewInvolvesSeat(
+  view: TableView | null | undefined,
+  selfSeat: number,
+  copies?: CopyDirectory,
+): boolean {
+  if (!view) return false
+  if (view.combat?.minions.some((m) => seatOwnsCopy(m, selfSeat, view, copies))) {
+    return true
+  }
+  const a = view.action
+  if (a) {
+    if (a.seat === selfSeat) return true
+    if (a.target?.kind === 'seat' && a.target.seat === selfSeat) return true
+    if (a.target?.kind === 'card' && seatOwnsCopy(a.target.copy, selfSeat, view, copies)) {
+      return true
+    }
+    if (seatOwnsCopy(a.acting, selfSeat, view, copies)) return true
+    if (seatOwnsCopy(a.blocker, selfSeat, view, copies)) return true
+  }
+  return false
+}
+
+/**
+ * Compute pacing delay and optional featured stage card for an `events` frame.
+ * Opponent plays that directly concern `selfSeat` hold for `RELEVANT_HOLD_MS`
+ * (2s, auto-skipping with pause/skip controls); bot-vs-bot turns stay snappy.
+ */
+export function paceForEvents(
+  events: readonly Event[],
+  selfSeat: number | null,
+  viewBefore: TableView | null | undefined,
+  viewAfter: TableView | null | undefined,
+  copies?: CopyDirectory,
+): PaceBeat {
+  const baseDelay = paceDelayForEvents(events, selfSeat)
+  if (selfSeat == null || baseDelay === 0) {
+    return { delayMs: baseDelay, relevant: false }
+  }
+
+  const inInteraction =
+    viewInvolvesSeat(viewBefore, selfSeat, copies) ||
+    viewInvolvesSeat(viewAfter, selfSeat, copies)
+  const onSelfTurn =
+    viewBefore?.active === selfSeat || viewAfter?.active === selfSeat
+
+  let featured: PaceFeatured | undefined
+
+  for (const ev of events) {
+    if (ev.kind === 'decided' && ev.seat !== selfSeat && ev.choice.kind === 'play' && ev.choice.card?.id != null) {
+      const targetsSelf =
+        (ev.choice.target?.kind === 'seat' && ev.choice.target.seat === selfSeat) ||
+        (ev.choice.target?.kind === 'card' &&
+          (seatOwnsCopy(ev.choice.target.copy, selfSeat, viewBefore, copies) ||
+            seatOwnsCopy(ev.choice.target.copy, selfSeat, viewAfter, copies)))
+      if (inInteraction || targetsSelf || onSelfTurn) {
+        const name = cardDisplayName(ev.choice.card.id)
+        const typeNote = ev.choice.mode?.card_type
+          ? ` (${ev.choice.mode.card_type.replace(/_/g, ' ')})`
+          : ''
+        const discs =
+          ev.choice.mode?.disciplines?.filter((d) => Boolean(d.discipline)) ?? []
+        featured = {
+          cardId: ev.choice.card.id,
+          seat: ev.seat,
+          tag: 'PLAYED',
+          caption: `${seatLetter(ev.seat)} plays ${name}${typeNote}`,
+          ...(discs.length > 0 ? { disciplines: discs } : {}),
+        }
+      }
+    } else if (ev.kind === 'canceled' && (ev.seat === selfSeat || inInteraction)) {
+      const name = cardDisplayName(ev.card.id)
+      featured = {
+        cardId: ev.card.id ?? null,
+        seat: ev.seat,
+        tag: 'CANCELED',
+        caption: `${name} canceled`,
+        canceled: true,
+      }
+    } else if (
+      ev.kind === 'block_fails' &&
+      (inInteraction ||
+        seatOwnsCopy(ev.minion, selfSeat, viewBefore, copies) ||
+        seatOwnsCopy(ev.minion, selfSeat, viewAfter, copies))
+    ) {
+      const info = copies?.get(ev.minion)
+      featured = {
+        cardId: info?.cardId ?? null,
+        seat: info?.seat ?? null,
+        tag: 'BLOCK FAILS',
+        caption: `${info?.name ?? 'Minion'} block fails`,
+      }
+    } else if (ev.kind === 'strikes' && inInteraction) {
+      const summary = ev.sides
+        .map((s) => {
+          const kind = s.strike?.kind.replace(/_/g, ' ') ?? 'none'
+          const agg = s.strike?.aggravated ? ' agg' : ''
+          return `${kind}${s.damage > 0 ? ` (${s.damage}${agg})` : agg}`
+        })
+        .join(' vs ')
+      featured = {
+        cardId: null,
+        seat: null,
+        tag: `COMBAT R${ev.round}`,
+        caption: `${ev.range}: ${summary}`,
+      }
+    } else if (
+      ev.kind === 'torpor' &&
+      ev.enters &&
+      (inInteraction ||
+        seatOwnsCopy(ev.minion, selfSeat, viewBefore, copies) ||
+        seatOwnsCopy(ev.minion, selfSeat, viewAfter, copies))
+    ) {
+      const info = copies?.get(ev.minion)
+      featured = {
+        cardId: info?.cardId ?? null,
+        seat: info?.seat ?? null,
+        tag: 'TORPOR',
+        caption: `${info?.name ?? 'Minion'} goes to torpor`,
+      }
+    } else if (
+      ev.kind === 'leaves_play' &&
+      ev.minion != null &&
+      ev.to === 'ash_heap' &&
+      !ev.effect &&
+      (inInteraction ||
+        seatOwnsCopy(ev.card.copy, selfSeat, viewBefore, copies))
+    ) {
+      const name =
+        (ev.card.copy != null ? copies?.get(ev.card.copy)?.name : null) ??
+        cardDisplayName(ev.card.id)
+      featured = {
+        cardId: ev.card.id ?? null,
+        seat: ev.seat ?? null,
+        tag: 'BURNED',
+        caption: `${name} burned`,
+      }
+    }
+  }
+
+  if (featured) {
+    return { delayMs: RELEVANT_HOLD_MS, relevant: true, featured }
+  }
+  return { delayMs: baseDelay, relevant: false }
 }
 
 /** Milliseconds to hold after an `events` frame so opponent plays stay readable without slowing human moves. */

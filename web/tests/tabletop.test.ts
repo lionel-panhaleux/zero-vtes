@@ -63,6 +63,8 @@ import {
   formatEventsToLog,
   indexTableViewCopies,
   paceDelayForEvents,
+  paceForEvents,
+  RELEVANT_HOLD_MS,
   tokenizeTextWithDiscs,
 } from '../src/lib/game/log'
 import { computeTableSeating, seatLetter, seatRelation } from '../src/lib/game/seating'
@@ -3487,5 +3489,88 @@ describe('engine log formatting and deckbuilder link detection', () => {
     expect(lines[2]).toContain('(2 agg)')
     expect(lines[3]).toContain('goes to torpor')
     expect(lines[4]).toContain('burned')
+
+    // Relevance pacing: bot-vs-bot stays snappy, viewer-relevant holds 2s.
+    const botVsBotView = {
+      ...fx.view,
+      active: 0,
+      action: {
+        ...fx.view.action!,
+        seat: 0,
+        acting: fx.view.seats[0]!.ready[0]!.card.copy!,
+        blocker: null,
+        target: { kind: 'seat' as const, seat: 1 },
+      },
+      combat: null,
+    }
+    const botBeat = paceForEvents(
+      [
+        {
+          kind: 'decided',
+          decision: 20,
+          window: 'action_block',
+          seat: 0,
+          choice: { index: 1, kind: 'play', card: { id: CARD_IDS.govern } },
+        },
+      ],
+      2,
+      botVsBotView,
+      botVsBotView,
+      copies,
+    )
+    expect(botBeat.relevant).toBe(false)
+    expect(botBeat.delayMs).toBe(250)
+
+    const selfTargetedView = {
+      ...botVsBotView,
+      action: {
+        ...botVsBotView.action,
+        target: { kind: 'seat' as const, seat: 2 },
+      },
+    }
+    const relBeat = paceForEvents(
+      [
+        {
+          kind: 'decided',
+          decision: 21,
+          window: 'action_block',
+          seat: 0,
+          choice: { index: 1, kind: 'play', card: { id: CARD_IDS.govern } },
+        },
+      ],
+      2,
+      selfTargetedView,
+      selfTargetedView,
+      copies,
+    )
+    expect(relBeat.relevant).toBe(true)
+    expect(relBeat.delayMs).toBe(RELEVANT_HOLD_MS)
+    expect(relBeat.featured?.tag).toBe('PLAYED')
+    expect(relBeat.featured?.cardId).toBe(CARD_IDS.govern)
+
+    // Opponent reactions played during viewer's own turn also hold 2s.
+    const selfTurnView = {
+      ...fx.view,
+      active: 2,
+      action: null,
+      combat: null,
+    }
+    const selfTurnBeat = paceForEvents(
+      [
+        {
+          kind: 'decided',
+          decision: 22,
+          window: 'action_after_combat',
+          seat: 1,
+          choice: { index: 1, kind: 'play', card: { id: CARD_IDS.deflection } },
+        },
+      ],
+      2,
+      selfTurnView,
+      selfTurnView,
+      copies,
+    )
+    expect(selfTurnBeat.relevant).toBe(true)
+    expect(selfTurnBeat.delayMs).toBe(RELEVANT_HOLD_MS)
   })
 })
