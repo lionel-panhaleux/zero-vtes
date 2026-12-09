@@ -21,10 +21,12 @@
 
   interface Props {
     controller: GameController
+    updateAvailable?: boolean
+    onReloadUpdate?: () => void
     onGameStarted: () => void
   }
 
-  let { controller, onGameStarted }: Props = $props()
+  let { controller, updateAvailable = false, onReloadUpdate, onGameStarted }: Props = $props()
 
   let seatCount = $state<4 | 5>(4)
   let deckTab = $state<'link' | 'taught' | 'precon'>('link')
@@ -297,7 +299,17 @@
   <div class="fd-shell">
     <header class="fd-header">
       <h1 class="fd-title">Zero VTES</h1>
-      <div class="seat-toggle" role="group" aria-label="Table size">
+      <div class="fd-header-right">
+        {#if updateAvailable}
+          <button
+            type="button"
+            class="update-pill"
+            onclick={() => onReloadUpdate?.()}
+          >
+            Update available — Reload
+          </button>
+        {/if}
+        <div class="seat-toggle" role="group" aria-label="Table size">
         <button
           type="button"
           class="toggle-btn"
@@ -314,6 +326,7 @@
         >
           5 Players
         </button>
+        </div>
       </div>
     </header>
 
@@ -624,6 +637,29 @@
     font-weight: 700;
     letter-spacing: 0.02em;
     color: var(--ink-primary);
+  }
+
+  .fd-header-right {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .update-pill {
+    padding: 5px 11px;
+    border: 1px solid var(--accent-border);
+    border-radius: 999px;
+    background: var(--bg-elevated);
+    color: var(--ink-primary);
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 120ms ease;
+  }
+
+  .update-pill:hover {
+    background: var(--accent-bg);
+    color: #fff;
   }
 
   .seat-toggle {

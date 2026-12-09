@@ -24,5 +24,3 @@ Context lives in the docs; asks live here. Bulky context for an in-flight line
 goes in `board/<slug>.md`, deleted with the line.
 
 Board changes ride the commit that earns them.
-
-- **`zvtes-web` new-build update check**: emit a lightweight build version stamp on `web-build` (or check `index.html` ETag) and poll on lobby mount, tab focus, and return from game to lobby so stale open tabs auto-reload cleanly on lobby entry or offer a quiet `Update available — Reload` pill without ever interrupting an active game; **Done when** unit tests cover stale-vs-current detection and mid-game suppression, and `mise run web-test`, `mise run web-check`, and `mise run web-build` pass. Docs: `docs/web-ui.md`.

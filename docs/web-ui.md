@@ -349,6 +349,14 @@ Predator on RIGHT**.
   compact **TWDA Vector / Precons / Teach the Bot** picker.
 - **Primary action and footer**: steel-blue **Start Table** CTA plus a quiet
   Dark Pack and 2-year anonymous recording notice.
+- **New-build update check (`web/src/lib/updateCheck.ts`)**: `web-build`
+  stamps a deterministic bundle hash into `index.html`
+  (`<meta name="zvtes-build">`) and `version.json`. The client polls
+  `/version.json` (`cache: 'no-store'`) on lobby mount, tab focus, and return
+  from game to lobby: stale tabs auto-reload cleanly once per build on lobby
+  entry (guarded in `sessionStorage` against reload loops) or show a quiet
+  `Update available — Reload` pill in the lobby header on tab focus, while
+  suppressing all checks and reloads during an active game.
 
 ### Scoped future milestones (out of v1)
 

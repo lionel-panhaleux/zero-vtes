@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onMount } from 'svelte'
   import FrontDoor from './components/frontdoor/FrontDoor.svelte'
   import StressHarness from './components/harness/StressHarness.svelte'
   import RightColumn from './components/rail/RightColumn.svelte'
@@ -6,6 +7,7 @@
   import { loadCardCatalog } from './lib/cards/catalog'
   import type { StressFixtureId } from './lib/fixtures/stress'
   import { GameController } from './lib/game/session.svelte'
+  import { createUpdateChecker } from './lib/updateCheck'
 
   const controller = new GameController()
 
@@ -31,6 +33,34 @@
   )
   let catalogReady = $state(false)
   let catalogLoadError = $state<string | null>(null)
+  let updateAvailable = $state(false)
+
+  const updateChecker = createUpdateChecker({
+    isGameActive: () => mode !== 'frontdoor',
+    onUpdateAvailable: (available) => {
+      updateAvailable = available
+    },
+  })
+
+  onMount(() => {
+    if (mode === 'frontdoor') {
+      void updateChecker.check('lobby-mount')
+    }
+    const onFocus = () => {
+      void updateChecker.check('focus')
+    }
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        void updateChecker.check('focus')
+      }
+    }
+    window.addEventListener('focus', onFocus)
+    document.addEventListener('visibilitychange', onVisibility)
+    return () => {
+      window.removeEventListener('focus', onFocus)
+      document.removeEventListener('visibilitychange', onVisibility)
+    }
+  })
 
   $effect(() => {
     void loadCardCatalog()
@@ -118,6 +148,7 @@
       url.searchParams.delete('fixture')
       window.history.replaceState({}, '', url.toString())
     }
+    void updateChecker.check('lobby-return')
   }
 </script>
 
@@ -153,6 +184,8 @@
   {/if}
   <FrontDoor
     {controller}
+    {updateAvailable}
+    onReloadUpdate={() => updateChecker.reloadNow()}
     onGameStarted={() => {
       mode = 'game'
     }}
