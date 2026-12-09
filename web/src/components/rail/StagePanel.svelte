@@ -256,16 +256,18 @@
             : 'Range: Undetermined'}
         </span>
       </div>
-      {#if combatStep || controller.combatPressState !== 'none'}
+      {#if combatStep || ((decision?.window === 'combat_press' || decision?.window === 'combat_end_of_round') && controller.combatPressState !== 'none')}
         <div class="combat-step-bar">
           {#if combatStep}
             <span class="combat-step-label">Step</span>
             <span class="combat-step-val">{combatStep}</span>
           {/if}
-          {#if controller.combatPressState === 'continue'}
-            <span class="press-pill press-continue">Press: Continuing</span>
-          {:else if controller.combatPressState === 'canceled'}
-            <span class="press-pill press-canceled">Press: Canceled</span>
+          {#if decision?.window === 'combat_press' || decision?.window === 'combat_end_of_round'}
+            {#if controller.combatPressState === 'continue'}
+              <span class="press-pill press-continue">Press: Continuing</span>
+            {:else if controller.combatPressState === 'canceled'}
+              <span class="press-pill press-canceled">Press: Canceled</span>
+            {/if}
           {/if}
         </div>
       {/if}
@@ -296,8 +298,10 @@
                   : ''}{side.strike.aggravated ? ' AGG' : ''}
               {:else if i === 0}
                 acting
-              {:else}
+              {:else if view.action?.blocker === side.minion}
                 blocking
+              {:else}
+                defending
               {/if}
             </span>
           </span>

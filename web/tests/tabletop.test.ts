@@ -3410,5 +3410,82 @@ describe('engine log formatting and deckbuilder link detection', () => {
     expect(formatDecisionPrompt(pauseDec, oppDiscardView, pauseInter, 2)).toBe(
       `Use ${barrensName} or pass`,
     )
+
+    // Locked-board wake window & combat sub-step hints.
+    const wakeDec: Decision = {
+      ...fx.decision!,
+      window: 'action_block',
+      options: [
+        { index: 0, kind: 'pass' },
+        { index: 1, kind: 'play', card: { id: CARD_IDS.deflection } },
+      ],
+    }
+    const wakeInter = computeInteraction(wakeDec, noBlockerView, {})
+    expect(formatDecisionPrompt(wakeDec, noBlockerView, wakeInter, 2)).toBe(
+      'Play a wake reaction to block, or pass',
+    )
+    const rangeDec: Decision = {
+      ...fx.decision!,
+      window: 'combat_determine_range',
+      options: [{ index: 0, kind: 'pass' }],
+    }
+    expect(
+      formatDecisionPrompt(
+        rangeDec,
+        fx.view,
+        computeInteraction(rangeDec, fx.view, {}),
+        2,
+      ),
+    ).toBe('Determine range — maneuver or pass')
+
+    // Combat & block log: blocker name, block_fails, agg strike, torpor, burn.
+    const copies: CopyDirectory = new Map()
+    indexTableViewCopies(copies, fx.view)
+    const logged = appendEventsToLog(
+      [],
+      [
+        {
+          kind: 'decided',
+          decision: 10,
+          window: 'action_block',
+          seat: 2,
+          choice: { index: 1, kind: 'declare_block', minion: blockerCopy },
+        },
+        { kind: 'block_fails', minion: blockerCopy },
+        {
+          kind: 'strikes',
+          pair: 1,
+          round: 1,
+          range: 'close',
+          sides: [
+            {
+              minion: blockerCopy,
+              strike: { kind: 'damage', n: 2, aggravated: true },
+              damage: 2,
+            },
+          ],
+        },
+        { kind: 'torpor', minion: blockerCopy, enters: true },
+        {
+          kind: 'leaves_play',
+          card: { copy: blockerCopy, id: fx.view.seats[2]!.ready[0]!.card.id },
+          minion: 'ally',
+          to: 'ash_heap',
+        },
+      ],
+      { copies },
+    )
+    const lines = logged.map((e) =>
+      e.tokens
+        .map((t) =>
+          'text' in t ? t.text : t.kind === 'seat' ? t.letter : t.kind === 'card' ? t.name : '',
+        )
+        .join(''),
+    )
+    expect(lines[0]).toContain('attempts to block with ')
+    expect(lines[1]).toContain('block fails')
+    expect(lines[2]).toContain('(2 agg)')
+    expect(lines[3]).toContain('goes to torpor')
+    expect(lines[4]).toContain('burned')
   })
 })

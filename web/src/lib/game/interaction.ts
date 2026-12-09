@@ -1070,8 +1070,8 @@ function formatEffectsSummary(
     const part = formatEffectPart(e, view)
     if (!part) continue
     if (e.cost) {
-      if (!costs.includes(part)) costs.push(part)
-    } else if (!main.includes(part)) {
+      if (!costs.some((c) => c.toLowerCase() === part.toLowerCase())) costs.push(part)
+    } else if (!main.some((m) => m.toLowerCase() === part.toLowerCase())) {
       main.push(part)
     }
   }
@@ -3730,6 +3730,9 @@ export function formatDecisionPrompt(
     if (inter.blockCopies.size > 0) {
       return 'Click a highlighted minion to block'
     }
+    if (inter.usableHandIds.size > 0) {
+      return 'Play a wake reaction to block, or pass'
+    }
   }
   if (decision.window === 'rescue_cost') {
     const target = resolveActionTarget(view, viewerSeat)
@@ -3742,6 +3745,21 @@ export function formatDecisionPrompt(
   }
   if (decision.window === 'combat_strike' && !inter.passOption) {
     return 'Choose strike'
+  }
+  if (decision.window === 'combat_before_range') {
+    return 'Before range — play cards or pass'
+  }
+  if (decision.window === 'combat_determine_range') {
+    return 'Determine range — maneuver or pass'
+  }
+  if (decision.window === 'combat_before_strikes') {
+    return 'Before strikes — play cards or pass'
+  }
+  if (decision.window === 'combat_press') {
+    return 'Press to continue, or pass to end combat'
+  }
+  if (decision.window === 'combat_end_of_round') {
+    return 'End of round — play cards or pass'
   }
   if (decision.window === 'combat_prevention_allocation') {
     return 'Allocate damage prevention'

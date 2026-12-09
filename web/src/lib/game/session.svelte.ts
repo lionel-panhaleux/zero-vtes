@@ -233,6 +233,11 @@ export class GameController {
   }
 
   private applyDecisionFrame(msg: DecisionMessage): void {
+    const prevRound = this.view?.combat?.round ?? null
+    const nextRound = msg.view.combat?.round ?? null
+    if (nextRound !== prevRound) {
+      this.combatPressState = 'none'
+    }
     this.view = msg.view
     indexTableViewCopies(this.copyDirectory, msg.view)
     this.errorBanner = null
@@ -290,6 +295,11 @@ export class GameController {
       const frame = this.frameQueue.shift()!
       if (frame.kind === 'events') {
         if (frame.msg.view) {
+          const prevRound = this.view?.combat?.round ?? null
+          const nextRound = frame.msg.view.combat?.round ?? null
+          if (nextRound !== prevRound) {
+            this.combatPressState = 'none'
+          }
           this.view = frame.msg.view
           indexTableViewCopies(this.copyDirectory, frame.msg.view)
         }
@@ -348,6 +358,11 @@ export class GameController {
       const frame = this.frameQueue.shift()!
       if (frame.kind === 'events') {
         if (frame.msg.view) {
+          const prevRound = this.view?.combat?.round ?? null
+          const nextRound = frame.msg.view.combat?.round ?? null
+          if (nextRound !== prevRound) {
+            this.combatPressState = 'none'
+          }
           this.view = frame.msg.view
           indexTableViewCopies(this.copyDirectory, frame.msg.view)
         }

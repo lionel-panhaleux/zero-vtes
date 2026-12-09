@@ -266,6 +266,12 @@ function appendDecided(
         tokens.push({ kind: 'disc', code: d.discipline, superior: d.superior })
       }
     }
+    if (choice.mode?.card_type) {
+      tokens.push({
+        kind: 'text',
+        text: ` (${choice.mode.card_type.replace(/_/g, ' ')})`,
+      })
+    }
     if (choice.target?.kind === 'seat') {
       tokens.push({ kind: 'text', text: ' → ' }, seatTok(choice.target.seat))
     } else if (choice.target?.kind === 'card' && copies?.has(choice.target.copy)) {
@@ -285,6 +291,9 @@ function appendDecided(
 
   if (choice.kind === 'declare_block') {
     tokens.push({ kind: 'text', text: 'attempts to block' })
+    if (choice.minion != null && copies?.has(choice.minion)) {
+      tokens.push({ kind: 'text', text: ' with ' }, copyTok(choice.minion, copies))
+    }
     out.push({ id: nextLogId++, kind: 'action', tokens })
     return
   }
@@ -601,10 +610,11 @@ export function appendEventsToLog(
       case 'strikes': {
         pressState.continue = false
         const summary = ev.sides
-          .map(
-            (s) =>
-              `${s.strike?.kind.replace(/_/g, ' ') ?? 'none'}${s.damage > 0 ? ` (${s.damage})` : ''}`,
-          )
+          .map((s) => {
+            const kind = s.strike?.kind.replace(/_/g, ' ') ?? 'none'
+            const agg = s.strike?.aggravated ? ' agg' : ''
+            return `${kind}${s.damage > 0 ? ` (${s.damage}${agg})` : agg}`
+          })
           .join(' vs ')
         out.push({
           id: nextLogId++,
@@ -613,6 +623,58 @@ export function appendEventsToLog(
         })
         break
       }
+      case 'block_fails':
+        out.push({
+          id: nextLogId++,
+          kind: 'action',
+          tokens: [
+            copyTok(ev.minion, copies),
+            { kind: 'delta', text: ' block fails', tone: 'crimson' },
+          ],
+        })
+        break
+      case 'torpor':
+        out.push({
+          id: nextLogId++,
+          kind: 'combat',
+          tokens: [
+            copyTok(ev.minion, copies),
+            {
+              kind: 'delta',
+              text: ev.enters ? ' goes to torpor' : ' leaves torpor',
+              tone: ev.enters ? 'crimson' : 'silver',
+            },
+          ],
+        })
+        break
+      case 'incapacitated':
+        out.push({
+          id: nextLogId++,
+          kind: 'combat',
+          tokens: [
+            copyTok(ev.minion, copies),
+            {
+              kind: 'delta',
+              text: ev.enters ? ' incapacitated' : ' leaves incapacitated',
+              tone: ev.enters ? 'crimson' : 'silver',
+            },
+          ],
+        })
+        break
+      case 'leaves_play':
+        if (ev.minion != null && ev.to === 'ash_heap' && !ev.effect) {
+          out.push({
+            id: nextLogId++,
+            kind: 'combat',
+            tokens: [
+              ev.card.copy != null && copies?.has(ev.card.copy)
+                ? copyTok(ev.card.copy, copies)
+                : cardTok(ev.card.id),
+              { kind: 'delta', text: ' burned', tone: 'crimson' },
+            ],
+          })
+        }
+        break
       case 'combat_ends':
         pressState.continue = false
         out.push({

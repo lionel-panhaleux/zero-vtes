@@ -170,11 +170,13 @@
     style:top={`${attOffsetY}px`}
     style:z-index={attCount + 2}
   >
-    {#if isActing && !inCombat}
+    {#if inCombat}
+      <span class="role-badge badge-combat">COMBAT</span>
+    {:else if isActing}
       <span class="role-badge badge-acting">ACTING</span>
-    {:else if isBlocker && !inCombat}
+    {:else if isBlocker}
       <span class="role-badge badge-blocking">BLOCKING</span>
-    {:else if isActionTarget && !inCombat}
+    {:else if isActionTarget}
       <span class="role-badge badge-target">TARGET</span>
     {/if}
     <CardSlot {cardWidth} locked={minion.locked}>
@@ -257,7 +259,8 @@
     border: 1px solid #ffffff;
   }
 
-  .badge-blocking {
+  .badge-blocking,
+  .badge-combat {
     background: var(--crimson);
     color: #ffffff;
     border: 1px solid #f4a3aa;
