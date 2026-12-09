@@ -130,18 +130,20 @@ Pushes, tags, and deploys happen on the owner's word:
   (`.github/workflows/release.yml`), never compiling on `frankfurt`:
 
   ```sh
-  mise run deploy-server v<x.y.z>
+  mise run deploy-server v<x.y.z> [runs/served-p<N>.zvp]
   ```
 
 - `deploy-server` runs `mise run live-games` first (checking
   `GET /admin/games?since=<24h_ms>` for zero live games and aborting if any
   game lacks `ended`), deploys `ZVTES_REPO=lionel-panhaleux/zero-vtes` at
-  `RELEASE_TAG=v<x.y.z>` via `deploy/deploy.py -y`, and finishes with
-  `mise run smoke-test` (`node crates/server/tests/client.mjs
+  `RELEASE_TAG=v<x.y.z>` (and sets `ZVTES_WEIGHTS` when the optional weights
+  path is passed, resolving it from the repo root) via `deploy/deploy.py -y`,
+  and finishes with `mise run smoke-test` (`node crates/server/tests/client.mjs
   https://engine.krcg.org`).
-- Served weights (`ZVTES_WEIGHTS`) ship alongside `<name>.decks.json`
-  (`ZVTES_DECKS`, served at `GET /catalog/taught`) and archive
-  `<sha>.safetensors` in `/opt/zvtes/weights/` (`training` skill).
+- Served weights (`ZVTES_WEIGHTS`, passed as `deploy-server`'s optional second
+  arg) ship automatically alongside `<name>.decks.json` (`ZVTES_DECKS`, served
+  at `GET /catalog/taught`) and archive `<sha>.safetensors` in
+  `/opt/zvtes/weights/` (`training` skill).
 - First-party web SPA (`zero.krcg.org`, static site on `frankfurt` via
   `deploy/web.py`): builds `web/dist/` locally, uploads a deterministic tarball
   when the digest changes, syncs `/var/www/zero`, and configures nginx +

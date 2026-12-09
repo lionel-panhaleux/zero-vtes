@@ -145,12 +145,21 @@ description = "Run the production smoke test against https://engine.krcg.org"
 run = "node crates/server/tests/client.mjs https://engine.krcg.org"
 
 [tasks.deploy-server]
-description = "Verify zero live games, deploy a GitHub release tag of zvtes-server to frankfurt, and run the smoke test"
-usage = 'arg "<tag>" help="Release tag to deploy (e.g. v3.7.0)"'
+description = "Verify zero live games, deploy a GitHub release tag (and optional .zvp weights) to frankfurt, and run the smoke test"
+usage = '''
+arg "<tag>" help="Release tag to deploy (e.g. v3.8.3)"
+arg "[weights]" help="Optional .zvp weights path (repo-relative or absolute; ships matching .decks.json and .safetensors beside it)"
+'''
 depends = ["live-games"]
 depends_post = ["smoke-test"]
-dir = "deploy"
-run = 'ZVTES_REPO=lionel-panhaleux/zero-vtes RELEASE_TAG="{{ usage.tag }}" uv run --group deploy pyinfra inventory.py deploy.py -y'
+run = '''
+if [ -n "${usage_weights:-}" ]; then
+  export ZVTES_WEIGHTS="$(python3 -c 'import os, sys; print(os.path.abspath(sys.argv[1]))' "${usage_weights}")"
+fi
+export ZVTES_REPO=lionel-panhaleux/zero-vtes
+export RELEASE_TAG="${usage_tag?}"
+cd deploy && uv run --group deploy pyinfra inventory.py deploy.py -y
+'''
 
 [tasks.deploy]
 description = "Deploy zvtes-server to frankfurt via pyinfra (shows diff first)"

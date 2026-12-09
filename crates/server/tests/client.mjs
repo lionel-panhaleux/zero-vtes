@@ -122,9 +122,10 @@ const specRec = await fetch(`${base}/games/${game}/record`, { headers: { authori
 if (specRec.status != 200) throw new Error(`spectator record answered ${specRec.status}`)
 if (!rec.result || rec.spec.seats[seat].name != 'human') throw new Error('bad record')
 if (rec.spec.seed === asked_seed) throw new Error('the client chose the seed')
-// Complete: the turn it ended on, each network bot's nudges.
+// Complete: the turn it ended on, each network bot's weights hash (nudges are
+// omitted on nudge-free obs >= 6 checkpoints such as p22+).
 if (!(rec.result.turns >= 1)) throw new Error(`no turns recorded: ${rec.result.turns}`)
-if (bot == 'network' && !rec.bots.every(b => Object.keys(b.nudges ?? {}).length > 0)) throw new Error('a network bot without its nudges')
+if (bot == 'network' && !rec.bots.every(b => typeof b.weights == 'string' && b.weights.length >= 12)) throw new Error('a network bot without its weights hash')
 console.log(`record: ${rec.entries.length} entries, bots ${rec.bots.map(b => b.profile)}`)
 const fed = rec.entries.find(e => e.type == 'feedback')
 if (noted === undefined || !fed || fed.decision != noted) throw new Error('feedback not recorded at its decision')
