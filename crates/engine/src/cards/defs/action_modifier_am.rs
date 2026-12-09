@@ -733,7 +733,7 @@ pub static ENKIL_COG: CardDef = CardDef {
         Actor::ActingMinion,
         &[
             Requirement::ActorCapacityAtLeast(10),
-            Requirement::ActionSuccessful,
+            Requirement::BleedSuccessful,
             Requirement::BleedAgainstPrey,
         ],
         &[

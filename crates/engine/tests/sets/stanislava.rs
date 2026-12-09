@@ -883,6 +883,56 @@ fn enkil_cog_goes_on_a_big_vampire_after_a_bleed_against_the_prey() {
     let _ = req;
 }
 
+// "Only usable after resolution of a successful bleed against your prey": a
+// bleed reduced to 0 is not a successful bleed (rulebook "Bleed"), so Enkil
+// Cog is not offered; at 1 bleed it is offered and attaches.
+#[test]
+fn enkil_cog_not_offered_after_a_zero_bleed_but_offered_at_one() {
+    // Reduced to 0 by Telepathic Counter [aus]: no Cog.
+    {
+        let mut e = game(2);
+        let roger = e.add_minion(SeatId(0), find_card("Roger de Camden"), 6, false);
+        let _spare = e.add_minion(SeatId(0), plain("Ventrue", 1), 4, false);
+        let prey = e.add_minion(SeatId(1), plain("Toreador", 0), 4, false);
+        e.state.minions[prey.index()].gained_levels = vec!["aus"];
+        hand(&mut e, 0, &["Enkil Cog"]);
+        hand(&mut e, 1, &["Telepathic Counter"]);
+        pick(&mut e, bleed(roger));
+        pick_when(&mut e, play(0, 0, prey));
+        never_offered_until(
+            &mut e,
+            SeatId(0),
+            WindowLabel::MinionPhase,
+            play(0, 0, roger),
+        );
+        assert_eq!(e.state.seats[1].pool, 10);
+        let cog = find_library("Enkil Cog");
+        assert!(!e.state.cards.iter().any(|c| c.in_play && c.card == cog));
+    }
+
+    // Unreduced 1-bleed: Cog offered after resolution and attaches.
+    {
+        let mut e = game(2);
+        let roger = e.add_minion(SeatId(0), find_card("Roger de Camden"), 6, false);
+        let _spare = e.add_minion(SeatId(0), plain("Ventrue", 1), 4, false);
+        let prey = e.add_minion(SeatId(1), plain("Toreador", 0), 4, false);
+        e.state.minions[prey.index()].locked = true;
+        hand(&mut e, 0, &["Enkil Cog"]);
+        pick(&mut e, bleed(roger));
+        let req = until(&mut e, SeatId(0), WindowLabel::ActionAfterResolution);
+        assert!(plays(&req).contains(&play(0, 0, roger)));
+        pick(&mut e, play(0, 0, roger));
+        request(&mut e);
+        assert_eq!(e.state.seats[1].pool, 9);
+        let cog = find_library("Enkil Cog");
+        assert!(e
+            .state
+            .cards
+            .iter()
+            .any(|c| c.in_play && c.card == cog && c.host == Some(roger)));
+    }
+}
+
 // A bleed ousting the prey was against the prey (spec §3.7.1; owner,
 // from play): the Cog is offered after it, the next Methuselah now the
 // prey.
