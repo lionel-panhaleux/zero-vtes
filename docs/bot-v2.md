@@ -89,8 +89,8 @@ handle full-pool `d=256, L=4` scaling at ~1/4th the cost of an H100.
 |---|---|---|---|---|---|
 | Stage 0 (`B1`–`B5` ablations) | Local Apple M6 (32 GB) | Five 200-iter runs on 5-archetype `bench` (*Rush, Star, Vote, Wall, S&B*) + 0-training `B5` test | ~3.75h/run (~19h) | `€0` | Each kept lever beats `p18` beyond `2 SE` on its target metric (`decks.rs` unseen transfer, `waste` takedowns/sculpting). |
 | Stage 1 (`p21` scaling, **done**) | Local Apple M6 (32 GB) | `d21` distill (`bench-v2-precons -> d=256, L=4`) + `p21` 1,000 PPO iters full TWDA + precons (`B1+B2+B4`, `obs=5`, ~70M dec) | 24.5h | `€0` | **Served (`runs/served-p21.zvp`, `21.7 MB`)**: TWDA VP share `0.178 -> 0.217`, TWDA rush takedowns `68% / 9% own`, `humanset` `56.7%` (`DESIGN.md` §11.2). |
-| Stage 2 (`d22` + `p22` `obs=6` + `NashPG`) | 1x RTX 5090 / L40S (or M6) | `d22` cross-obs distill (`p21 + nudges -> obs=6` raw) + `p22` hybrid league, `NashPG` EMA-KL, distributional Critic & `T_SEAT` aux (~180M dec; ~1.8–2× faster attention with `T_ASH` pooled) | ~20–28h | `~€15–€24` | Beats `p21` decisively (`1v3`, `2v2`, `vs p21+habits`); closes `p21`'s Q1 (`9%`) and precons (`0.482 VP`) gaps; nudge-free `waste` holds. |
-| Stage 3 (`p23` Reanalyze + beta hardening) | 1x RTX 5090 / L40S | Open-beta winner harvest (`--starts` / `--bc`) + counterfactual `B5` Reanalyze (`ΔV` search) + archetype PFSP + export single strongest `network` profile | ~25–30h | `~€18–€26` | Clears the Human-Level Proof Gate below (**remaining: `~€33–€50`**, `< €100`). |
+| Stage 2 (`d22` + `p22` `obs=6` + `NashPG`, **done**) | Local Apple M6 (32 GB) | `d22` cross-obs distill (`p21 + nudges -> obs=6` raw) + `p22` 1,040 iters hybrid league, `NashPG` EMA-KL, distributional Critic & `T_SEAT` aux | ~35h | `€0` | **Promoted (`runs/served-p22.zvp`, `it-1120`, `21.84 MB`, nudge-free)**: beats `p21` (`1v3` `1.312 VP`, `2v2` `1.281 VP / 59.0% GW`, Rust `decks` `1.344 VP / 32.8% GW`), TWDA VP share `0.217 -> 0.239` (`88/122 >= 0.15`), Q1 Critic $R^2$ `0.09 -> 0.167`, precons vs `p18` `0.482 -> 0.855 VP`, nudge-free `waste` clean (`DESIGN.md` §11.2). |
+| Stage 3 (`p23` Reanalyze + beta hardening) | 1x RTX 5090 / L40S (or M6) | Open-beta winner harvest (`--starts` / `--bc`) + logit z-loss (`bc_coef_final ~0.005`) + counterfactual `B5` Reanalyze (`ΔV` search) + archetype PFSP | ~25–30h | `~€18–€26` | Clears the Human-Level Proof Gate below (**spent so far: `€0`**, `< €100`). |
 
 ## 4. The "convincing human-level" Proof Gate
 
@@ -580,6 +580,14 @@ Explicitly scoped out of `p22` to keep the Stage 2 diff crisp and measurable:
   coupling with BC `shown` masks).
 - **Archetype-stratified table dealing & per-archetype PFSP**: design after
   inspecting `p21`/`p22` `decks.json` weakest-archetype splits.
+- **Logit z-loss & premature `ActionState::Open` bleed-modifier prior**
+  (surfaced in `p22` eval): add a light logit z-loss (`1e-4 * mean(logits^2)`)
+  and raise `bc_coef_final` (`~0.005` vs `0.002`) so rejected-option logits do
+  not drift to `-60…-116` under `norm_entropy` (`p22-950` `60.1%` vs `p22-1120`
+  `52.9%` / `15.6%` `<1%`); break the inherited `p21` `ActionState::Open`
+  bleed-modifier prior (*Bonding* `77%`, *Conditioning* `96%`, *Confusion*
+  `100%` played before block attempts) via open-beta human games and `B5`
+  Reanalyze.
 - **Policy `time_pressure` clock**: defer until `zvtes-web` implements optional
   game clocks; bridge live wall-clock timers via a coarse, noisy
   `time_pressure ∈ [0, 1]` scalar trained on 50% timed / 50% untimed (`0.0`)

@@ -1259,6 +1259,33 @@ starting from it; see the `training` skill)
   `p18`'s `53.1%` (`+3.6pp`), `<1%` collapse **`9.1%`** vs `11.5%`, replays
   `9% / 45% / 68%`; precons-only h2h vs 3× `p18` (`decks --served`): `0.482
   ± 0.135 VP`. Served as `runs/served-p21.zvp` (21.7 MB; owner, 2026-12-07).
+- **p22** (`runs/d22` + `runs/p22`, 2026-12-07 → 09, `6196a271`, MLX `bf16` on
+  M6, `€0`; `d22` 120 iters cross-obs distilling `served-p21` into `obs=6`,
+  nudge-free `d=256, L=4`, `B1+B2+B4.1+B5`, distributional Critic + `T_SEAT`
+  aux sidecar folded into `acc_p`, then `p22` 1,040 `NashPG` PPO iters
+  `81 → 1120` via `scripts/stage2_p22.sh` with turn-clocked GAE `0.995/0.94`,
+  normalized entropy target `0.38`, `AdamW wd=1e-4`, `ema_kl=0.02`, hybrid
+  snapshots + `p21`/`p18` frozen league, `habit_seats=0.15`, cosine-tapered
+  label-smoothed BC `0.015 → 0.002`; 0 panics, 2 truncations across ~120k
+  games): `it-1120` won the 6-checkpoint GPU playoff (`1,280` paired games/ckpt
+  at `T=0.5`, nudge-free vs nudged opponents): vs `p21` `1v3` **`1.312 ± 0.19
+  VP` (`29.7% GW`)**, `1v4` **`1.246 ± 0.20 VP` (`25.8% GW`)**, `2v2`
+  **`1.281 ± 0.13 VP` (`59.0% GW`)**, TWDA `2v2` **`1.133 ± 0.13 VP`
+  (`52.0% GW`)** (`it-1100` `1.224 / 55.9%`), precons `1v3` vs `p18`
+  **`0.855 ± 0.16 VP`** (`it-1100` `0.969`, up from `p21`'s `0.482`); exact
+  Rust `.zvp` `decks --served` vs `p21` (64 seats): **`1.344 ± 0.391 VP`
+  (`32.8% ± 11.7% GW`)**; 122-deck recent TWDA VP share
+  (`served-p22.decks.json`, 25g/deck): **`0.239`** (`88/122` `>= 0.15`,
+  `12/122` `< 0.10`, vs `p21`'s `0.217`, `74/122`); `train.position` held-out
+  Critic $R^2$: Q1 **`0.167`** (nearly `2×` `p21`'s `0.09`), Q2 **`0.267`**,
+  Q3 `0.276`, Q4 `0.652`; nudge-free `waste` (64g): `rescues 67.8%`,
+  `empty_bleed 4.8%`, `stuck_transfer 1.8%`, `own_nightmare 0%`
+  (`chores::mask`), stealth response `95%`, dead cards `0.85`, rush takedowns
+  **`67% / 19% own`**; held-out `humanset` (8 wins, 1,842 dec): `52.9%`
+  (`-5.06`, `15.6%` `<1%`; `p22-950` `60.1%`, `p22-1075` `57.3%`, late
+  logit-scale drift under `bc_coef → 0.002` noted for `p23` z-loss). Promoted
+  as `runs/served-p22.zvp` (`51de4a97ba34`, `21.84 MB`, `it-1120`; owner,
+  2026-12-09), previous `runs/served-prev-2026-12-09-p21.zvp`.
 
 ### 11.3 Open gaps
 
