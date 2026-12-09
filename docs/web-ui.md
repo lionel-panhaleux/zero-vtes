@@ -270,17 +270,21 @@ Predator on RIGHT**.
   `allocation`) fields without regex scraping of English `opt.text` or
   `decision.prompt` (keeping the client i18n-ready with no per-card UI
   tables); `ashur_picks` distinguishes the first ash-heap pick going to hand
-  from remaining picks shuffled into the library. `Choice::Slot` discipline
-  picks (e.g. *The Great Beast*) render with KRCG discipline SVG icons and full
-  discipline names in Stage/center buttons and the log, and live effective
-  `MinionView.disciplines` render on board cards (including non-crypt minions
-  and torpor lock slots) and in the Loupe, highlighting gained or upgraded
-  levels. `continue_action` (*Form of Mist*) and `unlock_for_blood` (*Gifts From
-  Hereafter*, *Forced March*, etc.) surface directly in the Stage / center
-  resolving card alongside board highlights (`unlock_for_blood` labels its blood
-  cost and minion name, e.g. `Burn 1 blood → Unlock <minion>`, or `Unlock
-  <minion>` when free), and on-card contest options use concise `Contest: Pay` /
-  `Contest: Yield` labels.
+  from remaining picks shuffled into the library, and `reorder` explicitly
+  states top-to-bottom placement (`1st (top, drawn next)`, `2nd from top`,
+  etc.). `Choice::Slot` discipline picks (e.g. *The Great Beast*) render with
+  KRCG discipline SVG icons and full discipline names in Stage/center buttons
+  and the log, and live effective `MinionView.disciplines` render on board
+  cards (including non-crypt minions and torpor lock slots) and in the Loupe,
+  highlighting gained or upgraded levels. `continue_action` (*Form of Mist*),
+  `unlock_for_blood` (*Gifts From Hereafter*, *Forced March*, etc.), and
+  `resolution_choice` `resolve_rider`/`resolve_printed` interrupts (such as
+  `may_bottom_top` on *St. Patrick's Cathedral, New York* and sibling `may_*`
+  riders) surface directly in the Stage / center resolving card alongside board
+  highlights with explicit action and substantive pass buttons (e.g. `Move to
+  bottom` / `Leave on top`, `Burn 1 blood → Unlock <minion>`, or `Unlock
+  <minion>` when free), and on-card contest options use concise `Contest: Pay`
+  / `Contest: Yield` labels.
   Gained live sects (when `MinionView.sect` differs from a vampire's printed
   sect, such as `Anarch Convert`) render as compact upper-art badges on board
   cards and in the Loupe (created vampires show their live sect on their overlay

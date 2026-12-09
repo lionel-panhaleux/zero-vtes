@@ -1,3 +1,4 @@
+import type { Decision } from '@krcg/zvtes-client'
 import { render } from 'svelte/server'
 import { describe, expect, it } from 'vitest'
 import SeatArea from '../src/components/tabletop/SeatArea.svelte'
@@ -33,6 +34,7 @@ import {
   getInfluenceSlotActions,
   getMandatoryPromptCue,
   getResolvingCard,
+  getStageChoices,
   isAllocationValid,
   isCombatPressChoice,
   maxAllocationForRecipient,
@@ -3128,5 +3130,170 @@ describe('engine log formatting and deckbuilder link detection', () => {
     expect(
       clickBoardCopy(directAttDec, equipACopy, singleStageRes.stage, directAttStaged),
     ).toEqual({ kind: 'submit', option: burnEquipA })
+  })
+
+  it('clarifies reorder top-to-bottom direction and surfaces may_bottom_top and sibling may_* resolve_rider/resolve_printed controls in Stage/on-card', () => {
+    const fx = buildFivePlayerChaosFixture()
+    const selfSeat = fx.view.seats[2]!
+    const actor = selfSeat.ready[0]!
+    const targetMinion = fx.view.seats[3]!.ready[0]!
+    const boardCard = selfSeat.in_play[0]!
+    const boardCopy = boardCard.card.copy!
+    const boardId = boardCard.card.id!
+
+    // Reorder explicitly states top-to-bottom placement (1st = top/drawn next).
+    const reorderBase = {
+      ...fx.decision!,
+      window: 'resolution_choice' as const,
+      purpose: 'reorder' as const,
+      options: [
+        { index: 0, kind: 'find_card' as const, card: { id: CARD_IDS.govern } },
+        { index: 1, kind: 'find_card' as const, card: { id: CARD_IDS.deflection } },
+        { index: 2, kind: 'find_card' as const, card: { id: CARD_IDS.dreams } },
+      ],
+    }
+    const reorder1 = { ...reorderBase, about: { n: 3, m: 0 } }
+    const reorder1Inter = computeInteraction(reorder1, fx.view, {})
+    expect(reorder1Inter.step).toBe('search')
+    expect(formatDecisionPrompt(reorder1, fx.view, reorder1Inter, selfSeat.seat)).toBe(
+      'Reorder top 3 library cards (top to bottom): pick 1st (top, drawn next)',
+    )
+
+    const reorder2 = { ...reorderBase, about: { n: 3, m: 1 } }
+    const reorder2Inter = computeInteraction(reorder2, fx.view, {})
+    expect(formatDecisionPrompt(reorder2, fx.view, reorder2Inter, selfSeat.seat)).toBe(
+      'Reorder top 3 library cards (top to bottom): pick 2nd from top',
+    )
+
+    const reorder3 = { ...reorderBase, about: { n: 4, m: 2 } }
+    const reorder3Inter = computeInteraction(reorder3, fx.view, {})
+    expect(formatDecisionPrompt(reorder3, fx.view, reorder3Inter, selfSeat.seat)).toBe(
+      'Reorder top 4 library cards (top to bottom): pick 3rd from top',
+    )
+
+    // may_bottom_top (St. Patrick's Cathedral, New York): clear prompt and
+    // explicit Move to bottom / Leave on top controls in Stage (no resolving
+    // card) and on-card (active action card), while keeping board glow intact.
+    const noActionView = { ...fx.view, action: null, referendum: null }
+    const bottomTopDec = {
+      ...fx.decision!,
+      window: 'resolution_choice' as const,
+      purpose: 'may_bottom_top' as const,
+      source: null,
+      about: { card: { id: boardId, copy: boardCopy } },
+      options: [
+        { index: 0, kind: 'pass' as const },
+        { index: 1, kind: 'resolve_rider' as const, card: { id: boardId, copy: boardCopy } },
+      ],
+    }
+    const bottomTopInter = computeInteraction(bottomTopDec, noActionView, {})
+    expect(bottomTopInter.usableCopies.has(boardCopy)).toBe(true)
+    expect(bottomTopInter.globalOptions.map((o) => o.kind)).toEqual(['resolve_rider'])
+    expect(formatDecisionPrompt(bottomTopDec, noActionView, bottomTopInter, selfSeat.seat)).toBe(
+      'Move the reordered cards to the bottom of your library?',
+    )
+    expect(formatPassOption(bottomTopInter.passOption!, noActionView, bottomTopDec).label).toBe(
+      'Leave on top',
+    )
+
+    const stageBtns = getStageChoices(bottomTopDec, noActionView, bottomTopInter)
+    expect(stageBtns.map((o) => o.kind)).toEqual(['resolve_rider', 'pass'])
+    expect(
+      stageBtns.map((o) => formatCompactOption(o, noActionView, { decision: bottomTopDec }).label),
+    ).toEqual(['Move to bottom', 'Leave on top'])
+    expect(getBoardCardChoices(bottomTopDec, noActionView, bottomTopInter)).toEqual([])
+
+    // With an active action card on the cloth, route to on-card choices.
+    const actionView = {
+      ...noActionView,
+      action: {
+        seat: selfSeat.seat,
+        acting: actor.card.copy!,
+        kind: 'bleed' as const,
+        step: 'resolved' as const,
+        card: { id: CARD_IDS.govern, copy: 912 },
+        stealth: 0,
+      },
+    }
+    const bottomTopOnActionInter = computeInteraction(bottomTopDec, actionView, {})
+    const onCardBtns = getBoardCardChoices(bottomTopDec, actionView, bottomTopOnActionInter)
+    expect(onCardBtns.map((o) => o.kind)).toEqual(['resolve_rider', 'pass'])
+    expect(
+      onCardBtns.map((o) => formatCompactOption(o, actionView, { decision: bottomTopDec }).label),
+    ).toEqual(['Move to bottom', 'Leave on top'])
+    expect(getStageChoices(bottomTopDec, actionView, bottomTopOnActionInter)).toEqual([])
+
+    // Audited sibling may_* resolve_rider and resolve_printed interrupts:
+    // none fall through to raw purpose text, bare "Pass", or missing Stage.
+    const auditedRiders: Array<{
+      purpose: NonNullable<Decision['purpose']>
+      kind: 'resolve_rider' | 'resolve_printed'
+      about: NonNullable<Decision['about']>
+    }> = [
+      { purpose: 'may_bottom_top', kind: 'resolve_rider', about: { card: { id: boardId, copy: boardCopy } } },
+      { purpose: 'may_add_counter', kind: 'resolve_rider', about: { card: { id: boardId, copy: boardCopy } } },
+      { purpose: 'may_store_aim', kind: 'resolve_rider', about: { card: { id: CARD_IDS.govern } } },
+      { purpose: 'may_torture', kind: 'resolve_rider', about: { card: { id: boardId, copy: boardCopy }, minion: targetMinion.card.copy! } },
+      { purpose: 'may_lock_for_blood', kind: 'resolve_rider', about: { card: { id: boardId, copy: boardCopy } } },
+      { purpose: 'may_burn_looked_master', kind: 'resolve_rider', about: { card: { id: boardId, copy: boardCopy }, n: 1 } },
+      { purpose: 'may_lock_to_discard_looked', kind: 'resolve_rider', about: { card: { id: boardId, copy: boardCopy }, seat: 3 } },
+      { purpose: 'may_gain_pool_for_card', kind: 'resolve_rider', about: { card: { id: boardId, copy: boardCopy }, n: 1 } },
+      { purpose: 'may_lock_card_for_block', kind: 'resolve_rider', about: { card: { id: boardId, copy: boardCopy }, minion: actor.card.copy! } },
+      { purpose: 'may_new_combat', kind: 'resolve_rider', about: { card: { id: boardId, copy: boardCopy } } },
+      { purpose: 'may_ready_chosen', kind: 'resolve_rider', about: { card: { id: boardId, copy: boardCopy } } },
+      { purpose: 'may_take_title', kind: 'resolve_rider', about: { card: { id: boardId, copy: boardCopy } } },
+      { purpose: 'may_cancel_hunting_ground', kind: 'resolve_rider', about: { minion: actor.card.copy! } },
+      { purpose: 'may_gain_pool', kind: 'resolve_printed', about: { minion: actor.card.copy!, n: 1 } },
+      { purpose: 'may_gain_blood', kind: 'resolve_printed', about: { minion: actor.card.copy!, n: 1 } },
+      { purpose: 'may_gain_hand_size', kind: 'resolve_printed', about: { minion: actor.card.copy!, n: 1 } },
+      { purpose: 'may_burn_edge_for_pool', kind: 'resolve_printed', about: { minion: actor.card.copy!, n: 2 } },
+      { purpose: 'may_burn_blood_to_burn_pool', kind: 'resolve_printed', about: { minion: actor.card.copy!, m: 1, n: 1, seat: 3 } },
+      { purpose: 'may_burn_blood_to_peek', kind: 'resolve_printed', about: { minion: actor.card.copy!, seat: 3 } },
+      { purpose: 'may_move_edge_pool', kind: 'resolve_printed', about: { minion: actor.card.copy! } },
+      { purpose: 'may_hunt_blood_to_pool', kind: 'resolve_printed', about: { minion: actor.card.copy! } },
+      { purpose: 'may_prevent_for_blood', kind: 'resolve_printed', about: { minion: actor.card.copy!, n: 1 } },
+      { purpose: 'may_unlock', kind: 'resolve_printed', about: { minion: actor.card.copy! } },
+      { purpose: 'may_move_blood', kind: 'resolve_printed', about: { minion: actor.card.copy!, to: targetMinion.card.copy!, n: 1 } },
+      { purpose: 'may_fail_action', kind: 'resolve_printed', about: { minion: targetMinion.card.copy! } },
+      { purpose: 'may_lock_to_fight', kind: 'resolve_printed', about: { minion: actor.card.copy!, to: targetMinion.card.copy! } },
+      { purpose: 'may_burn_for_block', kind: 'resolve_printed', about: { minion: actor.card.copy! } },
+      { purpose: 'may_return_discards', kind: 'resolve_printed', about: { minion: actor.card.copy! } },
+      { purpose: 'may_bottom_looked', kind: 'resolve_printed', about: { minion: actor.card.copy!, n: 1 } },
+      { purpose: 'may_take_aggravated_as_normal', kind: 'resolve_printed', about: { minion: actor.card.copy!, n: 2 } },
+      { purpose: 'may_recycle_canceled', kind: 'resolve_printed', about: { card: { id: CARD_IDS.govern } } },
+      { purpose: 'may_mill_copy', kind: 'resolve_printed', about: { card: { id: CARD_IDS.govern } } },
+    ]
+
+    for (const item of auditedRiders) {
+      const opt =
+        item.kind === 'resolve_rider'
+          ? { index: 1, kind: 'resolve_rider' as const, card: { id: boardId, copy: boardCopy } }
+          : { index: 1, kind: 'resolve_printed' as const, minion: actor.card.copy! }
+      const dec = {
+        ...fx.decision!,
+        window: 'resolution_choice' as const,
+        purpose: item.purpose,
+        source: null,
+        about: item.about,
+        options: [{ index: 0, kind: 'pass' as const }, opt],
+      }
+      const inter = computeInteraction(dec, noActionView, {})
+      const prompt = formatDecisionPrompt(dec, noActionView, inter, selfSeat.seat)
+      const rawFallback = item.purpose[0]!.toUpperCase() + item.purpose.slice(1).replace(/_/g, ' ')
+      expect(prompt, `prompt for ${item.purpose}`).not.toBeNull()
+      expect(prompt, `prompt fallback for ${item.purpose}`).not.toBe(rawFallback)
+
+      const actionLabel = formatCompactOption(opt, noActionView, { decision: dec }).label
+      expect(actionLabel, `action label for ${item.purpose}`).not.toBe('Resolve')
+
+      const passLabel = formatPassOption(inter.passOption!, noActionView, dec).label
+      expect(passLabel, `pass label for ${item.purpose}`).not.toBe('Pass')
+
+      const stage = getStageChoices(dec, noActionView, inter)
+      expect(stage.map((o) => o.kind), `stage routing for ${item.purpose}`).toEqual([
+        item.kind,
+        'pass',
+      ])
+    }
   })
 })

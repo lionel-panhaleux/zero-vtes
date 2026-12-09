@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { Allocation, OptionView, TableView } from '@krcg/zvtes-client'
+  import type { Allocation, TableView } from '@krcg/zvtes-client'
   import { cardDisplayName, getCachedCatalog } from '../../lib/cards/catalog'
   import {
     allocationMinNonzeroHint,
@@ -11,8 +11,8 @@
     formatDecisionPrompt,
     formatDisciplineName,
     formatReferendumTerms,
-    getBoardCardChoices,
     getCombatDirectChoices,
+    getStageChoices,
     isAllocationValid,
     maxAllocationForRecipient,
     optionDisciplineIcons,
@@ -35,10 +35,6 @@
   let decision = $derived(controller.decision)
   let inter = $derived(controller.interaction)
   let viewerSeat = $derived(controller.joined?.seat ?? view.viewer ?? null)
-
-  let hasBoardCardChoices = $derived(
-    getBoardCardChoices(decision, view, inter).length > 0,
-  )
 
   let allocAmounts = $state<number[]>([])
   let lastAllocDecision = $state<number | null>(null)
@@ -148,22 +144,7 @@
     return null
   }
 
-  let stageChoices = $derived.by((): OptionView[] => {
-    if (!decision) return []
-    if (decision.allocation) return []
-    if (hasBoardCardChoices) return []
-    if (inter.step === 'search' || inter.step === 'name_card') return []
-    const combatShown = new Set(combatDirectChoices.map((o) => o.index))
-    const raw =
-      inter.step === 'choices'
-        ? inter.remaining
-        : inter.globalOptions.length > 0 && inter.step === 'none'
-          ? inter.globalOptions
-          : []
-    return combatShown.size > 0
-      ? raw.filter((o) => !combatShown.has(o.index))
-      : raw
-  })
+  let stageChoices = $derived(getStageChoices(decision, view, inter))
 
   let guidanceHint = $derived.by((): string | null => {
     if (!decision) return null
@@ -515,7 +496,8 @@
               class:tone-to-blood={compact.tone === 'to-blood'}
               onclick={() => controller.submitOption(opt)}
               onmouseenter={() => {
-                if (opt.card?.id != null) controller.hovered = { cardId: opt.card.id }
+                const hoverId = opt.card?.id ?? findMinionCardId(opt.minion)
+                if (hoverId != null) controller.hovered = { cardId: hoverId }
               }}
               onmouseleave={() => {
                 controller.hovered = null

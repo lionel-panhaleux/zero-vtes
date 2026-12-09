@@ -1424,6 +1424,110 @@ function formatSetXOption(
   }
 }
 
+function formatPurposePassOption(
+  decision: Decision,
+  view: TableView | null,
+): { label: string; tone: PillTone } | null {
+  const p = decision.purpose
+  if (!p) return null
+  const a = decision.about
+  const mName = a?.minion != null ? findCardByCopy(view, a.minion)?.name ?? null : null
+  switch (p) {
+    case 'anarch_convert':
+      return { label: 'Keep him in play', tone: 'default' }
+    case 'named_onto_or_damage':
+      return a?.n != null ? { label: `Take ${a.n} damage`, tone: 'to-pool' } : null
+    case 'take_chosen':
+      return { label: 'Burn it', tone: 'to-pool' }
+    case 'clot_fate':
+      return { label: 'Go to torpor', tone: 'to-pool' }
+    case 'burn_or_fail':
+      return { label: 'Action fails', tone: 'to-pool' }
+    case 'blood_or_no_strike':
+      return { label: 'No strike', tone: 'to-pool' }
+    case 'master_from_hand_or_burn':
+      return { label: `Burn ${mName ?? 'minion'}`, tone: 'to-pool' }
+    case 'may_bottom_top':
+    case 'may_bottom_looked':
+      return { label: 'Leave on top', tone: 'default' }
+    case 'may_add_counter':
+      return { label: 'No counter', tone: 'default' }
+    case 'may_store_aim':
+    case 'may_recycle_canceled':
+      return { label: 'Leave in ash heap', tone: 'default' }
+    case 'may_torture':
+      return { label: 'No torture counter', tone: 'default' }
+    case 'may_lock_for_blood':
+      return { label: 'Leave unlocked', tone: 'default' }
+    case 'may_burn_looked_master':
+    case 'may_lock_to_discard_looked':
+      return { label: 'Leave on library', tone: 'default' }
+    case 'may_gain_pool':
+    case 'may_gain_pool_for_card':
+    case 'pool_for_card':
+    case 'lock_for_pool':
+      return { label: 'Gain no pool', tone: 'default' }
+    case 'may_lock_card_for_block':
+      return { label: `Lock ${mName ?? 'blocker'}`, tone: 'to-pool' }
+    case 'may_new_combat':
+      return { label: 'End combat', tone: 'default' }
+    case 'may_ready_chosen':
+      return { label: 'Leave uncontrolled', tone: 'default' }
+    case 'may_take_title':
+      return { label: 'Keep card', tone: 'default' }
+    case 'may_cancel_hunting_ground':
+      return { label: 'Let it resolve', tone: 'default' }
+    case 'may_gain_blood':
+      return { label: 'Gain no blood', tone: 'default' }
+    case 'may_gain_hand_size':
+      return { label: 'Keep hand size', tone: 'default' }
+    case 'may_burn_edge_for_pool':
+      return { label: 'Keep the Edge', tone: 'default' }
+    case 'may_burn_blood_to_burn_pool':
+    case 'may_burn_blood_to_peek':
+    case 'may_prevent_for_blood':
+      return { label: 'Burn no blood', tone: 'default' }
+    case 'may_move_edge_pool':
+      return { label: 'Gain 1 pool', tone: 'to-blood' }
+    case 'may_hunt_blood_to_pool':
+      return { label: 'Keep blood', tone: 'default' }
+    case 'may_unlock':
+      return { label: 'Stay locked', tone: 'default' }
+    case 'may_move_blood':
+      return { label: 'Move no blood', tone: 'default' }
+    case 'may_fail_action':
+      return { label: 'Let action continue', tone: 'default' }
+    case 'may_lock_to_fight':
+      return { label: 'Stay out of combat', tone: 'default' }
+    case 'may_burn_for_block':
+      return { label: 'Lock for block', tone: 'to-pool' }
+    case 'may_return_discards':
+      return { label: 'Keep in ash heap', tone: 'default' }
+    case 'may_take_aggravated_as_normal':
+      return { label: 'Take all aggravated', tone: 'to-pool' }
+    case 'may_mill_copy':
+      return { label: "Don't search", tone: 'default' }
+    case 'make_anarch':
+      return { label: 'No Anarch', tone: 'default' }
+    case 'return_before_burn':
+      return { label: 'Burn first (spared)', tone: 'default' }
+    case 'drain_before_steals':
+      return { label: 'Steals first', tone: 'default' }
+    case 'combat_stand_in':
+      return { label: `${mName ?? 'Minion'} fights`, tone: 'default' }
+    case 'move_clot':
+      return { label: 'Keep counter', tone: 'default' }
+    case 'reduction_at_resolution':
+      return { label: 'Let card fizzle', tone: 'to-pool' }
+    case 'library_to_hand':
+      return a?.detail === 'may_search'
+        ? { label: "Don't search", tone: 'default' }
+        : null
+    default:
+      return null
+  }
+}
+
 export function formatPassOption(
   opt: OptionView,
   view: TableView | null,
@@ -1472,20 +1576,9 @@ export function formatPassOption(
     const src = decision.source?.id != null ? cardDisplayName(decision.source.id) : 'card'
     return { label: `Burn ${src}`, tone: 'to-pool' }
   }
-  if (decision?.purpose) {
-    const p = decision.purpose
-    if (p === 'anarch_convert') return { label: 'Keep him in play', tone: 'default' }
-    if (p === 'named_onto_or_damage' && decision.about?.n != null) {
-      return { label: `Take ${decision.about.n} damage`, tone: 'to-pool' }
-    }
-    if (p === 'take_chosen') return { label: 'Burn it', tone: 'to-pool' }
-    if (p === 'clot_fate') return { label: 'Go to torpor', tone: 'to-pool' }
-    if (p === 'burn_or_fail') return { label: 'Action fails', tone: 'to-pool' }
-    if (p === 'blood_or_no_strike') return { label: 'No strike', tone: 'to-pool' }
-    if (p === 'master_from_hand_or_burn') {
-      const who = findCardByCopy(view, decision.about?.minion)?.name ?? 'minion'
-      return { label: `Burn ${who}`, tone: 'to-pool' }
-    }
+  if (decision) {
+    const byPurpose = formatPurposePassOption(decision, view)
+    if (byPurpose) return byPurpose
   }
   return { label: 'Pass', tone: 'default' }
 }
@@ -1540,7 +1633,7 @@ function formatPurposeActionLabel(
       return `Lock ${c}`
     }
     case 'may_burn_looked_master':
-      return 'Burn master'
+      return n != null ? `Burn ${n} blood → Burn master` : 'Burn master'
     case 'may_lock_to_discard_looked':
       return 'Lock → Discard'
     case 'may_lock_card_for_block':
@@ -1549,6 +1642,40 @@ function formatPurposeActionLabel(
       return 'Shuffle to library'
     case 'may_bottom_top':
       return 'Move to bottom'
+    case 'may_bottom_looked':
+      return n != null ? `Burn ${n} blood → Bottom` : 'Move to bottom'
+    case 'may_store_aim': {
+      const c = a?.card?.id != null ? cardDisplayName(a.card.id) : 'aim card'
+      return `Store ${c}`
+    }
+    case 'may_torture':
+      return 'Lock → Torture counter'
+    case 'may_new_combat':
+      return 'Burn → New combat'
+    case 'may_ready_chosen':
+      return 'Move to ready region'
+    case 'may_take_title':
+      return 'Burn → Take title'
+    case 'may_cancel_hunting_ground':
+      return 'Cancel hunting ground'
+    case 'may_recycle_canceled':
+      return 'Shuffle into library'
+    case 'may_mill_copy':
+      return 'Mill another copy'
+    case 'make_anarch': {
+      const mName = findCardByCopy(view, a?.minion)?.name
+      return mName ? `Make ${mName} Anarch` : 'Make Anarch'
+    }
+    case 'return_before_burn':
+      return 'Return first (burns)'
+    case 'drain_before_steals':
+      return 'Drain first'
+    case 'take_chosen': {
+      const mName = findCardByCopy(view, a?.minion)?.name
+      return mName ? `${mName} takes it` : 'Take card'
+    }
+    case 'move_clot':
+      return 'Move clot counter'
     case 'library_to_hand':
       return 'Search library'
     case 'reduction_at_resolution':
@@ -1951,7 +2078,9 @@ export function computeInteraction(
     if (
       (!boundToTable ||
         opt.kind === 'continue_action' ||
-        opt.kind === 'unlock_for_blood') &&
+        opt.kind === 'unlock_for_blood' ||
+        (decision.window === 'resolution_choice' &&
+          (opt.kind === 'resolve_rider' || opt.kind === 'resolve_printed'))) &&
       opt.kind !== 'name_card'
     ) {
       globalOptions.push(opt)
@@ -2584,6 +2713,9 @@ function hasSubstantivePass(
   ) {
     return true
   }
+  if (formatPurposePassOption(decision, null) != null) {
+    return true
+  }
   const substantivePurposes = new Set([
     'pay_or_burn',
     'pool_or_minion_burned',
@@ -2595,13 +2727,6 @@ function hasSubstantivePass(
     'avoid_damage',
     'blood_or_camarilla',
     'pool_or_no_transfers',
-    'anarch_convert',
-    'named_onto_or_damage',
-    'take_chosen',
-    'clot_fate',
-    'burn_or_fail',
-    'blood_or_no_strike',
-    'master_from_hand_or_burn',
     'may_burn_ally_for_location',
   ])
   return decision.purpose != null && substantivePurposes.has(decision.purpose)
@@ -2640,7 +2765,38 @@ export function getBoardCardChoices(
       : list
   if (
     filtered.length > 0 &&
-    decision.source?.id != null &&
+    (decision.source?.id != null || decision.window === 'resolution_choice') &&
+    hasSubstantivePass(inter.passOption, decision) &&
+    !filtered.some((o) => o.index === inter.passOption!.index)
+  ) {
+    return [...filtered, inter.passOption!]
+  }
+  return filtered
+}
+
+export function getStageChoices(
+  decision: Decision | null,
+  view: TableView | null,
+  inter: InteractionHighlights,
+): OptionView[] {
+  if (!decision || decision.allocation) return []
+  if (getBoardCardChoices(decision, view, inter).length > 0) return []
+  if (inter.step === 'search' || inter.step === 'name_card') return []
+  const combatShown = new Set(
+    getCombatDirectChoices(decision, view, inter).map((o) => o.index),
+  )
+  const raw =
+    inter.step === 'choices'
+      ? inter.remaining
+      : inter.globalOptions.length > 0 && inter.step === 'none'
+        ? inter.globalOptions
+        : []
+  const filtered =
+    combatShown.size > 0
+      ? raw.filter((o) => !combatShown.has(o.index))
+      : raw
+  if (
+    filtered.length > 0 &&
     hasSubstantivePass(inter.passOption, decision) &&
     !filtered.some((o) => o.index === inter.passOption!.index)
   ) {
@@ -3306,6 +3462,21 @@ function formatTermsPrompt(
   return null
 }
 
+function ordinal(n: number): string {
+  const mod100 = n % 100
+  if (mod100 >= 11 && mod100 <= 13) return `${n}th`
+  switch (n % 10) {
+    case 1:
+      return `${n}st`
+    case 2:
+      return `${n}nd`
+    case 3:
+      return `${n}rd`
+    default:
+      return `${n}th`
+  }
+}
+
 function formatPurposePrompt(
   decision: Decision,
   view: TableView | null,
@@ -3316,6 +3487,7 @@ function formatPurposePrompt(
   const a = decision.about
   const d = a?.detail ?? null
   const mName = a?.minion != null ? findCardByCopy(view, a.minion)?.name ?? 'minion' : null
+  const toName = a?.to != null ? findCardByCopy(view, a.to)?.name ?? null : null
   const cardName =
     a?.card?.id != null
       ? cardDisplayName(a.card.id)
@@ -3339,8 +3511,97 @@ function formatPurposePrompt(
       return d === 'top'
         ? `Put ${plural(a?.n ?? 1, 'card', 'cards')} on top of library`
         : `Put ${plural(a?.n ?? 1, 'card', 'cards')} on bottom of library`
-    case 'reorder':
-      return `Reorder top ${a?.n ?? ''} library cards (card ${(a?.m ?? 0) + 1})`
+    case 'reorder': {
+      const pos = (a?.m ?? 0) + 1
+      const countText = a?.n != null ? `top ${a.n} library cards` : 'top library cards'
+      return pos === 1
+        ? `Reorder ${countText} (top to bottom): pick 1st (top, drawn next)`
+        : `Reorder ${countText} (top to bottom): pick ${ordinal(pos)} from top`
+    }
+    case 'may_bottom_top':
+      return 'Move the reordered cards to the bottom of your library?'
+    case 'may_add_counter':
+      return `Add 1 counter to ${cardName ?? 'this card'}?`
+    case 'may_store_aim':
+      return `Move ${cardName ?? 'aim card'} onto this card?`
+    case 'may_torture':
+      return `Lock ${cardName ?? 'card'} to put a torture counter on ${mName ?? 'minion'}?`
+    case 'may_lock_for_blood':
+      return `Lock ${cardName ?? 'card'} for 1 blood?`
+    case 'may_burn_looked_master':
+      return `${cardName ?? 'Card'}: burn ${a?.n ?? 1} blood to burn looked-at master?`
+    case 'may_lock_to_discard_looked':
+      return `Lock ${cardName ?? 'card'} to discard top card of ${seatWho ?? 'their'} library?`
+    case 'may_gain_pool_for_card':
+      return `${cardName ?? 'Card'}: gain ${a?.n ?? 1} pool?`
+    case 'may_lock_card_for_block':
+      return `Lock ${cardName ?? 'card'} instead of ${mName ?? 'blocker'} for the block?`
+    case 'may_new_combat':
+      return `Burn ${cardName ?? 'card'} to start another combat?`
+    case 'may_ready_chosen':
+      return `${cardName ?? 'Card'}: move chosen vampire to your ready region?`
+    case 'may_take_title':
+      return `Burn ${cardName ?? 'card'} to take the torpid prince's title?`
+    case 'may_cancel_hunting_ground':
+      return `${mName ?? 'Minion'}: cancel prey's hunting ground?`
+    case 'may_gain_pool':
+      return `${mName ?? 'Minion'}: gain ${a?.n ?? 1} pool?`
+    case 'may_gain_blood':
+      return `${mName ?? 'Minion'}: gain ${a?.n ?? 1} blood?`
+    case 'may_gain_hand_size':
+      return `${mName ?? 'Minion'}: get +${a?.n ?? 1} hand size this turn?`
+    case 'may_burn_edge_for_pool':
+      return `Burn the Edge to gain ${a?.n ?? 1} pool?`
+    case 'may_burn_blood_to_burn_pool':
+      return `${mName ?? 'Minion'}: burn ${a?.m ?? 1} blood to burn ${a?.n ?? 1} of ${seatWho ?? 'their'} pool?`
+    case 'may_burn_blood_to_peek':
+      return `${mName ?? 'Minion'}: burn 1 blood to look at ${seatWho ?? 'their'} hand?`
+    case 'may_move_edge_pool':
+      return `${mName ?? 'Minion'}: move Edge pool to blood?`
+    case 'may_hunt_blood_to_pool':
+      return `${mName ?? 'Minion'}: move 1 hunt blood to your pool?`
+    case 'may_prevent_for_blood':
+      return `${mName ?? 'Minion'}: burn ${a?.n ?? 1} blood to prevent damage?`
+    case 'may_unlock':
+      return `Unlock ${mName ?? 'minion'}?`
+    case 'may_move_blood':
+      return `Move ${a?.n ?? 1} blood from ${mName ?? 'minion'} to ${toName ?? 'target'}?`
+    case 'may_fail_action':
+      return `Make ${mName ?? 'minion'}'s action fail?`
+    case 'may_lock_to_fight':
+      return `Lock ${mName ?? 'minion'} to enter combat with ${toName ?? 'acting minion'}?`
+    case 'may_burn_for_block':
+      return `${mName ?? 'Minion'}: burn 1 blood instead of locking for block?`
+    case 'may_return_discards':
+      return 'Shuffle discarded cards into your library?'
+    case 'may_bottom_looked':
+      return `${mName ?? 'Minion'}: burn ${a?.n ?? 1} blood to put looked-at card on bottom?`
+    case 'may_take_aggravated_as_normal':
+      return `${mName ?? 'Minion'}: treat 1 aggravated damage as normal?`
+    case 'may_recycle_canceled':
+      return `Shuffle canceled ${cardName ?? 'card'} into your library?`
+    case 'may_mill_copy':
+      return `Move another ${cardName ?? 'card'} from library to ash heap?`
+    case 'make_anarch':
+      return `Burn 1 blood from ${cardName ?? 'card'} to make ${mName ?? 'minion'} Anarch?`
+    case 'lock_for_pool':
+      return `Lock ${cardName ?? 'card'} to gain ${a?.n ?? 1} pool?`
+    case 'pool_for_card':
+      return `Burn ${cardName ?? 'card'} to gain ${a?.n ?? 1} pool?`
+    case 'return_before_burn':
+      return `${cardName ?? 'Card'} returns and burns: choose order`
+    case 'drain_before_steals':
+      return 'Resolve drain before blood steals?'
+    case 'combat_stand_in':
+      return `Lock ${cardName ?? 'card'} to fight in ${mName ?? 'minion'}'s place?`
+    case 'take_chosen':
+      return `${mName ?? 'Minion'} takes ${cardName ?? 'card'}, or burn it?`
+    case 'move_clot':
+      return `Move a clot counter to ${mName ?? 'minion'}?`
+    case 'reduction_at_resolution':
+      return `${mName ?? 'Minion'}: pay 1 blood less?`
+    case 'library_to_hand':
+      return d === 'may_search' ? 'Search your library?' : 'Search library for a card'
     case 'choose_for_card': {
       const clan = a?.clan ? formatClanId(a.clan) : 'vampire'
       if (d === 'unblockable_non_bleed') return `Choose ${clan} (non-bleed unblockable)`
