@@ -9,8 +9,8 @@ use zvtes::cards::{self, Effect, Layer, Scope, Target};
 use zvtes::crypt::CRYPT;
 use zvtes::decision::{Choice, WindowLabel};
 use zvtes::game::{Contest, Engine};
-use zvtes::ids::{MinionId, SeatId};
-use zvtes::state::{find_library, CardId, CardInPlay, Expiry, TimedStat};
+use zvtes::ids::{MinionId, SeatId, SeatSet};
+use zvtes::state::{find_card, find_library, CardId, CardInPlay, Expiry, Release, TimedStat};
 
 use crate::common;
 use common::*;
@@ -487,4 +487,239 @@ fn heart_of_nizchetus_draws_the_number_picked_capped_by_the_library_then_as_many
         cards(&["Sport Bike", "Kevlar Vest"])
     );
     assert!(e.state.seats[0].ash.is_empty());
+}
+
+// Blood Weakens + Disguised Weapon: EquipNamed replaces only the equipped
+// weapon while Disguised Weapon is still resolving; Disguised Weapon itself
+// is held until the action ends (ANK 20201015, ANK 20201229, spec §6.8.1).
+#[test]
+fn blood_weakens_disguised_weapon_replaces_only_the_weapon_until_action_ends() {
+    let mut e = Engine::bare(3);
+    let a = e.add_minion(SeatId(0), plain("Brujah", 0), 5, false);
+    e.add_minion(SeatId(0), plain("Brujah", 1), 5, false);
+    e.state.minions[a.index()].gained_levels.push("obf");
+    let x = e.add_minion(SeatId(1), plain("Ventrue", 0), 5, false);
+    e.state.seats[0].pool = 10;
+    put(&mut e, "Blood Weakens", 1, None);
+    let mut h = vec!["Disguised Weapon", ".44 Magnum"];
+    h.extend(["Deflection"; 5]);
+    hand(&mut e, &h);
+    library(&mut e, &["Conditioning"; 5]);
+    pick(&mut e, bleed(a));
+    pick_when(&mut e, block(x));
+    pick_when(&mut e, play(0, 0, a));
+    let req = request(&mut e);
+    assert_ne!(req.window, WindowLabel::DiscardDown);
+    assert_eq!(e.state.seats[0].hand.len(), 6);
+    assert_eq!(e.state.seats[0].library.len(), 4);
+    assert_eq!(e.state.seats[0].held[Release::Weakens], 1);
+    assert_eq!(e.state.hand_load(SeatId(0)), 7);
+    let gun = find_library(".44 Magnum");
+    assert!(e
+        .state
+        .cards
+        .iter()
+        .any(|c| c.card == gun && c.present() && c.host == Some(a)));
+    until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+    assert_eq!(e.state.seats[0].held[Release::Weakens], 0);
+    assert_eq!(e.state.seats[0].hand.len(), 7);
+    assert_eq!(e.state.seats[0].library.len(), 3);
+}
+
+// Meddling of Semsith + Blood Weakens + Disguised Weapon: neither the weapon
+// nor Disguised Weapon draws during the minion phase; when the action ends,
+// the weakened hold merges into MinionPhaseEnd (LSJ 20070320-1, ANK 20180318).
+#[test]
+fn meddling_of_semsith_disguised_weapon_holds_both_until_minion_phase_ends() {
+    let mut e = Engine::bare(3);
+    let a = e.add_minion(SeatId(0), plain("Brujah", 0), 5, false);
+    e.add_minion(SeatId(0), plain("Brujah", 1), 5, false);
+    e.state.minions[a.index()].gained_levels.push("obf");
+    let x = e.add_minion(SeatId(1), plain("Ventrue", 0), 5, false);
+    e.state.seats[0].pool = 10;
+    put(&mut e, "Blood Weakens", 1, None);
+    let meddling = put(&mut e, "Meddling of Semsith, The", 1, None);
+    e.state.cards[meddling as usize].against = SeatSet::single(SeatId(0));
+    let mut h = vec!["Disguised Weapon", ".44 Magnum"];
+    h.extend(["Deflection"; 5]);
+    hand(&mut e, &h);
+    library(&mut e, &["Conditioning"; 5]);
+    pick(&mut e, bleed(a));
+    pick_when(&mut e, block(x));
+    pick_when(&mut e, play(0, 0, a));
+    let req = request(&mut e);
+    assert_ne!(req.window, WindowLabel::DiscardDown);
+    assert_eq!(e.state.seats[0].hand.len(), 5);
+    assert_eq!(e.state.seats[0].library.len(), 5);
+    assert_eq!(e.state.seats[0].held[Release::MinionPhaseEnd], 1);
+    assert_eq!(e.state.seats[0].held[Release::Weakens], 1);
+    assert_eq!(e.state.hand_load(SeatId(0)), 7);
+    until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+    assert_eq!(e.state.seats[0].held[Release::Weakens], 0);
+    assert_eq!(e.state.seats[0].held[Release::MinionPhaseEnd], 2);
+    assert_eq!(e.state.seats[0].hand.len(), 5);
+    assert_eq!(e.state.seats[0].library.len(), 5);
+    until(&mut e, SeatId(0), WindowLabel::DiscardPhase);
+    assert_eq!(e.state.seats[0].held[Release::MinionPhaseEnd], 0);
+    assert_eq!(e.state.seats[0].hand.len(), 7);
+    assert_eq!(e.state.seats[0].library.len(), 3);
+}
+
+// Sibling EmployNamed under Blood Weakens: Pack Alpha replaces only the
+// employed animal retainer while Pack Alpha itself waits for the action's end.
+#[test]
+fn blood_weakens_pack_alpha_replaces_only_the_retainer_until_action_ends() {
+    let mut e = Engine::bare(3);
+    let a = e.add_minion(SeatId(0), plain("Brujah", 0), 5, false);
+    e.add_minion(SeatId(0), plain("Brujah", 1), 5, false);
+    e.state.minions[a.index()].gained_levels.push("ani");
+    let x = e.add_minion(SeatId(1), plain("Ventrue", 0), 5, false);
+    put(&mut e, "Blood Weakens", 1, None);
+    let mut h = vec!["Pack Alpha", "Raven Spy"];
+    h.extend(["Deflection"; 5]);
+    hand(&mut e, &h);
+    // Keep a strike choice open so combat does not elide past the action's end.
+    e.state.seats[1].hand.push(find_library("Dodge"));
+    library(&mut e, &["Conditioning"; 5]);
+    pick(&mut e, bleed(a));
+    pick_when(&mut e, block(x));
+    pick_when(&mut e, play(0, 0, a));
+    let req = request(&mut e);
+    assert_ne!(req.window, WindowLabel::DiscardDown);
+    assert_eq!(e.state.seats[0].hand.len(), 6);
+    assert_eq!(e.state.seats[0].library.len(), 4);
+    assert_eq!(e.state.seats[0].held[Release::Weakens], 1);
+    assert_eq!(e.state.hand_load(SeatId(0)), 7);
+    let spy = find_library("Raven Spy");
+    assert!(e
+        .state
+        .cards
+        .iter()
+        .any(|c| c.card == spy && c.present() && c.host == Some(a)));
+    until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+    assert_eq!(e.state.seats[0].held[Release::Weakens], 0);
+    assert_eq!(e.state.seats[0].hand.len(), 7);
+    assert_eq!(e.state.seats[0].library.len(), 3);
+}
+
+// Sibling DiscardOwnHandReplaced under Hagar Stone: Deal with the Devil
+// replaces only the 7 discarded cards while Deal with the Devil itself is held.
+#[test]
+fn hagar_stone_deal_with_the_devil_replaces_only_discarded_hand() {
+    let mut e = Engine::bare(3);
+    e.add_minion(SeatId(0), find_card("Hagar Stone"), 5, false);
+    e.at_master_phase();
+    let mut h = vec!["Deal with the Devil"];
+    h.extend(["Deflection"; 7]);
+    hand(&mut e, &h);
+    library(&mut e, &["Conditioning"; 10]);
+    pick(&mut e, master_play(0));
+    let req = request(&mut e);
+    assert_ne!(req.window, WindowLabel::DiscardDown);
+    assert_eq!(e.state.seats[0].hand.len(), 7);
+    assert_eq!(e.state.seats[0].library.len(), 3);
+    assert_eq!(e.state.seats[0].held[Release::WhileUnlocked], 1);
+    assert_eq!(e.state.hand_load(SeatId(0)), 8);
+}
+
+// Sibling PlayStrikeFromHandAsRanged under Blood Weakens: emptying the hand
+// via the inner strike releases prior holds without drawing for the outer
+// Blood of the Cobra.
+#[test]
+fn blood_weakens_blood_of_the_cobra_empty_hand_does_not_overdraw() {
+    let mut e = Engine::bare(3);
+    let a = e.add_minion(SeatId(0), plain("Brujah", 0), 6, false);
+    e.add_minion(SeatId(0), plain("Brujah", 1), 5, false);
+    e.state.minions[a.index()]
+        .gained_levels
+        .extend(["qui", "qui"]);
+    let x = e.add_minion(SeatId(1), plain("Ventrue", 0), 6, false);
+    put(&mut e, "Blood Weakens", 1, None);
+    e.state.seats[0].held[Release::Weakens] = 5;
+    hand(&mut e, &["Blood of the Cobra", "Scorpion's Touch"]);
+    // Keep opponent's strike choice open so combat stays active for assertions.
+    e.state.seats[1].hand.push(find_library("Dodge"));
+    library(&mut e, &["Conditioning"; 10]);
+    pick(&mut e, bleed(a));
+    pick_when(&mut e, block(x));
+    pick_when(&mut e, play(0, 1, a));
+    let req = request(&mut e);
+    if req.window == WindowLabel::PlayTerms {
+        let pick_opt = req.options[0];
+        pick(&mut e, pick_opt);
+    }
+    let req = request(&mut e);
+    assert_ne!(req.window, WindowLabel::DiscardDown);
+    assert_eq!(e.state.seats[0].hand.len(), 6);
+    assert_eq!(e.state.seats[0].held[Release::Weakens], 1);
+    assert_eq!(e.state.seats[0].library.len(), 4);
+    assert_eq!(e.state.hand_load(SeatId(0)), 7);
+}
+
+// Sibling spend_reducer (Kali) inside EquipNamed under Blood Weakens: both the
+// random discard and the weapon are replaced once each, while Disguised Weapon
+// stays held.
+#[test]
+fn kali_reducer_with_disguised_weapon_under_blood_weakens_replaces_each_card_once() {
+    let mut e = Engine::bare(3);
+    let k = e.add_minion(SeatId(0), find_card("Kali"), 5, false);
+    let a = e.add_minion(SeatId(0), plain("Brujah", 0), 5, false);
+    e.state.minions[a.index()].gained_levels.push("obf");
+    let x = e.add_minion(SeatId(1), plain("Ventrue", 0), 5, false);
+    e.state.seats[0].pool = 10;
+    put(&mut e, "Blood Weakens", 1, None);
+    let mut h = vec!["Disguised Weapon", ".44 Magnum"];
+    h.extend(["Deflection"; 5]);
+    hand(&mut e, &h);
+    library(&mut e, &["Conditioning"; 5]);
+    pick(&mut e, bleed(a));
+    pick_when(&mut e, block(x));
+    pick_when(&mut e, play(0, 0, a));
+    pick_when(&mut e, Choice::ResolvePrinted { minion: k });
+    let req = request(&mut e);
+    assert_ne!(req.window, WindowLabel::DiscardDown);
+    assert_eq!(e.state.seats[0].pool, 9);
+    assert_eq!(e.state.seats[0].hand.len(), 6);
+    assert_eq!(e.state.seats[0].library.len(), 3);
+    assert_eq!(e.state.seats[0].held[Release::Weakens], 1);
+    assert_eq!(e.state.hand_load(SeatId(0)), 7);
+}
+
+// Until::NextUnlockPhase with a nested AsPlayedWindow release: releasing seat
+// 1's Sudden Reversal when Wake with Evening's Freshness's as-played window
+// closes does not draw for Wake before its own delayed replacement is held.
+#[test]
+fn until_delayed_replacement_with_nested_as_played_does_not_draw_outer_early() {
+    let mut e = Engine::bare(3);
+    let a = e.add_minion(SeatId(0), plain("Brujah", 0), 5, false);
+    e.add_minion(SeatId(0), plain("Brujah", 1), 5, false);
+    let x = e.add_minion(SeatId(1), plain("Ventrue", 0), 5, false);
+    e.state.minions[x.index()].locked = true;
+    e.state.seats[1].pool = 10;
+    e.state.seats[2].pool = 10;
+    let mut h = vec!["Wake with Evening's Freshness", "Sudden Reversal"];
+    h.extend(["Deflection"; 5]);
+    e.state.seats[1].hand = cards(&h).into();
+    e.state.seats[1].library = cards(&["Conditioning"; 5]).into();
+    e.state.seats[2]
+        .hand
+        .push(find_library("Direct Intervention"));
+    pick(&mut e, bleed(a));
+    pick_when(&mut e, play(0, 0, x));
+    // Seat 2 cancels Wake with Direct Intervention; seat 1 cancels it with
+    // Sudden Reversal.
+    pick_when(&mut e, master_play(0));
+    pick_when(&mut e, master_play(0));
+    while !e.in_flight().is_empty() {
+        let req = request(&mut e);
+        assert_ne!(req.window, WindowLabel::DiscardDown);
+        pick(&mut e, Choice::Pass);
+    }
+    let req = request(&mut e);
+    assert_ne!(req.window, WindowLabel::DiscardDown);
+    assert_eq!(e.state.seats[1].hand.len(), 6);
+    assert_eq!(e.state.seats[1].library.len(), 4);
+    assert_eq!(e.state.seats[1].held[Release::NextUnlockPhase], 1);
+    assert_eq!(e.state.seats[1].held[Release::AsPlayedWindow], 0);
+    assert_eq!(e.state.hand_load(SeatId(1)), 7);
 }

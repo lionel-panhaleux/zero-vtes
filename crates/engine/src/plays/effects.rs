@@ -105,6 +105,10 @@ impl Engine {
             card: ctx.card,
             copy: *ctx.copy,
         };
+        // Still-resolving hand card occupies a hand slot until replaced/held.
+        if ctx.from.is_none() {
+            self.state.seats[s.index()].resolving.0 += 1;
+        }
         let outer = self.begin_cause(Cause::Cost(played));
         let mut pool = self.played_pool_cost(&ctx);
         // Choosing is targeting (LSJ 20031010): surcharge applies to chosen.
@@ -332,6 +336,9 @@ impl Engine {
                 seat.mpa += 1;
                 seat.trifle_used = true;
             }
+        }
+        if ctx.from.is_none() {
+            self.state.seats[s.index()].resolving.0 -= 1;
         }
         let deferred = is_reaction
             && self
@@ -2199,6 +2206,7 @@ impl Engine {
                     let hand = &mut self.state.seats[s.index()].hand;
                     let i = hand.iter().position(|&c| c == card).expect("in hand");
                     let (_, copy) = hand.take(i);
+                    self.state.seats[s.index()].resolving.0 += 1;
                     let (mut pool, mut blood) = (
                         cards::pool_cost(&self.state, s, card, Target::Minion(m)),
                         cards::blood_cost(&self.state, card, 0),
@@ -2236,6 +2244,7 @@ impl Engine {
                         // (PIB 20150105-2).
                         self.state.equipped_off_action.0.push((m, card));
                     }
+                    self.state.seats[s.index()].resolving.0 -= 1;
                     if terms.is_some_and(|d| d.delayed_replacement == Some(Until::EndOfAction)) {
                         self.state.seats[s.index()].held[Release::EndOfAction] += 1;
                     } else {
@@ -2368,7 +2377,9 @@ impl Engine {
                     let (pool, blood) = self.pay_named_discounts(ctx, pool, blood);
                     // Card cost surcharges apply when played via another card.
                     let blood = blood + self.card_surcharge(m, card, mode, 0);
+                    self.state.seats[s.index()].resolving.0 += 1;
                     self.hire_paid(s, m, (card, mode), pool, blood);
+                    self.state.seats[s.index()].resolving.0 -= 1;
                     self.replace(s, 1, None);
                     // Own-turn oust passes turn; out-of-turn handled by caller.
                     if pool > 0 && self.state.seats[s.index()].pool == 0 && s == self.state.active {

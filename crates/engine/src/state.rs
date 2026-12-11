@@ -1974,6 +1974,8 @@ pub struct Seat {
     /// Cards not replaced while in play; replaced on leaving, even if
     /// burned (LSJ 20080805).
     pub held_in_play: Vec<CardId>,
+    /// Hand cards mid-resolution, awaiting replacement or hold (spec §6.8.1).
+    pub resolving: Sparse,
     /// Last settled hand size (`Engine::settle_hand_rises`); unhashed
     /// memory of a live read.
     pub settled_hand_size: crate::copies::Untracked<Option<usize>>,
@@ -5410,10 +5412,10 @@ impl GameState {
     }
 
     /// Cards counted against hand size: hand plus unreplaced held
-    /// cards (spec §6.8.1).
+    /// and still-resolving cards (spec §6.8.1).
     pub fn hand_load(&self, s: SeatId) -> usize {
         let seat = &self.seats[s.index()];
-        seat.hand.len() + seat.held.total() + seat.held_in_play.len()
+        seat.hand.len() + seat.held.total() + seat.held_in_play.len() + seat.resolving.0 as usize
     }
 
     /// Rider's card and host predicates hold (hostless cards pass host checks).

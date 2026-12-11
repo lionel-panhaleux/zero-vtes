@@ -3574,7 +3574,13 @@ impl Engine {
         debug_assert!(top.window.is_closed());
         let mut declared_action = false;
         let had_combat = self.combat.is_some();
+        if top.ctx.from.is_none() {
+            self.state.seats[top.ctx.seat.index()].resolving.0 += 1;
+        }
         self.as_played_resolving(&stack);
+        if top.ctx.from.is_none() {
+            self.state.seats[top.ctx.seat.index()].resolving.0 -= 1;
+        }
         if top.canceled {
             self.settle_canceled(top.ctx, top.cost_paid);
         } else {
@@ -3582,7 +3588,13 @@ impl Engine {
         }
         while stack.last().is_some_and(|p| p.canceled) {
             let p = stack.pop().expect("canceled play");
+            if p.ctx.from.is_none() {
+                self.state.seats[p.ctx.seat.index()].resolving.0 += 1;
+            }
             self.as_played_resolving(&stack);
+            if p.ctx.from.is_none() {
+                self.state.seats[p.ctx.seat.index()].resolving.0 -= 1;
+            }
             self.settle_canceled(p.ctx, p.cost_paid);
         }
         self.in_as_played = false;
@@ -3653,6 +3665,9 @@ impl Engine {
     /// Settle canceled card (spec §1.8.3, §1.7.1, §1.9.3; ANK 20260216:
     /// cost-paid pays surcharges; spec §1.9.1; spec §1.7.3: reductions taken).
     fn settle_canceled(&mut self, ctx: PlayCtx, cost_paid: bool) {
+        if ctx.from.is_none() {
+            self.state.seats[ctx.seat.index()].resolving.0 += 1;
+        }
         self.note_play(&ctx, true, true);
         if LIBRARY[ctx.card as usize].labels.contains(&Label::Gehenna) {
             self.gehenna_played(ctx.seat, None);
@@ -3721,6 +3736,7 @@ impl Engine {
             self.offer_aim_store(&ctx);
         }
         if ctx.from.is_none() {
+            self.state.seats[ctx.seat.index()].resolving.0 -= 1;
             let held_before = self.state.seats[ctx.seat.index()].held;
             let taken = self.replacements_taken(ctx.seat, None, 1) > 0;
             self.replace_played(ctx.seat, None);

@@ -541,7 +541,7 @@ not here; grep those directories to find card tenants of a primitive.
 - Hand size is settled live both ways: discard-down whenever `hand_excess > 0`;
   draw-up (`settle_draw_up`) between plays only; hand-size rises draw at once
   (`settle_hand_rises`, spec §6.8.1). `GameState::hand_load` counts hand,
-  `held`, and `held_in_play`.
+  `held`, `held_in_play`, and mid-resolution `resolving`.
 - Mid-resolution choices owed by one seat go into `Engine.interrupts`
   (`draws/interrupt.rs`), served FIFO ahead of `Flow`; `settle.rs` /
   `request.rs` / `apply.rs` dispatch every `Interrupt` variant.

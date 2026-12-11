@@ -1949,6 +1949,7 @@ impl Engine {
 
     fn raw_request(&self) -> Option<DecisionRequest> {
         let st = &self.state;
+        debug_assert!(st.seats.iter().all(|s| s.resolving.0 == 0));
         if let Some(req) = self.ousting_request() {
             return Some(req);
         }
