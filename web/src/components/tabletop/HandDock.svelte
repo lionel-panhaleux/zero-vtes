@@ -1,6 +1,11 @@
 <script lang="ts">
   import type { Card as WireCard, SeatView } from '@krcg/zvtes-client'
-  import { getHandCardRim, type CardRim } from '../../lib/game/interaction'
+  import {
+    getHandCardRim,
+    handCardKey,
+    reconcileHandHoverKey,
+    type CardRim,
+  } from '../../lib/game/interaction'
   import type { GameController } from '../../lib/game/session.svelte'
   import Card from '../cards/Card.svelte'
   import SvgIcon from '../cards/SvgIcon.svelte'
@@ -29,7 +34,22 @@
 
   let inter = $derived(controller.interaction)
   let cardHeight = $derived(Math.round((cardWidth * 7) / 5))
-  let hoveredIdx = $state<number | null>(null)
+  let hoveredKey = $state<string | null>(null)
+  let hoveredCardId = $state<number | null>(null)
+  let prevHandSnapshot: readonly WireCard[] = []
+
+  $effect(() => {
+    const nextHand = seat.hand
+    const nextKey = reconcileHandHoverKey(hoveredKey, prevHandSnapshot, nextHand)
+    prevHandSnapshot = nextHand
+    if (nextKey !== hoveredKey) {
+      if (hoveredCardId != null && controller.hovered?.cardId === hoveredCardId) {
+        controller.hovered = null
+      }
+      hoveredKey = nextKey
+      hoveredCardId = null
+    }
+  })
 
   let drawCryptOpt = $derived(
     controller.decision?.options.find((o) => o.kind === 'draw_crypt') ?? null,
@@ -78,13 +98,14 @@
   </div>
 
   <div class="hand-row">
-    {#each seat.hand as card, idx (card.copy ?? `h-${card.id}-${idx}`)}
+    {#each seat.hand as card, idx (handCardKey(card, idx))}
+      {@const cardKey = handCardKey(card, idx)}
       {@const rim = rimForHand(card, idx)}
       {@const isStaged =
         card.id != null &&
         inter.stagedHandId === card.id &&
         (inter.stagedHandIdx == null ? idx === seat.hand.findIndex((h) => h.id === card.id) : inter.stagedHandIdx === idx)}
-      {@const isLifted = isStaged || hoveredIdx === idx}
+      {@const isLifted = isStaged || hoveredKey === cardKey}
       {@const showModePills = isStaged && inter.step === 'mode' && inter.modePills.length > 0}
       <div
         class="hand-card-slot"
@@ -136,17 +157,30 @@
             rim === 'staged' ||
             rim === 'candidate'
           }
-          ondragstart={(e) => handleDragStart(card, e)}
+          ondragstart={(e) => {
+            hoveredKey = null
+            hoveredCardId = null
+            handleDragStart(card, e)
+          }}
           onclick={(e) => {
             e.stopPropagation()
+            hoveredKey = null
+            if (hoveredCardId != null && controller.hovered?.cardId === hoveredCardId) {
+              controller.hovered = null
+            }
+            hoveredCardId = null
             controller.onHandCardClick(card, idx)
           }}
           onmouseenter={() => {
-            hoveredIdx = idx
+            hoveredKey = cardKey
+            hoveredCardId = card.id ?? null
             if (card.id != null) controller.hovered = { cardId: card.id }
           }}
           onmouseleave={() => {
-            hoveredIdx = null
+            if (hoveredKey === cardKey) {
+              hoveredKey = null
+              hoveredCardId = null
+            }
             controller.hovered = null
           }}
         />

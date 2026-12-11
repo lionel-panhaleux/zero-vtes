@@ -564,7 +564,6 @@
   .stage-panel {
     display: flex;
     flex-direction: column;
-    border-bottom: 1px solid var(--border-subtle);
     flex: 0 1 auto;
     min-height: 0;
     overflow-y: auto;
@@ -577,10 +576,6 @@
     display: flex;
     flex-direction: column;
     gap: 5px;
-  }
-
-  .stage-block:first-child {
-    border-top: none;
   }
 
   .stage-block.block-combat {

@@ -182,7 +182,7 @@ Detailed in [`web-ui.md`](web-ui.md):
   player (non-minion permanents closer to center, minions behind), zero-scroll
   flat crowding escalation (shingled stacks -> elastic growth -> uniform scale),
   global `A`–`E` seat letters, physical Edge token, flush peeking Hand dock,
-  and a flush `244px` Loupe / Stage / SVG-Log / Smart-Pass right column.
+  and a flush `244px` Loupe / SVG-Log / Stage / Smart-Pass right column.
 - **v1 launch and follow-ons**: bots-only v1 (`Zero VTES`) with auto-refreshing
   deckbuilder links, Teach the Bot, Precons, bot supertype/deck selection,
   `Report` feedback, and a `1366x768`–`1920x1080` Stress-Fixture Harness;

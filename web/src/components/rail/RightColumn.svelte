@@ -77,8 +77,6 @@
     {/if}
   </div>
 
-  <StagePanel {view} {controller} />
-
   <div class="engine-log" bind:this={logEl} aria-label="Game log">
     {#each controller.log as entry (entry.id)}
       <div class="log-line" class:log-turn={entry.kind === 'turn'} class:log-phase={entry.kind === 'phase'} class:log-combat={entry.kind === 'combat'}>
@@ -113,6 +111,8 @@
       </div>
     {/each}
   </div>
+
+  <StagePanel {view} {controller} />
 
   <footer class="rail-footer">
     {#if controller.feedbackNotice}

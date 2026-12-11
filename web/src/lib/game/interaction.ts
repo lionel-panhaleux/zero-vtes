@@ -5,6 +5,7 @@ import type {
   DisciplineLevel,
   Effect,
   Event,
+  InPlayView,
   MinionView,
   Mode,
   OptionView,
@@ -640,6 +641,30 @@ export function getCardRim(
   return 'none'
 }
 
+export function handCardKey(card: Card, idx: number): string {
+  return card.copy != null ? `c-${card.copy}` : `h-${card.id ?? 'x'}-${idx}`
+}
+
+export function reconcileHandHoverKey(
+  hoveredKey: string | null,
+  prevHand: readonly Card[],
+  nextHand: readonly Card[],
+): string | null {
+  if (hoveredKey == null) return null
+  if (hoveredKey.startsWith('c-')) {
+    return nextHand.some((c, i) => handCardKey(c, i) === hoveredKey)
+      ? hoveredKey
+      : null
+  }
+  if (
+    prevHand.length !== nextHand.length ||
+    prevHand.some((c, i) => c.id !== nextHand[i]?.id)
+  ) {
+    return null
+  }
+  return hoveredKey
+}
+
 export function getHandCardRim(
   cardId: number | null | undefined,
   idx: number,
@@ -803,7 +828,7 @@ function capitalizeFirst(s: string): string {
   return s[0]!.toUpperCase() + s.slice(1)
 }
 
-function formatValueId(value: string | null | undefined): string {
+export function formatValueId(value: string | null | undefined): string {
   if (!value) return ''
   const pathNames: Record<string, string> = {
     caine: 'Caine',
@@ -1279,7 +1304,10 @@ export function formatCompactOption(
   if (opt.kind === 'skip_turn') return { label: 'Skip turn', tone: 'to-pool' }
   if (opt.kind === 'withdraw_from_game') return { label: 'Withdraw', tone: 'to-pool' }
   if (opt.kind === 'burn_pool') {
-    const n = decision?.about?.n ?? 1
+    const n =
+      decision?.purpose === 'blood_or_pool'
+        ? (decision?.about?.m ?? 1)
+        : (decision?.about?.n ?? 1)
     return { label: `Burn ${n} pool`, tone: 'to-pool' }
   }
   if (opt.kind === 'burn_blood_from') {
@@ -2879,6 +2907,107 @@ export function dropCardOnSeat(
   })
 }
 
+export interface PendingRiderBurnPool {
+  remaining: number
+  sourceCopy: number | null
+  detail: string | null
+}
+
+export function createPendingRiderBurnPool(
+  decision: Decision | null | undefined,
+  option: OptionView,
+): PendingRiderBurnPool | null {
+  if (
+    option.kind !== 'burn_pool' ||
+    decision?.window !== 'rider_terms' ||
+    decision.purpose != null
+  ) {
+    return null
+  }
+  const total = decision.about?.n ?? 1
+  if (total <= 1) return null
+  return {
+    remaining: total - 1,
+    sourceCopy: decision.source?.copy ?? null,
+    detail: decision.about?.detail ?? null,
+  }
+}
+
+export function matchPendingRiderBurnPool(
+  pending: PendingRiderBurnPool | null,
+  decision: Decision,
+): { option: OptionView; next: PendingRiderBurnPool | null } | null {
+  if (!pending || pending.remaining <= 0) return null
+  if (decision.window !== 'rider_terms' || decision.purpose != null) return null
+  if (pending.sourceCopy != null && decision.source?.copy !== pending.sourceCopy) {
+    return null
+  }
+  if (pending.detail != null && decision.about?.detail !== pending.detail) {
+    return null
+  }
+  const option = decision.options.find((o) => o.kind === 'burn_pool')
+  if (!option) return null
+  const leftAfter = Math.min(
+    pending.remaining - 1,
+    (decision.about?.n ?? pending.remaining) - 1,
+  )
+  return {
+    option,
+    next: leftAfter > 0 ? { ...pending, remaining: leftAfter } : null,
+  }
+}
+
+export interface LoupeSubject {
+  cardId: number | null
+  minion?: MinionView | null
+  inPlay?: InPlayView | null
+  faceDown?: boolean
+  cryptBack?: boolean
+}
+
+export function resolveLoupeSubject(params: {
+  hovered: LoupeSubject | null
+  paceFeaturedCardId: number | null
+  stagedHandId: number | null
+  decision: Decision | null
+  view: TableView | null
+  viewerSeat: number | null
+}): LoupeSubject | null {
+  if (params.hovered) return params.hovered
+  if (params.paceFeaturedCardId != null) {
+    return { cardId: params.paceFeaturedCardId }
+  }
+  if (params.stagedHandId != null) {
+    return { cardId: params.stagedHandId }
+  }
+  const limboCard = resolveLimboCard(params.view)
+  if (params.decision?.window === 'card_as_played' && limboCard != null) {
+    return { cardId: limboCard.id }
+  }
+  const actionCardId = resolveActionCardId(params.view)
+  if (actionCardId != null) {
+    return { cardId: actionCardId }
+  }
+  const refCardId = resolveReferendumCardId(params.view)
+  if (refCardId != null) {
+    return { cardId: refCardId }
+  }
+  if (params.decision?.source?.id != null) {
+    return { cardId: params.decision.source.id }
+  }
+  if (limboCard) {
+    return { cardId: limboCard.id }
+  }
+  const nonCardAction = resolveTabletopAction(params.view, params.viewerSeat)
+  if (nonCardAction?.actingCardId != null) {
+    return {
+      cardId: nonCardAction.actingCardId,
+      ...(nonCardAction.actingMinion ? { minion: nonCardAction.actingMinion } : {}),
+    }
+  }
+  return null
+}
+
 export interface ResolvingCardSource {
   id: number
   tag: 'RESOLVING' | 'VOTE' | 'ACTION' | 'AS PLAYED' | 'PLAYING'
@@ -2891,6 +3020,14 @@ export function getResolvingCard(
   view: TableView | null,
   inter: InteractionHighlights,
 ): ResolvingCardSource | null {
+  const limbo = resolveLimboCard(view)
+  if (decision?.window === 'card_as_played' && limbo != null) {
+    return {
+      id: limbo.id,
+      tag: 'AS PLAYED',
+      seat: limbo.seat,
+    }
+  }
   const srcId = decision?.source?.id ?? null
   const refId = resolveReferendumCardId(view)
   const actId = resolveActionCardId(view)
@@ -2912,11 +3049,10 @@ export function getResolvingCard(
       ...(actionDiscs.length > 0 ? { disciplines: actionDiscs } : {}),
     }
   }
-  const limbo = resolveLimboCard(view)
   if (limbo != null) {
     return {
       id: limbo.id,
-      tag: decision?.window === 'card_as_played' ? 'AS PLAYED' : 'PLAYING',
+      tag: 'PLAYING',
       seat: limbo.seat,
     }
   }
@@ -4165,14 +4301,14 @@ export function formatDecisionPrompt(
     const pending = formatPendingMandatoryResolvers(decision, view)
     if (pending) return pending
   }
-  if (decision.source?.id != null) {
-    return cardDisplayName(decision.source.id)
-  }
   if (decision.window === 'card_as_played') {
     const limbo = resolveLimboCard(view)
     if (limbo) {
       return `As played: ${cardDisplayName(limbo.id)}`
     }
+  }
+  if (decision.source?.id != null) {
+    return cardDisplayName(decision.source.id)
   }
   if (
     inter.step === 'none' &&

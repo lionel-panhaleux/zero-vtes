@@ -153,9 +153,9 @@ Predator on RIGHT**.
 |   [Minions Lane (fixed square lock slots)]               |  RIGHT COL   |
 |   [Non-Minion Permanents Lane -- closest to center]      |              |
 +----------------------------------------------------------+ [244px Loupe]|
-| BOTTOM LANE: Prey (Left, e.g. D) · Self (Right, e.g. C)  | [Stage/Flow] |
-|   [Non-Minion Permanents Lane -- closest to center]      | [A-E Log +   |
-|   [Minions Lane (fixed square lock slots)]               |  Disc SVGs]  |
+| BOTTOM LANE: Prey (Left, e.g. D) · Self (Right, e.g. C)  | [A-E Log +   |
+|   [Non-Minion Permanents Lane -- closest to center]      |  Disc SVGs]  |
+|   [Minions Lane (fixed square lock slots)]               | [Stage/Flow] |
 |   [Outer Bottom Strip: Badge + Torpor + Unc + Edge]      | [SmartPass + |
 +----------------------------------------------------------+  Report +    |
 | BOTTOM DOCK: [Flush-Pop Hand Row] | [Self Lib · Cry · Ash]| Undo/Pass]  |
@@ -208,17 +208,19 @@ Predator on RIGHT**.
 
 ## 5. Flush exact-Loupe-width right column (`244px`)
 
-- **Width = exact Loupe card width (`244px`)**: flush edge-to-edge Loupe at
-  top with zero padding and no floating popups over the board.
+- **Width = exact Loupe card width (`244px`), ordered `Loupe / Log / Stage /
+  Pass`**: flush edge-to-edge Loupe at top with zero padding and no floating
+  popups over the board, scrollable flat SVG Log directly underneath, contextual
+  Stage directly above the `Pass` footer.
 - **Contextual Stage block**: active Action (Stealth vs. Intercept), Combat
   Duel, Referendum Polling (`Vote All`), Point Allocation (`Command::Allocate`),
-  and `name_card` autocomplete live predictably below the Loupe. One-click
-  Library and Ash Heap search overlays the center cloth: deduplicated
-  `find_card` options carry `OptionView.count` (`>= 2`), so `SearchOverlay`
-  expands duplicate copies into individual cards and hides its filter input
-  when fewer than 6 cards are revealed (e.g. top-3 `Reorder`), and keeps
-  deduplicated cards with a `×N` copy-count badge and filter input when 6 or
-  more cards are revealed.
+  and `name_card` autocomplete live predictably below the Log, directly above
+  the `Pass` footer. One-click Library and Ash Heap search overlays the center
+  cloth: deduplicated `find_card` options carry `OptionView.count` (`>= 2`), so
+  `SearchOverlay` expands duplicate copies into individual cards and hides its
+  filter input when fewer than 6 cards are revealed (e.g. top-3 `Reorder`), and
+  keeps deduplicated cards with a `×N` copy-count badge and filter input when 6
+  or more cards are revealed.
 - **Real shingled minion attachments and smart title-strip z-order**:
   cards attached to a ready minion render as real shingled `Card` layers behind
   the minion (up to 3 visible cards plus a `+N` overflow badge opening the
@@ -304,8 +306,9 @@ Predator on RIGHT**.
   chip); Loupe badges sit over the upper art (never covering the rules text) and
   show only gained sects/titles/traits and live markers, omitting printed card
   text. Active resolving/played cards — including cards in `SeatView.limbo`
-  during `card_as_played` cancel/impulse windows (e.g. a Master or Event such
-  as *Garibaldi-Meucci Museum*, auto-focused in the Loupe and prompted as
+  during `card_as_played` cancel/impulse windows (prioritized over any ongoing
+  action or source in both Stage and Loupe, e.g. a Master, Event, or reaction
+  such as *Garibaldi-Meucci Museum*, auto-focused in the Loupe and prompted as
   `As played: <card>`) — display on the center-right cloth with their
   structured prompt line, seat/target badge, played Discipline level badges
   (KRCG SVG + `INF`/`SUP` on both the tabletop action card and the `ACTION`
@@ -335,9 +338,12 @@ Predator on RIGHT**.
   when the next impulse already pauses on a viewer decision, in which case the
   hold is skipped (or canceled immediately on arrival) so the table only holds
   when it would otherwise fast-forward past the play.
-- **Compact flat smart-merged log**: stays flat (no collapsible trees), drops
-  empty phase headers, merges consecutive transfers + pool ticks into one line,
-  and collapses `influence_out` / `play` + `enters_play` pairs.
+- **Compact flat smart-merged log**: sits directly beneath the Loupe, stays
+  flat (no collapsible trees), drops empty phase headers, merges consecutive
+  transfers + pool ticks into one line, collapses `influence_out` / `play` +
+  `enters_play` pairs and `use_ability` + granted `action_starts` pairs, and
+  logs non-hidden effect-resolution choices (`discard`, `use_ability`,
+  `pay_to_cancel`, etc.).
 - **Streamlined footer and dock HUD**:
   - Dedicated `Fullscreen` (`F`) button lives on the left edge of the Hand dock;
     `Feedback` (`Shift+F`, `Command::Feedback`) and `Exit` live in the rail

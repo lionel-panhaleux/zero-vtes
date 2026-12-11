@@ -8,6 +8,7 @@ import type {
 import { render } from 'svelte/server'
 import { describe, expect, it, vi } from 'vitest'
 import MinionStack from '../src/components/cards/MinionStack.svelte'
+import RightColumn from '../src/components/rail/RightColumn.svelte'
 import SearchOverlay from '../src/components/tabletop/SearchOverlay.svelte'
 import SeatArea from '../src/components/tabletop/SeatArea.svelte'
 import Tabletop from '../src/components/tabletop/Tabletop.svelte'
@@ -27,6 +28,7 @@ import {
   clickHandCard,
   clickUncontrolledSlot,
   computeInteraction,
+  createPendingRiderBurnPool,
   describeOption,
   dropCardOnCopy,
   findLimboCards,
@@ -45,16 +47,20 @@ import {
   getMandatoryPromptCue,
   getResolvingCard,
   getStageChoices,
+  handCardKey,
   isAllocationValid,
   isCombatPressChoice,
   isNonHandPlayOption,
+  matchPendingRiderBurnPool,
   maxAllocationForRecipient,
   modeSignature,
   optionDisciplineIcons,
+  reconcileHandHoverKey,
   resolveActionDisciplines,
   resolveActionLabel,
   resolveActionTarget,
   resolveLimboCard,
+  resolveLoupeSubject,
   resolveReferendumCardId,
   resolveTabletopAction,
   selectModePill,
@@ -3836,31 +3842,32 @@ describe('playtest UX fixes (GainStrength, SeatArea strip, SearchOverlay copy co
   })
 })
 
-describe('opponent hold on own impulse and locked attachment visibility', () => {
-  function createStubSession() {
-    const handlers = new Map<string, Set<(payload: unknown) => void>>()
-    const answers: Array<[number, number]> = []
-    const session = {
-      state: 'open' as const,
-      on(event: string, fn: (payload: unknown) => void) {
-        let set = handlers.get(event)
-        if (!set) {
-          set = new Set()
-          handlers.set(event, set)
-        }
-        set.add(fn)
-        return () => set!.delete(fn)
-      },
-      emit(event: string, payload: unknown) {
-        for (const fn of handlers.get(event) ?? []) fn(payload)
-      },
-      answer(decision: number, option: number) {
-        answers.push([decision, option])
-      },
-      close() {},
-    }
-    return { session, answers }
+function createStubSession() {
+  const handlers = new Map<string, Set<(payload: unknown) => void>>()
+  const answers: Array<[number, number]> = []
+  const session = {
+    state: 'open' as const,
+    on(event: string, fn: (payload: unknown) => void) {
+      let set = handlers.get(event)
+      if (!set) {
+        set = new Set()
+        handlers.set(event, set)
+      }
+      set.add(fn)
+      return () => set!.delete(fn)
+    },
+    emit(event: string, payload: unknown) {
+      for (const fn of handlers.get(event) ?? []) fn(payload)
+    },
+    answer(decision: number, option: number) {
+      answers.push([decision, option])
+    },
+    close() {},
   }
+  return { session, answers }
+}
+
+describe('opponent hold on own impulse and locked attachment visibility', () => {
 
   it('skips or cancels opponent hold when next impulse pauses on the viewer, and holds when fast-forwarding', () => {
     vi.useFakeTimers()
@@ -4598,5 +4605,466 @@ describe('move_between prompts, SetX sibling audit, and non-hand play presentati
     }).body
     expect(stageHtml).toContain('PLAY FROM ASH HEAP')
     expect(stageHtml).toContain('[D ash]')
+  })
+})
+
+describe('playtest defects and right-column order', () => {
+  it('batch-sends burn_pool on per-counter riders for all N remaining counters and stops when the rider window ends', () => {
+    const fx = buildFivePlayerChaosFixture()
+    const actorCopy = fx.view.seats[2]!.ready[0]!.card.copy!
+    const riderSource = { id: 101815, copy: 404 }
+    const riderDecision = (seq: number, decision: number, left: number): DecisionMessage => ({
+      type: 'decision',
+      seq,
+      decision,
+      seat: 2,
+      undo: true,
+      window: 'rider_terms',
+      source: riderSource,
+      about: { detail: 'pool_or_blood', n: left },
+      view: fx.view,
+      options: [
+        { index: 0, kind: 'burn_pool' },
+        { index: 1, kind: 'burn_blood_from', minion: actorCopy },
+      ],
+    })
+    const joinedMsg: JoinedMessage = {
+      type: 'joined',
+      seq: 1,
+      game: 'rider-test',
+      engine: 'test',
+      protocol: '3.9.0',
+      seat: 2,
+      seats: [],
+      spectator: false,
+      settings: { prompt_mode: 'smart', views: 'steps', text: true },
+      view: fx.view,
+    }
+
+    expect(
+      formatCompactOption(
+        { index: 0, kind: 'burn_pool' },
+        fx.view,
+        { decision: riderDecision(2, 267, 3) },
+      ).label,
+    ).toBe('Burn 3 pool')
+    expect(
+      formatCompactOption(
+        { index: 0, kind: 'burn_pool' },
+        fx.view,
+        {
+          decision: {
+            ...riderDecision(2, 267, 1),
+            purpose: 'blood_or_pool',
+            about: { n: 1, m: 2 },
+          },
+        },
+      ).label,
+    ).toBe('Burn 2 pool')
+
+    const s1 = createStubSession()
+    const c1 = new GameController('http://127.0.0.1:0')
+    c1.attachSession(s1.session as unknown as ZvtesSession)
+    s1.session.emit('joined', joinedMsg)
+    const d1 = riderDecision(2, 267, 3)
+    s1.session.emit('decision', d1)
+    c1.submitOption(d1.options[0]!)
+    s1.session.emit('decision', riderDecision(3, 268, 2))
+    s1.session.emit('decision', riderDecision(4, 269, 1))
+    const afterRider: DecisionMessage = {
+      type: 'decision',
+      seq: 5,
+      decision: 270,
+      seat: 2,
+      undo: true,
+      window: 'unlock_abilities',
+      view: fx.view,
+      options: [
+        { index: 0, kind: 'pass' },
+        { index: 1, kind: 'use_ability', card: { id: CARD_IDS.dreams, copy: 500 }, ability: 0 },
+      ],
+    }
+    s1.session.emit('decision', afterRider)
+    expect(s1.answers).toEqual([
+      [267, 0],
+      [268, 0],
+      [269, 0],
+    ])
+    expect(c1.decision?.decision).toBe(270)
+    c1.disconnect()
+
+    const s2 = createStubSession()
+    const c2 = new GameController('http://127.0.0.1:0')
+    c2.attachSession(s2.session as unknown as ZvtesSession)
+    s2.session.emit('joined', joinedMsg)
+    const dEarly = riderDecision(2, 300, 3)
+    s2.session.emit('decision', dEarly)
+    c2.submitOption(dEarly.options[0]!)
+    const interrupted: DecisionMessage = {
+      type: 'decision',
+      seq: 3,
+      decision: 301,
+      seat: 2,
+      undo: true,
+      window: 'master_phase',
+      view: fx.view,
+      options: [
+        { index: 0, kind: 'pass' },
+        { index: 1, kind: 'play', card: { id: CARD_IDS.dreams } },
+      ],
+    }
+    s2.session.emit('decision', interrupted)
+    expect(s2.answers).toEqual([[300, 0]])
+    expect(c2.decision?.decision).toBe(301)
+    c2.disconnect()
+
+    const s3 = createStubSession()
+    const c3 = new GameController('http://127.0.0.1:0')
+    c3.attachSession(s3.session as unknown as ZvtesSession)
+    s3.session.emit('joined', joinedMsg)
+    const interruptBurn: DecisionMessage = {
+      ...riderDecision(2, 400, 2),
+      purpose: 'lock_or_pay',
+    }
+    s3.session.emit('decision', interruptBurn)
+    c3.submitOption(interruptBurn.options[0]!)
+    s3.session.emit('decision', riderDecision(3, 401, 2))
+    expect(s3.answers).toEqual([[400, 0]])
+    expect(c3.decision?.decision).toBe(401)
+    c3.disconnect()
+
+    expect(createPendingRiderBurnPool(d1, d1.options[1]!)).toBeNull()
+    const pending = createPendingRiderBurnPool(d1, d1.options[0]!)
+    expect(pending).toEqual({ remaining: 2, sourceCopy: 404, detail: 'pool_or_blood' })
+    expect(
+      matchPendingRiderBurnPool(pending, {
+        ...riderDecision(3, 268, 2),
+        source: { id: 101815, copy: 999 },
+      }),
+    ).toBeNull()
+  })
+
+  it('logs non-hidden effect-resolution choices and skips hidden redacted choices', () => {
+    const fx = buildFivePlayerChaosFixture()
+    const copies: CopyDirectory = new Map()
+    indexTableViewCopies(copies, fx.view)
+    const actor = fx.view.seats[2]!.ready[0]!
+    const targetMinion = fx.view.seats[1]!.ready[0]!
+
+    const entries = appendEventsToLog(
+      [],
+      [
+        {
+          kind: 'decided',
+          decision: 369,
+          seat: 4,
+          window: 'master_phase',
+          choice: {
+            index: 4,
+            kind: 'use_ability',
+            card: { id: CARD_IDS.dreams, copy: 501 },
+            ability: 0,
+          },
+        },
+        {
+          kind: 'decided',
+          decision: 370,
+          seat: 4,
+          window: 'play_terms',
+          choice: {
+            index: 2,
+            kind: 'discard',
+            card: { id: CARD_IDS.vessel },
+          },
+        },
+        {
+          kind: 'decided',
+          decision: 371,
+          seat: 3,
+          window: 'resolution_choice',
+          choice: {
+            index: 3,
+            kind: 'discard',
+            card: { id: CARD_IDS.deflection },
+          },
+        },
+        {
+          kind: 'decided',
+          decision: 372,
+          seat: 2,
+          window: 'card_as_played',
+          source: { id: CARD_IDS.govern },
+          choice: { index: 1, kind: 'pay_to_cancel' },
+        },
+        {
+          kind: 'decided',
+          decision: 373,
+          seat: 1,
+          window: 'resolution_choice',
+          choice: { index: 1, kind: 'discard', card: { id: null, copy: null } },
+        },
+        {
+          kind: 'decided',
+          decision: 374,
+          seat: 1,
+          window: 'library_search',
+          choice: { index: 1, kind: 'find_card', card: { id: null, copy: null } },
+        },
+        {
+          kind: 'decided',
+          decision: 375,
+          seat: 1,
+          window: 'resolution_choice',
+          choice: { index: 1, kind: 'set_x', amount: null },
+        },
+        {
+          kind: 'decided',
+          decision: 376,
+          seat: 2,
+          window: 'combat_determine_range',
+          choice: {
+            index: 1,
+            kind: 'use_maneuver',
+            effects: [{ kind: 'maneuver', range: 'long' }],
+          },
+        },
+        {
+          kind: 'decided',
+          decision: 377,
+          seat: 2,
+          window: 'resolution_choice',
+          choice: { index: 1, kind: 'yield_contest', minion: targetMinion.card.copy! },
+        },
+        {
+          kind: 'decided',
+          decision: 378,
+          seat: 2,
+          window: 'minion_phase',
+          choice: {
+            index: 1,
+            kind: 'use_ability',
+            card: { id: CARD_IDS.heart, copy: 502 },
+            ability: 0,
+          },
+        },
+        {
+          kind: 'action_starts',
+          seat: 2,
+          minion: 'vampire',
+          acting: actor.card,
+          action: { kind: 'ability', source: { id: CARD_IDS.heart, copy: 502 } },
+        },
+      ],
+      { copies },
+    )
+
+    const lineText = (idx: number) =>
+      entries[idx]!.tokens
+        .map((t) => (t.kind === 'seat' ? t.letter : t.kind === 'card' ? t.name : t.kind === 'disc' ? `[${t.code}]` : t.text))
+        .join('')
+
+    expect(entries).toHaveLength(7)
+    expect(lineText(0)).toContain('uses')
+    expect(entries[0]!.tokens.some((t) => t.kind === 'card' && t.cardId === CARD_IDS.dreams)).toBe(true)
+    expect(lineText(1)).toContain('discards')
+    expect(entries[1]!.tokens.some((t) => t.kind === 'card' && t.cardId === CARD_IDS.vessel)).toBe(true)
+    expect(lineText(2)).toContain('discards')
+    expect(entries[2]!.tokens.some((t) => t.kind === 'card' && t.cardId === CARD_IDS.deflection)).toBe(true)
+    expect(lineText(3)).toContain('pays to cancel')
+    expect(entries[3]!.tokens.some((t) => t.kind === 'card' && t.cardId === CARD_IDS.govern)).toBe(true)
+    expect(entries[4]!.kind).toBe('combat')
+    expect(lineText(4)).toContain('maneuvers to long')
+    expect(lineText(5)).toContain('yields')
+    expect(entries[5]!.tokens.some((t) => t.kind === 'card' && t.cardId === targetMinion.card.id)).toBe(true)
+    expect(entries[6]!.tokens.some((t) => t.kind === 'card' && t.cardId === actor.card.id)).toBe(true)
+    expect(entries[6]!.tokens.some((t) => t.kind === 'card' && t.cardId === CARD_IDS.heart)).toBe(true)
+    expect(entries.some((e) => e.tokens.some((t) => t.kind === 'text' && t.text.includes('uses ')) && e.tokens.some((t) => t.kind === 'card' && t.cardId === CARD_IDS.heart))).toBe(false)
+  })
+
+  it('prioritizes resolveLimboCard over ongoing action and source during card_as_played in Stage and Loupe', () => {
+    const fx = buildFivePlayerChaosFixture()
+    const actionCardId = CARD_IDS.govern
+    const limboCardId = CARD_IDS.deflection
+    const sourceCardId = CARD_IDS.dreams
+    const viewWithActionAndLimbo = {
+      ...fx.view,
+      active: 0,
+      action: {
+        ...fx.view.action!,
+        seat: 0,
+        card: { id: actionCardId, copy: 801 },
+      },
+      seats: fx.view.seats.map((s) =>
+        s.seat === 0
+          ? {
+              ...s,
+              limbo: [
+                { id: actionCardId, copy: 801 },
+                { id: limboCardId, copy: 802 },
+              ],
+            }
+          : { ...s, limbo: [] },
+      ),
+    }
+    const asPlayedDec: Decision = {
+      decision: 76,
+      seat: 2,
+      undo: true,
+      window: 'card_as_played',
+      source: { id: sourceCardId, copy: 803 },
+      view: viewWithActionAndLimbo,
+      options: [
+        { index: 0, kind: 'pass' },
+        { index: 1, kind: 'pay_to_cancel' },
+      ],
+    }
+    const inter = computeInteraction(asPlayedDec, viewWithActionAndLimbo, {})
+
+    expect(getResolvingCard(asPlayedDec, viewWithActionAndLimbo, inter)).toEqual({
+      id: limboCardId,
+      tag: 'AS PLAYED',
+      seat: 0,
+    })
+    expect(formatDecisionPrompt(asPlayedDec, viewWithActionAndLimbo, inter, 2)).toBe(
+      `As played: ${cardDisplayName(limboCardId)}`,
+    )
+    expect(
+      resolveLoupeSubject({
+        hovered: null,
+        paceFeaturedCardId: null,
+        stagedHandId: null,
+        decision: asPlayedDec,
+        view: viewWithActionAndLimbo,
+        viewerSeat: 2,
+      }),
+    ).toEqual({ cardId: limboCardId })
+
+    const ctrl = new GameController('http://127.0.0.1:0')
+    ctrl.loadFixture({ view: viewWithActionAndLimbo, decision: asPlayedDec })
+    expect(ctrl.loupeSubject).toEqual({ cardId: limboCardId })
+    ctrl.disconnect()
+
+    const blockDec: Decision = {
+      ...asPlayedDec,
+      window: 'action_block',
+      source: null,
+    }
+    expect(getResolvingCard(blockDec, viewWithActionAndLimbo, inter)?.id).toBe(actionCardId)
+    expect(
+      resolveLoupeSubject({
+        hovered: null,
+        paceFeaturedCardId: null,
+        stagedHandId: null,
+        decision: blockDec,
+        view: viewWithActionAndLimbo,
+        viewerSeat: 2,
+      }),
+    ).toEqual({ cardId: actionCardId })
+  })
+
+  it('clears stale hand hover on play so shifted copies like Cold War are not highlighted at action_blocks_declined', () => {
+    const COLD_WAR = 102312
+    const UNTHINKABLE_HUMILIATION = 102346
+    const handBefore = [
+      { id: COLD_WAR, copy: 62 },
+      { id: COLD_WAR, copy: 61 },
+      { id: UNTHINKABLE_HUMILIATION, copy: 76 },
+    ]
+    const handAfter = [
+      { id: COLD_WAR, copy: 61 },
+      { id: UNTHINKABLE_HUMILIATION, copy: 76 },
+      { id: CARD_IDS.deflection, copy: 99 },
+    ]
+
+    const hoveredPlayed = handCardKey(handBefore[0]!, 0)
+    expect(hoveredPlayed).toBe('c-62')
+    expect(reconcileHandHoverKey(hoveredPlayed, handBefore, handAfter)).toBeNull()
+
+    const hoveredRemaining = handCardKey(handBefore[2]!, 2)
+    expect(reconcileHandHoverKey(hoveredRemaining, handBefore, handAfter)).toBe('c-76')
+
+    const noCopyBefore = [{ id: COLD_WAR }, { id: COLD_WAR }]
+    const noCopyAfter = [{ id: COLD_WAR }, { id: UNTHINKABLE_HUMILIATION }]
+    expect(
+      reconcileHandHoverKey(handCardKey(noCopyBefore[0]!, 0), noCopyBefore, noCopyAfter),
+    ).toBeNull()
+
+    const fx = buildFivePlayerChaosFixture()
+    const actorCopy = fx.view.seats[2]!.ready[0]!.card.copy!
+    const dec165: Decision = {
+      decision: 165,
+      seat: 2,
+      undo: true,
+      window: 'action_blocks_declined',
+      view: fx.view,
+      options: [
+        { index: 0, kind: 'pass' },
+        { index: 1, kind: 'play', card: { id: UNTHINKABLE_HUMILIATION }, actor: actorCopy },
+      ],
+    }
+    const inter = computeInteraction(dec165, fx.view, {})
+    expect(getHandCardRim(COLD_WAR, 0, inter)).toBe('none')
+    expect(getHandCardRim(UNTHINKABLE_HUMILIATION, 1, inter)).toBe('usable')
+
+    const s = createStubSession()
+    const ctrl = new GameController('http://127.0.0.1:0')
+    ctrl.attachSession(s.session as unknown as ZvtesSession)
+    s.session.emit('joined', {
+      type: 'joined',
+      seq: 1,
+      game: 'hover-test',
+      engine: 'test',
+      protocol: '3.9.0',
+      seat: 2,
+      seats: [],
+      spectator: false,
+      settings: { prompt_mode: 'smart', views: 'steps', text: true },
+      view: fx.view,
+    } satisfies JoinedMessage)
+    const playDec: DecisionMessage = {
+      type: 'decision',
+      seq: 2,
+      decision: 161,
+      seat: 2,
+      undo: true,
+      window: 'minion_phase',
+      view: fx.view,
+      options: [
+        { index: 0, kind: 'pass' },
+        { index: 1, kind: 'play', card: { id: COLD_WAR }, actor: actorCopy },
+      ],
+    }
+    s.session.emit('decision', playDec)
+    ctrl.hovered = { cardId: COLD_WAR }
+    ctrl.submitOption(playDec.options[1]!)
+    expect(ctrl.hovered).toBeNull()
+    ctrl.disconnect()
+  })
+
+  it('orders RightColumn as Loupe, Log, Stage, then Pass footer', () => {
+    const fx = buildFivePlayerChaosFixture()
+    const ctrl = new GameController('http://127.0.0.1:0')
+    ctrl.loadFixture({
+      view: fx.view,
+      decision: fx.decision,
+      log: formatEventsToLog([{ kind: 'turn', turn: 1, active: 0 }]),
+    })
+    const html = render(RightColumn, {
+      props: {
+        view: fx.view,
+        controller: ctrl,
+        onLeave: () => {},
+      },
+    }).body
+
+    const loupeIdx = html.indexOf('class="loupe-box')
+    const logIdx = html.indexOf('class="engine-log')
+    const stageIdx = html.indexOf('class="stage-panel')
+    const footerIdx = html.indexOf('class="rail-footer')
+    expect(loupeIdx).toBeGreaterThan(-1)
+    expect(logIdx).toBeGreaterThan(loupeIdx)
+    expect(stageIdx).toBeGreaterThan(logIdx)
+    expect(footerIdx).toBeGreaterThan(stageIdx)
+    ctrl.disconnect()
   })
 })

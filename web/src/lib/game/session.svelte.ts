@@ -6,9 +6,7 @@ import {
   type DecisionMessage,
   type EventsMessage,
   type GameSpec,
-  type InPlayView,
   type JoinedMessage,
-  type MinionView,
   type OptionView,
   type OverMessage,
   type SlotRef,
@@ -23,13 +21,12 @@ import {
   clickSeat,
   clickUncontrolledSlot,
   computeInteraction,
+  createPendingRiderBurnPool,
   dropCardOnCopy,
   dropCardOnSeat,
   getInfluenceSlotActions,
-  resolveActionCardId,
-  resolveLimboCard,
-  resolveReferendumCardId,
-  resolveTabletopAction,
+  matchPendingRiderBurnPool,
+  resolveLoupeSubject,
   selectModePill,
   selectNonHandPlay,
   updateActionCards,
@@ -37,8 +34,10 @@ import {
   type ActionPlayedCard,
   type CombatPressState,
   type InteractionHighlights,
+  type LoupeSubject,
   type ModePill,
   type NarrowResult,
+  type PendingRiderBurnPool,
   type StagedFilter,
 } from './interaction'
 import {
@@ -51,13 +50,7 @@ import {
   type PaceFeatured,
 } from './log'
 
-export interface LoupeSubject {
-  cardId: number | null
-  minion?: MinionView | null
-  inPlay?: InPlayView | null
-  faceDown?: boolean
-  cryptBack?: boolean
-}
+export type { LoupeSubject }
 
 export interface ZonePopoverState {
   seat: number
@@ -91,6 +84,7 @@ export class GameController {
   private frameQueue: QueuedFrame[] = []
   private paceTimer: ReturnType<typeof setTimeout> | null = null
   private pendingTransfers: { slot: SlotRef; remaining: number } | null = null
+  private pendingRiderBurnPool: PendingRiderBurnPool | null = null
   private copyDirectory: CopyDirectory = new Map()
 
   connectionState = $state<ConnectionState>('idle')
@@ -132,43 +126,18 @@ export class GameController {
     computeInteraction(this.decision, this.view, this.stage),
   )
 
-  readonly loupeSubject: LoupeSubject | null = $derived.by(() => {
-    if (this.hovered) return this.hovered
-    if (this.paceBeat?.relevant && this.paceBeat.featured?.cardId != null) {
-      return { cardId: this.paceBeat.featured.cardId }
-    }
-    const stagedCard =
-      this.interaction.stagedHandId ?? this.interaction.stagedPlayCardId
-    if (stagedCard != null) {
-      return { cardId: stagedCard }
-    }
-    const actionCardId = resolveActionCardId(this.view)
-    if (actionCardId != null) {
-      return { cardId: actionCardId }
-    }
-    const refCardId = resolveReferendumCardId(this.view)
-    if (refCardId != null) {
-      return { cardId: refCardId }
-    }
-    if (this.decision?.source?.id != null) {
-      return { cardId: this.decision.source.id }
-    }
-    const limboCard = resolveLimboCard(this.view)
-    if (limboCard) {
-      return { cardId: limboCard.id }
-    }
-    const nonCardAction = resolveTabletopAction(
-      this.view,
-      this.joined?.seat ?? this.view?.viewer ?? null,
-    )
-    if (nonCardAction?.actingCardId != null) {
-      return {
-        cardId: nonCardAction.actingCardId,
-        ...(nonCardAction.actingMinion ? { minion: nonCardAction.actingMinion } : {}),
-      }
-    }
-    return null
-  })
+  readonly loupeSubject: LoupeSubject | null = $derived.by(() =>
+    resolveLoupeSubject({
+      hovered: this.hovered,
+      paceFeaturedCardId:
+        this.paceBeat?.relevant ? (this.paceBeat.featured?.cardId ?? null) : null,
+      stagedHandId:
+        this.interaction.stagedHandId ?? this.interaction.stagedPlayCardId,
+      decision: this.decision,
+      view: this.view,
+      viewerSeat: this.joined?.seat ?? this.view?.viewer ?? null,
+    }),
+  )
 
   constructor(baseUrl: string = ENGINE_SERVER_URL) {
     this.client = new ZvtesClient({ baseUrl })
@@ -258,6 +227,13 @@ export class GameController {
       )
       if (hasTransfer) return false
     }
+    if (
+      this.pendingRiderBurnPool &&
+      this.session &&
+      matchPendingRiderBurnPool(this.pendingRiderBurnPool, msg)
+    ) {
+      return false
+    }
     const canSend =
       this.session != null &&
       (this.session.state === 'open' || this.session.state === 'reconnecting')
@@ -337,6 +313,17 @@ export class GameController {
         return
       }
       this.pendingTransfers = null
+    }
+
+    if (this.pendingRiderBurnPool && this.session) {
+      const matched = matchPendingRiderBurnPool(this.pendingRiderBurnPool, msg)
+      if (matched) {
+        this.pendingRiderBurnPool = matched.next
+        this.decision = null
+        this.session.answer(msg.decision, matched.option.index)
+        return
+      }
+      this.pendingRiderBurnPool = null
     }
 
     const canSend =
@@ -438,6 +425,7 @@ export class GameController {
         this.anchorRect = null
         this.influenceSlot = null
         this.pendingTransfers = null
+        this.pendingRiderBurnPool = null
         this.actionCards = []
         this.combatPressState = 'none'
       }
@@ -546,6 +534,7 @@ export class GameController {
         this.anchorRect = null
         this.influenceSlot = null
         this.pendingTransfers = null
+        this.pendingRiderBurnPool = null
         this.actionCards = []
         this.combatPressState = 'none'
       }
@@ -573,6 +562,7 @@ export class GameController {
       session.on('joined', (msg) => {
         this.clearPacingTimer()
         this.pendingTransfers = null
+        this.pendingRiderBurnPool = null
         this.joined = msg
         this.view = msg.view
         this.copyDirectory = new Map()
@@ -592,6 +582,7 @@ export class GameController {
       }),
       session.on('protocol_error', (msg) => {
         this.pendingTransfers = null
+        this.pendingRiderBurnPool = null
         this.flushPacing()
         // Restore pending decision recovered by ZvtesSession so recoverable errors never soft-lock.
         if (session.decision) {
@@ -606,6 +597,7 @@ export class GameController {
       }),
       session.on('error', (err) => {
         this.pendingTransfers = null
+        this.pendingRiderBurnPool = null
         this.errorBanner = err.message
       }),
       session.on('connection', ({ state }) => {
@@ -613,6 +605,7 @@ export class GameController {
       }),
       session.on('close', ({ reason }) => {
         this.pendingTransfers = null
+        this.pendingRiderBurnPool = null
         this.flushPacing()
         this.connectionState = 'closed'
         if (reason && !this.over) {
@@ -647,6 +640,7 @@ export class GameController {
   disconnect(): void {
     this.clearPacingTimer()
     this.pendingTransfers = null
+    this.pendingRiderBurnPool = null
     for (const off of this.unsubs) off()
     this.unsubs = []
     if (this.session) {
@@ -683,6 +677,7 @@ export class GameController {
     this.influenceSlot = null
     this.anchorRect = null
     this.pendingTransfers = null
+    this.pendingRiderBurnPool = null
   }
 
   toggleSmartPass(): void {
@@ -694,7 +689,9 @@ export class GameController {
 
   submitOption(option: OptionView, namedCardId?: number, keepInfluenceOpen = false): void {
     if (!this.decision) return
+    const currentDecision = this.decision
     if (this.fixtureMode) {
+      this.pendingRiderBurnPool = null
       this.stage = {}
       if (!keepInfluenceOpen) {
         this.influenceSlot = null
@@ -703,8 +700,10 @@ export class GameController {
       return
     }
     if (!this.session) return
-    const decisionNo = this.decision.decision
+    const decisionNo = currentDecision.decision
+    this.pendingRiderBurnPool = createPendingRiderBurnPool(currentDecision, option)
     this.stage = {}
+    this.hovered = null
     if (!keepInfluenceOpen) {
       this.influenceSlot = null
       this.anchorRect = null
@@ -717,6 +716,7 @@ export class GameController {
     if (!this.decision || count <= 0) return
     const actions = getInfluenceSlotActions(this.decision, slot)
     if (!actions?.transfer) return
+    this.pendingRiderBurnPool = null
     this.pendingTransfers = count > 1 ? { slot, remaining: count - 1 } : null
     this.submitOption(actions.transfer, undefined, true)
   }
@@ -736,10 +736,12 @@ export class GameController {
 
   undo(): void {
     this.pendingTransfers = null
+    this.pendingRiderBurnPool = null
     this.flushPacing()
     if (!this.decision?.undo || this.fixtureMode || !this.session) return
     const decisionNo = this.decision.decision
     this.stage = {}
+    this.hovered = null
     this.influenceSlot = null
     this.anchorRect = null
     this.decision = null
@@ -752,6 +754,7 @@ export class GameController {
     if (!this.decision?.votes || this.fixtureMode || !this.session) return
     const decisionNo = this.decision.decision
     this.stage = {}
+    this.hovered = null
     this.influenceSlot = null
     this.anchorRect = null
     this.decision = null
@@ -762,6 +765,7 @@ export class GameController {
     if (!this.decision?.allocation || this.fixtureMode || !this.session) return
     const decisionNo = this.decision.decision
     this.stage = {}
+    this.hovered = null
     this.influenceSlot = null
     this.anchorRect = null
     this.decision = null
