@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "zvtes protocol",
-  "version": "3.9.0",
+  "version": "3.10.0",
   "$defs": {
     "About": {
       "description": "What a choice is about (`Decision::about`): each field given where\nthe purpose (or the terms) has it (docs/protocol.md §5).",
@@ -6246,6 +6246,18 @@
     "ReferendumView": {
       "type": "object",
       "properties": {
+        "ballots_against": {
+          "description": "Standing prisci sub-referendum ballots against (strict majority adds\nthe 3-vote prisci block to `votes_against`).",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "ballots_for": {
+          "description": "Standing prisci sub-referendum ballots in favor (strict majority adds\nthe 3-vote prisci block to `votes_for`).",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
         "caller": {
           "type": "integer",
           "format": "uint8",
@@ -6284,11 +6296,13 @@
           }
         },
         "votes_against": {
+          "description": "Standing votes against (including the 3-vote prisci block, live\nmultipliers, and coalition withdrawals).",
           "type": "integer",
           "format": "uint32",
           "minimum": 0
         },
         "votes_for": {
+          "description": "Standing votes in favor (including the 3-vote prisci block, live\nmultipliers, and coalition withdrawals).",
           "type": "integer",
           "format": "uint32",
           "minimum": 0
@@ -7566,6 +7580,13 @@
     "Vote": {
       "type": "object",
       "properties": {
+        "ballots": {
+          "description": "Prisci sub-referendum ballots cast alongside `n`.",
+          "type": "integer",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0
+        },
         "canceled": {
           "description": "An abstention: not tallied.",
           "type": "boolean"
@@ -7652,10 +7673,24 @@
       ]
     },
     "VoteTotals": {
-      "description": "The votes the seat can cast now each way, all at once with\n`Command::VoteAll` (its vampires' and its calling card's).",
+      "description": "The votes and prisci ballots the seat can cast now each way, all at once\nwith `Command::VoteAll` (its vampires', its calling card's, and any card-\ngranted votes).",
       "type": "object",
       "properties": {
         "against": {
+          "type": "integer",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0
+        },
+        "ballots_against": {
+          "description": "Prisci sub-referendum ballots castable against.",
+          "type": "integer",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0
+        },
+        "ballots_favor": {
+          "description": "Prisci sub-referendum ballots castable in favor.",
           "type": "integer",
           "format": "uint8",
           "maximum": 255,

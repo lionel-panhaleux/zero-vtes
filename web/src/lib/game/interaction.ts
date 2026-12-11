@@ -14,6 +14,7 @@ import type {
   Strike,
   TableView,
   Target,
+  VoteTotals,
   ZoneRef,
 } from '@krcg/zvtes-client'
 import { formatClanId } from '../cards/assets'
@@ -1566,7 +1567,7 @@ function formatSetXOption(
     case 'time_auction':
       return { label: `Bid ${a} pool`, tone: 'to-pool' }
     case 'favor_auction':
-      return { label: `Accept (${a} pool)`, tone: 'to-blood' }
+      return { label: `Accept +${a} pool (All For)`, tone: 'to-blood' }
     case 'secret_number':
     case 'guess_number':
       return { label: `${a}`, tone: 'default' }
@@ -1741,6 +1742,8 @@ function formatPurposePassOption(
       return { label: 'Bid no more', tone: 'default' }
     case 'favor_auction':
       return { label: 'Decline', tone: 'default' }
+    case 'coerced_side':
+      return { label: 'Abstain', tone: 'default' }
     case 'cut_library':
       return { label: 'Do not cut', tone: 'default' }
     case 'buy_title':
@@ -1814,7 +1817,10 @@ export function formatPassOption(
     if (
       (decision.window === 'referendum_polling' || decision.window === 'blood_hunt_polling') &&
       decision.votes &&
-      (decision.votes.favor > 0 || decision.votes.against > 0)
+      (decision.votes.favor > 0 ||
+        decision.votes.against > 0 ||
+        (decision.votes.ballots_favor ?? 0) > 0 ||
+        (decision.votes.ballots_against ?? 0) > 0)
     ) {
       return { label: 'Abstain', tone: 'default' }
     }
@@ -1928,31 +1934,111 @@ function formatPurposeActionLabel(
   }
 }
 
+export interface PrisciTally {
+  ballotsFor: number
+  ballotsAgainst: number
+  leader: 'for' | 'against' | 'tied'
+  blockLabel: string
+}
+
+export function formatPrisciTally(
+  ref: ReferendumView | null | undefined,
+): PrisciTally | null {
+  if (!ref) return null
+  const ballotsFor = ref.ballots_for ?? 0
+  const ballotsAgainst = ref.ballots_against ?? 0
+  if (ballotsFor === 0 && ballotsAgainst === 0) return null
+  if (ballotsFor > ballotsAgainst) {
+    return { ballotsFor, ballotsAgainst, leader: 'for', blockLabel: '+3 FOR' }
+  }
+  if (ballotsAgainst > ballotsFor) {
+    return {
+      ballotsFor,
+      ballotsAgainst,
+      leader: 'against',
+      blockLabel: '+3 AGAINST',
+    }
+  }
+  return { ballotsFor, ballotsAgainst, leader: 'tied', blockLabel: 'tied (+0)' }
+}
+
+export interface VoteAllButtons {
+  canFavor: boolean
+  canAgainst: boolean
+  favorLabel: string
+  againstLabel: string
+}
+
+function formatVoteTotalsCount(votes: number, ballots: number): string {
+  if (ballots <= 0) return String(votes)
+  const bText = `${ballots} Priscus`
+  return votes > 0 ? `${votes} + ${bText}` : bText
+}
+
+export function formatVoteAllButtons(votes: VoteTotals): VoteAllButtons {
+  const bf = votes.ballots_favor ?? 0
+  const ba = votes.ballots_against ?? 0
+  return {
+    canFavor: votes.favor > 0 || bf > 0,
+    canAgainst: votes.against > 0 || ba > 0,
+    favorLabel: `Vote All For (${formatVoteTotalsCount(votes.favor, bf)})`,
+    againstLabel: `Against (${formatVoteTotalsCount(votes.against, ba)})`,
+  }
+}
+
+export function formatVoteAmounts(opt: OptionView): string | null {
+  const voteEff = opt.effects?.find(
+    (e) => e.kind === 'votes' && e.detail !== 'prisci_ballot',
+  )
+  const ballotEff = opt.effects?.find(
+    (e) => e.kind === 'votes' && e.detail === 'prisci_ballot',
+  )
+  const votes = voteEff?.n ?? null
+  const ballots = ballotEff?.n ?? 0
+  const parts: string[] = []
+  if (votes != null && votes > 0) {
+    parts.push(plural(votes, 'vote', 'votes'))
+  }
+  if (ballots > 0) {
+    parts.push(plural(ballots, 'Priscus ballot', 'Priscus ballots'))
+  }
+  if (parts.length > 0) return parts.join(' + ')
+  if (votes === 0) return '0 votes'
+  return null
+}
+
 function formatVoteOption(
   opt: OptionView,
   includeCardName: boolean,
 ): { label: string; tone: PillTone } {
   const side = opt.favor ? 'For' : 'Against'
   const tone: PillTone = opt.favor ? 'to-blood' : 'to-pool'
+  const detail = formatVoteAmounts(opt)
+  const suffix = detail ? ` (${detail})` : ''
   if (opt.kind === 'cast_edge') {
-    return { label: `Burn Edge: ${side}`, tone }
+    return { label: `Burn Edge: ${side}${suffix}`, tone }
   }
   if (opt.kind === 'cast_granted_votes') {
-    return { label: `Granted: ${side}`, tone }
+    return { label: `Granted: ${side}${suffix}`, tone }
   }
   if (opt.kind === 'cast_card_vote') {
     const burnsPool = opt.effects?.some(
       (e) => e.kind === 'pool' && (e.n ?? 0) < 0,
     )
-    return { label: burnsPool ? `1 Pool → ${side}` : `Card vote: ${side}`, tone }
+    return {
+      label: burnsPool
+        ? `1 Pool → ${side}${suffix}`
+        : `Card vote: ${side}${suffix}`,
+      tone,
+    }
   }
   if (opt.kind === 'burn_for_vote') {
     const cardName = opt.card?.id != null ? cardDisplayName(opt.card.id) : null
-    const label =
+    const base =
       cardName && includeCardName ? `Burn ${cardName}: ${side}` : `Burn: ${side}`
-    return { label, tone }
+    return { label: `${base}${suffix}`, tone }
   }
-  return { label: side, tone }
+  return { label: `${side}${suffix}`, tone }
 }
 
 function formatModePill(
@@ -2076,12 +2162,28 @@ export function describeOption(
       return `Press (${actor?.name ?? ''})`
     case 'use_prevent':
       return 'Prevent damage'
-    case 'cast_votes':
-      return `${minion?.name ?? 'Minion'}: ${opt.favor ? 'FOR' : 'AGAINST'}`
-    case 'cast_edge':
-      return `Edge: ${opt.favor ? 'FOR' : 'AGAINST'}`
-    case 'cast_card_vote':
-      return `Card vote: ${opt.favor ? 'FOR' : 'AGAINST'}`
+    case 'cast_votes': {
+      const detail = formatVoteAmounts(opt)
+      return `${minion?.name ?? 'Minion'}: ${opt.favor ? 'FOR' : 'AGAINST'}${detail ? ` (${detail})` : ''}`
+    }
+    case 'cast_edge': {
+      const detail = formatVoteAmounts(opt)
+      return `Edge: ${opt.favor ? 'FOR' : 'AGAINST'}${detail ? ` (${detail})` : ''}`
+    }
+    case 'cast_card_vote': {
+      const detail = formatVoteAmounts(opt)
+      const burnsPool = opt.effects?.some((e) => e.kind === 'pool' && (e.n ?? 0) < 0)
+      const prefix = burnsPool ? '1 Pool' : 'Card vote'
+      return `${prefix}: ${opt.favor ? 'FOR' : 'AGAINST'}${detail ? ` (${detail})` : ''}`
+    }
+    case 'cast_granted_votes': {
+      const detail = formatVoteAmounts(opt)
+      return `Granted: ${opt.favor ? 'FOR' : 'AGAINST'}${detail ? ` (${detail})` : ''}`
+    }
+    case 'burn_for_vote': {
+      const detail = formatVoteAmounts(opt)
+      return `Burn ${cardName ?? 'card'}: ${opt.favor ? 'FOR' : 'AGAINST'}${detail ? ` (${detail})` : ''}`
+    }
     case 'edge_pool':
       return 'Burn Edge for +1 pool'
     case 'set_x':
@@ -4092,10 +4194,6 @@ function formatPurposePrompt(
         : 'Choose cards to draw'
     case 'take_counters_up_to':
       return `Take up to ${plural(a?.n ?? 1, 'counter', 'counters')} from ${cardName ?? 'card'} to pool`
-    case 'favor_auction':
-      return a?.n != null
-        ? `Cast all votes in favor for ${a.n} pool?`
-        : 'Cast all votes in favor for pool?'
     case 'named_x':
       return mName
         ? `Choose X for ${mName}'s called political card`
@@ -4164,6 +4262,12 @@ function formatPurposePrompt(
         : 'Choose 1 card for your hand'
     case 'beast_disciplines':
       return 'Choose a discipline for The Great Beast'
+    case 'favor_auction':
+      return `Igoli's Loyalty: cast all vampires' votes & ballots FOR for ${a?.n ?? 1} pool?`
+    case 'coerced_side':
+      return mName
+        ? `Choose side for ${mName}'s votes & ballots`
+        : 'Choose side for coerced votes & ballots'
     case 'bid':
     case 'boon_auction':
     case 'time_auction':

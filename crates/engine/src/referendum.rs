@@ -610,9 +610,39 @@ impl ReferendumCtx {
         }
     }
 
+    /// Prisci sub-referendum ballots `m` casts on `favor`'s side (LSJ 20040519;
+    /// spec §3.7.6.2).
+    pub fn ballots_cast(&self, st: &crate::state::GameState, m: MinionId, favor: bool) -> u8 {
+        if !self.may_vote(st, m) || !favor && self.barred_against(st, m) {
+            return 0;
+        }
+        let priscus = st.title_of(m) == crate::crypt::Title::Priscus;
+        let minus = u8::from(self.def.is_some_and(|d| d.titled_minus) && priscus);
+        st.ballots(m).saturating_sub(minus)
+    }
+
+    /// Votes gained by `seat` burning the Edge in this referendum.
+    pub fn edge_votes(&self, st: &crate::state::GameState, seat: SeatId) -> u8 {
+        let bonus = self.def.map_or(0, |d| d.edge_bonus) as i32
+            + st.seat_printed(seat, crate::cards::Stat::EdgeVoteBonus);
+        (1 + bonus).max(0) as u8
+    }
+
+    /// Votes gained by `seat` burning a political action card from hand.
+    pub fn burn_card_votes(st: &crate::state::GameState, seat: SeatId) -> u8 {
+        let bonus = st.seat_printed(seat, crate::cards::Stat::BurnVoteBonus);
+        (1 + bonus).max(0) as u8
+    }
+
     /// Tally standing `(for, against)` including prisci 3-vote block
     /// (rulebook "The Prisci Block"; spec §3.7.6.1) and live multipliers.
     pub fn tally(&self, st: &crate::state::GameState) -> (u32, u32) {
+        self.tally_with_ballots(st).0
+    }
+
+    /// Standing `((votes_for, votes_against), (ballots_for, ballots_against))`
+    /// with live multipliers, coalition withdrawals, and the prisci block.
+    pub fn tally_with_ballots(&self, st: &crate::state::GameState) -> ((u32, u32), (u32, u32)) {
         let doubles = |s: SeatId| {
             st.minions_of(s).any(|m| {
                 st.printed_mod(
@@ -692,7 +722,7 @@ impl ReferendumCtx {
             std::cmp::Ordering::Less => a += 3,
             std::cmp::Ordering::Equal => {}
         }
-        (f, a)
+        ((f, a), ballots)
     }
 
     pub fn current_term(&self) -> Option<Term> {
@@ -1636,15 +1666,17 @@ impl Engine {
             if ctx.spent(Source::Vampire(id)) {
                 continue;
             }
-            // A priscus casts its prisci ballot even with no vote.
-            let ballot = ctx.may_vote(st, id) && st.ballots(id) > 0;
-            if (ctx.votes_cast(st, id, true) > 0 || ballot) && !ctx.barred_favor(st, id) {
+            // A priscus (or untitled vampire with printed ballots) casts its
+            // prisci ballot even with no vote.
+            if (ctx.votes_cast(st, id, true) > 0 || ctx.ballots_cast(st, id, true) > 0)
+                && !ctx.barred_favor(st, id)
+            {
                 options.push(Choice::CastVotes {
                     minion: id,
                     favor: true,
                 });
             }
-            if (ctx.votes_cast(st, id, false) > 0 || ballot && !ctx.barred_against(st, id))
+            if (ctx.votes_cast(st, id, false) > 0 || ctx.ballots_cast(st, id, false) > 0)
                 && ctx.side_set(id) != Some(true)
                 && st.minions[id.index()].blood >= self.vote_against_toll(ctx, id)
             {
@@ -2052,11 +2084,11 @@ impl Engine {
                         }
                     }
                 }
-                let bonus = ctx.def.map_or(0, |d| d.edge_bonus) as i32
-                    + self
-                        .state
-                        .seat_printed(seat, crate::cards::Stat::EdgeVoteBonus);
-                (Source::Edge(seat), *favor, (1 + bonus).max(0) as u8)
+                (
+                    Source::Edge(seat),
+                    *favor,
+                    ctx.edge_votes(&self.state, seat),
+                )
             }
             Choice::CastCardVote { favor } => {
                 ctx.card_voted.push(seat);
@@ -2073,10 +2105,11 @@ impl Engine {
                 s.to_ash(c, copy);
                 post = PollingPost::Replace(seat);
                 ctx.card_voted.push(seat);
-                let bonus = self
-                    .state
-                    .seat_printed(seat, crate::cards::Stat::BurnVoteBonus);
-                (Source::Card(seat), *favor, (1 + bonus).max(0) as u8)
+                (
+                    Source::Card(seat),
+                    *favor,
+                    ReferendumCtx::burn_card_votes(&self.state, seat),
+                )
             }
             Choice::Play {
                 card,
@@ -2102,7 +2135,7 @@ impl Engine {
     }
 
     /// Controller and live Red List count for granted votes (rules-digest D13).
-    fn granted_votes(&self, ctx: &ReferendumCtx) -> Option<(SeatId, u8, u8)> {
+    pub fn granted_votes(&self, ctx: &ReferendumCtx) -> Option<(SeatId, u8, u8)> {
         if ctx.kind != RefKind::Political {
             return None;
         }
@@ -2143,14 +2176,7 @@ impl Engine {
             self.vote_against_toll(ctx, m)
         };
         let n = ctx.votes_cast(&self.state, m, favor);
-        let priscus = self.state.title_of(m) == crate::crypt::Title::Priscus;
-        let minus = u8::from(ctx.def.is_some_and(|d| d.titled_minus) && priscus);
-        let ballots =
-            if ctx.may_vote(&self.state, m) && !(!favor && ctx.barred_against(&self.state, m)) {
-                self.state.ballots(m).saturating_sub(minus)
-            } else {
-                0
-            };
+        let ballots = ctx.ballots_cast(&self.state, m, favor);
         if (favor && ctx.barred_favor(&self.state, m))
             || (!favor && ctx.side_set(m) == Some(true))
             || self.state.minions[m.index()].blood < toll

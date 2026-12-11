@@ -7,6 +7,29 @@ server runs.
 removes; its `--check` enforces a minor bump during alpha `3.x` and a major
 bump once published (`docs/protocol.md` §14).
 
+## 3.10.0
+
+Additive Prisci sub-referendum ballot fields on referendum views and vote totals
+plus live tally alignment (no field or id removed):
+
+- `ReferendumView.votes_for` and `ReferendumView.votes_against`
+  (`crates/host/src/view.rs`): now report the engine's live `tally(&state)`
+  including the 3-vote Prisci block, doubled votes, ignored/corrupted casts,
+  and coalition withdrawals.
+- `ReferendumView.ballots_for`, `ReferendumView.ballots_against`, and
+  `Vote.ballots` (`crates/api/src/view.rs`, omitted when 0): expose standing
+  Prisci sub-referendum ballot totals and per-cast Prisci ballots.
+- `VoteTotals.ballots_favor` and `VoteTotals.ballots_against`
+  (`crates/api/src/option.rs`, omitted when 0): expose castable Prisci ballots
+  alongside votes; `Decision.votes` and `Command::VoteAll` are offered whenever
+  any vote or Prisci ballot is castable (including a 0-vote Priscus or untitled
+  vampire with printed ballots, plus card-granted votes), and omitted on
+  non-polling choices (`coerced_side`) and Business Pressure rounds.
+- `cast_edge`, `cast_granted_votes`, and `burn_for_vote` options in
+  `crates/host/src/describe.rs` now carry `votes` `Effect`s with their live
+  modified counts, `cast_votes` uses live referendum-adjusted ballot counts, and
+  `favor_auction` (`Igoli's Loyalty`) accept options carry pool/vote `Effect`s.
+
 ## 3.9.0
 
 Additive copy-count hint on deduplicated `find_card` options and richer

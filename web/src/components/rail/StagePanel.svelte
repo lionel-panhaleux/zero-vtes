@@ -10,7 +10,9 @@
     formatCompactOption,
     formatDecisionPrompt,
     formatDisciplineName,
+    formatPrisciTally,
     formatReferendumTerms,
+    formatVoteAllButtons,
     getBoardCardChoices,
     getCombatDirectChoices,
     getInfluenceSlotActions,
@@ -142,6 +144,7 @@
   let referendumTerms = $derived(
     formatReferendumTerms(view.referendum, view, viewerSeat),
   )
+  let prisciTally = $derived(formatPrisciTally(view.referendum))
 
   function recipientPolarity(alloc: Allocation, idx: number): { text: string; tone: 'loss' | 'gain' } | null {
     const eff = alloc.recipients[idx]?.effects?.[0]
@@ -378,23 +381,42 @@
         <span class="tally-for">FOR {view.referendum.votes_for}</span>
         <span class="tally-against">AGAINST {view.referendum.votes_against}</span>
       </div>
+      {#if prisciTally}
+        <div
+          class="prisci-row"
+          title="Prisci sub-referendum: strict ballot majority adds +3 votes to that side"
+        >
+          <span class="prisci-tag">PRISCI</span>
+          <span class="prisci-counts">
+            <span class="tally-for">{prisciTally.ballotsFor}</span>–<span class="tally-against">{prisciTally.ballotsAgainst}</span>
+          </span>
+          <span
+            class="prisci-block"
+            class:prisci-for={prisciTally.leader === 'for'}
+            class:prisci-against={prisciTally.leader === 'against'}
+          >
+            {prisciTally.blockLabel}
+          </span>
+        </div>
+      {/if}
       {#if decision?.votes}
+        {@const voteAll = formatVoteAllButtons(decision.votes)}
         <div class="vote-all-row">
           <button
             type="button"
             class="primary vote-btn"
-            disabled={decision.votes.favor <= 0}
+            disabled={!voteAll.canFavor}
             onclick={() => controller.voteAll(true)}
           >
-            Vote All For ({decision.votes.favor})
+            {voteAll.favorLabel}
           </button>
           <button
             type="button"
             class="danger vote-btn"
-            disabled={decision.votes.against <= 0}
+            disabled={!voteAll.canAgainst}
             onclick={() => controller.voteAll(false)}
           >
-            Against ({decision.votes.against})
+            {voteAll.againstLabel}
           </button>
         </div>
       {/if}
@@ -890,6 +912,53 @@
     color: var(--crimson-bright);
   }
 
+  .prisci-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 2px 6px;
+    border-radius: 3px;
+    background: var(--bg-elevated);
+    border: 1px solid var(--border-subtle);
+    font-size: 10.5px;
+    font-weight: 700;
+  }
+
+  .prisci-tag {
+    font-size: 9.5px;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    color: var(--ink-muted);
+  }
+
+  .prisci-counts {
+    font-variant-numeric: tabular-nums;
+    color: var(--ink-secondary);
+  }
+
+  .prisci-block {
+    font-size: 10px;
+    font-weight: 800;
+    padding: 0 4px;
+    border-radius: 3px;
+    color: var(--ink-muted);
+    background: var(--bg-surface);
+    border: 1px solid var(--border-strong);
+  }
+
+  .prisci-block.prisci-for {
+    color: #e6f5fc;
+    background: rgba(55, 102, 125, 0.4);
+    border-color: var(--accent-border);
+  }
+
+  .prisci-block.prisci-against {
+    color: #fff;
+    background: rgba(168, 28, 40, 0.72);
+    border-color: var(--crimson-bright);
+  }
+
   .vote-all-row {
     display: grid;
     grid-template-columns: 1fr 1fr;
@@ -899,6 +968,7 @@
   .vote-btn {
     padding: 4px 6px;
     font-size: 11px;
+    line-height: 1.2;
   }
 
   .alloc-summary {

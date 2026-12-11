@@ -38,7 +38,10 @@ import {
   formatCompactOption,
   formatDecisionPrompt,
   formatPassOption,
+  formatPrisciTally,
   formatReferendumTerms,
+  formatVoteAllButtons,
+  formatVoteAmounts,
   getBoardCardChoices,
   getCardRim,
   getCombatDirectChoices,
@@ -4054,6 +4057,419 @@ describe('opponent hold on own impulse and locked attachment visibility', () => 
     expect(html.match(/att-locked-badge/g)).toHaveLength(1)
     expect(html.match(/att-locked(?=["\s])/g)).toHaveLength(1)
   })
+
+  it('surfaces Priscus ballots, Prisci +3 block tally, sibling vote counts, and Igoli auction in StagePanel and interaction', () => {
+    const fx = buildFivePlayerChaosFixture()
+    const minion = fx.view.seats[2]!.ready[0]!
+    const mCopy = minion.card.copy!
+
+    // Prisci sub-referendum tally states.
+    expect(
+      formatPrisciTally({
+        caller: 0,
+        step: 'polling',
+        votes_for: 2,
+        votes_against: 0,
+        terms: {},
+        votes: [],
+      }),
+    ).toBeNull()
+    expect(
+      formatPrisciTally({
+        caller: 0,
+        step: 'polling',
+        votes_for: 3,
+        votes_against: 0,
+        ballots_for: 2,
+        ballots_against: 1,
+        terms: {},
+        votes: [],
+      }),
+    ).toEqual({
+      ballotsFor: 2,
+      ballotsAgainst: 1,
+      leader: 'for',
+      blockLabel: '+3 FOR',
+    })
+    expect(
+      formatPrisciTally({
+        caller: 0,
+        step: 'polling',
+        votes_for: 0,
+        votes_against: 3,
+        ballots_for: 1,
+        ballots_against: 2,
+        terms: {},
+        votes: [],
+      }),
+    ).toEqual({
+      ballotsFor: 1,
+      ballotsAgainst: 2,
+      leader: 'against',
+      blockLabel: '+3 AGAINST',
+    })
+    expect(
+      formatPrisciTally({
+        caller: 0,
+        step: 'polling',
+        votes_for: 0,
+        votes_against: 0,
+        ballots_for: 1,
+        ballots_against: 1,
+        terms: {},
+        votes: [],
+      }),
+    ).toEqual({
+      ballotsFor: 1,
+      ballotsAgainst: 1,
+      leader: 'tied',
+      blockLabel: 'tied (+0)',
+    })
+
+    // VoteAll button formatting & enablement (including 0-vote Priscus).
+    expect(formatVoteAllButtons({ favor: 4, against: 4 })).toEqual({
+      canFavor: true,
+      canAgainst: true,
+      favorLabel: 'Vote All For (4)',
+      againstLabel: 'Against (4)',
+    })
+    expect(
+      formatVoteAllButtons({
+        favor: 0,
+        against: 0,
+        ballots_favor: 1,
+        ballots_against: 0,
+      }),
+    ).toEqual({
+      canFavor: true,
+      canAgainst: false,
+      favorLabel: 'Vote All For (1 Priscus)',
+      againstLabel: 'Against (0)',
+    })
+    expect(
+      formatVoteAllButtons({
+        favor: 2,
+        against: 1,
+        ballots_favor: 1,
+        ballots_against: 2,
+      }),
+    ).toEqual({
+      canFavor: true,
+      canAgainst: true,
+      favorLabel: 'Vote All For (2 + 1 Priscus)',
+      againstLabel: 'Against (1 + 2 Priscus)',
+    })
+
+    // Pass relabels as Abstain even when only Priscus ballots are castable.
+    const priscusDecision: Decision = {
+      ...fx.decision!,
+      window: 'referendum_polling',
+      votes: { favor: 0, against: 0, ballots_favor: 1, ballots_against: 1 },
+      options: [
+        { index: 0, kind: 'pass' },
+        {
+          index: 1,
+          kind: 'cast_votes',
+          minion: mCopy,
+          favor: true,
+          effects: [
+            { kind: 'votes', n: 0, favor: true },
+            { kind: 'votes', n: 1, favor: true, detail: 'prisci_ballot' },
+          ],
+        },
+        {
+          index: 2,
+          kind: 'cast_votes',
+          minion: mCopy,
+          favor: false,
+          effects: [
+            { kind: 'votes', n: 0, favor: false },
+            { kind: 'votes', n: 1, favor: false, detail: 'prisci_ballot' },
+          ],
+        },
+      ],
+    }
+    expect(formatPassOption({ index: 0, kind: 'pass' }, fx.view, priscusDecision).label).toBe(
+      'Abstain',
+    )
+
+    // Individual vote option pills & describeOption across Prisci + siblings.
+    const priscusOpt = priscusDecision.options[1]!
+    expect(formatVoteAmounts(priscusOpt)).toBe('1 Priscus ballot')
+    expect(formatCompactOption(priscusOpt, fx.view).label).toBe('For (1 Priscus ballot)')
+    expect(describeOption(priscusOpt, fx.view)).toBe(`${minion.name}: FOR (1 Priscus ballot)`)
+
+    const gratianoOpt = {
+      index: 3,
+      kind: 'cast_votes' as const,
+      minion: mCopy,
+      favor: false,
+      effects: [
+        { kind: 'votes' as const, n: 0, favor: false },
+        { kind: 'votes' as const, n: 2, favor: false, detail: 'prisci_ballot' },
+      ],
+    }
+    expect(formatCompactOption(gratianoOpt, fx.view).label).toBe('Against (2 Priscus ballots)')
+
+    const genevieveOpt = {
+      index: 4,
+      kind: 'cast_votes' as const,
+      minion: mCopy,
+      favor: true,
+      effects: [
+        { kind: 'votes' as const, n: 1, favor: true },
+        { kind: 'votes' as const, n: 1, favor: true, detail: 'prisci_ballot' },
+      ],
+    }
+    expect(formatCompactOption(genevieveOpt, fx.view).label).toBe(
+      'For (1 vote + 1 Priscus ballot)',
+    )
+
+    expect(
+      formatCompactOption(
+        {
+          index: 5,
+          kind: 'cast_edge',
+          favor: true,
+          effects: [{ kind: 'votes', n: 3, favor: true }],
+        },
+        fx.view,
+      ).label,
+    ).toBe('Burn Edge: For (3 votes)')
+    expect(
+      formatCompactOption(
+        {
+          index: 6,
+          kind: 'cast_granted_votes',
+          favor: false,
+          effects: [{ kind: 'votes', n: 4, favor: false }],
+        },
+        fx.view,
+      ).label,
+    ).toBe('Granted: Against (4 votes)')
+    expect(
+      describeOption(
+        {
+          index: 6,
+          kind: 'cast_granted_votes',
+          favor: false,
+          effects: [{ kind: 'votes', n: 4, favor: false }],
+        },
+        fx.view,
+      ),
+    ).toBe('Granted: AGAINST (4 votes)')
+    expect(
+      formatCompactOption(
+        {
+          index: 7,
+          kind: 'cast_card_vote',
+          favor: true,
+          effects: [
+            { kind: 'pool', n: -1, cost: true },
+            { kind: 'votes', n: 2, favor: true },
+          ],
+        },
+        fx.view,
+      ).label,
+    ).toBe('1 Pool → For (2 votes)')
+    expect(
+      formatCompactOption(
+        {
+          index: 8,
+          kind: 'burn_for_vote',
+          card: { id: CARD_IDS.krc },
+          favor: false,
+          effects: [{ kind: 'votes', n: 2, favor: false }],
+        },
+        fx.view,
+        { includeCardName: true },
+      ).label,
+    ).toBe(`Burn ${cardDisplayName(CARD_IDS.krc)}: Against (2 votes)`)
+
+    // Igoli's Loyalty (favor_auction) & coerced_side prompts and options.
+    const igoliDec: Decision = {
+      ...fx.decision!,
+      window: 'resolution_choice',
+      purpose: 'favor_auction',
+      about: { n: 2, minion: mCopy },
+      options: [
+        { index: 0, kind: 'pass' },
+        { index: 1, kind: 'set_x', amount: 2 },
+      ],
+    }
+    const igoliInter = computeInteraction(igoliDec, fx.view, {})
+    expect(formatDecisionPrompt(igoliDec, fx.view, igoliInter, 2)).toBe(
+      "Igoli's Loyalty: cast all vampires' votes & ballots FOR for 2 pool?",
+    )
+    expect(formatCompactOption(igoliDec.options[1]!, fx.view, { decision: igoliDec }).label).toBe(
+      'Accept +2 pool (All For)',
+    )
+    expect(formatPassOption(igoliDec.options[0]!, fx.view, igoliDec).label).toBe('Decline')
+
+    // StagePanel renders live Prisci tally and enabled 0-vote Vote All.
+    const refView = {
+      ...fx.view,
+      action: null,
+      combat: null,
+      referendum: {
+        caller: 0,
+        card: CARD_IDS.krc,
+        step: 'polling' as const,
+        votes_for: 3,
+        votes_against: 0,
+        ballots_for: 1,
+        ballots_against: 0,
+        terms: {},
+        votes: [{ seat: 0, source: 'vampire' as const, favor: true, n: 0, ballots: 1 }],
+      },
+    }
+    const priscusInter = computeInteraction(priscusDecision, refView, {})
+    const stubController = {
+      view: refView,
+      decision: priscusDecision,
+      interaction: priscusInter,
+      joined: { seat: 2 },
+      influenceSlot: null,
+      combatPressState: 'none',
+      hovered: null,
+      submitOption: () => {},
+      submitAllocation: () => {},
+      voteAll: () => {},
+      submitNameCard: () => {},
+      cancelStage: () => {},
+    } as never
+    const stageHtml = render(StagePanel, {
+      props: { view: refView, controller: stubController },
+    }).body
+    expect(stageHtml).toContain('FOR 3')
+    expect(stageHtml).toContain('PRISCI')
+    expect(stageHtml).toContain('+3 FOR')
+    expect(stageHtml).toContain('Vote All For (1 Priscus)')
+    expect(stageHtml).toContain('Against (1 Priscus)')
+    expect(stageHtml).not.toContain('disabled')
+  })
+
+  it('formats vote and Priscus ballot casts in the game log across all vote kinds', () => {
+    const fx = buildFivePlayerChaosFixture()
+    const minion = fx.view.seats[2]!.ready[0]!
+    const mCopy = minion.card.copy!
+    const copies: CopyDirectory = new Map()
+    indexTableViewCopies(copies, fx.view)
+
+    const entries = appendEventsToLog(
+      [],
+      [
+        {
+          kind: 'decided',
+          decision: 10,
+          seat: 2,
+          window: 'referendum_polling',
+          choice: {
+            index: 1,
+            kind: 'cast_votes',
+            minion: mCopy,
+            favor: true,
+            effects: [
+              { kind: 'votes', n: 0, favor: true },
+              { kind: 'votes', n: 1, favor: true, detail: 'prisci_ballot' },
+            ],
+          },
+        },
+        {
+          kind: 'decided',
+          decision: 11,
+          seat: 2,
+          window: 'referendum_polling',
+          choice: {
+            index: 2,
+            kind: 'cast_votes',
+            minion: mCopy,
+            favor: false,
+            effects: [
+              { kind: 'votes', n: 1, favor: false },
+              { kind: 'votes', n: 2, favor: false, detail: 'prisci_ballot' },
+            ],
+          },
+        },
+        {
+          kind: 'decided',
+          decision: 12,
+          seat: 0,
+          window: 'referendum_polling',
+          choice: {
+            index: 1,
+            kind: 'cast_edge',
+            favor: true,
+            effects: [{ kind: 'votes', n: 2, favor: true }],
+          },
+        },
+        {
+          kind: 'decided',
+          decision: 13,
+          seat: 1,
+          window: 'referendum_polling',
+          choice: {
+            index: 1,
+            kind: 'cast_card_vote',
+            favor: true,
+            effects: [
+              { kind: 'pool', n: -1, cost: true },
+              { kind: 'votes', n: 2, favor: true },
+            ],
+          },
+        },
+        {
+          kind: 'decided',
+          decision: 14,
+          seat: 3,
+          window: 'referendum_polling',
+          choice: {
+            index: 1,
+            kind: 'cast_granted_votes',
+            favor: false,
+            effects: [{ kind: 'votes', n: 4, favor: false }],
+          },
+        },
+        {
+          kind: 'decided',
+          decision: 15,
+          seat: 4,
+          window: 'referendum_polling',
+          choice: {
+            index: 1,
+            kind: 'burn_for_vote',
+            card: { id: CARD_IDS.krc },
+            favor: true,
+            effects: [{ kind: 'votes', n: 2, favor: true }],
+          },
+        },
+      ],
+      { copies },
+    )
+
+    const flat = entries.map((e) =>
+      e.tokens
+        .map((t) =>
+          t.kind === 'seat'
+            ? t.letter
+            : t.kind === 'card'
+              ? t.name
+              : t.kind === 'text' || t.kind === 'delta'
+                ? t.text
+                : '',
+        )
+        .join(''),
+    )
+    expect(entries.every((e) => e.kind === 'referendum')).toBe(true)
+    expect(flat).toEqual([
+      `C ${minion.name}: casts 1 Priscus ballot FOR`,
+      `C ${minion.name}: casts 1 vote + 2 Priscus ballots AGAINST`,
+      'A burns Edge (2 votes) FOR',
+      'B burns 1 pool for 2 votes FOR',
+      'D casts granted 4 votes AGAINST',
+      `E burns ${cardDisplayName(CARD_IDS.krc)} for 2 votes FOR`,
+    ])
+  })
 })
 
 describe('move_between prompts, SetX sibling audit, and non-hand play presentation', () => {
@@ -4255,8 +4671,8 @@ describe('move_between prompts, SetX sibling audit, and non-hand play presentati
         purpose: 'favor_auction',
         about: { n: 3 },
         amount: 3,
-        expectedLabel: 'Accept (3 pool)',
-        expectedPromptPart: 'Cast all votes in favor for 3 pool?',
+        expectedLabel: 'Accept +3 pool (All For)',
+        expectedPromptPart: "Igoli's Loyalty: cast all vampires' votes & ballots FOR for 3 pool?",
         passLabel: 'Decline',
       },
       {

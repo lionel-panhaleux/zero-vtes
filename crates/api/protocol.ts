@@ -1,6 +1,6 @@
-/* zvtes protocol 3.9.0 (docs/protocol.md): generated from
+/* zvtes protocol 3.10.0 (docs/protocol.md): generated from
  * crates/api/schema.json by scripts/gen_ts.py, do not edit. */
-export const PROTOCOL_VERSION = '3.9.0'
+export const PROTOCOL_VERSION = '3.10.0'
 
 /**
  * Take the seat (the first frame on a connection: the seat's token,
@@ -2213,6 +2213,16 @@ export type ReferendumOutcome = 'passes' | 'fails' | 'canceled' | 'unknown'
 export type ReferendumStep = 'terms' | 'polling' | 'shortfall' | 'choose' | 'unknown'
 
 export type ReferendumView = {
+    /**
+     * Standing prisci sub-referendum ballots against (strict majority adds
+     * the 3-vote prisci block to `votes_against`).
+     */
+    ballots_against?: number
+    /**
+     * Standing prisci sub-referendum ballots in favor (strict majority adds
+     * the 3-vote prisci block to `votes_for`).
+     */
+    ballots_for?: number
     caller: number
     /** The calling minion, if any (a blood hunt's has none). */
     calling?: number | null
@@ -2222,7 +2232,15 @@ export type ReferendumView = {
     terms: Terms
     /** Every vote cast so far, in order. */
     votes: Vote[]
+    /**
+     * Standing votes against (including the 3-vote prisci block, live
+     * multipliers, and coalition withdrawals).
+     */
     votes_against: number
+    /**
+     * Standing votes in favor (including the 3-vote prisci block, live
+     * multipliers, and coalition withdrawals).
+     */
     votes_for: number
 }
 
@@ -2600,6 +2618,8 @@ export type User = UserMethuselah | UserMinion
 export type Views = 'decisions' | 'steps'
 
 export type Vote = {
+    /** Prisci sub-referendum ballots cast alongside `n`. */
+    ballots?: number
     /** An abstention: not tallied. */
     canceled?: boolean
     /** The minion or card in play casting it. */
@@ -2614,11 +2634,16 @@ export type Vote = {
 export type VoteSource = 'edge' | 'vampire' | 'printed' | 'card' | 'in_play' | 'pool' | 'granted' | 'unknown'
 
 /**
- * The votes the seat can cast now each way, all at once with
- * `Command::VoteAll` (its vampires' and its calling card's).
+ * The votes and prisci ballots the seat can cast now each way, all at once
+ * with `Command::VoteAll` (its vampires', its calling card's, and any card-
+ * granted votes).
  */
 export type VoteTotals = {
     against: number
+    /** Prisci sub-referendum ballots castable against. */
+    ballots_against?: number
+    /** Prisci sub-referendum ballots castable in favor. */
+    ballots_favor?: number
     favor: number
 }
 

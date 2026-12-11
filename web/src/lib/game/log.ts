@@ -10,6 +10,7 @@ import {
   DISCIPLINE_NAMES,
   formatDisciplineName,
   formatValueId,
+  formatVoteAmounts,
   isCombatPressChoice,
 } from './interaction'
 import { seatLetter } from './seating'
@@ -532,28 +533,54 @@ function appendDecided(
     choice.kind === 'cast_votes' ||
     choice.kind === 'cast_edge' ||
     choice.kind === 'cast_card_vote' ||
-    choice.kind === 'cast_granted_votes'
+    choice.kind === 'cast_granted_votes' ||
+    choice.kind === 'burn_for_vote'
   ) {
-    tokens.push({
-      kind: 'text',
-      text: `votes ${choice.favor ? 'FOR' : 'AGAINST'}`,
-    })
-    out.push({ id: nextLogId++, kind: 'referendum', tokens })
-    return
-  }
-
-  if (choice.kind === 'burn_for_vote') {
-    if (choice.card?.id != null) {
-      tokens.push(
-        { kind: 'text', text: 'burns ' },
-        cardTok(choice.card.id),
-        { kind: 'text', text: ` to vote ${choice.favor ? 'FOR' : 'AGAINST'}` },
-      )
-    } else {
+    const side = choice.favor ? 'FOR' : 'AGAINST'
+    const amount = formatVoteAmounts(choice)
+    if (choice.kind === 'cast_votes') {
+      if (choice.minion != null && copies?.has(choice.minion)) {
+        tokens.push(copyTok(choice.minion, copies), { kind: 'text', text: ': ' })
+      }
       tokens.push({
         kind: 'text',
-        text: `votes ${choice.favor ? 'FOR' : 'AGAINST'}`,
+        text: amount ? `casts ${amount} ${side}` : `votes ${side}`,
       })
+    } else if (choice.kind === 'cast_edge') {
+      tokens.push({
+        kind: 'text',
+        text: amount ? `burns Edge (${amount}) ${side}` : `burns Edge ${side}`,
+      })
+    } else if (choice.kind === 'cast_granted_votes') {
+      tokens.push({
+        kind: 'text',
+        text: amount ? `casts granted ${amount} ${side}` : `casts granted votes ${side}`,
+      })
+    } else if (choice.kind === 'cast_card_vote') {
+      const burnsPool = choice.effects?.some(
+        (e) => e.kind === 'pool' && (e.n ?? 0) < 0,
+      )
+      tokens.push({
+        kind: 'text',
+        text: burnsPool
+          ? `burns 1 pool for ${amount ?? 'votes'} ${side}`
+          : amount
+            ? `casts card vote (${amount}) ${side}`
+            : `casts card vote ${side}`,
+      })
+    } else {
+      if (choice.card?.id != null) {
+        tokens.push(
+          { kind: 'text', text: 'burns ' },
+          cardTok(choice.card.id),
+          { kind: 'text', text: ` for ${amount ?? '1 vote'} ${side}` },
+        )
+      } else {
+        tokens.push({
+          kind: 'text',
+          text: `burns a card for ${amount ?? '1 vote'} ${side}`,
+        })
+      }
     }
     out.push({ id: nextLogId++, kind: 'referendum', tokens })
     return

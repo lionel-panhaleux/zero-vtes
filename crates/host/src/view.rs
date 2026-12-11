@@ -349,13 +349,8 @@ impl Build<'_> {
             transfers: e.transfers_left(),
             turns_reversed: st.turn_reversed.0 > 0,
             referendum: e.referendum().map(|r| {
-                let tally = |favor: bool| {
-                    r.records
-                        .iter()
-                        .filter(|v| v.favor == favor && !v.canceled)
-                        .map(|v| r.n_of(&e.state, v))
-                        .sum()
-                };
+                let ((votes_for, votes_against), (ballots_for, ballots_against)) =
+                    r.tally_with_ballots(&e.state);
                 let mut seats: Vec<u8> = r.terms.chosen.iter().map(|s| s.0).collect();
                 for s in &r.terms.seats {
                     if !seats.contains(&s.0) {
@@ -408,8 +403,10 @@ impl Build<'_> {
                             (None, None) => None,
                         }),
                     },
-                    votes_for: tally(true),
-                    votes_against: tally(false),
+                    votes_for,
+                    votes_against,
+                    ballots_for,
+                    ballots_against,
                     terms: Terms {
                         seats,
                         cards: r
@@ -445,6 +442,7 @@ impl Build<'_> {
                                 copy,
                                 favor: v.favor,
                                 n: r.n_of(&e.state, v).min(u8::MAX as u32) as u8,
+                                ballots: v.ballots,
                                 canceled: v.canceled,
                             }
                         })

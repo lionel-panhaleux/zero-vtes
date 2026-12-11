@@ -18,7 +18,7 @@ is created by one request, each interactive seat claims its own private
 token once, and each plays over a WebSocket. Every game is recorded,
 anonymously, and kept two years to train and test the engine (§11).
 
-Version **3.9.0**. The types: the models of the [API
+Version **3.10.0**. The types: the models of the [API
 reference](https://engine.krcg.org/docs), also as
 [JSON Schema](https://engine.krcg.org/schema.json) (2020-12) and
 [TypeScript](https://engine.krcg.org/protocol.ts). A zero-dependency
@@ -441,16 +441,21 @@ the previous one, never the engine's state.
   before prevention.
 - `referendum`: `caller`, `step` (`terms`, `polling`, `shortfall`),
   `calling`, `card` (the political action card, or the card or vampire whose
-  ability called it; absent for a blood hunt), `votes_for`, `votes_against`,
-  `terms` (`seats`, `cards`, `clan`, `allocated`, `effects` — each
-  `allocated[]` entry carries `effects` stating what each allocated point
-  does, such as `pool: -1` burned vs `pool: +1` gained or `burn` on a card,
-  and `terms.effects` carries the referendum's effect on `seats`/`cards`),
-  every `vote` cast (`seat`, `source`, `copy`: none once gone with its
-  ousted Methuselah, its votes still counted, `favor`, `n`, `canceled`). A
-  vote counted per something (ready Anarchs, counters, Red List minions) is
-  counted again until the tally: its `n`, and the totals, are the count now,
-  not the count at the cast.
+  ability called it; absent for a blood hunt), `votes_for`, `votes_against`
+  (live standing totals matching the engine tally, including the 3-vote prisci
+  block, doubled votes, ignored/corrupted casts, and coalition withdrawals),
+  `ballots_for`, `ballots_against` (standing prisci sub-referendum ballots on
+  each side, omitted when 0; a strict majority adds the 3-vote prisci block to
+  that side's votes), `terms` (`seats`, `cards`, `clan`, `allocated`,
+  `effects` — each `allocated[]` entry carries `effects` stating what each
+  allocated point does, such as `pool: -1` burned vs `pool: +1` gained or
+  `burn` on a card, and `terms.effects` carries the referendum's effect on
+  `seats`/`cards`), every `vote` cast (`seat`, `source`, `copy`: none once gone
+  with its ousted Methuselah, its votes still counted, `favor`, `n`, `ballots`:
+  prisci sub-referendum ballots cast alongside `n`, omitted when 0,
+  `canceled`). A vote counted per something (ready Anarchs, counters, Red List
+  minions) is counted again until the tally: its `n`, and the totals, are the
+  count now, not the count at the cast.
 
 ## 7. Options
 
@@ -557,9 +562,11 @@ seat 2; burn 2 pool to keep card 9.)
     `target_host` (the target card's vampire), `each_ready_vampire` (each
     of the target Methuselah's)….
   - A vote's: `votes` (`n` cast, `favor`; `detail: prisci_ballot` the
-    ballots a priscus casts with them; `on: card` the political action
-    card's own vote); in Business Pressure's round, a `cast_card_vote`
-    burns 1 pool for its votes: `pool` (`cost`, -1) and `votes`.
+    ballots a priscus or untitled vampire with printed ballots casts with
+    them; `on: card` the political action card's own vote); `cast_edge`,
+    `cast_granted_votes`, and `burn_for_vote` also carry `votes` with their
+    live vote count; in Business Pressure's round, a `cast_card_vote` burns 1
+    pool for its votes: `pool` (`cost`, -1) and `votes`.
   - A referendum's terms: what the chosen Methuselah or minion gets
     (`on: chosen`: `pool` gained, burned or — `detail: allocated` —
     given, `steal`, `move` `to: removed` banished or the card put on it,
@@ -643,9 +650,11 @@ seat 2; burn 2 pool to keep card 9.)
   (dragging a card onto a minion: `play` options with that `card` and
   `actor` or `target`) and ask only what still differs.
 - `allocation` (`points`, `recipients` with `to`, `cap` and what a point
-  does, `min_nonzero`) and `votes` (castable each way) allow the whole
-  answer at once (`allocate`, `vote_all`); the step-by-step options
-  stay offered.
+  does, `min_nonzero`) and `votes` (`favor`, `against`, `ballots_favor`,
+  `ballots_against`: votes and prisci ballots castable each way — offered
+  whenever any vote or prisci ballot is castable, including a 0-vote priscus
+  or an untitled vampire with printed ballots) allow the whole answer at once
+  (`allocate`, `vote_all`); the step-by-step options stay offered.
 
 ## 8. Settings
 

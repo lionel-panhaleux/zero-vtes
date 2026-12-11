@@ -540,7 +540,7 @@ impl Session {
             None => {
                 // The seat's standing order casts its next vote.
                 if let Some(&(_, favor)) = self.standing.iter().find(|&&(s, _)| s == req.seat) {
-                    if let Some(&(i, _)) = self.casts(&req, favor).first() {
+                    if let Some(&(i, ..)) = self.casts(&req, favor).first() {
                         return Next::Take {
                             index: i,
                             taken: Taken::Order,
@@ -961,8 +961,15 @@ impl Session {
     }
 
     /// The pending decision's options casting votes `favor`'s way, with
-    /// the votes each casts: the seat's vampires' and its calling card's.
-    pub fn casts(&self, req: &DecisionRequest, favor: bool) -> Vec<(usize, u8)> {
+    /// `(index, votes, ballots)`: the seat's vampires', calling card's, and
+    /// card-granted votes.
+    pub fn casts(&self, req: &DecisionRequest, favor: bool) -> Vec<(usize, u8, u8)> {
+        if !matches!(
+            req.window,
+            WindowLabel::ReferendumPolling | WindowLabel::BloodHuntPolling
+        ) {
+            return Vec::new();
+        }
         let Some(ctx) = self.engine.referendum() else {
             return Vec::new();
         };
@@ -975,19 +982,39 @@ impl Session {
             .enumerate()
             .filter_map(|(i, c)| match *c {
                 Choice::CastVotes { minion, favor: f } if f == favor => {
-                    Some((i, ctx.votes_cast(&self.engine.state, minion, favor)))
+                    let v = ctx.votes_cast(&self.engine.state, minion, favor);
+                    let b = ctx.ballots_cast(&self.engine.state, minion, favor);
+                    (v > 0 || b > 0).then_some((i, v, b))
                 }
-                Choice::CastCardVote { favor: f } if f == favor => Some((i, 1)),
+                Choice::CastCardVote { favor: f } if f == favor => Some((i, 1, 0)),
+                Choice::CastGrantedVotes { favor: f } if f == favor => {
+                    let n = self.engine.granted_votes(ctx).map_or(0, |(_, n, _)| n);
+                    (n > 0).then_some((i, n, 0))
+                }
                 _ => None,
             })
             .collect()
     }
 
-    /// The votes castable now each way (`None`: none).
-    pub fn votes(&self, req: &DecisionRequest) -> Option<(u8, u8)> {
-        let total = |favor| self.casts(req, favor).iter().map(|&(_, n)| n).sum::<u8>();
-        let t = (total(true), total(false));
-        (t.0 > 0 || t.1 > 0).then_some(t)
+    /// The votes and prisci ballots castable now each way (`None`: none).
+    pub fn votes(&self, req: &DecisionRequest) -> Option<zvtes_api::option::VoteTotals> {
+        let sum = |favor| {
+            self.casts(req, favor)
+                .into_iter()
+                .fold((0u8, 0u8), |(v, b), (_, dv, db)| {
+                    (v.saturating_add(dv), b.saturating_add(db))
+                })
+        };
+        let (favor, ballots_favor) = sum(true);
+        let (against, ballots_against) = sum(false);
+        (favor > 0 || against > 0 || ballots_favor > 0 || ballots_against > 0).then_some(
+            zvtes_api::option::VoteTotals {
+                favor,
+                against,
+                ballots_favor,
+                ballots_against,
+            },
+        )
     }
 
     /// Queues a standing `vote_all` order for `seat` during this polling
@@ -995,7 +1022,7 @@ impl Session {
     pub fn vote_all(&mut self, seat: SeatId, decision: u64, favor: bool) -> Result<usize, Refused> {
         self.seat_asked(seat, decision)?;
         let req = self.pending.as_ref().expect("checked");
-        let Some(&(i, _)) = self.casts(req, favor).first() else {
+        let Some(&(i, ..)) = self.casts(req, favor).first() else {
             return Err(Refused::NoVotes);
         };
         self.ordered = Some((req.seat, favor));
@@ -4547,6 +4574,864 @@ mod tests {
                 saw_seat2,
                 "gained={gained:?} block_card={block_card:?} expect_prompt={expect_prompt}"
             );
+        }
+    }
+
+    /// `ReferendumView` exposes the live `r.tally(&e.state)` (including the
+    /// 3-vote Prisci block) and Prisci ballot counts; `VoteTotals` and
+    /// `vote_all` work even for a 0-vote Priscus.
+    #[test]
+    fn referendum_view_tracks_prisci_block_ballots_and_vote_totals() {
+        let (mut s, _) = session();
+        let mut e = Engine::bare(2);
+        let khin = e.add_minion(SeatId(0), find_card("Khin Aye"), 4, false);
+        e.add_minion(SeatId(0), find_card("Crystal Lynn"), 4, false);
+        let gratiano = e.add_minion(SeatId(1), find_card("Gratiano"), 4, false);
+        e.state.seats[0]
+            .hand
+            .put(find_library("Kine Resources Contested"), CopyId::NONE);
+        e.notes = Some(Vec::new());
+        s.engine = e;
+
+        let names = vec!["A".into(), "B".into()];
+        let mut viewer = crate::view::Viewer::new(Some(SeatId(0)));
+
+        // Call KRC and allocate all 4 points to seat 1 to reach polling.
+        for _ in 0..40 {
+            let Next::Ask { .. } = s.advance() else {
+                panic!("expected decision before polling");
+            };
+            let req = s.request().expect("decision").clone();
+            if req.window == WindowLabel::ReferendumPolling {
+                break;
+            }
+            let pick = req
+                .options
+                .iter()
+                .position(|o| {
+                    matches!(
+                        o,
+                        Choice::Play { actor: Some(a), .. } if *a == khin
+                    ) || *o
+                        == Choice::AllocateTo {
+                            seat: SeatId(1),
+                            n: 4,
+                        }
+                        || *o
+                            == Choice::AllocateTo {
+                                seat: SeatId(0),
+                                n: 0,
+                            }
+                })
+                .or_else(|| req.options.iter().position(|o| *o == Choice::Pass))
+                .unwrap_or(0);
+            let t = s.human();
+            s.take(pick, t);
+        }
+
+        // Seat 0: calling card (1 vote) + Khin Aye (0 votes, 1 ballot).
+        let req0 = s.request().expect("seat 0 polling").clone();
+        assert_eq!(req0.seat, SeatId(0));
+        assert_eq!(
+            s.votes(&req0),
+            Some(zvtes_api::option::VoteTotals {
+                favor: 1,
+                against: 1,
+                ballots_favor: 1,
+                ballots_against: 1,
+            })
+        );
+        let khin_for = req0
+            .options
+            .iter()
+            .position(|o| {
+                *o == Choice::CastVotes {
+                    minion: khin,
+                    favor: true,
+                }
+            })
+            .expect("Khin Aye cast FOR");
+        let khin_opt = crate::describe::effects(
+            &s.engine,
+            &req0,
+            &req0.options[khin_for],
+            &crate::describe::EngineNames,
+        );
+        assert!(khin_opt.iter().any(|ef| {
+            ef.kind == zvtes_api::option::EffectKind::Votes
+                && ef.detail.as_deref() == Some("prisci_ballot")
+                && ef.n == Some(1)
+        }));
+        let t = s.human();
+        s.take(khin_for, t);
+
+        // Seat 1: Gratiano alone (0 votes, 2 ballots). View shows +3 FOR.
+        let Next::Ask { .. } = s.advance() else {
+            panic!("seat 1 polling");
+        };
+        let req1 = s.request().expect("seat 1 polling").clone();
+        assert_eq!(req1.seat, SeatId(1));
+        let rv = viewer
+            .view(&s.engine, &s.dealt, &names)
+            .referendum
+            .expect("referendum view");
+        assert_eq!(
+            (
+                rv.votes_for,
+                rv.votes_against,
+                rv.ballots_for,
+                rv.ballots_against
+            ),
+            (3, 0, 1, 0)
+        );
+        assert_eq!(rv.votes.len(), 1);
+        assert_eq!(
+            (rv.votes[0].n, rv.votes[0].ballots, rv.votes[0].favor),
+            (0, 1, true)
+        );
+        assert_eq!(
+            s.votes(&req1),
+            Some(zvtes_api::option::VoteTotals {
+                favor: 0,
+                against: 0,
+                ballots_favor: 2,
+                ballots_against: 2,
+            })
+        );
+
+        // `vote_all` casts 0-vote Priscus ballots and flips block AGAINST.
+        let dec1 = s.decision();
+        let idx = s
+            .vote_all(SeatId(1), dec1, false)
+            .expect("vote_all with ballots only");
+        assert_eq!(
+            req1.options[idx],
+            Choice::CastVotes {
+                minion: gratiano,
+                favor: false,
+            }
+        );
+        s.take(idx, Taken::Order);
+        let rv2 = viewer
+            .view(&s.engine, &s.dealt, &names)
+            .referendum
+            .expect("referendum view after Gratiano");
+        assert_eq!(
+            (
+                rv2.votes_for,
+                rv2.votes_against,
+                rv2.ballots_for,
+                rv2.ballots_against
+            ),
+            (0, 3, 1, 2)
+        );
+        assert_eq!(
+            (rv2.votes[1].n, rv2.votes[1].ballots, rv2.votes[1].favor),
+            (0, 2, false)
+        );
+    }
+
+    /// Untitled printed ballots (Gratiano with contested Priscus title), Eat
+    /// the Rich ballot/Edge/burn modifiers, and Igoli's Loyalty
+    /// (`FavorAuction`).
+    #[test]
+    fn referendum_audit_untitled_ballots_eat_the_rich_and_igolis_loyalty() {
+        let names = vec!["A".into(), "B".into()];
+
+        // 1. Untitled vampire with printed ballot (LSJ 20040519).
+        {
+            let (mut s, _) = session();
+            let mut e = Engine::bare(2);
+            let caller = e.add_minion(SeatId(0), find_card("Crystal Lynn"), 4, false);
+            e.add_minion(SeatId(0), find_card("Doc Martina"), 4, false);
+            let gratiano = e.add_minion(SeatId(1), find_card("Gratiano"), 4, false);
+            e.state.minions[gratiano.index()].title_contested = true;
+            assert_eq!(e.state.title_of(gratiano), zvtes::crypt::Title::None);
+            assert_eq!(e.state.ballots(gratiano), 1);
+            e.state.seats[0]
+                .hand
+                .put(find_library("Kine Resources Contested"), CopyId::NONE);
+            e.notes = Some(Vec::new());
+            s.engine = e;
+
+            for _ in 0..40 {
+                let Next::Ask { .. } = s.advance() else {
+                    panic!("expected decision");
+                };
+                let req = s.request().expect("decision").clone();
+                if req.window == WindowLabel::ReferendumPolling && req.seat == SeatId(1) {
+                    break;
+                }
+                let pick = req
+                    .options
+                    .iter()
+                    .position(|o| {
+                        matches!(o, Choice::Play { actor: Some(a), .. } if *a == caller)
+                            || *o
+                                == Choice::AllocateTo {
+                                    seat: SeatId(1),
+                                    n: 4,
+                                }
+                            || *o
+                                == Choice::AllocateTo {
+                                    seat: SeatId(0),
+                                    n: 0,
+                                }
+                    })
+                    .or_else(|| req.options.iter().position(|o| *o == Choice::Pass))
+                    .unwrap_or(0);
+                let t = s.human();
+                s.take(pick, t);
+            }
+            let req1 = s.request().expect("seat 1 polling").clone();
+            assert_eq!(
+                s.votes(&req1),
+                Some(zvtes_api::option::VoteTotals {
+                    favor: 0,
+                    against: 0,
+                    ballots_favor: 1,
+                    ballots_against: 1,
+                })
+            );
+            let dec = s.decision();
+            let idx = s
+                .vote_all(SeatId(1), dec, false)
+                .expect("vote_all for untitled printed ballot");
+            s.take(idx, Taken::Order);
+            let mut viewer = crate::view::Viewer::new(Some(SeatId(1)));
+            let rv = viewer
+                .view(&s.engine, &s.dealt, &names)
+                .referendum
+                .expect("referendum");
+            assert_eq!(
+                (
+                    rv.votes_for,
+                    rv.votes_against,
+                    rv.ballots_for,
+                    rv.ballots_against
+                ),
+                (0, 3, 0, 1)
+            );
+            assert_eq!((rv.votes[0].n, rv.votes[0].ballots), (0, 1));
+        }
+
+        // 2. Eat the Rich: -1 ballot on Prisci, +1 Edge bonus, plus Fiorenza.
+        {
+            let (mut s, _) = session();
+            let mut e = Engine::bare(2);
+            let anarch = e.add_minion(SeatId(0), find_card("Anarch Convert"), 4, false);
+            e.add_minion(SeatId(0), find_card("Fiorenza Savona"), 4, false);
+            let genevieve = e.add_minion(SeatId(1), find_card("Genevieve"), 4, false);
+            let gratiano = e.add_minion(SeatId(1), find_card("Gratiano"), 4, false);
+            let khin = e.add_minion(SeatId(1), find_card("Khin Aye"), 4, false);
+            e.add_minion(SeatId(1), find_card("Fiorenza Savona"), 4, false);
+            e.state.seats[0].has_edge = true;
+            e.state.seats[0]
+                .hand
+                .put(find_library("Eat the Rich"), CopyId::NONE);
+            e.state.seats[1]
+                .hand
+                .put(find_library("Kine Resources Contested"), CopyId::NONE);
+            e.notes = Some(Vec::new());
+            s.engine = e;
+
+            let mut checked_edge = false;
+            let mut checked_seat1 = false;
+            for _ in 0..40 {
+                let Next::Ask { .. } = s.advance() else {
+                    panic!("expected decision");
+                };
+                let req = s.request().expect("decision").clone();
+                if req.window == WindowLabel::ReferendumPolling
+                    && req.seat == SeatId(0)
+                    && !checked_edge
+                {
+                    let edge_i = req
+                        .options
+                        .iter()
+                        .position(|o| *o == Choice::CastEdge { favor: true })
+                        .expect("CastEdge");
+                    let effs = crate::describe::effects(
+                        &s.engine,
+                        &req,
+                        &req.options[edge_i],
+                        &crate::describe::EngineNames,
+                    );
+                    // 1 base + 1 Eat the Rich + 1 Fiorenza Savona = 3.
+                    assert_eq!(
+                        effs.iter()
+                            .find(|ef| ef.kind == zvtes_api::option::EffectKind::Votes)
+                            .and_then(|ef| ef.n),
+                        Some(3)
+                    );
+                    checked_edge = true;
+                    let t = s.human();
+                    s.take(
+                        req.options.iter().position(|o| *o == Choice::Pass).unwrap(),
+                        t,
+                    );
+                    continue;
+                }
+                if req.window == WindowLabel::ReferendumPolling && req.seat == SeatId(1) {
+                    // Genevieve: 1v/0b; Gratiano: 0v/1b; Khin: 0v/0b.
+                    assert!(
+                        !req.options.iter().any(
+                            |o| matches!(o, Choice::CastVotes { minion, .. } if *minion == khin)
+                        ),
+                        "Eat the Rich does not offer CastVotes for a 0-vote, 1-ballot Priscus"
+                    );
+                    assert_eq!(
+                        s.votes(&req),
+                        Some(zvtes_api::option::VoteTotals {
+                            favor: 1,
+                            against: 1,
+                            ballots_favor: 1,
+                            ballots_against: 1,
+                        })
+                    );
+                    let gen_i = req
+                        .options
+                        .iter()
+                        .position(|o| {
+                            *o == Choice::CastVotes {
+                                minion: genevieve,
+                                favor: false,
+                            }
+                        })
+                        .expect("Genevieve cast");
+                    let gen_effs = crate::describe::effects(
+                        &s.engine,
+                        &req,
+                        &req.options[gen_i],
+                        &crate::describe::EngineNames,
+                    );
+                    assert!(
+                        !gen_effs
+                            .iter()
+                            .any(|ef| ef.detail.as_deref() == Some("prisci_ballot")),
+                        "Eat the Rich removes Genevieve's lone ballot"
+                    );
+                    let grat_i = req
+                        .options
+                        .iter()
+                        .position(|o| {
+                            *o == Choice::CastVotes {
+                                minion: gratiano,
+                                favor: false,
+                            }
+                        })
+                        .expect("Gratiano cast");
+                    let grat_effs = crate::describe::effects(
+                        &s.engine,
+                        &req,
+                        &req.options[grat_i],
+                        &crate::describe::EngineNames,
+                    );
+                    assert_eq!(
+                        grat_effs
+                            .iter()
+                            .find(|ef| ef.detail.as_deref() == Some("prisci_ballot"))
+                            .and_then(|ef| ef.n),
+                        Some(1)
+                    );
+                    let burn_i = req
+                        .options
+                        .iter()
+                        .position(|o| matches!(o, Choice::BurnForVote { favor: false, .. }))
+                        .expect("BurnForVote");
+                    let burn_effs = crate::describe::effects(
+                        &s.engine,
+                        &req,
+                        &req.options[burn_i],
+                        &crate::describe::EngineNames,
+                    );
+                    // 1 base + 1 Fiorenza Savona = 2.
+                    assert_eq!(
+                        burn_effs
+                            .iter()
+                            .find(|ef| ef.kind == zvtes_api::option::EffectKind::Votes)
+                            .and_then(|ef| ef.n),
+                        Some(2)
+                    );
+                    checked_seat1 = true;
+                    break;
+                }
+                let pick = req
+                    .options
+                    .iter()
+                    .position(|o| {
+                        matches!(o, Choice::Play { actor: Some(a), .. } if *a == anarch)
+                            || *o == Choice::ChooseSeat(SeatId(1))
+                    })
+                    .or_else(|| req.options.iter().position(|o| *o == Choice::Pass))
+                    .unwrap_or(0);
+                let t = s.human();
+                s.take(pick, t);
+            }
+            assert!(checked_edge && checked_seat1);
+        }
+
+        // 3. Igoli's Loyalty: Priscus accepts FavorAuction -> +3 block FOR.
+        {
+            let (mut s, _) = session();
+            let mut e = Engine::bare(2);
+            let ishtarri = e.add_minion(SeatId(0), find_card("Kenyatta"), 4, false);
+            e.add_minion(SeatId(0), find_card("Crystal Lynn"), 4, false);
+            e.add_minion(SeatId(1), find_card("Khin Aye"), 4, false);
+            e.state.seats[0]
+                .hand
+                .put(find_library("Kine Resources Contested"), CopyId::NONE);
+            e.state.seats[0]
+                .hand
+                .put(find_library("Igoli's Loyalty"), CopyId::NONE);
+            e.notes = Some(Vec::new());
+            s.engine = e;
+
+            let mut accepted = false;
+            for _ in 0..40 {
+                let Next::Ask { .. } = s.advance() else {
+                    panic!("expected decision");
+                };
+                let req = s.request().expect("decision").clone();
+                if req.window == WindowLabel::ResolutionChoice && req.seat == SeatId(1) {
+                    let accept_i = req
+                        .options
+                        .iter()
+                        .position(|o| matches!(o, Choice::SetX(1)))
+                        .expect("accept offer");
+                    let effs = crate::describe::effects(
+                        &s.engine,
+                        &req,
+                        &req.options[accept_i],
+                        &crate::describe::EngineNames,
+                    );
+                    assert!(effs.iter().any(|ef| {
+                        ef.kind == zvtes_api::option::EffectKind::Pool && ef.n == Some(1)
+                    }));
+                    assert!(effs.iter().any(|ef| {
+                        ef.kind == zvtes_api::option::EffectKind::Votes && ef.favor == Some(true)
+                    }));
+                    let t = s.human();
+                    s.take(accept_i, t);
+                    accepted = true;
+                    break;
+                }
+                let pick = req
+                    .options
+                    .iter()
+                    .position(|o| {
+                        matches!(o, Choice::Play { actor: Some(a), .. } if *a == ishtarri)
+                            || *o
+                                == Choice::AllocateTo {
+                                    seat: SeatId(1),
+                                    n: 4,
+                                }
+                            || *o
+                                == Choice::AllocateTo {
+                                    seat: SeatId(0),
+                                    n: 0,
+                                }
+                    })
+                    .or_else(|| req.options.iter().position(|o| *o == Choice::Pass))
+                    .unwrap_or(0);
+                let t = s.human();
+                s.take(pick, t);
+            }
+            assert!(accepted);
+            let mut v0 = crate::view::Viewer::new(Some(SeatId(0)));
+            let rv = v0
+                .view(&s.engine, &s.dealt, &names)
+                .referendum
+                .expect("referendum after Igoli's Loyalty");
+            assert_eq!(
+                (
+                    rv.votes_for,
+                    rv.votes_against,
+                    rv.ballots_for,
+                    rv.ballots_against
+                ),
+                (3, 0, 1, 0)
+            );
+            assert_eq!(
+                (rv.votes[0].n, rv.votes[0].ballots, rv.votes[0].favor),
+                (0, 1, true)
+            );
+        }
+    }
+
+    /// `ReferendumView` reflects live tally modifiers (doubled votes,
+    /// corrupted/voided casts, coalition withdrawals); `CastGrantedVotes`
+    /// populates effects + `VoteTotals`, while Business Pressure and
+    /// `CoercedSide` omit `VoteTotals`.
+    #[test]
+    fn referendum_view_live_tally_modifiers_granted_votes_and_pressure() {
+        let names = vec!["A".into(), "B".into()];
+
+        // 1. Live tally: Orlando doubling, Velvet Tongue corruption, coalition.
+        {
+            let (mut s, _) = session();
+            let mut e = Engine::bare(2);
+            let orlando = e.add_minion(SeatId(0), find_card("Orlando Oriundus"), 8, false);
+            let b0 = e.add_minion(SeatId(0), find_card("Alessandro Garcia"), 4, false);
+            e.state.minions[b0.index()].gained_levels.push("ser");
+            let khin = e.add_minion(SeatId(1), find_card("Khin Aye"), 4, false);
+            let b1 = e.add_minion(SeatId(1), find_card("Fairuza"), 4, false);
+            e.state.minions[b1.index()]
+                .gained_levels
+                .extend_from_slice(&["ser", "ser"]);
+            e.state.seats[0]
+                .hand
+                .put(find_library("Kine Resources Contested"), CopyId::NONE);
+            e.state.seats[0]
+                .hand
+                .put(find_library("Velvet Tongue"), CopyId::NONE);
+            e.state.seats[0]
+                .hand
+                .put(find_library("Unexpected Coalition"), CopyId::NONE);
+            e.state.seats[1]
+                .hand
+                .put(find_library("Velvet Tongue"), CopyId::NONE);
+            e.notes = Some(Vec::new());
+            s.engine = e;
+
+            let vt = find_library("Velvet Tongue");
+            let uc = find_library("Unexpected Coalition");
+            let mut viewer = crate::view::Viewer::new(Some(SeatId(0)));
+
+            for _ in 0..40 {
+                let Next::Ask { .. } = s.advance() else {
+                    panic!("expected decision");
+                };
+                let req = s.request().expect("decision").clone();
+                if req.window == WindowLabel::ReferendumPolling {
+                    break;
+                }
+                let pick = req
+                    .options
+                    .iter()
+                    .position(|o| {
+                        matches!(o, Choice::Play { actor: Some(a), .. } if *a == b0)
+                            || *o
+                                == Choice::AllocateTo {
+                                    seat: SeatId(1),
+                                    n: 4,
+                                }
+                            || *o
+                                == Choice::AllocateTo {
+                                    seat: SeatId(0),
+                                    n: 0,
+                                }
+                    })
+                    .or_else(|| req.options.iter().position(|o| *o == Choice::Pass))
+                    .unwrap_or(0);
+                let t = s.human();
+                s.take(pick, t);
+            }
+
+            // Step A: Play Velvet Tongue [SER] (mode 1) before votes are cast.
+            let play_matching = |s: &mut Session, pred: &dyn Fn(&Choice, &Engine) -> bool| {
+                for _ in 0..20 {
+                    let Next::Ask { .. } = s.advance() else {
+                        panic!("expected decision");
+                    };
+                    let req = s.request().expect("decision").clone();
+                    if let Some(i) = req.options.iter().position(|o| pred(o, &s.engine)) {
+                        let t = s.human();
+                        s.take(i, t);
+                        return;
+                    }
+                    let pass = req.options.iter().position(|o| *o == Choice::Pass).unwrap();
+                    let t = s.human();
+                    s.take(pass, t);
+                }
+                panic!("choice not offered");
+            };
+
+            play_matching(&mut s, &|o, e| {
+                matches!(o, Choice::Play { card, mode: 1, actor: Some(a), .. }
+                    if *a == b1 && e.state.seats[1].hand[*card as usize] == vt)
+            });
+            // Step B: Play Unexpected Coalition with Brujah antitribu b0, then
+            // cast Orlando (1*2 = 2) and b0 (1*2 = 2) FOR.
+            play_matching(&mut s, &|o, e| {
+                matches!(o, Choice::Play { card, actor: Some(a), .. }
+                    if *a == b0 && e.state.seats[0].hand[*card as usize] == uc)
+            });
+            play_matching(&mut s, &|o, _| {
+                *o == Choice::CastVotes {
+                    minion: orlando,
+                    favor: true,
+                }
+            });
+            play_matching(&mut s, &|o, _| {
+                *o == Choice::CastVotes {
+                    minion: b0,
+                    favor: true,
+                }
+            });
+
+            // Orlando's doubling: 2 (Orlando) + 2 (b0) = 4 FOR live.
+            let rv_dbl = viewer.view(&s.engine, &s.dealt, &names).referendum.unwrap();
+            assert_eq!(
+                (rv_dbl.votes_for, rv_dbl.votes_against),
+                s.engine.referendum().unwrap().tally(&s.engine.state)
+            );
+            assert_eq!((rv_dbl.votes_for, rv_dbl.votes_against), (4, 0));
+
+            // Step C: Seat 1 casts Khin Aye (1 ballot -> +3) and b1 (coalition
+            // Brujah antitribu) AGAINST -> coalition withdraws +1 from FOR &
+            // +1 from AGAINST.
+            play_matching(&mut s, &|o, _| {
+                *o == Choice::CastVotes {
+                    minion: khin,
+                    favor: false,
+                }
+            });
+            play_matching(&mut s, &|o, _| {
+                *o == Choice::CastVotes {
+                    minion: b1,
+                    favor: false,
+                }
+            });
+            let rv_coal = viewer.view(&s.engine, &s.dealt, &names).referendum.unwrap();
+            assert_eq!(
+                (rv_coal.votes_for, rv_coal.votes_against),
+                s.engine.referendum().unwrap().tally(&s.engine.state)
+            );
+            assert_eq!(
+                (
+                    rv_coal.votes_for,
+                    rv_coal.votes_against,
+                    rv_coal.ballots_against
+                ),
+                (3, 3, 1)
+            );
+
+            // Step D: Corrupt Khin Aye with Velvet Tongue [ser] -> voids ballot
+            // and drops the +3 Prisci block live in ReferendumView.
+            play_matching(&mut s, &|o, e| {
+                matches!(o, Choice::Play { card, mode: 0, target, .. }
+                    if *target == zvtes::cards::Target::Minion(khin)
+                        && e.state.seats[0].hand[*card as usize] == vt)
+            });
+            s.advance();
+            let rv_corr = viewer.view(&s.engine, &s.dealt, &names).referendum.unwrap();
+            assert_eq!(
+                (rv_corr.votes_for, rv_corr.votes_against),
+                s.engine.referendum().unwrap().tally(&s.engine.state)
+            );
+            assert_eq!(
+                (
+                    rv_corr.votes_for,
+                    rv_corr.votes_against,
+                    rv_corr.ballots_against
+                ),
+                (3, 0, 0)
+            );
+        }
+
+        // 2. Trumped-Up Charges (`CastGrantedVotes`) effects + VoteTotals.
+        {
+            let (mut s, _) = session();
+            let mut e = Engine::bare(2);
+            let caller = e.add_minion(SeatId(0), find_card("Arika"), 11, false);
+            e.add_minion(SeatId(0), find_card("Crystal Lynn"), 4, false);
+            let target = e.add_minion(SeatId(1), find_card("Madison"), 4, false);
+            let rl = e.add_minion(SeatId(1), find_card("Fairuza"), 4, false);
+            e.state.minions[rl.index()].made_red_list = true;
+            e.state.seats[0]
+                .hand
+                .put(find_library("Trumped-Up Charges"), CopyId::NONE);
+            e.notes = Some(Vec::new());
+            s.engine = e;
+
+            for _ in 0..40 {
+                let Next::Ask { .. } = s.advance() else {
+                    panic!("expected decision");
+                };
+                let req = s.request().expect("decision").clone();
+                if req.window == WindowLabel::ReferendumPolling && req.seat == SeatId(1) {
+                    break;
+                }
+                let pick = req
+                    .options
+                    .iter()
+                    .position(|o| {
+                        matches!(o, Choice::Play { actor: Some(a), .. } if *a == caller)
+                            || *o == Choice::ChooseMinion(target)
+                    })
+                    .or_else(|| req.options.iter().position(|o| *o == Choice::Pass))
+                    .unwrap_or(0);
+                let t = s.human();
+                s.take(pick, t);
+            }
+            let req1 = s.request().expect("seat 1 polling").clone();
+            let grant_i = req1
+                .options
+                .iter()
+                .position(|o| *o == Choice::CastGrantedVotes { favor: false })
+                .expect("CastGrantedVotes");
+            let effs = crate::describe::effects(
+                &s.engine,
+                &req1,
+                &req1.options[grant_i],
+                &crate::describe::EngineNames,
+            );
+            assert_eq!(
+                effs.iter()
+                    .find(|ef| ef.kind == zvtes_api::option::EffectKind::Votes)
+                    .and_then(|ef| ef.n),
+                Some(2)
+            );
+            assert_eq!(
+                s.votes(&req1),
+                Some(zvtes_api::option::VoteTotals {
+                    favor: 2,
+                    against: 2,
+                    ballots_favor: 0,
+                    ballots_against: 0,
+                })
+            );
+            let dec = s.decision();
+            let idx = s
+                .vote_all(SeatId(1), dec, false)
+                .expect("vote_all casts granted votes");
+            assert_eq!(idx, grant_i);
+        }
+
+        // 3. Business Pressure omits VoteTotals and emits pool->votes.
+        {
+            let (mut s, _) = session();
+            let mut e = Engine::bare(2);
+            let caller = e.add_minion(SeatId(0), find_card("Arika"), 11, false);
+            e.add_minion(SeatId(0), find_card("Crystal Lynn"), 4, false);
+            e.add_minion(SeatId(1), find_card("Doc Martina"), 4, false);
+            e.state.seats[0]
+                .hand
+                .put(find_library("Kine Resources Contested"), CopyId::NONE);
+            e.state.seats[0]
+                .hand
+                .put(find_library("Business Pressure"), CopyId::NONE);
+            e.notes = Some(Vec::new());
+            s.engine = e;
+
+            let mut saw_pressure = false;
+            for _ in 0..40 {
+                let Next::Ask { .. } = s.advance() else {
+                    panic!("expected decision");
+                };
+                let req = s.request().expect("decision").clone();
+                if s.engine.referendum().is_some_and(|r| r.pressure.is_some()) {
+                    assert_eq!(s.votes(&req), None, "no VoteAll in Business Pressure");
+                    let cast_i = req
+                        .options
+                        .iter()
+                        .position(|o| *o == Choice::CastCardVote { favor: true })
+                        .expect("pressure cast");
+                    let effs = crate::describe::effects(
+                        &s.engine,
+                        &req,
+                        &req.options[cast_i],
+                        &crate::describe::EngineNames,
+                    );
+                    assert!(effs.iter().any(|ef| {
+                        ef.kind == zvtes_api::option::EffectKind::Pool
+                            && ef.cost
+                            && ef.n == Some(-1)
+                    }));
+                    assert!(effs.iter().any(|ef| {
+                        ef.kind == zvtes_api::option::EffectKind::Votes && ef.n == Some(2)
+                    }));
+                    saw_pressure = true;
+                    break;
+                }
+                let pick = req
+                    .options
+                    .iter()
+                    .position(|o| {
+                        matches!(o, Choice::Play { actor: Some(a), .. } if *a == caller)
+                            || *o
+                                == Choice::AllocateTo {
+                                    seat: SeatId(1),
+                                    n: 4,
+                                }
+                            || *o
+                                == Choice::AllocateTo {
+                                    seat: SeatId(0),
+                                    n: 0,
+                                }
+                    })
+                    .or_else(|| req.options.iter().position(|o| *o == Choice::Pass))
+                    .unwrap_or(0);
+                let t = s.human();
+                s.take(pick, t);
+            }
+            assert!(saw_pressure);
+        }
+
+        // 4. Kindred Coercion [DOM] (`CoercedSide` in ResolutionChoice) omits
+        // VoteTotals even though its options are `CastVotes`.
+        {
+            let (mut s, _) = session();
+            let mut e = Engine::bare(2);
+            let khin = e.add_minion(SeatId(0), find_card("Khin Aye"), 5, false);
+            e.add_minion(SeatId(0), find_card("Crystal Lynn"), 4, false);
+            let arika = e.add_minion(SeatId(1), find_card("Arika"), 11, false);
+            e.state.seats[0]
+                .hand
+                .put(find_library("Kine Resources Contested"), CopyId::NONE);
+            e.state.seats[1]
+                .hand
+                .put(find_library("Kindred Coercion"), CopyId::NONE);
+            e.notes = Some(Vec::new());
+            s.engine = e;
+
+            let kc = find_library("Kindred Coercion");
+            let mut saw_coerced = false;
+            for _ in 0..40 {
+                let Next::Ask { .. } = s.advance() else {
+                    panic!("expected decision");
+                };
+                let req = s.request().expect("decision").clone();
+                if req.window == WindowLabel::ResolutionChoice {
+                    assert!(req.options.contains(&Choice::CastVotes {
+                        minion: khin,
+                        favor: true,
+                    }));
+                    assert_eq!(s.votes(&req), None, "no VoteAll on CoercedSide");
+                    saw_coerced = true;
+                    break;
+                }
+                let pick = req
+                    .options
+                    .iter()
+                    .position(|o| {
+                        matches!(
+                            o,
+                            Choice::Play { card, mode: 1, actor: Some(a), .. }
+                                if *a == arika
+                                    && s.engine.state.seats[1].hand[*card as usize] == kc
+                        ) || matches!(
+                            o,
+                            Choice::Play { actor: Some(a), .. } if *a == khin
+                        ) || *o == Choice::ChooseMinion(khin)
+                            || *o
+                                == Choice::AllocateTo {
+                                    seat: SeatId(1),
+                                    n: 4,
+                                }
+                            || *o
+                                == Choice::AllocateTo {
+                                    seat: SeatId(0),
+                                    n: 0,
+                                }
+                    })
+                    .or_else(|| req.options.iter().position(|o| *o == Choice::Pass))
+                    .unwrap_or(0);
+                let t = s.human();
+                s.take(pick, t);
+            }
+            assert!(saw_coerced);
         }
     }
 }

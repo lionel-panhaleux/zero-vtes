@@ -961,16 +961,15 @@ fn effects_of(
         },
         // The votes a minion casts, with its prisci ballots (spec §3.7.6.1).
         Choice::CastVotes { minion, favor } => {
-            let mut out: Vec<Effect> = e
-                .referendum()
-                .map(|r| Effect {
-                    n: Some(r.votes_cast(st, minion, favor) as i32),
-                    favor: Some(favor),
-                    ..Effect::new(EffectKind::Votes)
-                })
-                .into_iter()
-                .collect();
-            if let b @ 1.. = st.ballots(minion) {
+            let Some(r) = e.referendum() else {
+                return Vec::new();
+            };
+            let mut out = vec![Effect {
+                n: Some(r.votes_cast(st, minion, favor) as i32),
+                favor: Some(favor),
+                ..Effect::new(EffectKind::Votes)
+            }];
+            if let b @ 1.. = r.ballots_cast(st, minion, favor) {
                 out.push(Effect {
                     n: Some(b as i32),
                     favor: Some(favor),
@@ -980,6 +979,30 @@ fn effects_of(
             }
             out
         }
+        Choice::CastEdge { favor } => e
+            .referendum()
+            .map(|r| Effect {
+                n: Some(r.edge_votes(st, req.seat) as i32),
+                favor: Some(favor),
+                ..Effect::new(EffectKind::Votes)
+            })
+            .into_iter()
+            .collect(),
+        Choice::CastGrantedVotes { favor } => e
+            .referendum()
+            .and_then(|r| e.granted_votes(r))
+            .map(|(_, n, _)| Effect {
+                n: Some(n as i32),
+                favor: Some(favor),
+                ..Effect::new(EffectKind::Votes)
+            })
+            .into_iter()
+            .collect(),
+        Choice::BurnForVote { favor, .. } => vec![Effect {
+            n: Some(zvtes::referendum::ReferendumCtx::burn_card_votes(st, req.seat) as i32),
+            favor: Some(favor),
+            ..Effect::new(EffectKind::Votes)
+        }],
         // Political card vote, or pooled vote-rate round.
         Choice::CastCardVote { favor } => match e.referendum().and_then(|r| r.pressure.as_ref()) {
             Some(p) => vec![
@@ -1715,6 +1738,13 @@ fn asked(x: &Ctx<impl Names>, i: Interrupt, choice: &Choice) -> Vec<Effect> {
                 },
             ]
         }
+        (Interrupt::FavorAuction { offer, .. }, Choice::SetX(_)) => vec![
+            n(offer as i32, Effect::new(EffectKind::Pool)),
+            Effect {
+                favor: Some(true),
+                ..Effect::new(EffectKind::Votes)
+            },
+        ],
         (Interrupt::DistributeFrom { .. }, Choice::Slot(_)) => {
             vec![n(1, chosen(EffectKind::Blood))]
         }

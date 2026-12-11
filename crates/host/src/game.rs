@@ -12,9 +12,7 @@ use zvtes::referendum::Recipient as R;
 use zvtes_api::event::{Event, EventKind};
 use zvtes_api::ids::{OptionKind, Phase, Purpose, SeatKind, Window};
 use zvtes_api::message::{AllocationError, EndReason, Error, Joined, Over, SeatInfo, SpecError};
-use zvtes_api::option::{
-    Allocation, ChoiceKey, OptionView, Recipient as AllocRecipient, VoteTotals,
-};
+use zvtes_api::option::{Allocation, ChoiceKey, OptionView, Recipient as AllocRecipient};
 use zvtes_api::record::{BotRecord, By, Entry, GameRecord, GameResult};
 use zvtes_api::view::Target;
 use zvtes_api::{Command, Decision, GameSpec, In, Message, Out, Player, Seat, Settings, TableView};
@@ -817,13 +815,15 @@ impl Game {
                     if by == By::Order
                         && matches!(
                             d.choice.kind,
-                            OptionKind::CastVotes | OptionKind::CastCardVote
+                            OptionKind::CastVotes
+                                | OptionKind::CastCardVote
+                                | OptionKind::CastGrantedVotes
                         )
                     {
                         let Some(favor) = favor else {
                             return Err(format!("decision {decision}: a vote with no side"));
                         };
-                        if g.session.casts(&req, favor).first().map(|&(c, _)| c) != Some(i) {
+                        if g.session.casts(&req, favor).first().map(|&(c, ..)| c) != Some(i) {
                             return Err(format!(
                                 "decision {decision}: a vote order cast otherwise"
                             ));
@@ -1747,10 +1747,7 @@ impl Game {
                 .collect(),
             undo,
             allocation: self.allocation(seat, req),
-            votes: self
-                .session
-                .votes(req)
-                .map(|(favor, against)| VoteTotals { favor, against }),
+            votes: self.session.votes(req),
             prompt: None,
             view,
         }

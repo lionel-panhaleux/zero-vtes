@@ -247,6 +247,10 @@ fn is_zero(n: &u8) -> bool {
     *n == 0
 }
 
+fn is_zero_u32(n: &u32) -> bool {
+    *n == 0
+}
+
 /// What an action or an option is aimed at: a Methuselah, or a card on
 /// the table (a minion, an uncontrolled vampire, a card in play).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -367,8 +371,20 @@ pub struct ReferendumView {
     /// The political card (or what calls it).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub card: Option<KrcgId>,
+    /// Standing votes in favor (including the 3-vote prisci block, live
+    /// multipliers, and coalition withdrawals).
     pub votes_for: u32,
+    /// Standing votes against (including the 3-vote prisci block, live
+    /// multipliers, and coalition withdrawals).
     pub votes_against: u32,
+    /// Standing prisci sub-referendum ballots in favor (strict majority adds
+    /// the 3-vote prisci block to `votes_for`).
+    #[serde(default, skip_serializing_if = "is_zero_u32")]
+    pub ballots_for: u32,
+    /// Standing prisci sub-referendum ballots against (strict majority adds
+    /// the 3-vote prisci block to `votes_against`).
+    #[serde(default, skip_serializing_if = "is_zero_u32")]
+    pub ballots_against: u32,
     pub terms: Terms,
     /// Every vote cast so far, in order.
     pub votes: Vec<Vote>,
@@ -418,6 +434,9 @@ pub struct Vote {
     pub copy: Option<CopyId>,
     pub favor: bool,
     pub n: u8,
+    /// Prisci sub-referendum ballots cast alongside `n`.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub ballots: u8,
     /// An abstention: not tallied.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub canceled: bool,

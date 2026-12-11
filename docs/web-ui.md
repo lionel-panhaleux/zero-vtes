@@ -266,19 +266,30 @@ Predator on RIGHT**.
   `Before range` hint and Loupe hover — and untargeted combatant `use_ability`
   embedded strikes and damage prevention such as *War Ghoul* / *Vozhd of
   Gravesend* with card-name labels and Loupe hover).
-  Referendum panels and floating `VOTE` cards show the political card name
-  (`ReferendumView.card`, including ability-driven referendums while excluding
-  blood hunts), caller, and polarity-accurate `terms` derived directly from
-  `ReferendumView.terms.effects` and `Allocated.effects` (`Gain` vs `Lose` /
-  `Burn` / `Card`, with `YOU` highlighted crimson); allocation panels likewise
-  read `Allocation.recipients[].effects` so pool-burn allocations (`Camarilla's
-  Iron Fist`) render `-1 pool` / `Allocate N pool burned` while pool-transfer
-  allocations (`Parity Shift`) render `+1 pool` / `Allocate N pool gained`,
-  capping per-recipient `+` increments so allocating points never leaves fewer
-  than `min_nonzero` recipients possible and displaying the `min_nonzero`
-  requirement while Confirm is disabled. Vote choices label their source
-  (`Burn Edge: For/Against`, `Card vote: For/Against`, `1 Pool → For/Against`),
-  and `Pass` relabels as secondary `Abstain` while uncast votes remain. All
+  Referendum Stage panels and floating `VOTE` cards show the political card
+  name (`ReferendumView.card`, including ability-driven referendums while
+  excluding blood hunts), caller, and polarity-accurate `terms` derived
+  directly from `ReferendumView.terms.effects` and `Allocated.effects` (`Gain`
+  vs `Lose` / `Burn` / `Card`, with `YOU` highlighted crimson); the referendum
+  Stage panel also displays the live tally (`votes_for`/`votes_against`,
+  including the 3-vote Prisci block, doubled votes, ignored/corrupted casts,
+  and coalition withdrawals) and a `PRISCI` sub-referendum tally row (`+3 FOR`
+  / `+3 AGAINST` / `tied (+0)`) whenever Prisci ballots are cast. Allocation
+  panels likewise read `Allocation.recipients[].effects` so pool-burn
+  allocations (`Camarilla's Iron Fist`) render `-1 pool` / `Allocate N pool
+  burned` while pool-transfer allocations (`Parity Shift`) render `+1 pool` /
+  `Allocate N pool gained`, capping per-recipient `+` increments so allocating
+  points never leaves fewer than `min_nonzero` recipients possible and
+  displaying the `min_nonzero` requirement while Confirm is disabled. Vote
+  choices and game log entries surface live vote and Priscus ballot counts from
+  structured `OptionView.effects` (`For (1 Priscus ballot)`, `For (1 vote + 1
+  Priscus ballot)`, `Burn Edge: For (2 votes)`, `Card vote: For (1 vote)`,
+  `1 Pool → For (2 votes)`, `Granted: Against (4 votes)`, `Burn <Card>: For (2
+  votes)`), `Vote All` buttons show votes + Priscus ballots and remain enabled
+  for 0-vote Prisci or untitled vampires with printed ballots, `Pass` relabels
+  as secondary `Abstain` while uncast votes or Priscus ballots remain, and
+  `favor_auction` (*Igoli's Loyalty*) and `coerced_side` (*Kindred Coercion*)
+  prompts label accept/decline/abstain choices directly. All
   option pills, stage prompts, and resolving-card choices render directly from
   structured `OptionView` (`kind`, `effects`, `apart`, `mode`, `amount`,
   `favor`, `value`) and `Decision` (`window`, `purpose`, `about`, `due`,

@@ -190,8 +190,24 @@ fn base(
         K::ChooseClan => format!("Choose {}", n.value(k.value.as_deref()?)),
         K::BurnPool => "Burn 1 pool".into(),
         K::BurnBloodFrom => format!("Burn 1 blood from {}", minion(k.minion)),
-        K::BurnForVote => format!("Burn {} for 1 vote {}", card(), votes(k.favor)),
-        K::CastEdge => format!("Burn the Edge: 1 vote {}", votes(k.favor)),
+        K::BurnForVote => match o
+            .effects
+            .iter()
+            .find(|e| e.kind == EffectKind::Votes)
+            .and_then(|e| e.n)
+        {
+            Some(1) | None => format!("Burn {} for 1 vote {}", card(), votes(k.favor)),
+            Some(n) => format!("Burn {} for {n} votes {}", card(), votes(k.favor)),
+        },
+        K::CastEdge => match o
+            .effects
+            .iter()
+            .find(|e| e.kind == EffectKind::Votes)
+            .and_then(|e| e.n)
+        {
+            Some(1) | None => format!("Burn the Edge: 1 vote {}", votes(k.favor)),
+            Some(n) => format!("Burn the Edge: {n} votes {}", votes(k.favor)),
+        },
         K::HandStrike => "Strike: hand strike".into(),
         K::RoundStrike => match &k.card {
             Some(c) => format!("Strike at {}", n.own(c.copy?)),
@@ -268,25 +284,49 @@ fn base(
         }
         K::AllocateTo => allocate(o, n)?,
         K::CastVotes => {
-            let mut s = format!("{}'s votes {}", minion(k.minion), votes(k.favor));
             let cast = |prisci: bool| {
                 o.effects.iter().find(|e| {
                     e.kind == EffectKind::Votes
                         && (e.detail.as_deref() == Some("prisci_ballot")) == prisci
                 })
             };
-            if let Some(v) = cast(false) {
-                s += &format!(" ({})", v.n?);
-            }
+            let v = cast(false).and_then(|e| e.n);
+            let b = cast(true).and_then(|e| e.n).filter(|&b| b > 0);
             // A priscus casts its prisci ballot too (spec §3.7.6.1).
-            match cast(true).and_then(|b| b.n) {
-                None => {}
-                Some(1) => s += " and a prisci ballot",
-                Some(b) => s += &format!(" and {b} prisci ballots"),
+            match (v, b) {
+                (Some(0) | None, Some(1)) => {
+                    format!("{}'s prisci ballot {}", minion(k.minion), votes(k.favor))
+                }
+                (Some(0) | None, Some(b)) => {
+                    format!(
+                        "{}'s {b} prisci ballots {}",
+                        minion(k.minion),
+                        votes(k.favor)
+                    )
+                }
+                _ => {
+                    let mut s = format!("{}'s votes {}", minion(k.minion), votes(k.favor));
+                    if let Some(n) = v {
+                        s += &format!(" ({n})");
+                    }
+                    match b {
+                        None => {}
+                        Some(1) => s += " and a prisci ballot",
+                        Some(b) => s += &format!(" and {b} prisci ballots"),
+                    }
+                    s
+                }
             }
-            s
         }
-        K::CastGrantedVotes => format!("The votes the card gives you {}", votes(k.favor)),
+        K::CastGrantedVotes => match o
+            .effects
+            .iter()
+            .find(|e| e.kind == EffectKind::Votes)
+            .and_then(|e| e.n)
+        {
+            Some(n) => format!("The votes the card gives you {} ({n})", votes(k.favor)),
+            None => format!("The votes the card gives you {}", votes(k.favor)),
+        },
         K::CastCardVote => {
             let v = o.effects.iter().find(|e| e.kind == EffectKind::Votes)?;
             match v.on {
@@ -578,6 +618,10 @@ fn asked(
             _ => "Scissors".into(),
         },
         (P::EquipFromHandOnEntry, K::EmployFromHand) => verb("Employ ", "Equip with ")?,
+        (P::FavorAuction, K::SetX) => format!(
+            "Accept {} pool (cast all your vampires' votes and ballots in favor)",
+            k.amount?
+        ),
         (P::BuyTitle, K::SetX) => {
             let pool = o.effects.iter().find(|e| e.cost)?.n?.unsigned_abs();
             let title = o.effects.iter().find_map(|e| e.detail.as_deref())?;
@@ -981,6 +1025,7 @@ fn pass(
         P::MayTorture => "No torture counter".into(),
         P::MayLockForBlood | P::MayLockForDisciplineSearch => "Leave it unlocked".into(),
         P::CoercedSide => "It abstains".into(),
+        P::FavorAuction => "Decline".into(),
         P::MayLockCardForBlock => "Lock the blocking vampire".into(),
         P::EntryRemoveForLife => "Remove no more cards".into(),
         P::MayBurnLookedMaster | P::MayLockToDiscardLooked => {
@@ -1587,5 +1632,132 @@ mod tests {
             }
         }
         assert!(generic.is_empty(), "declined as a bare pass: {generic:?}");
+    }
+
+    #[test]
+    fn vote_options_render_ballots_and_live_counts() {
+        use zvtes_api::ids::{OptionKind, Purpose, Window};
+        use zvtes_api::option::{Effect, EffectKind};
+        let mut n = Names::new(&NoCards);
+        n.minions.insert(1, "Khin Aye".into());
+        n.minions.insert(2, "Gratiano".into());
+        n.minions.insert(3, "Genevieve".into());
+        let opt = |kind: OptionKind,
+                   minion: Option<u32>,
+                   favor: Option<bool>,
+                   amount: Option<u8>,
+                   effects: Vec<Effect>| {
+            let mut o = bare_pass();
+            o.key.kind = kind;
+            o.key.minion = minion;
+            o.key.favor = favor;
+            o.key.amount = amount;
+            o.effects = effects;
+            o
+        };
+        let votes_eff = |n: i32, favor: bool| Effect {
+            n: Some(n),
+            favor: Some(favor),
+            ..Effect::new(EffectKind::Votes)
+        };
+        let ballot_eff = |n: i32, favor: bool| Effect {
+            n: Some(n),
+            favor: Some(favor),
+            detail: Some("prisci_ballot".into()),
+            ..Effect::new(EffectKind::Votes)
+        };
+
+        let khin = opt(
+            OptionKind::CastVotes,
+            Some(1),
+            Some(true),
+            None,
+            vec![votes_eff(0, true), ballot_eff(1, true)],
+        );
+        assert_eq!(
+            super::option(&khin, Window::ReferendumPolling, None, None, 0, &[], &n).as_deref(),
+            Some("Khin Aye's prisci ballot for")
+        );
+        let grat = opt(
+            OptionKind::CastVotes,
+            Some(2),
+            Some(false),
+            None,
+            vec![votes_eff(0, false), ballot_eff(2, false)],
+        );
+        assert_eq!(
+            super::option(&grat, Window::ReferendumPolling, None, None, 0, &[], &n).as_deref(),
+            Some("Gratiano's 2 prisci ballots against")
+        );
+        let gen = opt(
+            OptionKind::CastVotes,
+            Some(3),
+            Some(true),
+            None,
+            vec![votes_eff(1, true), ballot_eff(1, true)],
+        );
+        assert_eq!(
+            super::option(&gen, Window::ReferendumPolling, None, None, 0, &[], &n).as_deref(),
+            Some("Genevieve's votes for (1) and a prisci ballot")
+        );
+        let edge = opt(
+            OptionKind::CastEdge,
+            None,
+            Some(true),
+            None,
+            vec![votes_eff(3, true)],
+        );
+        assert_eq!(
+            super::option(&edge, Window::ReferendumPolling, None, None, 0, &[], &n).as_deref(),
+            Some("Burn the Edge: 3 votes for")
+        );
+        let granted = opt(
+            OptionKind::CastGrantedVotes,
+            None,
+            Some(false),
+            None,
+            vec![votes_eff(4, false)],
+        );
+        assert_eq!(
+            super::option(&granted, Window::ReferendumPolling, None, None, 0, &[], &n).as_deref(),
+            Some("The votes the card gives you against (4)")
+        );
+        let accept = opt(
+            OptionKind::SetX,
+            None,
+            None,
+            Some(2),
+            vec![Effect {
+                n: Some(2),
+                ..Effect::new(EffectKind::Pool)
+            }],
+        );
+        assert_eq!(
+            super::option(
+                &accept,
+                Window::ResolutionChoice,
+                Some(Purpose::FavorAuction),
+                None,
+                1,
+                &[],
+                &n
+            )
+            .as_deref(),
+            Some("Accept 2 pool (cast all your vampires' votes and ballots in favor)")
+        );
+        let decline = bare_pass();
+        assert_eq!(
+            super::option(
+                &decline,
+                Window::ResolutionChoice,
+                Some(Purpose::FavorAuction),
+                None,
+                1,
+                &[],
+                &n
+            )
+            .as_deref(),
+            Some("Decline")
+        );
     }
 }

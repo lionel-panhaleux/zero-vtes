@@ -366,11 +366,22 @@ pub struct Recipient {
     pub effects: Vec<Effect>,
 }
 
-/// The votes the seat can cast now each way, all at once with
-/// `Command::VoteAll` (its vampires' and its calling card's).
+/// The votes and prisci ballots the seat can cast now each way, all at once
+/// with `Command::VoteAll` (its vampires', its calling card's, and any card-
+/// granted votes).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct VoteTotals {
     pub favor: u8,
     pub against: u8,
+    /// Prisci sub-referendum ballots castable in favor.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub ballots_favor: u8,
+    /// Prisci sub-referendum ballots castable against.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub ballots_against: u8,
+}
+
+fn is_zero(n: &u8) -> bool {
+    *n == 0
 }

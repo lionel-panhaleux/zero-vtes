@@ -58,9 +58,11 @@ the protocol's. What the host (`crates/host/src/session.rs`) adds to them:
   (`ActionBlocksDeclined`), the bleed target redirects, or the action continues
   after a block, restoring that state on undo.
   A hidden option keeps its engine index; the record keeps the options shown.
-- **All votes one way** casts the seat's vampires' votes and its
-  political card's vote as each turn of the polling comes; the Edge, a
-  card burned for a vote, plays and abilities stay single options. A
+- **All votes one way** casts the seat's vampires' votes and prisci ballots,
+  its political card's vote, and any card-granted votes (`CastGrantedVotes`)
+  as each turn of the polling comes (including a 0-vote priscus or an untitled
+  vampire with printed ballots); the Edge, a card burned for a vote, Business
+  Pressure pool-for-votes, plays, and abilities stay single options. A
   vote bonus reaches only a vampire that has not cast yet: play cards
   before ordering the votes.
 - **Undo** against bots (owner, 2026-10-18: "cancel anything anytime"):
