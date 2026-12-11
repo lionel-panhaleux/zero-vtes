@@ -13,6 +13,7 @@ import {
   type OverMessage,
   type SlotRef,
   type TableView,
+  type ZoneRef,
   type ZvtesSession,
 } from '@krcg/zvtes-client'
 import { CLIENT_TAG, ENGINE_SERVER_URL } from '../config'
@@ -30,6 +31,7 @@ import {
   resolveReferendumCardId,
   resolveTabletopAction,
   selectModePill,
+  selectNonHandPlay,
   updateActionCards,
   updateCombatPressState,
   type ActionPlayedCard,
@@ -135,8 +137,10 @@ export class GameController {
     if (this.paceBeat?.relevant && this.paceBeat.featured?.cardId != null) {
       return { cardId: this.paceBeat.featured.cardId }
     }
-    if (this.interaction.stagedHandId != null) {
-      return { cardId: this.interaction.stagedHandId }
+    const stagedCard =
+      this.interaction.stagedHandId ?? this.interaction.stagedPlayCardId
+    if (stagedCard != null) {
+      return { cardId: stagedCard }
     }
     const actionCardId = resolveActionCardId(this.view)
     if (actionCardId != null) {
@@ -845,6 +849,19 @@ export class GameController {
     this.applyNarrow(
       selectModePill(this.decision, pill, this.stage, rendered),
       this.anchorRect,
+    )
+  }
+
+  onNonHandPlaySelect(cardId: number, zone: ZoneRef, modePill?: ModePill): void {
+    this.popover = null
+    this.influenceSlot = null
+    this.anchorRect = null
+    const rendered =
+      this.interaction.renderedCopies.size > 0
+        ? this.interaction.renderedCopies
+        : undefined
+    this.applyNarrow(
+      selectNonHandPlay(this.decision, cardId, zone, modePill, rendered),
     )
   }
 

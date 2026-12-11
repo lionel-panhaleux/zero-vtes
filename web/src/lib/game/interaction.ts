@@ -13,6 +13,7 @@ import type {
   Strike,
   TableView,
   Target,
+  ZoneRef,
 } from '@krcg/zvtes-client'
 import { formatClanId } from '../cards/assets'
 import { cardDisplayName } from '../cards/catalog'
@@ -89,6 +90,7 @@ export interface StagedFilter {
   actorCopy?: number
   minionCopy?: number
   slot?: SlotRef
+  zone?: ZoneRef
   modeKey?: string
   target?: Target
   anchorHandId?: number
@@ -133,9 +135,11 @@ export interface SearchCandidate {
   option: OptionView
   cardId: number | null
   copy: number | null
+  zone?: ZoneRef | null
   zoneLabel: string
   label: string
   count: number
+  modePills?: ModePill[]
 }
 
 export interface SearchDisplayItem {
@@ -143,9 +147,11 @@ export interface SearchDisplayItem {
   option: OptionView
   cardId: number | null
   copy: number | null
+  zone?: ZoneRef | null
   zoneLabel: string
   label: string
   badgeCount: number | null
+  modePills?: ModePill[]
 }
 
 export interface SearchDisplay {
@@ -178,9 +184,11 @@ export function buildSearchDisplay(
           option: c.option,
           cardId: c.cardId,
           copy: c.copy,
+          zone: c.zone ?? null,
           zoneLabel: c.zoneLabel,
           label: c.label,
           badgeCount: null,
+          modePills: c.modePills,
         })
       }
     } else {
@@ -189,9 +197,11 @@ export function buildSearchDisplay(
         option: c.option,
         cardId: c.cardId,
         copy: c.copy,
+        zone: c.zone ?? null,
         zoneLabel: c.zoneLabel,
         label: c.label,
         badgeCount: count > 1 ? count : null,
+        modePills: c.modePills,
       })
     }
   }
@@ -215,6 +225,7 @@ export interface InteractionHighlights {
   candidateSlots: Set<string>
   stagedHandId: number | null
   stagedHandIdx: number | null
+  stagedPlayCardId: number | null
   stagedCopy: number | null
   stagedSlot: string | null
   sourceCopy: number | null
@@ -314,6 +325,10 @@ function isHandCardOption(opt: OptionView): boolean {
   return opt.card?.id != null
 }
 
+export function isNonHandPlayOption(opt: OptionView): boolean {
+  return opt.kind === 'play' && opt.zone != null && opt.zone.zone !== 'hand'
+}
+
 function isBoardCardOption(opt: OptionView): number | null {
   if (opt.card?.from != null) return opt.card.from
   if (opt.card?.copy != null) return opt.card.copy
@@ -376,12 +391,31 @@ function optionMatchesStage(
   stage: StagedFilter,
   renderedCopies?: Set<number>,
 ): boolean {
+  if (stage.zone != null) {
+    if (
+      !opt.zone ||
+      opt.zone.seat !== stage.zone.seat ||
+      opt.zone.zone !== stage.zone.zone
+    ) {
+      return false
+    }
+  }
   if (stage.cardId != null) {
-    if (!isHandCardOption(opt) || opt.card?.id !== stage.cardId) return false
+    if (stage.zone != null) {
+      if (opt.card?.id !== stage.cardId) return false
+    } else if (!isHandCardOption(opt) || opt.card?.id !== stage.cardId) {
+      return false
+    }
   }
   if (stage.cardCopy != null) {
-    // Board-card clicks never play hand cards or other rendered owners.
-    if (stage.cardId == null && isHandCardOption(opt)) return false
+    // Board clicks never play hand cards, non-hand zone plays, or other owners.
+    if (
+      stage.cardId == null &&
+      stage.zone == null &&
+      (isHandCardOption(opt) || isNonHandPlayOption(opt))
+    ) {
+      return false
+    }
     const boardCopy = isBoardCardOption(opt)
     const actor = optionActorCopy(opt)
     const minion = opt.minion ?? null
@@ -415,11 +449,23 @@ function optionMatchesStage(
     }
   }
   if (stage.actorCopy != null) {
-    if (stage.cardId == null && isHandCardOption(opt)) return false
+    if (
+      stage.cardId == null &&
+      stage.zone == null &&
+      (isHandCardOption(opt) || isNonHandPlayOption(opt))
+    ) {
+      return false
+    }
     if (optionActorCopy(opt) !== stage.actorCopy) return false
   }
   if (stage.minionCopy != null) {
-    if (stage.cardId == null && isHandCardOption(opt)) return false
+    if (
+      stage.cardId == null &&
+      stage.zone == null &&
+      (isHandCardOption(opt) || isNonHandPlayOption(opt))
+    ) {
+      return false
+    }
     if (opt.minion !== stage.minionCopy) return false
   }
   if (stage.slot) {
@@ -1279,6 +1325,28 @@ export function formatCompactOption(
   if (opt.kind === 'pass') {
     return formatPassOption(opt, view, decision)
   }
+  if (opt.kind === 'play') {
+    const zoneTag =
+      opt.zone && opt.zone.zone !== 'hand'
+        ? `${seatLetter(opt.zone.seat)} ${opt.zone.zone === 'ash_heap' ? 'ash' : opt.zone.zone.replace(/_/g, ' ')}`
+        : null
+    const modeParts: string[] = []
+    if (opt.mode?.card_type) modeParts.push(opt.mode.card_type.replace(/_/g, ' '))
+    if (opt.mode?.apart && opt.mode.apart.length > 0) {
+      const apartSummary = formatEffectsSummary(opt.mode.apart, view)
+      if (apartSummary) modeParts.push(apartSummary)
+    }
+    const actorName =
+      opt.actor != null ? findCardByCopy(view, opt.actor)?.name ?? null : null
+    const pieces = [
+      cardName ?? 'Play card',
+      modeParts.length > 0 ? `(${modeParts.join(' · ')})` : null,
+      actorName ? `— ${actorName}` : null,
+      targetName ? `→ ${targetName}` : null,
+      zoneTag ? `[${zoneTag}]` : null,
+    ].filter(Boolean)
+    return { label: pieces.join(' '), tone: 'default' }
+  }
   if (opt.kind === 'take_action' && opt.action) {
     return { label: formatActionKind(opt.action), tone: 'default' }
   }
@@ -1419,29 +1487,73 @@ function formatSetXOption(
   decision: Decision | null,
 ): { label: string; tone: PillTone } {
   const a = opt.amount ?? 0
-  if (decision?.purpose === 'rock_paper_scissors') {
-    const rps = a === 1 ? 'Rock' : a === 2 ? 'Paper' : 'Scissors'
-    return { label: rps, tone: 'default' }
-  }
-  if (decision?.purpose === 'may_set_next_range') {
-    return { label: a === 0 ? 'Close range' : 'Long range', tone: 'to-blood' }
-  }
-  if (decision?.purpose === 'may_prevent_out_of_combat') {
-    return {
-      label: a === 0 ? 'Prevent 0' : `Prevent ${a} (${a} counter)`,
-      tone: a > 0 ? 'to-blood' : 'default',
+  switch (decision?.purpose) {
+    case 'rock_paper_scissors': {
+      const rps = a === 1 ? 'Rock' : a === 2 ? 'Paper' : 'Scissors'
+      return { label: rps, tone: 'default' }
     }
-  }
-  if (decision?.purpose === 'cut_library') {
-    return { label: `Cut ${a}`, tone: 'default' }
-  }
-  if (decision?.purpose === 'buy_title') {
-    const title = opt.effects?.find((e) => e.kind === 'role')?.detail
-    const label = title ? `${a} pool → ${formatValueId(title)}` : `${a} pool`
-    return { label, tone: 'to-pool' }
+    case 'may_set_next_range':
+      return { label: a === 0 ? 'Close range' : 'Long range', tone: 'to-blood' }
+    case 'may_prevent_out_of_combat':
+      return {
+        label: a === 0 ? 'Prevent 0' : `Prevent ${a} (${a} counter)`,
+        tone: a > 0 ? 'to-blood' : 'default',
+      }
+    case 'cut_library':
+      return { label: `Cut ${a}`, tone: 'default' }
+    case 'buy_title': {
+      const title = opt.effects?.find((e) => e.kind === 'role')?.detail
+      const label = title ? `${a} pool → ${formatValueId(title)}` : `${a} pool`
+      return { label, tone: 'to-pool' }
+    }
+    case 'move_between':
+      return a === 0
+        ? { label: '0 blood (equipment/retainers follow)', tone: 'default' }
+        : { label: `${a} blood`, tone: 'to-blood' }
+    case 'circle_blood':
+      return { label: `${a} blood`, tone: 'to-blood' }
+    case 'move_blood_up_to':
+    case 'blood_to_card_up_to':
+      return { label: `${a} blood`, tone: a > 0 ? 'to-blood' : 'default' }
+    case 'steal_up_to':
+      return { label: `Steal ${a} blood`, tone: 'to-blood' }
+    case 'steal_from_slot':
+      return a === 0
+        ? { label: '0 blood', tone: 'default' }
+        : { label: `Steal ${a} blood`, tone: 'to-blood' }
+    case 'burn_blood_up_to':
+      return { label: `Burn ${a} blood`, tone: 'to-pool' }
+    case 'pool_to_vampires':
+      return { label: `${a} Pool → Blood`, tone: 'to-blood' }
+    case 'draw_up_to':
+      return a === 0
+        ? { label: 'Draw 0', tone: 'default' }
+        : { label: `Draw ${a}`, tone: 'to-blood' }
+    case 'take_counters_up_to':
+      return a === 0
+        ? { label: 'Take 0', tone: 'default' }
+        : { label: `Take ${plural(a, 'counter', 'counters')}`, tone: 'to-blood' }
+    case 'bid':
+    case 'boon_auction':
+    case 'time_auction':
+      return { label: `Bid ${a} pool`, tone: 'to-pool' }
+    case 'favor_auction':
+      return { label: `Accept (${a} pool)`, tone: 'to-blood' }
+    case 'secret_number':
+    case 'guess_number':
+      return { label: `${a}`, tone: 'default' }
+    case 'named_x':
+      return { label: `X = ${a} (${a} blood)`, tone: 'default' }
+    case 'action_x':
+      return { label: `X = ${a} (${plural(a, 'counter', 'counters')})`, tone: 'default' }
+    default:
+      break
   }
   const first = opt.effects?.[0]
   if (!first) {
+    if (decision?.window === 'referendum_terms' && decision.about?.detail === 'next_oust_pool') {
+      return { label: `${a} pool`, tone: 'default' }
+    }
     if (decision?.window === 'rider_terms' && decision.about?.n != null) {
       const rest = Math.max(0, decision.about.n - a)
       if (decision.about.detail === 'pool_or_hand_cards') {
@@ -1590,6 +1702,23 @@ function formatPurposePassOption(
       return { label: 'Keep counter', tone: 'default' }
     case 'reduction_at_resolution':
       return { label: 'Let card fizzle', tone: 'to-pool' }
+    case 'move_between':
+    case 'circle_blood':
+      return { label: 'Move nothing more', tone: 'default' }
+    case 'pool_to_vampires':
+      return { label: 'Move no more pool', tone: 'default' }
+    case 'bid':
+    case 'boon_auction':
+    case 'time_auction':
+      return { label: 'Bid no more', tone: 'default' }
+    case 'favor_auction':
+      return { label: 'Decline', tone: 'default' }
+    case 'cut_library':
+      return { label: 'Do not cut', tone: 'default' }
+    case 'buy_title':
+      return { label: 'Buy no title', tone: 'default' }
+    case 'may_set_next_range':
+      return { label: 'Leave range', tone: 'default' }
     case 'library_to_hand':
       return a?.detail === 'may_search'
         ? { label: "Don't search", tone: 'default' }
@@ -2048,6 +2177,7 @@ export function computeInteraction(
       candidateSlots,
       stagedHandId: null,
       stagedHandIdx: null,
+      stagedPlayCardId: null,
       stagedCopy: null,
       stagedSlot: null,
       sourceCopy: null,
@@ -2066,22 +2196,57 @@ export function computeInteraction(
   const nameCardOption = decision.options.find((o) => o.kind === 'name_card') ?? null
   const nonPass = decision.options.filter((o) => o.kind !== 'pass')
 
+  const isNonHandPlayWindow =
+    nonPass.length > 0 && nonPass.every((o) => isNonHandPlayOption(o))
+
   const isSearchWindow =
     decision.window === 'library_search' ||
     (nonPass.length > 0 && nonPass.every((o) => SEARCH_OPTION_KINDS.has(o.kind)))
 
-  const searchCandidates: SearchCandidate[] = isSearchWindow
-    ? nonPass.map((opt) => ({
-        option: opt,
-        cardId: opt.card?.id ?? null,
-        copy: opt.card?.copy ?? null,
-        zoneLabel: opt.zone
-          ? `${seatLetter(opt.zone.seat)} ${opt.zone.zone.replace(/_/g, ' ')}`
-          : decision.window.replace(/_/g, ' '),
-        label: describeOption(opt, view),
-        count: Math.max(1, opt.count ?? 1),
-      }))
-    : []
+  const searchCandidates: SearchCandidate[] = isNonHandPlayWindow
+    ? (() => {
+        const grouped = new Map<string, OptionView[]>()
+        for (const opt of nonPass) {
+          const z = opt.zone!
+          const key = `${opt.card?.id ?? opt.index}:${z.seat}:${z.zone}`
+          const list = grouped.get(key) ?? []
+          list.push(opt)
+          grouped.set(key, list)
+        }
+        const out: SearchCandidate[] = []
+        for (const group of grouped.values()) {
+          const first = group[0]!
+          const z = first.zone!
+          const cardId = first.card?.id ?? null
+          out.push({
+            option: first,
+            cardId,
+            copy: first.card?.copy ?? null,
+            zone: z,
+            zoneLabel: `${seatLetter(z.seat)} ${z.zone.replace(/_/g, ' ')}`,
+            label: cardId != null ? cardDisplayName(cardId) : describeOption(first, view, decision),
+            count: 1,
+            modePills: buildModePills(group, view, {
+              ...(cardId != null ? { cardId } : {}),
+              zone: z,
+            }),
+          })
+        }
+        return out
+      })()
+    : isSearchWindow
+      ? nonPass.map((opt) => ({
+          option: opt,
+          cardId: opt.card?.id ?? null,
+          copy: opt.card?.copy ?? null,
+          zone: opt.zone ?? null,
+          zoneLabel: opt.zone
+            ? `${seatLetter(opt.zone.seat)} ${opt.zone.zone.replace(/_/g, ' ')}`
+            : decision.window.replace(/_/g, ' '),
+          label: describeOption(opt, view),
+          count: Math.max(1, opt.count ?? 1),
+        }))
+      : []
 
   const hasStage =
     stage.cardId != null ||
@@ -2089,6 +2254,7 @@ export function computeInteraction(
     stage.actorCopy != null ||
     stage.minionCopy != null ||
     stage.slot != null ||
+    stage.zone != null ||
     stage.modeKey != null ||
     stage.target != null
 
@@ -2097,6 +2263,12 @@ export function computeInteraction(
 
   for (const opt of nonPass) {
     const isMeaningful = !opt.low_impact
+    if (isNonHandPlayOption(opt)) {
+      if (!isNonHandPlayWindow) {
+        globalOptions.push(opt)
+      }
+      continue
+    }
     let boundToTable = false
     if (isHandCardOption(opt) && opt.card?.id != null) {
       usableHandIds.add(opt.card.id)
@@ -2195,6 +2367,7 @@ export function computeInteraction(
       candidateSlots,
       stagedHandId: null,
       stagedHandIdx: null,
+      stagedPlayCardId: null,
       stagedCopy: null,
       stagedSlot: null,
       sourceCopy: null,
@@ -2209,7 +2382,7 @@ export function computeInteraction(
     }
   }
 
-  if (isSearchWindow && !hasStage) {
+  if ((isSearchWindow || isNonHandPlayWindow) && !hasStage) {
     return {
       usableHandIds,
       lowImpactHandIds,
@@ -2227,6 +2400,7 @@ export function computeInteraction(
       candidateSlots,
       stagedHandId: null,
       stagedHandIdx: null,
+      stagedPlayCardId: null,
       stagedCopy: null,
       stagedSlot: null,
       sourceCopy: null,
@@ -2271,6 +2445,7 @@ export function computeInteraction(
       candidateSlots,
       stagedHandId: null,
       stagedHandIdx: null,
+      stagedPlayCardId: null,
       stagedCopy: null,
       stagedSlot: null,
       sourceCopy,
@@ -2411,8 +2586,9 @@ export function computeInteraction(
     candidateCopies,
     candidateSeats,
     candidateSlots,
-    stagedHandId: stage.anchorHandId ?? stage.cardId ?? null,
-    stagedHandIdx: stage.anchorHandIdx ?? null,
+    stagedHandId: stage.zone ? null : (stage.anchorHandId ?? stage.cardId ?? null),
+    stagedHandIdx: stage.zone ? null : (stage.anchorHandIdx ?? null),
+    stagedPlayCardId: stage.zone ? (stage.cardId ?? null) : null,
     stagedCopy: stage.anchorCopy ?? stage.cardCopy ?? stage.actorCopy ?? null,
     stagedSlot: stage.slot ? slotKey(stage.slot) : null,
     sourceCopy,
@@ -2649,6 +2825,28 @@ export function selectModePill(
   )
 }
 
+export function selectNonHandPlay(
+  decision: Decision | null,
+  cardId: number,
+  zone: ZoneRef,
+  modePill?: ModePill,
+  renderedCopies?: Set<number>,
+): NarrowResult {
+  if (!decision) return { kind: 'noop' }
+  if (modePill?.directOption && modePill.directOption.kind !== 'name_card') {
+    return { kind: 'submit', option: modePill.directOption }
+  }
+  return finalizeNarrow(
+    decision,
+    {
+      cardId,
+      zone,
+      ...(modePill ? { modeKey: modePill.key } : {}),
+    },
+    renderedCopies,
+  )
+}
+
 export function dropCardOnCopy(
   decision: Decision | null,
   cardId: number,
@@ -2722,7 +2920,7 @@ export function getResolvingCard(
       seat: limbo.seat,
     }
   }
-  const stagedId = inter.stagedHandId ?? null
+  const stagedId = inter.stagedHandId ?? inter.stagedPlayCardId ?? null
   if (stagedId != null) return { id: stagedId, tag: 'PLAYING' }
   return null
 }
@@ -2836,13 +3034,16 @@ export function getBoardCardChoices(
       decision.window === 'resolution_choice')
   const list =
     inter.step === 'choices'
-      ? inter.remaining
+      ? inter.remaining.filter((o) => !isNonHandPlayOption(o))
       : isResolvingMix
         ? decision.options.filter(
-            (o) => o.kind !== 'pass' && o.kind !== 'name_card',
+            (o) =>
+              o.kind !== 'pass' &&
+              o.kind !== 'name_card' &&
+              !isNonHandPlayOption(o),
           )
         : inter.globalOptions.length > 0 && inter.step === 'none'
-          ? inter.globalOptions
+          ? inter.globalOptions.filter((o) => !isNonHandPlayOption(o))
           : []
   const filtered =
     combatShown.size > 0
@@ -2876,8 +3077,10 @@ export function getStageChoices(
   inter: InteractionHighlights,
 ): OptionView[] {
   if (!decision || decision.allocation) return []
-  if (getBoardCardChoices(decision, view, inter).length > 0) return []
   if (inter.step === 'search' || inter.step === 'name_card') return []
+  const boardShown = new Set(
+    getBoardCardChoices(decision, view, inter).map((o) => o.index),
+  )
   const combatShown = new Set(
     getCombatDirectChoices(decision, view, inter).map((o) => o.index),
   )
@@ -2887,12 +3090,12 @@ export function getStageChoices(
       : inter.globalOptions.length > 0 && inter.step === 'none'
         ? inter.globalOptions
         : []
-  const filtered =
-    combatShown.size > 0
-      ? raw.filter((o) => !combatShown.has(o.index))
-      : raw
+  const filtered = raw.filter(
+    (o) => !boardShown.has(o.index) && !combatShown.has(o.index),
+  )
   if (
     filtered.length > 0 &&
+    boardShown.size === 0 &&
     hasSubstantivePass(inter.passOption, decision) &&
     !filtered.some((o) => o.index === inter.passOption!.index)
   ) {
@@ -3700,6 +3903,77 @@ function formatPurposePrompt(
       return `Move a clot counter to ${mName ?? 'minion'}?`
     case 'reduction_at_resolution':
       return `${mName ?? 'Minion'}: pay 1 blood less?`
+    case 'move_between':
+      if (d == null) {
+        return mName
+          ? `Choose vampire receiving blood, equipment, or retainers from ${mName}`
+          : 'Choose vampire receiving blood, equipment, or retainers'
+      }
+      if (d === 'blood') {
+        return mName && toName
+          ? `Move blood from ${mName} to ${toName} (equipment/retainers follow)`
+          : 'Move blood (equipment/retainers follow)'
+      }
+      return mName && toName
+        ? `Move equipment or retainers from ${mName} to ${toName}`
+        : 'Move equipment or retainers'
+    case 'circle_blood':
+      if (mName && toName) return `Move blood from ${mName} to ${toName}`
+      if (mName) return `Choose vampire receiving blood from ${mName}`
+      if (cardName) return `Choose vampire receiving ${cardName}`
+      return 'Move blood or equipment between vampires'
+    case 'move_blood_up_to':
+      return mName && toName
+        ? `Move blood from ${mName} to ${toName}`
+        : 'Choose blood to move'
+    case 'blood_to_card_up_to':
+      return a?.n != null
+        ? `Move up to ${a.n} blood from ${mName ?? 'minion'} onto ${cardName ?? 'card'}`
+        : `Move blood from ${mName ?? 'minion'} onto ${cardName ?? 'card'}`
+    case 'steal_up_to':
+      return toName && mName
+        ? `Steal blood: ${toName} from ${mName}`
+        : 'Choose blood to steal'
+    case 'burn_blood_up_to':
+      return mName ? `Choose blood ${mName} burns` : 'Choose blood to burn'
+    case 'steal_from_slot':
+      if (d === 'burn') {
+        return `Choose ${seatWho ?? 'an'} uncontrolled vampire to burn ${a?.n ?? 1} blood from`
+      }
+      if (d != null) {
+        return a?.n != null
+          ? `Choose blood ${mName ?? 'minion'} steals (up to ${a.n})`
+          : `Choose blood ${mName ?? 'minion'} steals`
+      }
+      return `Choose ${seatWho ?? 'an'} uncontrolled vampire to steal up to ${a?.n ?? 1} blood from`
+    case 'pool_to_vampires':
+      return toName
+        ? `Move pool to ${toName} as blood`
+        : 'Choose vampire to move pool to as blood'
+    case 'draw_up_to':
+      return a?.n != null
+        ? `Draw up to ${plural(a.n, 'card', 'cards')}`
+        : 'Choose cards to draw'
+    case 'take_counters_up_to':
+      return `Take up to ${plural(a?.n ?? 1, 'counter', 'counters')} from ${cardName ?? 'card'} to pool`
+    case 'favor_auction':
+      return a?.n != null
+        ? `Cast all votes in favor for ${a.n} pool?`
+        : 'Cast all votes in favor for pool?'
+    case 'named_x':
+      return mName
+        ? `Choose X for ${mName}'s called political card`
+        : 'Choose X for called political card'
+    case 'action_x':
+      return mName ? `Choose X for ${mName}'s action` : 'Choose X for action'
+    case 'cut_library':
+      return 'Cut your library?'
+    case 'buy_title':
+      return mName ? `${mName}: pay pool for a title?` : 'Pay pool for a title?'
+    case 'may_set_next_range':
+      return 'Set range for next round?'
+    case 'may_prevent_out_of_combat':
+      return `Prevent ${a?.n ?? 1} damage on ${mName ?? 'minion'} with ${cardName ?? 'card'}?`
     case 'library_to_hand':
       return d === 'may_search' ? 'Search your library?' : 'Search library for a card'
     case 'choose_for_card': {
@@ -3779,7 +4053,9 @@ export function formatDecisionPrompt(
   if (inter.step === 'slot') return 'Pick glowing uncontrolled'
   if (inter.step === 'mode') {
     if (inter.candidateHandIds.size > 0) return 'Choose action or glowing hand card'
-    return inter.stagedHandId == null ? 'Choose action' : 'Choose mode'
+    return inter.stagedHandId == null && inter.stagedPlayCardId == null
+      ? 'Choose action'
+      : 'Choose mode'
   }
 
   if (decision.allocation) {
@@ -3801,6 +4077,32 @@ export function formatDecisionPrompt(
   if (fromPurpose) return fromPurpose
   const fromTerms = formatTermsPrompt(decision, view, viewerSeat)
   if (fromTerms) return fromTerms
+
+  if (inter.step === 'search') {
+    const nonPass = decision.options.filter((o) => o.kind !== 'pass')
+    if (nonPass.length > 0 && nonPass.every((o) => isNonHandPlayOption(o))) {
+      const zones = new Set(nonPass.map((o) => o.zone!.zone))
+      const seats = new Set(nonPass.map((o) => o.zone!.seat))
+      const onlySeat = seats.size === 1 ? [...seats][0]! : null
+      const seatPrefix =
+        onlySeat != null
+          ? onlySeat === viewerSeat
+            ? 'your'
+            : `Seat ${seatLetter(onlySeat)}'s`
+          : null
+      if (zones.size === 1 && zones.has('library')) {
+        return seatPrefix
+          ? `Play a card from ${seatPrefix} library`
+          : 'Play a card from a library'
+      }
+      if (zones.size === 1 && zones.has('ash_heap')) {
+        return seatPrefix
+          ? `Play a card from ${seatPrefix} ash heap`
+          : 'Play a card from an ash heap'
+      }
+      return 'Play a card from ash heap or library'
+    }
+  }
 
   if (decision.window === 'action_block' && inter.step === 'none') {
     if (view?.action?.blocker != null) {

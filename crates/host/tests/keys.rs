@@ -715,3 +715,73 @@ fn brainwash_names_the_preys_uncontrolled_slots() {
     assert_eq!(slots.len(), 2);
     assert!(slots.iter().all(|s| s.seat == 1), "{slots:?}");
 }
+
+/// Mikael Birkholm playing the first aim card found in his library
+/// (`LIBRARY_PLAY`): its `play` key names his `library` (`Zone::Library`).
+#[test]
+fn a_play_from_library_names_the_library_zone() {
+    use zvtes::cards::{AbilitySource, Target};
+    use zvtes::decision::{ActionKind, Choice};
+    use zvtes::ids::SeatId;
+    use zvtes::state::{find_card, find_library, CardId, CardInPlay};
+    use zvtes_api::ids::Zone;
+    let mut e = Engine::bare(2);
+    let a = e.add_minion(SeatId(0), find_card("Mikael Birkholm"), 6, false);
+    e.add_minion(SeatId(0), 0, 4, false);
+    let z = e.add_minion(SeatId(1), 1, 6, false);
+    e.add_minion(SeatId(1), 2, 4, false);
+    let magnum = find_library(".44 Magnum");
+    e.state
+        .cards
+        .push(CardInPlay::new(magnum, SeatId(0), Some(a), 0));
+    let magnum_id = CardId(e.state.cards.len() as u32 - 1);
+    // Two retainers so Target Retainer offers multiple targets (no elision).
+    for name in ["Raven Spy", "J. S. Simmons, Esq."] {
+        e.state
+            .cards
+            .push(CardInPlay::new(find_library(name), SeatId(1), Some(z), 0));
+    }
+    // Fill seat 0's hand (+1 hand size) so Target Retainer stays in library.
+    let soak = find_library("Soak");
+    for _ in 0..8 {
+        e.state.seats[0].hand.push(soak);
+    }
+    e.state.seats[0]
+        .library
+        .push(find_library("Target Retainer"));
+    let bleed = Choice::TakeAction {
+        minion: a,
+        action: ActionKind::Bleed,
+        target: None,
+    };
+    let block = Choice::DeclareBlock { minion: z };
+    let shoot = Choice::UseAbility {
+        source: AbilitySource::Card(magnum_id),
+        ability: 0,
+        actor: None,
+        target: Target::None,
+    };
+    let mikael = Choice::UseAbility {
+        source: AbilitySource::Vampire(a),
+        ability: 0,
+        actor: None,
+        target: Target::None,
+    };
+    let (req, _) = drive(&mut e, &[bleed, block, shoot, mikael], |e, o| {
+        matches!(o, Choice::Play { card, .. }
+            if e.virtual_hand(SeatId(0))
+                .get(*card as usize)
+                .and_then(|&(_, f)| f)
+                == Some(zvtes::state::LIBRARY_PLAY))
+    });
+    let plays: Vec<_> = req
+        .options
+        .iter()
+        .filter(|c| matches!(c, Choice::Play { .. }))
+        .collect();
+    assert_eq!(plays.len(), 3);
+    for c in plays {
+        let z = key(&e, &req, c, &EngineNames).zone.expect("library zone");
+        assert_eq!((z.seat, z.zone), (0, Zone::Library));
+    }
+}

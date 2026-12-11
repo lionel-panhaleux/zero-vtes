@@ -188,7 +188,7 @@ impl<N: Names> Ctx<'_, N> {
         CardRef {
             id: Some(LIBRARY[c as usize].id),
             copy: None,
-            // From an in-play card or minion store; ash heap uses `zone`.
+            // In-play card or minion store; ash heap and library use `zone`.
             from: stored.and_then(|s| match zvtes::state::minion_store_of(s) {
                 Some(m) => Some(self.minion(m)),
                 None => (!zvtes::state::virtual_source(s)).then(|| self.card(s)),
@@ -3772,15 +3772,22 @@ pub fn key(e: &Engine, req: &DecisionRequest, choice: &Choice, names: &impl Name
             k.card = Some(r);
             let (played, from) = e.virtual_hand(req.seat)[card as usize];
             k.mode = Some(mode(played, m));
-            // Card played from own or another Methuselah's ash heap.
-            if let Some(f) = from.filter(|&f| zvtes::state::from_ash(f)) {
-                k.zone = Some(ZoneRef {
-                    seat: zvtes::state::others_ash(f)
-                        .or_else(|| zvtes::state::mirrored_ash(f))
-                        .unwrap_or(req.seat)
-                        .0,
-                    zone: Zone::AshHeap,
-                });
+            // Card played from own/other ash heap or library.
+            if let Some(f) = from {
+                if zvtes::state::from_ash(f) {
+                    k.zone = Some(ZoneRef {
+                        seat: zvtes::state::others_ash(f)
+                            .or_else(|| zvtes::state::mirrored_ash(f))
+                            .unwrap_or(req.seat)
+                            .0,
+                        zone: Zone::AshHeap,
+                    });
+                } else if f == zvtes::state::LIBRARY_PLAY {
+                    k.zone = Some(ZoneRef {
+                        seat: req.seat.0,
+                        zone: Zone::Library,
+                    });
+                }
             }
             k.actor = actor.map(|a| x.minion(a));
             k.target = x.target(target);

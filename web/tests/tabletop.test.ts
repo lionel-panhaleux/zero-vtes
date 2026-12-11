@@ -47,6 +47,7 @@ import {
   getStageChoices,
   isAllocationValid,
   isCombatPressChoice,
+  isNonHandPlayOption,
   maxAllocationForRecipient,
   modeSignature,
   optionDisciplineIcons,
@@ -57,6 +58,7 @@ import {
   resolveReferendumCardId,
   resolveTabletopAction,
   selectModePill,
+  selectNonHandPlay,
   slotKey,
   updateActionCards,
   updateCombatPressState,
@@ -4044,5 +4046,557 @@ describe('opponent hold on own impulse and locked attachment visibility', () => 
     expect(html).toContain('(Locked)')
     expect(html.match(/att-locked-badge/g)).toHaveLength(1)
     expect(html.match(/att-locked(?=["\s])/g)).toHaveLength(1)
+  })
+})
+
+describe('move_between prompts, SetX sibling audit, and non-hand play presentation', () => {
+  it('formats move_between prompts, 0/N blood set_x options, and Move nothing more pass across Heidelberg Castle and Communal Haven', () => {
+    const fx = buildFivePlayerChaosFixture()
+    const fanchon = fx.view.seats[2]!.ready[0]!
+    const nergal = fx.view.seats[2]!.ready[2]!
+    const fanchonCopy = fanchon.card.copy!
+    const nergalCopy = nergal.card.copy!
+
+    // Step 1: recipient pick (detail absent).
+    const step1: Decision = {
+      ...fx.decision!,
+      window: 'resolution_choice',
+      purpose: 'move_between',
+      about: { minion: fanchonCopy },
+      options: [{ index: 0, kind: 'choose_minion', minion: nergalCopy }],
+    }
+    const inter1 = computeInteraction(step1, fx.view, {})
+    expect(formatDecisionPrompt(step1, fx.view, inter1, 2)).toBe(
+      `Choose vampire receiving blood, equipment, or retainers from ${fanchon.name}`,
+    )
+
+    // Step 2: blood amount (detail: 'blood'), 0 notes equipment/retainers.
+    const step2: Decision = {
+      ...fx.decision!,
+      window: 'resolution_choice',
+      purpose: 'move_between',
+      about: { minion: fanchonCopy, to: nergalCopy, detail: 'blood' },
+      options: [
+        { index: 0, kind: 'set_x', amount: 0 },
+        { index: 1, kind: 'set_x', amount: 1 },
+        { index: 2, kind: 'set_x', amount: 3 },
+      ],
+    }
+    const inter2 = computeInteraction(step2, fx.view, {})
+    expect(formatDecisionPrompt(step2, fx.view, inter2, 2)).toBe(
+      `Move blood from ${fanchon.name} to ${nergal.name} (equipment/retainers follow)`,
+    )
+    expect(
+      formatCompactOption(step2.options[0]!, fx.view, { decision: step2 }),
+    ).toEqual({
+      label: '0 blood (equipment/retainers follow)',
+      tone: 'default',
+    })
+    expect(
+      formatCompactOption(step2.options[1]!, fx.view, { decision: step2 }),
+    ).toEqual({
+      label: '1 blood',
+      tone: 'to-blood',
+    })
+    expect(
+      formatCompactOption(step2.options[2]!, fx.view, { decision: step2 }),
+    ).toEqual({
+      label: '3 blood',
+      tone: 'to-blood',
+    })
+
+    // Step 3: equipment/retainers move (detail: 'cards') + substantive pass.
+    const step3: Decision = {
+      ...fx.decision!,
+      window: 'resolution_choice',
+      purpose: 'move_between',
+      about: { minion: fanchonCopy, to: nergalCopy, detail: 'cards' },
+      options: [
+        { index: 0, kind: 'pass' },
+        { index: 1, kind: 'choose_card', card: { id: CARD_IDS.magnum, copy: 201 } },
+      ],
+    }
+    const inter3 = computeInteraction(step3, fx.view, {})
+    expect(formatDecisionPrompt(step3, fx.view, inter3, 2)).toBe(
+      `Move equipment or retainers from ${fanchon.name} to ${nergal.name}`,
+    )
+    expect(formatPassOption(step3.options[0]!, fx.view, step3)).toEqual({
+      label: 'Move nothing more',
+      tone: 'default',
+    })
+  })
+
+  it('formats audited sibling SetX purposes without falling through to raw X = N', () => {
+    const fx = buildFivePlayerChaosFixture()
+    const fanchon = fx.view.seats[2]!.ready[0]!
+    const nergal = fx.view.seats[2]!.ready[2]!
+    const fanchonCopy = fanchon.card.copy!
+    const nergalCopy = nergal.card.copy!
+
+    const cases: Array<{
+      purpose: Decision['purpose']
+      about?: Decision['about']
+      amount: number
+      expectedLabel: string
+      expectedPromptPart: string
+      passLabel?: string
+    }> = [
+      {
+        purpose: 'circle_blood',
+        about: { minion: fanchonCopy, to: nergalCopy },
+        amount: 2,
+        expectedLabel: '2 blood',
+        expectedPromptPart: `Move blood from ${fanchon.name} to ${nergal.name}`,
+        passLabel: 'Move nothing more',
+      },
+      {
+        purpose: 'move_blood_up_to',
+        about: { minion: fanchonCopy, to: nergalCopy },
+        amount: 2,
+        expectedLabel: '2 blood',
+        expectedPromptPart: `Move blood from ${fanchon.name} to ${nergal.name}`,
+      },
+      {
+        purpose: 'blood_to_card_up_to',
+        about: { minion: fanchonCopy, card: { id: CARD_IDS.dreams }, n: 3 },
+        amount: 2,
+        expectedLabel: '2 blood',
+        expectedPromptPart: `Move up to 3 blood from ${fanchon.name}`,
+      },
+      {
+        purpose: 'steal_up_to',
+        about: { minion: fanchonCopy, to: nergalCopy },
+        amount: 2,
+        expectedLabel: 'Steal 2 blood',
+        expectedPromptPart: `Steal blood: ${nergal.name} from ${fanchon.name}`,
+      },
+      {
+        purpose: 'burn_blood_up_to',
+        about: { minion: fanchonCopy },
+        amount: 2,
+        expectedLabel: 'Burn 2 blood',
+        expectedPromptPart: `Choose blood ${fanchon.name} burns`,
+      },
+      {
+        purpose: 'steal_from_slot',
+        about: { minion: fanchonCopy, n: 3, detail: 'named' },
+        amount: 0,
+        expectedLabel: '0 blood',
+        expectedPromptPart: `Choose blood ${fanchon.name} steals (up to 3)`,
+      },
+      {
+        purpose: 'steal_from_slot',
+        about: { minion: fanchonCopy, n: 3, detail: 'named' },
+        amount: 2,
+        expectedLabel: 'Steal 2 blood',
+        expectedPromptPart: `Choose blood ${fanchon.name} steals (up to 3)`,
+      },
+      {
+        purpose: 'pool_to_vampires',
+        about: { to: nergalCopy },
+        amount: 3,
+        expectedLabel: '3 Pool → Blood',
+        expectedPromptPart: `Move pool to ${nergal.name} as blood`,
+        passLabel: 'Move no more pool',
+      },
+      {
+        purpose: 'draw_up_to',
+        about: { n: 4 },
+        amount: 0,
+        expectedLabel: 'Draw 0',
+        expectedPromptPart: 'Draw up to 4 cards',
+      },
+      {
+        purpose: 'draw_up_to',
+        about: { n: 4 },
+        amount: 2,
+        expectedLabel: 'Draw 2',
+        expectedPromptPart: 'Draw up to 4 cards',
+      },
+      {
+        purpose: 'take_counters_up_to',
+        about: { n: 3, card: { id: CARD_IDS.dreams } },
+        amount: 1,
+        expectedLabel: 'Take 1 counter',
+        expectedPromptPart: 'Take up to 3 counters',
+      },
+      {
+        purpose: 'bid',
+        about: { n: 2 },
+        amount: 3,
+        expectedLabel: 'Bid 3 pool',
+        expectedPromptPart: 'Bid more than 2 pool',
+        passLabel: 'Bid no more',
+      },
+      {
+        purpose: 'boon_auction',
+        about: { n: 1 },
+        amount: 2,
+        expectedLabel: 'Bid 2 pool',
+        expectedPromptPart: 'Bid more than 1 pool',
+        passLabel: 'Bid no more',
+      },
+      {
+        purpose: 'time_auction',
+        about: { n: 4 },
+        amount: 5,
+        expectedLabel: 'Bid 5 pool',
+        expectedPromptPart: 'Bid more than 4 pool',
+        passLabel: 'Bid no more',
+      },
+      {
+        purpose: 'favor_auction',
+        about: { n: 3 },
+        amount: 3,
+        expectedLabel: 'Accept (3 pool)',
+        expectedPromptPart: 'Cast all votes in favor for 3 pool?',
+        passLabel: 'Decline',
+      },
+      {
+        purpose: 'secret_number',
+        amount: 4,
+        expectedLabel: '4',
+        expectedPromptPart: 'Choose a secret number',
+      },
+      {
+        purpose: 'guess_number',
+        amount: 2,
+        expectedLabel: '2',
+        expectedPromptPart: 'Guess the number',
+      },
+      {
+        purpose: 'named_x',
+        about: { minion: fanchonCopy },
+        amount: 3,
+        expectedLabel: 'X = 3 (3 blood)',
+        expectedPromptPart: `Choose X for ${fanchon.name}'s called political card`,
+      },
+      {
+        purpose: 'action_x',
+        about: { minion: fanchonCopy },
+        amount: 2,
+        expectedLabel: 'X = 2 (2 counters)',
+        expectedPromptPart: `Choose X for ${fanchon.name}'s action`,
+      },
+    ]
+
+    for (const c of cases) {
+      const dec: Decision = {
+        ...fx.decision!,
+        window: 'resolution_choice',
+        purpose: c.purpose,
+        about: c.about,
+        options: [
+          ...(c.passLabel ? [{ index: 0, kind: 'pass' as const }] : []),
+          { index: 1, kind: 'set_x' as const, amount: c.amount },
+        ],
+      }
+      const inter = computeInteraction(dec, fx.view, {})
+      const setX = dec.options.find((o) => o.kind === 'set_x')!
+      expect(
+        formatCompactOption(setX, fx.view, { decision: dec }).label,
+        `${c.purpose} amount=${c.amount}`,
+      ).toBe(c.expectedLabel)
+      expect(
+        formatDecisionPrompt(dec, fx.view, inter, 2),
+        `${c.purpose} prompt`,
+      ).toContain(c.expectedPromptPart)
+      if (c.passLabel) {
+        expect(formatPassOption(dec.options[0]!, fx.view, dec).label).toBe(
+          c.passLabel,
+        )
+      }
+    }
+
+    // Referendum terms next_oust_pool also avoids raw X = N.
+    const nextOustDec: Decision = {
+      ...fx.decision!,
+      window: 'referendum_terms',
+      about: { detail: 'next_oust_pool' },
+      options: [{ index: 0, kind: 'set_x', amount: 4 }],
+    }
+    expect(
+      formatCompactOption(nextOustDec.options[0]!, fx.view, {
+        decision: nextOustDec,
+      }).label,
+    ).toBe('4 pool')
+  })
+
+  it('presents pure non-hand play decisions (Spiritual Guidance, Reality Mirror, library_play_due) in SearchOverlay with card art and discipline/mode pills', () => {
+    const fx = buildFivePlayerChaosFixture()
+    const fanchonCopy = fx.view.seats[2]!.ready[0]!.card.copy!
+    const targetCopyA = fx.view.seats[3]!.ready[0]!.card.copy!
+    const targetCopyB = fx.view.seats[3]!.ready[1]!.card.copy!
+
+    // Spiritual Guidance: own ash heap combat cards with multi-mode discs.
+    const ashZone = { seat: 2, zone: 'ash_heap' as const }
+    const spiritualDec: Decision = {
+      ...fx.decision!,
+      window: 'combat_strike',
+      options: [
+        {
+          index: 0,
+          kind: 'play',
+          card: { id: CARD_IDS.govern },
+          actor: fanchonCopy,
+          zone: ashZone,
+          mode: {
+            index: 0,
+            line: 0,
+            disciplines: [{ discipline: 'dom', superior: false }],
+          },
+        },
+        {
+          index: 1,
+          kind: 'play',
+          card: { id: CARD_IDS.govern },
+          actor: fanchonCopy,
+          zone: ashZone,
+          mode: {
+            index: 1,
+            line: 1,
+            disciplines: [{ discipline: 'dom', superior: true }],
+          },
+        },
+        {
+          index: 2,
+          kind: 'play',
+          card: { id: CARD_IDS.freakDrive },
+          actor: fanchonCopy,
+          zone: ashZone,
+          mode: {
+            index: 0,
+            line: 0,
+            disciplines: [{ discipline: 'for', superior: false }],
+          },
+        },
+      ],
+    }
+
+    const spInter = computeInteraction(spiritualDec, fx.view, {})
+    expect(spInter.step).toBe('search')
+    expect(spInter.usableCopies.size).toBe(0)
+    expect(spInter.globalOptions).toHaveLength(0)
+    expect(spInter.searchCandidates).toHaveLength(2)
+    expect(spInter.searchCandidates[0]!.modePills).toHaveLength(2)
+    expect(spInter.searchCandidates[0]!.modePills!.map((p) => p.label)).toEqual([
+      'dom',
+      'DOM',
+    ])
+    expect(spInter.searchCandidates[1]!.modePills).toHaveLength(1)
+    expect(formatDecisionPrompt(spiritualDec, fx.view, spInter, 2)).toBe(
+      'Play a card from your ash heap',
+    )
+
+    // Clicking a single-option discipline pill submits directly.
+    const supPill = spInter.searchCandidates[0]!.modePills![1]!
+    const spPicked = selectNonHandPlay(spiritualDec, CARD_IDS.govern, ashZone, supPill)
+    expect(spPicked.kind).toBe('submit')
+    if (spPicked.kind === 'submit') {
+      expect(spPicked.option.index).toBe(1)
+    }
+
+    // SearchOverlay SSR renders card art, zone tag, and discipline/mode pills.
+    const ctrl = new GameController('http://127.0.0.1:0')
+    ctrl.loadFixture({ view: fx.view, decision: spiritualDec })
+    const overlayHtml = render(SearchOverlay, { props: { controller: ctrl } }).body
+    expect(overlayHtml).toContain('Play a card from your ash heap')
+    expect(overlayHtml).toContain('search-mode-pill')
+    expect(overlayHtml).toContain('>dom<')
+    expect(overlayHtml).toContain('>DOM<')
+    expect(overlayHtml).toContain('C ash heap')
+
+    // Reality Mirror: opponent's ash heap names that seat's ash heap.
+    const mirrorDec: Decision = {
+      ...fx.decision!,
+      window: 'combat_before_range',
+      options: [
+        {
+          index: 0,
+          kind: 'play',
+          card: { id: CARD_IDS.freakDrive },
+          actor: fanchonCopy,
+          zone: { seat: 3, zone: 'ash_heap' },
+          mode: {
+            index: 0,
+            line: 0,
+            disciplines: [{ discipline: 'for', superior: false }],
+          },
+        },
+      ],
+    }
+    const mirrorInter = computeInteraction(mirrorDec, fx.view, {})
+    expect(mirrorInter.step).toBe('search')
+    expect(formatDecisionPrompt(mirrorDec, fx.view, mirrorInter, 2)).toBe(
+      "Play a card from Seat D's ash heap",
+    )
+    expect(mirrorInter.searchCandidates[0]!.zoneLabel).toBe('D ash heap')
+
+    // library_play_due: multi-target library play stages into board targets.
+    const libZone = { seat: 2, zone: 'library' as const }
+    const libraryDueDec: Decision = {
+      ...fx.decision!,
+      window: 'combat_strike',
+      options: [
+        {
+          index: 0,
+          kind: 'play',
+          card: { id: CARD_IDS.deflection },
+          actor: fanchonCopy,
+          zone: libZone,
+          mode: { index: 0, line: 0 },
+          target: { kind: 'card', copy: targetCopyA },
+        },
+        {
+          index: 1,
+          kind: 'play',
+          card: { id: CARD_IDS.deflection },
+          actor: fanchonCopy,
+          zone: libZone,
+          mode: { index: 0, line: 0 },
+          target: { kind: 'card', copy: targetCopyB },
+        },
+      ],
+    }
+    const libInter = computeInteraction(libraryDueDec, fx.view, {})
+    expect(libInter.step).toBe('search')
+    expect(formatDecisionPrompt(libraryDueDec, fx.view, libInter, 2)).toBe(
+      'Play a card from your library',
+    )
+    const libPill = libInter.searchCandidates[0]!.modePills![0]!
+    const libStage = selectNonHandPlay(
+      libraryDueDec,
+      CARD_IDS.deflection,
+      libZone,
+      libPill,
+      libInter.renderedCopies,
+    )
+    expect(libStage.kind).toBe('stage')
+    if (libStage.kind !== 'stage') return
+    const afterLibStage = computeInteraction(libraryDueDec, fx.view, libStage.stage)
+    expect(afterLibStage.step).toBe('target')
+    expect(afterLibStage.stagedHandId).toBeNull()
+    expect(afterLibStage.stagedPlayCardId).toBe(CARD_IDS.deflection)
+    expect(afterLibStage.candidateCopies.has(targetCopyA)).toBe(true)
+    expect(afterLibStage.candidateCopies.has(targetCopyB)).toBe(true)
+    expect(getResolvingCard(libraryDueDec, fx.view, afterLibStage)?.id).toBe(
+      CARD_IDS.deflection,
+    )
+    const libSubmit = clickBoardCopy(
+      libraryDueDec,
+      targetCopyB,
+      libStage.stage,
+      afterLibStage,
+    )
+    expect(libSubmit.kind).toBe('submit')
+    if (libSubmit.kind === 'submit') {
+      expect(libSubmit.option.index).toBe(1)
+    }
+  })
+
+  it('surfaces mixed-window non-hand play options in Stage instead of hiding them behind actor', () => {
+    const fx = buildFivePlayerChaosFixture()
+    const fanchon = fx.view.seats[2]!.ready[0]!
+    const fanchonCopy = fanchon.card.copy!
+    const nergalCopy = fx.view.seats[2]!.ready[2]!.card.copy!
+
+    const mixedDec: Decision = {
+      ...fx.decision!,
+      window: 'minion_phase',
+      options: [
+        { index: 0, kind: 'pass' },
+        {
+          index: 1,
+          kind: 'take_action',
+          action: 'bleed',
+          actor: fanchonCopy,
+          target: { kind: 'seat', seat: 3 },
+        },
+        {
+          index: 2,
+          kind: 'play',
+          card: { id: CARD_IDS.govern },
+          actor: fanchonCopy,
+          mode: {
+            index: 0,
+            line: 0,
+            disciplines: [{ discipline: 'dom', superior: false }],
+          },
+        },
+        {
+          index: 3,
+          kind: 'play',
+          card: { id: CARD_IDS.freakDrive },
+          actor: nergalCopy,
+          zone: { seat: 3, zone: 'ash_heap' },
+          mode: {
+            index: 0,
+            line: 0,
+            disciplines: [{ discipline: 'for', superior: true }],
+          },
+        },
+      ],
+    }
+
+    expect(isNonHandPlayOption(mixedDec.options[2]!)).toBe(false)
+    expect(isNonHandPlayOption(mixedDec.options[3]!)).toBe(true)
+
+    const inter = computeInteraction(mixedDec, fx.view, {})
+    expect(inter.step).toBe('none')
+    // Non-hand play surfaces in globalOptions & Stage, not behind actor.
+    expect(inter.usableCopies.has(nergalCopy)).toBe(false)
+    expect(inter.globalOptions.map((o) => o.index)).toEqual([3])
+    expect(getStageChoices(mixedDec, fx.view, inter).map((o) => o.index)).toEqual([3])
+
+    // With a resolving card visible, non-hand play stays in Stage.
+    const withActionView = {
+      ...fx.view,
+      action: {
+        seat: 2,
+        acting: fanchonCopy,
+        kind: 'card' as const,
+        step: 'open' as const,
+        card: { id: CARD_IDS.dreams },
+        stealth: 0,
+        declined: [],
+      },
+    }
+    const interWithAction = computeInteraction(mixedDec, withActionView, {})
+    expect(getBoardCardChoices(mixedDec, withActionView, interWithAction)).toHaveLength(0)
+    expect(
+      getStageChoices(mixedDec, withActionView, interWithAction).map((o) => o.index),
+    ).toEqual([3])
+
+    // Compact label includes card name, actor, and ash-heap zone tag.
+    const compact = formatCompactOption(mixedDec.options[3]!, fx.view, {
+      decision: mixedDec,
+    })
+    expect(compact.label).toContain(cardDisplayName(CARD_IDS.freakDrive))
+    expect(compact.label).toContain('[D ash]')
+
+    // Clicking actor does not mix non-hand plays into its minion action menu.
+    const sameActorMixed: Decision = {
+      ...mixedDec,
+      options: [
+        mixedDec.options[0]!,
+        mixedDec.options[1]!,
+        { ...mixedDec.options[3]!, actor: fanchonCopy },
+      ],
+    }
+    const samInit = computeInteraction(sameActorMixed, fx.view, {})
+    const samClick = clickBoardCopy(sameActorMixed, fanchonCopy, {}, samInit)
+    expect(samClick.kind).toBe('submit')
+    if (samClick.kind === 'submit') {
+      expect(samClick.option.index).toBe(1)
+    }
+
+    // StagePanel SSR renders the non-hand play section and option directly.
+    const ctrl = new GameController('http://127.0.0.1:0')
+    ctrl.loadFixture({ view: fx.view, decision: mixedDec })
+    const stageHtml = render(StagePanel, {
+      props: { view: fx.view, controller: ctrl },
+    }).body
+    expect(stageHtml).toContain('PLAY FROM ASH HEAP')
+    expect(stageHtml).toContain('[D ash]')
   })
 })

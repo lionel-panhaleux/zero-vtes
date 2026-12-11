@@ -478,13 +478,14 @@ seat 2; burn 2 pool to keep card 9.)
   heap and whose, none for a card only named (Master: Discipline, `name_card`)
   or stored on a card; `take_from`'s, `ash_vampire`'s, its crypt or the ash heap
   and whose (Shroud of Decay: the prey's), none for a vampire only named
-  (Gramle); the ash heap a card is played from and whose, Spiritual Guidance's
-  own, Vestgeir's another Methuselah's), `value` (a clan, Discipline or circle
-  id), `ability`, `slot` (`{seat, slot}`: an uncontrolled vampire by its place
-  in the view's `uncontrolled`, its card face down to the others — an option's
-  `target` or `card` names it only to who sees it). Two options of a decision
-  never share a key (copies alike in hand are one option: the copy a `play` took
-  is its `card_moves` into limbo, §9). Each key names what its kind is about, so
+  (Gramle); the ash heap or library a card is played from and whose, Spiritual
+  Guidance's own ash heap, Vestgeir's another Methuselah's, Mikael Birkholm's
+  own library), `value` (a clan, Discipline or circle id), `ability`, `slot`
+  (`{seat, slot}`: an uncontrolled vampire by its place in the view's
+  `uncontrolled`, its card face down to the others — an option's `target` or
+  `card` names it only to who sees it). Two options of a decision never share a
+  key (copies alike in hand are one option: the copy a `play` took is its
+  `card_moves` into limbo, §9). Each key names what its kind is about, so
   a log reads it without its English (`crates/host/tests/keys.rs` holds the
   list): a `play` its `card` and `mode`, a `version` the `card` a search or a
   storage card puts in play and the `mode` it enters at, a `use_ability` its

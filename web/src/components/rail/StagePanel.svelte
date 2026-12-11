@@ -16,6 +16,7 @@
     getInfluenceSlotActions,
     getStageChoices,
     isAllocationValid,
+    isNonHandPlayOption,
     maxAllocationForRecipient,
     optionDisciplineIcons,
     resolveActionDisciplines,
@@ -494,6 +495,16 @@
   {/if}
 
   {#if guidanceHint || stageChoices.length > 0}
+    {@const nonHandStageTag =
+      !guidanceHint &&
+      stageChoices.length > 0 &&
+      stageChoices.every((o) => isNonHandPlayOption(o))
+        ? stageChoices.every((o) => o.zone?.zone === 'library')
+          ? 'PLAY FROM LIBRARY'
+          : stageChoices.every((o) => o.zone?.zone === 'ash_heap')
+            ? 'PLAY FROM ASH HEAP'
+            : 'PLAY FROM ZONE'
+        : null}
     <div class="stage-block">
       {#if guidanceHint}
         <div class="guidance-line">
@@ -503,6 +514,10 @@
               Cancel
             </button>
           {/if}
+        </div>
+      {:else if nonHandStageTag}
+        <div class="block-head">
+          <span class="block-tag">{nonHandStageTag}</span>
         </div>
       {/if}
 
@@ -519,6 +534,7 @@
               class="choice-btn"
               class:tone-to-pool={compact.tone === 'to-pool'}
               class:tone-to-blood={compact.tone === 'to-blood'}
+              title={compact.label}
               onclick={() => controller.submitOption(opt)}
               onmouseenter={() => {
                 const hoverId = opt.card?.id ?? findMinionCardId(opt.minion)

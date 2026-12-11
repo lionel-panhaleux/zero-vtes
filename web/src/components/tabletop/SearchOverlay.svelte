@@ -1,7 +1,12 @@
 <script lang="ts">
-  import { buildSearchDisplay, formatDecisionPrompt } from '../../lib/game/interaction'
+  import {
+    buildSearchDisplay,
+    formatDecisionPrompt,
+    formatPassOption,
+  } from '../../lib/game/interaction'
   import type { GameController } from '../../lib/game/session.svelte'
   import Card from '../cards/Card.svelte'
+  import SvgIcon from '../cards/SvgIcon.svelte'
 
   interface Props {
     controller: GameController
@@ -22,6 +27,11 @@
       viewerSeat,
     ) ?? 'Select a card',
   )
+  let passLabel = $derived.by(() => {
+    if (!passOpt) return ''
+    const formatted = formatPassOption(passOpt, controller.view, controller.decision).label
+    return formatted === 'Pass' ? 'Done / Pass' : formatted
+  })
 </script>
 
 <div class="search-overlay" role="dialog" aria-label="Choose a card" tabindex="-1" onclick={(e) => e.stopPropagation()} onkeydown={(e) => { if (e.key === 'Escape' && passOpt) controller.submitOption(passOpt) }}>
@@ -41,7 +51,7 @@
       {/if}
       {#if passOpt}
         <button type="button" class="primary" onclick={() => controller.submitOption(passOpt)}>
-          Done / Pass
+          {passLabel}
         </button>
       {/if}
     </div>
@@ -49,16 +59,28 @@
 
   <div class="search-grid">
     {#each display.items as item (item.key)}
+      {@const playPills = item.modePills && item.modePills.length > 0 ? item.modePills : null}
       <div class="search-card-wrap">
         {#if item.cardId != null}
+          {@const cardId = item.cardId}
           <div class="search-card-box">
             <Card
-              cardId={item.cardId}
+              {cardId}
               width={106}
               rim="candidate"
-              onclick={() => controller.submitOption(item.option)}
+              onclick={() => {
+                if (playPills && item.zone) {
+                  if (playPills.length === 1) {
+                    controller.onNonHandPlaySelect(cardId, item.zone, playPills[0])
+                  } else {
+                    controller.hovered = { cardId }
+                  }
+                } else {
+                  controller.submitOption(item.option)
+                }
+              }}
               onmouseenter={() => {
-                controller.hovered = { cardId: item.cardId }
+                controller.hovered = { cardId }
               }}
               onmouseleave={() => {
                 controller.hovered = null
@@ -70,6 +92,41 @@
               </span>
             {/if}
           </div>
+          {#if playPills && item.zone}
+            {@const zone = item.zone}
+            <div class="search-mode-pills">
+              {#each playPills as pill (pill.key)}
+                <button
+                  type="button"
+                  class="search-mode-pill"
+                  class:tone-to-blood={pill.tone === 'to-blood'}
+                  class:tone-to-pool={pill.tone === 'to-pool'}
+                  onclick={() => controller.onNonHandPlaySelect(cardId, zone, pill)}
+                  onmouseenter={() => {
+                    controller.hovered = { cardId }
+                  }}
+                  onmouseleave={() => {
+                    controller.hovered = null
+                  }}
+                >
+                  {#if pill.disciplines.length > 0}
+                    <span class="search-pill-discs">
+                      {#each pill.disciplines as d}
+                        <SvgIcon
+                          kind="disc"
+                          code={d.discipline}
+                          superior={d.superior}
+                          backed={true}
+                          size="13px"
+                        />
+                      {/each}
+                    </span>
+                  {/if}
+                  <span>{pill.label}</span>
+                </button>
+              {/each}
+            </div>
+          {/if}
         {:else}
           <button
             type="button"
@@ -183,6 +240,50 @@
     font-size: 10px;
     color: var(--ink-muted);
     text-transform: uppercase;
+  }
+
+  .search-mode-pills {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 4px;
+    max-width: 132px;
+  }
+
+  .search-mode-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    padding: 3px 6px;
+    font-size: 11px;
+    font-weight: 700;
+    background: var(--bg-elevated);
+    border: 1px solid var(--border-strong);
+    color: var(--ink-primary);
+  }
+
+  .search-mode-pill:hover {
+    background: var(--accent-bg);
+    border-color: var(--accent-border);
+    color: #fff;
+  }
+
+  .search-mode-pill.tone-to-blood {
+    background: rgba(55, 102, 125, 0.34);
+    border-color: var(--accent-border);
+    color: #eef6fa;
+  }
+
+  .search-mode-pill.tone-to-pool {
+    background: rgba(168, 28, 40, 0.28);
+    border-color: var(--crimson);
+    color: #f8dfe1;
+  }
+
+  .search-pill-discs {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
   }
 
   .search-text-btn {
