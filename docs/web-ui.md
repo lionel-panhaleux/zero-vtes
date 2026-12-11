@@ -361,7 +361,19 @@ Predator on RIGHT**.
   tab (players pull TWDA links via deckbuilders).
 - **Opponents (no bot difficulty tiers in v1)**: per-seat supertype (`Any`,
   `Bleed`, `Wall`, `Rush`, `Politics`, `Toolbox`) or **Choose Deck** via a
-  compact **TWDA Vector / Precons / Teach the Bot** picker.
+  **TWDA Vector / Precons / Teach the Bot** modal (`DeckPickerModal.svelte`)
+  where highlighting a deck previews its card list and Loupe before confirming.
+- **Interactive decklist preview and card Loupe (`DeckListPreview.svelte`,
+  `web/src/lib/game/decks.ts`)**: shared read-only preview embedded in both
+  `FrontDoor.svelte` (covering `Precons`, `Teach the Bot`, and cached
+  `Deckbuilder Link` lists) and `DeckPickerModal.svelte`, sized for the
+  `1366x768+` desktop floor. Crypt cards sort by capacity descending (then copy
+  count descending, name ascending) with per-card capacity badges and weighted
+  average capacity; Library cards group by canonical VTES card type (normalizing
+  multi-type cards as `Type A / Type B`) with group and copy counts, sorted
+  alphabetically within each group. A `244px` `Card.svelte` Loupe beside the
+  list defaults to the deck's top card, previews any card on hover, and pins or
+  unpins a card on click.
 - **Primary action and footer**: steel-blue **Start Table** CTA plus a quiet
   Dark Pack and 2-year anonymous recording notice.
 - **New-build update check (`web/src/lib/updateCheck.ts`)**: `web-build`

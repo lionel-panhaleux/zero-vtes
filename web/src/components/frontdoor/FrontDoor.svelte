@@ -17,6 +17,7 @@
     type SavedDeckLink,
   } from '../../lib/game/decks'
   import type { GameController } from '../../lib/game/session.svelte'
+  import DeckListPreview from './DeckListPreview.svelte'
   import DeckPickerModal from './DeckPickerModal.svelte'
 
   interface Props {
@@ -125,6 +126,64 @@
     return taughtDecks
       .filter((d) => !q || d.title.toLowerCase().includes(q) || d.name.toLowerCase().includes(q))
       .slice(0, 60)
+  })
+
+  let activeDeckPreview = $derived.by((): {
+    title: string | null
+    subtitle: string | null
+    list: DeckList | null
+    emptyMessage: string
+  } => {
+    if (deckTab === 'link') {
+      const link = savedLinks.find((l) => l.id === selectedLinkId) ?? null
+      if (!link) {
+        return {
+          title: null,
+          subtitle: null,
+          list: null,
+          emptyMessage: 'Select or add a deckbuilder link to preview its cards.',
+        }
+      }
+      return {
+        title: link.name,
+        subtitle: link.provider,
+        list: link.list ?? null,
+        emptyMessage: 'No cached card list for this saved link yet — refreshes on Start Table.',
+      }
+    }
+    if (deckTab === 'taught') {
+      const deck = taughtDecks.find((d) => d.name === selectedTaughtName) ?? null
+      if (!deck) {
+        return {
+          title: null,
+          subtitle: null,
+          list: null,
+          emptyMessage: loadingCatalog ? 'Loading decks…' : 'Select a deck to preview its cards.',
+        }
+      }
+      return {
+        title: deck.title,
+        subtitle: `${(deck.vp_share * 100).toFixed(0)}% VP · ${deck.date.slice(0, 4)}`,
+        list: deck.list,
+        emptyMessage: 'Deck has no cards.',
+      }
+    }
+    const deck = catalogDecks.find((d) => d.kind === 'precon' && d.name === selectedPreconName) ?? null
+    if (!deck) {
+      return {
+        title: null,
+        subtitle: null,
+        list: null,
+        emptyMessage: loadingCatalog ? 'Loading precons…' : 'Select a precon to preview its cards.',
+      }
+    }
+    const setMeta = deck.name.replace(deck.title, '').replace(/[()]/g, '').trim()
+    return {
+      title: deck.title,
+      subtitle: setMeta || null,
+      list: deck.list,
+      emptyMessage: 'Deck has no cards.',
+    }
   })
 
   let visibleOpponents = $derived(opponents.slice(0, seatCount - 1))
@@ -372,129 +431,140 @@
           </div>
         </div>
 
-        {#if deckTab === 'link'}
-          <div class="link-form">
-            <input
-              id="deck-link-input"
-              name="deckLink"
-              type="url"
-              class="link-input"
-              placeholder="https://vdb.im/decks/… · amaranth.vtes.co.nz · vtesdecks.com"
-              bind:value={linkInput}
-              onkeydown={(e) => {
-                if (e.key === 'Enter') void addDeckLink()
-              }}
-            />
-            <button
-              type="button"
-              class="primary"
-              disabled={!linkInput.trim() || fetchingLink}
-              onclick={() => void addDeckLink()}
-            >
-              {fetchingLink ? 'Loading…' : 'Add Link'}
-            </button>
-          </div>
+        <div class="deck-workspace">
+          <div class="deck-chooser-col">
+            {#if deckTab === 'link'}
+              <div class="link-form">
+                <input
+                  id="deck-link-input"
+                  name="deckLink"
+                  type="url"
+                  class="link-input"
+                  placeholder="https://vdb.im/decks/… · amaranth · vtesdecks"
+                  bind:value={linkInput}
+                  onkeydown={(e) => {
+                    if (e.key === 'Enter') void addDeckLink()
+                  }}
+                />
+                <button
+                  type="button"
+                  class="primary"
+                  disabled={!linkInput.trim() || fetchingLink}
+                  onclick={() => void addDeckLink()}
+                >
+                  {fetchingLink ? 'Loading…' : 'Add Link'}
+                </button>
+              </div>
 
-          {#if linkError}
-            <div class="inline-err">{linkError}</div>
-          {/if}
+              {#if linkError}
+                <div class="inline-err">{linkError}</div>
+              {/if}
 
-          <div class="deck-list">
-            {#if savedLinks.length === 0}
-              <div class="empty-state">
-                Paste a deck link from VDB, Amaranth, or VTES Decks. Saved links refresh automatically before each game.
+              <div class="deck-list">
+                {#if savedLinks.length === 0}
+                  <div class="empty-state">
+                    Paste a deck link from VDB, Amaranth, or VTES Decks. Saved links refresh automatically before each game.
+                  </div>
+                {:else}
+                  {#each savedLinks as item (item.id)}
+                    <div
+                      class="saved-row"
+                      class:is-selected={selectedLinkId === item.id}
+                      role="button"
+                      tabindex="0"
+                      onclick={() => { selectedLinkId = item.id }}
+                      onkeydown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault()
+                          selectedLinkId = item.id
+                        }
+                      }}
+                    >
+                      <div class="saved-main">
+                        <span class="saved-name">{item.name}</span>
+                        <span class="saved-meta">
+                          {item.provider} · {item.cryptCount}C / {item.libraryCount}L
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        class="ghost tiny-del"
+                        title="Remove saved link"
+                        onclick={(e) => {
+                          e.stopPropagation()
+                          removeSavedLink(item.id)
+                        }}
+                      >
+                        ×
+                      </button>
+                    </div>
+                  {/each}
+                {/if}
+              </div>
+            {:else if deckTab === 'taught'}
+              <input
+                id="taught-deck-filter"
+                name="taughtDeckFilter"
+                type="text"
+                class="filter-input"
+                placeholder="Filter weakest bot matchups…"
+                bind:value={deckSearch}
+              />
+              <div class="deck-list">
+                {#if loadingCatalog}
+                  <div class="empty-state">Loading decks…</div>
+                {:else if filteredTaught.length === 0}
+                  <div class="empty-state">No Teach the Bot measurements served on this server.</div>
+                {:else}
+                  {#each filteredTaught as d (d.name)}
+                    <button
+                      type="button"
+                      class="deck-option"
+                      class:is-selected={selectedTaughtName === d.name}
+                      onclick={() => { selectedTaughtName = d.name }}
+                    >
+                      <span class="deck-name">{d.title}</span>
+                      <span class="deck-stat">{(d.vp_share * 100).toFixed(0)}% VP · {d.date.slice(0, 4)}</span>
+                    </button>
+                  {/each}
+                {/if}
               </div>
             {:else}
-              {#each savedLinks as item (item.id)}
-                <div
-                  class="saved-row"
-                  class:is-selected={selectedLinkId === item.id}
-                  role="button"
-                  tabindex="0"
-                  onclick={() => { selectedLinkId = item.id }}
-                  onkeydown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault()
-                      selectedLinkId = item.id
-                    }
-                  }}
-                >
-                  <div class="saved-main">
-                    <span class="saved-name">{item.name}</span>
-                    <span class="saved-meta">
-                      {item.provider} · {item.cryptCount}C / {item.libraryCount}L
-                    </span>
-                  </div>
-                  <button
-                    type="button"
-                    class="ghost tiny-del"
-                    title="Remove saved link"
-                    onclick={(e) => {
-                      e.stopPropagation()
-                      removeSavedLink(item.id)
-                    }}
-                  >
-                    ×
-                  </button>
-                </div>
-              {/each}
+              <input
+                id="precon-deck-filter"
+                name="preconDeckFilter"
+                type="text"
+                class="filter-input"
+                placeholder="Filter preconstructed decks…"
+                bind:value={deckSearch}
+              />
+              <div class="deck-list">
+                {#if loadingCatalog}
+                  <div class="empty-state">Loading precons…</div>
+                {:else}
+                  {#each precons as d (d.name)}
+                    <button
+                      type="button"
+                      class="deck-option"
+                      class:is-selected={selectedPreconName === d.name}
+                      onclick={() => { selectedPreconName = d.name }}
+                    >
+                      <span class="deck-name">{d.title}</span>
+                      <span class="deck-stat">{d.name.replace(d.title, '').replace(/[()]/g, '').trim()}</span>
+                    </button>
+                  {/each}
+                {/if}
+              </div>
             {/if}
           </div>
-        {:else if deckTab === 'taught'}
-          <input
-            id="taught-deck-filter"
-            name="taughtDeckFilter"
-            type="text"
-            class="filter-input"
-            placeholder="Filter weakest bot matchups…"
-            bind:value={deckSearch}
+
+          <DeckListPreview
+            list={activeDeckPreview.list}
+            title={activeDeckPreview.title}
+            subtitle={activeDeckPreview.subtitle}
+            emptyMessage={activeDeckPreview.emptyMessage}
           />
-          <div class="deck-list">
-            {#if loadingCatalog}
-              <div class="empty-state">Loading decks…</div>
-            {:else if filteredTaught.length === 0}
-              <div class="empty-state">No Teach the Bot measurements served on this server.</div>
-            {:else}
-              {#each filteredTaught as d (d.name)}
-                <button
-                  type="button"
-                  class="deck-option"
-                  class:is-selected={selectedTaughtName === d.name}
-                  onclick={() => { selectedTaughtName = d.name }}
-                >
-                  <span class="deck-name">{d.title}</span>
-                  <span class="deck-stat">{(d.vp_share * 100).toFixed(0)}% VP · {d.date.slice(0, 4)}</span>
-                </button>
-              {/each}
-            {/if}
-          </div>
-        {:else}
-          <input
-            id="precon-deck-filter"
-            name="preconDeckFilter"
-            type="text"
-            class="filter-input"
-            placeholder="Filter preconstructed decks…"
-            bind:value={deckSearch}
-          />
-          <div class="deck-list">
-            {#if loadingCatalog}
-              <div class="empty-state">Loading precons…</div>
-            {:else}
-              {#each precons as d (d.name)}
-                <button
-                  type="button"
-                  class="deck-option"
-                  class:is-selected={selectedPreconName === d.name}
-                  onclick={() => { selectedPreconName = d.name }}
-                >
-                  <span class="deck-name">{d.title}</span>
-                  <span class="deck-stat">{d.name.replace(d.title, '').replace(/[()]/g, '').trim()}</span>
-                </button>
-              {/each}
-            {/if}
-          </div>
-        {/if}
+        </div>
       </section>
 
       <section class="fd-panel fd-opponents">
@@ -609,17 +679,18 @@
     height: 100%;
     background: radial-gradient(ellipse at 50% 20%, #191618 0%, var(--bg-void) 76%);
     display: flex;
-    align-items: center;
+    align-items: flex-start;
     justify-content: center;
-    padding: 24px;
+    padding: 16px 20px;
     overflow-y: auto;
   }
 
   .fd-shell {
-    width: min(980px, 100%);
+    width: min(1320px, 100%);
+    margin: auto 0;
     display: flex;
     flex-direction: column;
-    gap: 18px;
+    gap: 14px;
   }
 
   .fd-header {
@@ -694,20 +765,38 @@
 
   .fd-grid {
     display: grid;
-    grid-template-columns: 1.25fr 0.95fr;
-    gap: 16px;
-    min-height: 430px;
+    grid-template-columns: minmax(0, 1fr) 332px;
+    gap: 14px;
+    height: clamp(492px, calc(100vh - 154px), 600px);
   }
 
   .fd-panel {
     background: var(--bg-rail);
     border: 1px solid var(--border-subtle);
     border-radius: 4px;
-    padding: 14px;
+    padding: 12px 14px;
     display: flex;
     flex-direction: column;
     gap: 10px;
     min-height: 0;
+    min-width: 0;
+  }
+
+  .deck-workspace {
+    display: grid;
+    grid-template-columns: 274px minmax(0, 1fr);
+    gap: 12px;
+    flex: 1;
+    min-height: 0;
+    min-width: 0;
+  }
+
+  .deck-chooser-col {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-height: 0;
+    min-width: 0;
   }
 
   .panel-head {
@@ -752,10 +841,11 @@
 
   .link-input {
     flex: 1;
+    min-width: 0;
     background: var(--bg-void);
     border: 1px solid var(--border-strong);
     border-radius: 3px;
-    padding: 6px 9px;
+    padding: 6px 8px;
     color: var(--ink-primary);
   }
 
@@ -776,8 +866,7 @@
 
   .deck-list {
     flex: 1;
-    min-height: 280px;
-    max-height: 330px;
+    min-height: 0;
     overflow-y: auto;
     display: flex;
     flex-direction: column;
@@ -967,5 +1056,20 @@
     font-size: 11px;
     color: var(--ink-muted);
     line-height: 1.4;
+  }
+
+  @media (max-width: 1120px) {
+    .frontdoor {
+      align-items: flex-start;
+    }
+
+    .fd-grid {
+      grid-template-columns: 1fr;
+      height: auto;
+    }
+
+    .deck-workspace {
+      height: 460px;
+    }
   }
 </style>

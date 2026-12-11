@@ -1,6 +1,6 @@
 import type { CatalogDeck, DeckList } from '@krcg/zvtes-client'
 import { KRCG_API_URL } from '../config'
-import { getCard } from '../cards/catalog'
+import { getCard, type KrcgCard } from '../cards/catalog'
 
 export type DeckProvider = 'vdb' | 'amaranth' | 'vtesdecks'
 
@@ -190,4 +190,188 @@ export function pickDeckForSupertype(
   )
   if (pool.length === 0) return null
   return pool[Math.floor(Math.random() * pool.length)]!
+}
+
+export const LIBRARY_TYPE_ORDER: readonly string[] = [
+  'Master',
+  'Conviction',
+  'Action',
+  'Political Action',
+  'Ally',
+  'Equipment',
+  'Retainer',
+  'Power',
+  'Action Modifier',
+  'Reaction',
+  'Combat',
+  'Event',
+]
+
+export interface DeckPreviewCard {
+  id: number
+  count: number
+  name: string
+  capacity: number | null
+}
+
+export interface DeckLibraryGroup {
+  type: string
+  count: number
+  cards: DeckPreviewCard[]
+}
+
+export interface DeckPreviewSummary {
+  cryptCount: number
+  libraryCount: number
+  totalCount: number
+  cryptAvgCap: number | null
+  crypt: DeckPreviewCard[]
+  libraryGroups: DeckLibraryGroup[]
+}
+
+function libraryTypeIndex(type: string): number {
+  const idx = LIBRARY_TYPE_ORDER.indexOf(type)
+  return idx >= 0 ? idx : LIBRARY_TYPE_ORDER.length
+}
+
+export function libraryTypeLabel(types: readonly string[]): string {
+  if (types.length === 0) return 'Other'
+  const unique = Array.from(new Set(types.filter((t) => t.length > 0)))
+  if (unique.length === 0) return 'Other'
+  unique.sort((a, b) => {
+    const diff = libraryTypeIndex(a) - libraryTypeIndex(b)
+    return diff !== 0 ? diff : a.localeCompare(b)
+  })
+  return unique.join(' / ')
+}
+
+export function compareLibraryTypeLabels(a: string, b: string): number {
+  const partsA = a.split(' / ')
+  const partsB = b.split(' / ')
+  const primaryDiff = libraryTypeIndex(partsA[0]!) - libraryTypeIndex(partsB[0]!)
+  if (primaryDiff !== 0) return primaryDiff
+  if (partsA.length !== partsB.length) return partsA.length - partsB.length
+  for (let i = 1; i < partsA.length; i++) {
+    const diff = libraryTypeIndex(partsA[i]!) - libraryTypeIndex(partsB[i]!)
+    if (diff !== 0) return diff
+  }
+  return a.localeCompare(b)
+}
+
+export function buildDeckPreview(
+  list: DeckList | null | undefined,
+  lookup: (id: number) => KrcgCard | undefined = getCard,
+): DeckPreviewSummary {
+  if (!list) {
+    return {
+      cryptCount: 0,
+      libraryCount: 0,
+      totalCount: 0,
+      cryptAvgCap: null,
+      crypt: [],
+      libraryGroups: [],
+    }
+  }
+
+  const countsById = new Map<number, number>()
+  for (const [idStr, rawCount] of Object.entries(list)) {
+    const id = Number(idStr)
+    if (!Number.isInteger(id) || id <= 0) continue
+    if (!Number.isFinite(rawCount) || rawCount <= 0) continue
+    const count = Math.floor(rawCount)
+    if (count <= 0) continue
+    countsById.set(id, (countsById.get(id) ?? 0) + count)
+  }
+
+  const crypt: DeckPreviewCard[] = []
+  const groupMap = new Map<string, DeckLibraryGroup>()
+  let cryptCount = 0
+  let libraryCount = 0
+  let capWeightedSum = 0
+  let capWeightedCount = 0
+
+  for (const [id, count] of countsById) {
+    const card = lookup(id)
+    const kind: 'Crypt' | 'Library' = card ? card.kind : id >= 200000 ? 'Crypt' : 'Library'
+    const name = card
+      ? card.kind === 'Crypt' && card.suffix
+        ? `${card.printed_name} (${card.suffix})`
+        : card.printed_name
+      : `#${id}`
+    const entry: DeckPreviewCard = {
+      id,
+      count,
+      name,
+      capacity: card?.capacity ?? null,
+    }
+
+    if (kind === 'Crypt') {
+      crypt.push(entry)
+      cryptCount += count
+      if (entry.capacity != null) {
+        capWeightedSum += entry.capacity * count
+        capWeightedCount += count
+      }
+    } else {
+      libraryCount += count
+      const type = libraryTypeLabel(card?.types ?? [])
+      let group = groupMap.get(type)
+      if (!group) {
+        group = { type, count: 0, cards: [] }
+        groupMap.set(type, group)
+      }
+      group.count += count
+      group.cards.push(entry)
+    }
+  }
+
+  crypt.sort((a, b) => {
+    const capDiff = (b.capacity ?? -1) - (a.capacity ?? -1)
+    if (capDiff !== 0) return capDiff
+    const countDiff = b.count - a.count
+    if (countDiff !== 0) return countDiff
+    const nameDiff = a.name.localeCompare(b.name)
+    return nameDiff !== 0 ? nameDiff : a.id - b.id
+  })
+
+  const libraryGroups = Array.from(groupMap.values())
+  for (const group of libraryGroups) {
+    group.cards.sort((a, b) => {
+      const nameDiff = a.name.localeCompare(b.name)
+      return nameDiff !== 0 ? nameDiff : a.id - b.id
+    })
+  }
+  libraryGroups.sort((a, b) => compareLibraryTypeLabels(a.type, b.type))
+
+  return {
+    cryptCount,
+    libraryCount,
+    totalCount: cryptCount + libraryCount,
+    cryptAvgCap: capWeightedCount > 0 ? capWeightedSum / capWeightedCount : null,
+    crypt,
+    libraryGroups,
+  }
+}
+
+export function defaultPreviewCardId(summary: DeckPreviewSummary): number | null {
+  return summary.crypt[0]?.id ?? summary.libraryGroups[0]?.cards[0]?.id ?? null
+}
+
+function summaryHasCard(summary: DeckPreviewSummary, cardId: number): boolean {
+  if (summary.crypt.some((c) => c.id === cardId)) return true
+  return summary.libraryGroups.some((g) => g.cards.some((c) => c.id === cardId))
+}
+
+export function resolveLoupeCardId(
+  summary: DeckPreviewSummary,
+  hoveredCardId: number | null,
+  pinnedCardId: number | null,
+): number | null {
+  if (hoveredCardId != null && summaryHasCard(summary, hoveredCardId)) {
+    return hoveredCardId
+  }
+  if (pinnedCardId != null && summaryHasCard(summary, pinnedCardId)) {
+    return pinnedCardId
+  }
+  return defaultPreviewCardId(summary)
 }

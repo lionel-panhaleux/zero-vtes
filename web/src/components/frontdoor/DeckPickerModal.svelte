@@ -1,15 +1,23 @@
 <script lang="ts">
-  import type { CatalogDeck, TaughtDeck } from '@krcg/zvtes-client'
+  import type { CatalogDeck, DeckList, TaughtDeck } from '@krcg/zvtes-client'
   import { classifyDeckSupertype } from '../../lib/game/decks'
+  import DeckListPreview from './DeckListPreview.svelte'
 
   interface Props {
     seatLabel: string
     catalogDecks: CatalogDeck[]
     taughtDecks: TaughtDeck[]
     selectedName: string | null
-    onSelect: (deck: { name: string; title: string; list: Record<string, number> }) => void
+    onSelect: (deck: { name: string; title: string; list: DeckList }) => void
     onClear: () => void
     onClose: () => void
+  }
+
+  interface PickableDeck {
+    name: string
+    title: string
+    list: DeckList
+    meta: string
   }
 
   let {
@@ -22,42 +30,91 @@
     onClose,
   }: Props = $props()
 
-  let tab = $state<'twda' | 'precon' | 'taught'>('twda')
+  let defaultTab = $derived.by((): 'twda' | 'precon' | 'taught' => {
+    if (!selectedName) return 'twda'
+    const cat = catalogDecks.find((d) => d.name === selectedName)
+    if (cat?.kind === 'precon') return 'precon'
+    if (cat?.kind === 'twda') return 'twda'
+    if (taughtDecks.some((d) => d.name === selectedName)) return 'taught'
+    return 'twda'
+  })
+
+  let tabOverride = $state<'twda' | 'precon' | 'taught' | null>(null)
+  let tab = $derived(tabOverride ?? defaultTab)
   let query = $state('')
+  let highlightedOverride = $state<string | null>(null)
 
-  let filteredTwda = $derived.by(() => {
+  let visibleDecks = $derived.by((): PickableDeck[] => {
     const q = query.trim().toLowerCase()
-    return catalogDecks
-      .filter((d) => d.kind === 'twda')
-      .filter((d) => !q || d.title.toLowerCase().includes(q) || d.name.toLowerCase().includes(q))
-      .slice(0, 80)
-  })
-
-  let filteredPrecons = $derived.by(() => {
-    const q = query.trim().toLowerCase()
-    return catalogDecks
-      .filter((d) => d.kind === 'precon')
-      .filter((d) => !q || d.title.toLowerCase().includes(q) || d.name.toLowerCase().includes(q))
-  })
-
-  let filteredTaught = $derived.by(() => {
-    const q = query.trim().toLowerCase()
+    if (tab === 'twda') {
+      return catalogDecks
+        .filter((d) => d.kind === 'twda')
+        .filter((d) => !q || d.title.toLowerCase().includes(q) || d.name.toLowerCase().includes(q))
+        .slice(0, 80)
+        .map((d) => ({
+          name: d.name,
+          title: d.title,
+          list: d.list,
+          meta: `${classifyDeckSupertype(d.list)}${d.date ? ` · ${d.date.slice(0, 4)}` : ''}`,
+        }))
+    }
+    if (tab === 'precon') {
+      return catalogDecks
+        .filter((d) => d.kind === 'precon')
+        .filter((d) => !q || d.title.toLowerCase().includes(q) || d.name.toLowerCase().includes(q))
+        .map((d) => ({
+          name: d.name,
+          title: d.title,
+          list: d.list,
+          meta: d.name.replace(d.title, '').replace(/[()]/g, '').trim() || d.name,
+        }))
+    }
     return taughtDecks
       .filter((d) => !q || d.title.toLowerCase().includes(q) || d.name.toLowerCase().includes(q))
       .slice(0, 80)
+      .map((d) => ({
+        name: d.name,
+        title: d.title,
+        list: d.list,
+        meta: `${(d.vp_share * 100).toFixed(0)}% VP · ${d.date.slice(0, 4)}`,
+      }))
   })
+
+  let highlightedName = $derived(highlightedOverride ?? selectedName)
+
+  let highlightedDeck = $derived.by((): PickableDeck | null => {
+    if (highlightedName) {
+      const match = visibleDecks.find((d) => d.name === highlightedName)
+      if (match) return match
+    }
+    return visibleDecks[0] ?? null
+  })
+
+  function confirmDeck(deck: PickableDeck | null): void {
+    if (!deck) return
+    onSelect({ name: deck.name, title: deck.title, list: deck.list })
+  }
 </script>
 
-<!-- svelte-ignore a11y_no_static_element_interactions -->
-<div
-  class="picker-backdrop"
-  onclick={onClose}
+<svelte:window
   onkeydown={(e) => {
-    if (e.key === 'Escape') onClose()
+    if (e.key === 'Escape') {
+      e.preventDefault()
+      onClose()
+    }
   }}
->
+/>
+
+<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+<div class="picker-backdrop" onclick={onClose}>
   <!-- svelte-ignore a11y_click_events_have_key_events -->
-  <div class="picker-modal" role="dialog" aria-label={`Choose deck for ${seatLabel}`} tabindex="-1" onclick={(e) => e.stopPropagation()}>
+  <div
+    class="picker-modal"
+    role="dialog"
+    aria-label={`Choose deck for ${seatLabel}`}
+    tabindex="-1"
+    onclick={(e) => e.stopPropagation()}
+  >
     <header class="picker-head">
       <span class="picker-title">Choose Deck · {seatLabel}</span>
       <div class="picker-head-actions">
@@ -76,7 +133,9 @@
           aria-selected={tab === 'twda'}
           class="tab-btn"
           class:is-active={tab === 'twda'}
-          onclick={() => { tab = 'twda' }}
+          onclick={() => {
+            tabOverride = 'twda'
+          }}
         >
           TWDA
         </button>
@@ -86,7 +145,9 @@
           aria-selected={tab === 'precon'}
           class="tab-btn"
           class:is-active={tab === 'precon'}
-          onclick={() => { tab = 'precon' }}
+          onclick={() => {
+            tabOverride = 'precon'
+          }}
         >
           Precons
         </button>
@@ -96,7 +157,9 @@
           aria-selected={tab === 'taught'}
           class="tab-btn"
           class:is-active={tab === 'taught'}
-          onclick={() => { tab = 'taught' }}
+          onclick={() => {
+            tabOverride = 'taught'
+          }}
         >
           Teach the Bot
         </button>
@@ -109,52 +172,64 @@
       />
     </div>
 
-    <div class="picker-list">
-      {#if tab === 'twda'}
-        {#each filteredTwda as d (d.name)}
-          <button
-            type="button"
-            class="deck-row"
-            class:is-selected={selectedName === d.name}
-            onclick={() => onSelect({ name: d.name, title: d.title, list: d.list })}
-          >
-            <span class="deck-title">{d.title}</span>
-            <span class="deck-meta">
-              {classifyDeckSupertype(d.list)}
-              {#if d.date} · {d.date.slice(0, 4)}{/if}
-            </span>
-          </button>
-        {/each}
-      {:else if tab === 'precon'}
-        {#each filteredPrecons as d (d.name)}
-          <button
-            type="button"
-            class="deck-row"
-            class:is-selected={selectedName === d.name}
-            onclick={() => onSelect({ name: d.name, title: d.title, list: d.list })}
-          >
-            <span class="deck-title">{d.title}</span>
-            <span class="deck-meta">{d.name}</span>
-          </button>
-        {/each}
-      {:else}
-        {#if filteredTaught.length === 0}
-          <div class="picker-empty">No bot deck measurements served yet.</div>
+    <div class="picker-body">
+      <div class="picker-list">
+        {#if visibleDecks.length === 0}
+          <div class="picker-empty">
+            {tab === 'taught' && taughtDecks.length === 0
+              ? 'No bot deck measurements served yet.'
+              : 'No matching decks.'}
+          </div>
         {:else}
-          {#each filteredTaught as d (d.name)}
+          {#each visibleDecks as d (d.name)}
             <button
               type="button"
               class="deck-row"
-              class:is-selected={selectedName === d.name}
-              onclick={() => onSelect({ name: d.name, title: d.title, list: d.list })}
+              class:is-highlighted={highlightedDeck?.name === d.name}
+              class:is-assigned={selectedName === d.name}
+              onclick={() => {
+                highlightedOverride = d.name
+              }}
+              ondblclick={() => confirmDeck(d)}
             >
               <span class="deck-title">{d.title}</span>
-              <span class="deck-meta">{(d.vp_share * 100).toFixed(0)}% VP share</span>
+              <span class="deck-meta">{d.meta}</span>
             </button>
           {/each}
         {/if}
-      {/if}
+      </div>
+
+      <div class="picker-preview">
+        <DeckListPreview
+          list={highlightedDeck?.list ?? null}
+          title={highlightedDeck?.title ?? null}
+          subtitle={highlightedDeck?.meta ?? null}
+          emptyMessage="Highlight a deck to preview its cards."
+        />
+      </div>
     </div>
+
+    <footer class="picker-foot">
+      <div class="foot-summary">
+        {#if highlightedDeck}
+          <span class="foot-deck-name">{highlightedDeck.title}</span>
+          <span class="foot-deck-meta">{highlightedDeck.meta}</span>
+        {:else}
+          <span class="foot-deck-meta">No deck selected</span>
+        {/if}
+      </div>
+      <div class="foot-actions">
+        <button type="button" class="ghost" onclick={onClose}>Cancel</button>
+        <button
+          type="button"
+          class="primary"
+          disabled={!highlightedDeck}
+          onclick={() => confirmDeck(highlightedDeck)}
+        >
+          Confirm Deck
+        </button>
+      </div>
+    </footer>
   </div>
 </div>
 
@@ -165,14 +240,17 @@
     z-index: 90;
     background: rgba(10, 9, 10, 0.76);
     display: flex;
-    align-items: center;
+    align-items: flex-start;
     justify-content: center;
+    padding: 16px;
+    overflow-y: auto;
   }
 
   .picker-modal {
-    width: 540px;
-    max-width: 92vw;
-    max-height: 76vh;
+    width: min(1040px, 94vw);
+    height: clamp(584px, calc(100vh - 32px), 620px);
+    margin: auto 0;
+    flex-shrink: 0;
     background: var(--bg-rail);
     border: 1px solid var(--border-strong);
     border-radius: 4px;
@@ -188,6 +266,7 @@
     justify-content: space-between;
     padding: 10px 14px;
     border-bottom: 1px solid var(--border-subtle);
+    flex-shrink: 0;
   }
 
   .picker-title {
@@ -211,6 +290,7 @@
     gap: 10px;
     padding: 8px 14px;
     border-bottom: 1px solid var(--border-subtle);
+    flex-shrink: 0;
   }
 
   .tab-bar {
@@ -241,13 +321,29 @@
     padding: 4px 8px;
   }
 
-  .picker-list {
+  .picker-body {
+    display: grid;
+    grid-template-columns: 330px minmax(0, 1fr);
     flex: 1;
+    min-height: 0;
+  }
+
+  .picker-list {
     overflow-y: auto;
-    padding: 8px 14px;
+    padding: 8px 10px 8px 14px;
+    border-right: 1px solid var(--border-subtle);
     display: flex;
     flex-direction: column;
     gap: 4px;
+    min-height: 0;
+  }
+
+  .picker-preview {
+    padding: 10px 14px 10px 12px;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    min-width: 0;
   }
 
   .deck-row {
@@ -261,8 +357,15 @@
     text-align: left;
   }
 
-  .deck-row:hover,
-  .deck-row.is-selected {
+  .deck-row:hover {
+    background: var(--bg-elevated-hover);
+  }
+
+  .deck-row.is-assigned {
+    border-color: var(--border-strong);
+  }
+
+  .deck-row.is-highlighted {
     border-color: var(--accent-border);
     background: rgba(55, 102, 125, 0.24);
   }
@@ -281,8 +384,47 @@
   }
 
   .picker-empty {
-    padding: 24px;
+    padding: 24px 12px;
     text-align: center;
     color: var(--ink-muted);
+  }
+
+  .picker-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 9px 14px;
+    border-top: 1px solid var(--border-subtle);
+    flex-shrink: 0;
+  }
+
+  .foot-summary {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .foot-deck-name {
+    font-weight: 700;
+    color: var(--ink-primary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .foot-deck-meta {
+    font-size: 11.5px;
+    color: var(--ink-secondary);
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  .foot-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
   }
 </style>
