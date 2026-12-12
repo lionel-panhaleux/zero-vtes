@@ -457,7 +457,10 @@ Predator on RIGHT**.
      Masters, active combat, 5-way referendum*) and side-by-side 4-layer card
      parity against KRCG scans across `1366x768`, `1440x900`, and `1920x1080`.
 4. **Remaining before production launch**:
-   - Upload the `--art` pre-cropped WebP dataset to `static.krcg.org` and set
-     `VITE_ART_BASE_URL` for lower per-card bandwidth.
+   - Publish the open-source card compositor asset pack (`/frame/`,
+     `/frame/manifest.json`, `/web/fonts/`, and build-generated
+     `/art/<slug>.webp` matching `/card/` slugs) on `static.krcg.org`, extract
+     `@krcg/vtes-card` into `sdk/card/` (headless core + Svelte `CardFace` +
+     `<vtes-card>` Web Component), and migrate `zvtes-web` onto those defaults.
    - Empirically playtest shingling thresholds vs. sub-lane density on live
      games.
