@@ -341,15 +341,11 @@ function collectRenderedCopies(view: TableView | null): Set<number> {
   const copies = new Set<number>()
   if (!view) return copies
   for (const s of view.seats) {
-    for (const m of s.ready) {
+    for (const m of [...s.ready, ...s.torpor, ...(s.incapacitated ?? [])]) {
       if (m.card.copy != null) copies.add(m.card.copy)
       for (const att of m.cards) {
         if (att.card.copy != null) copies.add(att.card.copy)
       }
-    }
-    // Only ready minions render attachment chips; torpor/incapacitated attachments fall back to StagePanel.
-    for (const m of [...s.torpor, ...(s.incapacitated ?? [])]) {
-      if (m.card.copy != null) copies.add(m.card.copy)
     }
     for (const ip of s.in_play) {
       if (ip.card.copy != null) copies.add(ip.card.copy)
@@ -551,6 +547,39 @@ export function findCardByCopy(
           name: cardDisplayName(u.card.id, 'Uncontrolled'),
           seat: s.seat,
           zone: 'uncontrolled',
+        }
+      }
+    }
+  }
+  return null
+}
+
+export function findAttachmentHost(
+  view: TableView | null,
+  copy: number | null | undefined,
+): {
+  minion: MinionView
+  name: string
+  seat: number
+  zone: 'ready' | 'torpor' | 'incapacitated'
+} | null {
+  if (!view || copy == null) return null
+  for (const s of view.seats) {
+    const groups: readonly [readonly MinionView[], 'ready' | 'torpor' | 'incapacitated'][] = [
+      [s.ready, 'ready'],
+      [s.torpor, 'torpor'],
+      [s.incapacitated ?? [], 'incapacitated'],
+    ]
+    for (const [list, zone] of groups) {
+      for (const m of list) {
+        if (m.cards.some((c) => c.card.copy === copy)) {
+          const suffix = m.card.numbered && m.card.numbered > 1 ? ` (${m.card.numbered})` : ''
+          return {
+            minion: m,
+            name: `${m.name}${suffix}`,
+            seat: s.seat,
+            zone,
+          }
         }
       }
     }
@@ -1292,7 +1321,12 @@ export function formatCompactOption(
       tone: 'to-blood',
     }
   }
-  if (opt.kind === 'diablerise') return { label: 'Diablerize', tone: 'to-pool' }
+  if (opt.kind === 'diablerise') {
+    return {
+      label: minionName ? `Diablerize ${minionName}` : 'Diablerize',
+      tone: 'to-pool',
+    }
+  }
   if (opt.kind === 'cancel_combat') return { label: 'Cancel combat', tone: 'to-blood' }
   if (opt.kind === 'end_combat') return { label: 'End combat', tone: 'to-blood' }
   if (opt.kind === 'transfer') return { label: '+1 Blood', tone: 'to-blood' }
@@ -1464,12 +1498,40 @@ export function formatCompactOption(
   }
   if (opt.kind === 'resolve_rider' || opt.kind === 'resolve_printed') {
     const summary = formatEffectsSummary(opt.effects, view)
-    if (summary) return { label: summary, tone: 'default' }
     const fromPurpose = formatPurposeActionLabel(decision, view)
-    if (fromPurpose) return { label: fromPurpose, tone: 'default' }
+    const hasLoss = opt.effects?.some(
+      (e) =>
+        e.kind === 'burn' ||
+        e.kind === 'damage' ||
+        ((e.kind === 'pool' || e.kind === 'blood') && (e.n ?? 0) < 0),
+    )
+    const hasGain = opt.effects?.some(
+      (e) => (e.kind === 'pool' || e.kind === 'blood') && (e.n ?? 0) > 0,
+    )
+    const tone: PillTone = hasLoss ? 'to-pool' : hasGain ? 'to-blood' : 'default'
+    const host = opt.card?.copy != null ? findAttachmentHost(view, opt.card.copy) : null
+    const subject = cardName
+      ? host
+        ? `${cardName} (${host.name})`
+        : cardName
+      : minionName
+    const showSubject =
+      subject != null &&
+      fromPurpose == null &&
+      (ctx.includeCardName ||
+        decision?.source == null ||
+        (opt.card?.id != null && decision.source.id !== opt.card.id))
+    const detail = fromPurpose ?? summary
+    if (showSubject) {
+      return {
+        label: detail ? `${subject}: ${detail}` : `Resolve ${subject}`,
+        tone,
+      }
+    }
+    if (detail) return { label: detail, tone }
     return {
-      label: cardName ?? minionName ?? 'Resolve',
-      tone: 'default',
+      label: subject ? `Resolve ${subject}` : 'Resolve',
+      tone,
     }
   }
   if (opt.kind === 'declare_block') {
@@ -1644,9 +1706,34 @@ function formatPurposePassOption(
   if (!p) return null
   const a = decision.about
   const mName = a?.minion != null ? findCardByCopy(view, a.minion)?.name ?? null : null
+  const cardName =
+    a?.card?.id != null
+      ? cardDisplayName(a.card.id)
+      : a?.card?.copy != null
+        ? findCardByCopy(view, a.card.copy)?.name ?? null
+        : null
   switch (p) {
     case 'anarch_convert':
-      return { label: 'Keep him in play', tone: 'default' }
+      return a?.detail === 'chosen' ? null : { label: 'Keep him in play', tone: 'default' }
+    case 'pay_or_burn':
+      return { label: cardName ? `Let ${cardName} burn` : 'Let it burn', tone: 'to-pool' }
+    case 'pool_or_minion_burned':
+      return { label: mName ? `Let ${mName} burn` : 'Let it burn', tone: 'to-pool' }
+    case 'blood_or_burned':
+      return {
+        label: cardName ? `Let ${cardName} burn` : mName ? `Let ${mName} burn` : 'Let it burn',
+        tone: 'to-pool',
+      }
+    case 'move_off_burned_bearer':
+      return { label: 'Let it burn', tone: 'to-pool' }
+    case 'lock_or_discard':
+      return { label: mName ? `Lock ${mName}` : 'Lock', tone: 'to-pool' }
+    case 'avoid_damage':
+      return a?.m != null ? { label: `Take ${a.m} damage`, tone: 'to-pool' } : null
+    case 'blood_or_camarilla':
+      return { label: 'Become Camarilla', tone: 'default' }
+    case 'pool_or_no_transfers':
+      return { label: 'Lose next transfers', tone: 'to-pool' }
     case 'named_onto_or_damage':
       return a?.n != null ? { label: `Take ${a.n} damage`, tone: 'to-pool' } : null
     case 'take_chosen':
@@ -1659,6 +1746,97 @@ function formatPurposePassOption(
       return { label: 'No strike', tone: 'to-pool' }
     case 'master_from_hand_or_burn':
       return { label: `Burn ${mName ?? 'minion'}`, tone: 'to-pool' }
+    case 'minion_of':
+      if (a?.detail === 'lock' || a?.detail === 'lock_vampires') {
+        return { label: 'Lock no more', tone: 'default' }
+      }
+      if (a?.detail === 'unlock_anarch') {
+        return { label: 'Unlock none', tone: 'default' }
+      }
+      return { label: 'Choose none', tone: 'default' }
+    case 'ashur_picks':
+      return a?.detail === 'to_library'
+        ? { label: 'No more', tone: 'default' }
+        : { label: 'None to your hand', tone: 'default' }
+    case 'x_convictions':
+      return { label: 'No more', tone: 'default' }
+    case 'margin_blood':
+      return mName ? { label: `No blood to ${mName}`, tone: 'default' } : null
+    case 'diablerie_equipment':
+      return { label: 'Take nothing more', tone: 'default' }
+    case 'distribute_from':
+      return { label: 'Move no more blood', tone: 'default' }
+    case 'crypt_search':
+    case 'base_search':
+    case 'crypt_to_ready':
+    case 'library_to_top':
+      return { label: 'Find none', tone: 'default' }
+    case 'choose_circle':
+      return { label: 'Keep own circle', tone: 'default' }
+    case 'store_search':
+    case 'discipline_search':
+    case 'research_search':
+      return { label: 'Stop searching', tone: 'default' }
+    case 'ally_search':
+    case 'retainer_search':
+      return { label: 'Find nothing', tone: 'default' }
+    case 'redraw':
+      return { label: cardName ? `Keep ${cardName}` : 'Keep card', tone: 'default' }
+    case 'put_found_on':
+      return {
+        label: cardName ? `Keep ${cardName} in hand` : 'Keep in hand',
+        tone: 'default',
+      }
+    case 'ash_to_library_bottom':
+      return { label: 'Move no more cards', tone: 'default' }
+    case 'store_up_to':
+      return { label: 'Put no more', tone: 'default' }
+    case 'store_own_hand':
+      return { label: 'Put none', tone: 'default' }
+    case 'burn_from_library_top':
+      return { label: 'Burn none', tone: 'default' }
+    case 'second_copy_onto':
+      return { label: 'Put no second copy', tone: 'default' }
+    case 'damage_voter_for_blood':
+      return { label: 'Inflict no damage', tone: 'default' }
+    case 'represent_picks':
+      return { label: 'Put no more in play', tone: 'default' }
+    case 'extra_hires':
+      return { label: 'Bring no more', tone: 'default' }
+    case 'search_onto':
+      return { label: 'Take nothing', tone: 'default' }
+    case 'exchange_looked':
+      return { label: 'Exchange nothing', tone: 'default' }
+    case 'cancel_attempt':
+      return { label: 'Keep attempt', tone: 'default' }
+    case 'steal_for_corruption':
+      return { label: "Don't steal", tone: 'default' }
+    case 'burn_blood_to_anarch':
+      return { label: 'No Anarch', tone: 'default' }
+    case 'burn_locations_for_pool':
+      return { label: 'Stop burning locations', tone: 'default' }
+    case 'swap_equip_from_prey':
+      return { label: 'Keep equipment', tone: 'default' }
+    case 'gain_victim_discipline':
+      return { label: 'Gain no Discipline', tone: 'default' }
+    case 'award_trophy':
+      return { label: 'Award no trophy', tone: 'default' }
+    case 'move_for_blood':
+      return { label: "Don't move it", tone: 'default' }
+    case 'looked_to_hand':
+      return { label: 'Take no more', tone: 'default' }
+    case 'masters_from_hand':
+      return { label: 'Put no more', tone: 'default' }
+    case 'name_own_ash_card':
+      return { label: 'Name none', tone: 'default' }
+    case 'put_in_play_search':
+      return { label: 'Put nothing in play', tone: 'default' }
+    case 'ready_titled_left':
+      return { label: 'Play no card', tone: 'default' }
+    case 'search_equip_for':
+      return { label: 'Find no equipment', tone: 'default' }
+    case 'uncontrolled_blood':
+      return { label: 'Add no blood', tone: 'default' }
     case 'may_bottom_top':
     case 'may_bottom_looked':
       return { label: 'Leave on top', tone: 'default' }
@@ -1667,9 +1845,15 @@ function formatPurposePassOption(
     case 'may_store_aim':
     case 'may_recycle_canceled':
       return { label: 'Leave in ash heap', tone: 'default' }
+    case 'may_put_on':
+      return {
+        label: cardName ? `Leave ${cardName} in ash heap` : 'Leave in ash heap',
+        tone: 'default',
+      }
     case 'may_torture':
       return { label: 'No torture counter', tone: 'default' }
     case 'may_lock_for_blood':
+    case 'may_lock_for_discipline_search':
       return { label: 'Leave unlocked', tone: 'default' }
     case 'may_burn_looked_master':
     case 'may_lock_to_discard_looked':
@@ -1681,8 +1865,14 @@ function formatPurposePassOption(
       return { label: 'Gain no pool', tone: 'default' }
     case 'may_lock_card_for_block':
       return { label: `Lock ${mName ?? 'blocker'}`, tone: 'to-pool' }
+    case 'may_discard_for_block':
+      return { label: `Lock ${mName ?? 'blocker'}`, tone: 'to-pool' }
     case 'may_new_combat':
       return { label: 'End combat', tone: 'default' }
+    case 'may_cancel_combat':
+      return { label: 'Continue combat', tone: 'default' }
+    case 'may_join_combat':
+      return { label: 'Stay out of combat', tone: 'default' }
     case 'may_ready_chosen':
       return { label: 'Leave uncontrolled', tone: 'default' }
     case 'may_take_title':
@@ -1695,6 +1885,44 @@ function formatPurposePassOption(
       return { label: 'Keep hand size', tone: 'default' }
     case 'may_burn_edge_for_pool':
       return { label: 'Keep the Edge', tone: 'default' }
+    case 'may_take_edge':
+      return { label: 'Leave the Edge', tone: 'default' }
+    case 'may_skip_turn':
+      return { label: 'Play your turn', tone: 'default' }
+    case 'may_burn_instead_of_unlock':
+      return { label: 'Unlock as normal', tone: 'default' }
+    case 'may_burn_ally_for_location':
+      return { label: 'Let location burn', tone: 'to-pool' }
+    case 'may_burn_weapon':
+      return { label: 'Burn no weapon', tone: 'default' }
+    case 'may_discard_to_keep':
+      return { label: 'Let them take it', tone: 'to-pool' }
+    case 'may_draw_extra':
+      return { label: 'Draw no more', tone: 'default' }
+    case 'may_join_sect':
+      return { label: 'Keep its sect', tone: 'default' }
+    case 'may_put_discarded_on_actor':
+      return { label: 'Put none on it', tone: 'default' }
+    case 'may_prevent_out_of_combat':
+      return { label: 'Prevent no damage', tone: 'to-pool' }
+    case 'block_would_succeed':
+      return { label: 'Let block succeed', tone: 'to-pool' }
+    case 'retainer_burns_weapon_or_damage':
+      return { label: 'Inflict damage', tone: 'default' }
+    case 'burn_replacement':
+      return { label: 'Let it burn', tone: 'to-pool' }
+    case 'keep_spent_blood':
+      return { label: 'Burn blood normally', tone: 'default' }
+    case 'remove_clan_vampire_or_burn':
+      return { label: 'Burn card', tone: 'to-pool' }
+    case 'entry_remove_or_burn':
+      return { label: `Burn ${mName ?? 'minion'}`, tone: 'to-pool' }
+    case 'entry_remove_for_life':
+      return { label: 'Remove no more', tone: 'default' }
+    case 'equip_from_hand_on_entry':
+      return { label: 'Equip nothing', tone: 'default' }
+    case 'torpor_massacre':
+      return { label: 'Burn no vampire', tone: 'default' }
     case 'may_burn_blood_to_burn_pool':
     case 'may_burn_blood_to_peek':
     case 'may_prevent_for_blood':
@@ -1753,7 +1981,7 @@ function formatPurposePassOption(
     case 'library_to_hand':
       return a?.detail === 'may_search'
         ? { label: "Don't search", tone: 'default' }
-        : null
+        : { label: 'Find none', tone: 'default' }
     default:
       return null
   }
@@ -1806,6 +2034,16 @@ export function formatPassOption(
   }
   if (opt.effects?.some((e) => e.kind === 'role' && e.role === 'camarilla')) {
     return { label: 'Become Camarilla', tone: 'default' }
+  }
+  if (decision?.window === 'torpor_block') {
+    return { label: 'Leave in torpor', tone: 'default' }
+  }
+  if (
+    decision?.window === 'play_terms' &&
+    (decision.about?.detail === 'cost_counters' ||
+      decision.about?.detail === 'cost_reductions')
+  ) {
+    return { label: 'No reduction', tone: 'default' }
   }
   if (decision?.window === 'rider_terms' && decision.about?.detail === 'pool_or_burn') {
     const src = decision.source?.id != null ? cardDisplayName(decision.source.id) : 'card'
@@ -2464,8 +2702,9 @@ export function computeInteraction(
       (!boundToTable ||
         opt.kind === 'continue_action' ||
         opt.kind === 'unlock_for_blood' ||
-        (decision.window === 'resolution_choice' &&
-          (opt.kind === 'resolve_rider' || opt.kind === 'resolve_printed'))) &&
+        opt.kind === 'diablerise' ||
+        opt.kind === 'resolve_rider' ||
+        opt.kind === 'resolve_printed') &&
       opt.kind !== 'name_card'
     ) {
       globalOptions.push(opt)
@@ -3222,6 +3461,7 @@ function hasSubstantivePass(
   decision: Decision,
 ): boolean {
   if (!passOpt) return false
+  if (decision.window === 'torpor_block') return true
   if (
     passOpt.effects?.some((e) => e.kind !== 'end_phase' && e.kind !== 'block')
   ) {
@@ -3233,23 +3473,17 @@ function hasSubstantivePass(
   ) {
     return true
   }
+  if (
+    decision.window === 'play_terms' &&
+    (decision.about?.detail === 'cost_counters' ||
+      decision.about?.detail === 'cost_reductions')
+  ) {
+    return true
+  }
   if (formatPurposePassOption(decision, null) != null) {
     return true
   }
-  const substantivePurposes = new Set([
-    'pay_or_burn',
-    'pool_or_minion_burned',
-    'blood_or_burned',
-    'entry_remove_or_burn',
-    'move_off_burned_bearer',
-    'lock_or_discard',
-    'may_discard_for_block',
-    'avoid_damage',
-    'blood_or_camarilla',
-    'pool_or_no_transfers',
-    'may_burn_ally_for_location',
-  ])
-  return decision.purpose != null && substantivePurposes.has(decision.purpose)
+  return decision.purpose === 'block_toll'
 }
 
 export function getBoardCardChoices(
@@ -3300,13 +3534,35 @@ export function getBoardCardChoices(
     actionCardChoices.length > 0 ? [...filtered, ...actionCardChoices] : filtered
   if (
     combined.length > 0 &&
-    (decision.source?.id != null || decision.window === 'resolution_choice') &&
+    (decision.source?.id != null ||
+      decision.window === 'resolution_choice' ||
+      decision.window === 'torpor_block') &&
     hasSubstantivePass(inter.passOption, decision) &&
     !combined.some((o) => o.index === inter.passOption!.index)
   ) {
     return [...combined, inter.passOption!]
   }
   return combined
+}
+
+export function getNonCardActionChoices(
+  decision: Decision | null,
+  view: TableView | null,
+  inter: InteractionHighlights,
+): OptionView[] {
+  if (!decision || decision.allocation) return []
+  if (getResolvingCard(decision, view, inter) != null) return []
+  if (resolveTabletopAction(view, null) == null) return []
+  if (inter.step !== 'none') return []
+  if (decision.window !== 'torpor_block') return []
+  const list = decision.options.filter(
+    (o) => o.kind !== 'pass' && o.kind !== 'name_card' && !isNonHandPlayOption(o),
+  )
+  if (list.length === 0) return []
+  if (inter.passOption && !list.some((o) => o.index === inter.passOption!.index)) {
+    return [...list, inter.passOption]
+  }
+  return list
 }
 
 export function getStageChoices(
@@ -3319,6 +3575,9 @@ export function getStageChoices(
   const boardShown = new Set(
     getBoardCardChoices(decision, view, inter).map((o) => o.index),
   )
+  const nonCardShown = new Set(
+    getNonCardActionChoices(decision, view, inter).map((o) => o.index),
+  )
   const combatShown = new Set(
     getCombatDirectChoices(decision, view, inter).map((o) => o.index),
   )
@@ -3329,11 +3588,12 @@ export function getStageChoices(
         ? inter.globalOptions
         : []
   const filtered = raw.filter(
-    (o) => !boardShown.has(o.index) && !combatShown.has(o.index),
+    (o) => !boardShown.has(o.index) && !nonCardShown.has(o.index) && !combatShown.has(o.index),
   )
   if (
     filtered.length > 0 &&
     boardShown.size === 0 &&
+    nonCardShown.size === 0 &&
     hasSubstantivePass(inter.passOption, decision) &&
     !filtered.some((o) => o.index === inter.passOption!.index)
   ) {
@@ -3736,6 +3996,16 @@ function formatStagedTargetHint(
   return null
 }
 
+function stripLeadingSourcePrefix(text: string, sourceName: string | null): string {
+  if (!sourceName) return text
+  const prefix = `${sourceName}: `
+  if (text.toLowerCase().startsWith(prefix.toLowerCase())) {
+    const rest = text.slice(prefix.length).trim()
+    if (rest) return capitalizeFirst(rest)
+  }
+  return text
+}
+
 function formatTermsPrompt(
   decision: Decision,
   view: TableView | null,
@@ -3995,6 +4265,18 @@ function formatTermsPrompt(
         return 'Choose referendum card'
       case 'discard_same_name':
         return 'Discard matching cards'
+      case 'hold_card':
+        return 'Choose ash heap card to put on Hold'
+      case 'x_held':
+        return 'Choose held cards to lock'
+      case 'x_points_minions':
+        return 'Choose X points to allocate among minions'
+      case 'copies_controlled':
+        return 'Choose controlled copies'
+      case 'actor_gain':
+        return 'Choose blood gain'
+      case 'target_capacity':
+        return 'Choose target capacity'
       default:
         return d ? capitalizeFirst(d.replace(/_/g, ' ')) : 'Choose terms'
     }
@@ -4027,6 +4309,7 @@ function formatPurposePrompt(
   if (!p) return null
   const a = decision.about
   const d = a?.detail ?? null
+  const clan = a?.clan ? formatClanId(a.clan) : null
   const mName = a?.minion != null ? findCardByCopy(view, a.minion)?.name ?? 'minion' : null
   const toName = a?.to != null ? findCardByCopy(view, a.to)?.name ?? null : null
   const cardName =
@@ -4035,17 +4318,33 @@ function formatPurposePrompt(
       : a?.card?.copy != null
         ? findCardByCopy(view, a.card.copy)?.name ?? null
         : null
+  const seatLabel =
+    a?.seat != null
+      ? a.seat === viewerSeat
+        ? 'you'
+        : `Seat ${seatLetter(a.seat)}`
+      : null
   const seatWho =
     a?.seat != null
       ? a.seat === viewerSeat
         ? 'your'
         : `Seat ${seatLetter(a.seat)}'s`
       : null
+  const seatOf =
+    a?.seat != null
+      ? a.seat === viewerSeat
+        ? 'of yours'
+        : `of Seat ${seatLetter(a.seat)}`
+      : null
 
   switch (p) {
     case 'discard_chosen':
+      if (d === 'combat') return `Discard ${plural(a?.n ?? 1, 'combat card', 'combat cards')}`
+      return `Discard ${plural(a?.n ?? 1, 'card', 'cards')}`
     case 'pursuit_discard':
       return `Discard ${plural(a?.n ?? 1, 'card', 'cards')}`
+    case 'pursuit_draw':
+      return `${cardName ?? 'Card'}: replace a card and draw more`
     case 'discard_from_hand_of':
       return seatWho ? `Discard from ${seatWho} hand` : 'Choose hand to discard from'
     case 'bottom':
@@ -4210,21 +4509,101 @@ function formatPurposePrompt(
       return `Prevent ${a?.n ?? 1} damage on ${mName ?? 'minion'} with ${cardName ?? 'card'}?`
     case 'library_to_hand':
       return d === 'may_search' ? 'Search your library?' : 'Search library for a card'
+    case 'library_to_top':
+      return 'Choose a card in your library to put on top'
     case 'choose_for_card': {
-      const clan = a?.clan ? formatClanId(a.clan) : 'vampire'
-      if (d === 'unblockable_non_bleed') return `Choose ${clan} (non-bleed unblockable)`
-      if (d === 'does_not_unlock') return `Choose ${clan} (does not unlock)`
-      return `Choose ${clan}`
+      const targetClan = clan ?? 'vampire'
+      if (d === 'unblockable_non_bleed') return `Choose ${targetClan} (non-bleed unblockable)`
+      if (d === 'does_not_unlock') return `Choose ${targetClan} (does not unlock)`
+      return `Choose ${targetClan}`
     }
     case 'minion_of': {
-      const targetDetail = d ? d.replace(/_/g, ' ') : 'minion'
-      return `Choose minion (${targetDetail})`
+      const of = seatOf ? ` ${seatOf}` : ''
+      switch (d) {
+        case 'lock':
+          return `Lock a minion${of}`
+        case 'move_onto_any':
+          return `Choose any minion to get ${cardName ?? 'card'}`
+        case 'move_to_younger_locked':
+          return `Choose a younger locked vampire to get ${cardName ?? 'card'}`
+        case 'heal_host':
+          return 'Have a ready Anarch burn 1 blood to add 1 life?'
+        case 'burn_ally_up_to':
+          return `Burn an ally${of}`
+        case 'lock_other_anarch':
+          return 'Choose another ready Anarch of yours to lock'
+        case 'blind_spot':
+          return `Choose a minion${of} that cannot block or react`
+        case 'corrupt':
+          return `Choose a minion${of} for a corruption counter`
+        case 'lock_vampires':
+          return `Lock up to two vampires${of}`
+        case 'lock_younger':
+          return `Lock an unlocked ready vampire${of} younger than the acting vampire`
+        case 'siphon':
+          return `Choose a vampire in torpor to steal ${a?.n ?? 1} blood from`
+        case 'equip_found_on':
+          return `Choose a ready minion${of} to equip the card found`
+        case 'rearrange':
+          return `Choose a ready minion${of} to take ${cardName ?? 'card'}`
+        case 'blood_to_acting':
+          return `Choose a non-blocking vampire${of} to move blood to the acting vampire`
+        case 'unlock_anarch':
+          return 'Unlock a ready Anarch of yours?'
+        case 'burn_blood':
+          return `Choose a ready ${clan ?? 'vampire'} of yours to burn 1 blood`
+        case 'host_card':
+          return `Choose the minion${of} who gets ${cardName ?? 'card'}`
+        case 'lock_oldest':
+          return `Choose one of the oldest ${clan ?? 'vampires'}${of} to lock`
+        case 'hunt_blood_to':
+          return `Move ${a?.n ?? 1} hunt blood to another vampire of yours`
+        case 'oldest_gain_blood':
+          return 'Choose one of your two oldest ready vampires to gain 1 blood'
+        case 'gain_blood':
+          return `Choose a ready vampire of yours to gain ${a?.n ?? 1} blood`
+        case 'burn_crowded_clan':
+          return 'Choose a vampire to burn (clan with 3+ controlled)'
+        case 'burn_self_contested':
+          return 'Choose which copy of this vampire to burn'
+        case 'damage':
+          return `Choose a ready minion of yours to take ${a?.n ?? 1} unpreventable damage`
+        case 'damage_imbued':
+          return `Choose another ready imbued of yours to take ${a?.n ?? 1} unpreventable damage`
+        case 'block_mark':
+          return 'Choose a ready minion to get intercept against'
+        case 'baron_city':
+          return `Choose a vampire whose city ${cardName ?? 'this card'} claims`
+        case 'joint_blocker':
+          return 'Choose which of your two vampires blocks'
+        case 'become_combatant':
+          return 'Choose a Blood Brother to become your combatant'
+        case 'guess_chosen':
+          return `Burn ${a?.n ?? 1} pool to guess ${cardName ?? 'card'}'s vampire?`
+        case 'blood_from_to':
+          return `Choose a ready ${clan ?? 'vampire'} to receive ${a?.n ?? 1} blood`
+        case 'blood_to_bishop':
+          return `Choose a bishop of your predator to receive ${a?.n ?? 1} blood`
+        case 'cancel_maneuver':
+          return "Cancel the opposing minion's maneuver?"
+        case 'burn':
+          return `Choose a minion${of} to burn`
+        case 'unlock':
+          return `Choose a minion${of} to unlock`
+        default: {
+          const targetDetail = d ? d.replace(/_/g, ' ') : 'minion'
+          return `Choose a minion${of} (${targetDetail})`
+        }
+      }
     }
     case 'pay_or_burn':
       return `${cardName ?? 'Card'}: pay ${a?.n ?? 1} pool or burn`
     case 'pool_or_minion_burned':
       return `${mName ?? 'Minion'}: pay ${a?.n ?? 1} pool or burn`
     case 'blood_or_burned':
+      if (cardName) {
+        return `${mName ?? 'Minion'}: burn ${a?.n ?? 1} blood or ${cardName} is burned`
+      }
       return `${mName ?? 'Minion'}: burn ${a?.n ?? 1} blood or burn`
     case 'lock_or_discard':
       return `${mName ?? 'Minion'}: discard or lock`
@@ -4233,11 +4612,15 @@ function formatPurposePrompt(
     case 'block_toll':
       return `${mName ?? 'Minion'}: pay block toll or resign`
     case 'entry_burn':
-      return 'Burn an ally or retainer you control'
+      return mName
+        ? `${mName} entered play: burn an ally or retainer you control`
+        : 'Burn an ally or retainer you control'
     case 'remove_uncontrolled':
       return 'Choose uncontrolled vampire to remove'
     case 'remove_from_ash':
-      return `Remove ${plural(a?.n ?? 1, 'card', 'cards')} from ash heap`
+      return seatWho
+        ? `Remove ${plural(a?.n ?? 1, 'card', 'cards')} from ${seatWho} ash heap`
+        : `Remove ${plural(a?.n ?? 1, 'card', 'cards')} from ash heap`
     case 'give_blood':
       return mName ? `Choose vampire receiving blood from ${mName}` : 'Choose vampire receiving blood'
     case 'burn_order':
@@ -4249,10 +4632,12 @@ function formatPurposePrompt(
     case 'secret_number':
       return 'Choose a secret number'
     case 'guess_number':
-      return 'Guess the number'
+      return a?.n != null
+        ? `Guess the number 1–${a.n} held by ${seatLabel ?? 'opponent'}`
+        : 'Guess the number'
     case 'anarch_convert':
       return d === 'chosen'
-        ? 'Choose a vampire for blood, or gain 1 pool'
+        ? 'Gain 1 pool or draw 1 card from your crypt'
         : 'Choose a vampire to become Anarch, or keep him in play'
     case 'ashur_picks':
       return d === 'to_library'
@@ -4269,9 +4654,309 @@ function formatPurposePrompt(
         ? `Choose side for ${mName}'s votes & ballots`
         : 'Choose side for coerced votes & ballots'
     case 'bid':
+      if (seatWho && a?.n != null) {
+        return `Bid more than ${seatWho} ${a.n} pool${mName ? ` for ${mName}` : ''}`
+      }
+      if (a?.n != null) {
+        return `Bid more than ${a.n} pool${mName ? ` for ${mName}` : ''}`
+      }
+      return mName ? `Bid pool for ${mName}` : 'Bid pool'
     case 'boon_auction':
-    case 'time_auction':
-      return a?.n != null ? `Bid more than ${a.n} pool` : 'Bid pool'
+      return a?.n != null
+        ? `Bid more than ${a.n} pool to keep ${seatLabel ?? 'player'} in the game`
+        : `Bid pool to keep ${seatLabel ?? 'player'} in the game`
+    case 'time_auction': {
+      const lot = mName ?? cardName
+      if (seatWho && a?.n != null) {
+        return `Bid more than ${seatWho} ${a.n} pool${lot ? ` for ${lot}` : ''}`
+      }
+      if (a?.n != null) {
+        return `Bid more than ${a.n} pool${lot ? ` for ${lot}` : ''}`
+      }
+      return lot ? `Bid pool for ${lot}` : 'Bid pool'
+    }
+    case 'may_skip_turn':
+      return 'Skip your turn?'
+    case 'may_take_edge':
+      return 'Take control of the Edge?'
+    case 'may_join_combat':
+      return `Lock ${mName ?? 'minion'} to join combat?`
+    case 'may_cancel_combat':
+      return mName ? `${mName}: cancel the combat?` : 'Cancel the combat?'
+    case 'may_burn_instead_of_unlock':
+      return `${mName ?? 'Minion'}: burn ${cardName ?? 'card'} instead of unlocking?`
+    case 'may_burn_ally_for_location':
+      return `Burn an ally instead of ${cardName ?? 'the location'}?`
+    case 'may_burn_weapon':
+      return `Burn a weapon ${mName ?? 'minion'} has?`
+    case 'may_discard_for_block':
+      return `Discard a card instead of locking ${mName ?? 'blocker'}?`
+    case 'may_discard_to_keep':
+      return `Discard a master card to keep ${cardName ?? 'card'}?`
+    case 'may_draw_extra':
+      return a?.n != null && a.n > 1
+        ? `Draw ${a.n} extra cards (discard afterward)?`
+        : 'Draw an additional card (discard afterward)?'
+    case 'may_join_sect':
+      return `${mName ?? 'Minion'}: become ${d ? capitalizeFirst(d) : 'sect'}?`
+    case 'may_lock_for_discipline_search':
+      return `Lock ${cardName ?? 'card'} to search for a Discipline?`
+    case 'may_put_discarded_on_actor':
+      return `Put a discarded equipment on ${mName ?? 'acting minion'}?`
+    case 'may_put_on':
+      return `Put ${cardName ?? 'card'} on ${mName ?? 'minion'}?`
+    case 'ally_from_ash':
+      return 'Choose ally from your ash heap to move to ready region'
+    case 'ally_search':
+      return `${mName ?? 'Minion'}: search for an ally to put in play`
+    case 'ash_to_library_bottom':
+      return `Put up to ${plural(a?.n ?? 1, 'ash card', 'ash cards')} on bottom of library`
+    case 'ash_to_library_top':
+      return `Put ${plural(a?.n ?? 1, 'imbued ash card', 'imbued ash cards')} on top of library`
+    case 'avenge_imbued':
+      return `${mName ?? 'Minion'}: burn a conviction to inflict 1 damage on ${toName ?? 'target'}?`
+    case 'award_trophy':
+      return `Award a trophy to ${mName ?? 'minion'}?`
+    case 'base_search':
+      return `Choose base version of ${mName ?? 'vampire'} to merge with`
+    case 'becomes_anarch':
+      return 'Choose a non-titled vampire of yours to become Anarch'
+    case 'bind_location':
+      return `Choose a location you control to bind ${mName ?? 'minion'} to`
+    case 'block_would_succeed':
+      return `${mName ?? 'Blocker'}'s block is about to succeed`
+    case 'blood_for_votes':
+      return a?.n != null && a?.m != null
+        ? `Burn 1 blood (cap >${a.n} / >${a.m}) for votes, or pass`
+        : 'Burn 1 blood for votes, or pass'
+    case 'blood_or_camarilla':
+      return `${mName ?? 'Vampire'}: burn 1 blood or become Camarilla`
+    case 'blood_or_no_strike':
+      return `${mName ?? 'Minion'}: burn ${a?.n ?? 1} blood or no strike this round`
+    case 'blood_or_pool':
+      return `Burn ${a?.n ?? 1} blood from another ready vampire, or burn ${a?.m ?? 1} pool`
+    case 'burn_blood_to_anarch':
+      return `${mName ?? 'Vampire'}: burn 1 blood to become Anarch?`
+    case 'burn_convictions':
+      return `${mName ?? 'Imbued'}: choose conviction to burn`
+    case 'burn_copies_pick':
+      return `Choose a copy of ${cardName ?? 'card'} in play to burn (${a?.n ?? 1} more)`
+    case 'burn_from_library_top':
+      return `Burn one of the top ${a?.n ?? 1} cards of ${seatWho ?? 'their'} library?`
+    case 'burn_locations_for_pool':
+      return `Burn a location you control for 1 pool (${a?.n ?? 0} burned)`
+    case 'burn_or_fail':
+      return cardName
+        ? `${mName ?? 'Minion'}: burn blood or ${cardName} burns`
+        : `${mName ?? 'Minion'}: burn blood or the action fails`
+    case 'burn_over_capacity':
+      return `${mName ?? 'Vampire'} exceeds capacity in Orun/Aye: choose which burns`
+    case 'burn_replacement':
+      return `${mName ?? 'Minion'} would burn: choose replacement`
+    case 'cancel_attempt':
+      return `${mName ?? 'Blocker'}: cancel block attempt?`
+    case 'choose_card_circle':
+      return `Choose a circle for ${cardName ?? 'card'}`
+    case 'choose_circle':
+      return `Choose circle for ${mName ?? 'vampire'}`
+    case 'choose_uncontrolled_for_card':
+      return `${cardName ?? 'Card'}: choose an uncontrolled vampire`
+    case 'clot_fate':
+      return `${mName ?? 'Vampire'} burns or goes to torpor`
+    case 'contest_payment':
+      return `Pay contest for ${mName ?? 'vampire'}: 1 pool or 1 blood`
+    case 'corruption_owner':
+      return `Choose whose corruption counter on ${mName ?? 'minion'} burns`
+    case 'counter_destination':
+      return 'Choose the card receiving the counter'
+    case 'crypt_search':
+      return `Choose a ${clan ?? 'vampire'} in your crypt for uncontrolled region`
+    case 'crypt_to_ready':
+      return a?.n != null && a?.m != null
+        ? `Put crypt vampire (cap <${a.n}) in play with ${a.m} blood`
+        : 'Choose crypt vampire to put in play'
+    case 'crypt_top_pick':
+      return `Choose one of top ${a?.n ?? 1} crypt cards for uncontrolled region`
+    case 'damage_voter_for_blood':
+      return `${mName ?? 'Vampire'}: burn 1 blood to inflict ${a?.n ?? 1} damage on opposing voter?`
+    case 'diablerie_equipment':
+      return `Choose equipment ${toName ?? 'diablerist'} takes from ${mName ?? 'victim'}`
+    case 'discipline_search':
+      return `Search for a Discipline master card for ${mName ?? 'vampire'}`
+    case 'distribute_from':
+      return `Move 1 blood from ${mName ?? 'vampire'} to uncontrolled ${clan ?? 'vampire'} (${a?.n ?? 1} left)`
+    case 'draw_up':
+      return 'Draw up to hand size: choose card source'
+    case 'draws':
+      return `Draw ${plural(a?.n ?? 1, 'more card', 'more cards')} (then bottom that many)`
+    case 'dual_form_kept':
+      return `${mName ?? 'Vampire'} Dual Form left ready: choose which copy stays`
+    case 'entry_remove_for_life':
+      return `${mName ?? 'Minion'}: remove ally, retainer, or vampire cards for 1 life each`
+    case 'entry_remove_or_burn':
+      return `${mName ?? 'Minion'} burns unless you remove an ally or vampire from your ash heap`
+    case 'equip_from_hand_on_entry':
+      return `${mName ?? 'Minion'}: equip a weapon from hand (cost paid)?`
+    case 'exchange_anarch':
+      return cardName
+        ? `Choose hand card to exchange for ${cardName}`
+        : 'Choose Anarch card in ash heap to exchange with hand'
+    case 'exchange_looked':
+      return `${mName ?? 'Minion'}: exchange the looked-at card?`
+    case 'extra_hires':
+      return `${mName ?? 'Minion'}: recruit or employ up to ${a?.n ?? 1} more from hand`
+    case 'found_version':
+      return `${mName ?? 'Minion'}: choose version ${cardName ?? 'card'} enters play at`
+    case 'gain_conviction':
+      return `${mName ?? 'Imbued'}: give a conviction?`
+    case 'gain_victim_discipline':
+      return `${mName ?? 'Vampire'}: gain a level of a victim's Discipline?`
+    case 'hand_card_away':
+      return 'Move a hand card to your ash heap or library'
+    case 'hide_one_card':
+      return `Choose hand card to keep hidden from ${seatLabel ?? 'opponent'}`
+    case 'keep_spent_blood':
+      return `Choose card on ${mName ?? 'vampire'} keeping the ${a?.n ?? 1} blood spent`
+    case 'lock_or_pay':
+      return `Lock ${cardName ?? 'card'} or burn ${a?.n ?? 1} pool`
+    case 'look_prey_slot':
+      return `Choose ${seatWho ?? 'prey'} uncontrolled card to look at`
+    case 'looked_to_hand':
+      return `Move up to ${plural(a?.m ?? a?.n ?? 1, 'more looked card', 'more looked cards')} to hand`
+    case 'margin_blood':
+      return `${a?.n ?? 1} blood to ready ${clan ?? 'vampires'} below capacity: pick next`
+    case 'margin_pool':
+      return `Of ${a?.n ?? 1} blood, choose how much goes to pool (max ${a?.cap ?? a?.n ?? 1})`
+    case 'master_from_hand_or_burn':
+      return `Put a Discipline master from hand on ${mName ?? 'vampire'}, or burn it`
+    case 'masters_from_hand':
+      return `Put up to ${a?.n ?? 1} more Discipline master(s) from hand on ${mName ?? 'vampire'}`
+    case 'move_card_to_oldest':
+      return `Move ${cardName ?? 'card'} to an oldest ready untitled vampire`
+    case 'move_card_to_titled':
+      return `Move ${cardName ?? 'card'} to another Justicar or Inner Circle`
+    case 'move_for_blood':
+      return `${mName ?? 'Minion'}: burn ${a?.n ?? 1} blood to move ${toName ?? 'target'} to ready region?`
+    case 'move_off_burned_bearer':
+      return `${mName ?? 'Minion'} is burning: move ${cardName ?? 'card'} to another minion?`
+    case 'name_action_discipline':
+      return `${mName ?? 'Minion'}: choose Discipline the action gains`
+    case 'name_any_ash_minion':
+      return seatWho
+        ? `Choose minion card in ${seatWho} ash heap`
+        : 'Choose ash heap of minion to put in play'
+    case 'name_ash_equipment':
+      return d != null
+        ? `Choose equipment in ${seatWho ?? 'target'} ash heap`
+        : `${mName ?? 'Minion'}: choose ash heap to equip from`
+    case 'name_ash_pair':
+      return "Name card (2 copies in prey's ash heap) to remove"
+    case 'name_ash_retainer':
+      return `${mName ?? 'Minion'}: name retainer in your ash heap to employ`
+    case 'name_ash_vampire':
+      return 'Name vampire in your ash heap for uncontrolled region'
+    case 'name_clan':
+      return `${mName ?? 'Vampire'}: name clan to change to`
+    case 'name_conviction':
+      return `${mName ?? 'Imbued'}: choose conviction paying for the action`
+    case 'name_master_discipline':
+      return 'Choose master Discipline card to become fledgling'
+    case 'name_own_ash_card':
+      return 'Name library card in your ash heap to take back'
+    case 'name_slot_pair':
+      return d != null
+        ? 'Choose your uncontrolled vampire receiving the blood'
+        : `Choose ${seatWho ?? 'their'} uncontrolled vampire to move 1 blood from`
+    case 'name_target_ash_card':
+      return 'Name library card in their ash heap to exchange'
+    case 'name_uncontrolled':
+      return 'Choose uncontrolled vampire to remove from the game'
+    case 'named_onto_or_damage':
+      return `Move ${cardName ?? 'card'} from hand/ash onto ${mName ?? 'minion'}, or take ${a?.n ?? 1} damage`
+    case 'placed_clan':
+      return `${cardName ?? 'Card'}: choose clan`
+    case 'placed_discipline':
+      return `${cardName ?? 'Card'}: choose Discipline`
+    case 'played_card_to_hand':
+      return `Move a card ${mName ?? 'minion'} played this action to your hand`
+    case 'pool_or_no_transfers':
+      return `Burn ${a?.n ?? 1} pool, or lose all transfers next influence phase`
+    case 'pool_or_vampire':
+      return `Burn ${a?.n ?? 1} pool, or burn a cap ${a?.cap ?? 1}+ vampire to burn ${cardName ?? 'card'}`
+    case 'power_search':
+      return `${mName ?? 'Imbued'}: search for a power to put on them`
+    case 'prey_replacement':
+      return "Draw replacement from your library or face up from prey's"
+    case 'prey_slot_half':
+      return "Choose prey's uncontrolled vampire to burn half its blood"
+    case 'prey_slot_to_pool':
+      return `Choose ${seatWho ?? 'prey'} uncontrolled vampire whose blood goes to pool`
+    case 'purge_pick':
+      return `Choose ${seatWho ?? 'their'} ready vampire not older than ${mName ?? 'vampire'} for torpor`
+    case 'put_found_on':
+      return `Put ${cardName ?? 'card'} on ${mName ?? 'minion'} instead (paying cost)?`
+    case 'put_in_play_search':
+      return `Search for card (cost/cap ≤${a?.n ?? 0}) to put in play for ${mName ?? 'minion'}`
+    case 'ready_titled_left':
+      return `Titled vampire of ${seatLabel ?? 'player'} left ready: play a card?`
+    case 'redirect_first':
+      return 'Both strikes redirect to new combat: choose which resolves first'
+    case 'redraw':
+      return `${mName ?? 'Minion'}: bottom ${cardName ?? 'card'} and draw a new card?`
+    case 'remove_clan_vampire_or_burn':
+      return `${cardName ?? 'Card'}: remove vampire (ash, or uncontrolled for ${a?.n ?? 1} pool), or burn`
+    case 'replace_from_ash':
+      return 'Replace discarded card with another library card from ash heap'
+    case 'replace_from_research':
+      return 'Replace with a card from research area, or draw'
+    case 'replacement':
+      return 'Replace card: burn a counter instead, or draw from a store'
+    case 'represent_picks':
+      return `Put uncontrolled vampire in play as a mummy (${a?.n ?? 1} left)`
+    case 'research_search':
+      return `Search library for card to put in research area (${a?.n ?? 1} left)`
+    case 'retainer_burns_weapon_or_damage':
+      return `${cardName ?? 'Retainer'}: burn a weapon on ${mName ?? 'minion'}, or inflict damage`
+    case 'retainer_damage_order':
+      return `${mName ?? 'Minion'} and ${cardName ?? 'retainer'} take damage: choose which first`
+    case 'retainer_search':
+      return `${mName ?? 'Minion'}: search for a retainer to employ`
+    case 'retake_from_ash':
+      return `${cardName ?? 'Card'}: take back from ash heap to replace, or draw`
+    case 'search_equip_for':
+      return `Search library for equipment to put on ${mName ?? 'minion'}`
+    case 'search_onto':
+      return `Search for a card to put on ${mName ?? 'minion'}`
+    case 'second_copy_onto':
+      return `Put another ${cardName ?? 'card'} on ${mName ?? 'minion'} from hand or ash?`
+    case 'shortfall_picks':
+      return `${mName ?? 'Vampire'} is short of blood: choose who receives next`
+    case 'steal_for_corruption':
+      return `Burn corruption counters on ${mName ?? 'minion'} to steal it?`
+    case 'store_from_ash_of':
+      return `Choose card from ${seatWho ?? 'their'} ash heap to move onto ${cardName ?? 'card'}`
+    case 'store_own_ash':
+      return `Choose library card from your ash heap to move onto ${cardName ?? 'card'}`
+    case 'store_own_hand':
+      return `Choose hand card to put face down on ${cardName ?? 'card'}`
+    case 'store_prey_ash':
+      return "Choose library card from prey's ash heap to store"
+    case 'store_search':
+      return `Search library for non-unique equipment for ${cardName ?? 'card'} (${a?.n ?? 1} left)`
+    case 'store_up_to':
+      return `Put up to ${a?.n ?? 1} more equipment (hand then ash) face down on ${cardName ?? 'card'}`
+    case 'stored_to_library_top':
+      return `Choose card on ${cardName ?? 'card'} to put on top of library`
+    case 'swap_equip_from_prey':
+      return `${mName ?? 'Minion'}: take an equipment from prey's hand instead?`
+    case 'torpor_massacre':
+      return 'Burn a torpid vampire, or burn all (lock werewolf / discard copy)'
+    case 'uncontrolled_blood':
+      return clan
+        ? `Add ${a?.n ?? 1} blood to an uncontrolled ${clan} vampire`
+        : `Add ${a?.n ?? 1} blood to an uncontrolled vampire`
+    case 'x_convictions':
+      return `${mName ?? 'Imbued'}: burn a conviction to add 1 to ${cardName ?? 'card'}'s X?`
     default:
       return capitalizeFirst(p.replace(/_/g, ' '))
   }
@@ -4358,6 +5043,14 @@ export function formatDecisionPrompt(
       return 'Play a wake reaction to block, or pass'
     }
   }
+  if (decision.window === 'torpor_block') {
+    const diab = decision.options.find((o) => o.kind === 'diablerise')
+    const victimCopy = diab?.minion ?? view?.action?.acting ?? null
+    const victim = victimCopy != null ? findCardByCopy(view, victimCopy)?.name ?? null : null
+    return victim
+      ? `Block succeeded — diablerize ${victim} or leave in torpor?`
+      : 'Block succeeded — diablerize or leave in torpor?'
+  }
   if (decision.window === 'rescue_cost') {
     const target = resolveActionTarget(view, viewerSeat)
     return target
@@ -4442,6 +5135,7 @@ export function formatDecisionPrompt(
 export interface MandatoryPromptCue {
   badge: string
   sourceName: string | null
+  cardId?: number
   text: string
 }
 
@@ -4449,22 +5143,34 @@ function formatPendingMandatoryResolvers(
   decision: Decision,
   view: TableView | null,
 ): string | null {
-  const names: string[] = []
+  const entries: string[] = []
   for (const opt of decision.options) {
     if (opt.kind !== 'resolve_rider' && opt.kind !== 'resolve_printed') continue
-    const name =
+    const cardName =
       opt.card?.id != null
         ? cardDisplayName(opt.card.id)
         : opt.card?.copy != null
           ? findCardByCopy(view, opt.card.copy)?.name ?? null
-          : opt.minion != null
-            ? findCardByCopy(view, opt.minion)?.name ?? null
-            : null
-    if (name && !names.includes(name)) names.push(name)
+          : null
+    const host =
+      opt.card?.copy != null ? findAttachmentHost(view, opt.card.copy) : null
+    const minionName =
+      opt.minion != null ? findCardByCopy(view, opt.minion)?.name ?? null : null
+    const base = cardName
+      ? host
+        ? `${cardName} on ${host.name}`
+        : cardName
+      : minionName
+        ? `${minionName}'s effect`
+        : null
+    if (!base) continue
+    const effSummary = formatEffectsSummary(opt.effects, view)
+    const entry = effSummary ? `${base} (${effSummary})` : base
+    if (!entries.includes(entry)) entries.push(entry)
   }
-  if (names.length === 0) return null
-  if (names.length <= 3) return `Resolve ${names.join(', ')}`
-  return `Resolve ${names.slice(0, 3).join(', ')} (+${names.length - 3} more)`
+  if (entries.length === 0) return null
+  if (entries.length <= 3) return `Resolve ${entries.join(', ')}`
+  return `Resolve ${entries.slice(0, 3).join(', ')} (+${entries.length - 3} more)`
 }
 
 export function getMandatoryPromptCue(
@@ -4476,10 +5182,22 @@ export function getMandatoryPromptCue(
   if (!decision || inter.passOption != null) return null
   const sourceName =
     decision.source?.id != null ? cardDisplayName(decision.source.id) : null
+  const resolverIds = new Set<number>()
+  for (const opt of decision.options) {
+    if (opt.kind !== 'resolve_rider' && opt.kind !== 'resolve_printed') continue
+    const id =
+      opt.card?.id ??
+      (opt.card?.copy != null ? findCardByCopy(view, opt.card.copy)?.id ?? null : null) ??
+      (opt.minion != null ? findCardByCopy(view, opt.minion)?.id ?? null : null)
+    if (id != null) resolverIds.add(id)
+  }
+  const cardId =
+    decision.source?.id ?? (resolverIds.size === 1 ? [...resolverIds][0]! : null)
   const rawText = formatDecisionPrompt(decision, view, inter, viewerSeat)
+  const cleaned = rawText ? stripLeadingSourcePrefix(rawText, sourceName) : null
   const text =
-    rawText && rawText !== sourceName
-      ? rawText
+    cleaned && cleaned !== sourceName
+      ? cleaned
       : decision.window === 'discard_phase'
         ? 'Discard a card from your hand'
         : 'Choose an option'
@@ -4503,5 +5221,10 @@ export function getMandatoryPromptCue(
   ) {
     badge = 'CHOOSE'
   }
-  return { badge, sourceName, text }
+  return {
+    badge,
+    sourceName,
+    ...(cardId != null ? { cardId } : {}),
+    text,
+  }
 }

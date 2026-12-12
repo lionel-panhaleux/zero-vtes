@@ -113,7 +113,20 @@ function selfOutTrayWidth(seat: SeatView, cardW: number): number {
   const outW = selfOutCardWidth(cardW)
   const outH = Math.round((outW * 7) / 5)
   const groups = (unc > 0 ? 1 : 0) + (torp > 0 ? 1 : 0) + (inc > 0 ? 1 : 0)
-  return (unc + inc) * (outW + 5) + torp * (outH + 5) + Math.max(0, groups - 1) * 10 + 12
+  return unc * (outW + 5) + (torp + inc) * (outH + 5) + Math.max(0, groups - 1) * 10 + 12
+}
+
+function oppOutAttachmentsWidth(
+  minions: readonly SeatView['ready'][number][],
+  outW: number,
+): number {
+  let total = 0
+  for (const m of minions) {
+    if (m.cards.length === 0) continue
+    const shown = Math.min(2, m.cards.length)
+    total += shown * (outW + 2) + (m.cards.length > 2 ? 24 : 0) + 4
+  }
+  return total
 }
 
 function outStripMinWidth(
@@ -134,7 +147,8 @@ function outStripMinWidth(
   }
   const unc = seat.uncontrolled.length
   const torp = seat.torpor.length
-  const inc = seat.incapacitated?.length ?? 0
+  const incList = seat.incapacitated ?? []
+  const inc = incList.length
   const outCount = unc + torp + inc
   const groups = (unc > 0 && !compactStrip ? 1 : 0) + (torp > 0 ? 1 : 0) + (inc > 0 ? 1 : 0)
   const outW = oppOutCardWidth(cardW)
@@ -145,8 +159,10 @@ function outStripMinWidth(
       : compactStrip
         ? outW + 2 + Math.max(0, unc - 1) * Math.max(16, outW - 12)
         : unc * (outW + 8)
+  const outAttsW =
+    oppOutAttachmentsWidth(seat.torpor, outW) + oppOutAttachmentsWidth(incList, outW)
   const cardsW =
-    outCount > 0 ? uncW + inc * (outW + 8) + torp * (outH + 8) + groups * 28 + 8 : 0
+    outCount > 0 ? uncW + inc * (outW + 8) + torp * (outH + 8) + outAttsW + groups * 28 + 8 : 0
   return badgesW + cardsW
 }
 
@@ -165,12 +181,12 @@ function seatMinionsMetrics(
   minionRows: 1 | 2,
 ): { width: number; height: number } {
   const trayW = isSelf ? selfOutTrayWidth(seat, cardW) : 0
+  const selfOutMinions = [...seat.torpor, ...(seat.incapacitated ?? [])]
   const selfOutH =
-    isSelf &&
-    (seat.uncontrolled.length > 0 ||
-      seat.torpor.length > 0 ||
-      (seat.incapacitated?.length ?? 0) > 0)
-      ? Math.round((selfOutCardWidth(cardW) * 7) / 5) + 14
+    isSelf && (seat.uncontrolled.length > 0 || selfOutMinions.length > 0)
+      ? Math.round((selfOutCardWidth(cardW) * 7) / 5) +
+        rowMaxAttachments(selfOutMinions) * ATTACHMENT_STEP_PX +
+        14
       : 0
 
   if (seat.ready.length === 0) {

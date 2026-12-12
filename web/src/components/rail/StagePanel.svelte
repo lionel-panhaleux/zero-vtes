@@ -16,6 +16,7 @@
     getBoardCardChoices,
     getCombatDirectChoices,
     getInfluenceSlotActions,
+    getNonCardActionChoices,
     getStageChoices,
     isAllocationValid,
     isNonHandPlayOption,
@@ -169,7 +170,8 @@
       !inter.hasStage &&
       stageChoices.length === 0 &&
       combatDirectChoices.length === 0 &&
-      getBoardCardChoices(decision, view, inter).length > 0
+      (getBoardCardChoices(decision, view, inter).length > 0 ||
+        getNonCardActionChoices(decision, view, inter).length > 0)
     ) {
       return null
     }

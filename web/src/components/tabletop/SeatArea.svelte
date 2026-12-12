@@ -299,7 +299,9 @@
             <div class="out-group out-torpor" title="Torpor">
               <span class="out-tag tag-torpor">TRP</span>
               {#each seat.torpor as m (`trp-${m.card.copy}`)}
-                <div class="out-card-wrap">
+                {@const visibleAtts = m.cards.slice(0, 2)}
+                {@const extraAtts = m.cards.slice(2)}
+                <div class="out-card-wrap" class:has-out-atts={m.cards.length > 0}>
                   <CardSlot cardWidth={oppOutW} locked={m.locked}>
                     <Card
                       cardId={m.card.id}
@@ -322,6 +324,43 @@
                       ondrop={(e) => handleDropOnCopy(m.card.copy, e)}
                     />
                   </CardSlot>
+                  {#if visibleAtts.length > 0}
+                    <div class="out-att-strip" aria-label={`Attachments on ${m.name}`}>
+                      {#each visibleAtts as att, idx (att.card.copy ?? `${att.card.id}-${idx}`)}
+                        <div class="out-att-item">
+                          <Card
+                            cardId={att.card.id}
+                            width={oppOutW}
+                            rim={rimForCopy(att.card.copy)}
+                            counters={(att.counters ?? 0) > 0 ? att.counters : null}
+                            vandal={att.vandal ?? null}
+                            contested={Boolean(att.contested)}
+                            nth={att.card.nth ?? null}
+                            onclick={(e) => onPermanentClick(att, e)}
+                            onmouseenter={() => {
+                              controller.hovered = { cardId: att.card.id ?? null, inPlay: att }
+                            }}
+                            onmouseleave={() => {
+                              controller.hovered = null
+                            }}
+                          />
+                        </div>
+                      {/each}
+                      {#if extraAtts.length > 0}
+                        <button
+                          type="button"
+                          class="out-att-more"
+                          title={`Inspect all ${m.cards.length} attachments on ${m.name}`}
+                          onclick={(e) => {
+                            e.stopPropagation()
+                            controller.openPopover(seat.seat, 'attachments', m.card.copy ?? undefined)
+                          }}
+                        >
+                          +{extraAtts.length}
+                        </button>
+                      {/if}
+                    </div>
+                  {/if}
                 </div>
               {/each}
             </div>
@@ -331,7 +370,9 @@
             <div class="out-group out-torpor" title="Incapacitated">
               <span class="out-tag tag-torpor">INC</span>
               {#each seat.incapacitated ?? [] as m (`inc-${m.card.copy}`)}
-                <div class="out-card-wrap">
+                {@const visibleAtts = m.cards.slice(0, 2)}
+                {@const extraAtts = m.cards.slice(2)}
+                <div class="out-card-wrap" class:has-out-atts={m.cards.length > 0}>
                   <Card
                     cardId={m.card.id}
                     width={oppOutW}
@@ -346,6 +387,43 @@
                       controller.hovered = null
                     }}
                   />
+                  {#if visibleAtts.length > 0}
+                    <div class="out-att-strip" aria-label={`Attachments on ${m.name}`}>
+                      {#each visibleAtts as att, idx (att.card.copy ?? `${att.card.id}-${idx}`)}
+                        <div class="out-att-item">
+                          <Card
+                            cardId={att.card.id}
+                            width={oppOutW}
+                            rim={rimForCopy(att.card.copy)}
+                            counters={(att.counters ?? 0) > 0 ? att.counters : null}
+                            vandal={att.vandal ?? null}
+                            contested={Boolean(att.contested)}
+                            nth={att.card.nth ?? null}
+                            onclick={(e) => onPermanentClick(att, e)}
+                            onmouseenter={() => {
+                              controller.hovered = { cardId: att.card.id ?? null, inPlay: att }
+                            }}
+                            onmouseleave={() => {
+                              controller.hovered = null
+                            }}
+                          />
+                        </div>
+                      {/each}
+                      {#if extraAtts.length > 0}
+                        <button
+                          type="button"
+                          class="out-att-more"
+                          title={`Inspect all ${m.cards.length} attachments on ${m.name}`}
+                          onclick={(e) => {
+                            e.stopPropagation()
+                            controller.openPopover(seat.seat, 'attachments', m.card.copy ?? undefined)
+                          }}
+                        >
+                          +{extraAtts.length}
+                        </button>
+                      {/if}
+                    </div>
+                  {/if}
                 </div>
               {/each}
             </div>
@@ -439,28 +517,33 @@
             <span class="self-out-label label-torpor">TORPOR</span>
             <div class="self-out-row">
               {#each seat.torpor as m (`self-trp-${m.card.copy}`)}
-                <CardSlot cardWidth={selfOutW} locked={m.locked}>
-                  <Card
-                    cardId={m.card.id}
-                    width={selfOutW}
-                    rim={rimForCopy(m.card.copy)}
-                    blood={m.blood}
-                    capacity={m.capacity}
-                    minionKind={m.kind}
-                    sect={m.sect ?? null}
-                    disciplines={m.disciplines ?? null}
-                    numbered={m.card.numbered}
-                    onclick={(e) => onMinionClick(m, e)}
-                    onmouseenter={() => {
-                      controller.hovered = { cardId: m.card.id ?? null, minion: m }
-                    }}
-                    onmouseleave={() => {
-                      controller.hovered = null
-                    }}
-                    ondragover={handleDragOver}
-                    ondrop={(e) => handleDropOnCopy(m.card.copy, e)}
-                  />
-                </CardSlot>
+                {@const isActing = controller.view?.action?.acting === m.card.copy}
+                {@const isActionTarget =
+                  controller.view?.action?.target?.kind === 'card' &&
+                  controller.view.action.target.copy === m.card.copy}
+                <MinionStack
+                  minion={m}
+                  cardWidth={selfOutW}
+                  rim={rimForCopy(m.card.copy)}
+                  {rimForCopy}
+                  {isActing}
+                  isBlocker={false}
+                  {isActionTarget}
+                  inCombat={false}
+                  {onMinionClick}
+                  onAttachmentClick={onPermanentClick}
+                  onMoreAttachmentsClick={() => {
+                    controller.openPopover(seat.seat, 'attachments', m.card.copy ?? undefined)
+                  }}
+                  onHoverMinion={(hm) => {
+                    controller.hovered = hm ? { cardId: hm.card.id ?? null, minion: hm } : null
+                  }}
+                  onHoverAttachment={(att) => {
+                    controller.hovered = att ? { cardId: att.card.id ?? null, inPlay: att } : null
+                  }}
+                  ondragover={handleDragOver}
+                  ondrop={(e) => handleDropOnCopy(m.card.copy, e)}
+                />
               {/each}
             </div>
           </div>
@@ -471,18 +554,25 @@
             <span class="self-out-label label-torpor">INCAP</span>
             <div class="self-out-row">
               {#each seat.incapacitated ?? [] as m (`self-inc-${m.card.copy}`)}
-                <Card
-                  cardId={m.card.id}
-                  width={selfOutW}
+                <MinionStack
+                  minion={m}
+                  cardWidth={selfOutW}
                   rim={rimForCopy(m.card.copy)}
-                  blood={m.blood}
-                  minionKind={m.kind}
-                  onclick={(e) => onMinionClick(m, e)}
-                  onmouseenter={() => {
-                    controller.hovered = { cardId: m.card.id ?? null, minion: m }
+                  {rimForCopy}
+                  isActing={false}
+                  isBlocker={false}
+                  isActionTarget={false}
+                  inCombat={false}
+                  {onMinionClick}
+                  onAttachmentClick={onPermanentClick}
+                  onMoreAttachmentsClick={() => {
+                    controller.openPopover(seat.seat, 'attachments', m.card.copy ?? undefined)
                   }}
-                  onmouseleave={() => {
-                    controller.hovered = null
+                  onHoverMinion={(hm) => {
+                    controller.hovered = hm ? { cardId: hm.card.id ?? null, minion: hm } : null
+                  }}
+                  onHoverAttachment={(att) => {
+                    controller.hovered = att ? { cardId: att.card.id ?? null, inPlay: att } : null
                   }}
                 />
               {/each}
@@ -820,6 +910,42 @@
 
   .out-card-wrap {
     padding: 4px;
+    display: flex;
+    align-items: center;
+    gap: 2px;
+  }
+
+  .out-card-wrap.has-out-atts {
+    border-radius: 4px;
+    background: rgba(207, 42, 56, 0.08);
+    border: 1px solid rgba(207, 42, 56, 0.25);
+    padding: 2px 3px;
+  }
+
+  .out-att-strip {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+  }
+
+  .out-att-item {
+    flex-shrink: 0;
+  }
+
+  .out-att-more {
+    padding: 1px 4px;
+    font-size: 9.5px;
+    font-weight: 700;
+    color: var(--ink-primary);
+    background: rgba(18, 16, 18, 0.9);
+    border: 1px solid var(--border-strong);
+    border-radius: 3px;
+  }
+
+  .out-att-more:hover {
+    background: var(--accent-bg);
+    border-color: var(--accent-border);
+    color: #fff;
   }
 
   .out-strip.is-compact {
@@ -943,7 +1069,7 @@
 
   .self-out-row {
     display: flex;
-    align-items: center;
+    align-items: flex-end;
     gap: 5px;
     padding: 4px;
   }

@@ -1,5 +1,6 @@
 <script lang="ts">
-  import type { TableView } from '@krcg/zvtes-client'
+  import type { InPlayView, TableView } from '@krcg/zvtes-client'
+  import { cardDisplayName } from '../../lib/cards/catalog'
   import { formatPassOption } from '../../lib/game/interaction'
   import { seatLetter } from '../../lib/game/seating'
   import type { GameController } from '../../lib/game/session.svelte'
@@ -17,7 +18,17 @@
   let { view, controller, onLeave }: Props = $props()
 
   let logEl = $state<HTMLDivElement | null>(null)
+  let previewAtt = $state<InPlayView | null>(null)
   let subject = $derived(controller.loupeSubject)
+  let activePreviewAtt = $derived.by((): InPlayView | null => {
+    if (!previewAtt || !subject?.minion) return null
+    const targetCopy = previewAtt.card.copy
+    return (
+      subject.minion.cards.find((c) =>
+        targetCopy != null ? c.card.copy === targetCopy : c === previewAtt,
+      ) ?? null
+    )
+  })
   let inter = $derived(controller.interaction)
   let canUndo = $derived(Boolean(controller.decision?.undo))
   let canPass = $derived(Boolean(inter.passOption))
@@ -32,6 +43,12 @@
       ? formatPassOption(inter.passOption, view, controller.decision).label
       : 'Pass',
   )
+
+  $effect(() => {
+    const _key = subject?.minion?.card.copy ?? null
+    void _key
+    previewAtt = null
+  })
 
   $effect(() => {
     const _len = controller.log.length
@@ -51,7 +68,16 @@
 
 <aside class="right-column">
   <div class="loupe-box">
-    {#if subject && (subject.cardId != null || subject.faceDown)}
+    {#if activePreviewAtt}
+      <Card
+        cardId={activePreviewAtt.card.id ?? null}
+        width={244}
+        loupe={true}
+        counters={(activePreviewAtt.counters ?? 0) > 0 ? activePreviewAtt.counters : null}
+        vandal={activePreviewAtt.vandal ?? null}
+        contested={Boolean(activePreviewAtt.contested)}
+      />
+    {:else if subject && (subject.cardId != null || subject.faceDown)}
       <Card
         cardId={subject.cardId}
         faceDown={Boolean(subject.faceDown)}
@@ -76,6 +102,47 @@
       </div>
     {/if}
   </div>
+
+  {#if subject?.minion && subject.minion.cards.length > 0}
+    <div
+      class="loupe-att-strip"
+      aria-label="Attached cards"
+      role="region"
+      onmouseleave={() => {
+        previewAtt = null
+      }}
+    >
+      <span class="loupe-att-tag">ON CARD</span>
+      <div class="loupe-att-list">
+        {#each subject.minion.cards as att, idx (att.card.copy ?? `${att.card.id}-${idx}`)}
+          {@const isPreview =
+            activePreviewAtt != null &&
+            (activePreviewAtt.card.copy != null
+              ? activePreviewAtt.card.copy === att.card.copy
+              : activePreviewAtt === att)}
+          <button
+            type="button"
+            class="loupe-att-chip"
+            class:is-preview={isPreview}
+            onmouseenter={() => {
+              previewAtt = att
+            }}
+            onmouseleave={() => {
+              if (previewAtt === att) previewAtt = null
+            }}
+            onfocus={() => {
+              previewAtt = att
+            }}
+            onblur={() => {
+              if (previewAtt === att) previewAtt = null
+            }}
+          >
+            {cardDisplayName(att.card.id)}{(att.counters ?? 0) > 0 ? ` (${att.counters})` : ''}
+          </button>
+        {/each}
+      </div>
+    </div>
+  {/if}
 
   <div class="engine-log" bind:this={logEl} aria-label="Game log">
     {#each controller.log as entry (entry.id)}
@@ -226,6 +293,49 @@
     justify-content: center;
     color: var(--ink-muted);
     font-size: 12px;
+  }
+
+  .loupe-att-strip {
+    display: flex;
+    align-items: flex-start;
+    gap: 5px;
+    padding: 4px 8px;
+    background: rgba(18, 16, 18, 0.92);
+    border-bottom: 1px solid var(--border-subtle);
+    flex-shrink: 0;
+  }
+
+  .loupe-att-tag {
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    color: var(--ink-muted);
+    padding-top: 2px;
+    flex-shrink: 0;
+  }
+
+  .loupe-att-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 3px;
+    min-width: 0;
+  }
+
+  .loupe-att-chip {
+    padding: 1px 5px;
+    font-size: 10.5px;
+    color: var(--ink-primary);
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid var(--border-subtle);
+    border-radius: 3px;
+    text-align: left;
+  }
+
+  .loupe-att-chip:hover,
+  .loupe-att-chip.is-preview {
+    border-color: var(--accent-border);
+    background: var(--accent-bg);
+    color: #fff;
   }
 
   .engine-log {

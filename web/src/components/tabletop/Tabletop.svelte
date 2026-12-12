@@ -10,6 +10,7 @@
     getBoardCardChoices,
     getInfluenceSlotActions,
     getMandatoryPromptCue,
+    getNonCardActionChoices,
     getResolvingCard,
     optionDisciplineIcons,
     resolveActionTarget,
@@ -193,6 +194,15 @@
     getBoardCardChoices(controller.decision, view, inter),
   )
 
+  let nonCardActionChoices = $derived(
+    getNonCardActionChoices(controller.decision, view, inter),
+  )
+
+  let nonCardActionPrompt = $derived.by((): string | null => {
+    if (!nonCardAction || nonCardActionChoices.length === 0) return null
+    return formatDecisionPrompt(controller.decision, view, inter, viewerSeat)
+  })
+
   let resolvingTerms = $derived(
     view.referendum != null &&
       (resolvingCard?.tag === 'VOTE' ||
@@ -302,7 +312,20 @@
 
   <div class="center-seam">
     {#if mandatoryCue}
-      <div class="mandatory-cue" role="status" aria-live="polite">
+      <div
+        class="mandatory-cue"
+        class:has-card={mandatoryCue.cardId != null}
+        role="status"
+        aria-live="polite"
+        onmouseenter={() => {
+          if (mandatoryCue.cardId != null) {
+            controller.hovered = { cardId: mandatoryCue.cardId }
+          }
+        }}
+        onmouseleave={() => {
+          if (mandatoryCue.cardId != null) controller.hovered = null
+        }}
+      >
         <span class="mandatory-cue-badge">{mandatoryCue.badge}</span>
         {#if mandatoryCue.sourceName}
           <span class="mandatory-cue-source">{mandatoryCue.sourceName}</span>
@@ -595,6 +618,27 @@
               <span class="noncard-chip chip-muted">{nonCardAction.step}</span>
             {/if}
           </div>
+          {#if nonCardActionPrompt}
+            <div class="resolving-prompt">{nonCardActionPrompt}</div>
+          {/if}
+          {#if nonCardActionChoices.length > 0}
+            <div class="resolving-choices">
+              {#each nonCardActionChoices as opt (opt.index)}
+                {@const compact = formatCompactOption(opt, view, {
+                  decision: controller.decision,
+                })}
+                <button
+                  type="button"
+                  class="mode-pill resolving-choice-btn"
+                  class:tone-to-blood={compact.tone === 'to-blood'}
+                  class:tone-to-pool={compact.tone === 'to-pool'}
+                  onclick={() => controller.submitOption(opt)}
+                >
+                  <span>{compact.label}</span>
+                </button>
+              {/each}
+            </div>
+          {/if}
         </div>
       {/if}
     </div>
@@ -824,6 +868,11 @@
     font-size: 12px;
     line-height: 1.25;
     white-space: nowrap;
+  }
+
+  .mandatory-cue.has-card {
+    pointer-events: auto;
+    cursor: help;
   }
 
   .mandatory-cue-badge {

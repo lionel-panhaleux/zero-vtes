@@ -48,6 +48,7 @@ import {
   getHandCardRim,
   getInfluenceSlotActions,
   getMandatoryPromptCue,
+  getNonCardActionChoices,
   getResolvingCard,
   getStageChoices,
   handCardKey,
@@ -504,7 +505,7 @@ describe('natural-move option narrowing', () => {
     }
   })
 
-  it('routes options referencing unrendered copies and torpor attachments to globalOptions and tracks hasStage on uncontrolled slots', () => {
+  it('routes options referencing unrendered copies to globalOptions, keeps torpor attachments clickable on board, and tracks hasStage on uncontrolled slots', () => {
     const fx = buildFivePlayerChaosFixture()
     const unrenderedCopy = 999999
     const torporAttCopy = 888888
@@ -523,8 +524,8 @@ describe('natural-move option narrowing', () => {
     }
 
     const h0 = computeInteraction(dec, fx.view, {})
-    expect(h0.globalOptions.map((o) => o.index)).toEqual([1, 2])
-    expect(h0.usableCopies.has(torporAttCopy)).toBe(false)
+    expect(h0.globalOptions.map((o) => o.index)).toEqual([1])
+    expect(h0.usableCopies.has(torporAttCopy)).toBe(true)
 
     const staged = clickUncontrolledSlot(dec, { seat: 2, slot: 0 }, {}, h0)
     expect(staged.kind).toBe('stage')
@@ -2209,7 +2210,7 @@ describe('engine log formatting and deckbuilder link detection', () => {
     const inter175 = computeInteraction(d175, fx.view, {})
     expect(formatPassOption(inter175.passOption!, fx.view, d175).label).toBe('Gain 1 pool')
     expect(formatDecisionPrompt(d175, fx.view, inter175, selfSeat.seat)).toBe(
-      'Choose a vampire for blood, or gain 1 pool',
+      'Gain 1 pool or draw 1 card from your crypt',
     )
   })
 
@@ -2906,13 +2907,14 @@ describe('engine log formatting and deckbuilder link detection', () => {
       ],
     }
     const unlockInter = computeInteraction(unlockMandatoryDec, fx.view, {})
-    const expectedSingle = `Resolve ${cardDisplayName(fameId)}`
+    const expectedSingle = `Resolve ${cardDisplayName(fameId)} (Burn 1 pool)`
     expect(formatDecisionPrompt(unlockMandatoryDec, fx.view, unlockInter, 2)).toBe(
       expectedSingle,
     )
     expect(getMandatoryPromptCue(unlockMandatoryDec, fx.view, unlockInter, 2)).toEqual({
       badge: 'REQUIRED',
       sourceName: null,
+      cardId: fameId,
       text: expectedSingle,
     })
 
@@ -2929,7 +2931,7 @@ describe('engine log formatting and deckbuilder link detection', () => {
       ],
     }
     const dualInter = computeInteraction(dualMandatoryDec, fx.view, {})
-    const expectedDual = `Resolve ${cardDisplayName(fameId)}, ${selfMinion.name}`
+    const expectedDual = `Resolve ${cardDisplayName(fameId)} (Burn 1 pool), ${selfMinion.name}'s effect (-1 blood)`
     expect(formatDecisionPrompt(dualMandatoryDec, fx.view, dualInter, 2)).toBe(
       expectedDual,
     )
@@ -5482,5 +5484,500 @@ describe('playtest defects and right-column order', () => {
     expect(stageIdx).toBeGreaterThan(logIdx)
     expect(footerIdx).toBeGreaterThan(stageIdx)
     ctrl.disconnect()
+  })
+
+  it('renders attachments on torpor and incapacitated minions in SeatArea and Loupe', () => {
+    const FAME = 100698
+    const HEART = 100903
+    const VESSEL = 102113
+    const fx = buildFivePlayerChaosFixture()
+    const view = structuredClone(fx.view)
+
+    const oppSeat = view.seats[1]!
+    const oppTorp = {
+      ...oppSeat.ready[0]!,
+      name: 'Inyanga',
+      card: { ...oppSeat.ready[0]!.card, copy: 701 },
+      blood: 0,
+      locked: false,
+      cards: [
+        { card: { id: FAME, copy: 702 }, controller: 1, locked: false, counters: 0 },
+        { card: { id: HEART, copy: 703 }, controller: 1, locked: false, counters: 0 },
+        { card: { id: VESSEL, copy: 704 }, controller: 1, locked: false, counters: 1 },
+      ],
+    }
+    oppSeat.torpor = [oppTorp]
+
+    const selfSeat = view.seats[2]!
+    const selfTorp = {
+      ...selfSeat.ready[0]!,
+      name: 'Aitana, The Unholy',
+      card: { ...selfSeat.ready[0]!.card, copy: 710 },
+      blood: 0,
+      locked: false,
+      cards: [{ card: { id: FAME, copy: 711 }, controller: 2, locked: false, counters: 0 }],
+    }
+    selfSeat.torpor = [selfTorp]
+
+    const dec: Decision = {
+      decision: 593,
+      seat: 2,
+      undo: true,
+      window: 'unlock_abilities',
+      view,
+      options: [
+        {
+          index: 0,
+          kind: 'resolve_rider',
+          card: { id: FAME, copy: 702 },
+          effects: [{ kind: 'pool', n: -1 }],
+        },
+        {
+          index: 1,
+          kind: 'use_ability',
+          card: { id: 100588, copy: 720 },
+          ability: 0,
+        },
+      ],
+    }
+
+    const inter = computeInteraction(dec, view, {})
+    expect(inter.renderedCopies.has(702)).toBe(true)
+    expect(inter.renderedCopies.has(711)).toBe(true)
+    expect(inter.globalOptions.some((o) => o.kind === 'resolve_rider' && o.index === 0)).toBe(true)
+
+    const ctrl = new GameController('http://127.0.0.1:0')
+    ctrl.loadFixture({ view, decision: dec, log: [] })
+
+    const oppHtml = render(SeatArea, {
+      props: {
+        seat: oppSeat,
+        lane: 'top',
+        isSelf: false,
+        isActive: false,
+        cardWidth: 72,
+        seatLayout: {
+          seat: oppSeat.seat,
+          flexWeight: 1,
+          minWidth: 0,
+          shinglePermanents: false,
+          permanentStacks: [],
+          minionRows: 1,
+        },
+        controller: ctrl,
+      },
+    }).body
+    expect(oppHtml).toContain('Attachments on Inyanga')
+    expect(oppHtml).toContain(cardDisplayName(FAME))
+    expect(oppHtml).toContain('+1')
+
+    const selfHtml = render(SeatArea, {
+      props: {
+        seat: selfSeat,
+        lane: 'bottom',
+        isSelf: true,
+        isActive: true,
+        cardWidth: 72,
+        seatLayout: {
+          seat: selfSeat.seat,
+          flexWeight: 1,
+          minWidth: 0,
+          shinglePermanents: false,
+          permanentStacks: [],
+          minionRows: 1,
+        },
+        controller: ctrl,
+      },
+    }).body
+    expect(selfHtml).toContain('aria-label="Aitana, The Unholy"')
+    expect(selfHtml).toContain(cardDisplayName(FAME))
+
+    ctrl.hovered = { cardId: oppTorp.card.id ?? null, minion: oppTorp }
+    const rightHtml = render(RightColumn, {
+      props: { view, controller: ctrl, onLeave: () => {} },
+    }).body
+    expect(rightHtml).toContain('loupe-att-strip')
+    expect(rightHtml).toContain(cardDisplayName(FAME))
+    expect(rightHtml).toContain(`${cardDisplayName(VESSEL)} (1)`)
+    ctrl.disconnect()
+  })
+
+  it('wording pass names host/effect for mandatory resolvers and formats purposes structurally without reading server text', () => {
+    const FAME = 100698
+    const fameName = cardDisplayName(FAME)
+    const fx = buildFivePlayerChaosFixture()
+    const view = structuredClone(fx.view)
+    const oppSeat = view.seats[1]!
+    oppSeat.torpor = [
+      {
+        ...oppSeat.ready[0]!,
+        name: 'Inyanga',
+        card: { ...oppSeat.ready[0]!.card, copy: 801 },
+        blood: 0,
+        locked: false,
+        cards: [{ card: { id: FAME, copy: 802 }, controller: 1, locked: false, counters: 0 }],
+      },
+    ]
+
+    const fameDec: Decision = {
+      decision: 593,
+      seat: 2,
+      undo: true,
+      window: 'unlock_abilities',
+      view,
+      options: [
+        {
+          index: 0,
+          kind: 'resolve_rider',
+          card: { id: FAME, copy: 802 },
+          effects: [{ kind: 'pool', n: -1 }],
+        },
+      ],
+    }
+    const fameInter = computeInteraction(fameDec, view, {})
+    expect(formatDecisionPrompt(fameDec, view, fameInter, 2)).toBe(
+      `Resolve ${fameName} on Inyanga (Burn 1 pool)`,
+    )
+    const cue = getMandatoryPromptCue(fameDec, view, fameInter, 2)
+    expect(cue?.text).toBe(`Resolve ${fameName} on Inyanga (Burn 1 pool)`)
+    expect(cue?.cardId).toBe(FAME)
+    expect(
+      formatCompactOption(fameDec.options[0]!, view, {
+        decision: fameDec,
+        includeCardName: true,
+      }),
+    ).toEqual({ label: `${fameName} (Inyanga): Burn 1 pool`, tone: 'to-pool' })
+
+    const convertChosenDec: Decision = {
+      decision: 10,
+      seat: 2,
+      undo: false,
+      window: 'resolution_choice',
+      purpose: 'anarch_convert',
+      about: { detail: 'chosen' },
+      prompt: 'IGNORED SERVER PROMPT',
+      view,
+      options: [
+        { index: 0, kind: 'pass', text: 'IGNORED OPT TEXT', effects: [{ kind: 'pool', n: 1 }] },
+        { index: 1, kind: 'draw_crypt' },
+      ],
+    }
+    expect(
+      formatDecisionPrompt(
+        convertChosenDec,
+        view,
+        computeInteraction(convertChosenDec, view, {}),
+        2,
+      ),
+    ).toBe('Gain 1 pool or draw 1 card from your crypt')
+    expect(
+      formatPassOption(convertChosenDec.options[0]!, view, convertChosenDec).label,
+    ).toBe('Gain 1 pool')
+
+    const bloodOrCardDec: Decision = {
+      decision: 11,
+      seat: 2,
+      undo: false,
+      window: 'resolution_choice',
+      purpose: 'blood_or_burned',
+      about: { minion: 801, card: { id: FAME }, n: 2 },
+      prompt: 'IGNORED SERVER PROMPT',
+      view,
+      options: [
+        { index: 0, kind: 'pass', text: 'IGNORED OPT TEXT', effects: [{ kind: 'burn', card: FAME }] },
+        { index: 1, kind: 'burn_blood_to_avoid' },
+      ],
+    }
+    expect(
+      formatDecisionPrompt(
+        bloodOrCardDec,
+        view,
+        computeInteraction(bloodOrCardDec, view, {}),
+        2,
+      ),
+    ).toBe(`Inyanga: burn 2 blood or ${fameName} is burned`)
+
+    // Structured purpose rendering never reads decision.prompt or opt.text.
+    const dualFormDec: Decision = {
+      decision: 12,
+      seat: 2,
+      undo: false,
+      window: 'resolution_choice',
+      purpose: 'dual_form_kept',
+      about: { minion: 801 },
+      source: { id: FAME },
+      prompt: 'IGNORED SERVER PROMPT',
+      view,
+      options: [{ index: 0, kind: 'choose_minion', minion: 801, text: 'IGNORED OPT TEXT' }],
+    }
+    const dfInter = computeInteraction(dualFormDec, view, {})
+    expect(formatDecisionPrompt(dualFormDec, view, dfInter, 2)).toBe(
+      'Inyanga Dual Form left ready: choose which copy stays',
+    )
+    expect(getMandatoryPromptCue(dualFormDec, view, dfInter, 2)?.text).toBe(
+      'Inyanga Dual Form left ready: choose which copy stays',
+    )
+
+    const structuredPurposeCases: Array<[Decision['purpose'], Decision['about'], string]> = [
+      ['burn_replacement', { minion: 801 }, 'Inyanga would burn: choose replacement'],
+      [
+        'retainer_burns_weapon_or_damage',
+        { card: { id: FAME }, minion: 801 },
+        `${fameName}: burn a weapon on Inyanga, or inflict damage`,
+      ],
+      ['minion_of', { detail: 'siphon', n: 2 }, 'Choose a vampire in torpor to steal 2 blood from'],
+    ]
+    for (const [purpose, about, expected] of structuredPurposeCases) {
+      const d: Decision = {
+        decision: 19,
+        seat: 2,
+        undo: false,
+        window: 'resolution_choice',
+        purpose,
+        about,
+        prompt: 'IGNORED SERVER PROMPT',
+        view,
+        options: [{ index: 0, kind: 'choose_minion', minion: 801 }],
+      }
+      expect(formatDecisionPrompt(d, view, computeInteraction(d, view, {}), 2)).toBe(expected)
+    }
+
+    const mayPassCases: Array<[Decision['purpose'], string]> = [
+      ['may_skip_turn', 'Play your turn'],
+      ['may_burn_ally_for_location', 'Let location burn'],
+      ['may_discard_to_keep', 'Let them take it'],
+      ['may_take_edge', 'Leave the Edge'],
+      ['steal_for_corruption', "Don't steal"],
+      ['swap_equip_from_prey', 'Keep equipment'],
+    ]
+    for (const [purpose, expected] of mayPassCases) {
+      const d: Decision = {
+        decision: 20,
+        seat: 2,
+        undo: false,
+        window: 'resolution_choice',
+        purpose,
+        view,
+        options: [{ index: 0, kind: 'pass', text: 'IGNORED OPT TEXT' }],
+      }
+      expect(formatPassOption(d.options[0]!, view, d).label).toBe(expected)
+    }
+
+    const costRedDec: Decision = {
+      decision: 22,
+      seat: 2,
+      undo: false,
+      window: 'play_terms',
+      about: { detail: 'cost_reductions' },
+      prompt: 'IGNORED SERVER PROMPT',
+      view,
+      options: [{ index: 0, kind: 'pass', text: 'IGNORED OPT TEXT' }],
+    }
+    expect(formatPassOption(costRedDec.options[0]!, view, costRedDec).label).toBe('No reduction')
+
+    const playTermsDec: Decision = {
+      decision: 21,
+      seat: 2,
+      undo: false,
+      window: 'play_terms',
+      about: { detail: 'x_points_minions' },
+      prompt: 'IGNORED SERVER PROMPT',
+      view,
+      options: [{ index: 0, kind: 'set_x', amount: 2 }],
+    }
+    expect(
+      formatDecisionPrompt(playTermsDec, view, computeInteraction(playTermsDec, view, {}), 2),
+    ).toBe('Choose X points to allocate among minions')
+  })
+
+  it('presents torpor_block with explicit prompt and paired Diablerize / Leave in torpor choices', () => {
+    const fx = buildFivePlayerChaosFixture()
+    const view = structuredClone(fx.view)
+    const actingSeat = view.seats[1]!
+    const victimCopy = 901
+    const blockerCopy = view.seats[2]!.ready[0]!.card.copy!
+    actingSeat.torpor = [
+      {
+        ...actingSeat.ready[0]!,
+        name: 'Nikolaus Vermeulen',
+        card: { ...actingSeat.ready[0]!.card, copy: victimCopy },
+        blood: 1,
+        locked: false,
+        cards: [],
+      },
+    ]
+    view.combat = null
+    view.referendum = null
+    view.action = {
+      seat: 1,
+      acting: victimCopy,
+      kind: 'leave_torpor',
+      stealth: 1,
+      blocker: blockerCopy,
+      intercept: 1,
+      step: 'blocked',
+    }
+
+    const dec: Decision = {
+      decision: 502,
+      seat: 2,
+      undo: true,
+      window: 'torpor_block',
+      view,
+      options: [
+        { index: 0, kind: 'pass' },
+        { index: 1, kind: 'diablerise', actor: blockerCopy, minion: victimCopy },
+      ],
+    }
+
+    const inter = computeInteraction(dec, view, {})
+    expect(formatDecisionPrompt(dec, view, inter, 2)).toBe(
+      'Block succeeded — diablerize Nikolaus Vermeulen or leave in torpor?',
+    )
+    expect(formatPassOption(dec.options[0]!, view, dec)).toEqual({
+      label: 'Leave in torpor',
+      tone: 'default',
+    })
+    expect(formatCompactOption(dec.options[1]!, view, { decision: dec })).toEqual({
+      label: 'Diablerize Nikolaus Vermeulen',
+      tone: 'to-pool',
+    })
+
+    const nonCardChoices = getNonCardActionChoices(dec, view, inter)
+    expect(nonCardChoices.map((o) => o.kind)).toEqual(['diablerise', 'pass'])
+    expect(getStageChoices(dec, view, inter)).toEqual([])
+
+    const ctrl = new GameController('http://127.0.0.1:0')
+    ctrl.loadFixture({ view, decision: dec, log: [] })
+    const html = render(Tabletop, {
+      props: { view, controller: ctrl, onReturnFrontDoor: () => {} },
+    }).body
+    expect(html).toContain('Block succeeded — diablerize Nikolaus Vermeulen or leave in torpor?')
+    expect(html).toContain('Diablerize Nikolaus Vermeulen')
+    expect(html).toContain('Leave in torpor')
+    ctrl.disconnect()
+
+    // Card-backed torpor_block (from_torpor action) pairs Leave in torpor.
+    const cardActionView = structuredClone(view)
+    cardActionView.action = {
+      ...view.action,
+      kind: 'card',
+      card: { id: CARD_IDS.govern },
+    }
+    const cardActionDec: Decision = {
+      ...dec,
+      view: cardActionView,
+    }
+    const cardActionInter = computeInteraction(cardActionDec, cardActionView, {})
+    expect(getResolvingCard(cardActionDec, cardActionView, cardActionInter)?.id).toBe(
+      CARD_IDS.govern,
+    )
+    expect(getNonCardActionChoices(cardActionDec, cardActionView, cardActionInter)).toEqual([])
+    expect(
+      getBoardCardChoices(cardActionDec, cardActionView, cardActionInter).map((o) => o.kind),
+    ).toEqual(['diablerise', 'pass'])
+    expect(getStageChoices(cardActionDec, cardActionView, cardActionInter)).toEqual([])
+
+    const cardCtrl = new GameController('http://127.0.0.1:0')
+    cardCtrl.loadFixture({ view: cardActionView, decision: cardActionDec, log: [] })
+    const cardHtml = render(Tabletop, {
+      props: { view: cardActionView, controller: cardCtrl, onReturnFrontDoor: () => {} },
+    }).body
+    expect(cardHtml).toContain('Block succeeded — diablerize Nikolaus Vermeulen or leave in torpor?')
+    expect(cardHtml).toContain('Diablerize Nikolaus Vermeulen')
+    expect(cardHtml).toContain('Leave in torpor')
+    cardCtrl.disconnect()
+
+    // Without view.action, paired choices fall back cleanly to StagePanel.
+    const noActionView = { ...view, action: null }
+    const noActionDec = { ...dec, view: noActionView }
+    const noActionInter = computeInteraction(noActionDec, noActionView, {})
+    expect(getNonCardActionChoices(noActionDec, noActionView, noActionInter)).toEqual([])
+    expect(getStageChoices(noActionDec, noActionView, noActionInter).map((o) => o.kind)).toEqual([
+      'diablerise',
+      'pass',
+    ])
+  })
+
+  it('budgets layout width and height for torpor and incapacitated attachments', () => {
+    const FAME = 100698
+    const HEART = 100894
+    const VESSEL = 102113
+    const fx = buildFivePlayerChaosFixture()
+    const baseView = structuredClone(fx.view)
+    baseView.seats[1]!.torpor = [
+      {
+        ...baseView.seats[1]!.ready[0]!,
+        card: { ...baseView.seats[1]!.ready[0]!.card, copy: 951 },
+        cards: [],
+      },
+    ]
+    baseView.seats[2]!.torpor = [
+      {
+        ...baseView.seats[2]!.ready[0]!,
+        card: { ...baseView.seats[2]!.ready[0]!.card, copy: 961 },
+        cards: [],
+      },
+    ]
+    baseView.seats[2]!.incapacitated = []
+
+    const attachedView = structuredClone(baseView)
+    attachedView.seats[1]!.torpor[0]!.cards = [
+      { card: { id: FAME, copy: 952 }, controller: 1, locked: false, counters: 0 },
+      { card: { id: HEART, copy: 953 }, controller: 1, locked: false, counters: 0 },
+      { card: { id: VESSEL, copy: 954 }, controller: 1, locked: false, counters: 0 },
+    ]
+    attachedView.seats[2]!.torpor[0]!.cards = [
+      { card: { id: FAME, copy: 962 }, controller: 2, locked: false, counters: 0 },
+      { card: { id: HEART, copy: 963 }, controller: 2, locked: false, counters: 0 },
+    ]
+    attachedView.seats[2]!.incapacitated = [
+      {
+        ...baseView.seats[2]!.ready[0]!,
+        card: { ...baseView.seats[2]!.ready[0]!.card, copy: 964 },
+        cards: [{ card: { id: VESSEL, copy: 965 }, controller: 2, locked: false, counters: 0 }],
+      },
+    ]
+
+    const baseLayout = computeBoardLayout(baseView, 1280, 800, 2)
+    const attachedLayout = computeBoardLayout(attachedView, 1280, 800, 2)
+
+    expect(attachedLayout.seats.get(1)!.minWidth).toBeGreaterThan(
+      baseLayout.seats.get(1)!.minWidth,
+    )
+    expect(attachedLayout.seats.get(2)!.flexWeight).toBeGreaterThan(
+      baseLayout.seats.get(2)!.flexWeight,
+    )
+
+    // Verify self torpor shingle height shrinks cardWidth when height-tight.
+    const shortBase = structuredClone(baseView)
+    for (const s of shortBase.seats) {
+      s.ready = []
+      s.in_play = []
+      s.torpor = []
+      s.incapacitated = []
+      s.uncontrolled = []
+    }
+    shortBase.seats[2]!.torpor = [
+      {
+        ...baseView.seats[2]!.torpor[0]!,
+        cards: [],
+      },
+    ]
+    shortBase.seats[2]!.in_play = [
+      { card: { id: CARD_IDS.dreams, copy: 981 }, controller: 2, locked: false, counters: 0 },
+      { card: { id: CARD_IDS.dreams, copy: 982 }, controller: 2, locked: false, counters: 0 },
+      { card: { id: CARD_IDS.dreams, copy: 983 }, controller: 2, locked: false, counters: 0 },
+      { card: { id: CARD_IDS.dreams, copy: 984 }, controller: 2, locked: false, counters: 0 },
+    ]
+    const shortAttached = structuredClone(shortBase)
+    shortAttached.seats[2]!.torpor[0]!.cards = [
+      { card: { id: FAME, copy: 971 }, controller: 2, locked: false, counters: 0 },
+      { card: { id: HEART, copy: 972 }, controller: 2, locked: false, counters: 0 },
+      { card: { id: VESSEL, copy: 973 }, controller: 2, locked: false, counters: 0 },
+    ]
+    expect(computeBoardLayout(shortAttached, 1400, 620, 2).cardWidth).toBeLessThan(
+      computeBoardLayout(shortBase, 1400, 620, 2).cardWidth,
+    )
   })
 })
