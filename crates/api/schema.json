@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "zvtes protocol",
-  "version": "3.10.0",
+  "version": "3.11.0",
   "$defs": {
     "About": {
       "description": "What a choice is about (`Decision::about`): each field given where\nthe purpose (or the terms) has it (docs/protocol.md §5).",
@@ -487,6 +487,21 @@
           "description": "A value this reader does not know.",
           "type": "string",
           "const": "unknown"
+        }
+      ]
+    },
+    "BotPool": {
+      "description": "Pool the server draws from when dealing bot seats sent with no deck\n(`docs/protocol.md` §10 `POST /games`).",
+      "oneOf": [
+        {
+          "description": "Precons plus well-played recent TWDA decks (`vp_share >= 0.15`),\ndrawn uniformly.",
+          "type": "string",
+          "const": "mix"
+        },
+        {
+          "description": "Well-played recent TWDA decks (`vp_share >= 0.15`) only, sublinearly\nweighted toward the most widespread 18-month TWDA archetypes.",
+          "type": "string",
+          "const": "meta"
         }
       ]
     },
@@ -3682,6 +3697,17 @@
     "GameSpec": {
       "type": "object",
       "properties": {
+        "bot_pool": {
+          "description": "Pool for auto-dealt bot seats (`mix` or `meta`; default `mix`).\nIgnored at 2 seats (VEKN two-player lists).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BotPool"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "client": {
           "description": "The client's self-description (\"succubus-club 1.4\"), recorded.",
           "type": [

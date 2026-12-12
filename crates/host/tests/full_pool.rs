@@ -366,6 +366,7 @@ fn full_pool_property_sweep() {
             time_limit: Some(15),
             spectator_delay: None,
             client: Some("full-pool".into()),
+            bot_pool: None,
             seats: decks
                 .into_iter()
                 .enumerate()

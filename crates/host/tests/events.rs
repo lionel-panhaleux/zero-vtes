@@ -327,6 +327,7 @@ fn game(seed: u64, settings: Settings) -> Game {
         time_limit: Some(40),
         spectator_delay: None,
         client: Some("tests".into()),
+        bot_pool: None,
         seats: (0..n)
             .map(|i| {
                 // Every other game, the human plays the most political

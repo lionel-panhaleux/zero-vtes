@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest'
+import type { CatalogDeck, TaughtDeck } from '@krcg/zvtes-client'
 import type { KrcgCard } from '../src/lib/cards/catalog'
 import {
   buildDeckPreview,
   compareLibraryTypeLabels,
   defaultPreviewCardId,
+  filterTeachBotDecks,
   libraryTypeLabel,
+  pickDeckForSupertype,
   resolveLoupeCardId,
 } from '../src/lib/game/decks'
 
@@ -160,5 +163,75 @@ describe('decklist preview grouping, sorting, and counts', () => {
 
     const libOnly = buildDeckPreview({ '100001': 4, '100002': 2 }, lookup)
     expect(defaultPreviewCardId(libOnly)).toBe(100002)
+  })
+})
+
+describe('bot deck pool and Teach-the-Bot filters', () => {
+  const mkCatalog = (name: string, kind: CatalogDeck['kind']): CatalogDeck => ({
+    name,
+    title: name,
+    kind,
+    list: { '100004': 10 },
+  })
+  const mkTaught = (name: string, vp_share: number): TaughtDeck => ({
+    name,
+    title: name,
+    list: { '100004': 10 },
+    twda: '1',
+    event: 'Event',
+    date: '2026-08-01',
+    games: 100,
+    wins: Math.round(vp_share * 100),
+    vp: vp_share * 4,
+    vp_share,
+  })
+
+  it('filters Teach the Bot strictly to decks below 0.10 VP share', () => {
+    const taught = [
+      mkTaught('Very Weak', 0.04),
+      mkTaught('Just Under', 0.099),
+      mkTaught('At Boundary', 0.10),
+      mkTaught('Mid', 0.14),
+      mkTaught('Mastered', 0.25),
+    ]
+    expect(filterTeachBotDecks(taught).map((d) => d.name)).toEqual(['Very Weak', 'Just Under'])
+  })
+
+  it('restricts pickDeckForSupertype to qualifying taught TWDA decks (and precons only in mix)', () => {
+    const decks: CatalogDeck[] = [
+      mkCatalog('V5 Precon', 'precon'),
+      mkCatalog('New Blood', 'starter'),
+      mkCatalog('Weak TWDA', 'twda'),
+      mkCatalog('Strong TWDA', 'twda'),
+      mkCatalog('Unmeasured TWDA', 'twda'),
+    ]
+    const taught: TaughtDeck[] = [
+      mkTaught('Weak TWDA', 0.14),
+      mkTaught('Strong TWDA', 0.15),
+    ]
+    const classify = () => 'Politics' as const
+
+    // Meta: only Strong TWDA qualifies (no precons or weak/unmeasured TWDA).
+    for (let i = 0; i < 20; i++) {
+      const picked = pickDeckForSupertype('Politics', decks, new Set(), {
+        taught,
+        pool: 'meta',
+        classify,
+      })
+      expect(picked?.name).toBe('Strong TWDA')
+    }
+
+    // Mix: V5 Precon and Strong TWDA qualify; starters and weak TWDA do not.
+    const seen = new Set<string>()
+    for (let i = 0; i < 40; i++) {
+      const picked = pickDeckForSupertype('Politics', decks, new Set(), {
+        taught,
+        pool: 'mix',
+        classify,
+      })
+      expect(picked).not.toBeNull()
+      seen.add(picked!.name)
+    }
+    expect([...seen].sort()).toEqual(['Strong TWDA', 'V5 Precon'])
   })
 })

@@ -57,6 +57,21 @@ fn deserialize_seed<'de, D: Deserializer<'de>>(d: D) -> Result<Option<String>, D
     d.deserialize_option(Visitor)
 }
 
+/// Pool the server draws from when dealing bot seats sent with no deck
+/// (`docs/protocol.md` §10 `POST /games`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "snake_case")]
+pub enum BotPool {
+    /// Precons plus well-played recent TWDA decks (`vp_share >= 0.15`),
+    /// drawn uniformly.
+    #[default]
+    Mix,
+    /// Well-played recent TWDA decks (`vp_share >= 0.15`) only, sublinearly
+    /// weighted toward the most widespread 18-month TWDA archetypes.
+    Meta,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct GameSpec {
@@ -83,6 +98,10 @@ pub struct GameSpec {
     /// The client's self-description ("succubus-club 1.4"), recorded.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub client: Option<String>,
+    /// Pool for auto-dealt bot seats (`mix` or `meta`; default `mix`).
+    /// Ignored at 2 seats (VEKN two-player lists).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bot_pool: Option<BotPool>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

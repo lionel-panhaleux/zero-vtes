@@ -1,9 +1,12 @@
 //! A bot seat sent with no deck is dealt one (protocol §10 `POST /games`):
-//! from the bot pool, the precons and the tournament winners the served
-//! weights play well (a measured VP share of `MIN_VP_SHARE` or more; owner,
-//! 2026-11-08), at two seats VEKN's two-player lists (the variant's only
-//! decks, protocol §1), around every seat's crypt, the human's included,
-//! by `zvtes_host::deck::deal`.
+//! under `mix` (default), the precons and the tournament winners the served
+//! weights play well (a measured VP share of `MIN_VP_SHARE` or more); under
+//! `meta`, only those qualifying tournament winners, weighted sublinearly
+//! (`sqrt(wins)`) toward widespread 18-month TWDA archetypes; at two seats
+//! VEKN's two-player lists (the variant's only decks, protocol §1), around
+//! every seat's crypt, the human's included, by `deck::deal_weighted`.
+
+use std::collections::HashMap;
 
 use zvtes::rng::Rng;
 use zvtes_api::{DeckKind, DeckList, GameSpec, Player};
@@ -13,11 +16,16 @@ use zvtes_host::deck::{self, Crypt};
 /// for the bots to play it.
 const MIN_VP_SHARE: f64 = 0.15;
 
-/// A deck of the pool: its catalog name and list, and its crypt.
+/// Minimum qualifying TWDA decks required for a standalone `meta` pool
+/// (a 5-seat table deals up to 4 bots).
+const MIN_META_POOL: usize = 4;
+
+/// A deck of the pool: its catalog name, list, crypt, and sampling weight.
 pub struct Pooled {
     pub name: String,
     list: DeckList,
     crypt: Crypt,
+    weight: f64,
 }
 
 fn crypt(list: &DeckList) -> Crypt {
@@ -26,30 +34,64 @@ fn crypt(list: &DeckList) -> Crypt {
         .unwrap_or_default()
 }
 
-/// The bot pool: the catalog's precons, then the measured winners.
+/// The `mix` bot pool: catalog precons plus measured winners, uniform.
 pub fn pool(taught: Option<&zvtes_api::TaughtDecks>) -> Vec<Pooled> {
     let precons = zvtes_host::catalog_decks()
         .into_iter()
         .filter(|d| d.kind == DeckKind::Precon)
-        .map(|d| (d.name, d.list));
+        .map(|d| (d.name, d.list, 1.0));
     let winners = taught
         .into_iter()
         .flat_map(|t| &t.decks)
         .filter(|d| d.strength.vp_share >= MIN_VP_SHARE)
-        .map(|d| (d.strength.name.clone(), d.list.clone()));
+        .map(|d| (d.strength.name.clone(), d.list.clone(), 1.0));
     pooled(precons.chain(winners))
+}
+
+/// The `meta` bot pool: only measured winners (`vp_share >= MIN_VP_SHARE`),
+/// weighted sublinearly (`sqrt(wins)`) by 18-month TWDA archetype win count;
+/// falls back to [`pool`] when fewer than `MIN_META_POOL` qualify.
+pub fn meta_pool(taught: Option<&zvtes_api::TaughtDecks>) -> Vec<Pooled> {
+    let wins: HashMap<&str, u16> = zvtes::twda::TWDA.iter().map(|d| (d.name, d.wins)).collect();
+    let winners: Vec<(String, DeckList, f64)> = taught
+        .into_iter()
+        .flat_map(|t| &t.decks)
+        .filter(|d| d.strength.vp_share >= MIN_VP_SHARE)
+        .map(|d| {
+            let w = f64::from(
+                wins.get(d.strength.name.as_str())
+                    .copied()
+                    .unwrap_or(1)
+                    .max(1),
+            );
+            (d.strength.name.clone(), d.list.clone(), w.sqrt())
+        })
+        .collect();
+    if winners.len() < MIN_META_POOL {
+        return pool(taught);
+    }
+    pooled(winners.into_iter())
 }
 
 /// The two-player pool: VEKN's suggested lists (`GET /catalog?seats=2`).
 pub fn two_player_pool() -> Vec<Pooled> {
-    pooled(zvtes_host::two_player_catalog().into_iter())
+    pooled(
+        zvtes_host::two_player_catalog()
+            .into_iter()
+            .map(|(n, l)| (n, l, 1.0)),
+    )
 }
 
-fn pooled(decks: impl Iterator<Item = (String, DeckList)>) -> Vec<Pooled> {
+fn pooled(decks: impl Iterator<Item = (String, DeckList, f64)>) -> Vec<Pooled> {
     decks
-        .map(|(name, list)| {
+        .map(|(name, list, weight)| {
             let crypt = crypt(&list);
-            Pooled { name, list, crypt }
+            Pooled {
+                name,
+                list,
+                crypt,
+                weight,
+            }
         })
         .collect()
 }
@@ -71,9 +113,14 @@ pub fn deal(spec: &mut GameSpec, pool: &[Pooled], seed: u128) -> Vec<Option<Stri
         .map(|i| crypt(&spec.seats[i].deck))
         .collect();
     let crypts: Vec<&Crypt> = pool.iter().map(|p| &p.crypt).collect();
-    let picked = deck::deal(
+    let weights: Option<Vec<f64>> = pool
+        .iter()
+        .any(|p| (p.weight - 1.0).abs() > f64::EPSILON)
+        .then(|| pool.iter().map(|p| p.weight).collect());
+    let picked = deck::deal_weighted(
         &sent,
         &crypts,
+        weights.as_deref(),
         open.len(),
         &mut Rng::from_seed(seed, 0x5EA7_DEA1, 0),
     );
@@ -96,6 +143,7 @@ mod tests {
             time_limit: None,
             spectator_delay: None,
             client: None,
+            bot_pool: None,
             seats: (0..4)
                 .map(|i| SeatSpec {
                     name: format!("seat {i}"),
@@ -198,6 +246,114 @@ mod tests {
         assert_eq!(
             beyond, twins,
             "the dealt seats add no sharing to the twins'"
+        );
+    }
+
+    /// `meta_pool` holds only qualifying TWDA winners (`vp_share >= 0.15`),
+    /// zero precons, weighted by `sqrt(wins)`, and falls back to `pool` when
+    /// unmeasured.
+    #[test]
+    fn meta_pool_excludes_precons_and_weak_decks_and_weights_by_meta() {
+        assert_eq!(meta_pool(None).len(), pool(None).len());
+        let twda: Vec<_> = zvtes_host::catalog_decks()
+            .into_iter()
+            .filter(|d| d.kind == DeckKind::Twda)
+            .collect();
+        let mut by_wins: Vec<_> = zvtes::twda::TWDA
+            .iter()
+            .filter_map(|t| {
+                twda.iter()
+                    .find(|d| d.name == t.name)
+                    .map(|d| (t.wins, d.clone()))
+            })
+            .collect();
+        by_wins.sort_by_key(|(w, _)| std::cmp::Reverse(*w));
+        let top = &by_wins[0];
+        let low_start = by_wins.len() - 4;
+        assert!(top.0 >= 16 && by_wins[low_start].0 == 1);
+        let mk = |d: &zvtes_api::CatalogDeck, vp_share: f64| zvtes_api::TaughtDeck {
+            title: d.title.clone(),
+            list: d.list.clone(),
+            strength: zvtes_api::DeckMeasure {
+                name: d.name.clone(),
+                twda: d.twda.clone().unwrap_or_default(),
+                event: d.event.clone().unwrap_or_default(),
+                date: d.date.clone().unwrap_or_default(),
+                games: 100,
+                wins: 20,
+                vp: 1.0,
+                vp_share,
+            },
+        };
+        let mut decks = vec![mk(&top.1, 0.25)];
+        for (_, d) in &by_wins[low_start..low_start + 3] {
+            decks.push(mk(d, 0.20));
+        }
+        let weak = &by_wins[low_start + 3].1;
+        decks.push(mk(weak, 0.14));
+        let taught = zvtes_api::TaughtDecks {
+            weights: "w".into(),
+            engine: "e".into(),
+            measured: "2026-12-12".into(),
+            measure: "m".into(),
+            decks,
+        };
+        let mp = meta_pool(Some(&taught));
+        let names: Vec<&str> = mp.iter().map(|p| p.name.as_str()).collect();
+        assert_eq!(mp.len(), 4);
+        assert!(!names.contains(&weak.name.as_str()));
+        let precon_names: std::collections::HashSet<String> = zvtes_host::catalog_decks()
+            .into_iter()
+            .filter(|d| d.kind == DeckKind::Precon)
+            .map(|d| d.name)
+            .collect();
+        assert!(mp.iter().all(|p| !precon_names.contains(&p.name)));
+        assert!((mp[0].weight - f64::from(top.0).sqrt()).abs() < 1e-9);
+        assert!((mp[1].weight - 1.0).abs() < 1e-9);
+
+        // Over 400 2-seat-like single-bot draws, the high-win archetype is
+        // dealt substantially more often than a 1-win deck.
+        let mut top_hits = 0usize;
+        let mut low_hits = 0usize;
+        let human = zvtes_host::catalog_decks()
+            .into_iter()
+            .find(|d| d.kind == DeckKind::Precon)
+            .unwrap();
+        for seed in 0u128..400 {
+            let mut spec = GameSpec {
+                seed: None,
+                time_limit: None,
+                spectator_delay: None,
+                client: None,
+                bot_pool: Some(zvtes_api::BotPool::Meta),
+                seats: vec![
+                    SeatSpec {
+                        name: "human".into(),
+                        deck: human.list.clone(),
+                        player: Player::Human {
+                            settings: Default::default(),
+                        },
+                    },
+                    SeatSpec {
+                        name: "bot".into(),
+                        deck: DeckList::new(),
+                        player: Player::Bot {
+                            profile: "network".into(),
+                        },
+                    },
+                ],
+            };
+            let dealt = deal(&mut spec, &mp, seed);
+            let picked = dealt[1].as_deref().unwrap();
+            if picked == top.1.name {
+                top_hits += 1;
+            } else if picked == by_wins[low_start].1.name {
+                low_hits += 1;
+            }
+        }
+        assert!(
+            top_hits > low_hits * 2,
+            "expected meta-weighted top deck ({top_hits}) > 2x 1-win deck ({low_hits})"
         );
     }
 }

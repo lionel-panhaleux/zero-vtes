@@ -7,6 +7,16 @@ server runs.
 removes; its `--check` enforces a minor bump during alpha `3.x` and a major
 bump once published (`docs/protocol.md` §14).
 
+## 3.11.0
+
+Additive selectable bot deck pool on `GameSpec` (no field or id removed):
+
+- `BotPool` (`mix` | `meta`) and optional `GameSpec.bot_pool` (default `mix`,
+  ignored at 2 seats) in `crates/api/src/spec.rs`: `mix` deals auto-dealt bot
+  seats uniformly from precons plus measured recent TWDA decks
+  (`vp_share >= 0.15`); `meta` deals only those qualifying recent TWDA decks,
+  weighted sublinearly (`sqrt(wins)`) by 18-month TWDA archetype win counts.
+
 ## 3.10.0
 
 Additive Prisci sub-referendum ballot fields on referendum views and vote totals

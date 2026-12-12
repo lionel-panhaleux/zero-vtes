@@ -1,6 +1,6 @@
-/* zvtes protocol 3.10.0 (docs/protocol.md): generated from
+/* zvtes protocol 3.11.0 (docs/protocol.md): generated from
  * crates/api/schema.json by scripts/gen_ts.py, do not edit. */
-export const PROTOCOL_VERSION = '3.10.0'
+export const PROTOCOL_VERSION = '3.11.0'
 
 /**
  * Take the seat (the first frame on a connection: the seat's token,
@@ -173,6 +173,11 @@ export type Out = {
 )
 
 export type GameSpec = {
+    /**
+     * Pool for auto-dealt bot seats (`mix` or `meta`; default `mix`).
+     * Ignored at 2 seats (VEKN two-player lists).
+     */
+    bot_pool?: BotPool | null
     /** The client's self-description ("succubus-club 1.4"), recorded. */
     client?: string | null
     /** In seating order: 2 to 5. */
@@ -472,6 +477,12 @@ export type Allocation = {
 
 /** Why an allocation is refused. */
 export type AllocationError = 'none' | 'length' | 'total' | 'cap' | 'min_nonzero' | 'unknown'
+
+/**
+ * Pool the server draws from when dealing bot seats sent with no deck
+ * (`docs/protocol.md` §10 `POST /games`).
+ */
+export type BotPool = 'mix' | 'meta'
 
 export type BotRecord = {
     /** "network" or a scripted style. */

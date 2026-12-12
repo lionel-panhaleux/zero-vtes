@@ -75,6 +75,7 @@ fn game(seed: u32) -> Game {
         time_limit: Some(40),
         spectator_delay: None,
         client: Some("tests".into()),
+        bot_pool: None,
         seats: (0..4)
             .map(|i| SeatSpec {
                 name: format!("Seat {i}"),
@@ -348,6 +349,7 @@ fn another_seats_secret_number_is_not_told() {
                             time_limit: Some(12),
                             spectator_delay: None,
                             client: Some("tests".into()),
+                            bot_pool: None,
                             seats: (0..3)
                                 .map(|i| SeatSpec {
                                     name: format!("Seat {i}"),
@@ -454,6 +456,7 @@ fn multi_human_external_agent_spectator_and_stops_contract() {
         time_limit: Some(25),
         spectator_delay: None,
         client: Some("multi-test".into()),
+        bot_pool: None,
         seats: vec![
             SeatSpec {
                 name: "Alice".into(),
@@ -820,6 +823,7 @@ fn seat_presence_connect_disconnect_reconnect_without_hidden_leaks() {
         time_limit: Some(20),
         spectator_delay: None,
         client: Some("presence-test".into()),
+        bot_pool: None,
         seats: vec![
             SeatSpec {
                 name: "Alice".into(),
@@ -1292,6 +1296,7 @@ fn streaming_delivers_human_and_bot_steps_incrementally_matching_handle_all() {
         time_limit: None,
         spectator_delay: None,
         client: None,
+        bot_pool: None,
         seats: (0..4)
             .map(|i| SeatSpec {
                 name: format!("p{i}"),

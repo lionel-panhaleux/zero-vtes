@@ -373,12 +373,17 @@ Predator on RIGHT**.
   subtitles.
 - **Your Deck**: **Deckbuilder Link** (saved links from `vdb.im`,
   `amaranth.vtes.co.nz`, `vtesdecks.com`, etc., **auto-refreshed from the
-  provider before each game**), **Teach the Bot** (`GET /catalog/taught`,
-  weakest-first), and **Precons**. No raw decklist paste box and no human TWDA
-  tab (players pull TWDA links via deckbuilders).
-- **Opponents (no bot difficulty tiers in v1)**: per-seat supertype (`Any`,
-  `Bleed`, `Wall`, `Rush`, `Politics`, `Toolbox`) or **Choose Deck** via a
-  **TWDA Vector / Precons / Teach the Bot** modal (`DeckPickerModal.svelte`)
+  provider before each game**), **Teach the Bot** (`GET /catalog/taught`
+  filtered to decks below `0.10` VP share, weakest-first), and **Precons**. No
+  raw decklist paste box and no human TWDA tab (players pull TWDA links via
+  deckbuilders).
+- **Opponents (no bot difficulty tiers in v1)**: **Wild mix / Meta** bot deck
+  pool toggle (`GameSpec.bot_pool`: `mix` deals precons plus well-played recent
+  TWDA `>= 0.15` VP share; `meta` deals only well-played recent TWDA weighted
+  toward widespread 18-month archetypes), per-seat supertype (`Any`, `Bleed`,
+  `Wall`, `Rush`, `Politics`, `Toolbox`, filtered to match the chosen pool) or
+  **Choose Deck** via a **TWDA Vector / Precons / Teach the Bot** modal
+  (`DeckPickerModal.svelte`, with Teach the Bot filtered to `< 0.10` VP share)
   where highlighting a deck previews its card list and Loupe before confirming.
 - **Interactive decklist preview and card Loupe (`DeckListPreview.svelte`,
   `web/src/lib/game/decks.ts`)**: shared read-only preview embedded in both

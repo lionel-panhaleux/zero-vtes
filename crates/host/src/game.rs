@@ -2553,6 +2553,7 @@ mod tests {
             time_limit: Some(40),
             spectator_delay: None,
             client: None,
+            bot_pool: None,
             seats: (0..4)
                 .map(|i| SeatSpec {
                     name: format!("s{i}"),
@@ -2630,6 +2631,7 @@ mod tests {
             time_limit: Some(40),
             spectator_delay: None,
             client: None,
+            bot_pool: None,
             seats: (0..4)
                 .map(|i| SeatSpec {
                     name: format!("s{i}"),
@@ -3663,6 +3665,7 @@ mod tests {
             time_limit: Some(20),
             spectator_delay: None,
             client: Some("test".into()),
+            bot_pool: None,
             seats: vec![
                 SeatSpec {
                     name: "H0".into(),
@@ -3873,6 +3876,7 @@ mod tests {
             client: None,
             time_limit: None,
             spectator_delay: None,
+            bot_pool: None,
             seats: vec![
                 SeatSpec {
                     name: "H0".into(),
@@ -3987,6 +3991,7 @@ mod tests {
             client: None,
             time_limit: None,
             spectator_delay: None,
+            bot_pool: None,
             seats: vec![
                 SeatSpec {
                     name: "H0".into(),
@@ -4085,6 +4090,7 @@ mod tests {
             client: None,
             time_limit: None,
             spectator_delay: None,
+            bot_pool: None,
             seats: vec![
                 SeatSpec {
                     name: "H0".into(),

@@ -1,5 +1,6 @@
 <script lang="ts">
   import type {
+    BotPool,
     CatalogDeck,
     DeckList,
     GameSpec,
@@ -10,6 +11,7 @@
   import {
     BOT_SUPERTYPES,
     fetchDeckFromLink,
+    filterTeachBotDecks,
     loadSavedLinks,
     persistSavedLinks,
     pickDeckForSupertype,
@@ -63,6 +65,18 @@
 
   let starting = $state(false)
   let startError = $state<string | null>(null)
+  const BOT_POOL_PREF_KEY = 'zvtes.web.botPool'
+  let botPool = $state<BotPool>(
+    typeof localStorage !== 'undefined' && localStorage.getItem(BOT_POOL_PREF_KEY) === 'meta'
+      ? 'meta'
+      : 'mix',
+  )
+  function setBotPool(next: BotPool): void {
+    botPool = next
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(BOT_POOL_PREF_KEY, next)
+    }
+  }
   const FS_PREF_KEY = 'zvtes.web.fullscreen'
   let autoFullscreen = $state<boolean>(
     typeof localStorage !== 'undefined' ? localStorage.getItem(FS_PREF_KEY) !== '0' : true,
@@ -94,8 +108,9 @@
         if (firstPrecon && !selectedPreconName) {
           selectedPreconName = firstPrecon.name
         }
-        if (taughtDecks[0] && !selectedTaughtName) {
-          selectedTaughtName = taughtDecks[0].name
+        const firstTeach = filterTeachBotDecks(taughtDecks)[0]
+        if (firstTeach && !selectedTaughtName) {
+          selectedTaughtName = firstTeach.name
         }
         if (savedLinks.length === 0 && deckTab === 'link') {
           deckTab = 'precon'
@@ -121,9 +136,11 @@
       .filter((d) => !q || d.title.toLowerCase().includes(q) || d.name.toLowerCase().includes(q))
   })
 
+  let teachBotDecks = $derived(filterTeachBotDecks(taughtDecks))
+
   let filteredTaught = $derived.by(() => {
     const q = deckSearch.trim().toLowerCase()
-    return taughtDecks
+    return teachBotDecks
       .filter((d) => !q || d.title.toLowerCase().includes(q) || d.name.toLowerCase().includes(q))
       .slice(0, 60)
   })
@@ -152,7 +169,7 @@
       }
     }
     if (deckTab === 'taught') {
-      const deck = taughtDecks.find((d) => d.name === selectedTaughtName) ?? null
+      const deck = teachBotDecks.find((d) => d.name === selectedTaughtName) ?? null
       if (!deck) {
         return {
           title: null,
@@ -280,7 +297,7 @@
       if (!found) throw new Error('Select a precon deck.')
       return found.list
     }
-    const found = taughtDecks.find((d) => d.name === selectedTaughtName)
+    const found = teachBotDecks.find((d) => d.name === selectedTaughtName)
     if (!found) throw new Error('Select a Teach the Bot deck.')
     return found.list
   }
@@ -317,7 +334,10 @@
           deck = opp.deck.list
           usedNames.add(opp.deck.name)
         } else if (opp.supertype !== 'Any') {
-          const picked = pickDeckForSupertype(opp.supertype, catalogDecks, usedNames)
+          const picked = pickDeckForSupertype(opp.supertype, catalogDecks, usedNames, {
+            taught: taughtDecks,
+            pool: botPool,
+          })
           if (picked) {
             deck = picked.list
             usedNames.add(picked.name)
@@ -343,7 +363,7 @@
         orderedSeats[(humanPos + 1 + i) % seatCount] = botSeats[i]!
       }
 
-      const spec: GameSpec = { seats: orderedSeats }
+      const spec: GameSpec = { seats: orderedSeats, bot_pool: botPool }
       await controller.startGame(spec)
       onGameStarted()
     } catch (e) {
@@ -570,6 +590,24 @@
       <section class="fd-panel fd-opponents">
         <div class="panel-head">
           <h2 class="panel-title">Opponents</h2>
+          <div class="seat-toggle" role="group" aria-label="Bot deck pool">
+            <button
+              type="button"
+              class="toggle-btn"
+              class:is-active={botPool === 'mix'}
+              onclick={() => setBotPool('mix')}
+            >
+              Wild mix
+            </button>
+            <button
+              type="button"
+              class="toggle-btn"
+              class:is-active={botPool === 'meta'}
+              onclick={() => setBotPool('meta')}
+            >
+              Meta
+            </button>
+          </div>
         </div>
 
         <div class="opp-list">
@@ -657,7 +695,7 @@
   <DeckPickerModal
     seatLabel={opponentRoleLabel(idx)}
     {catalogDecks}
-    {taughtDecks}
+    taughtDecks={teachBotDecks}
     selectedName={opponents[idx]?.deck?.name ?? null}
     onSelect={(deck) => {
       opponents[idx] = { supertype: 'Any', deck }

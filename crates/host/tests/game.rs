@@ -43,6 +43,7 @@ fn spec(seed: u64, human: usize, settings: Settings) -> GameSpec {
         time_limit: Some(40),
         spectator_delay: None,
         client: Some("tests".into()),
+        bot_pool: None,
         seats: (0..4)
             .map(|i| {
                 let (name, list) = &decks[(seed as usize + i * 3) % decks.len()];

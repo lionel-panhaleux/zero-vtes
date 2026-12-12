@@ -209,10 +209,36 @@ const TRIES: usize = 256;
 /// Deals `open` distinct decks from `pool` around `sent` that qualify
 /// under `contest`, or picks the least-sharing draw after `TRIES` tries.
 pub fn deal(sent: &[Crypt], pool: &[&Crypt], open: usize, rng: &mut Rng) -> Vec<usize> {
+    deal_weighted(sent, pool, None, open, rng)
+}
+
+/// Like [`deal`], optionally weighting candidate draws (Efraimidis–Spirakis
+/// weighted order) so higher-weight decks appear more often while keeping the
+/// same crypt-contest minimization.
+pub fn deal_weighted(
+    sent: &[Crypt],
+    pool: &[&Crypt],
+    weights: Option<&[f64]>,
+    open: usize,
+    rng: &mut Rng,
+) -> Vec<usize> {
+    debug_assert!(weights.is_none_or(|w| w.len() == pool.len()));
     let mut best: Option<((usize, u32), Vec<usize>)> = None;
     for _ in 0..TRIES {
         let mut order: Vec<usize> = (0..pool.len()).collect();
-        rng.shuffle(&mut order);
+        match weights {
+            None => rng.shuffle(&mut order),
+            Some(w) => {
+                let mut keyed: Vec<(usize, f64)> = (0..pool.len())
+                    .map(|i| {
+                        let u = ((rng.next_u64() >> 11) + 1) as f64 / ((1u64 << 53) as f64 + 1.0);
+                        (i, u.ln() / w[i].max(f64::MIN_POSITIVE))
+                    })
+                    .collect();
+                keyed.sort_by(|a, b| b.1.total_cmp(&a.1));
+                order = keyed.into_iter().map(|(i, _)| i).collect();
+            }
+        }
         let mut picked: Vec<usize> = Vec::new();
         for _ in 0..open {
             let table = |extra: usize| {

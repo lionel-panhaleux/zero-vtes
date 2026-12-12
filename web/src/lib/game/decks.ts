@@ -1,4 +1,4 @@
-import type { CatalogDeck, DeckList } from '@krcg/zvtes-client'
+import type { BotPool, CatalogDeck, DeckList, TaughtDeck } from '@krcg/zvtes-client'
 import { KRCG_API_URL } from '../config'
 import { getCard, type KrcgCard } from '../cards/catalog'
 
@@ -176,17 +176,47 @@ export function classifyDeckSupertype(list: DeckList): Exclude<BotSupertype, 'An
   return 'Toolbox'
 }
 
+/** Minimum served-bot VP share for a TWDA deck to enter bot deck pools. */
+export const BOT_POOL_MIN_VP_SHARE = 0.15
+
+/** Maximum served-bot VP share for a TWDA deck to appear in "Teach the Bot". */
+export const TEACH_BOT_MAX_VP_SHARE = 0.10
+
+export function filterTeachBotDecks(taught: readonly TaughtDeck[]): TaughtDeck[] {
+  return taught.filter((d) => d.vp_share < TEACH_BOT_MAX_VP_SHARE)
+}
+
 export function pickDeckForSupertype(
   supertype: BotSupertype,
   decks: readonly CatalogDeck[],
   excludeNames: ReadonlySet<string>,
+  options?: {
+    taught?: readonly TaughtDeck[]
+    pool?: BotPool
+    classify?: (list: DeckList) => BotSupertype
+  },
 ): CatalogDeck | null {
   if (supertype === 'Any') return null
-  const pool = decks.filter(
-    (d) =>
-      d.kind !== 'starter' &&
-      !excludeNames.has(d.name) &&
-      classifyDeckSupertype(d.list) === supertype,
+  const botPool: BotPool = options?.pool ?? 'mix'
+  const taught = options?.taught ?? []
+  const classify = options?.classify ?? classifyDeckSupertype
+  let eligible: readonly CatalogDeck[]
+  if (taught.length > 0) {
+    const mastered = new Set(
+      taught.filter((d) => d.vp_share >= BOT_POOL_MIN_VP_SHARE).map((d) => d.name),
+    )
+    eligible = decks.filter((d) =>
+      botPool === 'meta'
+        ? d.kind === 'twda' && mastered.has(d.name)
+        : d.kind === 'precon' || (d.kind === 'twda' && mastered.has(d.name)),
+    )
+  } else {
+    eligible = decks.filter((d) =>
+      botPool === 'meta' ? d.kind === 'twda' : d.kind !== 'starter',
+    )
+  }
+  const pool = eligible.filter(
+    (d) => !excludeNames.has(d.name) && classify(d.list) === supertype,
   )
   if (pool.length === 0) return null
   return pool[Math.floor(Math.random() * pool.length)]!

@@ -692,6 +692,7 @@ mod tests {
             time_limit: None,
             spectator_delay: None,
             client: None,
+            bot_pool: None,
             seats: (0..4)
                 .map(|i| SeatSpec {
                     name: format!("p{i}"),
@@ -1459,6 +1460,7 @@ mod tests {
             time_limit: None,
             spectator_delay: None,
             client: None,
+            bot_pool: None,
             seats: (0..4)
                 .map(|i| SeatSpec {
                     name: format!("p{i}"),

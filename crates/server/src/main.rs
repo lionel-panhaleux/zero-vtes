@@ -69,8 +69,10 @@ struct App {
     policy: Option<Arc<zvtes_policy::profiles::Served>>,
     /// The served weights' measure by deck (`GET /catalog/taught`).
     taught: Option<zvtes_api::TaughtDecks>,
-    /// The decks a bot seat sent with none is dealt from.
+    /// The decks a bot seat sent with none is dealt from (`mix` pool).
     bot_pool: Vec<deal::Pooled>,
+    /// Meta-weighted well-played recent TWDA pool (`meta` pool).
+    meta_pool: Vec<deal::Pooled>,
     /// The same at two seats: VEKN's two-player lists.
     two_player_pool: Vec<deal::Pooled>,
     store: mpsc::UnboundedSender<Put>,
@@ -227,6 +229,7 @@ async fn main() {
         games: Games::default(),
         policy,
         bot_pool: deal::pool(measure.as_ref()),
+        meta_pool: deal::meta_pool(measure.as_ref()),
         two_player_pool: deal::two_player_pool(),
         taught: measure,
         store: tx,
@@ -514,9 +517,10 @@ async fn create(
         }
         mine.push(Instant::now());
     }
-    let pool = match spec.seats.len() {
-        2 => &app.two_player_pool,
-        _ => &app.bot_pool,
+    let pool = match (spec.seats.len(), spec.bot_pool.unwrap_or_default()) {
+        (2, _) => &app.two_player_pool,
+        (_, zvtes_api::BotPool::Meta) => &app.meta_pool,
+        (_, zvtes_api::BotPool::Mix) => &app.bot_pool,
     };
     let dealt = deal::deal(&mut spec, pool, seed);
     match games::start(
@@ -1090,15 +1094,18 @@ mod tests {
             .collect();
         let (newest, day) = months(twda.iter().max().expect("TWDA decks"));
         assert!(twda.iter().all(|d| months(d) >= (newest - 18, day.min(28))));
-        let bell = decks
+        let nosfe = decks
             .iter()
-            .find(|d| d.name == "Ring that Bell v2.0 (WoN Event 1 2025, 2025-06-15)")
+            .find(|d| d.name == "Protected Nosfe (French National Championship 2026, 2026-10-31)")
             .expect("a TWDA deck");
-        assert_eq!(bell.kind, zvtes_api::DeckKind::Twda);
-        assert_eq!(bell.title, "Ring that Bell v2.0");
-        assert_eq!(bell.twda.as_deref(), Some("12062"));
-        assert_eq!(bell.event.as_deref(), Some("WoN Event 1 2025"));
-        assert_eq!(bell.date.as_deref(), Some("2025-06-15"));
+        assert_eq!(nosfe.kind, zvtes_api::DeckKind::Twda);
+        assert_eq!(nosfe.title, "Protected Nosfe");
+        assert_eq!(nosfe.twda.as_deref(), Some("13411"));
+        assert_eq!(
+            nosfe.event.as_deref(),
+            Some("French National Championship 2026")
+        );
+        assert_eq!(nosfe.date.as_deref(), Some("2026-10-31"));
         // A title and an event with parentheses of their own.
         let named = |n: &str| decks.iter().find(|d| d.name == n).expect("a TWDA deck");
         let kemet = named("Brasília (Kemet) (Six Seven, 2026-07-26)");
@@ -1161,7 +1168,7 @@ mod tests {
         assert_eq!(
             names,
             [
-                "Ring that Bell v2.0 (WoN Event 1 2025, 2025-06-15)",
+                "Protected Nosfe (French National Championship 2026, 2026-10-31)",
                 "Brasília (Kemet) (Six Seven, 2026-07-26)",
             ]
         );
@@ -1171,7 +1178,7 @@ mod tests {
             .iter()
             .map(|d| d["title"].as_str().unwrap())
             .collect();
-        assert_eq!(titles, ["Ring that Bell v2.0", "Brasília (Kemet)"]);
+        assert_eq!(titles, ["Protected Nosfe", "Brasília (Kemet)"]);
         let catalog: HashMap<_, _> = zvtes_host::catalog().into_iter().collect();
         assert_eq!(
             v["decks"][0]["list"],
@@ -1179,7 +1186,7 @@ mod tests {
             "its catalog list"
         );
         assert_eq!(v["decks"][0]["vp_share"], 0.2);
-        assert_eq!(v["decks"][0]["event"], "WoN Event 1 2025");
+        assert_eq!(v["decks"][0]["event"], "French National Championship 2026");
     }
 
     /// A measure of other weights than those served, or none: not served.
@@ -1197,7 +1204,7 @@ mod tests {
     fn a_measure_misnaming_an_event_is_not_served() {
         let file = std::fs::read_to_string(FIXTURE).unwrap();
         let wrong = file.replace(
-            r#""event": "WoN Event 1 2025""#,
+            r#""event": "French National Championship 2026""#,
             r#""event": "WoN Event 1""#,
         );
         assert_ne!(file, wrong);
@@ -1205,7 +1212,7 @@ mod tests {
         std::fs::write(&path, wrong).unwrap();
         let r = load_taught(&path, Some(MEASURED));
         std::fs::remove_file(&path).unwrap();
-        assert!(r.unwrap_err().starts_with("Ring that Bell"));
+        assert!(r.unwrap_err().starts_with("Protected Nosfe"));
     }
 
     async fn checked(
