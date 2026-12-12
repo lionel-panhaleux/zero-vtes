@@ -23,7 +23,7 @@ from train.ppo import (
 
 
 WON_WHOLE = (
-    "data/records/zero-vtes-replay-2026-10-08T20-32-01-306Z.json",
+    "data/records/zero-vtes-replay-2026-10-05T21-14-26-429Z.json",
     "data/records/zero-vtes-replay-2026-10-05T06-24-53-391Z.json",
 )
 
@@ -263,7 +263,7 @@ def test_habit_seats_and_starts(tmp_path, ckpts):
 def test_starts_from_the_human_wins_in_the_winners_seat(tmp_path, ckpts):
     a, b, c, d = (json.loads(open(f"data/records/zero-vtes-replay-{t}.json").read()) for t in (
         "2026-10-04T12-09-51-567Z", "2026-10-04T19-47-18-904Z", "2026-10-05T06-24-53-391Z",
-        "2026-10-08T20-32-01-306Z"))
+        "2026-10-05T21-14-26-429Z"))
     human = [i for i, s in enumerate(b["spec"]["seats"]) if s["player"]["type"] == "human"][0]
     bot = (human + 1) % len(b["spec"]["seats"])
     harvest = tmp_path / "harvest"
@@ -446,7 +446,7 @@ def test_imitation_excludes_imputed_passes_and_keeps_downstream_choices(tmp_path
 
 
 def test_imitation_keeps_the_winners_shown_choices(tmp_path, won_whole_imitation, won_whole_replays):
-    path = "data/records/zero-vtes-replay-2026-10-08T20-32-01-306Z.json"
+    path = WON_WHOLE[0]
     game = json.loads(open(path).read())
     human = game["result"]["winner"]
     assert human not in {b["seat"] for b in game["bots"]}
@@ -578,10 +578,10 @@ def test_imitation_sampling_weights(tmp_path, won_whole_imitation, won_whole_rep
     assert on and off and min(on) == pytest.approx(4 * max(off))
 
     assert games_weight("zero-vtes-replay=3") == {"zero-vtes-replay": 3.0}
-    owner = games_weight("2026-10-08T20-32-01=3")
+    owner = games_weight("2026-10-05T21-14-26=3")
     pg = sampling(decks, [], 1.0, sources, owner, combat, 1.0)
-    mine = [x for x, s in zip(pg, sources) if "2026-10-08T20-32-01" in s]
-    other = [x for x, s in zip(pg, sources) if "2026-10-08T20-32-01" not in s]
+    mine = [x for x, s in zip(pg, sources) if "2026-10-05T21-14-26" in s]
+    other = [x for x, s in zip(pg, sources) if "2026-10-05T21-14-26" not in s]
     assert mine and other and min(mine) == pytest.approx(3 * max(other))
     weak_b = [decks[sources.index(pathlib.Path(b).name)]]
     both_gw = sampling(decks, weak_b, 2.0, sources, owner, combat, 1.0)
@@ -603,7 +603,7 @@ def test_imitation_sampling_weights(tmp_path, won_whole_imitation, won_whole_rep
 
     small = dict(games=4, steps=4, d=16, layers=1, device="cpu", bc=",".join([a, b]), bc_coef=0.1, bc_holdout=0)
     trainer = Trainer(Config(
-        **small, out=str(tmp_path / "t"), bc_games_weight="2026-10-08T20-32-01=3", bc_combat_weight=3.0,
+        **small, out=str(tmp_path / "t"), bc_games_weight="2026-10-05T21-14-26=3", bc_combat_weight=3.0,
     ))
     want = sampling(decks, [], 1.0, sources, owner, combat, 3.0)
     assert trainer.bc_p is not None and np.allclose(trainer.bc_p, want)
@@ -760,7 +760,7 @@ def test_starts_and_imitation_read_only_players_games(tmp_path):
     whole = json.loads(open("data/records/zero-vtes-replay-2026-10-04T12-09-51-567Z.json").read())
     a, b, c, d = (json.loads(open(f"data/records/zero-vtes-replay-{t}.json").read()) for t in (
         "2026-10-04T19-47-18-904Z", "2026-10-05T06-24-53-391Z", "2026-10-05T21-14-26-429Z",
-        "2026-10-08T20-32-01-306Z"))
+        "2026-10-10T09-00-31-909Z"))
     bots = {**c["spec"], "seats": [{**s, "player": {"type": "bot", "profile": "network"}} for s in c["spec"]["seats"]]}
     starts = tmp_path / "harvest"
     starts.mkdir()
@@ -778,7 +778,7 @@ def test_starts_and_imitation_read_only_players_games(tmp_path):
                              starts=str(starts), start_tables=0.5))
     assert [p.name for p, _, _ in trainer.starts] == ["whole.json"]
     assert imitation(load_replays(str(starts / "demo.json")), 3, 0)[0] == []
-    assert imitation(load_replays("data/records/zero-vtes-replay-2026-10-08T20-32-01-306Z.json"), 3, 0)[0]
+    assert imitation(load_replays("data/records/zero-vtes-replay-2026-10-10T09-00-31-909Z.json"), 3, 0)[0]
     spec = importlib.util.spec_from_file_location("games_report", "scripts/games_report.py")
     report = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(report)
@@ -1230,7 +1230,7 @@ def test_turn_clocked_gae_and_bc_guardrails(tmp_path):
             mech=True,
             lam_intra=0.995,
             lam_turn=0.94,
-            bc="data/records/zero-vtes-replay-2026-10-08T20-32-01-306Z.json",
+            bc=WON_WHOLE[0],
             bc_holdout=0,
             bc_coef=0.015,
             bc_coef_final=0.002 / 0.015,
