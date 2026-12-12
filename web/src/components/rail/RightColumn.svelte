@@ -1,11 +1,12 @@
 <script lang="ts">
   import type { InPlayView, TableView } from '@krcg/zvtes-client'
-  import { cardDisplayName } from '../../lib/cards/catalog'
+  import { cardDisplayName } from '@krcg/vtes-card/core'
   import { formatPassOption } from '../../lib/game/interaction'
   import { seatLetter } from '../../lib/game/seating'
   import type { GameController } from '../../lib/game/session.svelte'
   import Card from '../cards/Card.svelte'
-  import SvgIcon from '../cards/SvgIcon.svelte'
+  import { SvgIcon } from '@krcg/vtes-card/svelte'
+  import { CARD_ASSETS } from '../../lib/config'
   import FeedbackModal from './FeedbackModal.svelte'
   import StagePanel from './StagePanel.svelte'
 
@@ -165,7 +166,7 @@
             </button>
           {:else if tok.kind === 'disc'}
             <span class="log-disc">
-              <SvgIcon kind="disc" code={tok.code} superior={tok.superior} backed={true} size="13px" />
+              <SvgIcon kind="disc" code={tok.code} superior={tok.superior} backed={true} size="13px" assets={CARD_ASSETS} />
             </span>
           {:else if tok.kind === 'delta'}
             <span class="log-delta" class:delta-crimson={tok.tone === 'crimson'} class:delta-silver={tok.tone === 'silver'}>

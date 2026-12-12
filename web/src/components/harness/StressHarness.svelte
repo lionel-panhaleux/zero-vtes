@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { getCard } from '../../lib/cards/catalog'
+  import { getCard } from '@krcg/vtes-card/core'
   import {
     getStressFixture,
     PARITY_GALLERY_CARDS,

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { CatalogDeck, TaughtDeck } from '@krcg/zvtes-client'
-import type { KrcgCard } from '../src/lib/cards/catalog'
+import type { KrcgCard } from '@krcg/vtes-card/core'
 import {
   buildDeckPreview,
   compareLibraryTypeLabels,

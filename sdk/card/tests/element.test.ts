@@ -1,0 +1,192 @@
+// @vitest-environment happy-dom
+import { tick } from 'svelte'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { clearCardCatalog, clearSvgCache, setCardCatalog, type KrcgCard } from '../src/element'
+
+const THEO_BELL: KrcgCard = {
+  id: 201362,
+  printed_name: 'Theo Bell',
+  suffix: 'G2',
+  kind: 'Crypt',
+  url: 'https://static.krcg.org/card/theobellg2.jpg',
+  types: ['Vampire'],
+  clan: 'Brujah',
+  capacity: 7,
+  group: '2',
+  disciplines: ['cel', 'dom', 'pre', 'POT'],
+  text: 'Camarilla: Theo may enter combat with any minion controlled by another Methuselah as a (D) action.',
+  artists: ['John Van Fleet'],
+  i18n: {
+    fr: {
+      name: 'Théo Bell',
+      text: 'Camarilla : Théo peut entrer en combat avec un serviteur.',
+    },
+  },
+}
+
+const AID_FROM_BATS: KrcgCard = {
+  id: 100029,
+  printed_name: 'Aid from Bats',
+  kind: 'Library',
+  url: 'https://static.krcg.org/card/aidfrombats.jpg',
+  types: ['Combat'],
+  text: '[ani] Strike: 1R damage, with 1 optional maneuver.\n[ANI] As above, with 1 optional press.',
+  discipline_requirement: { type: 'Mono', disciplines: ['ani'] },
+  cost: { type: 'Blood', value: 1 },
+  artists: ['Eric Lofgren'],
+  i18n: {
+    fr: {
+      name: 'Aide des chauves-souris',
+      text: '[ani] Frapper à toute portée : 1 point de dégâts.',
+    },
+  },
+}
+
+beforeEach(() => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: string | URL) => {
+      const url = String(input)
+      if (url.endsWith('.svg')) {
+        return new Response('<svg viewBox="-10 0 1010 1000"><circle r="10"/></svg>', {
+          status: 200,
+        })
+      }
+      if (url.endsWith('vtes.json')) {
+        const cards = url.startsWith('https://second.example.org/')
+          ? [{ ...THEO_BELL, printed_name: 'Second Origin Card' }]
+          : [THEO_BELL, AID_FROM_BATS]
+        return new Response(JSON.stringify(cards), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        })
+      }
+      return new Response('', { status: 404 })
+    }),
+  )
+})
+
+afterEach(() => {
+  document.body.innerHTML = ''
+  clearCardCatalog()
+  clearSvgCache()
+  vi.unstubAllGlobals()
+})
+
+describe('<vtes-card> custom element', () => {
+  it('registers <vtes-card> and renders a crypt card with overrides, i18n, and default footer', async () => {
+    expect(customElements.get('vtes-card')).toBeDefined()
+
+    const el = document.createElement('vtes-card') as HTMLElement & {
+      card: KrcgCard | null
+      capacity: number | null
+      disciplines: Array<{ code: string; superior: boolean; gained?: boolean }> | null
+    }
+    el.setAttribute('width', '244')
+    el.card = THEO_BELL
+    document.body.appendChild(el)
+    await tick()
+
+    const shadow = el.shadowRoot
+    expect(shadow).not.toBeNull()
+    expect(shadow!.querySelector('.title-text')?.textContent).toBe('Theo Bell')
+    expect(shadow!.querySelector('.capacity-num')?.textContent).toBe('7')
+    expect(shadow!.querySelector('.crypt-group')?.textContent).toBe('2')
+    expect(shadow!.querySelector('.layer-frame')?.getAttribute('src')).toBe(
+      'https://static.krcg.org/frame/crypt_brujah.webp',
+    )
+    expect(shadow!.querySelector('.art-img')?.getAttribute('src')).toBe(
+      'https://static.krcg.org/art/theobellg2.webp',
+    )
+    expect(shadow!.querySelector('.footer-illus')?.textContent?.trim()).toBe(
+      'Illus. John Van Fleet',
+    )
+    expect(shadow!.querySelector('.footer-copy')?.textContent).toBe(
+      '© Paradox Interactive AB',
+    )
+    const shadowCss = Array.from(shadow!.querySelectorAll('style'))
+      .map((s) => s.textContent ?? '')
+      .join('\n')
+    expect(shadowCss).toContain('.card-face-frame')
+    expect(shadowCss).toContain('.icon-wrap')
+
+    // Live capacity + gained discipline overrides.
+    el.capacity = 9
+    el.disciplines = [
+      { code: 'cel', superior: false, gained: false },
+      { code: 'for', superior: true, gained: true },
+    ]
+    await tick()
+    expect(shadow!.querySelector('.capacity-num')?.textContent).toBe('9')
+    expect(shadow!.querySelectorAll('.disc-item.disc-gained')).toHaveLength(1)
+
+    // Localization + no-footer toggle.
+    el.setAttribute('lang', 'fr')
+    el.setAttribute('no-footer', '')
+    await tick()
+    expect(shadow!.querySelector('.title-text')?.textContent).toBe('Théo Bell')
+    expect(shadow!.querySelector('.card-footer')).toBeNull()
+  })
+
+  it('resolves by name/card-id, supports face-down, miniature detail, static-base, and slot overlays', async () => {
+    setCardCatalog([THEO_BELL, AID_FROM_BATS], 'https://cdn.example.org/data/v5/vtes.json')
+
+    const el = document.createElement('vtes-card')
+    el.setAttribute('name', 'Aid from Bats')
+    el.setAttribute('width', '120')
+    el.setAttribute('static-base', 'https://cdn.example.org')
+    const badge = document.createElement('span')
+    badge.className = 'my-counter'
+    badge.textContent = '3'
+    el.appendChild(badge)
+    document.body.appendChild(el)
+    await tick()
+
+    const shadow = el.shadowRoot!
+    expect(shadow.querySelector('.title-text')?.textContent).toBe('Aid from Bats')
+    expect(shadow.querySelector('.vtes-card-face')?.classList.contains('is-miniature')).toBe(true)
+    expect(shadow.querySelector('.layer-frame')?.getAttribute('src')).toBe(
+      'https://cdn.example.org/frame/lib_combat.webp',
+    )
+    expect(shadow.querySelector('.art-img')?.getAttribute('src')).toBe(
+      'https://cdn.example.org/art/aidfrombats.webp',
+    )
+    expect(shadow.querySelector('.vtes-slot-overlay slot')).not.toBeNull()
+
+    // Explicit detail="full" overrides width < 175.
+    el.setAttribute('detail', 'full')
+    await tick()
+    expect(shadow.querySelector('.vtes-card-face')?.classList.contains('is-miniature')).toBe(false)
+
+    // Face-down crypt vs library card backs.
+    el.setAttribute('face-down', '')
+    el.setAttribute('crypt-back', '')
+    await tick()
+    expect(shadow.querySelector('.card-back-img')?.getAttribute('src')).toBe(
+      'https://cdn.example.org/card/cardbackcrypt.webp',
+    )
+  })
+
+  it('lazily fetches vtes.json and isolates catalogs across static-base origins', async () => {
+    // Seed the default static.krcg.org catalog with a different card name to
+    // prove a custom static-base fetches its own origin instead of leaking it.
+    setCardCatalog([{ ...THEO_BELL, printed_name: 'Default Origin Card' }])
+
+    const el = document.createElement('vtes-card')
+    el.setAttribute('card-id', '201362')
+    el.setAttribute('static-base', 'https://lazy.example.org')
+    document.body.appendChild(el)
+    await vi.waitFor(() => {
+      expect(el.shadowRoot?.querySelector('.title-text')?.textContent).toBe('Theo Bell')
+    })
+
+    // Switching static-base to an uncached origin drops the previous catalog
+    // and refetches.
+    el.setAttribute('static-base', 'https://second.example.org')
+    await vi.waitFor(() => {
+      expect(el.shadowRoot?.querySelector('.title-text')?.textContent).toBe(
+        'Second Origin Card',
+      )
+    })
+  })
+})

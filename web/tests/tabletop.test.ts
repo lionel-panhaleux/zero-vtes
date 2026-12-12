@@ -14,7 +14,7 @@ import SeatArea from '../src/components/tabletop/SeatArea.svelte'
 import Tabletop from '../src/components/tabletop/Tabletop.svelte'
 import StagePanel from '../src/components/rail/StagePanel.svelte'
 import { GameController } from '../src/lib/game/session.svelte'
-import { cardDisplayName } from '../src/lib/cards/catalog'
+import { cardDisplayName } from '@krcg/vtes-card/core'
 import { detectDeckProvider } from '../src/lib/game/decks'
 import {
   buildFivePlayerChaosFixture,

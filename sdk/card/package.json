@@ -1,0 +1,58 @@
+{
+  "name": "@krcg/vtes-card",
+  "version": "0.1.0",
+  "description": "4-layer VTES card compositor: headless core, native Svelte 5 components, and <vtes-card> Web Component",
+  "type": "module",
+  "license": "MIT",
+  "exports": {
+    ".": {
+      "types": "./dist/types/core.d.ts",
+      "import": "./dist/vtes-card.js"
+    },
+    "./core": {
+      "types": "./dist/types/core.d.ts",
+      "import": "./dist/core.js"
+    },
+    "./svelte": {
+      "types": "./src/svelte.ts",
+      "svelte": "./src/svelte.ts",
+      "import": "./src/svelte.ts"
+    },
+    "./vtes-card.css": "./dist/vtes-card.css"
+  },
+  "types": "./dist/types/core.d.ts",
+  "files": [
+    "dist",
+    "src"
+  ],
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "peerDependencies": {
+    "svelte": "^5.0.0"
+  },
+  "peerDependenciesMeta": {
+    "svelte": {
+      "optional": true
+    }
+  },
+  "scripts": {
+    "build:core": "vite build --config vite.config.core.ts",
+    "build:element": "vite build --config vite.config.element.ts",
+    "build:types": "tsc -p tsconfig.build.json",
+    "build": "npm run build:core && npm run build:element && npm run build:types && cp src/vtes-card.css dist/vtes-card.css",
+    "check": "svelte-check --tsconfig ./tsconfig.json && tsc --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@sveltejs/vite-plugin-svelte": "^5.0.3",
+    "@tsconfig/svelte": "^5.0.4",
+    "@types/node": "^24.0.0",
+    "happy-dom": "^17.4.4",
+    "svelte": "^5.25.0",
+    "svelte-check": "^4.1.5",
+    "typescript": "^5.8.3",
+    "vite": "^6.2.6",
+    "vitest": "^3.1.2"
+  }
+}

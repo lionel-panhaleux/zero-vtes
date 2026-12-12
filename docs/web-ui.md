@@ -6,11 +6,13 @@ first-party World of Darkness web client backed by `engine.krcg.org`
 
 ## 1. Stack, fonts, and viewport
 
-- **Stack (`web/`)**: **Svelte 5 + Vite + TypeScript** static SPA consuming
-  `@krcg/zvtes-client` from monorepo `sdk/ts/`. Svelte 5 provides built-in
-  `svelte/animate` FLIP and `crossfade` for zone moves and stack splits, zero
-  VDOM diffing overhead on hover-heavy 40-card boards, clean scoped CSS/SVG
-  compositing, and a small static bundle with no SSR runtime.
+- **Stack (`web/` + `sdk/card/`)**: **Svelte 5 + Vite + TypeScript** static
+  SPA consuming `@krcg/zvtes-client` (`sdk/ts/`) and `@krcg/vtes-card`
+  (`sdk/card/`: headless `/core`, native Svelte 5 `/svelte` `CardFace` +
+  `SvgIcon`, and standalone `<vtes-card>` Web Component). Svelte 5 provides
+  built-in `svelte/animate` FLIP and `crossfade` for zone moves and stack
+  splits, zero VDOM diffing overhead on hover-heavy 40-card boards, clean scoped
+  CSS/SVG compositing, and a small static bundle with no SSR runtime.
 - **Open-licensed web fonts (SIL OFL, self-hosted)**:
   - **Card titles** (`Matrix-ExtraBold` lookalike): `Philosopher` Bold
     (mixed-case chiseled wedge serifs).
@@ -56,28 +58,31 @@ Never redesign VTES cards into custom UI tiles. Every card is composited from
 authentic layers so it looks unmistakably like a real printed VTES card and
 stays sharp at any scale:
 
-1. **Layer 0 — Pure cropped art (new `static.krcg.org` dataset)**:
-   - Art-box-only `.webp` crops (~10 KB/card) extracted from
-     `static.krcg.org/card/*.jpg` (`358x500`: Crypt oval `258x324+73+57`,
-     Library rect `258x224+74+57`), with a small fixup table for alternate
-     printings.
+1. **Layer 0 — Pure cropped art (`static.krcg.org/art/<slug>.webp`)**:
+   - Build-generated art-box `.webp` crops (WebP quality 82, matching `/card/`
+     slugs and symlinks) produced during `krcg-static build` from
+     `static/card/*.jpg` (`358x500`: Crypt `258x324+73+57`, Library
+     `258x224+74+57`, with optional per-slug overrides in
+     `static/frame/art_fixups.json`). Empty `artBaseUrl` falls back to exact
+     geometric window clipping over `card.url`.
 2. **Layer 1 — Naked transparent-window frames and card backs
-   (`web/public/{frames,cards}/`, `static.krcg.org`)**:
-   - 65 edge-to-edge transparent-window `.webp` frames (`692x990`):
+   (`static.krcg.org/frame/`, `static.krcg.org/card/`)**:
+   - 65 edge-to-edge transparent-window `.webp` frames (`692x990`, indexed by
+     `static.krcg.org/frame/manifest.json`):
      - `vandal1/pyvtesmaker` (`Template/Classic Vampire/Alt*Frame.png` and
        `Template/Classic Minion/Alt*Frame.png`): 15 Crypt frames (14 modern V5
        clans plus Caitiff/generic) and 21 single and twin-type Library frames.
      - `Linnefer/VTES-MSE` (`VTES-fullart.mse-style/2020_Crypt_*.png`, outer
        bleed trimmed): 26 legacy clans and bloodlines (preserving authentic
        Sabbat blood-wax-seal antitribu icons).
-     - 3 authentic Imbued frames cleaned from official KRCG scans (Gemini
-       inpainting to remove printed text/icons cleanly, with procedural
-       fallback in `scripts/gen_web_assets.py --force`): `crypt_imbued.webp`
-       (golden-flame hunter frame with glossy green life orb),
-       `lib_conviction.webp` (rust/flame), and `lib_power.webp` (ember/flame).
-   - 2 authentic VTES card backs (`back_crypt.webp`, `back_library.webp` from
-     `static.krcg.org/card/cardback{crypt,library}.jpg`) for Library, Crypt,
-     and face-down Uncontrolled cards.
+     - 3 authentic Imbued frames cleaned from official KRCG scans (optional
+       regeneration helper in `../krcg-static/scripts/gen_frames.py`):
+       `crypt_imbued.webp` (golden-flame hunter frame with glossy green life
+       orb), `lib_conviction.webp` (rust/flame), and `lib_power.webp`
+       (ember/flame).
+   - 2 authentic VTES card backs (`static.krcg.org/card/cardbackcrypt.webp`,
+     `static.krcg.org/card/cardbacklibrary.webp`) for Library, Crypt, and
+     face-down Uncontrolled cards.
 3. **Layer 2 — Official vector icons and V5 cost badges**:
    - **Disciplines, Imbued virtues, and card types**: load
      `static.krcg.org/svg/{disc,icon}/` strictly within the left marble column
@@ -419,26 +424,28 @@ Predator on RIGHT**.
 
 ## 7. Stage 2A implementation and validation
 
-1. **Card frame, icon, and card-back dataset (`scripts/gen_web_assets.py`)**:
-   - Generates and verifies (`--check`) all 71 WebP assets: 65 naked
-     transparent-window frames (`692x990`: 15 `vandal1/pyvtesmaker` Crypt + 26
-     trimmed `Linnefer/VTES-MSE` legacy Crypt + 21 `pyvtesmaker` Library + 3
-     authentic KRCG-extracted Imbued/Conviction/Power frames), 4 icons
-     (`blood.webp`, `pool.webp`, `event.webp`, `conviction.webp`), and 2
-     authentic VTES card backs (`back_crypt.webp`, `back_library.webp`) into
-     `web/public/{frames,icons,cards}/`.
-   - Layer 0 art supports `VITE_ART_BASE_URL` for the pre-cropped
-     `static.krcg.org` WebP dataset (`--art` extracts `258x324+73+57` crypt
-     and `258x224+74+57` library boxes) and falls back to exact geometric
-     window alignment over `static.krcg.org/card/*.jpg` until hosted.
+1. **Reusable card compositor (`sdk/card/`, `@krcg/vtes-card`) and
+   `static.krcg.org` assets**:
+   - All 65 transparent-window WebP frames, 4 blank V5 cost/special badges
+     (`/frame/icon/`), `frame/manifest.json`, SIL OFL 1.1 card fonts
+     (`/web/fonts/` + `/web/vtes-card-fonts.css`), and build-generated cropped
+     art (`/art/<slug>.webp`) live on `static.krcg.org` (`../krcg-static`),
+     alongside `static/cards.html` (human guide + live `<vtes-card>` demo),
+     `static/web/vtes-card.{js,css}`, and `static/llms.txt`.
+   - Monorepo `sdk/card/` exports `@krcg/vtes-card/core` (headless TS),
+     `@krcg/vtes-card/svelte` (native Svelte 5 `CardFace` + `SvgIcon`), and
+     `@krcg/vtes-card` (`<vtes-card>` Web Component + `vtes-card.css`),
+     defaulting to `https://static.krcg.org` with `VITE_KRCG_STATIC`,
+     `VITE_FRAME_BASE_URL`, `VITE_ICON_BASE_URL`, and `VITE_ART_BASE_URL`
+     overrides in `web/src/lib/config.ts` for local/offline dev.
 2. **Svelte 5 + Vite + TypeScript SPA (`web/`)**:
    - Live at `https://zero.krcg.org` (backed by `https://engine.krcg.org`):
-     wired to monorepo `@krcg/zvtes-client` (`sdk/ts/`), self-hosted SIL OFL
-     fonts (`@fontsource/philosopher`, `@fontsource/poppins`,
-     `@fontsource/cabin`), `mise.toml` (`web-check`, `web-test`, `web-build`,
-     `web-assets-check`, `deploy-web`), and `deploy/web.py` (syncing locally
-     built `web/dist/` into `/var/www/zero` on `frankfurt` behind
-     `server_setup.nginx_site`).
+     wired to monorepo `@krcg/zvtes-client` (`sdk/ts/`) and `@krcg/vtes-card`
+     (`sdk/card/`), self-hosted SIL OFL fonts (`@fontsource/philosopher`,
+     `@fontsource/poppins`, `@fontsource/cabin`), `mise.toml` (`card-check`,
+     `card-test`, `card-build`, `web-check`, `web-test`, `web-build`,
+     `deploy-web`), and `deploy/web.py` (syncing locally built `web/dist/` into
+     `/var/www/zero` on `frankfurt` behind `server_setup.nginx_site`).
    - Run locally against a local `zvtes-server` with
      `VITE_ENGINE_SERVER=http://127.0.0.1:8040 npm run dev --prefix web`.
    - **Brand icons, SEO, social card, and AI discovery** (`web/index.html`,
@@ -457,10 +464,5 @@ Predator on RIGHT**.
      Masters, active combat, 5-way referendum*) and side-by-side 4-layer card
      parity against KRCG scans across `1366x768`, `1440x900`, and `1920x1080`.
 4. **Remaining before production launch**:
-   - Publish the open-source card compositor asset pack (`/frame/`,
-     `/frame/manifest.json`, `/web/fonts/`, and build-generated
-     `/art/<slug>.webp` matching `/card/` slugs) on `static.krcg.org`, extract
-     `@krcg/vtes-card` into `sdk/card/` (headless core + Svelte `CardFace` +
-     `<vtes-card>` Web Component), and migrate `zvtes-web` onto those defaults.
    - Empirically playtest shingling thresholds vs. sub-lane density on live
      games.

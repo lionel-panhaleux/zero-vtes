@@ -2,6 +2,8 @@ import { defineConfig, type Plugin } from 'vite'
 import { svelte } from '@sveltejs/vite-plugin-svelte'
 
 const sdkEntry = new URL('../sdk/ts/src/index.ts', import.meta.url).pathname
+const cardCoreEntry = new URL('../sdk/card/src/core.ts', import.meta.url).pathname
+const cardSvelteEntry = new URL('../sdk/card/src/svelte.ts', import.meta.url).pathname
 const repoRoot = new URL('..', import.meta.url).pathname
 
 const BUILD_META_NAME = 'zvtes-build'
@@ -64,6 +66,8 @@ export default defineConfig({
   resolve: {
     alias: {
       '@krcg/zvtes-client': sdkEntry,
+      '@krcg/vtes-card/core': cardCoreEntry,
+      '@krcg/vtes-card/svelte': cardSvelteEntry,
     },
   },
   server: {

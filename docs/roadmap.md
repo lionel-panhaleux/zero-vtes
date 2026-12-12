@@ -151,7 +151,10 @@ Do not build any of the following without an explicit owner decision:
      `mise run defs-check`).
   2. **Shipped**: reference TypeScript client in monorepo `sdk/ts/`
      (`@krcg/zvtes-client`, re-exporting `crates/api/protocol.ts` and shared
-     with `web/`).
+     with `web/`) and reusable 4-layer card compositor in `sdk/card/`
+     (`@krcg/vtes-card`: headless `/core`, native Svelte 5 `/svelte`, and
+     `<vtes-card>` Web Component mirrored with its open static assets onto
+     `static.krcg.org`).
   3. **Deferred**: single-game Python/Rust SDK (`Game` wrapper with `.clone()`,
      `.step()`, and YAML/dict scenario builder) alongside `GamePool`, and
      `zvtes` MCP server.
@@ -171,13 +174,15 @@ Do not build any of the following without an explicit owner decision:
 Detailed in [`web-ui.md`](web-ui.md):
 
 - **Stack and aesthetic**: Svelte 5 + Vite + TypeScript static SPA in `web/`
-  consuming `@krcg/zvtes-client` (`sdk/ts/`), styled in Black Chantry V5 Print
-  Charcoal with steel-blue primary CTAs, strict semantic crimson (blood, pool,
-  damage, torpor, warnings only), and self-hosted OFL fonts.
-- **Authentic 4-layer VTES card compositor**: cropped art + ~55 naked
-  transparent-window V5 frames hosted on `static.krcg.org`, tightened official
-  KRCG SVGs, vectorized V5 text hierarchy, Full 5:7 proportions across board,
-  hand, and Loupe, and fixed square slots for in-place 90° locking.
+  consuming `@krcg/zvtes-client` (`sdk/ts/`) and `@krcg/vtes-card`
+  (`sdk/card/`), styled in Black Chantry V5 Print Charcoal with steel-blue
+  primary CTAs, strict semantic crimson (blood, pool, damage, torpor, warnings
+  only), and self-hosted OFL fonts.
+- **Authentic 4-layer VTES card compositor**: cropped art (`/art/`) + 65 naked
+  transparent-window frames (`/frame/`, `manifest.json`) hosted on
+  `static.krcg.org`, tightened official KRCG SVGs, vectorized V5 text hierarchy,
+  Full 5:7 proportions across board, hand, and Loupe, and fixed square slots
+  for in-place 90° locking.
 - **Symmetric-inward 2-lane flat tabletop**: physical clockwise seating (**Prey
   on left, Predator on right**), uniform in-play card size, two sub-lanes per
   player (non-minion permanents closer to center, minions behind), zero-scroll

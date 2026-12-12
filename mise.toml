@@ -7,9 +7,9 @@ node = "24"
 uv = "latest"
 
 [tasks.test]
-description = "Run fast test suite (Rust + server + ts-test, pytest, web-test in parallel, then lint-check)"
+description = "Run fast test suite (Rust + server + ts-test, pytest, card-test, web-test in parallel, then lint-check)"
 run = [
-  { tasks = ["rust-test", "py-test", "web-test"] },
+  { tasks = ["rust-test", "py-test", "card-test", "web-test"] },
   { task = "lint-check" },
 ]
 
@@ -46,18 +46,33 @@ run = [
 ]
 
 [tasks.gates]
-description = "Run wire-schema, card-AST export, sdk/ts check, web check, rulings-ledger, window-matrix, digest-index, and docs-orphan checks"
+description = "Run wire-schema, card-AST export, sdk/ts check, sdk/card check, web check, rulings-ledger, window-matrix, digest-index, and docs-orphan checks"
 run = [
   { task = "schema-check" },
   { task = "defs-check" },
   { task = "ts-check" },
+  { task = "card-check" },
   { task = "web-check" },
-  { task = "web-assets-check" },
   "python3 scripts/rulings_v5.py --check data/rulings-v5.csv",
   "python3 scripts/window_matrix.py --check data/window-matrix-reviewed.csv",
   "python3 scripts/digest_index.py --check",
   "python3 scripts/harness.py orphans",
 ]
+
+[tasks.card-check]
+description = "Build and type-check sdk/card (@krcg/vtes-card) with svelte-check and tsc --noEmit"
+run = [
+  "npm run build --prefix sdk/card",
+  "npm run check --prefix sdk/card",
+]
+
+[tasks.card-test]
+description = "Run sdk/card (@krcg/vtes-card) unit and custom-element tests with Vitest"
+run = "npm test --prefix sdk/card"
+
+[tasks.card-build]
+description = "Build sdk/card (@krcg/vtes-card) core, Web Component bundle, types, and CSS into sdk/card/dist"
+run = "npm run build --prefix sdk/card"
 
 [tasks.web-check]
 description = "Type-check web/ (zvtes-web) with svelte-check and tsc --noEmit"
@@ -75,10 +90,6 @@ run = "npm run build --prefix web"
 description = "Run zvtes-web dev server on 127.0.0.1:5173 pointed at local zvtes-server (127.0.0.1:8040)"
 env = { VITE_ENGINE_SERVER = "http://127.0.0.1:8040" }
 run = "npm run dev --prefix web -- --host 127.0.0.1 --port 5173"
-
-[tasks.web-assets-check]
-description = "Verify all 64 WebP card frames and V5 cost icons exist in web/public"
-run = "python3 scripts/gen_web_assets.py --check"
 
 [tasks.ts-check]
 description = "Type-check and build sdk/ts (@krcg/zvtes-client) with tsc --strict"

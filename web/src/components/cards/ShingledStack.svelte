@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { InPlayView } from '@krcg/zvtes-client'
-  import { getCard } from '../../lib/cards/catalog'
+  import { getCard } from '@krcg/vtes-card/core'
   import type { CardRim } from '../../lib/game/interaction'
   import Card from './Card.svelte'
 

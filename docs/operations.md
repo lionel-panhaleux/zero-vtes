@@ -34,22 +34,24 @@ Prefer `mise run <target>` over raw shell chains:
 
 | Target | Purpose |
 |---|---|
-| `test` | Full fast suite (`rust-test`, `py-test`, `web-test`, `lint-check`) |
+| `test` | Full fast suite (`rust-test`, `py-test`, `card-test`, `web-test`, `lint-check`) |
 | `rust-test` | Rust workspace (skipping `random_games`), server, and `ts-test` |
 | `py-test` | Python test suite (`train/tests`, `scripts/tests`) |
 | `lint-check` | `cargo fmt --check`, clippy (all targets), and `gates` |
 | `lint` | Auto-format Rust (`cargo fmt`), clippy, and `gates` |
-| `gates` | `schema-check`, `defs-check`, `ts/web` checks, ledgers, orphans |
+| `gates` | `schema-check`, `defs-check`, `ts`/`card`/`web` checks, ledgers, orphans |
 | `stale` | Check diff vs `main` for stale citations, line width, stubs |
 | `schema-check` | Wire JSON Schema, OpenAPI, `protocol.ts`, semver compat |
 | `defs-check` | Verify `data/defs.json` and `defs.schema.json` against engine |
 | `ts-check` | Build and strict type-check `sdk/ts` (`@krcg/zvtes-client`) |
 | `ts-test` | Build `zvtes-server` (`ci`) and run `sdk/ts` integration tests |
+| `card-check` | Build and type-check `sdk/card` (`@krcg/vtes-card`) |
+| `card-test` | Run `sdk/card` unit and `<vtes-card>` custom-element tests |
+| `card-build` | Bundle `sdk/card` (`core.js`, `vtes-card.{js,css}`, `.d.ts`) |
 | `web-check` | Type-check `web/` (`svelte-check` + `tsc --noEmit`) |
 | `web-test` | Run `web/` Vitest unit suite |
 | `web-build` | Build `zvtes-web` static SPA into `web/dist` |
 | `web-serve` | Run `zvtes-web` dev server (`127.0.0.1:5173` → `:8040`) |
-| `web-assets-check` | Verify all WebP card frames, icons, and card backs |
 | `fuzz-quick` | Fast fuzz invariant and replay check (`FUZZ_QUICK=1`) |
 | `fuzz` | Full fuzz golden sweep and `perft` counts |
 | `train` | Run PPO self-play training (`uv run python -m train.ppo`) |
@@ -91,17 +93,21 @@ once before committing (or the underlying commands directly):
   `crates/api/protocol.ts`); `mise run ts-test` builds `zvtes-server`
   (`ci` profile) and runs `npm test --prefix sdk/ts` against an ephemeral
   local server.
+- **Card compositor package (`mise run card-check` / `card-test` /
+  `card-build`)**: `npm install --prefix sdk/card` installs `sdk/card` dev
+  dependencies once; `mise run card-build` emits `sdk/card/dist/` (`core.js`,
+  `vtes-card.{js,css}`, and `.d.ts` declarations); `mise run card-check` builds
+  and checks `sdk/card` with `svelte-check` and `tsc --noEmit`; `mise run
+  card-test` runs the Vitest headless-core and `<vtes-card>` custom-element
+  suites.
 - **First-party web client (`mise run web-check` / `web-test` / `web-build` /
-  `web-assets-check` / `web-serve` / `deploy-web`)**: `npm install --prefix
-  web` installs `web/` dependencies; `mise run web-check` runs `svelte-check`
-  and `tsc --noEmit`; `mise run web-test` runs the Vitest unit suite;
-  `mise run web-build` bundles the static SPA into `web/dist`;
-  `mise run web-assets-check` checks all 64 WebP card frames and V5 cost icons
-  in `web/public/` (regenerated via `scripts/gen_web_assets.py --frames`);
-  `mise run deploy-web` runs `web-build` and deploys `deploy/web.py -y` to
-  `zero.krcg.org` on `frankfurt`. Local dev against a local server:
-  `mise run web-serve` (or open `/?fixture=5p-chaos` / `/?fixture=card-gallery`
-  for the offline stress harness).
+  `web-serve` / `deploy-web`)**: `npm install --prefix web` installs `web/`
+  dependencies; `mise run web-check` runs `svelte-check` and `tsc --noEmit`;
+  `mise run web-test` runs the Vitest unit suite; `mise run web-build` bundles
+  the static SPA into `web/dist`; `mise run deploy-web` runs `web-build` and
+  deploys `deploy/web.py -y` to `zero.krcg.org` on `frankfurt`. Local dev
+  against a local server: `mise run web-serve` (or open `/?fixture=5p-chaos` /
+  `/?fixture=card-gallery` for the offline stress harness).
 - **Domain ledgers & docs (`mise run gates` / `mise run stale`)**:
   `python3 scripts/rulings_v5.py --check data/rulings-v5.csv`,
   `python3 scripts/window_matrix.py --check data/window-matrix-reviewed.csv`,

@@ -1,6 +1,6 @@
 import type { BotPool, CatalogDeck, DeckList, TaughtDeck } from '@krcg/zvtes-client'
 import { KRCG_API_URL } from '../config'
-import { getCard, type KrcgCard } from '../cards/catalog'
+import { getCard, type KrcgCard } from '@krcg/vtes-card/core'
 
 export type DeckProvider = 'vdb' | 'amaranth' | 'vtesdecks'
 

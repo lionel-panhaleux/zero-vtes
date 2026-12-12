@@ -8,7 +8,8 @@
   } from '../../lib/game/interaction'
   import type { GameController } from '../../lib/game/session.svelte'
   import Card from '../cards/Card.svelte'
-  import SvgIcon from '../cards/SvgIcon.svelte'
+  import { SvgIcon } from '@krcg/vtes-card/svelte'
+  import { CARD_ASSETS } from '../../lib/config'
 
   interface Props {
     seat: SeatView
@@ -135,6 +136,7 @@
                         superior={d.superior}
                         backed={true}
                         size="16px"
+                        assets={CARD_ASSETS}
                       />
                     {/each}
                   </span>

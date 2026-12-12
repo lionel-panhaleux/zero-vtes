@@ -5,7 +5,7 @@ import type {
   OptionView,
   TableView,
 } from '@krcg/zvtes-client'
-import { cardDisplayName } from '../cards/catalog'
+import { cardDisplayName } from '@krcg/vtes-card/core'
 import {
   DISCIPLINE_NAMES,
   formatDisciplineName,

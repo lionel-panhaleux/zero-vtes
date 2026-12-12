@@ -1,0 +1,15 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "declaration": true,
+    "emitDeclarationOnly": true,
+    "outDir": "./dist/types",
+    "rootDir": "./src",
+    "skipLibCheck": true
+  },
+  "include": ["src/core.ts", "src/assets.ts", "src/cardText.ts", "src/catalog.ts", "src/svgCache.ts"]
+}

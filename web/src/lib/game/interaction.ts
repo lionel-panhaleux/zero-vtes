@@ -17,8 +17,7 @@ import type {
   VoteTotals,
   ZoneRef,
 } from '@krcg/zvtes-client'
-import { formatClanId } from '../cards/assets'
-import { cardDisplayName } from '../cards/catalog'
+import { cardDisplayName, formatClanId } from '@krcg/vtes-card/core'
 import { seatLetter } from './seating'
 
 export const DISCIPLINE_NAMES: Record<string, string> = {

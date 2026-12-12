@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { InPlayView, MinionView } from '@krcg/zvtes-client'
-  import { getCard } from '../../lib/cards/catalog'
+  import { getCard } from '@krcg/vtes-card/core'
   import type { CardRim } from '../../lib/game/interaction'
   import { ATTACHMENT_STEP_PX, MAX_VISIBLE_ATTACHMENTS } from '../../lib/game/layout'
   import Card from './Card.svelte'

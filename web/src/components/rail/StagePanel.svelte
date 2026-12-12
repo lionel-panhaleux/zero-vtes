@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Allocation, TableView } from '@krcg/zvtes-client'
-  import { cardDisplayName, getCachedCatalog } from '../../lib/cards/catalog'
+  import { cardDisplayName, getCachedCatalog } from '@krcg/vtes-card/core'
   import {
     allocationMinNonzeroHint,
     canIncrementAllocation,
@@ -29,7 +29,8 @@
   } from '../../lib/game/interaction'
   import { seatLetter, seatRelation } from '../../lib/game/seating'
   import type { GameController } from '../../lib/game/session.svelte'
-  import SvgIcon from '../cards/SvgIcon.svelte'
+  import { SvgIcon } from '@krcg/vtes-card/svelte'
+  import { CARD_ASSETS } from '../../lib/config'
 
   interface Props {
     view: TableView
@@ -205,6 +206,7 @@
                 superior={d.superior}
                 backed={true}
                 size="13px"
+                assets={CARD_ASSETS}
               />
               <span>{d.superior ? 'SUP' : 'INF'}</span>
             </span>
@@ -571,7 +573,7 @@
               {#if discIcons.length > 0}
                 <span class="choice-discs">
                   {#each discIcons as d}
-                    <SvgIcon kind="disc" code={d.discipline} superior={d.superior} backed={true} size="13px" />
+                    <SvgIcon kind="disc" code={d.discipline} superior={d.superior} backed={true} size="13px" assets={CARD_ASSETS} />
                   {/each}
                 </span>
               {/if}

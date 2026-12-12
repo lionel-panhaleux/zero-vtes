@@ -180,7 +180,7 @@ HISTORY = {"CHANGELOG.md"}
 # One line an item, never wrapped.
 ONE_LINE = ("docs/rules-qa.md", "BOARD.md")
 WIDTH = 80
-SLASHES = (".rs", ".ts", ".js", ".mjs")
+SLASHES = (".rs", ".ts", ".js", ".mjs", ".svelte", ".css")
 HASHES = (".py", ".sh", ".toml")
 WORD = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 TICKS = re.compile(r"`([^`]*)`")
@@ -251,8 +251,41 @@ def split_comments(path, text):
     lines = text.split("\n")
     if path.endswith(SLASHES):
         out = []
+        in_block = False
         for line in lines:
-            code, _sep, comment = line.partition("//")
+            code, comment = "", ""
+            rest = line
+            while rest:
+                if in_block:
+                    end_idx = rest.find("*/")
+                    if end_idx < 0:
+                        comment += rest
+                        rest = ""
+                    else:
+                        comment += rest[: end_idx + 2]
+                        rest = rest[end_idx + 2 :]
+                        in_block = False
+                else:
+                    s_idx = rest.find("//")
+                    b_idx = rest.find("/*")
+                    if b_idx >= 0 and (s_idx < 0 or b_idx < s_idx):
+                        code += rest[:b_idx]
+                        rest = rest[b_idx:]
+                        end_idx = rest.find("*/", 2)
+                        if end_idx < 0:
+                            comment += rest
+                            rest = ""
+                            in_block = True
+                        else:
+                            comment += rest[: end_idx + 2]
+                            rest = rest[end_idx + 2 :]
+                    elif s_idx >= 0:
+                        code += rest[:s_idx]
+                        comment += rest[s_idx + 2 :]
+                        rest = ""
+                    else:
+                        code += rest
+                        rest = ""
             out.append((code, comment))
         return out
     if not path.endswith(".py"):

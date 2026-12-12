@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { TableView } from '@krcg/zvtes-client'
-  import { cardDisplayName, getCard } from '../../lib/cards/catalog'
+  import { cardDisplayName, getCard } from '@krcg/vtes-card/core'
   import {
     findLimboCards,
     formatCompactOption,
@@ -22,7 +22,8 @@
   import { computeTableSeating, seatLetter } from '../../lib/game/seating'
   import type { GameController } from '../../lib/game/session.svelte'
   import Card from '../cards/Card.svelte'
-  import SvgIcon from '../cards/SvgIcon.svelte'
+  import { SvgIcon } from '@krcg/vtes-card/svelte'
+  import { CARD_ASSETS } from '../../lib/config'
   import GameOverOverlay from './GameOverOverlay.svelte'
   import HandDock from './HandDock.svelte'
   import SearchOverlay from './SearchOverlay.svelte'
@@ -365,6 +366,7 @@
                         superior={d.superior}
                         backed={true}
                         size="12px"
+                        assets={CARD_ASSETS}
                       />
                     </span>
                   {/each}
@@ -453,6 +455,7 @@
                     superior={d.superior}
                     backed={true}
                     size="14px"
+                    assets={CARD_ASSETS}
                   />
                   <span>{d.superior ? 'SUP' : 'INF'}</span>
                 </span>
@@ -503,6 +506,7 @@
                   superior={d.superior}
                   backed={true}
                   size="14px"
+                  assets={CARD_ASSETS}
                 />
                 <span>{d.superior ? 'SUP' : 'INF'}</span>
               </span>
@@ -570,6 +574,7 @@
                         superior={d.superior}
                         backed={true}
                         size="12px"
+                        assets={CARD_ASSETS}
                       />
                     {/each}
                   </span>
@@ -756,6 +761,7 @@
                     superior={d.superior}
                     backed={true}
                     size="15px"
+                    assets={CARD_ASSETS}
                   />
                 {/each}
               </span>

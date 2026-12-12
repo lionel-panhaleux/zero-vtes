@@ -4,7 +4,8 @@
   import StressHarness from './components/harness/StressHarness.svelte'
   import RightColumn from './components/rail/RightColumn.svelte'
   import Tabletop from './components/tabletop/Tabletop.svelte'
-  import { loadCardCatalog } from './lib/cards/catalog'
+  import { loadCardCatalog } from '@krcg/vtes-card/core'
+  import { CARD_ASSETS } from './lib/config'
   import type { StressFixtureId } from './lib/fixtures/stress'
   import { GameController } from './lib/game/session.svelte'
   import { createUpdateChecker } from './lib/updateCheck'
@@ -63,7 +64,7 @@
   })
 
   $effect(() => {
-    void loadCardCatalog()
+    void loadCardCatalog({ url: CARD_ASSETS.vtesJsonUrl })
       .then(() => {
         catalogReady = true
       })
