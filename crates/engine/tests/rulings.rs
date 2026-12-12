@@ -1432,7 +1432,20 @@ fn allocation_terms_cannot_go_all_to_one_and_may_exceed_pool() {
         };
         assert!(caller == alexa || caller == saku);
         pick(&mut e, call);
-        let req = expect(&mut e, SeatId(0), WindowLabel::ReferendumTerms);
+        let mut req = expect(&mut e, SeatId(0), WindowLabel::ReferendumTerms);
+        if card == "Camarilla's Iron Fist" {
+            assert_eq!(
+                req.options,
+                vec![
+                    Choice::ChooseSeat(SeatId(0)),
+                    Choice::ChooseSeat(SeatId(1)),
+                    Choice::ChooseSeat(SeatId(2)),
+                ],
+                "{card}"
+            );
+            pick(&mut e, Choice::ChooseSeat(SeatId(0)));
+            req = expect(&mut e, SeatId(0), WindowLabel::ReferendumTerms);
+        }
         if self_allowed {
             assert_eq!(
                 req.options,

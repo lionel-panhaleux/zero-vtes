@@ -1287,7 +1287,6 @@ pub enum Among {
     Any,
     Others,
     AnyNotChosen,
-    OthersNotChosen,
 }
 
 /// Which Methuselahs a `ChooseSeat` term may pick.
@@ -1862,7 +1861,6 @@ pub fn recipients(
             Among::Any => true,
             Among::Others => s != caller,
             Among::AnyNotChosen => Some(s) != chosen,
-            Among::OthersNotChosen => s != caller && Some(s) != chosen,
         })
         .collect()
 }

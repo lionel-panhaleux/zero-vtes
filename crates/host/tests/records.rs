@@ -100,6 +100,12 @@ const KNOWN_STOPS: &[(&str, u64, &str)] = &[
         388,
         AFTER_RESOLUTION_MERGE,
     ),
+    (
+        "zero-vtes-replay-2026-10-08T20-32-01-306Z.json",
+        363,
+        "Camarilla's Iron Fist: ChooseSeat is now offered at a 3-player \
+         table under Among::AnyNotChosen (ANK 20241106)",
+    ),
 ];
 
 /// Played when after-combat and after-resolution were two windows: they are

@@ -384,8 +384,7 @@
       "enum": [
         "Any",
         "Others",
-        "AnyNotChosen",
-        "OthersNotChosen"
+        "AnyNotChosen"
       ]
     },
     "AsVampire": {

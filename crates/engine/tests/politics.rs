@@ -462,6 +462,7 @@ fn the_allocation_under_way_is_read_whole() {
     let Table { mut e, alexa, .. } = table();
     hand(&mut e, 0, &["Camarilla's Iron Fist"]);
     pick(&mut e, play(0, 0, alexa));
+    pick(&mut e, Choice::ChooseSeat(SeatId(0)));
     expect(&mut e, SeatId(0), WindowLabel::ReferendumTerms);
     assert_eq!(
         e.allocation(),
@@ -533,27 +534,94 @@ fn parity_shift_with_nobody_richer_at_resolution_fizzles() {
     assert_eq!(e.state.seats[0].ash, vec![find_library("Parity Shift")]);
 }
 
-// Camarilla's Iron Fist: the chosen Methuselah receives no points, so with
-// two opponents only the caller can be chosen (ANK 20241106).
+// Camarilla's Iron Fist: any Methuselah can be chosen to gain 1 pool, and the
+// 5 points are allocated among two or more other Methuselahs — excluding only
+// the chosen Methuselah, so the caller can allocate points to themselves when
+// choosing someone else (ANK 20241106).
 #[test]
 fn iron_fist_chosen_methuselah_receives_no_points() {
+    // 3-player table: all 3 seats are legal choices for the +1 pool gainer.
     let Table { mut e, alexa, .. } = table();
     hand(&mut e, 0, &["Camarilla's Iron Fist"]);
     pick(&mut e, play(0, 0, alexa));
-    // Choosing seat 0 is the only feasible choice: elided. Allocation over
-    // seats 1 and 2, both receiving.
     let req = expect(&mut e, SeatId(0), WindowLabel::ReferendumTerms);
     assert_eq!(
         req.options,
-        vec![alloc(1, 1), alloc(1, 2), alloc(1, 3), alloc(1, 4)]
+        vec![
+            Choice::ChooseSeat(SeatId(0)),
+            Choice::ChooseSeat(SeatId(1)),
+            Choice::ChooseSeat(SeatId(2)),
+        ]
     );
-    pick(&mut e, alloc(1, 2));
+    pick(&mut e, Choice::ChooseSeat(SeatId(1)));
+    // Chosen seat 1 gets no points; allocation spans seats 0 (caller) and 2.
+    let req = expect(&mut e, SeatId(0), WindowLabel::ReferendumTerms);
+    assert_eq!(
+        req.options,
+        vec![alloc(0, 1), alloc(0, 2), alloc(0, 3), alloc(0, 4)]
+    );
+    pick(&mut e, alloc(0, 2));
     expect(&mut e, SeatId(0), WindowLabel::ReferendumPolling);
     pick(&mut e, votes(alexa, true));
     close_polling(&mut e);
-    // Cost 1 blood at resolution; seat 0 gains 1.
+    // Cost 1 blood at resolution; seat 1 gains 1, seat 0 burns 2, seat 2
+    // burns 3.
     assert_eq!(e.state.minions[alexa.index()].blood, 4);
-    assert_eq!(pool(&e), vec![11, 8, 7]);
+    assert_eq!(pool(&e), vec![8, 11, 7]);
+
+    // 4-player table: choosing seat 1 allows 0..=4 to caller (seat 0),
+    // never to seat 1.
+    let mut e = Engine::bare(4);
+    let alexa = e.add_minion(SeatId(0), find_card("Alexa Draper"), 5, false);
+    for s in 1..4u8 {
+        let m = e.add_minion(SeatId(s), plain("Ventrue", s as usize), 5, false);
+        e.state.minions[m.index()].locked = true;
+    }
+    for s in &mut e.state.seats {
+        s.pool = 10;
+    }
+    e.state.turn = 4;
+    hand(&mut e, 0, &["Camarilla's Iron Fist"]);
+    pick(&mut e, play(0, 0, alexa));
+    let req = expect(&mut e, SeatId(0), WindowLabel::ReferendumTerms);
+    assert_eq!(
+        req.options,
+        vec![
+            Choice::ChooseSeat(SeatId(0)),
+            Choice::ChooseSeat(SeatId(1)),
+            Choice::ChooseSeat(SeatId(2)),
+            Choice::ChooseSeat(SeatId(3)),
+        ]
+    );
+    pick(&mut e, Choice::ChooseSeat(SeatId(1)));
+    let req = expect(&mut e, SeatId(0), WindowLabel::ReferendumTerms);
+    assert_eq!(
+        req.options,
+        vec![
+            alloc(0, 0),
+            alloc(0, 1),
+            alloc(0, 2),
+            alloc(0, 3),
+            alloc(0, 4)
+        ]
+    );
+    pick(&mut e, alloc(0, 1));
+    let req = expect(&mut e, SeatId(0), WindowLabel::ReferendumTerms);
+    assert_eq!(
+        req.options,
+        vec![
+            alloc(2, 0),
+            alloc(2, 1),
+            alloc(2, 2),
+            alloc(2, 3),
+            alloc(2, 4)
+        ]
+    );
+    pick(&mut e, alloc(2, 4));
+    expect(&mut e, SeatId(0), WindowLabel::ReferendumPolling);
+    pick(&mut e, votes(alexa, true));
+    close_polling(&mut e);
+    assert_eq!(pool(&e), vec![9, 11, 6, 10]);
 }
 
 // Reckless Agitation: an Independent or Anarch of capacity 5+, and at least

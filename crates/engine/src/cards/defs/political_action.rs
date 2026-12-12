@@ -220,7 +220,7 @@ static IRON_FIST_REFERENDUM: ReferendumDef = ReferendumDef {
         Term::ChooseSeat(SeatFilter::Any),
         Term::Allocate {
             points: Points::Fixed(5),
-            among: Among::OthersNotChosen,
+            among: Among::AnyNotChosen,
             min_seats: 2,
         },
     ],
