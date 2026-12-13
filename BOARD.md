@@ -24,3 +24,5 @@ Context lives in the docs; asks live here. Bulky context for an in-flight line
 goes in `board/<slug>.md`, deleted with the line.
 
 Board changes ride the commit that earns them.
+
+- **Gate `Confusion [DEM]` on `StealthNeeded` and enforce stealth/intercept need across all card definitions** (feedback `4ca3d88b1987b846` decision 357): add `Requirement::StealthNeeded` to `CONFUSION` mode 1 (`TOM 19951109`, `advanced rules §1.6.5, §3.2.1`), complete the sibling audit over all library and crypt stealth/intercept additions and lock it down with a `slots.rs` invariant (converse of `no_reduction_waits_for_a_need`, with explicit allowlist for printed `"even if … not yet needed"`, standing effects, random stealth, and forced block attempts), update `Confusion` tests in `twda_round7.rs`, and regenerate `data/defs.json`. **Done when** `Confusion [DEM]` is not offered without a block attempt needing stealth, the new `slots.rs` invariant passes over all 4,192 definitions, and `mise run test`, `mise run lint-check`, and `mise run stale` pass. Docs: `docs/engine.md`.
