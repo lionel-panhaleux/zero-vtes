@@ -398,12 +398,12 @@
           class:is-paused={controller.pacePaused}
           onclick={(e) => e.stopPropagation()}
           onmouseenter={() => {
-            controller.pausePacing(false)
+            controller.pausePacing('hold')
             if (feat.cardId != null) controller.hovered = { cardId: feat.cardId }
           }}
           onmouseleave={() => {
             controller.hovered = null
-            controller.resumePacing(false)
+            controller.resumePacing('hold')
           }}
         >
           <div class="resolving-head">
@@ -413,33 +413,9 @@
             >
               {feat.tag}
             </span>
-            <div class="pace-head-ctrls">
-              {#if feat.seat != null}
-                <span class="resolving-seat">{seatLetter(feat.seat)}</span>
-              {/if}
-              <button
-                type="button"
-                class="pace-icon-btn"
-                title={controller.pacePaused && controller.paceManualPause ? 'Resume auto-skip' : 'Pause to read'}
-                onclick={(e) => {
-                  e.stopPropagation()
-                  controller.togglePacePause()
-                }}
-              >
-                {controller.pacePaused && controller.paceManualPause ? '▶' : '⏸'}
-              </button>
-              <button
-                type="button"
-                class="pace-icon-btn"
-                title="Skip (Space)"
-                onclick={(e) => {
-                  e.stopPropagation()
-                  controller.skipPaceBeat()
-                }}
-              >
-                ⏭
-              </button>
-            </div>
+            {#if feat.seat != null}
+              <span class="resolving-seat">{seatLetter(feat.seat)}</span>
+            {/if}
           </div>
           {#if feat.disciplines && feat.disciplines.length > 0}
             <div class="resolving-disc-row">
@@ -1042,30 +1018,6 @@
 
   .pace-hold-shell.is-paused {
     border-color: var(--rim-staged);
-  }
-
-  .pace-head-ctrls {
-    display: inline-flex;
-    align-items: center;
-    gap: 3px;
-  }
-
-  .pace-icon-btn {
-    padding: 0 4px;
-    min-width: 18px;
-    height: 16px;
-    font-size: 9px;
-    line-height: 1;
-    background: var(--bg-elevated);
-    border: 1px solid var(--border-strong);
-    color: var(--ink-primary);
-    border-radius: 2px;
-  }
-
-  .pace-icon-btn:hover {
-    background: var(--accent-bg);
-    border-color: var(--accent-border);
-    color: #fff;
   }
 
   .resolving-tag.tag-alert {

@@ -9,6 +9,7 @@ import { render } from 'svelte/server'
 import { describe, expect, it, vi } from 'vitest'
 import MinionStack from '../src/components/cards/MinionStack.svelte'
 import RightColumn from '../src/components/rail/RightColumn.svelte'
+import HandDock from '../src/components/tabletop/HandDock.svelte'
 import SearchOverlay from '../src/components/tabletop/SearchOverlay.svelte'
 import SeatArea from '../src/components/tabletop/SeatArea.svelte'
 import Tabletop from '../src/components/tabletop/Tabletop.svelte'
@@ -75,8 +76,13 @@ import {
 } from '../src/lib/game/interaction'
 import {
   computeBoardLayout,
+  computeLoupeZoomWidth,
+  computeRailWidth,
   groupPermanents,
   HAND_DOCK_TOP_PAD,
+  LOUPE_ZOOM_MAX_WIDTH,
+  RAIL_MAX_WIDTH,
+  RAIL_MIN_WIDTH,
   splitMinionRows,
 } from '../src/lib/game/layout'
 import {
@@ -5988,6 +5994,259 @@ describe('playtest defects and right-column order', () => {
     ]
     expect(computeBoardLayout(shortAttached, 1400, 620, 2).cardWidth).toBeLessThan(
       computeBoardLayout(shortBase, 1400, 620, 2).cardWidth,
+    )
+  })
+})
+
+describe('responsive right-rail Loupe, on-demand zoom, single Pass/Skip CTA, and discard clarity', () => {
+  it('scales right-rail Loupe width above the 244px floor up to 320px while respecting viewport height', () => {
+    expect(computeRailWidth(1366, 768)).toBe(RAIL_MIN_WIDTH)
+    expect(computeRailWidth(1280, 720)).toBe(RAIL_MIN_WIDTH)
+    expect(computeRailWidth(1440, 900)).toBeGreaterThan(RAIL_MIN_WIDTH)
+    expect(computeRailWidth(1440, 900)).toBeLessThan(RAIL_MAX_WIDTH)
+    expect(computeRailWidth(1920, 1080)).toBe(RAIL_MAX_WIDTH)
+    expect(computeRailWidth(1920, 768)).toBe(RAIL_MIN_WIDTH)
+
+    const zoom1366 = computeLoupeZoomWidth(1366, 768)
+    const zoom1920 = computeLoupeZoomWidth(1920, 1080)
+    expect(zoom1366).toBeGreaterThanOrEqual(RAIL_MIN_WIDTH)
+    expect(zoom1366).toBeLessThanOrEqual(LOUPE_ZOOM_MAX_WIDTH)
+    expect(zoom1920).toBe(LOUPE_ZOOM_MAX_WIDTH)
+
+    const fx = buildFivePlayerChaosFixture()
+    const ctrl = new GameController()
+    ctrl.loadFixture({ view: fx.view, decision: fx.decision })
+    const html = render(RightColumn, {
+      props: { view: fx.view, controller: ctrl, onLeave: () => {}, railWidth: 320 },
+    }).body
+    expect(html).toContain('--rail-width: 320px')
+    expect(html).toContain('width: 320px; height: 448px;')
+    ctrl.disconnect()
+  })
+
+  it('toggles on-demand Loupe zoom, retains last-hovered card when idle, and pauses pacing while hovered or zoomed', () => {
+    vi.useFakeTimers()
+    try {
+      const fx = buildFivePlayerChaosFixture()
+      const idleView = {
+        ...fx.view,
+        action: null,
+        combat: null,
+        referendum: null,
+      }
+      const idleDec: Decision = {
+        ...fx.decision!,
+        source: null,
+        purpose: null,
+        options: [{ index: 0, kind: 'pass' }],
+      }
+      const ctrl = new GameController()
+      ctrl.loadFixture({ view: idleView, decision: idleDec })
+
+      expect(ctrl.loupeSubject).toBeNull()
+      ctrl.hovered = { cardId: CARD_IDS.dreams }
+      expect(ctrl.loupeSubject).toEqual({ cardId: CARD_IDS.dreams })
+      ctrl.hovered = null
+      expect(ctrl.loupeSubject).toEqual({ cardId: CARD_IDS.dreams })
+
+      // Active paced or staged card still overrides lastHovered.
+      expect(
+        resolveLoupeSubject({
+          hovered: null,
+          lastHovered: { cardId: CARD_IDS.dreams },
+          paceFeaturedCardId: CARD_IDS.govern,
+          stagedHandId: null,
+          decision: idleDec,
+          view: idleView,
+          viewerSeat: 2,
+        })?.cardId,
+      ).toBe(CARD_IDS.govern)
+
+      // Live re-resolution updates board state and drops stale minion/inPlay.
+      const minion = idleView.seats[2]!.ready[0]!
+      const updatedView = structuredClone(idleView)
+      updatedView.seats[2]!.ready[0]!.blood = minion.blood + 2
+      const refreshed = resolveLoupeSubject({
+        hovered: null,
+        lastHovered: { cardId: minion.card.id ?? null, minion },
+        paceFeaturedCardId: null,
+        stagedHandId: null,
+        decision: idleDec,
+        view: updatedView,
+        viewerSeat: 2,
+      })
+      expect(refreshed?.minion?.blood).toBe(minion.blood + 2)
+
+      const goneView = structuredClone(idleView)
+      goneView.seats[2]!.ready = goneView.seats[2]!.ready.slice(1)
+      const afterBurn = resolveLoupeSubject({
+        hovered: null,
+        lastHovered: { cardId: minion.card.id ?? null, minion },
+        paceFeaturedCardId: null,
+        stagedHandId: null,
+        decision: idleDec,
+        view: goneView,
+        viewerSeat: 2,
+      })
+      expect(afterBurn).toEqual({ cardId: minion.card.id ?? null })
+
+      // Toggle Loupe zoom on and verify overlay renders.
+      ctrl.toggleLoupeZoom()
+      expect(ctrl.loupeZoomed).toEqual({ cardId: CARD_IDS.dreams })
+      const zoomedHtml = render(RightColumn, {
+        props: { view: idleView, controller: ctrl, onLeave: () => {} },
+      }).body
+      expect(zoomedHtml).toContain('loupe-zoom-scrim')
+      expect(zoomedHtml).toContain('loupe-trigger')
+      ctrl.toggleLoupeZoom()
+      expect(ctrl.loupeZoomed).toBeNull()
+
+      // Hold hover + Loupe hover + Loupe zoom compose cleanly.
+      ctrl.pacing = true
+      ctrl.paceBeat = {
+        id: 1,
+        durationMs: RELEVANT_HOLD_MS,
+        remainingMs: RELEVANT_HOLD_MS,
+        startedAt: Date.now(),
+        relevant: true,
+        featured: {
+          cardId: CARD_IDS.govern,
+          seat: 1,
+          tag: 'PLAYED',
+          caption: 'Govern the Unaligned',
+        },
+      }
+      ctrl.pausePacing('hold')
+      expect(ctrl.pacePaused).toBe(true)
+      ctrl.openLoupeZoom({ cardId: CARD_IDS.govern })
+      ctrl.resumePacing('hold')
+      expect(ctrl.pacePaused).toBe(true)
+      ctrl.closeLoupeZoom()
+      expect(ctrl.pacePaused).toBe(false)
+      ctrl.disconnect()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('routes all skipping through the single right-rail Pass/Skip CTA and drops redundant skip micro-buttons', () => {
+    const fx = buildFivePlayerChaosFixture()
+    const ctrl = new GameController()
+    ctrl.loadFixture({ view: fx.view, decision: fx.decision })
+    ctrl.pacing = true
+    ctrl.paceBeat = {
+      id: 7,
+      durationMs: RELEVANT_HOLD_MS,
+      remainingMs: RELEVANT_HOLD_MS,
+      startedAt: Date.now(),
+      relevant: true,
+      featured: {
+        cardId: CARD_IDS.govern,
+        seat: 1,
+        tag: 'PLAYED',
+        caption: 'Govern the Unaligned',
+      },
+    }
+
+    const handHtml = render(HandDock, {
+      props: {
+        seat: fx.view.seats[2]!,
+        cardWidth: 100,
+        miniWidth: 60,
+        dockHeight: 96,
+        handLiftPx: 44,
+        isFullscreen: false,
+        onToggleFullscreen: () => {},
+        controller: ctrl,
+      },
+    }).body
+    expect(handHtml).not.toContain('hud-pace')
+    expect(handHtml).not.toContain('Skip ▶▶')
+
+    const tableHtml = render(Tabletop, {
+      props: { view: fx.view, controller: ctrl, onReturnFrontDoor: () => {} },
+    }).body
+    expect(tableHtml).toContain('pace-hold-shell')
+    expect(tableHtml).not.toContain('pace-icon-btn')
+
+    const railHtml = render(RightColumn, {
+      props: { view: fx.view, controller: ctrl, onLeave: () => {} },
+    }).body
+    expect(railHtml).toContain('Skip ▶▶')
+    const actionsIdx = railHtml.indexOf('class="footer-actions')
+    const controlsIdx = railHtml.indexOf('class="footer-controls')
+    expect(actionsIdx).toBeGreaterThan(-1)
+    expect(controlsIdx).toBeGreaterThan(actionsIdx)
+
+    // Clicking the single Pass/Skip CTA clears the relevant pace beat.
+    ctrl.pass()
+    expect(ctrl.paceBeat).toBeNull()
+    expect(ctrl.pacing).toBe(false)
+    ctrl.disconnect()
+  })
+
+  it('surfaces optional discard_phase Stage prompt and End Turn Pass label while keeping 1-click discard', () => {
+    const fx = buildFivePlayerChaosFixture()
+    const ownDiscardView = {
+      ...fx.view,
+      viewer: 2,
+      active: 2,
+      phase: 'discard' as const,
+      action: null,
+      combat: null,
+      referendum: null,
+    }
+    const discardCard = fx.view.seats[2]!.hand[0]!
+    const optDiscardDec: Decision = {
+      ...fx.decision!,
+      window: 'discard_phase',
+      source: null,
+      purpose: null,
+      options: [
+        { index: 0, kind: 'pass', effects: [{ kind: 'end_phase', detail: 'discard' }] },
+        { index: 1, kind: 'discard', card: { id: discardCard.id! } },
+      ],
+    }
+    const inter = computeInteraction(optDiscardDec, ownDiscardView, {})
+    expect(formatPassOption(inter.passOption!, ownDiscardView, optDiscardDec).label).toBe(
+      'End Turn',
+    )
+    expect(formatDecisionPrompt(optDiscardDec, ownDiscardView, inter, 2)).toBe(
+      'Discard phase — click a card to discard, or end turn',
+    )
+    expect(getMandatoryPromptCue(optDiscardDec, ownDiscardView, inter, 2)).toBeNull()
+
+    // Fallback when pass omits end_phase effects.
+    const plainPassDec: Decision = {
+      ...optDiscardDec,
+      options: [
+        { index: 0, kind: 'pass' },
+        { index: 1, kind: 'discard', card: { id: discardCard.id! } },
+      ],
+    }
+    expect(formatPassOption(plainPassDec.options[0]!, ownDiscardView, plainPassDec).label).toBe(
+      'End Turn',
+    )
+
+    // Single click on a hand card still submits discard directly.
+    const clickRes = clickHandCard(optDiscardDec, discardCard, 0, {})
+    expect(clickRes).toEqual({ kind: 'submit', option: optDiscardDec.options[1] })
+
+    // Opponent discard_phase pause keeps Pass and anytime-ability prompt.
+    const oppDiscardView = { ...ownDiscardView, active: 1 }
+    const barrensCopy = fx.view.seats[2]!.in_play[0]!.card.copy!
+    const oppPauseDec: Decision = {
+      ...fx.decision!,
+      window: 'discard_phase',
+      source: null,
+      purpose: null,
+      options: [
+        { index: 0, kind: 'pass', effects: [{ kind: 'end_phase', detail: 'discard' }] },
+        { index: 1, kind: 'use_ability', card: { copy: barrensCopy } },
+      ],
+    }
+    expect(formatPassOption(oppPauseDec.options[0]!, oppDiscardView, oppPauseDec).label).toBe(
+      'Pass',
     )
   })
 })

@@ -86,16 +86,6 @@
     >
       {isFullscreen ? 'Exit FS' : 'Fullscreen'}
     </button>
-    {#if controller.pacing}
-      <button
-        type="button"
-        class="hud-btn hud-pace"
-        title="Fast-forward opponent play (Space)"
-        onclick={() => controller.flushPacing()}
-      >
-        Skip ▶▶
-      </button>
-    {/if}
   </div>
 
   <div class="hand-row">
@@ -298,12 +288,6 @@
   .hud-btn:hover {
     background: var(--bg-elevated-hover);
     border-color: var(--silver);
-  }
-
-  .hud-pace {
-    background: rgba(168, 28, 40, 0.85);
-    border-color: var(--crimson-bright);
-    color: #ffffff;
   }
 
   .hand-row {

@@ -1,7 +1,12 @@
 <script lang="ts">
   import type { InPlayView, TableView } from '@krcg/zvtes-client'
   import { cardDisplayName } from '@krcg/vtes-card/core'
-  import { formatPassOption } from '../../lib/game/interaction'
+  import {
+    formatPassOption,
+    refreshLoupeSubject,
+    type LoupeSubject,
+  } from '../../lib/game/interaction'
+  import { computeLoupeZoomWidth, computeRailWidth } from '../../lib/game/layout'
   import { seatLetter } from '../../lib/game/seating'
   import type { GameController } from '../../lib/game/session.svelte'
   import Card from '../cards/Card.svelte'
@@ -14,13 +19,42 @@
     view: TableView
     controller: GameController
     onLeave: () => void
+    railWidth?: number
   }
 
-  let { view, controller, onLeave }: Props = $props()
+  let { view, controller, onLeave, railWidth: railWidthProp }: Props = $props()
+
+  let viewportW = $state(typeof window !== 'undefined' ? window.innerWidth : 1366)
+  let viewportH = $state(typeof window !== 'undefined' ? window.innerHeight : 768)
+
+  $effect(() => {
+    if (typeof window === 'undefined') return
+    const onResize = () => {
+      viewportW = window.innerWidth
+      viewportH = window.innerHeight
+    }
+    onResize()
+    window.addEventListener('resize', onResize)
+    return () => window.removeEventListener('resize', onResize)
+  })
+
+  let railWidth = $derived(railWidthProp ?? computeRailWidth(viewportW, viewportH))
+  let loupeHeight = $derived(Math.round((railWidth * 7) / 5))
+  let zoomWidth = $derived(computeLoupeZoomWidth(viewportW, viewportH))
 
   let logEl = $state<HTMLDivElement | null>(null)
+  let zoomScrimEl = $state<HTMLDivElement | null>(null)
   let previewAtt = $state<InPlayView | null>(null)
   let subject = $derived(controller.loupeSubject)
+  let liveZoomed = $derived(
+    controller.loupeZoomed ? refreshLoupeSubject(controller.loupeZoomed, view) : null,
+  )
+
+  $effect(() => {
+    if (liveZoomed && zoomScrimEl) {
+      zoomScrimEl.focus()
+    }
+  })
   let activePreviewAtt = $derived.by((): InPlayView | null => {
     if (!previewAtt || !subject?.minion) return null
     const targetCopy = previewAtt.card.copy
@@ -29,6 +63,15 @@
         targetCopy != null ? c.card.copy === targetCopy : c === previewAtt,
       ) ?? null
     )
+  })
+  let displayedLoupe = $derived.by((): LoupeSubject | null => {
+    if (activePreviewAtt) {
+      return { cardId: activePreviewAtt.card.id ?? null, inPlay: activePreviewAtt }
+    }
+    if (subject && (subject.cardId != null || subject.faceDown)) {
+      return subject
+    }
+    return null
   })
   let inter = $derived(controller.interaction)
   let canUndo = $derived(Boolean(controller.decision?.undo))
@@ -67,36 +110,47 @@
   })
 </script>
 
-<aside class="right-column">
-  <div class="loupe-box">
-    {#if activePreviewAtt}
-      <Card
-        cardId={activePreviewAtt.card.id ?? null}
-        width={244}
-        loupe={true}
-        counters={(activePreviewAtt.counters ?? 0) > 0 ? activePreviewAtt.counters : null}
-        vandal={activePreviewAtt.vandal ?? null}
-        contested={Boolean(activePreviewAtt.contested)}
-      />
-    {:else if subject && (subject.cardId != null || subject.faceDown)}
-      <Card
-        cardId={subject.cardId}
-        faceDown={Boolean(subject.faceDown)}
-        cryptBack={Boolean(subject.cryptBack)}
-        width={244}
-        loupe={true}
-        blood={subject.minion?.blood ?? null}
-        capacity={subject.minion?.capacity ?? null}
-        counters={subject.inPlay && (subject.inPlay.counters ?? 0) > 0 ? subject.inPlay.counters : null}
-        vandal={subject.inPlay?.vandal ?? null}
-        contested={Boolean(subject.minion?.contested || subject.inPlay?.contested)}
-        minionKind={subject.minion?.kind ?? null}
-        sect={subject.minion?.sect ?? null}
-        title={subject.minion?.title ?? null}
-        traits={subject.minion?.traits ?? []}
-        disciplines={subject.minion?.disciplines ?? null}
-        markers={subject.minion?.markers ?? []}
-      />
+<aside class="right-column" style:--rail-width={`${railWidth}px`}>
+  <div
+    class="loupe-box"
+    style:width={`${railWidth}px`}
+    style:height={`${loupeHeight}px`}
+    role="region"
+    aria-label="Card loupe"
+    onmouseenter={() => controller.pausePacing('loupe')}
+    onmouseleave={() => controller.resumePacing('loupe')}
+  >
+    {#if displayedLoupe}
+      <button
+        type="button"
+        class="loupe-trigger"
+        title="Click or press Z to zoom card"
+        aria-label="Zoom inspected card"
+        onclick={() => controller.openLoupeZoom(displayedLoupe)}
+      >
+        <Card
+          cardId={displayedLoupe.cardId}
+          faceDown={Boolean(displayedLoupe.faceDown)}
+          cryptBack={Boolean(displayedLoupe.cryptBack)}
+          width={railWidth}
+          loupe={true}
+          blood={displayedLoupe.minion?.blood ?? null}
+          capacity={displayedLoupe.minion?.capacity ?? null}
+          counters={displayedLoupe.inPlay && (displayedLoupe.inPlay.counters ?? 0) > 0
+            ? displayedLoupe.inPlay.counters
+            : null}
+          vandal={displayedLoupe.inPlay?.vandal ?? null}
+          contested={Boolean(
+            displayedLoupe.minion?.contested || displayedLoupe.inPlay?.contested,
+          )}
+          minionKind={displayedLoupe.minion?.kind ?? null}
+          sect={displayedLoupe.minion?.sect ?? null}
+          title={displayedLoupe.minion?.title ?? null}
+          traits={displayedLoupe.minion?.traits ?? []}
+          disciplines={displayedLoupe.minion?.disciplines ?? null}
+          markers={displayedLoupe.minion?.markers ?? []}
+        />
+      </button>
     {:else}
       <div class="loupe-empty">
         <span>Hover any card to inspect</span>
@@ -192,6 +246,30 @@
       <span class="phase-badge">{phaseLabel}</span>
     </div>
 
+    <div class="footer-actions">
+      <button
+        type="button"
+        class="undo-btn"
+        disabled={!canUndo}
+        title="Undo last decision (Backspace)"
+        onclick={() => controller.undo()}
+      >
+        Undo
+      </button>
+      <button
+        type="button"
+        class="pass-btn"
+        class:primary={!hasUncastVotes || controller.pacing}
+        class:is-ready={canPass || controller.pacing}
+        disabled={!canPass && !controller.pacing}
+        title={controller.pacing ? 'Fast-forward opponent play (Space)' : `${passLabel} (Space)`}
+        onclick={() => controller.pass()}
+      >
+        <span class="pass-btn-label">{controller.pacing ? 'Skip ▶▶' : passLabel}</span>
+        <kbd>Space</kbd>
+      </button>
+    </div>
+
     <div class="footer-controls">
       <label class="smart-pass-row">
         <span class="sp-label">Smart pass</span>
@@ -228,31 +306,46 @@
         </button>
       </div>
     </div>
-
-    <div class="footer-actions">
-      <button
-        type="button"
-        class="undo-btn"
-        disabled={!canUndo}
-        title="Undo last decision (Backspace)"
-        onclick={() => controller.undo()}
-      >
-        Undo
-      </button>
-      <button
-        type="button"
-        class="pass-btn"
-        class:primary={!hasUncastVotes || controller.pacing}
-        disabled={!canPass && !controller.pacing}
-        title={controller.pacing ? 'Fast-forward opponent play (Space)' : `${passLabel} (Space)`}
-        onclick={() => controller.pass()}
-      >
-        <span class="pass-btn-label">{controller.pacing ? 'Skip ▶▶' : passLabel}</span>
-        <kbd>Space</kbd>
-      </button>
-    </div>
   </footer>
 </aside>
+
+{#if liveZoomed}
+  {@const zoomed = liveZoomed}
+  <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+  <div
+    bind:this={zoomScrimEl}
+    class="loupe-zoom-scrim"
+    role="dialog"
+    aria-modal="true"
+    aria-label="Zoomed card inspection"
+    tabindex="-1"
+    onclick={() => controller.closeLoupeZoom()}
+  >
+    <div class="loupe-zoom-card">
+      <Card
+        cardId={zoomed.cardId}
+        faceDown={Boolean(zoomed.faceDown)}
+        cryptBack={Boolean(zoomed.cryptBack)}
+        width={zoomWidth}
+        loupe={true}
+        blood={zoomed.minion?.blood ?? null}
+        capacity={zoomed.minion?.capacity ?? null}
+        counters={zoomed.inPlay && (zoomed.inPlay.counters ?? 0) > 0
+          ? zoomed.inPlay.counters
+          : null}
+        vandal={zoomed.inPlay?.vandal ?? null}
+        contested={Boolean(zoomed.minion?.contested || zoomed.inPlay?.contested)}
+        minionKind={zoomed.minion?.kind ?? null}
+        sect={zoomed.minion?.sect ?? null}
+        title={zoomed.minion?.title ?? null}
+        traits={zoomed.minion?.traits ?? []}
+        disciplines={zoomed.minion?.disciplines ?? null}
+        markers={zoomed.minion?.markers ?? []}
+      />
+      <div class="loupe-zoom-hint">Click anywhere or press Esc / Z to close</div>
+    </div>
+  </div>
+{/if}
 
 {#if controller.feedbackOpen}
   <FeedbackModal
@@ -278,12 +371,51 @@
   }
 
   .loupe-box {
-    width: 244px;
-    height: 342px;
     flex-shrink: 0;
     background: var(--bg-void);
     border-bottom: 1px solid var(--border-subtle);
     overflow: hidden;
+  }
+
+  .loupe-trigger {
+    display: block;
+    width: 100%;
+    height: 100%;
+    padding: 0;
+    margin: 0;
+    border: none;
+    background: transparent;
+    cursor: zoom-in;
+    text-align: left;
+  }
+
+  .loupe-trigger:hover {
+    background: transparent;
+  }
+
+  .loupe-zoom-scrim {
+    position: fixed;
+    inset: 0;
+    z-index: 90;
+    background: rgba(6, 5, 6, 0.78);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: zoom-out;
+  }
+
+  .loupe-zoom-card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    filter: drop-shadow(0 18px 40px rgba(0, 0, 0, 0.85));
+  }
+
+  .loupe-zoom-hint {
+    font-size: 11.5px;
+    color: var(--ink-secondary);
+    letter-spacing: 0.02em;
   }
 
   .loupe-empty {
@@ -456,6 +588,8 @@
     align-items: center;
     justify-content: space-between;
     gap: 6px;
+    padding-top: 6px;
+    border-top: 1px solid var(--border-subtle);
   }
 
   .turn-badge {
@@ -531,22 +665,39 @@
 
   .footer-actions {
     display: grid;
-    grid-template-columns: 74px 1fr;
+    grid-template-columns: 68px 1fr;
     gap: 6px;
   }
 
   .undo-btn {
-    padding: 7px 6px;
+    min-height: 40px;
+    padding: 8px 6px;
+    font-size: 12px;
     font-weight: 600;
   }
 
   .pass-btn {
-    padding: 7px 10px;
+    min-height: 40px;
+    padding: 8px 12px;
     min-width: 0;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 6px;
+    gap: 7px;
+    font-size: 13.5px;
+    font-weight: 700;
+    letter-spacing: 0.01em;
+  }
+
+  .pass-btn.primary.is-ready {
+    background: var(--accent-bg-hover);
+    border-color: var(--accent-border);
+    box-shadow: 0 0 0 1px rgba(90, 148, 176, 0.35), 0 4px 12px rgba(0, 0, 0, 0.45);
+  }
+
+  .pass-btn.primary.is-ready:hover {
+    background: #4b86a4;
+    border-color: #77b2ce;
   }
 
   .pass-btn-label {

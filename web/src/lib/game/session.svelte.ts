@@ -98,7 +98,7 @@ export class GameController {
   errorBanner = $state<string | null>(null)
   pacing = $state<boolean>(false)
   pacePaused = $state<boolean>(false)
-  paceManualPause = $state<boolean>(false)
+  private pacePauseReasons = new Set<string>()
   paceBeat = $state<{
     id: number
     durationMs: number
@@ -115,12 +115,25 @@ export class GameController {
   stage = $state<StagedFilter>({})
   anchorRect = $state<AnchorRect | null>(null)
   influenceSlot = $state<SlotRef | null>(null)
-  hovered = $state<LoupeSubject | null>(null)
+  private _hovered = $state<LoupeSubject | null>(null)
+  private lastHovered = $state<LoupeSubject | null>(null)
+  loupeZoomed = $state<LoupeSubject | null>(null)
   popover = $state<ZonePopoverState | null>(null)
   feedbackOpen = $state<boolean>(false)
   feedbackNotice = $state<string | null>(null)
   serverCards = $state<Array<[number, string]>>([])
   fixtureMode = $state<boolean>(false)
+
+  get hovered(): LoupeSubject | null {
+    return this._hovered
+  }
+
+  set hovered(value: LoupeSubject | null) {
+    this._hovered = value
+    if (value && (value.cardId != null || value.faceDown)) {
+      this.lastHovered = value
+    }
+  }
 
   readonly interaction: InteractionHighlights = $derived(
     computeInteraction(this.decision, this.view, this.stage),
@@ -128,7 +141,8 @@ export class GameController {
 
   readonly loupeSubject: LoupeSubject | null = $derived.by(() =>
     resolveLoupeSubject({
-      hovered: this.hovered,
+      hovered: this._hovered,
+      lastHovered: this.lastHovered,
       paceFeaturedCardId:
         this.paceBeat?.relevant ? (this.paceBeat.featured?.cardId ?? null) : null,
       stagedHandId:
@@ -268,7 +282,7 @@ export class GameController {
     const selfSeat = this.joined?.seat ?? this.view?.viewer ?? null
     if (
       this.pacing &&
-      !this.paceManualPause &&
+      !this.pacePauseReasons.has('zoom') &&
       this.nextFrameIsPlayerDecision(selfSeat)
     ) {
       if (this.paceTimer != null) {
@@ -277,7 +291,7 @@ export class GameController {
       }
       this.paceBeat = null
       this.pacePaused = false
-      this.paceManualPause = false
+      this.pacePauseReasons.clear()
     }
     this.drainQueue()
   }
@@ -397,7 +411,7 @@ export class GameController {
               : beat.delayMs
           this.pacing = true
           this.pacePaused = false
-          this.paceManualPause = false
+          this.pacePauseReasons.clear()
           this.paceBeat = {
             id: this.nextPaceBeatId++,
             durationMs: delay,
@@ -410,7 +424,7 @@ export class GameController {
             this.paceTimer = null
             this.paceBeat = null
             this.pacePaused = false
-            this.paceManualPause = false
+            this.pacePauseReasons.clear()
             this.drainQueue()
           }, delay)
           return
@@ -433,13 +447,13 @@ export class GameController {
 
     this.pacing = false
     this.pacePaused = false
-    this.paceManualPause = false
+    this.pacePauseReasons.clear()
     this.paceBeat = null
   }
 
-  pausePacing(manual = false): void {
+  pausePacing(reason: string = 'hold'): void {
     if (!this.paceBeat?.relevant) return
-    if (manual) this.paceManualPause = true
+    this.pacePauseReasons.add(reason)
     if (this.pacePaused) return
     if (this.paceTimer != null) {
       clearTimeout(this.paceTimer)
@@ -453,10 +467,10 @@ export class GameController {
     this.pacePaused = true
   }
 
-  resumePacing(fromManual = false): void {
+  resumePacing(reason: string = 'hold'): void {
+    this.pacePauseReasons.delete(reason)
     if (!this.paceBeat?.relevant || !this.pacePaused) return
-    if (!fromManual && this.paceManualPause) return
-    this.paceManualPause = false
+    if (this.pacePauseReasons.size > 0) return
     this.pacePaused = false
     const rem = this.paceBeat.remainingMs
     this.paceBeat = { ...this.paceBeat, startedAt: Date.now() }
@@ -464,16 +478,29 @@ export class GameController {
       this.paceTimer = null
       this.paceBeat = null
       this.pacePaused = false
-      this.paceManualPause = false
+      this.pacePauseReasons.clear()
       this.drainQueue()
     }, rem)
   }
 
-  togglePacePause(): void {
-    if (this.pacePaused && this.paceManualPause) {
-      this.resumePacing(true)
+  openLoupeZoom(subject?: LoupeSubject | null): void {
+    const target = subject ?? this.loupeSubject
+    if (!target || (target.cardId == null && !target.faceDown)) return
+    this.loupeZoomed = target
+    this.pausePacing('zoom')
+  }
+
+  closeLoupeZoom(): void {
+    if (!this.loupeZoomed) return
+    this.loupeZoomed = null
+    this.resumePacing('zoom')
+  }
+
+  toggleLoupeZoom(subject?: LoupeSubject | null): void {
+    if (this.loupeZoomed) {
+      this.closeLoupeZoom()
     } else {
-      this.pausePacing(true)
+      this.openLoupeZoom(subject)
     }
   }
 
@@ -484,7 +511,7 @@ export class GameController {
     }
     this.paceBeat = null
     this.pacePaused = false
-    this.paceManualPause = false
+    this.pacePauseReasons.clear()
     this.drainQueue()
   }
 
@@ -495,7 +522,7 @@ export class GameController {
     }
     this.paceBeat = null
     this.pacePaused = false
-    this.paceManualPause = false
+    this.pacePauseReasons.clear()
     const selfSeat = this.joined?.seat ?? this.view?.viewer ?? null
     while (this.frameQueue.length > 0) {
       const frame = this.frameQueue.shift()!
@@ -550,7 +577,7 @@ export class GameController {
     this.frameQueue = []
     this.pacing = false
     this.pacePaused = false
-    this.paceManualPause = false
+    this.pacePauseReasons.clear()
     this.paceBeat = null
   }
 
@@ -655,6 +682,9 @@ export class GameController {
     this.stage = {}
     this.anchorRect = null
     this.influenceSlot = null
+    this._hovered = null
+    this.lastHovered = null
+    this.loupeZoomed = null
     this.popover = null
     this.actionCards = []
     this.combatPressState = 'none'

@@ -1993,6 +1993,11 @@ export function formatPassOption(
 ): { label: string; tone: PillTone } {
   const endPhase = opt.effects?.find((e) => e.kind === 'end_phase')
   if (endPhase) {
+    if (endPhase.detail === 'discard') {
+      const isOpponent =
+        view != null && view.viewer != null && view.active !== view.viewer
+      return { label: isOpponent ? 'Pass' : 'End Turn', tone: 'default' }
+    }
     return { label: `End ${endPhase.detail ?? ''}`.trim(), tone: 'default' }
   }
   const blockEff = opt.effects?.find((e) => e.kind === 'block')
@@ -2060,6 +2065,12 @@ export function formatPassOption(
         (decision.votes.ballots_against ?? 0) > 0)
     ) {
       return { label: 'Abstain', tone: 'default' }
+    }
+    if (
+      decision.window === 'discard_phase' &&
+      decision.options.some((o) => o.kind === 'discard')
+    ) {
+      return { label: 'End Turn', tone: 'default' }
     }
   }
   return { label: 'Pass', tone: 'default' }
@@ -3305,8 +3316,53 @@ export interface LoupeSubject {
   cryptBack?: boolean
 }
 
+export function refreshLoupeSubject(
+  subject: LoupeSubject,
+  view: TableView | null,
+): LoupeSubject {
+  if (subject.minion) {
+    const copy = subject.minion.card.copy
+    if (view && copy != null) {
+      for (const s of view.seats) {
+        for (const list of [s.ready, s.torpor, s.incapacitated ?? []]) {
+          for (const m of list) {
+            if (m.card.copy === copy) {
+              return { cardId: m.card.id ?? subject.cardId, minion: m }
+            }
+          }
+        }
+      }
+    }
+    return { cardId: subject.cardId }
+  }
+  if (subject.inPlay) {
+    const copy = subject.inPlay.card.copy
+    if (view && copy != null) {
+      for (const s of view.seats) {
+        for (const c of s.in_play) {
+          if (c.card.copy === copy) {
+            return { cardId: c.card.id ?? subject.cardId, inPlay: c }
+          }
+        }
+        for (const list of [s.ready, s.torpor, s.incapacitated ?? []]) {
+          for (const m of list) {
+            for (const c of m.cards) {
+              if (c.card.copy === copy) {
+                return { cardId: c.card.id ?? subject.cardId, inPlay: c }
+              }
+            }
+          }
+        }
+      }
+    }
+    return { cardId: subject.cardId }
+  }
+  return subject
+}
+
 export function resolveLoupeSubject(params: {
   hovered: LoupeSubject | null
+  lastHovered?: LoupeSubject | null
   paceFeaturedCardId: number | null
   stagedHandId: number | null
   decision: Decision | null
@@ -3344,6 +3400,9 @@ export function resolveLoupeSubject(params: {
       cardId: nonCardAction.actingCardId,
       ...(nonCardAction.actingMinion ? { minion: nonCardAction.actingMinion } : {}),
     }
+  }
+  if (params.lastHovered) {
+    return refreshLoupeSubject(params.lastHovered, params.view)
   }
   return null
 }
@@ -5056,8 +5115,13 @@ export function formatDecisionPrompt(
       ? `Rescue ${target.shortLabel}: choose blood split`
       : 'Choose rescue blood split'
   }
-  if (decision.window === 'discard_phase' && !inter.passOption) {
-    return 'Discard a card from your hand'
+  if (decision.window === 'discard_phase') {
+    if (!inter.passOption) {
+      return 'Discard a card from your hand'
+    }
+    if (decision.options.some((o) => o.kind === 'discard')) {
+      return 'Discard phase — click a card to discard, or end turn'
+    }
   }
   if (decision.window === 'combat_strike' && !inter.passOption) {
     return 'Choose strike'

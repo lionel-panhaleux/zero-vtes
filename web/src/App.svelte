@@ -83,6 +83,22 @@
       }
       return
     }
+    if (controller.loupeZoomed) {
+      if (
+        ev.key === 'Escape' ||
+        ((ev.key === 'z' || ev.key === 'Z') &&
+          !ev.repeat &&
+          !ev.metaKey &&
+          !ev.ctrlKey &&
+          !ev.altKey)
+      ) {
+        ev.preventDefault()
+        controller.closeLoupeZoom()
+      } else if (ev.key === ' ' || ev.key === 'Enter') {
+        ev.preventDefault()
+      }
+      return
+    }
     const target = ev.target as HTMLElement | null
     if (
       target &&
@@ -129,6 +145,20 @@
         } else {
           void document.documentElement.requestFullscreen?.().catch(() => {})
         }
+      }
+      return
+    }
+
+    if (
+      (ev.key === 'z' || ev.key === 'Z') &&
+      !ev.repeat &&
+      !ev.metaKey &&
+      !ev.ctrlKey &&
+      !ev.altKey
+    ) {
+      if (controller.loupeSubject) {
+        ev.preventDefault()
+        controller.toggleLoupeZoom()
       }
       return
     }

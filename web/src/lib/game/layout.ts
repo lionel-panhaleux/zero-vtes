@@ -37,6 +37,27 @@ const LANE_SEAM_H = 1
 export const HAND_DOCK_TOP_PAD = 8
 export const MAX_VISIBLE_ATTACHMENTS = 3
 export const ATTACHMENT_STEP_PX = 14
+export const RAIL_MIN_WIDTH = 244
+export const RAIL_MAX_WIDTH = 320
+export const LOUPE_ZOOM_MAX_WIDTH = 420
+
+const RAIL_WIDTH_RATIO = 0.18
+// Keeps the 1366x768 Log + Stage + Footer vertical budget (768 - 342).
+const RAIL_BELOW_LOUPE_MIN_H = 426
+const ZOOM_MARGIN_PX = 64
+
+export function computeRailWidth(viewportW: number, viewportH: number): number {
+  const byW = Math.floor(viewportW * RAIL_WIDTH_RATIO)
+  const byH = Math.floor(((viewportH - RAIL_BELOW_LOUPE_MIN_H) * 5) / 7)
+  return Math.max(RAIL_MIN_WIDTH, Math.min(RAIL_MAX_WIDTH, Math.min(byW, byH)))
+}
+
+export function computeLoupeZoomWidth(viewportW: number, viewportH: number): number {
+  const byW = viewportW - ZOOM_MARGIN_PX
+  const byH = Math.floor(((viewportH - ZOOM_MARGIN_PX) * 5) / 7)
+  const cap = Math.max(RAIL_MIN_WIDTH, Math.min(byW, byH))
+  return Math.min(LOUPE_ZOOM_MAX_WIDTH, cap)
+}
 
 export function selfOutCardWidth(cardW: number): number {
   return Math.max(46, Math.min(72, Math.round(cardW * 0.72)))

@@ -24,8 +24,8 @@ first-party World of Darkness web client backed by `engine.krcg.org`
 - **Viewport floor**: desktop-first (`1366x768` floor up to `1920x1080+`),
   defaulting to fullscreen on Start Table (`Play in fullscreen` preference)
   with mouse plus keyboard shortcuts (`Space` Pass / fast-forward pacing,
-  `Backspace` Undo, `F` Fullscreen, `Shift+F` Feedback, `Esc` or right-click
-  cancel).
+  `Z` Zoom Loupe card, `Backspace` Undo, `F` Fullscreen, `Shift+F` Feedback,
+  `Esc` or right-click cancel).
 
 ## 2. Aesthetic direction and semantic tokens
 
@@ -158,16 +158,16 @@ Predator on RIGHT**.
 ```text
 +----------------------------------------------------------+--------------+
 | TOP LANE: Other 2 or 3 Seats Clockwise (e.g., E · A · B) |              |
-|   [Outer Top Strip: Badge + H/L/C/A + Unc/Torpor + Edge] |  FLUSH 244px |
-|   [Minions Lane (fixed square lock slots)]               |  RIGHT COL   |
-|   [Non-Minion Permanents Lane -- closest to center]      |              |
-+----------------------------------------------------------+ [244px Loupe]|
-| BOTTOM LANE: Prey (Left, e.g. D) · Self (Right, e.g. C)  | [A-E Log +   |
-|   [Non-Minion Permanents Lane -- closest to center]      |  Disc SVGs]  |
-|   [Minions Lane (fixed square lock slots)]               | [Stage/Flow] |
+|   [Outer Top Strip: Badge + H/L/C/A + Unc/Torpor + Edge] | FLUSH 244-   |
+|   [Minions Lane (fixed square lock slots)]               | 320px RAIL   |
+|   [Non-Minion Permanents Lane -- closest to center]      | [Loupe]      |
++----------------------------------------------------------+ [A-E Log +   |
+| BOTTOM LANE: Prey (Left, e.g. D) · Self (Right, e.g. C)  |  Disc SVGs]  |
+|   [Non-Minion Permanents Lane -- closest to center]      | [Stage/Flow] |
+|   [Minions Lane (fixed square lock slots)]               | [Undo/Pass]  |
 |   [Outer Bottom Strip: Badge + Torpor + Unc + Edge]      | [SmartPass + |
-+----------------------------------------------------------+  Report +    |
-| BOTTOM DOCK: [Flush-Pop Hand Row] | [Self Lib · Cry · Ash]| Undo/Pass]  |
++----------------------------------------------------------+  Feedback/   |
+| BOTTOM DOCK: [Flush-Pop Hand Row] | [Self Lib · Cry · Ash]|  Exit]      |
 +----------------------------------------------------------+--------------+
 ```
 
@@ -215,11 +215,15 @@ Predator on RIGHT**.
   discipline-choice pills use real KRCG SVGs. Self's Library, Crypt, and
   clickable face-up Ash Heap sit beside the Hand.
 
-## 5. Flush exact-Loupe-width right column (`244px`)
+## 5. Flush exact-Loupe-width right column (`244–320px`)
 
-- **Width = exact Loupe card width (`244px`), ordered `Loupe / Log / Stage /
-  Pass`**: flush edge-to-edge Loupe at top with zero padding and no floating
-  popups over the board, scrollable flat SVG Log directly underneath, contextual
+- **Width = responsive Loupe card width (`244px` floor at `1366x768`, scaling
+  up to `320px` on wider/taller desktops while keeping `>= 426px` below the
+  Loupe), ordered `Loupe / Log / Stage / Pass`**: flush edge-to-edge Loupe at
+  top with zero padding and no accidental hover popups over the board, retaining
+  the last hovered card when no resolving/action card is active, with explicit
+  on-demand inspect zoom (`~400–420px`, click Loupe or press `Z`, closed by
+  click / `Esc` / `Z`); scrollable flat SVG Log directly underneath; contextual
   Stage directly above the `Pass` footer.
 - **Contextual Stage block**: active Action (Stealth vs. Intercept), Combat
   Duel, Referendum Polling (`Vote All`), Point Allocation (`Command::Allocate`),
@@ -354,10 +358,12 @@ Predator on RIGHT**.
   beat, `~85ms` for quick non-card steps, `0ms` for self plays), while opponent
   plays, blocks, strikes, cancels, or torpor/burn outcomes directly involving
   the viewer hold for `2s` on the center-right stage with a `2px` auto-skip bar,
-  hover/click pause (`⏸`/`▶`), Loupe focus, and `Space` / `⏭` skip — except
-  when the next impulse already pauses on a viewer decision, in which case the
-  hold is skipped (or canceled immediately on arrival) so the table only holds
-  when it would otherwise fast-forward past the play.
+  hover-to-pause on the held card and Loupe (and while zoomed), Loupe focus,
+  and the single right-rail `Skip ▶▶ [Space]` CTA (no separate micro-buttons on
+  the held card or Hand dock) — except when the next impulse already pauses on
+  a viewer decision, in which case the hold is skipped (or canceled immediately
+  on arrival unless zoomed) so the table only holds when it would otherwise
+  fast-forward past the play.
 - **Compact flat smart-merged log**: sits directly beneath the Loupe, stays
   flat (no collapsible trees), drops empty phase headers, merges consecutive
   transfers + pool ticks into one line, collapses `influence_out` / `play` +
@@ -366,13 +372,15 @@ Predator on RIGHT**.
   `pay_to_cancel`, etc.).
 - **Streamlined footer and dock HUD**:
   - Dedicated `Fullscreen` (`F`) button lives on the left edge of the Hand dock;
-    `Feedback` (`Shift+F`, `Command::Feedback`) and `Exit` live in the rail
-    footer.
-  - Unambiguous **Smart pass** slider toggle (ON by default; auto-passes
-    trivial windows — no phase-by-phase stop pips).
-  - `Undo` (`Backspace`) and steel-blue **`Pass [Space]`** (labeled dynamically
-    via `formatPassOption` whenever `Pass` carries a concrete effect such as
-    `Gain 1 pool` or `Keep him in play` on *Anarch Convert* entry).
+    the right-rail footer places `Turn · Phase` directly above the prominent
+    `Undo` (`Backspace`) and steel-blue **`Pass [Space]`** primary CTA (labeled
+    dynamically via `formatPassOption` — `End Turn` in optional `discard_phase`
+    alongside a `Discard phase — click a card to discard, or end turn` Stage
+    prompt while keeping 1-click discard, `Skip ▶▶` during pacing, or concrete
+    effects such as `Gain 1 pool` / `Keep him in play` on *Anarch Convert*
+    entry), with the quiet **Smart pass** slider toggle (ON by default;
+    auto-passes trivial windows — no phase-by-phase stop pips), `Feedback`
+    (`Shift+F`, `Command::Feedback`), and `Exit` row tucked below.
 
 ## 6. v1 front door (bots-only) and future milestones
 
@@ -423,7 +431,7 @@ Predator on RIGHT**.
   Spectators** with zero delay.
 - **Replay and `train.assess` inspector**: reuses the real 2-lane tabletop
   above a turn/decision scrubber (`Entry::Checkpoint` and `imputed` markers),
-  an `All` vs. `A`–`E` perspective toggle, and a `244px` right-column Policy
+  an `All` vs. `A`–`E` perspective toggle, and a `244–320px` right-column Policy
   softmax vs. Chosen move + VP-share readout.
 
 ## 7. Stage 2A implementation and validation
