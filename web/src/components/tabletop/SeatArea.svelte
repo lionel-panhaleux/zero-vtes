@@ -2,6 +2,7 @@
   import type { InPlayView, MinionView, SeatView } from '@krcg/zvtes-client'
   import { getCardRim, slotKey, type CardRim } from '../../lib/game/interaction'
   import {
+    buildOutStripStyle,
     oppOutCardWidth,
     selfOutCardWidth,
     splitMinionRows,
@@ -39,6 +40,10 @@
   let inter = $derived(controller.interaction)
   let selfOutW = $derived(selfOutCardWidth(cardWidth))
   let oppOutW = $derived(oppOutCardWidth(cardWidth))
+  let outStripStyle = $derived(
+    seatLayout.outStrip ?? buildOutStripStyle(compactStrip ? 'compact' : 'normal', cardWidth),
+  )
+  let maxOutAtts = $derived(outStripStyle.maxOutAtts)
   let letter = $derived(seatLetter(seat.seat))
   let seatRim = $derived.by((): 'none' | 'usable' | 'candidate' => {
     if (inter.candidateSeats.has(seat.seat)) return 'candidate'
@@ -154,10 +159,16 @@
     <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
     <div
       class="out-strip"
-      class:is-compact={compactStrip}
+      class:is-compact={outStripStyle.mode !== 'normal'}
+      class:is-tight={outStripStyle.mode === 'tight'}
       class:strip-active={isActive && !seat.ousted}
       class:strip-interactive={seatRim !== 'none'}
       class:strip-candidate={seatRim === 'candidate'}
+      style:--out-unc-overlap={`${outStripStyle.uncOverlapPx}px`}
+      style:--out-trp-overlap={`${outStripStyle.torporOverlapPx}px`}
+      style:--out-inc-overlap={`${outStripStyle.incapOverlapPx}px`}
+      style:--out-att-overlap={`${outStripStyle.attOverlapPx}px`}
+      style:--out-att-lead={`${outStripStyle.attLeadOverlapPx}px`}
       onclick={(e) => {
         if (seatRim !== 'none') {
           e.stopPropagation()
@@ -218,49 +229,55 @@
         {/if}
       </div>
 
-      <div class="zone-badges">
-        {#if !isSelf && seat.hand.some((c) => c.id != null)}
-          <button
-            type="button"
-            class="zone-chip zone-btn"
-            title={`View Seat ${letter} revealed hand`}
-            onclick={(e) => {
-              e.stopPropagation()
-              controller.openPopover(seat.seat, 'hand')
-            }}
-          >
-            H{seat.hand.length}
-          </button>
-        {:else}
-          <span class="zone-chip" title="Hand size">H{seat.hand.length}</span>
-        {/if}
-        <span class="zone-chip" title="Library cards">L{seat.library.length}</span>
-        <span class="zone-chip" title="Crypt cards">C{seat.crypt.length}</span>
-        <button
-          type="button"
-          class="zone-chip zone-btn"
-          title={`View Seat ${letter} Ash Heap`}
-          onclick={(e) => {
-            e.stopPropagation()
-            controller.openPopover(seat.seat, 'ash_heap')
-          }}
-        >
-          A{seat.ash_heap.length}
-        </button>
-        {#if seat.removed.length > 0}
-          <button
-            type="button"
-            class="zone-chip zone-btn"
-            title={`View Seat ${letter} Removed from game`}
-            onclick={(e) => {
-              e.stopPropagation()
-              controller.openPopover(seat.seat, 'removed')
-            }}
-          >
-            R{seat.removed.length}
-          </button>
-        {/if}
-      </div>
+      {#if !seat.ousted || seat.ash_heap.length > 0 || seat.removed.length > 0}
+        <div class="zone-badges">
+          {#if !seat.ousted}
+            {#if !isSelf && seat.hand.some((c) => c.id != null)}
+              <button
+                type="button"
+                class="zone-chip zone-btn"
+                title={`View Seat ${letter} revealed hand`}
+                onclick={(e) => {
+                  e.stopPropagation()
+                  controller.openPopover(seat.seat, 'hand')
+                }}
+              >
+                H{seat.hand.length}
+              </button>
+            {:else}
+              <span class="zone-chip" title="Hand size">H{seat.hand.length}</span>
+            {/if}
+            <span class="zone-chip" title="Library cards">L{seat.library.length}</span>
+            <span class="zone-chip" title="Crypt cards">C{seat.crypt.length}</span>
+          {/if}
+          {#if !seat.ousted || seat.ash_heap.length > 0}
+            <button
+              type="button"
+              class="zone-chip zone-btn"
+              title={`View Seat ${letter} Ash Heap`}
+              onclick={(e) => {
+                e.stopPropagation()
+                controller.openPopover(seat.seat, 'ash_heap')
+              }}
+            >
+              A{seat.ash_heap.length}
+            </button>
+          {/if}
+          {#if seat.removed.length > 0}
+            <button
+              type="button"
+              class="zone-chip zone-btn"
+              title={`View Seat ${letter} Removed from game`}
+              onclick={(e) => {
+                e.stopPropagation()
+                controller.openPopover(seat.seat, 'removed')
+              }}
+            >
+              R{seat.removed.length}
+            </button>
+          {/if}
+        </div>
+      {/if}
 
       {#if !isSelf}
         <div class="out-cards">
@@ -299,8 +316,8 @@
             <div class="out-group out-torpor" title="Torpor">
               <span class="out-tag tag-torpor">TRP</span>
               {#each seat.torpor as m (`trp-${m.card.copy}`)}
-                {@const visibleAtts = m.cards.slice(0, 2)}
-                {@const extraAtts = m.cards.slice(2)}
+                {@const visibleAtts = m.cards.slice(0, maxOutAtts)}
+                {@const extraAtts = m.cards.slice(maxOutAtts)}
                 <div class="out-card-wrap" class:has-out-atts={m.cards.length > 0}>
                   <CardSlot cardWidth={oppOutW} locked={m.locked}>
                     <Card
@@ -367,11 +384,11 @@
           {/if}
 
           {#if (seat.incapacitated?.length ?? 0) > 0}
-            <div class="out-group out-torpor" title="Incapacitated">
+            <div class="out-group out-incap" title="Incapacitated">
               <span class="out-tag tag-torpor">INC</span>
               {#each seat.incapacitated ?? [] as m (`inc-${m.card.copy}`)}
-                {@const visibleAtts = m.cards.slice(0, 2)}
-                {@const extraAtts = m.cards.slice(2)}
+                {@const visibleAtts = m.cards.slice(0, maxOutAtts)}
+                {@const extraAtts = m.cards.slice(maxOutAtts)}
                 <div class="out-card-wrap" class:has-out-atts={m.cards.length > 0}>
                   <Card
                     cardId={m.card.id}
@@ -888,13 +905,15 @@
     align-items: center;
     gap: 8px;
     margin-left: auto;
-    flex-shrink: 0;
+    min-width: 0;
+    flex-shrink: 1;
   }
 
   .out-group {
     display: flex;
     align-items: center;
     gap: 4px;
+    flex-shrink: 0;
   }
 
   .out-tag {
@@ -902,6 +921,7 @@
     font-weight: 700;
     letter-spacing: 0.06em;
     color: var(--ink-muted);
+    flex-shrink: 0;
   }
 
   .tag-torpor {
@@ -909,10 +929,12 @@
   }
 
   .out-card-wrap {
+    position: relative;
     padding: 4px;
     display: flex;
     align-items: center;
     gap: 2px;
+    flex-shrink: 0;
   }
 
   .out-card-wrap.has-out-atts {
@@ -923,16 +945,30 @@
   }
 
   .out-att-strip {
+    position: relative;
     display: flex;
     align-items: center;
     gap: 2px;
   }
 
   .out-att-item {
+    position: relative;
     flex-shrink: 0;
   }
 
+  .out-card-wrap:hover,
+  .out-card-wrap:focus-within,
+  .out-att-strip:hover,
+  .out-att-strip:focus-within,
+  .out-att-item:hover,
+  .out-att-item:focus-within {
+    z-index: 10;
+  }
+
   .out-att-more {
+    position: relative;
+    z-index: 3;
+    flex-shrink: 0;
     padding: 1px 4px;
     font-size: 9.5px;
     font-weight: 700;
@@ -948,9 +984,27 @@
     color: #fff;
   }
 
+  .seat-area.is-ousted .out-strip {
+    gap: 4px;
+    padding: 3px 5px;
+  }
+
+  .seat-area.is-ousted .seat-name {
+    max-width: 64px;
+  }
+
   .out-strip.is-compact {
     gap: 4px;
     padding: 3px 5px;
+  }
+
+  .out-strip.is-tight {
+    gap: 3px;
+    padding: 2px 4px;
+  }
+
+  .out-strip.is-tight .seat-name {
+    max-width: 56px;
   }
 
   .out-strip.is-compact .strip-core,
@@ -958,25 +1012,72 @@
     gap: 4px;
   }
 
+  .out-strip.is-tight .strip-core,
+  .out-strip.is-tight .strip-identity {
+    gap: 3px;
+  }
+
   .out-strip.is-compact .zone-chip {
     padding: 1px 3.5px;
     font-size: 10px;
+  }
+
+  .out-strip.is-tight .zone-chip {
+    padding: 1px 3px;
+    font-size: 9.5px;
+  }
+
+  .out-strip.is-compact .out-cards {
+    gap: 4px;
+  }
+
+  .out-strip.is-compact .out-group {
+    gap: 0;
   }
 
   .out-strip.is-compact .out-unc .out-tag {
     display: none;
   }
 
-  .out-strip.is-compact .out-unc {
+  .out-strip.is-compact .out-tag {
+    font-size: 8px;
+    margin-right: 2px;
+  }
+
+  .out-strip.is-compact .out-card-wrap {
+    padding: 2px 1px;
+  }
+
+  .out-strip.is-compact .out-card-wrap.has-out-atts {
+    padding: 1px 2px;
     gap: 0;
   }
 
-  .out-strip.is-compact .out-unc .out-card-wrap {
-    padding: 3px 1px;
+  .out-strip.is-compact .out-unc .out-card-wrap + .out-card-wrap {
+    margin-left: var(--out-unc-overlap, -14px);
   }
 
-  .out-strip.is-compact .out-unc .out-card-wrap + .out-card-wrap {
-    margin-left: -14px;
+  .out-strip.is-compact .out-torpor .out-card-wrap + .out-card-wrap {
+    margin-left: var(--out-trp-overlap, 0px);
+  }
+
+  .out-strip.is-compact .out-incap .out-card-wrap + .out-card-wrap {
+    margin-left: var(--out-inc-overlap, 0px);
+  }
+
+  .out-strip.is-compact .out-att-strip {
+    gap: 0;
+    margin-left: var(--out-att-lead, 0px);
+  }
+
+  .out-strip.is-compact .out-att-item + .out-att-item {
+    margin-left: var(--out-att-overlap, 0px);
+  }
+
+  .out-strip.is-compact .out-att-more {
+    margin-left: 2px;
+    padding: 1px 3px;
+    font-size: 9px;
   }
 
   .play-field {

@@ -188,10 +188,18 @@ Predator on RIGHT**.
   scroll vertically. Crowding resolves strictly in order:
   1. **Multiple real title-bar shingled stacks** (identical copies and grouped
      permanents).
-  2. **Two-row minion wrapping** for seats with many ready minions (splitting
+  2. **Opponent out-strip compaction and fan overlap** (`normal` → `compact` →
+     `tight`, overlapping uncontrolled, torpor, incapacitated, and torpor
+     attachment cards with hover z-raise and collapsing attachments to 1 card +
+     `+N` popover in `tight` mode on both 2-seat and 3-seat lanes) plus tight
+     ousted-seat strip reservation (omitting empty `H`/`L`/`C` chips while
+     keeping clickable `A#`/`R#`), with a lane-budget cap so an opponent's
+     out-of-play strip never overflows the lane width or cliff-drops in-play
+     cards.
+  3. **Two-row minion wrapping** for seats with many ready minions (splitting
      into balanced rows while keeping fixed square lock slots).
-  3. **Elastic horizontal growth** at less-crowded neighbors' expense.
-  4. **Uniform board-wide card-width reduction** only as a last resort so the
+  4. **Elastic horizontal growth** at less-crowded neighbors' expense.
+  5. **Uniform board-wide card-width reduction** only as a last resort so the
      full table stays flat and visible at a glance.
 - **Global seat lettering (`A`–`E`) and active-turn indicator**: letters are
   identical for all players and spectators (`A` = first player, not always
@@ -248,10 +256,13 @@ Predator on RIGHT**.
   Self's Uncontrolled and Torpor tray tucks into the bottom-right corner
   (overlapping the empty half of Self's bottom badge strip at `~72%` of board
   card width) so it sits lower and leaves room for ready minions, while
-  opponents' strips enforce a minimum width covering their uncontrolled cards
-  so Prey's cards never clip. Clicking an uncontrolled card during Influence
-  opens an anchored control bar directly beside it (`-1`, `+1`, `+needed`,
-  `+max` batch transfers, `Influence Out`, `Merge`).
+  opponents' strips adaptively compact and overlap uncontrolled, torpor,
+  incapacitated, and torpor attachment cards (`OutStripStyle` on both 2-seat
+  and 3-seat lanes, raising any hovered card to the front) within the lane
+  width budget so Prey's cards never clip or shrink ready minions. Clicking an
+  uncontrolled card during Influence opens an anchored control bar directly
+  beside it (`-1`, `+1`, `+needed`, `+max` batch transfers, `Influence Out`,
+  `Merge`).
 - **Card-first and minion-first hand plays, resolving card stage, combat
   clarity, and concise pills**: playing a card from hand works either by
   clicking or dragging the glowing hand card (matching hand plays only, never an
@@ -344,26 +355,31 @@ Predator on RIGHT**.
   *Diablerie*) render a matching tabletop action plaque (action label, acting
   minion, bleed/stealth/intercept, and step) in the same center-right stage and
   auto-focus the acting minion in the Loupe.
-  Whenever a decision cannot be passed (`!hasPass`, e.g. mandatory `Discard`,
-  multi-step target/slot selection such as `Toreador Grand Ball`, referendum
-  term/allocation choices, `combat_strike`, `due` actions, or mandatory
+  Whenever a decision cannot be passed (`!hasPass`, covering all 41 protocol
+  `Window` variants exhaustively — e.g. `discard_down` with `"Discard down to
+  hand size"`, `action_exchange` ash/hand steps, multi-step target/slot
+  selection such as `Toreador Grand Ball`, referendum/play/action/rider terms,
+  `rescue_cost`, `distribution`, `combat_prevention_allocation`,
+  `combat_strike`, mandatory `combat_press`, `due` actions,
+  `action_after_resolution` harm ordering, mandatory contests, and mandatory
   `resolve_rider`/`resolve_printed` cards such as *Fame* during
-  `unlock_abilities`), a non-blocking central mandatory-prompt cue (`DISCARD` /
-  `CHOOSE` / `ALLOCATE` / `STRIKE` / `REQUIRED` badge + source + structured
-  prompt naming pending mandatory riders) sits along the center seam so the
-  required choice is unmistakable on the tabletop. Blood/pool exchanges
-  (`Vessel`, `Blood Doll`, etc.) render as compact color-coded `Blood → Pool` /
-  `Pool → Blood` pills matching Influence tones. Incoming opponent plays use
-  relevance-aware pacing: bot-vs-bot plays zip through (`~240–250ms` per card
-  beat, `~85ms` for quick non-card steps, `0ms` for self plays), while opponent
-  plays, blocks, strikes, cancels, or torpor/burn outcomes directly involving
-  the viewer hold for `2s` on the center-right stage with a `2px` auto-skip bar,
-  hover-to-pause on the held card and Loupe (and while zoomed), Loupe focus,
-  and the single right-rail `Skip ▶▶ [Space]` CTA (no separate micro-buttons on
-  the held card or Hand dock) — except when the next impulse already pauses on
-  a viewer decision, in which case the hold is skipped (or canceled immediately
-  on arrival unless zoomed) so the table only holds when it would otherwise
-  fast-forward past the play.
+  `unlock_abilities` or *Dragonbound* during `discard_phase`), a non-blocking
+  central mandatory-prompt cue (`DISCARD` / `CHOOSE` / `ALLOCATE` / `STRIKE` /
+  `PRESS` / `REQUIRED` badge + source + structured prompt) sits along the
+  center seam so no mandatory window falls through to a generic prompt.
+  Blood/pool exchanges (`Vessel`, `Blood Doll`, etc.) render as compact
+  color-coded `Blood → Pool` / `Pool → Blood` pills matching Influence tones.
+  Incoming opponent plays use relevance-aware pacing: bot-vs-bot plays zip
+  through (`~240–250ms` per card beat, `~85ms` for quick non-card steps, `0ms`
+  for self plays), while opponent plays, blocks, strikes, cancels, or
+  torpor/burn outcomes directly involving the viewer hold for `2s` on the
+  center-right stage with a `2px` auto-skip bar, hover-to-pause on the held
+  card and Loupe (and while zoomed), Loupe focus, and the single right-rail
+  `Skip ▶▶ [Space]` CTA (no separate micro-buttons on the held card or Hand
+  dock) — except when the next impulse already pauses on a viewer decision, in
+  which case the hold is skipped (or canceled immediately on arrival unless
+  zoomed) so the table only holds when it would otherwise fast-forward past
+  the play.
 - **Compact flat smart-merged log**: sits directly beneath the Loupe, stays
   flat (no collapsible trees), drops empty phase headers, merges consecutive
   transfers + pool ticks into one line, collapses `influence_out` / `play` +

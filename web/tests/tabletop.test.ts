@@ -3,6 +3,7 @@ import type {
   DecisionMessage,
   EventsMessage,
   JoinedMessage,
+  Window,
   ZvtesSession,
 } from '@krcg/zvtes-client'
 import { render } from 'svelte/server'
@@ -6248,5 +6249,552 @@ describe('responsive right-rail Loupe, on-demand zoom, single Pass/Skip CTA, and
     expect(formatPassOption(oppPauseDec.options[0]!, oppDiscardView, oppPauseDec).label).toBe(
       'Pass',
     )
+  })
+})
+
+describe('discard_down mandatory prompt, full Window audit, and crowded out-strip layout (a28e6648ad6aeadc)', () => {
+  it('surfaces DISCARD badge and Discard down to hand size cue for mandatory discard_down with 1-click discard', () => {
+    const fx = buildFivePlayerChaosFixture()
+    const view = {
+      ...fx.view,
+      viewer: 2,
+      active: 2,
+      phase: 'discard' as const,
+      action: null,
+      combat: null,
+      referendum: null,
+    }
+    const hand0 = view.seats[2]!.hand[0]!
+    const hand1 = view.seats[2]!.hand[1]!
+    const discardDownDec: Decision = {
+      ...fx.decision!,
+      window: 'discard_down',
+      source: null,
+      purpose: null,
+      about: null,
+      due: [],
+      options: [
+        { index: 0, kind: 'discard', card: { id: hand0.id! } },
+        { index: 1, kind: 'discard', card: { id: hand1.id! } },
+      ],
+    }
+
+    const inter = computeInteraction(discardDownDec, view, {})
+    expect(inter.passOption).toBeNull()
+    expect(inter.usableHandIds.has(hand0.id!)).toBe(true)
+    expect(formatDecisionPrompt(discardDownDec, view, inter, 2)).toBe('Discard down to hand size')
+    expect(getMandatoryPromptCue(discardDownDec, view, inter, 2)).toEqual({
+      badge: 'DISCARD',
+      sourceName: null,
+      text: 'Discard down to hand size',
+    })
+    expect(clickHandCard(discardDownDec, hand0, 0, {})).toEqual({
+      kind: 'submit',
+      option: discardDownDec.options[0],
+    })
+
+    const ctrl = new GameController()
+    ctrl.loadFixture({ view, decision: discardDownDec })
+    const html = render(Tabletop, {
+      props: { view, controller: ctrl, onReturnFrontDoor: () => {} },
+    }).body
+    expect(html).toContain('mandatory-cue-badge')
+    expect(html).toContain('>DISCARD</span>')
+    expect(html).toContain('Discard down to hand size')
+    ctrl.disconnect()
+
+    // Pursuit discard_down keeps its purpose prompt alongside DISCARD badge.
+    const pursuitDec: Decision = {
+      ...discardDownDec,
+      purpose: 'pursuit_discard',
+    }
+    const pursuitInter = computeInteraction(pursuitDec, view, {})
+    expect(getMandatoryPromptCue(pursuitDec, view, pursuitInter, 2)).toEqual({
+      badge: 'DISCARD',
+      sourceName: null,
+      text: 'Discard 1 card',
+    })
+
+    const dragonboundId = 100584
+    const discardDueDec: Decision = {
+      ...discardDownDec,
+      window: 'discard_phase',
+      options: [
+        {
+          index: 0,
+          kind: 'resolve_rider',
+          card: { id: dragonboundId, copy: 9401 },
+          effects: [{ kind: 'pool', n: -1 }],
+        },
+        { index: 1, kind: 'discard', card: { id: hand0.id! } },
+      ],
+    }
+    const dueInter = computeInteraction(discardDueDec, view, {})
+    expect(getMandatoryPromptCue(discardDueDec, view, dueInter, 2)).toEqual({
+      badge: 'REQUIRED',
+      sourceName: null,
+      cardId: dragonboundId,
+      text: `Resolve ${cardDisplayName(dragonboundId)} (Burn 1 pool)`,
+    })
+  })
+
+  it('audits every Window variant so no mandatory decision falls through to REQUIRED / Choose an option', () => {
+    const fx = buildFivePlayerChaosFixture()
+    const view = {
+      ...fx.view,
+      viewer: 2,
+      active: 2,
+      action: null,
+      combat: null,
+      referendum: null,
+    }
+
+    const auditedWindowMap: Record<Exclude<Window, 'unknown'>, true> = {
+      unlock_abilities: true,
+      master_phase: true,
+      minion_phase: true,
+      action_as_announced: true,
+      action_after_resolution: true,
+      action_would_be_successful: true,
+      action_blocks_declined: true,
+      action_blocked: true,
+      action_after_combat: true,
+      torpor_block: true,
+      rescue_cost: true,
+      entry_effect: true,
+      block_toll: true,
+      distribution: true,
+      blood_hunt_polling: true,
+      referendum_terms: true,
+      referendum_polling: true,
+      discard_down: true,
+      action_terms: true,
+      library_search: true,
+      action_exchange: true,
+      draw: true,
+      bottom_cards: true,
+      influence_transfers: true,
+      discard_phase: true,
+      combat_before_range: true,
+      combat_determine_range: true,
+      combat_before_strikes: true,
+      combat_strike: true,
+      combat_before_resolution: true,
+      combat_prevention: true,
+      combat_prevention_allocation: true,
+      combat_additional_strikes: true,
+      combat_press: true,
+      combat_end_of_round: true,
+      play_terms: true,
+      rider_terms: true,
+      phase_impulse: true,
+      card_as_played: true,
+      action_block: true,
+      resolution_choice: true,
+    }
+
+    const allWindows = Object.keys(auditedWindowMap) as Array<Exclude<Window, 'unknown'>>
+    expect(allWindows).toHaveLength(41)
+
+    for (const win of allWindows) {
+      const dec: Decision = {
+        ...fx.decision!,
+        window: win,
+        source: null,
+        purpose: null,
+        about: null,
+        due: [],
+        allocation: null,
+        options: [{ index: 0, kind: 'set_x', amount: 1 }],
+      }
+      const inter = computeInteraction(dec, view, {})
+      const cue = getMandatoryPromptCue(dec, view, inter, 2)
+      expect(cue, `window ${win} should produce a cue`).not.toBeNull()
+      expect(cue!.text, `window ${win} must not fall through to Choose an option`).not.toBe(
+        'Choose an option',
+      )
+      expect(cue!.text.length, `window ${win} prompt must be non-empty`).toBeGreaterThan(0)
+    }
+
+    // Specific mandatory window wording and badges.
+    const makeMandatory = (partial: Partial<Decision>): Decision => ({
+      ...fx.decision!,
+      source: null,
+      purpose: null,
+      about: null,
+      due: [],
+      allocation: null,
+      ...partial,
+    })
+
+    const exchangeStep1 = makeMandatory({
+      window: 'action_exchange',
+      source: { id: CARD_IDS.ashur },
+      options: [{ index: 0, kind: 'find_card', card: { id: CARD_IDS.deflection } }],
+    })
+    expect(
+      getMandatoryPromptCue(exchangeStep1, view, computeInteraction(exchangeStep1, view, {}), 2),
+    ).toMatchObject({
+      badge: 'CHOOSE',
+      text: 'Choose an ash heap card to exchange',
+    })
+
+    const exchangeStep2 = makeMandatory({
+      window: 'action_exchange',
+      source: { id: CARD_IDS.ashur },
+      options: [{ index: 0, kind: 'discard', card: { id: CARD_IDS.govern } }],
+    })
+    expect(
+      getMandatoryPromptCue(exchangeStep2, view, computeInteraction(exchangeStep2, view, {}), 2),
+    ).toMatchObject({
+      badge: 'DISCARD',
+      text: 'Discard a hand card to complete exchange',
+    })
+
+    const mandatoryPress = makeMandatory({
+      window: 'combat_press',
+      options: [{ index: 0, kind: 'use_press' }],
+    })
+    expect(
+      getMandatoryPromptCue(mandatoryPress, view, computeInteraction(mandatoryPress, view, {}), 2),
+    ).toEqual({
+      badge: 'PRESS',
+      sourceName: null,
+      text: 'Mandatory press — press to continue combat',
+    })
+
+    const prevAlloc = makeMandatory({
+      window: 'combat_prevention_allocation',
+      options: [{ index: 0, kind: 'set_x', amount: 1 }],
+    })
+    expect(
+      getMandatoryPromptCue(prevAlloc, view, computeInteraction(prevAlloc, view, {}), 2),
+    ).toEqual({
+      badge: 'ALLOCATE',
+      sourceName: null,
+      text: 'Allocate damage prevention',
+    })
+
+    const riderTerms = makeMandatory({
+      window: 'rider_terms',
+      source: { id: CARD_IDS.dreams },
+      about: { detail: 'pool_or_burn', n: 1 },
+      options: [{ index: 0, kind: 'burn_pool', amount: 1 }],
+    })
+    expect(
+      getMandatoryPromptCue(riderTerms, view, computeInteraction(riderTerms, view, {}), 2),
+    ).toMatchObject({
+      badge: 'CHOOSE',
+      text: 'Pay 1 pool or burn it',
+    })
+
+    const rescueCost = makeMandatory({
+      window: 'rescue_cost',
+      options: [{ index: 0, kind: 'pay_rescue', amount: 2 }],
+    })
+    expect(
+      getMandatoryPromptCue(rescueCost, view, computeInteraction(rescueCost, view, {}), 2),
+    ).toEqual({
+      badge: 'CHOOSE',
+      sourceName: null,
+      text: 'Choose rescue blood split',
+    })
+
+    const distNoAlloc = makeMandatory({
+      window: 'distribution',
+      options: [{ index: 0, kind: 'allocate_to', amount: 1 }],
+    })
+    expect(
+      getMandatoryPromptCue(distNoAlloc, view, computeInteraction(distNoAlloc, view, {}), 2),
+    ).toEqual({
+      badge: 'ALLOCATE',
+      sourceName: null,
+      text: 'Distribute points',
+    })
+
+    const selfVamp = view.seats[2]!.ready[0]!
+    const unlockContest = makeMandatory({
+      window: 'unlock_abilities',
+      options: [
+        { index: 0, kind: 'pay_contest', minion: selfVamp.card.copy! },
+        { index: 1, kind: 'yield_contest', minion: selfVamp.card.copy! },
+      ],
+    })
+    expect(
+      getMandatoryPromptCue(unlockContest, view, computeInteraction(unlockContest, view, {}), 2),
+    ).toEqual({
+      badge: 'CHOOSE',
+      sourceName: null,
+      cardId: selfVamp.card.id!,
+      text: `Pay or yield contest: ${selfVamp.name}`,
+    })
+
+    const afterResBoth = makeMandatory({
+      window: 'action_after_resolution',
+      options: [
+        { index: 0, kind: 'take_damage_after_resolution' },
+        { index: 1, kind: 'torpor_after_resolution' },
+      ],
+    })
+    expect(
+      getMandatoryPromptCue(afterResBoth, view, computeInteraction(afterResBoth, view, {}), 2),
+    ).toEqual({
+      badge: 'REQUIRED',
+      sourceName: null,
+      text: 'Order after-resolution damage and torpor',
+    })
+
+    const combatRider = makeMandatory({
+      window: 'combat_end_of_round',
+      options: [
+        {
+          index: 0,
+          kind: 'resolve_rider',
+          card: { id: CARD_IDS.dreams, copy: 9411 },
+          effects: [{ kind: 'blood', n: -1 }],
+        },
+      ],
+    })
+    expect(
+      getMandatoryPromptCue(combatRider, view, computeInteraction(combatRider, view, {}), 2),
+    ).toEqual({
+      badge: 'REQUIRED',
+      sourceName: null,
+      cardId: CARD_IDS.dreams,
+      text: `Resolve ${cardDisplayName(CARD_IDS.dreams)} (-1 blood)`,
+    })
+  })
+
+  it('keeps crowded a28e6648ad6aeadc #712/#723 boards readable with 2-row minions across 1366x768–1512x982 without cliff-dropping to 46px', () => {
+    const fx = buildFivePlayerChaosFixture()
+    const baseMinion = fx.view.seats[0]!.ready[0]!
+    const makeAtts = (seat: number, baseCopy: number, count: number) =>
+      Array.from({ length: count }, (_, i) => ({
+        card: { id: i % 2 === 0 ? CARD_IDS.magnum : CARD_IDS.kevlarVest, copy: baseCopy + i },
+        controller: seat,
+        locked: false,
+        counters: 0,
+      }))
+    const makeTorpor = (seat: number, baseCopy: number, count: number, attsEach: number) =>
+      Array.from({ length: count }, (_, i) => ({
+        ...baseMinion,
+        card: { id: CARD_IDS.anson, copy: baseCopy + i * 10, crypt: true },
+        name: `Torpid ${seat}-${i + 1}`,
+        blood: 0,
+        capacity: 6,
+        locked: i % 2 === 0,
+        cards: makeAtts(seat, baseCopy + i * 10 + 1, attsEach),
+      }))
+    const makeSwarm = (seat: number, baseCopy: number, count: number) =>
+      Array.from({ length: count }, (_, i) => ({
+        ...baseMinion,
+        card: { id: CARD_IDS.embrace, copy: baseCopy + i, crypt: false, numbered: i + 1 },
+        kind: 'created' as const,
+        name: `Swarm ${i + 1}`,
+        blood: 1,
+        capacity: 1,
+        locked: i % 2 === 1,
+        cards: [],
+      }))
+
+    const buildLateGameBoard = (extraTorporAt723: boolean) => {
+      const v = structuredClone(fx.view)
+      v.viewer = 2
+      v.active = 0
+      // Seat 4 (top-left): ousted seat with ash heap and 1 VP.
+      v.seats[4] = {
+        ...v.seats[4]!,
+        ousted: true,
+        pool: 0,
+        vp_halves: 2,
+        edge: false,
+        hand: [],
+        library: [],
+        crypt: [],
+        ready: [],
+        in_play: [],
+        uncontrolled: [],
+        torpor: [],
+        incapacitated: [],
+      }
+      v.seats[0] = {
+        ...v.seats[0]!,
+        edge: true,
+        vp_halves: 2,
+        ready: makeSwarm(0, 7100, 8),
+        in_play: v.seats[0]!.in_play.slice(0, 2),
+        uncontrolled: Array.from({ length: 4 }, (_, i) => ({
+          card: { crypt: true },
+          counters: i + 1,
+        })),
+        torpor: makeTorpor(0, 7200, extraTorporAt723 ? 3 : 2, 2),
+        incapacitated: extraTorporAt723 ? makeTorpor(0, 7290, 1, 1) : [],
+      }
+      v.seats[1] = {
+        ...v.seats[1]!,
+        ready: makeSwarm(1, 7300, 3),
+        in_play: v.seats[1]!.in_play.slice(0, 3),
+        uncontrolled: Array.from({ length: 3 }, () => ({ card: { crypt: true }, counters: 2 })),
+        torpor: makeTorpor(1, 7400, extraTorporAt723 ? 2 : 1, 2),
+        incapacitated: [],
+      }
+      v.seats[3] = {
+        ...v.seats[3]!,
+        edge: false,
+        ready: makeSwarm(3, 7500, 3),
+        in_play: v.seats[3]!.in_play.slice(0, 2),
+        uncontrolled: Array.from({ length: 4 }, () => ({ card: { crypt: true }, counters: 1 })),
+        torpor: makeTorpor(3, 7600, extraTorporAt723 ? 3 : 2, 2),
+        incapacitated: makeTorpor(3, 7690, 1, 1),
+      }
+      v.seats[2] = {
+        ...v.seats[2]!,
+        ready: makeSwarm(2, 7700, 8),
+        in_play: v.seats[2]!.in_play.slice(0, 2),
+        uncontrolled: [{ card: { id: CARD_IDS.cybele, copy: 7790, crypt: true }, counters: 3 }],
+        torpor: [],
+        incapacitated: [],
+      }
+      return v
+    }
+
+    const board712 = buildLateGameBoard(false)
+    const board723 = buildLateGameBoard(true)
+    const seating = computeTableSeating(board723, 2)
+
+    for (const [vw, vh, minCardW] of [
+      [1366, 768, 56],
+      [1440, 900, 66],
+      [1512, 982, 72],
+    ] as const) {
+      const clothW = vw - computeRailWidth(vw, vh)
+      const lay712 = computeBoardLayout(board712, clothW, vh, 2)
+      const lay723 = computeBoardLayout(board723, clothW, vh, 2)
+
+      // Never cliff-drop to MIN_CARD_W (46px) at either #712 or #723.
+      expect(lay712.cardWidth).toBeGreaterThanOrEqual(minCardW)
+      expect(lay723.cardWidth).toBeGreaterThanOrEqual(minCardW)
+      expect(Math.abs(lay712.cardWidth - lay723.cardWidth)).toBeLessThanOrEqual(8)
+
+      expect(lay712.seats.get(0)!.minionRows).toBe(2)
+      expect(lay723.seats.get(0)!.minionRows).toBe(2)
+      expect(lay712.seats.get(2)!.minionRows).toBe(2)
+      expect(lay723.seats.get(2)!.minionRows).toBe(2)
+
+      // Neither 3-seat top lane nor 2-seat bottom lane overflows clothW.
+      const topMinSum = seating.topSeats.reduce(
+        (acc, s) => acc + (lay723.seats.get(s.seat)?.minWidth ?? 0),
+        0,
+      )
+      const botMinSum = seating.bottomSeats.reduce(
+        (acc, s) => acc + (lay723.seats.get(s.seat)?.minWidth ?? 0),
+        0,
+      )
+      expect(topMinSum).toBeLessThanOrEqual(clothW)
+      expect(botMinSum).toBeLessThanOrEqual(clothW)
+
+      // Ousted seat reservation stays tight.
+      expect(lay723.seats.get(4)!.minWidth).toBeLessThanOrEqual(190)
+
+      const preyOut = lay723.seats.get(3)!.outStrip!
+      expect(preyOut.mode).not.toBe('normal')
+      expect(preyOut.uncOverlapPx).toBeLessThan(0)
+      expect(preyOut.torporOverlapPx).toBeLessThan(0)
+      expect(preyOut.incapOverlapPx).toBeLessThan(0)
+      expect(preyOut.attOverlapPx).toBeLessThan(0)
+      expect(preyOut.attLeadOverlapPx).toBeLessThan(0)
+    }
+
+    const clothW1366 = 1366 - computeRailWidth(1366, 768)
+    const lay1366 = computeBoardLayout(board723, clothW1366, 768, 2)
+    const ctrl = new GameController()
+    ctrl.loadFixture({ view: board723, decision: null })
+
+    const preyHtml = render(SeatArea, {
+      props: {
+        seat: board723.seats[3]!,
+        lane: 'bottom',
+        isSelf: false,
+        isActive: false,
+        cardWidth: lay1366.cardWidth,
+        seatLayout: lay1366.seats.get(3)!,
+        controller: ctrl,
+      },
+    }).body
+    expect(preyHtml).toContain('is-compact')
+    expect(preyHtml).toContain('--out-unc-overlap: -')
+    expect(preyHtml).toContain('--out-trp-overlap: -')
+    expect(preyHtml).toContain('--out-inc-overlap: -')
+    expect(preyHtml).toContain('--out-att-lead: -')
+    expect(preyHtml).toContain('out-group out-incap')
+    if (lay1366.seats.get(3)!.outStrip!.maxOutAtts === 1) {
+      expect(preyHtml).toContain('out-att-more')
+      expect(preyHtml).toContain('+1')
+    }
+
+    const oustedHtml = render(SeatArea, {
+      props: {
+        seat: board723.seats[4]!,
+        lane: 'top',
+        isSelf: false,
+        isActive: false,
+        cardWidth: lay1366.cardWidth,
+        seatLayout: lay1366.seats.get(4)!,
+        controller: ctrl,
+      },
+    }).body
+    expect(oustedHtml).toContain('OUSTED')
+    expect(oustedHtml).toContain('1 VP')
+    expect(oustedHtml).toContain(`A${board723.seats[4]!.ash_heap.length}`)
+    expect(oustedHtml).not.toContain('>H0<')
+    expect(oustedHtml).not.toContain('>L0<')
+    expect(oustedHtml).not.toContain('>C0<')
+    ctrl.disconnect()
+
+    const extremeView = structuredClone(board723)
+    extremeView.seats[3]!.uncontrolled = Array.from({ length: 5 }, () => ({
+      card: { crypt: true },
+      counters: 1,
+    }))
+    extremeView.seats[3]!.torpor = makeTorpor(3, 8100, 5, 3)
+    extremeView.seats[3]!.incapacitated = makeTorpor(3, 8200, 2, 2)
+    const extremeLay = computeBoardLayout(extremeView, clothW1366, 768, 2)
+    expect(extremeLay.cardWidth).toBeGreaterThanOrEqual(56)
+    expect(extremeLay.seats.get(2)!.minionRows).toBe(2)
+    expect(extremeLay.seats.get(3)!.outStrip!.mode).toBe('tight')
+    expect(extremeLay.seats.get(3)!.outStrip!.maxOutAtts).toBe(1)
+    expect(
+      seating.bottomSeats.reduce((acc, s) => acc + (extremeLay.seats.get(s.seat)?.minWidth ?? 0), 0),
+    ).toBeLessThanOrEqual(clothW1366)
+
+    // Wrapping a 6-minion seat precedes capping Prey's out-strip at 1440x900.
+    const wrapBeforeCapView = structuredClone(board712)
+    wrapBeforeCapView.seats[0]!.ready = makeSwarm(0, 8300, 2)
+    wrapBeforeCapView.seats[0]!.torpor = []
+    wrapBeforeCapView.seats[0]!.uncontrolled = []
+    wrapBeforeCapView.seats[1]!.torpor = []
+    wrapBeforeCapView.seats[1]!.uncontrolled = []
+    wrapBeforeCapView.seats[2]!.ready = makeSwarm(2, 8400, 6)
+    wrapBeforeCapView.seats[2]!.in_play = []
+    wrapBeforeCapView.seats[2]!.uncontrolled = []
+    wrapBeforeCapView.seats[3]!.ready = makeSwarm(3, 8500, 1)
+    wrapBeforeCapView.seats[3]!.in_play = []
+    wrapBeforeCapView.seats[3]!.uncontrolled = Array.from({ length: 4 }, () => ({
+      card: { crypt: true },
+      counters: 1,
+    }))
+    wrapBeforeCapView.seats[3]!.torpor = makeTorpor(3, 8600, 5, 2)
+    wrapBeforeCapView.seats[3]!.incapacitated = makeTorpor(3, 8690, 2, 1)
+    const clothW1440 = 1440 - computeRailWidth(1440, 900)
+    const wrapBeforeCapLay = computeBoardLayout(wrapBeforeCapView, clothW1440, 900, 2)
+    expect(wrapBeforeCapLay.cardWidth).toBeGreaterThanOrEqual(76)
+    expect(wrapBeforeCapLay.seats.get(2)!.minionRows).toBe(2)
+    expect(wrapBeforeCapLay.seats.get(3)!.minWidth).toBeGreaterThan(420)
+    expect(
+      seating.bottomSeats.reduce(
+        (acc, s) => acc + (wrapBeforeCapLay.seats.get(s.seat)?.minWidth ?? 0),
+        0,
+      ),
+    ).toBeLessThanOrEqual(clothW1440)
   })
 })

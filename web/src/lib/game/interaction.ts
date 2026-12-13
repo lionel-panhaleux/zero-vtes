@@ -15,6 +15,7 @@ import type {
   TableView,
   Target,
   VoteTotals,
+  Window,
   ZoneRef,
 } from '@krcg/zvtes-client'
 import { cardDisplayName, formatClanId } from '@krcg/vtes-card/core'
@@ -5115,9 +5116,17 @@ export function formatDecisionPrompt(
       ? `Rescue ${target.shortLabel}: choose blood split`
       : 'Choose rescue blood split'
   }
+  if (decision.window === 'discard_down') {
+    return 'Discard down to hand size'
+  }
+  if (decision.window === 'action_exchange') {
+    return decision.options.some((o) => o.kind === 'discard')
+      ? 'Discard a hand card to complete exchange'
+      : 'Choose an ash heap card to exchange'
+  }
   if (decision.window === 'discard_phase') {
     if (!inter.passOption) {
-      return 'Discard a card from your hand'
+      return formatPendingMandatoryResolvers(decision, view) ?? 'Discard a card from your hand'
     }
     if (decision.options.some((o) => o.kind === 'discard')) {
       return 'Discard phase — click a card to discard, or end turn'
@@ -5126,30 +5135,48 @@ export function formatDecisionPrompt(
   if (decision.window === 'combat_strike' && !inter.passOption) {
     return 'Choose strike'
   }
+  if (!inter.passOption) {
+    const pending = formatPendingMandatoryResolvers(decision, view)
+    if (pending) return pending
+  }
   if (decision.window === 'combat_before_range') {
     const gs = decision.options.find((o) => o.kind === 'gain_strength')
     if (gs) {
       const bonus = gs.effects?.find((e) => e.kind === 'strength' && e.n != null)?.n
       const src = gs.card?.id != null ? cardDisplayName(gs.card.id) : null
       const gainText = bonus != null ? `gain +${bonus} strength` : 'gain strength'
-      const tail = inter.usableHandIds.size > 0 ? ', play cards, or pass' : ' or pass'
+      const tail = !inter.passOption
+        ? ''
+        : inter.usableHandIds.size > 0
+          ? ', play cards, or pass'
+          : ' or pass'
       return src
         ? `Before range — ${src}: ${gainText}${tail}`
         : `Before range — ${gainText}${tail}`
     }
-    return 'Before range — play cards or pass'
+    return inter.passOption
+      ? 'Before range — play cards or pass'
+      : 'Before range — choose combat option'
   }
   if (decision.window === 'combat_determine_range') {
-    return 'Determine range — maneuver or pass'
+    return inter.passOption
+      ? 'Determine range — maneuver or pass'
+      : 'Determine range — choose maneuver'
   }
   if (decision.window === 'combat_before_strikes') {
-    return 'Before strikes — play cards or pass'
+    return inter.passOption
+      ? 'Before strikes — play cards or pass'
+      : 'Before strikes — choose combat option'
   }
   if (decision.window === 'combat_press') {
-    return 'Press to continue, or pass to end combat'
+    return inter.passOption
+      ? 'Press to continue, or pass to end combat'
+      : 'Mandatory press — press to continue combat'
   }
   if (decision.window === 'combat_end_of_round') {
-    return 'End of round — play cards or pass'
+    return inter.passOption
+      ? 'End of round — play cards or pass'
+      : 'End of round — resolve combat effect'
   }
   if (decision.window === 'combat_prevention_allocation') {
     return 'Allocate damage prevention'
@@ -5158,8 +5185,10 @@ export function formatDecisionPrompt(
     return 'Distribute points'
   }
   if (!inter.passOption) {
-    const pending = formatPendingMandatoryResolvers(decision, view)
-    if (pending) return pending
+    const contests = formatPendingMandatoryContests(decision, view)
+    if (contests) return contests
+    const mandatoryFallback = formatMandatoryWindowPrompt(decision)
+    if (mandatoryFallback) return mandatoryFallback
   }
   if (decision.window === 'card_as_played') {
     const limbo = resolveLimboCard(view)
@@ -5236,6 +5265,210 @@ function formatPendingMandatoryResolvers(
   return `Resolve ${entries.slice(0, 3).join(', ')} (+${entries.length - 3} more)`
 }
 
+function formatPendingMandatoryContests(
+  decision: Decision,
+  view: TableView | null,
+): string | null {
+  const names: string[] = []
+  let sawContest = false
+  for (const opt of decision.options) {
+    if (opt.kind !== 'pay_contest' && opt.kind !== 'yield_contest') continue
+    sawContest = true
+    const name =
+      opt.card?.id != null
+        ? cardDisplayName(opt.card.id)
+        : opt.card?.copy != null
+          ? findCardByCopy(view, opt.card.copy)?.name ?? null
+          : opt.minion != null
+            ? findCardByCopy(view, opt.minion)?.name ?? null
+            : null
+    if (name && !names.includes(name)) names.push(name)
+  }
+  if (!sawContest) return null
+  if (names.length === 0) return 'Pay or yield contest'
+  if (names.length <= 3) return `Pay or yield contest: ${names.join(', ')}`
+  return `Pay or yield contest: ${names.slice(0, 3).join(', ')} (+${names.length - 3} more)`
+}
+
+function formatMandatoryWindowPrompt(decision: Decision): string | null {
+  const w: Window = decision.window
+  switch (w) {
+    case 'discard_down':
+      return 'Discard down to hand size'
+    case 'discard_phase':
+      return 'Discard a card from your hand'
+    case 'action_exchange':
+      return decision.options.some((o) => o.kind === 'discard')
+        ? 'Discard a hand card to complete exchange'
+        : 'Choose an ash heap card to exchange'
+    case 'action_after_resolution': {
+      const hasDamage = decision.options.some((o) => o.kind === 'take_damage_after_resolution')
+      const hasTorpor = decision.options.some((o) => o.kind === 'torpor_after_resolution')
+      if (hasDamage && hasTorpor) return 'Order after-resolution damage and torpor'
+      if (hasDamage) return 'Take after-resolution damage'
+      if (hasTorpor) return 'Go to torpor after resolution'
+      return 'Resolve after-resolution effect'
+    }
+    case 'unlock_abilities':
+      return 'Resolve unlock-phase effect'
+    case 'master_phase':
+      return 'Resolve master-phase effect'
+    case 'minion_phase':
+      return 'Take mandatory minion-phase action'
+    case 'influence_transfers':
+      return 'Resolve influence-phase effect'
+    case 'phase_impulse':
+      return 'Resolve phase-end effect'
+    case 'action_as_announced':
+      return 'Respond to announced action'
+    case 'action_block':
+      return 'Choose blocker or reaction'
+    case 'action_blocks_declined':
+      return 'Respond after blocks declined'
+    case 'action_would_be_successful':
+      return 'Respond before action resolves'
+    case 'action_blocked':
+      return 'Respond to blocked action'
+    case 'action_after_combat':
+      return 'Respond after combat'
+    case 'torpor_block':
+      return 'Block succeeded — diablerize or leave in torpor?'
+    case 'rescue_cost':
+      return 'Choose rescue blood split'
+    case 'entry_effect':
+      return 'Resolve entry effect'
+    case 'block_toll':
+      return 'Pay block toll or decline block'
+    case 'distribution':
+      return 'Distribute points'
+    case 'blood_hunt_polling':
+      return 'Cast blood hunt votes'
+    case 'referendum_terms':
+      return 'Choose referendum term'
+    case 'referendum_polling':
+      return 'Cast referendum votes'
+    case 'action_terms':
+      return 'Choose equipment to move'
+    case 'library_search':
+      return 'Search library for a card'
+    case 'draw':
+      return 'Choose where to draw from'
+    case 'bottom_cards':
+      return 'Put a card from your hand on bottom of library'
+    case 'combat_before_range':
+      return 'Before range — choose combat option'
+    case 'combat_determine_range':
+      return 'Determine range — choose maneuver'
+    case 'combat_before_strikes':
+      return 'Before strikes — choose combat option'
+    case 'combat_strike':
+      return 'Choose strike'
+    case 'combat_before_resolution':
+      return 'Before strike resolution — choose combat option'
+    case 'combat_prevention':
+      return 'Prevent combat damage'
+    case 'combat_prevention_allocation':
+      return 'Allocate damage prevention'
+    case 'combat_additional_strikes':
+      return 'Choose additional strike'
+    case 'combat_press':
+      return 'Mandatory press — press to continue combat'
+    case 'combat_end_of_round':
+      return 'End of round — resolve combat effect'
+    case 'play_terms':
+      return 'Choose terms'
+    case 'rider_terms':
+      return 'Pay required cost'
+    case 'card_as_played':
+      return 'Respond to played card'
+    case 'resolution_choice':
+      return 'Resolve effect choice'
+    case 'unknown':
+      return null
+    default: {
+      const _exhaustive: never = w
+      return _exhaustive
+    }
+  }
+}
+
+function mandatoryWindowBadge(
+  decision: Decision,
+  hasPendingResolvers: boolean,
+  hasPendingContests: boolean,
+): string {
+  if (decision.allocation) return 'ALLOCATE'
+  if (
+    decision.purpose === 'discard_chosen' ||
+    decision.purpose === 'pursuit_discard' ||
+    decision.purpose === 'discard_from_hand_of' ||
+    decision.purpose === 'hand_card_away' ||
+    decision.about?.detail === 'discard' ||
+    decision.about?.detail === 'discard_any' ||
+    decision.about?.detail === 'discard_same_name'
+  ) {
+    return 'DISCARD'
+  }
+  const w: Window = decision.window
+  switch (w) {
+    case 'discard_down':
+      return 'DISCARD'
+    case 'discard_phase':
+      return hasPendingResolvers ? 'REQUIRED' : 'DISCARD'
+    case 'action_exchange':
+      return decision.options.some((o) => o.kind === 'discard') ? 'DISCARD' : 'CHOOSE'
+    case 'distribution':
+    case 'combat_prevention_allocation':
+      return 'ALLOCATE'
+    case 'combat_strike':
+    case 'combat_additional_strikes':
+      return 'STRIKE'
+    case 'combat_press':
+      return 'PRESS'
+    case 'referendum_terms':
+    case 'play_terms':
+    case 'action_terms':
+    case 'rider_terms':
+    case 'rescue_cost':
+    case 'torpor_block':
+    case 'entry_effect':
+    case 'block_toll':
+    case 'library_search':
+    case 'draw':
+    case 'bottom_cards':
+    case 'resolution_choice':
+    case 'blood_hunt_polling':
+    case 'referendum_polling':
+    case 'action_as_announced':
+    case 'action_block':
+    case 'action_blocks_declined':
+    case 'action_would_be_successful':
+    case 'action_blocked':
+    case 'action_after_combat':
+    case 'card_as_played':
+    case 'combat_before_range':
+    case 'combat_determine_range':
+    case 'combat_before_strikes':
+    case 'combat_before_resolution':
+    case 'combat_prevention':
+    case 'combat_end_of_round':
+      return hasPendingResolvers ? 'REQUIRED' : 'CHOOSE'
+    case 'unlock_abilities':
+      return !hasPendingResolvers && hasPendingContests ? 'CHOOSE' : 'REQUIRED'
+    case 'master_phase':
+    case 'minion_phase':
+    case 'influence_transfers':
+    case 'phase_impulse':
+    case 'action_after_resolution':
+    case 'unknown':
+      return 'REQUIRED'
+    default: {
+      const _exhaustive: never = w
+      return _exhaustive
+    }
+  }
+}
+
 export function getMandatoryPromptCue(
   decision: Decision | null,
   view: TableView | null,
@@ -5246,44 +5479,38 @@ export function getMandatoryPromptCue(
   const sourceName =
     decision.source?.id != null ? cardDisplayName(decision.source.id) : null
   const resolverIds = new Set<number>()
+  const contestIds = new Set<number>()
+  let hasPendingResolvers = false
+  let hasPendingContests = false
   for (const opt of decision.options) {
-    if (opt.kind !== 'resolve_rider' && opt.kind !== 'resolve_printed') continue
-    const id =
-      opt.card?.id ??
-      (opt.card?.copy != null ? findCardByCopy(view, opt.card.copy)?.id ?? null : null) ??
-      (opt.minion != null ? findCardByCopy(view, opt.minion)?.id ?? null : null)
-    if (id != null) resolverIds.add(id)
+    if (opt.kind === 'resolve_rider' || opt.kind === 'resolve_printed') {
+      hasPendingResolvers = true
+      const id =
+        opt.card?.id ??
+        (opt.card?.copy != null ? findCardByCopy(view, opt.card.copy)?.id ?? null : null) ??
+        (opt.minion != null ? findCardByCopy(view, opt.minion)?.id ?? null : null)
+      if (id != null) resolverIds.add(id)
+    } else if (opt.kind === 'pay_contest' || opt.kind === 'yield_contest') {
+      hasPendingContests = true
+      const id =
+        opt.card?.id ??
+        (opt.card?.copy != null ? findCardByCopy(view, opt.card.copy)?.id ?? null : null) ??
+        (opt.minion != null ? findCardByCopy(view, opt.minion)?.id ?? null : null)
+      if (id != null) contestIds.add(id)
+    }
   }
   const cardId =
-    decision.source?.id ?? (resolverIds.size === 1 ? [...resolverIds][0]! : null)
+    decision.source?.id ??
+    (resolverIds.size === 1 ? [...resolverIds][0]! : null) ??
+    (contestIds.size === 1 ? [...contestIds][0]! : null)
   const rawText = formatDecisionPrompt(decision, view, inter, viewerSeat)
   const cleaned = rawText ? stripLeadingSourcePrefix(rawText, sourceName) : null
   const text =
     cleaned && cleaned !== sourceName
       ? cleaned
-      : decision.window === 'discard_phase'
-        ? 'Discard a card from your hand'
-        : 'Choose an option'
+      : formatMandatoryWindowPrompt(decision) ?? 'Choose an option'
 
-  let badge = 'REQUIRED'
-  if (
-    decision.window === 'discard_phase' ||
-    decision.purpose === 'discard_chosen' ||
-    decision.purpose === 'pursuit_discard' ||
-    decision.about?.detail === 'discard'
-  ) {
-    badge = 'DISCARD'
-  } else if (decision.allocation) {
-    badge = 'ALLOCATE'
-  } else if (decision.window === 'combat_strike') {
-    badge = 'STRIKE'
-  } else if (
-    decision.window === 'referendum_terms' ||
-    decision.window === 'play_terms' ||
-    decision.window === 'action_terms'
-  ) {
-    badge = 'CHOOSE'
-  }
+  const badge = mandatoryWindowBadge(decision, hasPendingResolvers, hasPendingContests)
   return {
     badge,
     sourceName,
