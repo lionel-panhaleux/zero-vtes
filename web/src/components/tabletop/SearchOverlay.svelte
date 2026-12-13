@@ -5,6 +5,7 @@
     formatPassOption,
   } from '../../lib/game/interaction'
   import type { GameController } from '../../lib/game/session.svelte'
+  import { t, tp } from '../../lib/i18n'
   import Card from '../cards/Card.svelte'
   import { SvgIcon } from '@krcg/vtes-card/svelte'
   import { CARD_ASSETS } from '../../lib/config'
@@ -26,16 +27,16 @@
       controller.view,
       controller.interaction,
       viewerSeat,
-    ) ?? 'Select a card',
+    ) ?? t('search.defaultTitle'),
   )
   let passLabel = $derived.by(() => {
     if (!passOpt) return ''
     const formatted = formatPassOption(passOpt, controller.view, controller.decision).label
-    return formatted === 'Pass' ? 'Done / Pass' : formatted
+    return formatted === t('pass.default') ? t('search.donePass') : formatted
   })
 </script>
 
-<div class="search-overlay" role="dialog" aria-label="Choose a card" tabindex="-1" onclick={(e) => e.stopPropagation()} onkeydown={(e) => { if (e.key === 'Escape' && passOpt) controller.submitOption(passOpt) }}>
+<div class="search-overlay" role="dialog" aria-label={t('search.dialogAria')} tabindex="-1" onclick={(e) => e.stopPropagation()} onkeydown={(e) => { if (e.key === 'Escape' && passOpt) controller.submitOption(passOpt) }}>
   <header class="search-header">
     <div class="search-title">
       {searchTitle}
@@ -46,7 +47,7 @@
         <input
           type="text"
           class="search-filter"
-          placeholder="Filter cards…"
+          placeholder={t('search.filterPlaceholder')}
           bind:value={query}
         />
       {/if}
@@ -88,7 +89,7 @@
               }}
             />
             {#if item.badgeCount != null}
-              <span class="search-copy-badge" title={`${item.badgeCount} copies`}>
+              <span class="search-copy-badge" title={tp('unit.copy', item.badgeCount)}>
                 ×{item.badgeCount}
               </span>
             {/if}

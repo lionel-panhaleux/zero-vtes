@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { CatalogDeck, DeckList, TaughtDeck } from '@krcg/zvtes-client'
-  import { classifyDeckSupertype } from '../../lib/game/decks'
+  import { classifyDeckSupertype, formatBotSupertype } from '../../lib/game/decks'
+  import { t } from '../../lib/i18n'
   import DeckListPreview from './DeckListPreview.svelte'
 
   interface Props {
@@ -55,7 +56,7 @@
           name: d.name,
           title: d.title,
           list: d.list,
-          meta: `${classifyDeckSupertype(d.list)}${d.date ? ` · ${d.date.slice(0, 4)}` : ''}`,
+          meta: `${formatBotSupertype(classifyDeckSupertype(d.list))}${d.date ? ` · ${d.date.slice(0, 4)}` : ''}`,
         }))
     }
     if (tab === 'precon') {
@@ -76,7 +77,10 @@
         name: d.name,
         title: d.title,
         list: d.list,
-        meta: `${(d.vp_share * 100).toFixed(0)}% VP · ${d.date.slice(0, 4)}`,
+        meta: t('frontdoor.vpShareMeta', {
+          pct: (d.vp_share * 100).toFixed(0),
+          year: d.date.slice(0, 4),
+        }),
       }))
   })
 
@@ -111,17 +115,17 @@
   <div
     class="picker-modal"
     role="dialog"
-    aria-label={`Choose deck for ${seatLabel}`}
+    aria-label={t('picker.aria', { seat: seatLabel })}
     tabindex="-1"
     onclick={(e) => e.stopPropagation()}
   >
     <header class="picker-head">
-      <span class="picker-title">Choose Deck · {seatLabel}</span>
+      <span class="picker-title">{t('picker.title', { seat: seatLabel })}</span>
       <div class="picker-head-actions">
         {#if selectedName}
-          <button type="button" class="ghost tiny" onclick={onClear}>Reset to Auto</button>
+          <button type="button" class="ghost tiny" onclick={onClear}>{t('picker.resetAuto')}</button>
         {/if}
-        <button type="button" class="ghost tiny" onclick={onClose}>Esc</button>
+        <button type="button" class="ghost tiny" onclick={onClose}>{t('ui.esc')}</button>
       </div>
     </header>
 
@@ -137,7 +141,7 @@
             tabOverride = 'twda'
           }}
         >
-          TWDA
+          {t('picker.tab.twda')}
         </button>
         <button
           type="button"
@@ -149,7 +153,7 @@
             tabOverride = 'precon'
           }}
         >
-          Precons
+          {t('frontdoor.tab.precons')}
         </button>
         <button
           type="button"
@@ -161,13 +165,13 @@
             tabOverride = 'taught'
           }}
         >
-          Teach the Bot
+          {t('frontdoor.tab.teachBot')}
         </button>
       </div>
       <input
         type="text"
         class="picker-search"
-        placeholder="Filter decks…"
+        placeholder={t('picker.filterPlaceholder')}
         bind:value={query}
       />
     </div>
@@ -177,8 +181,8 @@
         {#if visibleDecks.length === 0}
           <div class="picker-empty">
             {tab === 'taught' && taughtDecks.length === 0
-              ? 'No bot deck measurements served yet.'
-              : 'No matching decks.'}
+              ? t('picker.emptyTaught')
+              : t('picker.emptyMatch')}
           </div>
         {:else}
           {#each visibleDecks as d (d.name)}
@@ -204,7 +208,7 @@
           list={highlightedDeck?.list ?? null}
           title={highlightedDeck?.title ?? null}
           subtitle={highlightedDeck?.meta ?? null}
-          emptyMessage="Highlight a deck to preview its cards."
+          emptyMessage={t('picker.previewEmpty')}
         />
       </div>
     </div>
@@ -215,18 +219,18 @@
           <span class="foot-deck-name">{highlightedDeck.title}</span>
           <span class="foot-deck-meta">{highlightedDeck.meta}</span>
         {:else}
-          <span class="foot-deck-meta">No deck selected</span>
+          <span class="foot-deck-meta">{t('picker.noDeckSelected')}</span>
         {/if}
       </div>
       <div class="foot-actions">
-        <button type="button" class="ghost" onclick={onClose}>Cancel</button>
+        <button type="button" class="ghost" onclick={onClose}>{t('ui.cancel')}</button>
         <button
           type="button"
           class="primary"
           disabled={!highlightedDeck}
           onclick={() => confirmDeck(highlightedDeck)}
         >
-          Confirm Deck
+          {t('picker.confirmDeck')}
         </button>
       </div>
     </footer>

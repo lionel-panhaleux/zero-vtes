@@ -1,3 +1,134 @@
+import { resolvedCardTextLang, type KrcgCard } from './catalog'
+
+export interface LibraryTypeGroup {
+  icons: string[]
+  lines: string[]
+  sub?: string
+}
+
+interface LibraryTypeLabel {
+  lines: string[]
+  sub?: string
+}
+
+const LIBRARY_TYPE_LABELS: Record<string, Record<string, LibraryTypeLabel>> = {
+  en: {
+    Master: { lines: ['MASTER'] },
+    Action: { lines: ['ACTION'] },
+    'Political Action': { lines: ['POLITICAL', 'ACTION'], sub: '1 Vote' },
+    'Action Modifier': { lines: ['MODIFIER'] },
+    Combat: { lines: ['COMBAT'] },
+    Reaction: { lines: ['REACTION'] },
+    Ally: { lines: ['RECRUIT', 'ACTION'] },
+    Equipment: { lines: ['EQUIP', 'ACTION'] },
+    Retainer: { lines: ['EMPLOY', 'ACTION'] },
+    Event: { lines: ['EVENT'] },
+    Power: { lines: ['POWER', 'ACTION'] },
+    Conviction: { lines: ['CONVICTION'] },
+    Reflex: { lines: ['REFLEX'] },
+  },
+  fr: {
+    Master: { lines: ['MAÎTRE'] },
+    Action: { lines: ['ACTION'] },
+    'Political Action': { lines: ['ACTION', 'POLITIQUE'], sub: '1 voix' },
+    'Action Modifier': { lines: ['MODIFICATEUR'] },
+    Combat: { lines: ['COMBAT'] },
+    Reaction: { lines: ['RÉACTION'] },
+    Ally: { lines: ['ACTION', 'RECRUTEMENT'] },
+    Equipment: { lines: ['ACTION', 'ÉQUIPEMENT'] },
+    Retainer: { lines: ['ACTION', 'EMPLOI'] },
+    Event: { lines: ['ÉVÉNEMENT'] },
+    Power: { lines: ['ACTION', 'POUVOIR'] },
+    Conviction: { lines: ['CONVICTION'] },
+    Reflex: { lines: ['RÉFLEXE'] },
+  },
+  es: {
+    Master: { lines: ['HERIL'] },
+    Action: { lines: ['ACCIÓN'] },
+    'Political Action': { lines: ['ACCIÓN', 'POLÍTICA'], sub: '1 voto' },
+    'Action Modifier': { lines: ['MODIFICADOR'] },
+    Combat: { lines: ['COMBATE'] },
+    Reaction: { lines: ['REACCIÓN'] },
+    Ally: { lines: ['ACCIÓN DE', 'RECLUTAR'] },
+    Equipment: { lines: ['ACCIÓN DE', 'EQUIPARSE'] },
+    Retainer: { lines: ['ACCIÓN DE', 'EMPLEAR'] },
+    Event: { lines: ['EVENTO'] },
+    Power: { lines: ['ACCIÓN DE', 'PODER'] },
+    Conviction: { lines: ['CONVICCIÓN'] },
+    Reflex: { lines: ['REFLEJOS'] },
+  },
+  pt: {
+    Master: { lines: ['MESTRE'] },
+    Action: { lines: ['AÇÃO'] },
+    'Political Action': { lines: ['AÇÃO', 'POLÍTICA'], sub: '1 Voto' },
+    'Action Modifier': { lines: ['MODIFICADOR'] },
+    Combat: { lines: ['COMBATE'] },
+    Reaction: { lines: ['REAÇÃO'] },
+    Ally: { lines: ['AÇÃO DE', 'RECRUTAR'] },
+    Equipment: { lines: ['AÇÃO DE', 'EQUIPAR'] },
+    Retainer: { lines: ['AÇÃO DE', 'EMPREGAR'] },
+    Event: { lines: ['EVENTO'] },
+    Power: { lines: ['AÇÃO DE', 'PODER'] },
+    Conviction: { lines: ['CONVICÇÃO'] },
+    Reflex: { lines: ['REFLEXO'] },
+  },
+  it: {
+    Master: { lines: ['DOMINUS'] },
+    Action: { lines: ['AZIONE'] },
+    'Political Action': { lines: ['AZIONE', 'POLITICA'], sub: '1 voto' },
+    'Action Modifier': { lines: ['MODIFICATORE'] },
+    Combat: { lines: ['COMBATTIMENTO'] },
+    Reaction: { lines: ['REAZIONE'] },
+    Ally: { lines: ['AZIONE DI', 'RECLUTARE'] },
+    Equipment: { lines: ['AZIONE DI', 'EQUIPAGGIARE'] },
+    Retainer: { lines: ['AZIONE DI', 'IMPIEGARE'] },
+    Event: { lines: ['EVENTO'] },
+    Power: { lines: ['AZIONE DI', 'POTERE'] },
+    Conviction: { lines: ['CONVINZIONE'] },
+    Reflex: { lines: ['RIFLESSO'] },
+  },
+}
+
+const LIBRARY_TYPE_ICONS: Record<string, string[]> = {
+  Master: [],
+  'Political Action': ['Action', 'Political Action'],
+  Power: ['Action', 'Power'],
+  Ally: ['Action', 'Ally'],
+  Equipment: ['Action', 'Equipment'],
+  Retainer: ['Action', 'Retainer'],
+  'Action Modifier': ['Action Modifier'],
+}
+
+export function libraryTypeGroupsForCard(
+  card: Pick<KrcgCard, 'kind' | 'types' | 'i18n'>,
+  lang?: string | null,
+): LibraryTypeGroup[] {
+  if (card.kind !== 'Library') return []
+  const effectiveLang = resolvedCardTextLang(card, lang)
+  const baseLang = effectiveLang.split('-')[0] ?? effectiveLang
+  const labels =
+    LIBRARY_TYPE_LABELS[effectiveLang] ??
+    LIBRARY_TYPE_LABELS[baseLang] ??
+    LIBRARY_TYPE_LABELS['en']!
+  const fallbackLabels = LIBRARY_TYPE_LABELS['en']!
+
+  const groups: LibraryTypeGroup[] = []
+  for (const t of card.types) {
+    const icons = LIBRARY_TYPE_ICONS[t] ?? [t]
+    const label = labels[t] ?? fallbackLabels[t]
+    if (label) {
+      groups.push(
+        label.sub !== undefined
+          ? { icons, lines: label.lines, sub: label.sub }
+          : { icons, lines: label.lines },
+      )
+    } else {
+      groups.push({ icons, lines: [t.toUpperCase()] })
+    }
+  }
+  return groups
+}
+
 export type InlineToken =
   | { kind: 'text'; text: string }
   | { kind: 'bold'; text: string }
@@ -41,10 +172,10 @@ const REQUIREMENT_PREFIX =
   /^(Requires |Only usable |Master:|Unique[.,:]|Trifle|Out-of-turn|Do not replace|Play when |Play during |Usable |You may play |Not usable |Gehenna\.|Inquisition\.|Anarch\.|Black Hand\.|Sabbat\.|Camarilla\.|Laibon\.|Independent\.|Red List\.|\+\d+ stealth action\.)/
 
 const CRYPT_LEAD_COLON =
-  /^((?:Camarilla|Sabbat|Anarch|Independent|Laibon)[^:]{0,65}:)(?=\s|$)/
+  /^((?:Camarilla|Sabbat|Sabá|Anarch|Anarquista|Anarchico|Independent|Indépendant|Independiente|Independente|Indipendente|Indipendenti|Laibon)[^:]{0,65}:)(?=\s|$)/
 
 const CRYPT_LEAD_PERIOD =
-  /^((?:Camarilla|Sabbat|Anarch|Independent|Laibon)[^.]{0,55}\.)(?=\s|$)/
+  /^((?:Camarilla|Sabbat|Sabá|Anarch|Anarquista|Anarchico|Independent|Indépendant|Independiente|Independente|Indipendente|Indipendenti|Laibon)[^.]{0,55}\.)(?=\s|$)/
 
 // Standalone stat bonuses only; skips mid-sentence "+1 stealth action".
 const CRYPT_BONUS_RE =

@@ -10,7 +10,11 @@
     isImbuedCard,
     type CardAssetConfig,
   } from './assets'
-  import { computeTextMetrics, parseCardText } from './cardText'
+  import {
+    computeTextMetrics,
+    libraryTypeGroupsForCard,
+    parseCardText,
+  } from './cardText'
   import {
     findCardByName,
     getCachedCatalog,
@@ -107,12 +111,6 @@
     }))
   })
 
-  interface LibraryTypeGroup {
-    icons: string[]
-    lines: string[]
-    sub?: string
-  }
-
   let isMasterOnly = $derived(
     Boolean(
       resolved &&
@@ -122,34 +120,9 @@
     ),
   )
 
-  let libraryTypeGroups = $derived.by((): LibraryTypeGroup[] => {
-    if (!resolved || isCrypt) return []
-    const groups: LibraryTypeGroup[] = []
-    for (const t of resolved.types) {
-      if (t === 'Master') {
-        groups.push({ icons: [], lines: ['MASTER'] })
-      } else if (t === 'Political Action') {
-        groups.push({
-          icons: ['Action', 'Political Action'],
-          lines: ['POLITICAL', 'ACTION'],
-          sub: '1 Vote',
-        })
-      } else if (t === 'Power') {
-        groups.push({ icons: ['Action', 'Power'], lines: ['POWER', 'ACTION'] })
-      } else if (t === 'Ally') {
-        groups.push({ icons: ['Action', 'Ally'], lines: ['RECRUIT', 'ACTION'] })
-      } else if (t === 'Equipment') {
-        groups.push({ icons: ['Action', 'Equipment'], lines: ['EQUIP', 'ACTION'] })
-      } else if (t === 'Retainer') {
-        groups.push({ icons: ['Action', 'Retainer'], lines: ['EMPLOY', 'ACTION'] })
-      } else if (t === 'Action Modifier') {
-        groups.push({ icons: ['Action Modifier'], lines: ['MODIFIER'] })
-      } else {
-        groups.push({ icons: [t], lines: [t.toUpperCase()] })
-      }
-    }
-    return groups
-  })
+  let libraryTypeGroups = $derived(
+    resolved && !isCrypt ? libraryTypeGroupsForCard(resolved, lang) : [],
+  )
 
   let paragraphs = $derived(
     resolved ? parseCardText(localized.text, resolved.kind) : [],
@@ -479,6 +452,7 @@
                   <div
                     class="lib-type-text"
                     class:type-label-long={grp.lines.some((l) => l.length >= 9)}
+                    class:type-label-xlong={grp.lines.some((l) => l.length >= 11)}
                   >
                     {#each grp.lines as line}
                       <span>{line}</span>
@@ -994,6 +968,11 @@
   .lib-type-text.type-label-long {
     font-size: 1.8cqw;
     letter-spacing: -0.02em;
+  }
+
+  .lib-type-text.type-label-xlong {
+    font-size: 1.5cqw;
+    letter-spacing: -0.03em;
   }
 
   .vote-sub {

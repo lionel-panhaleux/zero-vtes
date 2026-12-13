@@ -1,6 +1,5 @@
 <script lang="ts">
   import type { InPlayView, TableView } from '@krcg/zvtes-client'
-  import { cardDisplayName } from '@krcg/vtes-card/core'
   import {
     formatPassOption,
     refreshLoupeSubject,
@@ -9,7 +8,9 @@
   import { computeLoupeZoomWidth, computeRailWidth } from '../../lib/game/layout'
   import { seatLetter } from '../../lib/game/seating'
   import type { GameController } from '../../lib/game/session.svelte'
+  import { formatPhase, localizedCardName, t } from '../../lib/i18n'
   import Card from '../cards/Card.svelte'
+  import LocaleSelector from '../common/LocaleSelector.svelte'
   import { SvgIcon } from '@krcg/vtes-card/svelte'
   import { CARD_ASSETS } from '../../lib/config'
   import FeedbackModal from './FeedbackModal.svelte'
@@ -85,7 +86,7 @@
   let passLabel = $derived(
     inter.passOption
       ? formatPassOption(inter.passOption, view, controller.decision).label
-      : 'Pass',
+      : t('pass.default'),
   )
 
   $effect(() => {
@@ -102,9 +103,9 @@
   })
 
   let phaseLabel = $derived.by(() => {
-    const base = view.phase.toUpperCase()
+    const base = formatPhase(view.phase).toUpperCase()
     if (view.phase === 'influence' && view.transfers != null) {
-      return `${base} (${view.transfers}T)`
+      return t('footer.phaseWithTransfers', { phase: base, n: view.transfers })
     }
     return base
   })
@@ -116,7 +117,7 @@
     style:width={`${railWidth}px`}
     style:height={`${loupeHeight}px`}
     role="region"
-    aria-label="Card loupe"
+    aria-label={t('loupe.aria')}
     onmouseenter={() => controller.pausePacing('loupe')}
     onmouseleave={() => controller.resumePacing('loupe')}
   >
@@ -124,8 +125,8 @@
       <button
         type="button"
         class="loupe-trigger"
-        title="Click or press Z to zoom card"
-        aria-label="Zoom inspected card"
+        title={t('loupe.zoomTitle')}
+        aria-label={t('loupe.zoomAria')}
         onclick={() => controller.openLoupeZoom(displayedLoupe)}
       >
         <Card
@@ -153,7 +154,7 @@
       </button>
     {:else}
       <div class="loupe-empty">
-        <span>Hover any card to inspect</span>
+        <span>{t('loupe.empty')}</span>
       </div>
     {/if}
   </div>
@@ -161,13 +162,13 @@
   {#if subject?.minion && subject.minion.cards.length > 0}
     <div
       class="loupe-att-strip"
-      aria-label="Attached cards"
+      aria-label={t('loupe.attachedAria')}
       role="region"
       onmouseleave={() => {
         previewAtt = null
       }}
     >
-      <span class="loupe-att-tag">ON CARD</span>
+      <span class="loupe-att-tag">{t('loupe.onCard')}</span>
       <div class="loupe-att-list">
         {#each subject.minion.cards as att, idx (att.card.copy ?? `${att.card.id}-${idx}`)}
           {@const isPreview =
@@ -192,14 +193,14 @@
               if (previewAtt === att) previewAtt = null
             }}
           >
-            {cardDisplayName(att.card.id)}{(att.counters ?? 0) > 0 ? ` (${att.counters})` : ''}
+            {localizedCardName(att.card.id)}{(att.counters ?? 0) > 0 ? ` (${att.counters})` : ''}
           </button>
         {/each}
       </div>
     </div>
   {/if}
 
-  <div class="engine-log" bind:this={logEl} aria-label="Game log">
+  <div class="engine-log" bind:this={logEl} aria-label={t('log.aria')}>
     {#each controller.log as entry (entry.id)}
       <div class="log-line" class:log-turn={entry.kind === 'turn'} class:log-phase={entry.kind === 'phase'} class:log-combat={entry.kind === 'combat'}>
         {#each entry.tokens as tok}
@@ -216,7 +217,7 @@
                 controller.hovered = null
               }}
             >
-              {tok.name}
+              {localizedCardName(tok.cardId, tok.name)}
             </button>
           {:else if tok.kind === 'disc'}
             <span class="log-disc">
@@ -242,7 +243,9 @@
     {/if}
 
     <div class="footer-status">
-      <span class="turn-badge">T{view.turn} · {seatLetter(view.active)}</span>
+      <span class="turn-badge">
+        {t('footer.turnBadge', { turn: view.turn, seat: seatLetter(view.active) })}
+      </span>
       <span class="phase-badge">{phaseLabel}</span>
     </div>
 
@@ -251,10 +254,10 @@
         type="button"
         class="undo-btn"
         disabled={!canUndo}
-        title="Undo last decision (Backspace)"
+        title={t('footer.undoTitle')}
         onclick={() => controller.undo()}
       >
-        Undo
+        {t('footer.undo')}
       </button>
       <button
         type="button"
@@ -262,21 +265,23 @@
         class:primary={!hasUncastVotes || controller.pacing}
         class:is-ready={canPass || controller.pacing}
         disabled={!canPass && !controller.pacing}
-        title={controller.pacing ? 'Fast-forward opponent play (Space)' : `${passLabel} (Space)`}
+        title={controller.pacing
+          ? t('footer.skipTitle')
+          : t('footer.passTitle', { label: passLabel })}
         onclick={() => controller.pass()}
       >
-        <span class="pass-btn-label">{controller.pacing ? 'Skip ▶▶' : passLabel}</span>
-        <kbd>Space</kbd>
+        <span class="pass-btn-label">{controller.pacing ? t('footer.skip') : passLabel}</span>
+        <kbd>{t('key.space')}</kbd>
       </button>
     </div>
 
     <div class="footer-controls">
       <label class="smart-pass-row">
-        <span class="sp-label">Smart pass</span>
+        <span class="sp-label">{t('footer.smartPass')}</span>
         <button
           type="button"
           role="switch"
-          aria-label="Toggle smart pass"
+          aria-label={t('footer.smartPassAria')}
           aria-checked={controller.smartPass}
           class="sp-switch"
           class:is-on={controller.smartPass}
@@ -286,23 +291,24 @@
         </button>
       </label>
       <div class="footer-meta-btns">
+        <LocaleSelector compact={true} />
         <button
           type="button"
           class="ghost meta-btn"
-          title="Send UI, card, or rules feedback (Shift+F)"
+          title={t('footer.feedbackTitle')}
           onclick={() => {
             controller.feedbackOpen = true
           }}
         >
-          Feedback
+          {t('footer.feedback')}
         </button>
         <button
           type="button"
           class="ghost meta-btn"
-          title="Leave table"
+          title={t('footer.exitTitle')}
           onclick={onLeave}
         >
-          Exit
+          {t('footer.exit')}
         </button>
       </div>
     </div>
@@ -317,7 +323,7 @@
     class="loupe-zoom-scrim"
     role="dialog"
     aria-modal="true"
-    aria-label="Zoomed card inspection"
+    aria-label={t('loupe.zoomDialogAria')}
     tabindex="-1"
     onclick={() => controller.closeLoupeZoom()}
   >
@@ -342,7 +348,7 @@
         disciplines={zoomed.minion?.disciplines ?? null}
         markers={zoomed.minion?.markers ?? []}
       />
-      <div class="loupe-zoom-hint">Click anywhere or press Esc / Z to close</div>
+      <div class="loupe-zoom-hint">{t('loupe.zoomHint')}</div>
     </div>
   </div>
 {/if}
@@ -587,7 +593,8 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 6px;
+    flex-wrap: wrap;
+    gap: 4px 6px;
     padding-top: 6px;
     border-top: 1px solid var(--border-subtle);
   }
@@ -615,6 +622,7 @@
 
   .footer-meta-btns {
     display: flex;
+    align-items: center;
     gap: 4px;
     flex-shrink: 0;
   }

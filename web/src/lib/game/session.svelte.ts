@@ -4,6 +4,7 @@ import {
   type ConnectionState,
   type Decision,
   type DecisionMessage,
+  type Event,
   type EventsMessage,
   type GameSpec,
   type JoinedMessage,
@@ -15,6 +16,7 @@ import {
   type ZvtesSession,
 } from '@krcg/zvtes-client'
 import { CLIENT_TAG, ENGINE_SERVER_URL } from '../config'
+import { getLocale, t } from '../i18n'
 import {
   clickBoardCopy,
   clickHandCard,
@@ -92,7 +94,20 @@ export class GameController {
   view = $state<TableView | null>(null)
   decision = $state<Decision | null>(null)
   over = $state<OverMessage | null>(null)
-  log = $state<LogEntry[]>([])
+  private logFrames = $state<Array<{ events: Event[]; pressContinue: boolean }>>([])
+  private fixtureLog = $state<LogEntry[] | null>(null)
+  readonly log: LogEntry[] = $derived.by(() => {
+    void getLocale()
+    if (this.fixtureLog !== null) return this.fixtureLog
+    let entries: LogEntry[] = []
+    for (const frame of this.logFrames) {
+      entries = appendEventsToLog(entries, frame.events, {
+        copies: this.copyDirectory,
+        pressContinue: frame.pressContinue,
+      })
+    }
+    return entries
+  })
   actionCards = $state<ActionPlayedCard[]>([])
   combatPressState = $state<CombatPressState>('none')
   errorBanner = $state<string | null>(null)
@@ -170,7 +185,8 @@ export class GameController {
     this.disconnect()
     this.fixtureMode = false
     this.errorBanner = null
-    this.log = []
+    this.logFrames = []
+    this.fixtureLog = null
     this.over = null
     this.decision = null
     this.stage = {}
@@ -202,7 +218,7 @@ export class GameController {
     })
     const seatClaim = created.seats[0]
     if (!seatClaim) {
-      throw new Error('Server returned no interactive seat claim')
+      throw new Error(t('error.noSeatClaim'))
     }
     const claimed = await this.client.claimSeat(created.game, seatClaim.claim)
     this.lastCredentials = { game: created.game, token: claimed.token }
@@ -226,7 +242,7 @@ export class GameController {
     try {
       await session.connect()
     } catch (err) {
-      this.errorBanner = err instanceof Error ? err.message : 'Failed to resume table'
+      this.errorBanner = err instanceof Error ? err.message : t('error.resumeFailed')
     }
   }
 
@@ -379,10 +395,13 @@ export class GameController {
           this.view = frame.msg.view
           indexTableViewCopies(this.copyDirectory, frame.msg.view)
         }
-        this.log = appendEventsToLog(this.log, frame.msg.events, {
-          copies: this.copyDirectory,
-          pressContinue: this.combatPressState === 'continue',
-        })
+        this.logFrames = [
+          ...this.logFrames.slice(-260),
+          {
+            events: frame.msg.events,
+            pressContinue: this.combatPressState === 'continue',
+          },
+        ]
         this.combatPressState = updateCombatPressState(
           this.combatPressState,
           frame.msg.events,
@@ -536,10 +555,13 @@ export class GameController {
           this.view = frame.msg.view
           indexTableViewCopies(this.copyDirectory, frame.msg.view)
         }
-        this.log = appendEventsToLog(this.log, frame.msg.events, {
-          copies: this.copyDirectory,
-          pressContinue: this.combatPressState === 'continue',
-        })
+        this.logFrames = [
+          ...this.logFrames.slice(-260),
+          {
+            events: frame.msg.events,
+            pressContinue: this.combatPressState === 'continue',
+          },
+        ]
         this.combatPressState = updateCombatPressState(
           this.combatPressState,
           frame.msg.events,
@@ -619,7 +641,7 @@ export class GameController {
           this.view = session.view
         }
         if (msg.error !== 'rate_limited') {
-          this.errorBanner = `Server rejected command: ${msg.error}`
+          this.errorBanner = t('error.commandRejected', { error: msg.error })
         }
       }),
       session.on('error', (err) => {
@@ -656,7 +678,8 @@ export class GameController {
     indexTableViewCopies(this.copyDirectory, data.view)
     this.decision = data.decision ?? null
     this.over = data.over ?? null
-    this.log = data.log ?? []
+    this.logFrames = []
+    this.fixtureLog = data.log ?? []
     this.stage = {}
     this.anchorRect = null
     this.influenceSlot = null
@@ -806,12 +829,12 @@ export class GameController {
     const trimmed = text.trim()
     if (!trimmed) return
     if (this.fixtureMode || !this.session) {
-      this.feedbackNotice = 'Feedback recorded (fixture mode).'
+      this.feedbackNotice = t('feedback.recordedFixture')
       this.feedbackOpen = false
       return
     }
     const dec = await this.session.feedback(trimmed)
-    this.feedbackNotice = `Feedback noted at decision #${dec}.`
+    this.feedbackNotice = t('feedback.noted', { decision: dec })
     this.feedbackOpen = false
     setTimeout(() => {
       this.feedbackNotice = null

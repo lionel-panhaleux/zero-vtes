@@ -5,9 +5,19 @@ import type {
   OptionView,
   TableView,
 } from '@krcg/zvtes-client'
-import { cardDisplayName } from '@krcg/vtes-card/core'
+import { localizedCardName, localizedMinionName, rawTemplate, t } from '../i18n'
 import {
-  DISCIPLINE_NAMES,
+  DISCIPLINE_KEYS,
+  formatActionOutcome,
+  formatCardType,
+  formatPhase,
+  formatRange,
+  formatReferendumOutcome,
+  formatStrikeKind,
+  formatZoneLower,
+} from '../i18n/enums'
+import {
+  formatActionKind,
   formatDisciplineName,
   formatValueId,
   formatVoteAmounts,
@@ -18,6 +28,9 @@ import { seatLetter } from './seating'
 export interface CopyInfo {
   cardId: number | null
   name: string
+  baseName?: string
+  numbered?: number | null
+  uncontrolled?: boolean
   seat: number | null
 }
 
@@ -31,11 +44,11 @@ export function indexTableViewCopies(
   for (const s of view.seats) {
     for (const m of [...s.ready, ...s.torpor, ...(s.incapacitated ?? [])]) {
       if (m.card.copy != null) {
-        const suffix =
-          m.card.numbered && m.card.numbered > 1 ? ` (${m.card.numbered})` : ''
         dir.set(m.card.copy, {
           cardId: m.card.id ?? null,
-          name: `${m.name}${suffix}`,
+          name: localizedMinionName(m.card.id, m.name, m.card.numbered),
+          baseName: m.name,
+          numbered: m.card.numbered ?? null,
           seat: s.seat,
         })
       }
@@ -43,7 +56,7 @@ export function indexTableViewCopies(
         if (att.card.copy != null) {
           dir.set(att.card.copy, {
             cardId: att.card.id ?? null,
-            name: cardDisplayName(att.card.id),
+            name: localizedCardName(att.card.id),
             seat: s.seat,
           })
         }
@@ -53,7 +66,7 @@ export function indexTableViewCopies(
       if (ip.card.copy != null) {
         dir.set(ip.card.copy, {
           cardId: ip.card.id ?? null,
-          name: cardDisplayName(ip.card.id),
+          name: localizedCardName(ip.card.id),
           seat: s.seat,
         })
       }
@@ -62,7 +75,8 @@ export function indexTableViewCopies(
       if (u.card.copy != null) {
         dir.set(u.card.copy, {
           cardId: u.card.id ?? null,
-          name: cardDisplayName(u.card.id, 'Uncontrolled'),
+          name: u.card.id != null ? localizedCardName(u.card.id) : '',
+          uncontrolled: true,
           seat: s.seat,
         })
       }
@@ -111,9 +125,9 @@ function seatTok(seat: number): LogToken {
 
 function cardTok(cardId: number | null | undefined, fallback?: string): LogToken {
   if (cardId != null) {
-    return { kind: 'card', cardId, name: cardDisplayName(cardId, fallback) }
+    return { kind: 'card', cardId, name: localizedCardName(cardId, fallback) }
   }
-  return { kind: 'text', text: fallback ?? 'card' }
+  return { kind: 'text', text: fallback ?? t('card.genericLower') }
 }
 
 function transferTokens(
@@ -122,15 +136,18 @@ function transferTokens(
   count: number,
   poolAfter?: number,
 ): LogToken[] {
-  const verb = dir === 'in' ? 'transfers' : 'transfers back'
-  const deltaText = dir === 'in' ? `+${count} blood` : `-${count} blood`
+  const verb = dir === 'in' ? t('log.transfersIn') : t('log.transfersOut')
+  const deltaText =
+    dir === 'in'
+      ? t('log.bloodDeltaPos', { n: count })
+      : t('log.bloodDeltaNeg', { n: count })
   const tokens: LogToken[] = [
     seatTok(seat),
-    { kind: 'text', text: ` ${verb} ` },
+    { kind: 'text', text: verb },
     { kind: 'delta', text: deltaText, tone: dir === 'in' ? 'silver' : 'crimson' },
   ]
   if (poolAfter != null) {
-    tokens.push({ kind: 'text', text: ` (pool ${poolAfter})` })
+    tokens.push({ kind: 'text', text: t('log.poolAfter', { pool: poolAfter }) })
   }
   return tokens
 }
@@ -165,6 +182,7 @@ export interface PaceFeatured {
   caption: string
   disciplines?: DisciplineLevel[]
   canceled?: boolean
+  alert?: boolean
 }
 
 export interface PaceBeat {
@@ -238,6 +256,16 @@ export function paceForEvents(
 
   let featured: PaceFeatured | undefined
 
+  const resolveCopyName = (info: CopyInfo | undefined, fallback: string): string => {
+    if (!info) return fallback
+    if (info.cardId != null) {
+      return info.baseName != null
+        ? localizedMinionName(info.cardId, info.baseName, info.numbered)
+        : localizedCardName(info.cardId, info.name)
+    }
+    return info.uncontrolled ? t('card.uncontrolled') : info.name
+  }
+
   for (const ev of events) {
     if (ev.kind === 'decided' && ev.seat !== selfSeat && ev.choice.kind === 'play' && ev.choice.card?.id != null) {
       const targetsSelf =
@@ -246,28 +274,31 @@ export function paceForEvents(
           (seatOwnsCopy(ev.choice.target.copy, selfSeat, viewBefore, copies) ||
             seatOwnsCopy(ev.choice.target.copy, selfSeat, viewAfter, copies)))
       if (inInteraction || targetsSelf || onSelfTurn) {
-        const name = cardDisplayName(ev.choice.card.id)
-        const typeNote = ev.choice.mode?.card_type
-          ? ` (${ev.choice.mode.card_type.replace(/_/g, ' ')})`
-          : ''
+        const name = localizedCardName(ev.choice.card.id)
+        const cardType = ev.choice.mode?.card_type
+          ? formatCardType(ev.choice.mode.card_type).toLowerCase()
+          : null
         const discs =
           ev.choice.mode?.disciplines?.filter((d) => Boolean(d.discipline)) ?? []
         featured = {
           cardId: ev.choice.card.id,
           seat: ev.seat,
-          tag: 'PLAYED',
-          caption: `${seatLetter(ev.seat)} plays ${name}${typeNote}`,
+          tag: t('pace.tag.played'),
+          caption: cardType
+            ? t('pace.caption.playsType', { seat: seatLetter(ev.seat), card: name, type: cardType })
+            : t('pace.caption.plays', { seat: seatLetter(ev.seat), card: name }),
           ...(discs.length > 0 ? { disciplines: discs } : {}),
         }
       }
     } else if (ev.kind === 'canceled' && (ev.seat === selfSeat || inInteraction)) {
-      const name = cardDisplayName(ev.card.id)
+      const name = localizedCardName(ev.card.id)
       featured = {
         cardId: ev.card.id ?? null,
         seat: ev.seat,
-        tag: 'CANCELED',
-        caption: `${name} canceled`,
+        tag: t('pace.tag.canceled'),
+        caption: t('pace.caption.canceled', { card: name }),
         canceled: true,
+        alert: true,
       }
     } else if (
       ev.kind === 'block_fails' &&
@@ -279,22 +310,24 @@ export function paceForEvents(
       featured = {
         cardId: info?.cardId ?? null,
         seat: info?.seat ?? null,
-        tag: 'BLOCK FAILS',
-        caption: `${info?.name ?? 'Minion'} block fails`,
+        tag: t('pace.tag.blockFails'),
+        caption: t('pace.caption.blockFails', { name: resolveCopyName(info, t('card.minion')) }),
+        alert: true,
       }
     } else if (ev.kind === 'strikes' && inInteraction) {
+      const aggText = ` ${t('strike.aggLower')}`
       const summary = ev.sides
         .map((s) => {
-          const kind = s.strike?.kind.replace(/_/g, ' ') ?? 'none'
-          const agg = s.strike?.aggravated ? ' agg' : ''
+          const kind = s.strike ? formatStrikeKind(s.strike.kind) : t('log.strikeNone')
+          const agg = s.strike?.aggravated ? aggText : ''
           return `${kind}${s.damage > 0 ? ` (${s.damage}${agg})` : agg}`
         })
-        .join(' vs ')
+        .join(t('log.strikeVs'))
       featured = {
         cardId: null,
         seat: null,
-        tag: `COMBAT R${ev.round}`,
-        caption: `${ev.range}: ${summary}`,
+        tag: t('pace.tag.combatRound', { round: ev.round }),
+        caption: `${formatRange(ev.range).toLowerCase()}: ${summary}`,
       }
     } else if (
       ev.kind === 'torpor' &&
@@ -307,8 +340,9 @@ export function paceForEvents(
       featured = {
         cardId: info?.cardId ?? null,
         seat: info?.seat ?? null,
-        tag: 'TORPOR',
-        caption: `${info?.name ?? 'Minion'} goes to torpor`,
+        tag: t('pace.tag.torpor'),
+        caption: t('pace.caption.torpor', { name: resolveCopyName(info, t('card.minion')) }),
+        alert: true,
       }
     } else if (
       ev.kind === 'leaves_play' &&
@@ -318,14 +352,16 @@ export function paceForEvents(
       (inInteraction ||
         seatOwnsCopy(ev.card.copy, selfSeat, viewBefore, copies))
     ) {
-      const name =
-        (ev.card.copy != null ? copies?.get(ev.card.copy)?.name : null) ??
-        cardDisplayName(ev.card.id)
+      const info = ev.card.copy != null ? copies?.get(ev.card.copy) : undefined
+      const name = info
+        ? resolveCopyName(info, localizedCardName(ev.card.id))
+        : localizedCardName(ev.card.id)
       featured = {
         cardId: ev.card.id ?? null,
         seat: ev.seat ?? null,
-        tag: 'BURNED',
-        caption: `${name} burned`,
+        tag: t('pace.tag.burned'),
+        caption: t('pace.caption.burned', { name }),
+        alert: true,
       }
     }
   }
@@ -387,12 +423,53 @@ function copyTok(
     const info = copies?.get(copy)
     if (info) {
       if (info.cardId != null) {
-        return { kind: 'card', cardId: info.cardId, name: info.name }
+        const name =
+          info.baseName != null
+            ? localizedMinionName(info.cardId, info.baseName, info.numbered)
+            : localizedCardName(info.cardId, info.name)
+        return { kind: 'card', cardId: info.cardId, name }
       }
-      return { kind: 'text', text: info.name }
+      return { kind: 'text', text: info.uncontrolled ? t('card.uncontrolled') : info.name }
     }
   }
-  return { kind: 'text', text: fallback ?? (copy != null ? `#${copy}` : 'card') }
+  return { kind: 'text', text: fallback ?? (copy != null ? `#${copy}` : t('card.genericLower')) }
+}
+
+function pushTextToken(tokens: LogToken[], text: string): void {
+  if (!text) return
+  const prev = tokens[tokens.length - 1]
+  if (prev?.kind === 'text') {
+    prev.text += text
+  } else {
+    tokens.push({ kind: 'text', text })
+  }
+}
+
+function pushTemplateTokens(
+  tokens: LogToken[],
+  template: string,
+  slots: Record<string, LogToken | string>,
+): void {
+  const re = /\{([a-zA-Z0-9_]+)\}/g
+  let last = 0
+  for (const m of template.matchAll(re)) {
+    const idx = m.index ?? 0
+    if (idx > last) {
+      pushTextToken(tokens, template.slice(last, idx))
+    }
+    const slot = slots[m[1]!]
+    if (slot === undefined) {
+      pushTextToken(tokens, m[0])
+    } else if (typeof slot === 'string') {
+      pushTextToken(tokens, slot)
+    } else {
+      tokens.push(slot)
+    }
+    last = idx + m[0].length
+  }
+  if (last < template.length) {
+    pushTextToken(tokens, template.slice(last))
+  }
 }
 
 const SILENT_DECIDED_KINDS = new Set<string>([
@@ -438,10 +515,10 @@ function appendDecided(
         seatTok(seat),
         { kind: 'text', text: ' ' },
         pressState.continue
-          ? { kind: 'delta', text: 'presses to continue', tone: 'silver' }
+          ? { kind: 'delta', text: t('log.pressContinue'), tone: 'silver' }
           : {
               kind: 'delta',
-              text: 'presses to end (cancels press)',
+              text: t('log.pressEnd'),
               tone: 'crimson',
             },
       ],
@@ -479,7 +556,7 @@ function appendDecided(
 
   if (choice.kind === 'play') {
     if (choice.card?.id == null) return
-    tokens.push({ kind: 'text', text: 'plays ' }, cardTok(choice.card.id))
+    tokens.push({ kind: 'text', text: t('log.plays') }, cardTok(choice.card.id))
     if (choice.mode?.disciplines && choice.mode.disciplines.length > 0) {
       tokens.push({ kind: 'text', text: ' ' })
       for (const d of choice.mode.disciplines) {
@@ -489,7 +566,7 @@ function appendDecided(
     if (choice.mode?.card_type) {
       tokens.push({
         kind: 'text',
-        text: ` (${choice.mode.card_type.replace(/_/g, ' ')})`,
+        text: ` (${formatCardType(choice.mode.card_type).toLowerCase()})`,
       })
     }
     if (choice.target?.kind === 'seat') {
@@ -510,16 +587,16 @@ function appendDecided(
   }
 
   if (choice.kind === 'declare_block') {
-    tokens.push({ kind: 'text', text: 'attempts to block' })
+    tokens.push({ kind: 'text', text: t('log.attemptsToBlock') })
     if (choice.minion != null && copies?.has(choice.minion)) {
-      tokens.push({ kind: 'text', text: ' with ' }, copyTok(choice.minion, copies))
+      tokens.push({ kind: 'text', text: t('log.with') }, copyTok(choice.minion, copies))
     }
     out.push({ id: nextLogId++, kind: 'action', tokens })
     return
   }
 
   if (choice.kind === 'influence_out') {
-    tokens.push({ kind: 'text', text: 'influences out a vampire' })
+    tokens.push({ kind: 'text', text: t('log.influencesOutVampire') })
     out.push({
       id: nextLogId++,
       kind: 'action',
@@ -536,7 +613,7 @@ function appendDecided(
     choice.kind === 'cast_granted_votes' ||
     choice.kind === 'burn_for_vote'
   ) {
-    const side = choice.favor ? 'FOR' : 'AGAINST'
+    const side = choice.favor ? t('vote.forCaps') : t('vote.againstCaps')
     const amount = formatVoteAmounts(choice)
     if (choice.kind === 'cast_votes') {
       if (choice.minion != null && copies?.has(choice.minion)) {
@@ -544,17 +621,23 @@ function appendDecided(
       }
       tokens.push({
         kind: 'text',
-        text: amount ? `casts ${amount} ${side}` : `votes ${side}`,
+        text: amount
+          ? t('log.castsAmountSide', { amount, side })
+          : t('log.votesSide', { side }),
       })
     } else if (choice.kind === 'cast_edge') {
       tokens.push({
         kind: 'text',
-        text: amount ? `burns Edge (${amount}) ${side}` : `burns Edge ${side}`,
+        text: amount
+          ? t('log.burnsEdgeAmountSide', { amount, side })
+          : t('log.burnsEdgeSide', { side }),
       })
     } else if (choice.kind === 'cast_granted_votes') {
       tokens.push({
         kind: 'text',
-        text: amount ? `casts granted ${amount} ${side}` : `casts granted votes ${side}`,
+        text: amount
+          ? t('log.castsGrantedAmountSide', { amount, side })
+          : t('log.castsGrantedSide', { side }),
       })
     } else if (choice.kind === 'cast_card_vote') {
       const burnsPool = choice.effects?.some(
@@ -563,22 +646,25 @@ function appendDecided(
       tokens.push({
         kind: 'text',
         text: burnsPool
-          ? `burns 1 pool for ${amount ?? 'votes'} ${side}`
+          ? t('log.burnsPoolForVotesSide', { amount: amount ?? t('log.votesWord'), side })
           : amount
-            ? `casts card vote (${amount}) ${side}`
-            : `casts card vote ${side}`,
+            ? t('log.castsCardVoteAmountSide', { amount, side })
+            : t('log.castsCardVoteSide', { side }),
       })
     } else {
       if (choice.card?.id != null) {
         tokens.push(
-          { kind: 'text', text: 'burns ' },
+          { kind: 'text', text: t('log.burns') },
           cardTok(choice.card.id),
-          { kind: 'text', text: ` for ${amount ?? '1 vote'} ${side}` },
+          {
+            kind: 'text',
+            text: t('log.forVoteSide', { amount: amount ?? t('log.oneVoteWord'), side }),
+          },
         )
       } else {
         tokens.push({
           kind: 'text',
-          text: `burns a card for ${amount ?? '1 vote'} ${side}`,
+          text: t('log.burnsACardForVoteSide', { amount: amount ?? t('log.oneVoteWord'), side }),
         })
       }
     }
@@ -589,11 +675,11 @@ function appendDecided(
   if (
     (choice.kind === 'slot' || choice.kind === 'choose_discipline') &&
     choice.value &&
-    DISCIPLINE_NAMES[choice.value.toLowerCase()]
+    DISCIPLINE_KEYS[choice.value.toLowerCase()]
   ) {
     const code = choice.value.toLowerCase()
     tokens.push(
-      { kind: 'text', text: 'chooses ' },
+      { kind: 'text', text: t('log.chooses') },
       { kind: 'disc', code, superior: false },
       { kind: 'text', text: ` ${formatDisciplineName(code)}` },
     )
@@ -609,14 +695,14 @@ function appendDecided(
         (e) => e.detail === 'swap_with_stored' || e.detail === 'on_source',
       )
       if (storeEff?.detail === 'swap_with_stored') {
-        tokens.push({ kind: 'text', text: 'swaps ' }, cardTok(choice.card.id))
+        tokens.push({ kind: 'text', text: t('log.swaps') }, cardTok(choice.card.id))
         if (storeEff.card != null) {
-          tokens.push({ kind: 'text', text: ' with stored on ' }, cardTok(storeEff.card))
+          tokens.push({ kind: 'text', text: t('log.withStoredOn') }, cardTok(storeEff.card))
         }
       } else if (storeEff?.detail === 'on_source') {
-        tokens.push({ kind: 'text', text: 'stores ' }, cardTok(choice.card.id))
+        tokens.push({ kind: 'text', text: t('log.stores') }, cardTok(choice.card.id))
       } else {
-        tokens.push({ kind: 'text', text: 'discards ' }, cardTok(choice.card.id))
+        tokens.push({ kind: 'text', text: t('log.discards') }, cardTok(choice.card.id))
       }
       out.push({ id: nextLogId++, kind: 'action', tokens })
       return
@@ -627,7 +713,7 @@ function appendDecided(
         (choice.minion != null ? copyTok(choice.minion, copies) : null) ??
         cardRefTok(source, copies)
       if (!srcTok) return
-      tokens.push({ kind: 'text', text: 'uses ' }, srcTok)
+      tokens.push({ kind: 'text', text: t('log.uses') }, srcTok)
       if (choice.target?.kind === 'seat') {
         tokens.push({ kind: 'text', text: ' → ' }, seatTok(choice.target.seat))
       } else if (choice.target?.kind === 'card' && copies?.has(choice.target.copy)) {
@@ -648,7 +734,7 @@ function appendDecided(
       return
     }
     case 'pay_to_cancel': {
-      tokens.push({ kind: 'text', text: 'pays to cancel' })
+      tokens.push({ kind: 'text', text: t('log.paysToCancel') })
       if (source?.id != null) {
         tokens.push({ kind: 'text', text: ' ' }, cardTok(source.id))
       }
@@ -656,83 +742,91 @@ function appendDecided(
       return
     }
     case 'pay_block_toll':
-      tokens.push({ kind: 'text', text: 'pays block toll' })
+      tokens.push({ kind: 'text', text: t('log.paysBlockToll') })
       out.push({ id: nextLogId++, kind: 'action', tokens })
       return
     case 'resolve_rider': {
       const tok = cardRefTok(choice.card, copies) ?? cardRefTok(source, copies)
       if (!tok) return
-      tokens.push({ kind: 'text', text: 'resolves ' }, tok)
+      tokens.push({ kind: 'text', text: t('log.resolves') }, tok)
       out.push({ id: nextLogId++, kind: 'action', tokens })
       return
     }
     case 'resolve_printed': {
       if (choice.minion == null) return
-      tokens.push({ kind: 'text', text: 'resolves ' }, copyTok(choice.minion, copies))
+      tokens.push({ kind: 'text', text: t('log.resolves') }, copyTok(choice.minion, copies))
       out.push({ id: nextLogId++, kind: 'action', tokens })
       return
     }
     case 'burn_in_play': {
       const tok = cardRefTok(choice.card, copies)
       if (!tok) return
-      tokens.push({ kind: 'text', text: 'burns ' }, tok)
+      tokens.push({ kind: 'text', text: t('log.burns') }, tok)
       out.push({ id: nextLogId++, kind: 'action', tokens })
       return
     }
     case 'pay_contest':
     case 'yield_contest': {
-      const verb = choice.kind === 'pay_contest' ? 'keeps contesting ' : 'yields '
       const tok =
         cardRefTok(choice.card, copies) ??
         (choice.minion != null ? copyTok(choice.minion, copies) : null)
       if (!tok) return
-      tokens.push({ kind: 'text', text: verb }, tok)
       if (choice.value === 'title') {
-        tokens.push({ kind: 'text', text: "'s title" })
+        pushTemplateTokens(
+          tokens,
+          rawTemplate(
+            choice.kind === 'pay_contest' ? 'log.keepsContestingTitle' : 'log.yieldsTitle',
+          ),
+          { target: tok },
+        )
+      } else {
+        const verb =
+          choice.kind === 'pay_contest' ? t('log.keepsContesting') : t('log.yields')
+        tokens.push({ kind: 'text', text: verb }, tok)
       }
       out.push({ id: nextLogId++, kind: 'action', tokens })
       return
     }
     case 'name_card':
       if (choice.card?.id == null) return
-      tokens.push({ kind: 'text', text: 'names ' }, cardTok(choice.card.id))
+      tokens.push({ kind: 'text', text: t('log.names') }, cardTok(choice.card.id))
       out.push({ id: nextLogId++, kind: 'action', tokens })
       return
     case 'find_card':
     case 'take_from':
       if (choice.card?.id == null) return
-      tokens.push({ kind: 'text', text: 'takes ' }, cardTok(choice.card.id))
+      tokens.push({ kind: 'text', text: t('log.takes') }, cardTok(choice.card.id))
       out.push({ id: nextLogId++, kind: 'action', tokens })
       return
     case 'ash_vampire':
       if (choice.card?.id == null) return
-      tokens.push({ kind: 'text', text: 'picks ' }, cardTok(choice.card.id))
+      tokens.push({ kind: 'text', text: t('log.picks') }, cardTok(choice.card.id))
       out.push({ id: nextLogId++, kind: 'action', tokens })
       return
     case 'take_equipment': {
       const tok = cardRefTok(choice.card, copies)
       if (!tok) return
-      tokens.push({ kind: 'text', text: 'takes ' }, tok)
+      tokens.push({ kind: 'text', text: t('log.takes') }, tok)
       out.push({ id: nextLogId++, kind: 'action', tokens })
       return
     }
     case 'bottom':
       if (choice.card?.id == null) return
       tokens.push(
-        { kind: 'text', text: 'puts ' },
+        { kind: 'text', text: t('log.puts') },
         cardTok(choice.card.id),
-        { kind: 'text', text: ' on bottom of library' },
+        { kind: 'text', text: t('log.onBottomOfLibrary') },
       )
       out.push({ id: nextLogId++, kind: 'action', tokens })
       return
     case 'draw_stored':
       if (choice.card?.id == null) return
-      tokens.push({ kind: 'text', text: 'draws ' }, cardTok(choice.card.id))
+      tokens.push({ kind: 'text', text: t('log.draws') }, cardTok(choice.card.id))
       out.push({ id: nextLogId++, kind: 'action', tokens })
       return
     case 'employ_from_hand':
       if (choice.card?.id == null) return
-      tokens.push({ kind: 'text', text: 'employs ' }, cardTok(choice.card.id))
+      tokens.push({ kind: 'text', text: t('log.employs') }, cardTok(choice.card.id))
       out.push({
         id: nextLogId++,
         kind: 'action',
@@ -742,107 +836,112 @@ function appendDecided(
       return
     case 'version':
       if (choice.card?.id == null) return
-      tokens.push({ kind: 'text', text: 'chooses ' }, cardTok(choice.card.id))
+      tokens.push({ kind: 'text', text: t('log.chooses') }, cardTok(choice.card.id))
       out.push({ id: nextLogId++, kind: 'action', tokens })
       return
     case 'choose_seat':
       if (choice.target?.kind !== 'seat') return
-      tokens.push({ kind: 'text', text: 'chooses ' }, seatTok(choice.target.seat))
+      tokens.push({ kind: 'text', text: t('log.chooses') }, seatTok(choice.target.seat))
       out.push({ id: nextLogId++, kind: 'action', tokens })
       return
     case 'choose_minion':
       if (choice.minion == null) return
-      tokens.push({ kind: 'text', text: 'chooses ' }, copyTok(choice.minion, copies))
+      tokens.push({ kind: 'text', text: t('log.chooses') }, copyTok(choice.minion, copies))
       out.push({ id: nextLogId++, kind: 'action', tokens })
       return
     case 'choose_card': {
       const tok = cardRefTok(choice.card, copies)
       if (!tok) return
-      tokens.push({ kind: 'text', text: 'chooses ' }, tok)
+      tokens.push({ kind: 'text', text: t('log.chooses') }, tok)
       out.push({ id: nextLogId++, kind: 'action', tokens })
       return
     }
     case 'choose_clan':
     case 'choose_circle':
       if (!choice.value) return
-      tokens.push({ kind: 'text', text: `chooses ${formatValueId(choice.value)}` })
+      tokens.push({
+        kind: 'text',
+        text: t('log.choosesValue', { value: formatValueId(choice.value) }),
+      })
       out.push({ id: nextLogId++, kind: 'action', tokens })
       return
     case 'slot':
       if (choice.card?.id == null) return
-      tokens.push({ kind: 'text', text: 'chooses ' }, cardTok(choice.card.id))
+      tokens.push({ kind: 'text', text: t('log.chooses') }, cardTok(choice.card.id))
       out.push({ id: nextLogId++, kind: 'action', tokens })
       return
     case 'use_maneuver': {
       const range = choice.effects?.find((e) => e.range)?.range
       tokens.push({
         kind: 'text',
-        text: range ? `maneuvers to ${range}` : 'maneuvers',
+        text: range
+          ? t('log.maneuversTo', { range: formatRange(range).toLowerCase() })
+          : t('log.maneuvers'),
       })
       out.push({ id: nextLogId++, kind: 'combat', tokens })
       return
     }
     case 'use_prevent':
-      tokens.push({ kind: 'text', text: 'prevents damage' })
+      tokens.push({ kind: 'text', text: t('log.preventsDamage') })
       out.push({ id: nextLogId++, kind: 'combat', tokens })
       return
     case 'gain_strength': {
       const bonus = choice.effects?.find((e) => e.kind === 'strength' && e.n != null)?.n
       tokens.push({
         kind: 'text',
-        text: bonus != null ? `gains +${bonus} strength` : 'gains strength',
+        text: bonus != null ? t('log.gainsStrengthN', { n: bonus }) : t('log.gainsStrength'),
       })
       out.push({ id: nextLogId++, kind: 'combat', tokens })
       return
     }
     case 'continue_action':
-      tokens.push({ kind: 'text', text: 'continues action' })
+      tokens.push({ kind: 'text', text: t('log.continuesAction') })
       out.push({ id: nextLogId++, kind: 'action', tokens })
       return
     case 'unlock_for_blood':
     case 'unlock_infernal':
     case 'burn_corruption_to_unlock':
       if (choice.minion == null) return
-      tokens.push({ kind: 'text', text: 'unlocks ' }, copyTok(choice.minion, copies))
+      tokens.push({ kind: 'text', text: t('log.unlocks') }, copyTok(choice.minion, copies))
       out.push({ id: nextLogId++, kind: 'action', tokens })
       return
     case 'burn_blood_for_intercept':
-      tokens.push({ kind: 'text', text: 'burns blood for +1 intercept' })
+      tokens.push({ kind: 'text', text: t('log.burnsBloodForIntercept') })
       out.push({ id: nextLogId++, kind: 'action', tokens })
       return
     case 'burn_corruption_to_fail':
-      tokens.push({ kind: 'text', text: 'burns corruption to fail block' })
+      tokens.push({ kind: 'text', text: t('log.burnsCorruptionToFail') })
       out.push({ id: nextLogId++, kind: 'action', tokens })
       return
     case 'burn_blood_to_avoid':
-      tokens.push({ kind: 'text', text: 'burns blood to avoid damage' })
+      tokens.push({ kind: 'text', text: t('log.burnsBloodToAvoid') })
       out.push({ id: nextLogId++, kind: 'action', tokens })
       return
     case 'diablerise':
-      tokens.push({ kind: 'text', text: 'diablerizes' })
+      tokens.push({ kind: 'text', text: t('log.diablerizes') })
       if (choice.minion != null) {
         tokens.push({ kind: 'text', text: ' ' }, copyTok(choice.minion, copies))
       }
       out.push({ id: nextLogId++, kind: 'combat', tokens })
       return
     case 'cancel_combat':
-      tokens.push({ kind: 'text', text: 'cancels combat' })
+      tokens.push({ kind: 'text', text: t('log.cancelsCombat') })
       out.push({ id: nextLogId++, kind: 'combat', tokens })
       return
     case 'end_combat':
-      tokens.push({ kind: 'text', text: 'ends combat' })
+      tokens.push({ kind: 'text', text: t('log.endsCombat') })
       out.push({ id: nextLogId++, kind: 'combat', tokens })
       return
     case 'take_damage_after_resolution':
-      tokens.push({ kind: 'text', text: 'takes after-resolution damage' })
+      tokens.push({ kind: 'text', text: t('log.takesAfterResolutionDamage') })
       out.push({ id: nextLogId++, kind: 'combat', tokens })
       return
     case 'torpor_after_resolution':
-      tokens.push({ kind: 'text', text: 'goes to torpor' })
+      tokens.push({ kind: 'text', text: t('log.goesToTorpor') })
       out.push({ id: nextLogId++, kind: 'combat', tokens })
       return
     case 'merge':
-      tokens.push({ kind: 'text', text: 'merges' })
+      tokens.push({ kind: 'text', text: t('log.merges') })
       if (choice.target?.kind === 'card' && copies?.has(choice.target.copy)) {
         tokens.push({ kind: 'text', text: ' ' }, copyTok(choice.target.copy, copies))
       }
@@ -853,12 +952,15 @@ function appendDecided(
       if (choice.minion != null && copies?.has(choice.minion)) {
         tokens.push(
           copyTok(choice.minion, copies),
-          { kind: 'text', text: ` follows Path of ${formatValueId(choice.value)}` },
+          {
+            kind: 'text',
+            text: t('log.minionFollowsPath', { path: formatValueId(choice.value) }),
+          },
         )
       } else {
         tokens.push({
           kind: 'text',
-          text: `follows Path of ${formatValueId(choice.value)}`,
+          text: t('log.followsPath', { path: formatValueId(choice.value) }),
         })
       }
       out.push({ id: nextLogId++, kind: 'action', tokens })
@@ -867,35 +969,35 @@ function appendDecided(
       if (!choice.value) return
       tokens.push({
         kind: 'text',
-        text: `meets requirement as ${formatValueId(choice.value)}`,
+        text: t('log.meetsAs', { value: formatValueId(choice.value) }),
       })
       out.push({ id: nextLogId++, kind: 'action', tokens })
       return
     case 'skip_turn':
-      tokens.push({ kind: 'text', text: 'skips turn' })
+      tokens.push({ kind: 'text', text: t('log.skipsTurn') })
       out.push({ id: nextLogId++, kind: 'system', tokens })
       return
     case 'withdraw_from_game':
-      tokens.push({ kind: 'text', text: 'announces withdrawal' })
+      tokens.push({ kind: 'text', text: t('log.announcesWithdrawal') })
       out.push({ id: nextLogId++, kind: 'system', tokens })
       return
     case 'draw_library':
-      tokens.push({ kind: 'text', text: 'draws from library' })
+      tokens.push({ kind: 'text', text: t('log.drawsFromLibrary') })
       out.push({ id: nextLogId++, kind: 'action', tokens })
       return
     case 'draw_crypt':
-      tokens.push({ kind: 'text', text: 'draws a crypt card' })
+      tokens.push({ kind: 'text', text: t('log.drawsCryptCard') })
       out.push({ id: nextLogId++, kind: 'action', tokens })
       return
     case 'pay_rescue':
       if (choice.amount == null) return
-      tokens.push({ kind: 'text', text: `pays ${choice.amount} blood for rescue` })
+      tokens.push({ kind: 'text', text: t('log.paysRescue', { n: choice.amount }) })
       out.push({ id: nextLogId++, kind: 'action', tokens })
       return
     case 'allocate_to':
       if (choice.amount == null || choice.target?.kind !== 'seat') return
       tokens.push(
-        { kind: 'text', text: `allocates ${choice.amount} → ` },
+        { kind: 'text', text: t('log.allocates', { n: choice.amount }) },
         seatTok(choice.target.seat),
       )
       out.push({ id: nextLogId++, kind: 'referendum', tokens })
@@ -903,14 +1005,14 @@ function appendDecided(
     case 'allocate_to_card':
       if (choice.amount == null || choice.target?.kind !== 'card') return
       tokens.push(
-        { kind: 'text', text: `allocates ${choice.amount} → ` },
+        { kind: 'text', text: t('log.allocates', { n: choice.amount }) },
         copyTok(choice.target.copy, copies),
       )
       out.push({ id: nextLogId++, kind: 'referendum', tokens })
       return
     case 'set_x':
       if (choice.amount == null) return
-      tokens.push({ kind: 'text', text: `chooses ${choice.amount}` })
+      tokens.push({ kind: 'text', text: t('log.choosesValue', { value: choice.amount }) })
       if (source?.id != null) {
         tokens.push({ kind: 'text', text: ' · ' }, cardTok(source.id))
       }
@@ -950,7 +1052,7 @@ export function appendEventsToLog(
           id: nextLogId++,
           kind: 'turn',
           tokens: [
-            { kind: 'text', text: `Turn ${ev.turn} · ` },
+            { kind: 'text', text: t('log.turn', { turn: ev.turn }) },
             seatTok(ev.active),
           ],
         })
@@ -960,7 +1062,9 @@ export function appendEventsToLog(
         out.push({
           id: nextLogId++,
           kind: 'phase',
-          tokens: [{ kind: 'text', text: `${ev.phase.toUpperCase()} PHASE` }],
+          tokens: [
+            { kind: 'text', text: t('log.phase', { phase: formatPhase(ev.phase).toUpperCase() }) },
+          ],
         })
         break
       case 'decided':
@@ -1014,7 +1118,7 @@ export function appendEventsToLog(
         } else {
           tokens.push({
             kind: 'text',
-            text: ` → ${ev.action.kind.replace(/_/g, ' ')}`,
+            text: ` → ${formatActionKind(ev.action.kind).toLowerCase()}`,
           })
           if (ev.action.card?.id != null) {
             tokens.push(
@@ -1046,11 +1150,12 @@ export function appendEventsToLog(
       }
       case 'action_ends': {
         const last = out[out.length - 1]
+        const outcomeText = formatActionOutcome(ev.outcome)
         if (last?.meta?.kind === 'action_starts' && last.meta.seat === ev.seat) {
           const badge: LogToken =
             ev.outcome === 'succeeds'
               ? { kind: 'delta', text: ' ✓', tone: 'silver' }
-              : { kind: 'delta', text: ` · ${ev.outcome}`, tone: 'crimson' }
+              : { kind: 'delta', text: ` · ${outcomeText}`, tone: 'crimson' }
           out[out.length - 1] = {
             ...last,
             tokens: [...last.tokens, badge],
@@ -1060,7 +1165,7 @@ export function appendEventsToLog(
           out.push({
             id: nextLogId++,
             kind: 'action',
-            tokens: [seatTok(ev.seat), { kind: 'text', text: ` action ${ev.outcome}` }],
+            tokens: [seatTok(ev.seat), { kind: 'text', text: t('log.actionOutcome', { outcome: outcomeText }) }],
           })
         }
         break
@@ -1086,7 +1191,7 @@ export function appendEventsToLog(
           kind: 'action',
           tokens: [
             seatTok(ev.seat),
-            { kind: 'text', text: ' pool ' },
+            { kind: 'text', text: t('log.poolWord') },
             { kind: 'delta', text: `${sign} (${ev.pool})`, tone: ev.delta < 0 ? 'crimson' : 'silver' },
           ],
         })
@@ -1115,7 +1220,7 @@ export function appendEventsToLog(
               { kind: 'text', text: ' → ' },
               copyTok(toMinion, copies),
               { kind: 'text', text: ' ' },
-              { kind: 'delta', text: `${moved} blood`, tone: 'silver' },
+              { kind: 'delta', text: t('log.bloodCount', { n: moved }), tone: 'silver' },
               { kind: 'text', text: ' · ' },
               cardTok(causeCardId),
             ],
@@ -1127,7 +1232,7 @@ export function appendEventsToLog(
         const minionInfo = copies?.get(ev.minion)
         const tokens: LogToken[] = minionInfo
           ? [copyTok(ev.minion, copies), { kind: 'text', text: ' ' }]
-          : [{ kind: 'text', text: 'Blood ' }]
+          : [{ kind: 'text', text: t('log.bloodWord') }]
         tokens.push({
           kind: 'delta',
           text: `${sign} (${ev.blood})`,
@@ -1155,13 +1260,15 @@ export function appendEventsToLog(
           ev.card.id != null &&
           !copies?.has(ev.card.copy)
         ) {
+          const baseName = localizedCardName(ev.card.id)
           const suffix =
             ev.card.numbered && ev.card.numbered > 1
               ? ` (${ev.card.numbered})`
               : ''
           copies?.set(ev.card.copy, {
             cardId: ev.card.id,
-            name: `${cardDisplayName(ev.card.id)}${suffix}`,
+            name: `${baseName}${suffix}`,
+            numbered: ev.card.numbered ?? null,
             seat: ev.seat,
           })
         }
@@ -1171,7 +1278,7 @@ export function appendEventsToLog(
             ...last,
             tokens: [
               seatTok(ev.seat),
-              { kind: 'text', text: ' influences out ' },
+              { kind: 'text', text: t('log.influencesOut') },
               cardTok(ev.card.id),
             ],
             meta: undefined,
@@ -1197,9 +1304,9 @@ export function appendEventsToLog(
           kind: 'action',
           tokens: [
             seatTok(ev.seat),
-            { kind: 'text', text: ' puts ' },
+            { kind: 'text', text: t('log.putsInPlayLead') },
             cardTok(ev.card.id),
-            { kind: 'text', text: ' in play' },
+            { kind: 'text', text: t('log.putsInPlayTail') },
           ],
         })
         break
@@ -1209,22 +1316,32 @@ export function appendEventsToLog(
         out.push({
           id: nextLogId++,
           kind: 'combat',
-          tokens: [{ kind: 'text', text: 'Combat begins' }],
+          tokens: [{ kind: 'text', text: t('log.combatBegins') }],
         })
         break
       case 'strikes': {
         pressState.continue = false
+        const aggText = ` ${t('strike.aggLower')}`
         const summary = ev.sides
           .map((s) => {
-            const kind = s.strike?.kind.replace(/_/g, ' ') ?? 'none'
-            const agg = s.strike?.aggravated ? ' agg' : ''
+            const kind = s.strike ? formatStrikeKind(s.strike.kind) : t('log.strikeNone')
+            const agg = s.strike?.aggravated ? aggText : ''
             return `${kind}${s.damage > 0 ? ` (${s.damage}${agg})` : agg}`
           })
-          .join(' vs ')
+          .join(t('log.strikeVs'))
         out.push({
           id: nextLogId++,
           kind: 'combat',
-          tokens: [{ kind: 'text', text: `R${ev.round} (${ev.range}): ${summary}` }],
+          tokens: [
+            {
+              kind: 'text',
+              text: t('log.strikeRound', {
+                round: ev.round,
+                range: formatRange(ev.range).toLowerCase(),
+                summary,
+              }),
+            },
+          ],
         })
         break
       }
@@ -1234,7 +1351,7 @@ export function appendEventsToLog(
           kind: 'action',
           tokens: [
             copyTok(ev.minion, copies),
-            { kind: 'delta', text: ' block fails', tone: 'crimson' },
+            { kind: 'delta', text: t('log.blockFails'), tone: 'crimson' },
           ],
         })
         break
@@ -1246,7 +1363,7 @@ export function appendEventsToLog(
             copyTok(ev.minion, copies),
             {
               kind: 'delta',
-              text: ev.enters ? ' goes to torpor' : ' leaves torpor',
+              text: ev.enters ? t('log.entersTorpor') : t('log.leavesTorpor'),
               tone: ev.enters ? 'crimson' : 'silver',
             },
           ],
@@ -1260,7 +1377,7 @@ export function appendEventsToLog(
             copyTok(ev.minion, copies),
             {
               kind: 'delta',
-              text: ev.enters ? ' incapacitated' : ' leaves incapacitated',
+              text: ev.enters ? t('log.entersIncapacitated') : t('log.leavesIncapacitated'),
               tone: ev.enters ? 'crimson' : 'silver',
             },
           ],
@@ -1275,7 +1392,7 @@ export function appendEventsToLog(
               ev.card.copy != null && copies?.has(ev.card.copy)
                 ? copyTok(ev.card.copy, copies)
                 : cardTok(ev.card.id),
-              { kind: 'delta', text: ' burned', tone: 'crimson' },
+              { kind: 'delta', text: t('log.burned'), tone: 'crimson' },
             ],
           })
         }
@@ -1285,7 +1402,7 @@ export function appendEventsToLog(
         out.push({
           id: nextLogId++,
           kind: 'combat',
-          tokens: [{ kind: 'text', text: 'Combat ends' }],
+          tokens: [{ kind: 'text', text: t('log.combatEnds') }],
         })
         break
       case 'referendum_ends':
@@ -1295,7 +1412,11 @@ export function appendEventsToLog(
           tokens: [
             {
               kind: 'text',
-              text: `Referendum ${ev.outcome} (${ev.votes_for}–${ev.votes_against})`,
+              text: t('log.referendumEnds', {
+                outcome: formatReferendumOutcome(ev.outcome),
+                for: ev.votes_for,
+                against: ev.votes_against,
+              }),
             },
           ],
         })
@@ -1306,44 +1427,44 @@ export function appendEventsToLog(
           kind: 'system',
           tokens:
             ev.seat != null
-              ? [seatTok(ev.seat), { kind: 'text', text: ' gains the Edge' }]
-              : [{ kind: 'text', text: 'The Edge is burned' }],
+              ? [seatTok(ev.seat), { kind: 'text', text: t('log.gainsEdge') }]
+              : [{ kind: 'text', text: t('log.edgeBurned') }],
         })
         break
       case 'ousted':
         out.push({
           id: nextLogId++,
           kind: 'system',
-          tokens: [seatTok(ev.seat), { kind: 'delta', text: ' OUSTED', tone: 'crimson' }],
+          tokens: [seatTok(ev.seat), { kind: 'delta', text: t('log.ousted'), tone: 'crimson' }],
         })
         break
       case 'withdrew':
         out.push({
           id: nextLogId++,
           kind: 'system',
-          tokens: [seatTok(ev.seat), { kind: 'text', text: ' withdrew from the game' }],
+          tokens: [seatTok(ev.seat), { kind: 'text', text: t('log.withdrew') }],
         })
         break
       case 'canceled':
         out.push({
           id: nextLogId++,
           kind: 'action',
-          tokens: [seatTok(ev.seat), { kind: 'text', text: ' canceled: ' }, cardTok(ev.card.id)],
+          tokens: [seatTok(ev.seat), { kind: 'text', text: t('log.canceled') }, cardTok(ev.card.id)],
         })
         break
       case 'revealed':
         out.push({
           id: nextLogId++,
           kind: 'action',
-          tokens: [seatTok(ev.seat), { kind: 'text', text: ' reveals ' }, cardTok(ev.card.id)],
+          tokens: [seatTok(ev.seat), { kind: 'text', text: t('log.reveals') }, cardTok(ev.card.id)],
         })
         break
       case 'looked': {
-        const tokens: LogToken[] = [
-          { kind: 'text', text: 'Looked at ' },
-          seatTok(ev.seat),
-          { kind: 'text', text: ` ${ev.zone ?? 'hand'}: ` },
-        ]
+        const tokens: LogToken[] = []
+        pushTemplateTokens(tokens, rawTemplate('log.lookedAt'), {
+          seat: seatTok(ev.seat),
+          zone: formatZoneLower(ev.zone ?? 'hand'),
+        })
         ev.cards.forEach((c, idx) => {
           if (idx > 0) tokens.push({ kind: 'text', text: ', ' })
           tokens.push(cardTok(c.id))
@@ -1356,7 +1477,7 @@ export function appendEventsToLog(
         out.push({
           id: nextLogId++,
           kind: 'system',
-          tokens: [seatTok(ev.seat), { kind: 'text', text: ' undid last move' }],
+          tokens: [seatTok(ev.seat), { kind: 'text', text: t('log.undidLastMove') }],
         })
         break
       default:

@@ -1,8 +1,8 @@
 <script lang="ts">
   import type { InPlayView, MinionView } from '@krcg/zvtes-client'
-  import { getCard } from '@krcg/vtes-card/core'
   import type { CardRim } from '../../lib/game/interaction'
   import { ATTACHMENT_STEP_PX, MAX_VISIBLE_ATTACHMENTS } from '../../lib/game/layout'
+  import { localizedCardName, localizedMinionName, t } from '../../lib/i18n'
   import Card from './Card.svelte'
   import CardSlot from './CardSlot.svelte'
 
@@ -108,6 +108,7 @@
     lastHoveredKey = null
     onHoverMinion(null)
   }
+  let displayName = $derived(localizedMinionName(minion))
 </script>
 
 <div
@@ -116,7 +117,7 @@
   class:is-blocker={isBlocker}
   class:in-combat={inCombat}
   role="group"
-  aria-label={minion.name}
+  aria-label={displayName}
   bind:this={stackEl}
   style:width={`${cardHeight}px`}
   style:height={`${totalHeight}px`}
@@ -124,7 +125,7 @@
   onpointerleave={handlePointerLeave}
 >
   {#each visibleAtts as att, idx (att.card.copy ?? `${att.card.id}-${idx}`)}
-    {@const attInfo = getCard(att.card.id)}
+    {@const attName = localizedCardName(att.card.id, t('card.attachment'))}
     {@const attRim = rimForCopy(att.card.copy)}
     <div
       class="att-card-layer"
@@ -132,10 +133,10 @@
       style:left={`${cardLeftPx}px`}
       style:top={`${idx * ATTACHMENT_STEP_PX}px`}
       style:z-index={raisedAttIdx === idx ? 40 : idx + 1}
-      title={`${attInfo?.printed_name ?? 'Attachment'}${att.locked ? ' (Locked)' : ''}`}
+      title={att.locked ? t('card.attachmentLockedTooltip', { name: attName }) : attName}
     >
       {#if att.locked}
-        <span class="att-locked-badge" aria-label="Locked">LOCKED</span>
+        <span class="att-locked-badge" aria-label={t('card.lockedAria')}>{t('card.lockedBadge')}</span>
       {/if}
       <Card
         cardId={att.card.id}
@@ -158,7 +159,7 @@
       class:rim-low-impact={hiddenRim === 'low-impact'}
       class:rim-staged={hiddenRim === 'staged'}
       class:rim-candidate={hiddenRim === 'candidate'}
-      title={`Inspect all ${minion.cards.length} attachments on ${minion.name}`}
+      title={t('card.inspectAttachments', { count: minion.cards.length, name: displayName })}
       onclick={(e) => {
         e.stopPropagation()
         onMoreAttachmentsClick(e)
@@ -174,13 +175,13 @@
     style:z-index={attCount + 2}
   >
     {#if inCombat}
-      <span class="role-badge badge-combat">COMBAT</span>
+      <span class="role-badge badge-combat">{t('badge.combat')}</span>
     {:else if isActing}
-      <span class="role-badge badge-acting">ACTING</span>
+      <span class="role-badge badge-acting">{t('badge.acting')}</span>
     {:else if isBlocker}
-      <span class="role-badge badge-blocking">BLOCKING</span>
+      <span class="role-badge badge-blocking">{t('badge.blocking')}</span>
     {:else if isActionTarget}
-      <span class="role-badge badge-target">TARGET</span>
+      <span class="role-badge badge-target">{t('badge.target')}</span>
     {/if}
     <CardSlot {cardWidth} locked={minion.locked}>
       <Card

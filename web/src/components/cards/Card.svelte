@@ -1,9 +1,10 @@
 <script lang="ts">
   import {
+    cardDisplayName,
     formatClanId,
-    formatSectLabel,
     gainedSectBadge,
     getCard,
+    getLocalizedCard,
     resolveEffectiveDisciplines,
     type KrcgCard,
   } from '@krcg/vtes-card/core'
@@ -11,10 +12,21 @@
   import type { DisciplineLevel, Marker, MinionKind, Sect, Title, Trait } from '@krcg/zvtes-client'
   import { CARD_ASSETS } from '../../lib/config'
   import type { CardRim } from '../../lib/game/interaction'
+  import {
+    formatCardType,
+    formatDiscipline,
+    formatMarkerKind,
+    formatSect,
+    formatTitle,
+    formatTrait,
+    getLocale,
+    t,
+  } from '../../lib/i18n'
 
   interface Props {
     cardId?: number | null
     card?: KrcgCard | null
+    lang?: string
     width?: number
     faceDown?: boolean
     cryptBack?: boolean
@@ -48,6 +60,7 @@
   let {
     cardId = null,
     card: cardProp = null,
+    lang,
     width = 100,
     faceDown = false,
     cryptBack = false,
@@ -79,6 +92,7 @@
   }: Props = $props()
 
   let resolved = $derived(cardProp ?? getCard(cardId))
+  let resolvedLang = $derived(lang ?? getLocale())
   let height = $derived(Math.round((width * 7) / 5))
   let isCrypt = $derived(resolved?.kind === 'Crypt')
 
@@ -93,8 +107,11 @@
 
   let isCreatedVampire = $derived(minionKind === 'created' && !isCrypt)
   let isToken = $derived(minionKind === 'token' && !resolved)
-  let createdSectLabel = $derived(formatSectLabel(sect))
-  let gainedSect = $derived(isCreatedVampire ? null : gainedSectBadge(sect, resolved))
+  let createdSectLabel = $derived(sect ? formatSect(sect) : null)
+  let gainedSect = $derived.by(() => {
+    if (isCreatedVampire || !sect) return null
+    return gainedSectBadge(sect, resolved) ? formatSect(sect) : null
+  })
 
   let gainedTitleBadge = $derived.by(() => {
     if (!title) return null
@@ -114,8 +131,20 @@
               textLower.includes(ofLower))
           : printedTitle === liveId && (ofLower == null || textLower.includes(ofLower))
     if (isPrinted) return null
-    if (title.of) return `${title.id.replace(/_/g, ' ')} (${title.of})`
-    return title.id.replace(/_/g, ' ')
+    return formatTitle(title)
+  })
+
+  let ariaLabel = $derived.by(() => {
+    if (faceDown) {
+      return cryptBack ? t('card.cryptCard') : t('card.libraryCard')
+    }
+    if (resolved) {
+      return getLocalizedCard(resolved, resolvedLang).name
+    }
+    if (cardId != null) {
+      return cardDisplayName(cardId, t('card.vtesCard'), resolvedLang)
+    }
+    return t('card.vtesCard')
   })
 
   let gainedTraits = $derived.by(() => {
@@ -154,11 +183,7 @@
   style:height={`${height}px`}
   role={onclick ? 'button' : 'img'}
   tabindex={onclick ? 0 : undefined}
-  aria-label={faceDown
-    ? cryptBack
-      ? 'Crypt card'
-      : 'Library card'
-    : (resolved?.printed_name ?? 'VTES Card')}
+  aria-label={ariaLabel}
   {onclick}
   onkeydown={(e) => {
     // Only Enter activates a focused card; Space is reserved globally for Pass (`docs/web-ui.md` §1).
@@ -178,13 +203,14 @@
 >
   {#if isToken && !faceDown}
     <div class="token-face">
-      <div class="token-title">Ghoul Token</div>
-      <div class="token-sub">Ally</div>
+      <div class="token-title">{t('card.ghoulToken')}</div>
+      <div class="token-sub">{formatCardType('Ally')}</div>
     </div>
   {:else}
     <CardFace
       card={resolved ?? null}
       {cardId}
+      lang={resolvedLang}
       {width}
       {faceDown}
       {cryptBack}
@@ -200,7 +226,7 @@
       {#if createdClan || createdSectLabel}
         {#if createdClan}{formatClanId(createdClan)}{/if}{#if createdClan && createdSectLabel} · {/if}{#if createdSectLabel}{createdSectLabel}{/if}
       {:else}
-        Created Vampire
+        {t('card.createdVampire')}
       {/if}
     </div>
   {/if}
@@ -215,7 +241,10 @@
             superior={d.superior}
             backed={true}
             size="100%"
-            title={d.superior ? d.code.toUpperCase() : d.code}
+            title={t('discipline.titleWithLevel', {
+              name: formatDiscipline(d.code),
+              level: d.superior ? t('discipline.superior') : t('discipline.inferior'),
+            })}
             assets={CARD_ASSETS}
           />
         </div>
@@ -224,28 +253,30 @@
   {/if}
 
   {#if !loupe && gainedSect}
-    <div class="live-sect-badge" title={`Sect: ${gainedSect}`}>{gainedSect}</div>
+    <div class="live-sect-badge" title={t('card.sectTooltip', { sect: gainedSect })}>{gainedSect}</div>
   {/if}
 
   {#if blood != null}
     <div
       class="live-blood"
       title={minionKind === 'ally' || minionKind === 'imbued'
-        ? `Life: ${blood}`
-        : `Blood: ${blood}`}
+        ? t('card.lifeTooltip', { n: blood })
+        : t('card.bloodTooltip', { n: blood })}
     >
       {blood}
     </div>
   {/if}
 
   {#if counters != null && counters > 0}
-    <div class="live-counters" title={`Counters: ${counters}`}>
+    <div class="live-counters" title={t('card.countersTooltip', { n: counters })}>
       {counters}
     </div>
   {/if}
 
   {#if vandal != null && vandal > 0}
-    <div class="live-vandal" title={`Vandal counters: ${vandal}`}>V{vandal}</div>
+    <div class="live-vandal" title={t('card.vandalTooltip', { n: vandal })}>
+      {t('card.vandalBadge', { n: vandal })}
+    </div>
   {/if}
 
   {#if numbered != null && numbered > 1}
@@ -255,9 +286,9 @@
   {/if}
 
   {#if contested}
-    <div class="live-contested">CONTESTED</div>
+    <div class="live-contested">{t('card.contested')}</div>
   {:else if rim === 'target' && !loupe}
-    <div class="live-target-tag">TARGET</div>
+    <div class="live-target-tag">{t('card.target')}</div>
   {/if}
 
   {#if loupe &&
@@ -270,11 +301,11 @@
         <span class="badge-pill">{gainedTitleBadge}</span>
       {/if}
       {#each gainedTraits as tr}
-        <span class="badge-pill">{tr.replace(/_/g, ' ')}</span>
+        <span class="badge-pill">{formatTrait(tr)}</span>
       {/each}
       {#each activeMarkers as mk}
         <span class="badge-pill badge-marker">
-          {mk.kind.replace(/_/g, ' ')}{mk.n != null ? ` ${mk.n}` : ''}
+          {formatMarkerKind(mk.kind)}{mk.n != null ? ` ${mk.n}` : ''}
         </span>
       {/each}
     </div>

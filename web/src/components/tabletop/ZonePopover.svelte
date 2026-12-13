@@ -2,6 +2,7 @@
   import type { Card as WireCard, TableView } from '@krcg/zvtes-client'
   import { seatLetter } from '../../lib/game/seating'
   import type { GameController, ZonePopoverState } from '../../lib/game/session.svelte'
+  import { formatZone, localizedMinionName, t } from '../../lib/i18n'
   import Card from '../cards/Card.svelte'
 
   interface Props {
@@ -36,14 +37,16 @@
 
   let title = $derived.by(() => {
     if (popover.zone === 'attachments') {
-      return `${targetMinion?.name ?? 'Minion'} · Attachments (${cards.length})`
+      return t('popover.attachmentsTitle', {
+        name: targetMinion ? localizedMinionName(targetMinion) : t('card.minion'),
+        count: cards.length,
+      })
     }
-    const labelMap: Record<Exclude<ZonePopoverState['zone'], 'attachments'>, string> = {
-      ash_heap: 'Ash Heap',
-      removed: 'Removed from Game',
-      hand: 'Hand',
-    }
-    return `Seat ${seatLetter(popover.seat)} · ${labelMap[popover.zone]} (${cards.length})`
+    return t('popover.zoneTitle', {
+      seat: seatLetter(popover.seat),
+      zone: formatZone(popover.zone),
+      count: cards.length,
+    })
   })
   let inter = $derived(controller.interaction)
 
@@ -73,12 +76,12 @@
   <header class="pop-header">
     <span>{title}</span>
     <button type="button" class="ghost close-btn" onclick={() => controller.closePopover()}>
-      Close [Esc]
+      {t('ui.closeEsc')}
     </button>
   </header>
 
   {#if cards.length === 0}
-    <div class="pop-empty">Empty</div>
+    <div class="pop-empty">{t('ui.empty')}</div>
   {:else}
     <div class="pop-grid">
       {#each cards as c, i (c.copy ?? `${c.id}-${i}`)}

@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { t } from '../../lib/i18n'
+
   interface Props {
     onSubmit: (text: string) => Promise<void>
     onClose: () => void
@@ -22,7 +24,7 @@
     try {
       await onSubmit(text.trim())
     } catch (e) {
-      err = e instanceof Error ? e.message : 'Failed to send report'
+      err = e instanceof Error ? e.message : t('feedback.sendFailed')
     } finally {
       sending = false
     }
@@ -38,17 +40,17 @@
   }}
 >
   <!-- svelte-ignore a11y_click_events_have_key_events -->
-  <div class="modal-card" role="dialog" aria-label="Report an issue" tabindex="-1" onclick={(e) => e.stopPropagation()}>
+  <div class="modal-card" role="dialog" aria-label={t('feedback.dialogAria')} tabindex="-1" onclick={(e) => e.stopPropagation()}>
     <header class="modal-head">
-      <span>Send Feedback</span>
-      <button type="button" class="ghost tiny" onclick={onClose}>Esc</button>
+      <span>{t('feedback.title')}</span>
+      <button type="button" class="ghost tiny" onclick={onClose}>{t('ui.esc')}</button>
     </header>
     <textarea
       bind:this={textareaEl}
       class="report-text"
       rows="5"
       maxlength="4000"
-      placeholder="Describe any UI, card, or rules feedback at this decision… (Cmd/Ctrl+Enter to send)"
+      placeholder={t('feedback.placeholder')}
       bind:value={text}
       onkeydown={(e) => {
         if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
@@ -61,14 +63,14 @@
       <div class="modal-err">{err}</div>
     {/if}
     <div class="modal-actions">
-      <button type="button" class="ghost" onclick={onClose}>Cancel</button>
+      <button type="button" class="ghost" onclick={onClose}>{t('ui.cancel')}</button>
       <button
         type="button"
         class="primary"
         disabled={!text.trim() || sending}
         onclick={handleSubmit}
       >
-        {sending ? 'Sending…' : 'Send Report'}
+        {sending ? t('feedback.sending') : t('feedback.sendReport')}
       </button>
     </div>
   </div>

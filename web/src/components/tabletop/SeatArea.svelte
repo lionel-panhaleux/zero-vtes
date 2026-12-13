@@ -10,6 +10,7 @@
   } from '../../lib/game/layout'
   import { formatVp, seatLetter } from '../../lib/game/seating'
   import type { GameController } from '../../lib/game/session.svelte'
+  import { localizedMinionName, t } from '../../lib/i18n'
   import Card from '../cards/Card.svelte'
   import CardSlot from '../cards/CardSlot.svelte'
   import MinionStack from '../cards/MinionStack.svelte'
@@ -189,42 +190,48 @@
         <span class="seat-letter" class:is-self={isSelf} class:is-active={isActive}>
           {letter}
         </span>
-        <span class="pool-pill" title="Pool">{seat.pool}</span>
+        <span class="pool-pill" title={t('seatArea.poolTitle')}>{seat.pool}</span>
       </div>
       <div class="strip-identity">
         <span class="seat-name" title={seat.name}>{seat.name}</span>
         {#if isActive && !seat.ousted}
-          <span class="turn-pill" title="Active turn">TURN</span>
+          <span class="turn-pill" title={t('seatArea.activeTurnTitle')}>{t('seatArea.turnPill')}</span>
         {/if}
         {#if seat.vp_halves > 0}
-          <span class="vp-pill" title="Victory Points">{formatVp(seat.vp_halves)} VP</span>
+          <span class="vp-pill" title={t('seatArea.vpTitle')}>
+            {t('seatArea.vpValue', { vp: formatVp(seat.vp_halves) })}
+          </span>
         {/if}
         {#if seatRim === 'candidate'}
-          <span class="target-pill">TARGET</span>
+          <span class="target-pill">{t('card.target')}</span>
         {/if}
         {#if seat.ousted}
-          <span class="status-pill status-ousted">{seat.withdrew ? 'WITHDREW' : 'OUSTED'}</span>
+          <span class="status-pill status-ousted">
+            {seat.withdrew ? t('seatArea.withdrew') : t('seatArea.ousted')}
+          </span>
         {:else if seat.withdrawing}
-          <span class="status-pill status-warn">WITHDRAWING</span>
+          <span class="status-pill status-warn">{t('seatArea.withdrawing')}</span>
         {/if}
         {#if seat.shattered && seat.shattered > 0}
-          <span class="status-pill status-warn" title="Shattered counters">S:{seat.shattered}</span>
+          <span class="status-pill status-warn" title={t('seatArea.shatteredTitle')}>
+            {t('seatArea.shatteredBadge', { n: seat.shattered })}
+          </span>
         {/if}
         {#if seat.edge}
           {#if edgePoolOpt}
             <button
               type="button"
               class="edge-medallion edge-btn rim-usable"
-              title="Burn the Edge for +1 pool"
+              title={t('seatArea.edgePoolTitle')}
               onclick={(e) => {
                 e.stopPropagation()
                 controller.submitOption(edgePoolOpt)
               }}
             >
-              Edge +1
+              {t('seatArea.edgePlusOne')}
             </button>
           {:else}
-            <span class="edge-medallion" title="The Edge">Edge</span>
+            <span class="edge-medallion" title={t('seatArea.edgeTitle')}>{t('seatArea.edge')}</span>
           {/if}
         {/if}
       </div>
@@ -236,44 +243,50 @@
               <button
                 type="button"
                 class="zone-chip zone-btn"
-                title={`View Seat ${letter} revealed hand`}
+                title={t('seatArea.viewHandTitle', { seat: letter })}
                 onclick={(e) => {
                   e.stopPropagation()
                   controller.openPopover(seat.seat, 'hand')
                 }}
               >
-                H{seat.hand.length}
+                {t('seatArea.chipHand', { n: seat.hand.length })}
               </button>
             {:else}
-              <span class="zone-chip" title="Hand size">H{seat.hand.length}</span>
+              <span class="zone-chip" title={t('seatArea.handSizeTitle')}>
+                {t('seatArea.chipHand', { n: seat.hand.length })}
+              </span>
             {/if}
-            <span class="zone-chip" title="Library cards">L{seat.library.length}</span>
-            <span class="zone-chip" title="Crypt cards">C{seat.crypt.length}</span>
+            <span class="zone-chip" title={t('seatArea.libraryCardsTitle')}>
+              {t('seatArea.chipLibrary', { n: seat.library.length })}
+            </span>
+            <span class="zone-chip" title={t('seatArea.cryptCardsTitle')}>
+              {t('seatArea.chipCrypt', { n: seat.crypt.length })}
+            </span>
           {/if}
           {#if !seat.ousted || seat.ash_heap.length > 0}
             <button
               type="button"
               class="zone-chip zone-btn"
-              title={`View Seat ${letter} Ash Heap`}
+              title={t('seatArea.viewAshTitle', { seat: letter })}
               onclick={(e) => {
                 e.stopPropagation()
                 controller.openPopover(seat.seat, 'ash_heap')
               }}
             >
-              A{seat.ash_heap.length}
+              {t('seatArea.chipAsh', { n: seat.ash_heap.length })}
             </button>
           {/if}
           {#if seat.removed.length > 0}
             <button
               type="button"
               class="zone-chip zone-btn"
-              title={`View Seat ${letter} Removed from game`}
+              title={t('seatArea.viewRemovedTitle', { seat: letter })}
               onclick={(e) => {
                 e.stopPropagation()
                 controller.openPopover(seat.seat, 'removed')
               }}
             >
-              R{seat.removed.length}
+              {t('seatArea.chipRemoved', { n: seat.removed.length })}
             </button>
           {/if}
         </div>
@@ -282,8 +295,8 @@
       {#if !isSelf}
         <div class="out-cards">
           {#if seat.uncontrolled.length > 0}
-            <div class="out-group out-unc" title="Uncontrolled region">
-              <span class="out-tag">UNC</span>
+            <div class="out-group out-unc" title={t('seatArea.uncontrolledTitle')}>
+              <span class="out-tag">{t('seatArea.uncTag')}</span>
               {#each seat.uncontrolled as slot, sIdx (`unc-${seat.seat}-${sIdx}`)}
                 {@const sRim = rimForSlot(sIdx, slot.card.copy)}
                 <div class="out-card-wrap">
@@ -313,11 +326,12 @@
           {/if}
 
           {#if seat.torpor.length > 0}
-            <div class="out-group out-torpor" title="Torpor">
-              <span class="out-tag tag-torpor">TRP</span>
+            <div class="out-group out-torpor" title={t('seatArea.torporTitle')}>
+              <span class="out-tag tag-torpor">{t('seatArea.trpTag')}</span>
               {#each seat.torpor as m (`trp-${m.card.copy}`)}
                 {@const visibleAtts = m.cards.slice(0, maxOutAtts)}
                 {@const extraAtts = m.cards.slice(maxOutAtts)}
+                {@const mName = localizedMinionName(m)}
                 <div class="out-card-wrap" class:has-out-atts={m.cards.length > 0}>
                   <CardSlot cardWidth={oppOutW} locked={m.locked}>
                     <Card
@@ -342,7 +356,7 @@
                     />
                   </CardSlot>
                   {#if visibleAtts.length > 0}
-                    <div class="out-att-strip" aria-label={`Attachments on ${m.name}`}>
+                    <div class="out-att-strip" aria-label={t('card.attachmentsAria', { name: mName })}>
                       {#each visibleAtts as att, idx (att.card.copy ?? `${att.card.id}-${idx}`)}
                         <div class="out-att-item">
                           <Card
@@ -367,7 +381,7 @@
                         <button
                           type="button"
                           class="out-att-more"
-                          title={`Inspect all ${m.cards.length} attachments on ${m.name}`}
+                          title={t('card.inspectAttachments', { count: m.cards.length, name: mName })}
                           onclick={(e) => {
                             e.stopPropagation()
                             controller.openPopover(seat.seat, 'attachments', m.card.copy ?? undefined)
@@ -384,11 +398,12 @@
           {/if}
 
           {#if (seat.incapacitated?.length ?? 0) > 0}
-            <div class="out-group out-incap" title="Incapacitated">
-              <span class="out-tag tag-torpor">INC</span>
+            <div class="out-group out-incap" title={t('seatArea.incapacitatedTitle')}>
+              <span class="out-tag tag-torpor">{t('seatArea.incTag')}</span>
               {#each seat.incapacitated ?? [] as m (`inc-${m.card.copy}`)}
                 {@const visibleAtts = m.cards.slice(0, maxOutAtts)}
                 {@const extraAtts = m.cards.slice(maxOutAtts)}
+                {@const mName = localizedMinionName(m)}
                 <div class="out-card-wrap" class:has-out-atts={m.cards.length > 0}>
                   <Card
                     cardId={m.card.id}
@@ -405,7 +420,7 @@
                     }}
                   />
                   {#if visibleAtts.length > 0}
-                    <div class="out-att-strip" aria-label={`Attachments on ${m.name}`}>
+                    <div class="out-att-strip" aria-label={t('card.attachmentsAria', { name: mName })}>
                       {#each visibleAtts as att, idx (att.card.copy ?? `${att.card.id}-${idx}`)}
                         <div class="out-att-item">
                           <Card
@@ -430,7 +445,7 @@
                         <button
                           type="button"
                           class="out-att-more"
-                          title={`Inspect all ${m.cards.length} attachments on ${m.name}`}
+                          title={t('card.inspectAttachments', { count: m.cards.length, name: mName })}
                           onclick={(e) => {
                             e.stopPropagation()
                             controller.openPopover(seat.seat, 'attachments', m.card.copy ?? undefined)
@@ -500,7 +515,7 @@
       <div class="self-out-tray">
         {#if seat.uncontrolled.length > 0}
           <div class="self-out-block">
-            <span class="self-out-label">UNCONTROLLED</span>
+            <span class="self-out-label">{t('seatArea.selfUncontrolled')}</span>
             <div class="self-out-row">
               {#each seat.uncontrolled as slot, sIdx (`self-unc-${sIdx}`)}
                 {@const sRim = rimForSlot(sIdx, slot.card.copy)}
@@ -531,7 +546,7 @@
 
         {#if seat.torpor.length > 0}
           <div class="self-out-block">
-            <span class="self-out-label label-torpor">TORPOR</span>
+            <span class="self-out-label label-torpor">{t('seatArea.selfTorpor')}</span>
             <div class="self-out-row">
               {#each seat.torpor as m (`self-trp-${m.card.copy}`)}
                 {@const isActing = controller.view?.action?.acting === m.card.copy}
@@ -568,7 +583,7 @@
 
         {#if (seat.incapacitated?.length ?? 0) > 0}
           <div class="self-out-block">
-            <span class="self-out-label label-torpor">INCAP</span>
+            <span class="self-out-label label-torpor">{t('seatArea.selfIncap')}</span>
             <div class="self-out-row">
               {#each seat.incapacitated ?? [] as m (`self-inc-${m.card.copy}`)}
                 <MinionStack

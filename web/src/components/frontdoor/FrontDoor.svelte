@@ -12,6 +12,7 @@
     BOT_SUPERTYPES,
     fetchDeckFromLink,
     filterTeachBotDecks,
+    formatBotSupertype,
     loadSavedLinks,
     persistSavedLinks,
     pickDeckForSupertype,
@@ -19,6 +20,8 @@
     type SavedDeckLink,
   } from '../../lib/game/decks'
   import type { GameController } from '../../lib/game/session.svelte'
+  import { t } from '../../lib/i18n'
+  import LocaleSelector from '../common/LocaleSelector.svelte'
   import DeckListPreview from './DeckListPreview.svelte'
   import DeckPickerModal from './DeckPickerModal.svelte'
 
@@ -118,7 +121,8 @@
       })
       .catch((err) => {
         if (!active) return
-        catalogError = err instanceof Error ? err.message : 'Unable to reach engine server'
+        catalogError =
+          err instanceof Error ? err.message : t('frontdoor.error.serverUnreachable')
       })
       .finally(() => {
         if (active) loadingCatalog = false
@@ -158,14 +162,14 @@
           title: null,
           subtitle: null,
           list: null,
-          emptyMessage: 'Select or add a deckbuilder link to preview its cards.',
+          emptyMessage: t('frontdoor.preview.emptyLink'),
         }
       }
       return {
         title: link.name,
         subtitle: link.provider,
         list: link.list ?? null,
-        emptyMessage: 'No cached card list for this saved link yet — refreshes on Start Table.',
+        emptyMessage: t('frontdoor.preview.uncachedLink'),
       }
     }
     if (deckTab === 'taught') {
@@ -175,14 +179,19 @@
           title: null,
           subtitle: null,
           list: null,
-          emptyMessage: loadingCatalog ? 'Loading decks…' : 'Select a deck to preview its cards.',
+          emptyMessage: loadingCatalog
+            ? t('frontdoor.loadingDecks')
+            : t('frontdoor.preview.emptyTaught'),
         }
       }
       return {
         title: deck.title,
-        subtitle: `${(deck.vp_share * 100).toFixed(0)}% VP · ${deck.date.slice(0, 4)}`,
+        subtitle: t('frontdoor.vpShareMeta', {
+          pct: (deck.vp_share * 100).toFixed(0),
+          year: deck.date.slice(0, 4),
+        }),
         list: deck.list,
-        emptyMessage: 'Deck has no cards.',
+        emptyMessage: t('frontdoor.preview.noCards'),
       }
     }
     const deck = catalogDecks.find((d) => d.kind === 'precon' && d.name === selectedPreconName) ?? null
@@ -191,7 +200,9 @@
         title: null,
         subtitle: null,
         list: null,
-        emptyMessage: loadingCatalog ? 'Loading precons…' : 'Select a precon to preview its cards.',
+        emptyMessage: loadingCatalog
+          ? t('frontdoor.loadingPrecons')
+          : t('frontdoor.preview.emptyPrecon'),
       }
     }
     const setMeta = deck.name.replace(deck.title, '').replace(/[()]/g, '').trim()
@@ -199,17 +210,17 @@
       title: deck.title,
       subtitle: setMeta || null,
       list: deck.list,
-      emptyMessage: 'Deck has no cards.',
+      emptyMessage: t('frontdoor.preview.noCards'),
     }
   })
 
   let visibleOpponents = $derived(opponents.slice(0, seatCount - 1))
 
   function opponentRoleLabel(idx: number): string {
-    if (idx === 0) return 'Prey'
-    if (idx === seatCount - 2) return 'Predator'
-    if (seatCount === 4 && idx === 1) return 'Cross'
-    return idx === 1 ? 'Grand-Prey' : 'Grand-Predator'
+    if (idx === 0) return t('seat.role.prey')
+    if (idx === seatCount - 2) return t('seat.role.predator')
+    if (seatCount === 4 && idx === 1) return t('seat.role.cross')
+    return idx === 1 ? t('seat.role.grandPrey') : t('seat.role.grandPredator')
   }
 
   async function addDeckLink(): Promise<void> {
@@ -222,9 +233,13 @@
       const check = await controller.client.checkDeck(fetched.list, seatCount)
       if (!check.playable) {
         if (check.refusal.error === 'unsupported') {
-          throw new Error(`Unsupported cards: ${check.refusal.cards.slice(0, 5).join(', ')}`)
+          throw new Error(
+            t('frontdoor.error.unsupportedCards', {
+              cards: check.refusal.cards.slice(0, 5).join(', '),
+            }),
+          )
         }
-        throw new Error(`Deck refused by server (${check.refusal.error})`)
+        throw new Error(t('frontdoor.error.deckRefused', { reason: check.refusal.error }))
       }
       const existingIdx = savedLinks.findIndex((l) => l.url === raw)
       const entry: SavedDeckLink = {
@@ -246,7 +261,7 @@
       selectedLinkId = entry.id
       linkInput = ''
     } catch (e) {
-      linkError = e instanceof Error ? e.message : 'Failed to load deck link'
+      linkError = e instanceof Error ? e.message : t('frontdoor.error.loadLinkFailed')
     } finally {
       fetchingLink = false
     }
@@ -272,7 +287,7 @@
     if (deckTab === 'link') {
       const link = savedLinks.find((l) => l.id === selectedLinkId)
       const targetUrl = link?.url ?? linkInput.trim()
-      if (!targetUrl) throw new Error('Select or paste a deckbuilder link first.')
+      if (!targetUrl) throw new Error(t('frontdoor.error.selectLinkFirst'))
       const refreshed = await fetchDeckFromLink(targetUrl)
       if (link) {
         const updated = savedLinks.map((l) =>
@@ -294,11 +309,11 @@
     }
     if (deckTab === 'precon') {
       const found = catalogDecks.find((d) => d.name === selectedPreconName)
-      if (!found) throw new Error('Select a precon deck.')
+      if (!found) throw new Error(t('frontdoor.error.selectPrecon'))
       return found.list
     }
     const found = teachBotDecks.find((d) => d.name === selectedTaughtName)
-    if (!found) throw new Error('Select a Teach the Bot deck.')
+    if (!found) throw new Error(t('frontdoor.error.selectTaught'))
     return found.list
   }
 
@@ -319,9 +334,15 @@
       const check = await controller.client.checkDeck(humanDeck, seatCount)
       if (!check.playable) {
         if (check.refusal.error === 'unsupported') {
-          throw new Error(`Deck contains unsupported cards: ${check.refusal.cards.join(', ')}`)
+          throw new Error(
+            t('frontdoor.error.deckUnsupportedCards', {
+              cards: check.refusal.cards.join(', '),
+            }),
+          )
         }
-        throw new Error(`Deck validation failed: ${check.refusal.error}`)
+        throw new Error(
+          t('frontdoor.error.deckValidationFailed', { reason: check.refusal.error }),
+        )
       }
 
       const profiles = serverVersion?.profiles ?? ['network']
@@ -344,14 +365,14 @@
           }
         }
         return {
-          name: opp.deck ? opp.deck.title.slice(0, 22) : `Bot ${idx + 1}`,
+          name: opp.deck ? opp.deck.title.slice(0, 22) : t('seat.botName', { n: idx + 1 }),
           ...(deck ? { deck } : {}),
           player: { type: 'bot', profile: botProfile },
         }
       })
 
       const humanSeat: SeatSpec = {
-        name: 'You',
+        name: t('seat.you'),
         deck: humanDeck,
         player: { type: 'human' },
       }
@@ -367,7 +388,7 @@
       await controller.startGame(spec)
       onGameStarted()
     } catch (e) {
-      startError = e instanceof Error ? e.message : 'Failed to start table'
+      startError = e instanceof Error ? e.message : t('frontdoor.error.startFailed')
     } finally {
       starting = false
     }
@@ -377,7 +398,7 @@
 <main class="frontdoor">
   <div class="fd-shell">
     <header class="fd-header">
-      <h1 class="fd-title">Zero VTES</h1>
+      <h1 class="fd-title">{t('app.title')}</h1>
       <div class="fd-header-right">
         {#if updateAvailable}
           <button
@@ -385,26 +406,27 @@
             class="update-pill"
             onclick={() => onReloadUpdate?.()}
           >
-            Update available — Reload
+            {t('frontdoor.updateAvailable')}
           </button>
         {/if}
-        <div class="seat-toggle" role="group" aria-label="Table size">
-        <button
-          type="button"
-          class="toggle-btn"
-          class:is-active={seatCount === 4}
-          onclick={() => { seatCount = 4 }}
-        >
-          4 Players
-        </button>
-        <button
-          type="button"
-          class="toggle-btn"
-          class:is-active={seatCount === 5}
-          onclick={() => { seatCount = 5 }}
-        >
-          5 Players
-        </button>
+        <LocaleSelector />
+        <div class="seat-toggle" role="group" aria-label={t('frontdoor.tableSizeAria')}>
+          <button
+            type="button"
+            class="toggle-btn"
+            class:is-active={seatCount === 4}
+            onclick={() => { seatCount = 4 }}
+          >
+            {t('frontdoor.playersCount', { n: 4 })}
+          </button>
+          <button
+            type="button"
+            class="toggle-btn"
+            class:is-active={seatCount === 5}
+            onclick={() => { seatCount = 5 }}
+          >
+            {t('frontdoor.playersCount', { n: 5 })}
+          </button>
         </div>
       </div>
     </header>
@@ -416,7 +438,7 @@
     <div class="fd-grid">
       <section class="fd-panel">
         <div class="panel-head">
-          <h2 class="panel-title">Your Deck</h2>
+          <h2 class="panel-title">{t('frontdoor.yourDeck')}</h2>
           <div class="tab-bar" role="tablist">
             <button
               type="button"
@@ -426,7 +448,7 @@
               class:is-active={deckTab === 'link'}
               onclick={() => { deckTab = 'link' }}
             >
-              Deckbuilder Link
+              {t('frontdoor.tab.link')}
             </button>
             <button
               type="button"
@@ -436,7 +458,7 @@
               class:is-active={deckTab === 'taught'}
               onclick={() => { deckTab = 'taught' }}
             >
-              Teach the Bot
+              {t('frontdoor.tab.teachBot')}
             </button>
             <button
               type="button"
@@ -446,7 +468,7 @@
               class:is-active={deckTab === 'precon'}
               onclick={() => { deckTab = 'precon' }}
             >
-              Precons
+              {t('frontdoor.tab.precons')}
             </button>
           </div>
         </div>
@@ -460,7 +482,7 @@
                   name="deckLink"
                   type="url"
                   class="link-input"
-                  placeholder="https://vdb.im/decks/… · amaranth · vtesdecks"
+                  placeholder={t('frontdoor.linkPlaceholder')}
                   bind:value={linkInput}
                   onkeydown={(e) => {
                     if (e.key === 'Enter') void addDeckLink()
@@ -472,7 +494,7 @@
                   disabled={!linkInput.trim() || fetchingLink}
                   onclick={() => void addDeckLink()}
                 >
-                  {fetchingLink ? 'Loading…' : 'Add Link'}
+                  {fetchingLink ? t('frontdoor.loading') : t('frontdoor.addLink')}
                 </button>
               </div>
 
@@ -483,7 +505,7 @@
               <div class="deck-list">
                 {#if savedLinks.length === 0}
                   <div class="empty-state">
-                    Paste a deck link from VDB, Amaranth, or VTES Decks. Saved links refresh automatically before each game.
+                    {t('frontdoor.emptyLinks')}
                   </div>
                 {:else}
                   {#each savedLinks as item (item.id)}
@@ -503,13 +525,17 @@
                       <div class="saved-main">
                         <span class="saved-name">{item.name}</span>
                         <span class="saved-meta">
-                          {item.provider} · {item.cryptCount}C / {item.libraryCount}L
+                          {t('frontdoor.savedLinkMeta', {
+                            provider: item.provider,
+                            crypt: item.cryptCount,
+                            library: item.libraryCount,
+                          })}
                         </span>
                       </div>
                       <button
                         type="button"
                         class="ghost tiny-del"
-                        title="Remove saved link"
+                        title={t('frontdoor.removeLink')}
                         onclick={(e) => {
                           e.stopPropagation()
                           removeSavedLink(item.id)
@@ -527,14 +553,14 @@
                 name="taughtDeckFilter"
                 type="text"
                 class="filter-input"
-                placeholder="Filter weakest bot matchups…"
+                placeholder={t('frontdoor.filterTaught')}
                 bind:value={deckSearch}
               />
               <div class="deck-list">
                 {#if loadingCatalog}
-                  <div class="empty-state">Loading decks…</div>
+                  <div class="empty-state">{t('frontdoor.loadingDecks')}</div>
                 {:else if filteredTaught.length === 0}
-                  <div class="empty-state">No Teach the Bot measurements served on this server.</div>
+                  <div class="empty-state">{t('frontdoor.noTaughtDecks')}</div>
                 {:else}
                   {#each filteredTaught as d (d.name)}
                     <button
@@ -544,7 +570,12 @@
                       onclick={() => { selectedTaughtName = d.name }}
                     >
                       <span class="deck-name">{d.title}</span>
-                      <span class="deck-stat">{(d.vp_share * 100).toFixed(0)}% VP · {d.date.slice(0, 4)}</span>
+                      <span class="deck-stat">
+                        {t('frontdoor.vpShareMeta', {
+                          pct: (d.vp_share * 100).toFixed(0),
+                          year: d.date.slice(0, 4),
+                        })}
+                      </span>
                     </button>
                   {/each}
                 {/if}
@@ -555,12 +586,12 @@
                 name="preconDeckFilter"
                 type="text"
                 class="filter-input"
-                placeholder="Filter preconstructed decks…"
+                placeholder={t('frontdoor.filterPrecons')}
                 bind:value={deckSearch}
               />
               <div class="deck-list">
                 {#if loadingCatalog}
-                  <div class="empty-state">Loading precons…</div>
+                  <div class="empty-state">{t('frontdoor.loadingPrecons')}</div>
                 {:else}
                   {#each precons as d (d.name)}
                     <button
@@ -589,15 +620,15 @@
 
       <section class="fd-panel fd-opponents">
         <div class="panel-head">
-          <h2 class="panel-title">Opponents</h2>
-          <div class="seat-toggle" role="group" aria-label="Bot deck pool">
+          <h2 class="panel-title">{t('frontdoor.opponents')}</h2>
+          <div class="seat-toggle" role="group" aria-label={t('frontdoor.botPoolAria')}>
             <button
               type="button"
               class="toggle-btn"
               class:is-active={botPool === 'mix'}
               onclick={() => setBotPool('mix')}
             >
-              Wild mix
+              {t('frontdoor.poolMix')}
             </button>
             <button
               type="button"
@@ -605,7 +636,7 @@
               class:is-active={botPool === 'meta'}
               onclick={() => setBotPool('meta')}
             >
-              Meta
+              {t('frontdoor.poolMeta')}
             </button>
           </div>
         </div>
@@ -625,7 +656,7 @@
                   id={`opponent-supertype-${idx}`}
                   name={`opponentSupertype${idx}`}
                   class="supertype-select"
-                  aria-label={`${opponentRoleLabel(idx)} supertype`}
+                  aria-label={t('frontdoor.supertypeAria', { role: opponentRoleLabel(idx) })}
                   value={opp.deck ? '__custom' : opp.supertype}
                   onchange={(e) => {
                     const val = (e.currentTarget as HTMLSelectElement).value
@@ -635,10 +666,10 @@
                   }}
                 >
                   {#if opp.deck}
-                    <option value="__custom">Custom</option>
+                    <option value="__custom">{t('frontdoor.supertypeCustom')}</option>
                   {/if}
                   {#each BOT_SUPERTYPES as st}
-                    <option value={st}>{st}</option>
+                    <option value={st}>{formatBotSupertype(st)}</option>
                   {/each}
                 </select>
 
@@ -647,7 +678,7 @@
                   class="choose-btn"
                   onclick={() => { pickerSeatIdx = idx }}
                 >
-                  {opp.deck ? 'Change' : 'Choose Deck'}
+                  {opp.deck ? t('frontdoor.changeDeck') : t('frontdoor.chooseDeck')}
                 </button>
               </div>
             </div>
@@ -667,7 +698,7 @@
               checked={autoFullscreen}
               onchange={(e) => toggleAutoFullscreen((e.currentTarget as HTMLInputElement).checked)}
             />
-            <span>Play in fullscreen <kbd>F</kbd></span>
+            <span>{t('frontdoor.playFullscreen')} <kbd>F</kbd></span>
           </label>
           <button
             type="button"
@@ -675,16 +706,16 @@
             disabled={!canStart}
             onclick={() => void startTable()}
           >
-            {starting ? 'Starting Table…' : 'Start Table'}
+            {starting ? t('frontdoor.startingTable') : t('frontdoor.startTable')}
           </button>
         </div>
       </section>
     </div>
 
     <footer class="fd-footer">
-      <img src="/dark-pack.png" alt="Dark Pack" class="dark-pack-logo" />
+      <img src="/dark-pack.png" alt={t('frontdoor.darkPackAlt')} class="dark-pack-logo" />
       <p class="legal-copy">
-        Portions of the materials are the copyrights and trademarks of Paradox Interactive AB, used under the Dark Pack Agreement. Games are recorded anonymously for two years to train and improve the rules engine and bot.
+        {t('frontdoor.legalCopy')}
       </p>
     </footer>
   </div>

@@ -8,6 +8,7 @@
   import { CARD_ASSETS } from './lib/config'
   import type { StressFixtureId } from './lib/fixtures/stress'
   import { GameController } from './lib/game/session.svelte'
+  import { t } from './lib/i18n'
   import { createUpdateChecker } from './lib/updateCheck'
 
   const controller = new GameController()
@@ -69,7 +70,7 @@
         catalogReady = true
       })
       .catch((err) => {
-        catalogLoadError = err instanceof Error ? err.message : 'Card catalog failed to load'
+        catalogLoadError = err instanceof Error ? err.message : t('app.catalogLoadError')
         catalogReady = true
       })
   })
@@ -187,8 +188,8 @@
 
 {#if !catalogReady}
   <div class="boot-screen">
-    <div class="boot-title">Zero VTES</div>
-    <div class="boot-sub">Loading KRCG card database…</div>
+    <div class="boot-title">{t('app.title')}</div>
+    <div class="boot-sub">{t('app.loadingCatalog')}</div>
   </div>
 {:else if mode === 'harness'}
   <StressHarness
@@ -211,7 +212,7 @@
   </div>
 {:else}
   {#if catalogLoadError}
-    <div class="catalog-warn">Card database offline: {catalogLoadError}</div>
+    <div class="catalog-warn">{t('app.catalogOffline', { error: catalogLoadError })}</div>
   {/if}
   <FrontDoor
     {controller}

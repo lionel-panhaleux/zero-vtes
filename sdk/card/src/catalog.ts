@@ -151,20 +151,59 @@ export function findCardByName(
   return cat.byName.get(normalizeNameKey(name))
 }
 
+function normalizeLangTag(lang: string | null | undefined): string | null {
+  if (!lang) return null
+  const normalized = lang.trim().replace(/_/g, '-').toLowerCase()
+  return normalized || null
+}
+
+function nonEmpty(value: string | undefined): string | undefined {
+  return typeof value === 'string' && value.trim().length > 0 ? value : undefined
+}
+
+function findI18nEntry(
+  i18n: Record<string, KrcgCardI18n> | undefined,
+  tag: string,
+): KrcgCardI18n | undefined {
+  if (!i18n) return undefined
+  const direct = i18n[tag]
+  if (direct) return direct
+  for (const [key, entry] of Object.entries(i18n)) {
+    if (normalizeLangTag(key) === tag) return entry
+  }
+  return undefined
+}
+
+export function resolvedCardTextLang(
+  card: Pick<KrcgCard, 'i18n'>,
+  lang?: string | null,
+): string {
+  const code = normalizeLangTag(lang)
+  if (!code || code === 'en' || code.startsWith('en-')) return 'en'
+  const exact = findI18nEntry(card.i18n, code)
+  if (nonEmpty(exact?.text)) return code
+  const short = code.split('-')[0] ?? code
+  if (short !== code) {
+    const base = findI18nEntry(card.i18n, short)
+    if (nonEmpty(base?.text)) return short
+  }
+  return 'en'
+}
+
 export function getLocalizedCard(
   card: Pick<KrcgCard, 'printed_name' | 'text' | 'i18n'>,
   lang?: string | null,
 ): { name: string; text: string } {
-  if (!lang) return { name: card.printed_name, text: card.text }
-  const code = lang.trim().toLowerCase()
+  const code = normalizeLangTag(lang)
   if (!code || code === 'en' || code.startsWith('en-')) {
     return { name: card.printed_name, text: card.text }
   }
   const short = code.split('-')[0] ?? code
-  const localized = card.i18n?.[code] ?? card.i18n?.[short]
+  const exact = findI18nEntry(card.i18n, code)
+  const base = short !== code ? findI18nEntry(card.i18n, short) : undefined
   return {
-    name: localized?.name || card.printed_name,
-    text: localized?.text || card.text,
+    name: nonEmpty(exact?.name) ?? nonEmpty(base?.name) ?? card.printed_name,
+    text: nonEmpty(exact?.text) ?? nonEmpty(base?.text) ?? card.text,
   }
 }
 
@@ -310,11 +349,13 @@ function slimI18n(raw: unknown): Record<string, KrcgCardI18n> | undefined {
   let any = false
   for (const [lang, entry] of Object.entries(raw as Record<string, unknown>)) {
     if (!entry || typeof entry !== 'object') continue
+    const key = normalizeLangTag(lang)
+    if (!key) continue
     const rec = entry as Record<string, unknown>
-    const name = typeof rec['name'] === 'string' ? rec['name'] : undefined
-    const text = typeof rec['text'] === 'string' ? rec['text'] : undefined
+    const name = typeof rec['name'] === 'string' ? nonEmpty(rec['name']) : undefined
+    const text = typeof rec['text'] === 'string' ? nonEmpty(rec['text']) : undefined
     if (name || text) {
-      out[lang.toLowerCase()] = { name, text }
+      out[key] = { name, text }
       any = true
     }
   }

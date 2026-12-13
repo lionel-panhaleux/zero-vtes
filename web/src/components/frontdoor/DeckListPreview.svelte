@@ -4,6 +4,7 @@
     buildDeckPreview,
     resolveLoupeCardId,
   } from '../../lib/game/decks'
+  import { formatCardTypeGroup, t } from '../../lib/i18n'
   import Card from '../cards/Card.svelte'
 
   interface Props {
@@ -18,9 +19,11 @@
     list,
     title = null,
     subtitle = null,
-    emptyMessage = 'Select a deck to preview.',
+    emptyMessage,
     loupeWidth = 244,
   }: Props = $props()
+
+  let resolvedEmptyMessage = $derived(emptyMessage ?? t('deck.preview.selectDeck'))
 
   let hoveredCardId = $state<number | null>(null)
   let pinnedCardId = $state<number | null>(null)
@@ -56,8 +59,17 @@
         {/if}
       </div>
       {#if summary.totalCount > 0}
-        <span class="preview-totals" title={`${summary.cryptCount} crypt, ${summary.libraryCount} library`}>
-          {summary.cryptCount}C · {summary.libraryCount}L
+        <span
+          class="preview-totals"
+          title={t('deck.preview.totalsTooltip', {
+            crypt: summary.cryptCount,
+            library: summary.libraryCount,
+          })}
+        >
+          {t('deck.preview.totalsShort', {
+            crypt: summary.cryptCount,
+            library: summary.libraryCount,
+          })}
         </span>
       {/if}
     </div>
@@ -71,17 +83,17 @@
         hoveredCardId = null
       }}
       role="region"
-      aria-label="Decklist preview"
+      aria-label={t('deck.preview.aria')}
     >
       {#if summary.totalCount === 0}
-        <div class="preview-empty">{emptyMessage}</div>
+        <div class="preview-empty">{resolvedEmptyMessage}</div>
       {:else}
         {#if summary.crypt.length > 0}
           <section class="deck-section">
             <header class="section-head">
-              <span class="section-name">Crypt ({summary.cryptCount})</span>
+              <span class="section-name">{t('deck.preview.cryptHeader', { count: summary.cryptCount })}</span>
               {#if summary.cryptAvgCap != null}
-                <span class="section-meta">avg {summary.cryptAvgCap.toFixed(1)}</span>
+                <span class="section-meta">{t('deck.preview.avgCap', { avg: summary.cryptAvgCap.toFixed(1) })}</span>
               {/if}
             </header>
             <div class="section-rows">
@@ -100,9 +112,14 @@
                   <span class="card-count">{card.count}×</span>
                   <span class="card-name">{card.name}</span>
                   {#if pinnedCardId === card.id}
-                    <span class="pin-dot" aria-label="Pinned"></span>
+                    <span class="pin-dot" aria-label={t('deck.preview.pinned')}></span>
                   {/if}
-                  <span class="cap-badge" title={card.capacity != null ? `Capacity ${card.capacity}` : 'Capacity unknown'}>
+                  <span
+                    class="cap-badge"
+                    title={card.capacity != null
+                      ? t('deck.preview.capacity', { n: card.capacity })
+                      : t('deck.preview.capacityUnknown')}
+                  >
                     {card.capacity ?? '—'}
                   </span>
                 </button>
@@ -114,7 +131,7 @@
         {#each summary.libraryGroups as group (group.type)}
           <section class="deck-section">
             <header class="section-head">
-              <span class="section-name">{group.type}</span>
+              <span class="section-name">{formatCardTypeGroup(group.type)}</span>
               <span class="section-count">{group.count}</span>
             </header>
             <div class="section-rows">
@@ -133,7 +150,7 @@
                   <span class="card-count">{card.count}×</span>
                   <span class="card-name">{card.name}</span>
                   {#if pinnedCardId === card.id}
-                    <span class="pin-dot" aria-label="Pinned"></span>
+                    <span class="pin-dot" aria-label={t('deck.preview.pinned')}></span>
                   {/if}
                 </button>
               {/each}
@@ -152,14 +169,16 @@
           style:width={`${loupeWidth}px`}
           style:height={`${loupeHeight}px`}
         >
-          <span>Hover a card to preview</span>
+          <span>{t('deck.preview.hoverCard')}</span>
         </div>
       {/if}
 
       <div class="loupe-bar">
         {#if pinnedCardId != null}
           <span class="loupe-status is-pinned">
-            {hoveredCardId != null && hoveredCardId !== pinnedCardId ? 'Previewing · pinned' : 'Pinned'}
+            {hoveredCardId != null && hoveredCardId !== pinnedCardId
+              ? t('deck.preview.previewingPinned')
+              : t('deck.preview.pinned')}
           </span>
           <button
             type="button"
@@ -168,10 +187,10 @@
               pinnedCardId = null
             }}
           >
-            Unpin
+            {t('deck.preview.unpin')}
           </button>
         {:else if activeCardId != null}
-          <span class="loupe-status">Hover to preview · click to pin</span>
+          <span class="loupe-status">{t('deck.preview.hoverOrPin')}</span>
         {/if}
       </div>
     </div>

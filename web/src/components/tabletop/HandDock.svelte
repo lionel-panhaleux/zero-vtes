@@ -7,6 +7,7 @@
     type CardRim,
   } from '../../lib/game/interaction'
   import type { GameController } from '../../lib/game/session.svelte'
+  import { t, tp } from '../../lib/i18n'
   import Card from '../cards/Card.svelte'
   import { SvgIcon } from '@krcg/vtes-card/svelte'
   import { CARD_ASSETS } from '../../lib/config'
@@ -81,10 +82,10 @@
     <button
       type="button"
       class="hud-btn"
-      title={isFullscreen ? 'Exit fullscreen (F)' : 'Enter fullscreen (F)'}
+      title={isFullscreen ? t('handDock.exitFullscreenTitle') : t('handDock.enterFullscreenTitle')}
       onclick={onToggleFullscreen}
     >
-      {isFullscreen ? 'Exit FS' : 'Fullscreen'}
+      {isFullscreen ? t('handDock.exitFs') : t('handDock.fullscreen')}
     </button>
   </div>
 
@@ -108,7 +109,7 @@
       >
         {#if showModePills}
           <!-- svelte-ignore a11y_click_events_have_key_events -->
-          <div class="anchored-modes" onclick={(e) => e.stopPropagation()} role="toolbar" tabindex="-1" aria-label="Choose card mode">
+          <div class="anchored-modes" onclick={(e) => e.stopPropagation()} role="toolbar" tabindex="-1" aria-label={t('handDock.chooseModeAria')}>
             {#each inter.modePills as pill (pill.key)}
               <button
                 type="button"
@@ -181,7 +182,7 @@
   </div>
 
   <div class="self-piles">
-    <div class="pile-box" title={`Library: ${seat.library.length} cards`}>
+    <div class="pile-box" title={tp('handDock.libraryTitle', seat.library.length)}>
       <Card
         faceDown={true}
         width={miniWidth}
@@ -193,10 +194,10 @@
             }
           : undefined}
       />
-      <span class="pile-badge">L {seat.library.length}</span>
+      <span class="pile-badge">{t('handDock.pileLibrary', { n: seat.library.length })}</span>
     </div>
 
-    <div class="pile-box" title={`Crypt: ${seat.crypt.length} cards`}>
+    <div class="pile-box" title={tp('handDock.cryptTitle', seat.crypt.length)}>
       <Card
         faceDown={true}
         cryptBack={true}
@@ -209,12 +210,12 @@
             }
           : undefined}
       />
-      <span class="pile-badge">C {seat.crypt.length}</span>
+      <span class="pile-badge">{t('handDock.pileCrypt', { n: seat.crypt.length })}</span>
     </div>
 
     <div
       class="pile-box pile-clickable"
-      title={`Ash Heap: ${seat.ash_heap.length} cards (click to browse)`}
+      title={tp('handDock.ashTitle', seat.ash_heap.length)}
     >
       {#if topAsh}
         <Card
@@ -242,10 +243,10 @@
             controller.openPopover(seat.seat, 'ash_heap')
           }}
         >
-          ASH
+          {t('handDock.emptyAsh')}
         </button>
       {/if}
-      <span class="pile-badge">A {seat.ash_heap.length}</span>
+      <span class="pile-badge">{t('handDock.pileAsh', { n: seat.ash_heap.length })}</span>
     </div>
   </div>
 </div>

@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { TableView } from '@krcg/zvtes-client'
-  import { cardDisplayName, getCard } from '@krcg/vtes-card/core'
+  import { getCard } from '@krcg/vtes-card/core'
   import {
     findLimboCards,
     formatCompactOption,
@@ -21,6 +21,7 @@
   import { computeBoardLayout } from '../../lib/game/layout'
   import { computeTableSeating, seatLetter } from '../../lib/game/seating'
   import type { GameController } from '../../lib/game/session.svelte'
+  import { localizedCardName, t } from '../../lib/i18n'
   import Card from '../cards/Card.svelte'
   import { SvgIcon } from '@krcg/vtes-card/svelte'
   import { CARD_ASSETS } from '../../lib/config'
@@ -110,7 +111,10 @@
     }
     return {
       slotRef,
-      name: info?.printed_name ?? `Slot ${slotRef.slot + 1}`,
+      name:
+        unc.card.id != null
+          ? localizedCardName(unc.card.id, t('tabletop.influenceSlot', { n: slotRef.slot + 1 }))
+          : t('tabletop.influenceSlot', { n: slotRef.slot + 1 }),
       counters: unc.counters,
       cap,
       transfersLeft,
@@ -156,7 +160,7 @@
     return {
       ...base,
       disciplines: base.disciplines ?? [],
-      name: cardDisplayName(base.id),
+      name: localizedCardName(base.id),
       seatNote,
       isTargetingViewer,
     }
@@ -206,7 +210,7 @@
 
   let resolvingTerms = $derived(
     view.referendum != null &&
-      (resolvingCard?.tag === 'VOTE' ||
+      (resolvingCard?.tag === t('resolving.tag.vote') ||
         resolvingCard?.id === resolveReferendumCardId(view))
       ? formatReferendumTerms(view.referendum, view, viewerSeat)
       : [],
@@ -283,7 +287,7 @@
     <div class="error-strip" role="alert">
       <span>{controller.errorBanner}</span>
       <button type="button" class="ghost" onclick={() => { controller.errorBanner = null }}>
-        Dismiss
+        {t('ui.dismiss')}
       </button>
     </div>
   {/if}
@@ -345,8 +349,8 @@
         : resolvingCard
           ? `${resolvingCard.tag}: ${resolvingCard.name}`
           : nonCardAction
-            ? `ACTION: ${nonCardAction.label}`
-            : 'Played cards'}
+            ? t('tabletop.actionAria', { label: nonCardAction.label })
+            : t('tabletop.playedCardsAria')}
     >
       {#if !activeHold && trayCards.length > 0}
         <div class="action-played-tray">
@@ -358,7 +362,7 @@
                   {#each played.disciplines as d}
                     <span
                       class="played-mini-disc"
-                      title={`${formatDisciplineName(d.discipline)} (${d.superior ? 'Superior' : 'Inferior'})`}
+                      title={t('discipline.titleWithLevel', { name: formatDisciplineName(d.discipline), level: d.superior ? t('discipline.superior') : t('discipline.inferior') })}
                     >
                       <SvgIcon
                         kind="disc"
@@ -373,7 +377,7 @@
                 </span>
               {/if}
               {#if played.canceled}
-                <span class="played-canceled-tag">CANCELED</span>
+                <span class="played-canceled-tag">{t('tabletop.canceledBadge')}</span>
               {/if}
               <Card
                 cardId={played.cardId}
@@ -409,7 +413,7 @@
           <div class="resolving-head">
             <span
               class="resolving-tag"
-              class:tag-alert={feat.canceled || feat.tag === 'TORPOR' || feat.tag === 'BURNED' || feat.tag === 'BLOCK FAILS'}
+              class:tag-alert={Boolean(feat.canceled || feat.alert)}
             >
               {feat.tag}
             </span>
@@ -423,7 +427,7 @@
                 <span
                   class="resolving-disc-badge"
                   class:disc-sup={d.superior}
-                  title={`${formatDisciplineName(d.discipline)} (${d.superior ? 'Superior' : 'Inferior'})`}
+                  title={t('discipline.titleWithLevel', { name: formatDisciplineName(d.discipline), level: d.superior ? t('discipline.superior') : t('discipline.inferior') })}
                 >
                   <SvgIcon
                     kind="disc"
@@ -433,7 +437,7 @@
                     size="14px"
                     assets={CARD_ASSETS}
                   />
-                  <span>{d.superior ? 'SUP' : 'INF'}</span>
+                  <span>{d.superior ? t('discipline.supShort') : t('discipline.infShort')}</span>
                 </span>
               {/each}
             </div>
@@ -471,24 +475,24 @@
         {#if resolvingCard.disciplines.length > 0}
           <div class="resolving-disc-row">
             {#each resolvingCard.disciplines as d}
-              <span
-                class="resolving-disc-badge"
-                class:disc-sup={d.superior}
-                title={`${formatDisciplineName(d.discipline)} (${d.superior ? 'Superior' : 'Inferior'})`}
-              >
-                <SvgIcon
-                  kind="disc"
-                  code={d.discipline}
-                  superior={d.superior}
-                  backed={true}
-                  size="14px"
-                  assets={CARD_ASSETS}
-                />
-                <span>{d.superior ? 'SUP' : 'INF'}</span>
-              </span>
-            {/each}
-          </div>
-        {/if}
+                <span
+                  class="resolving-disc-badge"
+                  class:disc-sup={d.superior}
+                  title={t('discipline.titleWithLevel', { name: formatDisciplineName(d.discipline), level: d.superior ? t('discipline.superior') : t('discipline.inferior') })}
+                >
+                  <SvgIcon
+                    kind="disc"
+                    code={d.discipline}
+                    superior={d.superior}
+                    backed={true}
+                    size="14px"
+                    assets={CARD_ASSETS}
+                  />
+                  <span>{d.superior ? t('discipline.supShort') : t('discipline.infShort')}</span>
+                </span>
+              {/each}
+            </div>
+          {/if}
         <Card
           cardId={resolvingCard.id}
           width={98}
@@ -502,7 +506,7 @@
         />
         {#if resolvingTerms.length > 0}
           <div class="resolving-terms">
-            <span class="resolving-terms-k">Terms:</span>
+            <span class="resolving-terms-k">{t('tabletop.termsPrefix')}</span>
             {#each resolvingTerms as term}
               <span
                 class="resolving-term"
@@ -581,7 +585,7 @@
           }}
         >
           <div class="resolving-head">
-            <span class="resolving-tag">ACTION</span>
+            <span class="resolving-tag">{t('stage.actionTag')}</span>
             <span class="resolving-seat" class:seat-alert={nonCardAction.isTargetingViewer}>
               {nonCardAction.seatNote}
             </span>
@@ -590,11 +594,17 @@
           <div class="noncard-action-actor">{nonCardAction.actingName}</div>
           <div class="noncard-action-stats">
             {#if nonCardAction.bleed != null}
-              <span class="noncard-chip chip-crimson">Bleed {nonCardAction.bleed}</span>
+              <span class="noncard-chip chip-crimson">
+                {t('tabletop.actionBleed', { n: nonCardAction.bleed })}
+              </span>
             {/if}
-            <span class="noncard-chip">Stealth {nonCardAction.stealth}</span>
+            <span class="noncard-chip">
+              {t('tabletop.actionStealth', { n: nonCardAction.stealth })}
+            </span>
             {#if nonCardAction.intercept != null}
-              <span class="noncard-chip chip-block">Int {nonCardAction.intercept}</span>
+              <span class="noncard-chip chip-block">
+                {t('tabletop.actionInterceptShort', { n: nonCardAction.intercept })}
+              </span>
             {:else}
               <span class="noncard-chip chip-muted">{nonCardAction.step}</span>
             {/if}
@@ -658,9 +668,14 @@
       <div class="bar-head">
         <span class="bar-title">{influenceSummary.name}</span>
         <span class="bar-stat">
-          {influenceSummary.counters}{influenceSummary.cap != null ? `/${influenceSummary.cap}` : ''} blood
+          {influenceSummary.cap != null
+            ? t('tabletop.influenceBloodCap', {
+                counters: influenceSummary.counters,
+                cap: influenceSummary.cap,
+              })
+            : t('tabletop.influenceBlood', { counters: influenceSummary.counters })}
           {#if influenceSummary.transfersLeft > 0}
-            · {influenceSummary.transfersLeft}T left
+            · {t('tabletop.influenceTransfersLeft', { n: influenceSummary.transfersLeft })}
           {/if}
         </span>
       </div>
@@ -670,17 +685,17 @@
           <button
             type="button"
             class="danger inf-btn"
-            title="Transfer 1 blood back to pool (costs 2 transfers)"
+            title={t('tabletop.transferBackTitle')}
             onclick={() => controller.submitOption(tbOpt, undefined, true)}
           >
-            -1 (2T)
+            {t('tabletop.transferBackLabel')}
           </button>
         {/if}
         {#each influenceSummary.addSteps as step}
           <button
             type="button"
             class="primary inf-btn"
-            title={`Transfer ${step} pool to ${influenceSummary.name}`}
+            title={t('tabletop.transferPoolTitle', { n: step, name: influenceSummary.name })}
             onclick={() => controller.queueTransfers(influenceSummary.slotRef, step)}
           >
             +{step}
@@ -693,7 +708,7 @@
             class="primary inf-out-btn"
             onclick={() => controller.submitOption(outOpt)}
           >
-            Influence Out
+            {t('tabletop.influenceOut')}
           </button>
         {/if}
         {#if influenceSummary.actions.merge}
@@ -703,11 +718,11 @@
             class="primary inf-out-btn"
             onclick={() => controller.submitOption(mergeOpt)}
           >
-            Merge
+            {t('tabletop.merge')}
           </button>
         {/if}
         <button type="button" class="ghost inf-close" onclick={() => controller.clearStage()}>
-          Done
+          {t('ui.done')}
         </button>
       </div>
     </div>
@@ -746,7 +761,7 @@
           </button>
         {/each}
         <button type="button" class="ghost" onclick={() => controller.clearStage()}>
-          Cancel
+          {t('ui.cancel')}
         </button>
       </div>
     </div>

@@ -93,8 +93,10 @@ stays sharp at any scale:
      generous white diamond borders, no type icon on Master cards, stacked
      Action icons and printed titles (`RECRUIT ACTION`, `EQUIP ACTION`,
      `EMPLOY ACTION`, `POLITICAL ACTION` + `1 Vote`, `POWER ACTION`, `MODIFIER`,
-     etc.) directly under the type icon, and library discipline icons centered
-     vertically on the left bar.
+     etc., localized via `libraryTypeGroupsForCard(card, lang)` when
+     `resolvedCardTextLang(card, lang)` resolves a non-empty localized KRCG
+     card text, falling back to English otherwise) directly under the type
+     icon, and library discipline icons centered vertically on the left bar.
    - **Clan crests and Paths**: the 26 legacy `VTES-MSE` frames (preserving
      Sabbat blood-wax-seal antitribu icons) and Caitiff carry baked crests; all
      14 modern V5 `pyvtesmaker` clans, Imbued creeds, V5 Sabbat Paths
@@ -478,6 +480,30 @@ Predator on RIGHT**.
      `/var/www/zero` on `frankfurt` behind `server_setup.nginx_site`).
    - Run locally against a local `zvtes-server` with
      `VITE_ENGINE_SERVER=http://127.0.0.1:8040 npm run dev --prefix web`.
+   - **Internationalization (`web/src/lib/i18n/`)**:
+     - Typed canonical `en` catalog (`locales/en.ts`, exporting `MessageKey`
+       and `Messages`), locale registry (`catalog.ts`), reactive Svelte 5
+       locale store (`store.svelte.ts`) defaulting to `navigator.languages`
+       (BCP-47 exact then base-subtag matching, fallback `'en'`) with
+       `localStorage` persistence (`zvtes.web.locale`) and SSR-safe
+       `document.documentElement.lang` sync, `{param}` interpolation and
+       `Intl.PluralRules` cardinal/ordinal helpers (`index.ts`), and exhaustive
+       `@krcg/zvtes-client` enum maps (`enums.ts`). Additional locales drop in
+       as standalone `locales/<code>.ts` files typed against `Messages` and
+       registered in `LOCALES`.
+     - Compact `LocaleSelector.svelte` sits in both the Front Door header
+       (`FrontDoor.svelte`) and the right-rail table footer
+       (`RightColumn.svelte`), switching UI, prompts, deck preview, card faces,
+       and the live game log reactively mid-game without reload. `Card.svelte`
+       forwards `lang` (defaulting to the active locale) to `@krcg/vtes-card`
+       `CardFace` and `cardDisplayName` / `getLocalizedCard`, and every
+       user-visible string across `web/src/` resolves through
+       `web/src/lib/i18n/`.
+     - Verified by `web/tests/i18n.test.ts` (browser-default + `localStorage` +
+       `document.documentElement.lang` sync, catalog completeness and `{param}`
+       placeholder parity across `LOCALES`, exhaustive `@krcg/zvtes-client`
+       enum coverage, `Card.svelte` `lang` forwarding, and a Svelte template
+       audit catching hardcoded English text or static user-facing attributes).
    - **Brand icons, SEO, social card, and AI discovery** (`web/index.html`,
      `web/public/`): ships a V5 Print Charcoal icon set (`favicon.svg`,
      multi-size `favicon.ico` at `16`/`32`/`48`, `180x180`

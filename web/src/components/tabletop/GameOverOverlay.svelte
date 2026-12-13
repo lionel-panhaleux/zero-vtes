@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { OverMessage } from '@krcg/zvtes-client'
   import { formatVp, seatLetter } from '../../lib/game/seating'
+  import { END_REASON_KEYS, t } from '../../lib/i18n'
 
   interface Props {
     over: OverMessage
@@ -15,55 +16,48 @@
   let isPaused = $derived(over.reason.type === 'idle_timeout' && onResume != null)
 
   let reasonText = $derived.by(() => {
-    switch (over.reason.type) {
-      case 'last_standing':
-        return 'Last Methuselah standing'
-      case 'time_limit':
-        return 'Time limit reached'
-      case 'humans_ousted':
-        return 'All human seats ousted'
-      case 'abandoned':
-        return `Abandoned by Seat ${seatLetter(over.reason.seat)}`
-      case 'idle_timeout':
-        return 'Paused (idle timeout)'
-      case 'engine_error':
-        return 'Engine error'
-      default:
-        return over.reason.type.replace(/_/g, ' ')
+    if (over.reason.type === 'abandoned') {
+      return t('endReason.abandoned', { seat: seatLetter(over.reason.seat) })
     }
+    const key = END_REASON_KEYS[over.reason.type]
+    return key ? t(key) : t('endReason.unknown')
   })
 </script>
 
 <div class="gameover-backdrop">
-  <div class="gameover-card" role="dialog" aria-label="Game over">
+  <div class="gameover-card" role="dialog" aria-label={t('gameover.aria')}>
     <h2 class="go-title">
       {#if isPaused}
-        Table Paused
+        {t('gameover.tablePaused')}
       {:else if over.winner != null}
-        Seat {seatLetter(over.winner)} Wins
+        {t('gameover.seatWins', { seat: seatLetter(over.winner) })}
       {:else}
-        Table Complete
+        {t('gameover.tableComplete')}
       {/if}
     </h2>
-    <div class="go-reason">{reasonText} · Turn {over.view.turn}</div>
+    <div class="go-reason">
+      {t('gameover.reasonTurn', { reason: reasonText, turn: over.view.turn })}
+    </div>
 
     <div class="go-table">
       {#each over.view.seats as s}
         <div class="go-row" class:is-winner={over.winner === s.seat} class:is-self={s.seat === selfSeat}>
           <span class="go-letter" class:is-self={s.seat === selfSeat}>{seatLetter(s.seat)}</span>
           <span class="go-name">{s.name}</span>
-          <span class="go-vp">{formatVp(over.vp_halves[s.seat] ?? s.vp_halves)} VP</span>
+          <span class="go-vp">
+            {t('seatArea.vpValue', { vp: formatVp(over.vp_halves[s.seat] ?? s.vp_halves) })}
+          </span>
         </div>
       {/each}
     </div>
 
     <div class="go-actions">
-      <button type="button" class="ghost" onclick={onReport}>Report Issue</button>
+      <button type="button" class="ghost" onclick={onReport}>{t('gameover.reportIssue')}</button>
       {#if isPaused}
-        <button type="button" class="ghost" onclick={onReturnFrontDoor}>New Table</button>
-        <button type="button" class="primary" onclick={onResume}>Resume Table</button>
+        <button type="button" class="ghost" onclick={onReturnFrontDoor}>{t('gameover.newTable')}</button>
+        <button type="button" class="primary" onclick={onResume}>{t('gameover.resumeTable')}</button>
       {:else}
-        <button type="button" class="primary" onclick={onReturnFrontDoor}>New Table</button>
+        <button type="button" class="primary" onclick={onReturnFrontDoor}>{t('gameover.newTable')}</button>
       {/if}
     </div>
   </div>

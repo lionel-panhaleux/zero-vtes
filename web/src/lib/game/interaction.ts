@@ -1,8 +1,11 @@
 import type {
+  ActionKind,
+  ActionStep,
   Allocation,
   Card,
   Decision,
   DisciplineLevel,
+  DueKind,
   Effect,
   Event,
   InPlayView,
@@ -18,58 +21,33 @@ import type {
   Window,
   ZoneRef,
 } from '@krcg/zvtes-client'
-import { cardDisplayName, formatClanId } from '@krcg/vtes-card/core'
+import { formatClanId } from '@krcg/vtes-card/core'
+import {
+  formatOrdinal,
+  localizedCardName,
+  localizedMinionName,
+  t,
+  tp,
+} from '../i18n'
+import {
+  ACTION_KIND_KEYS,
+  ACTION_STEP_KEYS,
+  COMBAT_WINDOW_KEYS,
+  DISCIPLINE_KEYS,
+  DUE_KIND_KEYS,
+  DUE_KIND_REQUIRED_KEYS,
+  formatCardType,
+  formatDiscipline,
+  formatPhase,
+  formatStrikeKind,
+  formatValue,
+  formatZoneLower,
+  type CombatWindow,
+} from '../i18n/enums'
 import { seatLetter } from './seating'
 
-export const DISCIPLINE_NAMES: Record<string, string> = {
-  abo: 'Abombwe',
-  ani: 'Animalism',
-  aus: 'Auspex',
-  cel: 'Celerity',
-  chi: 'Chimerstry',
-  dai: 'Daimoinon',
-  dem: 'Dementation',
-  dom: 'Dominate',
-  fli: 'Flight',
-  flight: 'Flight',
-  for: 'Fortitude',
-  mal: 'Maleficia',
-  mel: 'Melpominee',
-  myt: 'Mytherceria',
-  nec: 'Necromancy',
-  obe: 'Obeah',
-  obf: 'Obfuscate',
-  obl: 'Oblivion',
-  obt: 'Obtenebration',
-  pot: 'Potence',
-  pre: 'Presence',
-  pro: 'Protean',
-  qui: 'Quietus',
-  san: 'Sanguinus',
-  ser: 'Serpentis',
-  spi: 'Spiritus',
-  str: 'Striga',
-  tem: 'Temporis',
-  tha: 'Blood Sorcery',
-  thn: 'Thanatosis',
-  val: 'Valeren',
-  vic: 'Vicissitude',
-  vis: 'Visceratika',
-  def: 'Defense',
-  inn: 'Innocence',
-  jud: 'Judgment',
-  jus: 'Judgment',
-  mar: 'Martyrdom',
-  red: 'Redemption',
-  ven: 'Vengeance',
-  vin: 'Vision',
-  viz: 'Vision',
-}
-
 export function formatDisciplineName(code: string | null | undefined): string {
-  if (!code) return ''
-  const key = code.toLowerCase()
-  return DISCIPLINE_NAMES[key] ?? formatValueId(code)
+  return formatDiscipline(code)
 }
 
 export function optionDisciplineIcons(opt: OptionView): DisciplineLevel[] {
@@ -79,7 +57,7 @@ export function optionDisciplineIcons(opt: OptionView): DisciplineLevel[] {
   if (
     (opt.kind === 'choose_discipline' || opt.kind === 'slot') &&
     opt.value &&
-    DISCIPLINE_NAMES[opt.value.toLowerCase()]
+    DISCIPLINE_KEYS[opt.value.toLowerCase()]
   ) {
     return [{ discipline: opt.value.toLowerCase(), superior: false }]
   }
@@ -509,10 +487,9 @@ export function findCardByCopy(
     for (const [list, zone] of minionGroups) {
       for (const m of list) {
         if (m.card.copy === copy) {
-          const suffix = m.card.numbered && m.card.numbered > 1 ? ` (${m.card.numbered})` : ''
           return {
             id: m.card.id ?? null,
-            name: `${m.name}${suffix}`,
+            name: localizedMinionName(m.card.id, m.name, m.card.numbered),
             seat: s.seat,
             zone,
             minion: m,
@@ -522,7 +499,7 @@ export function findCardByCopy(
           if (c.card.copy === copy) {
             return {
               id: c.card.id ?? null,
-              name: cardDisplayName(c.card.id),
+              name: localizedCardName(c.card.id),
               seat: s.seat,
               zone: 'in_play',
             }
@@ -534,7 +511,7 @@ export function findCardByCopy(
       if (c.card.copy === copy) {
         return {
           id: c.card.id ?? null,
-          name: cardDisplayName(c.card.id),
+          name: localizedCardName(c.card.id),
           seat: s.seat,
           zone: 'in_play',
         }
@@ -544,7 +521,7 @@ export function findCardByCopy(
       if (u.card.copy === copy) {
         return {
           id: u.card.id ?? null,
-          name: cardDisplayName(u.card.id, 'Uncontrolled'),
+          name: localizedCardName(u.card.id, t('card.uncontrolled')),
           seat: s.seat,
           zone: 'uncontrolled',
         }
@@ -573,10 +550,9 @@ export function findAttachmentHost(
     for (const [list, zone] of groups) {
       for (const m of list) {
         if (m.cards.some((c) => c.card.copy === copy)) {
-          const suffix = m.card.numbered && m.card.numbered > 1 ? ` (${m.card.numbered})` : ''
           return {
             minion: m,
-            name: `${m.name}${suffix}`,
+            name: localizedMinionName(m.card.id, m.name, m.card.numbered),
             seat: s.seat,
             zone,
           }
@@ -606,8 +582,8 @@ export function resolveActionTarget(
   if (a.bleed_target != null) {
     const isViewer = a.bleed_target === viewerSeat
     return {
-      label: isViewer ? 'YOU' : `Seat ${seatLetter(a.bleed_target)}`,
-      shortLabel: isViewer ? 'YOU' : seatLetter(a.bleed_target),
+      label: isViewer ? t('seat.youCaps') : t('seat.label', { seat: seatLetter(a.bleed_target) }),
+      shortLabel: isViewer ? t('seat.youCaps') : seatLetter(a.bleed_target),
       alert: isViewer,
       cardId: null,
       copy: null,
@@ -618,8 +594,8 @@ export function resolveActionTarget(
   if (a.target?.kind === 'seat') {
     const isViewer = a.target.seat === viewerSeat
     return {
-      label: isViewer ? 'YOU' : `Seat ${seatLetter(a.target.seat)}`,
-      shortLabel: isViewer ? 'YOU' : seatLetter(a.target.seat),
+      label: isViewer ? t('seat.youCaps') : t('seat.label', { seat: seatLetter(a.target.seat) }),
+      shortLabel: isViewer ? t('seat.youCaps') : seatLetter(a.target.seat),
       alert: isViewer && a.seat !== viewerSeat,
       cardId: null,
       copy: null,
@@ -766,18 +742,8 @@ export function resolveLimboCard(view: TableView | null): LimboCardInfo | null {
 }
 
 export function formatActionStep(step: string): string {
-  const map: Record<string, string> = {
-    announced: 'As announced',
-    open: 'Block window',
-    attempt: 'Block attempt',
-    declined: 'Blocks declined',
-    would_succeed: 'Succeeding',
-    blocked: 'Blocked',
-    after_combat: 'After combat',
-    resolved: 'After resolution',
-    diablerie: 'Diablerie',
-  }
-  return map[step] ?? step.replace(/_/g, ' ')
+  const key = ACTION_STEP_KEYS[step as ActionStep]
+  return key ? t(key) : step.replace(/_/g, ' ')
 }
 
 export interface TabletopNonCardAction {
@@ -820,7 +786,7 @@ export function resolveTabletopAction(
 
 export function resolveActionLabel(view: TableView | null): string {
   if (!view?.action) return ''
-  if (view.action.card?.id != null) return cardDisplayName(view.action.card.id)
+  if (view.action.card?.id != null) return localizedCardName(view.action.card.id)
   if (view.action.source != null) {
     const src = findCardByCopy(view, view.action.source)
     if (src) return src.name
@@ -833,24 +799,8 @@ export function resolveReferendumCardId(view: TableView | null): number | null {
 }
 
 export function formatActionKind(kind: string): string {
-  const labels: Record<string, string> = {
-    bleed: 'Bleed',
-    hunt: 'Hunt',
-    leave_torpor: 'Leave Torpor',
-    rescue: 'Rescue from Torpor',
-    diablerie: 'Diablerie',
-    employ: 'Employ',
-    recruit: 'Recruit',
-    political: 'Political Action',
-    burn_card: 'Burn Card',
-    steal_card: 'Steal Card',
-    equip: 'Equip',
-    equip_from: 'Equip from',
-    become_anarch: 'Become Anarch',
-    red_list_hunt: 'Hunt Red List',
-    burn_imbued: 'Burn Imbued',
-  }
-  return labels[kind] ?? kind.replace(/_/g, ' ')
+  const key = ACTION_KIND_KEYS[kind as ActionKind]
+  return key ? t(key) : kind.replace(/_/g, ' ')
 }
 
 function capitalizeFirst(s: string): string {
@@ -859,41 +809,37 @@ function capitalizeFirst(s: string): string {
 }
 
 export function formatValueId(value: string | null | undefined): string {
-  if (!value) return ''
-  const pathNames: Record<string, string> = {
-    caine: 'Caine',
-    cathari: 'Cathari',
-    death_and_the_soul: 'Death and the Soul',
-    power_and_the_inner_voice: 'Power and the Inner Voice',
-  }
-  if (pathNames[value]) return pathNames[value]!
-  return formatClanId(value)
+  return formatValue(value)
 }
 
 function formatStrikeShort(s: Strike | null | undefined): string {
-  if (!s) return 'Strike'
-  const agg = s.aggravated ? ' AGG' : ''
-  const rng = s.ranged ? ' R' : ''
+  if (!s) return t('strike.generic')
+  const agg = s.aggravated ? ` ${t('strike.aggTag')}` : ''
+  const rng = s.ranged ? ` ${t('strike.rangedTag')}` : ''
   switch (s.kind) {
     case 'hand':
-      return s.n != null ? `Hand ${s.n}${agg}` : `Hand Strike${agg}`
+      return s.n != null
+        ? `${t('strike.handN', { n: s.n })}${agg}`
+        : `${t('strike.hand')}${agg}`
     case 'melee':
-      return s.n != null ? `Melee ${s.n}${agg}` : `Melee${agg}`
+      return s.n != null
+        ? `${t('strike.meleeN', { n: s.n })}${agg}`
+        : `${t('strike.melee')}${agg}`
     case 'damage':
-      return s.n != null ? `${s.n}${rng}${agg} dmg` : `Damage${rng}${agg}`
+      return s.n != null
+        ? t('strike.damageN', { n: s.n, flags: `${rng}${agg}` })
+        : t('strike.damage', { flags: `${rng}${agg}` })
     case 'dodge':
-      return 'Dodge'
+      return t('strike.dodge')
     case 'combat_ends':
-      return 'Combat Ends'
+      return t('strike.combatEnds')
     case 'steal_blood':
-      return s.n != null ? `Steal ${s.n} blood` : 'Steal blood'
+      return s.n != null
+        ? t('strike.stealBloodN', { n: s.n })
+        : t('strike.stealBlood')
     default:
-      return capitalizeFirst(s.kind.replace(/_/g, ' '))
+      return capitalizeFirst(formatStrikeKind(s.kind))
   }
-}
-
-function plural(n: number, one: string, many: string): string {
-  return Math.abs(n) === 1 ? `${Math.abs(n)} ${one}` : `${Math.abs(n)} ${many}`
 }
 
 function formatEffectPart(e: Effect, view: TableView | null): string | null {
@@ -905,288 +851,351 @@ function formatEffectPart(e: Effect, view: TableView | null): string | null {
     e.copy != null
       ? findCardByCopy(view, e.copy)?.name ?? null
       : e.card != null
-        ? cardDisplayName(e.card)
+        ? localizedCardName(e.card)
         : null
 
   switch (e.kind) {
     case 'action':
-      if (d === 'discard_phase') return n < 0 ? 'Discard action' : '+1 discard action'
-      if (d === 'master_phase') return n > 0 ? '+1 master action' : 'Master action'
-      if (d === 'out_of_turn_master') return 'Out-of-turn master'
-      if (d === 'continue_after_resolution') return 'Continue action'
-      if (d === 'any_action') return 'Take action'
-      if (d === 'play_library_aim') return 'Play aim'
+      if (d === 'discard_phase') {
+        return n < 0 ? t('effect.action.discardPhaseNeg') : t('effect.action.discardPhasePos')
+      }
+      if (d === 'master_phase') {
+        return n > 0 ? t('effect.action.masterPhasePos') : t('effect.action.masterPhase')
+      }
+      if (d === 'out_of_turn_master') return t('effect.action.outOfTurnMaster')
+      if (d === 'continue_after_resolution') return t('effect.action.continueAfterResolution')
+      if (d === 'any_action') return t('effect.action.anyAction')
+      if (d === 'play_library_aim') return t('effect.action.playLibraryAim')
       return e.action && e.action !== 'card' && e.action !== 'ability'
         ? formatActionKind(e.action)
-        : 'Action'
+        : t('effect.action.default')
     case 'transfers':
-      if (d === 'none_next_influence') return 'Lose next transfers'
-      return n < 0 ? plural(a, 'transfer', 'transfers') : `+${plural(n, 'transfer', 'transfers')}`
+      if (d === 'none_next_influence') return t('effect.transfers.noneNext')
+      return n < 0
+        ? tp('unit.transfer', a)
+        : t('effect.transfers.plus', { transfers: tp('unit.transfer', n) })
     case 'pool':
-      if (d === 'from_counter') return 'Counter → Pool'
-      if (d === 'all_counters') return 'All counters → Pool'
-      if (d === 'from_blood') return `${n} Blood → Pool`
-      if (d === 'allocated') return 'Gives pool'
-      if (e.cost && e.x) return 'Pay X pool'
-      if (e.cost) return `Pay ${a} pool`
-      if (e.when === 'successful') return `+${n} pool if successful`
-      if (on === 'prey' && n < 0) return `Prey -${a} pool`
-      return n < 0 ? `Burn ${a} pool` : `+${n} pool`
+      if (d === 'from_counter') return t('effect.pool.fromCounter')
+      if (d === 'all_counters') return t('effect.pool.allCounters')
+      if (d === 'from_blood') return t('effect.pool.fromBlood', { n })
+      if (d === 'allocated') return t('effect.pool.allocated')
+      if (e.cost && e.x) return t('effect.pool.payX')
+      if (e.cost) return t('effect.pool.payN', { n: a })
+      if (e.when === 'successful') return t('effect.pool.gainIfSuccessful', { n })
+      if (on === 'prey' && n < 0) return t('effect.pool.preyLoss', { n: a })
+      return n < 0 ? t('effect.pool.burnN', { n: a }) : t('effect.pool.gainN', { n })
     case 'blood':
-      if (d === 'to_pool') return a > 1 ? `${a} Blood → Pool` : 'Blood → Pool'
-      if (d === 'from_pool') return a > 1 ? `${a} Pool → Blood` : 'Pool → Blood'
-      if (d === 'from_host') return `Give ${n} blood`
-      if (d === 'from_target') return e.x ? 'Steal X blood' : `Steal ${n} blood`
-      if (d === 'to_start') return '+Blood'
-      if (d === 'per_hostage') return '+1 blood / hostage'
-      if (d === 'two_oldest') return '+1 blood (2 oldest)'
-      if (d === 'from_counter') return 'Counter → Blood'
-      if (d === 'all_counters') return 'Counters → Blood'
-      if (d === 'ash_ally') return `+${n} blood`
-      if (d === 'ash_ally_unlock') return `+${n} blood & unlock`
-      if (d === 'target_host') return `Host -${a} blood`
-      if (d === 'each_ready_vampire') return `Each ready -${a} blood`
-      if (d === 'own_clan') return 'Clan -1 blood'
-      if (d === 'own_anarch') return '+1 blood (own Anarch)'
-      if (d === 'others') return 'Give blood'
-      if (d === 'circle_move') return 'Move circle blood'
-      if (d === 'to_clan') return `Move ${a} blood`
-      if (d === 'uncontrolled_to_pool') return 'Uncontrolled → Pool'
-      if (d === 'hunt_bonus') return `+${n} hunt blood`
-      if (d === 'host_burns') return `Host -${a} blood`
-      if (d === 'host' && on === 'target') return n < 0 ? `Host -${a} blood` : `+${n} blood to host`
-      if (e.cost && e.x) return 'Burn X blood'
-      if (e.cost) return `${a} blood`
-      if (on === 'uncontrolled') return `+${n} blood (uncontrolled)`
-      if (on === 'card') return `+${n} blood on card`
-      return n < 0 ? `-${a} blood` : `+${n} blood`
+      if (d === 'to_pool') {
+        return a > 1 ? t('effect.blood.toPoolN', { n: a }) : t('effect.blood.toPoolOne')
+      }
+      if (d === 'from_pool') {
+        return a > 1 ? t('effect.blood.fromPoolN', { n: a }) : t('effect.blood.fromPoolOne')
+      }
+      if (d === 'from_host') return t('effect.blood.fromHost', { n })
+      if (d === 'from_target') {
+        return e.x ? t('effect.blood.stealX') : t('effect.blood.stealN', { n })
+      }
+      if (d === 'to_start') return t('effect.blood.toStart')
+      if (d === 'per_hostage') return t('effect.blood.perHostage')
+      if (d === 'two_oldest') return t('effect.blood.twoOldest')
+      if (d === 'from_counter') return t('effect.blood.fromCounter')
+      if (d === 'all_counters') return t('effect.blood.allCounters')
+      if (d === 'ash_ally') return t('effect.blood.gainN', { n })
+      if (d === 'ash_ally_unlock') return t('effect.blood.ashAllyUnlock', { n })
+      if (d === 'target_host') return t('effect.blood.hostLoss', { n: a })
+      if (d === 'each_ready_vampire') return t('effect.blood.eachReadyLoss', { n: a })
+      if (d === 'own_clan') return t('effect.blood.ownClan')
+      if (d === 'own_anarch') return t('effect.blood.ownAnarch')
+      if (d === 'others') return t('effect.blood.others')
+      if (d === 'circle_move') return t('effect.blood.circleMove')
+      if (d === 'to_clan') return t('effect.blood.moveN', { n: a })
+      if (d === 'uncontrolled_to_pool') return t('effect.blood.uncontrolledToPool')
+      if (d === 'hunt_bonus') return t('effect.blood.huntBonus', { n })
+      if (d === 'host_burns') return t('effect.blood.hostLoss', { n: a })
+      if (d === 'host' && on === 'target') {
+        return n < 0 ? t('effect.blood.hostLoss', { n: a }) : t('effect.blood.hostGain', { n })
+      }
+      if (e.cost && e.x) return t('effect.blood.burnX')
+      if (e.cost) return t('effect.blood.costN', { n: a })
+      if (on === 'uncontrolled') return t('effect.blood.onUncontrolled', { n })
+      if (on === 'card') return t('effect.blood.onCard', { n })
+      return n < 0 ? t('effect.blood.lossN', { n: a }) : t('effect.blood.gainN', { n })
     case 'life':
-      if (d === 'ash_ally') return `+${n} life`
-      return n < 0 ? `-${a} life` : `+${n} life`
+      if (d === 'ash_ally') return t('effect.life.gainN', { n })
+      return n < 0 ? t('effect.life.lossN', { n: a }) : t('effect.life.gainN', { n })
     case 'steal':
-      if (d === 'pool') return n > 0 ? `Steal ${n} pool` : 'Steal pool'
-      if (d === 'ally') return 'Steal ally'
-      if (d === 'card') return 'Steal card'
-      if (d === 'location') return 'Steal location'
-      if (d === 'control' || d === 'take_control') return 'Take control'
-      if (d === 'vampire') return 'Steal vampire'
-      return n > 0 ? `Steal ${n} blood` : 'Steal'
+      if (d === 'pool') return n > 0 ? t('effect.steal.poolN', { n }) : t('effect.steal.pool')
+      if (d === 'ally') return t('effect.steal.ally')
+      if (d === 'card') return t('effect.steal.card')
+      if (d === 'location') return t('effect.steal.location')
+      if (d === 'control' || d === 'take_control') return t('effect.steal.takeControl')
+      if (d === 'vampire') return t('effect.steal.vampire')
+      return n > 0 ? t('effect.steal.bloodN', { n }) : t('effect.steal.default')
     case 'burn':
-      if (d === 'conviction') return `Burn ${n} conviction`
-      if (d === 'edge') return 'Burn Edge'
-      if (d === 'library_top') return `Burn top ${n}`
-      if (d === 'own_locations_for_pool') return 'Burn locations → Pool'
-      if (d === 'copies') return 'Burn copies'
-      if (d === 'unless_pool') return `Burn unless ${n} pool`
-      if (d === 'ally') return 'Burn ally'
-      if (d === 'retainer') return 'Burn retainer'
-      if (d === 'all_boons') return 'Burn all boons'
-      if (d === 'hand_at_random') return `Burn ${n} hand`
-      if (on === 'card') return 'Burn card'
-      if (d === 'card') return 'Burn card'
-      return targetName ? `Burn ${targetName}` : 'Burn target'
+      if (d === 'conviction') return t('effect.burn.conviction', { n })
+      if (d === 'edge') return t('effect.burn.edge')
+      if (d === 'library_top') return t('effect.burn.libraryTop', { n })
+      if (d === 'own_locations_for_pool') return t('effect.burn.ownLocationsForPool')
+      if (d === 'copies') return t('effect.burn.copies')
+      if (d === 'unless_pool') return t('effect.burn.unlessPool', { n })
+      if (d === 'ally') return t('effect.burn.ally')
+      if (d === 'retainer') return t('effect.burn.retainer')
+      if (d === 'all_boons') return t('effect.burn.allBoons')
+      if (d === 'hand_at_random') return t('effect.burn.handAtRandom', { n })
+      if (on === 'card') return t('effect.burn.card')
+      if (d === 'card') return t('effect.burn.card')
+      return targetName ? t('effect.burn.named', { target: targetName }) : t('effect.burn.target')
     case 'stealth':
-      if (d === 'on_hunts') return `+${n} stealth (hunts)`
-      if (d === 'next_action') return `+${n} stealth (next)`
-      if (d === 'burn_blood') return 'Burn X blood → Stealth'
-      if (d === 'named_pays') return 'Pay for stealth'
-      return n < 0 ? `-${a} stealth` : `+${n} stealth`
+      if (d === 'on_hunts') return t('effect.stealth.onHunts', { n })
+      if (d === 'next_action') return t('effect.stealth.nextAction', { n })
+      if (d === 'burn_blood') return t('effect.stealth.burnBlood')
+      if (d === 'named_pays') return t('effect.stealth.namedPays')
+      return n < 0 ? t('effect.stealth.lossN', { n: a }) : t('effect.stealth.gainN', { n })
     case 'intercept':
-      if (d === 'burn_blood') return 'Burn blood → Intercept'
-      return e.x ? '+X intercept' : `+${n} intercept`
+      if (d === 'burn_blood') return t('effect.intercept.burnBlood')
+      return e.x ? t('effect.intercept.plusX') : t('effect.intercept.plusN', { n })
     case 'strike':
-      if (d === 'commit') return 'Commit strike'
-      if (d === 'additional') return `+${n} strike`
-      if (d === 'aggravated_hands') return 'AGG hand strikes'
-      if (d === 'retainer_weapon') return 'Retainer weapon'
+      if (d === 'commit') return t('effect.strike.commit')
+      if (d === 'additional') return t('effect.strike.additional', { n })
+      if (d === 'aggravated_hands') return t('effect.strike.aggravatedHands')
+      if (d === 'retainer_weapon') return t('effect.strike.retainerWeapon')
       return formatStrikeShort(e.strike)
     case 'damage':
-      if (d === 'weapon_strike') return `Weapon +${n} dmg`
-      if (d === 'opponent_strength') return 'Opponent strength dmg'
-      if (d === 'environmental') return `${n} env. dmg`
-      if (d === 'after_prevention') return `+${n} dmg`
-      if (d === 'per_counter') return '1 dmg / counter'
-      if (d === 'by_votes') return 'Dmg by votes'
-      return `${n} damage`
+      if (d === 'weapon_strike') return t('effect.damage.weaponStrike', { n })
+      if (d === 'opponent_strength') return t('effect.damage.opponentStrength')
+      if (d === 'environmental') return t('effect.damage.environmental', { n })
+      if (d === 'after_prevention') return t('effect.damage.afterPrevention', { n })
+      if (d === 'per_counter') return t('effect.damage.perCounter')
+      if (d === 'by_votes') return t('effect.damage.byVotes')
+      return t('effect.damage.n', { n })
     case 'strength':
-      if (d === 'by_votes') return 'Strength by votes'
-      return `+${n} strength`
+      if (d === 'by_votes') return t('effect.strength.byVotes')
+      return t('effect.strength.plusN', { n })
     case 'prevent':
-      if (d === 'guns') return `Prevent ${n} (guns)`
-      if (d === 'not_guns') return `Prevent ${n} (non-gun)`
-      if (d === 'non_aggravated') return `Prevent ${n} non-agg.`
-      if (d === 'aggravated_to_normal') return `${n} agg. → normal`
-      if (d === 'heal_aggravated') return `Heal agg. (${n}B)`
-      if (d === 'mend_aggravated') return 'Mend agg.'
-      if (d === 'mend_damage') return 'Mend damage'
-      if (d === 'strike') return `Prevent ${n} (strike)`
-      if (d === 'strike_all') return 'Prevent strike'
-      if (d === 'strike_non_aggravated') return `Prevent ${n} non-agg.`
-      if (d === 'x_plus') return `Prevent X+${n}`
-      if (d === 'beyond_first') return 'Prevent >1 dmg'
-      if (d === 'beyond_first_non_aggravated') return 'Prevent >1 non-agg.'
-      return e.x ? 'Prevent X' : `Prevent ${n}`
+      if (d === 'guns') return t('effect.prevent.guns', { n })
+      if (d === 'not_guns') return t('effect.prevent.notGuns', { n })
+      if (d === 'non_aggravated') return t('effect.prevent.nonAgg', { n })
+      if (d === 'aggravated_to_normal') return t('effect.prevent.aggToNormal', { n })
+      if (d === 'heal_aggravated') return t('effect.prevent.healAgg', { n })
+      if (d === 'mend_aggravated') return t('effect.prevent.mendAgg')
+      if (d === 'mend_damage') return t('effect.prevent.mendDamage')
+      if (d === 'strike') return t('effect.prevent.strike', { n })
+      if (d === 'strike_all') return t('effect.prevent.strikeAll')
+      if (d === 'strike_non_aggravated') return t('effect.prevent.nonAgg', { n })
+      if (d === 'x_plus') return t('effect.prevent.xPlus', { n })
+      if (d === 'beyond_first') return t('effect.prevent.beyondFirst')
+      if (d === 'beyond_first_non_aggravated') return t('effect.prevent.beyondFirstNonAgg')
+      return e.x ? t('effect.prevent.x') : t('effect.prevent.n', { n })
     case 'immune':
-      return d === 'strike' ? 'Immune: strike' : 'Immune: effects'
+      return d === 'strike' ? t('effect.immune.strike') : t('effect.immune.effects')
     case 'press':
-      if (d === 'continue') return 'Press to Continue'
-      if (d === 'end') return 'Press to End'
-      return 'Press'
+      if (d === 'continue') return t('effect.press.continue')
+      if (d === 'end') return t('effect.press.end')
+      return t('effect.press.default')
     case 'maneuver':
-      if (d === 'optional') return 'Optional maneuver'
-      if (e.range === 'long') return 'Maneuver → Long'
-      if (e.range === 'close') return 'Maneuver → Close'
-      return 'Maneuver'
+      if (d === 'optional') return t('effect.maneuver.optional')
+      if (e.range === 'long') return t('effect.maneuver.long')
+      if (e.range === 'close') return t('effect.maneuver.close')
+      return t('effect.maneuver.default')
     case 'range':
-      return e.range === 'long' ? 'Long range' : 'Close range'
+      return e.range === 'long' ? t('effect.range.long') : t('effect.range.close')
     case 'end_combat':
-      return 'End combat'
+      return t('effect.endCombat')
     case 'enter_combat':
-      return e.clan ? `Fight ${formatClanId(e.clan)}` : 'Enter combat'
+      return e.clan
+        ? t('effect.enterCombat.clan', { clan: formatClanId(e.clan) })
+        : t('effect.enterCombat.default')
     case 'unlock':
-      if (d === 'burn_blood') return '1 blood → Unlock'
-      if (d === 'wake') return 'Wake'
-      if (e.when === 'successful') return 'Unlock if successful'
-      return on === 'target' ? 'Unlock target' : 'Unlock'
+      if (d === 'burn_blood') return t('effect.unlock.burnBlood')
+      if (d === 'wake') return t('effect.unlock.wake')
+      if (e.when === 'successful') return t('effect.unlock.ifSuccessful')
+      return on === 'target' ? t('effect.unlock.target') : t('effect.unlock.default')
     case 'lock':
-      if (d === 'held') return e.x ? 'Lock X held' : `Lock ${n} held`
-      if (d === 'toggle') return 'Lock / unlock'
-      if (on === 'card') return 'Lock card'
-      if (on === 'actor') return 'Lock minion'
-      if (on === 'prey') return `Lock ${n} prey`
-      if (on === 'host') return 'Lock host'
-      return e.clan ? `Lock ${formatClanId(e.clan)}` : 'Lock target'
+      if (d === 'held') return e.x ? t('effect.lock.heldX') : t('effect.lock.heldN', { n })
+      if (d === 'toggle') return t('effect.lock.toggle')
+      if (on === 'card') return t('effect.lock.card')
+      if (on === 'actor') return t('effect.lock.actor')
+      if (on === 'prey') return t('effect.lock.prey', { n })
+      if (on === 'host') return t('effect.lock.host')
+      return e.clan
+        ? t('effect.lock.clan', { clan: formatClanId(e.clan) })
+        : t('effect.lock.target')
     case 'fails':
-      if (d === 'referendum') return 'Referendum fails'
-      if (d === 'end_blocked_action') return 'End blocked action'
-      return 'Action fails'
+      if (d === 'referendum') return t('effect.fails.referendum')
+      if (d === 'end_blocked_action') return t('effect.fails.endBlockedAction')
+      return t('effect.fails.action')
     case 'cancel':
-      return d === 'votes' ? 'Cancel votes' : 'Cancel card'
+      return d === 'votes' ? t('effect.cancel.votes') : t('effect.cancel.card')
     case 'move':
-      if (d === 'leaves_torpor') return 'Leave torpor'
-      if (d === 'leaves_incapacitated') return 'Leave incapacitated'
-      if (d === 'give') return 'Give to prey'
-      if (d === 'from_ash_heap') return 'From ash heap'
-      if (d === 'political_from_ash_heap') return 'Political from ash'
-      if (d === 'action_card') return 'Action card to hand'
-      if (d === 'hand_to_bottom') return n > 0 ? `Bottom ${n} card(s)` : 'Hand → bottom'
-      if (d === 'crypt_top') return 'Remove crypt top'
-      if (d === 'equip_from_hand') return 'Equip from hand'
-      if (d === 'employ_from_hand') return 'Employ from hand'
-      if (d === 'equip_stored') return `Equip stored #${n + 1}`
-      if (d === 'reorder_library_top') return `Reorder top ${n}`
-      if (d === 'store_from_hand') return 'Store from hand'
-      if (d === 'store_top') return `Store top ${n}`
-      if (d === 'swap_stored') return 'Swap stored'
-      if (d === 'between_vampires') return 'Move between vampires'
-      if (d === 'return_unlocked') return 'Return unlocked'
-      if (d === 'return_to_play') return 'Return to play'
-      if (d === 'remove_for_pool') return 'Remove → Pool'
-      if (d === 'ash_to_bottom') return 'Ash → bottom'
-      if (d === 'ash_to_top') return `Ash → top (${n})`
-      if (d === 'ash_at_random') return `Remove ${n} ash`
-      if (d === 'load_gun') return 'Load gun'
-      if (d === 'uncontrolled_to_ready') return 'Uncontrolled → ready'
-      if (d === 'ally_from_ash') return 'Ally from ash'
-      if (d === 'ghoul_from_library') return 'Ghoul from library'
-      if (d === 'represent_uncontrolled') return 'Represent uncontrolled'
-      if (d === 'card_to_vampire') return 'Move card'
-      if (d === 'equipment') return 'Move equipment'
-      if (d === 'hire') return 'Hire X'
-      if (e.to === 'library' && on === 'host') return 'Shuffle into library'
-      if (e.to === 'in_play' && on === 'target') return 'Attach to target'
-      if (e.to === 'removed') return d === 'remove' ? 'Remove from game' : 'Banish'
-      if (e.card != null) return `Fetch ${cardDisplayName(e.card)}`
-      return 'Move'
+      if (d === 'leaves_torpor') return t('effect.move.leavesTorpor')
+      if (d === 'leaves_incapacitated') return t('effect.move.leavesIncapacitated')
+      if (d === 'give') return t('effect.move.givePrey')
+      if (d === 'from_ash_heap') return t('effect.move.fromAshHeap')
+      if (d === 'political_from_ash_heap') return t('effect.move.politicalFromAsh')
+      if (d === 'action_card') return t('effect.move.actionCardToHand')
+      if (d === 'hand_to_bottom') {
+        return n > 0 ? t('effect.move.handToBottomN', { n }) : t('effect.move.handToBottom')
+      }
+      if (d === 'crypt_top') return t('effect.move.cryptTop')
+      if (d === 'equip_from_hand') return t('effect.move.equipFromHand')
+      if (d === 'employ_from_hand') return t('effect.move.employFromHand')
+      if (d === 'equip_stored') return t('effect.move.equipStored', { n: n + 1 })
+      if (d === 'reorder_library_top') return t('effect.move.reorderTop', { n })
+      if (d === 'store_from_hand') return t('effect.move.storeFromHand')
+      if (d === 'store_top') return t('effect.move.storeTop', { n })
+      if (d === 'swap_stored') return t('effect.move.swapStored')
+      if (d === 'between_vampires') return t('effect.move.betweenVampires')
+      if (d === 'return_unlocked') return t('effect.move.returnUnlocked')
+      if (d === 'return_to_play') return t('effect.move.returnToPlay')
+      if (d === 'remove_for_pool') return t('effect.move.removeForPool')
+      if (d === 'ash_to_bottom') return t('effect.move.ashToBottom')
+      if (d === 'ash_to_top') return t('effect.move.ashToTop', { n })
+      if (d === 'ash_at_random') return t('effect.move.ashAtRandom', { n })
+      if (d === 'load_gun') return t('effect.move.loadGun')
+      if (d === 'uncontrolled_to_ready') return t('effect.move.uncontrolledToReady')
+      if (d === 'ally_from_ash') return t('effect.move.allyFromAsh')
+      if (d === 'ghoul_from_library') return t('effect.move.ghoulFromLibrary')
+      if (d === 'represent_uncontrolled') return t('effect.move.representUncontrolled')
+      if (d === 'card_to_vampire') return t('effect.move.cardToVampire')
+      if (d === 'equipment') return t('effect.move.equipment')
+      if (d === 'hire') return t('effect.move.hire')
+      if (e.to === 'library' && on === 'host') return t('effect.move.shuffleIntoLibrary')
+      if (e.to === 'in_play' && on === 'target') return t('effect.move.attachToTarget')
+      if (e.to === 'removed') {
+        return d === 'remove' ? t('effect.move.removeFromGame') : t('effect.move.banish')
+      }
+      if (e.card != null) return t('effect.move.fetch', { card: localizedCardName(e.card) })
+      return t('effect.move.default')
     case 'votes': {
-      if (d === 'cast') return e.favor ? 'Cast chosen For' : 'Cast chosen Against'
-      if (d === 'change') return e.favor ? 'Change chosen For' : 'Change chosen Against'
-      if (d === 'non_camarilla') return `Non-Camarilla -${a} vote`
-      if (d === 'per_counter') return '+1 vote / counter'
-      if (d === 'abstain') return 'Abstain'
-      if (d === 'grant') return 'Grant votes'
-      const side = e.favor == null ? '' : e.favor ? ' For' : ' Against'
-      if (d === 'per_ready_clan') return `Votes / clan${side}`
-      if (e.x) return `+${n > 1 ? n : ''}X votes${side}`
-      return `+${plural(n, 'vote', 'votes')}${side}`
+      if (d === 'cast') return e.favor ? t('effect.votes.castFor') : t('effect.votes.castAgainst')
+      if (d === 'change') {
+        return e.favor ? t('effect.votes.changeFor') : t('effect.votes.changeAgainst')
+      }
+      if (d === 'non_camarilla') return t('effect.votes.nonCamarilla', { n: a })
+      if (d === 'per_counter') return t('effect.votes.perCounter')
+      if (d === 'abstain') return t('effect.votes.abstain')
+      if (d === 'grant') return t('effect.votes.grant')
+      if (d === 'per_ready_clan') {
+        return e.favor == null
+          ? t('effect.votes.perClan')
+          : e.favor
+            ? t('effect.votes.perClanFor')
+            : t('effect.votes.perClanAgainst')
+      }
+      if (e.x) {
+        const mult = n > 1 ? String(n) : ''
+        return e.favor == null
+          ? t('effect.votes.plusX', { mult })
+          : e.favor
+            ? t('effect.votes.plusXFor', { mult })
+            : t('effect.votes.plusXAgainst', { mult })
+      }
+      const votes = tp('unit.vote', n)
+      return e.favor == null
+        ? t('effect.votes.plusN', { votes })
+        : e.favor
+          ? t('effect.votes.plusNFor', { votes })
+          : t('effect.votes.plusNAgainst', { votes })
     }
     case 'referendum':
-      return 'Call referendum'
+      return t('effect.referendum')
     case 'hunt':
-      return 'Hunt'
+      return t('effect.hunt')
     case 'hand_size':
-      return d === 'others_smaller' ? `Others -${a} hand size` : `+${n} hand size`
+      return d === 'others_smaller'
+        ? t('effect.handSize.othersSmaller', { n: a })
+        : t('effect.handSize.plusN', { n })
     case 'search':
-      if (d === 'library_top') return `Look at top ${n}`
-      if (d === 'library_top_per_gehenna') return 'Look at library top'
-      if (d === 'peek_hand') return 'Look at hand'
-      if (d === 'peek_uncontrolled') return 'Look at uncontrolled'
-      if (d === 'library') return 'Search library'
-      if (d === 'discipline_master') return 'Search Discipline'
-      if (d === 'employ') return 'Search to employ'
-      if (d === 'reveal_top') return 'Reveal top'
-      return 'Search equipment'
+      if (d === 'library_top') return t('effect.search.libraryTop', { n })
+      if (d === 'library_top_per_gehenna') return t('effect.search.libraryTopGehenna')
+      if (d === 'peek_hand') return t('effect.search.peekHand')
+      if (d === 'peek_uncontrolled') return t('effect.search.peekUncontrolled')
+      if (d === 'library') return t('effect.search.library')
+      if (d === 'discipline_master') return t('effect.search.disciplineMaster')
+      if (d === 'employ') return t('effect.search.employ')
+      if (d === 'reveal_top') return t('effect.search.revealTop')
+      return t('effect.search.equipment')
     case 'discard':
-      if (d === 'at_random') return n > 0 ? `Discard ${n} random` : 'Discard random'
-      if (d === 'replace_from_ash') return 'Replace from ash'
-      if (e.x) return 'Discard X'
-      return `Discard ${plural(Math.max(a, 1), 'card', 'cards')}`
+      if (d === 'at_random') {
+        return n > 0 ? t('effect.discard.randomN', { n }) : t('effect.discard.random')
+      }
+      if (d === 'replace_from_ash') return t('effect.discard.replaceFromAsh')
+      if (e.x) return t('effect.discard.x')
+      return t('effect.discard.n', { cards: tp('unit.card', Math.max(a, 1)) })
     case 'draw':
-      if (d === 'then_bottom') return n > 0 ? `Draw ${n}, bottom ${n}` : 'Draw, then bottom'
-      if (d === 'then_away') return 'Draw & set aside'
-      if (d === 'crypt_then_remove') return 'Crypt draw & remove'
-      if (d === 'crypt_black_hand') return 'Crypt draw'
-      return n > 0 ? `Draw ${n}` : 'Draw'
+      if (d === 'then_bottom') {
+        return n > 0 ? t('effect.draw.thenBottomN', { n }) : t('effect.draw.thenBottom')
+      }
+      if (d === 'then_away') return t('effect.draw.thenAway')
+      if (d === 'crypt_then_remove') return t('effect.draw.cryptThenRemove')
+      if (d === 'crypt_black_hand') return t('effect.draw.cryptBlackHand')
+      return n > 0 ? t('effect.draw.n', { n }) : t('effect.draw.default')
     case 'bleed':
-      if (d === 'redirect') return 'Redirect bleed'
-      if (d === 'toll') return 'Bleed toll'
-      if (e.x) return n < 0 ? '-X bleed' : '+X bleed'
-      return n < 0 ? `-${a} bleed` : `+${n} bleed`
+      if (d === 'redirect') return t('effect.bleed.redirect')
+      if (d === 'toll') return t('effect.bleed.toll')
+      if (e.x) return n < 0 ? t('effect.bleed.minusX') : t('effect.bleed.plusX')
+      return n < 0 ? t('effect.bleed.minusN', { n: a }) : t('effect.bleed.plusN', { n })
     case 'counters':
-      if (d === 'bank') return `Bank ${n} pool`
-      if (d === 'from_pool') return on === 'uncontrolled' ? `${n} Pool → Uncontrolled` : `${n} Pool → Counter`
-      if (d === 'from_prey_pool') return `${n} Prey pool → Counter`
-      if (d === 'remove_all') return 'Remove counters'
-      if (d === 'conviction') return '+1 conviction'
-      if (d === 'taint') return 'Taint target'
-      if (d === 'seduction' && n < 0) return 'Burn seduction counter'
-      if (d === 'counter' && on === 'target') return 'Counter on target'
-      if (e.x) return e.cost ? 'X counters' : 'Burn X counters'
-      if (on === 'target') return '+1 counter on target'
-      if (on === 'uncontrolled') return 'Counters → Uncontrolled'
-      return n < 0 ? `Burn ${plural(a, 'counter', 'counters')}` : `+${plural(n, 'counter', 'counters')}`
+      if (d === 'bank') return t('effect.counters.bank', { n })
+      if (d === 'from_pool') {
+        return on === 'uncontrolled'
+          ? t('effect.counters.fromPoolUncontrolled', { n })
+          : t('effect.counters.fromPool', { n })
+      }
+      if (d === 'from_prey_pool') return t('effect.counters.fromPreyPool', { n })
+      if (d === 'remove_all') return t('effect.counters.removeAll')
+      if (d === 'conviction') return t('effect.counters.conviction')
+      if (d === 'taint') return t('effect.counters.taint')
+      if (d === 'seduction' && n < 0) return t('effect.counters.burnSeduction')
+      if (d === 'counter' && on === 'target') return t('effect.counters.onTarget')
+      if (e.x) return e.cost ? t('effect.counters.xCost') : t('effect.counters.burnX')
+      if (on === 'target') return t('effect.counters.plusOneOnTarget')
+      if (on === 'uncontrolled') return t('effect.counters.onUncontrolled')
+      return n < 0
+        ? t('effect.counters.burnN', { counters: tp('unit.counter', a) })
+        : t('effect.counters.plusN', { counters: tp('unit.counter', n) })
     case 'corruption':
-      return `+${n || 1} corruption`
+      return t('effect.corruption.plusN', { n: n || 1 })
     case 'keep':
-      return targetName ? `Keep ${targetName}` : 'Keep'
+      return targetName ? t('effect.keep.named', { target: targetName }) : t('effect.keep.default')
     case 'role':
-      if (e.role === 'does_not_unlock') return 'Does not unlock'
-      if (e.role === 'unblockable_non_bleed') return 'Unblockable (non-bleed)'
-      if (e.role === 'anarch') return 'Becomes Anarch'
-      if (e.role === 'camarilla') return 'Becomes Camarilla'
-      if (e.role === 'expelled') return 'Expelled'
-      if (d === 'title') return 'Gain title'
-      if (d?.startsWith('title_')) return `Gain ${capitalizeFirst(d.slice(6).replace(/_/g, ' '))}`
-      if (d === 'clan') return e.clan ? `Become ${formatClanId(e.clan)}` : 'Change clan'
-      if (d === 'sect') return 'Change sect'
-      if (d === 'gain_edge') return 'Gain Edge'
-      if (d === 'marked') return 'Mark target'
-      if (d === 'chosen_for_card') return 'Choose target'
-      if (d === 'action_target') return 'Action target'
-      if (d === 'superior_discipline') return 'Gain superior Disc.'
-      if (d === 'represents') return 'Represents'
-      if (d === 'new_archbishop') return 'Becomes Archbishop'
-      if (d === 'prince_loses_title') return 'Loses title'
+      if (e.role === 'does_not_unlock') return t('effect.role.doesNotUnlock')
+      if (e.role === 'unblockable_non_bleed') return t('effect.role.unblockableNonBleed')
+      if (e.role === 'anarch') return t('effect.role.becomesAnarch')
+      if (e.role === 'camarilla') return t('effect.role.becomesCamarilla')
+      if (e.role === 'expelled') return t('effect.role.expelled')
+      if (d === 'title') return t('effect.role.gainTitle')
+      if (d?.startsWith('title_')) {
+        return t('effect.role.gainSpecificTitle', { title: formatValueId(d.slice(6)) })
+      }
+      if (d === 'clan') {
+        return e.clan
+          ? t('effect.role.becomeClan', { clan: formatClanId(e.clan) })
+          : t('effect.role.changeClan')
+      }
+      if (d === 'sect') return t('effect.role.changeSect')
+      if (d === 'gain_edge') return t('effect.role.gainEdge')
+      if (d === 'marked') return t('effect.role.markTarget')
+      if (d === 'chosen_for_card') return t('effect.role.chooseTarget')
+      if (d === 'action_target') return t('effect.role.actionTarget')
+      if (d === 'superior_discipline') return t('effect.role.superiorDiscipline')
+      if (d === 'represents') return t('effect.role.represents')
+      if (d === 'new_archbishop') return t('effect.role.becomesArchbishop')
+      if (d === 'prince_loses_title') return t('effect.role.losesTitle')
       return null
     case 'cost':
-      return d === 'blood' ? `-${a} blood cost` : `-${a} cost`
+      return d === 'blood'
+        ? t('effect.cost.blood', { n: a })
+        : t('effect.cost.generic', { n: a })
     case 'end_phase':
-      return d ? `End ${d} phase` : 'End phase'
+      return d
+        ? t('effect.endPhase.named', { phase: formatPhase(d).toLowerCase() })
+        : t('effect.endPhase.default')
     case 'block':
-      if (d === 'resigned') return 'Resign block'
-      if (d === 'declines') return 'Decline block'
-      if (d === 'rider') return 'Block rider'
-      return 'Keep block'
+      if (d === 'resigned') return t('effect.block.resigned')
+      if (d === 'declines') return t('effect.block.declines')
+      if (d === 'rider') return t('effect.block.rider')
+      return t('effect.block.keep')
     default:
       return null
   }
@@ -1199,24 +1208,36 @@ function classifyBloodPoolExchange(
   for (const e of effects) {
     if (e.kind === 'blood' && e.detail === 'to_pool') {
       const a = Math.abs(e.n ?? 1)
-      return { label: a > 1 ? `${a} Blood → Pool` : 'Blood → Pool', tone: 'to-pool' }
+      return {
+        label: a > 1 ? t('effect.blood.toPoolN', { n: a }) : t('effect.blood.toPoolOne'),
+        tone: 'to-pool',
+      }
     }
     if (e.kind === 'blood' && e.detail === 'from_pool') {
       const a = Math.abs(e.n ?? 1)
-      return { label: a > 1 ? `${a} Pool → Blood` : 'Pool → Blood', tone: 'to-blood' }
+      return {
+        label: a > 1 ? t('effect.blood.fromPoolN', { n: a }) : t('effect.blood.fromPoolOne'),
+        tone: 'to-blood',
+      }
     }
   }
   const bloodLoss = effects.find((e) => e.kind === 'blood' && (e.n ?? 0) < 0)
   const poolGain = effects.find((e) => e.kind === 'pool' && (e.n ?? 0) > 0)
   if (bloodLoss && poolGain && effects.length === 2) {
     const a = Math.abs(bloodLoss.n ?? 1)
-    return { label: a > 1 ? `${a} Blood → Pool` : 'Blood → Pool', tone: 'to-pool' }
+    return {
+      label: a > 1 ? t('effect.blood.toPoolN', { n: a }) : t('effect.blood.toPoolOne'),
+      tone: 'to-pool',
+    }
   }
   const poolLoss = effects.find((e) => e.kind === 'pool' && (e.n ?? 0) < 0)
   const bloodGain = effects.find((e) => e.kind === 'blood' && (e.n ?? 0) > 0)
   if (poolLoss && bloodGain && effects.length === 2) {
     const a = Math.abs(poolLoss.n ?? 1)
-    return { label: a > 1 ? `${a} Pool → Blood` : 'Pool → Blood', tone: 'to-blood' }
+    return {
+      label: a > 1 ? t('effect.blood.fromPoolN', { n: a }) : t('effect.blood.fromPoolOne'),
+      tone: 'to-blood',
+    }
   }
   return null
 }
@@ -1261,118 +1282,142 @@ export function formatCompactOption(
 ): { label: string; tone: PillTone } {
   const decision = ctx.decision ?? null
   const combatPressState = ctx.combatPressState ?? 'none'
-  const cardName = opt.card?.id != null ? cardDisplayName(opt.card.id) : null
+  const cardName = opt.card?.id != null ? localizedCardName(opt.card.id) : null
   const minionName = opt.minion != null ? findCardByCopy(view, opt.minion)?.name ?? null : null
   const targetName =
     opt.target?.kind === 'seat'
-      ? `Seat ${seatLetter(opt.target.seat)}`
+      ? t('seat.label', { seat: seatLetter(opt.target.seat) })
       : opt.target?.kind === 'card'
         ? findCardByCopy(view, opt.target.copy)?.name ?? `#${opt.target.copy}`
         : null
 
   if (opt.kind === 'hand_strike') {
     const strikeDmg = opt.effects?.find((e) => e.strike?.n != null)?.strike?.n
-    return { label: strikeDmg != null ? `Hand Strike (${strikeDmg})` : 'Hand Strike', tone: 'to-pool' }
+    return {
+      label: strikeDmg != null ? t('opt.handStrikeN', { n: strikeDmg }) : t('opt.handStrike'),
+      tone: 'to-pool',
+    }
   }
-  if (opt.kind === 'strike_combat_ends') return { label: 'Combat Ends', tone: 'to-blood' }
-  if (opt.kind === 'committed_strike') return { label: 'Committed Strike', tone: 'to-pool' }
+  if (opt.kind === 'strike_combat_ends') return { label: t('opt.combatEnds'), tone: 'to-blood' }
+  if (opt.kind === 'committed_strike') return { label: t('opt.committedStrike'), tone: 'to-pool' }
   if (opt.kind === 'burn_weapon_strike') {
-    return { label: cardName ? `Burn ${cardName}` : 'Burn weapon strike', tone: 'to-pool' }
+    return {
+      label: cardName ? t('opt.burnNamed', { card: cardName }) : t('opt.burnWeaponStrike'),
+      tone: 'to-pool',
+    }
   }
   if (opt.kind === 'round_strike') {
     const strikeEff = opt.effects?.find((e) => e.strike)?.strike
     const label = strikeEff
       ? formatStrikeShort(strikeEff)
       : cardName
-        ? `Strike (${cardName})`
-        : 'Round Strike'
+        ? t('opt.strikeNamed', { card: cardName })
+        : t('opt.roundStrike')
     return { label, tone: 'to-pool' }
   }
   if (opt.kind === 'use_maneuver') {
     const range = opt.effects?.find((e) => e.range)?.range
-    if (range === 'long') return { label: 'Maneuver → Long', tone: 'to-blood' }
-    if (range === 'close') return { label: 'Maneuver → Close', tone: 'to-blood' }
-    return { label: 'Maneuver', tone: 'to-blood' }
+    if (range === 'long') return { label: t('effect.maneuver.long'), tone: 'to-blood' }
+    if (range === 'close') return { label: t('effect.maneuver.close'), tone: 'to-blood' }
+    return { label: t('effect.maneuver.default'), tone: 'to-blood' }
   }
   if (opt.kind === 'use_press') {
     return {
-      label: combatPressState === 'continue' ? 'Press to End' : 'Press to Continue',
+      label:
+        combatPressState === 'continue'
+          ? t('effect.press.end')
+          : t('effect.press.continue'),
       tone: combatPressState === 'continue' ? 'to-pool' : 'to-blood',
     }
   }
   if (opt.kind === 'use_prevent') {
     const n = opt.amount ?? opt.effects?.find((e) => e.n != null)?.n ?? 1
-    return { label: `Prevent ${n}`, tone: 'to-blood' }
+    return { label: t('opt.preventN', { n }), tone: 'to-blood' }
   }
-  if (opt.kind === 'pay_block_toll') return { label: 'Pay block toll', tone: 'to-pool' }
+  if (opt.kind === 'pay_block_toll') return { label: t('opt.payBlockToll'), tone: 'to-pool' }
   if (opt.kind === 'pay_to_cancel') {
     const poolCost = opt.effects?.find((e) => e.cost && e.kind === 'pool')?.n
-    const label = poolCost != null ? `Pay ${Math.abs(poolCost)} pool` : 'Pay to cancel'
+    const label =
+      poolCost != null
+        ? t('effect.pool.payN', { n: Math.abs(poolCost) })
+        : t('opt.payToCancel')
     return { label, tone: 'to-pool' }
   }
-  if (opt.kind === 'take_damage_after_resolution') return { label: 'Take damage', tone: 'to-pool' }
-  if (opt.kind === 'torpor_after_resolution') return { label: 'Go to torpor', tone: 'to-pool' }
-  if (opt.kind === 'continue_action') return { label: 'Continue action', tone: 'to-blood' }
+  if (opt.kind === 'take_damage_after_resolution') {
+    return { label: t('opt.takeDamage'), tone: 'to-pool' }
+  }
+  if (opt.kind === 'torpor_after_resolution') {
+    return { label: t('opt.goToTorpor'), tone: 'to-pool' }
+  }
+  if (opt.kind === 'continue_action') return { label: t('opt.continueAction'), tone: 'to-blood' }
   if (opt.kind === 'gain_strength') {
     const bonus = opt.effects?.find((e) => e.kind === 'strength' && e.n != null)?.n
-    const base = bonus != null ? `Gain +${bonus} strength` : 'Gain strength'
+    const base = bonus != null ? t('opt.gainStrengthN', { n: bonus }) : t('opt.gainStrength')
     return {
-      label: ctx.includeCardName && cardName ? `${base} (${cardName})` : base,
+      label: ctx.includeCardName && cardName ? t('opt.withCard', { base, card: cardName }) : base,
       tone: 'to-blood',
     }
   }
   if (opt.kind === 'diablerise') {
     return {
-      label: minionName ? `Diablerize ${minionName}` : 'Diablerize',
+      label: minionName ? t('opt.diablerizeNamed', { minion: minionName }) : t('opt.diablerize'),
       tone: 'to-pool',
     }
   }
-  if (opt.kind === 'cancel_combat') return { label: 'Cancel combat', tone: 'to-blood' }
-  if (opt.kind === 'end_combat') return { label: 'End combat', tone: 'to-blood' }
-  if (opt.kind === 'transfer') return { label: '+1 Blood', tone: 'to-blood' }
-  if (opt.kind === 'transfer_back') return { label: '-1 Blood', tone: 'to-pool' }
-  if (opt.kind === 'influence_out') return { label: 'Influence Out', tone: 'to-blood' }
-  if (opt.kind === 'merge') return { label: 'Merge', tone: 'default' }
-  if (opt.kind === 'edge_pool') return { label: '+1 Pool (Edge)', tone: 'to-blood' }
-  if (opt.kind === 'draw_crypt') return { label: 'Draw Crypt', tone: 'default' }
-  if (opt.kind === 'draw_library') return { label: 'Draw Library', tone: 'default' }
-  if (opt.kind === 'skip_turn') return { label: 'Skip turn', tone: 'to-pool' }
-  if (opt.kind === 'withdraw_from_game') return { label: 'Withdraw', tone: 'to-pool' }
+  if (opt.kind === 'cancel_combat') return { label: t('opt.cancelCombat'), tone: 'to-blood' }
+  if (opt.kind === 'end_combat') return { label: t('opt.endCombat'), tone: 'to-blood' }
+  if (opt.kind === 'transfer') return { label: t('opt.transferIn'), tone: 'to-blood' }
+  if (opt.kind === 'transfer_back') return { label: t('opt.transferOut'), tone: 'to-pool' }
+  if (opt.kind === 'influence_out') return { label: t('tabletop.influenceOut'), tone: 'to-blood' }
+  if (opt.kind === 'merge') return { label: t('tabletop.merge'), tone: 'default' }
+  if (opt.kind === 'edge_pool') return { label: t('opt.edgePool'), tone: 'to-blood' }
+  if (opt.kind === 'draw_crypt') return { label: t('opt.drawCrypt'), tone: 'default' }
+  if (opt.kind === 'draw_library') return { label: t('opt.drawLibrary'), tone: 'default' }
+  if (opt.kind === 'skip_turn') return { label: t('opt.skipTurn'), tone: 'to-pool' }
+  if (opt.kind === 'withdraw_from_game') return { label: t('opt.withdraw'), tone: 'to-pool' }
   if (opt.kind === 'burn_pool') {
     const n =
       decision?.purpose === 'blood_or_pool'
         ? (decision?.about?.m ?? 1)
         : (decision?.about?.n ?? 1)
-    return { label: `Burn ${n} pool`, tone: 'to-pool' }
+    return { label: t('opt.burnPoolN', { n }), tone: 'to-pool' }
   }
   if (opt.kind === 'burn_blood_from') {
     return {
-      label: minionName ? `Burn 1 blood (${minionName})` : 'Burn 1 blood',
+      label: minionName
+        ? t('opt.burnBloodFromNamed', { minion: minionName })
+        : t('opt.burnBloodOne'),
       tone: 'to-pool',
     }
   }
   if (opt.kind === 'burn_blood_to_avoid') {
     const costEff = opt.effects?.find((e) => e.kind === 'blood' && e.n != null)
     const n = costEff ? Math.abs(costEff.n!) : (decision?.about?.n ?? 1)
-    return { label: `Burn ${n} blood`, tone: 'to-pool' }
+    return { label: t('opt.burnBloodN', { n }), tone: 'to-pool' }
   }
   if (opt.kind === 'follow_path') {
-    return { label: `Path of ${formatValueId(opt.value)}`, tone: 'default' }
+    return { label: t('opt.followPath', { path: formatValueId(opt.value) }), tone: 'default' }
   }
   if (opt.kind === 'meet_as') {
-    return { label: `Meet as ${formatValueId(opt.value)}`, tone: 'default' }
+    return { label: t('opt.meetAs', { value: formatValueId(opt.value) }), tone: 'default' }
   }
   if (opt.kind === 'pay_contest') {
     const what = cardName ?? minionName
     return {
-      label: ctx.includeCardName && what ? `Contest: Pay (${what})` : 'Contest: Pay',
+      label:
+        ctx.includeCardName && what
+          ? t('opt.contestPayNamed', { name: what })
+          : t('opt.contestPay'),
       tone: 'to-pool',
     }
   }
   if (opt.kind === 'yield_contest') {
     const what = cardName ?? minionName
     return {
-      label: ctx.includeCardName && what ? `Contest: Yield (${what})` : 'Contest: Yield',
+      label:
+        ctx.includeCardName && what
+          ? t('opt.contestYieldNamed', { name: what })
+          : t('opt.contestYield'),
       tone: 'default',
     }
   }
@@ -1383,7 +1428,7 @@ export function formatCompactOption(
     return formatSetXOption(opt, decision)
   }
   if (opt.kind === 'pay_rescue') {
-    return { label: `Pay ${opt.amount ?? 0} blood`, tone: 'to-pool' }
+    return { label: t('opt.payBloodN', { n: opt.amount ?? 0 }), tone: 'to-pool' }
   }
   if (opt.kind === 'pass') {
     return formatPassOption(opt, view, decision)
@@ -1391,10 +1436,10 @@ export function formatCompactOption(
   if (opt.kind === 'play') {
     const zoneTag =
       opt.zone && opt.zone.zone !== 'hand'
-        ? `${seatLetter(opt.zone.seat)} ${opt.zone.zone === 'ash_heap' ? 'ash' : opt.zone.zone.replace(/_/g, ' ')}`
+        ? `${seatLetter(opt.zone.seat)} ${opt.zone.zone === 'ash_heap' ? t('zone.short.ash_heap') : formatZoneLower(opt.zone.zone)}`
         : null
     const modeParts: string[] = []
-    if (opt.mode?.card_type) modeParts.push(opt.mode.card_type.replace(/_/g, ' '))
+    if (opt.mode?.card_type) modeParts.push(formatCardType(opt.mode.card_type).toLowerCase())
     if (opt.mode?.apart && opt.mode.apart.length > 0) {
       const apartSummary = formatEffectsSummary(opt.mode.apart, view)
       if (apartSummary) modeParts.push(apartSummary)
@@ -1402,7 +1447,7 @@ export function formatCompactOption(
     const actorName =
       opt.actor != null ? findCardByCopy(view, opt.actor)?.name ?? null : null
     const pieces = [
-      cardName ?? 'Play card',
+      cardName ?? t('opt.playCard'),
       modeParts.length > 0 ? `(${modeParts.join(' · ')})` : null,
       actorName ? `— ${actorName}` : null,
       targetName ? `→ ${targetName}` : null,
@@ -1425,15 +1470,15 @@ export function formatCompactOption(
     }
     const abFallback =
       (opt.abilities ?? 1) > 1 || (opt.ability ?? 0) > 0
-        ? `Ability ${(opt.ability ?? 0) + 1}`
+        ? t('opt.abilityN', { n: (opt.ability ?? 0) + 1 })
         : cardName
-          ? `Use ${cardName}`
-          : 'Use ability'
+          ? t('opt.useNamed', { card: cardName })
+          : t('opt.useAbility')
+    const alreadyNamed =
+      cardName != null &&
+      (abFallback.startsWith(cardName) || abFallback === t('opt.useNamed', { card: cardName }))
     return {
-      label:
-        prefix && !abFallback.startsWith(cardName!) && !abFallback.startsWith(`Use ${cardName!}`)
-          ? `${prefix}${abFallback}`
-          : abFallback,
+      label: prefix && !alreadyNamed ? `${prefix}${abFallback}` : abFallback,
       tone: 'default',
     }
   }
@@ -1441,19 +1486,22 @@ export function formatCompactOption(
     const swapStored = opt.effects?.find((e) => e.detail === 'swap_with_stored')
     if (swapStored) {
       return {
-        label: cardName ? `Swap ${cardName}` : 'Swap with stored',
+        label: cardName ? t('opt.swapNamed', { card: cardName }) : t('opt.swapWithStored'),
         tone: 'default',
       }
     }
     const onSrc = opt.effects?.find((e) => e.detail === 'on_source')
     if (onSrc) {
       return {
-        label: cardName ? `Put ${cardName} on card` : 'Put on card',
+        label: cardName ? t('opt.putNamedOnCard', { card: cardName }) : t('opt.putOnCard'),
         tone: 'default',
       }
     }
     return {
-      label: ctx.includeCardName && cardName ? `Discard ${cardName}` : 'Discard',
+      label:
+        ctx.includeCardName && cardName
+          ? t('opt.discardNamed', { card: cardName })
+          : t('opt.discard'),
       tone: 'to-pool',
     }
   }
@@ -1461,13 +1509,17 @@ export function formatCompactOption(
     const isTop = decision?.purpose === 'bottom' && decision?.about?.detail === 'top'
     return {
       label: isTop
-        ? cardName ? `Top: ${cardName}` : 'Put on top'
-        : cardName ? `Bottom: ${cardName}` : 'Bottom',
+        ? cardName
+          ? t('opt.topNamed', { card: cardName })
+          : t('opt.putOnTop')
+        : cardName
+          ? t('opt.bottomNamed', { card: cardName })
+          : t('opt.bottom'),
       tone: 'default',
     }
   }
   if (opt.kind === 'choose_discipline') {
-    return { label: formatDisciplineName(opt.value) || 'Discipline', tone: 'default' }
+    return { label: formatDisciplineName(opt.value) || t('discipline.label'), tone: 'default' }
   }
   if (opt.kind === 'slot' && opt.value) {
     return { label: formatDisciplineName(opt.value), tone: 'default' }
@@ -1476,25 +1528,25 @@ export function formatCompactOption(
     return { label: formatValueId(opt.value), tone: 'default' }
   }
   if (opt.kind === 'choose_seat') {
-    return { label: targetName ?? 'Choose seat', tone: 'default' }
+    return { label: targetName ?? t('opt.chooseSeat'), tone: 'default' }
   }
   if (opt.kind === 'choose_minion') {
     const roleSummary = formatEffectsSummary(opt.effects, view)
     const label =
       minionName && roleSummary
         ? `${minionName} (${roleSummary})`
-        : minionName ?? roleSummary ?? 'Choose minion'
+        : minionName ?? roleSummary ?? t('opt.chooseMinion')
     return { label, tone: 'default' }
   }
   if (opt.kind === 'choose_card' || opt.kind === 'burn_in_play' || opt.kind === 'take_equipment') {
-    const verb =
-      opt.kind === 'burn_in_play'
-        ? 'Burn'
-        : opt.kind === 'take_equipment'
-          ? 'Take'
-          : null
-    const name = cardName ?? targetName ?? 'card'
-    return { label: verb ? `${verb} ${name}` : name, tone: opt.kind === 'burn_in_play' ? 'to-pool' : 'default' }
+    const name = cardName ?? targetName ?? t('card.genericLower')
+    if (opt.kind === 'burn_in_play') {
+      return { label: t('opt.burnNamed', { card: name }), tone: 'to-pool' }
+    }
+    if (opt.kind === 'take_equipment') {
+      return { label: t('opt.takeNamed', { name }), tone: 'default' }
+    }
+    return { label: name, tone: 'default' }
   }
   if (opt.kind === 'resolve_rider' || opt.kind === 'resolve_printed') {
     const summary = formatEffectsSummary(opt.effects, view)
@@ -1524,27 +1576,37 @@ export function formatCompactOption(
     const detail = fromPurpose ?? summary
     if (showSubject) {
       return {
-        label: detail ? `${subject}: ${detail}` : `Resolve ${subject}`,
+        label: detail ? `${subject}: ${detail}` : t('opt.resolveNamed', { subject }),
         tone,
       }
     }
     if (detail) return { label: detail, tone }
     return {
-      label: subject ? `Resolve ${subject}` : 'Resolve',
+      label: subject ? t('opt.resolveNamed', { subject }) : t('opt.resolve'),
       tone,
     }
   }
   if (opt.kind === 'declare_block') {
-    return { label: minionName ? `Block (${minionName})` : 'Block', tone: 'to-pool' }
+    return {
+      label: minionName ? t('opt.blockNamed', { minion: minionName }) : t('opt.block'),
+      tone: 'to-pool',
+    }
   }
   if (opt.kind === 'unlock_infernal') {
-    return { label: minionName ? `1 Pool → Unlock ${minionName}` : 'Unlock (1 pool)', tone: 'to-pool' }
+    return {
+      label: minionName
+        ? t('opt.unlockInfernalNamed', { minion: minionName })
+        : t('opt.unlockInfernal'),
+      tone: 'to-pool',
+    }
   }
   if (opt.kind === 'unlock_for_blood') {
     const bloodEff = opt.effects?.find((e) => e.kind === 'blood')
     const hasExplicitFreeUnlock =
       !bloodEff && Boolean(opt.effects?.some((e) => e.kind === 'unlock'))
-    const unlockTarget = minionName ? `Unlock ${minionName}` : 'Unlock'
+    const unlockTarget = minionName
+      ? t('opt.unlockNamed', { minion: minionName })
+      : t('opt.unlock')
     if (hasExplicitFreeUnlock) {
       return { label: unlockTarget, tone: 'to-blood' }
     }
@@ -1555,15 +1617,21 @@ export function formatCompactOption(
           ? Math.abs(opt.amount)
           : 1
     return {
-      label: `Burn ${cost} blood → ${unlockTarget}`,
+      label: t('opt.burnBloodToUnlock', { n: cost, unlock: unlockTarget }),
       tone: 'to-pool',
     }
   }
   if (opt.kind === 'burn_blood_for_intercept') {
-    return { label: '1 Blood → +1 Intercept', tone: 'to-pool' }
+    return { label: t('opt.burnBloodForIntercept'), tone: 'to-pool' }
   }
   if (opt.kind === 'allocate_to' || opt.kind === 'allocate_to_card') {
-    return { label: `${targetName ?? 'Target'}: ${opt.amount ?? 0}`, tone: 'default' }
+    return {
+      label: t('opt.allocateTarget', {
+        target: targetName ?? t('opt.targetFallback'),
+        n: opt.amount ?? 0,
+      }),
+      tone: 'default',
+    }
   }
   const effSummary = formatEffectsSummary(opt.effects, view)
   if (effSummary) return { label: effSummary, tone: 'default' }
@@ -1580,121 +1648,141 @@ function formatSetXOption(
   const a = opt.amount ?? 0
   switch (decision?.purpose) {
     case 'rock_paper_scissors': {
-      const rps = a === 1 ? 'Rock' : a === 2 ? 'Paper' : 'Scissors'
+      const rps = a === 1 ? t('setx.rock') : a === 2 ? t('setx.paper') : t('setx.scissors')
       return { label: rps, tone: 'default' }
     }
     case 'may_set_next_range':
-      return { label: a === 0 ? 'Close range' : 'Long range', tone: 'to-blood' }
+      return {
+        label: a === 0 ? t('effect.range.close') : t('effect.range.long'),
+        tone: 'to-blood',
+      }
     case 'may_prevent_out_of_combat':
       return {
-        label: a === 0 ? 'Prevent 0' : `Prevent ${a} (${a} counter)`,
+        label: a === 0 ? t('setx.preventZero') : t('setx.preventCounter', { n: a }),
         tone: a > 0 ? 'to-blood' : 'default',
       }
     case 'cut_library':
-      return { label: `Cut ${a}`, tone: 'default' }
+      return { label: t('setx.cutN', { n: a }), tone: 'default' }
     case 'buy_title': {
       const title = opt.effects?.find((e) => e.kind === 'role')?.detail
-      const label = title ? `${a} pool → ${formatValueId(title)}` : `${a} pool`
+      const label = title
+        ? t('setx.poolToTitle', { n: a, title: formatValueId(title) })
+        : t('setx.poolN', { n: a })
       return { label, tone: 'to-pool' }
     }
     case 'move_between':
       return a === 0
-        ? { label: '0 blood (equipment/retainers follow)', tone: 'default' }
-        : { label: `${a} blood`, tone: 'to-blood' }
+        ? { label: t('setx.bloodZeroEquipFollow'), tone: 'default' }
+        : { label: t('setx.bloodN', { n: a }), tone: 'to-blood' }
     case 'circle_blood':
-      return { label: `${a} blood`, tone: 'to-blood' }
+      return { label: t('setx.bloodN', { n: a }), tone: 'to-blood' }
     case 'move_blood_up_to':
     case 'blood_to_card_up_to':
-      return { label: `${a} blood`, tone: a > 0 ? 'to-blood' : 'default' }
+      return { label: t('setx.bloodN', { n: a }), tone: a > 0 ? 'to-blood' : 'default' }
     case 'steal_up_to':
-      return { label: `Steal ${a} blood`, tone: 'to-blood' }
+      return { label: t('setx.stealBloodN', { n: a }), tone: 'to-blood' }
     case 'steal_from_slot':
       return a === 0
-        ? { label: '0 blood', tone: 'default' }
-        : { label: `Steal ${a} blood`, tone: 'to-blood' }
+        ? { label: t('setx.bloodN', { n: 0 }), tone: 'default' }
+        : { label: t('setx.stealBloodN', { n: a }), tone: 'to-blood' }
     case 'burn_blood_up_to':
-      return { label: `Burn ${a} blood`, tone: 'to-pool' }
+      return { label: t('setx.burnBloodN', { n: a }), tone: 'to-pool' }
     case 'pool_to_vampires':
-      return { label: `${a} Pool → Blood`, tone: 'to-blood' }
+      return { label: t('setx.poolToBloodN', { n: a }), tone: 'to-blood' }
     case 'draw_up_to':
       return a === 0
-        ? { label: 'Draw 0', tone: 'default' }
-        : { label: `Draw ${a}`, tone: 'to-blood' }
+        ? { label: t('setx.drawZero'), tone: 'default' }
+        : { label: t('setx.drawN', { n: a }), tone: 'to-blood' }
     case 'take_counters_up_to':
       return a === 0
-        ? { label: 'Take 0', tone: 'default' }
-        : { label: `Take ${plural(a, 'counter', 'counters')}`, tone: 'to-blood' }
+        ? { label: t('setx.takeZero'), tone: 'default' }
+        : { label: t('setx.takeCounters', { counters: tp('unit.counter', a) }), tone: 'to-blood' }
     case 'bid':
     case 'boon_auction':
     case 'time_auction':
-      return { label: `Bid ${a} pool`, tone: 'to-pool' }
+      return { label: t('setx.bidPool', { n: a }), tone: 'to-pool' }
     case 'favor_auction':
-      return { label: `Accept +${a} pool (All For)`, tone: 'to-blood' }
+      return { label: t('setx.favorAuction', { n: a }), tone: 'to-blood' }
     case 'secret_number':
     case 'guess_number':
       return { label: `${a}`, tone: 'default' }
     case 'named_x':
-      return { label: `X = ${a} (${a} blood)`, tone: 'default' }
+      return { label: t('setx.xBlood', { n: a }), tone: 'default' }
     case 'action_x':
-      return { label: `X = ${a} (${plural(a, 'counter', 'counters')})`, tone: 'default' }
+      return {
+        label: t('setx.xCounters', { n: a, counters: tp('unit.counter', a) }),
+        tone: 'default',
+      }
     default:
       break
   }
   const first = opt.effects?.[0]
   if (!first) {
     if (decision?.window === 'referendum_terms' && decision.about?.detail === 'next_oust_pool') {
-      return { label: `${a} pool`, tone: 'default' }
+      return { label: t('setx.poolN', { n: a }), tone: 'default' }
     }
     if (decision?.window === 'rider_terms' && decision.about?.n != null) {
       const rest = Math.max(0, decision.about.n - a)
       if (decision.about.detail === 'pool_or_hand_cards') {
-        return { label: `${a} hand + ${rest} pool`, tone: 'to-pool' }
+        return { label: t('setx.handAndPool', { a, rest }), tone: 'to-pool' }
       }
       if (decision.about.detail === 'pool_or_ash_cards') {
-        return { label: `${a} ash + ${rest} pool`, tone: 'to-pool' }
+        return { label: t('setx.ashAndPool', { a, rest }), tone: 'to-pool' }
       }
       if (decision.about.detail === 'pool_or_blood') {
-        return { label: `${a} blood + ${rest} pool`, tone: 'to-pool' }
+        return { label: t('setx.bloodAndPool', { a, rest }), tone: 'to-pool' }
       }
     }
-    return { label: `X = ${a}`, tone: 'default' }
+    return { label: t('setx.xEq', { n: a }), tone: 'default' }
   }
   if (first.detail === 'hand_at_random') {
     const pool = Math.abs(opt.effects?.find((e) => e.cost && e.kind === 'pool')?.n ?? 0)
-    return { label: `${a} hand + ${pool} pool`, tone: 'to-pool' }
+    return { label: t('setx.handAndPool', { a, rest: pool }), tone: 'to-pool' }
   }
   if (first.detail === 'ash_at_random') {
     const pool = Math.abs(opt.effects?.find((e) => e.cost && e.kind === 'pool')?.n ?? 0)
-    return { label: `${a} ash + ${pool} pool`, tone: 'to-pool' }
+    return { label: t('setx.ashAndPool', { a, rest: pool }), tone: 'to-pool' }
   }
   if (first.x) {
-    const unit =
-      first.kind === 'blood' ? 'blood' : first.kind === 'pool' ? 'pool' : 'counters'
-    return { label: `X = ${a} (${a} ${unit})`, tone: 'default' }
+    if (first.kind === 'blood') return { label: t('setx.xBlood', { n: a }), tone: 'default' }
+    if (first.kind === 'pool') return { label: t('setx.xPool', { n: a }), tone: 'default' }
+    return { label: t('setx.xCountersShort', { n: a }), tone: 'default' }
   }
   switch (first.kind) {
     case 'blood':
-      return { label: `${a} blood`, tone: 'default' }
+      return { label: t('setx.bloodN', { n: a }), tone: 'default' }
     case 'pool':
-      return { label: first.detail === 'from_blood' ? `${a} Blood → Pool` : `${a} pool`, tone: 'default' }
+      return {
+        label:
+          first.detail === 'from_blood'
+            ? t('setx.bloodToPoolN', { n: a })
+            : t('setx.poolN', { n: a }),
+        tone: 'default',
+      }
     case 'counters':
-      return { label: plural(a, 'counter', 'counters'), tone: 'default' }
+      return { label: tp('unit.counter', a), tone: 'default' }
     case 'draw':
       return {
-        label: first.detail === 'then_bottom' ? `Draw ${a}, bottom ${a}` : `Draw ${a}`,
+        label:
+          first.detail === 'then_bottom'
+            ? t('setx.drawThenBottom', { n: a })
+            : t('setx.drawN', { n: a }),
         tone: 'default',
       }
     case 'move':
       return {
-        label: first.detail === 'hand_to_bottom' ? `Bottom ${a}` : `Move ${a}`,
+        label:
+          first.detail === 'hand_to_bottom'
+            ? t('setx.bottomN', { n: a })
+            : t('setx.moveN', { n: a }),
         tone: 'default',
       }
     case 'discard':
-      return { label: `Discard ${a}`, tone: 'to-pool' }
+      return { label: t('setx.discardN', { n: a }), tone: 'to-pool' }
     case 'steal':
-      return { label: `Steal ${a} pool`, tone: 'to-blood' }
+      return { label: t('setx.stealPoolN', { n: a }), tone: 'to-blood' }
     default:
-      return { label: `X = ${a}`, tone: 'default' }
+      return { label: t('setx.xEq', { n: a }), tone: 'default' }
   }
 }
 
@@ -1708,280 +1796,311 @@ function formatPurposePassOption(
   const mName = a?.minion != null ? findCardByCopy(view, a.minion)?.name ?? null : null
   const cardName =
     a?.card?.id != null
-      ? cardDisplayName(a.card.id)
+      ? localizedCardName(a.card.id)
       : a?.card?.copy != null
         ? findCardByCopy(view, a.card.copy)?.name ?? null
         : null
   switch (p) {
     case 'anarch_convert':
-      return a?.detail === 'chosen' ? null : { label: 'Keep him in play', tone: 'default' }
+      return a?.detail === 'chosen' ? null : { label: t('pass.keepInPlay'), tone: 'default' }
     case 'pay_or_burn':
-      return { label: cardName ? `Let ${cardName} burn` : 'Let it burn', tone: 'to-pool' }
+      return {
+        label: cardName ? t('pass.letBurnNamed', { what: cardName }) : t('pass.letItBurn'),
+        tone: 'to-pool',
+      }
     case 'pool_or_minion_burned':
-      return { label: mName ? `Let ${mName} burn` : 'Let it burn', tone: 'to-pool' }
+      return {
+        label: mName ? t('pass.letBurnNamed', { what: mName }) : t('pass.letItBurn'),
+        tone: 'to-pool',
+      }
     case 'blood_or_burned':
       return {
-        label: cardName ? `Let ${cardName} burn` : mName ? `Let ${mName} burn` : 'Let it burn',
+        label: cardName
+          ? t('pass.letBurnNamed', { what: cardName })
+          : mName
+            ? t('pass.letBurnNamed', { what: mName })
+            : t('pass.letItBurn'),
         tone: 'to-pool',
       }
     case 'move_off_burned_bearer':
-      return { label: 'Let it burn', tone: 'to-pool' }
+      return { label: t('pass.letItBurn'), tone: 'to-pool' }
     case 'lock_or_discard':
-      return { label: mName ? `Lock ${mName}` : 'Lock', tone: 'to-pool' }
+      return {
+        label: mName ? t('pass.lockNamed', { what: mName }) : t('pass.lock'),
+        tone: 'to-pool',
+      }
     case 'avoid_damage':
-      return a?.m != null ? { label: `Take ${a.m} damage`, tone: 'to-pool' } : null
+      return a?.m != null ? { label: t('pass.takeDamage', { n: a.m }), tone: 'to-pool' } : null
     case 'blood_or_camarilla':
-      return { label: 'Become Camarilla', tone: 'default' }
+      return { label: t('pass.becomeCamarilla'), tone: 'default' }
     case 'pool_or_no_transfers':
-      return { label: 'Lose next transfers', tone: 'to-pool' }
+      return { label: t('pass.loseNextTransfers'), tone: 'to-pool' }
     case 'named_onto_or_damage':
-      return a?.n != null ? { label: `Take ${a.n} damage`, tone: 'to-pool' } : null
+      return a?.n != null ? { label: t('pass.takeDamage', { n: a.n }), tone: 'to-pool' } : null
     case 'take_chosen':
-      return { label: 'Burn it', tone: 'to-pool' }
+      return { label: t('pass.burnIt'), tone: 'to-pool' }
     case 'clot_fate':
-      return { label: 'Go to torpor', tone: 'to-pool' }
+      return { label: t('opt.goToTorpor'), tone: 'to-pool' }
     case 'burn_or_fail':
-      return { label: 'Action fails', tone: 'to-pool' }
+      return { label: t('pass.actionFails'), tone: 'to-pool' }
     case 'blood_or_no_strike':
-      return { label: 'No strike', tone: 'to-pool' }
+      return { label: t('pass.noStrike'), tone: 'to-pool' }
     case 'master_from_hand_or_burn':
-      return { label: `Burn ${mName ?? 'minion'}`, tone: 'to-pool' }
+      return {
+        label: t('pass.burnNamed', { what: mName ?? t('card.minionLower') }),
+        tone: 'to-pool',
+      }
     case 'minion_of':
       if (a?.detail === 'lock' || a?.detail === 'lock_vampires') {
-        return { label: 'Lock no more', tone: 'default' }
+        return { label: t('pass.lockNoMore'), tone: 'default' }
       }
       if (a?.detail === 'unlock_anarch') {
-        return { label: 'Unlock none', tone: 'default' }
+        return { label: t('pass.unlockNone'), tone: 'default' }
       }
-      return { label: 'Choose none', tone: 'default' }
+      return { label: t('pass.chooseNone'), tone: 'default' }
     case 'ashur_picks':
       return a?.detail === 'to_library'
-        ? { label: 'No more', tone: 'default' }
-        : { label: 'None to your hand', tone: 'default' }
+        ? { label: t('pass.noMore'), tone: 'default' }
+        : { label: t('pass.noneToHand'), tone: 'default' }
     case 'x_convictions':
-      return { label: 'No more', tone: 'default' }
+      return { label: t('pass.noMore'), tone: 'default' }
     case 'margin_blood':
-      return mName ? { label: `No blood to ${mName}`, tone: 'default' } : null
+      return mName ? { label: t('pass.noBloodTo', { minion: mName }), tone: 'default' } : null
     case 'diablerie_equipment':
-      return { label: 'Take nothing more', tone: 'default' }
+      return { label: t('pass.takeNothingMore'), tone: 'default' }
     case 'distribute_from':
-      return { label: 'Move no more blood', tone: 'default' }
+      return { label: t('pass.moveNoMoreBlood'), tone: 'default' }
     case 'crypt_search':
     case 'base_search':
     case 'crypt_to_ready':
     case 'library_to_top':
-      return { label: 'Find none', tone: 'default' }
+      return { label: t('pass.findNone'), tone: 'default' }
     case 'choose_circle':
-      return { label: 'Keep own circle', tone: 'default' }
+      return { label: t('pass.keepOwnCircle'), tone: 'default' }
     case 'store_search':
     case 'discipline_search':
     case 'research_search':
-      return { label: 'Stop searching', tone: 'default' }
+      return { label: t('pass.stopSearching'), tone: 'default' }
     case 'ally_search':
     case 'retainer_search':
-      return { label: 'Find nothing', tone: 'default' }
+      return { label: t('pass.findNothing'), tone: 'default' }
     case 'redraw':
-      return { label: cardName ? `Keep ${cardName}` : 'Keep card', tone: 'default' }
+      return {
+        label: cardName ? t('pass.keepNamed', { card: cardName }) : t('pass.keepCard'),
+        tone: 'default',
+      }
     case 'put_found_on':
       return {
-        label: cardName ? `Keep ${cardName} in hand` : 'Keep in hand',
+        label: cardName ? t('pass.keepInHandNamed', { card: cardName }) : t('pass.keepInHand'),
         tone: 'default',
       }
     case 'ash_to_library_bottom':
-      return { label: 'Move no more cards', tone: 'default' }
+      return { label: t('pass.moveNoMoreCards'), tone: 'default' }
     case 'store_up_to':
-      return { label: 'Put no more', tone: 'default' }
+      return { label: t('pass.putNoMore'), tone: 'default' }
     case 'store_own_hand':
-      return { label: 'Put none', tone: 'default' }
+      return { label: t('pass.putNone'), tone: 'default' }
     case 'burn_from_library_top':
-      return { label: 'Burn none', tone: 'default' }
+      return { label: t('pass.burnNone'), tone: 'default' }
     case 'second_copy_onto':
-      return { label: 'Put no second copy', tone: 'default' }
+      return { label: t('pass.putNoSecondCopy'), tone: 'default' }
     case 'damage_voter_for_blood':
-      return { label: 'Inflict no damage', tone: 'default' }
+      return { label: t('pass.inflictNoDamage'), tone: 'default' }
     case 'represent_picks':
-      return { label: 'Put no more in play', tone: 'default' }
+      return { label: t('pass.putNoMoreInPlay'), tone: 'default' }
     case 'extra_hires':
-      return { label: 'Bring no more', tone: 'default' }
+      return { label: t('pass.bringNoMore'), tone: 'default' }
     case 'search_onto':
-      return { label: 'Take nothing', tone: 'default' }
+      return { label: t('pass.takeNothing'), tone: 'default' }
     case 'exchange_looked':
-      return { label: 'Exchange nothing', tone: 'default' }
+      return { label: t('pass.exchangeNothing'), tone: 'default' }
     case 'cancel_attempt':
-      return { label: 'Keep attempt', tone: 'default' }
+      return { label: t('pass.keepAttempt'), tone: 'default' }
     case 'steal_for_corruption':
-      return { label: "Don't steal", tone: 'default' }
+      return { label: t('pass.dontSteal'), tone: 'default' }
     case 'burn_blood_to_anarch':
-      return { label: 'No Anarch', tone: 'default' }
+      return { label: t('pass.noAnarch'), tone: 'default' }
     case 'burn_locations_for_pool':
-      return { label: 'Stop burning locations', tone: 'default' }
+      return { label: t('pass.stopBurningLocations'), tone: 'default' }
     case 'swap_equip_from_prey':
-      return { label: 'Keep equipment', tone: 'default' }
+      return { label: t('pass.keepEquipment'), tone: 'default' }
     case 'gain_victim_discipline':
-      return { label: 'Gain no Discipline', tone: 'default' }
+      return { label: t('pass.gainNoDiscipline'), tone: 'default' }
     case 'award_trophy':
-      return { label: 'Award no trophy', tone: 'default' }
+      return { label: t('pass.awardNoTrophy'), tone: 'default' }
     case 'move_for_blood':
-      return { label: "Don't move it", tone: 'default' }
+      return { label: t('pass.dontMoveIt'), tone: 'default' }
     case 'looked_to_hand':
-      return { label: 'Take no more', tone: 'default' }
+      return { label: t('pass.takeNoMore'), tone: 'default' }
     case 'masters_from_hand':
-      return { label: 'Put no more', tone: 'default' }
+      return { label: t('pass.putNoMore'), tone: 'default' }
     case 'name_own_ash_card':
-      return { label: 'Name none', tone: 'default' }
+      return { label: t('pass.nameNone'), tone: 'default' }
     case 'put_in_play_search':
-      return { label: 'Put nothing in play', tone: 'default' }
+      return { label: t('pass.putNothingInPlay'), tone: 'default' }
     case 'ready_titled_left':
-      return { label: 'Play no card', tone: 'default' }
+      return { label: t('pass.playNoCard'), tone: 'default' }
     case 'search_equip_for':
-      return { label: 'Find no equipment', tone: 'default' }
+      return { label: t('pass.findNoEquipment'), tone: 'default' }
     case 'uncontrolled_blood':
-      return { label: 'Add no blood', tone: 'default' }
+      return { label: t('pass.addNoBlood'), tone: 'default' }
     case 'may_bottom_top':
     case 'may_bottom_looked':
-      return { label: 'Leave on top', tone: 'default' }
+      return { label: t('pass.leaveOnTop'), tone: 'default' }
     case 'may_add_counter':
-      return { label: 'No counter', tone: 'default' }
+      return { label: t('pass.noCounter'), tone: 'default' }
     case 'may_store_aim':
     case 'may_recycle_canceled':
-      return { label: 'Leave in ash heap', tone: 'default' }
+      return { label: t('pass.leaveInAsh'), tone: 'default' }
     case 'may_put_on':
       return {
-        label: cardName ? `Leave ${cardName} in ash heap` : 'Leave in ash heap',
+        label: cardName ? t('pass.leaveInAshNamed', { card: cardName }) : t('pass.leaveInAsh'),
         tone: 'default',
       }
     case 'may_torture':
-      return { label: 'No torture counter', tone: 'default' }
+      return { label: t('pass.noTortureCounter'), tone: 'default' }
     case 'may_lock_for_blood':
     case 'may_lock_for_discipline_search':
-      return { label: 'Leave unlocked', tone: 'default' }
+      return { label: t('pass.leaveUnlocked'), tone: 'default' }
     case 'may_burn_looked_master':
     case 'may_lock_to_discard_looked':
-      return { label: 'Leave on library', tone: 'default' }
+      return { label: t('pass.leaveOnLibrary'), tone: 'default' }
     case 'may_gain_pool':
     case 'may_gain_pool_for_card':
     case 'pool_for_card':
     case 'lock_for_pool':
-      return { label: 'Gain no pool', tone: 'default' }
+      return { label: t('pass.gainNoPool'), tone: 'default' }
     case 'may_lock_card_for_block':
-      return { label: `Lock ${mName ?? 'blocker'}`, tone: 'to-pool' }
+      return {
+        label: t('pass.lockNamed', { what: mName ?? t('card.blockerLower') }),
+        tone: 'to-pool',
+      }
     case 'may_discard_for_block':
-      return { label: `Lock ${mName ?? 'blocker'}`, tone: 'to-pool' }
+      return {
+        label: t('pass.lockNamed', { what: mName ?? t('card.blockerLower') }),
+        tone: 'to-pool',
+      }
     case 'may_new_combat':
-      return { label: 'End combat', tone: 'default' }
+      return { label: t('pass.endCombat'), tone: 'default' }
     case 'may_cancel_combat':
-      return { label: 'Continue combat', tone: 'default' }
+      return { label: t('pass.continueCombat'), tone: 'default' }
     case 'may_join_combat':
-      return { label: 'Stay out of combat', tone: 'default' }
+      return { label: t('pass.stayOutOfCombat'), tone: 'default' }
     case 'may_ready_chosen':
-      return { label: 'Leave uncontrolled', tone: 'default' }
+      return { label: t('pass.leaveUncontrolled'), tone: 'default' }
     case 'may_take_title':
-      return { label: 'Keep card', tone: 'default' }
+      return { label: t('pass.keepCard'), tone: 'default' }
     case 'may_cancel_hunting_ground':
-      return { label: 'Let it resolve', tone: 'default' }
+      return { label: t('pass.letItResolve'), tone: 'default' }
     case 'may_gain_blood':
-      return { label: 'Gain no blood', tone: 'default' }
+      return { label: t('pass.gainNoBlood'), tone: 'default' }
     case 'may_gain_hand_size':
-      return { label: 'Keep hand size', tone: 'default' }
+      return { label: t('pass.keepHandSize'), tone: 'default' }
     case 'may_burn_edge_for_pool':
-      return { label: 'Keep the Edge', tone: 'default' }
+      return { label: t('pass.keepEdge'), tone: 'default' }
     case 'may_take_edge':
-      return { label: 'Leave the Edge', tone: 'default' }
+      return { label: t('pass.leaveEdge'), tone: 'default' }
     case 'may_skip_turn':
-      return { label: 'Play your turn', tone: 'default' }
+      return { label: t('pass.playYourTurn'), tone: 'default' }
     case 'may_burn_instead_of_unlock':
-      return { label: 'Unlock as normal', tone: 'default' }
+      return { label: t('pass.unlockAsNormal'), tone: 'default' }
     case 'may_burn_ally_for_location':
-      return { label: 'Let location burn', tone: 'to-pool' }
+      return { label: t('pass.letLocationBurn'), tone: 'to-pool' }
     case 'may_burn_weapon':
-      return { label: 'Burn no weapon', tone: 'default' }
+      return { label: t('pass.burnNoWeapon'), tone: 'default' }
     case 'may_discard_to_keep':
-      return { label: 'Let them take it', tone: 'to-pool' }
+      return { label: t('pass.letThemTakeIt'), tone: 'to-pool' }
     case 'may_draw_extra':
-      return { label: 'Draw no more', tone: 'default' }
+      return { label: t('pass.drawNoMore'), tone: 'default' }
     case 'may_join_sect':
-      return { label: 'Keep its sect', tone: 'default' }
+      return { label: t('pass.keepSect'), tone: 'default' }
     case 'may_put_discarded_on_actor':
-      return { label: 'Put none on it', tone: 'default' }
+      return { label: t('pass.putNoneOnIt'), tone: 'default' }
     case 'may_prevent_out_of_combat':
-      return { label: 'Prevent no damage', tone: 'to-pool' }
+      return { label: t('pass.preventNoDamage'), tone: 'to-pool' }
     case 'block_would_succeed':
-      return { label: 'Let block succeed', tone: 'to-pool' }
+      return { label: t('pass.letBlockSucceed'), tone: 'to-pool' }
     case 'retainer_burns_weapon_or_damage':
-      return { label: 'Inflict damage', tone: 'default' }
+      return { label: t('pass.inflictDamage'), tone: 'default' }
     case 'burn_replacement':
-      return { label: 'Let it burn', tone: 'to-pool' }
+      return { label: t('pass.letItBurn'), tone: 'to-pool' }
     case 'keep_spent_blood':
-      return { label: 'Burn blood normally', tone: 'default' }
+      return { label: t('pass.burnBloodNormally'), tone: 'default' }
     case 'remove_clan_vampire_or_burn':
-      return { label: 'Burn card', tone: 'to-pool' }
+      return { label: t('pass.burnCard'), tone: 'to-pool' }
     case 'entry_remove_or_burn':
-      return { label: `Burn ${mName ?? 'minion'}`, tone: 'to-pool' }
+      return {
+        label: t('pass.burnNamed', { what: mName ?? t('card.minionLower') }),
+        tone: 'to-pool',
+      }
     case 'entry_remove_for_life':
-      return { label: 'Remove no more', tone: 'default' }
+      return { label: t('pass.removeNoMore'), tone: 'default' }
     case 'equip_from_hand_on_entry':
-      return { label: 'Equip nothing', tone: 'default' }
+      return { label: t('pass.equipNothing'), tone: 'default' }
     case 'torpor_massacre':
-      return { label: 'Burn no vampire', tone: 'default' }
+      return { label: t('pass.burnNoVampire'), tone: 'default' }
     case 'may_burn_blood_to_burn_pool':
     case 'may_burn_blood_to_peek':
     case 'may_prevent_for_blood':
-      return { label: 'Burn no blood', tone: 'default' }
+      return { label: t('pass.burnNoBlood'), tone: 'default' }
     case 'may_move_edge_pool':
-      return { label: 'Gain 1 pool', tone: 'to-blood' }
+      return { label: t('pass.gainOnePool'), tone: 'to-blood' }
     case 'may_hunt_blood_to_pool':
-      return { label: 'Keep blood', tone: 'default' }
+      return { label: t('pass.keepBlood'), tone: 'default' }
     case 'may_unlock':
-      return { label: 'Stay locked', tone: 'default' }
+      return { label: t('pass.stayLocked'), tone: 'default' }
     case 'may_move_blood':
-      return { label: 'Move no blood', tone: 'default' }
+      return { label: t('pass.moveNoBlood'), tone: 'default' }
     case 'may_fail_action':
-      return { label: 'Let action continue', tone: 'default' }
+      return { label: t('pass.letActionContinue'), tone: 'default' }
     case 'may_lock_to_fight':
-      return { label: 'Stay out of combat', tone: 'default' }
+      return { label: t('pass.stayOutOfCombat'), tone: 'default' }
     case 'may_burn_for_block':
-      return { label: 'Lock for block', tone: 'to-pool' }
+      return { label: t('pass.lockForBlock'), tone: 'to-pool' }
     case 'may_return_discards':
-      return { label: 'Keep in ash heap', tone: 'default' }
+      return { label: t('pass.keepInAsh'), tone: 'default' }
     case 'may_take_aggravated_as_normal':
-      return { label: 'Take all aggravated', tone: 'to-pool' }
+      return { label: t('pass.takeAllAgg'), tone: 'to-pool' }
     case 'may_mill_copy':
-      return { label: "Don't search", tone: 'default' }
+      return { label: t('pass.dontSearch'), tone: 'default' }
     case 'make_anarch':
-      return { label: 'No Anarch', tone: 'default' }
+      return { label: t('pass.noAnarch'), tone: 'default' }
     case 'return_before_burn':
-      return { label: 'Burn first (spared)', tone: 'default' }
+      return { label: t('pass.burnFirstSpared'), tone: 'default' }
     case 'drain_before_steals':
-      return { label: 'Steals first', tone: 'default' }
+      return { label: t('pass.stealsFirst'), tone: 'default' }
     case 'combat_stand_in':
-      return { label: `${mName ?? 'Minion'} fights`, tone: 'default' }
+      return {
+        label: t('pass.minionFights', { minion: mName ?? t('card.minion') }),
+        tone: 'default',
+      }
     case 'move_clot':
-      return { label: 'Keep counter', tone: 'default' }
+      return { label: t('pass.keepCounter'), tone: 'default' }
     case 'reduction_at_resolution':
-      return { label: 'Let card fizzle', tone: 'to-pool' }
+      return { label: t('pass.letCardFizzle'), tone: 'to-pool' }
     case 'move_between':
     case 'circle_blood':
-      return { label: 'Move nothing more', tone: 'default' }
+      return { label: t('pass.moveNothingMore'), tone: 'default' }
     case 'pool_to_vampires':
-      return { label: 'Move no more pool', tone: 'default' }
+      return { label: t('pass.moveNoMorePool'), tone: 'default' }
     case 'bid':
     case 'boon_auction':
     case 'time_auction':
-      return { label: 'Bid no more', tone: 'default' }
+      return { label: t('pass.bidNoMore'), tone: 'default' }
     case 'favor_auction':
-      return { label: 'Decline', tone: 'default' }
+      return { label: t('pass.decline'), tone: 'default' }
     case 'coerced_side':
-      return { label: 'Abstain', tone: 'default' }
+      return { label: t('pass.abstain'), tone: 'default' }
     case 'cut_library':
-      return { label: 'Do not cut', tone: 'default' }
+      return { label: t('pass.doNotCut'), tone: 'default' }
     case 'buy_title':
-      return { label: 'Buy no title', tone: 'default' }
+      return { label: t('pass.buyNoTitle'), tone: 'default' }
     case 'may_set_next_range':
-      return { label: 'Leave range', tone: 'default' }
+      return { label: t('pass.leaveRange'), tone: 'default' }
     case 'library_to_hand':
       return a?.detail === 'may_search'
-        ? { label: "Don't search", tone: 'default' }
-        : { label: 'Find none', tone: 'default' }
+        ? { label: t('pass.dontSearch'), tone: 'default' }
+        : { label: t('pass.findNone'), tone: 'default' }
     default:
       return null
   }
@@ -1997,62 +2116,76 @@ export function formatPassOption(
     if (endPhase.detail === 'discard') {
       const isOpponent =
         view != null && view.viewer != null && view.active !== view.viewer
-      return { label: isOpponent ? 'Pass' : 'End Turn', tone: 'default' }
+      return { label: isOpponent ? t('pass.default') : t('pass.endTurn'), tone: 'default' }
     }
-    return { label: `End ${endPhase.detail ?? ''}`.trim(), tone: 'default' }
+    return {
+      label: endPhase.detail
+        ? t('pass.endPhase', { phase: formatPhase(endPhase.detail).toLowerCase() })
+        : t('effect.endPhase.default'),
+      tone: 'default',
+    }
   }
   const blockEff = opt.effects?.find((e) => e.kind === 'block')
   if (blockEff) {
-    if (blockEff.detail === 'resigned') return { label: 'Resign block', tone: 'to-pool' }
+    if (blockEff.detail === 'resigned') return { label: t('pass.resignBlock'), tone: 'to-pool' }
     if (blockEff.detail === 'declines') {
       return view?.action?.blocker != null
-        ? { label: 'Pass', tone: 'default' }
-        : { label: 'Decline block', tone: 'default' }
+        ? { label: t('pass.default'), tone: 'default' }
+        : { label: t('pass.declineBlock'), tone: 'default' }
     }
-    return { label: 'Keep block', tone: 'to-blood' }
+    return { label: t('pass.keepBlock'), tone: 'to-blood' }
   }
   const burnEff = opt.effects?.find((e) => e.kind === 'burn')
   if (burnEff) {
     const what =
       burnEff.card != null
-        ? cardDisplayName(burnEff.card)
+        ? localizedCardName(burnEff.card)
         : burnEff.copy != null
-          ? findCardByCopy(view, burnEff.copy)?.name ?? 'card'
-          : 'it'
-    return { label: `Burn ${what}`, tone: 'to-pool' }
+          ? findCardByCopy(view, burnEff.copy)?.name ?? t('card.genericLower')
+          : null
+    return {
+      label: what ? t('pass.burnNamed', { what }) : t('pass.burnIt'),
+      tone: 'to-pool',
+    }
   }
   const lockEff = opt.effects?.find((e) => e.kind === 'lock')
   if (lockEff) {
     const what = lockEff.copy != null ? findCardByCopy(view, lockEff.copy)?.name : null
-    return { label: what ? `Lock ${what}` : 'Lock', tone: 'to-pool' }
+    return {
+      label: what ? t('pass.lockNamed', { what }) : t('pass.lock'),
+      tone: 'to-pool',
+    }
   }
   const dmgEff = opt.effects?.find((e) => e.kind === 'damage')
   if (dmgEff && dmgEff.n != null) {
-    return { label: `Take ${dmgEff.n} damage`, tone: 'to-pool' }
+    return { label: t('pass.takeDamage', { n: dmgEff.n }), tone: 'to-pool' }
   }
   const poolEff = opt.effects?.find((e) => e.kind === 'pool' && (e.n ?? 0) > 0)
   if (poolEff) {
-    return { label: `Gain ${poolEff.n} pool`, tone: 'to-blood' }
+    return { label: t('pass.gainPool', { n: poolEff.n! }), tone: 'to-blood' }
   }
   if (opt.effects?.some((e) => e.kind === 'transfers' && e.detail === 'none_next_influence')) {
-    return { label: 'Lose next transfers', tone: 'to-pool' }
+    return { label: t('pass.loseNextTransfers'), tone: 'to-pool' }
   }
   if (opt.effects?.some((e) => e.kind === 'role' && e.role === 'camarilla')) {
-    return { label: 'Become Camarilla', tone: 'default' }
+    return { label: t('pass.becomeCamarilla'), tone: 'default' }
   }
   if (decision?.window === 'torpor_block') {
-    return { label: 'Leave in torpor', tone: 'default' }
+    return { label: t('pass.leaveInTorpor'), tone: 'default' }
   }
   if (
     decision?.window === 'play_terms' &&
     (decision.about?.detail === 'cost_counters' ||
       decision.about?.detail === 'cost_reductions')
   ) {
-    return { label: 'No reduction', tone: 'default' }
+    return { label: t('pass.noReduction'), tone: 'default' }
   }
   if (decision?.window === 'rider_terms' && decision.about?.detail === 'pool_or_burn') {
-    const src = decision.source?.id != null ? cardDisplayName(decision.source.id) : 'card'
-    return { label: `Burn ${src}`, tone: 'to-pool' }
+    const src =
+      decision.source?.id != null
+        ? localizedCardName(decision.source.id)
+        : t('card.genericLower')
+    return { label: t('pass.burnNamed', { what: src }), tone: 'to-pool' }
   }
   if (decision) {
     const byPurpose = formatPurposePassOption(decision, view)
@@ -2065,16 +2198,16 @@ export function formatPassOption(
         (decision.votes.ballots_favor ?? 0) > 0 ||
         (decision.votes.ballots_against ?? 0) > 0)
     ) {
-      return { label: 'Abstain', tone: 'default' }
+      return { label: t('pass.abstain'), tone: 'default' }
     }
     if (
       decision.window === 'discard_phase' &&
       decision.options.some((o) => o.kind === 'discard')
     ) {
-      return { label: 'End Turn', tone: 'default' }
+      return { label: t('pass.endTurn'), tone: 'default' }
     }
   }
-  return { label: 'Pass', tone: 'default' }
+  return { label: t('pass.default'), tone: 'default' }
 }
 
 function formatPurposeActionLabel(
@@ -2089,96 +2222,112 @@ function formatPurposeActionLabel(
     case 'may_gain_pool_for_card':
     case 'pool_for_card':
     case 'lock_for_pool':
-      return n != null ? `Gain ${n} pool` : 'Gain pool'
+      return n != null ? t('purposeAction.gainPoolN', { n }) : t('purposeAction.gainPool')
     case 'may_gain_blood':
-      return n != null ? `Gain ${n} blood` : 'Gain blood'
+      return n != null ? t('purposeAction.gainBloodN', { n }) : t('purposeAction.gainBlood')
     case 'may_burn_edge_for_pool':
-      return n != null ? `Burn Edge → +${n} pool` : 'Burn Edge → Pool'
+      return n != null
+        ? t('purposeAction.burnEdgeForPoolN', { n })
+        : t('purposeAction.burnEdgeForPool')
     case 'may_unlock':
-      return 'Unlock'
+      return t('purposeAction.unlock')
     case 'may_fail_action':
-      return 'Action fails'
+      return t('purposeAction.actionFails')
     case 'may_lock_to_fight':
-      return 'Lock & enter combat'
+      return t('purposeAction.lockToFight')
     case 'may_burn_for_block':
-      return 'Burn 1 blood (no lock)'
+      return t('purposeAction.burnForBlock')
     case 'may_prevent_for_blood':
-      return n != null ? `Burn ${n} blood to prevent` : 'Prevent damage'
+      return n != null
+        ? t('purposeAction.preventForBloodN', { n })
+        : t('purposeAction.preventDamage')
     case 'may_take_aggravated_as_normal':
-      return 'Treat 1 agg. as normal'
+      return t('purposeAction.aggAsNormal')
     case 'may_move_blood':
-      return n != null ? `Move ${n} blood` : 'Move blood'
+      return n != null ? t('purposeAction.moveBloodN', { n }) : t('purposeAction.moveBlood')
     case 'may_hunt_blood_to_pool':
-      return '1 Blood → Pool'
+      return t('purposeAction.huntBloodToPool')
     case 'may_move_edge_pool':
-      return 'Edge pool → Blood'
+      return t('purposeAction.edgePoolToBlood')
     case 'may_add_counter':
-      return '+1 counter'
+      return t('purposeAction.addCounter')
     case 'may_lock_for_blood':
-      return 'Lock → +1 blood'
+      return t('purposeAction.lockForBlood')
     case 'may_burn_blood_to_peek':
-      return '1 Blood → Look at hand'
+      return t('purposeAction.burnBloodToPeek')
     case 'may_burn_blood_to_burn_pool':
-      return a?.m != null && n != null ? `${a.m} Blood → Burn ${n} pool` : 'Burn blood → pool'
+      return a?.m != null && n != null
+        ? t('purposeAction.burnBloodToBurnPool', { blood: a.m, pool: n })
+        : t('purposeAction.burnBloodToPoolFallback')
     case 'may_gain_hand_size':
-      return n != null ? `+${n} hand size` : '+Hand size'
+      return n != null ? t('purposeAction.handSizeN', { n }) : t('purposeAction.handSize')
     case 'lock_or_pay': {
-      const c = a?.card?.id != null ? cardDisplayName(a.card.id) : 'card'
-      return `Lock ${c}`
+      const c =
+        a?.card?.id != null ? localizedCardName(a.card.id) : t('card.genericLower')
+      return t('purposeAction.lockCard', { card: c })
     }
     case 'may_burn_looked_master':
-      return n != null ? `Burn ${n} blood → Burn master` : 'Burn master'
+      return n != null
+        ? t('purposeAction.burnLookedMasterN', { n })
+        : t('purposeAction.burnMaster')
     case 'may_lock_to_discard_looked':
-      return 'Lock → Discard'
+      return t('purposeAction.lockToDiscard')
     case 'may_lock_card_for_block':
-      return 'Lock card instead'
+      return t('purposeAction.lockCardInstead')
     case 'may_return_discards':
-      return 'Shuffle to library'
+      return t('purposeAction.shuffleToLibrary')
     case 'may_bottom_top':
-      return 'Move to bottom'
+      return t('purposeAction.moveToBottom')
     case 'may_bottom_looked':
-      return n != null ? `Burn ${n} blood → Bottom` : 'Move to bottom'
+      return n != null
+        ? t('purposeAction.burnBloodToBottom', { n })
+        : t('purposeAction.moveToBottom')
     case 'may_store_aim': {
-      const c = a?.card?.id != null ? cardDisplayName(a.card.id) : 'aim card'
-      return `Store ${c}`
+      const c =
+        a?.card?.id != null ? localizedCardName(a.card.id) : t('purposeAction.aimCard')
+      return t('purposeAction.storeAim', { card: c })
     }
     case 'may_torture':
-      return 'Lock → Torture counter'
+      return t('purposeAction.torture')
     case 'may_new_combat':
-      return 'Burn → New combat'
+      return t('purposeAction.newCombat')
     case 'may_ready_chosen':
-      return 'Move to ready region'
+      return t('purposeAction.moveToReady')
     case 'may_take_title':
-      return 'Burn → Take title'
+      return t('purposeAction.takeTitle')
     case 'may_cancel_hunting_ground':
-      return 'Cancel hunting ground'
+      return t('purposeAction.cancelHuntingGround')
     case 'may_recycle_canceled':
-      return 'Shuffle into library'
+      return t('purposeAction.shuffleIntoLibrary')
     case 'may_mill_copy':
-      return 'Mill another copy'
+      return t('purposeAction.millCopy')
     case 'make_anarch': {
       const mName = findCardByCopy(view, a?.minion)?.name
-      return mName ? `Make ${mName} Anarch` : 'Make Anarch'
+      return mName
+        ? t('purposeAction.makeAnarchNamed', { minion: mName })
+        : t('purposeAction.makeAnarch')
     }
     case 'return_before_burn':
-      return 'Return first (burns)'
+      return t('purposeAction.returnFirst')
     case 'drain_before_steals':
-      return 'Drain first'
+      return t('purposeAction.drainFirst')
     case 'take_chosen': {
       const mName = findCardByCopy(view, a?.minion)?.name
-      return mName ? `${mName} takes it` : 'Take card'
+      return mName
+        ? t('purposeAction.minionTakesIt', { minion: mName })
+        : t('purposeAction.takeCard')
     }
     case 'move_clot':
-      return 'Move clot counter'
+      return t('purposeAction.moveClot')
     case 'library_to_hand':
-      return 'Search library'
+      return t('purposeAction.searchLibrary')
     case 'reduction_at_resolution':
-      return '-1 blood cost'
+      return t('purposeAction.bloodCostReduction')
     case 'combat_stand_in':
-      return 'Lock to fight instead'
+      return t('purposeAction.lockToFightInstead')
     default: {
       const mName = findCardByCopy(view, a?.minion)?.name
-      return mName ? `Resolve (${mName})` : null
+      return mName ? t('purposeAction.resolveMinion', { minion: mName }) : null
     }
   }
 }
@@ -2198,17 +2347,17 @@ export function formatPrisciTally(
   const ballotsAgainst = ref.ballots_against ?? 0
   if (ballotsFor === 0 && ballotsAgainst === 0) return null
   if (ballotsFor > ballotsAgainst) {
-    return { ballotsFor, ballotsAgainst, leader: 'for', blockLabel: '+3 FOR' }
+    return { ballotsFor, ballotsAgainst, leader: 'for', blockLabel: t('vote.prisciFor') }
   }
   if (ballotsAgainst > ballotsFor) {
     return {
       ballotsFor,
       ballotsAgainst,
       leader: 'against',
-      blockLabel: '+3 AGAINST',
+      blockLabel: t('vote.prisciAgainst'),
     }
   }
-  return { ballotsFor, ballotsAgainst, leader: 'tied', blockLabel: 'tied (+0)' }
+  return { ballotsFor, ballotsAgainst, leader: 'tied', blockLabel: t('vote.prisciTied') }
 }
 
 export interface VoteAllButtons {
@@ -2220,7 +2369,7 @@ export interface VoteAllButtons {
 
 function formatVoteTotalsCount(votes: number, ballots: number): string {
   if (ballots <= 0) return String(votes)
-  const bText = `${ballots} Priscus`
+  const bText = t('vote.priscusCount', { n: ballots })
   return votes > 0 ? `${votes} + ${bText}` : bText
 }
 
@@ -2230,8 +2379,8 @@ export function formatVoteAllButtons(votes: VoteTotals): VoteAllButtons {
   return {
     canFavor: votes.favor > 0 || bf > 0,
     canAgainst: votes.against > 0 || ba > 0,
-    favorLabel: `Vote All For (${formatVoteTotalsCount(votes.favor, bf)})`,
-    againstLabel: `Against (${formatVoteTotalsCount(votes.against, ba)})`,
+    favorLabel: t('vote.allFor', { count: formatVoteTotalsCount(votes.favor, bf) }),
+    againstLabel: t('vote.allAgainst', { count: formatVoteTotalsCount(votes.against, ba) }),
   }
 }
 
@@ -2246,13 +2395,13 @@ export function formatVoteAmounts(opt: OptionView): string | null {
   const ballots = ballotEff?.n ?? 0
   const parts: string[] = []
   if (votes != null && votes > 0) {
-    parts.push(plural(votes, 'vote', 'votes'))
+    parts.push(tp('unit.vote', votes))
   }
   if (ballots > 0) {
-    parts.push(plural(ballots, 'Priscus ballot', 'Priscus ballots'))
+    parts.push(tp('unit.priscusBallot', ballots))
   }
   if (parts.length > 0) return parts.join(' + ')
-  if (votes === 0) return '0 votes'
+  if (votes === 0) return t('vote.zeroVotes')
   return null
 }
 
@@ -2260,15 +2409,20 @@ function formatVoteOption(
   opt: OptionView,
   includeCardName: boolean,
 ): { label: string; tone: PillTone } {
-  const side = opt.favor ? 'For' : 'Against'
+  const side = opt.favor ? t('vote.for') : t('vote.against')
   const tone: PillTone = opt.favor ? 'to-blood' : 'to-pool'
   const detail = formatVoteAmounts(opt)
-  const suffix = detail ? ` (${detail})` : ''
   if (opt.kind === 'cast_edge') {
-    return { label: `Burn Edge: ${side}${suffix}`, tone }
+    return {
+      label: detail ? t('vote.burnEdgeDetail', { side, detail }) : t('vote.burnEdge', { side }),
+      tone,
+    }
   }
   if (opt.kind === 'cast_granted_votes') {
-    return { label: `Granted: ${side}${suffix}`, tone }
+    return {
+      label: detail ? t('vote.grantedDetail', { side, detail }) : t('vote.granted', { side }),
+      tone,
+    }
   }
   if (opt.kind === 'cast_card_vote') {
     const burnsPool = opt.effects?.some(
@@ -2276,18 +2430,34 @@ function formatVoteOption(
     )
     return {
       label: burnsPool
-        ? `1 Pool → ${side}${suffix}`
-        : `Card vote: ${side}${suffix}`,
+        ? detail
+          ? t('vote.poolForSideDetail', { side, detail })
+          : t('vote.poolForSide', { side })
+        : detail
+          ? t('vote.cardVoteDetail', { side, detail })
+          : t('vote.cardVote', { side }),
       tone,
     }
   }
   if (opt.kind === 'burn_for_vote') {
-    const cardName = opt.card?.id != null ? cardDisplayName(opt.card.id) : null
-    const base =
-      cardName && includeCardName ? `Burn ${cardName}: ${side}` : `Burn: ${side}`
-    return { label: `${base}${suffix}`, tone }
+    const cardName = opt.card?.id != null ? localizedCardName(opt.card.id) : null
+    if (cardName && includeCardName) {
+      return {
+        label: detail
+          ? t('vote.burnCardDetail', { card: cardName, side, detail })
+          : t('vote.burnCard', { card: cardName, side }),
+        tone,
+      }
+    }
+    return {
+      label: detail ? t('vote.burnShortDetail', { side, detail }) : t('vote.burnShort', { side }),
+      tone,
+    }
   }
-  return { label: `${side}${suffix}`, tone }
+  return {
+    label: detail ? t('vote.sideDetail', { side, detail }) : side,
+    tone,
+  }
 }
 
 function formatModePill(
@@ -2297,7 +2467,7 @@ function formatModePill(
   includeCardName: boolean,
   hasDisciplineMode: boolean,
 ): { label: string; tone: PillTone } {
-  const cardName = opt.card?.id != null ? cardDisplayName(opt.card.id) : null
+  const cardName = opt.card?.id != null ? localizedCardName(opt.card.id) : null
   const cardPrefix = includeCardName && cardName ? `${cardName}: ` : ''
 
   if (opt.kind === 'take_action' && opt.action) {
@@ -2325,20 +2495,20 @@ function formatModePill(
   ) {
     return formatCompactOption(opt, view)
   }
-  if (opt.kind === 'transfer') return { label: '+1 Blood', tone: 'to-blood' }
-  if (opt.kind === 'transfer_back') return { label: '-1 Blood', tone: 'to-pool' }
+  if (opt.kind === 'transfer') return { label: t('opt.transferIn'), tone: 'to-blood' }
+  if (opt.kind === 'transfer_back') return { label: t('opt.transferOut'), tone: 'to-pool' }
   if (opt.kind === 'influence_out') {
-    return { label: 'Influence Out', tone: 'to-blood' }
+    return { label: t('tabletop.influenceOut'), tone: 'to-blood' }
   }
-  if (opt.kind === 'merge') return { label: 'Merge', tone: 'default' }
+  if (opt.kind === 'merge') return { label: t('tabletop.merge'), tone: 'default' }
   if (opt.kind === 'discard' && !includeCardName) {
-    return { label: 'Discard', tone: 'to-pool' }
+    return { label: t('opt.discard'), tone: 'to-pool' }
   }
   if (!mode) {
     return formatCompactOption(opt, view, { includeCardName })
   }
   const parts: string[] = []
-  if (mode.card_type) parts.push(mode.card_type.replace(/_/g, ' '))
+  if (mode.card_type) parts.push(formatCardType(mode.card_type).toLowerCase())
   if (mode.disciplines && mode.disciplines.length > 0) {
     parts.push(
       mode.disciplines
@@ -2348,7 +2518,7 @@ function formatModePill(
         .join(' '),
     )
   } else if (parts.length === 0) {
-    parts.push(hasDisciplineMode ? 'Basic' : 'Play')
+    parts.push(hasDisciplineMode ? t('opt.basic') : t('opt.play'))
   }
   if (mode.apart && mode.apart.length > 0) {
     const apartSummary = formatEffectsSummary(mode.apart, view)
@@ -2366,106 +2536,131 @@ export function describeOption(
   const minion = findCardByCopy(view, opt.minion)
   const targetLabel =
     opt.target?.kind === 'seat'
-      ? `Seat ${seatLetter(opt.target.seat)}`
+      ? t('seat.label', { seat: seatLetter(opt.target.seat) })
       : opt.target?.kind === 'card'
-        ? (findCardByCopy(view, opt.target.copy)?.name ?? `Card #${opt.target.copy}`)
+        ? (findCardByCopy(view, opt.target.copy)?.name ?? t('card.numbered', { n: opt.target.copy }))
         : null
-  const cardName = opt.card?.id != null ? cardDisplayName(opt.card.id) : null
+  const cardName = opt.card?.id != null ? localizedCardName(opt.card.id) : null
 
   switch (opt.kind) {
     case 'pass':
       return formatPassOption(opt, view, decision).label
     case 'play':
-      return [cardName ?? 'Play', actor ? `with ${actor.name}` : null, targetLabel ? `→ ${targetLabel}` : null]
+      return [
+        cardName ?? t('opt.play'),
+        actor ? t('opt.playWith', { actor: actor.name }) : null,
+        targetLabel ? `→ ${targetLabel}` : null,
+      ]
         .filter(Boolean)
         .join(' ')
     case 'take_action':
       return [
         actor?.name,
-        formatActionKind(opt.action ?? 'action'),
+        formatActionKind(opt.action ?? 'card'),
         targetLabel ? `→ ${targetLabel}` : null,
       ]
         .filter(Boolean)
         .join(' ')
     case 'declare_block':
-      return `Block with ${minion?.name ?? 'minion'}`
+      return t('opt.blockWith', { minion: minion?.name ?? t('card.minionLower') })
     case 'use_ability': {
       const compact = formatCompactOption(opt, view, { includeCardName: true })
       return targetLabel ? `${compact.label} → ${targetLabel}` : compact.label
     }
     case 'transfer':
-      return `Transfer +1 blood (slot ${(opt.slot?.slot ?? 0) + 1})`
+      return t('opt.transferInSlot', { slot: (opt.slot?.slot ?? 0) + 1 })
     case 'transfer_back':
-      return `Transfer -1 blood (slot ${(opt.slot?.slot ?? 0) + 1})`
+      return t('opt.transferOutSlot', { slot: (opt.slot?.slot ?? 0) + 1 })
     case 'influence_out':
-      return `Influence out (slot ${(opt.slot?.slot ?? 0) + 1})`
+      return t('opt.influenceOutSlot', { slot: (opt.slot?.slot ?? 0) + 1 })
     case 'draw_crypt':
-      return 'Draw Crypt (+1 pool)'
+      return t('opt.drawCryptPool')
     case 'hand_strike':
-      return `Hand strike (${actor?.name ?? 'minion'})`
+      return t('opt.handStrikeActor', { actor: actor?.name ?? t('card.minionLower') })
     case 'strike_combat_ends':
-      return 'Strike: Combat Ends'
+      return t('opt.strikeCombatEnds')
     case 'use_maneuver':
       return formatCompactOption(opt, view).label
     case 'use_press':
-      return `Press (${actor?.name ?? ''})`
+      return t('opt.pressActor', { actor: actor?.name ?? '' })
     case 'use_prevent':
-      return 'Prevent damage'
+      return t('opt.preventDamage')
     case 'cast_votes': {
+      const side = opt.favor ? t('vote.forCaps') : t('vote.againstCaps')
       const detail = formatVoteAmounts(opt)
-      return `${minion?.name ?? 'Minion'}: ${opt.favor ? 'FOR' : 'AGAINST'}${detail ? ` (${detail})` : ''}`
+      const who = minion?.name ?? t('card.minion')
+      return detail
+        ? t('vote.describeMinionDetail', { minion: who, side, detail })
+        : t('vote.describeMinion', { minion: who, side })
     }
     case 'cast_edge': {
+      const side = opt.favor ? t('vote.forCaps') : t('vote.againstCaps')
       const detail = formatVoteAmounts(opt)
-      return `Edge: ${opt.favor ? 'FOR' : 'AGAINST'}${detail ? ` (${detail})` : ''}`
+      return detail
+        ? t('vote.describeEdgeDetail', { side, detail })
+        : t('vote.describeEdge', { side })
     }
     case 'cast_card_vote': {
+      const side = opt.favor ? t('vote.forCaps') : t('vote.againstCaps')
       const detail = formatVoteAmounts(opt)
       const burnsPool = opt.effects?.some((e) => e.kind === 'pool' && (e.n ?? 0) < 0)
-      const prefix = burnsPool ? '1 Pool' : 'Card vote'
-      return `${prefix}: ${opt.favor ? 'FOR' : 'AGAINST'}${detail ? ` (${detail})` : ''}`
+      if (burnsPool) {
+        return detail
+          ? t('vote.describePoolDetail', { side, detail })
+          : t('vote.describePool', { side })
+      }
+      return detail
+        ? t('vote.describeCardVoteDetail', { side, detail })
+        : t('vote.describeCardVote', { side })
     }
     case 'cast_granted_votes': {
+      const side = opt.favor ? t('vote.forCaps') : t('vote.againstCaps')
       const detail = formatVoteAmounts(opt)
-      return `Granted: ${opt.favor ? 'FOR' : 'AGAINST'}${detail ? ` (${detail})` : ''}`
+      return detail
+        ? t('vote.describeGrantedDetail', { side, detail })
+        : t('vote.describeGranted', { side })
     }
     case 'burn_for_vote': {
+      const side = opt.favor ? t('vote.forCaps') : t('vote.againstCaps')
       const detail = formatVoteAmounts(opt)
-      return `Burn ${cardName ?? 'card'}: ${opt.favor ? 'FOR' : 'AGAINST'}${detail ? ` (${detail})` : ''}`
+      const card = cardName ?? t('card.genericLower')
+      return detail
+        ? t('vote.describeBurnCardDetail', { card, side, detail })
+        : t('vote.describeBurnCard', { card, side })
     }
     case 'edge_pool':
-      return 'Burn Edge for +1 pool'
+      return t('opt.edgePoolLong')
     case 'set_x':
       return formatSetXOption(opt, decision).label
     case 'pay_rescue':
-      return `Pay ${opt.amount ?? 0} blood`
+      return t('opt.payBloodN', { n: opt.amount ?? 0 })
     case 'choose_seat':
-      return targetLabel ?? 'Choose seat'
+      return targetLabel ?? t('opt.chooseSeat')
     case 'choose_minion':
-      return minion?.name ?? 'Choose minion'
+      return minion?.name ?? t('opt.chooseMinion')
     case 'choose_clan':
     case 'choose_circle':
       return formatValueId(opt.value) || opt.kind.replace(/_/g, ' ')
     case 'choose_discipline':
-      return formatDisciplineName(opt.value) || 'Choose discipline'
+      return formatDisciplineName(opt.value) || t('opt.chooseDiscipline')
     case 'slot':
-      return opt.value ? formatDisciplineName(opt.value) : (cardName ?? 'Choose slot')
+      return opt.value ? formatDisciplineName(opt.value) : (cardName ?? t('opt.chooseSlot'))
     case 'name_card':
-      return 'Name a library card…'
+      return t('opt.nameCard')
     case 'discard':
-      return `Discard ${cardName ?? 'card'}`
+      return t('opt.discardNamed', { card: cardName ?? t('card.genericLower') })
     case 'bottom':
-      return `Bottom ${cardName ?? 'card'}`
+      return t('opt.bottomVerb', { card: cardName ?? t('card.genericLower') })
     case 'find_card':
     case 'take_from':
     case 'ash_vampire':
-      return cardName ?? 'Take card'
+      return cardName ?? t('opt.takeCard')
     case 'diablerise':
-      return `Diablerize ${minion?.name ?? 'vampire'}`
+      return t('opt.diablerizeNamed', { minion: minion?.name ?? t('card.vampireLower') })
     case 'skip_turn':
-      return 'Skip turn'
+      return t('opt.skipTurn')
     case 'withdraw_from_game':
-      return 'Withdraw from game'
+      return t('opt.withdrawLong')
     default:
       return formatCompactOption(opt, view, { decision, includeCardName: true }).label
   }
@@ -2602,8 +2797,8 @@ export function computeInteraction(
             cardId,
             copy: first.card?.copy ?? null,
             zone: z,
-            zoneLabel: `${seatLetter(z.seat)} ${z.zone.replace(/_/g, ' ')}`,
-            label: cardId != null ? cardDisplayName(cardId) : describeOption(first, view, decision),
+            zoneLabel: `${seatLetter(z.seat)} ${formatZoneLower(z.zone)}`,
+            label: cardId != null ? localizedCardName(cardId) : describeOption(first, view, decision),
             count: 1,
             modePills: buildModePills(group, view, {
               ...(cardId != null ? { cardId } : {}),
@@ -2620,7 +2815,7 @@ export function computeInteraction(
           copy: opt.card?.copy ?? null,
           zone: opt.zone ?? null,
           zoneLabel: opt.zone
-            ? `${seatLetter(opt.zone.seat)} ${opt.zone.zone.replace(/_/g, ' ')}`
+            ? `${seatLetter(opt.zone.seat)} ${formatZoneLower(opt.zone.zone)}`
             : decision.window.replace(/_/g, ' '),
           label: describeOption(opt, view),
           count: Math.max(1, opt.count ?? 1),
@@ -3410,7 +3605,7 @@ export function resolveLoupeSubject(params: {
 
 export interface ResolvingCardSource {
   id: number
-  tag: 'RESOLVING' | 'VOTE' | 'ACTION' | 'AS PLAYED' | 'PLAYING'
+  tag: string
   seat?: number
   disciplines?: DisciplineLevel[]
 }
@@ -3424,7 +3619,7 @@ export function getResolvingCard(
   if (decision?.window === 'card_as_played' && limbo != null) {
     return {
       id: limbo.id,
-      tag: 'AS PLAYED',
+      tag: t('resolving.tag.as_played'),
       seat: limbo.seat,
     }
   }
@@ -3435,29 +3630,29 @@ export function getResolvingCard(
   if (srcId != null) {
     return {
       id: srcId,
-      tag: 'RESOLVING',
+      tag: t('resolving.tag.resolving'),
       ...(srcId === actId && actionDiscs.length > 0
         ? { disciplines: actionDiscs }
         : {}),
     }
   }
-  if (refId != null) return { id: refId, tag: 'VOTE' }
+  if (refId != null) return { id: refId, tag: t('resolving.tag.vote') }
   if (actId != null) {
     return {
       id: actId,
-      tag: 'ACTION',
+      tag: t('resolving.tag.action'),
       ...(actionDiscs.length > 0 ? { disciplines: actionDiscs } : {}),
     }
   }
   if (limbo != null) {
     return {
       id: limbo.id,
-      tag: 'PLAYING',
+      tag: t('resolving.tag.playing'),
       seat: limbo.seat,
     }
   }
   const stagedId = inter.stagedHandId ?? inter.stagedPlayCardId ?? null
-  if (stagedId != null) return { id: stagedId, tag: 'PLAYING' }
+  if (stagedId != null) return { id: stagedId, tag: t('resolving.tag.playing') }
   return null
 }
 
@@ -3479,19 +3674,8 @@ export function formatCombatWindow(
   window: string | null | undefined,
 ): string | null {
   if (!window || !window.startsWith('combat_')) return null
-  const labels: Record<string, string> = {
-    combat_before_range: 'Before Range',
-    combat_determine_range: 'Determine Range',
-    combat_before_strikes: 'Before Strikes',
-    combat_strike: 'Choose Strike',
-    combat_before_resolution: 'Before Resolution',
-    combat_prevention: 'Damage Prevention',
-    combat_prevention_allocation: 'Allocate Prevention',
-    combat_additional_strikes: 'Additional Strikes',
-    combat_press: 'Press',
-    combat_end_of_round: 'End of Round',
-  }
-  return labels[window] ?? window.replace(/^combat_/, '').replace(/_/g, ' ')
+  const key = COMBAT_WINDOW_KEYS[window as CombatWindow]
+  return key ? t(key) : window.replace(/^combat_/, '').replace(/_/g, ' ')
 }
 
 export function getCombatDirectChoices(
@@ -3826,31 +4010,31 @@ export function formatReferendumTerms(
   if (seats && seats.length > 0) {
     for (const seat of seats) {
       const isViewer = seat === viewerSeat
-      const who = isViewer ? 'YOU' : `Seat ${seatLetter(seat)}`
-      let label = hasBothSeatsAndAlloc ? `Target: ${who}` : who
+      const who = isViewer ? t('seat.youCaps') : t('seat.label', { seat: seatLetter(seat) })
+      let label = hasBothSeatsAndAlloc ? t('refTerm.target', { who }) : who
       let tone: ReferendumTermChip['tone'] = 'target'
       if (chosenEff?.kind === 'pool') {
         if ((chosenEff.n ?? 0) > 0) {
-          label = `Gain: ${who} +${chosenEff.n}`
+          label = t('refTerm.gainN', { who, n: chosenEff.n! })
           tone = 'alloc'
         } else if (chosenEff.detail === 'allocated') {
           label =
             chosenEff.n != null && chosenEff.n < 0
-              ? `Lose: ${who} -${Math.abs(chosenEff.n)}`
-              : `Lose: ${who}`
+              ? t('refTerm.loseN', { who, n: Math.abs(chosenEff.n) })
+              : t('refTerm.lose', { who })
           tone = 'target'
         } else if ((chosenEff.n ?? 0) < 0) {
-          label = `Burn: ${who} -${Math.abs(chosenEff.n!)}`
+          label = t('refTerm.burnN', { who, n: Math.abs(chosenEff.n!) })
           tone = 'target'
         }
       } else if (chosenEff?.kind === 'discard') {
-        label = `Discard: ${who}`
+        label = t('refTerm.discard', { who })
         tone = 'target'
       } else if (chosenEff?.kind === 'steal') {
-        label = `Takes card: ${who}`
+        label = t('refTerm.takesCard', { who })
         tone = 'alloc'
       } else if (chosenEff?.kind === 'role' && chosenEff.detail === 'edge') {
-        label = `Edge: ${who}`
+        label = t('refTerm.edge', { who })
         tone = 'alloc'
       }
       chips.push({
@@ -3865,22 +4049,22 @@ export function formatReferendumTerms(
     const ptEff = entry.effects?.[0]
     if (entry.to.kind === 'seat') {
       const isViewer = entry.to.seat === viewerSeat
-      const who = isViewer ? 'YOU' : `Seat ${seatLetter(entry.to.seat)}`
+      const who = isViewer ? t('seat.youCaps') : t('seat.label', { seat: seatLetter(entry.to.seat) })
       if (ptEff?.kind === 'pool' && (ptEff.n ?? 0) < 0) {
         chips.push({
-          label: `Burn: ${who} -${entry.points}`,
+          label: t('refTerm.burnN', { who, n: entry.points }),
           tone: 'target',
           alert: isViewer,
         })
       } else if (ptEff?.kind === 'pool' && (ptEff.n ?? 0) > 0) {
         chips.push({
-          label: `Gain: ${who} +${entry.points}`,
+          label: t('refTerm.gainN', { who, n: entry.points }),
           tone: 'alloc',
           alert: isViewer,
         })
       } else {
         chips.push({
-          label: `${who}: ${entry.points}`,
+          label: t('refTerm.points', { who, n: entry.points }),
           tone: 'alloc',
           alert: isViewer,
         })
@@ -3890,7 +4074,9 @@ export function formatReferendumTerms(
       const who = found?.name ?? `#${entry.to.copy}`
       const isBurn = ptEff?.kind === 'burn'
       chips.push({
-        label: isBurn ? `Burn: ${who}` : `${who}: ${entry.points}`,
+        label: isBurn
+          ? t('refTerm.burn', { who })
+          : t('refTerm.points', { who, n: entry.points }),
         tone: isBurn ? 'target' : 'alloc',
         alert: found?.seat === viewerSeat,
       })
@@ -3919,18 +4105,21 @@ export function formatReferendumTerms(
     view?.action?.kind === 'political' &&
     view.action.target
   ) {
-    const t = view.action.target
-    if (t.kind === 'seat') {
-      const isViewer = t.seat === viewerSeat
+    const tTarget = view.action.target
+    if (tTarget.kind === 'seat') {
+      const isViewer = tTarget.seat === viewerSeat
+      const who = isViewer
+        ? t('seat.youCaps')
+        : t('seat.label', { seat: seatLetter(tTarget.seat) })
       chips.push({
-        label: isViewer ? 'Target: YOU' : `Target: Seat ${seatLetter(t.seat)}`,
+        label: t('refTerm.target', { who }),
         tone: 'target',
         alert: isViewer,
       })
     } else {
-      const found = findCardByCopy(view, t.copy)
+      const found = findCardByCopy(view, tTarget.copy)
       chips.push({
-        label: found?.name ?? `#${t.copy}`,
+        label: found?.name ?? `#${tTarget.copy}`,
         tone: 'card',
         alert: found?.seat === viewerSeat,
       })
@@ -3992,7 +4181,7 @@ export function allocationMinNonzeroHint(
   if (alloc.min_nonzero <= 1) return null
   const nonzero = amounts.filter((n) => n > 0).length
   if (nonzero >= alloc.min_nonzero) return null
-  return `At least ${alloc.min_nonzero} recipients required (${nonzero}/${alloc.min_nonzero})`
+  return t('alloc.minNonzeroHint', { min: alloc.min_nonzero, nonzero })
 }
 
 export function formatAllocationSummary(
@@ -4004,30 +4193,35 @@ export function formatAllocationSummary(
   const allSeats = alloc.recipients.length > 0 && alloc.recipients.every((r) => r.to.kind === 'seat')
   const minNote =
     alloc.min_nonzero > 1
-      ? ` (min ${alloc.min_nonzero} ${allSeats ? 'players' : 'targets'})`
+      ? allSeats
+        ? t('alloc.minPlayers', { n: alloc.min_nonzero })
+        : t('alloc.minTargets', { n: alloc.min_nonzero })
       : ''
   if (firstEff?.kind === 'pool' && (firstEff.n ?? 0) > 0) {
     const fromSeat = decision?.about?.seat
-    const fromWho =
-      fromSeat != null
-        ? fromSeat === viewerSeat
-          ? ' from YOU'
-          : ` from Seat ${seatLetter(fromSeat)}`
-        : ''
-    return `Allocate ${alloc.points} pool gained${fromWho}${minNote}`
+    if (fromSeat != null) {
+      return fromSeat === viewerSeat
+        ? t('alloc.poolGainedFromYou', { points: alloc.points, minNote })
+        : t('alloc.poolGainedFromSeat', {
+            points: alloc.points,
+            seat: seatLetter(fromSeat),
+            minNote,
+          })
+    }
+    return t('alloc.poolGained', { points: alloc.points, minNote })
   }
   if (firstEff?.kind === 'pool' && (firstEff.n ?? 0) < 0) {
     const hasCardBurn = alloc.recipients.some((r) =>
       r.effects?.some((e) => e.kind === 'burn'),
     )
     return hasCardBurn
-      ? `Allocate ${alloc.points} pool burned / cards burned${minNote}`
-      : `Allocate ${alloc.points} pool burned${minNote}`
+      ? t('alloc.poolAndCardsBurned', { points: alloc.points, minNote })
+      : t('alloc.poolBurned', { points: alloc.points, minNote })
   }
   if (firstEff?.kind === 'burn') {
-    return `Allocate ${alloc.points} cards burned${minNote}`
+    return t('alloc.cardsBurned', { points: alloc.points, minNote })
   }
-  return `Allocate ${alloc.points} points${minNote}`
+  return t('alloc.points', { points: alloc.points, minNote })
 }
 
 function formatStagedTargetHint(
@@ -4039,19 +4233,19 @@ function formatStagedTargetHint(
   const onTarget = sample.effects.filter((e) => e.on === 'target')
   if (onTarget.length === 0) return null
   const clan = onTarget.find((e) => e.clan)?.clan
-  const targetNoun = clan ? formatClanId(clan) : 'target'
+  const targetNoun = clan ? formatClanId(clan) : t('prompt.stagedTargetNoun')
   const locks = onTarget.some((e) => e.kind === 'lock')
   const doesNotUnlock = onTarget.some(
     (e) => e.kind === 'role' && e.role === 'does_not_unlock',
   )
   if (locks && doesNotUnlock) {
-    return `Pick ${targetNoun} to lock (does not unlock)`
+    return t('prompt.stagedLockNoUnlock', { target: targetNoun })
   }
   if (locks) {
-    return `Pick ${targetNoun} to lock`
+    return t('prompt.stagedLock', { target: targetNoun })
   }
   const summary = formatEffectsSummary(onTarget, view)
-  if (summary) return `Pick ${targetNoun}: ${summary}`
+  if (summary) return t('prompt.stagedEffect', { target: targetNoun, summary })
   return null
 }
 
@@ -4065,6 +4259,14 @@ function stripLeadingSourcePrefix(text: string, sourceName: string | null): stri
   return text
 }
 
+function seatOwnerKind(
+  seat: number | null | undefined,
+  viewerSeat: number | null,
+): 'self' | 'seat' | 'any' {
+  if (seat == null) return 'any'
+  return seat === viewerSeat ? 'self' : 'seat'
+}
+
 function formatTermsPrompt(
   decision: Decision,
   view: TableView | null,
@@ -4072,203 +4274,221 @@ function formatTermsPrompt(
 ): string | null {
   const a = decision.about
   const d = a?.detail ?? null
-  const clan = a?.clan ? formatClanId(a.clan) : 'vampire'
-  const mName = a?.minion != null ? findCardByCopy(view, a.minion)?.name ?? 'minion' : null
+  const clan = a?.clan ? formatClanId(a.clan) : t('card.vampireLower')
+  const mName =
+    a?.minion != null ? findCardByCopy(view, a.minion)?.name ?? t('card.minionLower') : null
   const toName = a?.to != null ? findCardByCopy(view, a.to)?.name ?? null : null
-  const seatWho =
-    a?.seat != null
-      ? a.seat === viewerSeat
-        ? 'your'
-        : `Seat ${seatLetter(a.seat)}'s`
-      : null
+  const owner = seatOwnerKind(a?.seat, viewerSeat)
+  const seatChar = a?.seat != null ? seatLetter(a.seat) : ''
 
-  if (decision.window === 'action_terms') return 'Choose equipment to move'
+  if (decision.window === 'action_terms') return t('window.mandatory.action_terms')
 
   if (decision.window === 'rider_terms') {
     const left = a?.n ?? 1
-    if (d === 'pool_or_blood') return `Pay ${left}: 1 pool or 1 blood per unit`
-    if (d === 'pool_or_hand_cards') return `Pay ${left}: hand cards at random, rest in pool`
-    if (d === 'pool_or_ash_cards') return `Pay ${left}: ash cards at random, rest in pool`
-    if (d === 'pool_or_burn') return `Pay ${left} pool or burn it`
-    return `Pay ${left}`
+    if (d === 'pool_or_blood') return t('terms.rider.poolOrBlood', { n: left })
+    if (d === 'pool_or_hand_cards') return t('terms.rider.poolOrHand', { n: left })
+    if (d === 'pool_or_ash_cards') return t('terms.rider.poolOrAsh', { n: left })
+    if (d === 'pool_or_burn') return t('terms.rider.poolOrBurn', { n: left })
+    return t('terms.rider.pay', { n: left })
   }
 
   if (decision.window === 'referendum_terms') {
     switch (d) {
       case 'gains_pool':
-        return `Choose seat who gains ${a?.n ?? 1} pool`
+        return t('terms.ref.gainsPool', { n: a?.n ?? 1 })
       case 'discards_up_to':
-        return `Choose seat who discards up to ${a?.n ?? 1} card(s)`
+        return t('terms.ref.discardsUpTo', { n: a?.n ?? 1 })
       case 'gives_pool':
-        return 'Choose seat whose pool is given away'
+        return t('terms.ref.givesPool')
       case 'takes_card':
-        return 'Choose who takes control of the card'
+        return t('terms.ref.takesCard')
       case 'card_changes_control':
-        return 'Choose card that changes control'
+        return t('terms.ref.cardChangesControl')
       case 'burn_card':
-        return 'Choose card to burn'
+        return t('terms.ref.burnCard')
       case 'burn_cards_burn_pool':
-        return `Choose cards to burn (controllers burn ${a?.n ?? 1} pool)`
+        return t('terms.ref.burnCardsBurnPool', { n: a?.n ?? 1 })
       case 'burn_chosen':
       case 'burn_chosen_big':
       case 'burn_chosen_titled':
-        return `Choose seats who burn ${a?.n ?? 1}–${a?.m ?? a?.n ?? 1} pool`
+        return t('terms.ref.burnChosenRange', { n: a?.n ?? 1, m: a?.m ?? a?.n ?? 1 })
       case 'burn_others_gain':
-        return `Choose half or more seats to burn ${a?.n ?? 1} pool`
+        return t('terms.ref.burnOthersGain', { n: a?.n ?? 1 })
       case 'burns_pool':
-        return `Choose seat who burns ${a?.n ?? 1} pool`
+        return t('terms.ref.burnsPool', { n: a?.n ?? 1 })
       case 'burn_extra_pool':
-        return `Choose seat who burns ${a?.m ?? 2} pool (others ${a?.n ?? 1})`
+        return t('terms.ref.burnExtraPool', { m: a?.m ?? 2, n: a?.n ?? 1 })
       case 'burn_pool_or_card':
-        return `Choose seat (-${a?.n ?? 1} pool) or card to burn`
+        return t('terms.ref.burnPoolOrCard', { n: a?.n ?? 1 })
       case 'gains_edge':
-        return 'Choose seat who gains the Edge'
+        return t('terms.ref.gainsEdge')
       case 'lock_all_skip_unlock':
-        return 'Choose seat whose minions lock'
+        return t('terms.ref.lockAllSkipUnlock')
       case 'shuffle_from_ash':
-        return `Choose seats to shuffle ${a?.n ?? 1} from ash`
+        return t('terms.ref.shuffleFromAsh', { n: a?.n ?? 1 })
       case 'counter_against_seat':
       case 'lasting_against_seat':
       case 'chosen_for_card':
-        return 'Choose seat(s)'
+        return t('terms.ref.chooseSeats')
       case 'burn_allocated':
-        return 'Allocate pool burned'
+        return t('terms.ref.burnAllocated')
       case 'move_allocated':
-        return seatWho ? `Allocate ${seatWho} pool` : 'Allocate pool moved'
+        return owner === 'self'
+          ? t('terms.ref.moveAllocatedSelf')
+          : owner === 'seat'
+            ? t('terms.ref.moveAllocatedSeat', { seat: seatChar })
+            : t('terms.ref.moveAllocated')
       case 'lock_burn_allocated':
-        return 'Allocate pool & card burns'
+        return t('terms.ref.lockBurnAllocated')
       case 'banish':
-        return 'Choose vampire to banish'
+        return t('terms.ref.banish')
       case 'remove_chosen':
-        return 'Choose vampire to remove'
+        return t('terms.ref.removeChosen')
       case 'blood_hunt':
-        return 'Choose vampire for blood hunt'
+        return t('terms.ref.bloodHunt')
       case 'burn_minion':
-        return 'Choose minion to burn'
+        return t('terms.ref.burnMinion')
       case 'burn_edge_untitle':
-        return 'Choose titled vampire to untitle'
+        return t('terms.ref.burnEdgeUntitle')
       case 'contest_title':
-        return 'Choose prince whose title to contest'
+        return t('terms.ref.contestTitle')
       case 'damage_by_votes':
-        return 'Choose vampire damaged by its votes'
+        return t('terms.ref.damageByVotes')
       case 'gain_blood':
-        return `Choose vampire(s) to gain ${a?.n ?? 1} blood`
+        return t('terms.ref.gainBlood', { n: a?.n ?? 1 })
       case 'burn_blood':
-        return `Choose vampire(s) to burn ${a?.n ?? 1} blood`
+        return t('terms.ref.burnBlood', { n: a?.n ?? 1 })
       case 'lose_title':
-        return 'Choose vampire who loses title'
+        return t('terms.ref.loseTitle')
       case 'lasting_on_chosen':
-        return 'Choose vampire affected'
+        return t('terms.ref.lastingOnChosen')
       case 'pool_or_burn_chosen':
-        return 'Choose vampire (pay pool or burn)'
+        return t('terms.ref.poolOrBurnChosen')
       case 'new_archbishop':
-        return 'Choose vampire to become Archbishop'
+        return t('terms.ref.newArchbishop')
       case 'prince_loses_title':
-        return 'Choose prince who loses the city'
+        return t('terms.ref.princeLosesTitle')
       case 'blood_source':
-        return 'Choose vampire whose blood is moved'
+        return t('terms.ref.bloodSource')
       case 'move_blood_from_first':
-        return mName ? `Choose vampire receiving blood from ${mName}` : 'Choose vampire receiving blood'
+        return mName
+          ? t('terms.ref.moveBloodFromFirstNamed', { minion: mName })
+          : t('terms.ref.moveBloodFromFirst')
       case 'unlock_chosen':
-        return 'Choose minions to unlock'
+        return t('terms.ref.unlockChosen')
       case 'ash_to_hand':
-        return `Name ${a?.n ?? 1} ash minion card(s)`
+        return t('terms.ref.ashToHand', { n: a?.n ?? 1 })
       case 'damage_chosen':
-        return `Choose minion for ${a?.n ?? 1} unpreventable damage`
+        return t('terms.ref.damageChosen', { n: a?.n ?? 1 })
       case 'expel':
-        return `Choose up to ${a?.n ?? 1} minion(s) to expel`
+        return t('terms.ref.expel', { n: a?.n ?? 1 })
       case 'put_on_chosen':
-        return 'Choose vampire who gets the card'
+        return t('terms.ref.putOnChosen')
       case 'lock_chosen':
-        return 'Choose minions to lock'
+        return t('terms.ref.lockChosen')
       case 'gain_per_clan':
-        return 'Choose clan (+1 pool per vampire)'
+        return t('terms.ref.gainPerClan')
       case 'lock_clan':
-        return 'Choose clan (all lock)'
+        return t('terms.ref.lockClan')
       case 'next_oust_pool':
-        return 'Choose pool for next oust'
+        return t('terms.ref.nextOustPool')
       case 'yields_contest': {
-        const cardName = a?.card?.id != null ? cardDisplayName(a.card.id) : 'card'
-        return `Choose seat who yields ${cardName}`
+        const cardName =
+          a?.card?.id != null ? localizedCardName(a.card.id) : t('card.genericLower')
+        return t('terms.ref.yieldsContest', { card: cardName })
       }
       default:
-        return 'Choose referendum term'
+        return t('window.mandatory.referendum_terms')
     }
   }
 
   if (decision.window === 'play_terms') {
     switch (d) {
       case 'second_unblockable_non_bleed':
-        return `Choose ${clan} (non-bleed unblockable)`
+        return t('terms.play.secondUnblockable', { clan })
       case 'second_chosen':
-        return `Choose second ${clan}`
+        return t('terms.play.secondChosen', { clan })
       case 'second_target':
-        return 'Choose second target'
+        return t('terms.play.secondTarget')
       case 'optional_second_target':
-        return 'Choose optional second target'
+        return t('terms.play.optionalSecondTarget')
       case 'meet_as':
-        return mName ? `Choose requirement ${mName} meets` : 'Choose requirement met'
+        return mName ? t('terms.play.meetAsNamed', { minion: mName }) : t('terms.play.meetAs')
       case 'grant_payer':
-        return 'Choose Discipline grant payer'
+        return t('terms.play.grantPayer')
       case 'title_grant':
-        return 'Choose title grant payment'
+        return t('terms.play.titleGrant')
       case 'blood_range':
-        if (mName && toName) return `Blood from ${mName} → ${toName}`
-        if (mName) return `Blood from ${mName} → Pool`
-        return 'Choose blood amount'
+        if (mName && toName) return t('terms.play.bloodRangeTo', { from: mName, to: toName })
+        if (mName) return t('terms.play.bloodRangePool', { from: mName })
+        return t('terms.play.chooseBloodAmount')
       case 'up_to_target_blood':
-        return mName ? `Blood to take from ${mName}` : 'Choose blood amount'
+        return mName
+          ? t('terms.play.upToTargetBlood', { minion: mName })
+          : t('terms.play.chooseBloodAmount')
       case 'x_blood':
-        return 'Choose X (blood)'
+        return t('terms.play.xBlood')
       case 'x_pool':
-        return 'Choose X (pool)'
+        return t('terms.play.xPool')
       case 'x_counters':
-        return 'Choose X (counters)'
+        return t('terms.play.xCounters')
       case 'x_convictions':
-        return 'Choose X (convictions)'
+        return t('terms.play.xConvictions')
       case 'up_to_margin':
-        return 'Blood to move to pool'
+        return t('terms.play.upToMargin')
       case 'boon_pool':
-        return 'Pool to give'
+        return t('terms.play.boonPool')
       case 'burn_named':
-        return a?.card?.id != null ? `Choose ${cardDisplayName(a.card.id)} to burn` : 'Choose card to burn'
+        return a?.card?.id != null
+          ? t('terms.play.burnNamed', { card: localizedCardName(a.card.id) })
+          : t('terms.play.chooseCardToBurn')
       case 'discard':
-        return `Discard ${plural(a?.n ?? 1, 'card', 'cards')}`
+        return t('terms.play.discardN', { cards: tp('unit.card', a?.n ?? 1) })
       case 'discard_any':
-        return 'Discard card(s)'
+        return t('terms.play.discardAny')
       case 'put_on_source':
-        return 'Choose card to put on it'
+        return t('terms.play.putOnSource')
       case 'swap_with_stored':
-        return 'Choose card from hand to swap with stored'
+        return t('terms.play.swapWithStored')
       case 'count':
-        return 'Cards to draw (then bottom)'
+        return t('terms.play.countDrawBottom')
       case 'blood_on_target':
-        return mName ? `Blood to put on ${mName}` : 'Blood to put on target'
+        return mName
+          ? t('terms.play.bloodOnTargetNamed', { minion: mName })
+          : t('terms.play.bloodOnTarget')
       case 'hand_to_bottom':
-        return 'Cards to bottom of library'
+        return t('terms.play.handToBottom')
       case 'discard_at_random':
-        return seatWho ? `Cards discarded from ${seatWho} hand` : 'Cards to discard at random'
+        return owner === 'self'
+          ? t('terms.play.discardRandomSelf')
+          : owner === 'seat'
+            ? t('terms.play.discardRandomSeat', { seat: seatChar })
+            : t('terms.play.discardRandom')
       case 'chosen_blood':
-        return 'Blood to move between chosen vampires'
+        return t('terms.play.chosenBlood')
       case 'steal_pool':
-        return 'Pool to steal'
+        return t('terms.play.stealPool')
       case 'life_from_target':
-        return mName ? `Blood from ${mName}` : 'Choose blood amount'
+        return mName
+          ? t('terms.play.lifeFromTarget', { minion: mName })
+          : t('terms.play.chooseBloodAmount')
       case 'cost_reductions':
-        return 'Choose cost reduction'
+        return t('terms.play.costReductions')
       case 'cost_counters':
-        return a?.card?.id != null ? `Counters from ${cardDisplayName(a.card.id)}` : 'Choose counters to spend'
+        return a?.card?.id != null
+          ? t('terms.play.costCountersNamed', { card: localizedCardName(a.card.id) })
+          : t('terms.play.costCounters')
       case 'equipment':
-        return 'Choose equipment from hand'
+        return t('terms.play.equipment')
       case 'equipment_cost':
-        return 'Choose blood share of cost'
+        return t('terms.play.equipmentCost')
       case 'put_in_play':
-        return 'Choose card to put in play'
+        return t('terms.play.putInPlay')
       case 'ash_heap_ally':
       case 'ash_heap_pick':
       case 'ash_heap_vampire':
       case 'remove_ash_heap':
-        return 'Choose ash heap'
+        return t('terms.play.ashHeap')
       case 'ally':
       case 'ash_pick':
       case 'ash_card':
@@ -4281,82 +4501,67 @@ function formatTermsPrompt(
       case 'prey_ash_pair':
       case 'remove_from_ash':
       case 'remove_from_prey_ash':
-        return 'Choose card in ash heap'
+        return t('terms.play.ashCard')
       case 'hand_card':
       case 'hand_cards':
       case 'x_hand_cards':
       case 'x_animals_in_hand':
-        return 'Choose card from hand'
+        return t('terms.play.handCard')
       case 'hold_target':
       case 'card_destination':
-        return 'Choose vampire receiving card'
+        return t('terms.play.vampireReceivingCard')
       case 'discipline':
-        return 'Choose Discipline'
+        return t('terms.play.discipline')
       case 'choose_clan':
-        return 'Choose clan'
+        return t('terms.play.clan')
       case 'choose_minions':
       case 'own_other_minions':
       case 'circle_picks':
-        return 'Choose minion(s)'
+        return t('terms.play.minions')
       case 'own_ready_clan':
       case 'vampire_of_clan':
-        return `Choose ${clan}`
+        return t('terms.play.chooseClanVamp', { clan })
       case 'own_ally':
-        return 'Choose ally'
+        return t('terms.play.ally')
       case 'black_hand_vampire':
-        return 'Choose Black Hand vampire'
+        return t('terms.play.blackHandVampire')
       case 'own_uncontrolled':
       case 'uncontrolled_slot':
       case 'uncontrolled_source':
       case 'prey_slot':
       case 'command_picks':
-        return 'Choose uncontrolled vampire'
+        return t('terms.play.uncontrolledVampire')
       case 'uncontrolled_seat':
-        return 'Choose Methuselah'
+        return t('terms.play.methuselah')
       case 'contested_vampire':
       case 'contested_card':
-        return 'Choose contested card'
+        return t('terms.play.contestedCard')
       case 'name_card':
-        return 'Name a library card'
+        return t('terms.play.nameCard')
       case 'name_played_combat':
-        return 'Name card played this combat'
+        return t('terms.play.namePlayedCombat')
       case 'named_referendum':
-        return 'Choose referendum card'
+        return t('terms.play.namedReferendum')
       case 'discard_same_name':
-        return 'Discard matching cards'
+        return t('terms.play.discardSameName')
       case 'hold_card':
-        return 'Choose ash heap card to put on Hold'
+        return t('terms.play.holdCard')
       case 'x_held':
-        return 'Choose held cards to lock'
+        return t('terms.play.xHeld')
       case 'x_points_minions':
-        return 'Choose X points to allocate among minions'
+        return t('terms.play.xPointsMinions')
       case 'copies_controlled':
-        return 'Choose controlled copies'
+        return t('terms.play.copiesControlled')
       case 'actor_gain':
-        return 'Choose blood gain'
+        return t('terms.play.actorGain')
       case 'target_capacity':
-        return 'Choose target capacity'
+        return t('terms.play.targetCapacity')
       default:
-        return d ? capitalizeFirst(d.replace(/_/g, ' ')) : 'Choose terms'
+        return d ? capitalizeFirst(d.replace(/_/g, ' ')) : t('window.mandatory.play_terms')
     }
   }
 
   return null
-}
-
-function ordinal(n: number): string {
-  const mod100 = n % 100
-  if (mod100 >= 11 && mod100 <= 13) return `${n}th`
-  switch (n % 10) {
-    case 1:
-      return `${n}st`
-    case 2:
-      return `${n}nd`
-    case 3:
-      return `${n}rd`
-    default:
-      return `${n}th`
-  }
 }
 
 function formatPurposePrompt(
@@ -4369,653 +4574,968 @@ function formatPurposePrompt(
   const a = decision.about
   const d = a?.detail ?? null
   const clan = a?.clan ? formatClanId(a.clan) : null
-  const mName = a?.minion != null ? findCardByCopy(view, a.minion)?.name ?? 'minion' : null
+  const mName =
+    a?.minion != null ? findCardByCopy(view, a.minion)?.name ?? t('card.minionLower') : null
   const toName = a?.to != null ? findCardByCopy(view, a.to)?.name ?? null : null
   const cardName =
     a?.card?.id != null
-      ? cardDisplayName(a.card.id)
+      ? localizedCardName(a.card.id)
       : a?.card?.copy != null
         ? findCardByCopy(view, a.card.copy)?.name ?? null
         : null
-  const seatLabel =
-    a?.seat != null
-      ? a.seat === viewerSeat
-        ? 'you'
-        : `Seat ${seatLetter(a.seat)}`
-      : null
-  const seatWho =
-    a?.seat != null
-      ? a.seat === viewerSeat
-        ? 'your'
-        : `Seat ${seatLetter(a.seat)}'s`
-      : null
-  const seatOf =
-    a?.seat != null
-      ? a.seat === viewerSeat
-        ? 'of yours'
-        : `of Seat ${seatLetter(a.seat)}`
-      : null
+  const owner = seatOwnerKind(a?.seat, viewerSeat)
+  const seatChar = a?.seat != null ? seatLetter(a.seat) : ''
 
   switch (p) {
     case 'discard_chosen':
-      if (d === 'combat') return `Discard ${plural(a?.n ?? 1, 'combat card', 'combat cards')}`
-      return `Discard ${plural(a?.n ?? 1, 'card', 'cards')}`
+      if (d === 'combat') {
+        return t('purpose.discardChosen', { cards: tp('unit.combatCard', a?.n ?? 1) })
+      }
+      return t('purpose.discardChosen', { cards: tp('unit.card', a?.n ?? 1) })
     case 'pursuit_discard':
-      return `Discard ${plural(a?.n ?? 1, 'card', 'cards')}`
+      return t('purpose.discardChosen', { cards: tp('unit.card', a?.n ?? 1) })
     case 'pursuit_draw':
-      return `${cardName ?? 'Card'}: replace a card and draw more`
+      return t('purpose.pursuitDraw', { card: cardName ?? t('card.generic') })
     case 'discard_from_hand_of':
-      return seatWho ? `Discard from ${seatWho} hand` : 'Choose hand to discard from'
+      return owner === 'self'
+        ? t('purpose.discardHandSelf')
+        : owner === 'seat'
+          ? t('purpose.discardHandSeat', { seat: seatChar })
+          : t('purpose.discardHandAny')
     case 'bottom':
       return d === 'top'
-        ? `Put ${plural(a?.n ?? 1, 'card', 'cards')} on top of library`
-        : `Put ${plural(a?.n ?? 1, 'card', 'cards')} on bottom of library`
+        ? t('purpose.bottomTop', { cards: tp('unit.card', a?.n ?? 1) })
+        : t('purpose.bottomBottom', { cards: tp('unit.card', a?.n ?? 1) })
     case 'reorder': {
       const pos = (a?.m ?? 0) + 1
-      const countText = a?.n != null ? `top ${a.n} library cards` : 'top library cards'
-      return pos === 1
-        ? `Reorder ${countText} (top to bottom): pick 1st (top, drawn next)`
-        : `Reorder ${countText} (top to bottom): pick ${ordinal(pos)} from top`
+      if (pos === 1) {
+        return a?.n != null
+          ? t('purpose.reorderTopNFirst', { n: a.n })
+          : t('purpose.reorderTopFirst')
+      }
+      const ord = formatOrdinal(pos)
+      return a?.n != null
+        ? t('purpose.reorderTopNPos', { n: a.n, ordinal: ord })
+        : t('purpose.reorderTopPos', { ordinal: ord })
     }
     case 'may_bottom_top':
-      return 'Move the reordered cards to the bottom of your library?'
+      return t('purpose.mayBottomTop')
     case 'may_add_counter':
-      return `Add 1 counter to ${cardName ?? 'this card'}?`
+      return t('purpose.mayAddCounter', { card: cardName ?? t('purpose.thisCard') })
     case 'may_store_aim':
-      return `Move ${cardName ?? 'aim card'} onto this card?`
+      return t('purpose.mayStoreAim', { card: cardName ?? t('purposeAction.aimCard') })
     case 'may_torture':
-      return `Lock ${cardName ?? 'card'} to put a torture counter on ${mName ?? 'minion'}?`
+      return t('purpose.mayTorture', {
+        card: cardName ?? t('card.genericLower'),
+        minion: mName ?? t('card.minionLower'),
+      })
     case 'may_lock_for_blood':
-      return `Lock ${cardName ?? 'card'} for 1 blood?`
+      return t('purpose.mayLockForBlood', { card: cardName ?? t('card.genericLower') })
     case 'may_burn_looked_master':
-      return `${cardName ?? 'Card'}: burn ${a?.n ?? 1} blood to burn looked-at master?`
-    case 'may_lock_to_discard_looked':
-      return `Lock ${cardName ?? 'card'} to discard top card of ${seatWho ?? 'their'} library?`
+      return t('purpose.mayBurnLookedMaster', {
+        card: cardName ?? t('card.generic'),
+        n: a?.n ?? 1,
+      })
+    case 'may_lock_to_discard_looked': {
+      const card = cardName ?? t('card.genericLower')
+      return owner === 'self'
+        ? t('purpose.mayLockDiscardLookedSelf', { card })
+        : owner === 'seat'
+          ? t('purpose.mayLockDiscardLookedSeat', { card, seat: seatChar })
+          : t('purpose.mayLockDiscardLookedAny', { card })
+    }
     case 'may_gain_pool_for_card':
-      return `${cardName ?? 'Card'}: gain ${a?.n ?? 1} pool?`
+      return t('purpose.mayGainPoolForCard', {
+        card: cardName ?? t('card.generic'),
+        n: a?.n ?? 1,
+      })
     case 'may_lock_card_for_block':
-      return `Lock ${cardName ?? 'card'} instead of ${mName ?? 'blocker'} for the block?`
+      return t('purpose.mayLockCardForBlock', {
+        card: cardName ?? t('card.genericLower'),
+        minion: mName ?? t('card.blockerLower'),
+      })
     case 'may_new_combat':
-      return `Burn ${cardName ?? 'card'} to start another combat?`
+      return t('purpose.mayNewCombat', { card: cardName ?? t('card.genericLower') })
     case 'may_ready_chosen':
-      return `${cardName ?? 'Card'}: move chosen vampire to your ready region?`
+      return t('purpose.mayReadyChosen', { card: cardName ?? t('card.generic') })
     case 'may_take_title':
-      return `Burn ${cardName ?? 'card'} to take the torpid prince's title?`
+      return t('purpose.mayTakeTitle', { card: cardName ?? t('card.genericLower') })
     case 'may_cancel_hunting_ground':
-      return `${mName ?? 'Minion'}: cancel prey's hunting ground?`
+      return t('purpose.mayCancelHuntingGround', { minion: mName ?? t('card.minion') })
     case 'may_gain_pool':
-      return `${mName ?? 'Minion'}: gain ${a?.n ?? 1} pool?`
+      return t('purpose.mayGainPool', { minion: mName ?? t('card.minion'), n: a?.n ?? 1 })
     case 'may_gain_blood':
-      return `${mName ?? 'Minion'}: gain ${a?.n ?? 1} blood?`
+      return t('purpose.mayGainBlood', { minion: mName ?? t('card.minion'), n: a?.n ?? 1 })
     case 'may_gain_hand_size':
-      return `${mName ?? 'Minion'}: get +${a?.n ?? 1} hand size this turn?`
+      return t('purpose.mayGainHandSize', { minion: mName ?? t('card.minion'), n: a?.n ?? 1 })
     case 'may_burn_edge_for_pool':
-      return `Burn the Edge to gain ${a?.n ?? 1} pool?`
-    case 'may_burn_blood_to_burn_pool':
-      return `${mName ?? 'Minion'}: burn ${a?.m ?? 1} blood to burn ${a?.n ?? 1} of ${seatWho ?? 'their'} pool?`
-    case 'may_burn_blood_to_peek':
-      return `${mName ?? 'Minion'}: burn 1 blood to look at ${seatWho ?? 'their'} hand?`
+      return t('purpose.mayBurnEdgeForPool', { n: a?.n ?? 1 })
+    case 'may_burn_blood_to_burn_pool': {
+      const minion = mName ?? t('card.minion')
+      const blood = a?.m ?? 1
+      const pool = a?.n ?? 1
+      return owner === 'self'
+        ? t('purpose.mayBurnBloodToBurnPoolSelf', { minion, blood, pool })
+        : owner === 'seat'
+          ? t('purpose.mayBurnBloodToBurnPoolSeat', { minion, blood, pool, seat: seatChar })
+          : t('purpose.mayBurnBloodToBurnPoolAny', { minion, blood, pool })
+    }
+    case 'may_burn_blood_to_peek': {
+      const minion = mName ?? t('card.minion')
+      return owner === 'self'
+        ? t('purpose.mayBurnBloodToPeekSelf', { minion })
+        : owner === 'seat'
+          ? t('purpose.mayBurnBloodToPeekSeat', { minion, seat: seatChar })
+          : t('purpose.mayBurnBloodToPeekAny', { minion })
+    }
     case 'may_move_edge_pool':
-      return `${mName ?? 'Minion'}: move Edge pool to blood?`
+      return t('purpose.mayMoveEdgePool', { minion: mName ?? t('card.minion') })
     case 'may_hunt_blood_to_pool':
-      return `${mName ?? 'Minion'}: move 1 hunt blood to your pool?`
+      return t('purpose.mayHuntBloodToPool', { minion: mName ?? t('card.minion') })
     case 'may_prevent_for_blood':
-      return `${mName ?? 'Minion'}: burn ${a?.n ?? 1} blood to prevent damage?`
+      return t('purpose.mayPreventForBlood', { minion: mName ?? t('card.minion'), n: a?.n ?? 1 })
     case 'may_unlock':
-      return `Unlock ${mName ?? 'minion'}?`
+      return t('purpose.mayUnlock', { minion: mName ?? t('card.minionLower') })
     case 'may_move_blood':
-      return `Move ${a?.n ?? 1} blood from ${mName ?? 'minion'} to ${toName ?? 'target'}?`
+      return t('purpose.mayMoveBlood', {
+        n: a?.n ?? 1,
+        from: mName ?? t('card.minionLower'),
+        to: toName ?? t('prompt.stagedTargetNoun'),
+      })
     case 'may_fail_action':
-      return `Make ${mName ?? 'minion'}'s action fail?`
+      return t('purpose.mayFailAction', { minion: mName ?? t('card.minionLower') })
     case 'may_lock_to_fight':
-      return `Lock ${mName ?? 'minion'} to enter combat with ${toName ?? 'acting minion'}?`
+      return t('purpose.mayLockToFight', {
+        minion: mName ?? t('card.minionLower'),
+        to: toName ?? t('purpose.actingMinion'),
+      })
     case 'may_burn_for_block':
-      return `${mName ?? 'Minion'}: burn 1 blood instead of locking for block?`
+      return t('purpose.mayBurnForBlock', { minion: mName ?? t('card.minion') })
     case 'may_return_discards':
-      return 'Shuffle discarded cards into your library?'
+      return t('purpose.mayReturnDiscards')
     case 'may_bottom_looked':
-      return `${mName ?? 'Minion'}: burn ${a?.n ?? 1} blood to put looked-at card on bottom?`
+      return t('purpose.mayBottomLooked', { minion: mName ?? t('card.minion'), n: a?.n ?? 1 })
     case 'may_take_aggravated_as_normal':
-      return `${mName ?? 'Minion'}: treat 1 aggravated damage as normal?`
+      return t('purpose.mayAggAsNormal', { minion: mName ?? t('card.minion') })
     case 'may_recycle_canceled':
-      return `Shuffle canceled ${cardName ?? 'card'} into your library?`
+      return t('purpose.mayRecycleCanceled', { card: cardName ?? t('card.genericLower') })
     case 'may_mill_copy':
-      return `Move another ${cardName ?? 'card'} from library to ash heap?`
+      return t('purpose.mayMillCopy', { card: cardName ?? t('card.genericLower') })
     case 'make_anarch':
-      return `Burn 1 blood from ${cardName ?? 'card'} to make ${mName ?? 'minion'} Anarch?`
+      return t('purpose.makeAnarch', {
+        card: cardName ?? t('card.genericLower'),
+        minion: mName ?? t('card.minionLower'),
+      })
     case 'lock_for_pool':
-      return `Lock ${cardName ?? 'card'} to gain ${a?.n ?? 1} pool?`
+      return t('purpose.lockForPool', {
+        card: cardName ?? t('card.genericLower'),
+        n: a?.n ?? 1,
+      })
     case 'pool_for_card':
-      return `Burn ${cardName ?? 'card'} to gain ${a?.n ?? 1} pool?`
+      return t('purpose.poolForCard', {
+        card: cardName ?? t('card.genericLower'),
+        n: a?.n ?? 1,
+      })
     case 'return_before_burn':
-      return `${cardName ?? 'Card'} returns and burns: choose order`
+      return t('purpose.returnBeforeBurn', { card: cardName ?? t('card.generic') })
     case 'drain_before_steals':
-      return 'Resolve drain before blood steals?'
+      return t('purpose.drainBeforeSteals')
     case 'combat_stand_in':
-      return `Lock ${cardName ?? 'card'} to fight in ${mName ?? 'minion'}'s place?`
+      return t('purpose.combatStandIn', {
+        card: cardName ?? t('card.genericLower'),
+        minion: mName ?? t('card.minionLower'),
+      })
     case 'take_chosen':
-      return `${mName ?? 'Minion'} takes ${cardName ?? 'card'}, or burn it?`
+      return t('purpose.takeChosen', {
+        minion: mName ?? t('card.minion'),
+        card: cardName ?? t('card.genericLower'),
+      })
     case 'move_clot':
-      return `Move a clot counter to ${mName ?? 'minion'}?`
+      return t('purpose.moveClot', { minion: mName ?? t('card.minionLower') })
     case 'reduction_at_resolution':
-      return `${mName ?? 'Minion'}: pay 1 blood less?`
+      return t('purpose.reductionAtResolution', { minion: mName ?? t('card.minion') })
     case 'move_between':
       if (d == null) {
         return mName
-          ? `Choose vampire receiving blood, equipment, or retainers from ${mName}`
-          : 'Choose vampire receiving blood, equipment, or retainers'
+          ? t('purpose.moveBetweenFrom', { minion: mName })
+          : t('purpose.moveBetween')
       }
       if (d === 'blood') {
         return mName && toName
-          ? `Move blood from ${mName} to ${toName} (equipment/retainers follow)`
-          : 'Move blood (equipment/retainers follow)'
+          ? t('purpose.moveBetweenBlood', { from: mName, to: toName })
+          : t('purpose.moveBetweenBloodGeneric')
       }
       return mName && toName
-        ? `Move equipment or retainers from ${mName} to ${toName}`
-        : 'Move equipment or retainers'
+        ? t('purpose.moveBetweenEquip', { from: mName, to: toName })
+        : t('purpose.moveBetweenEquipGeneric')
     case 'circle_blood':
-      if (mName && toName) return `Move blood from ${mName} to ${toName}`
-      if (mName) return `Choose vampire receiving blood from ${mName}`
-      if (cardName) return `Choose vampire receiving ${cardName}`
-      return 'Move blood or equipment between vampires'
+      if (mName && toName) return t('purpose.circleBloodMove', { from: mName, to: toName })
+      if (mName) return t('purpose.circleBloodFrom', { minion: mName })
+      if (cardName) return t('purpose.circleBloodCard', { card: cardName })
+      return t('purpose.circleBloodGeneric')
     case 'move_blood_up_to':
       return mName && toName
-        ? `Move blood from ${mName} to ${toName}`
-        : 'Choose blood to move'
+        ? t('purpose.circleBloodMove', { from: mName, to: toName })
+        : t('purpose.chooseBloodToMove')
     case 'blood_to_card_up_to':
       return a?.n != null
-        ? `Move up to ${a.n} blood from ${mName ?? 'minion'} onto ${cardName ?? 'card'}`
-        : `Move blood from ${mName ?? 'minion'} onto ${cardName ?? 'card'}`
+        ? t('purpose.bloodToCardUpToN', {
+            n: a.n,
+            minion: mName ?? t('card.minionLower'),
+            card: cardName ?? t('card.genericLower'),
+          })
+        : t('purpose.bloodToCard', {
+            minion: mName ?? t('card.minionLower'),
+            card: cardName ?? t('card.genericLower'),
+          })
     case 'steal_up_to':
       return toName && mName
-        ? `Steal blood: ${toName} from ${mName}`
-        : 'Choose blood to steal'
+        ? t('purpose.stealUpToPair', { to: toName, from: mName })
+        : t('purpose.stealUpToGeneric')
     case 'burn_blood_up_to':
-      return mName ? `Choose blood ${mName} burns` : 'Choose blood to burn'
+      return mName
+        ? t('purpose.burnBloodUpToNamed', { minion: mName })
+        : t('purpose.burnBloodUpTo')
     case 'steal_from_slot':
       if (d === 'burn') {
-        return `Choose ${seatWho ?? 'an'} uncontrolled vampire to burn ${a?.n ?? 1} blood from`
+        const n = a?.n ?? 1
+        return owner === 'self'
+          ? t('purpose.stealSlotBurnSelf', { n })
+          : owner === 'seat'
+            ? t('purpose.stealSlotBurnSeat', { seat: seatChar, n })
+            : t('purpose.stealSlotBurnAny', { n })
       }
       if (d != null) {
         return a?.n != null
-          ? `Choose blood ${mName ?? 'minion'} steals (up to ${a.n})`
-          : `Choose blood ${mName ?? 'minion'} steals`
+          ? t('purpose.stealSlotAmountN', { minion: mName ?? t('card.minionLower'), n: a.n })
+          : t('purpose.stealSlotAmount', { minion: mName ?? t('card.minionLower') })
       }
-      return `Choose ${seatWho ?? 'an'} uncontrolled vampire to steal up to ${a?.n ?? 1} blood from`
+      return owner === 'self'
+        ? t('purpose.stealSlotSelf', { n: a?.n ?? 1 })
+        : owner === 'seat'
+          ? t('purpose.stealSlotSeat', { seat: seatChar, n: a?.n ?? 1 })
+          : t('purpose.stealSlotAny', { n: a?.n ?? 1 })
     case 'pool_to_vampires':
       return toName
-        ? `Move pool to ${toName} as blood`
-        : 'Choose vampire to move pool to as blood'
+        ? t('purpose.poolToVampiresNamed', { to: toName })
+        : t('purpose.poolToVampires')
     case 'draw_up_to':
       return a?.n != null
-        ? `Draw up to ${plural(a.n, 'card', 'cards')}`
-        : 'Choose cards to draw'
+        ? t('purpose.drawUpToN', { cards: tp('unit.card', a.n) })
+        : t('purpose.drawUpTo')
     case 'take_counters_up_to':
-      return `Take up to ${plural(a?.n ?? 1, 'counter', 'counters')} from ${cardName ?? 'card'} to pool`
+      return t('purpose.takeCountersUpTo', {
+        counters: tp('unit.counter', a?.n ?? 1),
+        card: cardName ?? t('card.genericLower'),
+      })
     case 'named_x':
-      return mName
-        ? `Choose X for ${mName}'s called political card`
-        : 'Choose X for called political card'
+      return mName ? t('purpose.namedXMinion', { minion: mName }) : t('purpose.namedX')
     case 'action_x':
-      return mName ? `Choose X for ${mName}'s action` : 'Choose X for action'
+      return mName ? t('purpose.actionXMinion', { minion: mName }) : t('purpose.actionX')
     case 'cut_library':
-      return 'Cut your library?'
+      return t('purpose.cutLibrary')
     case 'buy_title':
-      return mName ? `${mName}: pay pool for a title?` : 'Pay pool for a title?'
+      return mName ? t('purpose.buyTitleMinion', { minion: mName }) : t('purpose.buyTitle')
     case 'may_set_next_range':
-      return 'Set range for next round?'
+      return t('purpose.maySetNextRange')
     case 'may_prevent_out_of_combat':
-      return `Prevent ${a?.n ?? 1} damage on ${mName ?? 'minion'} with ${cardName ?? 'card'}?`
+      return t('purpose.mayPreventOutOfCombat', {
+        n: a?.n ?? 1,
+        minion: mName ?? t('card.minionLower'),
+        card: cardName ?? t('card.genericLower'),
+      })
     case 'library_to_hand':
-      return d === 'may_search' ? 'Search your library?' : 'Search library for a card'
+      return d === 'may_search' ? t('purpose.libraryToHandMay') : t('purpose.libraryToHand')
     case 'library_to_top':
-      return 'Choose a card in your library to put on top'
+      return t('purpose.libraryToTop')
     case 'choose_for_card': {
-      const targetClan = clan ?? 'vampire'
-      if (d === 'unblockable_non_bleed') return `Choose ${targetClan} (non-bleed unblockable)`
-      if (d === 'does_not_unlock') return `Choose ${targetClan} (does not unlock)`
-      return `Choose ${targetClan}`
+      const targetClan = clan ?? t('card.vampireLower')
+      if (d === 'unblockable_non_bleed') {
+        return t('purpose.chooseForCardUnblockable', { clan: targetClan })
+      }
+      if (d === 'does_not_unlock') return t('purpose.chooseForCardNoUnlock', { clan: targetClan })
+      return t('purpose.chooseForCard', { clan: targetClan })
     }
     case 'minion_of': {
-      const of = seatOf ? ` ${seatOf}` : ''
       switch (d) {
         case 'lock':
-          return `Lock a minion${of}`
+          return owner === 'self'
+            ? t('purpose.minionOf.lockSelf')
+            : owner === 'seat'
+              ? t('purpose.minionOf.lockSeat', { seat: seatChar })
+              : t('purpose.minionOf.lockAny')
         case 'move_onto_any':
-          return `Choose any minion to get ${cardName ?? 'card'}`
+          return t('purpose.minionOf.moveOntoAny', { card: cardName ?? t('card.genericLower') })
         case 'move_to_younger_locked':
-          return `Choose a younger locked vampire to get ${cardName ?? 'card'}`
+          return t('purpose.minionOf.moveToYoungerLocked', {
+            card: cardName ?? t('card.genericLower'),
+          })
         case 'heal_host':
-          return 'Have a ready Anarch burn 1 blood to add 1 life?'
+          return t('purpose.minionOf.healHost')
         case 'burn_ally_up_to':
-          return `Burn an ally${of}`
+          return owner === 'self'
+            ? t('purpose.minionOf.burnAllySelf')
+            : owner === 'seat'
+              ? t('purpose.minionOf.burnAllySeat', { seat: seatChar })
+              : t('purpose.minionOf.burnAllyAny')
         case 'lock_other_anarch':
-          return 'Choose another ready Anarch of yours to lock'
+          return t('purpose.minionOf.lockOtherAnarch')
         case 'blind_spot':
-          return `Choose a minion${of} that cannot block or react`
+          return owner === 'self'
+            ? t('purpose.minionOf.blindSpotSelf')
+            : owner === 'seat'
+              ? t('purpose.minionOf.blindSpotSeat', { seat: seatChar })
+              : t('purpose.minionOf.blindSpotAny')
         case 'corrupt':
-          return `Choose a minion${of} for a corruption counter`
+          return owner === 'self'
+            ? t('purpose.minionOf.corruptSelf')
+            : owner === 'seat'
+              ? t('purpose.minionOf.corruptSeat', { seat: seatChar })
+              : t('purpose.minionOf.corruptAny')
         case 'lock_vampires':
-          return `Lock up to two vampires${of}`
+          return owner === 'self'
+            ? t('purpose.minionOf.lockVampiresSelf')
+            : owner === 'seat'
+              ? t('purpose.minionOf.lockVampiresSeat', { seat: seatChar })
+              : t('purpose.minionOf.lockVampiresAny')
         case 'lock_younger':
-          return `Lock an unlocked ready vampire${of} younger than the acting vampire`
+          return owner === 'self'
+            ? t('purpose.minionOf.lockYoungerSelf')
+            : owner === 'seat'
+              ? t('purpose.minionOf.lockYoungerSeat', { seat: seatChar })
+              : t('purpose.minionOf.lockYoungerAny')
         case 'siphon':
-          return `Choose a vampire in torpor to steal ${a?.n ?? 1} blood from`
+          return t('purpose.minionOf.siphon', { n: a?.n ?? 1 })
         case 'equip_found_on':
-          return `Choose a ready minion${of} to equip the card found`
-        case 'rearrange':
-          return `Choose a ready minion${of} to take ${cardName ?? 'card'}`
+          return owner === 'self'
+            ? t('purpose.minionOf.equipFoundSelf')
+            : owner === 'seat'
+              ? t('purpose.minionOf.equipFoundSeat', { seat: seatChar })
+              : t('purpose.minionOf.equipFoundAny')
+        case 'rearrange': {
+          const card = cardName ?? t('card.genericLower')
+          return owner === 'self'
+            ? t('purpose.minionOf.rearrangeSelf', { card })
+            : owner === 'seat'
+              ? t('purpose.minionOf.rearrangeSeat', { seat: seatChar, card })
+              : t('purpose.minionOf.rearrangeAny', { card })
+        }
         case 'blood_to_acting':
-          return `Choose a non-blocking vampire${of} to move blood to the acting vampire`
+          return owner === 'self'
+            ? t('purpose.minionOf.bloodToActingSelf')
+            : owner === 'seat'
+              ? t('purpose.minionOf.bloodToActingSeat', { seat: seatChar })
+              : t('purpose.minionOf.bloodToActingAny')
         case 'unlock_anarch':
-          return 'Unlock a ready Anarch?'
+          return t('purpose.minionOf.unlockAnarch')
         case 'burn_blood':
-          return `Choose a ready ${clan ?? 'vampire'} of yours to burn 1 blood`
-        case 'host_card':
-          return `Choose the minion${of} who gets ${cardName ?? 'card'}`
-        case 'lock_oldest':
-          return `Choose one of the oldest ${clan ?? 'vampires'}${of} to lock`
+          return t('purpose.minionOf.burnBlood', { clan: clan ?? t('card.vampireLower') })
+        case 'host_card': {
+          const card = cardName ?? t('card.genericLower')
+          return owner === 'self'
+            ? t('purpose.minionOf.hostCardSelf', { card })
+            : owner === 'seat'
+              ? t('purpose.minionOf.hostCardSeat', { seat: seatChar, card })
+              : t('purpose.minionOf.hostCardAny', { card })
+        }
+        case 'lock_oldest': {
+          const group = clan ?? t('purpose.minionOf.vampires')
+          return owner === 'self'
+            ? t('purpose.minionOf.lockOldestSelf', { clan: group })
+            : owner === 'seat'
+              ? t('purpose.minionOf.lockOldestSeat', { clan: group, seat: seatChar })
+              : t('purpose.minionOf.lockOldestAny', { clan: group })
+        }
         case 'hunt_blood_to':
-          return `Move ${a?.n ?? 1} hunt blood to another vampire of yours`
+          return t('purpose.minionOf.huntBloodTo', { n: a?.n ?? 1 })
         case 'oldest_gain_blood':
-          return 'Choose one of your two oldest ready vampires to gain 1 blood'
+          return t('purpose.minionOf.oldestGainBlood')
         case 'gain_blood':
-          return `Choose a ready vampire of yours to gain ${a?.n ?? 1} blood`
+          return t('purpose.minionOf.gainBlood', { n: a?.n ?? 1 })
         case 'burn_crowded_clan':
-          return 'Choose a vampire to burn (clan with 3+ controlled)'
+          return t('purpose.minionOf.burnCrowdedClan')
         case 'burn_self_contested':
-          return 'Choose which copy of this vampire to burn'
+          return t('purpose.minionOf.burnSelfContested')
         case 'damage':
-          return `Choose a ready minion of yours to take ${a?.n ?? 1} unpreventable damage`
+          return t('purpose.minionOf.damage', { n: a?.n ?? 1 })
         case 'damage_imbued':
-          return `Choose another ready imbued of yours to take ${a?.n ?? 1} unpreventable damage`
+          return t('purpose.minionOf.damageImbued', { n: a?.n ?? 1 })
         case 'block_mark':
-          return 'Choose a ready minion to get intercept against'
+          return t('purpose.minionOf.blockMark')
         case 'baron_city':
-          return `Choose a vampire whose city ${cardName ?? 'this card'} claims`
+          return t('purpose.minionOf.baronCity', { card: cardName ?? t('purpose.thisCard') })
         case 'joint_blocker':
-          return 'Choose which of your two vampires blocks'
+          return t('purpose.minionOf.jointBlocker')
         case 'become_combatant':
-          return 'Choose a Blood Brother to become your combatant'
+          return t('purpose.minionOf.becomeCombatant')
         case 'guess_chosen':
-          return `Burn ${a?.n ?? 1} pool to guess ${cardName ?? 'card'}'s vampire?`
+          return t('purpose.minionOf.guessChosen', {
+            n: a?.n ?? 1,
+            card: cardName ?? t('card.genericLower'),
+          })
         case 'blood_from_to':
-          return `Choose a ready ${clan ?? 'vampire'} to receive ${a?.n ?? 1} blood`
+          return t('purpose.minionOf.bloodFromTo', {
+            clan: clan ?? t('card.vampireLower'),
+            n: a?.n ?? 1,
+          })
         case 'blood_to_bishop':
-          return `Choose a bishop of your predator to receive ${a?.n ?? 1} blood`
+          return t('purpose.minionOf.bloodToBishop', { n: a?.n ?? 1 })
         case 'cancel_maneuver':
-          return "Cancel the opposing minion's maneuver?"
+          return t('purpose.minionOf.cancelManeuver')
         case 'burn':
-          return `Choose a minion${of} to burn`
+          return owner === 'self'
+            ? t('purpose.minionOf.burnSelf')
+            : owner === 'seat'
+              ? t('purpose.minionOf.burnSeat', { seat: seatChar })
+              : t('purpose.minionOf.burnAny')
         case 'unlock':
-          return `Choose a minion${of} to unlock`
+          return owner === 'self'
+            ? t('purpose.minionOf.unlockSelf')
+            : owner === 'seat'
+              ? t('purpose.minionOf.unlockSeat', { seat: seatChar })
+              : t('purpose.minionOf.unlockAny')
         default: {
-          const targetDetail = d ? d.replace(/_/g, ' ') : 'minion'
-          return `Choose a minion${of} (${targetDetail})`
+          const detail = d ? d.replace(/_/g, ' ') : t('card.minionLower')
+          return owner === 'self'
+            ? t('purpose.minionOf.defaultSelf', { detail })
+            : owner === 'seat'
+              ? t('purpose.minionOf.defaultSeat', { seat: seatChar, detail })
+              : t('purpose.minionOf.defaultAny', { detail })
         }
       }
     }
     case 'pay_or_burn':
-      return `${cardName ?? 'Card'}: pay ${a?.n ?? 1} pool or burn`
+      return t('purpose.payOrBurn', { card: cardName ?? t('card.generic'), n: a?.n ?? 1 })
     case 'pool_or_minion_burned':
-      return `${mName ?? 'Minion'}: pay ${a?.n ?? 1} pool or burn`
+      return t('purpose.poolOrMinionBurned', { minion: mName ?? t('card.minion'), n: a?.n ?? 1 })
     case 'blood_or_burned':
       if (cardName) {
-        return `${mName ?? 'Minion'}: burn ${a?.n ?? 1} blood or ${cardName} is burned`
+        return t('purpose.bloodOrBurnedCard', {
+          minion: mName ?? t('card.minion'),
+          n: a?.n ?? 1,
+          card: cardName,
+        })
       }
-      return `${mName ?? 'Minion'}: burn ${a?.n ?? 1} blood or burn`
+      return t('purpose.bloodOrBurned', { minion: mName ?? t('card.minion'), n: a?.n ?? 1 })
     case 'lock_or_discard':
-      return `${mName ?? 'Minion'}: discard or lock`
+      return t('purpose.lockOrDiscard', { minion: mName ?? t('card.minion') })
     case 'avoid_damage':
-      return `${mName ?? 'Minion'}: burn ${a?.n ?? 1} blood or take ${a?.m ?? 1} damage`
+      return t('purpose.avoidDamage', {
+        minion: mName ?? t('card.minion'),
+        blood: a?.n ?? 1,
+        damage: a?.m ?? 1,
+      })
     case 'block_toll':
-      return `${mName ?? 'Minion'}: pay block toll or resign`
+      return t('purpose.blockToll', { minion: mName ?? t('card.minion') })
     case 'entry_burn':
-      return mName
-        ? `${mName} entered play: burn an ally or retainer you control`
-        : 'Burn an ally or retainer you control'
+      return mName ? t('purpose.entryBurnNamed', { minion: mName }) : t('purpose.entryBurn')
     case 'remove_uncontrolled':
-      return 'Choose uncontrolled vampire to remove'
-    case 'remove_from_ash':
-      return seatWho
-        ? `Remove ${plural(a?.n ?? 1, 'card', 'cards')} from ${seatWho} ash heap`
-        : `Remove ${plural(a?.n ?? 1, 'card', 'cards')} from ash heap`
+      return t('purpose.removeUncontrolled')
+    case 'remove_from_ash': {
+      const cards = tp('unit.card', a?.n ?? 1)
+      return owner === 'self'
+        ? t('purpose.removeFromAshSelf', { cards })
+        : owner === 'seat'
+          ? t('purpose.removeFromAshSeat', { cards, seat: seatChar })
+          : t('purpose.removeFromAshAny', { cards })
+    }
     case 'give_blood':
-      return mName ? `Choose vampire receiving blood from ${mName}` : 'Choose vampire receiving blood'
+      return mName
+        ? t('terms.ref.moveBloodFromFirstNamed', { minion: mName })
+        : t('terms.ref.moveBloodFromFirst')
     case 'burn_order':
-      return 'Choose who burns pool next'
+      return t('purpose.burnOrder')
     case 'give_card_to':
-      return `Choose who takes ${cardName ?? 'the card'}`
+      return t('purpose.giveCardTo', { card: cardName ?? t('purpose.theCard') })
     case 'rock_paper_scissors':
-      return 'Choose Rock, Paper, or Scissors'
+      return t('purpose.rockPaperScissors')
     case 'secret_number':
-      return 'Choose a secret number'
+      return t('purpose.secretNumber')
     case 'guess_number':
-      return a?.n != null
-        ? `Guess the number 1–${a.n} held by ${seatLabel ?? 'opponent'}`
-        : 'Guess the number'
+      if (a?.n == null) return t('purpose.guessNumberFallback')
+      return owner === 'self'
+        ? t('purpose.guessNumberSelf', { n: a.n })
+        : owner === 'seat'
+          ? t('purpose.guessNumberSeat', { n: a.n, seat: seatChar })
+          : t('purpose.guessNumberAny', { n: a.n })
     case 'anarch_convert':
-      return d === 'chosen'
-        ? 'Gain 1 pool or draw 1 card from your crypt'
-        : 'Choose a vampire to become Anarch, or keep him in play'
+      return d === 'chosen' ? t('purpose.anarchConvertChosen') : t('purpose.anarchConvert')
     case 'ashur_picks':
       return d === 'to_library'
         ? a?.n != null
-          ? `Choose up to ${plural(a.n, 'card', 'cards')} to shuffle into library`
-          : 'Choose card to shuffle into library'
-        : 'Choose 1 card for your hand'
+          ? t('purpose.ashurToLibraryN', { cards: tp('unit.card', a.n) })
+          : t('purpose.ashurToLibrary')
+        : t('purpose.ashurToHand')
     case 'beast_disciplines':
-      return 'Choose a discipline for The Great Beast'
+      return t('purpose.beastDisciplines')
     case 'favor_auction':
-      return `Igoli's Loyalty: cast all vampires' votes & ballots FOR for ${a?.n ?? 1} pool?`
+      return t('purpose.favorAuction', { n: a?.n ?? 1 })
     case 'coerced_side':
       return mName
-        ? `Choose side for ${mName}'s votes & ballots`
-        : 'Choose side for coerced votes & ballots'
-    case 'bid':
-      if (seatWho && a?.n != null) {
-        return `Bid more than ${seatWho} ${a.n} pool${mName ? ` for ${mName}` : ''}`
+        ? t('purpose.coercedSideNamed', { minion: mName })
+        : t('purpose.coercedSide')
+    case 'bid': {
+      if (owner === 'self' && a?.n != null) {
+        return mName
+          ? t('purpose.bidSelfFor', { n: a.n, lot: mName })
+          : t('purpose.bidSelf', { n: a.n })
+      }
+      if (owner === 'seat' && a?.n != null) {
+        return mName
+          ? t('purpose.bidSeatFor', { seat: seatChar, n: a.n, lot: mName })
+          : t('purpose.bidSeat', { seat: seatChar, n: a.n })
       }
       if (a?.n != null) {
-        return `Bid more than ${a.n} pool${mName ? ` for ${mName}` : ''}`
+        return mName
+          ? t('purpose.bidMoreFor', { n: a.n, lot: mName })
+          : t('purpose.bidMore', { n: a.n })
       }
-      return mName ? `Bid pool for ${mName}` : 'Bid pool'
+      return mName ? t('purpose.bidFor', { lot: mName }) : t('purpose.bid')
+    }
     case 'boon_auction':
-      return a?.n != null
-        ? `Bid more than ${a.n} pool to keep ${seatLabel ?? 'player'} in the game`
-        : `Bid pool to keep ${seatLabel ?? 'player'} in the game`
+      if (a?.n != null) {
+        return owner === 'self'
+          ? t('purpose.boonAuctionMoreSelf', { n: a.n })
+          : owner === 'seat'
+            ? t('purpose.boonAuctionMoreSeat', { n: a.n, seat: seatChar })
+            : t('purpose.boonAuctionMoreAny', { n: a.n })
+      }
+      return owner === 'self'
+        ? t('purpose.boonAuctionSelf')
+        : owner === 'seat'
+          ? t('purpose.boonAuctionSeat', { seat: seatChar })
+          : t('purpose.boonAuctionAny')
     case 'time_auction': {
       const lot = mName ?? cardName
-      if (seatWho && a?.n != null) {
-        return `Bid more than ${seatWho} ${a.n} pool${lot ? ` for ${lot}` : ''}`
+      if (owner === 'self' && a?.n != null) {
+        return lot
+          ? t('purpose.bidSelfFor', { n: a.n, lot })
+          : t('purpose.bidSelf', { n: a.n })
+      }
+      if (owner === 'seat' && a?.n != null) {
+        return lot
+          ? t('purpose.bidSeatFor', { seat: seatChar, n: a.n, lot })
+          : t('purpose.bidSeat', { seat: seatChar, n: a.n })
       }
       if (a?.n != null) {
-        return `Bid more than ${a.n} pool${lot ? ` for ${lot}` : ''}`
+        return lot
+          ? t('purpose.bidMoreFor', { n: a.n, lot })
+          : t('purpose.bidMore', { n: a.n })
       }
-      return lot ? `Bid pool for ${lot}` : 'Bid pool'
+      return lot ? t('purpose.bidFor', { lot }) : t('purpose.bid')
     }
     case 'may_skip_turn':
-      return 'Skip your turn?'
+      return t('purpose.maySkipTurn')
     case 'may_take_edge':
-      return 'Take control of the Edge?'
+      return t('purpose.mayTakeEdge')
     case 'may_join_combat':
-      return `Lock ${mName ?? 'minion'} to join combat?`
+      return t('purpose.mayJoinCombat', { minion: mName ?? t('card.minionLower') })
     case 'may_cancel_combat':
-      return mName ? `${mName}: cancel the combat?` : 'Cancel the combat?'
+      return mName
+        ? t('purpose.mayCancelCombatNamed', { minion: mName })
+        : t('purpose.mayCancelCombat')
     case 'may_burn_instead_of_unlock':
-      return `${mName ?? 'Minion'}: burn ${cardName ?? 'card'} instead of unlocking?`
+      return t('purpose.mayBurnInsteadOfUnlock', {
+        minion: mName ?? t('card.minion'),
+        card: cardName ?? t('card.genericLower'),
+      })
     case 'may_burn_ally_for_location':
-      return `Burn an ally instead of ${cardName ?? 'the location'}?`
+      return t('purpose.mayBurnAllyForLocation', { card: cardName ?? t('purpose.theLocation') })
     case 'may_burn_weapon':
-      return `Burn a weapon ${mName ?? 'minion'} has?`
+      return t('purpose.mayBurnWeapon', { minion: mName ?? t('card.minionLower') })
     case 'may_discard_for_block':
-      return `Discard a card instead of locking ${mName ?? 'blocker'}?`
+      return t('purpose.mayDiscardForBlock', { minion: mName ?? t('card.blockerLower') })
     case 'may_discard_to_keep':
-      return `Discard a master card to keep ${cardName ?? 'card'}?`
+      return t('purpose.mayDiscardToKeep', { card: cardName ?? t('card.genericLower') })
     case 'may_draw_extra':
       return a?.n != null && a.n > 1
-        ? `Draw ${a.n} extra cards (discard afterward)?`
-        : 'Draw an additional card (discard afterward)?'
+        ? t('purpose.mayDrawExtraN', { n: a.n })
+        : t('purpose.mayDrawExtraOne')
     case 'may_join_sect':
-      return `${mName ?? 'Minion'}: become ${d ? capitalizeFirst(d) : 'sect'}?`
+      return t('purpose.mayJoinSect', {
+        minion: mName ?? t('card.minion'),
+        sect: d ? formatValueId(d) : t('sect.unknown').toLowerCase(),
+      })
     case 'may_lock_for_discipline_search':
-      return `Lock ${cardName ?? 'card'} to search for a Discipline?`
+      return t('purpose.mayLockForDisciplineSearch', { card: cardName ?? t('card.genericLower') })
     case 'may_put_discarded_on_actor':
-      return `Put a discarded equipment on ${mName ?? 'acting minion'}?`
+      return t('purpose.mayPutDiscardedOnActor', { minion: mName ?? t('purpose.actingMinion') })
     case 'may_put_on':
-      return `Put ${cardName ?? 'card'} on ${mName ?? 'minion'}?`
+      return t('purpose.mayPutOn', {
+        card: cardName ?? t('card.genericLower'),
+        minion: mName ?? t('card.minionLower'),
+      })
     case 'ally_from_ash':
-      return 'Choose ally from your ash heap to move to ready region'
+      return t('purpose.allyFromAsh')
     case 'ally_search':
-      return `${mName ?? 'Minion'}: search for an ally to put in play`
+      return t('purpose.allySearch', { minion: mName ?? t('card.minion') })
     case 'ash_to_library_bottom':
-      return `Put up to ${plural(a?.n ?? 1, 'ash card', 'ash cards')} on bottom of library`
+      return t('purpose.ashToLibraryBottom', { cards: tp('unit.ashCard', a?.n ?? 1) })
     case 'ash_to_library_top':
-      return `Put ${plural(a?.n ?? 1, 'imbued ash card', 'imbued ash cards')} on top of library`
+      return t('purpose.ashToLibraryTop', { cards: tp('unit.imbuedAshCard', a?.n ?? 1) })
     case 'avenge_imbued':
-      return `${mName ?? 'Minion'}: burn a conviction to inflict 1 damage on ${toName ?? 'target'}?`
+      return t('purpose.avengeImbued', {
+        minion: mName ?? t('card.minion'),
+        to: toName ?? t('prompt.stagedTargetNoun'),
+      })
     case 'award_trophy':
-      return `Award a trophy to ${mName ?? 'minion'}?`
+      return t('purpose.awardTrophy', { minion: mName ?? t('card.minionLower') })
     case 'base_search':
-      return `Choose base version of ${mName ?? 'vampire'} to merge with`
+      return t('purpose.baseSearch', { minion: mName ?? t('card.vampireLower') })
     case 'becomes_anarch':
-      return 'Choose a non-titled vampire of yours to become Anarch'
+      return t('purpose.becomesAnarch')
     case 'bind_location':
-      return `Choose a location you control to bind ${mName ?? 'minion'} to`
+      return t('purpose.bindLocation', { minion: mName ?? t('card.minionLower') })
     case 'block_would_succeed':
-      return `${mName ?? 'Blocker'}'s block is about to succeed`
+      return t('purpose.blockWouldSucceed', { minion: mName ?? t('card.blocker') })
     case 'blood_for_votes':
       return a?.n != null && a?.m != null
-        ? `Burn 1 blood (cap >${a.n} / >${a.m}) for votes, or pass`
-        : 'Burn 1 blood for votes, or pass'
+        ? t('purpose.bloodForVotesCaps', { n: a.n, m: a.m })
+        : t('purpose.bloodForVotes')
     case 'blood_or_camarilla':
-      return `${mName ?? 'Vampire'}: burn 1 blood or become Camarilla`
+      return t('purpose.bloodOrCamarilla', { minion: mName ?? t('card.vampire') })
     case 'blood_or_no_strike':
-      return `${mName ?? 'Minion'}: burn ${a?.n ?? 1} blood or no strike this round`
+      return t('purpose.bloodOrNoStrike', { minion: mName ?? t('card.minion'), n: a?.n ?? 1 })
     case 'blood_or_pool':
-      return `Burn ${a?.n ?? 1} blood from another ready vampire, or burn ${a?.m ?? 1} pool`
+      return t('purpose.bloodOrPool', { blood: a?.n ?? 1, pool: a?.m ?? 1 })
     case 'burn_blood_to_anarch':
-      return `${mName ?? 'Vampire'}: burn 1 blood to become Anarch?`
+      return t('purpose.burnBloodToAnarch', { minion: mName ?? t('card.vampire') })
     case 'burn_convictions':
-      return `${mName ?? 'Imbued'}: choose conviction to burn`
+      return t('purpose.burnConvictions', { minion: mName ?? t('card.imbued') })
     case 'burn_copies_pick':
-      return `Choose a copy of ${cardName ?? 'card'} in play to burn (${a?.n ?? 1} more)`
-    case 'burn_from_library_top':
-      return `Burn one of the top ${a?.n ?? 1} cards of ${seatWho ?? 'their'} library?`
+      return t('purpose.burnCopiesPick', {
+        card: cardName ?? t('card.genericLower'),
+        n: a?.n ?? 1,
+      })
+    case 'burn_from_library_top': {
+      const n = a?.n ?? 1
+      return owner === 'self'
+        ? t('purpose.burnFromLibraryTopSelf', { n })
+        : owner === 'seat'
+          ? t('purpose.burnFromLibraryTopSeat', { n, seat: seatChar })
+          : t('purpose.burnFromLibraryTopAny', { n })
+    }
     case 'burn_locations_for_pool':
-      return `Burn a location you control for 1 pool (${a?.n ?? 0} burned)`
+      return t('purpose.burnLocationsForPool', { n: a?.n ?? 0 })
     case 'burn_or_fail':
       return cardName
-        ? `${mName ?? 'Minion'}: burn blood or ${cardName} burns`
-        : `${mName ?? 'Minion'}: burn blood or the action fails`
+        ? t('purpose.burnOrFailCard', { minion: mName ?? t('card.minion'), card: cardName })
+        : t('purpose.burnOrFail', { minion: mName ?? t('card.minion') })
     case 'burn_over_capacity':
-      return `${mName ?? 'Vampire'} exceeds capacity in Orun/Aye: choose which burns`
+      return t('purpose.burnOverCapacity', { minion: mName ?? t('card.vampire') })
     case 'burn_replacement':
-      return `${mName ?? 'Minion'} would burn: choose replacement`
+      return t('purpose.burnReplacement', { minion: mName ?? t('card.minion') })
     case 'cancel_attempt':
-      return `${mName ?? 'Blocker'}: cancel block attempt?`
+      return t('purpose.cancelAttempt', { minion: mName ?? t('card.blocker') })
     case 'choose_card_circle':
-      return `Choose a circle for ${cardName ?? 'card'}`
+      return t('purpose.chooseCardCircle', { card: cardName ?? t('card.genericLower') })
     case 'choose_circle':
-      return `Choose circle for ${mName ?? 'vampire'}`
+      return t('purpose.chooseCircle', { minion: mName ?? t('card.vampireLower') })
     case 'choose_uncontrolled_for_card':
-      return `${cardName ?? 'Card'}: choose an uncontrolled vampire`
+      return t('purpose.chooseUncontrolledForCard', { card: cardName ?? t('card.generic') })
     case 'clot_fate':
-      return `${mName ?? 'Vampire'} burns or goes to torpor`
+      return t('purpose.clotFate', { minion: mName ?? t('card.vampire') })
     case 'contest_payment':
-      return `Pay contest for ${mName ?? 'vampire'}: 1 pool or 1 blood`
+      return t('purpose.contestPayment', { minion: mName ?? t('card.vampireLower') })
     case 'corruption_owner':
-      return `Choose whose corruption counter on ${mName ?? 'minion'} burns`
+      return t('purpose.corruptionOwner', { minion: mName ?? t('card.minionLower') })
     case 'counter_destination':
-      return 'Choose the card receiving the counter'
+      return t('purpose.counterDestination')
     case 'crypt_search':
-      return `Choose a ${clan ?? 'vampire'} in your crypt for uncontrolled region`
+      return t('purpose.cryptSearch', { clan: clan ?? t('card.vampireLower') })
     case 'crypt_to_ready':
       return a?.n != null && a?.m != null
-        ? `Put crypt vampire (cap <${a.n}) in play with ${a.m} blood`
-        : 'Choose crypt vampire to put in play'
+        ? t('purpose.cryptToReadyCaps', { cap: a.n, blood: a.m })
+        : t('purpose.cryptToReady')
     case 'crypt_top_pick':
-      return `Choose one of top ${a?.n ?? 1} crypt cards for uncontrolled region`
+      return t('purpose.cryptTopPick', { n: a?.n ?? 1 })
     case 'damage_voter_for_blood':
-      return `${mName ?? 'Vampire'}: burn 1 blood to inflict ${a?.n ?? 1} damage on opposing voter?`
+      return t('purpose.damageVoterForBlood', { minion: mName ?? t('card.vampire'), n: a?.n ?? 1 })
     case 'diablerie_equipment':
-      return `Choose equipment ${toName ?? 'diablerist'} takes from ${mName ?? 'victim'}`
+      return t('purpose.diablerieEquipment', {
+        diablerist: toName ?? t('purpose.diablerist'),
+        victim: mName ?? t('purpose.victim'),
+      })
     case 'discipline_search':
-      return `Search for a Discipline master card for ${mName ?? 'vampire'}`
+      return t('purpose.disciplineSearch', { minion: mName ?? t('card.vampireLower') })
     case 'distribute_from':
-      return `Move 1 blood from ${mName ?? 'vampire'} to uncontrolled ${clan ?? 'vampire'} (${a?.n ?? 1} left)`
+      return t('purpose.distributeFrom', {
+        minion: mName ?? t('card.vampireLower'),
+        clan: clan ?? t('card.vampireLower'),
+        n: a?.n ?? 1,
+      })
     case 'draw_up':
-      return 'Draw up to hand size: choose card source'
+      return t('purpose.drawUp')
     case 'draws':
-      return `Draw ${plural(a?.n ?? 1, 'more card', 'more cards')} (then bottom that many)`
+      return t('purpose.draws', { cards: tp('unit.moreCard', a?.n ?? 1) })
     case 'dual_form_kept':
-      return `${mName ?? 'Vampire'} Dual Form left ready: choose which copy stays`
+      return t('purpose.dualFormKept', { minion: mName ?? t('card.vampire') })
     case 'entry_remove_for_life':
-      return `${mName ?? 'Minion'}: remove ally, retainer, or vampire cards for 1 life each`
+      return t('purpose.entryRemoveForLife', { minion: mName ?? t('card.minion') })
     case 'entry_remove_or_burn':
-      return `${mName ?? 'Minion'} burns unless you remove an ally or vampire from your ash heap`
+      return t('purpose.entryRemoveOrBurn', { minion: mName ?? t('card.minion') })
     case 'equip_from_hand_on_entry':
-      return `${mName ?? 'Minion'}: equip a weapon from hand (cost paid)?`
+      return t('purpose.equipFromHandOnEntry', { minion: mName ?? t('card.minion') })
     case 'exchange_anarch':
       return cardName
-        ? `Choose hand card to exchange for ${cardName}`
-        : 'Choose Anarch card in ash heap to exchange with hand'
+        ? t('purpose.exchangeAnarchCard', { card: cardName })
+        : t('purpose.exchangeAnarch')
     case 'exchange_looked':
-      return `${mName ?? 'Minion'}: exchange the looked-at card?`
+      return t('purpose.exchangeLooked', { minion: mName ?? t('card.minion') })
     case 'extra_hires':
-      return `${mName ?? 'Minion'}: recruit or employ up to ${a?.n ?? 1} more from hand`
+      return t('purpose.extraHires', { minion: mName ?? t('card.minion'), n: a?.n ?? 1 })
     case 'found_version':
-      return `${mName ?? 'Minion'}: choose version ${cardName ?? 'card'} enters play at`
+      return t('purpose.foundVersion', {
+        minion: mName ?? t('card.minion'),
+        card: cardName ?? t('card.genericLower'),
+      })
     case 'gain_conviction':
-      return `${mName ?? 'Imbued'}: give a conviction?`
+      return t('purpose.gainConviction', { minion: mName ?? t('card.imbued') })
     case 'gain_victim_discipline':
-      return `${mName ?? 'Vampire'}: gain a level of a victim's Discipline?`
+      return t('purpose.gainVictimDiscipline', { minion: mName ?? t('card.vampire') })
     case 'hand_card_away':
-      return 'Move a hand card to your ash heap or library'
+      return t('purpose.handCardAway')
     case 'hide_one_card':
-      return `Choose hand card to keep hidden from ${seatLabel ?? 'opponent'}`
+      return owner === 'self'
+        ? t('purpose.hideOneCardSelf')
+        : owner === 'seat'
+          ? t('purpose.hideOneCardSeat', { seat: seatChar })
+          : t('purpose.hideOneCardAny')
     case 'keep_spent_blood':
-      return `Choose card on ${mName ?? 'vampire'} keeping the ${a?.n ?? 1} blood spent`
+      return t('purpose.keepSpentBlood', {
+        minion: mName ?? t('card.vampireLower'),
+        n: a?.n ?? 1,
+      })
     case 'lock_or_pay':
-      return `Lock ${cardName ?? 'card'} or burn ${a?.n ?? 1} pool`
+      return t('purpose.lockOrPay', {
+        card: cardName ?? t('card.genericLower'),
+        n: a?.n ?? 1,
+      })
     case 'look_prey_slot':
-      return `Choose ${seatWho ?? 'prey'} uncontrolled card to look at`
+      return owner === 'self'
+        ? t('purpose.lookPreySlotSelf')
+        : owner === 'seat'
+          ? t('purpose.lookPreySlotSeat', { seat: seatChar })
+          : t('purpose.lookPreySlotAny')
     case 'looked_to_hand':
-      return `Move up to ${plural(a?.m ?? a?.n ?? 1, 'more looked card', 'more looked cards')} to hand`
+      return t('purpose.lookedToHand', {
+        cards: tp('unit.moreLookedCard', a?.m ?? a?.n ?? 1),
+      })
     case 'margin_blood':
-      return `${a?.n ?? 1} blood to ready ${clan ?? 'vampires'} below capacity: pick next`
+      return t('purpose.marginBlood', {
+        n: a?.n ?? 1,
+        clan: clan ?? t('purpose.minionOf.vampires'),
+      })
     case 'margin_pool':
-      return `Of ${a?.n ?? 1} blood, choose how much goes to pool (max ${a?.cap ?? a?.n ?? 1})`
+      return t('purpose.marginPool', { n: a?.n ?? 1, cap: a?.cap ?? a?.n ?? 1 })
     case 'master_from_hand_or_burn':
-      return `Put a Discipline master from hand on ${mName ?? 'vampire'}, or burn it`
+      return t('purpose.masterFromHandOrBurn', { minion: mName ?? t('card.vampireLower') })
     case 'masters_from_hand':
-      return `Put up to ${a?.n ?? 1} more Discipline master(s) from hand on ${mName ?? 'vampire'}`
+      return t('purpose.mastersFromHand', {
+        n: a?.n ?? 1,
+        minion: mName ?? t('card.vampireLower'),
+      })
     case 'move_card_to_oldest':
-      return `Move ${cardName ?? 'card'} to an oldest ready untitled vampire`
+      return t('purpose.moveCardToOldest', { card: cardName ?? t('card.genericLower') })
     case 'move_card_to_titled':
-      return `Move ${cardName ?? 'card'} to another Justicar or Inner Circle`
+      return t('purpose.moveCardToTitled', { card: cardName ?? t('card.genericLower') })
     case 'move_for_blood':
-      return `${mName ?? 'Minion'}: burn ${a?.n ?? 1} blood to move ${toName ?? 'target'} to ready region?`
+      return t('purpose.moveForBlood', {
+        minion: mName ?? t('card.minion'),
+        n: a?.n ?? 1,
+        to: toName ?? t('prompt.stagedTargetNoun'),
+      })
     case 'move_off_burned_bearer':
-      return `${mName ?? 'Minion'} is burning: move ${cardName ?? 'card'} to another minion?`
+      return t('purpose.moveOffBurnedBearer', {
+        minion: mName ?? t('card.minion'),
+        card: cardName ?? t('card.genericLower'),
+      })
     case 'name_action_discipline':
-      return `${mName ?? 'Minion'}: choose Discipline the action gains`
+      return t('purpose.nameActionDiscipline', { minion: mName ?? t('card.minion') })
     case 'name_any_ash_minion':
-      return seatWho
-        ? `Choose minion card in ${seatWho} ash heap`
-        : 'Choose ash heap of minion to put in play'
+      return owner === 'self'
+        ? t('purpose.nameAnyAshMinionSelf')
+        : owner === 'seat'
+          ? t('purpose.nameAnyAshMinionSeat', { seat: seatChar })
+          : t('purpose.nameAnyAshMinionAny')
     case 'name_ash_equipment':
-      return d != null
-        ? `Choose equipment in ${seatWho ?? 'target'} ash heap`
-        : `${mName ?? 'Minion'}: choose ash heap to equip from`
+      if (d != null) {
+        return owner === 'self'
+          ? t('purpose.nameAshEquipSelf')
+          : owner === 'seat'
+            ? t('purpose.nameAshEquipSeat', { seat: seatChar })
+            : t('purpose.nameAshEquipAny')
+      }
+      return t('purpose.nameAshEquipChoose', { minion: mName ?? t('card.minion') })
     case 'name_ash_pair':
-      return "Name card (2 copies in prey's ash heap) to remove"
+      return t('purpose.nameAshPair')
     case 'name_ash_retainer':
-      return `${mName ?? 'Minion'}: name retainer in your ash heap to employ`
+      return t('purpose.nameAshRetainer', { minion: mName ?? t('card.minion') })
     case 'name_ash_vampire':
-      return 'Name vampire in your ash heap for uncontrolled region'
+      return t('purpose.nameAshVampire')
     case 'name_clan':
-      return `${mName ?? 'Vampire'}: name clan to change to`
+      return t('purpose.nameClan', { minion: mName ?? t('card.vampire') })
     case 'name_conviction':
-      return `${mName ?? 'Imbued'}: choose conviction paying for the action`
+      return t('purpose.nameConviction', { minion: mName ?? t('card.imbued') })
     case 'name_master_discipline':
-      return 'Choose master Discipline card to become fledgling'
+      return t('purpose.nameMasterDiscipline')
     case 'name_own_ash_card':
-      return 'Name library card in your ash heap to take back'
+      return t('purpose.nameOwnAshCard')
     case 'name_slot_pair':
-      return d != null
-        ? 'Choose your uncontrolled vampire receiving the blood'
-        : `Choose ${seatWho ?? 'their'} uncontrolled vampire to move 1 blood from`
+      if (d != null) return t('purpose.nameSlotPairReceive')
+      return owner === 'self'
+        ? t('purpose.nameSlotPairFromSelf')
+        : owner === 'seat'
+          ? t('purpose.nameSlotPairFromSeat', { seat: seatChar })
+          : t('purpose.nameSlotPairFromAny')
     case 'name_target_ash_card':
-      return 'Name library card in their ash heap to exchange'
+      return t('purpose.nameTargetAshCard')
     case 'name_uncontrolled':
-      return 'Choose uncontrolled vampire to remove from the game'
+      return t('purpose.nameUncontrolled')
     case 'named_onto_or_damage':
-      return `Move ${cardName ?? 'card'} from hand/ash onto ${mName ?? 'minion'}, or take ${a?.n ?? 1} damage`
+      return t('purpose.namedOntoOrDamage', {
+        card: cardName ?? t('card.genericLower'),
+        minion: mName ?? t('card.minionLower'),
+        n: a?.n ?? 1,
+      })
     case 'placed_clan':
-      return `${cardName ?? 'Card'}: choose clan`
+      return t('purpose.placedClan', { card: cardName ?? t('card.generic') })
     case 'placed_discipline':
-      return `${cardName ?? 'Card'}: choose Discipline`
+      return t('purpose.placedDiscipline', { card: cardName ?? t('card.generic') })
     case 'played_card_to_hand':
-      return `Move a card ${mName ?? 'minion'} played this action to your hand`
+      return t('purpose.playedCardToHand', { minion: mName ?? t('card.minionLower') })
     case 'pool_or_no_transfers':
-      return `Burn ${a?.n ?? 1} pool, or lose all transfers next influence phase`
+      return t('purpose.poolOrNoTransfers', { n: a?.n ?? 1 })
     case 'pool_or_vampire':
-      return `Burn ${a?.n ?? 1} pool, or burn a cap ${a?.cap ?? 1}+ vampire to burn ${cardName ?? 'card'}`
+      return t('purpose.poolOrVampire', {
+        n: a?.n ?? 1,
+        cap: a?.cap ?? 1,
+        card: cardName ?? t('card.genericLower'),
+      })
     case 'power_search':
-      return `${mName ?? 'Imbued'}: search for a power to put on them`
+      return t('purpose.powerSearch', { minion: mName ?? t('card.imbued') })
     case 'prey_replacement':
-      return "Draw replacement from your library or face up from prey's"
+      return t('purpose.preyReplacement')
     case 'prey_slot_half':
-      return "Choose prey's uncontrolled vampire to burn half its blood"
+      return t('purpose.preySlotHalf')
     case 'prey_slot_to_pool':
-      return `Choose ${seatWho ?? 'prey'} uncontrolled vampire whose blood goes to pool`
-    case 'purge_pick':
-      return `Choose ${seatWho ?? 'their'} ready vampire not older than ${mName ?? 'vampire'} for torpor`
+      return owner === 'self'
+        ? t('purpose.preySlotToPoolSelf')
+        : owner === 'seat'
+          ? t('purpose.preySlotToPoolSeat', { seat: seatChar })
+          : t('purpose.preySlotToPoolAny')
+    case 'purge_pick': {
+      const minion = mName ?? t('card.vampireLower')
+      return owner === 'self'
+        ? t('purpose.purgePickSelf', { minion })
+        : owner === 'seat'
+          ? t('purpose.purgePickSeat', { seat: seatChar, minion })
+          : t('purpose.purgePickAny', { minion })
+    }
     case 'put_found_on':
-      return `Put ${cardName ?? 'card'} on ${mName ?? 'minion'} instead (paying cost)?`
+      return t('purpose.putFoundOn', {
+        card: cardName ?? t('card.genericLower'),
+        minion: mName ?? t('card.minionLower'),
+      })
     case 'put_in_play_search':
-      return `Search for card (cost/cap ≤${a?.n ?? 0}) to put in play for ${mName ?? 'minion'}`
+      return t('purpose.putInPlaySearch', {
+        n: a?.n ?? 0,
+        minion: mName ?? t('card.minionLower'),
+      })
     case 'ready_titled_left':
-      return `Titled vampire of ${seatLabel ?? 'player'} left ready: play a card?`
+      return owner === 'self'
+        ? t('purpose.readyTitledLeftSelf')
+        : owner === 'seat'
+          ? t('purpose.readyTitledLeftSeat', { seat: seatChar })
+          : t('purpose.readyTitledLeftAny')
     case 'redirect_first':
-      return 'Both strikes redirect to new combat: choose which resolves first'
+      return t('purpose.redirectFirst')
     case 'redraw':
-      return `${mName ?? 'Minion'}: bottom ${cardName ?? 'card'} and draw a new card?`
+      return t('purpose.redraw', {
+        minion: mName ?? t('card.minion'),
+        card: cardName ?? t('card.genericLower'),
+      })
     case 'remove_clan_vampire_or_burn':
-      return `${cardName ?? 'Card'}: remove vampire (ash, or uncontrolled for ${a?.n ?? 1} pool), or burn`
+      return t('purpose.removeClanVampireOrBurn', {
+        card: cardName ?? t('card.generic'),
+        n: a?.n ?? 1,
+      })
     case 'replace_from_ash':
-      return 'Replace discarded card with another library card from ash heap'
+      return t('purpose.replaceFromAsh')
     case 'replace_from_research':
-      return 'Replace with a card from research area, or draw'
+      return t('purpose.replaceFromResearch')
     case 'replacement':
-      return 'Replace card: burn a counter instead, or draw from a store'
+      return t('purpose.replacement')
     case 'represent_picks':
-      return `Put uncontrolled vampire in play as a mummy (${a?.n ?? 1} left)`
+      return t('purpose.representPicks', { n: a?.n ?? 1 })
     case 'research_search':
-      return `Search library for card to put in research area (${a?.n ?? 1} left)`
+      return t('purpose.researchSearch', { n: a?.n ?? 1 })
     case 'retainer_burns_weapon_or_damage':
-      return `${cardName ?? 'Retainer'}: burn a weapon on ${mName ?? 'minion'}, or inflict damage`
+      return t('purpose.retainerBurnsWeaponOrDamage', {
+        card: cardName ?? t('card.retainer'),
+        minion: mName ?? t('card.minionLower'),
+      })
     case 'retainer_damage_order':
-      return `${mName ?? 'Minion'} and ${cardName ?? 'retainer'} take damage: choose which first`
+      return t('purpose.retainerDamageOrder', {
+        minion: mName ?? t('card.minion'),
+        card: cardName ?? t('card.retainerLower'),
+      })
     case 'retainer_search':
-      return `${mName ?? 'Minion'}: search for a retainer to employ`
+      return t('purpose.retainerSearch', { minion: mName ?? t('card.minion') })
     case 'retake_from_ash':
-      return `${cardName ?? 'Card'}: take back from ash heap to replace, or draw`
+      return t('purpose.retakeFromAsh', { card: cardName ?? t('card.generic') })
     case 'search_equip_for':
-      return `Search library for equipment to put on ${mName ?? 'minion'}`
+      return t('purpose.searchEquipFor', { minion: mName ?? t('card.minionLower') })
     case 'search_onto':
-      return `Search for a card to put on ${mName ?? 'minion'}`
+      return t('purpose.searchOnto', { minion: mName ?? t('card.minionLower') })
     case 'second_copy_onto':
-      return `Put another ${cardName ?? 'card'} on ${mName ?? 'minion'} from hand or ash?`
+      return t('purpose.secondCopyOnto', {
+        card: cardName ?? t('card.genericLower'),
+        minion: mName ?? t('card.minionLower'),
+      })
     case 'shortfall_picks':
-      return `${mName ?? 'Vampire'} is short of blood: choose who receives next`
+      return t('purpose.shortfallPicks', { minion: mName ?? t('card.vampire') })
     case 'steal_for_corruption':
-      return `Burn corruption counters on ${mName ?? 'minion'} to steal it?`
-    case 'store_from_ash_of':
-      return `Choose card from ${seatWho ?? 'their'} ash heap to move onto ${cardName ?? 'card'}`
+      return t('purpose.stealForCorruption', { minion: mName ?? t('card.minionLower') })
+    case 'store_from_ash_of': {
+      const card = cardName ?? t('card.genericLower')
+      return owner === 'self'
+        ? t('purpose.storeFromAshSelf', { card })
+        : owner === 'seat'
+          ? t('purpose.storeFromAshSeat', { seat: seatChar, card })
+          : t('purpose.storeFromAshAny', { card })
+    }
     case 'store_own_ash':
-      return `Choose library card from your ash heap to move onto ${cardName ?? 'card'}`
+      return t('purpose.storeOwnAsh', { card: cardName ?? t('card.genericLower') })
     case 'store_own_hand':
-      return `Choose hand card to put face down on ${cardName ?? 'card'}`
+      return t('purpose.storeOwnHand', { card: cardName ?? t('card.genericLower') })
     case 'store_prey_ash':
-      return "Choose library card from prey's ash heap to store"
+      return t('purpose.storePreyAsh')
     case 'store_search':
-      return `Search library for non-unique equipment for ${cardName ?? 'card'} (${a?.n ?? 1} left)`
+      return t('purpose.storeSearch', {
+        card: cardName ?? t('card.genericLower'),
+        n: a?.n ?? 1,
+      })
     case 'store_up_to':
-      return `Put up to ${a?.n ?? 1} more equipment (hand then ash) face down on ${cardName ?? 'card'}`
+      return t('purpose.storeUpTo', {
+        n: a?.n ?? 1,
+        card: cardName ?? t('card.genericLower'),
+      })
     case 'stored_to_library_top':
-      return `Choose card on ${cardName ?? 'card'} to put on top of library`
+      return t('purpose.storedToLibraryTop', { card: cardName ?? t('card.genericLower') })
     case 'swap_equip_from_prey':
-      return `${mName ?? 'Minion'}: take an equipment from prey's hand instead?`
+      return t('purpose.swapEquipFromPrey', { minion: mName ?? t('card.minion') })
     case 'torpor_massacre':
-      return 'Burn a torpid vampire, or burn all (lock werewolf / discard copy)'
+      return t('purpose.torporMassacre')
     case 'uncontrolled_blood':
       return clan
-        ? `Add ${a?.n ?? 1} blood to an uncontrolled ${clan} vampire`
-        : `Add ${a?.n ?? 1} blood to an uncontrolled vampire`
+        ? t('purpose.uncontrolledBloodClan', { n: a?.n ?? 1, clan })
+        : t('purpose.uncontrolledBlood', { n: a?.n ?? 1 })
     case 'x_convictions':
-      return `${mName ?? 'Imbued'}: burn a conviction to add 1 to ${cardName ?? 'card'}'s X?`
+      return t('purpose.xConvictions', {
+        minion: mName ?? t('card.imbued'),
+        card: cardName ?? t('card.genericLower'),
+      })
     default:
       return capitalizeFirst(p.replace(/_/g, ' '))
   }
@@ -5028,18 +5548,18 @@ export function formatDecisionPrompt(
   viewerSeat: number | null,
 ): string | null {
   if (!decision) return null
-  if (inter.step === 'actor') return 'Pick glowing minion'
-  if (inter.step === 'hand') return 'Pick glowing hand card'
+  if (inter.step === 'actor') return t('prompt.pickActor')
+  if (inter.step === 'hand') return t('prompt.pickHand')
   if (inter.step === 'target') {
-    return formatStagedTargetHint(inter.remaining, view) ?? 'Pick glowing target'
+    return formatStagedTargetHint(inter.remaining, view) ?? t('prompt.pickTarget')
   }
-  if (inter.step === 'minion') return 'Pick glowing minion'
-  if (inter.step === 'slot') return 'Pick glowing uncontrolled'
+  if (inter.step === 'minion') return t('prompt.pickActor')
+  if (inter.step === 'slot') return t('prompt.pickSlot')
   if (inter.step === 'mode') {
-    if (inter.candidateHandIds.size > 0) return 'Choose action or glowing hand card'
+    if (inter.candidateHandIds.size > 0) return t('prompt.chooseActionOrHand')
     return inter.stagedHandId == null && inter.stagedPlayCardId == null
-      ? 'Choose action'
-      : 'Choose mode'
+      ? t('prompt.chooseAction')
+      : t('prompt.chooseMode')
   }
 
   if (decision.allocation) {
@@ -5048,14 +5568,13 @@ export function formatDecisionPrompt(
   if (decision.due && decision.due.length > 0) {
     const first = decision.due[0]!
     const who = findCardByCopy(view, first.copy)?.name
-    const verbs: Record<string, string> = {
-      hunt: 'must hunt',
-      action: 'must act',
-      bleed: 'must bleed',
-      take_control: 'must take control',
+    const kind = first.kind as DueKind
+    if (who) {
+      const dueKey = DUE_KIND_KEYS[kind] ?? DUE_KIND_KEYS.unknown
+      return `${who} ${t(dueKey)}`
     }
-    const verb = verbs[first.kind] ?? 'must act'
-    return who ? `${who} ${verb}` : `Required: ${first.kind.replace(/_/g, ' ')}`
+    const reqKey = DUE_KIND_REQUIRED_KEYS[kind] ?? DUE_KIND_REQUIRED_KEYS.unknown
+    return t(reqKey)
   }
   const fromPurpose = formatPurposePrompt(decision, view, viewerSeat)
   if (fromPurpose) return fromPurpose
@@ -5068,23 +5587,23 @@ export function formatDecisionPrompt(
       const zones = new Set(nonPass.map((o) => o.zone!.zone))
       const seats = new Set(nonPass.map((o) => o.zone!.seat))
       const onlySeat = seats.size === 1 ? [...seats][0]! : null
-      const seatPrefix =
-        onlySeat != null
-          ? onlySeat === viewerSeat
-            ? 'your'
-            : `Seat ${seatLetter(onlySeat)}'s`
-          : null
+      const owner = seatOwnerKind(onlySeat, viewerSeat)
+      const seatChar = onlySeat != null ? seatLetter(onlySeat) : ''
       if (zones.size === 1 && zones.has('library')) {
-        return seatPrefix
-          ? `Play a card from ${seatPrefix} library`
-          : 'Play a card from a library'
+        return owner === 'self'
+          ? t('prompt.playFromLibrarySelf')
+          : owner === 'seat'
+            ? t('prompt.playFromLibrarySeat', { seat: seatChar })
+            : t('prompt.playFromLibraryAny')
       }
       if (zones.size === 1 && zones.has('ash_heap')) {
-        return seatPrefix
-          ? `Play a card from ${seatPrefix} ash heap`
-          : 'Play a card from an ash heap'
+        return owner === 'self'
+          ? t('prompt.playFromAshSelf')
+          : owner === 'seat'
+            ? t('prompt.playFromAshSeat', { seat: seatChar })
+            : t('prompt.playFromAshAny')
       }
-      return 'Play a card from ash heap or library'
+      return t('prompt.playFromAshOrLibrary')
     }
   }
 
@@ -5092,14 +5611,14 @@ export function formatDecisionPrompt(
     if (view?.action?.blocker != null) {
       const need = view.action.stealth - (view.action.intercept ?? 0)
       return need > 0
-        ? `Need +${need} intercept to block`
-        : 'Blocking — play reactions or pass'
+        ? t('prompt.needIntercept', { n: need })
+        : t('prompt.blockingReactOrPass')
     }
     if (inter.blockCopies.size > 0) {
-      return 'Click a highlighted minion to block'
+      return t('prompt.clickBlocker')
     }
     if (inter.usableHandIds.size > 0) {
-      return 'Play a wake reaction to block, or pass'
+      return t('prompt.playWakeOrPass')
     }
   }
   if (decision.window === 'torpor_block') {
@@ -5107,33 +5626,35 @@ export function formatDecisionPrompt(
     const victimCopy = diab?.minion ?? view?.action?.acting ?? null
     const victim = victimCopy != null ? findCardByCopy(view, victimCopy)?.name ?? null : null
     return victim
-      ? `Block succeeded — diablerize ${victim} or leave in torpor?`
-      : 'Block succeeded — diablerize or leave in torpor?'
+      ? t('prompt.torporBlockNamed', { victim })
+      : t('window.mandatory.torpor_block')
   }
   if (decision.window === 'rescue_cost') {
     const target = resolveActionTarget(view, viewerSeat)
     return target
-      ? `Rescue ${target.shortLabel}: choose blood split`
-      : 'Choose rescue blood split'
+      ? t('prompt.rescueTarget', { target: target.shortLabel })
+      : t('window.mandatory.rescue_cost')
   }
   if (decision.window === 'discard_down') {
-    return 'Discard down to hand size'
+    return t('window.mandatory.discard_down')
   }
   if (decision.window === 'action_exchange') {
     return decision.options.some((o) => o.kind === 'discard')
-      ? 'Discard a hand card to complete exchange'
-      : 'Choose an ash heap card to exchange'
+      ? t('window.mandatory.action_exchange.discard')
+      : t('window.mandatory.action_exchange.ash')
   }
   if (decision.window === 'discard_phase') {
     if (!inter.passOption) {
-      return formatPendingMandatoryResolvers(decision, view) ?? 'Discard a card from your hand'
+      return (
+        formatPendingMandatoryResolvers(decision, view) ?? t('window.mandatory.discard_phase')
+      )
     }
     if (decision.options.some((o) => o.kind === 'discard')) {
-      return 'Discard phase — click a card to discard, or end turn'
+      return t('prompt.discardPhaseOptional')
     }
   }
   if (decision.window === 'combat_strike' && !inter.passOption) {
-    return 'Choose strike'
+    return t('window.mandatory.combat_strike')
   }
   if (!inter.passOption) {
     const pending = formatPendingMandatoryResolvers(decision, view)
@@ -5143,46 +5664,49 @@ export function formatDecisionPrompt(
     const gs = decision.options.find((o) => o.kind === 'gain_strength')
     if (gs) {
       const bonus = gs.effects?.find((e) => e.kind === 'strength' && e.n != null)?.n
-      const src = gs.card?.id != null ? cardDisplayName(gs.card.id) : null
-      const gainText = bonus != null ? `gain +${bonus} strength` : 'gain strength'
+      const src = gs.card?.id != null ? localizedCardName(gs.card.id) : null
+      const gain =
+        bonus != null
+          ? t('prompt.beforeRangeGainN', { n: bonus })
+          : t('prompt.beforeRangeGain')
       const tail = !inter.passOption
         ? ''
         : inter.usableHandIds.size > 0
-          ? ', play cards, or pass'
-          : ' or pass'
+          ? t('prompt.beforeRangeTailCards')
+          : t('prompt.beforeRangeTailPass')
       return src
-        ? `Before range — ${src}: ${gainText}${tail}`
-        : `Before range — ${gainText}${tail}`
+        ? t('prompt.beforeRangeGainStrengthSrc', { src, gain, tail })
+        : t('prompt.beforeRangeGainStrength', { gain, tail })
     }
     return inter.passOption
-      ? 'Before range — play cards or pass'
-      : 'Before range — choose combat option'
+      ? t('prompt.beforeRangeOptional')
+      : t('window.mandatory.combat_before_range')
   }
   if (decision.window === 'combat_determine_range') {
     return inter.passOption
-      ? 'Determine range — maneuver or pass'
-      : 'Determine range — choose maneuver'
+      ? t('prompt.determineRangeOptional')
+      : t('window.mandatory.combat_determine_range')
   }
   if (decision.window === 'combat_before_strikes') {
     return inter.passOption
-      ? 'Before strikes — play cards or pass'
-      : 'Before strikes — choose combat option'
+      ? t('prompt.beforeStrikesOptional')
+      : t('window.mandatory.combat_before_strikes')
   }
   if (decision.window === 'combat_press') {
     return inter.passOption
-      ? 'Press to continue, or pass to end combat'
-      : 'Mandatory press — press to continue combat'
+      ? t('prompt.pressOptional')
+      : t('window.mandatory.combat_press')
   }
   if (decision.window === 'combat_end_of_round') {
     return inter.passOption
-      ? 'End of round — play cards or pass'
-      : 'End of round — resolve combat effect'
+      ? t('prompt.endOfRoundOptional')
+      : t('window.mandatory.combat_end_of_round')
   }
   if (decision.window === 'combat_prevention_allocation') {
-    return 'Allocate damage prevention'
+    return t('window.mandatory.combat_prevention_allocation')
   }
   if (decision.window === 'distribution') {
-    return 'Distribute points'
+    return t('window.mandatory.distribution')
   }
   if (!inter.passOption) {
     const contests = formatPendingMandatoryContests(decision, view)
@@ -5193,11 +5717,11 @@ export function formatDecisionPrompt(
   if (decision.window === 'card_as_played') {
     const limbo = resolveLimboCard(view)
     if (limbo) {
-      return `As played: ${cardDisplayName(limbo.id)}`
+      return t('prompt.asPlayed', { card: localizedCardName(limbo.id) })
     }
   }
   if (decision.source?.id != null) {
-    return cardDisplayName(decision.source.id)
+    return localizedCardName(decision.source.id)
   }
   if (
     inter.step === 'none' &&
@@ -5218,7 +5742,7 @@ export function formatDecisionPrompt(
       if (names.length >= 2) break
     }
     if (names.length > 0) {
-      return `Use ${names.join(' / ')} or pass`
+      return t('prompt.useOrPass', { names: names.join(' / ') })
     }
   }
   return null
@@ -5240,7 +5764,7 @@ function formatPendingMandatoryResolvers(
     if (opt.kind !== 'resolve_rider' && opt.kind !== 'resolve_printed') continue
     const cardName =
       opt.card?.id != null
-        ? cardDisplayName(opt.card.id)
+        ? localizedCardName(opt.card.id)
         : opt.card?.copy != null
           ? findCardByCopy(view, opt.card.copy)?.name ?? null
           : null
@@ -5250,10 +5774,10 @@ function formatPendingMandatoryResolvers(
       opt.minion != null ? findCardByCopy(view, opt.minion)?.name ?? null : null
     const base = cardName
       ? host
-        ? `${cardName} on ${host.name}`
+        ? t('prompt.cardOnHost', { card: cardName, host: host.name })
         : cardName
       : minionName
-        ? `${minionName}'s effect`
+        ? t('prompt.minionEffect', { minion: minionName })
         : null
     if (!base) continue
     const effSummary = formatEffectsSummary(opt.effects, view)
@@ -5261,8 +5785,11 @@ function formatPendingMandatoryResolvers(
     if (!entries.includes(entry)) entries.push(entry)
   }
   if (entries.length === 0) return null
-  if (entries.length <= 3) return `Resolve ${entries.join(', ')}`
-  return `Resolve ${entries.slice(0, 3).join(', ')} (+${entries.length - 3} more)`
+  if (entries.length <= 3) return t('prompt.resolveList', { entries: entries.join(', ') })
+  return t('prompt.resolveListMore', {
+    entries: entries.slice(0, 3).join(', '),
+    more: entries.length - 3,
+  })
 }
 
 function formatPendingMandatoryContests(
@@ -5276,7 +5803,7 @@ function formatPendingMandatoryContests(
     sawContest = true
     const name =
       opt.card?.id != null
-        ? cardDisplayName(opt.card.id)
+        ? localizedCardName(opt.card.id)
         : opt.card?.copy != null
           ? findCardByCopy(view, opt.card.copy)?.name ?? null
           : opt.minion != null
@@ -5285,104 +5812,107 @@ function formatPendingMandatoryContests(
     if (name && !names.includes(name)) names.push(name)
   }
   if (!sawContest) return null
-  if (names.length === 0) return 'Pay or yield contest'
-  if (names.length <= 3) return `Pay or yield contest: ${names.join(', ')}`
-  return `Pay or yield contest: ${names.slice(0, 3).join(', ')} (+${names.length - 3} more)`
+  if (names.length === 0) return t('prompt.payOrYieldContest')
+  if (names.length <= 3) return t('prompt.payOrYieldContestList', { names: names.join(', ') })
+  return t('prompt.payOrYieldContestMore', {
+    names: names.slice(0, 3).join(', '),
+    more: names.length - 3,
+  })
 }
 
 function formatMandatoryWindowPrompt(decision: Decision): string | null {
   const w: Window = decision.window
   switch (w) {
     case 'discard_down':
-      return 'Discard down to hand size'
+      return t('window.mandatory.discard_down')
     case 'discard_phase':
-      return 'Discard a card from your hand'
+      return t('window.mandatory.discard_phase')
     case 'action_exchange':
       return decision.options.some((o) => o.kind === 'discard')
-        ? 'Discard a hand card to complete exchange'
-        : 'Choose an ash heap card to exchange'
+        ? t('window.mandatory.action_exchange.discard')
+        : t('window.mandatory.action_exchange.ash')
     case 'action_after_resolution': {
       const hasDamage = decision.options.some((o) => o.kind === 'take_damage_after_resolution')
       const hasTorpor = decision.options.some((o) => o.kind === 'torpor_after_resolution')
-      if (hasDamage && hasTorpor) return 'Order after-resolution damage and torpor'
-      if (hasDamage) return 'Take after-resolution damage'
-      if (hasTorpor) return 'Go to torpor after resolution'
-      return 'Resolve after-resolution effect'
+      if (hasDamage && hasTorpor) return t('window.mandatory.action_after_resolution.both')
+      if (hasDamage) return t('window.mandatory.action_after_resolution.damage')
+      if (hasTorpor) return t('window.mandatory.action_after_resolution.torpor')
+      return t('window.mandatory.action_after_resolution')
     }
     case 'unlock_abilities':
-      return 'Resolve unlock-phase effect'
+      return t('window.mandatory.unlock_abilities')
     case 'master_phase':
-      return 'Resolve master-phase effect'
+      return t('window.mandatory.master_phase')
     case 'minion_phase':
-      return 'Take mandatory minion-phase action'
+      return t('window.mandatory.minion_phase')
     case 'influence_transfers':
-      return 'Resolve influence-phase effect'
+      return t('window.mandatory.influence_transfers')
     case 'phase_impulse':
-      return 'Resolve phase-end effect'
+      return t('window.mandatory.phase_impulse')
     case 'action_as_announced':
-      return 'Respond to announced action'
+      return t('window.mandatory.action_as_announced')
     case 'action_block':
-      return 'Choose blocker or reaction'
+      return t('window.mandatory.action_block')
     case 'action_blocks_declined':
-      return 'Respond after blocks declined'
+      return t('window.mandatory.action_blocks_declined')
     case 'action_would_be_successful':
-      return 'Respond before action resolves'
+      return t('window.mandatory.action_would_be_successful')
     case 'action_blocked':
-      return 'Respond to blocked action'
+      return t('window.mandatory.action_blocked')
     case 'action_after_combat':
-      return 'Respond after combat'
+      return t('window.mandatory.action_after_combat')
     case 'torpor_block':
-      return 'Block succeeded — diablerize or leave in torpor?'
+      return t('window.mandatory.torpor_block')
     case 'rescue_cost':
-      return 'Choose rescue blood split'
+      return t('window.mandatory.rescue_cost')
     case 'entry_effect':
-      return 'Resolve entry effect'
+      return t('window.mandatory.entry_effect')
     case 'block_toll':
-      return 'Pay block toll or decline block'
+      return t('window.mandatory.block_toll')
     case 'distribution':
-      return 'Distribute points'
+      return t('window.mandatory.distribution')
     case 'blood_hunt_polling':
-      return 'Cast blood hunt votes'
+      return t('window.mandatory.blood_hunt_polling')
     case 'referendum_terms':
-      return 'Choose referendum term'
+      return t('window.mandatory.referendum_terms')
     case 'referendum_polling':
-      return 'Cast referendum votes'
+      return t('window.mandatory.referendum_polling')
     case 'action_terms':
-      return 'Choose equipment to move'
+      return t('window.mandatory.action_terms')
     case 'library_search':
-      return 'Search library for a card'
+      return t('window.mandatory.library_search')
     case 'draw':
-      return 'Choose where to draw from'
+      return t('window.mandatory.draw')
     case 'bottom_cards':
-      return 'Put a card from your hand on bottom of library'
+      return t('window.mandatory.bottom_cards')
     case 'combat_before_range':
-      return 'Before range — choose combat option'
+      return t('window.mandatory.combat_before_range')
     case 'combat_determine_range':
-      return 'Determine range — choose maneuver'
+      return t('window.mandatory.combat_determine_range')
     case 'combat_before_strikes':
-      return 'Before strikes — choose combat option'
+      return t('window.mandatory.combat_before_strikes')
     case 'combat_strike':
-      return 'Choose strike'
+      return t('window.mandatory.combat_strike')
     case 'combat_before_resolution':
-      return 'Before strike resolution — choose combat option'
+      return t('window.mandatory.combat_before_resolution')
     case 'combat_prevention':
-      return 'Prevent combat damage'
+      return t('window.mandatory.combat_prevention')
     case 'combat_prevention_allocation':
-      return 'Allocate damage prevention'
+      return t('window.mandatory.combat_prevention_allocation')
     case 'combat_additional_strikes':
-      return 'Choose additional strike'
+      return t('window.mandatory.combat_additional_strikes')
     case 'combat_press':
-      return 'Mandatory press — press to continue combat'
+      return t('window.mandatory.combat_press')
     case 'combat_end_of_round':
-      return 'End of round — resolve combat effect'
+      return t('window.mandatory.combat_end_of_round')
     case 'play_terms':
-      return 'Choose terms'
+      return t('window.mandatory.play_terms')
     case 'rider_terms':
-      return 'Pay required cost'
+      return t('window.mandatory.rider_terms')
     case 'card_as_played':
-      return 'Respond to played card'
+      return t('window.mandatory.card_as_played')
     case 'resolution_choice':
-      return 'Resolve effect choice'
+      return t('window.mandatory.resolution_choice')
     case 'unknown':
       return null
     default: {
@@ -5397,7 +5927,7 @@ function mandatoryWindowBadge(
   hasPendingResolvers: boolean,
   hasPendingContests: boolean,
 ): string {
-  if (decision.allocation) return 'ALLOCATE'
+  if (decision.allocation) return t('mandatory.badge.allocate')
   if (
     decision.purpose === 'discard_chosen' ||
     decision.purpose === 'pursuit_discard' ||
@@ -5407,24 +5937,26 @@ function mandatoryWindowBadge(
     decision.about?.detail === 'discard_any' ||
     decision.about?.detail === 'discard_same_name'
   ) {
-    return 'DISCARD'
+    return t('mandatory.badge.discard')
   }
   const w: Window = decision.window
   switch (w) {
     case 'discard_down':
-      return 'DISCARD'
+      return t('mandatory.badge.discard')
     case 'discard_phase':
-      return hasPendingResolvers ? 'REQUIRED' : 'DISCARD'
+      return hasPendingResolvers ? t('mandatory.badge.required') : t('mandatory.badge.discard')
     case 'action_exchange':
-      return decision.options.some((o) => o.kind === 'discard') ? 'DISCARD' : 'CHOOSE'
+      return decision.options.some((o) => o.kind === 'discard')
+        ? t('mandatory.badge.discard')
+        : t('mandatory.badge.choose')
     case 'distribution':
     case 'combat_prevention_allocation':
-      return 'ALLOCATE'
+      return t('mandatory.badge.allocate')
     case 'combat_strike':
     case 'combat_additional_strikes':
-      return 'STRIKE'
+      return t('mandatory.badge.strike')
     case 'combat_press':
-      return 'PRESS'
+      return t('mandatory.badge.press')
     case 'referendum_terms':
     case 'play_terms':
     case 'action_terms':
@@ -5452,16 +5984,18 @@ function mandatoryWindowBadge(
     case 'combat_before_resolution':
     case 'combat_prevention':
     case 'combat_end_of_round':
-      return hasPendingResolvers ? 'REQUIRED' : 'CHOOSE'
+      return hasPendingResolvers ? t('mandatory.badge.required') : t('mandatory.badge.choose')
     case 'unlock_abilities':
-      return !hasPendingResolvers && hasPendingContests ? 'CHOOSE' : 'REQUIRED'
+      return !hasPendingResolvers && hasPendingContests
+        ? t('mandatory.badge.choose')
+        : t('mandatory.badge.required')
     case 'master_phase':
     case 'minion_phase':
     case 'influence_transfers':
     case 'phase_impulse':
     case 'action_after_resolution':
     case 'unknown':
-      return 'REQUIRED'
+      return t('mandatory.badge.required')
     default: {
       const _exhaustive: never = w
       return _exhaustive
@@ -5477,7 +6011,7 @@ export function getMandatoryPromptCue(
 ): MandatoryPromptCue | null {
   if (!decision || inter.passOption != null) return null
   const sourceName =
-    decision.source?.id != null ? cardDisplayName(decision.source.id) : null
+    decision.source?.id != null ? localizedCardName(decision.source.id) : null
   const resolverIds = new Set<number>()
   const contestIds = new Set<number>()
   let hasPendingResolvers = false
@@ -5508,7 +6042,7 @@ export function getMandatoryPromptCue(
   const text =
     cleaned && cleaned !== sourceName
       ? cleaned
-      : formatMandatoryWindowPrompt(decision) ?? 'Choose an option'
+      : formatMandatoryWindowPrompt(decision) ?? t('mandatory.fallback')
 
   const badge = mandatoryWindowBadge(decision, hasPendingResolvers, hasPendingContests)
   return {

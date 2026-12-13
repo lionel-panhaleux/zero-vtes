@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Allocation, TableView } from '@krcg/zvtes-client'
-  import { cardDisplayName, getCachedCatalog } from '@krcg/vtes-card/core'
+  import { getCachedCatalog } from '@krcg/vtes-card/core'
   import {
     allocationMinNonzeroHint,
     canIncrementAllocation,
@@ -29,6 +29,15 @@
   } from '../../lib/game/interaction'
   import { seatLetter, seatRelation } from '../../lib/game/seating'
   import type { GameController } from '../../lib/game/session.svelte'
+  import {
+    formatRange,
+    formatReferendumStep,
+    formatStrikeKind,
+    localizedCardName,
+    localizedMinionName,
+    t,
+    tp,
+  } from '../../lib/i18n'
   import { SvgIcon } from '@krcg/vtes-card/svelte'
   import { CARD_ASSETS } from '../../lib/config'
 
@@ -89,38 +98,47 @@
     if (!r) return `#${idx + 1}`
     if (r.to.kind === 'seat') {
       const rel = seatRelation(view, r.to.seat, viewerSeat)
-      const tag =
-        rel === 'self' ? ' (You)' : rel === 'prey' ? ' (Prey)' : rel === 'predator' ? ' (Pred)' : ''
-      return `Seat ${seatLetter(r.to.seat)}${tag}`
+      const seat = seatLetter(r.to.seat)
+      if (rel === 'self') return t('seat.withTag', { seat, tag: t('seat.you') })
+      if (rel === 'prey') return t('seat.withTag', { seat, tag: t('seat.role.prey') })
+      if (rel === 'predator') return t('seat.withTag', { seat, tag: t('seat.role.predShort') })
+      return t('seat.label', { seat })
     }
     for (const s of view.seats) {
       for (const m of [...s.ready, ...s.torpor]) {
-        if (m.card.copy === r.to.copy) return m.name
+        if (m.card.copy === r.to.copy) return localizedMinionName(m)
       }
       for (const c of s.in_play) {
-        if (c.card.copy === r.to.copy) return cardDisplayName(c.card.id)
+        if (c.card.copy === r.to.copy) return localizedCardName(c.card.id)
       }
     }
-    return `Card #${r.to.copy}`
+    return t('card.numbered', { n: r.to.copy })
   }
 
   let nameQuery = $state('')
-  let librarySuggestions = $derived.by(() => {
+  let librarySuggestions = $derived.by((): Array<[number, string]> => {
     const q = nameQuery.trim().toLowerCase()
     const serverList = controller.serverCards.filter(([id]) => id < 200000)
-    const source: Array<[number, string]> =
+    const source: Array<[number, string, string]> =
       serverList.length > 0
-        ? serverList
-        : (getCachedCatalog()?.library.map((c) => [c.id, c.printed_name] as [number, string]) ?? [])
-    if (!q) return source.slice(0, 14)
-    return source.filter(([, name]) => name.toLowerCase().includes(q)).slice(0, 14)
+        ? serverList.map(([id, enName]) => [id, localizedCardName(id, enName), enName])
+        : (getCachedCatalog()?.library.map(
+            (c) => [c.id, localizedCardName(c.id, c.printed_name), c.printed_name] as [number, string, string],
+          ) ?? [])
+    const filtered = q
+      ? source.filter(
+          ([, locName, enName]) =>
+            locName.toLowerCase().includes(q) || enName.toLowerCase().includes(q),
+        )
+      : source
+    return filtered.slice(0, 14).map(([id, locName]) => [id, locName])
   })
 
   function findMinionName(copy: number | null | undefined): string {
     if (copy == null) return ''
     for (const s of view.seats) {
       for (const m of [...s.ready, ...s.torpor, ...(s.incapacitated ?? [])]) {
-        if (m.card.copy === copy) return m.name
+        if (m.card.copy === copy) return localizedMinionName(m)
       }
     }
     return `#${copy}`
@@ -151,9 +169,9 @@
   function recipientPolarity(alloc: Allocation, idx: number): { text: string; tone: 'loss' | 'gain' } | null {
     const eff = alloc.recipients[idx]?.effects?.[0]
     if (!eff) return null
-    if (eff.kind === 'pool' && (eff.n ?? 0) < 0) return { text: '-1 pool', tone: 'loss' }
-    if (eff.kind === 'pool' && (eff.n ?? 0) > 0) return { text: '+1 pool', tone: 'gain' }
-    if (eff.kind === 'burn') return { text: 'burn', tone: 'loss' }
+    if (eff.kind === 'pool' && (eff.n ?? 0) < 0) return { text: t('alloc.polarity.poolLoss'), tone: 'loss' }
+    if (eff.kind === 'pool' && (eff.n ?? 0) > 0) return { text: t('alloc.polarity.poolGain'), tone: 'gain' }
+    if (eff.kind === 'burn') return { text: t('alloc.polarity.burn'), tone: 'loss' }
     return null
   }
 
@@ -164,8 +182,8 @@
     if (decision.allocation) return null
     if (controller.influenceSlot) {
       const inf = getInfluenceSlotActions(decision, controller.influenceSlot)
-      if (inf?.influenceOut && !inf.transfer) return 'Influence out'
-      return 'Transfer blood'
+      if (inf?.influenceOut && !inf.transfer) return t('stage.influenceOut')
+      return t('stage.transferBlood')
     }
     if (
       !inter.hasStage &&
@@ -186,7 +204,7 @@
     {@const actionDisciplines = resolveActionDisciplines(view)}
     <div class="stage-block">
       <div class="block-head">
-        <span class="block-tag">ACTION</span>
+        <span class="block-tag">{t('stage.actionTag')}</span>
         <span class="block-meta">
           {seatLetter(view.action.seat)} · {actionLabel}
         </span>
@@ -198,7 +216,10 @@
             <span
               class="stat-badge stat-disc"
               class:stat-disc-sup={d.superior}
-              title={`${formatDisciplineName(d.discipline)} (${d.superior ? 'Superior' : 'Inferior'})`}
+              title={t('discipline.titleWithLevel', {
+                name: formatDisciplineName(d.discipline),
+                level: d.superior ? t('discipline.superior') : t('discipline.inferior'),
+              })}
             >
               <SvgIcon
                 kind="disc"
@@ -208,11 +229,11 @@
                 size="13px"
                 assets={CARD_ASSETS}
               />
-              <span>{d.superior ? 'SUP' : 'INF'}</span>
+              <span>{d.superior ? t('discipline.supShort') : t('discipline.infShort')}</span>
             </span>
           {/each}
           {#if view.action.bleed != null}
-            <span class="stat-badge stat-crimson">Bleed {view.action.bleed}</span>
+            <span class="stat-badge stat-crimson">{t('tabletop.actionBleed', { n: view.action.bleed })}</span>
           {/if}
           {#if actionTargetInfo}
             <!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -220,8 +241,8 @@
               class="stat-badge stat-target"
               class:stat-crimson={actionTargetInfo.alert}
               title={actionTargetInfo.inTorpor
-                ? `Target (in torpor): ${actionTargetInfo.label}`
-                : `Target: ${actionTargetInfo.label}`}
+                ? t('stage.targetInTorporTitle', { label: actionTargetInfo.label })
+                : t('stage.targetTitle', { label: actionTargetInfo.label })}
               onmouseenter={() => {
                 if (actionTargetInfo.cardId != null) {
                   controller.hovered = {
@@ -240,10 +261,10 @@
         </div>
       </div>
       <div class="meter-row">
-        <span class="meter-chip">Stealth <strong>{view.action.stealth}</strong></span>
+        <span class="meter-chip">{t('stage.stealth')} <strong>{view.action.stealth}</strong></span>
         {#if view.action.blocker != null}
           <span class="meter-chip meter-block">
-            Intercept <strong>{view.action.intercept ?? 0}</strong> ({findMinionName(view.action.blocker)})
+            {t('stage.intercept')} <strong>{view.action.intercept ?? 0}</strong> ({findMinionName(view.action.blocker)})
           </span>
         {:else}
           <span class="meter-chip meter-muted">{formatActionStep(view.action.step)}</span>
@@ -255,27 +276,27 @@
   {#if view.combat}
     <div class="stage-block block-combat">
       <div class="block-head">
-        <span class="block-tag tag-crimson">COMBAT R{view.combat.round}</span>
+        <span class="block-tag tag-crimson">{t('stage.combatTag', { round: view.combat.round })}</span>
         <span
           class="combat-range"
           class:range-set={view.combat.range != null}
         >
           {view.combat.range
-            ? `Range: ${view.combat.range === 'long' ? 'Long' : 'Close'}`
-            : 'Range: Undetermined'}
+            ? t('stage.rangeSet', { range: formatRange(view.combat.range) })
+            : t('stage.rangeUndetermined')}
         </span>
       </div>
       {#if combatStep || ((decision?.window === 'combat_press' || decision?.window === 'combat_end_of_round') && controller.combatPressState !== 'none')}
         <div class="combat-step-bar">
           {#if combatStep}
-            <span class="combat-step-label">Step</span>
+            <span class="combat-step-label">{t('stage.stepLabel')}</span>
             <span class="combat-step-val">{combatStep}</span>
           {/if}
           {#if decision?.window === 'combat_press' || decision?.window === 'combat_end_of_round'}
             {#if controller.combatPressState === 'continue'}
-              <span class="press-pill press-continue">Press: Continuing</span>
+              <span class="press-pill press-continue">{t('stage.pressContinuing')}</span>
             {:else if controller.combatPressState === 'canceled'}
-              <span class="press-pill press-canceled">Press: Canceled</span>
+              <span class="press-pill press-canceled">{t('stage.pressCanceled')}</span>
             {/if}
           {/if}
         </div>
@@ -287,30 +308,30 @@
             {#if side.maneuvers > 0}
               <span
                 class="combat-chip"
-                title={`${side.maneuvers} optional maneuver(s)`}
+                title={tp('unit.optionalManeuver', side.maneuvers)}
               >
-                {side.maneuvers} man
+                {t('stage.maneuverShort', { n: side.maneuvers })}
               </span>
             {/if}
             {#if side.presses > 0}
               <span
                 class="combat-chip"
-                title={`${side.presses} optional press(es)`}
+                title={tp('unit.optionalPress', side.presses)}
               >
-                {side.presses} press
+                {t('stage.pressShort', { n: side.presses })}
               </span>
             {/if}
             <span class="side-detail">
               {#if side.strike}
-                {side.strike.kind.replace(/_/g, ' ')}{side.strike.n != null
+                {formatStrikeKind(side.strike.kind)}{side.strike.n != null
                   ? ` ${side.strike.n}`
-                  : ''}{side.strike.aggravated ? ' AGG' : ''}
+                  : ''}{side.strike.aggravated ? ` ${t('strike.aggTag')}` : ''}
               {:else if i === 0}
-                acting
+                {t('stage.sideActing')}
               {:else if view.action?.blocker === side.minion}
-                blocking
+                {t('stage.sideBlocking')}
               {:else}
-                defending
+                {t('stage.sideDefending')}
               {/if}
             </span>
           </span>
@@ -353,19 +374,19 @@
   {#if view.referendum}
     <div class="stage-block">
       <div class="block-head">
-        <span class="block-tag">REFERENDUM</span>
+        <span class="block-tag">{t('stage.referendumTag')}</span>
         <span class="block-meta">
-          {seatLetter(view.referendum.caller)} · {view.referendum.step}
+          {seatLetter(view.referendum.caller)} · {formatReferendumStep(view.referendum.step)}
         </span>
       </div>
       {#if referendumCardId != null}
         <div class="ref-card-name">
-          {cardDisplayName(referendumCardId)}
+          {localizedCardName(referendumCardId)}
         </div>
       {/if}
       {#if referendumTerms.length > 0}
         <div class="ref-terms-row">
-          <span class="ref-terms-label">Terms</span>
+          <span class="ref-terms-label">{t('stage.termsLabel')}</span>
           <div class="ref-terms-chips">
             {#each referendumTerms as term}
               <span
@@ -382,15 +403,15 @@
         </div>
       {/if}
       <div class="tally-row">
-        <span class="tally-for">FOR {view.referendum.votes_for}</span>
-        <span class="tally-against">AGAINST {view.referendum.votes_against}</span>
+        <span class="tally-for">{t('stage.tallyFor', { n: view.referendum.votes_for })}</span>
+        <span class="tally-against">{t('stage.tallyAgainst', { n: view.referendum.votes_against })}</span>
       </div>
       {#if prisciTally}
         <div
           class="prisci-row"
-          title="Prisci sub-referendum: strict ballot majority adds +3 votes to that side"
+          title={t('stage.prisciTitle')}
         >
-          <span class="prisci-tag">PRISCI</span>
+          <span class="prisci-tag">{t('stage.prisciTag')}</span>
           <span class="prisci-counts">
             <span class="tally-for">{prisciTally.ballotsFor}</span>–<span class="tally-against">{prisciTally.ballotsAgainst}</span>
           </span>
@@ -432,8 +453,8 @@
     {@const allocSummary = formatAllocationSummary(alloc, decision, viewerSeat)}
     <div class="stage-block">
       <div class="block-head">
-        <span class="block-tag">ALLOCATE</span>
-        <span class="block-meta">{allocRemaining} / {alloc.points} left</span>
+        <span class="block-tag">{t('stage.allocateTag')}</span>
+        <span class="block-meta">{t('stage.allocateLeft', { remaining: allocRemaining, total: alloc.points })}</span>
       </div>
       <div class="alloc-summary">{allocSummary}</div>
       <div class="alloc-list">
@@ -480,7 +501,7 @@
         title={allocMinHint ?? undefined}
         onclick={() => controller.submitAllocation(allocAmounts)}
       >
-        Confirm Allocation
+        {t('stage.confirmAllocation')}
       </button>
     </div>
   {/if}
@@ -489,12 +510,12 @@
     {@const nameOpt = inter.nameCardOption}
     <div class="stage-block">
       <div class="block-head">
-        <span class="block-tag">NAME CARD</span>
+        <span class="block-tag">{t('stage.nameCardTag')}</span>
       </div>
       <input
         type="text"
         class="name-input"
-        placeholder="Type library card name…"
+        placeholder={t('stage.nameCardPlaceholder')}
         bind:value={nameQuery}
       />
       <div class="name-results">
@@ -526,10 +547,10 @@
       stageChoices.length > 0 &&
       stageChoices.every((o) => isNonHandPlayOption(o))
         ? stageChoices.every((o) => o.zone?.zone === 'library')
-          ? 'PLAY FROM LIBRARY'
+          ? t('stage.playFromLibrary')
           : stageChoices.every((o) => o.zone?.zone === 'ash_heap')
-            ? 'PLAY FROM ASH HEAP'
-            : 'PLAY FROM ZONE'
+            ? t('stage.playFromAsh')
+            : t('stage.playFromZone')
         : null}
     <div class="stage-block">
       {#if guidanceHint}
@@ -537,7 +558,7 @@
           <span>{guidanceHint}</span>
           {#if inter.hasStage}
             <button type="button" class="ghost tiny-btn" onclick={() => controller.clearStage()}>
-              Cancel
+              {t('ui.cancel')}
             </button>
           {/if}
         </div>

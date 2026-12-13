@@ -6,6 +6,7 @@
     type StressFixtureId,
   } from '../../lib/fixtures/stress'
   import type { GameController } from '../../lib/game/session.svelte'
+  import { t, type MessageKey } from '../../lib/i18n'
   import Card from '../cards/Card.svelte'
   import RightColumn from '../rail/RightColumn.svelte'
   import Tabletop from '../tabletop/Tabletop.svelte'
@@ -57,38 +58,38 @@
     controller.view = cloned
   }
 
-  const TABS: Array<{ id: StressFixtureId; label: string }> = [
-    { id: '5p-chaos', label: '5p Chaos (22 Minions)' },
-    { id: 'combat', label: 'Combat Duel' },
-    { id: 'referendum', label: '5-Way Referendum' },
-    { id: 'voltron', label: 'Voltron & Shingles' },
-    { id: 'card-gallery', label: '4-Layer Card Parity' },
+  const TABS: Array<{ id: StressFixtureId; labelKey: MessageKey }> = [
+    { id: '5p-chaos', labelKey: 'harness.tab.5pChaos' },
+    { id: 'combat', labelKey: 'harness.tab.combat' },
+    { id: 'referendum', labelKey: 'harness.tab.referendum' },
+    { id: 'voltron', labelKey: 'harness.tab.voltron' },
+    { id: 'card-gallery', labelKey: 'harness.tab.cardGallery' },
   ]
 </script>
 
 <div class="harness-shell">
   <header class="harness-bar">
-    <span class="harness-brand">Stress Harness</span>
+    <span class="harness-brand">{t('harness.brand')}</span>
     <div class="harness-tabs">
-      {#each TABS as t}
+      {#each TABS as tab}
         <button
           type="button"
           class="h-tab"
-          class:is-active={activeId === t.id}
-          onclick={() => { activeId = t.id }}
+          class:is-active={activeId === tab.id}
+          onclick={() => { activeId = tab.id }}
         >
-          {t.label}
+          {t(tab.labelKey)}
         </button>
       {/each}
     </div>
     <div class="harness-meta">
       {#if activeId !== 'card-gallery'}
         <button type="button" class="ghost h-btn" onclick={toggleAllLocks}>
-          Toggle 90° Locks
+          {t('harness.toggleLocks')}
         </button>
       {/if}
       <span class="vp-readout">{viewportW}×{viewportH}</span>
-      <button type="button" class="ghost h-btn" onclick={onExit}>Front Door</button>
+      <button type="button" class="ghost h-btn" onclick={onExit}>{t('harness.frontDoor')}</button>
     </div>
   </header>
 
@@ -101,7 +102,7 @@
             <div class="pair-note">{item.note}</div>
             <div class="pair-cards">
               <div class="pair-col">
-                <span class="col-cap">4-Layer (244px Loupe)</span>
+                <span class="col-cap">{t('harness.loupeCap')}</span>
                 <Card
                   cardId={item.id}
                   width={244}
@@ -113,7 +114,7 @@
                 />
               </div>
               <div class="pair-col">
-                <span class="col-cap">Miniature (84px)</span>
+                <span class="col-cap">{t('harness.miniCap')}</span>
                 <Card
                   cardId={item.id}
                   width={84}
@@ -125,7 +126,7 @@
               </div>
               {#if info?.url}
                 <div class="pair-col">
-                  <span class="col-cap">KRCG Scan</span>
+                  <span class="col-cap">{t('harness.scanCap')}</span>
                   <img src={info.url} alt={info.printed_name} class="ref-scan" />
                 </div>
               {/if}

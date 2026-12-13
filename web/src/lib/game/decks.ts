@@ -1,6 +1,7 @@
 import type { BotPool, CatalogDeck, DeckList, TaughtDeck } from '@krcg/zvtes-client'
 import { KRCG_API_URL } from '../config'
-import { getCard, type KrcgCard } from '@krcg/vtes-card/core'
+import { getCard, getLocalizedCard, type KrcgCard } from '@krcg/vtes-card/core'
+import { getLocale, t, type LocaleCode, type MessageKey } from '../i18n'
 
 export type DeckProvider = 'vdb' | 'amaranth' | 'vtesdecks'
 
@@ -25,6 +26,22 @@ export const BOT_SUPERTYPES: readonly BotSupertype[] = [
   'Politics',
   'Toolbox',
 ]
+
+const BOT_SUPERTYPE_KEYS: Readonly<Record<BotSupertype, MessageKey>> = {
+  Any: 'supertype.any',
+  Bleed: 'supertype.bleed',
+  Wall: 'supertype.wall',
+  Rush: 'supertype.rush',
+  Politics: 'supertype.politics',
+  Toolbox: 'supertype.toolbox',
+}
+
+export function formatBotSupertype(
+  supertype: BotSupertype,
+  locale: LocaleCode = getLocale(),
+): string {
+  return t(BOT_SUPERTYPE_KEYS[supertype], undefined, locale)
+}
 
 const STORAGE_KEY = 'zvtes_saved_deck_links_v1'
 
@@ -69,7 +86,7 @@ export async function fetchDeckFromLink(
   const url = rawUrl.trim()
   const provider = detectDeckProvider(url)
   if (!provider) {
-    throw new Error('Unsupported deck URL. Use a link from vdb.im, amaranth.vtes.co.nz, or vtesdecks.com.')
+    throw new Error(t('deck.error.unsupportedUrl'))
   }
 
   const res = await fetchImpl(`${KRCG_API_URL}/${provider}`, {
@@ -79,13 +96,18 @@ export async function fetchDeckFromLink(
   })
   if (!res.ok) {
     const body = await res.text().catch(() => '')
-    throw new Error(`Could not load deck from ${provider} (${res.status})${body ? `: ${body.slice(0, 120)}` : ''}`)
+    const detail = body.slice(0, 120)
+    throw new Error(
+      detail
+        ? t('deck.error.loadFailedDetail', { provider, status: res.status, detail })
+        : t('deck.error.loadFailed', { provider, status: res.status }),
+    )
   }
 
   const data = (await res.json()) as KrcgDeckResponse
   const cards = data.cards ?? []
   if (cards.length === 0) {
-    throw new Error(`Deck at ${url} contained no cards.`)
+    throw new Error(t('deck.error.emptyDeck', { url }))
   }
 
   const list: DeckList = {}
@@ -103,7 +125,7 @@ export async function fetchDeckFromLink(
 
   return {
     provider,
-    name: data.name?.trim() || `${provider.toUpperCase()} Deck`,
+    name: data.name?.trim() || t('deck.defaultName', { provider: provider.toUpperCase() }),
     list,
     cryptCount,
     libraryCount,
@@ -291,6 +313,7 @@ export function compareLibraryTypeLabels(a: string, b: string): number {
 export function buildDeckPreview(
   list: DeckList | null | undefined,
   lookup: (id: number) => KrcgCard | undefined = getCard,
+  locale: LocaleCode = getLocale(),
 ): DeckPreviewSummary {
   if (!list) {
     return {
@@ -323,11 +346,13 @@ export function buildDeckPreview(
   for (const [id, count] of countsById) {
     const card = lookup(id)
     const kind: 'Crypt' | 'Library' = card ? card.kind : id >= 200000 ? 'Crypt' : 'Library'
-    const name = card
-      ? card.kind === 'Crypt' && card.suffix
-        ? `${card.printed_name} (${card.suffix})`
-        : card.printed_name
-      : `#${id}`
+    const localizedName = card ? getLocalizedCard(card, locale).name : null
+    const name =
+      card && localizedName
+        ? card.kind === 'Crypt' && card.suffix
+          ? `${localizedName} (${card.suffix})`
+          : localizedName
+        : `#${id}`
     const entry: DeckPreviewCard = {
       id,
       count,

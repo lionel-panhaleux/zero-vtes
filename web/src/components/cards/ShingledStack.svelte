@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { InPlayView } from '@krcg/zvtes-client'
-  import { getCard } from '@krcg/vtes-card/core'
   import type { CardRim } from '../../lib/game/interaction'
+  import { localizedCardName, t } from '../../lib/i18n'
   import Card from './Card.svelte'
 
   interface Props {
@@ -72,7 +72,7 @@
 <div
   class="shingle-stack"
   role="group"
-  aria-label="Stacked permanents"
+  aria-label={t('board.stackedPermanents')}
   bind:this={stackEl}
   style:width={`${cardWidth}px`}
   style:height={`${totalHeight}px`}
@@ -81,13 +81,12 @@
 >
   {#each cards as item, idx (item.card.copy ?? `${item.card.id}-${idx}`)}
     {@const rim = rimForCopy(item.card.copy)}
-    {@const info = getCard(item.card.id)}
     <div
       class="shingle-item"
       class:is-locked={item.locked}
       style:top={`${idx * stepPx}px`}
       style:z-index={raisedIdx === idx ? 40 : idx + 1}
-      title={info?.printed_name ?? ''}
+      title={localizedCardName(item.card.id, '')}
     >
       <Card
         cardId={item.card.id}

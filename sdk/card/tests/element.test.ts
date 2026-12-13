@@ -189,4 +189,59 @@ describe('<vtes-card> custom element', () => {
       )
     })
   })
+
+  it('localizes side-column card-type labels in CardFace only when localized card text exists', async () => {
+    const political: KrcgCard = {
+      id: 100038,
+      printed_name: 'Alastor',
+      kind: 'Library',
+      url: 'https://static.krcg.org/card/alastor.jpg',
+      types: ['Political Action'],
+      text: 'Requires a justicar or Inner Circle member.',
+      i18n: {
+        fr: { name: 'Alastor', text: 'Requiert un justicar ou un membre du Cercle intérieur.' },
+        es: { name: 'Alastor', text: 'Requiere a un justicar o miembro del Círculo Interior.' },
+        pt: { name: 'Alastor', text: 'Requer um justicar ou membro do Círculo Interno.' },
+        it: { name: 'Alastor', text: '' },
+      },
+    }
+
+    const el = document.createElement('vtes-card') as HTMLElement & { card: KrcgCard | null }
+    el.setAttribute('width', '244')
+    el.card = political
+    document.body.appendChild(el)
+    await tick()
+
+    const shadow = el.shadowRoot!
+    const sideLines = () =>
+      Array.from(shadow.querySelectorAll('.lib-type-text > span:not(.vote-sub)')).map(
+        (s) => s.textContent,
+      )
+    const voteSub = () => shadow.querySelector('.vote-sub')?.textContent ?? null
+
+    expect(sideLines()).toEqual(['POLITICAL', 'ACTION'])
+    expect(voteSub()).toBe('1 Vote')
+
+    el.setAttribute('lang', 'fr')
+    await tick()
+    expect(sideLines()).toEqual(['ACTION', 'POLITIQUE'])
+    expect(voteSub()).toBe('1 voix')
+
+    el.setAttribute('lang', 'es')
+    await tick()
+    expect(sideLines()).toEqual(['ACCIÓN', 'POLÍTICA'])
+    expect(voteSub()).toBe('1 voto')
+
+    el.setAttribute('lang', 'pt-BR')
+    await tick()
+    expect(sideLines()).toEqual(['AÇÃO', 'POLÍTICA'])
+    expect(voteSub()).toBe('1 Voto')
+
+    // Empty localized text for 'it' falls back to English card text and
+    // English side-column labels.
+    el.setAttribute('lang', 'it')
+    await tick()
+    expect(sideLines()).toEqual(['POLITICAL', 'ACTION'])
+    expect(voteSub()).toBe('1 Vote')
+  })
 })

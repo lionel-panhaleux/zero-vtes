@@ -20,10 +20,12 @@ import {
   gainedSectBadge,
   getLocalizedCard,
   isImbuedVirtue,
+  libraryTypeGroupsForCard,
   parseCardText,
   pathSvgUrl,
   POWER_SQUARE_VIEWBOX,
   printedSectOf,
+  resolvedCardTextLang,
   resolveEffectiveDisciplines,
   setCardCatalog,
   slimCard,
@@ -279,6 +281,224 @@ describe('@krcg/vtes-card/core text, disciplines, i18n, and svgCache', () => {
     expect(getLocalizedCard(card, 'fr-FR').name).toBe('Aide des chauves-souris')
     expect(getLocalizedCard(card, 'de').name).toBe('Aid from Bats')
     expect(cardDisplayName(100029, undefined, 'fr')).toBe('Aide des chauves-souris')
+  })
+
+  it('normalizes BCP-47 tags and falls back to English when translations or texts are missing', () => {
+    const alastor = slimCard({
+      id: 100038,
+      printed_name: 'Alastor',
+      kind: 'Library',
+      url: 'https://static.krcg.org/card/alastor.jpg',
+      types: ['Political Action'],
+      text: 'Requires a justicar or Inner Circle member.',
+      i18n: {
+        fr: { name: 'Alastor', text: 'Requiert un justicar ou un membre du Cercle intérieur.' },
+        es: { name: 'Alastor', text: 'Requiere a un justicar o miembro del Círculo Interior.' },
+        pt: { name: 'Alastor (PT)', text: 'Requer um justicar ou membro do Círculo Interno.' },
+        'pt-BR': { name: 'Alastor (BR)', text: 'Requer um justicar ou membro do Círculo Interior.' },
+        it: { name: 'Alastor (IT)', text: 'Richiede un justicar o un membro del Circolo Interno.' },
+      },
+    })
+    const theo = slimCard({
+      id: 201362,
+      printed_name: 'Theo Bell',
+      suffix: 'G2',
+      kind: 'Crypt',
+      url: 'https://static.krcg.org/card/theobellg2.jpg',
+      types: ['Vampire'],
+      text: 'Camarilla: Theo may enter combat.',
+      i18n: {
+        fr: { name: 'Théo Bell', text: 'Camarilla : Théo peut entrer en combat.' },
+        pt: { name: 'Theo Bell PT', text: 'Camarilla: Theo pode entrar em combate.' },
+      },
+    })
+    const nameOnlyFr = slimCard({
+      id: 100900,
+      printed_name: "Heaven's Gate",
+      kind: 'Library',
+      url: 'https://static.krcg.org/card/heavensgate.jpg',
+      types: ['Reaction'],
+      text: 'Only usable by a ready unlocked vampire.',
+      i18n: {
+        fr: { name: 'Porte du Paradis', text: '' },
+      },
+    })
+    setCardCatalog([alastor, theo, nameOnlyFr])
+
+    // Exact regional match beats base tag; base tag catches regional requests
+    // when exact is absent.
+    expect(cardDisplayName(100038, undefined, 'pt-BR')).toBe('Alastor (BR)')
+    expect(cardDisplayName(100038, undefined, 'pt_BR')).toBe('Alastor (BR)')
+    expect(cardDisplayName(100038, undefined, 'pt')).toBe('Alastor (PT)')
+    expect(cardDisplayName(201362, undefined, 'pt-BR')).toBe('Theo Bell PT (G2)')
+    expect(cardDisplayName(201362, undefined, 'fr-FR')).toBe('Théo Bell (G2)')
+    expect(cardDisplayName(201362, undefined, 'es')).toBe('Theo Bell (G2)')
+    expect(cardDisplayName(201362, undefined, 'it')).toBe('Theo Bell (G2)')
+    expect(cardDisplayName(100038, undefined, 'en-US')).toBe('Alastor')
+    expect(cardDisplayName(100038, undefined, 'it')).toBe('Alastor (IT)')
+
+    // Mixed-case i18n keys on hand-built cards (bypassing slimCard) also match.
+    const rawPtBr: KrcgCard = {
+      ...theo,
+      i18n: { 'pt-BR': { name: 'Théo BR', text: 'Camarilla: texto.' } },
+    }
+    expect(getLocalizedCard(rawPtBr, 'pt-BR').name).toBe('Théo BR')
+    expect(resolvedCardTextLang(rawPtBr, 'pt-BR')).toBe('pt-br')
+
+    // Name-only translation (empty text in KRCG) keeps localized name but
+    // resolves text lang to 'en'.
+    expect(getLocalizedCard(nameOnlyFr, 'fr')).toEqual({
+      name: 'Porte du Paradis',
+      text: 'Only usable by a ready unlocked vampire.',
+    })
+    expect(resolvedCardTextLang(nameOnlyFr, 'fr')).toBe('en')
+    expect(resolvedCardTextLang(theo, 'pt-BR')).toBe('pt')
+    expect(resolvedCardTextLang(theo, 'it')).toBe('en')
+    expect(resolvedCardTextLang(alastor, 'en')).toBe('en')
+  })
+
+  it('localizes library side-column card-type labels only when localized text exists', () => {
+    const mkLib = (types: string[], i18n?: KrcgCard['i18n']): KrcgCard => ({
+      id: 1,
+      printed_name: 'Test Card',
+      kind: 'Library',
+      url: 'https://static.krcg.org/card/test.jpg',
+      types,
+      text: 'English text.',
+      i18n,
+    })
+
+    const allTranslated = mkLib(['Political Action'], {
+      fr: { name: 'Test FR', text: 'Texte français.' },
+      es: { name: 'Test ES', text: 'Texto español.' },
+      pt: { name: 'Test PT', text: 'Texto português.' },
+      it: { name: 'Test IT', text: 'Testo italiano.' },
+      de: { name: 'Test DE', text: 'Deutscher Text.' },
+    })
+
+    expect(libraryTypeGroupsForCard(allTranslated, 'en')).toEqual([
+      { icons: ['Action', 'Political Action'], lines: ['POLITICAL', 'ACTION'], sub: '1 Vote' },
+    ])
+    expect(libraryTypeGroupsForCard(allTranslated, 'fr')).toEqual([
+      { icons: ['Action', 'Political Action'], lines: ['ACTION', 'POLITIQUE'], sub: '1 voix' },
+    ])
+    expect(libraryTypeGroupsForCard(allTranslated, 'es')).toEqual([
+      { icons: ['Action', 'Political Action'], lines: ['ACCIÓN', 'POLÍTICA'], sub: '1 voto' },
+    ])
+    expect(libraryTypeGroupsForCard(allTranslated, 'pt-BR')).toEqual([
+      { icons: ['Action', 'Political Action'], lines: ['AÇÃO', 'POLÍTICA'], sub: '1 Voto' },
+    ])
+    expect(libraryTypeGroupsForCard(allTranslated, 'it')).toEqual([
+      { icons: ['Action', 'Political Action'], lines: ['AZIONE', 'POLITICA'], sub: '1 voto' },
+    ])
+    // Unsupported language falls back to English side-column labels.
+    expect(libraryTypeGroupsForCard(allTranslated, 'de')).toEqual([
+      { icons: ['Action', 'Political Action'], lines: ['POLITICAL', 'ACTION'], sub: '1 Vote' },
+    ])
+
+    // Untranslated and name-only cards keep English side-column labels so cards
+    // never mix languages.
+    const untranslated = mkLib(['Master'])
+    expect(libraryTypeGroupsForCard(untranslated, 'fr')).toEqual([
+      { icons: [], lines: ['MASTER'] },
+    ])
+    expect(libraryTypeGroupsForCard(untranslated, 'es')).toEqual([
+      { icons: [], lines: ['MASTER'] },
+    ])
+
+    const nameOnly = mkLib(['Equipment'], { fr: { name: 'Magnum .44', text: '' } })
+    expect(libraryTypeGroupsForCard(nameOnly, 'fr')).toEqual([
+      { icons: ['Action', 'Equipment'], lines: ['EQUIP', 'ACTION'] },
+    ])
+
+    // Verify all library card types and combo cards across fr, es, pt-BR, it.
+    const localized = (types: string[]) =>
+      mkLib(types, {
+        fr: { text: 'fr' },
+        es: { text: 'es' },
+        pt: { text: 'pt' },
+        it: { text: 'it' },
+      })
+
+    expect(libraryTypeGroupsForCard(localized(['Master']), 'fr')[0]!.lines).toEqual(['MAÎTRE'])
+    expect(libraryTypeGroupsForCard(localized(['Master']), 'es')[0]!.lines).toEqual(['HERIL'])
+    expect(libraryTypeGroupsForCard(localized(['Master']), 'pt-BR')[0]!.lines).toEqual(['MESTRE'])
+    expect(libraryTypeGroupsForCard(localized(['Master']), 'it')[0]!.lines).toEqual(['DOMINUS'])
+
+    expect(libraryTypeGroupsForCard(localized(['Ally']), 'fr')[0]!.lines).toEqual([
+      'ACTION',
+      'RECRUTEMENT',
+    ])
+    expect(libraryTypeGroupsForCard(localized(['Ally']), 'es')[0]!.lines).toEqual([
+      'ACCIÓN DE',
+      'RECLUTAR',
+    ])
+    expect(libraryTypeGroupsForCard(localized(['Ally']), 'pt-BR')[0]!.lines).toEqual([
+      'AÇÃO DE',
+      'RECRUTAR',
+    ])
+    expect(libraryTypeGroupsForCard(localized(['Ally']), 'it')[0]!.lines).toEqual([
+      'AZIONE DI',
+      'RECLUTARE',
+    ])
+
+    expect(libraryTypeGroupsForCard(localized(['Equipment']), 'fr')[0]!.lines).toEqual([
+      'ACTION',
+      'ÉQUIPEMENT',
+    ])
+    expect(libraryTypeGroupsForCard(localized(['Equipment']), 'es')[0]!.lines).toEqual([
+      'ACCIÓN DE',
+      'EQUIPARSE',
+    ])
+    expect(libraryTypeGroupsForCard(localized(['Equipment']), 'pt-BR')[0]!.lines).toEqual([
+      'AÇÃO DE',
+      'EQUIPAR',
+    ])
+    expect(libraryTypeGroupsForCard(localized(['Equipment']), 'it')[0]!.lines).toEqual([
+      'AZIONE DI',
+      'EQUIPAGGIARE',
+    ])
+
+    expect(libraryTypeGroupsForCard(localized(['Retainer']), 'fr')[0]!.lines).toEqual([
+      'ACTION',
+      'EMPLOI',
+    ])
+    expect(libraryTypeGroupsForCard(localized(['Retainer']), 'es')[0]!.lines).toEqual([
+      'ACCIÓN DE',
+      'EMPLEAR',
+    ])
+    expect(libraryTypeGroupsForCard(localized(['Retainer']), 'pt-BR')[0]!.lines).toEqual([
+      'AÇÃO DE',
+      'EMPREGAR',
+    ])
+    expect(libraryTypeGroupsForCard(localized(['Retainer']), 'it')[0]!.lines).toEqual([
+      'AZIONE DI',
+      'IMPIEGARE',
+    ])
+
+    expect(libraryTypeGroupsForCard(localized(['Action Modifier', 'Reaction']), 'fr')).toEqual([
+      { icons: ['Action Modifier'], lines: ['MODIFICATEUR'] },
+      { icons: ['Reaction'], lines: ['RÉACTION'] },
+    ])
+    expect(libraryTypeGroupsForCard(localized(['Event']), 'fr')[0]!.lines).toEqual(['ÉVÉNEMENT'])
+    expect(libraryTypeGroupsForCard(localized(['Power']), 'es')[0]!.lines).toEqual([
+      'ACCIÓN DE',
+      'PODER',
+    ])
+    expect(libraryTypeGroupsForCard(localized(['Conviction']), 'pt-BR')[0]!.lines).toEqual([
+      'CONVICÇÃO',
+    ])
+    expect(libraryTypeGroupsForCard(localized(['Combat']), 'it')[0]!.lines).toEqual([
+      'COMBATTIMENTO',
+    ])
+
+    // Crypt cards produce no library type groups.
+    expect(
+      libraryTypeGroupsForCard(
+        { kind: 'Crypt', types: ['Vampire'], i18n: { fr: { text: 'Camarilla :' } } },
+        'fr',
+      ),
+    ).toEqual([])
   })
 
   it('tightens default KRCG SVG viewBox for square and power icons', () => {
