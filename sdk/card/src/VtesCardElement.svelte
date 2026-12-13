@@ -138,8 +138,8 @@
 
 <style>
   :host {
-    display: inline-block;
-    line-height: 0;
+    display: inline-flex;
+    vertical-align: top;
   }
 
   .vtes-slot-overlay {
