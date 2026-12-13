@@ -459,6 +459,8 @@ struct Stream {
     reduced: usize,
     /// Cards told moving into a hand open to the viewer (`Table::into_open`).
     into_open: usize,
+    /// Discard-phase discard-and-replace steps checked: [opponent, active].
+    discard_replaces: [usize; 2],
     /// Per kind of state, its changes between two decisions' views.
     changes: std::collections::BTreeMap<String, usize>,
 }
@@ -1119,6 +1121,58 @@ impl Stream {
                 // whole allocation an `allocate` answered: checked where
                 // everything is told (decisions, the end).
                 Message::Events { events, view } => {
+                    if let Some(EventKind::Decided {
+                        seat,
+                        window: zvtes_api::ids::Window::DiscardPhase,
+                        choice,
+                        ..
+                    }) = events.first().map(|e| &e.kind)
+                    {
+                        if choice.key.kind == OptionKind::Discard {
+                            use zvtes_api::ids::Zone as Z;
+                            let discard_idx = events.iter().position(|e| {
+                                matches!(
+                                    &e.kind,
+                                    EventKind::CardMoves { from, to, .. }
+                                        if from.seat == *seat
+                                            && from.zone == Z::Hand
+                                            && to.seat == *seat
+                                            && to.zone == Z::AshHeap
+                                )
+                            });
+                            let draw_idx = events.iter().position(|e| {
+                                matches!(
+                                    &e.kind,
+                                    EventKind::Draw { seat: s, crypt: false, .. } if s == seat
+                                )
+                            });
+                            let replace_idx = events.iter().position(|e| {
+                                matches!(
+                                    &e.kind,
+                                    EventKind::CardMoves { from, to, .. }
+                                        if from.zone == Z::Library
+                                            && to.seat == *seat
+                                            && to.zone == Z::Hand
+                                )
+                            });
+                            if let (Some(d), Some(r)) = (discard_idx, replace_idx) {
+                                assert!(
+                                    d < r,
+                                    "seed {}: discard after replacement move: {events:?}",
+                                    self.seed
+                                );
+                                if let Some(dr) = draw_idx {
+                                    assert!(
+                                        d < dr && dr < r,
+                                        "seed {}: discard/draw/replace out of order: {events:?}",
+                                        self.seed
+                                    );
+                                    self.discard_replaces
+                                        [usize::from(self.viewer == Some(*seat))] += 1;
+                                }
+                            }
+                        }
+                    }
                     events.iter().for_each(|e| self.event(e));
                     if let Some(v) = view {
                         self.names.see(v);
@@ -1213,6 +1267,7 @@ fn the_events_tell_what_the_views_show() {
         reasked: usize,
         incapacitated: usize,
         into_open: usize,
+        discard_replaces: [usize; 2],
         unreduced: std::collections::BTreeMap<String, (usize, String)>,
         unordered: std::collections::BTreeMap<&'static str, usize>,
         reduced: usize,
@@ -1276,6 +1331,7 @@ fn the_events_tell_what_the_views_show() {
             unordered: Default::default(),
             reduced: 0,
             into_open: 0,
+            discard_replaces: [0; 2],
             changes: Default::default(),
         };
         let mut outs = g.handle(
@@ -1404,6 +1460,8 @@ fn the_events_tell_what_the_views_show() {
             eprintln!("seed {seed}: {} moved within a region", s.moved[2]);
         }
         acc.into_open += s.into_open;
+        acc.discard_replaces[0] += s.discard_replaces[0];
+        acc.discard_replaces[1] += s.discard_replaces[1];
         for (k, (n, ex)) in s.unreduced {
             let e = acc.unreduced.entry(k).or_insert((0, ex));
             e.0 += n;
@@ -1461,6 +1519,8 @@ fn the_events_tell_what_the_views_show() {
             acc.reasked += p.reasked;
             acc.incapacitated += p.incapacitated;
             acc.into_open += p.into_open;
+            acc.discard_replaces[0] += p.discard_replaces[0];
+            acc.discard_replaces[1] += p.discard_replaces[1];
             acc.reduced += p.reduced;
             acc.misses.extend(p.misses);
             for (k, n) in p.changes {
@@ -1493,6 +1553,7 @@ fn the_events_tell_what_the_views_show() {
         reasked,
         incapacitated,
         into_open,
+        discard_replaces,
         unreduced,
         unordered,
         reduced,
@@ -1588,6 +1649,10 @@ fn the_events_tell_what_the_views_show() {
     assert!(
         moved[0] > 0 && moved[1] > 0,
         "no card moves told: {moved:?}"
+    );
+    assert!(
+        discard_replaces[0] > 0 && discard_replaces[1] > 0 || from() != 1,
+        "no discard-and-replace steps checked: {discard_replaces:?}"
     );
 }
 

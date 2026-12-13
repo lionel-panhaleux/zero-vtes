@@ -2419,3 +2419,215 @@ fn unlock_boundary_checkpoints_resync_at_turn_t_plus_1() {
         "Turn T+1 resync reproduces every downstream decision identically"
     );
 }
+
+#[test]
+fn discard_phase_emits_discard_card_moves_before_replacement_draw_for_active_and_opponent() {
+    use zvtes_api::event::EventKind;
+    use zvtes_api::ids::{OptionKind, Window, Zone};
+    use zvtes_api::spec::Views;
+    use zvtes_host::Recipient;
+
+    let decks = zvtes_host::two_player_catalog();
+    let settings = Settings {
+        prompt_mode: zvtes_api::PromptMode::All,
+        views: Views::Steps,
+        text: true,
+        stops: Default::default(),
+    };
+    let spec = GameSpec {
+        seed: Some(zvtes_api::format_seed(7)),
+        time_limit: None,
+        spectator_delay: None,
+        client: Some("tests".into()),
+        bot_pool: None,
+        seats: vec![
+            SeatSpec {
+                name: "Alice".into(),
+                deck: decks[0].1.clone(),
+                player: Player::Human {
+                    settings: settings.clone(),
+                },
+            },
+            SeatSpec {
+                name: "Bob".into(),
+                deck: decks[1].1.clone(),
+                player: Player::Human { settings },
+            },
+        ],
+    };
+    let mut g = Game::new(
+        "discard-order".into(),
+        spec,
+        &NoBots,
+        Box::new(Ticks(Default::default())),
+    )
+    .unwrap();
+    let d0 = g.handle_all(
+        0,
+        cmd(Command::Join {
+            token: None,
+            after: None,
+        }),
+    );
+    let _ = g.handle_all(
+        1,
+        cmd(Command::Join {
+            token: None,
+            after: None,
+        }),
+    );
+    let _ = g.spectator_join(None);
+
+    let mut pending = d0[&Recipient::Seat(0)]
+        .iter()
+        .find_map(|o| match &o.message {
+            Message::Decision(d) => Some(d.clone()),
+            _ => None,
+        })
+        .expect("initial decision");
+
+    let discard_decision = loop {
+        if pending.seat == 0
+            && pending.window == Window::DiscardPhase
+            && pending
+                .options
+                .iter()
+                .any(|o| o.key.kind == OptionKind::Discard)
+        {
+            break pending;
+        }
+        let pass = pending
+            .options
+            .iter()
+            .find(|o| o.key.kind == OptionKind::Pass)
+            .map(|o| o.index)
+            .unwrap_or(pending.options[0].index);
+        let delivery = g.handle_all(
+            pending.seat,
+            cmd(Command::Answer {
+                decision: pending.decision,
+                option: pass,
+                card: None,
+            }),
+        );
+        pending = delivery
+            .values()
+            .flatten()
+            .find_map(|o| match &o.message {
+                Message::Decision(d) => Some(d.clone()),
+                _ => None,
+            })
+            .expect("next decision before discard phase");
+    };
+
+    let discard_opt = discard_decision
+        .options
+        .iter()
+        .find(|o| o.key.kind == OptionKind::Discard)
+        .expect("discard option");
+    let discarded_card = discard_opt.key.card.expect("discarded card ref");
+    let discarded_id = discarded_card.id.expect("discarded card id");
+    let before_hand_copies: Vec<u32> = discard_decision.view.seats[0]
+        .hand
+        .iter()
+        .filter_map(|c| c.copy)
+        .collect();
+    let matching_hand_copies: Vec<u32> = discard_decision.view.seats[0]
+        .hand
+        .iter()
+        .filter(|c| c.id == Some(discarded_id))
+        .filter_map(|c| c.copy)
+        .collect();
+    assert!(!matching_hand_copies.is_empty());
+
+    let delivery = g.handle_all(
+        0,
+        cmd(Command::Answer {
+            decision: discard_decision.decision,
+            option: discard_opt.index,
+            card: None,
+        }),
+    );
+
+    for (recipient, is_active) in [
+        (Recipient::Seat(0), true),
+        (Recipient::Seat(1), false),
+        (Recipient::Spectator, false),
+    ] {
+        let step_events: Vec<_> = delivery
+            .get(&recipient)
+            .expect("recipient received discard step")
+            .iter()
+            .find_map(|o| match &o.message {
+                Message::Events { events, .. } => Some(events.iter().map(|e| &e.kind).collect()),
+                _ => None,
+            })
+            .expect("Events message for discard step");
+
+        let discard_idx = step_events
+            .iter()
+            .position(|k| {
+                matches!(
+                    k,
+                    EventKind::CardMoves { card, from, to, .. }
+                        if from.seat == 0
+                            && from.zone == Zone::Hand
+                            && to.seat == 0
+                            && to.zone == Zone::AshHeap
+                            && card.id == Some(discarded_id)
+                            && card.copy.is_some()
+                )
+            })
+            .expect("hand -> ash_heap card_moves");
+        let draw_idx = step_events
+            .iter()
+            .position(|k| {
+                matches!(
+                    k,
+                    EventKind::Draw {
+                        seat: 0,
+                        n: 1,
+                        crypt: false
+                    }
+                )
+            })
+            .expect("replacement draw");
+        let replace_idx = step_events
+            .iter()
+            .position(|k| {
+                matches!(
+                    k,
+                    EventKind::CardMoves { from, to, .. }
+                        if from.seat == 0
+                            && from.zone == Zone::Library
+                            && to.seat == 0
+                            && to.zone == Zone::Hand
+                )
+            })
+            .expect("library -> hand card_moves");
+        assert!(
+            discard_idx < draw_idx && draw_idx < replace_idx,
+            "recipient={recipient:?}: {step_events:?}"
+        );
+
+        let EventKind::CardMoves {
+            card: moved_out, ..
+        } = step_events[discard_idx]
+        else {
+            unreachable!();
+        };
+        let EventKind::CardMoves { card: drawn, .. } = step_events[replace_idx] else {
+            unreachable!();
+        };
+        if is_active {
+            let moved_copy = moved_out.copy.expect("discarded copy numbered");
+            assert!(matching_hand_copies.contains(&moved_copy));
+            let drawn_copy = drawn.copy.expect("drawn copy numbered");
+            assert!(drawn.id.is_some());
+            assert!(!before_hand_copies.contains(&drawn_copy));
+        } else {
+            assert_eq!(drawn.id, None);
+            assert_eq!(drawn.copy, None);
+        }
+    }
+}

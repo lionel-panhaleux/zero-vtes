@@ -631,29 +631,6 @@ pub(crate) fn changes(
         };
         tell(out, fact, true);
     }
-    let (from, to) = (piles(before), piles(after));
-    let drawn =
-        |from: &[HashSet<CopyId>], to: &[HashSet<CopyId>], s: usize| match (from.get(s), to.get(s))
-        {
-            (Some(b), Some(a)) => a.iter().filter(|c| b.contains(c)).count(),
-            _ => 0,
-        };
-    for s in 0..after.pools.len() {
-        for (crypt, n) in [
-            (false, drawn(&from[0], &to[2], s)),
-            (true, drawn(&from[1], &to[3], s)),
-        ] {
-            if n == 0 {
-                continue;
-            }
-            let fact = Fact::Draw {
-                seat: SeatId(s as u8),
-                n: n.min(255) as u8,
-                crypt,
-            };
-            tell(out, fact, true);
-        }
-    }
     // Where a card that left play went, by its copy.
     let mut places: Option<HashMap<CopyId, Place>> = None;
     let mut place = |c: CopyId| {
@@ -975,33 +952,7 @@ pub(crate) fn changes(
         let region = after.slots.iter().filter(|&&(o, _, _)| o.0 == s);
         rank.extend(region.enumerate().map(|(i, &(_, c, _))| (c, i)));
     }
-    for (copy, card, to) in one_place(&after.census) {
-        let last = seen.insert(copy, to);
-        let Some(from) = was
-            .get(&copy)
-            .copied()
-            .or(last)
-            .filter(|_| copy != CopyId::NONE)
-        else {
-            continue;
-        };
-        // Ousted seats leave the game (`ousted` tells it); suppress moves
-        // within/into them, except cards leaving to/from live seats (§9).
-        let live = |p: Place| seat(p).is_some_and(|s| !after.ousted[s.index()]);
-        // Stored card whose host changed hands moves to its new controller
-        // (§7 `card_moves`).
-        let handed = matches!(from, Place::Card { stored: true, .. })
-            && spot(e, before, from, copy).seat != spot(e, after, to, copy).seat;
-        // Banished card turned back face down in its uncontrolled region.
-        let hidden = matches!(from, Place::Uncontrolled(_))
-            && before.banished.contains(&copy)
-            && !after.banished.contains(&copy);
-        if from == to && !handed && !hidden
-            || seat(from).is_some_and(|s| after.ousted[s.index()]) && !live(to)
-            || seat(to).is_some_and(gone)
-        {
-            continue;
-        }
+    let mut emit_zoned = |out: &mut Vec<Told>, copy: CopyId, card: u16, from: Place, to: Place| {
         // Crypt cards live in crypt piles, uncontrolled slots (unless
         // banished as a card), or non-token minions.
         let as_card = [from, to].iter().any(|p| matches!(p, Place::Card { .. }));
@@ -1044,6 +995,81 @@ pub(crate) fn changes(
             slots: [out_of, into],
         };
         tell(out, fact, false);
+    };
+    let n_seats = after.pools.len();
+    let mut lib_draws: Vec<Vec<(CopyId, u16, Place, Place)>> = vec![Vec::new(); n_seats];
+    let mut crypt_draws: Vec<Vec<(CopyId, u16, Place, Place)>> = vec![Vec::new(); n_seats];
+    for (copy, card, to) in one_place(&after.census) {
+        let last = seen.insert(copy, to);
+        let Some(from) = was
+            .get(&copy)
+            .copied()
+            .or(last)
+            .filter(|_| copy != CopyId::NONE)
+        else {
+            continue;
+        };
+        // Ousted seats leave the game (`ousted` tells it); suppress moves
+        // within/into them, except cards leaving to/from live seats (§9).
+        let live = |p: Place| seat(p).is_some_and(|s| !after.ousted[s.index()]);
+        // Stored card whose host changed hands moves to its new controller
+        // (§7 `card_moves`).
+        let handed = matches!(from, Place::Card { stored: true, .. })
+            && spot(e, before, from, copy).seat != spot(e, after, to, copy).seat;
+        // Banished card turned back face down in its uncontrolled region.
+        let hidden = matches!(from, Place::Uncontrolled(_))
+            && before.banished.contains(&copy)
+            && !after.banished.contains(&copy);
+        if from == to && !handed && !hidden
+            || seat(from).is_some_and(|s| after.ousted[s.index()]) && !live(to)
+            || seat(to).is_some_and(gone)
+        {
+            continue;
+        }
+        // Defer draw moves past discards and other zone moves so replacement
+        // draws follow the discard that caused them.
+        match (from, to) {
+            (Place::Zone(_, "library"), Place::Zone(s, "hand")) => {
+                lib_draws[s as usize].push((copy, card, from, to));
+            }
+            (Place::Zone(_, "crypt"), Place::Uncontrolled(s)) => {
+                crypt_draws[s as usize].push((copy, card, from, to));
+            }
+            _ => emit_zoned(out, copy, card, from, to),
+        }
+    }
+    let (from_piles, to_piles) = (piles(before), piles(after));
+    let drawn =
+        |from: &[HashSet<CopyId>], to: &[HashSet<CopyId>], s: usize| match (from.get(s), to.get(s))
+        {
+            (Some(b), Some(a)) => a.iter().filter(|c| b.contains(c)).count(),
+            _ => 0,
+        };
+    for s in 0..n_seats {
+        for (crypt, n, moves) in [
+            (
+                false,
+                drawn(&from_piles[0], &to_piles[2], s),
+                std::mem::take(&mut lib_draws[s]),
+            ),
+            (
+                true,
+                drawn(&from_piles[1], &to_piles[3], s),
+                std::mem::take(&mut crypt_draws[s]),
+            ),
+        ] {
+            if n > 0 {
+                let fact = Fact::Draw {
+                    seat: SeatId(s as u8),
+                    n: n.min(255) as u8,
+                    crypt,
+                };
+                tell(out, fact, true);
+            }
+            for (copy, card, from, to) in moves {
+                emit_zoned(out, copy, card, from, to);
+            }
+        }
     }
     // A vampire moved within its region (a reshuffle's), from its place
     // as the moves left the region to the one it has now: the region's
@@ -1838,5 +1864,127 @@ mod tests {
                 aggravated: false
             })
         );
+    }
+
+    #[test]
+    fn multi_seat_discard_and_replace_emits_discards_before_draws() {
+        use zvtes::copies::CopyId;
+        use zvtes::library::LIBRARY;
+        use zvtes_api::event::EventKind as K;
+        use zvtes_api::ids::Zone;
+
+        let mut e = Engine::bare(2);
+        e.add_minion(SeatId(0), find_card("Farah Sarroub"), 4, false);
+        e.add_minion(SeatId(1), find_card("Monica Giovanni"), 4, false);
+        let wake = find_library("Wake with Evening's Freshness");
+        let deflection = find_library("Deflection");
+        let laptop = find_library("Laptop Computer");
+        let bonding = find_library("Bonding");
+        e.state.seats[0].hand.put(wake, CopyId(501));
+        e.state.seats[0].library.put(deflection, CopyId(502));
+        e.state.seats[1].hand.put(laptop, CopyId(503));
+        e.state.seats[1].library.put(bonding, CopyId(504));
+
+        let step = |e: &mut Engine| {
+            for seat in &mut e.state.seats {
+                let (card, copy) = seat.hand.take(0);
+                seat.to_ash(card, copy);
+                let (drawn, dcopy) = seat.library.take_top().expect("library card");
+                seat.hand.put(drawn, dcopy);
+            }
+        };
+        let before = Mark::of(&e).ledger;
+        step(&mut e);
+        let after = Mark::of(&e).ledger;
+        let mut out = Vec::new();
+        super::changes(
+            &e,
+            (&before, &after),
+            None,
+            true,
+            None,
+            &mut Default::default(),
+            &mut out,
+        );
+        let faces = super::faces(&e);
+        let told: Vec<_> = out
+            .into_iter()
+            .map(|t| super::Told {
+                faces: faces.clone(),
+                ..t
+            })
+            .collect();
+        let decks = crate::numbering::Decks::default();
+        let wake_id = LIBRARY[wake as usize].id;
+        let deflection_id = LIBRARY[deflection as usize].id;
+        let laptop_id = LIBRARY[laptop as usize].id;
+        let bonding_id = LIBRARY[bonding as usize].id;
+
+        for (label, mut viewer, viewer_seat) in [
+            (
+                "seat 0",
+                crate::view::Viewer::new(Some(SeatId(0))),
+                Some(SeatId(0)),
+            ),
+            (
+                "seat 1",
+                crate::view::Viewer::new(Some(SeatId(1))),
+                Some(SeatId(1)),
+            ),
+            ("public", crate::view::Viewer::public(), None),
+        ] {
+            let (_, named) = viewer.tell(&e, &decks, &[], told.clone());
+            let events: Vec<_> = named.into_iter().filter_map(|(_, k)| k).collect();
+            for (s, discarded_id, drawn_id) in
+                [(0u8, wake_id, deflection_id), (1u8, laptop_id, bonding_id)]
+            {
+                let discard_idx = events
+                    .iter()
+                    .position(|k| {
+                        matches!(
+                            k,
+                            K::CardMoves { card, from, to, .. }
+                                if from.seat == s
+                                    && from.zone == Zone::Hand
+                                    && to.seat == s
+                                    && to.zone == Zone::AshHeap
+                                    && card.id == Some(discarded_id)
+                                    && card.copy.is_some()
+                        )
+                    })
+                    .expect("discard card_moves");
+                let draw_idx = events
+                    .iter()
+                    .position(|k| matches!(k, K::Draw { seat, n: 1, crypt: false } if *seat == s))
+                    .expect("replacement draw");
+                let replace_idx = events
+                    .iter()
+                    .position(|k| {
+                        matches!(
+                            k,
+                            K::CardMoves { from, to, .. }
+                                if from.seat == s
+                                    && from.zone == Zone::Library
+                                    && to.seat == s
+                                    && to.zone == Zone::Hand
+                        )
+                    })
+                    .expect("replacement card_moves");
+                assert!(
+                    discard_idx < draw_idx && draw_idx < replace_idx,
+                    "viewer={label} seat={s}: {events:?}"
+                );
+                let K::CardMoves { card, .. } = &events[replace_idx] else {
+                    unreachable!();
+                };
+                if viewer_seat == Some(SeatId(s)) {
+                    assert_eq!(card.id, Some(drawn_id));
+                    assert!(card.copy.is_some());
+                } else {
+                    assert_eq!(card.id, None);
+                    assert_eq!(card.copy, None);
+                }
+            }
+        }
     }
 }

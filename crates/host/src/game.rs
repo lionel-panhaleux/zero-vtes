@@ -4212,4 +4212,218 @@ mod tests {
             .expect("remaining Deflection option present");
         assert_eq!(remaining_def.count, None);
     }
+
+    #[test]
+    fn barrens_discard_and_replace_emits_discard_before_draw_for_active_and_opponent() {
+        use zvtes::copies::{CopyId, Untracked};
+        use zvtes::decision::Choice;
+        use zvtes::game::Engine;
+        use zvtes::ids::SeatId;
+        use zvtes::library::LIBRARY;
+        use zvtes::state::{find_card, find_library, CardInPlay};
+        use zvtes_api::ids::{OptionKind, Zone};
+        use zvtes_api::spec::{DeckList, GameSpec, Player, PromptMode, SeatSpec, Settings, Views};
+
+        let decks = crate::deck::two_player_catalog();
+        let settings = Settings {
+            prompt_mode: PromptMode::All,
+            views: Views::Steps,
+            ..Settings::default()
+        };
+        let spec = GameSpec {
+            seed: Some(zvtes_api::format_seed(42)),
+            client: None,
+            time_limit: None,
+            spectator_delay: None,
+            bot_pool: None,
+            seats: vec![
+                SeatSpec {
+                    name: "H0".into(),
+                    deck: DeckList::from(decks[0].1.clone()),
+                    player: Player::Human {
+                        settings: settings.clone(),
+                    },
+                },
+                SeatSpec {
+                    name: "H1".into(),
+                    deck: DeckList::from(decks[1].1.clone()),
+                    player: Player::Human { settings },
+                },
+            ],
+        };
+        let mut g =
+            Game::new("barrens-order".into(), spec, &NoBots, Box::new(SystemClock)).unwrap();
+        let mut e = Engine::bare(2);
+        e.notes = Some(Vec::new());
+        e.add_minion(SeatId(0), find_card("Anita Wainwright"), 4, false);
+        e.add_minion(SeatId(1), find_card("Anita Wainwright"), 4, false);
+        for (i, m) in e.state.minions.iter_mut().enumerate() {
+            m.copy = Untracked(CopyId(i as u16 + 1));
+        }
+        let barrens = find_library("Barrens, The");
+        let wake = find_library("Wake with Evening's Freshness");
+        let laptop = find_library("Laptop Computer");
+        let deflection = find_library("Deflection");
+        let mut card = CardInPlay::new(barrens, SeatId(0), None, 0);
+        card.copy = Untracked(CopyId(100));
+        e.state.cards.push(card);
+        for i in 0..6 {
+            e.state.seats[0].hand.put(wake, CopyId(200 + i));
+        }
+        e.state.seats[0].hand.put(laptop, CopyId(206));
+        e.state.seats[0].library.put(deflection, CopyId(300));
+        e.state.seats[1].library.put(wake, CopyId(301));
+        *g.session.engine_mut() = e;
+        let _ = g.handle_all(
+            0,
+            In {
+                id: None,
+                command: Command::Join {
+                    token: None,
+                    after: None,
+                },
+            },
+        );
+        let _ = g.handle_all(
+            1,
+            In {
+                id: None,
+                command: Command::Join {
+                    token: None,
+                    after: None,
+                },
+            },
+        );
+
+        let mut barrens_dec = None;
+        for _ in 0..50 {
+            let Some(req) = g.session.request().cloned() else {
+                panic!("expected decision");
+            };
+            let seat = req.seat.0;
+            let dec = g.session.decision();
+            if let Some(idx) = req
+                .options
+                .iter()
+                .position(|o| matches!(o, Choice::UseAbility { .. }) && req.seat == SeatId(0))
+            {
+                let _ = g.handle_all(
+                    seat,
+                    In {
+                        id: None,
+                        command: Command::Answer {
+                            decision: dec,
+                            option: idx as u32,
+                            card: None,
+                        },
+                    },
+                );
+                barrens_dec = g.pending.clone();
+                break;
+            }
+            let pass = req
+                .options
+                .iter()
+                .position(|o| *o == Choice::Pass)
+                .unwrap_or(0);
+            let _ = g.handle_all(
+                seat,
+                In {
+                    id: None,
+                    command: Command::Answer {
+                        decision: dec,
+                        option: pass as u32,
+                        card: None,
+                    },
+                },
+            );
+        }
+        let wake_id = LIBRARY[wake as usize].id;
+        let deflection_id = LIBRARY[deflection as usize].id;
+        let d = barrens_dec.expect("Barrens discard terms decision");
+        let discard_opt = d
+            .options
+            .iter()
+            .find(|o| {
+                o.key.kind == OptionKind::Discard && o.key.card.and_then(|c| c.id) == Some(wake_id)
+            })
+            .expect("Discard option offered");
+        let delivery = g.handle_all(
+            0,
+            In {
+                id: None,
+                command: Command::Answer {
+                    decision: d.decision,
+                    option: discard_opt.index,
+                    card: None,
+                },
+            },
+        );
+        for (recipient, is_active) in [(Recipient::Seat(0), true), (Recipient::Seat(1), false)] {
+            let step_events: Vec<_> = delivery
+                .get(&recipient)
+                .expect("recipient received events")
+                .iter()
+                .flat_map(|o| match &o.message {
+                    Message::Events { events, .. } => events.iter().map(|e| &e.kind).collect(),
+                    _ => Vec::new(),
+                })
+                .collect();
+            let discard_idx = step_events
+                .iter()
+                .position(|k| {
+                    matches!(
+                        k,
+                        EventKind::CardMoves { card, from, to, .. }
+                            if from.seat == 0
+                                && from.zone == Zone::Hand
+                                && to.seat == 0
+                                && to.zone == Zone::AshHeap
+                                && card.id == Some(wake_id)
+                                && card.copy.is_some()
+                    )
+                })
+                .expect("discard card_moves");
+            let draw_idx = step_events
+                .iter()
+                .position(|k| {
+                    matches!(
+                        k,
+                        EventKind::Draw {
+                            seat: 0,
+                            n: 1,
+                            crypt: false
+                        }
+                    )
+                })
+                .expect("replacement draw");
+            let replace_idx = step_events
+                .iter()
+                .position(|k| {
+                    matches!(
+                        k,
+                        EventKind::CardMoves { from, to, .. }
+                            if from.seat == 0
+                                && from.zone == Zone::Library
+                                && to.seat == 0
+                                && to.zone == Zone::Hand
+                    )
+                })
+                .expect("replacement card_moves");
+            assert!(
+                discard_idx < draw_idx && draw_idx < replace_idx,
+                "recipient={recipient:?}: {step_events:?}"
+            );
+            let EventKind::CardMoves { card, .. } = step_events[replace_idx] else {
+                unreachable!();
+            };
+            if is_active {
+                assert_eq!(card.id, Some(deflection_id));
+                assert!(card.copy.is_some());
+            } else {
+                assert_eq!(card.id, None);
+                assert_eq!(card.copy, None);
+            }
+        }
+    }
 }
