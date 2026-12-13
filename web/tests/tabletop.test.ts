@@ -5735,6 +5735,7 @@ describe('playtest defects and right-column order', () => {
         `${fameName}: burn a weapon on Inyanga, or inflict damage`,
       ],
       ['minion_of', { detail: 'siphon', n: 2 }, 'Choose a vampire in torpor to steal 2 blood from'],
+      ['minion_of', { detail: 'unlock_anarch', seat: 2 }, 'Unlock a ready Anarch?'],
     ]
     for (const [purpose, about, expected] of structuredPurposeCases) {
       const d: Decision = {

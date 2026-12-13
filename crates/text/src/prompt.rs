@@ -322,7 +322,7 @@ impl Prompt<'_> {
                             "Choose a non-blocking vampire {of} to move blood to the acting one"
                         )
                     }
-                    "unlock_anarch" => "You can unlock a ready Anarch of yours".into(),
+                    "unlock_anarch" => "You can unlock a ready Anarch".into(),
                     "burn_blood" => {
                         format!("Choose a ready {} of yours to burn 1 blood", self.clan()?)
                     }
@@ -1753,5 +1753,21 @@ mod tests {
             let t = super::prompt(&d, &n).unwrap_or_default();
             assert_eq!(t, format!("Before this phase ends: {want}"), "{kind:?}");
         }
+    }
+
+    #[test]
+    fn unlock_anarch_prompt_is_table_wide() {
+        let cards = Named;
+        let n = Names::new(&cards);
+        let mut d = decision(
+            Window::ResolutionChoice,
+            Some(Purpose::MinionOf),
+            Vec::new(),
+        );
+        d.about.as_mut().unwrap().detail = Some("unlock_anarch".into());
+        assert_eq!(
+            super::prompt(&d, &n).as_deref(),
+            Some("You can unlock a ready Anarch")
+        );
     }
 }

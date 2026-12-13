@@ -17134,7 +17134,7 @@ pub static LIBRARY: [LibraryCard; 2372] = [
         conviction_cost: Cost::None,
         burn_option: false,
         combo: false,
-        labels: &[Label::RequiresAnarch],
+        labels: &[Label::RequiresAnarch, Label::MakesAnarch],
         body: None,
         modes: &[
             Mode {
@@ -23894,7 +23894,7 @@ pub static LIBRARY: [LibraryCard; 2372] = [
         conviction_cost: Cost::None,
         burn_option: false,
         combo: false,
-        labels: &[Label::RequiresAnarch],
+        labels: &[Label::RequiresAnarch, Label::MakesAnarch],
         body: None,
         modes: &[
             Mode {
@@ -24000,7 +24000,7 @@ pub static LIBRARY: [LibraryCard; 2372] = [
         conviction_cost: Cost::None,
         burn_option: true,
         combo: false,
-        labels: &[],
+        labels: &[Label::MakesAnarch],
         body: None,
         modes: &[
             Mode {
@@ -25316,7 +25316,7 @@ pub static LIBRARY: [LibraryCard; 2372] = [
         conviction_cost: Cost::None,
         burn_option: false,
         combo: false,
-        labels: &[Label::RequiresAnarch],
+        labels: &[],
         body: None,
         modes: &[
             Mode {
@@ -27967,7 +27967,7 @@ pub static LIBRARY: [LibraryCard; 2372] = [
         conviction_cost: Cost::None,
         burn_option: false,
         combo: false,
-        labels: &[Label::Trifle],
+        labels: &[Label::Trifle, Label::MakesAnarch],
         body: None,
         modes: &[
             Mode {

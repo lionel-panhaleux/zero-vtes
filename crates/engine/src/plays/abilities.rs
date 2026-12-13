@@ -4084,7 +4084,11 @@ impl Engine {
                     self.replace(s, k, None);
                 }
                 Effect::SpendDiscardPhaseAction => {
-                    self.state.seats[ctx.seat.index()].dpa -= 1;
+                    let seat = &mut self.state.seats[ctx.seat.index()];
+                    if seat.dpa == seat.granted_dpa {
+                        seat.granted_dpa -= 1;
+                    }
+                    seat.dpa -= 1;
                     self.state.discard_actions_used.push(ctx.seat);
                 }
                 Effect::GrantDiscardAction { unlock_anarch } => {

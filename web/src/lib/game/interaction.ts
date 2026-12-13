@@ -4548,7 +4548,7 @@ function formatPurposePrompt(
         case 'blood_to_acting':
           return `Choose a non-blocking vampire${of} to move blood to the acting vampire`
         case 'unlock_anarch':
-          return 'Unlock a ready Anarch of yours?'
+          return 'Unlock a ready Anarch?'
         case 'burn_blood':
           return `Choose a ready ${clan ?? 'vampire'} of yours to burn 1 blood`
         case 'host_card':

@@ -354,6 +354,329 @@ fn powerbase_la_unlocks_other_methuselahs_anarch_and_silas_does_not_trigger_unlo
 }
 
 #[test]
+fn powerbase_la_galarics_legacy_and_first_discard_unlock_edge_cases() {
+    use zvtes::library::{Label, LIBRARY};
+    use zvtes::state::Release;
+
+    // 1. Every library card making a vampire Anarch carries Label::MakesAnarch.
+    for name in [
+        "Galaric's Legacy",
+        "Red Question, The",
+        "Field Training",
+        "Chameleon",
+        "Go Anarch",
+        "Anarch Secession",
+        "Seattle Committee",
+        "Twilight Camp",
+    ] {
+        let card = find_library(name);
+        assert!(
+            LIBRARY[card as usize].labels.contains(&Label::MakesAnarch),
+            "{name} must carry Label::MakesAnarch"
+        );
+    }
+
+    // 2. Lock Powerbase: Los Angeles, then discard Galaric's Legacy FIRST:
+    // unlocks a ready Anarch immediately, leaves 1 normal DPA, and a second
+    // Anarch discard does not unlock a second Anarch.
+    {
+        let mut e = game(2);
+        let a1 = e.add_minion(
+            SeatId(0),
+            fixture_vampire(|c| c.sect == Some(Sect::Anarch), 0),
+            4,
+            false,
+        );
+        let a2 = e.add_minion(
+            SeatId(0),
+            fixture_vampire(|c| c.sect == Some(Sect::Anarch), 1),
+            4,
+            false,
+        );
+        let other = e.add_minion(
+            SeatId(1),
+            fixture_vampire(|c| c.sect == Some(Sect::Anarch), 2),
+            4,
+            false,
+        );
+        e.state.minions[a1.index()].locked = true;
+        e.state.minions[a2.index()].locked = true;
+        e.state.minions[other.index()].locked = true;
+        hand(&mut e, 0, &["Galaric's Legacy", "Bait and Switch"]);
+        for seat in &mut e.state.seats {
+            seat.library.extend([find_library("Soak"); 6]);
+        }
+        let la = in_play(&mut e, 0, "Powerbase: Los Angeles", None);
+        until(&mut e, SeatId(0), WindowLabel::DiscardPhase);
+        pick(&mut e, ability(la.0, 0));
+        assert_eq!((e.state.seats[0].dpa, e.state.seats[0].granted_dpa), (2, 1));
+        pick(&mut e, Choice::Discard(0));
+        let req = expect(&mut e, SeatId(0), WindowLabel::ResolutionChoice);
+        assert!(req.options.contains(&Choice::ChooseMinion(a1)));
+        assert!(req.options.contains(&Choice::ChooseMinion(other)));
+        pick(&mut e, Choice::ChooseMinion(a1));
+        let req = expect(&mut e, SeatId(0), WindowLabel::DiscardPhase);
+        assert!(!e.state.minions[a1.index()].locked);
+        assert_eq!((e.state.seats[0].dpa, e.state.seats[0].granted_dpa), (1, 0));
+        let k = e.state.seats[0]
+            .hand
+            .iter()
+            .position(|&c| c == find_library("Bait and Switch"))
+            .unwrap() as u8;
+        assert!(req.options.contains(&Choice::Discard(k)));
+        pick(&mut e, Choice::Discard(k));
+        let next = request(&mut e);
+        assert_ne!(
+            next.window,
+            WindowLabel::ResolutionChoice,
+            "second discard uses normal DPA and must not unlock a second Anarch"
+        );
+        assert!(e.state.minions[a2.index()].locked);
+    }
+
+    // 3. Second-discard order, discard-before-lock order, and The Red Question
+    // all trigger Powerbase: Los Angeles's unlock.
+    for (first_card, lock_before_first, anarch_card) in [
+        (Some("Soak"), true, "Galaric's Legacy"),
+        (Some("Soak"), false, "Galaric's Legacy"),
+        (None, true, "Red Question, The"),
+    ] {
+        let mut e = game(2);
+        let a = e.add_minion(
+            SeatId(0),
+            fixture_vampire(|c| c.sect == Some(Sect::Anarch), 0),
+            4,
+            false,
+        );
+        e.add_minion(SeatId(1), textless(|_| true, 0), 4, false);
+        e.state.minions[a.index()].locked = true;
+        let cards = match first_card {
+            Some(c) => vec![c, anarch_card],
+            None => vec![anarch_card],
+        };
+        hand(&mut e, 0, &cards);
+        for seat in &mut e.state.seats {
+            seat.library.extend([find_library("Soak"); 6]);
+        }
+        let la = in_play(&mut e, 0, "Powerbase: Los Angeles", None);
+        until(&mut e, SeatId(0), WindowLabel::DiscardPhase);
+        if lock_before_first {
+            pick(&mut e, ability(la.0, 0));
+        }
+        if first_card.is_some() {
+            pick(&mut e, Choice::Discard(0));
+        }
+        if !lock_before_first {
+            pick(&mut e, ability(la.0, 0));
+        }
+        let k = e.state.seats[0]
+            .hand
+            .iter()
+            .position(|&c| c == find_library(anarch_card))
+            .unwrap() as u8;
+        pick(&mut e, Choice::Discard(k));
+        let req = expect(&mut e, SeatId(0), WindowLabel::ResolutionChoice);
+        assert!(req.options.contains(&Choice::ChooseMinion(a)));
+        pick(&mut e, Choice::ChooseMinion(a));
+        request(&mut e);
+        assert!(!e.state.minions[a.index()].locked);
+    }
+
+    // 4. Replacement edge cases: Port Authority delays replacement to next
+    // unlock phase and Visit from the Capuchin replaces with a counter burn,
+    // yet first-discard Powerbase: Los Angeles still unlocks a ready Anarch.
+    for delayed in [true, false] {
+        let mut e = game(2);
+        let a = e.add_minion(
+            SeatId(0),
+            fixture_vampire(|c| c.sect == Some(Sect::Anarch), 0),
+            4,
+            false,
+        );
+        e.add_minion(SeatId(1), textless(|_| true, 0), 4, false);
+        e.state.minions[a.index()].locked = true;
+        hand(&mut e, 0, &["Galaric's Legacy", "Soak"]);
+        for seat in &mut e.state.seats {
+            seat.library.extend([find_library("Soak"); 12]);
+        }
+        let la = in_play(&mut e, 0, "Powerbase: Los Angeles", None);
+        let capuchin = if delayed {
+            in_play(&mut e, 1, "Port Authority", None);
+            None
+        } else {
+            let c = in_play(&mut e, 0, "Visit from the Capuchin", None);
+            e.state.cards[c.index()].counters = 4;
+            Some(c)
+        };
+        until(&mut e, SeatId(0), WindowLabel::DiscardPhase);
+        pick(&mut e, ability(la.0, 0));
+        let lib_before = e.state.seats[0].library.len();
+        assert!(lib_before > 0);
+        pick(&mut e, Choice::Discard(0));
+        if delayed {
+            assert_eq!(e.state.seats[0].held[Release::NextUnlockPhase], 1);
+            assert_eq!(e.state.seats[0].library.len(), lib_before);
+        } else {
+            let c = capuchin.unwrap();
+            assert_eq!(e.state.cards[c.index()].counters, 3);
+            assert_eq!(e.state.seats[0].library.len(), lib_before);
+        }
+        let req = expect(&mut e, SeatId(0), WindowLabel::ResolutionChoice);
+        assert!(req.options.contains(&Choice::ChooseMinion(a)));
+        pick(&mut e, Choice::ChooseMinion(a));
+        request(&mut e);
+        assert!(!e.state.minions[a.index()].locked);
+    }
+
+    // 5. Toll edge cases: Camarilla Threat charges 1 pool; non-fatal still
+    // unlocks a ready Anarch, fatal ousts without prompting UnlockAnarch.
+    for start_pool in [5, 1] {
+        let mut e = game(3);
+        let a = e.add_minion(
+            SeatId(0),
+            fixture_vampire(|c| c.sect == Some(Sect::Anarch), 0),
+            4,
+            false,
+        );
+        e.add_minion(SeatId(1), textless(|_| true, 0), 4, false);
+        e.add_minion(SeatId(2), textless(|_| true, 1), 4, false);
+        e.state.minions[a.index()].locked = true;
+        e.state.seats[0].pool = start_pool;
+        hand(&mut e, 0, &["Galaric's Legacy", "Soak"]);
+        for seat in &mut e.state.seats {
+            seat.library.extend([find_library("Soak"); 12]);
+        }
+        let la = in_play(&mut e, 0, "Powerbase: Los Angeles", None);
+        in_play(&mut e, 1, "Camarilla Threat", None);
+        until(&mut e, SeatId(0), WindowLabel::DiscardPhase);
+        pick(&mut e, ability(la.0, 0));
+        pick(&mut e, Choice::Discard(0));
+        if start_pool > 1 {
+            assert_eq!(e.state.seats[0].pool, start_pool - 1);
+            let req = expect(&mut e, SeatId(0), WindowLabel::ResolutionChoice);
+            assert!(req.options.contains(&Choice::ChooseMinion(a)));
+            pick(&mut e, Choice::ChooseMinion(a));
+            request(&mut e);
+            assert!(!e.state.minions[a.index()].locked);
+        } else {
+            request(&mut e);
+            assert!(e.state.seats[0].ousted);
+        }
+    }
+
+    // 6. Spending Powerbase: Los Angeles's granted DPA via an ability
+    // (NSA Trio) must decrement granted_dpa so Silas's DPA cannot inherit it.
+    {
+        let mut e = game(2);
+        let silas = e.add_minion(SeatId(0), find_crypt("Silas"), 5, false);
+        let a = e.add_minion(
+            SeatId(0),
+            fixture_vampire(|c| c.sect == Some(Sect::Anarch), 0),
+            4,
+            false,
+        );
+        e.add_minion(SeatId(1), textless(|_| true, 0), 4, false);
+        e.state.minions[a.index()].locked = true;
+        hand(&mut e, 0, &["Soak", "Galaric's Legacy"]);
+        for seat in &mut e.state.seats {
+            seat.library.extend([find_library("Soak"); 6]);
+        }
+        let la = in_play(&mut e, 0, "Powerbase: Los Angeles", None);
+        let nsa = in_play(&mut e, 1, "NSA Trio", None);
+        until(&mut e, SeatId(0), WindowLabel::DiscardPhase);
+        pick(&mut e, Choice::Discard(0));
+        pick(&mut e, ability(la.0, 0));
+        assert_eq!((e.state.seats[0].dpa, e.state.seats[0].granted_dpa), (1, 1));
+        pick(&mut e, ability(nsa.0, 0));
+        assert_eq!((e.state.seats[0].dpa, e.state.seats[0].granted_dpa), (0, 0));
+        pick(
+            &mut e,
+            Choice::UseAbility {
+                source: AbilitySource::Vampire(silas),
+                ability: 0,
+                actor: None,
+                target: Target::None,
+            },
+        );
+        assert_eq!((e.state.seats[0].dpa, e.state.seats[0].granted_dpa), (1, 0));
+        let k = e.state.seats[0]
+            .hand
+            .iter()
+            .position(|&c| c == find_library("Galaric's Legacy"))
+            .unwrap() as u8;
+        pick(&mut e, Choice::Discard(k));
+        let req = request(&mut e);
+        assert_ne!(
+            req.window,
+            WindowLabel::ResolutionChoice,
+            "Silas's DPA must not inherit Powerbase: Los Angeles's already-spent granted_dpa"
+        );
+        assert!(e.state.minions[a.index()].locked);
+    }
+}
+
+// [LSJ 20080812] No Confidence: "Is not a card requiring an Anarch."
+#[test]
+fn no_confidence_is_not_a_card_requiring_an_anarch() {
+    use zvtes::library::{Label, LIBRARY};
+
+    let nc = find_library("No Confidence");
+    assert!(
+        !LIBRARY[nc as usize].labels.contains(&Label::RequiresAnarch)
+            && !LIBRARY[nc as usize].labels.contains(&Label::MakesAnarch),
+        "No Confidence must not carry RequiresAnarch or MakesAnarch"
+    );
+
+    // Discarding No Confidence with Powerbase: Los Angeles must not unlock.
+    {
+        let mut e = game(2);
+        let a = e.add_minion(
+            SeatId(0),
+            fixture_vampire(|c| c.sect == Some(Sect::Anarch), 0),
+            4,
+            false,
+        );
+        e.add_minion(SeatId(1), textless(|_| true, 0), 4, false);
+        e.state.minions[a.index()].locked = true;
+        hand(&mut e, 0, &["No Confidence"]);
+        for seat in &mut e.state.seats {
+            seat.library.extend([find_library("Soak"); 6]);
+        }
+        let la = in_play(&mut e, 0, "Powerbase: Los Angeles", None);
+        until(&mut e, SeatId(0), WindowLabel::DiscardPhase);
+        pick(&mut e, ability(la.0, 0));
+        pick(&mut e, Choice::Discard(0));
+        let req = request(&mut e);
+        assert_ne!(req.window, WindowLabel::ResolutionChoice);
+        assert!(e.state.minions[a.index()].locked);
+    }
+
+    // Garibaldi-Meucci Museum must not offer No Confidence from ash heap.
+    {
+        let mut e = game(2);
+        e.add_minion(
+            SeatId(0),
+            fixture_vampire(|c| c.sect == Some(Sect::Anarch), 0),
+            4,
+            false,
+        );
+        e.add_minion(SeatId(1), textless(|_| true, 0), 4, false);
+        hand(&mut e, 0, &["Soak"]);
+        e.state.seats[0].ash.extend([nc]);
+        for seat in &mut e.state.seats {
+            seat.library.extend([find_library("Soak"); 6]);
+        }
+        let gmm = in_play(&mut e, 0, "Garibaldi-Meucci Museum", None);
+        never_offered_until(
+            &mut e,
+            SeatId(0),
+            WindowLabel::MinionPhase,
+            ability(gmm.0, 0),
+        );
+    }
+}
+
+#[test]
 fn wave1a_forced_awakening_and_embrace_reject_allies() {
     // 1. Forced Awakening: "Only usable by a locked vampire." Locked ally must not be offered it.
     {

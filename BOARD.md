@@ -24,5 +24,3 @@ Context lives in the docs; asks live here. Bulky context for an in-flight line
 goes in `board/<slug>.md`, deleted with the line.
 
 Board changes ride the commit that earns them.
-
-- **Fix `Powerbase: Los Angeles` Anarch-card labeling (`Galaric's Legacy`) and table-wide unlock prompt (#4)**: Update `scripts/gen_library.py` (`RequiresAnarch` / `MakesAnarch`) after auditing every library card in KRCG `vtes.json` that requires an Anarch/Baron or makes a vampire Anarch (fixing `Galaric's Legacy`'s *"to make them Anarch"*), regenerate `crates/engine/src/library.rs`, verify first-discard `Powerbase: Los Angeles` unlock behavior across discard orders and replacement/toll edge cases, and fix stale `"of yours"` wording in `crates/text/src/prompt.rs` and `web/src/lib/game/interaction.ts` for table-wide `unlock_anarch`. Done when unit tests cover `Galaric's Legacy` and first-discard `Powerbase: Los Angeles` unlocks and `mise run test` is clean. Docs: none.
