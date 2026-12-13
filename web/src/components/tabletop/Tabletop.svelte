@@ -689,13 +689,13 @@
         </span>
       </div>
       <div class="bar-actions">
-        {#if influenceSummary.actions.withdraw}
-          {@const wOpt = influenceSummary.actions.withdraw}
+        {#if influenceSummary.actions.transferBack}
+          {@const tbOpt = influenceSummary.actions.transferBack}
           <button
             type="button"
             class="danger inf-btn"
-            title="Withdraw 1 blood back to pool (costs 2 transfers)"
-            onclick={() => controller.submitOption(wOpt, undefined, true)}
+            title="Transfer 1 blood back to pool (costs 2 transfers)"
+            onclick={() => controller.submitOption(tbOpt, undefined, true)}
           >
             -1 (2T)
           </button>

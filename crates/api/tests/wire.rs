@@ -291,6 +291,16 @@ fn ids_a_later_host_adds_read_as_unknown() {
 }
 
 #[test]
+fn transfer_back_roundtrips_and_accepts_legacy_withdraw_alias() {
+    let k = key(OptionKind::TransferBack);
+    let j = serde_json::to_value(&k).unwrap();
+    assert_eq!(j, json!({"kind": "transfer_back"}));
+    assert_eq!(serde_json::from_value::<ChoiceKey>(j).unwrap(), k);
+    let legacy: ChoiceKey = serde_json::from_value(json!({"kind": "withdraw"})).unwrap();
+    assert_eq!(legacy, k);
+}
+
+#[test]
 fn a_spec_defaults_a_human_seat_settings() {
     let s: GameSpec = serde_json::from_value(json!({
         "seats": [

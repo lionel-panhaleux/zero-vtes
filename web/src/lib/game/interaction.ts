@@ -258,7 +258,7 @@ const SEARCH_OPTION_KINDS = new Set([
 
 export interface InfluenceSlotActions {
   transfer: OptionView | null
-  withdraw: OptionView | null
+  transferBack: OptionView | null
   influenceOut: OptionView | null
   merge: OptionView | null
 }
@@ -269,18 +269,18 @@ export function getInfluenceSlotActions(
 ): InfluenceSlotActions | null {
   if (!decision || !slot) return null
   let transfer: OptionView | null = null
-  let withdraw: OptionView | null = null
+  let transferBack: OptionView | null = null
   let influenceOut: OptionView | null = null
   let merge: OptionView | null = null
   for (const opt of decision.options) {
     if (!opt.slot || opt.slot.seat !== slot.seat || opt.slot.slot !== slot.slot) continue
     if (opt.kind === 'transfer') transfer = opt
-    else if (opt.kind === 'withdraw') withdraw = opt
+    else if (opt.kind === 'transfer_back') transferBack = opt
     else if (opt.kind === 'influence_out') influenceOut = opt
     else if (opt.kind === 'merge') merge = opt
   }
-  if (!transfer && !withdraw && !influenceOut && !merge) return null
-  return { transfer, withdraw, influenceOut, merge }
+  if (!transfer && !transferBack && !influenceOut && !merge) return null
+  return { transfer, transferBack, influenceOut, merge }
 }
 
 export function slotKey(slot: SlotRef): string {
@@ -1329,7 +1329,7 @@ export function formatCompactOption(
   if (opt.kind === 'cancel_combat') return { label: 'Cancel combat', tone: 'to-blood' }
   if (opt.kind === 'end_combat') return { label: 'End combat', tone: 'to-blood' }
   if (opt.kind === 'transfer') return { label: '+1 Blood', tone: 'to-blood' }
-  if (opt.kind === 'withdraw') return { label: '-1 Blood', tone: 'to-pool' }
+  if (opt.kind === 'transfer_back') return { label: '-1 Blood', tone: 'to-pool' }
   if (opt.kind === 'influence_out') return { label: 'Influence Out', tone: 'to-blood' }
   if (opt.kind === 'merge') return { label: 'Merge', tone: 'default' }
   if (opt.kind === 'edge_pool') return { label: '+1 Pool (Edge)', tone: 'to-blood' }
@@ -2314,7 +2314,7 @@ function formatModePill(
     return formatCompactOption(opt, view)
   }
   if (opt.kind === 'transfer') return { label: '+1 Blood', tone: 'to-blood' }
-  if (opt.kind === 'withdraw') return { label: '-1 Blood', tone: 'to-pool' }
+  if (opt.kind === 'transfer_back') return { label: '-1 Blood', tone: 'to-pool' }
   if (opt.kind === 'influence_out') {
     return { label: 'Influence Out', tone: 'to-blood' }
   }
@@ -2383,8 +2383,8 @@ export function describeOption(
     }
     case 'transfer':
       return `Transfer +1 blood (slot ${(opt.slot?.slot ?? 0) + 1})`
-    case 'withdraw':
-      return `Withdraw -1 blood (slot ${(opt.slot?.slot ?? 0) + 1})`
+    case 'transfer_back':
+      return `Transfer -1 blood (slot ${(opt.slot?.slot ?? 0) + 1})`
     case 'influence_out':
       return `Influence out (slot ${(opt.slot?.slot ?? 0) + 1})`
     case 'draw_crypt':

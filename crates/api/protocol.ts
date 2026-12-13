@@ -1,6 +1,6 @@
-/* zvtes protocol 3.11.0 (docs/protocol.md): generated from
+/* zvtes protocol 3.12.0 (docs/protocol.md): generated from
  * crates/api/schema.json by scripts/gen_ts.py, do not edit. */
-export const PROTOCOL_VERSION = '3.11.0'
+export const PROTOCOL_VERSION = '3.12.0'
 
 /**
  * Take the seat (the first frame on a connection: the seat's token,
@@ -1823,7 +1823,6 @@ export type OptionKind =
     | 'choose_card'
     | 'allocate_to_card'
     | 'transfer'
-    | 'withdraw'
     | 'draw_crypt'
     | 'influence_out'
     | 'merge'
@@ -1850,6 +1849,7 @@ export type OptionKind =
     | 'diablerise'
     | 'cancel_combat'
     | 'name_card'
+    | 'transfer_back'
     | 'withdraw_from_game'
     | 'follow_path'
     | 'skip_turn'

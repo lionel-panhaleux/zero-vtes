@@ -358,7 +358,10 @@ ids!(
         ChooseCard,
         AllocateToCard,
         Transfer,
-        Withdraw,
+        /// Influence phase: move 1 blood from an uncontrolled vampire back to
+        /// pool (costs 2 transfers).
+        #[serde(alias = "withdraw")]
+        TransferBack,
         DrawCrypt,
         InfluenceOut,
         Merge,

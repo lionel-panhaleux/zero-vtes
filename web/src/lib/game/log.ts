@@ -122,7 +122,7 @@ function transferTokens(
   count: number,
   poolAfter?: number,
 ): LogToken[] {
-  const verb = dir === 'in' ? 'transfers' : 'withdraws'
+  const verb = dir === 'in' ? 'transfers' : 'transfers back'
   const deltaText = dir === 'in' ? `+${count} blood` : `-${count} blood`
   const tokens: LogToken[] = [
     seatTok(seat),
@@ -454,7 +454,7 @@ function appendDecided(
     pressState.continue = !pressState.continue
   }
 
-  if (choice.kind === 'transfer' || choice.kind === 'withdraw') {
+  if (choice.kind === 'transfer' || choice.kind === 'transfer_back') {
     const dir = choice.kind === 'transfer' ? 'in' : 'out'
     const last = out[out.length - 1]
     if (last?.meta?.kind === 'transfer' && last.meta.seat === seat && last.meta.dir === dir) {

@@ -4066,7 +4066,7 @@ pub fn kind(c: &Choice) -> OptionKind {
         Choice::ChooseCard(_) => K::ChooseCard,
         Choice::AllocateToCard { .. } => K::AllocateToCard,
         Choice::Transfer { .. } => K::Transfer,
-        Choice::Withdraw { .. } => K::Withdraw,
+        Choice::Withdraw { .. } => K::TransferBack,
         Choice::DrawCrypt => K::DrawCrypt,
         Choice::InfluenceOut { .. } => K::InfluenceOut,
         Choice::Merge { .. } => K::Merge,

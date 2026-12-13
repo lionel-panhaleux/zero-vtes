@@ -142,7 +142,7 @@ fn base(
         }
         K::BurnInPlay => format!("Burn {}", in_play(false)?),
         K::Transfer => format!("Transfer 1 pool to {}", target()),
-        K::Withdraw => format!("Move 1 blood from {} back to pool", target()),
+        K::TransferBack => format!("Move 1 blood from {} back to pool", target()),
         K::InfluenceOut => format!("Influence out {}", target()),
         K::Merge => format!("Merge {} (4 transfers and 1 pool)", target()),
         K::DrawCrypt => match (window, n.action()) {

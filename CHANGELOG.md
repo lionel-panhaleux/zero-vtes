@@ -7,6 +7,19 @@ server runs.
 removes; its `--check` enforces a minor bump during alpha `3.x` and a major
 bump once published (`docs/protocol.md` §14).
 
+## 3.12.0
+
+Alpha 3.x schema refinement (`docs/protocol.md` §14; historical record replay
+preserved):
+
+- Rename wire `OptionKind::Withdraw` (`"withdraw"`) to
+  `OptionKind::TransferBack` (`"transfer_back"`) in `crates/api/src/ids.rs`,
+  disambiguating retro-influence transfers (moving 1 blood from an uncontrolled
+  vampire back to pool for 2 transfers) from `withdraw_from_game` tournament
+  withdrawals. Historical `GameRecord` `ChoiceKey` entries with
+  `"kind": "withdraw"` still deserialize as `OptionKind::TransferBack` for
+  record replay.
+
 ## 3.11.0
 
 Additive selectable bot deck pool on `GameSpec` (no field or id removed):

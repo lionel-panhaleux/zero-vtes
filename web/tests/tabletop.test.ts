@@ -519,7 +519,7 @@ describe('natural-move option narrowing', () => {
         { index: 1, kind: 'use_ability' as const, card: { id: CARD_IDS.dreams, copy: unrenderedCopy } },
         { index: 2, kind: 'use_ability' as const, card: { id: CARD_IDS.vessel, copy: torporAttCopy } },
         { index: 3, kind: 'transfer' as const, slot: { seat: 2, slot: 0 } },
-        { index: 4, kind: 'withdraw' as const, slot: { seat: 2, slot: 0 } },
+        { index: 4, kind: 'transfer_back' as const, slot: { seat: 2, slot: 0 } },
       ],
     }
 
@@ -636,7 +636,7 @@ describe('engine log formatting and deckbuilder link detection', () => {
       options: [
         { index: 0, kind: 'pass' as const },
         { index: 1, kind: 'transfer' as const, slot: { seat: 2, slot: 0 } },
-        { index: 2, kind: 'withdraw' as const, slot: { seat: 2, slot: 0 } },
+        { index: 2, kind: 'transfer_back' as const, slot: { seat: 2, slot: 0 } },
         { index: 3, kind: 'influence_out' as const, slot: { seat: 2, slot: 0 } },
         { index: 4, kind: 'draw_crypt' as const },
         { index: 5, kind: 'draw_library' as const },
@@ -644,10 +644,19 @@ describe('engine log formatting and deckbuilder link detection', () => {
     }
     const actions = getInfluenceSlotActions(dec, { seat: 2, slot: 0 })
     expect(actions?.transfer?.index).toBe(1)
-    expect(actions?.withdraw?.index).toBe(2)
+    expect(actions?.transferBack?.index).toBe(2)
     expect(actions?.influenceOut?.index).toBe(3)
     const inter = computeInteraction(dec, fx.view, {})
     expect(inter.globalOptions).toHaveLength(0)
+
+    const backEntries = appendEventsToLog([], [
+      { kind: 'decided', decision: 6, window: 'influence_transfers', seat: 2, choice: { index: 2, kind: 'transfer_back', slot: { seat: 2, slot: 0 } } },
+      { kind: 'pool', seat: 2, delta: 1, pool: 28 },
+    ])
+    const backLine = backEntries[0]!.tokens.map((t) => ('text' in t ? t.text : t.kind === 'seat' ? t.letter : '')).join('')
+    expect(backLine).toContain('transfers back')
+    expect(backLine).toContain('-1 blood')
+    expect(backLine).toContain('pool 28')
   })
 
   it('logs seat targets on play choices such as Deflection', () => {

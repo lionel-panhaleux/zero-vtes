@@ -18,7 +18,7 @@ is created by one request, each interactive seat claims its own private
 token once, and each plays over a WebSocket. Every game is recorded,
 anonymously, and kept two years to train and test the engine (§11).
 
-Version **3.11.0**. The types: the models of the [API
+Version **3.12.0**. The types: the models of the [API
 reference](https://engine.krcg.org/docs), also as
 [JSON Schema](https://engine.krcg.org/schema.json) (2020-12) and
 [TypeScript](https://engine.krcg.org/protocol.ts). A zero-dependency
@@ -497,8 +497,8 @@ seat 2; burn 2 pool to keep card 9.)
   `card` or `minion` and `ability`, a `take_action` its `actor`, `action` and,
   a bleed, the seat bled (`target`: the prey); a choice among minions its
   `minion` (`declare_block`, `cast_votes`, `choose_minion`, `resolve_printed`,
-  `burn_blood_from`, …); `transfer`, `withdraw`, `influence_out`, `merge` and
-  `slot` their `slot` (the Great Beast's Discipline slot its `value`);
+  `burn_blood_from`, …); `transfer`, `transfer_back`, `influence_out`, `merge`,
+  and `slot` their `slot` (the Great Beast's Discipline slot its `value`);
   `follow_path` its `minion` and the path's `value`; `meet_as` its `minion` and
   the requirement's `value`; a combatant's choice (`hand_strike`,
   `round_strike`, `use_maneuver`, `use_press`, `use_prevent`,
