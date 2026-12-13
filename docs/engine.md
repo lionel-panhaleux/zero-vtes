@@ -246,6 +246,10 @@ variant exhaustively.
 - `no_reduction_waits_for_a_need` (same file): a mode or ability reducing
   stealth or intercept requires no `StealthNeeded` / `InterceptNeeded`
   unless it adds some too (LSJ 20020612; rules-qa 3.2);
+- `every_addition_waits_for_a_need` (same file): every non-declaration mode
+  or ability adding stealth or intercept carries its `*Needed` requirement
+  with `!waives_needed`, except printed "even if … not yet needed" exemptions
+  (TOM 19951109; advanced rules §1.6.5, §3.2.1);
 - `every_card_is_defined_and_its_modes_match_the_reviewed_windows`
   (`tests/plays.rs`): every library card defined, every vampire definition
   resolving to its crypt card, the modes' windows equal to

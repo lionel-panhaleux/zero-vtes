@@ -1441,6 +1441,171 @@ mod tests {
         assert!(checked >= 15, "{checked} reductions walked");
     }
 
+    /// Every non-declaration stealth or intercept addition waits for its need,
+    /// even when paired with another effect (TOM 19951109; advanced rules
+    /// §1.6.5, §3.2.1); printed "even if … not yet needed" exemptions only.
+    #[test]
+    fn every_addition_waits_for_a_need() {
+        // (name, is_ability, mode_or_ability_index)
+        const STEALTH_NEED_WAIVED: &[(&str, bool, usize)] = &[
+            ("Creepshow Casino", true, 0),
+            ("Form of the Cobra", false, 1),
+            ("Gualtiero Ghiberti", true, 0),
+            ("Memory Rift", false, 1),
+            ("Memory Rift", false, 3),
+            ("Memory Rift", false, 5),
+            ("Memory Rift", false, 6),
+            ("Paths in Two Worlds", false, 0),
+            ("Paths in Two Worlds", false, 1),
+            ("Predator's Transformation", false, 1),
+            ("Shell Game", false, 0),
+            ("Shell Game", false, 1),
+            ("Stealth Ritus", false, 0),
+        ];
+        const INTERCEPT_NEED_WAIVED: &[(&str, bool, usize)] = &[
+            ("Guardian Vigil", false, 0),
+            ("Guardian Vigil", false, 3),
+            ("Guardian Vigil", false, 4),
+            ("Guardian Vigil", false, 6),
+            ("Open Dossier", false, 0),
+            ("Organized Resistance", false, 1),
+            ("Read the Winds", false, 1),
+            ("Second Tradition: Domain", false, 1),
+            ("Strix", false, 0),
+            ("Under Siege", true, 0),
+        ];
+        fn adds_stealth(e: &Effect) -> bool {
+            match e {
+                Effect::AddStealth(_)
+                | Effect::StealthPerPick
+                | Effect::NamedPaysForStealth(_)
+                | Effect::StealthIfTargetBurnsBlood { .. }
+                | Effect::ActingBurnsXForStealthThisTurn => true,
+                Effect::If { then, .. } => adds_stealth(then),
+                _ => false,
+            }
+        }
+        fn adds_intercept(e: &Effect) -> bool {
+            match e {
+                Effect::AddIntercept(_)
+                | Effect::AddInterceptX
+                | Effect::AttemptingInterceptX
+                | Effect::CircleIntercept { .. } => true,
+                Effect::AttemptingIntercept(n)
+                | Effect::AttemptingVampireIntercept(n)
+                | Effect::TargetInterceptThisAction(n)
+                | Effect::SectInterceptThisAction(_, n)
+                | Effect::PointsInterceptThisAction(n)
+                | Effect::YoungerIntercept(n)
+                    if *n > 0 =>
+                {
+                    true
+                }
+                Effect::TargetAttemptsBlock(n) if *n > 0 => true,
+                Effect::If { then, .. } => adds_intercept(then),
+                _ => false,
+            }
+        }
+        let is_declaration = |w: &Window| {
+            matches!(
+                w,
+                Window::ActionDeclare
+                    | Window::ActionDeclareEquip
+                    | Window::ActionDeclareRecruit
+                    | Window::ActionDeclareEmploy
+                    | Window::ActionDeclarePolitical
+            )
+        };
+        let has_intercept_need = |m: &ModeDef| {
+            m.requires.iter().any(|r| {
+                matches!(
+                    r,
+                    Requirement::InterceptNeeded
+                        | Requirement::AnyAttemptNeedsIntercept
+                        | Requirement::YourAttemptNeedsIntercept
+                        | Requirement::OthersAttemptNeedsIntercept
+                        | Requirement::HostInterceptWouldBeNeeded
+                )
+            }) || m.target.is_some_and(|t| {
+                t.filter
+                    .iter()
+                    .any(|r| matches!(r, Requirement::TargetIsActionTargetNeedingIntercept))
+            })
+        };
+        let modes = DEFS
+            .iter()
+            .flat_map(|d| {
+                d.modes
+                    .iter()
+                    .enumerate()
+                    .map(move |(i, m)| (d.name, false, i, m))
+                    .chain(
+                        d.abilities
+                            .iter()
+                            .enumerate()
+                            .map(move |(i, m)| (d.name, true, i, m)),
+                    )
+            })
+            .chain(VAMPIRES.iter().flat_map(|v| {
+                v.abilities
+                    .iter()
+                    .enumerate()
+                    .map(move |(i, m)| (v.name, true, i, m))
+            }));
+        let mut checked = 0;
+        let mut s_waived_seen = std::collections::HashSet::new();
+        let mut i_waived_seen = std::collections::HashSet::new();
+        let mut failures = Vec::new();
+        for (name, is_ability, idx, m) in modes {
+            if !m.windows.is_empty() && m.windows.iter().all(is_declaration) {
+                continue;
+            }
+            let key = (name, is_ability, idx);
+            if m.effects.iter().any(adds_stealth) {
+                checked += 1;
+                let gated = m.requires.contains(&Requirement::StealthNeeded) && !m.waives_needed;
+                if !gated {
+                    if STEALTH_NEED_WAIVED.contains(&key) {
+                        s_waived_seen.insert(key);
+                    } else {
+                        failures.push(format!(
+                            "{name} ({}[{idx}]): stealth addition without StealthNeeded",
+                            if is_ability { "ability" } else { "mode" }
+                        ));
+                    }
+                }
+            }
+            if m.effects.iter().any(adds_intercept) {
+                checked += 1;
+                let gated = has_intercept_need(m) && !m.waives_needed;
+                if !gated {
+                    if INTERCEPT_NEED_WAIVED.contains(&key) {
+                        i_waived_seen.insert(key);
+                    } else {
+                        failures.push(format!(
+                            "{name} ({}[{idx}]): intercept addition without intercept-needed requirement",
+                            if is_ability { "ability" } else { "mode" }
+                        ));
+                    }
+                }
+            }
+        }
+        assert!(checked >= 100, "{checked} additions walked");
+        assert!(failures.is_empty(), "{}", failures.join("\n"));
+        for key in STEALTH_NEED_WAIVED {
+            assert!(
+                s_waived_seen.contains(key),
+                "{key:?}: stale in STEALTH_NEED_WAIVED"
+            );
+        }
+        for key in INTERCEPT_NEED_WAIVED {
+            assert!(
+                i_waived_seen.contains(key),
+                "{key:?}: stale in INTERCEPT_NEED_WAIVED"
+            );
+        }
+    }
+
     /// A card put on the opposing minion needs it there: no target once it
     /// burned (RTR 20030519).
     #[test]

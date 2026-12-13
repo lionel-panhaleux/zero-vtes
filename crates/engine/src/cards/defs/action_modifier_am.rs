@@ -1409,8 +1409,8 @@ pub static BREATH_OF_THANATOS: CardDef = CardDef {
 
 /// "Only usable during a bleed action. [dem] +1 bleed (limited). [DEM] +1
 /// stealth and +1 bleed (limited)." ([DEM]: during a bleed only, ANK
-/// 20171023.) [DEM] one mode in both windows, any time in the bleed: its
-/// bleed lifts the not-needed bar (advanced rules §1.6).
+/// 20171023, RTR 19941109; only while stealth is needed, TOM 19951109,
+/// advanced rules §1.6.5, §3.2.1.)
 pub static CONFUSION: CardDef = CardDef {
     name: "Confusion",
     modes: &[
@@ -1418,7 +1418,7 @@ pub static CONFUSION: CardDef = CardDef {
         mode_of(
             &[Window::ActionStealthIntercept, Window::ActionDuring],
             Actor::ActingMinion,
-            &[Requirement::IsBleed],
+            &[Requirement::IsBleed, Requirement::StealthNeeded],
             &[Effect::AddStealth(1), bleed(1, true)],
         ),
     ],

@@ -1209,17 +1209,18 @@ fn coma_needs_close_range() {
 
 // Confusion: "Only usable during a bleed action. [dem] +1 bleed (limited).
 // [DEM] +1 stealth and +1 bleed (limited)." [ANK 20171023] [RTR 19941109]
-// "[DEM] Can only be used during a bleed action": a bleed for 2; on a
-// hunt, not offered.
+// "[DEM] Can only be used during a bleed action": during a blocked bleed it
+// adds +1 stealth and +1 bleed; during a hunt needing stealth, never offered.
 #[test]
 fn confusion_adds_to_a_bleed_only() {
     let mut e = game(2);
     let a = e.add_minion(SeatId(0), find_card("Erebus"), 4, false);
     superior(&mut e, a, "dem");
     e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
-    e.add_minion(SeatId(1), plain("Ventrue", 0), 4, false);
+    let z = e.add_minion(SeatId(1), plain("Ventrue", 0), 4, false);
     hand(&mut e, 0, &["Confusion"]);
     pick(&mut e, bleed(a));
+    pick_when(&mut e, block(z));
     pick_when(&mut e, play(0, 1, a));
     until(&mut e, SeatId(0), WindowLabel::MinionPhase);
     assert_eq!(pool(&e)[1], 10 - 2);
@@ -1228,10 +1229,38 @@ fn confusion_adds_to_a_bleed_only() {
     let a = e.add_minion(SeatId(0), find_card("Erebus"), 1, false);
     superior(&mut e, a, "dem");
     e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
-    e.add_minion(SeatId(1), plain("Ventrue", 0), 4, false);
+    let z = e.add_minion(SeatId(1), plain("Ventrue", 0), 4, false);
     hand(&mut e, 0, &["Confusion"]);
+    hand(&mut e, 1, &["Enhanced Senses"]);
+    superior(&mut e, z, "aus");
     pick(&mut e, action(a, ActionKind::Hunt));
+    pick_when(&mut e, block(z));
+    pick_when(&mut e, play(0, 0, z));
     never_offered_until(&mut e, SeatId(0), WindowLabel::MinionPhase, play(0, 1, a));
+}
+
+// Confusion [DEM] adds stealth, so it cannot be played while stealth is not
+// needed even though it also adds +1 bleed (TOM 19951109; advanced rules
+// §1.6.5, §3.2.1): before a block attempt only [dem] is offered; once an
+// attempt meets stealth, [DEM] is offered too.
+#[test]
+fn confusion_superior_needs_the_stealth_to_be_needed() {
+    let mut e = game(2);
+    let a = e.add_minion(SeatId(0), find_card("Erebus"), 4, false);
+    superior(&mut e, a, "dem");
+    e.add_minion(SeatId(0), plain("Brujah", 0), 4, false);
+    let z = e.add_minion(SeatId(1), plain("Ventrue", 0), 4, false);
+    hand(&mut e, 0, &["Confusion"]);
+    pick(&mut e, bleed(a));
+    let req = expect(&mut e, SeatId(0), WindowLabel::ActionBlock);
+    assert_eq!(plays(&req), vec![play(0, 0, a)]);
+    pick(&mut e, Choice::Pass);
+    pick(&mut e, block(z));
+    let req = expect(&mut e, SeatId(0), WindowLabel::ActionBlock);
+    assert_eq!(plays(&req), vec![play(0, 0, a), play(0, 1, a)]);
+    pick(&mut e, play(0, 1, a));
+    until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+    assert_eq!(pool(&e)[1], 10 - 2);
 }
 
 // Confusion [DEM] during a block attempt that needs stealth: offered once,
