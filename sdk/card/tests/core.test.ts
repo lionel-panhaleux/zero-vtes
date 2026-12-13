@@ -43,7 +43,7 @@ describe('@krcg/vtes-card/core assets and config', () => {
     expect(DEFAULT_CARD_ASSETS).toEqual({
       staticBaseUrl: 'https://static.krcg.org',
       frameBaseUrl: 'https://static.krcg.org/frame',
-      iconBaseUrl: 'https://static.krcg.org/frame/icon',
+      iconBaseUrl: 'https://static.krcg.org/svg/icon',
       artBaseUrl: 'https://static.krcg.org/art',
       svgBaseUrl: 'https://static.krcg.org/svg',
       cryptBackUrl: 'https://static.krcg.org/card/cardbackcrypt.webp',
@@ -53,15 +53,19 @@ describe('@krcg/vtes-card/core assets and config', () => {
 
     const local = createCardAssets({ staticBaseUrl: 'http://127.0.0.1:8080/' })
     expect(local.frameBaseUrl).toBe('http://127.0.0.1:8080/frame')
-    expect(local.iconBaseUrl).toBe('http://127.0.0.1:8080/frame/icon')
+    expect(local.iconBaseUrl).toBe('http://127.0.0.1:8080/svg/icon')
     expect(local.artBaseUrl).toBe('http://127.0.0.1:8080/art')
     expect(local.cryptBackUrl).toBe('http://127.0.0.1:8080/card/cardbackcrypt.webp')
 
     expect(cardBackUrl(true)).toBe('https://static.krcg.org/card/cardbackcrypt.webp')
     expect(cardBackUrl(false)).toBe('https://static.krcg.org/card/cardbacklibrary.webp')
-    expect(costBadgeUrl('Blood')).toBe('https://static.krcg.org/frame/icon/blood.webp')
+    expect(costBadgeUrl('Blood')).toBe('https://static.krcg.org/svg/icon/blood-badge.svg')
+    expect(costBadgeUrl('Pool')).toBe('https://static.krcg.org/svg/icon/pool-badge.svg')
+    expect(costBadgeUrl('Conviction')).toBe(
+      'https://static.krcg.org/svg/icon/conviction-badge.svg',
+    )
     expect(specialTypeIconUrl('Conviction')).toBe(
-      'https://static.krcg.org/frame/icon/conviction.webp',
+      'https://static.krcg.org/svg/icon/conviction-badge.svg',
     )
   })
 

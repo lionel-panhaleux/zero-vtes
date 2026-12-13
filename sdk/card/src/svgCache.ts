@@ -7,8 +7,8 @@ const svgCache = new Map<string, ParsedSvg>()
 const inFlight = new Map<string, Promise<ParsedSvg | null>>()
 
 /** Tightened viewBox stripping the 11.4% outer margin from KRCG `-10 0 1010 1000` SVGs. */
-export const TIGHT_SQUARE_VIEWBOX = '84 84 832 832'
-export const POWER_SQUARE_VIEWBOX = '54 54 892 892'
+export const TIGHT_SQUARE_VIEWBOX = '84 86 832 832'
+export const POWER_SQUARE_VIEWBOX = '52 50 896 896'
 const DEFAULT_KRCG_VIEWBOX = '-10 0 1010 1000'
 
 export type TightenMode = boolean | 'power'

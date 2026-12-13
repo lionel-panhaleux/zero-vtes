@@ -11,7 +11,7 @@ describe('zvtes-web card asset configuration', () => {
   it('defaults CARD_ASSETS to https://static.krcg.org', () => {
     expect(CARD_ASSETS.staticBaseUrl).toBe('https://static.krcg.org')
     expect(CARD_ASSETS.frameBaseUrl).toBe('https://static.krcg.org/frame')
-    expect(CARD_ASSETS.iconBaseUrl).toBe('https://static.krcg.org/frame/icon')
+    expect(CARD_ASSETS.iconBaseUrl).toBe('https://static.krcg.org/svg/icon')
     expect(CARD_ASSETS.artBaseUrl).toBe('https://static.krcg.org/art')
     expect(CARD_ASSETS.svgBaseUrl).toBe('https://static.krcg.org/svg')
     expect(cardBackUrl(true, CARD_ASSETS)).toBe(

@@ -22,6 +22,10 @@ export function createCardAssets(
   overrides?: Partial<CardAssetConfig> | null,
 ): CardAssetConfig {
   const base = trimSlash(overrides?.staticBaseUrl || DEFAULT_STATIC_BASE_URL)
+  const svgBase =
+    overrides?.svgBaseUrl !== undefined
+      ? trimSlash(overrides.svgBaseUrl)
+      : `${base}/svg`
   return {
     staticBaseUrl: base,
     frameBaseUrl:
@@ -31,15 +35,12 @@ export function createCardAssets(
     iconBaseUrl:
       overrides?.iconBaseUrl !== undefined
         ? trimSlash(overrides.iconBaseUrl)
-        : `${base}/frame/icon`,
+        : `${svgBase}/icon`,
     artBaseUrl:
       overrides?.artBaseUrl !== undefined
         ? trimSlash(overrides.artBaseUrl)
         : `${base}/art`,
-    svgBaseUrl:
-      overrides?.svgBaseUrl !== undefined
-        ? trimSlash(overrides.svgBaseUrl)
-        : `${base}/svg`,
+    svgBaseUrl: svgBase,
     cryptBackUrl:
       overrides?.cryptBackUrl !== undefined
         ? overrides.cryptBackUrl
@@ -345,11 +346,11 @@ export function iconSvgUrl(
 }
 
 export function costBadgeUrl(
-  kind: 'Blood' | 'Pool',
+  kind: 'Blood' | 'Pool' | 'Conviction',
   assets?: Partial<CardAssetConfig> | CardAssetConfig | null,
 ): string {
   const cfg = resolveAssets(assets)
-  return `${cfg.iconBaseUrl}/${kind === 'Blood' ? 'blood' : 'pool'}.webp`
+  return `${cfg.iconBaseUrl}/${kind.toLowerCase()}-badge.svg`
 }
 
 export function specialTypeIconUrl(
@@ -357,7 +358,7 @@ export function specialTypeIconUrl(
   assets?: Partial<CardAssetConfig> | CardAssetConfig | null,
 ): string {
   const cfg = resolveAssets(assets)
-  return `${cfg.iconBaseUrl}/${code.toLowerCase()}.webp`
+  return `${cfg.iconBaseUrl}/${code.toLowerCase()}-badge.svg`
 }
 
 export function formatClanId(clanId: string): string {

@@ -7,6 +7,7 @@
     createCardAssets,
     frameHasBakedClanCrest,
     frameUrlForCard,
+    isImbuedCard,
     type CardAssetConfig,
   } from './assets'
   import { computeTextMetrics, parseCardText } from './cardText'
@@ -74,6 +75,7 @@
     detail === 'miniature' || (detail === 'auto' && width < 175),
   )
   let isCrypt = $derived(resolved?.kind === 'Crypt')
+  let isImbued = $derived(resolved ? isImbuedCard(resolved) : false)
 
   let localized = $derived(
     resolved ? getLocalizedCard(resolved, lang) : { name: '', text: '' },
@@ -134,8 +136,14 @@
         })
       } else if (t === 'Power') {
         groups.push({ icons: ['Action', 'Power'], lines: ['POWER', 'ACTION'] })
+      } else if (t === 'Ally') {
+        groups.push({ icons: ['Action', 'Ally'], lines: ['RECRUIT', 'ACTION'] })
+      } else if (t === 'Equipment') {
+        groups.push({ icons: ['Action', 'Equipment'], lines: ['EQUIP', 'ACTION'] })
+      } else if (t === 'Retainer') {
+        groups.push({ icons: ['Action', 'Retainer'], lines: ['EMPLOY', 'ACTION'] })
       } else if (t === 'Action Modifier') {
-        groups.push({ icons: ['Action Modifier'], lines: ['ACTION', 'MODIFIER'] })
+        groups.push({ icons: ['Action Modifier'], lines: ['MODIFIER'] })
       } else {
         groups.push({ icons: [t], lines: [t.toUpperCase()] })
       }
@@ -440,7 +448,11 @@
           </div>
 
           {#if displayCapacity != null}
-            <div class="capacity-num-slot" title={`Capacity ${displayCapacity}`}>
+            <div
+              class="capacity-num-slot"
+              class:is-imbued={isImbued}
+              title={`Capacity ${displayCapacity}`}
+            >
               <span class="capacity-num">{displayCapacity}</span>
             </div>
           {/if}
@@ -538,11 +550,12 @@
             </div>
           {/if}
 
-          {#if resolved.cost && (resolved.cost.type === 'Blood' || resolved.cost.type === 'Pool')}
+          {#if resolved.cost && (resolved.cost.type === 'Blood' || resolved.cost.type === 'Pool' || resolved.cost.type === 'Conviction')}
             <div
               class="lib-cost"
               class:cost-blood={resolved.cost.type === 'Blood'}
               class:cost-pool={resolved.cost.type === 'Pool'}
+              class:cost-conviction={resolved.cost.type === 'Conviction'}
               title={`${resolved.cost.value} ${resolved.cost.type}`}
             >
               <img
@@ -551,13 +564,6 @@
                 class="cost-bg"
                 draggable="false"
               />
-              <span class="cost-num">{resolved.cost.value}</span>
-            </div>
-          {:else if resolved.cost && resolved.cost.type === 'Conviction'}
-            <div
-              class="lib-cost cost-conviction"
-              title={`${resolved.cost.value} Conviction`}
-            >
               <span class="cost-num">{resolved.cost.value}</span>
             </div>
           {/if}
@@ -891,13 +897,18 @@
 
   .capacity-num-slot {
     position: absolute;
-    left: 86.8%;
-    top: 90.0%;
+    left: 87.2%;
+    top: 90.85%;
     width: 12.6%;
     height: 7.4%;
     display: flex;
     align-items: center;
     justify-content: center;
+  }
+
+  .capacity-num-slot.is-imbued {
+    left: 87.0%;
+    top: 90.3%;
   }
 
   .capacity-num {
@@ -1028,10 +1039,16 @@
       0 0 2px rgba(0, 0, 0, 0.9);
   }
 
+  .lib-cost.cost-blood {
+    left: 1.9%;
+    bottom: 4.5%;
+    width: 10.6%;
+  }
+
   .lib-cost.cost-blood .cost-num {
-    top: 68%;
-    font-size: 7.2cqw;
-    font-weight: 800;
+    top: 67%;
+    font-size: 6.9cqw;
+    font-weight: 900;
   }
 
   .lib-cost.cost-pool {
@@ -1043,17 +1060,27 @@
 
   .lib-cost.cost-pool .cost-num {
     top: 71.5%;
-    font-size: 5.4cqw;
-    font-weight: 800;
+    font-size: 5.9cqw;
+    font-weight: 900;
     color: #0b0a0c;
     text-shadow: none;
   }
 
   .lib-cost.cost-conviction {
+    left: 0.7%;
+    bottom: 4.4%;
+    width: 13.4%;
     aspect-ratio: 1;
-    border-radius: 50%;
-    background: radial-gradient(circle, #d6b669 0%, #806328 100%);
-    border: 1px solid #121011;
+    filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.9));
+  }
+
+  .lib-cost.cost-conviction .cost-num {
+    left: 44.8%;
+    top: 51.4%;
+    font-size: 5.8cqw;
+    font-weight: 900;
+    color: #0b0a0c;
+    text-shadow: none;
   }
 
   .lib-textbox {

@@ -202,6 +202,7 @@
     line-height: 0;
     flex-shrink: 0;
     position: relative;
+    box-sizing: border-box;
   }
 
   .icon-svg {
@@ -242,7 +243,7 @@
     background: #ffffff;
     color: #0b0a0c;
     border-radius: 1px;
-    padding: 0.05em;
+    padding: 4%;
   }
 
   .inline-square {
@@ -278,7 +279,7 @@
     background: #ffffff;
     color: #0b0a0c;
     border-radius: 50%;
-    padding: 0.06em;
+    padding: 4%;
     box-shadow: 0 0 0 0.7px rgba(11, 10, 12, 0.8);
   }
 

@@ -88,9 +88,11 @@ stays sharp at any scale:
      `static.krcg.org/svg/{disc,icon}/` strictly within the left marble column
      (`1.4%..12.8%`, clear of the `14.5%` vertical silver bar). Tighten
      `viewBox` on `inf` discipline and square card-type SVGs from
-     `-10 0 1010 1000` to `84 84 832 832`. Render Imbued virtues inside round
-     white circles, superior disciplines with generous white diamond borders,
-     no type icon on Master cards, type labels (`POLITICAL ACTION` + `1 Vote`,
+     `-10 0 1010 1000` to `84 86 832 832` (`52 50 896 896` for `power.svg`).
+     Render Imbued virtues inside round white circles, superior disciplines with
+     generous white diamond borders, no type icon on Master cards, stacked
+     Action icons and printed titles (`RECRUIT ACTION`, `EQUIP ACTION`,
+     `EMPLOY ACTION`, `POLITICAL ACTION` + `1 Vote`, `POWER ACTION`, `MODIFIER`,
      etc.) directly under the type icon, and library discipline icons centered
      vertically on the left bar.
    - **Clan crests and Paths**: the 26 legacy `VTES-MSE` frames (preserving
@@ -101,10 +103,12 @@ stays sharp at any scale:
      and library clan requirements overlay
      `static.krcg.org/svg/{clan,path}/*.svg` in `#0b0a0c` with a heavy vector
      white stroke halo (`paint-order: stroke fill`).
-   - **V5 cost & special type icons**: modern V5 white-outlined blood teardrop
-     (`Blood.png`), white skull-diamond pool icon (`Pool.png`), white crescent
-     Event moon (`Event.png`), and authentic Conviction starburst
-     (`conviction.webp`).
+   - **Cost & special-type badges**: pure vector SVGs alongside the preexisting
+     icons in `static.krcg.org/svg/icon/`: white-outlined crimson blood teardrop
+     (`blood-badge.svg`), white skull-diamond pool badge (`pool-badge.svg`),
+     white crescent Event moon (`event-badge.svg`), and white Conviction
+     starburst (`conviction-badge.svg`, shared by both Conviction card types and
+     Conviction cost badges).
    - **Crypt discipline order**: **Inferior A–Z on top, Superior A–Z below**.
 4. **Layer 3 — Vectorized card text (`static.krcg.org/data/v5/vtes.json`)**:
    - **V5 text hierarchy**: card names left-aligned; library requirements first
@@ -426,12 +430,14 @@ Predator on RIGHT**.
 
 1. **Reusable card compositor (`sdk/card/`, `@krcg/vtes-card`) and
    `static.krcg.org` assets**:
-   - All 65 transparent-window WebP frames, 4 blank V5 cost/special badges
-     (`/frame/icon/`), `frame/manifest.json`, SIL OFL 1.1 card fonts
-     (`/web/fonts/` + `/web/vtes-card-fonts.css`), and build-generated cropped
-     art (`/art/<slug>.webp`) live on `static.krcg.org` (`../krcg-static`),
-     alongside `static/cards.html` (human guide + live `<vtes-card>` demo),
-     `static/web/vtes-card.{js,css}`, and `static/llms.txt`.
+   - All 65 transparent-window WebP frames (`frame/`), `frame/manifest.json`,
+     4 blank vector cost/special-type badges
+     (`/svg/icon/{blood,pool,event,conviction}-badge.svg`), SIL OFL 1.1 card
+     fonts (`/web/fonts/` + `/web/vtes-card-fonts.css`), and build-generated
+     cropped art (`/art/<slug>.webp`) live on `static.krcg.org`
+     (`../krcg-static`), alongside `static/cards.html` (human guide + live
+     `<vtes-card>` demo), `static/web/vtes-card.{js,css}`, and
+     `static/llms.txt`.
    - Monorepo `sdk/card/` exports `@krcg/vtes-card/core` (headless TS),
      `@krcg/vtes-card/svelte` (native Svelte 5 `CardFace` + `SvgIcon`), and
      `@krcg/vtes-card` (`<vtes-card>` Web Component + `vtes-card.css`),
