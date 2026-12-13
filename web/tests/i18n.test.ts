@@ -242,13 +242,20 @@ describe('i18n interpolation, plurals, and ordinals', () => {
 function validateLocaleParity(
   canonical: Messages,
   candidate: Record<string, string>,
-): { missing: string[]; extra: string[]; empty: string[]; placeholderMismatches: string[] } {
+): {
+  missing: string[]
+  extra: string[]
+  empty: string[]
+  placeholderMismatches: string[]
+  logWhitespaceMismatches: string[]
+} {
   const canonicalKeys = Object.keys(canonical) as MessageKey[]
   const candidateKeys = new Set(Object.keys(candidate))
   const missing: string[] = []
   const extra: string[] = []
   const empty: string[] = []
   const placeholderMismatches: string[] = []
+  const logWhitespaceMismatches: string[] = []
 
   for (const key of canonicalKeys) {
     if (!candidateKeys.has(key)) {
@@ -269,17 +276,34 @@ function validateLocaleParity(
         `${key}: expected {${expectedParams.join(',')}}, got {${actualParams.join(',')}}`,
       )
     }
+    if (key.startsWith('log.')) {
+      const leadMatch = canonical[key].startsWith(' ') === val.startsWith(' ')
+      const trailMatch = canonical[key].endsWith(' ') === val.endsWith(' ')
+      if (!leadMatch || !trailMatch) {
+        logWhitespaceMismatches.push(`${key}: expected "${canonical[key]}", got "${val}"`)
+      }
+    }
   }
   const canonicalSet = new Set<string>(canonicalKeys)
   for (const key of candidateKeys) {
     if (!canonicalSet.has(key)) extra.push(key)
   }
-  return { missing, extra, empty, placeholderMismatches }
+  return { missing, extra, empty, placeholderMismatches, logWhitespaceMismatches }
 }
 
 describe('i18n catalog completeness and {param} placeholder parity', () => {
-  it('registers DEFAULT_LOCALE and validates every registered locale against canonical en', () => {
+  it('registers all five locales and validates every registered locale against canonical en', () => {
     expect(LOCALES.some((l) => l.code === DEFAULT_LOCALE)).toBe(true)
+    expect(LOCALES.map((l) => l.code)).toEqual(['en', 'fr', 'es', 'pt-BR', 'it'])
+
+    const registeredCodes = LOCALES.map((l) => l.code)
+    expect(resolveLocaleTag('fr-CA', registeredCodes)).toBe('fr')
+    expect(resolveLocaleTag('es-MX', registeredCodes)).toBe('es')
+    expect(resolveLocaleTag('pt', registeredCodes)).toBe('pt-BR')
+    expect(resolveLocaleTag('pt-BR', registeredCodes)).toBe('pt-BR')
+    expect(resolveLocaleTag('pt-PT', registeredCodes)).toBe('pt-BR')
+    expect(resolveLocaleTag('it-IT', registeredCodes)).toBe('it')
+    expect(detectBrowserLocale(['de-DE'], registeredCodes, DEFAULT_LOCALE)).toBe('en')
 
     for (const def of LOCALES) {
       expect(def.nativeName.trim().length).toBeGreaterThan(0)
@@ -292,6 +316,93 @@ describe('i18n catalog completeness and {param} placeholder parity', () => {
         report.placeholderMismatches,
         `${def.code} placeholder mismatches`,
       ).toEqual([])
+      expect(
+        report.logWhitespaceMismatches,
+        `${def.code} log whitespace mismatches`,
+      ).toEqual([])
+    }
+  })
+
+  it('uses authentic VTES terminology per locale and prevents untranslated English sentence leakage', () => {
+    // Core official VTES terms grounded in primogen vtes_guide(terms) + KRCG.
+    expect(t('phase.unlock', undefined, 'fr')).toBe('Redressement')
+    expect(t('actionKind.bleed', undefined, 'fr')).toBe('Morsure')
+    expect(t('zone.ash_heap', undefined, 'fr')).toBe('Tas de cendres')
+    expect(t('zone.torpor', undefined, 'fr')).toBe('Torpeur')
+    expect(t('seatArea.poolTitle', undefined, 'fr')).toBe('Réserve')
+    expect(t('stage.stealth', undefined, 'fr')).toBe('Discrétion')
+    expect(t('stage.intercept', undefined, 'fr')).toBe('Interception')
+    expect(t('seatArea.edge', undefined, 'fr')).toBe('Avantage')
+    expect(t('cardType.retainer', undefined, 'fr')).toBe('Compagnon')
+
+    expect(t('phase.unlock', undefined, 'es')).toBe('Enderezamiento')
+    expect(t('phase.master', undefined, 'es')).toBe('Heril')
+    expect(t('actionKind.bleed', undefined, 'es')).toBe('Sangrar')
+    expect(t('zone.ash_heap', undefined, 'es')).toBe('Montón de ceniza')
+    expect(t('zone.torpor', undefined, 'es')).toBe('Letargo')
+    expect(t('stage.stealth', undefined, 'es')).toBe('Sigilo')
+    expect(t('stage.intercept', undefined, 'es')).toBe('Intercepción')
+    expect(t('seatArea.edge', undefined, 'es')).toBe('Ventaja')
+    expect(t('cardType.retainer', undefined, 'es')).toBe('Criado')
+
+    expect(t('phase.unlock', undefined, 'pt-BR')).toBe('Destravar')
+    expect(t('actionKind.bleed', undefined, 'pt-BR')).toBe('Sangrar')
+    expect(t('zone.ash_heap', undefined, 'pt-BR')).toBe('Pilha de Cinzas')
+    expect(t('seatArea.poolTitle', undefined, 'pt-BR')).toContain('Recurso')
+    expect(t('stage.stealth', undefined, 'pt-BR')).toBe('Furtividade')
+    expect(t('stage.intercept', undefined, 'pt-BR')).toBe('Percepção')
+    expect(t('seatArea.edge', undefined, 'pt-BR')).toBe('Vantagem')
+    expect(t('cardType.retainer', undefined, 'pt-BR')).toBe('Lacaio')
+    expect(t('sect.sabbat', undefined, 'pt-BR')).toBe('Sabá')
+
+    expect(t('phase.unlock', undefined, 'it')).toBe('Disimpegno')
+    expect(t('phase.master', undefined, 'it')).toBe('Dominus')
+    expect(t('actionKind.bleed', undefined, 'it')).toBe('Dissanguare')
+    expect(t('zone.ash_heap', undefined, 'it')).toBe('Pila degli Scarti')
+    expect(t('zone.torpor', undefined, 'it')).toBe('Torpore')
+    expect(t('seatArea.poolTitle', undefined, 'it')).toBe('Risorse')
+    expect(t('stage.stealth', undefined, 'it')).toBe('Furtività')
+    expect(t('stage.intercept', undefined, 'it')).toBe('Intercetto')
+    expect(t('seatArea.edge', undefined, 'it')).toBe('Vantaggio')
+    expect(t('cardType.retainer', undefined, 'it')).toBe('Seguace')
+    expect(t('title.justicar', undefined, 'it')).toBe('Conciliatore')
+
+    // Multi-word entries allowed to match English verbatim (proper nouns, URLs,
+    // exact VTES cognates, or format-only strings).
+    const ALLOWED_VERBATIM_MULTIWORD = new Set<MessageKey>([
+      'app.title',
+      'frontdoor.linkPlaceholder',
+      'frontdoor.savedLinkMeta',
+      'frontdoor.darkPackAlt',
+      'deck.preview.totalsShort',
+      'tabletop.influenceSlot',
+      'tabletop.transferBackLabel',
+      'stage.combatTag',
+      'harness.miniCap',
+      'effect.counters.conviction',
+      'effect.corruption.plusN',
+      'setx.xCounters',
+      'vote.priscusCount',
+      'vote.describeMinionDetail',
+      'pace.tag.combatRound',
+      'log.actionOutcome',
+      'log.strikeRound',
+      'log.referendumEnds',
+    ])
+
+    for (const def of LOCALES) {
+      if (def.code === 'en') continue
+      const leaked: string[] = []
+      for (const key of Object.keys(en) as MessageKey[]) {
+        if (ALLOWED_VERBATIM_MULTIWORD.has(key)) continue
+        const enVal = en[key]
+        const locVal = def.messages[key]
+        const stripped = enVal.replace(/\{[^}]+\}/g, '').trim()
+        if (locVal === enVal && enVal.includes(' ') && stripped.length >= 4) {
+          leaked.push(`${key}: "${locVal}"`)
+        }
+      }
+      expect(leaked, `${def.code} unexpected verbatim English strings`).toEqual([])
     }
   })
 
@@ -446,9 +557,9 @@ describe('Card.svelte lang forwarding and LocaleSelector UI', () => {
     setCardCatalog([FRENCH_ACTION_MOD])
 
     expect(localizedCardName(100401, undefined, 'en')).toBe('Conditioning')
-    expect(localizedCardName(100401, undefined, 'fr' as never)).toBe('Conditionnement')
+    expect(localizedCardName(100401, undefined, 'fr')).toBe('Conditionnement')
     expect(
-      localizedMinionName({ card: { id: 100401, numbered: 2 }, name: 'Conditioning' }, 'fr' as never),
+      localizedMinionName({ card: { id: 100401, numbered: 2 }, name: 'Conditioning' }, 'fr'),
     ).toBe('Conditionnement (2)')
 
     const frRendered = render(Card, {
@@ -466,16 +577,32 @@ describe('Card.svelte lang forwarding and LocaleSelector UI', () => {
     expect(enRendered.body).toContain('Conditioning')
     expect(enRendered.body).toContain('bleed')
     expect(enRendered.body).toContain('<span>MODIFIER</span>')
+
+    // Cards lacking KRCG translations fall back cleanly to English card face
+    // and English side-column labels without mixing languages.
+    for (const fallbackLang of ['es', 'pt-BR', 'it'] as const) {
+      expect(localizedCardName(100401, undefined, fallbackLang)).toBe('Conditioning')
+      const rendered = render(Card, {
+        props: { cardId: 100401, lang: fallbackLang, width: 244, loupe: true },
+      })
+      expect(rendered.body).toContain('aria-label="Conditioning"')
+      expect(rendered.body).toContain('bleed')
+      expect(rendered.body).toContain('<span>MODIFIER</span>')
+    }
   })
 
-  it('renders LocaleSelector in both full and compact footer modes', () => {
+  it('renders LocaleSelector with all five locales in both full and compact footer modes', () => {
     const full = render(LocaleSelector, { props: {} })
     expect(full.body).toContain('aria-label="Language"')
-    expect(full.body).toContain('English')
+    for (const label of ['English', 'Français', 'Español', 'Português (BR)', 'Italiano']) {
+      expect(full.body).toContain(`>${label}<`)
+    }
 
     const compact = render(LocaleSelector, { props: { compact: true } })
     expect(compact.body).toContain('is-compact')
-    expect(compact.body).toContain('>EN<')
+    for (const short of ['EN', 'FR', 'ES', 'PT', 'IT']) {
+      expect(compact.body).toContain(`>${short}<`)
+    }
   })
 })
 

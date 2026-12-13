@@ -10,6 +10,10 @@ import {
   type LocaleDefinition,
 } from './catalog'
 import { en, type MessageKey, type Messages } from './locales/en'
+import { es } from './locales/es'
+import { fr } from './locales/fr'
+import { it } from './locales/it'
+import { ptBR } from './locales/pt-BR'
 import {
   LOCALE_STORAGE_KEY,
   createLocaleStore,
@@ -33,8 +37,12 @@ export {
   createLocaleStore,
   detectBrowserLocale,
   en,
+  es,
+  fr,
   getLocale,
+  it,
   normalizeLocaleTag,
+  ptBR,
   resetLocaleOverride,
   resolveLocaleTag,
   setLocale,

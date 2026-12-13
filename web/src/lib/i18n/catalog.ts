@@ -1,4 +1,8 @@
 import { en, type Messages } from './locales/en'
+import { es } from './locales/es'
+import { fr } from './locales/fr'
+import { it } from './locales/it'
+import { ptBR } from './locales/pt-BR'
 
 export interface LocaleDefinition<Code extends string = string> {
   readonly code: Code
@@ -13,6 +17,30 @@ export const LOCALES = [
     nativeName: 'English',
     shortLabel: 'EN',
     messages: en,
+  },
+  {
+    code: 'fr',
+    nativeName: 'Français',
+    shortLabel: 'FR',
+    messages: fr,
+  },
+  {
+    code: 'es',
+    nativeName: 'Español',
+    shortLabel: 'ES',
+    messages: es,
+  },
+  {
+    code: 'pt-BR',
+    nativeName: 'Português (BR)',
+    shortLabel: 'PT',
+    messages: ptBR,
+  },
+  {
+    code: 'it',
+    nativeName: 'Italiano',
+    shortLabel: 'IT',
+    messages: it,
   },
 ] as const satisfies readonly LocaleDefinition[]
 

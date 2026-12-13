@@ -24,5 +24,3 @@ Context lives in the docs; asks live here. Bulky context for an in-flight line
 goes in `board/<slug>.md`, deleted with the line.
 
 Board changes ride the commit that earns them.
-
-- **Add VTES-authentic `fr`, `es`, `pt-BR`, and `it` locale catalogs to `zvtes-web`**: translate 100% of the typed `web/src/lib/i18n/` catalog (UI chrome, Front Door, game terms, selections, options, prompts, and log lines) for French, Spanish, Brazilian Portuguese, and Italian, grounded in `primogen` `vtes_guide(topic="terms")` and cross-checked against KRCG `vtes.json` official `fr`/`es` card texts with no made-up terminology or English leakage, and enable the compact locale selector for `en`/`fr`/`es`/`pt-BR`/`it` (cards without KRCG translations falling back cleanly to English). Done when `tsc --noEmit` and Vitest confirm 100% key coverage, placeholder parity, and non-empty translations across all five locales, and `mise run test` and `mise run stale` pass. Docs: `docs/web-ui.md`.

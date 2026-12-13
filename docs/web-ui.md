@@ -481,29 +481,35 @@ Predator on RIGHT**.
    - Run locally against a local `zvtes-server` with
      `VITE_ENGINE_SERVER=http://127.0.0.1:8040 npm run dev --prefix web`.
    - **Internationalization (`web/src/lib/i18n/`)**:
-     - Typed canonical `en` catalog (`locales/en.ts`, exporting `MessageKey`
-       and `Messages`), locale registry (`catalog.ts`), reactive Svelte 5
-       locale store (`store.svelte.ts`) defaulting to `navigator.languages`
-       (BCP-47 exact then base-subtag matching, fallback `'en'`) with
+     - Ships five complete VTES-authentic locales — `en` (`English`), `fr`
+       (`Français`), `es` (`Español`), `pt-BR` (`Português (BR)`), and `it`
+       (`Italiano`) — typed against the canonical `en` catalog
+       (`locales/en.ts`, exporting `MessageKey` and `Messages`) with standalone
+       `locales/{fr,es,pt-BR,it}.ts` files grounded in official VTES
+       terminology (`primogen` `vtes_guide(topic="terms")` and KRCG `vtes.json`
+       `fr`/`es` card texts) and registered in `LOCALES` (`catalog.ts`).
+     - Reactive Svelte 5 locale store (`store.svelte.ts`) defaults to
+       `navigator.languages` (BCP-47 exact then base-subtag matching, e.g.
+       `fr-CA` → `fr`, `pt`/`pt-PT` → `pt-BR`, fallback `'en'`) with
        `localStorage` persistence (`zvtes.web.locale`) and SSR-safe
-       `document.documentElement.lang` sync, `{param}` interpolation and
-       `Intl.PluralRules` cardinal/ordinal helpers (`index.ts`), and exhaustive
-       `@krcg/zvtes-client` enum maps (`enums.ts`). Additional locales drop in
-       as standalone `locales/<code>.ts` files typed against `Messages` and
-       registered in `LOCALES`.
+       `document.documentElement.lang` sync, paired with `{param}`
+       interpolation, `Intl.PluralRules` cardinal/ordinal helpers (`index.ts`),
+       and exhaustive `@krcg/zvtes-client` enum maps (`enums.ts`).
      - Compact `LocaleSelector.svelte` sits in both the Front Door header
        (`FrontDoor.svelte`) and the right-rail table footer
        (`RightColumn.svelte`), switching UI, prompts, deck preview, card faces,
        and the live game log reactively mid-game without reload. `Card.svelte`
        forwards `lang` (defaulting to the active locale) to `@krcg/vtes-card`
-       `CardFace` and `cardDisplayName` / `getLocalizedCard`, and every
-       user-visible string across `web/src/` resolves through
-       `web/src/lib/i18n/`.
+       `CardFace` and `cardDisplayName` / `getLocalizedCard`; cards without a
+       localized KRCG text fall back cleanly to English card faces and English
+       side-column card-type labels so cards never mix languages.
      - Verified by `web/tests/i18n.test.ts` (browser-default + `localStorage` +
-       `document.documentElement.lang` sync, catalog completeness and `{param}`
-       placeholder parity across `LOCALES`, exhaustive `@krcg/zvtes-client`
-       enum coverage, `Card.svelte` `lang` forwarding, and a Svelte template
-       audit catching hardcoded English text or static user-facing attributes).
+       `document.documentElement.lang` sync, 100% key coverage, `{param}`
+       placeholder parity, `log.*` whitespace parity, VTES terminology &
+       English-leakage checks across all five locales, exhaustive
+       `@krcg/zvtes-client` enum coverage, `Card.svelte` `lang` forwarding and
+       untranslated-card fallback, and a Svelte template audit catching
+       hardcoded English text or static user-facing attributes).
    - **Brand icons, SEO, social card, and AI discovery** (`web/index.html`,
      `web/public/`): ships a V5 Print Charcoal icon set (`favicon.svg`,
      multi-size `favicon.ico` at `16`/`32`/`48`, `180x180`
