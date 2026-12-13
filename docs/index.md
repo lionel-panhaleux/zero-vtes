@@ -9,6 +9,8 @@ on a date, recurrence, or outside trigger sits in [`../WATCH.md`](../WATCH.md).
 
 ## Start here
 
+- [`bot-architecture.pdf`](bot-architecture.pdf) — 7-page overview of the Rust
+  rules engine (41 windows, card mechanics slots, Smart Pass) and AI player.
 - [`principles.md`](principles.md) — human-chosen paradigms across architecture,
   rules, code, testing, review, and git. `/intake` and `reviewer` check against
   this page.
