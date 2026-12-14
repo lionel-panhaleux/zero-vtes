@@ -27,19 +27,18 @@ pub use modifier::{Layer, Modifier, Scope, Trained};
 pub(crate) use query::merged_def;
 pub use query::{
     ability_disciplines, any_of_once_keys, ash_ally, became, becomes_weapon, blood_cost,
-    borne_printable, burns_at_action_end, burns_at_combat_end, burns_empty_at_unlock_phase_end,
-    burns_without_counters, card_title, conviction_cost, discipline_key, equipment_or_conviction,
-    gives_maneuver, gives_press, grants_intercept, hold_of, holds_stat, is_discipline,
-    is_equipment_in_play, is_gun, is_investment, is_melee_weapon, is_ranged_weapon, is_trophy,
-    is_weapon, library_mode, lookup, makes_unique_vampire, mask_capable, meets_as_if, meets_once,
-    melee_strike, met_once_for_card, minion_stats, mode_redirects_bleed, mortal_hire, name_stats,
-    once_keys, plain_equipment, played_action_card_at, played_action_card_targets,
-    played_tags_require, plays_as_camarilla, plays_as_sect_or_title, pool_cost, printing, prints,
-    puts_vampire_in_play, regular_strike_damage, removed_once_played, requires_imbued,
-    requires_non_laibon_title, retainer_starting_life, searches_store, term_filter_holds, terms_x,
-    title_dormant_as_camarilla, title_grant, trait_requirements, trait_target_requirements,
-    trophy_blood, trophy_cap, uses_counters, vampire, vampire_of, weapon_damage_strike, widen,
-    DISCIPLINE_KEYS,
+    borne_printable, burns_at_action_end, burns_at_combat_end, burns_without_counters, card_title,
+    conviction_cost, discipline_key, equipment_or_conviction, gives_maneuver, gives_press,
+    grants_intercept, hold_of, holds_stat, is_discipline, is_equipment_in_play, is_gun,
+    is_investment, is_melee_weapon, is_ranged_weapon, is_trophy, is_weapon, library_mode, lookup,
+    makes_unique_vampire, mask_capable, meets_as_if, meets_once, melee_strike, met_once_for_card,
+    minion_stats, mode_redirects_bleed, mortal_hire, name_stats, once_keys, plain_equipment,
+    played_action_card_at, played_action_card_targets, played_tags_require, plays_as_camarilla,
+    plays_as_sect_or_title, pool_cost, printing, prints, puts_vampire_in_play,
+    regular_strike_damage, removed_once_played, requires_imbued, requires_non_laibon_title,
+    retainer_starting_life, searches_store, term_filter_holds, terms_x, title_dormant_as_camarilla,
+    title_grant, trait_requirements, trait_target_requirements, trophy_blood, trophy_cap,
+    uses_counters, vampire, vampire_of, weapon_damage_strike, widen, DISCIPLINE_KEYS,
 };
 pub use requirement::Requirement;
 use vocab::SPECIFIC_TITLES;

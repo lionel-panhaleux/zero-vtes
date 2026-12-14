@@ -1562,7 +1562,7 @@ impl Engine {
                     {
                         continue;
                     }
-                    let targets: Vec<Target> = match mode.target {
+                    let mut targets: Vec<Target> = match mode.target {
                         None => vec![Target::None],
                         Some(spec) => match spec.kind {
                             TargetKind::Uncontrolled => {
@@ -1708,6 +1708,13 @@ impl Engine {
                                 .collect(),
                         },
                     };
+                    // Playable with X=0 without a ready matching vampire
+                    // (LSJ 20050105-1).
+                    if targets.is_empty()
+                        && mode.effects.contains(&Effect::CountersFromTargetCapacity)
+                    {
+                        targets.push(Target::None);
+                    }
                     let discount = actor.map_or(0, |m| recruit_off(st, (card, mi as u8), mode, m));
                     let second_needed = match mode.terms {
                         Some(Terms::SecondTarget { paired }) => Some(paired),

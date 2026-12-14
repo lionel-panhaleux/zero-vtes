@@ -597,6 +597,7 @@ impl Effect {
             | E::ReadyVampiresGainBurnedBlood
             | E::BloodMovesFromActing { .. }
             | E::Stun
+            | E::BurnSelfWithoutCounters
             | E::BurnCopiesYouControl => (Family::Shared, false, None),
             E::CounterToTarget(..)
             | E::BloodPerHostage
@@ -658,7 +659,6 @@ impl Effect {
             | E::AddCounterIfHeldVampire(..)
             | E::BurnSelfAtCounters(..)
             | E::RemoveCounter(..)
-            | E::BurnSelfWithoutCounters
             | E::HandSizeBonusUntilEndOfTurn(..)
             | E::MoveBetweenVampires(..)
             | E::PeekHand

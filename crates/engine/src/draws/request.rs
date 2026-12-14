@@ -1605,6 +1605,21 @@ impl Engine {
                     )
                     .collect(),
             ),
+            Interrupt::MaySaveEmptyLocation { seat, location, .. } => (
+                WindowLabel::ResolutionChoice,
+                std::iter::once(Choice::Pass)
+                    .chain(
+                        self.location_counter_savers(seat, location)
+                            .into_iter()
+                            .map(|(saver, ability)| Choice::UseAbility {
+                                source: crate::cards::AbilitySource::Card(saver),
+                                ability,
+                                actor: None,
+                                target: crate::cards::Target::Card(location),
+                            }),
+                    )
+                    .collect(),
+            ),
             Interrupt::CounterDestination { seat, filter } => (
                 WindowLabel::ResolutionChoice,
                 self.counter_destinations(seat, filter)

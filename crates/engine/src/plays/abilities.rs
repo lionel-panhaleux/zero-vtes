@@ -2660,7 +2660,7 @@ impl Engine {
     }
 
     /// Resolves an in-play ability; returns true if flow moved on.
-    fn resolve_ability(
+    pub(crate) fn resolve_ability(
         &mut self,
         source: AbilitySource,
         ability: u8,
@@ -4554,11 +4554,6 @@ impl Engine {
                     self.pay_pool_for_ability(ctx.seat, pool as i32);
                     if !self.state.seats[ctx.seat.index()].ousted {
                         self.state.cards[source.card().index()].counters += pool + bank;
-                    }
-                }
-                Effect::BurnSelfWithoutCounters => {
-                    if self.state.cards[source.card().index()].counters == 0 {
-                        self.burn_without_counters(source.card());
                     }
                 }
                 Effect::StoreFromPreyAsh => self.interrupts.push(Interrupt::StorePreyAsh {

@@ -1245,6 +1245,10 @@ ids!(
         /// non-aggravated damage; `seat` burns 0..=min(`about.n`, counters)
         /// counters on `card` (`set_x`) to prevent that much damage.
         MayPreventOutOfCombat,
+        /// Zero-counter location `card` is about to burn: `seat` may lock an
+        /// unlocked any-time counter-adding card (`use_ability`) to add a
+        /// counter first (LSJ 20050105-1), or let it burn (`pass`).
+        MaySaveEmptyLocation,
     }
 );
 ids!(

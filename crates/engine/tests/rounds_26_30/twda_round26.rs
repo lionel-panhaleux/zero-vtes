@@ -10103,32 +10103,93 @@ fn mask_of_a_thousand_faces_cannot_continue_after_bear_baiting() {
 
 /// Church of the Order of St. Blaise: [LSJ 20050105-1] "Church of the
 /// Order of St. Blaise may be used to add a counter to it before it burns
-/// if it has zero counters": Powerbase: Barranquilla's last blood moved to
-/// the pool, the Church adds a counter and it stays; without the Church, it
-/// burns as its controller passes.
+/// if it has zero counters": covers both playing Powerbase: Barranquilla with
+/// zero ready Sabbat vampires (X=0) and removing its last blood in unlock
+/// phase (burning immediately without waiting for phase end).
 #[test]
 fn church_of_st_blaise_saves_an_emptied_barranquilla() {
-    for church in [true, false] {
+    // 1. Played with no ready Sabbat vampire (X=0): Church may save first.
+    for save in [true, false] {
+        let mut e = game(2);
+        e.add_minion(SeatId(0), plain("Ventrue", 0), 4, false);
+        e.add_minion(SeatId(1), plain("Ventrue", 1), 4, false);
+        let ch = in_play(&mut e, 0, "Church of the Order of St. Blaise", None);
+        hand(&mut e, 0, &["Powerbase: Barranquilla"]);
+        e.at_master_phase();
+        pick(
+            &mut e,
+            Choice::Play {
+                card: 0,
+                mode: 0,
+                actor: None,
+                target: Target::None,
+            },
+        );
+        let req = request(&mut e);
+        let pb = CardId(e.state.cards.len() as u32 - 1);
+        assert_eq!(req.seat, SeatId(0));
+        assert_eq!(req.window, WindowLabel::ResolutionChoice);
+        let save_choice = use_card(ch, 0, None, Target::Card(pb));
+        assert!(req.options.contains(&save_choice));
+        // Smart prompt mode must ask with the Church save option kept.
+        let filtered = e.smart_filter(&req);
+        assert!(
+            matches!(
+                filtered,
+                zvtes::relevance::SmartDecision::Ask(ref kept)
+                    if kept.contains(&index_of(&req, save_choice))
+            ),
+            "smart_filter must keep Church save option: {filtered:?}"
+        );
+        if save {
+            e.choose(index_of(&req, save_choice));
+        } else {
+            e.choose(index_of(&req, Choice::Pass));
+        }
+        let _ = request(&mut e);
+        assert_eq!(e.state.cards[pb.index()].in_play, save, "X=0 save: {save}");
+        assert_eq!(e.state.cards[ch.index()].locked, save);
+        if save {
+            assert_eq!(e.state.cards[pb.index()].counters, 1);
+        }
+    }
+    // 2. Last blood moved to pool in unlock phase: burns immediately while
+    // still in unlock_abilities (Edge still available), unless Church saves it.
+    for church in [Some(true), Some(false), None] {
         let mut e = game(2);
         e.add_minion(SeatId(0), of_sect(Sect::Sabbat, 0), 4, false);
         e.add_minion(SeatId(0), of_sect(Sect::Sabbat, 1), 4, false);
         e.add_minion(SeatId(1), plain("Ventrue", 0), 4, false);
         e.add_minion(SeatId(1), plain("Ventrue", 1), 4, false);
-        let ch = in_play(&mut e, 0, "Church of the Order of St. Blaise", None);
+        e.state.seats[0].has_edge = true;
+        let ch = church.map(|_| in_play(&mut e, 0, "Church of the Order of St. Blaise", None));
         let loc = in_play(&mut e, 0, "Powerbase: Barranquilla", None);
         e.state.cards[loc.index()].counters = 1;
         to_window(&mut e, SeatId(1), WindowLabel::MinionPhase);
         until(&mut e, SeatId(0), WindowLabel::UnlockAbilities);
         pick(&mut e, use_card(loc, 0, None, Target::None));
         assert_eq!(e.state.seats[0].pool, 11);
-        assert!(e.state.cards[loc.index()].in_play, "not burned yet");
-        if church {
-            pick(&mut e, use_card(ch, 0, None, Target::Card(loc)));
+        if let (Some(save), Some(ch)) = (church, ch) {
+            let req = request(&mut e);
+            assert_eq!(req.window, WindowLabel::ResolutionChoice);
+            let save_choice = use_card(ch, 0, None, Target::Card(loc));
+            assert!(req.options.contains(&save_choice));
+            if save {
+                e.choose(index_of(&req, save_choice));
+            } else {
+                e.choose(index_of(&req, Choice::Pass));
+            }
         }
-        to_window(&mut e, SeatId(0), WindowLabel::MinionPhase);
+        let req = request(&mut e);
+        assert_eq!(
+            req.window,
+            WindowLabel::UnlockAbilities,
+            "still in unlock phase before pass"
+        );
+        let saved = church == Some(true);
         let c = &e.state.cards[loc.index()];
-        assert_eq!(c.in_play, church, "church: {church}");
-        if church {
+        assert_eq!(c.in_play, saved, "church: {church:?}");
+        if saved {
             assert_eq!(c.counters, 1);
         }
     }

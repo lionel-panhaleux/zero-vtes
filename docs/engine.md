@@ -707,6 +707,11 @@ CryptAlly}`.
   other seats' `legal_view` and host narration; rules-qa 125.4).
 - Riders fire through `fired_riders` / `printed_riders` and re-check
   `rider_fires` before each chosen rider resolves (§2).
+- `Engine::burn_without_counters` (`plays/replace.rs`) burns empty
+  `BurnSelfWithoutCounters` cards immediately, offering unlocked any-time
+  counter-adding location abilities (`Interrupt::MaySaveEmptyLocation`,
+  `LSJ 20050105-1`) before location-guard replacement
+  (`Interrupt::MayBurnAllyForLocation`, `LSJ 20001121`).
 
 ### 6.12 Printed vampire text
 

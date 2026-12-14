@@ -438,6 +438,7 @@ fn found_in(e: &Engine, req: &DecisionRequest) -> Option<ZoneRef> {
             | Interrupt::ActionX { .. }
             | Interrupt::NamedX { .. }
             | Interrupt::MayBurnAllyForLocation { .. }
+            | Interrupt::MaySaveEmptyLocation { .. }
             | Interrupt::CounterDestination { .. }
             | Interrupt::MayBurnInsteadOfUnlock { .. }
             | Interrupt::MayBurnWeapon { .. }
@@ -1689,6 +1690,10 @@ fn asked(x: &Ctx<impl Names>, i: Interrupt, choice: &Choice) -> Vec<Effect> {
             copy: Some(x.card(location)),
             ..Effect::new(EffectKind::Burn)
         }],
+        (Interrupt::MaySaveEmptyLocation { location, .. }, Choice::Pass) => vec![Effect {
+            copy: Some(x.card(location)),
+            ..Effect::new(EffectKind::Burn)
+        }],
         (
             Interrupt::MayBurnAllyForLocation {
                 location, emptied, ..
@@ -2196,7 +2201,8 @@ pub fn about(e: &Engine, req: &DecisionRequest, names: &impl Names) -> Option<Ab
                 minion: m(minion),
                 ..a()
             },
-            I::MayBurnAllyForLocation { location, .. } => About {
+            I::MayBurnAllyForLocation { location, .. }
+            | I::MaySaveEmptyLocation { location, .. } => About {
                 card: card(location),
                 ..a()
             },

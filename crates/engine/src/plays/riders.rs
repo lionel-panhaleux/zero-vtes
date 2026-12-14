@@ -47,18 +47,6 @@ impl Engine {
             .is_some_and(|d| d.riders.iter().any(|r| r.hook == Hook::UnlockPhaseEnd))
     }
 
-    /// Idempotent empty check at phase end, re-read after its ability.
-    fn empty_check_at_phase_end(&self, id: CardId) -> bool {
-        let at = HookAt::of(self.state.active);
-        cards::lookup(self.state.cards[id.index()].card).is_some_and(|d| {
-            d.riders.iter().any(|r| {
-                r.hook == Hook::UnlockPhaseEnd
-                    && r.effects == [Effect::BurnSelfWithoutCounters]
-                    && self.rider_fires(id, r, &at)
-            })
-        })
-    }
-
     /// Unlock-phase ordered window clockwise from active seat: mandatory
     /// riders/contests before passing (spec §1.1.2), phase-end riders on
     /// pass (LSJ 20080106), then others' abilities.
@@ -284,13 +272,6 @@ impl Engine {
             } => {
                 let seat = window.current().expect("impulse holder");
                 window.play();
-                // Re-read phase-end empty check on pass if ability emptied it
-                // after controller passed once (LSJ 20050105-1).
-                if let AbilitySource::Card(id) = *source {
-                    if self.empty_check_at_phase_end(id) && !pending.contains(&Pending::Rider(id)) {
-                        pending.push(Pending::Rider(id));
-                    }
-                }
                 let resume = Flow::Abilities {
                     window: window.clone(),
                     pending: pending.clone(),

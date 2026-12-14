@@ -6112,6 +6112,7 @@ pub static BOUNTY: CardDef = CardDef {
             &[
                 Effect::PutOnTarget,
                 Effect::EnterWithCountersPerX { per: 1, plus: 1 },
+                Effect::BurnSelfWithoutCounters,
             ],
         )
     }],

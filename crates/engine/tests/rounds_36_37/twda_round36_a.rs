@@ -3111,8 +3111,8 @@ fn guardian_ghoul_saves_a_location_from_conquest_of_humanity() {
 /// "So, you could 'save' the location via Guardian Ghoul, but then it
 /// would immediately be burned again, since it has no counters." [LSJ
 /// 20001121] Seat 0's Goth Band takes the last blood of seat 1's
-/// Powerbase: Barranquilla; as it burns (seat 1's unlock phase), seat 1 is
-/// offered its ghoul: taken, the ghoul burns, then the Powerbase.
+/// Powerbase: Barranquilla; it burns at once in seat 0's turn, offering seat
+/// 1 its ghoul: taken, the ghoul burns, then the Powerbase.
 #[test]
 fn guardian_ghoul_offered_when_goth_band_empties_a_powerbase() {
     let (mut e, band, _) = with_ally("Goth Band");
@@ -3125,11 +3125,171 @@ fn guardian_ghoul_offered_when_goth_band_empties_a_powerbase() {
     pick(&mut e, act(card, 0, band, Target::Card(pb)));
     let req = offering(&mut e, Choice::BurnInPlay { card: ghoul_card.0 });
     assert_eq!(req.seat, SeatId(1));
-    assert_eq!(e.state.active, SeatId(1), "at seat 1's unlock phase");
+    assert_eq!(e.state.active, SeatId(0), "at once, in seat 0's turn");
     assert_eq!(e.state.cards[pb.index()].counters, 0, "emptied by the band");
     e.choose(index_of(&req, Choice::BurnInPlay { card: ghoul_card.0 }));
     assert!(!e.state.minions[ghoul.index()].in_play);
     assert!(!e.state.cards[pb.index()].in_play, "burned again");
+}
+
+/// Goth Band emptying Ravnos Carnival burns it immediately; Church of the
+/// Order of St. Blaise may save it first (ahead of Guardian Ghoul) or decline
+/// into Guardian Ghoul.
+#[test]
+fn goth_band_empties_ravnos_carnival_with_church_and_ghoul() {
+    for save_with_church in [true, false] {
+        let (mut e, band, _) = with_ally("Goth Band");
+        let rc = in_play(&mut e, 1, "Ravnos Carnival", None);
+        e.state.cards[rc.index()].counters = 1;
+        let ch = in_play(&mut e, 1, "Church of the Order of St. Blaise", None);
+        in_play(&mut e, 0, "Leadership Vacuum", None);
+        let ghoul = e.add_ally(SeatId(1), find_library("Guardian Ghoul"));
+        let ghoul_card = ally_card(&e, ghoul);
+        let card = ally_card(&e, band);
+        pick(&mut e, act(card, 0, band, Target::Card(rc)));
+        let save_choice = Choice::UseAbility {
+            source: zvtes::cards::AbilitySource::Card(ch),
+            ability: 0,
+            actor: None,
+            target: Target::Card(rc),
+        };
+        let req = until(&mut e, SeatId(1), WindowLabel::ResolutionChoice);
+        assert_eq!(req.seat, SeatId(1));
+        assert_eq!(e.state.active, SeatId(0));
+        assert_eq!(e.state.cards[rc.index()].counters, 0);
+        assert!(req.options.contains(&save_choice));
+        if save_with_church {
+            e.choose(index_of(&req, save_choice));
+            let _ = request(&mut e);
+            assert!(e.state.cards[rc.index()].in_play);
+            assert_eq!(e.state.cards[rc.index()].counters, 1);
+            assert!(e.state.minions[ghoul.index()].in_play);
+        } else {
+            e.choose(index_of(&req, Choice::Pass));
+            let req = offering(&mut e, Choice::BurnInPlay { card: ghoul_card.0 });
+            e.choose(index_of(&req, Choice::Pass));
+            let _ = request(&mut e);
+            assert!(!e.state.cards[rc.index()].in_play);
+            assert!(e.state.minions[ghoul.index()].in_play);
+        }
+    }
+}
+
+/// Powerbase: Mexico City raided to 0 blood: Church of the Order of St. Blaise
+/// may add a counter before it burns (LSJ 20050105-1).
+#[test]
+fn church_of_st_blaise_saves_raided_powerbase_mexico_city() {
+    let mut e = game(2);
+    let a = e.add_minion(SeatId(0), plain("Brujah antitribu", 0), 4, false);
+    e.add_minion(SeatId(0), plain("Brujah antitribu", 1), 4, false);
+    e.add_minion(SeatId(1), textless(|c| c.capacity >= 4, 2), 4, false);
+    let mc = in_play(&mut e, 1, "Powerbase: Mexico City", None);
+    e.state.cards[mc.index()].counters = 3;
+    let ch = in_play(&mut e, 1, "Church of the Order of St. Blaise", None);
+    pick(&mut e, act(mc, 0, a, Target::None));
+    let save_choice = Choice::UseAbility {
+        source: zvtes::cards::AbilitySource::Card(ch),
+        ability: 0,
+        actor: None,
+        target: Target::Card(mc),
+    };
+    let req = until(&mut e, SeatId(1), WindowLabel::ResolutionChoice);
+    assert_eq!(req.seat, SeatId(1));
+    assert_eq!(e.state.cards[mc.index()].counters, 0);
+    assert!(req.options.contains(&save_choice));
+    e.choose(index_of(&req, save_choice));
+    let _ = request(&mut e);
+    assert!(e.state.cards[mc.index()].in_play);
+    assert_eq!(e.state.cards[mc.index()].counters, 1);
+    assert_eq!(e.state.seats[0].pool, 10 + 3);
+}
+
+/// Unique empty location (Powerbase: Barranquilla at X=0) played against a
+/// rival copy with Church of the Order of St. Blaise unlocked: Church save is
+/// asked before contesting (LSJ 20050105-1; spec §1.13.2). Saving contests
+/// both copies; passing burns the incoming copy leaving the rival uncontested.
+#[test]
+fn unique_empty_location_defers_contest_until_church_save_resolves() {
+    for save in [true, false] {
+        let mut e = game(2);
+        e.add_minion(SeatId(0), plain("Ventrue", 0), 4, false);
+        e.add_minion(SeatId(1), plain("Ventrue", 1), 4, false);
+        let rival = in_play(&mut e, 1, "Powerbase: Barranquilla", None);
+        e.state.cards[rival.index()].counters = 3;
+        let ch = in_play(&mut e, 0, "Church of the Order of St. Blaise", None);
+        hand(&mut e, 0, &["Powerbase: Barranquilla"]);
+        e.at_master_phase();
+        pick(
+            &mut e,
+            Choice::Play {
+                card: 0,
+                mode: 0,
+                actor: None,
+                target: Target::None,
+            },
+        );
+        let req = request(&mut e);
+        let pb = CardId(e.state.cards.len() as u32 - 1);
+        let save_choice = Choice::UseAbility {
+            source: zvtes::cards::AbilitySource::Card(ch),
+            ability: 0,
+            actor: None,
+            target: Target::Card(pb),
+        };
+        assert_eq!(req.seat, SeatId(0));
+        assert_eq!(req.window, WindowLabel::ResolutionChoice);
+        assert!(req.options.contains(&save_choice));
+        assert!(!e.state.cards[rival.index()].contested, "not contested yet");
+        if save {
+            e.choose(index_of(&req, save_choice));
+        } else {
+            e.choose(index_of(&req, Choice::Pass));
+        }
+        let _ = request(&mut e);
+        assert_eq!(e.state.cards[ch.index()].locked, save);
+        assert_eq!(e.state.cards[pb.index()].in_play, save);
+        assert_eq!(e.state.cards[pb.index()].contested, save);
+        assert_eq!(e.state.cards[rival.index()].contested, save);
+        if save {
+            assert_eq!(e.state.cards[pb.index()].counters, 1);
+        }
+    }
+}
+
+/// Bounty prints "Burn this card when it has no counters": Goth Band removing
+/// its last counter burns Bounty immediately.
+#[test]
+fn goth_band_empties_and_burns_bounty() {
+    let (mut e, band, _) = with_ally("Goth Band");
+    let host = e.add_minion(SeatId(1), textless(|c| c.capacity >= 4, 2), 4, false);
+    let bounty = in_play(&mut e, 1, "Bounty", Some(host));
+    e.state.cards[bounty.index()].counters = 1;
+    in_play(&mut e, 0, "Leadership Vacuum", None);
+    let card = ally_card(&e, band);
+    pick(&mut e, act(card, 0, band, Target::Card(bounty)));
+    until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+    assert!(!e.state.cards[bounty.index()].in_play);
+    assert!(ash_has(&e, 1, "Bounty"));
+}
+
+/// Week of Nightmares prints "If this card has no counters, each Ravnos burns
+/// 1 blood for each nightmare counter on them or is burned, then burn this
+/// card and the nightmare counters": Goth Band removing its last counter
+/// triggers that resolution and burns Week of Nightmares.
+#[test]
+fn goth_band_emptying_week_of_nightmares_triggers_resolution() {
+    let (mut e, band, _) = with_ally("Goth Band");
+    let rav = e.add_minion(SeatId(1), plain("Ravnos", 0), 4, false);
+    e.state.minions[rav.index()].nightmare = 2;
+    let won = in_play(&mut e, 1, "Week of Nightmares", None);
+    e.state.cards[won.index()].counters = 1;
+    in_play(&mut e, 0, "Leadership Vacuum", None);
+    let card = ally_card(&e, band);
+    pick(&mut e, act(card, 0, band, Target::Card(won)));
+    until(&mut e, SeatId(0), WindowLabel::MinionPhase);
+    assert!(!e.state.cards[won.index()].in_play);
+    assert_eq!(e.state.minions[rav.index()].blood, 2);
+    assert_eq!(e.state.minions[rav.index()].nightmare, 0);
 }
 
 /// Powerbase: New York: "Burn this card when the last blood counter on it is

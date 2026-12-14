@@ -1003,6 +1003,7 @@ impl Engine {
                                 .is_some_and(|max| st.minions[m.index()].blood < max)
                     })
             }
+            WindowLabel::ResolutionChoice => true,
             _ => false,
         }
     }

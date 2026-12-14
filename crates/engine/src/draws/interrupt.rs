@@ -1278,6 +1278,14 @@ pub enum Interrupt {
         n: u8,
         cause: Option<crate::notes::Cause>,
     },
+    /// Zero-counter location about to burn; controller may lock an any-time
+    /// counter-adding card to save it first (LSJ 20050105-1).
+    MaySaveEmptyLocation {
+        seat: SeatId,
+        location: CardId,
+        by: Option<SeatId>,
+        entering: bool,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1466,6 +1474,7 @@ impl Interrupt {
             | Interrupt::ActionX { seat, .. }
             | Interrupt::MayBurnInsteadOfUnlock { seat, .. }
             | Interrupt::MayBurnAllyForLocation { seat, .. }
+            | Interrupt::MaySaveEmptyLocation { seat, .. }
             | Interrupt::CounterDestination { seat, .. }
             | Interrupt::MayBurnWeapon { seat, .. }
             | Interrupt::MaySetNextRange { seat, .. }

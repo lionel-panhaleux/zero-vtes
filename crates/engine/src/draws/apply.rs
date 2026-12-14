@@ -791,7 +791,7 @@ impl Engine {
                 self.state.cards[card.index()].counters -= n;
                 self.state.gain_pool(seat, n as i32);
                 if self.state.cards[card.index()].counters == 0 {
-                    self.burn_card_in_play(card);
+                    self.burn_without_counters(card);
                 }
             }
             (Interrupt::TorporMassacre { .. }, Choice::Pass) => {
@@ -968,7 +968,7 @@ impl Engine {
                 let c = &mut self.state.cards[card.index()];
                 c.counters -= 1;
                 if c.counters == 0 {
-                    self.burn_card_in_play(card);
+                    self.burn_without_counters(card);
                 }
             }
             (Interrupt::LockForPool { card, n, .. }, Choice::ResolveRider { .. }) => {
@@ -3079,6 +3079,39 @@ impl Engine {
                 // counters" (LSJ 20001121).
                 if emptied && self.state.cards[location.index()].counters == 0 {
                     self.burn_card_in_play(location);
+                }
+            }
+            (Interrupt::MaySaveEmptyLocation { location, by, .. }, Choice::Pass) => {
+                self.interrupts.remove(0);
+                match by {
+                    Some(by) => self.burn_location_by_then(location, by, true),
+                    None => self.burn_card_in_play(location),
+                }
+            }
+            (
+                Interrupt::MaySaveEmptyLocation {
+                    seat,
+                    location,
+                    entering,
+                    ..
+                },
+                Choice::UseAbility {
+                    source: crate::cards::AbilitySource::Card(saver),
+                    ability,
+                    ..
+                },
+            ) => {
+                self.interrupts.remove(0);
+                self.resolve_ability(
+                    crate::cards::AbilitySource::Card(saver),
+                    ability,
+                    crate::cards::Target::Card(location),
+                    0,
+                    seat,
+                    None,
+                );
+                if entering && self.state.cards[location.index()].present() {
+                    self.enter_library_contest(location);
                 }
             }
             (Interrupt::CounterDestination { .. }, Choice::ChooseCard(c)) => {

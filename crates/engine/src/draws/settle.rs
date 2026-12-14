@@ -1004,6 +1004,31 @@ impl Engine {
                     }
                     true
                 }
+                Interrupt::MaySaveEmptyLocation {
+                    seat,
+                    location,
+                    by,
+                    entering,
+                } => {
+                    let loc = &self.state.cards[location.index()];
+                    if !loc.present() || loc.counters > 0 {
+                        let alive = loc.present();
+                        self.interrupts.remove(0);
+                        if entering && alive {
+                            self.enter_library_contest(location);
+                        }
+                        continue;
+                    }
+                    if self.location_counter_savers(seat, location).is_empty() {
+                        self.interrupts.remove(0);
+                        match by {
+                            Some(by) => self.burn_location_by_then(location, by, true),
+                            None => self.burn_card_in_play(location),
+                        }
+                        continue;
+                    }
+                    true
+                }
                 Interrupt::CounterDestination { seat, filter } => {
                     !self.counter_destinations(seat, filter).is_empty()
                 }

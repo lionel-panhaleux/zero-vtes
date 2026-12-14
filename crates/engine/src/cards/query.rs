@@ -2,7 +2,7 @@
 //! over static definitions and live state.
 
 use super::{
-    defs, holds_for_minion, vampires, CardDef, CardFilter, Effect, Hook, MetKey, ModeDef, Modifier,
+    defs, holds_for_minion, vampires, CardDef, CardFilter, Effect, MetKey, ModeDef, Modifier,
     PlayCtx, PlaysAsTitle, Requirement, Stat, StatSet, StrikeKind, Target, TargetKind, Terms,
     TitleClass, VampireDef, XCount, SPECIFIC_TITLES,
 };
@@ -521,14 +521,6 @@ pub fn burns_without_counters(card: u16) -> bool {
             || d.riders
                 .iter()
                 .any(|r| r.effects.contains(&Effect::BurnSelfWithoutCounters))
-    })
-}
-
-pub fn burns_empty_at_unlock_phase_end(card: u16) -> bool {
-    lookup(card).is_some_and(|d| {
-        d.riders.iter().any(|r| {
-            r.hook == Hook::UnlockPhaseEnd && r.effects.contains(&Effect::BurnSelfWithoutCounters)
-        })
     })
 }
 
@@ -1098,15 +1090,49 @@ pub fn uses_counters(card: u16) -> bool {
             Effect::EnterWithCounters(_)
                 | Effect::EnterWithCountersPerX { .. }
                 | Effect::EnterWithCountersPerMethuselah
+                | Effect::EnterWithCountersPerOwn { .. }
+                | Effect::EnterWithCountersPerOwnAnarch
+                | Effect::CountersFromTargetCapacity
+                | Effect::CountersFromActorCapacity { .. }
+                | Effect::CountersWhenAwarded(_)
+                | Effect::EntryCountersXPlus(_)
                 | Effect::AddCounter(_)
+                | Effect::AddCounterBelow(_)
+                | Effect::AddCounterIfHeldVampire(_)
+                | Effect::AddCounterForEnteringClan(_)
+                | Effect::AddCountersPerX(_)
+                | Effect::MayAddCounter
+                | Effect::PoolToCounter(_)
+                | Effect::PreyPoolToCounter(_)
+                | Effect::PoolToCounterPlusBank { .. }
                 | Effect::RemoveCounter(_)
+                | Effect::RemoveCountersX
+                | Effect::RemoveAllSourceCounters
                 | Effect::CounterToPool
                 | Effect::CountersToPool
+                | Effect::CounterToTarget(_)
                 | Effect::CounterToTargetBlood
+                | Effect::CountersToTargetBloodFed { .. }
+                | Effect::CountersFromOwnBleed(_)
+                | Effect::CountersPerDamage
+                | Effect::CountersToHostBlood(_)
+                | Effect::CountersToChosenAsBlood
+                | Effect::CountersToVanquisher { .. }
+                | Effect::CountersToUncontrolledTarget
+                | Effect::CountersXToUncontrolledTarget
+                | Effect::CountersXToActorBlood
+                | Effect::HunterBloodToCounters { .. }
+                | Effect::PayActionWithCountersX
+                | Effect::BloodToCard(_)
+                | Effect::Layer(Modifier::CounterPerOwnTransfer)
                 | Effect::BurnSelfWithoutCounters
+                | Effect::RemoveSelfWithoutCounters
                 | Effect::ActorBloodToSourceCard(_)
                 | Effect::ActorBloodToSourceCardUpTo { .. }
                 | Effect::RememberTargetSeatsVotes
+                | Effect::MayMakeAnarchForCounter
+                | Effect::CounterAtRoundEndIfHit
+                | Effect::BleedOutcomeCounters
         )
     };
     lookup(card).is_some_and(|d| {

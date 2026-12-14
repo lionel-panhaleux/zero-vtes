@@ -308,7 +308,20 @@ impl Engine {
                     let player = self.state.cards[id.index()].controller;
                     self.investment_played(player, Some(id));
                 }
-                self.enter_library_contest(id)
+                // Defer contesting until empty-location save resolves
+                // (LSJ 20050105-1; spec §1.13.2).
+                if let Some(Interrupt::MaySaveEmptyLocation { entering, .. }) =
+                    self.interrupts.iter_mut().find(|i| {
+                        matches!(
+                            i,
+                            Interrupt::MaySaveEmptyLocation { location, .. } if *location == id
+                        )
+                    })
+                {
+                    *entering = true;
+                } else {
+                    self.enter_library_contest(id);
+                }
             }
             None if self.played_from_removing_store(ctx.from) => {
                 let owner = self.played_card_owner(s, ctx.from);
@@ -1026,10 +1039,13 @@ impl Engine {
             }
             // Rises at 11+ counters immediately (ANK 20180723).
             Effect::CountersFromTargetCapacity => {
-                if let (Some(id), Target::Minion(t)) = (*in_play, ctx.target) {
-                    self.state.cards[id.index()].counters = self.state.capacity_of(t).unwrap_or(0);
+                if let Some(id) = *in_play {
+                    self.state.cards[id.index()].counters = match ctx.target {
+                        Target::Minion(t) => self.state.capacity_of(t).unwrap_or(0),
+                        _ => 0,
+                    };
                     if self.state.cards[id.index()].counters == 0 {
-                        self.burn_card_in_play(id);
+                        self.burn_without_counters(id);
                     }
                 }
             }
@@ -2615,7 +2631,7 @@ impl Engine {
                 let n = per * ctx.x + plus;
                 self.state.cards[id.index()].counters = n;
                 if n == 0 {
-                    self.burn_card_in_play(id);
+                    self.burn_without_counters(id);
                 }
             }
             Effect::EntersLocked => {
@@ -2942,7 +2958,7 @@ impl Engine {
                     .count();
                 self.state.cards[id.index()].counters = n.min(u8::MAX as usize) as u8;
                 if n == 0 {
-                    self.burn_card_in_play(id);
+                    self.burn_without_counters(id);
                 }
             }
             Effect::MoveBloodTargetToPoolX => {
@@ -2957,6 +2973,9 @@ impl Engine {
                 let Some(source) = *in_play else {
                     return;
                 };
+                if !self.state.cards[source.index()].in_play {
+                    return;
+                }
                 if cards::is_trophy(ctx.card) && self.state.cards[source.index()].host.is_none() {
                     return;
                 }
@@ -4483,6 +4502,19 @@ impl Engine {
                 v.skip_unlock = true;
             }
             Effect::GainEdgeAsPlayed => self.gain_edge(ctx.seat),
+            Effect::BurnSelfWithoutCounters => {
+                let id = match by {
+                    By::Play(id) => id,
+                    By::Ability(src) => Some(src.card()),
+                };
+                if let Some(id) = id {
+                    if self.state.cards[id.index()].present()
+                        && self.state.cards[id.index()].counters == 0
+                    {
+                        self.burn_without_counters(id);
+                    }
+                }
+            }
             Effect::SearchEmploy {
                 filter,
                 extra_life,

@@ -3527,15 +3527,9 @@ impl Engine {
                                     }
                                 }
                             }
-                            // Burned on success; skipped while a burn
-                            // offer for it is pending.
                             Effect::BurnSource => {
                                 let c = src.card();
-                                if self.state.cards[c.index()].present()
-                                    && !self.interrupts.iter().any(|i| {
-                                        matches!(i, crate::draws::Interrupt::MayBurnAllyForLocation { location, .. } if *location == c)
-                                    })
-                                {
+                                if self.state.cards[c.index()].present() {
                                     self.burn_card_in_play(c);
                                 }
                             }

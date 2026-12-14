@@ -1,6 +1,6 @@
-/* zvtes protocol 3.12.0 (docs/protocol.md): generated from
+/* zvtes protocol 3.13.0 (docs/protocol.md): generated from
  * crates/api/schema.json by scripts/gen_ts.py, do not edit. */
-export const PROTOCOL_VERSION = '3.12.0'
+export const PROTOCOL_VERSION = '3.13.0'
 
 /**
  * Take the seat (the first frame on a connection: the seat's token,
@@ -2208,6 +2208,7 @@ export type Purpose =
     | 'time_auction'
     | 'remove_clan_vampire_or_burn'
     | 'may_prevent_out_of_combat'
+    | 'may_save_empty_location'
     | 'unknown'
 
 export type Range = 'close' | 'long' | 'unknown'

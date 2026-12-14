@@ -739,7 +739,7 @@ impl Engine {
 
     /// Burn `c` (prompting location guard); if `emptied` and saved, it burns
     /// again at once if still at 0 counters (LSJ 20001121).
-    fn burn_location_by_then(&mut self, c: CardId, by: SeatId, emptied: bool) {
+    pub(crate) fn burn_location_by_then(&mut self, c: CardId, by: SeatId, emptied: bool) {
         let seat = self.state.card_controller(c);
         if seat != by
             && self
@@ -759,10 +759,94 @@ impl Engine {
     }
 
     pub(crate) fn burn_without_counters(&mut self, c: CardId) {
-        match self.state.cards[c.index()].emptied_by.0.take() {
+        if !self.state.cards[c.index()].present() || self.state.cards[c.index()].counters > 0 {
+            return;
+        }
+        if self.interrupts.iter().any(|i| {
+            matches!(
+                i,
+                crate::draws::Interrupt::MaySaveEmptyLocation { location, .. }
+                    | crate::draws::Interrupt::MayBurnAllyForLocation { location, .. }
+                    if *location == c
+            )
+        }) {
+            return;
+        }
+        let by = self.state.cards[c.index()].emptied_by.0.take();
+        let seat = self.state.card_controller(c);
+        // Any-time counter addition may save a zero-counter location before it
+        // burns (LSJ 20050105-1).
+        if !self.location_counter_savers(seat, c).is_empty() {
+            self.interrupts
+                .push(crate::draws::Interrupt::MaySaveEmptyLocation {
+                    seat,
+                    location: c,
+                    by,
+                    entering: false,
+                });
+            return;
+        }
+        match by {
             Some(by) => self.burn_location_by_then(c, by, true),
             None => self.burn_card_in_play(c),
         }
+    }
+
+    /// Unlocked any-time abilities controlled by `seat` that can add a counter
+    /// to empty location `location` before it burns (LSJ 20050105-1).
+    pub(crate) fn location_counter_savers(
+        &self,
+        seat: SeatId,
+        location: CardId,
+    ) -> Vec<(CardId, u8)> {
+        let loc = &self.state.cards[location.index()];
+        if !loc.present()
+            || loc.counters > 0
+            || !self
+                .state
+                .card_in_play_matches(location, cards::CardFilter::Location)
+        {
+            return Vec::new();
+        }
+        let mut out = Vec::new();
+        for ci in 0..self.state.cards.len() {
+            let id = CardId(ci as u32);
+            let c = &self.state.cards[ci];
+            if !c.present()
+                || cards::became(c.card, c.mode)
+                || self.state.text_suppressed(id)
+                || self.state.card_controller(id) != seat
+            {
+                continue;
+            }
+            let Some(def) = cards::lookup(c.card) else {
+                continue;
+            };
+            for (ai, m) in def.abilities.iter().enumerate() {
+                if m.windows.contains(&Window::AnyImpulse)
+                    && m.effects.contains(&Effect::LockSelf)
+                    && m.effects
+                        .iter()
+                        .any(|e| matches!(e, Effect::AddCounterToTargetCard(_)))
+                    && m.target.is_some_and(|spec| {
+                        spec.kind == TargetKind::Card
+                            && self.card_target_qualifies(seat, spec, None, location)
+                    })
+                    && self
+                        .ability_gate(
+                            seat,
+                            Window::AnyImpulse,
+                            AbilitySource::Card(id),
+                            ai as u8,
+                            None,
+                        )
+                        .is_some()
+                {
+                    out.push((id, ai as u8));
+                }
+            }
+        }
+        out
     }
 
     /// Record `by` if it emptied a burn-when-empty card; cleared when own text

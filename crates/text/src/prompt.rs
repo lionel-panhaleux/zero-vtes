@@ -811,6 +811,10 @@ impl Prompt<'_> {
                 "You can burn an ally instead of {}",
                 self.card()?
             ),
+            P::MaySaveEmptyLocation => format!(
+                "You can add a counter to {} before it burns",
+                self.card()?
+            ),
             P::CounterDestination => "Choose the card the counter goes to".into(),
             P::MaySetNextRange => "You can set the range for the next round".into(),
             P::BlockWouldSucceed => format!("{}'s block is about to succeed", self.minion()?),
@@ -1604,6 +1608,7 @@ mod tests {
         NamedX,
         MayBurnInsteadOfUnlock,
         MayBurnAllyForLocation,
+        MaySaveEmptyLocation,
         CounterDestination,
         MayBurnWeapon,
         MaySetNextRange,

@@ -1649,6 +1649,7 @@ pub static RAVNOS_CARNIVAL: CardDef = CardDef {
                 allies: &[],
             },
             Effect::Layer(Modifier::CostSource(CostSource::Carnival("Ravnos"))),
+            Effect::BurnSelfWithoutCounters,
         ],
     )],
     ..CARD
@@ -2097,13 +2098,11 @@ pub static VAMPIRIC_DISEASE: CardDef = CardDef {
 /// where X is the capacity of a ready Sabbat vampire you control. During
 /// your unlock phase, you may move 1 blood from this card to your pool.
 /// Any vampire may burn this location as a Ⓓ action. Titled vampires get
-/// +1 stealth on that action. Burn this card if it has no counters." The
-/// vampire chosen as it is played, its capacity read as it resolves
-/// (spec §5.3.2); not playable without one. Once each unlock phase
-/// (rules-qa 6.6). The burn: any Methuselah's vampire, directed when
-/// another's (rules-qa 20.1); the titled stealth read live. Emptied, it
-/// burns as its controller passes: Church of the Order of St. Blaise may add
-/// a counter first (LSJ 20050105-1).
+/// +1 stealth on that action. Burn this card if it has no counters." Playable
+/// with zero ready Sabbat vampires (X=0); Church of the Order of St. Blaise
+/// may add a counter before it burns at zero counters (LSJ 20050105-1). Once
+/// each unlock phase (rules-qa 6.6). The burn: any Methuselah's vampire,
+/// directed when another's (rules-qa 20.1); the titled stealth read live.
 pub static POWERBASE_BARRANQUILLA: CardDef = CardDef {
     name: "Powerbase: Barranquilla",
     modes: &[ModeDef {
@@ -2128,7 +2127,7 @@ pub static POWERBASE_BARRANQUILLA: CardDef = CardDef {
             &[Window::UnlockPhaseOwn],
             Actor::Controller,
             &[Requirement::CountersAtLeast(1)],
-            &[Effect::RemoveCounter(1), Effect::GainPool(1)],
+            &[Effect::CounterToPool, Effect::BurnSelfWithoutCounters],
         ),
         mode_of(
             &[Window::ActionDeclare],
@@ -2141,12 +2140,6 @@ pub static POWERBASE_BARRANQUILLA: CardDef = CardDef {
             ],
         ),
     ],
-    riders: &[Rider {
-        hook: Hook::UnlockPhaseEnd,
-        scope: RiderScope::Controller,
-        requires: &[],
-        effects: &[Effect::BurnSelfWithoutCounters],
-    }],
     ..CARD
 };
 
@@ -4789,7 +4782,6 @@ pub static POWERBASE_MEXICO_CITY: CardDef = CardDef {
             Effect::DeclareAction(ActionKind::Ability),
             Effect::DirectedAtSourceController,
             Effect::CountersToPool,
-            Effect::BurnSource,
         ],
     )],
     riders: &[Rider {

@@ -301,6 +301,7 @@ pub fn purpose(i: &Interrupt) -> Purpose {
         I::BurnReplacement { .. } => Purpose::BurnReplacement,
         I::MayTakeAggravatedAsNormal { .. } => Purpose::MayTakeAggravatedAsNormal,
         I::MayPreventOutOfCombat { .. } => Purpose::MayPreventOutOfCombat,
+        I::MaySaveEmptyLocation { .. } => Purpose::MaySaveEmptyLocation,
         I::RetainerBurnsWeaponOrDamage { .. } => Purpose::RetainerBurnsWeaponOrDamage,
         I::MayBurnBloodToPeek { .. } => Purpose::MayBurnBloodToPeek,
         I::CombatStandIn { .. } => Purpose::CombatStandIn,

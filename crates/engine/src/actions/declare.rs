@@ -889,33 +889,34 @@ impl Engine {
         Some(r)
     }
 
-    /// Burn an emptied card immediately unless it waits until the end of its
-    /// unlock phase (LSJ 20050105-1).
+    /// Burn an emptied card immediately.
     pub(crate) fn burn_if_emptied(&mut self, c: CardId) {
         let card = &self.state.cards[c.index()];
-        if card.present()
-            && card.counters == 0
-            && cards::burns_without_counters(card.card)
-            && !cards::burns_empty_at_unlock_phase_end(card.card)
-        {
+        if !card.present() || card.counters > 0 {
+            return;
+        }
+        if let Some(clan) = cards::lookup(card.card).and_then(|d| {
+            d.abilities.iter().find_map(|m| {
+                m.effects.iter().find_map(|e| match *e {
+                    Effect::CounterToTarget(clan) => Some(clan),
+                    _ => None,
+                })
+            })
+        }) {
+            self.nightmares_end(c, clan);
+            return;
+        }
+        if cards::burns_without_counters(card.card) {
             self.burn_without_counters(c);
         }
     }
 
-    /// Spend cost counters, burning depleted `Carnival` or empty-burn cards.
+    /// Spend cost counters, burning depleted empty-burn cards.
     pub(crate) fn spend_counters(&mut self, used: &[(CardId, u8)]) {
         for &(c, n) in used {
             let card = &mut self.state.cards[c.index()];
             card.counters -= n.min(card.counters);
             card.emptied_by.0 = None;
-            if card.counters == 0
-                && matches!(
-                    self.state.cost_source_of(c),
-                    Some(cards::CostSource::Carnival(_))
-                )
-            {
-                self.burn_card_in_play(c);
-            }
             self.burn_if_emptied(c);
         }
     }

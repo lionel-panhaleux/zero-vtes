@@ -7,6 +7,15 @@ server runs.
 removes; its `--check` enforces a minor bump during alpha `3.x` and a major
 bump once published (`docs/protocol.md` §14).
 
+## 3.13.0
+
+Additive `Purpose` variant (no field or id removed):
+
+- Add `Purpose::MaySaveEmptyLocation` (`"may_save_empty_location"`) in
+  `crates/api/src/ids.rs` for locking an unlocked any-time counter-adding
+  location ability (`Church of the Order of St. Blaise`) before a zero-counter
+  location burns (`LSJ 20050105-1`).
+
 ## 3.12.0
 
 Alpha 3.x schema refinement (`docs/protocol.md` §14; historical record replay
